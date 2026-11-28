@@ -131,7 +131,8 @@ class ScholarshipRoundSqlIT {
             var service=writer(repo,List.of());var first=service.create(command(f),UUID.randomUUID(),f.actor()).view();long id=Long.parseLong(first.body().id());
             long scope=Long.parseLong(service.scope(id).scope().id());
             var root=repo.round(id);
-            long other=insert("INSERT dbo.kkht_dot_xet(hoc_ky_id,anh_xa_ky_nguon_id,so_dot,ten_dot,trang_thai,nguoi_tao_id) OUTPUT INSERTED.id VALUES(?,?,2,N'SYN legacy',N'draft',?)",root.getSemesterId(),root.getSourceMappingId(),f.actor().userId());
+            // V34 adds a trigger on the round: SQL Server requires OUTPUT INTO for this fixture insert.
+            long other=insert("SET NOCOUNT ON; DECLARE @created TABLE(id bigint); INSERT dbo.kkht_dot_xet(hoc_ky_id,anh_xa_ky_nguon_id,so_dot,ten_dot,trang_thai,nguoi_tao_id) OUTPUT INSERTED.id INTO @created VALUES(?,?,2,N'SYN legacy',N'draft',?); SELECT id FROM @created",root.getSemesterId(),root.getSourceMappingId(),f.actor().userId());
             assertThatThrownBy(()->jdbc.update("UPDATE dbo.kkht_dot_xet SET pham_vi_hien_tai_id=? WHERE id=?",scope,other)).hasMessageContaining("fk_kkht_dot_xet_current_scope");
         });
     }
