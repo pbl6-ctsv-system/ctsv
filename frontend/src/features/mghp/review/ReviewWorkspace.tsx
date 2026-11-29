@@ -1,3 +1,4 @@
+import {RoundFilterBar} from '../filters/RoundFilterBar';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {Alert} from '../../../shared/ui/Alert';
@@ -18,15 +19,16 @@ const labels:Record<string,string>=resultLabels;
 function Result({value,change,criterion=false,disabled=false,label='Kết quả'}:{value:string|null;change:(v:string)=>void;criterion?:boolean;disabled?:boolean;label?:string}){
  return <select aria-label={label} disabled={disabled} value={value??''} onChange={e=>change(e.currentTarget.value)}><option value="">Chưa chọn</option>{Object.entries(labels).filter(([key])=>criterion||!['chua_xet','khong_ap_dung'].includes(key)).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select>;
 }
-function ConfirmedAssessment({value,policy,documents,source}:{value:Row;policy:Row|null;documents:Row[];source:Row|null}){
+function ConfirmedAssessment({value,policy,documents,source,onlineChecklist}:{value:Row;policy:Row|null;documents:Row[];source:Row|null;onlineChecklist?:Row|null}){
  const day=(v:string|null)=>v?v.split('-').reverse().join('/'):'Chưa có căn cứ';
  return <div className={styles.card}>
   <h3>{labels[value.result]??'Chưa kết luận'}</h3>
+  {value.applicationId&&onlineChecklist?.status==='approved'&&<p className={styles.hint}>Đã kiểm điều kiện tại V1 · Tài khoản CTSV #{onlineChecklist.actorUserId} · {dateTime(onlineChecklist.recordedAt)}</p>}
   {value.reason&&<p>{value.reason}</p>}
   <dl className={styles.details}><div><dt>Chính sách</dt><dd>{displayName(policy?.name)}</dd></div><div><dt>Căn cứ thời gian</dt><dd>{value.timeEvidence??'Chưa xác minh khoảng đủ điều kiện'}</dd></div>
    {value.birthDateUsed&&<div><dt>Ngày sinh đã xác minh</dt><dd>{day(value.birthDateUsed)}</dd></div>}{value.ageReferenceDate&&<div><dt>Ngày tham chiếu tuổi</dt><dd>{day(value.ageReferenceDate)}</dd></div>}
   </dl>
-  <details><summary>Tiêu chí và minh chứng đã đối chiếu</summary>
+  <details><summary>{value.applicationId?'Giấy tờ đã đối chiếu':'Tiêu chí và minh chứng đã đối chiếu'}</summary>
    {value.criteria.map((c:Row)=><div key={c.criterionId}><strong>{policy?.criteria.find((p:Row)=>p.id===c.criterionId)?.name??'Tiêu chí '+c.criterionId}</strong><p>{labels[c.result]}{c.note?' · '+c.note:''}</p></div>)}
    {value.evidence.map((e:Row,i:number)=><p key={i}>{reviewDocumentLabel(documents.find(d=>d.id===e.documentId)??e,source)} · {labels[e.result]}{e.reason?' · '+e.reason:''}{e.from&&e.to?' · '+day(e.from)+' – '+day(e.to):''}</p>)}
   </details>
@@ -39,6 +41,7 @@ export function ReviewWorkspace({client,view}:{client:AuthClient;view:string}){
  const inFlight=useRef(false);
  const [declining,setDeclining]=useState(false);
  const [rows,setRows]=useState<Row[]>([]),[semesters,setSemesters]=useState<Row[]>([]),[semester,setSemester]=useState(()=>evaluating?new URLSearchParams(location.search).get('hoc-ky')??'':'');
+ const [academicYear,setAcademicYear]=useState('');
  const [stageBusy,setStageBusy]=useState(false);
  const [statusFilter,setStatusFilter]=useState('');
  const [roundFilter,setRoundFilter]=useState(()=>evaluating?new URLSearchParams(location.search).get('dot-xet')??'':''),[rounds,setRounds]=useState<Row[]>([]),[roundsLoading,setRoundsLoading]=useState(false);
@@ -47,6 +50,7 @@ export function ReviewWorkspace({client,view}:{client:AuthClient;view:string}){
  const [preview,setPreview]=useState<Row|null>(null);
  const [semesterDetail,setSemesterDetail]=useState<Row|null>(null);
  const [source,setSource]=useState<Row|null>(null),[documents,setDocuments]=useState<Row[]>([]),[evaluations,setEvaluations]=useState<Row[]>([]);
+ const [policyChoices,setPolicyChoices]=useState<string[]>([]);
  const [lookup,setLookup]=useState(''),[reason,setReason]=useState(''),[page,setPage]=useState(0),[total,setTotal]=useState(0),[policyCode,setPolicyCode]=useState('');
  const [observation,setObservation]=useState<Row>({nextReviewOn:null,reviewReason:'',cycleVerificationStatus:'unverified',updateMode:null,employmentUnitGroup:null});
  const [request,setRequest]=useState<Row>({sourceVersionId:'',receivingRoundId:'',benefitId:'',updateType:'periodic_update',reason:'',deadline:'',items:[]});
@@ -57,15 +61,15 @@ export function ReviewWorkspace({client,view}:{client:AuthClient;view:string}){
   void client.request('/api/ctsv/nen-tang/hoc-ky/'+form.semesterId,{signal:abort.signal}).then(r=>r.json()).then(value=>{if(!abort.signal.aborted)setSemesterDetail(value);}).catch(e=>{if(!abort.signal.aborted)setError(errorMessage(e));});
   return()=>abort.abort();
  },[client,form?.applicationId,form?.semesterId]);
- async function run(action:()=>Promise<void>){if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');setSuccess('');try{await action();}catch(e){setError(e instanceof ApiError?({ONLINE_NOT_SEALED:'Đợt chưa chốt hồ sơ online. Hoàn tất tiếp nhận và chốt đợt trước khi đối chiếu bản cứng.',INTAKE_STAGE_CLOSED:'Hồ sơ online đã chốt; chỉ được xem ở bước tiếp nhận.',EVALUATION_SOURCE_CONFLICT:'Hồ sơ cần được duyệt V1 và chưa có kết luận kết thúc mới được đối chiếu bản cứng. Hãy đọc lại hồ sơ.',EVALUATION_IMMUTABLE:'Kết quả đã được xác nhận hoặc hồ sơ đã kết thúc; không thể sửa hay đối chiếu lại.',EVALUATION_NOT_READY:'Chưa đủ điều kiện xác nhận. Kiểm tra tiêu chí, bản cứng bắt buộc, giấy làm căn cứ và thời gian hưởng.'} as Record<string,string>)[e.code]??errorMessage(e):errorMessage(e));}finally{inFlight.current=false;setBusy(false);}}
+ async function run(action:()=>Promise<void>){if(inFlight.current)return;inFlight.current=true;setBusy(true);setError('');setSuccess('');try{await action();}catch(e){setError(e instanceof ApiError?({ONLINE_NOT_SEALED:'Đợt chưa chốt hồ sơ online. Hoàn tất tiếp nhận và chốt đợt trước khi đối chiếu bản cứng.',INTAKE_STAGE_CLOSED:'Hồ sơ online đã chốt; chỉ được xem ở bước tiếp nhận.',EVALUATION_SOURCE_CONFLICT:'Hồ sơ cần được duyệt V1 và chưa có kết luận kết thúc mới được đối chiếu bản cứng. Hãy đọc lại hồ sơ.',EVALUATION_IMMUTABLE:'Kết quả đã được xác nhận hoặc hồ sơ đã kết thúc; không thể sửa hay đối chiếu lại.',ONLINE_CHECKLIST_INCOMPLETE:'Chưa có kết quả điều kiện V1 đã duyệt của đúng bản nộp.',ONLINE_CHECKLIST_SOURCE_CONFLICT:'Nguồn xác nhận V1 không khớp bản nộp đang đối chiếu. Hãy đọc lại hồ sơ.',EVALUATION_NOT_READY:'Chưa đủ điều kiện xác nhận. Kiểm tra bản cứng, giấy làm căn cứ và thời gian hưởng.'} as Record<string,string>)[e.code]??errorMessage(e):errorMessage(e));}finally{inFlight.current=false;setBusy(false);}}
  async function get(url:string){const r=await client.request(url);return {data:await r.json(),tag:r.headers.get('ETag')??''};}
- async function load(p=page,term=semester,round=roundFilter,status=statusFilter){
-  const r=await get(evaluating?hardCopyListUrl(p,term,round,status):base+'/quyen-huong/can-ra-soat?semesterId='+semester+'&page='+p+(policyCode?'&policyCode='+policyCode:''));
-  setRows(r.data.items);setTotal(r.data.totalElements);setPage(p);
+ async function load(p=page,term=semester,round=roundFilter,status=statusFilter,year=academicYear){
+  const r=await get(evaluating?hardCopyListUrl(p,term,round,status,year):base+'/quyen-huong/can-ra-soat?semesterId='+semester+'&page='+p+(policyCode?'&policyCode='+encodeURIComponent(policyCode):''));
+  setRows(r.data.items);setTotal(r.data.totalElements);setPage(p);if(!evaluating)setPolicyChoices(r.data.policyCodes??[]);
  }
  useEffect(()=>{
   if(!staff){void run(async()=>{const r=await get(base+'/toi/quyen-huong?page=0');setRows(r.data.items);setTotal(r.data.totalElements);setPage(0);});return;}let live=true;
-  void client.request('/api/ctsv/nen-tang/danh-muc?kind=semesters&size=100').then(r=>r.json()).then(r=>{if(live)setSemesters(r.items);}).catch(e=>{if(live)setError(e instanceof ApiError?({ONLINE_NOT_SEALED:'Đợt chưa chốt hồ sơ online. Hoàn tất tiếp nhận và chốt đợt trước khi đối chiếu bản cứng.',INTAKE_STAGE_CLOSED:'Hồ sơ online đã chốt; chỉ được xem ở bước tiếp nhận.',EVALUATION_SOURCE_CONFLICT:'Hồ sơ cần được duyệt V1 và chưa có kết luận kết thúc mới được đối chiếu bản cứng. Hãy đọc lại hồ sơ.',EVALUATION_IMMUTABLE:'Kết quả đã được xác nhận hoặc hồ sơ đã kết thúc; không thể sửa hay đối chiếu lại.',EVALUATION_NOT_READY:'Chưa đủ điều kiện xác nhận. Kiểm tra tiêu chí, bản cứng bắt buộc, giấy làm căn cứ và thời gian hưởng.'} as Record<string,string>)[e.code]??errorMessage(e):errorMessage(e));});
+  void client.request('/api/ctsv/nen-tang/danh-muc?kind=semesters&size=100').then(r=>r.json()).then(r=>{if(live)setSemesters(r.items);}).catch(e=>{if(live)setError(e instanceof ApiError?({ONLINE_NOT_SEALED:'Đợt chưa chốt hồ sơ online. Hoàn tất tiếp nhận và chốt đợt trước khi đối chiếu bản cứng.',INTAKE_STAGE_CLOSED:'Hồ sơ online đã chốt; chỉ được xem ở bước tiếp nhận.',EVALUATION_SOURCE_CONFLICT:'Hồ sơ cần được duyệt V1 và chưa có kết luận kết thúc mới được đối chiếu bản cứng. Hãy đọc lại hồ sơ.',EVALUATION_IMMUTABLE:'Kết quả đã được xác nhận hoặc hồ sơ đã kết thúc; không thể sửa hay đối chiếu lại.',ONLINE_CHECKLIST_INCOMPLETE:'Chưa có kết quả điều kiện V1 đã duyệt của đúng bản nộp.',ONLINE_CHECKLIST_SOURCE_CONFLICT:'Nguồn xác nhận V1 không khớp bản nộp đang đối chiếu. Hãy đọc lại hồ sơ.',EVALUATION_NOT_READY:'Chưa đủ điều kiện xác nhận. Kiểm tra bản cứng, giấy làm căn cứ và thời gian hưởng.'} as Record<string,string>)[e.code]??errorMessage(e):errorMessage(e));});
   if(evaluating){const requested=new URLSearchParams(location.search).get('ho-so');const benefit=new URLSearchParams(location.search).get('quyen-huong');if(requested&&/^[1-9]\d*$/.test(requested))void run(()=>openApplication({id:requested}));else if(benefit&&/^[1-9]\d*$/.test(benefit))void run(()=>openBenefitSource(benefit));else void run(()=>load(0));}return()=>{live=false;};
  },[client,view]);
  useEffect(()=>{
@@ -89,7 +93,7 @@ export function ReviewWorkspace({client,view}:{client:AuthClient;view:string}){
  async function openApplication(row:Row){
   const [root,context]=await Promise.all([get(base+'/ho-so/'+row.id),get(base+'/ho-so/'+row.id+'/ngu-canh-xet-duyet')]);
   if(!root.data.intakeSealed)throw new Error('Đợt chưa chốt hồ sơ online. Hồ sơ chưa được chuyển sang bước đối chiếu bản cứng.');
-  setProcessHistory((await get('/api/ctsv/nen-tang/qua-trinh-hoc/'+root.data.studyProcessId+'/lich-su')).data);setNewBenefitEvaluation(false);setBenefitDossier(null);setPreview(null);setSource({...root.data,comparisons:context.data.comparisons,fullName:row.fullName??context.data.comparisons.find((c:Row)=>c.field==='fullName')?.declaredValue,studentCode:row.studentCode??context.data.comparisons.find((c:Row)=>c.field==='studentCode')?.declaredValue});setDocuments(context.data.documents);setEvaluations(context.data.evaluations);setRecord(null);setForm(null);setPolicy(null);
+  setProcessHistory((await get('/api/ctsv/nen-tang/qua-trinh-hoc/'+root.data.studyProcessId+'/lich-su')).data);setNewBenefitEvaluation(false);setBenefitDossier(null);setPreview(null);setSource({...root.data,comparisons:context.data.comparisons,onlineChecklist:context.data.onlineChecklist,fullName:row.fullName??context.data.comparisons.find((c:Row)=>c.field==='fullName')?.declaredValue,studentCode:row.studentCode??context.data.comparisons.find((c:Row)=>c.field==='studentCode')?.declaredValue});setDocuments(context.data.documents);setEvaluations(context.data.evaluations);setRecord(null);setForm(null);setPolicy(null);
  }
  async function openBenefitSource(id:string){
   const [b,c]=await Promise.all([get(base+'/quyen-huong/'+id),get(base+'/quyen-huong/'+id+'/ngu-canh-xet-duyet')]);
@@ -100,7 +104,7 @@ export function ReviewWorkspace({client,view}:{client:AuthClient;view:string}){
   if(!source) return;
   const path=base+'/ho-so/'+source.id;
   const [root,context]=await Promise.all([get(path),get(path+'/ngu-canh-xet-duyet')]);
-  const fresh={...source,...root.data};setSource(fresh);setEvaluations(context.data.evaluations);setDocuments(context.data.documents);
+  const fresh={...source,...root.data,onlineChecklist:context.data.onlineChecklist};setSource(fresh);setEvaluations(context.data.evaluations);setDocuments(context.data.documents);
   const version=fresh.submittedVersions[0];
   const declaration=await get(path+'/phien-ban/'+version.id),term=declaration.data.requestedSemesters[0]?.semesterId??'';
   const head=applicationReviewHead(context.data.evaluations,fresh.policyVersionId,term);
@@ -109,7 +113,7 @@ export function ReviewWorkspace({client,view}:{client:AuthClient;view:string}){
   const p=await get(base+'/phien-ban-chinh-sach/'+fresh.policyVersionId);
   setPolicy(p.data);setRecord(null);setTag('');setDeclining(false);setReason('');
   setForm({...evaluationContent(),applicationId:fresh.id,submissionId:version.id,processId:fresh.studyProcessId,semesterId:term,policyVersionId:p.data.id,scopeCode:p.data.scopeCode,
-   criteria:p.data.criteria.map((c:Row)=>({criterionId:c.id,result:'chua_xet',reasonCode:null,note:null})),evidence:[],eligiblePeriods:[]});
+   criteria:[],evidence:[],eligiblePeriods:[]});
  }
  async function persist(content:Row){
   const problems=reviewFormErrors(content);if(problems.length)throw new Error(problems.join(' '));
@@ -149,13 +153,12 @@ export function ReviewWorkspace({client,view}:{client:AuthClient;view:string}){
  }
  const editable=!!form&&(!record||record.status==='draft')&&(!form.applicationId||canStartApplicationReview(source));
  return <section className={styles.workspace} aria-busy={busy}>
-  <header className={styles.header}><div><h1>{evaluating?'Đối chiếu bản cứng hồ sơ MGHP':staff?'Rà soát quyền hưởng MGHP':'Quyền hưởng của tôi'}</h1><p className={styles.hint}>{evaluating?'Chỉ xử lý hồ sơ đã duyệt V1 trong đợt đã chốt online. Đối chiếu bản cứng, xác nhận tiêu chí và thời gian hưởng; chưa phải kết quả công bố.':'Theo dõi quyền đã được công nhận và lịch sử. Thông tin còn thiếu cần được xác minh.'}</p></div></header>
+  <header className={styles.header}><div><h1>{evaluating?'Đối chiếu bản cứng hồ sơ MGHP':staff?'Rà soát quyền hưởng MGHP':'Quyền hưởng của tôi'}</h1><p className={styles.hint}>{evaluating?'Chỉ xử lý hồ sơ đã duyệt V1 trong đợt đã chốt online. Đối chiếu bản cứng và xác nhận thời gian hưởng; chưa phải kết quả công bố.':'Theo dõi quyền đã được công nhận và lịch sử. Thông tin còn thiếu cần được xác minh.'}</p></div></header>
   {error&&<Alert>{error}</Alert>}{success&&<p role="status" className={styles.success}>{success}</p>}{busy&&<p role="status">Đang xử lý…</p>}
   {evaluating?<>
    {!source&&!form&&!newBenefitEvaluation&&<>
     <div className={styles.toolbar}>
-     <label>Học kỳ<select aria-label="Học kỳ" value={semester} disabled={busy||stageBusy} onChange={e=>{const term=e.target.value;setSemester(term);setRoundFilter('');void run(()=>load(0,term,''));}}><option value="">Tất cả học kỳ</option>{semesters.map(s=><option key={s.id} value={s.id}>{s.name??s.code}</option>)}</select></label>
-     <label>Đợt xét<select aria-label="Đợt xét" value={roundFilter} disabled={busy||stageBusy||roundsLoading} onChange={e=>{const id=e.target.value;setRoundFilter(id);void run(()=>load(0,semester,id));}}><option value="">{roundsLoading?'Đang tải đợt…':'Tất cả đợt xét'}</option>{rounds.map(r=><option key={r.id} value={r.id}>{displayName(r.name,r.code)} · {r.code}</option>)}</select></label>
+     <RoundFilterBar client={client} value={{academicYear,semesterId:semester,roundId:roundFilter}} disabled={busy||stageBusy||roundsLoading} onChange={v=>{setAcademicYear(v.academicYear);setSemester(v.semesterId);setRoundFilter(v.roundId);void run(()=>load(0,v.semesterId,v.roundId,statusFilter,v.academicYear));}}/>
     </div>
     <div className={styles.statusFilters} aria-label="Lọc trạng thái bản cứng">{hardCopyFilters.map(([value,label])=><button type="button" key={value} aria-pressed={statusFilter===value} disabled={busy||stageBusy} onClick={()=>{setStatusFilter(value);void run(()=>load(0,semester,roundFilter,value));}}>{label}</button>)}</div>
     <RoundStagePanel client={client} stage="hard-copy" onBusyChange={setStageBusy} semesterId={semester} round={rounds.find(r=>r.id===roundFilter) as any} revision={rows} onChanged={()=>load(0)} onOpen={id=>openApplication({id})}/>
@@ -176,7 +179,7 @@ export function ReviewWorkspace({client,view}:{client:AuthClient;view:string}){
     {preview&&source&&<section className={styles.card} aria-label="Đối chiếu giấy đang xem"><h3>Đối chiếu giấy đang xem</h3><p>Chỉ xác nhận phần bạn đã kiểm tra. Các dấu xác nhận này không thay kết luận từng tiêu chí hoặc thời gian hưởng.</p><div className={styles.actions}>
      {([['hard_copy','Đã nhận bản cứng'],['form','Hình thức và thẩm quyền phù hợp'],['content','Nội dung đúng yêu cầu'],['validity','Hiệu lực giấy phù hợp'],['subject','Đúng người được chứng minh']] as const).map(([kind,label])=>{const checked=['received','pass','not_applicable'].includes(currentCheck(preview,kind)?.result??'');return <button key={kind} type="button" aria-pressed={checked} disabled={busy||checked||!canStartApplicationReview(source)||preview.submissionId!==source.submittedVersions[0]?.id} onClick={()=>void run(()=>recordPaper(kind))}>{checked?'✓ ':''}{label}</button>;})}
     </div></section>}
-    {!editable?<ConfirmedAssessment value={form} policy={policy} documents={documents} source={source??benefitDossier}/>:<form onSubmit={save}><fieldset className={styles.card} disabled={busy}><legend>Kết quả đối chiếu</legend><p>{policy&&displayName(policy.name)}</p><div className={styles.grid}>
+    {!editable?<ConfirmedAssessment value={form} policy={policy} documents={documents} source={source??benefitDossier} onlineChecklist={record?.onlineChecklist}/>:<form onSubmit={save}><fieldset className={styles.card} disabled={busy}><legend>Kết quả đối chiếu</legend><p>{policy&&displayName(policy.name)}</p><div className={styles.grid}>
      <label>Học kỳ xét<select aria-label="Học kỳ xét" value={form.semesterId??''} onChange={e=>change('semesterId',e.currentTarget.value)} required><option value="">Chọn học kỳ</option>{semesters.map(s=><option key={s.id} value={s.id}>{s.name??s.code}</option>)}</select></label>
      {!form.applicationId&&<><label>Kết luận<Result label="Kết luận đối chiếu" value={form.result} change={v=>change('result',v)}/></label>
      <label>Căn cứ kết luận<textarea aria-label="Căn cứ kết luận" value={form.reason??''} onChange={e=>change('reason',e.currentTarget.value||null)}/></label></>}
@@ -193,7 +196,7 @@ export function ReviewWorkspace({client,view}:{client:AuthClient;view:string}){
     {record&&record.status!=='superseded'&&canReviseApplicationReview(record)&&(!record.applicationId||canStartApplicationReview(source))&&(!record.applicationId||record.status==='confirmed')&&<details className={styles.card}><summary>{record.status==='draft'?'Hoàn tất đánh giá quyền hưởng':'Xem xét lại kết quả'}</summary><form onSubmit={e=>{e.preventDefault();void transition(record.status==='confirmed');}}><p className={styles.hint}>{record.status==='draft'?'Xác nhận căn cứ đánh giá quyền hưởng.':'Tạo bản nháp tiếp theo, giữ nguyên lịch sử đã xác nhận.'}</p><label>{record.status==='draft'?'Lý do xác nhận quyền hưởng':'Lý do đối chiếu lại'}<textarea aria-label={record.status==='draft'?'Lý do xác nhận quyền hưởng':'Lý do đối chiếu lại'} required value={reason} onChange={e=>setReason(e.currentTarget.value)}/></label><button type="submit" disabled={busy||!reason.trim()}>{record.status==='draft'?'Xác nhận kết quả đánh giá':'Lập lần đối chiếu tiếp theo'}</button></form></details>}
    </>}
   </>:<>
-   {!record&&staff&&<><form className={styles.toolbar} onSubmit={e=>{e.preventDefault();void run(()=>load(0));}}><label>Học kỳ rà soát<select aria-label="Học kỳ rà soát" required value={semester} onChange={e=>setSemester(e.currentTarget.value)}><option value="">Chọn học kỳ</option>{semesters.map(s=><option key={s.id} value={s.id}>{s.name??s.code}</option>)}</select></label><label>Đối tượng<select aria-label="Đối tượng" value={policyCode} onChange={e=>setPolicyCode(e.currentTarget.value)}><option value="">Tất cả đối tượng</option>{Array.from({length:9},(_,i)=>'M'+(i+1)).concat('UNMAPPED').map(code=><option key={code}>{code}</option>)}</select></label><button type="submit" disabled={busy}>Xem quyền cần rà soát</button></form><div className={styles.table}><table><thead><tr><th>Sinh viên / Quyền</th><th>Lý do cần rà soát</th><th>Thao tác</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.fullName??r.studentCode}<br/>{r.code}</td><td>{r.reviewReason}</td><td><button type="button" onClick={()=>void run(()=>readBenefit(r.id))}>Xem quyền {r.id}</button></td></tr>)}</tbody></table></div></>}
+   {!record&&staff&&<><form className={styles.toolbar} onSubmit={e=>{e.preventDefault();void run(()=>load(0));}}><label>Học kỳ rà soát<select aria-label="Học kỳ rà soát" required value={semester} onChange={e=>setSemester(e.currentTarget.value)}><option value="">Chọn học kỳ</option>{semesters.map(s=><option key={s.id} value={s.id}>{s.name??s.code}</option>)}</select></label><label>Đối tượng<select aria-label="Đối tượng" value={policyCode} onChange={e=>setPolicyCode(e.currentTarget.value)}><option value="">Tất cả đối tượng</option>{Array.from(new Set([...policyChoices,...(policyCode?[policyCode]:[])])).map(code=><option key={code}>{code}</option>)}</select></label><button type="submit" disabled={busy}>Xem quyền cần rà soát</button></form><div className={styles.table}><table><thead><tr><th>Sinh viên / Quyền</th><th>Lý do cần rà soát</th><th>Thao tác</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.fullName??r.studentCode}<br/>{r.code}</td><td>{r.reviewReason}</td><td><button type="button" onClick={()=>void run(()=>readBenefit(r.id))}>Xem quyền {r.id}</button></td></tr>)}</tbody></table></div></>}
    {!record&&!staff&&<section className={styles.card}><h2>Quyền hưởng đã ghi nhận của bạn</h2>{!busy&&!rows.length?<p>Chưa có quyền hưởng được ghi nhận. Hồ sơ được đồng ý chưa đồng nghĩa với kết quả đã công bố. <a href="/mghp/ho-so">Xem hồ sơ của tôi</a></p>:<ul>{rows.map(r=><li key={r.id}><strong>{[r.policyCode,r.policyName].filter(Boolean).join(' · ')||'Diện miễn giảm đã ghi nhận'}</strong><p>{r.rate==null?'Chưa có tỷ lệ được xác minh':new Intl.NumberFormat('vi-VN',{style:'percent'}).format(Number(r.rate))} · {r.recognizedFrom??'Chưa có mốc bắt đầu'} — {r.recognizedUntil??'Chưa có mốc kết thúc'}</p><button type="button" disabled={busy} onClick={()=>void run(()=>readBenefit(r.id))}>Xem quyền hưởng</button></li>)}</ul>}{total>20&&<div className={styles.actions}><button disabled={busy||page===0} onClick={()=>void run(async()=>{const r=await get(base+'/toi/quyen-huong?page='+(page-1));setRows(r.data.items);setPage(page-1);})}>Trang trước</button><span>Trang {page+1}</span><button disabled={busy||(page+1)*20>=total} onClick={()=>void run(async()=>{const r=await get(base+'/toi/quyen-huong?page='+(page+1));setRows(r.data.items);setPage(page+1);})}>Trang sau</button></div>}</section>}
    {!record&&staff&&<form className={styles.toolbar} onSubmit={e=>{e.preventDefault();void run(()=>readBenefit(lookup));}}><label>Mã quyền hưởng cần xem<input required value={lookup} onChange={e=>setLookup(e.currentTarget.value)}/></label><button type="submit" disabled={busy}>Đọc quyền hưởng</button></form>}
    {record&&<><div className={styles.header}><h2>{record.code}</h2><button type="button" onClick={()=>setRecord(null)}>Về danh sách</button></div><dl className={styles.details}>{[['Trạng thái',record.status],['Tỷ lệ đã công nhận',record.rate==null?'Chưa xác minh':new Intl.NumberFormat('vi-VN',{style:'percent'}).format(Number(record.rate))],['Công nhận từ',record.recognizedFrom],['Công nhận đến',record.recognizedUntil],['Mốc thu hồi',record.revokedOn],['Rà soát tiếp theo',record.nextReviewOn]].map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value??'Chưa có căn cứ'}</dd></div>)}</dl><details className={styles.card}><summary>Lịch sử quyền hưởng</summary>{record.events.map((e:Row)=><div key={e.id}><strong>Bản {e.revision} · {e.type}</strong><p>{e.effectiveOn??'Chưa có ngày hiệu lực'}{staff&&e.reason?' · '+e.reason:''}</p></div>)}</details>

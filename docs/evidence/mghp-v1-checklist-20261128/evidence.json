@@ -1,0 +1,160 @@
+{
+  "database": "ctsv_dev",
+  "frontend": "https://127.0.0.1:5173",
+  "backend": "https://127.0.0.1:8443",
+  "services": "React/Spring/SQL/Cloudinary download REAL; no mocked business API, no CA calls",
+  "cases": [
+    {
+      "id": "CK-B01-three-PDF-switch-and-auto-next-keeps-dossier-checklist",
+      "result": "PASS",
+      "details": "Three real PDFs, checkbox outside PDF; partial checklist still blocks approval."
+    },
+    {
+      "id": "CK-B02-refresh-approved-snapshot-readonly",
+      "result": "PASS",
+      "details": "Approval persists real actor/time/source; approval dialog has no reason field."
+    },
+    {
+      "id": "CK-B03-real-stale-CAS-recovery",
+      "result": "PASS",
+      "details": "External legitimate save creates stale page; 412 keeps failed input, blocks approve; Read again reloads canonical source."
+    },
+    {
+      "id": "CK-B04-staff-request-after-dossier-checks",
+      "result": "PASS",
+      "details": "Four M8 checks saved; a real supplement request has deadline and general instruction."
+    },
+    {
+      "id": "CK-B05-student-real-supplement-submission",
+      "result": "PASS",
+      "details": "Student edits declaration and sends through real browser/backend; no duplicate upload."
+    },
+    {
+      "id": "CK-B08-online-unresolved-blocker-and-no-early-V2",
+      "result": "PASS"
+    },
+    {
+      "id": "CK-B06-new-source-reset-with-preserved-history",
+      "result": "PASS",
+      "details": "New submission unconfirmed, all four old M8 draft snapshots retain old source ID."
+    },
+    {
+      "id": "CK-B07-online-refusal-reason-and-terminal-state",
+      "result": "PASS"
+    },
+    {
+      "id": "CK-B09-seal-auto-close-intake-and-transfer-only-approved",
+      "result": "PASS"
+    },
+    {
+      "id": "CK-B10-V2-no-repeated-criteria-paper-proof-and-mobile",
+      "result": "PASS"
+    },
+    {
+      "id": "CK-B11-V2-confirmed-pins-V1-actor-and-time",
+      "result": "PASS"
+    },
+    {
+      "id": "CK-B12-reasoned-V2-refusal-no-fabricated-evidence",
+      "result": "PASS"
+    },
+    {
+      "id": "CK-B13-paper-seal-readonly-and-export-placeholder",
+      "result": "PASS"
+    },
+    {
+      "id": "CK-B14-refresh-pinned-history-readonly-mobile",
+      "result": "PASS"
+    },
+    {
+      "id": "CK-B15-direct-url-denied-student",
+      "result": "PASS"
+    },
+    {
+      "id": "CK-B15-direct-url-denied-admin",
+      "result": "PASS"
+    },
+    {
+      "id": "CK-B16-student-no-internal-checklist-and-no-JS-errors",
+      "result": "PASS"
+    },
+    {
+      "id": "CK-B17-V2-real-PDF-after-checks-and-responsive-render",
+      "result": "PASS"
+    },
+    {
+      "id": "CK-DEV-SETUP",
+      "result": "PASS",
+      "details": "Three synthetic applications created through real student HTTP; reused vault files plus one real Cloudinary upload."
+    },
+    {
+      "id": "CK-B18-new-public-handover-fixture-usable-by-staff-and-student",
+      "result": "PASS",
+      "details": "One open round, three untouched pending dossiers, enabled empty V1 checks; final menu journey and real PDF."
+    }
+  ],
+  "failures": [
+    {
+      "action": "pdfScope",
+      "message": "locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('checkbox').first() to be visible\u001b[22m\n\n    at exports.pdfScope (D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev-actions.cjs:16:113)\n    at async run (D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev.cjs:27:213)\n    at async D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev.cjs:28:691",
+      "resolved": true,
+      "cause": "Test script incorrectly expected selected dossier to survive list reload; reopened dossier as a user does. Application data persisted."
+    },
+    {
+      "action": "stale",
+      "message": "locator.waitFor: Error: strict mode violation: getByText('Hồ sơ đã thay đổi. Hãy đọc lại hồ sơ trước khi thao tác.', { exact: true }) resolved to 2 elements:\n    1) <p role=\"alert\">Hồ sơ đã thay đổi. Hãy đọc lại hồ sơ trước khi th…</p> aka getByRole('region', { name: 'Xử lý hồ sơ chuyên viên' }).getByText('Hồ sơ đã thay đổi. Hãy đọc lạ')\n    2) <p>Hồ sơ đã thay đổi. Hãy đọc lại hồ sơ trước khi th…</p> aka getByLabel('Thông báo thao tác').getByText('Hồ sơ đã thay đổi. Hãy đọc lạ')\n\nCall log:\n\u001b[2m  - waiting for getByText('Hồ sơ đã thay đổi. Hãy đọc lại hồ sơ trước khi thao tác.', { exact: true }) to be visible\u001b[22m\n\u001b[2m    - locator resolved to hidden <p role=\"alert\">Hồ sơ đã thay đổi. Hãy đọc lại hồ sơ trước khi th…</p>\u001b[22m\n\n    at exports.stale (D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev-actions.cjs:26:302)\n    at async run (D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev.cjs:27:213)\n    at async D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev.cjs:28:691",
+      "resolved": true,
+      "cause": "Strict locator matched hidden inline alert and visible shared notification; scoped to the real notification."
+    },
+    {
+      "action": "preflight",
+      "message": "locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('region', { name: 'Chốt hồ sơ online', exact: true }).getByText(/1 vướng mắc/) to be visible\u001b[22m\n\n    at exports.preflight (D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev-actions.cjs:49:181)\n    at async run (D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev.cjs:27:213)\n    at async D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev.cjs:28:691",
+      "resolved": true,
+      "cause": "Fixture has one unresolved dossier AND its unresolved supplement: two blockers, correctly listed separately by server. Script had counted dossiers instead of blockers."
+    },
+    {
+      "action": "v2Approve",
+      "message": "Test locator used wrong confirmation dialog name; unhandled response wait caused harness process exit before command was sent.",
+      "resolved": true,
+      "cause": "Script error, no application request submitted. DB readback evaluation count0 for application10045."
+    },
+    {
+      "action": "handover",
+      "message": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Miễn giảm học phí', exact: true })\u001b[22m\n\n    at exports.handover (D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev-actions.cjs:87:138)\n    at async run (D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev.cjs:28:213)\n    at async D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev.cjs:29:691",
+      "resolved": true,
+      "cause": "Root route deliberately shows login landing; test uses Continue sign-in to restore session without a second password login."
+    },
+    {
+      "action": "handover",
+      "message": "page.goto: net::ERR_CONNECTION_REFUSED at https://127.0.0.1:5173/\nCall log:\n\u001b[2m  - navigating to \"https://127.0.0.1:5173/\", waiting until \"load\"\u001b[22m\n\n    at exports.handover (D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev-actions.cjs:87:54)\n    at async run (D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev.cjs:28:213)\n    at async D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev.cjs:29:691",
+      "resolved": true,
+      "cause": "DEV was restarting outside this task; resumed after launcher READY."
+    },
+    {
+      "action": "handover",
+      "message": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n0 !== 1\n\n    at exports.handover (D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev-actions.cjs:87:416)\n    at async run (D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev.cjs:28:213)\n    at async D:\\7rd_semester\\pbl6_src\\ctsv\\frontend\\e2e\\v1-checklist-dev.cjs:29:691",
+      "resolved": true,
+      "cause": "Test counted dropdown before asynchronous navigation completed; now waits for actual dropdown and option."
+    }
+  ],
+  "pageErrors": [],
+  "files": [
+    {
+      "fileId": "10029",
+      "visiblePixels": 90937
+    },
+    {
+      "fileId": "10030",
+      "visiblePixels": 76668
+    },
+    {
+      "fileId": "20064",
+      "visiblePixels": 1160
+    },
+    {
+      "fileId": "10029",
+      "visiblePixels": 90937
+    }
+  ],
+  "server": "DESKTOP-7PPHP5B\\DEV2022"
+}

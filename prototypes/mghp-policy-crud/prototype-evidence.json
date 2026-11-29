@@ -1,0 +1,153 @@
+{
+  "scope": "STATIC PROTOTYPE ONLY. No CTSV API/SQL calls or source/runtime changes.",
+  "cases": [
+    {
+      "id": "rootCreateEdit",
+      "result": "PASS"
+    },
+    {
+      "id": "versionDraft",
+      "result": "PASS"
+    },
+    {
+      "id": "confirmAndEditLocked",
+      "result": "PASS"
+    },
+    {
+      "id": "sequenceAndDelete",
+      "result": "PASS"
+    },
+    {
+      "id": "deleteRoot",
+      "result": "PASS"
+    },
+    {
+      "id": "historyAndRetire",
+      "result": "PASS"
+    },
+    {
+      "id": "mobileAndKeyboard",
+      "result": "PASS"
+    },
+    {
+      "id": "context-feedback-and-gallery-navigation",
+      "result": "PASS"
+    }
+  ],
+  "errors": [],
+  "failures": [
+    {
+      "step": "historyAndRetire",
+      "error": "locator.selectOption: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByLabel('Trạng thái', { exact: true })\u001b[22m\n\n    at Object.historyAndRetire (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\policy-crud-prototype\\verify.cjs:10:2139)\n    at async run (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\policy-crud-prototype\\verify.cjs:15:271)",
+      "resolved": true
+    }
+  ],
+  "requests": [
+    "http://127.0.0.1:4193/",
+    "http://127.0.0.1:4193/style.css",
+    "http://127.0.0.1:4193/app.js",
+    "http://127.0.0.1:4193/",
+    "http://127.0.0.1:4193/style.css",
+    "http://127.0.0.1:4193/app.js"
+  ],
+  "images": [
+    {
+      "id": "01-list",
+      "title": "Danh sách chính sách — tìm kiếm và thao tác theo từng dòng"
+    },
+    {
+      "id": "02-duplicate-code",
+      "title": "Tạo chính sách — lỗi mã trùng giữ nội dung đang nhập"
+    },
+    {
+      "id": "03-create-policy",
+      "title": "Thêm chính sách — chỉ mã và nội dung"
+    },
+    {
+      "id": "04-empty-policy",
+      "title": "Chính sách mới — có đường thêm phiên bản đầu tiên"
+    },
+    {
+      "id": "05-edit-policy",
+      "title": "Sửa mã và nội dung chính sách"
+    },
+    {
+      "id": "06-version-info",
+      "title": "Phiên bản — thông tin áp dụng, tỷ lệ theo % và hiệu lực"
+    },
+    {
+      "id": "07-version-requirements",
+      "title": "Phiên bản — điều kiện và giấy tờ có thể thêm hoặc bỏ"
+    },
+    {
+      "id": "08-version-review",
+      "title": "Phiên bản — rà soát trước khi lưu nháp"
+    },
+    {
+      "id": "09-confirm-version",
+      "title": "Xác nhận phiên bản — ghi căn cứ đã đối chiếu"
+    },
+    {
+      "id": "10-edit-locked-unused",
+      "title": "Sửa bản đã xác nhận nhưng chưa dùng — giải thích cần xác nhận lại"
+    },
+    {
+      "id": "11-reset-draft-dialog",
+      "title": "Lưu bản đã xác nhận — hộp xác nhận chuyển về nháp"
+    },
+    {
+      "id": "12-copy-version",
+      "title": "Thêm phiên bản — sao chép nội dung, không kế thừa xác nhận"
+    },
+    {
+      "id": "13-delete-version",
+      "title": "Xóa một phiên bản chưa dùng"
+    },
+    {
+      "id": "14-sequence-preserved",
+      "title": "Xóa Bản 2 — bản tiếp theo là Bản 3, không tái dùng số"
+    },
+    {
+      "id": "15-delete-policy",
+      "title": "Xóa chính sách chưa dùng — nêu rõ các phiên bản con bị xóa"
+    },
+    {
+      "id": "16-version-list",
+      "title": "Chính sách đã dùng — phân biệt bản nháp, bản đã xác nhận và lịch sử"
+    },
+    {
+      "id": "17-used-version-readonly",
+      "title": "Bản đã dùng chỉ đọc — có đường tạo phiên bản mới"
+    },
+    {
+      "id": "18-rename-history",
+      "title": "Đổi mã quản lý — nhãn tại thời điểm xác nhận vẫn được giữ"
+    },
+    {
+      "id": "19-retire-version",
+      "title": "Ngừng sử dụng phiên bản đã dùng — giữ nội dung và lịch sử"
+    },
+    {
+      "id": "20-retire-policy",
+      "title": "Ngừng sử dụng chính sách — không xóa các phiên bản/hồ sơ"
+    },
+    {
+      "id": "21-inactive-filter",
+      "title": "Bộ lọc Ngừng sử dụng — vẫn tra cứu được chính sách cũ"
+    },
+    {
+      "id": "22-mobile-list",
+      "title": "Mobile — danh sách và thao tác trong khung cuộn"
+    },
+    {
+      "id": "23-mobile-editor",
+      "title": "Mobile — nhóm thông tin phiên bản dễ nhập và tiếp tục"
+    }
+  ],
+  "notes": [
+    "One script locator failure: nested label text included option text. Actual accessible combobox name is Trạng thái; fixed locator, reran only historyAndRetire in retained browser after resetting this prototype fixture. No expected result changed.",
+    "Focused prototype UX fix: clear previous operation feedback on entering another policy/editor; preserve successful save readback. Retested plus gallery next/previous/jump/image decode."
+  ],
+  "status": "PASS",
+  "browser": "158.0.8127.88"
+}

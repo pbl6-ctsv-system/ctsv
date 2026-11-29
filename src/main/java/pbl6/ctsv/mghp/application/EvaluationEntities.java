@@ -18,6 +18,7 @@ final class EvaluationEntities {
   @Column(name="quyen_huong_nguon_id") Long benefitId;
   @Column(name="phien_ban_cap_nhat_minh_chung_id") Long updateSubmissionId;
   @Column(name="dot_xet_id") Long roundId;
+  @Column(name="checklist_online_id") Long onlineChecklistId;
   @Column(name="ma_pham_vi",nullable=false,columnDefinition="nvarchar(128)") String scopeCode;
   @Column(name="trang_thai_xu_ly",columnDefinition="nvarchar(128)") String status;
   @Column(name="ket_qua",columnDefinition="nvarchar(128)") String result;
@@ -76,6 +77,9 @@ final class EvaluationEntities {
   @Column(name="phien_ban_ho_so_nguon_id") Long submissionId;
   @Column(name="phien_ban_chinh_sach_id") Long policyVersionId;
   @Column(name="dong_qd_cong_nhan_id") Long decisionLineId;
+  @Column(name="hoc_ky_bat_dau_huong_id") Long startSemesterId;
+  @Column(name="hoc_ky_ket_thuc_huong_id") Long endSemesterId;
+  @Column(name="thoi_diem_tao") @org.hibernate.annotations.TimeZoneStorage(org.hibernate.annotations.TimeZoneStorageType.NATIVE) OffsetDateTime createdAt;
   @Column(name="ma_pham_vi",nullable=false,columnDefinition="nvarchar(128)") String scopeCode;
   @Column(name="trang_thai",columnDefinition="nvarchar(128)") String status;
   @Column(name="ty_le_giam",precision=12,scale=9) BigDecimal rate;
@@ -103,5 +107,11 @@ final class EvaluationEntities {
   @Column(name="bien_dong_truoc_id") Long previousId;
   @Column(name="ngay_ra_soat_tiep_sau") LocalDate nextReviewOn;
   @Column(name="che_do_cap_nhat_sau",columnDefinition="nvarchar(128)") String updateMode;
+  @Column(name="trang_thai_sau",columnDefinition="nvarchar(128)") String state;
+  @Column(name="hoc_ky_bat_dau_sau_id") Long startSemesterId;
+  @Column(name="hoc_ky_ket_thuc_sau_id") Long endSemesterId;
+  @Column(name="ngay_cong_nhan_tu_sau") LocalDate from;
+  @Column(name="ngay_cong_nhan_den_sau") LocalDate to;
+  @Column(name="ty_le_giam_sau",precision=12,scale=9) BigDecimal rate;
  }
 }

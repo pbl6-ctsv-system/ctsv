@@ -33,7 +33,7 @@ class ApplicationDispositionHttpShapeTest {
   var actor=new FoundationAccess.Identity(1L,null,principal);
   FoundationAccess access=(p,online,capability)->{assertThat(online).isTrue();assertThat(capability).isEqualTo("mghp_chuyen_vien");return actor;};
   var now=Instant.parse("2026-11-21T02:00:00Z");
-  var writes=new ApplicationService(null,null,null,new ObjectMapper(),Clock.fixed(now,ZoneOffset.UTC),null){
+  var writes=new ApplicationService(null,null,null,new ObjectMapper(),Clock.fixed(now,ZoneOffset.UTC),null,null){
    @Override Object conclude(FoundationAccess.Identity who,long id,String tag,String result,String reason,Instant received){
     assertThat(who).isSameAs(actor);assertThat(id).isEqualTo(17L);assertThat(tag).isEqualTo("\"snapshot\"");
     assertThat(result).isEqualTo("approved");assertThat(reason).isEqualTo(expectedReason);assertThat(received).isEqualTo(now);

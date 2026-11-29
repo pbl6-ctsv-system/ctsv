@@ -28,7 +28,7 @@ public final class IntakeConfiguration {
 
     public void requireReviewOpen(long receivingRoundId) {
         var round=repository.find(pbl6.ctsv.mghp.configuration.entity.MghpDotXet.class,receivingRoundId);
-        if(round.getThoiDiemDongXet()!=null)
+        if(round.getThoiDiemDongXet()!=null||"completed".equals(round.getTrangThai()))
             throw new pbl6.ctsv.foundation.api.FoundationAccess.Failure(409,"ROUND_STATE_CONFLICT","receivingRoundId");
     }
 
@@ -49,9 +49,12 @@ public final class IntakeConfiguration {
 
     public Map<String,Object> publicRound(long roundId) { return repository.roundView(roundId,false); }
 
+    public boolean completePublishedRound(long publicationId,Instant actual){return new RoundCompletion(repository).complete(publicationId,actual);}
+
     public Map<String,Object> policy(long id) { return repository.policyView(id); }
 
     public String policyCode(long id) { return repository.policyCode(id); }
+    public String policyDisplayCode(long id) { return repository.policyDisplayCode(id); }
 
     public boolean receives(Map<String,Object> round,Instant received) {
         return RoundRules.receives((String)round.get("status"),instant(round.get("opensAt")),

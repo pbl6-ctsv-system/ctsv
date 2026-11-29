@@ -7,7 +7,15 @@ const DecisionWorkspace=lazy(()=>import('./decisions/DecisionWorkspace').then(m=
 const SigningWorkspace=lazy(()=>import('./signing/SigningWorkspace').then(m=>({default:m.SigningWorkspace})));
 const SigningAdminWorkspace=lazy(()=>import('./signing-admin/SigningAdminWorkspace').then(m=>({default:m.SigningAdminWorkspace})));
 const CertificateWorkspace=lazy(()=>import('./signing-admin/CertificateWorkspace').then(m=>({default:m.CertificateWorkspace})));
+const PublicationWorkspace=lazy(()=>import('./publication/PublicationWorkspace').then(m=>({default:m.PublicationWorkspace})));
+const OwnResultsWorkspace=lazy(()=>import('./publication/OwnResultsWorkspace').then(m=>({default:m.OwnResultsWorkspace})));
+const ReportsWorkspace=lazy(()=>import('./reports/ReportsWorkspace').then(m=>({default:m.ReportsWorkspace})));
+const PolicyWorkspace=lazy(()=>import('./configuration/policies/PolicyWorkspace').then(m=>({default:m.PolicyWorkspace})));
 export function ConfigurationPage({client,view}:FeaturePageProps) {
+ if(view==='policies')return <Suspense fallback={<p role="status">Đang mở chính sách…</p>}><PolicyWorkspace client={client}/></Suspense>;
+ if(view==='statistics'||view==='result-reports')return <Suspense fallback={<p role="status">Đang mở báo cáo…</p>}><ReportsWorkspace client={client} leadership={view==='result-reports'}/></Suspense>;
+ if(view==='publication')return <Suspense fallback={<p role="status">Đang mở công bố…</p>}><PublicationWorkspace client={client}/></Suspense>;
+ if(view==='own-results')return <Suspense fallback={<p role="status">Đang mở kết quả…</p>}><OwnResultsWorkspace client={client}/></Suspense>;
  if(view==='signing-support')return <Suspense fallback={<p role="status">Đang mở quản trị sự cố…</p>}><SigningAdminWorkspace client={client}/></Suspense>;
  if(view==='signing-certificates')return <Suspense fallback={<p role="status">Đang mở quản lý chứng thư…</p>}><CertificateWorkspace client={client}/></Suspense>;
  if(view==='signing')return <Suspense fallback={<p role="status">Đang mở tài liệu ký số…</p>}><SigningWorkspace client={client}/></Suspense>;

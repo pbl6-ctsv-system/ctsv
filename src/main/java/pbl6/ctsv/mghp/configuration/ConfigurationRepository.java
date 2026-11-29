@@ -29,7 +29,8 @@ final class ConfigurationRepository {
  void serializeWrites(){jdbc.queryForObject("DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'ctsv.mghp.configuration',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000; SELECT @r",(r,n)->{if(r.getInt(1)<0)throw new ConfigFailure(503,"DEPENDENCY_UNAVAILABLE");return r.getInt(1);});}
  void audit(long user,String action,String type,long id,String reason){jdbc.update("INSERT dbo.nhat_ky_thao_tac(su_kien_id,loai_chu_the_thao_tac,nguoi_dung_id,hanh_dong,loai_doi_tuong,doi_tuong_id,ly_do,thoi_diem_tao) VALUES(?,N'user',?,?,?,?,?,SYSUTCDATETIME())",UUID.randomUUID().toString(),user,action,type,""+id,reason);}
  long policy(long id){var r=jdbc.query("SELECT id FROM dbo.mghp_chinh_sach WITH(UPDLOCK,HOLDLOCK) WHERE id=?",(s,n)->s.getLong(1),id);if(r.isEmpty())throw new ConfigFailure(404,"NOT_FOUND");return r.getFirst();}
- String policyCode(long version){return find(pbl6.ctsv.mghp.configuration.entity.MghpPhienBanChinhSach.class,version).getChinhSach().getMa();}
+ String policyCode(long version){var code=rows("SELECT rule_code_snapshot code FROM dbo.mghp_policy_content_revision WHERE physical_id=?",version);return code.isEmpty()?find(pbl6.ctsv.mghp.configuration.entity.MghpPhienBanChinhSach.class,version).getChinhSach().getMa():code.getFirst().get("code").toString();}
+ String policyDisplayCode(long version){var code=rows("SELECT code_snapshot code FROM dbo.mghp_policy_content_revision WHERE physical_id=?",version);return code.isEmpty()?find(pbl6.ctsv.mghp.configuration.entity.MghpPhienBanChinhSach.class,version).getChinhSach().getMa():code.getFirst().get("code").toString();}
  <T>T find(Class<T> type,long id){T value=em.find(type,id);if(value==null)throw new ConfigFailure(404,"NOT_FOUND");return value;}
  List<Map<String,Object>> policies(){return em.createQuery("from MghpChinhSach order by ma,id",pbl6.ctsv.mghp.configuration.entity.MghpChinhSach.class).getResultList().stream().map(p->{var m=new LinkedHashMap<String,Object>();m.put("id",p.getId().toString());m.put("code",p.getMa());m.put("name",p.getTen());m.put("group",p.getNhomChinhSach());m.put("active",p.getDangHoatDong());return (Map<String,Object>)m;}).toList();}
  int nextVersion(long policy){return jdbc.queryForObject("SELECT COALESCE(MAX(phien_ban),0)+1 FROM dbo.mghp_phien_ban_chinh_sach WITH(UPDLOCK,HOLDLOCK) WHERE chinh_sach_id=?",Integer.class,policy);}
@@ -39,6 +40,8 @@ final class ConfigurationRepository {
  }
  Map<String,Object> policyView(long id){
   var m=ConfigurationMapper.policy(find(pbl6.ctsv.mghp.configuration.entity.MghpPhienBanChinhSach.class,id));
+  var business=rows("SELECT c.business_number number FROM dbo.mghp_policy_content_revision r JOIN dbo.mghp_policy_version_config c ON c.id=r.configuration_id WHERE r.physical_id=?",id);if(!business.isEmpty())m.put("version",business.getFirst().get("number"));
+  m.put("policyCode",policyDisplayCode(id));
   m.put("criteria",em.createQuery("from MghpTieuChiChinhSach where phienBanChinhSachId=:id order by case when thuTuHienThi is null then 1 else 0 end,thuTuHienThi,id",pbl6.ctsv.mghp.configuration.entity.MghpTieuChiChinhSach.class).setParameter("id",id).getResultList().stream().map(ConfigurationMapper::criterion).toList());
   var groups=em.createQuery("from MghpNhomYeuCauGiayTo where phienBanChinhSachId=:id order by case when thuTuHienThi is null then 1 else 0 end,thuTuHienThi,id",pbl6.ctsv.mghp.configuration.entity.MghpNhomYeuCauGiayTo.class).setParameter("id",id).getResultList().stream().map(g->{
    var group=ConfigurationMapper.group(g);group.put("documents",em.createQuery("from MghpGiayToBatBuoc where nhomId=:id order by case when thuTuHienThi is null then 1 else 0 end,thuTuHienThi,id",pbl6.ctsv.mghp.configuration.entity.MghpGiayToBatBuoc.class).setParameter("id",g.getId()).getResultList().stream().map(ConfigurationMapper::document).toList());return group;}).toList();m.put("documentGroups",groups);return m;
@@ -50,12 +53,15 @@ final class ConfigurationRepository {
  boolean usedPolicy(long id){return jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM dbo.mghp_ho_so WHERE phien_ban_chinh_sach_id=?)+(SELECT COUNT(*) FROM dbo.mghp_danh_gia_dieu_kien WHERE phien_ban_chinh_sach_id=?)+(SELECT COUNT(*) FROM dbo.mghp_chinh_sach_dot_xet b JOIN dbo.mghp_dot_xet r ON r.id=b.dot_xet_id WHERE b.phien_ban_chinh_sach_id=? AND r.thoi_diem_khoa_cau_hinh IS NOT NULL)",Integer.class,id,id,id)>0;}
  Map<String,Object> roundView(long id,boolean manager){
   var r=find(pbl6.ctsv.mghp.configuration.entity.MghpDotXet.class,id);if(!manager&&!Set.of("open","closed","completed").contains(r.getTrangThai()==null?"":r.getTrangThai()))throw new ConfigFailure(404,"NOT_FOUND");
-  var m=ConfigurationMapper.round(r,manager);m.put("policyVersions",em.createQuery("from MghpChinhSachDotXet where dotXetId=:id order by case when thuTuHienThi is null then 1 else 0 end,thuTuHienThi,id",pbl6.ctsv.mghp.configuration.entity.MghpChinhSachDotXet.class).setParameter("id",id).getResultList().stream().map(p->{var v=new LinkedHashMap<String,Object>();v.put("policyVersionId",p.getPhienBanChinhSachId().toString());v.put("applicationTemplateFileId",p.getTepMauDonId()==null?null:p.getTepMauDonId().toString());v.put("order",p.getThuTuHienThi());return v;}).toList());return m;
+  var m=ConfigurationMapper.round(r,manager);if(manager)m.put("completedByUserId",r.getCongBoHoanTatId()==null?null:one("SELECT nguoi_cong_bo_id actor FROM dbo.mghp_cong_bo WHERE id=?",r.getCongBoHoanTatId()).get("actor"));m.put("policyVersions",em.createQuery("from MghpChinhSachDotXet where dotXetId=:id order by case when thuTuHienThi is null then 1 else 0 end,thuTuHienThi,id",pbl6.ctsv.mghp.configuration.entity.MghpChinhSachDotXet.class).setParameter("id",id).getResultList().stream().map(p->{var v=new LinkedHashMap<String,Object>();v.put("policyVersionId",p.getPhienBanChinhSachId().toString());v.put("applicationTemplateFileId",p.getTepMauDonId()==null?null:p.getTepMauDonId().toString());v.put("order",p.getThuTuHienThi());return v;}).toList());return m;
  }
- Object rounds(boolean manager,Long semester,int[] page){
-  String where=" where (:semester is null or r.hocKyId=:semester)"+(manager?"":" and r.trangThai in ('open','closed','completed')");
-  var items=em.createQuery("select r from MghpDotXet r"+where+" order by case when r.thoiDiemMo is null then 1 else 0 end,r.thoiDiemMo desc,r.id desc",pbl6.ctsv.mghp.configuration.entity.MghpDotXet.class).setParameter("semester",semester).setFirstResult(page[0]*page[1]).setMaxResults(page[1]).getResultList().stream().map(r->{var all=ConfigurationMapper.round(r,false);var m=new LinkedHashMap<String,Object>();for(String key:List.of("id","code","semesterId","name","status","opensAt","submissionDeadline","reviewDeadline"))m.put(key,all.get(key));return m;}).toList();
-  long total=em.createQuery("select count(r) from MghpDotXet r"+where,Long.class).setParameter("semester",semester).getSingleResult();return Map.of("items",items,"page",page[0],"size",page[1],"totalElements",total);
+ Object rounds(boolean manager,Long semester,int[] page){return rounds(manager,new RoundSearch(null,semester,null),page);}
+ Object rounds(boolean manager,RoundSearch filter,int[] page){
+  var args=new ArrayList<Object>();String where=" WHERE 1=1"+(manager?"":" AND r.trang_thai IN(N'open',N'closed',N'completed')")+filter.sql("r",args);
+  long total=jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.mghp_dot_xet r"+where,Long.class,args.toArray());
+  args.add((long)page[0]*page[1]);args.add(page[1]);
+  var items=rows("SELECT r.id,r.ma_dot_xet code,r.hoc_ky_id semesterId,r.ten name,r.trang_thai status,r.thoi_diem_mo opensAt,r.han_nop submissionDeadline,r.han_ra_soat reviewDeadline FROM dbo.mghp_dot_xet r"+where+" ORDER BY CASE WHEN r.thoi_diem_mo IS NULL THEN 1 ELSE 0 END,r.thoi_diem_mo DESC,r.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",args.toArray());
+  return Map.of("items",items,"page",page[0],"size",page[1],"totalElements",total,"hasMore",(long)page[0]*page[1]+items.size()<total);
  }
  void roundChildren(long id,JsonNode n,boolean replace){em.flush();if(replace)jdbc.update("DELETE dbo.mghp_chinh_sach_dot_xet WHERE dot_xet_id=?",id);for(var p:n.path("policyVersions")){var v=new LinkedHashMap<String,Object>();v.put("dot_xet_id",id);v.put("phien_ban_chinh_sach_id",ConfigRules.id(p.path("policyVersionId").asText()));v.put("tep_mau_don_id",p.path("applicationTemplateFileId").isNull()?null:ConfigRules.id(p.path("applicationTemplateFileId").asText()));v.put("thu_tu_hien_thi",p.path("order").isNull()?null:p.path("order").intValue());insert("mghp_chinh_sach_dot_xet",v);}em.flush();em.clear();}
 
@@ -64,6 +70,20 @@ final class ConfigurationRepository {
  boolean boundTemplate(long id){return jdbc.queryForObject("SELECT COUNT(*) FROM dbo.mghp_chinh_sach_dot_xet b JOIN dbo.mghp_dot_xet d ON d.id=b.dot_xet_id WHERE b.tep_mau_don_id=?",Integer.class,id)>0;}
  boolean roundCodeTaken(String code,Long except){return jdbc.queryForObject("SELECT COUNT(*) FROM dbo.mghp_dot_xet WITH(UPDLOCK,HOLDLOCK) WHERE ma_dot_xet=? AND (? IS NULL OR id<>?)",Integer.class,code,except,except)>0;}
  boolean hasApplications(long id){return jdbc.queryForObject("SELECT COUNT(*) FROM dbo.mghp_ho_so WHERE dot_xet_id=?",Integer.class,id)>0;}
+ Map<String,Object> timelineActuals(long round){var found=rows("""
+  SELECT TOP(1) bb.thoi_diem_hop councilAt,p.thoi_diem_cong_bo publishedAt,
+   CASE WHEN sig.documentTypes=2 AND sig.completedTypes=2 THEN sig.signedAt END signedAt
+  FROM dbo.mghp_quyet_dinh q JOIN dbo.mghp_phien_ban_qd v ON v.quyet_dinh_id=q.id
+  LEFT JOIN dbo.mghp_bien_ban bb ON bb.phien_ban_qd_nguon_id=v.id
+  LEFT JOIN dbo.mghp_cong_bo p ON p.phien_ban_qd_id=v.id
+  OUTER APPLY(SELECT COUNT(DISTINCT l.loai_van_ban) documentTypes,
+   COUNT(DISTINCT CASE WHEN req.trang_thai=N'completed' AND req.thoi_diem_hoan_tat IS NOT NULL THEN l.loai_van_ban END) completedTypes,
+   MAX(req.thoi_diem_hoan_tat) signedAt
+   FROM dbo.mghp_lien_ket_phien_ban_van_ban l
+   LEFT JOIN dbo.yeu_cau_ky req ON req.phien_ban_van_ban_id=l.phien_ban_van_ban_dung_chung_id AND req.phien_ban_adapter=N'ctsv-p11-v1'
+   WHERE l.trang_thai=N'current' AND (l.phien_ban_qd_id=v.id OR l.bien_ban_id=bb.id)) sig
+  WHERE q.dot_xet_id=? ORDER BY v.lan_sua_doi DESC,v.id DESC
+  """,round);return found.isEmpty()?new LinkedHashMap<>():found.getFirst();}
  // ConfigurationAccess holds the global transaction-owned write lock before any DOT command.
  // Keep this global: another semester's published-but-unfinished round also blocks a new one.
  boolean hasUnfinishedPublishedRound(long except){em.flush();return jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.mghp_dot_xet WITH(UPDLOCK,HOLDLOCK) WHERE id<>? AND trang_thai IN(N'open',N'closed')",Long.class,except)>0;}

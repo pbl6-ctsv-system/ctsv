@@ -1,0 +1,9 @@
+{
+  "backup": "D:\\DevTools\\SQL2022Data\\MSSQL16.DEV2022\\MSSQL\\Backup\\ctsv_dev_pre_v40_20261128_194505_a649f1.bak",
+  "database": "ctsv_dev",
+  "verified": true,
+  "instance": "DEV2022",
+  "copyOnly": true,
+  "scholarshipRuleReferences": 0,
+  "at": "2026-11-28T19:45:06.5443768+07:00"
+}

@@ -173,8 +173,18 @@ class SigningRepository {
  List<Long> visibleRequests(long user,boolean manager,boolean pp,boolean pht,boolean mine,String status,int page,int size){
   return jdbc.queryForList("DECLARE @user bigint=?,@state nvarchar(128)=?; SELECT q.id FROM dbo.yeu_cau_ky q"+listFilter(manager,pp,pht,mine,status)+" ORDER BY q.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",Long.class,user,status,(long)page*size,size);
  }
- long visibleCount(long user,boolean manager,boolean pp,boolean pht,boolean mine,String status,String view){return jdbc.queryForObject("DECLARE @user bigint=?,@state nvarchar(128)=?; SELECT COUNT_BIG(*) FROM dbo.yeu_cau_ky q"+listFilter(manager,pp,pht,mine,status,view),Long.class,user,status);}
+ String roundFilter(pbl6.ctsv.mghp.configuration.RoundSearch filter,List<Object> args){
+  if(filter.equals(pbl6.ctsv.mghp.configuration.RoundSearch.ALL))return "";
+  return " AND EXISTS(SELECT 1 FROM dbo.mghp_lien_ket_phien_ban_van_ban fl LEFT JOIN dbo.mghp_bien_ban fb ON fb.id=fl.bien_ban_id JOIN dbo.mghp_phien_ban_qd fv ON fv.id=COALESCE(fl.phien_ban_qd_id,fb.phien_ban_qd_nguon_id) JOIN dbo.mghp_quyet_dinh fr ON fr.id=fv.quyet_dinh_id JOIN dbo.mghp_dot_xet rd ON rd.id=fr.dot_xet_id WHERE fl.phien_ban_van_ban_dung_chung_id=q.phien_ban_van_ban_id"+filter.sql("rd",args)+")";
+ }
+ long visibleCount(long user,boolean manager,boolean pp,boolean pht,boolean mine,String status,String view){return visibleCount(user,manager,pp,pht,mine,status,view,pbl6.ctsv.mghp.configuration.RoundSearch.ALL);}
+ long visibleCount(long user,boolean manager,boolean pp,boolean pht,boolean mine,String status,String view,pbl6.ctsv.mghp.configuration.RoundSearch filter){
+ var args=new ArrayList<Object>();args.add(user);args.add(status);String round=roundFilter(filter,args);return jdbc.queryForObject("DECLARE @user bigint=?,@state nvarchar(128)=?; SELECT COUNT_BIG(*) FROM dbo.yeu_cau_ky q"+listFilter(manager,pp,pht,mine,status,view)+round,Long.class,args.toArray());}
  List<Map<String,Object>> visibleRows(long user,boolean manager,boolean pp,boolean pht,boolean mine,String status,int page,int size,String view){
+  return visibleRows(user,manager,pp,pht,mine,status,page,size,view,pbl6.ctsv.mghp.configuration.RoundSearch.ALL);
+ }
+ List<Map<String,Object>> visibleRows(long user,boolean manager,boolean pp,boolean pht,boolean mine,String status,int page,int size,String view,pbl6.ctsv.mghp.configuration.RoundSearch filter){
+  var args=new ArrayList<Object>();args.add(user);args.add(status);String round=roundFilter(filter,args);args.add((long)page*size);args.add(size);
   return jdbc.queryForList("""
    DECLARE @user bigint=?,@state nvarchar(128)=?;
    SELECT CONVERT(varchar(20),q.id) id,CONVERT(varchar(20),v.id) documentVersionId,v.tieu_de_tai_thoi_diem_chot title,
@@ -199,7 +209,7 @@ class SigningRepository {
    OUTER APPLY(SELECT TOP(1) s.id,s.thu_tu_ky,s.vai_tro_nguoi_ky,s.nguoi_dung_noi_bo_id,s.trang_thai FROM dbo.buoc_ky s WHERE s.yeu_cau_ky_id=q.id AND s.trang_thai<>N'completed' ORDER BY s.thu_tu_ky,s.id) cur
    OUTER APPLY(SELECT TOP(1) a.tep_dinh_kem_id fileId FROM dbo.tep_ket_qua_ky a WHERE a.yeu_cau_ky_id=q.id AND a.trang_thai_toan_ven=N'verified' ORDER BY a.id DESC) latest
    JOIN dbo.tep_dinh_kem f ON f.id=COALESCE(latest.fileId,v.tep_goc_id)
-   """+listFilter(manager,pp,pht,mine,status,view)+" ORDER BY q.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",user,status,(long)page*size,size);
+   """+listFilter(manager,pp,pht,mine,status,view)+round+" ORDER BY q.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",args.toArray());
  }
  Map<String,Object> context(long version){
   var rows=jdbc.queryForList("""

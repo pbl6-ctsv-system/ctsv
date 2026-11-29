@@ -26,9 +26,11 @@ class ApplicationService {
     private final ObjectMapper json;
     private final Clock clock;
     private final InboxService inbox;
+    private final OnlineChecklistRepository checklists;
 
-    ApplicationService(IntakeRepository repo,ApplicationReads reads,IntakeConfiguration cfg,ObjectMapper json,Clock clock,InboxService inbox) {
+    ApplicationService(IntakeRepository repo,ApplicationReads reads,IntakeConfiguration cfg,ObjectMapper json,Clock clock,InboxService inbox,OnlineChecklistRepository checklists) {
         this.repo=repo; this.reads=reads; this.cfg=cfg; this.json=json; this.clock=clock; this.inbox=inbox;
+        this.checklists=checklists;
     }
 
     Instant received() { return clock.instant(); }
@@ -211,6 +213,7 @@ class ApplicationService {
             for(var s:pending)if(!"responded".equals(s.status)
                 ||repo.children(SupplementItem.class,"supplementId",s.id,"id").stream().anyMatch(i->!"general".equals(i.type)))
                 throw IntakeProblem.conflict("APPLICATION_REVIEW_INCOMPLETE");
+            checklists.approve(root,versions.getFirst(),actor.userId(),now);
         }
         for(var supplement:pending) {
             String prior=supplement.status;

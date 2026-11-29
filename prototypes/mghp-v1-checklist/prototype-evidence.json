@@ -1,0 +1,184 @@
+{
+  "scope": "STATIC PROTOTYPE ONLY; no API/DB/runtime changes",
+  "cases": [
+    {
+      "id": "catalog",
+      "result": "PASS"
+    },
+    {
+      "id": "negative",
+      "result": "PASS"
+    },
+    {
+      "id": "scope",
+      "result": "PASS"
+    },
+    {
+      "id": "approve",
+      "result": "PASS"
+    },
+    {
+      "id": "hardcopy",
+      "result": "PASS"
+    },
+    {
+      "id": "hardcopyReject",
+      "result": "PASS"
+    },
+    {
+      "id": "mobile",
+      "result": "PASS"
+    },
+    {
+      "id": "visual-hover-gallery",
+      "result": "PASS"
+    }
+  ],
+  "errors": [],
+  "failures": [
+    {
+      "step": "scope",
+      "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Giấy xác nhận khuyết tật'\n- 'GIẤY XÁC NHẬN KHUYẾT TẬT'\n\n    at Object.scope (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:9:236)\n    at async run (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:17:226)",
+      "resolved": true
+    },
+    {
+      "step": "approve",
+      "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\nfalse !== true\n\n    at Object.approve (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:10:402)\n    at async run (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:17:226)",
+      "resolved": true
+    },
+    {
+      "step": "hardcopy",
+      "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\ntrue !== false\n\n    at Object.hardcopy (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:12:153)\n    at async run (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:17:226)",
+      "resolved": true
+    },
+    {
+      "step": "hardcopyReject",
+      "error": "locator.click: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Làm lại hồ sơ mẫu', exact: true })\u001b[22m\n\u001b[2m    - locator resolved to <button id=\"reset\">Làm lại hồ sơ mẫu</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <dialog open=\"\" id=\"dialog\" aria-labelledby=\"dialog-title\">…</dialog> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <dialog open=\"\" id=\"dialog\" aria-labelledby=\"dialog-title\">…</dialog> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    22 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is visible, enabled and stable\u001b[22m\n\u001b[2m       - scrolling into view if needed\u001b[22m\n\u001b[2m       - done scrolling\u001b[22m\n\u001b[2m       - <dialog open=\"\" id=\"dialog\" aria-labelledby=\"dialog-title\">…</dialog> intercepts pointer events\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n\n    at sample (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:7:184)\n    at async Object.hardcopyReject (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:13:33)\n    at async run (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:17:226)",
+      "resolved": true
+    },
+    {
+      "step": "mobile",
+      "error": "locator.click: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Làm lại hồ sơ mẫu', exact: true })\u001b[22m\n\u001b[2m    - locator resolved to <button id=\"reset\">Làm lại hồ sơ mẫu</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <dialog open=\"\" id=\"dialog\" aria-labelledby=\"dialog-title\">…</dialog> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <dialog open=\"\" id=\"dialog\" aria-labelledby=\"dialog-title\">…</dialog> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    22 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is visible, enabled and stable\u001b[22m\n\u001b[2m       - scrolling into view if needed\u001b[22m\n\u001b[2m       - done scrolling\u001b[22m\n\u001b[2m       - <dialog open=\"\" id=\"dialog\" aria-labelledby=\"dialog-title\">…</dialog> intercepts pointer events\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n\n    at sample (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:7:184)\n    at async Object.mobile (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:14:25)\n    at async run (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:17:226)",
+      "resolved": true
+    },
+    {
+      "step": "approve",
+      "error": "locator.click: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#accept-pdf')\u001b[22m\n\u001b[2m    - locator resolved to <button disabled class=\"primary\" id=\"accept-pdf\">Đã đồng ý PDF</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    22 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is not enabled\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n\n    at Object.approve (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:10:345)\n    at async run (D:\\7rd_semester\\pbl6_src\\ctsv\\target\\mghp-v1-checklist-prototype\\verify.cjs:17:391)",
+      "resolved": true
+    }
+  ],
+  "requests": [
+    "http://127.0.0.1:4189/",
+    "http://127.0.0.1:4189/style.css",
+    "http://127.0.0.1:4189/app.js",
+    "http://127.0.0.1:4189/",
+    "http://127.0.0.1:4189/style.css",
+    "http://127.0.0.1:4189/app.js",
+    "http://127.0.0.1:4189/",
+    "http://127.0.0.1:4189/style.css",
+    "http://127.0.0.1:4189/app.js",
+    "http://127.0.0.1:4189/",
+    "http://127.0.0.1:4189/style.css",
+    "http://127.0.0.1:4189/app.js",
+    "http://127.0.0.1:4189/",
+    "http://127.0.0.1:4189/style.css",
+    "http://127.0.0.1:4189/app.js"
+  ],
+  "images": [
+    {
+      "id": "00-intake",
+      "title": "V1 — Bố cục hồ sơ, PDF và checklist độc lập"
+    },
+    {
+      "id": "01-M1",
+      "title": "M1 — Các điều kiện của hồ sơ"
+    },
+    {
+      "id": "02-M2",
+      "title": "M2 — Các điều kiện của hồ sơ"
+    },
+    {
+      "id": "03-M3",
+      "title": "M3 — Các điều kiện của hồ sơ"
+    },
+    {
+      "id": "04-M4",
+      "title": "M4 — Các điều kiện của hồ sơ"
+    },
+    {
+      "id": "05-M5",
+      "title": "M5 — Các điều kiện của hồ sơ"
+    },
+    {
+      "id": "06-M6",
+      "title": "M6 — Các điều kiện của hồ sơ"
+    },
+    {
+      "id": "07-M7",
+      "title": "M7 — Các điều kiện của hồ sơ"
+    },
+    {
+      "id": "08-M8",
+      "title": "M8 — Các điều kiện của hồ sơ"
+    },
+    {
+      "id": "09-M9",
+      "title": "M9 — Các điều kiện của hồ sơ"
+    },
+    {
+      "id": "10-kept-after-pdf",
+      "title": "V1 — Đổi PDF và tự chuyển giấy giữ nguyên checklist"
+    },
+    {
+      "id": "11-online-ready",
+      "title": "V1 — Đủ PDF và điều kiện, nút duyệt được bật"
+    },
+    {
+      "id": "12-confirm-online",
+      "title": "V1 — Xác nhận duyệt, không yêu cầu lý do"
+    },
+    {
+      "id": "13-online-approved",
+      "title": "V1 — Đã duyệt, giữ kết quả checklist"
+    },
+    {
+      "id": "14-online-reject",
+      "title": "V1 — Chỉ từ chối mới nhập lý do"
+    },
+    {
+      "id": "15-supplement",
+      "title": "V1 — Yêu cầu bổ sung chỉ gồm hạn và nội dung"
+    },
+    {
+      "id": "16-hardcopy",
+      "title": "V2 — Chỉ kiểm bản cứng và thời gian, không nhập lại điều kiện"
+    },
+    {
+      "id": "17-hardcopy-ready",
+      "title": "V2 — Đủ bản cứng và thời gian hưởng để duyệt"
+    },
+    {
+      "id": "18-hardcopy-approved",
+      "title": "V2 — Kết quả đã duyệt bản cứng"
+    },
+    {
+      "id": "19-v2-gate",
+      "title": "Demo — Giải thích gate duyệt V1 và chốt online"
+    },
+    {
+      "id": "20-hardcopy-reject",
+      "title": "V2 — Từ chối bản cứng có lý do"
+    },
+    {
+      "id": "21-mobile-v1",
+      "title": "Mobile — PDF và checklist V1 riêng biệt"
+    },
+    {
+      "id": "22-mobile-v2",
+      "title": "Mobile — Đối chiếu bản cứng và thời gian hưởng"
+    }
+  ],
+  "status": "PASS",
+  "browser": "158.0.8127.88",
+  "visualFix": "Active step hover retained white text on blue; screenshot16 replaced after CSS fix and computed-color assertion. Gallery23 options/next/back/last image verified."
+}

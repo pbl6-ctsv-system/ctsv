@@ -16,6 +16,8 @@ test('navigation identifies implemented feature entries without publishing empty
   ['roles','foundation'],
   ['auth','auth'],
   ['auth-rbac','auth'],
+  ['signing-support','mghp'],
+  ['signing-certificates','mghp'],
   ['mghp-policies','mghp'],
   ['mghp-rounds','mghp'],
   ['mghp-applications','mghp'],
@@ -24,6 +26,10 @@ test('navigation identifies implemented feature entries without publishing empty
   ['mghp-benefits','mghp'],
   ['mghp-decisions','mghp'],
   ['mghp-signing','mghp'],
+  ['mghp-publication','mghp'],
+  ['mghp-statistics','mghp'],
+  ['mghp-result-reports','mghp'],
+  ['mghp-own-results','mghp'],
   ['mghp-inbox','mghp'],
   ['hocbong-rounds','hocbong']
  ]);
@@ -33,7 +39,7 @@ test('navigation identifies implemented feature entries without publishing empty
 test('student menu contains only the student workflow',()=>{
  assert.deepEqual(
   visibleNavigation([],{student:true,mghpSpecialist:false,ctsvRoleAdmin:false}).map(item=>item.id),
-  ['mghp-rounds','mghp-applications','mghp-benefits','mghp-inbox']
+  ['mghp-rounds','mghp-applications','mghp-benefits','mghp-own-results','mghp-inbox']
  );
 });
 
@@ -41,7 +47,7 @@ test('specialist gets verification and case review without student submission or
  const menu=visibleNavigation([],{student:false,mghpSpecialist:true,ctsvRoleAdmin:false});
  assert.deepEqual(menu.map(item=>item.id),[
   'lookup','students','manage','mghp-policies','mghp-rounds',
-  'mghp-casework','mghp-evaluations','mghp-benefits','mghp-decisions','mghp-inbox'
+  'mghp-casework','mghp-evaluations','mghp-benefits','mghp-decisions','mghp-publication','mghp-statistics','mghp-inbox'
  ]);
  assert.equal(menu.find(item=>item.id==='mghp-casework').view,'staff-applications');
  assert.equal(menu.find(item=>item.id==='mghp-casework').label,'Tiếp nhận & bổ sung hồ sơ');
@@ -78,7 +84,7 @@ test('student menu keeps implemented routes and disables only unavailable module
  );
  assert.deepEqual(
   sections.find(item=>item.id==='mghp').groups.flatMap(group=>group.items.map(item=>item.path)),
-  ['/mghp/dot-xet','/mghp/ho-so','/mghp/quyen-huong']
+  ['/mghp/dot-xet','/mghp/ho-so','/mghp/quyen-huong','/mghp/ket-qua-cua-toi']
  );
 });
 

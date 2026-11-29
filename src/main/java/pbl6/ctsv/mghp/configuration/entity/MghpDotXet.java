@@ -119,6 +119,11 @@ public class MghpDotXet {
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
     @Column(name="thoi_diem_chot_online",columnDefinition="datetimeoffset(7)") private OffsetDateTime thoiDiemChotOnline;
     @Column(name="sha256_nguon_chot_online",length=64) private String sha256NguonChotOnline;
+    @TimeZoneStorage(TimeZoneStorageType.NATIVE)
+    @Column(name="thoi_diem_hoan_tat",columnDefinition="datetimeoffset(7)") private OffsetDateTime thoiDiemHoanTat;
+    @Column(name="cong_bo_hoan_tat_id") private Long congBoHoanTatId;
+    public OffsetDateTime getThoiDiemHoanTat(){return thoiDiemHoanTat;}
+    public Long getCongBoHoanTatId(){return congBoHoanTatId;}
     public Long getNguoiChotOnlineId(){return nguoiChotOnlineId;}
     public OffsetDateTime getThoiDiemChotOnline(){return thoiDiemChotOnline;}
     public String getSha256NguonChotOnline(){return sha256NguonChotOnline;}

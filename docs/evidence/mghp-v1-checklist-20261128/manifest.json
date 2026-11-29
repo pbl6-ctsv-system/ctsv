@@ -1,0 +1,86 @@
+{
+  "date": "2026-11-28",
+  "database": "ctsv_dev",
+  "instance": "DESKTOP-7PPHP5B\\DEV2022",
+  "migrationForThisDelta": "35",
+  "currentDevVersion": 38,
+  "units": {
+    "java": 23,
+    "frontendModel": 31
+  },
+  "sqlHttps": {
+    "uniqueCases": 14,
+    "runs": [
+      {
+        "log": "http-final-thirteen.log",
+        "cases": 13
+      },
+      {
+        "log": "council-regression-retry.log",
+        "cases": 1
+      }
+    ],
+    "fail": 0,
+    "error": 0,
+    "skip": 0
+  },
+  "browser": {
+    "functionalGroups": 19,
+    "fixtureSetupGroups": 1,
+    "unresolved": 0,
+    "pageErrors": 0,
+    "businessApiMocks": false,
+    "realDownloads": true,
+    "newUploads": 1,
+    "caCalls": 0,
+    "preRestartVersion": 35,
+    "finalHandoverVersion": 38
+  },
+  "fixture": {
+    "roundId": "30054",
+    "semesterId": "1",
+    "applications": [
+      {
+        "m": "M1",
+        "id": "10047",
+        "code": "MGHP-6d75c91d-1f47-4a54-9d26-32df0f92dd3f",
+        "policyVersionId": "8",
+        "processId": "2"
+      },
+      {
+        "m": "M2",
+        "id": "10048",
+        "code": "MGHP-11b98509-1ac8-4668-9ed6-a0cea8fec3d4",
+        "policyVersionId": "10013",
+        "processId": "3"
+      },
+      {
+        "m": "M8",
+        "id": "10049",
+        "code": "MGHP-db031c9e-46d3-4624-8b52-108a08b31989",
+        "policyVersionId": "10014",
+        "processId": "4"
+      }
+    ],
+    "newFileId": "20064"
+  },
+  "readback": {
+    "databaseName": "ctsv_dev",
+    "instance": "DESKTOP-7PPHP5B\\DEV2022",
+    "currentVersion": 38,
+    "checklistChecksum": 538535743,
+    "openSampleRound": 1,
+    "submittedSamples": 3,
+    "receipts": 10,
+    "signedPdfs": 10,
+    "disabledTriggers": 0
+  },
+  "limitations": [
+    "REAL browser only representative M1/M2/M8; catalog all9 has unit/prototype coverage.",
+    "Only one DEV student owner; cross-owner isolation is not established by this browser dataset.",
+    "Archive source bounds and readonly were checked with real SQL/HTTPS, not rerun as completed-round DEV UI because old sample archive was intentionally removed.",
+    "No CA signing, no accounting, no full unrelated suite.",
+    "No Playwright trace/storage-state recorded, to avoid persisting auth tokens. Screenshots and sanitized assertions recorded."
+  ],
+  "g8": "WAIVED BY OWNER within existing scope; never PASS"
+}

@@ -22,9 +22,11 @@ class DocumentReviewService {
     private final IntakeRepository repo;
     private final ApplicationReads reads;
     private final pbl6.ctsv.mghp.configuration.IntakeConfiguration configuration;
+    private final OnlineChecklistRepository checklists;
 
-    DocumentReviewService(IntakeRepository repo,ApplicationReads reads,pbl6.ctsv.mghp.configuration.IntakeConfiguration configuration) {
+    DocumentReviewService(IntakeRepository repo,ApplicationReads reads,pbl6.ctsv.mghp.configuration.IntakeConfiguration configuration,OnlineChecklistRepository checklists) {
         this.repo=repo; this.reads=reads;this.configuration=configuration;
+        this.checklists=checklists;
     }
 
     Object context(long id) {
@@ -49,7 +51,9 @@ class DocumentReviewService {
             ORDER BY so_phien_ban_danh_gia DESC,id DESC
             """,id,id).stream().map(IntakeMapping::wire).toList();
         return map("applicationId",root.id,"submittedVersions",versions.stream().map(IntakeMapping::version).toList(),
-            "comparisons",comparisons,"documents",documents,"evaluations",evaluations);
+            "comparisons",comparisons,"documents",documents,"evaluations",evaluations,
+            "onlineChecklist",checklists.context(root,versions.isEmpty()?null:versions.getFirst()),
+            "onlineChecklistHistory",checklists.history(root.id,versions.stream().map(v->v.id).toList()));
     }
 
     Object check(Identity actor,long id,JsonNode input,String tag,boolean hardCopy,Instant received) {

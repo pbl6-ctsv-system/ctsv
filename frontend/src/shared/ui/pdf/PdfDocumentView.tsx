@@ -25,6 +25,9 @@ export default function PdfDocumentView({client,fileId,title,fileName,selectable
  const pdf=document?.id===fileId?document.pdf:null;
  const renderKey=[fileId,page,width,zoom,rotation,retry].join(':');
  const ready=!!pdf&&view?.key===renderKey,viewport=ready?view.viewport:null;
+ // Retain the page box while repainting. Collapsing it removes a parent's scrollbar,
+ // changes the observed width and can start an endless resize/render feedback loop.
+ const layoutViewport=pdf?view?.viewport:null;
  const message=error?.id===fileId?error.message:'';
  const canSelect=selectable&&!!onSelectionChange;
 
@@ -52,7 +55,7 @@ export default function PdfDocumentView({client,fileId,title,fileName,selectable
  useEffect(()=>{
   if(!pdf||!canvas.current)return;
   let live=true;let task:pdfjs.RenderTask|undefined;
-  const previous=renderTask.current;previous?.cancel();setView(null);
+  const previous=renderTask.current;previous?.cancel();
   delete canvas.current.dataset.renderedPage;delete canvas.current.dataset.renderedFile;
   void (async()=>{
    // Wait for cancellation before reusing this canvas (StrictMode, rapid page/zoom/file changes).
@@ -135,7 +138,7 @@ export default function PdfDocumentView({client,fileId,title,fileName,selectable
   {selectionError&&<p className={styles.error} role="alert">{selectionError}</p>}
   {message?<div className={styles.error} role="alert"><p>Không mở được PDF: {message}</p><button type="button" onClick={()=>setRetry(v=>v+1)}>Thử mở lại PDF</button></div>:!ready&&<p className={styles.loading} role="status">{pdf?'Đang hiển thị trang PDF…':'Đang mở PDF lưu tại CTSV…'}</p>}
   <div className={styles.scroll}>
-   <div className={styles.paper} style={viewport?{width:viewport.width,height:viewport.height}:undefined}>
+   <div className={styles.paper} style={layoutViewport?{width:layoutViewport.width,height:layoutViewport.height}:undefined}>
     <canvas ref={canvas} hidden={!ready||!!message} aria-label={'Nội dung PDF trang '+page}/>
     {canSelect&&viewport&&!message&&<svg className={styles.overlay} style={{pointerEvents:choosing?'auto':'none',touchAction:choosing?'none':'auto'}} width={viewport.width} height={viewport.height} viewBox={`0 0 ${viewport.width} ${viewport.height}`} onPointerDown={down} onPointerMove={move} onPointerUp={finish} onPointerCancel={()=>{drag.current=null;updateRect(null);onSelectionRef.current?.(null);}} aria-label="Vùng chọn vị trí ký" role="img">
      {rect&&<g><rect data-mode="move" x={rect.x} y={rect.y} width={rect.width} height={rect.height} className={styles.signatureRect}/><text x={rect.x+8} y={rect.y+20} className={styles.signatureText}>Vị trí chữ ký</text><rect data-mode="resize" x={rect.x+rect.width-10} y={rect.y+rect.height-10} width={14} height={14} className={styles.handle}/></g>}

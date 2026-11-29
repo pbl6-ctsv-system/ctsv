@@ -105,11 +105,11 @@ final class RoundTimelineService {
         r.cas("mghp_dot_xet",id,fence,values);history.changed(id,actor,"CLOSE_REVIEW",reason,now());return preflight(id);
     }
     Object progress(long id) {
-        var round=r.find(MghpDotXet.class,id);var plan=RoundTimelineRepository.plan(round.getLichTrinh());
+        var round=r.find(MghpDotXet.class,id);var plan=RoundTimelineRepository.plan(round.getLichTrinh());var actuals=r.timelineActuals(id);
         var warnings=new ArrayList<String>();var stages=new ArrayList<Object>();
         stage(stages,warnings,"submission",RoundTimelineRepository.instant(round.getThoiDiemMo()),RoundTimelineRepository.instant(round.getHanNop()),
             Set.of("closed","completed").contains(Objects.toString(round.getTrangThai(),"")),null);
-        stage(stages,warnings,"supplement",plan.supplementPlannedStartAt(),plan.supplementPlannedEndAt(),false,null);
+        stage(stages,warnings,"supplement",plan.supplementPlannedStartAt(),plan.supplementPlannedEndAt(),round.getThoiDiemDongXet()!=null||"completed".equals(round.getTrangThai()),null);
         stage(stages,warnings,"review",plan.reviewPlannedStartAt(),RoundTimelineRepository.instant(round.getHanRaSoat()),round.getThoiDiemDongXet()!=null,RoundTimelineRepository.instant(round.getThoiDiemDongXet()));
         for(String code:List.of("council","signing","publication")) {
             Instant from=code.equals("council")?null:code.equals("signing")?plan.signingPlannedStartAt():plan.publicationPlannedStartAt();
@@ -117,15 +117,16 @@ final class RoundTimelineService {
             var v=new LinkedHashMap<String,Object>();v.put("code",code);v.put("plannedStart",TimelineModels.string(from));v.put("plannedEnd",TimelineModels.string(to));
             if(code.equals("council")) {
                 v.put("plannedDate",TimelineModels.string(plan.councilPlannedDate()));
-                var actual=RoundTimelineRepository.instant(round.getThoiDiemHoiDongChot());
+                var actual=actuals.get("councilAt")==null?RoundTimelineRepository.instant(round.getThoiDiemHoiDongChot()):Instant.parse(actuals.get("councilAt").toString());
                 var date=plan.councilPlannedDate();var today=LocalDate.ofInstant(clock.instant(),ZoneId.of("Asia/Ho_Chi_Minh"));
                 String state=actual!=null?"completed":date==null?"unplanned":today.isBefore(date)?"upcoming":today.isAfter(date)?"overdue":"in_progress";
                 v.put("actualTime",TimelineModels.string(actual));v.put("status",state);
                 if(state.equals("overdue"))warnings.add("council:DEADLINE_PASSED");
-            } else {v.put("actualTime",null);v.put("status","not_implemented");}
+            } else {var actual=actuals.get(code.equals("signing")?"signedAt":"publishedAt");v.put("actualTime",actual);v.put("status",actual!=null?"completed":from==null&&to==null?"unplanned":to!=null&&clock.instant().isAfter(to)?"overdue":from!=null&&clock.instant().isBefore(from)?"upcoming":"in_progress");}
             stages.add(v);
-            if(to!=null&&clock.instant().isAfter(to))warnings.add(code+":PLANNED_DEADLINE_PASSED");
+            if(v.get("actualTime")==null&&to!=null&&clock.instant().isAfter(to))warnings.add(code+":PLANNED_DEADLINE_PASSED");
         }
+        var completion=new LinkedHashMap<String,Object>();completion.put("code","completion");completion.put("plannedStart",null);completion.put("plannedEnd",null);completion.put("actualTime",TimelineModels.string(RoundTimelineRepository.instant(round.getThoiDiemHoanTat())));completion.put("status","completed".equals(round.getTrangThai())?"completed":"upcoming");stages.add(completion);
         if(plan.unplanned())warnings.add("UNPLANNED");
         if(plan.signingPlannedEndAt()!=null&&plan.publicationPlannedStartAt()!=null&&plan.publicationPlannedStartAt().isBefore(plan.signingPlannedEndAt()))warnings.add("PUBLICATION_OVERLAPS_SIGNING");
         if(plan.supplementPlannedEndAt()!=null&&round.getHanRaSoat()!=null&&plan.supplementPlannedEndAt().isAfter(round.getHanRaSoat().toInstant()))warnings.add("SUPPLEMENT_EXCEEDS_REVIEW_PLAN");

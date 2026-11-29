@@ -87,6 +87,8 @@ final class ConfigurationMapper {
         m.put("retroactiveMode",value(e.getCheDoTruyLinh()));
         m.put("midSemesterMode",value(e.getCachXetThayDoiGiuaKy()));
         m.put("status",value(e.getTrangThai()));
+          m.put("completedAt",value(e.getThoiDiemHoanTat()));
+          if(manager)m.put("completionPublicationId",value(e.getCongBoHoanTatId()));
         if(manager){m.put("configLockedAt",value(e.getThoiDiemKhoaCauHinh()));
             m.put("schedule",RoundTimelineRepository.plan(e.getLichTrinh()).view());
             m.put("reviewClosedAt",value(e.getThoiDiemDongXet()));m.put("reviewClosedByUserId",value(e.getNguoiDongXetId()));

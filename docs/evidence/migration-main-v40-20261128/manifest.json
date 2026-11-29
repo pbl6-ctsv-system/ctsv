@@ -1,0 +1,299 @@
+{
+  "executed": "2026-11-28",
+  "finalVerification": "2026-11-29",
+  "sourceMain": "b51ccef66bc4a3eaad0c75f104e6a6952d4fa359",
+  "createdGitCommit": false,
+  "push": false,
+  "backup": {
+    "backup": "D:\\DevTools\\SQL2022Data\\MSSQL16.DEV2022\\MSSQL\\Backup\\ctsv_dev_pre_v40_20261128_194505_a649f1.bak",
+    "database": "ctsv_dev",
+    "verified": true,
+    "instance": "DEV2022",
+    "copyOnly": true,
+    "scholarshipRuleReferences": 0,
+    "at": "2026-11-28T19:45:06.5443768+07:00"
+  },
+  "mapping": [
+    {
+      "oldVersion": "33",
+      "newVersion": "35",
+      "oldScript": "V33__mghp_publication_evidence.sql",
+      "newScript": "V35__mghp_publication_evidence.sql",
+      "sha256": "9cbe130cca2248f3114dfdfbfecb2c4923885d19c9f0e62566292f2f896ec0d0"
+    },
+    {
+      "oldVersion": "34",
+      "newVersion": "36",
+      "oldScript": "V34__mghp_round_publication_completion.sql",
+      "newScript": "V36__mghp_round_publication_completion.sql",
+      "sha256": "ef49773ddb98b6485cd33fcb021ff01469529bdbeef71de31d05ad24b49f1e4b"
+    },
+    {
+      "oldVersion": "35",
+      "newVersion": "37",
+      "oldScript": "V35__mghp_online_checklist.sql",
+      "newScript": "V37__mghp_online_checklist.sql",
+      "sha256": "6372507e589736fca6afd84149c66fc24b46683779b194e85b1fb3c3dfadecb4"
+    },
+    {
+      "oldVersion": "36",
+      "newVersion": "38",
+      "oldScript": "V36__mghp_policy_catalog_management.sql",
+      "newScript": "V38__mghp_policy_catalog_management.sql",
+      "sha256": "3ea9c324719313c5587f1240f3913655159308efa2586bec4d7880fac8eaa886"
+    },
+    {
+      "oldVersion": "37",
+      "newVersion": "39",
+      "oldScript": "V37__mghp_policy_unused_deletion.sql",
+      "newScript": "V39__mghp_policy_unused_deletion.sql",
+      "sha256": "1a5829649759e9cf122a792a30c95df5e9386471496faae9fa7e7f9c20e75132"
+    },
+    {
+      "oldVersion": "38",
+      "newVersion": "40",
+      "oldScript": "V38__mghp_policy_unused_group_deletion.sql",
+      "newScript": "V40__mghp_policy_unused_group_deletion.sql",
+      "sha256": "1fe72b182b8eeaa48cb200f97e7de5841a5b9d5c306df9ec59306b3c616cfd49"
+    }
+  ],
+  "clone": {
+    "result": "PASS",
+    "normalValidate": true,
+    "migrationsExecuted": 2,
+    "mgHpReplayed": 0,
+    "outOfOrderPersisted": false,
+    "receipts": 10,
+    "preservedTables": 147,
+    "executedVersions": [
+      "33",
+      "34"
+    ],
+    "database": "ctsv_v40_clone_20261128",
+    "signedPdfs": 10
+  },
+  "dev": {
+    "normalValidate": true,
+    "migrationsExecuted": 2,
+    "mgHpReplayed": 0,
+    "outOfOrderPersisted": false,
+    "receipts": 10,
+    "preservedTables": 147,
+    "executedVersions": [
+      "33",
+      "34"
+    ],
+    "database": "ctsv_dev",
+    "signedPdfs": 10,
+    "result": "PASS"
+  },
+  "jar": {
+    "normalValidate": true,
+    "jarSqlByteMatches": 40,
+    "hibernateStarted": true,
+    "sourceBuildMatch": true,
+    "distinctJarVersions": 40
+  },
+  "tests": {
+    "focusedUnitMock": 42,
+    "fail": 0,
+    "error": 0,
+    "skip": 0,
+    "realDevSmokeGroups": 7,
+    "pageErrors": 0,
+    "frontendBuild": "PASS",
+    "separateModuleSuites": "NOT RUN per owner",
+    "fullPlaywright": "NOT RUN per owner",
+    "CA": "NOT CALLED"
+  },
+  "review": {
+    "kind": "fresh static review of maintenance helpers/evidence",
+    "critical": 0,
+    "important": 0,
+    "minor": "Ledger stale status; corrected before handover",
+    "runtimeRerun": false
+  },
+  "limits": [
+    "Other previously-migrated test databases were not reconciled; do not migrate them blindly.",
+    "PublicationHttpIT milestone assertion compiled, full suite not rerun on its old DB.",
+    "No claim of SHCN/scholarship business acceptance.",
+    "No repair/reset/drop/replay of existing MGHP SQL."
+  ],
+  "files": [
+    {
+      "name": "backup.json",
+      "bytes": 300,
+      "sha256": "a19ccd9e420a856546bc1fb0053becb684c7460179ab92caa55c8cfed8fddf74"
+    },
+    {
+      "name": "clone-restore.json",
+      "bytes": 266,
+      "sha256": "996d7d02ab17a70a76cdf7b5b8e984cbeaa256901620e06e0055cf49f046634c"
+    },
+    {
+      "name": "migration-map.json",
+      "bytes": 1528,
+      "sha256": "fd713a6c74ac45d36bcb9d659536c224ac000833eeccc7d8ae45959bd2e76ab1"
+    },
+    {
+      "name": "integration-result.json",
+      "bytes": 1822,
+      "sha256": "25b835e1193c0c5030c3e569bfd187296c6625ac121082fd0a2e913a9f69eae9"
+    },
+    {
+      "name": "clone-result.json",
+      "bytes": 292,
+      "sha256": "7a0d1744cd23ca66d72b6fc3513717cf0ba8e900d1273712e2b31a1eb7c184fc"
+    },
+    {
+      "name": "dev-result.json",
+      "bytes": 277,
+      "sha256": "d2c02f1601eb50cf3a70e19e88825202f71cf35dba82558399cb0c179e549244"
+    },
+    {
+      "name": "clone-history-before.json",
+      "bytes": 12587,
+      "sha256": "9dad7a61646a54a521b0a0f9cee94ee62e9c999f2b63342a4f03aaf9116d25cf"
+    },
+    {
+      "name": "clone-history-after.json",
+      "bytes": 13269,
+      "sha256": "29e3d87d6fb7835c2546c8351d3e56f525c29856becc64117fae5e7dd1d6586f"
+    },
+    {
+      "name": "dev-history-before.json",
+      "bytes": 12587,
+      "sha256": "9dad7a61646a54a521b0a0f9cee94ee62e9c999f2b63342a4f03aaf9116d25cf"
+    },
+    {
+      "name": "dev-history-after.json",
+      "bytes": 13267,
+      "sha256": "6f505717d78b5aa4512208267f277a564acd852e37b5f67ff29883a2efed4e9e"
+    },
+    {
+      "name": "clone-data-before.json",
+      "bytes": 352532,
+      "sha256": "828f322045a0b087bb825cbb8d16bd9004d757dd267a3f91e6690c71f82f280c"
+    },
+    {
+      "name": "clone-data-after.json",
+      "bytes": 353403,
+      "sha256": "a727c97eb354af71c6c7c1c128a61f35d9c6005f4e8cf3d2addddb8710d6c43f"
+    },
+    {
+      "name": "dev-data-before.json",
+      "bytes": 352532,
+      "sha256": "828f322045a0b087bb825cbb8d16bd9004d757dd267a3f91e6690c71f82f280c"
+    },
+    {
+      "name": "dev-data-after.json",
+      "bytes": 353403,
+      "sha256": "953285b9187be74d742f9abc958ba9a2d9e11d5084a7c7c3eea4f61a728b4eed"
+    },
+    {
+      "name": "final-build-db-check.json",
+      "bytes": 148,
+      "sha256": "108e757834c07afc618761daec740d145b90d1398fb65f41db8539455179d56d"
+    },
+    {
+      "name": "smoke.json",
+      "bytes": 2114,
+      "sha256": "b1eca09a768d65fd6463203b491f93868f0df85cff1be62566ae71712f448629"
+    },
+    {
+      "name": "cv-dossier-pdf.png",
+      "bytes": 417610,
+      "sha256": "af9efc66221f9d6fb0138b614f12102358bdc63619ebdd794b3122d42a9318d0"
+    },
+    {
+      "name": "focused-tests.log",
+      "bytes": 4555,
+      "sha256": "c688328102b5be7ef094d877a57c7c0192841ec6ed43ae5454d7931757055a96"
+    },
+    {
+      "name": "frontend-build.log",
+      "bytes": 18990,
+      "sha256": "daea7961bd201a94771a9848287b75fcc222da5e4c2a099b6b51f1f5a164c84d"
+    },
+    {
+      "name": "dev-final-validate.log",
+      "bytes": 1853,
+      "sha256": "c58de3a3f2d5e40c2923cd9d4d75e58bb289131a2fc0f51903a508c0a820a566"
+    },
+    {
+      "name": "clone-final-validate.log",
+      "bytes": 1883,
+      "sha256": "43c7887146c1bf93f591f01b2da50947593e677452260600c3e8da54dba35fde"
+    },
+    {
+      "name": "launcher-final-validate.log",
+      "bytes": 2016,
+      "sha256": "2fad74961806b69572208999019f7c20ee9ff62881f96a77b4dc570e1477612b"
+    },
+    {
+      "name": "hibernate-startup.txt",
+      "bytes": 369,
+      "sha256": "9d48c7ddf4132c9ee22958ceafb0a64ba59f5fb67b9324968a6296930972eb06"
+    },
+    {
+      "name": "build.log",
+      "bytes": 60,
+      "sha256": "bcaa4765cf9128de8bf95b938c79941c5383d66bf1440faf804b07c037c4f1cb"
+    },
+    {
+      "name": "dev-start.log",
+      "bytes": 140,
+      "sha256": "3f4971a89acdb5423b7ed2d627e090de9de1457bdf792e68f84a34c9e41857f4"
+    },
+    {
+      "name": "dev-start-20261129.log",
+      "bytes": 140,
+      "sha256": "3f4971a89acdb5423b7ed2d627e090de9de1457bdf792e68f84a34c9e41857f4"
+    },
+    {
+      "name": "verify-20261129.log",
+      "bytes": 1853,
+      "sha256": "5d64185a375533bbe16b896de6d5e762a897bf6d0bc00a34a2e6addc136d38e3"
+    },
+    {
+      "name": "final-check-20261129-retry.log",
+      "bytes": 104,
+      "sha256": "55120f69af6b42f52e7dba2058b70c90ac0e4c171336cf1ff14fcbc98f33ddf7"
+    },
+    {
+      "name": "V40Reconcile.java",
+      "bytes": 12828,
+      "sha256": "7bbeafa85a25cf31fd52fd349db21ee76a257ae9ec65e00ed5a0bf8844d79e41"
+    },
+    {
+      "name": "Run-Reconcile.ps1",
+      "bytes": 1046,
+      "sha256": "0b6c8467e7c27836c0b8b102430b9f97ce6e66a7aa1c52d67ec6d27832eceeb7"
+    },
+    {
+      "name": "Backup-Dev.ps1",
+      "bytes": 1758,
+      "sha256": "bd26b0e18b73bddcc709da4fa8deda608781d9dcdf4cc6c40cdc9ac55e5ef6c2"
+    },
+    {
+      "name": "Restore-Clone.ps1",
+      "bytes": 1959,
+      "sha256": "87fb227361bafba8b36a90d9f889f539355a0db1d341e2a476bfdb9b18ed54c0"
+    },
+    {
+      "name": "Final-Check.ps1",
+      "bytes": 2247,
+      "sha256": "d92c594c47e7c141df2e36ca3a855ac6fe149f95e334eaa75d881277edaaa786"
+    },
+    {
+      "name": "verify-source.cjs",
+      "bytes": 782,
+      "sha256": "1087c63fd96cb520b5824fcf0a5d229a1762a2b6b5533f5746e20b30d6b6af74"
+    },
+    {
+      "name": "smoke.cjs",
+      "bytes": 5965,
+      "sha256": "39e49bcbf2803c19441b0a9d251ac3b7e71c7f3304a7afb6daa12da83a55097e"
+    }
+  ]
+}

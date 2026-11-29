@@ -1,0 +1,93 @@
+{
+  "database": "ctsv_dev",
+  "server": "DESKTOP-7PPHP5B\\DEV2022",
+  "frontend": "https://127.0.0.1:5173",
+  "backend": "https://127.0.0.1:8443",
+  "real": "React/Spring/SQL/Cloudinary download; no business API mocks, no CA or upload",
+  "cases": [
+    {
+      "id": "AUTH-anonymous-private-file-denied",
+      "result": "PASS"
+    },
+    {
+      "id": "MGHP-dossier-and-checklist-preserved",
+      "result": "PASS"
+    },
+    {
+      "id": "SHARED-private-PDF-real-download-hashes",
+      "result": "PASS"
+    },
+    {
+      "id": "BROWSER-CV-menu-dossier-real-PDF-render",
+      "result": "PASS"
+    },
+    {
+      "id": "SECURITY-student-owner-PDF-and-staff-route-denied",
+      "result": "PASS"
+    },
+    {
+      "id": "SECURITY-admin-auth-no-automatic-business-file-access",
+      "result": "PASS"
+    },
+    {
+      "id": "BROWSER-no-JavaScript-errors",
+      "result": "PASS"
+    }
+  ],
+  "http": [
+    {
+      "role": "specialist",
+      "url": "/api/ctsv/mghp/ho-so/10047",
+      "status": 200
+    },
+    {
+      "role": "specialist",
+      "url": "/api/ctsv/mghp/ho-so/10047/ngu-canh-xet-duyet",
+      "status": 200
+    },
+    {
+      "role": "specialist",
+      "url": "/api/ctsv/tep/10029/noi-dung",
+      "status": 200
+    },
+    {
+      "role": "specialist",
+      "url": "/api/ctsv/tep/10030/noi-dung",
+      "status": 200
+    },
+    {
+      "role": "student",
+      "url": "/api/ctsv/mghp/ho-so/10047",
+      "status": 200
+    },
+    {
+      "role": "student",
+      "url": "/api/ctsv/mghp/ho-so/10047/ngu-canh-xet-duyet",
+      "status": 403
+    },
+    {
+      "role": "student",
+      "url": "/api/ctsv/tep/10029/noi-dung",
+      "status": 200
+    },
+    {
+      "role": "admin",
+      "url": "/api/ctsv/tep/10029/noi-dung",
+      "status": 403
+    }
+  ],
+  "files": [
+    {
+      "id": "10029",
+      "bytes": 109811,
+      "sha256": "80fde52411515a34f00cb90bba84991e47b5248f18caf76e07b76d362966c2e3"
+    },
+    {
+      "id": "10030",
+      "bytes": 1625263,
+      "sha256": "b9bb871fa524482a1f61d48ba953c0ae5f776326df34292298cf7ce0d2bf5c46"
+    }
+  ],
+  "pageErrors": [],
+  "result": "PASS"
+}

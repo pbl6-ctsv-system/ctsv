@@ -48,8 +48,9 @@ test('adjacent windows backed by different papers remain separate when no single
  const value={...form(),evidence:[use('d1','2026-09-01','2026-09-30'),use('d2','2026-10-01','2026-10-31')]};
  assert.deepEqual(proposePeriods(value,p,[document('d1','r1'),document('d2','r2')],term,process).periods,[{from:'2026-09-01',to:'2026-09-30'},{from:'2026-10-01',to:'2026-10-31'}]);
 });
-test('common time basis is saved once in the existing payload and readiness explains missing work',()=>{
- let value=form();const docs=[document('d','r1')];assert.ok(reviewReadiness(value,policy,docs,term,process).some(s=>s.includes('Đúng diện')));
+test('benefit time basis keeps its criterion checks and is saved once in the existing payload',()=>{
+ // Owner28/11 moved application criteria to V1; separate benefit assessments retain the original checks.
+ let value={...form(),applicationId:null,benefitId:'benefit'};const docs=[document('d','r1')];assert.ok(reviewReadiness(value,policy,docs,term,process).some(s=>s.includes('Đúng diện')));
  value=changeCriterion(linkPaper(value,'d','c',true,{from:'2026-09-01',to:'2026-10-31'}),'c',{result:'dat'});
  value=applyPeriods(value,proposePeriods(value,policy,docs,term,process).periods,'Giấy đã đối chiếu chỉ chứng minh tháng 9–10.');
  assert.equal(value.timeEvidence,value.eligiblePeriods[0].evidence);assert.deepEqual(reviewReadiness(value,policy,docs,term,process),[]);

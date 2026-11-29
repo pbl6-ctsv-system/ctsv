@@ -1,5 +1,7 @@
 # Entity – bảng – FK – module
 
+> **Migration hiện hành sau tích hợp main28/11:** main giữ V33 SHCN/V34 Học bổng; sáu migration MGHP local V33–V38 đã chuyển thành V35–V40, giữ SQL/checksum. Các đoạn có ngày nghiệm thu cũ bên dưới là lịch sử. [Mapping, backup và kiểm chứng](migration-main-reconciliation-20261128.md).
+
 ## Học bổng T03.3 — phiên quy tắc, 26/11/2026
 
 | Module / Entity | Bảng / migration | FK / bảo vệ |
@@ -153,3 +155,25 @@ Read-model `RlKetQuaSv` ánh xạ view `dbo.RLKetQuaSV` bằng `@Immutable`, dù
 
 - **SQL Server test `ctsv_drl_fresh_test`.** `DrlPersistenceIT` chạy `ddl-auto=validate` với scan toàn bộ `pbl6.ctsv` và kiểm đếm 91 mapping gồm ĐRL 12, Foundation 31, MGHP 38, Học bổng 6 và SHCN 4.
 - **DEV `ctsv_dev`.** Log khởi động JAR qua launcher với profile `dev` ngày 24/11/2026 ghi nhận `EntityManagerFactory` mặc định khởi tạo thành công và backend đã khởi động với `ddl-auto=validate`. Mốc 91 là số đếm của SQL IT. Lượt DRL-02.3 chỉ đối chiếu tài liệu và bằng chứng đã có.
+
+## P12 — công bố và Portal26/11/2026
+
+- `PublicationEntities.Publication` → `mghp_cong_bo`; scalar FK version, actor, notification và hai file bằng chứng P11. V33 additive thêm2FK tới `tep_dinh_kem` và2hash nullable cho lịch sử cũ; ghi mới luôn đủ bộ, trigger append-only. `ly_do_chan_cong_bo` trên version QĐ là marker readonly, không sửa snapshot hoặc mở API correction.
+- `PublicationEntities.Result` → `mghp_ket_qua_hoc_ky`; scalar FK student/process/term/policy/line/benefit/evaluation. Không cascade, không trả entity qua API. Tái dùng Benefit/BenefitEvent P08; root không thay lịch sử công bố, event/result lưu từng kỳ.
+- `PublicationRepository` dùng JPA cho aggregate có identity và JDBC chuyên biệt cho Portal outbox/projection có CAS/unique hiện hành; flush trước native write. Consumer không truy cập field của repository proxy.
+- Tái dùng `cong_sv_su_kien_cap_nhat`, `cong_sv_thong_tin_sv`, `cong_sv_ket_qua_mghp`; không tạo scheduler engine/bảng message mới. Job result có `sinh_vien_nguon_id=NULL` theo XOR, student được lấy từ FK result, trạng thái DB `pending/failed/processed`. Projection trạng thái `granted/adjusted/revoked` theo enum có sẵn. Portal `sinh_vien_id` là ID profile, không nhầm ID canonical student.
+- Công bố/worker cùng transaction manager, không network trong TX. ManagedFiles/CMS đọc bytes ngoài TX rồi recheck metadata/fence trước commit. Hạ tầng/test/evidence thực tế tại Detailed Plan P12, không suy mapping này là runtime PASS.
+
+### P12 completion delta27/11
+
+V34 additive: MghpDotXet thêm thoi_diem_hoan_tat (datetimeoffset7, nullable) và cong_bo_hoan_tat_id (nullable scalar FK mghp_cong_bo). Không Entity mới, không cascade hoặc sửa schema cũ; actor completion đọc từ publication. Pair/state CHECK và trigger bảo toàn metadata khi đã ghi. Legacy completed cả hai null vẫn đọc được, không backfill ngày giả.
+
+<!-- v1-checklist-v2-20261128 -->
+## V35 — checklist online28/11
+
+OnlineChecklistSnapshot (entity name MghpOnlineChecklist) → mghp_checklist_online; scalar FKs ho_so_id/phien_ban_ho_so_id/phien_ban_chinh_sach_id/nguoi_xac_nhan_id, không cascade hoặc association bắt buộc. Snapshot items/checkedKeys là JSON audit bất biến có version, không serialized Entity. Evaluation thêm nullable onlineChecklistId FK; server pin đúng approved source. OnlineChecklistRepository dùng JPA persist + JDBC source/history reads và lock hiện hành; audit/snapshot/root cùng TX. Hibernate validate và13ca SQL/HTTPS đã chạy trên DB riêng, DEV V35 launcher đã lên. Không thay tổng Entity91 của mốc DRL24/11 thành số hiện hành. [Evidence](mghp-v1-checklist-v2-simplification-report.md).
+
+
+## Policy catalog28/11
+
+Ba entity PolicyCatalogEntities.Root/Version/Revision ánh xạ lần lượt mghp_policy_catalog_root/mghp_policy_version_config/mghp_policy_content_revision. Scalar FK, không cascade xóa dữ liệu nghiệp vụ; rowversion BINARY(8) read-only cho Root/Version, không dùng @Version Long. Physical typed revisions giữ FK lịch sử, ORM không tạo schema. [Thiết kế](../../nghiepvu/01-thiet-ke/ctsv/policy-catalog-management.md). Không thay số đếm lịch sử của inventory trước đây thành tổng hiện hành.

@@ -50,3 +50,13 @@ Evidence local: `target/pdf-render-fix-20261124/` gồm render RED/GREEN, `scan-
 ## 4. Điều chỉnh phạm vi bằng chứng cũ
 
 Bộ46assertion ngày23/11 đã chạy thật, nhưng tiêu chí pixel toàn trang có thể được thỏa chỉ bởi logo/chữ ký và chưa phát hiện ảnh scan bị bỏ. Không dùng kết quả đó để tuyên bố PDF scan nhiều trang đã được kiểm đầy đủ. Regression35trang và kiểm warning decoder ở lượt24/11 bổ sung đúng khoảng trống này. Không sửa lại lịch sử test thành kết quả chưa từng chạy.
+
+## 5. Bổ sung27/11 — PDF nhấp nháy trong khung đối chiếu
+
+- Target do owner báo: Trần Hải Yến/DEMO2511002, hồ sơ10038 (MAU25-002), đợt20040, file20050/20051. Hồ sơ10043 cùng sinh viên là bản khác đã từ chối bản cứng, không sửa trạng thái để tái hiện. Chỉ mở form client, không lưu/duyệt/từ chối hoặc sửa dữ liệu.
+- Tái hiện REAL React/Spring/ctsv_dev/Cloudinary trên Chrome có cửa sổ:122thay đổi geometry/visibility trong2giây, chiều rộng khung lặp660↔675.33px, PDF bị ẩn/hiện. Headless dùng scrollbar khác nên không tái hiện. Đây là vòng lặp layout, khác lỗi decoder và metadata giả ở§1–2.
+- Root: canvas bị hidden và setView(null) xóa kích thước hộp trang khi repaint; scrollbar ở wrapper giới hạn760px thay đổi width, ResizeObserver kích repaint tiếp. Giữ page-box trong shared PdfDocumentView trong lúc repaint; ready viewport/overlay vẫn theo renderKey. Bổ sung scrollbar-gutter:stable cho wrapper HardCopyAssessment để cả zoom/xoay gần ngưỡng thanh cuộn đều ổn định. Không đổi dependency, backend, API, migration hoặc nghiệp vụ.
+- Test RED: layout helper phát hiện121thay đổi/2s; bản giữ box ban đầu còn lộ lỗi khi xoay/zoom, đã bổ sung gutter và chạy lại đúng ca đó. Helper bỏ500ms đầu sau first paint rồi đo idle2s để phân biệt lần fit-to-width hợp lệ với vòng lặp.
+- Kết quả cuối:6nhóm kiểm tra browser native đạt (idle, page2→1, zoom/xoay, file20050→20051→20050, mobile, refresh). Không có lỗi JS hoặc assertion chưa xử lý. Lỗi context đóng do tạm dừng/usage-limit và reset form do CSS HMR được ghi riêng, không quy thành lỗi ứng dụng; giữ các failure và reason resolved.
+- CWD frontend: node --test tests/shared-pdf.test.mjs tests/pdfjs-assets.test.mjs đạt16/16,0fail/skip; npm run build đạt (warning chunk cũ giữ nguyên). Không chạy lại toàn suite backend hoặc các module khác.
+- Evidence: target/pdf-flicker-dev/native-before.json, rotation-before.json, verification.json, native-after.png, native-mobile.png, unit-final.log và build-final.log. Helper lưu tại tools/dev/pdf-layout-browser.cjs dùng chung, không gắn vào P12. Xem/tải API thật, không mock PDF; không ký CA/commit/push. Credential/session chỉ RAM, không storage-state file.

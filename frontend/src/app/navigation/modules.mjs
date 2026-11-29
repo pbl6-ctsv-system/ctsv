@@ -19,13 +19,17 @@ export const navigationItems=Object.freeze([
  {id:'mghp-benefits',label:'Rà soát quyền hưởng',studentLabel:'Quyền hưởng của tôi',feature:'mghp',view:'benefits',studentView:'own-benefits',preferSpecialist:true,path:'/mghp/quyen-huong',group:'review',allow:['student','mghpSpecialist']},
  {id:'mghp-decisions',label:'Hội đồng & quyết định',feature:'mghp',view:'decisions',path:'/mghp/hoi-dong-quyet-dinh',group:'decisions',allow:['mghpSpecialist']},
  {id:'mghp-signing',label:'Tài liệu ký số MGHP',feature:'mghp',view:'signing',path:'/mghp/ky-so',group:'decisions',allow:['mghpSigning']},
+ {id:'mghp-publication',label:'Công bố quyết định',feature:'mghp',view:'publication',path:'/mghp/cong-bo',group:'decisions',allow:['mghpSpecialist']},
+ {id:'mghp-statistics',label:'Thống kê & theo dõi',feature:'mghp',view:'statistics',path:'/mghp/thong-ke',group:'reports',allow:['mghpSpecialist']},
+ {id:'mghp-result-reports',label:'Báo cáo kết quả MGHP',feature:'mghp',view:'result-reports',path:'/mghp/bao-cao-ket-qua',group:'reports',allow:['mghpLeadershipReports']},
+ {id:'mghp-own-results',label:'Kết quả MGHP của tôi',feature:'mghp',view:'own-results',path:'/mghp/ket-qua-cua-toi',group:'review',allow:['student']},
  {id:'mghp-inbox',label:'Thông báo',feature:'mghp',view:'inbox',path:'/thong-bao',group:'notifications',allow:['ctsvIdentity']},
  {id:'hocbong-rounds',label:'Đợt xét KKHT',feature:'hocbong',view:'rounds',path:'/hoc-bong/kkht/dot-xet',group:'scholarship-kkht',allow:['hocBongSpecialist']},
 ].map(item=>Object.freeze(item)));
 
 /**
  * @param {{code:string,active:boolean}[]} functions
- * @param {{student?:boolean,mghpSpecialist?:boolean,ctsvRoleAdmin?:boolean,mghpSigning?:boolean,mghpSigningAdmin?:boolean,shcnFacultyRead?:boolean,shcnRoundRead?:boolean}|null} access
+ * @param {{student?:boolean,mghpSpecialist?:boolean,ctsvRoleAdmin?:boolean,mghpSigning?:boolean,mghpSigningAdmin?:boolean,mghpLeadershipReports?:boolean,shcnFacultyRead?:boolean,shcnRoundRead?:boolean}|null} access
  * @param {{student:boolean,specialist:boolean}|null} [scholarship]
  */
 export function visibleNavigation(functions,access,scholarship=null) {
@@ -40,6 +44,7 @@ export function visibleNavigation(functions,access,scholarship=null) {
  if(access?.ctsvRoleAdmin===true)capabilities.add('ctsvRoleAdmin');
  if(access?.mghpSigning===true)capabilities.add('mghpSigning');
  if(access?.mghpSigningAdmin===true)capabilities.add('mghpSigningAdmin');
+ if(access?.mghpLeadershipReports===true)capabilities.add('mghpLeadershipReports');
  if(access?.shcnRoundRead===true)capabilities.add('shcnRoundRead');
  if(access?.shcnFacultyRead===true)capabilities.add('shcnFacultyRead');
  if(access)capabilities.add('ctsvIdentity');
@@ -56,6 +61,7 @@ const sections=[
   {id:'intake',label:'Đợt xét và hồ sơ'},
   {id:'review',label:'Đánh giá và quyền hưởng'},
   {id:'decisions',label:'Hội đồng và quyết định'},
+  {id:'reports',label:'Thống kê & báo cáo'},
  ]},
  {id:'shcn',label:'Sinh hoạt chủ nhiệm',kind:'dropdown',groups:[
   {id:'shcn-rounds',label:'Đợt sinh hoạt'},
