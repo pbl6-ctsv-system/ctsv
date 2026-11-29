@@ -360,14 +360,14 @@ class RoundMvcTest {
     }
 
     @Test
-    void createReturnsLocationAndTagWithinAuthorizedTransaction() throws Exception {
+    void legacyReplayReturnsLocationAndTagWithinAuthorizedTransaction() throws Exception {
         var command = ScopeRules.create(new ObjectMapper().readTree(CREATE));
         var actor = new RoundAccess.Actor(301, null, 74L);
-        when(scopes.create(command, KEY, actor)).thenReturn(new ScopeDtos.Created(view(1, "SYN-HB", TAG),false));
+        when(scopes.create(command, KEY, actor)).thenReturn(new ScopeDtos.Created(view(1, "SYN-HB", TAG),true));
 
         mvc.perform(bearer(post(ROUNDS).contentType("application/json; charset=UTF-8")
                         .header(HttpHeaders.CONTENT_ENCODING, "identity").header("Idempotency-Key",KEY).content(CREATE)))
-                .andExpect(status().isCreated())
+                .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.LOCATION, DETAIL))
                 .andExpect(header().string(HttpHeaders.ETAG, TAG))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
@@ -501,11 +501,13 @@ class RoundMvcTest {
     }
 
     @Test void catalogScopeAndActorCommandLookupUseWhitelistedResponses() throws Exception {
-        when(scopes.catalog(eq(21L),eq(10L),eq(null),eq("%_"),aryEq(new int[]{0,20})))
-            .thenReturn(new ScopeDtos.Catalog(REVISION,List.of(new ScopeDtos.Group("10",null,"20",null,null,2)),0,20,1));
-        mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon").param("sourceSemesterId","21").param("cohortId","10").param("q"," %_ ")))
+        when(scopes.catalog(eq(21L),eq(null),eq(null),eq("%_"),aryEq(new int[]{0,20})))
+            .thenReturn(new ScopeDtos.Catalog(3,REVISION,List.of(new ScopeDtos.Programme("20",null,null,"30",null,null,null,"21","2510")),0,20,1));
+        mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon").param("sourceSemesterId","21").param("q"," %_ ")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.catalogRevision").value(REVISION))
-            .andExpect(jsonPath("$.items[0].studentCount").value(2)).andExpect(jsonPath("$.items[0].majorName").isEmpty());
+            .andExpect(jsonPath("$.formatVersion").value(3)).andExpect(jsonPath("$.items[0].programId").value("30"))
+            .andExpect(jsonPath("$.items[0].studentCount").doesNotExist()).andExpect(jsonPath("$.items[0].nationalMajorName").isEmpty())
+            .andExpect(jsonPath("$.items[0].majorId").doesNotExist());
         when(scopes.scope(1001)).thenReturn(new ScopeDtos.View("1001",TAG,null));
         mvc.perform(bearer(get(DETAIL+"/pham-vi"))).andExpect(status().isOk())
             .andExpect(content().json("{\"roundId\":\"1001\",\"roundEtag\":\"\\\"round_1001\\\"\",\"scope\":null}",JsonCompareMode.STRICT));
@@ -519,6 +521,41 @@ class RoundMvcTest {
         problem(mvc.perform(bearer(get(DETAIL+"/pham-vi").param("page","0"))),400,"VALIDATION_ERROR");
         problem(mvc.perform(bearer(get(BASE+"/kkht/lenh-tao-dot/BAD"))),400,"VALIDATION_ERROR");
         verifyNoInteractions(scopes);
+    }
+    @Test void catalogRejectsLegacyMajorFilterInsteadOfChangingItsMeaning() throws Exception {
+        problem(mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon")
+            .param("sourceSemesterId","21").param("majorId","20"))),400,"VALIDATION_ERROR");
+        verifyNoInteractions(scopes);
+    }
+    @ParameterizedTest @CsvSource({"page,00","size,101","page,5001","nationalMajorId,02","programId,9223372036854775808","cohortId,10","unexpected,1"})
+    void scopeCatalogValidatesCanonicalQueriesBeforeProvider(String field,String value) throws Exception {
+        var call=get(BASE+"/kkht/pham-vi-nguon").param("sourceSemesterId","21").param(field,value);
+        problem(mvc.perform(bearer(call)),400,"VALIDATION_ERROR").andExpect(jsonPath("$.errors[0].field").value(field));
+        verifyNoInteractions(scopes);
+    }
+    @Test void scopeCatalogPassesAllThreeFiltersAndRejectsRepeatedOnes() throws Exception {
+        when(scopes.catalog(eq(21L),eq(20L),eq(30L),eq(null),aryEq(new int[]{0,20})))
+            .thenReturn(new ScopeDtos.Catalog(3,REVISION,List.of(),0,20,0));
+        mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon").param("sourceSemesterId","21")
+            .param("nationalMajorId","20").param("programId","30")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.formatVersion").value(3));
+        problem(mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon").param("sourceSemesterId","21")
+            .param("programId","30","31"))),400,"VALIDATION_ERROR");
+    }
+    @Test void sourceFailureNeverBecomesAnEmptySuccessfulCatalog() throws Exception {
+        when(scopes.catalog(any(Long.class),any(),any(),any(),any()))
+            .thenThrow(new FoundationAccess.Failure(503,"SCOPE_SOURCE_UNAVAILABLE","sourceSemesterId"));
+        problem(mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon").param("sourceSemesterId","21"))),503,"SCOPE_SOURCE_UNAVAILABLE");
+    }
+    @Test void partialV04CommandsCannotReachTheTransitionalWriter() throws Exception {
+        String body="{\"sourceSemesterId\":\"21\",\"catalogRevision\":\""+REVISION+"\",\"scope\":{\"mode\":\"all\"},"
+            +"\"ruleVersionId\":\"501\",\"applyGraduationEligibility\":false,\"programTypeFilter\":\"KHONG_LOC\"}";
+        problem(mvc.perform(bearer(post(ROUNDS)).header("Idempotency-Key",KEY).contentType(MediaType.APPLICATION_JSON).content(body)),400,"VALIDATION_ERROR");
+        verifyNoInteractions(scopes);
+    }
+    @Test void uncommittedLegacyKeyRequiresTheNewContractWithoutASuccessResponse() throws Exception {
+        when(scopes.create(any(),eq(KEY),any())).thenThrow(new RoundFailure(409,"CONTRACT_UPGRADE_REQUIRED"));
+        problem(mvc.perform(bearer(post(ROUNDS)).header("Idempotency-Key",KEY).contentType(MediaType.APPLICATION_JSON).content(CREATE)),409,"CONTRACT_UPGRADE_REQUIRED");
     }
 
     private void identity(Long student, boolean specialist) {

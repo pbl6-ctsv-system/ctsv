@@ -97,7 +97,7 @@ class RoundRepository {
     }
     RoundScopeVersion scope(long id) { return required(RoundScopeVersion.class,id); }
     List<RoundScopeGroup> scopeGroups(long id) {
-        return em.createQuery("from RoundScopeGroup where scopeId=:id order by cohortId,majorId",RoundScopeGroup.class)
+        return em.createQuery("from RoundScopeGroup where scopeId=:id order by cohortId,majorId,nationalMajorId,programId",RoundScopeGroup.class)
             .setParameter("id",id).getResultList();
     }
     void changeScope(long id,byte[] version,long scopeId) {

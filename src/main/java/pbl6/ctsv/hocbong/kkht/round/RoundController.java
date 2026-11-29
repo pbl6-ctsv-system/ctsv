@@ -133,10 +133,11 @@ class RoundController {
     @GetMapping("/kkht/pham-vi-nguon")
     ResponseEntity<ScopeDtos.Catalog> scopeCatalog(HttpServletRequest request) {
         var result=access.executeConsistentRead(RoundHttp.principal(request,auth),actor->{
-            var query=RoundHttp.getQuery(request,"sourceSemesterId","cohortId","majorId","q","page","size");
-            String cohort=parameter(query,"cohortId"),major=parameter(query,"majorId");
+            var query=RoundHttp.getQuery(request,"sourceSemesterId","nationalMajorId","programId","q","page","size");
+            String major=parameter(query,"nationalMajorId"),program=parameter(query,"programId");
             return scopes.catalog(RoundRules.id("sourceSemesterId",parameter(query,"sourceSemesterId")),
-                cohort==null?null:RoundRules.id("cohortId",cohort),major==null?null:RoundRules.id("majorId",major),
+                major==null?null:RoundRules.id("nationalMajorId",major),
+                program==null?null:RoundRules.id("programId",program),
                 RoundRules.queryText(parameter(query,"q")),RoundRules.page(parameter(query,"page"),parameter(query,"size")));
         });
         return response(HttpStatus.OK).body(result);
