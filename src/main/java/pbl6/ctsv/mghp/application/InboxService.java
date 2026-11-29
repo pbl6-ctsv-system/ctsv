@@ -74,6 +74,7 @@ class InboxService {
         String action=applicationAction!=null&&(applicationAction.equals(n.actionUrl)||"/mghp".equals(n.actionUrl))?applicationAction:supplementAction!=null&&supplementAction.equals(n.actionUrl)?supplementAction:null;
         String signingAction="yeu_cau_ky".equals(n.objectType)&&n.objectId!=null&&n.objectId.matches("[1-9][0-9]*")?"/mghp/ky-so?yeu-cau="+n.objectId:null;
         if(action==null&&signingAction!=null&&signingAction.equals(n.actionUrl))action=signingAction;
+        if(action==null&&"mghp_cong_bo".equals(n.objectType)&&"/mghp/ket-qua-cua-toi".equals(n.actionUrl))action=n.actionUrl;
         return map("id",n.id,"title",n.title,"content",n.content,"category",n.category,
             "actionUrl",action,"deadline",n.deadline,"important",n.important,
             "publishedAt",n.publishedAt,"createdAt",n.createdAt,"readAt",r.readAt);

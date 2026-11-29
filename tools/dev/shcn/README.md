@@ -5,7 +5,7 @@ Gói này nằm trong repo **CTSV**, không cần thư mục PBL6 của người
 ## Chuẩn bị máy thành viên
 
 - Windows, PowerShell 7, Java 21, SQL Server DEV2022 theo runbook chung.
-- Checkout CTSV có backend SHCN; chạy setup CTSV và SIS theo [runbook](../../../docs/team-handover-p00-p04/README.md). `ctsv_dev` phải có V15, `sis_dev` có schema Đào tạo. Không gọi setup lặp để reset dữ liệu đã làm.
+- Checkout CTSV có backend SHCN; chạy setup CTSV và SIS theo [runbook](../../../docs/shared/team-handover-p00-p04/README.md). `ctsv_dev` phải có V15, `sis_dev` có schema Đào tạo. Không gọi setup lặp để reset dữ liệu đã làm.
 - DEV Auth hoạt động, tài khoản `dev.admin` và cấu hình mật khẩu local được setup tạo; alias profile nguồn `SIS_MOCK` đã có. Không chép credentials/keys hoặc UUID/ID từ máy người khác.
 - Nguồn SIS đang hoạt động có mã `DEV-SIS-SYNC`, được tạo bởi workflow SIS DEV chung. Tool không tự tạo nguồn thay thế hay đoán ID.
 - Hai DB thuộc user SQL hiện tại, compat160/collation Vietnamese_100_CI_AS_SC. Tool từ chối DB sai đích; không dùng trên production.

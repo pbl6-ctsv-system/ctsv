@@ -3,9 +3,10 @@ import {useEffect,useState} from 'react';import type {AuthClient} from '../../..
 import {Button} from '../../../../shared/ui/Button';import {PdfViewer} from '../../../../shared/ui/pdf/PdfViewer';
 import {ReviewComparisons} from '../../review/ReviewComparisons';import {claimLabels,dateTime,onlineStatusLabel,hardCopyStatusLabel} from '../../presentation.mjs';
 import {dateOnly,STATUS_LABELS,ACTION_LABELS,archiveError} from './model.mjs';import {Modal,Empty,Pager} from './ArchiveShared';import type {Item} from './ArchiveShared';import styles from './RoundArchive.module.css';
-type Filter={status:string;q:string;page:number;policyCode:string};
+type Filter={status:string;q:string;page:number;policyCode:string;applicationId?:string};
 export function ArchiveApplications({client,roundId,state,counts,round,onChange}:{client:AuthClient;roundId:string;state:Filter;counts:Item;round:Item;onChange:(value:Partial<Filter>)=>void}){
- const[q,setQ]=useState(state.q),[data,setData]=useState<Item|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0),[selected,setSelected]=useState('');
+ const[q,setQ]=useState(state.q),[data,setData]=useState<Item|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0),[selected,setSelected]=useState(state.applicationId??'');
+ useEffect(()=>{setSelected(state.applicationId??'');},[state.applicationId]);
  useEffect(()=>{setQ(state.q);},[state.q]);
  useEffect(()=>{const t=setTimeout(()=>{if(q!==state.q)onChange({q,page:0});},300);return()=>clearTimeout(t);},[q,state.q,onChange]);
  useEffect(()=>{let live=true;const abort=new AbortController();setLoading(true);setError('');setData(null);const p=new URLSearchParams({status:state.status,q:state.q,page:String(state.page),size:'10'});if(state.policyCode)p.set('policyCode',state.policyCode);
@@ -16,7 +17,7 @@ export function ArchiveApplications({client,roundId,state,counts,round,onChange}
  <div className={styles.filters}><label>Tìm sinh viên<input value={q} maxLength={200} placeholder="MSSV, họ tên hoặc lớp" onChange={e=>setQ(e.target.value)}/></label><label>Diện miễn giảm<select value={state.policyCode} onChange={e=>onChange({policyCode:e.target.value,page:0})}><option value="">Tất cả diện M</option>{Array.from({length:9},(_,i)=>'M'+(i+1)).map(p=><option key={p}>{p}</option>)}</select></label></div>
  {loading&&<p role="status">Đang tải hồ sơ…</p>}{error&&<div className={styles.error} role="alert"><p>{error}</p><Button variant="secondary" onClick={()=>setRetry(n=>n+1)}>Thử lại</Button></div>}
  {data&&<><div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>MSSV</th><th>Họ và tên</th><th>Lớp</th><th>Diện M</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{data.items.map((v:Item)=><tr key={v.id}><td>{v.studentCode||'Chưa ghi nhận'}</td><td>{v.fullName||'Chưa ghi nhận họ tên'}</td><td>{v.classCode||'Chưa ghi nhận lớp'}</td><td>{v.policyCode||'Chưa ánh xạ'}</td><td><span className={styles.badge}>{STATUS_LABELS[v.archiveStatus as keyof typeof STATUS_LABELS]??'Chưa ghi nhận'}</span></td><td><Button variant="secondary" onClick={()=>setSelected(v.id)}>Xem hồ sơ</Button></td></tr>)}</tbody></table></div>{data.items.length===0&&<Empty>Không có hồ sơ khớp bộ lọc.</Empty>}<Pager page={state.page} total={data.totalElements} onChange={page=>onChange({page})}/></>}
- {selected&&<ArchiveApplicationDetail client={client} roundId={roundId} id={selected} round={round} onClose={()=>setSelected('')}/>}</section>;
+ {selected&&<ArchiveApplicationDetail client={client} roundId={roundId} id={selected} round={round} onClose={()=>{setSelected('');onChange({applicationId:''});}}/>}</section>;
 }
 function ArchiveApplicationDetail({client,roundId,id,round,onClose}:{client:AuthClient;roundId:string;id:string;round:Item;onClose:()=>void}){
  const[data,setData]=useState<Item|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[tab,setTab]=useState('declared'),[versionId,setVersionId]=useState(''),[file,setFile]=useState<Item|null>(null);

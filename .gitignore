@@ -58,3 +58,6 @@ build/
 application-*.private.properties
 node_modules/
 dist/
+
+# Local MGHP documentation and evidence (owner request)
+/docs/mghp/

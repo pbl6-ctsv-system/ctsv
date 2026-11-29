@@ -6,4 +6,4 @@ Catalog M1–M9 do backend cấp trong `onlineChecklist.items`; frontend không 
 
 V2 application trong `review/HardCopyAssessment` dùng approved V1 snapshot; không render generic criterion editor. Ngày chứng minh tạo common evidence `criterionId:null`, không tự kết luận criteria. Luồng benefit trong `ReviewWorkspace` vẫn dùng editor criteria cũ. Confirmed view nhận snapshot pin từ record, không từ content whitelist của form.
 
-Tái sử dụng shared PDF.js; không sửa viewer/iframe hoặc tạo calendar/task engine. [Contract](../../../../../../nghiepvu/01-thiet-ke/ctsv/api-contracts/mghp-application-api.md), [evidence](../../../../../docs/mghp-v1-checklist-v2-simplification-report.md). Test model không thay browser/SQL acceptance.
+Tái sử dụng shared PDF.js; không sửa viewer/iframe hoặc tạo calendar/task engine. [Contract](../../../../../../nghiepvu/01-thiet-ke/ctsv/api-contracts/mghp-application-api.md), [evidence](../../../../../docs/mghp/mghp-v1-checklist-v2-simplification-report.md). Test model không thay browser/SQL acceptance.

@@ -25,7 +25,7 @@ type StudentDocument={id:string;requirementId:string;fileId:string;documentNumbe
 type Version={id:string;revision:number;submittedAt:string;submissionType:string;documents:StudentDocument[]};
 type Detail=Dossier;
 type Round={id:string;code:string;name:string;status:string;opensAt:string;submissionDeadline:string;semesterId:string};
-type Notice={id:string;title:string|null;content:string|null;readAt:string|null;actionUrl:string|null};
+type Notice={id:string;title:string|null;content:string|null;readAt:string|null;actionUrl:string|null;publishedAt:string|null;createdAt:string|null;deadline:string|null;important:boolean|null};
 type Ack={applicationId:string;versionId:string};
 type History=Declaration;
 const labels:Record<string,string>=applicationStates;
@@ -64,6 +64,7 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
  async function list(page=offset,onlyUnread=unread,filterStatus=status,filterSemester=semester,filterRound=roundFilter,year=academicYear) {
   if(mode==='inbox'){
    const result=await read<Page<Notice>>(client,inbox+'?page='+page+'&unreadOnly='+onlyUnread);
+   if(page>0&&!result.items.length&&result.totalElements>0){await list(Math.max(0,Math.ceil(result.totalElements/20)-1),onlyUnread);return;}
    setMessages(result.items);setCount(result.totalElements);
   }else{
    const result=await read<Page<Summary>>(client,applicationListUrl(page,filterStatus,filterSemester,filterRound,student?'':'online',year));
@@ -174,21 +175,22 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
 
  return <section className={styles.workspace} aria-busy={busy}>
   <div className={styles.heading}><div><h1>{mode==='inbox'?'Thông báo của tôi':student?(context?'Nộp hồ sơ miễn giảm học phí':'Hồ sơ của tôi'):'Tiếp nhận & bổ sung hồ sơ MGHP'}</h1>
-   <p>{mode==='inbox'?'Theo dõi các yêu cầu và cập nhật về hồ sơ của bạn.':student?'Chỉ hiển thị hồ sơ của tài khoản đang đăng nhập. Theo dõi xử lý và trả lời yêu cầu bổ sung tại đây.':'Chọn hồ sơ để tiếp nhận, yêu cầu bổ sung và kiểm tra minh chứng.'}</p></div>
+   <p>{mode==='inbox'?'Theo dõi hồ sơ, tài liệu ký và kết quả được gửi đến bạn. Mở thông báo để đến đúng nội dung liên quan.':student?'Chỉ hiển thị hồ sơ của tài khoản đang đăng nhập. Theo dõi xử lý và trả lời yêu cầu bổ sung tại đây.':'Chọn hồ sơ để tiếp nhận, yêu cầu bổ sung và kiểm tra minh chứng.'}</p></div>
    {student&&!context&&!detail&&<button className="primary" disabled={busy} onClick={()=>setCreating(!creating)}>Nộp hồ sơ mới</button>}
   </div>
   {error&&<Alert>{error}</Alert>}
   {message&&<p role="status">{message}</p>}
   {mode==='inbox'?<>
-   <label><input type="checkbox" checked={unread} disabled={busy} onChange={e=>{
-    const value=e.currentTarget.checked;setUnread(value);void run(()=>list(0,value));
-   }}/> Chỉ thông báo chưa đọc</label>
-   {!messages.length&&!busy&&<p>Không có thông báo.</p>}
-   <ul className={styles.list}>{messages.map(n=><li className={styles.listItem} key={n.id}><div><h2>{n.title||'Thông báo'}</h2><p>{n.content}</p>
-    {noticeAction(n.actionUrl)&&<p><a href={noticeAction(n.actionUrl)!.href}>{noticeAction(n.actionUrl)!.label}</a></p>}
-    </div>{n.readAt?<span className={styles.badge}>Đã đọc</span>:<button disabled={busy} onClick={()=>void run(async()=>{
-     await client.request(inbox+'/'+n.id+'/da-doc',{method:'PUT'});await list();
-    })}>Đánh dấu đã đọc</button>}</li>)}</ul>
+   {busy&&<p role="status">Đang tải thông báo…</p>}
+   <div className={styles.noticeToolbar}><div className={styles.noticeFilters} role="group" aria-label="Lọc thông báo">{[[false,'Tất cả'],[true,'Chưa đọc']].map(([value,title])=><button key={String(value)} type="button" aria-pressed={unread===value} disabled={busy} onClick={()=>{setUnread(value as boolean);void run(()=>list(0,value as boolean));}}>{title}</button>)}</div><span>{count} thông báo{unread?' chưa đọc':''}</span><button type="button" disabled={busy} onClick={()=>void run(()=>list())}>Đọc lại thông báo</button></div>
+   {!messages.length&&!busy&&!error&&<div className={styles.noticeEmpty}><h2>{unread?'Bạn đã xem hết thông báo':'Chưa có thông báo'}</h2><p>{unread?'Các thông báo đã đọc vẫn được giữ trong mục Tất cả.':'Thông báo về hồ sơ, lượt ký hoặc kết quả sẽ xuất hiện tại đây.'}</p>{unread&&<button onClick={()=>{setUnread(false);void run(()=>list(0,false));}}>Xem tất cả thông báo</button>}</div>}
+   <ul className={styles.noticeList} aria-busy={busy}>{messages.map(n=><li className={styles.noticeCard} data-unread={!n.readAt} key={n.id}>
+    <div className={styles.noticeTop}><span className={styles.badge}>{n.readAt?'Đã đọc':'Chưa đọc'}</span>{n.important&&<strong>Quan trọng</strong>}<time dateTime={n.publishedAt??n.createdAt??undefined}>{dateTime(n.publishedAt??n.createdAt)}</time></div>
+    <h2>{n.title||'Thông báo'}</h2><p className={styles.noticeContent}>{n.content||'Mở nội dung liên quan để xem thông tin chi tiết.'}</p>
+    {n.deadline&&<p className={styles.noticeDeadline}>Hạn bổ sung: <strong>{dateTime(n.deadline)}</strong></p>}
+    <div className={styles.noticeActions}>{noticeAction(n.actionUrl)&&<a className={styles.noticeLink} href={noticeAction(n.actionUrl)!.href}>{noticeAction(n.actionUrl)!.label} <span aria-hidden="true">→</span></a>}
+    {!n.readAt&&<button disabled={busy} onClick={()=>void run(async()=>{await client.request(inbox+'/'+n.id+'/da-doc',{method:'PUT'});await list();})}>Đánh dấu đã đọc</button>}</div>
+   </li>)}</ul>
   </>:<>
    {creating&&!context&&availableRounds.length>0&&<div className={styles.toolbar}><label>Đợt kê khai <select aria-label="Đợt kê khai" disabled={busy} defaultValue="" onChange={e=>{
     const id=e.currentTarget.value;if(id)void run(()=>openForm(id,null));

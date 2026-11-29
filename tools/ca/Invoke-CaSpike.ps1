@@ -13,7 +13,7 @@ $caPrevious = @{}
 foreach ($caName in $caEnvNames) { $caPrevious[$caName] = [Environment]::GetEnvironmentVariable($caName,'Process') }
 try {
     if (-not $env:CA_DUT_CLIENT_ID -or -not $env:CA_DUT_CLIENT_SECRET) {
-        if (-not (Test-Path -LiteralPath $caCredentialFile)) { throw 'Missing CA environment/config. See docs/ca-dut.md; do not paste secrets into chat or logs.' }
+        if (-not (Test-Path -LiteralPath $caCredentialFile)) { throw 'Missing CA environment/config. See docs/shared/ca-dut.md; do not paste secrets into chat or logs.' }
         $caCredential = Import-Clixml -LiteralPath $caCredentialFile
         if ($caCredential -isnot [System.Management.Automation.PSCredential]) { throw 'Invalid private CA credential file.' }
         $env:CA_DUT_CLIENT_ID = $caCredential.UserName

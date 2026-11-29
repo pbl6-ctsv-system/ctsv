@@ -9,12 +9,15 @@ import java.util.stream.Collectors;
 final class ReportsMetrics {
  record Case(String applicationId,String applicationCode,String studentId,String studentCode,String fullName,String classCode,
              String roundId,String roundName,String semesterId,String semesterName,String academicYear,String policyCode,
-             String facultyId,String facultyName,String stage,String paperResult,boolean hadSupplement) {
+             String facultyId,String facultyName,String stage,String paperResult,boolean hadSupplement,
+             boolean published,String applicationUrl,String applicationActionLabel) {
+  Case(String applicationId,String applicationCode,String studentId,String studentCode,String fullName,String classCode,String roundId,String roundName,String semesterId,String semesterName,String academicYear,String policyCode,String facultyId,String facultyName,String stage,String paperResult,boolean hadSupplement){this(applicationId,applicationCode,studentId,studentCode,fullName,classCode,roundId,roundName,semesterId,semesterName,academicYear,policyCode,facultyId,facultyName,stage,paperResult,hadSupplement,false,null,null);}
   Case(String applicationId,String applicationCode,String studentId,String studentCode,String fullName,String classCode,String roundId,String roundName,String semesterId,String semesterName,String academicYear,String policyCode,String facultyId,String facultyName,String stage){this(applicationId,applicationCode,studentId,studentCode,fullName,classCode,roundId,roundName,semesterId,semesterName,academicYear,policyCode,facultyId,facultyName,stage,null,false);}
  }
  record Totals(long applicationCount,long studentCount,long pendingApplicationCount,long grantedStudentCount,long notGrantedStudentCount,
-               long pendingStudentCount,BigDecimal grantRate,long completedRoundCount) {}
- record Group(String key,String label,long applicationCount,long studentCount,long grantedStudentCount) {}
+               long pendingStudentCount,BigDecimal grantRate,long completedRoundCount,
+               long selectedStudentCount,long publishedStudentCount,BigDecimal selectedRate,BigDecimal publishedRate) {}
+ record Group(String key,String label,long applicationCount,long studentCount,long grantedStudentCount,long selectedStudentCount,long publishedStudentCount) {}
  record Operations(long supplementedApplicationCount,BigDecimal supplementRate,long paperEvaluatedApplicationCount,long paperRejectedApplicationCount,BigDecimal paperRejectionRate){}
  static BigDecimal ratio(long numerator,long denominator){return denominator==0?null:BigDecimal.valueOf(numerator*100).divide(BigDecimal.valueOf(denominator),1,RoundingMode.HALF_UP);}
  static Operations operations(List<Case> data){long total=data.stream().map(Case::applicationId).distinct().count(),supplemented=data.stream().filter(Case::hadSupplement).map(Case::applicationId).distinct().count(),paper=data.stream().filter(c->"approved".equals(c.paperResult())||"rejected".equals(c.paperResult())).map(Case::applicationId).distinct().count(),rejected=data.stream().filter(c->"rejected".equals(c.paperResult())).map(Case::applicationId).distinct().count();return new Operations(supplemented,ratio(supplemented,total),paper,rejected,ratio(rejected,paper));}
@@ -30,14 +33,19 @@ final class ReportsMetrics {
   var out=new HashMap<String,String>();scores.forEach((k,v)->out.put(k,v==3?"granted":v==2?"pending":"not_granted"));return out;
  }
  static String outcome(Case c,List<Case> data){return outcomes(data).get(c.studentId());}
+ static Map<String,String> publicationOutcomes(List<Case> data){
+  var out=new HashMap<String,String>();var published=new HashSet<String>();
+  for(var c:data)if(c.published())published.add(c.studentId());
+  outcomes(data).forEach((student,value)->out.put(student,published.contains(student)?"granted":value.equals("granted")?"pending":value));return out;
+ }
  static Totals totals(List<Case> data,long rounds){
   var outcomes=outcomes(data);long students=outcomes.size(),granted=outcomes.values().stream().filter("granted"::equals).count(),pending=outcomes.values().stream().filter("pending"::equals).count();
   return new Totals(data.stream().map(Case::applicationId).distinct().count(),students,data.stream().filter(ReportsMetrics::pending).map(Case::applicationId).distinct().count(),granted,students-granted-pending,pending,
-   students==0?null:BigDecimal.valueOf(granted*100).divide(BigDecimal.valueOf(students),1,RoundingMode.HALF_UP),rounds);
+   ratio(granted,students),rounds,granted,data.stream().filter(Case::published).map(Case::studentId).distinct().count(),ratio(granted,students),ratio(data.stream().filter(Case::published).map(Case::studentId).distinct().count(),students));
  }
  static List<Group> breakdown(List<Case> data,Function<Case,String> key,Function<Case,String> label){
   var groups=data.stream().collect(Collectors.groupingBy(c->Objects.requireNonNullElse(key.apply(c),"UNMAPPED"),TreeMap::new,Collectors.toList()));
-  return groups.entrySet().stream().map(e->{var t=totals(e.getValue(),0);return new Group(e.getKey(),Objects.requireNonNullElse(label.apply(e.getValue().getFirst()),"Chưa xác định"),t.applicationCount(),t.studentCount(),t.grantedStudentCount());}).toList();
+  return groups.entrySet().stream().map(e->{var t=totals(e.getValue(),0);return new Group(e.getKey(),Objects.requireNonNullElse(label.apply(e.getValue().getFirst()),"Chưa xác định"),t.applicationCount(),t.studentCount(),t.grantedStudentCount(),t.selectedStudentCount(),t.publishedStudentCount());}).toList();
  }
  static String outcomeLabel(String value){return switch(value){case "granted"->"Được hưởng";case "not_granted"->"Không được hưởng";default->"Chưa có kết quả cuối";};}
 }

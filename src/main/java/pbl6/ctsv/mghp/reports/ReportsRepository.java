@@ -46,6 +46,15 @@ class ReportsRepository {
     CASE WHEN s.id=(SELECT TOP(1) last.id FROM dbo.mghp_phien_ban_ho_so last WHERE last.ho_so_id=a.id ORDER BY last.lan_sua_doi DESC,last.id DESC) THEN a.trang_thai ELSE log.trang_thai_moi END intake,
     e.ket_qua result,CASE WHEN EXISTS(SELECT 1 FROM dbo.mghp_danh_gia_dieu_kien pending WHERE pending.ho_so_nguon_id=a.id AND pending.dot_xet_id=d.id AND pending.phien_ban_ho_so_nguon_id=s.id AND pending.trang_thai_xu_ly=N'draft') THEN 1 ELSE 0 END draft,
     d.thoi_diem_chot_online onlineClosedAt,d.thoi_diem_dong_xet closedAt,d.trang_thai roundStatus,c.selection,c.published,
+    CASE WHEN s.id=(SELECT TOP(1) last.id FROM dbo.mghp_phien_ban_ho_so last WHERE last.ho_so_id=a.id ORDER BY last.lan_sua_doi DESC,last.id DESC) THEN 1 ELSE 0 END currentSource,
+    CASE WHEN EXISTS(SELECT 1 FROM dbo.mghp_ket_qua_hoc_ky k
+      JOIN dbo.mghp_dong_qd line ON line.id=k.dong_qd_id
+      JOIN dbo.mghp_phien_ban_qd version ON version.id=line.phien_ban_qd_id
+      JOIN dbo.mghp_quyet_dinh decision ON decision.id=version.quyet_dinh_id
+      JOIN dbo.mghp_cong_bo publication ON publication.phien_ban_qd_id=version.id
+      WHERE k.danh_gia_dieu_kien_id=e.id AND decision.dot_xet_id=d.id AND k.sinh_vien_id=a.sinh_vien_id
+      AND k.la_ban_hien_hanh=1 AND k.trang_thai=N'published' AND k.loai_thao_tac IN(N'apply',N'adjust')
+      AND publication.thoi_diem_cong_bo IS NOT NULL) THEN 1 ELSE 0 END canonicalPublished,
     CASE WHEN EXISTS(SELECT 1 FROM dbo.mghp_yeu_cau_bo_sung req JOIN dbo.mghp_phien_ban_ho_so base ON base.id=req.phien_ban_lam_co_so_id WHERE req.ho_so_id=a.id AND COALESCE(req.dot_tiep_nhan_id,base.dot_tiep_nhan_id,a.dot_xet_id)=d.id) THEN 1 ELSE 0 END hadSupplement
    FROM members m JOIN dbo.mghp_ho_so a ON a.id=m.ho_so_id JOIN dbo.mghp_dot_xet d ON d.id=m.roundId JOIN dbo.hoc_ky h ON h.id=d.hoc_ky_id
    OUTER APPLY(SELECT TOP(1) x.trang_thai_lua_chon selection,eval.phien_ban_ho_so_nguon_id sourceId,eval.id evaluationId,
@@ -65,7 +74,12 @@ class ReportsRepository {
     var fields=workflow.fields(facts);String online=(String)fields.get("onlineStatus"),paper=(String)fields.get("hardCopyStatus"),choice=(String)fields.get("councilResult");
     boolean showChoice=f.view().equals("operations")||r.getInt("published")==1;
     String stage=showChoice&&choice!=null?choice:online.equals("rejected")||paper.equals("rejected")?"rejected":online.equals("withdrawn")?"withdrawn":online.equals("supplementing")?"supplementing":online.equals("supplement_responded")?"supplement_responded":paper.equals("approved")?"council_pending":online.equals("approved")?"hard_copy_pending":online.equals("pending")?"online_pending":"unspecified";
-    return new ReportsMetrics.Case(r.getString("applicationId"),r.getString("applicationCode"),r.getString("studentId"),r.getString("studentCode"),r.getString("fullName"),r.getString("classCode"),r.getString("roundId"),r.getString("roundName"),r.getString("semesterId"),r.getString("semesterName"),r.getString("academicYear"),r.getString("policyCode"),r.getString("facultyId"),r.getString("facultyName"),stage,paper,r.getInt("hadSupplement")==1);
+    String app=r.getString("applicationId"),round=r.getString("roundId"),url=null,label=null;
+    if(f.view().equals("operations")){
+     if("completed".equals(r.getString("roundStatus"))){url="/mghp/dot-xet?archiveRound="+round+"&archiveTab=applications&archiveApplication="+app;label="Xem hồ sơ lưu trữ";}
+     else if(r.getInt("currentSource")==1){boolean hard=Set.of("hard_copy","council").contains(fields.get("currentStage"))||"rejected".equals(paper);url=(hard?"/mghp/danh-gia":"/mghp/tiep-nhan-ho-so")+"?ho-so="+app;label=hard?"Xem đối chiếu":"Xem hồ sơ";}
+    }
+    return new ReportsMetrics.Case(app,r.getString("applicationCode"),r.getString("studentId"),r.getString("studentCode"),r.getString("fullName"),r.getString("classCode"),round,r.getString("roundName"),r.getString("semesterId"),r.getString("semesterName"),r.getString("academicYear"),r.getString("policyCode"),r.getString("facultyId"),r.getString("facultyName"),stage,paper,r.getInt("hadSupplement")==1,r.getInt("canonicalPublished")==1,url,label);
    },args.toArray());
  }
 }

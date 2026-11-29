@@ -13,3 +13,18 @@ test('officer and leadership get separate entries; signing alone grants no repor
  assert.equal(resolveRoute('/mghp/bao-cao-ket-qua',[],{mghpSigning:true}).kind,'denied');
  assert.equal(resolveRoute('/mghp/thong-ke',[],{student:true}).kind,'denied');
 });
+
+test('publication notice opens own results without asking for a technical identifier',async()=>{
+ const {noticeAction}=await import('../src/features/mghp/intake/dossier-model.mjs');
+ assert.deepEqual(noticeAction('/mghp/ket-qua-cua-toi'),{href:'/mghp/ket-qua-cua-toi',label:'Xem kết quả MGHP của tôi'});
+ assert.equal(noticeAction('https://outside.example/mghp/ket-qua-cua-toi'),null);
+});
+
+test('archive deep link retains one exact application and clears it when context changes',async()=>{
+ const {archiveLocation,archiveHref}=await import('../src/features/mghp/configuration/archive/model.mjs');
+ const state=archiveLocation('42','?archiveRound=42&archiveTab=applications&archiveApplication=501');
+ assert.equal(state.applicationId,'501');
+ assert.equal(archiveLocation('43','?archiveRound=42&archiveApplication=501').applicationId,'');
+ assert.equal(archiveLocation('42','?archiveRound=42&archiveApplication=-1').applicationId,'');
+ assert.equal(new URLSearchParams(archiveHref('42',{...state,applicationId:''})).has('archiveApplication'),false);
+});

@@ -10,7 +10,7 @@ import org.hibernate.annotations.Nationalized;
 import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.TimeZoneStorageType;
 
-/** Foundation-owned mapping of the existing schema. See docs/persistence.md before adding writes. */
+/** Foundation-owned mapping of the existing schema. See docs/shared/persistence.md before adding writes. */
 @Entity
 @Table(name="ghep_lop_sinh_hoat", schema="dbo")
 @DynamicInsert

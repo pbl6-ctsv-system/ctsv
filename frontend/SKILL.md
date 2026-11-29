@@ -271,7 +271,7 @@ Owner đã bỏ **toàn bộ Từ chối ký của PP/PHT trong P11**, CV cũng 
 
 ## 15. PDF.js dùng chung — owner23/11/2026
 
-- Entry công khai `shared/ui/pdf` xuất `PdfViewer`, `PdfViewerProps`, `PdfGeometry`; đọc [hướng dẫn tích hợp](../docs/shared-pdf-preview-guide.md). Mọi feature import entry này, không copy viewer/worker/geometry hoặc import viewer từ feature khác. Shared không import app/features hay chứa điều kiện tên module/role.
+- Entry công khai `shared/ui/pdf` xuất `PdfViewer`, `PdfViewerProps`, `PdfGeometry`; đọc [hướng dẫn tích hợp](../docs/shared/shared-pdf-preview-guide.md). Mọi feature import entry này, không copy viewer/worker/geometry hoặc import viewer từ feature khác. Shared không import app/features hay chứa điều kiện tên module/role.
 - Read-only là mặc định; các tính năng chung gồm chuyển trang, zoom, xoay và tải bytes đã load. Owner xác nhận không cần tìm chữ/bôi đen/sao chép ở lần chuyển đổi này. Công cụ kéo/di chuyển/resize vùng chỉ hiện khi consumer có quyền và cấp callback; component không thực hiện lệnh ký.
 - Dùng AuthClient ổn định và fileId từ backend. Backend tiếp tục kiểm quyền trên file; module mới không tự được đọc file chỉ nhờ dùng viewer chung. Giữ API/CORS/CSRF/JWT, không tải CA/storage URL trực tiếp hoặc đưa token vào query.
 - Fetch phụ thuộc client/fileId/retry; giữ PDF khi metadata/ETag đổi, không thêm key gây remount. Hủy request/render cũ, chờ canvas cancellation và destroy loading task khi cleanup; không hiện file cũ dưới tên mới. Không cache PDF/token vào storage. Download dùng bytes đang xem và thu hồi Blob URL tạm.
