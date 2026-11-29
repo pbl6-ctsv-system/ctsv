@@ -418,3 +418,11 @@ Checklist bàn giao cho agent của module:
 - [ ] Báo riêng source review / unit hoặc stub / HTTP SQL thật / CA Cloudinary thật / browser; không dùng một kết quả thay cho tất cả.
 
 **Phạm vi kiểm chứng của lần cập nhật hướng dẫn 25/11/2026:** đối chiếu source và public signatures/đường dẫn/link của tài liệu. Không sửa logic, không chạy DB/CA, không triển khai hoặc xác nhận integration của module mới. Mọi kế hoạch/prototype Admin/PDF lưu chờ phải được nghiệm thu và tích hợp riêng trước khi coi là hạ tầng có sẵn.
+
+## 14. Giữ ổn định layout khi render lại — 27/11/2026
+
+Viewer giữ kích thước tờ PDF của cùng tài liệu trong lúc vẽ lại do zoom/rotation/resize; tọa độ/overlay vẫn chỉ dùng viewport đã render xong đúng key. Đổi tài liệu phải xóa viewport cũ như luồng hiện hành, không lấy hình hoặc tọa độ của file trước.
+
+Nếu feature đặt viewer trong khung giới hạn chiều cao có overflow:auto, đặt scrollbar-gutter:stable cho khung đó để thanh cuộn native xuất hiện/biến mất không thay đổi chiều rộng được ResizeObserver đo. Tránh xóa cả hộp trang PDF khi repaint vì có thể tạo vòng lặp scrollbar → resize → repaint. Không sửa worker/decoder/API hoặc tắt kiểm hash để xử lý lỗi layout.
+
+Kiểm hồi quy layout bằng Chrome có cửa sổ và thanh cuộn native: headless có thể không tái hiện. Helper dùng chung tools/dev/pdf-layout-browser.cjs đo các thay đổi kích thước/ẩn-hiện khi idle; cần kiểm thêm chuyển trang, zoom/xoay, đổi file và responsive. Không dùng một ảnh chụp hoặc chỉ HTTP200 để kết luận không nhấp nháy.

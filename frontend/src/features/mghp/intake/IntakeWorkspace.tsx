@@ -1,3 +1,4 @@
+import {RoundFilterBar} from '../filters/RoundFilterBar';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {errorMessage} from '../../../shared/api/error-message';
@@ -10,6 +11,7 @@ import {applicationListUrl,noticeAction} from './dossier-model.mjs';
 import {DeclarationSummary} from './DeclarationSummary';
 import {PdfViewer} from '../../../shared/ui/pdf';
 import {StaffDossierReview} from './StaffDossierReview';
+import {OnlineChecklistHistory} from './OnlineChecklistHistory';
 import {SupplementHistory} from './SupplementHistory';
 import {RoundStagePanel} from '../RoundStagePanel';
 import type {Dossier,Declaration} from './dossier-types';
@@ -44,7 +46,8 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
  const active=useRef(false);
  const [creating,setCreating]=useState(false);
  const [declaration,setDeclaration]=useState<Declaration|null>(null),[preview,setPreview]=useState<StudentDocument|null>(null);
- const [status,setStatus]=useState(''),[semester,setSemester]=useState(''),[semesters,setSemesters]=useState<{id:string;name:string;code:string}[]>([]);
+ const [academicYear,setAcademicYear]=useState('');
+ const [status,setStatus]=useState(''),[semester,setSemester]=useState('');
  const [stageBusy,setStageBusy]=useState(false);
  const [roundFilter,setRoundFilter]=useState(''),[staffRounds,setStaffRounds]=useState<Round[]>([]),[roundsLoading,setRoundsLoading]=useState(false);
  const [tab,setTab]=useState(new URLSearchParams(location.search).has('bo-sung')?'supplement':'overview');
@@ -58,12 +61,12 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
   finally{active.current=false;setBusy(false);}
  }
 
- async function list(page=offset,onlyUnread=unread,filterStatus=status,filterSemester=semester,filterRound=roundFilter) {
+ async function list(page=offset,onlyUnread=unread,filterStatus=status,filterSemester=semester,filterRound=roundFilter,year=academicYear) {
   if(mode==='inbox'){
    const result=await read<Page<Notice>>(client,inbox+'?page='+page+'&unreadOnly='+onlyUnread);
    setMessages(result.items);setCount(result.totalElements);
   }else{
-   const result=await read<Page<Summary>>(client,applicationListUrl(page,filterStatus,filterSemester,filterRound,student?'':'online'));
+   const result=await read<Page<Summary>>(client,applicationListUrl(page,filterStatus,filterSemester,filterRound,student?'':'online',year));
    setRows(result.items);setCount(result.totalElements);
   }
   setOffset(page);
@@ -94,8 +97,6 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
   setBusy(true);
   const listRequest=read<Page<Summary|Notice>>(client,route);
   const roundRequest=mode==='applications'?read<Page<Round>>(client,base+'/dot-xet?size=100'):Promise.resolve(null);
-  if(mode==='staff-applications')void read<Page<{id:string;name:string;code:string}>>(client,'/api/ctsv/nen-tang/danh-muc?kind=semesters&size=100')
-   .then(result=>{if(!cancelled)setSemesters(result.items);}).catch(e=>{if(!cancelled)setError(errorMessage(e));});
   Promise.all([listRequest,roundRequest]).then(async([result,roundList])=>{
    if(cancelled)return;
    if(mode==='inbox')setMessages(result.items as Notice[]);
@@ -197,7 +198,8 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
     initial={prefill} existing={existing} target={target?detail:null} busy={busy} onUpload={attach} onSubmit={submit}
     onCancel={()=>{setContext(null);setCreating(false);clearStartQuery();setError('');}}/>}
    {!context&&!detail&&!creating&&<><div className={styles.heading}><h2>{student?'Hồ sơ đã nộp của tôi':'Danh sách hồ sơ'}</h2>{!student&&<div><button type="button" disabled title="Chức năng xuất Excel chưa được triển khai">Xuất Excel</button><small className={styles.muted}> · Sắp có</small></div>}</div>
-    {!student&&<><div className={styles.toolbar}><label>Học kỳ <select aria-label="Học kỳ" value={semester} disabled={busy||stageBusy} onChange={e=>{const value=e.currentTarget.value;setSemester(value);setRoundFilter('');void run(()=>list(0,unread,status,value,''));}}><option value="">Tất cả học kỳ</option>{semesters.map(term=><option key={term.id} value={term.id}>{term.name||term.code}</option>)}</select></label><label>Đợt xét <select aria-label="Đợt xét" value={roundFilter} disabled={busy||stageBusy||roundsLoading} onChange={e=>{const value=e.currentTarget.value;setRoundFilter(value);void run(()=>list(0,unread,status,semester,value));}}><option value="">{roundsLoading?'Đang tải đợt xét…':'Tất cả đợt xét'}</option>{staffRounds.map(round=><option key={round.id} value={round.id}>{displayName(round.name,round.code)} · {round.code}</option>)}</select></label><p>{count} hồ sơ phù hợp</p></div>
+    <RoundFilterBar client={client} value={{academicYear,semesterId:semester,roundId:roundFilter}} disabled={busy||stageBusy||roundsLoading} onChange={v=>{setAcademicYear(v.academicYear);setSemester(v.semesterId);setRoundFilter(v.roundId);void run(()=>list(0,unread,status,v.semesterId,v.roundId,v.academicYear));}}/><p>{count} hồ sơ phù hợp</p>
+    {!student&&<>
      <div className={styles.statusFilters} aria-label="Lọc trạng thái hồ sơ">{onlineFilters.map(([value,title])=><button type="button" key={value} aria-pressed={status===value} disabled={busy||stageBusy} onClick={()=>{setStatus(value);void run(()=>list(0,unread,value,semester,roundFilter));}}>{title}</button>)}</div>
     </>}
     {!rows.length&&!busy&&<p className={styles.empty}>{student?'Chưa có hồ sơ. Chọn “Nộp hồ sơ mới” để bắt đầu.':'Không có hồ sơ phù hợp với học kỳ, đợt xét và trạng thái đã chọn.'}</p>}
@@ -245,6 +247,7 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
      </li>)}</ul>
      {history&&<dl className={styles.details}>{Object.entries(history.claims).map(([field,value])=><div key={field}><dt>{claimLabels[field as keyof typeof claimLabels]??field}</dt><dd>{history.claimDisplayNames?.[field]??value??'—'}</dd></div>)}</dl>}
      <SupplementHistory client={client} application={detail}/>
+     {!student&&<OnlineChecklistHistory client={client} applicationId={detail.id}/>}
      {!!detail.dispositionHistory?.length&&<section><h3>Lịch sử kết luận</h3>{detail.dispositionHistory.map(event=><p key={event.id}><strong>{labels[event.result]??event.result}</strong> · {dateTime(event.at)}{event.reason?' — '+event.reason:''}</p>)}</section>}
     </div>}
    </section>}

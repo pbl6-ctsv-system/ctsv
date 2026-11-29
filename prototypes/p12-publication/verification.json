@@ -1,0 +1,410 @@
+{
+  "mode": "PROTOTYPE_SIMULATION_ONLY",
+  "origin": "http://127.0.0.1:5184",
+  "browser": "158.0.8127.88",
+  "backend": "NOT IMPLEMENTED / NOT TESTED — awaiting prototype approval",
+  "sql": "NOT USED",
+  "ca": "NOT CALLED",
+  "cloud": "NOT CALLED",
+  "steps": [
+    {
+      "id": "00-first-layout",
+      "title": "Bố cục đầu trước tự review",
+      "action": "Mở prototype P12 độc lập",
+      "file": "screenshots/00-first-layout.png"
+    },
+    {
+      "id": "01-cv-danh-sach",
+      "title": "CV · danh sách quyết định",
+      "action": "Mở Công bố & kết quả MGHP từ navigation mô phỏng",
+      "file": "screenshots/01-cv-danh-sach.png"
+    },
+    {
+      "id": "02-cv-hoc-ky-chua-co-quyet-dinh",
+      "title": "Lọc học kỳ chưa có quyết định",
+      "action": "Chọn học kỳ I · 2027–2028",
+      "file": "screenshots/02-cv-hoc-ky-chua-co-quyet-dinh.png"
+    },
+    {
+      "id": "03-cv-loc-dung-dot",
+      "title": "Chọn đúng học kỳ và đợt",
+      "action": "Chọn đợt bổ sung · chỉ còn một quyết định",
+      "file": "screenshots/03-cv-loc-dung-dot.png"
+    },
+    {
+      "id": "04-cv-bo-van-ban-va-dieu-kien",
+      "title": "Chi tiết · bộ văn bản và điều kiện công bố",
+      "action": "Nhấn Xem chi tiết quyết định DEMO-126",
+      "file": "screenshots/04-cv-bo-van-ban-va-dieu-kien.png"
+    },
+    {
+      "id": "05-cv-xem-pdf-bien-ban",
+      "title": "Xem PDF biên bản",
+      "action": "Nhấn Xem biên bản · PDF.js đọc PDF SYNTHETIC",
+      "file": "screenshots/05-cv-xem-pdf-bien-ban.png"
+    },
+    {
+      "id": "06-cv-pdf-trang-hai",
+      "title": "PDF · chuyển trang2",
+      "action": "Nhấn Trang sau trong viewer",
+      "file": "screenshots/06-cv-pdf-trang-hai.png"
+    },
+    {
+      "id": "07-cv-pdf-phong-to",
+      "title": "PDF · phóng to",
+      "action": "Nhấn Phóng to PDF, chờ render xong",
+      "file": "screenshots/07-cv-pdf-phong-to.png"
+    },
+    {
+      "id": "08-cv-xem-pdf-quyet-dinh",
+      "title": "Xem PDF quyết định",
+      "action": "Đóng biên bản rồi mở quyết định · không giữ nội dung file trước",
+      "file": "screenshots/08-cv-xem-pdf-quyet-dinh.png"
+    },
+    {
+      "id": "09-cv-danh-sach-huong",
+      "title": "Danh sách hưởng · đúng dữ liệu chốt",
+      "action": "Nhấn tab Danh sách hưởng",
+      "file": "screenshots/09-cv-danh-sach-huong.png"
+    },
+    {
+      "id": "10-cv-tim-sinh-vien",
+      "title": "Tìm theo tên sinh viên",
+      "action": "Nhập Hải Yến trong ô Tìm sinh viên",
+      "file": "screenshots/10-cv-tim-sinh-vien.png"
+    },
+    {
+      "id": "11-cv-ket-qua-mot-phan-ky",
+      "title": "Chi tiết mức50% chỉ tháng9–10",
+      "action": "Nhấn Xem kết quả của Hải Yến",
+      "file": "screenshots/11-cv-ket-qua-mot-phan-ky.png"
+    },
+    {
+      "id": "12-cv-lich-su-truoc-cong-bo",
+      "title": "Lịch sử bộ đã ký, chưa công bố",
+      "action": "Nhấn tab Lịch sử",
+      "file": "screenshots/12-cv-lich-su-truoc-cong-bo.png"
+    },
+    {
+      "id": "13-cv-lich-su-phien-ban",
+      "title": "Phiên bản2 chính thức và bản1 chuẩn bị",
+      "action": "Nhấn Xem lịch sử phiên bản · không có sửa/thu hồi",
+      "file": "screenshots/13-cv-lich-su-phien-ban.png"
+    },
+    {
+      "id": "14-cv-xac-nhan-khong-bat-nhap-id",
+      "title": "Hộp xác nhận · ghi chú tùy chọn",
+      "action": "Nhấn Công bố kết quả · không bắt nhập ID, mức hoặc danh sách",
+      "file": "screenshots/14-cv-xac-nhan-khong-bat-nhap-id.png"
+    },
+    {
+      "id": "15-cv-ghi-chu-cong-khai",
+      "title": "Xác nhận đúng bộ và ghi chú công khai",
+      "action": "Nhập ghi chú tùy chọn rồi xem tóm tắt trước công bố",
+      "file": "screenshots/15-cv-ghi-chu-cong-khai.png"
+    },
+    {
+      "id": "16-cv-dang-ghi-nhan",
+      "title": "Đang ghi nhận · chặn bấm trùng",
+      "action": "Nhấn Xác nhận công bố",
+      "file": "screenshots/16-cv-dang-ghi-nhan.png"
+    },
+    {
+      "id": "17-cv-da-cong-bo-portal-dang-cap-nhat",
+      "title": "Đã công bố · Portal đang cập nhật",
+      "action": "Công bố mô phỏng commit thành công; không tự công bố lại",
+      "file": "screenshots/17-cv-da-cong-bo-portal-dang-cap-nhat.png"
+    },
+    {
+      "id": "18-cv-refresh-khong-cap-trung",
+      "title": "Refresh giữ trạng thái công bố",
+      "action": "Đọc lại và refresh; không hiện nút công bố lần hai",
+      "file": "screenshots/18-cv-refresh-khong-cap-trung.png"
+    },
+    {
+      "id": "19-sv-dang-cap-nhat",
+      "title": "Sinh viên · kết quả đang cập nhật",
+      "action": "Chuyển góc nhìn SV khi Portal chưa áp dụng xong",
+      "file": "screenshots/19-sv-dang-cap-nhat.png"
+    },
+    {
+      "id": "20-sv-ket-qua-da-cong-bo",
+      "title": "Sinh viên · kết quả của chính mình",
+      "action": "Mô phỏng worker Portal cập nhật xong ở thanh demo riêng",
+      "file": "screenshots/20-sv-ket-qua-da-cong-bo.png"
+    },
+    {
+      "id": "21-sv-chi-tiet-ket-qua",
+      "title": "Sinh viên · chi tiết50% tháng9–10",
+      "action": "Nhấn Xem chi tiết kết quả",
+      "file": "screenshots/21-sv-chi-tiet-ket-qua.png"
+    },
+    {
+      "id": "22-sv-lich-su-cac-ky",
+      "title": "Sinh viên · lịch sử kết quả đã công bố",
+      "action": "Nhấn Lịch sử kết quả · không ghi đè kỳ cũ",
+      "file": "screenshots/22-sv-lich-su-cac-ky.png"
+    },
+    {
+      "id": "23-sv-xem-hoc-ky-cu",
+      "title": "Sinh viên · xem kết quả kỳ cũ",
+      "action": "Chọn học kỳ II · 2025–2026",
+      "file": "screenshots/23-sv-xem-hoc-ky-cu.png"
+    },
+    {
+      "id": "24-cv-tra-cuu-ket-qua",
+      "title": "CV · kết quả đã công bố",
+      "action": "Chọn tab Kết quả đã công bố",
+      "file": "screenshots/24-cv-tra-cuu-ket-qua.png"
+    },
+    {
+      "id": "25-cv-ket-qua-loc-dot",
+      "title": "CV · lọc kết quả theo đợt",
+      "action": "Chọn đợt bổ sung trong kết quả đã công bố",
+      "file": "screenshots/25-cv-ket-qua-loc-dot.png"
+    },
+    {
+      "id": "26-cv-lich-su-cong-bo-va-portal",
+      "title": "CV · lịch sử sau công bố và Portal",
+      "action": "Mở lại công bố, xem mốc publication và mốc Portal riêng",
+      "file": "screenshots/26-cv-lich-su-cong-bo-va-portal.png"
+    },
+    {
+      "id": "27-chan-thieu-chu-ky",
+      "title": "Thiếu chữ ký PHT",
+      "action": "Chọn tình huống demo: Thiếu chữ ký PHT",
+      "file": "screenshots/27-chan-thieu-chu-ky.png"
+    },
+    {
+      "id": "28-chan-p11-can-xu-ly",
+      "title": "P11 cần Admin hỗ trợ",
+      "action": "Chọn tình huống demo: P11 cần Admin hỗ trợ",
+      "file": "screenshots/28-chan-p11-can-xu-ly.png"
+    },
+    {
+      "id": "29-chan-pdf-khong-khop",
+      "title": "PDF không khớp kiểm tra",
+      "action": "Chọn tình huống demo: PDF không khớp kiểm tra",
+      "file": "screenshots/29-chan-pdf-khong-khop.png"
+    },
+    {
+      "id": "30-chan-bo-biet-sai",
+      "title": "Bộ văn bản đã xác định sai",
+      "action": "Chọn tình huống demo: Bộ văn bản đã xác định sai",
+      "file": "screenshots/30-chan-bo-biet-sai.png"
+    },
+    {
+      "id": "31-stale-giu-ghi-chu",
+      "title": "Dữ liệu thay đổi · giữ ghi chú",
+      "action": "Xác nhận trên thông tin cũ bị chặn; cần đọc lại",
+      "file": "screenshots/31-stale-giu-ghi-chu.png"
+    },
+    {
+      "id": "32-stale-da-doc-lai",
+      "title": "Đọc lại xong · người dùng xác nhận lại",
+      "action": "Nhấn Đọc lại để xác nhận; không tự công bố",
+      "file": "screenshots/32-stale-da-doc-lai.png"
+    },
+    {
+      "id": "33-loi-ghi-nhan-khong-gia-thanh-cong",
+      "title": "Lỗi ghi nhận · không báo thành công giả",
+      "action": "Xác nhận công bố gặp lỗi mô phỏng; giữ form và ghi chú",
+      "file": "screenshots/33-loi-ghi-nhan-khong-gia-thanh-cong.png"
+    },
+    {
+      "id": "35-da-tim-thay-cong-bo",
+      "title": "Đọc lại tìm thấy công bố cũ",
+      "action": "Nhấn Kiểm tra trạng thái công bố · không tạo lần hai",
+      "file": "screenshots/35-da-tim-thay-cong-bo.png"
+    },
+    {
+      "id": "36-portal-loi-cong-bo-van-giu",
+      "title": "Portal cập nhật lỗi · công bố vẫn giữ",
+      "action": "Công bố thành công nhưng projection lỗi mô phỏng",
+      "file": "screenshots/36-portal-loi-cong-bo-van-giu.png"
+    },
+    {
+      "id": "37-sv-portal-loi-khong-tu-choi",
+      "title": "Sinh viên · Portal chưa sẵn sàng",
+      "action": "Chuyển SV khi cập nhật bị lỗi, không báo không được hưởng",
+      "file": "screenshots/37-sv-portal-loi-khong-tu-choi.png"
+    },
+    {
+      "id": "38-sv-loi-tai-ket-qua",
+      "title": "Lỗi đọc kết quả khác không có kết quả",
+      "action": "Chọn tình huống lỗi đọc của sinh viên",
+      "file": "screenshots/38-sv-loi-tai-ket-qua.png"
+    },
+    {
+      "id": "39-sv-thu-tai-lai-thanh-cong",
+      "title": "Sinh viên · tải lại thành công",
+      "action": "Nhấn Thử tải lại · giữ đúng tài khoản và học kỳ",
+      "file": "screenshots/39-sv-thu-tai-lai-thanh-cong.png"
+    },
+    {
+      "id": "40-sv-chua-co-ket-qua",
+      "title": "Sinh viên · chưa có kết quả công bố",
+      "action": "Chọn tình huống danh sách rỗng thật, không suy thành từ chối",
+      "file": "screenshots/40-sv-chua-co-ket-qua.png"
+    },
+    {
+      "id": "41-sv-chua-khop-danh-tinh",
+      "title": "Sinh viên · cần kiểm tra liên kết tài khoản",
+      "action": "Chọn tình huống thiếu mapping · không cho nhập MSSV người khác",
+      "file": "screenshots/41-sv-chua-khop-danh-tinh.png"
+    },
+    {
+      "id": "42-admin-khong-quyen-cong-bo",
+      "title": "Admin Auth · không tự có quyền công bố",
+      "action": "Chọn Admin rồi truy cập trực tiếp chi tiết công bố",
+      "file": "screenshots/42-admin-khong-quyen-cong-bo.png"
+    },
+    {
+      "id": "34-mat-phan-hoi-kiem-tra-truoc",
+      "title": "Mất phản hồi · đọc trạng thái trước",
+      "action": "Chưa có phản hồi, chưa hiển thị nhãn đã công bố; đọc lại trước khi làm tiếp",
+      "file": "screenshots/34-mat-phan-hoi-kiem-tra-truoc.png"
+    },
+    {
+      "id": "43-mobile-cv-kiem-tra-bo-van-ban",
+      "title": "Mobile · kiểm bộ văn bản",
+      "action": "CV mở chi tiết ở viewport390×844",
+      "file": "screenshots/43-mobile-cv-kiem-tra-bo-van-ban.png"
+    },
+    {
+      "id": "44-mobile-cv-danh-sach",
+      "title": "Mobile · danh sách hưởng",
+      "action": "Nhấn Danh sách hưởng · bảng chuyển thành từng sinh viên",
+      "file": "screenshots/44-mobile-cv-danh-sach.png"
+    },
+    {
+      "id": "45-mobile-hop-xac-nhan",
+      "title": "Mobile · hộp xác nhận công bố",
+      "action": "Nhấn Công bố kết quả; nội dung và nút không vượt khung",
+      "file": "screenshots/45-mobile-hop-xac-nhan.png"
+    },
+    {
+      "id": "46-mobile-sv-ket-qua",
+      "title": "Mobile · kết quả sinh viên",
+      "action": "SV đọc mức 50% và khoảng9–10/2026",
+      "file": "screenshots/46-mobile-sv-ket-qua.png"
+    },
+    {
+      "id": "47-mobile-sv-lich-su",
+      "title": "Mobile · lịch sử kết quả",
+      "action": "Nhấn Lịch sử kết quả trên điện thoại",
+      "file": "screenshots/47-mobile-sv-lich-su.png"
+    }
+  ],
+  "cases": [
+    {
+      "id": "PROTO-pdf-close-reopen-after-loading-task-cleanup-fix",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-PDF-render-pages-zoom-download",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-staff-filter-results-short-window",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-optional-note-cancel-no-publication",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-publish-once-persistent-reload-and-no-fake-completion",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-student-own-public-whitelist-only",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-student-historical-semester-context",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-staff-published-results-history",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-block-unsigned-support-integrity-known-wrong",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-stale-blocks-preserves-input-requires-new-confirmation",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-publication-error-keeps-draft-and-no-fake-result",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-lost-response-read-before-retry-no-duplicate",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-publication-independent-from-portal-error",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-read-error-distinct-empty-retry-success",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-empty-and-identity-feedback",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-roles-hidden-menu-and-direct-page-block-simulated",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-unknown-response-not-shown-as-confirmed-before-readback",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-mobile-layout-and-dialogs",
+      "status": "PASS"
+    },
+    {
+      "id": "PROTO-zero-external-service-requests-and-no-new-page-errors-after-fix",
+      "status": "PASS"
+    }
+  ],
+  "pageErrors": [
+    "pdf?.destroy is not a function"
+  ],
+  "externalRequests": [],
+  "failures": [
+    {
+      "phase": "staff",
+      "error": "Expected values to be strictly equal:\n\n'100%' !== '125%'\n"
+    },
+    {
+      "phase": "staffAfterPdf",
+      "error": "locator.click: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Xem quyết định', exact: true })\u001b[22m\n\u001b[2m    - locator resolved to <button type=\"button\" data-doc=\"qd\" data-action=\"view-pdf\">Xem quyết định</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <dialog open=\"\" class=\"wide\" id=\"active-dialog\" aria-labelledby=\"dialog-title\">…</dialog> from <div id=\"modal-root\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <dialog open=\"\" class=\"wide\" id=\"active-dialog\" aria-labelledby=\"dialog-title\">…</dialog> from <div id=\"modal-root\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    22 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is visible, enabled and stable\u001b[22m\n\u001b[2m       - scrolling into view if needed\u001b[22m\n\u001b[2m       - done scrolling\u001b[22m\n\u001b[2m       - <dialog open=\"\" class=\"wide\" id=\"active-dialog\" aria-labelledby=\"dialog-title\">…</dialog> from <div id=\"modal-root\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n"
+    }
+  ],
+  "fixCheckpoint": {
+    "message": "Fixed prototype PDF cleanup using loadingTask.destroy; script waits async render before zoom assertion.",
+    "oldPageErrorCount": 1
+  },
+  "summary": {
+    "status": "PROTOTYPE READY FOR OWNER REVIEW",
+    "browserAssertions": 19,
+    "pass": 19,
+    "orderedScreenshots": 47,
+    "currentPageErrorsAfterFix": 0,
+    "externalServiceRequests": 0,
+    "resolvedHistoricalFailures": 2,
+    "backendSqlHttpSecurity": "NOT IMPLEMENTED / NOT TESTED",
+    "g8": "WAIVED BY OWNER"
+  },
+  "failureResolutions": [
+    "Zoom assertion waited for async render; same context resumed after DOM verified125%.",
+    "Prototype PDF close fixed via loadingTask.destroy; close/reopen and BB→QD verified."
+  ]
+}

@@ -1,0 +1,4 @@
+.bar{flex:1 1 100%;width:100%;box-sizing:border-box;display:grid;gap:8px;border:1px solid var(--color-border,#cbdeda);border-radius:12px;background:var(--color-surface,#fff);padding:12px;margin:0 0 16px;min-width:0}
+.bar.bar label{display:flex;flex-direction:column;gap:7px;font-size:.9rem;font-weight:600;width:100%;max-width:none;min-width:0}
+.bar select{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--color-border,#b6cfca);border-radius:7px;background:var(--color-surface,#fff);color:inherit;font:inherit;font-weight:400}
+.feedback{margin:2px 0 0;color:var(--color-text-muted,#526b68);font-size:.85rem}.error{color:var(--color-danger,#a52c21)}

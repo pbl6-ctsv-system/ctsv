@@ -19,8 +19,8 @@ import static pbl6.ctsv.mghp.application.IntakeProblem.*;
 class EvaluationService {
  static final List<String> FIELDS=List.of("applicationId","submissionId","benefitId","updateSubmissionId","processId","semesterId","policyVersionId","scopeCode","result","reason","timeEvidence","ageReferenceDate","birthDateUsed","statusHistoryId","criteria","evidence","eligiblePeriods");
  private final EvaluationRepository store; private final IntakeRepository repo;
- private final IntakeConfiguration config; private final ObjectMapper json;private final Clock clock;
- EvaluationService(EvaluationRepository store,IntakeRepository repo,IntakeConfiguration config,ObjectMapper json,Clock clock){this.store=store;this.repo=repo;this.config=config;this.json=json;this.clock=clock;}
+ private final IntakeConfiguration config; private final ObjectMapper json;private final Clock clock;private final OnlineChecklistRepository checklists;
+ EvaluationService(EvaluationRepository store,IntakeRepository repo,IntakeConfiguration config,ObjectMapper json,Clock clock,OnlineChecklistRepository checklists){this.store=store;this.repo=repo;this.config=config;this.json=json;this.clock=clock;this.checklists=checklists;}
  ApplicationReads.Detail read(long id){return view(store.evaluation(id));}
  private Evaluation parse(JsonNode b){
   shape(b,FIELDS);var e=new Evaluation();
@@ -42,9 +42,11 @@ class EvaluationService {
    var root=repo.root(e.applicationId);var sub=repo.find(ApplicationEntities.Submission.class,e.submissionId);
    if(sub==null||!root.id.equals(sub.applicationId)||!root.processId.equals(e.processId)
     ||!Objects.equals(root.policyId.toString(),policy.get("policyId")))throw conflict("EVALUATION_SOURCE_CONFLICT");
+   if(!repo.versions(root.id).getFirst().id.equals(sub.id))throw conflict("EVALUATION_SOURCE_CONFLICT");
    if(repo.rows("SELECT id FROM dbo.mghp_hoc_ky_de_nghi WHERE phien_ban_ho_so_id=? AND hoc_ky_id=? AND phien_ban_chinh_sach_id=?",sub.id,e.semesterId,e.policyVersionId).isEmpty())
     throw conflict("EVALUATION_SOURCE_CONFLICT");
    if(!ReviewLifecycleRules.canEvaluate(root.status,repo.terminalReview(root.id)))throw conflict("EVALUATION_SOURCE_CONFLICT");
+   e.onlineChecklistId=checklists.approved(root.id,sub.id,e.policyVersionId).id;
    e.studentId=root.studentId;e.roundId=sub.roundId==null?root.roundId:sub.roundId;sourceSubmission=sub.id;
   }else{
    var benefit=store.benefit(e.benefitId);
@@ -80,6 +82,7 @@ class EvaluationService {
   e.submissionId=incoming.submissionId;e.updateSubmissionId=incoming.updateSubmissionId;
   e.result=incoming.result;e.reason=incoming.reason;e.timeEvidence=incoming.timeEvidence;e.ageReferenceDate=incoming.ageReferenceDate;
   e.birthDateUsed=incoming.birthDateUsed;e.statusHistoryId=incoming.statusHistoryId;e.observedAt=incoming.observedAt;
+  e.onlineChecklistId=incoming.onlineChecklistId;
   store.replaceChildren(e);children(actor,e,body);store.audit(actor.userId(),"update_evaluation","evaluation",e.id,e.reason);store.touch(e);touchParent(e);return view(e);
  }
  private boolean sameSource(Evaluation a,Evaluation b){return Objects.equals(a.applicationId,b.applicationId)&&Objects.equals(a.benefitId,b.benefitId)&&a.processId.equals(b.processId)&&a.semesterId.equals(b.semesterId)&&a.policyVersionId.equals(b.policyVersionId)&&a.scopeCode.equals(b.scopeCode);}
@@ -98,6 +101,7 @@ class EvaluationService {
   else store.update("UPDATE dbo.mghp_quyen_huong SET thoi_diem_cap_nhat=SYSDATETIMEOFFSET() WHERE id=?",e.benefitId);
  }
  private void children(Identity actor,Evaluation e,JsonNode b){
+  if(e.applicationId!=null&&!array(b.get("criteria"),"criteria",false).isEmpty())throw invalid("criteria");
   var now=clock.instant().atOffset(ZoneOffset.UTC);var ids=new HashMap<Long,Long>();
   for(var c:array(b.get("criteria"),"criteria",false)){
    shape(c,List.of("criterionId","result","reasonCode","note"));var r=new Criterion();r.evaluationId=e.id;r.criterionId=id(c.get("criterionId"),"criterionId");
@@ -148,8 +152,9 @@ class EvaluationService {
  void ready(Evaluation e){
   if(e.result==null||(e.applicationId==null||!"dat".equals(e.result))&&(e.reason==null||e.reason.isBlank()))throw conflict("EVALUATION_NOT_READY");
   var policy=config.policy(e.policyVersionId);var criteria=store.children(Criterion.class,e.id);
+  if(e.applicationId!=null)checklists.requireApproved(e.onlineChecklistId,e.applicationId,e.submissionId,e.policyVersionId);
   boolean failed=false,unknown=false;
-  for(var c:IntakeConfiguration.list(policy,"criteria")){
+  for(var c:e.applicationId==null?IntakeConfiguration.list(policy,"criteria"):List.<Map<String,Object>>of()){
    var r=criteria.stream().filter(x->x.criterionId.toString().equals(c.get("id"))).findFirst().orElse(null);
    boolean required=Boolean.TRUE.equals(c.get("required")),conditional=Boolean.TRUE.equals(c.get("conditional"));
    if(r==null){if(required)throw conflict("EVALUATION_NOT_READY");continue;}
@@ -158,6 +163,10 @@ class EvaluationService {
   }
   boolean requiredUnresolved=unknown;
   var evidence=store.children(Evidence.class,e.id);var periods=store.children(Period.class,e.id);
+  // Rejecting the paper dossier is an explicit, reasoned staff conclusion, not invented failed criteria.
+  if(e.applicationId!=null&&"khong_dat".equals(e.result)){
+   if(!periods.isEmpty())throw conflict("EVALUATION_NOT_READY");return;
+  }
   unknown|=evidence.stream().anyMatch(x->"can_xac_minh".equals(x.result));
   for(var group:IntakeConfiguration.list(policy,"documentGroups")){
    int possible=0;
@@ -225,6 +234,7 @@ class EvaluationService {
    "assessedByUserId",e.assessedBy,"assessedAt",e.assessedAt,"sourceObservedAt",e.observedAt);
   var criteria=store.children(Criterion.class,e.id);var lookup=new HashMap<Long,Long>();criteria.forEach(c->lookup.put(c.id,c.criterionId));
   body.put("criteria",criteria.stream().map(c->map("criterionId",c.criterionId,"result",c.result,"reasonCode",c.reasonCode,"note",c.note)).toList());
+  body.put("onlineChecklistId",wire(e.onlineChecklistId));body.put("onlineChecklist",checklists.view(e.onlineChecklistId));
   body.put("evidence",store.children(Evidence.class,e.id).stream().map(r->map("documentId",r.documentId,"criterionId",lookup.get(r.criterionResultId),"from",r.from,"to",r.to,"result",r.result,"reason",r.reason)).toList());
   body.put("eligiblePeriods",store.children(Period.class,e.id).stream().map(p->map("from",p.from,"to",p.to,"evidence",p.evidence)).toList());
   return new ApplicationReads.Detail(body,tag("evaluation:"+e.id,e.fence,body));

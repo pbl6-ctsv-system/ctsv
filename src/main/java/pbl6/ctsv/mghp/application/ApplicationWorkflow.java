@@ -7,7 +7,7 @@ import static pbl6.ctsv.mghp.application.IntakeMapping.map;
 
 /** SQL read projection: filtering/counting happens before paging; never mutates closed source. */
 @Repository @ConditionalOnProperty(name="ctsv.mghp.applications.enabled",havingValue="true")
-class ApplicationWorkflow {
+public class ApplicationWorkflow {
  private final IntakeRepository repo;
  ApplicationWorkflow(IntakeRepository repo){this.repo=repo;}
  private static final String FROM="""
@@ -41,7 +41,7 @@ class ApplicationWorkflow {
  private static final String ONLINE="CASE WHEN h.trang_thai IN(N'submitted',N'processing',N'reopened') THEN N'pending' WHEN h.trang_thai IN(N'supplementing',N'supplement_responded',N'approved',N'rejected',N'withdrawn') THEN h.trang_thai ELSE N'unspecified' END";
  private static final String PAPER="CASE WHEN e.result=N'khong_dat' THEN N'rejected' WHEN e.result=N'dat' AND progress.draft=0 THEN N'approved' WHEN progress.draft=1 OR e.id IS NOT NULL THEN N'in_progress' ELSE N'pending' END";
  private static final String COLUMNS="h.id,h.trang_thai intake,e.result,e.reviewReason,rejection.intakeReason,progress.draft,d.thoi_diem_dong_xet closedAt,d.thoi_diem_chot_online onlineClosedAt,d.trang_thai roundStatus,c.selection,c.published ";
- Map<String,Object> fields(Map<String,Object> facts){
+ public Map<String,Object> fields(Map<String,Object> facts){
   String intake=(String)facts.get("intake"),result=(String)facts.get("result");
   boolean sealed=facts.get("onlineClosedAt")!=null||facts.get("closedAt")!=null;
   boolean draft=facts.get("draft") instanceof Number n&&n.intValue()==1;
@@ -82,7 +82,10 @@ class ApplicationWorkflow {
   return page(student,round,semester,status,page,size,hardCopy?"hard-copy":null);
  }
  Page page(Long student,Long round,Long semester,String status,int page,int size,String stage){
-  String where=" WHERE 1=1";var args=new ArrayList<Object>();
+  return page(student,round,semester,status,page,size,stage,null);
+ }
+ Page page(Long student,Long round,Long semester,String status,int page,int size,String stage,String year){
+  var args=new ArrayList<Object>();String where=" WHERE 1=1"+new pbl6.ctsv.mghp.configuration.RoundSearch(year,null,null).sql("d",args);
   if(student!=null){where+=" AND h.sinh_vien_id=?";args.add(student);}
   if(round!=null){where+=" AND d.id=?";args.add(round);}
   if(semester!=null){where+=" AND d.hoc_ky_id=?";args.add(semester);}

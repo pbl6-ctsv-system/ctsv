@@ -23,15 +23,18 @@ class SigningReads {
   return new ApplicationReads.Detail(b,"\""+hashing.hash(List.of("P11/request",Base64.getEncoder().encodeToString(q.fence),b))+"\"");
  }
  ApplicationReads.Detail list(long user,String status,boolean mine,int page,int size,String view){
+  return list(user,status,mine,page,size,view,pbl6.ctsv.mghp.configuration.RoundSearch.ALL);
+ }
+ ApplicationReads.Detail list(long user,String status,boolean mine,int page,int size,String view,pbl6.ctsv.mghp.configuration.RoundSearch filter){
   boolean cv=access.role(user,"chuyen_vien"),pp=access.role(user,"pho_phong"),pht=access.role(user,"pho_hieu_truong");
   if(!cv&&!pp&&!pht)throw new IntakeProblem(403,"FORBIDDEN","request");
-  var items=r.visibleRows(user,cv,pp,pht,mine,status,page,size,view).stream().map(row->{
+  var items=r.visibleRows(user,cv,pp,pht,mine,status,page,size,view,filter).stream().map(row->{
    var item=new LinkedHashMap<>(row);item.put("status",SigningSupportRules.publicStatus((String)item.get("status")));if("needs_support".equals(item.get("status")))item.put("supportMessage",SigningFailurePolicy.SUPPORT);item.put("inputFile",map("id",item.remove("inputFileId"),"fileName",item.remove("inputFileName"),"size",item.remove("inputFileSize"),"sha256",item.remove("inputFileHash"),"contentType","application/pdf","state","ready"));
    boolean capable="chuyen_vien".equals(item.get("waitingForRole"))?cv:"pho_phong".equals(item.get("waitingForRole"))?pp:pht;
    item.put("allowedActions",((Number)item.remove("canSign")).intValue()==1&&capable?List.of("sign"):List.of());
    try{var progress=new com.fasterxml.jackson.databind.ObjectMapper().readTree((String)item.remove("progressJson"));for(var step:progress)if(step.isObject())((com.fasterxml.jackson.databind.node.ObjectNode)step).put("status",SigningSupportRules.publicStatus(step.path("status").asText()));item.put("progress",progress);}catch(com.fasterxml.jackson.core.JsonProcessingException e){throw new IllegalStateException(e);}return item;
   }).toList();
-  long total=r.visibleCount(user,cv,pp,pht,mine,status,view);var b=map("items",items,"page",page,"size",size,"totalElements",total,"hasMore",(long)page*size+items.size()<total);
+  long total=r.visibleCount(user,cv,pp,pht,mine,status,view,filter);var b=map("items",items,"page",page,"size",size,"totalElements",total,"hasMore",(long)page*size+items.size()<total);
   return new ApplicationReads.Detail(b,"\""+hashing.hash(List.of("P11/list",user,b))+"\"");
  }
 }

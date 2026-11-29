@@ -1,3 +1,4 @@
+import {RoundFilterBar} from '../filters/RoundFilterBar';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
@@ -33,6 +34,7 @@ export function DecisionWorkspace({client}:{client:AuthClient}){
  const [basis,setBasis]=useState<{line:Line;candidates:Candidate[]}|null>(null),[query,setQuery]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState(''),[needsRead,setNeedsRead]=useState(false),[denied,setDenied]=useState(false);
  const flight=useRef(false),alive=useRef(true);
+ const [academicYear,setAcademicYear]=useState('');
  const actions=decisionActions(version,root?.head.id);
  function url(roundId?:string,versionId?:string,semesterId=semester){
   window.history.replaceState(null,'',decisionWorkspaceUrl(semesterId,roundId,versionId));
@@ -144,19 +146,17 @@ export function DecisionWorkspace({client}:{client:AuthClient}){
   {denied?<p className={styles.notice}>Chức năng này cần quyền chuyên viên MGHP hiện hành. Vui lòng đăng nhập lại hoặc liên hệ người quản trị quyền.</p>:<>
    {!version&&<>
     <section className={styles.card} aria-label="Chọn đợt xét Hội đồng"><div className={styles.toolbar}>
-     <label>Học kỳ<select aria-label="Học kỳ" disabled={busy} value={semester} onChange={e=>void run(()=>selectSemester(e.target.value))}><option value="">Chọn học kỳ</option>{semesters.map(s=><option key={s.id} value={s.id}>{displayName(s.name,s.code)}</option>)}</select></label>
-     <label>Đợt xét<select aria-label="Đợt xét" disabled={busy||!semester} value={round?.id??''} onChange={e=>void run(()=>selectRound(e.target.value))}><option value="">{semester?'Chọn đợt xét':'Chọn học kỳ trước'}</option>{chosenRounds.map(r=><option key={r.id} value={r.id}>{displayName(r.name,r.code)} · {roundState(r)}</option>)}</select></label>
+     <RoundFilterBar client={client} requireRound value={{academicYear,semesterId:semester,roundId:round?.id??''}} disabled={busy||denied} onChange={v=>void run(async()=>{setAcademicYear(v.academicYear);setSemester(v.semesterId);clearSelection();url(undefined,undefined,v.semesterId);if(v.roundId)await selectRound(v.roundId,undefined,undefined,v.semesterId);})}/>
      <button className={styles.outline} disabled={busy||!semester} onClick={()=>void run(readBack)}>Đọc lại dữ liệu</button>
-     {moreRounds&&<button className={styles.outline} disabled={busy} onClick={()=>void run(()=>loadRounds(semester,roundPage+1))}>Thêm đợt để chọn</button>}
     </div>
-     {semester&&!round&&!busy&&!rounds.length&&!error&&<p className={styles.notice}>Học kỳ này chưa có đợt xét. Hãy chọn học kỳ khác.</p>}
+     {semester&&!round&&!busy&&!rounds.length&&!error&&<p className={styles.notice}>Chưa có đợt xét trong ngữ cảnh này. Hãy chọn một đợt khác.</p>}
      {round&&!round.reviewClosedAt&&<p className={styles.notice+' '+styles.warn}>Đợt này chưa chốt bản cứng chuyển Hội đồng. Hoàn tất đối chiếu và chốt đợt trước khi lập bộ xét. <a href={'/mghp/danh-gia?hoc-ky='+semester+'&dot-xet='+round.id}>Đến đối chiếu bản cứng</a></p>}
      {round?.reviewClosedAt&&<div className={styles.summary}>
       <div><strong>{source?.eligibleCount??(busy?'Đang đọc':'Chưa đọc được')}</strong><span>Đánh giá đủ căn cứ trước tổng hợp</span></div><div><strong>{source?.excludedCount??(busy?'Đang đọc':'Chưa đọc được')}</strong><span>Loại khỏi tập đủ điều kiện</span></div><div><strong>Đã chốt nguồn</strong><span>{dateTime(round.reviewClosedAt)} · giờ Việt Nam</span></div>
      </div>}
     </section>
     <section className={styles.card} aria-label="Bộ xét của đợt">
-     {!round?<p className={styles.empty}>Chọn học kỳ và đợt xét để xem bộ xét Hội đồng và quyết định.</p>:items.totalElements===0?<><div className={styles.cardHead}><div><h2>Chuẩn bị bộ xét Hội đồng</h2><p className={styles.muted}>Lấy toàn bộ nhóm đủ căn cứ. Mỗi đợt có một bộ, các lần sửa giữ thành phiên bản.</p></div>{canCreate&&<button className={styles.primary} disabled={busy||needsRead} onClick={()=>{setCode('');setModal('create');setError('');}}>Tạo bộ xét</button>}</div>
+     {!round?<p className={styles.empty}>Chọn đợt xét để xem bộ xét Hội đồng và quyết định.</p>:items.totalElements===0?<><div className={styles.cardHead}><div><h2>Chuẩn bị bộ xét Hội đồng</h2><p className={styles.muted}>Lấy toàn bộ nhóm đủ căn cứ. Mỗi đợt có một bộ, các lần sửa giữ thành phiên bản.</p></div>{canCreate&&<button className={styles.primary} disabled={busy||needsRead} onClick={()=>{setCode('');setModal('create');setError('');}}>Tạo bộ xét</button>}</div>
       {!canCreate&&round.reviewClosedAt&&<p className={styles.notice+' '+styles.warn}>Chưa có tập nguồn hợp lệ để tạo bộ xét. Kiểm tra đánh giá và các vướng mắc của đợt.</p>}
       <p className={styles.notice}>Hệ thống chọn một diện có mức hưởng cao nhất cho mỗi nhóm sinh viên/quá trình học/học kỳ/phạm vi. Giữ đúng thời gian được xác minh, không cộng mức hoặc bù thời gian bằng diện thấp hơn.</p></>:
       <><h2>Bộ xét của đợt</h2><div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Bộ quyết định</th><th>Phiên bản</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{items.items.map(v=><tr key={v.id}><td><strong>{v.code}</strong><small>{displayName(round.name,round.code)}</small></td><td>Bản {v.revision}</td><td><Status v={v}/></td><td><button className={styles.outline} disabled={busy} onClick={()=>void run(()=>detail(v.id,round))}>Xem bộ xét</button></td></tr>)}</tbody></table></div><Pager page={items} busy={busy} label="Phân trang bộ xét" onPage={p=>void run(async()=>setItems((await api.list(round.id,p)).data))}/></>}

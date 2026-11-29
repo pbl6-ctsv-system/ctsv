@@ -1,0 +1,274 @@
+{
+  "task": "PRE-P14-01",
+  "verifiedAt": "2026-11-28T00:57:25.042Z",
+  "result": "TECHNICAL PASS",
+  "g8": "WAIVED BY OWNER explicitly for PRE-P14-01",
+  "environment": {
+    "frontend": "https://127.0.0.1:5173",
+    "backend": "https://127.0.0.1:8443",
+    "devDatabase": "ctsv_dev",
+    "sqlDatabase": "ctsv_archive_test_20261127",
+    "instance": "localhost\\DEV2022",
+    "flywayVersion": 34,
+    "newMigrations": 0
+  },
+  "unit": {
+    "pass": 8,
+    "fail": 0,
+    "error": 0,
+    "skip": 0,
+    "command": ".\\mvnw.cmd '-Dtest=RoundArchiveRulesTest,PublicationRulesTest' test",
+    "report": "target/pre-p14-implementation/event-category-green.log"
+  },
+  "sqlHttp": {
+    "pass": 10,
+    "fail": 0,
+    "error": 0,
+    "skip": 0,
+    "cases": [
+      {
+        "name": "completedGuardDoesNotBlockAnUnrelatedReceivingRound",
+        "result": "PASS"
+      },
+      {
+        "name": "archiveNeverFollowsNewSubmissionInAnotherRound",
+        "result": "PASS"
+      },
+      {
+        "name": "realAuthorizationStateAndStrictQueries",
+        "result": "PASS"
+      },
+      {
+        "name": "readWaitsForWholeCompletionCommitRatherThanCombiningUncommittedState",
+        "result": "PASS"
+      },
+      {
+        "name": "multiplePoliciesForOneStudentAreNotCountedAsMultipleStudents",
+        "result": "PASS"
+      },
+      {
+        "name": "historyIsReadOnlyAndDoesNotInventActualOrActor",
+        "result": "PASS"
+      },
+      {
+        "name": "completedContextCountsAndLegacyMissingActual",
+        "result": "PASS"
+      },
+      {
+        "name": "filtersPagingAndCountUseSameHistoricalMembership",
+        "result": "PASS"
+      },
+      {
+        "name": "nullVersionDispositionHistoryStaysBoundToTheOldRound",
+        "result": "PASS"
+      },
+      {
+        "name": "everyStoredPdfStageAndOldVersionRemainAccessibleWithoutCallingProviderOnRead",
+        "result": "PASS"
+      }
+    ],
+    "initialRun": [
+      {
+        "name": "completedGuardDoesNotBlockAnUnrelatedReceivingRound",
+        "result": "PASS"
+      },
+      {
+        "name": "archiveNeverFollowsNewSubmissionInAnotherRound",
+        "result": "PASS"
+      },
+      {
+        "name": "realAuthorizationStateAndStrictQueries",
+        "result": "PASS"
+      },
+      {
+        "name": "readWaitsForWholeCompletionCommitRatherThanCombiningUncommittedState",
+        "result": "PASS"
+      },
+      {
+        "name": "multiplePoliciesForOneStudentAreNotCountedAsMultipleStudents",
+        "result": "ERROR"
+      },
+      {
+        "name": "historyIsReadOnlyAndDoesNotInventActualOrActor",
+        "result": "PASS"
+      },
+      {
+        "name": "completedContextCountsAndLegacyMissingActual",
+        "result": "PASS"
+      },
+      {
+        "name": "filtersPagingAndCountUseSameHistoricalMembership",
+        "result": "PASS"
+      },
+      {
+        "name": "nullVersionDispositionHistoryStaysBoundToTheOldRound",
+        "result": "PASS"
+      },
+      {
+        "name": "everyStoredPdfStageAndOldVersionRemainAccessibleWithoutCallingProviderOnRead",
+        "result": "PASS"
+      }
+    ],
+    "focusedRetry": [
+      {
+        "name": "multiplePoliciesForOneStudentAreNotCountedAsMultipleStudents",
+        "result": "PASS"
+      }
+    ],
+    "reports": [
+      "target/pre-p14-implementation/final-all-10.xml",
+      "target/pre-p14-implementation/final-multi-m.xml"
+    ],
+    "services": "HTTPS/JWT/SQL Server/JPA REAL; CA and storage STUB only for private signing fixture preparation"
+  },
+  "frontend": {
+    "pass": 32,
+    "fail": 0,
+    "skip": 0,
+    "build": "PASS",
+    "reports": [
+      "target/pre-p14-implementation/fe-last-tests.log",
+      "target/pre-p14-implementation/fe-last-build.log"
+    ]
+  },
+  "browser": {
+    "pass": 9,
+    "fail": 0,
+    "skip": 0,
+    "groups": [
+      {
+        "id": "ARC-DEV01-real-round-overview-policy-and-five-buttons-one-row",
+        "result": "PASS",
+        "report": "browser-followup/evidence.json"
+      },
+      {
+        "id": "ARC-DEV02-real-list-filter-dossier-submission-pdf-and-history",
+        "result": "PASS",
+        "report": "browser-navigation/evidence.json"
+      },
+      {
+        "id": "ARC-DEV03-real-history-category-and-planned-actual-separation",
+        "result": "PASS",
+        "report": "browser-followup/evidence.json"
+      },
+      {
+        "id": "ARC-DEV04-real-cloud-PDF-original-each-signature-and-download",
+        "result": "PASS",
+        "report": "browser/evidence.json"
+      },
+      {
+        "id": "ARC-DEV05-refresh-policy-filter-back-mobile-and-closed-state",
+        "result": "PASS",
+        "report": "browser/evidence.json"
+      },
+      {
+        "id": "ARC-DEV06-other-roles-direct-url-do-not-expose-archive",
+        "result": "PASS",
+        "report": "browser/evidence.json"
+      },
+      {
+        "id": "ARC-DEV07-legacy-completed-and-controlled-network-error-real-retry",
+        "result": "PASS",
+        "report": "browser-followup/evidence.json"
+      },
+      {
+        "id": "ARC-DEV08-decision-original-each-step-file-and-hash",
+        "result": "PASS",
+        "report": "browser-followup/evidence.json"
+      },
+      {
+        "id": "ARC-DEV09-history-pagination-keyboard-modal-and-one-completion",
+        "result": "PASS",
+        "report": "browser-navigation/evidence.json"
+      }
+    ],
+    "javascriptErrors": 0,
+    "downloadHashAssertions": [
+      {
+        "fileId": "20059",
+        "bytes": 1641932,
+        "sha256": "fefe8659798585a3576f1422852264bdb004773431ef0a2afb4995fb4b1c0773",
+        "match": true
+      },
+      {
+        "fileId": "20060",
+        "bytes": 1651657,
+        "sha256": "a5acd303b903695a2bf29bccde00408f1c1dbc0e9607a0ebc6ee445fac735f00",
+        "match": true
+      },
+      {
+        "fileId": "20061",
+        "bytes": 32124,
+        "sha256": "d8d6256816ad520de5fbcbe14359d14c163f503ab93cdbe62234a0ba06798f38",
+        "match": true
+      },
+      {
+        "fileId": "20062",
+        "bytes": 51194,
+        "sha256": "312c686573d9c0eb80dc56f8a449844997c8f30cf77518a5bfe39d7cb6b74a67",
+        "match": true
+      },
+      {
+        "fileId": "20063",
+        "bytes": 63343,
+        "sha256": "80d6a2f7389fe3789ef0d36aa2bf2dae4452b5547b70df0332efcfd0a168fcd9",
+        "match": true
+      }
+    ],
+    "services": "React/Spring/SQL/Cloudinary file download REAL; one deliberate GET transport abort to test retry; no CA signing calls",
+    "historicalFailures": [
+      {
+        "step": "overview",
+        "reason": "Wire totals were strings",
+        "resolvedBy": "ARC-DEV01 in browser-followup"
+      },
+      {
+        "step": "navigation",
+        "reason": "ROUND_COMPLETE merged with audit retained round category",
+        "resolvedBy": "ARC-DEV09 in browser-navigation; unit RED to GREEN"
+      }
+    ]
+  },
+  "preservation": {
+    "database": "ctsv_dev",
+    "signingReceipts": 10,
+    "signedOutputs": 10,
+    "devFixtureWrites": 0,
+    "newCaSigningCalls": 0,
+    "report": "target/pre-p14-implementation/dev-final-preservation.txt"
+  },
+  "limitations": [
+    "No load/SLA test. Server filters a single metadata projection before paging, reusing the common workflow classifier.",
+    "Legacy missing actor/time/file stays explicitly missing; no invented backfill.",
+    "Focused regression only; does not certify all P05-P14 or new CA signing.",
+    "No trace/storage-state file containing authentication data."
+  ],
+  "screenshots": [
+    "01-overview.png",
+    "02-applications.png",
+    "03-dossier.png",
+    "04-submissions.png",
+    "05-application-pdf.png",
+    "06-dossier-history.png",
+    "20-history-page-2.png",
+    "21-publication-history-one-completion.png",
+    "07-history.png",
+    "09-documents-results.png",
+    "10-minutes-original.png",
+    "11-minutes-step-1.png",
+    "11-minutes-step-2.png",
+    "12-mobile-applications.png",
+    "13-mobile-overview.png",
+    "14-closed-no-archive.png",
+    "15-no-archive-student.png",
+    "15-no-archive-admin.png",
+    "15-no-archive-pp.png",
+    "15-no-archive-pht.png",
+    "16-transport-error.png",
+    "17-legacy-completed.png",
+    "18-legacy-documents.png",
+    "19-decision-file-0.png",
+    "19-decision-file-1.png",
+    "19-decision-file-2.png"
+  ]
+}

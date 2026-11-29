@@ -44,25 +44,28 @@ class BenefitService {
   return new ApplicationReads.Detail(result,staff?evaluations.tag("benefit:"+b.id,b.fence,result):null);
  }
  Object review(long semester,String policyCode,int page,int size){
-  if(policyCode!=null&&!policyCode.matches("M[1-9]|UNMAPPED"))throw invalid("policyCode");
+  if(!pbl6.ctsv.mghp.configuration.PolicyDisplayCodes.valid(policyCode))throw invalid("policyCode");
   var term=repo.row("SELECT ngay_bat_dau start,ngay_ket_thuc finish,trang_thai_xac_minh_moc state FROM dbo.hoc_ky WHERE id=?",semester);
   var all=repo.rows("""
    SELECT b.id,b.ma_quyen_huong code,b.qua_trinh_hoc_id processId,b.chinh_sach_id policyId,b.thoi_diem_ra_soat_tiep nextReviewOn,b.trang_thai status,
-    b.ly_do_can_ra_soat reason,b.sinh_vien_id studentId,s.mssv studentCode,s.ho_ten fullName,p.ma policyCode,
+    b.ly_do_can_ra_soat reason,b.sinh_vien_id studentId,s.mssv studentCode,s.ho_ten fullName,COALESCE((SELECT cr.code_snapshot FROM dbo.mghp_policy_content_revision cr WHERE cr.physical_id=b.phien_ban_chinh_sach_id),p.ma) policyCode,COALESCE((SELECT c.rule_code FROM dbo.mghp_policy_catalog_root c WHERE c.policy_id=b.chinh_sach_id),p.ma) ruleCode,
     b.ngay_cong_nhan_tu start,b.ngay_cong_nhan_den finish,b.ngay_hieu_luc_thu_hoi revoked,
-    b.tinh_trang_xac_nhan_chu_ky cycle,b.che_do_cap_nhat_minh_chung mode,b.nhom_don_vi_cong_tac unitGroup,b.thoi_diem_cap_nhat observedAt
+    b.tinh_trang_xac_nhan_chu_ky cycle,b.che_do_cap_nhat_minh_chung mode,b.nhom_don_vi_cong_tac unitGroup,b.thoi_diem_cap_nhat observedAt,
+    CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.mghp_dong_qd l JOIN dbo.mghp_cong_bo cb ON cb.phien_ban_qd_id=l.phien_ban_qd_id WHERE l.id=b.dong_qd_cong_nhan_id) THEN 1 ELSE 0 END AS bit) publishedSource
    FROM dbo.mghp_quyen_huong b JOIN dbo.sinh_vien s ON s.id=b.sinh_vien_id LEFT JOIN dbo.mghp_chinh_sach p ON p.id=b.chinh_sach_id
    ORDER BY b.thoi_diem_ra_soat_tiep,b.id
    """);
   var result=new ArrayList<Map<String,Object>>();
   for(var row:all){
-   String code=(String)row.get("policyCode");if(code==null||!code.matches("M[1-9]"))code="UNMAPPED";
+   String code=(String)row.get("policyCode");if(code==null)code="UNMAPPED";String ruleCode=Objects.toString(row.get("ruleCode"),"UNMAPPED");
    if(policyCode!=null&&!policyCode.equals(code))continue;
    LocalDate start=(LocalDate)term.get("start"),end=(LocalDate)term.get("finish");
-   if(start!=null&&(row.get("finish") instanceof LocalDate finish&&finish.isBefore(start)||row.get("revoked") instanceof LocalDate revoked&&revoked.isBefore(start)))continue;
+   // A published grant's interval belongs to that term, not the lifetime of its review root.
+   // Keeping a root visible never extends its entitlement; a new confirmed source is still required.
+   if(start!=null&&(!Boolean.TRUE.equals(row.get("publishedSource"))&&row.get("finish") instanceof LocalDate finish&&finish.isBefore(start)||row.get("revoked") instanceof LocalDate revoked&&revoked.isBefore(start)))continue;
    if(end!=null&&row.get("start") instanceof LocalDate begin&&begin.isAfter(end))continue;
    boolean incomplete=!"verified".equals(term.get("state"))||start==null||end==null||!"verified".equals(row.get("cycle"))||row.get("nextReviewOn")==null||row.get("mode")==null
-    ||("M8".equals(code)||"theo_don_vi_cong_tac".equals(row.get("mode")))&&(row.get("unitGroup")==null||"unverified".equals(row.get("unitGroup")));
+    ||("M8".equals(ruleCode)||"theo_don_vi_cong_tac".equals(row.get("mode")))&&(row.get("unitGroup")==null||"unverified".equals(row.get("unitGroup")));
    boolean activeUpdate=!repo.rows("SELECT id FROM dbo.mghp_yeu_cau_bo_sung WHERE quyen_huong_id=? AND trang_thai IN ('open','responded','expired')",row.get("id")).isEmpty();
    boolean updated=!repo.rows("SELECT v.id FROM dbo.mghp_phien_ban_ho_so v JOIN dbo.mghp_hoc_ky_de_nghi k ON k.phien_ban_ho_so_id=v.id WHERE v.quyen_huong_cap_nhat_id=? AND k.hoc_ky_id=?",row.get("id"),semester).isEmpty();
    var definitiveRows=repo.rows("SELECT thoi_diem_danh_gia assessedAt FROM dbo.mghp_danh_gia_dieu_kien WHERE quyen_huong_nguon_id=? AND hoc_ky_ap_dung_id=? AND la_ban_hien_hanh=1 AND trang_thai_xu_ly='confirmed' AND ket_qua IN ('dat','khong_dat')",row.get("id"),semester);
@@ -70,7 +73,7 @@ class BenefitService {
    var latestObservation=observations.getFirst().get("observedAt");
    boolean changed=row.get("reason") instanceof String reason&&!reason.isBlank()&&(definitiveRows.isEmpty()||latestObservation instanceof OffsetDateTime observed&&definitiveRows.getFirst().get("assessedAt") instanceof OffsetDateTime assessed&&observed.isAfter(assessed));
    boolean uncertain=!repo.rows("SELECT id FROM dbo.mghp_danh_gia_dieu_kien WHERE quyen_huong_nguon_id=? AND hoc_ky_ap_dung_id=? AND la_ban_hien_hanh=1 AND trang_thai_xu_ly='confirmed' AND ket_qua='can_xac_minh'",row.get("id"),semester).isEmpty();
-   boolean due=incomplete||activeUpdate||changed||uncertain||Set.of("M4","M9").contains(code)||"moi_hoc_ky".equals(row.get("mode"))&&!updated
+   boolean due=incomplete||activeUpdate||changed||uncertain||Set.of("M4","M9").contains(ruleCode)||"moi_hoc_ky".equals(row.get("mode"))&&!updated
     ||end!=null&&row.get("nextReviewOn") instanceof LocalDate date&&!date.isAfter(end);
    boolean definitive=!definitiveRows.isEmpty();
    if(!due||definitive&&!incomplete&&!activeUpdate&&!changed)continue;
@@ -78,7 +81,7 @@ class BenefitService {
    item.put("reviewReason",incomplete?"Cần xác minh mốc kỳ, chu kỳ hoặc ngày rà soát.":changed?row.get("reason"):"Cần rà soát điều kiện và minh chứng cho học kỳ.");result.add(item);
   }
   long skip=(long)page*size;
-  return map("items",result.stream().skip(skip).limit(size).toList(),"page",page,"size",size,"totalElements",result.size());
+  return map("items",result.stream().skip(skip).limit(size).toList(),"page",page,"size",size,"totalElements",result.size(),"policyCodes",all.stream().map(v->Objects.toString(v.get("policyCode"),"UNMAPPED")).distinct().sorted().toList());
  }
  ApplicationReads.Detail observe(Identity actor,long id,JsonNode body,String tag){
   config.lockWrites();shape(body,List.of("nextReviewOn","reviewReason","cycleVerificationStatus","updateMode","employmentUnitGroup"));

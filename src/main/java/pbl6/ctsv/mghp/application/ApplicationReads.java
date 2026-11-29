@@ -19,10 +19,13 @@ class ApplicationReads {
     private final IntakeConfiguration cfg;
     private final ObjectMapper json;
     private final ApplicationWorkflow workflow;
+    private final OnlineChecklistRepository checklists;
 
-    ApplicationReads(IntakeRepository repo,IntakeConfiguration cfg,ObjectMapper json,ApplicationWorkflow workflow) {
+    ApplicationReads(IntakeRepository repo,IntakeConfiguration cfg,ObjectMapper json,ApplicationWorkflow workflow,OnlineChecklistRepository checklists) {
         this.repo=repo; this.cfg=cfg; this.json=json; this.workflow=workflow;
+        this.checklists=checklists;
     }
+    List<Map<String,Object>> onlineChecklistHistory(long application,Collection<Long> sources){return checklists.history(application,sources);}
 
     Object form(long student,long roundId) {
         var s=repo.student(student);
@@ -54,7 +57,10 @@ class ApplicationReads {
         return list(actor,round,semester,status,page,size,hardCopy?"hard-copy":null);
     }
     Object list(Identity actor,Long round,Long semester,String status,int page,int size,String stage) {
-        var result=workflow.page(actor.studentId(),round,semester,status,page,size,stage);
+        return list(actor,round,semester,status,page,size,stage,null);
+    }
+    Object list(Identity actor,Long round,Long semester,String status,int page,int size,String stage,String year) {
+        var result=workflow.page(actor.studentId(),round,semester,status,page,size,stage,year);
         var items=result.facts().stream().map(facts->{
             var a=repo.find(Application.class,((Number)facts.get("id")).longValue());
             var dto=summary(a);dto.putAll(workflow.fields(facts,actor.studentId()!=null));
@@ -62,7 +68,7 @@ class ApplicationReads {
                 var student=repo.row("SELECT mssv studentCode,ho_ten fullName FROM dbo.sinh_vien WHERE id=?",a.studentId);
                 dto.putAll(map("studentId",a.studentId,"studentCode",student.get("studentCode"),"fullName",student.get("fullName")));
                 var latest=repo.versions(a.id).stream().findFirst().orElse(null);
-                dto.put("classCode",latest==null?null:latest.classCode);dto.put("policyCode",cfg.policyCode(a.policyVersionId));
+                dto.put("classCode",latest==null?null:latest.classCode);dto.put("policyCode",cfg.policyDisplayCode(a.policyVersionId));
             }
             return dto;
         }).toList();
@@ -85,7 +91,7 @@ class ApplicationReads {
             return dto;
         }).toList();
         response.put("submittedVersions",versions);
-        response.put("policyCode",cfg.policyCode(root.policyVersionId));
+        response.put("policyCode",cfg.policyDisplayCode(root.policyVersionId));
         var policy=cfg.publicPolicy(root.policyVersionId);
         response.put("policyName",policy.get("name"));
         response.put("documentRequirements",IntakeConfiguration.list(policy,"documentGroups").stream()

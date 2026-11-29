@@ -1,0 +1,29 @@
+{
+  "roundId": "30053",
+  "semesterId": "1",
+  "applications": [
+    {
+      "m": "M1",
+      "id": "10044",
+      "code": "MGHP-84319c8c-7122-4f09-9efb-078a61c893ba",
+      "policyVersionId": "8",
+      "processId": "2"
+    },
+    {
+      "m": "M2",
+      "id": "10045",
+      "code": "MGHP-35af7254-23e2-43d5-b642-98bf669aa70b",
+      "policyVersionId": "10013",
+      "processId": "3"
+    },
+    {
+      "m": "M8",
+      "id": "10046",
+      "code": "MGHP-23e8d122-525b-4a84-a4ff-0427abd9058f",
+      "policyVersionId": "10014",
+      "processId": "4"
+    }
+  ],
+  "newFileId": "20064",
+  "supplementId": "17"
+}

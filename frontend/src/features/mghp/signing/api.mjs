@@ -4,7 +4,7 @@ export function createSigningApi(client){
  async function write(path,body,tag){const r=await client.request(BASE+path,{method:'POST',headers:{'Content-Type':'application/json',...(tag?{'If-Match':tag}:{})},body:JSON.stringify(body)});return {data:await r.json(),tag:r.headers.get('ETag')??''};}
  return {
   access:signal=>read('/nen-tang/toi/quyen-giao-dien',signal),
-  list:(page=0,view='all',signal)=>read('/tai-lieu-ky?size=20&page='+page+'&view='+view,signal),
+  list:(page=0,view='all',signal,filter={})=>read('/tai-lieu-ky?'+new URLSearchParams({size:'20',page:String(page),view,...Object.fromEntries(Object.entries(filter).filter(([,v])=>v))}),signal),
   request:(id,signal)=>read('/yeu-cau-ky/'+id,signal),
   document:(id,signal)=>read('/phien-ban-van-ban/'+id,signal),
   prepare:id=>write('/phien-ban-van-ban/'+id+'/yeu-cau-ky',{}),

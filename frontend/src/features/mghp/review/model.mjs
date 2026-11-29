@@ -1,10 +1,10 @@
 export const evaluationFields=['applicationId','submissionId','benefitId','updateSubmissionId','processId','semesterId','policyVersionId','scopeCode','result','reason','timeEvidence','ageReferenceDate','birthDateUsed','statusHistoryId','criteria','evidence','eligiblePeriods'];
 export const resultLabels={dat:'Đạt',khong_dat:'Không đạt',can_xac_minh:'Cần xác minh',chua_xet:'Chưa xét',khong_ap_dung:'Không áp dụng'};
 export function canStartApplicationReview(source){return source?.onlineStatus==='approved'&&source.intakeSealed===true&&source.evaluationAllowed===true&&source.hardCopyStatus!=='rejected';}
-export function hardCopyListUrl(page=0,semester='',round='',status=''){
+export function hardCopyListUrl(page=0,semester='',round='',status='',academicYear=''){
  const query=new URLSearchParams({stage:'hard-copy',page:String(page)});
  if(semester)query.set('semesterId',semester);if(round)query.set('roundId',round);
- if(status)query.set('status',status);
+ if(status)query.set('status',status);if(academicYear)query.set('academicYear',academicYear);
  return '/api/ctsv/mghp/ho-so?'+query;
 }
 export function canReviseApplicationReview(record){return !(record?.applicationId&&record.result==='khong_dat'&&record.status==='confirmed');}

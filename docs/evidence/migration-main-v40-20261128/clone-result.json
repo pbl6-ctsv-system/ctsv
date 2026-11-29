@@ -1,0 +1,12 @@
+{
+  "result" : "PASS",
+  "normalValidate" : true,
+  "migrationsExecuted" : 2,
+  "mgHpReplayed" : 0,
+  "outOfOrderPersisted" : false,
+  "receipts" : 10,
+  "preservedTables" : 147,
+  "executedVersions" : [ "33", "34" ],
+  "database" : "ctsv_v40_clone_20261128",
+  "signedPdfs" : 10
+}

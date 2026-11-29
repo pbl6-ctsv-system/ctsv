@@ -1,0 +1,75 @@
+{
+  "scope": "Prototype only — direct save / unfinished-round edit guard",
+  "groups": [
+    {
+      "id": "unfinished",
+      "result": "PASS"
+    },
+    {
+      "id": "completed",
+      "result": "PASS"
+    },
+    {
+      "id": "rootCompleted",
+      "result": "PASS"
+    },
+    {
+      "id": "unused",
+      "result": "PASS"
+    },
+    {
+      "id": "mobile",
+      "result": "PASS"
+    }
+  ],
+  "images": [
+    {
+      "id": "30-policy-round-lock",
+      "title": "M2 — khóa sửa chính sách vì còn đợt chưa Hoàn tất"
+    },
+    {
+      "id": "31-version-round-lock",
+      "title": "Bản 2 — chỉ xem vì đang gắn với đợt chưa Hoàn tất"
+    },
+    {
+      "id": "32-completed-version-edit",
+      "title": "Bản 1 — các đợt đã Hoàn tất nên sửa trực tiếp"
+    },
+    {
+      "id": "33-completed-history",
+      "title": "Sau lưu — vẫn Bản 1; mức đã chốt của các đợt cũ giữ 100%"
+    },
+    {
+      "id": "34-completed-policy-edit",
+      "title": "Chính sách chỉ gắn đợt đã Hoàn tất — được sửa mã và nội dung"
+    },
+    {
+      "id": "35-unused-direct-save",
+      "title": "Chưa gắn đợt — thêm/sửa lưu ngay, không trạng thái trung gian"
+    },
+    {
+      "id": "36-independent-version",
+      "title": "Bản 3 chưa gắn đợt vẫn sửa được dù chính sách chung đang bị khóa"
+    },
+    {
+      "id": "37-mobile-round-lock",
+      "title": "Mobile — giải thích rõ lý do chưa được sửa"
+    },
+    {
+      "id": "38-mobile-direct-edit",
+      "title": "Mobile — phiên bản không có đợt chưa Hoàn tất được sửa trực tiếp"
+    }
+  ],
+  "errors": [],
+  "requests": [
+    "http://127.0.0.1:4193/",
+    "http://127.0.0.1:4193/style.css",
+    "http://127.0.0.1:4193/app.js",
+    "http://127.0.0.1:4193/review.html",
+    "http://127.0.0.1:4193/shots/30-policy-round-lock.png",
+    "http://127.0.0.1:4193/shots/31-version-round-lock.png",
+    "http://127.0.0.1:4193/shots/30-policy-round-lock.png"
+  ],
+  "failures": [],
+  "status": "PASS"
+}

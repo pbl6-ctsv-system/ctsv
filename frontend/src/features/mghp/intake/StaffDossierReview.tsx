@@ -6,12 +6,14 @@ import {Alert} from '../../../shared/ui/Alert';
 import {claimLabels,dateTime} from '../presentation.mjs';
 import {PdfViewer} from '../../../shared/ui/pdf';
 import {currentCheck,pdfAccepted,nextPendingPaper,approvalBlockers} from './review-model.mjs';
+import {OnlineChecklist,type OnlineChecklistView} from './OnlineChecklist';
+import {checklistReady,checklistRequest} from './checklist-model.mjs';
 import type {Dossier} from './dossier-types';
 import styles from './IntakeWorkspace.module.css';
 
 type Check={id:string;kind:string;result:string;note:string|null;checkedAt:string};
 type Paper={id:string;submissionId:string;requirementId:string;fileId:string;documentNumber:string|null;checks:Check[]};
-type Review={documents:Paper[];comparisons:{field:string;declaredValue:string|null;sourceValue:string|null;status:string|null}[];evaluations:{status:string}[]};
+type Review={documents:Paper[];comparisons:{field:string;declaredValue:string|null;sourceValue:string|null;status:string|null}[];evaluations:{status:string}[];onlineChecklist:OnlineChecklistView|null};
 const checkNames:Record<string,string>={pass:'Đã đồng ý PDF',fail:'PDF chưa được đồng ý',needs_verification:'Cần xác minh PDF',not_applicable:'Không áp dụng'};
 function failure(error:unknown){
  if(error instanceof ApiError){
@@ -19,6 +21,8 @@ function failure(error:unknown){
   if(error.status===412)return 'Hồ sơ đã thay đổi. Hãy đọc lại hồ sơ trước khi thao tác.';
   if(error.code==='APPLICATION_REVIEW_INCOMPLETE')return 'Chưa thể đồng ý hồ sơ. Hãy kiểm tra các PDF mới nhất và xử lý yêu cầu bổ sung đang chờ.';
   if(error.code==='APPLICATION_NOT_REVIEWABLE')return 'Hồ sơ đã kết thúc hoặc đã có đánh giá xác nhận; không thể đổi kết luận tại đây.';
+  if(error.code==='ONLINE_CHECKLIST_INCOMPLETE')return 'Chưa xác nhận đủ điều kiện của hồ sơ. Hãy hoàn tất checklist trước khi duyệt online.';
+  if(error.code==='ONLINE_CHECKLIST_SOURCE_CONFLICT')return 'Bản nộp hoặc chính sách đã thay đổi. Hãy đọc lại hồ sơ và kiểm điều kiện của đúng bản mới.';
  }
  return errorMessage(error);
 }
@@ -28,6 +32,7 @@ export function StaffDossierReview({client,application,rootTag,refresh,onSupplem
  const [review,setReview]=useState<Review|null>(null),[selected,setSelected]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[reason,setReason]=useState('');
  const [decision,setDecision]=useState<'approved'|'rejected'|null>(null);
+ const [checklistDirty,setChecklistDirty]=useState(false);
  const [names,setNames]=useState<Record<string,Record<string,string>>>({});
  const [labelError,setLabelError]=useState(false);
  const dialog=useRef<HTMLDialogElement>(null),running=useRef(false);
@@ -56,10 +61,14 @@ export function StaffDossierReview({client,application,rootTag,refresh,onSupplem
  const loadingReview=reviewTag!==rootTag;
  const editable=pending&&!locked&&!application.intakeSealed&&!loadingReview;
  const blockers=approvalBlockers(papers,application.supplementRequests??[]);
- const blocked=!papers.length||blockers.pendingPdfIds.length>0||blockers.otherCheckIds.length>0||blockers.supplementIds.length>0;
+ const blocked=!papers.length||blockers.pendingPdfIds.length>0||blockers.otherCheckIds.length>0||blockers.supplementIds.length>0||checklistDirty||!checklistReady(review?.onlineChecklist);
  const title=(p:Paper)=>application.documentRequirements?.find(r=>r.id===p.requirementId)?.name||p.documentNumber||'Minh chứng PDF';
  const lastCheck=(p:Paper)=>currentCheck(p,'content');
- async function run(action:()=>Promise<void>){if(running.current)return;running.current=true;setBusy(true);setError('');setMessage('');try{await action();}catch(e){setError(failure(e));}finally{running.current=false;setBusy(false);}}
+ async function run(action:()=>Promise<void>){if(running.current)return false;running.current=true;setBusy(true);setError('');setMessage('');try{await action();return true;}catch(e){setError(failure(e));return false;}finally{running.current=false;setBusy(false);}}
+ async function saveChecklist(keys:string[]){if(!rootTag||!review?.onlineChecklist||loadingReview)return false;const value=review.onlineChecklist;return run(async()=>{
+  const response=await client.request('/api/ctsv/mghp/ho-so/'+application.id+'/dieu-kien-online',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':rootTag},body:JSON.stringify(checklistRequest(value,keys))});
+  const saved=await response.json() as OnlineChecklistView;setReview(v=>v?{...v,onlineChecklist:saved}:v);await refresh();
+ });}
  async function check(kind='content'){
   if(!paper||!rootTag||loadingReview)return;
   const next=kind==='content'?nextPendingPaper(papers,paper.id):null;
@@ -106,10 +115,11 @@ export function StaffDossierReview({client,application,rootTag,refresh,onSupplem
    </>}
    {review&&!papers.length&&<p>Không có PDF trong bản nộp mới nhất.</p>}
   </section>
+  {review?.onlineChecklist&&<OnlineChecklist value={review.onlineChecklist} editable={editable} busy={busy} onSave={saveChecklist} onDirtyChange={setChecklistDirty}/>}
   <section className={styles.contentBlock}><h3>Kết quả tiếp nhận online</h3>
    {locked?<p>Hồ sơ đã có đánh giá xác nhận. Kết luận và nguồn đã chốt được giữ nguyên.</p>:editable?<div className={styles.reviewActions}>
-    <p className={styles.muted}>Đồng ý khi đã kiểm tra đủ PDF. Từ chối kết thúc hồ sơ và yêu cầu nhập lý do.</p>
-    {review&&blocked&&<div role="status"><p>{!papers.length?'Chưa có PDF để kiểm tra.':blockers.pendingPdfIds.length?'Còn '+blockers.pendingPdfIds.length+' PDF chưa đồng ý.':blockers.otherCheckIds.length?'Còn điều kiện giấy tờ chưa được xác minh.':'Còn yêu cầu bổ sung chưa xử lý xong.'}</p>
+    <p className={styles.muted}>Duyệt khi đã kiểm tra đủ PDF và điều kiện hồ sơ. Từ chối kết thúc hồ sơ và yêu cầu nhập lý do.</p>
+    {review&&blocked&&<div role="status"><p>{!papers.length?'Chưa có PDF để kiểm tra.':blockers.pendingPdfIds.length?'Còn '+blockers.pendingPdfIds.length+' PDF chưa đồng ý.':blockers.otherCheckIds.length?'Còn điều kiện giấy tờ chưa được xác minh.':blockers.supplementIds.length?'Còn yêu cầu bổ sung chưa xử lý xong.':checklistDirty?'Điều kiện hồ sơ chưa được lưu thành công.':'Còn điều kiện hồ sơ chưa được xác nhận.'}</p>
      <div className={styles.actions}>{(blockers.pendingPdfIds.length>0||blockers.otherCheckIds.length>0)&&<button type="button" className="secondary" onClick={()=>{setSelected(blockers.pendingPdfIds[0]??blockers.otherCheckIds[0]);document.getElementById('review-pdf-'+application.id)?.scrollIntoView({block:'start'});}}>Xem giấy cần kiểm tra</button>}{blockers.supplementIds.length>0&&<button type="button" className="secondary" onClick={onSupplement}>Xử lý yêu cầu bổ sung</button>}</div></div>}
     <div className={styles.actions}><button type="button" className="primary" disabled={busy||!review||blocked} onClick={()=>{setReason('');setDecision('approved');}}>Duyệt hồ sơ online</button><button type="button" className="danger" disabled={busy||!review} onClick={()=>{setReason('');setDecision('rejected');}}>Từ chối hồ sơ</button></div>
    </div>:<p>Hồ sơ đang ở trạng thái kết thúc hoặc chưa đủ điều kiện thao tác; không sửa kết luận tại đây.</p>}

@@ -1,0 +1,516 @@
+{
+  "roundId": "30053",
+  "applications": [
+    {
+      "m": "M1",
+      "applicationId": "10044",
+      "onlineStatus": "approved",
+      "hardCopyStatus": "rejected",
+      "submissions": [
+        {
+          "id": "10057",
+          "revision": 1,
+          "fileIds": [
+            "10029",
+            "10030",
+            "20064"
+          ]
+        }
+      ],
+      "checklist": {
+        "applicationId": "10044",
+        "submissionId": "10057",
+        "policyVersionId": "8",
+        "policyCode": "M1",
+        "definitionVersion": "mghp-online-20261128-v1",
+        "items": [
+          {
+            "key": "M1.1",
+            "label": "Sinh viên còn thuộc diện ưu đãi người có công/thân nhân trong thời gian xét.",
+            "notes": []
+          },
+          {
+            "key": "M1.2",
+            "label": "Có giấy xác nhận của cơ quan quản lý người có công; thông tin đối tượng và quan hệ với sinh viên khớp nhau.",
+            "notes": []
+          }
+        ],
+        "checkedKeys": [
+          "M1.1",
+          "M1.2"
+        ],
+        "snapshotId": "3",
+        "status": "approved",
+        "actorUserId": "3",
+        "recordedAt": "2026-11-28T07:02:27.345548900Z",
+        "complete": true
+      },
+      "history": [
+        {
+          "applicationId": "10044",
+          "submissionId": "10057",
+          "policyVersionId": "8",
+          "policyCode": "M1",
+          "definitionVersion": "mghp-online-20261128-v1",
+          "items": [
+            {
+              "key": "M1.1",
+              "label": "Sinh viên còn thuộc diện ưu đãi người có công/thân nhân trong thời gian xét.",
+              "notes": []
+            },
+            {
+              "key": "M1.2",
+              "label": "Có giấy xác nhận của cơ quan quản lý người có công; thông tin đối tượng và quan hệ với sinh viên khớp nhau.",
+              "notes": []
+            }
+          ],
+          "checkedKeys": [
+            "M1.1"
+          ],
+          "snapshotId": "1",
+          "status": "draft",
+          "actorUserId": "3",
+          "recordedAt": "2026-11-28T07:01:08.675507Z",
+          "complete": false
+        },
+        {
+          "applicationId": "10044",
+          "submissionId": "10057",
+          "policyVersionId": "8",
+          "policyCode": "M1",
+          "definitionVersion": "mghp-online-20261128-v1",
+          "items": [
+            {
+              "key": "M1.1",
+              "label": "Sinh viên còn thuộc diện ưu đãi người có công/thân nhân trong thời gian xét.",
+              "notes": []
+            },
+            {
+              "key": "M1.2",
+              "label": "Có giấy xác nhận của cơ quan quản lý người có công; thông tin đối tượng và quan hệ với sinh viên khớp nhau.",
+              "notes": []
+            }
+          ],
+          "checkedKeys": [
+            "M1.1",
+            "M1.2"
+          ],
+          "snapshotId": "2",
+          "status": "draft",
+          "actorUserId": "3",
+          "recordedAt": "2026-11-28T07:02:26.328027800Z",
+          "complete": true
+        },
+        {
+          "applicationId": "10044",
+          "submissionId": "10057",
+          "policyVersionId": "8",
+          "policyCode": "M1",
+          "definitionVersion": "mghp-online-20261128-v1",
+          "items": [
+            {
+              "key": "M1.1",
+              "label": "Sinh viên còn thuộc diện ưu đãi người có công/thân nhân trong thời gian xét.",
+              "notes": []
+            },
+            {
+              "key": "M1.2",
+              "label": "Có giấy xác nhận của cơ quan quản lý người có công; thông tin đối tượng và quan hệ với sinh viên khớp nhau.",
+              "notes": []
+            }
+          ],
+          "checkedKeys": [
+            "M1.1",
+            "M1.2"
+          ],
+          "snapshotId": "3",
+          "status": "approved",
+          "actorUserId": "3",
+          "recordedAt": "2026-11-28T07:02:27.345548900Z",
+          "complete": true
+        }
+      ],
+      "evaluations": [
+        {
+          "id": "26",
+          "revision": 1,
+          "status": "confirmed",
+          "result": "khong_dat",
+          "semesterId": "1",
+          "policyVersionId": "8",
+          "processId": "2",
+          "scopeCode": "hoc_phi_chuong_trinh_chinh"
+        }
+      ]
+    },
+    {
+      "m": "M2",
+      "applicationId": "10045",
+      "onlineStatus": "approved",
+      "hardCopyStatus": "approved",
+      "submissions": [
+        {
+          "id": "10058",
+          "revision": 1,
+          "fileIds": [
+            "10031"
+          ]
+        }
+      ],
+      "checklist": {
+        "applicationId": "10045",
+        "submissionId": "10058",
+        "policyVersionId": "10013",
+        "policyCode": "M2",
+        "definitionVersion": "mghp-online-20261128-v1",
+        "items": [
+          {
+            "key": "M2.1",
+            "label": "Có xác nhận khuyết tật hợp lệ, thuộc đúng sinh viên.",
+            "notes": []
+          },
+          {
+            "key": "M2.2",
+            "label": "Tình trạng được xác nhận còn phù hợp trong thời gian xét.",
+            "notes": []
+          }
+        ],
+        "checkedKeys": [
+          "M2.1",
+          "M2.2"
+        ],
+        "snapshotId": "6",
+        "status": "approved",
+        "actorUserId": "3",
+        "recordedAt": "2026-11-28T07:04:17.951395900Z",
+        "complete": true
+      },
+      "history": [
+        {
+          "applicationId": "10045",
+          "submissionId": "10058",
+          "policyVersionId": "10013",
+          "policyCode": "M2",
+          "definitionVersion": "mghp-online-20261128-v1",
+          "items": [
+            {
+              "key": "M2.1",
+              "label": "Có xác nhận khuyết tật hợp lệ, thuộc đúng sinh viên.",
+              "notes": []
+            },
+            {
+              "key": "M2.2",
+              "label": "Tình trạng được xác nhận còn phù hợp trong thời gian xét.",
+              "notes": []
+            }
+          ],
+          "checkedKeys": [
+            "M2.1"
+          ],
+          "snapshotId": "4",
+          "status": "draft",
+          "actorUserId": "3",
+          "recordedAt": "2026-11-28T07:03:26.667513Z",
+          "complete": false
+        },
+        {
+          "applicationId": "10045",
+          "submissionId": "10058",
+          "policyVersionId": "10013",
+          "policyCode": "M2",
+          "definitionVersion": "mghp-online-20261128-v1",
+          "items": [
+            {
+              "key": "M2.1",
+              "label": "Có xác nhận khuyết tật hợp lệ, thuộc đúng sinh viên.",
+              "notes": []
+            },
+            {
+              "key": "M2.2",
+              "label": "Tình trạng được xác nhận còn phù hợp trong thời gian xét.",
+              "notes": []
+            }
+          ],
+          "checkedKeys": [
+            "M2.1",
+            "M2.2"
+          ],
+          "snapshotId": "5",
+          "status": "draft",
+          "actorUserId": "3",
+          "recordedAt": "2026-11-28T07:04:15.244867800Z",
+          "complete": true
+        },
+        {
+          "applicationId": "10045",
+          "submissionId": "10058",
+          "policyVersionId": "10013",
+          "policyCode": "M2",
+          "definitionVersion": "mghp-online-20261128-v1",
+          "items": [
+            {
+              "key": "M2.1",
+              "label": "Có xác nhận khuyết tật hợp lệ, thuộc đúng sinh viên.",
+              "notes": []
+            },
+            {
+              "key": "M2.2",
+              "label": "Tình trạng được xác nhận còn phù hợp trong thời gian xét.",
+              "notes": []
+            }
+          ],
+          "checkedKeys": [
+            "M2.1",
+            "M2.2"
+          ],
+          "snapshotId": "6",
+          "status": "approved",
+          "actorUserId": "3",
+          "recordedAt": "2026-11-28T07:04:17.951395900Z",
+          "complete": true
+        }
+      ],
+      "evaluations": [
+        {
+          "id": "25",
+          "revision": 1,
+          "status": "confirmed",
+          "result": "dat",
+          "semesterId": "1",
+          "policyVersionId": "10013",
+          "processId": "3",
+          "scopeCode": "hoc_phi_chuong_trinh_chinh"
+        }
+      ]
+    },
+    {
+      "m": "M8",
+      "applicationId": "10046",
+      "onlineStatus": "rejected",
+      "hardCopyStatus": "not_transferred",
+      "submissions": [
+        {
+          "id": "10060",
+          "revision": 2,
+          "fileIds": [
+            "10027"
+          ]
+        },
+        {
+          "id": "10059",
+          "revision": 1,
+          "fileIds": [
+            "10027"
+          ]
+        }
+      ],
+      "checklist": {
+        "applicationId": "10046",
+        "submissionId": "10060",
+        "policyVersionId": "10014",
+        "policyCode": "M8",
+        "definitionVersion": "mghp-online-20261128-v1",
+        "items": [
+          {
+            "key": "M8.1",
+            "label": "Đúng quan hệ cha/mẹ – con.",
+            "notes": []
+          },
+          {
+            "key": "M8.2",
+            "label": "Cha/mẹ còn đáp ứng điều kiện công tác tại ĐHĐN.",
+            "notes": []
+          },
+          {
+            "key": "M8.3",
+            "label": "Có xác nhận của cơ quan công tác phù hợp.",
+            "notes": []
+          },
+          {
+            "key": "M8.4",
+            "label": "Đã thực hiện đúng chu kỳ nộp đơn.",
+            "notes": [
+              "Con CBVC DUT: một lần đầu khóa.",
+              "Con CBVC trường thành viên khác: đầu mỗi học kỳ."
+            ]
+          }
+        ],
+        "checkedKeys": [],
+        "snapshotId": null,
+        "status": "draft",
+        "actorUserId": null,
+        "recordedAt": null,
+        "complete": false
+      },
+      "history": [
+        {
+          "applicationId": "10046",
+          "submissionId": "10059",
+          "policyVersionId": "10014",
+          "policyCode": "M8",
+          "definitionVersion": "mghp-online-20261128-v1",
+          "items": [
+            {
+              "key": "M8.1",
+              "label": "Đúng quan hệ cha/mẹ – con.",
+              "notes": []
+            },
+            {
+              "key": "M8.2",
+              "label": "Cha/mẹ còn đáp ứng điều kiện công tác tại ĐHĐN.",
+              "notes": []
+            },
+            {
+              "key": "M8.3",
+              "label": "Có xác nhận của cơ quan công tác phù hợp.",
+              "notes": []
+            },
+            {
+              "key": "M8.4",
+              "label": "Đã thực hiện đúng chu kỳ nộp đơn.",
+              "notes": [
+                "Con CBVC DUT: một lần đầu khóa.",
+                "Con CBVC trường thành viên khác: đầu mỗi học kỳ."
+              ]
+            }
+          ],
+          "checkedKeys": [
+            "M8.1"
+          ],
+          "snapshotId": "7",
+          "status": "draft",
+          "actorUserId": "3",
+          "recordedAt": "2026-11-28T07:05:26.330149200Z",
+          "complete": false
+        },
+        {
+          "applicationId": "10046",
+          "submissionId": "10059",
+          "policyVersionId": "10014",
+          "policyCode": "M8",
+          "definitionVersion": "mghp-online-20261128-v1",
+          "items": [
+            {
+              "key": "M8.1",
+              "label": "Đúng quan hệ cha/mẹ – con.",
+              "notes": []
+            },
+            {
+              "key": "M8.2",
+              "label": "Cha/mẹ còn đáp ứng điều kiện công tác tại ĐHĐN.",
+              "notes": []
+            },
+            {
+              "key": "M8.3",
+              "label": "Có xác nhận của cơ quan công tác phù hợp.",
+              "notes": []
+            },
+            {
+              "key": "M8.4",
+              "label": "Đã thực hiện đúng chu kỳ nộp đơn.",
+              "notes": [
+                "Con CBVC DUT: một lần đầu khóa.",
+                "Con CBVC trường thành viên khác: đầu mỗi học kỳ."
+              ]
+            }
+          ],
+          "checkedKeys": [
+            "M8.1",
+            "M8.2"
+          ],
+          "snapshotId": "8",
+          "status": "draft",
+          "actorUserId": "3",
+          "recordedAt": "2026-11-28T07:05:27.350188400Z",
+          "complete": false
+        },
+        {
+          "applicationId": "10046",
+          "submissionId": "10059",
+          "policyVersionId": "10014",
+          "policyCode": "M8",
+          "definitionVersion": "mghp-online-20261128-v1",
+          "items": [
+            {
+              "key": "M8.1",
+              "label": "Đúng quan hệ cha/mẹ – con.",
+              "notes": []
+            },
+            {
+              "key": "M8.2",
+              "label": "Cha/mẹ còn đáp ứng điều kiện công tác tại ĐHĐN.",
+              "notes": []
+            },
+            {
+              "key": "M8.3",
+              "label": "Có xác nhận của cơ quan công tác phù hợp.",
+              "notes": []
+            },
+            {
+              "key": "M8.4",
+              "label": "Đã thực hiện đúng chu kỳ nộp đơn.",
+              "notes": [
+                "Con CBVC DUT: một lần đầu khóa.",
+                "Con CBVC trường thành viên khác: đầu mỗi học kỳ."
+              ]
+            }
+          ],
+          "checkedKeys": [
+            "M8.1",
+            "M8.2",
+            "M8.3"
+          ],
+          "snapshotId": "9",
+          "status": "draft",
+          "actorUserId": "3",
+          "recordedAt": "2026-11-28T07:05:28.392893300Z",
+          "complete": false
+        },
+        {
+          "applicationId": "10046",
+          "submissionId": "10059",
+          "policyVersionId": "10014",
+          "policyCode": "M8",
+          "definitionVersion": "mghp-online-20261128-v1",
+          "items": [
+            {
+              "key": "M8.1",
+              "label": "Đúng quan hệ cha/mẹ – con.",
+              "notes": []
+            },
+            {
+              "key": "M8.2",
+              "label": "Cha/mẹ còn đáp ứng điều kiện công tác tại ĐHĐN.",
+              "notes": []
+            },
+            {
+              "key": "M8.3",
+              "label": "Có xác nhận của cơ quan công tác phù hợp.",
+              "notes": []
+            },
+            {
+              "key": "M8.4",
+              "label": "Đã thực hiện đúng chu kỳ nộp đơn.",
+              "notes": [
+                "Con CBVC DUT: một lần đầu khóa.",
+                "Con CBVC trường thành viên khác: đầu mỗi học kỳ."
+              ]
+            }
+          ],
+          "checkedKeys": [
+            "M8.1",
+            "M8.2",
+            "M8.3",
+            "M8.4"
+          ],
+          "snapshotId": "10",
+          "status": "draft",
+          "actorUserId": "3",
+          "recordedAt": "2026-11-28T07:05:29.256095300Z",
+          "complete": true
+        }
+      ],
+      "evaluations": []
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+import {useEffect,useRef,useState} from 'react';
+import styles from './PolicyWorkspace.module.css';
+type Item=Record<string,any>;
+export function PolicyDialog({mode,value,onClose,onSubmit}:{mode:'create'|'edit'|'delete'|'retire';value:Item;onClose:()=>void;onSubmit:(content:Item)=>Promise<void>}){
+ const ref=useRef<HTMLDialogElement>(null),[code,setCode]=useState(value.code??''),[name,setName]=useState(value.name??''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ useEffect(()=>{ref.current?.showModal();},[]);
+ const editing=mode==='create'||mode==='edit',title=mode==='create'?'Thêm chính sách':mode==='edit'?'Sửa chính sách':mode==='delete'?'Xóa '+(value.version?'phiên bản?':'chính sách?'):'Ngừng sử dụng?';
+ async function submit(){if(busy)return;setBusy(true);setError('');try{await onSubmit({code,name});}catch(e){setError(e instanceof Error?e.message:'Chưa lưu được dữ liệu.');}finally{setBusy(false);}}
+ return <dialog ref={ref} className={styles.dialog} aria-labelledby="policy-dialog-title" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}><h2 id="policy-dialog-title">{title}</h2>{error&&<p className={styles.dialogError} role="alert">{error}</p>}
+ {editing?<><label>Mã chính sách<input maxLength={128} value={code} onChange={e=>setCode(e.target.value)} disabled={busy}/></label><label>Nội dung chính sách<textarea rows={3} maxLength={512} value={name} onChange={e=>setName(e.target.value)} disabled={busy}/></label></>:<><p><strong>{value.version?'Bản '+value.version:value.code}</strong> · {value.name??value.content?.name}</p><p className={styles.note}>{mode==='retire'?'Không cho chọn mới. Các đợt đang áp dụng, kết quả, PDF và lịch sử vẫn được giữ.':value.version?'Chỉ xóa phiên bản chưa có tham chiếu. Số các bản khác không thay đổi.':'Xóa chính sách cùng các phiên bản con chưa sử dụng. Nếu có tham chiếu phát sinh, hệ thống sẽ chặn và yêu cầu đọc lại.'}</p></>}
+ <div className={styles.actions}><button disabled={busy} onClick={onClose}>Quay lại</button><button className={mode==='delete'?styles.danger:styles.primary} disabled={busy||(editing&&(!code.trim()||!name.trim()))} onClick={()=>void submit()}>{busy?'Đang xử lý…':mode==='delete'?'Xóa':mode==='retire'?'Ngừng sử dụng':mode==='create'?'Thêm chính sách':'Lưu thay đổi'}</button></div></dialog>;
+}

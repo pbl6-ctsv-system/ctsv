@@ -1,0 +1,2 @@
+2026-11-28T21:51:16.186+07:00  INFO 23400 --- [ctsv] [           main] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-11-28T21:51:18.286+07:00  INFO 23400 --- [ctsv] [           main] pbl6.ctsv.CtsvApplication                : Started CtsvApplication in 15.098 seconds (process running for 16.373)

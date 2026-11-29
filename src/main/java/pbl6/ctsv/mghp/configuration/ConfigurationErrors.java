@@ -1,6 +1,6 @@
 package pbl6.ctsv.mghp.configuration;
 import java.net.URI;import java.util.*;import jakarta.servlet.http.HttpServletRequest;import org.springframework.web.bind.annotation.*;import org.springframework.http.*;import org.springframework.dao.DataAccessException;import org.springframework.transaction.TransactionException;import pbl6.ctsv.auth.AuthFailure;import pbl6.ctsv.foundation.api.FoundationAccess;
-@RestControllerAdvice(assignableTypes=MghpController.class)
+@RestControllerAdvice(assignableTypes={MghpController.class,PolicyCatalogController.class})
 class ConfigurationErrors {
  @ExceptionHandler(ConfigFailure.class)ResponseEntity<?> known(ConfigFailure e,HttpServletRequest r){return error(e.status,e.code,e.field,r);}
  @ExceptionHandler(FoundationAccess.Failure.class)ResponseEntity<?> access(FoundationAccess.Failure e,HttpServletRequest r){return error(e.status(),e.code(),e.field(),r);}

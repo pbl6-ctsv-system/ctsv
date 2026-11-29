@@ -1,4 +1,5 @@
 import {currentCheck} from '../intake/review-model.mjs';
+import {checklistReady} from '../intake/checklist-model.mjs';
 const DAY=86400000;
 const same=(a,b)=>String(a)===String(b);
 const day=value=>{if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;const n=Date.parse(value+'T00:00:00Z');return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===value?n:null;};
@@ -16,6 +17,10 @@ export function linkPaper(form,documentId,criterionId,enabled,dates={}){
  return {...form,evidence:[...form.evidence,{documentId,criterionId,from:dates.from??previous?.from??null,to:dates.to??previous?.to??null,result,reason:result==='dat'?null:c.note?.trim()||'Chưa xác nhận điều kiện này.'}]};
 }
 export function changePaperDates(form,id,from,to){return {...form,evidence:form.evidence.map(e=>same(e.documentId,id)?{...e,from:from||null,to:to||null}:e)};}
+export function changeCommonPaperDates(form,id,from,to){
+ if(!from&&!to)return {...form,evidence:form.evidence.filter(e=>!same(e.documentId,id))};
+ const next=linkPaper(form,id,null,true,{from:from||null,to:to||null});return changePaperDates(next,id,from,to);
+}
 export function paperChecks(document,requirement={}){
  const labels={form:'Hình thức và thẩm quyền',content:'Nội dung giấy',validity:'Hiệu lực giấy',subject:'Đúng người được chứng minh',hard_copy:'Đã nhận bản cứng'};
  const kinds=['form','content','validity','subject',...(requirement.hardCopyRequired?['hard_copy']:[])];
@@ -63,14 +68,15 @@ export function timeBasis(form,documents,source){
   const d=documents.find(d=>same(d.id,e.documentId));const name=source?.documentRequirements?.find(r=>same(r.id,d?.requirementId))?.name??d?.documentNumber??'Giấy đã chọn';return name+' ('+(e.from??'chưa có ngày')+' — '+(e.to??'chưa có ngày')+')';
  }))];return names.length?'Khoảng hưởng đối chiếu theo '+names.join('; ')+', trong học kỳ đang xét.':'';
 }
-export function reviewReadiness(form,policy,documents,term,process){
+export function reviewReadiness(form,policy,documents,term,process,onlineChecklist=null){
  const issues=[],suggested=proposePeriods(form,policy,documents,term,process);
- for(const c of policy?.criteria??[]){const v=form.criteria.find(x=>same(x.criterionId,c.id));
+ if(form.applicationId&&(!checklistReady(onlineChecklist)||onlineChecklist.status!=='approved'||!same(onlineChecklist.applicationId,form.applicationId)||!same(onlineChecklist.submissionId,form.submissionId)||!same(onlineChecklist.policyVersionId,form.policyVersionId)))issues.push('Chưa đọc được kết quả V1 đã duyệt của đúng bản nộp. Hãy đọc lại hồ sơ.');
+ for(const c of form.applicationId?[]:policy?.criteria??[]){const v=form.criteria.find(x=>same(x.criterionId,c.id));
   if(c.required&&(!v||v.result==='chua_xet'||!v.result))issues.push('Chưa kết luận điều kiện: '+c.name+'.');
   else if(c.required&&['khong_dat','can_xac_minh'].includes(v?.result))issues.push('Điều kiện '+c.name+' chưa đạt để duyệt.');
   if(v?.result==='khong_ap_dung'&&!c.conditional||v&&v.result!=='dat'&&v.result!=='chua_xet'&&!v.note?.trim())issues.push('Điều kiện '+c.name+' cần nhận xét phù hợp.');
  }
- if(!form.evidence.length)issues.push('Chưa chọn giấy làm căn cứ cho điều kiện.');
+ if(!form.evidence.length)issues.push('Chưa ghi thời gian của giấy dùng làm căn cứ.');
  const requirements=(policy?.documentGroups??[]).flatMap(g=>g.documents??[]);
  for(const id of [...new Set(form.evidence.map(e=>e.documentId))]){
   const uses=form.evidence.filter(e=>same(e.documentId,id)),d=documents.find(d=>same(d.id,id));

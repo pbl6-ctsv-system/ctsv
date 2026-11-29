@@ -1,0 +1,7 @@
+{
+  "normalValidate": true,
+  "jarSqlByteMatches": 40,
+  "hibernateStarted": true,
+  "sourceBuildMatch": true,
+  "distinctJarVersions": 40
+}

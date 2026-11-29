@@ -27,7 +27,8 @@ class SigningService {
   return new Created(reads.request(q.id,actor.userId()),true);
  }
  ApplicationReads.Detail read(AuthAccess.Principal p,long id){var i=access.actor(p);return reads.request(id,i.userId());}
- ApplicationReads.Detail list(AuthAccess.Principal p,String status,boolean mine,int page,int size,String view){var i=access.actor(p);if(status!=null&&!Set.of("prepared","queued","signing","waiting_next","failed","unknown","needs_support","refused","completed").contains(status))throw IntakeProblem.invalid("status");return reads.list(i.userId(),status,mine,page,size,view);}
+ ApplicationReads.Detail list(AuthAccess.Principal p,String status,boolean mine,int page,int size,String view){return list(p,status,mine,page,size,view,pbl6.ctsv.mghp.configuration.RoundSearch.ALL);}
+ ApplicationReads.Detail list(AuthAccess.Principal p,String status,boolean mine,int page,int size,String view,pbl6.ctsv.mghp.configuration.RoundSearch filter){var i=access.actor(p);if(status!=null&&!Set.of("prepared","queued","signing","waiting_next","failed","unknown","needs_support","refused","completed").contains(status))throw IntakeProblem.invalid("status");return reads.list(i.userId(),status,mine,page,size,view,filter);}
  record Input(long file,String hash,String tag){}
  ApplicationReads.Detail enqueue(AuthAccess.Principal principal,long id,JsonNode body,String tag){
   shape(body,List.of("geometry","confirmReviewed"));if(!body.get("confirmReviewed").isBoolean())throw IntakeProblem.invalid("confirmReviewed");
