@@ -70,11 +70,33 @@ class ScholarshipPersistenceMappingTest {
         withMapping("pbl6.ctsv.hocbong.kkht.scope.entity.RoundScopeGroup","kkht_nhom_pham_vi",(metadata,entity)->{
             assertColumn(metadata,entity,"scopeId","pham_vi_id","bigint",false);
             assertColumn(metadata,entity,"cohortId","khoa_hoc_id","bigint",false);
-            assertColumn(metadata,entity,"majorId","nganh_noi_bo_id","bigint",false);
+            // T03.3a §4: SQL requires this FK only for format1; format2 leaves it NULL.
+            assertColumn(metadata,entity,"majorId","nganh_noi_bo_id","bigint",true);
             assertColumn(metadata,entity,"cohortCode","ma_khoa_snapshot","nvarchar(128)",true);
             assertColumn(metadata,entity,"majorCode","ma_nganh_snapshot","nvarchar(128)",true);
             assertColumn(metadata,entity,"majorName","ten_nganh_snapshot","nvarchar(512)",true);
             assertColumn(metadata,entity,"studentCount","so_sv_nguon","int",false);
+        });
+    }
+
+    @Test void HB04_057_mapsScopeFormatWithoutChangingTheLegacyRevision() {
+        withMapping("pbl6.ctsv.hocbong.kkht.scope.entity.RoundScopeVersion","kkht_pham_vi_dot",(metadata,entity)->{
+            assertThat(entity.getProperties()).extracting(org.hibernate.mapping.Property::getName)
+                    .contains("formatVersion");
+            assertColumn(metadata,entity,"formatVersion","dinh_dang_pham_vi","tinyint",false);
+            assertColumn(metadata,entity,"revision","phien_ban","int",false);
+        });
+    }
+
+    @Test void HB04_058_mapsNationalMajorProgramAndUnicodeLabelsAsScalarFields() {
+        withMapping("pbl6.ctsv.hocbong.kkht.scope.entity.RoundScopeGroup","kkht_nhom_pham_vi",(metadata,entity)->{
+            assertThat(entity.getProperties()).extracting(org.hibernate.mapping.Property::getName)
+                    .contains("formatVersion","nationalMajorId","programId","programCode","programName");
+            assertColumn(metadata,entity,"formatVersion","dinh_dang_pham_vi","tinyint",false);
+            assertColumn(metadata,entity,"nationalMajorId","nganh_quoc_gia_id","bigint",true);
+            assertColumn(metadata,entity,"programId","chuong_trinh_dao_tao_id","bigint",true);
+            assertColumn(metadata,entity,"programCode","ma_ctdt_snapshot","nvarchar(128)",true);
+            assertColumn(metadata,entity,"programName","ten_ctdt_snapshot","nvarchar(512)",true);
         });
     }
 

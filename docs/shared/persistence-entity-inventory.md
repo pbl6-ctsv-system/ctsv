@@ -2,6 +2,17 @@
 
 > **Migration hiện hành sau tích hợp main28/11:** main giữ V33 SHCN/V34 Học bổng; sáu migration MGHP local V33–V38 đã chuyển thành V35–V40, giữ SQL/checksum. Các đoạn có ngày nghiệm thu cũ bên dưới là lịch sử. [Mapping, backup và kiểm chứng](migration-main-reconciliation-20261128.md).
 
+## Học bổng T03.3c — phạm vi format1/2, 29/11/2026
+
+V41 (`V41__hoc_bong_scope_formats.sql`) mở rộng đúng hai bảng scope V19, không thay Foundation hoặc migration V1–V40.
+
+| Entity Học bổng | Bảng / delta | FK / bảo vệ |
+|---|---|---|
+| `hocbong.kkht.scope.entity.RoundScopeVersion` | `kkht_pham_vi_dot`: thêm `dinh_dang_pham_vi` tinyint1/2, độc lập `phien_ban` | UNIQUE(id,format) cho composite FK của group; giữ parent/root pointer, revision, UTC/source checks và append-only |
+| `hocbong.kkht.scope.entity.RoundScopeGroup` | `kkht_nhom_pham_vi`: format, scalar FK Ngành quốc gia/CTĐT, nhãn CTĐT Unicode; old major nullable theo format | Format1 giữ old major/new IDs NULL; format2 old major NULL/new IDs bắt buộc. FK parent+format và Foundation hiện có; filtered unique pair1/triple2, không cascade |
+
+Entity khai báo rõ JDBC TINYINT; mặc định1 để giữ consumer0.3 trong giai đoạn chuyển, đường ghi2 phải đặt2 tường minh ở task d/g. Không đổi nghĩa `majorId` lịch sử hoặc backfill CTĐT; metadata/default của migration nhận diện rows cũ. API/service/UI0.4 và rollout DEV chưa thuộc task c. Kết quả kiểm và giới hạn tại tài liệu local `my_docs/plans/T03_3C_HANDOVER.md`; không suy fresh-scope DDL là toàn bộ Flyway trên DB trống.
+
 ## Học bổng T03.3 — phiên quy tắc, 26/11/2026
 
 | Module / Entity | Bảng / migration | FK / bảo vệ |

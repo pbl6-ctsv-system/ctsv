@@ -3,6 +3,8 @@ package pbl6.ctsv.hocbong.kkht.scope.entity;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import org.hibernate.annotations.Nationalized;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.TimeZoneStorageType;
 
@@ -16,6 +18,9 @@ public class RoundScopeVersion {
     private Long roundId;
     @Column(name="phien_ban", nullable=false)
     private Integer revision;
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    @Column(name="dinh_dang_pham_vi", nullable=false, columnDefinition="tinyint")
+    private Byte formatVersion = 1;
     @Nationalized
     @Column(name="cach_chon", nullable=false, length=16)
     private String mode;
@@ -31,6 +36,8 @@ public class RoundScopeVersion {
     public void setRoundId(Long value) { this.roundId=value; }
     public Integer getRevision() { return revision; }
     public void setRevision(Integer value) { this.revision=value; }
+    public Byte getFormatVersion() { return formatVersion; }
+    public void setFormatVersion(Byte value) { this.formatVersion=value; }
     public String getMode() { return mode; }
     public void setMode(String value) { this.mode=value; }
     public String getCatalogRevision() { return catalogRevision; }

@@ -3,6 +3,8 @@ package pbl6.ctsv.hocbong.kkht.scope.entity;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import org.hibernate.annotations.Nationalized;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.TimeZoneStorageType;
 
@@ -16,8 +18,15 @@ public class RoundScopeGroup {
     private Long scopeId;
     @Column(name="khoa_hoc_id", nullable=false)
     private Long cohortId;
-    @Column(name="nganh_noi_bo_id", nullable=false)
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    @Column(name="dinh_dang_pham_vi", nullable=false, columnDefinition="tinyint")
+    private Byte formatVersion = 1;
+    @Column(name="nganh_noi_bo_id", nullable=true)
     private Long majorId;
+    @Column(name="nganh_quoc_gia_id", nullable=true)
+    private Long nationalMajorId;
+    @Column(name="chuong_trinh_dao_tao_id", nullable=true)
+    private Long programId;
     @Nationalized
     @Column(name="ma_khoa_snapshot", nullable=true, length=128)
     private String cohortCode;
@@ -27,6 +36,12 @@ public class RoundScopeGroup {
     @Nationalized
     @Column(name="ten_nganh_snapshot", nullable=true, length=512)
     private String majorName;
+    @Nationalized
+    @Column(name="ma_ctdt_snapshot", nullable=true, length=128)
+    private String programCode;
+    @Nationalized
+    @Column(name="ten_ctdt_snapshot", nullable=true, length=512)
+    private String programName;
     @Column(name="so_sv_nguon", nullable=false)
     private Integer studentCount;
     public Long getId() { return id; }
@@ -34,14 +49,24 @@ public class RoundScopeGroup {
     public void setScopeId(Long value) { this.scopeId=value; }
     public Long getCohortId() { return cohortId; }
     public void setCohortId(Long value) { this.cohortId=value; }
+    public Byte getFormatVersion() { return formatVersion; }
+    public void setFormatVersion(Byte value) { this.formatVersion=value; }
     public Long getMajorId() { return majorId; }
     public void setMajorId(Long value) { this.majorId=value; }
+    public Long getNationalMajorId() { return nationalMajorId; }
+    public void setNationalMajorId(Long value) { this.nationalMajorId=value; }
+    public Long getProgramId() { return programId; }
+    public void setProgramId(Long value) { this.programId=value; }
     public String getCohortCode() { return cohortCode; }
     public void setCohortCode(String value) { this.cohortCode=value; }
     public String getMajorCode() { return majorCode; }
     public void setMajorCode(String value) { this.majorCode=value; }
     public String getMajorName() { return majorName; }
     public void setMajorName(String value) { this.majorName=value; }
+    public String getProgramCode() { return programCode; }
+    public void setProgramCode(String value) { this.programCode=value; }
+    public String getProgramName() { return programName; }
+    public void setProgramName(String value) { this.programName=value; }
     public Integer getStudentCount() { return studentCount; }
     public void setStudentCount(Integer value) { this.studentCount=value; }
 }
