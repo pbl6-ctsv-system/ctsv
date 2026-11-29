@@ -16,7 +16,7 @@ public class RoundScopeGroup {
     private Long id;
     @Column(name="pham_vi_id", nullable=false)
     private Long scopeId;
-    @Column(name="khoa_hoc_id", nullable=false)
+    @Column(name="khoa_hoc_id", nullable=true)
     private Long cohortId;
     @JdbcTypeCode(SqlTypes.TINYINT)
     @Column(name="dinh_dang_pham_vi", nullable=false, columnDefinition="tinyint")
@@ -42,6 +42,13 @@ public class RoundScopeGroup {
     @Nationalized
     @Column(name="ten_ctdt_snapshot", nullable=true, length=512)
     private String programName;
+    @Nationalized
+    @Column(name="loai_ctdt_snapshot",nullable=true,length=2)
+    private String programType;
+    @Column(name="hoc_ky_bat_dau_ctdt_id",nullable=true)
+    private Long programStartSemesterId;
+    @Column(name="ma_ky_bat_dau_ctdt_snapshot",nullable=true,length=4)
+    private String programStartSemesterCode;
     @Column(name="so_sv_nguon", nullable=false)
     private Integer studentCount;
     public Long getId() { return id; }
@@ -67,6 +74,12 @@ public class RoundScopeGroup {
     public void setProgramCode(String value) { this.programCode=value; }
     public String getProgramName() { return programName; }
     public void setProgramName(String value) { this.programName=value; }
+    public String getProgramType() { return programType; }
+    public void setProgramType(String value) { this.programType=value; }
+    public Long getProgramStartSemesterId() { return programStartSemesterId; }
+    public void setProgramStartSemesterId(Long value) { this.programStartSemesterId=value; }
+    public String getProgramStartSemesterCode() { return programStartSemesterCode; }
+    public void setProgramStartSemesterCode(String value) { this.programStartSemesterCode=value; }
     public Integer getStudentCount() { return studentCount; }
     public void setStudentCount(Integer value) { this.studentCount=value; }
 }

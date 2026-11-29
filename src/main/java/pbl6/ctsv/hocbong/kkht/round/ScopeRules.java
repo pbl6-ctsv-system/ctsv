@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
 
-/** Contract 0.3. Canonical IDs and numeric ordering are shared by persistence and intent hashing. */
+/** Programme selection/hash0.5; keep parsers/hashes0.3/0.4 separate for compatibility. */
 final class ScopeRules {
     static final int LIMIT=2000;
     record Pair(long cohortId,long majorId) {}
@@ -15,6 +15,57 @@ final class ScopeRules {
     record Create(long sourceSemesterId,String catalogRevision,Selection scope) {}
     record Update(String catalogRevision,Selection scope) {}
     static final Comparator<Pair> PAIRS=Comparator.comparingLong(Pair::cohortId).thenComparingLong(Pair::majorId);
+    record Triple(long cohortId,long nationalMajorId,long programId) {}
+    static final Comparator<Triple> TRIPLES=Comparator.comparingLong(Triple::cohortId)
+        .thenComparingLong(Triple::nationalMajorId).thenComparingLong(Triple::programId);
+    record SelectionV2(String mode,List<Triple> groups) {
+        SelectionV2 {
+            if(groups==null || !("all".equals(mode)||"groups".equals(mode))) throw RoundFailure.invalid("scope");
+            if("all".equals(mode)?!groups.isEmpty():groups.isEmpty()||groups.size()>LIMIT) throw RoundFailure.invalid("scope");
+            var ordered=new TreeSet<>(TRIPLES);
+            for(var group:groups) {
+                if(group==null||group.cohortId()<1||group.nationalMajorId()<1||group.programId()<1||!ordered.add(group))
+                    throw RoundFailure.invalid("scope");
+            }
+            groups=List.copyOf(ordered);
+        }
+    }
+    static SelectionV2 selectionV2(JsonNode node) {
+        if(node==null||!node.isObject()||!node.path("mode").isTextual()) throw RoundFailure.invalid("scope");
+        if("all".equals(node.get("mode").textValue())) {
+            shape(node,Set.of("mode"),"scope");return new SelectionV2("all",List.of());
+        }
+        shape(node,Set.of("mode","groups"),"scope");
+        var groups=node.get("groups");
+        if(!groups.isArray()||groups.isEmpty()||groups.size()>LIMIT) throw RoundFailure.invalid("scope");
+        var triples=new ArrayList<Triple>();
+        for(var group:groups) {
+            shape(group,Set.of("cohortId","nationalMajorId","programId"),"scope");
+            triples.add(new Triple(textId(group.get("cohortId"),"scope"),textId(group.get("nationalMajorId"),"scope"),
+                textId(group.get("programId"),"scope")));
+        }
+        return new SelectionV2(node.get("mode").textValue(),triples);
+    }
+    record ProgramKey(long nationalMajorId,long programId) {}
+    static final Comparator<ProgramKey> PROGRAMS=Comparator.comparingLong(ProgramKey::nationalMajorId).thenComparingLong(ProgramKey::programId);
+    record ProgramSelection(String mode,List<ProgramKey> groups) {
+        ProgramSelection {
+            if(groups==null||!("all".equals(mode)||"groups".equals(mode))) throw RoundFailure.invalid("scope");
+            if("all".equals(mode)?!groups.isEmpty():groups.isEmpty()||groups.size()>LIMIT) throw RoundFailure.invalid("scope");
+            var keys=new TreeSet<>(PROGRAMS);var ids=new HashSet<Long>();
+            for(var key:groups) if(key==null||key.nationalMajorId()<1||key.programId()<1||!ids.add(key.programId())||!keys.add(key)) throw RoundFailure.invalid("scope");
+            groups=List.copyOf(keys);
+        }
+    }
+    static ProgramSelection selectionV3(JsonNode node) {
+        if(node==null||!node.isObject()||!node.path("mode").isTextual()) throw RoundFailure.invalid("scope");
+        if("all".equals(node.get("mode").textValue())) {shape(node,Set.of("mode"),"scope");return new ProgramSelection("all",List.of());}
+        shape(node,Set.of("mode","groups"),"scope");var groups=node.get("groups");
+        if(!groups.isArray()||groups.isEmpty()||groups.size()>LIMIT) throw RoundFailure.invalid("scope");
+        var keys=new ArrayList<ProgramKey>();
+        for(var group:groups) {shape(group,Set.of("nationalMajorId","programId"),"scope");keys.add(new ProgramKey(textId(group.get("nationalMajorId"),"scope"),textId(group.get("programId"),"scope")));}
+        return new ProgramSelection(node.get("mode").textValue(),keys);
+    }
 
     static Create create(JsonNode body) {
         shape(body,Set.of("sourceSemesterId","catalogRevision","scope"),"body");
@@ -69,8 +120,23 @@ final class ScopeRules {
         var text=new StringBuilder("hocbong:create:0.3|").append(command.sourceSemesterId()).append('|')
             .append(command.catalogRevision()).append('|').append(command.scope().mode());
         command.scope().groups().stream().sorted(PAIRS).forEach(pair->text.append('|').append(pair.cohortId()).append(':').append(pair.majorId()));
-        try {return MessageDigest.getInstance("SHA-256").digest(text.toString().getBytes(StandardCharsets.UTF_8));}
+        return digest(text.toString());
+    }
+    /** Pure 0.4 hash, not a writer/parser. T03.3g supplies all validated configuration fields. */
+    static byte[] intentHashV2(long sourceId,String catalogRevision,SelectionV2 scope,long ruleId,boolean graduation,String programType) {
+        var text=new StringBuilder("hocbong:create:0.4|").append(sourceId).append('|').append(catalogRevision).append('|').append(scope.mode());
+        scope.groups().forEach(group->text.append('|').append(group.cohortId()).append(':').append(group.nationalMajorId()).append(':').append(group.programId()));
+        text.append("|rule:").append(ruleId).append("|graduation:").append(graduation?'1':'0').append("|programType:").append(programType);
+        return digest(text.toString());
+    }
+    private static byte[] digest(String text) {
+        try {return MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));}
         catch(java.security.NoSuchAlgorithmException e) {throw new IllegalStateException(e);}
+    }
+    static byte[] intentHashV3(long sourceId,String revision,ProgramSelection scope,long ruleId,boolean graduation,String programType) {
+        var text=new StringBuilder("hocbong:create:0.5|").append(sourceId).append('|').append(revision).append('|').append(scope.mode());
+        scope.groups().forEach(p->text.append('|').append(p.nationalMajorId()).append(':').append(p.programId()));
+        return digest(text.append("|rule:").append(ruleId).append("|graduation:").append(graduation?'1':'0').append("|programType:").append(programType).toString());
     }
     static String name(String year,int order,int number) {
         return year.replace('-','/')+" - Học kỳ "+order+" - Đợt "+number;

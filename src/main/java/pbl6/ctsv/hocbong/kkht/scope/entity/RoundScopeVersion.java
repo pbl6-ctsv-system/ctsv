@@ -26,6 +26,8 @@ public class RoundScopeVersion {
     private String mode;
     @Column(name="phien_nguon", nullable=false, length=43)
     private String catalogRevision;
+    @Column(name="phien_thanh_vien_nguon",nullable=true,length=43)
+    private String membershipRevision;
     @Column(name="tao_boi", nullable=false)
     private Long createdBy;
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
@@ -42,6 +44,8 @@ public class RoundScopeVersion {
     public void setMode(String value) { this.mode=value; }
     public String getCatalogRevision() { return catalogRevision; }
     public void setCatalogRevision(String value) { this.catalogRevision=value; }
+    public String getMembershipRevision() { return membershipRevision; }
+    public void setMembershipRevision(String value) { this.membershipRevision=value; }
     public Long getCreatedBy() { return createdBy; }
     public void setCreatedBy(Long value) { this.createdBy=value; }
     public OffsetDateTime getCreatedAt() { return createdAt; }

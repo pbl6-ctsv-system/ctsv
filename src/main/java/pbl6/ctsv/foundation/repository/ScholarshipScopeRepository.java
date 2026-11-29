@@ -10,10 +10,10 @@ import pbl6.ctsv.foundation.api.AcademicSemesterSource;
 import pbl6.ctsv.foundation.api.FoundationAccess.Failure;
 import pbl6.ctsv.foundation.api.ScholarshipScopeSource;
 
-/** Fixed student mappings: admit only students whose mapped first semester is on/before the selected semester.
- * Semester source codes YY10/YY20/YY21 define chronology; raw so_thu_tu and admission-year guesses are not used.
- * No transfer-history or grade/status eligibility filter here.
- * Native read locks protect the complete catalog (including missing mappings/presence) until caller commits.
+/** Programme catalogue plus a separately selected roster for current scholarship flows.
+ * Semester codes YY10/YY20/YY21 define programme chronology, never FK order.
+ * Legacy catalog methods retain their historical student admission semantics for compatibility.
+ * Native read locks last until the caller commits; programmeRoster covers selected ranges only.
  */
 public final class ScholarshipScopeRepository implements ScholarshipScopeSource {
     private final JdbcTemplate jdbc;
@@ -123,6 +123,56 @@ public final class ScholarshipScopeRepository implements ScholarshipScopeSource 
         var ordered = groups.values().stream().sorted(Comparator.comparingLong(GroupV2::cohortId)
             .thenComparingLong(GroupV2::nationalMajorId).thenComparingLong(GroupV2::programId)).toList();
         return new CatalogV2(revisionV2(sourceSemesterId, semester, rows), ordered);
+    }
+
+    @Override public ProgramCatalog programCatalog(long sourceSemesterId) {
+        var semester=programmeSemester(sourceSemesterId);
+        var programs=jdbc.query("""
+            SELECT c.id,c.ma,c.ten,c.loai_ctdt_nguon,c.nganh_quoc_gia_id,
+                n.ma AS major_code,n.ten AS major_name,c.hoc_ky_bat_dau_id,h.ma AS start_code
+            FROM dbo.chuong_trinh_dao_tao c WITH(HOLDLOCK)
+            JOIN dbo.nganh_quoc_gia n WITH(HOLDLOCK) ON n.id=c.nganh_quoc_gia_id
+            JOIN dbo.hoc_ky h WITH(HOLDLOCK) ON h.id=c.hoc_ky_bat_dau_id
+            WHERE c.dang_hien_dien_nguon=1 AND n.dang_hien_dien_nguon=1 AND h.dang_hien_dien_nguon=1
+            ORDER BY c.id
+            """,(row,index)->new Program(row.getLong("nganh_quoc_gia_id"),row.getString("major_code"),row.getString("major_name"),
+                row.getLong("id"),row.getString("ma"),row.getString("ten"),programType(row.getString("loai_ctdt_nguon")),
+                row.getLong("hoc_ky_bat_dau_id"),row.getString("start_code"))).stream()
+            .filter(p->semesterCode(p.startSemesterCode())&&p.startSemesterCode().compareTo(semester.code())<=0).toList();
+        return new ProgramCatalog(fingerprint("foundation:programme-catalog:v3",sourceSemesterId,semester,programs),programs);
+    }
+
+    @Override public ProgramRoster programRoster(long sourceSemesterId,List<Long> programIds) {
+        var semester=programmeSemester(sourceSemesterId);
+        var ids=programIds.stream().distinct().sorted().toList();
+        if(ids.isEmpty()||ids.size()>2000||ids.stream().anyMatch(id->id<1)) throw new IllegalArgumentException("Invalid selected programmes");
+        record Student(long id,long programId,boolean present) {}
+        // At most 2000 parameters (SQL Server limit2100). The predicate/locks cover selected
+        // programme ranges including absent rows/phantoms, not a global student fingerprint.
+        var rows=jdbc.query("""
+            SELECT s.id,s.chuong_trinh_hien_tai_id,s.dang_hien_dien_nguon
+            FROM dbo.sinh_vien s WITH(HOLDLOCK,INDEX(ix_sinh_vien_chuong_trinh_hien_tai_id),FORCESEEK)
+            WHERE s.chuong_trinh_hien_tai_id IN (%s)
+            ORDER BY s.id
+            """.formatted(String.join(",",Collections.nCopies(ids.size(),"?"))),
+            (row,index)->new Student(row.getLong(1),row.getLong(2),row.getBoolean(3)),ids.toArray());
+        var counts=new HashMap<Long,Integer>();ids.forEach(id->counts.put(id,0));
+        for(var row:rows) if(row.present()) counts.compute(row.programId(),(id,count)->Math.addExact(count,1));
+        return new ProgramRoster(fingerprint("foundation:programme-roster:v3",sourceSemesterId,semester,List.of(ids,rows)),
+            ids.stream().map(id->new ProgramCount(id,counts.get(id))).toList());
+    }
+    private AcademicSemesterSource.Semester programmeSemester(long sourceSemesterId) {
+        if(!TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Scope source requires a local transaction");
+        var semester=semesters.findById(sourceSemesterId).orElseThrow(()->new Failure(404,"NOT_FOUND","sourceSemesterId"));
+        if(!semester.present()||!semesterCode(semester.code())) throw unavailable();
+        return semester;
+    }
+    private String fingerprint(String namespace,long id,AcademicSemesterSource.Semester semester,Object rows) {
+        try {
+            var digest=MessageDigest.getInstance("SHA-256");digest.update((namespace+"|").getBytes(StandardCharsets.UTF_8));
+            digest.update(json.writeValueAsBytes(List.of(id,semester.code(),semester.version()==null?new byte[0]:semester.version())));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest(json.writeValueAsBytes(rows)));
+        } catch(Exception failure) {throw new IllegalStateException("Cannot fingerprint programme source",failure);}
     }
 
     private String revisionV2(long sourceSemesterId, AcademicSemesterSource.Semester semester, List<ScopeRow> rows) {

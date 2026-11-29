@@ -10,8 +10,12 @@ import java.util.Set;
  * documented SQL fencing), not an eventually consistent/read-committed cache.
  */
 public interface CompletedAssessmentLookup {
-    record GroupKey(long cohortId,long majorId) {}
-    record Proof(long roundId,long runId,long scopeVersionId,OffsetDateTime completedAt) {}
+    record GroupKey(long nationalMajorId,long programId) {}
+    record Proof(long roundId,long runId,long scopeVersionId,int inputRevision,OffsetDateTime completedAt) {
+        public boolean matches(long round,long scope,int revision) {
+            return roundId==round&&scopeVersionId==scope&&runId>0&&revision>0&&inputRevision==revision&&completedAt!=null;
+        }
+    }
     Optional<Proof> latestCompleted(long roundId);
     /** Only groups in effective, fully completed runs, never superseded draft selections. */
     Set<GroupKey> assessedGroups(long semesterId);

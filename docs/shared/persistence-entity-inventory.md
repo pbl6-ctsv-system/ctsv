@@ -13,6 +13,19 @@ V41 (`V41__hoc_bong_scope_formats.sql`) mở rộng đúng hai bảng scope V19,
 
 Entity khai báo rõ JDBC TINYINT; mặc định1 để giữ consumer0.3 trong giai đoạn chuyển, đường ghi2 phải đặt2 tường minh ở task d/g. Không đổi nghĩa `majorId` lịch sử hoặc backfill CTĐT; metadata/default của migration nhận diện rows cũ. API/service/UI0.4 và rollout DEV chưa thuộc task c. Kết quả kiểm và giới hạn tại tài liệu local `my_docs/plans/T03_3C_HANDOVER.md`; không suy fresh-scope DDL là toàn bộ Flyway trên DB trống.
 
+## Học bổng T03.3d-fix — scope Ngành/CTĐT, 30/11/2026
+
+V42 bổ sung format3, giữ nguyên rows và CHECK/FK/unique/append-only của history1/2. Không sửa Entity/schema Foundation, không DROP `khoa_hoc`.
+
+| Entity | Delta V42 | Bảo vệ |
+|---|---|---|
+| `RoundScopeVersion` | `phien_thanh_vien_nguon` varchar(43) nullable | CHECK: format3 bắt buộc membership revision riêng; format1/2 phải NULL. `phien_nguon` vẫn là revision catalogue, không đổi nghĩa giá trị cũ. |
+| `RoundScopeGroup` | `khoa_hoc_id` nullable vật lý; thêm `loai_ctdt_snapshot` nvarchar(2), `hoc_ky_bat_dau_ctdt_id` bigint, `ma_ky_bat_dau_ctdt_snapshot` varchar(4) | CHECK: format1/2 vẫn bắt cohort; format3 cohort/old major NULL, national major/programme/start semester bắt buộc. Type NULL/CN/KS, mã kỳ YY10/20/21; FK start → hoc_ky; filtered UNIQUE(scope,program) cho3, parent+format FK và indexes1/2 giữ nguyên. |
+
+Luồng mới đọc metadata CTĐT/Ngành/kỳ qua `ScholarshipScopeSource.programCatalog`; chỉ `programRoster` đọc SV theo tập programme IDs, dùng HOLDLOCK và index CTĐT đã có ở V1 để giữ range đến commit. Không dùng khoa_hoc hoặc kỳ nhập riêng SV; hai method catalog legacy chỉ giữ compatibility, consumer scope mới không gọi. Đọc history từ snapshot HB, không JOIN nguồn. `appendV3` nội bộ chưa mở full writer: T03.3g còn rule/options/inputRevision và transaction public; UI h/i, DEV k chưa rollout.
+
+DB test d-fix đã nâng V41→V42 và Flyway validate; SQL/JPA/locks/upgrade rỗng–legacy phạm vi scope đã chạy. Bằng chứng, số ca và giới hạn trong tài liệu local `my_docs/plans/T03_3D_FIX_HANDOVER.md`. Schema scope riêng không chứng minh full Flyway trên DB trống; DEV không thay đổi trong task này.
+
 ## Học bổng T03.3 — phiên quy tắc, 26/11/2026
 
 | Module / Entity | Bảng / migration | FK / bảo vệ |

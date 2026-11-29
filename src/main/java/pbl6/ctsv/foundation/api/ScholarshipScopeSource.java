@@ -28,4 +28,23 @@ public interface ScholarshipScopeSource {
     default CatalogV2 catalogV2(long sourceSemesterId) {
         throw new FoundationAccess.Failure(503, "SCOPE_SOURCE_UNAVAILABLE", "sourceSemesterId");
     }
+
+    /** Programme catalogue: no student/cohort read, admission is the programme's mapped semester. */
+    record Program(long nationalMajorId,String nationalMajorCode,String nationalMajorName,
+            long programId,String programCode,String programName,String programType,
+            long startSemesterId,String startSemesterCode) {}
+    record ProgramCatalog(String revision,List<Program> programs) {
+        public ProgramCatalog { programs=List.copyOf(programs); }
+    }
+    record ProgramCount(long programId,int studentCount) {}
+    record ProgramRoster(String revision,List<ProgramCount> counts) {
+        public ProgramRoster { counts=List.copyOf(counts); }
+    }
+    default ProgramCatalog programCatalog(long sourceSemesterId) {
+        throw new FoundationAccess.Failure(503,"SCOPE_SOURCE_UNAVAILABLE","sourceSemesterId");
+    }
+    /** Selected IDs only; caller keeps this transaction through snapshot/pointer/audit commit. */
+    default ProgramRoster programRoster(long sourceSemesterId,List<Long> programIds) {
+        throw new FoundationAccess.Failure(503,"SCOPE_SOURCE_UNAVAILABLE","sourceSemesterId");
+    }
 }

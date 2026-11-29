@@ -69,7 +69,7 @@ class ScholarshipPersistenceMappingTest {
         });
         withMapping("pbl6.ctsv.hocbong.kkht.scope.entity.RoundScopeGroup","kkht_nhom_pham_vi",(metadata,entity)->{
             assertColumn(metadata,entity,"scopeId","pham_vi_id","bigint",false);
-            assertColumn(metadata,entity,"cohortId","khoa_hoc_id","bigint",false);
+            assertColumn(metadata,entity,"cohortId","khoa_hoc_id","bigint",true);
             // T03.3a §4: SQL requires this FK only for format1; format2 leaves it NULL.
             assertColumn(metadata,entity,"majorId","nganh_noi_bo_id","bigint",true);
             assertColumn(metadata,entity,"cohortCode","ma_khoa_snapshot","nvarchar(128)",true);
