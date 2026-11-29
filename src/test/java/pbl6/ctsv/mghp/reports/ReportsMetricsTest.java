@@ -5,6 +5,21 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class ReportsMetricsTest {
+ @Test void councilSelectionIsNotPublishedUntilCanonicalResultExists(){
+  var rows=List.of(item("1","10","1","selected","M8"),item("2","10","1","not_selected","M9"));
+  var value=new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(ReportsMetrics.totals(rows,0));
+  assertThat(value.path("selectedStudentCount").asInt()).isEqualTo(1);
+  assertThat(value.path("publishedStudentCount").asInt()).isZero();
+  assertThat(value.path("selectedRate").decimalValue()).isEqualByComparingTo("100.0");
+  assertThat(value.path("publishedRate").decimalValue()).isEqualByComparingTo("0.0");
+ }
+ @Test void publicationCountsDistinctStudentsAndDoesNotChangeSelectionAlias(){
+  var c=item("1","10","1","selected","M8");
+  var published=new ReportsMetrics.Case(c.applicationId(),c.applicationCode(),c.studentId(),c.studentCode(),c.fullName(),c.classCode(),c.roundId(),c.roundName(),c.semesterId(),c.semesterName(),c.academicYear(),c.policyCode(),c.facultyId(),c.facultyName(),c.stage(),null,false,true,null,null);
+  var data=List.of(published,published,item("2","10","1","not_selected","M9"),item("3","11","1","selected","M2"));
+  var totals=ReportsMetrics.totals(data,0);assertThat(totals.selectedStudentCount()).isEqualTo(2);assertThat(totals.publishedStudentCount()).isEqualTo(1);assertThat(totals.grantedStudentCount()).isEqualTo(2);assertThat(totals.publishedRate()).isEqualByComparingTo("50.0");
+  assertThat(ReportsMetrics.publicationOutcomes(data)).containsEntry("10","granted").containsEntry("11","pending");
+ }
  private ReportsMetrics.Case item(String app,String student,String round,String stage,String policy){
   return new ReportsMetrics.Case(app,app,student,"SV"+student,"Sinh viên "+student,"L1",round,"Đợt "+round,"1","HK1","2026-2027",policy,"1","Khoa lúc nộp",stage);
  }

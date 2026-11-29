@@ -11,7 +11,7 @@ import org.hibernate.annotations.Nationalized;
 import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.TimeZoneStorageType;
 
-/** MGHP/P05-owned mapping of the existing schema. See docs/persistence.md before adding writes. */
+/** MGHP/P05-owned mapping of the existing schema. See docs/shared/persistence.md before adding writes. */
 @Entity
 @Table(name="mghp_phien_ban_chinh_sach", schema="dbo")
 @DynamicInsert

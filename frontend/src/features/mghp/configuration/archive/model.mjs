@@ -5,10 +5,11 @@ export const roleLabel=role=>({chuyen_vien:'Chuyên viên',pho_phong:'Phó phòn
 export const archiveEnabled=(round,manager)=>!!manager&&round?.status==='completed';
 export function archiveLocation(roundId,search=''){
  const p=new URLSearchParams(search),same=p.get('archiveRound')===roundId;const page=p.get('archivePage')??'0';
- return {tab:same&&ARCHIVE_TABS.some(([key])=>key===p.get('archiveTab'))?(p.get('archiveTab')??'overview'):'overview',status:same&&STATUS_LABELS[p.get('archiveStatus')]?(p.get('archiveStatus')??'all'):'all',q:same?(p.get('archiveQ')??'').slice(0,200):'',page:same&&/^\d+$/.test(page)&&Number(page)<=2147483647?Number(page):0};
+ const app=p.get('archiveApplication')??'';
+ return {tab:same&&ARCHIVE_TABS.some(([key])=>key===p.get('archiveTab'))?(p.get('archiveTab')??'overview'):'overview',status:same&&STATUS_LABELS[p.get('archiveStatus')]?(p.get('archiveStatus')??'all'):'all',q:same?(p.get('archiveQ')??'').slice(0,200):'',page:same&&/^\d+$/.test(page)&&Number(page)<=2147483647?Number(page):0,applicationId:same&&/^[1-9]\d{0,18}$/.test(app)?app:''};
 }
 export function archiveHref(roundId,state,search=''){
- const p=new URLSearchParams(search);p.set('archiveRound',roundId);p.set('archiveTab',state.tab);p.set('archiveStatus',state.status);p.set('archivePage',String(state.page));if(state.policyCode)p.set('archivePolicy',state.policyCode);else p.delete('archivePolicy');if(state.q)p.set('archiveQ',state.q);else p.delete('archiveQ');return '?'+p.toString();
+ const p=new URLSearchParams(search);p.set('archiveRound',roundId);p.set('archiveTab',state.tab);p.set('archiveStatus',state.status);p.set('archivePage',String(state.page));if(state.policyCode)p.set('archivePolicy',state.policyCode);else p.delete('archivePolicy');if(state.q)p.set('archiveQ',state.q);else p.delete('archiveQ');if(state.tab==='applications'&&state.applicationId)p.set('archiveApplication',state.applicationId);else p.delete('archiveApplication');return '?'+p.toString();
 }
 export function archiveError(error){return {ROUND_STATE_CONFLICT:'Đợt chưa hoàn tất. Bốn mục lưu trữ chỉ mở sau khi đợt đã hoàn tất.',FORBIDDEN:'Bạn không có quyền tra cứu lưu trữ đợt MGHP.',NOT_FOUND:'Không tìm thấy dữ liệu thuộc đợt này.',VALIDATION_ERROR:'Bộ lọc chưa hợp lệ. Vui lòng kiểm tra lại.',UNAUTHENTICATED:'Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.',TOKEN_REVOKED:'Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.'}[error?.code]??'Chưa tải được dữ liệu. Bạn có thể thử lại; các bộ lọc vẫn được giữ.';}
 

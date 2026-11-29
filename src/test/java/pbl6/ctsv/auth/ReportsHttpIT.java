@@ -23,7 +23,7 @@ class ReportsHttpIT {
  }
  @DynamicPropertySource static void properties(DynamicPropertyRegistry r)throws Exception{AuthHttpIT.configuration(r);}
  @LocalServerPort int port;@Autowired JdbcTemplate jdbc;@Autowired org.springframework.transaction.PlatformTransactionManager manager;
- SigningHttpIT f;String cv,pp,pht,sv,admin;long cvId,svId,semester,active,finished,unpublished,ethnic,unit,cohort,cls,policy;
+ SigningHttpIT f;String cv,pp,pht,sv,svOther,admin;long cvId,svId,semester,active,finished,unpublished,ethnic,unit,cohort,cls,policy;
  String summary="/api/ctsv/mghp/bao-cao/tong-quan?view=",detail="/api/ctsv/mghp/bao-cao/ho-so?view=";
  @BeforeAll void setup()throws Exception{
   f=new SigningHttpIT();f.port=port;f.jdbc=jdbc;f.http=HttpClient.newBuilder().sslContext(AuthHttpIT.testTls).build();var a=f.identity("mghp_chuyen_vien");cvId=Long.parseLong(a[0]);cv=a[1];pp=f.identity("mghp_pho_phong")[1];pht=f.identity("mghp_pho_hieu_truong")[1];a=f.identity("sv");sv=a[1];svId=jdbc.queryForObject("SELECT id FROM dbo.sinh_vien WHERE nguoi_dung_id=?",Long.class,Long.parseLong(a[0]));admin=f.identity("admin")[1];
@@ -38,7 +38,7 @@ class ReportsHttpIT {
   jdbc.update("UPDATE dbo.mghp_phien_ban_chinh_sach SET trang_thai=N'locked',thoi_diem_khoa=SYSUTCDATETIME() WHERE id=?",policy);
   for(long round:List.of(active,finished,unpublished))jdbc.update("INSERT dbo.mghp_chinh_sach_dot_xet(dot_xet_id,phien_ban_chinh_sach_id) VALUES(?,?)",round,policy);
   jdbc.update("UPDATE dbo.mghp_dot_xet SET trang_thai=N'closed' WHERE id=?",active);jdbc.update("UPDATE dbo.mghp_dot_xet SET trang_thai=N'completed' WHERE id IN(?,?)",finished,unpublished);
-  long otherUser=Long.parseLong(f.identity("sv")[0]);long otherStudent=jdbc.queryForObject("SELECT id FROM dbo.sinh_vien WHERE nguoi_dung_id=?",Long.class,otherUser);
+  var otherIdentity=f.identity("sv");svOther=otherIdentity[1];long otherUser=Long.parseLong(otherIdentity[0]);long otherStudent=jdbc.queryForObject("SELECT id FROM dbo.sinh_vien WHERE nguoi_dung_id=?",Long.class,otherUser);
   application(finished,"rejected",otherStudent,1);application(active,"submitted",svId,1);
   long winner=application(finished,"approved",svId,1);long source=jdbc.queryForObject("SELECT id FROM dbo.mghp_phien_ban_ho_so WHERE ho_so_id=?",Long.class,winner);long process=jdbc.queryForObject("SELECT qua_trinh_hoc_id FROM dbo.mghp_ho_so WHERE id=?",Long.class,winner);
   long evaluation=f.id("INSERT dbo.mghp_danh_gia_dieu_kien(sinh_vien_id,qua_trinh_hoc_id,hoc_ky_ap_dung_id,phien_ban_chinh_sach_id,phien_ban_ho_so_nguon_id,ho_so_nguon_id,so_phien_ban_danh_gia,ma_pham_vi,ket_qua,dot_xet_id) VALUES(?,?,?,?,?,?,1,N'hoc_phi_chuong_trinh_chinh',N'dat',?)",svId,process,semester,policy,source,winner,finished);
@@ -109,5 +109,30 @@ class ReportsHttpIT {
    assertThat(inserted.await(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();var reader=pool.submit(()->{reading.countDown();return f.call("GET",detail+"operations&roundId="+target,null,cv,null);});assertThat(reading.await(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();release.countDown();writer.get(15,java.util.concurrent.TimeUnit.SECONDS);
    var d=reader.get(20,java.util.concurrent.TimeUnit.SECONDS).expect(200).body();assertThat(d.path("totalElements").asInt()).isEqualTo(1);assertThat(d.path("items").get(0).path("fullName").asText()).isEqualTo("Nguyễn Sinh Viên");
   }finally{release.countDown();}
+ }
+ @Test void publicationCounterRequiresCurrentResultAndArchiveLinksStayScoped()throws Exception{
+  var before=f.call("GET",summary+"operations&roundId="+finished,null,cv,null).expect(200).body();
+  assertThat(before.path("totals").path("selectedStudentCount").asInt()).isEqualTo(1);assertThat(before.path("totals").path("publishedStudentCount").asInt()).isZero();
+  var selected=f.call("GET",detail+"operations&roundId="+finished+"&outcome=selected",null,cv,null).expect(200).body().path("items");assertThat(selected.size()).isEqualTo(1);
+  var href=selected.get(0).path("applicationUrl").asText();assertThat(href).contains("archiveRound="+finished,"archiveApplication="+selected.get(0).path("applicationId").asText());
+  f.call("GET",detail+"results&roundId="+finished,null,pp,null).expect(200).body().path("items").forEach(item->assertThat(item.path("applicationUrl").isNull()).isTrue());
+  var src=jdbc.queryForMap("SELECT TOP(1) e.id evaluationId,e.sinh_vien_id studentId,e.qua_trinh_hoc_id processId,c.phien_ban_qd_id versionId FROM dbo.mghp_danh_gia_dieu_kien e JOIN dbo.mghp_ung_vien_phien_ban_qd c ON c.danh_gia_dieu_kien_id=e.id WHERE e.dot_xet_id=?",finished);
+  long line=f.id("INSERT dbo.mghp_dong_qd(phien_ban_qd_id,sinh_vien_id,qua_trinh_hoc_id,hoc_ky_ap_dung_id,phien_ban_chinh_sach_id,danh_gia_dieu_kien_id,ma_pham_vi,loai_thao_tac) VALUES(?,?,?,?,?,?,N'hoc_phi_chuong_trinh_chinh',N'apply')",src.get("versionId"),svId,src.get("processId"),semester,policy,src.get("evaluationId"));
+  f.id("INSERT dbo.mghp_ket_qua_hoc_ky(ma_ket_qua_huong,lan_sua_doi,sinh_vien_id,qua_trinh_hoc_id,hoc_ky_id,ma_pham_vi,dong_qd_id,danh_gia_dieu_kien_id,loai_thao_tac,la_ban_hien_hanh,trang_thai) VALUES(?,1,?,?,?,N'hoc_phi_chuong_trinh_chinh',?,?,N'apply',1,N'published')","P14-"+UUID.randomUUID(),svId,src.get("processId"),semester,line,src.get("evaluationId"));
+  var after=f.call("GET",summary+"operations&roundId="+finished,null,cv,null).expect(200).body();assertThat(after.path("totals").path("publishedStudentCount").asInt()).isEqualTo(1);
+  f.call("GET",detail+"operations&roundId="+finished+"&expectedDataHash="+before.path("dataHash").asText(),null,cv,null).expect(409);
+  assertThat(f.call("GET",detail+"operations&roundId="+finished+"&outcome=published",null,cv,null).expect(200).body().path("totalElements").asInt()).isEqualTo(1);
+ }
+ @Test void publicationInboxHasActionAndOwnerOnlyReadIsIdempotent()throws Exception{
+  long owner=jdbc.queryForObject("SELECT nguoi_dung_id FROM dbo.sinh_vien WHERE id=?",Long.class,svId);
+  long notice=f.id("INSERT dbo.thong_bao(ma_phan_he,tieu_de,noi_dung,loai_doi_tuong,doi_tuong_id,url_thao_tac,trang_thai,thoi_diem_cong_bo,thoi_diem_tao) VALUES(N'MGHP',N'P14 công bố SYNTHETIC',N'Kết quả mới',N'mghp_cong_bo',N'1',N'/mghp/ket-qua-cua-toi',N'published',SYSUTCDATETIME(),SYSUTCDATETIME())");
+  jdbc.update("INSERT dbo.nguoi_nhan_thong_bao(thong_bao_id,nguoi_dung_id,thoi_diem_tao) VALUES(?,?,SYSUTCDATETIME())",notice,owner);
+  var rows=f.call("GET","/api/ctsv/toi/thong-bao?unreadOnly=true",null,sv,null).expect(200).body().path("items");
+  var found=java.util.stream.StreamSupport.stream(rows.spliterator(),false).filter(n->n.path("id").asText().equals(""+notice)).findFirst().orElseThrow();assertThat(found.path("actionUrl").asText()).isEqualTo("/mghp/ket-qua-cua-toi");
+  f.call("PUT","/api/ctsv/toi/thong-bao/"+notice+"/da-doc",null,cv,null).expect(404);
+  f.call("PUT","/api/ctsv/toi/thong-bao/"+notice+"/da-doc",null,svOther,null).expect(404);
+  assertThat(f.call("GET","/api/ctsv/toi/thong-bao?unreadOnly=false",null,svOther,null).expect(200).body().path("items").findValuesAsText("id")).doesNotContain(""+notice);
+  var first=f.call("PUT","/api/ctsv/toi/thong-bao/"+notice+"/da-doc",null,sv,null).expect(200).body().path("readAt").asText();
+  assertThat(f.call("PUT","/api/ctsv/toi/thong-bao/"+notice+"/da-doc",null,sv,null).expect(200).body().path("readAt").asText()).isEqualTo(first);
  }
 }

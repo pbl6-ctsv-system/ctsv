@@ -7,8 +7,8 @@ test('only completed specialist rounds expose four archive functions',()=>{
 });
 test('round and tab survive URL refresh; malformed and cross round params cannot leak filters',()=>{
  const href=archiveHref('20051',{tab:'applications',status:'selected',q:'Nguyễn & A',page:2});
- assert.deepEqual(archiveLocation('20051',href),{tab:'applications',status:'selected',q:'Nguyễn & A',page:2});
- assert.deepEqual(archiveLocation('20052',href),{tab:'overview',status:'all',q:'',page:0});
+ assert.deepEqual(archiveLocation('20051',href),{tab:'applications',status:'selected',q:'Nguyễn & A',page:2,applicationId:''});
+ assert.deepEqual(archiveLocation('20052',href),{tab:'overview',status:'all',q:'',page:0,applicationId:''});
  assert.equal(archiveLocation('20051','?archiveRound=20051&archiveTab=invalid&archivePage=-1').tab,'overview');
 });
 test('updates preserve unrelated navigation params and use bounded page',()=>{

@@ -1,8 +1,0 @@
-[
-  {
-    "dryRun": "PASS: all scope, protected hashes and trigger guards; rollback only",
-    "candidateRows": 123,
-    "protectedTables": 36,
-    "checkedTriggers": 22
-  }
-]
