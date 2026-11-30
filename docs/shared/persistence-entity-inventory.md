@@ -1,5 +1,24 @@
 # Entity – bảng – FK – module
 
+## Học bổng HB-REFACTOR-BACKEND — Java30/11/2026
+
+Đổi tên/package Java, **không đổi schema/bảng/cột/FlywayV1–46**. Tên Entity mặc định và JPQL/scan/reflection đã cập nhật đồng bộ. Các tên trong mục lịch sử phía dưới là tên tại slice cũ.
+
+| Entity hiện tại (sau `pbl6.ctsv.hocbong.`) | Bảng giữ nguyên |
+|---|---|
+| `kkht.dotxet.entity.DotXet` | `kkht_dot_xet` |
+| `kkht.hocky.entity.HocKyHocBong` | `hb_hoc_ky` |
+| `kkht.hocky.entity.AnhXaHocKyNguon` | `hb_anh_xa_ky_nguon` |
+| `kkht.phamvi.entity.PhienPhamViDotXet` | `kkht_pham_vi_dot` |
+| `kkht.phamvi.entity.NhomPhamVi` | `kkht_nhom_pham_vi` |
+| `kkht.cauhinh.quytac.entity.PhienQuyTac` | `kkht_phien_ban_quy_tac` |
+| `nhatky.entity.NhatKyHocBong` | `hb_nhat_ky` |
+
+`DotXetRepository` giữ fence/CAS/projection, service/mapper dựng wirePage; `HocKyRepository` giữ kỳ/alias, `PhamViRepository` giữ snapshot/group. `HocBongAccess` tiếp tục sở hữu TX; `DauVaoDotXetService` điều phối input/replay/readiness, `NhatKyHocBongWriter` persist+flush đồng bộ cùngTX. Rowversion/CAS/lock resources/first-use/append-only và historyformat1/2/3 giữ nguyên. Rule list batch parentIDs trong một query, emptyIDs không query; get/PUT giữ khóa riêng. Binder DATE chuyển `kkht.cauhinh.quytac.entity.SqlServerLocalDateJdbcType` với semantics cũ. Không sửa persistence module khác; test helper `ScholarshipTestDatabase` giữ FQCN cho Foundation.
+
+Đã kiểm379unit/provider và121SQL thật (116rollback trên DB test hiện có,5race trên DB riêng owner cấp); SQL Hibernate validate/JPQL/history/CAS/lateauditrollback/firstuse và freshV1–46 trên DB race đạt. DEVJARcuối6chặngthậtvàpostflightdữliệu/source-JAR-historyđãđạt; formalG8/engine/tích hợpngoài vẫn ngoài bằng chứng. Lệnh/giới hạn ở local `my_docs/plans/HB_REFACTOR_BACKEND_HANDOVER.md`.
+
+
 > **Migration hiện hành sau tích hợp main28/11:** main giữ V33 SHCN/V34 Học bổng; sáu migration MGHP local V33–V38 đã chuyển thành V35–V40, giữ SQL/checksum. Các đoạn có ngày nghiệm thu cũ bên dưới là lịch sử. [Mapping, backup và kiểm chứng](migration-main-reconciliation-20261128.md).
 
 ## Học bổng T03.3c — phạm vi format1/2, 29/11/2026

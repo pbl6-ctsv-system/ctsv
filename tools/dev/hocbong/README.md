@@ -1,5 +1,23 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## Backend sau HB-REFACTOR-BACKEND, 30/11/2026
+
+Java Học bổng chia theo `kkht/dotxet`, `hocky`, `phamvi`, `cauhinh/quytac` và phần chung `access/web/nhatky/api`. URL, JSON, quyền, schema và dữ liệu mẫu dưới đây giữ nguyên; không cần seed lại để dùng backend mới. Flyway source vẫn V1–V46, đổi tên Java không tạo migration mới. Inventory hiện tại ở [persistence](../../../docs/shared/persistence-entity-inventory.md).
+
+Kiểm race commit dùng DB riêng được owner cấp theo task để không làm nhiễm các ca first-bootstrap rollback trên `ctsv_hocbong_test`. Không đổi helper `ScholarshipTestDatabase` mà test Foundation đang dùng. Trước khi dùng trên máy khác cần quyền và DB owner/marker đúng task; script không reset hoặc nhận quyền sở hữu một DB có dữ liệu không khớp.
+
+```powershell
+.\tools\dev\hocbong\Prepare-RefactorRaceDatabase.ps1          # PLAN, chỉ đọc
+# Chỉ sau khi owner cấp phép tạo DB riêng theo task:
+.\tools\dev\hocbong\Prepare-RefactorRaceDatabase.ps1 -Apply
+# Cần P00_SQL_PORT vừa xác minh, JDK/JDBC Windows auth hiện hành:
+.\mvnw.cmd '-Dhocbong.test.enabled=true' '-Dit.test=DotXetConcurrencySqlIT' test-compile failsafe:integration-test failsafe:verify
+```
+
+`HocBongRaceDatabase` khóa đích `ctsv_hocbong_refactor_race_test`/DEV2022/owner/marker, áp source Flyway và validate, không clean/baseline/reset. Bootstrap SYN được tạo một lần qua service thật, kiểm nội dung trước tái dùng. Hai SQL session giữ fixture lease, mỗi ca có kỳ/actor/key/Ngành/CTĐT riêng; lịch sử commit append-only được giữ lại. Pool tối đa 200 kỳ canonical, mỗi lượt 5 kỳ; hết pool dừng để owner xử lý, không tự xóa lịch sử. Các kiểm rollback còn lại tiếp tục dùng DB test cũ và guard cũ.
+
+Các lệnh ở đoạn này là hướng dẫn chạy lại; bằng chứng và giới hạn lượt triển khai được ghi riêng trong bàn giao local. Các số liệu j/k bên dưới giữ đúng thời điểm cũ.
+
 T03.3j/k, 30/11/2026. Luồng mới chọn Ngành → CTĐT theo kỳ bắt đầu CTĐT, phiên quy tắc định dạng 2 và hai lựa chọn tường minh. API tổ hợp đào tạo đã ngừng; bảng lịch sử và Foundation được giữ. Không có engine/chứng nhận hoàn tất xét giả.
 
 Chạy tại repository root bằng PowerShell 7. DEV phải được owner thiết lập trước. Các lệnh dùng đúng cấu hình checkout, SQL instance DEV2022, `ctsv_dev`, owner/marker, compatibility 160 và collation hiện hành; không có fallback sang DB khác.
