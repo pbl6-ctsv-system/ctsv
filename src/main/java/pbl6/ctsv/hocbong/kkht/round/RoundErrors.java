@@ -25,10 +25,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import pbl6.ctsv.auth.AuthFailure;
 import pbl6.ctsv.foundation.api.FoundationAccess;
-import pbl6.ctsv.hocbong.kkht.configuration.combination.CombinationController;
 import pbl6.ctsv.hocbong.kkht.configuration.rules.RuleController;
 
-@RestControllerAdvice(assignableTypes = {RoundController.class, CombinationController.class, RuleController.class})
+@RestControllerAdvice(assignableTypes = {RoundController.class, RuleController.class})
 @ConditionalOnProperty(name = "ctsv.foundation.enabled", havingValue = "true")
 public class RoundErrors {
     @ExceptionHandler(RoundFailure.class)
@@ -57,9 +56,6 @@ public class RoundErrors {
                 if (conflict != null) {
                     return problem(409, conflict, "request", request, HttpHeaders.EMPTY);
                 }
-            }
-            if (cause instanceof SQLException sql && sql.getErrorCode() == 51940) {
-                return problem(409, "COMBINATION_OVERLAP", "effectiveFrom", request, HttpHeaders.EMPTY);
             }
             if (cause instanceof SQLException sql && sql.getErrorCode() == 51950) {
                 return problem(409, "RULE_VERSION_IN_USE", "request", request, HttpHeaders.EMPTY);
@@ -99,9 +95,6 @@ public class RoundErrors {
         }
         String constraint = message.toLowerCase(Locale.ROOT);
         if(constraint.contains("uq_kkht_rule_bootstrap"))return "RULE_ROOT_ALREADY_EXISTS";
-        if (constraint.contains("uq_hb_to_hop_key")) {
-            return "COMBINATION_OVERLAP";
-        }
         if (constraint.contains("uq_kkht_dot_xet_hoc_ky_so_dot")) {
             return "ROUND_EXISTS";
         }

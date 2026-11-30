@@ -1,0 +1,44 @@
+# KKHT 0.5 — fixture và smoke DEV
+
+T03.3j/k, 30/11/2026. Luồng mới chọn Ngành → CTĐT theo kỳ bắt đầu CTĐT, phiên quy tắc định dạng 2 và hai lựa chọn tường minh. API tổ hợp đào tạo đã ngừng; bảng lịch sử và Foundation được giữ. Không có engine/chứng nhận hoàn tất xét giả.
+
+Chạy tại repository root bằng PowerShell 7. DEV phải được owner thiết lập trước. Các lệnh dùng đúng cấu hình checkout, SQL instance DEV2022, `ctsv_dev`, owner/marker, compatibility 160 và collation hiện hành; không có fallback sang DB khác.
+
+```powershell
+.\dev.ps1 status
+.\tools\dev\hocbong\KkhtV05.Fixture.ps1          # chỉ kiểm đích, không seed
+.\tools\dev\hocbong\KkhtV05.Fixture.ps1 -Apply   # seed SYN riêng, ngoài start
+.\tools\dev\hocbong\KkhtV05.Smoke.ps1
+```
+
+Trước cutover: đối chiếu source/JAR/Flyway, backup COPY_ONLY WITH CHECKSUM và RESTORE VERIFYONLY. Chỉ khi có migration pending hợp lệ mới dừng launcher, build/migrate/start theo runbook `docs/shared/team-handover-p00-p04/03-daily-operations.md`. Không reset/drop/clean/repair hoặc sửa migration đã áp. Lượt j/k: cả source, JAR, test và DEV đã V46, không cần và không áp migration mới; đã build/start qua launcher.
+
+Fixture marker `SYN-HB-V05-20261130`. Seed không sửa CSV, mật khẩu, quyền hoặc dữ liệu đã có. Trùng mã nhưng khác nội dung/nguồn SIS/đã xóa thì dừng. Mỗi lần thực hiện hai lượt trong cùng transaction: lượt hai phải chèn 0 và giữ ID. Đợt đã thao tác không bị reset; lịch sử không được dựng lại nếu thiếu. Manifest ID không chứa credentials ở DEV home `hocbong-v05-fixture.json`.
+
+| Cần chọn | Dữ liệu synthetic |
+|---|---|
+| Tài khoản chuyên viên | `dev.chuyenvien`, quyền Học bổng đã có từ DEV |
+| Tài khoản thiếu quyền | `dev.sinhvien` |
+| Kỳ thao tác | **8810 — SYN HB 0.5 · kỳ thực hành** |
+| Ngành | **Ngành thực hành HB 0.5** |
+| CTĐT | **CTĐT thực hành A HB 0.5** (CN, bắt đầu 8720), **B** (KS, bắt đầu 8810), mỗi nhóm 1 SV SYN |
+| CTĐT sau kỳ | **CTĐT kỳ sau HB 0.5** bắt đầu 8820, không xuất hiện trong phạm vi 8810 |
+| Quy tắc | `1414/QĐ-ĐHBK`, định dạng 2, căn cứ bắt đầu bằng marker; xem tóm tắt trước khi chọn |
+| Lịch sử riêng | Kỳ 8720 có scope1; kỳ 8820 có scope2, count snapshot 7/8. Scope1 đã được smoke chọn lại thành3; history1 vẫn giữ, scope2 còn đọc được |
+
+Mật khẩu dùng cấu hình DEV hiện có, không ghi vào repo. Smoke đăng nhập một lần mỗi tài khoản trong lượt thành công; token/cookie chỉ trong bộ nhớ. Kiểm HTTPS với cert DEV được tin cậy, không route interception, không tắt TLS. Receipt `hocbong-v05-smoke.json` chỉ chứa thời điểm, đích, ID và tên chặng, không lưu storage state.
+
+Smoke tạo rule2 bootstrap synthetic qua API nếu danh mục chưa có rule2. Nếu có rule2 của người dùng mà thiếu fixture sở hữu, dừng để tránh đổi chính sách/ngụy tạo bootstrap; không đổi rule1 thành 1414. Tạo đợt qua menu → chọn kỳ → Ngành/CTĐT → quy tắc và hai lựa chọn → xác nhận; sửa và đọc lại cấu hình/phạm vi/danh sách, kiểm legacy/reselect, retired404, SV403 và mobile. Sau smoke, đợt 8810 đã tồn tại: mở và sửa đợt này cho lần tiếp theo. Tạo đợt tiếp bị `ROUND_SEQUENCE_NOT_READY` vì engine chưa thuộc task; không seed proof để vượt chặn.
+
+Khi lỗi, giữ browser context để chẩn đoán rồi nhập `retry` ở terminal tương tác. Đọc backend trước ghi lại để tránh tạo trùng. Nếu nguồn hoặc fixture bị người khác thay đổi, dừng, không ghi đè. `RuleVersion.Smoke.ps1` chỉ còn là entry tương thích gọi smoke0.5.
+
+Kiểm tự động SQL chỉ dùng DB test được cấp quyền theo từng task:
+
+```powershell
+.\tools\dev\hocbong\KkhtV05.Fixture.Tests.ps1     # 10 guard/parse checks, không DB
+.\tools\dev\hocbong\KkhtV05.Fixture.ps1 -TestRollback
+```
+
+`-TestRollback` khóa đích `ctsv_hocbong_test` với marker test hiện hành; tự tạo actor SYN riêng, kiểm idempotency rồi rollback, không đọc hoặc ghi DEV. Không suy quyền DB test cho task mới.
+
+Lượt cuối j/k: 370 unit/provider/MockMvc/HTTP có mock, 50 SQL thật, 64 Node và 10 guard checks đạt 0 lỗi/skip; 6 chặng DEV HTTPS/JWT/HB/Foundation/SQL thật đạt. Source/JAR/history V1–46 khớp; 15 bảng giữ projection dữ liệu cũ, bao gồm 3585 SV cũ. Ba tài khoản cũ khớp danh tính/mật khẩu/trạng thái; token version và rowversion đổi do đăng xuất bình thường. Không có baseline riêng để chứng minh password hash giữ từng byte. Formal G8/kiểm độc lập, full fresh DB, engine, dịch vụ ngoài SIS/Tài chính/Files/CA và nghiệm thu UX của owner chưa được xác minh trong task này.

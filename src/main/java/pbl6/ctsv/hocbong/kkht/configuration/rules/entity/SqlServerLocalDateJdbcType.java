@@ -1,4 +1,4 @@
-package pbl6.ctsv.hocbong.kkht.configuration.combination.entity;
+package pbl6.ctsv.hocbong.kkht.configuration.rules.entity;
 
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
@@ -14,7 +14,7 @@ import org.hibernate.type.descriptor.jdbc.LocalDateJdbcType;
 
 /** SQL Server JDBC 12 converts LocalDate through GregorianCalendar on write. Bind unambiguous
  * ISO yyyyMMdd instead, preserving SQL DATE's full range; retain direct LocalDate extraction.
- * Only the two scholarship effective dates opt in. No global Hibernate type replacement. */
+ * Only rule effective dates opt in. No global Hibernate type replacement. */
 public final class SqlServerLocalDateJdbcType extends LocalDateJdbcType {
     @Override
     public <T> ValueBinder<T> getBinder(JavaType<T> javaType) {

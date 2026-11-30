@@ -4,10 +4,10 @@ import {ApiError} from '../src/shared/auth/auth-client.mjs';
 import {listSourceSemesters,createRound,listRounds} from '../src/features/hocbong/api/rounds.ts';
 
 const source={sourceSemesterId:'9007199254740993',code:'2520',name:'Học kỳ 2',academicYear:'2025-2026',semesterOrder:2,startDate:'2026-01-16',endDate:'2026-06-30',scholarshipSemesterId:null,selectable:true,unavailableReason:null};
-const detail={id:'9007199254740995',sourceSemesterId:source.sourceSemesterId,number:3,name:'Đợt xét lần 3',status:'draft',createdBy:'301',semester:{id:'501',academicYear:'2025-2026',semesterOrder:2,startDate:source.startDate,endDate:source.endDate,status:'draft'},opensAt:null,closedAt:null,tuitionSnapshotAt:null,ruleVersionId:null};
+const detail={id:'9007199254740995',sourceSemesterId:source.sourceSemesterId,number:3,name:'Đợt xét lần 3',status:'draft',createdBy:'301',semester:{id:'501',academicYear:'2025-2026',semesterOrder:2,startDate:source.startDate,endDate:source.endDate,status:'draft'},opensAt:null,closedAt:null,tuitionSnapshotAt:null,ruleVersionId:'301',applyGraduationEligibility:false,programTypeFilter:'KHONG_LOC',inputRevision:1};
 const revision='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const key='32e4cf9a-14cc-4c1a-8a3b-298da9278f7e';
-const command={sourceSemesterId:source.sourceSemesterId,catalogRevision:revision,scope:{mode:'all'}};
+const command={sourceSemesterId:source.sourceSemesterId,catalogRevision:revision,scope:{mode:'all'},ruleVersionId:'301',applyGraduationEligibility:false,programTypeFilter:'KHONG_LOC'};
 function fixture(body,status=200,headers={ETag:'"v1"','Idempotency-Replayed':String(status===200)}){
  const calls=[];
  const client={request:async(path,options)=>{calls.push({path,options});return Response.json(body,{status,headers});}};
@@ -56,7 +56,7 @@ test('HB-T024-014/038: create sends the scope whitelist and one canonical idempo
 
 test('HB-T024-009/019: invalid source, fingerprint, key or scope never reaches POST',async()=>{
  const {client,calls}=fixture(detail,201);
- const invalidScopes=[null,{mode:'other'},{mode:'all',groups:[]},{mode:'groups',groups:[]},{mode:'groups',groups:[{cohortId:1,majorId:'2'}]},{mode:'groups',groups:[{cohortId:'1',majorId:'2'},{cohortId:'1',majorId:'2'}]},{mode:'groups',groups:Array.from({length:2001},(_,i)=>({cohortId:String(i+1),majorId:'2'}))}];
+ const invalidScopes=[null,{mode:'other'},{mode:'all',groups:[]},{mode:'groups',groups:[]},{mode:'groups',groups:[{nationalMajorId:1,programId:'2'}]},{mode:'groups',groups:[{nationalMajorId:'1',programId:'2'},{nationalMajorId:'1',programId:'2'}]},{mode:'groups',groups:Array.from({length:2001},(_,i)=>({nationalMajorId:String(i+1),programId:'2'}))}];
  for(const value of [{...command,sourceSemesterId:9007199254740993},{...command,sourceSemesterId:'001'},{...command,catalogRevision:'A'.repeat(42)},{...command,catalogRevision:'A'.repeat(42)+'B'},...invalidScopes.map(scope=>({...command,scope}))])await assert.rejects(()=>createRound(client,value,key));
  for(const value of [undefined,'',key.toUpperCase(),key.replace('-4c1a-','-1c1a-'),key.replace('-8a3b-','-7a3b-')])await assert.rejects(()=>createRound(client,command,value));
  assert.equal(calls.length,0);
@@ -94,10 +94,10 @@ test('HB-T024-038: malformed headers, mismatched parent or unexpected success st
 });
 
 test('HB-T024-009: selected bigint group IDs are serialized as pairs without snapshot labels',async()=>{
- const selected={...command,scope:{mode:'groups',groups:[{cohortId:'9007199254740997',majorId:'9223372036854775807',majorName:'forged'}]}};
+ const selected={...command,scope:{mode:'groups',groups:[{nationalMajorId:'9007199254740997',programId:'9223372036854775807',majorName:'forged'}]}};
  const {client,calls}=fixture(detail,201);
  await createRound(client,selected,key);
- assert.deepEqual(JSON.parse(calls[0].options.body).scope,{mode:'groups',groups:[{cohortId:'9007199254740997',majorId:'9223372036854775807'}]});
+ assert.deepEqual(JSON.parse(calls[0].options.body).scope,{mode:'groups',groups:[{nationalMajorId:'9007199254740997',programId:'9223372036854775807'}]});
 });
 
 test('HB-T024-022: create validates the response against the source actually sent',async()=>{

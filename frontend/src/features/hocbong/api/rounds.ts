@@ -1,16 +1,10 @@
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
-import type {CreatedRound,CreationLookup,CreateRoundCommand,DefaultSemester,RoundContext,RoundDetail,RoundFilters,RoundPage,RoundSummary,RoundView,ScholarshipGroups,ScopeCatalogFilters,ScopeCatalogPage,ScopeCatalogSnapshot,ScopeGroup,ScopeSelection,ScopeVersion,ScopeView,SourceSemester,SourceSemesterFilters,SourceSemesterPage,UpdateRoundCommand} from '../types/round';
+import type {CreatedRound,CreationLookup,CreateRoundCommand,DefaultSemester,RoundContext,RoundDetail,RoundFilters,RoundPage,RoundSummary,RoundView,ScholarshipGroups,ScopeCatalogFilters,ScopeCatalogPage,ScopeCatalogSnapshot,Programme,ScopeSelection,ScopeVersion,ScopeView,SourceSemester,SourceSemesterFilters,SourceSemesterPage,UpdateRoundCommand} from '../types/round';
+import {id,integer,invalid,nullableText,record,requestSignal} from './validation.mjs';
 
 const BASE='/api/ctsv/hoc-bong';
 const ROUNDS=BASE+'/kkht/dot-xet';
-const invalid=()=>new Error('Phản hồi Học bổng không hợp lệ. Vui lòng thử lại.');
-const record=(value:unknown):Record<string,unknown>|null=>typeof value==='object'&&value!==null?value as Record<string,unknown>:null;
-const integer=(value:unknown,min:number,max:number):value is number=>Number.isSafeInteger(value)&&Number(value)>=min&&Number(value)<=max;
-const id=(value:unknown):value is string=>typeof value==='string'&&/^[1-9][0-9]*$/.test(value)&&value.length<=19&&BigInt(value)<=9223372036854775807n;
-const nullableText=(value:unknown)=>value===null||typeof value==='string';
-const requestSignal=(signal?:AbortSignal)=>signal
- ?AbortSignal.any([signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000);
 
 function summary(value:unknown):value is RoundSummary{
  const v=record(value);
@@ -24,7 +18,9 @@ function detail(value:unknown):value is RoundDetail{
   &&id(s.id)&&typeof s.academicYear==='string'&&integer(s.semesterOrder,1,2)
   &&typeof s.startDate==='string'&&nullableText(s.endDate)&&typeof s.status==='string'
   &&nullableText(v.opensAt)&&nullableText(v.closedAt)&&nullableText(v.tuitionSnapshotAt)
-  &&(v.ruleVersionId===null||id(v.ruleVersionId));
+  &&(v.ruleVersionId===null||id(v.ruleVersionId))&&integer(v.inputRevision,0,2147483647)
+  &&(v.inputRevision===0?v.applyGraduationEligibility===null&&v.programTypeFilter===null
+   :id(v.ruleVersionId)&&typeof v.applyGraduationEligibility==='boolean'&&['CN','KS','KHONG_LOC'].includes(String(v.programTypeFilter)));
 }
 
 export async function readScholarshipGroups(client:AuthClient,signal?:AbortSignal):Promise<ScholarshipGroups>{
@@ -103,21 +99,28 @@ export async function readSourceSemester(client:AuthClient,sourceId:string,signa
 export const isRoundEtag=(value:unknown):value is string=>typeof value==='string'&&/^"[A-Za-z0-9_-]+"$/.test(value);
 const catalogRevision=(value:unknown):value is string=>typeof value==='string'&&/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value);
 const requestId=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
-const pairKey=(group:{cohortId:string;majorId:string})=>group.cohortId+':'+group.majorId;
-const uniqueGroups=(groups:{cohortId:string;majorId:string}[])=>new Set(groups.map(pairKey)).size===groups.length;
+const uniqueGroups=(groups:{programId:string}[])=>new Set(groups.map(g=>g.programId)).size===groups.length;
 
-function scopeGroup(value:unknown):value is ScopeGroup{
+function programme(value:unknown):value is Programme{
  const v=record(value);
- return !!v&&id(v.cohortId)&&id(v.majorId)&&nullableText(v.cohortCode)&&nullableText(v.majorCode)
-  &&nullableText(v.majorName)&&integer(v.studentCount,0,2147483647);
+ return !!v&&id(v.nationalMajorId)&&id(v.programId)&&nullableText(v.nationalMajorCode)&&nullableText(v.nationalMajorName)
+  &&nullableText(v.programCode)&&nullableText(v.programName)&&(v.programType===null||v.programType==='CN'||v.programType==='KS')
+  &&id(v.startSemesterId)&&typeof v.startSemesterCode==='string'&&/^[0-9]{2}(10|20|21)$/.test(v.startSemesterCode);
 }
 
 function savedScope(value:unknown):value is ScopeVersion{
  const v=record(value);
- return !!v&&id(v.id)&&integer(v.revision,1,2147483647)&&(v.mode==='all'||v.mode==='groups')
+ if(!(v&&id(v.id)&&integer(v.revision,1,2147483647)&&(v.mode==='all'||v.mode==='groups')
   &&catalogRevision(v.catalogRevision)&&Array.isArray(v.groups)&&v.groups.length>=1&&v.groups.length<=2000
-  &&v.groups.every(scopeGroup)&&uniqueGroups(v.groups)&&id(v.createdBy)
-  &&typeof v.createdAt==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v.createdAt)&&Number.isFinite(Date.parse(v.createdAt));
+  &&id(v.createdBy)&&typeof v.createdAt==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v.createdAt)&&Number.isFinite(Date.parse(v.createdAt))))return false;
+ const groups=v.groups as unknown[];
+ if(v.formatVersion===3)return catalogRevision(v.membershipRevision)&&groups.every(g=>programme(g)&&integer(record(g)?.studentCount,0,2147483647))&&uniqueGroups(groups as Programme[]);
+ if(v.formatVersion!==1&&v.formatVersion!==2)return false;
+ const valid=groups.every(g=>{const r=record(g);return r&&id(r.cohortId)&&nullableText(r.cohortCode)&&integer(r.studentCount,0,2147483647)
+  &&(v.formatVersion===1?id(r.majorId)&&nullableText(r.majorCode)&&nullableText(r.majorName)
+   :id(r.nationalMajorId)&&id(r.programId)&&nullableText(r.nationalMajorCode)&&nullableText(r.nationalMajorName)&&nullableText(r.programCode)&&nullableText(r.programName)&&(r.programType===null||r.programType==='CN'||r.programType==='KS'));});
+ const keys=groups.map(g=>{const r=record(g)!;return v.formatVersion===1?r.cohortId+':'+r.majorId:r.cohortId+':'+r.nationalMajorId+':'+r.programId;});
+ return valid&&new Set(keys).size===keys.length;
 }
 
 function scopeCommand(command:UpdateRoundCommand):UpdateRoundCommand{
@@ -129,36 +132,39 @@ function scopeCommand(command:UpdateRoundCommand):UpdateRoundCommand{
  else if(scope.mode==='groups'&&Array.isArray(scope.groups)&&scope.groups.length>=1&&scope.groups.length<=2000){
   const groups=scope.groups.map(value=>{
    const group=record(value);
-   if(!group||!id(group.cohortId)||!id(group.majorId))throw new Error('Nhóm Khóa + Ngành không hợp lệ.');
-   return{cohortId:group.cohortId,majorId:group.majorId};
+   if(!group||!id(group.nationalMajorId)||!id(group.programId))throw new Error('Nhóm Ngành + CTĐT không hợp lệ.');
+   return{nationalMajorId:group.nationalMajorId,programId:group.programId};
   });
-  if(!uniqueGroups(groups))throw new Error('Phạm vi có nhóm Khóa + Ngành trùng nhau.');
+  if(!uniqueGroups(groups))throw new Error('Phạm vi có CTĐT trùng nhau.');
   selection={mode:'groups',groups};
- }else throw new Error('Phạm vi cần từ 1 đến 2000 nhóm hợp lệ hoặc toàn trường.');
- return{catalogRevision:command.catalogRevision,scope:selection};
+ }else throw new Error('Phạm vi cần từ 1 đến 2000 CTĐT hợp lệ hoặc toàn bộ phạm vi khả dụng.');
+ if(!id(command.ruleVersionId))throw new Error('Hãy chọn phiên quy tắc áp dụng.');
+ if(typeof command.applyGraduationEligibility!=='boolean')throw new Error('Hãy chọn Bật hoặc Tắt điều kiện tốt nghiệp.');
+ if(!['CN','KS','KHONG_LOC'].includes(command.programTypeFilter))throw new Error('Hãy chọn cách lọc loại CTĐT.');
+ return{catalogRevision:command.catalogRevision,scope:selection,ruleVersionId:command.ruleVersionId,applyGraduationEligibility:command.applyGraduationEligibility,programTypeFilter:command.programTypeFilter};
 }
 
 export async function listScopeCatalog(client:AuthClient,filters:ScopeCatalogFilters,signal?:AbortSignal):Promise<ScopeCatalogPage>{
- const {sourceSemesterId,cohortId,majorId,page=0,size=20}=filters;
- if(!id(sourceSemesterId)||cohortId!==undefined&&!id(cohortId)||majorId!==undefined&&!id(majorId))throw new Error('Học kỳ hoặc nhóm phạm vi không hợp lệ.');
+ const {sourceSemesterId,nationalMajorId,programId,page=0,size=20}=filters;
+ if(!id(sourceSemesterId)||nationalMajorId!==undefined&&!id(nationalMajorId)||programId!==undefined&&!id(programId))throw new Error('Học kỳ hoặc nhóm phạm vi không hợp lệ.');
  const q=filters.q?.trim()??'';
  if(Array.from(q).length>128)throw new Error('Từ khóa phạm vi tối đa 128 ký tự.');
  if(!integer(page,0,100000)||!integer(size,1,100)||page*size>100000)throw new Error('Trang phạm vi không hợp lệ.');
  const query=new URLSearchParams({sourceSemesterId,page:String(page),size:String(size)});
- if(cohortId!==undefined)query.set('cohortId',cohortId);
- if(majorId!==undefined)query.set('majorId',majorId);
+ if(nationalMajorId!==undefined)query.set('nationalMajorId',nationalMajorId);
+ if(programId!==undefined)query.set('programId',programId);
  if(q)query.set('q',q);
  const response=await client.request(BASE+'/kkht/pham-vi-nguon?'+query,{signal:requestSignal(signal)});
  const body=record(await response.json());
- if(response.status!==200||!body||!catalogRevision(body.catalogRevision)||!Array.isArray(body.items)
-  ||!body.items.every(scopeGroup)||!uniqueGroups(body.items)||body.page!==page||body.size!==size
+ if(response.status!==200||!body||body.formatVersion!==3||!catalogRevision(body.catalogRevision)||!Array.isArray(body.items)
+  ||!body.items.every(programme)||!uniqueGroups(body.items)||body.page!==page||body.size!==size
   ||!integer(body.totalElements,0,2147483647)
   ||body.items.length!==Math.min(size,Math.max(0,body.totalElements-page*size)))throw invalid();
  return body as ScopeCatalogPage;
 }
 
 export async function loadScopeCatalog(client:AuthClient,sourceSemesterId:string,signal?:AbortSignal):Promise<ScopeCatalogSnapshot>{
- const groups:ScopeGroup[]=[],seen=new Set<string>();
+ const groups:Programme[]=[],seen=new Set<string>();
  let revision:string|undefined,total:number|undefined;
  for(let page=0;page*100<=100000;page++){
   const result=await listScopeCatalog(client,{sourceSemesterId,page,size:100},signal);
@@ -166,7 +172,7 @@ export async function loadScopeCatalog(client:AuthClient,sourceSemesterId:string
   if(result.catalogRevision!==revision||result.totalElements!==total)throw new Error('Danh mục phạm vi đã thay đổi. Hãy tải lại danh mục.');
   if(result.totalElements>100100)throw new Error('Danh mục phạm vi vượt giới hạn có thể tải đầy đủ.');
   for(const group of result.items){
-   const key=pairKey(group);
+   const key=group.programId;
    if(seen.has(key))throw invalid();
    seen.add(key);groups.push(group);
   }
@@ -217,7 +223,8 @@ export async function createRound(client:AuthClient,command:CreateRoundCommand,k
  const body:unknown=await response.json();
  const replayed=response.headers.get('Idempotency-Replayed'),etag=response.headers.get('ETag');
  if(!(response.status===201&&replayed==='false'||response.status===200&&replayed==='true')
-  ||!detail(body)||body.sourceSemesterId!==payload.sourceSemesterId||!isRoundEtag(etag)){
+  ||!detail(body)||body.sourceSemesterId!==payload.sourceSemesterId||!isRoundEtag(etag)
+  ||response.status===201&&(body.status!=='draft'||body.inputRevision!==1||!matchesConfiguration(body,payload))){
   throw new Error('Chưa xác nhận được kết quả tạo đợt. Hãy kiểm tra đợt đã lưu trước khi gửi lại.');
  }
  return{round:body,etag,replayed:replayed==='true'};
@@ -233,8 +240,11 @@ export async function updateRound(client:AuthClient,roundId:string,command:Updat
  });
  const body:unknown=await response.json();
  const etag=response.headers.get('ETag');
- if(response.status!==200||!detail(body)||body.id!==roundId||body.status!=='draft'||!isRoundEtag(etag)){
+ if(response.status!==200||!detail(body)||body.id!==roundId||body.status!=='draft'||body.inputRevision<1||!matchesConfiguration(body,payload)||!isRoundEtag(etag)){
   throw new Error('Chưa xác nhận được kết quả sửa đợt. Hãy kiểm tra bản đang lưu trước khi gửi lại.');
  }
  return{round:body,etag};
+}
+function matchesConfiguration(round:RoundDetail,command:UpdateRoundCommand){
+ return round.ruleVersionId===command.ruleVersionId&&round.applyGraduationEligibility===command.applyGraduationEligibility&&round.programTypeFilter===command.programTypeFilter;
 }

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {ApiError} from '../src/shared/auth/auth-client.mjs';
 import {updateRound} from '../src/features/hocbong/api/rounds.ts';
 const id='9007199254740993';
-const command={catalogRevision:'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',scope:{mode:'groups',groups:[{cohortId:'9007199254740995',majorId:'202'}]}};
-const detail={id,sourceSemesterId:'21',number:4,name:'2025/2026 - Học kỳ 2 - Đợt 4',status:'draft',createdBy:'301',semester:{id:'501',academicYear:'2025-2026',semesterOrder:2,startDate:'2026-01-16',endDate:'2026-06-30',status:'draft'},opensAt:null,closedAt:null,tuitionSnapshotAt:null,ruleVersionId:null};
+const command={catalogRevision:'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',scope:{mode:'groups',groups:[{nationalMajorId:'9007199254740995',programId:'202'}]},ruleVersionId:'301',applyGraduationEligibility:false,programTypeFilter:'KHONG_LOC'};
+const detail={id,sourceSemesterId:'21',number:4,name:'2025/2026 - Học kỳ 2 - Đợt 4',status:'draft',createdBy:'301',semester:{id:'501',academicYear:'2025-2026',semesterOrder:2,startDate:'2026-01-16',endDate:'2026-06-30',status:'draft'},opensAt:null,closedAt:null,tuitionSnapshotAt:null,ruleVersionId:'301',applyGraduationEligibility:false,programTypeFilter:'KHONG_LOC',inputRevision:1};
 function fixture(body=detail,status=200,etag='"v2"'){
  const calls=[];
  return{calls,client:{request:async(path,options)=>{calls.push({path,options});return Response.json(body,{status,headers:{ETag:etag}});}}};
@@ -26,7 +26,7 @@ test('HB-T023-01: missing/weak/wildcard/list/malformed ETag never reaches PUT',a
 test('HB-T023-01: invalid ID and mutable fields fail before transport',async()=>{
  const {client,calls}=fixture();
  for(const key of ['0','01','1/../../toi','9223372036854775808',9007199254740993])await assert.rejects(()=>updateRound(client,key,command,'"v1"'));
- for(const body of [{...command,catalogRevision:'x'},{...command,scope:{mode:'groups',groups:[]}},{...command,scope:{mode:'groups',groups:[{cohortId:'01',majorId:'202'}]}}])await assert.rejects(()=>updateRound(client,id,body,'"v1"'));
+ for(const body of [{...command,catalogRevision:'x'},{...command,scope:{mode:'groups',groups:[]}},{...command,scope:{mode:'groups',groups:[{nationalMajorId:'01',programId:'202'}]}}])await assert.rejects(()=>updateRound(client,id,body,'"v1"'));
  assert.equal(calls.length,0);
 });
 test('HB-T023-03: stale version propagates unchanged and never silently changes tag or retries',async()=>{
