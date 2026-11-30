@@ -1,0 +1,69 @@
+{
+  "decisionNumber": "1414/QĐ-ĐHBK",
+  "legalBasis": "SYNTHETIC — owner1414",
+  "effectiveFrom": "2094-01-01",
+  "effectiveTo": null,
+  "parentVersionId": null,
+  "conditions": [
+    {
+      "type": "ACADEMIC_AVERAGE_MIN",
+      "minimum": "7.00"
+    },
+    {
+      "type": "CONDUCT_SCORE_MIN",
+      "minimum": 65
+    },
+    {
+      "type": "COURSE_FINAL_GRADE_MIN",
+      "minimum": "5.00"
+    },
+    {
+      "type": "GRADUATION_ELIGIBLE"
+    },
+    {
+      "type": "PROGRAM_TYPE"
+    }
+  ],
+  "levels": {
+    "A": {
+      "academicAverageMin": "9.00",
+      "conductScoreMin": 90,
+      "tuitionMultiplier": "1.5000"
+    },
+    "B": {
+      "academicAverageMin": "8.00",
+      "conductScoreMin": 80,
+      "tuitionMultiplier": "1.2000"
+    },
+    "C": {
+      "academicAverageMin": "7.00",
+      "conductScoreMin": 65,
+      "tuitionMultiplier": "1.0000"
+    }
+  },
+  "id": "501",
+  "version": 2,
+  "formatVersion": 2,
+  "status": "draft",
+  "usedAt": null,
+  "editable": true,
+  "lockReason": null,
+  "calculation": {
+    "tuitionBasis": "ACTUAL_PAID_TUITION",
+    "levelOrder": [
+      "A",
+      "B",
+      "C"
+    ],
+    "rankingOrder": [
+      "ACADEMIC_AVERAGE_DESC",
+      "CONDUCT_SCORE_DESC"
+    ],
+    "fallback": "HIGHEST_ELIGIBLE",
+    "rounding": {
+      "stage": "FINAL_AMOUNT",
+      "scale": 0,
+      "mode": "HALF_UP"
+    }
+  }
+}

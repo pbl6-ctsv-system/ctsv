@@ -11,7 +11,6 @@ import org.hibernate.annotations.Nationalized;
 import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.TimeZoneStorageType;
 import org.hibernate.type.SqlTypes;
-import pbl6.ctsv.hocbong.kkht.configuration.combination.entity.SqlServerLocalDateJdbcType;
 
 @Entity @Table(name="kkht_phien_ban_quy_tac",schema="dbo") @DynamicUpdate
 public class RuleVersion {
