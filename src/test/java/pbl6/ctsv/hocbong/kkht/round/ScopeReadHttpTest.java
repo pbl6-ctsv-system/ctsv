@@ -85,6 +85,37 @@ class ScopeReadHttpTest {
         assertThat(get("/kkht/dot-xet/1001/pham-vi",true).statusCode()).isEqualTo(403);
         verifyNoInteractions(scopes);
     }
+    private String fullBody(){return "{\"sourceSemesterId\":\"21\",\"catalogRevision\":\""+revision+"\",\"scope\":{\"mode\":\"all\"},\"ruleVersionId\":\"77\",\"applyGraduationEligibility\":false,\"programTypeFilter\":\"KHONG_LOC\"}";}
+    private RoundDtos.View written(int counter,String tag){return new RoundDtos.View(new RoundDtos.RoundDetail("1001","21",1,"SYN HTTP","draft","301",new RoundDtos.SemesterDto("88","2025-2026",1,"2025-09-01",null,"draft"),null,null,null,"77",false,"KHONG_LOC",counter),tag);}
+    @Test void fullCreateAndReplayCarryCompleteInputsLocationTagAndStatusOnTcp() throws Exception {
+        UUID key=UUID.fromString("a1234567-1234-4234-8234-123456789012");
+        when(scopes.createV3(any(),eq(key),any())).thenReturn(new ScopeDtos.Created(written(1,"\"saved\""),false),new ScopeDtos.Created(written(2,"\"current\""),true));
+        var first=write("POST","/kkht/dot-xet",fullBody(),true,null);assertThat(first.statusCode()).isEqualTo(201);
+        assertThat(first.headers().firstValue("Location")).hasValue(RoundController.BASE+"/kkht/dot-xet/1001");assertThat(first.headers().firstValue("Idempotency-Replayed")).hasValue("false");
+        assertThat(json.readTree(first.body()).path("inputRevision").asInt()).isOne();assertThat(json.readTree(first.body()).path("applyGraduationEligibility").asBoolean()).isFalse();
+        var replay=write("POST","/kkht/dot-xet",fullBody(),true,null);assertThat(replay.statusCode()).isEqualTo(200);assertThat(replay.headers().firstValue("Idempotency-Replayed")).hasValue("true");
+        assertThat(json.readTree(replay.body()).path("inputRevision").asInt()).isEqualTo(2);assertThat(replay.headers().firstValue("ETag")).hasValue("\"current\"");
+    }
+    @Test void fullPutUsesStrongTagAndMissingChoiceFailsBeforeServiceOnTcp() throws Exception {
+        when(scopes.updateV3(eq(1001L),any(),eq("\"saved\""),any())).thenReturn(written(2,"\"changed\""));
+        String update=fullBody().replace("\"sourceSemesterId\":\"21\",","");
+        var result=write("PUT","/kkht/dot-xet/1001",update,true,"\"saved\"");assertThat(result.statusCode()).isEqualTo(200);
+        assertThat(result.headers().firstValue("ETag")).hasValue("\"changed\"");assertThat(json.readTree(result.body()).path("ruleVersionId").asText()).isEqualTo("77");
+        var invalid=write("POST","/kkht/dot-xet",fullBody().replace(",\"programTypeFilter\":\"KHONG_LOC\"",""),true,null);
+        assertThat(invalid.statusCode()).isEqualTo(400);assertThat(json.readTree(invalid.body()).at("/errors/0/field").asText()).isEqualTo("programTypeFilter");
+        verify(scopes,never()).createV3(any(),any(),any());
+    }
+    @Test void writeCapabilityIsCheckedBeforeLookupOnTcp() throws Exception {
+        assertThat(write("POST","/kkht/dot-xet",fullBody(),false,null).statusCode()).isEqualTo(401);
+        when(roles.findActiveGlobalRole(301,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());
+        assertThat(write("POST","/kkht/dot-xet",fullBody(),true,null).statusCode()).isEqualTo(403);verifyNoInteractions(scopes);
+    }
+    private HttpResponse<String> write(String method,String path,String body,boolean token,String tag) throws Exception {
+        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+RoundController.BASE+path)).timeout(Duration.ofSeconds(10))
+            .header("Content-Type","application/json").method(method,HttpRequest.BodyPublishers.ofString(body));
+        if(token)request.header("Authorization","Bearer synthetic");if(method.equals("POST"))request.header("Idempotency-Key","a1234567-1234-4234-8234-123456789012");
+        if(tag!=null)request.header("If-Match",tag);return client.send(request.build(),HttpResponse.BodyHandlers.ofString(java.nio.charset.StandardCharsets.UTF_8));
+    }
     private HttpResponse<String> get(String path,boolean token) throws Exception {
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+RoundController.BASE+path)).timeout(Duration.ofSeconds(10));
         if(token)request.header("Authorization","Bearer synthetic");

@@ -14,6 +14,24 @@ final class ScopeRules {
     }
     record Create(long sourceSemesterId,String catalogRevision,Selection scope) {}
     record Update(String catalogRevision,Selection scope) {}
+    record CreateV3(long sourceSemesterId,String catalogRevision,ProgramSelection scope,long ruleVersionId,boolean applyGraduationEligibility,String programTypeFilter) {}
+    record UpdateV3(String catalogRevision,ProgramSelection scope,long ruleVersionId,boolean applyGraduationEligibility,String programTypeFilter) {}
+    static CreateV3 createV3(JsonNode body){
+        commandShape(body,Set.of("sourceSemesterId","catalogRevision","scope","ruleVersionId","applyGraduationEligibility","programTypeFilter"));
+        return new CreateV3(textId(body.get("sourceSemesterId"),"sourceSemesterId"),revision(body),selectionV3(body.get("scope")),textId(body.get("ruleVersionId"),"ruleVersionId"),graduation(body),programType(body));
+    }
+    static UpdateV3 updateV3(JsonNode body){
+        commandShape(body,Set.of("catalogRevision","scope","ruleVersionId","applyGraduationEligibility","programTypeFilter"));
+        return new UpdateV3(revision(body),selectionV3(body.get("scope")),textId(body.get("ruleVersionId"),"ruleVersionId"),graduation(body),programType(body));
+    }
+    static boolean hasConfiguration(JsonNode body){return body!=null&&(body.has("ruleVersionId")||body.has("applyGraduationEligibility")||body.has("programTypeFilter"));}
+    private static void commandShape(JsonNode body,Set<String> fields){
+        if(body==null||!body.isObject())throw RoundFailure.invalid("body");
+        body.fieldNames().forEachRemaining(k->{if(!fields.contains(k))throw RoundFailure.invalid(k);});
+        for(String k:fields)if(!body.has(k))throw RoundFailure.invalid(k);
+    }
+    private static boolean graduation(JsonNode n){if(!n.get("applyGraduationEligibility").isBoolean())throw RoundFailure.invalid("applyGraduationEligibility");return n.get("applyGraduationEligibility").booleanValue();}
+    private static String programType(JsonNode n){var v=n.get("programTypeFilter");if(!v.isTextual()||!Set.of("CN","KS","KHONG_LOC").contains(v.textValue()))throw RoundFailure.invalid("programTypeFilter");return v.textValue();}
     static final Comparator<Pair> PAIRS=Comparator.comparingLong(Pair::cohortId).thenComparingLong(Pair::majorId);
     record Triple(long cohortId,long nationalMajorId,long programId) {}
     static final Comparator<Triple> TRIPLES=Comparator.comparingLong(Triple::cohortId)

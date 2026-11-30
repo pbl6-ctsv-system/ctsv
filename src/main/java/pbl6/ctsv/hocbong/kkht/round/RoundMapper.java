@@ -11,7 +11,7 @@ final class RoundMapper {
     static RoundDtos.RoundDetail detail(ScholarshipRound r,ScholarshipSemester s,SourceSemesterMapping m) {
         return new RoundDtos.RoundDetail(r.getId().toString(),m.getSourceSemesterCode(),r.getNumber(),r.getName(),
             r.getStatus(),r.getCreatedBy().toString(),semester(s),instant(r.getOpensAt()),instant(r.getClosedAt()),
-            instant(r.getTuitionSnapshotAt()),r.getRuleVersionId()==null?null:r.getRuleVersionId().toString());
+            instant(r.getTuitionSnapshotAt()),r.getRuleVersionId()==null?null:r.getRuleVersionId().toString(),r.getApplyGraduationEligibility(),r.getProgramTypeFilter(),r.getInputRevision());
     }
     static RoundDtos.RoundSummary summary(ScholarshipRound r,ScholarshipSemester s,SourceSemesterMapping m) {
         return new RoundDtos.RoundSummary(r.getId().toString(),m.getSourceSemesterCode(),s.getId().toString(),
