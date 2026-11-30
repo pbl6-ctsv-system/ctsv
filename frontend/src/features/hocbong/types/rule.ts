@@ -7,3 +7,6 @@ export type RuleV2=RuleMetadata&{formatVersion:2;decisionNumber:string;parentVer
 export type LegacyRule=RuleMetadata&{formatVersion:1;decisionNumber:null;parentVersionId:null;conditions:Record<string,unknown>};
 export type RuleDetail=RuleV2|LegacyRule;
 export type RulePage={items:RuleV2[];page:number;size:number;totalElements:number};
+export type RuleCommand=Pick<RuleV2,'decisionNumber'|'legalBasis'|'effectiveFrom'|'effectiveTo'|'parentVersionId'|'conditions'|'levels'>;
+export type RuleView={rule:RuleDetail;etag:string};
+export type RuleVersionPage={items:RuleDetail[];page:number;size:number;totalElements:number};

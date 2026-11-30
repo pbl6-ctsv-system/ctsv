@@ -31,7 +31,8 @@ test('navigation identifies implemented feature entries without publishing empty
   ['mghp-result-reports','mghp'],
   ['mghp-own-results','mghp'],
   ['mghp-inbox','mghp'],
-  ['hocbong-rounds','hocbong']
+  ['hocbong-rounds','hocbong'],
+  ['hocbong-rules','hocbong']
  ]);
  assert(navigationItems.every(item=>typeof item.label==='string'&&item.label.length>0));
 });
@@ -170,7 +171,7 @@ test('SHCN and scholarship permissions coexist without overriding each other',()
 
  assert.deepEqual(
   menu.map(item=>item.id),
-  ['shcn-rounds','shcn-assignments','hocbong-rounds']
+  ['shcn-rounds','shcn-assignments','hocbong-rounds','hocbong-rules']
  );
 
  assert.equal(resolveRoute('/shcn/phan-cong-gvcn',[],access,scholarship).kind,'page');
@@ -184,7 +185,7 @@ test('scholarship specialist sees KKHT navigation and direct route',()=>{
 
  const menu=visibleNavigation([],access,scholarship);
 
- assert.deepEqual(menu.map(item=>item.id),['hocbong-rounds']);
+ assert.deepEqual(menu.map(item=>item.id),['hocbong-rounds','hocbong-rules']);
  assert.equal(resolveRoute('/hoc-bong/kkht/dot-xet',[],access,scholarship).kind,'page');
 
  const sections=navigationSections([],access,scholarship);

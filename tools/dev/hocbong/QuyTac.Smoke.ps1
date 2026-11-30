@@ -1,0 +1,25 @@
+#requires -Version 7.0
+# T03.4: daily launcher only, credential values live in RAM and never enter a receipt.
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$taskRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
+. (Join-Path $taskRoot 'tools/dev/Dev.Common.ps1')
+$taskHome=Get-DevHome $taskRoot;$taskConfig=Read-DevConfig $taskHome
+$taskState=Get-Content (Join-Path $taskHome 'processes.json') -Raw|ConvertFrom-Json
+foreach($saved in @($taskState.Backend,$taskState.Frontend)){if(-not(Test-DevProcessIdentity $saved (Get-DevProcess $saved.Pid))){throw 'Expected owned daily launcher processes'}}
+if((Get-Content (Join-Path $taskHome 'build-source.sha256') -Raw).Trim() -ne (Get-DevSourceHash $taskRoot)){throw 'DEV backend source/JAR mismatch'}
+& (Join-Path $PSScriptRoot 'KkhtV05.Fixture.ps1') # Exact DEV DB/instance/owner/marker guard, PLAN only.
+$taskAccounts=@{}
+foreach($role in @('specialist','student')){$taskAccounts[$role]=@{username=$taskConfig.Accounts.$role.Username;password=(Open-DevSecret $taskConfig.Accounts.$role.Password)}}
+$taskNames=@('CTSV_DEV_HOME','CTSV_FRONTEND_ORIGIN','CTSV_HB_DEV_ACCOUNTS','CTSV_HB_KEEP_ON_FAILURE','CTSV_CHROME_PATH','NODE_EXTRA_CA_CERTS','NODE_TLS_REJECT_UNAUTHORIZED','DEBUG','NODE_DEBUG','PWDEBUG')
+$taskPrevious=@{};foreach($name in $taskNames){$taskPrevious[$name]=[Environment]::GetEnvironmentVariable($name,'Process')}
+try{
+ $env:CTSV_DEV_HOME=$taskHome;$env:CTSV_FRONTEND_ORIGIN='https://127.0.0.1:'+$taskConfig.FrontendPort
+ $env:CTSV_HB_DEV_ACCOUNTS=$taskAccounts|ConvertTo-Json -Compress;$env:CTSV_HB_KEEP_ON_FAILURE='1'
+ $env:NODE_EXTRA_CA_CERTS=Join-Path $taskHome 'https-cert.pem';$env:NODE_TLS_REJECT_UNAUTHORIZED='1'
+ $env:DEBUG=$null;$env:NODE_DEBUG=$null;$env:PWDEBUG=$null
+ if(-not $env:CTSV_CHROME_PATH){$env:CTSV_CHROME_PATH='C:/Program Files/Google/Chrome/Application/chrome.exe'}
+ Push-Location $taskRoot
+ try{& node frontend/e2e/hocbong-rules-dev.mjs;$taskExit=$LASTEXITCODE}finally{Pop-Location}
+ if($taskExit -ne 0){throw 'T03.4 DEV smoke failed; preserve owned fixture and diagnose before retry'}
+}finally{foreach($name in $taskNames){[Environment]::SetEnvironmentVariable($name,$taskPrevious[$name],'Process')};$taskAccounts.Clear()}

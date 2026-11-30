@@ -1,5 +1,5 @@
 import type {AuthClient} from '../../../shared/types/api';
-import type {RuleDetail,RulePage,RuleV2} from '../types/rule';
+import type {RuleDetail,RulePage,RuleV2,RuleCommand,RuleView,RuleVersionPage} from '../types/rule';
 import {id,integer,invalid,record,requestSignal} from './validation.mjs';
 
 const BASE='/api/ctsv/hoc-bong/kkht/phien-quy-tac';
@@ -54,3 +54,38 @@ export async function readRule(client:AuthClient,ruleId:string,signal?:AbortSign
  const body:unknown=await response.json();
  if(response.status!==200||!rule(body)||body.id!==ruleId)throw invalid();return body;
 }
+const strongTag=(value:unknown):value is string=>typeof value==='string'&&/^"[^"\s,]+"$/.test(value);
+export async function readRuleView(client:AuthClient,ruleId:string,signal?:AbortSignal):Promise<RuleView>{
+ if(!id(ruleId))throw new Error('Phiên quy tắc không hợp lệ.');
+ const response=await client.request(BASE+'/'+ruleId,{signal:requestSignal(signal)}),body:unknown=await response.json(),etag=response.headers.get('ETag');
+ if(response.status!==200||!rule(body)||body.id!==ruleId||!strongTag(etag))throw invalid();
+ return{rule:body,etag};
+}
+export async function listRuleVersions(client:AuthClient,format:1|2,page=0,size=20,signal?:AbortSignal):Promise<RuleVersionPage>{
+ if(![1,2].includes(format)||!integer(page,0,100000)||!integer(size,1,100)||page*size>100000)throw new Error('Trang phiên quy tắc không hợp lệ.');
+ const response=await client.request(BASE+'?'+new URLSearchParams({formatVersion:String(format),page:String(page),size:String(size)}),{signal:requestSignal(signal)});
+ const body=record(await response.json());
+ if(response.status!==200||!body||body.page!==page||body.size!==size||!integer(body.totalElements,0,2147483647)||!Array.isArray(body.items)
+  ||!body.items.every(v=>rule(v)&&v.formatVersion===format)||new Set(body.items.map(v=>v.id)).size!==body.items.length
+  ||body.items.length!==Math.min(size,Math.max(0,body.totalElements-page*size)))throw invalid();
+ return body as RuleVersionPage;
+}
+function commandBody(c:RuleCommand){
+ // Explicit whitelist: never echo server-owned status/version/calculation fields.
+ return{decisionNumber:c.decisionNumber,legalBasis:c.legalBasis,effectiveFrom:c.effectiveFrom,effectiveTo:c.effectiveTo,parentVersionId:c.parentVersionId,conditions:c.conditions,levels:c.levels};
+}
+export function matchesRuleCommand(value:RuleDetail,c:RuleCommand):boolean{
+ return value.formatVersion===2&&value.decisionNumber===c.decisionNumber&&value.legalBasis===c.legalBasis&&value.effectiveFrom===c.effectiveFrom
+  &&value.effectiveTo===c.effectiveTo&&value.parentVersionId===c.parentVersionId
+  &&JSON.stringify(value.conditions)===JSON.stringify(c.conditions)&&JSON.stringify(value.levels)===JSON.stringify(c.levels);
+}
+async function writeRule(client:AuthClient,c:RuleCommand,ruleId?:string,etag?:string):Promise<RuleView>{
+ if(ruleId!==undefined&&(!id(ruleId)||!strongTag(etag)))throw new Error('Đọc lại phiên quy tắc trước khi lưu.');
+ const response=await client.request(BASE+(ruleId===undefined?'':'/'+ruleId),{method:ruleId===undefined?'POST':'PUT',headers:{'Content-Type':'application/json',...(ruleId===undefined?{}:{'If-Match':etag!})},body:JSON.stringify(commandBody(c)),signal:requestSignal()});
+ const body:unknown=await response.json(),tag=response.headers.get('ETag');
+ if(response.status!==(ruleId===undefined?201:200)||!rule(body)||!matchesRuleCommand(body,c)||!strongTag(tag)
+  ||(ruleId!==undefined&&body.id!==ruleId)||(ruleId===undefined&&response.headers.get('Location')!==BASE+'/'+body.id))throw invalid();
+ return{rule:body,etag:tag};
+}
+export const createRule=(client:AuthClient,command:RuleCommand)=>writeRule(client,command);
+export const updateRule=(client:AuthClient,ruleId:string,command:RuleCommand,etag:string)=>writeRule(client,command,ruleId,etag);
