@@ -25,6 +25,9 @@ class QuyTacWiringTest {
             context.registerBean(FoundationAccess.class,()->mock(FoundationAccess.class));context.registerBean(FoundationRoleAccess.class,()->mock(FoundationRoleAccess.class));
             context.register(QuyTacConfiguration.class,Class.forName("pbl6.ctsv.hocbong.kkht.dotxet.config.DotXetConfiguration"));context.refresh();
             assertThat(context.getBeansOfType(QuyTacApDungAccess.class)).hasSize(1);assertThat(context.getBean("dauVaoDotXetService")).isNotNull();
+            assertThat(context.getBeansOfType(pbl6.ctsv.hocbong.api.NguCanhChuanBiDotXetAccess.class)).hasSize(1);
+            assertThat(context.getBean("chuanBiDotXetService"))
+                .isSameAs(context.getBean(pbl6.ctsv.hocbong.api.NguCanhChuanBiDotXetAccess.class));
         }
     }
 }

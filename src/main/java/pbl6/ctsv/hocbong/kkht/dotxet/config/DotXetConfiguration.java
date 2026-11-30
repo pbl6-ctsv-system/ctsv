@@ -7,6 +7,7 @@ import pbl6.ctsv.hocbong.api.QuyTacApDungAccess;
 import pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository;
 import pbl6.ctsv.hocbong.kkht.dotxet.service.DauVaoDotXetService;
 import pbl6.ctsv.hocbong.kkht.dotxet.service.TruyVanDotXetService;
+import pbl6.ctsv.hocbong.kkht.dotxet.service.ChuanBiDotXetService;
 import pbl6.ctsv.hocbong.kkht.hocky.repository.HocKyRepository;
 import pbl6.ctsv.hocbong.kkht.hocky.service.HocKyService;
 import pbl6.ctsv.hocbong.kkht.phamvi.repository.PhamViRepository;
@@ -46,6 +47,10 @@ public class DotXetConfiguration {
     }
 
     @Bean public PhamViRepository phamViRepository(EntityManager em){return new PhamViRepository(em);}
+    @Bean public ChuanBiDotXetService chuanBiDotXetService(DotXetRepository repo,TruyVanDotXetService truyVan,
+            PhamViService phamVi,QuyTacApDungAccess quyTac,List<DauVaoDotXetGuard> guards,ObjectMapper json){
+        return new ChuanBiDotXetService(repo,truyVan,phamVi,quyTac,guards,json);
+    }
     @Bean public PhamViService phamViService(PhamViRepository repo,HocKyService hocKy,ScholarshipScopeSource source,KetQuaXetHoanTatAccess completed,ObjectMapper json){return new PhamViService(repo,hocKy,source,completed,json);}
     @Bean public HocKyRepository hocKyRepository(EntityManager em){return new HocKyRepository(em);}
     @Bean public HocKyService hocKyService(HocKyRepository repository,AcademicSemesterSource source){return new HocKyService(repository,source,Clock.systemUTC());}
