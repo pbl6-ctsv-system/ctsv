@@ -120,6 +120,8 @@ final class ConfigurationEntities {
                 case "co_quan_xac_nhan" -> entity.setCoQuanXacNhan((String)v);
                 case "huong_dan_kiem_tra" -> entity.setHuongDanKiemTra((String)v);
                 case "chu_the_minh_chung" -> entity.setChuTheMinhChung((String)v);
+                case "loai_minh_chung_id" -> entity.setLoaiMinhChungId((Long)v);
+                case "quy_tac_minh_chung" -> entity.setQuyTacMinhChung((String)v);
                 default -> throw new IllegalArgumentException("Unmapped configuration field: "+entry.getKey());
             }
         }

@@ -17,20 +17,28 @@ class DecisionSource {
   this.r=r;this.evaluations=evaluations;this.evaluationService=evaluationService;this.preflight=preflight;this.config=config;this.decisions=decisions;
  }
  Ready ready(long roundId){
-  var round=r.row("SELECT thoi_diem_dong_xet closedAt,sha256_nguon_dong_xet sourceHash FROM dbo.mghp_dot_xet WHERE id=?",roundId);
+  var round=r.row("SELECT thoi_diem_dong_xet closedAt,sha256_nguon_dong_xet sourceHash,giao_thuc_nguon protocol FROM dbo.mghp_dot_xet WHERE id=?",roundId);
   if(round.get("closedAt")==null)throw IntakeProblem.conflict("DECISION_NOT_READY");
   var current=preflight.read(roundId);
   if(!current.blockers().isEmpty()||!Objects.equals(current.sha256(),round.get("sourceHash")))throw IntakeProblem.conflict("DECISION_NOT_READY");
+  if(Integer.valueOf(2).equals(round.get("protocol"))){
+   var sources=preflight.decisionSources(roundId);var winners=DecisionRules.winners(sources);
+   if(winners.isEmpty())throw IntakeProblem.conflict("DECISION_NOT_READY");
+   for(var s:winners){if(decisions.published(s.process(),s.semester(),s.scope()))throw IntakeProblem.conflict("DECISION_NOT_READY");
+    if(decisions.conflictingAward(s.process(),s.semester(),s.scope(),roundId))throw IntakeProblem.conflict("EVIDENCE_SOURCE_CONFLICT");
+   }
+   return new Ready(current.sha256(),(java.time.OffsetDateTime)round.get("closedAt"),sources,winners);
+  }
   var sources=new ArrayList<DecisionRules.Source>();
   var ids=r.rows("""
    SELECT DISTINCT e.id FROM dbo.mghp_danh_gia_dieu_kien e
    JOIN dbo.mghp_phien_ban_ho_so v ON v.id=COALESCE(e.phien_ban_cap_nhat_minh_chung_id,e.phien_ban_ho_so_nguon_id)
    JOIN dbo.mghp_ho_so h ON h.id=v.ho_so_id
    JOIN dbo.mghp_hoc_ky_de_nghi req ON req.phien_ban_ho_so_id=v.id AND req.hoc_ky_id=e.hoc_ky_ap_dung_id AND req.phien_ban_chinh_sach_id=e.phien_ban_chinh_sach_id
-   WHERE e.dot_xet_id=? AND COALESCE(v.dot_tiep_nhan_id,h.dot_xet_id)=?
+   WHERE e.ngu_canh_minh_chung_id IS NULL AND e.dot_xet_id=? AND COALESCE(v.dot_tiep_nhan_id,h.dot_xet_id)=?
    AND e.ket_qua=N'dat' AND e.trang_thai_xu_ly=N'confirmed' AND e.la_ban_hien_hanh=1
    AND h.trang_thai NOT IN(N'withdrawn',N'rejected')
-   AND NOT EXISTS(SELECT 1 FROM dbo.mghp_phien_ban_ho_so n WHERE n.ho_so_id=v.ho_so_id
+   AND NOT EXISTS(SELECT 1 FROM dbo.mghp_phien_ban_ho_so n WHERE n.ho_so_id=v.ho_so_id AND n.ngu_canh_minh_chung_id IS NULL
      AND COALESCE(n.dot_tiep_nhan_id,h.dot_xet_id)=COALESCE(v.dot_tiep_nhan_id,h.dot_xet_id)
      AND COALESCE(n.quyen_huong_cap_nhat_id,0)=COALESCE(v.quyen_huong_cap_nhat_id,0) AND n.id>v.id)
    ORDER BY e.id

@@ -24,6 +24,7 @@ test('navigation identifies implemented feature entries without publishing empty
   ['mghp-casework','mghp'],
   ['mghp-evaluations','mghp'],
   ['mghp-benefits','mghp'],
+  ['mghp-evidence','mghp'],
   ['mghp-decisions','mghp'],
   ['mghp-signing','mghp'],
   ['mghp-publication','mghp'],
@@ -40,7 +41,7 @@ test('navigation identifies implemented feature entries without publishing empty
 test('student menu contains only the student workflow',()=>{
  assert.deepEqual(
   visibleNavigation([],{student:true,mghpSpecialist:false,ctsvRoleAdmin:false}).map(item=>item.id),
-  ['mghp-rounds','mghp-applications','mghp-benefits','mghp-own-results','mghp-inbox']
+  ['mghp-rounds','mghp-applications','mghp-benefits','mghp-evidence','mghp-own-results','mghp-inbox']
  );
 });
 
@@ -48,7 +49,7 @@ test('specialist gets verification and case review without student submission or
  const menu=visibleNavigation([],{student:false,mghpSpecialist:true,ctsvRoleAdmin:false});
  assert.deepEqual(menu.map(item=>item.id),[
   'lookup','students','manage','mghp-policies','mghp-rounds',
-  'mghp-casework','mghp-evaluations','mghp-benefits','mghp-decisions','mghp-publication','mghp-statistics','mghp-inbox'
+  'mghp-casework','mghp-evaluations','mghp-benefits','mghp-evidence','mghp-decisions','mghp-publication','mghp-statistics','mghp-inbox'
  ]);
  assert.equal(menu.find(item=>item.id==='mghp-casework').view,'staff-applications');
  assert.equal(menu.find(item=>item.id==='mghp-casework').label,'Tiếp nhận & bổ sung hồ sơ');
@@ -85,7 +86,7 @@ test('student menu keeps implemented routes and disables only unavailable module
  );
  assert.deepEqual(
   sections.find(item=>item.id==='mghp').groups.flatMap(group=>group.items.map(item=>item.path)),
-  ['/mghp/dot-xet','/mghp/ho-so','/mghp/quyen-huong','/mghp/ket-qua-cua-toi']
+  ['/mghp/dot-xet','/mghp/ho-so','/mghp/quyen-huong','/mghp/minh-chung','/mghp/ket-qua-cua-toi']
  );
 });
 

@@ -101,7 +101,9 @@ final class RoundTimelineService {
         if(((Number)context.get("blockerCount")).intValue()!=0)throw state();
         var fence=r.fence("mghp_dot_xet",id);history.baseline(id,actor,now());
         var values=new LinkedHashMap<String,Object>();values.put("nguoi_dong_xet_id",actor);values.put("thoi_diem_dong_xet",now());
-        values.put("sha256_nguon_dong_xet",context.get("sourceSha256"));values.put("thoi_diem_cap_nhat",now());
+        var source=sources.getIfAvailable();if(source==null)throw new ConfigFailure(503,"DEPENDENCY_UNAVAILABLE");
+        var sealed=source.seal(id,context.get("sourceSha256").toString(),actor,now().toInstant());
+        values.put("sha256_nguon_dong_xet",sealed.sha256());values.put("giao_thuc_nguon",sealed.protocol());values.put("snapshot_nguon_dong_xet",sealed.payload());values.put("thoi_diem_cap_nhat",now());
         r.cas("mghp_dot_xet",id,fence,values);history.changed(id,actor,"CLOSE_REVIEW",reason,now());return preflight(id);
     }
     Object progress(long id) {

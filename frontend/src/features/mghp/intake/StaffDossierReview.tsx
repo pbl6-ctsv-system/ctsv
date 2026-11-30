@@ -53,14 +53,14 @@ export function StaffDossierReview({client,application,rootTag,refresh,onSupplem
  },[client,review]);
  function comparisonValue(field:string,value:string|null,declared=false){return (declared?declaredNames?.[field]:null)||names[field]?.[value??'']||value||'Chưa có nguồn';}
  useEffect(()=>{if(decision)dialog.current?.showModal();else dialog.current?.close();},[decision]);
- const latest=application.submittedVersions[0];
+ const latest=application.submittedVersions.find(v=>!v.evidenceContextId);
  const papers=review?.documents.filter(d=>d.submissionId===latest?.id)??[];
  const paper=papers.find(d=>d.id===selected)??papers[0];
  const pending=['pending','supplementing','supplement_responded'].includes(application.onlineStatus??'');
  const locked=!!review?.evaluations.some(e=>e.status==='confirmed');
  const loadingReview=reviewTag!==rootTag;
  const editable=pending&&!locked&&!application.intakeSealed&&!loadingReview;
- const blockers=approvalBlockers(papers,application.supplementRequests??[]);
+ const blockers=approvalBlockers(papers,(application.supplementRequests??[]).filter(s=>!s.evidenceContextId));
  const blocked=!papers.length||blockers.pendingPdfIds.length>0||blockers.otherCheckIds.length>0||blockers.supplementIds.length>0||checklistDirty||!checklistReady(review?.onlineChecklist);
  const title=(p:Paper)=>application.documentRequirements?.find(r=>r.id===p.requirementId)?.name||p.documentNumber||'Minh chứng PDF';
  const lastCheck=(p:Paper)=>currentCheck(p,'content');
@@ -87,7 +87,7 @@ export function StaffDossierReview({client,application,rootTag,refresh,onSupplem
    setDecision(null);await refresh();setMessage(result==='approved'?'Đã duyệt hồ sơ online (V1).':'Đã từ chối hồ sơ và lưu lý do.');
   });
  }
- const responded=application.supplementRequests?.find(s=>s.status==='responded');
+ const responded=application.supplementRequests?.find(s=>!s.evidenceContextId&&s.status==='responded');
  return <section className={styles.taskGroup} aria-label="Xử lý hồ sơ chuyên viên" aria-busy={busy}>
   {error&&<Alert>{error}</Alert>}{message&&<p className={styles.success} role="status">{message}</p>}
   {loadingReview&&<p role="status">Đang cập nhật thông tin kiểm tra hồ sơ…</p>}

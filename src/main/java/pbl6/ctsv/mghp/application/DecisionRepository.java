@@ -12,6 +12,13 @@ class DecisionRepository {
  @jakarta.persistence.PersistenceContext EntityManager em;
  final JdbcTemplate jdbc;
  DecisionRepository(JdbcTemplate jdbc){this.jdbc=jdbc;}
+ boolean conflictingAward(long process,long semester,String scope,long round){return jdbc.queryForObject("""
+  SELECT COUNT_BIG(*) FROM dbo.mghp_dong_qd line JOIN dbo.mghp_phien_ban_qd version ON version.id=line.phien_ban_qd_id
+  JOIN dbo.mghp_quyet_dinh decision ON decision.id=version.quyet_dinh_id
+  WHERE line.qua_trinh_hoc_id=? AND line.hoc_ky_ap_dung_id=? AND line.ma_pham_vi=? AND decision.dot_xet_id<>?
+  AND (EXISTS(SELECT 1 FROM dbo.mghp_cong_bo pub WHERE pub.phien_ban_qd_id=version.id) OR version.trang_thai=N'locked'
+  AND NOT EXISTS(SELECT 1 FROM dbo.mghp_phien_ban_qd next_v WHERE next_v.quyet_dinh_id=version.quyet_dinh_id AND next_v.lan_sua_doi>version.lan_sua_doi))
+  """,Long.class,process,semester,scope,round)>0;}
  <T extends ApplicationEntities.Row> T save(T row){em.persist(row);em.flush();if(row instanceof Root||row instanceof Version||row instanceof Minutes)em.refresh(row);return row;}
  <T> T find(Class<T> type,long id){var row=em.find(type,id);if(row==null)throw IntakeProblem.missing();return row;}
  <T> List<T> children(Class<T> type,String field,long id){return em.createQuery("from P10"+type.getSimpleName()+" where "+field+"=:id order by id",type).setParameter("id",id).getResultList();}

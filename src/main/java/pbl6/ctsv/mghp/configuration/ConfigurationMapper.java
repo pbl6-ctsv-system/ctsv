@@ -71,6 +71,9 @@ final class ConfigurationMapper {
         m.put("confirmingAuthority",value(e.getCoQuanXacNhan()));
         m.put("reviewGuidance",value(e.getHuongDanKiemTra()));
         m.put("evidenceSubject",value(e.getChuTheMinhChung()));
+        m.put("evidenceTypeId",value(e.getLoaiMinhChungId()));
+        try{m.put("evidenceRules",e.getQuyTacMinhChung()==null?null:new com.fasterxml.jackson.databind.ObjectMapper().readTree(e.getQuyTacMinhChung()));}
+        catch(java.io.IOException error){throw new IllegalStateException("Invalid stored evidence rules",error);}
         return m;
     }
     static Map<String,Object> round(MghpDotXet e,boolean manager) {

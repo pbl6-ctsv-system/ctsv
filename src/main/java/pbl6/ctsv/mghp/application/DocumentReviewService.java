@@ -31,7 +31,7 @@ class DocumentReviewService {
 
     Object context(long id) {
         var root=repo.root(id);
-        var versions=repo.versions(id);
+        var versions=repo.versions(id).stream().filter(v->v.evidenceContextId==null).toList();
         var comparisons=versions.stream().findFirst().stream()
             .flatMap(v -> repo.children(Comparison.class,"versionId",v.id,"id").stream())
             .filter(c -> CLAIMS.contains(c.field))
@@ -47,7 +47,7 @@ class DocumentReviewService {
                    hoc_ky_ap_dung_id semesterId,phien_ban_chinh_sach_id policyVersionId,
                    qua_trinh_hoc_id processId,ma_pham_vi scopeCode
             FROM dbo.mghp_danh_gia_dieu_kien
-            WHERE ho_so_nguon_id=? OR phien_ban_ho_so_nguon_id IN (SELECT id FROM dbo.mghp_phien_ban_ho_so WHERE ho_so_id=?)
+            WHERE ngu_canh_minh_chung_id IS NULL AND (ho_so_nguon_id=? OR phien_ban_ho_so_nguon_id IN (SELECT id FROM dbo.mghp_phien_ban_ho_so WHERE ho_so_id=?))
             ORDER BY so_phien_ban_danh_gia DESC,id DESC
             """,id,id).stream().map(IntakeMapping::wire).toList();
         return map("applicationId",root.id,"submittedVersions",versions.stream().map(IntakeMapping::version).toList(),
@@ -80,7 +80,8 @@ class DocumentReviewService {
         if(repo.terminalReview(rootId))throw conflict("DOCUMENT_VERSION_CONFLICT");
         if(hardCopy&&!"approved".equals(root.status))throw conflict("DOCUMENT_VERSION_CONFLICT");
         var document=repo.find(Document.class,id);
-        var current=repo.versions(rootId).stream().findFirst().orElseThrow(IntakeProblem::missing);
+        if(repo.find(Submission.class,document.versionId).evidenceContextId!=null)throw conflict("EVIDENCE_WORKFLOW_REQUIRED");
+        var current=repo.versions(rootId).stream().filter(v->v.evidenceContextId==null).findFirst().orElseThrow(IntakeProblem::missing);
         long receiving=current.roundId==null?root.roundId:current.roundId;
         if(hardCopy||"approved".equals(root.status))configuration.requireHardCopyOpen(receiving);
         else configuration.requireIntakeOpen(receiving);

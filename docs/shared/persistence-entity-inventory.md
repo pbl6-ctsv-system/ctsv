@@ -1,5 +1,23 @@
 # Entity – bảng – FK – module
 
+## MGHP EL — vòng đời minh chứng, 30/11/2026
+
+V47–V52 là migration EL sau đồng bộ main (main giữ V41–V46 Học bổng). Chín Entity package `mghp.application.EvidenceLifecycleEntities` dùng FK scalar, không cascade và không xuất Entity qua API:
+
+| Entity | Bảng | Quan hệ/bảo vệ chính |
+|---|---|---|
+| EvidenceType | mghp_loai_minh_chung | Mã loại ổn định qua physical policy revision; requirement trỏ nullable |
+| Context | mghp_ngu_canh_cap_nhat_minh_chung | Root/kỳ/scope/vòng, predecessor, publication+submission gốc; gắn đợt một lần, không chuyển nguồn chốt |
+| Duty | mghp_nghia_vu_minh_chung | Context/type/chủ thể unique; rule snapshot, confirmation được dùng |
+| ContentRevision | mghp_phien_ban_noi_dung_bo_sung | Request+revision unique, reason/deadline/round-at-issue bất biến |
+| ContentItem | mghp_muc_phien_ban_bo_sung | Revision/duty/rule snapshot bất biến |
+| Confirmation | mghp_xac_nhan_minh_chung | Đúng giấy/submission/context/duty; item nullable cho xác nhận giấy cũ hiện tại, aggregate finalized rồi bất biến |
+| ConfirmationBasis | mghp_can_cu_xac_nhan_minh_chung | Composite FK check+document; một loại check/xác nhận; append trước finalized |
+| SealedSource | mghp_nguon_chot_dot | Group unique trong đợt/process/kỳ/scope; payload+hash bất biến |
+| SealedMember | mghp_thanh_phan_nguon_chot | Pin evaluation/context/paper/confirmation và payload+hash cụ thể |
+
+Tái sử dụng `ApplicationEntities` (submission/document/request/item/event), `EvaluationEntities` và file/inbox hiện có. Một response/request, một active request/root vẫn giữ unique hiện hành. Rowversion đọc-only, SQL locks/CAS và trigger bảo vệ history. Mốc đóng xét v2 cùng manifest trong một transaction; các đợt v1 không bị rewrite. Test SQL/HTTPS trên DB EL riêng và launcher `ctsv_dev` đã validate V52; phạm vi và giới hạn tại [plan EL](../../../nghiepvu/09-trien-khai/mghp-evidence-lifecycle-implementation-plan.md).
+
 ## Học bổng HB-REFACTOR-BACKEND — Java30/11/2026
 
 Đổi tên/package Java, **không đổi schema/bảng/cột/FlywayV1–46**. Tên Entity mặc định và JPQL/scan/reflection đã cập nhật đồng bộ. Các tên trong mục lịch sử phía dưới là tên tại slice cũ.

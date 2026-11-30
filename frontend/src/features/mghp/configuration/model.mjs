@@ -2,7 +2,7 @@ export const POLICY_FIELDS='name,rate,scopeCode,effectiveFrom,effectiveUntil,leg
 export const ROUND_FIELDS='code,semesterId,name,description,opensAt,submissionDeadline,reviewDeadline,allowRetroactive,retroactiveMode,midSemesterMode,policyVersions'.split(',');
 export const CRITERION_FIELDS='code,name,assessmentGuidance,required,conditional,applicabilityGuidance,order'.split(',');
 export const GROUP_FIELDS='code,name,minimumRequired,order,documents'.split(',');
-export const DOCUMENT_FIELDS='code,name,type,hardCopyRequired,maxAgeDays,order,certifiedCopyRequired,stampRequired,confirmationContent,confirmingAuthority,reviewGuidance,evidenceSubject'.split(',');
+export const DOCUMENT_FIELDS='code,name,type,hardCopyRequired,maxAgeDays,order,certifiedCopyRequired,stampRequired,confirmationContent,confirmingAuthority,reviewGuidance,evidenceSubject,evidenceTypeId,evidenceRules'.split(',');
 const pick=(value,fields)=>Object.fromEntries(fields.map(k=>[k,value[k]??null]));
 export function policyContent(value){const p=pick(value,POLICY_FIELDS);p.criteria=(value.criteria??[]).map(c=>pick(c,CRITERION_FIELDS));p.documentGroups=(value.documentGroups??[]).map(g=>({...pick(g,GROUP_FIELDS),documents:(g.documents??[]).map(d=>pick(d,DOCUMENT_FIELDS))}));return p;}
 export const PLAN_FIELDS='supplementPlannedStartAt,supplementPlannedEndAt,reviewPlannedStartAt,councilPlannedDate,signingPlannedStartAt,signingPlannedEndAt,publicationPlannedStartAt,publicationPlannedEndAt'.split(',');

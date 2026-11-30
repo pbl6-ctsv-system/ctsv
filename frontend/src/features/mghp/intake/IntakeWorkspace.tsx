@@ -117,7 +117,7 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
  async function select(id:string) {
   const r=await client.request(root+'/'+id);
   const value=await r.json() as Detail;
-  const latest=value.submittedVersions[0];
+  const latest=value.submittedVersions.find(v=>!v.evidenceContextId);
   const declared=latest?await read<Declaration>(client,root+'/'+id+'/phien-ban/'+latest.id):null;
   setDetail(value);setDeclaration(declared);setTag(r.headers.get('ETag'));setHistory(null);setReason('');setPreview(null);
  }
@@ -128,7 +128,8 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
   const window=submissionWindow(fresh.round);
   if(!window.canStart)throw new Error(window.hint);
   if(application&&application.submittedVersions.length){
-   const last=application.submittedVersions[0];
+   const last=application.submittedVersions.find(v=>!v.evidenceContextId);
+   if(!last)throw new Error('Chưa có bản kê khai ban đầu để sử dụng.');
    setPrefill(await read<History>(client,root+'/'+application.id+'/phien-ban/'+last.id));
    setExisting(last.documents);setTarget(application.id);
   }else{setPrefill(null);setExisting([]);setTarget(null);}
@@ -219,12 +220,13 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
       {!student&&tab==='overview'&&<button type="button" className="primary" onClick={()=>document.getElementById('review-pdf-'+detail.id)?.scrollIntoView({block:'start'})}>Kiểm tra & kết luận</button>}
       <button disabled={busy} onClick={()=>void run(()=>select(detail.id))}>Đọc lại hồ sơ</button></div>
     </div>
+    {!!detail.supplementRequests?.some(s=>s.evidenceContextId)&&<section className={styles.contentBlock}><h3>Cập nhật minh chứng sau công bố</h3><p>Các yêu cầu này được xử lý riêng; không thay đổi trạng thái xét duyệt ban đầu.</p>{detail.supplementRequests.filter(s=>s.evidenceContextId).map(s=><p key={s.id}><a href={'/mghp/minh-chung?yeu-cau='+s.id}>{s.reason}</a> · {dateTime(s.deadline)}</p>)}</section>}
     <div className={styles.tabs} aria-label="Nội dung hồ sơ">{[['overview','Tổng quan'],['supplement',student?'Yêu cầu cần trả lời':'Yêu cầu bổ sung'],['history','Lịch sử & minh chứng']].map(([key,title])=>
      <button type="button" key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{title}</button>)}</div>
     {tab==='overview'&&<div className={styles.taskGroup}>
      <DeclarationSummary value={declaration} application={detail} showClaims={student}/>
      {student&&<section className={styles.contentBlock}><h3>Giấy tờ đính kèm</h3><p className={styles.muted}>Minh chứng của bản nộp mới nhất. Các bản trước nằm trong Lịch sử & minh chứng.</p><ul className={styles.list}>
-      {detail.submittedVersions[0]?.documents.map((document,index)=><li className={styles.listItem} key={document.id}><div><strong>{detail.documentRequirements?.find(r=>r.id===document.requirementId)?.name||document.documentNumber||'Minh chứng '+(index+1)}</strong>{document.issuer&&<p>Nơi cấp: {document.issuer}</p>}</div><div className={styles.actions}><button type="button" onClick={()=>setPreview(document)}>Xem PDF {index+1}</button><button type="button" disabled={busy} onClick={()=>void run(()=>download(document.fileId))}>Tải PDF {index+1}</button></div></li>)}
+      {detail.submittedVersions.find(v=>!v.evidenceContextId)?.documents.map((document,index)=><li className={styles.listItem} key={document.id}><div><strong>{detail.documentRequirements?.find(r=>r.id===document.requirementId)?.name||document.documentNumber||'Minh chứng '+(index+1)}</strong>{document.issuer&&<p>Nơi cấp: {document.issuer}</p>}</div><div className={styles.actions}><button type="button" onClick={()=>setPreview(document)}>Xem PDF {index+1}</button><button type="button" disabled={busy} onClick={()=>void run(()=>download(document.fileId))}>Tải PDF {index+1}</button></div></li>)}
      </ul>{preview&&<PdfViewer client={client} fileId={preview.fileId} title={detail.documentRequirements?.find(r=>r.id===preview.requirementId)?.name||'Minh chứng PDF'}/>}</section>}
      <section className={styles.contentBlock}><h3>Trạng thái và thao tác</h3><p><span className={styles.badge}>{applicationStatusLabel(detail,student?'student':'staff')}</span> · {detail.submittedVersions.length} bản nộp</p>
       {!student&&<p>Tiếp nhận: {onlineStatusLabel(detail)} · Bản cứng: {hardCopyStatusLabel(detail)}</p>}
@@ -244,7 +246,7 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
     {tab==='history'&&<div className={styles.taskGroup}><h3>Lịch sử bản nộp</h3>
      <ul className={styles.history}>{detail.submittedVersions.map(v=><li key={v.id}>
       <div className={styles.historyHeader}><button disabled={busy} onClick={()=>void run(async()=>setHistory(await read<History>(client,root+'/'+detail.id+'/phien-ban/'+v.id)))}>Bản nộp {v.revision}</button>
-       <time dateTime={v.submittedAt}>{dateTime(v.submittedAt)}</time></div>
+       {v.evidenceContextId&&<a href={"/mghp/minh-chung?ngu-canh="+v.evidenceContextId}>Cập nhật sau công bố · mở đúng công việc</a>}<time dateTime={v.submittedAt}>{dateTime(v.submittedAt)}</time></div>
       <ul className={styles.documents}>{v.documents.map((d,index)=><li key={d.id}><button disabled={busy} onClick={()=>void run(()=>download(d.fileId))}>Tải PDF {d.documentNumber || 'minh chứng '+(index+1)}</button></li>)}</ul>
      </li>)}</ul>
      {history&&<dl className={styles.details}>{Object.entries(history.claims).map(([field,value])=><div key={field}><dt>{claimLabels[field as keyof typeof claimLabels]??field}</dt><dd>{history.claimDisplayNames?.[field]??value??'—'}</dd></div>)}</dl>}

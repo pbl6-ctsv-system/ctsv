@@ -11,7 +11,9 @@ const PublicationWorkspace=lazy(()=>import('./publication/PublicationWorkspace')
 const OwnResultsWorkspace=lazy(()=>import('./publication/OwnResultsWorkspace').then(m=>({default:m.OwnResultsWorkspace})));
 const ReportsWorkspace=lazy(()=>import('./reports/ReportsWorkspace').then(m=>({default:m.ReportsWorkspace})));
 const PolicyWorkspace=lazy(()=>import('./configuration/policies/PolicyWorkspace').then(m=>({default:m.PolicyWorkspace})));
+const EvidenceWorkspace=lazy(()=>import('./evidence/EvidenceWorkspace').then(m=>({default:m.EvidenceWorkspace})));
 export function ConfigurationPage({client,view}:FeaturePageProps) {
+ if(view==='evidence'||view==='own-evidence')return <Suspense fallback={<p role="status">Đang mở quản lý minh chứng…</p>}><EvidenceWorkspace client={client} own={view==='own-evidence'}/></Suspense>;
  if(view==='policies')return <Suspense fallback={<p role="status">Đang mở chính sách…</p>}><PolicyWorkspace client={client}/></Suspense>;
  if(view==='statistics'||view==='result-reports')return <Suspense fallback={<p role="status">Đang mở báo cáo…</p>}><ReportsWorkspace client={client} leadership={view==='result-reports'}/></Suspense>;
  if(view==='publication')return <Suspense fallback={<p role="status">Đang mở công bố…</p>}><PublicationWorkspace client={client}/></Suspense>;

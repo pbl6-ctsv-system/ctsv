@@ -17,8 +17,9 @@ public final class ReviewSourceAccess {
     private final EvaluationRepository evaluations;
     private final EvaluationService service;
     private final ObjectMapper json;
-    ReviewSourceAccess(IntakeRepository r,EvaluationRepository evaluations,EvaluationService service,ObjectMapper json) {
-        this.r=r;this.evaluations=evaluations;this.service=service;this.json=json;
+    private final EvidenceSourceManifest manifests;
+    ReviewSourceAccess(IntakeRepository r,EvaluationRepository evaluations,EvaluationService service,ObjectMapper json,EvidenceSourceManifest manifests) {
+        this.r=r;this.evaluations=evaluations;this.service=service;this.json=json;this.manifests=manifests;
     }
     /** Intake handoff is independent of hard-copy assessment: do not require XET to finish online review. */
     public Snapshot readIntake(long roundId) {
@@ -27,7 +28,7 @@ public final class ReviewSourceAccess {
         var heads=r.rows("""
             SELECT h.id,h.trang_thai status,CONVERT(varchar(18),h.phien_ban_ky_thuat,1) fence,v.id submissionId
             FROM dbo.mghp_ho_so h OUTER APPLY(SELECT TOP(1) s.id FROM dbo.mghp_phien_ban_ho_so s
-             WHERE s.ho_so_id=h.id AND COALESCE(s.dot_tiep_nhan_id,h.dot_xet_id)=? ORDER BY s.lan_sua_doi DESC,s.id DESC) v
+             WHERE s.ho_so_id=h.id AND s.ngu_canh_minh_chung_id IS NULL AND COALESCE(s.dot_tiep_nhan_id,h.dot_xet_id)=? ORDER BY s.lan_sua_doi DESC,s.id DESC) v
             WHERE h.dot_xet_id=? OR v.id IS NOT NULL ORDER BY h.id
             """,roundId,roundId);
         facts.add(heads);
@@ -40,7 +41,7 @@ public final class ReviewSourceAccess {
         var supplements=r.rows("""
             SELECT y.id,y.ho_so_id root,y.trang_thai status,y.han_xu_ly deadline
             FROM dbo.mghp_yeu_cau_bo_sung y JOIN dbo.mghp_ho_so h ON h.id=y.ho_so_id
-            WHERE COALESCE(y.dot_tiep_nhan_id,h.dot_xet_id)=? ORDER BY y.id
+            WHERE y.ngu_canh_minh_chung_id IS NULL AND COALESCE(y.dot_tiep_nhan_id,h.dot_xet_id)=? ORDER BY y.id
             """,roundId);
         facts.add(supplements);
         for(var s:supplements) {
@@ -52,6 +53,21 @@ public final class ReviewSourceAccess {
         return snapshot(facts,eligible,excluded,blockers);
     }
     public Snapshot read(long roundId) {
+        var round=r.row("SELECT thoi_diem_dong_xet closedAt,giao_thuc_nguon protocol FROM dbo.mghp_dot_xet WHERE id=?",roundId);
+        if(round.get("closedAt")!=null&&Integer.valueOf(2).equals(round.get("protocol")))return manifests.frozen(roundId);
+        var legacy=readLegacy(roundId);
+        return round.get("closedAt")!=null?legacy:manifests.prepare(roundId,legacy).snapshot();
+    }
+    public record Seal(int protocol,String sha256,String payload){}
+    public Seal seal(long roundId,String expected,long actor,java.time.Instant at){
+        var round=r.row("SELECT thoi_diem_dong_xet closedAt FROM dbo.mghp_dot_xet WHERE id=?",roundId);
+        if(round.get("closedAt")!=null)throw IntakeProblem.conflict("EVIDENCE_SOURCE_CONFLICT");
+        var prepared=manifests.prepare(roundId,readLegacy(roundId));
+        if(!prepared.hash().equals(expected)||!prepared.snapshot().blockers().isEmpty())throw IntakeProblem.conflict("EVIDENCE_SOURCE_CONFLICT");
+        return new Seal(2,prepared.hash(),manifests.persist(roundId,prepared,actor,at));
+    }
+    List<DecisionRules.Source> decisionSources(long roundId){return manifests.decisionSources(roundId);}
+    private Snapshot readLegacy(long roundId) {
         evaluations.flush();
         var facts=new ArrayList<Object>();var blockers=new ArrayList<Blocker>();int eligible=0,excluded=0;
         var emptyRoots=r.rows("SELECT h.id,h.trang_thai state FROM dbo.mghp_ho_so h WHERE h.dot_xet_id=? AND NOT EXISTS(SELECT 1 FROM dbo.mghp_phien_ban_ho_so v WHERE v.ho_so_id=h.id) ORDER BY h.id",roundId);
@@ -59,8 +75,8 @@ public final class ReviewSourceAccess {
         for(var root:emptyRoots)if(!"withdrawn".equals(root.get("state")))blockers.add(new Blocker(root.get("id").toString(),null,"MISSING_SUBMISSION"));
         var heads=r.rows("""
             SELECT v.id,h.id root FROM dbo.mghp_phien_ban_ho_so v JOIN dbo.mghp_ho_so h ON h.id=v.ho_so_id
-            WHERE COALESCE(v.dot_tiep_nhan_id,h.dot_xet_id)=? AND NOT EXISTS(
-                SELECT 1 FROM dbo.mghp_phien_ban_ho_so n WHERE n.ho_so_id=v.ho_so_id
+            WHERE v.ngu_canh_minh_chung_id IS NULL AND COALESCE(v.dot_tiep_nhan_id,h.dot_xet_id)=? AND NOT EXISTS(
+                SELECT 1 FROM dbo.mghp_phien_ban_ho_so n WHERE n.ho_so_id=v.ho_so_id AND n.ngu_canh_minh_chung_id IS NULL
                 AND COALESCE(n.quyen_huong_cap_nhat_id,0)=COALESCE(v.quyen_huong_cap_nhat_id,0)
                 AND COALESCE(n.dot_tiep_nhan_id,h.dot_xet_id)=? AND n.id>v.id)
             ORDER BY h.id,v.id
@@ -107,7 +123,7 @@ public final class ReviewSourceAccess {
         var supplements=r.rows("""
             SELECT y.id,y.ho_so_id root,y.trang_thai status,y.han_xu_ly deadline
             FROM dbo.mghp_yeu_cau_bo_sung y JOIN dbo.mghp_ho_so h ON h.id=y.ho_so_id
-            WHERE COALESCE(y.dot_tiep_nhan_id,h.dot_xet_id)=? ORDER BY y.id
+            WHERE y.ngu_canh_minh_chung_id IS NULL AND COALESCE(y.dot_tiep_nhan_id,h.dot_xet_id)=? ORDER BY y.id
             """,roundId);
         facts.add(supplements);
         for(var s:supplements) {

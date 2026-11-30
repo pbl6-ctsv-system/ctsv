@@ -9,6 +9,13 @@ class PolicyRulesTest {
   n.put("name","SYNTHETIC M2");n.put("rate","1.000000000");n.put("scopeCode","hoc_phi_chuong_trinh_chinh");n.putArray("criteria");n.putArray("documentGroups");return n;
  }
  @Test void draftMayLackConfirmationEvidence(){assertThatCode(()->PolicyRules.validate(draft())).doesNotThrowAnyException();}
+ @Test void evidenceRulesAreIndependentVersionedDocumentSettings(){
+  var n=readyM6();var d=(ObjectNode)n.path("documentGroups").get(0).path("documents").get(0);
+  d.putNull("evidenceTypeId");var rule=d.putObject("evidenceRules");
+  for(var k:java.util.List.of("initialRequired","eachSemester","eachAcademicYear","trackActualExpiry","onConditionChange","allowManual","requireFullPeriod"))rule.put(k,true);
+  assertThatCode(()->PolicyRules.validate(n)).doesNotThrowAnyException();
+  rule.put("trackActualExpiry","yes");assertThatThrownBy(()->PolicyRules.validate(n)).hasMessage("VALIDATION_ERROR");
+ }
  @ParameterizedTest @ValueSource(strings={"70","-0.1","1.0000000001","1e0","NaN"})void POL_N01_rejectInvalidRates(String rate){var n=draft();n.put("rate",rate);assertThatThrownBy(()->PolicyRules.validate(n)).hasMessage("VALIDATION_ERROR");}
  @Test void rejectMissingNullableFieldAndUnknownProperty(){var n=draft();n.remove("effectiveUntil");assertThatThrownBy(()->PolicyRules.validate(n)).hasMessage("VALIDATION_ERROR");var b=draft();b.put("status","locked");assertThatThrownBy(()->PolicyRules.validate(b)).hasMessage("VALIDATION_ERROR");}
  @Test void POL_N03_incompleteDraftCannotBeConfirmed(){assertThatThrownBy(()->PolicyRules.confirm(draft(),"M2")).hasMessage("POLICY_NOT_READY");}

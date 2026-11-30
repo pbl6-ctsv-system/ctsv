@@ -72,6 +72,7 @@ class InboxService {
             && n.objectId.matches("[1-9][0-9]*")?"/mghp/ho-so?bo-sung="+n.objectId:null;
         String applicationAction="mghp_ho_so".equals(n.objectType)&&n.objectId!=null&&n.objectId.matches("[1-9][0-9]*")?"/mghp/ho-so?ho-so="+n.objectId:null;
         String action=applicationAction!=null&&(applicationAction.equals(n.actionUrl)||"/mghp".equals(n.actionUrl))?applicationAction:supplementAction!=null&&supplementAction.equals(n.actionUrl)?supplementAction:null;
+        if(action==null&&"mghp_yeu_cau_bo_sung".equals(n.objectType)&&n.objectId!=null&&n.objectId.matches("[1-9][0-9]*")&&n.actionUrl!=null&&n.actionUrl.matches("/mghp/minh-chung\\?yeu-cau="+n.objectId+"&phien-ban=[1-9][0-9]*"))action=n.actionUrl;
         String signingAction="yeu_cau_ky".equals(n.objectType)&&n.objectId!=null&&n.objectId.matches("[1-9][0-9]*")?"/mghp/ky-so?yeu-cau="+n.objectId:null;
         if(action==null&&signingAction!=null&&signingAction.equals(n.actionUrl))action=signingAction;
         if(action==null&&"mghp_cong_bo".equals(n.objectType)&&"/mghp/ket-qua-cua-toi".equals(n.actionUrl))action=n.actionUrl;

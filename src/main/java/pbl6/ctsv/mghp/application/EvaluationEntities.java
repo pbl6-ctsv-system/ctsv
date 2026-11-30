@@ -9,6 +9,7 @@ final class EvaluationEntities {
  private EvaluationEntities(){}
  @Entity(name="P08Evaluation") @Table(name="mghp_danh_gia_dieu_kien",schema="dbo")
  static class Evaluation extends Row {
+  @Column(name="ngu_canh_minh_chung_id") Long evidenceContextId;
   @Column(name="sinh_vien_id",nullable=false) Long studentId;
   @Column(name="qua_trinh_hoc_id",nullable=false) Long processId;
   @Column(name="hoc_ky_ap_dung_id",nullable=false) Long semesterId;
@@ -49,6 +50,7 @@ final class EvaluationEntities {
  }
  @Entity(name="P08Evidence") @Table(name="mghp_can_cu_danh_gia",schema="dbo")
  static class Evidence extends Row {
+  @Column(name="xac_nhan_minh_chung_id") Long evidenceConfirmationId;
   @Column(name="danh_gia_dieu_kien_id",nullable=false) Long evaluationId;
   @Column(name="giay_to_ho_so_id",nullable=false) Long documentId;
   @Column(name="ket_qua_tieu_chi_id") Long criterionResultId;
