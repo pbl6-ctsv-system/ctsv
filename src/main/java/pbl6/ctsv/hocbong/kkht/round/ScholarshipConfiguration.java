@@ -56,8 +56,8 @@ class ScholarshipConfiguration {
 
     @Bean
     ScopeService scholarshipScopeService(RoundRepository repository,RoundService rounds,ScholarshipScopeSource source,
-            CompletedAssessmentLookup completed,List<RoundScopeUsage> usages,ObjectMapper json) {
-        return new ScopeService(repository,rounds,source,completed,usages,json,Clock.systemUTC());
+            CompletedAssessmentLookup completed,pbl6.ctsv.hocbong.api.RulePolicyAccess policy,List<RoundInputGuard> guards,ObjectMapper json) {
+        return new ScopeService(repository,rounds,source,completed,policy,guards,json,Clock.systemUTC());
     }
 
     @Bean

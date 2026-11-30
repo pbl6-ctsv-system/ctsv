@@ -57,7 +57,7 @@ class ScopeV2SqlIT {
             assertScopeApi(f,0,before.etag());
             RoundRules.match(before.etag(),before.etag());byte[] tag=repo.lockRound(f.round());
             var next=scopes.appendV3(f.round(),1,scopes.resolveV3(f.term(),catalog.catalogRevision(),all,f.period()),f.actor(),OffsetDateTime.now(ZoneOffset.UTC));
-            repo.changeScope(f.round(),tag,next.getId());
+            repo.changeInputs(f.round(),tag,next.getId(),f.rule(),false,"KHONG_LOC",1);
             var saved=scopes.scope(f.round());
             assertThat(saved.roundEtag()).isEqualTo(rounds.detail(f.round()).etag()).isNotEqualTo(before.etag());
             assertThat(saved.scope().formatVersion()).isEqualTo(3);
@@ -93,7 +93,7 @@ class ScopeV2SqlIT {
             repo.serializeWrites();byte[] tag=repo.lockRound(f.round());
             var rev=scopes.catalog(f.term(),null,null,null,new int[]{0,20}).catalogRevision();
             var scope=scopes.appendV3(f.round(),1,scopes.resolveV3(f.term(),rev,all,f.period()),f.actor(),OffsetDateTime.now(ZoneOffset.UTC));
-            repo.changeScope(f.round(),tag,scope.getId());
+            repo.changeInputs(f.round(),tag,scope.getId(),f.rule(),false,"KHONG_LOC",1);
             var audit=new ScholarshipAudit();audit.setUserId(f.actor().userId());audit.setRoleId(-1L);audit.setAction("synthetic.fault");
             audit.setObjectType("kkht_dot_xet");audit.setObjectId(f.round());audit.setScope("semester:"+f.period());
             audit.setAfterData("{}");audit.setCorrelationId(UUID.randomUUID());audit.setOccurredAt(OffsetDateTime.now(ZoneOffset.UTC));repo.persistAudit(audit);
@@ -117,7 +117,7 @@ class ScopeV2SqlIT {
             assertThat(json.valueToTree(before).at("/scope/groups/0").has("nationalMajorId")).isFalse();
             var rev=scopes.catalog(f.term(),null,null,null,new int[]{0,20}).catalogRevision();
             var next=scopes.appendV3(f.round(),2,scopes.resolveV3(f.term(),rev,all,f.period()),f.actor(),OffsetDateTime.now(ZoneOffset.UTC));
-            repo.changeScope(f.round(),repo.lockRound(f.round()),next.getId());
+            repo.changeInputs(f.round(),repo.lockRound(f.round()),next.getId(),f.rule(),false,"KHONG_LOC",1);
             assertThat(scopes.scope(f.round()).scope().formatVersion()).isEqualTo(3);
             assertThat(repo.scope(scope).getFormatVersion()).isEqualTo((byte)1);
             assertThat(repo.scopeGroups(scope).getFirst().getMajorId()).isEqualTo(legacyMajor);
@@ -129,7 +129,7 @@ class ScopeV2SqlIT {
             var rev=scopes.catalog(f.term(),null,null,null,new int[]{0,20}).catalogRevision();
             var next=scopes.appendV3(f.round(),1,scopes.resolveV3(f.term(),rev,all,f.period()),f.actor(),OffsetDateTime.now(ZoneOffset.UTC));
             jdbc.update("UPDATE dbo.kkht_dot_xet SET ten_dot=ten_dot+N' changed' WHERE id=?",f.round());em.clear();
-            assertThatThrownBy(()->repo.changeScope(f.round(),stale,next.getId())).isInstanceOfSatisfying(RoundFailure.class,e->assertThat(e.status).isEqualTo(412));
+            assertThatThrownBy(()->repo.changeInputs(f.round(),stale,next.getId(),f.rule(),false,"KHONG_LOC",1)).isInstanceOfSatisfying(RoundFailure.class,e->assertThat(e.status).isEqualTo(412));
             assertThat(repo.round(f.round()).getCurrentScopeId()).isNull();
         });
     }
@@ -211,10 +211,11 @@ class ScopeV2SqlIT {
         var root=new ScholarshipRound();root.setSemesterId(semester.getId());root.setSourceMappingId(mapping.getId());root.setNumber(1);root.setName(p);root.setStatus("draft");root.setCreatedBy(user);
         UUID key=UUID.randomUUID();byte[] hash=ScopeRules.intentHash(new ScopeRules.Create(term,"A".repeat(43),new ScopeRules.Selection("all",List.of())));
         root.setCreationRequestId(key);root.setCreationHash(hash);repo.persist(root);
-        return new Fixture(p,term,major,p1,p2,root.getId(),semester.getId(),new RoundAccess.Actor(user,null,role),key,hash);
+        long rule=pbl6.ctsv.hocbong.kkht.configuration.rules.RuleSqlFixtures.bootstrap(jdbc);
+        return new Fixture(p,term,major,p1,p2,root.getId(),semester.getId(),new RoundAccess.Actor(user,null,role),key,hash,rule);
     }
     private long insert(String sql,Object...args) {return jdbc.queryForObject(sql,Long.class,args);}
     private long count(String sql,Object...args) {return jdbc.queryForObject(sql,Long.class,args);}
     private void assertCode(Runnable work,String code) {assertThatThrownBy(work::run).isInstanceOfSatisfying(RoundFailure.class,e->assertThat(e.code).isEqualTo(code));}
-    private record Fixture(String prefix,long term,long major,long p1,long p2,long round,long period,RoundAccess.Actor actor,UUID key,byte[] hash) {}
+    private record Fixture(String prefix,long term,long major,long p1,long p2,long round,long period,RoundAccess.Actor actor,UUID key,byte[] hash,long rule) {}
 }

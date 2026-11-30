@@ -18,6 +18,10 @@ public class RuleVersion {
     @Id @GeneratedValue(strategy=GenerationType.IDENTITY) @Column(name="id",nullable=false)
     private Long id;
     @Column(name="phien_ban",nullable=false) private Integer number;
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    @Column(name="dinh_dang_quy_tac",nullable=false,columnDefinition="tinyint") private Byte formatVersion=1;
+    @Nationalized @Column(name="so_quyet_dinh",length=128) private String decisionNumber;
+    @Column(name="ke_thua_tu_id") private Long parentVersionId;
     @Nationalized @Column(name="can_cu",nullable=false,length=4000) private String legalBasis;
     @JdbcType(SqlServerLocalDateJdbcType.class) @Column(name="hieu_luc_tu",nullable=false) private LocalDate effectiveFrom;
     @JdbcType(SqlServerLocalDateJdbcType.class) @Column(name="hieu_luc_den") private LocalDate effectiveTo;
@@ -25,9 +29,9 @@ public class RuleVersion {
     @Nationalized @Column(name="muc_abc_json",nullable=false,columnDefinition="nvarchar(max)") private String levelsJson;
     @Nationalized @Column(name="thu_tu_uu_tien_json",nullable=false,columnDefinition="nvarchar(max)") private String priorityJson;
     @Nationalized @Column(name="can_cu_hoc_phi_json",nullable=false,columnDefinition="nvarchar(max)") private String tuitionJson;
-    @Nationalized @Column(name="quy_tac_bang_diem_json",nullable=false,columnDefinition="nvarchar(max)") private String tieJson;
-    @Column(name="ty_le_suat_cuoi",nullable=false,precision=19,scale=10) private BigDecimal lastSlotRatio;
-    @Nationalized @Column(name="cach_cap_suat_cuoi",nullable=false,length=32) private String lastSlotMode;
+    @Nationalized @Column(name="quy_tac_bang_diem_json",columnDefinition="nvarchar(max)") private String tieJson;
+    @Column(name="ty_le_suat_cuoi",precision=19,scale=10) private BigDecimal lastSlotRatio;
+    @Nationalized @Column(name="cach_cap_suat_cuoi",length=32) private String lastSlotMode;
     @Nationalized @Column(name="trang_thai",nullable=false,length=32) private String status;
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
     @Column(name="da_su_dung_luc",insertable=false,updatable=false,columnDefinition="datetimeoffset(7)") private OffsetDateTime usedAt;
@@ -36,6 +40,9 @@ public class RuleVersion {
 
     public Long getId(){return id;}
     public Integer getNumber(){return number;} public void setNumber(Integer v){number=v;}
+    public Byte getFormatVersion(){return formatVersion;} public void setFormatVersion(Byte v){formatVersion=v;}
+    public String getDecisionNumber(){return decisionNumber;} public void setDecisionNumber(String v){decisionNumber=v;}
+    public Long getParentVersionId(){return parentVersionId;} public void setParentVersionId(Long v){parentVersionId=v;}
     public String getLegalBasis(){return legalBasis;} public void setLegalBasis(String v){legalBasis=v;}
     public LocalDate getEffectiveFrom(){return effectiveFrom;} public void setEffectiveFrom(LocalDate v){effectiveFrom=v;}
     public LocalDate getEffectiveTo(){return effectiveTo;} public void setEffectiveTo(LocalDate v){effectiveTo=v;}

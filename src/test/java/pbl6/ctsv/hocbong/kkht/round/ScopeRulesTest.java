@@ -105,4 +105,15 @@ class ScopeRulesTest {
     }
     String body(String mode,String groups) {return "{\"sourceSemesterId\":\"21\",\"catalogRevision\":\""+revision+"\",\"scope\":{\"mode\":\""+mode+"\",\"groups\":"+groups+"}}";}
     void invalid(String body) {assertThatThrownBy(()->ScopeRules.create(json.readTree(body))).isInstanceOf(RoundFailure.class);}
+    private com.fasterxml.jackson.databind.node.ObjectNode configured(){
+        var n=json.createObjectNode().put("sourceSemesterId","9007199254740993").put("catalogRevision",revision).put("ruleVersionId","501").put("applyGraduationEligibility",false).put("programTypeFilter","KHONG_LOC");n.putObject("scope").put("mode","all");return n;
+    }
+    @Test void fullCommandKeepsExplicitChoicesAndBigintIds(){var c=ScopeRules.createV3(configured());assertThat(c.sourceSemesterId()).isEqualTo(9007199254740993L);assertThat(c.ruleVersionId()).isEqualTo(501);assertThat(c.applyGraduationEligibility()).isFalse();assertThat(c.programTypeFilter()).isEqualTo("KHONG_LOC");}
+    @ParameterizedTest @ValueSource(strings={"sourceSemesterId","catalogRevision","scope","ruleVersionId","applyGraduationEligibility","programTypeFilter"})
+    void missingChoiceOrInputNeverGetsAnImplicitDefault(String key){var n=configured();n.remove(key);assertThatThrownBy(()->ScopeRules.createV3(n)).isInstanceOfSatisfying(RoundFailure.class,e->assertThat(e.field).isEqualTo(key));}
+    @ParameterizedTest @ValueSource(strings={"bool-string","filter-case","rule-number","counter","source-on-put"})
+    void fullCommandRejectsForgedOrMistypedInputs(String fault){var n=configured();switch(fault){
+        case "bool-string"->n.put("applyGraduationEligibility","false");case "filter-case"->n.put("programTypeFilter","cn");case "rule-number"->n.put("ruleVersionId",501);case "counter"->n.put("inputRevision",1);
+        case "source-on-put"->{assertThatThrownBy(()->ScopeRules.updateV3(n)).isInstanceOf(RoundFailure.class);return;}
+    }assertThatThrownBy(()->ScopeRules.createV3(n)).isInstanceOf(RoundFailure.class);}
 }

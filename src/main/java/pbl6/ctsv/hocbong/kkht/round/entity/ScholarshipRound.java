@@ -50,6 +50,9 @@ public class ScholarshipRound {
 
     @Column(name = "quy_tac_id")
     private Long ruleVersionId;
+    @Column(name="ap_dung_dieu_kien_tot_nghiep") private Boolean applyGraduationEligibility;
+    @Nationalized @Column(name="loc_loai_ctdt",length=16) private String programTypeFilter;
+    @Column(name="phien_ban_dau_vao",nullable=false) private Integer inputRevision=0;
 
     @Nationalized
     @Column(name = "trang_thai", nullable = false, length = 32)
@@ -91,6 +94,9 @@ public class ScholarshipRound {
     public void setTuitionSnapshotAt(OffsetDateTime tuitionSnapshotAt) { this.tuitionSnapshotAt = tuitionSnapshotAt; }
     public Long getRuleVersionId() { return ruleVersionId; }
     public void setRuleVersionId(Long ruleVersionId) { this.ruleVersionId = ruleVersionId; }
+    public Boolean getApplyGraduationEligibility(){return applyGraduationEligibility;} public void setApplyGraduationEligibility(Boolean v){applyGraduationEligibility=v;}
+    public String getProgramTypeFilter(){return programTypeFilter;} public void setProgramTypeFilter(String v){programTypeFilter=v;}
+    public Integer getInputRevision(){return inputRevision;} public void setInputRevision(Integer v){inputRevision=v;}
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public Long getCreatedBy() { return createdBy; }

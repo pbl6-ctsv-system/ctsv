@@ -102,6 +102,11 @@ class RoundMvcTest {
                 .addFilter(cors.getFilter(), BASE + "/*")
                 .build();
     }
+    @Test void HB04_016_acceptsCompleteProgrammeRuleAndOptionsCommand() throws Exception {
+        when(scopes.createV3(any(),eq(KEY),any())).thenReturn(new ScopeDtos.Created(view(1,"SYN-HB",TAG),false));
+        String payload=CREATE.substring(0,CREATE.length()-1)+",\"ruleVersionId\":\"501\",\"applyGraduationEligibility\":false,\"programTypeFilter\":\"KHONG_LOC\"}";
+        mvc.perform(jsonPost(payload)).andExpect(status().isCreated());
+    }
 
     @Test
     void groupsRequiresBearer() throws Exception {
@@ -375,7 +380,8 @@ class RoundMvcTest {
                         {"id":"1001","sourceSemesterId":"21","number":1,"name":"SYN-HB","status":"draft",
                           "createdBy":"301","semester":{"id":"501","academicYear":"2026-2027","semesterOrder":1,
                           "startDate":"2026-09-01","endDate":"2027-01-15","status":"draft"},
-                          "opensAt":null,"closedAt":null,"tuitionSnapshotAt":null,"ruleVersionId":null}
+                          "opensAt":null,"closedAt":null,"tuitionSnapshotAt":null,"ruleVersionId":null,
+                          "applyGraduationEligibility":null,"programTypeFilter":null,"inputRevision":0}
                         """, JsonCompareMode.STRICT));
 
         var ordered = inOrder(auth, manager, identities, roles, scopes);
@@ -547,10 +553,11 @@ class RoundMvcTest {
             .thenThrow(new FoundationAccess.Failure(503,"SCOPE_SOURCE_UNAVAILABLE","sourceSemesterId"));
         problem(mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon").param("sourceSemesterId","21"))),503,"SCOPE_SOURCE_UNAVAILABLE");
     }
-    @Test void partialV04CommandsCannotReachTheTransitionalWriter() throws Exception {
+    @Test void partialConfigurationCannotReachTheNewWriter() throws Exception {
         String body="{\"sourceSemesterId\":\"21\",\"catalogRevision\":\""+REVISION+"\",\"scope\":{\"mode\":\"all\"},"
-            +"\"ruleVersionId\":\"501\",\"applyGraduationEligibility\":false,\"programTypeFilter\":\"KHONG_LOC\"}";
-        problem(mvc.perform(bearer(post(ROUNDS)).header("Idempotency-Key",KEY).contentType(MediaType.APPLICATION_JSON).content(body)),400,"VALIDATION_ERROR");
+            +"\"ruleVersionId\":\"501\",\"applyGraduationEligibility\":false}";
+        problem(mvc.perform(bearer(post(ROUNDS)).header("Idempotency-Key",KEY).contentType(MediaType.APPLICATION_JSON).content(body)),400,"VALIDATION_ERROR")
+            .andExpect(jsonPath("$.errors[0].field").value("programTypeFilter"));
         verifyNoInteractions(scopes);
     }
     @Test void uncommittedLegacyKeyRequiresTheNewContractWithoutASuccessResponse() throws Exception {

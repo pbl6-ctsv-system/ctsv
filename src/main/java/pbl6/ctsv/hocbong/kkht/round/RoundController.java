@@ -98,8 +98,8 @@ class RoundController {
     ResponseEntity<RoundDtos.RoundDetail> create(HttpServletRequest request) {
         var result = access.execute(RoundHttp.principal(request, auth), true, actor -> {
             RoundHttp.ifMatch(request);
-            var command=ScopeRules.create(http.body(request));
-            return scopes.create(command,RoundHttp.requestId(request),actor);
+            var body=http.body(request);var key=RoundHttp.requestId(request);
+            return ScopeRules.hasConfiguration(body)?scopes.createV3(ScopeRules.createV3(body),key,actor):scopes.create(ScopeRules.create(body),key,actor);
         });
         var view=result.view();
         return response(result.replayed()?HttpStatus.OK:HttpStatus.CREATED)
@@ -125,7 +125,8 @@ class RoundController {
         var view = access.execute(RoundHttp.principal(request, auth), true, actor -> {
             long id = RoundRules.id("idDotXet", idDotXet);
             String ifMatch = RoundHttp.ifMatch(request);
-            return scopes.update(id, ScopeRules.update(http.body(request)), ifMatch, actor);
+            var body=http.body(request);
+            return ScopeRules.hasConfiguration(body)?scopes.updateV3(id,ScopeRules.updateV3(body),ifMatch,actor):scopes.update(id, ScopeRules.update(body), ifMatch, actor);
         });
         return response(HttpStatus.OK).eTag(view.etag()).body(view.body());
     }

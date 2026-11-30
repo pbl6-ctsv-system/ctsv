@@ -106,6 +106,13 @@ class RoundRepository {
         if(changed!=1) throw new RoundFailure(412,"VERSION_CONFLICT");
         em.clear();
     }
+    void changeInputs(long id,byte[] version,long scope,long rule,boolean graduation,String type,int revision){
+        em.flush();int changed=jdbc.update("""
+            UPDATE dbo.kkht_dot_xet SET pham_vi_hien_tai_id=?,quy_tac_id=?,ap_dung_dieu_kien_tot_nghiep=?,loc_loai_ctdt=?,phien_ban_dau_vao=?
+            WHERE id=? AND phien_ban_ky_thuat=?
+            """,scope,rule,graduation,type,revision,id,version);
+        if(changed!=1)throw new RoundFailure(412,"VERSION_CONFLICT");em.clear();
+    }
     RoundDtos.Page<RoundDtos.RoundSummary> list(Long semester,Integer number,int[] page) {
         String from="from ScholarshipRound r, ScholarshipSemester s, SourceSemesterMapping m where r.semesterId=s.id and r.sourceMappingId=m.id";
         Map<String,Object> parameters=new HashMap<>();

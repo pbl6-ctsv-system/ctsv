@@ -16,7 +16,12 @@ final class RoundDtos {
         boolean selectable,String unavailableReason) {}
     record SemesterDto(String id,String academicYear,int semesterOrder,String startDate,String endDate,String status) {}
     record RoundDetail(String id,String sourceSemesterId,int number,String name,String status,String createdBy,
-        SemesterDto semester,String opensAt,String closedAt,String tuitionSnapshotAt,String ruleVersionId) {}
+        SemesterDto semester,String opensAt,String closedAt,String tuitionSnapshotAt,String ruleVersionId,
+        Boolean applyGraduationEligibility,String programTypeFilter,int inputRevision) {
+        RoundDetail(String id,String sourceSemesterId,int number,String name,String status,String createdBy,SemesterDto semester,String opensAt,String closedAt,String tuitionSnapshotAt,String ruleVersionId){
+            this(id,sourceSemesterId,number,name,status,createdBy,semester,opensAt,closedAt,tuitionSnapshotAt,ruleVersionId,null,null,0);
+        }
+    }
     record RoundSummary(String id,String sourceSemesterId,String semesterId,String academicYear,int semesterOrder,
         int number,String name,String status) {}
     record View(RoundDetail body,String etag) {}

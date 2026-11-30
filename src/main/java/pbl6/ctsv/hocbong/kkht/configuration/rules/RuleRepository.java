@@ -38,6 +38,12 @@ class RuleRepository {
         return em.createQuery("from RuleVersion order by number desc",RuleVersion.class).setFirstResult(Math.multiplyExact(page,size)).setMaxResults(size).getResultList();
     }
     long count(){return em.createQuery("select count(r) from RuleVersion r",Long.class).getSingleResult();}
+    List<RuleVersion> list(int format,int page,int size) {
+        return em.createQuery("from RuleVersion where formatVersion=:format order by number desc",RuleVersion.class)
+            .setParameter("format",(byte)format).setFirstResult(Math.multiplyExact(page,size)).setMaxResults(size).getResultList();
+    }
+    long count(int format){return em.createQuery("select count(r) from RuleVersion r where formatVersion=:format",Long.class).setParameter("format",(byte)format).getSingleResult();}
+    boolean hasChildren(long id){return em.createQuery("select count(r) from RuleVersion r where parentVersionId=:id",Long.class).setParameter("id",id).getSingleResult()>0;}
     void save(RuleVersion value){if(value.getId()==null)em.persist(value);em.flush();em.refresh(value);}
     void audit(ScholarshipAudit value){em.persist(value);em.flush();}
 }

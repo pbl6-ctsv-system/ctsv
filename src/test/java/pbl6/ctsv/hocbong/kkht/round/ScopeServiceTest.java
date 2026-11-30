@@ -17,8 +17,10 @@ class ScopeServiceTest {
     final RoundService rounds=mock(RoundService.class);
     final ScholarshipScopeSource source=mock(ScholarshipScopeSource.class);
     final CompletedAssessmentLookup completed=mock(CompletedAssessmentLookup.class);
+    final pbl6.ctsv.hocbong.api.RulePolicyAccess policy=mock(pbl6.ctsv.hocbong.api.RulePolicyAccess.class);
+    final RoundInputGuard inputGuard=mock(RoundInputGuard.class);
     final ObjectMapper json=new ObjectMapper();
-    final ScopeService service=new ScopeService(repo,rounds,source,completed,List.of(),json,Clock.systemUTC());
+    final ScopeService service=new ScopeService(repo,rounds,source,completed,policy,List.of(inputGuard),json,Clock.systemUTC());
     final RoundAccess.Actor actor=new RoundAccess.Actor(301,null,401L);
     final UUID key=UUID.fromString("a1234567-1234-4234-8234-123456789012");
     final String revision="A".repeat(43),membership="B".repeat(42)+"A";
@@ -132,6 +134,29 @@ class ScopeServiceTest {
         var proof=new CompletedAssessmentLookup.Proof(1,2,3,4,OffsetDateTime.now());assertThat(proof.matches(1,3,4)).isTrue();
         assertThat(proof.matches(1,3,0)).isFalse();assertThat(proof.matches(1,3,5)).isFalse();assertThat(proof.matches(9,3,4)).isFalse();
         var production=new ScholarshipConfiguration().scholarshipCompletedAssessments();assertThat(production.latestCompleted(1)).isEmpty();assertThat(production.assessedGroups(1)).isEmpty();
+    }
+    private ScopeRules.UpdateV3 currentInputs(int counter){
+        var resolved=service.resolveV3(21,rev(),all,88L);var s=service.appendV3(1001,1,resolved,actor,OffsetDateTime.now(ZoneOffset.UTC));
+        var r=root();r.setInputRevision(counter);r.setCurrentScopeId(s.getId());r.setRuleVersionId(77L);r.setApplyGraduationEligibility(false);r.setProgramTypeFilter("KHONG_LOC");when(repo.round(1001)).thenReturn(r);
+        var body=new RoundDtos.RoundDetail("1001","21",1,"SYN","draft","301",view(1001,"\"tag\"").body().semester(),null,null,null,"77",false,"KHONG_LOC",counter);
+        when(rounds.detail(1001)).thenReturn(new RoundDtos.View(body,"\"tag\""));
+        clearInvocations(repo,policy,inputGuard,source);
+        return new ScopeRules.UpdateV3(resolved.catalogRevision(),all,77,false,"KHONG_LOC");
+    }
+    @Test void inputCounterExhaustionRejectsChangeButAllowsCanonicalNoop(){
+        var c=currentInputs(Integer.MAX_VALUE);assertThat(service.updateV3(1001,c,"\"tag\"",actor).body().inputRevision()).isEqualTo(Integer.MAX_VALUE);
+        failure(()->service.updateV3(1001,new ScopeRules.UpdateV3(c.catalogRevision(),c.scope(),77,true,"CN"),"\"tag\"",actor),"ROUND_INPUT_REVISION_EXHAUSTED");
+        verify(repo,never()).changeInputs(anyLong(),any(),anyLong(),anyLong(),anyBoolean(),anyString(),anyInt());verify(repo,never()).persistAudit(any());
+    }
+    @Test void realInProgressGuardAndStaleTagPrecedeSourceOrMutation(){
+        var c=currentInputs(1);failure(()->service.updateV3(1001,c,"\"stale\"",actor),"VERSION_CONFLICT");verifyNoInteractions(source);
+        doThrow(new RoundFailure(409,"ROUND_INPUT_IN_PROGRESS")).when(inputGuard).requireEditable(1001);
+        failure(()->service.updateV3(1001,c,"\"tag\"",actor),"ROUND_INPUT_IN_PROGRESS");verifyNoInteractions(source);verify(repo,never()).persist(any());
+    }
+    @Test void fullReplayUsesAllChoicesAndSkipsCurrentSourceAndPolicySelection(){
+        var c=new ScopeRules.CreateV3(21,revision,all,77,false,"KHONG_LOC");var r=root();r.setCreationHash(ScopeRules.intentHashV3(21,revision,all,77,false,"KHONG_LOC"));when(repo.creation(actor.userId(),key)).thenReturn(Optional.of(r));
+        assertThat(service.createV3(c,key,actor).replayed()).isTrue();failure(()->service.createV3(new ScopeRules.CreateV3(21,revision,all,77,true,"KHONG_LOC"),key,actor),"IDEMPOTENCY_KEY_REUSED");
+        verifyNoInteractions(source,completed);verify(policy,never()).validateSelection(anyLong(),anyBoolean(),anyString());verify(repo,never()).persist(any());
     }
     String rev(){return service.catalog(21,null,null,null,new int[]{0,20}).catalogRevision();}
     static ScholarshipScopeSource.Program program(long id,String code){return new ScholarshipScopeSource.Program(20,"N","Ngành",id,code,"Chương trình"+id,null,99,"2510");}

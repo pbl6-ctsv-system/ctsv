@@ -64,6 +64,12 @@ public class RoundErrors {
             if (cause instanceof SQLException sql && sql.getErrorCode() == 51950) {
                 return problem(409, "RULE_VERSION_IN_USE", "request", request, HttpHeaders.EMPTY);
             }
+            if (cause instanceof SQLException sql && sql.getErrorCode() == 51951) {
+                return problem(409,"RULE_INHERITANCE_INVALID","parentVersionId",request,HttpHeaders.EMPTY);
+            }
+            if (cause instanceof SQLException sql && sql.getErrorCode() == 51952) {
+                return problem(409,"RULE_HAS_DESCENDANTS","request",request,HttpHeaders.EMPTY);
+            }
         }
         return problem(500, "INTERNAL_ERROR", "request", request, HttpHeaders.EMPTY);
     }
@@ -92,6 +98,7 @@ public class RoundErrors {
             return null;
         }
         String constraint = message.toLowerCase(Locale.ROOT);
+        if(constraint.contains("uq_kkht_rule_bootstrap"))return "RULE_ROOT_ALREADY_EXISTS";
         if (constraint.contains("uq_hb_to_hop_key")) {
             return "COMBINATION_OVERLAP";
         }
