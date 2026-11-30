@@ -7,10 +7,10 @@ const revision='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const sourceId='9007199254740993';
 const roundId='9007199254740995';
 const key='32e4cf9a-14cc-4c1a-8a3b-298da9278f7e';
-const group={cohortId:'9007199254740997',cohortCode:null,majorId:'202',majorCode:null,majorName:null,studentCount:120};
-const scope={id:'401',revision:1,mode:'all',catalogRevision:revision,groups:[group],createdAt:'2026-11-19T03:00:00Z',createdBy:'301'};
-const detail={id:roundId,sourceSemesterId:sourceId,number:1,name:'Tên đã lưu',status:'draft',createdBy:'301',semester:{id:'501',academicYear:'2025-2026',semesterOrder:2,startDate:'2026-01-16',endDate:'2026-06-30',status:'draft'},opensAt:null,closedAt:null,tuitionSnapshotAt:null,ruleVersionId:null};
-const page=(items=[group],extra={})=>({catalogRevision:revision,items,page:0,size:20,totalElements:items.length,...extra});
+const group={nationalMajorId:'9007199254740997',nationalMajorCode:null,programId:'202',programCode:null,programName:null,nationalMajorName:null,programType:null,startSemesterId:'99',startSemesterCode:'2510'};
+const scope={formatVersion:3,membershipRevision:revision,id:'401',revision:1,mode:'all',catalogRevision:revision,groups:[{...group,studentCount:120}],createdAt:'2026-11-19T03:00:00Z',createdBy:'301'};
+const detail={id:roundId,sourceSemesterId:sourceId,number:1,name:'Tên đã lưu',status:'draft',createdBy:'301',semester:{id:'501',academicYear:'2025-2026',semesterOrder:2,startDate:'2026-01-16',endDate:'2026-06-30',status:'draft'},opensAt:null,closedAt:null,tuitionSnapshotAt:null,ruleVersionId:null,applyGraduationEligibility:null,programTypeFilter:null,inputRevision:0};
+const page=(items=[group],extra={})=>({formatVersion:3,catalogRevision:revision,items,page:0,size:20,totalElements:items.length,...extra});
 function fixture(body,headers={},status=200){
  const calls=[];
  return{calls,client:{request:async(path,options)=>{calls.push({path,options});return Response.json(body,{status,headers});}}};
@@ -19,31 +19,31 @@ function fixture(body,headers={},status=200){
 test('HB-T024-008: catalog sends only approved AND filters and keeps nullable labels and bigint IDs',async()=>{
  const {client,calls}=fixture(page([group],{page:2,size:10,totalElements:21}));
  const caller=new AbortController();
- const result=await api.listScopeCatalog(client,{sourceSemesterId:sourceId,cohortId:group.cohortId,majorId:'202',q:' %_😀 ',page:2,size:10,forged:'x'},caller.signal);
+ const result=await api.listScopeCatalog(client,{sourceSemesterId:sourceId,nationalMajorId:group.nationalMajorId,programId:'202',q:' %_😀 ',page:2,size:10,forged:'x'},caller.signal);
  assert.deepEqual(result.items,[group]);
  assert.equal(result.catalogRevision,revision);
  const url=new URL(calls[0].path,'https://fixture.invalid');
  assert.equal(url.pathname,'/api/ctsv/hoc-bong/kkht/pham-vi-nguon');
- assert.deepEqual(Object.fromEntries(url.searchParams),{sourceSemesterId:sourceId,page:'2',size:'10',cohortId:group.cohortId,majorId:'202',q:'%_😀'});
+ assert.deepEqual(Object.fromEntries(url.searchParams),{sourceSemesterId:sourceId,page:'2',size:'10',nationalMajorId:group.nationalMajorId,programId:'202',q:'%_😀'});
  caller.abort();assert.equal(calls[0].options.signal.aborted,true);
 });
 
 test('HB-T024-008: catalog rejects invalid IDs, codepoint query length and offset before GET',async()=>{
  const {client,calls}=fixture(page());
- for(const filters of [{sourceSemesterId:'01'},{sourceSemesterId:sourceId,cohortId:1},{sourceSemesterId:sourceId,majorId:'9223372036854775808'},{sourceSemesterId:sourceId,q:'😀'.repeat(129)},{sourceSemesterId:sourceId,page:1001,size:100},{sourceSemesterId:sourceId,size:101}])await assert.rejects(()=>api.listScopeCatalog(client,filters));
+ for(const filters of [{sourceSemesterId:'01'},{sourceSemesterId:sourceId,nationalMajorId:1},{sourceSemesterId:sourceId,programId:'9223372036854775808'},{sourceSemesterId:sourceId,q:'😀'.repeat(129)},{sourceSemesterId:sourceId,page:1001,size:100},{sourceSemesterId:sourceId,size:101}])await assert.rejects(()=>api.listScopeCatalog(client,filters));
  assert.equal(calls.length,0);
  await api.listScopeCatalog(client,{sourceSemesterId:sourceId,q:'😀'.repeat(128)});
  assert.equal(calls.length,1);
 });
 
 test('HB-T024-008/039: malformed catalog never becomes an empty success',async()=>{
- for(const body of [null,page([group],{catalogRevision:'A'.repeat(42)+'B'}),page([{...group,cohortId:123}]),page([{...group,studentCount:-1}]),page([{...group,majorName:undefined}]),page([group,group]),page([group],{page:1}),page([group],{totalElements:0})])await assert.rejects(()=>api.listScopeCatalog(fixture(body).client,{sourceSemesterId:sourceId}));
+ for(const body of [null,page([group],{catalogRevision:'A'.repeat(42)+'B'}),page([{...group,nationalMajorId:123}]),page([{...group,startSemesterId:null}]),page([{...group,programName:undefined}]),page([group,group]),page([group],{page:1}),page([group],{totalElements:0})])await assert.rejects(()=>api.listScopeCatalog(fixture(body).client,{sourceSemesterId:sourceId}));
  const error=new ApiError(503,'SCOPE_SOURCE_UNAVAILABLE');
  await assert.rejects(()=>api.listScopeCatalog({request:async()=>{throw error;}},{sourceSemesterId:sourceId}),value=>value===error);
 });
 
 test('HB-T024-008: loading the full catalog follows every page at size100 without filters',async()=>{
- const first=Array.from({length:100},(_,i)=>({...group,cohortId:String(i+1)}));
+ const first=Array.from({length:100},(_,i)=>({...group,programId:String(i+1)}));
  const calls=[];
  const client={request:async(path,options)=>{
   calls.push({path,options});const url=new URL(path,'https://fixture.invalid');
@@ -56,7 +56,7 @@ test('HB-T024-008: loading the full catalog follows every page at size100 withou
 });
 
 test('HB-T024-008/011: changing fingerprint, total or duplicate groups between pages fails the snapshot',async()=>{
- const first=Array.from({length:100},(_,i)=>({...group,cohortId:String(i+1)}));
+ const first=Array.from({length:100},(_,i)=>({...group,programId:String(i+1)}));
  for(const second of [page([group],{page:1,size:100,totalElements:101,catalogRevision:'B'.repeat(42)+'A'}),page([group],{page:1,size:100,totalElements:102}),page([first[0]],{page:1,size:100,totalElements:101})]){
   let calls=0;
   await assert.rejects(()=>api.loadScopeCatalog({request:async()=>Response.json(++calls===1?page(first,{size:100,totalElements:101}):second)},sourceId));
@@ -67,7 +67,7 @@ test('HB-T024-008/011: changing fingerprint, total or duplicate groups between p
 test('HB-T024-008: empty catalog is explicit and unreachable offsets fail instead of truncating',async()=>{
  assert.deepEqual(await api.loadScopeCatalog(fixture(page([],{size:100})).client,sourceId),{catalogRevision:revision,groups:[]});
  let calls=0;
- await assert.rejects(()=>api.loadScopeCatalog({request:async()=>{calls++;return Response.json(page(Array.from({length:100},(_,i)=>({...group,cohortId:String(i+1)})),{size:100,totalElements:100101}));}},sourceId));
+ await assert.rejects(()=>api.loadScopeCatalog({request:async()=>{calls++;return Response.json(page(Array.from({length:100},(_,i)=>({...group,programId:String(i+1)})),{size:100,totalElements:100101}));}},sourceId));
  assert.equal(calls,1,'reject before promising a partial catalog');
 });
 

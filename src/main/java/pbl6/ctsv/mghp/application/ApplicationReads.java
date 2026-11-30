@@ -100,7 +100,7 @@ class ApplicationReads {
         response.putAll(wire(round));
         response.put("supplementRequests",repo.children(Supplement.class,"applicationId",root.id,"number desc,id desc").stream()
             .map(s->{var answers=repo.children(Submission.class,"supplementId",s.id,"id");
-                return map("id",s.id,"roundNumber",s.number,"status",s.status,"reason",s.reason,"deadline",s.deadline,
+                return map("id",s.id,"evidenceContextId",s.evidenceContextId,"roundNumber",s.number,"status",s.status,"reason",s.reason,"deadline",s.deadline,
                     "requestedAt",s.requestedAt,"respondedAt",s.respondedAt,"closedAt",s.closedAt,
                     "sourceVersionId",s.baseVersionId,"responseVersionId",answers.isEmpty()?null:answers.getFirst().id,
                     "general",repo.children(SupplementItem.class,"supplementId",s.id,"id").stream().allMatch(i->"general".equals(i.type)));}).toList());

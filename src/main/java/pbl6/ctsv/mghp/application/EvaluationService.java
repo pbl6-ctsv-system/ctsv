@@ -19,11 +19,11 @@ import static pbl6.ctsv.mghp.application.IntakeProblem.*;
 class EvaluationService {
  static final List<String> FIELDS=List.of("applicationId","submissionId","benefitId","updateSubmissionId","processId","semesterId","policyVersionId","scopeCode","result","reason","timeEvidence","ageReferenceDate","birthDateUsed","statusHistoryId","criteria","evidence","eligiblePeriods");
  private final EvaluationRepository store; private final IntakeRepository repo;
- private final IntakeConfiguration config; private final ObjectMapper json;private final Clock clock;private final OnlineChecklistRepository checklists;
- EvaluationService(EvaluationRepository store,IntakeRepository repo,IntakeConfiguration config,ObjectMapper json,Clock clock,OnlineChecklistRepository checklists){this.store=store;this.repo=repo;this.config=config;this.json=json;this.clock=clock;this.checklists=checklists;}
+ private final IntakeConfiguration config; private final ObjectMapper json;private final Clock clock;private final OnlineChecklistRepository checklists;private final EvidenceEvaluationAccess evidenceSource;
+ EvaluationService(EvaluationRepository store,IntakeRepository repo,IntakeConfiguration config,ObjectMapper json,Clock clock,OnlineChecklistRepository checklists,EvidenceEvaluationAccess evidenceSource){this.evidenceSource=evidenceSource;this.store=store;this.repo=repo;this.config=config;this.json=json;this.clock=clock;this.checklists=checklists;}
  ApplicationReads.Detail read(long id){return view(store.evaluation(id));}
  private Evaluation parse(JsonNode b){
-  shape(b,FIELDS);var e=new Evaluation();
+  var e=new Evaluation();if(b.has("evidenceContextId")){e.evidenceContextId=id(b.get("evidenceContextId"),"evidenceContextId");var legacy=b.deepCopy();((com.fasterxml.jackson.databind.node.ObjectNode)legacy).remove("evidenceContextId");shape(legacy,FIELDS);}else shape(b,FIELDS);
   e.applicationId=nullableId(b,"applicationId");e.submissionId=nullableId(b,"submissionId");
   e.benefitId=nullableId(b,"benefitId");e.updateSubmissionId=nullableId(b,"updateSubmissionId");
   if(e.applicationId!=null?(e.submissionId==null||e.benefitId!=null||e.updateSubmissionId!=null):(e.benefitId==null||e.submissionId!=null))throw invalid("source");
@@ -35,6 +35,7 @@ class EvaluationService {
   e.statusHistoryId=nullableId(b,"statusHistoryId");return e;
  }
  private void source(Evaluation e){
+  if(e.evidenceContextId!=null){evidenceSource.source(e);return;}
   var policy=config.policy(e.policyVersionId);
   if(!Objects.equals(policy.get("scopeCode"),e.scopeCode))throw conflict("EVALUATION_SOURCE_CONFLICT");
   Long sourceSubmission;
@@ -70,7 +71,7 @@ class EvaluationService {
  }
  private void lockChain(Evaluation e){repo.lockOperation(UUID.nameUUIDFromBytes(("evaluation:"+(e.applicationId!=null?"app:"+e.applicationId:"benefit:"+e.benefitId)+":"+e.semesterId+":"+e.policyVersionId+":"+e.scopeCode).getBytes(StandardCharsets.UTF_8)));}
  ApplicationReads.Detail create(Identity actor,JsonNode body){
-  config.lockWrites();var e=parse(body);source(e);lockChain(e);
+  config.lockWrites();var e=parse(body);if(e.evidenceContextId==null&&e.benefitId!=null)throw new IntakeProblem(410,"EVIDENCE_UPDATE_WORKFLOW_MOVED","request");source(e);lockChain(e);
   if(!store.chain(e).isEmpty())throw conflict("EVALUATION_SOURCE_CONFLICT");
   e.revision=1;e.status="draft";e.current=false;store.save(e);children(actor,e,body);
   store.audit(actor.userId(),"create_evaluation","evaluation",e.id,e.reason);store.touch(e);touchParent(e);return view(e);
@@ -85,10 +86,11 @@ class EvaluationService {
   e.onlineChecklistId=incoming.onlineChecklistId;
   store.replaceChildren(e);children(actor,e,body);store.audit(actor.userId(),"update_evaluation","evaluation",e.id,e.reason);store.touch(e);touchParent(e);return view(e);
  }
- private boolean sameSource(Evaluation a,Evaluation b){return Objects.equals(a.applicationId,b.applicationId)&&Objects.equals(a.benefitId,b.benefitId)&&a.processId.equals(b.processId)&&a.semesterId.equals(b.semesterId)&&a.policyVersionId.equals(b.policyVersionId)&&a.scopeCode.equals(b.scopeCode);}
+ private boolean sameSource(Evaluation a,Evaluation b){return Objects.equals(a.evidenceContextId,b.evidenceContextId)&&Objects.equals(a.applicationId,b.applicationId)&&Objects.equals(a.benefitId,b.benefitId)&&a.processId.equals(b.processId)&&a.semesterId.equals(b.semesterId)&&a.policyVersionId.equals(b.policyVersionId)&&a.scopeCode.equals(b.scopeCode);}
  private Evaluation locked(long id){
   config.lockWrites();
-  var fields=repo.row("SELECT ho_so_nguon_id app,quyen_huong_nguon_id benefit FROM dbo.mghp_danh_gia_dieu_kien WHERE id=?",id);
+  var fields=repo.row("SELECT ho_so_nguon_id app,quyen_huong_nguon_id benefit,ngu_canh_minh_chung_id evidenceContext FROM dbo.mghp_danh_gia_dieu_kien WHERE id=?",id);
+  if(fields.get("evidenceContext") instanceof Long ctx){var e=store.evaluation(id);evidenceSource.context(e);if(e.roundId!=null)config.requireReviewOpen(e.roundId);lockChain(e);return e;}
   if(fields.get("app") instanceof Long root){
    var application=repo.root(root);
    if(repo.terminalReview(root))throw conflict("EVALUATION_IMMUTABLE");
@@ -97,11 +99,12 @@ class EvaluationService {
   var e=store.evaluation(id);if(e.roundId!=null){if(e.applicationId!=null)config.requireHardCopyOpen(e.roundId);else config.requireReviewOpen(e.roundId);}lockChain(e);return e;
  }
  private void touchParent(Evaluation e){
+  if(e.evidenceContextId!=null)return;
   if(e.applicationId!=null){var root=repo.root(e.applicationId);repo.change(root,root.status,clock.instant().atOffset(ZoneOffset.UTC),null);}
   else store.update("UPDATE dbo.mghp_quyen_huong SET thoi_diem_cap_nhat=SYSDATETIMEOFFSET() WHERE id=?",e.benefitId);
  }
  private void children(Identity actor,Evaluation e,JsonNode b){
-  if(e.applicationId!=null&&!array(b.get("criteria"),"criteria",false).isEmpty())throw invalid("criteria");
+  if(e.evidenceContextId==null&&e.applicationId!=null&&!array(b.get("criteria"),"criteria",false).isEmpty())throw invalid("criteria");
   var now=clock.instant().atOffset(ZoneOffset.UTC);var ids=new HashMap<Long,Long>();
   for(var c:array(b.get("criteria"),"criteria",false)){
    shape(c,List.of("criterionId","result","reasonCode","note"));var r=new Criterion();r.evaluationId=e.id;r.criterionId=id(c.get("criterionId"),"criterionId");
@@ -112,10 +115,11 @@ class EvaluationService {
   Long sub=e.submissionId!=null?e.submissionId:e.updateSubmissionId!=null?e.updateSubmissionId:store.benefit(e.benefitId).submissionId;
   var used=new HashSet<String>();
   for(var item:array(b.get("evidence"),"evidence",false)){
-   shape(item,List.of("documentId","criterionId","from","to","result","reason"));var r=new Evidence();r.evaluationId=e.id;r.documentId=id(item.get("documentId"),"documentId");
+   if(e.evidenceContextId==null)shape(item,List.of("documentId","criterionId","from","to","result","reason"));else shape(item,List.of("documentId","criterionId","from","to","result","reason","confirmationId"));var r=new Evidence();r.evaluationId=e.id;r.documentId=id(item.get("documentId"),"documentId");
    Long criterion=nullableId(item,"criterionId");if(criterion!=null&&!ids.containsKey(criterion))throw invalid("criterionId");r.criterionResultId=ids.get(criterion);
    if(!used.add(r.documentId+":"+criterion))throw invalid("evidence");
-   if(sub==null||repo.rows("SELECT d.id FROM dbo.mghp_giay_to_ho_so d JOIN dbo.mghp_nhom_yeu_cau_giay_to g ON g.id=(SELECT nhom_id FROM dbo.mghp_giay_to_bat_buoc WHERE id=d.giay_to_bat_buoc_id) WHERE d.id=? AND d.phien_ban_ho_so_id=? AND g.phien_ban_chinh_sach_id=?",r.documentId,sub,e.policyVersionId).isEmpty())throw conflict("EVALUATION_SOURCE_CONFLICT");
+   if(e.evidenceContextId!=null){r.evidenceConfirmationId=id(item.get("confirmationId"),"confirmationId");evidenceSource.proof(e,r.documentId,r.evidenceConfirmationId);}
+   else if(sub==null||repo.rows("SELECT d.id FROM dbo.mghp_giay_to_ho_so d JOIN dbo.mghp_nhom_yeu_cau_giay_to g ON g.id=(SELECT nhom_id FROM dbo.mghp_giay_to_bat_buoc WHERE id=d.giay_to_bat_buoc_id) WHERE d.id=? AND d.phien_ban_ho_so_id=? AND g.phien_ban_chinh_sach_id=?",r.documentId,sub,e.policyVersionId).isEmpty())throw conflict("EVALUATION_SOURCE_CONFLICT");
    r.from=date(item.get("from"),"from",false);r.to=date(item.get("to"),"to",false);if(r.from!=null&&r.to!=null&&r.from.isAfter(r.to))throw invalid("evidence");
    r.result=choice(item,"result",EvaluationRules.EVIDENCE);r.reason=text(item.get("reason"),"reason",4000,false);
    if(!"dat".equals(r.result)&&(r.reason==null||r.reason.isBlank()))throw invalid("reason");r.actor=actor.userId();r.at=now;store.save(r);
@@ -144,12 +148,13 @@ class EvaluationService {
   config.lockWrites();var old=locked(id);ApplicationReads.matchTag(view(old).tag(),tag);var chain=store.chain(old);
   if(!chain.getLast().id.equals(id)||!"confirmed".equals(old.status)||!Boolean.TRUE.equals(old.current))throw conflict("EVALUATION_CHAIN_CONFLICT");
   var wire=json.valueToTree(view(old).body());var body=json.createObjectNode();FIELDS.forEach(key->body.set(key,wire.get(key)));
-  var next=parse(body);source(next);next.previousId=old.id;next.revision=Math.addExact(old.revision,1);next.revisionReason=reason;
+  if(old.evidenceContextId!=null)body.put("evidenceContextId",old.evidenceContextId.toString());var next=parse(body);source(next);next.previousId=old.id;next.revision=Math.addExact(old.revision,1);next.revisionReason=reason;
   next.status="draft";next.current=false;store.save(next);children(actor,next,body);
   store.audit(actor.userId(),"revise_evaluation","evaluation",next.id,reason);store.touch(next);touchParent(next);return view(next);
  }
  // Same-module preflight reuses the confirmed assessment rules; it never changes the assessment.
  void ready(Evaluation e){
+  if(e.evidenceContextId!=null){evidenceSource.ready(e);return;}
   if(e.result==null||(e.applicationId==null||!"dat".equals(e.result))&&(e.reason==null||e.reason.isBlank()))throw conflict("EVALUATION_NOT_READY");
   var policy=config.policy(e.policyVersionId);var criteria=store.children(Criterion.class,e.id);
   if(e.applicationId!=null)checklists.requireApproved(e.onlineChecklistId,e.applicationId,e.submissionId,e.policyVersionId);
@@ -185,22 +190,14 @@ class EvaluationService {
   var term=repo.row("SELECT ngay_bat_dau start,ngay_ket_thuc finish,trang_thai_xac_minh_moc state FROM dbo.hoc_ky WHERE id=?",e.semesterId);
   var process=repo.row("SELECT trang_thai_doi_chieu state,thoi_diem_bat_dau start,ngay_ket_thuc_thuc_te finish FROM dbo.qua_trinh_theo_hoc WHERE id=?",e.processId);
   String code=config.policyCode(e.policyVersionId);
-  boolean policyVerified="da_doi_chieu_nguon".equals(policy.get("ruleVerificationStatus"))||"M9".equals(code)&&"quy_uoc_do_an".equals(policy.get("ruleVerificationStatus"));
-  if(!"verified".equals(term.get("state"))||!"verified".equals(process.get("state"))||!policyVerified)throw conflict("EVALUATION_NOT_READY");
   if(e.benefitId!=null){
    var benefit=store.benefit(e.benefitId);
    if("M8".equals(code)&&(!"verified".equals(benefit.cycleStatus)||benefit.employmentUnitGroup==null||"unverified".equals(benefit.employmentUnitGroup)))throw conflict("EVALUATION_NOT_READY");
    boolean updateRequired="M4".equals(code)||"moi_hoc_ky".equals(benefit.updateMode)||"M8".equals(code)&&"udn_member".equals(benefit.employmentUnitGroup);
    if(updateRequired&&(e.updateSubmissionId==null||repo.rows("SELECT id FROM dbo.mghp_hoc_ky_de_nghi WHERE phien_ban_ho_so_id=? AND hoc_ky_id=?",e.updateSubmissionId,e.semesterId).isEmpty()))throw conflict("EVALUATION_NOT_READY");
   }
-  LocalDate from=(LocalDate)term.get("start"),to=(LocalDate)term.get("finish");
-  if(from==null||to==null||process.get("start")==null)throw conflict("EVALUATION_NOT_READY");
-  LocalDate policyFrom=policy.get("effectiveFrom")==null?null:LocalDate.parse(policy.get("effectiveFrom").toString());
-  LocalDate policyTo=policy.get("effectiveUntil")==null?null:LocalDate.parse(policy.get("effectiveUntil").toString());
-  if(policyFrom==null)throw conflict("EVALUATION_NOT_READY");
-  from=Collections.max(List.of(from,(LocalDate)process.get("start"),policyFrom));
-  if(policyTo!=null&&policyTo.isBefore(to))to=policyTo;if(process.get("finish") instanceof LocalDate end&&end.isBefore(to))to=end;
-  EvaluationRules.periods(periods.stream().map(p->new EvaluationRules.Interval(p.from,p.to)).toList(),from,to);
+  var window=EvaluationRules.window(code,policy,term,process);
+  EvaluationRules.periods(periods.stream().map(p->new EvaluationRules.Interval(p.from,p.to)).toList(),window.from(),window.to());
   // A pass uses explicitly accepted evidence for each required group, for every claimed interval.
   for(var period:periods)for(var group:IntakeConfiguration.list(policy,"documentGroups")){
    long count=0;
@@ -234,8 +231,9 @@ class EvaluationService {
    "assessedByUserId",e.assessedBy,"assessedAt",e.assessedAt,"sourceObservedAt",e.observedAt);
   var criteria=store.children(Criterion.class,e.id);var lookup=new HashMap<Long,Long>();criteria.forEach(c->lookup.put(c.id,c.criterionId));
   body.put("criteria",criteria.stream().map(c->map("criterionId",c.criterionId,"result",c.result,"reasonCode",c.reasonCode,"note",c.note)).toList());
+  if(e.evidenceContextId!=null)body.put("evidenceContextId",wire(e.evidenceContextId));
   body.put("onlineChecklistId",wire(e.onlineChecklistId));body.put("onlineChecklist",checklists.view(e.onlineChecklistId));
-  body.put("evidence",store.children(Evidence.class,e.id).stream().map(r->map("documentId",r.documentId,"criterionId",lookup.get(r.criterionResultId),"from",r.from,"to",r.to,"result",r.result,"reason",r.reason)).toList());
+  body.put("evidence",store.children(Evidence.class,e.id).stream().map(r->e.evidenceContextId==null?map("documentId",r.documentId,"criterionId",lookup.get(r.criterionResultId),"from",r.from,"to",r.to,"result",r.result,"reason",r.reason):map("documentId",r.documentId,"criterionId",lookup.get(r.criterionResultId),"from",r.from,"to",r.to,"result",r.result,"reason",r.reason,"confirmationId",r.evidenceConfirmationId)).toList());
   body.put("eligiblePeriods",store.children(Period.class,e.id).stream().map(p->map("from",p.from,"to",p.to,"evidence",p.evidence)).toList());
   return new ApplicationReads.Detail(body,tag("evaluation:"+e.id,e.fence,body));
  }

@@ -11,6 +11,7 @@ import {SourceSemesterPicker,sourceReason} from '../components/SourceSemesterPic
 import {CreateRoundForm,type CreateRoundMemory} from '../components/CreateRoundForm';
 import {EditRoundForm} from '../components/EditRoundForm';
 import {ScopeSummary} from '../components/ScopePicker';
+import {emptyConfiguration} from '../components/RuleConfiguration';
 import styles from './KkhtRoundsPage.module.css';
 
 type Location={sourceId:string|null;roundId:string|null;error:string};
@@ -58,7 +59,7 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
  const sourceKey=JSON.stringify([requestedSource,sourceRevision]);
  const currentSemester=semester?.key===sourceKey?semester:null;
  const source=location.error?null:currentSemester?.data??null;
- if(source&&!creationMemories.current.has(source.sourceSemesterId))creationMemories.current.set(source.sourceSemesterId,{selection:null,intent:null,phase:'editing',saved:null});
+ if(source&&!creationMemories.current.has(source.sourceSemesterId))creationMemories.current.set(source.sourceSemesterId,{selection:null,configuration:emptyConfiguration(),intent:null,phase:'editing',saved:null});
  const listFilters={...filters,sourceSemesterId:source?.sourceSemesterId,page,size:20};
  const listKey=JSON.stringify({...listFilters,revision});
  const currentList=list?.key===listKey?list:null;
@@ -183,13 +184,13 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
      <div className={styles.toolbar}>
       <Button variant="secondary" onClick={()=>select(null)}>Quay lại danh sách</Button>
       <Button variant="secondary" disabled={currentDetail?.loading} onClick={()=>setRevision(value=>value+1)}>Đọc lại chi tiết</Button>
-      {round?.status==='draft'&&currentDetail?.data?.scope&&source&&!mismatch&&!sourceError&&<Button onClick={()=>{setNotice('');setEditing(currentDetail.data);}}>Sửa phạm vi</Button>}
+      {round?.status==='draft'&&currentDetail?.data&&source&&!mismatch&&!sourceError&&<Button onClick={()=>{setNotice('');setEditing(currentDetail.data);}}>Sửa phạm vi và cấu hình</Button>}
      </div>
      {(!currentDetail||currentDetail.loading)&&<p role="status">Đang tải chi tiết đợt xét…</p>}
      {currentDetail?.error&&<Alert>{currentDetail.error}</Alert>}
      {mismatch?<Alert>Đợt xét không thuộc học kỳ đã chọn. Hãy quay lại danh sách hoặc chọn đúng học kỳ.</Alert>:round&&<>
       <h2 ref={detailHeading} tabIndex={-1} className={styles.detailTitle}>{round.name}</h2>
-      <RoundDetails round={round} onSemester={()=>chooseSourceId(round.sourceSemesterId)}/>
+      <RoundDetails client={client} round={round} onSemester={()=>chooseSourceId(round.sourceSemesterId)} onForbidden={onForbidden}/>
       <ScopeSummary scope={currentDetail?.data?.scope??null}/>
      </>}
     </section>:

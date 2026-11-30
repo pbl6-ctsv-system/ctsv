@@ -1,6 +1,67 @@
 # Entity – bảng – FK – module
 
+## MGHP EL — vòng đời minh chứng, 30/11/2026
+
+V47–V52 là migration EL sau đồng bộ main (main giữ V41–V46 Học bổng). Chín Entity package `mghp.application.EvidenceLifecycleEntities` dùng FK scalar, không cascade và không xuất Entity qua API:
+
+| Entity | Bảng | Quan hệ/bảo vệ chính |
+|---|---|---|
+| EvidenceType | mghp_loai_minh_chung | Mã loại ổn định qua physical policy revision; requirement trỏ nullable |
+| Context | mghp_ngu_canh_cap_nhat_minh_chung | Root/kỳ/scope/vòng, predecessor, publication+submission gốc; gắn đợt một lần, không chuyển nguồn chốt |
+| Duty | mghp_nghia_vu_minh_chung | Context/type/chủ thể unique; rule snapshot, confirmation được dùng |
+| ContentRevision | mghp_phien_ban_noi_dung_bo_sung | Request+revision unique, reason/deadline/round-at-issue bất biến |
+| ContentItem | mghp_muc_phien_ban_bo_sung | Revision/duty/rule snapshot bất biến |
+| Confirmation | mghp_xac_nhan_minh_chung | Đúng giấy/submission/context/duty; item nullable cho xác nhận giấy cũ hiện tại, aggregate finalized rồi bất biến |
+| ConfirmationBasis | mghp_can_cu_xac_nhan_minh_chung | Composite FK check+document; một loại check/xác nhận; append trước finalized |
+| SealedSource | mghp_nguon_chot_dot | Group unique trong đợt/process/kỳ/scope; payload+hash bất biến |
+| SealedMember | mghp_thanh_phan_nguon_chot | Pin evaluation/context/paper/confirmation và payload+hash cụ thể |
+
+Tái sử dụng `ApplicationEntities` (submission/document/request/item/event), `EvaluationEntities` và file/inbox hiện có. Một response/request, một active request/root vẫn giữ unique hiện hành. Rowversion đọc-only, SQL locks/CAS và trigger bảo vệ history. Mốc đóng xét v2 cùng manifest trong một transaction; các đợt v1 không bị rewrite. Test SQL/HTTPS trên DB EL riêng và launcher `ctsv_dev` đã validate V52; phạm vi và giới hạn tại [plan EL](../../../nghiepvu/09-trien-khai/mghp-evidence-lifecycle-implementation-plan.md).
+
+## Học bổng HB-REFACTOR-BACKEND — Java30/11/2026
+
+Đổi tên/package Java, **không đổi schema/bảng/cột/FlywayV1–46**. Tên Entity mặc định và JPQL/scan/reflection đã cập nhật đồng bộ. Các tên trong mục lịch sử phía dưới là tên tại slice cũ.
+
+| Entity hiện tại (sau `pbl6.ctsv.hocbong.`) | Bảng giữ nguyên |
+|---|---|
+| `kkht.dotxet.entity.DotXet` | `kkht_dot_xet` |
+| `kkht.hocky.entity.HocKyHocBong` | `hb_hoc_ky` |
+| `kkht.hocky.entity.AnhXaHocKyNguon` | `hb_anh_xa_ky_nguon` |
+| `kkht.phamvi.entity.PhienPhamViDotXet` | `kkht_pham_vi_dot` |
+| `kkht.phamvi.entity.NhomPhamVi` | `kkht_nhom_pham_vi` |
+| `kkht.cauhinh.quytac.entity.PhienQuyTac` | `kkht_phien_ban_quy_tac` |
+| `nhatky.entity.NhatKyHocBong` | `hb_nhat_ky` |
+
+`DotXetRepository` giữ fence/CAS/projection, service/mapper dựng wirePage; `HocKyRepository` giữ kỳ/alias, `PhamViRepository` giữ snapshot/group. `HocBongAccess` tiếp tục sở hữu TX; `DauVaoDotXetService` điều phối input/replay/readiness, `NhatKyHocBongWriter` persist+flush đồng bộ cùngTX. Rowversion/CAS/lock resources/first-use/append-only và historyformat1/2/3 giữ nguyên. Rule list batch parentIDs trong một query, emptyIDs không query; get/PUT giữ khóa riêng. Binder DATE chuyển `kkht.cauhinh.quytac.entity.SqlServerLocalDateJdbcType` với semantics cũ. Không sửa persistence module khác; test helper `ScholarshipTestDatabase` giữ FQCN cho Foundation.
+
+Đã kiểm379unit/provider và121SQL thật (116rollback trên DB test hiện có,5race trên DB riêng owner cấp); SQL Hibernate validate/JPQL/history/CAS/lateauditrollback/firstuse và freshV1–46 trên DB race đạt. DEVJARcuối6chặngthậtvàpostflightdữliệu/source-JAR-historyđãđạt; formalG8/engine/tích hợpngoài vẫn ngoài bằng chứng. Lệnh/giới hạn ở local `my_docs/plans/HB_REFACTOR_BACKEND_HANDOVER.md`.
+
+
 > **Migration hiện hành sau tích hợp main28/11:** main giữ V33 SHCN/V34 Học bổng; sáu migration MGHP local V33–V38 đã chuyển thành V35–V40, giữ SQL/checksum. Các đoạn có ngày nghiệm thu cũ bên dưới là lịch sử. [Mapping, backup và kiểm chứng](migration-main-reconciliation-20261128.md).
+
+## Học bổng T03.3c — phạm vi format1/2, 29/11/2026
+
+V41 (`V41__hoc_bong_scope_formats.sql`) mở rộng đúng hai bảng scope V19, không thay Foundation hoặc migration V1–V40.
+
+| Entity Học bổng | Bảng / delta | FK / bảo vệ |
+|---|---|---|
+| `hocbong.kkht.scope.entity.RoundScopeVersion` | `kkht_pham_vi_dot`: thêm `dinh_dang_pham_vi` tinyint1/2, độc lập `phien_ban` | UNIQUE(id,format) cho composite FK của group; giữ parent/root pointer, revision, UTC/source checks và append-only |
+| `hocbong.kkht.scope.entity.RoundScopeGroup` | `kkht_nhom_pham_vi`: format, scalar FK Ngành quốc gia/CTĐT, nhãn CTĐT Unicode; old major nullable theo format | Format1 giữ old major/new IDs NULL; format2 old major NULL/new IDs bắt buộc. FK parent+format và Foundation hiện có; filtered unique pair1/triple2, không cascade |
+
+Entity khai báo rõ JDBC TINYINT; mặc định1 để giữ consumer0.3 trong giai đoạn chuyển, đường ghi2 phải đặt2 tường minh ở task d/g. Không đổi nghĩa `majorId` lịch sử hoặc backfill CTĐT; metadata/default của migration nhận diện rows cũ. API/service/UI0.4 và rollout DEV chưa thuộc task c. Kết quả kiểm và giới hạn tại tài liệu local `my_docs/plans/T03_3C_HANDOVER.md`; không suy fresh-scope DDL là toàn bộ Flyway trên DB trống.
+
+## Học bổng T03.3d-fix — scope Ngành/CTĐT, 30/11/2026
+
+V42 bổ sung format3, giữ nguyên rows và CHECK/FK/unique/append-only của history1/2. Không sửa Entity/schema Foundation, không DROP `khoa_hoc`.
+
+| Entity | Delta V42 | Bảo vệ |
+|---|---|---|
+| `RoundScopeVersion` | `phien_thanh_vien_nguon` varchar(43) nullable | CHECK: format3 bắt buộc membership revision riêng; format1/2 phải NULL. `phien_nguon` vẫn là revision catalogue, không đổi nghĩa giá trị cũ. |
+| `RoundScopeGroup` | `khoa_hoc_id` nullable vật lý; thêm `loai_ctdt_snapshot` nvarchar(2), `hoc_ky_bat_dau_ctdt_id` bigint, `ma_ky_bat_dau_ctdt_snapshot` varchar(4) | CHECK: format1/2 vẫn bắt cohort; format3 cohort/old major NULL, national major/programme/start semester bắt buộc. Type NULL/CN/KS, mã kỳ YY10/20/21; FK start → hoc_ky; filtered UNIQUE(scope,program) cho3, parent+format FK và indexes1/2 giữ nguyên. |
+
+Luồng mới đọc metadata CTĐT/Ngành/kỳ qua `ScholarshipScopeSource.programCatalog`; chỉ `programRoster` đọc SV theo tập programme IDs, dùng HOLDLOCK và index CTĐT đã có ở V1 để giữ range đến commit. Không dùng khoa_hoc hoặc kỳ nhập riêng SV; hai method catalog legacy chỉ giữ compatibility, consumer scope mới không gọi. Đọc history từ snapshot HB, không JOIN nguồn. `appendV3` nội bộ chưa mở full writer: T03.3g còn rule/options/inputRevision và transaction public; UI h/i, DEV k chưa rollout.
+
+DB test d-fix đã nâng V41→V42 và Flyway validate; SQL/JPA/locks/upgrade rỗng–legacy phạm vi scope đã chạy. Bằng chứng, số ca và giới hạn trong tài liệu local `my_docs/plans/T03_3D_FIX_HANDOVER.md`. Schema scope riêng không chứng minh full Flyway trên DB trống; DEV không thay đổi trong task này.
 
 ## Học bổng T03.3 — phiên quy tắc, 26/11/2026
 
@@ -177,3 +238,17 @@ OnlineChecklistSnapshot (entity name MghpOnlineChecklist) → mghp_checklist_onl
 ## Policy catalog28/11
 
 Ba entity PolicyCatalogEntities.Root/Version/Revision ánh xạ lần lượt mghp_policy_catalog_root/mghp_policy_version_config/mghp_policy_content_revision. Scalar FK, không cascade xóa dữ liệu nghiệp vụ; rowversion BINARY(8) read-only cho Root/Version, không dùng @Version Long. Physical typed revisions giữ FK lịch sử, ORM không tạo schema. [Thiết kế](../../../nghiepvu/01-thiet-ke/ctsv/policy-catalog-management.md). Không thay số đếm lịch sử của inventory trước đây thành tổng hiện hành.
+
+## Học bổng T03.3e/f/g — 30/11/2026
+
+- `RuleVersion` → `kkht_phien_ban_quy_tac`: V43 thêm `dinh_dang_quy_tac` tinyint default1, `so_quyet_dinh` nvarchar(128) nullable và `ke_thua_tu_id` bigint nullable scalar self-FK, không cascade. Format1 giữ JSON/ID/version/usedAt lịch sử; format2 có quyết định/parent, tie JSON và hai cột suất cuối NULL theo CHECK. Unique filtered index bảo đảm một bootstrap format2; trigger kiểm parent/version order, định danh bất biến và nội dung parent đã có con/đã dùng. V45 phân biệt lỗi used và parent có con; giữ first-use/sticky guards V34. Không chuyển legacy thành1414 hoặc sửa migration đã áp.
+- `ScholarshipRound` → `kkht_dot_xet`: V44 thêm `ap_dung_dieu_kien_tot_nghiep` bit nullable, `loc_loai_ctdt` nvarchar(16) nullable và `phien_ban_dau_vao` int default0. Legacy giữ NULL/NULL/0. Bản đã cấu hình có counter≥1, rule2, scope3 thuộc đúng root và đủ hai lựa chọn; input thay đổi tăng đúng1, không downgrade/jump hoặc tăng counter với no-op. V46 chặn gán rule2 cho root counter0. Root có thể stage0/ruleNULL rồi hoàn tất cùng transaction với scope/options/audit; không endpoint ghi dở.
+- `RoundRepository` dùng native CAS cho toàn bộ input, flush trước SQL và clear sau. Rowversion BINARY(8) vẫn chỉ đọc; không `@Version Long`. `RulePolicyAccess` là public application boundary trong Học bổng; round consumer không dùng Entity/repository rules. Application lock rule→round, root/ETag và policy row giữ cùng transaction với source locks/first-use/audit.
+- Không thêm Entity/bảng variant hoặc sửa Foundation. Source V1–46 duy nhất; test DB được cấp riêng đã nâng bảo toàn và Flyway/Hibernate validate. Lượt cuối351 unit/provider/MockMvc/HTTP transport và107 SQL integration PASS0fail/error/skip; SQL postflight8 bảng giữ count/checksum các cột cũ. Module DDL rỗng/legacy không thay full fresh DB; formal G8/full JWT+SQL+TCP/DEV rollout chưa xác minh. Chi tiết lệnh và giới hạn tại tài liệu local `my_docs/plans/T03_3EFG_HANDOVER.md` (không nằm trong Git); không suy DEV đã lên46 từ kết quả test DB.
+
+## Học bổng T03.3j/k — ngừng tổ hợp và cutover DEV, 30/11/2026
+
+- Gỡ Entity `TrainingCombination`, repository/service/usage/controller/config/DTO/rules thuộc HB; sáu route tổ hợp ngừng, không có consumer HB mới. Bảng `hb_to_hop_dao_tao`/14 cột/3 FK/trigger/index và V28 giữ nguyên; không DROP hoặc sửa migration đã áp. Public Foundation `ScholarshipCombinationSource`/provider/bean/test giữ ngoài phạm vi ownership. Không phục hồi UI tổ hợp.
+- `SqlServerLocalDateJdbcType` chuyển từ package combination/entity sang rules/entity, tiếp tục phục vụ `RuleVersion` với cùng semantics SQL DATE. Không thêm Entity, thay schema nguồn hoặc cơ chế rowversion/transaction của đợt/quy tắc. Không cập nhật các tổng mapping lịch sử của module khác trong inventory.
+- Source/JAR/test/DEV thực tế đều V1–46. Không có migration pending, không chạy nâng lại. JAR không còn class package HB combination; all46 SQL source/JAR khớp byte, DEV history/checksum không đổi, Hibernate validate qua startup. Backup DEV COPY_ONLY/CHECKSUM và VERIFYONLY trước seed đã đạt; 15 bảng giữ projection dữ liệu cũ, gồm 3585 SV CSV cũ. Seed chỉ thêm nguồn/lịch sử SYN riêng, idempotent, không reset account/quyền/CSV hoặc ghi engine proof.
+- Kiểm cuối: 370 unit/provider/MockMvc/HTTP có mock + 50 SQL thật + 64 Node + 10 fixture guards, 0 fail/error/skip; 6 chặng DEV HTTPS/JWT/Tomcat/HB/Foundation/SQL thật đạt, gồm CV create/edit/readback/legacy và SV403. Scope/rule UI h/i đã nối0.5; dữ liệu thử và lệnh ở [runbook HB](../../tools/dev/hocbong/README.md). Không suy formal G8/kiểm độc lập/full fresh DB/engine/dịch vụ ngoài đã đạt. Chi tiết log/giới hạn ở local `my_docs/plans/T03_3JK_HANDOVER.md`, không nằm trong Git.

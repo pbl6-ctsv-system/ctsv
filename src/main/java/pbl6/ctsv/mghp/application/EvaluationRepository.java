@@ -33,13 +33,14 @@ class EvaluationRepository {
   return em.find(Benefit.class,id);
  }
  List<Evaluation> chain(Evaluation e){
-  return em.createQuery("from P08Evaluation where "+(e.applicationId!=null?"applicationId=:source":"benefitId=:source")+
+  if(e.evidenceContextId!=null)return em.createQuery("from P08Evaluation where evidenceContextId=:id order by revision",Evaluation.class).setParameter("id",e.evidenceContextId).getResultList();
+  return em.createQuery("from P08Evaluation where evidenceContextId is null and "+(e.applicationId!=null?"applicationId=:source":"benefitId=:source")+
    " and semesterId=:semester and policyVersionId=:policy and scopeCode=:scope order by revision",Evaluation.class)
    .setParameter("source",e.applicationId!=null?e.applicationId:e.benefitId).setParameter("semester",e.semesterId)
    .setParameter("policy",e.policyVersionId).setParameter("scope",e.scopeCode).getResultList();
  }
  List<Evaluation> sourceChain(Long application,Long benefit,long semester,long policy){
-  return em.createQuery("from P08Evaluation where "+(benefit==null?"applicationId=:source":"benefitId=:source")+
+  return em.createQuery("from P08Evaluation where evidenceContextId is null and "+(benefit==null?"applicationId=:source":"benefitId=:source")+
    " and semesterId=:semester and policyVersionId=:policy order by revision desc,id desc",Evaluation.class)
    .setParameter("source",benefit==null?application:benefit).setParameter("semester",semester).setParameter("policy",policy).getResultList();
  }

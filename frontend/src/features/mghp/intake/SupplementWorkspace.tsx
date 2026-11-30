@@ -46,7 +46,7 @@ export function StudentSupplement({client,application,onOpen,onSubmitted}:{clien
  const [selected,setSelected]=useState(''),[context,setContext]=useState<Tagged<Context>|null>(null),[form,setForm]=useState<FormContext|null>(null);
  const linked=useRef(new URLSearchParams(location.search).get('bo-sung')??'');
  const operation=useRef<{json:string;id:string}|null>(null),actions=useActions();
- const values=application?.supplementRequests??[];
+ const values=(application?.supplementRequests??[]).filter(s=>!s.evidenceContextId);
  const wanted=application?(values.some(r=>r.id===selected)?selected:values[0]?.id??''):linked.current;
  useEffect(()=>{
   let live=true;if(!/^[1-9]\d*$/.test(wanted)){setContext(null);return;}
@@ -99,7 +99,7 @@ export function StaffSupplement({client,application,rootTag,refresh,onOverview}:
  const [newDeadline,setNewDeadline]=useState(''),[changeReason,setChangeReason]=useState('');
  const [nextFrom,setNextFrom]=useState('');
  useEffect(()=>{if(nextFrom)document.getElementById('next-supplement-'+application.id)?.scrollIntoView({block:'center'});},[nextFrom,application.id]);
- const values=application.supplementRequests??[],wanted=values.some(r=>r.id===selected)?selected:values[0]?.id??'';
+ const values=(application.supplementRequests??[]).filter(s=>!s.evidenceContextId),wanted=values.some(r=>r.id===selected)?selected:values[0]?.id??'';
  const hasActive=values.some(r=>['open','responded','expired'].includes(r.status));
  async function open(id:string){const value=await tagged<Supplement>(client,requests+id);if(value.data.applicationId!==application.id)throw new Error('Yêu cầu thuộc hồ sơ khác.');setData(value);setSelected(id);}
  useEffect(()=>{if(wanted)void actions.run(()=>open(wanted));else setData(null);},[client,wanted,rootTag]);

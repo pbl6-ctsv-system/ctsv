@@ -41,6 +41,8 @@ final class ApplicationEntities {
     @Entity(name="P06Submission")
     @Table(name="mghp_phien_ban_ho_so",schema="dbo")
     static class Submission extends Row {
+        @Column(name="ngu_canh_minh_chung_id") Long evidenceContextId;
+        @Column(name="phien_ban_noi_dung_id") Long contentRevisionId;
         @Column(name="ho_so_id",nullable=false) Long applicationId;
         @Column(name="lan_sua_doi",nullable=false) Integer revision;
         @Column(name="sha256_du_lieu_gui",length=64) String hash;
@@ -81,6 +83,9 @@ final class ApplicationEntities {
     @Entity(name="P06Document")
     @Table(name="mghp_giay_to_ho_so",schema="dbo")
     static class Document extends Row {
+        @Column(name="loai_minh_chung_id") Long evidenceTypeId;
+        @Column(name="giay_nguon_id") Long sourceDocumentId;
+        @Column(name="chu_the_minh_chung",columnDefinition="nvarchar(128)") String evidenceSubject;
         @Column(name="phien_ban_ho_so_id",nullable=false) Long versionId;
         @Column(name="giay_to_bat_buoc_id",nullable=false) Long requirementId;
         @Column(name="ma_minh_chung",columnDefinition="nvarchar(128)") String code;
@@ -145,6 +150,9 @@ final class ApplicationEntities {
     @Entity(name="P06ApplicationEvent")
     @Table(name="mghp_nhat_ky_ho_so",schema="dbo")
     static class ApplicationEvent extends Row {
+        @Column(name="ngu_canh_minh_chung_id") Long evidenceContextId;
+        @Column(name="nghia_vu_minh_chung_id") Long evidenceDutyId;
+        @Column(name="phien_ban_noi_dung_id") Long contentRevisionId;
         @Column(name="ho_so_id",nullable=false) Long applicationId;
         @Column(name="phien_ban_ho_so_id") Long versionId;
         @Column(name="nguoi_thao_tac_id") Long actorId;
@@ -164,6 +172,11 @@ final class ApplicationEntities {
     @Entity(name="P06Supplement")
     @Table(name="mghp_yeu_cau_bo_sung",schema="dbo")
     static class Supplement extends Row {
+        @Column(name="ngu_canh_minh_chung_id") Long evidenceContextId;
+        @Column(name="hoc_ky_minh_chung_id") Long evidenceSemesterId;
+        @Column(name="phien_ban_noi_dung_id") Long contentRevisionId;
+        @JdbcTypeCode(SqlTypes.UUID) @Column(name="ma_phat_hanh",columnDefinition="uniqueidentifier") UUID dispatchId;
+        @Column(name="ket_qua_ket_thuc",columnDefinition="nvarchar(32)") String closureOutcome;
         @Column(name="ho_so_id",nullable=false) Long applicationId;
         @Column(name="phien_ban_lam_co_so_id",nullable=false) Long baseVersionId;
         @Column(name="so_vong",nullable=false) Integer number;
@@ -186,6 +199,11 @@ final class ApplicationEntities {
     @Entity(name="P06SupplementItem")
     @Table(name="mghp_noi_dung_bo_sung",schema="dbo")
     static class SupplementItem extends Row {
+        @Column(name="nghia_vu_id") Long evidenceDutyId;
+        @Column(name="muc_phien_ban_id") Long contentItemId;
+        @Column(name="cach_phan_hoi",columnDefinition="nvarchar(32)") String receiptMode;
+        @Column(name="giay_nguon_id") Long sourceDocumentId;
+        @Column(name="xac_nhan_nguon_id") Long sourceConfirmationId;
         @Column(name="yeu_cau_bo_sung_id",nullable=false) Long supplementId;
         @Column(name="giay_to_bat_buoc_id") Long requirementId;
         @Column(name="giay_to_ho_so_id") Long documentId;

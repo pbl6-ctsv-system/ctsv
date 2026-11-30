@@ -34,7 +34,7 @@ final class IntakeMapping {
     }
 
     static Map<String,Object> version(Submission v) {
-        return map("id",v.id,"revision",v.revision,"submittedAt",v.submittedAt,"submissionType",v.type);
+        return map("id",v.id,"revision",v.revision,"submittedAt",v.submittedAt,"submissionType",v.type,"evidenceContextId",v.evidenceContextId);
     }
 
     static Map<String,Object> acknowledgement(Application root,Submission v) {

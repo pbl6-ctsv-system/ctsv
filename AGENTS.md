@@ -110,6 +110,8 @@ Công nghệ hoặc mẫu thiết kế mà skill khuyến nghị không được
 
 ## 11. Đồng bộ main và migration gọn — quyết định owner 22/11/2026
 
+- Owner30/11: trước **mỗi lần nâng `ctsv_dev`**, fetch/đối chiếu `origin/main` thực tế trước, không dựa vào remote-tracking cũ hoặc lần push gần nhất. Nếu main có migration mới, bảo toàn local, đồng bộ source và giải quyết trùng version trên DB test được phép rồi mới nâng DEV. Giữ SQL/checksum của main; migration local đã áp dụng chỉ reconciliation history có guard/audit, không chạy lại SQL.
+
 - Quy trình ưu tiên: bảo toàn working tree → fetch/merge main → backup DB cần nâng → xử lý số migration → kiểm trên DB riêng đã được phép → áp DEV đã được giao → test/smoke liên quan → review secrets → commit/push nhánh riêng khi đã được yêu cầu. Tạo PR khi được giao; không force push/main/reset dữ liệu.
 - Migration riêng **chưa áp dụng**: đổi sang số tiếp theo còn trống, giữ SQL của main. Migration **đã áp dụng**: không chạy lại SQL vừa đổi tên; trước hết đối chiếu chính xác script/checksum/schema và backup, rồi chuyển định danh history có guard/audit theo phạm vi owner đã cho phép. Giữ checksum và dấu vết thực thi; không repair bừa hoặc xóa history để qua validation. Chỉ chạy các migration còn thiếu; nếu không khớp thì dừng phần ghi và báo nguyên nhân cụ thể.
 - Kiểm đủ và có trọng tâm: chuỗi version duy nhất, Flyway validate, schema/Entity, dữ liệu/tài khoản cũ, idempotency; sau nâng DEV kiểm launcher và smoke hành trình bị tác động. Tái sử dụng bằng chứng vừa đạt nếu source/đích/phạm vi không thay đổi; không chạy lại toàn bộ phase hoặc upload/seed thêm chỉ để tăng số PASS.

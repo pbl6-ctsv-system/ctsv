@@ -63,6 +63,7 @@ class SupplementService {
         long receiving=id(input.get("receivingRoundId"),"receivingRoundId");
         Long benefitId=nullableId(input,"benefitId");
         String updateType=choice(input,"updateType",UPDATES);
+        if(!"initial_supplement".equals(updateType))throw new IntakeProblem(410,"EVIDENCE_UPDATE_WORKFLOW_MOVED","request");
         String reason=reason(input);
         OffsetDateTime deadline=deadline(input,received);
         var round=receivingRound(receiving,"SUPPLEMENT_NOT_ALLOWED");
@@ -109,6 +110,7 @@ class SupplementService {
         var reason=reason(input);
         var locked=lock(actor,true,id);
         var row=locked.round;
+        requireLegacy(row);
         configuration.requireIntakeOpen(row.receivingRoundId==null?locked.root.roundId:row.receivingRoundId);
         matchTag(view(row,true).tag(),tag);
         var old=row.deadline;
@@ -147,6 +149,7 @@ class SupplementService {
         var currentRound=receivingRound(roundId,"SUBMISSION_NOT_ALLOWED");
         var locked=lock(actor,false,id);
         var row=locked.round;
+        requireLegacy(row);
         var root=locked.root;
         matchTag(context(locked,false).tag(),tag);
         if(!SupplementRules.acceptsResponse(row.status,(String)currentRound.get("status"),
@@ -181,6 +184,7 @@ class SupplementService {
             .get("yeu_cau_bo_sung_id");
         var locked=lock(actor,true,supplementId);
         var row=locked.round;
+        requireLegacy(row);
         configuration.requireIntakeOpen(row.receivingRoundId==null?locked.root.roundId:row.receivingRoundId);
         matchTag(view(row,true).tag(),tag);
         if(!"responded".equals(row.status))throw conflict("SUPPLEMENT_STATE_CONFLICT");
@@ -203,6 +207,7 @@ class SupplementService {
         configuration.lockWrites();
         var locked=lock(actor,true,id);
         var row=locked.round;
+        requireLegacy(row);
         configuration.requireIntakeOpen(row.receivingRoundId==null?locked.root.roundId:row.receivingRoundId);
         matchTag(view(row,true).tag(),tag);
         String previous=row.status;
@@ -226,6 +231,7 @@ class SupplementService {
         var root=staff?repo.root(rootId):reads.scoped(actor,rootId);
         return new Locked(root,repo.supplement(id));
     }
+    private static void requireLegacy(Supplement row){if(row.evidenceContextId!=null)throw conflict("EVIDENCE_WORKFLOW_REQUIRED");}
 
     private Map<String,Object> receivingRound(long id,String code) {
         if(!exists("SELECT id FROM dbo.mghp_dot_xet WHERE id=?",id))throw conflict(code);

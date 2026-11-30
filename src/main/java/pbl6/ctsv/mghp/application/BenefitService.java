@@ -40,6 +40,7 @@ class BenefitService {
   store.flush();var events=store.events(b.id);
   var result=map("id",b.id,"code",b.code,"processId",b.processId,"policyId",b.policyId,"scopeCode",b.scopeCode,"status",b.status,"nextReviewOn",b.nextReviewOn,
    "rate",b.rate==null?null:b.rate.toPlainString(),"recognizedFrom",b.from,"recognizedUntil",b.to,"revokedOn",b.revokedOn);
+  result.put("applicationId",b.submissionId==null?null:wire(repo.find(ApplicationEntities.Submission.class,b.submissionId).applicationId));
   result.put("events",events.stream().map(e->{var row=map("id",e.id,"revision",e.revision,"type",e.type,"effectiveOn",e.effectiveOn);if(staff){row.put("reason",e.reason);row.put("decisionLineId",wire(e.decisionLineId));}return row;}).toList());
   return new ApplicationReads.Detail(result,staff?evaluations.tag("benefit:"+b.id,b.fence,result):null);
  }
@@ -100,16 +101,8 @@ class BenefitService {
   store.save(event);store.audit(actor.userId(),"observe_benefit","benefit",id,reason);store.refresh(b);return view(b,true);
  }
  ApplicationReads.Detail requestUpdate(Identity actor,long id,JsonNode input,String tag){
-  config.lockWrites();shape(input,List.of("sourceVersionId","receivingRoundId","benefitId","updateType","reason","deadline","items"));
-  // Resolve identity without a lock, then keep P07 order: receiving round -> application -> benefit.
-  Long sub=(Long)repo.row("SELECT phien_ban_ho_so_nguon_id id FROM dbo.mghp_quyen_huong WHERE id=?",id).get("id");
-  if(sub==null)throw conflict("BENEFIT_UPDATE_CONFLICT");
-  long receiving=id(input.path("receivingRoundId"),"receivingRoundId");config.lock(receiving);
-  var source=repo.find(ApplicationEntities.Submission.class,sub);if(source==null)throw conflict("BENEFIT_UPDATE_CONFLICT");
-  var root=repo.root(source.applicationId);var b=store.benefit(id);ApplicationReads.matchTag(view(b,true).tag(),tag);
-  if(!Objects.equals(nullableId(input,"benefitId"),id)||!root.studentId.equals(b.studentId)||!root.processId.equals(b.processId)||!root.policyId.equals(b.policyId))throw conflict("BENEFIT_UPDATE_CONFLICT");
-  var created=supplements.create(actor,root.id,input,reads.detail(root).tag(),Instant.now());
-  store.audit(actor.userId(),"request_benefit_update","benefit",id,"Yêu cầu cập nhật có nguồn quyền hưởng");
-  b.updatedAt=OffsetDateTime.now(ZoneOffset.UTC);store.flush();return created;
+  config.lockWrites();store.benefit(id);
+  throw new IntakeProblem(410,"EVIDENCE_UPDATE_WORKFLOW_MOVED","request");
  }
+
 }

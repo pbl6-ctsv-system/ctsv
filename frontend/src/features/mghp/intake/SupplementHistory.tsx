@@ -27,6 +27,7 @@ export function SupplementHistory({client,application}:{client:AuthClient;applic
   {error&&<Alert>{error}</Alert>}
   {!application.supplementRequests?.length&&<p>Chưa có yêu cầu bổ sung.</p>}
   <ul className={styles.history}>{application.supplementRequests?.map(request=>{
+   if(request.evidenceContextId)return <li key={request.id}><strong>Cập nhật minh chứng sau công bố</strong><p>{request.reason}</p><a href={'/mghp/minh-chung?yeu-cau='+request.id}>Xem yêu cầu, phiên bản giấy và kết quả xác minh</a></li>;
    const source=application.submittedVersions.find(v=>v.id===request.sourceVersionId),response=application.submittedVersions.find(v=>v.id===request.responseVersionId),diff=changes[request.id];
    return <li key={request.id}><strong>Yêu cầu bổ sung lần {request.roundNumber}</strong><p>{request.reason}</p>
     <p className={styles.muted}>Đã gửi: {dateTime(request.requestedAt)} · Hạn: {dateTime(request.deadline)}</p>

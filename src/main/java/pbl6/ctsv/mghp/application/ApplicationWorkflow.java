@@ -13,11 +13,11 @@ public class ApplicationWorkflow {
  private static final String FROM="""
   FROM dbo.mghp_ho_so h
   OUTER APPLY (SELECT TOP(1) x.id,x.ket_qua result,x.ly_do_ket_luan reviewReason,x.dot_xet_id roundId
-    FROM dbo.mghp_danh_gia_dieu_kien x WHERE x.ho_so_nguon_id=h.id
+    FROM dbo.mghp_danh_gia_dieu_kien x WHERE x.ho_so_nguon_id=h.id AND x.ngu_canh_minh_chung_id IS NULL
     AND x.trang_thai_xu_ly=N'confirmed' AND x.la_ban_hien_hanh=1
-    AND x.phien_ban_ho_so_nguon_id=(SELECT TOP(1) s.id FROM dbo.mghp_phien_ban_ho_so s WHERE s.ho_so_id=h.id ORDER BY s.lan_sua_doi DESC,s.id DESC)
+    AND x.phien_ban_ho_so_nguon_id=(SELECT TOP(1) s.id FROM dbo.mghp_phien_ban_ho_so s WHERE s.ho_so_id=h.id AND s.ngu_canh_minh_chung_id IS NULL ORDER BY s.lan_sua_doi DESC,s.id DESC)
     ORDER BY x.id DESC) e
-  JOIN dbo.mghp_dot_xet d ON d.id=COALESCE(e.roundId,(SELECT TOP(1) s.dot_tiep_nhan_id FROM dbo.mghp_phien_ban_ho_so s WHERE s.ho_so_id=h.id ORDER BY s.lan_sua_doi DESC,s.id DESC),h.dot_xet_id)
+  JOIN dbo.mghp_dot_xet d ON d.id=COALESCE(e.roundId,(SELECT TOP(1) s.dot_tiep_nhan_id FROM dbo.mghp_phien_ban_ho_so s WHERE s.ho_so_id=h.id AND s.ngu_canh_minh_chung_id IS NULL ORDER BY s.lan_sua_doi DESC,s.id DESC),h.dot_xet_id)
   OUTER APPLY (SELECT TOP(1) c.trang_thai_lua_chon selection,
     CASE WHEN EXISTS(SELECT 1 FROM dbo.mghp_cong_bo publication WHERE publication.phien_ban_qd_id=v.id AND publication.thoi_diem_cong_bo IS NOT NULL) THEN 1 ELSE 0 END published
     FROM dbo.mghp_ung_vien_phien_ban_qd c JOIN dbo.mghp_phien_ban_qd v ON v.id=c.phien_ban_qd_id
@@ -25,8 +25,8 @@ public class ApplicationWorkflow {
     AND NOT EXISTS(SELECT 1 FROM dbo.mghp_phien_ban_qd n WHERE n.quyet_dinh_id=v.quyet_dinh_id AND n.lan_sua_doi>v.lan_sua_doi)
     ORDER BY v.id DESC,c.id) c
   OUTER APPLY (SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.mghp_danh_gia_dieu_kien x
-    WHERE x.ho_so_nguon_id=h.id AND x.trang_thai_xu_ly=N'draft'
-    AND x.phien_ban_ho_so_nguon_id=(SELECT TOP(1) s.id FROM dbo.mghp_phien_ban_ho_so s WHERE s.ho_so_id=h.id ORDER BY s.lan_sua_doi DESC,s.id DESC)) THEN 1 ELSE 0 END draft) progress
+    WHERE x.ho_so_nguon_id=h.id AND x.ngu_canh_minh_chung_id IS NULL AND x.trang_thai_xu_ly=N'draft'
+    AND x.phien_ban_ho_so_nguon_id=(SELECT TOP(1) s.id FROM dbo.mghp_phien_ban_ho_so s WHERE s.ho_so_id=h.id AND s.ngu_canh_minh_chung_id IS NULL ORDER BY s.lan_sua_doi DESC,s.id DESC)) THEN 1 ELSE 0 END draft) progress
   OUTER APPLY (SELECT TOP(1) a.ly_do intakeReason FROM dbo.mghp_nhat_ky_ho_so a
     WHERE a.ho_so_id=h.id AND a.hanh_dong=N'reject_application' ORDER BY a.id DESC) rejection
   """;

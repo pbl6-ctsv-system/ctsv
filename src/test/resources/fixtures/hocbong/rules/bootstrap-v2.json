@@ -1,0 +1,19 @@
+{
+  "decisionNumber":"1414/QĐ-ĐHBK",
+  "legalBasis":"SYNTHETIC — bootstrap1414 approved owner fixture",
+  "effectiveFrom":"2094-01-01",
+  "effectiveTo":null,
+  "parentVersionId":null,
+  "conditions":[
+    {"type":"ACADEMIC_AVERAGE_MIN","minimum":"7.00"},
+    {"type":"CONDUCT_SCORE_MIN","minimum":65},
+    {"type":"COURSE_FINAL_GRADE_MIN","minimum":"5.00"},
+    {"type":"GRADUATION_ELIGIBLE"},
+    {"type":"PROGRAM_TYPE"}
+  ],
+  "levels":{
+    "A":{"academicAverageMin":"9.00","conductScoreMin":90,"tuitionMultiplier":"1.5000"},
+    "B":{"academicAverageMin":"8.00","conductScoreMin":80,"tuitionMultiplier":"1.2000"},
+    "C":{"academicAverageMin":"7.00","conductScoreMin":65,"tuitionMultiplier":"1.0000"}
+  }
+}

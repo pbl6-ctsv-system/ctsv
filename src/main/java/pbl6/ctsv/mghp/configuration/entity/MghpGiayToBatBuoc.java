@@ -21,6 +21,16 @@ public class MghpGiayToBatBuoc {
     @Column(name="nhom_id", nullable=false)
     private Long nhomId;
 
+    @Column(name="loai_minh_chung_id")
+    private Long loaiMinhChungId;
+    @Nationalized @Column(name="quy_tac_minh_chung",columnDefinition="nvarchar(max)")
+    private String quyTacMinhChung;
+
+    public Long getLoaiMinhChungId(){return loaiMinhChungId;}
+    public void setLoaiMinhChungId(Long id){this.loaiMinhChungId=id;}
+    public String getQuyTacMinhChung(){return quyTacMinhChung;}
+    public void setQuyTacMinhChung(String rules){this.quyTacMinhChung=rules;}
+
     @Nationalized
     @Column(name="ma", nullable=false, length=128)
     private String ma;

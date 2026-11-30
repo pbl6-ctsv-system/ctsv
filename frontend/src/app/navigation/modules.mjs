@@ -17,6 +17,7 @@ export const navigationItems=Object.freeze([
  {id:'mghp-casework',label:'Tiếp nhận & bổ sung hồ sơ',feature:'mghp',view:'staff-applications',path:'/mghp/tiep-nhan-ho-so',group:'intake',allow:['mghpSpecialist']},
  {id:'mghp-evaluations',label:'Đối chiếu bản cứng',feature:'mghp',view:'evaluations',path:'/mghp/danh-gia',group:'review',allow:['mghpSpecialist']},
  {id:'mghp-benefits',label:'Rà soát quyền hưởng',studentLabel:'Quyền hưởng của tôi',feature:'mghp',view:'benefits',studentView:'own-benefits',preferSpecialist:true,path:'/mghp/quyen-huong',group:'review',allow:['student','mghpSpecialist']},
+ {id:'mghp-evidence',label:'Quản lý minh chứng & bổ sung',studentLabel:'Yêu cầu cập nhật minh chứng',feature:'mghp',view:'evidence',studentView:'own-evidence',preferSpecialist:true,path:'/mghp/minh-chung',group:'review',allow:['student','mghpSpecialist']},
  {id:'mghp-decisions',label:'Hội đồng & quyết định',feature:'mghp',view:'decisions',path:'/mghp/hoi-dong-quyet-dinh',group:'decisions',allow:['mghpSpecialist']},
  {id:'mghp-signing',label:'Tài liệu ký số MGHP',feature:'mghp',view:'signing',path:'/mghp/ky-so',group:'decisions',allow:['mghpSigning']},
  {id:'mghp-publication',label:'Công bố quyết định',feature:'mghp',view:'publication',path:'/mghp/cong-bo',group:'decisions',allow:['mghpSpecialist']},
@@ -25,6 +26,7 @@ export const navigationItems=Object.freeze([
  {id:'mghp-own-results',label:'Kết quả MGHP của tôi',feature:'mghp',view:'own-results',path:'/mghp/ket-qua-cua-toi',group:'review',allow:['student']},
  {id:'mghp-inbox',label:'Thông báo',feature:'mghp',view:'inbox',path:'/thong-bao',group:'notifications',allow:['ctsvIdentity']},
  {id:'hocbong-rounds',label:'Đợt xét KKHT',feature:'hocbong',view:'rounds',path:'/hoc-bong/kkht/dot-xet',group:'scholarship-kkht',allow:['hocBongSpecialist']},
+ {id:'hocbong-rules',label:'Quyết định và phiên quy tắc',feature:'hocbong',view:'rules',path:'/hoc-bong/kkht/quy-tac',group:'scholarship-kkht',allow:['hocBongSpecialist']},
 ].map(item=>Object.freeze(item)));
 
 /**
