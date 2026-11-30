@@ -3,6 +3,15 @@ import assert from 'node:assert/strict';
 import {visibleNavigation,navigationSections,resolveRoute} from '../src/app/navigation/modules.mjs';
 
 const path='/hoc-bong/kkht/dot-xet';
+test('T03.4: rule management menu and direct route use exactly HB specialist capability',()=>{
+ const rules='/hoc-bong/kkht/quy-tac';
+ assert.equal(resolveRoute(rules,[],null,{student:false,specialist:true}).entry.view,'rules');
+ assert.equal(visibleNavigation([],null,{student:false,specialist:true}).filter(v=>v.path===rules).length,1);
+ for(const groups of [null,{student:true,specialist:false},{student:false,specialist:false}]){
+  assert.equal(resolveRoute(rules,[],null,groups).kind,'denied');
+  assert.equal(visibleNavigation([{code:'auth.accounts.manage',active:true}],null,groups).some(v=>v.path===rules),false);
+ }
+});
 const legacy={student:false,mghpSpecialist:false,ctsvRoleAdmin:false};
 
 test('HB-T021-01: scholarship specialist receives the KKHT route from HB groups alone',()=>{

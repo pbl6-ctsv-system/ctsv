@@ -25,6 +25,7 @@ export const navigationItems=Object.freeze([
  {id:'mghp-own-results',label:'Kết quả MGHP của tôi',feature:'mghp',view:'own-results',path:'/mghp/ket-qua-cua-toi',group:'review',allow:['student']},
  {id:'mghp-inbox',label:'Thông báo',feature:'mghp',view:'inbox',path:'/thong-bao',group:'notifications',allow:['ctsvIdentity']},
  {id:'hocbong-rounds',label:'Đợt xét KKHT',feature:'hocbong',view:'rounds',path:'/hoc-bong/kkht/dot-xet',group:'scholarship-kkht',allow:['hocBongSpecialist']},
+ {id:'hocbong-rules',label:'Quyết định và phiên quy tắc',feature:'hocbong',view:'rules',path:'/hoc-bong/kkht/quy-tac',group:'scholarship-kkht',allow:['hocBongSpecialist']},
 ].map(item=>Object.freeze(item)));
 
 /**
