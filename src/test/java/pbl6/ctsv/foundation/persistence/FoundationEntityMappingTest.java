@@ -7,6 +7,29 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class FoundationEntityMappingTest {
+    @Test void authzDeltaPreservesLegacyWidthsAndUsesReadOnlyBinaryRowversions() throws Exception {
+        var user = pbl6.ctsv.foundation.entity.NguoiDung.class;
+        assertThat(user.getDeclaredField("authzVersion").getAnnotation(Column.class).nullable()).isFalse();
+        for (Class<?> type : List.of(pbl6.ctsv.foundation.entity.VaiTro.class,
+                pbl6.ctsv.foundation.entity.PhanQuyenNguoiDung.class)) {
+            var field = type.getDeclaredField("rowversion");
+            var column = field.getAnnotation(Column.class);
+            assertThat(field.getType()).isEqualTo(byte[].class);
+            assertThat(column.length()).isEqualTo(8);
+            assertThat(column.insertable()).isFalse();
+            assertThat(column.updatable()).isFalse();
+            assertThat(field.getAnnotation(org.hibernate.annotations.JdbcTypeCode.class).value())
+                    .isEqualTo(org.hibernate.type.SqlTypes.BINARY);
+            assertThat(field.isAnnotationPresent(Version.class)).isFalse();
+        }
+        var role = pbl6.ctsv.foundation.entity.VaiTro.class;
+        assertThat(role.getDeclaredField("ma").getAnnotation(Column.class).length()).isEqualTo(128);
+        assertThat(role.getDeclaredField("ten").getAnnotation(Column.class).length()).isEqualTo(512);
+        assertThat(role.getDeclaredField("ten").getAnnotation(Column.class).nullable()).isTrue();
+        assertThat(role.getDeclaredField("cachGan").getAnnotation(Column.class).nullable()).isTrue();
+        assertThat(pbl6.ctsv.foundation.entity.PhanQuyenNguoiDung.class.getDeclaredField("laGrantChuan")
+                .getAnnotation(Column.class).updatable()).isFalse();
+    }
     @Test void everyBoundResourceHasAnEntityWithLocalIdentityAndSafeRelations() throws Exception {
         var tables = new LinkedHashSet<String>();
         tables.add("don_vi");

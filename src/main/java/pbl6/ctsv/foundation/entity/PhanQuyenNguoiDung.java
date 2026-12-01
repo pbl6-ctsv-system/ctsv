@@ -68,6 +68,13 @@ public class PhanQuyenNguoiDung {
     @JoinColumn(name="nguoi_cap_quyen_id", insertable=false, updatable=false)
     private NguoiDung nguoiCapQuyen;
 
+    @Column(name="la_grant_chuan", nullable=false, updatable=false)
+    private boolean laGrantChuan;
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.BINARY)
+    @Column(name="rowversion", nullable=false, columnDefinition="rowversion", insertable=false, updatable=false, length=8)
+    private byte[] rowversion;
+
     public PhanQuyenNguoiDung() {}
 
     public Long getId() { return id; }
@@ -93,4 +100,7 @@ public class PhanQuyenNguoiDung {
     public VaiTro getVaiTro() { return vaiTro; }
     public DonVi getDonVi() { return donVi; }
     public NguoiDung getNguoiCapQuyen() { return nguoiCapQuyen; }
+    public boolean isLaGrantChuan() { return laGrantChuan; }
+    public void setLaGrantChuan(boolean value) { this.laGrantChuan = value; }
+    public byte[] getRowversion() { return rowversion == null ? null : rowversion.clone(); }
 }
