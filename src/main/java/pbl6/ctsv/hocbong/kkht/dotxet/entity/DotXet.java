@@ -77,6 +77,9 @@ public class DotXet {
             columnDefinition = "rowversion", insertable = false, updatable = false)
     private byte[] version;
 
+    @Column(name="bo_du_lieu_hien_tai_id") private Long boDuLieuHienTaiId;
+    public Long getBoDuLieuHienTaiId(){return boDuLieuHienTaiId;}
+    public void setBoDuLieuHienTaiId(Long value){boDuLieuHienTaiId=value;}
     public Long getId() { return id; }
     public Long getHocKyId() { return hocKyId; }
     public void setHocKyId(Long hocKyId) { this.hocKyId = hocKyId; }

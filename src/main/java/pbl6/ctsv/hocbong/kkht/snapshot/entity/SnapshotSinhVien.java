@@ -30,6 +30,18 @@ public class SnapshotSinhVien {
     @Column(name="du_dieu_kien_tot_nghiep",nullable=true) private Boolean duDieuKienTotNghiep;
     @Nationalized @Column(name="ly_do_khong_xet",nullable=true,length=128) private String lyDoKhongXet;
     @Nationalized @Column(name="nguon_json",nullable=false,columnDefinition="nvarchar(max)") private String nguonJson;
+    @Column(name="snapshot_hoc_vu_sv_id") private Long academicSnapshotId;
+    public Long getAcademicSnapshotId(){return academicSnapshotId;}
+    public void setAcademicSnapshotId(Long value){academicSnapshotId=value;}
+    @Column(name="hoc_phi_phien_id") private Long hocPhiPhienId;
+    public Long getHocPhiPhienId(){return hocPhiPhienId;}
+    public void setHocPhiPhienId(Long value){hocPhiPhienId=value;}
+    @Column(name="hoc_phi_da_nop",precision=28,scale=10) private BigDecimal hocPhiDaNop;
+    public BigDecimal getHocPhiDaNop(){return hocPhiDaNop;}
+    public void setHocPhiDaNop(BigDecimal value){hocPhiDaNop=value;}
+    @Nationalized @Column(name="nguon_hoc_phi",length=128) private String nguonHocPhi;
+    public String getNguonHocPhi(){return nguonHocPhi;}
+    public void setNguonHocPhi(String value){nguonHocPhi=value;}
     public Long getId(){return id;}
     public Long getLanDongBoId(){return lanDongBoId;}
     public void setLanDongBoId(Long value){lanDongBoId=value;}

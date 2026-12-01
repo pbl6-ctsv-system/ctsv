@@ -1,5 +1,24 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T04.4 — học phí có phiên và bộ đầu vào, 01/12/2026
+
+Backend có preview, xác nhận và receipt cho học phí; full input giữ đúng phiên học vụ và học phí. Chưa có màn hình T04.5, quỹ hoặc engine xét. Nguồn Tài chính thật chưa có contract/provider; không coi dữ liệu Excel là tích hợp Tài chính thật.
+
+Sau khi kiểm main, backup và đồng bộ source/JAR/DB qua launcher theo runbook chung:
+
+```powershell
+.\tools\dev\hocbong\HocPhi.Fixture.ps1        # plan only, không DB
+.\tools\dev\hocbong\HocPhi.Fixture.ps1 -Apply # chỉ tạo XLSX SYN ở DEV home
+.\tools\dev\hocbong\HocPhi.Smoke.ps1
+```
+
+Smoke cần launcher DEV hiện hành và fixture/receipt T04.3 đã có; không tự reset hoặc dựng lại đợt đã thao tác. Tái dùng kỳ8810, Ngành/CTĐT A+B và hai MSSV `SYN-HB-V05-20261130-SV-A/B`; học phí A=0, B=1234567.8901234567 VND. Workbook deterministic riêng, không đọc file Excel của owner hoặc CSV DEV. Nếu receipt/scope/source đã đổi, dừng để đối chiếu.
+
+`hocbong-t044-request.json` giữ ý định không chứa credentials trước ghi; luôn tra receipt trước resend. Smoke kiểm preview → confirm → lookup sau bỏ response → replay → current → đọc tiền/NULL average/học phần, có sẵn phiên thì không ép upload; kiểm CV được phép, SV403 và anonymous401. Token/cookie/password chỉ trong RAM, đăng xuất sau lượt. Receipt `hocbong-t044-smoke.json` ghi đích và chặng thực chạy. Đây là HTTP DEV thật qua HTTPS/Vite/Tomcat/Auth/Foundation/HB/SQL; không là browser UI hoặc kiểm worker/crash.
+
+V58 thêm phiên tiền/FK snapshot/pointer/guards, V59 thêm index theo origin batch. Giữ các migration đã áp dụng và dữ liệu hiện có, không clean/drop/reset/repair. Full input READY chỉ chứng minh học vụ+học phí đã chốt, không phải đủ quỹ hoặc đã chạy xét. Kết quả/lỗi hạ tầng và phần chưa xác minh được ghi riêng trong bàn giao local T04.4.
+
+
 ## T04.2/T04.3 — parser học phí và component snapshot học vụ, 01/12/2026
 
 T04.2 có parser `.xlsx` profile `hoc-phi-xlsx-v1`: Sheet1/dòng1 với `MaSinhVien`, `MaHocKy`, `HocPhiDaNop`. Mã SV là MSSV/số thẻ; mã kỳ3chữ số thêm0/4chữ giữ, rồi resolve tường minh đúng kỳ. Tiền lấy trực tiếp, BigDecimal không làm tròn/tính lại; Accounting0 hoặc literal `-` là0, blank thiếu. Parser streaming có giới hạn ZIP/XML/row/cell, không evaluate formula hoặc nhận active/external content. `sangLoNguon()` chỉ dùng khi không lỗi; preview thuần không lưu. Tài chính thật chưa có contract/provider; upload/xác nhận/phiên tiền và UI thuộc T04.4/5.
