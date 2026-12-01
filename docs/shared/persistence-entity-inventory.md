@@ -257,6 +257,14 @@ Ba entity PolicyCatalogEntities.Root/Version/Revision ánh xạ lần lượt mg
 - `RoundRepository` dùng native CAS cho toàn bộ input, flush trước SQL và clear sau. Rowversion BINARY(8) vẫn chỉ đọc; không `@Version Long`. `RulePolicyAccess` là public application boundary trong Học bổng; round consumer không dùng Entity/repository rules. Application lock rule→round, root/ETag và policy row giữ cùng transaction với source locks/first-use/audit.
 - Không thêm Entity/bảng variant hoặc sửa Foundation. Source V1–46 duy nhất; test DB được cấp riêng đã nâng bảo toàn và Flyway/Hibernate validate. Lượt cuối351 unit/provider/MockMvc/HTTP transport và107 SQL integration PASS0fail/error/skip; SQL postflight8 bảng giữ count/checksum các cột cũ. Module DDL rỗng/legacy không thay full fresh DB; formal G8/full JWT+SQL+TCP/DEV rollout chưa xác minh. Chi tiết lệnh và giới hạn tại tài liệu local `my_docs/plans/T03_3EFG_HANDOVER.md` (không nằm trong Git); không suy DEV đã lên46 từ kết quả test DB.
 
+## Học bổng T04.3 — academic component, 01/12/2026
+
+- `hocbong.kkht.snapshot.entity.LanDongBoHocBong` → `hb_lan_dong_bo`: receipt unique(actor,requestId), context/rule/source/membership/prepared revisions, counts, PREPARING→READY atomically. READY content/receipt immutable; component only, no full-run pointer yet.
+- `HoSoKy` → `kkht_ho_so_ky`: unique(SV,hb-kỳ), nullable graduation Boolean with source/time loaded by data owner. Missing is never false; no inferred graduation or extra unfinished-course field.
+- `SnapshotSinhVien` → `kkht_snapshot_sinh_vien`: unique(batch,SV), composite FK to batch/semester and profile/SV/semester. Academic average NULL retains the person and explicit not-assessed reason; immutable copied identity/academic/graduation/provenance.
+- `SnapshotHocPhan` → `kkht_snapshot_hoc_phan`: unique(snapshot,source-grade-row), all selected course/retake rows and raw provenance; `decimal(28,10)` matches Foundation source, including skipped condition data. V57 extends the V56 precision without rewriting applied migration history.
+- Scalar FKs only, no cascade deletion or cross-module Entity/repository import. JPA caller transaction owns all writes/audit; flush/clear around fenced root rowversion CAS. No schema changes to Auth/Foundation/Shared, no money table/worker/full-ready pointer in this task. Root inputRevision remains for scope/config only.
+
 ## Học bổng T03.3j/k — ngừng tổ hợp và cutover DEV, 30/11/2026
 
 - Gỡ Entity `TrainingCombination`, repository/service/usage/controller/config/DTO/rules thuộc HB; sáu route tổ hợp ngừng, không có consumer HB mới. Bảng `hb_to_hop_dao_tao`/14 cột/3 FK/trigger/index và V28 giữ nguyên; không DROP hoặc sửa migration đã áp. Public Foundation `ScholarshipCombinationSource`/provider/bean/test giữ ngoài phạm vi ownership. Không phục hồi UI tổ hợp.

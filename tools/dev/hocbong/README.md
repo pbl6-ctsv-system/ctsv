@@ -1,6 +1,28 @@
 # KKHT 0.5 — fixture và smoke DEV
 
-## T04.2 — core nguồn/đối chiếu học phí, chưa có parser file
+## T04.2/T04.3 — parser học phí và component snapshot học vụ, 01/12/2026
+
+T04.2 có parser `.xlsx` profile `hoc-phi-xlsx-v1`: Sheet1/dòng1 với `MaSinhVien`, `MaHocKy`, `HocPhiDaNop`. Mã SV là MSSV/số thẻ; mã kỳ3chữ số thêm0/4chữ giữ, rồi resolve tường minh đúng kỳ. Tiền lấy trực tiếp, BigDecimal không làm tròn/tính lại; Accounting0 hoặc literal `-` là0, blank thiếu. Parser streaming có giới hạn ZIP/XML/row/cell, không evaluate formula hoặc nhận active/external content. `sangLoNguon()` chỉ dùng khi không lỗi; preview thuần không lưu. Tài chính thật chưa có contract/provider; upload/xác nhận/phiên tiền và UI thuộc T04.4/5.
+
+T04.3 thêm API dưới `/api/ctsv/hoc-bong/kkht/dot-xet/{id}/snapshot-hoc-vu`: POST `{}` cùng `If-Match` và `Idempotency-Key` UUIDv4; GET `/{snapshotId}`, `/yeu-cau/{requestId}`, `/{snapshotId}/sinh-vien?khongXet=true`, `/{snapshotId}/sinh-vien/{studentId}/hoc-phan`. Tất cả yêu cầu capability Chuyên viên HB. IDs/decimal JSON là string, paging theo convention hiện có.
+
+POST chốt học vụ nguyên tử với audit/root CAS; inputRevision không tăng. Cùng actor/key/intent replay200, lần đầu201; khác intent409. Sau mất response, đọc receipt trước khi gửi lại; đọc lại ngữ cảnh khi412. Header READY chỉ là component học vụ, chưa đủ học phí/quỹ hoặc chạy engine. Bốn bảng HB mới qua V56; V57 giữ precision điểm nguồn28,10. SV/HP và receipt READY append-only, không reset/drop/clean/history repair.
+
+Giá trị tốt nghiệp do chủ dữ liệu nạp trước vào `kkht_ho_so_ky` đúng SV/kỳ HB, không suy từ đã tốt nghiệp/đồ án. Khi Bật mà người cần đánh giá thiếu Có/Không:422 `ACADEMIC_DATA_INCOMPLETE` và không có snapshot dở. Tắt hoặc ĐTBHB NULL bỏ qua. Người ĐTBHB NULL vẫn trong snapshot với lý do **Không xét: chưa có điểm trung bình học bổng**, có count/list riêng; học phí vẫn tính cho đầy đủ tập ở task sau. Không có `mon_chua_tich_luy_json`.
+
+Sau build/migrate/start bằng launcher trong phạm vi owner đã giao:
+
+```powershell
+.\tools\dev\hocbong\HocVuSnapshot.Fixture.ps1         # chỉ kiểm đích/plan
+.\tools\dev\hocbong\HocVuSnapshot.Fixture.ps1 -Apply  # chỉ thêm SYN sở hữu, kiểm 2 lượt trong TX
+.\tools\dev\hocbong\HocVuSnapshot.Smoke.ps1
+```
+
+Dùng dữ liệu SYN8810/Ngành thực hành HB0.5/CTĐTA+B/đợt1 hiện có. Fixture chỉ bổ sung học vụ A=9.1/ĐRL90/tốt nghiệpCó/HP8.5 học lại; B=ĐTBHBNULL. Không đọc file Excel thật để seed, không ghi CSV/tài khoản/quyền/scope/rule, không ghi đè SYN đã bị chỉnh. Các JSON tại DEV home chỉ chứa fixture/intent/receipt/kết quả; credentials/token/cookie ở RAM, logout cuối lượt. Smoke10chặng qua HTTPS/Vite/Tomcat/Auth/Foundation/HB/SQL thật, không SIS/Tài chính/engine. API chuẩn bị chưa có nút UI ở task này; màn hình dữ liệu ở T04.5.
+
+Test tập trung: `HocPhiExcelParserTest`, core tiền; `HocVuSnapshotValidatorTest`, `SnapshotHocVuHttpTest`; SQL `SnapshotHocVuSqlIT` cùng source/context liên quan. Không gọi mock/MVC là DEV REAL, không yêu cầu full module/system suite.
+
+## Lịch sử T04.2 — core trước khi có mẫu/parser
 
 `kkht/hocphi` có canonical port `NguonHocPhiAccess`, facade từ chối gọi nguồn trong Spring transaction và `DoiChieuHocPhiService` thuần. Caller có quyền cung cấp ngữ cảnh đợt/tập SV đầy đủ cùng mapping mã SV/kỳ đã xác minh. Giữ raw code, decimal/NULL, mọi dòng/trace và mọi người trong phạm vi; báo trùng theo cặp ID SV/kỳ, không tự cộng/chọn dòng hoặc suy mã nguồn là PK CTSV.
 

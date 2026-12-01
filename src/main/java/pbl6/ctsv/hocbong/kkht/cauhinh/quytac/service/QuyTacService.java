@@ -23,9 +23,17 @@ public class QuyTacService implements QuyTacApDungAccess {
     private final QuyTacMapper mapper;
     private final Clock clock;
     private final NhatKyHocBongWriter nhatKy;
-    public QuyTacService(QuyTacRepository repository,ObjectMapper json,Clock clock,NhatKyHocBongWriter nhatKy) { this.repository=repository;this.codec=new QuyTacJsonCodec(json);this.mapper=new QuyTacMapper(json,codec);this.clock=clock;this.nhatKy=nhatKy; }
+    private final ObjectMapper json;
+    public QuyTacService(QuyTacRepository repository,ObjectMapper json,Clock clock,NhatKyHocBongWriter nhatKy) { this.repository=repository;this.codec=new QuyTacJsonCodec(json);this.mapper=new QuyTacMapper(json,codec);this.clock=clock;this.nhatKy=nhatKy;this.json=json; }
     public QuyTacDtos.View get(long id) { return view(repository.get(id)); }
     @Override public void khoaGhi(){repository.khoaGhi();}
+    @Override public BanChup chup(long id){
+        var row=repository.get(id);
+        if(row.getFormatVersion()!=2)throw new HocBongFailure(409,"LEGACY_RULE_REVIEW_REQUIRED");
+        var command=codec.command2(row);
+        try{return new BanChup(json.writeValueAsString(command),command.conditions().stream().map(QuyTacDtos.Condition::type).collect(java.util.stream.Collectors.toSet()));}
+        catch(com.fasterxml.jackson.core.JsonProcessingException e){throw new IllegalStateException("Cannot snapshot policy",e);}
+    }
     @Override public void kiemTraLuaChon(long quyTacId,boolean graduation,String type){
         var row=repository.lock(quyTacId);
         if(row.getFormatVersion()!=2)throw new HocBongFailure(409,"LEGACY_RULE_REVIEW_REQUIRED");

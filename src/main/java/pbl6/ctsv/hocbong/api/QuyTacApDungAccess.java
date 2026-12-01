@@ -6,4 +6,9 @@ package pbl6.ctsv.hocbong.api;
 public interface QuyTacApDungAccess {
     void khoaGhi();
     void kiemTraLuaChon(long quyTacId,boolean graduation,String programType);
+    /** Immutable typed format2 policy, read under the caller's existing policy/round fences. */
+    BanChup chup(long quyTacId);
+    record BanChup(String json,java.util.Set<String> dieuKien){
+        public BanChup {dieuKien=java.util.Set.copyOf(dieuKien);}
+    }
 }
