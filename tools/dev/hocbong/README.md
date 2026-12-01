@@ -1,5 +1,21 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T03.7 — ngữ cảnh chuẩn bị dữ liệu
+
+API `GET /api/ctsv/hoc-bong/kkht/dot-xet/{idDotXet}/ngu-canh-chuan-bi` dành cho Chuyên viên HB, trả `round`, `roundEtag`, `scope` đang được đợt sử dụng. Header ETag của ngữ cảnh khác field `roundEtag`; các lệnh thay đầu vào đợt vẫn dùng ETag round. API không lấy học vụ/học phí, không tạo snapshot hoặc tính quỹ/chạy xét.
+
+`NguCanhChuanBiDotXetAccess.yeuCauHienHanh(id, roundEtag)` dành cho consumer HB đã kiểm quyền trong transaction của `HocBongAccess`. Sau lời gọi nguồn ngoài phải mở transaction mới và kiểm lại ngữ cảnh trước ghi. Context cũ trả412; UI chuẩn bị dữ liệu tương lai cho xem thiết lập mới và chủ động lấy lại, không tự retry hoặc ghi đè. Không giữ transaction qua mạng.
+
+Chạy `./tools/dev/hocbong/ChuanBi.Smoke.ps1` sau khi daily launcher đã build/start đúng source. Script kiểm API qua HTTPS/JWT/SQL thật với tài khoản DEV Chuyên viên/Sinh viên, tái dùng kỳ SYN-HB-V05-20261130/mã8810 và đợt1 có sẵn; không seed, sửa đợt/rule hoặc CSV. Kiểm readback với detail/scope, tag ổn định, SV403/anonymous401 và logout. Credential/token/cookie chỉ ở RAM; receipt `<dev-home>/hocbong-t037-smoke.json` không chứa secret. Source hiện V1–V52 sau đồng bộ main; T03.7 không thêm migration hoặc thay history đã áp dụng.
+
+## T03.4 — quản lý quyết định và phiên quy tắc
+
+Chuyên viên vào **Học bổng → Quyết định và phiên quy tắc**, URL `/hoc-bong/kkht/quy-tac`. Chọn phiên để xem chi tiết, tạo phiên kế thừa hoặc sửa bản chưa áp dụng/chưa có con. Quy tắc lịch sử chỉ đọc; phiên dùng trên đợt vẫn chọn ở form đợt hiện có.
+
+`tools/dev/hocbong/QuyTac.Smoke.ps1` kiểm qua daily launcher với HTTPS/JWT/SQL thật. Script tái dùng bootstrap SYN-HB-V05-20261130 có sẵn; tạo một child marker `SYN-HB-T034-20261130` nếu chưa có, sau đó tái dùng đúng phiên. Mẫu ngày30/11 là ID3/parentID2, đã bỏ điều kiện tốt nghiệp và có hệ số mức A1,6000. Không đổi CSV/account/grant/đợt hoặc seed bootstrap mới. Va chạm marker hoặc phiên đã bị khóa thì dừng, không reset/delete lịch sử.
+
+Chạy từ root bằng PowerShell7: `.\tools\dev\hocbong\QuyTac.Smoke.ps1`. Cấu hình/credential DEV chỉ ở RAM; receipt `<dev-home>/hocbong-t034-smoke.json` không chứa token hoặc password. Không cần migration/schema mới.
+
 ## Backend sau HB-REFACTOR-BACKEND, 30/11/2026
 
 Java Học bổng chia theo `kkht/dotxet`, `hocky`, `phamvi`, `cauhinh/quytac` và phần chung `access/web/nhatky/api`. URL, JSON, quyền, schema và dữ liệu mẫu dưới đây giữ nguyên; không cần seed lại để dùng backend mới. Flyway source vẫn V1–V46, đổi tên Java không tạo migration mới. Inventory hiện tại ở [persistence](../../../docs/shared/persistence-entity-inventory.md).
