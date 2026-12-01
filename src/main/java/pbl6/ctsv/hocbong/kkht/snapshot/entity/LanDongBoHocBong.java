@@ -37,6 +37,17 @@ public class LanDongBoHocBong {
     @Column(name="so_hoc_phan",nullable=false) private Integer soHocPhan;
     @Column(name="so_khong_xet",nullable=false) private Integer soKhongXet;
     @TimeZoneStorage(TimeZoneStorageType.NATIVE) @Column(name="tao_luc",nullable=false,columnDefinition="datetimeoffset(7)") private OffsetDateTime taoLuc;
+    @Column(name="snapshot_hoc_vu_id") private Long academicId;
+    public Long getAcademicId(){return academicId;}
+    public void setAcademicId(Long value){academicId=value;}
+    @Column(name="so_hoc_phi",nullable=false) private Integer soHocPhi=0;
+    public Integer getSoHocPhi(){return soHocPhi;}
+    public void setSoHocPhi(Integer value){soHocPhi=value;}
+    @Nationalized @Column(name="nhap_hoc_phi_json",columnDefinition="nvarchar(max)") private String nhapHocPhiJson;
+    public String getNhapHocPhiJson(){return nhapHocPhiJson;}
+    public void setNhapHocPhiJson(String value){nhapHocPhiJson=value;}
+    @JdbcTypeCode(SqlTypes.BINARY) @Column(name="phien_ban_ky_thuat",nullable=false,length=8,columnDefinition="rowversion",insertable=false,updatable=false) private byte[] version;
+    public byte[] getVersion(){return version==null?null:version.clone();}
     public Long getId(){return id;}
     public Long getDotXetId(){return dotXetId;}
     public void setDotXetId(Long value){dotXetId=value;}
