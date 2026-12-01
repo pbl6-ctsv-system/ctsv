@@ -26,26 +26,28 @@ class RoundArchiveRepository {
   WITH members AS (
    SELECT h.id applicationId,h.dot_xet_id roundId FROM dbo.mghp_ho_so h
    UNION SELECT s.ho_so_id,COALESCE(s.dot_tiep_nhan_id,h.dot_xet_id) FROM dbo.mghp_phien_ban_ho_so s JOIN dbo.mghp_ho_so h ON h.id=s.ho_so_id
+   UNION SELECT l.ho_so_id,l.dot_dich_id FROM dbo.mghp_luot_xet_tiep l
    UNION SELECT e.ho_so_nguon_id,e.dot_xet_id FROM dbo.mghp_danh_gia_dieu_kien e WHERE e.ho_so_nguon_id IS NOT NULL AND e.dot_xet_id IS NOT NULL
   )
   SELECT h.id,h.ma_ho_so code,h.sinh_vien_id studentId,s.id sourceSubmissionId,e.id evaluationId,
    s.mssv_khai_bao studentCode,s.ho_ten_khai_bao fullName,s.ma_lop_luc_nop classCode,COALESCE((SELECT cr.code_snapshot FROM dbo.mghp_policy_content_revision cr WHERE cr.physical_id=pv.id),p.ma) policyCode,pv.ten_tai_thoi_diem_chot policyName,pv.id policyVersionId,
    CASE WHEN s.id=(SELECT TOP(1) x.id FROM dbo.mghp_phien_ban_ho_so x WHERE x.ho_so_id=h.id ORDER BY x.lan_sua_doi DESC,x.id DESC)
     AND (d.thoi_diem_hoan_tat IS NULL OR h.thoi_diem_cap_nhat<=d.thoi_diem_hoan_tat) THEN h.trang_thai ELSE ev.trang_thai_moi END intake,
-   e.ket_qua result,e.ly_do_ket_luan reviewReason,rej.ly_do intakeReason,0 draft,d.thoi_diem_chot_online onlineClosedAt,d.thoi_diem_dong_xet closedAt,d.trang_thai roundStatus,c.selection,c.published
+   e.ket_qua result,e.ly_do_ket_luan reviewReason,rej.ly_do intakeReason,0 draft,d.thoi_diem_chot_online onlineClosedAt,d.thoi_diem_dong_xet closedAt,d.trang_thai roundStatus,c.selection,c.councilReason,c.published
   FROM members m JOIN dbo.mghp_ho_so h ON h.id=m.applicationId JOIN dbo.mghp_dot_xet d ON d.id=m.roundId
-  OUTER APPLY(SELECT TOP(1) x.trang_thai_lua_chon selection,e.phien_ban_ho_so_nguon_id sourceId,e.id evaluationId,
+  OUTER APPLY(SELECT TOP(1) context.id,context.phien_ban_ho_so_nguon_id sourceId FROM dbo.mghp_luot_xet_tiep link JOIN dbo.mghp_ngu_canh_cap_nhat_minh_chung context ON context.id=link.ngu_canh_dich_id WHERE link.ho_so_id=h.id AND link.dot_dich_id=d.id ORDER BY link.id DESC) continuation
+  OUTER APPLY(SELECT TOP(1) x.trang_thai_lua_chon selection,x.ly_do councilReason,COALESCE(e.phien_ban_cap_nhat_minh_chung_id,e.phien_ban_ho_so_nguon_id) sourceId,e.id evaluationId,
     CASE WHEN pub.id IS NULL THEN 0 ELSE 1 END published
    FROM dbo.mghp_ung_vien_phien_ban_qd x JOIN dbo.mghp_danh_gia_dieu_kien e ON e.id=x.danh_gia_dieu_kien_id
    JOIN dbo.mghp_phien_ban_qd v ON v.id=x.phien_ban_qd_id JOIN dbo.mghp_quyet_dinh q ON q.id=v.quyet_dinh_id
    LEFT JOIN dbo.mghp_cong_bo pub ON pub.phien_ban_qd_id=v.id AND pub.thoi_diem_cong_bo IS NOT NULL
-   WHERE e.ho_so_nguon_id=h.id AND q.dot_xet_id=d.id AND v.trang_thai=N'locked'
+   WHERE (e.ho_so_nguon_id=h.id OR EXISTS(SELECT 1 FROM dbo.mghp_phien_ban_ho_so u WHERE u.id=e.phien_ban_cap_nhat_minh_chung_id AND u.ho_so_id=h.id)) AND q.dot_xet_id=d.id AND v.trang_thai=N'locked'
    ORDER BY CASE WHEN pub.id IS NOT NULL THEN 0 ELSE 1 END,v.lan_sua_doi DESC,CASE WHEN x.trang_thai_lua_chon=N'fully_selected' THEN 0 ELSE 1 END,x.id) c
   OUTER APPLY(SELECT TOP(1) x.* FROM dbo.mghp_phien_ban_ho_so x WHERE x.ho_so_id=h.id
-   AND (x.id=c.sourceId OR c.sourceId IS NULL AND COALESCE(x.dot_tiep_nhan_id,h.dot_xet_id)=d.id)
+   AND (x.id=COALESCE(c.sourceId,continuation.sourceId) OR c.sourceId IS NULL AND continuation.sourceId IS NULL AND COALESCE(x.dot_tiep_nhan_id,h.dot_xet_id)=d.id)
    AND (d.thoi_diem_hoan_tat IS NULL OR x.thoi_diem_nop<=d.thoi_diem_hoan_tat) ORDER BY x.lan_sua_doi DESC,x.id DESC) s
-  OUTER APPLY(SELECT TOP(1) x.* FROM dbo.mghp_danh_gia_dieu_kien x WHERE x.ho_so_nguon_id=h.id
-   AND (x.id=c.evaluationId OR c.evaluationId IS NULL AND x.dot_xet_id=d.id AND x.phien_ban_ho_so_nguon_id=s.id AND x.trang_thai_xu_ly=N'confirmed')
+  OUTER APPLY(SELECT TOP(1) x.* FROM dbo.mghp_danh_gia_dieu_kien x WHERE (x.ho_so_nguon_id=h.id OR x.ngu_canh_minh_chung_id=continuation.id)
+   AND (x.id=c.evaluationId OR c.evaluationId IS NULL AND x.dot_xet_id=d.id AND (x.ngu_canh_minh_chung_id=continuation.id OR continuation.id IS NULL AND x.phien_ban_ho_so_nguon_id=s.id) AND x.trang_thai_xu_ly=N'confirmed')
    ORDER BY x.so_phien_ban_danh_gia DESC,x.id DESC) e
   OUTER APPLY(SELECT TOP(1) x.trang_thai_moi FROM dbo.mghp_nhat_ky_ho_so x WHERE x.ho_so_id=h.id AND (x.phien_ban_ho_so_id=s.id OR x.phien_ban_ho_so_id IS NULL AND x.thoi_diem_tao>=s.thoi_diem_nop AND NOT EXISTS(SELECT 1 FROM dbo.mghp_phien_ban_ho_so following WHERE following.ho_so_id=h.id AND following.lan_sua_doi>s.lan_sua_doi AND following.thoi_diem_nop<=x.thoi_diem_tao)) AND x.trang_thai_moi IS NOT NULL
    AND (d.thoi_diem_hoan_tat IS NULL OR x.thoi_diem_tao<=d.thoi_diem_hoan_tat) ORDER BY x.thoi_diem_tao DESC,x.id DESC) ev

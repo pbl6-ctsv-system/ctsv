@@ -9,7 +9,7 @@ import static pbl6.ctsv.mghp.application.ApplicationEntities.*;
 
 @Service @ConditionalOnProperty(name="ctsv.mghp.applications.enabled",havingValue="true")
 class RoundArchiveReads {
- static final Set<String> STATUSES=Set.of("all","selected","not_selected","approved_online","approved_hard_copy","rejected_online","rejected_hard_copy","withdrawn","pending","unspecified");
+ static final Set<String> STATUSES=Set.of("all","selected","not_selected","deferred","approved_online","approved_hard_copy","rejected_online","rejected_hard_copy","withdrawn","pending","unspecified");
  final IntakeRepository intake;final RoundArchiveRepository r;final ApplicationWorkflow workflow;final ApplicationReads applications;final EvaluationService evaluations;
  final DecisionRepository decisions;final DecisionReads decisionReads;final PublicationRepository publications;final PublicationReads publicationReads;final IntakeConfiguration config;
  RoundArchiveReads(IntakeRepository intake,RoundArchiveRepository r,ApplicationWorkflow workflow,ApplicationReads applications,EvaluationService evaluations,DecisionRepository decisions,DecisionReads decisionReads,PublicationRepository publications,PublicationReads publicationReads,IntakeConfiguration config){
@@ -19,10 +19,10 @@ class RoundArchiveReads {
  Map<String,Object> fact(Map<String,Object> raw){
   var fields=workflow.fields(raw);String online=(String)fields.get("onlineStatus"),paper=(String)fields.get("hardCopyStatus");
   String status=fields.get("councilResult")!=null?fields.get("councilResult").toString():"rejected".equals(online)?"rejected_online":"rejected".equals(paper)?"rejected_hard_copy":"withdrawn".equals(online)?"withdrawn":"approved".equals(paper)?"approved_hard_copy":"approved".equals(online)?"approved_online":"unspecified".equals(online)?"unspecified":"pending";
-  var out=new LinkedHashMap<>(raw);out.put("archiveStatus",status);out.put("onlineStatus",online);out.put("hardCopyStatus",paper);out.put("rejectionReason",fields.get("rejectionReason"));return out;
+  var out=new LinkedHashMap<>(raw);out.put("archiveStatus",status);out.put("councilReason",raw.get("councilReason"));out.put("onlineStatus",online);out.put("hardCopyStatus",paper);out.put("rejectionReason",fields.get("rejectionReason"));return out;
  }
  List<Map<String,Object>> cases(long round){return r.cases(round).stream().map(this::fact).toList();}
- Map<String,Object> row(Map<String,Object> v){return select(v,"id","code","studentId","studentCode","fullName","classCode","policyCode","policyName","policyVersionId","sourceSubmissionId","evaluationId","archiveStatus","onlineStatus","hardCopyStatus","rejectionReason");}
+ Map<String,Object> row(Map<String,Object> v){return select(v,"id","code","studentId","studentCode","fullName","classCode","policyCode","policyName","policyVersionId","sourceSubmissionId","evaluationId","archiveStatus","onlineStatus","hardCopyStatus","rejectionReason","councilReason");}
  static Map<String,Object> select(Map<String,Object> v,String...keys){var m=new LinkedHashMap<String,Object>();for(String k:keys)m.put(k,wire(v.get(k)));return m;}
  Object applications(long round,String status,String policy,String q,int page,int size){
   r.round(round);if(!STATUSES.contains(status))throw IntakeProblem.invalid("status");if(!pbl6.ctsv.mghp.configuration.PolicyDisplayCodes.valid(policy))throw IntakeProblem.invalid("policyCode");if(q!=null&&q.length()>200)throw IntakeProblem.invalid("q");

@@ -1,3 +1,4 @@
+import {continuationPath} from '../continuation/model.mjs';
 import {RoundFilterBar} from '../filters/RoundFilterBar';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
@@ -89,7 +90,9 @@ export function ReviewWorkspace({client,view}:{client:AuthClient;view:string}){
   setRecord(r.data);setTag(r.tag);setForm(evaluationContent(r.data));setPolicy(p.data);setLookup(id);setReason('');setDeclining(false);
  }
  async function openApplication(row:Row){
+  if(row.continuationContextId){window.location.assign(continuationPath(row.continuationContextId));return;}
   const [root,context]=await Promise.all([get(base+'/ho-so/'+row.id),get(base+'/ho-so/'+row.id+'/ngu-canh-xet-duyet')]);
+  if(root.data.continuationContextId){window.location.assign(continuationPath(root.data.continuationContextId));return;}
   if(!root.data.intakeSealed)throw new Error('Đợt chưa chốt hồ sơ online. Hồ sơ chưa được chuyển sang bước đối chiếu bản cứng.');
   setProcessHistory((await get('/api/ctsv/nen-tang/qua-trinh-hoc/'+root.data.studyProcessId+'/lich-su')).data);setNewBenefitEvaluation(false);setBenefitDossier(null);setPreview(null);setSource({...root.data,comparisons:context.data.comparisons,onlineChecklist:context.data.onlineChecklist,fullName:row.fullName??context.data.comparisons.find((c:Row)=>c.field==='fullName')?.declaredValue,studentCode:row.studentCode??context.data.comparisons.find((c:Row)=>c.field==='studentCode')?.declaredValue});setDocuments(context.data.documents);setEvaluations(context.data.evaluations);setRecord(null);setForm(null);setPolicy(null);
  }

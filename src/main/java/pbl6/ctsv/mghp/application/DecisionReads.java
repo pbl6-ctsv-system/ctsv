@@ -24,8 +24,8 @@ class DecisionReads {
   "code",v.code,"number",v.number,"date",v.date,"issuingUnitId",v.unitId,"datasetSha256",v.hash,"sourceSha256",v.sourceHash,
   "reviewClosedAt",v.reviewClosedAt,"createdAt",v.createdAt,"createdBy",v.actor,"lockedAt",v.lockedAt,"lockedBy",v.lockedBy,"reason",v.reason,"lineCount",v.lineCount);}
  Map<String,Object> candidate(Candidate c){
-  var m=map("id",c.id,"evaluationId",c.evaluationId,"processId",c.processId,"semesterId",c.semesterId,"scopeCode",c.scope,"rate",c.rate.toPlainString(),"eligiblePeriodId",c.periodId,"from",c.from,"to",c.to,"selection",c.selection,"reasonCode",c.reasonCode);
-  m.putAll(IntakeMapping.wire(intake.row("SELECT e.phien_ban_chinh_sach_id policyVersionId,p.ten_tai_thoi_diem_chot policyName,p.uu_tien_khi_cung_muc tiePriority FROM dbo.mghp_danh_gia_dieu_kien e JOIN dbo.mghp_phien_ban_chinh_sach p ON p.id=e.phien_ban_chinh_sach_id WHERE e.id=?",c.evaluationId)));return m;
+  var m=map("id",c.id,"evaluationId",c.evaluationId,"processId",c.processId,"semesterId",c.semesterId,"scopeCode",c.scope,"rate",c.rate.toPlainString(),"eligiblePeriodId",c.periodId,"from",c.from,"to",c.to,"selection",c.selection,"reasonCode",c.reasonCode,"reason",c.reason);
+  m.putAll(IntakeMapping.wire(intake.row("SELECT s.ho_so_id applicationId,s.mssv_khai_bao studentCode,s.ho_ten_khai_bao fullName,e.phien_ban_chinh_sach_id policyVersionId,p.ten_tai_thoi_diem_chot policyName,p.uu_tien_khi_cung_muc tiePriority FROM dbo.mghp_danh_gia_dieu_kien e JOIN dbo.mghp_phien_ban_chinh_sach p ON p.id=e.phien_ban_chinh_sach_id JOIN dbo.mghp_phien_ban_ho_so s ON s.id=COALESCE(e.phien_ban_cap_nhat_minh_chung_id,e.phien_ban_ho_so_nguon_id) WHERE e.id=?",c.evaluationId)));return m;
  }
  Map<String,Object> period(GrantedPeriod p){return map("id",p.id,"candidateId",p.candidateId,"from",p.from,"to",p.to,"rate",p.rate.toPlainString());}
  Map<String,Object> line(Line l){

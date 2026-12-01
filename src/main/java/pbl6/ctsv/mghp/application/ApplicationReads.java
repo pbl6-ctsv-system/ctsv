@@ -63,7 +63,7 @@ class ApplicationReads {
         var result=workflow.page(actor.studentId(),round,semester,status,page,size,stage,year);
         var items=result.facts().stream().map(facts->{
             var a=repo.find(Application.class,((Number)facts.get("id")).longValue());
-            var dto=summary(a);dto.putAll(workflow.fields(facts,actor.studentId()!=null));
+            var dto=summary(a);dto.putAll(workflow.project(facts,actor.studentId()!=null));
             if(actor.studentId()==null){
                 var student=repo.row("SELECT mssv studentCode,ho_ten fullName FROM dbo.sinh_vien WHERE id=?",a.studentId);
                 dto.putAll(map("studentId",a.studentId,"studentCode",student.get("studentCode"),"fullName",student.get("fullName")));

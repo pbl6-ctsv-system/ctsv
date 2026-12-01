@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.*;
 import pbl6.ctsv.auth.AuthFailure;
 import pbl6.ctsv.foundation.api.FoundationAccess;
 
-@RestControllerAdvice(assignableTypes={EvidenceLifecycleController.class,ApplicationController.class,OnlineChecklistController.class,EvaluationController.class,BenefitController.class,DecisionController.class,SigningController.class,SigningSupportController.class,SigningCertificateController.class,PublicationController.class,PortalController.class,RoundFilterController.class,RoundArchiveController.class})
+@RestControllerAdvice(assignableTypes={ReviewContinuationController.class,EvidenceLifecycleController.class,ApplicationController.class,OnlineChecklistController.class,EvaluationController.class,BenefitController.class,DecisionController.class,SigningController.class,SigningSupportController.class,SigningCertificateController.class,PublicationController.class,PortalController.class,RoundFilterController.class,RoundArchiveController.class})
 class IntakeErrors {
     @ExceptionHandler(pbl6.ctsv.shared.files.FileProblem.class)
     ResponseEntity<?> file(pbl6.ctsv.shared.files.FileProblem error,HttpServletRequest req) {
