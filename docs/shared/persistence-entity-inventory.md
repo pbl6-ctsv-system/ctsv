@@ -1,5 +1,11 @@
 # Entity – bảng – FK – module
 
+## Học bổng T04.1 — public projection học vụ, 01/12/2026
+
+Không thêm Entity, bảng hoặc migration. `foundation.api.HocVuHocBongSource` được cung cấp bởi `HocVuHocBongRepository`, dùng JDBC chuyên biệt để đọc/fence dữ liệu nguồn trong physical transaction của caller đã kiểm quyền: `chuong_trinh_dao_tao`, `sinh_vien`, `du_lieu_hoc_vu_dong_bo`, `diem_ky_hoc` và nhãn từ `hoc_phan`; kỳ/roster qua public `ScholarshipScopeSource`. Mọi batch giữ HOLDLOCK đến cuối transaction; không lời gọi mạng, không truy vấn theo từng SV/HP và không query `diem_mien`/Khóa hoặc bảng HB tương lai.
+
+HB chỉ nhập public API Foundation qua `kkht/hocvu`, không nhập Entity/Repository Foundation. Projection giữ ID local, decimal/NULL/raw và provenance; chưa resolve xung đột nguồn, lưu snapshot hoặc đánh giá điều kiện. Metadata của mọi CTĐT đã chọn, kể cả nhóm0SV, được kiểm với phạm vi đã lưu. `kkht_ho_so_ky` và dữ liệu tốt nghiệp bổ sung thuộc T04.3; T04.1 không tạo mapping hay kết quả giả. Schema/Entity/source sync hiện hành giữ nguyên, source migration V1–V55. Chi tiết chạy ở [runbook HB](../../tools/dev/hocbong/README.md).
+
 ## MGHP DR — dời xét cùng học kỳ, 30/11/2026
 
 `ReviewContinuationRepository.Link` ánh xạ `mghp_luot_xet_tiep` (V53), FK scalar đến root/candidate/evaluation/version/đợt nguồn và context EL/đợt đích. Link append-only; unique source version+evaluation và root+target round. Không đổi origin round, không tạo root hay tự kế thừa kết luận đánh giá; workflow status theo lượt đích là processing. Context/giấy/response/check/niêm phong tái sử dụng EL và P08.

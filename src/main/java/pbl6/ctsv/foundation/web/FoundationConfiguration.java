@@ -23,6 +23,9 @@ class FoundationConfiguration {
  @Bean pbl6.ctsv.foundation.api.ScholarshipScopeSource scholarshipScopeSource(JdbcTemplate jdbc,FoundationRepository repository,ObjectMapper json) {
   return new pbl6.ctsv.foundation.repository.ScholarshipScopeRepository(jdbc,repository,json);
  }
+ @Bean pbl6.ctsv.foundation.api.HocVuHocBongSource hocVuHocBongSource(JdbcTemplate jdbc,pbl6.ctsv.foundation.api.ScholarshipScopeSource scope,ObjectMapper json) {
+  return new pbl6.ctsv.foundation.repository.HocVuHocBongRepository(jdbc,scope,json);
+ }
  @Bean ScholarshipCombinationSource scholarshipCombinationSource(EntityManager em,JdbcTemplate jdbc) {
   return new ScholarshipCombinationRepository(em,jdbc);
  }
