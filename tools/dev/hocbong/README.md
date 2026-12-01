@@ -1,5 +1,11 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T04.2 — core nguồn/đối chiếu học phí, chưa có parser file
+
+`kkht/hocphi` có canonical port `NguonHocPhiAccess`, facade từ chối gọi nguồn trong Spring transaction và `DoiChieuHocPhiService` thuần. Caller có quyền cung cấp ngữ cảnh đợt/tập SV đầy đủ cùng mapping mã SV/kỳ đã xác minh. Giữ raw code, decimal/NULL, mọi dòng/trace và mọi người trong phạm vi; báo trùng theo cặp ID SV/kỳ, không tự cộng/chọn dòng hoặc suy mã nguồn là PK CTSV.
+
+Owner sẽ cung cấp mẫu Excel thực tế sau, có mã SV/mã kỳ/học phí nộp. Hiện chưa có parser byte Excel, profile nhận file hay adapter HTTP Tài chính/bean giả; không có nút/API/lưu DB mới. Kết quả core chỉ là đối chiếu/coverage, không chứng minh giá trị tiền hợp lệ, ready chạy xét hoặc xác nhận import. T04.2 chưa hoàn tất toàn bộ; parser cần mẫu và mapping cụ thể, lưu/xác nhận ở T04.4, UI ở T04.5. Kiểm core: `DoiChieuHocPhiServiceTest`, `HocPhiSourceServiceTest`; dữ liệu canonical synthetic/port mock không là bằng chứng file hoặc Tài chính thật. Không cần migration hoặc seed DEV cho phần này.
+
 ## T04.1 — nguồn học vụ nội bộ, 01/12/2026
 
 `foundation.api.HocVuHocBongSource` đọc batch CTĐT, sinh viên, học vụ và điểm học phần đúng kỳ/phạm vi qua public projection. Consumer HB ở `kkht/hocvu` kiểm lại ngữ cảnh T03.7 trước đọc, trong transaction của caller đã kiểm quyền. Giữ ĐTBHB NULL, điểm0, các dòng học lại và metadata nguồn; không lọc người theo điều kiện học bổng. Snapshot/chuẩn bị dữ liệu thuộc T04.3, chạy điều kiện thuộc T05.1.
