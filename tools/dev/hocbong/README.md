@@ -1,5 +1,11 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T04.1 — nguồn học vụ nội bộ, 01/12/2026
+
+`foundation.api.HocVuHocBongSource` đọc batch CTĐT, sinh viên, học vụ và điểm học phần đúng kỳ/phạm vi qua public projection. Consumer HB ở `kkht/hocvu` kiểm lại ngữ cảnh T03.7 trước đọc, trong transaction của caller đã kiểm quyền. Giữ ĐTBHB NULL, điểm0, các dòng học lại và metadata nguồn; không lọc người theo điều kiện học bổng. Snapshot/chuẩn bị dữ liệu thuộc T04.3, chạy điều kiện thuộc T05.1.
+
+Đây là Java API local, chưa có nút/HTTP mới và không đọc bảng `kkht_ho_so_ky` tương lai hoặc giả lập điều kiện tốt nghiệp. Không thêm migration HB; source hiện V1–V55 theo main. Kiểm tập trung: `HocVuHocBongSourceTest`, `HocVuServiceTest`, `HocVuHocBongWiringTest` và SQL `HocVuNguonSqlIT` trên DB test đã được cấp phép/guard; fixture rollback, không dùng CSV DEV. `ChuanBi.Smoke.ps1` vẫn chỉ kiểm API ngữ cảnh hiện hành, không chứng minh source học vụ đã được gọi qua HTTP.
+
 ## T03.7 — ngữ cảnh chuẩn bị dữ liệu
 
 API `GET /api/ctsv/hoc-bong/kkht/dot-xet/{idDotXet}/ngu-canh-chuan-bi` dành cho Chuyên viên HB, trả `round`, `roundEtag`, `scope` đang được đợt sử dụng. Header ETag của ngữ cảnh khác field `roundEtag`; các lệnh thay đầu vào đợt vẫn dùng ETag round. API không lấy học vụ/học phí, không tạo snapshot hoặc tính quỹ/chạy xét.
