@@ -1,7 +1,7 @@
 export const applicationStates={
  submitted:'Đã nộp',withdrawn:'Đã rút',reopened:'Đã mở lại',processing:'Đang xử lý',
  supplementing:'Cần bổ sung',supplement_responded:'Sinh viên đã bổ sung',approved:'Đã duyệt V1 — hồ sơ online',rejected:'Từ chối',completed:'Đã kết thúc (dữ liệu cũ)',
- approved_v1:'Đã duyệt V1 — hồ sơ online',approved_v2:'Đã duyệt V2 — bản cứng',hard_copy_failed:'Đã từ chối bản cứng',awaiting_council:'Chờ Hội đồng',selected:'Được chọn',not_selected:'Không được chọn',
+ approved_v1:'Đã duyệt V1 — hồ sơ online',approved_v2:'Đã duyệt V2 — bản cứng',hard_copy_failed:'Đã từ chối bản cứng',awaiting_council:'Chờ Hội đồng',selected:'Được chọn',not_selected:'Không được chọn',deferred:'Chờ xét đợt sau',
 };
 export const onlineFilters=[['','Tất cả'],['pending','Chờ xử lý'],['supplement_responded','Sinh viên đã bổ sung'],['approved','Đã duyệt'],['rejected','Từ chối'],['withdrawn','Đã rút']];
 export const hardCopyFilters=[['','Tất cả'],['pending','Cần đối chiếu'],['approved','Đã duyệt bản cứng'],['rejected','Đã từ chối bản cứng']];
@@ -13,6 +13,8 @@ export function onlineStatusLabel(value){
 export function hardCopyStatusLabel(value){return {not_transferred:'Chưa chuyển đối chiếu',pending:'Chờ đối chiếu',in_progress:'Đang đối chiếu',approved:'Đã duyệt bản cứng — V2',rejected:'Đã từ chối bản cứng'}[value?.hardCopyStatus]??'Chưa xác định kết quả bản cứng';}
 export function applicationStatusLabel(value,audience='staff'){
  const status=value?.status??value?.workflowStatus;
+ if(value?.councilResult==='deferred')return 'Chờ xét đợt sau';
+ if(value?.continuation&&status==='processing')return audience==='student'?'Đang xét tiếp tại '+(value.targetRoundName??'đợt mới'):'Đang xử lý · Xét tiếp';
  if(audience==='student'){
   if(status==='withdrawn')return 'Đã rút hồ sơ';
   if(status==='rejected')return 'Hồ sơ bị từ chối';

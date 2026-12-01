@@ -1,3 +1,5 @@
+import {ContinuationHistory} from '../continuation/ContinuationHistory';
+import {continuationPath} from '../continuation/model.mjs';
 import {RoundFilterBar} from '../filters/RoundFilterBar';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
@@ -20,7 +22,7 @@ const base='/api/ctsv/mghp';
 const root=base+'/ho-so';
 const inbox='/api/ctsv/toi/thong-bao';
 type Page<T>={items:T[];page:number;size:number;totalElements:number};
-type Summary={id:string;code:string;roundId:string;studyProcessId:string;policyId:string;policyVersionId:string;status:string|null;submittedAt:string|null;studentCode?:string;fullName?:string;classCode?:string|null;policyCode?:string};
+type Summary={id:string;code:string;roundId:string;studyProcessId:string;policyId:string;policyVersionId:string;status:string|null;submittedAt:string|null;continuation?:boolean;continuationContextId?:string;sourceRoundName?:string;targetRoundName?:string;studentCode?:string;fullName?:string;classCode?:string|null;policyCode?:string};
 type StudentDocument={id:string;requirementId:string;fileId:string;documentNumber:string|null;issuer:string|null};
 type Version={id:string;revision:number;submittedAt:string;submissionType:string;documents:StudentDocument[]};
 type Detail=Dossier;
@@ -104,6 +106,8 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
    else setRows(result.items as Summary[]);
    if(roundList)setRounds(roundList.items);
    setCount(result.totalElements);
+   const requestedRound=new URLSearchParams(location.search).get('dot-xet');
+   if(mode==='staff-applications'&&requestedRound&&/^[1-9]\d*$/.test(requestedRound)){const detail=await read<Round>(client,base+'/dot-xet/'+requestedRound);setRoundFilter(requestedRound);setSemester(detail.semesterId);setAcademicYear('');await list(0,false,'',detail.semesterId,requestedRound,'');}
    const requestedCase=new URLSearchParams(location.search).get('ho-so');if(mode!=='inbox'&&requestedCase){if(!/^[1-9]\d*$/.test(requestedCase))throw new Error('Liên kết hồ sơ không hợp lệ.');await select(requestedCase);}
    const requested=new URLSearchParams(location.search).get('dot_xet_id');
    if(student&&requested){
@@ -207,11 +211,11 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
     </>}
     {!rows.length&&!busy&&<p className={styles.empty}>{student?'Chưa có hồ sơ. Chọn “Nộp hồ sơ mới” để bắt đầu.':'Không có hồ sơ phù hợp với học kỳ, đợt xét và trạng thái đã chọn.'}</p>}
     {!student&&<RoundStagePanel client={client} stage="online" onBusyChange={setStageBusy} semesterId={semester} round={staffRounds.find(r=>r.id===roundFilter)} revision={rows} onChanged={()=>list(0)} onOpen={id=>select(id)}/>}
-    {!student?<div className={styles.reviewTable}><table aria-label="Danh sách tiếp nhận hồ sơ"><thead><tr><th>MSSV</th><th>Họ và tên</th><th>Lớp</th><th>Diện M</th><th>Trạng thái tiếp nhận</th><th>Thao tác</th></tr></thead><tbody>{rows.map(row=><tr key={row.id}><td>{row.studentCode||'Chưa ghi nhận'}</td><td>{row.fullName||'Chưa ghi nhận'}</td><td>{row.classCode||'Chưa ghi nhận lớp'}</td><td>{row.policyCode||'Chưa ghi nhận'}</td><td><span className={styles.badge}>{onlineStatusLabel(row)}</span></td><td><button data-application-id={row.id} disabled={busy} onClick={()=>void run(async()=>{await select(row.id);setTab('overview');})}>Xem hồ sơ</button></td></tr>)}</tbody></table></div>:
+    {!student?<div className={styles.reviewTable}><table aria-label="Danh sách tiếp nhận hồ sơ"><thead><tr><th>MSSV</th><th>Họ và tên</th><th>Lớp</th><th>Diện M</th><th>Trạng thái tiếp nhận</th><th>Thao tác</th></tr></thead><tbody>{rows.map(row=><tr key={row.id}><td>{row.studentCode||'Chưa ghi nhận'}</td><td>{row.fullName||'Chưa ghi nhận'}</td><td>{row.classCode||'Chưa ghi nhận lớp'}</td><td>{row.policyCode||'Chưa ghi nhận'}</td><td><span className={styles.badge}>{row.continuation?applicationStatusLabel(row):onlineStatusLabel(row)}</span>{row.continuation&&<small>Xét tiếp từ {row.sourceRoundName}</small>}</td><td>{row.continuationContextId&&!student?<a href={continuationPath(row.continuationContextId)}>Xem hồ sơ xét tiếp</a>:<button data-application-id={row.id} disabled={busy} onClick={()=>void run(async()=>{await select(row.id);setTab('overview');})}>Xem hồ sơ</button>}</td></tr>)}</tbody></table></div>:
     <ul className={styles.list}>{rows.map(row=><li className={styles.listItem} key={row.id}>
-     <div><strong>{student?displayName(rounds.find(r=>r.id===row.roundId)?.name,applicationTitle(row.id,row.code)):applicationTitle(row.id,row.code)}</strong><p>{student?applicationTitle(row.id,row.code)+' · ':''}{row.fullName?row.fullName+' · ':''}{row.studentCode?row.studentCode+' · ':''}{row.submittedAt?'Nộp '+dateTime(row.submittedAt):'Chưa ghi nhận thời điểm nộp'}</p></div>
+     <div><strong>{student?(row.targetRoundName??displayName(rounds.find(r=>r.id===row.roundId)?.name,applicationTitle(row.id,row.code))):applicationTitle(row.id,row.code)}</strong><p>{student?applicationTitle(row.id,row.code)+' · ':''}{row.fullName?row.fullName+' · ':''}{row.studentCode?row.studentCode+' · ':''}{row.submittedAt?'Nộp '+dateTime(row.submittedAt):'Chưa ghi nhận thời điểm nộp'}</p></div>
      <div className={styles.actions}><span className={styles.badge}>{applicationStatusLabel(row,'student')}</span>
-      <button data-application-id={row.id} disabled={busy} onClick={()=>void run(async()=>{await select(row.id);setTab('overview');setCreating(false);})}>Xem hồ sơ</button></div>
+      {row.continuationContextId&&!student?<a href={continuationPath(row.continuationContextId)}>Xem hồ sơ xét tiếp</a>:<button data-application-id={row.id} disabled={busy} onClick={()=>void run(async()=>{await select(row.id);setTab('overview');setCreating(false);})}>Xem hồ sơ</button>}</div>
     </li>)}</ul>}
    </>}
    {!context&&detail&&<section className={styles.panel} aria-label="Chi tiết hồ sơ">
@@ -228,7 +232,7 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
      {student&&<section className={styles.contentBlock}><h3>Giấy tờ đính kèm</h3><p className={styles.muted}>Minh chứng của bản nộp mới nhất. Các bản trước nằm trong Lịch sử & minh chứng.</p><ul className={styles.list}>
       {detail.submittedVersions.find(v=>!v.evidenceContextId)?.documents.map((document,index)=><li className={styles.listItem} key={document.id}><div><strong>{detail.documentRequirements?.find(r=>r.id===document.requirementId)?.name||document.documentNumber||'Minh chứng '+(index+1)}</strong>{document.issuer&&<p>Nơi cấp: {document.issuer}</p>}</div><div className={styles.actions}><button type="button" onClick={()=>setPreview(document)}>Xem PDF {index+1}</button><button type="button" disabled={busy} onClick={()=>void run(()=>download(document.fileId))}>Tải PDF {index+1}</button></div></li>)}
      </ul>{preview&&<PdfViewer client={client} fileId={preview.fileId} title={detail.documentRequirements?.find(r=>r.id===preview.requirementId)?.name||'Minh chứng PDF'}/>}</section>}
-     <section className={styles.contentBlock}><h3>Trạng thái và thao tác</h3><p><span className={styles.badge}>{applicationStatusLabel(detail,student?'student':'staff')}</span> · {detail.submittedVersions.length} bản nộp</p>
+     <section className={styles.contentBlock}><h3>Trạng thái và thao tác</h3>{detail.councilReason&&<p>Lý do chờ xét đợt sau: {detail.councilReason}</p>}{detail.continuation&&<p>Xét tiếp từ {detail.sourceRoundName} tại {detail.targetRoundName}.</p>}<p><span className={styles.badge}>{applicationStatusLabel(detail,student?'student':'staff')}</span> · {detail.submittedVersions.length} bản nộp</p>
       {!student&&<p>Tiếp nhận: {onlineStatusLabel(detail)} · Bản cứng: {hardCopyStatusLabel(detail)}</p>}
       {detail.rejectionReason&&<p>Lý do từ chối {detail.rejectionStage==='hard_copy'?'bản cứng':'hồ sơ online'}: {detail.rejectionReason}</p>}
       {detail.onlineStatus==='supplementing'&&<button type="button" onClick={()=>setTab('supplement')}>{student?'Xem yêu cầu và trả lời bổ sung':'Xem yêu cầu đã gửi'}</button>}
@@ -240,10 +244,10 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
       </details>}
      </section>
      {!student&&detail.onlineStatus==='approved'&&(detail.intakeSealed?<p><a href={'/mghp/danh-gia?ho-so='+detail.id}>Đến bước đối chiếu bản cứng</a></p>:<p>Đã duyệt V1. Chờ chốt hồ sơ online của cả đợt để chuyển sang đối chiếu bản cứng.</p>)}
-     {!student&&<StaffDossierReview declaredNames={declaration?.claimDisplayNames} client={client} application={detail} rootTag={tag} refresh={async()=>{await Promise.all([list(),select(detail.id)]);}} onSupplement={()=>setTab('supplement')}/>}
+     {!student&&!detail.continuation&&<StaffDossierReview declaredNames={declaration?.claimDisplayNames} client={client} application={detail} rootTag={tag} refresh={async()=>{await Promise.all([list(),select(detail.id)]);}} onSupplement={()=>setTab('supplement')}/>}
     </div>}
     {tab==='supplement'&&!student&&<StaffSupplement key={detail.id} client={client} application={detail} rootTag={tag} refresh={async()=>{await Promise.all([list(),select(detail.id)]);}} download={download} onOverview={()=>setTab('overview')}/>}
-    {tab==='history'&&<div className={styles.taskGroup}><h3>Lịch sử bản nộp</h3>
+    {tab==='history'&&<div className={styles.taskGroup}><ContinuationHistory client={client} applicationId={detail.id} staff={!student}/><h3>Lịch sử bản nộp</h3>
      <ul className={styles.history}>{detail.submittedVersions.map(v=><li key={v.id}>
       <div className={styles.historyHeader}><button disabled={busy} onClick={()=>void run(async()=>setHistory(await read<History>(client,root+'/'+detail.id+'/phien-ban/'+v.id)))}>Bản nộp {v.revision}</button>
        {v.evidenceContextId&&<a href={"/mghp/minh-chung?ngu-canh="+v.evidenceContextId}>Cập nhật sau công bố · mở đúng công việc</a>}<time dateTime={v.submittedAt}>{dateTime(v.submittedAt)}</time></div>

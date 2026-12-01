@@ -1,0 +1,8 @@
+import {useEffect,useState} from 'react';import type {AuthClient} from '../../../shared/types/api';import {dateTime} from '../presentation.mjs';import {continuationPath} from './model.mjs';
+export function ContinuationHistory({client,applicationId,staff=false}:{client:AuthClient;applicationId:string;staff?:boolean}){
+ const [data,setData]=useState<any>(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
+ useEffect(()=>{const abort=new AbortController();setData(null);setError('');void client.request('/api/ctsv/mghp/ho-so/'+applicationId+'/lich-su-xet-tiep',{signal:abort.signal}).then(r=>r.json()).then(value=>{if(!abort.signal.aborted)setData(value);}).catch(()=>{if(!abort.signal.aborted)setError('Chưa tải được lịch sử xét tiếp.');});return()=>abort.abort();},[client,applicationId,revision]);
+ if(error)return <p role="alert">{error} <button onClick={()=>setRevision(r=>r+1)}>Đọc lại lịch sử xét tiếp</button></p>;
+ if(!data||!data.items.length&&!data.outcomes.some((x:any)=>x.councilResult==='deferred'))return null;
+ return <section aria-label="Lịch sử xét qua các đợt"><h3>Lịch sử xét qua các đợt</h3>{data.outcomes.map((x:any)=><div key={x.versionId+':'+x.evaluationId}><strong>{x.roundName}</strong><p>{x.councilResult==='deferred'?'Chờ xét đợt sau':x.councilResult==='fully_selected'?'Được chọn':'Không được chọn'}{x.publishedAt?' · Đã công bố':' · Nội bộ, chưa công bố'}</p>{x.reason&&<p>Lý do: {x.reason}</p>}</div>)}{data.items.map((x:any)=><div key={x.id}><strong>Xét tiếp tại {x.targetRoundName}</strong><p>Từ {x.sourceRoundName} · tiếp nhận {dateTime(x.receivedAt)}</p>{staff&&<a href={continuationPath(x.contextId)}>Mở lượt xét tiếp</a>}</div>)}</section>;
+}

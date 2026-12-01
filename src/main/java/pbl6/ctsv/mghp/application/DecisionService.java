@@ -48,11 +48,12 @@ class DecisionService {
   r.save(v);snapshot(v,ready);evaluations.audit(actor.userId(),"DECISION_CREATE","mghp_quyet_dinh",root.id,"Tạo toàn bộ danh sách đủ căn cứ");r.refresh(v);
   return new Result(reads.version(v.id),true);
  }
- void snapshot(Version v,DecisionSource.Ready ready){
+ void snapshot(Version v,DecisionSource.Ready ready){snapshot(v,ready,Map.of());}
+ void snapshot(Version v,DecisionSource.Ready ready,Map<Long,String> deferred){
   var candidateIds=new HashMap<Long,Long>();var winners=new HashSet<>(ready.winners().stream().map(DecisionRules.Source::period).toList());
   for(var s:ready.sources()){
    var c=new Candidate();c.versionId=v.id;c.evaluationId=s.evaluation();c.processId=s.process();c.semesterId=s.semester();c.scope=s.scope();c.rate=s.rate();c.from=s.from();c.to=s.to();c.periodId=s.period();
-   c.selection=winners.contains(s.period())?"fully_selected":"not_selected";c.reasonCode=winners.contains(s.period())?"HIGHEST_M":"LOWER_RATE_OR_PRIORITY";r.save(c);candidateIds.put(s.period(),c.id);
+   c.selection=winners.contains(s.period())?"fully_selected":"not_selected";c.reasonCode=winners.contains(s.period())?"HIGHEST_M":"LOWER_RATE_OR_PRIORITY";if(deferred.containsKey(s.evaluation())){c.selection="deferred";c.reasonCode="COUNCIL_DEFERRED";c.reason=deferred.get(s.evaluation());}r.save(c);candidateIds.put(s.period(),c.id);
   }
   var groups=new LinkedHashMap<String,List<DecisionRules.Source>>();
   for(var s:ready.winners())groups.computeIfAbsent(s.process()+"|"+s.semester()+"|"+s.scope(),x->new ArrayList<>()).add(s);
@@ -68,7 +69,7 @@ class DecisionService {
   }
  }
  Result meeting(FoundationAccess.Identity actor,long id,JsonNode body,String tag){
-  var keys=new ArrayList<>(List.of("minutesCode","reference","meetingAt","place","reason"));if(body!=null&&body.has("metadata"))keys.add("metadata");shape(body,keys);
+  var keys=new ArrayList<>(List.of("minutesCode","reference","meetingAt","place","reason"));if(body!=null&&body.has("metadata"))keys.add("metadata");if(body!=null&&body.has("deferredOutcomes"))keys.add("deferredOutcomes");shape(body,keys);
   String code=text(body.get("minutesCode"),"minutesCode",128,true),ref=text(body.get("reference"),"reference",512,false),place=text(body.get("place"),"place",512,false),reason=text(body.get("reason"),"reason",4000,true);
   OffsetDateTime at;try{at=OffsetDateTime.parse(text(body.get("meetingAt"),"meetingAt",64,true)).withOffsetSameInstant(ZoneOffset.UTC);}catch(java.time.DateTimeException e){throw invalid("meetingAt");}
   if(at.getYear()<1||at.getYear()>9999||at.toInstant().isAfter(clock.instant()))throw invalid("meetingAt");
@@ -76,26 +77,34 @@ class DecisionService {
   if(body.has("metadata")){var n=shape(body.get("metadata"),List.of("number","date","issuingUnitId"));number=text(n.get("number"),"number",128,false);date=date(n.get("date"),"date",false);unit=nullableId(n,"issuingUnitId");unit(unit);}
   var root=lock(id);var old=r.find(Version.class,id);ApplicationReads.matchTag(reads.version(id).tag(),tag);
   if(!body.has("metadata")){number=old.number;date=old.date;unit=old.unitId;}
-  String commandHash=reads.hash(map("minutesCode",code,"reference",ref,"meetingAt",at,"place",place,"reason",reason,"metadata",map("number",number,"date",date,"issuingUnitId",unit)));
+  var deferred=new LinkedHashMap<Long,String>();
+  for(var candidate:r.children(Candidate.class,"versionId",old.id))if("deferred".equals(candidate.selection))deferred.put(candidate.evaluationId,candidate.reason);
+  var ready=source.ready(root.roundId);
+  if(body.has("deferredOutcomes")){deferred.clear();deferred.putAll(DeferredCouncilRules.parse(body.get("deferredOutcomes"),ready.sources()));}
+  long roundSemester=((Number)intake.row("SELECT hoc_ky_id id FROM dbo.mghp_dot_xet WHERE id=?",root.roundId).get("id")).longValue();
+  if(ready.sources().stream().anyMatch(row->deferred.containsKey(row.evaluation())&&row.semester()!=roundSemester))throw IntakeProblem.conflict("CONTINUATION_SEMESTER_CONFLICT");
+  var selected=DeferredCouncilRules.selected(ready.sources(),deferred);
+  String commandHash=reads.hash(map("minutesCode",code,"reference",ref,"meetingAt",at,"place",place,"reason",reason,"metadata",map("number",number,"date",date,"issuingUnitId",unit),"deferredOutcomes",deferred));
   var head=head(root);
   if(Objects.equals(head.previousId,id)&&Objects.equals(commandHash,head.meetingHash))return new Result(reads.version(head.id),false);
   editable(root,old);sourceStillValid(root,old);
   if(Objects.equals(old.meetingHash,commandHash))return new Result(reads.version(old.id),false);
   if(r.minutesCodeExists(code))throw IntakeProblem.conflict("MINUTES_CODE_CONFLICT");
   var v=new Version();v.rootId=root.id;v.revision=old.revision+1;v.status="draft";v.stage="after_meeting";v.previousId=id;v.reason=reason;v.actor=actor.userId();v.createdAt=now();
-  v.code=old.code;v.number=body.has("metadata")?number:old.number;v.date=body.has("metadata")?date:old.date;v.unitId=body.has("metadata")?unit:old.unitId;v.sourceHash=old.sourceHash;v.reviewClosedAt=old.reviewClosedAt;v.meetingHash=commandHash;v.lineCount=old.lineCount;
-  v.hash=reads.hash(map("previousDataset",old.hash,"header",map("code",v.code,"number",v.number,"date",v.date,"issuingUnitId",v.unitId),"meeting",map("code",code,"reference",ref,"at",at,"place",place)));
-  r.save(v);cloneChildren(old,v);
+  v.code=old.code;v.number=body.has("metadata")?number:old.number;v.date=body.has("metadata")?date:old.date;v.unitId=body.has("metadata")?unit:old.unitId;v.sourceHash=old.sourceHash;v.reviewClosedAt=old.reviewClosedAt;v.meetingHash=commandHash;v.lineCount=(int)selected.stream().map(s->List.of(s.process(),s.semester(),s.scope())).distinct().count();
+  v.hash=reads.hash(map("previousDataset",old.hash,"header",map("code",v.code,"number",v.number,"date",v.date,"issuingUnitId",v.unitId),"meeting",map("code",code,"reference",ref,"at",at,"place",place),"deferredOutcomes",deferred));
+  r.save(v);cloneChildren(r.versions(root.id).getLast(),v,deferred);
   var m=new Minutes();m.roundId=root.roundId;m.code=code;m.reference=ref;m.meetingAt=at;m.place=place;m.status="draft";m.actor=actor.userId();m.createdAt=now();m.versionId=v.id;m.hash=v.hash;r.save(m);
   r.touch(root);evaluations.audit(actor.userId(),"DECISION_MEETING","mghp_phien_ban_qd",v.id,reason);r.refresh(v);
   return new Result(reads.version(v.id),true);
  }
- void cloneChildren(Version old,Version v){
+ void cloneChildren(Version old,Version v,Map<Long,String> deferred){
   var candidates=new HashMap<Long,Long>();
   for(var c:r.children(Candidate.class,"versionId",old.id)){
-   var n=new Candidate();n.versionId=v.id;n.evaluationId=c.evaluationId;n.processId=c.processId;n.semesterId=c.semesterId;n.scope=c.scope;n.rate=c.rate;n.from=c.from;n.to=c.to;n.selection=c.selection;n.reasonCode=c.reasonCode;n.reason=c.reason;n.periodId=c.periodId;r.save(n);candidates.put(c.id,n.id);
+   var n=new Candidate();n.versionId=v.id;n.evaluationId=c.evaluationId;n.processId=c.processId;n.semesterId=c.semesterId;n.scope=c.scope;n.rate=c.rate;n.from=c.from;n.to=c.to;n.selection=c.selection;n.reasonCode=c.reasonCode;n.reason=c.reason;n.periodId=c.periodId;if(deferred.containsKey(c.evaluationId)){n.selection="deferred";n.reasonCode="COUNCIL_DEFERRED";n.reason=deferred.get(c.evaluationId);}r.save(n);candidates.put(c.id,n.id);
   }
   for(var l:r.children(Line.class,"versionId",old.id)){
+   if(deferred.containsKey(l.evaluationId))continue;
    var n=new Line();n.versionId=v.id;n.studentId=l.studentId;n.processId=l.processId;n.semesterId=l.semesterId;n.policyVersionId=l.policyVersionId;n.benefitId=l.benefitId;n.evaluationId=l.evaluationId;n.scope=l.scope;n.rate=l.rate;n.operation=l.operation;n.hash=l.hash;n.submissionId=l.submissionId;n.candidateId=candidates.get(l.candidateId);n.studentCode=l.studentCode;n.fullName=l.fullName;n.classCode=l.classCode;n.policyName=l.policyName;n.startSemesterId=l.startSemesterId;n.endSemesterId=l.endSemesterId;n.from=l.from;n.to=l.to;n.timeScope=l.timeScope;r.save(n);
    for(var g:r.children(GrantedPeriod.class,"lineId",l.id)){var p=new GrantedPeriod();p.lineId=n.id;p.candidateId=candidates.get(g.candidateId);p.from=g.from;p.to=g.to;p.rate=g.rate;r.save(p);}
   }

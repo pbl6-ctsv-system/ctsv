@@ -1,5 +1,10 @@
 # Entity – bảng – FK – module
 
+## MGHP DR — dời xét cùng học kỳ, 30/11/2026
+
+`ReviewContinuationRepository.Link` ánh xạ `mghp_luot_xet_tiep` (V53), FK scalar đến root/candidate/evaluation/version/đợt nguồn và context EL/đợt đích. Link append-only; unique source version+evaluation và root+target round. Không đổi origin round, không tạo root hay tự kế thừa kết luận đánh giá; workflow status theo lượt đích là processing. Context/giấy/response/check/niêm phong tái sử dụng EL và P08.
+
+
 ## MGHP EL — vòng đời minh chứng, 30/11/2026
 
 V47–V52 là migration EL sau đồng bộ main (main giữ V41–V46 Học bổng). Chín Entity package `mghp.application.EvidenceLifecycleEntities` dùng FK scalar, không cascade và không xuất Entity qua API:

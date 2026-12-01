@@ -37,7 +37,7 @@ export function EvidenceContext(props:ChildProps){
  if(compose)return <EvidenceCompose context={resource} props={props} onClose={()=>setCompose(false)}/>;
  return <>
   <section className={css.card}><div className={css.head}><div><h2>{ctx.student.name}</h2><p>{ctx.student.code} · {ctx.policy.name}</p><p className={css.muted}>{ctx.semester.academicYear} · {ctx.semester.name}</p></div><a href={(staff?'/mghp/tiep-nhan-ho-so':'/mghp/ho-so')+'?ho-so='+ctx.application.id}>Xem hồ sơ gốc</a></div>
-   <p className={css.notice}>Ngữ cảnh cập nhật giấy phục vụ học kỳ này. Hồ sơ gốc và kết quả đã công bố được giữ nguyên.</p>
+   <p className={css.notice}>{ctx.continuation?<>Đang xét tiếp từ <strong>{ctx.continuation.sourceRoundName}</strong> tại <strong>{ctx.continuation.targetRoundName}</strong>. Hồ sơ và kết quả đợt cũ được giữ nguyên.</>:<>Ngữ cảnh cập nhật giấy phục vụ học kỳ này. Hồ sơ gốc và kết quả đã công bố được giữ nguyên.</>}</p>
    {ctx.readOnly&&<p className={css.readOnly}>{ctx.superseded?'Vòng này đã có vòng xử lý tiếp theo. Chỉ xem lại lịch sử.':'Đã nằm trong nguồn chốt của đợt xét. Chỉ được xem lại.'}</p>}
    <div className={css.scroll}><table className={css.table}><thead><tr><th>Loại giấy</th><th>Lý do</th><th>Tình trạng</th><th>Thao tác</th></tr></thead><tbody>{ctx.duties.map((d:Row)=><tr key={d.id}><td><strong>{d.typeName}</strong></td><td>{d.reason}</td><td><Badge state={d.status}/></td><td><button onClick={()=>go('duty',d.id)}>Xem giấy và căn cứ</button></td></tr>)}</tbody></table></div>
    {!ctx.duties.length&&<p className={css.empty}>Chọn loại giấy cần theo dõi bên dưới để bắt đầu.</p>}

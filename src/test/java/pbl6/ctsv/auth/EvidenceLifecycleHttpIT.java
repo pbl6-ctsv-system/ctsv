@@ -38,7 +38,7 @@ class EvidenceLifecycleHttpIT {
   excludeFilters={@ComponentScan.Filter(type=FilterType.CUSTOM,classes=org.springframework.boot.context.TypeExcludeFilter.class),
    @ComponentScan.Filter(type=FilterType.REGEX,pattern=".*(?:Test|IT)(?:\\$.*)?")})
  static class Config {
-  @Bean DataSource timelineSource() throws Exception {return EvidenceLifecycleDatabase.migrate();}
+  @Bean DataSource timelineSource() throws Exception {return Boolean.getBoolean("dr.test.enabled")?pbl6.ctsv.mghp.application.DeferredReviewDatabase.migrate():EvidenceLifecycleDatabase.migrate();}
   @Bean @Primary Clock timelineClock(){return new Clock(){public ZoneId getZone(){return ZoneOffset.UTC;}public Clock withZone(ZoneId z){return Clock.fixed(instant(),z);}public Instant instant(){return TIME.get();}};}
  }
  @DynamicPropertySource static void configuration(DynamicPropertyRegistry r)throws Exception {AuthHttpIT.configuration(r);}

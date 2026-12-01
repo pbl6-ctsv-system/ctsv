@@ -15,8 +15,8 @@ class PublicationService {
  record Published(Map<String,Object> body,boolean created){}
  record Prepared(List<PublicationRules.DocumentProof> docs,String tag,Publication replay){}
  final PublicationRepository r;final PublicationReads reads;final DecisionRepository decisions;final EvaluationRepository evaluations;
- final IntakeConfiguration config;final FoundationAccess access;final ObjectProvider<ManagedFiles> files;final Clock clock;final TransactionTemplate tx;
- PublicationService(PublicationRepository r,PublicationReads reads,DecisionRepository decisions,EvaluationRepository evaluations,IntakeConfiguration config,FoundationAccess access,ObjectProvider<ManagedFiles> files,Clock clock,PlatformTransactionManager manager){this.r=r;this.reads=reads;this.decisions=decisions;this.evaluations=evaluations;this.config=config;this.access=access;this.files=files;this.clock=clock;tx=new TransactionTemplate(manager);}
+ final ReviewContinuationService continuations;final IntakeConfiguration config;final FoundationAccess access;final ObjectProvider<ManagedFiles> files;final Clock clock;final TransactionTemplate tx;
+ PublicationService(ReviewContinuationService continuations,PublicationRepository r,PublicationReads reads,DecisionRepository decisions,EvaluationRepository evaluations,IntakeConfiguration config,FoundationAccess access,ObjectProvider<ManagedFiles> files,Clock clock,PlatformTransactionManager manager){this.continuations=continuations;this.r=r;this.reads=reads;this.decisions=decisions;this.evaluations=evaluations;this.config=config;this.access=access;this.files=files;this.clock=clock;tx=new TransactionTemplate(manager);}
  Published publish(AuthAccess.Principal principal,long version,JsonNode body,String tag){
   shape(body,List.of("code","publicNote"));String code=text(body.get("code"),"code",128,true),note=text(body.get("publicNote"),"publicNote",4000,false);
   var prepared=tx.execute(s->{access.authorize(principal,true,"mghp_chuyen_vien");if(tag==null)throw new IntakeProblem(428,"PRECONDITION_REQUIRED","If-Match");var old=r.publication(version);if(old!=null){same(old,code,note);return new Prepared(List.of(),null,old);}var context=reads.context(version);ApplicationReads.matchTag(context.tag(),tag);if(!Boolean.TRUE.equals(context.body().get("canPublish")))throw IntakeProblem.conflict("PUBLICATION_NOT_READY");return new Prepared(r.proofs(version),context.tag(),null);});
@@ -41,7 +41,8 @@ class PublicationService {
    var now=clock.instant().atOffset(ZoneOffset.UTC);var pub=new Publication();pub.versionId=version;pub.code=code;pub.note=note;pub.hash=v.hash;pub.actor=actor.userId();pub.createdAt=now;pub.publishedAt=now;
    for(var doc:prepared.docs){var output=doc.steps().getLast();if(doc.type().equals("bien_ban")){pub.minutesFile=output.file();pub.minutesHash=output.outputHash();}else{pub.decisionFile=output.file();pub.decisionHash=output.outputHash();}}r.save(pub);
    for(var line:lines)apply(line,pub,actor.userId(),now);
-   notify(pub,lines,actor.userId(),now);evaluations.audit(actor.userId(),"MGHP_PUBLICATION","mghp_cong_bo",pub.id,"Công bố đúng bộ đã ký; quyền/kết quả và outbox cùng giao dịch.");
+   notify(pub,lines,actor.userId(),now);
+   for(var deferred:r.rows("SELECT DISTINCT COALESCE(e.ho_so_nguon_id,(SELECT ho_so_id FROM dbo.mghp_phien_ban_ho_so WHERE id=e.phien_ban_cap_nhat_minh_chung_id)) root FROM dbo.mghp_ung_vien_phien_ban_qd c JOIN dbo.mghp_danh_gia_dieu_kien e ON e.id=c.danh_gia_dieu_kien_id WHERE c.phien_ban_qd_id=? AND c.trang_thai_lua_chon=N'deferred' ",version))continuations.notify(((Number)deferred.get("root")).longValue(),actor.userId(),"Hồ sơ chờ xét đợt sau","Hội đồng đã công bố kết quả chờ xét đợt sau. Xem lý do và theo dõi đợt tiếp nhận trên hồ sơ của bạn.");evaluations.audit(actor.userId(),"MGHP_PUBLICATION","mghp_cong_bo",pub.id,"Công bố đúng bộ đã ký; quyền/kết quả và outbox cùng giao dịch.");
    return new Published(reads.publication(pub),true);
   });
  }

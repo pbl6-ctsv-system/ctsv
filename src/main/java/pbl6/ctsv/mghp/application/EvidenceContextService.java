@@ -29,6 +29,7 @@ class EvidenceContextService {
  ApplicationReads.Detail view(Context c){
   var root=i.find(Application.class,c.rootId);
   var body=map("id",c.id,"application",summary(root),"semesterId",c.semesterId,"scopeCode",c.scope,
+   "continuation",i.rows("SELECT l.id,l.dot_nguon_id sourceRoundId,s.ten sourceRoundName,l.dot_dich_id targetRoundId,t.ten targetRoundName FROM dbo.mghp_luot_xet_tiep l JOIN dbo.mghp_dot_xet s ON s.id=l.dot_nguon_id JOIN dbo.mghp_dot_xet t ON t.id=l.dot_dich_id WHERE l.ngu_canh_dich_id=?",c.id).stream().map(IntakeMapping::wire).findFirst().orElse(null),
    "policyVersionId",c.policyVersionId,"roundId",c.roundId,"sequence",c.sequence,"previousId",c.previousId,"publishedOriginId",c.publicationId,"sourceSubmissionId",c.sourceSubmissionId,
    "student",wire(i.row("SELECT mssv code,ho_ten name FROM dbo.sinh_vien WHERE id=?",root.studentId)),
    "semester",wire(i.row("SELECT id,ten name,nam_hoc_nguon academicYear,ngay_bat_dau starts,ngay_ket_thuc ends FROM dbo.hoc_ky WHERE id=?",c.semesterId)),
