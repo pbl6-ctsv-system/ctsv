@@ -1,5 +1,35 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## HSI-07 — UI nhóm và kiểm dữ liệu, 02/12/2026
+
+UI hiện hành dùng kỳ Foundation và `groups-1`: chọn Khóa → Khoa → Ngành nội bộ; CTĐT chỉ xem, luôn gồm toàn bộ nhóm. Chi tiết có **Kiểm tra dữ liệu sinh viên**, tổng toàn phạm vi, danh sách Không xét, lỗi và kiểm lại. Đây chưa phải chạy xét/quỹ/kết quả học bổng. Không upload Excel hoặc xác nhận snapshot mới.
+
+DEV: đăng nhập `dev.chuyenvien` bằng cấu hình riêng ngoài Git → Học bổng → Đợt xét KKHT → tìm **9710**, chọn `SYN-HB-GROUP-20261202` → xem đợt1. Nhóm SYN Khóa2097/Khoa SYN/Ngành nội bộ SYN gồm A+B; dữ liệu2SV,1Không xét, tổng **30.000.000,123456789 VND**. Kỳ SYN9720 có thêm CTĐT FUTURE; smoke tạo nháp nếu chưa có, đọc lại trước khi thử ghi. `dev.sinhvien` bị chặn menu/URL/API chuyên viên. Không đổi credentials hoặc ghi CSV.
+
+```powershell
+# Repo root; daily launcher phải đang chạy với JAR đúng source.
+.\tools\dev\hocbong\GroupInputUi.Smoke.ps1
+# Cwd frontend/e2e: browser synthetic, tất cả API được STUB, không ghi DB.
+$env:CTSV_FRONTEND_ORIGIN='https://127.0.0.1:5173'
+node hocbong-hsi07.mjs
+```
+
+Node unit/transport: `node --test frontend/tests/hocbong-grouped-api.test.mjs frontend/tests/hocbong-grouped-navigation.test.mjs` tại root. Build ở `frontend`: `npm.cmd run build`. Browser scripts Học bổng trước HSI-07 chứa expected UI0.3/0.5 cũ; dùng hai harness `hocbong-hsi07*.mjs` cho UI hiện hành. Các test parser/API legacy vẫn có giá trị cho reader/domain/hash tương ứng; chưa chạy toàn bộ E2E hoặc toàn module trong task này.
+
+Main hiện có V66 Auth và V67 nhóm. DB từng áp V67 trước khi V66 được merge không cần tạo lại:
+
+```powershell
+.\tools\dev\hocbong\Apply-Hsi07MainMigration.ps1 -Target Test # PLAN read-only
+# Chỉ với đúng gap V66, đã dừng owned DEV: backup COPY_ONLY/CHECKSUM + VERIFYONLY,
+# outOfOrder chỉ một invocation, giữ history cũ; không repair/renumber/rerun V67.
+.\tools\dev\hocbong\Apply-Hsi07MainMigration.ps1 -Target Test -Apply
+.\tools\dev\hocbong\Apply-Hsi07MainMigration.ps1 -Target Dev -Apply
+```
+
+Script pin chính xác bytes V66 của main6245c07, guard DB/instance/owner/marker/options, chỉ chấp nhận missing66 với history66/max67. Không dùng như migrator chung cho version tương lai. Lượt HSI-07 đã backup/nâng/validate cả test và DEV đủ67scripts, lần hai0writes; 66historyrows và164table count/checksum projections ngoài4Authcatalogue tables giữ. Không sửa SQL đã áp hoặc cấu hình outOfOrder toàn ứng dụng.
+
+Kiểm cuối:29Node,26SQL rollback,11browser HTTP STUB,9chặng browser DEV REAL đạt; build/JAR67SQLbytes/launcher và dữ liệu cũ/CSV đã đối chiếu. Report DEV không secret: `hocbong-hsi07-smoke.json` trong DEV home. Credentials/token/cookie chỉ RAM, exact DEV certificate với kiểm TLS bật; không screenshot/storage-state. FreshDB/worker/quỹ/engine/Council/upstream/G8 chưa được chứng minh bởi các phép kiểm này. Tiếp theo HSI-10 theo kế hoạch, không tự gộp task.
+
 ## HSI-05/06 — đọc Foundation trực tiếp, ngừng input/import cũ, 02/12/2026
 
 Backend groups-1 đã có GET `/kkht/dot-xet/{id}/ngu-canh-chuan-bi` trả round/roundEtag/scope5 và GET `/kkht/dot-xet/{id}/kiem-tra-du-lieu` đọc học vụ/học phần/học phí Foundation theo nhóm đã lưu. Gửi exact Accept `application/vnd.ctsv.hocbong.groups-1+json`; kiểm dữ liệu cần If-Match bằng **roundEtag**, không tag context. Query page/size/notAssessed chỉ lọc danh sách hiển thị, tổng/count/lỗi tính toàn phạm vi. canUseData chỉ là dữ liệu hợp lệ, chưa phải đủ quỹ/engine để chạy xét.

@@ -1,0 +1,10 @@
+.picker{display:grid;gap:var(--space-4);margin:0;padding:var(--space-4);border:1px solid var(--color-border);border-radius:var(--radius-group);min-width:0}
+.picker legend{padding:0 var(--space-2);font-weight:600}
+.controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
+.controls label{display:grid;gap:var(--space-2);min-width:0;font-weight:600;font-size:14px}
+.controls select{width:100%;min-width:0;max-width:100%;font:inherit}
+.groups{display:grid;gap:var(--space-4);margin:0;padding-left:22px;min-width:0;overflow-wrap:anywhere}
+.groups>li>button{margin-top:var(--space-2)}
+.groups ul{padding-left:20px;font-size:14px;color:var(--color-text-muted)}
+.groups li p{margin:var(--space-2) 0}
+@media(max-width:650px){.controls{grid-template-columns:minmax(0,1fr)}}
