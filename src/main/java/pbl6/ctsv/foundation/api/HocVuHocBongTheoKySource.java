@@ -19,4 +19,14 @@ public interface HocVuHocBongTheoKySource {
             hocVu=List.copyOf(hocVu);hocPhi=List.copyOf(hocPhi);diemHocPhan=List.copyOf(diemHocPhan);}
     }
     DuLieu doc(long hocKyId,List<Long> chuongTrinhIds);
+    /** Bounded keyset read for accepted HB runs, in the caller transaction. No unbounded fallback.
+     * Cursor is selected student ID, not an upstream ID or a current-enrolment record.
+     * Page revision has its own namespace; the existing doc() revision remains unchanged.
+     */
+    record Trang(DuLieu duLieu,List<Long> sinhVienIds,Long nextAfterStudentId){
+        public Trang{sinhVienIds=List.copyOf(sinhVienIds);}
+    }
+    default Trang docTrang(long hocKyId,List<Long> chuongTrinhIds,long afterStudentId,int limit){
+        throw new UnsupportedOperationException("Bounded period source paging is unavailable");
+    }
 }

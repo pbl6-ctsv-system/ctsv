@@ -14,7 +14,12 @@ import static pbl6.ctsv.foundation.repository.HocVuHocBongRepository.*;
 public class HocVuHocBongTheoKyRepository implements HocVuHocBongTheoKySource {
     private final JdbcTemplate jdbc;private final ObjectMapper json;
     public HocVuHocBongTheoKyRepository(JdbcTemplate jdbc,ObjectMapper json){this.jdbc=jdbc;this.json=json.copy().findAndRegisterModules();}
-    @Override public DuLieu doc(long hocKyId,List<Long> chuongTrinhIds){
+    @Override public DuLieu doc(long hocKyId,List<Long> chuongTrinhIds){return read(hocKyId,chuongTrinhIds,null,0).duLieu();}
+    @Override public Trang docTrang(long hocKyId,List<Long> chuongTrinhIds,long afterStudentId,int limit){
+        if(afterStudentId<0||limit<1||limit>200)throw new IllegalArgumentException("Invalid period page cursor/limit");
+        return read(hocKyId,chuongTrinhIds,afterStudentId,limit);
+    }
+    private Trang read(long hocKyId,List<Long> chuongTrinhIds,Long after,int limit){
         if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Period source requires caller transaction");
         if(hocKyId<1||chuongTrinhIds==null||chuongTrinhIds.isEmpty()||chuongTrinhIds.size()>2000
                 ||chuongTrinhIds.stream().anyMatch(id->id==null||id<1))throw new IllegalArgumentException("Invalid period source selection");
@@ -26,6 +31,11 @@ public class HocVuHocBongTheoKyRepository implements HocVuHocBongTheoKySource {
         Long orphanCount=jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.du_lieu_hoc_vu_dong_bo WITH(HOLDLOCK) WHERE hoc_ky_id=? AND dang_hien_dien_nguon=1 AND sinh_vien_id IS NULL AND chuong_trinh_dao_tao_id IN ("+marks+")",Long.class,orphanArgs.toArray());
         if(orphanCount!=null&&orphanCount>0)throw new pbl6.ctsv.foundation.api.FoundationAccess.Failure(503,"SCOPE_SOURCE_UNAVAILABLE","semesterId");
         var selected=new ArrayList<Object>();selected.add(json.valueToTree(ids).toString());selected.add(hocKyId);selected.add(hocKyId);
+        if(after!=null){
+            cte=cte.replace(", selected AS (",", selected_source AS (").stripTrailing()+", selected AS (SELECT TOP(?) sinh_vien_id FROM selected_source WHERE sinh_vien_id>? ORDER BY sinh_vien_id) ";
+            selected.add(limit);selected.add(after);
+        }
+        var pageIds=after==null?List.<Long>of():jdbc.queryForList(cte+"SELECT sinh_vien_id FROM selected ORDER BY sinh_vien_id",Long.class,selected.toArray());
         var args=new ArrayList<Object>(selected);args.add(hocKyId);
         var students=jdbc.query(cte+"SELECT s.id,s.mssv,s.ho_ten,s.dang_hien_dien_nguon"+metadataColumns("s")+" FROM dbo.sinh_vien s WITH(HOLDLOCK) JOIN selected x ON x.sinh_vien_id=s.id ORDER BY s.id",
             (r,n)->new SinhVien(r.getLong("id"),r.getString("mssv"),r.getString("ho_ten"),r.getBoolean("dang_hien_dien_nguon"),metadata(r,"sinh_vien")),selected.toArray());
@@ -39,9 +49,9 @@ public class HocVuHocBongTheoKyRepository implements HocVuHocBongTheoKySource {
             (r,n)->new HocVuHocBongSource.DiemHocPhan(r.getLong("id"),r.getLong("sinh_vien_id"),r.getLong("hoc_phan_id"),(Long)r.getObject("hoc_phan_tuong_duong_id"),r.getString("ma_hoc_phan_nguon"),r.getString("ten_hoc_phan_nguon"),r.getBigDecimal("diem_nguon"),r.getString("co_hoc_lai_nguon"),metadata(r,"diem_ky_hoc")),args.toArray());
         var programs=jdbc.query("SELECT id,nganh_quoc_gia_id,loai_ctdt_nguon FROM dbo.chuong_trinh_dao_tao WITH(HOLDLOCK) WHERE id IN ("+marks+") ORDER BY id",
             (r,n)->new HocVuHocBongSource.ChuongTrinh(r.getLong("id"),(Long)r.getObject("nganh_quoc_gia_id"),r.getString("loai_ctdt_nguon")),ids.toArray());
-        try{var digest=MessageDigest.getInstance("SHA-256");digest.update("foundation:hb:historical:v1|".getBytes(StandardCharsets.UTF_8));
+        try{var digest=MessageDigest.getInstance("SHA-256");digest.update((after==null?"foundation:hb:historical:v1|":"foundation:hb:historical:page:1|").getBytes(StandardCharsets.UTF_8));
             String revision=Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest(json.writeValueAsBytes(List.of(hocKyId,ids,roster,students,programs,academic,tuition,grades))));
-            return new DuLieu(hocKyId,revision,roster,students,programs,academic,tuition,grades);
+            return new Trang(new DuLieu(hocKyId,revision,roster,students,programs,academic,tuition,grades),pageIds,after==null||pageIds.size()<limit?null:pageIds.getLast());
         }catch(Exception e){throw new IllegalStateException("Cannot fingerprint period source",e);}
     }
 }

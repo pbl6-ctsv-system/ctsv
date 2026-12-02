@@ -1,5 +1,31 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T05.1 — nền tảng chạy nền, 03/12/2026
+
+V72 bổ sung `kkht_lan_xet`, `kkht_ket_qua_xet`, `kkht_kiem_tra_dieu_kien`; không input snapshot/seal hoặc nguồn giả. Source V70/V71 thuộc main, không đổi SQL/checksum. Trước mỗi nâng DEV fetch main thực tế, guard đúng đích và backup COPY_ONLY/CHECKSUM+VERIFYONLY; không reset/repair/drop/clean. Checkpoint riêng T05.1 không ghi đè baseline task cũ:
+
+```powershell
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Target Test -Mode Guard -Backup
+# Main chỉ áp các migration main tới71, cần backup receipt của đúng đích.
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Target Test -Mode Main
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Target Test -Mode Capture
+# Sau SQL IT/migration: Verify giữ toàn giá trị28 bảng HB/Foundation,12 Authstable, history prefix.
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Target Test -Mode Verify
+```
+
+DEV dùng cùng script `-Target Dev`, backup/checkpoint trước V72, rồi launcher build/migrate/start theo runbook chung. Không tự tái dùng hoặc ghi đè baseline. `Main` không phải quyền bỏ qua việc fetch, không repair hoặc chuyển định danh history. Test dùng guard `ScholarshipTestDatabase`, synthetic rollback; không ghi CSV DEV.
+
+Worker một compute slot/instance; DB scan và watchdog5s độc lập, heartbeat30s, lease120s, deadline1800s; queue100, write/compute chunks≤200. Property `ctsv.hocbong.run.max-attempts` mặc định3, validated1..10; `lease-seconds`, `heartbeat-seconds`, `deadline-seconds` validated cùng policy. Snapshot policy trong run; deploy đổi property chỉ tác động run mới. Maintenance log chỉ count/queue age/health và mã lỗi, không SV/token/SQLstack. CPU không chịu dừng → unavailable đến restart an toàn; không thêm thread vô hạn hoặc Thread.stop. Không shutdown SQL chung để test crash.
+
+Owner đã duyệt additive `HocVuHocBongTheoKySource.docTrang`: keyset/limit1..200 trước join facts, giữ `doc()`/hash cũ. Luồng run đọc/compute/write từng trang, lưu ordered page refs/digest thay raw input copy; kiểm quỹ từ projection tài chính đã đọc. Adapter không hỗ trợ paging phải báo unavailable, không fallback đọc toàn tập. Không migration mới cho phần API đọc này.
+
+Năm API đọc/nhận runs dùng Accept groups-1 và role CV HB; source/JAR/test/DEV/gates thực đọc tại bàn giao. **Chưa có full pipeline:** context `canStart=false`, submit503 `RUN_ENGINE_UNAVAILABLE` khi ngữ cảnh/quỹ hợp lệ, không seed run thành công hoặc tạo proof. API lookup/history giữ intent/actor, không tự POST lại khi chưa rõ commit. UI chạy thuộc T05.3; T05.1.4 publish cùng T06.2, không bật giả bằng config.
+
+```powershell
+# Chỉ đọc + POST bị chặn; dùng CV/SV và SYN9710/quỹ đã có, không seed thêm.
+.\tools\dev\hocbong\LanXet.Smoke.ps1
+```
+
 ## T03.8 — tổng quan chuẩn bị đợt, 03/12/2026
 
 Chi tiết đợt nhóm có **Tổng quan chuẩn bị**: phạm vi/cấu hình đã lưu, lần kiểm dữ liệu sinh viên, phiên quỹ của các nhóm và khả dụng chạy xét. Các nút dẫn đến đúng phần xử lý; thứ tự nội dung là cấu hình/phạm vi → dữ liệu → quỹ. Không tự gọi nguồn khi mở đợt hoặc tạo checker T04.5 lần hai.

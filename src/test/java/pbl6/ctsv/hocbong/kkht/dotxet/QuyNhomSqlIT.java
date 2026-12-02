@@ -142,7 +142,7 @@ class QuyNhomSqlIT {
         long roots=count("kkht_nhom_quy"),versions=count("kkht_phien_quy"),audits=count("hb_nhat_ky");
         var broken=mock(NhatKyHocBongWriter.class);doThrow(new IllegalStateException("SYN audit fault")).when(broken).ghi(any());
         var faulty=new QuyService(repo,hsi.groups.writer,wiring.getBean(pbl6.ctsv.hocbong.api.NguCanhNhomDotXetAccess.class),hsi.groups.scope,
-            wiring.getBean(pbl6.ctsv.foundation.api.HocVuHocBongTheoKySource.class),db().json,broken,Clock.systemUTC());
+            wiring.getBean(pbl6.ctsv.foundation.api.HocVuHocBongTheoKySource.class),db().json,broken,Clock.systemUTC(),List.of());
         assertThatThrownBy(()->fixture(f->{var p=faulty.xemTruoc(f.round(),f.group().cohort(),f.group().major(),f.tag());faulty.luu(f.round(),f.group().cohort(),f.group().major(),f.tag(),p.fundEtag(),p.previewRevision(),f.base().actor());})).hasMessage("SYN audit fault");
         assertThat(count("kkht_nhom_quy")).isEqualTo(roots);assertThat(count("kkht_phien_quy")).isEqualTo(versions);assertThat(count("hb_nhat_ky")).isEqualTo(audits);
     }
