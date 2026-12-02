@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.Nationalized;
 import pbl6.ctsv.hocbong.kkht.xet.service.DieuKienEngine;
+import pbl6.ctsv.hocbong.kkht.xet.service.TienHocBong;
 
 @Entity @Table(name="kkht_ket_qua_xet",schema="dbo") @Immutable
 public class KetQuaXet {
@@ -23,6 +24,14 @@ public class KetQuaXet {
  @Column(name="trang_thai",nullable=false,length=16) private String trangThai;
  @Nationalized @Column(name="ly_do",length=256) private String lyDo;
  @Nationalized @Column(name="can_cu_json",nullable=false,columnDefinition="nvarchar(max)") private String canCuJson;
+ @Column(name="dinh_dang_ket_qua",nullable=false) private int dinhDangKetQua=1;
+ @Column(name="ket_qua_dieu_kien",length=16) private String ketQuaDieuKien;
+ @Column(name="loai_hoc_bong",length=1) private String loaiHocBong;
+ @Column(name="he_so_hoc_phi",precision=19,scale=4) private BigDecimal heSoHocPhi;
+ @Column(name="so_tien_chua_lam_tron",length=80) private String soTienChuaLamTron;
+ @Column(name="so_tien_tu_dong",precision=38,scale=0) private BigDecimal soTienTuDong;
+ @Nationalized @Column(name="phan_loai_json",columnDefinition="nvarchar(max)") private String phanLoaiJson;
+ @Nationalized @Column(name="can_cu_tien_json",columnDefinition="nvarchar(max)") private String canCuTienJson;
  protected KetQuaXet() {}
  public KetQuaXet(long run,long gen,long term,long cohort,long major,long fund,DieuKienEngine.KetQua r,String basis){
   lanXetId=run;generation=gen;hocKyId=term;khoaHocId=cohort;nganhNoiBoId=major;phienQuyId=fund;
@@ -30,4 +39,9 @@ public class KetQuaXet {
   trangThai=r.trangThai();lyDo=r.lyDo();canCuJson=basis;
  }
  public Long getId(){return id;}
+ public KetQuaXet(long run,long gen,long term,long cohort,long major,long fund,TienHocBong.KetQua amount,String sourceBasis,String classificationTrace,String moneyBasis){
+  this(run,gen,term,cohort,major,fund,amount.phanLoai().dieuKien(),sourceBasis);
+  var classification=amount.phanLoai();dinhDangKetQua=2;ketQuaDieuKien=classification.dieuKien().trangThai();trangThai=classification.trangThai();lyDo=classification.lyDo();
+  loaiHocBong=classification.loai();heSoHocPhi=classification.heSo();soTienChuaLamTron=TienHocBong.canonical(amount.chuaLamTron());soTienTuDong=amount.tuDong();phanLoaiJson=classificationTrace;canCuTienJson=moneyBasis;
+ }
 }

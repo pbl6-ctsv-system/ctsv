@@ -1,5 +1,22 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T05.2/T06.1 — phân loại và tiền, 03/12/2026
+
+V73 mở rộng bảng kết quả V72, không thêm bảng: format1 giữ meaning/NULL; format2 lưu gate gốc, mức/hệ số, tích chính xác, tiền HALF_UP tới đồng và trace. Worker vẫn tối đa200 SV/batch, ghi condition→classification→amount một lần append-only. Không tự so HB tuyển sinh; chuyên viên xử lý tại Hội đồng. Chưa ranking/publish, production `canStart=false`/submit503 tiếp tục đến T06.2 + T05.1.4.
+
+Checkpoint riêng không ghi đè baseline T05.1 (31 bảng HB/Foundation +12 Auth ổn định, history prefix; format1 cũ/derived NULL):
+
+```powershell
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Task T05.2-T06.1 -Target Test -Mode Guard -Backup
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Task T05.2-T06.1 -Target Test -Mode Capture
+# Chạy bộ SQL liên quan với ScholarshipTestDatabase guard, fixture rollback.
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Task T05.2-T06.1 -Target Test -Mode Verify
+```
+
+Dùng `-Target Dev` để backup/capture trước nâng DEV, Verify sau smoke. Trước **mỗi** nâng DEV fetch/đối chiếu main thực tế; khi không trùng version: stop → build → migrate → start. Không sửa migration đã áp hoặc chạy SQL đổi tên lần hai. `Main` chỉ hỗ trợ target71 lịch sử của T05.1, không dùng cho task mới. Nếu đã có baseline, chỉ Verify; không ghi đè. Verify này dành cho lượt nâng với mọi fixture mới rollback, không dùng sau khi đã có run format2 commit thật.
+
+HTTP regression trên daily launcher: `.\tools\dev\hocbong\LanXet.Smoke.ps1 -Task T05.2-T06.1`. Tái dùng SYN9710 và hai tài khoản CV/SV, báo riêng `hocbong-t052-t061-smoke.json` ngoài Git; không seed run/proof thành công. Đây là kiểm quyền/context/precondition/no-write; engine/phân loại/tiền kiểm ở SQL IT, không suy fullpipeline từ HTTP503. Giữ dữ liệu CSV DEV và các phiên quỹ cũ.
+
 ## T05.1 — nền tảng chạy nền, 03/12/2026
 
 V72 bổ sung `kkht_lan_xet`, `kkht_ket_qua_xet`, `kkht_kiem_tra_dieu_kien`; không input snapshot/seal hoặc nguồn giả. Source V70/V71 thuộc main, không đổi SQL/checksum. Trước mỗi nâng DEV fetch main thực tế, guard đúng đích và backup COPY_ONLY/CHECKSUM+VERIFYONLY; không reset/repair/drop/clean. Checkpoint riêng T05.1 không ghi đè baseline task cũ:

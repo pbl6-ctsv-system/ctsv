@@ -52,7 +52,7 @@ public class LanXetRepository {
  public void them(KetQuaXet result,List<pbl6.ctsv.hocbong.kkht.xet.service.DieuKienEngine.KiemTra> checks){tx();em.persist(result);em.flush();checks.forEach(c->em.persist(new KiemTraDieuKien(result.getId(),c)));}
  public void tienDo(long id,long gen,UUID owner,int count){
   em.flush();int changed=jdbc.update("""
-   UPDATE dbo.kkht_lan_xet SET phase='conditions',processed=?,updated_at=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00')
+   UPDATE dbo.kkht_lan_xet SET phase='amounts',processed=?,updated_at=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00')
    WHERE id=? AND trang_thai='running' AND generation=? AND worker_owner=? AND lease_until>SYSUTCDATETIME() AND attempt_deadline>SYSUTCDATETIME()
    """,count,id,gen,owner);em.clear();if(changed!=1)throw new HocBongFailure(409,"RUN_FENCE_LOST");
  }

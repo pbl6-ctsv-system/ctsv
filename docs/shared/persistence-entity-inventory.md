@@ -1,5 +1,13 @@
 # Entity – bảng – FK – module
 
+## Học bổng T05.2/T06.1 — phân loại và tiền, V73
+
+Mở rộng `KetQuaXet`/`dbo.kkht_ket_qua_xet`, không thêm bảng hoặc đổi FK: `dinh_dang_ket_qua` mặc định1 giữ các row cũ với toàn bộ trường derived NULL; format2 lưu gate gốc, mức A/B/C, hệ số, tiền chưa làm tròn, tiền tự động, trace phân loại và căn cứ tính tiền. Row vẫn immutable/append-only theo run+generation, worker tính condition→classification→amount trước một INSERT mỗi SV; condition rows và progress `amounts` cùng transaction batch tối đa200. Không UPDATE kết quả cũ hoặc publish staging.
+
+`he_so_hoc_phi` decimal(19,4), `so_tien_tu_dong` decimal(38,0). Tích chính xác của học phí decimal(28,10) và hệ số có thể precision47: `so_tien_chua_lam_tron` là varchar(80) canonical decimal, không scientific notation. Java BigDecimal nhân chính xác rồi HALF_UP tới đồng một lần. CHECK/trigger V73 kiểm format/NULL, ngưỡng và hệ số từ policy snapshot của run, trace A→B→C và tiền qua inline TVF `fn_hb_kkht_tien`; không đọc nguồn/latest policy. Giữ nguyên trigger fence/append-only V72.
+
+Không schema học bổng tuyển sinh hoặc tự động so quyền hưởng: chuyên viên xử lý ở Hội đồng theo quyết định owner03/12. Chưa có production `HoanTatQuyTrinh`; ranking/publish/proof thuộc T06.2 + T05.1.4, submit vẫn503 khi pipeline chưa đủ. Inventory mô tả mapping, không thay bằng chứng runtime.
+
 ## Học bổng T05.1 — durable runs, V72
 
 HB `kkht/xet/entity/`: `LanXet` → `dbo.kkht_lan_xet`, `KetQuaXet` → `dbo.kkht_ket_qua_xet`, `KiemTraDieuKien` → `dbo.kkht_kiem_tra_dieu_kien`. FK scalar tới root/scope/policy, Foundation kỳ/SV/Khóa/Ngành nội bộ/CTĐT và phiên quỹ; không Entity/Repository Foundation xuyên module, không cascade hoặc input snapshot/profile/batch mới. Giá trị dùng xét được lưu theo run+generation.
