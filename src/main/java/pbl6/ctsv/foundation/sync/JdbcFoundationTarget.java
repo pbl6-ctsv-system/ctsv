@@ -13,6 +13,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
     private static final ObjectMapper JSON=new ObjectMapper();
     private final FoundationResourceCatalog.Resource spec;
     public JdbcFoundationTarget(String resource){spec=FoundationResourceCatalog.resource(resource);}
+    JdbcFoundationTarget(FoundationResourceCatalog.Resource spec){this.spec=spec;}
     public String resource(){return spec.resource();}
     public boolean hasMappings(Connection c,long source)throws SQLException {
         try(var s=c.prepareStatement("SELECT TOP(1) id FROM dbo.["+spec.target()+"] WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai IS NOT NULL")){
@@ -31,22 +32,23 @@ public final class JdbcFoundationTarget implements SyncTarget {
             Object value=null;
             if(!v.isNull()){
                 if(f.parent()!=null){
-                    String parentId=Long.toString(CtSchema.number(v));
                     requireSameEpoch(c,source,f.parent());
-                    value=find(c,f.parent(),source,parentId,true,false);
+                    if("semester_code".equals(f.ref()))value=findSemesterCode(c,source,v.asText());
+                    else if("student_record_code".equals(f.ref()))value=findStudentRecordCode(c,source,v.asText());
+                    else value=find(c,f.parent(),source,Long.toString(CtSchema.number(v)),true,false);
                     if(value==null)throw new IllegalStateException("FK_MAPPING_REQUIRED: "+f.json());
                 }else {
                     value=convert(v,f.localType());
                     if(f.localType().startsWith("varchar("))verifyVarcharRoundTrip(c,f.localType(),value.toString());
                 }
-                if(f.ref()!=null)needsReference=true;
+                if(f.ref()!=null&&!Set.of("semester_code","student_record_code").contains(f.ref()))needsReference=true;
             }
             values.put(f.target(),value);
             if(f.raw()!=null)values.put(f.raw(),v.isNull()?null:v.asText());
         }
         values.put("dang_hien_dien_nguon",true);
         values.put("sha256_ban_ghi_nguon",hash(sourceId+"\n"+canonical));
-        values.put("phien_ban_anh_xa","ct26-0.1.0");
+        values.put("phien_ban_anh_xa",resource().equals("tuition-payments")?"hocphi-4cot-1":"ct26-0.1.0");
         values.put("trang_thai_chuan_hoa",needsReference?"needs_reference_verification":"normalized");
         values.put("loi_chuan_hoa",needsReference?"Raw REF retained; no inferred local FK":null);
         String assignments=String.join(",",values.keySet().stream().map(k->"["+k+"]=?").toList());
@@ -59,6 +61,23 @@ public final class JdbcFoundationTarget implements SyncTarget {
         var cols=new ArrayList<>(values.keySet());cols.add("he_thong_nguon_id");cols.add("ma_dinh_danh_ben_ngoai");
         try(var s=c.prepareStatement("INSERT dbo.["+spec.target()+"] ("+String.join(",",cols.stream().map(k->"["+k+"]").toList())+",thoi_diem_tao,thoi_diem_cap_nhat,thoi_diem_dong_bo) OUTPUT INSERTED.id VALUES ("+String.join(",",Collections.nCopies(cols.size(),"?"))+",SYSUTCDATETIME(),SYSUTCDATETIME(),SYSUTCDATETIME())")){
             int i=1;for(var v:values.values())s.setObject(i++,v);s.setLong(i++,source);s.setString(i,sourceId);try(var r=s.executeQuery()){r.next();return r.getLong(1);}
+        }
+    }
+    private static Long findSemesterCode(Connection c,long source,String code)throws SQLException {
+        if(!code.matches("[0-9]{2}(10|20|21)"))throw new IllegalArgumentException("Exact semester code required");
+        try(var s=c.prepareStatement("SELECT id FROM dbo.hoc_ky WITH(HOLDLOCK) WHERE he_thong_nguon_id=? AND ma=? AND dang_hien_dien_nguon=1")){
+            s.setLong(1,source);s.setString(2,code);try(var r=s.executeQuery()){
+                if(!r.next())return null;long id=r.getLong(1);
+                if(r.next())throw new IllegalStateException("AMBIGUOUS_SOURCE_MAPPING");return id;
+            }
+        }
+    }
+    private static Long findStudentRecordCode(Connection c,long source,String code)throws SQLException {
+        try(var s=c.prepareStatement("SELECT id FROM dbo.sinh_vien WITH(HOLDLOCK) WHERE he_thong_nguon_id=? AND ma_ho_so_nguon=? AND dang_hien_dien_nguon=1")){
+            s.setLong(1,source);s.setString(2,code);try(var r=s.executeQuery()){
+                if(!r.next())return null;long id=r.getLong(1);
+                if(r.next())throw new IllegalStateException("AMBIGUOUS_SOURCE_MAPPING");return id;
+            }
         }
     }
     private static void verifyVarcharRoundTrip(Connection c,String type,String value)throws SQLException {

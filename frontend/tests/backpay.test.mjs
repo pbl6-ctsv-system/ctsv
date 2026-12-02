@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {formatMoney,formatRate,sumSelected,exportSelection,backpayErrors} from '../src/features/mghp/backpay/model.mjs';
+import {backpayApi} from '../src/features/mghp/backpay/api.mjs';
+import {visibleNavigation} from '../src/app/navigation/modules.mjs';
+
+test('money rendering and totals preserve decimal source precision',()=>{assert.equal(formatMoney('7800000.0000000000'),'7.800.000 ₫');assert.equal(formatMoney(null),'Chưa có dữ liệu');assert.equal(sumSelected([{semesterId:'1',paidTuition:'9007199254740993.0000000001'},{semesterId:'2',paidTuition:'0.0000000001'}],['1','2']),'9007199254740993.0000000002');});
+test('percentage uses zero for missing result, never missing tuition',()=>{assert.equal(formatRate(null),'0%');assert.equal(formatRate('0.5'),'50%');assert.equal(formatRate('1'),'100%');assert.equal(formatMoney(null),'Chưa có dữ liệu');});
+test('export only includes visible selected confirmations with revision',()=>{assert.deepEqual(exportSelection([{studentId:'1',revision:2},{studentId:'2',revision:1}],new Set(['1','hidden'])),[{studentId:'1',revision:2}]);assert.deepEqual(exportSelection([],new Set(['hidden'])),[]);});
+test('backpay route belongs to specialist, not student/admin/leadership',()=>{assert.ok(visibleNavigation([],{mghpSpecialist:true}).some(x=>x.id==='mghp-backpay'));for(const roles of [{student:true},{ctsvRoleAdmin:true},{mghpLeadershipReports:true}])assert.ok(!visibleNavigation([],roles).some(x=>x.id==='mghp-backpay'));});
+test('HTTP adapter keeps If-Match and never receives tuition from client',async()=>{const calls=[];const client={request:async(path,options)=>{calls.push({path,options});return new Response('{}',{headers:{ETag:'"fresh"'}});}};const api=backpayApi(client);await api.confirm('3','7',{semesterIds:['8'],note:'Ghi chú'},'"version"');assert.equal(calls[0].path,'/api/ctsv/mghp/truy-linh/dot-xet/3/sinh-vien/7/xac-nhan');assert.equal(calls[0].options.method,'PUT');assert.equal(calls[0].options.headers['If-Match'],'"version"');assert.deepEqual(JSON.parse(calls[0].options.body),{semesterIds:['8'],note:'Ghi chú'});});
+test('known source/ETag/claim failures have actionable Vietnamese feedback',()=>{for(const code of ['BACKPAY_ROUND_NOT_READY','BACKPAY_SOURCE_UNAVAILABLE','BACKPAY_PERIOD_ALREADY_CONFIRMED','VERSION_CONFLICT'])assert.ok(backpayErrors[code]?.length>15);});

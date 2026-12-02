@@ -46,6 +46,11 @@ public class HocKyRepository {
     }
     public HocKyHocBong hocKy(long id) { return required(HocKyHocBong.class,id); }
     public AnhXaHocKyNguon anhXa(long id) { return required(AnhXaHocKyNguon.class,id); }
+    /** Read all aliases for reconciliation; never choose an arbitrary first or latest match. */
+    public java.util.List<AnhXaHocKyNguon> cacAnhXa(long hocKyHocBongId) {
+        return em.createQuery("from AnhXaHocKyNguon where hocKyId=:id order by id", AnhXaHocKyNguon.class)
+                .setParameter("id", hocKyHocBongId).getResultList();
+    }
     private <T> T required(Class<T> type,long id) {
         T value=em.find(type,id);
         if(value==null) throw new HocBongFailure(404,"NOT_FOUND");

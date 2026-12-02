@@ -57,6 +57,16 @@ public class DotXetRepository {
         return em.createQuery("from DotXet where hocKyId=:period order by number desc,id desc",DotXet.class)
             .setParameter("period",period).getResultList();
     }
+    public List<DotXet> cacDotTrongKyFoundation(long period){
+        return em.createQuery("""
+            from DotXet r where r.hocKyFoundationId=:id or exists(
+              select m.id from AnhXaHocKyNguon m where m.hocKyId=r.hocKyId
+               and m.sourceSystem='CTSV' and m.sourceKind='ctsv_hoc_ky_id'
+               and m.sourceSemesterCode=:code and m.sourceRoundCode is null)
+            order by r.number desc,r.id desc
+            """,DotXet.class).setParameter("id",period).setParameter("code",Long.toString(period)).getResultList();
+    }
+    public boolean coDotFoundation(long period){return em.createQuery("select count(r) from DotXet r where r.hocKyFoundationId=:id",Long.class).setParameter("id",period).getSingleResult()>0;}
     public void lockPeriod(long period) {
         em.flush();
         var ids=jdbc.queryForList("SELECT id FROM dbo.hb_hoc_ky WITH(UPDLOCK,HOLDLOCK) WHERE id=?",Long.class,period);
@@ -83,6 +93,7 @@ public class DotXetRepository {
         return new KetQuaDanhSach(items,page[0],page[1],count.getSingleResult());
     }
     public boolean semesterUsed(long sourceId) {
+        if(coDotFoundation(sourceId))return true;
         return em.createQuery("""
             select count(m) from AnhXaHocKyNguon m where m.sourceSystem='CTSV'
             and m.sourceKind='ctsv_hoc_ky_id' and m.sourceSemesterCode=:id and m.sourceRoundCode is null

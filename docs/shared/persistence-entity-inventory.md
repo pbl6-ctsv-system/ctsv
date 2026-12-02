@@ -1,5 +1,15 @@
 # Entity – bảng – FK – module
 
+## HSI-00–04 — Foundation source và canonical semester, 02/12/2026
+
+V62 thêm `DuLieuHocVuDongBo.duDieuKienTotNghiep` nullable bit, không default/backfill hoặc suy nguồn SIS chưa có. V63 thêm Entity `foundation.entity.HocPhiSinhVienKy` với entity name riêng `FoundationHocPhiSinhVienKy` để không trùng Entity HB legacy; bảng `hoc_phi_sinh_vien_ky`, PK local IDENTITY, FK scalar đến SV/kỳ/nguồn, UNIQUE(source,rawID) và filtered UNIQUE(SV,kỳ) khi hiện diện, tiền decimal28,10 không âm. Không đổi tên/binding `kkht_hoc_phi_sinh_vien_ky` legacy.
+
+JDBC source/sync chuyên biệt: `HocPhiNguonAdapter` và target resolve MaHS bằng source+ma_ho_so_nguon, IDCode bằng source+ma kỳ (không PK/MSSV). Chưa khai báo URL/schema CT26 giả; 23 production resource bindings cũ không đổi. Graduation upstream/tuition transport thật còn thiếu.
+
+Public `HocVuHocBongTheoKySource`/`HocVuHocBongTheoKyRepository` đọc historical CTĐT từ học vụ và giữ NULL/duplicates/tiền/học phần; không dùng current CTĐT hoặc HB inputs. Owner bảo đảm các dữ liệu cần dùng sẽ có trong Foundation; port không có cờ chứng nhận coverage, validator kiểm các bản ghi/giá trị thực. Authorized caller sở hữu local TX/HOLDLOCK, không network trong TX. Port T04.1 cũ giữ để legacy không đổi hành vi. Thay đổi này không triển khai seal hoặc thay cách chọn thành viên trong repository.
+
+V64: `DotXet.hocKyFoundationId` trỏ canonical `hoc_ky`, hai FK HB cũ nullable nhưng CHECK buộc lane tách biệt; filtered UNIQUE kỳ+số theo từng lane, cùng application fence/crosswalk+proof bảo vệ counter liên lane. Scope4 metadata-only với membership/count NULL; formats1–3, immutable rows/aliases/FKs/hash/receipt giữ. Không backfill root/READY hoặc drop bảng cũ. Chi tiết [runbook](../../tools/dev/hocbong/README.md).
+
 ## Học bổng T04.1 — public projection học vụ, 01/12/2026
 
 Không thêm Entity, bảng hoặc migration. `foundation.api.HocVuHocBongSource` được cung cấp bởi `HocVuHocBongRepository`, dùng JDBC chuyên biệt để đọc/fence dữ liệu nguồn trong physical transaction của caller đã kiểm quyền: `chuong_trinh_dao_tao`, `sinh_vien`, `du_lieu_hoc_vu_dong_bo`, `diem_ky_hoc` và nhãn từ `hoc_phan`; kỳ/roster qua public `ScholarshipScopeSource`. Mọi batch giữ HOLDLOCK đến cuối transaction; không lời gọi mạng, không truy vấn theo từng SV/HP và không query `diem_mien`/Khóa hoặc bảng HB tương lai.
@@ -283,3 +293,11 @@ Ba entity PolicyCatalogEntities.Root/Version/Revision ánh xạ lần lượt mg
 - `SqlServerLocalDateJdbcType` chuyển từ package combination/entity sang rules/entity, tiếp tục phục vụ `RuleVersion` với cùng semantics SQL DATE. Không thêm Entity, thay schema nguồn hoặc cơ chế rowversion/transaction của đợt/quy tắc. Không cập nhật các tổng mapping lịch sử của module khác trong inventory.
 - Source/JAR/test/DEV thực tế đều V1–46. Không có migration pending, không chạy nâng lại. JAR không còn class package HB combination; all46 SQL source/JAR khớp byte, DEV history/checksum không đổi, Hibernate validate qua startup. Backup DEV COPY_ONLY/CHECKSUM và VERIFYONLY trước seed đã đạt; 15 bảng giữ projection dữ liệu cũ, gồm 3585 SV CSV cũ. Seed chỉ thêm nguồn/lịch sử SYN riêng, idempotent, không reset account/quyền/CSV hoặc ghi engine proof.
 - Kiểm cuối: 370 unit/provider/MockMvc/HTTP có mock + 50 SQL thật + 64 Node + 10 fixture guards, 0 fail/error/skip; 6 chặng DEV HTTPS/JWT/Tomcat/HB/Foundation/SQL thật đạt, gồm CV create/edit/readback/legacy và SV403. Scope/rule UI h/i đã nối0.5; dữ liệu thử và lệnh ở [runbook HB](../../tools/dev/hocbong/README.md). Không suy formal G8/kiểm độc lập/full fresh DB/engine/dịch vụ ngoài đã đạt. Chi tiết log/giới hạn ở local `my_docs/plans/T03_3JK_HANDOVER.md`, không nằm trong Git.
+
+## MGHP truy lĩnh — delta 02/12/2026
+
+- `BackpayEntities.Confirmation` → `mghp_truy_linh_xac_nhan`: đợt nguồn/SV, ghi chú riêng, revision, source/selection hash, snapshot và rowversion SQL chỉ đọc. Unique đợt–SV; CAS và audit chung trong transaction.
+- `BackpayEntities.Period` → `mghp_truy_linh_ky`: kỳ/nguồn học phí và snapshot; FK xác nhận–SV, unique SV–kỳ xuyên đợt. `BackpayEntities.Export` → `mghp_truy_linh_lan_xuat`: operation UUID, snapshot/hash bất biến, trigger cấm sửa/xóa. Scalar FK, không cascade, không trả Entity ra API.
+- V65 additive; không thay schema Auth/Foundation/Học bổng. MGHP đọc học phí qua public `foundation/api/PaidTuitionSource`, không dùng repository/entity Học bổng. Projection read-only Foundation giữ transaction caller, không gọi sync/SIS.
+- Truy lĩnh chỉ ghi đề nghị/xác nhận và danh sách Excel; không sửa kết quả công bố/quyền hưởng hoặc ghi nhận chi trả. Snapshot xuất cũ và replay không phụ thuộc metadata nguồn hiện hành; lệnh mới kiểm nguồn/ETag/quyền hiện hành.
+- Không sửa các mốc đếm Entity/migration trong evidence lịch sử bên trên thành số runtime mới. Plan/contract: `nghiepvu/09-trien-khai/mghp-backpay-implementation-plan.md`, `nghiepvu/01-thiet-ke/ctsv/api-contracts/mghp-backpay-api.md`.

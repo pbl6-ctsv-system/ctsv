@@ -18,6 +18,9 @@ import pbl6.ctsv.foundation.repository.ScholarshipCombinationRepository;
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 class FoundationConfiguration {
+ @Bean pbl6.ctsv.foundation.api.PaidTuitionSource paidTuitionSource(JdbcTemplate jdbc) {
+  return new pbl6.ctsv.foundation.repository.PaidTuitionReadRepository(jdbc);
+ }
  @Bean FoundationSecurity foundationSecurity(AuthAccess auth,JdbcTemplate jdbc){return new FoundationSecurity(auth,jdbc);}
  @Bean pbl6.ctsv.foundation.repository.FoundationRepository foundationRepository(jakarta.persistence.EntityManager em,JdbcTemplate jdbc){return new pbl6.ctsv.foundation.repository.FoundationRepository(em,jdbc);}
  @Bean pbl6.ctsv.foundation.api.ScholarshipScopeSource scholarshipScopeSource(JdbcTemplate jdbc,FoundationRepository repository,ObjectMapper json) {
@@ -25,6 +28,9 @@ class FoundationConfiguration {
  }
  @Bean pbl6.ctsv.foundation.api.HocVuHocBongSource hocVuHocBongSource(JdbcTemplate jdbc,pbl6.ctsv.foundation.api.ScholarshipScopeSource scope,ObjectMapper json) {
   return new pbl6.ctsv.foundation.repository.HocVuHocBongRepository(jdbc,scope,json);
+ }
+ @Bean pbl6.ctsv.foundation.api.HocVuHocBongTheoKySource hocVuHocBongTheoKySource(JdbcTemplate jdbc,ObjectMapper json) {
+  return new pbl6.ctsv.foundation.repository.HocVuHocBongTheoKyRepository(jdbc,json);
  }
  @Bean ScholarshipCombinationSource scholarshipCombinationSource(EntityManager em,JdbcTemplate jdbc) {
   return new ScholarshipCombinationRepository(em,jdbc);

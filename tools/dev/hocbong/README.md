@@ -1,5 +1,30 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## HSI-00–04 — kỳ Foundation và draft backend, 02/12/2026
+
+Expand phase dùng kỳ `hoc_ky` trực tiếp, root `hoc_ky_foundation_id` và scope format4. API `/hoc-ky` đọc canonical ID; các URL đợt/phạm vi cũ có representation opt-in với `Accept: application/vnd.ctsv.hocbong.foundation-1+json`. JSON0.5/ID/hash/receipt cũ giữ nguyên; frontend chuyển đổi thuộc HSI-07. Root mới không tạo kỳ HB, alias, profile/batch/snapshot hoặc đọc roster/điểm/tiền khi lưu nháp; studentCount/membershipRevision chưa bind là NULL.
+
+V62 thêm graduation nullable ở học vụ; V63 thêm `hoc_phi_sinh_vien_ky` Foundation (khác bảng `kkht_hoc_phi_sinh_vien_ky` legacy), V64 mở rộng root/scope và giữ legacy FKs/checks/history. V60/V61 giữ nguyên SQL/checksum của main `3fa3ff0` (AUTHZ-M1/M2). Adapter4cột ID/MaHS/IDCode/SoTien chỉ là đích đồng bộ nội bộ: MaHS ghép `ma_ho_so_nguon`, IDCode ghép mã kỳ, một tổng tiền/SV/kỳ; không giả URL/CT26 upstream. Nguồn graduation và transport học phí thật chưa nối.
+
+Owner xác nhận database Foundation sẽ có các bảng/dữ liệu cần dùng; nguồn bên Đào tạo và đường đồng bộ do owner phụ trách. Consumer Học bổng đọc dữ liệu trong DB và kiểm các giá trị/liên kết thực tế, không yêu cầu cờ chứng minh đầy đủ. Đã bỏ boolean Java `baoPhuDaXacMinh` và phép chặn `SOURCE_ROSTER_UNVERIFIED`; không thay schema/migration/HTTP hoặc cách chọn thành viên ở lượt sửa cờ. Seal/freeze/read-by-reference HSI-02 chưa hoàn thành, không lấy việc chưa xác định upstream làm blocker. Các hướng dẫn T04.2/3/4 dưới đây còn dùng cho legacy, chưa bị gỡ sớm.
+
+Sau guard/main/backup/test DB và build/migrate/start launcher:
+
+```powershell
+.\tools\dev\hocbong\FoundationInput.Fixture.ps1        # guard/plan, read-only
+.\tools\dev\hocbong\FoundationInput.Fixture.ps1 -Apply # SYN9810/Ngành/CTĐT, không SV/điểm/tiền
+.\tools\dev\hocbong\FoundationInput.Smoke.ps1
+```
+
+Fixture -Apply chỉ thêm metadata SYN có marker `SYN-HB-HSI-20261202`, kiểm idempotence và tái dùng SYN1414 phiên2 đã có. Không overwrite user data/CSV/accounts hoặc fake nguồn đầy đủ. Smoke dùng specialist/student của launcher, credential/token chỉ trong RAM; tra receipt trước ghi, kiểm create/detail/list/update/no-op/stale/replay/sequence/legacy và quyền. Chỉ request/receipt SYN không secrets giữ ở DEV home; không browser storage state. Đây là HTTP launcher HTTPS/Auth/SQL thật, chưa là UI/engine/transport SIS thật hoặc formal G8. Kết quả runtime được ghi riêng trong bàn giao local HSI.
+
+Riêng hai DB local đã áp ba script HSI dưới số60/61/62 trước khi main cập nhật: **không chạy lại SQL hoặc repair**. Tool `Reconcile-HsiMigrationVersions.ps1 -Target Test|Dev` mặc định PLAN ONLY, chỉ nhận đúng ba script/checksum/SHA256 đã biết. `-Apply` yêu cầu DEV đã dừng, tự COPY_ONLY/CHECKSUM/VERIFYONLY, đổi duy nhất version/script trong history, giữ installed_rank/time/by/checksum/execution metadata, kiểm21bảng và ghi extended-property audit. Lặp lại trả Writes0. Không áp tool này cho DB mới hoặc lịch sử khác; DB mới dùng migration thông thường theo số.
+
+Sau reconciliation, `Apply-HsiMainMigrations.ps1 -Target Test|Dev` PLAN ONLY; `-Apply` chỉ nhận hai script mainV60/V61 đúng SHA/checksum, backup rồi áp hai migration còn thiếu với outOfOrder **chỉ trong invocation này**. Không đổi cấu hình ứng dụng hoặc grant/account legacy. Giữ62 history cũ và validate bằng mặc định sau áp; lặp lại không backup/ghi SQL. Đã kiểm Test trước DEV. Các warning out-of-order và kết quả từng giai đoạn phải ghi trong bàn giao, không gọi đây là freshDB PASS. Source/JAR hiện hành phải có đúng64script, không để bản build cũ của HSI60/61/62 trùng version.
+
+Smoke có `-ResumeAfterList` để kiểm tiếp phần guard/quyền/legacy trên fixture đã commit mà không lặp create/update. Report ghi Resumed và đúng chặng thực chạy. Helper đặt rõ Accept cho từng request vì PowerShell WebRequestSession nhớ header; không suy request bỏ Accept đã trở về JSON cũ.
+
+
 ## T04.4 — học phí có phiên và bộ đầu vào, 01/12/2026
 
 Backend có preview, xác nhận và receipt cho học phí; full input giữ đúng phiên học vụ và học phí. Chưa có màn hình T04.5, quỹ hoặc engine xét. Nguồn Tài chính thật chưa có contract/provider; không coi dữ liệu Excel là tích hợp Tài chính thật.
