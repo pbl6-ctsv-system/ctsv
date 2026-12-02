@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import static org.assertj.core.api.Assertions.*;
 
-/** One genuine upgrade, then explicit revalidation. Never labels a V61 rerun as another upgrade. */
+/** Historical V59 -> V61 evidence stays separate from the real V65 -> V66 retirement and its revalidation. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AuthzUpgradeIT {
     static final String EMAIL="SYNTHETIC-AUTHZ-UPGRADE-7@example.invalid";
@@ -56,11 +56,56 @@ class AuthzUpgradeIT {
             evidence.put("v61At",Instant.now().toString()); save();
             System.out.println("AUTHZ UPGRADE REAL: V59 + seven-migration legacy -> V60 -> V61; evidence="+EVIDENCE);
         } else {
-            assertThat(version()).isEqualTo(61);
+            assertThat(version()).isBetween(61,66);
             assertThat(evidence.has("v61At")).isTrue();
-            AuthzTestDatabase.migrateUpgrade("61");
-            System.out.println("AUTHZ UPGRADE REVALIDATION: original V59 -> V60 -> V61 evidence="+EVIDENCE+"; NOT a new upgrade");
+            System.out.println("AUTHZ HISTORICAL REVALIDATION: original V59 -> V60 -> V61 evidence="+EVIDENCE+"; NOT a new historical upgrade");
         }
+        assertLegacyUnchanged();
+        upgradeLatestOrVerifyRecordedRun();
+    }
+
+    void upgradeLatestOrVerifyRecordedRun() throws Exception {
+        if(version()<65) {
+            AuthzTestDatabase.migrateUpgrade("65");
+            assertThat(version()).isEqualTo(65);
+            assertLegacyUnchanged();
+            evidence.put("v65At",Instant.now().toString()); save();
+        }
+        if(version()==65) {
+            var before=AuthzAuxPermissionRetirementIT.protectedData(sql);
+            String guards=AuthzAuxPermissionRetirementIT.guardSnapshot(sql);
+            long revision=sql.queryForObject("SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id=1",Long.class);
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.quyen",Integer.class)).isEqualTo(21);
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.vai_tro_tran_quyen",Integer.class)).isEqualTo(26);
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.vai_tro_quyen",Integer.class)).isEqualTo(26);
+            var snapshot=evidence.putObject("retirementAt65");
+            snapshot.put("catalogVersion",revision).put("permissions",21).put("ceilings",26).put("templates",26);
+            var preserved=snapshot.putObject("protectedData"); before.forEach(preserved::put);
+            snapshot.put("guardDefinitions",guards); save();
+
+            AuthzTestDatabase.migrateUpgrade("66");
+
+            assertThat(version()).isEqualTo(66);
+            assertThat(sql.queryForObject("SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id=1",Long.class)).isEqualTo(revision+1);
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.quyen",Integer.class)).isEqualTo(19);
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.vai_tro_tran_quyen",Integer.class)).isEqualTo(22);
+            assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.vai_tro_quyen",Integer.class)).isEqualTo(22);
+            assertThat(AuthzAuxPermissionRetirementIT.protectedData(sql)).isEqualTo(before);
+            assertThat(AuthzAuxPermissionRetirementIT.guardSnapshot(sql)).isEqualTo(guards);
+            evidence.put("v66At",Instant.now().toString()); save();
+            System.out.println("AUTHZ RETIREMENT REAL: V65 -> V66; original historical V59 -> V61 evidence retained="+EVIDENCE);
+        } else {
+            assertThat(version()).isEqualTo(66);
+            assertThat(evidence.has("v66At") && evidence.has("retirementAt65")).as("Never infer a new V65 -> V66 upgrade from its completed database").isTrue();
+            AuthzTestDatabase.migrateUpgrade("66");
+            System.out.println("AUTHZ RETIREMENT REVALIDATION: recorded V65 -> V66; NOT a new upgrade; evidence="+EVIDENCE);
+        }
+        assertLegacyUnchanged();
+        assertThat(AuthzAuxPermissionRetirementIT.guardSnapshot(sql)).isEqualTo(evidence.path("retirementAt65").path("guardDefinitions").asText());
+        AuthzAuxPermissionRetirementIT.protectedData(sql).forEach((name,value) -> assertThat(value)
+                .as("exact protected V65 data "+name).isEqualTo(evidence.path("retirementAt65").path("protectedData").path(name).asText()));
+        assertThat(sql.queryForObject("SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id=1",Long.class))
+                .isEqualTo(evidence.path("retirementAt65").path("catalogVersion").asLong()+1);
     }
 
     void save() throws Exception { mapper.writerWithDefaultPrettyPrinter().writeValue(EVIDENCE.toFile(),evidence); }
@@ -132,7 +177,7 @@ class AuthzUpgradeIT {
         assertThat(evidence.path("initialTables").asInt()).isZero();
         assertThat(evidence.has("v59At") && evidence.has("v60At") && evidence.has("v61At")).isTrue();
         assertThat(sql.queryForList("SELECT version FROM dbo.flyway_schema_history WHERE success=1 ORDER BY installed_rank",String.class))
-                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,61).mapToObj(Integer::toString).toList());
+                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,66).mapToObj(Integer::toString).toList());
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.phan_quyen_nguoi_dung WHERE la_grant_chuan=0",Integer.class)).isEqualTo(10);
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.phan_quyen_nguoi_dung WHERE la_grant_chuan=1",Integer.class)).isZero();
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.phan_quyen_nguoi_dung WHERE don_vi_id IS NOT NULL AND bao_gom_don_vi_con=1",Integer.class)).isEqualTo(1);
