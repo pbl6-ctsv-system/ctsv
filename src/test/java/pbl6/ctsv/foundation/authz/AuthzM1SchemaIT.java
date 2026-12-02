@@ -26,7 +26,7 @@ class AuthzM1SchemaIT {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.tables WHERE object_id=OBJECT_ID(?)", Integer.class, "dbo." + table))
                     .as(table).isEqualTo(1);
         assertThat(jdbc.queryForList("SELECT version FROM dbo.flyway_schema_history WHERE success=1 ORDER BY installed_rank", String.class))
-                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,66).mapToObj(Integer::toString).toList());
+                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, AuthzTestDatabase.LATEST_VERSION).mapToObj(Integer::toString).toList());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.authz_catalog_meta WHERE id=1 AND catalog_version=2", Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.vai_tro WHERE ma='admin_ctsv'", Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.quyen", Integer.class)).isEqualTo(19);
