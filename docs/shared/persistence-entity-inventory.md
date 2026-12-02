@@ -1,5 +1,17 @@
 # Entity – bảng – FK – module
 
+## Học bổng T05.1 — durable runs, V72
+
+HB `kkht/xet/entity/`: `LanXet` → `dbo.kkht_lan_xet`, `KetQuaXet` → `dbo.kkht_ket_qua_xet`, `KiemTraDieuKien` → `dbo.kkht_kiem_tra_dieu_kien`. FK scalar tới root/scope/policy, Foundation kỳ/SV/Khóa/Ngành nội bộ/CTĐT và phiên quỹ; không Entity/Repository Foundation xuyên module, không cascade hoặc input snapshot/profile/batch mới. Giá trị dùng xét được lưu theo run+generation.
+
+Run vừa là receipt vừa là durable queue; unique actor/request, root/run number và filtered unique active/root. Rowversion byte[8] read-only/BINARY; lifecycle CAS state/owner/generation và lease/deadline DB UTC, JPA flush/clear. CHECK xử lý NULL owner/lease/published/terminal, status↔active, retry/counters/UTC. Trigger giữ accepted context/terminal run và output append-only; NULLaverage không condition giả.
+
+Caller `HocBongAccess` sở hữu enqueue/read transaction; terminal/recovery có transaction riêng theo rule fence→round fence→root→run→fund. Claim/heartbeat chỉ run; tính thuần ngoài transaction, worker bounded và watchdog độc lập. Accepted-work Auth ngoài local transaction rồi Foundation identify(false)/grant trong claim; không lưu JWT/session. Shared-fund guard kiểm cả active run của đợt khác dùng cùng nhóm/kỳ.
+
+Production chưa có `HoanTatQuyTrinh`: submit fail-closed, không run succeeded/proof. T05.1.4/T06.2 mới tích hợp phân loại/tiền/ranking/publish và reader published generation. Inventory không thay báo cáo kiểm thực thi; xem handover T05.1.
+
+Owner03/12 cấp phép mở rộng đọc Foundation: `HocVuHocBongTheoKySource.docTrang`/repository keyset selected SV ID, giới hạn1..200 trước join facts; doc/hashv1 cũ giữ nguyên. Worker giữ ordered page refs/digest trong run, đọc/compute/write200SV và dùng financial projection đối chiếu hash quỹ cũ. Không DDL, seal hoặc copy input mới cho phần phân trang; không Entity qua chunk/transaction qua mạng.
+
 ## SHCN-TK-01 — phân công Khoa v2, V71
 
 `V71__shcn_faculty_assignment_v2.sql` thay đổi riêng hai bảng phân công Khoa và bỏ `shcn_lien_ket_van_ban_khoa`. `DanhSachPhanCongKhoa` bỏ hai scalar `maHoSoTaiLieu`, `lyDoHuy`; association `danhSachTruoc` vẫn LAZY/read-only, FK ghi `ma_danh_sach_truoc` đơn trỏ `id`. Service kiểm cùng Khoa và nguồn đã gửi/thay thế; không cascade delete. `PhanCongGvcnKhoa` giữ mapping, FK cha và unique lớp. Root rowversion vẫn `byte[]` chỉ đọc, không `@Version`.

@@ -8,6 +8,7 @@ import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.foundation.api.HocVuHocBongTheoKySource;
 import pbl6.ctsv.hocbong.api.NguCanhNhomDotXetAccess;
+import pbl6.ctsv.hocbong.api.DauVaoDotXetGuard;
 import pbl6.ctsv.hocbong.kkht.cauhinh.quy.repository.QuyRepository;
 import pbl6.ctsv.hocbong.kkht.cauhinh.quy.service.QuyService;
 import pbl6.ctsv.hocbong.kkht.dotxet.config.ChuanBiNhomConfiguration;
@@ -21,5 +22,5 @@ import pbl6.ctsv.hocbong.nhatky.*;
 public class QuyConfiguration {
     @Bean public QuyRepository quyRepository(EntityManager em,JdbcTemplate jdbc){return new QuyRepository(em,jdbc);}
     @Bean public QuyService quyService(QuyRepository repo,DotXetNhomService rounds,NguCanhNhomDotXetAccess contexts,PhamViNhomService catalogue,
-            HocVuHocBongTheoKySource facts,ObjectMapper json,NhatKyHocBongWriter audit){return new QuyService(repo,rounds,contexts,catalogue,facts,json,audit,Clock.systemUTC());}
+            HocVuHocBongTheoKySource facts,ObjectMapper json,NhatKyHocBongWriter audit,java.util.List<DauVaoDotXetGuard> guards){return new QuyService(repo,rounds,contexts,catalogue,facts,json,audit,Clock.systemUTC(),guards);}
 }
