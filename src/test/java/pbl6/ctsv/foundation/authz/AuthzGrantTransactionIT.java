@@ -14,10 +14,14 @@ import static org.assertj.core.api.Assertions.*;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AuthzGrantTransactionIT {
     DataSource source;
+    List<Long> baselineAuditIds;
     @BeforeAll void guardedUpgradeTarget() throws Exception {
         new AuthzUpgradeIT().genuineUpgradeOrVerifyRecordedRun();
         source=AuthzTestDatabase.source(AuthzTestDatabase.UPGRADE);
-        assertThat(new JdbcTemplate(source).queryForObject("SELECT MAX(CONVERT(int,version)) FROM dbo.flyway_schema_history WHERE success=1",Integer.class)).isEqualTo(61);
+        var sql=new JdbcTemplate(source);
+        assertThat(sql.queryForObject("SELECT MAX(CONVERT(int,version)) FROM dbo.flyway_schema_history WHERE success=1",Integer.class)).isEqualTo(66);
+        AuthzRetainedAuditBaseline.assertOnlyRetainedAuthz05Audit(sql);
+        baselineAuditIds=sql.queryForList("SELECT id FROM dbo.nhat_ky_phan_quyen ORDER BY id",Long.class);
     }
 
     @ParameterizedTest @ValueSource(strings={"OMITTED","NULL","EMPTY","EXPLICIT_DENY"})
@@ -123,7 +127,9 @@ class AuthzGrantTransactionIT {
     void failAt(String stage,String fault) { if(stage.equals(fault)) throw new IllegalStateException("Synthetic fault after "+stage); }
     void assertNoTemporaryWrites(JdbcTemplate sql) {
         assertThat(count(sql,"phan_quyen_nguoi_dung_tu_choi")).isZero();
-        assertThat(count(sql,"nhat_ky_phan_quyen")).isZero();
+        AuthzRetainedAuditBaseline.assertOnlyRetainedAuthz05Audit(sql);
+        assertThat(sql.queryForList("SELECT id FROM dbo.nhat_ky_phan_quyen ORDER BY id",Long.class))
+            .containsExactlyElementsOf(baselineAuditIds);
         assertThat(count(sql,"authz_idempotency_receipt")).isZero();
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.phan_quyen_nguoi_dung WHERE la_grant_chuan=1",Long.class)).isZero();
     }

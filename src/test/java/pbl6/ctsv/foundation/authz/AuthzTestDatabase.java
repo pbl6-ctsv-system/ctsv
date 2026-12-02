@@ -43,17 +43,24 @@ public final class AuthzTestDatabase {
     }
 
     public static DataSource migrateFresh() throws Exception {
-        return migrate(FRESH, "61");
+        return migrate(FRESH, "66");
     }
 
     public static DataSource migrateUpgrade(String target) throws Exception {
-        if (!java.util.Set.of("59","60","61").contains(target))
-            throw new IllegalArgumentException("AUTHZ upgrade milestone must be 59, 60 or 61");
+        if (!java.util.Set.of("59","60","61","62","63","64","65","66").contains(target))
+            throw new IllegalArgumentException("AUTHZ upgrade milestone must be 59 through 66");
         return migrate(UPGRADE, target);
     }
 
     private static DataSource migrate(String name, String target) throws Exception {
         var ds = source(name);
+        var sql = new org.springframework.jdbc.core.JdbcTemplate(ds);
+        int current = sql.queryForObject("""
+            IF OBJECT_ID('dbo.flyway_schema_history') IS NULL SELECT 0;
+            ELSE SELECT COALESCE(MAX(CONVERT(int,version)),0) FROM dbo.flyway_schema_history WHERE success=1;
+            """, Integer.class);
+        if (current > Integer.parseInt(target))
+            throw new IllegalStateException("Never target a milestone below the applied AUTHZ database version " + current);
         var flyway = Flyway.configure().dataSource(ds).target(target).cleanDisabled(true).baselineOnMigrate(false).load();
         flyway.migrate();
         flyway.validate();

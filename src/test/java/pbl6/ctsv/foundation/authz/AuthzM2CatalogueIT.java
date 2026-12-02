@@ -17,8 +17,8 @@ class AuthzM2CatalogueIT {
                 "pho_hieu_truong:GAN_TRUC_TIEP:TOAN_TRUONG:0:1", "pho_truong_phong:GAN_TRUC_TIEP:TOAN_TRUONG:0:1", "sinh_vien:SUY_DIEN_DONG:CA_NHAN:0:1");
         assertThat(sql.queryForList("SELECT ma+':'+ma_phan_he+':'+CONVERT(varchar,chi_doc)+':'+CONVERT(varchar,la_quyen_bao_ve)+':'+CONVERT(varchar,dang_hoat_dong) FROM dbo.quyen",String.class))
             .containsExactlyInAnyOrder(
-                "ctsv.roles.manage:CTSV:0:1:1", "ctsv.sync.manage:CTSV:0:0:1", "ctsv.student.read:CTSV:1:0:1",
-                "ctsv.foundation.verify:CTSV:1:0:1", "ctsv.files.uploadDocument:CTSV:0:0:1", "ctsv.files.uploadEvidence:CTSV:0:0:1",
+                "ctsv.roles.manage:CTSV:0:1:1", "ctsv.sync.manage:CTSV:0:0:1",
+                "ctsv.files.uploadDocument:CTSV:0:0:1", "ctsv.files.uploadEvidence:CTSV:0:0:1",
                 "drl.config.manage:DRL:0:0:1", "drl.round.manage:DRL:0:0:1", "drl.round.read:DRL:1:0:1",
                 "drl.record.review:DRL:0:0:1", "drl.record.adjust:DRL:0:0:1", "drl.signing.reconcile:DRL:0:0:1",
                 "drl.approval.read:DRL:1:0:1", "drl.round.approve:DRL:0:0:1", "drl.unit.read:DRL:1:0:1",
@@ -26,11 +26,9 @@ class AuthzM2CatalogueIT {
                 "drl.class.manage:DRL:0:0:1", "drl.self.read:DRL:1:0:1", "drl.self.interact:DRL:0:0:1");
         List<String> expected = List.of(
                 "admin_ctsv:CTSV:ctsv.roles.manage:TOAN_TRUONG:1:0", "admin_ctsv:CTSV:ctsv.sync.manage:TOAN_TRUONG:0:0",
-                "admin_ctsv:CTSV:ctsv.student.read:TOAN_TRUONG:0:0", "admin_ctsv:CTSV:ctsv.foundation.verify:TOAN_TRUONG:0:0",
                 "cv_ctsv:DRL:drl.config.manage:TOAN_TRUONG:0:0", "cv_ctsv:DRL:drl.round.manage:TOAN_TRUONG:0:0",
                 "cv_ctsv:DRL:drl.round.read:TOAN_TRUONG:0:0", "cv_ctsv:DRL:drl.record.review:TOAN_TRUONG:0:0",
                 "cv_ctsv:DRL:drl.record.adjust:TOAN_TRUONG:0:0", "cv_ctsv:DRL:drl.signing.reconcile:TOAN_TRUONG:0:1",
-                "cv_ctsv:DRL:ctsv.student.read:TOAN_TRUONG:0:0", "cv_ctsv:DRL:ctsv.foundation.verify:TOAN_TRUONG:0:0",
                 "cv_ctsv:DRL:ctsv.files.uploadDocument:TOAN_TRUONG:0:0",
                 "pho_truong_phong:DRL:drl.round.read:TOAN_TRUONG:0:0", "pho_truong_phong:DRL:drl.approval.read:TOAN_TRUONG:0:0",
                 "pho_truong_phong:DRL:drl.round.approve:TOAN_TRUONG:0:0", "khoa:DRL:drl.unit.read:DON_VI:0:0",
@@ -48,7 +46,7 @@ class AuthzM2CatalogueIT {
             JOIN dbo.vai_tro r ON r.id=t.vai_tro_id JOIN dbo.quyen p ON p.id=t.quyen_id
             """,String.class)).containsExactlyInAnyOrderElementsOf(expected);
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.phan_quyen_nguoi_dung",Integer.class)).isZero();
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.nguoi_dung",Integer.class)).isZero();
-        assertThat(sql.queryForObject("SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id=1",Long.class)).isEqualTo(1);
+        AuthzRetainedAuditBaseline.assertFreshUsersAreOnlyRetiredAuthz05Actors(sql);
+        assertThat(sql.queryForObject("SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id=1",Long.class)).isEqualTo(2);
     }
 }
