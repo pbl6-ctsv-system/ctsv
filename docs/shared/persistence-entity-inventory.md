@@ -118,8 +118,8 @@ Nguồn: migrations CTSV V1–V8; không thay schema. 24 resource + 7 bảng h�
 | Foundation | QuaTrinhTheoHoc | `qua_trinh_theo_hoc` | sinh_vien_id → sinh_vien; chuong_trinh_dao_tao_id → chuong_trinh_dao_tao; khoa_hoc_id → khoa_hoc; hoc_ky_bat_dau_id → hoc_ky; hoc_ky_ket_thuc_nguon_id → hoc_ky; hoc_ky_ap_dung_trang_thai_id → hoc_ky; nguoi_xac_minh_id → nguoi_dung; he_thong_nguon_id → he_thong_ngoai | tep_can_cu_id → tep_dinh_kem |
 | Foundation | LichSuTrangThaiSv | `lich_su_trang_thai_sv` | qua_trinh_hoc_id → qua_trinh_theo_hoc; hoc_ky_ap_dung_id → hoc_ky; he_thong_nguon_id → he_thong_ngoai; nguoi_xac_minh_id → nguoi_dung | — |
 | Foundation | QuaTrinhThuocLop | `qua_trinh_thuoc_lop` | qua_trinh_hoc_id → qua_trinh_theo_hoc; lop_id → lop_sinh_hoat; he_thong_nguon_id → he_thong_ngoai; nguoi_xac_minh_id → nguoi_dung | — |
-| Foundation | NguoiDung | `nguoi_dung` | — | — |
-| Foundation | VaiTro | `vai_tro` | — | — |
+| Foundation | NguoiDung | `nguoi_dung` | — | V60: `authz_version` bigint read-only; giữ `phien_ban` rowversion V7 |
+| Foundation | VaiTro | `vai_tro` | — | V60: metadata `cach_gan`/`pham_vi_mac_dinh` nullable legacy, protected bit, rowversion BINARY(8) read-only; giữ ma128/ten512/active nullable |
 | Foundation | PhanQuyenNguoiDung | `phan_quyen_nguoi_dung` | nguoi_dung_id → nguoi_dung; vai_tro_id → vai_tro; don_vi_id → don_vi; nguoi_cap_quyen_id → nguoi_dung | — |
 | MGHP/P05 | MghpChinhSach | `mghp_chinh_sach` | — | — |
 | MGHP/P05 | MghpPhienBanChinhSach | `mghp_phien_ban_chinh_sach` | chinh_sach_id → mghp_chinh_sach | nguoi_tao_id → nguoi_dung |
@@ -128,6 +128,10 @@ Nguồn: migrations CTSV V1–V8; không thay schema. 24 resource + 7 bảng h�
 | MGHP/P05 | MghpGiayToBatBuoc | `mghp_giay_to_bat_buoc` | nhom_id → mghp_nhom_yeu_cau_giay_to | — |
 | MGHP/P05 | MghpDotXet | `mghp_dot_xet` | — | hoc_ky_id → hoc_ky; thong_bao_dot_xet_id → thong_bao; nguoi_khoa_id → nguoi_dung; nguoi_chot_hoi_dong_id → nguoi_dung; nguoi_tao_id → nguoi_dung; nguoi_khoa_cau_hinh_id → nguoi_dung |
 | MGHP/P05 | MghpChinhSachDotXet | `mghp_chinh_sach_dot_xet` | dot_xet_id → mghp_dot_xet; phien_ban_chinh_sach_id → mghp_phien_ban_chinh_sach | tep_mau_don_id → tep_dinh_kem |
+
+AUTHZ-M1 (V60) bổ sung `PhanQuyenNguoiDung.laGrantChuan` bit mặc định false, chỉ ghi lúc INSERT; rowversion BINARY(8) read-only. Giữ `@DynamicInsert`/`@DynamicUpdate`, toàn bộ width/NULL và unique legacy. Grant chuẩn khóa user trước DML; trigger không thay protocol khóa, CAS, audit và tăng authz_version trong cùng TX của command AUTHZ-03. Không dùng `@Version Long`.
+
+Bảy bảng Foundation mới chưa cần Entity nghiệp vụ: `quyen`, `vai_tro_tran_quyen` (PK3 + UK4), `vai_tro_quyen` (PK4/FK4), `phan_quyen_nguoi_dung_tu_choi` (clustered PK grant/permission), `authz_catalog_meta`, `nhat_ky_phan_quyen`, `authz_idempotency_receipt`. FK danh mục/grant/actor dùng ID CTSV, NO ACTION, không cascade. Metadata singleton id1/version0 là dữ liệu kỹ thuật; V61 (AUTHZ-M2) seed Standby Catalogue: 8 role chuẩn, 6 quyền CTSV + 15 quyền ĐRL, 26 ceiling và template (4 admin/CTSV + 22 ĐRL), catalog_version=1; duy nhất CV/DRL/reconcile defaultDenied. Không chuyển grant legacy, không tài khoản/grant DEV và chưa bật enforcement. Upgrade SQL IT kiểm V59→V60→V61 trên DB AUTHZ riêng. V60 thêm 4 index phân công/vòng đời ĐRL, không thêm Entity/cột/FK vai_tro ở L2.
 
 ## MGHP/P06
 

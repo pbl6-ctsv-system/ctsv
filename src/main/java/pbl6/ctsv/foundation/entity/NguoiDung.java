@@ -59,6 +59,9 @@ public class NguoiDung {
     @Column(name="phien_ban", nullable=false, columnDefinition="rowversion", insertable=false, updatable=false, length=8)
     private byte[] phienBan;
 
+    @Column(name="authz_version", nullable=false, insertable=false, updatable=false)
+    private Long authzVersion;
+
     public NguoiDung() {}
 
     public Long getId() { return id; }
@@ -81,4 +84,5 @@ public class NguoiDung {
     public OffsetDateTime getThoiDiemXoa() { return thoiDiemXoa; }
     public void setThoiDiemXoa(OffsetDateTime value) { this.thoiDiemXoa = value; }
     public byte[] getPhienBan() { return phienBan == null ? null : phienBan.clone(); }
+    public Long getAuthzVersion() { return authzVersion; }
 }
