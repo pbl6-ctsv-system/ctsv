@@ -1,5 +1,9 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## HSI-10 — rollout đã kiểm, 02/12/2026
+
+[Runbook rollout](INPUT-ROLLOUT.md) mô tả checker chỉ đọc source/JAR/Flyway/history, full-value SHA-256 của26bảng và12bảng tài khoản/quyền ổn định; inventory24FK/bốntrigger legacy, không DROP. Fresh DB riêng đã được owner cho phép:0bảng→V1–67→Hibernate/Foundation/HB validate; default recheck0migration.28SQL compatibility,12SELECT đối kháng fingerprint,2guard từ chối và10chặng HTTP DEV cuối đạt; UI/buildHSI07 dùng lại với bytes/profile đã đối chiếu, không fullsuite. Không migration mới hoặc sửa source Auth/Foundation/Shared/runtime; **V68 để dành contributor khác**. Task kế tiếp T03.5; không tự triển khai quỹ/engine trong HSI-10.
+
 ## HSI-07 — UI nhóm và kiểm dữ liệu, 02/12/2026
 
 UI hiện hành dùng kỳ Foundation và `groups-1`: chọn Khóa → Khoa → Ngành nội bộ; CTĐT chỉ xem, luôn gồm toàn bộ nhóm. Chi tiết có **Kiểm tra dữ liệu sinh viên**, tổng toàn phạm vi, danh sách Không xét, lỗi và kiểm lại. Đây chưa phải chạy xét/quỹ/kết quả học bổng. Không upload Excel hoặc xác nhận snapshot mới.
