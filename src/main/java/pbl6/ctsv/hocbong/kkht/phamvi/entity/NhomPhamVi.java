@@ -46,7 +46,7 @@ public class NhomPhamVi {
     private Long programStartSemesterId;
     @Column(name="ma_ky_bat_dau_ctdt_snapshot",nullable=true,length=4)
     private String programStartSemesterCode;
-    @Column(name="so_sv_nguon", nullable=false)
+    @Column(name="so_sv_nguon", nullable=true)
     private Integer studentCount;
     public Long getId() { return id; }
     public Long getPhamViId() { return phamViId; }

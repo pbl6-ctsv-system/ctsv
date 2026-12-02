@@ -23,11 +23,14 @@ public class DotXet {
     @Column(name = "id", nullable = false)
     private Long id;
 
-    @Column(name = "hoc_ky_id", nullable = false)
+    @Column(name = "hoc_ky_id", nullable = true)
     private Long hocKyId;
 
-    @Column(name = "anh_xa_ky_nguon_id", nullable = false)
+    @Column(name = "anh_xa_ky_nguon_id", nullable = true)
     private Long sourceMappingId;
+    @Column(name="hoc_ky_foundation_id") private Long hocKyFoundationId;
+    public Long getHocKyFoundationId(){return hocKyFoundationId;}
+    public void setHocKyFoundationId(Long value){hocKyFoundationId=value;}
 
     @Column(name = "so_dot", nullable = false)
     private Integer number;

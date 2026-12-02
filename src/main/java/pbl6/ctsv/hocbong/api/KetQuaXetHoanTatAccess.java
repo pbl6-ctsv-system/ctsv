@@ -19,4 +19,13 @@ public interface KetQuaXetHoanTatAccess {
     Optional<Proof> lanHoanTatMoiNhat(long dotXetId);
     /** Only groups in effective, fully completed runs, never superseded draft selections. */
     Set<GroupKey> cacNhomDaXet(long hocKyId);
+    /** Canonical Foundation semester domain; never pass its ID to the legacy method above. */
+    default Set<GroupKey> cacNhomDaXetHocKyFoundation(long hocKyFoundationId){
+        throw new pbl6.ctsv.hocbong.exception.HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
+    }
+    /** Exclude only the current round's proof, retaining all other owners' completed groups. */
+    default Set<GroupKey> cacNhomDaXetHocKyFoundationNgoaiDot(long period,Long currentRound){
+        if(currentRound==null)return cacNhomDaXetHocKyFoundation(period);
+        throw new pbl6.ctsv.hocbong.exception.HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
+    }
 }

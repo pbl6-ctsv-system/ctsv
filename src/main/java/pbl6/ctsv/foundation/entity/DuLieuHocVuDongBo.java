@@ -30,6 +30,10 @@ public class DuLieuHocVuDongBo {
     @Column(name="chuong_trinh_dao_tao_id", nullable=true)
     private Long chuongTrinhDaoTaoId;
 
+    /** Eligibility at this student's semester; never inferred from graduation/project flags. */
+    @Column(name="du_dieu_kien_tot_nghiep", nullable=true)
+    private Boolean duDieuKienTotNghiep;
+
     @Column(name="qua_trinh_hoc_id", nullable=true)
     private Long quaTrinhHocId;
 
@@ -357,6 +361,8 @@ public class DuLieuHocVuDongBo {
     public void setMaKyHocNguon(String value) { this.maKyHocNguon = value; }
     public String getDungHocNguon() { return dungHocNguon; }
     public void setDungHocNguon(String value) { this.dungHocNguon = value; }
+    public Boolean getDuDieuKienTotNghiep() { return duDieuKienTotNghiep; }
+    public void setDuDieuKienTotNghiep(Boolean value) { this.duDieuKienTotNghiep = value; }
     public Boolean getDangHienDienNguon() { return dangHienDienNguon; }
     public void setDangHienDienNguon(Boolean value) { this.dangHienDienNguon = value; }
     public SinhVien getSinhVien() { return sinhVien; }

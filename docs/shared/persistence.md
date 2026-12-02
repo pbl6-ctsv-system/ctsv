@@ -2,6 +2,10 @@
 
 Ngày 13/11/2026, owner giao refactor Foundation và persistence MGHP P05 theo hướng Entity → Repository → Service → DTO/Controller, giữ schema và Flyway. [Inventory Entity–bảng–FK–owner](persistence-entity-inventory.md) là nơi tra cứu các class cụ thể. [Kế hoạch/kết quả](../../../nghiepvu/09-trien-khai/foundation-jpa-refactor-plan.md) ghi bằng chứng của đợt refactor.
 
+## HSI expand phase, 02/12/2026
+
+V62–V64 bổ sung nguồn học phí Foundation, bit tốt nghiệp nullable tại học vụ và lane đợt dùng kỳ Foundation; V60/V61 giữ nguyên từ main AUTHZ. Ba script HSI từng được áp local dưới số60/61/62 đã chuyển định danh có guard/backup/audit, không chạy lại SQL hoặc sửa checksum/execution metadata. Migration cũ bất biến, không backfill lịch sử. Entity mới `FoundationHocPhiSinhVienKy` có tên Hibernate riêng với Entity HB legacy; SQL schema/table không đổi theo tên Java. Source/sync vẫn JDBC chuyên biệt và caller local TX, không chuyển sync sang save(). Owner bảo đảm dữ liệu cần dùng sẽ có trong Foundation; consumer Học bổng kiểm dữ liệu thực, không có cờ chứng nhận coverage hoặc yêu cầu xác định upstream. Phần bảo toàn tham chiếu phục vụ chạy xét chưa được triển khai bởi thay đổi này. Xem [inventory](persistence-entity-inventory.md) và [HB runbook](../../tools/dev/hocbong/README.md).
+
 ## 1. Phạm vi hiện tại
 
 - 24 Entity resource Foundation: `DonVi` và 23 bảng đã có production binding; thêm 7 Entity hỗ trợ: `HeThongNgoai`, `QuaTrinhTheoHoc`, `LichSuTrangThaiSv`, `QuaTrinhThuocLop`, `NguoiDung`, `VaiTro`, `PhanQuyenNguoiDung`.

@@ -1,5 +1,15 @@
 # Entity – bảng – FK – module
 
+## HSI-00–04 — Foundation source và canonical semester, 02/12/2026
+
+V62 thêm `DuLieuHocVuDongBo.duDieuKienTotNghiep` nullable bit, không default/backfill hoặc suy nguồn SIS chưa có. V63 thêm Entity `foundation.entity.HocPhiSinhVienKy` với entity name riêng `FoundationHocPhiSinhVienKy` để không trùng Entity HB legacy; bảng `hoc_phi_sinh_vien_ky`, PK local IDENTITY, FK scalar đến SV/kỳ/nguồn, UNIQUE(source,rawID) và filtered UNIQUE(SV,kỳ) khi hiện diện, tiền decimal28,10 không âm. Không đổi tên/binding `kkht_hoc_phi_sinh_vien_ky` legacy.
+
+JDBC source/sync chuyên biệt: `HocPhiNguonAdapter` và target resolve MaHS bằng source+ma_ho_so_nguon, IDCode bằng source+ma kỳ (không PK/MSSV). Chưa khai báo URL/schema CT26 giả; 23 production resource bindings cũ không đổi. Graduation upstream/tuition transport thật còn thiếu.
+
+Public `HocVuHocBongTheoKySource`/`HocVuHocBongTheoKyRepository` đọc historical CTĐT từ học vụ và giữ NULL/duplicates/tiền/học phần; không dùng current CTĐT hoặc HB inputs. Owner bảo đảm các dữ liệu cần dùng sẽ có trong Foundation; port không có cờ chứng nhận coverage, validator kiểm các bản ghi/giá trị thực. Authorized caller sở hữu local TX/HOLDLOCK, không network trong TX. Port T04.1 cũ giữ để legacy không đổi hành vi. Thay đổi này không triển khai seal hoặc thay cách chọn thành viên trong repository.
+
+V64: `DotXet.hocKyFoundationId` trỏ canonical `hoc_ky`, hai FK HB cũ nullable nhưng CHECK buộc lane tách biệt; filtered UNIQUE kỳ+số theo từng lane, cùng application fence/crosswalk+proof bảo vệ counter liên lane. Scope4 metadata-only với membership/count NULL; formats1–3, immutable rows/aliases/FKs/hash/receipt giữ. Không backfill root/READY hoặc drop bảng cũ. Chi tiết [runbook](../../tools/dev/hocbong/README.md).
+
 ## Học bổng T04.1 — public projection học vụ, 01/12/2026
 
 Không thêm Entity, bảng hoặc migration. `foundation.api.HocVuHocBongSource` được cung cấp bởi `HocVuHocBongRepository`, dùng JDBC chuyên biệt để đọc/fence dữ liệu nguồn trong physical transaction của caller đã kiểm quyền: `chuong_trinh_dao_tao`, `sinh_vien`, `du_lieu_hoc_vu_dong_bo`, `diem_ky_hoc` và nhãn từ `hoc_phan`; kỳ/roster qua public `ScholarshipScopeSource`. Mọi batch giữ HOLDLOCK đến cuối transaction; không lời gọi mạng, không truy vấn theo từng SV/HP và không query `diem_mien`/Khóa hoặc bảng HB tương lai.

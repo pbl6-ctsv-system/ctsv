@@ -74,14 +74,14 @@ public class HocVuHocBongRepository implements HocVuHocBongSource {
             return new DuLieu(hocKyNguonId,roster.revision(),revision,programmes,students,academic,grades);
         }catch(Exception e){throw new IllegalStateException("Cannot fingerprint scholarship academic source",e);}
     }
-    private static String metadataColumns(String alias){
+    static String metadataColumns(String alias){
         // Aliases are compile-time constants, never identifiers supplied by a caller.
         return ","+alias+".he_thong_nguon_id AS nguon_he_thong,"+alias+".ma_dinh_danh_ben_ngoai AS nguon_khoa,"
             +alias+".sha256_ban_ghi_nguon AS nguon_hash,"+alias+".phien_ban_anh_xa AS nguon_phien,"
             +alias+".thoi_diem_cap_nhat_nguon AS nguon_cap_nhat,"+alias+".thoi_diem_dong_bo AS nguon_dong_bo,"
             +alias+".trang_thai_chuan_hoa AS nguon_trang_thai,"+alias+".loi_chuan_hoa AS nguon_loi ";
     }
-    private static NguonBanGhi metadata(ResultSet r,String table) throws SQLException {
+    static NguonBanGhi metadata(ResultSet r,String table) throws SQLException {
         return new NguonBanGhi(table,r.getLong("id"),(Long)r.getObject("nguon_he_thong"),r.getString("nguon_khoa"),
             r.getString("nguon_hash"),r.getString("nguon_phien"),r.getObject("nguon_cap_nhat",OffsetDateTime.class),
             r.getObject("nguon_dong_bo",OffsetDateTime.class),r.getString("nguon_trang_thai"),r.getString("nguon_loi"));

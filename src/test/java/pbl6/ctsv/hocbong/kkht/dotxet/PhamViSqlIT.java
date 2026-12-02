@@ -197,7 +197,7 @@ class PhamViSqlIT {
         org.mockito.Mockito.when(roles.findActiveGlobalRole(f.actor().userId(),"HOC_BONG","hoc_bong_chuyen_vien"))
             .thenReturn(Optional.of(new pbl6.ctsv.foundation.api.FoundationRoleAccess.ActiveRole(f.actor().roleId())));
         var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
-            new DotXetController(auth,new HocBongAccess(manager,identities,roles),truyVanDotXet,new HocKyService(new HocKyRepository(em),new FoundationRepository(em,jdbc),Clock.systemUTC()),json,dauVaoDotXet,RefactorSqlFixtureServices.phamVi(em,jdbc,json)))
+            new DotXetController(auth,new HocBongAccess(manager,identities,roles),truyVanDotXet,new HocKyService(new HocKyRepository(em),new FoundationRepository(em,jdbc),Clock.systemUTC()),json,dauVaoDotXet,RefactorSqlFixtureServices.phamVi(em,jdbc,json),null))
             .setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
         Assertions.assertDoesNotThrow(()->{
             var response=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
