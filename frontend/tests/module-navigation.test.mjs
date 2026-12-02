@@ -28,6 +28,7 @@ test('navigation identifies implemented feature entries without publishing empty
   ['mghp-decisions','mghp'],
   ['mghp-signing','mghp'],
   ['mghp-publication','mghp'],
+  ['mghp-backpay','mghp'],
   ['mghp-statistics','mghp'],
   ['mghp-result-reports','mghp'],
   ['mghp-own-results','mghp'],
@@ -49,7 +50,7 @@ test('specialist gets verification and case review without student submission or
  const menu=visibleNavigation([],{student:false,mghpSpecialist:true,ctsvRoleAdmin:false});
  assert.deepEqual(menu.map(item=>item.id),[
   'lookup','students','manage','mghp-policies','mghp-rounds',
-  'mghp-casework','mghp-evaluations','mghp-benefits','mghp-evidence','mghp-decisions','mghp-publication','mghp-statistics','mghp-inbox'
+  'mghp-casework','mghp-evaluations','mghp-benefits','mghp-evidence','mghp-decisions','mghp-publication','mghp-backpay','mghp-statistics','mghp-inbox'
  ]);
  assert.equal(menu.find(item=>item.id==='mghp-casework').view,'staff-applications');
  assert.equal(menu.find(item=>item.id==='mghp-casework').label,'Tiếp nhận & bổ sung hồ sơ');

@@ -21,6 +21,7 @@ export const navigationItems=Object.freeze([
  {id:'mghp-decisions',label:'Hội đồng & quyết định',feature:'mghp',view:'decisions',path:'/mghp/hoi-dong-quyet-dinh',group:'decisions',allow:['mghpSpecialist']},
  {id:'mghp-signing',label:'Tài liệu ký số MGHP',feature:'mghp',view:'signing',path:'/mghp/ky-so',group:'decisions',allow:['mghpSigning']},
  {id:'mghp-publication',label:'Công bố quyết định',feature:'mghp',view:'publication',path:'/mghp/cong-bo',group:'decisions',allow:['mghpSpecialist']},
+ {id:'mghp-backpay',label:'Truy lĩnh học phí',feature:'mghp',view:'backpay',path:'/mghp/truy-linh',group:'review',allow:['mghpSpecialist']},
  {id:'mghp-statistics',label:'Thống kê & theo dõi',feature:'mghp',view:'statistics',path:'/mghp/thong-ke',group:'reports',allow:['mghpSpecialist']},
  {id:'mghp-result-reports',label:'Báo cáo kết quả MGHP',feature:'mghp',view:'result-reports',path:'/mghp/bao-cao-ket-qua',group:'reports',allow:['mghpLeadershipReports']},
  {id:'mghp-own-results',label:'Kết quả MGHP của tôi',feature:'mghp',view:'own-results',path:'/mghp/ket-qua-cua-toi',group:'review',allow:['student']},

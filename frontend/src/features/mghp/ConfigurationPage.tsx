@@ -12,7 +12,9 @@ const OwnResultsWorkspace=lazy(()=>import('./publication/OwnResultsWorkspace').t
 const ReportsWorkspace=lazy(()=>import('./reports/ReportsWorkspace').then(m=>({default:m.ReportsWorkspace})));
 const PolicyWorkspace=lazy(()=>import('./configuration/policies/PolicyWorkspace').then(m=>({default:m.PolicyWorkspace})));
 const EvidenceWorkspace=lazy(()=>import('./evidence/EvidenceWorkspace').then(m=>({default:m.EvidenceWorkspace})));
+const BackpayWorkspace=lazy(()=>import('./backpay/BackpayWorkspace').then(m=>({default:m.BackpayWorkspace})));
 export function ConfigurationPage({client,view}:FeaturePageProps) {
+ if(view==='backpay')return <Suspense fallback={<p role="status">Đang mở truy lĩnh học phí…</p>}><BackpayWorkspace client={client}/></Suspense>;
  if(view==='evidence'||view==='own-evidence')return <Suspense fallback={<p role="status">Đang mở quản lý minh chứng…</p>}><EvidenceWorkspace client={client} own={view==='own-evidence'}/></Suspense>;
  if(view==='policies')return <Suspense fallback={<p role="status">Đang mở chính sách…</p>}><PolicyWorkspace client={client}/></Suspense>;
  if(view==='statistics'||view==='result-reports')return <Suspense fallback={<p role="status">Đang mở báo cáo…</p>}><ReportsWorkspace client={client} leadership={view==='result-reports'}/></Suspense>;
