@@ -1,0 +1,18 @@
+import type {RoundConfiguration} from './round';
+export type Semester={id:string;code:string;name:string|null;academicYear:string|null;semesterOrder:number|null;startDate:string|null;endDate:string|null;selectable:boolean;unavailableReason:string|null};
+export type Page<T>={items:T[];page:number;size:number;totalElements:number};
+export type Programme={id:string;code:string|null;name:string|null;programType:'CN'|'KS'|null;startSemesterId:string|null;startSemesterCode:string|null};
+export type Group={cohortId:string;cohortCode:string|null;admissionYear:number|null;facultyId:string|null;facultyCode:string|null;facultyName:string|null;nationalMajorId:string|null;nationalMajorCode:string|null;nationalMajorName:string|null;internalMajorId:string;internalMajorCode:string|null;internalMajorName:string|null;programmes:Programme[]};
+export type GroupChoice={group:Group;selectable:boolean;unavailableReason:string|null};
+export type GroupCatalog={catalogRevision:string;items:GroupChoice[]};
+export type GroupKey={cohortId:string;internalMajorId:string};
+export type GroupScope={formatVersion:5;id:string;revision:number;mode:'groups';catalogRevision:string;membershipRevision:null;groups:Group[];studentCount:null};
+export type GroupedRound=RoundConfiguration&{id:string;inputModel:'GROUPED';semester:Semester;number:number;name:string;status:string;createdBy:string;inputRevision:number;scope:GroupScope};
+export type LegacyRound={id:string;inputModel:'LEGACY';semester:Semester;number:number;name:string;status:string;ruleVersionId:string|null;applyGraduationEligibility:boolean|null;programTypeFilter:RoundConfiguration['programTypeFilter']|null;upgradeable:boolean;groups:{label:string;programmes:string[]}[]};
+export type RoundView={round:GroupedRound|LegacyRound;etag:string};
+export type Summary={id:string;semesterId:string;number:number;name:string;status:string;inputModel:'GROUPED'|'LEGACY'};
+export type UpdateCommand=RoundConfiguration&{catalogRevision:string;scope:{mode:'groups';groups:GroupKey[]}};
+export type CreateCommand=UpdateCommand&{semesterId:string};
+export type CheckContext={round:GroupedRound;roundEtag:string;scope:GroupScope};
+export type StudentData={studentId:string;mssv:string|null;fullName:string|null;programmeId:string|null;cohortId:string|null;internalMajorId:string|null;academicAverage:string|null;conductScore:string|null;graduationEligible:boolean|null;tuition:string|null;courseCount:number;notAssessedReason:string|null};
+export type DataCheck={context:CheckContext;sourceRevision:string;canUseData:boolean;studentCount:number;notAssessedCount:number;courseCount:number;tuitionTotal:string|null;errorCount:number;errors:{studentId:string|null;field:string;code:string}[];students:StudentData[];page:number;size:number;totalElements:number};
