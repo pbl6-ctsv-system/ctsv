@@ -10,22 +10,22 @@ import pbl6.ctsv.hocbong.access.HocBongAccess;
 import pbl6.ctsv.hocbong.api.QuyTacApDungAccess;
 import pbl6.ctsv.hocbong.kkht.snapshot.config.SnapshotConfiguration;
 import pbl6.ctsv.hocbong.kkht.snapshot.repository.SnapshotHocVuRepository;
-import pbl6.ctsv.hocbong.kkht.snapshot.service.SnapshotHocVuService;
+import pbl6.ctsv.hocbong.kkht.snapshot.service.LegacyAcademicFixture;
 import pbl6.ctsv.hocbong.kkht.snapshot.validation.*;
 import pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** Actual SQL/JPA/source/context/rule/atomic snapshots. Synthetic fixture writes roll back. */
+/** Legacy V56 fixture/schema/read/replay regression. Fixture writes roll back; production fresh writes are retired. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SnapshotHocVuSqlIT {
     final HocVuNguonSqlIT source=new HocVuNguonSqlIT();
-    AnnotationConfigApplicationContext wiring;SnapshotHocVuService service;
+    AnnotationConfigApplicationContext wiring;LegacyAcademicFixture service;
     @BeforeAll void setup() throws Exception {
         source.setup();wiring=new AnnotationConfigApplicationContext();wiring.setParent(source.db.context);
         wiring.getEnvironment().getPropertySources().addFirst(new MapPropertySource("fixture",Map.of("ctsv.foundation.enabled","true")));
         wiring.registerBean(pbl6.ctsv.hocbong.kkht.hocvu.service.HocVuService.class,()->source.service);
-        wiring.register(SnapshotConfiguration.class);wiring.refresh();service=wiring.getBean(SnapshotHocVuService.class);
+        wiring.register(SnapshotConfiguration.class);wiring.refresh();service=new LegacyAcademicFixture(wiring.getBean(SnapshotHocVuRepository.class),source.db.context.getBean(pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository.class),source.db.query,source.service,source.db.context.getBean(QuyTacApDungAccess.class),source.db.context.getBean(NhatKyHocBongWriter.class),source.db.json,Clock.systemUTC());
     }
     @AfterAll void close(){if(wiring!=null)wiring.close();source.close();}
     void graduation(HocVuNguonSqlIT.Fixture f){source.db.jdbc.update("INSERT dbo.kkht_ho_so_ky(sinh_vien_id,hoc_ky_id,du_dieu_kien_tot_nghiep,nguon_tot_nghiep,moc_tot_nghiep) VALUES(?,?,0,N'SYN-data-owner','2026-12-01T00:00:00+00:00')",f.student(),Long.parseLong(source.db.query.detail(f.round()).body().hocKy().id()));}
@@ -70,14 +70,15 @@ class SnapshotHocVuSqlIT {
     @Test void auditFailureRollsBackAllPublishedContentAndRoot(){
         long before=source.db.jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hb_lan_dong_bo",Long.class);
         source.fixture(f->{graduation(f);var audit=mock(NhatKyHocBongWriter.class);doThrow(new IllegalStateException("SYN-audit-fault")).when(audit).ghi(any());
-            var failing=new SnapshotHocVuService(wiring.getBean(SnapshotHocVuRepository.class),source.db.context.getBean(pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository.class),source.db.query,source.service,source.db.context.getBean(QuyTacApDungAccess.class),audit,source.db.json,Clock.systemUTC());
+            var failing=new LegacyAcademicFixture(wiring.getBean(SnapshotHocVuRepository.class),source.db.context.getBean(pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository.class),source.db.query,source.service,source.db.context.getBean(QuyTacApDungAccess.class),audit,source.db.json,Clock.systemUTC());
             assertThatThrownBy(()->source.db.tx.execute(s->failing.chup(f.round(),f.tag(),UUID.randomUUID(),f.base().actor()))).hasMessage("SYN-audit-fault");
         });
         assertThat(source.db.jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hb_lan_dong_bo",Long.class)).isEqualTo(before);
         for(String table:List.of("kkht_ho_so_ky","kkht_snapshot_sinh_vien","kkht_snapshot_hoc_phan"))assertThat(source.db.jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo."+table,Long.class)).isZero();
     }
-    @Test void realMvcCreatesReplaysReadsAndDeniesStudent() {source.fixture(f->{
-        graduation(f);
+    @Test void realMvcReplaysStoredHistoryReadsAndDeniesStudent() {source.fixture(f->{
+        graduation(f);var key=UUID.randomUUID();service.chup(f.round(),f.tag(),key,f.base().actor());
+        var production=wiring.getBean("snapshotHocVuService",pbl6.ctsv.hocbong.kkht.snapshot.service.SnapshotHocVuService.class);
         var auth=mock(pbl6.ctsv.auth.AuthAccess.class);
         var principal=new pbl6.ctsv.auth.AuthAccess.Principal("SYN-http",UUID.randomUUID(),0);
         var denied=new pbl6.ctsv.auth.AuthAccess.Principal("SYN-student",UUID.randomUUID(),0);
@@ -86,11 +87,11 @@ class SnapshotHocVuSqlIT {
         when(source.db.identities.identify(denied,true)).thenReturn(new pbl6.ctsv.foundation.api.FoundationAccess.Identity(999999,null,denied));
         when(source.db.roles.findActiveGlobalRole(f.base().actor().userId(),"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new pbl6.ctsv.foundation.api.FoundationRoleAccess.ActiveRole(f.base().actor().roleId())));
         when(source.db.roles.findActiveGlobalRole(999999,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());
-        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(new pbl6.ctsv.hocbong.kkht.snapshot.controller.SnapshotHocVuController(auth,source.db.context.getBean(HocBongAccess.class),source.db.json,service)).setControllerAdvice(new pbl6.ctsv.hocbong.web.HocBongErrors()).build();
-        var key=UUID.randomUUID();String path="/api/ctsv/hoc-bong/kkht/dot-xet/"+f.round()+"/snapshot-hoc-vu";
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(new pbl6.ctsv.hocbong.kkht.snapshot.controller.SnapshotHocVuController(auth,source.db.context.getBean(HocBongAccess.class),source.db.json,production)).setControllerAdvice(new pbl6.ctsv.hocbong.web.HocBongErrors()).build();
+        String path="/api/ctsv/hoc-bong/kkht/dot-xet/"+f.round()+"/snapshot-hoc-vu";
         try{
             var response=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).header("Authorization","Bearer cv").header("If-Match",f.tag()).header("Idempotency-Key",key.toString()).contentType("application/json").content("{}"))
-                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isCreated()).andReturn().getResponse();
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andReturn().getResponse();
             String id=source.db.json.readTree(response.getContentAsByteArray()).path("id").asText();
             mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path).header("Authorization","Bearer cv").header("If-Match",f.tag()).header("Idempotency-Key",key.toString()).contentType("application/json").content("{}"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.id").value(id));

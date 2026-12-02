@@ -18,6 +18,9 @@ import pbl6.ctsv.foundation.repository.ScholarshipCombinationRepository;
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 class FoundationConfiguration {
+ @Bean pbl6.ctsv.foundation.api.NhomHocBongSource nhomHocBongSource(JdbcTemplate jdbc,FoundationRepository repository,ObjectMapper json) {
+  return new pbl6.ctsv.foundation.repository.NhomHocBongRepository(jdbc,repository,json);
+ }
  @Bean pbl6.ctsv.foundation.api.PaidTuitionSource paidTuitionSource(JdbcTemplate jdbc) {
   return new pbl6.ctsv.foundation.repository.PaidTuitionReadRepository(jdbc);
  }

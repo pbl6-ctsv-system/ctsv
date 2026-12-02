@@ -27,7 +27,6 @@ public final class DuLieuTheoKyValidator {
             if(!studentIds.add(id)){errors.add(new Loi(id,"student","AMBIGUOUS_STUDENT"));continue;}
             if(!student.hienDien())errors.add(new Loi(id,"student","SOURCE_NOT_PRESENT"));
             var roster=members.getOrDefault(id,List.of());
-            if(roster.size()!=1)errors.add(new Loi(id,"roster",roster.isEmpty()?"MISSING_PERIOD_MEMBER":"AMBIGUOUS_PERIOD_MEMBER"));
             var money=fees.getOrDefault(id,List.of());
             if(money.size()!=1)errors.add(new Loi(id,"tuition",money.isEmpty()?"MISSING_TUITION":"AMBIGUOUS_TUITION"));
             else if(money.getFirst().hocPhiDaNop()==null||money.getFirst().hocPhiDaNop().signum()<0)errors.add(new Loi(id,"tuition","INVALID_VALUE"));
@@ -35,6 +34,8 @@ public final class DuLieuTheoKyValidator {
             var records=academic.getOrDefault(id,List.of());
             if(records.size()!=1){errors.add(new Loi(id,"academic",records.isEmpty()?"MISSING_ACADEMIC":"AMBIGUOUS_ACADEMIC"));continue;}
             var record=records.getFirst();var h=record.hocVu();
+            // Academic CTDT identifies historical membership. Progress is only a diagnostic fallback.
+            if(h.chuongTrinhId()==null&&roster.size()!=1)errors.add(new Loi(id,"roster",roster.isEmpty()?"MISSING_PERIOD_MEMBER":"AMBIGUOUS_PERIOD_MEMBER"));
             var programme=h.chuongTrinhId()==null?null:programmes.get(h.chuongTrinhId());
             if(programme==null)errors.add(new Loi(id,"programId","MISSING_PERIOD_PROGRAM"));
             if(h.diemTrungBinhHocBong()==null){excluded.add(id);continue;}

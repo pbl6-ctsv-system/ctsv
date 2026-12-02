@@ -1,5 +1,23 @@
 # Entity – bảng – FK – module
 
+## HSI-05/06 — consumer trực tiếp/legacy đọc lại, 02/12/2026
+
+Không migration, Entity hoặc bảng mới. `NguCanhNhomDotXetAccess`/`ChuanBiNhomService` giữ metadata scope5/roundEtag trong authorized caller TX; `DuLieuTheoKyService` đọc public `HocVuHocBongTheoKySource`, kiểm hierarchy qua Ngành nội bộ và toàn tập CTĐT đã lưu, không đòi optional FK quốc gia trực tiếp của CTĐT. Tiến độ là fallback chẩn đoán thiếu học vụ; CTĐT lịch sử lấy từ học vụ đúng kỳ, không current SV. Dữ liệu tốt nghiệp/tiền đọc Foundation đã có V62/V63.
+
+GET chỉ đọc/chẩn đoán, giữ NULL/decimal/tuition toàn tập; không tạo `kkht_ho_so_ky`, `hb_lan_dong_bo`, snapshots hoặc `kkht_hoc_phi_sinh_vien_ky`, không touch root/pointer/audit. Các writer input HB production chỉ replay đúng actor/key/hash đã commit, fresh command410; fee writer trực tiếp cũng retired. Legacy header/student/course/receipt reader giữ dữ liệu và FK đã lưu, không đổi provenance Excel thành Foundation. Parser và producer fixture lịch sử chỉ ở src/test, không JAR; không cờ bật writer cũ. Schema V1–65,V67 và dữ liệu cũ giữ nguyên, không DROP bảng. [Vận hành/kiểm](../../tools/dev/hocbong/README.md).
+
+## HB-GROUP-SCOPE — nhóm Khóa–Ngành nội bộ, 02/12/2026
+
+V67 (V66 dành cho contributor khác theo owner) thêm FK nullable `nganh_quoc_gia.don_vi_id → don_vi.id`. `NganhQuocGia` ghi FK scalar, association `donVi` LAZY/read-only, không cascade. Không backfill Khoa theo tên hoặc thay quan hệ Ngành nội bộ → Ngành quốc gia → CTĐT đang có.
+
+Scope5 dùng hai bảng phạm vi hiện có. `NhomPhamVi` giữ cặp `khoa_hoc_id + nganh_noi_bo_id`, FK quốc gia/Khoa, năm và nhãn metadata; `ctdt_json` chỉ chứa toàn bộ CTĐT khả dụng của cặp tại kỳ xét. Scalar CTĐT cũ NULL ở format5; không copy SV/điểm/phí vào nhóm. SQL kiểm identity/UQ/đủ tập CTĐT/JSON whitelist, root canonical chấp nhận scope4/5; scope cũ1–4, append-only, CAS/revision/hash/receipt giữ nguyên. Không thêm bảng, không DROP bảng hoặc sửa history cũ.
+
+Public `foundation.api.NhomHocBongSource` / `NhomHocBongRepository` đọc batch metadata Khóa, hierarchy và CTĐT với HOLDLOCK trong transaction caller đã kiểm quyền. `don_vi` không có cột `dang_hien_dien_nguon`; đường hierarchy kiểm FK/row thực tồn tại, không giả định cột hoặc tự áp quy tắc loại đơn vị. HB không nhập Entity/Repository Foundation. Không network, SV/học vụ/học phí hoặc seal nguồn trong catalogue.
+
+`PhamViNhomService` resolve/lưu/đọc scope5; `DotXetNhomService` điều phối use case tạo/sửa qua transaction `HocBongAccess`, giữ khóa rule → round, sequence proof trước scope, flush/CAS/clear và audit cùng transaction. `KetQuaXetHoanTatAccess.NhomKey` là cặp Khóa/Ngành nội bộ, khác `GroupKey` quốc gia/CTĐT cũ; provider engine tương lai phải triển khai đúng kỳ/owner. Placeholder chưa engine vẫn trả rỗng đúng contract, không chứng minh nhóm đã xét.
+
+HTTP mới opt-in `application/vnd.ctsv.hocbong.groups-1+json`, cùng URL; các client JSON/foundation-1 không bị đổi nghĩa ID. UI nhóm thuộc HSI-07; quỹ/engine thuộc task sau. Cách seed/smoke backend tại [runbook HB](../../tools/dev/hocbong/README.md).
+
 ## HSI-00–04 — Foundation source và canonical semester, 02/12/2026
 
 V62 thêm `DuLieuHocVuDongBo.duDieuKienTotNghiep` nullable bit, không default/backfill hoặc suy nguồn SIS chưa có. V63 thêm Entity `foundation.entity.HocPhiSinhVienKy` với entity name riêng `FoundationHocPhiSinhVienKy` để không trùng Entity HB legacy; bảng `hoc_phi_sinh_vien_ky`, PK local IDENTITY, FK scalar đến SV/kỳ/nguồn, UNIQUE(source,rawID) và filtered UNIQUE(SV,kỳ) khi hiện diện, tiền decimal28,10 không âm. Không đổi tên/binding `kkht_hoc_phi_sinh_vien_ky` legacy.
@@ -106,7 +124,7 @@ Nguồn: migrations CTSV V1–V8; không thay schema. 24 resource + 7 bảng h�
 | Foundation | DiaPhuong | `dia_phuong` | he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | HocKy | `hoc_ky` | he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | KhoaHoc | `khoa_hoc` | he_thong_nguon_id → he_thong_ngoai | — |
-| Foundation | NganhQuocGia | `nganh_quoc_gia` | he_thong_nguon_id → he_thong_ngoai | — |
+| Foundation | NganhQuocGia | `nganh_quoc_gia` | he_thong_nguon_id → he_thong_ngoai; don_vi_id → don_vi (V67) | — |
 | Foundation | NganhNoiBo | `nganh_noi_bo` | nganh_quoc_gia_id → nganh_quoc_gia; he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | ChuongTrinhDaoTao | `chuong_trinh_dao_tao` | nganh_noi_bo_id → nganh_noi_bo; nganh_quoc_gia_id → nganh_quoc_gia; hoc_ky_bat_dau_id → hoc_ky; hoc_ky_ket_thuc_id → hoc_ky; he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | LopSinhHoat | `lop_sinh_hoat` | chuong_trinh_dao_tao_id → chuong_trinh_dao_tao; khoa_quan_ly_id → don_vi; khoa_hoc_id → khoa_hoc; he_thong_nguon_id → he_thong_ngoai | — |

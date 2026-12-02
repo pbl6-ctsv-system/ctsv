@@ -23,16 +23,25 @@ public class ChuanBiDotXetController {
     private final AuthAccess auth;
     private final HocBongAccess access;
     private final ChuanBiDotXetService service;
-    public ChuanBiDotXetController(AuthAccess auth,HocBongAccess access,ChuanBiDotXetService service){
-        this.auth=auth;this.access=access;this.service=service;
+    private final org.springframework.beans.factory.ObjectProvider<ChuanBiNhomHttp> nhom;
+    public ChuanBiDotXetController(AuthAccess auth,HocBongAccess access,ChuanBiDotXetService service,org.springframework.beans.factory.ObjectProvider<ChuanBiNhomHttp> nhom){
+        this.auth=auth;this.access=access;this.service=service;this.nhom=nhom;
     }
     @GetMapping("/{idDotXet}/ngu-canh-chuan-bi")
-    public ResponseEntity<ChuanBiDotXetDtos.NguCanh> doc(@PathVariable("idDotXet") String id,HttpServletRequest request){
+    public ResponseEntity<?> doc(@PathVariable("idDotXet") String id,HttpServletRequest request){
+        if(DotXetNhomHttp.duocYeuCau(request))return nhom(request).context(id,request);
         var view=access.execute(HocBongHttp.principal(request,auth),true,actor->{
             HocBongHttp.getQuery(request);
             return service.doc(HocBongRequestValidator.id("idDotXet",id));
         });
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_JSON)
             .eTag(view.etag()).body(view.body());
+    }
+    @GetMapping("/{idDotXet}/kiem-tra-du-lieu")
+    public ResponseEntity<?> kiemTra(@PathVariable("idDotXet") String id,HttpServletRequest request){return nhom(request).check(id,request);}
+    private ChuanBiNhomHttp nhom(HttpServletRequest request){
+        var handler=nhom==null?null:nhom.getIfAvailable();if(handler!=null)return handler;
+        access.execute(HocBongHttp.principal(request,auth),true,a->null);
+        throw new pbl6.ctsv.hocbong.exception.HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
     }
 }

@@ -46,14 +46,15 @@ public class DotXetController {
     private final DauVaoDotXetService dauVaoDotXet;
     private final PhamViService phamVi;
     private final org.springframework.beans.factory.ObjectProvider<DotXetFoundationHttp> foundation;
+    private final org.springframework.beans.factory.ObjectProvider<DotXetNhomHttp> nhom;
 
-    public DotXetController(AuthAccess auth, HocBongAccess access, TruyVanDotXetService service,HocKyService hocKy, ObjectMapper json,DauVaoDotXetService dauVaoDotXet,PhamViService phamVi,org.springframework.beans.factory.ObjectProvider<DotXetFoundationHttp> foundation) {
+    public DotXetController(AuthAccess auth, HocBongAccess access, TruyVanDotXetService service,HocKyService hocKy, ObjectMapper json,DauVaoDotXetService dauVaoDotXet,PhamViService phamVi,org.springframework.beans.factory.ObjectProvider<DotXetFoundationHttp> foundation,org.springframework.beans.factory.ObjectProvider<DotXetNhomHttp> nhom) {
         this.auth = auth;
         this.access = access;
         this.service = service;this.hocKy=hocKy;
         this.http = new HocBongHttp(json);
         this.dauVaoDotXet=dauVaoDotXet;this.phamVi=phamVi;
-        this.foundation=foundation;
+        this.foundation=foundation;this.nhom=nhom;
     }
 
     @GetMapping("/toi/nhom-chuc-nang")
@@ -96,6 +97,7 @@ public class DotXetController {
 
     @GetMapping(ROUNDS)
     public ResponseEntity<?> list(HttpServletRequest request) {
+        if(DotXetNhomHttp.duocYeuCau(request))return nhom(request).list(request);
         if(DotXetFoundationHttp.duocYeuCau(request))return foundation(request).list(request);
         var body = access.execute(HocBongHttp.principal(request, auth), true, actor -> {
             var query = HocBongHttp.getQuery(request, "semesterId", "sourceSemesterId", "number", "page", "size");
@@ -114,6 +116,7 @@ public class DotXetController {
 
     @PostMapping(ROUNDS)
     public ResponseEntity<?> create(HttpServletRequest request) {
+        if(DotXetNhomHttp.duocYeuCau(request))return nhom(request).create(request);
         if(DotXetFoundationHttp.duocYeuCau(request))return foundation(request).create(request);
         var result = access.execute(HocBongHttp.principal(request, auth), true, actor -> {
             HocBongHttp.ifMatch(request);
@@ -131,6 +134,7 @@ public class DotXetController {
     @GetMapping(ROUNDS + "/{idDotXet}")
     public ResponseEntity<?> detail(
             @PathVariable("idDotXet") String idDotXet, HttpServletRequest request) {
+        if(DotXetNhomHttp.duocYeuCau(request))return nhom(request).detail(idDotXet,request);
         if(DotXetFoundationHttp.duocYeuCau(request))return foundation(request).detail(idDotXet,request);
         var view = access.execute(HocBongHttp.principal(request, auth), true, actor -> {
             HocBongHttp.getQuery(request);
@@ -142,6 +146,7 @@ public class DotXetController {
     @PutMapping(ROUNDS + "/{idDotXet}")
     public ResponseEntity<?> update(
             @PathVariable("idDotXet") String idDotXet, HttpServletRequest request) {
+        if(DotXetNhomHttp.duocYeuCau(request))return nhom(request).update(idDotXet,request);
         if(DotXetFoundationHttp.duocYeuCau(request))return foundation(request).update(idDotXet,request);
         var view = access.execute(HocBongHttp.principal(request, auth), true, actor -> {
             long id = HocBongRequestValidator.id("idDotXet", idDotXet);
@@ -154,6 +159,7 @@ public class DotXetController {
 
     @GetMapping("/kkht/pham-vi-nguon")
     public ResponseEntity<?> scopeCatalog(HttpServletRequest request) {
+        if(DotXetNhomHttp.duocYeuCau(request))return nhom(request).catalog(request);
         if(DotXetFoundationHttp.duocYeuCau(request))return foundation(request).catalog(request);
         var result=access.executeConsistentRead(HocBongHttp.principal(request,auth),actor->{
             var query=HocBongHttp.getQuery(request,"sourceSemesterId","nationalMajorId","programId","q","page","size");
@@ -165,6 +171,11 @@ public class DotXetController {
         });
         return response(HttpStatus.OK).body(result);
     }
+    private DotXetNhomHttp nhom(HttpServletRequest request){
+        var handler=nhom==null?null:nhom.getIfAvailable();
+        if(handler==null)return access.execute(HocBongHttp.principal(request,auth),true,actor->{throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");});
+        return handler;
+    }
     private DotXetFoundationHttp foundation(HttpServletRequest request){
         var handler=foundation==null?null:foundation.getIfAvailable();
         if(handler==null)return access.execute(HocBongHttp.principal(request,auth),true,actor->{throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");});
@@ -172,7 +183,8 @@ public class DotXetController {
     }
 
     @GetMapping(ROUNDS+"/{idDotXet}/pham-vi")
-    public ResponseEntity<PhamViDtos.View> phamVi(@PathVariable("idDotXet") String id,HttpServletRequest request) {
+    public ResponseEntity<?> phamVi(@PathVariable("idDotXet") String id,HttpServletRequest request) {
+        if(DotXetNhomHttp.duocYeuCau(request))return nhom(request).scope(id,request);
         var result=access.execute(HocBongHttp.principal(request,auth),true,actor->{
             HocBongHttp.getQuery(request);return service.phamVi(HocBongRequestValidator.id("idDotXet",id));
         });

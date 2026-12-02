@@ -70,11 +70,19 @@ public final class DotXetFoundationService {
         repo.changeInputs(id,version,scopeId,c.phienQuyTacId(),c.applyGraduationEligibility(),c.programTypeFilter(),b.inputRevision()+1);
         var after=doc(id);ghi(actor,"round.inputs-updated",id,period,b,after.body(),now);return after;
     }
-    private int soTiepTheo(long period){
+    // Versioned writers share the existing policy/round fence and sequence proof invariants.
+    void khoaGhi(){fence();}
+    int soTiepTheoNhom(long period){scope.kyLegacy(period);return soTiepTheo(period,true);}
+    private int soTiepTheo(long period){return soTiepTheo(period,false);}
+    private int soTiepTheo(long period,boolean allowGrouped){
         var rows=repo.cacDotTrongKyFoundation(period);var numbers=new HashSet<Integer>();
         for(var r:rows){
             if(!numbers.add(r.getNumber()))throw new HocBongFailure(409,"SEMESTER_MAPPING_CONFLICT");
             int format=r.getHocKyFoundationId()==null?3:4;
+            if(r.getPhamViHienTaiId()!=null&&legacyScope.formatVersion(r.getPhamViHienTaiId())==5){
+                if(!allowGrouped)throw new HocBongFailure(409,"CONTRACT_UPGRADE_REQUIRED");
+                format=5;
+            }
             if(r.getInputRevision()<1||r.getPhamViHienTaiId()==null||legacyScope.formatVersion(r.getPhamViHienTaiId())!=format||r.getPhienQuyTacId()==null||r.getApplyGraduationEligibility()==null||r.getProgramTypeFilter()==null)throw new HocBongFailure(409,"LEGACY_ROUND_RECONCILIATION_REQUIRED");
         }
         if(rows.isEmpty())return 1;var last=rows.getFirst();if(last.getNumber()==Integer.MAX_VALUE)throw new HocBongFailure(409,"ROUND_NUMBER_EXHAUSTED");

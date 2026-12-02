@@ -79,6 +79,14 @@ public class NganhQuocGia {
 
     public NganhQuocGia() {}
 
+    @Column(name="don_vi_id",nullable=true)
+    private Long donViId;
+    @ManyToOne(fetch=FetchType.LAZY)
+    @JoinColumn(name="don_vi_id",insertable=false,updatable=false)
+    private pbl6.ctsv.foundation.units.entity.DonVi donVi;
+    public Long getDonViId(){return donViId;}
+    public void setDonViId(Long value){this.donViId=value;}
+    public pbl6.ctsv.foundation.units.entity.DonVi getDonVi(){return donVi;}
     public Long getId() { return id; }
     public String getMa() { return ma; }
     public void setMa(String value) { this.ma = value; }
