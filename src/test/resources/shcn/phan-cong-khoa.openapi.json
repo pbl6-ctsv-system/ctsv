@@ -3,7 +3,7 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "SHCN — Trưởng khoa lập phân công nháp",
-    "version": "0.1.0",
+    "version": "2.0.0",
     "description": "Contract được chủ dự án thống nhất ngày 18/11/2026; backend bước 3 ngày 19/11/2026. Không sửa schema/Entity Đào tạo/Foundation. Xem 08_KET_QUA_BUOC_3.md để biết bằng chứng thực thi và giới hạn nguồn/DEV; OpenAPI tự nó không chứng minh API đã chạy."
   },
   "paths": {
@@ -14,7 +14,7 @@
         "tags": [
           "SHCN — Phân công khoa nháp"
         ],
-        "description": "Contract đã được chủ dự án thống nhất ngày 18/11/2026; triển khai backend bước 3 ngày 19/11/2026. Quyền qua RBAC chung; bằng chứng kiểm thử, cấu hình nguồn và giới hạn DEV xem 08_KET_QUA_BUOC_3.md.",
+        "description": "SHCN-TK-01: contract cấp Khoa v2, migration V71; không có ký số/PDF cấp Khoa.",
         "security": [
           {
             "BearerAuth": []
@@ -95,7 +95,8 @@
         },
         "x-capability-any-of": [
           "shcn.phanCongKhoa.read",
-          "shcn.phanCongKhoa.prepare"
+          "shcn.phanCongKhoa.prepare",
+          "shcn.phanCongKhoa.submit"
         ],
         "x-reject-unknown-and-duplicate-query": true,
         "x-design-status": "OWNER_APPROVED"
@@ -108,7 +109,7 @@
         "tags": [
           "SHCN — Phân công khoa nháp"
         ],
-        "description": "Contract đã được chủ dự án thống nhất ngày 18/11/2026; triển khai backend bước 3 ngày 19/11/2026. Quyền qua RBAC chung; bằng chứng kiểm thử, cấu hình nguồn và giới hạn DEV xem 08_KET_QUA_BUOC_3.md.",
+        "description": "SHCN-TK-01: contract cấp Khoa v2, migration V71; không có ký số/PDF cấp Khoa.",
         "security": [
           {
             "BearerAuth": []
@@ -231,7 +232,8 @@
         },
         "x-capability-any-of": [
           "shcn.phanCongKhoa.read",
-          "shcn.phanCongKhoa.prepare"
+          "shcn.phanCongKhoa.prepare",
+          "shcn.phanCongKhoa.submit"
         ],
         "x-reject-unknown-and-duplicate-query": true,
         "x-design-status": "OWNER_APPROVED"
@@ -244,7 +246,7 @@
         "tags": [
           "SHCN — Phân công khoa nháp"
         ],
-        "description": "Contract đã được chủ dự án thống nhất ngày 18/11/2026; triển khai backend bước 3 ngày 19/11/2026. Quyền qua RBAC chung; bằng chứng kiểm thử, cấu hình nguồn và giới hạn DEV xem 08_KET_QUA_BUOC_3.md.",
+        "description": "SHCN-TK-01: contract cấp Khoa v2, migration V71; không có ký số/PDF cấp Khoa.",
         "security": [
           {
             "BearerAuth": []
@@ -375,7 +377,8 @@
         },
         "x-capability-any-of": [
           "shcn.phanCongKhoa.read",
-          "shcn.phanCongKhoa.prepare"
+          "shcn.phanCongKhoa.prepare",
+          "shcn.phanCongKhoa.submit"
         ],
         "x-reject-unknown-and-duplicate-query": true,
         "x-design-status": "OWNER_APPROVED"
@@ -388,7 +391,7 @@
         "tags": [
           "SHCN — Phân công khoa nháp"
         ],
-        "description": "Contract đã được chủ dự án thống nhất ngày 18/11/2026; triển khai backend bước 3 ngày 19/11/2026. Quyền qua RBAC chung; bằng chứng kiểm thử, cấu hình nguồn và giới hạn DEV xem 08_KET_QUA_BUOC_3.md.",
+        "description": "SHCN-TK-01: contract cấp Khoa v2, migration V71; không có ký số/PDF cấp Khoa.",
         "security": [
           {
             "BearerAuth": []
@@ -511,7 +514,8 @@
         },
         "x-capability-any-of": [
           "shcn.phanCongKhoa.read",
-          "shcn.phanCongKhoa.prepare"
+          "shcn.phanCongKhoa.prepare",
+          "shcn.phanCongKhoa.submit"
         ],
         "x-reject-unknown-and-duplicate-query": true,
         "x-design-status": "OWNER_APPROVED"
@@ -524,7 +528,7 @@
         "tags": [
           "SHCN — Phân công khoa nháp"
         ],
-        "description": "Contract đã được chủ dự án thống nhất ngày 18/11/2026; triển khai backend bước 3 ngày 19/11/2026. Quyền qua RBAC chung; bằng chứng kiểm thử, cấu hình nguồn và giới hạn DEV xem 08_KET_QUA_BUOC_3.md.",
+        "description": "SHCN-TK-01: contract cấp Khoa v2, migration V71; không có ký số/PDF cấp Khoa.",
         "security": [
           {
             "BearerAuth": []
@@ -543,7 +547,7 @@
           {
             "name": "namHoc",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "$ref": "#/components/schemas/NamHoc"
             }
@@ -655,7 +659,8 @@
         },
         "x-capability-any-of": [
           "shcn.phanCongKhoa.read",
-          "shcn.phanCongKhoa.prepare"
+          "shcn.phanCongKhoa.prepare",
+          "shcn.phanCongKhoa.submit"
         ],
         "x-reject-unknown-and-duplicate-query": true,
         "x-design-status": "OWNER_APPROVED"
@@ -666,7 +671,7 @@
         "tags": [
           "SHCN — Phân công khoa nháp"
         ],
-        "description": "Contract đã được chủ dự án thống nhất ngày 18/11/2026; triển khai backend bước 3 ngày 19/11/2026. Quyền qua RBAC chung; bằng chứng kiểm thử, cấu hình nguồn và giới hạn DEV xem 08_KET_QUA_BUOC_3.md.",
+        "description": "SHCN-TK-01: contract cấp Khoa v2, migration V71; không có ký số/PDF cấp Khoa.",
         "security": [
           {
             "BearerAuth": []
@@ -798,10 +803,7 @@
               "example": {
                 "maKhoa": "106",
                 "namHoc": "2026-2027",
-                "phienBanDuKien": 1,
                 "maDanhSachTruoc": null,
-                "hieuLucTu": "2026-08-01T00:00:00+07:00",
-                "hieuLucDen": null,
                 "lyDoDieuChinh": null
               }
             }
@@ -817,7 +819,7 @@
         "tags": [
           "SHCN — Phân công khoa nháp"
         ],
-        "description": "Contract đã được chủ dự án thống nhất ngày 18/11/2026; triển khai backend bước 3 ngày 19/11/2026. Quyền qua RBAC chung; bằng chứng kiểm thử, cấu hình nguồn và giới hạn DEV xem 08_KET_QUA_BUOC_3.md.",
+        "description": "SHCN-TK-01: contract cấp Khoa v2, migration V71; không có ký số/PDF cấp Khoa.",
         "security": [
           {
             "BearerAuth": []
@@ -907,7 +909,8 @@
         },
         "x-capability-any-of": [
           "shcn.phanCongKhoa.read",
-          "shcn.phanCongKhoa.prepare"
+          "shcn.phanCongKhoa.prepare",
+          "shcn.phanCongKhoa.submit"
         ],
         "x-reject-unknown-and-duplicate-query": true,
         "x-design-status": "OWNER_APPROVED"
@@ -918,7 +921,7 @@
         "tags": [
           "SHCN — Phân công khoa nháp"
         ],
-        "description": "Contract đã được chủ dự án thống nhất ngày 18/11/2026; triển khai backend bước 3 ngày 19/11/2026. Quyền qua RBAC chung; bằng chứng kiểm thử, cấu hình nguồn và giới hạn DEV xem 08_KET_QUA_BUOC_3.md.",
+        "description": "SHCN-TK-01: contract cấp Khoa v2, migration V71; không có ký số/PDF cấp Khoa.",
         "security": [
           {
             "BearerAuth": []
@@ -1050,8 +1053,6 @@
               },
               "example": {
                 "expectedVersion": "AAAAAAAAAAE=",
-                "hieuLucTu": "2026-08-01T00:00:00+07:00",
-                "hieuLucDen": null,
                 "lyDoDieuChinh": null,
                 "cacPhanCong": [
                   {
@@ -1072,7 +1073,7 @@
         "tags": [
           "SHCN — Phân công khoa nháp"
         ],
-        "description": "Contract đã được chủ dự án thống nhất ngày 18/11/2026; triển khai backend bước 3 ngày 19/11/2026. Quyền qua RBAC chung; bằng chứng kiểm thử, cấu hình nguồn và giới hạn DEV xem 08_KET_QUA_BUOC_3.md.",
+        "description": "SHCN-TK-01: contract cấp Khoa v2, migration V71; không có ký số/PDF cấp Khoa.",
         "security": [
           {
             "BearerAuth": []
@@ -1196,17 +1197,248 @@
                 "$ref": "#/components/schemas/XoaNhapRequest"
               },
               "example": {
-                "expectedVersion": "AAAAAAAAAAE=",
-                "hieuLucTu": "2026-08-01T00:00:00+07:00",
-                "hieuLucDen": null,
-                "lyDoDieuChinh": null,
-                "cacPhanCong": [
-                  {
-                    "maLop": "1062302",
-                    "maGiaoVien": "GV-001",
-                    "ghiChu": null
-                  }
-                ]
+                "expectedVersion": "AAAAAAAAAAE="
+              }
+            }
+          }
+        },
+        "x-max-request-bytes": 1048576
+      }
+    },
+    "/api/shcn/khoa/nam-hoc": {
+      "get": {
+        "operationId": "namHocKhoa",
+        "summary": "Năm học chuẩn từ nguồn Foundation đang hoạt động",
+        "tags": [
+          "SHCN — Phân công khoa nháp"
+        ],
+        "description": "SHCN-TK-01: contract cấp Khoa v2, migration V71; không có ký số/PDF cấp Khoa.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Thành công; DTO trực tiếp, Cache-Control: private, no-store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamHocDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "HTTP 503; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-capability-any-of": [
+          "shcn.phanCongKhoa.read",
+          "shcn.phanCongKhoa.prepare",
+          "shcn.phanCongKhoa.submit"
+        ],
+        "x-reject-unknown-and-duplicate-query": true,
+        "x-design-status": "OWNER_APPROVED"
+      }
+    },
+    "/api/shcn/khoa/phan-cong/{danhSachId}/gui-chuyen-vien": {
+      "post": {
+        "operationId": "guiChuyenVienKhoa",
+        "summary": "Chốt gửi một bước và đồng bộ nguồn tổng hợp nháp",
+        "tags": [
+          "SHCN — Phân công khoa nháp"
+        ],
+        "description": "SHCN-TK-01: contract cấp Khoa v2, migration V71; không có ký số/PDF cấp Khoa.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "danhSachId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thành công; DTO trực tiếp, Cache-Control: private, no-store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanhSachDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HTTP 409; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "HTTP 413; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "HTTP 415; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "HTTP 500; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "HTTP 503; xem ma trận lỗi ở contract.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-capability-any-of": [
+          "shcn.phanCongKhoa.submit"
+        ],
+        "x-reject-unknown-and-duplicate-query": true,
+        "x-design-status": "OWNER_APPROVED",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuiChuyenVienRequest"
+              },
+              "example": {
+                "expectedVersion": "AAAAAAAAAAE="
               }
             }
           }
@@ -1266,11 +1498,8 @@
         "type": "string",
         "enum": [
           "NHAP",
-          "CHO_KY",
-          "DA_KY",
           "DA_GUI_CHUYEN_VIEN",
-          "DA_THAY_THE",
-          "DA_HUY"
+          "DA_THAY_THE"
         ]
       },
       "LyDoKhongChon": {
@@ -1309,9 +1538,6 @@
           "duocLapNhap": {
             "type": "boolean"
           },
-          "duocKySo": {
-            "type": "boolean"
-          },
           "duocGuiChuyenVien": {
             "type": "boolean"
           },
@@ -1346,7 +1572,6 @@
           "tenKhoa",
           "duocDoc",
           "duocLapNhap",
-          "duocKySo",
           "duocGuiChuyenVien",
           "soLopHoatDong",
           "coTheChon",
@@ -1767,6 +1992,12 @@
             "items": {
               "$ref": "#/components/schemas/DongPhanCongDTO"
             }
+          },
+          "lopChuaPhanCong": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LopDTO"
+            }
           }
         },
         "required": [
@@ -1784,7 +2015,8 @@
           "maNguoiLap",
           "lyDoDieuChinh",
           "version",
-          "cacPhanCong"
+          "cacPhanCong",
+          "lopChuaPhanCong"
         ]
       },
       "TaoNhapRequest": {
@@ -1797,28 +2029,10 @@
           "namHoc": {
             "$ref": "#/components/schemas/NamHoc"
           },
-          "phienBanDuKien": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2147483647
-          },
           "maDanhSachTruoc": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Id"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "hieuLucTu": {
-            "$ref": "#/components/schemas/Instant"
-          },
-          "hieuLucDen": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Instant"
               },
               {
                 "type": "null"
@@ -1842,10 +2056,7 @@
         "required": [
           "maKhoa",
           "namHoc",
-          "phienBanDuKien",
           "maDanhSachTruoc",
-          "hieuLucTu",
-          "hieuLucDen",
           "lyDoDieuChinh"
         ]
       },
@@ -1855,19 +2066,6 @@
         "properties": {
           "expectedVersion": {
             "$ref": "#/components/schemas/Version"
-          },
-          "hieuLucTu": {
-            "$ref": "#/components/schemas/Instant"
-          },
-          "hieuLucDen": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Instant"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "lyDoDieuChinh": {
             "anyOf": [
@@ -1891,8 +2089,6 @@
         },
         "required": [
           "expectedVersion",
-          "hieuLucTu",
-          "hieuLucDen",
           "lyDoDieuChinh",
           "cacPhanCong"
         ]
@@ -2021,6 +2217,9 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 2147483647
+          },
+          "coBanNhap": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -2028,7 +2227,8 @@
           "page",
           "size",
           "totalElements",
-          "phienBanLonNhat"
+          "phienBanLonNhat",
+          "coBanNhap"
         ]
       },
       "Problem": {
@@ -2057,6 +2257,16 @@
           },
           "traceId": {
             "type": "string"
+          },
+          "soLopChuaPhanCong": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maLopChuaPhanCong": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaRef"
+            }
           }
         },
         "required": [
@@ -2119,6 +2329,16 @@
               ]
             },
             "minItems": 1
+          },
+          "soLopChuaPhanCong": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maLopChuaPhanCong": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaRef"
+            }
           }
         },
         "required": [
@@ -2133,6 +2353,34 @@
         ]
       },
       "XoaNhapRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "$ref": "#/components/schemas/Version"
+          }
+        }
+      },
+      "NamHocDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/components/schemas/NamHoc"
+            }
+          }
+        }
+      },
+      "GuiChuyenVienRequest": {
         "type": "object",
         "additionalProperties": false,
         "required": [

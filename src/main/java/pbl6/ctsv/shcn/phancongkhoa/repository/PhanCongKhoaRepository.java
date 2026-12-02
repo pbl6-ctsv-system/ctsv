@@ -49,10 +49,11 @@ public class PhanCongKhoaRepository {
     public record TrangDanhSach(List<DanhSachPhanCongKhoa> items,long total){}
     public TrangDanhSach trangDanhSach(String khoa,String namHoc,Integer version,int offset,int size){
         transaction();
-        String where=" where maKhoa=:khoa and namHoc=:nam and trangThai<>'DA_HUY'"+(version==null?"":" and phienBan=:version");
+        String where=" where maKhoa=:khoa"+(namHoc==null?"":" and namHoc=:nam")+(version==null?"":" and phienBan=:version");
         var query=em.createQuery("from DanhSachPhanCongKhoa"+where+" order by phienBan desc,id desc",DanhSachPhanCongKhoa.class)
-            .setParameter("khoa",khoa).setParameter("nam",namHoc).setFirstResult(offset).setMaxResults(size);
-        var count=em.createQuery("select count(id) from DanhSachPhanCongKhoa"+where,Long.class).setParameter("khoa",khoa).setParameter("nam",namHoc);
+            .setParameter("khoa",khoa).setFirstResult(offset).setMaxResults(size);
+        var count=em.createQuery("select count(id) from DanhSachPhanCongKhoa"+where,Long.class).setParameter("khoa",khoa);
+        if(namHoc!=null){query.setParameter("nam",namHoc);count.setParameter("nam",namHoc);}
         if(version!=null){query.setParameter("version",version);count.setParameter("version",version);}
         return new TrangDanhSach(query.getResultList(),count.getSingleResult());
     }
@@ -69,40 +70,69 @@ public class PhanCongKhoaRepository {
         var ids=jdbc.query("SELECT id FROM shcn.shcn_danh_sach_phan_cong_khoa WITH(UPDLOCK,HOLDLOCK) WHERE id=?",(r,n)->r.getLong(1),id);
         if(ids.isEmpty())return Optional.empty();em.clear();return timDanhSach(id);
     }
+    /** Shared lock suffices for an immutable submitted source and avoids cross-year U/U lock inversion. */
+    public Optional<DanhSachPhanCongKhoa> nguonKeThua(long id) {
+        transaction();em.flush();
+        var ids=jdbc.query("SELECT id FROM shcn.shcn_danh_sach_phan_cong_khoa WITH(HOLDLOCK) WHERE id=?",(r,n)->r.getLong(1),id);
+        if(ids.isEmpty())return Optional.empty();em.clear();return timDanhSach(id);
+    }
+    /** Also locks the filtered-index gap when no aggregate draft exists. Always call before faculty locks. */
+    public Optional<Long> khoaTongHopNhap(String namHoc) {
+        transaction();em.flush();
+        return jdbc.query("""
+                SELECT id FROM shcn.shcn_danh_sach_phan_cong_tong_hop
+                WITH(UPDLOCK,HOLDLOCK,INDEX(uq_shcn_pc_tong_hop_nhap))
+                WHERE nam_hoc=? AND trang_thai='NHAP'
+                """,(r,n)->r.getLong(1),namHoc).stream().findFirst();
+    }
+    public void khoaChuoi(String khoa,String namHoc) { maxPhienBanDaKhoa(khoa,namHoc); }
     public void saoChepCacDong(long destination,List<PhanCongGvcnKhoa> source,OffsetDateTime now){
         transaction();for(var row:source)em.persist(new PhanCongGvcnKhoa(destination,row.getMaLop(),row.getMaGiaoVien(),row.getGhiChu(),now));
         em.flush();em.clear();
     }
     /** Range lock uses the existing unique faculty/year/version index and lasts until caller commit. */
     public int phienBanTiepTheo(String khoa,String namHoc){
+        long last=maxPhienBanDaKhoa(khoa,namHoc);
+        if(coBanNhap(khoa,namHoc))throw new XungDot("SHCN_DA_CO_BAN_NHAP");
+        if(last>=Integer.MAX_VALUE)throw new XungDot("SHCN_HET_MIEN_PHIEN_BAN");
+        return Math.toIntExact(last+1);
+    }
+    private long maxPhienBanDaKhoa(String khoa,String namHoc) {
         transaction();em.flush();
         Long last=jdbc.queryForObject("""
             SELECT COALESCE(MAX(CONVERT(bigint,phien_ban)),0)
             FROM shcn.shcn_danh_sach_phan_cong_khoa WITH(UPDLOCK,HOLDLOCK)
             WHERE ma_khoa=? AND nam_hoc=?
             """,Long.class,khoa,namHoc);
-        if(last==null || last>=Integer.MAX_VALUE)throw new XungDot("SHCN_HET_MIEN_PHIEN_BAN");
-        return Math.toIntExact(last+1);
+        return Objects.requireNonNull(last);
     }
 
     public int phienBanLonNhat(String khoa,String namHoc){
-        transaction();return Objects.requireNonNull(jdbc.queryForObject("SELECT COALESCE(MAX(phien_ban),0) FROM shcn.shcn_danh_sach_phan_cong_khoa WHERE ma_khoa=? AND nam_hoc=?",Integer.class,khoa,namHoc));
+        transaction();
+        return Objects.requireNonNull(namHoc==null
+                ?jdbc.queryForObject("SELECT COALESCE(MAX(phien_ban),0) FROM shcn.shcn_danh_sach_phan_cong_khoa WHERE ma_khoa=?",Integer.class,khoa)
+                :jdbc.queryForObject("SELECT COALESCE(MAX(phien_ban),0) FROM shcn.shcn_danh_sach_phan_cong_khoa WHERE ma_khoa=? AND nam_hoc=?",Integer.class,khoa,namHoc));
     }
-    /** Keep the aggregate as a tombstone: version allocation must never reuse deleted versions. */
+    public boolean coBanNhap(String khoa,String namHoc) {
+        transaction();
+        String sql="SELECT COUNT(*) FROM shcn.shcn_danh_sach_phan_cong_khoa WHERE ma_khoa=? AND trang_thai='NHAP'";
+        Integer count=namHoc==null?jdbc.queryForObject(sql,Integer.class,khoa):jdbc.queryForObject(sql+" AND nam_hoc=?",Integer.class,khoa,namHoc);
+        return count!=null&&count>0;
+    }
+    /** Hard-delete only a locked draft. Child triggers rotate its token, so read the post-delete token. */
     public void xoaNhap(long id,byte[] expected){
         transaction();var root=khoaDanhSach(id).orElseThrow(()->new XungDot("NOT_FOUND"));
-        if("DA_HUY".equals(root.getTrangThai()))throw new XungDot("NOT_FOUND");
         if(!Arrays.equals(expected,root.getPhienBanGhi()))throw new XungDot("VERSION_CONFLICT");
         if(!"NHAP".equals(root.getTrangThai()))throw new XungDot("SHCN_KHONG_CON_LA_NHAP");
-        int changed=jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_HUY',ly_do_huy=N'Xóa bản nháp',ngay_cap_nhat=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00') WHERE id=? AND phien_ban_ghi=? AND trang_thai='NHAP'",id,expected);
+        jdbc.update("DELETE FROM shcn.shcn_phan_cong_gvcn_khoa WHERE ma_danh_sach_khoa=?",id);
+        byte[] afterChildren=jdbc.queryForObject("SELECT phien_ban_ghi FROM shcn.shcn_danh_sach_phan_cong_khoa WHERE id=?",byte[].class,id);
+        int changed=jdbc.update("DELETE FROM shcn.shcn_danh_sach_phan_cong_khoa WHERE id=? AND phien_ban_ghi=? AND trang_thai='NHAP'",id,afterChildren);
         if(changed!=1)throw new XungDot("VERSION_CONFLICT");em.clear();
     }
     /** Full draft replacement: keep retained line IDs. Does not perform Foundation writes or activate a version. */
-    public DanhSachPhanCongKhoa luuNhap(long id,byte[] expected,OffsetDateTime tu,OffsetDateTime den,
-            String lyDo,List<DongNhap> cacDong){
+    public DanhSachPhanCongKhoa luuNhap(long id,byte[] expected,String lyDo,List<DongNhap> cacDong){
         transaction();
         if(expected==null || expected.length!=8)throw new IllegalArgumentException("Eight-byte expectedVersion required");
-        if(tu==null || den!=null && !den.toInstant().isAfter(tu.toInstant()))throw new IllegalArgumentException("Invalid effective interval");
         Objects.requireNonNull(cacDong,"Complete draft lines required");
         var selected=new LinkedHashMap<String,DongNhap>();
         for(var row:cacDong){
@@ -118,10 +148,10 @@ public class PhanCongKhoaRepository {
         if(!Arrays.equals(expected,(byte[])roots.getFirst()[0]))throw new XungDot("VERSION_CONFLICT");
         if(!"NHAP".equals(roots.getFirst()[1]))throw new XungDot("SHCN_KHONG_CON_LA_NHAP");
         int changed=jdbc.update("""
-            UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET hieu_luc_tu=?,hieu_luc_den=?,ly_do_dieu_chinh=?,
+            UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET ly_do_dieu_chinh=?,
               ngay_cap_nhat=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00')
             WHERE id=? AND phien_ban_ghi=? AND trang_thai='NHAP'
-            """,tu,den,lyDo,id,expected);
+            """,lyDo,id,expected);
         if(changed!=1)throw new XungDot("VERSION_CONFLICT");
         // Native CAS/child triggers change aggregate state. Never return a cached root/token.
         em.clear();
@@ -138,5 +168,31 @@ public class PhanCongKhoaRepository {
         }
         em.flush();em.clear();
         return timDanhSach(id).orElseThrow(()->new XungDot("NOT_FOUND"));
+    }
+
+    /** Caller holds aggregate draft (including absent range) -> faculty/year range -> current root. */
+    public void chotGui(long id,byte[] expected,OffsetDateTime now,Long aggregate) {
+        transaction();
+        var root=khoaDanhSach(id).orElseThrow(()->new XungDot("NOT_FOUND"));
+        if(!Arrays.equals(expected,root.getPhienBanGhi()))throw new XungDot("VERSION_CONFLICT");
+        if(!"NHAP".equals(root.getTrangThai()))throw new XungDot("SHCN_KHONG_CON_LA_NHAP");
+        jdbc.update("""
+                UPDATE shcn.shcn_danh_sach_phan_cong_khoa
+                SET trang_thai='DA_THAY_THE',hieu_luc_den=?,ngay_cap_nhat=?
+                WHERE ma_khoa=? AND nam_hoc=? AND trang_thai='DA_GUI_CHUYEN_VIEN'
+                """,now,now,root.getMaKhoa(),root.getNamHoc());
+        int changed=jdbc.update("""
+                UPDATE shcn.shcn_danh_sach_phan_cong_khoa
+                SET trang_thai='DA_GUI_CHUYEN_VIEN',ngay_gui_chuyen_vien=?,hieu_luc_tu=?,hieu_luc_den=NULL,ngay_cap_nhat=?
+                WHERE id=? AND phien_ban_ghi=? AND trang_thai='NHAP'
+                """,now,now,now,id,expected);
+        if(changed!=1)throw new XungDot("VERSION_CONFLICT");
+        if(aggregate!=null) {
+            Integer writable=jdbc.queryForObject("SELECT COUNT(*) FROM shcn.shcn_danh_sach_phan_cong_tong_hop WHERE id=? AND nam_hoc=? AND trang_thai='NHAP'",Integer.class,aggregate,root.getNamHoc());
+            if(writable==null||writable!=1)throw new XungDot("VERSION_CONFLICT");
+            int updated=jdbc.update("UPDATE shcn.shcn_tong_hop_nguon_khoa SET ma_danh_sach_khoa=? WHERE ma_danh_sach_tong_hop=? AND ma_khoa=?",id,aggregate,root.getMaKhoa());
+            if(updated==0)jdbc.update("INSERT shcn.shcn_tong_hop_nguon_khoa(ma_danh_sach_tong_hop,ma_danh_sach_khoa,ma_khoa) VALUES(?,?,?)",aggregate,id,root.getMaKhoa());
+        }
+        em.clear();
     }
 }

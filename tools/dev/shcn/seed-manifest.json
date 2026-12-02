@@ -1,54 +1,62 @@
 {
-    "schemaVersion":  1,
-    "packageId":  "ctsv.shcn.dev",
-    "version":  "1.2.0",
-    "sourceCode":  "DEV-SIS-SYNC",
-    "fixtureCodes":  {
-                         "FacultyA":  "DEV-SHCN-KHOA-A",
-                         "FacultyB":  "DEV-SHCN-KHOA-B",
-                         "ProgramA":  "DEV-SHCN-CT-A",
-                         "ProgramB":  "DEV-SHCN-CT-B",
-                         "ClassA1":  "DEV-SHCN-LOP-A1",
-                         "ClassA2":  "DEV-SHCN-LOP-A2",
-                         "ClassB":  "DEV-SHCN-LOP-B",
-                         "StaffGV":  "DEV-SHCN-GV-001",
-                         "StaffHead":  "DEV-SHCN-TK-001",
-                         "StaffOther":  "DEV-SHCN-GV-B"
-                     },
-    "phase1":  {
-                   "semesterCode":  "9901",
-                   "academicYear":  "2098-2099",
-                   "fixtureCodes":  {
-                                        "StaffSpecialist":  "DEV-SHCN-CV-001",
-                                        "StaffDeputy":  "DEV-SHCN-PP-001",
-                                        "StaffBgh":  "DEV-SHCN-BGH-001",
-                                        "Cohort":  "DEV-SHCN-KHOA-2098",
-                                        "Semester":  "DEV-SHCN-HK-9901",
-                                        "RlClassA":  "DEV-SHCN-RL-A",
-                                        "RlClassB":  "DEV-SHCN-RL-B",
-                                        "StudentA":  "DEV-SHCN-SV-A",
-                                        "StudentB":  "DEV-SHCN-SV-B",
-                                        "LateStudentA":  "DEV-SHCN-SV-RL-A",
-                                        "LateStudentB":  "DEV-SHCN-SV-RL-B"
-                                    }
-               },
-    "files":  {
-                  "Seed.Package.ps1":  "D6BF2CCDDC6E8BDA0A55C9C11B9B96CEFCF40DB85CBB8754836DF4500062BE10",
-                  "dev-shcn.ps1":  "0105855A5511ACD3605BA12DFDB6E4A3EAEF12A5197FC027E953BCF0BCEA2254",
-                  "shcn.policy.json":  "BB6989779C53278C09B046BE5E2C8E860558D5B2B98DC4507AF3CFC48450D5C9",
-                  "RBAC_INSPECT.sql":  "536479F1336266A59DE6B496BEC269CDD4BE382021A6BAF9E7B6CC532F9EC50F",
-                  "Phase1.Package.ps1":  "0FA0B2928528F1E04F68405B8DC2EB9FC257F86FCA9F4FAE2BC9DA0A93E3AFC8",
-                  "Import-ShcnLopHocPhan.ps1":  "2602118386955B63E1CD56DEA01E081CF86BD8CC21A33BC0C75E15F5354C9F19"
-              },
-    "requiredCtsvMigration":  "70",
-    "upgradesFrom":  [
-                         {
-                             "version":  "1.0.0",
-                             "manifestSHA256":  "3F86E56BDCE0F0A398C5E5A3A4FFE7F6B5208F707DC9C3A1488B63F38A584649"
-                         },
-                         {
-                             "version":  "1.1.0",
-                             "manifestSHA256":  "58B0CE0E8584A73E35123A7FAC40D2BDEB0D923F71CA59B48EB0B50AF528F623"
-                         }
-                     ]
+  "schemaVersion": 1,
+  "packageId": "ctsv.shcn.dev",
+  "version": "1.4.0",
+  "sourceCode": "DEV-SIS-SYNC",
+  "fixtureCodes": {
+    "FacultyA": "DEV-SHCN-KHOA-A",
+    "FacultyB": "DEV-SHCN-KHOA-B",
+    "ProgramA": "DEV-SHCN-CT-A",
+    "ProgramB": "DEV-SHCN-CT-B",
+    "ClassA1": "DEV-SHCN-LOP-A1",
+    "ClassA2": "DEV-SHCN-LOP-A2",
+    "ClassB": "DEV-SHCN-LOP-B",
+    "StaffGV": "DEV-SHCN-GV-001",
+    "StaffHead": "DEV-SHCN-TK-001",
+    "StaffOther": "DEV-SHCN-GV-B"
+  },
+  "phase1": {
+    "semesterCode": "9901",
+    "academicYear": "2098-2099",
+    "fixtureCodes": {
+      "StaffSpecialist": "DEV-SHCN-CV-001",
+      "StaffDeputy": "DEV-SHCN-PP-001",
+      "StaffBgh": "DEV-SHCN-BGH-001",
+      "Cohort": "DEV-SHCN-KHOA-2098",
+      "Semester": "DEV-SHCN-HK-9901",
+      "RlClassA": "DEV-SHCN-RL-A",
+      "RlClassB": "DEV-SHCN-RL-B",
+      "StudentA": "DEV-SHCN-SV-A",
+      "StudentB": "DEV-SHCN-SV-B",
+      "LateStudentA": "DEV-SHCN-SV-RL-A",
+      "LateStudentB": "DEV-SHCN-SV-RL-B"
+    }
+  },
+  "files": {
+    "Seed.Package.ps1": "2EE9300A6BD6287D7869D32ACA2CD790E28CD26FE2821B9454E43C4A9BA151C2",
+    "dev-shcn.ps1": "B92D2A9978065353BC78FE98074688022CE18D70BE188AC5E34E94221EAD85FE",
+    "shcn.policy.json": "BB6989779C53278C09B046BE5E2C8E860558D5B2B98DC4507AF3CFC48450D5C9",
+    "RBAC_INSPECT.sql": "536479F1336266A59DE6B496BEC269CDD4BE382021A6BAF9E7B6CC532F9EC50F",
+    "Phase1.Package.ps1": "2A21385FA2CEF79329E50D0920935BE189B5AFD9589F44278E0BB3F95ACBEB14",
+    "Import-ShcnLopHocPhan.ps1": "2602118386955B63E1CD56DEA01E081CF86BD8CC21A33BC0C75E15F5354C9F19"
+  },
+  "requiredCtsvMigration": "71",
+  "upgradesFrom": [
+    {
+      "version": "1.0.0",
+      "manifestSHA256": "3F86E56BDCE0F0A398C5E5A3A4FFE7F6B5208F707DC9C3A1488B63F38A584649"
+    },
+    {
+      "version": "1.1.0",
+      "manifestSHA256": "58B0CE0E8584A73E35123A7FAC40D2BDEB0D923F71CA59B48EB0B50AF528F623"
+    },
+    {
+      "version": "1.2.0",
+      "manifestSHA256": "765274A6BA115D70DA3192B4383EE4402974FFEDDD51D8F7DBE5E616F88285BB"
+    },
+    {
+      "version": "1.3.0",
+      "manifestSHA256": "8B2C79E30A540567BC0906D3A98F29171DD879E6DA27196C18F1432874F2BB50"
+    }
+  ]
 }

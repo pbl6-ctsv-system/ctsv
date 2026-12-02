@@ -6,8 +6,8 @@ $taskPassed=0
 function Check([bool]$Condition,[string]$Message){if(-not $Condition){throw $Message};$script:taskPassed++}
 function Must-Reject([scriptblock]$Action,[string]$Message){$rejected=$false;try{[void](&$Action)}catch{$rejected=$true};Check $rejected $Message}
 $package=Read-ShcnSeedPackage $PSScriptRoot
-Check ($package.Manifest.version -ceq '1.2.0') 'Expected Phase 1 seed version'
-Check ($package.Manifest.requiredCtsvMigration -ceq '70') 'Owner reserved V70 for SHCN-P0-02'
+Check ($package.Manifest.version -ceq '1.4.0') 'Expected Phase 1 seed version'
+Check ($package.Manifest.requiredCtsvMigration -ceq '71') 'Owner reserved V71 for SHCN-TK-01'
 $policy=New-ShcnDevSettings $package
 Check ($policy['ctsv.shcn.phan-cong-khoa.staff-code-column'] -ceq 'MA_CB') 'Pinned MaHS mapping'
 Check (-not $policy.ContainsKey('ctsv.shcn.phan-cong-khoa.prepare-role-codes')) 'Configuration cannot grant prepare'
@@ -44,6 +44,12 @@ $legacy=@{PackageId=$package.Manifest.packageId;Version='1.0.0';ManifestSHA256='
 Check (Assert-ShcnUpgradeRecord $package $legacy) 'Reviewed legacy v1.0.0 accepted by explicit upgrade'
 $prior=@{PackageId=$package.Manifest.packageId;Version='1.1.0';ManifestSHA256='58B0CE0E8584A73E35123A7FAC40D2BDEB0D923F71CA59B48EB0B50AF528F623';SourceCode=$package.Manifest.sourceCode}
 Check (Assert-ShcnUpgradeRecord $package $prior) 'Reviewed v1.1.0 accepted only by explicit upgrade'
+$previousPhase1=@{PackageId=$package.Manifest.packageId;Version='1.2.0';ManifestSHA256='765274A6BA115D70DA3192B4383EE4402974FFEDDD51D8F7DBE5E616F88285BB';SourceCode=$package.Manifest.sourceCode}
+Check (Assert-ShcnUpgradeRecord $package $previousPhase1) 'Reviewed v1.2.0 accepted only by explicit upgrade'
+Must-Reject {Assert-ShcnSeedRecord $package $previousPhase1} 'Ordinary commands cannot silently adopt v1.2.0'
+$previousFacultyV2=@{PackageId=$package.Manifest.packageId;Version='1.3.0';ManifestSHA256='8B2C79E30A540567BC0906D3A98F29171DD879E6DA27196C18F1432874F2BB50';SourceCode=$package.Manifest.sourceCode}
+Check (Assert-ShcnUpgradeRecord $package $previousFacultyV2) 'Reviewed v1.3.0 accepted only by explicit upgrade'
+Must-Reject {Assert-ShcnSeedRecord $package $previousFacultyV2} 'Ordinary commands cannot silently adopt v1.3.0'
 Must-Reject {Assert-ShcnSeedRecord $package $prior} 'Normal commands cannot silently adopt an older package'
 Must-Reject {Assert-ShcnSeedRecord $package $legacy} 'Normal seed/start cannot silently upgrade'
 $wrongLegacy=$legacy.Clone();$wrongLegacy.ManifestSHA256='wrong'
@@ -54,6 +60,10 @@ foreach($name in @('dev-shcn.ps1','Seed.Package.ps1','Phase1.Package.ps1','Impor
  Check ($errors.Count -eq 0) "PowerShell syntax: $name"
 }
 $scriptText=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'dev-shcn.ps1') -Raw
+foreach($name in @('dev-shcn.ps1','Phase1.Package.ps1')){
+ $seedText=Get-Content -LiteralPath (Join-Path $PSScriptRoot $name) -Raw
+ Check (-not $seedText.Contains('la_giang_vien')) "SHCN seed must not depend on the retired lecturer flag: $name"
+}
 Check (-not $scriptText.Contains('G:\26-27')) 'No author machine drive/path'
 Check (-not $scriptText.Contains('Miu Miu')) 'No author username'
 & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -File (Join-Path $PSScriptRoot 'dev-shcn.ps1') check-package -ProjectRoot (Join-Path ([IO.Path]::GetTempPath()) 'shcn-no-dev-project-needed')

@@ -51,20 +51,26 @@ class PhanCongKhoaDeleteHttpIT {
  static class Application {}
 
  com.fasterxml.jackson.databind.node.ObjectNode request(com.fasterxml.jackson.databind.JsonNode root){return json.createObjectNode().put("expectedVersion",root.path("version").asText());}
- @Test void draftDeleteSuccessKeepsHistoryAndMonotonicVersions()throws Exception{
+ @Test void draftDeleteRemovesBothTablesAndAllowsRecreation()throws Exception{
   var created=draft();var root=saved(created,line(f.lopA1,f.gvA,null));String id=root.path("id").asText();
   assertThat(call("DELETE","/phan-cong/"+id,f.a,request(root)).status()).isEqualTo(204);
   error(call("GET","/phan-cong/"+id,f.a,null),404,"NOT_FOUND");
-  assertThat(jdbc.queryForObject("SELECT trang_thai FROM shcn.shcn_danh_sach_phan_cong_khoa WHERE id=?",String.class,Long.valueOf(id))).isEqualTo("DA_HUY");
-  assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM shcn.shcn_phan_cong_gvcn_khoa WHERE ma_danh_sach_khoa=?",Integer.class,Long.valueOf(id))).isEqualTo(1);
-  var list=call("GET","/phan-cong?maKhoa="+f.khoaA+"&namHoc="+root.path("namHoc").asText(),f.a,null);assertThat(list.status()).isEqualTo(200);assertThat(list.body().path("totalElements").asInt()).isZero();assertThat(list.body().path("phienBanLonNhat").asInt()).isEqualTo(1);
-  var next=create(f.a,createBody(f.khoaA,root.path("namHoc").asText()).put("phienBanDuKien",2));assertThat(next.path("phienBan").asInt()).isEqualTo(2);
+  assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM shcn.shcn_danh_sach_phan_cong_khoa WHERE id=?",Integer.class,Long.valueOf(id))).isZero();
+  assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM shcn.shcn_phan_cong_gvcn_khoa WHERE ma_danh_sach_khoa=?",Integer.class,Long.valueOf(id))).isZero();
+  var list=call("GET","/phan-cong?maKhoa="+f.khoaA+"&namHoc="+root.path("namHoc").asText(),f.a,null);assertThat(list.status()).isEqualTo(200);assertThat(list.body().path("totalElements").asInt()).isZero();assertThat(list.body().path("phienBanLonNhat").asInt()).isZero();
+  var next=create(f.a,createBody(f.khoaA,root.path("namHoc").asText()));assertThat(next.path("phienBan").asInt()).isEqualTo(1);
   assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nhat_ky_thao_tac WHERE hanh_dong='SHCN_KHOA_DELETE_DRAFT' AND doi_tuong_id=?",Integer.class,id)).isEqualTo(1);
  }
  @Test void draftDeleteChecksCapabilityScopeAndAuthentication()throws Exception{var root=draft();String path="/phan-cong/"+root.path("id").asText();error(call("DELETE",path,f.reader,request(root)),403,"FORBIDDEN");error(call("DELETE",path,f.b,request(root)),404,"NOT_FOUND");error(call("DELETE",path,null,request(root)),401,"UNAUTHENTICATED");assertThat(call("GET",path,f.a,null).status()).isEqualTo(200);}
  @Test void draftDeleteRejectsStaleToken()throws Exception{var root=draft();saved(root,line(f.lopA1,f.gvA,null));error(call("DELETE","/phan-cong/"+root.path("id").asText(),f.a,request(root)),409,"VERSION_CONFLICT");}
- @Test void draftDeleteRejectsClosedRoot()throws Exception{var root=draft();jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_KY' WHERE id=?",root.path("id").asLong());var fresh=call("GET","/phan-cong/"+root.path("id").asText(),f.a,null).body();error(call("DELETE","/phan-cong/"+root.path("id").asText(),f.a,request(fresh)),409,"SHCN_KHONG_CON_LA_NHAP");}
+ @Test void draftDeleteRejectsClosedRoot()throws Exception{var root=draft();jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_GUI_CHUYEN_VIEN',ngay_gui_chuyen_vien=hieu_luc_tu WHERE id=?",root.path("id").asLong());var fresh=call("GET","/phan-cong/"+root.path("id").asText(),f.a,null).body();error(call("DELETE","/phan-cong/"+root.path("id").asText(),f.a,request(fresh)),409,"SHCN_KHONG_CON_LA_NHAP");}
  @Test void draftDeleteRejectsInvalidBody()throws Exception{var root=draft();String path="/phan-cong/"+root.path("id").asText();error(call("DELETE",path,f.a,request(root).put("maKhoa",f.khoaB)),400,"VALIDATION_ERROR");error(call("DELETE",path,f.a,request(root).put("expectedVersion","wrong")),400,"VALIDATION_ERROR");}
  @Test void draftDeleteAuditFailureRollsBack()throws Exception{var root=draft();String path="/phan-cong/"+root.path("id").asText();FAIL_AUDIT.set(true);try{error(call("DELETE",path,f.a,request(root)),500,"INTERNAL_ERROR");}finally{FAIL_AUDIT.set(false);}assertThat(call("GET",path,f.a,null).body().path("trangThai").asText()).isEqualTo("NHAP");}
  @Test void draftDeleteRepeatedRequestCannotAffectAnotherRecord()throws Exception{var root=draft();String path="/phan-cong/"+root.path("id").asText();assertThat(call("DELETE",path,f.a,request(root)).status()).isEqualTo(204);error(call("DELETE",path,f.a,request(root)),404,"NOT_FOUND");}
+
+ @Test void deletingInheritedDraftPreservesItsSource()throws Exception{
+  var source=h.submitted(h.complete(draft()));var copy=create(f.a,createBody(f.khoaA,f.year()).put("maDanhSachTruoc",source.path("id").asText()));
+  assertThat(call("DELETE","/phan-cong/"+copy.path("id").asText(),f.a,request(copy)).status()).isEqualTo(204);
+  assertThat(h.detail(source)).isEqualTo(source);
+ }
 }

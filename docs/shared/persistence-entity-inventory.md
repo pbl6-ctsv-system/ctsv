@@ -1,5 +1,17 @@
 # Entity – bảng – FK – module
 
+## SHCN-TK-01 — phân công Khoa v2, V71
+
+`V71__shcn_faculty_assignment_v2.sql` thay đổi riêng hai bảng phân công Khoa và bỏ `shcn_lien_ket_van_ban_khoa`. `DanhSachPhanCongKhoa` bỏ hai scalar `maHoSoTaiLieu`, `lyDoHuy`; association `danhSachTruoc` vẫn LAZY/read-only, FK ghi `ma_danh_sach_truoc` đơn trỏ `id`. Service kiểm cùng Khoa và nguồn đã gửi/thay thế; không cascade delete. `PhanCongGvcnKhoa` giữ mapping, FK cha và unique lớp. Root rowversion vẫn `byte[]` chỉ đọc, không `@Version`.
+
+Ba trạng thái root: `NHAP`, `DA_GUI_CHUYEN_VIEN`, `DA_THAY_THE`. Hai filtered unique index bảo đảm tối đa một nháp và một bản hiện hành/Khoa/năm. Migration dừng khi còn trạng thái/dữ liệu gửi không hợp lệ, nháp/bản hiện hành trùng hoặc liên kết tài liệu cũ còn dữ liệu; không tự dọn. Giữ V1–V70 và DDL/index `dbo.*` bất biến.
+
+Xóa nháp trong transaction: khóa root, kiểm token, xóa con, đọc lại token do child trigger xoay, xóa cha CAS, audit append-only. Chốt gửi khóa theo thứ tự bản tổng hợp nháp/gap cùng năm → range Khoa/năm → root; thay thế bản hiện hành cùng năm, chốt root và upsert `TongHopNguonKhoa` khi có tổng hợp nháp. Flush trước native SQL, clear sau CAS/trigger; audit cùng JPA/JDBC transaction. Foundation/Auth chỉ đọc qua adapter SHCN; không Entity/Repository xuyên module.
+
+`PhanCongKhoaPersistenceIT`, `PhanCongKhoaDeleteIT`, `PhanCongKhoaWorkflowHttpIT`, `PhanCongKhoaDeleteHttpIT` dùng guard mới `ShcnTk01Database`: DB riêng `ctsv_shcn_tk01_test_20261203`, opt-in `-Dshcn.tk01.test.enabled=true`, `P00_SQL_PORT`, instance `DEV2022`, owner là Windows login hiện hành, compat 160, collation `Vietnamese_100_CI_AS_SC`, extended property `shcn_tk01_owner=SHCN-TK-01`. Owner phải áp dụng V71 riêng; các IT này chỉ validate history/schema rồi ghi fixture synthetic, không migrate/create/clean/reset hoặc dùng DEV. Boot HTTP suite validate Entity toàn CTSV. Trong lượt triển khai này không chạy SQL/HTTP IT hoặc Flyway; không coi kiểm metadata offline là Hibernate schema validation thực tế.
+
+Kiểm chứng offline (cwd `ctsv`, Java 21.0.8, Maven 3.9.16 cache): `mvn.cmd -o clean test "-Dtest=pbl6.ctsv.shcn.**.*Test"` ban đầu 262 ca PASS; sau bổ sung contract/edge cases, `mvn.cmd -o test "-Dtest=pbl6.ctsv.shcn.**.*Test"` chạy 267 ca và phát hiện đúng một ví dụ DELETE sai trong OpenAPI. Đã sửa ví dụ; chạy lại `mvn.cmd -o test "-Dtest=PhanCongKhoaContractTest,PhanCongKhoaControllerTest"`: 15 ca PASS. Tổng các XML mới nhất trong `target/surefire-reports`: 26 suite, 267 ca, 0 fail/error/skip (kết hợp lượt đầy đủ và lượt kiểm lại); log `target/shcn-tk01-unit.log`, `target/shcn-tk01-contract.log`. Toàn bộ main/test source, gồm IT mới, biên dịch được. V71 qua Microsoft ScriptDom TSql160Parser với 0 lỗi; `git diff --check` sạch. Không chạy lại bộ test các module ngoài SHCN; lỗi baseline Học bổng/MGHP ở mục P0-01 không được sửa/miễn trong task này. Flyway migrate, Hibernate schema validation SQL Server và HTTP/DEV thật: **NOT VERIFIED**, chưa đánh dấu toàn bộ DoD SQL/HTTP đã đạt.
+
 ## SHCN-P0-01 — 4 bảng mới Pha 1, 02/12/2026
 
 Migration mới `V68__shcn_phase1_new_tables.sql` chỉ thêm 4 bảng trong schema `shcn`; không sửa V1–V67 hoặc DDL `dbo.*`. Những Entity SHCN cũ tiếp tục ánh xạ schema hiện hành; refactor bảng cũ thuộc V70/V71 và task sau.

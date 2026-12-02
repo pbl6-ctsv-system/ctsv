@@ -1,4 +1,4 @@
-package pbl6.ctsv.shcn.phancongkhoa.signing;
+package pbl6.ctsv.shcn.shared.signing;
 
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;

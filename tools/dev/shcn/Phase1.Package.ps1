@@ -103,7 +103,7 @@ function Ensure-ShcnPhase1Catalog($c,$sisDb,$sis,$base) {
         foreach ($key in @('StaffSpecialist','StaffDeputy','StaffBgh')) {
             Assert-OwnedRow $sisDb 'HoSoCanBo' 'ID' $sisPhase1[$key] 'MaHS' $codes[$key]
             Reject-Unowned $c 'can_bo' 'ma_cb' $codes[$key]
-            $owned[$key] = Insert $c 'INSERT dbo.can_bo(ma_cb,ho_ten,la_giang_vien,he_thong_nguon_id,can_bo_ben_ngoai_id,don_vi_nguon_id) VALUES(@p0,@p1,1,@p2,@p3,@p4)' @(
+            $owned[$key] = Insert $c 'INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id,can_bo_ben_ngoai_id,don_vi_nguon_id) VALUES(@p0,@p1,@p2,@p3,@p4)' @(
                 $codes[$key],"SYNTHETIC DEV - SHCN $key",$base.Source,[string]$sisPhase1[$key],[string]$sis.FacultyA)
         }
         foreach ($suffix in @('A','B')) {
