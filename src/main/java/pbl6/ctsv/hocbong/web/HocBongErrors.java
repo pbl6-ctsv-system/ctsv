@@ -96,7 +96,7 @@ public class HocBongErrors {
         }
         String constraint = message.toLowerCase(Locale.ROOT);
         if(constraint.contains("uq_kkht_rule_bootstrap"))return "RULE_ROOT_ALREADY_EXISTS";
-        if (constraint.contains("uq_kkht_dot_xet_hoc_ky_so_dot")) {
+        if (constraint.contains("uq_kkht_dot_xet_hoc_ky_so_dot") || constraint.contains("uq_kkht_round_foundation_number")) {
             return "ROUND_EXISTS";
         }
         if (constraint.contains("uq_hb_anh_xa_ky_nguon_context")

@@ -59,6 +59,7 @@ public class DauVaoDotXetService {
             if(!java.security.MessageDigest.isEqual(prior.get().getBamLenhTao(),hash))throw new HocBongFailure(409,"IDEMPOTENCY_KEY_REUSED");
             return new DotXetDtos.Created(truyVanDotXet.detail(prior.get().getId()),true);
         }
+        if(repo.coDotFoundation(c.hocKyNguonId()))throw new HocBongFailure(409,"CONTRACT_UPGRADE_REQUIRED");
         var term=hocKy.yeuCauHocKyKhaDung(c.hocKyNguonId());
         var hocKy=hocKyRepo.hocKyTheoNienKy(term.academicYear(),term.semesterOrder()).orElse(null);
         int number=hocKy==null?1:soTiepTheo(hocKy.getId());

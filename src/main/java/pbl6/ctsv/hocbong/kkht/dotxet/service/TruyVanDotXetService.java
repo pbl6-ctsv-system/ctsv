@@ -24,6 +24,7 @@ public class TruyVanDotXetService {
     public DotXetDtos.View detail(long id) {
         byte[] version=repo.khoaDotXet(id);
         var row=repo.dotXet(id);
+        if(row.getHocKyFoundationId()!=null)throw new HocBongFailure(409,"CONTRACT_UPGRADE_REQUIRED");
         var body=DotXetMapper.detail(row,hocKyRepo.hocKy(row.getHocKyId()),hocKyRepo.anhXa(row.getSourceMappingId()));
         return new DotXetDtos.View(body,DotXetMapper.tag(id,version,body,json));
     }
