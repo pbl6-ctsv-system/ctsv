@@ -1,0 +1,86 @@
+import {useEffect,useRef,useState} from 'react';
+import type {AuthClient} from '../../../shared/types/api';
+import {ApiError} from '../../../shared/auth/auth-client.mjs';
+import {Button} from '../../../shared/ui/Button';
+import {Alert} from '../../../shared/ui/Alert';
+import type {GroupedRound} from '../types/grouped-round';
+import type {FundList,FundPreview,FundVersion,FundHistory,GroupFund} from '../types/fund';
+import type {Observation} from '../types/preparation';
+import {listFunds,previewFund,confirmFund,listFundVersions,readFundVersion} from '../api/funds';
+import {groupKey} from '../api/group-contract.mjs';
+import {exactDecimal} from '../api/data-presentation.mjs';
+import {groupLabel} from './GroupScopePicker';
+import styles from './GroupFunds.module.css';
+type Props={client:AuthClient;round:GroupedRound;etag:string;onReload:()=>void;onForbidden:()=>void;onBusy:(busy:boolean)=>void;onObserve?:(state:Observation<FundList>)=>void};
+type Phase='idle'|'reading'|'saving'|'unknown'|'blocked';
+const money=(value:string|null)=>value===null?'Chưa có dữ liệu':exactDecimal(value)+' VND';
+const instant=(value:string)=>new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'short'}).format(new Date(value));
+function message(e:unknown){
+ if(e instanceof ApiError){const messages:Record<string,string>={FUND_BALANCE_MISSING:'Chưa có số dư đầu kỳ tại nguồn. Cần chủ dữ liệu bổ sung rồi đọc lại quỹ; chuyên viên không nhập số dư tại đây.',FUND_SOURCE_INVALID:'Học phí hoặc thông tin sinh viên tại kỳ xét còn thiếu, trùng hoặc chưa hợp lệ. Cần kiểm tra tại nguồn rồi xem trước lại quỹ.',FUND_SOURCE_CHANGED:'Dữ liệu tính quỹ đã thay đổi. Hãy xem trước lại và đối chiếu số tiền trước khi xác nhận.',FUND_AMOUNT_OUT_OF_RANGE:'Số tiền vượt giới hạn xử lý. Cần đối chiếu dữ liệu nguồn; hệ thống không tự làm tròn.',VERSION_CONFLICT:'Đợt hoặc quỹ đã thay đổi. Hãy đọc lại chi tiết để đối chiếu rồi xem trước quỹ lại.',PRECONDITION_REQUIRED:'Thiếu dấu phiên hiện hành. Hãy đọc lại chi tiết rồi xem trước quỹ lại.',SCOPE_SOURCE_CHANGED:'Danh mục nhóm đã thay đổi so với phạm vi lưu. Hãy đọc lại chi tiết và kiểm tra phạm vi.',ROUND_NOT_EDITABLE:'Đợt không còn cho phép cập nhật quỹ. Hãy đọc lại chi tiết; các phiên đã lưu vẫn được giữ.',DEPENDENCY_UNAVAILABLE:'Chưa đọc được dữ liệu quỹ. Vui lòng thử lại sau.',FORBIDDEN:'Bạn không có quyền sử dụng quỹ Học bổng.',NOT_FOUND:'Không tìm thấy quỹ hoặc phiên đã chọn. Hãy đọc lại quỹ để đối chiếu.'};return messages[e.code]??'Chưa thể hoàn tất thao tác quỹ. Hãy đọc lại dữ liệu và thử lại.';}
+ return e instanceof Error?e.message:'Chưa thể đọc dữ liệu quỹ. Vui lòng thử lại.';
+}
+function Values({value}:{value:Pick<FundVersion,'studentCount'|'totalTuition'|'openingBalance'|'generatedFund'|'budget'>}){return <dl className={styles.facts}>
+ <div><dt>Sinh viên trong nhóm</dt><dd>{value.studentCount}</dd></div><div><dt>Tổng học phí đã nộp</dt><dd>{money(value.totalTuition)}</dd></div>
+ <div><dt>Số dư đầu kỳ đã dùng</dt><dd>{money(value.openingBalance)}</dd></div><div><dt>Quỹ phát sinh (8%)</dt><dd>{money(value.generatedFund)}</dd></div><div><dt>Ngân sách của nhóm</dt><dd className={styles.budget}>{money(value.budget)}</dd></div>
+ </dl>;}
+export function GroupFunds({client,round,etag,onReload,onForbidden,onBusy,onObserve}:Props){
+ const [started,setStarted]=useState(false),[meta,setMeta]=useState<FundList|null>(null),[phase,setPhase]=useState<Phase>('idle'),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [contextBlocked,setContextBlocked]=useState(false);
+ const [selected,setSelected]=useState<string|null>(null),[quote,setQuote]=useState<FundPreview|null>(null),[history,setHistory]=useState<FundHistory|null>(null),[version,setVersion]=useState<FundVersion|null>(null);
+ const alive=useRef(true),pending=useRef(false),abort=useRef<AbortController|null>(null),result=useRef<HTMLHeadingElement>(null),versionHeading=useRef<HTMLHeadingElement>(null),callbacks=useRef({onBusy,onForbidden,onObserve});callbacks.current={onBusy,onForbidden,onObserve};
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;abort.current?.abort();callbacks.current.onBusy(false);};},[]);
+ useEffect(()=>{callbacks.current.onBusy(phase==='reading'||phase==='saving'||phase==='unknown');},[phase]);
+ useEffect(()=>{if(version)versionHeading.current?.focus();},[version]);
+ useEffect(()=>{const status=contextBlocked?'blocked':phase==='reading'||phase==='saving'?'loading':phase==='unknown'?'unknown':phase==='blocked'?'blocked':error?'error':meta?'current':'not-read';callbacks.current.onObserve?.({status,value:status==='current'?meta:null});},[meta,phase,error,contextBlocked]);
+ const busy=phase==='reading'||phase==='saving',active=meta?.groups.find(g=>groupKey(g.group)===selected),editable=round.status==='draft'&&round.semester.selectable;
+ function begin(write=false){if(pending.current)return null;pending.current=true;abort.current?.abort();const controller=new AbortController();abort.current=controller;setError('');setNotice('');setPhase(write?'saving':'reading');callbacks.current.onBusy(true);return controller;}
+ function finish(){pending.current=false;if(alive.current)callbacks.current.onBusy(false);}
+ function failure(e:unknown,write=false){if(!alive.current)return;if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();
+  const blocked=e instanceof ApiError&&([412,428].includes(e.status)||['SCOPE_SOURCE_CHANGED','ROUND_NOT_EDITABLE'].includes(e.code));
+  if(blocked)setContextBlocked(true);
+  const unknown=write&&(!(e instanceof ApiError)||e.status>=500);setPhase(unknown?'unknown':blocked?'blocked':'idle');setQuote(null);setVersion(null);setHistory(null);
+  setError(unknown?'Chưa xác định được kết quả lưu quỹ. Hãy kiểm tra quỹ hiện hành và lịch sử để đối chiếu trước khi xem trước lại; không gửi lại lệnh lưu lúc này.':message(e));
+ }
+ async function readMeta(signal:AbortSignal){const fresh=await listFunds(client,round,signal);if(fresh.roundEtag!==etag)throw new ApiError(412,'VERSION_CONFLICT');return fresh;}
+ async function reload(recover=false){const c=begin();if(!c)return;setStarted(true);setQuote(null);setVersion(null);
+  try{const fresh=await readMeta(c.signal),g=fresh.groups.find(g=>groupKey(g.group)===selected);const rows=recover&&g?await listFundVersions(client,round,g.group,g.fund.rootId,0,c.signal):null;
+   if(alive.current&&!c.signal.aborted){setMeta(fresh);setHistory(rows);setPhase('idle');setNotice(recover?'Đã đọc lại quỹ hiện hành và lịch sử để đối chiếu. Nếu cần cập nhật, hãy xem trước lại quỹ.':'');}}
+  catch(e){if(!c.signal.aborted){if(recover){failure(e,true);}else{setMeta(null);failure(e);}}}finally{finish();}
+ }
+ async function preview(entry:GroupFund){const c=begin();if(!c)return;setSelected(groupKey(entry.group));setQuote(null);setVersion(null);setHistory(null);
+  try{const p=await previewFund(client,round,entry.group,etag,c.signal);if(alive.current&&!c.signal.aborted){if(p.fundEtag!==entry.fundEtag){setError('Quỹ đã thay đổi từ lần đọc trước. Hãy đọc lại quỹ rồi xem trước lại.');}else{setQuote(p);result.current?.focus();}setPhase('idle');}}
+  catch(e){if(!c.signal.aborted)failure(e);}finally{finish();}
+ }
+ async function confirm(){if(contextBlocked||!quote||!active)return;const c=begin(true);if(!c)return;const entry=active,p=quote;
+  try{const saved=await confirmFund(client,round,entry.group,p);const [fresh,rows]=await Promise.all([readMeta(c.signal),listFundVersions(client,round,entry.group,saved.fund.rootId,0,c.signal)]);
+   if(alive.current&&!c.signal.aborted){setMeta(fresh);setHistory(rows);setQuote(null);setVersion(null);setPhase('idle');const current=fresh.groups.find(g=>groupKey(g.group)===groupKey(entry.group));
+    setNotice((saved.changed?'Đã xác nhận quỹ, lưu phiên ':'Quỹ không thay đổi; vẫn dùng phiên ')+saved.fund.current!.version+'.'+(current?.fundEtag!==saved.fundEtag?' Quỹ hiện hành có thay đổi tiếp; hãy đối chiếu trước thao tác mới.':''));result.current?.focus();}}
+  catch(e){failure(e,true);}finally{finish();}
+ }
+ async function loadHistory(entry:GroupFund,page=0){const c=begin();if(!c)return;setSelected(groupKey(entry.group));setQuote(null);setVersion(null);setHistory(null);
+  try{const rows=await listFundVersions(client,round,entry.group,entry.fund.rootId,page,c.signal);if(alive.current&&!c.signal.aborted){setHistory(rows);setPhase('idle');result.current?.focus();}}
+  catch(e){if(!c.signal.aborted)failure(e);}finally{finish();}
+ }
+ async function loadVersion(entry:GroupFund,id:string){const c=begin();if(!c)return;setVersion(null);
+  try{const v=await readFundVersion(client,round,entry.group,entry.fund.rootId,id,c.signal);if(alive.current&&!c.signal.aborted){setVersion(v);setPhase('idle');}}
+  catch(e){if(!c.signal.aborted)failure(e);}finally{finish();}
+ }
+ return <section className={styles.funds} aria-labelledby="group-funds-title" aria-busy={busy}>
+  <h3 id="group-funds-title">Quỹ của các nhóm</h3><p className={styles.intro}>Mỗi nhóm Khóa–Ngành nội bộ dùng chung một ngân sách trong học kỳ, kể cả khi có nhiều đợt. Số dư được lấy từ dữ liệu nguồn.</p>
+  <div className={styles.toolbar}><Button variant="secondary" disabled={busy||contextBlocked} onClick={()=>void reload(phase==='unknown')}>{phase==='unknown'?'Kiểm tra kết quả lưu quỹ':started?'Đọc lại quỹ':'Xem quỹ nhóm'}</Button>{contextBlocked&&<Button variant="secondary" disabled={busy} onClick={onReload}>Đọc lại chi tiết để đối chiếu quỹ</Button>}</div>
+  {contextBlocked&&<p>Ngữ cảnh đợt cần được đọc lại trước khi xem trước hoặc xác nhận quỹ. Đọc lịch sử không xác nhận lại ngữ cảnh này.</p>}
+  {busy&&<p role="status">{phase==='saving'?'Đang xác nhận và đọc lại quỹ…':'Đang đọc dữ liệu quỹ…'}</p>}{error&&<Alert>{error}</Alert>}{notice&&<p className={styles.notice} role="status">{notice}</p>}
+  {meta&&<ul className={styles.groups}>{meta.groups.map(entry=><li key={groupKey(entry.group)} className={`${styles.group} ${selected===groupKey(entry.group)?styles.selected:''}`}><h4>{groupLabel(entry.group)}</h4><p className={styles.muted}>Toàn bộ {entry.group.programmes.length} CTĐT trong nhóm</p>
+   <dl className={styles.facts}><div><dt>Ngân sách đã xác nhận</dt><dd className={styles.budget}>{entry.fund.current?money(entry.fund.current.budget):'Chưa xác nhận quỹ'}</dd></div><div><dt>Số dư đầu kỳ tại nguồn</dt><dd>{money(entry.fund.sourceOpeningBalance)}</dd></div><div><dt>Phiên quỹ hiện hành</dt><dd>{entry.fund.current?`Phiên ${entry.fund.current.version} · ${instant(entry.fund.current.createdAt)}`:'Chưa có phiên'}</dd></div></dl>
+   {entry.fund.sourceOpeningBalance===null&&<p>Cần chủ dữ liệu bổ sung số dư đầu kỳ rồi đọc lại quỹ. Chưa thể xem trước hoặc xác nhận.</p>}
+   <div className={styles.toolbar}>{editable&&<Button variant="secondary" disabled={busy||phase==='unknown'||contextBlocked||entry.fund.sourceOpeningBalance===null} aria-label={`Xem trước quỹ ${groupLabel(entry.group)}`} onClick={()=>void preview(entry)}>Xem trước quỹ</Button>}<Button variant="secondary" disabled={busy||phase==='unknown'} aria-label={`Lịch sử quỹ ${groupLabel(entry.group)}`} onClick={()=>void loadHistory(entry)}>Lịch sử quỹ</Button></div>
+  </li>)}</ul>}
+  {!editable&&started&&<p>Đợt hoặc học kỳ hiện chỉ cho xem quỹ và lịch sử đã lưu.</p>}
+  {active&&<div className={styles.result}><h4 ref={result} tabIndex={-1}>{quote?'Xem trước quỹ':history?'Lịch sử quỹ':'Đối chiếu quỹ'} · {groupLabel(active.group)}</h4>
+   {quote&&<><Values value={quote}/><p>Tổng học phí gồm cả sinh viên chưa có điểm trung bình học bổng và sinh viên không đạt điều kiện. Giữ nguyên phần lẻ; đây là ngân sách, chưa phải số dư sau Hội đồng.</p><div className={styles.toolbar}><Button disabled={busy||phase==='blocked'||phase==='unknown'} onClick={()=>void confirm()}>Xác nhận quỹ</Button><Button variant="secondary" disabled={busy} onClick={()=>setQuote(null)}>Đóng bản xem trước</Button></div></>}
+   {history&&<div className={styles.history}>{history.items.length===0?<p>Chưa có phiên quỹ đã xác nhận.</p>:<div className={styles.tableScroll} role="region" aria-label="Các phiên quỹ" tabIndex={0}><table className={styles.table}><thead><tr><th scope="col">Phiên</th><th scope="col">Xác nhận lúc</th><th scope="col">Ngân sách (VND)</th><th scope="col">Thao tác</th></tr></thead><tbody>{history.items.map(v=><tr key={v.id}><td>Phiên {v.version}</td><td>{instant(v.createdAt)}</td><td>{exactDecimal(v.budget)}</td><td><Button variant="secondary" disabled={busy} onClick={()=>void loadVersion(active,v.id)}>Xem phiên {v.version}</Button></td></tr>)}</tbody></table></div>}
+    <nav className={styles.toolbar} aria-label="Phân trang phiên quỹ"><Button variant="secondary" disabled={busy||history.page===0} onClick={()=>void loadHistory(active,history.page-1)}>Trang phiên trước</Button><span>Trang {history.page+1} / {Math.max(1,Math.ceil(history.totalElements/history.size))}</span><Button variant="secondary" disabled={busy||(history.page+1)*history.size>=history.totalElements||history.page>=5000} onClick={()=>void loadHistory(active,history.page+1)}>Trang phiên sau</Button></nav></div>}
+   {version&&<section aria-label={`Chi tiết phiên quỹ ${version.version}`} className={styles.history}><h4 ref={versionHeading} tabIndex={-1}>Phiên quỹ {version.version} · {instant(version.createdAt)}</h4><Values value={version}/><p>Căn cứ số dư: {version.basis.openingBalanceBasis??'Nguồn chưa cung cấp mô tả căn cứ.'}</p><p>CTĐT trong căn cứ phiên này (tên đối chiếu theo phạm vi đợt đang xem): {version.basis.programmeIds.map(id=>active.group.programmes.find(p=>p.id===id)?.name??`Mã CTĐT ${id}`).join(', ')}.</p><p className={styles.muted}>Đây là giá trị đã lưu tại phiên này, không thay bằng dữ liệu nguồn hiện tại.</p></section>}
+  </div>}
+ </section>;
+}

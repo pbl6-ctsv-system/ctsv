@@ -9,9 +9,8 @@ import {groupedLocation} from '../api/grouped-navigation.mjs';
 import type {Page,Summary,Semester,RoundView} from '../types/grouped-round';
 import {SemesterPicker,sourceReason} from '../components/SemesterPicker';
 import {GroupedRoundForm,newGroupFormMemory,type GroupFormMemory} from '../components/GroupedRoundForm';
-import {GroupSummary} from '../components/GroupScopePicker';
 import {AppliedConfiguration} from '../components/RuleConfiguration';
-import {StudentDataCheck} from '../components/StudentDataCheck';
+import {RoundPreparation} from '../components/RoundPreparation';
 import styles from './KkhtRoundsPage.module.css';
 type Location={semesterId:string|null;roundId:string|null;error:string};
 function location():Location{return groupedLocation(window.location.search);}
@@ -20,6 +19,7 @@ const ignoreBusy=()=>{};
 export function KkhtRoundsPage({client}:FeaturePageProps){
  const [loc,setLoc]=useState(location),[revision,setRevision]=useState(0),[sourceRevision,setSourceRevision]=useState(0),[forbidden,setForbidden]=useState(false),[notice,setNotice]=useState('');
  const [mode,setMode]=useState<'read'|'create'|'edit'>('read'),[semester,setSemester]=useState<{key:string;data:Semester|null;error:string;loading:boolean}|null>(null);
+ const [fundBusy,setFundBusy]=useState(false);
  const [detail,setDetail]=useState<{key:string;data:RoundView|null;error:string;loading:boolean}|null>(null),[list,setList]=useState<{key:string;data:Page<Summary>|null;error:string;loading:boolean}|null>(null);
  const [page,setPage]=useState(0),[number,setNumber]=useState(''),[filter,setFilter]=useState<number|undefined>();
  const memories=useRef(new Map<string,GroupFormMemory>()),editMemory=useRef(newGroupFormMemory()),heading=useRef<HTMLHeadingElement>(null),readback=useRef<AbortController|null>(null);
@@ -51,14 +51,13 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
    {mode==='create'&&source?<GroupedRoundForm client={client} semester={source} memory={memory()} onSaved={saved} onCancel={()=>setMode('read')} onForbidden={onForbidden}/>
     :mode==='edit'&&source&&currentDetail?.data?<GroupedRoundForm client={client} semester={source} initial={currentDetail.data} memory={editMemory.current} onSaved={saved} onCancel={()=>setMode('read')} onForbidden={onForbidden}/>
     :loc.roundId&&!loc.error?<section className={styles.content} aria-label="Chi tiết đợt xét">
-     <div className={styles.toolbar}><Button variant="secondary" onClick={()=>select(null)}>Quay lại danh sách</Button><Button variant="secondary" disabled={currentDetail?.loading} onClick={()=>{setRevision(n=>n+1);setSourceRevision(n=>n+1);}}>Đọc lại chi tiết</Button>
-      {round?.status==='draft'&&source?.selectable&&!mismatch&&(round.inputModel==='GROUPED'||round.upgradeable)&&<Button onClick={()=>{editMemory.current=newGroupFormMemory();setNotice('');setMode('edit');}}>{round.inputModel==='GROUPED'?'Sửa phạm vi và cấu hình':'Chọn lại nhóm và cấu hình'}</Button>}
+     <div className={styles.toolbar}><Button variant="secondary" disabled={fundBusy} onClick={()=>select(null)}>Quay lại danh sách</Button><Button variant="secondary" disabled={currentDetail?.loading||fundBusy} onClick={()=>{setRevision(n=>n+1);setSourceRevision(n=>n+1);}}>Đọc lại chi tiết</Button>
+      {round?.status==='draft'&&source?.selectable&&!mismatch&&(round.inputModel==='GROUPED'||round.upgradeable)&&<Button disabled={fundBusy} onClick={()=>{editMemory.current=newGroupFormMemory();setNotice('');setMode('edit');}}>{round.inputModel==='GROUPED'?'Sửa phạm vi và cấu hình':'Chọn lại nhóm và cấu hình'}</Button>}
      </div>
      {(!currentDetail||currentDetail.loading)&&<p role="status">Đang tải chi tiết đợt xét…</p>}{currentDetail?.error&&<Alert>{currentDetail.error}</Alert>}
      {mismatch?<Alert>Đợt xét không thuộc học kỳ đã chọn. Hãy quay lại danh sách và chọn đúng học kỳ.</Alert>:round&&<>
       <h2 ref={heading} tabIndex={-1}>{round.name}</h2><p>Đợt {round.number} · {round.status==='draft'?'Nháp':round.status}</p>
-      <AppliedConfiguration client={client} round={{...round,inputRevision:round.inputModel==='GROUPED'?round.inputRevision:0}} onForbidden={onForbidden}/><h3>Phạm vi đã lưu</h3>
-      {round.inputModel==='GROUPED'?<><GroupSummary groups={round.scope.groups}/><StudentDataCheck key={currentDetail!.data!.etag} client={client} round={round} etag={currentDetail!.data!.etag} onReload={()=>setRevision(n=>n+1)} onForbidden={onForbidden}/></>:<><p>Đây là đợt dùng phạm vi cũ. Dữ liệu lịch sử được giữ nguyên.{round.upgradeable?' Có thể chọn lại đầy đủ nhóm để tiếp tục.':' Đợt này chỉ đọc; không tự đổi học kỳ hoặc phạm vi cũ.'}</p><ul>{round.groups.map((g,i)=><li key={i}>{g.label}</li>)}</ul></>}
+      {round.inputModel==='GROUPED'?<RoundPreparation key={round.id+':'+currentDetail!.data!.etag} client={client} round={round} etag={currentDetail!.data!.etag} onReload={()=>setRevision(n=>n+1)} onForbidden={onForbidden} onBusy={setFundBusy}/>:<><AppliedConfiguration client={client} round={{...round,inputRevision:0}} onForbidden={onForbidden}/><h3>Phạm vi đã lưu</h3><p>Đây là đợt dùng phạm vi cũ. Dữ liệu lịch sử được giữ nguyên.{round.upgradeable?' Có thể chọn lại đầy đủ nhóm để tiếp tục.':' Đợt này chỉ đọc; không tự đổi học kỳ hoặc phạm vi cũ.'}</p><ul>{round.groups.map((g,i)=><li key={i}>{g.label}</li>)}</ul></>}
      </>}
     </section>
     :<section className={styles.content} aria-label="Danh sách đợt xét">

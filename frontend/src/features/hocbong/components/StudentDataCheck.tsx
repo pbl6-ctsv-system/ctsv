@@ -7,15 +7,17 @@ import {Alert} from '../../../shared/ui/Alert';
 import {checkStudentData} from '../api/grouped-rounds';
 import {exactDecimal,dataDiagnostic} from '../api/data-presentation.mjs';
 import type {DataCheck,GroupedRound} from '../types/grouped-round';
+import type {Observation} from '../types/preparation';
 import {groupLabel} from './GroupScopePicker';
 import styles from '../pages/KkhtRoundsPage.module.css';
-type Props={client:AuthClient;round:GroupedRound;etag:string;onReload:()=>void;onForbidden:()=>void};
-export function StudentDataCheck({client,round,etag,onReload,onForbidden}:Props){
+type Props={client:AuthClient;round:GroupedRound;etag:string;onReload:()=>void;onForbidden:()=>void;onObserve?:(state:Observation<DataCheck>)=>void};
+export function StudentDataCheck({client,round,etag,onReload,onForbidden,onObserve}:Props){
  const [started,setStarted]=useState(false),[page,setPage]=useState(0),[onlyNull,setOnlyNull]=useState(false),[revision,setRevision]=useState(0),[blocked,setBlocked]=useState(false);
- const [state,setState]=useState<{key:string;data:DataCheck|null;error:string;loading:boolean}|null>(null);const heading=useRef<HTMLHeadingElement>(null),callbacks=useRef(onForbidden);callbacks.current=onForbidden;
+ const [state,setState]=useState<{key:string;data:DataCheck|null;error:string;loading:boolean}|null>(null);const heading=useRef<HTMLHeadingElement>(null),callbacks=useRef({onForbidden,onObserve});callbacks.current={onForbidden,onObserve};
  const key=JSON.stringify([round.id,etag,page,onlyNull,revision]),current=state?.key===key?state:null;
+ useEffect(()=>{callbacks.current.onObserve?.({status:blocked?'blocked':!started?'not-read':!current||current.loading?'loading':current.error?'error':'current',value:blocked||!current||current.loading||current.error?null:current.data});},[key,started,blocked,current]);
  useEffect(()=>{if(!started||blocked)return;const abort=new AbortController();setState({key,data:null,error:'',loading:true});
-  void checkStudentData(client,round.id,etag,{page,notAssessed:onlyNull?true:undefined},abort.signal).then(data=>{if(!abort.signal.aborted){setState({key,data,error:'',loading:false});heading.current?.focus();}}).catch(e=>{if(abort.signal.aborted)return;if(e instanceof ApiError&&e.status===403)callbacks.current();
+  void checkStudentData(client,round.id,etag,{page,notAssessed:onlyNull?true:undefined},abort.signal).then(data=>{if(!abort.signal.aborted){setState({key,data,error:'',loading:false});heading.current?.focus();}}).catch(e=>{if(abort.signal.aborted)return;if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();
    const stale=e instanceof ApiError&&[412,428].includes(e.status),scopeChanged=e instanceof ApiError&&e.code==='SCOPE_SOURCE_CHANGED';if(stale||scopeChanged)setBlocked(true);
    setState({key,data:null,loading:false,error:stale?'Đợt đã thay đổi. Hãy đọc lại chi tiết, đối chiếu phạm vi và cấu hình rồi kiểm tra dữ liệu lại.':scopeChanged?'Danh mục nhóm đã thay đổi so với phạm vi đã lưu. Hãy đọc lại chi tiết và sửa phạm vi trước khi kiểm tra lại.':errorMessage(e)});
   });return()=>abort.abort();

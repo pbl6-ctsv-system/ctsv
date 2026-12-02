@@ -1,5 +1,44 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T03.8 — tổng quan chuẩn bị đợt, 03/12/2026
+
+Chi tiết đợt nhóm có **Tổng quan chuẩn bị**: phạm vi/cấu hình đã lưu, lần kiểm dữ liệu sinh viên, phiên quỹ của các nhóm và khả dụng chạy xét. Các nút dẫn đến đúng phần xử lý; thứ tự nội dung là cấu hình/phạm vi → dữ liệu → quỹ. Không tự gọi nguồn khi mở đợt hoặc tạo checker T04.5 lần hai.
+
+Trạng thái phản ánh kết quả server vừa đọc, không là `canStart` hoặc xác nhận nguồn bất biến. NULL average giữ lý do Không xét/full tuition; số dư/quỹ âm không tự chặn. Tổng học phí các phiên quỹ khác lần kiểm mới sẽ được nhắc đối chiếu bằng số chính xác; bằng nhau không chứng minh cùng bộ nguồn. Backend chạy xét tương lai vẫn phải recheck context/financial basis. Hiện chạy xét chưa khả dụng, không có nút chạy giả.
+
+Đọc lại chi tiết/đổi ngữ cảnh đặt lại các quan sát. Lỗi, pending, unknown không giữ nhãn thành công. Nếu một phần phát hiện ngữ cảnh cũ, cả hai trạng thái kiểm được đặt thành cần đọc lại; mở lịch sử không xóa cảnh báo đó. Đợt readonly giữ metadata/lịch sử quỹ, không mời kiểm dữ liệu mới.
+
+```powershell
+# Repo root; reuse fixture9710/9720 đã có của T03.6, không seed/migrate.
+.\tools\dev\hocbong\QuyNhomUi.Smoke.ps1 -Task T03.8
+node --test frontend/tests/hocbong-preparation.test.mjs frontend/tests/hocbong-funds-api.test.mjs frontend/tests/hocbong-grouped-api.test.mjs frontend/tests/hocbong-grouped-navigation.test.mjs
+# Cwd frontend/e2e, đúng URL Vite; STUB hoàn toàn.
+$env:CTSV_FRONTEND_ORIGIN='https://127.0.0.1:5173'
+node hocbong-funds.mjs 'HB038-'
+```
+
+T03.8 đã kiểm40Node,24browserSTUB(quỹ+overview),5hồi quyHSI07STUB và7chặngDEV thật; không fullsuite/MavenSQL. Không backend/API/migration mới, source/JAR/history69 giữ. Receipt riêng `hocbong-t038-smoke.json` không ghi đè lượt T03.6. [Bàn giao local](../../../my_docs/plans/T03_8_HANDOVER.md) ghi lệnh, stale-history regression, giới hạn G8/visual và phần run context chưa triển khai.
+
+## T03.6 — UI quỹ nhóm, 02/12/2026
+
+Chuyên viên: **Học bổng → Đợt xét KKHT → chọn học kỳ → Xem chi tiết → Xem quỹ nhóm**. Mỗi nhóm hiện số dư nguồn, ngân sách/phiên đã xác nhận. **Xem trước quỹ → đối chiếu toàn học phí, số dư,8%,ngân sách → Xác nhận quỹ**; sau lưu đọc lại current và lịch sử. **Lịch sử quỹ → Xem phiên** giữ đúng tiền/căn cứ của phiên đã chọn, có phân trang. Không nhập số dư/rate/số suất hoặc dùng thao tác này để chạy xét.
+
+Số dư thiếu vẫn là “Chưa có dữ liệu”, cần chủ dữ liệu bổ sung rồi Đọc lại quỹ. Stale context/fund cần Đọc lại chi tiết để đối chiếu; sourcechanged cần xem trước lại. Mất response/đọc lại sau ghi lỗi: dùng **Kiểm tra kết quả lưu quỹ**, không tự gửi lại PUT với tag mới. Phiên/ETag kỹ thuật không thành ô nhập. Tiền hiển thị chính xác bằng chuỗi, không chuyển qua Number/làm tròn.
+
+DEV hằng ngày `https://127.0.0.1:5173`, DB `ctsv_dev`, backend `https://127.0.0.1:8443`; `dev.chuyenvien` thao tác, `dev.sinhvien` không có menu/route/API chuyên viên. Tái dùng SYN9710/allA+B/2SV và quỹ đã có T03.5. SYN9720/allA+B+FUTURE/0SV dùng kiểm xác nhận phiên mới hợp lệ tổng phí0, số dư **1.000,000000000001 VND**; chỉ thêm số dư nguồn của nhóm này, không sửa CSV/điểm/phí/account hoặc xóa lịch sử. Fixture/receipt giữ ngoài Git trong DEVhome, có marker và kiểm đúng Khóa/Ngành/kỳ/draft; chạy lại không overwrite/nhân phiên.
+
+```powershell
+# Repo root; PLAN không ghi. Apply chỉ source opening của đúng nhóm SYN9720 đã có.
+.\tools\dev\hocbong\QuyNhomUi.Fixture.ps1
+.\tools\dev\hocbong\QuyNhomUi.Fixture.ps1 -Apply
+.\tools\dev\hocbong\QuyNhomUi.Smoke.ps1
+# Cwd frontend/e2e; mọi API STUB, không ghi DB. URL phải đúng Vite đang chạy.
+$env:CTSV_FRONTEND_ORIGIN='https://127.0.0.1:5173'
+node hocbong-funds.mjs
+```
+
+Node từ root: `node --test frontend/tests/hocbong-funds-api.test.mjs frontend/tests/hocbong-grouped-api.test.mjs frontend/tests/hocbong-grouped-navigation.test.mjs`. Build tại frontend: `npm.cmd run build`.26Node+15browserSTUB+4hồi quyHSI07STUB+6chặngbrowserDEV đạt ở lượt T03.6; không fullsuite/MavenSQL/engine/G8. Không migration mới; nguồn/JAR/history69 đã đối chiếu. Nếu checkout đổiLF/CRLF làm JAR/sourcebyte khác, đối chiếu nội dung/Flywaychecksum rồi build/start lại; không sửa migration/history để qua checker. Chi tiết lệnh/lỗi trung gian/giới hạn ở local `my_docs/plans/T03_6_HANDOVER.md`.
+
 ## T03.5 — API quỹ nhóm, 02/12/2026
 
 Backend tại `hocbong/kkht/cauhinh/quy/`, migration **V69** additive; V68 SHCN giữ nguyên. Một quỹ theo Foundation kỳ + Khóa + Ngành nội bộ, dùng chung giữa các đợt. `kkht_nhom_quy` giữ định danh, số dư do owner nạp và pointer; `kkht_phien_quy` giữ phiên tính toán bất biến, căn cứ và actor/time. Không đổi bảng nguồn, API cũ hoặc inputRevision của đợt.
