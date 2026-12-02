@@ -1,0 +1,9 @@
+export type Round={id:string;code:string;name:string;semesterId:string;semesterName:string;academicYear:string|null};
+export type Policy={policyCode:string;rate:string;policyName?:string;submissionId?:string};
+export type Period={semesterId:string;semesterName:string;academicYear:string|null;paidTuition:string|null;mghpRate:string;eligible:boolean;reason:string;startsOn?:string|null};
+export type Source={student:{id:string;code:string;name:string;className:string|null};recognizedPolicies:Policy[];round:Round;actorName?:string};
+export type Confirmation={id:string;studentId:string;roundId:string;revision:number;note:string|null;actorId:string;actorName?:string;confirmedAt:string;periods:Period[];totalPaidTuition:string;exportState:string;source:Source};
+export type Detail={round:Round;student:Source['student'];recognizedPolicies:Policy[];terms:Period[];selectedSemesterIds:string[];note:string|null;confirmation:Confirmation|null;sourceChanged:boolean};
+export type Suggestion={studentId:string;studentCode:string;fullName:string;classCode:string|null;recognizedPolicies:Policy[];candidateCount:number;sourceWarnings:number;confirmation:{revision:number;periodCount:number}|null};
+export type Page<T>={items:T[];page:number;size:number;totalElements:number;hasNext:boolean;scannedStudents?:number;missingTuitionStudents?:number};
+export type ExportItem={id:string;code:string;roundId:string;exportedAt:string;actorName:string;studentCount:number;periodCount:number;downloadUrl:string};
