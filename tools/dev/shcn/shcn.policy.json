@@ -5,5 +5,8 @@
   "ctsv.shcn.phan-cong-khoa.staff-mapping-verified": true,
   "ctsv.shcn.phan-cong-khoa.staff-code-column": "MA_CB",
   "ctsv.shcn.phan-cong-khoa.employment-statuses": ["DEV_ACTIVE"],
-  "ctsv.shcn.phan-cong-khoa.employment-end-inclusive": true
+  "ctsv.shcn.phan-cong-khoa.employment-end-inclusive": true,
+  "ctsv.shcn.signing.enabled": false,
+  "ctsv.shcn.signing.mode": "TEST",
+  "ctsv.shcn.signing.test-signer-email": "staff.c@dut.udn.vn"
 }

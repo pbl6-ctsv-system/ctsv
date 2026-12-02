@@ -1,11 +1,11 @@
-# SHCN DEV seed — v1.1.0 (permission từ DB)
+# SHCN DEV seed — v1.2.0 (Pha 1, permission từ DB)
 
-Gói này nằm trong repo **CTSV**, không cần thư mục PBL6 của người viết. Dùng để tái tạo dữ liệu SYNTHETIC DEV cho giảng viên/Trưởng khoa trên máy từng thành viên. Schema đi qua Flyway; seed DEV chạy riêng và có version/checksum, không phải migration production.
+Gói này nằm trong repo **CTSV**, không cần thư mục PBL6 của người viết. Dùng để tái tạo dữ liệu SYNTHETIC DEV cho đủ 5 vai trò SHCN Pha 1. Schema đi qua Flyway; seed DEV chạy riêng và có version/checksum, không phải migration production. `SHCN-P0-02` dùng **`V70__shcn_phase1_rbac_catalog.sql` theo yêu cầu owner**, thay V69 trong tài liệu task; không tạo placeholder V69. Migration refactor Phân công Khoa ở task sau phải phối hợp lại số còn trống, vì V70 đã dành cho RBAC.
 
 ## Chuẩn bị máy thành viên
 
 - Windows, PowerShell 7, Java 21, SQL Server DEV2022 theo runbook chung.
-- Checkout CTSV có backend SHCN; chạy setup CTSV và SIS theo [runbook](../../../docs/shared/team-handover-p00-p04/README.md). `ctsv_dev` phải có V15, `sis_dev` có schema Đào tạo. Không gọi setup lặp để reset dữ liệu đã làm.
+- Checkout CTSV có backend SHCN; chạy setup CTSV và SIS theo [runbook](../../../docs/shared/team-handover-p00-p04/README.md). `ctsv_dev` phải được owner áp riêng V68 và đúng V70 RBAC, `sis_dev` có schema Đào tạo. Tool không migrate; không gọi setup lặp để reset dữ liệu đã làm.
 - DEV Auth hoạt động, tài khoản `dev.admin` và cấu hình mật khẩu local được setup tạo; alias profile nguồn `SIS_MOCK` đã có. Không chép credentials/keys hoặc UUID/ID từ máy người khác.
 - Nguồn SIS đang hoạt động có mã `DEV-SIS-SYNC`, được tạo bởi workflow SIS DEV chung. Tool không tự tạo nguồn thay thế hay đoán ID.
 - Hai DB thuộc user SQL hiện tại, compat160/collation Vietnamese_100_CI_AS_SC. Tool từ chối DB sai đích; không dùng trên production.
@@ -38,9 +38,14 @@ Script tự tìm root từ vị trí trong repo; nếu chạy bản được sao
 | Account | Role nghiệp vụ | Scope | Quyền của slice hiện tại |
 | --- | --- | --- | --- |
 | dev.giangvien | shcn_giang_vien | DEV-SHCN-KHOA-A | Vào CTSV, không lập phân công khoa. |
-| dev.truongkhoa | shcn_truong_khoa | DEV-SHCN-KHOA-A | Read/prepare nháp phân công khoa A, không ký/gửi và không truy cập khoa B. |
+| dev.truongkhoa | shcn_truong_khoa | DEV-SHCN-KHOA-A | Read/prepare/submit phân công khoa A; không còn quyền ký cấp Khoa, không truy cập Khoa B. |
+| dev.chuyenvien | shcn_chuyen_vien | Toàn trường (`don_vi_id IS NULL`) | Chuẩn bị/trình tổng hợp, quản lý đợt và xếp lịch; không confirm/sign. |
+| dev.phophong | shcn_pho_phong | Toàn trường (`don_vi_id IS NULL`) | Read/confirm tổng hợp; chỉ đọc đợt/lịch, không prepare đợt. |
+| dev.bgh | shcn_pho_hieu_truong | Toàn trường (`don_vi_id IS NULL`) | Read/sign tổng hợp; không prepare/confirm/schedule. |
 
-Mật khẩu hai account mới dùng mật khẩu **dev.admin local trên máy đang setup**; không có password cố định trong gói này. Ba account cũ không bị reset. Seed tạo 2 khoa, 2 chương trình, 3 lớp, 3 cán bộ/công tác; tên/mã có DEV-SHCN. Nháp minh họa được tạo qua API khi smoke lần đầu. ID/UUID sinh riêng trên từng máy; tra bằng mã và ledger, không yêu cầu ID giống máy tác giả.
+Account mới dùng mật khẩu **dev.admin local trên máy đang setup**; không có password cố định trong gói này. Account đã có không bị reset. Seed giữ 2 Khoa/2 chương trình/3 lớp/3 cán bộ cũ; Pha 1 thêm 3 cán bộ cho account toàn trường, 1 khóa học, học kỳ synthetic `9901` năm `2098-2099`, 2 lớp rèn luyện và 4 SV. Các lớp thường/rèn luyện đều có `khoa_quan_ly_id` và `khoa_hoc_id`. Hai SV thường có học vụ đúng kỳ; hai SV trễ tiến độ chỉ có `phan_lop_ren_luyen` đúng kỳ, độc lập học vụ theo R5. Chỉ bổ sung liên kết thiếu của lớp thuộc ledger SHCN; nếu dữ liệu đã bị sửa thì dừng. Không đụng lớp `DEV-CV03-*` hoặc dữ liệu ngoài ledger. Nháp minh họa vẫn tạo qua API; ID/UUID sinh riêng trên từng máy.
+
+Ba account toàn trường có ledger từng account: lưu intent trước Auth POST, kiểm profile/UUID, scope và lần thử grant. Kết quả HTTP không rõ hoặc quyền bị thu hồi thì dừng, không tự cấp lại. Username có sẵn ngoài ledger bị từ chối, kể cả `dev.chuyenvien` đã tạo bởi bộ provisioning khác; cần owner đối chiếu/reconcile riêng, không tự nhận quyền sở hữu. `accounts` không gọi `repair-access`; thao tác repair cũ chỉ áp dụng hai account cấp Khoa khi owner chủ động chạy. Bảng quyền trên là catalog Pha 1; API tổng hợp/ký BGH/xếp lịch được triển khai ở các task sau, không suy rằng provisioning đã tạo các API đó.
 
 Auth business role `shcn_truong_khoa` / `shcn_giang_vien` được gán qua API Auth có audit và thu hồi token cũ. Role Foundation cùng mã lưu scope khoa. Hai role catalogue có PK độc lập, nối bằng mã canonical chính xác. Tài khoản mới có thêm CTSV_USER để vào hệ thống. Sau lần nâng cấp/gán role đầu tiên phải đăng nhập lại.
 
@@ -59,7 +64,7 @@ Chạy [RBAC_INSPECT.sql](RBAC_INSPECT.sql) để xem các bảng quyền và me
 
 ## Version, checksum và cách chia sẻ
 
-`seed-manifest.json` có package ID `ctsv.shcn.dev`, version `1.1.0`, mã fixture và SHA-256 các file seed/chính sách. Hash chuẩn hóa LF/CRLF để clone Git trên Windows không làm sai checksum. Tool kiểm checksum trước khi đọc cấu hình DEV hoặc kết nối SQL.
+`seed-manifest.json` có package ID `ctsv.shcn.dev`, version `1.2.0`, mã fixture và SHA-256 các file seed/chính sách/import. Hash chuẩn hóa LF/CRLF để clone Git trên Windows không làm sai checksum. Tool kiểm checksum trước khi đọc cấu hình DEV hoặc kết nối SQL. Mẫu `shcn.settings.json` có `ctsv.shcn.signing.mode=TEST`, `enabled=false`; chỉ hỗ trợ CA DUT thật TEST/PRODUCTION, không có STUB và không bật ký tự động.
 
 Sau seed thành công, **cả sis_dev và ctsv_dev** có extended property `shcn_dev_seed_package_v1`, ghi package ID/version/manifest hash/source code. Không thêm bảng hoặc sửa Flyway history cho seed. Các ledger `shcn_dev_catalog_v1`, `shcn_dev_identities_v1`, `shcn_dev_draft_v1` giữ ID được tạo trên đúng máy. Có thể nhận fixture legacy v1 chưa có package metadata sau khi kiểm ownership. Seed lại không nhân bản hay khôi phục quyền/nháp mà người dùng đã thay đổi.
 
@@ -69,7 +74,7 @@ Kết quả local nằm tại `<dev-home>/shcn/evidence/`, setting không secret
 
 ## Nâng cấp bộ 1.0.0 hiện có
 
-Chỉ nhận 1.0.0 có manifest hash `3F86E56BDCE0F0A398C5E5A3A4FFE7F6B5208F707DC9C3A1488B63F38A584649`. Không dùng seed thường để nâng cấp ngầm.
+Chỉ nhận 1.0.0 có manifest hash `3F86E56BDCE0F0A398C5E5A3A4FFE7F6B5208F707DC9C3A1488B63F38A584649` hoặc 1.1.0 có hash `58B0CE0E8584A73E35123A7FAC40D2BDEB0D923F71CA59B48EB0B50AF528F623`. Không dùng seed thường để nâng cấp ngầm. `upgrade` chuẩn bị thêm fixture Pha 1 và ghi version 1.2.0; chạy `accounts` riêng để tạo ba account toàn trường. Các lệnh migrate dưới đây chỉ dùng khi owner cho phép nâng DB; không thuộc lượt tạo file migration.
 
 ```powershell
 .\dev.ps1 stop
@@ -81,13 +86,34 @@ pwsh -File .\tools\dev\shcn\dev-shcn.ps1 smoke
 pwsh -File .\tools\dev\shcn\dev-shcn.ps1 status
 ```
 
-`-UpgradeBootstrap` chỉ cho khởi động với metadata parent đã được chấp nhận và V15 đã áp dụng; chưa nâng version/gán role. `upgrade` kiểm ownership/profile/scope của cả hai account trước khi gán business role qua Auth API, rồi ghi version 1.1.0 trên cả DB. Không đổi password, ID, scope hoặc nháp. Nếu bị dừng giữa hai DB, chạy lại upgrade hỗ trợ resume trạng thái parent/current hợp lệ. Quyền/role đã bị quản trị cố ý thu hồi sau provisioning không bị seed thường khôi phục.
+`-UpgradeBootstrap` chỉ cho khởi động với metadata parent đã được chấp nhận và V70 đã áp dụng; chưa nâng version/gán role. `upgrade` kiểm ownership/profile/scope hai account cũ, chuẩn bị fixture Pha 1 rồi ghi version 1.2.0 trên cả DB. Không đổi password, ID, scope hoặc nháp. Nếu bị dừng giữa hai DB, chạy lại upgrade hỗ trợ resume trạng thái parent/current hợp lệ. Quyền/role đã bị quản trị cố ý thu hồi sau provisioning không bị seed thường khôi phục. Sau upgrade chạy `accounts` riêng để bổ sung ba vai trò toàn trường.
 
-## Khi có thay đổi seed tiếp theo
+## Import lớp học phần — SHCN-P0-02
+
+`Import-ShcnLopHocPhan.ps1` chạy riêng, không nối vào `start`/`seed` và không tự migrate. CSV không có header; parser `TextFieldParser` đọc UTF-8, dấu phẩy/xuống dòng trong ngoặc kép, giữ bản có ID nguồn lớn nhất và tách mã kỳ từ vị trí 8–11 của mã lớp học phần. Mã lớp quá 128 ký tự, MaGV quá 32 ký tự, tên quá 300 ký tự hoặc dữ liệu sai định dạng được cảnh báo/bỏ qua. MaGV rỗng mặc định dừng để chờ owner quyết định; chỉ dùng `-EmptyTeacherPolicy Skip` hoặc `AllowNull` khi đã chốt chính sách.
+
+```powershell
+# Chỉ đọc fixture synthetic, không kết nối DB:
+pwsh -File .\tools\dev\shcn\Import-ShcnLopHocPhan.ps1 -CsvPath <fixture.csv> -Semesters 2610,2620 -Preview
+pwsh -File .\tools\dev\shcn\Shcn.Tools.Tests.ps1
+
+# Chỉ khi owner đã chuẩn bị và cho phép dùng DB test riêng:
+pwsh -File .\tools\dev\shcn\Import-ShcnLopHocPhan.Tests.ps1 -SqlIntegration -DatabaseName <ctsv_shcn_rbac_test_suffix> -SqlPort <port>
+```
+
+Import kiểm đúng DEV2022/owner/compat 160/collation, `ctsv_dev_owner=ctsv-local-dev-v1` cho DEV hoặc `shcn_phase1_owner=SHCN-P0-02` cho DB test, và bảng V68 phải tồn tại. Bulk copy vào staging tạm, `MERGE` dưới khóa transaction; dữ liệu không đổi thì không UPDATE/ngày cập nhật không bị xoay. Không xóa dữ liệu đích. Bộ SQL import test chỉ chấp nhận DB test, kiểm insert → no-op → update và dọn đúng mã synthetic vừa tạo.
+
+`ShcnPhase1RbacIT` dùng hai biến `SHCN_PHASE1_RBAC_FRESH_DATABASE`/`SHCN_PHASE1_RBAC_UPGRADE_DATABASE`, đều phải là `ctsv_shcn_rbac_test_<suffix>` có marker `shcn_phase1_owner=SHCN-P0-02`, owner Windows hiện hành, DEV2022, compat 160 và collation trên. Fresh trống; upgrade trống hoặc đúng V68. Khi được phép chạy migration test, dùng Failsafe `test-compile failsafe:integration-test failsafe:verify "-Dit.test=ShcnPhase1RbacIT" "-Dshcn.test.enabled=true"` cùng `P00_SQL_PORT`. Test kiểm fresh V1→V70/upgrade V68→V70, ma trận role–permission, audit, chạy lặp, không đổi schema/tài khoản/Standby AuthZ; không tạo/clean/reset DB.
+
+Theo yêu cầu owner của lượt này, chỉ tạo file V70; **không chạy migration, provisioning Auth/seed DEV hoặc nạp file thật `tmLopHP.csv`**. Kiểm PowerShell ngoại tuyến không thay được kiểm SQL/Auth/DEV thật.
+
+Kiểm chứng 02/12/2026: PowerShell 7.7.0 `Shcn.Tools.Tests.ps1` đạt 42 kiểm package/ledger và 19 kiểm CSV synthetic, không gọi SQL/Auth; Java 21.0.8/Maven 3.9.16, cwd CTSV, `mvn.cmd -o test "-Dtest=pbl6.ctsv.shcn.**.*Test"` đạt 230 test, 0 fail/error/skip. `ShcnPhase1RbacIT` biên dịch thành công; V70 và SQL nhúng qua `TSql160Parser` với 0 lỗi cú pháp. Log unit tại `target/shcn-p0-02-unit.log`, XML tại `target/surefire-reports`. SQL integration RBAC/import, Auth provisioning và DEV smoke: **NOT VERIFIED**, không đánh dấu DoD kiểm DB đã đạt.
+
+## Khi có thay đổi seed tiếp theo (quy trình)
 
 Không sửa nội dung phiên bản đã chia sẻ rồi giữ nguyên version. Tạo version mới, changelog, checksum và lệnh upgrade có guard/no-overwrite rõ ràng. Tool **dừng khi metadata DB khác version/hash**, ngoại trừ action upgrade tường minh cho parent đã liệt kê; không clean/reset. Không chạy DELETE/reset để né lỗi version.
 
-Đã có kiểm package và chạy lại trên DEV tác giả; việc setup trên máy thứ hai phải ghi kết quả riêng, không suy PASS từ máy tác giả.
+Bằng chứng DEV của các phiên bản trước chỉ là lịch sử. Bản 1.2.0 hiện có kiểm ngoại tuyến như trên; setup/chạy trên DEV hoặc máy thành viên phải ghi kết quả riêng, không suy PASS từ package checks.
 
 ## Mẫu kế thừa phân công năm trước — 21/11/2026
 
