@@ -6,6 +6,7 @@ param([ValidateSet('check-package','seed','upgrade','accounts','repair-access','
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'Seed.Package.ps1')
 $taskPackage=Read-ShcnSeedPackage $PSScriptRoot
+. (Join-Path $PSScriptRoot 'Phase1.Package.ps1')
 if($Action -eq 'check-package'){
  [void](New-ShcnDevSettings $taskPackage)
  Write-Output "Package $($taskPackage.Manifest.packageId) $($taskPackage.Manifest.version): checksums/policy verified; no database connection."
@@ -30,7 +31,7 @@ function Open-TaskDb([string]$name){
  $c.Open()
  $meta=@(Rows $c "SELECT DB_NAME() dbname,CONVERT(nvarchar(128),SERVERPROPERTY('InstanceName')) instance_name,CASE WHEN SUSER_SNAME(owner_sid)=SUSER_SNAME() THEN 1 ELSE 0 END owned,compatibility_level,collation_name FROM sys.databases WHERE database_id=DB_ID()")
  if($meta.Count -ne 1 -or $meta[0].dbname -ne $name -or $meta[0].instance_name -ne 'DEV2022' -or $meta[0].owned -ne 1 -or $meta[0].compatibility_level -ne 160 -or $meta[0].collation_name -ne 'Vietnamese_100_CI_AS_SC'){$c.Dispose();throw 'Unexpected DEV database owner/instance/compat/collation'}
- if($name -eq 'ctsv_dev' -and [int](Scalar $c "SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='15' AND success=1") -ne 1){$c.Dispose();throw 'Apply CTSV V15 before seed/accounts/upgrade; no automatic migration'}
+ if($name -eq 'ctsv_dev' -and [int](Scalar $c "SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version=@p0 AND script=N'V70__shcn_phase1_rbac_catalog.sql' AND success=1" @($taskPackage.Manifest.requiredCtsvMigration)) -ne 1){$c.Dispose();throw 'Apply CTSV V70 RBAC catalogue explicitly before Phase 1 seed/accounts/upgrade; no automatic migration'}
  return $c
 }
 function Command($c,[string]$sql,[object[]]$values=@()){
@@ -173,11 +174,11 @@ function Accounts($c,$sis,$catalog){
  $accounts=@{}
  foreach($name in @('dev.giangvien','dev.truongkhoa')){
   $key=if($name -eq 'dev.giangvien'){'StaffGV'}else{'StaffHead'}
-  # Reuse only a matching verified synthetic link if a previous run stopped after Auth committed.
+  # An existing username without the SHCN identity ledger requires review, never adoption.
   $found=@(Rows $c 'SELECT LOWER(CONVERT(varchar(36),ID)) id FROM dbo.TaiKhoan WHERE TenDangNhap=@p0' @($name))
   if($found.Count -gt 1){throw 'Ambiguous account'}
   if($found.Count -eq 0){$created=Request 'POST' '/api/xac-thuc/tai-khoan' $adminToken @{username=$name;password=$password;profileLinks=@(@{sourceSystem='SIS_MOCK';profileType='staff';sourceId=[string]$sis[$key]})};Expect $created 201 "Create $name";$account=([string]$created.Body.accountId).ToLowerInvariant()}
-  else{$account=([string]$found[0].id).ToLowerInvariant()}
+  else{throw "Account exists without the SHCN identity ledger; no takeover: $name"}
   $current=Request 'GET' "/api/xac-thuc/tai-khoan/$account" $adminToken;Expect $current 200 "Read $name"
   $matching=@($current.Body.profileLinks|Where-Object {$_.sourceSystem -eq 'SIS_MOCK' -and $_.profileType -eq 'staff' -and $_.sourceId -eq [string]$sis[$key]})
   if($matching.Count -ne 1 -or @($current.Body.profileLinks).Count -ne 1){throw "Account source link conflicts; no takeover: $name"}
@@ -275,12 +276,13 @@ function Reconcile-RepairPackageRecord($c){
  Exec $c 'EXEC sys.sp_updateextendedproperty @name=@p0,@value=@p1' @('shcn_dev_seed_package_v1',([ordered]@{PackageId=$taskPackage.Manifest.packageId;Version=$taskPackage.Manifest.version;ManifestSHA256=$taskPackage.ManifestSHA256;SourceCode=$taskPackage.Manifest.sourceCode;ReconciledAtUtc=[datetime]::UtcNow.ToString('o')}|ConvertTo-Json -Compress))
 }
 function Smoke($c,$catalog,$accounts){
+ $phase1=Ledger $c 'shcn_dev_phase1_catalog_v1';Assert-ShcnPhase1Catalog $c $catalog $phase1
  $password=Open-DevSecret $taskConfig.Accounts.admin.Password
  $head=Login 'dev.truongkhoa' $password;$lecturer=Login 'dev.giangvien' $password;$admin=Login 'dev.admin' $password;$password=$null
  $checks=[Collections.Generic.List[string]]::new()
  $scope=Request 'GET' '/api/shcn/khoa/pham-vi' $head;Expect $scope 200 'Head scope'
  if(@($scope.Body.khoa).Count -ne 1 -or $scope.Body.khoa[0].maKhoa -ne $taskCodes.FacultyA -or -not $scope.Body.khoa[0].duocLapNhap){throw 'Head has unexpected faculty scope'};$checks.Add('Head: only faculty A, prepare=true')
- $classes=Request 'GET' "/api/shcn/khoa/lop?maKhoa=$($taskCodes.FacultyA)" $head;Expect $classes 200 'Class lookup';if($classes.Body.totalElements -ne 2){throw 'Expected two owned faculty A classes'};$checks.Add('Classes: exactly A1/A2')
+ $classes=Request 'GET' "/api/shcn/khoa/lop?maKhoa=$($taskCodes.FacultyA)" $head;Expect $classes 200 'Class lookup';if($classes.Body.totalElements -ne 3 -or $taskPackage.Manifest.phase1.fixtureCodes.RlClassA -cnotin @($classes.Body.items.maLop)){throw 'Expected owned faculty A classes A1/A2/RL-A'};$checks.Add('Classes: exactly A1/A2/RL-A, including the remedial class')
  $teachers=Request 'GET' "/api/shcn/khoa/giang-vien?maKhoa=$($taskCodes.FacultyA)" $head;Expect $teachers 200 'Teacher lookup';if($teachers.Body.totalElements -ne 2 -or @($teachers.Body.items|Where-Object {-not $_.coTheChon}).Count -ne 0){throw 'Expected two selectable faculty A teachers'};$checks.Add('Teachers: exactly two selectable, MaHS -> ma_cb')
  Expect (Request 'GET' "/api/shcn/khoa/lop?maKhoa=$($taskCodes.FacultyB)" $head) 404 'Outside faculty';$checks.Add('Head cannot access faculty B: 404')
  Expect (Request 'GET' '/api/shcn/khoa/pham-vi' $lecturer) 403 'Lecturer cannot prepare';$checks.Add('Ordinary lecturer: 403')
@@ -289,6 +291,7 @@ function Smoke($c,$catalog,$accounts){
  if(-not $draftLedger){
   $root=Request 'POST' '/api/shcn/khoa/phan-cong' $head @{maKhoa=$taskCodes.FacultyA;namHoc='DEV-SHCN-2026';phienBanDuKien=1;maDanhSachTruoc=$null;hieuLucTu='2026-09-01T00:00:00Z';hieuLucDen=$null;lyDoDieuChinh='SYNTHETIC DEV demonstration'};Expect $root 201 'Create DEV draft'
   $body=@{expectedVersion=$root.Body.version;hieuLucTu='2026-09-01T00:00:00Z';hieuLucDen=$null;lyDoDieuChinh='SYNTHETIC DEV demonstration';cacPhanCong=@(@{maLop=$taskCodes.ClassA1;maGiaoVien=$taskCodes.StaffGV;ghiChu='SYNTHETIC DEV'},@{maLop=$taskCodes.ClassA2;maGiaoVien=$taskCodes.StaffHead;ghiChu='SYNTHETIC DEV'})}
+  $body.cacPhanCong+=@{maLop=$taskPackage.Manifest.phase1.fixtureCodes.RlClassA;maGiaoVien=$taskCodes.StaffGV;ghiChu='SYNTHETIC DEV - remedial class'}
   $saved=Request 'PUT' "/api/shcn/khoa/phan-cong/$($root.Body.id)" $head $body;Expect $saved 200 'Save DEV draft'
   $draftLedger=@{Id=[string]$root.Body.id};In-TaskTransaction $c {Save-Ledger $c 'shcn_dev_draft_v1' $draftLedger};$checks.Add('Create and save draft through real HTTPS API')
  }
@@ -308,27 +311,55 @@ if($Action -eq 'start'){
  $owned=Get-Content -LiteralPath $settings -Raw|ConvertFrom-Json -AsHashtable;foreach($key in $owned.Keys){$combined[$key]=$owned[$key]}
  try{$env:SPRING_APPLICATION_JSON=$combined|ConvertTo-Json -Depth 8 -Compress;& (Join-Path $taskRoot 'dev.ps1') start}finally{[Environment]::SetEnvironmentVariable('SPRING_APPLICATION_JSON',$previous,'Process')};exit
 }
-$sisDb=$null;$ctsvDb=$null
+$sisDb=$null;$ctsvDb=$null;$taskProvisionLocked=$false
 try{
  $sisDb=Open-TaskDb 'sis_dev';$ctsvDb=Open-TaskDb 'ctsv_dev'
+ if($Action -in @('seed','upgrade','accounts','repair-access')){
+  # Serialize the entire provisioning operation, including HTTP outside SQL transactions.
+  Exec $ctsvDb "DECLARE @lock int;EXEC @lock=sys.sp_getapplock @Resource=N'shcn.dev.provision.v2',@LockMode='Exclusive',@LockOwner='Session',@LockTimeout=5000;IF @lock<0 THROW 52012,'SHCN DEV provisioning is already running',1"
+  $taskProvisionLocked=$true
+ }
  if($Action -eq 'upgrade'){
   [void](Assert-ShcnUpgradeRecord $taskPackage (Ledger $sisDb 'shcn_dev_seed_package_v1'));[void](Assert-ShcnUpgradeRecord $taskPackage (Ledger $ctsvDb 'shcn_dev_seed_package_v1'))
   $sis=Seed-Sis $sisDb;$catalog=Seed-Ctsv $ctsvDb $sis $sisDb;$accounts=Ledger $ctsvDb 'shcn_dev_identities_v1'
   if(-not $accounts){throw 'Legacy identities missing; no account takeover during upgrade'}
   Ensure-AuthBusinessRoles $ctsvDb $sis $catalog $accounts
+  [void](Ensure-ShcnPhase1Catalog $ctsvDb $sisDb $sis $catalog)
   Upgrade-PackageVersion $sisDb;Upgrade-PackageVersion $ctsvDb;Save-Settings
-  Write-Output 'Seed upgraded explicitly to 1.1.0; Auth business roles assigned through API, scopes/passwords/drafts preserved.';return
+  Write-Output 'Seed upgraded explicitly to 1.2.0; Phase 1 synthetic catalogue ready, existing scopes/passwords/drafts preserved. Run accounts separately for the three global roles.';return
  }
  if($Action -eq 'repair-access'){
   $sisRecord=Ledger $sisDb 'shcn_dev_seed_package_v1';$ctsvRecord=Ledger $ctsvDb 'shcn_dev_seed_package_v1'
   if(-not $sisRecord -or -not $ctsvRecord -or $sisRecord.PackageId -cne $taskPackage.Manifest.packageId -or $ctsvRecord.PackageId -cne $taskPackage.Manifest.packageId -or $sisRecord.Version -cne $taskPackage.Manifest.version -or $ctsvRecord.Version -cne $taskPackage.Manifest.version){throw 'Existing DEV package identity/version is not compatible; no automatic upgrade'}
  }else{Assert-PackageVersion $sisDb ($Action -eq 'seed');Assert-PackageVersion $ctsvDb ($Action -eq 'seed')}
- if($Action -eq 'seed'){$sis=Seed-Sis $sisDb;$catalog=Seed-Ctsv $ctsvDb $sis $sisDb;Record-PackageVersion $sisDb;Record-PackageVersion $ctsvDb;Save-Settings;Write-Output "Owned synthetic SHCN catalog ready, seed version $($taskPackage.Manifest.version); existing accounts unchanged."}
+ if($Action -eq 'seed'){$sis=Seed-Sis $sisDb;$catalog=Seed-Ctsv $ctsvDb $sis $sisDb;[void](Ensure-ShcnPhase1Catalog $ctsvDb $sisDb $sis $catalog);Record-PackageVersion $sisDb;Record-PackageVersion $ctsvDb;Save-Settings;Write-Output "Owned synthetic SHCN catalog ready, seed version $($taskPackage.Manifest.version); existing accounts unchanged."}
  else{
   $sis=Ledger $sisDb 'shcn_dev_catalog_v1';$catalog=Ledger $ctsvDb 'shcn_dev_catalog_v1';if(-not $sis -or -not $catalog){throw 'Run guarded seed first'}
-  if($Action -eq 'accounts'){$accounts=Accounts $ctsvDb $sis $catalog;Ensure-AuthBusinessRoles $ctsvDb $sis $catalog $accounts;Save-Evidence 'DEV_ACCOUNTS.json' $accounts;Write-Output 'DEV lecturer/head Auth roles and Foundation scopes ready; passwords unchanged on repeat.'}
+  if($Action -eq 'accounts'){
+   $phase1=Ledger $ctsvDb 'shcn_dev_phase1_catalog_v1';$sisPhase1=Ledger $sisDb 'shcn_dev_phase1_catalog_v1'
+   if(-not $sisPhase1){throw 'Owned Phase 1 SIS profile ledger required; run guarded seed/upgrade first'}
+   Assert-ShcnPhase1Catalog $ctsvDb $catalog $phase1
+   # Verify every source profile and local mapping before the first Auth mutation.
+   foreach($spec in @(Get-ShcnPhase1AccountSpecs)){
+    $sourceId=if($spec.Scope -ceq 'GLOBAL'){$sisPhase1[$spec.Staff]}else{$sis[$spec.Staff]}
+    $staffId=if($spec.Scope -ceq 'GLOBAL'){$phase1[$spec.Staff]}else{$catalog[$spec.Staff]}
+    $staffCode=if($spec.Scope -ceq 'GLOBAL'){$taskPackage.Manifest.phase1.fixtureCodes[$spec.Staff]}else{$taskCodes[$spec.Staff]}
+    Assert-OwnedRow $sisDb 'HoSoCanBo' 'ID' $sourceId 'MaHS' $staffCode
+    if([int](Scalar $ctsvDb 'SELECT COUNT(*) FROM dbo.can_bo WHERE id=@p0 AND ma_cb=@p1 AND can_bo_ben_ngoai_id=@p2 AND he_thong_nguon_id=@p3' @($staffId,$staffCode,[string]$sourceId,$catalog.Source)) -ne 1){throw 'Owned SIS staff profile and CTSV mapping differ; no account takeover'}
+   }
+   $accounts=Accounts $ctsvDb $sis $catalog;Ensure-AuthBusinessRoles $ctsvDb $sis $catalog $accounts
+   $globalAccounts=Ensure-ShcnPhase1Accounts $ctsvDb $sisPhase1 $catalog $phase1
+   $allAccounts=[ordered]@{};foreach($name in $accounts.Keys){$allAccounts[$name]=$accounts[$name]};foreach($name in $globalAccounts.Keys){$allAccounts[$name]=$globalAccounts[$name]}
+   Save-Evidence 'DEV_ACCOUNTS.json' $allAccounts;Write-Output 'Five owned SHCN DEV roles/scopes ready; global scopes use don_vi_id=NULL. Repeats never restore revoked permissions.'
+  }
   elseif($Action -eq 'repair-access'){$accounts=Ledger $ctsvDb 'shcn_dev_identities_v1';Repair-AuthBusinessRoles $ctsvDb $sis $catalog $accounts;Reconcile-RepairPackageRecord $sisDb;Reconcile-RepairPackageRecord $ctsvDb;Save-Evidence 'DEV_ACCESS_REPAIR.json' $accounts;Write-Output 'Explicit local DEV SHCN role/scope repair completed; package metadata reconciled; no migration or seed.'}
   elseif($Action -eq 'smoke'){$accounts=Ledger $ctsvDb 'shcn_dev_identities_v1';if(-not $accounts){throw 'Run accounts first'};Smoke $ctsvDb $catalog $accounts}
-  else{[ordered]@{Package=(Ledger $ctsvDb 'shcn_dev_seed_package_v1');SisPackage=(Ledger $sisDb 'shcn_dev_seed_package_v1');Source=$taskSource;Sis=$sis;Ctsv=$catalog;Accounts=(Ledger $ctsvDb 'shcn_dev_identities_v1');Draft=(Ledger $ctsvDb 'shcn_dev_draft_v1');LocalEvidenceDirectory=$taskEvidence}|ConvertTo-Json -Depth 7}
+  else{
+   $globalAccounts=[ordered]@{};foreach($spec in @(Get-ShcnPhase1AccountSpecs|Where-Object Scope -ceq 'GLOBAL')){$globalAccounts[$spec.Name]=Ledger $ctsvDb ('shcn_dev_phase1_account_'+$spec.Name.Replace('.','_'))}
+   [ordered]@{Package=(Ledger $ctsvDb 'shcn_dev_seed_package_v1');SisPackage=(Ledger $sisDb 'shcn_dev_seed_package_v1');Source=$taskSource;Sis=$sis;Ctsv=$catalog;Phase1=(Ledger $ctsvDb 'shcn_dev_phase1_catalog_v1');Accounts=(Ledger $ctsvDb 'shcn_dev_identities_v1');GlobalAccounts=$globalAccounts;Draft=(Ledger $ctsvDb 'shcn_dev_draft_v1');LocalEvidenceDirectory=$taskEvidence}|ConvertTo-Json -Depth 7
+  }
  }
-}finally{if($ctsvDb){$ctsvDb.Dispose()};if($sisDb){$sisDb.Dispose()}}
+}finally{
+ try{if($taskProvisionLocked -and $ctsvDb -and $ctsvDb.State -eq [Data.ConnectionState]::Open){Exec $ctsvDb "EXEC sys.sp_releaseapplock @Resource=N'shcn.dev.provision.v2',@LockOwner='Session'"}}
+ finally{if($ctsvDb){$ctsvDb.Dispose()};if($sisDb){$sisDb.Dispose()}}
+}
