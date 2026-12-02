@@ -141,7 +141,7 @@ function Seed-Ctsv($c,$sis,$sisDb){
    # Explicit fixture transport uses the approved wire field; Staff API/P15 itself remains gated.
    $wire=@{staff_code=$source[0].MaHS;full_name=$source[0].HoTen}
    Reject-Unowned $c 'can_bo' 'ma_cb' $wire.staff_code
-   $m[$k]=Insert $c 'INSERT dbo.can_bo(ma_cb,ho_ten,la_giang_vien,he_thong_nguon_id,can_bo_ben_ngoai_id,don_vi_nguon_id) VALUES(@p0,@p1,1,@p2,@p3,@p4)' @($wire.staff_code,$wire.full_name,$m.Source,[string]$sis[$k],$(if($k -eq 'StaffOther'){$sis.FacultyB}else{$sis.FacultyA}))
+   $m[$k]=Insert $c 'INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id,can_bo_ben_ngoai_id,don_vi_nguon_id) VALUES(@p0,@p1,@p2,@p3,@p4)' @($wire.staff_code,$wire.full_name,$m.Source,[string]$sis[$k],$(if($k -eq 'StaffOther'){$sis.FacultyB}else{$sis.FacultyA}))
    $faculty=if($k -eq 'StaffOther'){$m.FacultyB}else{$m.FacultyA}
    [void](Insert $c "INSERT dbo.qua_trinh_cong_tac(can_bo_id,don_vi_id,trang_thai_cong_tac,hieu_luc_tu,he_thong_nguon_id) VALUES(@p0,@p1,N'DEV_ACTIVE','2020-01-01',@p2)" @($m[$k],$faculty,$m.Source))
   }
@@ -289,8 +289,8 @@ function Smoke($c,$catalog,$accounts){
  Expect (Request 'GET' '/api/shcn/khoa/pham-vi' $admin) 403 'Admin not implicitly faculty head';$checks.Add('Auth admin: 403 for SHCN')
  $draftLedger=Ledger $c 'shcn_dev_draft_v1'
  if(-not $draftLedger){
-  $root=Request 'POST' '/api/shcn/khoa/phan-cong' $head @{maKhoa=$taskCodes.FacultyA;namHoc='DEV-SHCN-2026';phienBanDuKien=1;maDanhSachTruoc=$null;hieuLucTu='2026-09-01T00:00:00Z';hieuLucDen=$null;lyDoDieuChinh='SYNTHETIC DEV demonstration'};Expect $root 201 'Create DEV draft'
-  $body=@{expectedVersion=$root.Body.version;hieuLucTu='2026-09-01T00:00:00Z';hieuLucDen=$null;lyDoDieuChinh='SYNTHETIC DEV demonstration';cacPhanCong=@(@{maLop=$taskCodes.ClassA1;maGiaoVien=$taskCodes.StaffGV;ghiChu='SYNTHETIC DEV'},@{maLop=$taskCodes.ClassA2;maGiaoVien=$taskCodes.StaffHead;ghiChu='SYNTHETIC DEV'})}
+  $root=Request 'POST' '/api/shcn/khoa/phan-cong' $head @{maKhoa=$taskCodes.FacultyA;namHoc=$taskPackage.Manifest.phase1.academicYear;maDanhSachTruoc=$null;lyDoDieuChinh='SYNTHETIC DEV demonstration'};Expect $root 201 'Create DEV draft'
+  $body=@{expectedVersion=$root.Body.version;lyDoDieuChinh='SYNTHETIC DEV demonstration';cacPhanCong=@(@{maLop=$taskCodes.ClassA1;maGiaoVien=$taskCodes.StaffGV;ghiChu='SYNTHETIC DEV'},@{maLop=$taskCodes.ClassA2;maGiaoVien=$taskCodes.StaffHead;ghiChu='SYNTHETIC DEV'})}
   $body.cacPhanCong+=@{maLop=$taskPackage.Manifest.phase1.fixtureCodes.RlClassA;maGiaoVien=$taskCodes.StaffGV;ghiChu='SYNTHETIC DEV - remedial class'}
   $saved=Request 'PUT' "/api/shcn/khoa/phan-cong/$($root.Body.id)" $head $body;Expect $saved 200 'Save DEV draft'
   $draftLedger=@{Id=[string]$root.Body.id};In-TaskTransaction $c {Save-Ledger $c 'shcn_dev_draft_v1' $draftLedger};$checks.Add('Create and save draft through real HTTPS API')
@@ -326,7 +326,7 @@ try{
   Ensure-AuthBusinessRoles $ctsvDb $sis $catalog $accounts
   [void](Ensure-ShcnPhase1Catalog $ctsvDb $sisDb $sis $catalog)
   Upgrade-PackageVersion $sisDb;Upgrade-PackageVersion $ctsvDb;Save-Settings
-  Write-Output 'Seed upgraded explicitly to 1.2.0; Phase 1 synthetic catalogue ready, existing scopes/passwords/drafts preserved. Run accounts separately for the three global roles.';return
+  Write-Output 'Seed upgraded explicitly to 1.4.0; Phase 1 synthetic catalogue ready, existing scopes/passwords/drafts preserved. Run accounts separately for the three global roles.';return
  }
  if($Action -eq 'repair-access'){
   $sisRecord=Ledger $sisDb 'shcn_dev_seed_package_v1';$ctsvRecord=Ledger $ctsvDb 'shcn_dev_seed_package_v1'

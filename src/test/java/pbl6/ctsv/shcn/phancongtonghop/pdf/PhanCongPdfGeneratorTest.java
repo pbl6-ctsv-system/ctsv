@@ -1,4 +1,4 @@
-package pbl6.ctsv.shcn.phancongkhoa;
+package pbl6.ctsv.shcn.phancongtonghop.pdf;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -9,10 +9,10 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 import pbl6.ctsv.shared.ca.CaFailure;
 import pbl6.ctsv.shared.ca.CaPdfPreflight;
-import pbl6.ctsv.shcn.phancongkhoa.dto.PhanCongKhoaDtos.NoiDungHanhChinhDTO;
-import pbl6.ctsv.shcn.phancongkhoa.pdf.PhanCongPdfGenerator;
-import pbl6.ctsv.shcn.phancongkhoa.pdf.PhanCongPdfGenerator.PdfRow;
-import pbl6.ctsv.shcn.phancongkhoa.pdf.PhanCongPdfGenerator.PdfSpec;
+import pbl6.ctsv.shcn.phancongtonghop.pdf.PhanCongPdfGenerator.NoiDungHanhChinhDTO;
+import pbl6.ctsv.shcn.phancongtonghop.pdf.PhanCongPdfGenerator;
+import pbl6.ctsv.shcn.phancongtonghop.pdf.PhanCongPdfGenerator.PdfRow;
+import pbl6.ctsv.shcn.phancongtonghop.pdf.PhanCongPdfGenerator.PdfSpec;
 import static org.assertj.core.api.Assertions.*;
 
 class PhanCongPdfGeneratorTest {

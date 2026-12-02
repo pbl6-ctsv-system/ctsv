@@ -1,4 +1,4 @@
-package pbl6.ctsv.shcn.phancongkhoa.pdf;
+package pbl6.ctsv.shcn.phancongtonghop.pdf;
 
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
@@ -18,14 +18,15 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
 import pbl6.ctsv.shared.ca.CaPdfPreflight;
-import pbl6.ctsv.shcn.phancongkhoa.dto.PhanCongKhoaDtos.NoiDungHanhChinhDTO;
-import pbl6.ctsv.shcn.phancongkhoa.exception.PhanCongKhoaFailure;
+import pbl6.ctsv.shcn.shared.signing.ShcnSigningFailure;
 
 /**
  * Renders the 4-column faculty GVCN assignment PDF via Apache PDFBox 3.0.8.
  * Faculty heading is always fixed from server-side Foundation unit name; teacher code is never printed on PDF.
  */
 public final class PhanCongPdfGenerator {
+    public record NoiDungHanhChinhDTO(String kinhGui,String canCu,String loiDan,
+                                     String diaDanhNgayThang,String hoTenNguoiKy,String ghiChuChanTrang) {}
     private static final Locale VI = Locale.forLanguageTag("vi");
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter VN_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -60,7 +61,7 @@ public final class PhanCongPdfGenerator {
 
     public static String formatFacultyHeading(String tenKhoa) {
         String clean = tenKhoa == null ? "" : tenKhoa.strip().replaceAll("\\s+", " ");
-        if (clean.isEmpty()) throw PhanCongKhoaFailure.unavailable();
+        if (clean.isEmpty()) throw new ShcnSigningFailure(503,"DEPENDENCY_UNAVAILABLE");
         String upper = clean.toUpperCase(VI);
         return (upper.startsWith("KHOA ") || upper.equals("KHOA")) ? upper : "KHOA " + upper;
     }
@@ -246,11 +247,11 @@ public final class PhanCongPdfGenerator {
             doc.save(out);
             byte[] bytes = out.toByteArray();
             if (bytes.length == 0 || bytes.length > CaPdfPreflight.MAX_BYTES) {
-                throw PhanCongKhoaFailure.conflict("SHCN_PDF_VUOT_GIOI_HAN");
+                throw new ShcnSigningFailure(409,"SHCN_PDF_VUOT_GIOI_HAN");
             }
             return bytes;
         } catch (IOException e) {
-            throw PhanCongKhoaFailure.unavailable();
+            throw new ShcnSigningFailure(503,"DEPENDENCY_UNAVAILABLE");
         }
     }
 

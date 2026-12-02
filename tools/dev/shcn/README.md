@@ -1,11 +1,11 @@
-# SHCN DEV seed — v1.2.0 (Pha 1, permission từ DB)
+# SHCN DEV seed — v1.4.0 (Phân công Khoa v2, V71)
 
-Gói này nằm trong repo **CTSV**, không cần thư mục PBL6 của người viết. Dùng để tái tạo dữ liệu SYNTHETIC DEV cho đủ 5 vai trò SHCN Pha 1. Schema đi qua Flyway; seed DEV chạy riêng và có version/checksum, không phải migration production. `SHCN-P0-02` dùng **`V70__shcn_phase1_rbac_catalog.sql` theo yêu cầu owner**, thay V69 trong tài liệu task; không tạo placeholder V69. Migration refactor Phân công Khoa ở task sau phải phối hợp lại số còn trống, vì V70 đã dành cho RBAC.
+Gói này nằm trong repo **CTSV**, không cần thư mục PBL6 của người viết. Dùng để tái tạo dữ liệu SYNTHETIC DEV cho đủ 5 vai trò SHCN Pha 1. Schema đi qua Flyway; seed DEV chạy riêng và có version/checksum, không phải migration production. `SHCN-P0-02` dùng **`V70__shcn_phase1_rbac_catalog.sql`**, `SHCN-TK-01` dùng **`V71__shcn_faculty_assignment_v2.sql`** theo yêu cầu owner; không tạo placeholder V69.
 
 ## Chuẩn bị máy thành viên
 
 - Windows, PowerShell 7, Java 21, SQL Server DEV2022 theo runbook chung.
-- Checkout CTSV có backend SHCN; chạy setup CTSV và SIS theo [runbook](../../../docs/shared/team-handover-p00-p04/README.md). `ctsv_dev` phải được owner áp riêng V68 và đúng V70 RBAC, `sis_dev` có schema Đào tạo. Tool không migrate; không gọi setup lặp để reset dữ liệu đã làm.
+- Checkout CTSV có backend SHCN; chạy setup CTSV và SIS theo [runbook](../../../docs/shared/team-handover-p00-p04/README.md). `ctsv_dev` phải được owner áp riêng V68, V70 RBAC và V71, `sis_dev` có schema Đào tạo. Tool không migrate; không gọi setup lặp để reset dữ liệu đã làm.
 - DEV Auth hoạt động, tài khoản `dev.admin` và cấu hình mật khẩu local được setup tạo; alias profile nguồn `SIS_MOCK` đã có. Không chép credentials/keys hoặc UUID/ID từ máy người khác.
 - Nguồn SIS đang hoạt động có mã `DEV-SIS-SYNC`, được tạo bởi workflow SIS DEV chung. Tool không tự tạo nguồn thay thế hay đoán ID.
 - Hai DB thuộc user SQL hiện tại, compat160/collation Vietnamese_100_CI_AS_SC. Tool từ chối DB sai đích; không dùng trên production.
@@ -109,6 +109,22 @@ Theo yêu cầu owner của lượt này, chỉ tạo file V70; **không chạy 
 
 Kiểm chứng 02/12/2026: PowerShell 7.7.0 `Shcn.Tools.Tests.ps1` đạt 42 kiểm package/ledger và 19 kiểm CSV synthetic, không gọi SQL/Auth; Java 21.0.8/Maven 3.9.16, cwd CTSV, `mvn.cmd -o test "-Dtest=pbl6.ctsv.shcn.**.*Test"` đạt 230 test, 0 fail/error/skip. `ShcnPhase1RbacIT` biên dịch thành công; V70 và SQL nhúng qua `TSql160Parser` với 0 lỗi cú pháp. Log unit tại `target/shcn-p0-02-unit.log`, XML tại `target/surefire-reports`. SQL integration RBAC/import, Auth provisioning và DEV smoke: **NOT VERIFIED**, không đánh dấu DoD kiểm DB đã đạt.
 
+## SHCN-TK-01 — công cụ tương thích V71, package 1.3.0
+
+Backend cấp Khoa v2 nhận create `{maKhoa, namHoc, maDanhSachTruoc, lyDoDieuChinh}`, save `{expectedVersion, lyDoDieuChinh, cacPhanCong}` và submit `{expectedVersion}`. Server cấp phiên bản/ngày hiệu lực. `dev-shcn.ps1` đã dùng năm học synthetic có trong `phase1.academicYear` thay chuỗi tự nhập và bỏ các field cũ. Không tự gửi/chốt bản nháp của người dùng. Frontend đổi theo task `SHCN-TK-02` riêng.
+
+Gói nền 1.3.0 yêu cầu V71 đã áp dụng; checksum mới kèm parent 1.2.0 chính xác. Lệnh thường dừng nếu metadata DB còn version cũ. Chỉ lệnh `upgrade` tường minh đã có mới chấp nhận parent; giữ dữ liệu, quyền đã thu hồi, scope và password. Các mô tả 1.2.0/V70 ở trên là lịch sử SHCN-P0-02. Standalone inheritance fixture nâng 1.1.0, tạo nguồn gửi với ngày bắt đầu bằng ngày gửi và khoảng mở; ledger 1.0.0 cũ sẽ bị từ chối để owner rà soát, không tự sửa dữ liệu.
+
+Lượt TK-01 chỉ sửa công cụ và chạy test offline; không gọi SQL/Auth/DEV seed/upgrade/smoke, không chạy migration. Kiểm `Shcn.Tools.Tests.ps1`: 44 kiểm package/ledger và 19 kiểm import synthetic PASS (SQL integration tắt). V71 qua `TSql160Parser` không lỗi; kiểm SQL Server/Flyway/Hibernate/HTTPS thật còn **NOT VERIFIED**.
+
+## SHCN-TK-01 — bỏ phụ thuộc cờ giảng viên, package 1.4.0
+
+Theo xác nhận owner, giữ cột `dbo.can_bo.la_giang_vien` trong DB. Runtime SHCN xác định giảng viên bằng mã `ma_cb`, nguồn và quá trình công tác có hiệu lực; seed `dev-shcn.ps1`, `Phase1.Package.ps1` và fixture HTTP không đọc hoặc ghi cột này. Không thêm/sửa/chạy migration cho thay đổi này.
+
+Gói 1.4.0 cập nhật checksum cho hai seed và nhận parent 1.3.0 theo manifest hash chính xác qua `upgrade` tường minh. Lệnh thông thường tiếp tục từ chối metadata cũ; không tự thay đổi dữ liệu/cấp lại quyền. Các mục 1.2.0/1.3.0 phía trên là lịch sử. Chưa chạy seed/upgrade/SQL hoặc HTTPS thật trong lượt sửa này.
+
+Kiểm chứng offline, cwd CTSV: `mvn.cmd -o test "-Dtest=JdbcPhanCongKhoaFoundationTest,PhanCongKhoaServiceTest"` đạt 19 ca, 0 fail/error/skip; toàn bộ test source và fixture HTTP biên dịch được. Adapter test dùng mock JDBC/ResultSet chỉ có các cột projection đã duyệt, kiểm giảng viên có công tác hiệu lực chọn được và mã không duy nhất vẫn bị chặn. Log `target/shcn-no-lecturer-flag.log`, XML trong `target/surefire-reports`. `pwsh -NoProfile -File tools/dev/shcn/Shcn.Tools.Tests.ps1` đạt 48 kiểm package/upgrade/seed và 19 kiểm CSV synthetic; SQL integration tắt. Rà source không còn phụ thuộc thực thi vào cột này trong runtime, hai seed và fixture SHCN; chỉ còn tên cột trong tài liệu và assertion chống tái sử dụng.
+
 ## Khi có thay đổi seed tiếp theo (quy trình)
 
 Không sửa nội dung phiên bản đã chia sẻ rồi giữ nguyên version. Tạo version mới, changelog, checksum và lệnh upgrade có guard/no-overwrite rõ ràng. Tool **dừng khi metadata DB khác version/hash**, ngoại trừ action upgrade tường minh cho parent đã liệt kê; không clean/reset. Không chạy DELETE/reset để né lỗi version.
@@ -125,11 +141,11 @@ pwsh -File .\tools\dev\shcn\seed-inheritance.ps1 seed
 pwsh -File .\tools\dev\shcn\seed-inheritance.ps1 status
 ```
 
-Gói fixture bổ sung `ctsv.shcn.dev.inheritance` v1.0.0 tạo nguồn năm **2025-2026**, khoa **DEV-SHCN-KHOA-A**, 2 lớp A1/A2 cùng GV mẫu đã có. Trạng thái **Đã gửi chuyên viên** là mô phỏng, không có ký số thật; lý do/ghi chú và audit chỉ rõ DEV seed. Không sửa nháp sẵn có, không sửa schema/Foundation/SIS/Auth, không seed khi start. Ledger `shcn_dev_inheritance_v1` lưu ID local; chạy lại không nhân đôi hoặc khôi phục dữ liệu người dùng đã đổi.
+Gói fixture bổ sung `ctsv.shcn.dev.inheritance` v1.1.0 tạo nguồn năm **2025-2026**, khoa **DEV-SHCN-KHOA-A**, 2 lớp A1/A2 cùng GV mẫu đã có. Trạng thái **Đã gửi chuyên viên** là mô phỏng, không có ký số thật; lý do/ghi chú và audit chỉ rõ DEV seed. Không sửa nháp sẵn có, không sửa schema/Foundation/SIS/Auth, không seed khi start. Ledger `shcn_dev_inheritance_v1` lưu ID local; chạy lại không nhân đôi hoặc khôi phục dữ liệu người dùng đã đổi.
 
-Đăng nhập `dev.truongkhoa`, tạo phân công năm **2026-2027**, chọn **Kế thừa phân công năm trước**, tìm năm **2025-2026** rồi chọn bản nguồn có 2 lớp. Nhập bắt đầu hiệu lực; lý do là tùy chọn, có thể để trống rồi bấm tạo. Bản mới là NHAP và được sao chép hai dòng; bản nguồn giữ chỉ đọc. Số phiên bản của bản mới phụ thuộc các bản đã có trên máy, không cố định ID/phiên bản giữa các thành viên.
+Sau khi frontend `SHCN-TK-02` đã đồng bộ contract, đăng nhập `dev.truongkhoa`, chọn năm học chuẩn có trong `GET /api/shcn/khoa/nam-hoc`, tìm lịch sử **2025-2026** rồi chọn bản nguồn có 2 lớp. Lý do là tùy chọn; server cấp ngày hiệu lực và phiên bản. Bản mới là NHAP và sao chép hai dòng; bản nguồn giữ chỉ đọc. Mẫu Pha 1 còn có lớp rèn luyện nên phải phân công thêm lớp đó trước khi chốt gửi.
 
-Công cụ standalone kiểm checksum gói nền hiện có trước khi dùng và kiểm đúng database `ctsv_dev`, instance `DEV2022`, owner, compat/collation và V14/V15 đã áp dụng. Nó không thay manifest của gói nền v1.1.0. Chia sẻ file `seed-inheritance.ps1` cùng README qua Git theo quy trình nhóm; không chia sẻ dev-home/credentials. Chưa tự commit/push.
+Công cụ standalone kiểm checksum gói nền 1.4.0 trước khi dùng và kiểm đúng database `ctsv_dev`, instance `DEV2022`, owner, compat/collation và V14/V15/V71 đã áp dụng. Nó không thay manifest của gói nền. Chia sẻ file `seed-inheritance.ps1` cùng README qua Git theo quy trình nhóm; không chia sẻ dev-home/credentials. Chưa tự commit/push.
 
 
 ## Chuyên viên quản lý đợt — DEV package v1
