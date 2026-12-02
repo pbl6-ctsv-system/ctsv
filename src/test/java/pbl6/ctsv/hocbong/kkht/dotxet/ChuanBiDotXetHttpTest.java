@@ -44,7 +44,7 @@ class ChuanBiDotXetHttpTest {
             .thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
         when(roles.findActiveGlobalRole(302,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());
         when(manager.getTransaction(any())).thenAnswer(call->new SimpleTransactionStatus());
-        mvc=MockMvcBuilders.standaloneSetup(new ChuanBiDotXetController(auth,new HocBongAccess(manager,identities,roles),service))
+        mvc=MockMvcBuilders.standaloneSetup(new ChuanBiDotXetController(auth,new HocBongAccess(manager,identities,roles),service,null))
             .setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
     }
     @Test void returnsWhitelistedSavedContextAndDistinctTags() throws Exception {

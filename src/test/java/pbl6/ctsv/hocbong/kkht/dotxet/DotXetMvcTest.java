@@ -111,7 +111,7 @@ class DotXetMvcTest {
         var access = new HocBongAccess(manager, identities, roles);
         var cors = new HocBongWebConfiguration().hocBongCors(
                 new MockEnvironment().withProperty("ctsv.auth.origins[0]", ORIGIN));
-        mvc = MockMvcBuilders.standaloneSetup(new DotXetController(auth,access,service,hocKy,new ObjectMapper(),dauVaoDotXet,phamVi,null),
+        mvc = MockMvcBuilders.standaloneSetup(new DotXetController(auth,access,service,hocKy,new ObjectMapper(),dauVaoDotXet,phamVi,null,null),
                         new OtherController())
                 .setControllerAdvice(new HocBongErrors(), new HocBongErrors.MethodErrors())
                 .addFilter(cors.getFilter(), BASE + "/*")

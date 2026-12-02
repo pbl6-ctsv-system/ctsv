@@ -48,6 +48,39 @@ public class NhomPhamVi {
     private String programStartSemesterCode;
     @Column(name="so_sv_nguon", nullable=true)
     private Integer studentCount;
+    @Column(name="don_vi_id",nullable=true)
+    private Long facultyId;
+    @Nationalized
+    @Column(name="ma_don_vi_snapshot",nullable=true,length=128)
+    private String facultyCode;
+    @Nationalized
+    @Column(name="ten_don_vi_snapshot",nullable=true,length=512)
+    private String facultyName;
+    @Nationalized
+    @Column(name="ma_nganh_quoc_gia_snapshot",nullable=true,length=128)
+    private String nationalMajorCode;
+    @Nationalized
+    @Column(name="ten_nganh_quoc_gia_snapshot",nullable=true,length=512)
+    private String nationalMajorName;
+    @Column(name="nam_tuyen_sinh_snapshot",nullable=true)
+    private Integer admissionYear;
+    @Nationalized
+    @Column(name="ctdt_json",nullable=true,columnDefinition="nvarchar(max)")
+    private String programmesJson;
+    public Long getFacultyId(){return facultyId;}
+    public void setFacultyId(Long value){this.facultyId=value;}
+    public String getFacultyCode(){return facultyCode;}
+    public void setFacultyCode(String value){this.facultyCode=value;}
+    public String getFacultyName(){return facultyName;}
+    public void setFacultyName(String value){this.facultyName=value;}
+    public String getNationalMajorCode(){return nationalMajorCode;}
+    public void setNationalMajorCode(String value){this.nationalMajorCode=value;}
+    public String getNationalMajorName(){return nationalMajorName;}
+    public void setNationalMajorName(String value){this.nationalMajorName=value;}
+    public Integer getAdmissionYear(){return admissionYear;}
+    public void setAdmissionYear(Integer value){this.admissionYear=value;}
+    public String getProgrammesJson(){return programmesJson;}
+    public void setProgrammesJson(String value){this.programmesJson=value;}
     public Long getId() { return id; }
     public Long getPhamViId() { return phamViId; }
     public void setPhamViId(Long value) { this.phamViId=value; }

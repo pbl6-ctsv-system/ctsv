@@ -27,6 +27,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Actual dispatch/parser/access/JSON; service/Auth/Foundation/TM doubles. No SQL/HTTP REAL claim. */
 class DotXetFoundationHttpTest {
+    @Test void groupedRepresentationNeverFallsBackToLegacyReaderWhenItsHandlerIsUnavailable()throws Exception{
+        when(old.detail(1001L)).thenThrow(new IllegalStateException("Grouped requests must not reach the legacy reader"));
+        mvc.perform(get(base+"/1001").header("Authorization","Bearer cv")
+                .accept("application/vnd.ctsv.hocbong.groups-1+json"))
+            .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("DEPENDENCY_UNAVAILABLE"));
+        verifyNoInteractions(old,canonical,scope);
+    }
     final String base="/api/ctsv/hoc-bong/kkht/dot-xet",media=DotXetFoundationDtos.MEDIA_TYPE;
     final AuthAccess auth=mock(AuthAccess.class);final FoundationAccess identities=mock(FoundationAccess.class);final FoundationRoleAccess roles=mock(FoundationRoleAccess.class);
     final PlatformTransactionManager tx=mock(PlatformTransactionManager.class);
@@ -39,7 +46,7 @@ class DotXetFoundationHttpTest {
         when(tx.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());var access=new HocBongAccess(tx,identities,roles);var json=new ObjectMapper();
         var handler=new DotXetFoundationHttp(auth,access,canonical,scope,json);
         @SuppressWarnings("unchecked") ObjectProvider<DotXetFoundationHttp> provider=mock(ObjectProvider.class);when(provider.getIfAvailable()).thenReturn(handler);
-        mvc=MockMvcBuilders.standaloneSetup(new DotXetController(auth,access,old,mock(HocKyService.class),json,oldWriter,mock(PhamViService.class),provider)).setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
+        mvc=MockMvcBuilders.standaloneSetup(new DotXetController(auth,access,old,mock(HocKyService.class),json,oldWriter,mock(PhamViService.class),provider,null)).setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
     }
     DotXetFoundationDtos.View view(){return new DotXetFoundationDtos.View(new DotXetFoundationDtos.DotXet("1001","FOUNDATION",new HocKyHeThongDtos.HocKy("21","2610","SYN","2026-2027",1,"2026-09-01",null,true,null),1,"SYN","draft","301","3",false,"KHONG_LOC",1,new DotXetFoundationDtos.PhamVi(4,"9",1,"all","A".repeat(43),null,List.of(new DotXetFoundationDtos.Nhom("1","SYN","SYN","2","SYN","SYN","CN","21","2610",null)))),"\"canonical-tag\"");}
     String body(){return "{\"semesterId\":\"21\",\"catalogRevision\":\""+"A".repeat(43)+"\",\"scope\":{\"mode\":\"all\"},\"ruleVersionId\":\"3\",\"applyGraduationEligibility\":false,\"programTypeFilter\":\"KHONG_LOC\"}";}

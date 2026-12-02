@@ -25,14 +25,15 @@ public class ChuanBiDuLieuController {
     public ChuanBiDuLieuController(AuthAccess auth,HocBongAccess access,ChuanBiDuLieuFacade facade,ChotDuLieuService service,ObjectMapper json){this.auth=auth;this.access=access;this.facade=facade;this.service=service;reader=new HocPhiRequestReader(json);}
     @PostMapping("/hoc-phi/xem-truoc")
     public ResponseEntity<Preview> preview(@PathVariable String idDotXet,HttpServletRequest request){
-        var p=authorizeBody(request);long round=id("idDotXet",idDotXet);var body=reader.read(request,false);
-        return ok(facade.xem(p,round,HocBongHttp.ifMatch(request),body));
+        var p=authorizeBody(request);long round=id("idDotXet",idDotXet);
+        return ok(facade.xem(p,round,null,null));
     }
     @PostMapping("/hoc-phi/xac-nhan")
     public ResponseEntity<DuLieuChuanBiDtos.Receipt> confirm(@PathVariable String idDotXet,HttpServletRequest request){
-        var p=authorizeBody(request);long round=id("idDotXet",idDotXet);var key=HocBongHttp.requestId(request);var body=reader.read(request,true);
+        var p=authorizeBody(request);long round=id("idDotXet",idDotXet);var key=HocBongHttp.requestId(request);
+        access.execute(p,true,a->{service.yeuCauReplay(round,key,a);return null;});var body=reader.read(request,true);
         var result=facade.xacNhan(p,round,HocBongHttp.ifMatch(request),key,body);
-        return ResponseEntity.status(result.replayed()?200:201).header(HttpHeaders.LOCATION,HocBongHttp.BASE+"/kkht/dot-xet/"+round+"/du-lieu-chuan-bi/"+result.body().preparedInput().id()).cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_JSON).body(result.body());
+        return ResponseEntity.ok().header(HttpHeaders.LOCATION,HocBongHttp.BASE+"/kkht/dot-xet/"+round+"/du-lieu-chuan-bi/"+result.body().preparedInput().id()).cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_JSON).body(result.body());
     }
     @GetMapping("/hoc-phi/yeu-cau/{requestId}")
     public ResponseEntity<DuLieuChuanBiDtos.Receipt> receipt(@PathVariable String idDotXet,@PathVariable String requestId,HttpServletRequest request){

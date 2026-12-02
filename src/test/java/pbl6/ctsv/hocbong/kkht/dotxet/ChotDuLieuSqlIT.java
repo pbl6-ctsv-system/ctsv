@@ -19,12 +19,13 @@ import pbl6.ctsv.hocbong.kkht.snapshot.service.*;
 import pbl6.ctsv.hocbong.kkht.snapshot.validation.DuLieuHocPhiFailure;
 import static org.assertj.core.api.Assertions.*;
 
-/** SQL/JPA/source/policy/whole confirmation. Actual XLSX parsed before any fixture transaction;
+/** Legacy V58 fixture/schema/read/replay regression (production fresh writes retired). Test-only XLSX parsed before any fixture transaction;
  * all business writes roll back. Does not claim finance HTTP/JWT/committed race. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ChotDuLieuSqlIT {
     final SnapshotHocVuSqlIT academic=new SnapshotHocVuSqlIT();AnnotationConfigApplicationContext wiring;
-    NguCanhHocPhiService contexts;ChotDuLieuService service;HocPhiPreviewService preview;
+    NguCanhHocPhiService contexts;LegacyPreparedFixture service;HocPhiPreviewService preview;
+    pbl6.ctsv.hocbong.kkht.hocphi.service.LegacyTuitionFixture legacyFees;
     byte[] bytes;HocPhiExcelDtos.KetQua file;
     ChuanBiDotXetSqlIT db(){return academic.source.db;}
     @BeforeAll void setup() throws Exception {
@@ -33,7 +34,7 @@ class ChotDuLieuSqlIT {
         wiring.getEnvironment().getPropertySources().addFirst(new MapPropertySource("fixture",Map.of("ctsv.foundation.enabled","true")));
         wiring.registerBean(pbl6.ctsv.foundation.api.HocVuHocBongSource.class,()->academic.source.source);
         wiring.register(HocPhiConfiguration.class,ChuanBiDuLieuConfiguration.class);wiring.refresh();
-        contexts=wiring.getBean(NguCanhHocPhiService.class);service=wiring.getBean(ChotDuLieuService.class);preview=wiring.getBean(HocPhiPreviewService.class);
+        contexts=wiring.getBean(NguCanhHocPhiService.class);legacyFees=new pbl6.ctsv.hocbong.kkht.hocphi.service.LegacyTuitionFixture(wiring.getBean(pbl6.ctsv.hocbong.kkht.hocphi.repository.HocPhiPhienRepository.class),Clock.systemUTC());service=new LegacyPreparedFixture(db().context.getBean(pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository.class),db().query,db().context.getBean(pbl6.ctsv.hocbong.api.QuyTacApDungAccess.class),academic.wiring.getBean(pbl6.ctsv.hocbong.kkht.snapshot.repository.SnapshotHocVuRepository.class),wiring.getBean(pbl6.ctsv.hocbong.kkht.snapshot.repository.DuLieuChuanBiRepository.class),wiring.getBean(NguCanhHocPhiService.class),wiring.getBean(HocPhiPreviewService.class),legacyFees,db().context.getBean(pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter.class),db().json,Clock.systemUTC());preview=wiring.getBean(HocPhiPreviewService.class);
     }
     @AfterAll void close(){if(wiring!=null)wiring.close();academic.close();}
     byte[] fileBytes() throws Exception {
@@ -142,7 +143,7 @@ class ChotDuLieuSqlIT {
         var p=preview.xem(contexts.doc(f.base().round(),first.body().roundEtag(),f.academicId()),null,new int[]{0,20});var cmd=new Lenh(f.academicId(),null,p.body().previewRevision(),new int[]{0,20});
         long batches=db().jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hb_lan_dong_bo",Long.class),snapshots=db().jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.kkht_snapshot_sinh_vien",Long.class);
         var audit=org.mockito.Mockito.mock(pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter.class);org.mockito.Mockito.doThrow(new IllegalStateException("SYN-audit-fault")).when(audit).ghi(org.mockito.ArgumentMatchers.any());
-        var failing=new ChotDuLieuService(db().context.getBean(pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository.class),db().query,db().context.getBean(pbl6.ctsv.hocbong.api.QuyTacApDungAccess.class),academic.wiring.getBean(pbl6.ctsv.hocbong.kkht.snapshot.repository.SnapshotHocVuRepository.class),wiring.getBean(pbl6.ctsv.hocbong.kkht.snapshot.repository.DuLieuChuanBiRepository.class),contexts,preview,wiring.getBean(pbl6.ctsv.hocbong.kkht.hocphi.service.HocPhiPhienService.class),audit,db().json,Clock.systemUTC());
+        var failing=new LegacyPreparedFixture(db().context.getBean(pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository.class),db().query,db().context.getBean(pbl6.ctsv.hocbong.api.QuyTacApDungAccess.class),academic.wiring.getBean(pbl6.ctsv.hocbong.kkht.snapshot.repository.SnapshotHocVuRepository.class),wiring.getBean(pbl6.ctsv.hocbong.kkht.snapshot.repository.DuLieuChuanBiRepository.class),contexts,preview,legacyFees,audit,db().json,Clock.systemUTC());
         var savepoint=db().jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<java.sql.Savepoint>)c->c.setSavepoint());
         assertThatThrownBy(()->failing.xacNhan(f.base().round(),first.body().roundEtag(),UUID.randomUUID(),cmd,ChuanBiDuLieuFacade.requestHash(f.base().round(),first.body().roundEtag(),cmd,null),null,f.base().base().actor())).hasMessage("SYN-audit-fault");
         db().jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Void>)c->{c.rollback(savepoint);return null;});db().em.clear();
@@ -157,7 +158,7 @@ class ChotDuLieuSqlIT {
             org.mockito.Mockito.when(db().identities.identify(principal,true)).thenReturn(new pbl6.ctsv.foundation.api.FoundationAccess.Identity(f.base().base().actor().userId(),null,principal));
             org.mockito.Mockito.when(db().roles.findActiveGlobalRole(f.base().base().actor().userId(),"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new pbl6.ctsv.foundation.api.FoundationRoleAccess.ActiveRole(f.base().base().actor().roleId())));
             var audit=org.mockito.Mockito.mock(pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter.class);org.mockito.Mockito.doThrow(new IllegalStateException("SYN-access-audit-fault")).when(audit).ghi(org.mockito.ArgumentMatchers.any());
-            var failing=new ChotDuLieuService(db().context.getBean(pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository.class),db().query,db().context.getBean(pbl6.ctsv.hocbong.api.QuyTacApDungAccess.class),academic.wiring.getBean(pbl6.ctsv.hocbong.kkht.snapshot.repository.SnapshotHocVuRepository.class),wiring.getBean(pbl6.ctsv.hocbong.kkht.snapshot.repository.DuLieuChuanBiRepository.class),contexts,preview,wiring.getBean(pbl6.ctsv.hocbong.kkht.hocphi.service.HocPhiPhienService.class),audit,db().json,Clock.systemUTC());
+            var failing=new LegacyPreparedFixture(db().context.getBean(pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository.class),db().query,db().context.getBean(pbl6.ctsv.hocbong.api.QuyTacApDungAccess.class),academic.wiring.getBean(pbl6.ctsv.hocbong.kkht.snapshot.repository.SnapshotHocVuRepository.class),wiring.getBean(pbl6.ctsv.hocbong.kkht.snapshot.repository.DuLieuChuanBiRepository.class),contexts,preview,legacyFees,audit,db().json,Clock.systemUTC());
             var actual=org.springframework.orm.jpa.EntityManagerFactoryUtils.getTransactionalEntityManager(db().factory.getObject());assertThat(actual).isNotNull();assertThat(actual.getTransaction().getRollbackOnly()).isFalse();
             assertThatThrownBy(()->db().context.getBean(pbl6.ctsv.hocbong.access.HocBongAccess.class).execute(principal,true,actor->failing.xacNhan(f.base().round(),f.tag(),UUID.randomUUID(),cmd,ChuanBiDuLieuFacade.requestHash(f.base().round(),f.tag(),cmd,bytes),file,actor))).hasMessage("SYN-access-audit-fault");
             assertThat(actual.getTransaction().getRollbackOnly()).isTrue();

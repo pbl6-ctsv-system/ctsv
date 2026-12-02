@@ -28,7 +28,7 @@ public class SnapshotHocVuController {
             var body=http.body(request);if(!body.isObject()||!body.isEmpty())throw HocBongFailure.invalid("body");
             return service.chup(id("idDotXet",idDotXet),HocBongHttp.ifMatch(request),HocBongHttp.requestId(request),actor);
         });
-        return ResponseEntity.status(created.replayed()?200:201).header(HttpHeaders.LOCATION,request.getRequestURI()+"/"+created.body().id())
+        return ResponseEntity.ok().header(HttpHeaders.LOCATION,request.getRequestURI()+"/"+created.body().id())
             .cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_JSON).body(created.body());
     }
     @GetMapping("/yeu-cau/{requestId}")

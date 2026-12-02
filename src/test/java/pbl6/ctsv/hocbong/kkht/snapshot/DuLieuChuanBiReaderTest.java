@@ -26,7 +26,7 @@ class DuLieuChuanBiReaderTest {
         student.setAcademicSnapshotId(7L);
         when(snapshots.sinhVien(2, 3)).thenReturn(student);
         var reader = new ChotDuLieuService(null, null, null, snapshots, repo, null,
-                null, null, null, new ObjectMapper(), Clock.systemUTC());
+                null, new ObjectMapper());
 
         assertThatThrownBy(() -> reader.doc(1, 2))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Unsupported prepared input version");

@@ -36,34 +36,34 @@ class ChuanBiDuLieuHttpTest {
         mvc=MockMvcBuilders.standaloneSetup(new ChuanBiDuLieuController(auth,new HocBongAccess(manager,identities,roles),facade,service,new ObjectMapper()))
             .setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
     }
-    @Test void confirmationCreatesOrReplaysTypedReceiptWithFreshRoundTag() throws Exception {
-        for(boolean replay:List.of(false,true)){
+    @Test void confirmationReplaysTypedReceiptWithFreshRoundTag() throws Exception {
+        for(boolean replay:List.of(true)){
             when(facade.xacNhan(any(),eq(7L),eq(tag),eq(key),any())).thenReturn(new Created(new Receipt(header,"\"newTag\""),replay));
             mvc.perform(post(path+"/hoc-phi/xac-nhan").header("Authorization","Bearer cv").header("If-Match",tag).header("Idempotency-Key",key.toString()).contentType("application/json").content("{\"academicSnapshotId\":\"41\",\"file\":null,\"previewRevision\":\""+"A".repeat(43)+"\"}"))
                 .andExpect(status().is(replay?200:201)).andExpect(header().string("Cache-Control","no-store")).andExpect(header().string("Location",path+"/du-lieu-chuan-bi/"+header.id()))
                 .andExpect(jsonPath("$.preparedInput.id").value(header.id())).andExpect(jsonPath("$.roundEtag").value("\"newTag\""));
         }
     }
-    @Test void missingMoneyPreviewDoesNotPretendFinanceSourceOrZero() throws Exception {
-        when(facade.xem(any(),eq(7L),eq(tag),any())).thenReturn(new Preview("7",tag,"41","A".repeat(43),null,null,"UNCONFIGURED",2,0,2,2,false,List.of(),0,20,2,List.of(),0));
-        mvc.perform(post(path+"/hoc-phi/xem-truoc").header("Authorization","Bearer cv").header("If-Match",tag).contentType("application/json").content("{\"academicSnapshotId\":\"41\"}"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.sourceStatus").value("UNCONFIGURED")).andExpect(jsonPath("$.missingCount").value(2)).andExpect(jsonPath("$.canConfirm").value(false));
+    @Test void previewIsRetiredWithoutDecodingUntrustedWorkbookEnvelope() throws Exception {
+        when(facade.xem(any(),eq(7L),isNull(),isNull())).thenThrow(new HocBongFailure(410,"INPUT_PREPARATION_RETIRED"));
+        mvc.perform(post(path+"/hoc-phi/xem-truoc").header("Authorization","Bearer cv").contentType("text/plain").content("not a workbook"))
+            .andExpect(status().isGone()).andExpect(jsonPath("$.code").value("INPUT_PREPARATION_RETIRED"));
     }
     @Test void anonymousFailsBeforeReadingBodyOrIdentity() throws Exception {mvc.perform(post(path+"/hoc-phi/xem-truoc").content("bad")).andExpect(status().isUnauthorized());verifyNoInteractions(facade,service,identities);}
     @ParameterizedTest @ValueSource(strings={"student","admin"}) void missingCapabilityPrecedesMalformedIdFileAndBody(String token) throws Exception {
         mvc.perform(post(path.replace("/7","/bad")+"/hoc-phi/xem-truoc").header("Authorization","Bearer "+token).content("bad")).andExpect(status().isForbidden());verifyNoInteractions(facade,service);
     }
     @Test void rejectsUntrustedRowsWrongMediaDuplicateHeadersAndUnknownQueries() throws Exception {
-        mvc.perform(post(path+"/hoc-phi/xem-truoc").header("Authorization","Bearer cv").contentType("application/json").content("{\"academicSnapshotId\":\"41\",\"rows\":[]}" )).andExpect(status().isBadRequest());
-        mvc.perform(post(path+"/hoc-phi/xem-truoc").header("Authorization","Bearer cv").contentType("text/plain").content("{}" )).andExpect(status().isUnsupportedMediaType());
+        mvc.perform(post(path+"/hoc-phi/xac-nhan").header("Authorization","Bearer cv").header("Idempotency-Key",key.toString()).contentType("application/json").content("{\"academicSnapshotId\":\"41\",\"rows\":[]}" )).andExpect(status().isBadRequest());
+        mvc.perform(post(path+"/hoc-phi/xac-nhan").header("Authorization","Bearer cv").header("Idempotency-Key",key.toString()).contentType("text/plain").content("{}" )).andExpect(status().isUnsupportedMediaType());
         mvc.perform(post(path+"/hoc-phi/xac-nhan").header("Authorization","Bearer cv").header("Idempotency-Key",key.toString(),key.toString()).contentType("application/json").content("{}" )).andExpect(status().isBadRequest());
         mvc.perform(get(path+"/du-lieu-chuan-bi/1/sinh-vien").header("Authorization","Bearer cv").queryParam("size","101")).andExpect(status().isBadRequest());
-        mvc.perform(get(path+"/du-lieu-chuan-bi").header("Authorization","Bearer cv").queryParam("fake","1")).andExpect(status().isBadRequest());verifyNoInteractions(facade,service);
+        mvc.perform(get(path+"/du-lieu-chuan-bi").header("Authorization","Bearer cv").queryParam("fake","1")).andExpect(status().isBadRequest());verifyNoInteractions(facade);
     }
-    @Test void staleContextUsesProblemAndCannotBeReportedAsSuccess() throws Exception {
-        when(facade.xem(any(),anyLong(),anyString(),any())).thenThrow(new HocBongFailure(412,"VERSION_CONFLICT"));
-        mvc.perform(post(path+"/hoc-phi/xem-truoc").header("Authorization","Bearer cv").header("If-Match",tag).contentType("application/json").content("{\"academicSnapshotId\":\"41\"}"))
-            .andExpect(status().isPreconditionFailed()).andExpect(content().contentTypeCompatibleWith("application/problem+json")).andExpect(jsonPath("$.code").value("VERSION_CONFLICT"));
+    @Test void unknownFreshConfirmationIsRetiredBeforeReadingBadBody() throws Exception {
+        doThrow(new HocBongFailure(410,"INPUT_PREPARATION_RETIRED")).when(service).yeuCauReplay(eq(7L),eq(key),any());
+        mvc.perform(post(path+"/hoc-phi/xac-nhan").header("Authorization","Bearer cv").header("Idempotency-Key",key.toString()).contentType("text/plain").content("not JSON"))
+            .andExpect(status().isGone()).andExpect(jsonPath("$.code").value("INPUT_PREPARATION_RETIRED"));verifyNoInteractions(facade);
     }
     @Test void wiringNeedsNoFinanceProviderOrHttpHelperBean(){
         try(var c=new org.springframework.context.annotation.AnnotationConfigApplicationContext()){
@@ -81,10 +81,9 @@ class ChuanBiDuLieuHttpTest {
             assertThat(c.getBean(ChuanBiDuLieuController.class)).isNotNull();assertThat(c.getBeansOfType(pbl6.ctsv.hocbong.kkht.hocphi.api.NguonHocPhiAccess.class)).isEmpty();
         }
     }
-    @Test void incompleteMoneyProblemIncludesStudentOutsideFirstPage() throws Exception {
-        var p=new Preview("7",tag,"41","A".repeat(43),null,null,"UNCONFIGURED",101,100,1,1,false,List.of(),0,100,101,List.of(new pbl6.ctsv.hocbong.kkht.hocphi.dto.HocPhiChuanBiDtos.Loi(null,"101","paidTuition","THIEU_HOC_PHI")),1);
-        when(facade.xacNhan(any(),eq(7L),eq(tag),eq(key),any())).thenThrow(new pbl6.ctsv.hocbong.kkht.snapshot.validation.DuLieuHocPhiFailure(p));
+    @Test void changedCommittedIntentIsNotReportedAsReplaySuccess() throws Exception {
+        when(facade.xacNhan(any(),eq(7L),eq(tag),eq(key),any())).thenThrow(new HocBongFailure(409,"IDEMPOTENCY_KEY_REUSED"));
         mvc.perform(post(path+"/hoc-phi/xac-nhan").header("Authorization","Bearer cv").header("If-Match",tag).header("Idempotency-Key",key.toString()).contentType("application/json").content("{\"academicSnapshotId\":\"41\",\"previewRevision\":\""+"A".repeat(43)+"\"}"))
-            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.errorCount").value(1)).andExpect(jsonPath("$.errors[0].studentId").value("101"));
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_REUSED"));
     }
 }

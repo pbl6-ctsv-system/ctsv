@@ -1,5 +1,41 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## HSI-05/06 — đọc Foundation trực tiếp, ngừng input/import cũ, 02/12/2026
+
+Backend groups-1 đã có GET `/kkht/dot-xet/{id}/ngu-canh-chuan-bi` trả round/roundEtag/scope5 và GET `/kkht/dot-xet/{id}/kiem-tra-du-lieu` đọc học vụ/học phần/học phí Foundation theo nhóm đã lưu. Gửi exact Accept `application/vnd.ctsv.hocbong.groups-1+json`; kiểm dữ liệu cần If-Match bằng **roundEtag**, không tag context. Query page/size/notAssessed chỉ lọc danh sách hiển thị, tổng/count/lỗi tính toàn phạm vi. canUseData chỉ là dữ liệu hợp lệ, chưa phải đủ quỹ/engine để chạy xét.
+
+Không ghi profile/batch/snapshot/phiên học phí HB hoặc audit từ GET. ĐTBHB NULL giữ người/lý do Không xét, bỏ điều kiện tiếp theo, vẫn lấy học phí; tiền0 khác thiếu. Tiến độ chỉ giúp phát hiện thiếu học vụ, không bắt có dòng tiến độ độc lập khi học vụ đã xác định CTĐT theo kỳ. Không có seal/coverage flag hoặc yêu cầu chứng minh upstream.
+
+Fresh POST snapshot-hoc-vu/hoc-phi preview/confirm đã ngừng, trả410 `INPUT_PREPARATION_RETIRED`; đúng actor/key/hash đã commit vẫn replay200, các GET lịch sử vẫn đọc đúng IDs/phiên/provenance. Parser/ZIP guard import chỉ còn ở src/test để dựng fixture lịch sử; không nằm trong JAR DEV. POI export MGHP và FileUpload Shared giữ nguyên. Bốn script HocPhi/HocVuSnapshot cũ phía dưới là lịch sử: fixture `-Apply` đã bị chặn, smoke chuyển sang DirectInput. Không dùng chúng để tạo HB input mới.
+
+```powershell
+.\tools\dev\hocbong\DirectInput.Fixture.ps1          # guard/PLAN
+.\tools\dev\hocbong\DirectInput.Fixture.ps1 -Apply   # SYN Foundation facts riêng, lần hai chèn0
+.\tools\dev\hocbong\DirectInput.Smoke.ps1           # GET/retired/legacy, HTTPS/JWT/SQL thật
+```
+
+Tái dùng nhóm `SYN-HB-GROUP-20261202`/kỳ9710/đợt tạo bởi GroupScope smoke. Source fixture `SYN-HB-HSI56-20261202` có2SV, CTĐT theo học vụ khác current ở SV A, hai điểm học lại4,5/8,5, SV B ĐTBHB NULL; học phí10.000.000,1234567890 và20.000.000 VND, tổng exact30.000.000,123456789. Đây chỉ là kiểm dữ liệu; điểm4,5 vẫn là dữ liệu hợp lệ nhưng có thể không đạt điều kiện khi engine được làm. Decimal seed dùng invariant Decimal.Parse, không ép chuỗi tài chính qua cast PowerShell làm tròn. Script không UPDATE dữ liệu đã có; collision thì dừng. Không CSV/account/grant/DB reset hoặc input HB mới.
+
+Lượt này82unit/MockMvc/archive-parser,45SQL distinct(43+1retry+1ownership) và10chặng HTTP DEV đạt0fail/error/skip cuối. Không migration mới HSI-05/06: source/JAR/test/DEV vẫn66script/max67, V66 reserved; không fetch theo owner. UI nút kiểm dữ liệu/canonical nhóm thuộc HSI-07, không browser/UX/engine/G8 PASS từ smoke backend này. Receipt không secret ở DEV home/hocbong-hsi56-smoke.json; credentials chỉ RAM. Chi tiết và giới hạn ở handover local HSI_05_06_HANDOVER.md.
+
+## HB-GROUP-SCOPE — backend nhóm Khóa–Ngành nội bộ, 02/12/2026
+
+Backend mới dùng `Accept: application/vnd.ctsv.hocbong.groups-1+json` trên URL đợt/phạm vi hiện có. Catalogue nhận `semesterId`, tùy chọn `cohortId/facultyId/internalMajorId/roundId/q/page/size`; trả nhóm Khóa–Ngành nội bộ và toàn bộ CTĐT khả dụng. Request scope chỉ gửi `{mode:"groups",groups:[{cohortId,internalMajorId}]}`. Không gửi tập CTĐT tùy chọn. Tạo nháp không đọc SV/điểm/tiền; saved scope5 giữ nhãn/tập CTĐT, chưa bind membership/count.
+
+V67 thêm FK nullable Ngành quốc gia → Khoa và metadata format5 vào hai bảng phạm vi cũ; không thêm/xóa bảng hoặc sửa migration cũ. V66 dành contributor khác theo chỉ định owner, không placeholder và không tự bật out-of-order toàn cục. Source local tại lượt này có V1–65,V67; khi V66 xuất hiện trên main cần kiểm/điều phối lịch sử trước lần nâng tiếp, không chạy lại V67 hoặc repair tùy tiện. Mapping FK Khoa của dữ liệu thực do owner dữ liệu nạp; fixture chỉ tạo mapping SYN riêng.
+
+Hierarchy dữ liệu Khoa → Ngành quốc gia → Ngành nội bộ → CTĐT; identity nhóm là Khóa+Ngành nội bộ, năm tuyển sinh trùng năm bắt đầu CTĐT sau trim bốn chữ số. UI nhóm/canonical kỳ và kiểm dữ liệu mới làm tại HSI-07/HSI-05; không có picker tạm trong task backend. JSON/foundation-1 cũ giữ meaning/hash/reader; client cũ gặp current scope5 nhận yêu cầu nâng contract. Không thêm seal/coverage flag, quỹ hoặc engine giả.
+
+Sau guard/backup và launcher migrate/start đúng source:
+
+```powershell
+.\tools\dev\hocbong\GroupScope.Fixture.ps1          # guard/PLAN, không seed
+.\tools\dev\hocbong\GroupScope.Fixture.ps1 -Apply   # owned SYN metadata, lần hai chèn0
+.\tools\dev\hocbong\GroupScope.Smoke.ps1           # backend HTTPS/JWT/SQL thật, hai vai trò
+```
+
+Mẫu `SYN-HB-GROUP-20261202`: kỳ9710, Khóa năm2097, một Khoa/Ngành quốc gia/Ngành nội bộ, CTĐT A(CN)+B(KS), CTĐT FUTURE bắt đầu9720 không thuộc nhóm tại9710. Dùng rule2 SYN1414 đã có, chuyên viên `dev.chuyenvien` và SV `dev.sinhvien`; không đổi password/grant/CSV/dữ liệu nguồn cũ. Collision thì dừng, không overwrite. Manifest/request/receipt ngoài Git trong DEV home; request có idempotency key cố định và lookup trước ghi lại, token/password chỉ RAM. Smoke kiểm fullgroup/readback/no-op/CAS/stale/replay/403/sequence guard, không chứng minh UI/browser/quỹ/engine hoặc G8.
+
 ## HSI-00–04 — kỳ Foundation và draft backend, 02/12/2026
 
 Expand phase dùng kỳ `hoc_ky` trực tiếp, root `hoc_ky_foundation_id` và scope format4. API `/hoc-ky` đọc canonical ID; các URL đợt/phạm vi cũ có representation opt-in với `Accept: application/vnd.ctsv.hocbong.foundation-1+json`. JSON0.5/ID/hash/receipt cũ giữ nguyên; frontend chuyển đổi thuộc HSI-07. Root mới không tạo kỳ HB, alias, profile/batch/snapshot hoặc đọc roster/điểm/tiền khi lưu nháp; studentCount/membershipRevision chưa bind là NULL.

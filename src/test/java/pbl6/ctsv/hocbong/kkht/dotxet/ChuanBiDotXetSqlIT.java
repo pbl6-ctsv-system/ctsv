@@ -141,7 +141,7 @@ class ChuanBiDotXetSqlIT {
         when(auth.verifyAccessToken("synthetic")).thenReturn(principal);
         when(identities.identify(principal,true)).thenReturn(new FoundationAccess.Identity(f.actor().userId(),null,principal));
         when(roles.findActiveGlobalRole(f.actor().userId(),"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(f.actor().roleId())));
-        var mvc=MockMvcBuilders.standaloneSetup(new ChuanBiDotXetController(auth,context.getBean(HocBongAccess.class),service))
+        var mvc=MockMvcBuilders.standaloneSetup(new ChuanBiDotXetController(auth,context.getBean(HocBongAccess.class),service,null))
             .setControllerAdvice(new HocBongErrors()).build();
         String path="/api/ctsv/hoc-bong/kkht/dot-xet/"+created.view().body().id()+"/ngu-canh-chuan-bi";
         try {
