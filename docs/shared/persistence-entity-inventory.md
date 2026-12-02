@@ -1,5 +1,24 @@
 # Entity – bảng – FK – module
 
+## SHCN-P0-01 — 4 bảng mới Pha 1, 02/12/2026
+
+Migration mới `V68__shcn_phase1_new_tables.sql` chỉ thêm 4 bảng trong schema `shcn`; không sửa V1–V67 hoặc DDL `dbo.*`. Những Entity SHCN cũ tiếp tục ánh xạ schema hiện hành; refactor bảng cũ thuộc V70/V71 và task sau.
+
+| Entity (package `pbl6.ctsv.shcn`) | Bảng `shcn` | FK scalar ghi → association LAZY chỉ đọc |
+|---|---|---|
+| `phancongtonghop.entity.DanhSachPhanCongTongHop` | `shcn_danh_sach_phan_cong_tong_hop` | `ma_danh_sach_truoc` → `danhSachTruoc` (self-FK, nullable) |
+| `phancongtonghop.entity.TongHopNguonKhoa` | `shcn_tong_hop_nguon_khoa` | `ma_danh_sach_tong_hop` → `danhSachTongHop`; `ma_danh_sach_khoa` → `danhSachKhoa` |
+| `lichhop.entity.LichHopLop` | `shcn_lich_hop_lop` | `ma_dot` → `dot`; `ma_phan_cong_khoa` → `phanCongKhoa`; `ma_doi_tuong_ap_dung` → `doiTuongApDung` |
+| `lichhop.entity.LopHocPhan` | `shcn_lop_hoc_phan` | Không có FK vật lý; mã lớp học phần/học kỳ/giảng viên giữ scalar |
+
+Tổng cộng 45 cột, 6 FK đơn trỏ PK `id`, `ON DELETE NO ACTION ON UPDATE NO ACTION`. Không cascade hoặc association sang Foundation/Auth/tài liệu/phòng học `dbo.*`. `nvarchar` dùng `@Nationalized`; `datetimeoffset(7)` dùng `OffsetDateTime` với `@TimeZoneStorage(NATIVE)`. Hai cột `phien_ban_ghi` của bản tổng hợp và lịch họp là `byte[]`/`SqlTypes.BINARY`, read-only, getter trả bản sao; không `@Version Long`. Trigger bảo vệ bản đã chốt, khóa cha khi sửa dòng con và xoay token tổng hợp khi nguồn khoa thay đổi; JPA phải flush trước native SQL và clear/refresh sau trigger/CAS.
+
+`ShcnPhase1EntityTest` kiểm constructor, defensive copy, metadata toàn bộ CTSV và mapping từng cột so với V68 mà không kết nối DB. `ShcnPhase1NewTablesIT` chuẩn bị kiểm Flyway fresh V1→V68, upgrade V67→V68, Boot Hibernate `ddl-auto=validate` toàn `pbl6.ctsv`, CHECK/index/FK/trigger và JPA round-trip trên SQL Server thật. Không coi kiểm metadata ngoại tuyến là Hibernate schema validation.
+
+**Giới hạn theo yêu cầu owner:** chỉ tạo migration, không chạy migration hoặc SQL integration test trong lượt triển khai này. IT chỉ chạy khi có `-Dshcn.test.enabled=true`, `P00_SQL_PORT`, hai biến `SHCN_PHASE1_FRESH_DATABASE=ctsv_shcn_fresh_test_<suffix>` và `SHCN_PHASE1_UPGRADE_DATABASE=ctsv_shcn_persistence_test_<suffix>`. Owner chuẩn bị hai DB riêng (fresh trống; upgrade trống hoặc đúng V67), instance `DEV2022`, owner trùng Windows login, compat 160, collation `Vietnamese_100_CI_AS_SC`, database extended property `shcn_phase1_owner=SHCN-P0-01`. Không dùng lại DB test cũ theo suy đoán, không tạo/clean/reset DB hoặc fallback DEV. Khi được owner cho phép chạy migration test, dùng Failsafe theo POM: `test-compile failsafe:integration-test failsafe:verify "-Dit.test=ShcnPhase1NewTablesIT" "-Dshcn.test.enabled=true"`.
+
+**Kết quả kiểm chứng 02/12/2026:** cwd `ctsv`, Java 21.0.8, Maven 3.9.16 từ cache wrapper (wrapper `mvnw.cmd` hiện lỗi `Cannot index into a null array`). Lệnh `mvn.cmd -o test "-Dtest=pbl6.ctsv.shcn.ShcnPhase1EntityTest"`: 15 ca mới PASS; `mvn.cmd -o test`: 1.298 ca, 8 failure, 7 error, 0 skip; riêng SHCN 230 ca PASS, 0 fail/error/skip. Report XML tại `target/surefire-reports`. Đối chiếu đúng 3 lớp lỗi trên bản export HEAD `6245c07` chưa có thay đổi SHCN bằng `mvn.cmd -o test "-f=target/shcn-p0-01-baseline/pom.xml" "-Dtest=HocBongPersistenceMappingTest,ToHopDaNgungTest,ProcessingStageStatusTest"`: 21 ca, lặp đúng 8 failure/7 error ở cùng tên ca. Học bổng có 2 assertion NULL cũ và 7 lỗi thiếu bean `HocVuHocBongSource`; MGHP có 6 assertion trạng thái. Bằng chứng tại `target/shcn-p0-01-baseline/target/surefire-reports` và `target/shcn-p0-01-baseline-test.log`; không sửa các module đó. V68 qua Microsoft ScriptDom `TSql160Parser` với 0 lỗi cú pháp. Toàn bộ source/test mới biên dịch; SQL IT/Flyway migrate/Hibernate schema validation trên DB: **NOT VERIFIED**, không kết nối DB. Gate hồi quy toàn repo vẫn FAIL do các ca tái hiện trên HEAD; không đánh dấu DoD toàn bộ đã đạt.
+
 ## HSI-05/06 — consumer trực tiếp/legacy đọc lại, 02/12/2026
 
 Không migration, Entity hoặc bảng mới. `NguCanhNhomDotXetAccess`/`ChuanBiNhomService` giữ metadata scope5/roundEtag trong authorized caller TX; `DuLieuTheoKyService` đọc public `HocVuHocBongTheoKySource`, kiểm hierarchy qua Ngành nội bộ và toàn tập CTĐT đã lưu, không đòi optional FK quốc gia trực tiếp của CTĐT. Tiến độ là fallback chẩn đoán thiếu học vụ; CTĐT lịch sử lấy từ học vụ đúng kỳ, không current SV. Dữ liệu tốt nghiệp/tiền đọc Foundation đã có V62/V63.
