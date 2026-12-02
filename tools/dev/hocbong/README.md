@@ -1,5 +1,27 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T03.5 — API quỹ nhóm, 02/12/2026
+
+Backend tại `hocbong/kkht/cauhinh/quy/`, migration **V69** additive; V68 SHCN giữ nguyên. Một quỹ theo Foundation kỳ + Khóa + Ngành nội bộ, dùng chung giữa các đợt. `kkht_nhom_quy` giữ định danh, số dư do owner nạp và pointer; `kkht_phien_quy` giữ phiên tính toán bất biến, căn cứ và actor/time. Không đổi bảng nguồn, API cũ hoặc inputRevision của đợt.
+
+Số dư là dữ liệu đã có trong DB, không có API/UI cho chuyên viên nhập; không tự mặc định thiếu thành0. Owner nạp `hoc_ky_id`, `khoa_hoc_id`, `nganh_noi_bo_id`, `so_du_ky_truoc` (kể cả0/âm) và căn cứ nguồn nếu có vào root duy nhất. Không tự sửa `phien_quy_hien_tai_id`/rowversion hoặc phiên lịch sử. Quỹ phát sinh=8% toàn học phí của nhóm, gồm NULLaverage/Không đạt; ngân sách=số dư+phát sinh, giữ nguyên phần lẻ. Chưa tính số dư sau Hội đồng, chưa engine và chưa UI T03.6.
+
+Exact Accept `application/vnd.ctsv.hocbong.groups-1+json`, role Chuyên viên Học bổng. Base `/api/ctsv/hoc-bong/kkht/dot-xet/{id}/quy`: GET metadata; POST `/{cohortId}/{internalMajorId}/xem-truoc` với `{roundEtag}`; PUT cùng group với `{roundEtag,previewRevision}` và `If-Match` của quỹ; GET `/phien` và `/phien/{idPhien}`. Tiền/IDs là string. Preview chỉ đọc; no-op giữ phiên/tag/audit. Nếu mất response, GET current/history để đối chiếu trước gửi tiếp; không tự đổi If-Match rồi gửi lại.
+
+```powershell
+# Repo root; mặc định fixture chỉ đọc/plan. Apply chỉ nạp số dư nguồn của nhóm SYN đã có.
+.\tools\dev\hocbong\QuyNhom.Fixture.ps1
+.\tools\dev\hocbong\QuyNhom.Fixture.ps1 -Apply
+# Daily launcher đúng source phải đang chạy; login dev.chuyenvien + dev.sinhvien bằng cấu hình ngoài Git.
+.\tools\dev\hocbong\QuyNhom.Smoke.ps1
+# Chỉ SELECT/hash: baseline riêng T03.5 không bị ghi đè. -Backup tạo COPY_ONLY/CHECKSUM sau guard.
+.\tools\dev\hocbong\Check-QuyDatabase.ps1 -Target Test -Mode Verify
+```
+
+Fixture tái dùng SYN9710/Khóa2097/Ngành nội bộ SYN/all A+B và2SV có từ GroupScope/DirectInput. Chỉ thêm root số dư SYN **1.000.000,123456789012**; tổng phí **30.000.000,123456789**, phát sinh **2.400.000,00987654312**, ngân sách **3.400.000,133333332132 VND**. Không ghi CSV/account/quyền hoặc sửa tiền nguồn thật. Receipt ở DEV home ngoài Git; chạy lại kiểm đúng marker/giá trị và không nhân đôi/overwrite.
+
+Kiểm tập trung: `CanCuQuyValidatorTest`, `QuyHttpTest`, `QuyNhomSqlIT`; thêm `HsiDuLieuHttpTest`/`DotXetNhomHttpTest` và SQL `HsiDuLieuSqlIT`/guard sequence khi kiểm tác động. SQL dùng `ctsv_hocbong_test` đã xác minh owner/marker, fixture rollback; ca hai connection kiểm tranh fence/release, không phải committed race hoặc crash recovery. Chưa chạy fullsuite/freshDB V1–69/engine/UI/formal G8; kết quả thực và giới hạn chi tiết ở local `my_docs/plans/T03_5_HANDOVER.md` sau lượt kiểm.
+
 ## HSI-10 — rollout đã kiểm, 02/12/2026
 
 [Runbook rollout](INPUT-ROLLOUT.md) mô tả checker chỉ đọc source/JAR/Flyway/history, full-value SHA-256 của26bảng và12bảng tài khoản/quyền ổn định; inventory24FK/bốntrigger legacy, không DROP. Fresh DB riêng đã được owner cho phép:0bảng→V1–67→Hibernate/Foundation/HB validate; default recheck0migration.28SQL compatibility,12SELECT đối kháng fingerprint,2guard từ chối và10chặng HTTP DEV cuối đạt; UI/buildHSI07 dùng lại với bytes/profile đã đối chiếu, không fullsuite. Không migration mới hoặc sửa source Auth/Foundation/Shared/runtime; **V68 để dành contributor khác**. Task kế tiếp T03.5; không tự triển khai quỹ/engine trong HSI-10.

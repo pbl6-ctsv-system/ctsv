@@ -1,0 +1,96 @@
+package pbl6.ctsv.hocbong.kkht.cauhinh.quy.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.security.MessageDigest;
+import java.time.*;
+import java.util.*;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import pbl6.ctsv.foundation.api.HocVuHocBongTheoKySource;
+import pbl6.ctsv.hocbong.access.HocBongAccess;
+import pbl6.ctsv.hocbong.api.NguCanhNhomDotXetAccess;
+import pbl6.ctsv.hocbong.exception.HocBongFailure;
+import pbl6.ctsv.hocbong.kkht.cauhinh.quy.dto.QuyDtos.*;
+import pbl6.ctsv.hocbong.kkht.cauhinh.quy.entity.*;
+import pbl6.ctsv.hocbong.kkht.cauhinh.quy.mapper.QuyMapper;
+import pbl6.ctsv.hocbong.kkht.cauhinh.quy.repository.QuyRepository;
+import pbl6.ctsv.hocbong.kkht.cauhinh.quy.validation.CanCuQuyValidator;
+import pbl6.ctsv.hocbong.kkht.dotxet.dto.*;
+import pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService;
+import pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViNhomDtos.Nhom;
+import pbl6.ctsv.hocbong.kkht.phamvi.service.PhamViNhomService;
+import pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter;
+import pbl6.ctsv.hocbong.validation.HocBongEtagGuard;
+import static pbl6.ctsv.hocbong.kkht.cauhinh.quy.mapper.QuyMapper.tien;
+
+/** Caller HocBongAccess owns one local transaction, including locks, source reads, CAS publication and audit. */
+public final class QuyService {
+    private final QuyRepository repo;private final DotXetNhomService rounds;private final NguCanhNhomDotXetAccess contexts;
+    private final PhamViNhomService catalogue;private final HocVuHocBongTheoKySource facts;
+    private final ObjectMapper json;private final QuyMapper mapper;private final NhatKyHocBongWriter audit;private final Clock clock;
+    public QuyService(QuyRepository repo,DotXetNhomService rounds,NguCanhNhomDotXetAccess contexts,PhamViNhomService catalogue,
+            HocVuHocBongTheoKySource facts,ObjectMapper json,NhatKyHocBongWriter audit,Clock clock){
+        this.repo=repo;this.rounds=rounds;this.contexts=contexts;this.catalogue=catalogue;this.facts=facts;this.json=json;this.mapper=new QuyMapper(json);this.audit=audit;this.clock=clock;
+    }
+    public DanhSach danhSach(long round){
+        tx();var view=rounds.doc(round);var r=grouped(view);long term=Long.parseLong(r.semester().id());var values=new ArrayList<ChiTietNhom>();
+        for(var g:r.scope().groups().stream().sorted(Comparator.comparingLong((Nhom g)->Long.parseLong(g.cohortId())).thenComparingLong(g->Long.parseLong(g.internalMajorId()))).toList()){
+            var root=repo.khoa(term,Long.parseLong(g.cohortId()),Long.parseLong(g.internalMajorId()),false);
+            values.add(new ChiTietNhom(g,mapper.quy(term,Long.parseLong(g.cohortId()),Long.parseLong(g.internalMajorId()),root,current(root)),tag(term,g,root)));
+        }
+        return new DanhSach(view.etag(),""+term,values);
+    }
+    public XemTruoc xemTruoc(long round,long cohort,long major,String roundTag){return preview(chuanBi(round,cohort,major,roundTag,null,false));}
+    public DaLuu luu(long round,long cohort,long major,String roundTag,String fundTag,String previewRevision,HocBongAccess.Actor actor){
+        var p=chuanBi(round,cohort,major,roundTag,fundTag,true);var before=current(p.root());
+        if(!p.previewRevision().equals(previewRevision))throw new HocBongFailure(409,"FUND_SOURCE_CHANGED");
+        if(before!=null&&before.getPhienNguon().equals(p.sourceRevision()))return result(p,false);
+        var correlation=UUID.randomUUID();var now=OffsetDateTime.now(clock);
+        var version=new PhienQuy(p.root(),before,p.checked().rows().size(),p.money(),p.sourceRevision(),p.basis(),actor.userId(),now,correlation);
+        repo.them(version);
+        audit.ghi(new NhatKyHocBongWriter.SuKien(actor.userId(),actor.roleId(),"kkht_nhom_quy",p.root().getId(),"foundation-semester:"+p.semester(),"fund.version-created",
+            before==null?null:mapper.phien(before),mapper.phien(version),now,correlation));
+        var root=repo.khoa(p.semester(),cohort,major,true);
+        return new DaLuu(mapper.quy(p.semester(),cohort,major,root,current(root)),tag(p.semester(),p.group(),root),true);
+    }
+    public LichSu lichSu(long round,long cohort,long major,int[] page){
+        var root=readRoot(round,cohort,major);
+        return root==null?new LichSu(List.of(),page[0],page[1],0):new LichSu(repo.lichSu(root.getId(),page).stream().map(mapper::phien).toList(),page[0],page[1],repo.dem(root.getId()));
+    }
+    public View phien(long round,long cohort,long major,long id){
+        var root=readRoot(round,cohort,major);if(root==null)throw new HocBongFailure(404,"NOT_FOUND");
+        var value=mapper.phien(repo.phien(root.getId(),id));return new View(value,"\""+hash(List.of("hocbong:fund-version:1",value))+"\"");
+    }
+    private NhomQuy readRoot(long round,long cohort,long major){
+        tx();var r=grouped(rounds.doc(round));group(r.scope().groups(),cohort,major);
+        return repo.khoa(Long.parseLong(r.semester().id()),cohort,major,false);
+    }
+    private record Preparation(long semester,Nhom group,String roundTag,NhomQuy root,String fundTag,CanCuQuyValidator.KetQua checked,
+            TinhTienQuy.KetQua money,String sourceRevision,String previewRevision,String basis){}
+    private Preparation chuanBi(long round,long cohort,long major,String roundTag,String fundTag,boolean write){
+        tx();var ctx=contexts.yeuCauHienHanh(round,roundTag);var g=group(ctx.phamVi().groups(),cohort,major);long semester=Long.parseLong(ctx.dotXet().semester().id());
+        var root=repo.khoa(semester,cohort,major,write);var actual=tag(semester,g,root);if(write)HocBongEtagGuard.match(actual,fundTag);
+        if(root==null||root.getSoDuKyTruoc()==null)throw new HocBongFailure(409,"FUND_BALANCE_MISSING");
+        var now=catalogue.khaDung(semester,round).items().stream().filter(i->i.group().cohortId().equals(g.cohortId())&&i.group().internalMajorId().equals(g.internalMajorId())).findFirst();
+        if(now.isEmpty()||!now.get().selectable()||!Objects.equals(now.get().group().facultyId(),g.facultyId())
+                ||!now.get().group().nationalMajorId().equals(g.nationalMajorId())||!ids(g).equals(ids(now.get().group())))throw new HocBongFailure(409,"SCOPE_SOURCE_CHANGED");
+        var programmes=ids(g);var data=facts.doc(semester,programmes.stream().sorted().toList());
+        if(data==null||data.hocKyId()!=semester)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
+        var checked=new CanCuQuyValidator().kiemTra(data,programmes);var money=TinhTienQuy.tinh(checked.total(),root.getSoDuKyTruoc());
+        var basis=new LinkedHashMap<String,Object>();basis.put("formatVersion",1);basis.put("semesterId",""+semester);basis.put("cohortId",g.cohortId());basis.put("internalMajorId",g.internalMajorId());
+        basis.put("programmeIds",programmes.stream().sorted().map(String::valueOf).toList());basis.put("openingBalanceRootId",root.getId().toString());basis.put("openingBalance",tien(money.opening()));
+        basis.put("openingBalanceBasis",root.getCanCuSoDu());basis.put("rate","0.08");basis.put("rounding","NONE");
+        String source=hash(Arrays.asList("hocbong:fund-source:1",basis,checked.rows()));basis.put("financialRevision",source);
+        String preview=hash(List.of("hocbong:fund-preview:1",round,roundTag,actual,source));
+        return new Preparation(semester,g,roundTag,root,actual,checked,money,source,preview,encode(basis));
+    }
+    private XemTruoc preview(Preparation p){return new XemTruoc(p.group(),p.fundTag(),p.roundTag(),p.previewRevision(),p.checked().rows().size(),tien(p.money().total()),tien(p.money().opening()),tien(p.money().generated()),tien(p.money().budget()),p.root().getPhienHienTaiId()==null?null:p.root().getPhienHienTaiId().toString());}
+    private DaLuu result(Preparation p,boolean changed){return new DaLuu(mapper.quy(p.semester(),Long.parseLong(p.group().cohortId()),Long.parseLong(p.group().internalMajorId()),p.root(),current(p.root())),p.fundTag(),changed);}
+    private PhienQuy current(NhomQuy root){return root==null||root.getPhienHienTaiId()==null?null:repo.phien(root.getId(),root.getPhienHienTaiId());}
+    private String tag(long term,Nhom group,NhomQuy root){return "\""+hash(Arrays.asList("hocbong:fund:1",term,group.cohortId(),group.internalMajorId(),root==null?null:root.getId(),root==null?null:root.getPhienBan()))+"\"";}
+    private String hash(Object value){try{return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(value)));}catch(Exception e){throw new IllegalStateException("Cannot fingerprint fund",e);}}
+    private String encode(Object value){try{return json.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException("Cannot encode fund basis",e);}}
+    private static Nhom group(List<Nhom> values,long cohort,long major){return values.stream().filter(g->g.cohortId().equals(""+cohort)&&g.internalMajorId().equals(""+major)).findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));}
+    private static Set<Long> ids(Nhom group){return group.programmes().stream().map(p->Long.valueOf(p.id())).collect(java.util.stream.Collectors.toCollection(TreeSet::new));}
+    private static DotXetNhomDtos.DotXet grouped(DotXetNhomDtos.View view){if(view.body() instanceof DotXetNhomDtos.DotXet r)return r;throw new HocBongFailure(409,"CONTRACT_UPGRADE_REQUIRED");}
+    private static void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Fund requires caller transaction");}
+}
