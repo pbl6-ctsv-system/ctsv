@@ -1,16 +1,16 @@
 import type {AuthClient} from '../../../shared/types/api';
 import type {Semester,Page,Group,GroupChoice,GroupCatalog,GroupScope,GroupedRound,LegacyRound,RoundView,Summary,UpdateCommand,CreateCommand,DataCheck} from '../types/grouped-round';
 import {id,integer,invalid,nullableText,record,requestSignal} from './validation.mjs';
+import {GROUP_MEDIA,groupKey,isGroup as group} from './group-contract.mjs';
+export {GROUP_MEDIA,groupKey};
 
 const BASE='/api/ctsv/hoc-bong',ROUNDS=BASE+'/kkht/dot-xet';
-export const GROUP_MEDIA='application/vnd.ctsv.hocbong.groups-1+json';
 const headers={Accept:GROUP_MEDIA};
 const revision=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(v);
 const etag=(v:unknown):v is string=>typeof v==='string'&&/^"[A-Za-z0-9_-]+"$/.test(v);
 const decimal=(v:unknown)=>v===null||typeof v==='string'&&/^-?\d+(\.\d+)?$/.test(v);
 const nullableId=(v:unknown)=>v===null||id(v);
 const unique=(values:string[])=>new Set(values).size===values.length;
-export const groupKey=(g:{cohortId:string;internalMajorId:string})=>g.cohortId+':'+g.internalMajorId;
 function semester(v:unknown):v is Semester{
  const r=record(v);return !!r&&id(r.id)&&typeof r.code==='string'&&nullableText(r.name)&&nullableText(r.academicYear)
   &&(r.semesterOrder===null||integer(r.semesterOrder,1,2))&&nullableText(r.startDate)&&nullableText(r.endDate)&&typeof r.selectable==='boolean'
@@ -32,11 +32,6 @@ export async function readSemester(client:AuthClient,key:string,signal?:AbortSig
 export async function defaultSemester(client:AuthClient,signal?:AbortSignal):Promise<Semester|null>{
  const r=await client.request(BASE+'/hoc-ky/mac-dinh',{signal:requestSignal(signal)}),b=record(await r.json());
  if(!b||(b.semester===null?b.reason!=='NO_ELIGIBLE_SEMESTER':!semester(b.semester)||!b.semester.selectable||b.reason!==null))throw invalid();return b.semester as Semester|null;
-}
-function group(v:unknown):v is Group{
- const r=record(v);if(!r||!id(r.cohortId)||!id(r.internalMajorId)||!nullableId(r.facultyId)||!nullableId(r.nationalMajorId)
-  ||!(r.admissionYear===null||integer(r.admissionYear,1,9999))||!['cohortCode','facultyCode','facultyName','nationalMajorCode','nationalMajorName','internalMajorCode','internalMajorName'].every(k=>nullableText(r[k]))||!Array.isArray(r.programmes))return false;
- return r.programmes.every(v=>{const p=record(v);return p&&id(p.id)&&nullableText(p.code)&&nullableText(p.name)&&(p.programType===null||p.programType==='CN'||p.programType==='KS')&&nullableId(p.startSemesterId)&&nullableText(p.startSemesterCode);})&&unique(r.programmes.map(p=>String(record(p)?.id)));
 }
 function available(g:Group){return id(g.facultyId)&&id(g.nationalMajorId)&&g.admissionYear!==null&&g.programmes.length>0&&g.programmes.every(p=>id(p.startSemesterId)&&typeof p.startSemesterCode==='string');}
 function scope(v:unknown):v is GroupScope{
