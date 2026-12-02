@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {officialResponse,verificationInput,workState,latestChecks,hasPreparedPdf,paperSignal} from '../src/features/mghp/evidence/model.mjs';
+import {officialResponse,verificationInput,workState,latestChecks,hasPreparedPdf,paperSignal,registeredPolicyVersion} from '../src/features/mghp/evidence/model.mjs';
 import {policyContent} from '../src/features/mghp/configuration/model.mjs';
 import {visibleNavigation} from '../src/app/navigation/modules.mjs';
+test('new evidence work uses the registered policy, independent of newer selectable versions',()=>{
+ assert.equal(registeredPolicyVersion({policyVersionId:'27',policyId:'2'}),'27');
+ assert.equal(registeredPolicyVersion({policyVersionId:'3',policyId:'2',versions:[{id:'99',selectable:true}]}),'3');
+ assert.throws(()=>registeredPolicyVersion({policyId:'2'}),/phiên bản chính sách/);
+});
 test('one official response explicitly records missing papers and reuses one operation key',()=>{
  const req={revisionId:'5',items:[{id:'1'},{id:'2'}]};
  const result=officialResponse(req,{'1':{mode:'provided',fileId:'20'}},'op');

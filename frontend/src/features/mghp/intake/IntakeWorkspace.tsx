@@ -180,7 +180,7 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
 
  return <section className={styles.workspace} aria-busy={busy}>
   <div className={styles.heading}><div><h1>{mode==='inbox'?'Thông báo của tôi':student?(context?'Nộp hồ sơ miễn giảm học phí':'Hồ sơ của tôi'):'Tiếp nhận & bổ sung hồ sơ MGHP'}</h1>
-   <p>{mode==='inbox'?'Theo dõi hồ sơ, tài liệu ký và kết quả được gửi đến bạn. Mở thông báo để đến đúng nội dung liên quan.':student?'Chỉ hiển thị hồ sơ của tài khoản đang đăng nhập. Theo dõi xử lý và trả lời yêu cầu bổ sung tại đây.':'Chọn hồ sơ để tiếp nhận, yêu cầu bổ sung và kiểm tra minh chứng.'}</p></div>
+   </div>
    {student&&!context&&!detail&&<button className="primary" disabled={busy} onClick={()=>setCreating(!creating)}>Nộp hồ sơ mới</button>}
   </div>
   {error&&<Alert>{error}</Alert>}

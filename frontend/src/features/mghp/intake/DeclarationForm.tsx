@@ -164,7 +164,7 @@ export function DeclarationForm({context,initial,existing,target,busy,onUpload,o
     <label>Quan hệ<select aria-label={'Quan hệ người liên quan '+(index+1)} value={person.relation??''} onChange={e=>updatePerson(index,'relation',e.currentTarget.value||null)}><option value="">Chọn quan hệ</option><option value="cha">Cha</option><option value="me">Mẹ</option><option value="nguoi_bao_ho">Người bảo hộ</option><option value="khac">Quan hệ khác</option>{person.relation&&!['cha','me','nguoi_bao_ho','khac'].includes(person.relation)&&<option value={person.relation}>{person.relation}</option>}</select></label>
     {['fullName','citizenId','permanentAddress'].map(key=><label key={key}>{personFields[key as keyof typeof personFields]}<input value={person[key]??''} onChange={e=>updatePerson(index,key,e.currentTarget.value||null)}/></label>)}
     {client&&<DirectoryPicker client={client} path="/api/ctsv/nen-tang/danh-muc?kind=ethnicities" label={'Dân tộc người liên quan '+(index+1)} value={person.ethnicityId??''} onSelect={row=>updatePerson(index,'ethnicityId',row?.id??null)}/>}
-   </div><details className={styles.disclosure}><summary>Thông tin công tác nếu giấy tờ yêu cầu</summary><p className={styles.muted}>Chỉ bổ sung khi liên quan căn cứ của diện miễn giảm. CTSV sẽ đối chiếu với nguồn hợp lệ.</p><div className={styles.fields}>
+   </div><details className={styles.disclosure}><summary>Thông tin công tác nếu giấy tờ yêu cầu</summary><p className={styles.muted}>Chỉ kê khai thông tin liên quan đến diện đề nghị.</p><div className={styles.fields}>
     {['workplaceName','employmentStatus','statusFrom','statusUntil'].map(key=><label key={key}>{personFields[key as keyof typeof personFields]}<input type={key==='statusFrom'||key==='statusUntil'?'date':'text'} value={person[key]??''} onChange={e=>updatePerson(index,key,e.currentTarget.value||null)}/></label>)}
     {client&&<DirectoryPicker client={client} path="/api/ctsv/nen-tang/danh-muc?kind=units" label={'Đơn vị công tác người liên quan '+(index+1)} value={person.workplaceUnitId??''} onSelect={row=>updatePerson(index,'workplaceUnitId',row?.id??null)}/>}
    </div></details><button type="button" className="secondary" onClick={()=>{const value=removeRelatedPerson(people,docs,index);setPeople(value.people);setDocs(value.docs as Record<string,Doc>);}}>Bỏ người liên quan {index+1}</button></fieldset>)}
@@ -172,7 +172,7 @@ export function DeclarationForm({context,initial,existing,target,busy,onUpload,o
   </fieldset>
   <fieldset data-form-step="2" hidden={step!==2} disabled={busy||uploading}>
    <legend>Minh chứng PDF</legend>
-   <details className={styles.disclosure}><summary>Tải PDF dùng chung cho nhiều loại giấy</summary><p className={styles.muted}>Hoặc tải trực tiếp tại từng loại giấy bên dưới. Một PDF có thể được chọn cho nhiều yêu cầu nếu chứng minh đúng nội dung.</p><label>Chọn PDF minh chứng<input type="file" accept=".pdf,application/pdf" onChange={e=>{
+   <details className={styles.disclosure}><summary>Tải PDF dùng chung cho nhiều loại giấy</summary><p className={styles.muted}>Có thể tải PDF tại từng loại giấy. Một PDF được dùng cho nhiều mục khi phù hợp nội dung.</p><label>Chọn PDF minh chứng<input type="file" accept=".pdf,application/pdf" onChange={e=>{
     const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void upload(file);
    }}/></label></details>
    {uploading&&<p role="status">Đang tải PDF...</p>}

@@ -75,9 +75,22 @@ class EvidenceDashboard {
     WHERE c.ho_so_id=? AND c.trang_thai<>N'sealed' AND NOT EXISTS(SELECT 1 FROM dbo.mghp_ngu_canh_cap_nhat_minh_chung n WHERE n.ngu_canh_truoc_id=c.id)
     ORDER BY c.id DESC
     """,row.get("id")).stream().map(IntakeMapping::wire).toList());return root;}).toList();
-  return map("applications",roots,"semesters",i.rows("SELECT id,ma code,ten name,nam_hoc_nguon academicYear,ngay_bat_dau starts,ngay_ket_thuc ends FROM dbo.hoc_ky ORDER BY so_thu_tu DESC,id DESC").stream().map(IntakeMapping::wire).toList(),
+  return map("applications",roots,"semesters",i.rows("""
+   SELECT k.id,k.ma code,k.ten name,k.nam_hoc_nguon academicYear,k.ngay_bat_dau starts,k.ngay_ket_thuc ends
+   FROM dbo.hoc_ky k
+   WHERE EXISTS(SELECT 1 FROM dbo.mghp_dot_xet r WHERE r.hoc_ky_id=k.id)
+    OR EXISTS(SELECT 1 FROM dbo.mghp_ngu_canh_cap_nhat_minh_chung c WHERE c.hoc_ky_id=k.id)
+    OR (k.he_thong_nguon_id IS NOT NULL AND k.ma_dinh_danh_ben_ngoai IS NOT NULL
+        AND k.dang_hien_dien_nguon=1 AND k.trang_thai_chuan_hoa=N'normalized')
+   ORDER BY k.ngay_bat_dau DESC,k.id DESC
+   """).stream().map(IntakeMapping::wire).toList(),
    "types",i.rows("SELECT id,ma code,ten name FROM dbo.mghp_loai_minh_chung ORDER BY ten,id").stream().map(IntakeMapping::wire).toList(),
-   "policies",i.rows("SELECT id,ma code,ten name FROM dbo.mghp_chinh_sach ORDER BY ma,id").stream().map(IntakeMapping::wire).toList());
+   "policies",i.rows("""
+    SELECT p.id,p.ma code,p.ten name FROM dbo.mghp_chinh_sach p
+    WHERE EXISTS(SELECT 1 FROM dbo.mghp_ho_so h WHERE h.chinh_sach_id=p.id)
+     OR EXISTS(SELECT 1 FROM dbo.mghp_phien_ban_chinh_sach v JOIN dbo.mghp_chinh_sach_dot_xet r ON r.phien_ban_chinh_sach_id=v.id WHERE v.chinh_sach_id=p.id)
+    ORDER BY p.ma,p.id
+    """).stream().map(IntakeMapping::wire).toList());
  }
  Object own(long student,int page,int size){
   var items=i.rows("""
