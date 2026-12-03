@@ -1,0 +1,17 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import * as nav from '../src/features/hocbong/api/grouped-navigation.mjs';
+test('HBSCREEN-N01 a validated round opens one screen; old run links retain their run',()=>{
+ assert.equal(nav.groupedLocation('?hocKyId=7&dotXetId=21').screen,'overview');
+ assert.equal(nav.groupedLocation('?hocKyId=7&dotXetId=21&manHinh=pham-vi-cau-hinh').screen,'pham-vi-cau-hinh');
+ assert.equal(nav.groupedLocation('?hocKyNguonId=7&dotXetId=21&lanXetId=9').screen,'chay-xet');
+});
+test('HBSCREEN-N02 invalid/duplicate screens or orphan run IDs are rejected',()=>{
+ for(const q of ['?manHinh=quy-nhom','?dotXetId=21&manHinh=other','?dotXetId=21&manHinh=quy-nhom&manHinh=chay-xet','?dotXetId=21&lanXetId=01','?lanXetId=9'])assert.notEqual(nav.groupedLocation(q).error,'',q);
+});
+test('HBSCREEN-N03 navigation retains Foundation IDs, clears run on overview and preserves exact runs',()=>{
+ const base='?hocKyNguonId=9007199254740993&dotXetId=21&lanXetId=9';
+ const q=new URLSearchParams(nav.roundScreenSearch(base,'quy-nhom'));assert.equal(q.get('hocKyId'),'9007199254740993');assert.equal(q.get('dotXetId'),'21');assert.equal(q.get('lanXetId'),null);assert.equal(q.get('manHinh'),'quy-nhom');
+ const run=new URLSearchParams(nav.roundScreenSearch(base,'chay-xet','9223372036854775807'));assert.equal(run.get('lanXetId'),'9223372036854775807');assert.equal(run.get('manHinh'),'chay-xet');
+ const overview=new URLSearchParams(nav.roundScreenSearch(base,'overview'));assert.equal(overview.get('manHinh'),null);assert.equal(overview.get('lanXetId'),null);
+ assert.throws(()=>nav.roundScreenSearch('?dotXetId=21','wrong'));
+});

@@ -10,9 +10,9 @@ import type {DataCheck,GroupedRound} from '../types/grouped-round';
 import type {Observation} from '../types/preparation';
 import {groupLabel} from './GroupScopePicker';
 import styles from '../pages/KkhtRoundsPage.module.css';
-type Props={client:AuthClient;round:GroupedRound;etag:string;onReload:()=>void;onForbidden:()=>void;onObserve?:(state:Observation<DataCheck>)=>void};
-export function StudentDataCheck({client,round,etag,onReload,onForbidden,onObserve}:Props){
- const [started,setStarted]=useState(false),[page,setPage]=useState(0),[onlyNull,setOnlyNull]=useState(false),[revision,setRevision]=useState(0),[blocked,setBlocked]=useState(false);
+type Props={initiallyBlocked?:boolean;client:AuthClient;round:GroupedRound;etag:string;onReload:()=>void;onForbidden:()=>void;onObserve?:(state:Observation<DataCheck>)=>void};
+export function StudentDataCheck({client,round,etag,onReload,onForbidden,onObserve,initiallyBlocked=false}:Props){
+ const [started,setStarted]=useState(false),[page,setPage]=useState(0),[onlyNull,setOnlyNull]=useState(false),[revision,setRevision]=useState(0),[blocked,setBlocked]=useState(initiallyBlocked);
  const [state,setState]=useState<{key:string;data:DataCheck|null;error:string;loading:boolean}|null>(null);const heading=useRef<HTMLHeadingElement>(null),callbacks=useRef({onForbidden,onObserve});callbacks.current={onForbidden,onObserve};
  const key=JSON.stringify([round.id,etag,page,onlyNull,revision]),current=state?.key===key?state:null;
  useEffect(()=>{callbacks.current.onObserve?.({status:blocked?'blocked':!started?'not-read':!current||current.loading?'loading':current.error?'error':'current',value:blocked||!current||current.loading||current.error?null:current.data});},[key,started,blocked,current]);

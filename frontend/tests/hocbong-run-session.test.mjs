@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {saveIntent,loadIntent,clearIntent,selectedRun,pollDelay} from '../src/features/hocbong/api/run-session.mjs';
+import {command,tag,run} from './fixtures/hocbong-runs.mjs';
+test('HB053-S01 saved unknown command survives remount, scoped by account/round without credentials',()=>{const map=new Map(),storage={setItem:(k,v)=>map.set(k,v),getItem:k=>map.get(k)??null,removeItem:k=>map.delete(k)},intent={accountId:'a',roundId:'701',tag,command};saveIntent(storage,intent);assert.deepEqual(loadIntent(storage,'a','701'),intent);assert.equal(loadIntent(storage,'b','701'),null);assert.equal(loadIntent(storage,'a','702'),null);clearIntent(storage,'a','701');assert.equal(map.size,0);});
+test('HB053-S02 deep links and polling use validated ID/backoff without growing timers',()=>{assert.equal(selectedRun('?lanXetId=9007199254740993'),'9007199254740993');for(const q of ['?lanXetId=01','?lanXetId=1&lanXetId=2'])assert.throws(()=>selectedRun(q));assert.equal(pollDelay({...run,nextPollAfterSeconds:2}),2000);assert.equal(pollDelay(run,20),30000);});

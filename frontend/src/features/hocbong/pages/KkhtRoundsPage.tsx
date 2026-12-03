@@ -5,23 +5,26 @@ import {errorMessage} from '../../../shared/api/error-message';
 import {Button} from '../../../shared/ui/Button';
 import {Alert} from '../../../shared/ui/Alert';
 import {defaultSemester,listGroupedRounds,readGroupedRound,readSemester} from '../api/grouped-rounds';
-import {groupedLocation} from '../api/grouped-navigation.mjs';
+import {groupedLocation,roundScreenSearch,roundScreens} from '../api/grouped-navigation.mjs';
 import type {Page,Summary,Semester,RoundView} from '../types/grouped-round';
 import {SemesterPicker,sourceReason} from '../components/SemesterPicker';
 import {GroupedRoundForm,newGroupFormMemory,type GroupFormMemory} from '../components/GroupedRoundForm';
 import {AppliedConfiguration} from '../components/RuleConfiguration';
-import {RoundPreparation} from '../components/RoundPreparation';
+import {RoundPreparation,type RoundScreen} from '../components/RoundPreparation';
 import styles from './KkhtRoundsPage.module.css';
-type Location={semesterId:string|null;roundId:string|null;error:string};
-function location():Location{return groupedLocation(window.location.search);}
-function navigate(semesterId:string|null,roundId:string|null,replace=false){const u=new URL(window.location.href);for(const k of ['hocKyNguonId','hocKyId','dotXetId'])u.searchParams.delete(k);if(semesterId)u.searchParams.set('hocKyId',semesterId);if(roundId)u.searchParams.set('dotXetId',roundId);window.history[replace?'replaceState':'pushState'](null,'',u.pathname+u.search+u.hash);return location();}
+import {usePageBreadcrumbs} from '../../../shared/ui/PageBreadcrumbs';
+import type {FundMemory} from '../components/GroupFunds';
+type Location={semesterId:string|null;roundId:string|null;screen:RoundScreen;error:string};
+function location():Location{return groupedLocation(window.location.search) as Location;}
+function navigate(semesterId:string|null,roundId:string|null,replace=false){const u=new URL(window.location.href);for(const k of ['hocKyNguonId','hocKyId','dotXetId',...(roundId===u.searchParams.get('dotXetId')?[]:['lanXetId','manHinh'])])u.searchParams.delete(k);if(semesterId)u.searchParams.set('hocKyId',semesterId);if(roundId)u.searchParams.set('dotXetId',roundId);window.history[replace?'replaceState':'pushState'](null,'',u.pathname+u.search+u.hash);return location();}
 const ignoreBusy=()=>{};
 export function KkhtRoundsPage({client}:FeaturePageProps){
  const [loc,setLoc]=useState(location),[revision,setRevision]=useState(0),[sourceRevision,setSourceRevision]=useState(0),[forbidden,setForbidden]=useState(false),[notice,setNotice]=useState('');
  const [mode,setMode]=useState<'read'|'create'|'edit'>('read'),[semester,setSemester]=useState<{key:string;data:Semester|null;error:string;loading:boolean}|null>(null);
- const [fundBusy,setFundBusy]=useState(false);
+ const [fundBusy,setFundBusy]=useState(false),[runLocked,setRunLocked]=useState(false);
  const [detail,setDetail]=useState<{key:string;data:RoundView|null;error:string;loading:boolean}|null>(null),[list,setList]=useState<{key:string;data:Page<Summary>|null;error:string;loading:boolean}|null>(null);
  const [page,setPage]=useState(0),[number,setNumber]=useState(''),[filter,setFilter]=useState<number|undefined>();
+ const fundMemories=useRef(new Map<string,FundMemory>());
  const memories=useRef(new Map<string,GroupFormMemory>()),editMemory=useRef(newGroupFormMemory()),heading=useRef<HTMLHeadingElement>(null),readback=useRef<AbortController|null>(null);
  const onForbidden=useCallback(()=>setForbidden(true),[]),detailKey=JSON.stringify([loc.roundId,revision]),currentDetail=detail?.key===detailKey?detail:null;
  const round=currentDetail?.data?.round,requestedSemester=loc.semesterId??(loc.roundId===null?null:round?.semester.id),semesterKey=JSON.stringify([requestedSemester,sourceRevision]),currentSemester=semester?.key===semesterKey?semester:null;
@@ -31,15 +34,19 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
  useEffect(()=>{if(!loc.roundId||forbidden||loc.error||mode!=='read')return;const abort=new AbortController();setDetail({key:detailKey,data:null,error:'',loading:true});void readGroupedRound(client,loc.roundId,abort.signal).then(data=>{if(!abort.signal.aborted)setDetail({key:detailKey,data,error:'',loading:false});}).catch(e=>{if(!abort.signal.aborted){if(e instanceof ApiError&&e.status===403)onForbidden();setDetail({key:detailKey,data:null,error:errorMessage(e),loading:false});}});return()=>abort.abort();},[client,loc.roundId,loc.error,forbidden,mode,detailKey,onForbidden]);
  useEffect(()=>{if(forbidden||requestedSemester===undefined||loc.error)return;const abort=new AbortController();setSemester({key:semesterKey,data:null,error:'',loading:true});void (requestedSemester===null?defaultSemester(client,abort.signal):readSemester(client,requestedSemester,abort.signal)).then(data=>{if(!abort.signal.aborted){setSemester({key:semesterKey,data,error:'',loading:false});if(data&&loc.semesterId===null){setSemester({key:JSON.stringify([data.id,sourceRevision]),data,error:'',loading:false});setLoc(navigate(data.id,loc.roundId,true));}}}).catch(e=>{if(!abort.signal.aborted){if(e instanceof ApiError&&e.status===403)onForbidden();setSemester({key:semesterKey,data:null,error:errorMessage(e),loading:false});}});return()=>abort.abort();},[client,requestedSemester,sourceRevision,semesterKey,forbidden,loc.error,loc.semesterId,loc.roundId,onForbidden]);
  useEffect(()=>{if(forbidden||!source||loc.roundId||loc.error||mode!=='read')return;const abort=new AbortController();setList({key:listKey,data:null,error:'',loading:true});void listGroupedRounds(client,source.id,{page,number:filter},abort.signal).then(data=>{if(!abort.signal.aborted)setList({key:listKey,data,error:'',loading:false});}).catch(e=>{if(!abort.signal.aborted){if(e instanceof ApiError&&e.status===403)onForbidden();setList({key:listKey,data:null,error:errorMessage(e),loading:false});}});return()=>abort.abort();},[client,source?.id,page,filter,revision,listKey,loc.roundId,loc.error,mode,forbidden,onForbidden]);
- useEffect(()=>{if(round&&mode==='read'&&!mismatch)heading.current?.focus();},[round,mode,mismatch]);
+ useEffect(()=>{if(round&&mode==='read'&&!mismatch)heading.current?.focus();},[round?.id,mode,mismatch,loc.screen]);
  const choose=useCallback((s:Semester|null)=>{if(!s)return;readback.current?.abort();setMode('read');setNotice('');setNumber('');setFilter(undefined);setPage(0);setSourceRevision(n=>n+1);setLoc(navigate(s.id,null));},[]);
  function select(id:string|null){readback.current?.abort();setMode('read');setNotice('');setLoc(navigate(source?.id??loc.semesterId,id));}
  async function saved(view:RoundView){readback.current?.abort();const abort=new AbortController();readback.current=abort;try{const fresh=await readGroupedRound(client,view.round.id,abort.signal),rows=await listGroupedRounds(client,fresh.round.semester.id,{number:fresh.round.number},abort.signal);if(abort.signal.aborted)return;if(!rows.items.some(r=>r.id===fresh.round.id&&r.name===fresh.round.name&&r.status===fresh.round.status))throw new Error('Đợt đã lưu nhưng danh sách chưa khớp. Hãy đọc lại kết quả.');memories.current.delete(fresh.round.semester.id);setMode('read');setFilter(fresh.round.number);setNumber(String(fresh.round.number));setPage(0);setRevision(n=>n+1);setLoc(navigate(fresh.round.semester.id,fresh.round.id));setNotice('Đã lưu đợt xét và đọc lại phạm vi, cấu hình.');}catch(e){if(e instanceof ApiError&&e.status===403)onForbidden();throw e;}}
  function memory(){if(!source)return newGroupFormMemory();if(!memories.current.has(source.id))memories.current.set(source.id,newGroupFormMemory());return memories.current.get(source.id)!;}
  function apply(e:FormEvent){e.preventDefault();setFilter(number===''?undefined:Number(number));setPage(0);}
+ function screen(next:RoundScreen,runId:string|null=null){const search=roundScreenSearch(window.location.search,next,runId);window.history.pushState(null,'',window.location.pathname+search);setMode('read');setNotice('');setLoc(location());}
+ function fundMemory(id:string){if(!fundMemories.current.has(id))fundMemories.current.set(id,{unknownGroupKey:null});return fundMemories.current.get(id)!;}
+ const subview=!forbidden&&!loc.error&&!mismatch&&round?.inputModel==='GROUPED'&&loc.screen!=='overview';
+ usePageBreadcrumbs(subview?[{label:'Học bổng'},{label:'Đợt xét KKHT',href:window.location.pathname+roundScreenSearch(window.location.search,'overview'),onSelect:()=>screen('overview')},{label:roundScreens[loc.screen]}]:null);
  const data=currentList?.data,loading=!currentList||currentList.loading,sourceLoading=!loc.error&&(requestedSemester===undefined||!currentSemester||currentSemester.loading);
  return <div className={styles.workspace}>
-  <header className={styles.heading}><p className={styles.eyebrow}>Học bổng · Khuyến khích học tập</p><h1>Đợt xét học bổng KKHT</h1><p>Chọn học kỳ, chuẩn bị phạm vi nhóm và kiểm tra dữ liệu sinh viên.</p></header>
+  <header className={styles.heading}><p className={styles.eyebrow}>Học bổng · Khuyến khích học tập</p><h1 ref={heading} tabIndex={-1}>{subview?roundScreens[loc.screen]:'Đợt xét học bổng KKHT'}</h1><p>{subview?'Đối chiếu và thao tác trong đợt xét đang chọn.':'Chọn học kỳ, chuẩn bị phạm vi nhóm và kiểm tra dữ liệu sinh viên.'}</p></header>
   {notice&&<p role="status">{notice}</p>}
   {forbidden?<Alert>Bạn không có quyền truy cập các đợt xét KKHT. Vui lòng kiểm tra lại quyền hoặc đăng nhập lại.</Alert>:<>
    {mode==='read'&&<section className={styles.content} aria-label="Học kỳ đang xét">
@@ -51,13 +58,13 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
    {mode==='create'&&source?<GroupedRoundForm client={client} semester={source} memory={memory()} onSaved={saved} onCancel={()=>setMode('read')} onForbidden={onForbidden}/>
     :mode==='edit'&&source&&currentDetail?.data?<GroupedRoundForm client={client} semester={source} initial={currentDetail.data} memory={editMemory.current} onSaved={saved} onCancel={()=>setMode('read')} onForbidden={onForbidden}/>
     :loc.roundId&&!loc.error?<section className={styles.content} aria-label="Chi tiết đợt xét">
-     <div className={styles.toolbar}><Button variant="secondary" disabled={fundBusy} onClick={()=>select(null)}>Quay lại danh sách</Button><Button variant="secondary" disabled={currentDetail?.loading||fundBusy} onClick={()=>{setRevision(n=>n+1);setSourceRevision(n=>n+1);}}>Đọc lại chi tiết</Button>
-      {round?.status==='draft'&&source?.selectable&&!mismatch&&(round.inputModel==='GROUPED'||round.upgradeable)&&<Button disabled={fundBusy} onClick={()=>{editMemory.current=newGroupFormMemory();setNotice('');setMode('edit');}}>{round.inputModel==='GROUPED'?'Sửa phạm vi và cấu hình':'Chọn lại nhóm và cấu hình'}</Button>}
+     <div className={styles.toolbar}>{subview&&<Button variant="secondary" onClick={()=>screen('overview')}>Tổng quan đợt</Button>}<Button variant="secondary" disabled={fundBusy} onClick={()=>select(null)}>Quay lại danh sách</Button><Button variant="secondary" disabled={currentDetail?.loading||fundBusy} onClick={()=>{setRevision(n=>n+1);setSourceRevision(n=>n+1);}}>Đọc lại chi tiết</Button>
+      {(loc.screen==='pham-vi-cau-hinh'||round?.inputModel!=='GROUPED')&&round?.status==='draft'&&source?.selectable&&!mismatch&&(round.inputModel==='GROUPED'||round.upgradeable)&&<Button disabled={fundBusy||runLocked} onClick={()=>{editMemory.current=newGroupFormMemory();setNotice('');setMode('edit');}}>{round.inputModel==='GROUPED'?'Sửa phạm vi và cấu hình':'Chọn lại nhóm và cấu hình'}</Button>}
      </div>
      {(!currentDetail||currentDetail.loading)&&<p role="status">Đang tải chi tiết đợt xét…</p>}{currentDetail?.error&&<Alert>{currentDetail.error}</Alert>}
      {mismatch?<Alert>Đợt xét không thuộc học kỳ đã chọn. Hãy quay lại danh sách và chọn đúng học kỳ.</Alert>:round&&<>
-      <h2 ref={heading} tabIndex={-1}>{round.name}</h2><p>Đợt {round.number} · {round.status==='draft'?'Nháp':round.status}</p>
-      {round.inputModel==='GROUPED'?<RoundPreparation key={round.id+':'+currentDetail!.data!.etag} client={client} round={round} etag={currentDetail!.data!.etag} onReload={()=>setRevision(n=>n+1)} onForbidden={onForbidden} onBusy={setFundBusy}/>:<><AppliedConfiguration client={client} round={{...round,inputRevision:0}} onForbidden={onForbidden}/><h3>Phạm vi đã lưu</h3><p>Đây là đợt dùng phạm vi cũ. Dữ liệu lịch sử được giữ nguyên.{round.upgradeable?' Có thể chọn lại đầy đủ nhóm để tiếp tục.':' Đợt này chỉ đọc; không tự đổi học kỳ hoặc phạm vi cũ.'}</p><ul>{round.groups.map((g,i)=><li key={i}>{g.label}</li>)}</ul></>}
+      <h2>{round.name}</h2><p>Đợt {round.number} · {round.status==='draft'?'Nháp':round.status}</p>
+      {round.inputModel==='GROUPED'?<RoundPreparation screen={loc.screen} onNavigate={screen} fundMemory={fundMemory(round.id)} key={round.id+':'+currentDetail!.data!.etag} client={client} round={round} etag={currentDetail!.data!.etag} onReload={()=>setRevision(n=>n+1)} onForbidden={onForbidden} onBusy={setFundBusy} onRunLocked={setRunLocked}/>:loc.screen!=='overview'?<><Alert>Đợt dùng phạm vi cũ; hãy quay về tổng quan để xem lịch sử đã lưu.</Alert><Button variant="secondary" onClick={()=>screen('overview')}>Tổng quan đợt</Button></>:<><AppliedConfiguration client={client} round={{...round,inputRevision:0}} onForbidden={onForbidden}/><h3>Phạm vi đã lưu</h3><p>Đây là đợt dùng phạm vi cũ. Dữ liệu lịch sử được giữ nguyên.{round.upgradeable?' Có thể chọn lại đầy đủ nhóm để tiếp tục.':' Đợt này chỉ đọc; không tự đổi học kỳ hoặc phạm vi cũ.'}</p><ul>{round.groups.map((g,i)=><li key={i}>{g.label}</li>)}</ul></>}
      </>}
     </section>
     :<section className={styles.content} aria-label="Danh sách đợt xét">
