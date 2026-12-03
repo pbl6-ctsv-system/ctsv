@@ -66,3 +66,5 @@
 .paperChoices button[data-review-state=pending]{border-inline-start:5px solid var(--color-warning)}
 .paperChoices button[aria-pressed=true]{outline:2px solid var(--color-focus);outline-offset:2px}
 .checkOptions{display:grid;gap:10px}.checkOptions>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px;border-bottom:1px solid var(--color-border)}
+/* Shared desktop surfaces; state-specific backgrounds retain precedence. */
+:where(.panel){background:var(--color-surface);box-shadow:0 2px 10px #0d355604}

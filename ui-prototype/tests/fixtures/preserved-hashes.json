@@ -1,0 +1,10 @@
+{
+  "src/features/auth/LoginPage.tsx": "cce1f2a0f3752d8bf3b577f3be1a8b07ce81ba4928bf14d3181b71f5f4dfbe01",
+  "src/features/auth/demoAccounts.ts": "470770d554b181f6e914eac08e437a37396a0e99517913621c0eeeff39c65895",
+  "src/features/auth/index.ts": "2e22aee55c9a9358337dac008bc13ccae7e73e38107c35232fd2d0a40234b97c",
+  "public/ui/assets/css/entry.css": "3a5a8f8f707912d64e0f00bda8b36415043a784145002220281738e913e99bcb",
+  "public/ui/assets/css/flat-interactions.css": "de4ea70fad32684f786092e33fe49799b708e1f4da93fad82c8bf205eab51235",
+  "public/ui/assets/images/dut-logo.png": "00fcdb75197c59458b0530db7435ce1f520f696d706b2d492810b5a6dfef985d",
+  "package.json": "58976e26cab8f583dbdd4b8bd8bbede703733b5821aa2ba9343a37f0fc2bc9ef",
+  "package-lock.json": "e740e8d8af2956e974edc8f2e23635d700d7fc579d6cfdb8e7ae617da0d785cf"
+}

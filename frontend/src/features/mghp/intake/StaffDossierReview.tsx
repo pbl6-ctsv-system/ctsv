@@ -95,9 +95,9 @@ export function StaffDossierReview({client,application,rootTag,refresh,onSupplem
   <section className={styles.contentBlock}><h3>Đối chiếu thông tin</h3>
    {labelError&&<p role="status">Chưa đọc được tên danh mục; đang hiển thị giá trị nguồn gốc. Đọc lại hồ sơ để thử lại.</p>}
    {!review?<p role="status">Đang đọc thông tin đối chiếu…</p>:<div className={styles.reviewTable}><table><thead><tr><th>Thông tin</th><th>Đã kê khai</th><th>Nguồn đào tạo</th><th>Kết quả</th></tr></thead>
-    <tbody>{review.comparisons.map(c=><tr key={c.field}><th>{claimLabels[c.field as keyof typeof claimLabels]??c.field}</th><td>{comparisonValue(c.field,c.declaredValue,true)}</td><td>{comparisonValue(c.field,c.sourceValue)}</td><td>{{trung_khop:'Trùng khớp',khac_biet:'Cần đối chiếu',khong_co_nguon:'Chưa có nguồn'}[c.status??'']??'Chưa xác định'}</td></tr>)}</tbody></table><small className={styles.muted}>Tên danh mục hỗ trợ đọc; kết quả vẫn dựa trên giá trị nguồn đã quan sát, không tự xác minh lại.</small></div>}
+    <tbody>{review.comparisons.map(c=><tr key={c.field}><th>{claimLabels[c.field as keyof typeof claimLabels]??c.field}</th><td>{comparisonValue(c.field,c.declaredValue,true)}</td><td>{comparisonValue(c.field,c.sourceValue)}</td><td>{{trung_khop:'Trùng khớp',khac_biet:'Cần đối chiếu',khong_co_nguon:'Chưa có nguồn'}[c.status??'']??'Chưa xác định'}</td></tr>)}</tbody></table></div>}
   </section>
-  <section id={'review-pdf-'+application.id} className={styles.contentBlock}><h3>Kiểm tra PDF</h3><p className={styles.muted}>Đọc từng PDF của bản nộp mới nhất. Đồng ý PDF chỉ ghi nhận kiểm giấy; kết luận hồ sơ nằm ở phần bên dưới.</p>
+  <section id={'review-pdf-'+application.id} className={styles.contentBlock}><h3>Kiểm tra PDF</h3><p className={styles.muted}>Kiểm tra từng PDF trước khi duyệt hồ sơ.</p>
    <p role="status" className={styles.reviewProgress}>{papers.filter(pdfAccepted).length} / {papers.length} giấy tờ đã đồng ý nội dung</p>
    <div className={styles.paperChoices}>{papers.map((p,index)=><button type="button" disabled={busy} aria-pressed={paper?.id===p.id} data-review-state={pdfAccepted(p)?'accepted':'pending'} key={p.id} onClick={()=>{setSelected(p.id);setError('');}}>
     <span>{index+1}. {title(p)}</span><small>{pdfAccepted(p)?'✓ Đã đồng ý PDF':lastCheck(p)?'! Cần kiểm tra lại':'○ Chưa đồng ý PDF'}</small></button>)}</div>
@@ -106,7 +106,7 @@ export function StaffDossierReview({client,application,rootTag,refresh,onSupplem
      <button type="button" className="primary" disabled={busy||pdfAccepted(paper)} onClick={()=>void check()}>{pdfAccepted(paper)?'Đã đồng ý PDF':'Đồng ý PDF'}</button>
      <button type="button" disabled={busy} onClick={onSupplement}>Yêu cầu bổ sung</button></div></div>}
     {!locked&&pending&&!application.intakeSealed&&<details className={styles.disclosure} open={blockers.otherCheckIds.includes(paper.id)}><summary>Kiểm tra điều kiện giấy tờ khác</summary>
-     <p className={styles.muted}>Chỉ xác nhận mục đã kiểm tra thực tế. Nếu giấy tờ chưa phù hợp, gửi yêu cầu bổ sung; đồng ý nội dung không tự xác nhận các mục này.</p>
+     <p className={styles.muted}>Chỉ xác nhận mục đã kiểm tra. Nếu giấy chưa phù hợp, yêu cầu bổ sung.</p>
      <div className={styles.checkOptions}>{[['form','Hình thức giấy tờ'],['validity','Thời hạn giấy tờ'],['subject','Đúng chủ thể']].map(([kind,label])=>{
       const checked=['pass','not_applicable','received'].includes(currentCheck(paper,kind)?.result??'');
       return <div key={kind}><span>{label}</span><button type="button" disabled={busy||loadingReview||checked} onClick={()=>void check(kind)}>{checked?'✓ Đã xác nhận':'Xác nhận'}</button></div>;
@@ -118,12 +118,12 @@ export function StaffDossierReview({client,application,rootTag,refresh,onSupplem
   {review?.onlineChecklist&&<OnlineChecklist value={review.onlineChecklist} editable={editable} busy={busy} onSave={saveChecklist} onDirtyChange={setChecklistDirty}/>}
   <section className={styles.contentBlock}><h3>Kết quả tiếp nhận online</h3>
    {locked?<p>Hồ sơ đã có đánh giá xác nhận. Kết luận và nguồn đã chốt được giữ nguyên.</p>:editable?<div className={styles.reviewActions}>
-    <p className={styles.muted}>Duyệt khi đã kiểm tra đủ PDF và điều kiện hồ sơ. Từ chối kết thúc hồ sơ và yêu cầu nhập lý do.</p>
+    <p className={styles.muted}>Kiểm đủ PDF và điều kiện trước khi duyệt. Từ chối sẽ kết thúc hồ sơ và cần lý do.</p>
     {review&&blocked&&<div role="status"><p>{!papers.length?'Chưa có PDF để kiểm tra.':blockers.pendingPdfIds.length?'Còn '+blockers.pendingPdfIds.length+' PDF chưa đồng ý.':blockers.otherCheckIds.length?'Còn điều kiện giấy tờ chưa được xác minh.':blockers.supplementIds.length?'Còn yêu cầu bổ sung chưa xử lý xong.':checklistDirty?'Điều kiện hồ sơ chưa được lưu thành công.':'Còn điều kiện hồ sơ chưa được xác nhận.'}</p>
      <div className={styles.actions}>{(blockers.pendingPdfIds.length>0||blockers.otherCheckIds.length>0)&&<button type="button" className="secondary" onClick={()=>{setSelected(blockers.pendingPdfIds[0]??blockers.otherCheckIds[0]);document.getElementById('review-pdf-'+application.id)?.scrollIntoView({block:'start'});}}>Xem giấy cần kiểm tra</button>}{blockers.supplementIds.length>0&&<button type="button" className="secondary" onClick={onSupplement}>Xử lý yêu cầu bổ sung</button>}</div></div>}
     <div className={styles.actions}><button type="button" className="primary" disabled={busy||!review||blocked} onClick={()=>{setReason('');setDecision('approved');}}>Duyệt hồ sơ online</button><button type="button" className="danger" disabled={busy||!review} onClick={()=>{setReason('');setDecision('rejected');}}>Từ chối hồ sơ</button></div>
    </div>:<p>Hồ sơ đang ở trạng thái kết thúc hoặc chưa đủ điều kiện thao tác; không sửa kết luận tại đây.</p>}
-   <p className={styles.muted}>Duyệt hồ sơ online chưa phải công bố quyền hưởng MGHP.</p>
+
   </section>
   <dialog className={styles.confirmDialog} ref={dialog} aria-labelledby="disposition-title" onCancel={e=>{e.preventDefault();if(!busy)setDecision(null);}}>
    <h3 id="disposition-title">{decision==='approved'?'Duyệt hồ sơ online này?':'Từ chối hồ sơ này?'}</h3>

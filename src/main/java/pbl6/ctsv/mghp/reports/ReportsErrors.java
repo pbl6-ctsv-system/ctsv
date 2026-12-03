@@ -2,7 +2,7 @@ package pbl6.ctsv.mghp.reports;
 import java.net.URI;import java.util.*;import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.*;import org.springframework.web.bind.annotation.*;
 import pbl6.ctsv.auth.AuthFailure;import pbl6.ctsv.foundation.api.FoundationAccess;
-@RestControllerAdvice(assignableTypes=ReportsController.class)
+@RestControllerAdvice(assignableTypes={ReportsController.class,ApplicationExportController.class})
 class ReportsErrors {
  @ExceptionHandler(ReportsProblem.class) ResponseEntity<?> report(ReportsProblem e,HttpServletRequest r){return response(e.status,e.getMessage(),e.field,r);}
  @ExceptionHandler(AuthFailure.class) ResponseEntity<?> auth(AuthFailure e,HttpServletRequest r){return response(e.status(),e.code(),"request",r);}

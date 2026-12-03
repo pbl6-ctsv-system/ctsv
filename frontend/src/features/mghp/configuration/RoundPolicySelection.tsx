@@ -22,7 +22,7 @@ export function RoundPolicySelection({client,policies,value,onChange,onInvalid,d
  function add(selected:Item[],id:string){const options=locked(id);return [...selected,{policyId:id,policyVersionId:options.length===1?options[0].id:'',applicationTemplateFileId:null,order:Math.max(0,...selected.map(x=>x.order??0))+1}];}
  function toggle(id:string,checked:boolean){onChange(checked?add(value,id):value.filter(v=>policyOf(v)!==id));}
  return <section className={styles.policySelection} aria-label="Chính sách áp dụng">
-  <div className={styles.policyHeading}><div><h4>Chính sách áp dụng trong đợt</h4><p className={styles.status}>Đánh dấu các nhóm M được tiếp nhận và chọn phiên bản đang sử dụng cho từng nhóm.</p></div><span className={styles.badge}>Đã chọn {value.length} nhóm</span></div>
+  <div className={styles.policyHeading}><div><h4>Chính sách áp dụng trong đợt</h4></div><span className={styles.badge}>Đã chọn {value.length} nhóm</span></div>
   {loading&&<p role="status">Đang tải phiên bản chính sách…</p>}
   {!!failed.length&&<p role="status">Một số phiên bản chưa tải được. <button type="button" onClick={()=>setRetry(x=>x+1)}>Tải lại phiên bản</button></p>}
   {!disabled&&<div className={styles.actions}><button type="button" disabled={loading} onClick={()=>{let next=[...value];for(const p of policies)if(locked(p.id).length&&!next.some(v=>policyOf(v)===p.id))next=add(next,p.id);onChange(next);}}>Chọn tất cả nhóm có phiên bản</button><button type="button" disabled={loading||!value.length} onClick={()=>onChange([])}>Bỏ chọn tất cả</button></div>}

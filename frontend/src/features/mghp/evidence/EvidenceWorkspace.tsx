@@ -27,7 +27,7 @@ export function EvidenceWorkspace({client,own=false}:{client:AuthClient;own?:boo
  })().catch(e=>{if(!abort.signal.aborted)failed(e);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});return()=>abort.abort();},[api,where.kind,where.id,own,reload,failed]);
  const props=resource?{client,api,resource,staff:!own,busy,run,go,changed:setResource}:null;
  return <section className={css.page} aria-busy={busy||loading}>
-  <div className={css.head}><div><p className={css.muted}>MIỄN GIẢM HỌC PHÍ</p><h1>{own?'Yêu cầu cập nhật minh chứng':'Quản lý minh chứng và yêu cầu bổ sung'}</h1><p className={css.muted}>{own?'Chuẩn bị giấy theo yêu cầu và theo dõi kết quả xác minh.':'Theo dõi giấy tờ trên toàn MGHP · cập nhật hồ sơ đã công bố, giữ nguyên kết quả cũ.'}</p></div>
+  <div className={css.head}><h1>{own?'Yêu cầu cập nhật minh chứng':'Quản lý minh chứng và yêu cầu bổ sung'}</h1>
    {where.kind!=='dashboard'&&<button onClick={()=>go('dashboard')} disabled={busy}>← Về danh sách</button>}
   </div>
   {error&&<Alert>{error} {!denied&&<button onClick={()=>{setError('');setReload(n=>n+1);}}>Đọc lại dữ liệu</button>}</Alert>}

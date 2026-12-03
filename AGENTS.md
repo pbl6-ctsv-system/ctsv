@@ -6,6 +6,11 @@
 - Khi làm bất kỳ việc nào liên quan MGHP (backend, frontend, test hoặc tài liệu), bắt buộc đọc thêm [AGENTS của MGHP](src/main/java/pbl6/ctsv/mghp/AGENTS.md). Quy tắc nghiệp vụ riêng được quản lý tại đó.
 - Tài liệu dùng chung ở [docs/shared](docs/shared); tài liệu MGHP nội bộ ở [docs/mghp](docs/mghp), không đưa lên Git theo yêu cầu owner.
 
+## 2. Phạm vi UX/UI — quyết định owner 02/12/2026
+
+- Với mọi yêu cầu xây dựng hoặc chỉnh sửa UX/UI tiếp theo, chỉ thiết kế, triển khai prototype/giao diện và kiểm thử, chụp ảnh trên **desktop**. Không làm thêm phiên bản mobile hoặc chạy kiểm thử/chụp ảnh mobile, trừ khi owner yêu cầu rõ ràng.
+- Quyết định này áp dụng chung các module và thay thế các yêu cầu mobile trước đây trong AGENTS, frontend/SKILL.md và checklist liên quan. Không cần gỡ giao diện responsive đang có để thực hiện quy tắc này.
+
 3. Skills và quy trình làm việc
 
 Bộ kỹ năng Superpowers đã được cài đặt toàn cục. Sử dụng skill using-superpowers để xác định quy trình phù hợp và chỉ tải các skill thực sự cần thiết.
@@ -91,7 +96,7 @@ Công nghệ hoặc mẫu thiết kế mà skill khuyến nghị không được
 6. Quyết định hiện hành của owner: `ctsv.auth.login-rate-limit-enabled=false` mặc định trên tất cả môi trường. Không tự bật lại khi chưa được owner yêu cầu, kể cả tự chọn override/profile trong lượt kiểm. Giữ nguyên xác thực mật khẩu, JWT, CSRF, CORS và authorization. Không suy từ quyết định này rằng cấu hình đã được áp dụng vào JAR/process đang chạy nếu chưa xác minh.
 7. Tái sử dụng fixture synthetic đã xác minh đích và quyền sở hữu. Sau timeout hoặc lỗi công cụ, đọc lại trạng thái backend trước khi gửi lại lệnh ghi; tránh tạo trùng hồ sơ, đợt xét hoặc upload PDF. Không reset/clean/drop DB hoặc xóa dữ liệu ngoài phạm vi được phép.
 8. Chỉ đọc response body khi cần. Phân biệt lỗi script/công cụ với lỗi ứng dụng. Kiểm chứng thao tác bằng HTTP status, UI và dữ liệu đã lưu; không chỉ dựa vào screenshot.
-9. Kiểm frontend theo hành trình thật: tìm chức năng → mở đúng ngữ cảnh → nhập → gửi → thấy kết quả. Kiểm thêm lỗi sau khi cuộn, sửa lỗi rồi thao tác tiếp, quyền truy cập và mobile.
+9. Kiểm frontend theo hành trình thật: tìm chức năng → mở đúng ngữ cảnh → nhập → gửi → thấy kết quả. Kiểm thêm lỗi sau khi cuộn, sửa lỗi rồi thao tác tiếp và quyền truy cập. Phạm vi viewport theo §2: desktop, chỉ thêm mobile khi owner yêu cầu.
 10. Upload/download dịch vụ thật khi thay đổi có ảnh hưởng tới tích hợp đó; không lặp upload cho các ca chỉ kiểm điều hướng. Không dùng mock rồi báo integration REAL đã PASS.
 11. Báo PASS đúng phạm vi đã chạy. Ghi rõ FAIL/BLOCKED/NOT VERIFIED, số ca và bằng chứng. Dataset chỉ có một chủ sở hữu không chứng minh được kiểm soát truy cập chéo.
 

@@ -22,9 +22,10 @@
 .passwordToggle:hover { background:var(--login-ice);color:var(--login-blue); }
 .passwordToggle svg { width:20px;height:20px; }
 .submit,.restore { display:block;width:100%;min-height:50px;padding:12px 14px;border:1px solid var(--login-line);border-radius:8px;background:var(--login-surface);color:var(--login-blue);font-size:14px;font-weight:600;line-height:1.5;cursor:pointer; }
-.submit { margin-top:24px; }
+.submit { margin-top:24px;background:var(--login-blue);color:white;border-color:var(--login-blue); }
 .restore { margin-top:10px; }
 .submit:hover:not(:disabled),.restore:hover:not(:disabled) { background:var(--login-ice);border-color:var(--login-blue); }
+.submit:hover:not(:disabled){background:#064a7e;color:white}
 .submit:disabled,.restore:disabled { opacity:.5;cursor:default; }
 .status { margin:16px 0 0;padding:12px 14px;border-radius:8px;background:var(--login-ice);color:var(--login-ink);font-size:13px;line-height:1.7; }
 .accountHelp { margin-top:16px;padding:14px;border-radius:8px;background:var(--login-paper);color:var(--login-ink);font-size:13px;line-height:1.7; }

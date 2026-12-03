@@ -1,0 +1,85 @@
+/* Agreed interaction style. Loaded last in each portal and the leader's
+   isolated self-evaluation. Screen rules leave printed documents unchanged. */
+@media screen {
+  body.portal-flat {
+    --portal-focus-outline: 2px solid var(--focus, #075794);
+    --portal-header-focus-outline: 2px solid #fff;
+    --portal-error-focus-outline: 2px solid var(--entry-error, var(--danger, #b42318));
+    --portal-control-border: var(--entry-control, var(--control, var(--line-strong, var(--ws-line-strong, #bdceda))));
+    --portal-input-focus-border: var(--focus, #075794);
+  }
+
+  body.portal-flat[data-focus-input=pointer] {
+    --portal-focus-outline: none;
+    --portal-header-focus-outline: none;
+    --portal-error-focus-outline: none;
+    --portal-input-focus-border: var(--portal-control-border);
+  }
+
+  body.portal-flat *,
+  body.portal-flat *::before,
+  body.portal-flat *::after,
+  :host *,
+  :host *::before,
+  :host *::after {
+    box-shadow: none !important;
+    text-shadow: none !important;
+    transition: none !important;
+    animation: none !important;
+  }
+
+  /* Only action controls lose transforms; document positioning, menu
+     placement and the state of disclosure arrows retain their geometry. */
+  body.portal-flat :is(button,a.button,a.btn,a.ws-button,a.primary,[role=button]),
+  :host :is(button,a.button,a.btn,a.ws-button,a.primary,[role=button]) {
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+  }
+
+  body.portal-flat dialog::backdrop,
+  :host dialog::backdrop { backdrop-filter: none !important; }
+
+  body.portal-flat :is(button,a,input,select,textarea,summary,[role=button],[tabindex]):focus,
+  :host :is(button,a,input,select,textarea,summary,[role=button],[tabindex]):focus {
+    outline: none !important;
+  }
+
+  body.portal-flat :is(button,a,input,select,textarea,summary,[role=button],[tabindex]):focus-visible,
+  :host :is(button,a,input,select,textarea,summary,[role=button],[tabindex]):focus-visible {
+    outline: var(--portal-focus-outline, 2px solid #075794) !important;
+    outline-offset: 2px;
+  }
+
+  body.portal-flat .hn-header :is(a,button,select):focus-visible {
+    outline: var(--portal-header-focus-outline) !important;
+  }
+  body.portal-flat .hn-header .hn-dropdown a:focus-visible {
+    outline: var(--portal-focus-outline) !important;
+  }
+  body.portal-flat :is([aria-invalid=true],.input-error):focus-visible,
+  :host :is([aria-invalid=true],.input-error):focus-visible {
+    outline: var(--portal-error-focus-outline, 2px solid #b42318) !important;
+  }
+
+  body.portal-flat :is(input:not([type=checkbox]):not([type=radio]),select,textarea):focus:not([aria-invalid=true],.input-error,:invalid),
+  :host :is(input:not([type=checkbox]):not([type=radio]),select,textarea):focus:not([aria-invalid=true],.input-error,:invalid) {
+    border-color: var(--portal-input-focus-border, #bdceda) !important;
+  }
+
+  /* Search/select wrappers and segmented controls have their own focus CSS. */
+  body.portal-flat :is(.search-box,.ws-search,.ci-search,.tcr-select-control):focus-within {
+    outline: none !important;
+    border-color: var(--portal-input-focus-border) !important;
+  }
+  body.portal-flat :is(.ce-segmented,.role) input:focus-visible + span {
+    outline: var(--portal-focus-outline) !important;
+  }
+}
+
+@media screen and (forced-colors: active) {
+  body.portal-flat :is(button,a,input,select,textarea,summary,[role=button],[tabindex]):focus-visible,
+  :host :is(button,a,input,select,textarea,summary,[role=button],[tabindex]):focus-visible {
+    outline: 2px solid Highlight !important;
+  }
+}

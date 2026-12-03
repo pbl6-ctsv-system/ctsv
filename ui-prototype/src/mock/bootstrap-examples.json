@@ -1,0 +1,228 @@
+[
+  {
+    "authzRevision": "c42-u7",
+    "identity": {
+      "userId": "101",
+      "studentId": null,
+      "staffId": "201"
+    },
+    "authFunctions": [
+      "ctsv.access"
+    ],
+    "platformPermissions": [
+      "ctsv.student.read",
+      "ctsv.foundation.verify"
+    ],
+    "managementPermissions": {
+      "MGHP": [
+        "ctsv.student.read",
+        "ctsv.foundation.verify",
+        "ctsv.files.uploadDocument",
+        "mghp.config.manage",
+        "mghp.round.manage",
+        "mghp.round.read",
+        "mghp.record.review",
+        "mghp.record.adjust",
+        "mghp.decision.manage",
+        "mghp.signing.sign"
+      ],
+      "DRL": [
+        "ctsv.student.read",
+        "ctsv.foundation.verify",
+        "drl.config.manage",
+        "drl.round.read",
+        "drl.record.review",
+        "drl.record.adjust"
+      ]
+    },
+    "contextualAreas": {}
+  },
+  {
+    "authzRevision": "c42-u0",
+    "identity": {
+      "userId": "103",
+      "studentId": null,
+      "staffId": "203"
+    },
+    "authFunctions": [
+      "ctsv.access"
+    ],
+    "platformPermissions": [],
+    "managementPermissions": {},
+    "contextualAreas": {
+      "DRL": {
+        "DON_VI": {
+          "mode": "ACTIVE",
+          "roleAccess": [
+            {
+              "roleCode": "khoa",
+              "mode": "ACTIVE"
+            }
+          ],
+          "navPermissions": [
+            "drl.unit.read",
+            "drl.unit.manage",
+            "drl.signing.sign"
+          ]
+        },
+        "LOP": {
+          "mode": "ACTIVE",
+          "roleAccess": [
+            {
+              "roleCode": "gvcn",
+              "mode": "ACTIVE"
+            }
+          ],
+          "navPermissions": [
+            "drl.class.read",
+            "drl.signing.sign"
+          ]
+        }
+      },
+      "SHCN": {
+        "DON_VI": {
+          "mode": "ACTIVE",
+          "roleAccess": [
+            {
+              "roleCode": "khoa",
+              "mode": "ACTIVE"
+            }
+          ],
+          "navPermissions": [
+            "ctsv.files.uploadDocument",
+            "shcn.unit.read",
+            "shcn.unit.manage",
+            "shcn.signing.sign"
+          ]
+        },
+        "LOP": {
+          "mode": "ACTIVE",
+          "roleAccess": [
+            {
+              "roleCode": "gvcn",
+              "mode": "ACTIVE"
+            }
+          ],
+          "navPermissions": [
+            "shcn.class.read",
+            "shcn.class.manage"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "authzRevision": "c42-u0",
+    "identity": {
+      "userId": "105",
+      "studentId": null,
+      "staffId": "205"
+    },
+    "authFunctions": [
+      "ctsv.access"
+    ],
+    "platformPermissions": [],
+    "managementPermissions": {},
+    "contextualAreas": {
+      "DRL": {
+        "DON_VI": {
+          "mode": "HISTORY_ONLY",
+          "roleAccess": [
+            {
+              "roleCode": "khoa",
+              "mode": "HISTORY_ONLY"
+            }
+          ],
+          "navPermissions": [
+            "drl.unit.read"
+          ]
+        },
+        "LOP": {
+          "mode": "ACTIVE",
+          "roleAccess": [
+            {
+              "roleCode": "gvcn",
+              "mode": "ACTIVE"
+            }
+          ],
+          "navPermissions": [
+            "drl.class.read",
+            "drl.signing.sign"
+          ]
+        }
+      }
+    }
+  },
+  {
+    "authzRevision": "c42-u0",
+    "identity": {
+      "userId": "106",
+      "studentId": "1001",
+      "staffId": null
+    },
+    "authFunctions": [
+      "ctsv.access"
+    ],
+    "platformPermissions": [],
+    "managementPermissions": {},
+    "contextualAreas": {
+      "MGHP": {
+        "CA_NHAN": {
+          "mode": "ACTIVE",
+          "roleAccess": [
+            {
+              "roleCode": "sinh_vien",
+              "mode": "ACTIVE"
+            }
+          ],
+          "navPermissions": [
+            "ctsv.files.uploadEvidence",
+            "mghp.self.read",
+            "mghp.self.interact"
+          ]
+        }
+      },
+      "HOC_BONG": {
+        "CA_NHAN": {
+          "mode": "HISTORY_ONLY",
+          "roleAccess": [
+            {
+              "roleCode": "sinh_vien",
+              "mode": "HISTORY_ONLY"
+            }
+          ],
+          "navPermissions": [
+            "hocbong.self.read"
+          ]
+        }
+      },
+      "DRL": {
+        "CA_NHAN": {
+          "mode": "ACTIVE",
+          "roleAccess": [
+            {
+              "roleCode": "sinh_vien",
+              "mode": "ACTIVE"
+            }
+          ],
+          "navPermissions": [
+            "drl.self.read",
+            "drl.self.interact"
+          ]
+        },
+        "LOP": {
+          "mode": "HISTORY_ONLY",
+          "roleAccess": [
+            {
+              "roleCode": "lop_truong",
+              "mode": "HISTORY_ONLY"
+            }
+          ],
+          "navPermissions": [
+            "drl.class.read"
+          ]
+        }
+      }
+    }
+  }
+]
