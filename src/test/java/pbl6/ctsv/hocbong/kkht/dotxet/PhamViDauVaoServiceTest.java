@@ -156,10 +156,13 @@ class PhamViDauVaoServiceTest {
         var root=root();root.setStatus("published");when(repo.dotXet(1001)).thenReturn(root);
         failure(()->service.update(1001,null,"\"tag\"",actor),"ROUND_NOT_EDITABLE");verifyNoInteractions(source);
     }
-    @Test void proofNeedsRealCounterAndProductionProviderRemainsClosed() {
+    @Test void proofNeedsRealCounterAndMissingRunDoesNotProduceProof() {
         var proof=new KetQuaXetHoanTatAccess.Proof(1,2,3,4,OffsetDateTime.now());assertThat(proof.matches(1,3,4)).isTrue();
         assertThat(proof.matches(1,3,0)).isFalse();assertThat(proof.matches(1,3,5)).isFalse();assertThat(proof.matches(9,3,4)).isFalse();
-        var production=new DotXetConfiguration().ketQuaXetHoanTatAccess();assertThat(production.lanHoanTatMoiNhat(1)).isEmpty();assertThat(production.cacNhomDaXet(1)).isEmpty();
+        var runs=mock(pbl6.ctsv.hocbong.kkht.xet.repository.LanXetRepository.class);
+        when(repo.dotXet(1)).thenReturn(root());when(runs.danhSach(eq(1L),any())).thenReturn(List.of());
+        var production=new pbl6.ctsv.hocbong.kkht.xet.service.KetQuaHoanTatService(runs,mock(pbl6.ctsv.hocbong.kkht.xet.repository.KetQuaRepository.class),repo,mock(pbl6.ctsv.hocbong.kkht.cauhinh.quy.repository.QuyRepository.class),json);
+        assertThat(production.lanHoanTatMoiNhat(1)).isEmpty();assertThat(production.cacNhomDaXet(1)).isEmpty();
     }
     private DauVaoDotXetValidator.UpdateV3 currentInputs(int counter){
         var resolved=phamVi.xacDinhPhamVi(21,rev(),all,88L);var s=phamVi.themPhien(1001,1,resolved,actor,OffsetDateTime.now(ZoneOffset.UTC));

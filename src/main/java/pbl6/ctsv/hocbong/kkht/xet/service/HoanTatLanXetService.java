@@ -1,0 +1,94 @@
+package pbl6.ctsv.hocbong.kkht.xet.service;
+
+import com.fasterxml.jackson.databind.*;
+import java.util.*;
+import java.security.MessageDigest;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import pbl6.ctsv.auth.AuthAccess;
+import pbl6.ctsv.foundation.api.*;
+import pbl6.ctsv.hocbong.api.QuyTacApDungAccess;
+import pbl6.ctsv.hocbong.exception.HocBongFailure;
+import pbl6.ctsv.hocbong.kkht.cauhinh.quy.service.QuyService;
+import pbl6.ctsv.hocbong.kkht.dotxet.dto.DotXetNhomDtos;
+import pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository;
+import pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService;
+import pbl6.ctsv.hocbong.kkht.xet.entity.LanXet;
+import pbl6.ctsv.hocbong.kkht.xet.repository.*;
+import pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter;
+
+/** Complete output validation and atomic publication. Auth is checked outside the local DB transaction. */
+public final class HoanTatLanXetService implements HoanTatQuyTrinh {
+ public static final String VERSION="KKHT-GROUPS-FULL-1";
+ private final TransactionTemplate tx;private final LanXetRepository runs;private final KetQuaRepository results;
+ private final DotXetRepository roots;private final DotXetNhomService rounds;private final QuyTacApDungAccess rules;private final QuyService funds;
+ private final AuthAccess auth;private final FoundationAccess identities;private final FoundationRoleAccess roles;private final HocVuHocBongTheoKySource source;
+ private final ObjectMapper json;private final NhatKyHocBongWriter audit;
+ public HoanTatLanXetService(PlatformTransactionManager manager,LanXetRepository runs,KetQuaRepository results,DotXetRepository roots,DotXetNhomService rounds,QuyTacApDungAccess rules,QuyService funds,
+  AuthAccess auth,FoundationAccess identities,FoundationRoleAccess roles,HocVuHocBongTheoKySource source,ObjectMapper json,NhatKyHocBongWriter audit){
+  tx=new TransactionTemplate(manager);this.runs=runs;this.results=results;this.roots=roots;this.rounds=rounds;this.rules=rules;this.funds=funds;this.auth=auth;this.identities=identities;this.roles=roles;this.source=source;this.json=json;this.audit=audit;
+ }
+ @Override public String phienBan(){return VERSION;}
+ private record DaNhan(long id,long round,long term,long scope,int revision,long rule,long actor,long role,AuthAccess.Principal principal,
+  String policy,String basis,String sourceRevision,String fundRevision,int total) {}
+ private record DoiChieuNguon(long academicId,long tuitionId,String valuesHash,String studentNumber,String studentName) {}
+ private DaNhan accepted(LanXet r){return new DaNhan(r.getId(),r.getDotXetId(),r.getHocKyId(),r.getPhamViId(),r.getInputRevision(),r.getQuyTacId(),r.getNguoiChayId(),r.getVaiTroChayId(),new AuthAccess.Principal(r.getAcceptedIssuer(),r.getAcceptedAccountId(),r.getAcceptedTokenVersion()),r.getCauHinhJson(),r.getCanCuDuLieu(),r.getSourceRevision(),r.getFundRevision(),r.getTotal());}
+ @Override public void hoanTat(long id,long generation,UUID owner){
+  var accepted=tx.execute(s->accepted(runs.doc(id)));kiemTraAuth(accepted);
+  if(Boolean.TRUE.equals(tx.execute(s->{var r=runs.doc(id);return "succeeded".equals(r.getTrangThai())&&Objects.equals(r.getPublishedGeneration(),generation);})))return;
+  tx.executeWithoutResult(s->runs.phanDoan(id,generation,owner,"ranking",0));
+  var basis=tree(accepted.basis());boolean graduation=basis.path("applyGraduationEligibility").asBoolean();String filter=basis.path("programTypeFilter").asText();
+  var digest=sha();digest.update(bytes(List.of("hocbong:full-output:1",id,generation,accepted.policy(),accepted.basis(),accepted.sourceRevision(),accepted.fundRevision())));
+  var metadata=new ArrayList<XepHangKetQua.Dong>();var refs=new HashMap<Long,DoiChieuNguon>();var expected=new HashSet<Long>();for(var v:basis.path("studentIds"))if(!expected.add(Long.parseLong(v.asText())))throw integrity();
+  var validator=new KiemTraKetQua(json);long after=0;
+  while(true){if(Thread.currentThread().isInterrupted())throw new HocBongFailure(409,"RUN_FENCE_LOST");long cursor=after;var page=tx.execute(s->{runs.yeuCauSoHuu(id,generation,owner);return results.trang(id,generation,cursor);});if(page.isEmpty())break;
+   for(var row:page){
+    if(!expected.remove(row.studentId())||row.term()!=accepted.term()||!tree(row.sourceBasis()).path("sourceRevision").asText().equals(accepted.sourceRevision()))throw integrity();
+    boolean group=false;for(var g:basis.path("groups"))if(g.path("cohortId").asLong()==row.cohortId()&&g.path("internalMajorId").asLong()==row.internalMajorId()&&g.path("fundVersionId").asLong()==row.fundVersionId())for(var p:g.path("programmeIds"))if(p.asLong()==row.programmeId())group=true;
+    if(!group)throw integrity();var provenance=tree(row.sourceBasis());long academic=provenance.path("academicId").asLong(),tuition=provenance.path("tuitionId").asLong();if(academic<1||tuition<1)throw integrity();
+    refs.put(row.studentId(),new DoiChieuNguon(academic,tuition,BamDuLieuXet.dauVao(json,validator.dauVao(row)),provenance.path("studentNumber").textValue(),provenance.path("studentName").textValue()));
+    metadata.add(validator.kiemTra(row,accepted.policy(),graduation,filter));digest.update(bytes(row));
+   }after=page.getLast().id();tx.executeWithoutResult(s->runs.phanDoan(id,generation,owner,"ranking",metadata.size()));
+  }
+  if(!expected.isEmpty()||metadata.size()!=accepted.total())throw integrity();
+  var snapshots=json.convertValue(basis.path("funds"),new com.fasterxml.jackson.core.type.TypeReference<List<XepHangKetQua.QuyDaDung>>(){});
+  var manifest=XepHangKetQua.tao().lap(metadata,snapshots,Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest()));String output=encode(manifest);String hash=hash(json,manifest);
+  tx.executeWithoutResult(s->runs.phanDoan(id,generation,owner,"publishing",metadata.size()));
+  kiemTraAuth(accepted);
+  tx.executeWithoutResult(s->{
+   var identity=identities.identify(accepted.principal(),false);var role=roles.findActiveGlobalRole(identity.userId(),"HOC_BONG","hoc_bong_chuyen_vien");
+   if(identity.userId()!=accepted.actor()||role.isEmpty()||role.get().roleId()!=accepted.role())throw new HocBongFailure(403,"ACCEPTED_WORK_FORBIDDEN");
+   rules.khoaGhi();roots.khoaGhi();var view=rounds.doc(accepted.round());
+   if(!(view.body() instanceof DotXetNhomDtos.DotXet round)||!"draft".equals(round.status())||round.inputRevision()!=accepted.revision()||!round.scope().id().equals(""+accepted.scope())||!round.ruleVersionId().equals(""+accepted.rule())||round.applyGraduationEligibility()!=graduation||!round.programTypeFilter().equals(filter))throw stale();
+   rounds.kiemTraNhomTheoNguon(round);
+   rules.kiemTraLuaChon(accepted.rule(),graduation,filter);var run=runs.khoa(id);
+   if("succeeded".equals(run.getTrangThai())&&Objects.equals(run.getPublishedGeneration(),generation))return;
+   if(!VERSION.equals(run.getPipelineVersion()))throw new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE");runs.yeuCauSoHuu(id,generation,owner);
+   var saved=funds.danhSach(accepted.round());if(!hash(json,Arrays.asList("hocbong:run-funds:groups-1",saved.semesterId(),saved.groups())).equals(accepted.fundRevision()))throw stale();
+   if(!json.valueToTree(saved.groups().stream().map(XepHangKetQua.QuyDaDung::tu).toList()).equals(basis.path("funds")))throw integrity();
+   var programmes=new ArrayList<Long>();basis.path("programmeIds").forEach(p->programmes.add(p.asLong()));boolean courses=false;for(var c:tree(accepted.policy()).path("conditions"))if(c.path("type").asText().equals("COURSE_FINAL_GRADE_MIN"))courses=true;
+   var reader=new DuLieuLanXetReader(source,json);
+   var pages=json.convertValue(basis.path("pages"),new com.fasterxml.jackson.core.type.TypeReference<List<DuLieuLanXetReader.TrangDaDung>>(){});
+   if(pages.isEmpty()||!reader.revision(accepted.term(),programmes,pages).equals(accepted.sourceRevision()))throw integrity();
+   for(var expectedPage:pages){var page=reader.doc(accepted.term(),programmes,expectedPage.afterStudentId());
+    if(!page.duLieu().phienDuLieu().equals(expectedPage.sourceRevision())||!page.sinhVienIds().equals(expectedPage.studentIds())||!Objects.equals(page.nextAfterStudentId(),expectedPage.nextAfterStudentId()))throw stale();
+    var data=page.duLieu();var academics=new HashMap<Long,HocVuHocBongTheoKySource.HocVu>();data.hocVu().forEach(h->academics.put(h.hocVu().sinhVienId(),h));var fees=new HashMap<Long,HocVuHocBongTheoKySource.HocPhi>();data.hocPhi().forEach(h->fees.put(h.sinhVienId(),h));var programmesById=new HashMap<Long,HocVuHocBongSource.ChuongTrinh>();data.chuongTrinh().forEach(p->programmesById.put(p.id(),p));
+    var grades=data.diemHocPhan().stream().collect(java.util.stream.Collectors.groupingBy(HocVuHocBongSource.DiemHocPhan::sinhVienId));
+    for(var student:data.sinhVien()){
+     var h=academics.get(student.id());var f=fees.get(student.id());var a=h.hocVu();var ref=refs.get(student.id());var p=programmesById.get(a.chuongTrinhId());
+     var input=new DieuKienEngine.DauVao(student.id(),a.chuongTrinhId(),a.diemTrungBinhHocBong(),a.diemTrungBinhHocBong()==null?null:new java.math.BigDecimal(a.diemRenLuyenNguon()),h.duDieuKienTotNghiep(),p.loaiChuongTrinh(),f.hocPhiDaNop(),a.diemTrungBinhHocBong()==null?List.of():grades.getOrDefault(student.id(),List.of()).stream().map(c->new DieuKienEngine.HocPhan(c.id(),c.diemNguon(),c.hocLaiNguon())).toList());
+     if(ref==null||ref.academicId()!=a.id()||ref.tuitionId()!=f.id()||!ref.valuesHash().equals(BamDuLieuXet.dauVao(json,input))||!Objects.equals(ref.studentNumber(),student.mssv())||!Objects.equals(ref.studentName(),student.hoTen()))throw integrity();
+    }}
+   if(results.dem(id,generation)!=accepted.total())throw integrity();
+   var before=LanXetService.ack(run);runs.hoanTat(run,generation,owner,output,hash);runs.chamDot(accepted.round());var completed=runs.doc(id);
+   audit.ghi(new NhatKyHocBongWriter.SuKien(accepted.actor(),accepted.role(),"kkht_lan_xet",id,"foundation-semester:"+accepted.term(),"run.succeeded",before,LanXetService.ack(completed),completed.getCompletedAt(),completed.getRequestId()));
+  });
+ }
+ public static String hash(ObjectMapper json,Object value){return Base64.getUrlEncoder().withoutPadding().encodeToString(sha().digest(encodeBytes(json,value)));}
+ private void kiemTraAuth(DaNhan accepted){try{auth.requireAcceptedWorkAccess(accepted.principal(),accepted.principal().accountId());}catch(pbl6.ctsv.auth.AuthFailure e){if(e.status()==401||e.status()==403)throw new HocBongFailure(403,"ACCEPTED_WORK_FORBIDDEN");throw e;}}
+ private static MessageDigest sha(){try{return MessageDigest.getInstance("SHA-256");}catch(Exception e){throw new IllegalStateException(e);}}
+ private byte[] bytes(Object value){return encodeBytes(json,value);}private static byte[] encodeBytes(ObjectMapper json,Object value){try{return json.writeValueAsBytes(value);}catch(Exception e){throw new IllegalStateException(e);}}
+ private String encode(Object value){try{return json.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException(e);}}
+ private JsonNode tree(String text){try{return json.readTree(text);}catch(Exception e){throw integrity();}}
+ private static HocBongFailure integrity(){return new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");}private static HocBongFailure stale(){return new HocBongFailure(409,"PREPARED_DATA_CHANGED");}
+}

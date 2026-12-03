@@ -20,7 +20,7 @@ import pbl6.ctsv.hocbong.kkht.xet.repository.LanXetRepository;
 import pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter;
 import pbl6.ctsv.hocbong.validation.HocBongEtagGuard;
 
-/** Authorized caller owns enqueue/read transaction. Production has no full-pipeline adapter in T05.1. */
+/** Authorized caller owns enqueue/read transaction. Availability requires the registered complete pipeline. */
 public final class LanXetService {
  private final LanXetRepository repo;private final DotXetRepository roots;private final DotXetNhomService rounds;
  private final QuyTacApDungAccess policy;private final QuyService funds;private final PhamViNhomService catalogue;
@@ -78,6 +78,8 @@ public final class LanXetService {
   var basis=new LinkedHashMap<String,Object>();basis.put("formatVersion",1);basis.put("applyGraduationEligibility",r.applyGraduationEligibility());basis.put("programTypeFilter",r.programTypeFilter());
   basis.put("programmeIds",ids.stream().map(String::valueOf).toList());basis.put("studentIds",manifest.studentIds().stream().map(String::valueOf).toList());basis.put("pages",manifest.pages());
   basis.put("groups",saved.groups().stream().map(g->Map.of("cohortId",g.group().cohortId(),"internalMajorId",g.group().internalMajorId(),"programmeIds",g.group().programmes().stream().map(p->p.id()).sorted().toList(),"fundVersionId",g.fund().current().id())).toList());
+  basis.put("funds",saved.groups().stream().map(XepHangKetQua.QuyDaDung::tu).toList());
+  basis.put("scopeGroups",r.scope().groups());
   var run=new LanXet();run.setDotXetId(id);run.setHocKyId(Long.valueOf(r.semester().id()));run.setLanChay(repo.soTiep(id));run.setRequestId(command.requestId());run.setRequestHash(hash);run.setContractVersion("groups-1");
   run.setNguoiChayId(actor.userId());run.setVaiTroChayId(actor.roleId());run.setAcceptedIssuer(principal.issuer());run.setAcceptedAccountId(principal.accountId());run.setAcceptedTokenVersion(principal.tokenVersion());
   run.setPhamViId(Long.valueOf(r.scope().id()));run.setInputRevision(r.inputRevision());run.setQuyTacId(Long.valueOf(r.ruleVersionId()));run.setCauHinhJson(rule.json());

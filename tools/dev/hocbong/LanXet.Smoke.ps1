@@ -1,5 +1,5 @@
 #requires -Version 7.0
-[CmdletBinding()]param()
+[CmdletBinding()]param([ValidateSet('T05.1','T05.2-T06.1')][string]$Task='T05.1')
 # Backend-only daily HTTPS/Auth/Foundation/SQL REAL. No successful enqueue or business/source writes.
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
@@ -41,7 +41,7 @@ try{
  $key='a0510000-1203-4200-8200-000000000001';$intent=@{requestId=$key;contextRevision=[string]$c.contextRevision;fundRevision=[string]$c.fundRevision}
  $missing=Invoke-Run $cv ($base+'/yeu-cau-chay-xet/'+$key);Assert-Run ($missing.Status -eq 404) 'Unexpected prior accepted intent';$stages.Add('actor-lookup-not-found')
  $submitted=Invoke-Run $cv ($base+'/lan-xet') 'POST' @{'If-Match'=[string]$c.roundEtag} $intent
- Assert-Run ($submitted.Status -eq 503 -and $submitted.Body.code -ceq 'RUN_ENGINE_UNAVAILABLE') 'Conditions-only production accepted work';$stages.Add('submit-fails-closed')
+ Assert-Run ($submitted.Status -eq 503 -and $submitted.Body.code -ceq 'RUN_ENGINE_UNAVAILABLE') 'Incomplete production pipeline accepted work';$stages.Add('submit-fails-closed')
  $noTag=Invoke-Run $cv ($base+'/lan-xet') 'POST' @{} $intent;Assert-Run ($noTag.Status -eq 428) 'Missing round tag accepted'
  $stale=Invoke-Run $cv ($base+'/lan-xet') 'POST' @{'If-Match'='"staleT051"'} $intent;Assert-Run ($stale.Status -eq 412) 'Stale round tag accepted';$stages.Add('missing-and-stale-preconditions')
  $bad=@{}+$intent;$bad.preparedBatchId='1';$invalid=Invoke-Run $cv ($base+'/lan-xet') 'POST' @{'If-Match'=[string]$c.roundEtag} $bad;Assert-Run ($invalid.Status -eq 400) 'Retired preparedBatchId accepted';$stages.Add('legacy-input-field-rejected')
@@ -50,8 +50,9 @@ try{
  $denied=Invoke-Run $actors.student ($base+'/lan-xet') 'POST' @{} @{bad='request'};Assert-Run ($denied.Status -eq 403) 'Validation preceded authorization';$stages.Add('student-denied-all-five-operations')
  $after=Invoke-Run $cv ($base+'/ngu-canh-chay-xet');$fees=Invoke-Run $cv ($base+'/quy');$history=Invoke-Run $cv ($base+'/lan-xet');$receipt=Invoke-Run $cv ($base+'/yeu-cau-chay-xet/'+$key)
  Assert-Run ($after.Status -eq 200 -and $after.Body.roundEtag -ceq $c.roundEtag -and $fees.Body.groups[0].fundEtag -ceq $before.Body.groups[0].fundEtag -and $history.Body.totalElements -eq 0 -and $receipt.Status -eq 404) 'Readback found unintended receipt/root/fund change';$stages.Add('readback-preserves-round-fund-and-no-receipt')
- @{Task='T05.1';Database='ctsv_dev';Origin=$origin;Source='daily HTTPS/Auth/Foundation/SQL REAL, backend only';Marker=$fixture.Marker;Stages=@($stages)}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $taskHome 'hocbong-t051-smoke.json')
- "T05.1 DEV HTTP stages PASS: $($stages.Count)"
+ $report=if($Task -eq 'T05.1'){'hocbong-t051-smoke.json'}else{'hocbong-t052-t061-smoke.json'}
+ @{Task=$Task;Database='ctsv_dev';Origin=$origin;Source='daily HTTPS/Auth/Foundation/SQL REAL, backend only';Marker=$fixture.Marker;Stages=@($stages)}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $taskHome $report)
+ "$Task DEV HTTP stages PASS: $($stages.Count)"
 }finally{
  foreach($actor in $actors.Values){if($actor.Token){try{[void](Invoke-Run $actor '/api/xac-thuc/dang-xuat' 'POST' @{} @{})}catch{};$actor.Token=$null}}
  $actors.Clear()

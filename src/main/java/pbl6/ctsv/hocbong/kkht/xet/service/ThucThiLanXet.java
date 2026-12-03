@@ -57,7 +57,7 @@ public final class ThucThiLanXet {
    processed=ghiTrang(claim,context,data,processed);
   }
   if(processed!=context.total())throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
-  // No production adapter exists until full T05.1.4. Conditions alone cannot mark a run succeeded.
+  // Only the accepted complete pipeline may validate/rank/publish; derived rows alone are not success.
   pipelines.stream().filter(p->p.phienBan().equals(context.pipeline())).findFirst().orElseThrow(()->new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE")).hoanTat(claim.id(),claim.generation(),claim.owner());
  }
  private NguCanhDaNhan chuanBi(QuyenSoHuu claim){
@@ -76,6 +76,7 @@ public final class ThucThiLanXet {
   return new NguCanhDaNhan(run.getHocKyId(),run.getCauHinhJson(),run.getSourceRevision(),run.getPipelineVersion(),b,ids,pages,r.applyGraduationEligibility(),r.programTypeFilter(),courses,run.getTotal());
  }
  private int ghiTrang(QuyenSoHuu claim,NguCanhDaNhan context,HocVuHocBongTheoKySource.DuLieu data,int previous){
+  var classifier=new PhanLoaiEngine(json);
   var academics=new HashMap<Long,HocVuHocBongTheoKySource.HocVu>();data.hocVu().forEach(h->academics.put(h.hocVu().sinhVienId(),h));
   var fees=new HashMap<Long,HocVuHocBongTheoKySource.HocPhi>();data.hocPhi().forEach(h->fees.put(h.sinhVienId(),h));
   var programmes=new HashMap<Long,HocVuHocBongSource.ChuongTrinh>();data.chuongTrinh().forEach(p->programmes.put(p.id(),p));
@@ -88,11 +89,13 @@ public final class ThucThiLanXet {
     var input=new DieuKienEngine.DauVao(student.id(),a.chuongTrinhId(),a.diemTrungBinhHocBong(),a.diemTrungBinhHocBong()==null?null:new BigDecimal(a.diemRenLuyenNguon()),
       h.duDieuKienTotNghiep(),p.loaiChuongTrinh(),f.hocPhiDaNop(),a.diemTrungBinhHocBong()==null?List.of():hp.stream().map(c->new DieuKienEngine.HocPhan(c.id(),c.diemNguon(),c.hocLaiNguon())).toList());
     var evaluated=engine.danhGia(context.policy(),context.graduation(),context.filter(),input);
+    var classified=classifier.danhGia(context.policy(),evaluated);var amount=TienHocBong.tinh(classified);
     var group=java.util.stream.StreamSupport.stream(context.basis().path("groups").spliterator(),false).filter(g->{for(var id:g.path("programmeIds"))if(id.asText().equals(""+a.chuongTrinhId()))return true;return false;}).findFirst().orElseThrow(()->new HocBongFailure(409,"RESULT_INTEGRITY_FAILED"));
     // Only values and source references used by this assessment, never the full Foundation record.
     var basis=new LinkedHashMap<String,Object>();basis.put("sourceRevision",context.revision());basis.put("academicId",""+a.id());basis.put("tuitionId",""+f.id());
     basis.put("graduationEligible",h.duDieuKienTotNghiep());basis.put("programType",p.loaiChuongTrinh());basis.put("courses",input.hocPhan());
-    batch.add(new KetQuaGhi(new KetQuaXet(claim.id(),claim.generation(),context.term(),group.path("cohortId").asLong(),group.path("internalMajorId").asLong(),group.path("fundVersionId").asLong(),evaluated,encode(basis)),evaluated.dieuKien()));
+    basis.put("studentNumber",student.mssv());basis.put("studentName",student.hoTen());
+    batch.add(new KetQuaGhi(new KetQuaXet(claim.id(),claim.generation(),context.term(),group.path("cohortId").asLong(),group.path("internalMajorId").asLong(),group.path("fundVersionId").asLong(),amount,encode(basis),encode(classified.doiChieu()),amount.canCu()==null?null:encode(amount.canCu())),evaluated.dieuKien()));
    }
    int processed=Math.addExact(previous,batch.size());tx.executeWithoutResult(s->{repo.yeuCauSoHuu(claim.id(),claim.generation(),claim.owner());for(var r:batch)repo.them(r.result(),r.checks());repo.tienDo(claim.id(),claim.generation(),claim.owner(),processed);});return processed;
  }

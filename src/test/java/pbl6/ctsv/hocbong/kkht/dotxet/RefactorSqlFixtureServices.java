@@ -25,7 +25,7 @@ public final class RefactorSqlFixtureServices {
     }
     public static PhamViService phamVi(EntityManager em,JdbcTemplate jdbc,ObjectMapper json){
         var source=new FoundationRepository(em,jdbc);
-        return phamVi(em,new HocKyService(new HocKyRepository(em),source,Clock.systemUTC()),new ScholarshipScopeRepository(jdbc,source,json),new DotXetConfiguration().ketQuaXetHoanTatAccess(),json);
+        return phamVi(em,new HocKyService(new HocKyRepository(em),source,Clock.systemUTC()),new ScholarshipScopeRepository(jdbc,source,json),new DotXetConfiguration().ketQuaXetHoanTatAccess(em,jdbc,new pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository(em,jdbc),json),json);
     }
     public static PhamViService phamVi(EntityManager em,HocKyService hocKy,ScholarshipScopeSource source,KetQuaXetHoanTatAccess completed,ObjectMapper json){
         return new PhamViService(new PhamViRepository(em),hocKy,source,completed,json);

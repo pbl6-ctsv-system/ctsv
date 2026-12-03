@@ -12,5 +12,6 @@ public class KiemTraDieuKien {
  @Nationalized @Column(name="nguong",length=128) private String nguong;
  @Column(name="ket_qua",nullable=false,length=20) private String ketQua;
  protected KiemTraDieuKien() {}
+ public DieuKienEngine.KiemTra giaTri(){return new DieuKienEngine.KiemTra(ma,thucTe,nguong,ketQua);}
  public KiemTraDieuKien(long id,DieuKienEngine.KiemTra c){ketQuaId=id;ma=c.ma();thucTe=c.thucTe();nguong=c.nguong();ketQua=c.ketQua();}
 }
