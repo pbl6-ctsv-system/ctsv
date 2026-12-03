@@ -9,6 +9,7 @@ import {LoginLayout,LoginPage,readCurrentAccount} from '../features/auth';
 import {probeRoundAccess,probeFacultyScope} from '../features/shcn';
 import {featurePages} from './navigation/featureRegistry';
 import {Alert} from '../shared/ui/Alert';
+import {Button} from '../shared/ui/Button';
 import {FeedbackProvider} from '../shared/ui/Feedback';
 import {readScholarshipGroups} from '../features/hocbong';
 import {RoleHome} from './pages/RoleHome';
@@ -70,6 +71,7 @@ type PermissionCheck={
 function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Auth['me']>;path:string;onNavigate:(path:string)=>void}){
  const {client}=auth;
  const [verified,setVerified]=useState<PermissionCheck|null>(null);
+ const [permissionRevision,setPermissionRevision]=useState(0);
  const ended=useRef(false);
  const accountId=String(me.accountId);
 
@@ -196,7 +198,7 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
    pending?.abort();
    document.removeEventListener('visibilitychange',onVisible);
   };
- },[client,accountId,path]);
+ },[client,accountId,path,permissionRevision]);
 
  const current=verified?.path===path?verified:null;
  const loading=current===null;
@@ -229,10 +231,17 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
 
   {loading&&<p role="status">Đang tải quyền CTSV…</p>}
 
-  {failed&&<Alert>Chưa tải được quyền CTSV. Hãy tải lại trang để thử lại.</Alert>}
+  {failed&&<Alert>Chưa tải được quyền CTSV. Vui lòng thử kiểm tra lại quyền.</Alert>}
 
   {scholarshipFailed&&scholarshipRoute&&
-   <Alert>Chưa tải được quyền Học bổng. Hãy tải lại trang để thử lại.</Alert>}
+   <Alert>Chưa tải được quyền Học bổng. Vui lòng thử kiểm tra lại quyền.</Alert>}
+
+  {!loading&&!entry&&(failed||scholarshipRoute&&scholarshipFailed||path.startsWith('/shcn/')&&shcnError)&&
+   <section aria-label="Khôi phục tải nội dung">
+    <h1>Chưa tải được nội dung</h1>
+    <p>Máy chủ chưa xác minh được quyền truy cập. Bạn có thể thử lại tại trang này; thao tác đang xử lý trên máy chủ không bị kết luận thất bại vì lỗi kết nối.</p>
+    <Button variant="secondary" onClick={()=>{setVerified(null);setPermissionRevision(n=>n+1);}}>Thử tải lại quyền</Button>
+   </section>}
 
   {route.kind==='home'&&!loading&&!failed&&
    <RoleHome client={client} entries={flattenNavigation(navigationSections(functions,access,scholarship))} username={String(me.username)}/>

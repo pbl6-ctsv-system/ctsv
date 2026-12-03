@@ -7,13 +7,14 @@ const browser=await chromium.launch({channel:'chrome',headless:true});let passed
 async function check(id,run){
  if(process.argv[2]&&!id.includes(process.argv[2]))return;
  const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();page.setDefaultTimeout(7000);
- const state={allowed:true,calls:[],errors:[]};page.on('pageerror',e=>state.errors.push(e.message));
+ const state={allowed:true,unavailable:false,calls:[],errors:[]};page.on('pageerror',e=>state.errors.push(e.message));
  await page.route(u=>u.pathname.startsWith('/api/'),async route=>{
   const p=new URL(route.request().url()).pathname;state.calls.push(p);
   const send=body=>route.fulfill({json:body});
   if(['/api/xac-thuc/dang-nhap','/api/xac-thuc/lam-moi-token'].includes(p))return send({accessToken:'synthetic-nav-only',expiresIn:900});
   if(p==='/api/xac-thuc/dang-xuat')return route.fulfill({status:204});
   if(p==='/api/xac-thuc/toi')return send({accountId:'synthetic-nav',username:'SYN-NAV',functions:[]});
+  if(state.unavailable&&['/api/ctsv/nen-tang/toi/quyen-giao-dien','/api/ctsv/hoc-bong/toi/nhom-chuc-nang'].includes(p))return route.fulfill({status:503,json:{code:'DEPENDENCY_UNAVAILABLE'}});
   if(p==='/api/ctsv/nen-tang/toi/quyen-giao-dien')return send({student:false,mghpSpecialist:state.allowed,ctsvRoleAdmin:false});
   if(p==='/api/ctsv/hoc-bong/toi/nhom-chuc-nang')return send({student:false,specialist:state.allowed});
   // Dashboard reports are outside this navigation fixture.
@@ -48,6 +49,11 @@ try{
   state.allowed=false;await login();for(const name of ['Miễn giảm học phí','Học bổng'])await expect(nav.getByRole('button',{name,exact:true})).toHaveCount(0);
   for(const path of ['/mghp/chinh-sach','/hoc-bong/kkht/dot-xet']){await page.goto(origin+path);await expect(page.getByText('Bạn không có quyền truy cập trang này.',{exact:true})).toBeVisible();}
   assert(!state.calls.includes('/api/ctsv/mghp/chinh-sach'));assert(!state.calls.includes('/api/ctsv/hoc-bong/hoc-ky/mac-dinh'));
+ });
+ await check('NAVRECOVER-B01-permission-read-error-has-inline-retry-without-page-reload',async({page,state,nav,login})=>{
+  state.unavailable=false;const logins=state.calls.filter(p=>p==='/api/xac-thuc/dang-nhap').length;await login();state.unavailable=true;await nav.getByRole('button',{name:'Học bổng',exact:true}).click();await nav.getByRole('link',{name:'Đợt xét KKHT',exact:true}).click();
+  const recovery=page.getByRole('region',{name:'Khôi phục tải nội dung',exact:true});await expect(recovery).toBeVisible();await expect(recovery.getByRole('button',{name:'Thử tải lại quyền',exact:true})).toBeEnabled();await expect(page.getByRole('heading',{name:'Đợt xét học bổng KKHT',exact:true})).toHaveCount(0);await expect(nav.getByRole('button',{name:'Học bổng',exact:true})).toHaveCount(0);
+  const url=page.url();state.unavailable=false;await recovery.getByRole('button',{name:'Thử tải lại quyền',exact:true}).click();await expect(page.getByRole('heading',{name:'Đợt xét học bổng KKHT',exact:true})).toBeVisible();assert.equal(page.url(),url);assert.equal(state.calls.filter(p=>p==='/api/xac-thuc/dang-nhap').length,logins+1);
  });
  console.log('Navbar '+passed+' PASS desktop/HTTP STUB; no REAL/DB claim');
 }finally{await browser.close();}

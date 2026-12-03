@@ -25,7 +25,7 @@ export function StudentDataCheck({client,round,etag,onReload,onForbidden,onObser
  useEffect(()=>{if(!started||blocked)return;const abort=new AbortController();setState({key,data:null,error:'',loading:true});
   void checkStudentData(client,round.id,etag,{page,notAssessed:onlyNull?true:undefined},abort.signal).then(data=>{if(!abort.signal.aborted){setState({key,data,error:'',loading:false});setAggregate(data);setPagination({filter:filterKey,total:data.totalElements,size:data.size});if(focusResult.current){heading.current?.focus();focusResult.current=false;}}}).catch(e=>{if(abort.signal.aborted)return;if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();
    const stale=e instanceof ApiError&&[412,428].includes(e.status),scopeChanged=e instanceof ApiError&&e.code==='SCOPE_SOURCE_CHANGED';if(stale||scopeChanged)setBlocked(true);
-   setState({key,data:null,loading:false,error:stale?'Đợt đã thay đổi. Hãy tải lại chi tiết, đối chiếu phạm vi và cấu hình rồi kiểm tra dữ liệu lại.':scopeChanged?'Danh mục nhóm đã thay đổi so với phạm vi đã lưu. Hãy tải lại chi tiết và sửa phạm vi trước khi kiểm tra lại.':errorMessage(e)});
+   setState({key,data:null,loading:false,error:stale?'Đợt đã thay đổi. Hãy tải lại chi tiết, đối chiếu phạm vi và cấu hình rồi kiểm tra dữ liệu lại.':scopeChanged?'Danh mục nhóm đã thay đổi so với phạm vi đã lưu. Hãy tải lại chi tiết và sửa phạm vi trước khi kiểm tra lại.':e instanceof ApiError&&e.status===503?'Chưa tải được dữ liệu. Máy chủ đang bận, hãy thử lại.':errorMessage(e)});
   });return()=>abort.abort();
  },[client,round.id,etag,page,onlyNull,revision,started,blocked,key]);
  const data=current?.data;
