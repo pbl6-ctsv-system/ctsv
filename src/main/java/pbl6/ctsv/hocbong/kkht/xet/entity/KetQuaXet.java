@@ -39,6 +39,16 @@ public class KetQuaXet {
   trangThai=r.trangThai();lyDo=r.lyDo();canCuJson=basis;
  }
  public Long getId(){return id;}
+ public long getLanXetId(){return lanXetId;} public long getGeneration(){return generation;}
+ public long getSinhVienId(){return sinhVienId;} public long getHocKyId(){return hocKyId;}
+ public long getKhoaHocId(){return khoaHocId;} public long getNganhNoiBoId(){return nganhNoiBoId;}
+ public long getChuongTrinhId(){return chuongTrinhId;} public long getPhienQuyId(){return phienQuyId;}
+ public BigDecimal getDiemTrungBinh(){return diemTrungBinh;} public BigDecimal getDiemRenLuyen(){return diemRenLuyen;}
+ public BigDecimal getHocPhi(){return hocPhi;} public String getTrangThai(){return trangThai;} public String getLyDo(){return lyDo;}
+ public String getCanCuJson(){return canCuJson;} public int getDinhDangKetQua(){return dinhDangKetQua;}
+ public String getKetQuaDieuKien(){return ketQuaDieuKien;} public String getLoaiHocBong(){return loaiHocBong;}
+ public BigDecimal getHeSoHocPhi(){return heSoHocPhi;} public String getSoTienChuaLamTron(){return soTienChuaLamTron;}
+ public BigDecimal getSoTienTuDong(){return soTienTuDong;} public String getPhanLoaiJson(){return phanLoaiJson;} public String getCanCuTienJson(){return canCuTienJson;}
  public KetQuaXet(long run,long gen,long term,long cohort,long major,long fund,TienHocBong.KetQua amount,String sourceBasis,String classificationTrace,String moneyBasis){
   this(run,gen,term,cohort,major,fund,amount.phanLoai().dieuKien(),sourceBasis);
   var classification=amount.phanLoai();dinhDangKetQua=2;ketQuaDieuKien=classification.dieuKien().trangThai();trangThai=classification.trangThai();lyDo=classification.lyDo();

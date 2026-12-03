@@ -67,6 +67,24 @@ public class LanXetRepository {
    """,state,retry,retry,delay,retry,code,thongBao(code),retry,history,run.getId(),run.getPhienBan());em.clear();return changed==1;
  }
  public void chamDot(long id){em.flush();jdbc.update("UPDATE dbo.kkht_dot_xet SET phien_ban_dau_vao=phien_ban_dau_vao WHERE id=?",id);em.clear();}
+ /** Final publication shares the caller's transaction with root touch and audit. */
+ public void phanDoan(long id,long generation,UUID owner,String phase,int processed){
+  if(!Set.of("ranking","publishing").contains(phase))throw new IllegalArgumentException("Unsupported final phase");em.flush();int changed=jdbc.update("""
+   UPDATE dbo.kkht_lan_xet SET phase=?,processed=?,updated_at=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00')
+   WHERE id=? AND trang_thai='running' AND generation=? AND worker_owner=? AND lease_until>SYSUTCDATETIME() AND attempt_deadline>SYSUTCDATETIME()
+   """,phase,processed,id,generation,owner);em.clear();if(changed!=1)throw new HocBongFailure(409,"RUN_FENCE_LOST");
+ }
+ public void hoanTat(LanXet run,long generation,UUID owner,String manifest,String hash){
+  em.flush();int changed=jdbc.update("""
+   UPDATE dbo.kkht_lan_xet SET trang_thai='succeeded',phase='finished',dang_hoat_dong=0,published_generation=generation,
+    completed_at=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'),updated_at=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'),
+    worker_owner=NULL,lease_until=NULL,heartbeat_at=NULL,attempt_deadline=NULL,next_retry_at=NULL,
+    last_error_code=NULL,last_error_message=NULL,retryable=0,ket_qua_cong_bo_json=?,result_hash=?
+   WHERE id=? AND phien_ban_ky_thuat=? AND trang_thai='running' AND generation=? AND worker_owner=? AND processed=total
+    AND lease_until>SYSUTCDATETIME() AND attempt_deadline>SYSUTCDATETIME()
+   """,manifest,hash,run.getId(),run.getPhienBan(),generation,owner);
+  em.clear();if(changed!=1)throw new HocBongFailure(409,"RUN_FENCE_LOST");
+ }
  public static String thongBao(String code){return switch(code){
   case "PREPARED_DATA_CHANGED" -> "Dữ liệu đã thay đổi. Kiểm tra lại ngữ cảnh và tạo lần xét mới.";
   case "ACCEPTED_WORK_FORBIDDEN" -> "Tài khoản hoặc quyền thực hiện không còn hợp lệ.";

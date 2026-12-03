@@ -57,7 +57,7 @@ public final class ThucThiLanXet {
    processed=ghiTrang(claim,context,data,processed);
   }
   if(processed!=context.total())throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
-  // No production adapter exists until T06.2/T05.1.4. Derived rows alone cannot publish a run.
+  // Only the accepted complete pipeline may validate/rank/publish; derived rows alone are not success.
   pipelines.stream().filter(p->p.phienBan().equals(context.pipeline())).findFirst().orElseThrow(()->new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE")).hoanTat(claim.id(),claim.generation(),claim.owner());
  }
  private NguCanhDaNhan chuanBi(QuyenSoHuu claim){
@@ -94,6 +94,7 @@ public final class ThucThiLanXet {
     // Only values and source references used by this assessment, never the full Foundation record.
     var basis=new LinkedHashMap<String,Object>();basis.put("sourceRevision",context.revision());basis.put("academicId",""+a.id());basis.put("tuitionId",""+f.id());
     basis.put("graduationEligible",h.duDieuKienTotNghiep());basis.put("programType",p.loaiChuongTrinh());basis.put("courses",input.hocPhan());
+    basis.put("studentNumber",student.mssv());basis.put("studentName",student.hoTen());
     batch.add(new KetQuaGhi(new KetQuaXet(claim.id(),claim.generation(),context.term(),group.path("cohortId").asLong(),group.path("internalMajorId").asLong(),group.path("fundVersionId").asLong(),amount,encode(basis),encode(classified.doiChieu()),amount.canCu()==null?null:encode(amount.canCu())),evaluated.dieuKien()));
    }
    int processed=Math.addExact(previous,batch.size());tx.executeWithoutResult(s->{repo.yeuCauSoHuu(claim.id(),claim.generation(),claim.owner());for(var r:batch)repo.them(r.result(),r.checks());repo.tienDo(claim.id(),claim.generation(),claim.owner(),processed);});return processed;
