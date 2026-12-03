@@ -3,3 +3,5 @@
 .createFields{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(220px,1fr);gap:16px;margin-bottom:16px}
 .sectionTabs{display:flex;gap:6px;align-items:center;padding:8px;background:#f3f7fa;border:1px solid #d8e4e9;border-radius:10px}.page .sectionTabs button{background:transparent;border-color:transparent;white-space:nowrap}.page .sectionTabs button[aria-selected=true]{background:white;color:#075b8a;border-color:#bdd6e5;box-shadow:0 1px 3px #183c4910;font-weight:700}.tabPanel[hidden]{display:none}.tabPanel{display:grid;gap:18px}.tabPanel .card{margin:0}.tabPanel .split{grid-template-columns:minmax(0,1.8fr) minmax(290px,1fr)}
 .page .head h1{margin:0}.filters{margin:12px 0}
+/* Shared desktop surfaces; state-specific backgrounds retain precedence. */
+:where(.card){background:var(--color-surface);box-shadow:0 2px 10px #0d355604}

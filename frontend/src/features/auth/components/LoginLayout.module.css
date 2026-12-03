@@ -48,7 +48,7 @@
  .main { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,480px);align-items:center;column-gap:clamp(56px,6.5vw,96px);row-gap:0;padding-block:24px; }
  .hero { order:0;max-width:500px;margin:0;padding:0;border:0; }
  .eyebrow { margin-bottom:14px;font-size:12px; }
- .hero h1 { font-size:clamp(42px,3.6vw,48px);line-height:1.16;letter-spacing:-1.2px; }
+ .hero h1 { font:700 clamp(42px,3.6vw,48px)/1.16 "Segoe UI",system-ui,sans-serif;letter-spacing:-1.2px;color:#0d3556; }
  .hero h1 br { display:inline; }
  .hero>p { max-width:500px;margin-top:20px;font-size:16px;line-height:1.75; }
  .topics { gap:16px 32px;margin-top:28px;padding-top:24px;border-top:1px solid var(--login-line); }

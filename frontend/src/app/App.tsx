@@ -11,6 +11,9 @@ import {featurePages} from './navigation/featureRegistry';
 import {Alert} from '../shared/ui/Alert';
 import {FeedbackProvider} from '../shared/ui/Feedback';
 import {readScholarshipGroups} from '../features/hocbong';
+import {RoleHome} from './pages/RoleHome';
+import {flattenNavigation} from './navigation/role-ui.mjs';
+import './layouts/WorkspaceSkin.css';
 
 function Workspace(){
  const auth=useAuth();
@@ -220,6 +223,7 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
  </AppShell>;
 
  return <AppShell username={String(me.username)} busy={auth.busy} onLogout={auth.logout}
+  sections={navigationSections(functions,access,scholarship)} path={path} onNavigate={onNavigate} client={client} skin={!entry||!['shcn','hocbong'].includes(entry.feature)}
   navigation={<Navbar sections={navigationSections(functions,access,scholarship)} path={path} onNavigate={onNavigate}/>}>
   {auth.error&&<Alert>{auth.error}</Alert>}
 
@@ -230,11 +234,8 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
   {scholarshipFailed&&scholarshipRoute&&
    <Alert>Chưa tải được quyền Học bổng. Hãy tải lại trang để thử lại.</Alert>}
 
-  {route.kind==='home'&&
-   <section>
-    <h1>Trang chủ CTSV</h1>
-    <p>Chào mừng bạn đến với Cổng công tác sinh viên.</p>
-   </section>
+  {route.kind==='home'&&!loading&&!failed&&
+   <RoleHome client={client} entries={flattenNavigation(navigationSections(functions,access,scholarship))} username={String(me.username)}/>
   }
 
   {route.kind==='missing'&&
@@ -254,7 +255,7 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
   }
 
   {entry&&ActiveFeature&&
-   <ActiveFeature key={entry.id+':'+entry.view} client={client} view={entry.view}/>
+   <div data-workspace={entry.feature}><ActiveFeature key={entry.id+':'+entry.view} client={client} view={entry.view}/></div>
   }
  </AppShell>;
 }

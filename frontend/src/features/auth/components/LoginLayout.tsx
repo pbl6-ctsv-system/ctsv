@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import dutLogo from '../assets/dut-logo.png';
+import dutLogo from '../../../shared/assets/dut-logo.png';
 import styles from './LoginLayout.module.css';
 
 export function LoginLayout({children}:{children:ReactNode}) {
