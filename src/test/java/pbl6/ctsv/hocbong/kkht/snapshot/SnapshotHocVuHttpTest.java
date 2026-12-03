@@ -41,14 +41,12 @@ class SnapshotHocVuHttpTest {
         mvc=MockMvcBuilders.standaloneSetup(new SnapshotHocVuController(auth,new HocBongAccess(manager,identities,roles),new ObjectMapper(),service))
             .setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
     }
-    @Test void createsAndReplaysWithHeaderAndNoStore() throws Exception {
-        for(boolean replay:List.of(false,true)){
-            when(service.chup(eq(7L),eq(tag),eq(key),any())).thenReturn(new Created(header,replay));
-            mvc.perform(post(path).header("Authorization","Bearer cv").header("If-Match",tag).header("Idempotency-Key",key.toString()).contentType("application/json").content("{}"))
-                .andExpect(status().is(replay?200:201)).andExpect(header().string("Cache-Control","no-store"))
-                .andExpect(header().string("Location",path+"/9007199254740993")).andExpect(jsonPath("$.id").value("9007199254740993"))
-                .andExpect(jsonPath("$.roundEtag").value("\"newRoundTag\"")).andExpect(jsonPath("$.notAssessedCount").value(1));
-        }
+    @Test void replaysCommittedReceiptWithHeaderAndNoStore() throws Exception {
+        when(service.chup(eq(7L),eq(tag),eq(key),any())).thenReturn(new Created(header,true));
+        mvc.perform(post(path).header("Authorization","Bearer cv").header("If-Match",tag).header("Idempotency-Key",key.toString()).contentType("application/json").content("{}"))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(header().string("Location",path+"/9007199254740993")).andExpect(jsonPath("$.id").value("9007199254740993"))
+            .andExpect(jsonPath("$.roundEtag").value("\"newRoundTag\"")).andExpect(jsonPath("$.notAssessedCount").value(1));
     }
     @Test void anonymousFailsBeforeAnyLookup() throws Exception {mvc.perform(post(path).content("bad")).andExpect(status().isUnauthorized());verifyNoInteractions(service,identities);}
     @ParameterizedTest @ValueSource(strings={"student","admin"}) void capabilityPrecedesMalformedIdsAndBody(String token) throws Exception {
@@ -60,11 +58,11 @@ class SnapshotHocVuHttpTest {
         mvc.perform(get(path+"/1/sinh-vien").header("Authorization","Bearer cv").queryParam("khongXet","1")).andExpect(status().isBadRequest());
         mvc.perform(get(path+"/1").header("Authorization","Bearer cv").queryParam("source","fake")).andExpect(status().isBadRequest());verifyNoInteractions(service);
     }
-    @Test void returnsBoundedTypedValidationProblemWithoutSourceStack() throws Exception {
-        when(service.chup(eq(7L),eq(tag),eq(key),any())).thenThrow(new DuLieuHocVuFailure(new HocVuSnapshotValidator.KetQua(List.of(),List.of(new HocVuSnapshotValidator.Loi("1","graduationEligible","MISSING_VALUE")),1)));
+    @Test void freshAcademicPublicationReturnsRetiredProblem() throws Exception {
+        when(service.chup(eq(7L),eq(tag),eq(key),any())).thenThrow(new pbl6.ctsv.hocbong.exception.HocBongFailure(410,"INPUT_PREPARATION_RETIRED"));
         mvc.perform(post(path).header("Authorization","Bearer cv").header("If-Match",tag).header("Idempotency-Key",key.toString()).contentType("application/json").content("{}"))
-            .andExpect(status().isUnprocessableEntity()).andExpect(content().contentTypeCompatibleWith("application/problem+json"))
-            .andExpect(jsonPath("$.code").value("ACADEMIC_DATA_INCOMPLETE")).andExpect(jsonPath("$.errorCount").value(1)).andExpect(jsonPath("$.errors[0].field").value("graduationEligible"));
+            .andExpect(status().isGone()).andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+            .andExpect(jsonPath("$.code").value("INPUT_PREPARATION_RETIRED"));
     }
     @Test void readsReceiptPagesAndNullsThroughWhitelistedRepresentation() throws Exception {
         when(service.receipt(eq(7L),eq(key),any())).thenReturn(header);

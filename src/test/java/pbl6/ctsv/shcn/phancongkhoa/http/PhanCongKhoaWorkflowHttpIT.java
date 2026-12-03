@@ -21,7 +21,7 @@ import org.springframework.test.context.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Real HTTPS -> real Auth/fresh account state -> real Foundation identity/RBAC -> real SQL/JPA.
- * Only identities/catalogue fixtures and signing/TLS keys are synthetic. No production endpoint is mocked. */
+ * Only identities/catalogue fixtures and TLS keys are synthetic. No production endpoint is mocked. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,
     classes={pbl6.ctsv.CtsvApplication.class,PhanCongKhoaWorkflowHttpIT.Database.class},properties={
@@ -96,8 +96,7 @@ class PhanCongKhoaWorkflowHttpIT {
     String enc(String value){return URLEncoder.encode(value,StandardCharsets.UTF_8);}
     String at(String resource,String faculty){return "/"+resource+"?maKhoa="+enc(faculty);}
     ObjectNode createBody(String faculty,String year){
-        return json.createObjectNode().put("maKhoa",faculty).put("namHoc",year).put("phienBanDuKien",1).putNull("maDanhSachTruoc")
-            .put("hieuLucTu","2026-09-01T07:00:00+07:00").putNull("hieuLucDen").putNull("lyDoDieuChinh");
+        return json.createObjectNode().put("maKhoa",faculty).put("namHoc",year).putNull("maDanhSachTruoc").putNull("lyDoDieuChinh");
     }
     JsonNode draft()throws Exception{return create(f.a,createBody(f.khoaA,f.year()));}
     JsonNode create(ShcnApiFixtures.Actor actor,ObjectNode body)throws Exception{
@@ -107,7 +106,7 @@ class PhanCongKhoaWorkflowHttpIT {
     }
     ObjectNode line(String cls,String gv,String note){var row=json.createObjectNode().put("maLop",cls).put("maGiaoVien",gv);if(note==null)row.putNull("ghiChu");else row.put("ghiChu",note);return row;}
     ObjectNode saveBody(JsonNode root,JsonNode... lines){
-        var body=json.createObjectNode().put("expectedVersion",root.path("version").asText()).put("hieuLucTu","2026-09-01T00:00:00Z").putNull("hieuLucDen").putNull("lyDoDieuChinh");
+        var body=json.createObjectNode().put("expectedVersion",root.path("version").asText()).putNull("lyDoDieuChinh");
         var rows=body.putArray("cacPhanCong");for(var row:lines)rows.add(row);return body;
     }
     Reply save(JsonNode root,ObjectNode body)throws Exception{return call("PUT","/phan-cong/"+root.path("id").asText(),f.a,body);}
@@ -135,7 +134,7 @@ class PhanCongKhoaWorkflowHttpIT {
         assertThat(r.body().path("khoa").size()).isEqualTo(1);assertThat(r.body().path("khoa").get(0).path("maKhoa").asText()).isEqualTo(f.khoaA);
         error(call("GET",at("lop",f.khoaB),f.a,null),404,"NOT_FOUND");
         error(call("GET","/pham-vi",f.admin,null),403,"FORBIDDEN");
-        assertThat(call("GET","/pham-vi",f.noScope,null).body().path("khoa").size()).isZero();
+        error(call("GET","/pham-vi",f.noScope,null),403,"FORBIDDEN");
         var root=draft();assertThat(call("GET","/phan-cong/"+root.path("id").asText(),f.reader,null).status()).isEqualTo(200);
         error(call("POST","/phan-cong",f.reader,createBody(f.khoaA,f.year())),403,"FORBIDDEN");
         error(call("PUT","/phan-cong/"+root.path("id").asText(),f.reader,saveBody(root)),403,"FORBIDDEN");
@@ -158,8 +157,8 @@ class PhanCongKhoaWorkflowHttpIT {
     }
     @Test void lecturerScopeAndMappingAreExplicitAndUnknownFacultyFieldRejected()throws Exception{
         var r=call("GET",at("giang-vien",f.khoaA),f.a,null);assertThat(r.status()).as(r.body().toString()).isEqualTo(200);schema("PageGiangVienDTO",r.body());
-        var items=r.body().path("items");assertThat(items.findValuesAsText("maGiaoVien")).contains(f.gvA,f.gvNull).doesNotContain(f.gvB,"OTHER_"+f.gvA);
-        assertThat(items.get(0).path("coTheChon").asBoolean()).isTrue();assertThat(items.get(1).path("coTheChon").asBoolean()).isFalse();
+        var items=r.body().path("items");assertThat(items.findValuesAsText("maGiaoVien")).contains(f.gvA,f.gvEmployment).doesNotContain(f.gvB,"OTHER_"+f.gvA);
+        assertThat(items.get(0).path("coTheChon").asBoolean()).isTrue();assertThat(items.get(1).path("coTheChon").asBoolean()).isTrue();
         error(call("GET",at("giang-vien",f.khoaA)+"&maNganh=X",f.a,null),400,"VALIDATION_ERROR");
         error(call("GET",at("giang-vien",f.khoaA)+"&chuongTrinhId=1",f.a,null),400,"VALIDATION_ERROR");
     }
@@ -184,12 +183,13 @@ class PhanCongKhoaWorkflowHttpIT {
             if(code.equals(longCode)||code.equals(dup)||row.path("maLop").isNull())assertThat(row.path("coTheChon").asBoolean()).isFalse();
         }
         var root=draft();var after=saved(root,line(zero,f.gvA,null));assertThat(after.path("cacPhanCong").get(0).path("maLop").asText()).isEqualTo(zero);
+        jdbc.update("UPDATE dbo.lop_sinh_hoat SET dang_hien_dien_nguon=0 WHERE he_thong_nguon_id=? AND (ma IN(?,?,?) OR ma IS NULL)",f.source,zero,longCode,dup);
     }
     @Test void createReplayAndReconciliationNeverDuplicateDraft()throws Exception{
         var body=createBody(f.khoaA,f.year());var root=create(f.a,body);
         assertThat(root.path("trangThai").asText()).isEqualTo("NHAP");assertThat(root.path("soLop").asInt()).isZero();
-        assertThat(root.path("maNguoiLap").asText()).isEqualTo(f.a.account().toString());assertThat(root.path("hieuLucTu").asText()).isEqualTo("2026-09-01T00:00:00Z");
-        error(call("POST","/phan-cong",f.a,body),409,"SHCN_PHIEN_BAN_KHONG_HOP_LE");
+        assertThat(root.path("maNguoiLap").asText()).isEqualTo(f.a.account().toString());assertThat(Instant.parse(root.path("hieuLucTu").asText())).isEqualTo(Instant.parse(root.path("ngayTao").asText()));
+        error(call("POST","/phan-cong",f.a,body),409,"SHCN_DA_CO_BAN_NHAP");
         var list=call("GET",at("phan-cong",f.khoaA)+"&namHoc="+enc(body.path("namHoc").asText())+"&phienBan=1",f.a,null);schema("PageDanhSachTomTatDTO",list.body());
         assertThat(list.body().path("totalElements").asLong()).isEqualTo(1);assertThat(list.body().path("items").get(0).path("id")).isEqualTo(root.path("id"));
         assertThat(audit(root)).isEqualTo(1);
@@ -212,7 +212,7 @@ class PhanCongKhoaWorkflowHttpIT {
     }
     @Test void invalidClassOrTeacherNeverPartiallyUpdates()throws Exception{
         var root=saved(draft(),line(f.lopA1,f.gvA,"original"));long before=audit(root);
-        for(var bad:List.of(line(f.lopA2,f.gvB,null),line(f.lopB,f.gvA,null),line(f.lopA2,f.gvNull,null),line("MISSING",f.gvA,null))){
+        for(var bad:List.of(line(f.lopA2,f.gvB,null),line(f.lopB,f.gvA,null),line(f.lopA2,"MISSING_TEACHER",null),line("MISSING",f.gvA,null))){
             error(save(root,saveBody(root,line(f.lopA1,f.gvA,"changed"),bad)),409,"SHCN_THAM_CHIEU_KHONG_CON_HOP_LE");
             assertThat(detail(root)).isEqualTo(root);assertThat(audit(root)).isEqualTo(before);
         }
@@ -220,13 +220,13 @@ class PhanCongKhoaWorkflowHttpIT {
     @Test void staleTokenAndNonDraftChecksHaveApprovedOrder()throws Exception{
         var old=draft();var root=saved(old,line(f.lopA1,f.gvA,null));
         error(save(old,saveBody(old)),409,"VERSION_CONFLICT");
-        jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='CHO_KY' WHERE id=?",root.path("id").asLong());
+        jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_GUI_CHUYEN_VIEN',ngay_gui_chuyen_vien=hieu_luc_tu WHERE id=?",root.path("id").asLong());
         error(save(root,saveBody(root)),409,"VERSION_CONFLICT");
         var current=detail(root);error(save(current,saveBody(current)),409,"SHCN_KHONG_CON_LA_NHAP");
     }
     @Test void inheritImmutablePreviousYearCreatesNewIdsWithoutMutatingSource()throws Exception{
         var src=saved(draft(),line(f.lopA1,f.gvA,"copied"),line(f.lopA2,f.gvA,null));
-        jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_GUI_CHUYEN_VIEN' WHERE id=?",src.path("id").asLong());
+        jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_GUI_CHUYEN_VIEN',ngay_gui_chuyen_vien=hieu_luc_tu WHERE id=?",src.path("id").asLong());
         var before=detail(src);var body=createBody(f.khoaA,f.year()).put("maDanhSachTruoc",src.path("id").asText()).putNull("lyDoDieuChinh");
         var copy=create(f.a,body);assertThat(copy.path("trangThai").asText()).isEqualTo("NHAP");assertThat(copy.path("hieuLucDen").isNull()).isTrue();
         assertThat(copy.path("lyDoDieuChinh").isNull()).isTrue();assertThat(copy.path("cacPhanCong").size()).isEqualTo(2);
@@ -235,13 +235,9 @@ class PhanCongKhoaWorkflowHttpIT {
         assertThat(detail(src)).isEqualTo(before);
     }
     @Test void invalidInheritanceScopeAndStateAreRejected()throws Exception{
-        for(String state:List.of("NHAP","CHO_KY","DA_HUY")){
-            var src=draft();if(!state.equals("NHAP"))jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai=? WHERE id=?",state,src.path("id").asLong());
-            var body=createBody(f.khoaA,f.year()).put("maDanhSachTruoc",src.path("id").asText()).put("lyDoDieuChinh","Copy");
-            error(call("POST","/phan-cong",f.a,body),409,"SHCN_NGUON_KE_THUA_KHONG_HOP_LE");
-            body.putNull("lyDoDieuChinh");error(call("POST","/phan-cong",f.a,body),409,"SHCN_NGUON_KE_THUA_KHONG_HOP_LE");
-        }
-        var other=create(f.b,createBody(f.khoaB,f.year()));var body=createBody(f.khoaA,f.year()).put("maDanhSachTruoc",other.path("id").asText()).put("lyDoDieuChinh","Copy");
+        var src=draft();var body=createBody(f.khoaA,f.year()).put("maDanhSachTruoc",src.path("id").asText());
+        error(call("POST","/phan-cong",f.a,body),409,"SHCN_NGUON_KE_THUA_KHONG_HOP_LE");
+        var other=create(f.b,createBody(f.khoaB,f.year()));body=createBody(f.khoaA,f.year()).put("maDanhSachTruoc",other.path("id").asText());
         error(call("POST","/phan-cong",f.a,body),404,"NOT_FOUND");
         error(call("POST","/phan-cong",f.multi,body),409,"SHCN_NGUON_KE_THUA_KHONG_HOP_LE");
     }
@@ -292,7 +288,7 @@ class PhanCongKhoaWorkflowHttpIT {
         var body=createBody(f.khoaA,f.year());
         for(var invalid:List.of(body.deepCopy().put("hieuLucTu","2026-09-01T00:00:00"),body.deepCopy().put("hieuLucTu","2026-09-01T00:00:00.12345678Z"),body.deepCopy().put("hieuLucDen","2026-09-01T00:00:00Z"),body.deepCopy().put("maKhoa"," "+f.khoaA),body.deepCopy().put("lyDoDieuChinh","😀".repeat(2001))))
             error(call("POST","/phan-cong",f.a,invalid),400,"VALIDATION_ERROR");
-        create(f.a,body.deepCopy().put("lyDoDieuChinh","😀".repeat(2000)).put("hieuLucTu","2026-09-01T00:00:00.1234567Z"));
+        create(f.a,body.deepCopy().put("lyDoDieuChinh","😀".repeat(2000)));
         var root=draft();var rows=saveBody(root);for(int i=0;i<2001;i++)((ArrayNode)rows.path("cacPhanCong")).add(line("L"+i,f.gvA,null));error(save(root,rows),400,"VALIDATION_ERROR");
     }
     @Test void actualUtf8BodyBytesAreLimitedIncludingChunkedPublishers()throws Exception{
@@ -302,7 +298,7 @@ class PhanCongKhoaWorkflowHttpIT {
             String payload=jsonBody+" ".repeat(size-bytes);
             var r=raw("POST","/phan-cong",f.a.token(),payload,"application/json");
             if(size==1048575)assertThat(r.status()).as(r.body().toString()).isEqualTo(201);
-            else if(size==1048576)error(r,409,"SHCN_PHIEN_BAN_KHONG_HOP_LE");else error(r,413,"PAYLOAD_TOO_LARGE");
+            else if(size==1048576)error(r,409,"SHCN_DA_CO_BAN_NHAP");else error(r,413,"PAYLOAD_TOO_LARGE");
         }
         byte[] oversized=(jsonBody+" ".repeat(1048577-bytes)).getBytes(StandardCharsets.UTF_8);
         var request=HttpRequest.newBuilder(URI.create("https://127.0.0.1:"+port+"/api/shcn/khoa/phan-cong")).timeout(Duration.ofSeconds(30))
@@ -370,34 +366,103 @@ class PhanCongKhoaWorkflowHttpIT {
         jdbc.update("DELETE dbo.TaiKhoan_VaiTro WHERE TaiKhoanID=? AND VaiTroID=?",actor.account().toString(),role);
         error(call("GET","/pham-vi",actor,null),403,"FORBIDDEN");
     }
-    @Test void migrationSeedsOfficialPermissionsWithoutDevAccountsOrNewTables(){
-        for(String role:List.of("shcn_truong_khoa","shcn_giang_vien")){
-            long count=jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.VaiTro_ChucNang e JOIN dbo.VaiTro r ON r.ID=e.VaiTroID JOIN dbo.ChucNang c ON c.ID=e.ChucNangID WHERE r.MaVaiTro=? AND c.MaChucNang IN(N'shcn.phanCongKhoa.read',N'shcn.phanCongKhoa.prepare')",Long.class,role);
-            assertThat(count).isEqualTo(role.equals("shcn_truong_khoa")?2:0);
-        }
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='15' AND success=1",Integer.class)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.TaiKhoan WHERE TenDangNhap IN(N'dev.giangvien',N'dev.truongkhoa')",Integer.class)).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.tables WHERE schema_id=SCHEMA_ID(N'shcn')",Integer.class)).isEqualTo(2);
+    @Test void v71SchemaHasNoFacultyDocumentsOrSigningColumns(){
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='71' AND success=1",Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.tables WHERE object_id=OBJECT_ID(N'shcn.shcn_lien_ket_van_ban_khoa')",Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'shcn.shcn_danh_sach_phan_cong_khoa') AND name IN('ma_ho_so_tai_lieu','ly_do_huy')",Integer.class)).isZero();
     }
     @Test void listVersionsAreDescendingWithRealLineCountsAndVersionExhaustion()throws Exception{
         String year=f.year();var first=create(f.a,createBody(f.khoaA,year));saved(first,line(f.lopA1,f.gvA,null),line(f.lopA2,f.gvA,null));
-        var second=create(f.a,createBody(f.khoaA,year).put("phienBanDuKien",2));saved(second,line(f.lopA3,f.gvA,null));
+        jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_GUI_CHUYEN_VIEN',ngay_gui_chuyen_vien=hieu_luc_tu WHERE id=?",first.path("id").asLong());
+        var second=create(f.a,createBody(f.khoaA,year));saved(second,line(f.lopA3,f.gvA,null));
         var list=call("GET",at("phan-cong",f.khoaA)+"&namHoc="+enc(year),f.a,null);schema("PageDanhSachTomTatDTO",list.body());
         assertThat(list.body().path("items").get(0).path("phienBan").asInt()).isEqualTo(2);assertThat(list.body().path("items").get(0).path("soLop").asInt()).isEqualTo(1);
-        assertThat(list.body().path("items").get(1).path("soLop").asInt()).isEqualTo(2);
-        String full=f.year();f.id("INSERT shcn.shcn_danh_sach_phan_cong_khoa(ma_khoa,nam_hoc,phien_ban,hieu_luc_tu,trang_thai,ma_nguoi_lap,ngay_tao,ngay_cap_nhat) VALUES(?,?,2147483647,'2026-01-01','NHAP',?,SYSUTCDATETIME(),SYSUTCDATETIME())",f.khoaA,full,f.a.account().toString());
+        assertThat(list.body().path("items").get(1).path("soLop").asInt()).isEqualTo(2);assertThat(list.body().path("coBanNhap").asBoolean()).isTrue();
+        String full=f.year();f.id("INSERT shcn.shcn_danh_sach_phan_cong_khoa(ma_khoa,nam_hoc,phien_ban,hieu_luc_tu,trang_thai,ngay_gui_chuyen_vien,ma_nguoi_lap,ngay_tao,ngay_cap_nhat) VALUES(?,?,2147483647,'2026-01-01','DA_GUI_CHUYEN_VIEN','2026-01-01',?,SYSUTCDATETIME(),SYSUTCDATETIME())",f.khoaA,full,f.a.account().toString());
         error(call("POST","/phan-cong",f.a,createBody(f.khoaA,full)),409,"SHCN_HET_MIEN_PHIEN_BAN");
     }
     @Test void staleInheritedCodesStayDraftAndOversizedSourceRequiresReview()throws Exception{
-        for(String state:List.of("DA_KY","DA_THAY_THE")){
+        for(String state:List.of("DA_GUI_CHUYEN_VIEN","DA_THAY_THE")){
             var src=draft();jdbc.update("INSERT shcn.shcn_phan_cong_gvcn_khoa(ma_danh_sach_khoa,ma_lop,ma_giao_vien,ngay_tao,ngay_cap_nhat) VALUES(?,'OLD_CLASS','OLD_TEACHER',SYSUTCDATETIME(),SYSUTCDATETIME())",src.path("id").asLong());
-            jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai=? WHERE id=?",state,src.path("id").asLong());
+            jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_GUI_CHUYEN_VIEN',ngay_gui_chuyen_vien=hieu_luc_tu WHERE id=?",src.path("id").asLong());
+            if(state.equals("DA_THAY_THE"))jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_THAY_THE',hieu_luc_den=DATEADD(day,1,hieu_luc_tu) WHERE id=?",src.path("id").asLong());
             var copy=create(f.a,createBody(f.khoaA,f.year()).put("maDanhSachTruoc",src.path("id").asText()).put("lyDoDieuChinh","Review stale codes"));
             assertThat(copy.path("cacPhanCong").get(0).path("lopHienTai").isNull()).isTrue();assertThat(copy.path("cacPhanCong").get(0).path("giangVienHienTai").isNull()).isTrue();
             error(save(copy,saveBody(copy,line("OLD_CLASS","OLD_TEACHER",null))),409,"SHCN_THAM_CHIEU_KHONG_CON_HOP_LE");
         }
         var oversized=draft();jdbc.update(";WITH n AS (SELECT TOP(2001) ROW_NUMBER() OVER(ORDER BY (SELECT NULL)) x FROM sys.all_columns) INSERT shcn.shcn_phan_cong_gvcn_khoa(ma_danh_sach_khoa,ma_lop,ma_giao_vien,ngay_tao,ngay_cap_nhat) SELECT ?,CONCAT('OLD_',x),'OLD_TEACHER',SYSUTCDATETIME(),SYSUTCDATETIME() FROM n",oversized.path("id").asLong());
-        jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_KY' WHERE id=?",oversized.path("id").asLong());
+        jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_GUI_CHUYEN_VIEN',ngay_gui_chuyen_vien=hieu_luc_tu WHERE id=?",oversized.path("id").asLong());
         error(call("POST","/phan-cong",f.a,createBody(f.khoaA,f.year()).put("maDanhSachTruoc",oversized.path("id").asText()).put("lyDoDieuChinh","Oversized source")),409,"SHCN_CAN_REVIEW_GIOI_HAN");
+    }
+
+    ObjectNode token(JsonNode root){return json.createObjectNode().put("expectedVersion",root.path("version").asText());}
+    JsonNode complete(JsonNode root)throws Exception{
+        var classes=call("GET",at("lop",f.khoaA)+"&size=100",f.a,null);assertThat(classes.status()).isEqualTo(200);
+        var rows=new ArrayList<JsonNode>();for(JsonNode cls:classes.body().path("items"))rows.add(line(cls.path("maLop").asText(),f.gvA,null));
+        return saved(root,rows.toArray(JsonNode[]::new));
+    }
+    Reply submit(JsonNode root,ShcnApiFixtures.Actor actor)throws Exception{return call("POST","/phan-cong/"+root.path("id").asText()+"/gui-chuyen-vien",actor,token(root));}
+    JsonNode submitted(JsonNode root)throws Exception{var r=submit(root,f.a);assertThat(r.status()).as(r.body().toString()).isEqualTo(200);schema("DanhSachDTO",r.body());return r.body();}
+    long aggregate(String year){return f.id("INSERT shcn.shcn_danh_sach_phan_cong_tong_hop(nam_hoc,phien_ban,trang_thai,ma_nguoi_tong_hop,ngay_tao,ngay_cap_nhat) VALUES(?,1,'NHAP',?,SYSUTCDATETIME(),SYSUTCDATETIME())",year,f.a.account().toString());}
+    long source(long aggregate){return jdbc.queryForObject("SELECT ma_danh_sach_khoa FROM shcn.shcn_tong_hop_nguon_khoa WHERE ma_danh_sach_tong_hop=? AND ma_khoa=?",Long.class,aggregate,f.khoaA);}
+    @Test void standardYearsRejectFreeTextAndDeduplicateActiveSource()throws Exception{
+        String year=f.year();jdbc.update("INSERT dbo.hoc_ky(ma,nam_hoc_nguon,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,?,?,1),(?,N' ',?,1)",year+"-2",year,f.source,year+"-blank",f.source);
+        var r=call("GET","/nam-hoc",f.a,null);assertThat(r.status()).isEqualTo(200);schema("NamHocDTO",r.body());
+        var years=new ArrayList<String>();r.body().path("items").forEach(y->years.add(y.asText()));
+        assertThat(years).contains(year).doesNotHaveDuplicates().isSortedAccordingTo(Comparator.reverseOrder());
+        error(call("POST","/phan-cong",f.a,createBody(f.khoaA,"UNCONFIGURED")),400,"VALIDATION_ERROR");
+    }
+    @Test void submitMissingClassesHasCountAndCodesAndNoWrites()throws Exception{
+        var root=saved(draft(),line(f.lopA1,f.gvA,null));long before=audit(root);
+        var r=submit(root,f.a);error(r,409,"SHCN_CHUA_DU_100_PHAN_TRAM_LOP");
+        assertThat(r.body().path("soLopChuaPhanCong").asInt()).isEqualTo(r.body().path("maLopChuaPhanCong").size());
+        assertThat(r.body().path("maLopChuaPhanCong").toString()).contains(f.lopA2,f.lopA3);
+        assertThat(detail(root)).isEqualTo(root);assertThat(audit(root)).isEqualTo(before);
+    }
+    @Test void submissionReplacesSameYearUpdatesAggregateAndPreservesPreviousYear()throws Exception{
+        var older=submitted(complete(draft()));
+        String year=f.year();long aggregate=aggregate(year);
+        var first=submitted(complete(create(f.a,createBody(f.khoaA,year))));
+        assertThat(source(aggregate)).isEqualTo(first.path("id").asLong());
+        byte[] aggregateBefore=jdbc.queryForObject("SELECT phien_ban_ghi FROM shcn.shcn_danh_sach_phan_cong_tong_hop WHERE id=?",byte[].class,aggregate);
+        var second=create(f.a,createBody(f.khoaA,year).put("maDanhSachTruoc",first.path("id").asText()));
+        second=submitted(second);
+        assertThat(second.path("trangThai").asText()).isEqualTo("DA_GUI_CHUYEN_VIEN");
+        var replaced=detail(first);assertThat(replaced.path("trangThai").asText()).isEqualTo("DA_THAY_THE");assertThat(replaced.path("hieuLucDen")).isEqualTo(second.path("hieuLucTu"));
+        assertThat(source(aggregate)).isEqualTo(second.path("id").asLong());
+        assertThat(jdbc.queryForObject("SELECT phien_ban_ghi FROM shcn.shcn_danh_sach_phan_cong_tong_hop WHERE id=?",byte[].class,aggregate)).isNotEqualTo(aggregateBefore);
+        assertThat(detail(older)).isEqualTo(older);
+    }
+    @Test void failureAfterSubmitAuditRollsBackOldNewAggregateAndAudit()throws Exception{
+        String year=f.year();long aggregate=aggregate(year);var first=submitted(complete(create(f.a,createBody(f.khoaA,year))));
+        var second=create(f.a,createBody(f.khoaA,year).put("maDanhSachTruoc",first.path("id").asText()));long before=audit(second);
+        FAIL_AUDIT.set(true);try{error(submit(second,f.a),500,"INTERNAL_ERROR");}finally{FAIL_AUDIT.set(false);}
+        assertThat(detail(first)).isEqualTo(first);assertThat(detail(second)).isEqualTo(second);assertThat(source(aggregate)).isEqualTo(first.path("id").asLong());assertThat(audit(second)).isEqualTo(before);
+    }
+    @Test void submitOnlyIsSufficientAndPrepareOnlyIsDenied()throws Exception{
+        var root=complete(draft());error(submit(root,f.prepareOnly),403,"FORBIDDEN");error(submit(root,f.reader),403,"FORBIDDEN");error(submit(root,f.b),404,"NOT_FOUND");
+        assertThat(submit(root,f.submitter).status()).isEqualTo(200);
+    }
+    @Test void officialLecturerSpecialistAndAuthAdminDoNotAcquireFacultyCapability()throws Exception{
+        var lecturer=f.actor("OFFICIAL_GV","shcn_giang_vien",f.facultyA);
+        var specialist=f.actor("OFFICIAL_CV","shcn_chuyen_vien",null);
+        for(var actor:List.of(lecturer,specialist,f.admin)){
+            error(call("GET","/nam-hoc",actor,null),403,"FORBIDDEN");
+            error(call("POST","/phan-cong",actor,createBody(f.khoaA,f.year())),403,"FORBIDDEN");
+        }
+    }
+    @Test void doubleSubmitWithSameTokenHasOnlyOneWinner()throws Exception{
+        var root=complete(draft());var results=race(()->submit(root,f.a),()->submit(root,f.a2));
+        assertThat(results.stream().map(Reply::status)).containsExactlyInAnyOrder(200,409);
+        error(results.stream().filter(r->r.status()==409).findFirst().orElseThrow(),409,"VERSION_CONFLICT");
+    }
+    @Test void remedialClassesWithoutProgramAreIncludedAndRequired()throws Exception{
+        long id=f.lop("RL"+ShcnApiFixtures.RUN,"Synthetic remedial",f.facultyA,null);
+        try{var root=complete(draft());assertThat(root.path("cacPhanCong").findValuesAsText("maLop")).contains("RL"+ShcnApiFixtures.RUN);submitted(root);}
+        finally{jdbc.update("UPDATE dbo.lop_sinh_hoat SET dang_hien_dien_nguon=0 WHERE id=?",id);}
+    }
+    @Test void retiredSigningRoutesAre404()throws Exception{
+        var root=draft();for(String suffix:List.of("xuat-pdf","ho-so-ky","noi-dung-pdf","ky-so","ky-so/doi-soat","huy-de-sua"))
+            assertThat(call("POST","/phan-cong/"+root.path("id").asText()+"/"+suffix,f.a,json.createObjectNode()).status()).as(suffix).isEqualTo(404);
     }
 }

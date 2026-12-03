@@ -23,39 +23,40 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
 
     @Override public Actor quyen(FoundationAccess.Identity identity){
         transaction();
-        record Grant(boolean read,boolean prepare,boolean sign,boolean submit,Long unit,boolean children){}
+        record Grant(boolean read,boolean prepare,boolean submit,Long unit,boolean children){}
         var grants=jdbc.query("""
             SELECT p.don_vi_id,p.bao_gom_don_vi_con,
-              MAX(CASE WHEN c.MaChucNang=N'shcn.phanCongKhoa.read' THEN 1 ELSE 0 END) can_read,
-              MAX(CASE WHEN c.MaChucNang=N'shcn.phanCongKhoa.prepare' THEN 1 ELSE 0 END) can_prepare,
-              MAX(CASE WHEN c.MaChucNang=N'shcn.phanCongKhoa.sign' THEN 1 ELSE 0 END) can_sign,
-              MAX(CASE WHEN c.MaChucNang=N'shcn.phanCongKhoa.submit' THEN 1 ELSE 0 END) can_submit
+              MAX(CASE WHEN c.MaChucNang COLLATE Latin1_General_100_BIN2=N'shcn.phanCongKhoa.read' THEN 1 ELSE 0 END) can_read,
+              MAX(CASE WHEN c.MaChucNang COLLATE Latin1_General_100_BIN2=N'shcn.phanCongKhoa.prepare' THEN 1 ELSE 0 END) can_prepare,
+              MAX(CASE WHEN c.MaChucNang COLLATE Latin1_General_100_BIN2=N'shcn.phanCongKhoa.submit' THEN 1 ELSE 0 END) can_submit
             FROM dbo.phan_quyen_nguoi_dung p WITH(UPDLOCK,HOLDLOCK)
             JOIN dbo.vai_tro r ON r.id=p.vai_tro_id
             JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.MaVaiTro=r.ma COLLATE Latin1_General_100_BIN2
             JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID
             JOIN dbo.VaiTro_ChucNang e WITH(HOLDLOCK) ON e.VaiTroID=ar.ID
             JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=e.ChucNangID
-            WHERE p.nguoi_dung_id=? AND av.TaiKhoanID=? AND p.ma_phan_he=N'SHCN'
+            WHERE p.nguoi_dung_id=? AND av.TaiKhoanID=? AND p.ma_phan_he COLLATE Latin1_General_100_BIN2=N'SHCN'
               AND r.dang_hoat_dong=1 AND ar.TrangThai=1 AND c.TrangThai=1
-              AND c.MaChucNang IN(N'shcn.phanCongKhoa.read',N'shcn.phanCongKhoa.prepare',N'shcn.phanCongKhoa.sign',N'shcn.phanCongKhoa.submit')
+              AND p.don_vi_id IS NOT NULL
+              AND c.MaChucNang COLLATE Latin1_General_100_BIN2 IN(N'shcn.phanCongKhoa.read',N'shcn.phanCongKhoa.prepare',N'shcn.phanCongKhoa.submit')
               AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
               AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
             GROUP BY p.id,p.don_vi_id,p.bao_gom_don_vi_con
-            """,(r,n)->new Grant(r.getBoolean("can_read"),r.getBoolean("can_prepare"),r.getBoolean("can_sign"),r.getBoolean("can_submit"),r.getObject("don_vi_id",Long.class),r.getBoolean("bao_gom_don_vi_con")),identity.userId(),identity.principal().accountId().toString());
-        boolean read=false,prepare=false,sign=false,submit=false;var scopes=new TreeMap<Long,boolean[]>();
+            """,(r,n)->new Grant(r.getBoolean("can_read"),r.getBoolean("can_prepare"),r.getBoolean("can_submit"),r.getObject("don_vi_id",Long.class),r.getBoolean("bao_gom_don_vi_con")),identity.userId(),identity.principal().accountId().toString());
+        var scopes=new TreeMap<Long,boolean[]>();
         for(var grant:grants){
-            boolean w=grant.prepare(),sg=grant.sign(),sb=grant.submit(),r=w||sg||sb||grant.read();
-            read|=r;prepare|=w;sign|=sg;submit|=sb;if(!r||grant.unit()==null)continue;
+            boolean w=grant.prepare(),sb=grant.submit(),r=w||sb||grant.read();
+            if(!r||grant.unit()==null)continue;
             for(long unit:expanded(grant.unit(),grant.children())){
-                var flags=scopes.computeIfAbsent(unit,key->new boolean[4]);
-                flags[0]=true;flags[1]|=w;flags[2]|=sg;flags[3]|=sb;
+                var flags=scopes.computeIfAbsent(unit,key->new boolean[3]);
+                flags[0]=true;flags[1]|=w;flags[2]|=sb;
             }
         }
         var faculties=new ArrayList<Khoa>();
-        scopes.forEach((id,flags)->faculties.addAll(jdbc.query("SELECT id,ma,ten,dang_hoat_dong FROM dbo.don_vi WHERE id=?",
-            (r,n)->new Khoa(r.getLong(1),r.getString(2),r.getString(3),flags[0],flags[1],flags[2],flags[3],r.getBoolean(4)),id)));
-        return new Actor(identity.userId(),identity.principal().accountId().toString(),read,prepare,sign,submit,faculties);
+        scopes.forEach((id,flags)->faculties.addAll(jdbc.query("SELECT id,ma,ten,dang_hoat_dong FROM dbo.don_vi WITH(HOLDLOCK) WHERE id=? AND dang_hoat_dong=1",
+            (r,n)->new Khoa(r.getLong(1),r.getString(2),r.getString(3),flags[0],flags[1],flags[2],r.getBoolean(4)),id)));
+        return new Actor(identity.userId(),identity.principal().accountId().toString(),faculties.stream().anyMatch(Khoa::doc),
+                faculties.stream().anyMatch(Khoa::lap),faculties.stream().anyMatch(Khoa::guiChuyenVien),faculties);
     }
     private Set<Long> expanded(long root,boolean children){
         var seen=new LinkedHashSet<Long>();seen.add(root);if(!children)return seen;
@@ -63,7 +64,7 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
         while(!queue.isEmpty()){
             if(++depth>10000)throw PhanCongKhoaFailure.unavailable();
             long id=queue.removeFirst();
-            for(long child:jdbc.query("SELECT id FROM dbo.don_vi WHERE don_vi_cha_id=? ORDER BY id",(r,n)->r.getLong(1),id)){
+            for(long child:jdbc.query("SELECT id FROM dbo.don_vi WITH(HOLDLOCK) WHERE don_vi_cha_id=? ORDER BY id",(r,n)->r.getLong(1),id)){
                 if(!seen.add(child))throw PhanCongKhoaFailure.unavailable();queue.add(child);
             }
         }
@@ -71,7 +72,7 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
     }
     private OptionalLong optionalSource(){
         if(settings.sourceCode()==null||settings.sourceCode().isBlank())return OptionalLong.empty();
-        var ids=jdbc.query("SELECT id FROM dbo.he_thong_ngoai WHERE ma=? AND dang_hoat_dong=1",(r,n)->r.getLong(1),settings.sourceCode());
+        var ids=jdbc.query("SELECT id FROM dbo.he_thong_ngoai WITH(HOLDLOCK) WHERE ma=? AND dang_hoat_dong=1",(r,n)->r.getLong(1),settings.sourceCode());
         return ids.size()==1?OptionalLong.of(ids.getFirst()):OptionalLong.empty();
     }
     private Integer countSelectableClasses(Khoa khoa,OptionalLong src){
@@ -86,7 +87,7 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
         return new PhamViDTO(actor.khoa().stream().map(k->{
             String reason=!k.dangHoatDong()?"KHONG_DU_DIEU_KIEN":counts.get(k.ma())>1?"CHUA_XAC_MINH_ANH_XA":!maLuuDuoc(k.ma())?"MA_KHONG_PHU_HOP_SHCN":null;
             Integer activeClasses=reason==null?countSelectableClasses(k,src):null;
-            return new KhoaDTO(Long.toString(k.id()),k.ma(),k.ten(),k.doc(),k.lap(),k.kySo(),k.guiChuyenVien(),activeClasses,reason==null,reason);
+            return new KhoaDTO(Long.toString(k.id()),k.ma(),k.ten(),k.doc(),k.lap(),k.guiChuyenVien(),activeClasses,reason==null,reason);
         }).toList());
     }
     @Override public boolean maLuuDuoc(String value){
@@ -95,8 +96,22 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
     }
     private long source(){
         transaction();if(settings.sourceCode()==null||settings.sourceCode().isBlank())throw PhanCongKhoaFailure.unavailable();
-        var ids=jdbc.query("SELECT id FROM dbo.he_thong_ngoai WHERE ma=? AND dang_hoat_dong=1",(r,n)->r.getLong(1),settings.sourceCode());
+        var ids=jdbc.query("SELECT id FROM dbo.he_thong_ngoai WITH(HOLDLOCK) WHERE ma=? AND dang_hoat_dong=1",(r,n)->r.getLong(1),settings.sourceCode());
         if(ids.size()!=1)throw PhanCongKhoaFailure.unavailable();return ids.getFirst();
+    }
+    @Override public List<String> namHoc() {
+        long src=source();
+        var years=jdbc.queryForList("""
+                SELECT DISTINCT nam_hoc_nguon FROM dbo.hoc_ky WITH(HOLDLOCK)
+                WHERE he_thong_nguon_id=? AND dang_hien_dien_nguon=1
+                  AND nam_hoc_nguon IS NOT NULL AND LTRIM(RTRIM(nam_hoc_nguon))<>N''
+                ORDER BY nam_hoc_nguon DESC
+                """,String.class,src);
+        for(String year:years) {
+            try { PhanCongKhoaRequests.requiredYear(year); }
+            catch(PhanCongKhoaFailure invalidSource) { throw PhanCongKhoaFailure.unavailable(); }
+        }
+        return List.copyOf(years);
     }
     private static String search(String... columns){
         // SQL Server CHARINDEX(N'', value) is 0: an empty search must explicitly mean no filter.
@@ -113,11 +128,11 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
     }
     private String classSelect(){return """
         SELECT l.id,l.ma,l.ten,d.ma faculty,p.id program_id,p.ma program_code,p.ten program_name,p.ten_nganh_moi_nguon,
-          (SELECT COUNT_BIG(*) FROM dbo.lop_sinh_hoat x WHERE x.he_thong_nguon_id=l.he_thong_nguon_id AND x.dang_hien_dien_nguon=1 AND x.ma=l.ma) code_count
+          (SELECT COUNT_BIG(*) FROM dbo.lop_sinh_hoat x WITH(HOLDLOCK) WHERE x.he_thong_nguon_id=l.he_thong_nguon_id AND x.dang_hien_dien_nguon=1 AND x.ma=l.ma) code_count
         """;}
     private String classFrom(){return """
-         FROM dbo.lop_sinh_hoat l JOIN dbo.don_vi d ON d.id=l.khoa_quan_ly_id
-         LEFT JOIN dbo.chuong_trinh_dao_tao p ON p.id=l.chuong_trinh_dao_tao_id AND p.he_thong_nguon_id=l.he_thong_nguon_id AND p.dang_hien_dien_nguon=1
+         FROM dbo.lop_sinh_hoat l WITH(HOLDLOCK) JOIN dbo.don_vi d WITH(HOLDLOCK) ON d.id=l.khoa_quan_ly_id
+         LEFT JOIN dbo.chuong_trinh_dao_tao p WITH(HOLDLOCK) ON p.id=l.chuong_trinh_dao_tao_id AND p.he_thong_nguon_id=l.he_thong_nguon_id AND p.dang_hien_dien_nguon=1
          WHERE l.khoa_quan_ly_id=? AND l.he_thong_nguon_id=? AND l.dang_hien_dien_nguon=1
         """;}
     private LopDTO classRow(ResultSet r,Khoa khoa)throws SQLException{
@@ -152,15 +167,15 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
         // HoSoCanBo.MaHS -> API staff_code -> can_bo.ma_cb, approved by the owner.
         return "c.ma_cb";
     }
-    private String staffFrom(String code){return " FROM dbo.can_bo c WHERE c.he_thong_nguon_id=? AND EXISTS(SELECT 1 FROM dbo.qua_trinh_cong_tac w WHERE w.can_bo_id=c.id AND w.don_vi_id=? AND (w.hieu_luc_tu IS NULL OR w.hieu_luc_tu<=?) AND (w.hieu_luc_den IS NULL OR w.hieu_luc_den"+(settings.employmentEndInclusive()?">=":">")+"?) AND w.trang_thai_cong_tac IN ("+marks(settings.employmentStatuses().size())+"))";}
+    private String staffFrom(String code){return " FROM dbo.can_bo c WITH(HOLDLOCK) WHERE c.he_thong_nguon_id=? AND EXISTS(SELECT 1 FROM dbo.qua_trinh_cong_tac w WITH(HOLDLOCK) WHERE w.can_bo_id=c.id AND w.don_vi_id=? AND (w.hieu_luc_tu IS NULL OR w.hieu_luc_tu<=?) AND (w.hieu_luc_den IS NULL OR w.hieu_luc_den"+(settings.employmentEndInclusive()?">=":">")+"?) AND w.trang_thai_cong_tac IN ("+marks(settings.employmentStatuses().size())+"))";}
     private ArrayList<Object> staffArgs(Khoa khoa,long src){
         var date=java.sql.Date.valueOf(LocalDate.now(clock.withZone(ZoneId.of("Asia/Ho_Chi_Minh"))));
         var args=new ArrayList<Object>(List.of(src,khoa.id(),date,date));args.addAll(new TreeSet<>(settings.employmentStatuses()));return args;
     }
-    private String staffSelect(String code){return "SELECT c.id,"+code+" teacher_code,c.ho_ten,c.la_giang_vien,(SELECT COUNT_BIG(*) FROM dbo.can_bo x WHERE x.he_thong_nguon_id=c.he_thong_nguon_id AND "+code.replace("c.","x.")+"="+code+") code_count";}
+    private String staffSelect(String code){return "SELECT c.id,"+code+" teacher_code,c.ho_ten,(SELECT COUNT_BIG(*) FROM dbo.can_bo x WITH(HOLDLOCK) WHERE x.he_thong_nguon_id=c.he_thong_nguon_id AND "+code.replace("c.","x.")+"="+code+") code_count";}
     private GiangVienDTO staffRow(ResultSet r,Khoa khoa)throws SQLException{
         String code=r.getString("teacher_code");
-        String reason=!khoa.dangHoatDong()||!Boolean.TRUE.equals(r.getObject("la_giang_vien",Boolean.class))?"KHONG_DU_DIEU_KIEN":r.getLong("code_count")!=1?"CHUA_XAC_MINH_ANH_XA":!maLuuDuoc(code)?"MA_KHONG_PHU_HOP_SHCN":null;
+        String reason=!khoa.dangHoatDong()?"KHONG_DU_DIEU_KIEN":r.getLong("code_count")!=1?"CHUA_XAC_MINH_ANH_XA":!maLuuDuoc(code)?"MA_KHONG_PHU_HOP_SHCN":null;
         return new GiangVienDTO(Long.toString(r.getLong("id")),code,r.getString("ho_ten"),khoa.ma(),reason==null,reason);
     }
     @Override public Page<GiangVienDTO> giangVien(Khoa khoa,PageQuery query){
@@ -177,29 +192,6 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
             rows.addAll(jdbc.query(staffSelect(code)+staffFrom(code)+" AND "+code+" IN ("+marks(part.size())+")",(r,n)->staffRow(r,khoa),args.toArray()));
         }
         return unique(rows,GiangVienDTO::maGiaoVien);
-    }
-    @Override public Optional<NguoiDungKhoa> nguoiDung(long userId){
-        transaction();
-        return jdbc.query("SELECT id,ho_ten,dia_chi_email FROM dbo.nguoi_dung WHERE id=? AND dang_hoat_dong=1",
-            (r,n)->new NguoiDungKhoa(r.getLong(1),r.getString(2),r.getString(3)),userId).stream().findFirst();
-    }
-    @Override public boolean laChuyenVienDocNguon(FoundationAccess.Identity identity){
-        transaction();
-        Integer count=jdbc.queryForObject("""
-            SELECT COUNT(*)
-            FROM dbo.phan_quyen_nguoi_dung p WITH(HOLDLOCK)
-            JOIN dbo.vai_tro r ON r.id=p.vai_tro_id
-            JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.MaVaiTro=r.ma COLLATE Latin1_General_100_BIN2
-            JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID
-            JOIN dbo.VaiTro_ChucNang e WITH(HOLDLOCK) ON e.VaiTroID=ar.ID
-            JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=e.ChucNangID
-            WHERE p.nguoi_dung_id=? AND av.TaiKhoanID=? AND p.ma_phan_he=N'SHCN' AND p.don_vi_id IS NULL
-              AND r.dang_hoat_dong=1 AND ar.TrangThai=1 AND c.TrangThai=1
-              AND c.MaChucNang IN(N'shcn.dot.read',N'shcn.dot.prepare',N'shcn.reference.read')
-              AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-              AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-            """,Integer.class,identity.userId(),identity.principal().accountId().toString());
-        return count!=null&&count>0;
     }
     @Override public boolean trungMaLopTheoCollation(List<String> codes){
         transaction();if(codes.isEmpty())return false;

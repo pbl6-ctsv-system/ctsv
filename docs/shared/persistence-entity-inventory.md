@@ -1,5 +1,66 @@
 # Entity – bảng – FK – module
 
+## Học bổng T05.1 — durable runs, V72
+
+HB `kkht/xet/entity/`: `LanXet` → `dbo.kkht_lan_xet`, `KetQuaXet` → `dbo.kkht_ket_qua_xet`, `KiemTraDieuKien` → `dbo.kkht_kiem_tra_dieu_kien`. FK scalar tới root/scope/policy, Foundation kỳ/SV/Khóa/Ngành nội bộ/CTĐT và phiên quỹ; không Entity/Repository Foundation xuyên module, không cascade hoặc input snapshot/profile/batch mới. Giá trị dùng xét được lưu theo run+generation.
+
+Run vừa là receipt vừa là durable queue; unique actor/request, root/run number và filtered unique active/root. Rowversion byte[8] read-only/BINARY; lifecycle CAS state/owner/generation và lease/deadline DB UTC, JPA flush/clear. CHECK xử lý NULL owner/lease/published/terminal, status↔active, retry/counters/UTC. Trigger giữ accepted context/terminal run và output append-only; NULLaverage không condition giả.
+
+Caller `HocBongAccess` sở hữu enqueue/read transaction; terminal/recovery có transaction riêng theo rule fence→round fence→root→run→fund. Claim/heartbeat chỉ run; tính thuần ngoài transaction, worker bounded và watchdog độc lập. Accepted-work Auth ngoài local transaction rồi Foundation identify(false)/grant trong claim; không lưu JWT/session. Shared-fund guard kiểm cả active run của đợt khác dùng cùng nhóm/kỳ.
+
+Production chưa có `HoanTatQuyTrinh`: submit fail-closed, không run succeeded/proof. T05.1.4/T06.2 mới tích hợp phân loại/tiền/ranking/publish và reader published generation. Inventory không thay báo cáo kiểm thực thi; xem handover T05.1.
+
+Owner03/12 cấp phép mở rộng đọc Foundation: `HocVuHocBongTheoKySource.docTrang`/repository keyset selected SV ID, giới hạn1..200 trước join facts; doc/hashv1 cũ giữ nguyên. Worker giữ ordered page refs/digest trong run, đọc/compute/write200SV và dùng financial projection đối chiếu hash quỹ cũ. Không DDL, seal hoặc copy input mới cho phần phân trang; không Entity qua chunk/transaction qua mạng.
+
+## SHCN-TK-01 — phân công Khoa v2, V71
+
+`V71__shcn_faculty_assignment_v2.sql` thay đổi riêng hai bảng phân công Khoa và bỏ `shcn_lien_ket_van_ban_khoa`. `DanhSachPhanCongKhoa` bỏ hai scalar `maHoSoTaiLieu`, `lyDoHuy`; association `danhSachTruoc` vẫn LAZY/read-only, FK ghi `ma_danh_sach_truoc` đơn trỏ `id`. Service kiểm cùng Khoa và nguồn đã gửi/thay thế; không cascade delete. `PhanCongGvcnKhoa` giữ mapping, FK cha và unique lớp. Root rowversion vẫn `byte[]` chỉ đọc, không `@Version`.
+
+Ba trạng thái root: `NHAP`, `DA_GUI_CHUYEN_VIEN`, `DA_THAY_THE`. Hai filtered unique index bảo đảm tối đa một nháp và một bản hiện hành/Khoa/năm. Migration dừng khi còn trạng thái/dữ liệu gửi không hợp lệ, nháp/bản hiện hành trùng hoặc liên kết tài liệu cũ còn dữ liệu; không tự dọn. Giữ V1–V70 và DDL/index `dbo.*` bất biến.
+
+Xóa nháp trong transaction: khóa root, kiểm token, xóa con, đọc lại token do child trigger xoay, xóa cha CAS, audit append-only. Chốt gửi khóa theo thứ tự bản tổng hợp nháp/gap cùng năm → range Khoa/năm → root; thay thế bản hiện hành cùng năm, chốt root và upsert `TongHopNguonKhoa` khi có tổng hợp nháp. Flush trước native SQL, clear sau CAS/trigger; audit cùng JPA/JDBC transaction. Foundation/Auth chỉ đọc qua adapter SHCN; không Entity/Repository xuyên module.
+
+`PhanCongKhoaPersistenceIT`, `PhanCongKhoaDeleteIT`, `PhanCongKhoaWorkflowHttpIT`, `PhanCongKhoaDeleteHttpIT` dùng guard mới `ShcnTk01Database`: DB riêng `ctsv_shcn_tk01_test_20261203`, opt-in `-Dshcn.tk01.test.enabled=true`, `P00_SQL_PORT`, instance `DEV2022`, owner là Windows login hiện hành, compat 160, collation `Vietnamese_100_CI_AS_SC`, extended property `shcn_tk01_owner=SHCN-TK-01`. Owner phải áp dụng V71 riêng; các IT này chỉ validate history/schema rồi ghi fixture synthetic, không migrate/create/clean/reset hoặc dùng DEV. Boot HTTP suite validate Entity toàn CTSV. Trong lượt triển khai này không chạy SQL/HTTP IT hoặc Flyway; không coi kiểm metadata offline là Hibernate schema validation thực tế.
+
+Kiểm chứng offline (cwd `ctsv`, Java 21.0.8, Maven 3.9.16 cache): `mvn.cmd -o clean test "-Dtest=pbl6.ctsv.shcn.**.*Test"` ban đầu 262 ca PASS; sau bổ sung contract/edge cases, `mvn.cmd -o test "-Dtest=pbl6.ctsv.shcn.**.*Test"` chạy 267 ca và phát hiện đúng một ví dụ DELETE sai trong OpenAPI. Đã sửa ví dụ; chạy lại `mvn.cmd -o test "-Dtest=PhanCongKhoaContractTest,PhanCongKhoaControllerTest"`: 15 ca PASS. Tổng các XML mới nhất trong `target/surefire-reports`: 26 suite, 267 ca, 0 fail/error/skip (kết hợp lượt đầy đủ và lượt kiểm lại); log `target/shcn-tk01-unit.log`, `target/shcn-tk01-contract.log`. Toàn bộ main/test source, gồm IT mới, biên dịch được. V71 qua Microsoft ScriptDom TSql160Parser với 0 lỗi; `git diff --check` sạch. Không chạy lại bộ test các module ngoài SHCN; lỗi baseline Học bổng/MGHP ở mục P0-01 không được sửa/miễn trong task này. Flyway migrate, Hibernate schema validation SQL Server và HTTP/DEV thật: **NOT VERIFIED**, chưa đánh dấu toàn bộ DoD SQL/HTTP đã đạt.
+
+## SHCN-P0-01 — 4 bảng mới Pha 1, 02/12/2026
+
+Migration mới `V68__shcn_phase1_new_tables.sql` chỉ thêm 4 bảng trong schema `shcn`; không sửa V1–V67 hoặc DDL `dbo.*`. Những Entity SHCN cũ tiếp tục ánh xạ schema hiện hành; refactor bảng cũ thuộc V70/V71 và task sau.
+
+| Entity (package `pbl6.ctsv.shcn`) | Bảng `shcn` | FK scalar ghi → association LAZY chỉ đọc |
+|---|---|---|
+| `phancongtonghop.entity.DanhSachPhanCongTongHop` | `shcn_danh_sach_phan_cong_tong_hop` | `ma_danh_sach_truoc` → `danhSachTruoc` (self-FK, nullable) |
+| `phancongtonghop.entity.TongHopNguonKhoa` | `shcn_tong_hop_nguon_khoa` | `ma_danh_sach_tong_hop` → `danhSachTongHop`; `ma_danh_sach_khoa` → `danhSachKhoa` |
+| `lichhop.entity.LichHopLop` | `shcn_lich_hop_lop` | `ma_dot` → `dot`; `ma_phan_cong_khoa` → `phanCongKhoa`; `ma_doi_tuong_ap_dung` → `doiTuongApDung` |
+| `lichhop.entity.LopHocPhan` | `shcn_lop_hoc_phan` | Không có FK vật lý; mã lớp học phần/học kỳ/giảng viên giữ scalar |
+
+Tổng cộng 45 cột, 6 FK đơn trỏ PK `id`, `ON DELETE NO ACTION ON UPDATE NO ACTION`. Không cascade hoặc association sang Foundation/Auth/tài liệu/phòng học `dbo.*`. `nvarchar` dùng `@Nationalized`; `datetimeoffset(7)` dùng `OffsetDateTime` với `@TimeZoneStorage(NATIVE)`. Hai cột `phien_ban_ghi` của bản tổng hợp và lịch họp là `byte[]`/`SqlTypes.BINARY`, read-only, getter trả bản sao; không `@Version Long`. Trigger bảo vệ bản đã chốt, khóa cha khi sửa dòng con và xoay token tổng hợp khi nguồn khoa thay đổi; JPA phải flush trước native SQL và clear/refresh sau trigger/CAS.
+
+`ShcnPhase1EntityTest` kiểm constructor, defensive copy, metadata toàn bộ CTSV và mapping từng cột so với V68 mà không kết nối DB. `ShcnPhase1NewTablesIT` chuẩn bị kiểm Flyway fresh V1→V68, upgrade V67→V68, Boot Hibernate `ddl-auto=validate` toàn `pbl6.ctsv`, CHECK/index/FK/trigger và JPA round-trip trên SQL Server thật. Không coi kiểm metadata ngoại tuyến là Hibernate schema validation.
+
+**Giới hạn theo yêu cầu owner:** chỉ tạo migration, không chạy migration hoặc SQL integration test trong lượt triển khai này. IT chỉ chạy khi có `-Dshcn.test.enabled=true`, `P00_SQL_PORT`, hai biến `SHCN_PHASE1_FRESH_DATABASE=ctsv_shcn_fresh_test_<suffix>` và `SHCN_PHASE1_UPGRADE_DATABASE=ctsv_shcn_persistence_test_<suffix>`. Owner chuẩn bị hai DB riêng (fresh trống; upgrade trống hoặc đúng V67), instance `DEV2022`, owner trùng Windows login, compat 160, collation `Vietnamese_100_CI_AS_SC`, database extended property `shcn_phase1_owner=SHCN-P0-01`. Không dùng lại DB test cũ theo suy đoán, không tạo/clean/reset DB hoặc fallback DEV. Khi được owner cho phép chạy migration test, dùng Failsafe theo POM: `test-compile failsafe:integration-test failsafe:verify "-Dit.test=ShcnPhase1NewTablesIT" "-Dshcn.test.enabled=true"`.
+
+**Kết quả kiểm chứng 02/12/2026:** cwd `ctsv`, Java 21.0.8, Maven 3.9.16 từ cache wrapper (wrapper `mvnw.cmd` hiện lỗi `Cannot index into a null array`). Lệnh `mvn.cmd -o test "-Dtest=pbl6.ctsv.shcn.ShcnPhase1EntityTest"`: 15 ca mới PASS; `mvn.cmd -o test`: 1.298 ca, 8 failure, 7 error, 0 skip; riêng SHCN 230 ca PASS, 0 fail/error/skip. Report XML tại `target/surefire-reports`. Đối chiếu đúng 3 lớp lỗi trên bản export HEAD `6245c07` chưa có thay đổi SHCN bằng `mvn.cmd -o test "-f=target/shcn-p0-01-baseline/pom.xml" "-Dtest=HocBongPersistenceMappingTest,ToHopDaNgungTest,ProcessingStageStatusTest"`: 21 ca, lặp đúng 8 failure/7 error ở cùng tên ca. Học bổng có 2 assertion NULL cũ và 7 lỗi thiếu bean `HocVuHocBongSource`; MGHP có 6 assertion trạng thái. Bằng chứng tại `target/shcn-p0-01-baseline/target/surefire-reports` và `target/shcn-p0-01-baseline-test.log`; không sửa các module đó. V68 qua Microsoft ScriptDom `TSql160Parser` với 0 lỗi cú pháp. Toàn bộ source/test mới biên dịch; SQL IT/Flyway migrate/Hibernate schema validation trên DB: **NOT VERIFIED**, không kết nối DB. Gate hồi quy toàn repo vẫn FAIL do các ca tái hiện trên HEAD; không đánh dấu DoD toàn bộ đã đạt.
+
+## HSI-05/06 — consumer trực tiếp/legacy đọc lại, 02/12/2026
+
+Không migration, Entity hoặc bảng mới. `NguCanhNhomDotXetAccess`/`ChuanBiNhomService` giữ metadata scope5/roundEtag trong authorized caller TX; `DuLieuTheoKyService` đọc public `HocVuHocBongTheoKySource`, kiểm hierarchy qua Ngành nội bộ và toàn tập CTĐT đã lưu, không đòi optional FK quốc gia trực tiếp của CTĐT. Tiến độ là fallback chẩn đoán thiếu học vụ; CTĐT lịch sử lấy từ học vụ đúng kỳ, không current SV. Dữ liệu tốt nghiệp/tiền đọc Foundation đã có V62/V63.
+
+GET chỉ đọc/chẩn đoán, giữ NULL/decimal/tuition toàn tập; không tạo `kkht_ho_so_ky`, `hb_lan_dong_bo`, snapshots hoặc `kkht_hoc_phi_sinh_vien_ky`, không touch root/pointer/audit. Các writer input HB production chỉ replay đúng actor/key/hash đã commit, fresh command410; fee writer trực tiếp cũng retired. Legacy header/student/course/receipt reader giữ dữ liệu và FK đã lưu, không đổi provenance Excel thành Foundation. Parser và producer fixture lịch sử chỉ ở src/test, không JAR; không cờ bật writer cũ. Schema V1–65,V67 và dữ liệu cũ giữ nguyên, không DROP bảng. [Vận hành/kiểm](../../tools/dev/hocbong/README.md).
+
+## HB-GROUP-SCOPE — nhóm Khóa–Ngành nội bộ, 02/12/2026
+
+V67 (V66 dành cho contributor khác theo owner) thêm FK nullable `nganh_quoc_gia.don_vi_id → don_vi.id`. `NganhQuocGia` ghi FK scalar, association `donVi` LAZY/read-only, không cascade. Không backfill Khoa theo tên hoặc thay quan hệ Ngành nội bộ → Ngành quốc gia → CTĐT đang có.
+
+Scope5 dùng hai bảng phạm vi hiện có. `NhomPhamVi` giữ cặp `khoa_hoc_id + nganh_noi_bo_id`, FK quốc gia/Khoa, năm và nhãn metadata; `ctdt_json` chỉ chứa toàn bộ CTĐT khả dụng của cặp tại kỳ xét. Scalar CTĐT cũ NULL ở format5; không copy SV/điểm/phí vào nhóm. SQL kiểm identity/UQ/đủ tập CTĐT/JSON whitelist, root canonical chấp nhận scope4/5; scope cũ1–4, append-only, CAS/revision/hash/receipt giữ nguyên. Không thêm bảng, không DROP bảng hoặc sửa history cũ.
+
+Public `foundation.api.NhomHocBongSource` / `NhomHocBongRepository` đọc batch metadata Khóa, hierarchy và CTĐT với HOLDLOCK trong transaction caller đã kiểm quyền. `don_vi` không có cột `dang_hien_dien_nguon`; đường hierarchy kiểm FK/row thực tồn tại, không giả định cột hoặc tự áp quy tắc loại đơn vị. HB không nhập Entity/Repository Foundation. Không network, SV/học vụ/học phí hoặc seal nguồn trong catalogue.
+
+`PhamViNhomService` resolve/lưu/đọc scope5; `DotXetNhomService` điều phối use case tạo/sửa qua transaction `HocBongAccess`, giữ khóa rule → round, sequence proof trước scope, flush/CAS/clear và audit cùng transaction. `KetQuaXetHoanTatAccess.NhomKey` là cặp Khóa/Ngành nội bộ, khác `GroupKey` quốc gia/CTĐT cũ; provider engine tương lai phải triển khai đúng kỳ/owner. Placeholder chưa engine vẫn trả rỗng đúng contract, không chứng minh nhóm đã xét.
+
+HTTP mới opt-in `application/vnd.ctsv.hocbong.groups-1+json`, cùng URL; các client JSON/foundation-1 không bị đổi nghĩa ID. UI nhóm thuộc HSI-07; quỹ/engine thuộc task sau. Cách seed/smoke backend tại [runbook HB](../../tools/dev/hocbong/README.md).
+
 ## HSI-00–04 — Foundation source và canonical semester, 02/12/2026
 
 V62 thêm `DuLieuHocVuDongBo.duDieuKienTotNghiep` nullable bit, không default/backfill hoặc suy nguồn SIS chưa có. V63 thêm Entity `foundation.entity.HocPhiSinhVienKy` với entity name riêng `FoundationHocPhiSinhVienKy` để không trùng Entity HB legacy; bảng `hoc_phi_sinh_vien_ky`, PK local IDENTITY, FK scalar đến SV/kỳ/nguồn, UNIQUE(source,rawID) và filtered UNIQUE(SV,kỳ) khi hiện diện, tiền decimal28,10 không âm. Không đổi tên/binding `kkht_hoc_phi_sinh_vien_ky` legacy.
@@ -106,7 +167,7 @@ Nguồn: migrations CTSV V1–V8; không thay schema. 24 resource + 7 bảng h�
 | Foundation | DiaPhuong | `dia_phuong` | he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | HocKy | `hoc_ky` | he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | KhoaHoc | `khoa_hoc` | he_thong_nguon_id → he_thong_ngoai | — |
-| Foundation | NganhQuocGia | `nganh_quoc_gia` | he_thong_nguon_id → he_thong_ngoai | — |
+| Foundation | NganhQuocGia | `nganh_quoc_gia` | he_thong_nguon_id → he_thong_ngoai; don_vi_id → don_vi (V67) | — |
 | Foundation | NganhNoiBo | `nganh_noi_bo` | nganh_quoc_gia_id → nganh_quoc_gia; he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | ChuongTrinhDaoTao | `chuong_trinh_dao_tao` | nganh_noi_bo_id → nganh_noi_bo; nganh_quoc_gia_id → nganh_quoc_gia; hoc_ky_bat_dau_id → hoc_ky; hoc_ky_ket_thuc_id → hoc_ky; he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | LopSinhHoat | `lop_sinh_hoat` | chuong_trinh_dao_tao_id → chuong_trinh_dao_tao; khoa_quan_ly_id → don_vi; khoa_hoc_id → khoa_hoc; he_thong_nguon_id → he_thong_ngoai | — |
@@ -270,6 +331,13 @@ Ba entity PolicyCatalogEntities.Root/Version/Revision ánh xạ lần lượt mg
 - `ScholarshipRound` → `kkht_dot_xet`: V44 thêm `ap_dung_dieu_kien_tot_nghiep` bit nullable, `loc_loai_ctdt` nvarchar(16) nullable và `phien_ban_dau_vao` int default0. Legacy giữ NULL/NULL/0. Bản đã cấu hình có counter≥1, rule2, scope3 thuộc đúng root và đủ hai lựa chọn; input thay đổi tăng đúng1, không downgrade/jump hoặc tăng counter với no-op. V46 chặn gán rule2 cho root counter0. Root có thể stage0/ruleNULL rồi hoàn tất cùng transaction với scope/options/audit; không endpoint ghi dở.
 - `RoundRepository` dùng native CAS cho toàn bộ input, flush trước SQL và clear sau. Rowversion BINARY(8) vẫn chỉ đọc; không `@Version Long`. `RulePolicyAccess` là public application boundary trong Học bổng; round consumer không dùng Entity/repository rules. Application lock rule→round, root/ETag và policy row giữ cùng transaction với source locks/first-use/audit.
 - Không thêm Entity/bảng variant hoặc sửa Foundation. Source V1–46 duy nhất; test DB được cấp riêng đã nâng bảo toàn và Flyway/Hibernate validate. Lượt cuối351 unit/provider/MockMvc/HTTP transport và107 SQL integration PASS0fail/error/skip; SQL postflight8 bảng giữ count/checksum các cột cũ. Module DDL rỗng/legacy không thay full fresh DB; formal G8/full JWT+SQL+TCP/DEV rollout chưa xác minh. Chi tiết lệnh và giới hạn tại tài liệu local `my_docs/plans/T03_3EFG_HANDOVER.md` (không nằm trong Git); không suy DEV đã lên46 từ kết quả test DB.
+
+## Học bổng T03.5 — quỹ nhóm, 02/12/2026
+
+- `hocbong.kkht.cauhinh.quy.entity.NhomQuy` → `kkht_nhom_quy` (V69): unique Foundation học kỳ + Khóa + Ngành nội bộ; scalar FKs, không cascade. Số dư nullable `decimal(37,12)` do owner nạp, không chuyên viên nhập hoặc tự mặc định0. SQL rowversion BINARY(8) chỉ đọc. Pointer hiện hành có composite FK tới đúng root/phiên.
+- `PhienQuy` → `kkht_phien_quy`: append-only, predecessor trong cùng root, unique(root,version), actor/time/correlation/basis. Tổng học phí `decimal(35,10)`, số dư/phát sinh `decimal(37,12)`, ngân sách `decimal(38,12)`; phép nhân8% và cộng giữ chính xác scale12, không chặn số dư/ngân sách âm. Không copy raw SV/điểm/phí và không thêm source-seal/coverage flag.
+- `QuyRepository` dùng JPA cho entity/history; native SQL chỉ fence `hocbong:fund:<Foundation kỳ>:<Khóa>:<Ngành nội bộ>` và khóa root. AFTER INSERT phiên kiểm Exclusive applock + expected rowversion + predecessor/number/opening rồi CAS pointer ngay cùng TX. Append-only/identity/pointer/CHECK/FK bảo vệ SQL; flush trước native/insert, clear sau trigger. Không `@Version Long`.
+- `HocBongAccess` giữ một transaction cho ngữ cảnh hiện hành → fund fence/root → Foundation facts → append/pointer → audit. Mất response đọc lại current/history; conditional PUT không thêm receipt/replay mới. No-op không thay phiên/pointer/tag/audit/đợt. Số dư và lịch sử quỹ dùng chung giữa các đợt cùng nhóm/kỳ; không nhân ngân sách theo đợt. Các migration V1–68 và reader lịch sử giữ nguyên. Runtime evidence nằm ở runbook HB khi thực thi, không suy mapping này là PASS.
 
 ## Học bổng T04.4 — tuition versions and full input, 01/12/2026
 

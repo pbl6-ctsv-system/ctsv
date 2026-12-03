@@ -61,6 +61,7 @@ public class DotXetConfiguration {
         return new KetQuaXetHoanTatAccess() {
             public java.util.Optional<Proof> lanHoanTatMoiNhat(long dotXetId) { return java.util.Optional.empty(); }
             public java.util.Set<GroupKey> cacNhomDaXet(long hocKyId) { return java.util.Set.of(); }
+            public java.util.Set<NhomKey> cacNhomKhoaNganhDaXetNgoaiDot(long period,Long currentRound) { return java.util.Set.of(); }
             public java.util.Set<GroupKey> cacNhomDaXetHocKyFoundation(long hocKyId) { return java.util.Set.of(); }
             public java.util.Set<GroupKey> cacNhomDaXetHocKyFoundationNgoaiDot(long hocKyId,Long currentRound) { return java.util.Set.of(); }
         };

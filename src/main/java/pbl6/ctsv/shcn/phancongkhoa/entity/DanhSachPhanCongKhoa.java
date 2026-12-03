@@ -26,11 +26,9 @@ public class DanhSachPhanCongKhoa {
     @Column(name="hieu_luc_den",columnDefinition="datetimeoffset(7)") private OffsetDateTime hieuLucDen;
     @Column(name="trang_thai",nullable=false,length=40) private String trangThai;
     @Column(name="ma_nguoi_lap",nullable=false,length=128) private String maNguoiLap;
-    @Column(name="ma_ho_so_tai_lieu",length=128) private String maHoSoTaiLieu;
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
     @Column(name="ngay_gui_chuyen_vien",columnDefinition="datetimeoffset(7)") private OffsetDateTime ngayGuiChuyenVien;
     @Nationalized @Column(name="ly_do_dieu_chinh",columnDefinition="nvarchar(max)") private String lyDoDieuChinh;
-    @Nationalized @Column(name="ly_do_huy",columnDefinition="nvarchar(max)") private String lyDoHuy;
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
     @Column(name="ngay_tao",nullable=false,columnDefinition="datetimeoffset(7)") private OffsetDateTime ngayTao;
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
@@ -63,10 +61,8 @@ public class DanhSachPhanCongKhoa {
     public OffsetDateTime getHieuLucDen(){return hieuLucDen;}
     public String getTrangThai(){return trangThai;}
     public String getMaNguoiLap(){return maNguoiLap;}
-    public String getMaHoSoTaiLieu(){return maHoSoTaiLieu;}
     public OffsetDateTime getNgayGuiChuyenVien(){return ngayGuiChuyenVien;}
     public String getLyDoDieuChinh(){return lyDoDieuChinh;}
-    public String getLyDoHuy(){return lyDoHuy;}
     public OffsetDateTime getNgayTao(){return ngayTao;}
     public OffsetDateTime getNgayCapNhat(){return ngayCapNhat;}
     public byte[] getPhienBanGhi(){return phienBanGhi==null?null:phienBanGhi.clone();}

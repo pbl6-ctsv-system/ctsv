@@ -1,0 +1,6 @@
+import {group,round} from './hocbong-grouped.mjs';
+export const roundTag='"grouped-v1"',fundTag='"fund-v1"',rev='A'.repeat(43);
+export const version={id:'9007199254740999',version:1,previousVersionId:null,studentCount:2,totalTuition:'30000000.123456789',openingBalance:'1000000.123456789012',generatedFund:'2400000.00987654312',budget:'3400000.133333332132',sourceRevision:rev,basis:{formatVersion:1,semesterId:round.semester.id,cohortId:group.cohortId,internalMajorId:group.internalMajorId,programmeIds:group.programmes.map(p=>p.id),openingBalanceRootId:'9007199254740997',openingBalance:'1000000.123456789012',openingBalanceBasis:'SYN nguồn số dư',rate:'0.08',rounding:'NONE',financialRevision:rev},createdBy:'801',createdAt:'2026-12-02T00:00:00Z'};
+export const fund={rootId:'9007199254740997',semesterId:round.semester.id,cohortId:group.cohortId,internalMajorId:group.internalMajorId,sourceOpeningBalance:version.openingBalance,current:null};
+export const list={roundEtag:roundTag,semesterId:round.semester.id,groups:[{group,fund,fundEtag:fundTag}]};
+export const preview={group,fundEtag:fundTag,roundEtag:roundTag,previewRevision:rev,studentCount:version.studentCount,totalTuition:version.totalTuition,openingBalance:version.openingBalance,generatedFund:version.generatedFund,budget:version.budget,currentVersionId:null};

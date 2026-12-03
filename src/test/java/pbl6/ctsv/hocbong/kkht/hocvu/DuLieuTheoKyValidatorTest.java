@@ -28,9 +28,8 @@ class DuLieuTheoKyValidatorTest {
         assertThat(validator.kiemTra(data,false,false,"KHONG_LOC").hopLe()).isTrue();
         assertThat(validator.kiemTra(data(BigDecimal.TEN,false,roster(),fees("0")),true,false,"CN").hopLe()).isTrue();
     }
-    @Test void missingIndependentRosterIsNotReconstructedFromAcademicRows(){
-        assertThat(validator.kiemTra(data(null,null,List.of(),fees("0")),false,false,"CN").loi())
-            .contains(new DuLieuTheoKyValidator.Loi(7L,"roster","MISSING_PERIOD_MEMBER"));
+    @Test void aUniqueAcademicRowDefinesMembershipWithoutIndependentProgress(){
+        assertThat(validator.kiemTra(data(null,null,List.of(),fees("0")),false,false,"CN").hopLe()).isTrue();
     }
     @Test void missingOrDuplicateMoneyDoesNotBecomeZeroOrSum(){
         assertThat(validator.kiemTra(data(null,null,roster(),List.of()),false,false,"CN").hopLe()).isFalse();

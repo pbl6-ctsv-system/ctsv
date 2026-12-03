@@ -189,7 +189,7 @@ public final class ScholarshipScopeRepository implements ScholarshipScopeSource 
         }
     }
 
-    private static String programType(String raw) {
+    static String programType(String raw) {
         return "CN".equals(raw) || "KS".equals(raw) ? raw : null;
     }
 

@@ -67,6 +67,11 @@ public class HocBongErrors {
             if (cause instanceof SQLException sql && sql.getErrorCode() == 51952) {
                 return problem(409,"RULE_HAS_DESCENDANTS","request",request,HttpHeaders.EMPTY);
             }
+            // Older scope triggers also use 51962; only the fund CAS marker represents a stale ETag.
+            if (cause instanceof SQLException sql && sql.getErrorCode() == 51962
+                    && sql.getMessage()!=null && sql.getMessage().contains("FUND_VERSION_CONFLICT")) {
+                return problem(412,"VERSION_CONFLICT","request",request,HttpHeaders.EMPTY);
+            }
         }
         return problem(500, "INTERNAL_ERROR", "request", request, HttpHeaders.EMPTY);
     }

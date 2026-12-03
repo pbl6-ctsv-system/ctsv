@@ -28,7 +28,7 @@ class AuthzM1GuardIT {
         connection.setAutoCommit(false);
         sql = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
         assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.vai_tro WHERE cach_gan IS NOT NULL",Integer.class)).isEqualTo(8);
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.quyen",Integer.class)).isEqualTo(21);
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.quyen",Integer.class)).isEqualTo(19);
         email = "SYNTHETIC-AUTHZ-" + UUID.randomUUID() + "@example.invalid";
         user = sql.queryForObject("INSERT dbo.nguoi_dung(dia_chi_email) OUTPUT inserted.id VALUES (?)", Long.class, email);
         sql.update("INSERT dbo.can_bo(ma_cb,nguoi_dung_id) VALUES (?,?)", "SYNTHETIC-" + UUID.randomUUID(), user);

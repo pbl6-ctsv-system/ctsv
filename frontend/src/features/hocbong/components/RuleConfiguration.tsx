@@ -64,7 +64,7 @@ export function RuleConfiguration({client,value,onChange,onRule,onForbidden,disa
   {selected&&(!graduation&&value.applyGraduationEligibility===true||!program&&value.programTypeFilter!==null&&value.programTypeFilter!=='KHONG_LOC')&&<p role="status">Lựa chọn hiện tại không phù hợp với phiên đã chọn. Hãy điều chỉnh hai lựa chọn trước khi lưu.</p>}
  </fieldset>;
 }
-export function AppliedConfiguration({client,round,onForbidden}:{client:AuthClient;round:RoundDetail;onForbidden:()=>void}){
+export function AppliedConfiguration({client,round,onForbidden}:{client:AuthClient;round:Pick<RoundDetail,'ruleVersionId'|'inputRevision'|'applyGraduationEligibility'|'programTypeFilter'>;onForbidden:()=>void}){
  const [data,setData]=useState<RuleDetail|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const callbacks=useRef(onForbidden);callbacks.current=onForbidden;
  useEffect(()=>{
