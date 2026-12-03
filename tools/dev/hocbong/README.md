@@ -1,5 +1,41 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T06.2/T05.1.4 — full pipeline và lựa chọn xuất, 03/12/2026
+
+V74 thêm manifest publish và `kkht_lua_chon_xuat`; V75 bổ sung exact case-sensitive hash guard; V76 kiểm exact selection digest và summary run/hash/ordered IDs/count. Giữ SQL V74/V75 đã áp dụng. Worker production `KKHT-GROUPS-FULL-1` chạy điều kiện → phân loại → tiền → xếp hạng → publish nguyên tử. Danh sách đủ điều kiện giữ toàn bộ, không tự cắt theo quỹ; lựa chọn xuất có phiên độc lập, không sửa kết quả tự động. UI chạy ở T05.3, tệp Excel ở T09.1a. Các hướng dẫn HTTP503 ở mốc T05.1/T05.2 bên dưới là bằng chứng lịch sử trước full pipeline, không là smoke cho runtime mới.
+
+```powershell
+# Fixed targets Test/Dev; COPY_ONLY/CHECKSUM + VERIFYONLY sau guard owner/marker.
+.\tools\dev\hocbong\Check-PipelineDatabase.ps1 -Target Test -Mode Guard -Backup
+.\tools\dev\hocbong\Check-PipelineDatabase.ps1 -Target Test -Mode Capture
+# Chỉ Capture một lần trước nâng, không ghi đè baseline; Verify sau kiểm.
+.\tools\dev\hocbong\Check-PipelineDatabase.ps1 -Target Test -Mode Verify
+# Đổi -Target Dev khi nâng DEV; trước mỗi nâng fetch/đối chiếu origin/main thực tế.
+# Sau build/migrate/start bằng dev.ps1:
+.\tools\dev\hocbong\Pipeline.Smoke.ps1
+```
+
+Smoke dùng daily launcher HTTPS/Auth/Foundation/SQL/worker thật, CV/SV đăng nhập một lần/role trong RAM. Tái dùng SYN9710, không sửa nguồn/CSV: hai người gồm NULL average và học lại dưới ngưỡng nên zero eligible là kết quả đúng. Run intent/receipt cố định được lookup trước POST; đọc lại sau mất phản hồi, không sinh key mới. Kiểm full publish, exact results/căn cứ, preview/lưu/replay/đọc phiên lựa chọn, sáu API bị từ chối với SV; đối chiếu quỹ/auto hash không đổi. Chỉ metadata và response synthetic được lưu ngoài Git, không token/password/storage state.
+
+DB `ctsv_hocbong_pipeline_test` riêng đã được owner cho phép cho ca cần COMMIT: `Prepare-PipelineDatabase.ps1` mặc định chỉ đọc; `-Apply` chỉ tạo mới hoặc xác minh đúng marker/owner, không reset/drop/clean. Helper `PipelineTestDatabase` yêu cầu `-Dhocbong.pipeline.test.enabled=true`; fixture SYN commit giữ lại history, marker tái dùng, không xóa append-only rows. `PipelineCommitSqlIT` kiểm hai kết nối claim, watchdog/retry generation, mất ACK sau commit qua fault injection, worker executor scan queue không cần submit signal trong RAM. Không đồng nghĩa đã kiểm kill tiến trình/mất socket vật lý/load. Có thể dùng `Check-PipelineDatabase.ps1 -Target Pipeline` cho checkpoint riêng; không dùng baseline rollback cho DB committed.
+
+## T05.2/T06.1 — phân loại và tiền, 03/12/2026
+
+V73 mở rộng bảng kết quả V72, không thêm bảng: format1 giữ meaning/NULL; format2 lưu gate gốc, mức/hệ số, tích chính xác, tiền HALF_UP tới đồng và trace. Worker vẫn tối đa200 SV/batch, ghi condition→classification→amount một lần append-only. Không tự so HB tuyển sinh; chuyên viên xử lý tại Hội đồng. Chưa ranking/publish, production `canStart=false`/submit503 tiếp tục đến T06.2 + T05.1.4.
+
+Checkpoint riêng không ghi đè baseline T05.1 (31 bảng HB/Foundation +12 Auth ổn định, history prefix; format1 cũ/derived NULL):
+
+```powershell
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Task T05.2-T06.1 -Target Test -Mode Guard -Backup
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Task T05.2-T06.1 -Target Test -Mode Capture
+# Chạy bộ SQL liên quan với ScholarshipTestDatabase guard, fixture rollback.
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Task T05.2-T06.1 -Target Test -Mode Verify
+```
+
+Dùng `-Target Dev` để backup/capture trước nâng DEV, Verify sau smoke. Trước **mỗi** nâng DEV fetch/đối chiếu main thực tế; khi không trùng version: stop → build → migrate → start. Không sửa migration đã áp hoặc chạy SQL đổi tên lần hai. `Main` chỉ hỗ trợ target71 lịch sử của T05.1, không dùng cho task mới. Nếu đã có baseline, chỉ Verify; không ghi đè. Verify này dành cho lượt nâng với mọi fixture mới rollback, không dùng sau khi đã có run format2 commit thật.
+
+HTTP regression trên daily launcher: `.\tools\dev\hocbong\LanXet.Smoke.ps1 -Task T05.2-T06.1`. Tái dùng SYN9710 và hai tài khoản CV/SV, báo riêng `hocbong-t052-t061-smoke.json` ngoài Git; không seed run/proof thành công. Đây là kiểm quyền/context/precondition/no-write; engine/phân loại/tiền kiểm ở SQL IT, không suy fullpipeline từ HTTP503. Giữ dữ liệu CSV DEV và các phiên quỹ cũ.
+
 ## T05.1 — nền tảng chạy nền, 03/12/2026
 
 V72 bổ sung `kkht_lan_xet`, `kkht_ket_qua_xet`, `kkht_kiem_tra_dieu_kien`; không input snapshot/seal hoặc nguồn giả. Source V70/V71 thuộc main, không đổi SQL/checksum. Trước mỗi nâng DEV fetch main thực tế, guard đúng đích và backup COPY_ONLY/CHECKSUM+VERIFYONLY; không reset/repair/drop/clean. Checkpoint riêng T05.1 không ghi đè baseline task cũ:

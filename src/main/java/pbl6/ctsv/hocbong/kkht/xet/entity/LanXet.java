@@ -51,6 +51,7 @@ public class LanXet {
     @Column(name="published_generation",nullable=true) private Long publishedGeneration;
     @TimeZoneStorage(TimeZoneStorageType.NATIVE) @Column(name="completed_at",nullable=true,columnDefinition="datetimeoffset(7)") private OffsetDateTime completedAt;
     @Column(name="result_hash",nullable=true,length=43) private String resultHash;
+    @Nationalized @Column(name="ket_qua_cong_bo_json",columnDefinition="nvarchar(max)") private String ketQuaCongBoJson;
     @TimeZoneStorage(TimeZoneStorageType.NATIVE) @Column(name="requested_at",nullable=false,columnDefinition="datetimeoffset(7)") private OffsetDateTime requestedAt;
     @TimeZoneStorage(TimeZoneStorageType.NATIVE) @Column(name="started_at",nullable=true,columnDefinition="datetimeoffset(7)") private OffsetDateTime startedAt;
     @TimeZoneStorage(TimeZoneStorageType.NATIVE) @Column(name="updated_at",nullable=false,columnDefinition="datetimeoffset(7)") private OffsetDateTime updatedAt;
@@ -137,6 +138,7 @@ public class LanXet {
     public OffsetDateTime getCompletedAt(){return completedAt;}
     public void setCompletedAt(OffsetDateTime value){completedAt=value;}
     public String getResultHash(){return resultHash;}
+    public String getKetQuaCongBoJson(){return ketQuaCongBoJson;}
     public void setResultHash(String value){resultHash=value;}
     public OffsetDateTime getRequestedAt(){return requestedAt;}
     public void setRequestedAt(OffsetDateTime value){requestedAt=value;}

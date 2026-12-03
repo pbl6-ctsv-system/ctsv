@@ -16,12 +16,18 @@ import pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository;
 import pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService;
 import pbl6.ctsv.hocbong.kkht.phamvi.service.PhamViNhomService;
 import pbl6.ctsv.hocbong.kkht.xet.repository.LanXetRepository;
+import pbl6.ctsv.hocbong.kkht.xet.repository.KetQuaRepository;
 import pbl6.ctsv.hocbong.kkht.xet.service.*;
 import pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter;
 @Configuration(proxyBeanMethods=false) @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 @Import(QuyConfiguration.class)
 public class LanXetConfiguration {
  @Bean public LanXetRepository lanXetRepository(EntityManager em,JdbcTemplate jdbc){return new LanXetRepository(em,jdbc);}
+ @Bean public KetQuaRepository ketQuaRepository(EntityManager em,JdbcTemplate jdbc){return new KetQuaRepository(em,jdbc);}
+ @Bean public pbl6.ctsv.hocbong.kkht.xet.repository.LuaChonXuatRepository luaChonXuatRepository(EntityManager em){return new pbl6.ctsv.hocbong.kkht.xet.repository.LuaChonXuatRepository(em);}
+ @Bean public KetQuaService ketQuaService(LanXetRepository runs,KetQuaRepository results,pbl6.ctsv.hocbong.kkht.xet.repository.LuaChonXuatRepository selections,DotXetRepository roots,QuyTacApDungAccess rules,KetQuaHoanTatService proofs,ObjectMapper json,NhatKyHocBongWriter audit){return new KetQuaService(runs,results,selections,roots,rules,proofs,json,audit);}
+ @Bean public HoanTatQuyTrinh hoanTatQuyTrinh(PlatformTransactionManager manager,LanXetRepository runs,KetQuaRepository results,DotXetRepository roots,DotXetNhomService rounds,QuyTacApDungAccess rules,QuyService funds,
+  AuthAccess auth,FoundationAccess identities,FoundationRoleAccess roles,HocVuHocBongTheoKySource source,ObjectMapper json,NhatKyHocBongWriter audit){return new HoanTatLanXetService(manager,runs,results,roots,rounds,rules,funds,auth,identities,roles,source,json,audit);}
  @Bean public LanXetGuard lanXetGuard(LanXetRepository repo,ObjectMapper json){return new LanXetGuard(repo,json);}
  @Bean public ChinhSachThuLai chinhSachThuLai(@Value("${ctsv.hocbong.run.max-attempts:3}") int maxAttempts,
   @Value("${ctsv.hocbong.run.lease-seconds:120}") int lease,@Value("${ctsv.hocbong.run.heartbeat-seconds:30}") int heartbeat,

@@ -32,7 +32,8 @@ class HsiDuLieuSqlIT {
     }
     @AfterAll void close(){if(wiring!=null)wiring.close();groups.close();}
     record Fixture(ChuanBiDotXetSqlIT.Fixture base,NhomPhamViSqlIT.Group group,long a,long b,long external,long academicB,long round,String tag){}
-    void fixture(java.util.function.Consumer<Fixture> work){db().fixture(f->{
+    void fixture(java.util.function.Consumer<Fixture> work){db().fixture(f->work.accept(seed(f)));}
+    Fixture seed(ChuanBiDotXetSqlIT.Fixture f){
         var g=groups.group(f);db().jdbc.update("UPDATE dbo.chuong_trinh_dao_tao SET nganh_quoc_gia_id=NULL WHERE id=?",g.b());
         long a=db().jdbc.queryForObject("SELECT id FROM dbo.sinh_vien WHERE chuong_trinh_hien_tai_id=?",Long.class,g.a());
         db().jdbc.update("UPDATE dbo.sinh_vien SET chuong_trinh_hien_tai_id=? WHERE id=?",g.b(),a);
@@ -44,8 +45,8 @@ class HsiDuLieuSqlIT {
         long course=db().insert("INSERT dbo.hoc_phan(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,ma_hoc_phan_nguon) OUTPUT INSERTED.id VALUES(?,?,N'SYN-HSI-COURSE')",source,"SYN-"+UUID.randomUUID());
         for(String score:List.of("4.5","8.5"))db().jdbc.update("INSERT dbo.diem_ky_hoc(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,sinh_vien_id,hoc_phan_id,diem_nguon,co_hoc_lai_nguon) VALUES(?,?,?,?,?,?,N'1')",source,"SYN-"+UUID.randomUUID(),f.source(),a,course,new BigDecimal(score));
         var cmd=groups.command(f,g);cmd=new DauVaoNhomValidator.Tao(cmd.semesterId(),cmd.catalogRevision(),cmd.scope(),cmd.ruleVersionId(),true,cmd.programTypeFilter());
-        var made=groups.writer.tao(cmd,f.key(),f.actor()).view();work.accept(new Fixture(f,g,a,b,source,academicB,Long.parseLong(made.body().id()),made.etag()));
-    });}
+        var made=groups.writer.tao(cmd,f.key(),f.actor()).view();return new Fixture(f,g,a,b,source,academicB,Long.parseLong(made.body().id()),made.etag());
+    }
     void fee(long source,long student,long term,String value){db().jdbc.update("""
         INSERT dbo.hoc_phi_sinh_vien_ky(sinh_vien_id,hoc_ky_id,hoc_phi_da_nop,hoc_ky_ma_goc_nguon,ma_ho_so_goc_nguon,he_thong_nguon_id,
          ma_dinh_danh_ben_ngoai,thoi_diem_tao,thoi_diem_cap_nhat,sha256_ban_ghi_nguon,phien_ban_anh_xa,trang_thai_chuan_hoa)

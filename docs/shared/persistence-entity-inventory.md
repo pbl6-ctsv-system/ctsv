@@ -1,5 +1,25 @@
 # Entity – bảng – FK – module
 
+## Học bổng T06.2/T05.1.4 — publish và lựa chọn xuất, V74–V76
+
+`LanXet` → `dbo.kkht_lan_xet` bổ sung `ket_qua_cong_bo_json`: manifest bất biến gồm thứ tự result IDs, nhóm/quỹ đã dùng, counts/totals và data hash. Chỉ run `KKHT-GROUPS-FULL-1` hoàn tất đủ pipeline mới có manifest/published generation/result hash. Kết quả/điều kiện V72–V73 vẫn append-only; không UPDATE các dòng tự động để xếp hạng hoặc chọn xuất. Reader chỉ đọc đúng generation đã publish. Các ghi chú “chưa production pipeline” ở các mốc V72/V73 bên dưới là lịch sử trước V74.
+
+`kkht/xet/entity/LuaChonXuat` → `dbo.kkht_lua_chon_xuat`: scalar FK tới đợt, lần xét và Foundation người tạo; `@Immutable`, không cascade. Mỗi row là một phiên lựa chọn độc lập với exact ordered result IDs, result hash, summary/quỹ nhóm, request/hash/actor/time; unique actor/request và run/version. Trigger cấm UPDATE/DELETE, kiểm published eligible membership; không có con trỏ “danh sách hiện tại”. Đây chưa là tệp Excel hoặc quyết định Hội đồng; T09.1a phải tham chiếu exact selection ID.
+
+V74 kiểm membership/count/group/condition/generation và hash UTF-8 bằng `fn_hb_json_sha256`. V75 bổ sung so hash Base64url theo `Latin1_General_100_BIN2`, vì collation CI của DB không phân biệt hoa/thường. V74 đã áp dụng được giữ nguyên; V75 là correction additive, không sửa history/checksum hoặc dữ liệu cũ. Không thêm bảng snapshot đầu vào, ranking, job, nguồn seal hoặc schema Foundation.
+
+V76 giữ V74/V75 bất biến, bổ sung exact digest và summary run/hash/ordered IDs/count của selection so với cột đã kiểm. Reader kiểm chéo cùng các giá trị đó trước khi trả lịch sử; không tin một tập IDs trùng trong summary chưa được đối chiếu membership.
+
+`HoanTatLanXetService` sở hữu transaction publish: accepted-work Auth ở ngoài DB transaction; local identity/grant, rule fence → round fence → root → run → quỹ và recheck source/page/context; CAS succeeded+manifest/hash, root rowversion và audit cùng commit. CPU kiểm/rank bên ngoài transaction, projection tối đa200/đợt đọc; giữ metadata O(n), không giữ toàn bộ raw học phần. Selection dùng transaction của `HocBongAccess`: fence/current proof → append → audit, không đổi root/run/auto results. Proof hiện hành chỉ từ latest fullsuccess đúng context/quỹ; lịch sử success giữ quyền sở hữu nhóm kể cả lần chạy mới lỗi.
+
+## Học bổng T05.2/T06.1 — phân loại và tiền, V73
+
+Mở rộng `KetQuaXet`/`dbo.kkht_ket_qua_xet`, không thêm bảng hoặc đổi FK: `dinh_dang_ket_qua` mặc định1 giữ các row cũ với toàn bộ trường derived NULL; format2 lưu gate gốc, mức A/B/C, hệ số, tiền chưa làm tròn, tiền tự động, trace phân loại và căn cứ tính tiền. Row vẫn immutable/append-only theo run+generation, worker tính condition→classification→amount trước một INSERT mỗi SV; condition rows và progress `amounts` cùng transaction batch tối đa200. Không UPDATE kết quả cũ hoặc publish staging.
+
+`he_so_hoc_phi` decimal(19,4), `so_tien_tu_dong` decimal(38,0). Tích chính xác của học phí decimal(28,10) và hệ số có thể precision47: `so_tien_chua_lam_tron` là varchar(80) canonical decimal, không scientific notation. Java BigDecimal nhân chính xác rồi HALF_UP tới đồng một lần. CHECK/trigger V73 kiểm format/NULL, ngưỡng và hệ số từ policy snapshot của run, trace A→B→C và tiền qua inline TVF `fn_hb_kkht_tien`; không đọc nguồn/latest policy. Giữ nguyên trigger fence/append-only V72.
+
+Không schema học bổng tuyển sinh hoặc tự động so quyền hưởng: chuyên viên xử lý ở Hội đồng theo quyết định owner03/12. Chưa có production `HoanTatQuyTrinh`; ranking/publish/proof thuộc T06.2 + T05.1.4, submit vẫn503 khi pipeline chưa đủ. Inventory mô tả mapping, không thay bằng chứng runtime.
+
 ## Học bổng T05.1 — durable runs, V72
 
 HB `kkht/xet/entity/`: `LanXet` → `dbo.kkht_lan_xet`, `KetQuaXet` → `dbo.kkht_ket_qua_xet`, `KiemTraDieuKien` → `dbo.kkht_kiem_tra_dieu_kien`. FK scalar tới root/scope/policy, Foundation kỳ/SV/Khóa/Ngành nội bộ/CTĐT và phiên quỹ; không Entity/Repository Foundation xuyên module, không cascade hoặc input snapshot/profile/batch mới. Giá trị dùng xét được lưu theo run+generation.

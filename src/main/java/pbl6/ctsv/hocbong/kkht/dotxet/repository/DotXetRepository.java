@@ -22,7 +22,8 @@ public class DotXetRepository {
 
     public void khoaGhi() {
         Integer result=jdbc.queryForObject("""
-            DECLARE @result int;
+            DECLARE @result int,@unused bigint;
+            IF @@TRANCOUNT=0 SELECT TOP(0) @unused=id FROM dbo.kkht_dot_xet;
             EXEC @result=sys.sp_getapplock @Resource=N'ctsv.hocbong.kkht.rounds',
                 @LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;
             SELECT @result
