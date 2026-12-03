@@ -1,5 +1,19 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## Điều chỉnh hiển thị — 03/12/2026
+
+Học bổng dùng màu nút phụ DUT xanh dương, tên học kỳ không ghép mã; rawID/code/API giữ nguyên. Chọn Khóa→Khoa→**Ngành**,4selection cấu hình một hàng với **Áp dụng/Không áp dụng**, nội dung quy tắc nằm dưới. Cấu hình đã lưu ở khung trái hẹp, phạm vi ở khung phải. Nút tải dữ liệu dùng **Tải lại** hoặc **Làm mới** cho danh mục/danh sách; lookup/replay vẫn giữ đúng tác động.
+
+Khi phân trangSV, chỉ khung danh sách hiện đangtải; số liệu toànphạmvi và checkbox giữ nguyên. Thànhcông cậpnhật sốliệutheoserver, lỗiliệtkêkhônggiữbảngcũ, stale yêu cầu tảilạingữcảnh. Cache là RAM UI, không thêm bảng/bảnchụpDB. Kiểm39Node/54browserSTUB/build đạt, không fullsuite/SQL/migration hoặc kiểmDEVthật lại tronglượt này; giới hạn SYNfixture theo mục dưới.
+
+## Menu ngang, modal và phân trang — 03/12/2026
+
+Chuyên viên mở một đợt rồi chuyển phần bằng menu ngang dưới tên đợt. Nút **← Quay lại danh sách** về danh sách của kỳ đang xem; **Tổng quan** trên menu/breadcrumb về đúng đợt. Form tạo/sửa đợt và quy tắc có nút quay lại ở header luôn nhìn thấy khi cuộn. Modal dùng cho căn cứ sinh viên, tổng hợp nhóm, xem trước/lịch sử/chi tiết quỹ và xác nhận/lịch sử chạy; đóng bằng nút hoặc Escape khi không lưu, focus về nút mở. Mất phản hồi lưu quỹ vẫn phải đọc current/history trước thao tác mới.
+
+Hai danh sách sinh viên (kiểm dữ liệu và kết quả) dùng cụm ba số trang, dấu … và Trang đầu/Trang cuối. Bộ lọc đổi thì về trang1; giữ20 SV/request. API đang giới hạn page≤5000: UI báo rõ và khóa Trang cuối khi vượt giới hạn, không giả trang cuối hoặc tăng giới hạn ở backend. Link tab chạy đang mở giữ chính xác lanXetId.
+
+Kiểm có trọng tâm:37Node,30fund/overview/navSTUB,26run/results/modalSTUB,8HSI07STUB và1rule-backSTUB distinct đạt; build đạt, còn warning chunk>500kB. Các lượt sau polish chỉ chạy lại ca bị tác động, không chạy wholemodule/system. `node hocbong-workspace-back.mjs` (cwd frontend/e2e) tái dùng fixture quy tắc, kiểm desktop quay lại từ form dài không ghi. Không mobile/screenshot. DEV `RoundScreens.Smoke.ps1` chỉ đọc đã dừng do thiếu SYN-HB-GROUP-20261202 sau owner reset; chưa xác minh hành trình mới trên DB thật, không tựseed/migrate.
+
 ## Điều hướng chi tiết đợt — 03/12/2026
 
 Chi tiết đợt mở **Tổng quan chuẩn bị**, chỉ chứa bốn mục điều hướng. Chọn một mục sẽ mở riêng Phạm vi cấu hình / Dữ liệu sinh viên / Quỹ nhóm / Chạy xét và lịch sử. Breadcrumb thêm tên màn hình; bấm **Đợt xét KKHT** trên breadcrumb hoặc **Tổng quan đợt** để quay lại đúng đợt. Sửa phạm vi nằm trong màn hình Phạm vi cấu hình. URL giữ `hocKyId`, `dotXetId`, thêm `manHinh`; liên kết cũ có `lanXetId` vẫn mở đúng lần xét. Back/Forward/reload không gửi lệnh chạy hay lưu quỹ.

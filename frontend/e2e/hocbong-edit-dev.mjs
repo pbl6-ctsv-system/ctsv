@@ -58,7 +58,7 @@ try{
   const first='SYN-HB-T023 - Bản tab 1';await a.page.getByLabel('Tên đợt',{exact:true}).fill(first);await save(a,200);await expect(a.page.getByRole('heading',{name:first,exact:true})).toBeVisible();
   finalName='SYN-HB-T023 - Bản tab 2';await b.page.getByLabel('Tên đợt',{exact:true}).fill(finalName);const stale=await save(b,412);assert.equal((await stale.json()).code,'VERSION_CONFLICT');
   await expect(b.page.getByRole('alert')).toContainText('Dữ liệu đã được người khác thay đổi');await expect(b.page.getByLabel('Tên đợt',{exact:true})).toHaveValue(finalName);
-  await b.page.getByRole('button',{name:'Đọc bản mới',exact:true}).click();await expect(b.page.getByText(first,{exact:true})).toBeVisible();assert.equal((await read(a)).round.name,first);
+  await b.page.getByRole('button',{name:'Tải bản mới',exact:true}).click();await expect(b.page.getByText(first,{exact:true})).toBeVisible();assert.equal((await read(a)).round.name,first);
   await b.page.getByRole('button',{name:'Giữ nội dung nhập và dùng bản mới',exact:true}).click();await save(b,200);await expect(b.page.getByRole('heading',{name:finalName,exact:true})).toBeVisible();
  });
  await check('HB-T023-DEV03-noop-precondition-reload-mobile',async()=>{

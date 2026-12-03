@@ -1,0 +1,9 @@
+// Desktop only. Reuse the rule fixture; verify cancel without a business write.
+import {chromium,expect} from '@playwright/test';
+import assert from 'node:assert/strict';
+import {createInterface} from 'node:readline/promises';
+process.env.CTSV_FRONTEND_ORIGIN??='https://127.0.0.1:5173';
+const {fixture}=await import('./hocbong-rules.mjs');
+const browser=await chromium.launch({channel:'chrome',headless:true}),t=await fixture(browser);
+async function verify(){await t.open('2');const refresh=t.page.getByRole('button',{name:'Làm mới danh mục',exact:true});await expect(refresh).toBeEnabled();const color=await refresh.evaluate(e=>({bg:getComputedStyle(e).backgroundColor,fg:getComputedStyle(e).color}));assert.equal(color.bg,'rgb(234, 242, 250)');assert.equal(color.fg,'rgb(36, 93, 135)');t.state.listError=true;await refresh.click();await expect(t.page.getByRole('alert')).toBeVisible();t.state.listError=false;await refresh.click();await expect(t.page.getByRole('button',{name:/SYN Quyết định mới · Phiên 3/})).toBeVisible();await t.inherit();const save=t.page.getByRole('button',{name:'Tạo phiên mới',exact:true});await save.scrollIntoViewIfNeeded();const back=t.page.getByRole('button',{name:'Quay lại chi tiết',exact:true}),box=await back.boundingBox();assert(box.y>=0&&box.y+box.height<=950);await back.click();await expect(t.page.getByRole('region',{name:'Chi tiết phiên quy tắc',exact:true})).toBeVisible();assert.equal(t.state.posts.length,0);assert.equal(t.state.puts.length,0);assert.deepEqual(t.state.pageErrors,[]);}
+try{for(;;){try{await verify();console.log('HBUI-B10-long-rule-form-back-visible-and-no-write PASS desktop HTTP STUB');break;}catch(e){console.error(e.message);const input=createInterface({input:process.stdin,output:process.stdout});const action=await input.question('Context retained: retry or stop\n');input.close();if(action!=='retry')throw e;}}}finally{await t.context.close();await browser.close();}

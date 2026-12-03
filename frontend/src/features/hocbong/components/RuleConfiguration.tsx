@@ -47,19 +47,17 @@ export function RuleConfiguration({client,value,onChange,onRule,onForbidden,disa
   <legend>Cấu hình áp dụng</legend>
   <p>Chọn quyết định và phiên quy tắc, đối chiếu các ngưỡng trước khi lưu. Không sửa nội dung mẫu tại đây.</p>
   {loading&&<p role="status">Đang tải phiên quy tắc…</p>}{error&&<Alert>{error}</Alert>}
-  <div><Button variant="secondary" disabled={disabled||loading} onClick={()=>setReload(n=>n+1)}>Đọc lại phiên quy tắc</Button></div>
+  <div><Button variant="secondary" disabled={disabled||loading} onClick={()=>setReload(n=>n+1)}>Tải lại phiên quy tắc</Button></div>
   {!loading&&!error&&items.length===0&&<p role="status">Chưa có phiên quy tắc hiện hành. Cần chuẩn bị phiên quy tắc trước khi tạo hoặc cấu hình lại đợt.</p>}
   <div className={styles.controls}>
    <label>Quyết định<select aria-label="Quyết định" disabled={loading||!items.length} value={decision} onChange={e=>{setChoice(e.target.value);onChange({...value,ruleVersionId:null});}}><option value="">Chọn quyết định</option>{[...new Set(items.map(r=>r.decisionNumber))].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
    <label>Phiên quy tắc<select aria-label="Phiên quy tắc" disabled={loading||!decision} value={value.ruleVersionId??''} onChange={e=>onChange({...value,ruleVersionId:e.target.value||null})}><option value="">Chọn phiên quy tắc</option>{items.filter(r=>r.decisionNumber===decision).map(r=><option key={r.id} value={r.id}>Phiên {r.version} · {r.status==='used'?'Đã áp dụng':'Chưa áp dụng'}</option>)}</select></label>
+   <label>Điều kiện tốt nghiệp<select aria-label="Điều kiện tốt nghiệp" disabled={!selected||loading} value={value.applyGraduationEligibility===null?'':String(value.applyGraduationEligibility)} onChange={e=>onChange({...value,applyGraduationEligibility:e.target.value===''?null:e.target.value==='true'})}><option value="">Chọn cách áp dụng</option><option value="true" disabled={!graduation}>Áp dụng</option><option value="false">Không áp dụng</option></select></label>
+   <label>Lọc loại CTĐT<select aria-label="Lọc loại CTĐT" disabled={!selected||loading} value={value.programTypeFilter??''} onChange={e=>onChange({...value,programTypeFilter:e.target.value===''?null:e.target.value as ConfigurationSelection['programTypeFilter']})}><option value="">Chọn cách lọc</option><option value="CN" disabled={!program}>Cử nhân (CN)</option><option value="KS" disabled={!program}>Kỹ sư (KS)</option><option value="KHONG_LOC">Không lọc</option></select></label>
   </div>
   {!loading&&value.ruleVersionId&&!selected&&<p>Phiên đã chọn không còn trong danh mục. Hãy đối chiếu và chọn lại; hệ thống giữ các lựa chọn khác của bạn.</p>}
   {selected&&<RuleSummary rule={selected}/>}
-  <div className={styles.controls}>
-   <label>Điều kiện tốt nghiệp<select aria-label="Điều kiện tốt nghiệp" disabled={!selected||loading} value={value.applyGraduationEligibility===null?'':String(value.applyGraduationEligibility)} onChange={e=>onChange({...value,applyGraduationEligibility:e.target.value===''?null:e.target.value==='true'})}><option value="">Chọn Bật hoặc Tắt</option><option value="true" disabled={!graduation}>Bật</option><option value="false">Tắt</option></select></label>
-   <label>Lọc loại CTĐT<select aria-label="Lọc loại CTĐT" disabled={!selected||loading} value={value.programTypeFilter??''} onChange={e=>onChange({...value,programTypeFilter:e.target.value===''?null:e.target.value as ConfigurationSelection['programTypeFilter']})}><option value="">Chọn cách lọc</option><option value="CN" disabled={!program}>Cử nhân (CN)</option><option value="KS" disabled={!program}>Kỹ sư (KS)</option><option value="KHONG_LOC">Không lọc</option></select></label>
-  </div>
-  {selected&&!graduation&&<p className={styles.hint}>Phiên này không có điều kiện tốt nghiệp; chỉ chọn Tắt.</p>}
+  {selected&&!graduation&&<p className={styles.hint}>Phiên này không có điều kiện tốt nghiệp; chỉ chọn Không áp dụng.</p>}
   {selected&&!program&&<p className={styles.hint}>Phiên này không có điều kiện loại CTĐT; chỉ chọn Không lọc.</p>}
   {selected&&(!graduation&&value.applyGraduationEligibility===true||!program&&value.programTypeFilter!==null&&value.programTypeFilter!=='KHONG_LOC')&&<p role="status">Lựa chọn hiện tại không phù hợp với phiên đã chọn. Hãy điều chỉnh hai lựa chọn trước khi lưu.</p>}
  </fieldset>;
@@ -74,8 +72,8 @@ export function AppliedConfiguration({client,round,onForbidden}:{client:AuthClie
  },[client,round.ruleVersionId,reload]);
  return <section className={styles.configuration} aria-label="Cấu hình đã lưu"><h3>Cấu hình đã lưu</h3>
   {round.inputRevision===0&&<p>Đợt cũ chưa có đầy đủ lựa chọn áp dụng. Hệ thống không tự gán cấu hình mới.</p>}
-  <dl className={styles.facts}><div><dt>Điều kiện tốt nghiệp</dt><dd>{round.applyGraduationEligibility===null?'Chưa chọn':round.applyGraduationEligibility?'Bật':'Tắt'}</dd></div><div><dt>Lọc loại CTĐT</dt><dd>{round.programTypeFilter===null?'Chưa chọn':round.programTypeFilter==='KHONG_LOC'?'Không lọc':round.programTypeFilter==='CN'?'Cử nhân (CN)':'Kỹ sư (KS)'}</dd></div></dl>
+  <dl className={styles.facts}><div><dt>Điều kiện tốt nghiệp</dt><dd>{round.applyGraduationEligibility===null?'Chưa chọn':round.applyGraduationEligibility?'Áp dụng':'Không áp dụng'}</dd></div><div><dt>Lọc loại CTĐT</dt><dd>{round.programTypeFilter===null?'Chưa chọn':round.programTypeFilter==='KHONG_LOC'?'Không lọc':round.programTypeFilter==='CN'?'Cử nhân (CN)':'Kỹ sư (KS)'}</dd></div></dl>
   {!round.ruleVersionId&&<p>Chưa chọn phiên quy tắc.</p>}{loading&&<p role="status">Đang đọc quy tắc đã lưu…</p>}
-  {error&&<><Alert>{error}</Alert><Button variant="secondary" onClick={()=>setReload(n=>n+1)}>Đọc lại quy tắc đã lưu</Button></>}{data&&<RuleSummary rule={data}/>}
+  {error&&<><Alert>{error}</Alert><Button variant="secondary" onClick={()=>setReload(n=>n+1)}>Tải lại quy tắc đã lưu</Button></>}{data&&<RuleSummary rule={data}/>}
  </section>;
 }

@@ -28,3 +28,5 @@
 .readOnly dd{margin:0;overflow-wrap:anywhere}
 .formArea :is(button,input,[tabindex]):focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}
 @media(max-width:650px){.search{align-items:stretch}.search label{max-width:none;flex-basis:100%}.sourcePaging{justify-content:center}.actions>button{flex:1 1 100%}}
+
+.formHeader{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-3) 0;background:var(--color-surface);border-bottom:1px solid var(--color-border)}.formHeader h2{margin:0}

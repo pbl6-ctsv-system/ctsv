@@ -83,21 +83,21 @@ try{
  await check('T028-source-stale-preserves-selection',async({page,state,open})=>{
   await open();await page.getByLabel('Chọn nhóm Khóa + Ngành').check();await page.getByRole('checkbox',{name:/Ngành 0$/}).check();state.reject='SCOPE_SOURCE_CHANGED';
   await page.getByRole('button',{name:'Tạo đợt xét',exact:true}).click();await expect(page.getByRole('checkbox',{name:/Ngành 0$/})).toBeChecked();
-  await expect(page.getByRole('button',{name:'Tạo đợt xét',exact:true})).toBeDisabled();await page.getByRole('button',{name:'Đọc lại danh mục nhóm'}).click();
+  await expect(page.getByRole('button',{name:'Tạo đợt xét',exact:true})).toBeDisabled();await page.getByRole('button',{name:'Làm mới danh mục nhóm'}).click();
   await expect(page.getByRole('checkbox',{name:/Ngành 0$/})).toBeChecked();assert.equal(state.post.length,1);
  });
  await check('T028-edit-conflict-readback',async({page,state})=>{
   state.row=structuredClone(initial);state.scope={id:'601',revision:1,mode:'all',catalogRevision:revision,groups,createdAt:'2026-11-23T00:00:00Z',createdBy:'301'};
   await page.goto(origin+url+'&dotXetId=1001');await page.getByRole('button',{name:'Sửa phạm vi'}).click();await page.getByLabel('Chọn nhóm Khóa + Ngành').check();
-  state.reject='VERSION_CONFLICT';await page.getByRole('button',{name:'Lưu phạm vi'}).click();await expect(page.getByRole('button',{name:'Đọc bản mới để đối chiếu'})).toBeVisible();
-  await page.getByRole('button',{name:'Đọc bản mới để đối chiếu'}).click();await page.getByRole('button',{name:'Giữ lựa chọn và dùng bản mới'}).click();state.reject=null;
+  state.reject='VERSION_CONFLICT';await page.getByRole('button',{name:'Lưu phạm vi'}).click();await expect(page.getByRole('button',{name:'Tải bản mới để đối chiếu'})).toBeVisible();
+  await page.getByRole('button',{name:'Tải bản mới để đối chiếu'}).click();await page.getByRole('button',{name:'Giữ lựa chọn và dùng bản mới'}).click();state.reject=null;
   await page.getByRole('button',{name:'Lưu phạm vi'}).click();await expect(page.getByRole('heading',{name:initial.name,exact:true})).toBeVisible();
   assert.equal(state.puts.length,2);assert.deepEqual(Object.keys(state.puts[1].body).sort(),['catalogRevision','scope']);await expect(page.getByText('Phiên phạm vi 2',{exact:true})).toBeVisible();
  });
  await check('T028-legacy-readonly',async({page,state})=>{
   state.row=structuredClone(initial);state.legacy=true;await page.goto(origin+url+'&dotXetId=1001');await expect(page.getByText(/Đợt cũ chưa có phạm vi/)).toBeVisible();await expect(page.getByRole('button',{name:'Sửa phạm vi'})).toHaveCount(0);
  });
- await check('T028-source-error-not-empty',async({page,state,open})=>{state.catalogStatus=503;await open();await expect(page.getByRole('button',{name:'Đọc lại danh mục nhóm'})).toBeVisible();await expect(page.getByRole('button',{name:'Tạo đợt xét',exact:true})).toBeDisabled();});
+ await check('T028-source-error-not-empty',async({page,state,open})=>{state.catalogStatus=503;await open();await expect(page.getByRole('button',{name:'Làm mới danh mục nhóm'})).toBeVisible();await expect(page.getByRole('button',{name:'Tạo đợt xét',exact:true})).toBeDisabled();});
  await check('T028-student-direct-route',async({page,state})=>{state.sv=true;await page.goto(origin+url);await expect(page.getByText('Bạn không có quyền truy cập trang này.',{exact:true})).toBeVisible();assert.equal(state.post.length,0);});
  await check('T028-mobile-scope',async({page,open})=>{await page.setViewportSize({width:360,height:800});await open();await page.getByLabel('Chọn nhóm Khóa + Ngành').check();await expect(page.getByRole('checkbox',{name:/Ngành 0$/})).toBeVisible();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));});
  await check('T028-unknown-leave-reopen',async({page,state,open})=>{
@@ -118,13 +118,13 @@ try{
  });
  await check('T028-saved-readback-error-no-new-post',async({page,state,open})=>{
   state.readbackFail=true;await open();await page.getByLabel('Toàn bộ nhóm trong học kỳ').check();await page.getByRole('button',{name:'Tạo đợt xét',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Đọc lại kết quả',exact:true})).toBeVisible();assert.equal(state.post.length,1);state.readbackFail=false;
-  await page.getByRole('button',{name:'Đọc lại kết quả',exact:true}).click();await expect(page.getByRole('heading',{name:initial.name,exact:true})).toBeVisible();assert.equal(state.post.length,1);
+  await expect(page.getByRole('button',{name:'Tải lại kết quả',exact:true})).toBeVisible();assert.equal(state.post.length,1);state.readbackFail=false;
+  await page.getByRole('button',{name:'Tải lại kết quả',exact:true}).click();await expect(page.getByRole('heading',{name:initial.name,exact:true})).toBeVisible();assert.equal(state.post.length,1);
  });
  await check('T028-scope-locked-after-use',async({page,state})=>{
   state.row=structuredClone(initial);state.scope={id:'601',revision:1,mode:'all',catalogRevision:revision,groups,createdAt:'2026-11-23T00:00:00Z',createdBy:'301'};
   await page.goto(origin+url+'&dotXetId=1001');await page.getByRole('button',{name:'Sửa phạm vi'}).click();await page.getByLabel('Chọn nhóm Khóa + Ngành').check();state.reject='SCOPE_LOCKED';
-  await page.getByRole('button',{name:'Lưu phạm vi'}).click();await expect(page.getByRole('alert')).toContainText('Phạm vi không thể sửa');await page.getByRole('button',{name:'Đọc bản mới để đối chiếu'}).click();
+  await page.getByRole('button',{name:'Lưu phạm vi'}).click();await expect(page.getByRole('alert')).toContainText('Phạm vi không thể sửa');await page.getByRole('button',{name:'Tải bản mới để đối chiếu'}).click();
   await expect(page.getByRole('button',{name:'Giữ lựa chọn và dùng bản mới'})).toHaveCount(0);await page.getByRole('button',{name:'Mở bản đang lưu'}).click();await expect(page.getByRole('heading',{name:initial.name,exact:true})).toBeVisible();assert.equal(state.puts.length,1);assert.equal(state.scope.revision,1);
  });
  console.log('T02.8 '+passed+' cases passed (HTTP STUB)');

@@ -100,7 +100,7 @@ export const cases={
    await t.page.getByLabel('Điều kiện tốt nghiệp',{exact:true}).selectOption(graduation);await t.page.getByLabel('Lọc loại CTĐT',{exact:true}).selectOption(type);
    await t.page.getByRole('button',{name:'Lưu phạm vi và cấu hình',exact:true}).click();await t.created();expected++;
    assert.equal(t.state.row.inputRevision,expected);assert.equal(t.state.scope.id,scopeId);assert.equal(t.state.row.applyGraduationEligibility,graduation==='true');assert.equal(t.state.row.programTypeFilter,type);
-   const summary=t.page.getByRole('region',{name:'Cấu hình đã lưu'});await expect(summary).toContainText(graduation==='true'?'Bật':'Tắt');await expect(summary).toContainText(type==='KHONG_LOC'?'Không lọc':type==='CN'?'Cử nhân (CN)':'Kỹ sư (KS)');
+   const summary=t.page.getByRole('region',{name:'Cấu hình đã lưu'});await expect(summary).toContainText(graduation==='true'?'Áp dụng':'Không áp dụng');await expect(summary).toContainText(type==='KHONG_LOC'?'Không lọc':type==='CN'?'Cử nhân (CN)':'Kỹ sư (KS)');
    await t.page.getByRole('button',{name:'Sửa phạm vi và cấu hình',exact:true}).click();
   }
   assert.equal(t.state.puts.length,6);
@@ -118,11 +118,11 @@ export const cases={
   await t.open();await t.page.getByLabel('Toàn bộ CTĐT khả dụng trong học kỳ',{exact:true}).check();await t.configure({graduation:'true',type:'KS'});t.state.reject='SCOPE_SOURCE_CHANGED';
   await t.page.getByRole('button',{name:'Tạo đợt xét',exact:true}).click();const alert=t.page.getByRole('alert');await expect(alert).toContainText('Lựa chọn vẫn được giữ');assert((await alert.boundingBox()).y<900);
   await expect(t.page.getByLabel('Điều kiện tốt nghiệp',{exact:true})).toHaveValue('true');await expect(t.page.getByLabel('Lọc loại CTĐT',{exact:true})).toHaveValue('KS');
-  t.state.reject=null;t.state.revision=secondRevision;await t.page.getByRole('button',{name:'Đọc lại danh mục CTĐT',exact:true}).click();await expect(t.page.getByRole('button',{name:'Tạo đợt xét',exact:true})).toBeEnabled();await t.page.getByRole('button',{name:'Tạo đợt xét',exact:true}).click();await t.created();assert.equal(t.state.posts.length,2);assert.equal(t.state.posts[1].body.catalogRevision,secondRevision);
+  t.state.reject=null;t.state.revision=secondRevision;await t.page.getByRole('button',{name:'Tải lại danh mục CTĐT',exact:true}).click();await expect(t.page.getByRole('button',{name:'Tạo đợt xét',exact:true})).toBeEnabled();await t.page.getByRole('button',{name:'Tạo đợt xét',exact:true}).click();await t.created();assert.equal(t.state.posts.length,2);assert.equal(t.state.posts[1].body.catalogRevision,secondRevision);
  },
  'conflict-preserves-scope-and-config':async t=>{
   t.seed();await t.edit();await t.page.getByLabel('Điều kiện tốt nghiệp',{exact:true}).selectOption('true');t.state.reject='VERSION_CONFLICT';await t.page.getByRole('button',{name:'Lưu phạm vi và cấu hình',exact:true}).click();
-  t.state.row.programTypeFilter='CN';t.state.etag='"external"';await t.page.getByRole('button',{name:'Đọc bản mới để đối chiếu',exact:true}).click();await expect(t.page.getByRole('region',{name:'Cấu hình đã lưu'})).toContainText('Cử nhân (CN)');
+  t.state.row.programTypeFilter='CN';t.state.etag='"external"';await t.page.getByRole('button',{name:'Tải bản mới để đối chiếu',exact:true}).click();await expect(t.page.getByRole('region',{name:'Cấu hình đã lưu'})).toContainText('Cử nhân (CN)');
   await t.page.getByRole('button',{name:'Giữ lựa chọn và dùng bản mới',exact:true}).click();await expect(t.page.getByLabel('Điều kiện tốt nghiệp',{exact:true})).toHaveValue('true');await expect(t.page.getByLabel('Lọc loại CTĐT',{exact:true})).toHaveValue('KHONG_LOC');
   t.state.reject=null;await t.page.getByRole('button',{name:'Lưu phạm vi và cấu hình',exact:true}).click();await t.created();assert.equal(t.state.puts.at(-1).tag,'"external"');assert.equal(t.state.row.applyGraduationEligibility,true);assert.equal(t.state.row.programTypeFilter,'KHONG_LOC');
  },
@@ -149,7 +149,7 @@ export const cases={
  },
  'source-and-rule-failures':async t=>{
   t.state.catalogStatus=503;t.state.ruleStatus=503;await t.open();await expect(t.page.getByRole('alert')).toHaveCount(2);await expect(t.page.getByRole('button',{name:'Tạo đợt xét',exact:true})).toBeDisabled();assert.equal(t.state.posts.length,0);
-  t.state.catalogStatus=200;t.state.ruleStatus=200;await t.page.getByRole('button',{name:'Đọc lại danh mục CTĐT',exact:true}).click();await t.page.getByRole('button',{name:'Đọc lại phiên quy tắc',exact:true}).click();await t.page.getByLabel('Toàn bộ CTĐT khả dụng trong học kỳ',{exact:true}).check();await t.configure();await expect(t.page.getByRole('button',{name:'Tạo đợt xét',exact:true})).toBeEnabled();
+  t.state.catalogStatus=200;t.state.ruleStatus=200;await t.page.getByRole('button',{name:'Tải lại danh mục CTĐT',exact:true}).click();await t.page.getByRole('button',{name:'Tải lại phiên quy tắc',exact:true}).click();await t.page.getByLabel('Toàn bộ CTĐT khả dụng trong học kỳ',{exact:true}).check();await t.configure();await expect(t.page.getByRole('button',{name:'Tạo đợt xét',exact:true})).toBeEnabled();
  },
  'student-direct-url':async t=>{t.state.student=true;await t.page.goto(origin+path+'&dotXetId=1001');await expect(t.page.getByText('Bạn không có quyền truy cập trang này.',{exact:true})).toBeVisible();await expect(t.page.getByRole('button',{name:'Tạo đợt xét',exact:true})).toHaveCount(0);await expect(t.page.getByRole('button',{name:'Sửa phạm vi và cấu hình',exact:true})).toHaveCount(0);assert.equal(t.state.posts.length+t.state.puts.length,0);},
  'mobile-keyboard':async t=>{

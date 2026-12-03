@@ -44,7 +44,7 @@ const stages=[
    await page.getByLabel('Điều kiện tốt nghiệp',{exact:true}).uncheck();
    const pending=page.waitForResponse(r=>new URL(r.url()).pathname===api&&r.request().method()==='POST');
    await page.getByRole('button',{name:'Tạo phiên mới',exact:true}).click();const response=await pending;assert.equal(response.status(),201);
-   leaf=await response.json();await expect(page.getByRole('status').filter({hasText:'Đã đọc lại phiên'})).toContainText('Đã đọc lại phiên '+leaf.version);
+   leaf=await response.json();await expect(page.getByRole('status').filter({hasText:'Đã tải lại phiên'})).toContainText('Đã tải lại phiên '+leaf.version);
   }else await page.goto(origin+path+'?phienQuyTacId='+leaf.id);
   const saved=await get(cv,api+'/'+leaf.id);assert.equal(saved.status,200);assert.equal(saved.body.parentVersionId,root.id);
   assert(!saved.body.conditions.some(c=>c.type==='GRADUATION_ELIGIBLE'));assert(saved.etag);
@@ -59,7 +59,7 @@ const stages=[
   await page.getByLabel('Hệ số học phí mức A',{exact:true}).fill('1,6');
   const pending=page.waitForResponse(r=>new URL(r.url()).pathname===api+'/'+leaf.id&&r.request().method()==='PUT');
   await page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();assert.equal((await pending).status(),200);
-  await expect(page.getByRole('status').filter({hasText:'Đã đọc lại phiên'})).toContainText('Đã đọc lại phiên '+leaf.version);
+  await expect(page.getByRole('status').filter({hasText:'Đã tải lại phiên'})).toContainText('Đã tải lại phiên '+leaf.version);
   const saved=await get(cv,api+'/'+leaf.id);assert.equal(saved.status,200);assert.equal(saved.body.levels.A.tuitionMultiplier,'1.6000');assert.equal(saved.body.parentVersionId,root.id);
   assert.equal(saved.body.legalBasis,marker+' · phiên thực hành đã sửa');assert.equal((await catalogue()).find(r=>r.id===leaf.id).legalBasis,saved.body.legalBasis);
   await expect(page.getByText(saved.body.legalBasis,{exact:true})).toBeVisible();leaf=saved.body;

@@ -1,3 +1,4 @@
+import {semesterLabel} from './semester-label.mjs';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
@@ -37,12 +38,12 @@ export function GroupedRoundForm({client,semester,initial,memory,onSaved,onCance
    memory.phase='saved';memory.saved=written;if(!alive.current)return;setSaved(written);setPhase('saved');await onSaved(written);
   }catch(e){
    if(!alive.current||denied(e))return;
-   if(written){setError('Đợt đã lưu. Hãy đọc lại kết quả; không gửi thêm lệnh lưu.');return;}
+   if(written){setError('Đợt đã lưu. Hãy tải lại kết quả; không gửi thêm lệnh lưu.');return;}
    if(e instanceof ApiError&&e.status<500){
-    if(base&&['VERSION_CONFLICT','PRECONDITION_REQUIRED','ROUND_NOT_EDITABLE'].includes(e.code)){setPhase('conflict');setLatest(null);setError('Đợt đã thay đổi. Lựa chọn của bạn được giữ; hãy đọc bản mới và đối chiếu trước khi lưu.');}
+    if(base&&['VERSION_CONFLICT','PRECONDITION_REQUIRED','ROUND_NOT_EDITABLE'].includes(e.code)){setPhase('conflict');setLatest(null);setError('Đợt đã thay đổi. Lựa chọn của bạn được giữ; hãy tải bản mới và đối chiếu trước khi lưu.');}
     else if(e.code==='IDEMPOTENCY_KEY_REUSED'){setPhase('unknown');memory.phase='unknown';setError('Cần kiểm tra kết quả của yêu cầu trước khi thao tác tiếp.');}
     else{setPhase('editing');memory.phase='editing';intent.current=null;memory.intent=null;
-     const messages:Record<string,string>={SCOPE_SOURCE_CHANGED:'Danh mục nhóm đã thay đổi. Hãy đọc lại danh mục và đối chiếu lựa chọn.',SCOPE_GROUP_UNAVAILABLE:'Có nhóm không còn khả dụng. Hãy đọc lại danh mục và chọn lại.',ROUND_SEQUENCE_NOT_READY:'Đợt trước chưa hoàn tất chạy xét. Hãy quay lại danh sách để xử lý đợt đó.',RULE_OPTIONS_INVALID:'Lựa chọn tốt nghiệp hoặc loại CTĐT không phù hợp với phiên quy tắc.',LEGACY_RULE_REVIEW_REQUIRED:'Hãy chọn phiên quy tắc hiện hành.',CONTRACT_UPGRADE_REQUIRED:'Đợt này cần được đối chiếu theo phiên hiện hành. Hãy đọc lại chi tiết.'};
+     const messages:Record<string,string>={SCOPE_SOURCE_CHANGED:'Danh mục nhóm đã thay đổi. Hãy tải lại danh mục và đối chiếu lựa chọn.',SCOPE_GROUP_UNAVAILABLE:'Có nhóm không còn khả dụng. Hãy tải lại danh mục và chọn lại.',ROUND_SEQUENCE_NOT_READY:'Đợt trước chưa hoàn tất chạy xét. Hãy quay lại danh sách để xử lý đợt đó.',RULE_OPTIONS_INVALID:'Lựa chọn tốt nghiệp hoặc loại CTĐT không phù hợp với phiên quy tắc.',LEGACY_RULE_REVIEW_REQUIRED:'Hãy chọn phiên quy tắc hiện hành.',CONTRACT_UPGRADE_REQUIRED:'Đợt này cần được đối chiếu theo phiên hiện hành. Hãy tải lại chi tiết.'};
      if(['SCOPE_SOURCE_CHANGED','SCOPE_GROUP_UNAVAILABLE','SCOPE_EMPTY'].includes(e.code))setStale(true);setError(messages[e.code]??errorMessage(e));
     }
    }else{setPhase('unknown');memory.phase='unknown';setError('Chưa xác nhận được kết quả lưu. Hãy kiểm tra bản đã lưu; hệ thống không tự gửi lại yêu cầu.');}
@@ -60,18 +61,18 @@ export function GroupedRoundForm({client,semester,initial,memory,onSaved,onCance
   }catch(e){if(alive.current&&!controller.signal.aborted&&!denied(e))setError(errorMessage(e));}finally{end();}
  }
  function adopt(keep:boolean){if(!latest||latest.round.status!=='draft'||latest.round.inputModel==='LEGACY'&&!latest.round.upgradeable)return;setBase(latest);if(!keep){setGroups(latest.round.inputModel==='GROUPED'?latest.round.scope.groups:[]);setConfiguration(choices(latest));}setLatest(null);setPhase('editing');setCatalog(null);setStale(false);setRefresh(n=>n+1);setError('');}
- return <section className={styles.formArea} aria-label={initial?'Sửa đợt xét':'Tạo đợt xét'}><h2 ref={heading} tabIndex={-1}>{initial?'Sửa phạm vi và cấu hình':'Tạo đợt xét'}</h2>
-  <p>Học kỳ {semester.code} · {semester.name}. Lưu đợt chưa lấy dữ liệu sinh viên, điểm hoặc học phí.</p>
+ return <section className={styles.formArea} aria-label={initial?'Sửa đợt xét':'Tạo đợt xét'}><div className={styles.formHeader}><h2 ref={heading} tabIndex={-1}>{initial?'Sửa phạm vi và cấu hình':'Tạo đợt xét'}</h2><Button variant="secondary" disabled={busy} onClick={onCancel}><span aria-hidden="true">← </span>{initial?'Quay lại chi tiết':'Quay lại danh sách'}</Button></div>
+  <p>{semesterLabel(semester)}. Lưu đợt chưa lấy dữ liệu sinh viên, điểm hoặc học phí.</p>
   {base?.round.inputModel==='LEGACY'&&<p>Đợt dùng phạm vi cũ. Chọn lại đầy đủ nhóm; hệ thống giữ lịch sử trước khi chuyển sang phạm vi mới.</p>}
   <form className={styles.form} aria-label={initial?'Sửa đợt xét KKHT':'Tạo đợt xét KKHT'} onSubmit={submit}>
    <GroupScopePicker client={client} semesterId={semester.id} roundId={base?.round.id} value={groups} onChange={g=>{setGroups(g);memory.groups=g;}} onCatalog={c=>{setCatalog(c);if(c)setStale(false);}} onForbidden={onForbidden} disabled={busy||locked||phase!=='editing'} refresh={refresh}/>
    <RuleConfiguration client={client} value={configuration} onChange={c=>{setConfiguration(c);memory.configuration=c;}} onRule={setRule} onForbidden={onForbidden} disabled={busy||locked||phase!=='editing'} refresh={refresh}/>
    {error&&<Alert>{error}</Alert>}
-   {(phase==='unknown'||phase==='conflict')&&<div className={styles.recovery}><Button disabled={busy} onClick={()=>void readSaved()}>{base?'Đọc bản mới để đối chiếu':'Kiểm tra kết quả tạo đợt'}</Button>
+   {(phase==='unknown'||phase==='conflict')&&<div className={styles.recovery}><Button disabled={busy} onClick={()=>void readSaved()}>{base?'Tải bản mới để đối chiếu':'Kiểm tra kết quả tạo đợt'}</Button>
     {!base&&phase==='unknown'&&<Button variant="secondary" disabled={busy||!intent.current||!retryAllowed} onClick={()=>void send(intent.current)}>Gửi lại cùng yêu cầu</Button>}
-    {latest&&<><p>Bản đang lưu: {latest.round.name} · {latest.round.status==='draft'?'Nháp':latest.round.status}.</p>{latest.round.inputModel==='GROUPED'&&<GroupSummary groups={latest.round.scope.groups}/>}<AppliedConfiguration client={client} round={{...latest.round,inputRevision:latest.round.inputModel==='GROUPED'?latest.round.inputRevision:0}} onForbidden={onForbidden}/><p>Lựa chọn của bạn: {groups.length} nhóm; tốt nghiệp {configuration.applyGraduationEligibility===null?'chưa chọn':configuration.applyGraduationEligibility?'Bật':'Tắt'}; loại CTĐT {configuration.programTypeFilter??'chưa chọn'}.</p><Button variant="secondary" disabled={busy} onClick={()=>void onSaved(latest).catch(e=>setError(errorMessage(e)))}>Mở bản đang lưu</Button>{latest.round.status==='draft'&&(latest.round.inputModel==='GROUPED'||latest.round.upgradeable)&&<><Button disabled={busy} onClick={()=>adopt(true)}>Giữ lựa chọn và dùng bản mới</Button><Button variant="secondary" disabled={busy} onClick={()=>adopt(false)}>Dùng phạm vi và cấu hình đang lưu</Button></>}</>}
+    {latest&&<><p>Bản đang lưu: {latest.round.name} · {latest.round.status==='draft'?'Nháp':latest.round.status}.</p>{latest.round.inputModel==='GROUPED'&&<GroupSummary groups={latest.round.scope.groups}/>}<AppliedConfiguration client={client} round={{...latest.round,inputRevision:latest.round.inputModel==='GROUPED'?latest.round.inputRevision:0}} onForbidden={onForbidden}/><p>Lựa chọn của bạn: {groups.length} nhóm; tốt nghiệp {configuration.applyGraduationEligibility===null?'chưa chọn':configuration.applyGraduationEligibility?'Áp dụng':'Không áp dụng'}; loại CTĐT {configuration.programTypeFilter??'chưa chọn'}.</p><Button variant="secondary" disabled={busy} onClick={()=>void onSaved(latest).catch(e=>setError(errorMessage(e)))}>Mở bản đang lưu</Button>{latest.round.status==='draft'&&(latest.round.inputModel==='GROUPED'||latest.round.upgradeable)&&<><Button disabled={busy} onClick={()=>adopt(true)}>Giữ lựa chọn và dùng bản mới</Button><Button variant="secondary" disabled={busy} onClick={()=>adopt(false)}>Dùng phạm vi và cấu hình đang lưu</Button></>}</>}
    </div>}
-   <div className={styles.actions}>{phase==='editing'&&<Button type="submit" disabled={busy||locked||stale||!semester.selectable||!groupSelectionReady(catalog,groups)||!configurationReady(configuration,rule)}>{busy?'Đang lưu…':initial?'Lưu phạm vi và cấu hình':'Tạo đợt xét'}</Button>}{phase==='saved'&&<Button disabled={busy} onClick={()=>void readSaved()}>Đọc lại kết quả</Button>}<Button variant="secondary" disabled={busy} onClick={onCancel}>{initial?'Quay lại chi tiết':'Quay lại danh sách'}</Button></div>
+   <div className={styles.actions}>{phase==='editing'&&<Button type="submit" disabled={busy||locked||stale||!semester.selectable||!groupSelectionReady(catalog,groups)||!configurationReady(configuration,rule)}>{busy?'Đang lưu…':initial?'Lưu phạm vi và cấu hình':'Tạo đợt xét'}</Button>}{phase==='saved'&&<Button disabled={busy} onClick={()=>void readSaved()}>Tải lại kết quả</Button>}</div>
   </form>
  </section>;
 }

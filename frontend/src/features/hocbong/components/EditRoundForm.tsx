@@ -33,15 +33,15 @@ export function EditRoundForm({client,initial,onCancel,onSaved,onForbidden}:Prop
    if(!alive.current)return;setSaved(written);setPhase('saved');await onSaved(written,false);
   }catch(e){
    if(!alive.current||denied(e))return;
-   if(written){setError('Phạm vi và cấu hình đã lưu. Hãy đọc lại kết quả để tải đầy đủ dữ liệu; không cần gửi lại lệnh lưu.');return;}
+   if(written){setError('Phạm vi và cấu hình đã lưu. Hãy tải lại kết quả để tải đầy đủ dữ liệu; không cần gửi lại lệnh lưu.');return;}
    if(e instanceof ApiError&&e.status<500){
-    if(['VERSION_CONFLICT','PRECONDITION_REQUIRED'].includes(e.code)){setPhase('conflict');setLatest(null);setError('Đợt đã thay đổi. Lựa chọn của bạn được giữ; hãy đọc bản mới để đối chiếu trước khi lưu.');}
-    else if(e.code==='ROUND_NOT_EDITABLE'){setLocked(true);setPhase('conflict');setError('Đợt không còn cho phép sửa đầu vào. Hãy đọc bản mới để kiểm tra trạng thái.');}
-    else if(e.code==='ROUND_INPUT_IN_PROGRESS'){setPhase('conflict');setLatest(null);setError('Đợt đang chạy xét. Chờ chạy xong rồi đọc bản mới để đối chiếu trước khi lưu.');}
-    else if(['SCOPE_SOURCE_CHANGED','SCOPE_GROUP_UNAVAILABLE','SCOPE_EMPTY'].includes(e.code)){setStale(true);setError('Danh mục nhóm đã thay đổi. Lựa chọn vẫn được giữ; hãy đọc lại danh mục và đối chiếu trước khi lưu.');}
-    else if(e.code==='RULE_OPTIONS_INVALID')setError('Phiên quy tắc không có điều kiện tương ứng. Hãy chọn Tắt tốt nghiệp hoặc Không lọc cho điều kiện đã bị bỏ.');
+    if(['VERSION_CONFLICT','PRECONDITION_REQUIRED'].includes(e.code)){setPhase('conflict');setLatest(null);setError('Đợt đã thay đổi. Lựa chọn của bạn được giữ; hãy tải bản mới để đối chiếu trước khi lưu.');}
+    else if(e.code==='ROUND_NOT_EDITABLE'){setLocked(true);setPhase('conflict');setError('Đợt không còn cho phép sửa đầu vào. Hãy tải bản mới để kiểm tra trạng thái.');}
+    else if(e.code==='ROUND_INPUT_IN_PROGRESS'){setPhase('conflict');setLatest(null);setError('Đợt đang chạy xét. Chờ chạy xong rồi tải bản mới để đối chiếu trước khi lưu.');}
+    else if(['SCOPE_SOURCE_CHANGED','SCOPE_GROUP_UNAVAILABLE','SCOPE_EMPTY'].includes(e.code)){setStale(true);setError('Danh mục nhóm đã thay đổi. Lựa chọn vẫn được giữ; hãy tải lại danh mục và đối chiếu trước khi lưu.');}
+    else if(e.code==='RULE_OPTIONS_INVALID')setError('Phiên quy tắc không có điều kiện tương ứng. Hãy chọn Không áp dụng điều kiện tốt nghiệp hoặc Không lọc cho điều kiện đã bị bỏ.');
     else setError(errorMessage(e));
-   }else{setPhase('unknown');setLatest(null);setError('Chưa xác nhận được kết quả lưu. Đọc bản mới để đối chiếu; hệ thống không tự gửi lại lệnh lưu.');}
+   }else{setPhase('unknown');setLatest(null);setError('Chưa xác nhận được kết quả lưu. Tải bản mới để đối chiếu; hệ thống không tự gửi lại lệnh lưu.');}
   }finally{end();}
  }
  async function readLatest(){
@@ -66,8 +66,8 @@ export function EditRoundForm({client,initial,onCancel,onSaved,onForbidden}:Prop
    <RuleConfiguration client={client} value={configuration} onChange={setConfiguration} onRule={setRule} onForbidden={onForbidden} refresh={refresh} disabled={busy||locked||phase!=='editing'}/></>}
    {error&&<Alert>{error}</Alert>}
    {(phase==='conflict'||phase==='unknown')&&<div className={styles.recovery}>
-    <Button disabled={busy} onClick={()=>void readLatest()}>Đọc bản mới để đối chiếu</Button>
-    {latest&&<><ScopeSummary scope={latest.scope}/><AppliedConfiguration client={client} round={latest.round} onForbidden={onForbidden}/><p>Lựa chọn của bạn: {selection?.mode==='all'?'Toàn bộ CTĐT':`${selection?.groups.length??0} CTĐT`}; tốt nghiệp {configuration.applyGraduationEligibility===null?'chưa chọn':configuration.applyGraduationEligibility?'Bật':'Tắt'}; loại CTĐT {configuration.programTypeFilter??'chưa chọn'}.</p>
+    <Button disabled={busy} onClick={()=>void readLatest()}>Tải bản mới để đối chiếu</Button>
+    {latest&&<><ScopeSummary scope={latest.scope}/><AppliedConfiguration client={client} round={latest.round} onForbidden={onForbidden}/><p>Lựa chọn của bạn: {selection?.mode==='all'?'Toàn bộ CTĐT':`${selection?.groups.length??0} CTĐT`}; tốt nghiệp {configuration.applyGraduationEligibility===null?'chưa chọn':configuration.applyGraduationEligibility?'Áp dụng':'Không áp dụng'}; loại CTĐT {configuration.programTypeFilter??'chưa chọn'}.</p>
      <Button variant="secondary" disabled={busy} onClick={()=>void confirm(latest)}>Mở bản đang lưu</Button>
      {latest.round.status==='draft'&&!locked&&<>
       <Button disabled={busy} onClick={()=>adopt(false)}>Giữ lựa chọn và dùng bản mới</Button>
@@ -77,7 +77,7 @@ export function EditRoundForm({client,initial,onCancel,onSaved,onForbidden}:Prop
    </div>}
    <div className={styles.actions}>
     {phase==='editing'&&armed&&<Button type="submit" disabled={busy||locked||stale||!scopeReady(catalog,selection)||!configurationReady(configuration,rule)}>Lưu phạm vi và cấu hình</Button>}
-    {phase==='saved'&&saved&&<Button disabled={busy} onClick={()=>void confirm(saved)}>Đọc lại kết quả</Button>}
+    {phase==='saved'&&saved&&<Button disabled={busy} onClick={()=>void confirm(saved)}>Tải lại kết quả</Button>}
     <Button variant="secondary" disabled={busy} onClick={onCancel}>Quay lại chi tiết</Button>
    </div>
   </form>

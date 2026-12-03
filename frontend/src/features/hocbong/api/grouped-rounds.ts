@@ -47,7 +47,7 @@ export async function loadGroupCatalog(client:AuthClient,semesterId:string,round
   const catalogRevision=b?.catalogRevision;
   if(!b||b.formatVersion!==5||!revision(catalogRevision)||!page(b,p,100,choice))throw invalid();
   if(rev===undefined){rev=catalogRevision;total=b.totalElements;}
-  if(rev!==catalogRevision||total!==b.totalElements)throw new Error('Danh mục nhóm đã thay đổi. Hãy đọc lại danh mục.');
+  if(rev!==catalogRevision||total!==b.totalElements)throw new Error('Danh mục nhóm đã thay đổi. Hãy tải lại danh mục.');
   for(const c of b.items){const key=groupKey(c.group);if(seen.has(key))throw invalid();seen.add(key);items.push(c);}
   if(items.length===total)return{catalogRevision:rev!,items};
  }

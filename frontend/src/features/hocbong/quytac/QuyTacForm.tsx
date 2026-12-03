@@ -39,10 +39,10 @@ export function QuyTacForm({client,mode,initial,onCancel,onSaved,onForbidden}:Pr
    written.current=view;if(!alive.current)return;setPhase('saved');await onSaved(view);
   }catch(e){
    if(!alive.current||denied(e))return;
-   if(written.current){setPhase('saved');setError('Phiên đã được ghi. Đọc lại kết quả để cập nhật chi tiết và danh sách; không gửi lại lệnh lưu.');}
+   if(written.current){setPhase('saved');setError('Phiên đã được ghi. Tải lại kết quả để cập nhật chi tiết và danh sách; không gửi lại lệnh lưu.');}
    else if(e instanceof ApiError&&e.status<500){
     if(['VERSION_CONFLICT','PRECONDITION_REQUIRED','RULE_VERSION_IN_USE','RULE_HAS_DESCENDANTS'].includes(e.code)){
-     setPhase('conflict');setLatest(null);setError('Phiên đã thay đổi hoặc bị khóa. Dữ liệu nhập được giữ; đọc bản mới để đối chiếu trước khi tiếp tục.');
+     setPhase('conflict');setLatest(null);setError('Phiên đã thay đổi hoặc bị khóa. Dữ liệu nhập được giữ; tải bản mới để đối chiếu trước khi tiếp tục.');
     }else{
      const messages:Record<string,string>={RULE_INHERITANCE_INVALID:'Phiên mới chỉ được sửa hoặc bỏ điều kiện có ở phiên cha.',RULE_ROOT_ALREADY_EXISTS:'Bộ quy tắc ban đầu đã được tạo. Đối chiếu danh mục rồi tạo phiên kế thừa.',LEGACY_RULE_REVIEW_REQUIRED:'Quy tắc lịch sử chỉ được đọc, không thể dùng làm phiên cha.'};
      setError(messages[e.code]??(e.code==='VALIDATION_ERROR'?'Dữ liệu chưa hợp lệ. Kiểm tra căn cứ, ngày hiệu lực và các ngưỡng rồi sửa lại.':errorMessage(e)));
@@ -70,7 +70,7 @@ export function QuyTacForm({client,mode,initial,onCancel,onSaved,onForbidden}:Pr
  const fieldError=(path:string)=>linkedError&&invalid(path)?<span id={errorId} role="alert" className={styles.fieldError}>{error}</span>:null;
  const described=(path:string)=>linkedError&&invalid(path)?errorId:undefined;
  return <section className={styles.panel} aria-label="Soạn phiên quy tắc">
-  <h2 ref={heading} tabIndex={-1}>{editing?'Sửa phiên '+original?.version:bootstrap?'Chuẩn bị bộ quy tắc 1414':'Tạo phiên kế thừa'}</h2>
+  <div className={styles.formHeader}><h2 ref={heading} tabIndex={-1}>{editing?'Sửa phiên '+original?.version:bootstrap?'Chuẩn bị bộ quy tắc 1414':'Tạo phiên kế thừa'}</h2><Button variant="secondary" disabled={busy} onClick={onCancel}><span aria-hidden="true">← </span>Quay lại chi tiết</Button></div>
   {original&&<p className={styles.muted}>{editing?'Phiên đang sửa':'Kế thừa'}: {original.decisionNumber} · Phiên {original.version}</p>}
   {bootstrap&&<p>Bộ ban đầu giữ các điều kiện và ngưỡng 1414 đã chốt. Nhập căn cứ và ngày hiệu lực để tạo.</p>}
   <form ref={form} onSubmit={submit} noValidate>
@@ -84,10 +84,10 @@ export function QuyTacForm({client,mode,initial,onCancel,onSaved,onForbidden}:Pr
     <fieldset disabled={fixed} className={styles.fields}><legend>Điều kiện kế thừa</legend>
      {!bootstrap&&<p className={styles.muted}>Bỏ chọn để bỏ điều kiện. Chỉ sửa các điều kiện có trong phiên gốc; ngưỡng A/B/C bên dưới vẫn được giữ.</p>}
      {draft.conditions.length===0&&<p>Phiên gốc không còn điều kiện kiểm tra đầu vào để kế thừa.</p>}
-     {draft.conditions.map((c,index)=><div key={c.type} className={styles.condition}>
+     <div className={styles.conditions}>{draft.conditions.map((c,index)=><div key={c.type} className={`${styles.condition} ${'minimum' in base.conditions[index]?styles.thresholdCondition:styles.toggleCondition}`}>
       <label className={styles.check}><input type="checkbox" checked={c.enabled} onChange={e=>setDraft({...draft,conditions:draft.conditions.map((v,i)=>i===index?{...v,enabled:e.target.checked}:v)})}/>{conditionLabels[c.type]}</label>
-      {'minimum' in base.conditions[index]&&<label>Ngưỡng {conditionLabels[c.type].toLocaleLowerCase('vi')}<input aria-label={'Ngưỡng '+conditionLabels[c.type].toLocaleLowerCase('vi')} disabled={!c.enabled} inputMode={c.type==='CONDUCT_SCORE_MIN'?'numeric':'decimal'} value={c.minimum} aria-invalid={invalid('conditions.'+c.type)} aria-describedby={described('conditions.'+c.type)} onChange={e=>setDraft({...draft,conditions:draft.conditions.map((v,i)=>i===index?{...v,minimum:e.target.value}:v)})}/>{fieldError('conditions.'+c.type)}</label>}
-     </div>)}
+      {'minimum' in base.conditions[index]&&<div><input aria-label={'Ngưỡng '+conditionLabels[c.type].toLocaleLowerCase('vi')} disabled={!c.enabled} inputMode={c.type==='CONDUCT_SCORE_MIN'?'numeric':'decimal'} value={c.minimum} aria-invalid={invalid('conditions.'+c.type)} aria-describedby={described('conditions.'+c.type)} onChange={e=>setDraft({...draft,conditions:draft.conditions.map((v,i)=>i===index?{...v,minimum:e.target.value}:v)})}/>{fieldError('conditions.'+c.type)}</div>}
+     </div>)}</div>
     </fieldset>
     <fieldset disabled={fixed} className={styles.fields}><legend>Ngưỡng học bổng A / B / C</legend>
      <div className={styles.levelGrid}>{(['A','B','C'] as const).map(name=><section key={name} className={styles.level} aria-label={'Ngưỡng mức '+name}><h3>Mức {name}</h3>
@@ -98,7 +98,7 @@ export function QuyTacForm({client,mode,initial,onCancel,onSaved,onForbidden}:Pr
    </fieldset>
    {error&&!linkedError&&<p role="alert" className={styles.error}>{error}</p>}
    {(phase==='conflict'||phase==='unknown')&&<section className={styles.recovery} aria-label="Đối chiếu kết quả">
-    <Button variant="secondary" disabled={busy} onClick={()=>void compare()}>{editing?'Đọc bản mới để đối chiếu':'Đối chiếu danh mục trước khi tạo lại'}</Button>
+    <Button variant="secondary" disabled={busy} onClick={()=>void compare()}>{editing?'Tải bản mới để đối chiếu':'Đối chiếu danh mục trước khi tạo lại'}</Button>
     {latest&&<><RuleSummary rule={latest.rule}/>
      <Button variant="secondary" disabled={busy} onClick={()=>void confirm(latest)}>Mở bản đang lưu</Button>
      {latest.rule.formatVersion===2&&latest.rule.editable&&<Button disabled={busy} onClick={()=>{setTag(latest.etag);setLatest(null);setPhase('editing');setError('');}}>Giữ dữ liệu nhập và dùng bản mới</Button>}
@@ -107,8 +107,8 @@ export function QuyTacForm({client,mode,initial,onCancel,onSaved,onForbidden}:Pr
    </section>}
    <div className={styles.actions}>
     {phase==='editing'&&<Button type="submit" disabled={busy}>{busy?'Đang lưu…':editing?'Lưu thay đổi':bootstrap?'Tạo bộ quy tắc 1414':'Tạo phiên mới'}</Button>}
-    {phase==='saved'&&<Button disabled={busy} onClick={()=>void confirm()}>Đọc lại kết quả đã lưu</Button>}
-    <Button variant="secondary" disabled={busy} onClick={onCancel}>Quay lại chi tiết</Button>
+    {phase==='saved'&&<Button disabled={busy} onClick={()=>void confirm()}>Tải lại kết quả đã lưu</Button>}
+
    </div>
   </form>
  </section>;

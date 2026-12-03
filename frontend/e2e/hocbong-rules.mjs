@@ -62,7 +62,7 @@ export const cases={
   await t.inherit();await t.page.getByLabel('Điều kiện tốt nghiệp',{exact:true}).uncheck();
   await t.page.getByLabel('Hệ số học phí mức A',{exact:true}).fill('1,6');
   await t.page.getByRole('button',{name:'Tạo phiên mới',exact:true}).click();
-  await expect(t.page.getByRole('status').filter({hasText:'Đã đọc lại phiên'})).toContainText('Đã đọc lại phiên 4');
+  await expect(t.page.getByRole('status').filter({hasText:'Đã tải lại phiên'})).toContainText('Đã tải lại phiên 4');
   await expect(t.page.getByRole('button',{name:/SYN quyết định kế thừa · Phiên 4/})).toBeVisible();
   assert.equal(t.state.posts.length,1);assert.equal(t.state.posts[0].parentVersionId,'2');assert(!t.state.posts[0].conditions.some(c=>c.type==='GRADUATION_ELIGIBLE'));assert.equal(t.state.posts[0].levels.A.tuitionMultiplier,'1.6000');
  },
@@ -70,7 +70,7 @@ export const cases={
   await t.open('3');await t.page.getByRole('button',{name:'Sửa phiên',exact:true}).click();
   await expect(t.page.getByLabel('Số quyết định',{exact:true})).not.toBeEditable();
   await t.page.getByLabel('Căn cứ / nội dung quyết định',{exact:true}).fill('SYN đã sửa');
-  await t.page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await expect(t.page.getByRole('status').filter({hasText:'Đã đọc lại phiên'})).toContainText('Đã đọc lại phiên 3');
+  await t.page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await expect(t.page.getByRole('status').filter({hasText:'Đã tải lại phiên'})).toContainText('Đã tải lại phiên 3');
   await expect(t.page.getByText('SYN đã sửa',{exact:true})).toBeVisible();assert.equal(t.state.puts[0].tag,'"r3"');assert.equal(t.state.puts[0].c.parentVersionId,'2');
  },
  'validation-mobile':async t=>{
@@ -78,7 +78,7 @@ export const cases={
   await t.page.getByLabel('Điểm HB mức A',{exact:true}).fill('6');await t.page.getByRole('button',{name:'Tạo phiên mới',exact:true}).click();
   await expect(t.page.getByRole('alert')).toContainText('Ngưỡng điểm A > B > C');
   assert.equal(t.state.posts.length,0);await t.page.getByLabel('Điểm HB mức A',{exact:true}).fill('9');
-  await t.page.getByRole('button',{name:'Tạo phiên mới',exact:true}).click();await expect(t.page.getByRole('status').filter({hasText:'Đã đọc lại phiên'})).toContainText('Đã đọc lại phiên 4');
+  await t.page.getByRole('button',{name:'Tạo phiên mới',exact:true}).click();await expect(t.page.getByRole('status').filter({hasText:'Đã tải lại phiên'})).toContainText('Đã tải lại phiên 4');
   assert.equal(await t.page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  },
  'unknown-post-no-duplicate':async t=>{
@@ -87,19 +87,19 @@ export const cases={
   await expect(t.page.getByRole('button',{name:'Tạo phiên mới',exact:true})).toHaveCount(0);
   await t.page.getByRole('button',{name:'Đối chiếu danh mục trước khi tạo lại',exact:true}).click();
   await t.page.getByRole('button',{name:'Mở SYN quyết định kế thừa · Phiên 4',exact:true}).click();
-  await expect(t.page.getByRole('status').filter({hasText:'Đã đọc lại phiên'})).toContainText('Đã đọc lại phiên 4');assert.equal(t.state.posts.length,1);
+  await expect(t.page.getByRole('status').filter({hasText:'Đã tải lại phiên'})).toContainText('Đã tải lại phiên 4');assert.equal(t.state.posts.length,1);
  },
  'stale-tag-explicit-adoption':async t=>{
   t.state.rejectPut='VERSION_CONFLICT';await t.open('3');await t.page.getByRole('button',{name:'Sửa phiên',exact:true}).click();
   await t.page.getByLabel('Căn cứ / nội dung quyết định',{exact:true}).fill('SYN giữ dữ liệu');
-  await t.page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await t.page.getByRole('button',{name:'Đọc bản mới để đối chiếu',exact:true}).click();
+  await t.page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await t.page.getByRole('button',{name:'Tải bản mới để đối chiếu',exact:true}).click();
   await t.page.getByRole('button',{name:'Giữ dữ liệu nhập và dùng bản mới',exact:true}).click();
   await expect(t.page.getByLabel('Căn cứ / nội dung quyết định',{exact:true})).toHaveValue('SYN giữ dữ liệu');
-  await t.page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await expect(t.page.getByRole('status').filter({hasText:'Đã đọc lại phiên'})).toContainText('Đã đọc lại phiên 3');assert.equal(t.state.puts[1].tag,'"changed"');
+  await t.page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await expect(t.page.getByRole('status').filter({hasText:'Đã tải lại phiên'})).toContainText('Đã tải lại phiên 3');assert.equal(t.state.puts[1].tag,'"changed"');
  },
  'parent-lock-after-open':async t=>{
   t.state.rejectPut='RULE_HAS_DESCENDANTS';await t.open('3');await t.page.getByRole('button',{name:'Sửa phiên',exact:true}).click();
-  await t.page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await t.page.getByRole('button',{name:'Đọc bản mới để đối chiếu',exact:true}).click();
+  await t.page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();await t.page.getByRole('button',{name:'Tải bản mới để đối chiếu',exact:true}).click();
   await expect(t.page.getByRole('button',{name:'Giữ dữ liệu nhập và dùng bản mới',exact:true})).toHaveCount(0);
   await t.page.getByRole('button',{name:'Mở bản đang lưu',exact:true}).click();await expect(t.page.getByRole('button',{name:'Sửa phiên',exact:true})).toHaveCount(0);
   await expect(t.page.getByText(/Phiên đã có phiên con nên/)).toBeVisible();assert.equal(t.state.puts.length,1);
@@ -114,11 +114,11 @@ export const cases={
   t.state.rows=[];await t.open();await t.page.getByRole('button',{name:'Chuẩn bị bộ quy tắc 1414',exact:true}).click();
   await expect(t.page.getByLabel('Số quyết định',{exact:true})).toHaveValue('1414/QĐ-ĐHBK');await expect(t.page.getByLabel('Điểm HB mức A',{exact:true})).toBeDisabled();
   await t.page.getByLabel('Căn cứ / nội dung quyết định',{exact:true}).fill('SYN bootstrap');await t.page.getByLabel('Hiệu lực từ',{exact:true}).fill('2026-01-01');
-  await t.page.getByRole('button',{name:'Tạo bộ quy tắc 1414',exact:true}).click();await expect(t.page.getByRole('status').filter({hasText:'Đã đọc lại phiên'})).toContainText('Đã đọc lại phiên 1');assert.equal(t.state.posts[0].parentVersionId,null);
+  await t.page.getByRole('button',{name:'Tạo bộ quy tắc 1414',exact:true}).click();await expect(t.page.getByRole('status').filter({hasText:'Đã tải lại phiên'})).toContainText('Đã tải lại phiên 1');assert.equal(t.state.posts[0].parentVersionId,null);
  },
  'list-error-retry':async t=>{
   t.state.listError=true;await t.open();await expect(t.page.getByRole('alert')).toBeVisible();await expect(t.page.getByText('Chưa có phiên trong danh mục này.',{exact:true})).toHaveCount(0);
-  t.state.listError=false;await t.page.getByRole('button',{name:'Đọc lại danh mục',exact:true}).click();await expect(t.page.getByRole('button',{name:/SYN Quyết định mới · Phiên 3/})).toBeVisible();
+  t.state.listError=false;await t.page.getByRole('button',{name:'Làm mới danh mục',exact:true}).click();await expect(t.page.getByRole('button',{name:/SYN Quyết định mới · Phiên 3/})).toBeVisible();
  },
  'student-denied':async t=>{
   t.state.student=true;await t.page.goto(origin+route);await expect(t.page.getByRole('button',{name:'Tạo phiên kế thừa',exact:true})).toHaveCount(0);

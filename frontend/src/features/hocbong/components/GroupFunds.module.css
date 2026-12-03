@@ -1,4 +1,4 @@
-.funds{display:grid;gap:var(--space-4);min-width:0;border-top:1px solid var(--color-border);padding-top:var(--space-6)}
+.funds{display:grid;gap:var(--space-4);min-width:0;border-top:0;padding-top:0}
 .funds h3,.funds h4,.funds p{margin:0}
 .intro{max-width:80ch;color:var(--color-text-muted)}
 .groups{display:grid;gap:var(--space-4);margin:0;padding:0;list-style:none}

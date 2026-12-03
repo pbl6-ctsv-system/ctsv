@@ -25,14 +25,14 @@ export function GroupScopePicker({client,semesterId,roundId,value,onChange,onCat
  const missing=value.filter(g=>!items.some(c=>c.selectable&&groupKey(c.group)===groupKey(g)));
  function add(){if(!selected?.selectable||value.some(g=>groupKey(g)===groupKey(selected.group)))return;onChange([...value,{cohortId:selected.group.cohortId,internalMajorId:selected.group.internalMajorId}]);setMajor('');}
  return <fieldset className={styles.picker} disabled={disabled}><legend>Phạm vi theo nhóm</legend>
-  <p>Mỗi nhóm gồm một Khóa và một Ngành nội bộ. Tất cả CTĐT trong nhóm dùng chung quỹ và xếp hạng.</p>
+  <p>Mỗi nhóm gồm một Khóa và một Ngành. Tất cả CTĐT trong nhóm dùng chung quỹ và xếp hạng.</p>
   {loading&&<p role="status">Đang tải danh mục nhóm…</p>}{error&&<Alert>{error}</Alert>}
-  <div><Button variant="secondary" disabled={disabled||loading} onClick={()=>setReload(n=>n+1)}>Đọc lại danh mục nhóm</Button></div>
+  <div><Button variant="secondary" disabled={disabled||loading} onClick={()=>setReload(n=>n+1)}>Làm mới danh mục nhóm</Button></div>
   {!loading&&!error&&items.length===0&&<p>Chưa có nhóm cho học kỳ này. Cần kiểm tra danh mục Khóa, Ngành và CTĐT trước khi tạo đợt.</p>}
   <div className={styles.controls}>
    <label>Khóa<select aria-label="Khóa" value={cohort} disabled={loading||!catalog} onChange={e=>{setCohort(e.target.value);setFaculty('');setMajor('');}}><option value="">Chọn Khóa</option>{cohorts.map(g=><option key={g.cohortId} value={g.cohortId}>{g.cohortCode??'Khóa chưa có mã'}{g.admissionYear?` · ${g.admissionYear}`:''}</option>)}</select></label>
    <label>Khoa<select aria-label="Khoa" value={faculty} disabled={loading||!cohort||!catalog} onChange={e=>{setFaculty(e.target.value);setMajor('');}}><option value="">Chọn Khoa</option>{faculties.map(g=><option key={g.facultyId} value={g.facultyId!}>{g.facultyCode} · {g.facultyName??'Chưa có tên'}</option>)}</select></label>
-   <label>Ngành nội bộ<select aria-label="Ngành nội bộ" value={major} disabled={loading||!faculty||!catalog} onChange={e=>setMajor(e.target.value)}><option value="">Chọn Ngành nội bộ</option>{majors.map(c=><option key={groupKey(c.group)} value={c.group.internalMajorId}>{c.group.internalMajorCode} · {c.group.internalMajorName??'Chưa có tên'}{!c.selectable?' · Không khả dụng':''}{value.some(g=>groupKey(g)===groupKey(c.group))?' · Đã thêm':''}</option>)}</select></label>
+   <label>Ngành<select aria-label="Ngành" value={major} disabled={loading||!faculty||!catalog} onChange={e=>setMajor(e.target.value)}><option value="">Chọn Ngành</option>{majors.map(c=><option key={groupKey(c.group)} value={c.group.internalMajorId}>{c.group.internalMajorCode} · {c.group.internalMajorName??'Chưa có tên'}{!c.selectable?' · Không khả dụng':''}{value.some(g=>groupKey(g)===groupKey(c.group))?' · Đã thêm':''}</option>)}</select></label>
   </div>
   {cohort&&!loading&&cohortItems.some(c=>c.group.facultyId===null)&&<p>Một số Ngành chưa có liên kết Khoa nên chưa thể chọn. Cần bổ sung danh mục nguồn.</p>}
   {selected&&<><GroupSummary groups={[selected.group]}/>{!selected.selectable&&<p role="status">{unavailable(selected.unavailableReason)}</p>}</>}

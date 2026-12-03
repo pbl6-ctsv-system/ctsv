@@ -4,11 +4,13 @@ import {Icon} from '../../shared/ui/Icon';
 import styles from './Navbar.module.css';
 type Section=ReturnType<typeof navigationSections>[number];
 const symbols={home:'home',mghp:'book',shcn:'users',scholarships:'book',foundation:'grid',admin:'shield',notifications:'bell',drl:'check'} as const;
+// These menus open only on request, including after login, reload and permission rechecks.
+const manualSections=new Set(['mghp','scholarships']);
 export function Navbar({sections,path,onNavigate}:{sections:Section[];path:string;onNavigate:(path:string)=>void}){
- const [opened,setOpened]=useState<Set<string>>(()=>new Set(sections.filter(s=>s.kind==='dropdown'&&(s.id==='mghp'||s.id==='admin'||s.groups.some(g=>g.items.some(e=>e.path===path)))).map(s=>s.id)));
+ const [opened,setOpened]=useState<Set<string>>(()=>new Set(sections.filter(s=>s.kind==='dropdown'&&!manualSections.has(s.id)&&(s.id==='admin'||s.groups.some(g=>g.items.some(e=>e.path===path)))).map(s=>s.id)));
  const initialized=useRef(false);
- useEffect(()=>{if(!initialized.current&&sections.some(s=>s.kind==='dropdown')){initialized.current=true;setOpened(old=>new Set([...old,...sections.filter(s=>s.kind==='dropdown'&&(s.id==='mghp'||s.id==='admin')).map(s=>s.id)]));}},[sections]);
- useEffect(()=>{const active=sections.find(s=>s.kind==='dropdown'&&s.groups.some(g=>g.items.some(e=>e.path===path)));if(active)setOpened(old=>old.has(active.id)?old:new Set([...old,active.id]));},[path,sections]);
+ useEffect(()=>{if(!initialized.current&&sections.some(s=>s.kind==='dropdown')){initialized.current=true;setOpened(old=>new Set([...old,...sections.filter(s=>s.kind==='dropdown'&&s.id==='admin').map(s=>s.id)]));}},[sections]);
+ useEffect(()=>{const active=sections.find(s=>s.kind==='dropdown'&&!manualSections.has(s.id)&&s.groups.some(g=>g.items.some(e=>e.path===path)));if(active)setOpened(old=>old.has(active.id)?old:new Set([...old,active.id]));},[path,sections]);
  function follow(e:MouseEvent<HTMLAnchorElement>,next:string){if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();onNavigate(next);document.getElementById('ctsv-main')?.focus();}
  return <nav className={styles.nav} aria-label="Chức năng CTSV">{sections.map(section=>{
   const icon=<Icon name={symbols[section.id as keyof typeof symbols]??'file'}/>;

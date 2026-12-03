@@ -78,7 +78,7 @@ try{
   await page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Dữ liệu đã được người khác thay đổi');
   await expect(page.getByLabel('Tên đợt',{exact:true})).toHaveValue('Giữ nội dung của tôi');
-  await page.getByRole('button',{name:'Đọc bản mới',exact:true}).click();
+  await page.getByRole('button',{name:'Tải bản mới',exact:true}).click();
   await expect(page.getByText('Bản từ tab khác',{exact:true})).toBeVisible();
   await expect(page.getByLabel('Tên đợt',{exact:true})).toHaveValue('Giữ nội dung của tôi');
   assert.equal(state.puts.length,1);
@@ -101,7 +101,7 @@ try{
   state.tagMissing=true;await edit();await fill();
   await expect(page.getByRole('button',{name:'Lưu thay đổi',exact:true})).toBeDisabled();
   state.tagMissing=false;
-  await page.getByRole('button',{name:'Đọc bản mới',exact:true}).click();
+  await page.getByRole('button',{name:'Tải bản mới',exact:true}).click();
   await page.getByRole('button',{name:'Giữ nội dung nhập và dùng bản mới',exact:true}).click();
   assert.equal(state.puts.length,0);
   await expect(page.getByLabel('Tên đợt',{exact:true})).toHaveValue('Đợt đã sửa');
@@ -110,7 +110,7 @@ try{
   await edit();await fill();state.putStatus=409;state.putCode='ROUND_NOT_EDITABLE';
   await page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Đợt không còn ở trạng thái Nháp');
-  await page.getByRole('button',{name:'Đọc bản mới',exact:true}).click();
+  await page.getByRole('button',{name:'Tải bản mới',exact:true}).click();
   await expect(page.getByRole('button',{name:'Lưu thay đổi',exact:true})).toBeDisabled();
  });
  await check('HB-T023-B06-double-submit-readback-retry-only',async({page,state,edit,fill})=>{
@@ -120,7 +120,7 @@ try{
   assert.equal(state.puts.length,1);release();
   await expect(page.getByRole('alert')).toContainText('Thay đổi đã được lưu nhưng chưa tải lại đầy đủ');
   state.readbackStatus=200;
-  await page.getByRole('button',{name:'Đọc lại kết quả',exact:true}).click();
+  await page.getByRole('button',{name:'Tải lại kết quả',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Đợt đã sửa',exact:true})).toBeVisible();
   assert.equal(state.puts.length,1);
  });
@@ -163,7 +163,7 @@ try{
   await page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Chưa xác định được phiên dữ liệu');
   state.record.name='Bản hiện tại để thay';state.record.number=6;state.version++;
-  await page.getByRole('button',{name:'Đọc bản mới',exact:true}).click();
+  await page.getByRole('button',{name:'Tải bản mới',exact:true}).click();
   await expect(page.getByLabel('Tên đợt',{exact:true})).toHaveValue('Nội dung chưa lưu');
   await page.getByRole('button',{name:'Thay nội dung nhập bằng bản mới',exact:true}).click();
   await expect(page.getByLabel('Tên đợt',{exact:true})).toHaveValue('Bản hiện tại để thay');
@@ -180,7 +180,7 @@ try{
   await page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();
   await page.goBack();await expect(page.getByRole('heading',{name:'Danh sách đợt xét',exact:true})).toBeVisible();
   state.releasePut();await pending;
-  await page.getByRole('button',{name:'Đọc lại danh sách',exact:true}).click();
+  await page.getByRole('button',{name:'Làm mới danh sách',exact:true}).click();
   await expect(page.getByText('Đợt đã sửa',{exact:true})).toBeVisible();
   await expect(page).toHaveURL(origin+routePath+'?hocKyNguonId=21');
   await expect(page.getByText('Đã lưu thay đổi đợt xét.',{exact:true})).toHaveCount(0);
