@@ -27,10 +27,8 @@ public final class DotXetNhomHttp {
     private static void contract(HttpServletRequest request){var values=Collections.list(request.getHeaders(HttpHeaders.ACCEPT));if(values.size()!=1||!DotXetNhomDtos.MEDIA_TYPE.equals(values.getFirst()))throw HocBongFailure.invalid("Accept");}
     public ResponseEntity<?> list(HttpServletRequest request) {
         var value=access.executeConsistentRead(HocBongHttp.principal(request,auth),actor->{
-            contract(request);var q=HocBongHttp.getQuery(request,"semesterId","number","page","size");
-            String n=parameter(q,"number");Integer number=null;
-            if(n!=null){long id=HocBongRequestValidator.id("number",n);if(id>Integer.MAX_VALUE)throw HocBongFailure.invalid("number");number=(int)id;}
-            return service.danhSach(HocBongRequestValidator.id("semesterId",parameter(q,"semesterId")),number,HocBongRequestValidator.page(parameter(q,"page"),parameter(q,"size")));
+            contract(request);var q=HocBongHttp.getQuery(request,"semesterId","page","size");
+            return service.danhSach(HocBongRequestValidator.id("semesterId",parameter(q,"semesterId")),HocBongRequestValidator.page(parameter(q,"page"),parameter(q,"size")));
         });return response(HttpStatus.OK).body(value);
     }
     public ResponseEntity<?> detail(String id,HttpServletRequest request) {

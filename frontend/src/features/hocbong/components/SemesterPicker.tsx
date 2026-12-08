@@ -19,10 +19,10 @@ const reasons:Record<string,string>={
 };
 export const sourceReason=(source:Semester)=>reasons[source.unavailableReason??'']??'Học kỳ này chưa đủ điều kiện để tạo đợt.';
 type Props={client:AuthClient;value:Semester|null;onChange:(source:Semester|null)=>void;
- disabled:boolean;refresh:number;error?:string;onBusy:(busy:boolean)=>void;onForbidden:()=>void};
+ disabled:boolean;refresh:number;error?:string;compact?:boolean;onBusy:(busy:boolean)=>void;onForbidden:()=>void};
 type State={key:string;data:Page<Semester>|null;error:string};
 
-export function SemesterPicker({client,value,onChange,disabled,refresh,error,onBusy,onForbidden}:Props){
+export function SemesterPicker({client,value,onChange,disabled,refresh,error,compact=false,onBusy,onForbidden}:Props){
  const [input,setInput]=useState(''),[open,setOpen]=useState(false),[page,setPage]=useState(0),[revision,setRevision]=useState(0);
  const [activeId,setActiveId]=useState<string|null>(null);
  const inputRef=useRef<HTMLInputElement>(null),listRef=useRef<HTMLDivElement>(null);
@@ -73,9 +73,8 @@ export function SemesterPicker({client,value,onChange,disabled,refresh,error,onB
   const next=index<0?(event.key==='ArrowDown'?0:items.length-1):(index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;
   setActiveId(items[next].id);
  }
- return <fieldset className={styles.picker} disabled={disabled} aria-describedby={error?errorId:undefined}>
-  <legend>Học kỳ xét</legend>
-  <p>Chọn học kỳ dùng chung trong hệ thống.</p>
+ return <fieldset className={`${styles.picker} ${compact?styles.compactPicker:''}`} disabled={disabled} aria-label={compact?'Học kỳ xét':undefined} aria-describedby={error?errorId:undefined}>
+  {!compact&&<><legend>Học kỳ xét</legend><p>Chọn học kỳ dùng chung trong hệ thống.</p></>}
   <div className={combo.combobox} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget)){setOpen(false);setActiveId(null);}}}>
    <label htmlFor={id}>Tìm học kỳ</label>
    <div className={combo.control}>
@@ -102,9 +101,9 @@ export function SemesterPicker({client,value,onChange,disabled,refresh,error,onB
     </div>}
    </div>}
    </div>
-   <p id={hintId} className={styles.hint}>Gõ tên rồi chọn học kỳ trong danh sách.</p>
+   <p id={hintId} className={`${styles.hint} ${compact?styles.visuallyHidden:''}`}>Gõ tên rồi chọn học kỳ trong danh sách.</p>
    </div>
-  <p className={styles.selected} aria-live="polite">{value?`Học kỳ đã chọn: ${semesterLabel(value)}`:'Chưa chọn học kỳ.'}</p>
+  <p className={compact?styles.visuallyHidden:styles.selected} aria-live="polite">{value?`Học kỳ đã chọn: ${semesterLabel(value)}`:'Chưa chọn học kỳ.'}</p>
   {error&&<p id={errorId} className={styles.fieldError}>{error}</p>}
  </fieldset>;
 }

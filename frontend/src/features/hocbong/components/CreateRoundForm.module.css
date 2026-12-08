@@ -14,6 +14,8 @@
 .sourceRow .hint{margin-top:var(--space-2);margin-left:27px}
 .hint{font-size:13px;color:var(--color-text-muted)}
 .selected{padding:var(--space-3);background:var(--color-secondary-bg);border-radius:var(--radius-control);overflow-wrap:anywhere}
+.picker.compactPicker{padding:0;border:0;gap:0}
+.visuallyHidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .sourcePaging{justify-content:flex-end;font-size:13px}
 .information label{display:grid;gap:var(--space-2);font-size:14px;font-weight:600;min-width:0}
 .information input{box-sizing:border-box;width:100%}

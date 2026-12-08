@@ -81,7 +81,7 @@ class FoundationInputHsiSqlIT {
         long id=Long.parseLong(old.view().body().id());long period=Long.parseLong(old.view().body().hocKy().id());
         long alias=db.insert("INSERT dbo.hb_anh_xa_ky_nguon(he_thong_nguon,loai_ma,ma_ky_nguon,hoc_ky_id,xac_nhan_boi,xac_nhan_luc) OUTPUT INSERTED.id VALUES(N'SYN',N'legacy',?,?,?,SYSUTCDATETIME())","SYN-"+UUID.randomUUID(),period,f.actor().userId());
         db.jdbc.update("UPDATE dbo.kkht_dot_xet SET anh_xa_ky_nguon_id=? WHERE id=?",alias,id);
-        assertThat(writer.danhSach(f.source(),null,new int[]{0,20}).items()).extracting(DotXetFoundationDtos.TomTat::id).containsExactly(""+id);
+        assertThat(writer.danhSach(f.source(),new int[]{0,20}).items()).extracting(DotXetFoundationDtos.TomTat::id).containsExactly(""+id);
         assertThatThrownBy(()->writer.tao(command(f),UUID.randomUUID(),f.actor())).hasMessage("ROUND_SEQUENCE_NOT_READY");
     });}
     @Test void tuitionResolvesRawRecordCodeInsteadOfCoincidentNormalizedIdAndKeepsExactAmount(){db.fixture(f->{

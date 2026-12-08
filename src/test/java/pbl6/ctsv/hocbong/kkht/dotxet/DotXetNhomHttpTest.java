@@ -25,6 +25,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Actual HTTP dispatch/validation/access/serialization with business/Auth/TM doubles; no SQL claim. */
 class DotXetNhomHttpTest {
+    @Test void listStillPassesSemesterAndPagingWithoutANumberFilter()throws Exception{
+        when(writer.danhSach(eq(21L),any())).thenReturn(new DotXetNhomDtos.Page(List.of(),2,10,0));
+        mvc.perform(get(base).header("Authorization","Bearer cv").accept(media).param("semesterId","21").param("page","2").param("size","10"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.page").value(2)).andExpect(jsonPath("$.size").value(10));
+        verify(writer).danhSach(eq(21L),argThat(p->Arrays.equals(p,new int[]{2,10})));
+    }
+    @Test void removedRoundNumberFilterIsRejectedBeforeTheListService()throws Exception{
+        mvc.perform(get(base).header("Authorization","Bearer cv").accept(media).param("semesterId","21").param("number","1"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        mvc.perform(get(base).header("Authorization","Bearer sv").accept(media).param("semesterId","21").param("number","1"))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(writer);
+    }
     final String base="/api/ctsv/hoc-bong/kkht/dot-xet",media=DotXetNhomDtos.MEDIA_TYPE;
     final AuthAccess auth=mock(AuthAccess.class);final FoundationAccess identities=mock(FoundationAccess.class);final FoundationRoleAccess roles=mock(FoundationRoleAccess.class);
     final PlatformTransactionManager tx=mock(PlatformTransactionManager.class);

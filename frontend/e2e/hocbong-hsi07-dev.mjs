@@ -14,7 +14,7 @@ async function actor(role){const context=await browser.newContext({viewport:{wid
 }
 async function read(a,url,accept=media){const r=await a.page.request.get(origin+url,{headers:{Authorization:'Bearer '+a.token,Accept:accept},maxRetries:0,timeout:30000});return{status:r.status(),body:await r.json(),etag:r.headers().etag};}
 async function get(a,url,accept){const r=await read(a,url,accept);assert.equal(r.status,200,url);return r;}
-async function displayed(){await expect(state.cv.page.getByRole('region',{name:'Chi tiết đợt xét'}).getByRole('heading',{level:2})).toBeVisible();}
+async function displayed(){await expect(state.cv.page.getByRole('region',{name:'Chi tiết đợt xét'}).getByRole('heading',{level:1})).toBeVisible();}
 async function screen(button){const p=state.cv.page;await displayed();const back=p.getByRole('navigation',{name:'Các phần của đợt xét',exact:true}).getByRole('link',{name:'Tổng quan',exact:true});if(await back.isVisible())await back.click();await p.getByRole('button',{name:button,exact:true}).click();}
 async function checkData(){const p=state.cv.page;if(!await p.getByRole('button',{name:'Kiểm tra dữ liệu sinh viên',exact:true}).isVisible())await screen('Đến dữ liệu sinh viên');await p.getByRole('button',{name:'Kiểm tra dữ liệu sinh viên',exact:true}).click();await expect(p.getByText('30.000.000,123456789 VND',{exact:true})).toBeVisible();await expect(p.getByRole('cell',{name:'Không xét: chưa có điểm trung bình học bổng',exact:true})).toBeVisible();}
 const stages=[

@@ -31,13 +31,12 @@ export async function readScholarshipGroups(client:AuthClient,signal?:AbortSigna
 }
 
 export async function listRounds(client:AuthClient,filters:RoundFilters={},signal?:AbortSignal):Promise<RoundPage>{
- const {page=0,size=20,number,semesterId,sourceSemesterId}=filters;
+ if(Object.keys(filters).some(k=>!['page','size','semesterId','sourceSemesterId'].includes(k)))throw new Error('Bộ lọc danh sách không hợp lệ.');
+ const {page=0,size=20,semesterId,sourceSemesterId}=filters;
  if(!integer(page,0,100000)||!integer(size,1,100)||page*size>100000)throw new Error('Trang dữ liệu không hợp lệ.');
- if(number!==undefined&&!integer(number,1,2147483647))throw new Error('Số đợt phải là số nguyên từ 1 đến 2147483647.');
  if(semesterId!==undefined&&!id(semesterId))throw new Error('Học kỳ không hợp lệ.');
  if(sourceSemesterId!==undefined&&(!id(sourceSemesterId)||semesterId!==undefined))throw new Error('Chỉ chọn một loại học kỳ để lọc.');
  const query=new URLSearchParams({page:String(page),size:String(size)});
- if(number!==undefined)query.set('number',String(number));
  if(semesterId!==undefined)query.set('semesterId',semesterId);
  if(sourceSemesterId!==undefined)query.set('sourceSemesterId',sourceSemesterId);
  const response=await client.request(ROUNDS+'?'+query,{signal:requestSignal(signal)});

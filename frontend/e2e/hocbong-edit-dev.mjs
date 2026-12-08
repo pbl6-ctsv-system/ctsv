@@ -28,14 +28,24 @@ async function read(session){const response=await session.context.request.get(or
 async function edit(session){await session.page.getByRole('button',{name:'Sửa đợt xét',exact:true}).click();await expect(session.page.getByRole('heading',{name:'Sửa đợt xét',exact:true})).toBeVisible();}
 async function save(session,status){const pending=session.page.waitForResponse(isPut);await session.page.getByRole('button',{name:'Lưu thay đổi',exact:true}).click();const response=await pending;assert.equal(response.status(),status);return response;}
 let a,b,source,roundId,number,newNumber,finalName;
+async function fixtureRoundNumbers(actor,source){
+ const found=new Set();
+ for(let page=0;page<=1000;page++){
+  const r=await actor.context.request.get(origin+api+`/kkht/dot-xet?sourceSemesterId=${source.sourceSemesterId}&page=${page}&size=100`,{headers:{Authorization:'Bearer '+actor.token}});assert.equal(r.status(),200);const data=await r.json();
+  for(const row of data.items)found.add(row.number);
+  if((page+1)*100>=data.totalElements)return found;
+ }
+ throw new Error('Fixture catalogue exceeds page limit; no data was written.');
+}
+
 try{
  await check('HB-T023-DEV01-create-edit-list-readback',async()=>{
   a=await login('specialist');
   const response=await a.context.request.get(origin+api+'/hoc-ky-nguon?q=9420',{headers:{Authorization:'Bearer '+a.token}});assert.equal(response.status(),200);
   source=(await response.json()).items.find(item=>item.code==='9420');assert(source?.selectable&&source.name==='SYN-HB-T01-DEV HK2'&&source.academicYear==='2094-2095'&&source.semesterOrder===2);
+  const used=await fixtureRoundNumbers(a,source);
   for(let candidate=230;candidate<330;candidate+=2){
-   const counts=await Promise.all([candidate,candidate+1].map(async n=>{const r=await a.context.request.get(origin+api+`/kkht/dot-xet?sourceSemesterId=${source.sourceSemesterId}&number=${n}`,{headers:{Authorization:'Bearer '+a.token}});assert.equal(r.status(),200);return(await r.json()).totalElements;}));
-   if(counts.every(value=>value===0)){number=candidate;newNumber=candidate+1;break;}
+   if(!used.has(candidate)&&!used.has(candidate+1)){number=candidate;newNumber=candidate+1;break;}
   }
   assert(number,'No free synthetic pair; no prior rows overwritten');
   await a.page.goto(origin+routePath);await expect(a.page.getByRole('heading',{name:'Danh sách đợt xét',exact:true})).toBeVisible({timeout:20000});

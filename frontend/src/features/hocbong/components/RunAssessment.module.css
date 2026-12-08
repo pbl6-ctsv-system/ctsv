@@ -2,6 +2,7 @@
 .assessment{border-top:0;padding-top:0}
 .assessment :is(h3,h4,h5,p){margin:0}.assessment h4{font-size:17px}.assessment h5{font-size:15px}
 .muted{color:var(--color-text-muted);max-width:85ch}.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-3)}
+.historyAction{display:inline-flex;align-items:center;gap:var(--space-2);white-space:nowrap}.historyAction svg{flex:0 0 auto}
 .toolbar label{display:grid;gap:var(--space-2);min-width:220px;max-width:100%;font-weight:600;font-size:14px}
 .toolbar select{font:inherit;color:var(--color-text);background:var(--color-surface);border:1px solid var(--color-control-border);border-radius:var(--radius-control);padding:10px 12px;max-width:100%}
 .confirm,.evidence{padding:var(--space-4);background:var(--color-surface-muted);border:1px solid var(--color-border);border-radius:var(--radius-group)}
@@ -13,5 +14,6 @@
 .assessment :is(button,select,summary,[tabindex]):focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}
 
 .studentTable{max-height:min(56dvh,640px);overflow:auto;overscroll-behavior:contain}.studentTable th{position:sticky;top:0;z-index:1}
+.studentTable thead th{background:var(--color-primary);color:var(--color-surface)}
 
 .summaryAction{justify-self:start}.order{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}

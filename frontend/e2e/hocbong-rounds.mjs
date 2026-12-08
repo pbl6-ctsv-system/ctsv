@@ -53,7 +53,7 @@ async function check(id,run){
  });
  async function open(url=routePath){
   await page.goto(origin+url);
-  await expect(page.getByRole('heading',{name:'Đợt xét học bổng KKHT',exact:true})).toBeVisible();
+  await expect(page.getByRole('main').getByText('Học bổng · Khuyến khích học tập',{exact:true})).toBeVisible();
  }
  try{
   await run({page,state,open,context});
@@ -93,10 +93,10 @@ try{
   state.holdGroups=new Promise(resolve=>{release=resolve;});
   await page.goto(origin+routePath);
   await expect(page.getByText('Đang tải quyền CTSV…',{exact:true})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'Đợt xét học bổng KKHT',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('main').getByText('Học bổng · Khuyến khích học tập',{exact:true})).toHaveCount(0);
   assert.equal(state.calls.length,0);
   release();
-  await expect(page.getByRole('heading',{name:'Đợt xét học bổng KKHT',exact:true})).toBeVisible();
+  await expect(page.getByRole('main').getByText('Học bổng · Khuyến khích học tập',{exact:true})).toBeVisible();
  });
  await check('HB-T021-B04-groups-unavailable',async({page,state})=>{
   state.groupStatus=503;

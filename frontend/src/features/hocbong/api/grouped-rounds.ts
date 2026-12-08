@@ -70,8 +70,9 @@ export async function readGroupedRound(client:AuthClient,key:string,signal?:Abor
  if(!id(key))throw invalid();const r=await client.request(ROUNDS+'/'+key,{headers,signal:requestSignal(signal)}),b:unknown=await r.json(),tag=r.headers.get('ETag');
  const round=grouped(b)?b:legacy(b);if(!round||round.id!==key||!etag(tag))throw invalid();return{round,etag:tag};
 }
-export async function listGroupedRounds(client:AuthClient,semesterId:string,{page:p=0,number}:{page?:number;number?:number}={},signal?:AbortSignal):Promise<Page<Summary>>{
- if(!id(semesterId)||number!==undefined&&!integer(number,1,2147483647))throw new Error('Học kỳ hoặc số đợt không hợp lệ.');const q=queryPage(p,20);q.set('semesterId',semesterId);if(number!==undefined)q.set('number',String(number));
+export async function listGroupedRounds(client:AuthClient,semesterId:string,options:{page?:number}={},signal?:AbortSignal):Promise<Page<Summary>>{
+ if(Object.keys(options).some(k=>k!=='page'))throw new Error('Bộ lọc danh sách không hợp lệ.');const p=options.page??0;
+ if(!id(semesterId))throw new Error('Học kỳ không hợp lệ.');const q=queryPage(p,20);q.set('semesterId',semesterId);
  const r=await client.request(ROUNDS+'?'+q,{headers,signal:requestSignal(signal)}),b:unknown=await r.json();
  const summary=(v:unknown):v is Summary=>{const x=record(v);return !!x&&id(x.id)&&x.semesterId===semesterId&&integer(x.number,1,2147483647)&&typeof x.name==='string'&&typeof x.status==='string'&&['GROUPED','LEGACY'].includes(String(x.inputModel));};
  if(!page(b,p,20,summary))throw invalid();return b;

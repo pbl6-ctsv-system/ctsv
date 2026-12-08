@@ -15,6 +15,13 @@ import {HocBongDialog} from './HocBongDialog';
 export type FundMemory={unknownGroupKey:string|null};
 type Props={initiallyBlocked?:boolean;memory?:FundMemory;client:AuthClient;round:GroupedRound;etag:string;onReload:()=>void;onForbidden:()=>void;onBusy:(busy:boolean)=>void;onObserve?:(state:Observation<FundList>)=>void;writeLocked?:boolean};
 type Phase='idle'|'reading'|'saving'|'unknown'|'blocked';
+type GroupField='cohortId'|'facultyId'|'internalMajorId';
+const emptyFilters={cohort:'',faculty:'',major:'',status:''};
+const fieldValue=(g:GroupFund['group'],field:GroupField)=>g[field]??'__missing__';
+function filterOptions(rows:GroupFund[],field:GroupField,label:(g:GroupFund['group'])=>string){
+ const choices=new Map<string,string>();for(const row of rows)choices.set(fieldValue(row.group,field),label(row.group));
+ return Array.from(choices,([value,label])=>({value,label}));
+}
 const money=(value:string|null)=>value===null?'Chưa có dữ liệu':exactDecimal(value)+' VND';
 const instant=(value:string)=>new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'short'}).format(new Date(value));
 function message(e:unknown){
@@ -28,14 +35,20 @@ function Values({value}:{value:Pick<FundVersion,'studentCount'|'totalTuition'|'o
 export function GroupFunds({client,round,etag,onReload,onForbidden,onBusy,onObserve,writeLocked=false,memory,initiallyBlocked=false}:Props){
  const [started,setStarted]=useState(!!memory?.unknownGroupKey),[meta,setMeta]=useState<FundList|null>(null),[phase,setPhase]=useState<Phase>(memory?.unknownGroupKey?'unknown':'idle'),[error,setError]=useState(memory?.unknownGroupKey?'Chưa xác định được kết quả lưu quỹ. Hãy kiểm tra quỹ hiện hành và lịch sử trước khi thao tác tiếp.':''),[notice,setNotice]=useState('');
  const [dialogView,setDialogView]=useState<'preview'|'history'|null>(null);
+ const [filters,setFilters]=useState(emptyFilters);
  const [contextBlocked,setContextBlocked]=useState(initiallyBlocked);
  const [selected,setSelected]=useState<string|null>(memory?.unknownGroupKey??null),[quote,setQuote]=useState<FundPreview|null>(null),[history,setHistory]=useState<FundHistory|null>(null),[version,setVersion]=useState<FundVersion|null>(null);
- const opener=useRef<HTMLElement|null>(null),alive=useRef(true),pending=useRef(false),abort=useRef<AbortController|null>(null),result=useRef<HTMLHeadingElement>(null),versionHeading=useRef<HTMLHeadingElement>(null),callbacks=useRef({onBusy,onForbidden,onObserve});callbacks.current={onBusy,onForbidden,onObserve};
- useEffect(()=>{alive.current=true;return()=>{alive.current=false;abort.current?.abort();callbacks.current.onBusy(!!memory?.unknownGroupKey);};},[memory]);
+ const opener=useRef<HTMLElement|null>(null),heading=useRef<HTMLHeadingElement>(null),alive=useRef(true),pending=useRef(false),abort=useRef<AbortController|null>(null),result=useRef<HTMLHeadingElement>(null),versionHeading=useRef<HTMLHeadingElement>(null),callbacks=useRef({onBusy,onForbidden,onObserve});callbacks.current={onBusy,onForbidden,onObserve};
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;abort.current?.abort();abort.current=null;pending.current=false;callbacks.current.onBusy(!!memory?.unknownGroupKey);};},[memory]);
+ // Only load metadata on entry. Uncertain writes still require explicit reconciliation.
+ useEffect(()=>{if(initiallyBlocked||memory?.unknownGroupKey)return;const timer=window.setTimeout(()=>void reload(),0);return()=>window.clearTimeout(timer);},[client,round.id,etag,memory,initiallyBlocked]);
  useEffect(()=>{callbacks.current.onBusy(phase==='reading'||phase==='saving'||phase==='unknown');},[phase]);
  useEffect(()=>{if(version)versionHeading.current?.focus();},[version]);
  useEffect(()=>{const status=contextBlocked?'blocked':phase==='reading'||phase==='saving'?'loading':phase==='unknown'?'unknown':phase==='blocked'?'blocked':error?'error':meta?'current':'not-read';callbacks.current.onObserve?.({status,value:status==='current'?meta:null});},[meta,phase,error,contextBlocked]);
  const busy=phase==='reading'||phase==='saving',active=meta?.groups.find(g=>groupKey(g.group)===selected),editable=round.status==='draft'&&round.semester.selectable;
+ const groups=meta?.groups??[],cohortRows=groups.filter(e=>!filters.cohort||fieldValue(e.group,'cohortId')===filters.cohort),facultyRows=cohortRows.filter(e=>!filters.faculty||fieldValue(e.group,'facultyId')===filters.faculty);
+ const visible=facultyRows.filter(e=>(!filters.major||fieldValue(e.group,'internalMajorId')===filters.major)&&(!filters.status||filters.status==='has-version'&&e.fund.current!==null||filters.status==='no-version'&&e.fund.current===null||filters.status==='missing-balance'&&e.fund.sourceOpeningBalance===null));
+ const cohorts=filterOptions(groups,'cohortId',g=>g.cohortCode??'Khóa chưa có mã'),faculties=filterOptions(cohortRows,'facultyId',g=>g.facultyName??g.facultyCode??'Chưa xác định Khoa'),majors=filterOptions(facultyRows,'internalMajorId',g=>g.internalMajorName??g.internalMajorCode??'Chưa xác định Ngành');
  function begin(write=false){if(pending.current)return null;pending.current=true;abort.current?.abort();const controller=new AbortController();abort.current=controller;setError('');setNotice('');setPhase(write?'saving':'reading');callbacks.current.onBusy(true);return controller;}
  function finish(controller:AbortController){if(abort.current!==controller)return;pending.current=false;if(alive.current)callbacks.current.onBusy(false);}
  function failure(e:unknown,write=false){if(!alive.current)return;if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();
@@ -68,17 +81,31 @@ export function GroupFunds({client,round,etag,onReload,onForbidden,onBusy,onObse
   try{const v=await readFundVersion(client,round,entry.group,entry.fund.rootId,id,c.signal);if(alive.current&&!c.signal.aborted){setVersion(v);setPhase('idle');}}
   catch(e){if(!c.signal.aborted)failure(e);}finally{finish(c);}
  }
- function closeDialog(){if(phase==='saving')return;abort.current?.abort();abort.current=null;pending.current=false;setDialogView(null);setQuote(null);setHistory(null);setVersion(null);setPhase(memory?.unknownGroupKey?'unknown':contextBlocked?'blocked':'idle');}
+ function closeDialog(){if(phase==='saving')return;abort.current?.abort();abort.current=null;pending.current=false;setDialogView(null);setQuote(null);setHistory(null);setVersion(null);setPhase(memory?.unknownGroupKey?'unknown':contextBlocked?'blocked':'idle');queueMicrotask(()=>{if(!opener.current?.isConnected)heading.current?.focus();});}
  return <section className={styles.funds} aria-labelledby="group-funds-title" aria-busy={busy}>
-  <h3 id="group-funds-title">Quỹ của các nhóm</h3><p className={styles.intro}>Mỗi nhóm Khóa–Ngành dùng chung một ngân sách trong học kỳ, kể cả khi có nhiều đợt. Số dư được lấy từ dữ liệu nguồn.</p>
-  <div className={styles.toolbar}><Button variant="secondary" disabled={busy||contextBlocked} onClick={event=>{opener.current=event.currentTarget;void reload(phase==='unknown');}}>{phase==='unknown'?'Kiểm tra kết quả lưu quỹ':started?'Tải lại quỹ':'Xem quỹ nhóm'}</Button>{contextBlocked&&<Button variant="secondary" disabled={busy} onClick={onReload}>Tải lại chi tiết để đối chiếu quỹ</Button>}</div>
+  <h3 id="group-funds-title" ref={heading} tabIndex={-1}>Quỹ của các nhóm</h3><p className={styles.intro}>Mỗi nhóm Khóa–Ngành dùng chung một ngân sách trong học kỳ, kể cả khi có nhiều đợt. Số dư được lấy từ dữ liệu nguồn.</p>
+  <div className={styles.toolbar}><Button variant="secondary" disabled={busy||contextBlocked} onClick={event=>{opener.current=event.currentTarget;void reload(phase==='unknown');}}>{phase==='unknown'?'Kiểm tra kết quả lưu quỹ':'Tải lại quỹ'}</Button>{contextBlocked&&<Button variant="secondary" disabled={busy} onClick={onReload}>Tải lại chi tiết để đối chiếu quỹ</Button>}</div>
   {contextBlocked&&<p>Ngữ cảnh đợt cần được tải lại trước khi xem trước hoặc xác nhận quỹ. Đọc lịch sử không xác nhận lại ngữ cảnh này.</p>}
   {!dialogView&&busy&&<p role="status">{phase==='saving'?'Đang xác nhận và tải lại quỹ…':'Đang đọc dữ liệu quỹ…'}</p>}{!dialogView&&error&&<Alert>{error}</Alert>}{!dialogView&&notice&&<p className={styles.notice} role="status">{notice}</p>}
-  {meta&&<ul className={styles.groups}>{meta.groups.map(entry=><li key={groupKey(entry.group)} className={`${styles.group} ${selected===groupKey(entry.group)?styles.selected:''}`}><h4>{groupLabel(entry.group)}</h4><p className={styles.muted}>Toàn bộ {entry.group.programmes.length} CTĐT trong nhóm</p>
-   <dl className={styles.facts}><div><dt>Ngân sách đã xác nhận</dt><dd className={styles.budget}>{entry.fund.current?money(entry.fund.current.budget):'Chưa xác nhận quỹ'}</dd></div><div><dt>Số dư đầu kỳ tại nguồn</dt><dd>{money(entry.fund.sourceOpeningBalance)}</dd></div><div><dt>Phiên quỹ hiện hành</dt><dd>{entry.fund.current?`Phiên ${entry.fund.current.version} · ${instant(entry.fund.current.createdAt)}`:'Chưa có phiên'}</dd></div></dl>
-   {entry.fund.sourceOpeningBalance===null&&<p>Cần chủ dữ liệu bổ sung số dư đầu kỳ rồi tải lại quỹ. Chưa thể xem trước hoặc xác nhận.</p>}
-   <div className={styles.toolbar}>{editable&&<Button variant="secondary" disabled={writeLocked||busy||phase==='unknown'||contextBlocked||entry.fund.sourceOpeningBalance===null} aria-label={`Xem trước quỹ ${groupLabel(entry.group)}`} onClick={event=>{opener.current=event.currentTarget;void preview(entry);}}>Xem trước quỹ</Button>}<Button variant="secondary" disabled={busy||phase==='unknown'} aria-label={`Lịch sử quỹ ${groupLabel(entry.group)}`} onClick={event=>{opener.current=event.currentTarget;void loadHistory(entry);}}>Lịch sử quỹ</Button></div>
-  </li>)}</ul>}
+  {meta&&<>
+   <form role="search" aria-label="Lọc quỹ nhóm" className={styles.filters} onSubmit={e=>e.preventDefault()}>
+    <label>Khóa<select disabled={busy} value={filters.cohort} onChange={e=>setFilters({...filters,cohort:e.target.value,faculty:'',major:''})}><option value="">Tất cả khóa</option>{cohorts.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+    <label>Khoa<select disabled={busy} value={filters.faculty} onChange={e=>setFilters({...filters,faculty:e.target.value,major:''})}><option value="">Tất cả khoa</option>{faculties.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+    <label>Ngành<select disabled={busy} value={filters.major} onChange={e=>setFilters({...filters,major:e.target.value})}><option value="">Tất cả ngành</option>{majors.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+    <label>Tình trạng quỹ<select disabled={busy} value={filters.status} onChange={e=>setFilters({...filters,status:e.target.value})}><option value="">Tất cả tình trạng</option><option value="has-version">Đã có phiên quỹ</option><option value="no-version">Chưa có phiên quỹ</option><option value="missing-balance">Thiếu số dư nguồn</option></select></label>
+    <Button variant="secondary" disabled={busy||!Object.values(filters).some(Boolean)} onClick={()=>setFilters(emptyFilters)}>Xóa bộ lọc</Button>
+   </form>
+   <p role="status" className={styles.muted}>{visible.length} / {groups.length} nhóm</p>
+   <div className={`${styles.tableScroll} ${styles.fundTableScroll}`} role="region" aria-label="Danh sách quỹ nhóm" tabIndex={0}><table className={`${styles.table} ${styles.fundTable}`} aria-label="Danh sách quỹ nhóm"><thead><tr><th scope="col">Nhóm</th><th scope="col">Ngân sách đã xác nhận</th><th scope="col">Số dư đầu kỳ tại nguồn</th><th scope="col">Phiên quỹ hiện hành</th><th scope="col">Thao tác</th></tr></thead><tbody>
+    {visible.length===0?<tr><td colSpan={5} className={styles.empty}>Không có quỹ nhóm phù hợp với bộ lọc.</td></tr>:visible.map(entry=><tr key={groupKey(entry.group)} className={selected===groupKey(entry.group)?styles.selected:undefined}>
+     <th scope="row">{groupLabel(entry.group)}<small className={styles.muted}>Toàn bộ {entry.group.programmes.length} CTĐT</small></th>
+     <td className={`${styles.amount} ${styles.budget}`}>{entry.fund.current?money(entry.fund.current.budget):'Chưa xác nhận quỹ'}</td>
+     <td className={styles.amount}><span>{money(entry.fund.sourceOpeningBalance)}</span>{entry.fund.sourceOpeningBalance===null&&<small className={styles.missing}>Cần bổ sung số dư tại nguồn trước khi xem trước hoặc xác nhận.</small>}</td>
+     <td>{entry.fund.current?<><span>Phiên {entry.fund.current.version}</span><small className={styles.muted}>{instant(entry.fund.current.createdAt)}</small></>:'Chưa có phiên'}</td>
+     <td><div className={styles.rowActions}>{editable&&<Button variant="secondary" disabled={writeLocked||busy||phase==='unknown'||contextBlocked||entry.fund.sourceOpeningBalance===null} aria-label={`Xem trước quỹ ${groupLabel(entry.group)}`} onClick={event=>{opener.current=event.currentTarget;void preview(entry);}}>Xem trước quỹ</Button>}<Button variant="secondary" disabled={busy||phase==='unknown'} aria-label={`Lịch sử quỹ ${groupLabel(entry.group)}`} onClick={event=>{opener.current=event.currentTarget;void loadHistory(entry);}}>Lịch sử quỹ</Button></div></td>
+    </tr>)}
+   </tbody></table></div>
+  </>}
   {writeLocked&&<p>Đang theo dõi hoặc xác minh yêu cầu chạy xét; chỉ xem quỹ và lịch sử, chưa thay đổi quỹ.</p>}
   {!editable&&started&&<p>Đợt hoặc học kỳ hiện chỉ cho xem quỹ và lịch sử đã lưu.</p>}
   {active&&dialogView&&<HocBongDialog returnFocus={opener.current} title={dialogView==='preview'?'Xem trước quỹ nhóm':version?'Chi tiết phiên quỹ '+version.version:'Lịch sử quỹ nhóm'} error={error} busy={phase==='saving'} onClose={closeDialog} footer={<>
