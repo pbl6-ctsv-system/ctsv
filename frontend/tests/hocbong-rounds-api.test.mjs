@@ -21,12 +21,12 @@ function fixture(body,headers={}){
 test('HB-T021-03: list preserves bigint strings and sends only documented server filters',async()=>{
  const {client,calls}=fixture({...page,page:2,size:10,totalElements:23});
  const abort=new AbortController();
- const result=await listRounds(client,{page:2,size:10,number:3,semesterId:'9007199254740995'},abort.signal);
+ const result=await listRounds(client,{page:2,size:10,semesterId:'9007199254740995'},abort.signal);
  assert.equal(result.items[0].id,'9007199254740993');
  assert.equal(result.totalElements,23);
  const url=new URL(calls[0].path,'https://fixture.invalid');
  assert.equal(url.pathname,'/api/ctsv/hoc-bong/kkht/dot-xet');
- assert.deepEqual(Object.fromEntries(url.searchParams),{page:'2',size:'10',number:'3',semesterId:'9007199254740995'});
+ assert.deepEqual(Object.fromEntries(url.searchParams),{page:'2',size:'10',semesterId:'9007199254740995'});
  abort.abort();
  assert.equal(calls[0].options.signal.aborted,true,'caller cancellation reaches the request');
  assert(!calls[0].options.method||calls[0].options.method==='GET');

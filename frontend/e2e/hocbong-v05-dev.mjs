@@ -59,7 +59,7 @@ export function stages(s){
    assert.equal(current.etag,before.etag,'Fixture changed concurrently; no overwrite');assert.equal(current.body.ruleVersionId,s.rule.id);assert.equal(current.body.status,'draft');
    await page.goto(url(s.fixture.sourceSemesterId,before.body.id));await page.getByRole('button',{name:'Sửa phạm vi và cấu hình',exact:true}).click();await configure(page,target.applyGraduationEligibility,target.programTypeFilter);await page.getByRole('button',{name:'Lưu phạm vi và cấu hình',exact:true}).click();await displayed();s.root=await rootContext(before.body.id);
    assert.equal(s.root.scope.id,before.scope.id);assert.equal(s.root.body.inputRevision,before.body.inputRevision+1);for(const key of keys)assert.equal(s.root.body[key],target[key]);
-   await expect(page.getByRole('region',{name:'Cấu hình đã lưu'})).toContainText(target.applyGraduationEligibility?'Bật':'Tắt');await page.getByRole('button',{name:'Quay lại danh sách',exact:true}).click();await expect(page.getByRole('row').filter({hasText:s.root.body.name})).toContainText('Nháp');
+   await expect(page.getByRole('region',{name:'Cấu hình đã lưu'})).toContainText(target.applyGraduationEligibility?'Áp dụng':'Không áp dụng');await page.getByRole('button',{name:'Quay lại danh sách',exact:true}).click();await expect(page.getByRole('row').filter({hasText:s.root.body.name})).toContainText('Nháp');
   }],
   ['legacy-read-and-reselect',async()=>{
    const page=s.cv.page;

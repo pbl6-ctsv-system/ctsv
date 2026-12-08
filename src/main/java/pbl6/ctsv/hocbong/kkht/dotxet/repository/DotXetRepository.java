@@ -81,11 +81,10 @@ public class DotXetRepository {
             """,phamVi,quyTac,graduation,type,revision,id,version);
         if(changed!=1)throw new HocBongFailure(412,"VERSION_CONFLICT");em.clear();
     }
-    public KetQuaDanhSach list(Long hocKy,Integer number,int[] page) {
+    public KetQuaDanhSach list(Long hocKy,int[] page) {
         String from="from DotXet r, HocKyHocBong s, AnhXaHocKyNguon m where r.hocKyId=s.id and r.sourceMappingId=m.id";
         Map<String,Object> parameters=new HashMap<>();
         if(hocKy!=null) { from+=" and r.hocKyId=:hocKy"; parameters.put("hocKy",hocKy); }
-        if(number!=null) { from+=" and r.number=:number"; parameters.put("number",number); }
         var count=em.createQuery("select count(r) "+from,Long.class);
         var query=em.createQuery("select r,s,m "+from+" order by s.academicYear desc,s.semesterOrder desc,r.number,r.id",Object[].class);
         parameters.forEach((key,value)-> { count.setParameter(key,value); query.setParameter(key,value); });

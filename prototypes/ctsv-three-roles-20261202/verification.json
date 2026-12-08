@@ -1,0 +1,149 @@
+{
+  "target": "http://127.0.0.1:5208/",
+  "services": "Static HTML/CSS/JS, in-memory mock only. No production or DEV connection.",
+  "viewports": [
+    "1440×1000",
+    "1280×800",
+    "1920×1080"
+  ],
+  "results": [
+    {
+      "name": "Chuyên viên: trang tổng quan và 3 hồ sơ chờ xử lý",
+      "status": "PASS"
+    },
+    {
+      "name": "Bộ lọc chỉ một dropdown Năm học · Học kỳ · Đợt xét",
+      "status": "PASS"
+    },
+    {
+      "name": "Tìm tên không dấu và MSSV",
+      "status": "PASS"
+    },
+    {
+      "name": "Trạng thái danh sách không có kết quả",
+      "status": "PASS"
+    },
+    {
+      "name": "Tab chờ xử lý / đang theo dõi thay đổi dữ liệu",
+      "status": "PASS"
+    },
+    {
+      "name": "Dashboard dẫn đến đúng sinh viên và hồ sơ",
+      "status": "PASS"
+    },
+    {
+      "name": "Chặn duyệt khi chưa kiểm PDF / điều kiện",
+      "status": "PASS"
+    },
+    {
+      "name": "Checklist hồ sơ được giữ khi chuyển giấy",
+      "status": "PASS"
+    },
+    {
+      "name": "Đồng ý PDF tự mở giấy chưa kiểm tiếp theo",
+      "status": "PASS"
+    },
+    {
+      "name": "Duyệt V1 không bắt nhập lý do, cập nhật trạng thái mẫu",
+      "status": "PASS"
+    },
+    {
+      "name": "Hồ sơ M4 có checklist riêng thay vì lặp điều kiện M2",
+      "status": "PASS"
+    },
+    {
+      "name": "Từ chối cần lý do và có kết quả rõ ràng",
+      "status": "PASS"
+    },
+    {
+      "name": "Yêu cầu bổ sung có nội dung và hạn chung",
+      "status": "PASS"
+    },
+    {
+      "name": "Chốt online giải thích hồ sơ đang chặn",
+      "status": "PASS"
+    },
+    {
+      "name": "Bản cứng không lặp checklist điều kiện đã xét V1",
+      "status": "PASS"
+    },
+    {
+      "name": "Ký mô phỏng một bước, không tự ký người tiếp theo",
+      "status": "PASS"
+    },
+    {
+      "name": "Tìm chức năng không dấu và mở đúng mục",
+      "status": "PASS"
+    },
+    {
+      "name": "Menu trái thu gọn / mở rộng được",
+      "status": "PASS"
+    },
+    {
+      "name": "Admin có menu riêng, không hiển thị tác vụ chuyên viên",
+      "status": "PASS"
+    },
+    {
+      "name": "Sự cố: bắt đầu, lưu ghi chú, chuyển đúng nút kết thúc",
+      "status": "PASS"
+    },
+    {
+      "name": "Kết thúc phiếu không thay kết quả ký",
+      "status": "PASS"
+    },
+    {
+      "name": "Sự cố khác giữ trạng thái và ghi chú riêng",
+      "status": "PASS"
+    },
+    {
+      "name": "Gia hạn mô phỏng chỉ ghi đã gửi, không tự đổi ngày hết hạn",
+      "status": "PASS"
+    },
+    {
+      "name": "Tra cứu tài khoản Admin",
+      "status": "PASS"
+    },
+    {
+      "name": "Mở đúng tài khoản của dòng sau khi tìm kiếm",
+      "status": "PASS"
+    },
+    {
+      "name": "Sinh viên thấy hồ sơ của mình, không có menu xử lý nội bộ",
+      "status": "PASS"
+    },
+    {
+      "name": "Gửi bổ sung chỉ phần cần cập nhật, có kiểm thiếu tệp",
+      "status": "PASS"
+    },
+    {
+      "name": "Phản hồi gửi một lần, khóa sửa và giữ lịch sử mẫu",
+      "status": "PASS"
+    },
+    {
+      "name": "Kết quả phân biệt kỳ chưa công bố và kỳ đã công bố",
+      "status": "PASS"
+    },
+    {
+      "name": "Thông báo mở đúng màn hình liên quan",
+      "status": "PASS"
+    },
+    {
+      "name": "Tất cả mục menu của ba vai trò đều có trang mẫu mở được",
+      "status": "PASS"
+    },
+    {
+      "name": "Khôi phục dữ liệu mẫu qua giao diện",
+      "status": "PASS"
+    },
+    {
+      "name": "Desktop laptop 1280×800 và màn hình lớn 1920×1080 không tràn trang",
+      "status": "PASS"
+    },
+    {
+      "name": "Không có JavaScript page error, không gọi API hoặc tài nguyên bên ngoài",
+      "status": "PASS"
+    }
+  ],
+  "pageErrors": [],
+  "externalRequests": []
+}

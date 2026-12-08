@@ -83,24 +83,26 @@ Kế thừa màu hiện tại. Khi triển khai theme, đặt biến tại `shar
 
 | Token đề xuất | Giá trị | Công dụng |
 |---|---|---|
-| --color-primary | #086ca8 | CTA, nền Navbar, mục navigation đang chọn |
-| --color-text | #18322f | Nội dung chính |
-| --color-text-muted | #657773 | Chú thích, nội dung phụ |
-| --color-background | #f1f5f3 | Nền ứng dụng |
+| --color-primary | #075794 | CTA, mục navigation đang chọn |
+| --color-text | #243746 | Nội dung chính |
+| --color-text-muted | #5f7283 | Chú thích, nội dung phụ |
+| --color-background | #e6eff8 | Nền ứng dụng |
 | --color-surface | #ffffff | Card, form, dialog |
-| --color-surface-muted | #f7faf8 | Tiêu đề bảng, vùng phụ |
-| --color-border | #dae5de | Viền, divider |
-| --color-control-border | #b9cec5 | Input/select |
-| --color-secondary-bg | #e4eeea | Nút phụ |
-| --color-secondary-text | #285446 | Chữ nút phụ |
+| --color-surface-muted | #f3f7fc | Tiêu đề bảng, vùng phụ |
+| --color-border | #d7e3ee | Viền, divider |
+| --color-control-border | #bacfe1 | Input/select |
+| --color-secondary-bg | #eaf2fa | Nút phụ |
+| --color-secondary-text | #245d87 | Chữ nút phụ |
 | --color-danger | #9e3d39 | Hành động hủy/xóa có hậu quả |
 | --color-error-text / --color-error-bg | #8d392a / #fff0ed | Thông báo lỗi |
 | --color-success | #086ca8 | Trạng thái thành công |
 | --color-warning | #8a5700 | Cần chú ý, chờ xử lý |
 | --color-info | #1d4ed8 | Thông tin trung tính |
-| --color-focus | var(--color-primary), hiện là #086ca8 | Focus bàn phím rõ trên nền sáng |
+| --color-focus | var(--color-primary), hiện là #075794 | Focus bàn phím rõ trên nền sáng |
 
 Cập nhật owner 25/11/2026: đổi màu #176b55 sang #086ca8 cho primary, focus và success; Navbar dùng token chung để giữ đồng nhất với nút chính và vùng chọn.
+
+Cập nhật owner 02/12/2026: áp dụng khung desktop theo `prototypes/ctsv-three-roles-20261202`, palette DUT/navy/blue ở bảng trên. AppShell dùng sidebar thu gọn, breadcrumb, tìm chức năng theo menu được cấp và thông báo thật. MGHP/Auth/Foundation dùng `data-content-skin=dut`; SHCN/Học bổng giữ nội dung, token/màu chữ/focus và card legacy dưới `data-content-skin=legacy` trong WorkspaceSkin.css. Logo dùng chung tại `shared/assets/dut-logo.png`. Nhóm vai trò trên dashboard chỉ phục vụ trình bày; quyền vẫn do cơ chế hiện hành quyết định. Không thêm role-switcher hoặc dữ liệu mock vào production.
 
 Mỗi module dùng cùng palette; phân biệt bằng tên/menu/icon nếu cần, không đổi toàn bộ theme. Success/error/warning phải có chữ hoặc biểu tượng kèm theo, không chỉ dựa vào màu. Kiểm contrast trên tổ hợp màu thực tế; bảng màu này không phải bằng chứng đã đạt accessibility cho mọi trường hợp. Chưa triển khai dark mode hoặc công tắc theme trong task này.
 

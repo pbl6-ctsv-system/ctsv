@@ -75,6 +75,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** HB-T00-001–010, 013, 017, 023, 027–033, 038, 049 and 054 HTTP assertions. */
 class DotXetMvcTest {
+    @Test void removedRoundNumberFilterIsRejected()throws Exception{
+        problem(mvc.perform(bearer(get(ROUNDS).queryParam("number","1"))),400,"VALIDATION_ERROR");
+        verifyNoInteractions(service);
+    }
     private static final String BASE = "/api/ctsv/hoc-bong";
     private static final String GROUPS = BASE + "/toi/nhom-chuc-nang";
     private static final String SOURCES = BASE + "/hoc-ky-nguon";
@@ -290,12 +294,12 @@ class DotXetMvcTest {
     }
 
     @Test
-    void listPassesCanonicalFiltersAndDefaultsWithoutEtag() throws Exception {
+    void listPassesSemesterAndPagingWithoutEtag() throws Exception {
         var row = new DotXetDtos.TomTatDotXet("1001", "21", "501", "2026-2027", 1, 1, "SYN-HB", "draft");
-        when(service.list(eq(null), eq(21L), eq(1), aryEq(new int[]{0, 20})))
+        when(service.list(eq(null), eq(21L), aryEq(new int[]{0, 20})))
                 .thenReturn(new DotXetDtos.Page<>(List.of(row), 0, 20, 1));
 
-        mvc.perform(bearer(get(ROUNDS).queryParam("sourceSemesterId", "21").queryParam("number", "1")))
+        mvc.perform(bearer(get(ROUNDS).queryParam("sourceSemesterId", "21")))
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist(HttpHeaders.ETAG))
                 .andExpect(jsonPath("$.items[0].semesterId").value("501"))

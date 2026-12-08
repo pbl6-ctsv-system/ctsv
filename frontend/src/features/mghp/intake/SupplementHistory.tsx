@@ -34,7 +34,7 @@ export function SupplementHistory({client,application}:{client:AuthClient;applic
     <p>Bản nền: {source?'bản nộp '+source.revision:'Chưa ghi nhận'} · Phản hồi: {response?'bản nộp '+response.revision+' · '+dateTime(request.respondedAt):'Chưa có phản hồi'}</p>
     {request.responseVersionId&&!diff&&<button type="button" disabled={!!busy} onClick={()=>void compare(request)}>Xem thay đổi sau yêu cầu lần {request.roundNumber}</button>}
     {diff&&<div className={styles.requestNote}><strong>Nội dung thay đổi so với bản nền</strong>
-     {!diff.claims.length&&!diff.documents.length&&!diff.statements.length&&!diff.relatedPeople.length&&<p>Không có thay đổi ở thông tin, người liên quan, cam kết hoặc PDF được đối chiếu. Bản phản hồi và thời điểm nộp vẫn được lưu riêng.</p>}
+     {!diff.claims.length&&!diff.documents.length&&!diff.statements.length&&!diff.relatedPeople.length&&<p>Không có thay đổi so với bản nộp trước; vẫn lưu riêng thời điểm phản hồi.</p>}
      {diff.claims.map(item=><p key={item.field}>{claimLabels[item.field as keyof typeof claimLabels]??item.field}: {text(item.before)} → {text(item.after)}</p>)}
      {diff.statements.map(item=><p key={item.field}>{{firstDegree:'Văn bằng thứ nhất',alreadyBenefitedAtSameLevel:'Đã hưởng cùng trình độ',salariedWhileStudying:'Hưởng lương khi đi học',declarationConfirmed:'Cam kết kê khai'}[item.field]??'Cam kết'}: {text(item.before)} → {text(item.after)}</p>)}
      {diff.documents.map(item=><p key={item.requirementId}>{application.documentRequirements?.find(r=>r.id===item.requirementId)?.name||'Minh chứng PDF'}: {item.before&&item.after?'đã thay PDF hoặc thông tin giấy':item.after?'đã bổ sung':'không còn trong bản phản hồi'}</p>)}

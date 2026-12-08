@@ -44,7 +44,7 @@ export function StudentRoundDetails({client,round,status,semester}:{
   {round.description&&<p>{round.description}</p>}
   <ol className={styles.steps} aria-label="Các bước nộp hồ sơ"><li><strong>1. Chuẩn bị giấy tờ</strong><span>Xem nhóm đối tượng và giấy cần nộp bên dưới.</span></li><li><strong>2. Kê khai và tải PDF</strong><span>Chọn nhóm phù hợp, kiểm tra thông tin và gắn minh chứng.</span></li><li><strong>3. Nộp và theo dõi</strong><span>Hồ sơ đã gửi nằm trong “Hồ sơ của tôi”.</span></li></ol>
   <section className={styles.evidence} aria-label="Minh chứng cần chuẩn bị">
-   <h3>Minh chứng cần chuẩn bị</h3><p>Mở nhóm đối tượng phù hợp để xem giấy tờ. Mỗi hồ sơ áp dụng một nhóm M; bạn có thể nộp các hồ sơ phù hợp khác trong cùng đợt.</p>
+   <h3>Minh chứng cần chuẩn bị</h3><p>Mỗi hồ sơ áp dụng một diện. Chọn diện phù hợp để xem giấy tờ cần nộp.</p>
    {failed&&<><Alert>Chưa tải được yêu cầu minh chứng của đợt.</Alert><button type="button" onClick={()=>setRetry(v=>v+1)}>Tải lại yêu cầu minh chứng</button></>}
    {!failed&&policies===null&&<p role="status">Đang tải yêu cầu minh chứng…</p>}
    {policies?.length===0&&<p>Đợt chưa có cấu hình minh chứng để kê khai. Vui lòng liên hệ bộ phận CTSV.</p>}

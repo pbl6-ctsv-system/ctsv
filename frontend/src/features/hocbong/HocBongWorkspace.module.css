@@ -1,0 +1,2 @@
+/* Approved DUT tokens (shared/styles/tokens.css), scoped to HB to override the legacy ancestor palette. */
+.workspace{--color-primary:#075794;--color-text:#243746;--color-text-muted:#5f7283;--color-surface-muted:#f3f7fc;--color-border:#d7e3ee;--color-control-border:#bacfe1;--color-secondary-bg:#eaf2fa;--color-secondary-text:#245d87;color:var(--color-text);min-width:0}

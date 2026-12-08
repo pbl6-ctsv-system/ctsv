@@ -1,0 +1,6349 @@
+[
+  {
+    "file": "frontend/src/features/mghp/backpay/BackpayDialog.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={onClose}",
+          "type=\"button\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/backpay/BackpayWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||loading||page.page===0}",
+          "onClick={()=>go({page:page.page-1})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||loading||!page.hasNext}",
+          "onClick={()=>go({page:page.page+1})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setQ('');go({tab:'search',student:'',q:'',page:0});}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setQ('');go({tab:'confirmed',student:'',q:'',page:0});}}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "disabled={busy||allowed===null}",
+          "onChange={e=>{setQ('');setExportIds(new Set());go({round:e.target.value,student:'',tab:'search',scanned:false,q:'',page:0});}}",
+          "value={where.round}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={r.id}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={readAgain}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>go({student:'',tab:'search'})}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={chosen.length===terms.filter(t=>t.eligible).length}",
+          "disabled={busy}",
+          "onChange={e=>draftChange(e.target.checked?terms.filter(t=>t.eligible).map(t=>t.semesterId):[],note)}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={selected.includes(t.semesterId)}",
+          "disabled={busy}",
+          "onChange={e=>draftChange(e.target.checked?[...selected,t.semesterId]:selected.filter(id=>id!==t.semesterId),note)}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={2000}",
+          "onChange={e=>draftChange(selected,e.target.value)}",
+          "value={note}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!chosen.length}",
+          "onClick={()=>setModal('confirm')}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();go({q:q.trim(),scanned:true,page:0});setReload(n=>n+1);}}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={128}",
+          "onChange={e=>setQ(e.target.value)}",
+          "value={q}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "type=\"submit\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>go({student:row.studentId})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!exportRecords.length}",
+          "onClick={()=>setModal('export')}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={exportRecords.length===confirmed.items.length}",
+          "disabled={busy}",
+          "onChange={e=>setExportIds(new Set(e.target.checked?confirmed.items.map(r=>r.studentId):[]))}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={exportIds.has(r.studentId)}",
+          "disabled={busy}",
+          "onChange={e=>setExportIds(old=>{const ids=new Set(old);e.target.checked?ids.add(r.studentId):ids.delete(r.studentId);return ids;})}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setRecordView(r)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>go({student:r.studentId,tab:'search'})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>run(()=>api.download(e))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>run(async()=>{const result=await api.exports(where.round,history.page+1,undefined);setHistory(old=>({...result.data,items:[...old.items,...result.data.items]}));})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setModal(null)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={modal==='confirm'?save:exportFile}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={readAgain}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setRecordView(null)}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/configuration/archive/ArchiveApplications.tsx",
+    "controls": [
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>onChange({status:'all',page:0})}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>onChange({status:key,page:0})}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "maxLength={200}",
+          "onChange={e=>setQ(e.target.value)}",
+          "value={q}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>onChange({policyCode:e.target.value,page:0})}",
+          "value={state.policyCode}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>setRetry(n=>n+1)}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>setSelected(v.id)}"
+        ]
+      },
+      {
+        "tag": "Pager",
+        "attrs": [
+          "onChange={page=>onChange({page})}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>setRetry(n=>n+1)}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>setTab(key)}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>{setVersionId(e.target.value);setFile(null);}}",
+          "value={versionId}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={v.id}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>setFile({id:d.fileId,title:d.name||'Giấy tờ đính kèm'})}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>{setVersionId(v.versionId);setTab('versions');}}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/configuration/archive/ArchiveDocuments.tsx",
+    "controls": [
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setSelected(e.target.value)}",
+          "value={doc.id}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={v.id}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>onFile({...doc.originalFile,title:doc.title+' · Bản gốc'})}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>onFile({...s.outputFile,title:doc.title+' · Sau bước ký '+s.stepOrder})}"
+        ]
+      },
+      {
+        "tag": "DocumentCard",
+        "attrs": [
+          "type=\"bien_ban\""
+        ]
+      },
+      {
+        "tag": "DocumentCard",
+        "attrs": [
+          "type=\"quyet_dinh\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>{setQ(e.target.value);setPage(0);}}",
+          "value={q}"
+        ]
+      },
+      {
+        "tag": "Pager",
+        "attrs": [
+          "onChange={setPage}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/configuration/archive/ArchiveHistory.tsx",
+    "controls": [
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>{setCategory(e.target.value);setPage(0);}}",
+          "value={category}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={k}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>setRetry(n=>n+1)}"
+        ]
+      },
+      {
+        "tag": "Pager",
+        "attrs": [
+          "onChange={setPage}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/configuration/archive/ArchiveOverview.tsx",
+    "controls": [
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>onStatus(key)}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={onDocuments}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>setPolicy(p)}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/configuration/archive/ArchiveShared.tsx",
+    "controls": [
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={onClose}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={page===0}",
+          "onClick={()=>onChange(page-1)}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={(page+1)*size>=total}",
+          "onClick={()=>onChange(page+1)}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/configuration/archive/RoundArchive.tsx",
+    "controls": [
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={back}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>change({tab:key})}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>setRetry(n=>n+1)}"
+        ]
+      },
+      {
+        "tag": "ArchiveApplications",
+        "attrs": [
+          "onChange={change}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/configuration/ConfigurationWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "select",
+        "attrs": [
+          "disabled={disabled}",
+          "onChange={e=>onChange(e.target.value===''?null:e.target.value==='true')}",
+          "value={value===null||value===undefined?'':String(value)}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"true\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"false\""
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "disabled={disabled}",
+          "onChange={e=>onChange(e.target.value||null)}",
+          "value={value??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={k}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "disabled={disabled}",
+          "onChange={e=>onChange(e.target.value||null)}",
+          "value={value??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={disabled}",
+          "onChange={e=>onChange(e.target.value===''?null:instant?vietnamInstant(e.target.value):integers.has(field)?Number(e.target.value):e.target.value)}",
+          "type={date?'date':instant?'datetime-local':integers.has(field)?'number':'text'}",
+          "value={shown}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setContinuation(v=>!v)}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setRecord(null);setContinuation(false);setNewForm(false);if(policyMode&&!record&&!newForm)setSelectedPolicy('');}}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>run(()=>loadList())}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{restoreGeneration.current++;setRecord(null);setForm(emptyRound());setTag('');setNewForm(true);setError('');}}"
+        ]
+      },
+      {
+        "tag": "RoundFilterBar",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={v=>{setAcademicYear(v.academicYear);setSemesterFilter(v.semesterId);setRoundFilter(v.roundId);setPage(0);void run(()=>loadList(0,v.semesterId,v.academicYear,v.roundId));}}",
+          "value={{academicYear,semesterId:semesterFilter,roundId:roundFilter}}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>run(()=>policyMode?choosePolicy(item.id):readRound(item.id))}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy||page===0}",
+          "onClick={()=>{setPage(p=>p-1);void run(()=>loadList(page-1));}}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy||(page+1)*20>=total}",
+          "onClick={()=>{setPage(p=>p+1);void run(()=>loadList(page+1));}}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>run(()=>readPolicy(v.id))}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setForm(record?policyContent(record):emptyPolicy());setRecord(null);setTag('');setNewForm(true);}}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>run(()=>policyMode?readPolicy(record.id):readRound(record.id))}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setForm(policyContent(record));setRecord(null);setTag('');setNewForm(true);}}"
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={busy||!editable}"
+        ]
+      },
+      {
+        "tag": "Field",
+        "attrs": [
+          "disabled={!editable}",
+          "onChange={value=>change(field,value)}",
+          "value={form[field]}"
+        ]
+      },
+      {
+        "tag": "Field",
+        "attrs": [
+          "disabled={!editable}",
+          "onChange={v=>arrayChange('criteria',index,field,v)}",
+          "value={c[field]}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>change('criteria',form.criteria.filter((_:unknown,i:number)=>i!==index))}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>change('criteria',[...form.criteria,{code:'TC'+(form.criteria.length+1),name:null,assessmentGuidance:null,required:true,conditional:false,applicabilityGuidance:null,order:form.criteria.length+1}])}"
+        ]
+      },
+      {
+        "tag": "Field",
+        "attrs": [
+          "disabled={!editable}",
+          "onChange={v=>arrayChange('documentGroups',index,field,v)}",
+          "value={g[field]}"
+        ]
+      },
+      {
+        "tag": "Field",
+        "attrs": [
+          "disabled={!editable}",
+          "onChange={v=>arrayChange('documentGroups',index,'documents',g.documents.map((x:Item,i:number)=>i===di?{...x,[field]:v}:x))}",
+          "value={d[field]}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>arrayChange('documentGroups',index,'documents',g.documents.filter((_:unknown,i:number)=>i!==di))}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>arrayChange('documentGroups',index,'documents',[...g.documents,{...Object.fromEntries(DOCUMENT_FIELDS.map(k=>[k,null])),code:'GIAY'+(g.documents.length+1),hardCopyRequired:false,certifiedCopyRequired:false,stampRequired:false,evidenceSubject:'theo_yeu_cau_chinh_sach'}])}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>change('documentGroups',form.documentGroups.filter((_:unknown,i:number)=>i!==index))}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "onClick={()=>change('documentGroups',[...form.documentGroups,{code:'NHOM'+(form.documentGroups.length+1),name:null,minimumRequired:1,order:form.documentGroups.length+1,documents:[]}])}"
+        ]
+      },
+      {
+        "tag": "Field",
+        "attrs": [
+          "disabled={!editable}",
+          "onChange={v=>change(field,v)}",
+          "value={form[field]}"
+        ]
+      },
+      {
+        "tag": "PlannedFields",
+        "attrs": [
+          "disabled={busy||!editable}",
+          "onChange={v=>change('schedule',v)}",
+          "value={form.schedule??{}}"
+        ]
+      },
+      {
+        "tag": "RoundPolicySelection",
+        "attrs": [
+          "disabled={!editable||busy}",
+          "onChange={v=>change('policyVersions',v)}",
+          "value={form.policyVersions}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy||(policyMode?!selectedPolicy:policySelectionInvalid)}",
+          "onClick={()=>run(save)}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>setEvidence(e.target.value)}",
+          "value={evidence}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy||!evidence.trim()}",
+          "onClick={()=>run(()=>transition('xac-nhan'))}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>run(()=>transition('mo'))}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>setReason(e.target.value)}",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy||!reason.trim()}",
+          "onClick={()=>run(()=>transition('dong-nhan-ho-so'))}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/configuration/policies/PolicyDialog.tsx",
+    "controls": [
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={128}",
+          "onChange={e=>setCode(e.target.value)}",
+          "value={code}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={512}",
+          "onChange={e=>setName(e.target.value)}",
+          "value={name}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={onClose}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||(editing&&(!code.trim()||!name.trim()))}",
+          "onClick={()=>void submit()}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/configuration/policies/PolicyVersionEditor.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={onBack}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={blocked||busy}",
+          "onClick={()=>setEditing(true)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setTab(i)}"
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={disabled}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>void copy(e.target.value)}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={v.version}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "maxLength={512}",
+          "onChange={e=>change('name',e.target.value)}",
+          "value={form.name??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "max=\"100\"",
+          "min=\"0\"",
+          "onChange={e=>change('ratePercent',e.target.value)}",
+          "type=\"number\"",
+          "value={form.ratePercent}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>change('scopeCode',e.target.value)}",
+          "value={form.scopeCode}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"hoc_phi_chuong_trinh_chinh\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>change('effectiveFrom',e.target.value||null)}",
+          "type=\"date\"",
+          "value={form.effectiveFrom??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>change('effectiveUntil',e.target.value||null)}",
+          "type=\"date\"",
+          "value={form.effectiveUntil??''}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>change('legalBasis',e.target.value||null)}",
+          "value={form.legalBasis??''}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>change('evidenceUpdateMode',e.target.value||null)}",
+          "value={form.evidenceUpdateMode??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={k}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>change(k,e.target.value||null)}",
+          "value={form[k]??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>change(k,e.target.value===''?null:['minimumAge','maximumAge','tiePriority'].includes(k)?Number(e.target.value):e.target.value)}",
+          "type={['minimumAge','maximumAge','tiePriority'].includes(k)?'number':'text'}",
+          "value={form[k]??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={form.firstDegreeRequired===true}",
+          "onChange={e=>change('firstDegreeRequired',e.target.checked)}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={disabled}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>change('criteria',[...form.criteria,{code:nextCode('C',form.criteria),name:'',assessmentGuidance:null,required:true,conditional:false,applicabilityGuidance:null,order:form.criteria.length+1}])}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>child('criteria',i,'name',e.target.value)}",
+          "value={c.name??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={c.required===true}",
+          "onChange={e=>child('criteria',i,'required',e.target.checked)}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>child('criteria',i,'assessmentGuidance',e.target.value||null)}",
+          "value={c.assessmentGuidance??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={c.conditional===true}",
+          "onChange={e=>child('criteria',i,'conditional',e.target.checked)}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>child('criteria',i,'applicabilityGuidance',e.target.value||null)}",
+          "value={c.applicabilityGuidance??''}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>change('criteria',form.criteria.filter((_:Item,n:number)=>n!==i))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>change('documentGroups',[...form.documentGroups,{code:'G'+crypto.randomUUID().replaceAll('-',''),name:'',minimumRequired:1,order:form.documentGroups.length+1,documents:[]}])}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>child('documentGroups',i,'name',e.target.value)}",
+          "value={g.name??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "min=\"1\"",
+          "onChange={e=>child('documentGroups',i,'minimumRequired',Number(e.target.value))}",
+          "type=\"number\"",
+          "value={g.minimumRequired??1}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>set('name',e.target.value)}",
+          "value={d.name??''}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>set('type',e.target.value||null)}",
+          "value={d.type??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={k}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={d.hardCopyRequired===true}",
+          "onChange={e=>set('hardCopyRequired',e.target.checked)}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={d.evidenceRules?.[key]===true}",
+          "onChange={e=>set('evidenceRules',{...Object.fromEntries(Object.keys(ruleLabels).map(k=>[k,['initialRequired','allowManual','requireFullPeriod'].includes(k)||d.evidenceRules?.[k]===true])),[key]:e.target.checked})}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>set(key,e.target.value===''?null:key==='maxAgeDays'?Number(e.target.value):e.target.value)}",
+          "type={key==='maxAgeDays'?'number':'text'}",
+          "value={d[key]??''}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>set('evidenceSubject',e.target.value)}",
+          "value={d.evidenceSubject??'theo_yeu_cau_chinh_sach'}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"theo_yeu_cau_chinh_sach\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"sinh_vien\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"cha_hoac_me\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={d[key]===true}",
+          "onChange={e=>set(key,e.target.checked)}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>child('documentGroups',i,'documents',g.documents.filter((_:Item,j:number)=>j!==n))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>child('documentGroups',i,'documents',[...g.documents,{code:'D'+crypto.randomUUID().replaceAll('-',''),name:'',type:null,hardCopyRequired:true,maxAgeDays:null,order:g.documents.length+1,certifiedCopyRequired:false,stampRequired:false,confirmationContent:null,confirmingAuthority:null,reviewGuidance:null,evidenceSubject:'theo_yeu_cau_chinh_sach'}])}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>change('documentGroups',form.documentGroups.filter((_:Item,n:number)=>n!==i))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={onBack}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setTab(t=>t-1)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setTab(t=>t+1)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void save()}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/configuration/policies/PolicyWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>void run(()=>catalog())}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading}",
+          "onClick={()=>setDialog({mode:'create',value:{data:{},tag:''},kind:'root'})}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setQ(e.target.value)}",
+          "type=\"search\"",
+          "value={q}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setStatus(e.target.value)}",
+          "value={status}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"all\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"active\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"inactive\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading}",
+          "onClick={()=>void openRoot(p.id)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading||!editable(p)}",
+          "onClick={()=>void rootDialog(p.id,'edit')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading||p.active===false&&!p.canDelete}",
+          "onClick={()=>void rootDialog(p.id,p.canDelete?'delete':'retire')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={back}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading||!editable(root.data)}",
+          "onClick={()=>void rootDialog(root.data.id,'edit')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading||root.data.active===false&&!root.data.canDelete}",
+          "onClick={()=>void rootDialog(root.data.id,root.data.canDelete?'delete':'retire')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading}",
+          "onClick={()=>{setRecord(null);setEditor(true);selection(root.data.id);}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading}",
+          "onClick={()=>void openVersion(v.version)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading||v.active===false&&!v.canDelete}",
+          "onClick={()=>void versionDialog(v)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>{setRecord(null);setEditor(true);}}"
+        ]
+      },
+      {
+        "tag": "PolicyDialog",
+        "attrs": [
+          "onSubmit={submitDialog}",
+          "value={dialog.value.data}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/configuration/RoundPolicySelection.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setRetry(x=>x+1)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading}",
+          "onClick={()=>{let next=[...value];for(const p of policies)if(locked(p.id).length&&!next.some(v=>policyOf(v)===p.id))next=add(next,p.id);onChange(next);}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading||!value.length}",
+          "onClick={()=>onChange([])}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={!!selection}",
+          "disabled={disabled||loading||!options.length}",
+          "onChange={e=>toggle(p.id,e.target.checked)}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "disabled={loading||!selection||!options.length}",
+          "onChange={e=>onChange(value.map(v=>v===selection?{...v,policyVersionId:e.target.value}:v))}",
+          "value={selection?.policyVersionId??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={v.id}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/configuration/RoundTimelinePanel.tsx",
+    "controls": [
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={disabled}",
+          "onChange={e=>onChange({...value,[field]:field==='councilPlannedDate'?e.target.value||null:vietnamInstant(e.target.value)})}",
+          "type={field==='councilPlannedDate'?'date':'datetime-local'}",
+          "value={field==='councilPlannedDate'?value[field]??'':vietnamInput(value[field])}"
+        ]
+      },
+      {
+        "tag": "PlannedFields",
+        "attrs": [
+          "disabled={busy||!editable}",
+          "onChange={setPlan}",
+          "value={plan}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setReason(e.target.value)}",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy||!reason.trim()}",
+          "onClick={()=>run(()=>mutate('/lich-trinh',{schedule:plan,reason},'PUT'))}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setExtension(vietnamInstant(e.target.value))}",
+          "type=\"datetime-local\"",
+          "value={vietnamInput(extension)}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setExtensionReason(e.target.value)}",
+          "value={extensionReason}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy||!extension||!extensionReason.trim()}",
+          "onClick={()=>run(()=>mutate('/gia-han-nhan-ho-so',{submissionDeadline:extension,reason:extensionReason}))}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy||!history||(delta<0?historyPage===0:(historyPage+1)*10>=history.totalElements)}",
+          "onClick={()=>run(async()=>{const p=historyPage+delta;setHistory(await(await request('GET','/lich-trinh/lich-su?page='+p+'&size=10')).json());setHistoryPage(p);})}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/configuration/StudentRoundDetails.tsx",
+    "controls": [
+      {
+        "tag": "a",
+        "attrs": [
+          "href={'/mghp/ho-so?dot_xet_id='+encodeURIComponent(round.id)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href=\"/mghp/ho-so\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setRetry(v=>v+1)}",
+          "type=\"button\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/ConfigurationPage.tsx",
+    "controls": []
+  },
+  {
+    "file": "frontend/src/features/mghp/continuation/ContinuationHistory.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setRevision(r=>r+1)}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={continuationPath(x.contextId)}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/continuation/ContinuationPicker.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={onClose}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={continuationPath(item.contextId)}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={'/mghp/tiep-nhan-ho-so?dot-xet='+round.id}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();void load();}}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setQ(e.target.value)}",
+          "type=\"search\"",
+          "value={q}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setPolicy(e.target.value)}",
+          "value={policy}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={m.code}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void load(queue?.page??0)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={!!chosen[item.candidateId]}",
+          "disabled={busy||!queue.canReceive}",
+          "onChange={e=>setChosen(current=>{const next={...current};if(e.target.checked)next[item.candidateId]=item;else delete next[item.candidateId];return next;})}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!queue.page}",
+          "onClick={()=>void load(queue.page-1)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||(queue.page+1)*queue.size>=queue.totalElements}",
+          "onClick={()=>void load(queue.page+1)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!selected.length}",
+          "onClick={()=>setChosen({})}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!queue.canReceive||!selected.length}",
+          "onClick={()=>setConfirm(true)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setConfirm(false)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void receive()}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/continuation/CouncilOutcomes.tsx",
+    "controls": [
+      {
+        "tag": "select",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={e=>{const next={...value};if(e.target.value==='deferred')next[c.evaluationId]='';else delete next[c.evaluationId];onChange(next);}}",
+          "value={Object.hasOwn(value,c.evaluationId)?'deferred':'selected'}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"selected\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"deferred\""
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={4000}",
+          "onChange={e=>onChange({...value,[c.evaluationId]:e.target.value})}",
+          "required",
+          "value={value[c.evaluationId]}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/decisions/DecisionDialogs.tsx",
+    "controls": [
+      {
+        "tag": "dialog",
+        "attrs": [
+          "onClick={e=>{if(e.target===e.currentTarget&&!busy){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)onClose();}}}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={128}",
+          "onChange={e=>update('minutesCode',e.target.value)}",
+          "required",
+          "value={form.minutesCode}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={e=>update('meetingAt',e.target.value)}",
+          "required",
+          "type=\"datetime-local\"",
+          "value={form.meetingAt}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={512}",
+          "onChange={e=>update('place',e.target.value)}",
+          "value={form.place}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={4000}",
+          "onChange={e=>update('reason',e.target.value)}",
+          "required",
+          "value={form.reason}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={128}",
+          "onChange={e=>update('number',e.target.value)}",
+          "value={form.number}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={e=>update('date',e.target.value)}",
+          "type=\"date\"",
+          "value={form.date}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={onClose}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={onSubmit}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/decisions/DecisionWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||page.page===0}",
+          "onClick={()=>onPage(page.page-1)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!page.hasMore}",
+          "onClick={()=>onPage(page.page+1)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setVersion(null);setRoot(null);setModal(null);setBasis(null);setError('');setSuccess('');url(round?.id);}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(readBack)}"
+        ]
+      },
+      {
+        "tag": "RoundFilterBar",
+        "attrs": [
+          "disabled={busy||denied}",
+          "onChange={v=>void run(async()=>{setAcademicYear(v.academicYear);setSemester(v.semesterId);clearSelection();url(undefined,undefined,v.semesterId);if(v.roundId)await selectRound(v.roundId,undefined,undefined,v.semesterId);})}",
+          "value={{academicYear,semesterId:semester,roundId:round?.id??''}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!semester}",
+          "onClick={()=>void run(readBack)}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={'/mghp/danh-gia?hoc-ky='+semester+'&dot-xet='+round.id}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||needsRead}",
+          "onClick={()=>{setCode('');setModal('create');setError('');}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>detail(v.id,round))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||needsRead}",
+          "onClick={()=>{setForm(meetingForm(version));setDeferred(Object.fromEntries(councilCandidates.filter(c=>c.selection==='deferred').map(c=>[c.evaluationId,c.reason??''])));setModal('meeting');setError('');}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||needsRead}",
+          "onClick={()=>{setModal('confirm');setError('');}}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={'/mghp/ky-so?phien-ban='+version.id}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>detail(root.head.id,round!))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setTab(key)}"
+        ]
+      },
+      {
+        "tag": "CouncilOutcomes",
+        "attrs": [
+          "onChange={()=>{}}",
+          "readOnly",
+          "value={{}}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setQuery(e.target.value)}",
+          "type=\"search\"",
+          "value={query}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>showBasis(l))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(async()=>{await detail(v.id,round!);setTab('list');})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(readBack)}"
+        ]
+      },
+      {
+        "tag": "DialogForm",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();void run(create);}}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={128}",
+          "onChange={e=>setCode(e.target.value)}",
+          "required",
+          "value={code}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setModal(null)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||needsRead||items.totalElements>0}",
+          "type=\"submit\""
+        ]
+      },
+      {
+        "tag": "DialogForm",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();void run(saveMeeting);}}"
+        ]
+      },
+      {
+        "tag": "MeetingFields",
+        "attrs": [
+          "onChange={next=>{setForm(next);if(!needsRead)setError('');}}"
+        ]
+      },
+      {
+        "tag": "CouncilOutcomes",
+        "attrs": [
+          "onChange={setDeferred}",
+          "value={deferred}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setModal(null)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||needsRead||!actions.meeting}",
+          "type=\"submit\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setModal(null)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||needsRead||!actions.confirm}",
+          "onClick={()=>void run(confirm)}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/evidence/EvidenceContext.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>go('request',ctx.activeRequest.id)}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();if(selected.length)setConfirm(true);}}"
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={busy}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={selected.includes(d.id)}",
+          "disabled={required.includes(d.id)}",
+          "onChange={e=>setSelected(ids=>e.target.checked?[...ids,d.id]:ids.filter(id=>id!==d.id))}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setReason(e.target.value)}",
+          "required",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setDeadline(e.target.value)}",
+          "required",
+          "type=\"datetime-local\"",
+          "value={deadline}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={onClose}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!selected.length||!!blocked}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setConfirm(false)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void submit()}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={(staff?'/mghp/tiep-nhan-ho-so':'/mghp/ho-so')+'?ho-so='+ctx.application.id}"
+        ]
+      },
+      {
+        "tag": "EvidenceTabs",
+        "attrs": [
+          "disabled={busy}",
+          "value={tab}"
+        ]
+      },
+      {
+        "tag": "EvidencePanel",
+        "attrs": [
+          "name=\"papers\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>go('duty',d.id)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setCompose(true)}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={add}"
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={busy}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setRequirement(e.target.value)}",
+          "required",
+          "value={requirement}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={r.id}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setReason(e.target.value)}",
+          "required",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setNeededBy(e.target.value)}",
+          "type=\"date\"",
+          "value={neededBy}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!requirement}"
+        ]
+      },
+      {
+        "tag": "EvidencePanel",
+        "attrs": [
+          "name=\"requests\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>go('request',r.id)}"
+        ]
+      },
+      {
+        "tag": "EvidencePanel",
+        "attrs": [
+          "name=\"round\""
+        ]
+      },
+      {
+        "tag": "RoundFilterBar",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={v=>setRound(v.roundId)}",
+          "value={{roundId:round,semesterId:ctx.semesterId,academicYear:ctx.semester.academicYear??''}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={!round||busy}",
+          "onClick={()=>void run(async()=>{changed(await api.write('/ngu-canh-minh-chung/'+ctx.id+'/dot-xet',{roundId:round,reason:'Chuyên viên xác định đợt sử dụng nguồn'},resource.tag,'PUT'));},'Đã gắn giấy với đợt xét. Nội dung yêu cầu đã gửi được giữ nguyên.')}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={'/mghp/dot-xet?archiveRound='+ctx.roundId}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setSource(s=>!s)}"
+        ]
+      },
+      {
+        "tag": "EvidencePanel",
+        "attrs": [
+          "name=\"history\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>go('context',ctx.id)}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={(staff?'/mghp/tiep-nhan-ho-so':'/mghp/ho-so')+'?ho-so='+ctx.application.id}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>go('request',ctx.activeRequest.id)}"
+        ]
+      },
+      {
+        "tag": "EvidenceTabs",
+        "attrs": [
+          "disabled={busy}",
+          "value={tab}"
+        ]
+      },
+      {
+        "tag": "EvidencePanel",
+        "attrs": [
+          "name=\"paper\""
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>{setPaper(e.target.value);setVerify(false);}}",
+          "value={paper}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={p.id}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={!document||busy}",
+          "onClick={()=>{setVerify(v=>!v);setMetadata({expiryKind:'unknown',issuedOn:document?.issuedOn,expiresOn:document?.expiresOn});}}"
+        ]
+      },
+      {
+        "tag": "MetadataForm",
+        "attrs": [
+          "disabled={busy}",
+          "value={metadata}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setReason(e.target.value)}",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void adopt()}"
+        ]
+      },
+      {
+        "tag": "EvidencePanel",
+        "attrs": [
+          "name=\"results\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(async()=>{changed(await api.write('/minh-chung/nghia-vu/'+duty.id+'/tai-su-dung',{confirmationId:v.id,reason:'Đã rà soát thời gian, quy tắc và căn cứ của học kỳ này'},resource.tag,'PUT'));},'Đã sử dụng căn cứ đã xác minh cho học kỳ này.')}"
+        ]
+      },
+      {
+        "tag": "EvidencePanel",
+        "attrs": [
+          "name=\"notes\""
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setNote(e.target.value)}",
+          "value={note}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!note.trim()}",
+          "onClick={()=>void run(async()=>{changed(await api.write('/minh-chung/nghia-vu/'+duty.id+'/ghi-chu',{reason:note.trim()},resource.tag,'PUT'));setNote('');},'Đã lưu ghi chú. Kết quả kiểm tra giấy được giữ nguyên.')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setTab('history')}"
+        ]
+      },
+      {
+        "tag": "EvidencePanel",
+        "attrs": [
+          "name=\"history\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/evidence/EvidenceDashboard.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>change('state',filter.state===state?'':state)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>{setGroup(g=>!g);setPage(0);setFilter(f=>({...f,state:''}));}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>go('create')}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>change('semesterId',e.target.value)}",
+          "value={filter.semesterId}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={s.id}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>change('policyCode',e.target.value)}",
+          "value={filter.policyCode}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={p.code}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>change('state',e.target.value)}",
+          "value={filter.state}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={state}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(async()=>{let cursor:string|null=null;let created=0,processed=0,missing=0;do{const r=await api.write('/minh-chung/ra-soat',cursor?{semesterId:filter.semesterId,afterRootId:cursor,size:50}:{semesterId:filter.semesterId});created+=r.data.created;processed+=r.data.processed;missing+=r.data.missingRuleConfiguration;cursor=r.data.nextRootId;}while(cursor);setScanSummary(`Đã rà soát ${processed} hồ sơ, ghi nhận ${created} công việc.${missing?` Có ${missing} hồ sơ chưa có quy tắc từng giấy; kiểm tra cấu hình quy tắc hoặc ghi nhận thủ công.`:''}`);setRetry(n=>n+1);},'Đã rà soát quy tắc. Nghĩa vụ được ghi nhận riêng, chưa gửi yêu cầu cho sinh viên.')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>{setFilter({semesterId:'',policyCode:'',state:''});setRetry(n=>n+1);}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>go(own||group?'request':'duty',row.id)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading||page===0}",
+          "onClick={()=>setPage(p=>p-1)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading||(page+1)*20>=total}",
+          "onClick={()=>setPage(p=>p+1)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading||busy}",
+          "onClick={()=>void search()}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();void search();}}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setQ(e.target.value)}",
+          "value={q}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||loading}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={submit}"
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={busy||loading}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setRoot(e.target.value)}",
+          "required",
+          "value={root}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={r.id}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setTerm(e.target.value)}",
+          "required",
+          "value={term}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={s.id}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setReason(e.target.value)}",
+          "required",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>go('dashboard')}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>go('context',existing.id)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!root||!term||!policy}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/evidence/EvidenceRequest.tsx",
+    "controls": [
+      {
+        "tag": "a",
+        "attrs": [
+          "href={(staff?'/mghp/tiep-nhan-ho-so':'/mghp/ho-so')+'?ho-so='+r.application.id}"
+        ]
+      },
+      {
+        "tag": "RequestState",
+        "attrs": [
+          "value={r}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setTab(key)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>go('duty',x.duty.id)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>void run(async()=>{setEdit(await api.read('/ngu-canh-minh-chung/'+r.contextId));})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>openDialog('extend')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>go('context',r.contextId)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setTab('papers')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>openDialog('complete')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>go('context',r.contextId)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>openDialog('cancel')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>go('context',r.contextId)}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setDeadline(e.target.value)}",
+          "type=\"datetime-local\"",
+          "value={deadline}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setReason(e.target.value)}",
+          "required",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setDialog('')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!reason.trim()||dialog==='extend'&&!deadline}",
+          "onClick={()=>void command()}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/evidence/EvidenceShared.tsx",
+    "controls": [
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={disabled}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>change({...value,expiryKind:e.target.value,expiresOn:null})}",
+          "value={value.expiryKind??'unknown'}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"unknown\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"none\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"dated\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>change({...value,issuedOn:e.target.value||null})}",
+          "type=\"date\"",
+          "value={value.issuedOn??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>change({...value,expiresOn:e.target.value||null})}",
+          "type=\"date\"",
+          "value={value.expiresOn??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>change({...value,proofFrom:e.target.value||null})}",
+          "type=\"date\"",
+          "value={value.proofFrom??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>change({...value,proofUntil:e.target.value||null})}",
+          "type=\"date\"",
+          "value={value.proofUntil??''}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>change({...value,proofFrom:semester.starts,proofUntil:semester.ends})}",
+          "type=\"button\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/evidence/EvidenceSourceEditor.tsx",
+    "controls": [
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={busy||frozen}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setForm(f=>({...f,result:e.target.value}))}",
+          "value={form.result??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"dat\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"khong_dat\""
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setForm(f=>({...f,criteria:f.criteria.map((r:Row)=>r.criterionId===c.id?{...r,result:e.target.value}:r)}))}",
+          "value={form.criteria.find((r:Row)=>r.criterionId===c.id)?.result??'chua_xet'}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={value}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setForm(f=>({...f,criteria:f.criteria.map((r:Row)=>r.criterionId===c.id?{...r,note:e.target.value||null}:r)}))}",
+          "value={form.criteria.find((r:Row)=>r.criterionId===c.id)?.note??''}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>setForm(f=>({...f,timeEvidence:e.target.value||null}))}",
+          "value={form.timeEvidence??''}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setForm(f=>({...f,eligiblePeriods:[{from:ctx.semester.starts,to:ctx.semester.ends,evidence:''}]}))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setForm(f=>({...f,eligiblePeriods:[...f.eligiblePeriods,{from:'',to:'',evidence:''}]}))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setForm(f=>({...f,eligiblePeriods:f.eligiblePeriods.map((v:Row,i:number)=>i===index?{...v,from:e.target.value}:v)}))}",
+          "type=\"date\"",
+          "value={p.from??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setForm(f=>({...f,eligiblePeriods:f.eligiblePeriods.map((v:Row,i:number)=>i===index?{...v,to:e.target.value}:v)}))}",
+          "type=\"date\"",
+          "value={p.to??''}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setForm(f=>({...f,eligiblePeriods:f.eligiblePeriods.filter((_:Row,i:number)=>i!==index)}))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>setForm(f=>({...f,reason:e.target.value||null}))}",
+          "value={form.reason??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setForm(f=>({...f,birthDateUsed:e.target.value||null}))}",
+          "type=\"date\"",
+          "value={form.birthDateUsed??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setForm(f=>({...f,ageReferenceDate:e.target.value||null}))}",
+          "type=\"date\"",
+          "value={form.ageReferenceDate??''}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!form.result||pending}",
+          "onClick={()=>void save()}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||pending||dirty}",
+          "onClick={()=>setConfirm(true)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setConfirm(false)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void finalize()}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/evidence/EvidenceStudentResponse.tsx",
+    "controls": [
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={busy}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "accept=\".pdf,application/pdf\"",
+          "onChange={e=>{const f=e.target.files?.[0];e.currentTarget.value='';if(f)void upload(item,f);}}",
+          "type=\"file\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>void chooseExisting(item)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>change(item.id,{mode:'missing',fileId:null,sourceDocumentId:null,name:null})}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>{const p=options[item.id]?.find(v=>v.id===e.target.value);change(item.id,{sourceDocumentId:e.target.value||null,name:p?.name});}}",
+          "value={value.sourceDocumentId??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={p.id}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>change(item.id,{[key]:e.target.value||null})}",
+          "type={key.endsWith('On')?'date':'text'}",
+          "value={value[key]??''}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={value.mode==='reused'&&!value.sourceDocumentId}",
+          "onClick={()=>{const fileId=value.fileId??options[item.id]?.find(p=>p.id===value.sourceDocumentId)?.fileId;if(fileId)setPreview({fileId,title:value.name??item.duty.typeName});}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setPreview(null)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setConfirm(true)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setConfirm(false)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void send()}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/evidence/EvidenceTabs.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={disabled}",
+          "onClick={()=>change(item.id)}",
+          "onKeyDown={e=>{ const next=e.key==='ArrowRight'?(index+1)%items.length:e.key==='ArrowLeft'?(index+items.length-1)%items.length:e.key==='Home'?0:e.key==='End'?items.length-1:null; if(next!==null){e.preventDefault();change(items[next].id);buttons.current[next]?.focus();} }}",
+          "type=\"button\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/evidence/EvidenceVerificationPanel.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setSelected(x.id)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(async()=>{changed(await api.write('/minh-chung/muc/'+item.id+'/kiem-tra',{kind,result:checks[kind]?.result==='pass'?'needs_verification':'pass',note:null},resource.tag));})}"
+        ]
+      },
+      {
+        "tag": "MetadataForm",
+        "attrs": [
+          "disabled={busy}",
+          "value={metadata}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!canConfirm}",
+          "onClick={()=>setConfirm(true)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setReject(r=>!r)}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setReason(e.target.value)}",
+          "required",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!reason.trim()}",
+          "onClick={()=>void conclusion('unsatisfied')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setConfirm(false)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void conclusion('satisfied')}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/evidence/EvidenceWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>go('dashboard')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>{setError('');setReload(n=>n+1);}}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/filters/RoundFilterBar.tsx",
+    "controls": [
+      {
+        "tag": "select",
+        "attrs": [
+          "disabled={disabled||loading||!!error}",
+          "onChange={e=>onChange(selectRoundFilter(rows,e.target.value))}",
+          "value={value.roundId}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={r.id}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={disabled||loading}",
+          "onClick={()=>setRetry(n=>n+1)}",
+          "type=\"button\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/intake/DeclarationForm.tsx",
+    "controls": [
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={submit}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setStep(index)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={busy||uploading}"
+        ]
+      },
+      {
+        "tag": "DirectoryPicker",
+        "attrs": [
+          "required",
+          "value={claims[key]}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>{ const value=e.currentTarget.value;setClaims(previous=>({...previous,[key]:value})); }}",
+          "readOnly={key==='studentCode'}",
+          "required",
+          "type={key==='birthDate'?'date':'text'}",
+          "value={claims[key]}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "disabled={!!target}",
+          "onChange={e=>setProcess(e.currentTarget.value)}",
+          "required",
+          "value={process}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={p.id}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "disabled={!!target&&!allowPolicySelection}",
+          "onChange={e=>{setPolicy(e.currentTarget.value);setDocs({});}}",
+          "required",
+          "value={policy}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={p.id}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>{ const value=e.currentTarget.value;setStatements(previous=>({...previous,[key]:value===''?null:value==='true'})); }}",
+          "value={statements[key]===null||statements[key]===undefined?'':String(statements[key])}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"true\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"false\""
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={busy||uploading}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>updatePerson(index,'relation',e.currentTarget.value||null)}",
+          "value={person.relation??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"cha\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"me\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"nguoi_bao_ho\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"khac\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={person.relation}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>updatePerson(index,key,e.currentTarget.value||null)}",
+          "value={person[key]??''}"
+        ]
+      },
+      {
+        "tag": "DirectoryPicker",
+        "attrs": [
+          "value={person.ethnicityId??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>updatePerson(index,key,e.currentTarget.value||null)}",
+          "type={key==='statusFrom'||key==='statusUntil'?'date':'text'}",
+          "value={person[key]??''}"
+        ]
+      },
+      {
+        "tag": "DirectoryPicker",
+        "attrs": [
+          "value={person.workplaceUnitId??''}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>{const value=removeRelatedPerson(people,docs,index);setPeople(value.people);setDocs(value.docs as Record<string,Doc>);}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setPeople(previous=>[...previous,Object.fromEntries(Object.keys(personFields).map(k=>[k,null]))])}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={busy||uploading}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "accept=\".pdf,application/pdf\"",
+          "onChange={e=>{ const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void upload(file); }}",
+          "type=\"file\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "accept=\".pdf,application/pdf\"",
+          "onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void upload(file,req.id);}}",
+          "type=\"file\""
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>updateDoc(req.id,{fileId:e.currentTarget.value})}",
+          "value={docs[req.id]?.fileId??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={a.id}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>updateDoc(req.id,{ relatedPersonIndex:e.currentTarget.value===''?null:Number(e.currentTarget.value)})}",
+          "value={docs[req.id]?.relatedPersonIndex??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={index}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "required",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||uploading}",
+          "onClick={onCancel}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||uploading}",
+          "onClick={()=>setStep(step-1)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||uploading||!!setupError}",
+          "onClick={()=>{ const fields=formElement.current?.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-form-step=\"'+step+'\"] input,[data-form-step=\"'+step+'\"] select'); const invalid=Array.from(fields??[]).find(input=>!input.checkValidity()); if(invalid){invalid.reportValidity();return;} setError('');setStep(step+1); }}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||uploading||!!setupError}",
+          "type=\"submit\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/intake/DeclarationSummary.tsx",
+    "controls": []
+  },
+  {
+    "file": "frontend/src/features/mghp/intake/IntakeWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setCreating(!creating)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setUnread(value as boolean);void run(()=>list(0,value as boolean));}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>list())}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>{setUnread(false);void run(()=>list(0,false));}}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={noticeAction(n.actionUrl)!.href}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(async()=>{await client.request(inbox+'/'+n.id+'/da-doc',{method:'PUT'});await list();})}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={e=>{ const id=e.currentTarget.value;if(id)void run(()=>openForm(id,null)); }}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={r.id}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href=\"/mghp/dot-xet\""
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href=\"/mghp/dot-xet\""
+        ]
+      },
+      {
+        "tag": "DeclarationForm",
+        "attrs": [
+          "onSubmit={submit}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "RoundFilterBar",
+        "attrs": [
+          "disabled={busy||stageBusy||roundsLoading}",
+          "onChange={v=>{setAcademicYear(v.academicYear);setSemester(v.semesterId);setRoundFilter(v.roundId);void run(()=>list(0,unread,status,v.semesterId,v.roundId,v.academicYear));}}",
+          "value={{academicYear,semesterId:semester,roundId:roundFilter}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||stageBusy}",
+          "onClick={()=>{setStatus(value);void run(()=>list(0,unread,value,semester,roundFilter));}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={continuationPath(row.continuationContextId)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(async()=>{await select(row.id);setTab('overview');})}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={continuationPath(row.continuationContextId)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(async()=>{await select(row.id);setTab('overview');setCreating(false);})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setDetail(null);setTab('overview');setHistory(null);}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>document.getElementById('review-pdf-'+detail.id)?.scrollIntoView({block:'start'})}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>select(detail.id))}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={'/mghp/minh-chung?yeu-cau='+s.id}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setTab(key)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "DeclarationSummary",
+        "attrs": [
+          "value={declaration}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setPreview(document)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>download(document.fileId))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setTab('supplement')}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setReason(e.currentTarget.value)}",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!reason.trim()}",
+          "onClick={()=>void run(withdraw)}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={'/mghp/danh-gia?ho-so='+detail.id}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(async()=>setHistory(await read<History>(client,root+'/'+detail.id+'/phien-ban/'+v.id)))}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={\"/mghp/minh-chung?ngu-canh=\"+v.evidenceContextId}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>download(d.fileId))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||offset===0}",
+          "onClick={()=>void run(()=>list(offset-1))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||(offset+1)*20>=count}",
+          "onClick={()=>void run(()=>list(offset+1))}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/intake/OnlineChecklist.tsx",
+    "controls": [
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={keys.includes(item.key)}",
+          "disabled={busy||!editable}",
+          "onChange={e=>void save(e.currentTarget.checked?[...keys,item.key]:keys.filter(k=>k!==item.key))}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void save(keys)}",
+          "type=\"button\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/intake/OnlineChecklistHistory.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setAttempt(v=>v+1)}",
+          "type=\"button\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/intake/StaffDossierReview.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setSelected(p.id);setError('');}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||pdfAccepted(paper)}",
+          "onClick={()=>void check()}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={onSupplement}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||loadingReview||checked}",
+          "onClick={()=>void check(kind)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "OnlineChecklist",
+        "attrs": [
+          "value={review.onlineChecklist}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>{setSelected(blockers.pendingPdfIds[0]??blockers.otherCheckIds[0]);document.getElementById('review-pdf-'+application.id)?.scrollIntoView({block:'start'});}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={onSupplement}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!review||blocked}",
+          "onClick={()=>{setReason('');setDecision('approved');}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!review}",
+          "onClick={()=>{setReason('');setDecision('rejected');}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>{setReason(e.currentTarget.value);setError('');}}",
+          "required",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setDecision(null)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||(decision==='rejected'&&!reason.trim())}",
+          "onClick={()=>void conclude()}",
+          "type=\"button\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/intake/SupplementHistory.tsx",
+    "controls": [
+      {
+        "tag": "a",
+        "attrs": [
+          "href={'/mghp/minh-chung?yeu-cau='+request.id}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={!!busy}",
+          "onClick={()=>void compare(request)}",
+          "type=\"button\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/intake/SupplementWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>onSelect(value.id)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "Info",
+        "attrs": [
+          "value={context.data.supplement}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={actions.busy}",
+          "onClick={()=>void actions.run(start)}"
+        ]
+      },
+      {
+        "tag": "DeclarationForm",
+        "attrs": [
+          "onSubmit={submit}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={send}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setDeadline(e.currentTarget.value)}",
+          "required",
+          "type=\"datetime-local\"",
+          "value={deadline}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setReason(e.currentTarget.value)}",
+          "required",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={actions.busy}"
+        ]
+      },
+      {
+        "tag": "Info",
+        "attrs": [
+          "value={data.data}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={onOverview}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={actions.busy}",
+          "onClick={()=>void completeGeneral()}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={actions.busy||!!nextFrom}",
+          "onClick={()=>{setNextFrom(data.data.id);setReason('');setDeadline(suggestedDeadline());}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();void mutate(requests+data.data.id+'/han-nop','PUT',{deadline:vietnamInstant(newDeadline),reason:changeReason});}}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setNewDeadline(e.currentTarget.value)}",
+          "required",
+          "type=\"datetime-local\"",
+          "value={newDeadline}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setChangeReason(e.currentTarget.value)}",
+          "required",
+          "value={changeReason}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={actions.busy}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={actions.busy||!changeReason.trim()}",
+          "onClick={()=>void mutate(requests+data.data.id+'/huy','POST',{reason:changeReason})}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "LegacyReview",
+        "attrs": [
+          "value={data}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setNote(e.currentTarget.value)}",
+          "value={note}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>{const id=e.currentTarget.value;setFiles(current=>({...current,[item.id]:id}));}}",
+          "value={files[item.id]??item.responseDocumentId??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={d.id}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={actions.busy||!note.trim()}",
+          "onClick={()=>void actions.run(async()=>{ await client.request(base+'/muc-bo-sung/'+item.id+'/danh-gia',{method:'PUT',headers:{'Content-Type':'application/json','If-Match':value.tag},body:JSON.stringify({responseDocumentId:(files[item.id]??item.responseDocumentId)||null,result,reason:note})});await onUpdated(); })}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={actions.busy||!note.trim()}",
+          "onClick={()=>void actions.run(async()=>{await client.request(requests+value.data.id+'/hoan-tat',{method:'POST',headers:{'Content-Type':'application/json','If-Match':value.tag},body:JSON.stringify({reason:note})});await onUpdated();})}",
+          "type=\"button\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/publication/OwnResultsWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void load()}"
+        ]
+      },
+      {
+        "tag": "RoundFilterBar",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={setRoundSearch}",
+          "value={roundSearch}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href=\"/mghp/ho-so\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setSelected(r)}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/publication/PublicationParts.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={onClose}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||data.page===0}",
+          "onClick={()=>onPage(data.page-1)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!data.hasMore}",
+          "onClick={()=>onPage(data.page+1)}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/publication/PublicationWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{clear();url();void run(()=>load());}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(reread)}"
+        ]
+      },
+      {
+        "tag": "RoundFilterBar",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={v=>void run(()=>chooseRound(v))}",
+          "value={{academicYear,semesterId:semester,roundId:round}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!semester}",
+          "onClick={()=>void run(()=>load())}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setView(v);void run(()=>load(semester,round,filter,0,v));}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!semester}",
+          "onClick={()=>{setFilter(v);void run(()=>load(semester,round,v));}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>open(c.decision.id))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setResult(r)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setTab(v)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setPreview({id:d.file!.id,title:d.documentType==='bien_ban'?'Biên bản đã ký':'Quyết định đã ký'})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(reread)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||needsRead||!context.canPublish}",
+          "onClick={()=>setConfirm(true)}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={'/mghp/ky-so?phien-ban='+context.decision.id}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={4000}",
+          "onChange={e=>setNote(e.target.value)}",
+          "value={note}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setConfirm(false)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||needsRead}",
+          "onClick={()=>void run(publish)}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/reports/ApplicationExportWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>choices?void load():setRetry(n=>n+1)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setOpen(open===k?null:k)}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={draft[k].length===choices[k].length}",
+          "onChange={e=>setDraft({...draft,[k]:e.target.checked?choices[k].map(x=>x.id):[]})}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={draft[k].includes(v.id)}",
+          "onChange={e=>setDraft({...draft,[k]:e.target.checked?[...draft[k],v.id]:draft[k].filter(x=>x!==v.id)})}",
+          "type=\"checkbox\"",
+          "value={v.id}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setOpen(null)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!valid}",
+          "onClick={()=>void load()}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={reset}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||dirty||stale||!data.totalElements}",
+          "onClick={()=>{setOpen(null);setModal(true);}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||dirty||data.page===0}",
+          "onClick={()=>void load(data.page-1,applied)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||dirty||!data.hasMore}",
+          "onClick={()=>void load(data.page+1,applied)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setModal(false)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setModal(false);void load(0,applied);}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setModal(false)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||stale}",
+          "onClick={()=>void download()}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/reports/ReportCharts.tsx",
+    "controls": [
+      {
+        "tag": "circle",
+        "attrs": [
+          "onClick={onSelect?()=>onSelect(i.key):undefined}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>onSelect(i.key)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>onSelect(i.key)}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/reports/ReportComparisons.tsx",
+    "controls": []
+  },
+  {
+    "file": "frontend/src/features/mghp/reports/ReportsWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={loading}",
+          "onClick={()=>setReload(n=>n+1)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>chooseTab(id)}"
+        ]
+      },
+      {
+        "tag": "RoundFilterBar",
+        "attrs": [
+          "onChange={change}",
+          "value={filter}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setOptionRetry(n=>n+1)}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={compare.includes(r.id)}",
+          "disabled={!compare.includes(r.id)&&compare.length===5}",
+          "onChange={e=>setCompare(v=>e.target.checked?[...v,r.id]:v.filter(id=>id!==r.id))}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setReload(n=>n+1)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>open({label:'Toàn bộ hồ sơ'})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>open({label:'Hồ sơ của sinh viên trong phạm vi'})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>open({outcome:'selected',label:'Sinh viên được Hội đồng chọn'})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>open({outcome:'published',label:'Sinh viên đã công bố hưởng'})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>open({stage:'pending',label:'Hồ sơ chưa kết thúc xử lý'})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>{setTab('overview');change({academicYear:r.academicYear??'__unassigned__',semesterId:r.semesterId,roundId:r.id});}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>open({label:'Toàn bộ hồ sơ'})}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();setPage(0);setQuery(search);}}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "maxLength={128}",
+          "onChange={e=>setSearch(e.target.value)}",
+          "value={search}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={detailBusy}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>{setDrill(null);setDetail(null);}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={r.applicationUrl}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={!page||detailBusy}",
+          "onClick={()=>setPage(p=>p-1)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={!detail.hasMore||detailBusy}",
+          "onClick={()=>setPage(p=>p+1)}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/review/HardCopyAssessment.tsx",
+    "controls": [
+      {
+        "tag": "textarea",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={4000}",
+          "onChange={e=>setReason(e.target.value)}",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={onClose}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||(rejecting&&!reason.trim())}",
+          "onClick={()=>onConfirm(reason.trim())}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={onSave}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>onPreview(d)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||checked||!same(paper.submissionId,source.submittedVersions[0]?.id)}",
+          "onClick={()=>{onPreview(paper);void onCheck(kind,paper);}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy||!same(paper.submissionId,form.submissionId)}",
+          "onChange={e=>editDates(e.target.value,dates.to)}",
+          "type=\"date\"",
+          "value={dates.from}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy||!same(paper.submissionId,form.submissionId)}",
+          "onChange={e=>editDates(dates.from,e.target.value)}",
+          "type=\"date\"",
+          "value={dates.to}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={e=>change('birthDateUsed',e.target.value||null)}",
+          "type=\"date\"",
+          "value={form.birthDateUsed??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={e=>change('ageReferenceDate',e.target.value||null)}",
+          "type=\"date\"",
+          "value={form.ageReferenceDate??''}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!suggested.periods.length}",
+          "onClick={propose}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={e=>onChange({...form,timeEvidence:e.target.value||null,eligiblePeriods:form.eligiblePeriods.map((p:Row)=>({...p,evidence:e.target.value}))})}",
+          "value={form.timeEvidence??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={e=>change('eligiblePeriods',form.eligiblePeriods.map((x:Row,n:number)=>n===i?{...x,from:e.target.value}:x))}",
+          "type=\"date\"",
+          "value={p.from}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={e=>change('eligiblePeriods',form.eligiblePeriods.map((x:Row,n:number)=>n===i?{...x,to:e.target.value}:x))}",
+          "type=\"date\"",
+          "value={p.to}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||missing.length>0}",
+          "onClick={()=>setDialog('approve')}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setDialog('reject')}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "type=\"submit\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/review/ReviewComparisons.tsx",
+    "controls": []
+  },
+  {
+    "file": "frontend/src/features/mghp/review/ReviewWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "select",
+        "attrs": [
+          "disabled={disabled}",
+          "onChange={e=>change(e.currentTarget.value)}",
+          "value={value??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={key}"
+        ]
+      },
+      {
+        "tag": "RoundFilterBar",
+        "attrs": [
+          "disabled={busy||stageBusy||roundsLoading}",
+          "onChange={v=>{setAcademicYear(v.academicYear);setSemester(v.semesterId);setRoundFilter(v.roundId);void run(()=>load(0,v.semesterId,v.roundId,statusFilter,v.academicYear));}}",
+          "value={{academicYear,semesterId:semester,roundId:roundFilter}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||stageBusy}",
+          "onClick={()=>{setStatusFilter(value);void run(()=>load(0,semester,roundFilter,value));}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>load(0))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>openApplication(r))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href=\"/mghp/quyen-huong\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>void run(()=>readEvaluation(e.id))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setSemester(e.currentTarget.value)}",
+          "required",
+          "value={semester}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={s.id}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setSelectedPolicy(e.currentTarget.value)}",
+          "value={selectedPolicy}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={p.id}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setSelectedUpdate(e.currentTarget.value)}",
+          "value={selectedUpdate}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={row.id}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!selectedPolicy||!semester}",
+          "onClick={()=>void run(async()=>{const p=await get(base+'/phien-ban-chinh-sach/'+selectedPolicy);setPolicy(p.data);setRecord(null);setForm({...evaluationContent(),updateSubmissionId:selectedUpdate||null,benefitId:benefitSource.id,processId:benefitSource.processId,semesterId:semester,policyVersionId:p.data.id,scopeCode:p.data.scopeCode,criteria:p.data.criteria.map((c:Row)=>({criterionId:c.id,result:'chua_xet',reasonCode:null,note:null}))});})}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setSource(null)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||(!canStartApplicationReview(source)&&!evaluations.length)}",
+          "onClick={()=>void run(draft)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>void run(()=>readEvaluation(e.id))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setForm(null);setRecord(null);}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>readEvaluation(record.id))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "HardCopyAssessment",
+        "attrs": [
+          "onChange={setForm}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setPreview(d)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||checked||!canStartApplicationReview(source)||preview.submissionId!==source.submittedVersions[0]?.id}",
+          "onClick={()=>void run(()=>recordPaper(kind))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "ConfirmedAssessment",
+        "attrs": [
+          "value={form}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={save}"
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={busy}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>change('semesterId',e.currentTarget.value)}",
+          "required",
+          "value={form.semesterId??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={s.id}"
+        ]
+      },
+      {
+        "tag": "Result",
+        "attrs": [
+          "value={form.result}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>change('reason',e.currentTarget.value||null)}",
+          "value={form.reason??''}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>change('timeEvidence',e.currentTarget.value||null)}",
+          "value={form.timeEvidence??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>change('birthDateUsed',e.currentTarget.value||null)}",
+          "type=\"date\"",
+          "value={form.birthDateUsed??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>change('ageReferenceDate',e.currentTarget.value||null)}",
+          "type=\"date\"",
+          "value={form.ageReferenceDate??''}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>change('statusHistoryId',e.currentTarget.value||null)}",
+          "value={form.statusHistoryId??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={h.id}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href=\"/du-lieu-nen/xac-minh\""
+        ]
+      },
+      {
+        "tag": "Result",
+        "attrs": [
+          "value={c.result}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>changeChild('criteria',i,'note',e.currentTarget.value||null)}",
+          "value={c.note??''}"
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={busy||!editable}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>changeChild('evidence',i,'documentId',e.currentTarget.value)}",
+          "value={r.documentId}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={d.id}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>changeChild('evidence',i,'criterionId',e.currentTarget.value||null)}",
+          "value={r.criterionId??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={c.id}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>changeChild('evidence',i,'from',e.currentTarget.value||null)}",
+          "type=\"date\"",
+          "value={r.from??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>changeChild('evidence',i,'to',e.currentTarget.value||null)}",
+          "type=\"date\"",
+          "value={r.to??''}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>changeChild('evidence',i,'result',e.currentTarget.value)}",
+          "value={r.result}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={key}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>changeChild('evidence',i,'reason',e.currentTarget.value||null)}",
+          "required={r.result!=='dat'}",
+          "value={r.reason??''}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>change('evidence',form.evidence.filter((_:Row,n:number)=>n!==i))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>change('evidence',[...form.evidence,{documentId:documents[0]?.id??'',criterionId:null,from:null,to:null,result:'can_xac_minh',reason:''}])}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={busy||!editable}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>changeChild('eligiblePeriods',i,'from',e.currentTarget.value)}",
+          "type=\"date\"",
+          "value={r.from??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>changeChild('eligiblePeriods',i,'to',e.currentTarget.value)}",
+          "type=\"date\"",
+          "value={r.to??''}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>changeChild('eligiblePeriods',i,'evidence',e.currentTarget.value)}",
+          "value={r.evidence}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>change('eligiblePeriods',form.eligiblePeriods.filter((_:Row,n:number)=>n!==i))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>change('eligiblePeriods',[...form.eligiblePeriods,{from:'',to:'',evidence:''}])}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||declining}",
+          "onClick={()=>void conclude('dat')}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||declining}",
+          "onClick={()=>{setReason('');setDeclining(true);}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "type=\"submit\""
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setReason(e.currentTarget.value)}",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!reason.trim()}",
+          "onClick={()=>void conclude('khong_dat')}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setDeclining(false);setReason('');}}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();void transition(record.status==='confirmed');}}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>setReason(e.currentTarget.value)}",
+          "required",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!reason.trim()}",
+          "type=\"submit\""
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();void run(()=>load(0));}}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setSemester(e.currentTarget.value)}",
+          "required",
+          "value={semester}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={s.id}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setPolicyCode(e.currentTarget.value)}",
+          "value={policyCode}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "type=\"submit\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>void run(()=>readBenefit(r.id))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href=\"/mghp/ho-so\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>readBenefit(r.id))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||page===0}",
+          "onClick={()=>void run(async()=>{const r=await get(base+'/toi/quyen-huong?page='+(page-1));setRows(r.data.items);setPage(page-1);})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||(page+1)*20>=total}",
+          "onClick={()=>void run(async()=>{const r=await get(base+'/toi/quyen-huong?page='+(page+1));setRows(r.data.items);setPage(page+1);})}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();void run(()=>readBenefit(lookup));}}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>setLookup(e.currentTarget.value)}",
+          "required",
+          "value={lookup}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "type=\"submit\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setRecord(null)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={'/mghp/danh-gia?quyen-huong='+record.id}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={observe}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>changeObservation('nextReviewOn',e.currentTarget.value||null)}",
+          "type=\"date\"",
+          "value={observation.nextReviewOn??''}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>changeObservation('cycleVerificationStatus',e.currentTarget.value)}",
+          "value={observation.cycleVerificationStatus}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"unverified\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"verified\""
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>changeObservation('updateMode',e.currentTarget.value||null)}",
+          "value={observation.updateMode??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"mot_lan_cap_nhat_khi_thay_doi\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"moi_hoc_ky\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"theo_don_vi_cong_tac\""
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>changeObservation('employmentUnitGroup',e.currentTarget.value||null)}",
+          "value={observation.employmentUnitGroup??''}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"unverified\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"dut\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"udn_member\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"other_verified\""
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "onChange={e=>changeObservation('reviewReason',e.currentTarget.value)}",
+          "required",
+          "value={observation.reviewReason}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "type=\"submit\""
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={\"/mghp/minh-chung?soan=moi\"+(record.applicationId?\"&ho-so=\"+record.applicationId:\"\")}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||page===0}",
+          "onClick={()=>void run(()=>load(page-1))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||(page+1)*20>=total}",
+          "onClick={()=>void run(()=>load(page+1))}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/RoundStagePanel.tsx",
+    "controls": [
+      {
+        "tag": "a",
+        "attrs": [
+          "href={'/mghp/danh-gia?hoc-ky='+semesterId+'&dot-xet='+round.id}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href={decisionWorkspaceUrl(semesterId,round.id)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void open(b.applicationId!)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void reload()}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!context.canSeal}",
+          "onClick={()=>setConfirm(true)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void seal()}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setConfirm(false)}",
+          "type=\"button\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/signing/SigningBundle.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={onBack}"
+        ]
+      },
+      {
+        "tag": "RoundFilterBar",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={v=>{setRoundSearch(v);setVersion(null);setDocs([]);if(v.roundId)void run(async()=>{const list=await decision.list(v.roundId);const locked=list.data.items.find((v:Version)=>v.status==='locked');if(!locked)throw new Error('Đợt chưa có bộ dữ liệu đã chốt. Hoàn tất tại Hội đồng & quyết định.');await load(locked.id);});}}",
+          "value={roundSearch}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>onOpen(doc))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setKind(k);setTitle(doc?.title??caption+' xét MGHP · '+version.code);setFile(null);setUploaded(null);setChecked(false);setError('');}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>onOpen(d))}"
+        ]
+      },
+      {
+        "tag": "a",
+        "attrs": [
+          "href=\"/mghp/hoi-dong-quyet-dinh\""
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();void run(save);}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(async()=>{await load(version!.id);setChecked(false);})}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={512}",
+          "onChange={e=>setTitle(e.target.value)}",
+          "required",
+          "value={title}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "accept=\"application/pdf,.pdf\"",
+          "disabled={busy||!!uploaded||uploadUnknown}",
+          "onChange={e=>{setFile(e.target.files?.[0]??null);setUploaded(null);}}",
+          "required={!uploaded}",
+          "type=\"file\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={checked}",
+          "disabled={busy}",
+          "onChange={e=>setChecked(e.target.checked)}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setKind(null)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||stale||uploadUnknown||!checked||!file}",
+          "type=\"submit\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/signing/SigningDialog.tsx",
+    "controls": []
+  },
+  {
+    "file": "frontend/src/features/mghp/signing/SigningWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={back}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!accessReady}",
+          "onClick={()=>{setBundleVersion(null);setBundle(true);}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!accessReady||denied}",
+          "onClick={()=>void run(reread)}"
+        ]
+      },
+      {
+        "tag": "RoundFilterBar",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={v=>{setRoundSearch(v);void run(()=>readList(0,view,v));}}",
+          "value={roundSearch}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setView(v);void run(()=>readList(0,v));}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>openRequest(r.id))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||list.page===0}",
+          "onClick={()=>void run(()=>readList(list.page-1))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!list.hasMore}",
+          "onClick={()=>void run(()=>readList(list.page+1))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setTab(v)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setPreview(null)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!selection}",
+          "onClick={()=>{setAck(false);setConfirm(true);setError('');}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||needsRead||!manager}",
+          "onClick={()=>void run(prepare)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setTab('history')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(async()=>{const original=q.id;await openRequest(q.relatedMinutes!.requestId);setReturnRequest(original);})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(async()=>{const id=returnRequest;setReturnRequest(null);await openRequest(id);})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setBundleVersion(q.decisionVersionId!);setBundle(true);url(undefined,q.decisionVersionId);}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>{setPreview(v.file);setTab('pdf');setSelection(null);}}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "checked={ack}",
+          "disabled={busy}",
+          "onChange={e=>setAck(e.target.checked)}",
+          "type=\"checkbox\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setConfirm(false)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||needsRead||(currentStep?.role==='pho_phong'&&!ack)}",
+          "onClick={()=>void run(sign)}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/signing-admin/AdminShared.tsx",
+    "controls": [
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();void onSave(text.trim(),reference.trim()).then(saved=>{if(saved){setText('');setReference('');}});}}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={2000}",
+          "onChange={e=>setText(e.target.value)}",
+          "required",
+          "value={text}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={200}",
+          "onChange={e=>setReference(e.target.value)}",
+          "value={reference}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!text.trim()}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/signing-admin/CertificateWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={back}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||denied||!ready}",
+          "onClick={()=>void run(reload)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||denied||!ready}",
+          "onClick={()=>void run(async()=>{await api.checkAll();await list();setNotice('Đã kiểm tra các người ký. Xem trạng thái từng chứng thư và thời điểm kiểm tra.');})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>checked(detail.id))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||stale}",
+          "onClick={()=>{setError('');setReason('Chứng thư sắp hết hạn, đề nghị CA xem xét gia hạn.');setDialog('renew');}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>checked(detail.id,true))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setDialog('help')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setFilter(value);void run(()=>list(value));}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>open(c.id))}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "disabled={busy}",
+          "maxLength={1000}",
+          "onChange={e=>setReason(e.target.value)}",
+          "required",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setDialog('')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||stale||!reason.trim()}",
+          "onClick={()=>void run(async()=>{if(!detail)return;const r=await api.renew(detail.id,reason.trim(),tag);setDetail(r.data);setTag(r.tag);setDialog('');await list();setNotice('Đã ghi nhận đề nghị gia hạn. Xem trạng thái CA trả về; không gửi trùng yêu cầu.');})}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setDialog('')}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/mghp/signing-admin/SigningAdminWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={back}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||denied||!ready}",
+          "onClick={()=>void run(reload)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||stale}",
+          "onClick={()=>void run(()=>change('start'))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||stale}",
+          "onClick={()=>void run(()=>change('finish'))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void copy()}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setTab(value);setError('');if(value==='files')void run(async()=>setFiles((await api.files(filter)).data.items));}}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>{setStatus(value);void run(()=>load(0,value));}}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();setQuery(search.trim());void run(()=>load(0,status,search.trim()));}}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "maxLength={200}",
+          "onChange={e=>setSearch(e.target.value)}",
+          "value={search}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(()=>open(i.id))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||list.page===0}",
+          "onClick={()=>void run(()=>load(list.page-1))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy||!list.hasMore}",
+          "onClick={()=>void run(()=>load(list.page+1))}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "disabled={busy}",
+          "onChange={e=>{setFilter(e.target.value);void run(async()=>setFiles((await api.files(e.target.value)).data.items));}}",
+          "value={filter}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"all\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"unfinished\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"deleted\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setDeleting(f)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>setDeleting(null)}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={()=>void run(async()=>{await api.deleteFile(deleting.operationId);setDeleting(null);setFiles((await api.files(filter)).data.items);setNotice('Đã xóa tệp lưu chờ và ghi nhận lịch sử.');})}"
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/auth/components/LoginLayout.tsx",
+    "controls": [
+      {
+        "tag": "a",
+        "attrs": [
+          "href=\"#ctsv-login-panel\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/auth/pages/AccountProfileFields.tsx",
+    "controls": [
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>change(index,{sourceSystem:'',profileType:e.currentTarget.value,sourceId:''})}",
+          "value={row.profileType}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"student\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"staff\""
+        ]
+      },
+      {
+        "tag": "DirectoryPicker",
+        "attrs": [
+          "required",
+          "value={row.sourceId?key(row):''}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>onChange(value.filter((_,i)=>i!==index))}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>onChange([...value,{sourceSystem:'',profileType:'student',sourceId:''}])}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "required",
+          "type=\"checkbox\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/auth/pages/AuthAdminPage.tsx",
+    "controls": [
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={api.busy}",
+          "onClick={()=>chooseMode('create')}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={api.busy}",
+          "onClick={()=>api.run(async()=>{await api.get(A+'/phan-quyen');})}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();void read();}}"
+        ]
+      },
+      {
+        "tag": "DirectoryPicker",
+        "attrs": [
+          "disabled={api.busy}",
+          "value={id}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={api.busy||!id}",
+          "type=\"submit\""
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={save}"
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={api.busy}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "maxLength={128}",
+          "onChange={e=>field('username',e.currentTarget.value)}",
+          "required",
+          "value={editValue.username??''}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>field('password',e.currentTarget.value)}",
+          "required",
+          "type=\"password\"",
+          "value={editValue.password??''}"
+        ]
+      },
+      {
+        "tag": "AccountProfileFields",
+        "attrs": [
+          "onChange={value=>field('profileLinks',value)}",
+          "value={editValue.profileLinks??[]}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={api.busy}",
+          "onClick={()=>setMode('inspect')}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={api.busy}",
+          "type=\"submit\""
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={api.busy}",
+          "onClick={()=>void read()}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={api.busy}",
+          "onClick={()=>chooseMode(key)}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={save}"
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "attrs": [
+          "disabled={api.busy||!api.tag}"
+        ]
+      },
+      {
+        "tag": "AccountProfileFields",
+        "attrs": [
+          "onChange={value=>field('profileLinks',value)}",
+          "value={editValue.profileLinks??[]}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "onChange={e=>field('newPassword',e.currentTarget.value)}",
+          "required",
+          "type=\"password\"",
+          "value={editValue.newPassword??''}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>field('reason',e.currentTarget.value)}",
+          "required",
+          "value={editValue.reason??''}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={api.busy||!api.tag}",
+          "type=\"submit\""
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();if(window.confirm('Cấp '+roleName+' cho '+account?.username+'?'))void changeRole(true);}}"
+        ]
+      },
+      {
+        "tag": "DirectoryPicker",
+        "attrs": [
+          "required",
+          "value={role}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={api.busy||!api.tag||!role||!roleActive}",
+          "type=\"submit\""
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={api.busy||!api.tag||!/^[1-9][0-9]*$/.test(role)}",
+          "onClick={()=>{if(window.confirm('Thu hồi '+roleName+' của '+account?.username+'? Các phiên hiện tại sẽ bị thu hồi.'))void changeRole(false);}}"
+        ]
+      },
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={e=>{e.preventDefault();if(window.confirm((account.active?'Khóa ':'Mở khóa ')+account.username+'?'+(account.active?' Các phiên đăng nhập hiện tại sẽ bị thu hồi.':'')))void changeStatus(!account.active);}}"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "attrs": [
+          "maxLength={4000}",
+          "onChange={e=>setReason(e.currentTarget.value)}",
+          "required",
+          "value={reason}"
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={api.busy||!api.tag||!reason.trim()}",
+          "type=\"submit\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/auth/pages/LoginPage.tsx",
+    "controls": [
+      {
+        "tag": "form",
+        "attrs": [
+          "onSubmit={submit}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "name=\"username\"",
+          "onChange={event=>setUsername(event.target.value)}",
+          "required",
+          "value={username}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "name=\"password\"",
+          "onChange={event=>setPassword(event.target.value)}",
+          "required",
+          "type={visible?'text':'password'}",
+          "value={password}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setVisible(value=>!value)}",
+          "type=\"button\""
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy}",
+          "type=\"submit\""
+        ]
+      },
+      {
+        "tag": "Button",
+        "attrs": [
+          "disabled={busy}",
+          "onClick={onRestore}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "onClick={()=>setHelp(value=>!value)}",
+          "type=\"button\""
+        ]
+      }
+    ]
+  },
+  {
+    "file": "frontend/src/features/foundation/pages/FoundationWorkspace.tsx",
+    "controls": [
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>setKind(e.target.value)}",
+          "value={kind}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={value}"
+        ]
+      },
+      {
+        "tag": "input",
+        "attrs": [
+          "maxLength={128}",
+          "onChange={e=>setQ(e.target.value)}",
+          "value={q}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={api.busy}",
+          "onClick={()=>api.run(async()=>{await api.get(view==='lookup'?F+'/danh-muc?kind='+kind+'&q='+encodeURIComponent(q):F+'/sinh-vien?q='+encodeURIComponent(q));})}"
+        ]
+      },
+      {
+        "tag": "DirectoryPicker",
+        "attrs": [
+          "value={id}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>{setType(e.target.value);setMode('main');chooseId('');setStudentChoice('');setStudentProcesses([]);studentRequest.current++;}}",
+          "value={type}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"semester\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"process\""
+        ]
+      },
+      {
+        "tag": "DirectoryPicker",
+        "attrs": [
+          "value={id}"
+        ]
+      },
+      {
+        "tag": "DirectoryPicker",
+        "attrs": [
+          "value={id}"
+        ]
+      },
+      {
+        "tag": "DirectoryPicker",
+        "attrs": [
+          "value={studentChoice}"
+        ]
+      },
+      {
+        "tag": "select",
+        "attrs": [
+          "onChange={e=>chooseId(e.currentTarget.value)}",
+          "value={id}"
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value=\"\""
+        ]
+      },
+      {
+        "tag": "option",
+        "attrs": [
+          "value={row.id}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={api.busy||!id}",
+          "onClick={read}"
+        ]
+      },
+      {
+        "tag": "DirectoryPicker",
+        "attrs": [
+          "value={role}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={api.busy||!api.tag||!role}",
+          "onClick={()=>api.run(()=>api.mutate('PUT',root+'/'+role))}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={api.busy||!api.tag||!role}",
+          "onClick={()=>{if(window.confirm('Thu hồi '+roleLabel+' của '+targetLabel+'?'))void api.run(()=>api.mutate('DELETE',root+'/'+role));}}"
+        ]
+      },
+      {
+        "tag": "RecordFields",
+        "attrs": [
+          "onChange={setEdit}",
+          "value={edit}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={api.busy||!api.tag}",
+          "onClick={save}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={api.busy||!api.tag}",
+          "onClick={()=>chooseMode('status')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={api.busy||!api.tag}",
+          "onClick={()=>chooseMode('class')}"
+        ]
+      },
+      {
+        "tag": "button",
+        "attrs": [
+          "disabled={api.busy}",
+          "onClick={()=>{chooseId(row.id);void api.run(async()=>{await api.get(F+'/sinh-vien/'+row.id);});}}",
+          "type=\"button\""
+        ]
+      }
+    ]
+  }
+]

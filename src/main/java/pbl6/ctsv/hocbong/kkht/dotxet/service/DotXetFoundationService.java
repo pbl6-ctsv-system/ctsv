@@ -36,9 +36,9 @@ public final class DotXetFoundationService {
         }else body=new pbl6.ctsv.hocbong.kkht.dotxet.dto.DotXetFoundationDtos.DotXet(""+id,"FOUNDATION",hocKy.doc(row.getHocKyFoundationId()),row.getNumber(),row.getName(),row.getStatus(),""+row.getCreatedBy(),""+row.getPhienQuyTacId(),row.getApplyGraduationEligibility(),row.getProgramTypeFilter(),row.getInputRevision(),scope.doc(row.getPhamViHienTaiId()));
         return new View(body,tag(id,version,body));
     }
-    public Page danhSach(long period,Integer number,int[] page){
+    public Page danhSach(long period,int[] page){
         hocKy.doc(period);scope.kyLegacy(period);
-        var rows=repo.cacDotTrongKyFoundation(period).stream().filter(r->number==null||r.getNumber().equals(number)).sorted(Comparator.comparing(DotXet::getNumber).thenComparing(DotXet::getId)).toList();
+        var rows=repo.cacDotTrongKyFoundation(period).stream().sorted(Comparator.comparing(DotXet::getNumber).thenComparing(DotXet::getId)).toList();
         int first=Math.min(rows.size(),page[0]*page[1]);return new Page(rows.subList(first,Math.min(rows.size(),first+page[1])).stream().map(r->new TomTat(""+r.getId(),""+period,r.getNumber(),r.getName(),r.getStatus(),r.getHocKyFoundationId()==null?"LEGACY":"FOUNDATION")).toList(),page[0],page[1],rows.size());
     }
     public Created tao(CreateV3 c,UUID key,HocBongAccess.Actor actor){

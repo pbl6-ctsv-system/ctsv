@@ -9,6 +9,7 @@ import type {RuleVersionPage,RuleView} from '../types/rule';
 import {RuleSummary} from '../components/RuleConfiguration';
 import {QuyTacForm,type RuleFormMode} from './QuyTacForm';
 import styles from './QuyTacPage.module.css';
+import palette from '../HocBongWorkspace.module.css';
 
 function selectionFromUrl(){
  const params=new URLSearchParams(window.location.search),id=params.get('phienQuyTacId');
@@ -51,21 +52,21 @@ export function QuyTacPage({client}:FeaturePageProps){
   if(!alive.current||expectedGeneration!==generation.current)return;
   hydratedList.current={format:2,page:0,reload:reload+1,data:rows};hydratedDetail.current={id:current.rule.id,again:readAgain+1,data:current};
   setFormat(2);setPage(0);setList(rows);setDetail(current);setSelected(current.rule.id);writeSelection(current.rule.id);setForm(null);
-  setNotice('Đã đọc lại phiên '+current.rule.version+' và cập nhật danh sách.');
+  setNotice('Đã tải lại phiên '+current.rule.version+' và cập nhật danh sách.');
   setReload(reload+1);setReadAgain(readAgain+1);
  }
  const value=detail?.rule,locked=value?.formatVersion===1?'Quy tắc lịch sử chỉ được đọc. Chọn một phiên hiện hành để tạo phiên kế thừa.':
   value?.lockReason==='USED'?'Phiên đã áp dụng được giữ nguyên. Tạo phiên kế thừa để thay đổi quy định cho lần áp dụng tiếp theo.':
   value?.lockReason==='HAS_DESCENDANTS'?'Phiên đã có phiên con nên nội dung được giữ nguyên. Bạn có thể tạo thêm phiên kế thừa.':null;
- if(forbidden)return <section className={styles.workspace}><h1>Quyết định và phiên quy tắc</h1><Alert>Bạn không có quyền quản lý quy tắc Học bổng.</Alert></section>;
- return <section className={styles.workspace}>
+ if(forbidden)return <section className={`${styles.workspace} ${palette.workspace}`}><h1>Quyết định và phiên quy tắc</h1><Alert>Bạn không có quyền quản lý quy tắc Học bổng.</Alert></section>;
+ return <section className={`${styles.workspace} ${palette.workspace}`}>
   <header><p className={styles.eyebrow}>Học bổng / Khuyến khích học tập</p><h1>Quyết định và phiên quy tắc</h1><p className={styles.muted}>Đối chiếu quy định, kế thừa phiên và chuẩn bị nội dung áp dụng cho đợt xét.</p></header>
   {notice&&<p role="status" className={styles.notice}>{notice}</p>}
   <div className={styles.layout}>
    <section className={styles.panel} aria-label="Danh sách phiên quy tắc">
     <h2>Danh sách phiên</h2>
     <label>Danh mục<select aria-label="Danh mục" value={format} disabled={!!form} onChange={e=>{setFormat(Number(e.target.value) as 1|2);setPage(0);}}><option value="2">Quy tắc hiện hành</option><option value="1">Quy tắc lịch sử</option></select></label>
-    <div className={styles.actions}><Button variant="secondary" disabled={loading||!!form} onClick={()=>setReload(n=>n+1)}>Đọc lại danh mục</Button></div>
+    <div className={styles.actions}><Button variant="secondary" disabled={loading||!!form} onClick={()=>setReload(n=>n+1)}>Làm mới danh mục</Button></div>
     {loading&&<p role="status">Đang tải danh mục phiên…</p>}
     {listError&&<Alert>{listError}</Alert>}
     {!loading&&list?.items.length===0&&<p role="status">Chưa có phiên trong danh mục này.</p>}
@@ -83,7 +84,7 @@ export function QuyTacPage({client}:FeaturePageProps){
     {!selected&&<p>Chọn một phiên trong danh sách để xem nội dung hoặc tạo phiên kế thừa.</p>}
     {selected==='invalid'&&<Alert>Đường dẫn phiên quy tắc không hợp lệ. Chọn lại phiên trong danh sách.</Alert>}
     {reading&&<p role="status">Đang đọc nội dung phiên…</p>}
-    {detailError&&<><Alert>{detailError}</Alert><Button variant="secondary" onClick={()=>setReadAgain(n=>n+1)}>Đọc lại chi tiết</Button></>}
+    {detailError&&<><Alert>{detailError}</Alert><Button variant="secondary" onClick={()=>setReadAgain(n=>n+1)}>Tải lại chi tiết</Button></>}
     {value&&!reading&&<><RuleSummary rule={value}/>
      {value.formatVersion===2&&value.parentVersionId&&<Button variant="secondary" onClick={()=>choose(value.parentVersionId!)}>Xem phiên cha</Button>}
      {locked&&<p className={styles.lock}>{locked}</p>}

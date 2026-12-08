@@ -100,7 +100,7 @@ public class DotXetController {
         if(DotXetNhomHttp.duocYeuCau(request))return nhom(request).list(request);
         if(DotXetFoundationHttp.duocYeuCau(request))return foundation(request).list(request);
         var body = access.execute(HocBongHttp.principal(request, auth), true, actor -> {
-            var query = HocBongHttp.getQuery(request, "semesterId", "sourceSemesterId", "number", "page", "size");
+            var query = HocBongHttp.getQuery(request, "semesterId", "sourceSemesterId", "page", "size");
             String hocKy = parameter(query, "semesterId");
             String source = parameter(query, "sourceSemesterId");
             if (hocKy != null && source != null) {
@@ -108,7 +108,7 @@ public class DotXetController {
             }
             Long hocKyId = hocKy == null ? null : HocBongRequestValidator.id("semesterId", hocKy);
             Long sourceId = source == null ? null : HocBongRequestValidator.id("sourceSemesterId", source);
-            return service.list(hocKyId, sourceId, roundNumber(parameter(query, "number")),
+            return service.list(hocKyId, sourceId,
                     HocBongRequestValidator.page(parameter(query, "page"), parameter(query, "size")));
         });
         return response(HttpStatus.OK).body(body);
@@ -197,17 +197,6 @@ public class DotXetController {
             HocBongHttp.getQuery(request);return service.lookup(DauVaoDotXetValidator.lookupId(key),actor);
         });
         return response(HttpStatus.OK).body(result);
-    }
-
-    private static Integer roundNumber(String value) {
-        if (value == null) {
-            return null;
-        }
-        long number = HocBongRequestValidator.id("number", value);
-        if (number > Integer.MAX_VALUE) {
-            throw HocBongFailure.invalid("number");
-        }
-        return (int) number;
     }
 
     private static ResponseEntity.BodyBuilder response(HttpStatus status) {

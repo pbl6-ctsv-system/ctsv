@@ -12,9 +12,11 @@ class ReportsRepository {
  private final JdbcTemplate jdbc;private final ApplicationWorkflow workflow;
  ReportsRepository(JdbcTemplate jdbc,ApplicationWorkflow workflow){this.jdbc=jdbc;this.workflow=workflow;}
  static final String PUBLISHED=" EXISTS(SELECT 1 FROM dbo.mghp_quyet_dinh q JOIN dbo.mghp_phien_ban_qd v ON v.quyet_dinh_id=q.id JOIN dbo.mghp_cong_bo p ON p.phien_ban_qd_id=v.id WHERE q.dot_xet_id=d.id AND p.thoi_diem_cong_bo IS NOT NULL)";
- String where(ReportsFilter f,List<Object> args){return " WHERE 1=1"+f.sql(args)+(f.view().equals("results")?" AND d.trang_thai=N'completed' AND"+PUBLISHED:"");}
- List<Map<String,Object>> rounds(ReportsFilter f){
-  var args=new ArrayList<Object>();String where=where(f,args);
+ String where(ReportsFilter f,List<Object> args){return where(f,args,List.of());}
+ private String where(ReportsFilter f,List<Object> args,List<Long> semesters){String where=" WHERE 1=1"+f.sql(args)+(f.view().equals("results")?" AND d.trang_thai=N'completed' AND"+PUBLISHED:"");if(!semesters.isEmpty()){where+=" AND d.hoc_ky_id IN("+String.join(",",Collections.nCopies(semesters.size(),"?"))+")";args.addAll(semesters);}return where;}
+ List<Map<String,Object>> rounds(ReportsFilter f){return rounds(f,List.of());}
+ List<Map<String,Object>> rounds(ReportsFilter f,List<Long> semesters){
+  var args=new ArrayList<Object>();String where=where(f,args,semesters);
   List<Map<String,Object>> result=jdbc.query("""
    SELECT d.id,d.ma_dot_xet code,d.ten name,d.trang_thai status,d.hoc_ky_id semesterId,h.ma semesterCode,h.ten semesterName,h.nam_hoc_nguon academicYear,h.ngay_bat_dau semesterStart,h.so_thu_tu semesterOrder,
    d.thoi_diem_hoan_tat completedAt,p.publishedAt,
@@ -32,8 +34,9 @@ class ReportsRepository {
    if(jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.mghp_dot_xet d WHERE 1=1"+constraint,Long.class,validationArgs.toArray())==0)throw ReportsProblem.invalid("semesterId");}
   return result;
  }
- List<ReportsMetrics.Case> cases(ReportsFilter f){
-  var args=new ArrayList<Object>();String where=where(f,args);
+ List<ReportsMetrics.Case> cases(ReportsFilter f){return cases(f,List.of());}
+ List<ReportsMetrics.Case> cases(ReportsFilter f,List<Long> semesters){
+  var args=new ArrayList<Object>();String where=where(f,args,semesters);
   return jdbc.query("""
    WITH members AS (
     SELECT s.ho_so_id,COALESCE(s.dot_tiep_nhan_id,h.dot_xet_id) roundId FROM dbo.mghp_phien_ban_ho_so s JOIN dbo.mghp_ho_so h ON h.id=s.ho_so_id
@@ -42,7 +45,7 @@ class ReportsRepository {
    )
    SELECT a.id applicationId,a.ma_ho_so applicationCode,a.sinh_vien_id studentId,
     s.mssv_khai_bao studentCode,s.ho_ten_khai_bao fullName,s.ma_lop_luc_nop classCode,d.id roundId,d.ten roundName,h.id semesterId,h.ten semesterName,h.nam_hoc_nguon academicYear,
-    COALESCE((SELECT cr.code_snapshot FROM dbo.mghp_policy_content_revision cr WHERE cr.physical_id=pv.id),pol.ma) policyCode,s.khoa_quan_ly_khai_bao_id facultyId,s.ten_khoa_luc_nop facultyName,
+    COALESCE((SELECT cr.code_snapshot FROM dbo.mghp_policy_content_revision cr WHERE cr.physical_id=pv.id),pol.ma) policyCode,pv.ty_le_giam policyRate,s.khoa_quan_ly_khai_bao_id facultyId,s.ten_khoa_luc_nop facultyName,
     CASE WHEN s.id=(SELECT TOP(1) last.id FROM dbo.mghp_phien_ban_ho_so last WHERE last.ho_so_id=a.id ORDER BY last.lan_sua_doi DESC,last.id DESC) THEN a.trang_thai ELSE log.trang_thai_moi END intake,
     e.ket_qua result,CASE WHEN EXISTS(SELECT 1 FROM dbo.mghp_danh_gia_dieu_kien pending WHERE pending.ho_so_nguon_id=a.id AND pending.dot_xet_id=d.id AND pending.phien_ban_ho_so_nguon_id=s.id AND pending.trang_thai_xu_ly=N'draft') THEN 1 ELSE 0 END draft,
     d.thoi_diem_chot_online onlineClosedAt,d.thoi_diem_dong_xet closedAt,d.trang_thai roundStatus,c.selection,c.published,
@@ -79,7 +82,7 @@ class ReportsRepository {
      if("completed".equals(r.getString("roundStatus"))){url="/mghp/dot-xet?archiveRound="+round+"&archiveTab=applications&archiveApplication="+app;label="Xem hồ sơ lưu trữ";}
      else if(r.getInt("currentSource")==1){boolean hard=Set.of("hard_copy","council").contains(fields.get("currentStage"))||"rejected".equals(paper);url=(hard?"/mghp/danh-gia":"/mghp/tiep-nhan-ho-so")+"?ho-so="+app;label=hard?"Xem đối chiếu":"Xem hồ sơ";}
     }
-    return new ReportsMetrics.Case(app,r.getString("applicationCode"),r.getString("studentId"),r.getString("studentCode"),r.getString("fullName"),r.getString("classCode"),round,r.getString("roundName"),r.getString("semesterId"),r.getString("semesterName"),r.getString("academicYear"),r.getString("policyCode"),r.getString("facultyId"),r.getString("facultyName"),stage,paper,r.getInt("hadSupplement")==1,r.getInt("canonicalPublished")==1,url,label);
+    return new ReportsMetrics.Case(app,r.getString("applicationCode"),r.getString("studentId"),r.getString("studentCode"),r.getString("fullName"),r.getString("classCode"),round,r.getString("roundName"),r.getString("semesterId"),r.getString("semesterName"),r.getString("academicYear"),r.getString("policyCode"),r.getString("facultyId"),r.getString("facultyName"),stage,paper,r.getInt("hadSupplement")==1,r.getInt("canonicalPublished")==1,url,label,ApplicationExport.state(fields,facts),r.getBigDecimal("policyRate"));
    },args.toArray());
  }
 }

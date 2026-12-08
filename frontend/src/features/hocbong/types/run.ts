@@ -1,0 +1,14 @@
+import type {Group,Page} from './grouped-round';
+export type RunStatus='queued'|'running'|'retry_wait'|'succeeded'|'failed'|'stale';
+export type RunPhase='queued'|'validating'|'conditions'|'classification'|'amounts'|'ranking'|'publishing'|'finished';
+export type RunContext={roundEtag:string;contextRevision:string;fundRevision:string|null;canStart:boolean;blockingReasons:string[];activeRunId:string|null;latestRunId:string|null};
+export type RunCommand={requestId:string;contextRevision:string;fundRevision:string};
+export type RunIntent={accountId:string;roundId:string;tag:string;command:RunCommand};
+export type RunAck={id:string;roundId:string;requestId:string;status:RunStatus;statusUrl:string};
+export type Run={id:string;roundId:string;requestId:string;runNumber:number;status:RunStatus;phase:RunPhase;attempt:number;progress:{processed:number;total:number};requestedAt:string;startedAt:string|null;updatedAt:string;completedAt:string|null;error:{code:string;message:string;retryable:boolean}|null;resultAvailable:boolean;nextPollAfterSeconds:number;context:{inputRevision:number;scopeVersionId:string;contextRevision:string;sourceRevision:string;fundRevision:string;pipelineVersion:string}};
+export type ResultStatus='DAT'|'KHONG_DAT'|'KHONG_XET';
+export type RunResult={id:string;studentId:string;studentNumber:string|null;studentName:string|null;programmeId:string;cohortId:string;internalMajorId:string;status:ResultStatus;reason:string|null;academicAverage:string|null;conductScore:string|null;tuition:string;level:'A'|'B'|'C'|null;multiplier:string|null;automaticAmount:string|null;displayOrder:number|null};
+export type ResultGroup={group:Group;cohortId:string;internalMajorId:string;fundVersionId:string;studentCount:number;eligibleCount:number;failedCount:number;notAssessedCount:number;selectedCount:number;totalTuition:string;budget:string;totalAmount:string;remaining:string};
+export type ResultPage=Page<RunResult>&{runId:string;resultHash:string;groups:ResultGroup[]};
+export type ResultDetail={resultHash:string;result:RunResult;conditions:{ma:string;thucTe:string|null;nguong:string|null;ketQua:'DAT'|'KHONG_DAT'|'KHONG_AP_DUNG'}[];classification:{loai:string;diemHocBongToiThieu:string;diemRenLuyenToiThieu:number;dat:boolean}[];amountBasis:{formula:string;tuition:string;multiplier:string;unrounded:string;rounded:string;rounding:string;scale:number;stage:string}|null;sourceBasis:Record<string,unknown>};
+export type ResultFilter={page?:number;status?:ResultStatus;cohortId?:string;internalMajorId?:string};

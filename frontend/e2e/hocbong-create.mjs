@@ -132,7 +132,7 @@ try{
   await page.getByRole('button',{name:'Tạo đợt xét',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Đợt đã được tạo nhưng chưa tải lại đầy đủ');
   state.detailStatus=200;
-  await page.getByRole('button',{name:'Đọc lại kết quả',exact:true}).click();
+  await page.getByRole('button',{name:'Tải lại kết quả',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Đợt tạo mới',exact:true})).toBeVisible();
   assert.equal(state.calls.filter(call=>call.method==='POST').length,1);
  });
@@ -156,7 +156,7 @@ try{
   await page.getByRole('button',{name:'Tìm học kỳ',exact:true}).click();
   await expect(page.getByText('Không có học kỳ phù hợp.',{exact:true})).toBeVisible();
   state.sourceStatus=503;
-  await page.getByRole('button',{name:'Đọc lại học kỳ',exact:true}).click();
+  await page.getByRole('button',{name:'Tải lại học kỳ',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Chưa thể kiểm tra trạng thái bảo mật');
   // Shared persistent feedback overlays the mobile footer until the user dismisses it.
   await page.getByRole('button',{name:'Đóng thông báo lỗi',exact:true}).click();
@@ -195,7 +195,7 @@ try{
  });
  await check('HB-T022-B11-source-permission-revoked',async({page,state,openPicker,fill})=>{
   await openPicker();state.sourceStatus=403;
-  await page.getByRole('button',{name:'Đọc lại học kỳ',exact:true}).click();
+  await page.getByRole('button',{name:'Tải lại học kỳ',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Bạn không có quyền truy cập các đợt xét KKHT');
   await expect(page.getByLabel('Tên đợt',{exact:true})).toHaveCount(0);
   assert.equal(state.calls.filter(call=>call.method==='POST').length,0);

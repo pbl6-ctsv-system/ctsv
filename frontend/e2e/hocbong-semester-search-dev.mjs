@@ -26,7 +26,7 @@ try{
   const source=await get(cv,'/hoc-ky-nguon?size=100');assert(source.totalElements<=100,'Review pagination before using this smoke dataset.');
   [first,second]=source.items.filter(s=>s.selectable);assert(first&&second,'Need two existing selectable source terms.');
   await cv.page.getByRole('button',{name:'Học bổng',exact:true}).click();await cv.page.getByRole('link',{name:'Đợt xét KKHT',exact:true}).click();
-  await expect(cv.page.getByRole('heading',{name:'Đợt xét học bổng KKHT',exact:true})).toBeVisible();
+  await expect(cv.page.getByRole('heading',{name:'Danh sách đợt xét',exact:true})).toBeVisible();
   await expect(cv.page.getByRole('combobox',{name:'Tìm học kỳ',exact:true})).toBeVisible();
  });
  await check('HB-LIVE-DEV02-live-selection-history-reload',async()=>{

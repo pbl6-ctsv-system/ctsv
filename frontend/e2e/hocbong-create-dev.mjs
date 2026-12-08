@@ -29,14 +29,21 @@ async function login(role){
  return{page,context,token:issue.accessToken};
 }
 let cv,source,firstNumber;
-async function availableNumber(start){
- for(let number=start;number<start+100;number++){
-  const response=await cv.context.request.get(origin+api+`/kkht/dot-xet?sourceSemesterId=${source.sourceSemesterId}&number=${number}`,{headers:{Authorization:'Bearer '+cv.token}});
-  assert.equal(response.status(),200);
-  if((await response.json()).totalElements===0)return number;
+async function fixtureRoundNumbers(actor,source){
+ const found=new Set();
+ for(let page=0;page<=1000;page++){
+  const r=await actor.context.request.get(origin+api+`/kkht/dot-xet?sourceSemesterId=${source.sourceSemesterId}&page=${page}&size=100`,{headers:{Authorization:'Bearer '+actor.token}});assert.equal(r.status(),200);const data=await r.json();
+  for(const row of data.items)found.add(row.number);
+  if((page+1)*100>=data.totalElements)return found;
  }
+ throw new Error('Fixture catalogue exceeds page limit; no data was written.');
+}
+async function availableNumber(start){
+ const used=await fixtureRoundNumbers(cv,source);
+ for(let number=start;number<start+100;number++)if(!used.has(number))return number;
  throw new Error('No free synthetic round number; no data was overwritten.');
 }
+
 async function createInUi(number,mobile=false){
  const {page}=cv;
  if(mobile)await page.setViewportSize({width:360,height:800});
