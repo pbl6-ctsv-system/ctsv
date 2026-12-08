@@ -247,7 +247,7 @@ class AuthzM2CatalogueIT {
                 reinsertPreV66RetiredDelta(jdbc);
                 long userId = jdbc.queryForObject(
                         "SELECT id FROM dbo.nguoi_dung WITH(UPDLOCK, HOLDLOCK) WHERE dia_chi_email = ?",
-                        Long.class, AuthzUpgradeIT.EMAIL);
+                        Long.class, AuthzUpgradeScenario.LEGACY_USER_EMAIL);
                 long grantId = jdbc.queryForObject("""
                         SET NOCOUNT ON;
                         INSERT dbo.phan_quyen_nguoi_dung(
@@ -356,8 +356,7 @@ class AuthzM2CatalogueIT {
     }
 
     private static DataSource upgradedSource() throws Exception {
-        new AuthzUpgradeIT().genuineUpgradeOrVerifyRecordedRun();
-        return AuthzTestDatabase.source(AuthzTestDatabase.UPGRADE);
+        return AuthzUpgradeScenario.prepare().dataSource();
     }
 
     /** Reconstructs only the 2 retired permissions and 4 bindings inside a rollback-only probe transaction. */
@@ -388,7 +387,7 @@ class AuthzM2CatalogueIT {
 
     private static void seedHistoricalAuditAndReceipt(JdbcTemplate jdbc) {
         long userId = jdbc.queryForObject(
-                "SELECT id FROM dbo.nguoi_dung WHERE dia_chi_email = ?", Long.class, AuthzUpgradeIT.EMAIL);
+                "SELECT id FROM dbo.nguoi_dung WHERE dia_chi_email = ?", Long.class, AuthzUpgradeScenario.LEGACY_USER_EMAIL);
         String payload = "{\"permissionCodes\":[\"ctsv.student.read\",\"ctsv.foundation.verify\",\"ctsv.files.uploadEvidence\"]}";
         UUID correlationId = UUID.randomUUID();
         jdbc.update("""

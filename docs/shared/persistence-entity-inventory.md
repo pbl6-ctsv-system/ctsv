@@ -180,6 +180,8 @@ AUTHZ-M1 (V60) bổ sung `PhanQuyenNguoiDung.laGrantChuan` bit mặc định fal
 
 Bảy bảng Foundation mới chưa cần Entity nghiệp vụ: `quyen`, `vai_tro_tran_quyen` (PK3 + UK4), `vai_tro_quyen` (PK4/FK4), `phan_quyen_nguoi_dung_tu_choi` (clustered PK grant/permission), `authz_catalog_meta`, `nhat_ky_phan_quyen`, `authz_idempotency_receipt`. FK danh mục/grant/actor dùng ID CTSV, NO ACTION, không cascade. Metadata singleton id1/version0 là dữ liệu kỹ thuật; V61 (AUTHZ-M2) seed Standby Catalogue: 8 role chuẩn, 6 quyền CTSV + 15 quyền ĐRL, 26 ceiling và template (4 admin/CTSV + 22 ĐRL), catalog_version=1; duy nhất CV/DRL/reconcile defaultDenied. Không chuyển grant legacy, không tài khoản/grant DEV và chưa bật enforcement. Upgrade SQL IT kiểm V59→V60→V61 trên DB AUTHZ riêng. V60 thêm 4 index phân công/vòng đời ĐRL, không thêm Entity/cột/FK vai_tro ở L2.
 
+V66 giữ V60/V61 bất biến và chỉ loại `ctsv.student.read`/`ctsv.foundation.verify` cùng bốn binding liên quan. Catalogue mặc định sau V66 là 19 permission / 22 ceiling / 22 template, gồm hai binding admin/CTSV và 20 binding ĐRL; tám role chuẩn cùng role legacy vẫn được giữ. `catalog_version` tăng tương đối một lần; upgrade bảo toàn template tùy chỉnh/kill-switch/audit/receipt, không reseed cho đủ 22. Nếu DENY còn tham chiếu hai mã bị loại thì dừng `56601`. Mapping ba Entity không đổi; kiểm cài mới/nâng cấp hiện hành tra báo cáo AUTHZ-02 trong Plan của workspace.
+
 ## MGHP/P06
 
 Các entity sau thuộc `mghp.application.ApplicationEntities`. FK của luồng nộp ghi bằng ID local; repo resolve owner/version trước khi ghi. Root `Application.fence` ánh xạ read-only cột `phien_ban_ky_thuat` của V11.

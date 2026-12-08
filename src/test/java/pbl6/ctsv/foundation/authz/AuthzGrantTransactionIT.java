@@ -30,8 +30,7 @@ class AuthzGrantTransactionIT {
 
     @BeforeAll
     void guardedUpgradeTarget() throws Exception {
-        new AuthzUpgradeIT().genuineUpgradeOrVerifyRecordedRun();
-        source = AuthzTestDatabase.source(AuthzTestDatabase.UPGRADE);
+        source = AuthzUpgradeScenario.prepare().dataSource();
         var jdbc = new JdbcTemplate(source);
         assertThat(jdbc.queryForObject(
                 "SELECT MAX(CONVERT(int, version)) FROM dbo.flyway_schema_history WHERE success = 1",
@@ -95,7 +94,7 @@ class AuthzGrantTransactionIT {
         var outside = new JdbcTemplate(source);
         long grantsBefore = count(outside, "phan_quyen_nguoi_dung");
         long userId = outside.queryForObject(
-                "SELECT id FROM dbo.nguoi_dung WHERE dia_chi_email = ?", Long.class, AuthzUpgradeIT.EMAIL);
+                "SELECT id FROM dbo.nguoi_dung WHERE dia_chi_email = ?", Long.class, AuthzUpgradeScenario.LEGACY_USER_EMAIL);
         long versionBefore = authzVersion(outside, userId);
 
         try (var connection = source.getConnection()) {
@@ -232,7 +231,7 @@ class AuthzGrantTransactionIT {
     private long lockTargetUser(JdbcTemplate jdbc) {
         return jdbc.queryForObject(
                 "SELECT id FROM dbo.nguoi_dung WITH(UPDLOCK, HOLDLOCK) WHERE dia_chi_email = ?",
-                Long.class, AuthzUpgradeIT.EMAIL);
+                Long.class, AuthzUpgradeScenario.LEGACY_USER_EMAIL);
     }
 
     private long authzVersion(JdbcTemplate jdbc, long userId) {
