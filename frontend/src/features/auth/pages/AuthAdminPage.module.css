@@ -11,4 +11,9 @@
 .empty{padding:32px;background:var(--color-surface-muted);border-radius:10px;text-align:center;color:var(--color-text-muted)}
 .badge{display:inline-block;padding:3px 12px;border-radius:20px;background:var(--color-secondary-bg);font-size:12px}
 .success{padding:12px 16px;background:var(--color-surface-muted);border-left:3px solid var(--color-success);color:var(--color-success)}
+.card,.toolbar,.empty{background:var(--color-surface)}
+.workspace form>fieldset{display:grid;gap:18px}
+.workspace form>fieldset>fieldset{padding:18px;background:var(--color-surface-muted);border-radius:9px;display:grid;gap:12px}
+.workspace form>fieldset>label{max-width:680px}
+.workspace form>fieldset+.actions{padding-top:20px;border-top:1px solid var(--color-border);margin-top:22px}
 @media(max-width:650px){.toolbar>*{width:100%;min-width:0}.heading{flex-direction:column}.card{padding:16px}.toolbar{align-items:stretch}}

@@ -31,13 +31,12 @@ export async function readScholarshipGroups(client:AuthClient,signal?:AbortSigna
 }
 
 export async function listRounds(client:AuthClient,filters:RoundFilters={},signal?:AbortSignal):Promise<RoundPage>{
- const {page=0,size=20,number,semesterId,sourceSemesterId}=filters;
+ if(Object.keys(filters).some(k=>!['page','size','semesterId','sourceSemesterId'].includes(k)))throw new Error('Bộ lọc danh sách không hợp lệ.');
+ const {page=0,size=20,semesterId,sourceSemesterId}=filters;
  if(!integer(page,0,100000)||!integer(size,1,100)||page*size>100000)throw new Error('Trang dữ liệu không hợp lệ.');
- if(number!==undefined&&!integer(number,1,2147483647))throw new Error('Số đợt phải là số nguyên từ 1 đến 2147483647.');
  if(semesterId!==undefined&&!id(semesterId))throw new Error('Học kỳ không hợp lệ.');
  if(sourceSemesterId!==undefined&&(!id(sourceSemesterId)||semesterId!==undefined))throw new Error('Chỉ chọn một loại học kỳ để lọc.');
  const query=new URLSearchParams({page:String(page),size:String(size)});
- if(number!==undefined)query.set('number',String(number));
  if(semesterId!==undefined)query.set('semesterId',semesterId);
  if(sourceSemesterId!==undefined)query.set('sourceSemesterId',sourceSemesterId);
  const response=await client.request(ROUNDS+'?'+query,{signal:requestSignal(signal)});
@@ -139,7 +138,7 @@ function scopeCommand(command:UpdateRoundCommand):UpdateRoundCommand{
   selection={mode:'groups',groups};
  }else throw new Error('Phạm vi cần từ 1 đến 2000 CTĐT hợp lệ hoặc toàn bộ phạm vi khả dụng.');
  if(!id(command.ruleVersionId))throw new Error('Hãy chọn phiên quy tắc áp dụng.');
- if(typeof command.applyGraduationEligibility!=='boolean')throw new Error('Hãy chọn Bật hoặc Tắt điều kiện tốt nghiệp.');
+ if(typeof command.applyGraduationEligibility!=='boolean')throw new Error('Hãy chọn Áp dụng hoặc Không áp dụng điều kiện tốt nghiệp.');
  if(!['CN','KS','KHONG_LOC'].includes(command.programTypeFilter))throw new Error('Hãy chọn cách lọc loại CTĐT.');
  return{catalogRevision:command.catalogRevision,scope:selection,ruleVersionId:command.ruleVersionId,applyGraduationEligibility:command.applyGraduationEligibility,programTypeFilter:command.programTypeFilter};
 }
@@ -197,7 +196,7 @@ export async function readRoundContext(client:AuthClient,roundId:string,signal?:
   const saved=await readRoundScope(client,roundId,signal);
   if(view.etag===saved.roundEtag)return{...view,scope:saved.scope};
  }
- throw new Error('Đợt xét đang thay đổi. Hãy đọc lại để lấy đúng phiên phạm vi.');
+ throw new Error('Đợt xét đang thay đổi. Hãy tải lại để lấy đúng phiên phạm vi.');
 }
 
 export async function lookupCreation(client:AuthClient,key:string,signal?:AbortSignal):Promise<CreationLookup|null>{
@@ -232,7 +231,7 @@ export async function createRound(client:AuthClient,command:CreateRoundCommand,k
 
 export async function updateRound(client:AuthClient,roundId:string,command:UpdateRoundCommand,ifMatch:string|null):Promise<RoundView>{
  if(!id(roundId))throw new Error('Đường dẫn đợt xét không hợp lệ.');
- if(!isRoundEtag(ifMatch))throw new Error('Chưa có phiên dữ liệu hợp lệ. Hãy đọc bản mới trước khi lưu.');
+ if(!isRoundEtag(ifMatch))throw new Error('Chưa có phiên dữ liệu hợp lệ. Hãy tải bản mới trước khi lưu.');
  const payload=scopeCommand(command);
  const response=await client.request(ROUNDS+'/'+roundId,{
   method:'PUT',headers:{'Content-Type':'application/json','If-Match':ifMatch},

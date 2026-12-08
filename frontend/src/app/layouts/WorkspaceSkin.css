@@ -1,0 +1,25 @@
+/* The production feature DOM/handlers stay intact. SHCN and Scholarship retain
+   their page presentation; only the shared application shell surrounds them. */
+[data-content-skin=legacy]{--color-primary:#086ca8;--color-text:#18322f;--color-text-muted:#657773;--color-background:#f1f5f3;--color-surface:#fff;--color-surface-muted:#f7faf8;--color-border:#dae5de;--color-control-border:#b9cec5;--color-secondary-bg:#e4eeea;--color-secondary-text:#285446;--shadow-card:0 8px 24px #203c3210;--color-focus:var(--color-primary);color:var(--color-text);font-size:15px}
+[data-content-skin=legacy]>[data-workspace]>section{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-card);padding:28px;box-shadow:var(--shadow-card)}
+[data-content-skin=dut] [data-workspace]{min-width:0}
+[data-content-skin=dut] [data-workspace]>section{background:transparent;border:0;box-shadow:none;padding:0}
+[data-content-skin=dut] [data-workspace] :where(h1){color:#0d3556;font-size:26px;line-height:1.35;letter-spacing:-.6px;margin:0 0 18px}
+[data-content-skin=dut] [data-workspace] :where(h2){color:#153e5c;font-size:19px;line-height:1.45}
+[data-content-skin=dut] [data-workspace] :where(h3){color:#23465f;font-size:16px}
+[data-content-skin=dut] [data-workspace] :where(button,input,select,textarea){font-size:13px}
+[data-content-skin=dut] [data-workspace] :where(input:not([type=checkbox]):not([type=radio]),select,textarea){border-color:#c6d7e5;border-radius:7px;color:#294a63;background-color:white;min-height:40px;padding:9px 12px}
+[data-content-skin=dut] [data-workspace] :where(input[type=checkbox],input[type=radio]){accent-color:#075794}
+[data-content-skin=dut] [data-workspace] :where(label){font-size:12px;color:#36556d}
+[data-content-skin=dut] [data-workspace] :where(button){border-radius:7px;line-height:1.5}
+[data-content-skin=dut] [data-workspace] :where(table){font-size:13px;line-height:1.6}
+[data-content-skin=dut] [data-workspace] :where(table){background:white;border:1px solid #e0e9f2;border-radius:8px}
+[data-content-skin=dut] [data-workspace] :where(table th){font-size:11px;background-color:#f0f5fb;color:#56738b;letter-spacing:.02em;padding:13px 15px;font-weight:650}
+[data-content-skin=dut] [data-workspace] :where(table td){padding:15px;border-color:#e4edf4}
+[data-content-skin=dut] [data-workspace] :where(table tbody tr:hover){background:#f8fbfe}
+[data-content-skin=dut] [data-workspace] :where(td small){display:block;margin-top:4px}
+[data-content-skin=dut] [data-workspace] :where(button[role=tab]){font-size:13px}
+[data-content-skin=dut] [data-workspace] :where(dialog){border-color:#c9dce9;box-shadow:0 20px 80px #153a6326;border-radius:13px}
+[data-content-skin=dut] [data-workspace] :where(dialog::backdrop){background:#102b4966}
+[data-content-skin=dut] [data-workspace] :where(a){text-underline-offset:3px}
+[data-content-skin=dut] [data-workspace=foundation]>section{background:white;border:1px solid #d7e3ee;border-radius:12px;padding:24px;box-shadow:0 2px 10px #0d355604}

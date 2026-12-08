@@ -41,7 +41,7 @@ export async function loadRules(client:AuthClient,signal?:AbortSignal):Promise<R
  const items:RuleV2[]=[],seen=new Set<string>();let total:number|undefined;
  for(let page=0;page*100<=100000;page++){
   const result=await listRules(client,page,100,signal);
-  if(total!==undefined&&result.totalElements!==total)throw new Error('Danh mục phiên quy tắc đã thay đổi. Hãy đọc lại để đối chiếu.');
+  if(total!==undefined&&result.totalElements!==total)throw new Error('Danh mục phiên quy tắc đã thay đổi. Hãy tải lại để đối chiếu.');
   total=result.totalElements;if(total>100100)throw new Error('Danh mục phiên quy tắc vượt giới hạn có thể tải đầy đủ.');
   for(const item of result.items){if(seen.has(item.id)||items.length&&items.at(-1)!.version<=item.version)throw invalid();seen.add(item.id);items.push(item);}
   if(items.length===total)return items;
@@ -80,7 +80,7 @@ export function matchesRuleCommand(value:RuleDetail,c:RuleCommand):boolean{
   &&JSON.stringify(value.conditions)===JSON.stringify(c.conditions)&&JSON.stringify(value.levels)===JSON.stringify(c.levels);
 }
 async function writeRule(client:AuthClient,c:RuleCommand,ruleId?:string,etag?:string):Promise<RuleView>{
- if(ruleId!==undefined&&(!id(ruleId)||!strongTag(etag)))throw new Error('Đọc lại phiên quy tắc trước khi lưu.');
+ if(ruleId!==undefined&&(!id(ruleId)||!strongTag(etag)))throw new Error('Tải lại phiên quy tắc trước khi lưu.');
  const response=await client.request(BASE+(ruleId===undefined?'':'/'+ruleId),{method:ruleId===undefined?'POST':'PUT',headers:{'Content-Type':'application/json',...(ruleId===undefined?{}:{'If-Match':etag!})},body:JSON.stringify(commandBody(c)),signal:requestSignal()});
  const body:unknown=await response.json(),tag=response.headers.get('ETag');
  if(response.status!==(ruleId===undefined?201:200)||!rule(body)||!matchesRuleCommand(body,c)||!strongTag(tag)

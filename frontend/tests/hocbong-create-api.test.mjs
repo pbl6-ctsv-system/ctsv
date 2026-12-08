@@ -110,10 +110,11 @@ test('HB-T024-022: create validates the response against the source actually sen
  assert.equal((await createRound(client,pendingCommand,key)).round.sourceSemesterId,source.sourceSemesterId);
 });
 
-test('HB-T022-07: source-filtered list supports number and never both semester filters',async()=>{
+test('HB-T022-07: source-filtered list keeps paging and rejects removed round-number filtering',async()=>{
  const {client,calls}=fixture({items:[],page:0,size:20,totalElements:0});
- await listRounds(client,{sourceSemesterId:source.sourceSemesterId,number:3});
- assert.deepEqual(Object.fromEntries(new URL(calls[0].path,'https://fixture.invalid').searchParams),{page:'0',size:'20',number:'3',sourceSemesterId:source.sourceSemesterId});
+ await listRounds(client,{sourceSemesterId:source.sourceSemesterId});
+ assert.deepEqual(Object.fromEntries(new URL(calls[0].path,'https://fixture.invalid').searchParams),{page:'0',size:'20',sourceSemesterId:source.sourceSemesterId});
+ await assert.rejects(()=>listRounds(client,{sourceSemesterId:source.sourceSemesterId,number:3}));
  await assert.rejects(()=>listRounds(client,{semesterId:'501',sourceSemesterId:source.sourceSemesterId}));
  assert.equal(calls.length,1);
 });

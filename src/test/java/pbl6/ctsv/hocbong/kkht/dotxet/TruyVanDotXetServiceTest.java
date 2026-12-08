@@ -67,8 +67,8 @@ class TruyVanDotXetServiceTest {
         when(source.findById(22)).thenReturn(Optional.of(term(22,"2521")));
         when(hocKyRepo.hocKyTheoNienKy("2025-2026",2)).thenReturn(Optional.of(hocKy(502,"2025-2026",2)));
         var expected=new DotXetDtos.Page<DotXetDtos.TomTatDotXet>(List.of(),0,20,0);
-        when(repo.list(502L,null,new int[]{0,20})).thenReturn(new DotXetRepository.KetQuaDanhSach(List.of(),0,20,0));
-        assertThat(service.list(null,22L,null,new int[]{0,20})).isEqualTo(expected);
+        when(repo.list(502L,new int[]{0,20})).thenReturn(new DotXetRepository.KetQuaDanhSach(List.of(),0,20,0));
+        assertThat(service.list(null,22L,new int[]{0,20})).isEqualTo(expected);
         verify(repo,never()).persist(any());
     }
 

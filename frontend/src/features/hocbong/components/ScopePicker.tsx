@@ -42,7 +42,7 @@ export function ScopePicker({client,sourceId,value,onChange,onCatalog,onForbidde
   <p className={styles.hint}>Chọn Ngành rồi chọn CTĐT. Danh mục chỉ gồm CTĐT bắt đầu từ kỳ xét trở về trước; sinh viên được kiểm tra trong phạm vi đã chọn khi lưu.</p>
   {loading&&<p role="status">Đang tải danh mục CTĐT…</p>}
   {error&&<Alert>{error}</Alert>}
-  <div><Button variant="secondary" disabled={disabled||loading} onClick={()=>setReload(v=>v+1)}>Đọc lại danh mục CTĐT</Button></div>
+  <div><Button variant="secondary" disabled={disabled||loading} onClick={()=>setReload(v=>v+1)}>Tải lại danh mục CTĐT</Button></div>
   {!loading&&catalog&&<>
    {!groups.length?<p role="status">Chưa có CTĐT khả dụng cho học kỳ này. Hãy kiểm tra kỳ xét hoặc dữ liệu Đào tạo.</p>:<>
     <label className={styles.choice}><input type="radio" name="scope-mode" checked={value?.mode==='all'} onChange={()=>onChange({mode:'all'})}/>Toàn bộ CTĐT khả dụng trong học kỳ</label>

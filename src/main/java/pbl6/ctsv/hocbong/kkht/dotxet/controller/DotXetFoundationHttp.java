@@ -24,10 +24,8 @@ public final class DotXetFoundationHttp {
     private static void contract(HttpServletRequest request){var values=Collections.list(request.getHeaders(HttpHeaders.ACCEPT));if(values.size()!=1||!DotXetFoundationDtos.MEDIA_TYPE.equals(values.getFirst()))throw HocBongFailure.invalid("Accept");}
     public ResponseEntity<?> list(HttpServletRequest request){
         var body=access.executeConsistentRead(HocBongHttp.principal(request,auth),actor->{
-            contract(request);var q=HocBongHttp.getQuery(request,"semesterId","number","page","size");
-            String n=parameter(q,"number");Integer number=null;
-            if(n!=null){try{number=Integer.valueOf(n);if(!n.matches("[1-9][0-9]{0,9}"))throw new NumberFormatException();}catch(NumberFormatException e){throw HocBongFailure.invalid("number");}}
-            return service.danhSach(HocBongRequestValidator.id("semesterId",parameter(q,"semesterId")),number,HocBongRequestValidator.page(parameter(q,"page"),parameter(q,"size")));
+            contract(request);var q=HocBongHttp.getQuery(request,"semesterId","page","size");
+            return service.danhSach(HocBongRequestValidator.id("semesterId",parameter(q,"semesterId")),HocBongRequestValidator.page(parameter(q,"page"),parameter(q,"size")));
         });return response(HttpStatus.OK).body(body);
     }
     public ResponseEntity<?> detail(String id,HttpServletRequest request){var view=access.execute(HocBongHttp.principal(request,auth),true,actor->{contract(request);HocBongHttp.getQuery(request);return service.doc(HocBongRequestValidator.id("idDotXet",id));});return response(HttpStatus.OK).eTag(view.etag()).body(view.body());}

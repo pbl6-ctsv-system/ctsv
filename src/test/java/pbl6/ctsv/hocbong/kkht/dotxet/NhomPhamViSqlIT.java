@@ -27,7 +27,7 @@ import static org.mockito.Mockito.*;
 /** V67 SQL/JPA/real source/wiring/write/audit. Synthetic fixtures roll back; no business commits. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class NhomPhamViSqlIT {
-    final ChuanBiDotXetSqlIT db=new ChuanBiDotXetSqlIT();
+    ChuanBiDotXetSqlIT db=new ChuanBiDotXetSqlIT();
     AnnotationConfigApplicationContext child;
     DotXetNhomService writer;PhamViNhomService scope;DotXetFoundationService canonical;
     @BeforeAll void setup()throws Exception {

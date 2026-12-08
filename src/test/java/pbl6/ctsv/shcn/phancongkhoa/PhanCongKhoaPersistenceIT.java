@@ -28,8 +28,8 @@ class PhanCongKhoaPersistenceIT {
     private PhanCongKhoaRepository repository;
 
     @BeforeAll void open() throws Exception {
-        var source=ShcnTestDatabase.source(ShcnTestDatabase.UPGRADE);
-        var flyway=ShcnTestDatabase.flyway(source,null);flyway.migrate();flyway.validate();
+        var source=ShcnTk01Database.source();
+        ShcnTk01Database.validateReady(source);
         bean=new LocalContainerEntityManagerFactoryBean();
         bean.setDataSource(source);bean.setPackagesToScan("pbl6.ctsv.shcn.phancongkhoa.entity");
         bean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
@@ -50,7 +50,7 @@ class PhanCongKhoaPersistenceIT {
     private DanhSachPhanCongKhoa read(long id){return inTransaction(()->repository.timDanhSach(id).orElseThrow());}
     private List<PhanCongGvcnKhoa> lines(long id){return inTransaction(()->repository.cacPhanCong(id));}
     private DanhSachPhanCongKhoa save(DanhSachPhanCongKhoa root,PhanCongKhoaRepository.DongNhap... rows){
-        return inTransaction(()->repository.luuNhap(root.getId(),root.getPhienBanGhi(),FROM,null,"Điều chỉnh giả lập",List.of(rows)));
+        return inTransaction(()->repository.luuNhap(root.getId(),root.getPhienBanGhi(),"Điều chỉnh giả lập",List.of(rows)));
     }
     private PhanCongKhoaRepository.DongNhap line(String lop,String gv){return new PhanCongKhoaRepository.DongNhap(lop,gv,null);}
 
@@ -58,10 +58,10 @@ class PhanCongKhoaPersistenceIT {
         var root=create();
         assertThat(root.getId()).isPositive();assertThat(root.getPhienBanGhi()).hasSize(8);
         inTransaction(()->{
-            var changed=repository.luuNhap(root.getId(),root.getPhienBanGhi(),FROM,null,"Thay đổi giảng viên",List.of(new PhanCongKhoaRepository.DongNhap("0001","0007","Giảng viên chủ nhiệm — dữ liệu giả")));
+            var changed=repository.luuNhap(root.getId(),root.getPhienBanGhi(),"Thay đổi giảng viên",List.of(new PhanCongKhoaRepository.DongNhap("0001","0007","Giảng viên chủ nhiệm — dữ liệu giả")));
             assertThat(changed.getHieuLucTu().toInstant()).isEqualTo(Instant.parse("2026-07-31T17:00:00Z"));
             assertThat(changed.getHieuLucDen()).isNull();assertThat(changed.getLyDoDieuChinh()).isEqualTo("Thay đổi giảng viên");
-            assertThat(changed.getMaHoSoTaiLieu()).isNull();assertThat(changed.getNgayGuiChuyenVien()).isNull();
+            assertThat(changed.getNgayGuiChuyenVien()).isNull();
             // The root above was already loaded; use a fresh context to observe LAZY fetching.
             em.clear();
             var child=repository.cacPhanCong(root.getId()).getFirst();
@@ -94,7 +94,7 @@ class PhanCongKhoaPersistenceIT {
 
     @Test void duplicateFacultyYearVersionIsRejectedBySql(){
         String khoa=code();inTransaction(()->draft(khoa,1,null));
-        assertThatThrownBy(()->inTransaction(()->draft(khoa,1,null))).hasStackTraceContaining("uq_shcn_danh_sach_khoa_phien_ban");
+        assertThatThrownBy(()->inTransaction(()->draft(khoa,1,null))).hasStackTraceContaining("uq_shcn_danh_sach_khoa_");
         assertThat(inTransaction(()->repository.cacDanhSach(khoa,"2026-2027"))).hasSize(1);
     }
 
@@ -107,15 +107,14 @@ class PhanCongKhoaPersistenceIT {
             .hasStackTraceContaining("ck_shcn_danh_sach_khoa_hieu_luc");
     }
 
-    @Test void predecessorMustExistAndBelongToSameFaculty(){
+    @Test void predecessorMustExistAndSingleColumnRelationStaysLazy(){
         var previous=create();
-        assertThatThrownBy(()->inTransaction(()->draft(code(),1,previous.getId()))).hasStackTraceContaining("fk_shcn_danh_sach_khoa_truoc");
+        assertThatThrownBy(()->inTransaction(()->draft(code(),1,Long.MAX_VALUE))).hasStackTraceContaining("fk_shcn_danh_sach_khoa_truoc");
+        inTransaction(()->{jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_GUI_CHUYEN_VIEN',ngay_gui_chuyen_vien=hieu_luc_tu WHERE id=?",previous.getId());return null;});
         var next=inTransaction(()->draft(previous.getMaKhoa(),2,previous.getId()));
-        inTransaction(()->{
-            var loaded=repository.timDanhSach(next.getId()).orElseThrow();
+        inTransaction(()->{var loaded=repository.timDanhSach(next.getId()).orElseThrow();
             assertThat(factory.getPersistenceUnitUtil().isLoaded(loaded,"danhSachTruoc")).isFalse();
-            assertThat(loaded.getDanhSachTruoc().getId()).isEqualTo(previous.getId());return null;
-        });
+            assertThat(loaded.getDanhSachTruoc().getId()).isEqualTo(previous.getId());return null;});
         assertThatThrownBy(()->inTransaction(()->{jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET ma_danh_sach_truoc=id WHERE id=?",next.getId());return null;}))
             .hasStackTraceContaining("ck_shcn_danh_sach_khoa_truoc");
     }
@@ -144,7 +143,7 @@ class PhanCongKhoaPersistenceIT {
 
     @Test void closedDraftCannotBeSavedAndCasIsCheckedBeforeState(){
         var initial=save(create(),line("A","GV1"));
-        inTransaction(()->{jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='CHO_KY' WHERE id=?",initial.getId());return null;});
+        inTransaction(()->{jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_GUI_CHUYEN_VIEN',ngay_gui_chuyen_vien=hieu_luc_tu WHERE id=?",initial.getId());return null;});
         var closed=read(initial.getId());
         assertThatThrownBy(()->save(initial,line("A","GV2"))).hasMessage("VERSION_CONFLICT");
         assertThatThrownBy(()->save(closed,line("A","GV2"))).hasMessage("SHCN_KHONG_CON_LA_NHAP");
@@ -198,18 +197,20 @@ class PhanCongKhoaPersistenceIT {
         assertThat(lines(root.getId())).hasSize(1);
     }
 
-    @Test void concurrentVersionAllocationSerializesTheFacultyYearRange() throws Exception {
+    @Test void concurrentDraftAllocationHasExactlyOneWinner() throws Exception {
         String khoa=code();var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
         try(var pool=Executors.newFixedThreadPool(2)){
-            var futures=new ArrayList<Future<Integer>>();
+            var futures=new ArrayList<Future<String>>();
             for(int n=0;n<2;n++)futures.add(pool.submit(()->{
                 ready.countDown();if(!start.await(5,TimeUnit.SECONDS))throw new IllegalStateException("Race barrier timeout");
-                return inTransaction(()->{int version=repository.phienBanTiepTheo(khoa,"2026-2027");draft(khoa,version,null);return version;});
+                try{return inTransaction(()->{int version=repository.phienBanTiepTheo(khoa,"2026-2027");draft(khoa,version,null);return "OK";});}
+                catch(PhanCongKhoaRepository.XungDot e){return e.code();}
             }));
             assertThat(ready.await(5,TimeUnit.SECONDS)).isTrue();start.countDown();
-            assertThat(List.of(futures.get(0).get(15,TimeUnit.SECONDS),futures.get(1).get(15,TimeUnit.SECONDS))).containsExactlyInAnyOrder(1,2);
+            assertThat(List.of(futures.get(0).get(15,TimeUnit.SECONDS),futures.get(1).get(15,TimeUnit.SECONDS)))
+                .containsExactlyInAnyOrder("OK","SHCN_DA_CO_BAN_NHAP");
         }
-        assertThat(inTransaction(()->repository.cacDanhSach(khoa,"2026-2027"))).extracting(DanhSachPhanCongKhoa::getPhienBan).containsExactly(2,1);
+        assertThat(inTransaction(()->repository.cacDanhSach(khoa,"2026-2027"))).hasSize(1);
     }
 
     @Test void identicalDraftSaveConsumesTokenWithoutChangingBusinessVersion(){
@@ -222,11 +223,53 @@ class PhanCongKhoaPersistenceIT {
     }
 
     @Test void closedRootCannotBeDeletedOrReopened(){
-        var root=create();inTransaction(()->{jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_KY' WHERE id=?",root.getId());return null;});
+        var root=create();inTransaction(()->{jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_GUI_CHUYEN_VIEN',ngay_gui_chuyen_vien=hieu_luc_tu WHERE id=?",root.getId());return null;});
         assertThatThrownBy(()->inTransaction(()->{jdbc.update("DELETE FROM shcn.shcn_danh_sach_phan_cong_khoa WHERE id=?",root.getId());return null;}))
             .hasStackTraceContaining("cannot be deleted");
         assertThatThrownBy(()->inTransaction(()->{jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='NHAP' WHERE id=?",root.getId());return null;}))
             .hasStackTraceContaining("cannot be edited or reopened");
-        assertThat(read(root.getId()).getTrangThai()).isEqualTo("DA_KY");
+        assertThat(read(root.getId()).getTrangThai()).isEqualTo("DA_GUI_CHUYEN_VIEN");
+    }
+
+    @Test void secondDraftWithDifferentBusinessVersionIsRejected(){
+        var root=create();
+        assertThatThrownBy(()->inTransaction(()->draft(root.getMaKhoa(),2,null)))
+            .hasStackTraceContaining("uq_shcn_danh_sach_khoa_nhap");
+        assertThat(read(root.getId()).getTrangThai()).isEqualTo("NHAP");
+    }
+
+    @Test void legacyStatesAndSubmissionWithoutDateAreRejected(){
+        var root=create();
+        for(String state:List.of("CHO_KY","DA_KY","DA_HUY"))
+            assertThatThrownBy(()->inTransaction(()->{jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai=? WHERE id=?",state,root.getId());return null;}))
+                .hasStackTraceContaining("ck_shcn_danh_sach_khoa_trang_thai");
+        assertThatThrownBy(()->inTransaction(()->{jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_GUI_CHUYEN_VIEN' WHERE id=?",root.getId());return null;}))
+            .hasStackTraceContaining("ck_shcn_danh_sach_khoa_ngay_gui");
+    }
+
+    @Test void submissionRequiresMatchingStartAndOpenInterval(){
+        var root=create();
+        assertThatThrownBy(()->inTransaction(()->{jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_GUI_CHUYEN_VIEN',ngay_gui_chuyen_vien=? WHERE id=?",NOW,root.getId());return null;}))
+            .hasStackTraceContaining("submission must start");
+        assertThat(read(root.getId()).getTrangThai()).isEqualTo("NHAP");
+    }
+
+    private void submit(DanhSachPhanCongKhoa root,OffsetDateTime now){
+        inTransaction(()->{var aggregate=repository.khoaTongHopNhap(root.getNamHoc());repository.khoaChuoi(root.getMaKhoa(),root.getNamHoc());
+            repository.chotGui(root.getId(),root.getPhienBanGhi(),now,aggregate.orElse(null));return null;});
+    }
+
+    @Test void submissionReplacesOnlyMatchingYearAndKeepsClosedContentSealed(){
+        var previous=create();submit(previous,NOW);
+        var first=read(previous.getId());
+        var next=inTransaction(()->draft(previous.getMaKhoa(),2,previous.getId()));submit(next,NOW.plusDays(1));
+        assertThat(read(first.getId()).getTrangThai()).isEqualTo("DA_THAY_THE");
+        assertThat(read(first.getId()).getHieuLucDen().toInstant()).isEqualTo(read(next.getId()).getHieuLucTu().toInstant());
+        var otherYear=inTransaction(()->repository.taoDanhSach(DanhSachPhanCongKhoa.nhap(first.getMaKhoa(),"2027-2028",1,first.getId(),FROM,null,"synthetic",null,NOW)));
+        submit(otherYear,NOW.plusDays(2));
+        assertThat(read(next.getId()).getTrangThai()).isEqualTo("DA_GUI_CHUYEN_VIEN");
+        assertThat(read(next.getId()).getHieuLucDen()).isNull();
+        assertThatThrownBy(()->inTransaction(()->{jdbc.update("UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET hieu_luc_den=DATEADD(day,1,hieu_luc_den) WHERE id=?",first.getId());return null;}))
+            .hasStackTraceContaining("cannot be edited or reopened");
     }
 }

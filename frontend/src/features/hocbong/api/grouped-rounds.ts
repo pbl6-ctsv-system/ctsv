@@ -1,16 +1,16 @@
 import type {AuthClient} from '../../../shared/types/api';
 import type {Semester,Page,Group,GroupChoice,GroupCatalog,GroupScope,GroupedRound,LegacyRound,RoundView,Summary,UpdateCommand,CreateCommand,DataCheck} from '../types/grouped-round';
 import {id,integer,invalid,nullableText,record,requestSignal} from './validation.mjs';
+import {GROUP_MEDIA,groupKey,isGroup as group} from './group-contract.mjs';
+export {GROUP_MEDIA,groupKey};
 
 const BASE='/api/ctsv/hoc-bong',ROUNDS=BASE+'/kkht/dot-xet';
-export const GROUP_MEDIA='application/vnd.ctsv.hocbong.groups-1+json';
 const headers={Accept:GROUP_MEDIA};
 const revision=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(v);
 const etag=(v:unknown):v is string=>typeof v==='string'&&/^"[A-Za-z0-9_-]+"$/.test(v);
 const decimal=(v:unknown)=>v===null||typeof v==='string'&&/^-?\d+(\.\d+)?$/.test(v);
 const nullableId=(v:unknown)=>v===null||id(v);
 const unique=(values:string[])=>new Set(values).size===values.length;
-export const groupKey=(g:{cohortId:string;internalMajorId:string})=>g.cohortId+':'+g.internalMajorId;
 function semester(v:unknown):v is Semester{
  const r=record(v);return !!r&&id(r.id)&&typeof r.code==='string'&&nullableText(r.name)&&nullableText(r.academicYear)
   &&(r.semesterOrder===null||integer(r.semesterOrder,1,2))&&nullableText(r.startDate)&&nullableText(r.endDate)&&typeof r.selectable==='boolean'
@@ -33,11 +33,6 @@ export async function defaultSemester(client:AuthClient,signal?:AbortSignal):Pro
  const r=await client.request(BASE+'/hoc-ky/mac-dinh',{signal:requestSignal(signal)}),b=record(await r.json());
  if(!b||(b.semester===null?b.reason!=='NO_ELIGIBLE_SEMESTER':!semester(b.semester)||!b.semester.selectable||b.reason!==null))throw invalid();return b.semester as Semester|null;
 }
-function group(v:unknown):v is Group{
- const r=record(v);if(!r||!id(r.cohortId)||!id(r.internalMajorId)||!nullableId(r.facultyId)||!nullableId(r.nationalMajorId)
-  ||!(r.admissionYear===null||integer(r.admissionYear,1,9999))||!['cohortCode','facultyCode','facultyName','nationalMajorCode','nationalMajorName','internalMajorCode','internalMajorName'].every(k=>nullableText(r[k]))||!Array.isArray(r.programmes))return false;
- return r.programmes.every(v=>{const p=record(v);return p&&id(p.id)&&nullableText(p.code)&&nullableText(p.name)&&(p.programType===null||p.programType==='CN'||p.programType==='KS')&&nullableId(p.startSemesterId)&&nullableText(p.startSemesterCode);})&&unique(r.programmes.map(p=>String(record(p)?.id)));
-}
 function available(g:Group){return id(g.facultyId)&&id(g.nationalMajorId)&&g.admissionYear!==null&&g.programmes.length>0&&g.programmes.every(p=>id(p.startSemesterId)&&typeof p.startSemesterCode==='string');}
 function scope(v:unknown):v is GroupScope{
  const r=record(v);return !!r&&r.formatVersion===5&&id(r.id)&&integer(r.revision,1,2147483647)&&r.mode==='groups'&&revision(r.catalogRevision)&&r.membershipRevision===null&&r.studentCount===null
@@ -52,7 +47,7 @@ export async function loadGroupCatalog(client:AuthClient,semesterId:string,round
   const catalogRevision=b?.catalogRevision;
   if(!b||b.formatVersion!==5||!revision(catalogRevision)||!page(b,p,100,choice))throw invalid();
   if(rev===undefined){rev=catalogRevision;total=b.totalElements;}
-  if(rev!==catalogRevision||total!==b.totalElements)throw new Error('Danh mục nhóm đã thay đổi. Hãy đọc lại danh mục.');
+  if(rev!==catalogRevision||total!==b.totalElements)throw new Error('Danh mục nhóm đã thay đổi. Hãy tải lại danh mục.');
   for(const c of b.items){const key=groupKey(c.group);if(seen.has(key))throw invalid();seen.add(key);items.push(c);}
   if(items.length===total)return{catalogRevision:rev!,items};
  }
@@ -75,8 +70,9 @@ export async function readGroupedRound(client:AuthClient,key:string,signal?:Abor
  if(!id(key))throw invalid();const r=await client.request(ROUNDS+'/'+key,{headers,signal:requestSignal(signal)}),b:unknown=await r.json(),tag=r.headers.get('ETag');
  const round=grouped(b)?b:legacy(b);if(!round||round.id!==key||!etag(tag))throw invalid();return{round,etag:tag};
 }
-export async function listGroupedRounds(client:AuthClient,semesterId:string,{page:p=0,number}:{page?:number;number?:number}={},signal?:AbortSignal):Promise<Page<Summary>>{
- if(!id(semesterId)||number!==undefined&&!integer(number,1,2147483647))throw new Error('Học kỳ hoặc số đợt không hợp lệ.');const q=queryPage(p,20);q.set('semesterId',semesterId);if(number!==undefined)q.set('number',String(number));
+export async function listGroupedRounds(client:AuthClient,semesterId:string,options:{page?:number}={},signal?:AbortSignal):Promise<Page<Summary>>{
+ if(Object.keys(options).some(k=>k!=='page'))throw new Error('Bộ lọc danh sách không hợp lệ.');const p=options.page??0;
+ if(!id(semesterId))throw new Error('Học kỳ không hợp lệ.');const q=queryPage(p,20);q.set('semesterId',semesterId);
  const r=await client.request(ROUNDS+'?'+q,{headers,signal:requestSignal(signal)}),b:unknown=await r.json();
  const summary=(v:unknown):v is Summary=>{const x=record(v);return !!x&&id(x.id)&&x.semesterId===semesterId&&integer(x.number,1,2147483647)&&typeof x.name==='string'&&typeof x.status==='string'&&['GROUPED','LEGACY'].includes(String(x.inputModel));};
  if(!page(b,p,20,summary))throw invalid();return b;

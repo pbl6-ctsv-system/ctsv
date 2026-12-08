@@ -56,15 +56,10 @@ public class DotXetConfiguration {
     @Bean public HocKyService hocKyService(HocKyRepository repository,AcademicSemesterSource source){return new HocKyService(repository,source,Clock.systemUTC());}
 
     @Bean
-    public KetQuaXetHoanTatAccess ketQuaXetHoanTatAccess() {
-        // No engine/run table exists yet. T06.2 replaces this with the full-pipeline proof provider.
-        return new KetQuaXetHoanTatAccess() {
-            public java.util.Optional<Proof> lanHoanTatMoiNhat(long dotXetId) { return java.util.Optional.empty(); }
-            public java.util.Set<GroupKey> cacNhomDaXet(long hocKyId) { return java.util.Set.of(); }
-            public java.util.Set<NhomKey> cacNhomKhoaNganhDaXetNgoaiDot(long period,Long currentRound) { return java.util.Set.of(); }
-            public java.util.Set<GroupKey> cacNhomDaXetHocKyFoundation(long hocKyId) { return java.util.Set.of(); }
-            public java.util.Set<GroupKey> cacNhomDaXetHocKyFoundationNgoaiDot(long hocKyId,Long currentRound) { return java.util.Set.of(); }
-        };
+    public pbl6.ctsv.hocbong.kkht.xet.service.KetQuaHoanTatService ketQuaXetHoanTatAccess(EntityManager em,JdbcTemplate jdbc,DotXetRepository roots,ObjectMapper json) {
+        return new pbl6.ctsv.hocbong.kkht.xet.service.KetQuaHoanTatService(
+            new pbl6.ctsv.hocbong.kkht.xet.repository.LanXetRepository(em,jdbc),new pbl6.ctsv.hocbong.kkht.xet.repository.KetQuaRepository(em,jdbc),roots,
+            new pbl6.ctsv.hocbong.kkht.cauhinh.quy.repository.QuyRepository(em,jdbc),json);
     }
 
     @Bean

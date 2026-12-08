@@ -13,7 +13,7 @@ export type RoundDetail={
  applyGraduationEligibility:boolean|null;programTypeFilter:ProgramTypeFilter|null;inputRevision:number;
 };
 export type RoundPage={items:RoundSummary[];page:number;size:number;totalElements:number};
-export type RoundFilters={page?:number;size?:number;number?:number;semesterId?:string;sourceSemesterId?:string};
+export type RoundFilters={page?:number;size?:number;semesterId?:string;sourceSemesterId?:string};
 export type RoundView={round:RoundDetail;etag:string|null};
 export type ProgramTypeFilter='CN'|'KS'|'KHONG_LOC';
 export type ScopePair={nationalMajorId:string;programId:string};

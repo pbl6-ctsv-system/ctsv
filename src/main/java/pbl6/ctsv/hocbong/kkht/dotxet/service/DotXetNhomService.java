@@ -44,8 +44,8 @@ public final class DotXetNhomService {
             row.getCreatedBy().toString(),row.getPhienQuyTacId().toString(),row.getApplyGraduationEligibility(),row.getProgramTypeFilter(),row.getInputRevision(),scope.doc(row.getPhamViHienTaiId()));
         return new View(body,tag(id,version,body));
     }
-    public Page danhSach(long period,Integer number,int[] page) {
-        var old=canonical.danhSach(period,number,page);
+    public Page danhSach(long period,int[] page) {
+        var old=canonical.danhSach(period,page);
         return new Page(old.items().stream().map(i->{var row=repo.dotXet(Long.parseLong(i.id()));
             boolean grouped=row.getPhamViHienTaiId()!=null&&scopes.phamVi(row.getPhamViHienTaiId()).getFormatVersion()==5;
             return new TomTat(i.id(),i.semesterId(),i.number(),i.name(),i.status(),grouped?"GROUPED":"LEGACY");
@@ -87,6 +87,11 @@ public final class DotXetNhomService {
         var after=doc(id);ghi(actor,"round.inputs-updated",id,period,before.body(),after.body(),now);return after;
     }
     public void yeuCauCungKy(long round,long period){canonical.yeuCauCungKy(round,period);}
+    /** Catalogue changes must not silently turn an accepted all-programme group into a subset. */
+    public void kiemTraNhomTheoNguon(pbl6.ctsv.hocbong.kkht.dotxet.dto.DotXetNhomDtos.DotXet round){
+        var available=scope.khaDung(Long.parseLong(round.semester().id()),Long.parseLong(round.id())).items();
+        for(var group:round.scope().groups())if(available.stream().noneMatch(a->a.selectable()&&a.group().equals(group)))throw new HocBongFailure(409,"PREPARED_DATA_CHANGED");
+    }
     void khoaGhi(){canonical.khoaGhi();}
     private byte[] hash(Tao command){try{return MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(List.of("hocbong:group-input:1",command)));}catch(Exception e){throw new IllegalStateException(e);}}
     private String tag(long id,byte[] version,NoiDung body){try{var h=MessageDigest.getInstance("SHA-256");h.update(("hocbong:group-round:1:"+id+"|").getBytes(StandardCharsets.UTF_8));h.update(version);

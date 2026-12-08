@@ -8,6 +8,7 @@ import {listSourceSemesters} from '../api/rounds';
 import type {SourceSemester,SourceSemesterPage} from '../types/round';
 import styles from './CreateRoundForm.module.css';
 import combo from './SourceSemesterPicker.module.css';
+import {semesterLabel} from './semester-label.mjs';
 
 const reasons:Record<string,string>={
  SOURCE_NOT_PRESENT:'Học kỳ không còn hiện diện ở nguồn Đào tạo.',
@@ -80,7 +81,7 @@ export function SourceSemesterPicker({client,value,onChange,disabled,refresh,err
    <div className={combo.control}>
    <input ref={inputRef} id={id} role="combobox" aria-autocomplete="list" aria-expanded={open&&!disabled} aria-controls={open&&!disabled?listId:undefined}
     aria-activedescendant={open&&active?optionId(active.sourceSemesterId):undefined} aria-describedby={hintId} aria-invalid={!!error}
-    autoComplete="off" value={open?input:value?`${value.code} · ${value.name??'Chưa có tên'}`:''} maxLength={256} placeholder="Nhập mã hoặc tên học kỳ"
+    autoComplete="off" value={open?input:value?semesterLabel(value):''} maxLength={256} placeholder="Nhập tên học kỳ"
     onFocus={show} onClick={show} onChange={event=>{setInput(event.target.value);setPage(0);setActiveId(null);setOpen(true);}} onKeyDown={navigate}/>
    {open&&!disabled&&<div className={combo.dropdown}>
     {!current&&<p role="status" className={combo.message}>Đang tìm học kỳ…</p>}
@@ -90,7 +91,7 @@ export function SourceSemesterPicker({client,value,onChange,disabled,refresh,err
      {data?.items.map(item=><div id={optionId(item.sourceSemesterId)} key={item.sourceSemesterId} role="option"
       aria-selected={selectedId===item.sourceSemesterId} aria-disabled={!item.selectable} data-active={active?.sourceSemesterId===item.sourceSemesterId}
       className={combo.option} onMouseDown={event=>event.preventDefault()} onClick={()=>select(item)}>
-      <span className={combo.optionName}>{item.code} · {item.name??'Chưa có tên'}</span>
+      <span className={combo.optionName}>{semesterLabel(item)}</span>
       <span className={styles.hint}>{item.selectable?`${item.academicYear} · Học kỳ ${item.semesterOrder}`:sourceReason(item)}</span>
      </div>)}
     </div>
@@ -101,9 +102,9 @@ export function SourceSemesterPicker({client,value,onChange,disabled,refresh,err
     </div>}
    </div>}
    </div>
-   <p id={hintId} className={styles.hint}>Gõ để tìm theo mã hoặc tên, rồi chọn học kỳ trong danh sách.</p>
+   <p id={hintId} className={styles.hint}>Gõ tên rồi chọn học kỳ trong danh sách.</p>
    </div>
-  <p className={styles.selected} aria-live="polite">{value?`Học kỳ đã chọn: ${value.code} · ${value.name??'Chưa có tên'}`:'Chưa chọn học kỳ.'}</p>
+  <p className={styles.selected} aria-live="polite">{value?`Học kỳ đã chọn: ${semesterLabel(value)}`:'Chưa chọn học kỳ.'}</p>
   {error&&<p id={errorId} className={styles.fieldError}>{error}</p>}
  </fieldset>;
 }

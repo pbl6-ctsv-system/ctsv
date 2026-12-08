@@ -8,6 +8,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import pbl6.ctsv.foundation.api.HocVuHocBongTheoKySource;
 import pbl6.ctsv.hocbong.access.HocBongAccess;
 import pbl6.ctsv.hocbong.api.NguCanhNhomDotXetAccess;
+import pbl6.ctsv.hocbong.api.DauVaoDotXetGuard;
 import pbl6.ctsv.hocbong.exception.HocBongFailure;
 import pbl6.ctsv.hocbong.kkht.cauhinh.quy.dto.QuyDtos.*;
 import pbl6.ctsv.hocbong.kkht.cauhinh.quy.entity.*;
@@ -27,9 +28,11 @@ public final class QuyService {
     private final QuyRepository repo;private final DotXetNhomService rounds;private final NguCanhNhomDotXetAccess contexts;
     private final PhamViNhomService catalogue;private final HocVuHocBongTheoKySource facts;
     private final ObjectMapper json;private final QuyMapper mapper;private final NhatKyHocBongWriter audit;private final Clock clock;
+    private final List<DauVaoDotXetGuard> guards;
     public QuyService(QuyRepository repo,DotXetNhomService rounds,NguCanhNhomDotXetAccess contexts,PhamViNhomService catalogue,
-            HocVuHocBongTheoKySource facts,ObjectMapper json,NhatKyHocBongWriter audit,Clock clock){
+            HocVuHocBongTheoKySource facts,ObjectMapper json,NhatKyHocBongWriter audit,Clock clock,List<DauVaoDotXetGuard> guards){
         this.repo=repo;this.rounds=rounds;this.contexts=contexts;this.catalogue=catalogue;this.facts=facts;this.json=json;this.mapper=new QuyMapper(json);this.audit=audit;this.clock=clock;
+        this.guards=List.copyOf(guards);
     }
     public DanhSach danhSach(long round){
         tx();var view=rounds.doc(round);var r=grouped(view);long term=Long.parseLong(r.semester().id());var values=new ArrayList<ChiTietNhom>();
@@ -40,7 +43,22 @@ public final class QuyService {
         return new DanhSach(view.etag(),""+term,values);
     }
     public XemTruoc xemTruoc(long round,long cohort,long major,String roundTag){return preview(chuanBi(round,cohort,major,roundTag,null,false));}
+    /** Run enqueue already acquired every fund lock and streamed validated financial rows through the public source. */
+    public void kiemTraNguonChoLanXet(long round,List<CanCuQuyValidator.Dong> financial){
+        var saved=danhSach(round);long term=Long.parseLong(saved.semesterId());
+        for(var item:saved.groups()){
+            var g=item.group();var programmes=ids(g);var root=repo.khoa(term,Long.parseLong(g.cohortId()),Long.parseLong(g.internalMajorId()),false);
+            var version=current(root);if(root==null||root.getSoDuKyTruoc()==null||version==null)throw new HocBongFailure(409,"FUND_DATA_NOT_READY");
+            var rows=financial.stream().filter(r->programmes.contains(r.programmeId())).sorted(Comparator.comparingLong(CanCuQuyValidator.Dong::studentId)).toList();
+            var total=rows.stream().map(CanCuQuyValidator.Dong::amount).reduce(java.math.BigDecimal.ZERO,java.math.BigDecimal::add);
+            var money=TinhTienQuy.tinh(total,root.getSoDuKyTruoc());var basis=canCu(term,g,root,money,programmes);
+            if(!version.getPhienNguon().equals(hash(Arrays.asList("hocbong:fund-source:1",basis,rows))))throw new HocBongFailure(409,"FUND_DATA_NOT_READY");
+        }
+    }
     public DaLuu luu(long round,long cohort,long major,String roundTag,String fundTag,String previewRevision,HocBongAccess.Actor actor){
+        // Context acquires global round fence before this shared-fund guard reads active reservations.
+        var ctx=contexts.yeuCauHienHanh(round,roundTag);
+        guards.forEach(g->g.yeuCauDuocSuaQuy(Long.parseLong(ctx.dotXet().semester().id()),cohort,major));
         var p=chuanBi(round,cohort,major,roundTag,fundTag,true);var before=current(p.root());
         if(!p.previewRevision().equals(previewRevision))throw new HocBongFailure(409,"FUND_SOURCE_CHANGED");
         if(before!=null&&before.getPhienNguon().equals(p.sourceRevision()))return result(p,false);
@@ -76,17 +94,20 @@ public final class QuyService {
         var programmes=ids(g);var data=facts.doc(semester,programmes.stream().sorted().toList());
         if(data==null||data.hocKyId()!=semester)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
         var checked=new CanCuQuyValidator().kiemTra(data,programmes);var money=TinhTienQuy.tinh(checked.total(),root.getSoDuKyTruoc());
-        var basis=new LinkedHashMap<String,Object>();basis.put("formatVersion",1);basis.put("semesterId",""+semester);basis.put("cohortId",g.cohortId());basis.put("internalMajorId",g.internalMajorId());
-        basis.put("programmeIds",programmes.stream().sorted().map(String::valueOf).toList());basis.put("openingBalanceRootId",root.getId().toString());basis.put("openingBalance",tien(money.opening()));
-        basis.put("openingBalanceBasis",root.getCanCuSoDu());basis.put("rate","0.08");basis.put("rounding","NONE");
+        var basis=canCu(semester,g,root,money,programmes);
         String source=hash(Arrays.asList("hocbong:fund-source:1",basis,checked.rows()));basis.put("financialRevision",source);
         String preview=hash(List.of("hocbong:fund-preview:1",round,roundTag,actual,source));
         return new Preparation(semester,g,roundTag,root,actual,checked,money,source,preview,encode(basis));
     }
+    private LinkedHashMap<String,Object> canCu(long semester,Nhom g,NhomQuy root,TinhTienQuy.KetQua money,Set<Long> programmes){
+        var basis=new LinkedHashMap<String,Object>();basis.put("formatVersion",1);basis.put("semesterId",""+semester);basis.put("cohortId",g.cohortId());basis.put("internalMajorId",g.internalMajorId());
+        basis.put("programmeIds",programmes.stream().sorted().map(String::valueOf).toList());basis.put("openingBalanceRootId",root.getId().toString());basis.put("openingBalance",tien(money.opening()));
+        basis.put("openingBalanceBasis",root.getCanCuSoDu());basis.put("rate","0.08");basis.put("rounding","NONE");return basis;
+    }
     private XemTruoc preview(Preparation p){return new XemTruoc(p.group(),p.fundTag(),p.roundTag(),p.previewRevision(),p.checked().rows().size(),tien(p.money().total()),tien(p.money().opening()),tien(p.money().generated()),tien(p.money().budget()),p.root().getPhienHienTaiId()==null?null:p.root().getPhienHienTaiId().toString());}
     private DaLuu result(Preparation p,boolean changed){return new DaLuu(mapper.quy(p.semester(),Long.parseLong(p.group().cohortId()),Long.parseLong(p.group().internalMajorId()),p.root(),current(p.root())),p.fundTag(),changed);}
     private PhienQuy current(NhomQuy root){return root==null||root.getPhienHienTaiId()==null?null:repo.phien(root.getId(),root.getPhienHienTaiId());}
-    private String tag(long term,Nhom group,NhomQuy root){return "\""+hash(Arrays.asList("hocbong:fund:1",term,group.cohortId(),group.internalMajorId(),root==null?null:root.getId(),root==null?null:root.getPhienBan()))+"\"";}
+    private String tag(long term,Nhom group,NhomQuy root){return QuyMapper.etag(json,term,group.cohortId(),group.internalMajorId(),root);}
     private String hash(Object value){try{return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(value)));}catch(Exception e){throw new IllegalStateException("Cannot fingerprint fund",e);}}
     private String encode(Object value){try{return json.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException("Cannot encode fund basis",e);}}
     private static Nhom group(List<Nhom> values,long cohort,long major){return values.stream().filter(g->g.cohortId().equals(""+cohort)&&g.internalMajorId().equals(""+major)).findFirst().orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));}

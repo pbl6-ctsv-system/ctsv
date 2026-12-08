@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {groupedLocation} from '../src/features/hocbong/api/grouped-navigation.mjs';
 import {exactDecimal,dataDiagnostic} from '../src/features/hocbong/api/data-presentation.mjs';
 test('HSI07-NAV01 legacy source URL retains same Foundation ID and round deep link',()=>{
- assert.deepEqual(groupedLocation('?hocKyNguonId=9007199254740993&dotXetId=21'),{semesterId:'9007199254740993',roundId:'21',error:''});
+ assert.deepEqual(groupedLocation('?hocKyNguonId=9007199254740993&dotXetId=21'),{semesterId:'9007199254740993',roundId:'21',screen:'overview',error:''});
  assert.equal(groupedLocation('?hocKyId=7&hocKyNguonId=7').error,'');
  for(const q of ['hocKyId=7&hocKyNguonId=8','hocKyId=7&hocKyId=8','hocKyNguonId=01','dotXetId=0'])assert.notEqual(groupedLocation('?'+q).error,'');
 });

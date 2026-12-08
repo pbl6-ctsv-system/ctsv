@@ -49,8 +49,9 @@ class ChuanBiDotXetSqlIT {
     PhamViService phamVi;
     FoundationAccess identities=mock(FoundationAccess.class);
     FoundationRoleAccess roles=mock(FoundationRoleAccess.class);
+    javax.sql.DataSource database()throws Exception{return ScholarshipTestDatabase.migrate();}
     @BeforeAll void setup() throws Exception {
-        ds=ScholarshipTestDatabase.migrate();jdbc=new JdbcTemplate(ds);
+        ds=database();jdbc=new JdbcTemplate(ds);
         factory=new LocalContainerEntityManagerFactoryBean();factory.setDataSource(ds);
         factory.setPackagesToScan("pbl6.ctsv.foundation","pbl6.ctsv.hocbong");
         factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());

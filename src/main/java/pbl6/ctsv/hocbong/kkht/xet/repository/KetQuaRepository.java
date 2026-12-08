@@ -1,0 +1,46 @@
+package pbl6.ctsv.hocbong.kkht.xet.repository;
+import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import pbl6.ctsv.hocbong.kkht.xet.entity.*;
+import pbl6.ctsv.hocbong.kkht.xet.service.DieuKienEngine;
+import pbl6.ctsv.hocbong.exception.HocBongFailure;
+
+/** Detached immutable projections only; condition queries are batched per <=200 result IDs. */
+public final class KetQuaRepository {
+ private final EntityManager em;private final JdbcTemplate jdbc;
+ public KetQuaRepository(EntityManager em,JdbcTemplate jdbc){this.em=em;this.jdbc=jdbc;}
+ public record Dong(long id,long studentId,long term,long cohortId,long internalMajorId,long programmeId,long fundVersionId,
+  BigDecimal average,BigDecimal conduct,BigDecimal tuition,String status,String reason,int format,String gate,String level,BigDecimal multiplier,
+  String unrounded,BigDecimal amount,String sourceBasis,String classification,String amountBasis,List<DieuKienEngine.KiemTra> conditions) {}
+ public List<Dong> trang(long run,long generation,long after){
+  var rows=em.createQuery("from KetQuaXet where lanXetId=:run and generation=:gen and id>:after order by id",KetQuaXet.class).setParameter("run",run).setParameter("gen",generation).setParameter("after",after).setMaxResults(200).getResultList();
+  return project(rows);
+ }
+ public List<Dong> cacDong(long run,long generation,List<Long> ids){
+  if(ids.isEmpty())return List.of();if(ids.size()>200)throw new IllegalArgumentException("Bounded result page required");
+  var rows=em.createQuery("from KetQuaXet where lanXetId=:run and generation=:gen and id in :ids",KetQuaXet.class).setParameter("run",run).setParameter("gen",generation).setParameter("ids",ids).getResultList();
+  var projected=project(rows);var map=new HashMap<Long,Dong>();projected.forEach(r->map.put(r.id(),r));return ids.stream().map(id->{var r=map.get(id);if(r==null)throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");return r;}).toList();
+ }
+ private List<Dong> project(List<KetQuaXet> rows){
+  if(rows.isEmpty())return List.of();var ids=rows.stream().map(KetQuaXet::getId).toList();
+  var checks=em.createQuery("select c.ketQuaId,c from KiemTraDieuKien c where c.ketQuaId in :ids order by c.ma",Object[].class).setParameter("ids",ids).getResultList();
+  var grouped=new HashMap<Long,List<DieuKienEngine.KiemTra>>();checks.forEach(c->grouped.computeIfAbsent((Long)c[0],k->new ArrayList<>()).add(((KiemTraDieuKien)c[1]).giaTri()));
+  var projected=rows.stream().map(r->new Dong(r.getId(),r.getSinhVienId(),r.getHocKyId(),r.getKhoaHocId(),r.getNganhNoiBoId(),r.getChuongTrinhId(),r.getPhienQuyId(),r.getDiemTrungBinh(),r.getDiemRenLuyen(),r.getHocPhi(),r.getTrangThai(),r.getLyDo(),r.getDinhDangKetQua(),r.getKetQuaDieuKien(),r.getLoaiHocBong(),r.getHeSoHocPhi(),r.getSoTienChuaLamTron(),r.getSoTienTuDong(),r.getCanCuJson(),r.getPhanLoaiJson(),r.getCanCuTienJson(),List.copyOf(grouped.getOrDefault(r.getId(),List.of())))).toList();
+  checks.forEach(c->em.detach(c[1]));rows.forEach(em::detach);return projected;
+ }
+ public long dem(long run,long generation){return em.createQuery("select count(k) from KetQuaXet k where lanXetId=:run and generation=:gen",Long.class).setParameter("run",run).setParameter("gen",generation).getSingleResult();}
+ /** SQL Server JSON projection avoids loading all persons' manifests merely to obtain group keys. */
+ public Set<pbl6.ctsv.hocbong.api.KetQuaXetHoanTatAccess.NhomKey> nhomDaXet(long term,Long current){return new HashSet<>(jdbc.query("""
+  SELECT DISTINCT g.cohortId,g.internalMajorId,CASE WHEN r.result_hash COLLATE Latin1_General_100_BIN2=dbo.fn_hb_json_sha256(r.ket_qua_cong_bo_json) COLLATE Latin1_General_100_BIN2 THEN 1 ELSE 0 END valid
+  FROM dbo.kkht_lan_xet r CROSS APPLY OPENJSON(r.can_cu_du_lieu,'$.groups') WITH(cohortId bigint,internalMajorId bigint) g
+  WHERE r.hoc_ky_id=? AND r.dot_xet_id<>COALESCE(?,0) AND r.trang_thai='succeeded' AND r.pipeline_version='KKHT-GROUPS-FULL-1' AND r.published_generation=r.generation
+  """,(r,n)->{if(r.getInt(3)!=1||r.getLong(1)<1||r.getLong(2)<1)throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");return new pbl6.ctsv.hocbong.api.KetQuaXetHoanTatAccess.NhomKey(r.getLong(1),r.getLong(2));},term,current));}
+ public Set<pbl6.ctsv.hocbong.api.KetQuaXetHoanTatAccess.GroupKey> chuongTrinhDaXet(long term,Long current){return new HashSet<>(jdbc.query("""
+  SELECT DISTINCT g.nationalMajorId,p.id,CASE WHEN r.result_hash COLLATE Latin1_General_100_BIN2=dbo.fn_hb_json_sha256(r.ket_qua_cong_bo_json) COLLATE Latin1_General_100_BIN2 THEN 1 ELSE 0 END valid
+  FROM dbo.kkht_lan_xet r CROSS APPLY OPENJSON(r.can_cu_du_lieu,'$.scopeGroups') WITH(nationalMajorId bigint,programmes nvarchar(max) AS JSON) g
+  CROSS APPLY OPENJSON(g.programmes) WITH(id bigint) p
+  WHERE r.hoc_ky_id=? AND r.dot_xet_id<>COALESCE(?,0) AND r.trang_thai='succeeded' AND r.pipeline_version='KKHT-GROUPS-FULL-1' AND r.published_generation=r.generation
+  """,(r,n)->{if(r.getInt(3)!=1||r.getLong(1)<1||r.getLong(2)<1)throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");return new pbl6.ctsv.hocbong.api.KetQuaXetHoanTatAccess.GroupKey(r.getLong(1),r.getLong(2));},term,current));}
+}

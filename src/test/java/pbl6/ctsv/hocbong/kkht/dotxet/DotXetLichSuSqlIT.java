@@ -3,6 +3,7 @@ import pbl6.ctsv.hocbong.kkht.dotxet.idempotency.YDinhTaoDotXetHasher;
 import pbl6.ctsv.hocbong.access.HocBongAccess;
 import pbl6.ctsv.hocbong.exception.HocBongFailure;
 import pbl6.ctsv.hocbong.kkht.dotxet.config.DotXetConfiguration;
+import pbl6.ctsv.hocbong.kkht.dotxet.dto.DotXetDtos;
 import pbl6.ctsv.hocbong.kkht.dotxet.entity.DotXet;
 import pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository;
 import pbl6.ctsv.hocbong.kkht.dotxet.service.DauVaoDotXetService;
@@ -61,6 +62,19 @@ class DotXetLichSuSqlIT {
         truyVanDotXet=new TruyVanDotXetService(repo,new HocKyRepository(em),new HocKyService(new HocKyRepository(em),terms,Clock.systemUTC()),RefactorSqlFixtureServices.phamVi(em,jdbc,json),json);source=new ScholarshipScopeRepository(jdbc,terms,json);
     }
     @AfterAll void close() {if(factory!=null)factory.destroy();}
+    @Test void listsAllRoundNumbersWithinSemesterAndKeepsPageBoundaries() {
+        fixture(f->{
+            var first=repo.dotXet(f.dotXet());var second=new DotXet();
+            second.setHocKyId(first.getHocKyId());second.setSourceMappingId(first.getSourceMappingId());
+            second.setNumber(2);second.setName("SYN legacy second");second.setStatus("draft");second.setCreatedBy(f.actor().userId());
+            second.setMaLenhTao(UUID.randomUUID());second.setBamLenhTao(first.getBamLenhTao());repo.persist(second);
+            var page=truyVanDotXet.list(first.getHocKyId(),null,new int[]{0,1});
+            assertThat(page.totalElements()).isEqualTo(2);assertThat(page.items()).extracting(DotXetDtos.TomTatDotXet::id).containsExactly(""+f.dotXet());
+            var next=truyVanDotXet.list(first.getHocKyId(),null,new int[]{1,1});
+            assertThat(next.totalElements()).isEqualTo(2);assertThat(next.items()).extracting(DotXetDtos.TomTatDotXet::id).containsExactly(""+second.getId());
+            assertThat(truyVanDotXet.list(null,f.source(),new int[]{0,20}).items()).extracting(DotXetDtos.TomTatDotXet::number).containsExactly(1,2);
+        });
+    }
     // New creates/PUT0.3 are intentionally closed by contract0.5. Seed historical rows
     // directly, then exercise real reads/replay/upgrade/CAS/history instead of a copied writer.
     @Test void historicalScopeReadsSnapshotEvenWhenItsOldFoundationCohortIsAbsent() {
@@ -122,7 +136,7 @@ class DotXetLichSuSqlIT {
         assertThat(count("SELECT COUNT_BIG(*) FROM dbo.kkht_dot_xet")).isEqualTo(roots);assertThat(count("SELECT COUNT_BIG(*) FROM dbo.kkht_pham_vi_dot")).isEqualTo(cacPhamVi);
     }
     private DauVaoDotXetValidator.Create command(Fixture f){return new DauVaoDotXetValidator.Create(f.source(),"A".repeat(43),new PhamViValidator.Selection("all",List.of()));}
-    private DauVaoDotXetService writer(DotXetRepository repository){return new DauVaoDotXetService(repository,truyVanDotXet,new HocKyRepository(em),new HocKyService(new HocKyRepository(em),new FoundationRepository(em,jdbc),Clock.systemUTC()),RefactorSqlFixtureServices.phamVi(em,new HocKyService(new HocKyRepository(em),new FoundationRepository(em,jdbc),Clock.systemUTC()),source,new DotXetConfiguration().ketQuaXetHoanTatAccess(),json),new DotXetConfiguration().ketQuaXetHoanTatAccess(),null,List.of(),new NhatKyHocBongWriter(em,json),Clock.systemUTC());}
+    private DauVaoDotXetService writer(DotXetRepository repository){return new DauVaoDotXetService(repository,truyVanDotXet,new HocKyRepository(em),new HocKyService(new HocKyRepository(em),new FoundationRepository(em,jdbc),Clock.systemUTC()),RefactorSqlFixtureServices.phamVi(em,new HocKyService(new HocKyRepository(em),new FoundationRepository(em,jdbc),Clock.systemUTC()),source,new DotXetConfiguration().ketQuaXetHoanTatAccess(em,jdbc,new pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository(em,jdbc),json),json),new DotXetConfiguration().ketQuaXetHoanTatAccess(em,jdbc,new pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository(em,jdbc),json),null,List.of(),new NhatKyHocBongWriter(em,json),Clock.systemUTC());}
     private void fixture(Consumer<Fixture> action) {
         tx.executeWithoutResult(status->{status.setRollbackOnly();
             assertThat(count("SELECT COUNT_BIG(*) FROM dbo.hoc_ky WHERE ma=N'9410'")).isZero();

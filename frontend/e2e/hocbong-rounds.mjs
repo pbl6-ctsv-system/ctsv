@@ -53,7 +53,7 @@ async function check(id,run){
  });
  async function open(url=routePath){
   await page.goto(origin+url);
-  await expect(page.getByRole('heading',{name:'Đợt xét học bổng KKHT',exact:true})).toBeVisible();
+  await expect(page.getByRole('main').getByText('Học bổng · Khuyến khích học tập',{exact:true})).toBeVisible();
  }
  try{
   await run({page,state,open,context});
@@ -93,10 +93,10 @@ try{
   state.holdGroups=new Promise(resolve=>{release=resolve;});
   await page.goto(origin+routePath);
   await expect(page.getByText('Đang tải quyền CTSV…',{exact:true})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'Đợt xét học bổng KKHT',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('main').getByText('Học bổng · Khuyến khích học tập',{exact:true})).toHaveCount(0);
   assert.equal(state.calls.length,0);
   release();
-  await expect(page.getByRole('heading',{name:'Đợt xét học bổng KKHT',exact:true})).toBeVisible();
+  await expect(page.getByRole('main').getByText('Học bổng · Khuyến khích học tập',{exact:true})).toBeVisible();
  });
  await check('HB-T021-B04-groups-unavailable',async({page,state})=>{
   state.groupStatus=503;
@@ -117,11 +117,11 @@ try{
   await open();
   await expect(page.getByText('Không có đợt xét phù hợp trong học kỳ đã chọn.',{exact:true})).toBeVisible();
   state.listStatus=503;
-  await page.getByRole('button',{name:'Đọc lại danh sách',exact:true}).click();
+  await page.getByRole('button',{name:'Làm mới danh sách',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Chưa thể kiểm tra trạng thái bảo mật');
   await expect(page.getByText('Không có đợt xét phù hợp trong học kỳ đã chọn.',{exact:true})).toHaveCount(0);
   state.listStatus=200;state.records=[rows[0]];
-  await page.getByRole('button',{name:'Đọc lại danh sách',exact:true}).click();
+  await page.getByRole('button',{name:'Làm mới danh sách',exact:true}).click();
   await expect(page.getByText(rows[0].name,{exact:true})).toBeVisible();
  });
  await check('HB-T021-B07-pagination-filter-back',async({page,state,open})=>{
@@ -145,7 +145,7 @@ try{
   await page.getByRole('button',{name:'Xem chi tiết '+rows[0].name,exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Không tìm thấy dữ liệu');
   state.detailStatus=200;
-  await page.getByRole('button',{name:'Đọc lại chi tiết',exact:true}).click();
+  await page.getByRole('button',{name:'Tải lại chi tiết',exact:true}).click();
   await expect(page.getByRole('heading',{name:rows[0].name,exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Quay lại danh sách',exact:true}).click();
   state.slowId=rows[0].id;
@@ -190,7 +190,7 @@ try{
   await open();
   await expect(page.getByText(rows[0].name,{exact:true})).toBeVisible();
   state.listStatus=403;
-  await page.getByRole('button',{name:'Đọc lại danh sách',exact:true}).click();
+  await page.getByRole('button',{name:'Làm mới danh sách',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Bạn không có quyền truy cập các đợt xét KKHT');
   await expect(page.getByText(rows[0].name,{exact:true})).toHaveCount(0);
  });
@@ -200,11 +200,11 @@ try{
   await page.evaluate(()=>{const timeout=AbortSignal.timeout.bind(AbortSignal);AbortSignal.timeout=ms=>timeout(ms===20000?100:ms);});
   let release;
   state.holdList=new Promise(resolve=>{release=resolve;});
-  await page.getByRole('button',{name:'Đọc lại danh sách',exact:true}).click();
+  await page.getByRole('button',{name:'Làm mới danh sách',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Yêu cầu mất quá nhiều thời gian. Vui lòng thử lại.');
-  await expect(page.getByRole('button',{name:'Đọc lại danh sách',exact:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Làm mới danh sách',exact:true})).toBeEnabled();
   state.holdList=null;release();
-  await page.getByRole('button',{name:'Đọc lại danh sách',exact:true}).click();
+  await page.getByRole('button',{name:'Làm mới danh sách',exact:true}).click();
   await expect(page.getByText(rows[0].name,{exact:true})).toBeVisible();
  });
  await check('HB-T021-B14-slow-list-cannot-replace-filter',async({page,state,open})=>{
@@ -212,7 +212,7 @@ try{
   await expect(page.getByText('21 đợt xét',{exact:true})).toBeVisible();
   let release;
   state.holdList=new Promise(resolve=>{release=resolve;});
-  await page.getByRole('button',{name:'Đọc lại danh sách',exact:true}).click();
+  await page.getByRole('button',{name:'Làm mới danh sách',exact:true}).click();
   await expect(page.getByText('Đang tải danh sách đợt xét…',{exact:true})).toBeVisible();
   state.holdList=null;
   await page.getByLabel('Số đợt',{exact:true}).fill('2');

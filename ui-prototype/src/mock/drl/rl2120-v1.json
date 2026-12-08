@@ -1,0 +1,609 @@
+{
+  "sourceFiles": {
+    "RLBieuMau.csv": {
+      "sha256": "35d082ab4e3d85e7d37748c386cd4d1a4439bc1df7902e7b3dbe230d8440cafe",
+      "bytes": 254
+    },
+    "RLNhomTieuChi.csv": {
+      "sha256": "702201274a396a4803c1c49b492b3003c4627db7c2309f4e7a39a19ec90ae892",
+      "bytes": 408
+    },
+    "RLBieuMauCT.csv": {
+      "sha256": "99b2172c7270adcdfb855bc8a9b5cd4632e68b7f0b58dd3d7bf4bf2b08510386",
+      "bytes": 9186
+    },
+    "RLXepLoai.csv": {
+      "sha256": "716ef0903a6e4fc07e221c8fdb829428046ec0252a44e55e9be11d703b9d5db1",
+      "bytes": 153
+    }
+  },
+  "form": {
+    "formCode": "RL2120",
+    "title": "[RL2120] PHIẾU ĐÁNH GIÁ KẾT QUẢ RÈN LUYỆN CỦA SINH VIÊN",
+    "maxScore": "100.00",
+    "instructions": "Các nhóm I–IV tối đa 90 điểm. Chỉ chấm nhóm V khi đủ điều kiện chức trách.",
+    "groups": [
+      {
+        "title": "Ý thức tham gia học tập",
+        "order": 1,
+        "maxScore": "20.00",
+        "criteria": [
+          {
+            "rowKey": "1",
+            "code": "21CH010",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Đi học đầy đủ, đúng giờ, nghiêm túc trong giờ học.",
+            "order": 1,
+            "outline": "1",
+            "maxScore": "6.00"
+          },
+          {
+            "rowKey": "2",
+            "code": "21CH011",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "1",
+            "content": "Không được thi cuối kỳ do vắng quá thời gian quy định: Trừ 3 điểm/1 học phần;",
+            "order": 2,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "3",
+            "code": "21CH012",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "1",
+            "content": "Bị nhắc nhở hoặc không cho vào lớp, không nghiêm túc trong giờ học: Trừ 1 điểm/lần;",
+            "order": 3,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "4",
+            "code": "21CH020",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Có ý thức, trách nhiệm, tinh thần hỗ trợ nhau khi tham gia các nhóm chuyên đề, nhóm làm bài tập lớn, nhóm học thuật… được nhóm trưởng và các thành viên trong nhóm xác nhận.",
+            "order": 4,
+            "outline": "2",
+            "maxScore": "3.00"
+          },
+          {
+            "rowKey": "5",
+            "code": "21CH021",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "4",
+            "content": "Vắng mặt trong các buổi làm việc chung: Không có lý do: trừ 2 điểm/1 lần; Có lý do từ lần thứ 2 trở lên: trừ 1 điểm/1 lần;",
+            "order": 5,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "6",
+            "code": "21CH022",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "4",
+            "content": "Không hoàn thành nội dung được phân công đúng hạn: trừ hết số điểm.",
+            "order": 6,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "7",
+            "code": "21CH030",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Có tinh thần cố gắng, phấn đấu trong học tập.",
+            "order": 7,
+            "outline": "3",
+            "maxScore": "5.00"
+          },
+          {
+            "rowKey": "8",
+            "code": "21CH031",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "7",
+            "content": "Kết quả học tập theo điểm trung bình học kỳ đạt từ loại trung bình trở lên: 3 điểm;",
+            "order": 8,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "9",
+            "code": "21CH032",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "7",
+            "content": "Kết quả học tập theo điểm trung bình học kỳ đạt từ loại trung bình trở lên và có điểm trung bình cao hơn học kỳ trước: 4 điểm;",
+            "order": 9,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "10",
+            "code": "21CH033",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "7",
+            "content": "Kết quả học tập theo điểm trung bình học kỳ từ loại giỏi trở lên và có điểm trung bình cao hơn học kỳ trước: 5 điểm;",
+            "order": 10,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "11",
+            "code": "21CH034",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "7",
+            "content": "Kết quả học tập theo điểm trung bình học kỳ từ loại yếu trở xuống và thuộc diện cảnh báo học tập: trừ hết số điểm.",
+            "order": 11,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "12",
+            "code": "21CH040",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Tham gia một trong các CLB học thuật, nhóm NCKH, nhóm khởi nghiệp đổi mới sáng tạo do Trường/ Khoa/ Đoàn TN hoặc HSV quản lý : Có xác nhận hợp lệ của các đơn vị, tổ chức, cá nhân quản lý. (Quyết định thành lập kèm danh sách thành viên)",
+            "order": 12,
+            "outline": "4",
+            "maxScore": "3.00"
+          },
+          {
+            "rowKey": "13",
+            "code": "21CH050",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Tham gia và đạt thành tích trong NCKH hoặc kỳ thi Olympic môn học: có xác nhận hợp lệ của phòng KHCN&HTQT/Bộ môn/Khoa hoặc Giảng viên hướng dẫn đối với NCKH; có xác nhận hợp lệ của phòng CTSV đối với các môn thi Olympic.",
+            "order": 13,
+            "outline": "5",
+            "maxScore": "3.00"
+          },
+          {
+            "rowKey": "14",
+            "code": "21CH051",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "13",
+            "content": "Tham gia nhưng không đạt giải: 2 điểm;",
+            "order": 14,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "15",
+            "code": "21CH052",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "13",
+            "content": "Tham gia và đạt thành tich từ giải khuyến khích trở lên: 3 điểm;",
+            "order": 15,
+            "outline": null,
+            "maxScore": null
+          }
+        ]
+      },
+      {
+        "title": "Ý thức chấp hành nội quy, quy chế, quy định",
+        "order": 2,
+        "maxScore": "25.00",
+        "criteria": [
+          {
+            "rowKey": "16",
+            "code": "21CH060",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Có ý thức chấp hành, thực hiện các chủ trương, định hướng, phong trào hoạt động do Bộ Giáo dục và Đào tạo, Đại học Đà Nẵng, Nhà trường, các cơ quan của Đảng, của Nhà nước, địa phương nơi cư trú, các tổ chức chính trị xã hội hợp pháp phát động.",
+            "order": 16,
+            "outline": "6",
+            "maxScore": "5.00"
+          },
+          {
+            "rowKey": "17",
+            "code": "21CH070",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Không vi phạm quy chế, quy định, nội quy của Trường, Khoa, Lớp.",
+            "order": 17,
+            "outline": "7",
+            "maxScore": "15.00"
+          },
+          {
+            "rowKey": "18",
+            "code": "21CH071",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "17",
+            "content": "- Không đóng học phí đúng thời gian quy định bị khóa tài khoản hệ thống thông tin sinh viên: 0 điểm;",
+            "order": 18,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "19",
+            "code": "21CH072",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "17",
+            "content": "- Bị khóa tài khoản web sinh viên do nguyên nhân khác theo quy định: Trừ 5 điểm/1 lần;",
+            "order": 19,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "20",
+            "code": "21CH073",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "17",
+            "content": "- Không tham gia tuần sinh hoạt công dân: 0 điểm;",
+            "order": 20,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "21",
+            "code": "21CH074",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "17",
+            "content": "- Vi phạm các điều sinh viên không được làm theo Quy chế CTSV của Trường ĐHBK: 0 điểm;",
+            "order": 21,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "22",
+            "code": "21CH075",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "17",
+            "content": "- Không hoàn thành đúng hạn các công việc do Giảng viên chủ nhiệm/Cố vấn học tập và Ban cán sự lớp triển khai: Trừ 3 điểm/1 lần; Vi phạm 3 lần trở lên: 0 điểm;",
+            "order": 22,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "23",
+            "code": "21CH076",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "17",
+            "content": "- Không tham gia đầy đủ các buổi họp lớp sinh viên định kỳ theo lịch của Trường hoặc đột xuất do Giảng viên chủ nhiệm/Cố vấn học tập triệu tập: Trừ 10 điểm/1 lần vắng không có lý do;Trừ 3 điểm/1 lần vắng có lý do;",
+            "order": 23,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "24",
+            "code": "21CH077",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "17",
+            "content": "- Không tham gia khảo sát đánh giá các hoạt động liên quan do Nhà trường triển khai: 0 điểm.",
+            "order": 24,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "25",
+            "code": "21CH080",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Tích cực tham gia các hoạt động giáo dục chính trị, tư tưởng, kỹ năng mềm, hướng dẫn về nội quy, quy chế của trường do Trường, Khoa và các tổ chức đoàn thể (Đoàn TN, Hội SV) tổ chức",
+            "order": 25,
+            "outline": "8",
+            "maxScore": "5.00"
+          },
+          {
+            "rowKey": "26",
+            "code": "21CH081",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "25",
+            "content": "- Tham gia tối thiểu 1 hoạt động/học kỳ: 5 điểm;",
+            "order": 26,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "27",
+            "code": "21CH082",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "25",
+            "content": "- Không tham gia hoạt động nào: 0 điểm.",
+            "order": 27,
+            "outline": null,
+            "maxScore": null
+          }
+        ]
+      },
+      {
+        "title": "Ý thức tham gia các hoạt động chính trị, xã hội, phong trào",
+        "order": 3,
+        "maxScore": "20.00",
+        "criteria": [
+          {
+            "rowKey": "28",
+            "code": "21CH090",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Tham gia tích cực các hoạt động văn hóa, văn nghệ, thể thao của Trường, Khoa, Lớp và các tổ chức đoàn thể (Đoàn TN, Hội Sinh viên)",
+            "order": 28,
+            "outline": "9",
+            "maxScore": "10.00"
+          },
+          {
+            "rowKey": "29",
+            "code": "21CH091",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "28",
+            "content": "- Tham gia 1 lần: 5 điểm;",
+            "order": 29,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "30",
+            "code": "21CH092",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "28",
+            "content": "- Tham gia 2 lần: 7 điểm;",
+            "order": 30,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "31",
+            "code": "21CH093",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "28",
+            "content": "- Tham gia từ 3 lần trở lên: 10 điểm;",
+            "order": 31,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "32",
+            "code": "21CH094",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "28",
+            "content": "- Không tham gia lần nào: 0 điểm;",
+            "order": 32,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "33",
+            "code": "21CH095",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "28",
+            "content": "- Tham gia cổ vũ : tính bằng 50% số điểm ở trên tương ứng số lần tham gia.",
+            "order": 33,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "34",
+            "code": "21CH100",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Tích cực tham gia các hoạt động tuyên truyền, giáo dục chính trị, phòng chống tội phạm và các tệ nạn xã hội, an toàn giao thông, an ninh mạng, phòng chống dịch bệnh trong và ngoài Trường do Trường, Khoa, tổ chức đoàn thể (Đoàn TN, Hội SV) tổ chức",
+            "order": 34,
+            "outline": "10",
+            "maxScore": "10.00"
+          },
+          {
+            "rowKey": "35",
+            "code": "21CH101",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "34",
+            "content": "-Tham gia 1 lần: 5 điểm;",
+            "order": 35,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "36",
+            "code": "21CH102",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "34",
+            "content": "-Tham gia 2 lần: 7 điểm;",
+            "order": 36,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "37",
+            "code": "21CH103",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "34",
+            "content": "-Tham gia từ 3 lần trở lên: 10 điểm;",
+            "order": 37,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "38",
+            "code": "21CH104",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "34",
+            "content": "-Không tham gia lần nào: 0 điểm.",
+            "order": 38,
+            "outline": null,
+            "maxScore": null
+          }
+        ]
+      },
+      {
+        "title": "Ý thức công dân trong quan hệ cộng đồng",
+        "order": 4,
+        "maxScore": "25.00",
+        "criteria": [
+          {
+            "rowKey": "39",
+            "code": "21CH110",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Có ý thức chấp hành chủ trương đường lối của Đảng, chính sách pháp luật của Nhà nước",
+            "order": 39,
+            "outline": "11",
+            "maxScore": "10.00"
+          },
+          {
+            "rowKey": "40",
+            "code": "21CH111",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "39",
+            "content": "- Không tham gia bảo hiểm y tế theo Luật Bảo hiểm y tế: 0 điểm",
+            "order": 40,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "41",
+            "code": "21CH112",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "39",
+            "content": "- Không đăng ký tạm trú tạm vắng theo Luật cư trú và khai báo đầy đủ chính xác với Nhà trường trong hồ sơ sinh viên theo quy định, cập nhật khi có thay đổi: 0 điểm",
+            "order": 41,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "42",
+            "code": "21CH113",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "39",
+            "content": "- Vi phạm chủ trương đường lối của Đảng, chính sách pháp luật của Nhà nước (bị xử lý từ mức nhắc nhở trở lên): 0 điểm",
+            "order": 42,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "43",
+            "code": "21CH114",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "39",
+            "content": "- Không vi phạm: 10 điểm.",
+            "order": 43,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "44",
+            "code": "21CH120",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Tích cực tham gia các hoạt động phục vụ cộng đồng, công ích, tình nguyện, công tác xã hội trong và ngoài  Nhà trường. Căn cứ kết quả đánh giá hoạt động phục vụ cộng đồng của sinh viên trong học kỳ cụ thể như sau:",
+            "order": 44,
+            "outline": "12",
+            "maxScore": "10.00"
+          },
+          {
+            "rowKey": "45",
+            "code": "21CH121",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "44",
+            "content": "- Tham gia tối thiểu 1 hoạt động và điểm quy đổi HĐPVCĐ theo quy định của Trường đạt mức tối thiểu 5 điểm/học kỳ: 5 điểm;",
+            "order": 45,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "46",
+            "code": "21CH122",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "44",
+            "content": "- Tham gia từ 2 hoạt động trở lên và điểm quy đổi HĐPVCĐ theo quy định của Trường đạt từ 10 điểm/học kỳ trở lên: 7 điểm;",
+            "order": 46,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "47",
+            "code": "21CH123",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "44",
+            "content": "- Tham gia từ 3 hoạt động trở lên và điểm quy đổi HĐPVCĐ theo quy định của Trường đạt từ 15 điểm/học kỳ trở lên: 10 điểm;",
+            "order": 47,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "48",
+            "code": "21CH124",
+            "lineType": "GUIDANCE",
+            "parentRowKey": "44",
+            "content": "- Không tham gia hoạt động nào: 0 điểm;",
+            "order": 48,
+            "outline": null,
+            "maxScore": null
+          },
+          {
+            "rowKey": "49",
+            "code": "21CH130",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Tham gia với vai trò thành viên ban tổ chức các hoạt động của Lớp sinh viên, Khoa, Trường; tham gia cộng tác viên trong các hoạt động cho Nhà trường (có xác nhận hợp lệ của đơn vị tổ chức các hoạt động).",
+            "order": 49,
+            "outline": "13",
+            "maxScore": "5.00"
+          }
+        ]
+      },
+      {
+        "title": "Ý thức và kết quả khi tham gia công tác cán bộ lớp, đoàn thể",
+        "order": 5,
+        "maxScore": "10.00",
+        "criteria": [
+          {
+            "rowKey": "50",
+            "code": "21CH140",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Là thành viên Ban Cán sự lớp, Ban Chấp hành Đoàn, Hội Sinh viên và BCN Câu lạc bộ hoàn thành tốt nhiệm vụ được tập thể bình chọn công nhận (kết quả khảo sát công nhận đạt trên 90%) và Giảng viên chủ nhiệm xác nhận đồng ý đối với Ban Cán sự lớp; Bí thư Liên chi xác nhận đồng ý đối với thành viên BCH chi đoàn và BCH Liên chi; Chủ tịch Hội Sinh viên xác nhận đồng ý đối với thành viên BCH Hội Sinh viên; Chủ nhiệm Câu lạc bộ xác nhận đồng ý đối với thành viên ban chủ nhiệm Câu lạc bộ.",
+            "order": 50,
+            "outline": "14",
+            "maxScore": "4.00"
+          },
+          {
+            "rowKey": "51",
+            "code": "21CH150",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Là thành viên Ban Cán sự lớp, Ban Chấp hành Đoàn, Hội Sinh viên và BCN Câu lạc bộ  hoàn thành xuất sắc nhiệm vụ  và được khen thưởng các cấp (có minh chứng hợp lệ là quyết định khen thưởng, giấy khen…)",
+            "order": 51,
+            "outline": "15",
+            "maxScore": "3.00"
+          },
+          {
+            "rowKey": "52",
+            "code": "21CH160",
+            "lineType": "SCORE",
+            "parentRowKey": null,
+            "content": "Là thành viên Ban Cán sự lớp, Ban Chấp hành Đoàn, Hội Sinh viên và BCN Câu lạc bộ được khen thưởng từ cấp Trường trở lên do đạt các thành tích xuất sắc trong học tập, rèn luyện và hoạt động phong trào (có minh chứng hợp lệ là quyết định khen thưởng, giấy khen…)",
+            "order": 52,
+            "outline": "16",
+            "maxScore": "3.00"
+          }
+        ]
+      }
+    ],
+    "ratings": [
+      {
+        "minimumScore": "0.00",
+        "label": "Kém"
+      },
+      {
+        "minimumScore": "35.00",
+        "label": "Yếu"
+      },
+      {
+        "minimumScore": "50.00",
+        "label": "Trung bình"
+      },
+      {
+        "minimumScore": "65.00",
+        "label": "Khá"
+      },
+      {
+        "minimumScore": "80.00",
+        "label": "Tốt"
+      },
+      {
+        "minimumScore": "90.00",
+        "label": "Xuất sắc"
+      }
+    ]
+  }
+}

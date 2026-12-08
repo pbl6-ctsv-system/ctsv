@@ -17,7 +17,11 @@ function Read-ShcnSeedPackage([string]$Directory){
  $codes=@('FacultyA','FacultyB','ProgramA','ProgramB','ClassA1','ClassA2','ClassB','StaffGV','StaffHead','StaffOther')
  if(@($manifest.fixtureCodes.Keys).Count -ne $codes.Count){throw 'Invalid fixture code inventory'}
  foreach($code in $codes){if(-not $manifest.fixtureCodes.ContainsKey($code) -or $manifest.fixtureCodes[$code] -notmatch '^DEV-SHCN-[A-Za-z0-9-]{1,23}$'){throw 'Fixture codes must stay in the owned DEV namespace'}}
- $required=@('Seed.Package.ps1','dev-shcn.ps1','shcn.policy.json','RBAC_INSPECT.sql')
+ if($manifest.version -cne '1.4.0' -or $manifest.requiredCtsvMigration -cne '71'){throw 'SHCN faculty v2 package 1.4.0 requires owner-reserved migration V71'}
+ $phaseCodes=@('StaffSpecialist','StaffDeputy','StaffBgh','Cohort','Semester','RlClassA','RlClassB','StudentA','StudentB','LateStudentA','LateStudentB')
+ if($manifest.phase1.semesterCode -cnotmatch '^\d{4}$' -or $manifest.phase1.academicYear -cne '2098-2099' -or @($manifest.phase1.fixtureCodes.Keys).Count -ne $phaseCodes.Count){throw 'Invalid Phase 1 synthetic fixture inventory'}
+ foreach($code in $phaseCodes){if(-not $manifest.phase1.fixtureCodes.ContainsKey($code) -or $manifest.phase1.fixtureCodes[$code] -notmatch '^DEV-SHCN-[A-Za-z0-9-]{1,23}$'){throw 'Phase 1 fixture codes must stay in the owned DEV namespace'}}
+ $required=@('Seed.Package.ps1','dev-shcn.ps1','shcn.policy.json','RBAC_INSPECT.sql','Phase1.Package.ps1','Import-ShcnLopHocPhan.ps1')
  if(@($manifest.files.Keys).Count -ne $required.Count){throw 'Invalid SHCN seed file inventory'}
  foreach($name in $required){if(-not $manifest.files.ContainsKey($name)){throw 'Missing SHCN seed package file'}}
  foreach($name in $manifest.files.Keys){
@@ -34,6 +38,7 @@ function New-ShcnDevSettings($Package){
  # Role/permission comes from shared DB tables; local settings cannot grant SHCN capability.
  if($settings['ctsv.shcn.phan-cong-khoa.staff-code-column'] -cne 'MA_CB'){throw 'Seed mapping must preserve MaHS -> staff_code -> ma_cb'}
  if($settings.ContainsKey('ctsv.shcn.phan-cong-khoa.prepare-role-codes') -or $settings.ContainsKey('ctsv.shcn.phan-cong-khoa.read-role-codes')){throw 'Role-list authorization is retired; use database permissions'}
+ if($settings['ctsv.shcn.signing.mode'] -cnotin @('TEST','PRODUCTION') -or $settings['ctsv.shcn.signing.enabled'] -ne $false){throw 'DEV signing sample stays disabled and uses only real CA TEST/PRODUCTION modes'}
  return $settings
 }
 

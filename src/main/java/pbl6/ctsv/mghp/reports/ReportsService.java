@@ -17,10 +17,11 @@ class ReportsService {
   this.access=access;this.roles=roles;this.repository=repository;this.json=json;tx=new TransactionTemplate(manager);tx.setReadOnly(true);tx.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
  }
  record Snapshot(String asOf,ReportsFilter filters,String hash,List<Map<String,Object>> rounds,List<ReportsMetrics.Case> cases){}
- Snapshot snapshot(AuthAccess.Principal principal,ReportsFilter filter){return tx.execute(s->{
+ Snapshot snapshot(AuthAccess.Principal principal,ReportsFilter filter){return snapshot(principal,filter,List.of());}
+ Snapshot snapshot(AuthAccess.Principal principal,ReportsFilter filter,List<Long> semesters){return tx.execute(s->{
   var actor=access.identify(principal,true);boolean cv=roles.findActiveGlobalRole(actor.userId(),"MGHP","mghp_chuyen_vien").isPresent();
   if(!cv&&(!filter.view().equals("results")||roles.findActiveGlobalRole(actor.userId(),"MGHP","mghp_pho_phong").isEmpty()&&roles.findActiveGlobalRole(actor.userId(),"MGHP","mghp_pho_hieu_truong").isEmpty()))throw new ReportsProblem(403,"FORBIDDEN","view");
-  var rounds=repository.rounds(filter).stream().map(ReportsService::wire).toList();var cases=repository.cases(filter);
+  var rounds=repository.rounds(filter,semesters).stream().map(ReportsService::wire).toList();var cases=repository.cases(filter,semesters);
   try{return new Snapshot(Instant.now().toString(),filter,HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(List.of(filter,rounds,cases)))),rounds,cases);}catch(Exception ex){throw new IllegalStateException("Report serialization failed",ex);}
  });}
  static Map<String,Object> wire(Map<String,Object> row){var out=new LinkedHashMap<String,Object>();row.forEach((k,v)->out.put(k,v instanceof OffsetDateTime time?time.toInstant().toString():v==null?null:v.toString()));return out;}

@@ -9,8 +9,12 @@ import {LoginLayout,LoginPage,readCurrentAccount} from '../features/auth';
 import {probeRoundAccess,probeFacultyScope} from '../features/shcn';
 import {featurePages} from './navigation/featureRegistry';
 import {Alert} from '../shared/ui/Alert';
+import {Button} from '../shared/ui/Button';
 import {FeedbackProvider} from '../shared/ui/Feedback';
 import {readScholarshipGroups} from '../features/hocbong';
+import {RoleHome} from './pages/RoleHome';
+import {flattenNavigation} from './navigation/role-ui.mjs';
+import './layouts/WorkspaceSkin.css';
 
 function Workspace(){
  const auth=useAuth();
@@ -67,6 +71,7 @@ type PermissionCheck={
 function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Auth['me']>;path:string;onNavigate:(path:string)=>void}){
  const {client}=auth;
  const [verified,setVerified]=useState<PermissionCheck|null>(null);
+ const [permissionRevision,setPermissionRevision]=useState(0);
  const ended=useRef(false);
  const accountId=String(me.accountId);
 
@@ -193,7 +198,7 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
    pending?.abort();
    document.removeEventListener('visibilitychange',onVisible);
   };
- },[client,accountId,path]);
+ },[client,accountId,path,permissionRevision]);
 
  const current=verified?.path===path?verified:null;
  const loading=current===null;
@@ -220,21 +225,26 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
  </AppShell>;
 
  return <AppShell username={String(me.username)} busy={auth.busy} onLogout={auth.logout}
+  sections={navigationSections(functions,access,scholarship)} path={path} onNavigate={onNavigate} client={client} skin={!entry||!['shcn','hocbong'].includes(entry.feature)}
   navigation={<Navbar sections={navigationSections(functions,access,scholarship)} path={path} onNavigate={onNavigate}/>}>
   {auth.error&&<Alert>{auth.error}</Alert>}
 
   {loading&&<p role="status">Đang tải quyền CTSV…</p>}
 
-  {failed&&<Alert>Chưa tải được quyền CTSV. Hãy tải lại trang để thử lại.</Alert>}
+  {failed&&<Alert>Chưa tải được quyền CTSV. Vui lòng thử kiểm tra lại quyền.</Alert>}
 
   {scholarshipFailed&&scholarshipRoute&&
-   <Alert>Chưa tải được quyền Học bổng. Hãy tải lại trang để thử lại.</Alert>}
+   <Alert>Chưa tải được quyền Học bổng. Vui lòng thử kiểm tra lại quyền.</Alert>}
 
-  {route.kind==='home'&&
-   <section>
-    <h1>Trang chủ CTSV</h1>
-    <p>Chào mừng bạn đến với Cổng công tác sinh viên.</p>
-   </section>
+  {!loading&&!entry&&(failed||scholarshipRoute&&scholarshipFailed||path.startsWith('/shcn/')&&shcnError)&&
+   <section aria-label="Khôi phục tải nội dung">
+    <h1>Chưa tải được nội dung</h1>
+    <p>Máy chủ chưa xác minh được quyền truy cập. Bạn có thể thử lại tại trang này; thao tác đang xử lý trên máy chủ không bị kết luận thất bại vì lỗi kết nối.</p>
+    <Button variant="secondary" onClick={()=>{setVerified(null);setPermissionRevision(n=>n+1);}}>Thử tải lại quyền</Button>
+   </section>}
+
+  {route.kind==='home'&&!loading&&!failed&&
+   <RoleHome client={client} entries={flattenNavigation(navigationSections(functions,access,scholarship))} username={String(me.username)}/>
   }
 
   {route.kind==='missing'&&
@@ -254,7 +264,7 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
   }
 
   {entry&&ActiveFeature&&
-   <ActiveFeature key={entry.id+':'+entry.view} client={client} view={entry.view}/>
+   <div data-workspace={entry.feature}><ActiveFeature key={entry.id+':'+entry.view} client={client} view={entry.view}/></div>
   }
  </AppShell>;
 }

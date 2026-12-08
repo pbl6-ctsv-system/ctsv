@@ -26,7 +26,7 @@ export function BasisDialog({line,candidates,busy,onClose}:{line:Line;candidates
  return <DecisionDialog title="Căn cứ lựa chọn" onClose={onClose} busy={busy}>
   <p><strong>{line.fullName??'Sinh viên'}</strong> · {line.studentCode??'Chưa có mã sinh viên'}</p>
   <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Diện hợp lệ</th><th>Mức</th><th>Khoảng xác minh</th><th>Kết quả</th></tr></thead><tbody>{candidates.map(c=><tr key={c.id} className={c.selection==='fully_selected'?styles.selectedRow:undefined}><td>{c.policyName??'Diện đã xác minh'}</td><td>{rateLabel(c.rate)}</td><td>{shortDate(c.from)} – {shortDate(c.to)}</td><td><span className={styles.badge+' '+(c.selection==='fully_selected'?'':styles.neutral)}>{c.selection==='fully_selected'?'Được chọn':'Không chọn'}</span></td></tr>)}</tbody></table></div>
-  <p className={styles.notice}>Chọn một M cao nhất. Không cộng mức, không lấy diện thấp hơn lấp thời gian còn lại. Kết quả trên do backend xác định từ nguồn đã Đóng xét.</p>
+  <p className={styles.notice}>Chọn diện hưởng cao nhất; không cộng mức hoặc dùng diện thấp hơn bù thời gian.</p>
   <div className={styles.actions}><button className={styles.primary} onClick={onClose}>Đóng</button></div>
  </DecisionDialog>;
 }

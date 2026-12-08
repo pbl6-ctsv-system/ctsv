@@ -20,7 +20,7 @@ public final class ChuanBiNhomHttp {
         return response().eTag(view.etag()).body(view.body());
     }
     public ResponseEntity<?> check(String id,HttpServletRequest request){
-        var value=access.execute(HocBongHttp.principal(request,auth),true,a->{contract(request);var query=HocBongHttp.getQuery(request,"page","size","notAssessed");
+        var value=access.docDuLieu(auth,HocBongHttp.principal(request,auth),()->{contract(request);var query=HocBongHttp.getQuery(request,"page","size","notAssessed");
             String filter=HocBongHttp.parameter(query,"notAssessed");if(filter!=null&&!SetValues.BOOLEANS.contains(filter))throw HocBongFailure.invalid("notAssessed");
             return facts.doc(HocBongRequestValidator.id("idDotXet",id),HocBongHttp.ifMatch(request),HocBongRequestValidator.page(HocBongHttp.parameter(query,"page"),HocBongHttp.parameter(query,"size")),filter==null?null:Boolean.valueOf(filter));});
         return response().body(value);

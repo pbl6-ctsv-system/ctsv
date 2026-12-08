@@ -78,7 +78,7 @@ export function StudentSupplement({client,application,onOpen,onSubmitted}:{clien
  return <section className={styles.taskGroup} aria-label="Bổ sung hồ sơ" aria-busy={actions.busy}><h2>Yêu cầu cần trả lời</h2>
   {actions.error&&<Alert>{actions.error}</Alert>}{actions.message&&<p className={styles.success} role="status">{actions.message}</p>}
   {values.length>1&&<RequestChoices values={values} selected={wanted} busy={actions.busy} onSelect={setSelected}/>}
-  {!wanted&&<p className={styles.empty}>Hồ sơ chưa có yêu cầu bổ sung. Khi chuyên viên gửi yêu cầu, nội dung và hạn sẽ xuất hiện tại đây.</p>}
+  {!wanted&&<p className={styles.empty}>Chưa có yêu cầu bổ sung.</p>}
   {wanted&&!context&&<p role="status">Đang đọc yêu cầu bổ sung…</p>}
   {context&&<section className={styles.panel}><Info value={context.data.supplement}/>
    {context.data.latestResponse&&<p className={styles.success}>Phản hồi của bạn đã được ghi nhận.</p>}

@@ -15,10 +15,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 public class TruyVanDotXetService {
     private final DotXetRepository repo;private final HocKyRepository hocKyRepo;private final HocKyService hocKy;private final ObjectMapper json;private final PhamViService phamVi;
     public TruyVanDotXetService(DotXetRepository repo,HocKyRepository hocKyRepo,HocKyService hocKy,PhamViService phamVi,ObjectMapper json){this.repo=repo;this.hocKyRepo=hocKyRepo;this.hocKy=hocKy;this.json=json;this.phamVi=phamVi;}
-    public DotXetDtos.Page<DotXetDtos.TomTatDotXet> list(Long hocKyId,Long hocKyNguonId,Integer number,int[] page) {
+    public DotXetDtos.Page<DotXetDtos.TomTatDotXet> list(Long hocKyId,Long hocKyNguonId,int[] page) {
         if(hocKyId!=null&&hocKyNguonId!=null) throw HocBongFailure.invalid("semesterId");
         if(hocKyNguonId!=null){var id=hocKy.periodId(hocKyNguonId);if(id.isEmpty())return new DotXetDtos.Page<>(List.of(),page[0],page[1],0);hocKyId=id.get();}
-        var result=repo.list(hocKyId,number,page);
+        var result=repo.list(hocKyId,page);
         return new DotXetDtos.Page<>(result.items().stream().map(r->DotXetMapper.summary(r.dotXet(),r.hocKy(),r.anhXa())).toList(),result.page(),result.size(),result.totalElements());
     }
     public DotXetDtos.View detail(long id) {

@@ -1,19 +1,17 @@
 .workspace{display:grid;gap:var(--space-6);min-width:0}
-.heading h1{margin:0 0 var(--space-2);font-size:clamp(26px,3vw,32px);line-height:1.25}
-.heading p{margin:0;color:var(--color-text-muted)}
-.heading .eyebrow{margin-bottom:var(--space-2);color:var(--color-primary);font-size:13px;font-weight:600}
+.eyebrow{margin:0;color:var(--color-primary);font-size:13px;font-weight:600}
 .content{display:grid;gap:var(--space-4);min-width:0}
-.content h2{margin:0;font-size:22px}
-.toolbar,.filters,.semesterFilter,.pagination{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap}
-.filters{align-items:flex-end;padding:var(--space-4);background:var(--color-surface-muted);border:1px solid var(--color-border);border-radius:var(--radius-group)}
-.filters label{display:grid;gap:var(--space-2);font-size:14px;font-weight:600;max-width:100%}
-.filters input{width:200px;max-width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--color-control-border);border-radius:var(--radius-control);background:var(--color-surface);font:inherit;color:var(--color-text)}
+.content :is(h1,h2){margin:0;font-size:22px}
+.toolbar,.semesterFilter,.pagination{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap}
+.listToolbar{display:flex;align-items:flex-end;gap:var(--space-3);flex-wrap:wrap}
+.semesterControl{flex:1 1 300px;min-width:240px;max-width:480px}
+.listToolbar .reloadButton{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:44px;height:44px;padding:10px}
 .semesterFilter{justify-content:space-between;padding:var(--space-3) var(--space-4);background:var(--color-secondary-bg);border-radius:var(--radius-group)}
 .semesterFilter span{font-weight:600}
 .resultCount{margin:0;color:var(--color-text-muted)}
 .tableScroll{min-width:0;max-width:100%;overflow-x:auto;border:1px solid var(--color-border);border-radius:var(--radius-group)}
 .table{width:100%;min-width:760px;border-collapse:collapse;font-size:14px;text-align:left}
-.table th{padding:14px 16px;background:var(--color-surface-muted);font-weight:600;white-space:nowrap}
+.table th{padding:14px 16px;background:var(--color-primary);color:var(--color-surface);font-weight:600;white-space:nowrap}
 .table td{padding:14px 16px;border-top:1px solid var(--color-border);vertical-align:middle}
 .table tbody tr:hover{background:var(--color-surface-muted)}
 .roundName{min-width:180px;max-width:380px;overflow-wrap:anywhere}
@@ -38,9 +36,15 @@
  .facts div{grid-template-columns:minmax(0,1fr)}
  .facts dt{font-size:13px}
  .facts dd{font-size:15px}
- .filters{align-items:stretch}
- .filters label{flex:1 1 100%}
- .filters input{width:100%}
  .pagination{justify-content:center}
  .toolbar>button{flex:1 1 100%}
 }
+
+.roundContext{display:flex;gap:var(--space-3);align-items:center;justify-content:space-between;flex-wrap:wrap;min-width:0}.roundContext :is(h1,h2){margin:0;font-size:20px;line-height:1.3;flex:1 1 240px;min-width:0;overflow-wrap:anywhere}.roundActions{justify-content:flex-end;margin-left:auto}.roundMeta{margin:0;color:var(--color-text-muted);font-size:13px}
+
+.studentTable{max-height:min(56dvh,640px);overflow:auto;overscroll-behavior:contain}.studentTable th{position:sticky;top:0;z-index:1}
+.studentTable thead th{background:var(--color-primary);color:var(--color-surface)}
+
+.studentFacts{grid-template-columns:repeat(3,minmax(0,1fr));padding:var(--space-4);background:var(--color-surface-muted);border:1px solid var(--color-border);border-radius:var(--radius-group)}.facts.studentFacts div{display:flex;flex-direction:column;gap:var(--space-1)}.studentFacts dt{font-size:13px}.studentFacts dd{font-weight:600;font-variant-numeric:tabular-nums}
+
+label.studentFilter{display:flex;flex-direction:row;align-items:center;gap:var(--space-2);font-weight:500;justify-content:flex-start}.studentFilter input[type=checkbox]{flex:0 0 auto;width:16px;height:16px;padding:0;margin:0;accent-color:var(--color-primary)}.studentFilter span{min-width:0}.studentList{display:grid;gap:var(--space-3);min-width:0}.listStatus{min-height:250px;display:grid;place-items:center;color:var(--color-text-muted);margin:0}

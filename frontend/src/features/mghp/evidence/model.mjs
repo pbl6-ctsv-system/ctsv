@@ -1,3 +1,9 @@
+/** Uses the registered dossier version; never chooses a newer selectable policy. */
+export function registeredPolicyVersion(application){
+ const id=application?.policyVersionId;
+ if(!/^[1-9]\d*$/.test(String(id??'')))throw new Error('Hồ sơ chưa có phiên bản chính sách đã đăng ký. Vui lòng đọc lại dữ liệu.');
+ return String(id);
+}
 /** @type {Record<string,string>} */
 export const stateLabels={needed:'Chưa gửi yêu cầu',waiting:'Chờ sinh viên',verification:'Chờ xác minh',satisfied:'Đã đủ căn cứ',unsatisfied:'Chưa đáp ứng',overdue:'Quá hạn',expiring:'Sắp hết hạn',missing_dates:'Cần xác minh ngày',paper_expired:'Giấy đã hết hạn',open:'Chờ sinh viên',responded:'Chờ xác minh',completed:'Đã xử lý',cancelled:'Đã hủy',expired:'Quá hạn'};
 /** @type {Record<string,string>} */

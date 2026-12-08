@@ -27,6 +27,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Actual dispatch/parser/access/JSON; service/Auth/Foundation/TM doubles. No SQL/HTTP REAL claim. */
 class DotXetFoundationHttpTest {
+    @Test void listStillPassesSemesterAndPagingWithoutANumberFilter()throws Exception{
+        when(canonical.danhSach(eq(21L),any())).thenReturn(new DotXetFoundationDtos.Page(List.of(),2,10,0));
+        mvc.perform(get(base).header("Authorization","Bearer cv").accept(media).param("semesterId","21").param("page","2").param("size","10"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.page").value(2)).andExpect(jsonPath("$.size").value(10));
+        verify(canonical).danhSach(eq(21L),argThat(p->Arrays.equals(p,new int[]{2,10})));
+    }
+    @Test void removedRoundNumberFilterIsRejectedBeforeTheListService()throws Exception{
+        mvc.perform(get(base).header("Authorization","Bearer cv").accept(media).param("semesterId","21").param("number","1"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        mvc.perform(get(base).header("Authorization","Bearer sv").accept(media).param("semesterId","21").param("number","1"))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(canonical);
+    }
     @Test void groupedRepresentationNeverFallsBackToLegacyReaderWhenItsHandlerIsUnavailable()throws Exception{
         when(old.detail(1001L)).thenThrow(new IllegalStateException("Grouped requests must not reach the legacy reader"));
         mvc.perform(get(base+"/1001").header("Authorization","Bearer cv")
@@ -51,7 +64,7 @@ class DotXetFoundationHttpTest {
     DotXetFoundationDtos.View view(){return new DotXetFoundationDtos.View(new DotXetFoundationDtos.DotXet("1001","FOUNDATION",new HocKyHeThongDtos.HocKy("21","2610","SYN","2026-2027",1,"2026-09-01",null,true,null),1,"SYN","draft","301","3",false,"KHONG_LOC",1,new DotXetFoundationDtos.PhamVi(4,"9",1,"all","A".repeat(43),null,List.of(new DotXetFoundationDtos.Nhom("1","SYN","SYN","2","SYN","SYN","CN","21","2610",null)))),"\"canonical-tag\"");}
     String body(){return "{\"semesterId\":\"21\",\"catalogRevision\":\""+"A".repeat(43)+"\",\"scope\":{\"mode\":\"all\"},\"ruleVersionId\":\"3\",\"applyGraduationEligibility\":false,\"programTypeFilter\":\"KHONG_LOC\"}";}
     @Test void missingAndWildcardAcceptStayLegacy()throws Exception{
-        when(old.list(isNull(),isNull(),isNull(),any())).thenReturn(new DotXetDtos.Page<>(List.of(),0,20,0));
+        when(old.list(isNull(),isNull(),any())).thenReturn(new DotXetDtos.Page<>(List.of(),0,20,0));
         mvc.perform(get(base).header("Authorization","Bearer cv")).andExpect(status().isOk()).andExpect(content().contentType(MediaType.APPLICATION_JSON));
         mvc.perform(get(base).header("Authorization","Bearer cv").accept("*/*")).andExpect(status().isOk());verifyNoInteractions(canonical,scope);
     }

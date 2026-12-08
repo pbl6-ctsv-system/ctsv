@@ -1,5 +1,170 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## Điều chỉnh hiển thị — 03/12/2026
+
+Học bổng dùng màu nút phụ DUT xanh dương, tên học kỳ không ghép mã; rawID/code/API giữ nguyên. Chọn Khóa→Khoa→**Ngành**,4selection cấu hình một hàng với **Áp dụng/Không áp dụng**, nội dung quy tắc nằm dưới. Cấu hình đã lưu ở khung trái hẹp, phạm vi ở khung phải. Nút tải dữ liệu dùng **Tải lại** hoặc **Làm mới** cho danh mục/danh sách; lookup/replay vẫn giữ đúng tác động.
+
+Khi phân trangSV, chỉ khung danh sách hiện đangtải; số liệu toànphạmvi và checkbox giữ nguyên. Thànhcông cậpnhật sốliệutheoserver, lỗiliệtkêkhônggiữbảngcũ, stale yêu cầu tảilạingữcảnh. Cache là RAM UI, không thêm bảng/bảnchụpDB. Kiểm39Node/54browserSTUB/build đạt, không fullsuite/SQL/migration hoặc kiểmDEVthật lại tronglượt này; giới hạn SYNfixture theo mục dưới.
+
+## Menu ngang, modal và phân trang — 03/12/2026
+
+Chuyên viên mở một đợt rồi chuyển phần bằng menu ngang dưới tên đợt. Nút **← Quay lại danh sách** về danh sách của kỳ đang xem; **Tổng quan** trên menu/breadcrumb về đúng đợt. Form tạo/sửa đợt và quy tắc có nút quay lại ở header luôn nhìn thấy khi cuộn. Modal dùng cho căn cứ sinh viên, tổng hợp nhóm, xem trước/lịch sử/chi tiết quỹ và xác nhận/lịch sử chạy; đóng bằng nút hoặc Escape khi không lưu, focus về nút mở. Mất phản hồi lưu quỹ vẫn phải đọc current/history trước thao tác mới.
+
+Hai danh sách sinh viên (kiểm dữ liệu và kết quả) dùng cụm ba số trang, dấu … và Trang đầu/Trang cuối. Bộ lọc đổi thì về trang1; giữ20 SV/request. API đang giới hạn page≤5000: UI báo rõ và khóa Trang cuối khi vượt giới hạn, không giả trang cuối hoặc tăng giới hạn ở backend. Link tab chạy đang mở giữ chính xác lanXetId.
+
+Kiểm có trọng tâm:37Node,30fund/overview/navSTUB,26run/results/modalSTUB,8HSI07STUB và1rule-backSTUB distinct đạt; build đạt, còn warning chunk>500kB. Các lượt sau polish chỉ chạy lại ca bị tác động, không chạy wholemodule/system. `node hocbong-workspace-back.mjs` (cwd frontend/e2e) tái dùng fixture quy tắc, kiểm desktop quay lại từ form dài không ghi. Không mobile/screenshot. DEV `RoundScreens.Smoke.ps1` chỉ đọc đã dừng do thiếu SYN-HB-GROUP-20261202 sau owner reset; chưa xác minh hành trình mới trên DB thật, không tựseed/migrate.
+
+## Điều hướng chi tiết đợt — 03/12/2026
+
+Chi tiết đợt mở **Tổng quan chuẩn bị**, chỉ chứa bốn mục điều hướng. Chọn một mục sẽ mở riêng Phạm vi cấu hình / Dữ liệu sinh viên / Quỹ nhóm / Chạy xét và lịch sử. Breadcrumb thêm tên màn hình; bấm **Đợt xét KKHT** trên breadcrumb hoặc **Tổng quan đợt** để quay lại đúng đợt. Sửa phạm vi nằm trong màn hình Phạm vi cấu hình. URL giữ `hocKyId`, `dotXetId`, thêm `manHinh`; liên kết cũ có `lanXetId` vẫn mở đúng lần xét. Back/Forward/reload không gửi lệnh chạy hay lưu quỹ.
+
+Kiểm desktop liên quan (HTTP STUB, Chrome dùng trust store DEV):
+
+```powershell
+Push-Location frontend/e2e
+node hocbong-funds.mjs
+node hocbong-runs.mjs
+node hocbong-hsi07.mjs HSI07-B01,HSI07-B02,HSI07-B04,HSI07-B05,HSI07-B06,HSI07-B07,HSI07-B10
+Pop-Location
+# Chỉ đọc trên daily DEV; cần SYN-HB-GROUP-20261202 và một đợt GROUPED có sẵn.
+.\tools\dev\hocbong\RoundScreens.Smoke.ps1
+```
+
+Lượt này:33 Node +26quỹ/điều hướng +21run/recovery +7tạo/sửa/history browserSTUB đạt, build đạt (warning chunk>500kB). Hai reviewer chỉ đọc đã đóng race ACK/lookup đến muộn đổi URL ngoài màn chạy. DEV launcher chạy đúng ctsv_dev; tài khoản CV đã có quyền HB nhưng smoke dừng vì **không còn học kỳ SYN sau lần owner tạo lại DB**. Không tự seed/migrate/ghi quỹ/chạy xét để bù; DEV hành trình mới **NOT VERIFIED**. Các receipt/ID và kết quả DEV bên dưới là lịch sử trước reset, phải xác minh trước tái dùng. `module-navigation.test.mjs` có4assertion FAIL về mục Thông báo đã có trên HEAD; tái chạy bản nguyên HEAD635f6b6 cũng8pass/4fail, không sửa module khác hoặc nới expected trong lượt UI này.
+
+## Khôi phục quyền sau khi tạo lại DB DEV
+
+`dev.ps1 setup` hiện chỉ gán MGHP cho `dev.chuyenvien`. Sau setup DB mới, chạy từ repo root bằng Windows login sở hữu DB:
+
+```powershell
+$hbPort = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSSQL16.DEV2022\MSSQLServer\SuperSocketNetLib\Tcp\IPAll').TcpDynamicPorts
+sqlcmd -S "tcp:localhost,$hbPort" -d ctsv_dev -E -N -C -b -f 65001 -i '.\tools\dev\hocbong\Grant-DevSpecialist.sql'
+```
+
+Script chỉ gán global `hoc_bong_chuyen_vien`/`HOC_BONG` cho đúng tài khoản synthetic đã xác minh; guard tên DB/instance/owner/DEV marker, transaction và không tạo trùng quyền còn hiệu lực. Dữ liệu/quyền khác giữ nguyên, future grant xung đột thì dừng. Đây là seed DEV do owner chạy, không phải API phân quyền Admin và không tự chạy lúc start/setup. `created=1` là cấp mới, `0` là đã có; đăng xuất/đăng nhập lại để cập nhật menu. Lượt soạn lệnh chỉ kiểm offline theo source schema, **chưa thực thi lệnh cấp quyền**.
+
+Owner yêu cầu thêm quyền chuyên viên SHCN: mở `tools/dev/hocbong/Grant-DevScholarshipShcn.sql` trong SSMS và Execute trực tiếp. Script đầy đủ cấp Foundation HOC_BONG/SHCN và Auth membership `shcn_chuyen_vien` theo catalogue sẵn có; không tự gán vai trò Khoa/BGH. Khi thêm Auth role sẽ xoay token version/thu hồi refresh tokens/ghi audit giống lifecycle Auth hiện hành, nên đăng nhập lại. Có guard DEV/identity/catalogue, transaction, no-op/idempotency và audit; không seed sinh viên/nguồn hoặc migration. File này mới được soạn/đối chiếu source, **chưa chạy SQL/kiểm menu SHCN runtime**. `docs/shcn/dev-readiness.md` được AGENTS SHCN dẫn hiện thiếu; không coi grant là provisioning toàn bộ lookup/source/ký số SHCN.
+
+## T05.3 — UI chạy xét trong bố cục sidebar, 03/12/2026
+
+Chuyên viên: **Học bổng → Đợt xét KKHT → chọn học kỳ → Xem chi tiết → Đến chạy xét và lịch sử**. Đọc ngữ cảnh, đối chiếu lý do chặn/dữ liệu/quỹ rồi **Chạy xét học bổng/Chạy xét lại → Xác nhận chạy xét**. Worker chạy tại server; có thể về danh sách rồi mở lại. Sửa đầu vào/quỹ bị khóa trong khi chạy hoặc chưa rõ yêu cầu; điều hướng và đọc lịch sử vẫn dùng được. Kết quả chỉ hiện sau publish, giữ Không xét/Không đạt và căn cứ từng người, chưa là quyết định cấp hoặc danh sách xuất.
+
+Mất phản hồi: **Kiểm tra yêu cầu đã gửi** trước;404 chưa chứng minh thất bại. Chỉ chủ động **Gửi lại đúng yêu cầu này** sau tra cứu, giữ UUID/body/tag. sessionStorage chỉ giữ metadata không bí mật, tách theo account+round; không token/password/SV. `lanXetId` ghim đúng lần đang xem. Reload/đóng tab không tự POST; server history/active/latest phục hồi hiển thị.
+
+```powershell
+# Daily launcher đang chạy, đúng source/JAR; chỉ dùng SYN9710 đã có, không seed/nguồnCSV/migration.
+.\tools\dev\hocbong\RunUi.Smoke.ps1
+# Sau lỗi harness/đã chạy xong: chỉ đọc lại, không tạo thêm run.
+.\tools\dev\hocbong\RunUi.Smoke.ps1 -ReadbackOnly
+# Repo root: adapter/session + quỹ/overview/navigation liên quan.
+node --test frontend/tests/hocbong-runs-api.test.mjs frontend/tests/hocbong-run-session.test.mjs frontend/tests/hocbong-preparation.test.mjs frontend/tests/hocbong-funds-api.test.mjs frontend/tests/hocbong-grouped-navigation.test.mjs
+# Cwd frontend/e2e, HTTP hoàn toàn STUB, desktop1440x1000.
+node hocbong-runs.mjs
+```
+
+Không migration mới, source vẫn V76. Kiểm UI desktop theo owner; không mobile/screenshot/storage-state. Bằng chứng backend fullpipeline ở mốc trước không được tính là SQL suite mới của T05.3. Lượt DEV tạo đúng một run mới trên SYN9710, sau đó đọc lại; tài khoản/fixture/các giới hạn và lỗi harness xem handover local `my_docs/plans/T05_3_HANDOVER.md`. Chưa UI chọn xuất T06.3 hoặc tệp T09.1a.
+
+## T06.2/T05.1.4 — full pipeline và lựa chọn xuất, 03/12/2026
+
+V74 thêm manifest publish và `kkht_lua_chon_xuat`; V75 bổ sung exact case-sensitive hash guard; V76 kiểm exact selection digest và summary run/hash/ordered IDs/count. Giữ SQL V74/V75 đã áp dụng. Worker production `KKHT-GROUPS-FULL-1` chạy điều kiện → phân loại → tiền → xếp hạng → publish nguyên tử. Danh sách đủ điều kiện giữ toàn bộ, không tự cắt theo quỹ; lựa chọn xuất có phiên độc lập, không sửa kết quả tự động. UI chạy ở T05.3, tệp Excel ở T09.1a. Các hướng dẫn HTTP503 ở mốc T05.1/T05.2 bên dưới là bằng chứng lịch sử trước full pipeline, không là smoke cho runtime mới.
+
+```powershell
+# Fixed targets Test/Dev; COPY_ONLY/CHECKSUM + VERIFYONLY sau guard owner/marker.
+.\tools\dev\hocbong\Check-PipelineDatabase.ps1 -Target Test -Mode Guard -Backup
+.\tools\dev\hocbong\Check-PipelineDatabase.ps1 -Target Test -Mode Capture
+# Chỉ Capture một lần trước nâng, không ghi đè baseline; Verify sau kiểm.
+.\tools\dev\hocbong\Check-PipelineDatabase.ps1 -Target Test -Mode Verify
+# Đổi -Target Dev khi nâng DEV; trước mỗi nâng fetch/đối chiếu origin/main thực tế.
+# Sau build/migrate/start bằng dev.ps1:
+.\tools\dev\hocbong\Pipeline.Smoke.ps1
+```
+
+Smoke dùng daily launcher HTTPS/Auth/Foundation/SQL/worker thật, CV/SV đăng nhập một lần/role trong RAM. Tái dùng SYN9710, không sửa nguồn/CSV: hai người gồm NULL average và học lại dưới ngưỡng nên zero eligible là kết quả đúng. Run intent/receipt cố định được lookup trước POST; đọc lại sau mất phản hồi, không sinh key mới. Kiểm full publish, exact results/căn cứ, preview/lưu/replay/đọc phiên lựa chọn, sáu API bị từ chối với SV; đối chiếu quỹ/auto hash không đổi. Chỉ metadata và response synthetic được lưu ngoài Git, không token/password/storage state.
+
+DB `ctsv_hocbong_pipeline_test` riêng đã được owner cho phép cho ca cần COMMIT: `Prepare-PipelineDatabase.ps1` mặc định chỉ đọc; `-Apply` chỉ tạo mới hoặc xác minh đúng marker/owner, không reset/drop/clean. Helper `PipelineTestDatabase` yêu cầu `-Dhocbong.pipeline.test.enabled=true`; fixture SYN commit giữ lại history, marker tái dùng, không xóa append-only rows. `PipelineCommitSqlIT` kiểm hai kết nối claim, watchdog/retry generation, mất ACK sau commit qua fault injection, worker executor scan queue không cần submit signal trong RAM. Không đồng nghĩa đã kiểm kill tiến trình/mất socket vật lý/load. Có thể dùng `Check-PipelineDatabase.ps1 -Target Pipeline` cho checkpoint riêng; không dùng baseline rollback cho DB committed.
+
+## T05.2/T06.1 — phân loại và tiền, 03/12/2026
+
+V73 mở rộng bảng kết quả V72, không thêm bảng: format1 giữ meaning/NULL; format2 lưu gate gốc, mức/hệ số, tích chính xác, tiền HALF_UP tới đồng và trace. Worker vẫn tối đa200 SV/batch, ghi condition→classification→amount một lần append-only. Không tự so HB tuyển sinh; chuyên viên xử lý tại Hội đồng. Chưa ranking/publish, production `canStart=false`/submit503 tiếp tục đến T06.2 + T05.1.4.
+
+Checkpoint riêng không ghi đè baseline T05.1 (31 bảng HB/Foundation +12 Auth ổn định, history prefix; format1 cũ/derived NULL):
+
+```powershell
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Task T05.2-T06.1 -Target Test -Mode Guard -Backup
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Task T05.2-T06.1 -Target Test -Mode Capture
+# Chạy bộ SQL liên quan với ScholarshipTestDatabase guard, fixture rollback.
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Task T05.2-T06.1 -Target Test -Mode Verify
+```
+
+Dùng `-Target Dev` để backup/capture trước nâng DEV, Verify sau smoke. Trước **mỗi** nâng DEV fetch/đối chiếu main thực tế; khi không trùng version: stop → build → migrate → start. Không sửa migration đã áp hoặc chạy SQL đổi tên lần hai. `Main` chỉ hỗ trợ target71 lịch sử của T05.1, không dùng cho task mới. Nếu đã có baseline, chỉ Verify; không ghi đè. Verify này dành cho lượt nâng với mọi fixture mới rollback, không dùng sau khi đã có run format2 commit thật.
+
+HTTP regression trên daily launcher: `.\tools\dev\hocbong\LanXet.Smoke.ps1 -Task T05.2-T06.1`. Tái dùng SYN9710 và hai tài khoản CV/SV, báo riêng `hocbong-t052-t061-smoke.json` ngoài Git; không seed run/proof thành công. Đây là kiểm quyền/context/precondition/no-write; engine/phân loại/tiền kiểm ở SQL IT, không suy fullpipeline từ HTTP503. Giữ dữ liệu CSV DEV và các phiên quỹ cũ.
+
+## T05.1 — nền tảng chạy nền, 03/12/2026
+
+V72 bổ sung `kkht_lan_xet`, `kkht_ket_qua_xet`, `kkht_kiem_tra_dieu_kien`; không input snapshot/seal hoặc nguồn giả. Source V70/V71 thuộc main, không đổi SQL/checksum. Trước mỗi nâng DEV fetch main thực tế, guard đúng đích và backup COPY_ONLY/CHECKSUM+VERIFYONLY; không reset/repair/drop/clean. Checkpoint riêng T05.1 không ghi đè baseline task cũ:
+
+```powershell
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Target Test -Mode Guard -Backup
+# Main chỉ áp các migration main tới71, cần backup receipt của đúng đích.
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Target Test -Mode Main
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Target Test -Mode Capture
+# Sau SQL IT/migration: Verify giữ toàn giá trị28 bảng HB/Foundation,12 Authstable, history prefix.
+.\tools\dev\hocbong\Check-LanXetDatabase.ps1 -Target Test -Mode Verify
+```
+
+DEV dùng cùng script `-Target Dev`, backup/checkpoint trước V72, rồi launcher build/migrate/start theo runbook chung. Không tự tái dùng hoặc ghi đè baseline. `Main` không phải quyền bỏ qua việc fetch, không repair hoặc chuyển định danh history. Test dùng guard `ScholarshipTestDatabase`, synthetic rollback; không ghi CSV DEV.
+
+Worker một compute slot/instance; DB scan và watchdog5s độc lập, heartbeat30s, lease120s, deadline1800s; queue100, write/compute chunks≤200. Property `ctsv.hocbong.run.max-attempts` mặc định3, validated1..10; `lease-seconds`, `heartbeat-seconds`, `deadline-seconds` validated cùng policy. Snapshot policy trong run; deploy đổi property chỉ tác động run mới. Maintenance log chỉ count/queue age/health và mã lỗi, không SV/token/SQLstack. CPU không chịu dừng → unavailable đến restart an toàn; không thêm thread vô hạn hoặc Thread.stop. Không shutdown SQL chung để test crash.
+
+Owner đã duyệt additive `HocVuHocBongTheoKySource.docTrang`: keyset/limit1..200 trước join facts, giữ `doc()`/hash cũ. Luồng run đọc/compute/write từng trang, lưu ordered page refs/digest thay raw input copy; kiểm quỹ từ projection tài chính đã đọc. Adapter không hỗ trợ paging phải báo unavailable, không fallback đọc toàn tập. Không migration mới cho phần API đọc này.
+
+Năm API đọc/nhận runs dùng Accept groups-1 và role CV HB; source/JAR/test/DEV/gates thực đọc tại bàn giao. **Chưa có full pipeline:** context `canStart=false`, submit503 `RUN_ENGINE_UNAVAILABLE` khi ngữ cảnh/quỹ hợp lệ, không seed run thành công hoặc tạo proof. API lookup/history giữ intent/actor, không tự POST lại khi chưa rõ commit. UI chạy thuộc T05.3; T05.1.4 publish cùng T06.2, không bật giả bằng config.
+
+```powershell
+# Chỉ đọc + POST bị chặn; dùng CV/SV và SYN9710/quỹ đã có, không seed thêm.
+.\tools\dev\hocbong\LanXet.Smoke.ps1
+```
+
+## T03.8 — tổng quan chuẩn bị đợt, 03/12/2026
+
+Chi tiết đợt nhóm có **Tổng quan chuẩn bị**: phạm vi/cấu hình đã lưu, lần kiểm dữ liệu sinh viên, phiên quỹ của các nhóm và khả dụng chạy xét. Các nút dẫn đến đúng phần xử lý; thứ tự nội dung là cấu hình/phạm vi → dữ liệu → quỹ. Không tự gọi nguồn khi mở đợt hoặc tạo checker T04.5 lần hai.
+
+Trạng thái phản ánh kết quả server vừa đọc, không là `canStart` hoặc xác nhận nguồn bất biến. NULL average giữ lý do Không xét/full tuition; số dư/quỹ âm không tự chặn. Tổng học phí các phiên quỹ khác lần kiểm mới sẽ được nhắc đối chiếu bằng số chính xác; bằng nhau không chứng minh cùng bộ nguồn. Backend chạy xét tương lai vẫn phải recheck context/financial basis. Hiện chạy xét chưa khả dụng, không có nút chạy giả.
+
+Đọc lại chi tiết/đổi ngữ cảnh đặt lại các quan sát. Lỗi, pending, unknown không giữ nhãn thành công. Nếu một phần phát hiện ngữ cảnh cũ, cả hai trạng thái kiểm được đặt thành cần đọc lại; mở lịch sử không xóa cảnh báo đó. Đợt readonly giữ metadata/lịch sử quỹ, không mời kiểm dữ liệu mới.
+
+```powershell
+# Repo root; reuse fixture9710/9720 đã có của T03.6, không seed/migrate.
+.\tools\dev\hocbong\QuyNhomUi.Smoke.ps1 -Task T03.8
+node --test frontend/tests/hocbong-preparation.test.mjs frontend/tests/hocbong-funds-api.test.mjs frontend/tests/hocbong-grouped-api.test.mjs frontend/tests/hocbong-grouped-navigation.test.mjs
+# Cwd frontend/e2e, đúng URL Vite; STUB hoàn toàn.
+$env:CTSV_FRONTEND_ORIGIN='https://127.0.0.1:5173'
+node hocbong-funds.mjs 'HB038-'
+```
+
+T03.8 đã kiểm40Node,24browserSTUB(quỹ+overview),5hồi quyHSI07STUB và7chặngDEV thật; không fullsuite/MavenSQL. Không backend/API/migration mới, source/JAR/history69 giữ. Receipt riêng `hocbong-t038-smoke.json` không ghi đè lượt T03.6. [Bàn giao local](../../../my_docs/plans/T03_8_HANDOVER.md) ghi lệnh, stale-history regression, giới hạn G8/visual và phần run context chưa triển khai.
+
+## T03.6 — UI quỹ nhóm, 02/12/2026
+
+Chuyên viên: **Học bổng → Đợt xét KKHT → chọn học kỳ → Xem chi tiết → Xem quỹ nhóm**. Mỗi nhóm hiện số dư nguồn, ngân sách/phiên đã xác nhận. **Xem trước quỹ → đối chiếu toàn học phí, số dư,8%,ngân sách → Xác nhận quỹ**; sau lưu đọc lại current và lịch sử. **Lịch sử quỹ → Xem phiên** giữ đúng tiền/căn cứ của phiên đã chọn, có phân trang. Không nhập số dư/rate/số suất hoặc dùng thao tác này để chạy xét.
+
+Số dư thiếu vẫn là “Chưa có dữ liệu”, cần chủ dữ liệu bổ sung rồi Đọc lại quỹ. Stale context/fund cần Đọc lại chi tiết để đối chiếu; sourcechanged cần xem trước lại. Mất response/đọc lại sau ghi lỗi: dùng **Kiểm tra kết quả lưu quỹ**, không tự gửi lại PUT với tag mới. Phiên/ETag kỹ thuật không thành ô nhập. Tiền hiển thị chính xác bằng chuỗi, không chuyển qua Number/làm tròn.
+
+DEV hằng ngày `https://127.0.0.1:5173`, DB `ctsv_dev`, backend `https://127.0.0.1:8443`; `dev.chuyenvien` thao tác, `dev.sinhvien` không có menu/route/API chuyên viên. Tái dùng SYN9710/allA+B/2SV và quỹ đã có T03.5. SYN9720/allA+B+FUTURE/0SV dùng kiểm xác nhận phiên mới hợp lệ tổng phí0, số dư **1.000,000000000001 VND**; chỉ thêm số dư nguồn của nhóm này, không sửa CSV/điểm/phí/account hoặc xóa lịch sử. Fixture/receipt giữ ngoài Git trong DEVhome, có marker và kiểm đúng Khóa/Ngành/kỳ/draft; chạy lại không overwrite/nhân phiên.
+
+```powershell
+# Repo root; PLAN không ghi. Apply chỉ source opening của đúng nhóm SYN9720 đã có.
+.\tools\dev\hocbong\QuyNhomUi.Fixture.ps1
+.\tools\dev\hocbong\QuyNhomUi.Fixture.ps1 -Apply
+.\tools\dev\hocbong\QuyNhomUi.Smoke.ps1
+# Cwd frontend/e2e; mọi API STUB, không ghi DB. URL phải đúng Vite đang chạy.
+$env:CTSV_FRONTEND_ORIGIN='https://127.0.0.1:5173'
+node hocbong-funds.mjs
+```
+
+Node từ root: `node --test frontend/tests/hocbong-funds-api.test.mjs frontend/tests/hocbong-grouped-api.test.mjs frontend/tests/hocbong-grouped-navigation.test.mjs`. Build tại frontend: `npm.cmd run build`.26Node+15browserSTUB+4hồi quyHSI07STUB+6chặngbrowserDEV đạt ở lượt T03.6; không fullsuite/MavenSQL/engine/G8. Không migration mới; nguồn/JAR/history69 đã đối chiếu. Nếu checkout đổiLF/CRLF làm JAR/sourcebyte khác, đối chiếu nội dung/Flywaychecksum rồi build/start lại; không sửa migration/history để qua checker. Chi tiết lệnh/lỗi trung gian/giới hạn ở local `my_docs/plans/T03_6_HANDOVER.md`.
+
 ## T03.5 — API quỹ nhóm, 02/12/2026
 
 Backend tại `hocbong/kkht/cauhinh/quy/`, migration **V69** additive; V68 SHCN giữ nguyên. Một quỹ theo Foundation kỳ + Khóa + Ngành nội bộ, dùng chung giữa các đợt. `kkht_nhom_quy` giữ định danh, số dư do owner nạp và pointer; `kkht_phien_quy` giữ phiên tính toán bất biến, căn cứ và actor/time. Không đổi bảng nguồn, API cũ hoặc inputRevision của đợt.
