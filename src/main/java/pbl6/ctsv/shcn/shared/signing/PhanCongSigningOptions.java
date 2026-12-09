@@ -12,11 +12,25 @@ import pbl6.ctsv.shared.ca.CaDutClient;
 public final class PhanCongSigningOptions {
     public record SignerProfile(String hoTen,String email) {}
     public record ResolvedPlan(String mode, long providerId, UUID categoryId, String signerEmail, String signerDisplayName) {}
+    public record PreparedPlan(String mode,long providerId,UUID categoryId) {}
 
     private final Environment env;
 
     public PhanCongSigningOptions(Environment env) {
         this.env = env;
+    }
+
+    /** Deputy approval prepares an unassigned BGH step; the actual signer's certificate is resolved later. */
+    public PreparedPlan resolvePreparation() {
+        try {
+            if(!"true".equalsIgnoreCase(env.getProperty("ctsv.shcn.signing.enabled","").strip()))throw new IllegalArgumentException();
+            String mode=required("mode").toUpperCase(java.util.Locale.ROOT);
+            long provider=Long.parseLong(required("provider-id"));
+            if(!Set.of("TEST","PRODUCTION").contains(mode)||provider<1)throw new IllegalArgumentException();
+            return new PreparedPlan(mode,provider,UUID.fromString(required("category-id")));
+        } catch(RuntimeException e) {
+            throw new ShcnSigningFailure(503,"SIGNING_CONFIGURATION_REQUIRED");
+        }
     }
 
     public ResolvedPlan resolve(SignerProfile actorProfile) {

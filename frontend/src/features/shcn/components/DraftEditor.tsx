@@ -1,252 +1,59 @@
-import {assignmentError} from '../api/errors';
-import {useCallback,useEffect,useState} from 'react';
-import type {AuthClient} from '../../../shared/types/api';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import type {AssignmentsApi} from '../api/assignments';
-import type {Draft,Faculty,SigningDossier} from '../types/assignments';
-import {exportReadiness,saveBody,statusLabels,matchingContent} from '../model/draft.mjs';
-import {TimeFields,formatTime} from './Controls';
+import type {Draft,Faculty,SchoolClass} from '../types/assignments';
+import {activeClassSnapshot,matchingContent,saveBody,statusLabels,statusTones,submitReadiness} from '../model/draft.mjs';
+import {assignmentError} from '../api/errors';
+import {formatTime} from './Controls';
 import {IndustryAssignments} from './IndustryAssignments';
-import {AssignmentSigningPanel} from './AssignmentSigningPanel';
 import {AssignmentActionDialog} from './AssignmentActionDialog';
-import {Button} from '../../../shared/ui/Button';
-import {Alert} from '../../../shared/ui/Alert';
+import {Badge,Banner,Button,Card,Modal,Textarea,Table,StateView} from '../ui';
+import type {Tone} from '../ui';
 import styles from '../pages/Assignments.module.css';
-
-export function DraftEditor({
- client,
- api,
- initial,
- faculty,
- back,
- saved,
-}:{
- client:AuthClient;
- api:AssignmentsApi;
- initial:Draft;
- faculty:Faculty;
- back:()=>void;
- saved:()=>void;
-}){
- const[base,setBase]=useState(initial),[draft,setDraft]=useState(initial);
- const[exportedDossier,setExportedDossier]=useState<SigningDossier|null>(null);
- const[confirmExport,setConfirmExport]=useState(false);
- const[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[conflict,setConflict]=useState(false),[remote,setRemote]=useState<Draft|null>(null),[blocked,setBlocked]=useState(false);
-
- const isDraftState=draft.trangThai==='NHAP';
- const dirty=isDraftState&&JSON.stringify(draft)!==JSON.stringify(base);
- const writable=faculty.duocLapNhap&&isDraftState&&!blocked;
-
+type Confirmation='submit'|'leave'|'discard'|'empty-save'|'remote'|null;
+export function DraftEditor({api,initial,faculty,back,saved,recheck,onInherit}:{api:AssignmentsApi;initial:Draft;faculty:Faculty;back:()=>void;saved:(draft:Draft)=>void;recheck:()=>void;onInherit?:()=>void}){
+ const[base,setBase]=useState(initial),[draft,setDraft]=useState(initial),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const[conflict,setConflict]=useState(false),[remote,setRemote]=useState<Draft|null>(null),[blocked,setBlocked]=useState(false),[confirm,setConfirm]=useState<Confirmation>(null),[missingCodes,setMissingCodes]=useState<string[]>([]);
+ const feedback=useRef<HTMLDivElement>(null);const dirty=draft.trangThai==='NHAP'&&!matchingContent(draft,base);
+ const writable=faculty.duocLapNhap&&draft.trangThai==='NHAP'&&!blocked;
+ const readiness=submitReadiness(draft,base,faculty,dirty);
+ const coverageComplete=readiness.requiredCount>0&&readiness.missingCount===0&&!readiness.hasInvalidReference&&readiness.assignedCount===readiness.requiredCount;
+ useEffect(()=>{if(error||notice){feedback.current?.scrollIntoView({block:'nearest'});feedback.current?.focus();}},[error,notice]);
  useEffect(()=>{
-  const warn=(e:BeforeUnloadEvent)=>{if(dirty||busy)e.preventDefault();};
-  const guard=(e:Event)=>{if((dirty||busy)&&!window.confirm('Có thay đổi chưa lưu. Bạn muốn rời trang?'))e.preventDefault();};
-  window.addEventListener('beforeunload',warn);
-  window.addEventListener('shcn-leave',guard);
-  return()=>{
-   window.removeEventListener('beforeunload',warn);
-   window.removeEventListener('shcn-leave',guard);
-  };
+  const unload=(e:BeforeUnloadEvent)=>{if(dirty||busy){e.preventDefault();e.returnValue='';}};
+  const leave=(e:Event)=>{if(dirty||busy){e.preventDefault();setError(busy?'Đang xử lý yêu cầu. Hãy chờ kết quả trước khi rời trang.':'Có thay đổi chưa lưu. Hãy lưu hoặc bỏ thay đổi trước khi rời trang.');}};
+  window.addEventListener('beforeunload',unload);window.addEventListener('shcn-leave',leave);
+  return()=>{window.removeEventListener('beforeunload',unload);window.removeEventListener('shcn-leave',leave);};
  },[dirty,busy]);
-
- const lookupFailure=useCallback((e:unknown)=>{
-  const err=e as {status?:number};
-  if(err.status===403||err.status===404){
-   setBlocked(true);
-   setDraft(d=>({...d,cacPhanCong:[]}));
-  }
- },[]);
-
- if(!isDraftState){
-  return (
-   <AssignmentSigningPanel
-    client={client}
-    api={api}
-    draft={draft}
-    initialDossier={exportedDossier}
-    faculty={faculty}
-    onBack={back}
-    onDraftChanged={next=>{
-     setBase(next);
-     setDraft(next);
-     if(next.trangThai==='NHAP'){
-      setExportedDossier(null);
-      setNotice(`Đã mở lại bản nháp Phiên bản ${next.phienBan} để chỉnh sửa trực tiếp.`);
-     }
-     saved();
-    }}
-   />
-  );
+ const failure=useCallback((e:unknown)=>{const v=e as {status?:number};if(v.status===403||v.status===404)setBlocked(true);},[]);
+ function accept(value:Draft){setBase(value);setDraft(value);setRemote(null);setConflict(false);setMissingCodes([]);saved(value);}
+ async function save(allowEmpty=false){
+  if(!writable||blocked||conflict||busy)return;setError('');setNotice('');if(!draft.cacPhanCong.length&&!allowEmpty){setConfirm('empty-save');return;}
+  let body;try{body=saveBody(draft);}catch(e){setError(assignmentError(e));return;}
+  setBusy(true);try{accept(await api.save(draft.id,body));setNotice('Đã lưu bản nháp và đồng bộ tiến độ.');setConfirm(null);}catch(e){failure(e);setError(assignmentError(e));const v=e as {status?:number};if(!v.status||v.status===409||v.status>=500)setConflict(true);}finally{setBusy(false);}
  }
-
- function change(k:'hieuLucTu'|'hieuLucDen'|'lyDoDieuChinh',v:string|null){
-  setDraft(d=>({...d,[k]:v} as Draft));
- }
-
- async function save(){
-  setError('');setNotice('');
-  if(!draft.cacPhanCong.length&&!window.confirm('Lưu danh sách trống sẽ bỏ hết các phân công đang có. Tiếp tục?'))return;
-  let body;
-  try{body=saveBody(draft);}catch(e){setError((e as Error).message);return;}
-  setBusy(true);
-  try{
-   const result=await api.save(draft.id,body);
-   setDraft(result);setBase(result);setNotice('Đã lưu nháp.');saved();
-  }catch(e){
-   const err=e as Error&{status?:number;code?:string;fields?:string[]};
-   setError((err.code==='VERSION_CONFLICT'?'Danh sách đã thay đổi ở nơi khác.':err.code==='SHCN_THAM_CHIEU_KHONG_CON_HOP_LE'?'Có lớp hoặc giảng viên không còn hợp lệ. Hãy kiểm tra và chọn lại.':assignmentError(err))+(err.fields?.length?' · Trường cần kiểm tra: '+err.fields.map(f=>{const m=/cacPhanCong\[(\d+)\]/.exec(f);return m?'Lớp '+(draft.cacPhanCong[Number(m[1])]?.maLop??'đang sửa'):f==='hieuLucDen'?'Mốc kết thúc':f==='hieuLucTu'?'Mốc bắt đầu':f==='lyDoDieuChinh'?'Lý do điều chỉnh':'Thông tin danh sách';}).join(', '):''));
-   if(err.status===403||err.status===404){setBlocked(true);setDraft(d=>({...d,cacPhanCong:[]}));}
-   else if(!err.status||err.status===409||err.status>=500)setConflict(true);
+ async function submit(){
+  if(!readiness.ready||blocked)return;setBusy(true);setError('');setNotice('');
+  try{const result=await api.submitSpecialist(base.id,base.version);accept(result);setNotice('Đã chốt và gửi Chuyên viên CTSV. Danh sách đã khóa.');setConfirm(null);}catch(e){
+   failure(e);setConfirm(null);setError(assignmentError(e));const v=e as {code?:string;status?:number};
+   if(v.code==='SHCN_CHUA_DU_100_PHAN_TRAM_LOP'){
+    // AuthClient deliberately exposes only safe error fields. Obtain the missing-code list from the authorized detail endpoint.
+    try{const latest=await api.detail(base.id);setMissingCodes(latest.lopChuaPhanCong.map(c=>c.maLop));if(latest.version===base.version){setBase(latest);setDraft(latest);}else{setRemote(latest);setConflict(true);}}catch(readError){failure(readError);setError(assignmentError(e)+' Chưa đọc được danh sách lớp thiếu; hãy đọc bản mới.');setConflict(true);}
+   }else if(!v.status||v.status>=500||v.status===409)setConflict(true);
   }finally{setBusy(false);}
  }
-
- async function handleExportPdf(){
-  setError('');setNotice('');setBusy(true);
-  try{
-   const dossier=await api.exportPdf(base.id,base.version);
-   const refreshed=await api.detail(base.id);
-   setConfirmExport(false);
-   setExportedDossier(dossier);
-   setBase(refreshed);
-   setDraft(refreshed);
-   saved();
-  }catch(e){
-   const err=e as {status?:number;code?:string};
-   setConfirmExport(false);
-   setError(assignmentError(e));
-   if(err.status===403||err.status===404){setBlocked(true);setDraft(d=>({...d,cacPhanCong:[]}));}
-   else if(err.code==='VERSION_CONFLICT')setConflict(true);
-  }finally{setBusy(false);}
- }
-
- async function readRemote(){
-  setBusy(true);
-  try{
-   const value=await api.detail(draft.id);
-   setRemote(value);
-   if(matchingContent(value,draft))setNotice('Hệ thống hiện chứa đúng nội dung đang sửa. Có thể dùng bản trên hệ thống.');
-  }catch(e){
-   const err=e as Error&{status?:number};
-   setError('Chưa đọc lại được: '+assignmentError(err));
-   if(err.status===403||err.status===404){setBlocked(true);setDraft(d=>({...d,cacPhanCong:[]}));}
-  }finally{setBusy(false);}
- }
-
- const readiness=exportReadiness(draft,base,faculty,dirty);
-
- return (
-  <section className={styles.workspace}>
-   <Button type="button" variant="secondary" disabled={busy} onClick={()=>{if(!dirty||window.confirm('Bỏ thay đổi chưa lưu và về danh sách?'))back();}}>← Danh sách phân công</Button>
-   <div className={styles.heading}>
-    <div>
-     <h1>Phân công GVCN — Phiên bản {draft.phienBan}</h1>
-     <p>{faculty.tenKhoa} · {draft.namHoc}</p>
-    </div>
-    <span className={styles.badge}>{statusLabels[draft.trangThai as keyof typeof statusLabels]??'Chưa hỗ trợ trạng thái'}</span>
-   </div>
-   <p>
-    Đã lưu {base.soLop}{typeof faculty.soLopHoatDong==='number'?` / ${faculty.soLopHoatDong}`:''} lớp · Cập nhật {formatTime(base.ngayCapNhat)} {dirty&&'· Có thay đổi chưa lưu'}
-   </p>
-
-   {blocked?<Alert>Không còn quyền truy cập. Hãy quay về danh sách để kiểm tra phạm vi.</Alert>:<>
-    <form onSubmit={e=>{e.preventDefault();void save();}}>
-     <fieldset disabled={busy||!writable||conflict}>
-      <legend>Thông tin danh sách</legend>
-      {writable?<>
-       <TimeFields from={draft.hieuLucTu} until={draft.hieuLucDen} change={change}/>
-       <label>Lý do điều chỉnh (không bắt buộc)<textarea maxLength={4000} value={draft.lyDoDieuChinh??''} onChange={e=>change('lyDoDieuChinh',e.target.value)}/></label>
-      </>:<p>Đề nghị hiệu lực: {formatTime(draft.hieuLucTu)} → {formatTime(draft.hieuLucDen)}<br/>{draft.lyDoDieuChinh}</p>}
-      {draft.maDanhSachTruoc&&<p>Bản kế thừa: {draft.maDanhSachTruoc}</p>}
-     </fieldset>
-
-     <IndustryAssignments
-      api={api}
-      faculty={draft.maKhoa}
-      rows={draft.cacPhanCong}
-      writable={writable}
-      disabled={busy||conflict}
-      showReview={!!error}
-      onChange={rows=>setDraft(d=>({...d,cacPhanCong:rows}))}
-      onFailure={lookupFailure}
-     />
-
-     {error&&<Alert>{error}</Alert>}
-     {notice&&<p role="status">{notice}</p>}
-
-     {conflict&&(
-      <section className={styles.warning}>
-       <h2>Đối chiếu kết quả lưu</h2>
-       <p>Không gửi lại yêu cầu ghi tự động. Đọc bản trên hệ thống để kiểm tra.</p>
-       <Button type="button" variant="secondary" disabled={busy} onClick={()=>void readRemote()}>Đọc bản mới</Button>
-       {remote&&<>
-        <p>Bản hệ thống: {remote.cacPhanCong.length} lớp · {formatTime(remote.ngayCapNhat)} · {remote.trangThai}</p>
-        <div className={styles.table}>
-         <table>
-          <thead><tr><th>Lớp</th><th>GVCN đang sửa</th><th>GVCN hệ thống</th><th>Ghi chú đang sửa / hệ thống</th></tr></thead>
-          <tbody>
-           {[...new Set([...draft.cacPhanCong,...remote.cacPhanCong].map(r=>r.maLop))].map(code=>{
-            const a=draft.cacPhanCong.find(r=>r.maLop===code),b=remote.cacPhanCong.find(r=>r.maLop===code);
-            return <tr key={code}><td>{code}</td><td>{a?.maGiaoVien??'Không có'}</td><td>{b?.maGiaoVien??'Không có'}</td><td>{a?.ghiChu||'—'} / {b?.ghiChu||'—'}</td></tr>;
-           })}
-          </tbody>
-         </table>
-        </div>
-        <p>Đề nghị hiệu lực hệ thống: {formatTime(remote.hieuLucTu)} → {formatTime(remote.hieuLucDen)} · Lý do: {remote.lyDoDieuChinh||'—'}</p>
-        <Button type="button" variant="secondary" onClick={()=>{if(window.confirm('Dùng bản hệ thống và bỏ thay đổi đang sửa?')){setBase(remote);setDraft(remote);setRemote(null);setConflict(false);setError('');}}}>Dùng bản mới để chỉnh lại</Button>
-       </>}
-      </section>
-     )}
-
-     {writable&&(
-      <div className={styles.actions}>
-       <Button type="button" variant="secondary" disabled={busy||conflict} onClick={()=>{if(window.confirm('Bỏ các thay đổi chưa lưu?'))setDraft(base);}}>Bỏ thay đổi chưa lưu</Button>
-       <Button type="submit" disabled={busy||conflict||!dirty}>{busy?'Đang lưu…':'Lưu nháp'}</Button>
-      </div>
-     )}
-    </form>
-
-    {faculty.duocKySo&&(
-     <section className={styles.exportBox} aria-label="Hoàn tất nháp và xuất PDF ký số">
-      <div>
-       <h2>Hoàn tất nháp &amp; Xuất PDF ký số</h2>
-       <p>
-        {readiness.requiredCount!==null
-         ?`Tiến độ độ phủ khoa: Đã lưu ${readiness.assignedCount} / ${readiness.requiredCount} lớp đang hoạt động.`
-         :`Số lớp đã lưu trong bản nháp: ${readiness.assignedCount} lớp.`}
-       </p>
-       <p className={readiness.ready?styles.muted:styles.referenceWarning}>
-        {readiness.ready
-         ?'Đã đủ 100% lớp đang hoạt động của khoa. Hệ thống sẽ dựng tệp PDF 4 cột (STT, Họ tên GVCN, Lớp, Ghi chú) để Trưởng khoa kiểm tra và ký số.'
-         :readiness.blockingReason}
-       </p>
-      </div>
-      <Button
-       type="button"
-       disabled={busy||conflict||!readiness.ready}
-       onClick={()=>{setError('');setConfirmExport(true);}}
-      >
-       Chốt &amp; Xuất PDF
-      </Button>
-     </section>
-    )}
-   </>}
-
-   {confirmExport&&(
-    <AssignmentActionDialog title="Chốt danh sách & Xuất PDF chờ ký" busy={busy} onClose={()=>setConfirmExport(false)}>
-     <p>
-      Chốt phân công <strong>Phiên bản {base.phienBan}</strong> ({faculty.tenKhoa} · Năm học {base.namHoc} · {base.soLop} lớp) để hệ thống sinh tệp PDF bằng PDFBox?
-     </p>
-     <p className={styles.muted}>
-      Trong lúc chờ ký, bảng Lớp–GVCN sẽ tạm khóa để đồng bộ với PDF. Bạn vẫn có thể sửa phần chữ hành chính ngay trên màn hình xem PDF hoặc bấm &ldquo;Hủy chờ ký để sửa phân công&rdquo; quay về lại đúng phiên bản này nếu phát hiện sai sót.
-     </p>
-     <div className={styles.actions}>
-      <Button type="button" variant="secondary" disabled={busy} onClick={()=>setConfirmExport(false)}>
-       Kiểm tra lại
-      </Button>
-      <Button type="button" disabled={busy} onClick={()=>void handleExportPdf()}>
-       {busy?'Đang xuất PDF…':'Xuất PDF chờ ký'}
-      </Button>
-     </div>
-    </AssignmentActionDialog>
-   )}
-  </section>
- );
+ async function readRemote(){setBusy(true);try{const value=await api.detail(base.id);setRemote(value);setNotice(matchingContent(value,draft)?'Nội dung hệ thống khớp bản đang sửa. Kiểm tra trạng thái trước khi dùng bản mới.':'Đã tải bản hệ thống để đối chiếu; thay đổi đang soạn vẫn được giữ.');}catch(e){failure(e);setError(assignmentError(e));}finally{setBusy(false);}}
+ return <div className={styles.workspace}>
+  <header className={styles.roundHeader}><Button variant="ghost" icon="arrow-left" disabled={busy} onClick={()=>dirty?setConfirm('leave'):back()}>Danh sách phân công</Button><p className="eyebrow">PHÂN CÔNG GVCN · {faculty.tenKhoa}</p><div className={styles.heading}><h1>Phiên bản {draft.phienBan} — Năm học {draft.namHoc}</h1><Badge tone={statusTones[draft.trangThai] as Tone}>{statusLabels[draft.trangThai]}</Badge></div><p>Cập nhật {formatTime(base.ngayCapNhat)} · {dirty?'Có thay đổi chưa lưu':'Đã đồng bộ'}</p></header>
+  <div ref={feedback} tabIndex={-1}>{error&&<Banner tone="danger" title="Chưa hoàn tất thao tác">{error}{missingCodes.length>0&&<p>Lớp còn thiếu: {missingCodes.join(', ')}.</p>}</Banner>}{notice&&<Banner tone="success" title={notice}/>}</div>
+  {blocked?<StateView state="forbidden" detail="Quyền hoặc phạm vi đã thay đổi. Dữ liệu đang soạn được giữ nhưng các thao tác đã khóa." onRetry={recheck}/>:<>
+   {draft.trangThai!=='NHAP'&&<Banner tone={draft.trangThai==='DA_THAY_THE'?'history':'success'} title={draft.trangThai==='DA_THAY_THE'?'Bản phân công đã được thay thế':'Đã gửi Chuyên viên CTSV'} action={onInherit?<Button icon="plus" disabled={busy} onClick={onInherit}>Tạo bản điều chỉnh từ bản này</Button>:undefined}>Thời điểm gửi: {formatTime(draft.ngayGuiChuyenVien)}. Danh sách chỉ đọc; có thể kế thừa để tạo một bản nháp mới.</Banner>}
+   {draft.trangThai==='NHAP'&&<div className={styles.selectionSummary}><div><strong>Đã phân công {readiness.assignedCount} / {readiness.requiredCount} lớp đang hoạt động</strong><p>{readiness.ready?'Đủ điều kiện chốt gửi.':readiness.blockingReason}</p><Badge tone={coverageComplete?'success':'warning'}>{coverageComplete?'Đủ 100% lớp':readiness.missingCount>0?`Còn ${readiness.missingCount} lớp chưa phân công`:'Cần rà soát phân công'}</Badge></div>{faculty.duocGuiChuyenVien&&<Button variant="primary" icon="send" disabled={busy||conflict||!readiness.ready} onClick={()=>setConfirm('submit')}>Chốt &amp; gửi Chuyên viên CTSV</Button>}</div>}
+   {(draft.phienBan>1||draft.maDanhSachTruoc||draft.lyDoDieuChinh)&&<Card title="Thông tin phân công"><div className={styles.cardBody}>{writable?<Textarea label="Lý do điều chỉnh" value={draft.lyDoDieuChinh??''} maxLength={4000} disabled={busy||conflict} hint="Không bắt buộc · Tối đa 4000 ký tự" onChange={e=>{setDraft(d=>({...d,lyDoDieuChinh:e.target.value}));setNotice('');}}/>:<p>{draft.lyDoDieuChinh||'Không có lý do điều chỉnh.'}</p>}{draft.maDanhSachTruoc&&<p>Kế thừa từ bản phân công trước. Nội dung bản nguồn được giữ nguyên.</p>}</div></Card>}
+   <IndustryAssignments api={api} faculty={draft.maKhoa} rows={draft.cacPhanCong} activeClasses={activeClassSnapshot(base) as SchoolClass[]} writable={writable} disabled={busy||conflict} onFailure={failure} onChange={rows=>{setDraft(d=>({...d,cacPhanCong:rows}));setNotice('');}}/>
+   {conflict&&<Card title="Đối chiếu với bản trên hệ thống"><div className={styles.cardBody}><Banner tone="warning" title="Chưa gửi lại yêu cầu ghi">Bản đã thay đổi hoặc kết quả ghi chưa rõ. Hãy đọc bản mới để đối chiếu.</Banner><Button icon="refresh-cw" disabled={busy} onClick={()=>void readRemote()}>Đọc bản mới</Button>{remote&&<><p>{statusLabels[remote.trangThai]} · {remote.cacPhanCong.length} lớp · Cập nhật {formatTime(remote.ngayCapNhat)}</p><Table caption="So sánh phân công" rows={[...new Set([...draft.cacPhanCong,...remote.cacPhanCong].map(r=>r.maLop))]} rowKey={code=>code} columns={[{key:'class',label:'Lớp',render:code=>code},{key:'local',label:'GVCN đang soạn',render:code=>draft.cacPhanCong.find(r=>r.maLop===code)?.maGiaoVien??'—'},{key:'remote',label:'GVCN hệ thống',render:code=>remote.cacPhanCong.find(r=>r.maLop===code)?.maGiaoVien??'—'},{key:'notes',label:'Ghi chú đang soạn / hệ thống',render:code=>`${draft.cacPhanCong.find(r=>r.maLop===code)?.ghiChu||'—'} / ${remote.cacPhanCong.find(r=>r.maLop===code)?.ghiChu||'—'}`} ]}/><p>Lý do hệ thống: {remote.lyDoDieuChinh||'—'}</p><Button disabled={busy} onClick={()=>setConfirm('remote')}>Dùng bản hệ thống</Button></>}</div></Card>}
+   {writable&&<footer className={`${styles.workspaceFooter} ${dirty?styles.dirtyFooter:''}`}><span role="status">{dirty?'Có thay đổi chưa lưu':'Đã đồng bộ'}</span><div className={styles.actions}><Button disabled={busy||!dirty} onClick={()=>setConfirm('discard')}>Bỏ thay đổi</Button><Button variant="primary" icon="save" loading={busy} disabled={conflict||!dirty} onClick={()=>void save()}>Lưu nháp</Button></div></footer>}
+  </>}
+  {confirm==='submit'&&<AssignmentActionDialog title="Chốt & gửi Chuyên viên CTSV" busy={busy} onClose={()=>setConfirm(null)} footer={<><Button disabled={busy} onClick={()=>setConfirm(null)}>Kiểm tra lại</Button><Button variant="primary" icon="send" loading={busy} disabled={!readiness.ready||blocked||conflict} onClick={()=>void submit()}>Chốt &amp; gửi</Button></>}><dl className={styles.recordMeta}><div><dt>Năm học</dt><dd>{base.namHoc}</dd></div><div><dt>Phiên bản</dt><dd>{base.phienBan}</dd></div><div><dt>Tiến độ</dt><dd>{readiness.assignedCount} / {readiness.requiredCount} lớp</dd></div></dl><Banner tone="warning" title="Danh sách sẽ khóa sau khi gửi">Không thể sửa, xóa hoặc thu hồi bản đã gửi. Bản đã gửi trước đó của cùng Khoa và năm học sẽ được thay thế.</Banner></AssignmentActionDialog>}
+  {confirm&&confirm!=='submit'&&<Modal open title={confirm==='empty-save'?'Lưu bản nháp trống?':confirm==='remote'?'Dùng bản hệ thống?':'Bỏ thay đổi chưa lưu?'} busy={busy} onClose={()=>setConfirm(null)} footer={<><Button disabled={busy} onClick={()=>setConfirm(null)}>Hủy</Button><Button variant="danger" loading={busy} disabled={confirm==='empty-save'&&(!writable||blocked||conflict)} onClick={()=>{if(confirm==='empty-save'){void save(true);return;}if(confirm==='remote'&&remote)accept(remote);else if(confirm==='leave')back();else setDraft(base);setConfirm(null);}}>Xác nhận</Button></>}><p>{confirm==='empty-save'?'Lưu danh sách trống sẽ bỏ hết các phân công đã lưu trong bản nháp.':'Các thay đổi đang soạn sẽ được bỏ. Dữ liệu đã lưu trên hệ thống vẫn được giữ.'}</p></Modal>}
+ </div>;
 }

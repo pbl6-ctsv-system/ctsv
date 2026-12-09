@@ -2,7 +2,7 @@ import {useEffect,useId,useRef,useState,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 import type {Page} from '../types/assignments';
 import {assignmentError} from '../api/errors';
-import {Button} from '../../../shared/ui/Button';
+import {Button} from '../ui';
 import styles from '../pages/Assignments.module.css';
 
 // Fetch only the open picker. Query/page changes cancel older responses.
@@ -41,7 +41,7 @@ export function AsyncChoice<T>({label,value,load,itemKey,itemLabel,unavailable,d
  return <div className={styles.asyncChoice} onBlur={leave}>
   <label htmlFor={id}>{label}</label>
   <div className={styles.choiceControl} ref={control}>
-   <input ref={input} id={id} role="combobox" autoComplete="off" disabled={disabled} aria-expanded={open} aria-controls={id+'-list'} aria-autocomplete="list" aria-activedescendant={open&&active>=0?id+'-'+active:undefined}
+   <input ref={input} id={id} role="combobox" autoComplete="off" disabled={disabled} className="ds-input" aria-expanded={open} aria-controls={id+'-list'} aria-autocomplete="list" aria-activedescendant={open&&active>=0?id+'-'+active:undefined}
     placeholder="Tìm theo tên hoặc mã" value={open?query:value} onFocus={show} onChange={e=>{setQuery(e.target.value);setPage(0);setOpen(true);setData(null);setActive(-1);}}
     onKeyDown={e=>{
      if(e.key==='Escape'){e.preventDefault();setOpen(false);return;}
@@ -50,7 +50,7 @@ export function AsyncChoice<T>({label,value,load,itemKey,itemLabel,unavailable,d
     }}/>
    <button type="button" disabled={disabled} aria-label={'Mở danh sách '+label} aria-expanded={open} onMouseDown={e=>e.preventDefault()} onClick={()=>{if(open)setOpen(false);else{input.current?.focus();show();}}}>▾</button>
   </div>
-  {open&&createPortal(<div ref={panel} className={styles.choicePanel} style={position} onBlur={leave} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();input.current?.focus();setOpen(false);}}}>
+  {open&&createPortal(<div className="shcn-dut"><div ref={panel} className={styles.choicePanel} style={position} onBlur={leave} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();input.current?.focus();setOpen(false);}}}>
    <small>Chọn một kết quả để xác nhận.</small>
    {loading&&<p role="status">Đang tải…</p>}
    {error&&<div role="alert"><p>{error}</p><Button variant="secondary" onClick={()=>setRetry(v=>v+1)}>Thử lại</Button></div>}
@@ -60,6 +60,6 @@ export function AsyncChoice<T>({label,value,load,itemKey,itemLabel,unavailable,d
    </ul>
    {data&&!data.items.length&&<p>Không có kết quả phù hợp.</p>}
    {data&&<div className={styles.actions}><Button variant="secondary" disabled={page===0} onClick={()=>{setPage(p=>p-1);setData(null);}}>Trước</Button><span>Trang {page+1} · {data.totalElements} kết quả</span><Button variant="secondary" disabled={(page+1)*data.size>=data.totalElements} onClick={()=>{setPage(p=>p+1);setData(null);}}>Sau</Button></div>}
-  </div>,document.body)}
+  </div></div>,document.body)}
  </div>;
 }

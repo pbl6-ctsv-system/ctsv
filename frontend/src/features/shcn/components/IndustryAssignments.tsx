@@ -3,82 +3,50 @@ import type {AssignmentsApi} from '../api/assignments';
 import type {Assignment,Lecturer,Page,Program,SchoolClass} from '../types/assignments';
 import {assignmentError} from '../api/errors';
 import {AsyncChoice} from './AsyncChoice';
-import {Pager} from './Controls';
-import {Button} from '../../../shared/ui/Button';
+import {Button,Card,Input,Pager,StateView,Table,Banner} from '../ui';
 import styles from '../pages/Assignments.module.css';
-
-const programKey=(p:Program)=>p.id;
-const programLabel=(p:Program)=>`${p.tenNganhMoi||p.ten} · ${p.ma}${p.tenNganhMoi&&p.ten!==p.tenNganhMoi?' — '+p.ten:''}`;
-const lecturerKey=(g:Lecturer)=>g.idCanBo;
+const programLabel=(p:Program)=>`${p.tenNganhMoi||p.ten||p.ma}`;
 const lecturerLabel=(g:Lecturer)=>`${g.hoTen} · ${g.maGiaoVien}`;
-const lecturerUnavailable=(g:Lecturer)=>g.coTheChon?null:g.lyDoKhongTheChon||'Không thể chọn giảng viên này.';
-
-export function IndustryAssignments({api,faculty,rows,writable,disabled,showReview,onChange,onFailure}:{
- api:AssignmentsApi;faculty:string;rows:Assignment[];writable:boolean;disabled:boolean;showReview:boolean;
- onChange:(rows:Assignment[])=>void;onFailure:(error:unknown)=>void;
-}){
- const [program,setProgram]=useState<Program|null>(null),[query,setQuery]=useState(''),[page,setPage]=useState(0);
- const [classes,setClasses]=useState<Page<SchoolClass>|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0);
- const [review,setReview]=useState(!writable);
+export function IndustryAssignments({api,faculty,rows,activeClasses,writable,disabled,onChange,onFailure}:{api:AssignmentsApi;faculty:string;rows:Assignment[];activeClasses:SchoolClass[];writable:boolean;disabled:boolean;onChange:(rows:Assignment[])=>void;onFailure:(error:unknown)=>void}){
+ const[program,setProgram]=useState<Program|null>(null),[query,setQuery]=useState(''),[page,setPage]=useState(0),[onlyMissing,setOnlyMissing]=useState(false);
+ const[classes,setClasses]=useState<Page<SchoolClass>|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0);
  const loadPrograms=useCallback((q:string,p:number,s:AbortSignal)=>api.programs(faculty,q,p,s),[api,faculty]);
- const loadLecturers=useCallback((q:string,p:number,s:AbortSignal)=>api.lecturers(faculty,q,p,s),[api,faculty]);
- useEffect(()=>{if(showReview)setReview(true);},[showReview]);
+ const loadTeachers=useCallback((q:string,p:number,s:AbortSignal)=>api.lecturers(faculty,q,p,s),[api,faculty]);
  useEffect(()=>{
-  if(!program||!writable)return;
-  const controller=new AbortController();setLoading(true);setClasses(null);setError('');
-  const timer=window.setTimeout(()=>{void api.classes(faculty,query,page,program.id,controller.signal).then(result=>{
-   if(!controller.signal.aborted){setClasses(result);setLoading(false);}
-  }).catch(e=>{if(!controller.signal.aborted){setError(assignmentError(e));setLoading(false);onFailure(e);}});},180);
-  return()=>{window.clearTimeout(timer);controller.abort();};
- },[api,faculty,program,query,page,retry,writable,onFailure]);
+  if(!writable||onlyMissing)return;const abort=new AbortController();setLoading(true);setClasses(null);setError('');
+  const timer=window.setTimeout(()=>{api.classes(faculty,query,page,program?.id,abort.signal,100).then(v=>{if(!abort.signal.aborted)setClasses(v);}).catch(e=>{if(!abort.signal.aborted){setError(assignmentError(e));onFailure(e);}}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});},180);
+  return()=>{window.clearTimeout(timer);abort.abort();};
+ },[api,faculty,writable,onlyMissing,query,page,program,retry,onFailure]);
  const assigned=new Map(rows.map(r=>[r.maLop,r]));
- function setTeacher(schoolClass:SchoolClass,teacher:Lecturer){
-  const current=assigned.get(schoolClass.maLop);
-  const updated={...current,maLop:schoolClass.maLop,maGiaoVien:teacher.maGiaoVien,ghiChu:current?.ghiChu??null,lopHienTai:schoolClass,giangVienHienTai:teacher};
-  onChange(current?rows.map(r=>r.maLop===schoolClass.maLop?updated:r):[...rows,updated]);
- }
+ const missing=activeClasses.filter(c=>!assigned.has(c.maLop)&&(!program||c.chuongTrinh?.id===program.id)&&`${c.maLop} ${c.tenLop}`.toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi')));
+ const effectivePage=onlyMissing?Math.min(page,Math.max(0,Math.ceil(missing.length/25)-1)):page;
+ const data=onlyMissing?{items:missing.slice(effectivePage*25,(effectivePage+1)*25),page:effectivePage,size:25,totalElements:missing.length}:classes;
+ function setTeacher(c:SchoolClass,g:Lecturer){const current=assigned.get(c.maLop);const next={...current,maLop:c.maLop,maGiaoVien:g.maGiaoVien,ghiChu:current?.ghiChu??null,lopHienTai:c,giangVienHienTai:g};onChange(current?rows.map(r=>r.maLop===c.maLop?next:r):[...rows,next]);}
+ function remove(code:string){onChange(rows.filter(r=>r.maLop!==code));}
  function note(code:string,value:string){onChange(rows.map(r=>r.maLop===code?{...r,ghiChu:value}:r));}
- function remove(code:string){if(window.confirm('Bỏ phân công lớp '+code+' khi lưu nháp?'))onChange(rows.filter(r=>r.maLop!==code));}
- function teacherPicker(row:Assignment|undefined,schoolClass:SchoolClass,label:string){return <AsyncChoice label={label} value={row?(row.giangVienHienTai?lecturerLabel(row.giangVienHienTai):row.maGiaoVien):''}
-  load={loadLecturers} itemKey={lecturerKey} itemLabel={lecturerLabel} unavailable={lecturerUnavailable} disabled={disabled||!schoolClass.coTheChon}
-  onChoose={g=>setTeacher(schoolClass,g)} onFailure={onFailure}/>;}
- function warnings(row:Assignment){return <>{!row.lopHienTai?.coTheChon&&<small className={styles.referenceWarning}>Kiểm tra lại tham chiếu lớp {row.maLop}.</small>}{!row.giangVienHienTai?.coTheChon&&<small className={styles.referenceWarning}>Kiểm tra lại giảng viên {row.maGiaoVien}.</small>}</>;}
- return <section aria-label="Phân công theo ngành" className={styles.industrySection}>
-  <h2>{writable?'Phân công theo ngành':'Danh sách phân công'}</h2>
-  {writable&&<>
-   <div className={styles.industryFilters}>
-    <AsyncChoice label="Ngành" value={program?programLabel(program):''} load={loadPrograms} itemKey={programKey} itemLabel={programLabel} disabled={disabled}
-     onChoose={p=>{setProgram(p);setPage(0);setQuery('');setClasses(null);}} onFailure={onFailure}/>
-    <label>Tìm lớp<input value={query} disabled={!program||disabled} placeholder="Mã hoặc tên lớp" onChange={e=>{setQuery(e.target.value);setPage(0);setClasses(null);}}/></label>
-   </div>
-   {!program?<p>Chọn ngành để xem các lớp và phân công GVCN.</p>:<>
-    <h3>Lớp thuộc ngành đang chọn</h3><p className={styles.muted}>{programLabel(program)}</p>
-    {loading&&<p role="status">Đang tải lớp…</p>}
-    {error&&<div role="alert"><p>{error}</p><Button variant="secondary" onClick={()=>setRetry(v=>v+1)}>Tải lại lớp</Button></div>}
-    {classes&&<><p>{classes.totalElements} lớp thuộc bộ lọc.</p>
-     <div className={styles.table}><table className={styles.classAssignments}><thead><tr><th>Mã lớp</th><th>Tên lớp</th><th>GVCN</th><th>Ghi chú</th><th>Thao tác</th></tr></thead>
-      <tbody>{classes.items.map(c=>{const row=assigned.get(c.maLop);return <tr key={c.maLop}>
-       <td>{c.maLop}</td><td><strong>{c.tenLop}</strong>{!c.coTheChon&&<small className={styles.referenceWarning}>{c.lyDoKhongTheChon||'Không thể phân công mới cho lớp này.'}</small>}</td>
-       <td>{teacherPicker(row,c,'GVCN lớp '+c.maLop)}{row&&warnings(row)}</td>
-       <td><textarea aria-label={'Ghi chú '+c.maLop} disabled={disabled||!row} maxLength={4000} value={row?.ghiChu??''} placeholder={row?'Ghi chú (tùy chọn)':'Chọn GVCN trước'} onChange={e=>note(c.maLop,e.target.value)}/></td>
-       <td>{row?<Button variant="danger" disabled={disabled} onClick={()=>remove(c.maLop)}>Bỏ phân công</Button>:<span className={styles.muted}>Chưa phân công</span>}</td>
-      </tr>;})}</tbody></table></div>
-     {!classes.items.length&&<p>Không có lớp phù hợp. Các phân công đã soạn vẫn được giữ.</p>}
-     <Pager page={page} total={classes.totalElements} change={p=>{setPage(p);setClasses(null);}}/>
-    </>}
-   </>}
-  </>}
-  <div className={styles.heading}><p aria-live="polite">Phân công đang soạn: <strong>{rows.length}</strong> lớp trên toàn bộ danh sách.</p>
-   {writable&&<Button variant="secondary" aria-expanded={review} onClick={()=>setReview(v=>!v)}>{review?'Thu gọn phân công':'Xem toàn bộ phân công'}</Button>}
+ const invalidRows=rows.filter(r=>!r.lopHienTai?.coTheChon||!r.giangVienHienTai?.coTheChon);
+ function warnings(r:Assignment){return <>{!r.lopHienTai?.coTheChon&&<small className="shcn-missing-label">Lớp {r.maLop} không còn hợp lệ trong Khoa.</small>}{!r.giangVienHienTai?.coTheChon&&<small className="shcn-missing-label">Giảng viên {r.maGiaoVien} cần được chọn lại.</small>}</>;}
+ function teacher(c:SchoolClass,r?:Assignment){return <><AsyncChoice label={`GVCN lớp ${c.maLop}`} value={r?(r.giangVienHienTai?lecturerLabel(r.giangVienHienTai):r.maGiaoVien):''} load={loadTeachers} itemKey={g=>g.idCanBo} itemLabel={lecturerLabel} unavailable={g=>g.coTheChon?null:g.lyDoKhongTheChon||'Không thể chọn'} disabled={disabled||!c.coTheChon} onChoose={g=>setTeacher(c,g)} onFailure={onFailure}/>{r&&warnings(r)}</>;}
+ if(!writable)return <Card title="Danh sách lớp–GVCN đã lưu">{rows.length?<Table caption="Phân công GVCN chỉ đọc" rows={rows} rowKey={r=>r.maLop} columns={[
+  {key:'class',label:'Lớp',render:r=><div className={styles.cell}><strong>{r.lopHienTai?.tenLop||r.maLop}</strong><small>{r.maLop}</small>{warnings(r)}</div>},
+  {key:'teacher',label:'GVCN',render:r=><div className={styles.cell}><strong>{r.giangVienHienTai?.hoTen||r.maGiaoVien}</strong><small>{r.maGiaoVien}</small></div>},
+  {key:'note',label:'Ghi chú',render:r=>r.ghiChu||'—'},
+ ]}/>:<StateView state="empty" title="Chưa có dòng phân công"/>}</Card>;
+ return <Card title="Danh sách lớp thuộc Khoa" description="Chọn GVCN trực tiếp cho từng lớp. Bộ lọc chỉ thay đổi phần đang xem; các phân công khác vẫn được giữ.">
+  <div className={styles.classToolbar}><Input label="Tìm lớp" type="search" value={query} disabled={disabled} placeholder="Mã hoặc tên lớp" onChange={e=>{setQuery(e.target.value);setPage(0);setClasses(null);}}/>
+   <AsyncChoice label="Ngành (tùy chọn)" value={program?programLabel(program):'Tất cả ngành'} load={loadPrograms} itemKey={p=>p.id} itemLabel={programLabel} disabled={disabled} onChoose={p=>{setProgram(p);setPage(0);setClasses(null);}} onFailure={onFailure}/>
+   {program&&<Button size="sm" variant="ghost" disabled={disabled} onClick={()=>{setProgram(null);setPage(0);setClasses(null);}}>Tất cả ngành</Button>}
+   <Button variant={onlyMissing?'primary':'secondary'} aria-pressed={onlyMissing} disabled={disabled} onClick={()=>{setOnlyMissing(v=>!v);setPage(0);}}>Chỉ xem lớp chưa phân công ({activeClasses.filter(c=>!assigned.has(c.maLop)).length})</Button>
   </div>
-  {review&&<section aria-label="Toàn bộ phân công"><h3>Toàn bộ phân công</h3>
-   {!rows.length?<p>Chưa có lớp được phân công. Nháp có thể được lưu trống.</p>:<div className={styles.table}><table><thead><tr><th>Lớp</th><th>Ngành/chương trình</th><th>GVCN</th><th>Ghi chú</th>{writable&&<th>Thao tác</th>}</tr></thead>
-    <tbody>{rows.map(row=><tr key={row.maLop}><td><strong>{row.lopHienTai?.tenLop||'Chưa đối chiếu được lớp'}</strong><small>{row.maLop}</small>{warnings(row)}</td>
-     <td>{row.lopHienTai?.chuongTrinh?programLabel(row.lopHienTai.chuongTrinh):'Chưa có thông tin ngành/chương trình'}</td>
-     <td>{writable&&row.lopHienTai?.coTheChon?teacherPicker(row,row.lopHienTai,'Đổi GVCN lớp '+row.maLop):<>{row.giangVienHienTai?.hoTen||'Chưa đối chiếu được giảng viên'}<small>{row.maGiaoVien}</small></>}</td>
-     <td>{writable?<textarea aria-label={'Ghi chú rà soát '+row.maLop} disabled={disabled} maxLength={4000} value={row.ghiChu??''} onChange={e=>note(row.maLop,e.target.value)}/>:row.ghiChu||'—'}</td>
-     {writable&&<td><Button variant="danger" disabled={disabled} onClick={()=>remove(row.maLop)}>Bỏ phân công</Button></td>}
-    </tr>)}</tbody></table></div>}
-  </section>}
- </section>;
+  {!onlyMissing&&loading?<StateView state="loading"/>:!onlyMissing&&error?<StateView state="error" detail={error} onRetry={()=>setRetry(v=>v+1)}/>:data&&<>
+   {data.items.length?<div className={styles.assignmentTable}><Table caption="Phân công GVCN theo lớp" rows={data.items} rowKey={c=>c.id} columns={[
+    {key:'class',label:'Lớp',render:c=><div className={styles.cell}><strong>{c.tenLop||c.maLop}</strong><small>{c.maLop} · {c.chuongTrinh?programLabel(c.chuongTrinh):'Chưa gắn ngành'}</small>{!assigned.has(c.maLop)&&<span className={styles.missing}>Chưa phân công</span>}{!c.coTheChon&&<small className="shcn-missing-label">{c.lyDoKhongTheChon||'Lớp chưa đủ điều kiện phân công'}</small>}</div>},
+    {key:'teacher',label:'GVCN',render:c=>teacher(c,assigned.get(c.maLop))},
+    {key:'note',label:'Ghi chú',render:c=><input type="text" className="ds-input" aria-label={`Ghi chú lớp ${c.maLop}`} maxLength={4000} disabled={disabled||!assigned.has(c.maLop)} value={assigned.get(c.maLop)?.ghiChu??''} onChange={e=>note(c.maLop,e.target.value)}/>},
+    {key:'action',label:'Thao tác',render:c=>assigned.has(c.maLop)?<Button size="sm" variant="ghost" disabled={disabled} onClick={()=>remove(c.maLop)}>Bỏ gán</Button>:'—'},
+   ]}/></div>:<StateView state="empty" title={onlyMissing?'Không còn lớp chưa phân công khớp bộ lọc':'Không có lớp khớp bộ lọc'} detail="Các phân công đang soạn vẫn được giữ. Bạn có thể đổi bộ lọc để xem tiếp."/>}
+   <Pager page={effectivePage} total={data.totalElements} size={data.size} disabled={disabled} onChange={p=>{setPage(p);setClasses(null);}} label="lớp"/>
+  </>}
+  {invalidRows.length>0&&<div className={styles.review}><Banner tone="warning" title="Phân công cần rà soát">Các dòng kế thừa không còn hợp lệ phải được sửa hoặc bỏ trước khi lưu/chốt gửi.</Banner>{invalidRows.map(r=><div className={styles.reviewRow} key={r.maLop}><div><strong>{r.maLop} · {r.maGiaoVien}</strong>{warnings(r)}</div><Button size="sm" variant="ghost" disabled={disabled} onClick={()=>remove(r.maLop)}>Bỏ phân công {r.maLop}</Button></div>)}</div>}
+ </Card>;
 }

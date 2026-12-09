@@ -1,7 +1,6 @@
 const FACULTY_CAPABILITIES=new Set([
  'shcn.phanCongKhoa.read',
  'shcn.phanCongKhoa.prepare',
- 'shcn.phanCongKhoa.sign',
  'shcn.phanCongKhoa.submit',
 ]);
 

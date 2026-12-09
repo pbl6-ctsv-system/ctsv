@@ -1,0 +1,3676 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SHCN consolidated faculty assignments — CV-01, PP-01 and BGH-01",
+    "version": "1.2.0",
+    "description": "Implementation contract derived from the task specification. Draft CRUD, school-wide coverage, two-phase PDF submission, deputy review and atomic BGH request preparation. CV-01 and PP-01 do not dispatch CA operations. BGH-01 adds durable CA DUT signing, receipt recovery and atomic same-year activation. Unknown/repeated query parameters and unknown request fields are rejected; offset <=100000. Document type: phan_cong_gvcn_tong_hop. No shared CA/files changes or dbo DDL."
+  },
+  "x-api-catalog": [
+    {
+      "Domain": "SHCN",
+      "Function": "namHoc",
+      "Description": "namHoc Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/nam-hoc",
+      "Method": "GET",
+      "Authorization": "shcn.phanCongTongHop.read",
+      "Header": "Authorization: Bearer",
+      "RequestParam": "",
+      "RequestBody": null,
+      "Response": "NamHocDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "tinhHinhKhoa",
+      "Description": "tinhHinhKhoa Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/tinh-hinh-khoa",
+      "Method": "GET",
+      "Authorization": "shcn.phanCongTongHop.read",
+      "Header": "Authorization: Bearer",
+      "RequestParam": "namHoc",
+      "RequestBody": null,
+      "Response": "TinhHinhKhoaDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "danhSachTongHop",
+      "Description": "danhSachTongHop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop",
+      "Method": "GET",
+      "Authorization": "shcn.phanCongTongHop.read",
+      "Header": "Authorization: Bearer",
+      "RequestParam": "namHoc, trangThai, page, size",
+      "RequestBody": null,
+      "Response": "TrangTongHopDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "taoTongHop",
+      "Description": "taoTongHop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop",
+      "Method": "POST",
+      "Authorization": "shcn.phanCongTongHop.prepare",
+      "Header": "Authorization: Bearer",
+      "RequestParam": "",
+      "RequestBody": "TaoNhap",
+      "Response": "TongHopChiTietDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "chiTietTongHop",
+      "Description": "chiTietTongHop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/{id}",
+      "Method": "GET",
+      "Authorization": "shcn.phanCongTongHop.read",
+      "Header": "Authorization: Bearer",
+      "RequestParam": "",
+      "RequestBody": null,
+      "Response": "TongHopChiTietDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "luuTongHop",
+      "Description": "luuTongHop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/{id}",
+      "Method": "PUT",
+      "Authorization": "shcn.phanCongTongHop.prepare",
+      "Header": "Authorization: Bearer",
+      "RequestParam": "",
+      "RequestBody": "LuuNhap",
+      "Response": "TongHopChiTietDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "xoaNhapTongHop",
+      "Description": "xoaNhapTongHop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/{id}",
+      "Method": "DELETE",
+      "Authorization": "shcn.phanCongTongHop.prepare",
+      "Header": "Authorization: Bearer",
+      "RequestParam": "",
+      "RequestBody": "Lenh",
+      "Response": "204",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "chiTietLop",
+      "Description": "chiTietLop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/chi-tiet-lop",
+      "Method": "GET",
+      "Authorization": "shcn.phanCongTongHop.read",
+      "Header": "Authorization: Bearer",
+      "RequestParam": "maKhoa, q, page, size",
+      "RequestBody": null,
+      "Response": "TrangLopDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "dongBoKhoa",
+      "Description": "dongBoKhoa Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/dong-bo-khoa",
+      "Method": "POST",
+      "Authorization": "shcn.phanCongTongHop.prepare",
+      "Header": "Authorization: Bearer",
+      "RequestParam": "",
+      "RequestBody": "Lenh",
+      "Response": "TongHopChiTietDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "trinhPhoPhong",
+      "Description": "trinhPhoPhong Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/trinh-pho-phong",
+      "Method": "POST",
+      "Authorization": "shcn.phanCongTongHop.submit",
+      "Header": "Authorization: Bearer",
+      "RequestParam": "",
+      "RequestBody": "Lenh",
+      "Response": "TongHopChiTietDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "xacNhanTongHop",
+      "Description": "xacNhanTongHop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/xac-nhan",
+      "Method": "POST",
+      "Authorization": "shcn.phanCongTongHop.confirm",
+      "Header": "Authorization: Bearer",
+      "RequestParam": "",
+      "RequestBody": "XacNhan",
+      "Response": "TongHopChiTietDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "traLaiTongHop",
+      "Description": "traLaiTongHop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/tra-lai",
+      "Method": "POST",
+      "Authorization": "shcn.phanCongTongHop.confirm",
+      "Header": "Authorization: Bearer",
+      "RequestParam": "",
+      "RequestBody": "TraLai",
+      "Response": "TongHopChiTietDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "xemTruocPdf",
+      "Description": "Xem PDF khi còn nháp trước khi xác nhận gửi Phó phòng Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/xem-truoc-pdf",
+      "Method": "POST",
+      "Authorization": "shcn.phanCongTongHop.submit",
+      "Header": "Authorization: Bearer",
+      "RequestParam": "",
+      "RequestBody": "Lenh",
+      "Response": "TongHopChiTietDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-CV-01 / SHCN-PP-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "hoSoKyTongHop",
+      "Description": "SHCN-BGH-01. Only PRODUCTION/TEST CA DUT. Geometry is validated against the PDF CropBox outside SQL. Mutations require the current root rowversion. Unknown/repeated query parameters are rejected. A receipt resumes download/storage; unknown POST outcomes cannot be replayed. Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/ho-so-ky",
+      "Method": "GET",
+      "Authorization": "shcn.phanCongTongHop.read",
+      "Header": "Authorization: Bearer; response ETag",
+      "RequestParam": "",
+      "RequestBody": null,
+      "Response": "200 HoSoKyTongHopDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-BGH-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "kySoTongHop",
+      "Description": "SHCN-BGH-01. Only PRODUCTION/TEST CA DUT. Geometry is validated against the PDF CropBox outside SQL. Mutations require the current root rowversion. Unknown/repeated query parameters are rejected. A receipt resumes download/storage; unknown POST outcomes cannot be replayed. Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/ky-so",
+      "Method": "POST",
+      "Authorization": "shcn.phanCongTongHop.sign",
+      "Header": "Authorization: Bearer; response ETag",
+      "RequestParam": "",
+      "RequestBody": "BghKySo",
+      "Response": "202 HoSoKyTongHopDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-BGH-01"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "doiSoatKyTongHop",
+      "Description": "SHCN-BGH-01. Only PRODUCTION/TEST CA DUT. Geometry is validated against the PDF CropBox outside SQL. Mutations require the current root rowversion. Unknown/repeated query parameters are rejected. A receipt resumes download/storage; unknown POST outcomes cannot be replayed. Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
+      "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/ky-so/doi-soat",
+      "Method": "POST",
+      "Authorization": "shcn.phanCongTongHop.sign",
+      "Header": "Authorization: Bearer; response ETag",
+      "RequestParam": "",
+      "RequestBody": "BghDoiSoat",
+      "Response": "202 HoSoKyTongHopDTO",
+      "Reference": "NGHIEP_VU/TASKS_SHCN_PHA1.md: SHCN-BGH-01"
+    }
+  ],
+  "paths": {
+    "/api/shcn/phan-cong-tong-hop/nam-hoc": {
+      "get": {
+        "operationId": "namHoc",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.read",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NamHocDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, FILE_NOT_READY, SHCN_DA_CO_BAN_NHAP, SHCN_NGUON_KHOA_DA_THAY_THE, or SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEPENDENCY_UNAVAILABLE, STORAGE_UNAVAILABLE, or SIGNING_CONFIGURATION_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404."
+      }
+    },
+    "/api/shcn/phan-cong-tong-hop/tinh-hinh-khoa": {
+      "get": {
+        "operationId": "tinhHinhKhoa",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.read",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "namHoc",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TinhHinhKhoaDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, FILE_NOT_READY, SHCN_DA_CO_BAN_NHAP, SHCN_NGUON_KHOA_DA_THAY_THE, or SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEPENDENCY_UNAVAILABLE, STORAGE_UNAVAILABLE, or SIGNING_CONFIGURATION_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404."
+      }
+    },
+    "/api/shcn/phan-cong-tong-hop": {
+      "get": {
+        "operationId": "danhSachTongHop",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.read",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "namHoc",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "trangThai",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(NHAP|CHO_PHO_PHONG_XAC_NHAN|BI_TRA_LAI|CHO_BGH_KY|CO_HIEU_LUC|DA_THAY_THE)(,(NHAP|CHO_PHO_PHONG_XAC_NHAN|BI_TRA_LAI|CHO_BGH_KY|CO_HIEU_LUC|DA_THAY_THE)){0,5}$"
+            },
+            "description": "One or more distinct approved states separated by commas; server intersects with current role visibility BEFORE pagination and count."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrangTongHopDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, FILE_NOT_READY, SHCN_DA_CO_BAN_NHAP, SHCN_NGUON_KHOA_DA_THAY_THE, or SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEPENDENCY_UNAVAILABLE, STORAGE_UNAVAILABLE, or SIGNING_CONFIGURATION_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404."
+      },
+      "post": {
+        "operationId": "taoTongHop",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.prepare",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TongHopChiTietDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, FILE_NOT_READY, SHCN_DA_CO_BAN_NHAP, SHCN_NGUON_KHOA_DA_THAY_THE, or SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEPENDENCY_UNAVAILABLE, STORAGE_UNAVAILABLE, or SIGNING_CONFIGURATION_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaoNhap"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/phan-cong-tong-hop/{id}": {
+      "get": {
+        "operationId": "chiTietTongHop",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.read",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TongHopChiTietDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, FILE_NOT_READY, SHCN_DA_CO_BAN_NHAP, SHCN_NGUON_KHOA_DA_THAY_THE, or SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEPENDENCY_UNAVAILABLE, STORAGE_UNAVAILABLE, or SIGNING_CONFIGURATION_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404."
+      },
+      "put": {
+        "operationId": "luuTongHop",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.prepare",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TongHopChiTietDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, FILE_NOT_READY, SHCN_DA_CO_BAN_NHAP, SHCN_NGUON_KHOA_DA_THAY_THE, or SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEPENDENCY_UNAVAILABLE, STORAGE_UNAVAILABLE, or SIGNING_CONFIGURATION_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LuuNhap"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "xoaNhapTongHop",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.prepare",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Draft and faculty-source links permanently deleted.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, FILE_NOT_READY, SHCN_DA_CO_BAN_NHAP, SHCN_NGUON_KHOA_DA_THAY_THE, or SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEPENDENCY_UNAVAILABLE, STORAGE_UNAVAILABLE, or SIGNING_CONFIGURATION_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Lenh"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/phan-cong-tong-hop/{id}/chi-tiet-lop": {
+      "get": {
+        "operationId": "chiTietLop",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.read",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "maKhoa",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrangLopDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, FILE_NOT_READY, SHCN_DA_CO_BAN_NHAP, SHCN_NGUON_KHOA_DA_THAY_THE, or SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEPENDENCY_UNAVAILABLE, STORAGE_UNAVAILABLE, or SIGNING_CONFIGURATION_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404."
+      }
+    },
+    "/api/shcn/phan-cong-tong-hop/{id}/dong-bo-khoa": {
+      "post": {
+        "operationId": "dongBoKhoa",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.prepare",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TongHopChiTietDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, FILE_NOT_READY, SHCN_DA_CO_BAN_NHAP, SHCN_NGUON_KHOA_DA_THAY_THE, or SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEPENDENCY_UNAVAILABLE, STORAGE_UNAVAILABLE, or SIGNING_CONFIGURATION_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Lenh"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/phan-cong-tong-hop/{id}/trinh-pho-phong": {
+      "post": {
+        "operationId": "trinhPhoPhong",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.submit",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TongHopChiTietDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, FILE_NOT_READY, SHCN_DA_CO_BAN_NHAP, SHCN_NGUON_KHOA_DA_THAY_THE, or SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEPENDENCY_UNAVAILABLE, STORAGE_UNAVAILABLE, or SIGNING_CONFIGURATION_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Lenh"
+              }
+            }
+          }
+        },
+        "description": "Requires a valid preview document, rechecks its dataset hash, and submits the exact linked file. No rendering or upload."
+      }
+    },
+    "/api/shcn/phan-cong-tong-hop/{id}/xac-nhan": {
+      "post": {
+        "operationId": "xacNhanTongHop",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.confirm",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TongHopChiTietDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, FILE_NOT_READY, SHCN_DA_CO_BAN_NHAP, SHCN_NGUON_KHOA_DA_THAY_THE, or SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEPENDENCY_UNAVAILABLE, STORAGE_UNAVAILABLE, or SIGNING_CONFIGURATION_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/XacNhan"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/phan-cong-tong-hop/{id}/tra-lai": {
+      "post": {
+        "operationId": "traLaiTongHop",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.confirm",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TongHopChiTietDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, FILE_NOT_READY, SHCN_DA_CO_BAN_NHAP, SHCN_NGUON_KHOA_DA_THAY_THE, or SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEPENDENCY_UNAVAILABLE, STORAGE_UNAVAILABLE, or SIGNING_CONFIGURATION_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TraLai"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/phan-cong-tong-hop/{id}/xem-truoc-pdf": {
+      "post": {
+        "operationId": "xemTruocPdf",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.submit",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TongHopChiTietDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, FILE_NOT_READY, SHCN_DA_CO_BAN_NHAP, SHCN_NGUON_KHOA_DA_THAY_THE, or SHCN_CHUA_DU_100_PHAN_TRAM_LOP_TOAN_TRUONG; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DEPENDENCY_UNAVAILABLE, STORAGE_UNAVAILABLE, or SIGNING_CONFIGURATION_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Lenh"
+              }
+            }
+          }
+        },
+        "description": "Render and store PDF outside SQL transactions, attach by CAS while still NHAP. Does not submit. Refresh after changes."
+      }
+    },
+    "/api/shcn/phan-cong-tong-hop/{id}/ho-so-ky": {
+      "get": {
+        "operationId": "hoSoKyTongHop",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.read",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signing dossier",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Quoted base64 SQL rowversion, identical to version in body"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoSoKyTongHopDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, SIGNING_NOT_READY, SIGNING_STEP_NOT_READY, FILE_NOT_READY, RECONCILIATION_UNAVAILABLE; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SIGNING_CONFIGURATION_REQUIRED or DEPENDENCY_UNAVAILABLE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "description": "SHCN-BGH-01. Only PRODUCTION/TEST CA DUT. Geometry is validated against the PDF CropBox outside SQL. Mutations require the current root rowversion. Unknown/repeated query parameters are rejected. A receipt resumes download/storage; unknown POST outcomes cannot be replayed. Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404."
+      }
+    },
+    "/api/shcn/phan-cong-tong-hop/{id}/ky-so": {
+      "post": {
+        "operationId": "kySoTongHop",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.sign",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Durably accepted; worker runs asynchronously",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Quoted base64 SQL rowversion, identical to version in body"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoSoKyTongHopDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, SIGNING_NOT_READY, SIGNING_STEP_NOT_READY, FILE_NOT_READY, RECONCILIATION_UNAVAILABLE; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SIGNING_CONFIGURATION_REQUIRED or DEPENDENCY_UNAVAILABLE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "description": "SHCN-BGH-01. Only PRODUCTION/TEST CA DUT. Geometry is validated against the PDF CropBox outside SQL. Mutations require the current root rowversion. Unknown/repeated query parameters are rejected. A receipt resumes download/storage; unknown POST outcomes cannot be replayed.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BghKySo"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/phan-cong-tong-hop/{id}/ky-so/doi-soat": {
+      "post": {
+        "operationId": "doiSoatKyTongHop",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.phanCongTongHop.sign",
+        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Durably accepted; worker runs asynchronously",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              },
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Quoted base64 SQL rowversion, identical to version in body"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoSoKyTongHopDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, SHCN_TRANG_THAI_KHONG_HOP_LE, SIGNING_NOT_READY, SIGNING_STEP_NOT_READY, FILE_NOT_READY, RECONCILIATION_UNAVAILABLE; SHCN_DA_CO_BAN_DANG_XU_LY or SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA for unchanged effective faculty sources.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SIGNING_CONFIGURATION_REQUIRED or DEPENDENCY_UNAVAILABLE",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        },
+        "description": "SHCN-BGH-01. Only PRODUCTION/TEST CA DUT. Geometry is validated against the PDF CropBox outside SQL. Mutations require the current root rowversion. Unknown/repeated query parameters are rejected. A receipt resumes download/storage; unknown POST outcomes cannot be replayed.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BghDoiSoat"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Capabilities": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "canRead": {
+            "type": "boolean"
+          },
+          "canPrepare": {
+            "type": "boolean"
+          },
+          "canSubmit": {
+            "type": "boolean"
+          },
+          "canConfirm": {
+            "type": "boolean"
+          },
+          "canSign": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canRead",
+          "canPrepare",
+          "canSubmit",
+          "canConfirm",
+          "canSign"
+        ]
+      },
+      "TepDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "tenTep": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kichThuoc": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "tenTep",
+          "kichThuoc",
+          "sha256",
+          "ready"
+        ]
+      },
+      "NguonKhoaDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "maDanhSachKhoa": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "maKhoa": {
+            "type": "string"
+          },
+          "tenKhoa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phienBan": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trangThai": {
+            "type": "string"
+          },
+          "ngayGuiChuyenVien": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coBanMoiHon": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "maDanhSachKhoa",
+          "maKhoa",
+          "tenKhoa",
+          "phienBan",
+          "trangThai",
+          "ngayGuiChuyenVien",
+          "coBanMoiHon"
+        ]
+      },
+      "DongTongHopLopDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "maKhoa": {
+            "type": "string"
+          },
+          "tenKhoa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maLop": {
+            "type": "string"
+          },
+          "tenLop": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maGiaoVien": {
+            "type": "string"
+          },
+          "hoTenGvcn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ghiChu": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "maKhoa",
+          "tenKhoa",
+          "maLop",
+          "tenLop",
+          "maGiaoVien",
+          "hoTenGvcn",
+          "ghiChu"
+        ]
+      },
+      "KhoaTienDoDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "maKhoa": {
+            "type": "string"
+          },
+          "tenKhoa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "soLopHoatDong": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "daGui": {
+            "type": "boolean"
+          },
+          "maDanhSachKhoaHienHanh": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "phienBanHienHanh": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ngayGuiChuyenVien": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "soLopDaPhanCong": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cacLopThieu": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "maKhoa",
+          "tenKhoa",
+          "soLopHoatDong",
+          "daGui",
+          "maDanhSachKhoaHienHanh",
+          "phienBanHienHanh",
+          "ngayGuiChuyenVien",
+          "soLopDaPhanCong",
+          "cacLopThieu"
+        ]
+      },
+      "TinhHinhKhoaDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "namHoc": {
+            "type": "string"
+          },
+          "tongSoKhoaCoLop": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soKhoaDaGui": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tongSoLopToanTruong": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soLopDaPhanCong": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duDieuKienTrinh": {
+            "type": "boolean"
+          },
+          "cacKhoa": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KhoaTienDoDTO"
+            }
+          },
+          "banDangXuLy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BanDangXuLyDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coThayDoiSoVoiBanHieuLuc": {
+            "type": "boolean"
+          },
+          "duDieuKienTaoMoi": {
+            "type": "boolean"
+          },
+          "lyDoChanTaoMoi": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "namHoc",
+          "tongSoKhoaCoLop",
+          "soKhoaDaGui",
+          "tongSoLopToanTruong",
+          "soLopDaPhanCong",
+          "duDieuKienTrinh",
+          "cacKhoa",
+          "banDangXuLy",
+          "coThayDoiSoVoiBanHieuLuc",
+          "duDieuKienTaoMoi",
+          "lyDoChanTaoMoi"
+        ]
+      },
+      "TongHopTomTatDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical Base64 of the eight-byte SQL Server rowversion."
+          },
+          "namHoc": {
+            "type": "string"
+          },
+          "maHocKy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phienBan": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trangThai": {
+            "type": "string",
+            "enum": [
+              "NHAP",
+              "CHO_PHO_PHONG_XAC_NHAN",
+              "BI_TRA_LAI",
+              "CHO_BGH_KY",
+              "CO_HIEU_LUC",
+              "DA_THAY_THE"
+            ]
+          },
+          "ngayCoHieuLuc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lyDoTraLai": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ngayTao": {
+            "type": "string"
+          },
+          "ngayCapNhat": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "namHoc",
+          "maHocKy",
+          "phienBan",
+          "trangThai",
+          "ngayCoHieuLuc",
+          "lyDoTraLai",
+          "ngayTao",
+          "ngayCapNhat"
+        ]
+      },
+      "TongHopChiTietDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical Base64 of the eight-byte SQL Server rowversion."
+          },
+          "namHoc": {
+            "type": "string"
+          },
+          "maHocKy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phienBan": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trangThai": {
+            "type": "string",
+            "enum": [
+              "NHAP",
+              "CHO_PHO_PHONG_XAC_NHAN",
+              "BI_TRA_LAI",
+              "CHO_BGH_KY",
+              "CO_HIEU_LUC",
+              "DA_THAY_THE"
+            ]
+          },
+          "ngayCoHieuLuc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lyDoTraLai": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ngayTao": {
+            "type": "string"
+          },
+          "ngayCapNhat": {
+            "type": "string"
+          },
+          "maDanhSachTruoc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "maNguoiTongHop": {
+            "type": "string"
+          },
+          "maNguoiXacNhan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ngayXacNhan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maHoSoTaiLieu": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ghiChu": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "soKhoaDaGom": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tongSoKhoaCoLop": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soLopDaPhanCong": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tongSoLopToanTruong": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "duDieuKienTrinh": {
+            "type": "boolean"
+          },
+          "cacKhoaThieu": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cacLopThieu": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nguonKhoa": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NguonKhoaDTO"
+            }
+          },
+          "tepGoc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TepDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tepDaKy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TepDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "canDelete": {
+            "type": "boolean"
+          },
+          "canSubmit": {
+            "type": "boolean"
+          },
+          "canConfirm": {
+            "type": "boolean"
+          },
+          "canReturn": {
+            "type": "boolean"
+          },
+          "canSign": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "namHoc",
+          "maHocKy",
+          "phienBan",
+          "trangThai",
+          "ngayCoHieuLuc",
+          "lyDoTraLai",
+          "ngayTao",
+          "ngayCapNhat",
+          "maDanhSachTruoc",
+          "maNguoiTongHop",
+          "maNguoiXacNhan",
+          "ngayXacNhan",
+          "maHoSoTaiLieu",
+          "ghiChu",
+          "soKhoaDaGom",
+          "tongSoKhoaCoLop",
+          "soLopDaPhanCong",
+          "tongSoLopToanTruong",
+          "duDieuKienTrinh",
+          "cacKhoaThieu",
+          "cacLopThieu",
+          "nguonKhoa",
+          "tepGoc",
+          "tepDaKy",
+          "canEdit",
+          "canDelete",
+          "canSubmit",
+          "canConfirm",
+          "canReturn",
+          "canSign"
+        ]
+      },
+      "TrangTongHopDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TongHopTomTatDTO"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/Capabilities"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "capabilities"
+        ]
+      },
+      "TrangLopDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DongTongHopLopDTO"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements"
+        ]
+      },
+      "NamHocDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "TaoNhap": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "namHoc": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "maHocKy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32
+          },
+          "maDanhSachTruoc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "ghiChu": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "namHoc"
+        ]
+      },
+      "LuuNhap": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical Base64 of the eight-byte SQL Server rowversion."
+          },
+          "maHocKy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32
+          },
+          "ghiChu": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "maHocKy",
+          "ghiChu"
+        ]
+      },
+      "Lenh": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical Base64 of the eight-byte SQL Server rowversion."
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "XacNhan": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical Base64 of the eight-byte SQL Server rowversion."
+          },
+          "ghiChu": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "TraLai": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical Base64 of the eight-byte SQL Server rowversion."
+          },
+          "lyDoTraLai": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "Required; Unicode whitespace-only text is rejected."
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "lyDoTraLai"
+        ]
+      },
+      "ProblemDetail": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "traceId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "field",
+                "code",
+                "message"
+              ]
+            }
+          },
+          "cacKhoaThieu": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cacLopThieu": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "BghGeometry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0
+          },
+          "width": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "height": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "page",
+          "x",
+          "y",
+          "width",
+          "height"
+        ]
+      },
+      "BghKySo": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical Base64 of the eight-byte SQL Server rowversion."
+          },
+          "geometry": {
+            "$ref": "#/components/schemas/BghGeometry"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "geometry"
+        ]
+      },
+      "BghDoiSoat": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical Base64 of the eight-byte SQL Server rowversion."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "reason"
+        ]
+      },
+      "BghBuocKyDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "signerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signerEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "certificateSerial": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "x": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "y": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "width": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "height": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "signerName",
+          "signerEmail",
+          "signedAt",
+          "certificateSerial",
+          "page",
+          "x",
+          "y",
+          "width",
+          "height"
+        ]
+      },
+      "BghYeuCauKyDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "status": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "TEST",
+              "PRODUCTION"
+            ]
+          },
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canSign": {
+            "type": "boolean"
+          },
+          "canReconcile": {
+            "type": "boolean"
+          },
+          "step": {
+            "$ref": "#/components/schemas/BghBuocKyDTO"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "mode",
+          "errorCode",
+          "canSign",
+          "canReconcile",
+          "step"
+        ]
+      },
+      "BghLichSuDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "hanhDong": {
+            "type": "string"
+          },
+          "lyDo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thoiDiem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "hanhDong",
+          "lyDo",
+          "thoiDiem"
+        ]
+      },
+      "HoSoKyTongHopDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical Base64 of the eight-byte SQL Server rowversion."
+          },
+          "namHoc": {
+            "type": "string"
+          },
+          "trangThai": {
+            "type": "string",
+            "enum": [
+              "NHAP",
+              "CHO_PHO_PHONG_XAC_NHAN",
+              "BI_TRA_LAI",
+              "CHO_BGH_KY",
+              "CO_HIEU_LUC",
+              "DA_THAY_THE"
+            ]
+          },
+          "tepGoc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TepDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tepDaKy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TepDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "yeuCauKy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BghYeuCauKyDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lichSu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BghLichSuDTO"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "namHoc",
+          "trangThai",
+          "tepGoc",
+          "tepDaKy",
+          "yeuCauKy",
+          "lichSu"
+        ]
+      },
+      "BanDangXuLyDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "phienBan",
+          "trangThai"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "phienBan": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "trangThai": {
+            "type": "string",
+            "enum": [
+              "NHAP",
+              "CHO_PHO_PHONG_XAC_NHAN",
+              "CHO_BGH_KY"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

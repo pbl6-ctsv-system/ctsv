@@ -10,6 +10,7 @@ test('navigation identifies implemented feature entries without publishing empty
  assert.deepEqual(navigationItems.map(item=>[item.id,item.feature]),[
   ['shcn-rounds','shcn'],
   ['shcn-assignments','shcn'],
+  ['shcn-consolidated-assignments','shcn'],
   ['lookup','foundation'],
   ['students','foundation'],
   ['manage','foundation'],

@@ -35,6 +35,43 @@ Script tự tìm root từ vị trí trong repo; nếu chạy bản được sao
 
 ## Kết quả mẫu và quyền
 
+### Seed trực tiếp tài khoản Phó phòng / Phó Hiệu trưởng — owner 03/12/2026
+
+Owner yêu cầu rõ tạo hai tài khoản trực tiếp DB và bàn giao mật khẩu. Gói riêng `seed-leader-accounts.ps1` v1.0.0 chỉ dùng đúng `DEV2022/ctsv_dev` thuộc owner, marker `ctsv_dev_owner`, migration Auth V6/SHCN V70/V71 đã có; không migrate hoặc sửa catalog quyền. Đây là ngoại lệ trực tiếp theo yêu cầu owner, không đổi cách provisioning của gói seed nền.
+
+```powershell
+pwsh -File .\tools\dev\shcn\seed-leader-accounts.ps1 -Action plan
+pwsh -File .\tools\dev\shcn\seed-leader-accounts.ps1 -Action seed
+pwsh -File .\tools\dev\shcn\seed-leader-accounts.ps1 -Action status
+pwsh -File .\tools\dev\shcn\seed-leader-accounts.ps1 -Action smoke
+# Bàn giao tại máy owner; không chuyển output sau đây vào log hoặc Git:
+pwsh -File .\tools\dev\shcn\seed-leader-accounts.ps1 -Action credentials
+```
+
+Tạo `dev.phophong` (`shcn_pho_phong`) và `dev.bgh` (`shcn_pho_hieu_truong`), mỗi account có `CTSV_USER`, Foundation identity đã xác minh và scope SHCN toàn trường (`don_vi_id IS NULL`). Không tạo dữ liệu SIS/profile cán bộ nguồn giả hoặc gán quyền Admin/Chuyên viên. Mật khẩu riêng được sinh ngẫu nhiên, hash bằng chính `AuthCredentials` Argon2id hiện có qua helper DEV `tools/dev/java/pbl6/ctsv/auth/ShcnLeaderPassword.java`; plaintext chỉ trong bộ nhớ và lần bàn giao owner yêu cầu. Credential store DPAPI `<dev-home>/shcn-leader-accounts.dpapi.json` không nằm trong Git. SQL transaction/app lock, audit Auth + Shared Audit và extended property `shcn_dev_leader_accounts_v1` giữ account/user/scope IDs để kiểm ownership. Chạy seed lại không đổi mật khẩu hoặc tự cấp lại quyền bị thu hồi; có tài khoản trùng ngoài ledger thì dừng, không takeover/reset.
+
+Lượt local 03/12: trước seed cả hai tên chưa tồn tại. Tạo user local 7/8, scope 7/8, chạy seed lại giữ nguyên IDs. Smoke HTTPS thật: hai login `200`, đọc tổng hợp `200`; Phó phòng `read/confirm=true`, Phó Hiệu trưởng `read/sign=true`, cả hai `prepare/submit=false`, Phó phòng `sign=false`, BGH `confirm=false`. Không gửi/duyệt/trả lại/ký bản tổng hợp. Đây là kiểm truy cập account, không thay smoke UI toàn trình BGH-02.
+
+### Mô phỏng các Khoa đã gửi phân công để xem CV-02
+
+Owner đã yêu cầu dữ liệu mô phỏng cho màn hình tổng hợp. Gói độc lập `seed-consolidated-coverage.ps1` kiểm đúng `ctsv_dev`/`DEV2022`, owner, compat/collation, nguồn `DEV-SIS-SYNC`, V68/V70/V71 và ledger catalog SHCN trước khi ghi. Nó chỉ tạo bản phân công còn thiếu cho các Khoa thuộc ledger hiện có, dùng cán bộ synthetic đúng Khoa, gắn nguồn còn thiếu vào tổng hợp `NHAP`, ghi audit và marker `shcn_dev_full_coverage_<năm_học>_v1`. Không migrate, sửa schema/quyền hoặc thay thế bản khoa đã gửi. Nếu cần sửa một nháp/bản gửi đang có để đạt độ phủ, công cụ dừng.
+
+```powershell
+pwsh -File .\tools\dev\shcn\seed-consolidated-coverage.ps1 -Action plan
+pwsh -File .\tools\dev\shcn\seed-consolidated-coverage.ps1 -Action seed
+pwsh -File .\tools\dev\shcn\seed-consolidated-coverage.ps1 -Action status
+```
+
+Lượt 03/12/2026 tạo nguồn Khoa B phiên bản 1 (ID local 16), gắn vào tổng hợp năm `2026-2027` (ID local 1). Nguồn Khoa A ID 14 và nháp Khoa A ID 15 được giữ nguyên. Chạy seed lần hai: 0 bản mới, 0 liên kết mới. Đây là fixture, không phải bằng chứng Trưởng khoa thực sự thao tác gửi qua API.
+
+Theo lựa chọn tiếp theo của owner, UI chỉ hiện lớp có Khoa quản lý: 2/2 Khoa, 3/3 lớp. Năm lớp `DEV-CV03-*` chưa có Khoa được giữ nguyên, không sửa Foundation hoặc nhận quyền sở hữu ngoài ledger. Backend vẫn kiểm toàn bộ nguồn 8 lớp; không biến số liệu hiển thị 3/3 thành quyền trình khi backend còn chặn. `status` báo riêng tổng lớp, số lớp có/chưa có Khoa và đối chiếu học kỳ bản tổng hợp với `dbo.hoc_ky`.
+
+**Quyết định mới ngày 03/12/2026:** owner yêu cầu xóa đúng năm lớp chưa có Khoa khỏi DB DEV. Công cụ bảo trì riêng `remove-orphan-classes.ps1` v1.0.0 có `-Action plan` (mặc định) và `-Action delete`; kiểm đúng checkout/DB/instance/owner/source, ID và mã synthetic đã review. Đây là ngoại lệ được owner giao trực tiếp, không thay đổi phạm vi của gói seed nền. Công cụ dành riêng fixture local đã đối chiếu, không đoán lại ID trên máy khác. Không migrate hoặc tắt FK/trigger; sai dữ liệu thì dừng. Trước khi xóa, lưu CLIXML trong `target`, chạy transaction và ghi audit. Chạy lại sau khi đã xóa trả `Already absent`.
+
+Đã xóa `DEV-CV03-L2020`, `DEV-CV03-L2023`, `DEV-CV03-L2024`, `DEV-CV03-L2025`, `DEV-CV03-RL01` (ID local 2–6). Giữ đủ 10 sinh viên synthetic; gỡ 10 liên kết lớp hiện tại, 10 mã lớp trong projection cổng SV và xóa 2 phân lớp rèn luyện synthetic phụ thuộc. Fixture phân nhóm CV-03 cũ vì vậy không còn nguyên trạng; không tự seed phục hồi các lớp đã được owner yêu cầu xóa. SQL đọc lại: không còn lớp thiếu Khoa của nguồn, hai Khoa có 3/3 lớp được phân công, nháp Khoa A ID 15 vẫn tồn tại. Bản tổng hợp hiện có ID 2 (phiên bản 1, NHAP, hai nguồn); ID 1 không còn tồn tại.
+
+Kiểm tra browser sau xóa chưa hoàn tất: lượt đầu gặp HTTP 404 ở ID 1; đã đối chiếu SQL xác định ID 2, nhưng lệnh chạy lại Chrome bị từ chối cấp quyền. Không kết luận nút trình/cảnh báo trên browser đã được xác minh. Harness `frontend/e2e/shcn-consolidated-preview-dev.mjs` hiện kiểm dữ liệu sau xóa và nhận `SHCN_CONSOLIDATED_ID` (máy này là `2`); các report PASS trước xóa vẫn là bằng chứng lịch sử riêng.
+
 | Account | Role nghiệp vụ | Scope | Quyền của slice hiện tại |
 | --- | --- | --- | --- |
 | dev.giangvien | shcn_giang_vien | DEV-SHCN-KHOA-A | Vào CTSV, không lập phân công khoa. |
