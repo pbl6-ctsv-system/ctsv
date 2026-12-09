@@ -1,5 +1,7 @@
 package pbl6.ctsv.auth;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.security.interfaces.*;
 import java.time.*;
@@ -62,7 +64,8 @@ class AuthJwtTest {
         assertThat(verifier.verify(token)).isEqualTo(new AuthAccess.Principal("issuer",id,Long.MAX_VALUE));
         var expired=new AuthJwt("issuer","aud","current",(RSAPrivateKey)current.getPrivate(),keys,
             Clock.fixed(issued.plusSeconds(930),ZoneOffset.UTC));
-        assertThatThrownBy(()->expired.verify(token)).isInstanceOf(AuthFailure.class);
+        assertThatThrownBy(()->expired.verify(token))
+            .isInstanceOfSatisfying(AuthFailure.class,e->assertThat(e.code()).isEqualTo("TOKEN_EXPIRED"));
         var unknown=new AuthJwt("issuer","aud","current",(RSAPrivateKey)current.getPrivate(),Map.of("current",(RSAPublicKey)current.getPublic()),
             Clock.fixed(issued,ZoneOffset.UTC));
         assertThatThrownBy(()->unknown.verify(token)).isInstanceOf(AuthFailure.class);
@@ -72,5 +75,22 @@ class AuthJwtTest {
         assertThatThrownBy(()->differentIssuer.verify(token)).isInstanceOf(AuthFailure.class);
         String[] parts=token.split("\\.");
         assertThatThrownBy(()->verifier.verify(parts[0]+"."+parts[1]+"."+"AAAA")).isInstanceOf(AuthFailure.class);
+    }
+
+    @Test void expiredTokenWithInvalidTokenVersionStillReturnsUnauthenticated() throws Exception {
+        Instant issued=Instant.parse("2026-11-12T01:00:00Z");
+        var json=new ObjectMapper();
+        var h=json.createObjectNode().put("alg","RS256").put("kid","test");
+        var c=json.createObjectNode().put("iss","issuer").put("aud","aud").put("sub",UUID.randomUUID().toString())
+            .put("iat",issued.getEpochSecond()).put("exp",issued.getEpochSecond()+900).put("tokenVersion","04");
+        var enc=Base64.getUrlEncoder().withoutPadding();
+        String input=enc.encodeToString(json.writeValueAsBytes(h))+"."+enc.encodeToString(json.writeValueAsBytes(c));
+        var signer=Signature.getInstance("SHA256withRSA");signer.initSign(TEST_KEY.getPrivate());
+        signer.update(input.getBytes(StandardCharsets.US_ASCII));
+        String token=input+"."+enc.encodeToString(signer.sign());
+        var verifier=new AuthJwt("issuer","aud","test",(RSAPrivateKey)TEST_KEY.getPrivate(),
+            Map.of("test",(RSAPublicKey)TEST_KEY.getPublic()),Clock.fixed(issued.plusSeconds(1000),ZoneOffset.UTC));
+        assertThatThrownBy(()->verifier.verify(token))
+            .isInstanceOfSatisfying(AuthFailure.class,e->assertThat(e.code()).isEqualTo("UNAUTHENTICATED"));
     }
 }

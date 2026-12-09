@@ -6,10 +6,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Supplier;
 import org.springframework.transaction.*;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import static pbl6.ctsv.auth.AuthViews.*;
 
-final class AuthService implements AuthAccess {
+final class AuthService implements AuthAccess, AuthIdentityReadPort {
     private record Rotation(TokenIssue issued,boolean reused){}
     private final SecureRandom random = new SecureRandom();
     final AuthRepository db;
@@ -148,6 +149,42 @@ final class AuthService implements AuthAccess {
 
     @Override public State requireAcceptedWorkAccess(Principal accepted,UUID mappedAccountId){
         return requireAccountAccess(accepted,mappedAccountId,false);
+    }
+
+    @Override
+    public Optional<AccountAuthState> findAccountStateInCurrentTx(UUID accountId, boolean lock) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("AuthIdentityReadPort requires an active transaction");
+        }
+        if (accountId == null) {
+            return Optional.empty();
+        }
+        var account = db.account(accountId, lock);
+        if (account == null) {
+            return Optional.empty();
+        }
+        var functions = account.active()
+                ? db.functions(accountId).stream().map(AuthViews.Function::code).toList()
+                : List.<String>of();
+        boolean ctsvAccess = account.active() && functions.contains("ctsv.access");
+        return Optional.of(new AccountAuthState(
+                account.id(), account.username(), account.active(), account.version(), ctsvAccess, functions));
+    }
+
+    @Override
+    public Map<UUID, AccountAuthState> lockAndReadAccountsInCurrentTx(Collection<UUID> accountIds) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("AuthIdentityReadPort requires an active transaction");
+        }
+        if (accountIds == null || accountIds.isEmpty()) {
+            return Map.of();
+        }
+        var sorted = accountIds.stream().filter(Objects::nonNull).distinct().sorted(UUID::compareTo).toList();
+        var states = new LinkedHashMap<UUID, AccountAuthState>(sorted.size());
+        for (var id : sorted) {
+            findAccountStateInCurrentTx(id, true).ifPresent(state -> states.put(id, state));
+        }
+        return Map.copyOf(states);
     }
 
     private State requireAccountAccess(Principal principal,UUID mappedAccountId,boolean requireSessionVersion){

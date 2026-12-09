@@ -1,0 +1,109 @@
+package pbl6.ctsv.foundation.authz;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.filter.CorsFilter;
+import pbl6.ctsv.auth.AuthAccess;
+import pbl6.ctsv.auth.AuthIdentityReadPort;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode;
+
+/** Spring wiring for Foundation AUTHZ core (lazy RAM catalog, resolver, guards, scoped Entry Filter, 4-area CORS). */
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(name = "ctsv.foundation.enabled", havingValue = "true")
+public class AuthzConfiguration {
+
+    public static final int CORS_FILTER_ORDER = Ordered.HIGHEST_PRECEDENCE + 10;
+    public static final int ENTRY_FILTER_ORDER = Ordered.HIGHEST_PRECEDENCE + 20;
+
+    @Bean
+    PermissionResolver permissionResolver() {
+        return new PermissionResolver();
+    }
+
+    @Bean
+    PermissionCatalogCache permissionCatalogCache(JdbcTemplate jdbc) {
+        return new PermissionCatalogCache(jdbc, Clock.systemUTC());
+    }
+
+    @Bean
+    AuthzGrantReader authzGrantReader(JdbcTemplate jdbc) {
+        return new AuthzGrantReader(jdbc);
+    }
+
+    @Bean
+    FoundationAuthzService foundationAuthzService(
+            PermissionCatalogCache catalogCache,
+            AuthzGrantReader grantReader,
+            PermissionResolver resolver) {
+        return new FoundationAuthzService(catalogCache, grantReader, resolver);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "ctsv.auth.enabled", havingValue = "true")
+    AdminProtectionGuard adminProtectionGuard(
+            JdbcTemplate jdbc, AuthIdentityReadPort authReadPort, Environment env) {
+        String issuer = env.getProperty("ctsv.auth.issuer", "");
+        return new AdminProtectionGuard(jdbc, authReadPort, issuer);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "ctsv.auth.enabled", havingValue = "true")
+    FilterRegistrationBean<AuthzEntryFilter> authzEntryFilter(
+            AuthAccess authAccess,
+            AuthIdentityReadPort authReadPort,
+            AuthzGrantReader grantReader,
+            PermissionCatalogCache catalogCache,
+            PlatformTransactionManager transactionManager,
+            ObjectMapper objectMapper) {
+        var filter = new AuthzEntryFilter(
+                authAccess, authReadPort, grantReader, catalogCache, transactionManager, objectMapper);
+        var registration = new FilterRegistrationBean<>(filter);
+        registration.setOrder(ENTRY_FILTER_ORDER);
+        registration.addUrlPatterns("/api/ctsv/*");
+        return registration;
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "ctsv.auth.enabled", havingValue = "true")
+    FilterRegistrationBean<CorsFilter> authzAreaCors(Environment env) {
+        var origins = Binder.get(env)
+                .bind("ctsv.auth.origins", Bindable.listOf(String.class))
+                .orElse(List.of());
+        var policy = new CorsConfiguration();
+        policy.setAllowedOrigins(origins);
+        policy.setAllowCredentials(true);
+        policy.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        policy.setAllowedHeaders(List.of("Authorization", "Content-Type", "If-Match", "Idempotency-Key"));
+        policy.setExposedHeaders(List.of("ETag", "Location", "X-Authz-Revision", "Content-Disposition", "Idempotency-Replayed"));
+
+        var source = new UrlBasedCorsConfigurationSource();
+        var urlPatterns = new ArrayList<String>();
+        for (var subsystem : SubsystemCode.values()) {
+            for (String area : AuthzEntryFilter.AREA_SLUGS) {
+                String prefix = "/api/ctsv/" + subsystem.urlSlug() + "/" + area;
+                source.registerCorsConfiguration(prefix + "/**", policy);
+                source.registerCorsConfiguration(prefix, policy);
+                urlPatterns.add(prefix + "/*");
+                urlPatterns.add(prefix);
+            }
+        }
+        var registration = new FilterRegistrationBean<>(new CorsFilter(source));
+        registration.setOrder(CORS_FILTER_ORDER);
+        registration.setUrlPatterns(urlPatterns);
+        return registration;
+    }
+}

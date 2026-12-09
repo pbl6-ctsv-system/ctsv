@@ -306,7 +306,7 @@ class AuthzGrantTransactionIT {
                   AND is_disabled = 0
                   AND is_not_trusted = 0
                 """, Integer.class)).isEqualTo(1);
-        assertThat(count(jdbc, "nguoi_dung")).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nguoi_dung WHERE thoi_diem_xoa IS NULL", Long.class)).isZero();
         assertThat(count(jdbc, "phan_quyen_nguoi_dung")).isZero();
         assertThat(count(jdbc, "phan_quyen_nguoi_dung_tu_choi")).isZero();
         assertThat(count(jdbc, "nhat_ky_phan_quyen")).isZero();

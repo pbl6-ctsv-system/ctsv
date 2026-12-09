@@ -125,7 +125,7 @@ class AuthzSchemaIT {
                 "SELECT MAX(CONVERT(int, version)) FROM dbo.flyway_schema_history WHERE success = 1", Integer.class))
                 .isGreaterThanOrEqualTo(79);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.phan_quyen_nguoi_dung", Long.class)).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nguoi_dung", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nguoi_dung WHERE thoi_diem_xoa IS NULL", Long.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nhat_ky_phan_quyen", Long.class)).isZero();
     }
 

@@ -75,12 +75,16 @@ final class AuthJwt {
             if(!account.toString().equals(c.path("sub").textValue())) throw invalid();
             long exp=seconds(c.path("exp")), iat=seconds(c.path("iat"));
             Instant now=clock.instant();
-            if(Math.subtractExact(exp,iat)!=900 || !now.isBefore(Instant.ofEpochSecond(exp).plusSeconds(30))
+            if(Math.subtractExact(exp,iat)!=900
                 || Instant.ofEpochSecond(iat).isAfter(now.plusSeconds(30))
                 || c.has("nbf")&&Instant.ofEpochSecond(seconds(c.get("nbf"))).isAfter(now.plusSeconds(30))) throw invalid();
             String version=c.path("tokenVersion").textValue();
             if(version==null || !version.matches("0|[1-9][0-9]{0,18}")) throw invalid();
-            return new AuthAccess.Principal(issuer,account,Long.parseLong(version));
+            long parsedVersion=Long.parseLong(version);
+            if(!now.isBefore(Instant.ofEpochSecond(exp).plusSeconds(30))) throw new AuthFailure(401,"TOKEN_EXPIRED");
+            return new AuthAccess.Principal(issuer,account,parsedVersion);
+        } catch (AuthFailure e) {
+            throw e;
         } catch (GeneralSecurityException | java.io.IOException | RuntimeException e) {
             throw invalid();
         }
