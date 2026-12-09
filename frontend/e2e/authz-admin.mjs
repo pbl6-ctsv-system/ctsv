@@ -1,0 +1,674 @@
+// Real-browser verification for AUTHZ-07 (Vite DEV + real Chrome via playwright-core + stateful HTTP stub faithful to AUTHZ-05, 0 DB writes).
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+import { toLocalDateTimeInput } from '../src/features/foundation/authz/authzAdminModel.ts';
+import {
+  BASE_ADMIN,
+  createAdminFixtures,
+  registerAdminStubRoutes,
+} from './authz-admin-stub.mjs';
+
+const origin = process.env.CTSV_FRONTEND_ORIGIN ?? 'http://127.0.0.1:5179';
+const screenshotDir = process.env.AUTHZ_SCREENSHOT_DIR ?? '';
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+let passed = 0;
+
+async function waitVisible(locator) {
+  await locator.waitFor({ state: 'visible', timeout: 8000 });
+}
+
+async function runCase(name, options, fn) {
+  const viewport = options.viewport ?? { width: 1280, height: 900 };
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+
+  const pageErrors = [];
+  const recordedRequests = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+
+  const fixtures = createAdminFixtures(options.extraSubsystem ?? null);
+  const hooks = options.hooks ?? {};
+  const isAdmin = options.isAdmin !== false;
+
+  const authProfile = await registerAdminStubRoutes({
+    page,
+    fixtures,
+    hooks,
+    isAdmin,
+    recordedRequests,
+  });
+
+  const login = async (targetPath = '/') => {
+    await page.goto(origin);
+    await page.getByLabel('Tên đăng nhập', { exact: true }).fill(authProfile.username);
+    await page.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-pass');
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await waitVisible(page.getByRole('heading', { name: 'Không gian làm việc', exact: true }));
+    if (targetPath !== '/') {
+      await page.goto(origin + targetPath);
+    }
+  };
+
+  try {
+    await fn({ page, fixtures, recordedRequests, login });
+    assert.deepEqual(pageErrors, [], `Unexpected page errors in ${name}: ${pageErrors.join('; ')}`);
+    passed++;
+    console.log(`PASS ${name} (Chrome + Vite DEV + HTTP STUB, ${viewport.width}x${viewport.height})`);
+  } finally {
+    await context.close();
+  }
+}
+
+try {
+  // B01: Non-admin direct URL to /quan-tri/phan-quyen is blocked without hitting admin APIs
+  await runCase('AUTHZ07-B01-forbidden-direct-url', { isAdmin: false }, async ({ page, recordedRequests, login }) => {
+    await login('/quan-tri/phan-quyen');
+    await waitVisible(page.getByRole('heading', { name: 'Không có quyền truy cập', exact: true }));
+    const adminCalls = recordedRequests.filter((r) => r.pathname.startsWith(BASE_ADMIN));
+    assert.equal(adminCalls.length, 0, 'Non-admin must not call AUTHZ admin APIs');
+  });
+
+  // B02: Tab 1 create grant with atomic DENY, dual direct roles on DRL, reused 2-bound match, and 409 overlap
+  await runCase('AUTHZ07-B02-tab1-create-dual-roles-deny-reused-overlap', {}, async ({ page, recordedRequests, login }) => {
+    await login('/quan-tri/phan-quyen');
+    await waitVisible(page.getByRole('heading', { name: 'Quản trị phân quyền 3 cấp', exact: true }));
+    await waitVisible(page.getByText('Nguyễn Thị Chuyên Viên').first());
+
+    if (screenshotDir) {
+      await page.screenshot({ path: `${screenshotDir}/authz07-tab1-desktop.png`, fullPage: false });
+    }
+
+    // Exercise Tab 1 quick status filter pills (strictly 1 GET /cap-quyen per click, 0 size=1 probes)
+    const statusPills = page.getByRole('group', { name: 'Lọc nhanh theo trạng thái hiệu lực' });
+    const scheduledResp = page.waitForResponse(
+      (res) => new URL(res.url()).pathname === `${BASE_ADMIN}/cap-quyen` && res.url().includes('status=SCHEDULED'),
+    );
+    await statusPills.getByRole('button', { name: /Hẹn giờ tương lai/ }).click();
+    await scheduledResp;
+    assert.equal(await statusPills.getByRole('button', { name: /Hẹn giờ tương lai/ }).getAttribute('aria-pressed'), 'true');
+
+    // Combined filter returning 0 rows (CTSV + SCHEDULED) MUST preserve selected moduleCode in <select>
+    const moduleFilterSelect = page.getByLabel('Phân hệ', { exact: true });
+    const emptyCombinedResp = page.waitForResponse(
+      (res) =>
+        new URL(res.url()).pathname === `${BASE_ADMIN}/cap-quyen` &&
+        res.url().includes('moduleCode=CTSV') &&
+        res.url().includes('status=SCHEDULED'),
+    );
+    await moduleFilterSelect.selectOption('CTSV');
+    await emptyCombinedResp;
+    await waitVisible(page.getByText('Chưa có bản cấp quyền phù hợp'));
+    assert.equal(await moduleFilterSelect.inputValue(), 'CTSV', 'Selected moduleCode must stay selected on 0-row result');
+    await moduleFilterSelect.selectOption('');
+
+    const allResp = page.waitForResponse(
+      (res) => new URL(res.url()).pathname === `${BASE_ADMIN}/cap-quyen` && !res.url().includes('status='),
+    );
+    await statusPills.getByRole('button', { name: 'Tất cả trạng thái', exact: true }).click();
+    await allResp;
+    const sizeOneProbes = recordedRequests.filter(
+      (r) => r.pathname === `${BASE_ADMIN}/cap-quyen` && r.search.includes('size=1'),
+    );
+    assert.equal(sizeOneProbes.length, 0, 'Tab 1 must NOT send extra size=1 count probes');
+
+    // Verify Tab 1 module filter shows ONLY real active V66 modules (CTSV + DRL), 0 empty out-of-scope modules
+    const filterModuleValues = await moduleFilterSelect
+      .locator('option')
+      .evaluateAll((opts) => opts.map((o) => o.value));
+    assert.deepEqual(filterModuleValues, ['', 'CTSV', 'DRL'], 'Tab 1 filter must only list populated catalog modules');
+
+    // Create a second direct role (pho_hieu_truong / DRL) for user #10 (who already has cv_ctsv / DRL)
+    await page.getByRole('button', { name: 'Cấp quyền mới', exact: true }).click();
+    const dialog = page.locator('dialog[open]');
+    await waitVisible(dialog);
+    // Verify activeOnly excludes disabled user #12 & selecting user #11 (no staffId) warns clearly
+    await waitVisible(dialog.getByRole('button', { name: /Trần Văn Chưa Có Hồ Sơ CB/ }));
+    assert.equal(await dialog.getByRole('button', { name: /Tài Khoản Đang Khóa/ }).count(), 0, 'Inactive user must be excluded from grant creation');
+    await dialog.getByRole('button', { name: /Trần Văn Chưa Có Hồ Sơ CB/ }).click();
+    await waitVisible(dialog.getByText(/Tài khoản chưa gắn hồ sơ cán bộ/));
+    await dialog.getByRole('button', { name: 'Đổi người', exact: true }).click();
+
+    await dialog.getByRole('button', { name: /Nguyễn Thị Chuyên Viên/ }).click();
+    await dialog.getByLabel('Vai trò cố định toàn trường').selectOption('cv_ctsv');
+    const createModSelect = dialog.getByLabel('Phân hệ áp dụng');
+    assert.deepEqual(
+      await createModSelect.locator('option').evaluateAll((opts) => opts.map((o) => o.value)),
+      ['DRL'],
+      'CreateGrantModal must only list populated subsystem modules for cv_ctsv',
+    );
+    assert.equal(await createModSelect.inputValue(), 'DRL');
+    await waitVisible(dialog.getByText('drl.signing.reconcile'));
+    // Uncheck drl.signing.reconcile (atomic DENY) and attempt overlap on existing cv_ctsv/DRL
+    await dialog.getByRole('checkbox', { name: /drl\.signing\.reconcile/ }).uncheck();
+    await dialog.getByLabel(/Lý do cấp quyền/).fill('Kiểm thử chồng khoảng và bỏ tích');
+    await dialog.getByRole('button', { name: 'Xác nhận cấp quyền', exact: true }).click();
+    await waitVisible(dialog.getByText(/chồng lấn/i));
+    // Form state must be preserved on 409
+    assert.equal(await dialog.getByLabel(/Lý do cấp quyền/).inputValue(), 'Kiểm thử chồng khoảng và bỏ tích');
+
+    // Switch role to pho_hieu_truong (dual direct role on DRL -> succeeds)
+    await dialog.getByLabel('Vai trò cố định toàn trường').selectOption('pho_hieu_truong');
+    await dialog.getByRole('button', { name: 'Xác nhận cấp quyền', exact: true }).click();
+    await waitVisible(page.getByText(/Đã cấp quyền Phó Hiệu trưởng/));
+
+    const postReqs = recordedRequests.filter((r) => r.method === 'POST' && r.pathname === `${BASE_ADMIN}/cap-quyen`);
+    assert.equal(postReqs.length, 2);
+    assert.deepEqual(postReqs[0].body.deniedPermissionCodes, ['drl.signing.reconcile']);
+
+    // Re-create exact 2-bound match against grant #101 (timezone-portable!) -> reused: true banner
+    await page.getByRole('button', { name: 'Cấp quyền mới', exact: true }).click();
+    await waitVisible(dialog);
+    await dialog.getByRole('button', { name: /Nguyễn Thị Chuyên Viên/ }).click();
+    await dialog.getByLabel('Vai trò cố định toàn trường').selectOption('cv_ctsv');
+    assert.equal(await dialog.getByLabel('Phân hệ áp dụng').inputValue(), 'DRL');
+    await dialog.getByLabel('Bắt đầu hiệu lực').fill(toLocalDateTimeInput('2026-10-01T00:00:00Z'));
+    await dialog.getByLabel('Không giới hạn thời gian').uncheck();
+    await dialog.getByLabel('Kết thúc hiệu lực').fill(toLocalDateTimeInput('2027-06-30T00:00:00Z'));
+    await dialog.getByLabel(/Lý do cấp quyền/).fill('Cấp lại trùng nguyên 2 mốc thời gian');
+    await dialog.getByRole('button', { name: 'Xác nhận cấp quyền', exact: true }).click();
+    await waitVisible(page.getByText(/Đã dùng lại bản cấp quyền hiện có #101/));
+  });
+
+  // B03: Tab 1 detail modal — 3 statuses, clearEffectiveTo, 412 ETag reload, DENY toggle, locked admin_ctsv, self-lockout, effective modal
+  let forceDeny412Once = true;
+  await runCase(
+    'AUTHZ07-B03-tab1-detail-3-statuses-deny-etag-conflict',
+    {
+      hooks: {
+        onRequest: ({ method, pathname }) => {
+          if (forceDeny412Once && method === 'PUT' && pathname === `${BASE_ADMIN}/cap-quyen/101/ngoai-le-chan`) {
+            forceDeny412Once = false;
+            return { status: 412, json: { errorCode: 'ETAG_MISMATCH', authzAction: 'NONE' } };
+          }
+          return null;
+        },
+      },
+    },
+    async ({ page, recordedRequests, login }) => {
+      await login('/quan-tri/phan-quyen');
+      // 1) ACTIVE grant #101
+      const row101 = page.locator('tbody tr', { hasText: 'Chuyên viên CTSV' }).filter({ hasText: 'Đang hiệu lực' });
+      await row101.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+      const detailDialog = page.locator('dialog[open]').first();
+      await waitVisible(detailDialog);
+      assert.equal(await detailDialog.getByLabel('Bắt đầu hiệu lực').isDisabled(), true, 'ACTIVE effectiveFrom must be disabled');
+      await waitVisible(
+        detailDialog.getByRole('region', { name: 'Phân rã hiệu lực quyền' }).getByText('drl.legacy.old'),
+      );
+
+      // Toggle clearEffectiveTo -> PATCH keeps DENY
+      await detailDialog.getByLabel(/Không giới hạn thời gian/).check();
+      assert.equal(await detailDialog.getByLabel('Kết thúc hiệu lực').isDisabled(), true);
+      await detailDialog.getByRole('button', { name: 'Lưu thời hạn', exact: true }).click();
+      const confirmDialog = page.locator('dialog[open]').last();
+      await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Gia hạn vô thời hạn giữ DENY');
+      await confirmDialog.getByRole('button', { name: 'Lưu thời hạn', exact: true }).click();
+      await waitVisible(detailDialog.getByText(/Đã lưu thay đổi bản cấp quyền thành công/));
+
+      // Re-tick drl.signing.reconcile -> 412 first -> click Tải lại bản mới nhất -> re-submit succeeds (preserving drl.legacy.old!)
+      await detailDialog.getByRole('checkbox', { name: /drl\.signing\.reconcile/ }).check();
+      await detailDialog.getByRole('button', { name: 'Lưu bỏ tích', exact: true }).click();
+      await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Khôi phục quyền đối soát ký số');
+      await confirmDialog.getByRole('button', { name: 'Lưu mục bỏ tích', exact: true }).click();
+      await waitVisible(confirmDialog.getByText(/Xung đột phiên bản dữ liệu \(412\)/));
+      await confirmDialog.getByRole('button', { name: 'Tải lại bản mới nhất', exact: true }).click();
+      // Retry after reload
+      await detailDialog.getByRole('checkbox', { name: /drl\.signing\.reconcile/ }).check();
+      await detailDialog.getByRole('button', { name: 'Lưu bỏ tích', exact: true }).click();
+      await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Khôi phục quyền đối soát lần 2');
+      await confirmDialog.getByRole('button', { name: 'Lưu mục bỏ tích', exact: true }).click();
+      await waitVisible(detailDialog.getByText(/Đã lưu thay đổi bản cấp quyền thành công/));
+      await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+
+      // Verify PUT /ngoai-le-chan preserved inactiveDeniedPermissions (drl.legacy.old) AND parent table synced
+      const denyPuts = recordedRequests.filter((r) => r.method === 'PUT' && r.pathname === `${BASE_ADMIN}/cap-quyen/101/ngoai-le-chan`);
+      assert.deepEqual(denyPuts[denyPuts.length - 1].body.deniedPermissionCodes, ['drl.legacy.old']);
+      await waitVisible(row101.getByText(/Đến: Không giới hạn/));
+      await waitVisible(row101.getByText('1 bỏ tích'));
+
+      // 2) SCHEDULED grant #102 -> cancel schedule -> verify parent row updated to Đã kết thúc
+      const row102 = page.locator('tbody tr', { hasText: 'Phó Trưởng phòng CTSV' });
+      await row102.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+      await waitVisible(detailDialog.getByText(/Chưa tới thời gian hiệu lực/));
+      assert.equal(await detailDialog.getByLabel('Bắt đầu hiệu lực').isDisabled(), false, 'SCHEDULED effectiveFrom must be editable');
+      await detailDialog.getByRole('button', { name: 'Hủy lịch cấp', exact: true }).click();
+      await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Hủy lịch cấp không còn nhu cầu');
+      await confirmDialog.getByRole('button', { name: 'Hủy lịch cấp', exact: true }).click();
+      await waitVisible(detailDialog.getByText(/Lượt cấp đã kết thúc · Chỉ đọc toàn phần/));
+      await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+      await waitVisible(row102.getByText('Đã kết thúc'));
+
+      // 3) ENDED grant #103 (historical DRL grant) -> read-only
+      const row103 = page.locator('tbody tr', { hasText: 'Chuyên viên CTSV' }).filter({ hasText: 'Đã kết thúc' });
+      await row103.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+      await waitVisible(detailDialog.getByText(/Lượt cấp đã kết thúc không thể mở lại/));
+      assert.equal(await detailDialog.getByRole('button', { name: 'Thu hồi quyền' }).count(), 0);
+      await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+
+      // 4) admin_ctsv grant #100 -> ctsv.roles.manage locked & self-lockout 409 explained cleanly
+      const row100 = page.locator('tbody tr', { hasText: 'Quản trị CTSV Gốc' });
+      await row100.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+      assert.equal(await detailDialog.getByRole('checkbox', { name: /ctsv\.roles\.manage/ }).isDisabled(), true);
+      await detailDialog.getByRole('button', { name: 'Thu hồi quyền', exact: true }).click();
+      await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Thử tự thu hồi quyền quản trị');
+      await confirmDialog.getByRole('button', { name: 'Thu hồi quyền', exact: true }).click();
+      await waitVisible(confirmDialog.getByText(/Không thể tự thu hồi hoặc tự khóa quyền quản trị của chính bạn/));
+      await confirmDialog.getByRole('button', { name: 'Hủy', exact: true }).click();
+      await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+
+      // 5) User Effective Permissions modal
+      await row101.getByRole('button', { name: 'Hiệu lực TK', exact: true }).click();
+      const effDialog = page.locator('dialog[open]').first();
+      await waitVisible(effDialog.getByText('drl.round.manage'));
+      await effDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+    },
+  );
+
+  // B04: L1A hasNext pagination + AuthAdminPage create -> resume activateAccountId -> attach first-time profile -> edit identity with 409 preservation
+  await runCase('AUTHZ07-B04-l1a-hasnext-auth-handoff-activate-edit', {}, async ({ page, login }) => {
+    await login('/quan-tri/phan-quyen');
+    await page.getByRole('button', { name: 'Danh tính L1A & Kích hoạt', exact: true }).click();
+    const idDialog = page.locator('dialog[open]').first();
+    await waitVisible(idDialog.getByText('pending.p1.01'));
+    // Verify hasNext pagination (page 1 -> page 2)
+    await waitVisible(idDialog.getByText(/còn trang tiếp theo/));
+    await idDialog.getByRole('button', { name: 'Trang sau', exact: true }).first().click();
+    await waitVisible(idDialog.getByText('pending.extra.11'));
+
+    if (screenshotDir) {
+      await page.screenshot({ path: `${screenshotDir}/authz07-l1a-modal.png`, fullPage: false });
+    }
+
+    // Bridge to AuthAdminPage to create an Auth account (inserted at index 13 -> beyond page 0!) and return to L1A activation
+    await idDialog.getByRole('button', { name: 'Tạo tài khoản Auth', exact: true }).click();
+    await waitVisible(page.getByRole('heading', { name: 'Quản lý tài khoản', exact: true }));
+    await page.getByRole('button', { name: 'Nhập tài khoản mới', exact: true }).click();
+    await page.getByLabel('Tên đăng nhập', { exact: true }).fill('cv.moi.2026');
+    await page.getByLabel('Mật khẩu', { exact: true }).fill('MatKhauAnToan123!');
+    await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+    await waitVisible(page.getByRole('button', { name: 'Kích hoạt hồ sơ CTSV (L1A)', exact: true }));
+    await page.getByRole('button', { name: 'Kích hoạt hồ sơ CTSV (L1A)', exact: true }).click();
+
+    // Auto-opened ActivateIdentityModal for exact accountId even when located past index 10!
+    const activateDialog = page.locator('dialog[open]').last();
+    await waitVisible(activateDialog.getByText(/Kích hoạt L1A · cv\.moi\.2026/));
+    await activateDialog.getByLabel('Địa chỉ email').fill('cv.moi@dut.udn.vn');
+    await activateDialog.getByLabel(/Lý do kích hoạt/).fill('Kích hoạt tài khoản chuyên viên mới');
+    await activateDialog.getByRole('button', { name: 'Kích hoạt danh tính L1A', exact: true }).click();
+    await waitVisible(idDialog.getByText(/Đã kích hoạt hồ sơ CTSV \(L1A\)/));
+
+    // Edit newly activated identity -> test realistic 409 detail (NO errors[]) preserves form -> attach student profile first time & update email -> table reflects new email + SV #401
+    const newRow = idDialog.locator('tbody tr', { hasText: 'cv.moi@dut.udn.vn' });
+    await newRow.getByRole('button', { name: 'Sửa danh tính', exact: true }).click();
+    const editDialog = page.locator('dialog[open]').last();
+    await waitVisible(editDialog.getByText(/Đã gắn Cán bộ #301/));
+    await editDialog.getByLabel('Địa chỉ email').fill('duplicate@dut.udn.vn');
+    await editDialog.getByLabel(/Lý do cập nhật/).fill('Thử đổi email trùng lặp');
+    await editDialog.getByRole('button', { name: 'Lưu thay đổi danh tính', exact: true }).click();
+    await waitVisible(editDialog.getByText(/Địa chỉ email này đã được sử dụng bởi người dùng CTSV khác/));
+    assert.equal(await editDialog.getByLabel('Địa chỉ email').inputValue(), 'duplicate@dut.udn.vn');
+
+    await editDialog.getByLabel('Địa chỉ email').fill('cv.moi.updated@dut.udn.vn');
+    await editDialog.getByLabel('Hồ sơ sinh viên').selectOption('401');
+    await editDialog.getByRole('button', { name: 'Lưu thay đổi danh tính', exact: true }).click();
+    await waitVisible(idDialog.getByText(/Đã cập nhật danh tính L1A/));
+    const updatedRow = idDialog.locator('tbody tr', { hasText: 'cv.moi.updated@dut.udn.vn' });
+    await waitVisible(updatedRow.getByText('Sinh viên #401'));
+
+    // Also verify resuming an ineligible account (ctsvAccess=false, index 2: 11111111-1111-4111-8111-111111111201) shows warning banner instead of opening activation form
+    await page.goto(`${origin}/quan-tri/phan-quyen?tab=grants&activateAccountId=11111111-1111-4111-8111-111111111201`);
+    await waitVisible(page.getByText(/chưa được cấp vai trò cổng CTSV_USER/));
+    assert.equal(await page.locator('dialog[open]').count(), 1, 'Ineligible account must NOT open ActivateIdentityModal');
+  });
+
+  // B05: Tab 2 2D Matrix on real V66 catalog (CTSV + DRL ONLY — zero empty out-of-scope modules!),
+  // protected/locked badges, accordion under search, composite ETag + 412 reload + save
+  let forceDrl412Once = true;
+  await runCase(
+    'AUTHZ07-B05-tab2-2d-matrix-v66-ctsv-drl-only-and-412-reload',
+    {
+      hooks: {
+        onRequest: ({ method, pathname, headers }) => {
+          if (method === 'PUT' && pathname === `${BASE_ADMIN}/vai-tro/cv_ctsv/phan-he/DRL/quyen`) {
+            assert.notEqual(headers['if-match'], '"role-cv_ctsv-v1"', 'MUST send composite template ETag, NEVER role.etag');
+            if (forceDrl412Once) {
+              forceDrl412Once = false;
+              return { status: 412, json: { errorCode: 'ETAG_MISMATCH', authzAction: 'NONE' } };
+            }
+          }
+          return null;
+        },
+      },
+    },
+    async ({ page, recordedRequests, login }) => {
+      await login('/quan-tri/phan-quyen');
+      // Keyboard ArrowRight from Tab 1 -> Tab 2
+      const tab1 = page.getByRole('tab', { name: /1\. Cấp quyền/ });
+      await tab1.focus();
+      await page.keyboard.press('ArrowRight');
+      const tab2 = page.getByRole('tab', { name: /2\. Ma trận quyền/ });
+      assert.equal(await tab2.getAttribute('aria-selected'), 'true');
+      await waitVisible(page.getByText('ctsv.roles.manage'));
+      await waitVisible(page.getByText('drl.record.adjust'));
+
+      // Real V66 scope invariant: ZERO empty MGHP/HOC_BONG/SHCN groups rendered or fetched!
+      for (const emptyMod of ['Miễn giảm học phí', 'Học bổng', 'Sinh hoạt chủ nhiệm']) {
+        assert.equal(await page.getByText(emptyMod).count(), 0, `Tab 2 must NOT render empty out-of-scope module "${emptyMod}"`);
+      }
+      const emptyModGets = recordedRequests.filter(
+        (r) =>
+          r.method === 'GET' &&
+          /\/vai-tro\/[^/]+\/phan-he\/(MGHP|HOC_BONG|SHCN)\/quyen$/.test(r.pathname),
+      );
+      assert.equal(emptyModGets.length, 0, 'Tab 2 must NOT fetch empty out-of-scope modules');
+
+      // Verify 2-level group headers + visible "Bảo vệ" badge on admin_ctsv + locked aria-label + ZERO defaultDenied
+      await waitVisible(page.getByRole('columnheader', { name: /Cấp trực tiếp/ }));
+      await waitVisible(page.getByRole('columnheader', { name: /Theo phân công/ }));
+      const adminHeader = page.getByRole('columnheader', { name: /Quản trị CTSV/ });
+      assert.match(await adminHeader.textContent() ?? '', /Bảo vệ/, 'admin_ctsv column header must display visible "Bảo vệ" badge');
+      assert.equal(await page.getByText('Chặn mặc định').count(), 0, 'Must NOT render dropped defaultDenied tag');
+      await waitVisible(page.getByText('Đang tắt khẩn cấp'));
+      const lockedAdminPerm = page.getByRole('checkbox', {
+        name: /ctsv\.roles\.manage.*admin_ctsv.*Quyền bảo vệ bắt buộc/,
+      });
+      assert.equal(await lockedAdminPerm.isDisabled(), true);
+
+      // Verify accordion collapse remains responsive while searching (single-source-of-truth expandedModules!)
+      const searchBox = page.getByRole('searchbox', { name: 'Tìm tên quyền hoặc mã quyền' });
+      await searchBox.fill('drl.approval.read');
+      const drlGroupBtn = page.getByRole('button', { name: /Điểm rèn luyện/ });
+      assert.equal(await drlGroupBtn.getAttribute('aria-expanded'), 'true');
+      await drlGroupBtn.click();
+      assert.equal(await drlGroupBtn.getAttribute('aria-expanded'), 'false', 'Accordion must collapse cleanly even during search');
+      await searchBox.fill('');
+      await drlGroupBtn.click();
+      assert.equal(await drlGroupBtn.getAttribute('aria-expanded'), 'true');
+
+      // Enter edit mode for cv_ctsv -> check drl.approval.read -> screenshot -> 412 reload -> save cleanly
+      await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
+      await page.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).check();
+      await waitVisible(page.getByText(/1 thay đổi chưa lưu trên 1 cặp vai trò – phân hệ/));
+
+      if (screenshotDir) {
+        await page.screenshot({ path: `${screenshotDir}/authz07-tab2-desktop.png`, fullPage: false });
+      }
+
+      await page.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }).click();
+      const saveModal = page.locator('dialog[open]').last();
+      await waitVisible(saveModal.getByText('Xác nhận lưu ma trận quyền vai trò'));
+      await saveModal.getByLabel(/Lý do thực hiện/).fill('Bổ sung quyền xem gói hồ sơ duyệt cho chuyên viên ĐRL');
+      await saveModal.getByRole('button', { name: /Xác nhận lưu \(1 cặp\)/ }).click();
+      await waitVisible(saveModal.getByText(/Xung đột phiên bản dữ liệu \(412\)/));
+      await saveModal.getByRole('button', { name: 'Tải lại bản mới nhất', exact: true }).click();
+      await waitVisible(page.getByText('drl.approval.read'));
+
+      await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
+      await page.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).check();
+      await page.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }).click();
+      const saveModal2 = page.locator('dialog[open]').last();
+      await saveModal2.getByLabel(/Lý do thực hiện/).fill('Lưu mẫu quyền chuyên viên ĐRL sau đồng bộ ETag');
+      await saveModal2.getByRole('button', { name: /Xác nhận lưu \(1 cặp\)/ }).click();
+      await waitVisible(page.getByText(/Đã lưu cập nhật ma trận quyền cho 1 cặp vai trò – phân hệ/));
+    },
+  );
+
+  // B06: Tab 3 Kill-switch Switchboard — error header recovery, 4-col role cards, ONLY populated CTSV+DRL module tabs (0 empty tabs!), 2-col perm cards
+  let failPermsUntilRetry = true;
+  await runCase(
+    'AUTHZ07-B06-tab3-kill-switch-switchboard-protected-and-sync',
+    {
+      hooks: {
+        onRequest: ({ method, pathname }) => {
+          if (failPermsUntilRetry && method === 'GET' && pathname === `${BASE_ADMIN}/quyen`) {
+            return { status: 503, json: { errorCode: 'SERVICE_UNAVAILABLE', authzAction: 'NONE' } };
+          }
+          return null;
+        },
+      },
+    },
+    async ({ page, login }) => {
+      await login('/quan-tri/phan-quyen?tab=switches');
+      await waitVisible(page.getByRole('heading', { name: /Công tắc tắt \/ bật khẩn cấp/ }));
+
+      // Initial GET /quyen error MUST display "Lỗi tải" (NOT stuck on "Đang tải…") and keep "Tất cả" pressed
+      const permSection = page.getByRole('region', { name: 'Công tắc khẩn cấp danh mục mã quyền' });
+      await waitVisible(permSection.getByText('Lỗi tải'));
+      assert.equal(await permSection.getByText('Đang tải…').count(), 0, 'Errored permission header must NOT stick on "Đang tải…"');
+      const modTabs = page.getByRole('group', { name: 'Chọn phân hệ mã quyền' });
+      assert.equal(await modTabs.getByRole('button', { name: /Tất cả/ }).getAttribute('aria-pressed'), 'true');
+      failPermsUntilRetry = false;
+      await permSection.getByRole('button', { name: 'Thử lại', exact: true }).click();
+      await waitVisible(page.getByText('ctsv.sync.manage'));
+
+      const adminRoleSwitch = page.getByRole('switch', { name: /admin_ctsv/ });
+      const rolesPermSwitch = page.getByRole('switch', { name: /ctsv\.roles\.manage/ });
+      const syncPermSwitch = page.getByRole('switch', { name: /ctsv\.sync\.manage/ });
+      assert.equal(await adminRoleSwitch.isDisabled(), true, 'admin_ctsv role switch must be locked');
+      assert.equal(await rolesPermSwitch.isDisabled(), true, 'ctsv.roles.manage switch must be locked');
+      assert.equal(await syncPermSwitch.isDisabled(), false, 'ctsv.sync.manage must remain toggleable');
+      assert.match(await syncPermSwitch.textContent() ?? '', /Đang bật/, 'Switch must carry explicit visible text label');
+
+      // Module tabs must show ONLY CTSV + DRL + Tất cả (ZERO empty MGHP/HOC_BONG/SHCN tabs!)
+      const tabLabels = await modTabs.getByRole('button').allTextContents();
+      assert.equal(tabLabels.length, 3, `Expected exactly 3 tabs (CTSV, DRL, Tất cả), got ${tabLabels.join(', ')}`);
+      for (const emptyMod of ['Miễn giảm học phí', 'Học bổng', 'Sinh hoạt chủ nhiệm']) {
+        assert.equal(await modTabs.getByText(emptyMod).count(), 0, `Tab 3 must NOT render empty tab "${emptyMod}"`);
+      }
+      const drlModTab = modTabs.getByRole('button', { name: /Điểm rèn luyện/ });
+      assert.match(await drlModTab.textContent() ?? '', /1 tắt/);
+
+      if (screenshotDir) {
+        await page.screenshot({ path: `${screenshotDir}/authz07-tab3-desktop.png`, fullPage: true });
+      }
+
+      await syncPermSwitch.click();
+      const confirm = page.locator('dialog[open]').last();
+      await waitVisible(confirm.getByText(/không làm mất bảng phân công các đợt/));
+      await confirm.getByLabel(/Lý do thực hiện/).fill('Tạm ngưng đồng bộ khẩn cấp để bảo trì');
+      await confirm.getByRole('button', { name: 'Xác nhận tắt khẩn cấp', exact: true }).click();
+      await waitVisible(page.getByText(/Đã tắt khẩn cấp mã quyền ctsv\.sync\.manage/));
+      assert.equal(await syncPermSwitch.getAttribute('aria-checked'), 'false');
+      assert.match(await syncPermSwitch.textContent() ?? '', /Đang tắt/);
+
+      // Switch to DRL tab and verify raw permissionCode & off status
+      await drlModTab.click();
+      await waitVisible(page.getByText('drl.record.adjust'));
+      const adjustSwitch = page.getByRole('switch', { name: /drl\.record\.adjust/ });
+      assert.equal(await adjustSwitch.getAttribute('aria-checked'), 'false');
+      assert.match(await adjustSwitch.textContent() ?? '', /Đang tắt/);
+    },
+  );
+
+  // B07: Tab 4 Audit log — IDENTITY filter, > 90 day block (0 server calls!), diff modal
+  await runCase('AUTHZ07-B07-tab4-audit-filters-90d-and-diff', {}, async ({ page, recordedRequests, login }) => {
+    await login('/quan-tri/phan-quyen?tab=audit');
+    await waitVisible(page.getByText('corr-authz-07-1'));
+
+    // Filter IDENTITY
+    await page.getByLabel('Loại đối tượng').selectOption('IDENTITY');
+    await waitVisible(page.getByText('Kích hoạt danh tính chuyên viên ĐRL'));
+
+    // > 90 days rejected on client without calling server
+    const fromResponsePromise = page.waitForResponse(
+      (res) => new URL(res.url()).pathname === `${BASE_ADMIN}/nhat-ky` && res.url().includes('from='),
+    );
+    await page.getByLabel('Từ thời điểm').fill('2026-01-01T00:00');
+    await fromResponsePromise;
+    const auditCallsBeforeOver90 = recordedRequests.filter((r) => r.pathname === `${BASE_ADMIN}/nhat-ky`).length;
+    await page.getByLabel('Đến thời điểm').fill('2026-06-01T00:00');
+    await waitVisible(page.getByText(/không được vượt quá 90 ngày/));
+    const over90Calls = recordedRequests.filter(
+      (r) => r.pathname === `${BASE_ADMIN}/nhat-ky` && r.search.includes('to='),
+    );
+    assert.equal(over90Calls.length, 0, 'Over-90-day range must NOT call GET /nhat-ky with both bounds');
+    assert.equal(
+      recordedRequests.filter((r) => r.pathname === `${BASE_ADMIN}/nhat-ky`).length,
+      auditCallsBeforeOver90,
+      'Setting > 90 day upper bound must not trigger any GET /nhat-ky request',
+    );
+
+    // Reset via preset & inspect diff modal
+    await page.getByRole('button', { name: '7 ngày', exact: true }).click();
+    await page.getByLabel('Loại đối tượng').selectOption('');
+    await waitVisible(page.getByText('corr-authz-07-2'));
+    if (screenshotDir) {
+      await page.screenshot({ path: `${screenshotDir}/authz07-tab4-desktop.png`, fullPage: false });
+    }
+    await page.locator('tbody tr', { hasText: 'corr-authz-07-2' }).getByRole('button', { name: 'Xem chi tiết' }).click();
+    const diffDialog = page.locator('dialog[open]').last();
+    await waitVisible(diffDialog.getByText(/"deniedPermissions"/).first());
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('dialog[open]').count(), 0, 'Escape must close diff modal');
+  });
+
+  // B08: WCAG focus return + mobile 360x800 zero horizontal page overflow
+  await runCase(
+    'AUTHZ07-B08-wcag-focus-return-and-mobile-360',
+    { viewport: { width: 360, height: 800 } },
+    async ({ page, login }) => {
+      await login('/quan-tri/phan-quyen');
+      await waitVisible(page.getByRole('heading', { name: 'Quản trị phân quyền 3 cấp', exact: true }));
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(overflow <= 2, `Expected no horizontal page overflow on 360px mobile, got ${overflow}px`);
+
+      if (screenshotDir) {
+        await page.screenshot({ path: `${screenshotDir}/authz07-tab1-mobile360.png`, fullPage: false });
+      }
+
+      // Focus return check via keyboard Escape
+      const openBtn = page.getByRole('button', { name: 'Danh tính L1A & Kích hoạt', exact: true });
+      await openBtn.focus();
+      await page.keyboard.press('Enter');
+      await waitVisible(page.locator('dialog[open]'));
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('dialog[open]').count(), 0);
+      const focusedText = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+      assert.match(focusedText, /Danh tính L1A/);
+    },
+  );
+
+  // B09: Zoom 200% equivalent viewport (640x450 CSS pixels) renders cleanly without horizontal overflow
+  await runCase(
+    'AUTHZ07-B09-wcag-zoom-200-layout',
+    { viewport: { width: 640, height: 450 } },
+    async ({ page, login }) => {
+      await login('/quan-tri/phan-quyen?tab=templates');
+      await waitVisible(page.getByRole('heading', { name: /Ma trận quyền theo vai trò/ }));
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(overflow <= 2, `Expected no horizontal page overflow at 200% zoom viewport (640px), got ${overflow}px`);
+      if (screenshotDir) {
+        await page.screenshot({ path: `${screenshotDir}/authz07-tab2-zoom200.png`, fullPage: false });
+      }
+    },
+  );
+
+  // B10: Framework extensibility proof (generic synthetic 3rd subsystem EXT_DEMO — NOT fake MGHP/HOC_BONG/SHCN!):
+  // verifies zero-edit auto-discovery in Tab 2/Tab 3, lazy-load on 3rd group, concurrent PUT #2 guard, and partial-save Hủy + reopen
+  let mutateExtConcurrentlyOnce = true;
+  let forceExt503Once = true;
+  await runCase(
+    'AUTHZ07-B10-extensibility-3rd-module-lazy-load-and-rowversion-guard',
+    {
+      extraSubsystem: 'EXT_DEMO',
+      hooks: {
+        onRequest: ({ method, pathname, fixtures }) => {
+          if (method === 'PUT' && pathname === `${BASE_ADMIN}/vai-tro/cv_ctsv/phan-he/DRL/quyen`) {
+            if (mutateExtConcurrentlyOnce) {
+              mutateExtConcurrentlyOnce = false;
+              const extTpl = fixtures.templates.get('cv_ctsv:EXT_DEMO');
+              if (extTpl) {
+                extTpl.permissions = extTpl.permissions.map((p) =>
+                  p.permissionCode === 'ext.round.manage' ? { ...p, granted: false } : p,
+                );
+                extTpl.rev += 1;
+              }
+            }
+          }
+          if (method === 'PUT' && pathname === `${BASE_ADMIN}/vai-tro/cv_ctsv/phan-he/EXT_DEMO/quyen`) {
+            if (forceExt503Once) {
+              forceExt503Once = false;
+              return { status: 503, json: { errorCode: 'SERVICE_UNAVAILABLE', authzAction: 'NONE' } };
+            }
+          }
+          return null;
+        },
+      },
+    },
+    async ({ page, recordedRequests, login }) => {
+      await login('/quan-tri/phan-quyen?tab=templates');
+      await waitVisible(page.getByText('ctsv.roles.manage'));
+      await waitVisible(page.getByText('drl.record.adjust'));
+
+      // EXT_DEMO (3rd module) auto-discovered collapsed ("Mở để tải") with 0 initial GETs
+      const extGroupBtn = page.getByRole('button', { name: /EXT_DEMO/ });
+      await waitVisible(extGroupBtn);
+      assert.equal(await extGroupBtn.getAttribute('aria-expanded'), 'false');
+      assert.equal(
+        recordedRequests.filter((r) => r.method === 'GET' && r.pathname.includes('/phan-he/EXT_DEMO/')).length,
+        0,
+        '3rd populated module must NOT be fetched until expanded',
+      );
+
+      // Expand EXT_DEMO -> triggers lazy-load on demand
+      const extResp = page.waitForResponse((res) => res.url().includes('/vai-tro/cv_ctsv/phan-he/EXT_DEMO/quyen'));
+      await extGroupBtn.click();
+      await extResp;
+      await waitVisible(page.getByText('ext.decision.manage'));
+
+      // Batch #1: edit DRL + EXT_DEMO on same role cv_ctsv -> concurrent external mutation on EXT_DEMO aborts PUT #2 with 0 PUTs + pair-specific 412 detail
+      await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
+      await page.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).check();
+      await page.getByRole('checkbox', { name: /ext\.decision\.manage.*cv_ctsv/ }).check();
+      await page.getByRole('button', { name: 'Lưu ma trận (2)', exact: true }).click();
+      const saveModal = page.locator('dialog[open]').last();
+      await saveModal.getByLabel(/Lý do thực hiện/).fill('Kiểm tra chặn ghi đè đồng thời trên phân hệ mở rộng');
+      await saveModal.getByRole('button', { name: /Xác nhận lưu \(2 cặp\)/ }).click();
+      await waitVisible(saveModal.getByText(/Xung đột phiên bản dữ liệu \(412\)/));
+      await waitVisible(saveModal.getByText(/Mẫu quyền Chuyên viên CTSV \(EXT_DEMO\) đã thay đổi từ phiên khác/));
+      assert.equal(
+        recordedRequests.filter((r) => r.method === 'PUT' && r.pathname.includes('/phan-he/EXT_DEMO/')).length,
+        0,
+        'Concurrent external edit on EXT_DEMO MUST abort with 0 PUTs sent',
+      );
+      await saveModal.getByRole('button', { name: 'Tải lại bản mới nhất', exact: true }).click();
+      await waitVisible(page.getByText('ext.decision.manage'));
+
+      // Batch #2: partial save (DRL succeeds -> bumps rowversion rv3; EXT_DEMO hits 503 -> Hủy -> reopen modal -> lifted bumpedRoleCodes succeeds with rv3!)
+      await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
+      await page.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).uncheck();
+      await page.getByRole('checkbox', { name: /ext\.decision\.manage.*cv_ctsv/ }).check();
+      await page.getByRole('button', { name: 'Lưu ma trận (2)', exact: true }).click();
+      const saveModal2 = page.locator('dialog[open]').last();
+      await saveModal2.getByLabel(/Lý do thực hiện/).fill('Kiểm tra lưu từng phần khi gặp lỗi mạng tạm thời');
+      await saveModal2.getByRole('button', { name: /Xác nhận lưu \(2 cặp\)/ }).click();
+      await waitVisible(saveModal2.getByText(/Đã lưu thành công 1 cặp trước đó/));
+      await saveModal2.getByRole('button', { name: 'Hủy', exact: true }).click();
+
+      await waitVisible(page.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }));
+      await page.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }).click();
+      const saveModal3 = page.locator('dialog[open]').last();
+      await saveModal3.getByLabel(/Lý do thực hiện/).fill('Lưu tiếp phân hệ EXT_DEMO sau khi mở lại modal');
+      await saveModal3.getByRole('button', { name: /Xác nhận lưu \(1 cặp\)/ }).click();
+      await waitVisible(page.getByText(/Đã lưu cập nhật ma trận quyền cho 1 cặp vai trò – phân hệ/));
+
+      const extPuts = recordedRequests.filter(
+        (r) => r.method === 'PUT' && r.pathname === `${BASE_ADMIN}/vai-tro/cv_ctsv/phan-he/EXT_DEMO/quyen`,
+      );
+      assert.equal(extPuts.length, 2, 'Expected 1 transient 503 + 1 successful resumed PUT for EXT_DEMO');
+      assert.match(extPuts[1].headers['if-match'] ?? '', /_rv3_/, 'Resumed PUT #2 MUST use fresh post-bump composite ETag (rv3)');
+
+      // Tab 3 also auto-discovers EXT_DEMO tab with 0 FE edits
+      await page.getByRole('tab', { name: /3\. Tắt \/ Bật khẩn cấp/ }).click();
+      const modTabs = page.getByRole('group', { name: 'Chọn phân hệ mã quyền' });
+      await modTabs.getByRole('button', { name: /EXT_DEMO/ }).click();
+      await waitVisible(page.getByText('ext.decision.manage'));
+    },
+  );
+
+  console.log(`\nALL ${passed}/10 AUTHZ-07 browser scenarios PASSED.`);
+} finally {
+  await browser.close();
+}

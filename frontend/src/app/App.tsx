@@ -15,7 +15,7 @@ import { ApiError } from '../shared/auth/auth-client.mjs';
 import { setDefaultAuthzHooks } from '../shared/api/http';
 import { errorMessage } from '../shared/api/error-message';
 import { AuthAdminPage, LoginLayout, LoginPage } from '../features/auth';
-import { PlatformAdminPlaceholder } from '../features/foundation';
+import { AuthzAdminPage, PlatformAdminPlaceholder } from '../features/foundation';
 import { Alert } from '../shared/ui/Alert';
 import { Button } from '../shared/ui/Button';
 import { FeedbackProvider } from '../shared/ui/Feedback';
@@ -257,13 +257,20 @@ function AccountWorkspace({
     route.kind !== 'missing';
 
   const navigateClearingNotice = useCallback(
-    (href: string) => {
+    (href: string, replace = false) => {
       setHotSyncNotice('');
-      onNavigate(href);
+      onNavigate(href, replace);
     },
     [onNavigate],
   );
   const goHome = useCallback(() => onNavigate('/'), [onNavigate]);
+
+  const canManageRoles =
+    authzState.status === 'ready' &&
+    Boolean(authzState.snapshot?.platformPermissions.includes('ctsv.roles.manage'));
+  const canManageAuth =
+    Boolean(me.functions?.some((fn) => fn && fn.active === true && fn.code === 'auth.accounts.manage')) ||
+    Boolean(authzState.status === 'ready' && authzState.snapshot?.authFunctions.includes('auth.accounts.manage'));
 
   const content = (() => {
     if (route.kind === 'home') {
@@ -281,7 +288,19 @@ function AccountWorkspace({
     if (route.kind === 'auth_admin') {
       return (
         <div data-workspace="auth">
-          <AuthAdminPage key={route.view} client={client} view={route.view} />
+          <AuthAdminPage
+            key={route.view}
+            client={client}
+            view={route.view}
+            onActivateCtsv={
+              canManageRoles
+                ? (accountId) =>
+                    navigateClearingNotice(
+                      `/quan-tri/phan-quyen?tab=grants&activateAccountId=${encodeURIComponent(accountId)}`,
+                    )
+                : undefined
+            }
+          />
         </div>
       );
     }
@@ -336,6 +355,18 @@ function AccountWorkspace({
       );
     }
     if (route.kind === 'platform_admin') {
+      if (route.page === 'authz') {
+        return (
+          <div data-workspace="authz-admin">
+            <AuthzAdminPage
+              client={client}
+              canManageAuth={canManageAuth}
+              currentUrl={url}
+              onNavigate={navigateClearingNotice}
+            />
+          </div>
+        );
+      }
       return (
         <PlatformAdminPlaceholder
           page={route.page}

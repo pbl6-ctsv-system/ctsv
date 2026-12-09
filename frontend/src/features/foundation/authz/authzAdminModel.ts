@@ -1,0 +1,702 @@
+import type {
+  AuditTargetType,
+  AuthzAdminTabId,
+  GrantStatus,
+  ProfileAttachmentPayload,
+  RoleCeilingPermissionResponse,
+  RoleSummaryResponse,
+  UpdateGrantPayload,
+  UpdateIdentityPayload,
+} from './authzAdminTypes';
+
+export const MIN_REASON_LENGTH = 5;
+export const MAX_REASON_LENGTH = 500;
+const MAX_FULL_NAME_LENGTH = 512;
+const MAX_EMAIL_LENGTH = 254;
+const MAX_PAGE_SIZE = 100;
+const MAX_AUDIT_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
+
+const VALID_TABS = new Set<AuthzAdminTabId>(['grants', 'templates', 'switches', 'audit']);
+const STRONG_ETAG_PATTERN = /^"[^"\s,]+"$/;
+const SIMPLE_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const MODULE_ORDER = ['CTSV', 'DRL', 'MGHP', 'HOC_BONG', 'SHCN'] as const;
+
+const MODULE_LABELS: Record<string, string> = {
+  CTSV: 'Nền tảng CTSV',
+  DRL: 'Điểm rèn luyện (DRL)',
+  MGHP: 'Miễn giảm học phí (MGHP)',
+  HOC_BONG: 'Học bổng (HOC_BONG)',
+  SHCN: 'Sinh hoạt chủ nhiệm (SHCN)',
+};
+
+const MODULE_SHORT_LABELS: Record<string, string> = {
+  CTSV: 'Nền tảng CTSV',
+  DRL: 'Điểm rèn luyện',
+  MGHP: 'Miễn giảm học phí',
+  HOC_BONG: 'Học bổng',
+  SHCN: 'Sinh hoạt chủ nhiệm',
+};
+
+const EXACT_PLATFORM_PERMISSION_LABELS: Record<string, string> = {
+  'ctsv.roles.manage': 'Quản trị phân quyền',
+  'ctsv.sync.manage': 'Quản trị đồng bộ',
+  'ctsv.files.uploadDocument': 'Tải văn bản',
+  'ctsv.files.uploadEvidence': 'Nộp minh chứng',
+};
+
+const GENERIC_PERMISSION_SUFFIX_LABELS: Record<string, string> = {
+  'config.manage': 'Quản lý cấu hình',
+  'round.manage': 'Quản lý đợt',
+  'round.read': 'Xem tiến độ đợt',
+  'record.review': 'Xét duyệt hồ sơ',
+  'record.adjust': 'Điều chỉnh kết quả',
+  'decision.manage': 'Quản lý quyết định',
+  'round.approve': 'Duyệt và công bố',
+  'unit.read': 'Xem phạm vi đơn vị',
+  'unit.manage': 'Quản lý đơn vị',
+  'class.read': 'Xem phạm vi lớp',
+  'class.manage': 'Quản lý lớp',
+  'signing.sign': 'Ký số văn bản',
+  'signing.reconcile': 'Đối soát ký số',
+  'approval.read': 'Xem gói hồ sơ duyệt',
+  'self.read': 'Xem hồ sơ cá nhân',
+  'self.interact': 'Tác nghiệp cá nhân',
+};
+
+const SCOPE_LABELS: Record<string, string> = {
+  TOAN_TRUONG: 'Toàn trường',
+  DON_VI: 'Đơn vị / Khoa',
+  LOP: 'Lớp sinh hoạt',
+  CA_NHAN: 'Cá nhân',
+};
+
+export const GRANT_STATUS_LABELS: Record<GrantStatus, string> = {
+  ACTIVE: 'Đang hiệu lực',
+  SCHEDULED: 'Hẹn giờ tương lai',
+  ENDED: 'Đã kết thúc',
+};
+
+export const AUDIT_TARGET_LABELS: Record<AuditTargetType, string> = {
+  GRANT: 'Bản cấp quyền (GRANT)',
+  ROLE_TEMPLATE: 'Mẫu quyền vai trò (ROLE_TEMPLATE)',
+  ROLE: 'Vai trò hệ thống (ROLE)',
+  PERMISSION: 'Mã quyền (PERMISSION)',
+  IDENTITY: 'Danh tính L1A (IDENTITY)',
+};
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  GRANT_CREATE: 'Cấp quyền mới',
+  GRANT_UPDATE: 'Cập nhật thời hạn bản cấp',
+  GRANT_REVOKE: 'Thu hồi bản cấp',
+  GRANT_CANCEL: 'Hủy lịch cấp',
+  GRANT_DENY_UPDATE: 'Cập nhật mục bỏ tích (DENY)',
+  ROLE_TEMPLATE_UPDATE: 'Cập nhật mẫu quyền vai trò',
+  ROLE_STATUS_UPDATE: 'Bật / tắt vai trò khẩn cấp',
+  PERMISSION_STATUS_UPDATE: 'Bật / tắt mã quyền khẩn cấp',
+  IDENTITY_CREATE: 'Kích hoạt danh tính L1A',
+  IDENTITY_UPDATE: 'Cập nhật danh tính L1A',
+};
+
+const MODULE_ORDER_INDEX = new Map<string, number>(
+  MODULE_ORDER.map((code, idx) => [code, idx]),
+);
+
+export function sortModuleCodes(codes: Iterable<string>): string[] {
+  const unique = new Set<string>();
+  for (const raw of codes) {
+    const trimmed = raw?.trim();
+    if (trimmed) {
+      unique.add(trimmed);
+    }
+  }
+  return Array.from(unique).sort((a, b) => {
+    const idxA = MODULE_ORDER_INDEX.get(a);
+    const idxB = MODULE_ORDER_INDEX.get(b);
+    if (idxA !== undefined && idxB !== undefined) {
+      return idxA - idxB;
+    }
+    if (idxA !== undefined) {
+      return -1;
+    }
+    if (idxB !== undefined) {
+      return 1;
+    }
+    return a.localeCompare(b);
+  });
+}
+
+export function extractActiveCatalogModules(
+  permissions: readonly { moduleCode: string }[],
+): string[] {
+  return sortModuleCodes(permissions.map((p) => p.moduleCode));
+}
+
+export function filterRoleModuleOptions(
+  supportedModuleCodes: readonly string[],
+  activeCatalogModules?: readonly string[],
+): string[] {
+  const sortedSupported = sortModuleCodes(supportedModuleCodes);
+  if (!activeCatalogModules || activeCatalogModules.length === 0) {
+    return sortedSupported;
+  }
+  const activeSet = new Set(activeCatalogModules);
+  const filtered = sortedSupported.filter((code) => activeSet.has(code));
+  return filtered.length > 0 ? filtered : sortedSupported;
+}
+
+export function moduleLabel(code: string): string {
+  return MODULE_LABELS[code] ?? code;
+}
+
+export function moduleShortLabel(code: string): string {
+  return MODULE_SHORT_LABELS[code] ?? code;
+}
+
+export function permissionDisplayLabel(code: string): string {
+  if (EXACT_PLATFORM_PERMISSION_LABELS[code]) {
+    return EXACT_PLATFORM_PERMISSION_LABELS[code];
+  }
+  const dotIdx = code.indexOf('.');
+  if (dotIdx > 0 && dotIdx < code.length - 1) {
+    const suffix = code.slice(dotIdx + 1);
+    if (GENERIC_PERMISSION_SUFFIX_LABELS[suffix]) {
+      return GENERIC_PERMISSION_SUFFIX_LABELS[suffix];
+    }
+  }
+  return code;
+}
+
+export function scopeLabel(scope: string): string {
+  return SCOPE_LABELS[scope] ?? scope;
+}
+
+export function auditTargetLabel(targetType: string): string {
+  return AUDIT_TARGET_LABELS[targetType as AuditTargetType] ?? targetType;
+}
+
+export function auditActionLabel(action: string): string {
+  return AUDIT_ACTION_LABELS[action] ?? action;
+}
+
+export function buildQueryString(
+  params: Record<string, string | number | boolean | null | undefined>,
+): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null) {
+      continue;
+    }
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (!trimmed) {
+        continue;
+      }
+      search.set(key, trimmed);
+    } else {
+      search.set(key, String(value));
+    }
+  }
+  const encoded = search.toString();
+  return encoded ? `?${encoded}` : '';
+}
+
+export function validateReason(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length < MIN_REASON_LENGTH) {
+    return `Lý do phải từ ${MIN_REASON_LENGTH} đến ${MAX_REASON_LENGTH} ký tự (hiện có ${trimmed.length}).`;
+  }
+  if (trimmed.length > MAX_REASON_LENGTH) {
+    return `Lý do không được vượt quá ${MAX_REASON_LENGTH} ký tự (hiện có ${trimmed.length}).`;
+  }
+  return '';
+}
+
+export function createIdempotencyKey(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID().toLowerCase();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export function isStrongEtag(etag: string | null | undefined): etag is string {
+  return typeof etag === 'string' && STRONG_ETAG_PATTERN.test(etag.trim());
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+export function toLocalDateTimeInput(isoString: string): string {
+  const date = new Date(isoString);
+  if (!Number.isFinite(date.getTime())) {
+    return '';
+  }
+  return (
+    `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}` +
+    `T${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+  );
+}
+
+export function toUtcIso(localDateTime: string): string {
+  const date = new Date(localDateTime);
+  if (!Number.isFinite(date.getTime())) {
+    return '';
+  }
+  return date.toISOString();
+}
+
+export function formatViDateTime(isoString: string | null | undefined): string {
+  if (!isoString) {
+    return 'Không giới hạn';
+  }
+  const date = new Date(isoString);
+  if (!Number.isFinite(date.getTime())) {
+    return isoString;
+  }
+  return date.toLocaleString('vi-VN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function validateGrantWindow(input: {
+  effectiveFromLocal: string;
+  effectiveToLocal: string;
+  unlimited: boolean;
+  nowMs?: number;
+}): { effectiveFrom?: string; effectiveTo?: string } {
+  const errors: { effectiveFrom?: string; effectiveTo?: string } = {};
+  const fromMs = input.effectiveFromLocal ? Date.parse(input.effectiveFromLocal) : Number.NaN;
+  if (!Number.isFinite(fromMs)) {
+    errors.effectiveFrom = 'Vui lòng chọn thời điểm bắt đầu hiệu lực hợp lệ.';
+    return errors;
+  }
+  if (input.unlimited) {
+    return errors;
+  }
+  const toMs = input.effectiveToLocal ? Date.parse(input.effectiveToLocal) : Number.NaN;
+  if (!Number.isFinite(toMs)) {
+    errors.effectiveTo = 'Vui lòng chọn thời điểm kết thúc hiệu lực hoặc bật "Không giới hạn thời gian".';
+    return errors;
+  }
+  if (toMs <= fromMs) {
+    errors.effectiveTo = 'Thời điểm kết thúc phải lớn hơn thời điểm bắt đầu.';
+    return errors;
+  }
+  const now = input.nowMs ?? Date.now();
+  if (toMs <= now) {
+    errors.effectiveTo = 'Thời điểm kết thúc phải lớn hơn thời điểm hiện tại.';
+  }
+  return errors;
+}
+
+export function buildUpdateGrantPayload(input: {
+  grant: {
+    effectiveFrom: string;
+    effectiveTo: string | null;
+    grantStatus: GrantStatus;
+  };
+  nextFromLocal: string;
+  nextToLocal: string;
+  unlimited: boolean;
+  reason: string;
+}): UpdateGrantPayload | null {
+  const payload: UpdateGrantPayload = {
+    reason: input.reason.trim(),
+  };
+  let changed = false;
+
+  if (input.grant.grantStatus === 'SCHEDULED') {
+    const initialFromLocal = toLocalDateTimeInput(input.grant.effectiveFrom);
+    if (input.nextFromLocal && input.nextFromLocal !== initialFromLocal) {
+      const utcFrom = toUtcIso(input.nextFromLocal);
+      if (utcFrom) {
+        payload.effectiveFrom = utcFrom;
+        changed = true;
+      }
+    }
+  }
+
+  if (input.unlimited) {
+    if (input.grant.effectiveTo !== null) {
+      payload.clearEffectiveTo = true;
+      changed = true;
+    }
+  } else {
+    const initialToLocal = input.grant.effectiveTo ? toLocalDateTimeInput(input.grant.effectiveTo) : '';
+    if (input.nextToLocal && input.nextToLocal !== initialToLocal) {
+      const utcTo = toUtcIso(input.nextToLocal);
+      if (utcTo) {
+        payload.effectiveTo = utcTo;
+        changed = true;
+      }
+    }
+  }
+
+  return changed ? payload : null;
+}
+
+export function buildCreateGrantDeniedCodes(
+  ceilingPermissions: readonly Pick<RoleCeilingPermissionResponse, 'permissionCode' | 'granted' | 'locked'>[],
+  uncheckedCodes: readonly string[],
+): string[] {
+  const uncheckedSet = new Set(uncheckedCodes);
+  const denied: string[] = [];
+  for (const perm of ceilingPermissions) {
+    if (perm.granted && !perm.locked && uncheckedSet.has(perm.permissionCode)) {
+      denied.push(perm.permissionCode);
+    }
+  }
+  return denied;
+}
+
+export function validateIdentityFields(input: {
+  fullName: string;
+  email: string;
+}): { fullName?: string; email?: string } {
+  const errors: { fullName?: string; email?: string } = {};
+  const trimmedName = input.fullName.trim();
+  if (!trimmedName) {
+    errors.fullName = 'Vui lòng nhập họ và tên.';
+  } else if (trimmedName.length > MAX_FULL_NAME_LENGTH) {
+    errors.fullName = `Họ và tên không vượt quá ${MAX_FULL_NAME_LENGTH} ký tự.`;
+  }
+
+  const trimmedEmail = input.email.trim();
+  if (!trimmedEmail) {
+    errors.email = 'Vui lòng nhập địa chỉ email.';
+  } else if (trimmedEmail.length > MAX_EMAIL_LENGTH || !SIMPLE_EMAIL_PATTERN.test(trimmedEmail)) {
+    errors.email = 'Địa chỉ email không đúng định dạng chuẩn.';
+  }
+  return errors;
+}
+
+export function displayIdentityName(
+  fullName: string | null | undefined,
+  email: string | null | undefined,
+  userId: string,
+): string {
+  const name = fullName?.trim();
+  if (name) {
+    return name;
+  }
+  const mail = email?.trim();
+  return mail || `Người dùng #${userId}`;
+}
+
+export function buildUpdateIdentityPayload(input: {
+  detail: {
+    fullName: string | null;
+    email: string | null;
+    active: boolean;
+    staffId: string | null;
+    studentId: string | null;
+  };
+  fullName: string;
+  email: string;
+  active: boolean;
+  attachStaffId: string;
+  attachStudentId: string;
+  reason: string;
+}): UpdateIdentityPayload | null {
+  const payload: UpdateIdentityPayload = {
+    reason: input.reason.trim(),
+  };
+  let changed = false;
+
+  const trimmedName = input.fullName.trim();
+  if (trimmedName && trimmedName !== (input.detail.fullName ?? '')) {
+    payload.fullName = trimmedName;
+    changed = true;
+  }
+
+  const trimmedEmail = input.email.trim();
+  if (trimmedEmail && trimmedEmail !== (input.detail.email ?? '')) {
+    payload.email = trimmedEmail;
+    changed = true;
+  }
+
+  if (input.active !== input.detail.active) {
+    payload.active = input.active;
+    changed = true;
+  }
+
+  const profilesToAttach: ProfileAttachmentPayload[] = [];
+  if (input.detail.staffId === null && input.attachStaffId.trim()) {
+    profilesToAttach.push({ profileType: 'staff', profileId: input.attachStaffId.trim() });
+  }
+  if (input.detail.studentId === null && input.attachStudentId.trim()) {
+    profilesToAttach.push({ profileType: 'student', profileId: input.attachStudentId.trim() });
+  }
+  if (profilesToAttach.length > 0) {
+    payload.profiles = profilesToAttach;
+    changed = true;
+  }
+
+  return changed ? payload : null;
+}
+
+export function validateAuditWindow(input: {
+  fromLocal: string;
+  toLocal: string;
+  size: number;
+}): { range?: string; size?: string } {
+  const errors: { range?: string; size?: string } = {};
+  if (!Number.isInteger(input.size) || input.size < 1 || input.size > MAX_PAGE_SIZE) {
+    errors.size = `Số dòng mỗi trang phải từ 1 đến ${MAX_PAGE_SIZE}.`;
+  }
+  if (!input.fromLocal && !input.toLocal) {
+    return errors;
+  }
+  const fromMs = input.fromLocal ? Date.parse(input.fromLocal) : Number.NaN;
+  const toMs = input.toLocal ? Date.parse(input.toLocal) : Number.NaN;
+  if (input.fromLocal && !Number.isFinite(fromMs)) {
+    errors.range = 'Thời điểm bắt đầu lọc nhật ký không hợp lệ.';
+    return errors;
+  }
+  if (input.toLocal && !Number.isFinite(toMs)) {
+    errors.range = 'Thời điểm kết thúc lọc nhật ký không hợp lệ.';
+    return errors;
+  }
+  if (Number.isFinite(fromMs) && Number.isFinite(toMs)) {
+    if (fromMs > toMs) {
+      errors.range = 'Thời điểm bắt đầu phải nhỏ hơn hoặc bằng thời điểm kết thúc.';
+    } else if (toMs - fromMs > MAX_AUDIT_WINDOW_MS) {
+      errors.range = 'Khoảng thời gian tra cứu nhật ký không được vượt quá 90 ngày mỗi lượt.';
+    }
+  }
+  return errors;
+}
+
+export function parseAuditSnapshot(
+  raw: string | null | undefined,
+): { kind: 'empty' | 'json' | 'raw'; text: string } {
+  if (!raw || !raw.trim()) {
+    return { kind: 'empty', text: '' };
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return { kind: 'json', text: JSON.stringify(parsed, null, 2) };
+  } catch {
+    return { kind: 'raw', text: raw };
+  }
+}
+
+export function parseAuthzAdminUrl(url: string): {
+  tab: AuthzAdminTabId;
+  activateAccountId: string;
+} {
+  try {
+    const parsed = new URL(url, 'https://ctsv.local');
+    const activateAccountId = (parsed.searchParams.get('activateAccountId') ?? '').trim();
+    const rawTab = (parsed.searchParams.get('tab') ?? '').trim() as AuthzAdminTabId;
+    if (activateAccountId) {
+      return { tab: 'grants', activateAccountId };
+    }
+    return {
+      tab: VALID_TABS.has(rawTab) ? rawTab : 'grants',
+      activateAccountId: '',
+    };
+  } catch {
+    return { tab: 'grants', activateAccountId: '' };
+  }
+}
+
+export function extractConflictDetail(error: unknown): string {
+  if (!error || typeof error !== 'object') {
+    return '';
+  }
+  const status = (error as { status?: unknown }).status;
+  const code = (error as { code?: unknown }).code;
+  const detail = (error as { detail?: unknown }).detail;
+  if (status === 409 && code === 'BUSINESS_STATE_CONFLICT' && typeof detail === 'string') {
+    return detail.trim();
+  }
+  return '';
+}
+
+export function extractFieldErrorMap(error: unknown): Record<string, string> {
+  if (!error || typeof error !== 'object') {
+    return {};
+  }
+  const list = (error as { fieldErrors?: unknown }).fieldErrors;
+  if (!Array.isArray(list)) {
+    return {};
+  }
+  const map: Record<string, string> = {};
+  for (const item of list) {
+    if (!item || typeof item !== 'object') {
+      continue;
+    }
+    const field = typeof (item as { field?: unknown }).field === 'string'
+      ? (item as { field: string }).field.trim()
+      : '';
+    const message = typeof (item as { message?: unknown }).message === 'string'
+      ? (item as { message: string }).message.trim()
+      : '';
+    if (field && message && !map[field]) {
+      map[field] = message;
+    }
+  }
+  return map;
+}
+
+export interface MatrixPairSnapshot {
+  roleCode: string;
+  moduleCode: string;
+  etag: string;
+  permissions: RoleCeilingPermissionResponse[];
+}
+
+export interface MatrixDirtyPair {
+  key: string;
+  role: RoleSummaryResponse;
+  moduleCode: string;
+  etag: string;
+  baselinePermissions: RoleCeilingPermissionResponse[];
+  nextAllowed: string[];
+  added: string[];
+  removed: string[];
+}
+
+export function matrixPairKey(roleCode: string, moduleCode: string): string {
+  return `${roleCode}:${moduleCode}`;
+}
+
+export function samePermissionSnapshot(
+  a: readonly RoleCeilingPermissionResponse[],
+  b: readonly RoleCeilingPermissionResponse[],
+): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  const byCode = new Map<string, RoleCeilingPermissionResponse>();
+  for (const item of a) {
+    byCode.set(item.permissionCode, item);
+  }
+  if (byCode.size !== a.length) {
+    return false;
+  }
+  for (const other of b) {
+    const base = byCode.get(other.permissionCode);
+    if (
+      !base ||
+      base.granted !== other.granted ||
+      base.locked !== other.locked ||
+      base.permissionActive !== other.permissionActive ||
+      base.readOnly !== other.readOnly ||
+      base.requiredScope !== other.requiredScope
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function computeMatrixDirtyPairs(
+  roles: readonly RoleSummaryResponse[],
+  pairs: Readonly<Record<string, MatrixPairSnapshot>>,
+  drafts: Readonly<Record<string, readonly string[]>>,
+  moduleOrder: readonly string[] = MODULE_ORDER,
+): MatrixDirtyPair[] {
+  const result: MatrixDirtyPair[] = [];
+  for (const role of roles) {
+    const modules: string[] = [...moduleOrder];
+    for (const supported of role.supportedModuleCodes) {
+      if (!modules.includes(supported)) {
+        modules.push(supported);
+      }
+    }
+    for (const moduleCode of modules) {
+      const key = matrixPairKey(role.roleCode, moduleCode);
+      const snap = pairs[key];
+      const draft = drafts[key];
+      if (!snap || !draft) {
+        continue;
+      }
+      const ceilingCodes = new Set(snap.permissions.map((p) => p.permissionCode));
+      const baseSet = new Set(
+        snap.permissions.filter((p) => p.granted || p.locked).map((p) => p.permissionCode),
+      );
+      const nextSet = new Set<string>();
+      for (const code of draft) {
+        if (ceilingCodes.has(code)) {
+          nextSet.add(code);
+        }
+      }
+      for (const perm of snap.permissions) {
+        if (perm.locked) {
+          nextSet.add(perm.permissionCode);
+        }
+      }
+
+      const added = snap.permissions
+        .filter((p) => nextSet.has(p.permissionCode) && !baseSet.has(p.permissionCode))
+        .map((p) => p.permissionCode);
+      const removed = snap.permissions
+        .filter((p) => !nextSet.has(p.permissionCode) && baseSet.has(p.permissionCode))
+        .map((p) => p.permissionCode);
+      if (added.length === 0 && removed.length === 0) {
+        continue;
+      }
+      result.push({
+        key,
+        role,
+        moduleCode,
+        etag: snap.etag,
+        baselinePermissions: snap.permissions,
+        nextAllowed: Array.from(nextSet).sort(),
+        added,
+        removed,
+      });
+    }
+  }
+  return result;
+}
+
+type AuditActionTone = 'create' | 'update' | 'danger';
+
+export function auditActionTone(
+  action: string,
+  afterSnapshot?: string | null,
+): AuditActionTone {
+  if (action === 'GRANT_CREATE' || action === 'IDENTITY_CREATE') {
+    return 'create';
+  }
+  if (action === 'GRANT_REVOKE' || action === 'GRANT_CANCEL') {
+    return 'danger';
+  }
+  if (action === 'ROLE_STATUS_UPDATE' || action === 'PERMISSION_STATUS_UPDATE') {
+    if (afterSnapshot) {
+      try {
+        const parsed = JSON.parse(afterSnapshot) as { active?: unknown };
+        if (parsed && typeof parsed === 'object') {
+          if (parsed.active === false) {
+            return 'danger';
+          }
+          if (parsed.active === true) {
+            return 'create';
+          }
+        }
+      } catch {
+        return 'update';
+      }
+    }
+  }
+  return 'update';
+}

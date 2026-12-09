@@ -1,0 +1,691 @@
+.tabList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 10px;
+}
+
+:global([data-workspace='authz-admin']) button.tabBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #1f4463;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+:global([data-workspace='authz-admin']) button.tabBtn:hover {
+  background: #edf5fc;
+}
+
+:global([data-workspace='authz-admin']) button.tabBtnActive {
+  background: var(--color-primary);
+  color: #ffffff;
+  border-color: var(--color-primary);
+}
+
+:global([data-workspace='authz-admin']) button.tabBtnActive:hover {
+  background: #005893;
+  color: #ffffff;
+}
+
+.tabPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.actionGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.filterGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.filterField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+:global([data-workspace='authz-admin']) .filterField label,
+.fieldLabel {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1f4463;
+}
+
+:global([data-workspace='authz-admin']) .filterField input,
+:global([data-workspace='authz-admin']) .filterField select,
+:global([data-workspace='authz-admin']) .filterField textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  font-size: 13.5px;
+}
+
+.tableScroll {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+:global([data-workspace='authz-admin']) table.dataTable {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  min-width: 640px;
+}
+
+:global([data-workspace='authz-admin']) .dataTable th {
+  text-align: left;
+  padding: 11px 12px;
+  background: #f3f7fb;
+  color: #0d3556;
+  font-weight: 700;
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+:global([data-workspace='authz-admin']) .dataTable td {
+  padding: 11px 12px;
+  border-bottom: 1px solid #e8eff6;
+  vertical-align: top;
+  color: #102a43;
+}
+
+:global([data-workspace='authz-admin']) .dataTable tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.dataTable tbody tr:hover {
+  background: #f8fbfe;
+}
+
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cellPrimary {
+  font-weight: 600;
+  color: #0d3556;
+}
+
+.cellSub {
+  font-size: 12px;
+  color: #486581;
+  word-break: break-word;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  word-break: break-word;
+}
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.bannerBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bannerTitle {
+  font-weight: 700;
+}
+
+.bannerInfo {
+  background: #eef6fc;
+  border-color: #b8d8ee;
+  color: #0d3556;
+}
+
+.bannerSuccess {
+  background: #e6f6ed;
+  border-color: #a3d9b8;
+  color: #0e4f2b;
+}
+
+.bannerWarning {
+  background: #fef6e4;
+  border-color: #e5c78b;
+  color: #6b3d00;
+}
+
+.bannerDanger {
+  background: #fdebec;
+  border-color: #e9bcc2;
+  color: #821d2a;
+}
+
+.stateBox {
+  padding: 24px 18px;
+  border-radius: 10px;
+  border: 1px dashed #c4d7e8;
+  background: #fafcfe;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: #334e68;
+}
+
+:global([data-workspace='authz-admin']) .stateBox h3 {
+  margin: 0;
+  font-size: 15.5px;
+  color: #0d3556;
+}
+
+.stateBox p {
+  margin: 0;
+  font-size: 13.5px;
+  max-width: 56ch;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
+  font-size: 13px;
+  color: #334e68;
+}
+
+.pillRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.badgeInline {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  width: fit-content;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.badgeActive {
+  background: #e6f4fb;
+  color: #064e82;
+  border: 1px solid #b8d8ee;
+}
+
+.badgeScheduled {
+  background: #fef3c7;
+  color: #7c4700;
+  border: 1px solid #e5c78b;
+}
+
+.badgeEnded {
+  background: #eef2f6;
+  color: #334e68;
+  border: 1px solid #cbd5e1;
+}
+
+.badgeDanger {
+  background: #fde2e5;
+  color: #821d2a;
+  border: 1px solid #e9bcc2;
+}
+
+.badgeProtected {
+  background: #ede9fe;
+  color: #4c1d95;
+  border: 1px solid #c4b5fd;
+}
+
+.badgeCreate {
+  background: #e6f6ed;
+  color: #0b532c;
+  border: 1px solid #9bd4b2;
+}
+
+.badgeUpdate {
+  background: #e6f4fb;
+  color: #064e82;
+  border: 1px solid #b8d8ee;
+}
+
+/* Tab 1 quick status pills */
+.pillBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid #dbe6f0;
+  border-radius: 9px;
+  background: #f8fbfe;
+}
+
+:global([data-workspace='authz-admin']) button.pillBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #334e68;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+:global([data-workspace='authz-admin']) button.pillBtn:hover {
+  background: #e9f3fc;
+  color: #0d3556;
+}
+
+:global([data-workspace='authz-admin']) button.pillBtnActive {
+  background: #ffffff;
+  border-color: #4d81ae;
+  color: #064e82;
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(13, 53, 86, 0.1);
+}
+
+.pillDot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex: none;
+}
+
+.pillDotActive {
+  background: #0e7c66;
+}
+
+.pillDotScheduled {
+  background: #b4690e;
+}
+
+.pillDotEnded {
+  background: #627d98;
+}
+
+/* Native <dialog> modal */
+:global([data-workspace='authz-admin']) dialog.dialog {
+  width: min(760px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: #102a43;
+  box-shadow: 0 20px 48px rgba(13, 53, 86, 0.24);
+  overflow: hidden;
+}
+
+:global([data-workspace='authz-admin']) dialog.dialogLarge {
+  width: min(940px, calc(100vw - 24px));
+}
+
+:global([data-workspace='authz-admin']) dialog.dialog::backdrop {
+  background: rgba(13, 53, 86, 0.45);
+}
+
+.dialogFrame {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+}
+
+.dialogHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #e8eff6;
+  background: #f8fbfe;
+}
+
+:global([data-workspace='authz-admin']) .dialogHeader h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  color: #0d3556;
+}
+
+.dialogClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #334e68;
+  border: 1px solid transparent;
+  flex-shrink: 0;
+}
+
+.dialogClose:hover:not(:disabled) {
+  background: #e6f0f8;
+  color: #0d3556;
+}
+
+.dialogBody {
+  padding: 18px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dialogFooter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid #e8eff6;
+  background: #f8fbfe;
+}
+
+.formStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.fieldError {
+  color: #8d2431;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.fieldHint {
+  color: #486581;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+:global([data-workspace='authz-admin']) label.inlineCheck {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #102a43;
+  cursor: pointer;
+}
+
+.inlineCheck input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+/* Permission checkbox list */
+.permList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.permRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #dbe6f0;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.permRowMuted {
+  background: #f8fafc;
+}
+
+.permCheckLabel {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+}
+
+.permCheckLabel input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+}
+
+/* Breakdown grid in Grant detail */
+.breakdownGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.subCard {
+  border: 1px solid #dbe6f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.subCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:global([data-workspace='authz-admin']) .subCardHeader h3,
+:global([data-workspace='authz-admin']) .subCardHeader h4 {
+  margin: 0;
+  font-size: 14px;
+  color: #0d3556;
+}
+
+.codeList {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+}
+
+.dangerZone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #e9bcc2;
+  border-radius: 10px;
+  background: #fef5f6;
+}
+
+.dangerZone p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #6b2029;
+}
+
+/* UserPicker */
+.pickerBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #fafcfe;
+}
+
+.pickerSelected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #e6f4fb;
+  border: 1px solid #b8d8ee;
+}
+
+.pickerList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.pickerOption {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #102a43;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.pickerOption:hover {
+  background: #eef6fc;
+  border-color: var(--color-primary);
+}
+
+/* Audit snapshot diff */
+.diffGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.codeBlock {
+  margin: 0;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #dbe6f0;
+  background: #f8fafc;
+  color: #102a43;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  max-height: 360px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+:global([data-workspace='authz-admin']) button.compactBtn {
+  padding: 6px 11px;
+  font-size: 12.5px;
+}
+
+.pendingItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #dbe6f0;
+  border-radius: 9px;
+  background: #ffffff;
+}
+
+@media (max-width: 600px) {
+  :global([data-workspace='authz-admin']) dialog.dialog {
+    width: calc(100vw - 12px);
+    max-height: calc(100vh - 16px);
+  }
+
+  .dialogHeader,
+  .dialogBody,
+  .dialogFooter {
+    padding: 12px 14px;
+  }
+}

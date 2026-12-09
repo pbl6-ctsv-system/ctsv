@@ -1,0 +1,654 @@
+/* Tab 2: 2D Role x Module/Permission Matrix (exact (0,2,1) selectors over WorkspaceSkin.css) */
+.matrixCard {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.matrixHead {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--color-border);
+  background: #ffffff;
+}
+
+.matrixToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+:global([data-workspace='authz-admin']) input.matrixSearchInput {
+  flex: 1 1 200px;
+  min-width: 160px;
+  max-width: 280px;
+  min-height: 36px;
+  height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: #0d3556;
+  box-sizing: border-box;
+}
+
+.matrixFilterGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+:global([data-workspace='authz-admin']) select.matrixSelect {
+  min-height: 36px;
+  height: 36px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0d3556;
+  background: #ffffff;
+}
+
+.matrixToolbarEnd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.matrixScroll {
+  width: 100%;
+  max-width: 100%;
+  max-height: 68vh;
+  min-height: 260px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.matrixScroll:focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: -3px;
+}
+
+:global([data-workspace='authz-admin']) table.matrixTable {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 12.5px;
+}
+
+.matrixTable thead {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(13, 53, 86, 0.08);
+}
+
+.matrixStickyCol {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 206px;
+  max-width: 244px;
+  border-right: 1px solid #c9dceb;
+  background: #ffffff;
+}
+
+:global([data-workspace='authz-admin']) th.matrixCorner {
+  z-index: 5;
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: middle;
+  background: #f3f8fc;
+  color: #0d3556;
+  border-bottom: 1px solid #c9dceb;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.matrixCorner strong {
+  display: block;
+  font-size: 13px;
+  color: #0d3556;
+}
+
+.matrixCorner span {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #486581;
+  margin-top: 2px;
+}
+
+:global([data-workspace='authz-admin']) th.matrixSuperDirect {
+  padding: 5px 6px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  background: #edf5fc;
+  color: #0b4b7e;
+  border-top: 3px solid var(--color-primary);
+  border-bottom: 1px solid var(--color-border);
+  border-left: 1px solid #dfeaf4;
+}
+
+:global([data-workspace='authz-admin']) th.matrixSuperAssigned {
+  padding: 5px 6px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  background: #e6f6f3;
+  color: #065854;
+  border-top: 3px solid #0e7c66;
+  border-bottom: 1px solid var(--color-border);
+  border-left: 1px solid #dfeaf4;
+}
+
+:global([data-workspace='authz-admin']) th.matrixRoleTh {
+  min-width: 82px;
+  padding: 7px 4px 6px;
+  background: #f8fbfd;
+  color: #0d3556;
+  border-bottom: 1px solid #c9dceb;
+  border-left: 1px solid #eaf1f8;
+  vertical-align: middle;
+  text-align: center;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+:global([data-workspace='authz-admin']) th.matrixRoleColEditing {
+  background: #e6f2fc;
+  box-shadow: inset 0 -2px 0 var(--color-primary);
+}
+
+:global([data-workspace='authz-admin']) th.matrixRoleColOff {
+  background: #fff5f6;
+}
+
+.matrixRoleHeadInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.matrixRoleName {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #0d3556;
+  white-space: normal;
+}
+
+.matrixProtectedBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #4c1d95;
+  border: 1px solid #c4b5fd;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.matrixRoleStat {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 16px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #486581;
+  font-variant-numeric: tabular-nums;
+}
+
+.matrixRoleDelta {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #7c4700;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+:global([data-workspace='authz-admin']) button.matrixEditBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid #cbd9e6;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #334e68;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+:global([data-workspace='authz-admin']) button.matrixEditBtn:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: #edf5fc;
+  color: #064e82;
+}
+
+:global([data-workspace='authz-admin']) button.matrixEditBtnActive {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: #ffffff;
+}
+
+:global([data-workspace='authz-admin']) button.matrixEditBtnActive:hover:not(:disabled) {
+  background: #005893;
+  color: #ffffff;
+}
+
+:global([data-workspace='authz-admin']) th.matrixGroupTh {
+  padding: 0;
+  background: #f2f7fc;
+  border-bottom: 1px solid #d5e3f0;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+:global([data-workspace='authz-admin']) button.matrixGroupBtn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #0d3556;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+:global([data-workspace='authz-admin']) button.matrixGroupBtn:hover:not(:disabled) {
+  background: #e6f1fb;
+}
+
+.matrixGroupCount {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #dfecf8;
+  color: #0d3556;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.matrixGroupHint {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #eef2f6;
+  color: #334e68;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.matrixGroupDirty {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #7c4700;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+:global([data-workspace='authz-admin']) td.matrixGroupCell {
+  padding: 6px 4px;
+  text-align: center;
+  background: #f2f7fc;
+  border-bottom: 1px solid #d5e3f0;
+  border-left: 1px solid #e1ecf6;
+}
+
+.matrixRatio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 6px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+:global([data-workspace='authz-admin']) button.matrixRatioBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 7px;
+  border: 1px solid #9ec5e6;
+  border-radius: 5px;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+:global([data-workspace='authz-admin']) button.matrixRatioBtn:hover {
+  background: #d9ecfb;
+}
+
+.matrixRatioFull {
+  color: #0d3556;
+}
+
+.matrixRatioPartial {
+  color: #7c4700;
+}
+
+.matrixRatioEmpty {
+  color: #486581;
+}
+
+.matrixRatioDirty {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+:global([data-workspace='authz-admin']) th.matrixPermCell {
+  padding: 8px 12px 8px 16px;
+  vertical-align: middle;
+  text-align: left;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  background: #ffffff;
+  border-bottom: 1px solid #ebf1f7;
+}
+
+:global([data-workspace='authz-admin']) .matrixPermRow:hover td,
+:global([data-workspace='authz-admin']) .matrixPermRow:hover th.matrixPermCell {
+  background: #f5fafe;
+}
+
+.matrixPermTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.matrixPermTitle strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0d3556;
+  line-height: 1.35;
+}
+
+.matrixPermCode {
+  display: block;
+  margin-top: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: #486581;
+  word-break: break-word;
+}
+
+.matrixTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.matrixTagRead {
+  background: #edf3f8;
+  color: #334e68;
+}
+
+.matrixTagDanger {
+  background: #fde2e5;
+  color: #821d2a;
+}
+
+:global([data-workspace='authz-admin']) td.matrixCell {
+  padding: 5px 4px;
+  text-align: center;
+  vertical-align: middle;
+  border-bottom: 1px solid #ebf1f7;
+  border-left: 1px solid #f0f5fa;
+}
+
+:global([data-workspace='authz-admin']) td.matrixCellEditing {
+  background: #f0f7fe;
+}
+
+:global([data-workspace='authz-admin']) td.matrixCellMuted {
+  background: #f8fafc;
+}
+
+/* WCAG 2.2 AA: #486581 >= 5.63:1 on #ffffff / #f2f7fc / #f0f7fe */
+.matrixNa {
+  color: #486581;
+  font-size: 13px;
+  font-weight: 600;
+  user-select: none;
+}
+
+:global([data-workspace='authz-admin']) label.matrixToggle {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  cursor: default;
+  vertical-align: middle;
+}
+
+:global([data-workspace='authz-admin']) label.matrixToggleEditing {
+  cursor: pointer;
+}
+
+:global([data-workspace='authz-admin']) label.matrixToggleLocked {
+  cursor: not-allowed;
+}
+
+.matrixToggle > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.matrixTile {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 5px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: transparent;
+}
+
+/* WCAG 2.2 AA 1.4.11 Non-Text Contrast: #627d98 >= 4.09:1 on #ffffff / #f8fafc */
+.matrixToggle:not(.matrixToggleEditing):not(.matrixToggleChecked):not(.matrixToggleLocked) .matrixTile::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  border: 1.5px solid #627d98;
+}
+
+.matrixToggleChecked .matrixTile {
+  color: #0d3556;
+}
+
+.matrixToggleLocked .matrixTile {
+  color: #486581;
+}
+
+.matrixToggleEditing .matrixTile {
+  border-color: #627d98;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(13, 53, 86, 0.08);
+}
+
+.matrixToggleEditing.matrixToggleChecked .matrixTile {
+  border-color: #0d3556;
+  color: #0d3556;
+}
+
+.matrixToggleEditing:hover .matrixTile {
+  border-color: var(--color-primary);
+  background: #edf5fc;
+}
+
+.matrixToggle > input:focus-visible + .matrixTile {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.matrixToggleAdded .matrixTile {
+  border-color: #07635f;
+  background: #e6f6f3;
+  color: #07635f;
+}
+
+.matrixToggleRemoved .matrixTile {
+  border-color: #8a4b00;
+  border-style: dashed;
+  background: #fff9eb;
+}
+
+.matrixToggleInactive .matrixTile {
+  color: #821d2a;
+}
+
+.matrixDelta {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffffff;
+  pointer-events: none;
+}
+
+.matrixDeltaAdd {
+  background: #07635f;
+}
+
+.matrixDeltaRem {
+  background: #8a4b00;
+}
+
+:global([data-workspace='authz-admin']) td.matrixModuleNoteCell {
+  padding: 12px 16px;
+  background: #fafcfe;
+  border-bottom: 1px solid #e2ecf5;
+  color: #334e68;
+  font-size: 13px;
+}
+
+.matrixFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--color-border);
+  background: #f8fbfd;
+}
+
+.matrixFooterDirty {
+  background: #edf5fc;
+  border-top-color: #9ec2e2;
+}
+
+.matrixFooterInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.matrixDiffList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.matrixDiffList li {
+  padding: 10px 12px;
+  border: 1px solid #dbe6f0;
+  border-radius: 8px;
+  background: #fafcfe;
+  font-size: 13px;
+}
+
+.matrixDiffTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+@media (max-width: 680px) {
+  .matrixStickyCol {
+    min-width: 176px;
+    max-width: 210px;
+  }
+}
+
+@media (max-width: 480px) {
+  .matrixStickyCol {
+    position: static;
+  }
+}

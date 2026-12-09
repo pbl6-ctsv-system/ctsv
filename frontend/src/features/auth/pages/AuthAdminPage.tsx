@@ -13,7 +13,7 @@ import styles from './AuthAdminPage.module.css';
 
 type Mode='inspect'|'profiles'|'create'|'reset'|'roles'|'status';
 type Account={accountId?:string;username?:string;active?:boolean;profileLinks?:unknown[];roles?:unknown[]};
-export function AuthAdminPage({client,view}:{client:AuthClient;view?:string}){
+export function AuthAdminPage({client,view,onActivateCtsv}:{client:AuthClient;view?:string;onActivateCtsv?:(accountId:string)=>void}){
  const api=useRecordApi(client);
  const [id,setId]=useState(''),[loadedId,setLoadedId]=useState(''),[role,setRole]=useState('');
  const [edit,setEdit]=useState(''),[mode,setMode]=useState<Mode>('inspect'),[reason,setReason]=useState('');
@@ -85,7 +85,7 @@ export function AuthAdminPage({client,view}:{client:AuthClient;view?:string}){
    </div>}
    {account&&mode!=='create'&&<div className={styles.card}>
     <div className={styles.heading}><div><h2>{account.username??'Tài khoản đã chọn'}</h2><span className={styles.badge}>{account.active?'Đang hoạt động':'Đã khóa'}</span></div>
-     <Button variant="secondary" onClick={()=>void read()} disabled={api.busy}>Đọc lại tài khoản</Button></div>
+     <div className={styles.actions}>{onActivateCtsv&&account.accountId&&<Button variant="secondary" onClick={()=>onActivateCtsv(account.accountId!)} disabled={api.busy}>Kích hoạt hồ sơ CTSV (L1A)</Button>}<Button variant="secondary" onClick={()=>void read()} disabled={api.busy}>Đọc lại tài khoản</Button></div></div>
     <div className={styles.tabs} aria-label="Tác vụ tài khoản">
      {([['inspect','Thông tin tài khoản'],['profiles','Liên kết hồ sơ'],['roles','Vai trò'],['reset','Đặt mật khẩu'],['status','Khóa / mở khóa']] as const).map(([key,label])=>
       <Button key={key} variant={mode===key?'primary':'secondary'} disabled={api.busy} aria-pressed={mode===key} onClick={()=>chooseMode(key)}>{label}</Button>)}
