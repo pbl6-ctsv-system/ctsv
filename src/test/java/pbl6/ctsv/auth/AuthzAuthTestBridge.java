@@ -43,6 +43,14 @@ public final class AuthzAuthTestBridge {
             JdbcTemplate jdbc,
             PlatformTransactionManager txManager,
             Supplier<AuthAdminGuardHook> guardHookSupplier) {
+        return create(jdbc, txManager, guardHookSupplier, Set.of("DAOTAO"));
+    }
+
+    public static Handle create(
+            JdbcTemplate jdbc,
+            PlatformTransactionManager txManager,
+            Supplier<AuthAdminGuardHook> guardHookSupplier,
+            Set<String> trustedSources) {
         try {
             var gen = KeyPairGenerator.getInstance("RSA");
             gen.initialize(2048);
@@ -56,8 +64,8 @@ public final class AuthzAuthTestBridge {
                     Clock.systemUTC());
             var repo = new AuthRepository(jdbc);
             var service = new AuthService(
-                    repo, new AuthCredentials(), Clock.systemUTC(), jwt, new AuthLoginLimiter(false), txManager);
-            var admin = new AuthAdministration(service, Set.of("DAOTAO"), new ObjectMapper(), guardHookSupplier);
+                    repo, new AuthCredentials(), Clock.systemUTC(), jwt, new AuthLoginLimiter(false), trustedSources, txManager);
+            var admin = new AuthAdministration(service, trustedSources, new ObjectMapper(), guardHookSupplier);
             return new Handle(service, admin, TEST_ISSUER);
         } catch (Exception e) {
             throw new IllegalStateException(e);

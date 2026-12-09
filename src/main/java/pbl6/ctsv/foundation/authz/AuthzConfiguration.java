@@ -20,6 +20,11 @@ import org.springframework.web.filter.CorsFilter;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.auth.AuthIdentityReadPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminHttp;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminSupport;
+import pbl6.ctsv.foundation.authz.admin.AuthzCatalogAdminService;
+import pbl6.ctsv.foundation.authz.admin.AuthzGrantAdminService;
+import pbl6.ctsv.foundation.authz.admin.AuthzIdentityAdminService;
 
 /** Spring wiring for Foundation AUTHZ core (lazy RAM catalog, resolver, guards, scoped Entry Filter, 4-area CORS). */
 @Configuration(proxyBeanMethods = false)
@@ -58,6 +63,56 @@ public class AuthzConfiguration {
             JdbcTemplate jdbc, AuthIdentityReadPort authReadPort, Environment env) {
         String issuer = env.getProperty("ctsv.auth.issuer", "");
         return new AdminProtectionGuard(jdbc, authReadPort, issuer);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "ctsv.auth.enabled", havingValue = "true")
+    AuthzAdminHttp authzAdminHttp(ObjectMapper objectMapper) {
+        return new AuthzAdminHttp(objectMapper);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "ctsv.auth.enabled", havingValue = "true")
+    AuthzAdminSupport authzAdminSupport(
+            JdbcTemplate jdbc,
+            AuthIdentityReadPort authReadPort,
+            FoundationAuthzService authzService,
+            AuthzAdminHttp http,
+            PlatformTransactionManager transactionManager,
+            Environment env) {
+        String issuer = env.getProperty("ctsv.auth.issuer", "");
+        return new AuthzAdminSupport(jdbc, authReadPort, authzService, http, transactionManager, issuer);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "ctsv.auth.enabled", havingValue = "true")
+    AuthzGrantAdminService authzGrantAdminService(
+            JdbcTemplate jdbc,
+            PermissionCatalogCache catalogCache,
+            AuthzGrantReader grantReader,
+            FoundationAuthzService authzService,
+            AdminProtectionGuard adminGuard,
+            AuthzAdminSupport support) {
+        return new AuthzGrantAdminService(jdbc, catalogCache, grantReader, authzService, adminGuard, support);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "ctsv.auth.enabled", havingValue = "true")
+    AuthzCatalogAdminService authzCatalogAdminService(
+            JdbcTemplate jdbc,
+            PermissionCatalogCache catalogCache,
+            AuthzAdminSupport support) {
+        return new AuthzCatalogAdminService(jdbc, catalogCache, support);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "ctsv.auth.enabled", havingValue = "true")
+    AuthzIdentityAdminService authzIdentityAdminService(
+            JdbcTemplate jdbc,
+            AuthIdentityReadPort authReadPort,
+            AdminProtectionGuard adminGuard,
+            AuthzAdminSupport support) {
+        return new AuthzIdentityAdminService(jdbc, authReadPort, adminGuard, support);
     }
 
     @Bean

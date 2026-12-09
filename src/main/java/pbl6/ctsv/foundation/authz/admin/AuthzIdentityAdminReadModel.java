@@ -1,0 +1,395 @@
+package pbl6.ctsv.foundation.authz.admin;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import pbl6.ctsv.auth.AuthIdentityReadPort;
+import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
+import pbl6.ctsv.foundation.authz.AuthzWebAdvice.FieldError;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.HasNextPage;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.HasNextPageResponse;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.IdentityDetailResponse;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.IdentitySummaryResponse;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.PageResponse;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UnactivatedAccountResponse;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UnboundProfileResponse;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.VerifiedProfileLinkResponse;
+
+/** Package-private SQL read model, batch login-binding loader, and bounded picker queries for Group L1A (§5.4). */
+final class AuthzIdentityAdminReadModel {
+
+    static final String PROFILE_STAFF = "staff";
+    static final String PROFILE_STUDENT = "student";
+    private static final int AUTH_BATCH_SIZE = 200;
+    private static final int MAX_UNACTIVATED_SCAN_ROWS = 20_000;
+
+    record IdentityRow(
+            long userId,
+            String fullName,
+            String email,
+            boolean active,
+            long authzVersion,
+            Long staffId,
+            Long studentId) {}
+
+    private final JdbcTemplate jdbc;
+    private final AuthIdentityReadPort authReadPort;
+    private final AuthzAdminSupport support;
+    private final AuthzAdminHttp http;
+
+    AuthzIdentityAdminReadModel(
+            JdbcTemplate jdbc, AuthIdentityReadPort authReadPort, AuthzAdminSupport support) {
+        this.jdbc = jdbc;
+        this.authReadPort = authReadPort;
+        this.support = support;
+        this.http = support.http();
+    }
+
+    PageResponse<IdentitySummaryResponse> queryIdentitiesPage(
+            String keywordPattern, Boolean active, String parsedProfileType, int pageNum, int pageSize) {
+        var where = new StringBuilder(" FROM dbo.nguoi_dung u WHERE u.thoi_diem_xoa IS NULL");
+        var args = new ArrayList<Object>();
+        if (active != null) {
+            where.append(" AND u.dang_hoat_dong = ?");
+            args.add(active ? 1 : 0);
+        }
+        if (PROFILE_STAFF.equals(parsedProfileType)) {
+            where.append(" AND EXISTS (SELECT 1 FROM dbo.can_bo cb WHERE cb.nguoi_dung_id = u.id)");
+        } else if (PROFILE_STUDENT.equals(parsedProfileType)) {
+            where.append(" AND EXISTS (SELECT 1 FROM dbo.sinh_vien sv WHERE sv.nguoi_dung_id = u.id AND sv.thoi_diem_xoa IS NULL)");
+        }
+        if (keywordPattern != null) {
+            where.append("""
+                     AND (u.ho_ten LIKE ? ESCAPE '~'
+                          OR u.dia_chi_email LIKE ? ESCAPE '~'
+                          OR EXISTS (SELECT 1 FROM dbo.can_bo cb WHERE cb.nguoi_dung_id = u.id AND cb.ma_cb LIKE ? ESCAPE '~')
+                          OR EXISTS (SELECT 1 FROM dbo.sinh_vien sv WHERE sv.nguoi_dung_id = u.id AND sv.thoi_diem_xoa IS NULL AND sv.mssv LIKE ? ESCAPE '~'))
+                    """);
+            args.add(keywordPattern);
+            args.add(keywordPattern);
+            args.add(keywordPattern);
+            args.add(keywordPattern);
+        }
+
+        Long totalObj = jdbc.queryForObject("SELECT COUNT_BIG(*)" + where, Long.class, args.toArray());
+        long total = totalObj == null ? 0L : totalObj;
+        if (total == 0) {
+            return new PageResponse<>(List.of(), http.toOffsetPage(pageNum, pageSize, 0));
+        }
+
+        var pageArgs = new ArrayList<Object>(args);
+        pageArgs.add((long) pageNum * pageSize);
+        pageArgs.add(pageSize);
+
+        var rows = jdbc.query(
+                """
+                SELECT u.id, u.ho_ten, u.dia_chi_email, u.dang_hoat_dong, u.authz_version,
+                       (SELECT MIN(cb.id) FROM dbo.can_bo cb WHERE cb.nguoi_dung_id = u.id) AS staff_id,
+                       (SELECT MIN(sv.id) FROM dbo.sinh_vien sv WHERE sv.nguoi_dung_id = u.id AND sv.thoi_diem_xoa IS NULL) AS student_id
+                """ + where + " ORDER BY u.ho_ten, u.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+                (rs, n) -> mapIdentityRow(rs),
+                pageArgs.toArray());
+
+        var accountsByUserId = batchReadVerifiedAccountSubjects(rows.stream().map(IdentityRow::userId).toList());
+        var items = new ArrayList<IdentitySummaryResponse>(rows.size());
+        for (var row : rows) {
+            var accountIds = accountsByUserId.getOrDefault(row.userId(), List.of());
+            items.add(new IdentitySummaryResponse(
+                    Long.toString(row.userId()),
+                    row.fullName(),
+                    row.email(),
+                    row.active(),
+                    row.staffId() == null ? null : Long.toString(row.staffId()),
+                    row.studentId() == null ? null : Long.toString(row.studentId()),
+                    accountIds,
+                    computeIdentityEtag(row, accountIds)));
+        }
+        return new PageResponse<>(items, http.toOffsetPage(pageNum, pageSize, total));
+    }
+
+    HasNextPageResponse<UnactivatedAccountResponse> queryUnactivatedAccounts(
+            String keyword, int pageNum, int pageSize) {
+        if (pageNum > AuthzAdminHttp.MAX_UNACTIVATED_PAGE) {
+            throw AuthzException.validation(
+                    "Chỉ số trang vượt quá giới hạn cho phép.",
+                    List.of(new FieldError("page", "page không được vượt quá " + AuthzAdminHttp.MAX_UNACTIVATED_PAGE + ".", "VALIDATION_ERROR")));
+        }
+        long skipTarget = (long) pageNum * pageSize;
+        if (skipTarget >= MAX_UNACTIVATED_SCAN_ROWS) {
+            return new HasNextPageResponse<>(List.of(), new HasNextPage(pageNum, pageSize, false));
+        }
+        long skipped = 0L;
+        var pageWindow = new ArrayList<UnactivatedAccountResponse>(pageSize + 1);
+        int authOffset = 0;
+
+        while (pageWindow.size() <= pageSize && authOffset < MAX_UNACTIVATED_SCAN_ROWS) {
+            int fetchLimit = Math.min(AUTH_BATCH_SIZE, MAX_UNACTIVATED_SCAN_ROWS - authOffset);
+            var batch = authReadPort.searchAccountsForActivationInCurrentTx(keyword, authOffset, fetchLimit);
+            if (batch.isEmpty()) {
+                break;
+            }
+            authOffset += batch.size();
+            var boundSubjects = findAlreadyBoundSubjects(
+                    batch.stream().map(a -> a.accountId().toString()).toList());
+            for (var account : batch) {
+                if (boundSubjects.contains(account.accountId().toString())) {
+                    continue;
+                }
+                if (skipped < skipTarget) {
+                    skipped++;
+                    continue;
+                }
+                var links = account.verifiedProfileLinks().stream()
+                        .map(l -> new VerifiedProfileLinkResponse(l.sourceSystem(), l.profileType(), l.sourceId()))
+                        .toList();
+                pageWindow.add(new UnactivatedAccountResponse(
+                        account.accountId().toString(),
+                        account.username(),
+                        account.active(),
+                        account.ctsvAccess(),
+                        links));
+                if (pageWindow.size() > pageSize) {
+                    break;
+                }
+            }
+            if (batch.size() < fetchLimit) {
+                break;
+            }
+        }
+
+        boolean hasNext = pageWindow.size() > pageSize;
+        var items = hasNext ? List.copyOf(pageWindow.subList(0, pageSize)) : List.copyOf(pageWindow);
+        return new HasNextPageResponse<>(items, new HasNextPage(pageNum, pageSize, hasNext));
+    }
+
+    PageResponse<UnboundProfileResponse> queryUnboundProfiles(
+            UUID accountId, String validType, String keywordPattern, int pageNum, int pageSize) {
+        if (authReadPort.findAccountStateInCurrentTx(accountId, false).isEmpty()) {
+            throw AuthzAdminHttp.notFound("Không tìm thấy tài khoản Auth.");
+        }
+        var links = authReadPort.findVerifiedProfileLinksInCurrentTx(accountId).stream()
+                .filter(l -> validType.equals(l.profileType()))
+                .toList();
+        if (links.isEmpty()) {
+            return new PageResponse<>(List.of(), http.toOffsetPage(pageNum, pageSize, 0));
+        }
+
+        boolean isStudent = PROFILE_STUDENT.equals(validType);
+        String table = isStudent ? "dbo.sinh_vien" : "dbo.can_bo";
+        String codeCol = isStudent ? "mssv" : "ma_cb";
+        String extCol = isStudent ? "ma_dinh_danh_ben_ngoai" : "can_bo_ben_ngoai_id";
+
+        var where = new StringBuilder();
+        where.append(" FROM ").append(table).append(" p JOIN dbo.he_thong_ngoai h ON h.id = p.he_thong_nguon_id");
+        where.append(" WHERE p.nguoi_dung_id IS NULL");
+        where.append(" AND p.").append(extCol).append(" IS NOT NULL AND p.").append(extCol).append(" <> N''");
+        if (isStudent) {
+            where.append(" AND p.thoi_diem_xoa IS NULL");
+        }
+
+        var args = new ArrayList<Object>();
+        where.append(" AND (");
+        for (int i = 0; i < links.size(); i++) {
+            if (i > 0) {
+                where.append(" OR ");
+            }
+            where.append("(h.ma COLLATE Latin1_General_100_BIN2 = ? AND p.")
+                    .append(extCol)
+                    .append(" COLLATE Latin1_General_100_BIN2 = ?)");
+            args.add(links.get(i).sourceSystem());
+            args.add(links.get(i).sourceId());
+        }
+        where.append(")");
+
+        if (keywordPattern != null) {
+            where.append(" AND (p.").append(codeCol).append(" LIKE ? ESCAPE '~' OR p.ho_ten LIKE ? ESCAPE '~')");
+            args.add(keywordPattern);
+            args.add(keywordPattern);
+        }
+
+        Long totalObj = jdbc.queryForObject("SELECT COUNT_BIG(*)" + where, Long.class, args.toArray());
+        long total = totalObj == null ? 0L : totalObj;
+        if (total == 0) {
+            return new PageResponse<>(List.of(), http.toOffsetPage(pageNum, pageSize, 0));
+        }
+
+        var pageArgs = new ArrayList<Object>(args);
+        pageArgs.add((long) pageNum * pageSize);
+        pageArgs.add(pageSize);
+
+        var items = jdbc.query(
+                "SELECT p.id, h.ma AS source_system, p." + extCol + " AS source_id, p." + codeCol
+                        + " AS code, p.ho_ten" + where
+                        + " ORDER BY p." + codeCol + ", p.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+                (rs, n) -> new UnboundProfileResponse(
+                        Long.toString(rs.getLong("id")),
+                        validType,
+                        rs.getString("source_system"),
+                        rs.getString("source_id"),
+                        rs.getString("code"),
+                        rs.getString("ho_ten")),
+                pageArgs.toArray());
+        return new PageResponse<>(items, http.toOffsetPage(pageNum, pageSize, total));
+    }
+
+    Optional<IdentityRow> findIdentityRow(long userId) {
+        var rows = jdbc.query(
+                """
+                SELECT u.id, u.ho_ten, u.dia_chi_email, u.dang_hoat_dong, u.authz_version,
+                       (SELECT MIN(cb.id) FROM dbo.can_bo cb WHERE cb.nguoi_dung_id = u.id) AS staff_id,
+                       (SELECT MIN(sv.id) FROM dbo.sinh_vien sv WHERE sv.nguoi_dung_id = u.id AND sv.thoi_diem_xoa IS NULL) AS student_id
+                FROM dbo.nguoi_dung u
+                WHERE u.id = ? AND u.thoi_diem_xoa IS NULL
+                """,
+                (rs, n) -> mapIdentityRow(rs),
+                userId);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+    }
+
+    boolean hasExistingBinding(UUID accountId) {
+        Integer count = jdbc.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM dbo.dinh_danh_dang_nhap
+                WHERE ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ?
+                  AND ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2 = ?
+                """,
+                Integer.class,
+                support.trustedIssuer(),
+                accountId.toString());
+        return count != null && count > 0;
+    }
+
+    boolean emailExists(String email, Long excludeUserId) {
+        if (excludeUserId == null) {
+            Integer count = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM dbo.nguoi_dung WHERE dia_chi_email = ?",
+                    Integer.class,
+                    email);
+            return count != null && count > 0;
+        }
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM dbo.nguoi_dung WHERE dia_chi_email = ? AND id <> ?",
+                Integer.class,
+                email,
+                excludeUserId);
+        return count != null && count > 0;
+    }
+
+    IdentityDetailResponse toDetail(IdentityRow row, List<String> accountIds) {
+        String etag = computeIdentityEtag(row, accountIds);
+        return new IdentityDetailResponse(
+                Long.toString(row.userId()),
+                row.fullName(),
+                row.email(),
+                row.active(),
+                row.staffId() == null ? null : Long.toString(row.staffId()),
+                row.studentId() == null ? null : Long.toString(row.studentId()),
+                accountIds,
+                row.authzVersion(),
+                etag);
+    }
+
+    String computeIdentityEtag(IdentityRow row, List<String> accountIds) {
+        var snapshot = new LinkedHashMap<String, Object>();
+        snapshot.put("userId", row.userId());
+        snapshot.put("fullName", row.fullName());
+        snapshot.put("email", row.email());
+        snapshot.put("active", row.active());
+        snapshot.put("staffId", row.staffId());
+        snapshot.put("studentId", row.studentId());
+        snapshot.put("accountIds", new TreeSet<>(accountIds));
+        snapshot.put("authzVersion", row.authzVersion());
+        return http.computeStrongEtag("identity:" + row.userId(), snapshot);
+    }
+
+    static Map<String, Object> identityAuditSnapshot(IdentityRow row, List<String> accountIds) {
+        var map = new LinkedHashMap<String, Object>();
+        map.put("userId", Long.toString(row.userId()));
+        map.put("fullName", row.fullName());
+        map.put("email", row.email());
+        map.put("active", row.active());
+        map.put("staffId", row.staffId() == null ? null : Long.toString(row.staffId()));
+        map.put("studentId", row.studentId() == null ? null : Long.toString(row.studentId()));
+        map.put("accountIds", accountIds);
+        map.put("authzVersion", row.authzVersion());
+        return map;
+    }
+
+    static String requireProfileType(String raw) {
+        String trimmed = raw == null ? "" : raw.trim();
+        if (!PROFILE_STAFF.equals(trimmed) && !PROFILE_STUDENT.equals(trimmed)) {
+            throw AuthzException.validation(
+                    "Loại hồ sơ profileType không hợp lệ.",
+                    List.of(new FieldError("profileType", "profileType phải là 'staff' hoặc 'student'.", "VALIDATION_ERROR")));
+        }
+        return trimmed;
+    }
+
+    static String parseOptionalProfileType(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return requireProfileType(raw);
+    }
+
+    private Set<String> findAlreadyBoundSubjects(List<String> subjects) {
+        if (subjects.isEmpty()) {
+            return Set.of();
+        }
+        String placeholders = String.join(",", Collections.nCopies(subjects.size(), "?"));
+        var args = new ArrayList<Object>(subjects.size() + 1);
+        args.add(support.trustedIssuer());
+        args.addAll(subjects);
+        var bound = jdbc.query(
+                "SELECT ma_chu_the_dang_nhap FROM dbo.dinh_danh_dang_nhap "
+                        + "WHERE ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ? "
+                        + "AND ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2 IN (" + placeholders + ")",
+                (rs, n) -> rs.getString(1),
+                args.toArray());
+        return new LinkedHashSet<>(bound);
+    }
+
+    private Map<Long, List<String>> batchReadVerifiedAccountSubjects(List<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+        String placeholders = String.join(",", Collections.nCopies(userIds.size(), "?"));
+        var args = new ArrayList<Object>(userIds.size() + 1);
+        args.add(support.trustedIssuer());
+        args.addAll(userIds);
+        var grouped = new LinkedHashMap<Long, List<String>>();
+        jdbc.query(
+                "SELECT nguoi_dung_id, ma_chu_the_dang_nhap FROM dbo.dinh_danh_dang_nhap "
+                        + "WHERE ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ? "
+                        + "AND thoi_diem_xac_minh IS NOT NULL "
+                        + "AND nguoi_dung_id IN (" + placeholders + ") "
+                        + "ORDER BY nguoi_dung_id, ma_chu_the_dang_nhap",
+                rs -> {
+                    grouped.computeIfAbsent(rs.getLong(1), ignored -> new ArrayList<>()).add(rs.getString(2));
+                },
+                args.toArray());
+        return grouped;
+    }
+
+    private static IdentityRow mapIdentityRow(ResultSet rs) throws SQLException {
+        return new IdentityRow(
+                rs.getLong("id"),
+                rs.getString("ho_ten"),
+                rs.getString("dia_chi_email"),
+                rs.getBoolean("dang_hoat_dong"),
+                rs.getLong("authz_version"),
+                rs.getObject("staff_id") == null ? null : rs.getLong("staff_id"),
+                rs.getObject("student_id") == null ? null : rs.getLong("student_id"));
+    }
+}

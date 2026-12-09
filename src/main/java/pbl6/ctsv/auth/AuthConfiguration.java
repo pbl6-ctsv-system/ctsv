@@ -45,8 +45,8 @@ class AuthConfiguration {
         }
     }
     @Bean AuthService authService(AuthRepository db,AuthCredentials passwords,Clock authClock,AuthJwt jwt,
-                                  AuthLoginLimiter limiter,PlatformTransactionManager manager){
-        return new AuthService(db,passwords,authClock,jwt,limiter,manager);
+                                  AuthLoginLimiter limiter,AuthSettings settings,PlatformTransactionManager manager){
+        return new AuthService(db,passwords,authClock,jwt,limiter,settings.trustedSources(),manager);
     }
     @Bean AuthAdministration authAdministration(AuthService service,AuthSettings settings,ObjectMapper json,ObjectProvider<AuthAdminGuardHook> guardHook){
         return new AuthAdministration(service,settings.trustedSources(),json,guardHook::getIfAvailable);

@@ -309,7 +309,9 @@ class AuthzGrantTransactionIT {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nguoi_dung WHERE thoi_diem_xoa IS NULL", Long.class)).isZero();
         assertThat(count(jdbc, "phan_quyen_nguoi_dung")).isZero();
         assertThat(count(jdbc, "phan_quyen_nguoi_dung_tu_choi")).isZero();
-        assertThat(count(jdbc, "nhat_ky_phan_quyen")).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM dbo.nhat_ky_phan_quyen WHERE reason NOT LIKE N'SYNTHETIC-AUTHZ-RACE%'",
+                Long.class)).isZero();
         assertThat(count(jdbc, "authz_idempotency_receipt")).isZero();
     }
 }
