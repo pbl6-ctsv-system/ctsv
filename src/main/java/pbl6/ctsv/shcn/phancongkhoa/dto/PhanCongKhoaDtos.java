@@ -26,12 +26,12 @@ public final class PhanCongKhoaDtos {
     public record GiangVienDTO(String idCanBo,String maGiaoVien,String hoTen,String maKhoaCongTac,
                               boolean coTheChon,String lyDoKhongTheChon) {}
     public record DanhSachTomTatDTO(String id,String maKhoa,String namHoc,int phienBan,String trangThai,
-                                   String hieuLucTu,String hieuLucDen,int soLop,String ngayTao,String ngayCapNhat) {}
+                                   String hieuLucTu,String hieuLucDen,int soLop,String ngayTao,String ngayCapNhat,String ngayGuiChuyenVien) {}
     public record DongPhanCongDTO(String id,String maLop,String maGiaoVien,String ghiChu,LopDTO lopHienTai,GiangVienDTO giangVienHienTai) {}
     public record DanhSachDTO(String id,String maKhoa,String namHoc,int phienBan,String trangThai,
                              String hieuLucTu,String hieuLucDen,int soLop,String ngayTao,String ngayCapNhat,
                              String maDanhSachTruoc,String maNguoiLap,String lyDoDieuChinh,String version,
-                             List<DongPhanCongDTO> cacPhanCong,List<LopDTO> lopChuaPhanCong) {
+                             List<DongPhanCongDTO> cacPhanCong,List<LopDTO> lopChuaPhanCong,String ngayGuiChuyenVien) {
         public DanhSachDTO { cacPhanCong=List.copyOf(cacPhanCong);lopChuaPhanCong=List.copyOf(lopChuaPhanCong); }
     }
     private PhanCongKhoaDtos() {}

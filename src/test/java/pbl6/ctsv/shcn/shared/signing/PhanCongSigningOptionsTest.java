@@ -33,4 +33,15 @@ class PhanCongSigningOptionsTest {
     @Test void invalidProviderIsUnavailable() {
         assertThatThrownBy(()->new PhanCongSigningOptions(environment("TEST").withProperty("ctsv.shcn.signing.provider-id","0")).resolve(null)).hasMessage("SIGNING_CONFIGURATION_REQUIRED");
     }
+    @Test void preparationSupportsBothRealCaModesWithoutBindingAnUnknownSigner() {
+        for(String mode:java.util.List.of("TEST","PRODUCTION"))assertThat(new PhanCongSigningOptions(environment(mode)).resolvePreparation().mode()).isEqualTo(mode);
+    }
+    @Test void preparationRejectsDisabledOrUnsupportedMode() {
+        assertThatThrownBy(()->new PhanCongSigningOptions(new MockEnvironment()).resolvePreparation()).hasMessage("SIGNING_CONFIGURATION_REQUIRED");
+        assertThatThrownBy(()->new PhanCongSigningOptions(environment("STUB")).resolvePreparation()).hasMessage("SIGNING_CONFIGURATION_REQUIRED");
+    }
+    @Test void preparationRequiresProviderAndCategory() {
+        assertThatThrownBy(()->new PhanCongSigningOptions(environment("TEST").withProperty("ctsv.shcn.signing.provider-id","0")).resolvePreparation()).hasMessage("SIGNING_CONFIGURATION_REQUIRED");
+        assertThatThrownBy(()->new PhanCongSigningOptions(environment("TEST").withProperty("ctsv.shcn.signing.category-id","invalid")).resolvePreparation()).hasMessage("SIGNING_CONFIGURATION_REQUIRED");
+    }
 }

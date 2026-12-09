@@ -1,0 +1,13 @@
+package pbl6.ctsv.shcn.phancongtonghop.signing;
+
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.Scheduled;
+import java.util.function.LongConsumer;
+
+@ConditionalOnProperty(name="ctsv.shcn.signing.enabled",havingValue="true")
+public final class BghSigningScheduler {
+    private final BghSigningWorker worker;
+    private final LongConsumer dispatch;
+    public BghSigningScheduler(BghSigningWorker worker,LongConsumer dispatch){this.worker=worker;this.dispatch=dispatch;}
+    @Scheduled(fixedDelayString="PT3S") public void tick(){worker.tick(dispatch);}
+}

@@ -197,4 +197,13 @@ class PhanCongKhoaServiceTest {
         var result=service.danhSach(actor,"A",null,null,new PhanCongKhoaRequests.PageQuery(1,25,25,""));
         assertThat(result.coBanNhap()).isTrue();assertThat(result.items()).isEmpty();assertThat(result.totalElements()).isEqualTo(30);
     }
+
+    @Test void publicSubmissionDateUsesPersistedValueRatherThanEffectiveStart() {
+        var sent=instant.minusSeconds(3600).atOffset(ZoneOffset.UTC);
+        when(root.getNgayGuiChuyenVien()).thenReturn(sent);
+        assertThat(service.chiTiet(actor,10L).ngayGuiChuyenVien()).isEqualTo(sent.toInstant().toString());
+        when(repo.trangDanhSach("A","2026-2027",null,0,25)).thenReturn(new PhanCongKhoaRepository.TrangDanhSach(List.of(root),1));
+        var list=service.danhSach(actor,"A","2026-2027",null,new PhanCongKhoaRequests.PageQuery(0,25,0,""));
+        assertThat(list.items().getFirst().ngayGuiChuyenVien()).isEqualTo(sent.toInstant().toString());
+    }
 }

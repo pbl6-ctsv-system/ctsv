@@ -269,9 +269,9 @@ public final class PhanCongPdfGenerator {
         return value.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ').replaceAll("\\s+", " ").strip();
     }
 
-    private record Fonts(PDType0Font regular, PDType0Font bold, PDType0Font italic, PDType0Font boldItalic) {}
+    record Fonts(PDType0Font regular, PDType0Font bold, PDType0Font italic, PDType0Font boldItalic) {}
 
-    private static Fonts loadFonts(PDDocument doc) throws IOException {
+    static Fonts loadFonts(PDDocument doc) throws IOException {
         String[][] candidates = {
             {"C:/Windows/Fonts/times.ttf", "C:/Windows/Fonts/timesbd.ttf", "C:/Windows/Fonts/timesi.ttf", "C:/Windows/Fonts/timesbi.ttf"},
             {"/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf",

@@ -84,7 +84,7 @@ public final class PhanCongKhoaService {
         var unassigned=reference.tatCaLopHoatDong(faculty).stream().filter(lop->!assigned.contains(lop.maLop())).toList();
         return new DanhSachDTO(root.getId().toString(),root.getMaKhoa(),root.getNamHoc(),root.getPhienBan(),root.getTrangThai(),
             instant(root.getHieuLucTu()),instant(root.getHieuLucDen()),rows.size(),instant(root.getNgayTao()),instant(root.getNgayCapNhat()),
-            root.getMaDanhSachTruoc()==null?null:root.getMaDanhSachTruoc().toString(),root.getMaNguoiLap(),root.getLyDoDieuChinh(),Base64.getEncoder().encodeToString(root.getPhienBanGhi()),lines,unassigned);
+            root.getMaDanhSachTruoc()==null?null:root.getMaDanhSachTruoc().toString(),root.getMaNguoiLap(),root.getLyDoDieuChinh(),Base64.getEncoder().encodeToString(root.getPhienBanGhi()),lines,unassigned,instant(root.getNgayGuiChuyenVien()));
     }
     public DanhSachDTO luu(Actor actor,long id,LuuNhap input){
         var old=locked(actor,id,true);var faculty=khoa(actor,old.getMaKhoa(),true);
@@ -140,6 +140,6 @@ public final class PhanCongKhoaService {
     private DanhSachPhanCongKhoa locked(Actor actor,long id,boolean write){
         var root=repository.khoaDanhSach(id).orElseThrow(PhanCongKhoaFailure::notFound);khoa(actor,root.getMaKhoa(),write);return root;
     }
-    private static DanhSachTomTatDTO tomTat(DanhSachPhanCongKhoa r,int count){return new DanhSachTomTatDTO(r.getId().toString(),r.getMaKhoa(),r.getNamHoc(),r.getPhienBan(),r.getTrangThai(),instant(r.getHieuLucTu()),instant(r.getHieuLucDen()),count,instant(r.getNgayTao()),instant(r.getNgayCapNhat()));}
+    private static DanhSachTomTatDTO tomTat(DanhSachPhanCongKhoa r,int count){return new DanhSachTomTatDTO(r.getId().toString(),r.getMaKhoa(),r.getNamHoc(),r.getPhienBan(),r.getTrangThai(),instant(r.getHieuLucTu()),instant(r.getHieuLucDen()),count,instant(r.getNgayTao()),instant(r.getNgayCapNhat()),instant(r.getNgayGuiChuyenVien()));}
     private static String instant(OffsetDateTime value){return value==null?null:value.toInstant().toString();}
 }

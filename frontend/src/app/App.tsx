@@ -6,7 +6,7 @@ import {navigationSections,normalizePath,resolveRoute} from './navigation/module
 import {Navbar} from './navigation/Navbar';
 import {ApiError} from '../shared/auth/auth-client.mjs';
 import {LoginLayout,LoginPage,readCurrentAccount} from '../features/auth';
-import {probeRoundAccess,probeFacultyScope} from '../features/shcn';
+import {probeRoundAccess,probeFacultyScope,probeConsolidatedAccess,ConsolidatedAccessState} from '../features/shcn';
 import {featurePages} from './navigation/featureRegistry';
 import {Alert} from '../shared/ui/Alert';
 import {Button} from '../shared/ui/Button';
@@ -66,6 +66,7 @@ type PermissionCheck={
  scholarshipFailed:boolean;
  sessionEnded:boolean;
  shcnError:boolean;
+ consolidatedError:boolean;
 };
 
 function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Auth['me']>;path:string;onNavigate:(path:string)=>void}){
@@ -73,6 +74,7 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
  const [verified,setVerified]=useState<PermissionCheck|null>(null);
  const [permissionRevision,setPermissionRevision]=useState(0);
  const ended=useRef(false);
+ const [accessRevision,setAccessRevision]=useState(0);
  const accountId=String(me.accountId);
 
  useEffect(()=>{
@@ -85,7 +87,7 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
    pending=abort;
 
    const accountCheck=readCurrentAccount(client);
-   const [account,menu,shcn,scholarship]=await Promise.allSettled([
+   const [account,menu,shcn,scholarship,consolidated]=await Promise.allSettled([
     accountCheck,
 
     client.request('/api/ctsv/nen-tang/toi/quyen-giao-dien',{
@@ -99,6 +101,7 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
     )),
 
     readScholarshipGroups(client,abort.signal),
+    probeConsolidatedAccess(client,AbortSignal.any([abort.signal,AbortSignal.timeout(20000)])),
    ]);
 
    if(abort.signal.aborted)return;
@@ -136,7 +139,8 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
 
    if(abort.signal.aborted)return;
 
-   ended.current=sessionEnded||round.sessionEnded;
+   const consolidatedAllowed=consolidated.status==='fulfilled'&&consolidated.value.read;
+   ended.current=sessionEnded||round.sessionEnded||(consolidated.status==='fulfilled'&&consolidated.value.sessionEnded);
 
    const noCtsvAccess=menu.status==='rejected'&&
     menu.reason instanceof ApiError&&
@@ -151,7 +155,7 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
     functions:ended.current?[]:functions??[],
 
     access:!ended.current&&functions&&
-     (validMenu||shcnAllowed||round.read)
+     (validMenu||shcnAllowed||round.read||consolidatedAllowed)
       ?{
         ...(validMenu?value:{
          student:false,
@@ -159,7 +163,8 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
          ctsvRoleAdmin:false
         }),
         shcnFacultyRead:shcnAllowed,
-        shcnRoundRead:round.read
+        shcnRoundRead:round.read,
+        shcnConsolidatedRead:consolidatedAllowed
        }
       :null,
 
@@ -171,11 +176,12 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
     shcnError:round.error||
      (shcn.status==='rejected'&&
       !(shcn.reason instanceof ApiError&&shcn.reason.status===403)),
+    consolidatedError:consolidated.status==='rejected'||consolidated.value.error,
 
     scholarshipFailed:scholarship.status==='rejected'&&!noScholarshipAccess,
 
     failed:!functions||
-     (!validMenu&&!noCtsvAccess&&!shcnAllowed&&!round.read),
+     (!validMenu&&!noCtsvAccess&&!shcnAllowed&&!round.read&&!consolidatedAllowed),
 
     sessionEnded:ended.current
    });
@@ -194,11 +200,11 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
 
   document.addEventListener('visibilitychange',onVisible);
 
-  return ()=>{
-   pending?.abort();
-   document.removeEventListener('visibilitychange',onVisible);
-  };
- },[client,accountId,path,permissionRevision]);
+ return ()=>{
+    pending?.abort();
+    document.removeEventListener('visibilitychange',onVisible);
+};
+},[client,accountId,path,permissionRevision,accessRevision]);
 
  const current=verified?.path===path?verified:null;
  const loading=current===null;
@@ -209,10 +215,12 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
   scholarship=null,
   failed=false,
   scholarshipFailed=false,
-  shcnError=false
+  shcnError=false,
+  consolidatedError=false
  }=current??{};
 
  const scholarshipRoute=path.startsWith('/hoc-bong/');
+ const consolidatedRoute=path==='/shcn/phan-cong-tong-hop';
 
  const route=resolveRoute(path,functions,access,scholarship);
 
@@ -231,8 +239,7 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
 
   {loading&&<p role="status">Đang tải quyền CTSV…</p>}
 
-  {failed&&<Alert>Chưa tải được quyền CTSV. Vui lòng thử kiểm tra lại quyền.</Alert>}
-
+{failed&&!consolidatedRoute&&<Alert>Chưa tải được quyền CTSV. Vui lòng thử kiểm tra lại quyền.</Alert>}
   {scholarshipFailed&&scholarshipRoute&&
    <Alert>Chưa tải được quyền Học bổng. Vui lòng thử kiểm tra lại quyền.</Alert>}
 
@@ -253,11 +260,13 @@ function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Au
 
   {(path.startsWith('/shcn/')||
    functions.some(fn=>fn.active&&fn.code.startsWith('shcn.')))&&
-   shcnError&&!loading&&
+   shcnError&&!loading&&!consolidatedRoute&&
    <Alert>Chưa kiểm tra được quyền SHCN. Vui lòng thử lại sau.</Alert>
   }
 
-  {route.kind==='denied'&&!loading&&!failed&&
+  {consolidatedRoute&&route.kind==='denied'&&!loading&&<ConsolidatedAccessState state={consolidatedError||failed?'error':'forbidden'} onRetry={()=>setAccessRevision(v=>v+1)}/>}
+
+  {route.kind==='denied'&&!loading&&!failed&&!consolidatedRoute&&
    !(path.startsWith('/shcn/')&&shcnError)&&
    !(scholarshipRoute&&scholarshipFailed)&&
    <Alert>Bạn không có quyền truy cập trang này.</Alert>

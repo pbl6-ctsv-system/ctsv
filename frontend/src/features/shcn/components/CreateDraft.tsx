@@ -1,34 +1,48 @@
-import {assignmentError} from '../api/errors';
-import {useRef,useState} from 'react';
+import {useEffect,useId,useState} from 'react';
 import type {AssignmentsApi} from '../api/assignments';
-import type {Draft,Page,Summary} from '../types/assignments';
-import {inheritedStatuses,statusLabels,previousSchoolYear,inheritanceYearError} from '../model/draft.mjs';
+import type {Draft,Summary,VersionPage} from '../types/assignments';
+import {createBody,inheritedStatuses,statusLabels} from '../model/draft.mjs';
+import {assignmentError} from '../api/errors';
+import {Button,Modal,Textarea,Select,Pager,StateView,Banner} from '../ui';
 import {YearCombobox} from './YearCombobox';
-import {Modal,TimeFields,Pager} from './Controls';
-import {Button} from '../../../shared/ui/Button';
-import {Alert} from '../../../shared/ui/Alert';
-export function CreateDraft({api,faculty,year:initialYear,close,created}:{api:AssignmentsApi;faculty:string;year:string;close:()=>void;created:(d:Draft)=>void}){
- const[year,setYear]=useState(initialYear);
- const[sourceYear,setSourceYear]=useState(()=>previousSchoolYear(year)),[sources,setSources]=useState<Page<Summary>|null>(null),[source,setSource]=useState<string|null>(null),[inherit,setInherit]=useState(false);
- const[from,setFrom]=useState(''),[until,setUntil]=useState<string|null>(null),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const sourceRequest=useRef(0);
- const[uncertain,setUncertain]=useState<{version:number;message:string}|null>(null);
- async function load(page=0){setError('');const validation=inheritanceYearError(year,sourceYear);if(validation){setError(validation);return;}const generation=++sourceRequest.current;try{const result=await api.versions(faculty,sourceYear,page);if(generation===sourceRequest.current)setSources(result);}catch{if(generation===sourceRequest.current)setError('Chưa tải được phân công năm trước.');}}
- async function create(){setBusy(true);setError('');let version=0;try{
-  if(!year||year.trim()!==year||year.length>20)throw new Error('Nhập năm học hợp lệ trước khi tạo phân công.');
-  if(!from)throw new Error('Chọn thời gian bắt đầu.');if(until&&Date.parse(until)<=Date.parse(from))throw new Error('Mốc kết thúc phải sau bắt đầu.');
-  if(inherit&&inheritanceYearError(year,sourceYear))throw new Error(inheritanceYearError(year,sourceYear));
-  if(inherit&&!source)throw new Error('Chọn bản nguồn để kế thừa.');
-  const latest=await api.versions(faculty,year);version=(latest.phienBanLonNhat??latest.items[0]?.phienBan??0)+1;
-  const result=await api.create({maKhoa:faculty,namHoc:year,phienBanDuKien:version,maDanhSachTruoc:inherit?source:null,hieuLucTu:from,hieuLucDen:until,lyDoDieuChinh:reason||null});created(result);
- }catch(e){const err=e as Error&{status?:number};setError(assignmentError(err));if(version&&(!err.status||err.status>=500||err.status===409))setUncertain({version,message:'Cần đối soát phiên bản trước khi tạo tiếp.'});}finally{setBusy(false);}}
- async function reconcile(){if(!uncertain)return;setBusy(true);try{const found=await api.versions(faculty,year,0,uncertain.version);if(found.items[0]){if(window.confirm('Đã có phiên bản này trên hệ thống; có thể do người khác tạo. Mở để đối chiếu?'))created(await api.detail(found.items[0].id));}else{setUncertain(null);setError('Chưa thấy bản đã tạo. Bạn có thể kiểm tra thông tin rồi chủ động tạo lại.');}}catch{setError('Chưa đối soát được kết quả. Không gửi lại yêu cầu tạo lúc này.');}finally{setBusy(false);}}
- return <Modal title="Tạo phân công GVCN" close={()=>{if(!busy)close();}}><p>Khoa {faculty}</p><form onSubmit={e=>{e.preventDefault();void create();}}><fieldset disabled={busy}>
- <YearCombobox label="Năm học" value={year} required disabled={!!uncertain} known={[initialYear]} onChange={value=>{setYear(value);++sourceRequest.current;setSource(null);setSources(null);setSourceYear(previousSchoolYear(value));}}/>
- <label>Cách tạo<select value={inherit?'inherit':'empty'} onChange={e=>{setInherit(e.target.value==='inherit');setSource(null);}}><option value="empty">Tạo phân công mới</option><option value="inherit">Kế thừa phân công năm trước</option></select></label>
- {inherit&&<div><p>Kế thừa phân công của năm trước để lập cho năm {year}. Chỉ chọn được bản đã ký, đã gửi chuyên viên hoặc đã thay thế.</p><YearCombobox label="Năm học trước" value={sourceYear} known={[previousSchoolYear(year)]} onChange={value=>{++sourceRequest.current;setSourceYear(value);setSource(null);setSources(null);}}/><Button variant="secondary" onClick={()=>void load()}>Tìm phân công năm trước</Button>{sources?.items.length===0&&<p>Chưa có phân công cho năm học trước đã chọn.</p>}{sources?.items.map(s=><label key={s.id}><input type="radio" name="source" checked={source===s.id} disabled={!inheritedStatuses.has(s.trangThai)} onChange={()=>setSource(s.id)}/> {s.namHoc} · Phiên bản {s.phienBan} · {statusLabels[s.trangThai as keyof typeof statusLabels]??s.trangThai} · {s.soLop} lớp</label>)}{sources&&<Pager page={sources.page} total={sources.totalElements} change={p=>void load(p)}/>}</div>}
- <TimeFields from={from} until={until} change={(k,v)=>k==='hieuLucTu'?setFrom(v??''):setUntil(v)}/><label>Lý do điều chỉnh/kế thừa (không bắt buộc)<textarea maxLength={4000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
- <p>Sau khi tạo, bạn tiếp tục phân GVCN cho các lớp và chọn Lưu nháp nếu chưa muốn gửi chuyên viên. Phân công chưa có hiệu lực khi đang ở trạng thái nháp.</p>
- {error&&<Alert>{error}</Alert>}{uncertain&&<p>{uncertain.message} <Button variant="secondary" onClick={()=>void reconcile()}>Đối soát kết quả tạo</Button></p>}
- <Button type="submit" disabled={busy||!!uncertain}>{busy?'Đang tạo…':'Tạo phân công GVCN'}</Button></fieldset></form></Modal>;
+import styles from '../pages/Assignments.module.css';
+export function CreateDraft({api,faculty,year:initialYear,years,initialSource,canPrepare,recheck,close,created}:{api:AssignmentsApi;faculty:string;year:string;years:string[];initialSource?:Summary;canPrepare:boolean;recheck:()=>void;close:()=>void;created:(draft:Draft)=>void}){
+ const formId=useId();const[year,setYear]=useState(initialYear),[inherit,setInherit]=useState(!!initialSource),[sourceYear,setSourceYear]=useState(initialSource?.namHoc??''),[page,setPage]=useState(0),[source,setSource]=useState<string|null>(initialSource?.id??null);
+ const[sources,setSources]=useState<VersionPage|null>(null),[loading,setLoading]=useState(false),[sourceError,setSourceError]=useState(''),[retry,setRetry]=useState(0);
+ const[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false),[existing,setExisting]=useState<Draft|null>(null),[blocked,setBlocked]=useState(false);
+ useEffect(()=>{
+  if(!inherit)return;const abort=new AbortController();setLoading(true);setSources(null);setSourceError('');
+  api.versions(faculty,sourceYear||undefined,page,undefined,abort.signal).then(v=>{if(!abort.signal.aborted)setSources(v);}).catch(e=>{if(!abort.signal.aborted){setSourceError(assignmentError(e));if([403,404].includes((e as {status:number}).status))setBlocked(true);}}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
+  return()=>abort.abort();
+ },[api,faculty,inherit,sourceYear,page,retry]);
+ async function create(){
+  if(!canPrepare||blocked||busy||uncertain)return;setError('');let body;try{if(inherit&&!source)throw new Error('Chọn một bản đã khóa để kế thừa.');body=createBody(faculty,year,inherit?source:null,reason,years);}catch(e){setError(assignmentError(e));return;}
+  setBusy(true);try{created(await api.create(body));}catch(e){const failure=e as {status?:number;code?:string};setError(assignmentError(e));if(failure.status===403||failure.status===404)setBlocked(true);if(!failure.status||failure.status>=500||failure.code==='SHCN_DA_CO_BAN_NHAP')setUncertain(true);}finally{setBusy(false);}
+ }
+ async function reconcile(){
+  setBusy(true);try{const result=await api.versions(faculty,year);const found=result.items.find(r=>r.trangThai==='NHAP');
+   if(found)setExisting(await api.detail(found.id));else if(!result.coBanNhap){setUncertain(false);setError('Chưa có bản nháp cho năm học này. Kiểm tra thông tin rồi chủ động tạo lại.');}else setError('Đã có bản nháp. Đóng hộp thoại và mở bản nháp từ danh sách để đối chiếu.');
+  }catch(e){setError(assignmentError(e));}finally{setBusy(false);}
+ }
+ return <Modal open size="md" title="Tạo phân công GVCN" busy={busy} onClose={close} footer={<><Button disabled={busy} onClick={close}>Hủy</Button><Button variant="primary" type="submit" form={formId} loading={busy} disabled={blocked||!canPrepare||uncertain||!years.includes(year)||(inherit&&!source)} icon="plus">Tạo bản nháp</Button></>}>
+  <form id={formId} onSubmit={e=>{e.preventDefault();void create();}}><fieldset disabled={busy||uncertain||blocked||!canPrepare} className={styles.fieldset}>
+   <YearCombobox label="Năm học" value={year} known={years} required onChange={setYear}/>
+   <fieldset className={styles.fieldset}><legend>Cách tạo</legend><div className={styles.scopeOptions}>
+    <label className={styles.scopeOption}><input type="radio" name="create-mode" checked={!inherit} onChange={()=>setInherit(false)}/><span><strong>Tạo bản nháp trống</strong><small>Phân công GVCN từ danh sách lớp của Khoa.</small></span></label>
+    <label className={styles.scopeOption}><input type="radio" name="create-mode" checked={inherit} onChange={()=>setInherit(true)}/><span><strong>Kế thừa từ bản đã khóa</strong><small>Cùng năm học hoặc năm học khác của Khoa.</small></span></label>
+   </div></fieldset>
+   {inherit&&<div className={styles.sourceList}><Select label="Năm học bản nguồn" value={sourceYear} onChange={e=>{setSourceYear(e.target.value);setPage(0);setSource(null);}}><option value="">Tất cả năm học, gồm lịch sử</option>{years.map(y=><option key={y}>{y}</option>)}</Select>
+    {loading?<StateView state="loading"/>:sourceError?<StateView state="error" detail={sourceError} onRetry={()=>setRetry(v=>v+1)}/>:sources&&<>
+     {!sources.items.some(s=>inheritedStatuses.has(s.trangThai))&&<Banner title="Trang này chưa có bản nguồn phù hợp">Chỉ chọn bản đã gửi chuyên viên hoặc đã thay thế. Bạn có thể xem trang khác.</Banner>}
+     {(initialSource&&source===initialSource.id&&!sources.items.some(s=>s.id===initialSource.id)?[initialSource,...sources.items]:sources.items).filter(s=>inheritedStatuses.has(s.trangThai)).map(s=><label className={styles.scopeOption} key={s.id}><input type="radio" name="source" checked={source===s.id} onChange={()=>setSource(s.id)}/><span><strong>{s.namHoc} · Phiên bản {s.phienBan}</strong><small>{statusLabels[s.trangThai]} · {s.soLop} lớp</small></span></label>)}
+     <Pager page={sources.page} total={sources.totalElements} size={sources.size} disabled={busy} onChange={p=>{setPage(p);setSource(null);}}/>
+    </>}
+   </div>}
+   <Textarea label="Lý do điều chỉnh / kế thừa" value={reason} maxLength={4000} hint={`${reason.length}/4000 ký tự · Không bắt buộc`} onChange={e=>setReason(e.target.value)}/>
+  </fieldset></form>
+  {(blocked||!canPrepare)&&<StateView state="forbidden" detail="Quyền lập nháp đã thay đổi. Thông tin đang nhập được giữ." onRetry={()=>{void api.scope().then(v=>{setBlocked(!v.khoa.some(k=>k.maKhoa===faculty&&k.duocLapNhap&&k.coTheChon));recheck();}).catch(e=>setError(assignmentError(e)));}}/>}
+  {error&&<Banner tone="danger" title="Chưa tạo được bản nháp">{error}</Banner>}
+  {uncertain&&<Banner tone="warning" title="Cần đối chiếu kết quả tạo" action={<Button disabled={busy} onClick={()=>void reconcile()}>Đọc lại danh sách</Button>}>Không gửi lại yêu cầu tạo khi chưa xác định kết quả.</Banner>}
+  {existing&&<Banner title={`Đã có bản nháp Phiên bản ${existing.phienBan}`} action={<Button onClick={()=>created(existing)}>Mở để đối chiếu</Button>}>Bản nháp có thể do người khác tạo. Hãy kiểm tra nội dung trước khi chỉnh sửa.</Banner>}
+ </Modal>;
 }

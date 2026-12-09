@@ -3,6 +3,7 @@
 export const navigationItems=Object.freeze([
  {id:'shcn-rounds',label:'Quản lý đợt SHCN',feature:'shcn',view:'rounds',path:'/shcn/dot-sinh-hoat',group:'shcn-rounds',allow:['shcnRoundRead']},
  {id:'shcn-assignments',label:'Phân công GVCN',feature:'shcn',view:'faculty-assignments',path:'/shcn/phan-cong-gvcn',group:'shcn-assignment',allow:['shcnFacultyRead']},
+ {id:'shcn-consolidated-assignments',label:'Tổng hợp phân công GVCN',feature:'shcn',view:'consolidated-assignments',path:'/shcn/phan-cong-tong-hop',group:'shcn-assignment',allow:['shcnConsolidatedRead']},
  {id:'lookup',label:'Danh mục',feature:'foundation',view:'lookup',path:'/du-lieu-nen/danh-muc',group:'reference',allow:['mghpSpecialist']},
  {id:'students',label:'Sinh viên',feature:'foundation',view:'students',path:'/du-lieu-nen/sinh-vien',group:'reference',allow:['mghpSpecialist']},
  {id:'manage',label:'Xác minh dữ liệu',feature:'foundation',view:'manage',path:'/du-lieu-nen/xac-minh',group:'verification',allow:['mghpSpecialist']},
@@ -32,7 +33,7 @@ export const navigationItems=Object.freeze([
 
 /**
  * @param {{code:string,active:boolean}[]} functions
- * @param {{student?:boolean,mghpSpecialist?:boolean,ctsvRoleAdmin?:boolean,mghpSigning?:boolean,mghpSigningAdmin?:boolean,mghpLeadershipReports?:boolean,shcnFacultyRead?:boolean,shcnRoundRead?:boolean}|null} access
+ * @param {{student?:boolean,mghpSpecialist?:boolean,ctsvRoleAdmin?:boolean,mghpSigning?:boolean,mghpSigningAdmin?:boolean,mghpLeadershipReports?:boolean,shcnFacultyRead?:boolean,shcnRoundRead?:boolean,shcnConsolidatedRead?:boolean}|null} access
  * @param {{student:boolean,specialist:boolean}|null} [scholarship]
  */
 export function visibleNavigation(functions,access,scholarship=null) {
@@ -50,6 +51,7 @@ export function visibleNavigation(functions,access,scholarship=null) {
  if(access?.mghpLeadershipReports===true)capabilities.add('mghpLeadershipReports');
  if(access?.shcnRoundRead===true)capabilities.add('shcnRoundRead');
  if(access?.shcnFacultyRead===true)capabilities.add('shcnFacultyRead');
+ if(access?.shcnConsolidatedRead===true)capabilities.add('shcnConsolidatedRead');
  if(access)capabilities.add('ctsvIdentity');
  if(scholarship?.specialist===true)capabilities.add('hocBongSpecialist');
  return navigationItems.filter(item=>item.allow.some(permission=>capabilities.has(permission)))

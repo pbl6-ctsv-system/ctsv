@@ -1898,6 +1898,17 @@
           },
           "ngayCapNhat": {
             "$ref": "#/components/schemas/Instant"
+          },
+          "ngayGuiChuyenVien": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "readOnly": true
           }
         },
         "required": [
@@ -1910,7 +1921,8 @@
           "hieuLucDen",
           "soLop",
           "ngayTao",
-          "ngayCapNhat"
+          "ngayCapNhat",
+          "ngayGuiChuyenVien"
         ]
       },
       "DanhSachDTO": {
@@ -1998,6 +2010,17 @@
             "items": {
               "$ref": "#/components/schemas/LopDTO"
             }
+          },
+          "ngayGuiChuyenVien": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Instant"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "readOnly": true
           }
         },
         "required": [
@@ -2016,7 +2039,8 @@
           "lyDoDieuChinh",
           "version",
           "cacPhanCong",
-          "lopChuaPhanCong"
+          "lopChuaPhanCong",
+          "ngayGuiChuyenVien"
         ]
       },
       "TaoNhapRequest": {
