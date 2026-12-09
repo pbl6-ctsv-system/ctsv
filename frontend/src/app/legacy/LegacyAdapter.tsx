@@ -1,0 +1,240 @@
+import { useEffect, useState } from 'react';
+import { ApiError } from '../../shared/auth/auth-client.mjs';
+import type { AuthClient } from '../../shared/types/api';
+import type { AuthSelfProfile } from '../../shared/authz/authzTypes';
+import { Button } from '../../shared/ui/Button';
+import { resolveRoute } from '../navigation/modules.mjs';
+import { featurePages } from '../navigation/featureRegistry';
+import {
+  ConsolidatedAccessState,
+  probeConsolidatedAccess,
+  probeFacultyScope,
+  probeRoundAccess,
+} from '../../features/shcn';
+import { readScholarshipGroups } from '../../features/hocbong';
+import styles from '../App.module.css';
+
+/**
+ * Isolated Strangler-Fig adapter for legacy modules (MGHP, SHCN, Học bổng, Foundation legacy).
+ * Mounted LAZILY only when the user navigates directly to a legacy URL (0 probes on login/Home/DRL).
+ * Delete this single folder once all legacy modules migrate to SubsystemModuleDefinition in areaRegistry.tsx.
+ */
+interface LegacyProbeResult {
+  readonly path: string;
+  readonly access: Record<string, boolean> | null;
+  readonly scholarship: { student: boolean; specialist: boolean } | null;
+  readonly failed: boolean;
+  readonly consolidatedError: boolean;
+}
+
+export function isLegacySkinFeature(path: string): boolean {
+  return path.startsWith('/shcn') || path.startsWith('/hoc-bong');
+}
+
+function LegacyNotice({
+  ariaLabel,
+  title,
+  message,
+  onBackHome,
+  onRetry,
+}: {
+  ariaLabel: string;
+  title: string;
+  message: string;
+  onBackHome: () => void;
+  onRetry?: () => void;
+}) {
+  return (
+    <section aria-label={ariaLabel}>
+      <h1>{title}</h1>
+      <p>{message}</p>
+      <div className={styles.actionRow}>
+        {onRetry && (
+          <Button variant="secondary" onClick={onRetry}>
+            Thử tải lại quyền
+          </Button>
+        )}
+        <Button variant="secondary" onClick={onBackHome}>
+          Về không gian làm việc
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+export function LegacyAdapter({
+  client,
+  authProfile,
+  path,
+  onBackHome,
+}: {
+  client: AuthClient;
+  authProfile: AuthSelfProfile;
+  path: string;
+  onBackHome: () => void;
+}) {
+  const [probe, setProbe] = useState<LegacyProbeResult | null>(null);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    let cancelled = false;
+    setProbe(null);
+
+    async function loadLegacyAccess() {
+      const functions = [...authProfile.functions];
+      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]);
+
+      const isShcn = path.startsWith('/shcn');
+      const isScholarship = path.startsWith('/hoc-bong');
+
+      const [menuRes, shcnFacultyRes, shcnRoundRes, shcnConsRes, scholarshipRes] = await Promise.allSettled([
+        !isShcn && !isScholarship
+          ? client.request('/api/ctsv/nen-tang/toi/quyen-giao-dien', { signal }).then((r) => r.json())
+          : Promise.resolve(null),
+        isShcn ? probeFacultyScope(client, functions, signal) : Promise.resolve(null),
+        isShcn ? probeRoundAccess(client, functions, signal) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
+        path === '/shcn/phan-cong-tong-hop'
+          ? probeConsolidatedAccess(client, signal)
+          : Promise.resolve({ read: false, error: false, sessionEnded: false }),
+        isScholarship ? readScholarshipGroups(client, abort.signal) : Promise.resolve(null),
+      ]);
+
+      if (cancelled || abort.signal.aborted) {
+        return;
+      }
+
+      const menuVal = menuRes.status === 'fulfilled' ? menuRes.value : null;
+      const validMenu =
+        menuVal &&
+        typeof menuVal.student === 'boolean' &&
+        typeof menuVal.mghpSpecialist === 'boolean' &&
+        typeof menuVal.ctsvRoleAdmin === 'boolean';
+
+      const shcnFacultyAllowed =
+        shcnFacultyRes.status === 'fulfilled' &&
+        Array.isArray(shcnFacultyRes.value?.khoa) &&
+        shcnFacultyRes.value.khoa.some((k: { duocDoc: boolean; duocLapNhap: boolean }) => k.duocDoc || k.duocLapNhap);
+      const shcnRoundAllowed = shcnRoundRes.status === 'fulfilled' && shcnRoundRes.value.read;
+      const shcnConsAllowed = shcnConsRes.status === 'fulfilled' && shcnConsRes.value.read;
+
+      const scholarshipVal =
+        scholarshipRes.status === 'fulfilled' ? scholarshipRes.value : null;
+
+      const menuForbidden =
+        menuRes.status === 'rejected' && menuRes.reason instanceof ApiError && menuRes.reason.status === 403;
+      const scholarshipForbidden =
+        scholarshipRes.status === 'rejected' &&
+        scholarshipRes.reason instanceof ApiError &&
+        scholarshipRes.reason.status === 403;
+
+      const failed =
+        (!isShcn && !isScholarship && !validMenu && !menuForbidden) ||
+        (isScholarship && scholarshipRes.status === 'rejected' && !scholarshipForbidden) ||
+        (isShcn &&
+          ((shcnRoundRes.status === 'fulfilled' && shcnRoundRes.value.error) ||
+            (shcnFacultyRes.status === 'rejected' &&
+              !(shcnFacultyRes.reason instanceof ApiError && shcnFacultyRes.reason.status === 403))));
+
+      setProbe({
+        path,
+        access:
+          validMenu || shcnFacultyAllowed || shcnRoundAllowed || shcnConsAllowed
+            ? {
+                ...(validMenu ? menuVal : { student: false, mghpSpecialist: false, ctsvRoleAdmin: false }),
+                shcnFacultyRead: shcnFacultyAllowed,
+                shcnRoundRead: shcnRoundAllowed,
+                shcnConsolidatedRead: shcnConsAllowed,
+              }
+            : null,
+        scholarship: scholarshipVal,
+        failed,
+        consolidatedError:
+          shcnConsRes.status === 'rejected' ||
+          (shcnConsRes.status === 'fulfilled' && shcnConsRes.value.error),
+      });
+    }
+
+    void loadLegacyAccess();
+    return () => {
+      cancelled = true;
+      abort.abort();
+    };
+  }, [client, authProfile, path, revision]);
+
+  if (!probe || probe.path !== path) {
+    return (
+      <p role="status" aria-busy="true">
+        Đang tải quyền phân hệ…
+      </p>
+    );
+  }
+
+  const resolved = resolveRoute(
+    path,
+    [...authProfile.functions],
+    probe.access,
+    probe.scholarship,
+  );
+
+  if (path === '/shcn/phan-cong-tong-hop' && resolved.kind === 'denied') {
+    return (
+      <ConsolidatedAccessState
+        state={probe.consolidatedError || probe.failed ? 'error' : 'forbidden'}
+        onRetry={() => setRevision((v) => v + 1)}
+      />
+    );
+  }
+
+  if (probe.failed && resolved.kind !== 'page') {
+    return (
+      <LegacyNotice
+        ariaLabel="Khôi phục tải nội dung"
+        title="Chưa tải được nội dung"
+        message="Máy chủ chưa xác minh được quyền truy cập của phân hệ này."
+        onRetry={() => setRevision((v) => v + 1)}
+        onBackHome={onBackHome}
+      />
+    );
+  }
+
+  if (resolved.kind === 'denied') {
+    return (
+      <LegacyNotice
+        ariaLabel="Thiếu quyền truy cập"
+        title="Không có quyền truy cập"
+        message="Bạn không có quyền truy cập trang này."
+        onBackHome={onBackHome}
+      />
+    );
+  }
+
+  if (resolved.kind !== 'page') {
+    return (
+      <LegacyNotice
+        ariaLabel="Không tìm thấy trang"
+        title="Không tìm thấy trang"
+        message="Trang này không có trong Cổng công tác sinh viên."
+        onBackHome={onBackHome}
+      />
+    );
+  }
+
+  const ActiveFeature = featurePages[resolved.entry.feature];
+  if (!ActiveFeature) {
+    return (
+      <LegacyNotice
+        ariaLabel="Phân hệ chưa đăng ký"
+        title="Phân hệ chưa sẵn sàng"
+        message="Phân hệ này chưa được đăng ký giao diện."
+        onBackHome={onBackHome}
+      />
+    );
+  }
+
+  return (
+    <div data-workspace={resolved.entry.feature}>
+      <ActiveFeature key={resolved.entry.id + ':' + resolved.entry.view} client={client} view={resolved.entry.view} />
+    </div>
+  );
+}

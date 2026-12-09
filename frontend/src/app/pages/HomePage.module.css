@@ -1,0 +1,239 @@
+.statusBanner,
+.warningBanner,
+.errorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-radius: var(--radius-group);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.statusBanner strong,
+.warningBanner strong,
+.errorBanner strong {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+
+.statusBanner p,
+.warningBanner p,
+.errorBanner p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.warningBanner {
+  background: #fffbeb;
+  border-color: #e5c78b;
+  color: #6b3d00;
+}
+
+.errorBanner {
+  background: var(--color-error-bg);
+  border-color: #e5b7b0;
+  color: var(--color-error-text);
+}
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #e6edf4;
+}
+
+.cardHeader h2 {
+  margin: 0 0 2px;
+  font-size: 16px;
+  color: #0d3556;
+}
+
+.cardHeader p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.metaCount {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-secondary-text);
+  background: var(--color-secondary-bg);
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.tableWrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.table th {
+  text-align: left;
+  padding: 11px 18px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #446078;
+  background: var(--color-surface-muted);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table td {
+  padding: 14px 18px;
+  border-bottom: 1px solid #edf2f7;
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.areaName {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #0d3556;
+}
+
+.areaIcon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--color-secondary-bg);
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.linkList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pillLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid #c9dced;
+  background: #f6fafe;
+  color: #164972;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pillLink:hover {
+  border-color: var(--color-primary);
+  background: #eaf3fc;
+  color: var(--color-primary);
+}
+
+.pillLink:focus-visible,
+.openLink:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.openLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-primary);
+  font-weight: 600;
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.openLink:hover {
+  text-decoration: underline;
+}
+
+.emptyState {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 28px 20px;
+  color: var(--color-text-muted);
+}
+
+.emptyState strong {
+  display: block;
+  color: #0d3556;
+  margin-bottom: 4px;
+}
+
+.emptyState p {
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.infoNote {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: var(--radius-group);
+  background: #eef5fc;
+  border: 1px solid #cddfed;
+  color: #2c4a64;
+  font-size: 13px;
+}
+
+.infoNote p {
+  margin: 0;
+}
+
+@media (max-width: 650px) {
+  .table thead {
+    display: none;
+  }
+  .table,
+  .table tbody,
+  .table tr,
+  .table td {
+    display: block;
+    width: 100%;
+  }
+  .table tr {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .table td {
+    padding: 6px 0;
+    border-bottom: 0;
+  }
+  .table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--color-text-muted);
+    margin-bottom: 3px;
+  }
+}

@@ -1,287 +1,422 @@
-
-import {useEffect,useRef,useState} from 'react';
-import {AuthProvider,useAuth} from './providers/AuthProvider';
-import {AppShell} from './layouts/AppShell';
-import {navigationSections,normalizePath,resolveRoute} from './navigation/modules.mjs';
-import {Navbar} from './navigation/Navbar';
-import {ApiError} from '../shared/auth/auth-client.mjs';
-import {LoginLayout,LoginPage,readCurrentAccount} from '../features/auth';
-import {probeRoundAccess,probeFacultyScope,probeConsolidatedAccess,ConsolidatedAccessState} from '../features/shcn';
-import {featurePages} from './navigation/featureRegistry';
-import {Alert} from '../shared/ui/Alert';
-import {Button} from '../shared/ui/Button';
-import {FeedbackProvider} from '../shared/ui/Feedback';
-import {readScholarshipGroups} from '../features/hocbong';
-import {RoleHome} from './pages/RoleHome';
-import {flattenNavigation} from './navigation/role-ui.mjs';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AuthProvider, useAuth } from './providers/AuthProvider';
+import { AppShell } from './layouts/AppShell';
+import { HomePage } from './pages/HomePage';
+import {
+  buildNavigationGroups,
+  normalizePathname,
+  pickFallbackPath,
+  resolveAppRoute,
+} from './navigation/area-model';
+import { findRegisteredModule, subsystemModules } from './navigation/areaRegistry';
+import { isLegacySkinFeature, LegacyAdapter } from './legacy/LegacyAdapter';
+import { createAuthzStore, useAuthzStore } from '../shared/authz/authzStore';
+import { ApiError } from '../shared/auth/auth-client.mjs';
+import { setDefaultAuthzHooks } from '../shared/api/http';
+import { errorMessage } from '../shared/api/error-message';
+import { AuthAdminPage, LoginLayout, LoginPage } from '../features/auth';
+import { PlatformAdminPlaceholder } from '../features/foundation';
+import { Alert } from '../shared/ui/Alert';
+import { Button } from '../shared/ui/Button';
+import { FeedbackProvider } from '../shared/ui/Feedback';
+import styles from './App.module.css';
 import './layouts/WorkspaceSkin.css';
 
-function Workspace(){
- const auth=useAuth();
- const [path,setPath]=useState(()=>normalizePath(window.location.pathname));
- const [restoring,setRestoring]=useState(()=>path!=='/');
- const attemptedRestore=useRef(false);
+const authzStore = createAuthzStore();
 
- useEffect(()=>{
-  const readPath=()=>setPath(normalizePath(window.location.pathname));
-  window.addEventListener('popstate',readPath);
-  return ()=>window.removeEventListener('popstate',readPath);
- },[]);
-
- useEffect(()=>{
-  if(!restoring||attemptedRestore.current)return;
-  attemptedRestore.current=true;
-  void auth.restore().finally(()=>setRestoring(false));
- },[auth.restore,restoring]);
-
- function go(next:string,replace=false){
-  if(!window.dispatchEvent(new Event('shcn-leave',{cancelable:true})))return;
-  if(window.location.pathname!==next)window.history[replace?'replaceState':'pushState'](null,'',next);
-  setPath(next);
- }
-
- if(auth.me)return <AccountWorkspace key={String(auth.me.accountId)} auth={auth} me={auth.me} path={path} onNavigate={go}/>;
-
- return <LoginLayout>
-  {restoring?<p role="status">Đang khôi phục đăng nhập…</p>:<>
-   {auth.error&&<Alert>{auth.error}</Alert>}
-   <LoginPage onLogin={(username,password)=>{
-    go('/',true);
-    return auth.login(username,password);
-   }}
-    onRestore={auth.restore} busy={auth.busy}/>
-  </>}
- </LoginLayout>;
+function readBrowserUrl(): string {
+  const pathname = normalizePathname(window.location.pathname);
+  return pathname + (window.location.search || '');
 }
 
-type Auth=ReturnType<typeof useAuth>;
-type MenuPermissions=Parameters<typeof navigationSections>;
+function RouteNotice({
+  ariaLabel,
+  title,
+  message,
+  onBackHome,
+  onRetry,
+}: {
+  ariaLabel: string;
+  title: string;
+  message: string;
+  onBackHome: () => void;
+  onRetry?: () => void;
+}) {
+  return (
+    <section aria-label={ariaLabel}>
+      <h1>{title}</h1>
+      <p>{message}</p>
+      <div className={styles.actionRow}>
+        {onRetry && (
+          <Button variant="secondary" onClick={onRetry}>
+            Thử tải lại quyền
+          </Button>
+        )}
+        <Button variant="secondary" onClick={onBackHome}>
+          Về không gian làm việc
+        </Button>
+      </div>
+    </section>
+  );
+}
 
-type PermissionCheck={
- path:string;
- functions:MenuPermissions[0];
- access:MenuPermissions[1];
- scholarship:MenuPermissions[2];
- failed:boolean;
- scholarshipFailed:boolean;
- sessionEnded:boolean;
- shcnError:boolean;
- consolidatedError:boolean;
-};
+function Workspace() {
+  const auth = useAuth();
+  const [url, setUrl] = useState<string>(() => readBrowserUrl());
+  const [restoring, setRestoring] = useState<boolean>(() => normalizePathname(window.location.pathname) !== '/');
+  const attemptedRestore = useRef(false);
 
-function AccountWorkspace({auth,me,path,onNavigate}:{auth:Auth;me:NonNullable<Auth['me']>;path:string;onNavigate:(path:string)=>void}){
- const {client}=auth;
- const [verified,setVerified]=useState<PermissionCheck|null>(null);
- const [permissionRevision,setPermissionRevision]=useState(0);
- const ended=useRef(false);
- const [accessRevision,setAccessRevision]=useState(0);
- const accountId=String(me.accountId);
+  useEffect(() => {
+    const onPopState = () => setUrl(readBrowserUrl());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
- useEffect(()=>{
-  let pending:AbortController|undefined;
+  useEffect(() => {
+    if (!restoring || attemptedRestore.current) {
+      return;
+    }
+    attemptedRestore.current = true;
+    void auth.restore().finally(() => setRestoring(false));
+  }, [auth.restore, restoring]);
 
-  async function recheck(){
-   if(pending||ended.current)return;
+  useEffect(() => {
+    if (!auth.me) {
+      authzStore.clear();
+    }
+  }, [auth.me]);
 
-   const abort=new AbortController();
-   pending=abort;
+  const navigate = useCallback((nextHref: string, replace = false) => {
+    if (
+      window.location.pathname.startsWith('/shcn') &&
+      !window.dispatchEvent(new Event('shcn-leave', { cancelable: true }))
+    ) {
+      return;
+    }
+    const targetUrl = new URL(nextHref, window.location.origin);
+    const normalized = normalizePathname(targetUrl.pathname) + targetUrl.search;
+    const current = readBrowserUrl();
+    if (current !== normalized) {
+      window.history[replace ? 'replaceState' : 'pushState'](null, '', normalized);
+    }
+    setUrl(normalized);
+  }, []);
 
-   const accountCheck=readCurrentAccount(client);
-   const [account,menu,shcn,scholarship,consolidated]=await Promise.allSettled([
-    accountCheck,
-
-    client.request('/api/ctsv/nen-tang/toi/quyen-giao-dien',{
-     signal:AbortSignal.any([abort.signal,AbortSignal.timeout(20000)]),
-    }).then(response=>response.json()),
-
-    accountCheck.then(current=>probeFacultyScope(
-     client,
-     current?.accountId===accountId&&Array.isArray(current.functions)?current.functions:[],
-     AbortSignal.any([abort.signal,AbortSignal.timeout(20000)])
-    )),
-
-    readScholarshipGroups(client,abort.signal),
-    probeConsolidatedAccess(client,AbortSignal.any([abort.signal,AbortSignal.timeout(20000)])),
-   ]);
-
-   if(abort.signal.aborted)return;
-
-   const sessionEnded=[account,menu,shcn,scholarship].some(
-    result=>result.status==='rejected'&&
-     result.reason instanceof ApiError&&
-     result.reason.status===401
-   );
-
-   const sameAccount=account.status==='fulfilled'&&account.value?.accountId===accountId;
-
-   const functions=sameAccount&&Array.isArray(account.value.functions)
-    ?account.value.functions
-    :null;
-
-   const value=menu.status==='fulfilled'?menu.value:null;
-
-   const validMenu=value&&
-    typeof value.student==='boolean'&&
-    typeof value.mghpSpecialist==='boolean'&&
-    typeof value.ctsvRoleAdmin==='boolean';
-
-   const shcnAllowed=shcn.status==='fulfilled'&&
-    Array.isArray(shcn.value?.khoa)&&
-    shcn.value.khoa.some(
-     (k:{duocDoc:boolean;duocLapNhap:boolean})=>k.duocDoc||k.duocLapNhap
+  if (auth.me) {
+    return (
+      <AccountWorkspace
+        key={auth.me.accountId}
+        auth={auth}
+        me={auth.me}
+        url={url}
+        onNavigate={navigate}
+      />
     );
-
-   const round=await probeRoundAccess(
-    client,
-    functions??[],
-    AbortSignal.any([abort.signal,AbortSignal.timeout(20000)])
-   );
-
-   if(abort.signal.aborted)return;
-
-   const consolidatedAllowed=consolidated.status==='fulfilled'&&consolidated.value.read;
-   ended.current=sessionEnded||round.sessionEnded||(consolidated.status==='fulfilled'&&consolidated.value.sessionEnded);
-
-   const noCtsvAccess=menu.status==='rejected'&&
-    menu.reason instanceof ApiError&&
-    menu.reason.status===403;
-
-   const noScholarshipAccess=scholarship.status==='rejected'&&
-    scholarship.reason instanceof ApiError&&
-    scholarship.reason.status===403;
-
-   setVerified({
-    path,
-    functions:ended.current?[]:functions??[],
-
-    access:!ended.current&&functions&&
-     (validMenu||shcnAllowed||round.read||consolidatedAllowed)
-      ?{
-        ...(validMenu?value:{
-         student:false,
-         mghpSpecialist:false,
-         ctsvRoleAdmin:false
-        }),
-        shcnFacultyRead:shcnAllowed,
-        shcnRoundRead:round.read,
-        shcnConsolidatedRead:consolidatedAllowed
-       }
-      :null,
-
-    scholarship:!ended.current&&sameAccount&&
-     scholarship.status==='fulfilled'
-      ?scholarship.value
-      :null,
-
-    shcnError:round.error||
-     (shcn.status==='rejected'&&
-      !(shcn.reason instanceof ApiError&&shcn.reason.status===403)),
-    consolidatedError:consolidated.status==='rejected'||consolidated.value.error,
-
-    scholarshipFailed:scholarship.status==='rejected'&&!noScholarshipAccess,
-
-    failed:!functions||
-     (!validMenu&&!noCtsvAccess&&!shcnAllowed&&!round.read&&!consolidatedAllowed),
-
-    sessionEnded:ended.current
-   });
-
-   pending=undefined;
   }
 
-  function onVisible(){
-   if(document.visibilityState==='visible')void recheck();
-  }
-
-  if(ended.current)return;
-
-  setVerified(null);
-  void recheck();
-
-  document.addEventListener('visibilitychange',onVisible);
-
- return ()=>{
-    pending?.abort();
-    document.removeEventListener('visibilitychange',onVisible);
-};
-},[client,accountId,path,permissionRevision,accessRevision]);
-
- const current=verified?.path===path?verified:null;
- const loading=current===null;
-
- const {
-  functions=[],
-  access=null,
-  scholarship=null,
-  failed=false,
-  scholarshipFailed=false,
-  shcnError=false,
-  consolidatedError=false
- }=current??{};
-
- const scholarshipRoute=path.startsWith('/hoc-bong/');
- const consolidatedRoute=path==='/shcn/phan-cong-tong-hop';
-
- const route=resolveRoute(path,functions,access,scholarship);
-
- const entry=route.kind==='page'?route.entry:null;
- const ActiveFeature=entry&&featurePages[entry.feature];
-
- if(verified?.sessionEnded)return <AppShell busy={auth.busy} onLogout={auth.logout}>
-  <Alert>Phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại.</Alert>
-  <a href="/">Về trang đăng nhập</a>
- </AppShell>;
-
- return <AppShell username={String(me.username)} busy={auth.busy} onLogout={auth.logout}
-  sections={navigationSections(functions,access,scholarship)} path={path} onNavigate={onNavigate} client={client} skin={!entry||!['shcn','hocbong'].includes(entry.feature)}
-  navigation={<Navbar sections={navigationSections(functions,access,scholarship)} path={path} onNavigate={onNavigate}/>}>
-  {auth.error&&<Alert>{auth.error}</Alert>}
-
-  {loading&&<p role="status">Đang tải quyền CTSV…</p>}
-
-{failed&&!consolidatedRoute&&<Alert>Chưa tải được quyền CTSV. Vui lòng thử kiểm tra lại quyền.</Alert>}
-  {scholarshipFailed&&scholarshipRoute&&
-   <Alert>Chưa tải được quyền Học bổng. Vui lòng thử kiểm tra lại quyền.</Alert>}
-
-  {!loading&&!entry&&(failed||scholarshipRoute&&scholarshipFailed||path.startsWith('/shcn/')&&shcnError)&&
-   <section aria-label="Khôi phục tải nội dung">
-    <h1>Chưa tải được nội dung</h1>
-    <p>Máy chủ chưa xác minh được quyền truy cập. Bạn có thể thử lại tại trang này; thao tác đang xử lý trên máy chủ không bị kết luận thất bại vì lỗi kết nối.</p>
-    <Button variant="secondary" onClick={()=>{setVerified(null);setPermissionRevision(n=>n+1);}}>Thử tải lại quyền</Button>
-   </section>}
-
-  {route.kind==='home'&&!loading&&!failed&&
-   <RoleHome client={client} entries={flattenNavigation(navigationSections(functions,access,scholarship))} username={String(me.username)}/>
-  }
-
-  {route.kind==='missing'&&
-   <Alert>Trang này không có trong Cổng công tác sinh viên.</Alert>
-  }
-
-  {(path.startsWith('/shcn/')||
-   functions.some(fn=>fn.active&&fn.code.startsWith('shcn.')))&&
-   shcnError&&!loading&&!consolidatedRoute&&
-   <Alert>Chưa kiểm tra được quyền SHCN. Vui lòng thử lại sau.</Alert>
-  }
-
-  {consolidatedRoute&&route.kind==='denied'&&!loading&&<ConsolidatedAccessState state={consolidatedError||failed?'error':'forbidden'} onRetry={()=>setAccessRevision(v=>v+1)}/>}
-
-  {route.kind==='denied'&&!loading&&!failed&&!consolidatedRoute&&
-   !(path.startsWith('/shcn/')&&shcnError)&&
-   !(scholarshipRoute&&scholarshipFailed)&&
-   <Alert>Bạn không có quyền truy cập trang này.</Alert>
-  }
-
-  {entry&&ActiveFeature&&
-   <div data-workspace={entry.feature}><ActiveFeature key={entry.id+':'+entry.view} client={client} view={entry.view}/></div>
-  }
- </AppShell>;
+  return (
+    <LoginLayout>
+      {restoring ? (
+        <p role="status" aria-busy="true">
+          Đang khôi phục đăng nhập…
+        </p>
+      ) : (
+        <>
+          {auth.error && <Alert>{auth.error}</Alert>}
+          <LoginPage
+            onLogin={(username, password) => {
+              navigate('/', true);
+              return auth.login(username, password);
+            }}
+            onRestore={auth.restore}
+            busy={auth.busy}
+          />
+        </>
+      )}
+    </LoginLayout>
+  );
 }
 
-export default function App(){
- return <FeedbackProvider>
-  <AuthProvider>
-   <Workspace/>
-  </AuthProvider>
- </FeedbackProvider>;
+type AuthContextValue = ReturnType<typeof useAuth>;
+
+function AccountWorkspace({
+  auth,
+  me,
+  url,
+  onNavigate,
+}: {
+  auth: AuthContextValue;
+  me: NonNullable<AuthContextValue['me']>;
+  url: string;
+  onNavigate: (href: string, replace?: boolean) => void;
+}) {
+  const { client } = auth;
+  const authzState = useAuthzStore(authzStore);
+  const [hotSyncNotice, setHotSyncNotice] = useState<string>('');
+  const lastAuthorizedPathname = useRef<string | null>(null);
+  const isAuthorizedRouteRef = useRef<boolean>(true);
+
+  // 1. Single CTSV bootstrap per authenticated account (safe under React StrictMode double-mount)
+  useEffect(() => {
+    void authzStore.bootstrap(client, me.accountId);
+  }, [client, me.accountId]);
+
+  // 2. Channel 1 (403 RELOAD_CAPABILITIES) & Channel 2 (X-Authz-Revision) tab-wide hooks for apiJson/downloadBlob
+  useEffect(() => {
+    return setDefaultAuthzHooks({
+      onRevision: (observedRevision) => {
+        void authzStore.refreshPermissions(client, {
+          trigger: 'revision_mismatch',
+          observedRevision,
+        });
+      },
+      onReloadCapabilities: (errorCode) => {
+        setHotSyncNotice(errorMessage(new ApiError(403, errorCode)));
+        void authzStore.refreshPermissions(client, {
+          trigger: 'reload_required',
+          hadPermissionCheck: isAuthorizedRouteRef.current,
+        });
+      },
+    });
+  }, [client]);
+
+  // 3. Channel 3 hot sync on visibilitychange / window focus (30s throttle inside AuthzStore)
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void authzStore.refreshPermissions(client, { trigger: 'visibility_focus' });
+      }
+    };
+    const onFocus = () => {
+      void authzStore.refreshPermissions(client, { trigger: 'visibility_focus' });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [client]);
+
+  const pathname = normalizePathname(url);
+  const groups = useMemo(
+    () => buildNavigationGroups(subsystemModules, authzState, me),
+    [authzState, me],
+  );
+  const route = useMemo(
+    () => resolveAppRoute(url, subsystemModules, authzState, me),
+    [url, authzState, me],
+  );
+
+  // 4. Hot revocation redirect: if user loses permission on a route they PREVIOUSLY held,
+  //    keep Access Token (never logout), show localized notice, and move to nearest valid area.
+  useEffect(() => {
+    if (
+      route.kind === 'area' ||
+      route.kind === 'platform_admin' ||
+      route.kind === 'auth_admin'
+    ) {
+      lastAuthorizedPathname.current = pathname;
+      isAuthorizedRouteRef.current = true;
+      return;
+    }
+    if (route.kind === 'home') {
+      lastAuthorizedPathname.current = null;
+      isAuthorizedRouteRef.current = true;
+      return;
+    }
+    if (route.kind === 'legacy' || route.kind === 'missing') {
+      lastAuthorizedPathname.current = null;
+      isAuthorizedRouteRef.current = false;
+      return;
+    }
+    if (route.kind === 'denied' && authzState.status === 'ready') {
+      const wasAuthorizedHere = lastAuthorizedPathname.current === pathname;
+      lastAuthorizedPathname.current = null;
+      isAuthorizedRouteRef.current = false;
+      if (wasAuthorizedHere) {
+        setHotSyncNotice(
+          'Quyền truy cập của bạn vừa được cập nhật. Hệ thống đã chuyển về khu vực hợp lệ gần nhất.',
+        );
+        onNavigate(pickFallbackPath(groups, pathname), true);
+      }
+    }
+  }, [route, pathname, authzState.status, groups, onNavigate]);
+
+  const handleRetryAuthz = useCallback(() => {
+    setHotSyncNotice('');
+    void authzStore.refreshPermissions(client, { trigger: 'manual' });
+  }, [client]);
+
+  const skin: 'dut' | 'legacy' = route.kind === 'legacy' && isLegacySkinFeature(pathname) ? 'legacy' : 'dut';
+  const isAuthzPending = authzState.status === 'bootstrapping' || authzState.status === 'unauthenticated';
+  const isCtsvGatedRoute =
+    route.kind !== 'home' &&
+    route.kind !== 'auth_admin' &&
+    route.kind !== 'legacy' &&
+    route.kind !== 'missing';
+
+  const navigateClearingNotice = useCallback(
+    (href: string) => {
+      setHotSyncNotice('');
+      onNavigate(href);
+    },
+    [onNavigate],
+  );
+  const goHome = useCallback(() => onNavigate('/'), [onNavigate]);
+
+  const content = (() => {
+    if (route.kind === 'home') {
+      return (
+        <HomePage
+          displayName={me.displayName || me.username}
+          authzState={authzState}
+          groups={groups}
+          modules={subsystemModules}
+          onNavigate={navigateClearingNotice}
+          onRetryAuthz={handleRetryAuthz}
+        />
+      );
+    }
+    if (route.kind === 'auth_admin') {
+      return (
+        <div data-workspace="auth">
+          <AuthAdminPage key={route.view} client={client} view={route.view} />
+        </div>
+      );
+    }
+    if (route.kind === 'legacy') {
+      return <LegacyAdapter client={client} authProfile={me} path={pathname} onBackHome={goHome} />;
+    }
+    if (isAuthzPending && isCtsvGatedRoute) {
+      return (
+        <p role="status" aria-busy="true">
+          Đang tải quyền Cổng Công tác Sinh viên…
+        </p>
+      );
+    }
+    if (authzState.status === 'error' && isCtsvGatedRoute) {
+      return (
+        <RouteNotice
+          ariaLabel="Khôi phục tải quyền CTSV"
+          title="Chưa tải được quyền truy cập"
+          message="Máy chủ chưa xác minh được quyền CTSV cho phiên hiện tại. Bạn có thể thử tải lại mà không cần đăng xuất."
+          onRetry={handleRetryAuthz}
+          onBackHome={goHome}
+        />
+      );
+    }
+    if (route.kind === 'area') {
+      const AreaPage = findRegisteredModule(route.module.code)?.AreaPage;
+      if (!AreaPage) {
+        return (
+          <RouteNotice
+            ariaLabel="Phân hệ chưa đăng ký"
+            title="Phân hệ chưa sẵn sàng"
+            message="Phân hệ này chưa đăng ký giao diện hiển thị trong phiên bản hiện tại."
+            onBackHome={goHome}
+          />
+        );
+      }
+      return (
+        <div data-workspace={route.module.slug}>
+          <AreaPage
+            scope={route.scope}
+            area={route.area}
+            managementPermissions={route.managementPermissions}
+            managementSubMenus={route.module.managementSubMenus}
+            activeSubMenu={route.activeSubMenu}
+            subPath={route.subPath}
+            currentUrl={url}
+            degraded={route.degraded}
+            onNavigate={navigateClearingNotice}
+            onRetryDegraded={handleRetryAuthz}
+          />
+        </div>
+      );
+    }
+    if (route.kind === 'platform_admin') {
+      return (
+        <PlatformAdminPlaceholder
+          page={route.page}
+          authzRevision={authzState.snapshot?.authzRevision ?? null}
+          onBackHome={goHome}
+        />
+      );
+    }
+    if (route.kind === 'denied') {
+      return (
+        <RouteNotice
+          ariaLabel="Không đủ quyền truy cập"
+          title="Không có quyền truy cập"
+          message={
+            route.reason === 'ctsv_access_denied'
+              ? 'Tài khoản chưa được kích hoạt hồ sơ Cổng Công tác Sinh viên.'
+              : 'Bạn không có quyền truy cập khu vực hoặc chức năng này theo phân công hiện hành.'
+          }
+          onBackHome={goHome}
+        />
+      );
+    }
+    return (
+      <RouteNotice
+        ariaLabel="Không tìm thấy trang"
+        title="Không tìm thấy trang"
+        message="Đường dẫn bạn mở không tồn tại trong Cổng Công tác Sinh viên."
+        onBackHome={goHome}
+      />
+    );
+  })();
+
+  return (
+    <AppShell
+      username={me.username}
+      displayName={me.displayName ?? me.username}
+      busy={auth.busy}
+      onLogout={async () => {
+        await auth.logout();
+      }}
+      groups={groups}
+      loadingPermissions={isAuthzPending}
+      currentPath={url}
+      onNavigate={navigateClearingNotice}
+      skin={skin}
+    >
+      {auth.error && <Alert>{auth.error}</Alert>}
+      {hotSyncNotice && (
+        <div role="status" className={styles.statusBanner}>
+          <p>{hotSyncNotice}</p>
+          <button
+            type="button"
+            className={styles.closeBtn}
+            aria-label="Đóng thông báo"
+            onClick={() => setHotSyncNotice('')}
+          >
+            ×
+          </button>
+        </div>
+      )}
+      {authzState.status === 'ready' && authzState.refreshErrorCode && route.kind !== 'home' && (
+        <div role="status" className={styles.statusBanner}>
+          <p>
+            {errorMessage(new ApiError(503, authzState.refreshErrorCode))} Hệ thống vẫn giữ danh mục quyền hiện tại.
+          </p>
+          <Button variant="secondary" onClick={handleRetryAuthz}>
+            Thử lại
+          </Button>
+        </div>
+      )}
+      {content}
+    </AppShell>
+  );
+}
+
+export default function App() {
+  return (
+    <FeedbackProvider>
+      <AuthProvider>
+        <Workspace />
+      </AuthProvider>
+    </FeedbackProvider>
+  );
 }

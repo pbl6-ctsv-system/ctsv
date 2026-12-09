@@ -1,36 +1,286 @@
-import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
-import type {AuthClient} from '../../shared/types/api';
-import type {navigationSections} from '../navigation/modules.mjs';
-import {Icon} from '../../shared/ui/Icon';
-import {FunctionSearch} from '../navigation/FunctionSearch';
-import {NotificationBell} from '../navigation/NotificationBell';
-import {flattenNavigation,workspacePresentation,breadcrumbFor} from '../navigation/role-ui.mjs';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Icon } from '../../shared/ui/Icon';
 import dutLogo from '../../shared/assets/dut-logo.png';
-import styles from './AppShell.module.css';
 import controls from '../../shared/ui/Controls.module.css';
-import {PageBreadcrumbProvider,useCurrentBreadcrumbs,type PageCrumb} from '../../shared/ui/PageBreadcrumbs';
-type Props={username?:string;busy:boolean;onLogout:()=>Promise<void>;navigation?:ReactNode;children:ReactNode;sections?:ReturnType<typeof navigationSections>;path?:string;onNavigate?:(path:string)=>void;client?:AuthClient;skin?:boolean};
-export function AppShell(props:Props){return <PageBreadcrumbProvider><WorkspaceShell {...props}/></PageBreadcrumbProvider>;}
-function WorkspaceShell({username,busy,onLogout,navigation,children,sections=[],path='/',onNavigate,client,skin=true}:Props){
- const [collapsed,setCollapsed]=useState(()=>{try{return localStorage.getItem('ctsv.ui.sidebar-collapsed')==='true';}catch{return false;}});
- const scroll=useRef<HTMLDivElement>(null),entries=useMemo(()=>flattenNavigation(sections),[sections]),space=workspacePresentation(entries),custom=useCurrentBreadcrumbs(path),crumbs:PageCrumb[]=custom??breadcrumbFor(entries,path).map((label:string)=>({label}));
- const trailKey=JSON.stringify(crumbs.map(c=>[c.label,c.href]));
- useEffect(()=>{scroll.current?.scrollTo({top:0});},[path,trailKey]);
- function toggle(){setCollapsed(v=>{try{localStorage.setItem('ctsv.ui.sidebar-collapsed',String(!v));}catch{}return !v;});}
- if(!username)return <div className={styles.guest}><header>Cổng công tác sinh viên</header><main id="ctsv-main" tabIndex={-1} className={controls.controls}>{children}</main></div>;
- return <div className={styles.shell} data-sidebar-collapsed={collapsed}>
-  <a className={styles.skip} href="#ctsv-main">Đến nội dung chính</a>
-  <aside className={styles.sidebar} aria-label="Không gian làm việc" onClick={e=>{if(collapsed&&(e.target as HTMLElement).closest('[data-nav-group]'))toggle();}}>
-   <a className={styles.brand} href="/" onClick={e=>{if(onNavigate&&!e.ctrlKey&&!e.metaKey){e.preventDefault();onNavigate('/');}}}><img src={dutLogo} alt="DUT"/><span><strong>DUT</strong><small>Công tác Sinh viên</small></span></a>
-   <div className={styles.context}><Icon name={space.kind==='admin'?'shield':space.kind==='student'?'book':'grid'}/><div><small>KHÔNG GIAN LÀM VIỆC</small><strong>{space.space}</strong></div></div>
-   <div className={styles.navScroll}>{navigation}</div>
-   <div className={styles.dock}><span className={styles.avatar}>{username.replace(/^dev\./,'').slice(0,2).toUpperCase()}</span><span><strong>{username}</strong><small>{space.label}</small></span></div>
-  </aside>
-  <section className={styles.workspace}>
-   <header className={styles.topbar}><div className={styles.headerLeft}><button className={styles.iconButton} onClick={toggle} aria-label={collapsed?'Mở rộng menu':'Thu gọn menu'} aria-expanded={!collapsed}><Icon name="menu"/></button><nav className={styles.breadcrumb} aria-label="Đường dẫn"><a href="/" onClick={e=>{if(onNavigate&&!e.ctrlKey&&!e.metaKey){e.preventDefault();onNavigate('/');}}}>Cổng CTSV</a>{crumbs.map((c,i)=><span key={i}><Icon name="chevron"/>{c.href&&i<crumbs.length-1?<a href={c.href} onClick={e=>{if(c.onSelect&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();c.onSelect();}}}>{c.label}</a>:<span aria-current={i===crumbs.length-1?'page':undefined}>{c.label}</span>}</span>)}</nav></div>
-    <div className={styles.headerRight}>{onNavigate&&<FunctionSearch entries={entries} onNavigate={onNavigate}/>}<span className={styles.divider}/>{client&&entries.some(e=>e.path==='/thong-bao')&&<NotificationBell client={client}/>}<div className={styles.profile}><span className={styles.avatar}>{username.replace(/^dev\./,'').slice(0,2).toUpperCase()}</span><span><strong>{username}</strong><small>{space.label}</small></span></div><button className={styles.iconButton} onClick={()=>void onLogout()} disabled={busy} aria-label="Đăng xuất" title="Đăng xuất"><Icon name="logout"/></button></div>
-   </header>
-   <div className={styles.scrollArea} ref={scroll}><main id="ctsv-main" tabIndex={-1} data-content-skin={skin?'dut':'legacy'} className={`${styles.content} ${controls.controls}`}>{children}</main><footer className={styles.footer}><span>Trường Đại học Bách khoa · Đại học Đà Nẵng</span><span>Phòng Công tác Sinh viên</span></footer></div>
-  </section>
- </div>;
+import { isPlainPrimaryClick, type NavGroup } from '../navigation/area-model';
+import { Navbar } from '../navigation/Navbar';
+import styles from './AppShell.module.css';
+
+export interface AppShellProps {
+  username: string;
+  displayName?: string;
+  busy: boolean;
+  onLogout: () => Promise<void>;
+  groups: readonly NavGroup[];
+  loadingPermissions?: boolean;
+  currentPath: string;
+  onNavigate: (href: string) => void;
+  skin?: 'dut' | 'legacy';
+  children: ReactNode;
+}
+
+export function AppShell({
+  username,
+  displayName,
+  busy,
+  onLogout,
+  groups,
+  loadingPermissions = false,
+  currentPath,
+  onNavigate,
+  skin = 'dut',
+  children,
+}: AppShellProps) {
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('ctsv.ui.sidebar-collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const mobileToggleRef = useRef<HTMLButtonElement>(null);
+  const notifyWrapRef = useRef<HTMLDivElement>(null);
+  const notifyBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [currentPath]);
+
+  useEffect(() => {
+    if (!notificationsOpen) {
+      return;
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !notifyWrapRef.current?.contains(event.target)) {
+        setNotificationsOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setNotificationsOpen(false);
+        notifyBtnRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [notificationsOpen]);
+
+  function updateCollapsed(next: boolean) {
+    setCollapsed(next);
+    try {
+      localStorage.setItem('ctsv.ui.sidebar-collapsed', String(next));
+    } catch {
+      // Ignore private browsing storage restrictions
+    }
+  }
+
+  function handleNavigate(href: string) {
+    setMobileOpen(false);
+    setNotificationsOpen(false);
+    onNavigate(href);
+  }
+
+  const shownName = displayName && displayName.trim() ? displayName : username;
+
+  return (
+    <div className={styles.shell}>
+      <a
+        className={styles.skip}
+        href="#ctsv-main"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById('ctsv-main')?.focus();
+        }}
+      >
+        Đến nội dung chính
+      </a>
+
+      <div
+        className={`${styles.frame}${collapsed ? ` ${styles.collapsed}` : ''}${mobileOpen ? ` ${styles.mobileOpen}` : ''}`}
+      >
+        <button
+          type="button"
+          className={styles.sidebarToggle}
+          aria-expanded={!collapsed}
+          aria-controls="workspace-navigation"
+          aria-label={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+          title={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+          onClick={() => updateCollapsed(!collapsed)}
+        >
+          <Icon name={collapsed ? 'panel-left-open' : 'panel-left-close'} size={15} />
+        </button>
+
+        <aside
+          className={styles.sidebar}
+          aria-label="Không gian làm việc"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && mobileOpen && !notificationsOpen) {
+              setMobileOpen(false);
+              mobileToggleRef.current?.focus();
+            }
+          }}
+        >
+          <div className={styles.brandBar}>
+            <a
+              className={styles.brand}
+              href="/"
+              aria-label="DUT · Trang chủ"
+              title="DUT · Công tác Sinh viên"
+              onClick={(event) => {
+                if (isPlainPrimaryClick(event)) {
+                  event.preventDefault();
+                  handleNavigate('/');
+                }
+              }}
+            >
+              <img src={dutLogo} alt="Logo DUT" />
+              <span>
+                <strong>DUT</strong>
+                <small>Công tác Sinh viên</small>
+              </span>
+            </a>
+
+            <button
+              ref={mobileToggleRef}
+              id="navigation-toggle"
+              type="button"
+              className={styles.mobileToggle}
+              aria-expanded={mobileOpen}
+              aria-controls="workspace-navigation"
+              aria-label={mobileOpen ? 'Đóng menu' : 'Mở menu'}
+              onClick={() => setMobileOpen((open) => !open)}
+            >
+              <Icon name={mobileOpen ? 'close' : 'menu'} size={18} />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className={styles.roleShortcut}
+            title="Không gian làm việc"
+            aria-label="Mở rộng không gian làm việc"
+            onClick={() => updateCollapsed(false)}
+          >
+            <Icon name="layers" size={17} />
+          </button>
+
+          <div className={styles.sidebarBody}>
+            <div className={styles.identity}>
+              <Icon name="layers" size={18} />
+              <strong>Cổng Công tác Sinh viên</strong>
+            </div>
+
+            <div className={styles.menuLabel}>CHỨC NĂNG</div>
+
+            <Navbar
+              groups={groups}
+              loading={loadingPermissions}
+              currentPath={currentPath}
+              collapsed={collapsed && !mobileOpen}
+              onExpand={() => updateCollapsed(false)}
+              onNavigate={handleNavigate}
+            />
+
+            <div className={styles.accountDock} aria-label="Tài khoản và đăng xuất">
+              <div className={styles.accountRow}>
+                <div className={styles.accountIdentity} title={`${shownName} (${username})`}>
+                  <Icon name="user-circle" size={16} />
+                  <span className={styles.accountName}>{shownName}</span>
+                </div>
+
+                <div ref={notifyWrapRef} className={styles.notifyWrap}>
+                  <button
+                    ref={notifyBtnRef}
+                    type="button"
+                    className={`${styles.notifyBtn}${notificationsOpen ? ` ${styles.notifyBtnActive}` : ''}`}
+                    aria-label="Thông báo"
+                    title="Thông báo"
+                    aria-haspopup="dialog"
+                    aria-expanded={notificationsOpen}
+                    onClick={() => setNotificationsOpen((open) => !open)}
+                  >
+                    <Icon name="bell" size={16} />
+                  </button>
+
+                  {notificationsOpen && (
+                    <div className={styles.notifyPopover} role="dialog" aria-label="Thông báo">
+                      <div className={styles.notifyHead}>
+                        <strong>Thông báo</strong>
+                        <button
+                          type="button"
+                          className={styles.notifyClose}
+                          aria-label="Đóng thông báo"
+                          onClick={() => {
+                            setNotificationsOpen(false);
+                            notifyBtnRef.current?.focus();
+                          }}
+                        >
+                          <Icon name="close" size={14} />
+                        </button>
+                      </div>
+                      <div className={styles.notifyBody}>
+                        <span className={styles.notifyEmptyIcon} aria-hidden="true">
+                          <Icon name="bell" size={17} />
+                        </span>
+                        <strong>Hiện chưa có thông báo mới</strong>
+                        <span>Các cập nhật mới từ hệ thống sẽ hiển thị tại đây.</span>
+                      </div>
+                      <div className={styles.notifyFoot}>
+                        <a
+                          href="/thong-bao"
+                          className={styles.notifyAllLink}
+                          onClick={(event) => {
+                            if (isPlainPrimaryClick(event)) {
+                              event.preventDefault();
+                              handleNavigate('/thong-bao');
+                            }
+                          }}
+                        >
+                          Xem tất cả thông báo
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className={styles.logoutBtn}
+                title="Đăng xuất"
+                aria-label="Đăng xuất"
+                disabled={busy}
+                onClick={() => void onLogout()}
+              >
+                <Icon name="logout" size={16} />
+                <span>Đăng xuất</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <section className={styles.content}>
+          <div className={styles.scrollPane} ref={scrollRef}>
+            <main
+              id="ctsv-main"
+              tabIndex={-1}
+              data-content-skin={skin}
+              className={`${styles.main} ${controls.controls}`}
+            >
+              {children}
+            </main>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
 }

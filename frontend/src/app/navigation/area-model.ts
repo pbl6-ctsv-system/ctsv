@@ -1,0 +1,498 @@
+import type {
+  AccessMode,
+  AreaAccessView,
+  AuthSelfProfile,
+  AuthzStoreState,
+  DynamicScope,
+  ManagementSubMenuSpec,
+  SubsystemCode,
+  SubsystemModuleDescriptor,
+} from '../../shared/authz/authzTypes';
+
+export type { ManagementSubMenuSpec, SubsystemModuleDescriptor };
+
+export type NavIconName = 'home' | 'user' | 'users' | 'building' | 'grid' | 'shield' | 'file' | 'calendar' | 'check';
+
+export interface NavLinkItem {
+  readonly id: string;
+  readonly label: string;
+  readonly path: string;
+  readonly href: string;
+  readonly sectionLabel: string;
+  readonly groupLabel: string;
+  readonly description?: string;
+  readonly badge?: string;
+  readonly badgeTone?: 'history' | 'warning';
+  readonly degraded?: boolean;
+  readonly mode?: AccessMode;
+  readonly subsystem?: SubsystemCode;
+}
+
+export interface NavGroup {
+  readonly id: string;
+  readonly label: string;
+  readonly kind: 'link' | 'dropdown';
+  readonly icon: NavIconName;
+  readonly path?: string;
+  readonly href?: string;
+  readonly items: readonly NavLinkItem[];
+}
+
+export type ResolvedAppRoute =
+  | { readonly kind: 'home' }
+  | {
+      readonly kind: 'area';
+      readonly module: SubsystemModuleDescriptor;
+      readonly scope: DynamicScope | 'QUAN_LY';
+      readonly area: AreaAccessView | null;
+      readonly managementPermissions: readonly string[];
+      readonly activeSubMenu: ManagementSubMenuSpec | null;
+      readonly subPath: string;
+      readonly degraded: boolean;
+      readonly title: string;
+    }
+  | {
+      readonly kind: 'platform_admin';
+      readonly page: 'authz' | 'sync';
+      readonly title: string;
+      readonly subPath: string;
+    }
+  | {
+      readonly kind: 'auth_admin';
+      readonly view: 'auth' | 'rbac';
+      readonly title: string;
+    }
+  | { readonly kind: 'legacy'; readonly path: string }
+  | {
+      readonly kind: 'denied';
+      readonly path: string;
+      readonly reason: 'ctsv_access_denied' | 'area_forbidden' | 'admin_forbidden';
+    }
+  | { readonly kind: 'missing'; readonly path: string };
+
+const DYNAMIC_SCOPE_CONFIG: readonly {
+  readonly scope: DynamicScope;
+  readonly groupId: string;
+  readonly slug: string;
+  readonly label: string;
+  readonly icon: NavIconName;
+}[] = [
+  { scope: 'CA_NHAN', groupId: 'area-ca-nhan', slug: 'ca-nhan', label: 'Cá nhân', icon: 'user' },
+  { scope: 'LOP', groupId: 'area-lop', slug: 'lop', label: 'Lớp', icon: 'users' },
+  { scope: 'DON_VI', groupId: 'area-don-vi', slug: 'don-vi', label: 'Đơn vị', icon: 'building' },
+];
+
+const LEGACY_PREFIXES: readonly string[] = [
+  '/mghp',
+  '/shcn',
+  '/hoc-bong',
+  '/du-lieu-nen',
+  '/quan-tri/phan-quyen-mghp',
+  '/quan-tri/ky-so',
+  '/thong-bao',
+];
+
+export function normalizePathname(rawPath: string): string {
+  const withoutQuery = rawPath.split('?')[0].split('#')[0] || '/';
+  const normalized = withoutQuery.replace(/\/+$/, '');
+  return normalized || '/';
+}
+
+export function isLegacyPath(rawPath: string): boolean {
+  const pathname = normalizePathname(rawPath);
+  return LEGACY_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix + '/'));
+}
+
+function activeAuthFunctions(authProfile: AuthSelfProfile | null, authzState: AuthzStoreState): Set<string> {
+  const codes = new Set<string>();
+  if (authProfile && Array.isArray(authProfile.functions)) {
+    for (const fn of authProfile.functions) {
+      if (fn && fn.active === true && typeof fn.code === 'string' && fn.code.startsWith('auth.')) {
+        codes.add(fn.code);
+      }
+    }
+  }
+  if (authzState.status === 'ready' && authzState.snapshot) {
+    for (const code of authzState.snapshot.authFunctions) {
+      if (code.startsWith('auth.')) {
+        codes.add(code);
+      }
+    }
+  }
+  return codes;
+}
+
+function buildAreaHref(path: string, mode: AccessMode): string {
+  return path + '?roundLifecycle=' + (mode === 'HISTORY_ONLY' ? 'HISTORY' : 'ACTIVE');
+}
+
+function buildDynamicAreaGroups(
+  modules: readonly SubsystemModuleDescriptor[],
+  snapshot: NonNullable<AuthzStoreState['snapshot']>,
+): NavGroup[] {
+  const groups: NavGroup[] = [];
+  for (const cfg of DYNAMIC_SCOPE_CONFIG) {
+    const items: NavLinkItem[] = [];
+    for (const mod of modules) {
+      const area = snapshot.contextualAreas[mod.code]?.[cfg.scope];
+      if (!area) {
+        continue;
+      }
+      const path = '/' + cfg.slug + '/' + mod.slug;
+      const historyOnly = area.mode === 'HISTORY_ONLY';
+      items.push({
+        id: cfg.groupId + '-' + mod.slug,
+        label: mod.label,
+        path,
+        href: buildAreaHref(path, area.mode),
+        sectionLabel: cfg.label,
+        groupLabel: cfg.label,
+        description: mod.description,
+        ...(historyOnly ? { badge: 'Chỉ xem lịch sử', badgeTone: 'history' as const } : {}),
+        mode: area.mode,
+        subsystem: mod.code,
+      });
+    }
+    if (items.length > 0) {
+      groups.push({ id: cfg.groupId, label: cfg.label, kind: 'dropdown', icon: cfg.icon, items });
+    }
+  }
+  return groups;
+}
+
+function buildManagementGroup(
+  modules: readonly SubsystemModuleDescriptor[],
+  snapshot: NonNullable<AuthzStoreState['snapshot']>,
+): NavGroup | null {
+  const items: NavLinkItem[] = [];
+  for (const mod of modules) {
+    const perms = snapshot.managementPermissions[mod.code];
+    if (!perms || perms.length === 0) {
+      continue;
+    }
+    const permSet = new Set(perms);
+    const rootPath = '/quan-ly/' + mod.slug;
+    items.push({
+      id: 'area-quan-ly-' + mod.slug,
+      label: mod.label,
+      path: rootPath,
+      href: rootPath,
+      sectionLabel: 'Quản lý',
+      groupLabel: mod.label,
+      description: mod.description,
+      subsystem: mod.code,
+    });
+    for (const sub of mod.managementSubMenus) {
+      if (!sub.requiredPermissions.some((code) => permSet.has(code))) {
+        continue;
+      }
+      const subPath = rootPath + '/' + sub.slug;
+      items.push({
+        id: sub.id,
+        label: sub.label,
+        path: subPath,
+        href: subPath,
+        sectionLabel: 'Quản lý',
+        groupLabel: mod.label,
+        description: sub.description,
+        subsystem: mod.code,
+      });
+    }
+  }
+  return items.length > 0
+    ? { id: 'area-quan-ly', label: 'Quản lý', kind: 'dropdown', icon: 'grid', items }
+    : null;
+}
+
+function buildAdminGroup(
+  snapshot: AuthzStoreState['snapshot'],
+  authFns: ReadonlySet<string>,
+): NavGroup | null {
+  const items: NavLinkItem[] = [];
+  if (snapshot) {
+    const platform = new Set(snapshot.platformPermissions);
+    if (platform.has('ctsv.roles.manage')) {
+      items.push({
+        id: 'platform-authz',
+        label: 'Phân quyền CTSV',
+        path: '/quan-tri/phan-quyen',
+        href: '/quan-tri/phan-quyen',
+        sectionLabel: 'Quản trị hệ thống',
+        groupLabel: 'Nền tảng CTSV',
+        description: 'Quản lý bản cấp quyền 3 cấp, mẫu vai trò, tắt khẩn cấp, nhật ký và danh tính L1A',
+      });
+    }
+    if (platform.has('ctsv.sync.manage')) {
+      items.push({
+        id: 'platform-sync',
+        label: 'Đồng bộ dữ liệu',
+        path: '/quan-tri/dong-bo',
+        href: '/quan-tri/dong-bo',
+        sectionLabel: 'Quản trị hệ thống',
+        groupLabel: 'Nền tảng CTSV',
+        description: 'Vận hành đồng bộ dữ liệu nền từ hệ thống Đào tạo',
+      });
+    }
+  }
+  if (authFns.has('auth.accounts.manage')) {
+    items.push({
+      id: 'auth-accounts',
+      label: 'Quản trị tài khoản',
+      path: '/quan-tri/tai-khoan',
+      href: '/quan-tri/tai-khoan',
+      sectionLabel: 'Quản trị hệ thống',
+      groupLabel: 'Tài khoản Auth',
+      description: 'Tạo tài khoản, cấp cổng CTSV và liên kết hồ sơ nguồn',
+    });
+  }
+  if (authFns.has('auth.rbac.read')) {
+    items.push({
+      id: 'auth-rbac',
+      label: 'Danh mục quyền Auth',
+      path: '/quan-tri/danh-muc-quyen',
+      href: '/quan-tri/danh-muc-quyen',
+      sectionLabel: 'Quản trị hệ thống',
+      groupLabel: 'Tài khoản Auth',
+      description: 'Tra cứu vai trò và chức năng xác thực hệ thống',
+    });
+  }
+  return items.length > 0
+    ? { id: 'platform-admin', label: 'Quản trị hệ thống', kind: 'dropdown', icon: 'shield', items }
+    : null;
+}
+
+function buildDegradedGroup(
+  modules: readonly SubsystemModuleDescriptor[],
+  snapshot: NonNullable<AuthzStoreState['snapshot']>,
+): NavGroup | null {
+  if (snapshot.degradedModules.length === 0) {
+    return null;
+  }
+  const degradedSet = new Set<SubsystemCode>(snapshot.degradedModules);
+  const items: NavLinkItem[] = [];
+  for (const mod of modules) {
+    if (!degradedSet.has(mod.code)) {
+      continue;
+    }
+    const path = '/ca-nhan/' + mod.slug;
+    items.push({
+      id: 'degraded-' + mod.slug,
+      label: mod.label,
+      path,
+      href: path,
+      sectionLabel: 'Tạm gián đoạn',
+      groupLabel: 'Tạm gián đoạn',
+      description: 'Phân hệ tạm thời gián đoạn khi kiểm tra phân công',
+      badge: 'Gián đoạn',
+      badgeTone: 'warning',
+      degraded: true,
+      subsystem: mod.code,
+    });
+  }
+  return items.length > 0
+    ? { id: 'degraded-subsystems', label: 'Tạm gián đoạn', kind: 'dropdown', icon: 'calendar', items }
+    : null;
+}
+
+export function buildNavigationGroups(
+  modules: readonly SubsystemModuleDescriptor[],
+  authzState: AuthzStoreState,
+  authProfile: AuthSelfProfile | null,
+): readonly NavGroup[] {
+  const groups: NavGroup[] = [
+    { id: 'home', label: 'Tổng quan', kind: 'link', icon: 'home', path: '/', href: '/', items: [] },
+  ];
+  const snapshot = authzState.status === 'ready' ? authzState.snapshot : null;
+
+  if (snapshot) {
+    groups.push(...buildDynamicAreaGroups(modules, snapshot));
+    const mgmtGroup = buildManagementGroup(modules, snapshot);
+    if (mgmtGroup) {
+      groups.push(mgmtGroup);
+    }
+  }
+
+  const adminGroup = buildAdminGroup(snapshot, activeAuthFunctions(authProfile, authzState));
+  if (adminGroup) {
+    groups.push(adminGroup);
+  }
+
+  if (snapshot) {
+    const degradedGroup = buildDegradedGroup(modules, snapshot);
+    if (degradedGroup) {
+      groups.push(degradedGroup);
+    }
+  }
+
+  return groups;
+}
+
+export function flattenNavItems(groups: readonly NavGroup[]): readonly NavLinkItem[] {
+  const result: NavLinkItem[] = [];
+  for (const group of groups) {
+    if (group.kind === 'dropdown') {
+      for (const item of group.items) {
+        result.push(item);
+      }
+    }
+  }
+  return result;
+}
+
+function resolveSubsystemRoute(
+  pathname: string,
+  modules: readonly SubsystemModuleDescriptor[],
+  snapshot: AuthzStoreState['snapshot'],
+  deniedReason: 'ctsv_access_denied' | 'area_forbidden',
+): ResolvedAppRoute {
+  const segments = pathname.slice(1).split('/');
+  const scopeSlug = segments[0];
+  const moduleSlug = segments[1];
+  const restSegments = segments.slice(2);
+  const subPath = restSegments.length > 0 ? '/' + restSegments.join('/') : '';
+
+  const mod = moduleSlug ? modules.find((item) => item.slug === moduleSlug) : undefined;
+  if (!mod) {
+    return { kind: 'missing', path: pathname };
+  }
+
+  const dynamicCfg = DYNAMIC_SCOPE_CONFIG.find((cfg) => cfg.slug === scopeSlug);
+  if (dynamicCfg) {
+    if (!snapshot) {
+      return { kind: 'denied', path: pathname, reason: deniedReason };
+    }
+    const area = snapshot.contextualAreas[mod.code]?.[dynamicCfg.scope] ?? null;
+    const isDegraded = snapshot.degradedModules.includes(mod.code);
+    if (!area && !isDegraded) {
+      return { kind: 'denied', path: pathname, reason: 'area_forbidden' };
+    }
+    return {
+      kind: 'area',
+      module: mod,
+      scope: dynamicCfg.scope,
+      area,
+      managementPermissions: snapshot.managementPermissions[mod.code] ?? [],
+      activeSubMenu: null,
+      subPath,
+      degraded: isDegraded && !area,
+      title: mod.label + ' · ' + dynamicCfg.label,
+    };
+  }
+
+  if (scopeSlug === 'quan-ly') {
+    if (!snapshot) {
+      return { kind: 'denied', path: pathname, reason: deniedReason };
+    }
+    const mgmtPerms = snapshot.managementPermissions[mod.code] ?? [];
+    if (mgmtPerms.length === 0) {
+      return { kind: 'denied', path: pathname, reason: 'area_forbidden' };
+    }
+    const permSet = new Set(mgmtPerms);
+    let activeSubMenu: ManagementSubMenuSpec | null = null;
+    let remainingSubPath = subPath;
+    if (restSegments.length > 0) {
+      const matched = mod.managementSubMenus.find((sub) => sub.slug === restSegments[0]);
+      if (matched) {
+        if (!matched.requiredPermissions.some((code) => permSet.has(code))) {
+          return { kind: 'denied', path: pathname, reason: 'area_forbidden' };
+        }
+        activeSubMenu = matched;
+        remainingSubPath = restSegments.length > 1 ? '/' + restSegments.slice(1).join('/') : '';
+      }
+    }
+    return {
+      kind: 'area',
+      module: mod,
+      scope: 'QUAN_LY',
+      area: null,
+      managementPermissions: mgmtPerms,
+      activeSubMenu,
+      subPath: remainingSubPath,
+      degraded: false,
+      title: activeSubMenu ? activeSubMenu.label : mod.label + ' · Quản lý',
+    };
+  }
+
+  return { kind: 'missing', path: pathname };
+}
+
+export function resolveAppRoute(
+  rawPath: string,
+  modules: readonly SubsystemModuleDescriptor[],
+  authzState: AuthzStoreState,
+  authProfile: AuthSelfProfile | null,
+): ResolvedAppRoute {
+  const pathname = normalizePathname(rawPath);
+
+  if (pathname === '/') {
+    return { kind: 'home' };
+  }
+
+  // 1. Auth-only admin routes (independent of CTSV AuthzStore)
+  const authFns = activeAuthFunctions(authProfile, authzState);
+  if (pathname === '/quan-tri/tai-khoan' || pathname.startsWith('/quan-tri/tai-khoan/')) {
+    return authFns.has('auth.accounts.manage')
+      ? { kind: 'auth_admin', view: 'auth', title: 'Quản trị tài khoản' }
+      : { kind: 'denied', path: pathname, reason: 'admin_forbidden' };
+  }
+  if (pathname === '/quan-tri/danh-muc-quyen' || pathname.startsWith('/quan-tri/danh-muc-quyen/')) {
+    return authFns.has('auth.rbac.read')
+      ? { kind: 'auth_admin', view: 'rbac', title: 'Danh mục quyền Auth' }
+      : { kind: 'denied', path: pathname, reason: 'admin_forbidden' };
+  }
+
+  // 2. Lazy legacy routes (MGHP / SHCN / Học bổng / Foundation legacy)
+  if (isLegacyPath(pathname)) {
+    return { kind: 'legacy', path: pathname };
+  }
+
+  const snapshot = authzState.status === 'ready' ? authzState.snapshot : null;
+  const adminDeniedReason = authzState.status === 'access_denied' ? 'ctsv_access_denied' : 'admin_forbidden';
+
+  // 3. CTSV Platform admin routes
+  if (pathname === '/quan-tri/phan-quyen' || pathname.startsWith('/quan-tri/phan-quyen/')) {
+    return snapshot && snapshot.platformPermissions.includes('ctsv.roles.manage')
+      ? { kind: 'platform_admin', page: 'authz', title: 'Phân quyền CTSV', subPath: pathname.slice('/quan-tri/phan-quyen'.length) }
+      : { kind: 'denied', path: pathname, reason: adminDeniedReason };
+  }
+  if (pathname === '/quan-tri/dong-bo' || pathname.startsWith('/quan-tri/dong-bo/')) {
+    return snapshot && snapshot.platformPermissions.includes('ctsv.sync.manage')
+      ? { kind: 'platform_admin', page: 'sync', title: 'Đồng bộ dữ liệu', subPath: pathname.slice('/quan-tri/dong-bo'.length) }
+      : { kind: 'denied', path: pathname, reason: adminDeniedReason };
+  }
+
+  // 4. Four generic subsystem areas: /{ca-nhan|lop|don-vi|quan-ly}/{moduleSlug}[/...]
+  return resolveSubsystemRoute(
+    pathname,
+    modules,
+    snapshot,
+    authzState.status === 'access_denied' ? 'ctsv_access_denied' : 'area_forbidden',
+  );
+}
+
+export function pickFallbackPath(groups: readonly NavGroup[], revokedPathname?: string): string {
+  const flat = flattenNavItems(groups).filter((item) => !item.degraded);
+  if (revokedPathname) {
+    const normalized = normalizePathname(revokedPathname);
+    // Prefer nearest surviving ancestor area (e.g. /quan-ly/<slug> when /quan-ly/<slug>/<subSlug> is revoked)
+    const ancestor = flat
+      .filter((item) => normalized.startsWith(item.path + '/'))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    if (ancestor) {
+      return ancestor.href;
+    }
+  }
+  const firstHealthy = flat[0];
+  return firstHealthy ? firstHealthy.href : '/';
+}
+
+export function isPlainPrimaryClick(event: {
+  defaultPrevented: boolean;
+  button: number;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}): boolean {
+  return !event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+}
