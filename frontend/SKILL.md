@@ -104,6 +104,8 @@ Cập nhật owner 25/11/2026: đổi màu #176b55 sang #086ca8 cho primary, foc
 
 Cập nhật owner 02/12/2026: áp dụng khung desktop theo `prototypes/ctsv-three-roles-20261202`, palette DUT/navy/blue ở bảng trên. AppShell dùng sidebar thu gọn, breadcrumb, tìm chức năng theo menu được cấp và thông báo thật. MGHP/Auth/Foundation dùng `data-content-skin=dut`; SHCN/Học bổng giữ nội dung, token/màu chữ/focus và card legacy dưới `data-content-skin=legacy` trong WorkspaceSkin.css. Logo dùng chung tại `shared/assets/dut-logo.png`. Nhóm vai trò trên dashboard chỉ phục vụ trình bày; quyền vẫn do cơ chế hiện hành quyết định. Không thêm role-switcher hoặc dữ liệu mock vào production.
 
+Cập nhật owner 10/12/2026: khi sidebar thu gọn, rê chuột hoặc mở bằng bàn phím trên biểu tượng nhóm sẽ hiện bảng con bên phải, có tên nhóm in đậm ở đầu và khung co theo nội dung. Chỉ dùng các mục đã được registry lọc quyền; không tự mở rộng sidebar. Hiệu ứng mở nhẹ phải tôn trọng giảm chuyển động, di chuột qua khoảng nối không đóng bảng, Escape trả focus về biểu tượng. Mục đang chọn không có vệt/đổ bóng bên trái: nền trắng khi mở rộng, nền xanh nhạt `--color-secondary-bg` khi thu gọn, gồm các mục trong bảng nổi. Không tự mở các nhóm MGHP/Học bổng sau đăng nhập hoặc F5.
+
 Mỗi module dùng cùng palette; phân biệt bằng tên/menu/icon nếu cần, không đổi toàn bộ theme. Success/error/warning phải có chữ hoặc biểu tượng kèm theo, không chỉ dựa vào màu. Kiểm contrast trên tổ hợp màu thực tế; bảng màu này không phải bằng chứng đã đạt accessibility cho mọi trường hợp. Chưa triển khai dark mode hoặc công tắc theme trong task này.
 
 ## 5. Typography, khoảng cách và layout

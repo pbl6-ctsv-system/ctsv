@@ -1,5 +1,4 @@
 .workspace{display:grid;gap:var(--space-6);min-width:0}
-.eyebrow{margin:0;color:var(--color-primary);font-size:13px;font-weight:600}
 .content{display:grid;gap:var(--space-4);min-width:0}
 .content :is(h1,h2){margin:0;font-size:22px}
 .toolbar,.semesterFilter,.pagination{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap}
@@ -40,11 +39,6 @@
  .toolbar>button{flex:1 1 100%}
 }
 
-.roundContext{display:flex;gap:var(--space-3);align-items:center;justify-content:space-between;flex-wrap:wrap;min-width:0}.roundContext :is(h1,h2){margin:0;font-size:20px;line-height:1.3;flex:1 1 240px;min-width:0;overflow-wrap:anywhere}.roundActions{justify-content:flex-end;margin-left:auto}.roundMeta{margin:0;color:var(--color-text-muted);font-size:13px}
+.roundContext{display:flex;gap:var(--space-3);align-items:center;justify-content:space-between;flex-wrap:wrap;min-width:0}.roundContext :is(h1,h2){margin:0;font-size:20px;line-height:1.3;flex:1 1 240px;min-width:0;overflow-wrap:anywhere}.roundActions{justify-content:flex-end;margin-left:auto}
 
-.studentTable{max-height:min(56dvh,640px);overflow:auto;overscroll-behavior:contain}.studentTable th{position:sticky;top:0;z-index:1}
-.studentTable thead th{background:var(--color-primary);color:var(--color-surface)}
-
-.studentFacts{grid-template-columns:repeat(3,minmax(0,1fr));padding:var(--space-4);background:var(--color-surface-muted);border:1px solid var(--color-border);border-radius:var(--radius-group)}.facts.studentFacts div{display:flex;flex-direction:column;gap:var(--space-1)}.studentFacts dt{font-size:13px}.studentFacts dd{font-weight:600;font-variant-numeric:tabular-nums}
-
-label.studentFilter{display:flex;flex-direction:row;align-items:center;gap:var(--space-2);font-weight:500;justify-content:flex-start}.studentFilter input[type=checkbox]{flex:0 0 auto;width:16px;height:16px;padding:0;margin:0;accent-color:var(--color-primary)}.studentFilter span{min-width:0}.studentList{display:grid;gap:var(--space-3);min-width:0}.listStatus{min-height:250px;display:grid;place-items:center;color:var(--color-text-muted);margin:0}
+.roundHeader{position:sticky;top:0;z-index:5;display:grid;gap:var(--space-2);padding-top:4px;background:var(--hb-workspace-background);isolation:isolate}

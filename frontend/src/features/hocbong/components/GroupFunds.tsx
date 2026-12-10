@@ -96,7 +96,7 @@ export function GroupFunds({client,round,etag,onReload,onForbidden,onBusy,onObse
     <Button variant="secondary" disabled={busy||!Object.values(filters).some(Boolean)} onClick={()=>setFilters(emptyFilters)}>Xóa bộ lọc</Button>
    </form>
    <p role="status" className={styles.muted}>{visible.length} / {groups.length} nhóm</p>
-   <div className={`${styles.tableScroll} ${styles.fundTableScroll}`} role="region" aria-label="Danh sách quỹ nhóm" tabIndex={0}><table className={`${styles.table} ${styles.fundTable}`} aria-label="Danh sách quỹ nhóm"><thead><tr><th scope="col">Nhóm</th><th scope="col">Ngân sách đã xác nhận</th><th scope="col">Số dư đầu kỳ tại nguồn</th><th scope="col">Phiên quỹ hiện hành</th><th scope="col">Thao tác</th></tr></thead><tbody>
+   <div className={`${styles.tableScroll} ${styles.fundTableScroll}`} role="region" aria-label="Danh sách quỹ nhóm" tabIndex={0}><table className={`${styles.table} ${styles.fundTable}`} aria-label="Danh sách quỹ nhóm"><thead><tr><th scope="col">Nhóm</th><th scope="col">Ngân sách đã xác nhận</th><th scope="col">Số dư đầu kỳ</th><th scope="col">Phiên quỹ hiện hành</th><th scope="col">Thao tác</th></tr></thead><tbody>
     {visible.length===0?<tr><td colSpan={5} className={styles.empty}>Không có quỹ nhóm phù hợp với bộ lọc.</td></tr>:visible.map(entry=><tr key={groupKey(entry.group)} className={selected===groupKey(entry.group)?styles.selected:undefined}>
      <th scope="row">{groupLabel(entry.group)}<small className={styles.muted}>Toàn bộ {entry.group.programmes.length} CTĐT</small></th>
      <td className={`${styles.amount} ${styles.budget}`}>{entry.fund.current?money(entry.fund.current.budget):'Chưa xác nhận quỹ'}</td>

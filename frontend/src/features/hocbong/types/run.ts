@@ -11,4 +11,4 @@ export type RunResult={id:string;studentId:string;studentNumber:string|null;stud
 export type ResultGroup={group:Group;cohortId:string;internalMajorId:string;fundVersionId:string;studentCount:number;eligibleCount:number;failedCount:number;notAssessedCount:number;selectedCount:number;totalTuition:string;budget:string;totalAmount:string;remaining:string};
 export type ResultPage=Page<RunResult>&{runId:string;resultHash:string;groups:ResultGroup[]};
 export type ResultDetail={resultHash:string;result:RunResult;conditions:{ma:string;thucTe:string|null;nguong:string|null;ketQua:'DAT'|'KHONG_DAT'|'KHONG_AP_DUNG'}[];classification:{loai:string;diemHocBongToiThieu:string;diemRenLuyenToiThieu:number;dat:boolean}[];amountBasis:{formula:string;tuition:string;multiplier:string;unrounded:string;rounded:string;rounding:string;scale:number;stage:string}|null;sourceBasis:Record<string,unknown>};
-export type ResultFilter={page?:number;status?:ResultStatus;cohortId?:string;internalMajorId?:string};
+export type ResultFilter={q?:string;page?:number;status?:ResultStatus;cohortId?:string;internalMajorId?:string};

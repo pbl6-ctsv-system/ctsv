@@ -11,6 +11,7 @@ import pbl6.ctsv.hocbong.kkht.xet.entity.*;
 import pbl6.ctsv.hocbong.kkht.xet.repository.*;
 import pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter;
 import pbl6.ctsv.hocbong.validation.HocBongEtagGuard;
+import pbl6.ctsv.hocbong.kkht.xet.validation.KetQuaValidator;
 
 /** Authorized caller owns read/selection transaction. Historical reads never require current proof. */
 public final class KetQuaService {
@@ -18,9 +19,14 @@ public final class KetQuaService {
  private final DotXetRepository roots;private final QuyTacApDungAccess rules;private final KetQuaHoanTatService proofs;private final ObjectMapper json;private final NhatKyHocBongWriter audit;
  public KetQuaService(LanXetRepository runs,KetQuaRepository results,LuaChonXuatRepository selections,DotXetRepository roots,QuyTacApDungAccess rules,KetQuaHoanTatService proofs,ObjectMapper json,NhatKyHocBongWriter audit){this.runs=runs;this.results=results;this.selections=selections;this.roots=roots;this.rules=rules;this.proofs=proofs;this.json=json;this.audit=audit;}
  private LanXet run(long round,long id){var r=runs.doc(id);if(r.getDotXetId()!=round)throw new HocBongFailure(404,"NOT_FOUND");return r;}
- public Trang danhSach(long round,long id,int[] page,String status,Long cohort,Long major){var r=run(round,id);var m=proofs.manifest(r);var ids=new ArrayList<Long>();
+ public Trang danhSach(long round,long id,int[] page,String status,Long cohort,Long major,String query){var r=run(round,id);var m=proofs.manifest(r);var ids=new ArrayList<Long>();String name=KetQuaValidator.tenTimKiem(query),term=name==null?null:KetQuaValidator.chuanHoaTen(name);
   for(var g:m.groups())if(cohort==null||g.fund().cohortId().equals(""+cohort)&&g.fund().internalMajorId().equals(""+major)){
-   if(status==null)ids.addAll(g.resultIds());else if(status.equals("DAT"))ids.addAll(g.eligibleResultIds());else{
+   if(term!=null){
+    var candidates="DAT".equals(status)?g.eligibleResultIds():g.resultIds();
+    for(int start=0;start<candidates.size();start+=200){var batch=candidates.subList(start,Math.min(start+200,candidates.size()));var names=new HashMap<Long,KetQuaRepository.TenSinhVien>();results.tenSinhVien(id,r.getPublishedGeneration(),batch).forEach(v->names.put(v.id(),v));
+     for(long resultId:batch){var value=names.get(resultId);if(value==null)throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");if(value.ten()!=null&&(status==null||status.equals(value.trangThai()))&&KetQuaValidator.chuanHoaTen(value.ten()).contains(term))ids.add(resultId);}
+    }
+   }else if(status==null)ids.addAll(g.resultIds());else if(status.equals("DAT"))ids.addAll(g.eligibleResultIds());else{
     for(int start=0;start<g.resultIds().size();start+=200)for(var row:results.cacDong(id,r.getPublishedGeneration(),g.resultIds().subList(start,Math.min(start+200,g.resultIds().size()))))if(row.status().equals(status))ids.add(row.id());
    }
   }

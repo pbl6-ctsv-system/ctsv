@@ -60,7 +60,7 @@ export function QuyTacPage({client}:FeaturePageProps){
   value?.lockReason==='HAS_DESCENDANTS'?'Phiên đã có phiên con nên nội dung được giữ nguyên. Bạn có thể tạo thêm phiên kế thừa.':null;
  if(forbidden)return <section className={`${styles.workspace} ${palette.workspace}`}><h1>Quyết định và phiên quy tắc</h1><Alert>Bạn không có quyền quản lý quy tắc Học bổng.</Alert></section>;
  return <section className={`${styles.workspace} ${palette.workspace}`}>
-  <header><p className={styles.eyebrow}>Học bổng / Khuyến khích học tập</p><h1>Quyết định và phiên quy tắc</h1><p className={styles.muted}>Đối chiếu quy định, kế thừa phiên và chuẩn bị nội dung áp dụng cho đợt xét.</p></header>
+  <header><h1>Quyết định và phiên quy tắc</h1><p className={styles.muted}>Đối chiếu quy định, kế thừa phiên và chuẩn bị nội dung áp dụng cho đợt xét.</p></header>
   {notice&&<p role="status" className={styles.notice}>{notice}</p>}
   <div className={styles.layout}>
    <section className={styles.panel} aria-label="Danh sách phiên quy tắc">

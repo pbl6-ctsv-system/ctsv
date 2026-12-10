@@ -49,7 +49,7 @@ class PipelineCommitSqlIT {
   tx(()->{h.db().jdbc.update("UPDATE dbo.kkht_lan_xet SET lease_until=DATEADD(second,-1,TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00')),attempt_deadline=DATEADD(second,-1,TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00')) WHERE id=?",id);return null;});
   h.worker.phucHoi(id);assertThat(tx(()->h.base.repo.doc(id).getTrangThai())).isEqualTo("retry_wait");assertThat(h.worker.nhan(id)).isEmpty();Thread.sleep(5500);
   var next=h.worker.nhan(id).orElseThrow();assertThat(next.generation()).isGreaterThan(first.generation());assertThat(h.worker.nhip(first)).isFalse();assertThatThrownBy(()->h.full.hoanTat(id,first.generation(),first.owner())).hasMessage("RUN_FENCE_LOST");
-  h.worker.tinh(next);assertThat(tx(()->h.results.dem(id,first.generation()))).isEqualTo(2);assertThat(tx(()->h.results.dem(id,next.generation()))).isEqualTo(2);assertThat(tx(()->h.read().danhSach(fixture.round(),id,new int[]{0,20},null,null,null).totalElements())).isEqualTo(2);
+  h.worker.tinh(next);assertThat(tx(()->h.results.dem(id,first.generation()))).isEqualTo(2);assertThat(tx(()->h.results.dem(id,next.generation()))).isEqualTo(2);assertThat(tx(()->h.read().danhSach(fixture.round(),id,new int[]{0,20},null,null,null,null).totalElements())).isEqualTo(2);
  }
  @Test void exceptionAfterRealPublicationCommitDoesNotCreateRetryOrSecondAudit(){
   long id=enqueue();var claim=h.worker.nhan(id).orElseThrow();long audits=tx(()->h.base.fund.count("hb_nhat_ky"));var delegate=h.db().context.getBean(PlatformTransactionManager.class);var armed=new AtomicBoolean(true);
