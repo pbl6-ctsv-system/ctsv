@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SHCN consolidated faculty assignments — CV-01, PP-01 and BGH-01",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "description": "Implementation contract derived from the task specification. Draft CRUD, school-wide coverage, two-phase PDF submission, deputy review and atomic BGH request preparation. CV-01 and PP-01 do not dispatch CA operations. BGH-01 adds durable CA DUT signing, receipt recovery and atomic same-year activation. Unknown/repeated query parameters and unknown request fields are rejected; offset <=100000. Document type: phan_cong_gvcn_tong_hop. No shared CA/files changes or dbo DDL."
   },
   "x-api-catalog": [
@@ -2727,6 +2727,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "coBanCapNhatMoi": {
+            "type": "boolean",
+            "description": "True only when this academic year has an effective aggregate and the faculty has submitted a newer version than its pinned source."
           }
         },
         "required": [
@@ -2738,7 +2742,8 @@
           "phienBanHienHanh",
           "ngayGuiChuyenVien",
           "soLopDaPhanCong",
-          "cacLopThieu"
+          "cacLopThieu",
+          "coBanCapNhatMoi"
         ]
       },
       "TinhHinhKhoaDTO": {

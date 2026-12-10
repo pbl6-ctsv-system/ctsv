@@ -116,7 +116,7 @@ function load(relative){
  new Function('require','module','exports',code)(local,module,module.exports);return module.exports;
 }
 const detail=()=>({id:'7',version:'AAAAAAAAAAE=',namHoc:'2026-2027',phienBan:2,trangThai:'CHO_BGH_KY',canSign:true,tepGoc:file('1'),ngayCoHieuLuc:null});
-function viewProps(d=dossier(),extra={}){return {client:{},detail:detail(),state:{dossier:d,reading:false,busy:false,blocked:false,synced:true,error:'',fields:[]},selection:geometry,view:'signed',reason:'',validation:'',externalBusy:false,externalBlocked:false,onSelectionChange(){},onViewChange(){},onReadLatest(){},onOpenSign(){},onReasonChange(){},onReconcile(){},...extra};}
+function viewProps(d=dossier(),extra={}){return {client:{},signingAccess:true,detail:detail(),state:{dossier:d,reading:false,busy:false,blocked:false,synced:true,error:'',fields:[]},selection:geometry,view:'signed',reason:'',validation:'',externalBusy:false,externalBlocked:false,onSelectionChange(){},onViewChange(){},onReadLatest(){},onOpenSign(){},onReasonChange(){},onReconcile(){},...extra};}
 function renderView(d,extra){const {BghSigningView}=load('components/BghSigningPanel.tsx');return renderToStaticMarkup(React.createElement(BghSigningView,viewProps(d,extra)));}
 test('sign capability defaults to BGH queue and completed/awaiting dossiers open the PDF tab',()=>{
  assert.equal(initialConsolidatedStatus({canSign:true}),'CHO_BGH_KY');assert.equal(initialConsolidatedStatus({canSign:true,canConfirm:true}),'CHO_PHO_PHONG_XAC_NHAN');
@@ -132,14 +132,28 @@ test('adapter uses three exact BGH contracts, abortable GET and no retry on fail
  let attempts=0;const error=Object.assign(new Error('VERSION_CONFLICT'),{code:'VERSION_CONFLICT',status:409});const failedApi=consolidatedAssignmentsApi({request:async()=>{attempts++;throw error;}});
  await assert.rejects(()=>failedApi.signPdf('7',{expectedVersion:'TOKEN',geometry}),e=>e===error);assert.equal(attempts,1);
 });
-test('TEST sign UI explains the real CA test mode without point, token or editing inputs',()=>{
- const html=renderView(dossier());assert.match(html,/Ký thử nghiệm trên CA DUT thật/);assert.match(html,/Ký số BGH/);assert.match(html,/PHÓ HIỆU TRƯỞNG/);assert.match(html,/Trang 2/);assert.doesNotMatch(html,/name="(?:x|y|width|height|token|expectedVersion)"|Tạo bản tổng hợp|Trả lại Chuyên viên/);
+test('BGH signing UI focuses on status, title and placement without TEST or certificate email',()=>{
+ const html=renderView(dossier());assert.doesNotMatch(html,/Ký thử nghiệm trên CA DUT thật|Email chứng thư|<dt>Năm học<|<dt>Phiên bản</);assert.match(html,/Ký số BGH/);assert.match(html,/PHÓ HIỆU TRƯỞNG/);assert.match(html,/Trang 2/);assert.doesNotMatch(html,/name="(?:x|y|width|height|token|expectedVersion)"|Tạo bản tổng hợp|Trả lại Chuyên viên/);
 });
-test('specialist/deputy readers see progress and PDF controls but no signing or reconciliation actions',()=>{
- const d=dossier();d.yeuCauKy.canSign=false;
- for(const candidate of [d,failed('unknown',false)]){const html=renderView(candidate,{detail:{...detail(),canSign:false}});assert.doesNotMatch(html,/>Ký số BGH<|Lý do đối soát|>Đối soát<|Xác nhận ký số Ban Giám hiệu/);}
- const html=renderView(working(),{detail:{...detail(),canSign:false}});assert.match(html,/<progress/);assert.match(html,/aria-live="polite"/);
+test('specialist and deputy see full-width PDFs with no BGH sidebar in every signing state',()=>{
+ for(const d of [dossier(),working(),failed('unknown',false),complete()]){
+  const html=renderView(d,{signingAccess:false,detail:{...detail(),version:d.version,trangThai:d.trangThai,canSign:false}});
+  assert.doesNotMatch(html,/<aside|Hồ sơ ký Ban Giám hiệu|Lý do đối soát|>Ký số BGH<|<progress|Ký thử nghiệm|Email chứng thư/);
+  assert.match(html,/class="documentOnly"/);
+  if(d.tepDaKy)assert.match(html,/Bản PDF đã ký số|Xem đối chiếu PDF gốc trước ký/);
+ }
 });
+test('read-only dossier can recover a polling failure without showing signing controls',()=>{
+ const state={...viewProps().state,error:'Không đọc được trạng thái',errorSource:'poll',blocked:true};
+ const html=renderView(dossier(),{signingAccess:false,detail:{...detail(),canSign:false},state});
+ assert.match(html,/Không đọc được trạng thái/);assert.match(html,/Đọc lại trạng thái/);assert.doesNotMatch(html,/<aside|>Ký số BGH</);
+});
+test('BGH confirmation retains scope and page but omits certificate email',()=>{
+ const {BghSigningConfirmDialog}=load('components/BghSigningPanel.tsx');
+ const html=renderToStaticMarkup(React.createElement(BghSigningConfirmDialog,{scope:{key:'scope',dossierKey:'dossier',geometry,year:'2026-2027',version:2,email:'hidden@example.invalid'},currentKey:'scope',busy:false,error:'',onClose(){},onConfirm(){},onReadLatest(){}}));
+ assert.match(html,/2026-2027|PHÓ HIỆU TRƯỞNG/);assert.match(html,/Trang 2/);assert.doesNotMatch(html,/Email chứng thư|hidden@example.invalid/);
+});
+
 test('unknown without a receipt gives safe guidance and no form for forbidden reconciliation',()=>{
  const html=renderView(failed('unknown',false));assert.match(html,/[Kk]hông ký lại/);assert.match(html,/Đọc lại trạng thái/);assert.doesNotMatch(html,/<textarea|>Ký số BGH</);
 });

@@ -16,7 +16,7 @@ export function validateTemplate(value,dictionary){
  value.muc.forEach((m,i)=>{const path='muc['+i+']';text(m.tieuDe,250,path+'.tieuDe');if(!keyPattern.test(m.maMuc)||keys.has(m.maMuc))fail(path+'.maMuc','Mã mục không hợp lệ hoặc bị trùng.');keys.add(m.maMuc);
   if(m.thuTuHienThi!==i+1)fail(path+'.thuTuHienThi','Thứ tự mục không hợp lệ.');if(!m.cauHinhTruong.length||m.cauHinhTruong.length>100)fail(path+'.cauHinhTruong','Mỗi mục cần từ 1 đến 100 trường.');const fieldKeys=new Set();
   m.cauHinhTruong.forEach((f,j)=>{const p=path+'.cauHinhTruong['+j+']';text(f.nhan,200,p+'.nhan');if(!keyPattern.test(f.maTruong)||fieldKeys.has(f.maTruong))fail(p+'.maTruong','Trường bị trùng hoặc không hợp lệ.');fieldKeys.add(f.maTruong);
-   if(!dictionary.kieuDuLieu.includes(f.kieuDuLieu))fail(p+'.kieuDuLieu','Chọn kiểu dữ liệu hợp lệ.');if(f.nguonDien==='HE_THONG'){const source=dictionary.nguonHeThong.find(s=>s.ma===f.maNguonHeThong);if(!source||source.kieuDuLieu!==f.kieuDuLieu)fail(p+'.maNguonHeThong','Chọn nguồn tự điền và kiểu dữ liệu tương ứng.');}else if(f.nguonDien!=='NGUOI_NHAP'||f.maNguonHeThong!==null)fail(p+'.nguonDien','Cách điền không hợp lệ.');
+   if(!dictionary.kieuDuLieu.includes(f.kieuDuLieu))fail(p+'.kieuDuLieu','Chọn kiểu dữ liệu hợp lệ.');if(f.nguonDien==='HE_THONG'){const source=dictionary.nguonHeThong.find(s=>s.ma===f.maNguonHeThong);if(f.maNguonHeThong==='LINK_HOP'||!source||source.kieuDuLieu!==f.kieuDuLieu)fail(p+'.maNguonHeThong','Chọn nguồn tự điền và kiểu dữ liệu tương ứng.');}else if(f.nguonDien!=='NGUOI_NHAP'||f.maNguonHeThong!==null)fail(p+'.nguonDien','Cách điền không hợp lệ.');
   });
   const fixed=dictionary.mucHeThong.find(s=>s.maMuc===m.maMuc);
   if(fixed){if(m.tieuDe!==fixed.tieuDe||m.loaiMuc!==fixed.loaiMuc||m.batBuoc!==fixed.batBuoc||JSON.stringify(m.cauHinhTruong)!==JSON.stringify(fixed.cauHinhTruong)||(m.maMuc==='DIEM_DANH'&&i!==0))fail(path,'Không được thay đổi hoặc xóa mục cố định.');}
@@ -34,3 +34,5 @@ export function setSectionRequired(section,required){
  if(['DIEM_DANH','KIEN_NGHI_SV','KIEN_NGHI_GV'].includes(section.maMuc))return section;
  return {...section,batBuoc:required,cauHinhTruong:section.cauHinhTruong.map(field=>({...field,batBuoc:required}))};
 }
+
+export function templateState(state){return state==='DA_KHOA'?{label:'Đã khóa',tone:'history'}:{label:'Nháp',tone:'neutral'};}

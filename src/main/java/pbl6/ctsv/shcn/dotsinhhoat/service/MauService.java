@@ -19,14 +19,14 @@ public final class MauService {
  }
  // Caller already created/locked and versioned the root inside DotService.execute.
  public void saveWithRound(long dot,Draft draft,DotService.Actor actor){
-  DotService.writable(dots.find(dot,false));validator.validate(draft);
+  DotService.writable(dots.find(dot,false));dots.requireNotScheduling(dot);validator.validate(draft);
   var existing=templates.find(dot);if(existing!=null&&existing.state().equals("DA_KHOA"))throw new DotFailure(409,"STATE_CONFLICT");
   templates.save(dot,new Input(new byte[8],draft.tenMau(),draft.muc()),actor.identity().principal().accountId().toString(),OffsetDateTime.now(clock));
   dots.audit(actor.identity().userId(),existing==null?"SHCN_TEMPLATE_CREATE":"SHCN_TEMPLATE_UPDATE",dot);
  }
  public MauDTO save(long dot,Input input,DotService.Actor actor){
   var root=dots.find(dot,true);if(!Arrays.equals(root.getPhienBanGhi(),input.expectedVersion()))throw new DotFailure(409,"VERSION_CONFLICT");DotService.writable(root);
-  var existing=templates.find(dot);if(existing!=null&&existing.state().equals("DA_KHOA"))throw new DotFailure(409,"STATE_CONFLICT");validator.validate(input);
+  dots.requireNotScheduling(dot);var existing=templates.find(dot);if(existing!=null&&existing.state().equals("DA_KHOA"))throw new DotFailure(409,"STATE_CONFLICT");validator.validate(input);
   var now=OffsetDateTime.now(clock);templates.compareAndTouch(dot,input.expectedVersion(),now);templates.save(dot,input,actor.identity().principal().accountId().toString(),now);
   dots.audit(actor.identity().userId(),existing==null?"SHCN_TEMPLATE_CREATE":"SHCN_TEMPLATE_UPDATE",dot);return read(dot,actor);
  }

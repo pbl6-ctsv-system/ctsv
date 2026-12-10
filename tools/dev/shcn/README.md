@@ -1,5 +1,55 @@
 # SHCN DEV seed — v1.4.0 (Phân công Khoa v2, V71)
 
+## Seed xếp lịch/xếp phòng kỳ 2610 — owner yêu cầu ngày 10/12/2026
+
+Standalone `seed-scheduling.ps1` **v1.0.0** cung cấp `plan|seed|status`, fixture thuần `Scheduling.Fixture.ps1` và kiểm ngoại tuyến `Scheduling.Fixture.Tests.ps1`. Bổ sung đúng 2 GVCN của bản ký 4/v2, 2 LHP, 14 phòng, 241 lịch nguồn, 3 phiếu/3 chi tiết khóa; guard owner/marker/V78/nguồn/ledger, backup+verify, transaction/applock/audit/hash bảo toàn. Không đổi gói nền, quyền, migration hoặc lịch/đợt của người dùng. Seed lại no-op; dữ liệu/tool đã chỉnh thì dừng, cần version/upgrade riêng.
+
+```powershell
+pwsh -NoProfile -File ./tools/dev/shcn/Scheduling.Fixture.Tests.ps1
+pwsh -NoProfile -File ./tools/dev/shcn/seed-scheduling.ps1 -Action plan
+pwsh -NoProfile -File ./tools/dev/shcn/seed-scheduling.ps1 -Action seed
+pwsh -NoProfile -File ./tools/dev/shcn/seed-scheduling.ps1 -Action status
+```
+
+Đã seed/đọc lại SQL thật, kiểm 7 nhóm API/Chrome desktop thật với dữ liệu synthetic; chưa gửi lệnh xếp/lưu lịch trong smoke. [Bộ dữ liệu, cách dùng, backup và bằng chứng](../../../docs/shcn/scheduling-seed-20261210.md).
+
+## Seed đối tượng tạo đợt kỳ 2610 — owner yêu cầu ngày 09/12/2026
+
+`seed-round-audiences.ps1` **v1.0.0** chạy riêng ngoài launcher/gói seed cũ. Chuẩn hóa ba lớp owned đã có trong phân công BGH, mười hồ sơ synthetic và hai phân lớp trễ tiến độ đúng kỳ. Guard owner/marker/nguồn/ledger/V78, backup + verify, transaction/audit và hash dữ liệu bảo toàn; không thay bản ký, học vụ, quyền, migration hoặc trigger. Chạy lại dữ liệu không đổi trả `AlreadyApplied`; dữ liệu đã chỉnh thì dừng, không ghi đè. Không chạy `dev-shcn.ps1 upgrade/repair-access` để chữa lỗi nhóm lớp này.
+
+```powershell
+pwsh -File ./tools/dev/shcn/seed-round-audiences.ps1 -Action plan
+pwsh -File ./tools/dev/shcn/seed-round-audiences.ps1 -Action seed
+pwsh -File ./tools/dev/shcn/seed-round-audiences.ps1 -Action status
+```
+
+Đã seed và kiểm **HTTPS/Auth/SQL/Chrome desktop thật**: hai khóa, một lớp trễ, chín SV phù hợp, tạo nháp có thể nhập đủ ba đối tượng. [Bộ dữ liệu và bằng chứng](../../../docs/shcn/round-audience-seed-20261209.md). Dữ liệu phòng/TKB/LHP cho CV-05/06/07 chưa thuộc lượt seed đối tượng này.
+
+## Xóa đợt cũ trước V78 — owner cho phép ngày 09/12/2026
+
+`remove-legacy-round.ps1` v1.0.0 là công cụ standalone cho đúng đợt NHAP ID 1 “SHCN ĐỢT 1”, bốn đối tượng và mẫu năm mục đã được owner yêu cầu xóa. Không thuộc seed/start. Plan/status chỉ đọc; apply kiểm target/owner/marker/version/rowversion, backup COPY_ONLY/CHECKSUM + verify, khóa transaction, xóa đúng dữ liệu và audit. Trigger mục biên bản V27 được tạm disable dưới khóa bảng độc quyền và enable lại trong cùng transaction; definition/trạng thái cuối, phân công ID 4, nguồn Khoa và Flyway history phải không đổi. Chạy lại đã áp thì không ghi thêm; dữ liệu khác phải dừng, không đổi guard để xóa tiếp.
+
+```powershell
+pwsh -File ./tools/dev/shcn/remove-legacy-round.ps1 -Action plan
+pwsh -File ./tools/dev/shcn/remove-legacy-round.ps1 -Action status
+# Chỉ khi owner đã giao xóa đúng dữ liệu được plan:
+pwsh -File ./tools/dev/shcn/remove-legacy-round.ps1 -Action apply
+```
+
+Đã áp theo yêu cầu owner, đọc lại tất cả cấu hình cũ bằng 0; bản phân công ID 4 còn CO_HIEU_LUC. Không chạy migration, seed/reset, cấp quyền hoặc gọi CA. [Backup, audit và phạm vi thực thi](../../../docs/shcn/v78-legacy-cleanup-20261209.md).
+
+## Bảo trì dữ liệu trùng V77 — quyết định giữ ID 4 ngày 09/12/2026
+
+`reconcile-consolidated-keep4.ps1` là công cụ bảo trì riêng cho quyết định owner trên checkout này, không thuộc seed/start tự động. Nó giữ ID 4 chờ BGH, trả lại đúng ID 2/5 có review/audit `dev_maintenance`; kiểm ownership/fixture/rowversion/quyền hiện có và backup COPY_ONLY/CHECKSUM + verify trước ghi. Không xóa lịch sử, cấp quyền, sửa Flyway hoặc chạy migration. Các ID/năm/trạng thái khác phải được xem xét riêng, không đổi guard để chạy trên dữ liệu khác.
+
+```powershell
+pwsh -File .\tools\dev\shcn\reconcile-consolidated-keep4.ps1 plan
+pwsh -File .\tools\dev\shcn\reconcile-consolidated-keep4.ps1 status
+# apply chỉ khi owner đã giao xử lý đúng bộ 2/4/5; lượt này đã áp dụng thành công.
+```
+
+[Kết quả, backup và bằng chứng](../../../docs/shcn/dev-v77-keep4-20261209.md). Chạy lại ở cùng trạng thái không ghi thêm; dữ liệu đã chuyển bước khiến guard dừng, không tự khôi phục trạng thái cũ.
+
 Gói này nằm trong repo **CTSV**, không cần thư mục PBL6 của người viết. Dùng để tái tạo dữ liệu SYNTHETIC DEV cho đủ 5 vai trò SHCN Pha 1. Schema đi qua Flyway; seed DEV chạy riêng và có version/checksum, không phải migration production. `SHCN-P0-02` dùng **`V70__shcn_phase1_rbac_catalog.sql`**, `SHCN-TK-01` dùng **`V71__shcn_faculty_assignment_v2.sql`** theo yêu cầu owner; không tạo placeholder V69.
 
 ## Chuẩn bị máy thành viên

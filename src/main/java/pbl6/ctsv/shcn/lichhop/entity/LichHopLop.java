@@ -70,6 +70,14 @@ public class LichHopLop {
     }
 
     public Long getId() { return id; }
+    /** CV-03 preserves valid bookings and releases only classes whose mode/date became invalid. */
+    public void reconcile(long audience,String mode,LocalDate from,LocalDate until,OffsetDateTime now) {
+        boolean reset=!mode.equals(hinhThuc)||ngayHop!=null&&(ngayHop.isBefore(from)||ngayHop.isAfter(until));
+        boolean changed=reset||!java.util.Objects.equals(maDoiTuongApDung,audience);
+        maDoiTuongApDung=audience;hinhThuc=mode;
+        if(reset){ngayHop=null;tietDau=null;tietCuoi=null;maPhong=null;maDatPhong=null;loiXepLich=null;maYeuCauXepLich=null;trangThaiXepLich="CHUA_XEP_LICH";}
+        if(changed)ngayCapNhat=now;
+    }
     public Long getMaDot() { return maDot; }
     public Long getMaPhanCongKhoa() { return maPhanCongKhoa; }
     public Long getMaDoiTuongApDung() { return maDoiTuongApDung; }

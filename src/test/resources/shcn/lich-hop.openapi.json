@@ -1,0 +1,1317 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SHCN meeting scheduling",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/shcn/dot-sinh-hoat/{dotId}/lich-hop": {
+      "get": {
+        "operationId": "listMeetings",
+        "x-permission": "shcn.lichHop.read",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "maKhoa",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hinhThuc",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "trangThai",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ngoaiTietUuTien",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/dot-sinh-hoat/{dotId}/xep-lich": {
+      "post": {
+        "operationId": "schedule",
+        "x-permission": "shcn.lichHop.schedule",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Start"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/dot-sinh-hoat/{dotId}/xep-lich/chay-lai-loi": {
+      "post": {
+        "operationId": "retry",
+        "x-permission": "shcn.lichHop.schedule",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Retry"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/dot-sinh-hoat/{dotId}/lich-hop/{lichHopId}": {
+      "put": {
+        "operationId": "manual",
+        "x-permission": "shcn.lichHop.schedule",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "lichHopId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meeting"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Manual"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/dot-sinh-hoat/{dotId}/phong-trong": {
+      "get": {
+        "operationId": "availableRooms",
+        "x-permission": "shcn.lichHop.read",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "ngayHop",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "tietDau",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "tietCuoi",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "lichHopId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "excludeLichHopId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Availability"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "See detailed contract",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Id": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,18}$"
+      },
+      "Version": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9+/]{11}=$",
+        "minLength": 12,
+        "maxLength": 12
+      },
+      "FieldError": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "code",
+          "message"
+        ]
+      },
+      "Conflict": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ngayHop": {
+            "type": "string",
+            "format": "date"
+          },
+          "tietDau": {
+            "type": "integer"
+          },
+          "tietCuoi": {
+            "type": "integer"
+          },
+          "lichHopId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ngayHop",
+          "tietDau",
+          "tietCuoi",
+          "lichHopId"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Conflict"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "traceId"
+        ]
+      },
+      "Start": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cheDo": {
+            "type": "string",
+            "enum": [
+              "XEP_LAI_TOAN_BO",
+              "CHI_LOP_CHUA_XEP"
+            ],
+            "default": "XEP_LAI_TOAN_BO"
+          }
+        },
+        "required": []
+      },
+      "Retry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tuNgayNoiRong": {
+            "type": "string",
+            "format": "date"
+          },
+          "denNgayNoiRong": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": []
+      },
+      "Manual": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "ngayHop": {
+            "type": "string",
+            "format": "date"
+          },
+          "tietDau": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 14
+          },
+          "tietCuoi": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 14
+          },
+          "maPhong": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "ngayHop",
+          "tietDau",
+          "tietCuoi",
+          "maPhong"
+        ]
+      },
+      "AcceptedRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "maYeuCauXepLich": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trangThaiXepLichTongHop": {
+            "const": "DANG_XEP_LICH"
+          },
+          "soLopDuaVaoXep": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "maYeuCauXepLich",
+          "trangThaiXepLichTongHop",
+          "soLopDuaVaoXep"
+        ]
+      },
+      "Room": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "maPhong": {
+            "type": "string"
+          },
+          "maGiangDuong": {
+            "type": "string"
+          },
+          "nhomUuTien": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          }
+        },
+        "required": [
+          "maPhong",
+          "maGiangDuong",
+          "nhomUuTien"
+        ]
+      },
+      "Availability": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gvcnRanh": {
+            "type": "boolean"
+          },
+          "lyDoGvcnBan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phongTrong": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Room"
+            }
+          }
+        },
+        "required": [
+          "gvcnRanh",
+          "lyDoGvcnBan",
+          "phongTrong"
+        ]
+      },
+      "Meeting": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "maLop": {
+            "type": "string"
+          },
+          "tenLop": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maKhoa": {
+            "type": "string"
+          },
+          "tenKhoa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maGiaoVien": {
+            "type": "string"
+          },
+          "tenGiaoVien": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hinhThuc": {
+            "enum": [
+              "OFFLINE",
+              "ONLINE"
+            ]
+          },
+          "tuNgayDoiTuong": {
+            "type": "string",
+            "format": "date"
+          },
+          "denNgayDoiTuong": {
+            "type": "string",
+            "format": "date"
+          },
+          "ngayHop": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "tietDau": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tietCuoi": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "maPhong": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hienThiDiaDiem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trangThaiXepLich": {
+            "enum": [
+              "CHUA_XEP_LICH",
+              "DANG_XEP_LICH",
+              "LOI_XEP_LICH",
+              "DA_XEP_LICH"
+            ]
+          },
+          "ngoaiTietUuTien": {
+            "type": "boolean"
+          },
+          "ngoaiKhungNgayDoiTuong": {
+            "type": "boolean"
+          },
+          "loiXepLich": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version"
+          }
+        },
+        "required": [
+          "id",
+          "maLop",
+          "tenLop",
+          "maKhoa",
+          "tenKhoa",
+          "maGiaoVien",
+          "tenGiaoVien",
+          "hinhThuc",
+          "tuNgayDoiTuong",
+          "denNgayDoiTuong",
+          "ngayHop",
+          "tietDau",
+          "tietCuoi",
+          "maPhong",
+          "hienThiDiaDiem",
+          "trangThaiXepLich",
+          "ngoaiTietUuTien",
+          "ngoaiKhungNgayDoiTuong",
+          "loiXepLich",
+          "version"
+        ]
+      },
+      "Statistics": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tongSoLop": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soLopDaXepLich": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soLopLoiXepLich": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soLopChuaXepLich": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soLopDangXepLich": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soLopNgoaiTietUuTien": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soLopOffline": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soLopOnline": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "tongSoLop",
+          "soLopDaXepLich",
+          "soLopLoiXepLich",
+          "soLopChuaXepLich",
+          "soLopDangXepLich",
+          "soLopNgoaiTietUuTien",
+          "soLopOffline",
+          "soLopOnline"
+        ]
+      },
+      "MeetingPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "dotId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "trangThaiDot": {
+            "type": "string"
+          },
+          "tietUuTienDau": {
+            "type": "integer"
+          },
+          "tietUuTienCuoi": {
+            "type": "integer"
+          },
+          "trangThaiXepLichTongHop": {
+            "type": "string"
+          },
+          "canSchedule": {
+            "type": "boolean"
+          },
+          "thongKe": {
+            "$ref": "#/components/schemas/Statistics"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Meeting"
+            }
+          },
+          "page": {
+            "type": "integer"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "totalElements": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dotId",
+          "trangThaiDot",
+          "tietUuTienDau",
+          "tietUuTienCuoi",
+          "trangThaiXepLichTongHop",
+          "canSchedule",
+          "thongKe",
+          "items",
+          "page",
+          "size",
+          "totalElements"
+        ]
+      }
+    }
+  },
+  "x-api-catalog": [
+    {
+      "Domain": "SHCN",
+      "Function": "listMeetings",
+      "Description": "listMeetings",
+      "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/lich-hop",
+      "Method": "GET",
+      "Authorization": "shcn.lichHop.read",
+      "Header": "Bearer; JSON for body",
+      "RequestParam": "maKhoa,hinhThuc,trangThai,ngoaiTietUuTien,q,page,size,sort",
+      "RequestBody": "none",
+      "Response": "200 MeetingPage",
+      "Reference": "SHCN-CV-06 §6; docs/shcn/lich-hop-api.md"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "schedule",
+      "Description": "schedule",
+      "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/xep-lich",
+      "Method": "POST",
+      "Authorization": "shcn.lichHop.schedule",
+      "Header": "Bearer; JSON for body",
+      "RequestParam": "",
+      "RequestBody": "Start",
+      "Response": "202 AcceptedRun",
+      "Reference": "SHCN-CV-06 §6; docs/shcn/lich-hop-api.md"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "retry",
+      "Description": "retry",
+      "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/xep-lich/chay-lai-loi",
+      "Method": "POST",
+      "Authorization": "shcn.lichHop.schedule",
+      "Header": "Bearer; JSON for body",
+      "RequestParam": "",
+      "RequestBody": "Retry",
+      "Response": "202 AcceptedRun",
+      "Reference": "SHCN-CV-06 §6; docs/shcn/lich-hop-api.md"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "manual",
+      "Description": "manual",
+      "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/lich-hop/{lichHopId}",
+      "Method": "PUT",
+      "Authorization": "shcn.lichHop.schedule",
+      "Header": "Bearer; JSON for body",
+      "RequestParam": "",
+      "RequestBody": "Manual",
+      "Response": "200 Meeting",
+      "Reference": "SHCN-CV-06 §6; docs/shcn/lich-hop-api.md"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "availableRooms",
+      "Description": "availableRooms",
+      "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/phong-trong",
+      "Method": "GET",
+      "Authorization": "shcn.lichHop.read",
+      "Header": "Bearer; JSON for body",
+      "RequestParam": "ngayHop,tietDau,tietCuoi,lichHopId,excludeLichHopId",
+      "RequestBody": "none",
+      "Response": "200 Availability",
+      "Reference": "SHCN-CV-06 §6; docs/shcn/lich-hop-api.md"
+    }
+  ]
+}

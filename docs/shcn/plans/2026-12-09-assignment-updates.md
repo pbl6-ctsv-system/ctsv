@@ -10,3 +10,5 @@ Nguồn yêu cầu: owner yêu cầu đọc lại `NGHIEP_VU/TASKS_SHCN_PHA1.md`
 6. Kiểm chứng: test trước sửa cho gate/phân quyền/UI; Maven Unit/MockMvc SHCN có lọc, Node tests và build; browser synthetic chỉ desktop tại mốc BGH-02 nếu cần xác minh layout/hành trình. Không SQL IT/DEV thật vì không có DB được cấp phép và owner cấm migration. Báo đúng giới hạn, cập nhật contract/catalog/report.
 
 Đã thực hiện code/contract/file V77 và các kiểm ngoại tuyến: 193 backend, 90 Node, 14 ca browser desktop synthetic PASS, build PASS. Không chạy migration/SQL/DEV/CA thật. Chi tiết kết quả và giới hạn ở [bàn giao](../assignment-update-20261209.md).
+
+Lượt owner yêu cầu đọc lại sau bản task 14:16: đã thêm cờ Khoa cập nhật so với nguồn hiệu lực vào contract/API/UI, thay banner bản đang xử lý bằng tooltip nút tạo, bỏ TEST/email khỏi UI ký, dùng capability để ẩn panel với CV/PP và mở rộng PDF. Đã kiểm riêng 122 backend, 72 Node, 16 ca browser desktop synthetic và build PASS; không chạy migration hay SQL. Xem phần điều chỉnh tiếp theo trong báo cáo trên.

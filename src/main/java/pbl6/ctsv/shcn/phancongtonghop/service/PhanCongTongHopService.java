@@ -57,8 +57,9 @@ public final class PhanCongTongHopService {
         var classes=reference.lopHoatDong();var sources=repository.currentSources(year);
         var faculties=classes.stream().map(LopThamChieu::maKhoa).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
         var current=sources.stream().filter(s->faculties.contains(s.maKhoa())).toList();
-        boolean changed=effective.isEmpty()||!new HashSet<>(ids(current)).equals(new HashSet<>(ids(repository.sources(effective.get()))));
-        return PhanCongTongHopCoverage.tinh(year,classes,sources,repository.lines(ids(sources)))
+        var published=effective.map(repository::sources).orElse(null);
+        boolean changed=published==null||!new HashSet<>(ids(current)).equals(new HashSet<>(ids(published)));
+        return PhanCongTongHopCoverage.tinh(year,classes,sources,repository.lines(ids(sources)),published)
             .voiDieuKien(pending.orElse(null),changed,returned);
     }
     private static List<String> ids(List<NguonKhoaDTO> sources){return sources.stream().map(NguonKhoaDTO::maDanhSachKhoa).toList();}

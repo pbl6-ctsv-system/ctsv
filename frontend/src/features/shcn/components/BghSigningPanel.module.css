@@ -1,3 +1,4 @@
+.documentOnly { display:grid;min-width:0; }
 .layout { display:grid;grid-template-columns:minmax(0,1.75fr) minmax(320px,1fr);gap:24px;align-items:start;min-width:0; }
 .layout > * { min-width:0; }
 .sidebar,.document,.actions,.reconcile,.selection { display:grid;gap:18px;min-width:0; }

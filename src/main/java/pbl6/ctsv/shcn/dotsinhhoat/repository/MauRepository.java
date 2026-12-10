@@ -20,9 +20,7 @@ public class MauRepository {
   tx();em.flush();int changed=jdbc.update("""
    UPDATE shcn.shcn_dot_sinh_hoat SET ngay_cap_nhat=?
    WHERE id=? AND phien_ban_ghi=? AND trang_thai IN('NHAP','BI_TRA_LAI')
-    AND trang_thai_phan_cong NOT IN('CHO_PHO_PHONG_DUYET','CHO_BGH_KY','CO_HIEU_LUC')
-    AND ma_ho_so_duyet_dot IS NULL AND ma_ho_so_tai_lieu_phan_cong IS NULL AND ma_ho_so_trinh_lich IS NULL
-    AND ngay_phat_hanh IS NULL AND ngay_huy IS NULL AND ngay_cong_bo_lich IS NULL
+    AND ngay_phat_hanh IS NULL AND ngay_huy IS NULL
    """,now,dot,version);
   if(changed!=1)throw new DotFailure(409,"VERSION_CONFLICT");em.clear();
  }

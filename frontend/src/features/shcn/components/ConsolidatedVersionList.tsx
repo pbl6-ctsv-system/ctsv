@@ -3,7 +3,7 @@ import type {ConsolidatedCapabilities,ConsolidatedSnapshot,ConsolidatedSummary} 
 import {canCreate,consolidatedError,consolidatedRole,reviewFilters,statusLabels,statusTones} from '../model/consolidated-assignments.mjs';
 import {FacultyCoverageTable} from './FacultyCoverageTable';
 import {formatTime} from './Controls';
-import {Badge,Banner,Button,Card,FilterBar,Pager,Select,StateView,Table,Tabs} from '../ui';
+import {Badge,Button,Card,FilterBar,Pager,Select,StateView,Table,Tabs} from '../ui';
 import type {TableColumn,Tone} from '../ui';
 import styles from '../pages/ConsolidatedAssignments.module.css';
 
@@ -13,7 +13,7 @@ export function ConsolidatedVersionList({capabilities,snapshot,years,year,status
  const [tab,setTab]=useState('versions'),[selectedStatus,setSelectedStatus]=useState(status);
  const coverage=snapshot?.coverage,versions=snapshot?.list;
  const enabled=!!coverage&&years.includes(year)&&canCreate(capabilities,snapshot?.draft,coverage);
- const pending=coverage?.banDangXuLy;
+ const createHint=coverage?.lyDoChanTaoMoi?consolidatedError({code:coverage.lyDoChanTaoMoi}):undefined;
  const source=versions?.items.find(row=>row.trangThai==='BI_TRA_LAI'||row.trangThai==='CO_HIEU_LUC');
  const columns:TableColumn<ConsolidatedSummary>[]=[
   {key:'version',label:'Phiên bản',render:row=><strong>Phiên bản {row.phienBan}</strong>},
@@ -24,13 +24,12 @@ export function ConsolidatedVersionList({capabilities,snapshot,years,year,status
   ...(specialist||status==='BI_TRA_LAI'?[{key:'returned',label:'Lý do trả lại',render:(row:ConsolidatedSummary)=><span className={styles.returnReason}>{row.lyDoTraLai||'—'}</span>}]:[]),
   {key:'actions',label:'Thao tác',render:row=><div className={styles.actions}><Button size="sm" disabled={locked} onClick={()=>onOpen(row.id)}>Mở</Button>{specialist&&row.trangThai==='NHAP'&&<Button size="sm" variant="danger" icon="trash-2" disabled={locked||blocked} onClick={()=>onDelete(row)}>Xóa nháp</Button>}</div>},
  ];
- const content=<Card title="Các phiên bản phân công tổng hợp" action={specialist?<Button variant="primary" icon="plus" disabled={locked||blocked||!enabled} onClick={()=>onCreate(source)}>{source?'Tạo phiên bản kế thừa':'Tạo bản tổng hợp mới'}</Button>:undefined}>
+ const content=<Card title="Các phiên bản phân công tổng hợp" action={specialist?<Button variant="primary" icon="plus" title={createHint} disabled={locked||blocked||!enabled} onClick={()=>onCreate(source)}>{source?'Tạo phiên bản kế thừa':'Tạo bản tổng hợp mới'}</Button>:undefined}>
   <FilterBar onSubmit={event=>{event.preventDefault();onStatus(selectedStatus);}}>
    <Select label="Năm học" value={year} disabled={locked} onChange={event=>onYear(event.target.value)}><option value="">Chọn năm học</option>{years.map(item=><option key={item} value={item}>{item}</option>)}</Select>
    {specialist&&<><Select label="Trạng thái" value={selectedStatus} disabled={locked} onChange={event=>setSelectedStatus(event.target.value)}><option value="">Tất cả trạng thái</option>{Object.entries(statusLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</Select><Button type="submit" icon="filter" disabled={locked||!year}>Lọc phiên bản</Button></>}
   </FilterBar>
   {!specialist&&<div className={styles.resourceSummary} aria-label="Lọc phiên bản theo công việc">{reviewFilters(role).map(item=><Button key={item.id} className={styles.resourceMetric} aria-pressed={status===item.id} disabled={locked} onClick={()=>onStatus(item.id)}>{item.label}</Button>)}</div>}
-  {specialist&&coverage&&!coverage.duDieuKienTaoMoi&&<div className={styles.padded}><Banner tone="neutral" title={pending?`Phiên bản ${pending.phienBan} đang được xử lý`:'Chưa có thay đổi từ các Khoa'} action={pending?<Button disabled={locked} onClick={()=>onOpen(pending.id)}>Mở bản đang xử lý</Button>:undefined}>{consolidatedError({code:coverage.lyDoChanTaoMoi??'SHCN_KHONG_CO_THAY_DOI_TU_CAC_KHOA'})}</Banner></div>}
   {!years.length?<StateView state="empty" title="Chưa có năm học trong nguồn dữ liệu" onRetry={onRead}/>:loading?<StateView state="loading"/>:!versions?<StateView state="error" detail={error} onRetry={onRead}/>:<>
    {versions.items.length?<div className={styles.versionTable}><Table caption="Các phiên bản phân công GVCN tổng hợp" rows={versions.items} rowKey={row=>row.id} columns={columns}/></div>:<StateView state="empty" title="Chưa có phiên bản khớp bộ lọc" detail="Chọn năm học hoặc nhóm trạng thái khác để xem các bản phân công."/>}
    <Pager page={versions.page} size={versions.size} total={versions.totalElements} onChange={onPage} disabled={locked} label="phiên bản"/>

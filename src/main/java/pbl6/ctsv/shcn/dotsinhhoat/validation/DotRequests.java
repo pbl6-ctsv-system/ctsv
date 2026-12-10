@@ -14,8 +14,8 @@ import pbl6.ctsv.shcn.dotsinhhoat.exception.DotFailure;
 import static pbl6.ctsv.shcn.dotsinhhoat.exception.DotFailure.invalid;
 
 public final class DotRequests {
-    private static final Set<String> CONFIG=Set.of("maHocKy","tenDot","khungNgayBatDau","khungNgayKetThuc","khungTietChoPhep","hanChotDangKyLich");
-    public static final Set<String> STATES=Set.of("NHAP","CHO_DUYET","BI_TRA_LAI","DA_DUYET","DA_PHAT_HANH","DA_HUY");
+    private static final Set<String> CONFIG=Set.of("maHocKy","tenDot","tietUuTienDau","tietUuTienCuoi","doiTuongApDung","mauBienBan");
+    public static final Set<String> STATES=Set.of("NHAP","CHO_PHO_PHONG_DUYET_KY","BI_TRA_LAI","DA_DUYET_KY","DA_PHAT_HANH","DA_HUY");
     private final ObjectMapper json;
     public DotRequests(ObjectMapper json){this.json=json.copy().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);}
     public JsonNode body(HttpServletRequest r){
@@ -31,45 +31,42 @@ public final class DotRequests {
         var keys=Set.of(allowed);for(var k:r.getParameterMap().keySet())if(!keys.contains(k)||r.getParameterValues(k).length!=1)throw invalid(k);
         try{if(r.getInputStream().read()!=-1)throw invalid("body");}catch(java.io.IOException e){throw invalid("body");}
     }
-    public CauHinh create(JsonNode n){configShape(n,CONFIG);var c=config(n);if(c.doiTuongApDung()==null||c.doiTuongApDung().isEmpty())throw invalid("doiTuongApDung");return c;}
-    public SuaDot update(JsonNode n){var fields=new HashSet<>(CONFIG);fields.add("expectedVersion");configShape(n,fields);return new SuaDot(version(n.get("expectedVersion")),config(n));}
-    private CauHinh config(JsonNode n){
-        var code=code(text(n.get("maHocKy"),"maHocKy",32),"maHocKy");var name=text(n.get("tenDot"),"tenDot",200);
-        if(name.isBlank()||!name.equals(name.strip())||space(name.charAt(0))||space(name.charAt(name.length()-1)))throw invalid("tenDot");
-        var from=date(n.get("khungNgayBatDau"),"khungNgayBatDau");var until=date(n.get("khungNgayKetThuc"),"khungNgayKetThuc");
-        if(until.isBefore(from))throw invalid("khungNgayKetThuc");
-        var ranges=n.get("khungTietChoPhep");if(!ranges.isArray()||ranges.isEmpty()||ranges.size()>100)throw invalid("khungTietChoPhep");
-        var items=new ArrayList<KhoangTiet>();for(int i=0;i<ranges.size();i++){
-            var field="khungTietChoPhep["+i+"]";var row=ranges.get(i);shape(row,Set.of("tietDau","tietCuoi"),field);
-            int a=integer(row.get("tietDau"),field+".tietDau"),b=integer(row.get("tietCuoi"),field+".tietCuoi");if(a>b)throw invalid(field+".tietCuoi");items.add(new KhoangTiet(a,b));
-        }
-        return new CauHinh(code,name,from,until,items,instant(n.get("hanChotDangKyLich")),audiences(n),n.has("mauBienBan")?new MauRequests().configuration(n.get("mauBienBan")):null);
+    public CauHinh create(JsonNode n){
+        allowed(n,CONFIG);String ky=code(text(n.get("maHocKy"),"maHocKy",32),"maHocKy");
+        int a=n.has("tietUuTienDau")?period(n.get("tietUuTienDau"),"tietUuTienDau"):11,b=n.has("tietUuTienCuoi")?period(n.get("tietUuTienCuoi"),"tietUuTienCuoi"):12;
+        if(a>b)throw invalid("tietUuTienCuoi");
+        return new CauHinh(ky,name(n.get("tenDot")),a,b,audiences(n),n.has("mauBienBan")?new MauRequests().configuration(n.get("mauBienBan")):null);
     }
-    private void configShape(JsonNode n,Set<String> required){
-        var all=new HashSet<>(required);if(n!=null&&n.has("mauBienBan"))all.add("mauBienBan");if(n!=null&&n.has("doiTuongApDung"))all.add("doiTuongApDung");shape(n,all,"");
+    public SuaDot update(JsonNode n){
+        allowed(n,Set.of("expectedVersion","tenDot","tietUuTienDau","tietUuTienCuoi","doiTuongApDung"));
+        var v=version(n.get("expectedVersion"));if(n.size()<2)throw invalid("body");
+        Integer a=n.has("tietUuTienDau")?period(n.get("tietUuTienDau"),"tietUuTienDau"):null,b=n.has("tietUuTienCuoi")?period(n.get("tietUuTienCuoi"),"tietUuTienCuoi"):null;
+        if(a!=null&&b!=null&&a>b)throw invalid("tietUuTienCuoi");
+        return new SuaDot(v,new CauHinh(null,n.has("tenDot")?name(n.get("tenDot")):null,a,b,n.has("doiTuongApDung")?audiences(n):null));
     }
+    public byte[] ifMatch(HttpServletRequest r){
+        get(r);var headers=Collections.list(r.getHeaders(HttpHeaders.IF_MATCH));
+        if(headers.isEmpty())throw new DotFailure(428,"PRECONDITION_REQUIRED");
+        if(headers.size()!=1)throw invalid("If-Match");String h=headers.getFirst();
+        if(h.length()!=14||h.charAt(0)!='"'||h.charAt(13)!='"')throw invalid("If-Match");
+        return version(json.getNodeFactory().textNode(h.substring(1,13)));
+    }
+    private static String name(JsonNode n){var s=text(n,"tenDot",200);if(s.isBlank()||space(s.charAt(0))||space(s.charAt(s.length()-1)))throw invalid("tenDot");return s;}
+    private static int period(JsonNode n,String f){int v=integer(n,f);if(v>16)throw invalid(f);return v;}
+    private static void allowed(JsonNode n,Set<String> keys){if(n==null||!n.isObject())throw invalid("body");n.fieldNames().forEachRemaining(k->{if(!keys.contains(k))throw invalid(k);});}
     private List<DoiTuong> audiences(JsonNode n){
-        if(!n.has("doiTuongApDung"))return null;
-        var rows=n.get("doiTuongApDung");if(!rows.isArray()||rows.isEmpty()||rows.size()>1000)throw invalid("doiTuongApDung");
+        var rows=n.get("doiTuongApDung");if(rows==null||!rows.isArray()||rows.isEmpty()||rows.size()>1000)throw invalid("doiTuongApDung");
         var result=new ArrayList<DoiTuong>();var keys=new HashSet<String>();
         for(int i=0;i<rows.size();i++){
             var r=rows.get(i);String f="doiTuongApDung["+i+"]";
-            shape(r,Set.of("loaiDoiTuong","maDoiTuong","hinhThucChoPhep","khungNgayBatDau","khungNgayKetThuc","khungTietChoPhep"),f);
+            shape(r,Set.of("loaiDoiTuong","maDoiTuong","hinhThuc","tuNgay","denNgay"),f);
             String type=text(r.get("loaiDoiTuong"),f+".loaiDoiTuong",40),code=code(text(r.get("maDoiTuong"),f+".maDoiTuong",32),f+".maDoiTuong");
-            String mode=text(r.get("hinhThucChoPhep"),f+".hinhThucChoPhep",40);
-            if(!Set.of("KHOA_HOC","LOP").contains(type)||!Set.of("OFFLINE","ONLINE").contains(mode)||!keys.add(type+":"+code))throw invalid(f);
-            LocalDate from=r.get("khungNgayBatDau").isNull()?null:date(r.get("khungNgayBatDau"),f+".khungNgayBatDau");
-            LocalDate until=r.get("khungNgayKetThuc").isNull()?null:date(r.get("khungNgayKetThuc"),f+".khungNgayKetThuc");
-            if(from==null||until==null||until.isBefore(from))throw invalid(f+".khungNgayKetThuc");
-            List<KhoangTiet> periods=null;var p=r.get("khungTietChoPhep");
-            if(!p.isNull()){
-                if(!p.isArray()||p.isEmpty()||p.size()>100)throw invalid(f+".khungTietChoPhep");
-                periods=new ArrayList<>();for(var v:p){shape(v,Set.of("tietDau","tietCuoi"),f+".khungTietChoPhep");
-                    int a=integer(v.get("tietDau"),f+".tietDau"),b=integer(v.get("tietCuoi"),f+".tietCuoi");if(a>b)throw invalid(f+".tietCuoi");periods.add(new KhoangTiet(a,b));}
-            }
-            result.add(new DoiTuong(type,code,mode,from,until,periods));
-        }
-        return result;
+            String mode=text(r.get("hinhThuc"),f+".hinhThuc",16);
+            if(!Set.of("KHOA_HOC","LOP").contains(type)||!keys.add(type+":"+code))throw invalid(f+".maDoiTuong");
+            if(!Set.of("OFFLINE","ONLINE").contains(mode))throw invalid(f+".hinhThuc");
+            var from=date(r.get("tuNgay"),f+".tuNgay");var until=date(r.get("denNgay"),f+".denNgay");if(until.isBefore(from))throw invalid(f+".denNgay");
+            result.add(new DoiTuong(type,code,mode,from,until));
+        }return result;
     }
     public static Query query(String page,String size,String sort,String q,String semester,String faculty,String state){
         int p=number(page,"page",0,Integer.MAX_VALUE,0),s=number(size,"size",1,100,25);long offset=(long)p*s;if(offset>100000)throw invalid("page");
@@ -87,6 +84,5 @@ public final class DotRequests {
     private static void shape(JsonNode n,Set<String> fields,String prefix){if(n==null||!n.isObject())throw invalid(prefix.isEmpty()?"body":prefix);for(var key:fields)if(!n.has(key))throw invalid(prefix.isEmpty()?key:prefix+"."+key);var names=n.fieldNames();while(names.hasNext())if(!fields.contains(names.next()))throw invalid(prefix.isEmpty()?"body":prefix);}
     private static int integer(JsonNode n,String f){if(n==null||!n.isIntegralNumber()||!n.canConvertToInt()||n.intValue()<1||n.intValue()>32767)throw invalid(f);return n.intValue();}
     private static LocalDate date(JsonNode n,String f){String s=text(n,f,10);if(!s.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))throw invalid(f);try{var d=LocalDate.parse(s,DateTimeFormatter.ISO_LOCAL_DATE.withResolverStyle(ResolverStyle.STRICT));if(d.getYear()<1)throw invalid(f);return d;}catch(DateTimeException e){throw invalid(f);}}
-    private static OffsetDateTime instant(JsonNode n){String f="hanChotDangKyLich",s=text(n,f,40);if(!s.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?(Z|[+-][0-9]{2}:[0-9]{2})"))throw invalid(f);try{var d=OffsetDateTime.parse(s);int y=d.withOffsetSameInstant(ZoneOffset.UTC).getYear();if(d.getYear()<1||y<1||y>9999||Math.abs(d.getOffset().getTotalSeconds())>50400)throw invalid(f);return d;}catch(DateTimeException e){throw invalid(f);}}
     private static byte[] version(JsonNode n){String s=text(n,"expectedVersion",12);try{var bytes=Base64.getDecoder().decode(s);if(bytes.length!=8||!Base64.getEncoder().encodeToString(bytes).equals(s))throw invalid("expectedVersion");return bytes;}catch(IllegalArgumentException e){throw invalid("expectedVersion");}}
 }

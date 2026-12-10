@@ -5,6 +5,9 @@ import java.util.List;
 public final class DotFailure extends RuntimeException {
     public record FieldError(String field,String code,String message){}
     private final int status;private final String code;private final List<FieldError> errors;
+    private List<String> missingClasses=List.of();
+    public List<String> missingClasses(){return missingClasses;}
+    public static DotFailure missing(List<String> classes){var e=new DotFailure(409,"SHCN_PHAN_CONG_THIEU_LOP");e.missingClasses=List.copyOf(classes);return e;}
     public DotFailure(int status,String code){this(status,code,List.of());}
     private DotFailure(int status,String code,List<FieldError> errors){super(code);this.status=status;this.code=code;this.errors=List.copyOf(errors);}
     public int status(){return status;}public String code(){return code;}public List<FieldError> errors(){return errors;}

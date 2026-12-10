@@ -50,10 +50,18 @@ test('December update reviewer lists do not render specialist intake tabs, creat
   assert.equal((html.match(/aria-pressed=/g)||[]).length,role==='deputy'?3:2);
  }
 });
-test('December update specialist list has two tabs and an existing pending-version recovery link',()=>{
+test('December update specialist list uses a disabled create tooltip without a redundant pending banner',()=>{
  const {ConsolidatedVersionList}=load('components/ConsolidatedVersionList.tsx');
  const html=render(ConsolidatedVersionList,{capabilities:{canRead:true,canPrepare:true},snapshot:{draft:null,list:{items:[],totalElements:0,page:0,size:25},coverage:{namHoc:'2026-2027',cacKhoa:[],soKhoaDaGui:0,tongSoKhoaCoLop:0,duDieuKienTaoMoi:false,banDangXuLy:{id:'8',phienBan:2,trangThai:'CHO_BGH_KY'},lyDoChanTaoMoi:'SHCN_DA_CO_BAN_DANG_XU_LY'}},years:['2026-2027'],year:'2026-2027',status:''});
- assert.equal((html.match(/role="tab"/g)||[]).length,2);assert.match(html,/Mở bản đang xử lý/);assert.match(html,/<button[^>]*disabled=""[^>]*>[\s\S]*?Tạo bản tổng hợp mới/);
+ assert.equal((html.match(/role="tab"/g)||[]).length,2);assert.doesNotMatch(html,/Mở bản đang xử lý|Phiên bản 2 đang được xử lý/);assert.match(html,/<button[^>]*title="[^"]*đang[^"]*"[^>]*disabled=""[^>]*>[\s\S]*?Tạo bản tổng hợp mới/);
+});
+
+test('intake keeps the submitted badge and marks only a faculty with a new published update',()=>{
+ const {FacultyCoverageTable}=load('components/FacultyCoverageTable.tsx');
+ const row={maKhoa:'A',tenKhoa:'Khoa A',soLopHoatDong:1,soLopDaPhanCong:1,daGui:true,phienBanHienHanh:2,ngayGuiChuyenVien:null,cacLopThieu:[]};
+ const data={namHoc:'2026-2027',tongSoKhoaCoLop:1,soKhoaDaGui:1,tongSoLopToanTruong:1,soLopDaPhanCong:1,cacKhoa:[{...row,coBanCapNhatMoi:true}]};
+ const updated=render(FacultyCoverageTable,{data});assert.match(updated,/Đã gửi/);assert.match(updated,/Có bản cập nhật mới/);assert.doesNotMatch(updated,/Cần cập nhật \(có lớp mới\)/);
+ assert.doesNotMatch(render(FacultyCoverageTable,{data:{...data,cacKhoa:[{...row,coBanCapNhatMoi:false}]}}),/Có bản cập nhật mới/);
 });
 test('six consolidated states use the approved Vietnamese labels and badge tones',()=>{
  assert.deepEqual(statusTones,{NHAP:'neutral',CHO_PHO_PHONG_XAC_NHAN:'warning',BI_TRA_LAI:'danger',CHO_BGH_KY:'warning',CO_HIEU_LUC:'success',DA_THAY_THE:'history'});

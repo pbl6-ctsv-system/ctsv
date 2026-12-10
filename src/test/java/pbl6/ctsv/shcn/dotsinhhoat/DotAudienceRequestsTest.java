@@ -10,16 +10,16 @@ class DotAudienceRequestsTest {
     final ObjectMapper json=new ObjectMapper().findAndRegisterModules();
     final DotRequests requests=new DotRequests(json);
     final String root="""
-      {"maHocKy":"0010","tenDot":"Đợt thực hành","khungNgayBatDau":"2026-12-01","khungNgayKetThuc":"2027-03-04","khungTietChoPhep":[{"tietDau":11,"tietCuoi":12}],"hanChotDangKyLich":"2026-11-29T10:00:00Z"}
+      {"maHocKy":"0010","tenDot":"Đợt thực hành","tietUuTienDau":11,"tietUuTienCuoi":12}
       """;
     final String group="""
-      {"loaiDoiTuong":"KHOA_HOC","maDoiTuong":"2023","hinhThucChoPhep":"OFFLINE","khungNgayBatDau":"2026-12-01","khungNgayKetThuc":"2026-12-07","khungTietChoPhep":null}
+      {"loaiDoiTuong":"KHOA_HOC","maDoiTuong":"2023","hinhThuc":"OFFLINE","tuNgay":"2026-12-01","denNgay":"2026-12-07"}
       """;
     JsonNode input(String value)throws Exception{var n=(com.fasterxml.jackson.databind.node.ObjectNode)json.readTree(root);n.set("doiTuongApDung",json.readTree(value));return n;}
     @Test void savesIndependentDatesAndModesWithoutChangingSemesterCode()throws Exception{
         var c=requests.create(input("["+group+","+group.replace("2023","1022113").replace("KHOA_HOC","LOP").replace("OFFLINE","ONLINE")+"]"));
         var out=json.valueToTree(c);assertEquals(2,out.path("doiTuongApDung").size());
-        assertEquals("ONLINE",out.at("/doiTuongApDung/1/hinhThucChoPhep").textValue());
+        assertEquals("ONLINE",out.at("/doiTuongApDung/1/hinhThuc").textValue());
         assertEquals("0010",out.path("maHocKy").textValue());
     }
     @Test void rejectsNewDraftWithoutAnyAudienceAndExplicitEmptyArray()throws Exception{
@@ -40,6 +40,6 @@ class DotAudienceRequestsTest {
     }
     @Test void rejectsInheritedDatesForNewAudienceWhileNullPeriodsStillInherit()throws Exception{
         assertThrows(DotFailure.class,()->requests.create(input("["+group.replace("\"2026-12-01\"","null").replace("\"2026-12-07\"","null")+"]")));
-        assertNull(requests.create(input("["+group+"]")).doiTuongApDung().getFirst().khungTietChoPhep());
+        assertEquals("OFFLINE",requests.create(input("["+group+"]")).doiTuongApDung().getFirst().hinhThuc());
     }
 }

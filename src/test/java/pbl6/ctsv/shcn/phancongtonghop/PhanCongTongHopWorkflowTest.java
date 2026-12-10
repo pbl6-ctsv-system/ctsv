@@ -145,6 +145,24 @@ class PhanCongTongHopWorkflowTest {
         var result=new ObjectMapper().valueToTree(service.thucHien(principal,Quyen.READ,a->service.tinhHinh("2026-2027")));
         assertThat(result.has("banDangXuLy")).isTrue();assertThat(result.path("duDieuKienTaoMoi").asBoolean()).isTrue();
         assertThat(result.path("coThayDoiSoVoiBanHieuLuc").asBoolean()).isTrue();assertThat(result.path("lyDoChanTaoMoi").isNull()).isTrue();
+        assertThat(result.path("cacKhoa").get(0).path("coBanCapNhatMoi").isBoolean()).isTrue();
+        assertThat(result.path("cacKhoa").get(0).path("coBanCapNhatMoi").asBoolean()).isFalse();
+    }
+    @Test void intakeMarksOnlyFacultyVersionsNewerThanTheEffectiveSnapshot(){
+        when(repo.effective("2026-2027")).thenReturn(Optional.of(9L));when(repo.sources(9)).thenReturn(sources);
+        var same=new ObjectMapper().valueToTree(service.thucHien(principal,Quyen.READ,a->service.tinhHinh("2026-2027")));
+        assertThat(same.path("cacKhoa").get(0).path("coBanCapNhatMoi").asBoolean()).isFalse();
+        when(repo.currentSources("2026-2027")).thenReturn(List.of(new NguonKhoaDTO("12","A",null,2,"DA_GUI_CHUYEN_VIEN",null,false)));
+        var updated=new ObjectMapper().valueToTree(service.thucHien(principal,Quyen.READ,a->service.tinhHinh("2026-2027")));
+        assertThat(updated.path("cacKhoa").get(0).path("coBanCapNhatMoi").asBoolean()).isTrue();
+        assertThat(updated.path("cacKhoa").get(0).path("daGui").asBoolean()).isTrue();
+        // A newly active faculty has no source in the effective snapshot; its first submission is new data.
+        when(repo.sources(9)).thenReturn(List.of());
+        assertThat(new ObjectMapper().valueToTree(service.thucHien(principal,Quyen.READ,a->service.tinhHinh("2026-2027")))
+            .path("cacKhoa").get(0).path("coBanCapNhatMoi").asBoolean()).isTrue();
+        when(repo.currentSources("2026-2027")).thenReturn(List.of());
+        assertThat(new ObjectMapper().valueToTree(service.thucHien(principal,Quyen.READ,a->service.tinhHinh("2026-2027")))
+            .path("cacKhoa").get(0).path("coBanCapNhatMoi").asBoolean()).isFalse();
     }
     @Test void unchangedEffectiveSourcesBlockCreatePreviewAndSubmitWithoutFileIO(){
         when(repo.effective("2026-2027")).thenReturn(Optional.of(9L));when(repo.sources(9)).thenReturn(sources);

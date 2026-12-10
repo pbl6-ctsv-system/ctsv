@@ -1,5 +1,45 @@
 # SHCN Pha 1 — bàn giao backend và frontend
 
+## Cập nhật UI quản lý đợt — 10/12/2026
+
+Đã áp dụng `UPDATE_UI_QUAN_LY_DOT_SHCN.md`: học kỳ mới nhất mặc định/khóa tạo khi có đợt mở, filter cùng hàng, Xóa nháp tại danh sách có CAS/đối chiếu/refresh cờ; bỏ context và preview lớp phẳng trong chi tiết; thu gọn tab lịch và đủ tám cột tại 1280px. **69 Node/TSX SSR + 8 ca Chrome synthetic + 3 nhóm Chrome DEV REAL chỉ đọc PASS; build PASS**. Không API/backend/DB/seed/quyền/migration/deploy; 0 request ghi SHCN trong real smoke. [Chi tiết, phạm vi thật–mô phỏng và bằng chứng](round-ui-update-20261210.md).
+
+## Seed dữ liệu CV-06/CV-07 — owner yêu cầu ngày 10/12/2026
+
+Đã seed synthetic kỳ **2610** trên **DEV2022/ctsv_dev**: **2 LHP theo 2 GVCN của bản ký BGH ID 4/v2, 14 phòng, 241 lịch nguồn và 3 phiếu/3 chi tiết khóa**. Backup/verify, 28 hash bảo toàn khớp; seed lại no-op. **30 kiểm ngoại tuyến + 7 nhóm HTTPS/API/Chrome desktop REAL PASS**, không intercept, không ghi lịch. Manual đọc GVCN/phòng và bật Lưu đúng; giữ nguyên đợt ID 2/đối tượng/**0/3**. Không migration/reset/quyền/DEV deploy/CA. Engine ghi thật, SQL IT, Mốc chốt #2 đầy đủ/G8/UAT còn **NOT VERIFIED**. [Dữ liệu, hướng dẫn và bằng chứng](scheduling-seed-20261210.md).
+
+## SHCN-CV-07 — Giao diện xếp lịch/xếp phòng desktop, 09/12/2026
+
+Đã thêm tab lịch, tiến độ/polling, thống kê/lọc/phân trang server, chạy hai chế độ/retry giữ lịch thành công, manual tra phòng/GVCN với CAS và phục hồi mất phản hồi không replay; khóa cấu hình/mẫu khi chạy, Phó phòng chỉ đọc. **61 Node/TSX SSR + 9 ca Chrome desktop synthetic PASS; build PASS**. Không migration/SQL/seed/reset/DEV/CA. **Tìm mã phòng chưa được contract CV-06 hỗ trợ; REAL DEV Mốc chốt #2, SQL/CA/G8/UAT và full DoD còn NOT VERIFIED.** [Bàn giao, bằng chứng và giới hạn](cv07-20261209.md).
+
+## SHCN-CV-06 — Engine xếp lịch hai vòng, worker và API, 09/12/2026
+
+Đã thêm engine deterministic, chạy nền sau commit/khóa liên đợt, retry giữ lịch thành công và nới ngày tạm, manual CAS, tra phòng, watchdog 5 phút và contract 5 API; sửa tiến độ đợt hỗn hợp. **79 ca tập trung và 501 ca hồi quy backend PASS, 0 fail/error/skip**; 8 SQL/HTTPS IT biên dịch nhưng chưa chạy. Không migration/SQL/seed/reset/DEV/CA hoặc sửa UI. **SQL/concurrency/HTTP thật và full DoD còn NOT VERIFIED**, chưa có DB test riêng được cấp phép. [Chi tiết và bằng chứng](cv06-20261209.md); [contract cho CV-07](lich-hop-api.md).
+
+## SHCN-CV-05 — Port/Adapter TKB và phòng học, 09/12/2026
+
+Đã thêm Port Java thuần, JDBC adapter đọc TKB/ngày lễ/phòng/khóa phòng/occupancy SHCN chưa hủy, OPENJSON hàng loạt, snapshot phòng theo ngày và cấu hình scheduling có thể thay provider. Adapter chỉ đọc; mã giữ chỗ cục bộ do CV-06 lưu/nhả cùng lịch trong transaction có khóa. **25 ca CV-05 + 21 ca hồi quy PASS (46/46, 0 fail/error/skip)**; main/test compile PASS gồm 6 ca `LichHopAdaptersIT` chưa thực thi. Không migration/SQL/seed/reset/DEV/CA, không sửa UI. **SQL Server IT và full DoD còn NOT VERIFIED** vì chưa có DB test riêng được cấp phép. [Chi tiết, hợp đồng CV-06 và bằng chứng](cv05-20261209.md).
+
+## Seed đối tượng CV-03/CV-04 — owner yêu cầu ngày 09/12/2026
+
+Đã nối dữ liệu synthetic đúng kỳ **2610**: **2 khóa thường, 1 lớp trễ tiến độ, 10 hồ sơ/9 SV phù hợp**; giữ nguyên phân công BGH **ID 4/v2/CO_HIEU_LUC** và nguồn Khoa. Script riêng `seed-round-audiences.ps1` v1.0.0 có guard, backup/verify, transaction/audit/ledger; chạy lần hai không ghi trùng. **API và Chrome desktop REAL PASS**: hết lỗi ánh xạ, hiển thị ba đối tượng, nhập ngày/hình thức, tổng ba lớp và Lưu nháp khả dụng. Chưa lưu đợt mới, chưa kiểm SQL IT/CA hoặc dữ liệu xếp lịch CV-05/06/07. Không chạy migration/cấp quyền. [Dữ liệu, lệnh và bằng chứng](round-audience-seed-20261209.md).
+
+## Bảo trì đợt cũ trước V78 — owner cho phép xóa, 09/12/2026
+
+Sau lỗi migrate của owner, đã backup/verify và xóa đúng đợt NHAP ID **1**, **4** đối tượng, **1** mẫu/**5** mục cũ; chưa có lịch. SQL đọc lại xác nhận tất cả bằng 0 và một audit bảo trì. Giữ nguyên toàn bộ phân công/nguồn Khoa, gồm ID **4** hiện **CO_HIEU_LUC**, Flyway history và trạng thái/definition của các trigger. **Chưa chạy lại migration**; V77 thành công, V78 vẫn chưa áp. [Bằng chứng và công cụ](v78-legacy-cleanup-20261209.md). Đây là SQL maintenance được owner giao riêng, không thay kết quả kiểm mô phỏng CV-03/CV-04 phía dưới.
+
+## SHCN-CV-03 / SHCN-CV-04 — 09/12/2026
+
+Đã refactor Đợt/Đối tượng/Mẫu biên bản, gắn cố định phân công BGH, đồng bộ lớp và giữ lịch hợp lệ, xóa nháp có If-Match, R5 nguồn độc lập; cập nhật giao diện DUT desktop và contract 2.0.0/13 operation. **212 backend unit/MockMvc/contract/metadata + 63 Node PASS; build PASS; 3 luồng Chrome desktop synthetic PASS**, ca CV kiểm bổ sung preview Online PASS. V78 **chỉ lưu file**, giữ V1–V77; có guard đợt cũ cần reconciliation. Không SQL/migration/seed/reset/CA hoặc nâng DEV trong lượt này. SQL IT chỉ biên dịch; SQL thật/G8/UAT **NOT VERIFIED**, chưa đủ full DoD. [Chi tiết và lệnh kiểm](cv03-cv04-20261209.md).
+
+## Điều chỉnh task lần tiếp theo — 09/12/2026, sau bản 14:16
+
+Đã thêm dấu hiệu Khoa có bản cập nhật mới so với bản hiệu lực; bỏ banner bản đang xử lý thừa; bỏ cảnh báo TEST/email chứng thư ở UI BGH; ẩn hoàn toàn cột ký với Chuyên viên/Phó phòng để PDF rộng 100%, giữ chuyển bản ký/gốc và phục hồi lỗi đọc. **122 backend + 72 Node + 16 browser desktop synthetic PASS; build PASS** trong lượt này. Không chạy migration/SQL/DEV/CA thật, không cần SQL mới; V77 giữ nguyên. SQL/CA thật chưa được kiểm. [Chi tiết, lệnh và bằng chứng](assignment-update-20261209.md#điều-chỉnh-tiếp-theo--bản-task-cập-nhật-lúc-1416-ngày-09122026).
+
+## Bảo trì sau lỗi V77 — owner chọn giữ ID 4, 09/12/2026
+
+Đã sao lưu/verify và xử lý dữ liệu trùng trên `DEV2022/ctsv_dev`: giữ nguyên ID **4** chờ BGH; ID **2/5** chuyển `BI_TRA_LAI` với review/audit bảo trì, giữ lịch sử/PDF/nguồn. Đọc lại xác nhận chỉ ID 4 còn trong luồng năm 2026–2027 và không còn nhóm năm trùng. **Chưa chạy lại migration**; V73–V76 đã thành công từ lệnh owner chạy, V77/index vẫn chưa áp. [Bằng chứng, backup và phạm vi bảo trì](dev-v77-keep4-20261209.md).
+
 ## Cập nhật task TK-01 đến BGH-02 — 09/12/2026
 
 Đã đồng bộ code/contract theo nội dung task mới: chặn tổng hợp trùng/không đổi nguồn Khoa, visibility theo trạng thái cho PP/BGH, giao diện theo vai trò, hai tab Chuyên viên và nhập liệu Trưởng khoa. **193 ca backend + 90 ca Node + 14 ca browser desktop synthetic PASS; build frontend PASS**. V77 chỉ lưu file, **không chạy migration/nâng DEV hoặc kết nối SQL** theo giới hạn trực tiếp của owner. SQL/CA thật và full DoD còn NOT VERIFIED. Xem [bàn giao ngày 09/12](assignment-update-20261209.md); các mục bên dưới là lịch sử tại thời điểm thực hiện, không thay bằng chứng mới.

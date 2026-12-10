@@ -10,18 +10,16 @@ import pbl6.ctsv.foundation.api.FoundationAccess;
 import pbl6.ctsv.shcn.dotsinhhoat.dto.DotDtos.*;
 import pbl6.ctsv.shcn.dotsinhhoat.entity.DotSinhHoat;
 import pbl6.ctsv.shcn.dotsinhhoat.exception.DotFailure;
-import pbl6.ctsv.shcn.dotsinhhoat.reference.DotReference;
-import pbl6.ctsv.shcn.dotsinhhoat.reference.AudiencePreviewResolver;
+import pbl6.ctsv.shcn.dotsinhhoat.reference.*;
 import pbl6.ctsv.shcn.dotsinhhoat.repository.DotRepository;
+import pbl6.ctsv.shcn.dotsinhhoat.validation.*;
 
 public final class DotService {
     public record Actor(FoundationAccess.Identity identity,Quyen permissions){}
     public record Result<T>(T value,boolean canPrepare){}
     public enum Action{READ,PREPARE,REFERENCE}
     private final TransactionTemplate tx;private final FoundationAccess access;private final DotReference reference;private final DotRepository repository;private final Clock clock;private final MauService templates;
-    public DotService(PlatformTransactionManager manager,FoundationAccess access,DotReference reference,DotRepository repository,Clock clock){
-        this(manager,access,reference,repository,clock,null);
-    }
+    public DotService(PlatformTransactionManager manager,FoundationAccess access,DotReference reference,DotRepository repository,Clock clock){this(manager,access,reference,repository,clock,null);}
     public DotService(PlatformTransactionManager manager,FoundationAccess access,DotReference reference,DotRepository repository,Clock clock,MauService templates){
         this.templates=templates;tx=new TransactionTemplate(manager);tx.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
         this.access=access;this.reference=reference;this.repository=repository;this.clock=clock;
@@ -38,45 +36,63 @@ public final class DotService {
     public Page<DotDTO> list(Query q){var p=repository.list(q);return new Page<>(p.items().stream().map(this::dto).toList(),p.page(),p.size(),p.totalElements());}
     public DotDTO detail(long id){return dto(repository.find(id,false));}
     public DoiTuongDTO audiences(long id,Query query){
-        var root=repository.find(id,false);writable(root);
-        var configuration=new CauHinh(root.getMaHocKy(),root.getTenDot(),root.getKhungNgayBatDau(),root.getKhungNgayKetThuc(),repository.ranges(root.getKhungTietChoPhep()),root.getHanChotDangKyLich(),repository.audiences(id));
-        return AudiencePreviewResolver.resolve(Long.toString(id),Base64.getEncoder().encodeToString(root.getPhienBanGhi()),configuration,reference.projection(root.getMaHocKy()),query);
+        var root=repository.find(id,false);var c=configuration(root,repository.audiences(id));
+        return AudiencePreviewResolver.resolve(Long.toString(id),Base64.getEncoder().encodeToString(root.getPhienBanGhi()),c,reference.projection(root.getMaHocKy()),query);
     }
     public DotDTO create(Actor actor,CauHinh input){
-        validateTemplate(input);validateAudiences(input,input.doiTuongApDung());reference.requireSemester(input.maHocKy());if(input.doiTuongApDung()!=null)reference.requireAudiences(input.maHocKy(),input.doiTuongApDung());var root=repository.create(input,actor.identity().principal().accountId().toString(),OffsetDateTime.now(clock));
-        if(input.doiTuongApDung()!=null)repository.replaceAudiences(root.getId(),input.doiTuongApDung(),OffsetDateTime.now(clock));
-        saveTemplate(root.getId(),input,actor);repository.audit(actor.identity().userId(),"SHCN_DOT_CREATE_DRAFT",root.getId());return dto(input.mauBienBan()==null?root:repository.find(root.getId(),false));
+        validate(input);var semester=reference.semester(input.maHocKy());
+        if(semester.namHoc()==null||semester.namHoc().isBlank())throw DotFailure.unavailable();
+        long assignment=repository.activeAssignment(semester.namHoc());repository.requireNoOpenRound(input.maHocKy());
+        reference.requireAudiences(input.maHocKy(),input.doiTuongApDung());
+        var selected=AudiencePreviewResolver.selected(input,reference.projection(input.maHocKy()));var assignments=coverage(assignment,selected);
+        var now=OffsetDateTime.now(clock);var root=repository.create(input,assignment,actor.identity().principal().accountId().toString(),now);
+        repository.synchronize(root.getId(),input.doiTuongApDung(),selected,assignments,now);
+        var draft=input.mauBienBan()==null?new pbl6.ctsv.shcn.dotsinhhoat.dto.MauDtos.Draft("Biên bản sinh hoạt chủ nhiệm",TemplateDictionary.defaults()):input.mauBienBan();
+        if(templates==null)throw new IllegalStateException("SHCN template service is required");
+        templates.saveWithRound(root.getId(),draft,actor);repository.audit(actor.identity().userId(),"SHCN_DOT_CREATE",root.getId());
+        return dto(repository.find(root.getId(),false));
     }
     public DotDTO update(Actor actor,long id,SuaDot input){
         var root=repository.find(id,true);if(!Arrays.equals(root.getPhienBanGhi(),input.expectedVersion()))throw new DotFailure(409,"VERSION_CONFLICT");
-        writable(root);validateTemplate(input.cauHinh());reference.requireSemester(input.cauHinh().maHocKy());
-        var c=input.cauHinh();var old=repository.audiences(id);var effective=c.doiTuongApDung()==null?old:c.doiTuongApDung();
-        validateAudiences(c,effective);
-        boolean groupsChanged=c.doiTuongApDung()!=null&&!old.equals(c.doiTuongApDung());
-        reference.requireAudiences(c.maHocKy(),effective);
-        boolean reset=groupsChanged||!Objects.equals(root.getMaHocKy(),c.maHocKy())||!Objects.equals(root.getKhungNgayBatDau(),c.khungNgayBatDau())||!Objects.equals(root.getKhungNgayKetThuc(),c.khungNgayKetThuc())||!repository.ranges(root.getKhungTietChoPhep()).equals(c.khungTietChoPhep())||!root.getHanChotDangKyLich().toInstant().equals(c.hanChotDangKyLich().toInstant());
-        var saved=repository.update(id,input.expectedVersion(),c,reset,OffsetDateTime.now(clock));if(c.doiTuongApDung()!=null)repository.replaceAudiences(id,c.doiTuongApDung(),OffsetDateTime.now(clock));saveTemplate(id,c,actor);repository.audit(actor.identity().userId(),"SHCN_DOT_UPDATE_DRAFT",id);return dto(c.mauBienBan()==null?saved:repository.find(id,false));
+        writable(root);repository.requireNotScheduling(id);var patch=input.cauHinh();
+        // Service boundary also rejects caller-supplied immutable fields and template updates.
+        if(patch.maHocKy()!=null)throw DotFailure.invalid("maHocKy");if(patch.mauBienBan()!=null)throw DotFailure.invalid("mauBienBan");
+        var c=new CauHinh(root.getMaHocKy(),patch.tenDot()==null?root.getTenDot():patch.tenDot(),patch.tietUuTienDau()==null?(int)root.getTietUuTienDau():patch.tietUuTienDau(),patch.tietUuTienCuoi()==null?(int)root.getTietUuTienCuoi():patch.tietUuTienCuoi(),patch.doiTuongApDung()==null?repository.audiences(id):patch.doiTuongApDung());
+        validate(c);var now=OffsetDateTime.now(clock);
+        if(patch.doiTuongApDung()!=null){
+            reference.requireAudiences(c.maHocKy(),c.doiTuongApDung());var selected=AudiencePreviewResolver.selected(c,reference.projection(c.maHocKy()));
+            var assignments=coverage(root.getMaDanhSachPhanCongTongHop(),selected);
+            repository.update(id,input.expectedVersion(),c,now);repository.synchronize(id,c.doiTuongApDung(),selected,assignments,now);
+        }else repository.update(id,input.expectedVersion(),c,now);
+        repository.audit(actor.identity().userId(),"SHCN_DOT_UPDATE",id);return dto(repository.find(id,false));
     }
-    private static void validateTemplate(CauHinh c){if(c.mauBienBan()!=null)new pbl6.ctsv.shcn.dotsinhhoat.validation.MauRequests().validate(c.mauBienBan());}
-    private void saveTemplate(long id,CauHinh c,Actor actor){if(c.mauBienBan()!=null){if(templates==null)throw new IllegalStateException("SHCN template service is required");templates.saveWithRound(id,c.mauBienBan(),actor);}}
-    private static void validateAudiences(CauHinh input,List<DoiTuong> groups){
-        if(groups==null||groups.isEmpty()||groups.size()>1000)throw DotFailure.invalid("doiTuongApDung");
-        LocalDate from=null,until=null;var keys=new HashSet<String>();
-        for(var group:groups){
-            if(!keys.add(group.loaiDoiTuong()+":"+group.maDoiTuong()))throw DotFailure.invalid("doiTuongApDung");
-            var a=group.khungNgayBatDau()==null?input.khungNgayBatDau():group.khungNgayBatDau();
-            var b=group.khungNgayKetThuc()==null?input.khungNgayKetThuc():group.khungNgayKetThuc();
-            if(a==null||b==null||b.isBefore(a))throw DotFailure.invalid("doiTuongApDung");
-            if(from==null||a.isBefore(from))from=a;if(until==null||b.isAfter(until))until=b;
-        }
-        if(!Objects.equals(from,input.khungNgayBatDau()))throw DotFailure.invalid("khungNgayBatDau");
-        if(!Objects.equals(until,input.khungNgayKetThuc()))throw DotFailure.invalid("khungNgayKetThuc");
+    public void delete(Actor actor,long id,byte[] token){
+        var root=repository.find(id,true);if(!Arrays.equals(root.getPhienBanGhi(),token))throw new DotFailure(412,"VERSION_CONFLICT");
+        if(!"NHAP".equals(root.getTrangThai()))throw new DotFailure(409,"SHCN_KHONG_THE_XOA_DOT");
+        repository.requireNotScheduling(id);repository.hardDeleteDraft(id,token);repository.audit(actor.identity().userId(),"SHCN_DOT_DELETE",id);
+    }
+    private Map<String,PhanCongLop> coverage(long assignment,List<ChonLop> selected){
+        var map=new LinkedHashMap<String,PhanCongLop>();for(var a:repository.assignmentClasses(assignment))if(map.putIfAbsent(a.maLop(),a)!=null)throw DotFailure.unavailable();
+        var missing=selected.stream().filter(s->{var a=map.get(s.maLop());return a==null||a.maGiaoVien()==null||a.maGiaoVien().isBlank()||s.maKhoa()==null||!s.maKhoa().equals(a.maKhoa());}).map(ChonLop::maLop).toList();
+        if(!missing.isEmpty())throw DotFailure.missing(missing);if(selected.isEmpty())throw new DotFailure(409,"SOURCE_MAPPING_INCOMPLETE");return map;
+    }
+    private static void validate(CauHinh c){
+        if(c.tenDot()==null||c.tenDot().isBlank()||c.tenDot().length()>200||!c.tenDot().strip().equals(c.tenDot()))throw DotFailure.invalid("tenDot");
+        if(c.tietUuTienDau()==null||c.tietUuTienDau()<1||c.tietUuTienDau()>16)throw DotFailure.invalid("tietUuTienDau");
+        if(c.tietUuTienCuoi()==null||c.tietUuTienCuoi()<c.tietUuTienDau()||c.tietUuTienCuoi()>16)throw DotFailure.invalid("tietUuTienCuoi");
+        if(c.doiTuongApDung()==null||c.doiTuongApDung().isEmpty()||c.doiTuongApDung().size()>1000)throw DotFailure.invalid("doiTuongApDung");
+        var keys=new HashSet<String>();for(var g:c.doiTuongApDung())if(!Set.of("KHOA_HOC","LOP").contains(g.loaiDoiTuong())||g.maDoiTuong()==null||!keys.add(g.loaiDoiTuong()+":"+g.maDoiTuong())||!Set.of("OFFLINE","ONLINE").contains(g.hinhThuc())||g.tuNgay()==null||g.denNgay()==null||g.denNgay().isBefore(g.tuNgay()))throw DotFailure.invalid("doiTuongApDung");
+        if(c.mauBienBan()!=null)new MauRequests().validate(c.mauBienBan());
     }
     public static void writable(DotSinhHoat root){
-        if(!Set.of("NHAP","BI_TRA_LAI").contains(root.getTrangThai())||Set.of("CHO_PHO_PHONG_DUYET","CHO_BGH_KY","CO_HIEU_LUC").contains(root.getTrangThaiPhanCong())
-          ||root.getMaHoSoDuyetDot()!=null||root.getMaHoSoTaiLieuPhanCong()!=null||root.getMaHoSoTrinhLich()!=null||root.getNgayPhatHanh()!=null||root.getNgayHuy()!=null||root.getNgayCongBoLich()!=null)
-            throw new DotFailure(409,"STATE_CONFLICT"); // Unknown shared workflow is locked, never assumed completed.
+        if(!Set.of("NHAP","BI_TRA_LAI").contains(root.getTrangThai())||root.getNgayPhatHanh()!=null||root.getNgayHuy()!=null)throw new DotFailure(409,"STATE_CONFLICT");
     }
+    private static CauHinh configuration(DotSinhHoat r,List<DoiTuong> a){return new CauHinh(r.getMaHocKy(),r.getTenDot(),(int)r.getTietUuTienDau(),(int)r.getTietUuTienCuoi(),a);}
     private static String time(OffsetDateTime value){return value==null?null:value.toInstant().toString();}
-    public DotDTO dto(DotSinhHoat d){return new DotDTO(d.getId().toString(),Base64.getEncoder().encodeToString(d.getPhienBanGhi()),d.getMaHocKy(),d.getTenDot(),d.getKhungNgayBatDau(),d.getKhungNgayKetThuc(),repository.ranges(d.getKhungTietChoPhep()),time(d.getHanChotDangKyLich()),d.getTrangThai(),d.getTrangThaiPhanCong(),d.getPhienBanPhanCongApDung(),d.getTrangThaiLichTongHop(),d.getPhienBanLichTongHop(),time(d.getNgayPhatHanh()),time(d.getNgayCongBoLich()),time(d.getNgayTao()),time(d.getNgayCapNhat()),repository.audiences(d.getId()));}
+    public DotDTO dto(DotSinhHoat d){
+        var a=repository.audiences(d.getId());var info=repository.information(d);
+        var from=a.stream().map(DoiTuong::tuNgay).min(Comparator.naturalOrder()).orElse(null);var until=a.stream().map(DoiTuong::denNgay).max(Comparator.naturalOrder()).orElse(null);
+        var state=pbl6.ctsv.shcn.lichhop.dto.LichHopDtos.progress(info.tongSoLop(),info.daXep(),info.loi(),info.dangXep());
+        return new DotDTO(d.getId().toString(),Base64.getEncoder().encodeToString(d.getPhienBanGhi()),d.getMaHocKy(),reference.semesterName(d.getMaHocKy()),info.namHoc(),d.getTenDot(),d.getMaDanhSachPhanCongTongHop().toString(),info.phienBan(),d.getTietUuTienDau(),d.getTietUuTienCuoi(),from,until,d.getTrangThai(),a.size(),info.tongSoLop(),info.daXep(),info.loi(),state,info.mauHopLe(),time(d.getNgayTao()),time(d.getNgayCapNhat()),a);
+    }
 }

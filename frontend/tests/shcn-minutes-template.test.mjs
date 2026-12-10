@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {setSectionRequired,templateConfiguration,templateInput,validateTemplate,sameTemplate,createTemplate,moveItem,templateKey} from '../src/features/shcn/model/minutes-template.mjs';
+import {setSectionRequired,templateConfiguration,templateInput,validateTemplate,sameTemplate,createTemplate,moveItem,templateKey,templateState} from '../src/features/shcn/model/minutes-template.mjs';
 const field=(maTruong,nhan,type='VAN_BAN',required=false)=>({maTruong,nhan,kieuDuLieu:type,batBuoc:required,nguonDien:'NGUOI_NHAP',maNguonHeThong:null});
 export const dictionary={kieuDuLieu:['CHUOI','VAN_BAN','SO_NGUYEN','NGAY','BOOLEAN'],nguonHeThong:[{ma:'NGAY_HOP',nhan:'Ngày họp',kieuDuLieu:'NGAY'}],mucHeThong:[
  {maMuc:'DIEM_DANH',tieuDe:'Điểm danh',thuTuHienThi:1,loaiMuc:'DIEM_DANH',batBuoc:true,laMucHeThong:true,cauHinhTruong:[field('TONG_SO_SV','Tổng số sinh viên','SO_NGUYEN',true),field('CO_MAT','Có mặt','SO_NGUYEN',true),field('VANG_MAT','Vắng','SO_NGUYEN',true)]},
@@ -21,3 +21,6 @@ test('nested round configuration omits child version and computed system flags, 
 test('required checkbox synchronizes section and content fields without mutating original',()=>{const t=template(),original=t.muc[2];const required=setSectionRequired(original,true);assert.equal(required.batBuoc,true);assert(required.cauHinhTruong.every(f=>f.batBuoc));assert.equal(original.batBuoc,false);t.muc[2]=required;assert.doesNotThrow(()=>validateTemplate(t,dictionary));t.muc[2]=setSectionRequired(required,false);assert.equal(t.muc[2].batBuoc,false);assert(t.muc[2].cauHinhTruong.every(f=>!f.batBuoc));assert.doesNotThrow(()=>validateTemplate(t,dictionary));});
 test('checkbox preserves legacy field keys labels types and source bindings',()=>{const t=template(),m=t.muc[2];m.cauHinhTruong.push({...field('NGAY','Ngày họp','NGAY'),nguonDien:'HE_THONG',maNguonHeThong:'NGAY_HOP'});const updated=setSectionRequired(m,true);assert.equal(updated.cauHinhTruong.length,2);for(let i=0;i<m.cauHinhTruong.length;i++){const {batBuoc,...before}=m.cauHinhTruong[i],{batBuoc:changed,...after}=updated.cauHinhTruong[i];assert.deepEqual(after,before);assert.equal(changed,true);}});
 test('required checkbox cannot change attendance or either recommendation',()=>{for(const m of dictionary.mucHeThong){assert.deepEqual(setSectionRequired(m,!m.batBuoc),m);}});
+
+test('minutes state badges use draft or locked only',()=>{assert.deepEqual(templateState('NHAP'),{label:'Nháp',tone:'neutral'});assert.deepEqual(templateState('DA_KHOA'),{label:'Đã khóa',tone:'history'});});
+test('LINK_HOP remains forbidden even if a stale dictionary advertises it',()=>{const t=template(),f=t.muc[1].cauHinhTruong[0];f.nguonDien='HE_THONG';f.maNguonHeThong='LINK_HOP';f.kieuDuLieu='CHUOI';assert.throws(()=>validateTemplate(t,{...dictionary,nguonHeThong:[...dictionary.nguonHeThong,{ma:'LINK_HOP',kieuDuLieu:'CHUOI'}]}));});
