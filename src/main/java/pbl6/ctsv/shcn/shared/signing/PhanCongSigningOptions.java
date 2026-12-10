@@ -71,4 +71,42 @@ public final class PhanCongSigningOptions {
         }
         return value.strip();
     }
+
+    /** Two-step callers validate the entire pair before creating either signing step. */
+    public java.util.List<ResolvedPlan> resolveSteps(SignerProfile first, SignerProfile second) {
+        var plans=java.util.List.of(resolveStep(1,first),resolveStep(2,second));
+        if(plans.get(0).signerEmail().equals(plans.get(1).signerEmail()))
+            throw new ShcnSigningFailure(503,"SIGNING_CONFIGURATION_REQUIRED");
+        return plans;
+    }
+
+    /** Stateless: never retain the first actor on a shared configuration bean. */
+    public ResolvedPlan resolveStep(int stepOrder, SignerProfile actorProfile) {
+        if(stepOrder!=1 && stepOrder!=2)throw new ShcnSigningFailure(503,"SIGNING_CONFIGURATION_REQUIRED");
+        var prepared=resolvePreparation();
+        if("PRODUCTION".equals(prepared.mode()))return resolve(actorProfile);
+        validateDistinctTestSigners();
+        String email=testStepEmail(stepOrder);
+        String name=actorProfile!=null && actorProfile.hoTen()!=null && !actorProfile.hoTen().isBlank()
+            ? actorProfile.hoTen().strip() : email;
+        return new ResolvedPlan(prepared.mode(),prepared.providerId(),prepared.categoryId(),email,name);
+    }
+
+    public void validateDistinctTestSigners() {
+        if(!"TEST".equals(resolvePreparation().mode()))return;
+        if(testStepEmail(1).equals(testStepEmail(2)))
+            throw new ShcnSigningFailure(503,"SIGNING_CONFIGURATION_REQUIRED");
+    }
+
+    private String testStepEmail(int stepOrder) {
+        String key=stepOrder==1?"test-first-signer-email":"test-second-signer-email";
+        String fallback=stepOrder==1?"officer.e@dut.udn.vn":"staff.c@dut.udn.vn";
+        try {
+            String value=env.getProperty("ctsv.shcn.signing."+key,fallback);
+            if(value==null || value.isBlank())throw new IllegalArgumentException();
+            return CaDutClient.email(value.strip());
+        } catch(RuntimeException failure) {
+            throw new ShcnSigningFailure(503,"SIGNING_CONFIGURATION_REQUIRED");
+        }
+    }
 }

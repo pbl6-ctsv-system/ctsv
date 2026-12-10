@@ -1,4 +1,25 @@
-# SHCN DEV seed — v1.4.0 (Phân công Khoa v2, V71)
+# SHCN DEV seed — v1.5.0 (Pha 2, V81)
+
+## P2-02 — tài khoản người tham gia và ký hai bước
+
+Gói bổ sung `Phase2.Package.ps1`, ba danh tính synthetic và hai email CA TEST chính thức. Migration V81 chỉ đăng ký catalog; không tạo tài khoản. Giữ toàn bộ ledger Pha 1 và quyền đã thu hồi.
+
+Owner ngày 10/12/2026 chọn giữ nguyên `dev.sinhvien` của DEV dùng chung, dùng **`dev.shcn.sinhvien`** cho SHCN. `dev.loptruong` dùng role `shcn_lop_truong`, scope global nhưng lớp được đối chiếu theo hồ sơ SV/học kỳ. `dev.thukykhoa` dùng `shcn_thu_ky_khoa`, scope Khoa B và hồ sơ cán bộ owned còn trống. Bộ năm tài khoản Pha 1 giữ nguyên, tổng tám danh tính SHCN; tài khoản SV dùng chung nằm ngoài bộ này.
+
+Đối với DEV đã có ledger lịch sử và dữ liệu kỳ 2610, dùng lệnh riêng dưới đây. Các lệnh này chỉ kết nối `ctsv_dev`, không seed lại SIS, không nâng/ghi đè ledger nền, không chạy migration hoặc khôi phục grant đã thu hồi:
+
+```powershell
+pwsh -NoProfile -File ./tools/dev/shcn/Shcn.Tools.Tests.ps1
+pwsh -NoProfile -File ./tools/dev/shcn/dev-shcn.ps1 -Action phase2-plan
+# Sau khi owner đã cho áp V81, launcher chạy và kế hoạch không có xung đột:
+pwsh -NoProfile -File ./tools/dev/shcn/dev-shcn.ps1 -Action phase2-accounts
+```
+
+Lặp `phase2-accounts` kiểm lại username, profile link, issuer, trạng thái và grant; không thêm bản ghi hoặc tự cấp lại quyền. Kết quả tạo tài khoản không rõ sau timeout sẽ dừng để đối chiếu, không nhận tài khoản có sẵn. Source profile đã thuộc IAM khác cũng bị chặn trước thao tác ghi. Chỉ cập nhật `nguoi_dung_id` trên đúng hồ sơ synthetic chưa liên kết; không sửa dữ liệu học vụ/lớp nguồn, mật khẩu hay hồ sơ người dùng hiện có. Chứng cứ chỉ chứa ID/ledger, không token/mật khẩu.
+
+Trên bộ fixture mới đủ Pha 1, lệnh `accounts` cũng gọi phần Pha 2 để hỗ trợ đủ tám danh tính. Các lệnh `seed/upgrade/start` của gói nền vẫn kiểm version/hash chặt; không dùng chúng để sửa ledger cũ của DEV đang có dữ liệu mới. Quy trình launcher DEV hằng ngày vẫn là `./dev.ps1 start`.
+
+Ký một bước giữ API `resolve`/`resolvePreparation` và `test-signer-email`. Ký hai bước dùng `resolveSteps(first, second)` để kiểm cả cặp trước tạo yêu cầu; `resolveStep(1|2, actor)` dùng email CA TEST tương ứng hoặc email thật khi PRODUCTION. Hai email phải khác sau chuẩn hóa. Không STUB runtime, không gọi CA trong task cấu hình này. [Bàn giao và kiểm chứng](../../../docs/shcn/p2-02-20261210.md).
 
 ## Seed xếp lịch/xếp phòng kỳ 2610 — owner yêu cầu ngày 10/12/2026
 
