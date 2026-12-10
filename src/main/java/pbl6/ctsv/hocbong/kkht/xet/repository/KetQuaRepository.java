@@ -30,6 +30,13 @@ public final class KetQuaRepository {
   var projected=rows.stream().map(r->new Dong(r.getId(),r.getSinhVienId(),r.getHocKyId(),r.getKhoaHocId(),r.getNganhNoiBoId(),r.getChuongTrinhId(),r.getPhienQuyId(),r.getDiemTrungBinh(),r.getDiemRenLuyen(),r.getHocPhi(),r.getTrangThai(),r.getLyDo(),r.getDinhDangKetQua(),r.getKetQuaDieuKien(),r.getLoaiHocBong(),r.getHeSoHocPhi(),r.getSoTienChuaLamTron(),r.getSoTienTuDong(),r.getCanCuJson(),r.getPhanLoaiJson(),r.getCanCuTienJson(),List.copyOf(grouped.getOrDefault(r.getId(),List.of())))).toList();
   checks.forEach(c->em.detach(c[1]));rows.forEach(em::detach);return projected;
  }
+ /** Search metadata only; do not load each student's courses or condition entities. */
+ public record TenSinhVien(long id,String ten,String trangThai) {}
+ public List<TenSinhVien> tenSinhVien(long run,long generation,List<Long> ids){
+  if(ids.isEmpty())return List.of();if(ids.size()>200)throw new IllegalArgumentException("Bounded search batch required");
+  String placeholders=String.join(",",Collections.nCopies(ids.size(),"?"));var args=new ArrayList<Object>();args.add(run);args.add(generation);args.addAll(ids);
+  return jdbc.query("SELECT id,JSON_VALUE(can_cu_json,'$.studentName'),trang_thai FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=? AND generation=? AND id IN ("+placeholders+")",(r,n)->new TenSinhVien(r.getLong(1),r.getString(2),r.getString(3)),args.toArray());
+ }
  public long dem(long run,long generation){return em.createQuery("select count(k) from KetQuaXet k where lanXetId=:run and generation=:gen",Long.class).setParameter("run",run).setParameter("gen",generation).getSingleResult();}
  /** SQL Server JSON projection avoids loading all persons' manifests merely to obtain group keys. */
  public Set<pbl6.ctsv.hocbong.api.KetQuaXetHoanTatAccess.NhomKey> nhomDaXet(long term,Long current){return new HashSet<>(jdbc.query("""

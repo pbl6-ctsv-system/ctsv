@@ -4,6 +4,7 @@ import type {navigationSections} from '../navigation/modules.mjs';
 import {Icon} from '../../shared/ui/Icon';
 import {FunctionSearch} from '../navigation/FunctionSearch';
 import {NotificationBell} from '../navigation/NotificationBell';
+import {SidebarCollapsedContext} from '../navigation/SidebarState';
 import {flattenNavigation,workspacePresentation,breadcrumbFor} from '../navigation/role-ui.mjs';
 import dutLogo from '../../shared/assets/dut-logo.png';
 import styles from './AppShell.module.css';
@@ -20,10 +21,10 @@ function WorkspaceShell({username,busy,onLogout,navigation,children,sections=[],
  if(!username)return <div className={styles.guest}><header>Cổng công tác sinh viên</header><main id="ctsv-main" tabIndex={-1} className={controls.controls}>{children}</main></div>;
  return <div className={styles.shell} data-sidebar-collapsed={collapsed}>
   <a className={styles.skip} href="#ctsv-main">Đến nội dung chính</a>
-  <aside className={styles.sidebar} aria-label="Không gian làm việc" onClick={e=>{if(collapsed&&(e.target as HTMLElement).closest('[data-nav-group]'))toggle();}}>
+  <aside className={styles.sidebar} aria-label="Không gian làm việc">
    <a className={styles.brand} href="/" onClick={e=>{if(onNavigate&&!e.ctrlKey&&!e.metaKey){e.preventDefault();onNavigate('/');}}}><img src={dutLogo} alt="DUT"/><span><strong>DUT</strong><small>Công tác Sinh viên</small></span></a>
    <div className={styles.context}><Icon name={space.kind==='admin'?'shield':space.kind==='student'?'book':'grid'}/><div><small>KHÔNG GIAN LÀM VIỆC</small><strong>{space.space}</strong></div></div>
-   <div className={styles.navScroll}>{navigation}</div>
+   <div className={styles.navScroll}><SidebarCollapsedContext value={collapsed}>{navigation}</SidebarCollapsedContext></div>
    <div className={styles.dock}><span className={styles.avatar}>{username.replace(/^dev\./,'').slice(0,2).toUpperCase()}</span><span><strong>{username}</strong><small>{space.label}</small></span></div>
   </aside>
   <section className={styles.workspace}>

@@ -15,3 +15,11 @@ test('HBSCREEN-N03 navigation retains Foundation IDs, clears run on overview and
  const overview=new URLSearchParams(nav.roundScreenSearch(base,'overview'));assert.equal(overview.get('manHinh'),null);assert.equal(overview.get('lanXetId'),null);
  assert.throws(()=>nav.roundScreenSearch('?dotXetId=21','wrong'));
 });
+test('HBREMOVE-N01 removed data screen is absent and old links return to the same round overview',()=>{
+ assert(!Object.hasOwn(nav.roundScreens,'du-lieu-sinh-vien'));
+ const old=nav.groupedLocation('?hocKyId=7&dotXetId=21&manHinh=du-lieu-sinh-vien');assert.equal(old.error,'');assert.equal(old.screen,'overview');assert.equal(old.roundId,'21');assert.equal(old.semesterId,'7');
+ assert.throws(()=>nav.roundScreenSearch('?hocKyId=7&dotXetId=21','du-lieu-sinh-vien'));
+});
+test('HBREMOVE-N02 removed screen links retain ID/duplicate validation',()=>{
+ for(const q of ['?hocKyId=07&dotXetId=21&manHinh=du-lieu-sinh-vien','?dotXetId=21&manHinh=du-lieu-sinh-vien&manHinh=quy-nhom','?manHinh=du-lieu-sinh-vien'])assert.notEqual(nav.groupedLocation(q).error,'',q);
+});

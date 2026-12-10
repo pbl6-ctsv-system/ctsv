@@ -20,9 +20,9 @@ public final class KetQuaController {
  private final AuthAccess auth;private final HocBongAccess access;private final KetQuaService service;private final HocBongHttp http;
  public KetQuaController(AuthAccess auth,HocBongAccess access,KetQuaService service,ObjectMapper json){this.auth=auth;this.access=access;this.service=service;http=new HocBongHttp(json);}
  @GetMapping("/ket-qua") public ResponseEntity<?> list(@PathVariable String idDotXet,@PathVariable String idLanXet,HttpServletRequest request){
-  var result=access.execute(HocBongHttp.principal(request,auth),true,a->{contract(request);var q=HocBongHttp.getQuery(request,"page","size","status","cohortId","internalMajorId");String status=HocBongHttp.parameter(q,"status"),cohort=HocBongHttp.parameter(q,"cohortId"),major=HocBongHttp.parameter(q,"internalMajorId");
+  var result=access.execute(HocBongHttp.principal(request,auth),true,a->{contract(request);var q=HocBongHttp.getQuery(request,"page","size","status","cohortId","internalMajorId","q");String name=KetQuaValidator.tenTimKiem(HocBongHttp.parameter(q,"q")),status=HocBongHttp.parameter(q,"status"),cohort=HocBongHttp.parameter(q,"cohortId"),major=HocBongHttp.parameter(q,"internalMajorId");
    if(status!=null&&!Set.of("DAT","KHONG_DAT","KHONG_XET").contains(status))throw HocBongFailure.invalid("status");if((cohort==null)!=(major==null))throw HocBongFailure.invalid("cohortId");
-   return service.danhSach(id("idDotXet",idDotXet),id("idLanXet",idLanXet),KetQuaValidator.page(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size")),status,cohort==null?null:id("cohortId",cohort),major==null?null:id("internalMajorId",major));});
+   return service.danhSach(id("idDotXet",idDotXet),id("idLanXet",idLanXet),KetQuaValidator.page(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size")),status,cohort==null?null:id("cohortId",cohort),major==null?null:id("internalMajorId",major),name);});
   return response(200).eTag("\""+result.resultHash()+"\"").body(result);
  }
  @GetMapping("/ket-qua/{idKetQua}") public ResponseEntity<?> get(@PathVariable String idDotXet,@PathVariable String idLanXet,@PathVariable String idKetQua,HttpServletRequest request){

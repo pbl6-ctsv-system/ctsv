@@ -1,5 +1,31 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## Tìm tên trong kết quả và khoảng đệm đầu đợt — 10/12/2026
+
+Ô **Tìm theo tên sinh viên** tìm toàn bộ kết quả của đúng lần xét, hỗ trợ không dấu/hoa thường, tự về trang đầu sau300ms ngừng gõ. Kết hợp bộ lọc trạng thái/nhóm; xóa từ khóa để xem lại toàn bộ. Tổng hợp nhóm và thứ tự đã xét không đổi. Backend nhận queryq≤100 trên GET results, chỉ tìm tên snapshot; không gọi nguồn học vụ hoặc cập nhật kết quả. Không migration mới.
+
+Tên đợt nằm sát topbar hơn: bỏ paddingtop main riêng ngữ cảnh đợt, giữ4px của headersticky. Các form và module khác không đổi spacing. Nhóm browser tập trung: `node frontend/e2e/hocbong-runs.mjs 'HBSEARCH'`; đây là API STUB. Lượt này11unit/MVC,1SQL202SVrollback,16Node,7browserSTUB và3chặngDEV REAL chỉ đọc/build đạt; không fullsuite, seed, xét mới hoặc ghi CSV DEV. Contract/OpenAPI local cập nhật theo quy ước owner.
+
+Bổ sung owner cùng lượt: chữ bảng kết quả (header, ô dữ liệu, Xem căn cứ) giảm riêng xuống **12px**, line-height1.5; không giảm cỡ chữ form, bộ lọc, tên đợt hoặc modal căn cứ.
+
+## Bảng kết quả và không gian desktop — 10/12/2026
+
+Kết quả dùng12 cột riêng: Thứ tự, MSSV, Họ tên, Khóa, CTĐT, Khoa, ĐTBHB, ĐRL, Kết quả, HB Loại, Giá trị HB, Căn cứ. Nhãn Khóa/CTĐT/Khoa lấy từ snapshot của lần xét. “Xem căn cứ” là chữ gạch chân không nền/viền, giữ thao tác bàn phím và modal.
+
+Bỏ dòng tên module và metadata lặp của đợt; tên đợt/các nút/thanh tab nằm sticky trong vùng cuộn. Khung Học bổng không còn max-width1200px; module khác giữ giới hạn hiện tại. Bảng giữ độ rộng đọc được và cuộn ngang trong khung ở desktop hẹp.
+
+Chạy nhóm kiểm bằng `node frontend/e2e/hocbong-runs.mjs 'HBWIDE'` khi Vite đang phục vụ đúng source. B04 dùng profile Chrome tạm chỉ có HTTP STUB để đặt zoom thật100/90/80%, đo DPR và viewport; không đưa tài khoản DEV/token thật vào profile đó. Tổng lượt sửa này14 Node/14browser STUB distinct/build/3chặng DEV REAL chỉ đọc đạt; không SQL suite/migration/ghi HB/CSV. Mô tả giữ eyebrow/bảng8cột phía dưới là lịch sử.
+
+## Bỏ màn kiểm tra dữ liệu sinh viên — 10/12/2026
+
+Giao diện đợt còn **Tổng quan → Phạm vi và cấu hình → Quỹ nhóm → Chạy xét và lịch sử**. Tổng quan có ba bước: phạm vi/cấu hình, quỹ, chạy xét. Không còn màn/nút kiểm dữ liệu riêng; URL cũ `manHinh=du-lieu-sinh-vien` trở về tổng quan đúng đợt. Thông báo chỉ đọc và khóa ghi khi quỹ/chạy xét chưa rõ kết quả vẫn giữ.
+
+Backend tự kiểm dữ liệu khi tính quỹ/nhận chạy xét; không cần thao tác kiểm trước trên UI. Lần xét hoàn tất vẫn lưu đủ **Đạt, Không đạt, Không xét**, gồm người chưa có ĐTBHB. Giữ API diagnostics `/kiem-tra-du-lieu` và contract hiện hành để tương thích, giao diện không gọi API đó. Không migration mới hoặc thay đổi cơ chế worker/lịch sử/quyền.
+
+Kiểm tập trung:24 Node,25 ca browser desktop HTTP STUB khác nhau,2 ca SQL worker/publish rollback và3 chặng DEV thật chỉ đọc đạt. DEV đọc exact run có510 sinh viên; không chạy xét mới, seed hoặc ghi CSV. DB test được backup rồi nâng theo các migration main có sẵn V77–80, DEV vốn đã V80. Các harness DEV cần SYN cũ đã cập nhật điều hướng/oracle HTTP nhưng chưa chạy toàn bộ vì fixture không hiện diện; không coi STUB là integration REAL hoặc formal G8.
+
+Các mục ngày03/12 trở về trước bên dưới là lịch sử từng lát cắt; mô tả màn kiểm dữ liệu/bốn bước được thay bằng quyết định trên. Có thể chạy nhóm ca mới qua `node frontend/e2e/hocbong-runs.mjs 'HBREMOVE'` khi Vite đang chạy; đây là API STUB, không cần DB fixture.
+
 ## Điều chỉnh hiển thị — 03/12/2026
 
 Học bổng dùng màu nút phụ DUT xanh dương, tên học kỳ không ghép mã; rawID/code/API giữ nguyên. Chọn Khóa→Khoa→**Ngành**,4selection cấu hình một hàng với **Áp dụng/Không áp dụng**, nội dung quy tắc nằm dưới. Cấu hình đã lưu ở khung trái hẹp, phạm vi ở khung phải. Nút tải dữ liệu dùng **Tải lại** hoặc **Làm mới** cho danh mục/danh sách; lookup/replay vẫn giữ đúng tác động.
@@ -10,7 +36,7 @@ Khi phân trangSV, chỉ khung danh sách hiện đangtải; số liệu toànph
 
 Chuyên viên mở một đợt rồi chuyển phần bằng menu ngang dưới tên đợt. Nút **← Quay lại danh sách** về danh sách của kỳ đang xem; **Tổng quan** trên menu/breadcrumb về đúng đợt. Form tạo/sửa đợt và quy tắc có nút quay lại ở header luôn nhìn thấy khi cuộn. Modal dùng cho căn cứ sinh viên, tổng hợp nhóm, xem trước/lịch sử/chi tiết quỹ và xác nhận/lịch sử chạy; đóng bằng nút hoặc Escape khi không lưu, focus về nút mở. Mất phản hồi lưu quỹ vẫn phải đọc current/history trước thao tác mới.
 
-Hai danh sách sinh viên (kiểm dữ liệu và kết quả) dùng cụm ba số trang, dấu … và Trang đầu/Trang cuối. Bộ lọc đổi thì về trang1; giữ20 SV/request. API đang giới hạn page≤5000: UI báo rõ và khóa Trang cuối khi vượt giới hạn, không giả trang cuối hoặc tăng giới hạn ở backend. Link tab chạy đang mở giữ chính xác lanXetId.
+Danh sách kết quả sinh viên dùng cụm ba số trang, dấu … và Trang đầu/Trang cuối. Bộ lọc đổi thì về trang1; giữ20 SV/request. API đang giới hạn page≤5000: UI báo rõ và khóa Trang cuối khi vượt giới hạn, không giả trang cuối hoặc tăng giới hạn ở backend. Link tab chạy đang mở giữ chính xác lanXetId.
 
 Kiểm có trọng tâm:37Node,30fund/overview/navSTUB,26run/results/modalSTUB,8HSI07STUB và1rule-backSTUB distinct đạt; build đạt, còn warning chunk>500kB. Các lượt sau polish chỉ chạy lại ca bị tác động, không chạy wholemodule/system. `node hocbong-workspace-back.mjs` (cwd frontend/e2e) tái dùng fixture quy tắc, kiểm desktop quay lại từ form dài không ghi. Không mobile/screenshot. DEV `RoundScreens.Smoke.ps1` chỉ đọc đã dừng do thiếu SYN-HB-GROUP-20261202 sau owner reset; chưa xác minh hành trình mới trên DB thật, không tựseed/migrate.
 
@@ -126,7 +152,7 @@ Năm API đọc/nhận runs dùng Accept groups-1 và role CV HB; source/JAR/tes
 .\tools\dev\hocbong\LanXet.Smoke.ps1
 ```
 
-## T03.8 — tổng quan chuẩn bị đợt, 03/12/2026
+## T03.8 — tổng quan chuẩn bị đợt, 03/12/2026 (lịch sử UI)
 
 Chi tiết đợt nhóm có **Tổng quan chuẩn bị**: phạm vi/cấu hình đã lưu, lần kiểm dữ liệu sinh viên, phiên quỹ của các nhóm và khả dụng chạy xét. Các nút dẫn đến đúng phần xử lý; thứ tự nội dung là cấu hình/phạm vi → dữ liệu → quỹ. Không tự gọi nguồn khi mở đợt hoặc tạo checker T04.5 lần hai.
 
@@ -191,7 +217,7 @@ Kiểm tập trung: `CanCuQuyValidatorTest`, `QuyHttpTest`, `QuyNhomSqlIT`; thê
 
 [Runbook rollout](INPUT-ROLLOUT.md) mô tả checker chỉ đọc source/JAR/Flyway/history, full-value SHA-256 của26bảng và12bảng tài khoản/quyền ổn định; inventory24FK/bốntrigger legacy, không DROP. Fresh DB riêng đã được owner cho phép:0bảng→V1–67→Hibernate/Foundation/HB validate; default recheck0migration.28SQL compatibility,12SELECT đối kháng fingerprint,2guard từ chối và10chặng HTTP DEV cuối đạt; UI/buildHSI07 dùng lại với bytes/profile đã đối chiếu, không fullsuite. Không migration mới hoặc sửa source Auth/Foundation/Shared/runtime; **V68 để dành contributor khác**. Task kế tiếp T03.5; không tự triển khai quỹ/engine trong HSI-10.
 
-## HSI-07 — UI nhóm và kiểm dữ liệu, 02/12/2026
+## HSI-07 — UI nhóm và kiểm dữ liệu, 02/12/2026 (lịch sử UI)
 
 UI hiện hành dùng kỳ Foundation và `groups-1`: chọn Khóa → Khoa → Ngành nội bộ; CTĐT chỉ xem, luôn gồm toàn bộ nhóm. Chi tiết có **Kiểm tra dữ liệu sinh viên**, tổng toàn phạm vi, danh sách Không xét, lỗi và kiểm lại. Đây chưa phải chạy xét/quỹ/kết quả học bổng. Không upload Excel hoặc xác nhận snapshot mới.
 

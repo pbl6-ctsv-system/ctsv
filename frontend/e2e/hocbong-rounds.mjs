@@ -53,7 +53,7 @@ async function check(id,run){
  });
  async function open(url=routePath){
   await page.goto(origin+url);
-  await expect(page.getByRole('main').getByText('Học bổng · Khuyến khích học tập',{exact:true})).toBeVisible();
+  await expect(page.getByRole('main').getByRole('heading',{level:1})).toBeVisible();
  }
  try{
   await run({page,state,open,context});
@@ -96,7 +96,7 @@ try{
   await expect(page.getByRole('main').getByText('Học bổng · Khuyến khích học tập',{exact:true})).toHaveCount(0);
   assert.equal(state.calls.length,0);
   release();
-  await expect(page.getByRole('main').getByText('Học bổng · Khuyến khích học tập',{exact:true})).toBeVisible();
+  await expect(page.getByRole('main').getByRole('heading',{level:1})).toBeVisible();
  });
  await check('HB-T021-B04-groups-unavailable',async({page,state})=>{
   state.groupStatus=503;
