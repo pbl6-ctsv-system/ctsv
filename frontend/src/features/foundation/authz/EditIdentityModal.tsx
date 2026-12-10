@@ -10,6 +10,7 @@ import {
   buildUpdateIdentityPayload,
   extractConflictDetail,
   extractFieldErrorMap,
+  formatUnboundProfileOption,
   validateIdentityFields,
   validateReason,
 } from './authzAdminModel';
@@ -172,7 +173,12 @@ export function EditIdentityModal({
       return;
     }
     const nextErrors: Record<string, string> = {
-      ...validateIdentityFields({ fullName, email }),
+      ...validateIdentityFields({
+        fullName,
+        email,
+        allowEmptyFullName: detail.fullName === null,
+        allowEmptyEmail: detail.email === null,
+      }),
     };
     const reasonErr = validateReason(reason);
     if (reasonErr) {
@@ -354,7 +360,7 @@ export function EditIdentityModal({
                       <option value="">Chưa gắn hồ sơ cán bộ</option>
                       {staffOptions.map((opt) => (
                         <option key={opt.profileId} value={opt.profileId}>
-                          {opt.code} · {opt.fullName} ({opt.sourceSystem}:{opt.sourceId})
+                          {formatUnboundProfileOption(opt)}
                         </option>
                       ))}
                     </select>
@@ -385,7 +391,7 @@ export function EditIdentityModal({
                       <option value="">Chưa gắn hồ sơ sinh viên</option>
                       {studentOptions.map((opt) => (
                         <option key={opt.profileId} value={opt.profileId}>
-                          {opt.code} · {opt.fullName} ({opt.sourceSystem}:{opt.sourceId})
+                          {formatUnboundProfileOption(opt)}
                         </option>
                       ))}
                     </select>

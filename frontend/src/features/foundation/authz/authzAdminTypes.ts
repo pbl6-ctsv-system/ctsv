@@ -171,7 +171,7 @@ export interface UnboundProfileResponse {
   sourceSystem: string;
   sourceId: string;
   code: string;
-  fullName: string;
+  fullName: string | null;
 }
 
 export interface CreateGrantPayload {

@@ -21,6 +21,7 @@ import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.auth.AuthzAuthTestBridge;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode;
+import pbl6.ctsv.foundation.api.FoundationAuthzRequestContext;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzRequestContext;
@@ -285,6 +286,7 @@ class AuthzRuntimeCoreIT {
             assertThat(res.getStatus()).isEqualTo(200);
             var ctx = AuthzRequestContext.from(req);
             assertThat(ctx).isNotNull();
+            assertThat(FoundationAuthzRequestContext.requireIdentity(req)).isEqualTo(ctx.identity());
             assertThat(ctx.identity().userId()).isEqualTo(dualUser);
             assertThat(ctx.identity().staffId()).isEqualTo(found.staffId());
             assertThat(ctx.identity().studentId()).isEqualTo(found.studentId());

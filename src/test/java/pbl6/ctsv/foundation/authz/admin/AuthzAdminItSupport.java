@@ -44,6 +44,7 @@ import pbl6.ctsv.foundation.authz.AuthzEntryFilter;
 import pbl6.ctsv.foundation.authz.AuthzEntryFilter.LoadedEntry;
 import pbl6.ctsv.foundation.authz.AuthzGrantReader;
 import pbl6.ctsv.foundation.authz.AuthzGrantReader.L1IdentityRecord;
+import pbl6.ctsv.foundation.authz.AuthzInternalErrorAdvice;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
 import pbl6.ctsv.foundation.authz.FoundationAuthzService;
@@ -99,6 +100,38 @@ final class AuthzAdminItSupport {
 
     record RaceSummary<T>(int successCount, List<T> successResults, List<String> failureErrorCodes, int deadlockCount) {}
 
+    record LiveAdminServices(
+            JdbcTemplate jdbc,
+            DataSourceTransactionManager txManager,
+            AuthzAuthTestBridge.Handle auth,
+            PermissionCatalogCache catalogCache,
+            AuthzGrantReader grantReader,
+            FoundationAuthzService authzService,
+            AdminProtectionGuard adminGuard,
+            AuthzAdminSupport support,
+            AuthzGrantAdminService grantService,
+            AuthzCatalogAdminService catalogService,
+            AuthzIdentityAdminService identityService) {}
+
+    static LiveAdminServices createLiveAdminServices(DataSource source, ObjectMapper mapper) {
+        var jdbc = new JdbcTemplate(source);
+        var txManager = new DataSourceTransactionManager(source);
+        var auth = AuthzAuthTestBridge.create(jdbc, txManager, () -> null);
+        var catalogCache = new PermissionCatalogCache(jdbc, Clock.systemUTC());
+        var grantReader = new AuthzGrantReader(jdbc);
+        var authzService = new FoundationAuthzService(catalogCache, grantReader, new PermissionResolver());
+        var adminGuard = new AdminProtectionGuard(jdbc, auth.readPort(), auth.issuer());
+        var support = new AuthzAdminSupport(
+                jdbc, auth.readPort(), authzService, new AuthzAdminHttp(mapper), txManager, auth.issuer());
+        var grantService = new AuthzGrantAdminService(
+                jdbc, catalogCache, grantReader, authzService, adminGuard, support);
+        var catalogService = new AuthzCatalogAdminService(jdbc, catalogCache, support);
+        var identityService = new AuthzIdentityAdminService(jdbc, auth.readPort(), adminGuard, support);
+        return new LiveAdminServices(
+                jdbc, txManager, auth, catalogCache, grantReader, authzService, adminGuard, support,
+                grantService, catalogService, identityService);
+    }
+
     static ObjectMapper isoProblemMapper() {
         return new ObjectMapper()
                 .registerModule(new JavaTimeModule())
@@ -135,7 +168,7 @@ final class AuthzAdminItSupport {
             var mvc = MockMvcBuilders.standaloneSetup(
                             new AuthzAdminController(grantService, catalogService, support),
                             new AuthzIdentityAdminController(identityService, support))
-                    .setControllerAdvice(new AuthzWebAdvice(catalogCache))
+                    .setControllerAdvice(new AuthzWebAdvice(catalogCache), new AuthzInternalErrorAdvice(catalogCache))
                     .setMessageConverters(
                             new StringHttpMessageConverter(StandardCharsets.UTF_8),
                             new MappingJackson2HttpMessageConverter(mapper))

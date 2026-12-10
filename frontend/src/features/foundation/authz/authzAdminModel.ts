@@ -366,24 +366,40 @@ export function buildCreateGrantDeniedCodes(
 }
 
 export function validateIdentityFields(input: {
-  fullName: string;
-  email: string;
+  fullName: string | null | undefined;
+  email: string | null | undefined;
+  allowEmptyFullName?: boolean;
+  allowEmptyEmail?: boolean;
 }): { fullName?: string; email?: string } {
   const errors: { fullName?: string; email?: string } = {};
-  const trimmedName = input.fullName.trim();
+  const trimmedName = (input.fullName ?? '').trim();
   if (!trimmedName) {
-    errors.fullName = 'Vui lòng nhập họ và tên.';
+    if (!input.allowEmptyFullName) {
+      errors.fullName = 'Vui lòng nhập họ và tên.';
+    }
   } else if (trimmedName.length > MAX_FULL_NAME_LENGTH) {
     errors.fullName = `Họ và tên không vượt quá ${MAX_FULL_NAME_LENGTH} ký tự.`;
   }
 
-  const trimmedEmail = input.email.trim();
+  const trimmedEmail = (input.email ?? '').trim();
   if (!trimmedEmail) {
-    errors.email = 'Vui lòng nhập địa chỉ email.';
+    if (!input.allowEmptyEmail) {
+      errors.email = 'Vui lòng nhập địa chỉ email.';
+    }
   } else if (trimmedEmail.length > MAX_EMAIL_LENGTH || !SIMPLE_EMAIL_PATTERN.test(trimmedEmail)) {
     errors.email = 'Địa chỉ email không đúng định dạng chuẩn.';
   }
   return errors;
+}
+
+export function formatUnboundProfileOption(profile: {
+  code: string;
+  fullName: string | null | undefined;
+  sourceSystem: string;
+  sourceId: string;
+}): string {
+  const name = profile.fullName?.trim() || 'Chưa có họ tên';
+  return `${profile.code} · ${name} (${profile.sourceSystem}:${profile.sourceId})`;
 }
 
 export function displayIdentityName(

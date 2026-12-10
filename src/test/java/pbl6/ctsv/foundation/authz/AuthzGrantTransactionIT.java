@@ -32,7 +32,7 @@ class AuthzGrantTransactionIT {
         var jdbc = new JdbcTemplate(source);
         assertThat(jdbc.queryForObject(
                 "SELECT MAX(CONVERT(int, version)) FROM dbo.flyway_schema_history WHERE success = 1",
-                Integer.class)).isGreaterThanOrEqualTo(78);
+                Integer.class)).isGreaterThanOrEqualTo(79);
         assertCleanDatabaseBaseline(jdbc);
     }
 

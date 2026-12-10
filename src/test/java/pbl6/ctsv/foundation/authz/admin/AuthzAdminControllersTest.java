@@ -24,9 +24,16 @@ import org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.http.MockHttpInputMessage;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -40,6 +47,7 @@ import pbl6.ctsv.auth.AuthIdentityReadPort.VerifiedProfileLink;
 import pbl6.ctsv.auth.AuthzAuthTestBridge;
 import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
 import pbl6.ctsv.drl.config.DrlConfiguration;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor;
@@ -50,7 +58,9 @@ import pbl6.ctsv.foundation.authz.AuthzEntryFilter;
 import pbl6.ctsv.foundation.authz.AuthzEntryFilter.LoadedEntry;
 import pbl6.ctsv.foundation.authz.AuthzGrantReader;
 import pbl6.ctsv.foundation.authz.AuthzGrantReader.L1IdentityRecord;
+import pbl6.ctsv.foundation.authz.AuthzInternalErrorAdvice;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice;
+import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
 import pbl6.ctsv.foundation.authz.FoundationAuthzService;
 import pbl6.ctsv.foundation.authz.PermissionCatalogCache;
 import pbl6.ctsv.foundation.authz.PermissionCatalogCache.VersionedRead;
@@ -60,13 +70,16 @@ import pbl6.ctsv.foundation.authz.PermissionResolver.PermissionCatalog;
 import pbl6.ctsv.foundation.authz.PermissionResolver.PermissionMeta;
 import pbl6.ctsv.foundation.authz.PermissionResolver.RoleMeta;
 import pbl6.ctsv.foundation.authz.PermissionResolver.RoleModuleKey;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActorSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -90,7 +103,10 @@ class AuthzAdminControllersTest {
 
     private final AtomicReference<LoadedEntry> entryRef = new AtomicReference<>();
     private final AtomicReference<Boolean> hasRolesManageRef = new AtomicReference<>(Boolean.TRUE);
+    private final AtomicReference<Boolean> hasSyncManageRef = new AtomicReference<>(Boolean.TRUE);
+    private final AtomicReference<RuntimeException> unexpectedErrorRef = new AtomicReference<>();
     private PermissionCatalogCache catalogCache;
+    private AuthzAdminSupport support;
     private MockMvc mvc;
 
     @BeforeEach
@@ -100,6 +116,8 @@ class AuthzAdminControllersTest {
                         ACCOUNT_ID, "admin.ctsv", true, 3L, true, List.of("ctsv.access", "auth.accounts.manage")),
                 new L1IdentityRecord(100L, true, false, 7L, null, 200L)));
         hasRolesManageRef.set(Boolean.TRUE);
+        hasSyncManageRef.set(Boolean.TRUE);
+        unexpectedErrorRef.set(null);
 
         var clock = Clock.fixed(Instant.parse("2026-12-09T00:00:00Z"), ZoneOffset.UTC);
         catalogCache = new PermissionCatalogCache(
@@ -110,17 +128,20 @@ class AuthzAdminControllersTest {
             if (Boolean.TRUE.equals(hasRolesManageRef.get()) && AuthzAdminSupport.ROLES_MANAGE_PERMISSION.equals(perm)) {
                 return AuthorizationDecision.allow();
             }
+            if (Boolean.TRUE.equals(hasSyncManageRef.get()) && AuthzAdminSupport.SYNC_MANAGE_PERMISSION.equals(perm)) {
+                return AuthorizationDecision.allow();
+            }
             return AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED);
         });
 
         var mapper = new ObjectMapper();
-        var stubJdbc = new L1StatusStubJdbcTemplate(entryRef);
+        var stubJdbc = new L1StatusStubJdbcTemplate(entryRef, unexpectedErrorRef);
         var noopTx = new NoOpTransactionManager();
         var stubAuthPort = new EntryRefAuthIdentityReadPort(entryRef);
         var grantReader = new AuthzGrantReader(stubJdbc);
         var adminGuard = new AdminProtectionGuard(stubJdbc, stubAuthPort, "https://auth.ctsv.test");
         var http = new AuthzAdminHttp(mapper);
-        var support = new AuthzAdminSupport(
+        support = new AuthzAdminSupport(
                 stubJdbc, stubAuthPort, authzService, http, noopTx, "https://auth.ctsv.test");
 
         var grantService = new AuthzGrantAdminService(
@@ -132,7 +153,7 @@ class AuthzAdminControllersTest {
         mvc = MockMvcBuilders.standaloneSetup(
                         new AuthzAdminController(grantService, catalogService, support),
                         new AuthzIdentityAdminController(identityService, support))
-                .setControllerAdvice(new AuthzWebAdvice(catalogCache))
+                .setControllerAdvice(new AuthzWebAdvice(catalogCache), new AuthzInternalErrorAdvice(catalogCache))
                 .addFilters(entryFilter)
                 .build();
     }
@@ -365,6 +386,95 @@ class AuthzAdminControllersTest {
     }
 
     @Test
+    void unexpectedRuntimeExceptionReturnsScopedProblemDetail500WithoutStackTraceLeak() throws Exception {
+        unexpectedErrorRef.set(new IllegalStateException("SELECT secret_token FROM dbo.TaiKhoan WHERE id = 1"));
+
+        MvcResult result = mvc.perform(get(BASE + "/vai-tro")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, containsString(MediaType.APPLICATION_PROBLEM_JSON_VALUE)))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, AuthzWebAdvice.CACHE_CONTROL_PRIVATE_NO_STORE))
+                .andExpect(header().string(HttpHeaders.VARY, containsString(HttpHeaders.AUTHORIZATION)))
+                .andExpect(header().string(AuthzWebAdvice.HEADER_REVISION, "c42-u7"))
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.errorCode").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.authzAction").value("NONE"))
+                .andExpect(jsonPath("$.traceId").isNotEmpty())
+                .andExpect(jsonPath("$.timestamp").isNotEmpty())
+                .andExpect(jsonPath("$.code").doesNotExist())
+                .andReturn();
+
+        String body = result.getResponse().getContentAsString();
+        assertThat(body).doesNotContain("IllegalStateException");
+        assertThat(body).doesNotContain("secret_token");
+        assertThat(body).doesNotContain("TaiKhoan");
+        assertThat(body).doesNotContain("at pbl6.");
+    }
+
+    @Test
+    void internalErrorAdvicePreservesSpring4xxAndRethrowsClientDisconnect() throws Exception {
+        // 406 Not Acceptable on incompatible Accept header (never masked as 500)
+        mvc.perform(get(BASE + "/vai-tro")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                        .accept(MediaType.APPLICATION_XML))
+                .andExpect(status().isNotAcceptable());
+
+        // 405 Method Not Allowed on unsupported HTTP verb (never masked as 500)
+        mvc.perform(delete(BASE + "/vai-tro")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                .andExpect(status().isMethodNotAllowed());
+
+        // 400 VALIDATION_ERROR on HttpMessageNotReadableException
+        unexpectedErrorRef.set(new HttpMessageNotReadableException(
+                "Malformed charset", new MockHttpInputMessage(new byte[0])));
+        mvc.perform(get(BASE + "/vai-tro")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, containsString(MediaType.APPLICATION_PROBLEM_JSON_VALUE)))
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.authzAction").value("NONE"));
+        unexpectedErrorRef.set(null);
+
+        // 415 UNSUPPORTED_MEDIA_TYPE & AsyncRequestNotUsableException direct boundary verification
+        var advice = new AuthzInternalErrorAdvice(catalogCache);
+        var req = new MockHttpServletRequest("POST", BASE + "/cap-quyen");
+        var res = new MockHttpServletResponse();
+
+        var unsupportedRes = advice.handleUnexpectedException(
+                new HttpMediaTypeNotSupportedException("application/xml not supported"), req, res);
+        assertThat(unsupportedRes.getStatusCode().value()).isEqualTo(415);
+        assertThat(unsupportedRes.getBody()).isNotNull();
+        assertThat(unsupportedRes.getBody().getProperties()).containsEntry("errorCode", "UNSUPPORTED_MEDIA_TYPE");
+
+        var disconnect = new AsyncRequestNotUsableException("Client closed connection");
+        assertThatThrownBy(() -> advice.handleUnexpectedException(disconnect, req, new MockHttpServletResponse()))
+                .isSameAs(disconnect);
+    }
+
+    @Test
+    void parameterizedLivePlatformPermissionCheckSupportsSyncManageIndependently() {
+        var actor = new ActorSession(100L, ACCOUNT_ID, 3L);
+
+        hasRolesManageRef.set(Boolean.FALSE);
+        hasSyncManageRef.set(Boolean.TRUE);
+        support.precheckLivePlatformPermission(actor, AuthzAdminSupport.SYNC_MANAGE_PERMISSION);
+        assertThatThrownBy(() -> support.precheckLiveRolesManage(actor))
+                .isInstanceOfSatisfying(AuthzException.class, ex -> {
+                    assertThat(ex.status()).isEqualTo(403);
+                    assertThat(ex.errorCode()).isEqualTo("PERMISSION_DENIED");
+                });
+
+        hasRolesManageRef.set(Boolean.TRUE);
+        hasSyncManageRef.set(Boolean.FALSE);
+        support.precheckLiveRolesManage(actor);
+        assertThatThrownBy(() -> support.precheckLivePlatformPermission(actor, AuthzAdminSupport.SYNC_MANAGE_PERMISSION))
+                .isInstanceOfSatisfying(AuthzException.class, ex -> {
+                    assertThat(ex.status()).isEqualTo(403);
+                    assertThat(ex.errorCode()).isEqualTo("PERMISSION_DENIED");
+                });
+    }
+
+    @Test
     void springDiWiresAllAuthzAdminBeansAndDrlContributorWithSingleJdbcTemplate() {
         new ApplicationContextRunner()
                 .withPropertyValues(
@@ -374,6 +484,8 @@ class AuthzAdminControllersTest {
                 .withConfiguration(AutoConfigurations.of(JdbcTemplateAutoConfiguration.class))
                 .withUserConfiguration(
                         AuthzConfiguration.class,
+                        AuthzWebAdvice.class,
+                        AuthzInternalErrorAdvice.class,
                         AuthzAdminController.class,
                         AuthzIdentityAdminController.class,
                         AuthzBootstrapController.class,
@@ -386,6 +498,9 @@ class AuthzAdminControllersTest {
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBeansOfType(JdbcTemplate.class)).hasSize(1);
+                    assertThat(context).hasSingleBean(FoundationAuthzPort.class);
+                    assertThat(context).hasSingleBean(AuthzWebAdvice.class);
+                    assertThat(context).hasSingleBean(AuthzInternalErrorAdvice.class);
                     assertThat(context).hasSingleBean(AuthzAdminHttp.class);
                     assertThat(context).hasSingleBean(AuthzAdminSupport.class);
                     assertThat(context).hasSingleBean(AuthzGrantAdminService.class);
@@ -447,10 +562,19 @@ class AuthzAdminControllersTest {
 
     private static final class L1StatusStubJdbcTemplate extends JdbcTemplate {
         private final AtomicReference<LoadedEntry> entryRef;
+        private final AtomicReference<RuntimeException> unexpectedErrorRef;
 
-        L1StatusStubJdbcTemplate(AtomicReference<LoadedEntry> entryRef) {
+        L1StatusStubJdbcTemplate(
+                AtomicReference<LoadedEntry> entryRef,
+                AtomicReference<RuntimeException> unexpectedErrorRef) {
             super(new NoOpDataSource());
             this.entryRef = entryRef;
+            this.unexpectedErrorRef = unexpectedErrorRef;
+        }
+
+        @Override
+        public <T> List<T> query(String sql, RowMapper<T> rowMapper) {
+            return query(sql, rowMapper, new Object[0]);
         }
 
         @Override
@@ -465,6 +589,9 @@ class AuthzAdminControllersTest {
                 } catch (Exception ex) {
                     throw new IllegalStateException(ex);
                 }
+            }
+            if (unexpectedErrorRef.get() != null) {
+                throw unexpectedErrorRef.get();
             }
             return List.of();
         }

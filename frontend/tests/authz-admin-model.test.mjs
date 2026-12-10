@@ -14,6 +14,7 @@ import {
   extractConflictDetail,
   extractFieldErrorMap,
   filterRoleModuleOptions,
+  formatUnboundProfileOption,
   isStrongEtag,
   matrixPairKey,
   parseAuditSnapshot,
@@ -574,4 +575,50 @@ test('auditActionTone classifies create, update, and danger actions including ki
   assert.equal(auditActionTone('PERMISSION_STATUS_UPDATE', '{"active":false}'), 'danger');
   assert.equal(auditActionTone('PERMISSION_STATUS_UPDATE', '{"active":true}'), 'create');
   assert.equal(auditActionTone('ROLE_STATUS_UPDATE', 'malformed{'), 'update');
+});
+
+test('validateIdentityFields handles null/legacy empty fields safely and formatUnboundProfileOption falls back cleanly', () => {
+  // Null inputs must never throw TypeError
+  const nullErrors = validateIdentityFields({ fullName: null, email: null });
+  assert.ok(nullErrors.fullName);
+  assert.ok(nullErrors.email);
+
+  // Legacy user with NULL fullName/email can be soft-disabled without forcing name entry
+  const legacyAllowed = validateIdentityFields({
+    fullName: '',
+    email: '',
+    allowEmptyFullName: true,
+    allowEmptyEmail: true,
+  });
+  assert.deepEqual(legacyAllowed, {});
+
+  // Non-empty invalid email is still rejected even when allowEmptyEmail is true
+  const invalidEmail = validateIdentityFields({
+    fullName: '',
+    email: 'not-an-email',
+    allowEmptyFullName: true,
+    allowEmptyEmail: true,
+  });
+  assert.equal(invalidEmail.fullName, undefined);
+  assert.ok(invalidEmail.email);
+
+  // Option label fallback when unbound profile ho_ten IS NULL
+  assert.equal(
+    formatUnboundProfileOption({
+      code: 'CB009',
+      fullName: null,
+      sourceSystem: 'DAO_TAO',
+      sourceId: 'EXT-9',
+    }),
+    'CB009 · Chưa có họ tên (DAO_TAO:EXT-9)',
+  );
+  assert.equal(
+    formatUnboundProfileOption({
+      code: '102210001',
+      fullName: '  Nguyễn Văn A  ',
+      sourceSystem: 'DAO_TAO',
+      sourceId: 'SV-1',
+    }),
+    '102210001 · Nguyễn Văn A (DAO_TAO:SV-1)',
+  );
 });

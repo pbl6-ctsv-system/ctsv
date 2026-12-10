@@ -29,6 +29,7 @@ import pbl6.ctsv.auth.AuthIdentityReadPort.AccountAuthState;
 import pbl6.ctsv.auth.AuthzAuthTestBridge;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
+import pbl6.ctsv.foundation.api.FoundationAuthzRequestContext;
 import pbl6.ctsv.foundation.authz.AuthzEntryFilter.LoadedEntry;
 import pbl6.ctsv.foundation.authz.AuthzGrantReader.L1IdentityRecord;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
@@ -36,6 +37,8 @@ import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzRequestContext;
 import pbl6.ctsv.foundation.authz.PermissionCatalogCache.VersionedRead;
 import pbl6.ctsv.foundation.authz.PermissionResolver.PermissionCatalog;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -236,6 +239,11 @@ class AuthzEntryFilterTest {
                 .andExpect(header().string(AuthzWebAdvice.HEADER_REVISION, "c43-u7"))
                 .andExpect(jsonPath("$.errorCode").value("PERMISSION_REVOKED_OR_CHANGED"))
                 .andExpect(jsonPath("$.authzAction").value("RELOAD_CAPABILITIES"));
+
+        // Public request-context accessor handles null/missing safely
+        assertThat(FoundationAuthzRequestContext.currentIdentity(null)).isEmpty();
+        assertThatThrownBy(() -> FoundationAuthzRequestContext.requireIdentity(null))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     private static CorsFilter corsFilter() {
@@ -261,7 +269,10 @@ class AuthzEntryFilterTest {
         }
 
         @GetMapping("/api/ctsv/nen-tang/ho-so-nguon")
-        Map<String, String> sourceProfiles() {
+        Map<String, String> sourceProfiles(HttpServletRequest request) {
+            if (FoundationAuthzRequestContext.currentIdentity(request).isPresent()) {
+                throw new IllegalStateException("Unexpected identity on bypassed route");
+            }
             return Map.of("route", "source-profiles");
         }
 
@@ -278,7 +289,11 @@ class AuthzEntryFilterTest {
         @GetMapping("/api/ctsv/nen-tang/toi/quyen-han")
         Map<String, Object> bootstrap(HttpServletRequest request) {
             var ctx = AuthzRequestContext.from(request);
-            return Map.of("userId", ctx.identity().userId());
+            var publicIdentity = FoundationAuthzRequestContext.requireIdentity(request);
+            if (!publicIdentity.equals(ctx.identity())) {
+                throw new IllegalStateException("Public request identity mismatch");
+            }
+            return Map.of("userId", publicIdentity.userId());
         }
 
         @PatchMapping("/api/ctsv/nen-tang/quan-tri/phan-quyen/bump")

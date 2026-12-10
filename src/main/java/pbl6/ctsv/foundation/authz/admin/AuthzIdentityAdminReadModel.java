@@ -60,8 +60,9 @@ final class AuthzIdentityAdminReadModel {
         var where = new StringBuilder(" FROM dbo.nguoi_dung u WHERE u.thoi_diem_xoa IS NULL");
         var args = new ArrayList<Object>();
         if (active != null) {
-            where.append(" AND u.dang_hoat_dong = ?");
-            args.add(active ? 1 : 0);
+            where.append(active
+                    ? " AND u.dang_hoat_dong = 1"
+                    : " AND (u.dang_hoat_dong = 0 OR u.dang_hoat_dong IS NULL)");
         }
         if (PROFILE_STAFF.equals(parsedProfileType)) {
             where.append(" AND EXISTS (SELECT 1 FROM dbo.can_bo cb WHERE cb.nguoi_dung_id = u.id)");

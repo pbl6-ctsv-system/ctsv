@@ -281,6 +281,12 @@ public final class AuthzGrantAdminService {
                         List.of(new FieldError("effectiveTo", "effectiveTo không hợp lệ.", "VALIDATION_ERROR")));
             }
 
+            if (locked.adminGrant()
+                    && row.userId() == actor.userId()
+                    && (newTo != null || newFrom.isAfter(now))) {
+                throw AuthzException.selfLockout();
+            }
+
             adminGuard.requireNoSameRoleOverlap(
                     row.userId(),
                     row.roleId(),
@@ -288,6 +294,9 @@ public final class AuthzGrantAdminService {
                     AuthzAdminSupport.toUtcOffset(newFrom),
                     AuthzAdminSupport.toUtcOffset(newTo),
                     grantId);
+
+            // Read RAM catalog BEFORE any UPDATE acquires X locks on phan_quyen_nguoi_dung/nguoi_dung (avoids AB-BA under RCSI OFF)
+            var catalog = catalogCache.currentSnapshot();
 
             int updated = jdbc.update(
                     """
@@ -309,7 +318,7 @@ public final class AuthzGrantAdminService {
             }
 
             var updatedRow = readModel.findGrantRow(grantId).orElseThrow(AuthzException::unavailable);
-            var detail = readModel.toDetail(catalogCache.currentSnapshot(), updatedRow, denied, now, null);
+            var detail = readModel.toDetail(catalog, updatedRow, denied, now, null);
             support.insertAudit(
                     actor.userId(),
                     "GRANT",
@@ -343,6 +352,9 @@ public final class AuthzGrantAdminService {
                         "Bản cấp quyền này đã kết thúc hoặc đã được thu hồi trước đó.");
             }
 
+            // Read RAM catalog BEFORE any UPDATE acquires X locks on phan_quyen_nguoi_dung/nguoi_dung (avoids AB-BA under RCSI OFF)
+            var catalog = catalogCache.currentSnapshot();
+
             // ACTIVE -> soft revoke at @now; SCHEDULED -> empty interval [hieu_luc_tu, hieu_luc_tu)
             Instant newEffectiveTo = "SCHEDULED".equals(currentStatus) ? row.effectiveFrom() : now;
             int updated = jdbc.update(
@@ -364,7 +376,7 @@ public final class AuthzGrantAdminService {
             }
 
             var updatedRow = readModel.findGrantRow(grantId).orElseThrow(AuthzException::unavailable);
-            var detail = readModel.toDetail(catalogCache.currentSnapshot(), updatedRow, denied, now, null);
+            var detail = readModel.toDetail(catalog, updatedRow, denied, now, null);
             support.insertAudit(
                     actor.userId(),
                     "GRANT",

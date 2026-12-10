@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -324,8 +325,8 @@ public final class AuthzIdentityAdminService {
             String finalEmail = cmd.hasEmail() ? nextEmailInput : beforeRow.email();
             boolean finalActive = cmd.hasActive() ? cmd.active() : beforeRow.active();
 
-            boolean changed = !finalFullName.equals(beforeRow.fullName())
-                    || !finalEmail.equals(beforeRow.email())
+            boolean changed = !Objects.equals(finalFullName, beforeRow.fullName())
+                    || !Objects.equals(finalEmail, beforeRow.email())
                     || finalActive != beforeRow.active()
                     || staffToAttach != null
                     || studentToAttach != null;

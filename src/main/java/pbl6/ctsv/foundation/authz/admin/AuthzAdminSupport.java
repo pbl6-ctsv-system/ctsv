@@ -22,21 +22,22 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.auth.AuthIdentityReadPort;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.FieldError;
-import pbl6.ctsv.foundation.authz.FoundationAuthzService;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActorSession;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.AdminResult;
 
 /**
- * Shared DB/TX coordinator for all 20 AUTHZ admin APIs:
- * 3-layer live actor guard (L0 Auth + L1A nguoi_dung + L1B ctsv.roles.manage),
+ * Shared DB/TX coordinator for all 20 AUTHZ admin APIs and platform-admin endpoints:
+ * 3-layer live actor guard (L0 Auth + L1A nguoi_dung + L1B platform permission),
  * unified TX execution & SQL error translation, verified login lookup,
  * 1-TX COMPLETED idempotency receipt, and atomic audit writer.
  */
 public final class AuthzAdminSupport {
 
     public static final String ROLES_MANAGE_PERMISSION = "ctsv.roles.manage";
+    public static final String SYNC_MANAGE_PERMISSION = "ctsv.sync.manage";
 
     private static final Logger LOG = LoggerFactory.getLogger(AuthzAdminSupport.class);
 
@@ -48,7 +49,7 @@ public final class AuthzAdminSupport {
 
     private final JdbcTemplate jdbc;
     private final AuthIdentityReadPort authReadPort;
-    private final FoundationAuthzService authzService;
+    private final FoundationAuthzPort authzPort;
     private final AuthzAdminHttp http;
     private final TransactionTemplate writeTx;
     private final TransactionTemplate readTx;
@@ -57,13 +58,13 @@ public final class AuthzAdminSupport {
     public AuthzAdminSupport(
             JdbcTemplate jdbc,
             AuthIdentityReadPort authReadPort,
-            FoundationAuthzService authzService,
+            FoundationAuthzPort authzPort,
             AuthzAdminHttp http,
             PlatformTransactionManager txManager,
             String trustedIssuer) {
         this.jdbc = jdbc;
         this.authReadPort = authReadPort;
-        this.authzService = authzService;
+        this.authzPort = authzPort;
         this.http = http;
         this.writeTx = new TransactionTemplate(txManager);
         this.readTx = new TransactionTemplate(txManager);
@@ -90,10 +91,10 @@ public final class AuthzAdminSupport {
         }
     }
 
-    /** Pre-checks live 3-layer actor authorization in a short read TX before controller parsing or locking. */
-    public void precheckLiveRolesManage(ActorSession actor) {
+    /** Pre-checks live 3-layer actor authorization for a CTSV platform permission in a short read TX. */
+    public void precheckLivePlatformPermission(ActorSession actor, String permissionCode) {
         try {
-            readTx.executeWithoutResult(status -> requireLiveRolesManage(actor));
+            readTx.executeWithoutResult(status -> requireLivePlatformPermission(actor, permissionCode));
         } catch (AuthzException ex) {
             throw ex;
         } catch (DataAccessException | TransactionException ex) {
@@ -101,11 +102,19 @@ public final class AuthzAdminSupport {
         }
     }
 
+    /** Pre-checks live 3-layer actor authorization for {@code ctsv.roles.manage} in a short read TX. */
+    public void precheckLiveRolesManage(ActorSession actor) {
+        precheckLivePlatformPermission(actor, ROLES_MANAGE_PERMISSION);
+    }
+
     /**
      * Enforces all 3 live authorization layers inside the caller's active transaction:
-     * L0 Auth (active, tokenVersion match, ctsv.access), L1A (active, not deleted), and L1B (ctsv.roles.manage).
+     * L0 Auth (active, tokenVersion match, ctsv.access), L1A (active, not deleted), and L1B platform permission.
      */
-    public void requireLiveRolesManage(ActorSession actor) {
+    public void requireLivePlatformPermission(ActorSession actor, String permissionCode) {
+        if (permissionCode == null || permissionCode.isBlank()) {
+            throw new IllegalArgumentException("permissionCode is required");
+        }
         if (actor == null || actor.accountId() == null) {
             throw new AuthzException(
                     401, "UNAUTHENTICATED", "RELOGIN", "Xác thực không hợp lệ", "Thiếu ngữ cảnh xác thực hợp lệ.");
@@ -147,10 +156,15 @@ public final class AuthzAdminSupport {
                     "Tài khoản đã bị khóa",
                     "Tài khoản CTSV của bạn hiện đang bị vô hiệu hóa.");
         }
-        var decision = authzService.checkPlatformPermission(actor.userId(), ROLES_MANAGE_PERMISSION);
+        var decision = authzPort.checkPlatformPermission(actor.userId(), permissionCode);
         if (!decision.allowed()) {
             throw AuthzException.fromDecision(decision);
         }
+    }
+
+    /** Enforces all 3 live authorization layers for {@code ctsv.roles.manage} inside the caller's active transaction. */
+    public void requireLiveRolesManage(ActorSession actor) {
+        requireLivePlatformPermission(actor, ROLES_MANAGE_PERMISSION);
     }
 
     public List<String> findVerifiedAccountSubjects(long userId) {
@@ -331,10 +345,13 @@ public final class AuthzAdminSupport {
         return -1;
     }
 
-    /** Translates known SQL Server constraint/trigger errors without leaking raw SQL text. */
+    /** Translates known SQL Server constraint/trigger and DB/transaction errors without leaking raw SQL text. */
     public AuthzException translateSqlFailure(RuntimeException ex) {
         if (ex instanceof AuthzException ae) {
             return ae;
+        }
+        if (!(ex instanceof DataAccessException) && !(ex instanceof TransactionException)) {
+            throw ex;
         }
         int code = sqlErrorCode(ex);
         return switch (code) {
@@ -370,17 +387,8 @@ public final class AuthzAdminSupport {
                     "Xung đột dữ liệu đồng thời",
                     "Dữ liệu bị trùng hoặc đã được cập nhật bởi thao tác đồng thời khác.");
             default -> {
-                if (ex instanceof DataAccessException || ex instanceof TransactionException) {
-                    LOG.warn("AUTHZ admin DB error sqlCode={} cause={}", code, ex.getClass().getSimpleName());
-                    yield AuthzException.unavailable();
-                }
-                LOG.warn("AUTHZ admin unexpected failure cause={}", ex.getClass().getSimpleName());
-                yield new AuthzException(
-                        500,
-                        "INTERNAL_ERROR",
-                        "NONE",
-                        "Lỗi hệ thống",
-                        "Đã xảy ra lỗi khi xử lý yêu cầu quản trị phân quyền.");
+                LOG.warn("AUTHZ admin DB error sqlCode={} cause={}", code, ex.getClass().getSimpleName());
+                yield AuthzException.unavailable();
             }
         };
     }

@@ -103,6 +103,7 @@ public final class FoundationAuthzService implements FoundationAuthzPort {
     }
 
     /** Live check for CTSV platform permissions (e.g. ctsv.roles.manage, ctsv.sync.manage) on canonical admin_ctsv grant. */
+    @Override
     public AuthorizationDecision checkPlatformPermission(long userId, String permissionCode) {
         var catalog = catalogCache.currentSnapshot();
         var grants = grantSource.readDirectGrants(userId, GrantModuleCode.CTSV);

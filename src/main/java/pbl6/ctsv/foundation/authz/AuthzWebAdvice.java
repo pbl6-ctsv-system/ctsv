@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
@@ -34,6 +35,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
+import pbl6.ctsv.foundation.api.FoundationAuthzRequestContext;
 
 /** Centralized RFC 7807 ProblemDetail errors and X-Authz-Revision header emission for AUTHZ routes. */
 @RestControllerAdvice
@@ -224,6 +226,15 @@ public final class AuthzWebAdvice implements ResponseBodyAdvice<Object> {
             userAuthzVersion.accumulateAndGet(newVersion, Math::max);
         }
 
+        public static void bind(HttpServletRequest request, AuthzRequestContext context) {
+            Objects.requireNonNull(request, "request is required");
+            Objects.requireNonNull(context, "context is required");
+            request.setAttribute(REQUEST_ATTRIBUTE, context);
+            if (context.identity() != null) {
+                FoundationAuthzRequestContext.bindIdentity(request, context.identity());
+            }
+        }
+
         public static AuthzRequestContext from(HttpServletRequest request) {
             if (request == null) {
                 return null;
@@ -236,13 +247,21 @@ public final class AuthzWebAdvice implements ResponseBodyAdvice<Object> {
     @ExceptionHandler(AuthzException.class)
     public ResponseEntity<ProblemDetail> handleAuthzException(
             AuthzException ex, HttpServletRequest request, HttpServletResponse response) {
+        return buildProblemResponse(ex, request, response, catalogCacheSupplier);
+    }
+
+    static ResponseEntity<ProblemDetail> buildProblemResponse(
+            AuthzException ex,
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Supplier<PermissionCatalogCache> catalogCacheSupplier) {
         var problem = toProblemDetail(ex, request.getRequestURI());
         var headers = new HttpHeaders();
         headers.set(HttpHeaders.CACHE_CONTROL, CACHE_CONTROL_PRIVATE_NO_STORE);
         appendVaryAuthorization(response);
         var ctx = AuthzRequestContext.from(request);
         if (ctx != null) {
-            headers.set(HEADER_REVISION, formatRevision(ctx));
+            headers.set(HEADER_REVISION, formatRevision(ctx, catalogCacheSupplier));
         }
         return ResponseEntity.status(ex.status())
                 .headers(headers)
@@ -335,7 +354,12 @@ public final class AuthzWebAdvice implements ResponseBodyAdvice<Object> {
     }
 
     private String formatRevision(AuthzRequestContext ctx) {
-        var catalogCache = catalogCacheSupplier.get();
+        return formatRevision(ctx, catalogCacheSupplier);
+    }
+
+    private static String formatRevision(
+            AuthzRequestContext ctx, Supplier<PermissionCatalogCache> catalogCacheSupplier) {
+        var catalogCache = catalogCacheSupplier == null ? null : catalogCacheSupplier.get();
         long catalogVersion = catalogCache != null
                 ? catalogCache.cachedVersionOr(ctx.initialCatalogVersion())
                 : ctx.initialCatalogVersion();

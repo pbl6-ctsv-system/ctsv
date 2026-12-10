@@ -2,7 +2,6 @@ package pbl6.ctsv.foundation.authz.admin;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -19,15 +18,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.web.servlet.MvcResult;
 import pbl6.ctsv.auth.AuthzAuthTestBridge;
-import pbl6.ctsv.foundation.authz.AdminProtectionGuard;
-import pbl6.ctsv.foundation.authz.AuthzGrantReader;
 import pbl6.ctsv.foundation.authz.AuthzTestDatabase;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
-import pbl6.ctsv.foundation.authz.FoundationAuthzService;
-import pbl6.ctsv.foundation.authz.PermissionCatalogCache;
-import pbl6.ctsv.foundation.authz.PermissionResolver;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActorSession;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.CreateIdentityCommand;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UpdateIdentityCommand;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -49,6 +44,7 @@ import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.assertCleanBa
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.bindVerifiedLogin;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.cleanupRaceRows;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createAuthAccount;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createLiveAdminServices;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.dbUtcNow;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertCanonicalGrant;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertL1User;
@@ -476,7 +472,45 @@ class AuthzIdentityAdminIT {
                     .andExpect(jsonPath("$.active").value(false))
                     .andExpect(jsonPath("$.authzVersion").value(2));
 
-            // 8. Replay after actor loses ctsv.roles.manage -> 403 PERMISSION_DENIED (never replays!)
+            // Legacy user with ho_ten IS NULL: PATCH active=false omitting fullName -> 200 OK without NPE
+            long legacyNullNameUserId = insertL1User(jdbc, null, "legacynull." + suffix + "@dut.udn.vn", true);
+            MvcResult legacyNullGetRes = ctx.mvc().perform(get(BASE + "/nguoi-dung/" + legacyNullNameUserId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.fullName").value(nullValue()))
+                    .andExpect(jsonPath("$.active").value(true))
+                    .andExpect(jsonPath("$.authzVersion").value(0))
+                    .andReturn();
+            String legacyNullEtag = legacyNullGetRes.getResponse().getHeader(HttpHeaders.ETAG);
+
+            ctx.mvc().perform(patch(BASE + "/nguoi-dung/" + legacyNullNameUserId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header(HttpHeaders.IF_MATCH, legacyNullEtag)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"active\":false,\"reason\":\"Khoa tai khoan legacy khong co ho ten\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.fullName").value(nullValue()))
+                    .andExpect(jsonPath("$.active").value(false))
+                    .andExpect(jsonPath("$.authzVersion").value(1));
+
+            // Legacy user with dang_hoat_dong IS NULL: must appear in ?active=false and be excluded from ?active=true
+            String legacyNullActiveEmail = "legacynullactive." + suffix + "@dut.udn.vn";
+            long legacyNullActiveUserId = jdbc.queryForObject(
+                    "SET NOCOUNT ON; INSERT dbo.nguoi_dung(ho_ten, dia_chi_email, dang_hoat_dong) VALUES (N'Legacy Null Active', ?, NULL); SELECT CAST(SCOPE_IDENTITY() AS bigint);",
+                    Long.class,
+                    legacyNullActiveEmail);
+            ctx.mvc().perform(get(BASE + "/nguoi-dung?active=false&keyword=" + legacyNullActiveEmail)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items", hasSize(1)))
+                    .andExpect(jsonPath("$.items[0].userId").value(String.valueOf(legacyNullActiveUserId)))
+                    .andExpect(jsonPath("$.items[0].active").value(false));
+            ctx.mvc().perform(get(BASE + "/nguoi-dung?active=true&keyword=" + legacyNullActiveEmail)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items", hasSize(0)));
+
+            // 8. Replay after actor loses ctsv.roles.manage -> 403 PERMISSION_REVOKED_OR_CHANGED (never replays!)
             jdbc.update(
                     "UPDATE dbo.phan_quyen_nguoi_dung SET hieu_luc_den = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00') WHERE id = ?",
                     adminGrantId);
@@ -499,16 +533,10 @@ class AuthzIdentityAdminIT {
 
     @Test
     void concurrentTwoConnectionActivationRacesHandleConflictAndSameKeyReplayWithoutDeadlock() throws Exception {
-        var jdbc = new JdbcTemplate(source);
-        var txManager = new DataSourceTransactionManager(source);
-        var auth = AuthzAuthTestBridge.create(jdbc, txManager, () -> null);
-        var catalogCache = new PermissionCatalogCache(jdbc, Clock.systemUTC());
-        var grantReader = new AuthzGrantReader(jdbc);
-        var authzService = new FoundationAuthzService(catalogCache, grantReader, new PermissionResolver());
-        var adminGuard = new AdminProtectionGuard(jdbc, auth.readPort(), auth.issuer());
-        var support = new AuthzAdminSupport(
-                jdbc, auth.readPort(), authzService, new AuthzAdminHttp(mapper), txManager, auth.issuer());
-        var identityService = new AuthzIdentityAdminService(jdbc, auth.readPort(), adminGuard, support);
+        var env = createLiveAdminServices(source, mapper);
+        var jdbc = env.jdbc();
+        var auth = env.auth();
+        var identityService = env.identityService();
 
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         var createdUsers = new ArrayList<Long>();
@@ -567,6 +595,54 @@ class AuthzIdentityAdminIT {
             assertThat(raceSameKey.successResults().stream().map(r -> r.body().userId()).distinct().count()).isEqualTo(1);
             assertThat(raceSameKey.successResults().stream().map(AuthzAdminDtos.AdminResult::idempotencyReplayed).toList())
                     .containsExactlyInAnyOrder(Boolean.FALSE, Boolean.TRUE);
+
+            // Race C: 2 concurrent PATCH /nguoi-dung/{userId} with SAME ETag (authz_version CAS) -> 1 wins 200, 1 gets 412 ETAG_MISMATCH
+            UUID targetAccC = createAuthAccount(jdbc, ctsvUserRoleId, "raceid.tC." + suffix, true, true);
+            createdAccounts.add(targetAccC);
+            long targetUserC = insertL1User(jdbc, "Race Patch Initial", "racepatch." + suffix + "@dut.udn.vn", true);
+            createdUsers.add(targetUserC);
+            bindVerifiedLogin(jdbc, targetUserC, auth.issuer(), targetAccC);
+            String initialEtagC = identityService.getIdentity(adminSession, targetUserC).etag();
+
+            var racePatchCas = runConcurrent(
+                    () -> identityService.updateIdentity(adminSession, targetUserC, initialEtagC,
+                            new UpdateIdentityCommand(true, "Race Patch One", false, null, false, null, false, null,
+                                    RACE_REASON_PREFIX + "patch-cas-1")),
+                    () -> identityService.updateIdentity(adminSession, targetUserC, initialEtagC,
+                            new UpdateIdentityCommand(true, "Race Patch Two", false, null, false, null, false, null,
+                                    RACE_REASON_PREFIX + "patch-cas-2")));
+
+            assertThat(racePatchCas.successCount()).isEqualTo(1);
+            assertThat(racePatchCas.failureErrorCodes()).containsExactly("ETAG_MISMATCH");
+            assertThat(racePatchCas.deadlockCount()).isZero();
+            assertThat(jdbc.queryForObject(
+                    "SELECT authz_version FROM dbo.nguoi_dung WHERE id = ?", Long.class, targetUserC))
+                    .isEqualTo(1L);
+
+            // Race D: 2 distinct Auth accounts racing POST /nguoi-dung with SAME normalized email -> 1 wins 201, 1 gets 409 BUSINESS_STATE_CONFLICT
+            UUID targetAccD1 = createAuthAccount(jdbc, ctsvUserRoleId, "raceid.tD1." + suffix, true, true);
+            UUID targetAccD2 = createAuthAccount(jdbc, ctsvUserRoleId, "raceid.tD2." + suffix, true, true);
+            createdAccounts.add(targetAccD1);
+            createdAccounts.add(targetAccD2);
+            UUID kd1 = UUID.randomUUID();
+            UUID kd2 = UUID.randomUUID();
+            raceKeys.add(kd1);
+            raceKeys.add(kd2);
+            String sharedEmail = "racedup." + suffix + "@dut.udn.vn";
+            var raceDupEmail = runConcurrent(
+                    () -> identityService.createIdentity(adminSession, kd1, new CreateIdentityCommand(
+                            targetAccD1.toString(), "Race Dup Email 1", sharedEmail,
+                            List.of(), RACE_REASON_PREFIX + "dup-email-1")),
+                    () -> identityService.createIdentity(adminSession, kd2, new CreateIdentityCommand(
+                            targetAccD2.toString(), "Race Dup Email 2", sharedEmail.toUpperCase(),
+                            List.of(), RACE_REASON_PREFIX + "dup-email-2")));
+            raceDupEmail.successResults().stream()
+                    .map(r -> Long.parseLong(r.body().userId()))
+                    .distinct()
+                    .forEach(createdUsers::add);
+            assertThat(raceDupEmail.successCount()).isEqualTo(1);
+            assertThat(raceDupEmail.failureErrorCodes()).containsExactly("BUSINESS_STATE_CONFLICT");
+            assertThat(raceDupEmail.deadlockCount()).isZero();
         } finally {
             cleanupRaceRows(jdbc, raceKeys, createdUsers, createdAccounts);
         }

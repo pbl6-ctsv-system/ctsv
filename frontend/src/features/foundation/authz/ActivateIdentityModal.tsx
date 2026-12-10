@@ -8,6 +8,7 @@ import {
   createIdempotencyKey,
   extractConflictDetail,
   extractFieldErrorMap,
+  formatUnboundProfileOption,
   validateIdentityFields,
   validateReason,
 } from './authzAdminModel';
@@ -79,7 +80,7 @@ export function ActivateIdentityModal({
             setStaffOptions(res.items);
             if (res.items.length === 1) {
               setSelectedStaffId((cur) => cur || res.items[0].profileId);
-              setFullName((cur) => cur || res.items[0].fullName);
+              setFullName((cur) => cur || (res.items[0].fullName ?? ''));
             }
           }
         }),
@@ -96,7 +97,7 @@ export function ActivateIdentityModal({
             setStudentOptions(res.items);
             if (res.items.length === 1) {
               setSelectedStudentId((cur) => cur || res.items[0].profileId);
-              setFullName((cur) => cur || res.items[0].fullName);
+              setFullName((cur) => cur || (res.items[0].fullName ?? ''));
             }
           }
         }),
@@ -266,7 +267,7 @@ export function ActivateIdentityModal({
                       <option value="">Không gắn hồ sơ cán bộ</option>
                       {staffOptions.map((opt) => (
                         <option key={opt.profileId} value={opt.profileId}>
-                          {opt.code} · {opt.fullName} ({opt.sourceSystem}:{opt.sourceId})
+                          {formatUnboundProfileOption(opt)}
                         </option>
                       ))}
                     </select>
@@ -284,7 +285,7 @@ export function ActivateIdentityModal({
                       <option value="">Không gắn hồ sơ sinh viên</option>
                       {studentOptions.map((opt) => (
                         <option key={opt.profileId} value={opt.profileId}>
-                          {opt.code} · {opt.fullName} ({opt.sourceSystem}:{opt.sourceId})
+                          {formatUnboundProfileOption(opt)}
                         </option>
                       ))}
                     </select>

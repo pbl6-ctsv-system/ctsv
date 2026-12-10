@@ -454,9 +454,31 @@ class AuthzAdminGuardIT {
         var r3 = runRace(
                 () -> disableAuthAccountOutcome(authOff, pAaA, aaB, etagAaB),
                 () -> disableAuthAccountOutcome(authOff, pAaB, aaA, etagAaA));
-        assertThat(r3).contains("OK");
-        assertThat(r3.stream().filter("OK"::equals).count()).isEqualTo(1);
-        Integer activeAuthAdmins = jdbc.queryForObject(
+        assertThat(r3).containsExactlyInAnyOrder("OK", "TOKEN_REVOKED");
+        assertThat(countActiveAuthAdmins()).isEqualTo(1);
+
+        // Cleanup Race 3 before Race 4
+        cleanupSyntheticFixtures();
+
+        // Race 4 (L0 <-> L0 AUTH_ADMIN with Foundation ON): A and B (both AUTH_ADMIN + verified L1) race to disable each other
+        var aaOnA = createVerifiedAdminCtsv("race-aa-on-a", true, true);
+        var aaOnB = createVerifiedAdminCtsv("race-aa-on-b", true, true);
+        var pAaOnA = auth.principal(aaOnA.accountId, 0L);
+        var pAaOnB = auth.principal(aaOnB.accountId, 0L);
+        String etagAaOnB = auth.readEtag(pAaOnA, aaOnB.accountId);
+        String etagAaOnA = auth.readEtag(pAaOnB, aaOnA.accountId);
+
+        var r4 = runRace(
+                () -> disableAuthAccountOutcome(auth, pAaOnA, aaOnB.accountId, etagAaOnB),
+                () -> disableAuthAccountOutcome(auth, pAaOnB, aaOnA.accountId, etagAaOnA));
+        assertThat(r4).containsExactlyInAnyOrder("OK", "TOKEN_REVOKED");
+        assertThat(countActiveAuthAdmins()).isEqualTo(1);
+        int remainingAdminsOn = tx.execute(s -> guard.findValidIndefiniteAdminCtsvUserIds().size());
+        assertThat(remainingAdminsOn).isEqualTo(1);
+    }
+
+    private int countActiveAuthAdmins() {
+        Integer count = jdbc.queryForObject(
                 """
                 SELECT COUNT(DISTINCT a.ID) FROM dbo.TaiKhoan a
                 JOIN dbo.TaiKhoan_VaiTro tv ON tv.TaiKhoanID = a.ID
@@ -464,7 +486,7 @@ class AuthzAdminGuardIT {
                 WHERE a.TrangThai = 1 AND r.MaVaiTro = N'AUTH_ADMIN' AND r.TrangThai = 1
                 """,
                 Integer.class);
-        assertThat(activeAuthAdmins).isEqualTo(1);
+        return count == null ? 0 : count;
     }
 
     private String revokeAdminGrantInTx(AdminProtectionGuard guard, long actorUserId, long targetUserId, long targetGrantId) {

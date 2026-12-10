@@ -18,6 +18,9 @@ public interface FoundationAuthzPort {
 
     AuthorizationDecision checkDynamic(DynamicRoleCode role, SubsystemCode subsystem, String permissionCode);
 
+    /** Live check for CTSV platform permissions (e.g. ctsv.roles.manage, ctsv.sync.manage) on canonical admin_ctsv grant. */
+    AuthorizationDecision checkPlatformPermission(long userId, String permissionCode);
+
     /** Fast kill-switch probes at runtime step 2 (0 SQL, pure RAM catalog). */
     boolean isPermissionActive(String permissionCode);
 

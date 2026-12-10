@@ -2,10 +2,8 @@ package pbl6.ctsv.foundation.authz.admin;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -15,17 +13,10 @@ import org.junit.jupiter.api.TestInstance;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.web.servlet.MvcResult;
-import pbl6.ctsv.auth.AuthzAuthTestBridge;
-import pbl6.ctsv.foundation.authz.AdminProtectionGuard;
-import pbl6.ctsv.foundation.authz.AuthzGrantReader;
 import pbl6.ctsv.foundation.authz.AuthzTestDatabase;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
-import pbl6.ctsv.foundation.authz.FoundationAuthzService;
-import pbl6.ctsv.foundation.authz.PermissionCatalogCache;
-import pbl6.ctsv.foundation.authz.PermissionResolver;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.CreateGrantCommand;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,22 +35,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.BASE;
-import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.RACE_REASON_PREFIX;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.assertCleanBaseline;
-import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.cleanupRaceRows;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createVerifiedUser;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.dbUtcNow;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertCanonicalGrant;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertDeny;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.isoProblemMapper;
-import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.runConcurrent;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.withSavepointRollback;
 
 /**
  * Real SQL Server V79 integration test covering all 14 Group 3A/3B/3C AUTHZ Admin APIs:
  * direct grant lifecycle, multi-role UNION, per-grant DENY, admin_ctsv PATCH/revoke invariants,
  * 3-layer live actor guard (L0/L1A/L1B), role templates, kill-switches, afterCommit reload,
- * 90-day audit window, and 2-connection CountDownLatch races (overlap, stale ETag, same Idempotency-Key).
+ * and 90-day audit window. Two-connection concurrency races live in {@link AuthzAdminConcurrencyIT}.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AuthzAdminApiIT {
@@ -88,7 +76,7 @@ class AuthzAdminApiIT {
             long adminGrantId = insertCanonicalGrant(jdbc, admin.userId(), "admin_ctsv", "CTSV");
             var finiteAdmin = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "finadm-" + suffix, true, false, true);
             Instant now = dbUtcNow(jdbc);
-            insertCanonicalGrant(jdbc, finiteAdmin.userId(), "admin_ctsv", "CTSV", now.plus(3, ChronoUnit.DAYS));
+            long finiteAdminGrantId = insertCanonicalGrant(jdbc, finiteAdmin.userId(), "admin_ctsv", "CTSV", now.plus(3, ChronoUnit.DAYS));
 
             var staffTarget = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "staff3a-" + suffix, true, true, true);
             var noStaffTarget = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "nostaff3a-" + suffix, true, false, true);
@@ -560,6 +548,46 @@ class AuthzAdminApiIT {
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.errorCode").value("LAST_ADMIN_PROTECTED"));
 
+            // Finite admin attempting PATCH time-bomb (effectiveTo = NOW + 5s) on OWN finite admin_ctsv grant -> 409 SELF_LOCKOUT_FORBIDDEN
+            MvcResult finiteAdminGrantRes = ctx.mvc().perform(get(BASE + "/cap-quyen/" + finiteAdminGrantId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            String finiteAdminGrantEtag = finiteAdminGrantRes.getResponse().getHeader(HttpHeaders.ETAG);
+
+            ctx.mvc().perform(patch(BASE + "/cap-quyen/" + finiteAdminGrantId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header(HttpHeaders.IF_MATCH, finiteAdminGrantEtag)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "effectiveTo": "%s",
+                                      "reason": "Admin huu han thu tu dat bom hen gio 5 giay"
+                                    }
+                                    """.formatted(dbUtcNow(jdbc).plus(5, ChronoUnit.SECONDS))))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.errorCode").value("SELF_LOCKOUT_FORBIDDEN"));
+
+            ctx.mvc().perform(get(BASE + "/cap-quyen/" + finiteAdminGrantId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.ETAG, finiteAdminGrantEtag));
+
+            // Boundary check: finiteAdmin clearing effectiveTo (making own admin_ctsv indefinite) is permitted -> 200 OK
+            ctx.mvc().perform(patch(BASE + "/cap-quyen/" + finiteAdminGrantId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header(HttpHeaders.IF_MATCH, finiteAdminGrantEtag)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "clearEffectiveTo": true,
+                                      "reason": "Nang ban cap admin_ctsv huu han len vo thoi han"
+                                    }
+                                    """))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.effectiveTo").value(nullValue()))
+                    .andExpect(jsonPath("$.effectiveBreakdown.grantStatus").value("ACTIVE"));
+
             // Verify rollbacks kept adminGrant ACTIVE & unbounded (effectiveTo == null)
             ctx.setActor(admin);
             ctx.mvc().perform(get(BASE + "/cap-quyen/" + adminGrantId)
@@ -569,7 +597,7 @@ class AuthzAdminApiIT {
                     .andExpect(jsonPath("$.effectiveTo").value(nullValue()));
 
             // 15. Live 3-layer actor re-check inside write TX (bypassing EntryFilter via direct service call):
-            //     (a) Replay after actor loses ctsv.roles.manage -> 403 PERMISSION_DENIED (never replays!)
+            //     (a) Replay after actor loses ctsv.roles.manage -> 403 PERMISSION_REVOKED_OR_CHANGED (never replays!)
             //     (b) Actor disabled at L1A -> 403 ACCOUNT_DISABLED; actor disabled at L0 -> 401 TOKEN_REVOKED
             jdbc.update(
                     "UPDATE dbo.phan_quyen_nguoi_dung SET hieu_luc_den = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00') WHERE id = ?",
@@ -830,110 +858,5 @@ class AuthzAdminApiIT {
         });
 
         assertCleanBaseline(verifyJdbc, catalogVersionBefore);
-    }
-
-    @Test
-    void concurrentTwoConnectionRacesPreventOverlapStaleDenyAndSameKeyToctouWithoutDeadlocks() throws Exception {
-        var jdbc = new JdbcTemplate(source);
-        var txManager = new DataSourceTransactionManager(source);
-        var auth = AuthzAuthTestBridge.create(jdbc, txManager, () -> null);
-        var catalogCache = new PermissionCatalogCache(jdbc, Clock.systemUTC());
-        var grantReader = new AuthzGrantReader(jdbc);
-        var authzService = new FoundationAuthzService(catalogCache, grantReader, new PermissionResolver());
-        var adminGuard = new AdminProtectionGuard(jdbc, auth.readPort(), auth.issuer());
-        var support = new AuthzAdminSupport(
-                jdbc, auth.readPort(), authzService, new AuthzAdminHttp(mapper), txManager, auth.issuer());
-        var grantService = new AuthzGrantAdminService(
-                jdbc, catalogCache, grantReader, authzService, adminGuard, support);
-
-        long catalogVersionBefore = jdbc.queryForObject(
-                "SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id = 1", Long.class);
-        String suffix = UUID.randomUUID().toString().substring(0, 8);
-        var createdUsers = new ArrayList<Long>();
-        var createdAccounts = new ArrayList<UUID>();
-        var raceKeys = new ArrayList<UUID>();
-
-        try {
-            var admin = createVerifiedUser(jdbc, ctsvUserRoleId, auth.issuer(), "race-admin-" + suffix, true, false, true);
-            createdUsers.add(admin.userId());
-            createdAccounts.add(admin.accountId());
-            insertCanonicalGrant(jdbc, admin.userId(), "admin_ctsv", "CTSV");
-
-            var target = createVerifiedUser(jdbc, ctsvUserRoleId, auth.issuer(), "race-staff-" + suffix, true, true, true);
-            createdUsers.add(target.userId());
-            createdAccounts.add(target.accountId());
-
-            Instant now = dbUtcNow(jdbc);
-            Instant from = now.minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
-            var adminSession = admin.session(1L);
-
-            // Race 1a: 2 concurrent overlapping POST /cap-quyen same (user, cv_ctsv, DRL) -> 1 wins 201, 1 fails 409 GRANT_TIME_OVERLAP
-            UUID k1 = UUID.randomUUID();
-            UUID k2 = UUID.randomUUID();
-            raceKeys.add(k1);
-            raceKeys.add(k2);
-            var race1 = runConcurrent(
-                    () -> grantService.createGrant(adminSession, k1, new CreateGrantCommand(
-                            target.userId(), "cv_ctsv", "DRL", from, from.plus(5, ChronoUnit.DAYS),
-                            List.of(), RACE_REASON_PREFIX + "overlap-1")),
-                    () -> grantService.createGrant(adminSession, k2, new CreateGrantCommand(
-                            target.userId(), "cv_ctsv", "DRL", from.plus(1, ChronoUnit.DAYS), from.plus(7, ChronoUnit.DAYS),
-                            List.of(), RACE_REASON_PREFIX + "overlap-2")));
-
-            assertThat(race1.successCount()).isEqualTo(1);
-            assertThat(race1.failureErrorCodes()).containsExactly("GRANT_TIME_OVERLAP");
-            assertThat(race1.deadlockCount()).isZero();
-            long winningGrantId = Long.parseLong(race1.successResults().getFirst().body().grantId());
-            String initialEtag = race1.successResults().getFirst().etag();
-
-            // Race 1b: 2 concurrent POST /cap-quyen SAME user+module DIFFERENT roles -> BOTH succeed 201!
-            UUID k3 = UUID.randomUUID();
-            UUID k4 = UUID.randomUUID();
-            raceKeys.add(k3);
-            raceKeys.add(k4);
-            var raceMulti = runConcurrent(
-                    () -> grantService.createGrant(adminSession, k3, new CreateGrantCommand(
-                            target.userId(), "pho_truong_phong", "DRL", from, null,
-                            List.of(), RACE_REASON_PREFIX + "multi-role-1")),
-                    () -> grantService.createGrant(adminSession, k4, new CreateGrantCommand(
-                            target.userId(), "pho_hieu_truong", "DRL", from, null,
-                            List.of(), RACE_REASON_PREFIX + "multi-role-2")));
-
-            assertThat(raceMulti.successCount()).isEqualTo(2);
-            assertThat(raceMulti.failureErrorCodes()).isEmpty();
-            assertThat(raceMulti.deadlockCount()).isZero();
-
-            // Race 1c: 2 concurrent POST /cap-quyen with SAME Idempotency-Key & different payload -> 1 wins 201, 1 gets 409 IDEMPOTENCY_KEY_REUSED
-            UUID sharedKey = UUID.randomUUID();
-            raceKeys.add(sharedKey);
-            var raceSameKeyMismatch = runConcurrent(
-                    () -> grantService.createGrant(adminSession, sharedKey, new CreateGrantCommand(
-                            target.userId(), "cv_ctsv", "MGHP", from, from.plus(5, ChronoUnit.DAYS),
-                            List.of(), RACE_REASON_PREFIX + "samekey-A")),
-                    () -> grantService.createGrant(adminSession, sharedKey, new CreateGrantCommand(
-                            target.userId(), "cv_ctsv", "MGHP", from.plus(1, ChronoUnit.DAYS), from.plus(6, ChronoUnit.DAYS),
-                            List.of(), RACE_REASON_PREFIX + "samekey-B")));
-
-            assertThat(raceSameKeyMismatch.successCount()).isEqualTo(1);
-            assertThat(raceSameKeyMismatch.failureErrorCodes()).containsExactly("IDEMPOTENCY_KEY_REUSED");
-            assertThat(raceSameKeyMismatch.deadlockCount()).isZero();
-
-            // Race 2: 2 concurrent PUT /ngoai-le-chan with SAME ETag -> 1 wins 200, 1 fails 412 ETAG_MISMATCH
-            var raceDeny = runConcurrent(
-                    () -> grantService.updateDeniedPermissions(
-                            adminSession, winningGrantId, initialEtag, List.of("drl.round.manage"),
-                            RACE_REASON_PREFIX + "deny-1"),
-                    () -> grantService.updateDeniedPermissions(
-                            adminSession, winningGrantId, initialEtag, List.of("drl.round.read"),
-                            RACE_REASON_PREFIX + "deny-2"));
-
-            assertThat(raceDeny.successCount()).isEqualTo(1);
-            assertThat(raceDeny.failureErrorCodes()).containsExactly("ETAG_MISMATCH");
-            assertThat(raceDeny.deadlockCount()).isZero();
-        } finally {
-            cleanupRaceRows(jdbc, raceKeys, createdUsers, createdAccounts);
-        }
-
-        assertCleanBaseline(jdbc, catalogVersionBefore);
     }
 }
