@@ -57,7 +57,7 @@ import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.runConcurrent
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.withSavepointRollback;
 
 /**
- * Real SQL Server V78 integration test covering all 6 L1A Identity & User Picker APIs (§5.4):
+ * Real SQL Server V79 integration test covering all 6 L1A Identity & User Picker APIs (§5.4):
  * directory, unactivated Auth accounts (batch SQL + bounded scan), verified unbound profiles (BIN2 + fail-closed trustedSources),
  * 1-TX activation (POST /nguoi-dung), CAS identity update (PATCH /nguoi-dung/{id} + SELF_LOCKOUT/LAST_ADMIN),
  * live 3-layer actor check, and 2-connection races (different key conflict + same Idempotency-Key replay).

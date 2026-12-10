@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Real SQL Server V78 runtime IT covering PermissionCatalogCache, AuthzGrantReader, FoundationAuthzService
+ * Real SQL Server V79 runtime IT covering PermissionCatalogCache, AuthzGrantReader, FoundationAuthzService
  * (multi-role UNION, per-grant DENY, time windows, kill-switch), and legacy isolation in FoundationRepository.roles.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -44,7 +44,7 @@ class AuthzRuntimeCoreIT {
     }
 
     @Test
-    void loadsRealV78CatalogAndUnionsMultipleDirectRolesWithPerGrantDenyTimeWindowAndKillSwitch() throws Exception {
+    void loadsRealV79CatalogAndUnionsMultipleDirectRolesWithPerGrantDenyTimeWindowAndKillSwitch() throws Exception {
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));

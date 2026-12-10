@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Real SQL Server V78 IT for cross-layer admin_ctsv protection, independent AUTH_ADMIN guard (with Foundation ON/OFF),
+ * Real SQL Server V79 IT for cross-layer admin_ctsv protection, independent AUTH_ADMIN guard (with Foundation ON/OFF),
  * protected catalog/staff/overlap guards, and 2-connection CountDownLatch concurrency races (0 Error 1205 deadlocks).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

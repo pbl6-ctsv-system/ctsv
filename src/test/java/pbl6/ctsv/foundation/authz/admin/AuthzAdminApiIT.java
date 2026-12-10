@@ -56,7 +56,7 @@ import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.runConcurrent
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.withSavepointRollback;
 
 /**
- * Real SQL Server V78 integration test covering all 14 Group 3A/3B/3C AUTHZ Admin APIs:
+ * Real SQL Server V79 integration test covering all 14 Group 3A/3B/3C AUTHZ Admin APIs:
  * direct grant lifecycle, multi-role UNION, per-grant DENY, admin_ctsv PATCH/revoke invariants,
  * 3-layer live actor guard (L0/L1A/L1B), role templates, kill-switches, afterCommit reload,
  * 90-day audit window, and 2-connection CountDownLatch races (overlap, stale ETag, same Idempotency-Key).

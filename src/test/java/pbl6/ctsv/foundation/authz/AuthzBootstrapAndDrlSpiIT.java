@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Real SQL Server V78 integration test for AUTHZ-04:
+ * Real SQL Server V79 integration test for AUTHZ-04:
  * GET /api/ctsv/nen-tang/toi/quyen-han + DrlContextualRoleContributor against real RLDot/RLKhoaDot/RLLopDot
  * (TrangThai = 0, 1, 2), multi-role direct UNION + dynamic roles, HISTORY_ONLY readOnly filtering,
  * RLDot RAM cache invalidation, and SPI error isolation into degradedModules[].
@@ -82,7 +82,7 @@ class AuthzBootstrapAndDrlSpiIT {
                         "SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id = 1", Long.class);
                 var clock = Clock.fixed(Instant.parse("2026-12-09T00:00:00Z"), ZoneOffset.UTC);
 
-                // Shared runtime wiring on real V78 schema
+                // Shared runtime wiring on real V79 schema
                 var catalogCache = new PermissionCatalogCache(jdbc, clock);
                 var grantReader = new AuthzGrantReader(jdbc);
                 var authzService = new FoundationAuthzService(catalogCache, grantReader, new PermissionResolver());
