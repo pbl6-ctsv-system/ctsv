@@ -35,7 +35,7 @@ public class DotRepository {
         if(ids.isEmpty())throw new DotFailure(409,"SHCN_CHUA_CO_PHAN_CONG_HIEU_LUC");if(ids.size()!=1)throw DotFailure.unavailable();return ids.getFirst();
     }
     public void requireNoOpenRound(String semester){
-        tx();if(!jdbc.query("SELECT id FROM shcn.shcn_dot_sinh_hoat WITH(UPDLOCK,HOLDLOCK) WHERE ma_hoc_ky=? AND trang_thai IN('NHAP','BI_TRA_LAI')",(r,n)->r.getLong(1),semester).isEmpty())throw new DotFailure(409,"SHCN_DOT_DANG_MO_DA_TON_TAI");
+        tx();if(!jdbc.query("SELECT id FROM shcn.shcn_dot_sinh_hoat WITH(UPDLOCK,HOLDLOCK) WHERE ma_hoc_ky=? AND trang_thai IN('NHAP','BI_TRA_LAI','CHO_PHO_PHONG_DUYET_KY')",(r,n)->r.getLong(1),semester).isEmpty())throw new DotFailure(409,"SHCN_DOT_DANG_MO_DA_TON_TAI");
     }
     public List<PhanCongLop> assignmentClasses(long assignment){
         tx();return jdbc.query("""
@@ -85,8 +85,11 @@ public class DotRepository {
     }
     /** Context belongs to this physical pooled connection; cleanup precedes returning it. */
     public void hardDeleteDraft(long id,byte[] token){
-        tx();em.flush();try{
+        tx();em.flush();
+        if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM shcn.shcn_thong_bao_dot WITH(UPDLOCK,HOLDLOCK) WHERE ma_dot=? AND trang_thai<>'NHAP') THEN 1 ELSE 0 END",Boolean.class,id)))throw new DotFailure(409,"SHCN_KHONG_THE_XOA_DOT");
+        try{
             jdbc.update("EXEC sys.sp_set_session_context @key=N'shcn_deleting_draft_round_id', @value=?, @read_only=0",id);
+            jdbc.update("DELETE FROM shcn.shcn_thong_bao_dot WHERE ma_dot=? AND trang_thai='NHAP'",id);
             jdbc.update("DELETE FROM shcn.shcn_lich_hop_lop WHERE ma_dot=?",id);
             jdbc.update("DELETE FROM shcn.shcn_muc_bien_ban WHERE ma_mau IN(SELECT id FROM shcn.shcn_mau_bien_ban WHERE ma_dot=?)",id);
             jdbc.update("DELETE FROM shcn.shcn_mau_bien_ban WHERE ma_dot=?",id);

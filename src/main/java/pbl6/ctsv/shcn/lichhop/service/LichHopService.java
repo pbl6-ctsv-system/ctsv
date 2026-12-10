@@ -48,7 +48,7 @@ public final class LichHopService {
         return new MeetingPage(Long.toString(roundId),root.getTrangThai(),root.getTietUuTienDau(),root.getTietUuTienCuoi(),stats.progress(),actor.permissions().schedule()&&editable(root)&&stats.soLopDangXepLich()==0&&stats.tongSoLop()>0,stats,
             page.rows().stream().map(r->r.dto(root.getTietUuTienDau(),root.getTietUuTienCuoi())).toList(),query.page(),query.size(),page.total());
     }
-    private static boolean editable(DotSinhHoat root){return Set.of("NHAP","BI_TRA_LAI").contains(root.getTrangThai())&&root.getNgayPhatHanh()==null&&root.getNgayHuy()==null;}
+    private static boolean editable(DotSinhHoat root){return Set.of("NHAP","BI_TRA_LAI").contains(root.getTrangThai())&&root.getNgayPhatHanh()==null;}
     private void writable(DotSinhHoat root){
         if(!editable(root))throw new LichHopFailure(409,"STATE_CONFLICT");
         if(repo.statistics(root.getId(),root.getTietUuTienDau(),root.getTietUuTienCuoi()).soLopDangXepLich()>0)throw new LichHopFailure(409,"SHCN_DANG_XEP_LICH");

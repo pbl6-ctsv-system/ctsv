@@ -77,7 +77,7 @@ public final class JdbcLocalRoomAllocationAdapter implements RoomAllocationPort 
                    CONVERT(int,l.tiet_dau) first_period,CONVERT(int,l.tiet_cuoi) last_period,l.id meeting_id
             FROM shcn.shcn_lich_hop_lop l JOIN shcn.shcn_dot_sinh_hoat d ON d.id=l.ma_dot
             WHERE l.trang_thai_xep_lich='DA_XEP_LICH' AND l.hinh_thuc='OFFLINE'
-              AND l.ma_phong IS NOT NULL AND d.trang_thai<>'DA_HUY' AND l.ngay_hop BETWEEN ? AND ?
+              AND l.ma_phong IS NOT NULL AND l.ngay_hop BETWEEN ? AND ?
             """, (row, index) -> {
                 var periods = JdbcSchedulingSupport.periods(row, properties.getMaxPeriodsPerDay());
                 return periods == null ? null : new RoomBusyInterval(row.getString("room_code"), row.getObject("slot_date", LocalDate.class), periods, row.getLong("meeting_id"));

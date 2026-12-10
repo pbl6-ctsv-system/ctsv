@@ -5,7 +5,7 @@ const semester={ma:'2610',coDotDangMo:false};
 test('create guard combines selected semester flag and matching editable rows',()=>{
  assert(!isRoundCreationBlocked(semester,[{maHocKy:'2510',trangThai:'NHAP'}]));
  assert(isRoundCreationBlocked({...semester,coDotDangMo:true},[]));
- for(const trangThai of ['NHAP','BI_TRA_LAI'])assert(isRoundCreationBlocked(semester,[{maHocKy:'2610',trangThai}]));
+ for(const trangThai of ['NHAP','BI_TRA_LAI','CHO_PHO_PHONG_DUYET_KY'])assert(isRoundCreationBlocked(semester,[{maHocKy:'2610',trangThai}]));
  assert(!isRoundCreationBlocked(semester,[{maHocKy:'2610',trangThai:'DA_PHAT_HANH'}]));
  assert(isRoundCreationBlocked(null,[{maHocKy:'2510',trangThai:'BI_TRA_LAI'}]));
  assert(!isRoundCreationBlocked(null,[]));
