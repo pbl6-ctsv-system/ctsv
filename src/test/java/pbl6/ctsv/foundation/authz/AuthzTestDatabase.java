@@ -1,25 +1,24 @@
 package pbl6.ctsv.foundation.authz;
 
-import java.util.Map;
+import com.microsoft.sqlserver.jdbc.SQLServerDriver;
+import com.microsoft.sqlserver.jdbc.SQLServerException;
+import java.sql.SQLException;
 import java.util.Properties;
 import javax.sql.DataSource;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.flywaydb.core.Flyway;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SimpleDriverDataSource;
 
-/** Task-owned AUTHZ test databases only. Upgrade milestones are explicit and never fall back to DEV. */
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Guarded access to the dedicated AUTHZ SQL Server test database; never falls back to DEV. */
 public final class AuthzTestDatabase {
     public static final String FRESH = "ctsv_authz_fresh_test";
-    public static final String UPGRADE = "ctsv_authz_upgrade_test";
-    public static final int MIN_UPGRADE_VERSION = 59;
-    public static final int LATEST_VERSION = 69;
-
-    private static final Map<String, String> MARKERS = Map.of(
-            FRESH, "ctsv-authz-fresh-test",
-            UPGRADE, "ctsv-authz-upgrade-test");
+    private static final String FRESH_MARKER = "ctsv-authz-fresh-test";
 
     public static DataSource source(String databaseName) throws Exception {
-        if (!Boolean.getBoolean("authz.test.enabled") || !MARKERS.containsKey(databaseName)) {
+        if (!Boolean.getBoolean("authz.test.enabled") || !FRESH.equals(databaseName)) {
             throw new IllegalStateException("Explicit AUTHZ opt-in and allowlisted database required");
         }
         String port = System.getenv("P00_SQL_PORT");
@@ -33,9 +32,9 @@ public final class AuthzTestDatabase {
         options.setProperty("trustServerCertificate", "true");
 
         var dataSource = new SimpleDriverDataSource(
-                new com.microsoft.sqlserver.jdbc.SQLServerDriver(),
+                new SQLServerDriver(),
                 "jdbc:sqlserver://localhost:" + port + ";databaseName=" + databaseName
-                        + ";connectRetryCount=0;loginTimeout=5;socketTimeout=30000",
+                        + ";connectRetryCount=0;loginTimeout=15;socketTimeout=30000",
                 options);
 
         verifyTargetIdentity(dataSource, databaseName);
@@ -43,23 +42,27 @@ public final class AuthzTestDatabase {
     }
 
     public static DataSource migrateFresh() throws Exception {
-        return migrate(FRESH, Integer.toString(LATEST_VERSION));
+        var dataSource = source(FRESH);
+        var flyway = Flyway.configure()
+                .dataSource(dataSource)
+                .cleanDisabled(true)
+                .baselineOnMigrate(false)
+                .load();
+        flyway.migrate();
+        flyway.validate();
+        return dataSource;
     }
 
-    public static DataSource migrateUpgrade(String targetVersion) throws Exception {
-        int milestone = parseAuthorizedMilestone(targetVersion);
-        return migrate(UPGRADE, Integer.toString(milestone));
-    }
-
-    private static int parseAuthorizedMilestone(String targetVersion) {
-        if (targetVersion != null && targetVersion.matches("[0-9]{1,4}")) {
-            int version = Integer.parseInt(targetVersion);
-            if (version >= MIN_UPGRADE_VERSION && version <= LATEST_VERSION) {
-                return version;
-            }
-        }
-        throw new IllegalArgumentException(
-                "AUTHZ upgrade milestone must be " + MIN_UPGRADE_VERSION + " through " + LATEST_VERSION);
+    static void assertSqlError(ThrowingCallable action, int expectedErrorCode) {
+        assertThatThrownBy(action)
+                .hasRootCauseInstanceOf(SQLServerException.class)
+                .satisfies(failure -> {
+                    Throwable root = failure;
+                    while (root.getCause() != null) {
+                        root = root.getCause();
+                    }
+                    assertThat(((SQLException) root).getErrorCode()).isEqualTo(expectedErrorCode);
+                });
     }
 
     private static void verifyTargetIdentity(DataSource dataSource, String expectedName) throws Exception {
@@ -86,36 +89,11 @@ public final class AuthzTestDatabase {
                     && rows.getInt(4) == 1
                     && rows.getInt(5) == 160
                     && "Vietnamese_100_CI_AS_SC".equals(rows.getString(6))
-                    && MARKERS.get(expectedName).equals(rows.getString(7));
+                    && FRESH_MARKER.equals(rows.getString(7));
             if (!matches) {
                 throw new IllegalStateException("AUTHZ SQL target/owner/db_owner/marker mismatch");
             }
         }
-    }
-
-    private static DataSource migrate(String databaseName, String targetVersion) throws Exception {
-        var dataSource = source(databaseName);
-        var jdbc = new JdbcTemplate(dataSource);
-        int appliedVersion = jdbc.queryForObject("""
-                IF OBJECT_ID('dbo.flyway_schema_history') IS NULL SELECT 0;
-                ELSE SELECT COALESCE(MAX(CONVERT(int, version)), 0)
-                     FROM dbo.flyway_schema_history
-                     WHERE success = 1;
-                """, Integer.class);
-        if (appliedVersion > Integer.parseInt(targetVersion)) {
-            throw new IllegalStateException(
-                    "Never target a milestone below the applied AUTHZ database version " + appliedVersion);
-        }
-
-        var flyway = Flyway.configure()
-                .dataSource(dataSource)
-                .target(targetVersion)
-                .cleanDisabled(true)
-                .baselineOnMigrate(false)
-                .load();
-        flyway.migrate();
-        flyway.validate();
-        return dataSource;
     }
 
     private AuthzTestDatabase() {}
