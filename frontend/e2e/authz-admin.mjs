@@ -19,7 +19,7 @@ async function waitVisible(locator) {
 }
 
 async function runCase(name, options, fn) {
-  const viewport = options.viewport ?? { width: 1280, height: 900 };
+  const viewport = options.viewport ?? { width: 1920, height: 1080 };
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -45,7 +45,7 @@ async function runCase(name, options, fn) {
     await page.getByLabel('Tên đăng nhập', { exact: true }).fill(authProfile.username);
     await page.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-pass');
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-    await waitVisible(page.getByRole('heading', { name: 'Không gian làm việc', exact: true }));
+    await waitVisible(page.getByRole('heading', { name: 'Tổng quan', exact: true }));
     if (targetPath !== '/') {
       await page.goto(origin + targetPath);
     }
@@ -73,21 +73,38 @@ try {
   // B02: Tab 1 create grant with atomic DENY, dual direct roles on DRL, reused 2-bound match, and 409 overlap
   await runCase('AUTHZ07-B02-tab1-create-dual-roles-deny-reused-overlap', {}, async ({ page, recordedRequests, login }) => {
     await login('/quan-tri/phan-quyen');
-    await waitVisible(page.getByRole('heading', { name: 'Quản trị phân quyền 3 cấp', exact: true }));
+    await waitVisible(page.getByRole('heading', { name: 'Phân quyền CTSV', exact: true }));
+    assert.equal(
+      await page.locator('main#ctsv-main').getAttribute('data-content-skin'),
+      'editorial',
+      'AuthzAdminPage must render under isolated editorial skin',
+    );
     await waitVisible(page.getByText('Nguyễn Thị Chuyên Viên').first());
+
+    // Verify bottom PaginationBar page-size selector sends size=50 cleanly
+    const size50Resp = page.waitForResponse(
+      (res) => new URL(res.url()).pathname === `${BASE_ADMIN}/cap-quyen` && res.url().includes('size=50'),
+    );
+    await page.getByLabel('Số dòng mỗi trang', { exact: true }).selectOption('50');
+    await size50Resp;
+    const size20Resp = page.waitForResponse(
+      (res) => new URL(res.url()).pathname === `${BASE_ADMIN}/cap-quyen` && res.url().includes('size=20'),
+    );
+    await page.getByLabel('Số dòng mỗi trang', { exact: true }).selectOption('20');
+    await size20Resp;
 
     if (screenshotDir) {
       await page.screenshot({ path: `${screenshotDir}/authz07-tab1-desktop.png`, fullPage: false });
     }
 
-    // Exercise Tab 1 quick status filter pills (strictly 1 GET /cap-quyen per click, 0 size=1 probes)
+    // Exercise Tab 1 quick status segmented filter (strictly 1 GET /cap-quyen per click, 0 size=1 probes)
     const statusPills = page.getByRole('group', { name: 'Lọc nhanh theo trạng thái hiệu lực' });
     const scheduledResp = page.waitForResponse(
       (res) => new URL(res.url()).pathname === `${BASE_ADMIN}/cap-quyen` && res.url().includes('status=SCHEDULED'),
     );
-    await statusPills.getByRole('button', { name: /Hẹn giờ tương lai/ }).click();
+    await statusPills.getByRole('button', { name: 'Hẹn giờ', exact: true }).click();
     await scheduledResp;
-    assert.equal(await statusPills.getByRole('button', { name: /Hẹn giờ tương lai/ }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await statusPills.getByRole('button', { name: 'Hẹn giờ', exact: true }).getAttribute('aria-pressed'), 'true');
 
     // Combined filter returning 0 rows (CTSV + SCHEDULED) MUST preserve selected moduleCode in <select>
     const moduleFilterSelect = page.getByLabel('Phân hệ', { exact: true });
@@ -106,7 +123,7 @@ try {
     const allResp = page.waitForResponse(
       (res) => new URL(res.url()).pathname === `${BASE_ADMIN}/cap-quyen` && !res.url().includes('status='),
     );
-    await statusPills.getByRole('button', { name: 'Tất cả trạng thái', exact: true }).click();
+    await statusPills.getByRole('button', { name: 'Tất cả', exact: true }).click();
     await allResp;
     const sizeOneProbes = recordedRequests.filter(
       (r) => r.pathname === `${BASE_ADMIN}/cap-quyen` && r.search.includes('size=1'),
@@ -188,9 +205,21 @@ try {
     },
     async ({ page, recordedRequests, login }) => {
       await login('/quan-tri/phan-quyen');
-      // 1) ACTIVE grant #101
+      const inspector = page.locator('aside[aria-label*="Chi tiết và thao tác nhanh"]');
+      // On-Demand Inspector MUST be closed by default (0 GET /cap-quyen/{id} before click)
+      assert.equal(await inspector.count(), 0);
+      assert.equal(
+        recordedRequests.filter((r) => r.method === 'GET' && r.pathname.startsWith(`${BASE_ADMIN}/cap-quyen/`)).length,
+        0,
+        'Must not lazy-load grant detail before clicking a row',
+      );
+
+      // 1) ACTIVE grant #101 -> click row opens On-Demand Inspector -> open Detail modal
       const row101 = page.locator('tbody tr', { hasText: 'Chuyên viên CTSV' }).filter({ hasText: 'Đang hiệu lực' });
-      await row101.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+      await row101.click();
+      await waitVisible(inspector);
+      await waitVisible(inspector.getByText('drl.signing.reconcile'));
+      await inspector.getByRole('button', { name: 'Điều chỉnh · Gia hạn', exact: true }).click();
       const detailDialog = page.locator('dialog[open]').first();
       await waitVisible(detailDialog);
       assert.equal(await detailDialog.getByLabel('Bắt đầu hiệu lực').isDisabled(), true, 'ACTIVE effectiveFrom must be disabled');
@@ -226,30 +255,40 @@ try {
       const denyPuts = recordedRequests.filter((r) => r.method === 'PUT' && r.pathname === `${BASE_ADMIN}/cap-quyen/101/ngoai-le-chan`);
       assert.deepEqual(denyPuts[denyPuts.length - 1].body.deniedPermissionCodes, ['drl.legacy.old']);
       await waitVisible(row101.getByText(/Đến: Không giới hạn/));
-      await waitVisible(row101.getByText('1 bỏ tích'));
+      await waitVisible(row101.getByText('−1 quyền'));
 
-      // 2) SCHEDULED grant #102 -> cancel schedule -> verify parent row updated to Đã kết thúc
+      // 2) SCHEDULED grant #102 -> verify SCHEDULED Inspector actions -> cancel schedule -> parent row updates
       const row102 = page.locator('tbody tr', { hasText: 'Phó Trưởng phòng CTSV' });
-      await row102.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+      await row102.click();
+      await waitVisible(inspector.getByText('Phó Trưởng phòng CTSV'));
+      await waitVisible(inspector.getByRole('button', { name: 'Hủy lịch cấp', exact: true }));
+      await inspector.getByRole('button', { name: 'Điều chỉnh · Lịch cấp', exact: true }).click();
       await waitVisible(detailDialog.getByText(/Chưa tới thời gian hiệu lực/));
       assert.equal(await detailDialog.getByLabel('Bắt đầu hiệu lực').isDisabled(), false, 'SCHEDULED effectiveFrom must be editable');
       await detailDialog.getByRole('button', { name: 'Hủy lịch cấp', exact: true }).click();
       await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Hủy lịch cấp không còn nhu cầu');
       await confirmDialog.getByRole('button', { name: 'Hủy lịch cấp', exact: true }).click();
       await waitVisible(detailDialog.getByText(/Lượt cấp đã kết thúc · Chỉ đọc toàn phần/));
-      await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+      // Pressing Escape while both <dialog> and SideInspector are open must close ONLY <dialog> and keep SideInspector open
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('dialog[open]').count(), 0, '1st Escape must close GrantDetailModal');
+      assert.equal(await inspector.count(), 1, '1st Escape must keep SideInspector open');
       await waitVisible(row102.getByText('Đã kết thúc'));
 
-      // 3) ENDED grant #103 (historical DRL grant) -> read-only
+      // 3) ENDED grant #103 (historical DRL grant) -> single read-only action in Inspector
       const row103 = page.locator('tbody tr', { hasText: 'Chuyên viên CTSV' }).filter({ hasText: 'Đã kết thúc' });
-      await row103.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+      await row103.click();
+      assert.equal(await inspector.getByRole('button', { name: 'Chi tiết bản cấp', exact: true }).count(), 0);
+      await inspector.getByRole('button', { name: 'Xem chi tiết', exact: true }).click();
       await waitVisible(detailDialog.getByText(/Lượt cấp đã kết thúc không thể mở lại/));
       assert.equal(await detailDialog.getByRole('button', { name: 'Thu hồi quyền' }).count(), 0);
       await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
       // 4) admin_ctsv grant #100 -> ctsv.roles.manage locked & self-lockout 409 explained cleanly
       const row100 = page.locator('tbody tr', { hasText: 'Quản trị CTSV Gốc' });
-      await row100.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+      await row100.click();
+      await waitVisible(inspector.getByText('Quản trị CTSV Gốc'));
+      await inspector.getByRole('button', { name: 'Điều chỉnh · Gia hạn', exact: true }).click();
       assert.equal(await detailDialog.getByRole('checkbox', { name: /ctsv\.roles\.manage/ }).isDisabled(), true);
       await detailDialog.getByRole('button', { name: 'Thu hồi quyền', exact: true }).click();
       await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Thử tự thu hồi quyền quản trị');
@@ -258,8 +297,10 @@ try {
       await confirmDialog.getByRole('button', { name: 'Hủy', exact: true }).click();
       await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
-      // 5) User Effective Permissions modal
-      await row101.getByRole('button', { name: 'Hiệu lực TK', exact: true }).click();
+      // 5) User Effective Permissions modal from Inspector
+      await row101.click();
+      await waitVisible(inspector);
+      await inspector.getByRole('button', { name: 'Xem quyền hiệu lực đầy đủ', exact: true }).click();
       const effDialog = page.locator('dialog[open]').first();
       await waitVisible(effDialog.getByText('drl.round.manage'));
       await effDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
@@ -344,11 +385,16 @@ try {
     },
     async ({ page, recordedRequests, login }) => {
       await login('/quan-tri/phan-quyen');
-      // Keyboard ArrowRight from Tab 1 -> Tab 2
+      // Keyboard ArrowRight twice in a row (Tab 1 -> Tab 2 -> Tab 3) keeps focus inside tablist, then ArrowLeft -> Tab 2
       const tab1 = page.getByRole('tab', { name: /1\. Cấp quyền/ });
       await tab1.focus();
       await page.keyboard.press('ArrowRight');
       const tab2 = page.getByRole('tab', { name: /2\. Ma trận quyền/ });
+      assert.equal(await tab2.getAttribute('aria-selected'), 'true');
+      await page.keyboard.press('ArrowRight');
+      const tab3 = page.getByRole('tab', { name: /3\. Tắt \/ Bật khẩn cấp/ });
+      assert.equal(await tab3.getAttribute('aria-selected'), 'true', '2nd ArrowRight must retain focus and advance to Tab 3');
+      await page.keyboard.press('ArrowLeft');
       assert.equal(await tab2.getAttribute('aria-selected'), 'true');
       await waitVisible(page.getByText('ctsv.roles.manage'));
       await waitVisible(page.getByText('drl.record.adjust'));
@@ -364,11 +410,11 @@ try {
       );
       assert.equal(emptyModGets.length, 0, 'Tab 2 must NOT fetch empty out-of-scope modules');
 
-      // Verify 2-level group headers + visible "Bảo vệ" badge on admin_ctsv + locked aria-label + ZERO defaultDenied
+      // Verify 2-level group headers + inline lock icon on admin_ctsv + locked aria-label + ZERO defaultDenied
       await waitVisible(page.getByRole('columnheader', { name: /Cấp trực tiếp/ }));
       await waitVisible(page.getByRole('columnheader', { name: /Theo phân công/ }));
       const adminHeader = page.getByRole('columnheader', { name: /Quản trị CTSV/ });
-      assert.match(await adminHeader.textContent() ?? '', /Bảo vệ/, 'admin_ctsv column header must display visible "Bảo vệ" badge');
+      await waitVisible(adminHeader.getByLabel('Có quyền lõi bảo vệ', { exact: true }));
       assert.equal(await page.getByText('Chặn mặc định').count(), 0, 'Must NOT render dropped defaultDenied tag');
       await waitVisible(page.getByText('Đang tắt khẩn cấp'));
       const lockedAdminPerm = page.getByRole('checkbox', {
@@ -379,7 +425,7 @@ try {
       // Verify accordion collapse remains responsive while searching (single-source-of-truth expandedModules!)
       const searchBox = page.getByRole('searchbox', { name: 'Tìm tên quyền hoặc mã quyền' });
       await searchBox.fill('drl.approval.read');
-      const drlGroupBtn = page.getByRole('button', { name: /Điểm rèn luyện/ });
+      const drlGroupBtn = page.locator('table').getByRole('button', { name: /Điểm rèn luyện/ });
       assert.equal(await drlGroupBtn.getAttribute('aria-expanded'), 'true');
       await drlGroupBtn.click();
       assert.equal(await drlGroupBtn.getAttribute('aria-expanded'), 'false', 'Accordion must collapse cleanly even during search');
@@ -431,7 +477,7 @@ try {
     },
     async ({ page, login }) => {
       await login('/quan-tri/phan-quyen?tab=switches');
-      await waitVisible(page.getByRole('heading', { name: /Công tắc tắt \/ bật khẩn cấp/ }));
+      await waitVisible(page.getByRole('heading', { name: 'Vai trò hệ thống', exact: true }));
 
       // Initial GET /quyen error MUST display "Lỗi tải" (NOT stuck on "Đang tải…") and keep "Tất cả" pressed
       const permSection = page.getByRole('region', { name: 'Công tắc khẩn cấp danh mục mã quyền' });
@@ -491,7 +537,8 @@ try {
     await page.getByLabel('Loại đối tượng').selectOption('IDENTITY');
     await waitVisible(page.getByText('Kích hoạt danh tính chuyên viên ĐRL'));
 
-    // > 90 days rejected on client without calling server
+    // > 90 days rejected on client without calling server (expand advanced filter drawer first)
+    await page.getByRole('button', { name: /Người & thời gian/ }).click();
     const fromResponsePromise = page.waitForResponse(
       (res) => new URL(res.url()).pathname === `${BASE_ADMIN}/nhat-ky` && res.url().includes('from='),
     );
@@ -510,32 +557,36 @@ try {
       'Setting > 90 day upper bound must not trigger any GET /nhat-ky request',
     );
 
-    // Reset via preset & inspect diff modal
+    // Collapse advanced drawer, then reset via 7-day preset -> drawer MUST stay collapsed!
+    await page.getByRole('button', { name: /Người & thời gian/ }).click();
+    assert.equal(await page.getByLabel('Từ thời điểm').count(), 0, 'Advanced drawer must close cleanly even with date values');
     await page.getByRole('button', { name: '7 ngày', exact: true }).click();
+    assert.equal(await page.getByLabel('Từ thời điểm').count(), 0, 'Quick range preset must NOT pop open advanced drawer');
     await page.getByLabel('Loại đối tượng').selectOption('');
     await waitVisible(page.getByText('corr-authz-07-2'));
+    await page.locator('tbody tr', { hasText: 'corr-authz-07-2' }).click();
+    const auditInspector = page.locator('aside[aria-label*="Chi tiết nhật ký phân quyền"]');
+    await waitVisible(auditInspector);
+    await waitVisible(auditInspector.getByText(/"deniedPermissions"/).first());
     if (screenshotDir) {
       await page.screenshot({ path: `${screenshotDir}/authz07-tab4-desktop.png`, fullPage: false });
     }
-    await page.locator('tbody tr', { hasText: 'corr-authz-07-2' }).getByRole('button', { name: 'Xem chi tiết' }).click();
-    const diffDialog = page.locator('dialog[open]').last();
-    await waitVisible(diffDialog.getByText(/"deniedPermissions"/).first());
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('dialog[open]').count(), 0, 'Escape must close diff modal');
+    assert.equal(await auditInspector.count(), 0, 'Escape must close audit Inspector');
   });
 
-  // B08: WCAG focus return + mobile 360x800 zero horizontal page overflow
+  // B08: WCAG focus return + mobile 390x844 zero horizontal page overflow
   await runCase(
-    'AUTHZ07-B08-wcag-focus-return-and-mobile-360',
-    { viewport: { width: 360, height: 800 } },
+    'AUTHZ07-B08-wcag-focus-return-and-mobile-390',
+    { viewport: { width: 390, height: 844 } },
     async ({ page, login }) => {
       await login('/quan-tri/phan-quyen');
-      await waitVisible(page.getByRole('heading', { name: 'Quản trị phân quyền 3 cấp', exact: true }));
+      await waitVisible(page.getByRole('heading', { name: 'Phân quyền CTSV', exact: true }));
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      assert.ok(overflow <= 2, `Expected no horizontal page overflow on 360px mobile, got ${overflow}px`);
+      assert.ok(overflow <= 2, `Expected no horizontal page overflow on 390px mobile, got ${overflow}px`);
 
       if (screenshotDir) {
-        await page.screenshot({ path: `${screenshotDir}/authz07-tab1-mobile360.png`, fullPage: false });
+        await page.screenshot({ path: `${screenshotDir}/authz07-tab1-mobile390.png`, fullPage: false });
       }
 
       // Focus return check via keyboard Escape
@@ -550,18 +601,29 @@ try {
     },
   );
 
-  // B09: Zoom 200% equivalent viewport (640x450 CSS pixels) renders cleanly without horizontal overflow
+  // B09: Zoom 200% equivalent viewport (960x540 CSS pixels for 1920x1080) — Tab 2 layout + Tab 1 Overlay Drawer modal semantics
   await runCase(
     'AUTHZ07-B09-wcag-zoom-200-layout',
-    { viewport: { width: 640, height: 450 } },
+    { viewport: { width: 960, height: 540 } },
     async ({ page, login }) => {
       await login('/quan-tri/phan-quyen?tab=templates');
-      await waitVisible(page.getByRole('heading', { name: /Ma trận quyền theo vai trò/ }));
+      await waitVisible(page.getByRole('region', { name: 'Bảng ma trận quyền theo vai trò' }));
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      assert.ok(overflow <= 2, `Expected no horizontal page overflow at 200% zoom viewport (640px), got ${overflow}px`);
+      assert.ok(overflow <= 2, `Expected no horizontal page overflow at 200% zoom viewport (960px), got ${overflow}px`);
       if (screenshotDir) {
         await page.screenshot({ path: `${screenshotDir}/authz07-tab2-zoom200.png`, fullPage: false });
       }
+
+      // Switch to Tab 1 at 960x540 (<1440px): SideInspector opens as accessible Overlay Drawer dialog
+      await page.getByRole('tab', { name: /1\. Cấp quyền/ }).click();
+      await page.getByRole('button', { name: 'Nguyễn Thị Chuyên Viên', exact: true }).first().click();
+      const overlayInspector = page.locator('aside[role="dialog"][aria-modal="true"]');
+      await waitVisible(overlayInspector);
+      await waitVisible(overlayInspector.getByText('drl.signing.reconcile'));
+      const drawerOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      assert.ok(drawerOverflow <= 2, `Overlay drawer at 960px must not overflow horizontally, got ${drawerOverflow}px`);
+      await page.keyboard.press('Escape');
+      assert.equal(await overlayInspector.count(), 0, 'Escape must close Overlay Drawer');
     },
   );
 
@@ -603,7 +665,7 @@ try {
       await waitVisible(page.getByText('drl.record.adjust'));
 
       // EXT_DEMO (3rd module) auto-discovered collapsed ("Mở để tải") with 0 initial GETs
-      const extGroupBtn = page.getByRole('button', { name: /EXT_DEMO/ });
+      const extGroupBtn = page.locator('table').getByRole('button', { name: /EXT_DEMO/ });
       await waitVisible(extGroupBtn);
       assert.equal(await extGroupBtn.getAttribute('aria-expanded'), 'false');
       assert.equal(

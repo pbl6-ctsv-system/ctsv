@@ -1,7 +1,12 @@
-import type { KeyboardEvent, MouseEvent } from 'react';
-import { Button } from '../../../shared/ui/Button';
-import { Icon } from '../../../shared/ui/Icon';
-import pageStyles from '../../../shared/ui/WorkspacePage.module.css';
+import { useId, type MouseEvent } from 'react';
+import {
+  EditorialTabs,
+  NoticeBanner,
+  SplitWorkspace,
+  StatusTag,
+  kitStyles,
+  type EditorialTabItem,
+} from '../../../shared/ui/kit';
 import type { DynamicScope, SubsystemAreaPageProps } from '../../../shared/authz/authzTypes';
 import styles from './DrlAreaPage.module.css';
 
@@ -14,27 +19,11 @@ const ROLE_LABELS: Record<string, string> = {
   khoa: 'Đại diện Khoa',
 };
 
-const SCOPE_META: Record<DynamicScope | 'QUAN_LY', { eyebrow: string; title: string; summary: string }> = {
-  CA_NHAN: {
-    eyebrow: 'KHU VỰC CÁ NHÂN · ĐIỂM RÈN LUYỆN',
-    title: 'Điểm rèn luyện của tôi',
-    summary: 'Tự đánh giá phiếu điểm rèn luyện trong đợt đang mở và tra cứu kết quả các học kỳ đã hoàn tất.',
-  },
-  LOP: {
-    eyebrow: 'KHU VỰC LỚP · ĐIỂM RÈN LUYỆN',
-    title: 'Quản lý Điểm rèn luyện cấp Lớp',
-    summary: 'Chấm điểm lớp, lập hồ sơ họp lớp và xác nhận theo phân công lớp–đợt hiện hành.',
-  },
-  DON_VI: {
-    eyebrow: 'KHU VỰC ĐƠN VỊ · ĐIỂM RÈN LUYỆN',
-    title: 'Quản lý Điểm rèn luyện cấp Khoa',
-    summary: 'Rà soát, ký số biên bản cấp Khoa và bàn giao kết quả điểm rèn luyện về Phòng CTSV.',
-  },
-  QUAN_LY: {
-    eyebrow: 'KHU VỰC QUẢN LÝ · ĐIỂM RÈN LUYỆN',
-    title: 'Quản lý Điểm rèn luyện toàn trường',
-    summary: 'Tổ chức đợt, quản lý biểu mẫu tiêu chí, rà soát công bố và đối soát ký số theo quyền được cấp.',
-  },
+const SCOPE_TITLES: Record<DynamicScope | 'QUAN_LY', string> = {
+  CA_NHAN: 'Điểm rèn luyện của tôi',
+  LOP: 'Quản lý Điểm rèn luyện cấp Lớp',
+  DON_VI: 'Quản lý Điểm rèn luyện cấp Khoa',
+  QUAN_LY: 'Quản lý Điểm rèn luyện toàn trường',
 };
 
 function readLifecycleFromUrl(currentUrl: string, historyOnly: boolean): 'ACTIVE' | 'HISTORY' {
@@ -61,7 +50,8 @@ export function DrlAreaPage({
   onNavigate,
   onRetryDegraded,
 }: DrlAreaPageProps) {
-  const meta = SCOPE_META[scope];
+  const baseId = useId();
+  const scopeTitle = SCOPE_TITLES[scope];
   const historyOnly = area?.mode === 'HISTORY_ONLY';
   const lifecycle = readLifecycleFromUrl(currentUrl, historyOnly);
   const basePathname = currentUrl.split('?')[0];
@@ -71,7 +61,14 @@ export function DrlAreaPage({
   }
 
   function handleNav(event: MouseEvent<HTMLAnchorElement>, href: string) {
-    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
       return;
     }
     event.preventDefault();
@@ -84,155 +81,110 @@ export function DrlAreaPage({
     sub.requiredPermissions.some((code) => permSet.has(code)),
   );
 
-  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    if (historyOnly) {
-      return;
-    }
-    let next: 'ACTIVE' | 'HISTORY' | null = null;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      next = lifecycle === 'ACTIVE' ? 'HISTORY' : 'ACTIVE';
-    } else if (event.key === 'Home') {
-      next = 'ACTIVE';
-    } else if (event.key === 'End') {
-      next = 'HISTORY';
-    }
-    if (next) {
-      event.preventDefault();
-      switchLifecycle(next);
-      document.getElementById(next === 'ACTIVE' ? 'drl-tab-active' : 'drl-tab-history')?.focus();
-    }
-  }
+  const lifecycleTabs: EditorialTabItem<'ACTIVE' | 'HISTORY'>[] = historyOnly
+    ? [{ id: 'HISTORY', label: 'Lịch sử' }]
+    : [
+        { id: 'ACTIVE', label: 'Đang mở' },
+        { id: 'HISTORY', label: 'Lịch sử' },
+      ];
 
-  const headingEyebrow = degraded ? 'PHÂN HỆ ĐIỂM RÈN LUYỆN' : meta.eyebrow;
-  const headingTitle = degraded ? 'Điểm rèn luyện' : activeSubMenu ? activeSubMenu.label : meta.title;
-  const headingSummary = degraded
-    ? 'Hệ thống chưa đọc được thông tin phân công Điểm rèn luyện trong đợt này.'
-    : activeSubMenu
-      ? activeSubMenu.description
-      : meta.summary;
+  const headingTitle = degraded ? 'Điểm rèn luyện' : activeSubMenu ? activeSubMenu.label : scopeTitle;
 
   return (
-    <div className={pageStyles.page}>
-      <header className={pageStyles.heading}>
-        <div>
-          <p className={pageStyles.eyebrow}>{headingEyebrow}</p>
-          <h1>{headingTitle}</h1>
-          <p className={pageStyles.summary}>{headingSummary}</p>
-        </div>
+    <SplitWorkspace wide>
+      <header className={styles.pageHeader}>
+        <h1 className={styles.pageTitle}>{headingTitle}</h1>
         {degraded ? (
-          <span className={`${pageStyles.badge} ${pageStyles.badgeDanger}`}>Gián đoạn</span>
+          <StatusTag tone="err" label="Gián đoạn" />
         ) : historyOnly ? (
-          <span className={`${pageStyles.badge} ${pageStyles.badgeHistory}`}>Chỉ xem lịch sử</span>
+          <StatusTag tone="warn" label="Chỉ xem lịch sử" />
         ) : (
-          <span className={`${pageStyles.badge} ${pageStyles.badgeSuccess}`}>
-            {scope === 'QUAN_LY' ? 'Quyền quản lý' : 'Đang mở'}
-          </span>
+          <StatusTag tone="ok" label={scope === 'QUAN_LY' ? 'Quyền quản lý' : 'Đang mở'} />
         )}
       </header>
 
       {degraded && (
-        <div className={styles.warningBanner} role="alert">
-          <div>
-            <strong>Phân hệ Điểm rèn luyện tạm thời gián đoạn</strong>
-            <p>
-              Không thể tải thông tin phân công theo đợt vào lúc này. Vui lòng thử lại; các khu vực và chức năng khác vẫn hoạt động bình thường.
-            </p>
-          </div>
-          <Button variant="secondary" onClick={onRetryDegraded}>
-            Thử lại
-          </Button>
-        </div>
+        <NoticeBanner
+          tone="warn"
+          title="Phân hệ Điểm rèn luyện tạm thời gián đoạn"
+          action={
+            <button
+              type="button"
+              className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
+              onClick={onRetryDegraded}
+            >
+              Thử lại
+            </button>
+          }
+        >
+          <span>
+            Không thể tải thông tin phân công theo đợt vào lúc này. Vui lòng thử lại; các khu vực và
+            chức năng khác vẫn hoạt động bình thường.
+          </span>
+        </NoticeBanner>
       )}
 
       {area && area.roleAccess.length > 0 && (
         <div className={styles.roleBadges} aria-label="Vai trò trong khu vực">
           {area.roleAccess.map((role) => (
-            <span
+            <StatusTag
               key={role.roleCode}
-              className={`${pageStyles.badge} ${role.mode === 'HISTORY_ONLY' ? pageStyles.badgeHistory : pageStyles.badgeNeutral}`}
-            >
-              {ROLE_LABELS[role.roleCode] ?? role.roleCode} ·{' '}
-              {role.mode === 'HISTORY_ONLY' ? 'Chỉ xem lịch sử' : 'Đang mở'}
-            </span>
+              tone={role.mode === 'HISTORY_ONLY' ? 'warn' : 'info'}
+              label={`${ROLE_LABELS[role.roleCode] ?? role.roleCode} · ${
+                role.mode === 'HISTORY_ONLY' ? 'Chỉ xem lịch sử' : 'Đang mở'
+              }`}
+            />
           ))}
         </div>
       )}
 
       {historyOnly && (
-        <div className={styles.historyBanner} role="status">
-          <Icon name="clock" size={18} />
-          <div>
-            <strong>Chế độ lịch sử · Chỉ đọc</strong>
-            <p>
-              Hiện không có đợt đang mở cho phân công này. Bạn chỉ có thể tra cứu kết quả các đợt đã hoàn tất; mọi thao tác ghi và ký số đều bị tắt.
-            </p>
-          </div>
-        </div>
+        <NoticeBanner tone="warn" title="Chế độ lịch sử · Chỉ đọc">
+          <span>
+            Hiện không có đợt đang mở cho phân công này. Bạn chỉ có thể tra cứu kết quả các đợt đã
+            hoàn tất; mọi thao tác ghi và ký số đều bị tắt.
+          </span>
+        </NoticeBanner>
       )}
 
       {area && !degraded && (
-        <div className={styles.tabs} role="tablist" aria-label="Vòng đời đợt Điểm rèn luyện">
-          {!historyOnly && (
-            <button
-              id="drl-tab-active"
-              type="button"
-              role="tab"
-              aria-selected={lifecycle === 'ACTIVE'}
-              aria-controls="drl-lifecycle-panel"
-              tabIndex={lifecycle === 'ACTIVE' ? 0 : -1}
-              className={`${styles.tab}${lifecycle === 'ACTIVE' ? ` ${styles.tabActive}` : ''}`}
-              onClick={() => switchLifecycle('ACTIVE')}
-              onKeyDown={handleTabKeyDown}
-            >
-              Đang mở
-            </button>
-          )}
-          <button
-            id="drl-tab-history"
-            type="button"
-            role="tab"
-            aria-selected={lifecycle === 'HISTORY'}
-            aria-controls="drl-lifecycle-panel"
-            tabIndex={lifecycle === 'HISTORY' ? 0 : -1}
-            className={`${styles.tab}${lifecycle === 'HISTORY' ? ` ${styles.tabActive}` : ''}`}
-            onClick={() => switchLifecycle('HISTORY')}
-            onKeyDown={handleTabKeyDown}
-          >
-            Lịch sử
-          </button>
-        </div>
+        <EditorialTabs
+          baseId={baseId}
+          ariaLabel="Vòng đời đợt Điểm rèn luyện"
+          tabs={lifecycleTabs}
+          activeTab={lifecycle}
+          onSelect={switchLifecycle}
+        />
       )}
 
       {!degraded && (
         <section
-          id={area ? 'drl-lifecycle-panel' : undefined}
+          id={area ? `${baseId}-panel-${lifecycle}` : undefined}
           role={area ? 'tabpanel' : undefined}
-          aria-labelledby={area ? (lifecycle === 'HISTORY' ? 'drl-tab-history' : 'drl-tab-active') : undefined}
-          className={pageStyles.card}
+          aria-labelledby={area ? `${baseId}-tab-${lifecycle}` : undefined}
+          className={styles.panel}
         >
-          <div className={pageStyles.cardTop}>
-            <span className={pageStyles.cardIcon} aria-hidden="true">
-              <Icon name="check" size={20} />
-            </span>
-            <div>
-              <h2>
-                {scope === 'QUAN_LY'
-                  ? activeSubMenu
-                    ? `Không gian tác nghiệp: ${activeSubMenu.label}`
-                    : 'Không gian quản lý Điểm rèn luyện đã sẵn sàng'
-                  : lifecycle === 'HISTORY'
-                    ? 'Danh sách đợt lịch sử (Chỉ đọc)'
-                    : 'Danh sách đợt đang mở'}
-              </h2>
-              <p>
-                Khung phân quyền và định tuyến khu vực đã được xác minh theo phiên hiện tại. Các màn nghiệp vụ chi tiết (biểu mẫu, chấm điểm, hồ sơ PDF và ký số) sẽ được nối trực tiếp vào khu vực này ở khối DRL.
+          <div className={styles.panelHead}>
+            <h2>
+              {scope === 'QUAN_LY'
+                ? activeSubMenu
+                  ? `Không gian tác nghiệp: ${activeSubMenu.label}`
+                  : 'Không gian quản lý Điểm rèn luyện đã sẵn sàng'
+                : lifecycle === 'HISTORY'
+                  ? 'Danh sách đợt lịch sử (Chỉ đọc)'
+                  : 'Danh sách đợt đang mở'}
+            </h2>
+            <p>
+              Khung phân quyền và định tuyến khu vực đã được xác minh theo phiên hiện tại. Các màn
+              nghiệp vụ chi tiết (biểu mẫu, chấm điểm, hồ sơ PDF và ký số) sẽ được nối trực tiếp vào
+              khu vực này ở khối DRL.
+            </p>
+            {subPath && (
+              <p className={styles.metaNote}>
+                Đường dẫn chi tiết đang mở: <code translate="no">{subPath}</code> (kiểm phạm vi đối
+                tượng do backend quyết định).
               </p>
-              {subPath && (
-                <p className={pageStyles.metaNote}>
-                  Đường dẫn chi tiết đang mở: <code>{subPath}</code> (kiểm phạm vi đối tượng do backend quyết định).
-                </p>
-              )}
-            </div>
+            )}
           </div>
 
           {scope === 'QUAN_LY' && !activeSubMenu && allowedSubMenus.length > 0 && (
@@ -260,7 +212,7 @@ export function DrlAreaPage({
               <ul className={styles.permList}>
                 {effectivePerms.map((code) => (
                   <li key={code}>
-                    <code>{code}</code>
+                    <code translate="no">{code}</code>
                   </li>
                 ))}
               </ul>
@@ -269,17 +221,13 @@ export function DrlAreaPage({
             )}
           </div>
 
-          <div className={pageStyles.cardFooter}>
-            <a
-              href="/"
-              className={styles.backLink}
-              onClick={(event) => handleNav(event, '/')}
-            >
-              ← Về không gian làm việc
+          <div className={styles.panelFooter}>
+            <a href="/" className={styles.backLink} onClick={(event) => handleNav(event, '/')}>
+              ← Về tổng quan
             </a>
           </div>
         </section>
       )}
-    </div>
+    </SplitWorkspace>
   );
 }

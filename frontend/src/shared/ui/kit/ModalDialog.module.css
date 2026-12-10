@@ -1,0 +1,67 @@
+/* Native <dialog> ModalDialog primitive (strictly --ed-* tokens). */
+
+.dialog {
+  width: min(580px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-lg);
+  background: var(--ed-surface);
+  color: var(--ed-text-1);
+  box-shadow: var(--ed-shadow-dialog);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.dialogLarge {
+  width: min(820px, calc(100vw - 24px));
+}
+
+.dialog::backdrop {
+  background: var(--ed-backdrop);
+}
+
+.dialogFrame {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+}
+
+.dialogHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-3);
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--ed-border);
+  flex-shrink: 0;
+}
+
+.dialogHeader h2 {
+  margin: 0;
+  font-size: var(--ed-text-md);
+  font-weight: 700;
+  color: var(--ed-text-1);
+}
+
+.dialogBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 20px;
+  overscroll-behavior: contain;
+}
+
+.dialogFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ed-sp-2);
+  padding: 14px 20px;
+  border-top: 1px solid var(--ed-border);
+  background: var(--ed-canvas);
+  flex-shrink: 0;
+}

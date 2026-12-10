@@ -1,306 +1,360 @@
-/* Tab 2: 2D Role x Module/Permission Matrix (exact (0,2,1) selectors over WorkspaceSkin.css) */
-.matrixCard {
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface);
-  overflow: hidden;
-}
+/* Tab 2: Editorial 2D Role x Module/Permission Matrix.
+   Strictly --ed-* tokens; zero hardcoded hexes, zero !important, zero WorkspaceSkin hacks. */
 
-.matrixHead {
+.matrixWrap {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--color-border);
-  background: #ffffff;
+  gap: var(--ed-sp-4);
+  min-width: 0;
 }
 
-.matrixToolbar {
+/* Horizontal scalable subsystem rail (supports 2..10+ subsystems smoothly) */
+.moduleRail {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-:global([data-workspace='authz-admin']) input.matrixSearchInput {
-  flex: 1 1 200px;
-  min-width: 160px;
-  max-width: 280px;
-  min-height: 36px;
-  height: 36px;
-  padding: 6px 10px;
-  font-size: 13px;
-  color: #0d3556;
-  box-sizing: border-box;
-}
-
-.matrixFilterGroup {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-:global([data-workspace='authz-admin']) select.matrixSelect {
-  min-height: 36px;
-  height: 36px;
-  padding: 0 10px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #0d3556;
-  background: #ffffff;
-}
-
-.matrixToolbarEnd {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+
+.modulePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--ed-ctrl-h-sm);
+  padding: 0 12px;
+  border-radius: var(--ed-r-md);
+  border: 1px solid var(--ed-border-strong);
+  background: var(--ed-surface);
+  color: var(--ed-text-2);
+  font-family: inherit;
+  font-size: var(--ed-text-compact);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.modulePill:hover {
+  background: var(--ed-subtle);
+  color: var(--ed-text-1);
+}
+
+.modulePill:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.modulePillActive {
+  background: var(--ed-accent-soft);
+  border-color: var(--ed-accent-border);
+  color: var(--ed-info-text);
+  font-weight: 600;
+}
+
+.modulePillActive:hover {
+  background: var(--ed-accent-soft);
+  color: var(--ed-info-text);
+}
+
+.modulePillCount {
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  color: var(--ed-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.modulePillActive .modulePillCount {
+  color: var(--ed-info-text);
+}
+
+.modulePillDirty {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ed-warn-bg);
+  border: 1px solid var(--ed-warn-border);
+  color: var(--ed-warn-text);
+  font-size: var(--ed-text-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.searchBoxMatrix {
+  width: 268px;
+  max-width: 100%;
+}
+
+.unloadedHint {
+  margin: 0;
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+}
+
+/* Full-bleed flat matrix frame (0 nested cards) */
+.matrixFrame {
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-surface);
+  overflow: hidden;
+  min-width: 0;
 }
 
 .matrixScroll {
   width: 100%;
   max-width: 100%;
-  max-height: 68vh;
-  min-height: 260px;
+  max-height: clamp(360px, calc(100vh - 300px), 680px);
+  min-height: 240px;
   overflow: auto;
   overscroll-behavior: contain;
 }
 
 .matrixScroll:focus-visible {
-  outline: 3px solid var(--color-primary);
-  outline-offset: -3px;
+  outline: 2px solid var(--ed-accent);
+  outline-offset: -2px;
 }
 
-:global([data-workspace='authz-admin']) table.matrixTable {
+.matrixTable {
   width: 100%;
-  border: 0;
-  border-radius: 0;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12.5px;
+  font-size: var(--ed-text-compact);
 }
 
 .matrixTable thead {
   position: sticky;
   top: 0;
   z-index: 6;
-  background: #ffffff;
-  box-shadow: 0 2px 6px rgba(13, 53, 86, 0.08);
+  background: var(--ed-table-head);
 }
 
 .matrixStickyCol {
   position: sticky;
   left: 0;
   z-index: 2;
-  min-width: 206px;
-  max-width: 244px;
-  border-right: 1px solid #c9dceb;
-  background: #ffffff;
+  min-width: 224px;
+  max-width: 276px;
+  border-right: 1px solid var(--ed-border-strong);
+  background: var(--ed-surface);
 }
 
-:global([data-workspace='authz-admin']) th.matrixCorner {
-  z-index: 5;
-  padding: 10px 14px;
+.matrixCorner {
+  z-index: 7;
+  padding: 12px 14px;
   text-align: left;
   vertical-align: middle;
-  background: #f3f8fc;
-  color: #0d3556;
-  border-bottom: 1px solid #c9dceb;
-  text-transform: none;
-  letter-spacing: normal;
+  background: var(--ed-table-head);
+  color: var(--ed-text-1);
+  border-bottom: 1px solid var(--ed-border-strong);
 }
 
 .matrixCorner strong {
   display: block;
-  font-size: 13px;
-  color: #0d3556;
+  font-size: var(--ed-text-compact);
+  font-weight: 700;
+  color: var(--ed-text-1);
 }
 
 .matrixCorner span {
   display: block;
-  font-size: 11.5px;
-  font-weight: 500;
-  color: #486581;
   margin-top: 2px;
+  font-size: var(--ed-text-xs);
+  font-weight: 500;
+  color: var(--ed-text-3);
+  font-variant-numeric: tabular-nums;
 }
 
-:global([data-workspace='authz-admin']) th.matrixSuperDirect {
-  padding: 5px 6px;
+.matrixSuperDirect {
+  padding: 6px 8px;
   text-align: center;
-  font-size: 10.5px;
+  font-size: var(--ed-text-xs);
   font-weight: 700;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  background: #edf5fc;
-  color: #0b4b7e;
-  border-top: 3px solid var(--color-primary);
-  border-bottom: 1px solid var(--color-border);
-  border-left: 1px solid #dfeaf4;
+  background: var(--ed-info-bg);
+  color: var(--ed-info-text);
+  border-top: 2px solid var(--ed-accent);
+  border-bottom: 1px solid var(--ed-border);
+  border-left: 1px solid var(--ed-border);
 }
 
-:global([data-workspace='authz-admin']) th.matrixSuperAssigned {
-  padding: 5px 6px;
+.matrixSuperAssigned {
+  padding: 6px 8px;
   text-align: center;
-  font-size: 10.5px;
+  font-size: var(--ed-text-xs);
   font-weight: 700;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  background: #e6f6f3;
-  color: #065854;
-  border-top: 3px solid #0e7c66;
-  border-bottom: 1px solid var(--color-border);
-  border-left: 1px solid #dfeaf4;
+  background: var(--ed-ok-bg);
+  color: var(--ed-ok-text);
+  border-top: 2px solid var(--ed-ok-dot);
+  border-bottom: 1px solid var(--ed-border);
+  border-left: 1px solid var(--ed-border);
 }
 
-:global([data-workspace='authz-admin']) th.matrixRoleTh {
-  min-width: 82px;
-  padding: 7px 4px 6px;
-  background: #f8fbfd;
-  color: #0d3556;
-  border-bottom: 1px solid #c9dceb;
-  border-left: 1px solid #eaf1f8;
+.matrixRoleTh {
+  min-width: 98px;
+  padding: 9px 6px 8px;
+  background: var(--ed-table-head);
+  color: var(--ed-text-1);
+  border-bottom: 1px solid var(--ed-border-strong);
+  border-left: 1px solid var(--ed-border);
   vertical-align: middle;
   text-align: center;
-  text-transform: none;
-  letter-spacing: normal;
 }
 
-:global([data-workspace='authz-admin']) th.matrixRoleColEditing {
-  background: #e6f2fc;
-  box-shadow: inset 0 -2px 0 var(--color-primary);
+.matrixRoleColEditing {
+  background: var(--ed-selected);
+  box-shadow: inset 0 -2px 0 var(--ed-accent);
 }
 
-:global([data-workspace='authz-admin']) th.matrixRoleColOff {
-  background: #fff5f6;
+.matrixRoleColOff {
+  background: var(--ed-err-bg);
 }
 
 .matrixRoleHeadInner {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: 22px 20px 26px;
   align-items: center;
-  gap: 4px;
+  justify-items: center;
+  gap: 5px;
 }
 
 .matrixRoleName {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 28px;
-  font-size: 11.5px;
-  font-weight: 700;
-  line-height: 1.25;
-  color: #0d3556;
-  white-space: normal;
-}
-
-.matrixProtectedBadge {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: #ede9fe;
-  color: #4c1d95;
-  border: 1px solid #c4b5fd;
-  font-size: 10px;
+  justify-content: center;
+  gap: 4px;
+  font-size: var(--ed-text-sm);
   font-weight: 700;
+  line-height: 1.25;
+  color: var(--ed-text-1);
   white-space: nowrap;
+}
+
+.matrixLockIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ed-prot-text);
+  flex-shrink: 0;
 }
 
 .matrixRoleStat {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-height: 16px;
-  font-size: 11px;
+  gap: 4px;
+  font-size: var(--ed-text-xs);
   font-weight: 600;
-  color: #486581;
+  color: var(--ed-text-3);
   font-variant-numeric: tabular-nums;
+}
+
+.matrixRoleOffTag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ed-err-bg);
+  border: 1px solid var(--ed-err-border);
+  color: var(--ed-err-text);
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .matrixRoleDelta {
   padding: 0 5px;
   border-radius: 999px;
-  background: #fef3c7;
-  color: #7c4700;
-  font-size: 10px;
+  background: var(--ed-warn-bg);
+  color: var(--ed-warn-text);
+  font-size: var(--ed-text-xs);
   font-weight: 700;
 }
 
-:global([data-workspace='authz-admin']) button.matrixEditBtn {
+.matrixEditBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-width: 26px;
-  height: 24px;
-  padding: 0 6px;
-  border: 1px solid #cbd9e6;
-  border-radius: 6px;
-  background: #ffffff;
-  color: #334e68;
-  font-size: 11px;
-  font-weight: 600;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-surface);
+  color: var(--ed-text-2);
   cursor: pointer;
 }
 
-:global([data-workspace='authz-admin']) button.matrixEditBtn:hover:not(:disabled) {
-  border-color: var(--color-primary);
-  background: #edf5fc;
-  color: #064e82;
+.matrixEditBtn:hover:not(:disabled) {
+  border-color: var(--ed-accent);
+  background: var(--ed-accent-soft);
+  color: var(--ed-info-text);
 }
 
-:global([data-workspace='authz-admin']) button.matrixEditBtnActive {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-  color: #ffffff;
+.matrixEditBtn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
 }
 
-:global([data-workspace='authz-admin']) button.matrixEditBtnActive:hover:not(:disabled) {
-  background: #005893;
-  color: #ffffff;
+.matrixEditBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
-:global([data-workspace='authz-admin']) th.matrixGroupTh {
+.matrixEditBtnActive {
+  border-color: var(--ed-accent);
+  background: var(--ed-accent);
+  color: var(--ed-accent-on);
+}
+
+.matrixEditBtnActive:hover:not(:disabled) {
+  background: var(--ed-accent-hover);
+  color: var(--ed-accent-on);
+}
+
+/* Module group accordion row */
+.matrixGroupTh {
   padding: 0;
-  background: #f2f7fc;
-  border-bottom: 1px solid #d5e3f0;
+  background: var(--ed-subtle);
+  border-bottom: 1px solid var(--ed-border-strong);
   text-align: left;
-  text-transform: none;
-  letter-spacing: normal;
 }
 
-:global([data-workspace='authz-admin']) button.matrixGroupBtn {
+.matrixGroupBtn {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   width: 100%;
-  padding: 9px 12px;
+  padding: 9px 14px;
   border: 0;
-  border-radius: 0;
   background: transparent;
-  color: #0d3556;
-  font-size: 13px;
+  color: var(--ed-text-1);
+  font-family: inherit;
+  font-size: var(--ed-text-compact);
   font-weight: 700;
   text-align: left;
   cursor: pointer;
 }
 
-:global([data-workspace='authz-admin']) button.matrixGroupBtn:hover:not(:disabled) {
-  background: #e6f1fb;
+.matrixGroupBtn:hover {
+  background: var(--ed-hover);
+}
+
+.matrixGroupBtn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: -2px;
 }
 
 .matrixGroupCount {
   margin-left: auto;
   padding: 1px 7px;
   border-radius: 999px;
-  background: #dfecf8;
-  color: #0d3556;
-  font-size: 11px;
-  font-weight: 700;
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-border-strong);
+  color: var(--ed-text-2);
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex-shrink: 0;
@@ -308,12 +362,9 @@
 
 .matrixGroupHint {
   margin-left: auto;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: #eef2f6;
-  color: #334e68;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--ed-text-xs);
+  font-weight: 500;
+  color: var(--ed-text-3);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -321,61 +372,68 @@
 .matrixGroupDirty {
   padding: 1px 7px;
   border-radius: 999px;
-  background: #fef3c7;
-  color: #7c4700;
-  font-size: 10.5px;
+  background: var(--ed-warn-bg);
+  border: 1px solid var(--ed-warn-border);
+  color: var(--ed-warn-text);
+  font-size: var(--ed-text-xs);
   font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-:global([data-workspace='authz-admin']) td.matrixGroupCell {
+.matrixGroupCell {
   padding: 6px 4px;
   text-align: center;
-  background: #f2f7fc;
-  border-bottom: 1px solid #d5e3f0;
-  border-left: 1px solid #e1ecf6;
+  background: var(--ed-subtle);
+  border-bottom: 1px solid var(--ed-border-strong);
+  border-left: 1px solid var(--ed-border);
 }
 
 .matrixRatio {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 3px 6px;
+  padding: 2px 6px;
   border-radius: 5px;
-  font-size: 12px;
+  font-size: var(--ed-text-sm);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
-:global([data-workspace='authz-admin']) button.matrixRatioBtn {
+.matrixRatioBtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 3px 7px;
-  border: 1px solid #9ec5e6;
-  border-radius: 5px;
-  background: #ffffff;
-  font-size: 12px;
+  padding: 3px 8px;
+  border: 1px solid var(--ed-accent-border);
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-surface);
+  font-family: inherit;
+  font-size: var(--ed-text-sm);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 
-:global([data-workspace='authz-admin']) button.matrixRatioBtn:hover {
-  background: #d9ecfb;
+.matrixRatioBtn:hover {
+  background: var(--ed-accent-soft);
+}
+
+.matrixRatioBtn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
 }
 
 .matrixRatioFull {
-  color: #0d3556;
+  color: var(--ed-text-1);
 }
 
 .matrixRatioPartial {
-  color: #7c4700;
+  color: var(--ed-warn-text);
 }
 
 .matrixRatioEmpty {
-  color: #486581;
+  color: var(--ed-text-3);
 }
 
 .matrixRatioDirty {
@@ -383,43 +441,42 @@
   text-underline-offset: 3px;
 }
 
-:global([data-workspace='authz-admin']) th.matrixPermCell {
-  padding: 8px 12px 8px 16px;
+/* Permission rows */
+.matrixPermCell {
+  padding: 9px 14px 9px 18px;
   vertical-align: middle;
   text-align: left;
   font-weight: 400;
-  text-transform: none;
-  letter-spacing: normal;
-  background: #ffffff;
-  border-bottom: 1px solid #ebf1f7;
+  background: var(--ed-surface);
+  border-bottom: 1px solid var(--ed-border);
 }
 
-:global([data-workspace='authz-admin']) .matrixPermRow:hover td,
-:global([data-workspace='authz-admin']) .matrixPermRow:hover th.matrixPermCell {
-  background: #f5fafe;
+.matrixPermRow:hover td,
+.matrixPermRow:hover .matrixPermCell {
+  background: var(--ed-hover);
 }
 
 .matrixPermTitle {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px;
 }
 
 .matrixPermTitle strong {
-  font-size: 12.5px;
+  font-size: var(--ed-text-compact);
   font-weight: 600;
-  color: #0d3556;
+  color: var(--ed-text-1);
   line-height: 1.35;
 }
 
 .matrixPermCode {
   display: block;
   margin-top: 2px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
-  color: #486581;
-  word-break: break-word;
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  color: var(--ed-text-3);
+  overflow-wrap: anywhere;
 }
 
 .matrixTag {
@@ -427,185 +484,181 @@
   align-items: center;
   padding: 1px 6px;
   border-radius: 4px;
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .matrixTagRead {
-  background: #edf3f8;
-  color: #334e68;
+  background: var(--ed-muted-bg);
+  color: var(--ed-muted-text);
 }
 
 .matrixTagDanger {
-  background: #fde2e5;
-  color: #821d2a;
+  background: var(--ed-err-bg);
+  color: var(--ed-err-text);
 }
 
-:global([data-workspace='authz-admin']) td.matrixCell {
-  padding: 5px 4px;
+.matrixCell {
+  padding: 6px 4px;
   text-align: center;
   vertical-align: middle;
-  border-bottom: 1px solid #ebf1f7;
-  border-left: 1px solid #f0f5fa;
+  border-bottom: 1px solid var(--ed-border);
+  border-left: 1px solid var(--ed-border);
+  background: var(--ed-surface);
 }
 
-:global([data-workspace='authz-admin']) td.matrixCellEditing {
-  background: #f0f7fe;
+.matrixCellEditing {
+  background: var(--ed-selected);
 }
 
-:global([data-workspace='authz-admin']) td.matrixCellMuted {
-  background: #f8fafc;
+.matrixCellMuted {
+  opacity: 0.65;
 }
 
-/* WCAG 2.2 AA: #486581 >= 5.63:1 on #ffffff / #f2f7fc / #f0f7fe */
 .matrixNa {
-  color: #486581;
-  font-size: 13px;
-  font-weight: 600;
+  color: var(--ed-text-4);
+  font-size: var(--ed-text-sm);
   user-select: none;
 }
 
-:global([data-workspace='authz-admin']) label.matrixToggle {
+/* Checkbox tile */
+.matrixToggle {
   position: relative;
-  display: inline-grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   cursor: default;
-  vertical-align: middle;
 }
 
-:global([data-workspace='authz-admin']) label.matrixToggleEditing {
+.matrixToggleEditing {
   cursor: pointer;
 }
 
-:global([data-workspace='authz-admin']) label.matrixToggleLocked {
-  cursor: not-allowed;
-}
-
-.matrixToggle > input {
+.matrixToggle input {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
   margin: 0;
   opacity: 0;
   cursor: inherit;
 }
 
 .matrixTile {
-  display: grid;
-  place-items: center;
-  width: 21px;
-  height: 21px;
-  border-radius: 5px;
-  border: 1.5px solid transparent;
-  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--ed-r-sm);
+  border: 1.5px solid var(--ed-border-strong);
+  background: var(--ed-canvas);
   color: transparent;
 }
 
-/* WCAG 2.2 AA 1.4.11 Non-Text Contrast: #627d98 >= 4.09:1 on #ffffff / #f8fafc */
-.matrixToggle:not(.matrixToggleEditing):not(.matrixToggleChecked):not(.matrixToggleLocked) .matrixTile::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  border: 1.5px solid #627d98;
-}
-
-.matrixToggleChecked .matrixTile {
-  color: #0d3556;
-}
-
-.matrixToggleLocked .matrixTile {
-  color: #486581;
-}
-
 .matrixToggleEditing .matrixTile {
-  border-color: #627d98;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(13, 53, 86, 0.08);
+  border-color: var(--ed-border-ctrl);
+  background: var(--ed-surface);
 }
 
-.matrixToggleEditing.matrixToggleChecked .matrixTile {
-  border-color: #0d3556;
-  color: #0d3556;
+.matrixToggleEditing:not(.matrixToggleChecked):hover .matrixTile {
+  border-color: var(--ed-accent);
+  background: var(--ed-accent-soft);
 }
 
-.matrixToggleEditing:hover .matrixTile {
-  border-color: var(--color-primary);
-  background: #edf5fc;
+.matrixToggleEditing.matrixToggleChecked:not(.matrixToggleAdded):hover .matrixTile {
+  border-color: var(--ed-accent-hover);
+  background: var(--ed-accent-hover);
 }
 
-.matrixToggle > input:focus-visible + .matrixTile {
-  outline: 2px solid var(--color-primary);
+.matrixToggleEditing.matrixToggleAdded:hover .matrixTile {
+  border-color: var(--ed-ok-text);
+  background: var(--ed-ok-text);
+}
+
+.matrixToggle input:focus-visible + .matrixTile {
+  outline: 2px solid var(--ed-accent);
   outline-offset: 2px;
 }
 
+.matrixToggleChecked .matrixTile {
+  border-color: var(--ed-accent);
+  background: var(--ed-accent);
+  color: var(--ed-accent-on);
+}
+
+.matrixToggleLocked .matrixTile {
+  border-color: var(--ed-prot-border);
+  background: var(--ed-prot-bg);
+  color: var(--ed-prot-text);
+}
+
 .matrixToggleAdded .matrixTile {
-  border-color: #07635f;
-  background: #e6f6f3;
-  color: #07635f;
+  border-color: var(--ed-ok-dot);
+  background: var(--ed-ok-dot);
+  color: var(--ed-accent-on);
+  box-shadow: 0 0 0 2px var(--ed-ok-bg);
 }
 
 .matrixToggleRemoved .matrixTile {
-  border-color: #8a4b00;
-  border-style: dashed;
-  background: #fff9eb;
+  border-color: var(--ed-err-dot);
+  background: var(--ed-err-bg);
+  color: var(--ed-err-text);
 }
 
-.matrixToggleInactive .matrixTile {
-  color: #821d2a;
+.matrixToggleInactive {
+  opacity: 0.52;
 }
 
 .matrixDelta {
   position: absolute;
-  top: 0;
-  right: 0;
-  display: grid;
-  place-items: center;
-  width: 13px;
-  height: 13px;
+  top: -3px;
+  right: -3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
   border-radius: 999px;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 800;
   line-height: 1;
-  color: #ffffff;
-  pointer-events: none;
+  color: var(--ed-accent-on);
 }
 
 .matrixDeltaAdd {
-  background: #07635f;
+  background: var(--ed-ok-text);
 }
 
 .matrixDeltaRem {
-  background: #8a4b00;
+  background: var(--ed-err-text);
 }
 
-:global([data-workspace='authz-admin']) td.matrixModuleNoteCell {
-  padding: 12px 16px;
-  background: #fafcfe;
-  border-bottom: 1px solid #e2ecf5;
-  color: #334e68;
-  font-size: 13px;
+.matrixModuleNoteCell {
+  padding: 16px;
+  text-align: center;
+  color: var(--ed-text-3);
+  font-size: var(--ed-text-compact);
+  background: var(--ed-canvas);
+  border-bottom: 1px solid var(--ed-border);
 }
 
+/* Footer save strip */
 .matrixFooter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--color-border);
-  background: #f8fbfd;
+  gap: var(--ed-sp-3) var(--ed-sp-4);
+  padding: 11px 16px;
+  border-top: 1px solid var(--ed-border-strong);
+  background: var(--ed-canvas);
 }
 
 .matrixFooterDirty {
-  background: #edf5fc;
-  border-top-color: #9ec2e2;
+  background: var(--ed-warn-bg);
+  border-top-color: var(--ed-warn-border);
 }
 
 .matrixFooterInfo {
@@ -613,42 +666,87 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  flex: 1 1 260px;
+  flex: 1 1 280px;
 }
 
+.matrixFooterHint {
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+}
+
+.matrixFooterDirtyTitle {
+  font-size: var(--ed-text-compact);
+  font-weight: 700;
+  color: var(--ed-warn-text);
+}
+
+.matrixDirtyChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.matrixDirtyChip {
+  padding: 2px 8px;
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-warn-border);
+  color: var(--ed-warn-text);
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
+}
+
+.matrixFooterActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-2);
+}
+
+/* Diff summary list inside MatrixSaveModal */
 .matrixDiffList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
+  gap: var(--ed-sp-2);
+  max-height: 260px;
+  overflow-y: auto;
 }
 
 .matrixDiffList li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   padding: 10px 12px;
-  border: 1px solid #dbe6f0;
-  border-radius: 8px;
-  background: #fafcfe;
-  font-size: 13px;
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-canvas);
 }
 
 .matrixDiffTags {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 6px;
 }
 
-@media (max-width: 680px) {
-  .matrixStickyCol {
-    min-width: 176px;
-    max-width: 210px;
+@media (max-width: 640px) {
+  .searchBoxMatrix {
+    width: 100%;
   }
-}
 
-@media (max-width: 480px) {
   .matrixStickyCol {
-    position: static;
+    min-width: 168px;
+    max-width: 204px;
+  }
+
+  .matrixFooter {
+    padding: 12px;
+  }
+
+  .matrixFooterActions {
+    width: 100%;
+    justify-content: flex-end;
   }
 }

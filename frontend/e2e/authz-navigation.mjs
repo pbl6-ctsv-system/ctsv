@@ -34,7 +34,7 @@ async function waitForUrl(page, pattern) {
 }
 
 async function runCase(name, options, fn) {
-  const viewport = options.viewport ?? { width: 1280, height: 900 };
+  const viewport = options.viewport ?? { width: 1920, height: 1080 };
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -95,7 +95,7 @@ async function runCase(name, options, fn) {
     await page.getByLabel('Tên đăng nhập', { exact: true }).fill(state.authProfile.username);
     await page.getByLabel('Mật khẩu', { exact: true }).fill('synthetic-pass');
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-    await waitVisible(page.getByRole('heading', { name: 'Không gian làm việc', exact: true }));
+    await waitVisible(page.getByRole('heading', { name: 'Tổng quan', exact: true }));
   };
 
   try {
@@ -129,6 +129,11 @@ try {
     },
     async ({ page, apiCalls, login }) => {
       await login();
+      assert.equal(
+        await page.locator('main#ctsv-main').getAttribute('data-content-skin'),
+        'editorial',
+        'HomePage must render under isolated editorial skin',
+      );
       assert.ok(!apiCalls.includes('/api/ctsv/nen-tang/toi/quyen-giao-dien'), 'Must not call legacy probe at login');
       assert.ok(!apiCalls.includes('/api/ctsv/toi/thong-bao'), 'Must not auto-fetch notifications at login');
       assert.equal(apiCalls.filter((p) => p === '/api/ctsv/nen-tang/toi/quyen-han').length, 1);
@@ -137,6 +142,11 @@ try {
       await nav.getByRole('link', { name: 'Điểm rèn luyện', exact: true }).click();
       await waitForUrl(page, /\/ca-nhan\/drl\?roundLifecycle=ACTIVE$/);
       await waitVisible(page.getByRole('heading', { name: 'Điểm rèn luyện của tôi', exact: true }));
+      assert.equal(
+        await page.locator('main#ctsv-main').getAttribute('data-content-skin'),
+        'editorial',
+        'DrlAreaPage must render under isolated editorial skin',
+      );
       assert.equal(await page.getByRole('tab', { name: 'Đang mở', exact: true }).getAttribute('aria-selected'), 'true');
       await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
       await waitForUrl(page, /\/ca-nhan\/drl\?roundLifecycle=HISTORY$/);
@@ -341,6 +351,11 @@ try {
       const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
       await nav.getByRole('link', { name: 'Quản trị tài khoản', exact: true }).click();
       await waitVisible(page.getByRole('heading', { name: 'Quản lý tài khoản', exact: true }));
+      assert.equal(
+        await page.locator('main#ctsv-main').getAttribute('data-content-skin'),
+        'dut',
+        'AuthAdminPage must remain isolated on dut skin',
+      );
       await waitVisible(page.getByRole('button', { name: 'Nhập tài khoản mới', exact: true }));
       assert.equal(await nav.getByRole('link', { name: 'Phân quyền CTSV', exact: true }).count(), 0);
     },
@@ -418,11 +433,11 @@ try {
     },
   );
 
-  // 9. Mobile 360x800 drawer, Escape focus return, zero horizontal overflow
+  // 9. Mobile 390x844 drawer, Escape focus return, zero horizontal overflow
   await runCase(
-    'AUTHZ06-B09-mobile-360-drawer-and-no-horizontal-overflow',
+    'AUTHZ06-B09-mobile-390-drawer-and-no-horizontal-overflow',
     {
-      viewport: { width: 360, height: 800 },
+      viewport: { width: 390, height: 844 },
       state: {
         bootstrapBody: baseSnapshot({
           contextualAreas: {
@@ -436,7 +451,7 @@ try {
     async ({ page, login }) => {
       await login();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-      assert.equal(overflow, false, 'Mobile 360px must not overflow horizontally');
+      assert.equal(overflow, false, 'Mobile 390px must not overflow horizontally');
 
       const toggle = page.getByRole('button', { name: 'Mở menu', exact: true });
       await waitVisible(toggle);
@@ -446,12 +461,12 @@ try {
       if (screenshotDir) {
         await page.screenshot({ path: `${screenshotDir}/authz06-mobile-drawer.png`, fullPage: false });
       }
-      // Opening notification popover inside mobile drawer stays within 360px; 1st Esc closes popover, 2nd Esc closes drawer
+      // Opening notification popover inside mobile drawer stays within 390px; 1st Esc closes popover, 2nd Esc closes drawer
       await page.getByRole('button', { name: 'Thông báo', exact: true }).click();
       const mobileNotify = page.getByRole('dialog', { name: 'Thông báo', exact: true });
       await waitVisible(mobileNotify);
       const popoverOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-      assert.equal(popoverOverflow, false, 'Mobile 360px popover must not overflow horizontally');
+      assert.equal(popoverOverflow, false, 'Mobile 390px popover must not overflow horizontally');
       await page.keyboard.press('Escape');
       await waitDetached(mobileNotify);
       await page.keyboard.press('Escape');

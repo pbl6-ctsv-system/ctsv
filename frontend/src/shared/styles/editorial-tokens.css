@@ -1,0 +1,235 @@
+/* Isolated Editorial Academic Ledger tokens for AUTHZ, SYNC, and DRL.
+   Appended independently alongside shared/styles/tokens.css (never modifies the 28 legacy vars). */
+
+:root {
+  /* Typography */
+  --ed-font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --ed-font-mono: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+  --ed-text-xs: 11.5px;
+  --ed-text-sm: 12px;
+  --ed-text-compact: 13px;
+  --ed-text-table: 13.5px;
+  --ed-text-base: 14px;
+  --ed-text-md: 16px;
+  --ed-text-xl: 24px;
+
+  /* Surfaces (Tonal Layering) */
+  --ed-canvas: #fbfbfa;
+  --ed-surface: #ffffff;
+  --ed-panel: #f6f6f4;
+  --ed-subtle: #f2f2ef;
+  --ed-table-head: #eef3f8;
+  --ed-hover: #f3f5f8;
+  --ed-selected: #eef4fb;
+  --ed-skeleton: #e6e6e2;
+
+  /* Foreground (4-level text hierarchy, WCAG 2.2 AA verified) */
+  --ed-text-1: #18181b;
+  --ed-text-2: #3f3f46;
+  --ed-text-3: #646974;
+  --ed-text-4: #717682;
+
+  /* Hairline & Control Borders (SC 1.4.11 >= 3:1 for interactive controls) */
+  --ed-border: rgba(24, 24, 27, 0.09);
+  --ed-border-strong: rgba(24, 24, 27, 0.16);
+  --ed-border-ctrl: #878e9c;
+  --ed-border-ctrl-hover: #525965;
+
+  /* Single DUT Accent */
+  --ed-accent: #075794;
+  --ed-accent-hover: #054475;
+  --ed-accent-active: #04365e;
+  --ed-accent-on: #ffffff;
+  --ed-accent-soft: #eaf3fb;
+  --ed-accent-border: #a6cde9;
+  --ed-focus-ring: rgba(7, 87, 148, 0.18);
+
+  /* Semantic Status Palettes (6 tones, >= 6.6:1 contrast) */
+  --ed-ok-bg: #ecfdf3;
+  --ed-ok-border: #b7e4c7;
+  --ed-ok-text: #166534;
+  --ed-ok-dot: #16a34a;
+
+  --ed-info-bg: #eaf3fb;
+  --ed-info-border: #b8d8ee;
+  --ed-info-text: #064e82;
+  --ed-info-dot: #075794;
+
+  --ed-warn-bg: #fef7e0;
+  --ed-warn-border: #e7cb83;
+  --ed-warn-text: #8a4b00;
+  --ed-warn-dot: #d97706;
+
+  --ed-err-bg: #fef2f2;
+  --ed-err-border: #fecaca;
+  --ed-err-text: #991b1b;
+  --ed-err-dot: #dc2626;
+  --ed-danger: #9f1239;
+  --ed-danger-hover: #881337;
+  --ed-danger-hover-bg: #fff1f2;
+  --ed-danger-border: rgba(159, 18, 57, 0.28);
+  --ed-danger-border-hover: rgba(159, 18, 57, 0.46);
+
+  --ed-muted-bg: #f1f2f4;
+  --ed-muted-border: #d5d9e0;
+  --ed-muted-text: #4b5563;
+  --ed-muted-dot: #9ca3af;
+
+  --ed-prot-bg: #f3effe;
+  --ed-prot-border: #d8c7fd;
+  --ed-prot-text: #5b21b6;
+  --ed-prot-dot: #7c3aed;
+
+  /* Spacing (4px grid) */
+  --ed-sp-1: 4px;
+  --ed-sp-2: 8px;
+  --ed-sp-3: 12px;
+  --ed-sp-4: 16px;
+  --ed-sp-5: 20px;
+  --ed-sp-6: 24px;
+  --ed-sp-7: 28px;
+  --ed-sp-8: 32px;
+  --ed-sp-9: 36px;
+
+  /* Shapes & Control Sizing */
+  --ed-r-sm: 6px;
+  --ed-r-md: 8px;
+  --ed-r-lg: 10px;
+  --ed-ctrl-h: 36px;
+  --ed-ctrl-h-sm: 32px;
+  --ed-inspector-w: 360px;
+
+  /* Overlays Only */
+  --ed-shadow-drawer: -12px 0 32px rgba(24, 24, 27, 0.14);
+  --ed-shadow-dialog: 0 20px 56px rgba(24, 24, 27, 0.22);
+  --ed-backdrop-soft: rgba(24, 24, 27, 0.24);
+  --ed-backdrop: rgba(24, 24, 27, 0.42);
+  --ed-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Scoped browser surfaces & clean typography strictly inside editorial skin */
+[data-content-skin="editorial"] {
+  color-scheme: light;
+  font-family: var(--ed-font-sans);
+  font-size: var(--ed-text-base);
+  color: var(--ed-text-1);
+  background: var(--ed-canvas);
+  caret-color: var(--ed-accent);
+}
+
+[data-content-skin="editorial"] ::selection {
+  background: var(--ed-accent-soft);
+  color: var(--ed-text-1);
+}
+
+[data-content-skin="editorial"] a {
+  text-underline-offset: 3px;
+}
+
+[data-content-skin="editorial"] :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  font-family: inherit;
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-1);
+  background-color: var(--ed-surface);
+  border: 1px solid var(--ed-border-ctrl);
+  border-radius: var(--ed-r-md);
+  color-scheme: light;
+}
+
+[data-content-skin="editorial"] :where(input:not([type="checkbox"]):not([type="radio"]), select) {
+  height: var(--ed-ctrl-h);
+  padding: 0 11px;
+}
+
+[data-content-skin="editorial"] :where(textarea) {
+  padding: 9px 11px;
+  line-height: 1.5;
+}
+
+[data-content-skin="editorial"] :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea):hover:not(:disabled) {
+  border-color: var(--ed-border-ctrl-hover);
+}
+
+[data-content-skin="editorial"] :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus-visible {
+  outline: none;
+  border-color: var(--ed-accent);
+  box-shadow: 0 0 0 3px var(--ed-focus-ring);
+}
+
+[data-content-skin="editorial"] :where(input:disabled, select:disabled, textarea:disabled) {
+  background-color: var(--ed-subtle);
+  color: var(--ed-text-3);
+  cursor: not-allowed;
+}
+
+[data-content-skin="editorial"] :where(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--ed-accent);
+}
+
+/* Style shared/ui/Button (.primary/.secondary/.danger) cleanly inside editorial skin without touching Button.tsx */
+[data-content-skin="editorial"] :where(button.primary, button.secondary, button.danger) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: var(--ed-ctrl-h);
+  padding: 0 14px;
+  border-radius: var(--ed-r-md);
+  font-family: inherit;
+  font-size: var(--ed-text-compact);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  border: 1px solid transparent;
+}
+
+[data-content-skin="editorial"] :where(button.primary) {
+  background: var(--ed-accent);
+  color: var(--ed-accent-on);
+}
+
+[data-content-skin="editorial"] :where(button.primary):hover:not(:disabled) {
+  background: var(--ed-accent-hover);
+}
+
+[data-content-skin="editorial"] :where(button.secondary) {
+  background: var(--ed-surface);
+  color: var(--ed-text-2);
+  border-color: var(--ed-border-strong);
+  font-weight: 500;
+}
+
+[data-content-skin="editorial"] :where(button.secondary):hover:not(:disabled) {
+  background: var(--ed-subtle);
+  color: var(--ed-text-1);
+}
+
+[data-content-skin="editorial"] :where(button.danger) {
+  background: var(--ed-danger);
+  color: var(--ed-accent-on);
+}
+
+[data-content-skin="editorial"] :where(button.danger):hover:not(:disabled) {
+  background: var(--ed-danger-hover);
+}
+
+[data-content-skin="editorial"] :where(button.primary, button.secondary, button.danger):disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+[data-content-skin="editorial"] :where(button.primary, button.secondary, button.danger):focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  [data-content-skin="editorial"] :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    font-size: var(--ed-text-md);
+  }
+  [data-content-skin="editorial"] :where(button.primary, button.secondary, button.danger) {
+    min-height: 44px;
+  }
+}

@@ -1,37 +1,47 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
 import type { AuthClient } from '../../../shared/types/api';
-import { Button } from '../../../shared/ui/Button';
 import { Icon } from '../../../shared/ui/Icon';
-import workspace from '../../../shared/ui/WorkspacePage.module.css';
-import { listGrants, listPermissions, listRoles } from './authzAdminApi';
 import {
-  GrantStatusBadge,
-  InlineBanner,
-  OffsetPaginationBar,
+  DataTable,
+  FilterBar,
+  NoticeBanner,
+  PaginationBar,
+  SearchBox,
+  SegmentedControl,
   StatePanel,
-  UserPicker,
-} from './AuthzAdminComponents';
+  StatusTag,
+  kitStyles,
+  type StatusTagTone,
+} from '../../../shared/ui/kit';
+import { getGrant, listGrants, listPermissions, listRoles } from './authzAdminApi';
+import { UserPicker } from './AuthzAdminComponents';
 import {
+  GRANT_STATUS_LABELS,
   displayIdentityName,
   extractActiveCatalogModules,
   formatViDateTime,
   moduleLabel,
-  sortModuleCodes,
 } from './authzAdminModel';
-import { CreateGrantModal } from './CreateGrantModal';
-import { GrantDetailModal } from './GrantDetailModal';
-import { IdentityDirectoryModal } from './IdentityDirectoryModal';
-import { UserEffectiveModal } from './UserEffectiveModal';
 import type {
   GrantDetailResponse,
+  GrantStatus,
   GrantSummaryResponse,
   IdentitySummaryResponse,
   OffsetPage,
   PermissionSummaryResponse,
   RoleSummaryResponse,
 } from './authzAdminTypes';
-import styles from './AuthzAdmin.module.css';
+import { CreateGrantModal } from './CreateGrantModal';
+import { GrantDetailModal } from './GrantDetailModal';
+import { GrantInspector } from './GrantInspector';
+import { IdentityDirectoryModal } from './IdentityDirectoryModal';
+import { UserEffectiveModal } from './UserEffectiveModal';
+import edStyles from './AuthzAdminEditorial.module.css';
+
+function grantStatusTone(status: GrantStatus): StatusTagTone {
+  return status === 'ACTIVE' ? 'ok' : status === 'SCHEDULED' ? 'warn' : 'muted';
+}
 
 export function GrantsTab({
   client,
@@ -39,12 +49,16 @@ export function GrantsTab({
   initialActivateAccountId,
   onConsumeActivateAccountId,
   onNavigateAuthAccounts,
+  onHeaderActionsChange,
+  onInspectorChange,
 }: {
   client: AuthClient;
   canManageAuth: boolean;
   initialActivateAccountId?: string;
   onConsumeActivateAccountId?: () => void;
   onNavigateAuthAccounts?: () => void;
+  onHeaderActionsChange?: (node: ReactNode) => void;
+  onInspectorChange?: (node: ReactNode) => void;
 }) {
   const roleFilterId = useId();
   const moduleFilterId = useId();
@@ -53,11 +67,14 @@ export function GrantsTab({
   const [roles, setRoles] = useState<RoleSummaryResponse[]>([]);
   const [catalogPermissions, setCatalogPermissions] = useState<PermissionSummaryResponse[]>([]);
   const [rolesError, setRolesError] = useState<unknown>(null);
+
   const [filterUser, setFilterUser] = useState<IdentitySummaryResponse | null>(null);
+  const [showUserFilter, setShowUserFilter] = useState(false);
   const [roleCode, setRoleCode] = useState('');
   const [moduleCode, setModuleCode] = useState('');
   const [status, setStatus] = useState('');
   const [keyword, setKeyword] = useState('');
+  const [size, setSize] = useState(20);
   const [pageNum, setPageNum] = useState(0);
 
   const [items, setItems] = useState<GrantSummaryResponse[]>([]);
@@ -71,6 +88,14 @@ export function GrantsTab({
   const [error, setError] = useState<unknown>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
+  // On-Demand Right Inspector (default CLOSED; lazy-loads getGrant strictly on row click)
+  const [inspectedGrant, setInspectedGrant] = useState<GrantSummaryResponse | null>(null);
+  const [inspectorDetail, setInspectorDetail] = useState<GrantDetailResponse | null>(null);
+  const [inspectorLoading, setInspectorLoading] = useState(false);
+  const [inspectorError, setInspectorError] = useState<unknown>(null);
+  const [inspectorTick, setInspectorTick] = useState(0);
+
+  // Write modals (preserve 100% existing ETag / Idempotency-Key / reason logic)
   const [showCreate, setShowCreate] = useState(false);
   const [createInitialUser, setCreateInitialUser] = useState<IdentitySummaryResponse | null>(null);
   const [detailGrantId, setDetailGrantId] = useState<string>('');
@@ -79,7 +104,7 @@ export function GrantsTab({
     () => Boolean(initialActivateAccountId),
   );
   const [banner, setBanner] = useState<{
-    tone: 'success' | 'info' | 'warning';
+    tone: 'ok' | 'info' | 'warn';
     title: string;
     detail?: string;
     grantId?: string;
@@ -125,14 +150,22 @@ export function GrantsTab({
         status: status || undefined,
         keyword: keyword.trim() || undefined,
         page: pageNum,
-        size: 20,
+        size,
       },
       controller.signal,
     )
       .then((res) => {
         if (!controller.signal.aborted) {
+          if (res.items.length === 0 && pageNum > 0 && res.page.totalPages > 0) {
+            setPageNum(Math.max(0, res.page.totalPages - 1));
+            return;
+          }
           setItems(res.items);
           setPageInfo(res.page);
+          setInspectedGrant((prev) => {
+            if (!prev) return null;
+            return res.items.find((g) => g.grantId === prev.grantId) ?? prev;
+          });
         }
       })
       .catch((err) => {
@@ -146,7 +179,39 @@ export function GrantsTab({
         }
       });
     return () => controller.abort();
-  }, [client, filterUser, roleCode, moduleCode, status, keyword, pageNum, reloadTick]);
+  }, [client, filterUser, roleCode, moduleCode, status, keyword, pageNum, size, reloadTick]);
+
+  // Lazy-load full grant detail strictly when a row is selected; reset stale detail immediately
+  useEffect(() => {
+    if (!inspectedGrant) {
+      setInspectorDetail(null);
+      setInspectorError(null);
+      setInspectorLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setInspectorDetail(null);
+    setInspectorLoading(true);
+    setInspectorError(null);
+    getGrant(client, inspectedGrant.grantId, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setInspectorDetail(res.data);
+        }
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setInspectorDetail(null);
+          setInspectorError(err);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setInspectorLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [client, inspectedGrant?.grantId, inspectorTick]);
 
   const directRoles = useMemo(
     () => roles.filter((r) => r.assignmentType === 'GAN_TRUC_TIEP'),
@@ -156,26 +221,46 @@ export function GrantsTab({
     () => extractActiveCatalogModules(catalogPermissions),
     [catalogPermissions],
   );
-  const filterModuleOptions = useMemo(
-    () =>
-      sortModuleCodes([
-        ...activeCatalogModules,
-        ...items.map((g) => g.moduleCode),
-        ...(moduleCode ? [moduleCode] : []),
-      ]),
-    [activeCatalogModules, items, moduleCode],
+  const filterModuleOptions = useMemo(() => {
+    if (moduleCode && !activeCatalogModules.includes(moduleCode)) {
+      return [...activeCatalogModules, moduleCode];
+    }
+    return activeCatalogModules;
+  }, [activeCatalogModules, moduleCode]);
+
+  const hasActiveFilters = Boolean(
+    filterUser || roleCode || moduleCode || status || keyword.trim(),
   );
 
   const reload = useCallback(() => {
     setReloadTick((t) => t + 1);
+    setInspectorTick((t) => t + 1);
   }, []);
+
+  const closeInspector = useCallback(() => {
+    setInspectedGrant(null);
+  }, []);
+
+  function handleSelectGrantRow(grant: GrantSummaryResponse) {
+    setInspectedGrant((prev) => (prev?.grantId === grant.grantId ? null : grant));
+  }
+
+  function handleClearFilters() {
+    setFilterUser(null);
+    setShowUserFilter(false);
+    setRoleCode('');
+    setModuleCode('');
+    setStatus('');
+    setKeyword('');
+    setPageNum(0);
+  }
 
   function handleCreatedGrant(created: GrantDetailResponse) {
     setShowCreate(false);
     setCreateInitialUser(null);
     if (created.reused) {
       setBanner({
-        tone: 'warning',
+        tone: 'warn',
         title: `Đã dùng lại bản cấp quyền hiện có #${created.grantId} (khớp nguyên 2 mốc thời gian)`,
         detail:
           'Bản cấp cũ được giữ nguyên trạng cùng các mục bỏ tích (DENY) trước đó. Mở chi tiết nếu cần chỉnh sửa riêng.',
@@ -183,7 +268,7 @@ export function GrantsTab({
       });
     } else {
       setBanner({
-        tone: 'success',
+        tone: 'ok',
         title: `Đã cấp quyền ${created.roleName} (${moduleLabel(created.moduleCode)}) cho ${displayIdentityName(created.fullName, created.email, created.userId)}.`,
         grantId: created.grantId,
       });
@@ -191,300 +276,400 @@ export function GrantsTab({
     reload();
   }
 
+  // Publish Tab 1 header actions to shared AuthzAdminPage shell
+  useLayoutEffect(() => {
+    onHeaderActionsChange?.(
+      <>
+        <button
+          type="button"
+          className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
+          onClick={() => setShowIdentityModal(true)}
+        >
+          Danh tính L1A &amp; Kích hoạt
+        </button>
+        <button
+          type="button"
+          className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
+          disabled={directRoles.length === 0}
+          onClick={() => {
+            setCreateInitialUser(filterUser?.active ? filterUser : null);
+            setShowCreate(true);
+          }}
+        >
+          <Icon name="plus" size={15} /> Cấp quyền mới
+        </button>
+      </>,
+    );
+    return () => onHeaderActionsChange?.(null);
+  }, [onHeaderActionsChange, directRoles.length, filterUser]);
+
+  // Publish On-Demand Right Inspector to shared AuthzAdminPage shell
+  useLayoutEffect(() => {
+    if (!inspectedGrant) {
+      onInspectorChange?.(null);
+      return;
+    }
+    onInspectorChange?.(
+      <GrantInspector
+        grant={inspectedGrant}
+        detail={inspectorDetail}
+        loading={inspectorLoading}
+        error={inspectorError}
+        onRetry={() => setInspectorTick((t) => t + 1)}
+        onClose={closeInspector}
+        onOpenDetail={setDetailGrantId}
+        onOpenEffective={setEffectiveUserId}
+      />,
+    );
+  }, [
+    onInspectorChange,
+    inspectedGrant,
+    inspectorDetail,
+    inspectorLoading,
+    inspectorError,
+    closeInspector,
+  ]);
+
+  useEffect(() => {
+    return () => onInspectorChange?.(null);
+  }, [onInspectorChange]);
+
   return (
-    <div className={styles.tabPanel}>
-      <div className={workspace.card}>
-        <div className={styles.toolbar}>
-          <div>
-            <h2>Bản cấp quyền trực tiếp &amp; bỏ tích cá nhân (DENY)</h2>
-            <p className={styles.fieldHint}>
-              Quản lý 4 vai trò cố định toàn trường, hỗ trợ kiêm nhiều vai trò trực tiếp cùng lúc
-              và bỏ tích từng quyền riêng theo bản cấp.
-            </p>
-          </div>
-          <div className={styles.actionGroup}>
-            <Button variant="secondary" onClick={() => setShowIdentityModal(true)}>
-              Danh tính L1A &amp; Kích hoạt
-            </Button>
-            <Button
-              variant="primary"
-              disabled={directRoles.length === 0}
-              onClick={() => {
-                setCreateInitialUser(filterUser?.active ? filterUser : null);
-                setShowCreate(true);
-              }}
+    <>
+      {rolesError != null && (
+        <NoticeBanner
+          tone="err"
+          title="Chưa tải được danh mục vai trò cố định"
+          action={
+            <button
+              type="button"
+              className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
+              onClick={reload}
             >
-              <Icon name="plus" size={15} /> Cấp quyền mới
-            </Button>
-          </div>
-        </div>
+              Thử lại
+            </button>
+          }
+        >
+          <span>{errorMessage(rolesError)}</span>
+        </NoticeBanner>
+      )}
 
-        {rolesError != null && (
-          <InlineBanner
-            tone="danger"
-            title="Chưa tải được danh mục vai trò cố định"
-            action={
-              <Button variant="secondary" className={styles.compactBtn} onClick={reload}>
-                Thử lại
-              </Button>
-            }
-          >
-            <span>{errorMessage(rolesError)}</span>
-          </InlineBanner>
-        )}
-
-        {banner && (
-          <InlineBanner
-            tone={banner.tone}
-            title={banner.title}
-            action={
-              <>
-                {banner.grantId && (
-                  <Button
-                    variant="secondary"
-                    className={styles.compactBtn}
-                    onClick={() => setDetailGrantId(banner.grantId!)}
-                  >
-                    Xem chi tiết #{banner.grantId}
-                  </Button>
-                )}
-                <Button
-                  variant="secondary"
-                  className={styles.compactBtn}
-                  onClick={() => setBanner(null)}
+      {banner && (
+        <NoticeBanner
+          tone={banner.tone}
+          title={banner.title}
+          action={
+            <>
+              {banner.grantId && (
+                <button
+                  type="button"
+                  className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
+                  onClick={() => setDetailGrantId(banner.grantId!)}
                 >
-                  Đóng
-                </Button>
-              </>
-            }
-          >
-            {banner.detail && <span>{banner.detail}</span>}
-          </InlineBanner>
-        )}
+                  Xem chi tiết #{banner.grantId}
+                </button>
+              )}
+              <button
+                type="button"
+                className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
+                onClick={() => setBanner(null)}
+              >
+                Đóng
+              </button>
+            </>
+          }
+        >
+          {banner.detail && <span>{banner.detail}</span>}
+        </NoticeBanner>
+      )}
 
-        <UserPicker
-          client={client}
-          label="Lọc theo người dùng CTSV (tùy chọn)"
-          compact
-          selected={filterUser}
-          onSelect={(u) => {
-            setFilterUser(u);
+      <FilterBar
+        end={
+          <SegmentedControl
+            ariaLabel="Lọc nhanh theo trạng thái hiệu lực"
+            value={status}
+            options={[
+              { value: '', label: 'Tất cả' },
+              { value: 'ACTIVE', label: 'Đang hiệu lực' },
+              { value: 'SCHEDULED', label: 'Hẹn giờ' },
+              { value: 'ENDED', label: 'Đã kết thúc' },
+            ]}
+            onChange={(nextStatus) => {
+              setStatus(nextStatus);
+              setPageNum(0);
+            }}
+          />
+        }
+      >
+        <SearchBox
+          id={keywordFilterId}
+          label="Tìm nhanh cán bộ"
+          value={keyword}
+          placeholder="Tìm họ tên hoặc email…"
+          className={edStyles.searchBoxGrants}
+          onChange={(nextValue) => {
+            setKeyword(nextValue);
             setPageNum(0);
           }}
-          onOpenIdentityDirectory={() => setShowIdentityModal(true)}
         />
 
-        {filterUser && (
-          <div className={styles.actionGroup}>
-            <Button
-              variant="secondary"
-              className={styles.compactBtn}
-              onClick={() => setEffectiveUserId(filterUser.userId)}
-            >
-              Đối soát quyền hiệu lực của{' '}
-              {displayIdentityName(filterUser.fullName, filterUser.email, filterUser.userId)}
-            </Button>
-          </div>
-        )}
-
-        <div className={styles.pillBar} role="group" aria-label="Lọc nhanh theo trạng thái hiệu lực">
-          {(
-            [
-              { value: '', label: 'Tất cả trạng thái', dotClass: '' },
-              { value: 'ACTIVE', label: 'Đang hiệu lực', dotClass: styles.pillDotActive },
-              { value: 'SCHEDULED', label: 'Hẹn giờ tương lai', dotClass: styles.pillDotScheduled },
-              { value: 'ENDED', label: 'Đã kết thúc', dotClass: styles.pillDotEnded },
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.value || 'ALL'}
-              type="button"
-              className={`${styles.pillBtn} ${status === opt.value ? styles.pillBtnActive : ''}`}
-              aria-pressed={status === opt.value}
-              onClick={() => {
-                setStatus(opt.value);
-                setPageNum(0);
-              }}
-            >
-              {opt.dotClass && (
-                <span className={`${styles.pillDot} ${opt.dotClass}`} aria-hidden="true" />
-              )}
-              <span>{opt.label}</span>
-            </button>
+        <label htmlFor={moduleFilterId} className={kitStyles.srOnly}>
+          Phân hệ
+        </label>
+        <select
+          id={moduleFilterId}
+          className={`${kitStyles.filterSelect}${
+            moduleCode ? ` ${kitStyles.filterSelectActive}` : ''
+          }`}
+          value={moduleCode}
+          onChange={(e) => {
+            setModuleCode(e.currentTarget.value);
+            setPageNum(0);
+          }}
+        >
+          <option value="">Tất cả phân hệ</option>
+          {filterModuleOptions.map((code) => (
+            <option key={code} value={code}>
+              {moduleLabel(code)}
+            </option>
           ))}
-        </div>
+        </select>
 
-        <div className={styles.filterGrid}>
-          <div className={styles.filterField}>
-            <label htmlFor={roleFilterId}>Vai trò cố định</label>
-            <select
-              id={roleFilterId}
-              value={roleCode}
-              onChange={(e) => {
-                setRoleCode(e.currentTarget.value);
-                setPageNum(0);
-              }}
-            >
-              <option value="">Tất cả vai trò trực tiếp</option>
-              {directRoles.map((r) => (
-                <option key={r.roleCode} value={r.roleCode}>
-                  {r.name} ({r.roleCode})
-                </option>
-              ))}
-            </select>
-          </div>
+        <label htmlFor={roleFilterId} className={kitStyles.srOnly}>
+          Vai trò cố định
+        </label>
+        <select
+          id={roleFilterId}
+          className={`${kitStyles.filterSelect}${
+            roleCode ? ` ${kitStyles.filterSelectActive}` : ''
+          }`}
+          value={roleCode}
+          onChange={(e) => {
+            setRoleCode(e.currentTarget.value);
+            setPageNum(0);
+          }}
+        >
+          <option value="">Tất cả vai trò</option>
+          {directRoles.map((r) => (
+            <option key={r.roleCode} value={r.roleCode}>
+              {r.name}
+            </option>
+          ))}
+        </select>
 
-          <div className={styles.filterField}>
-            <label htmlFor={moduleFilterId}>Phân hệ</label>
-            <select
-              id={moduleFilterId}
-              value={moduleCode}
-              onChange={(e) => {
-                setModuleCode(e.currentTarget.value);
-                setPageNum(0);
-              }}
-            >
-              <option value="">Tất cả phân hệ</option>
-              {filterModuleOptions.map((code) => (
-                <option key={code} value={code}>
-                  {moduleLabel(code)}
-                </option>
-              ))}
-            </select>
-          </div>
+        <button
+          type="button"
+          className={`${kitStyles.btn} ${kitStyles.btnSecondary}${
+            showUserFilter || filterUser ? ` ${kitStyles.filterTriggerActive}` : ''
+          }`}
+          aria-expanded={showUserFilter}
+          onClick={() => setShowUserFilter((prev) => !prev)}
+        >
+          <Icon name="users" size={14} />
+          <span>Danh bạ</span>
+          {filterUser && <span className={kitStyles.filterBadgeCount}>1</span>}
+        </button>
 
-          <div className={styles.filterField}>
-            <label htmlFor={keywordFilterId}>Tìm nhanh</label>
-            <input
-              id={keywordFilterId}
-              type="search"
-              value={keyword}
-              placeholder="Họ tên hoặc email…"
-              onChange={(e) => {
-                setKeyword(e.currentTarget.value);
-                setPageNum(0);
-              }}
-            />
-          </div>
-        </div>
-
-        {loading || error || items.length === 0 ? (
-          <StatePanel
-            loading={loading}
-            error={error}
-            empty={!loading && !error && items.length === 0}
-            emptyTitle="Chưa có bản cấp quyền phù hợp"
-            emptyMessage="Không tìm thấy bản cấp quyền trực tiếp nào theo điều kiện lọc hiện tại."
-            emptyAction={
-              <Button
-                variant="primary"
-                disabled={directRoles.length === 0}
-                onClick={() => {
-                  setCreateInitialUser(filterUser?.active ? filterUser : null);
-                  setShowCreate(true);
-                }}
-              >
-                Cấp quyền mới
-              </Button>
-            }
-            onRetry={reload}
-          />
-        ) : (
-          <>
-            <div className={styles.tableScroll}>
-              <table className={styles.dataTable}>
-                <thead>
-                  <tr>
-                    <th scope="col">Người dùng</th>
-                    <th scope="col">Vai trò &amp; Phân hệ</th>
-                    <th scope="col">Trạng thái</th>
-                    <th scope="col">Hiệu lực</th>
-                    <th scope="col">Bỏ tích</th>
-                    <th scope="col">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((grant) => (
-                    <tr key={grant.grantId}>
-                      <td>
-                        <div className={styles.cellStack}>
-                          <span className={styles.cellPrimary}>
-                            {displayIdentityName(grant.fullName, grant.email, grant.userId)}
-                          </span>
-                          <span className={styles.cellSub}>{grant.email ?? '—'}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <div className={styles.cellStack}>
-                          <span className={styles.cellPrimary}>{grant.roleName}</span>
-                          <span className={styles.cellSub}>{moduleLabel(grant.moduleCode)}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <GrantStatusBadge status={grant.grantStatus} />
-                      </td>
-                      <td>
-                        <div className={styles.cellStack}>
-                          <span>Từ: {formatViDateTime(grant.effectiveFrom)}</span>
-                          <span className={styles.cellSub}>
-                            Đến: {formatViDateTime(grant.effectiveTo)}
-                          </span>
-                        </div>
-                      </td>
-                      <td>
-                        {grant.deniedCount > 0 ? (
-                          <span className={`${styles.badgeInline} ${styles.badgeScheduled}`}>
-                            {grant.deniedCount} bỏ tích
-                          </span>
-                        ) : (
-                          <span className={styles.fieldHint}>0</span>
-                        )}
-                      </td>
-                      <td>
-                        <div className={styles.actionGroup}>
-                          <Button
-                            variant="secondary"
-                            className={styles.compactBtn}
-                            onClick={() => setDetailGrantId(grant.grantId)}
-                          >
-                            Chi tiết
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            className={styles.compactBtn}
-                            onClick={() => setEffectiveUserId(grant.userId)}
-                          >
-                            Hiệu lực TK
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <OffsetPaginationBar
-              page={pageInfo}
-              disabled={loading}
-              onPageChange={setPageNum}
-            />
-          </>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            className={kitStyles.filterResetBtn}
+            onClick={handleClearFilters}
+          >
+            <Icon name="close" size={13} />
+            <span>Xóa lọc</span>
+          </button>
         )}
-      </div>
+      </FilterBar>
+
+      {showUserFilter && (
+        <div className={edStyles.advancedDrawer}>
+          <UserPicker
+            client={client}
+            label="Lọc theo người dùng"
+            compact
+            selected={filterUser}
+            onSelect={(u) => {
+              setFilterUser(u);
+              setPageNum(0);
+            }}
+            onOpenIdentityDirectory={() => setShowIdentityModal(true)}
+          />
+          {filterUser && (
+            <div className={edStyles.advancedToggleRow}>
+              <span className={edStyles.filterChipActive}>
+                Đang lọc: {displayIdentityName(filterUser.fullName, filterUser.email, filterUser.userId)}
+              </span>
+              <button
+                type="button"
+                className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
+                onClick={() => setEffectiveUserId(filterUser.userId)}
+              >
+                Đối soát quyền hiệu lực của tài khoản này
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <StatePanel
+        loading={loading}
+        error={error}
+        empty={!loading && !error && items.length === 0}
+        emptyTitle={hasActiveFilters ? 'Chưa có bản cấp quyền phù hợp' : 'Chưa có bản cấp quyền nào'}
+        emptyMessage={
+          hasActiveFilters
+            ? 'Không tìm thấy bản cấp quyền cố định toàn trường nào khớp bộ lọc hiện tại.'
+            : 'Hệ thống chưa ghi nhận bản cấp quyền cố định toàn trường nào. Bấm "Cấp quyền mới" để bắt đầu.'
+        }
+        emptyAction={
+          hasActiveFilters ? (
+            <button
+              type="button"
+              className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
+              onClick={handleClearFilters}
+            >
+              Xóa bộ lọc
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
+              disabled={directRoles.length === 0}
+              onClick={() => setShowCreate(true)}
+            >
+              Cấp quyền mới
+            </button>
+          )
+        }
+        onRetry={reload}
+      />
+
+      {!loading && !error && items.length > 0 && (
+        <>
+          <DataTable ariaLabel="Danh sách bản cấp quyền cố định toàn trường">
+            <thead>
+              <tr>
+                <th scope="col">Cán bộ</th>
+                <th scope="col">Vai trò &amp; Phân hệ</th>
+                <th scope="col">Thời hạn hiệu lực</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col" className={kitStyles.textRight}>
+                  Ngoại lệ
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((grant) => {
+                const primaryName = displayIdentityName(
+                  grant.fullName,
+                  grant.email,
+                  grant.userId,
+                );
+                const subEmail =
+                  grant.email && grant.email.trim() !== primaryName
+                    ? grant.email.trim()
+                    : null;
+                const isSelected = inspectedGrant?.grantId === grant.grantId;
+
+                return (
+                  <tr
+                    key={grant.grantId}
+                    className={`${kitStyles.tableRowInteractive}${
+                      isSelected ? ` ${kitStyles.tableRowSelected}` : ''
+                    }`}
+                    onClick={() => handleSelectGrantRow(grant)}
+                  >
+                    <td data-label="Cán bộ">
+                      <div className={edStyles.cellStack}>
+                        <button
+                          type="button"
+                          className={kitStyles.rowTriggerBtn}
+                          aria-expanded={isSelected}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSelectGrantRow(grant);
+                          }}
+                        >
+                          {primaryName}
+                        </button>
+                        {subEmail && (
+                          <span className={edStyles.cellSubMono} translate="no">
+                            {subEmail}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td data-label="Vai trò & Phân hệ">
+                      <div className={edStyles.cellStack}>
+                        <span className={edStyles.cellPrimary}>
+                          {grant.roleName}
+                          <span className={edStyles.moduleChip} translate="no">
+                            {grant.moduleCode}
+                          </span>
+                        </span>
+                        <span className={edStyles.cellSub}>
+                          {moduleLabel(grant.moduleCode)}
+                        </span>
+                      </div>
+                    </td>
+                    <td data-label="Hiệu lực">
+                      <div className={edStyles.cellStack}>
+                        <span className={edStyles.periodCell}>
+                          Từ: {formatViDateTime(grant.effectiveFrom)}
+                        </span>
+                        <span className={`${edStyles.cellSub} ${kitStyles.tabular}`}>
+                          Đến: {formatViDateTime(grant.effectiveTo)}
+                        </span>
+                      </div>
+                    </td>
+                    <td data-label="Trạng thái">
+                      <StatusTag
+                        tone={grantStatusTone(grant.grantStatus)}
+                        label={GRANT_STATUS_LABELS[grant.grantStatus] ?? grant.grantStatus}
+                      />
+                    </td>
+                    <td data-label="Ngoại lệ" className={kitStyles.textRight}>
+                      {grant.deniedCount > 0 ? (
+                        <span className={edStyles.denyCount}>−{grant.deniedCount} quyền</span>
+                      ) : (
+                        <span className={edStyles.defaultCount}>Theo mẫu</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </DataTable>
+
+          <PaginationBar
+            page={pageInfo}
+            disabled={loading}
+            pageSizeOptions={[20, 50, 100]}
+            onPageSizeChange={(nextSize) => {
+              setSize(nextSize);
+              setPageNum(0);
+            }}
+            onPageChange={setPageNum}
+          />
+        </>
+      )}
 
       {showCreate && (
         <CreateGrantModal
           client={client}
-          roles={roles}
+          roles={directRoles}
           activeCatalogModules={activeCatalogModules}
           initialUser={createInitialUser}
-          onOpenIdentityDirectory={() => setShowIdentityModal(true)}
+          onSaved={handleCreatedGrant}
+          onOpenIdentityDirectory={() => {
+            setShowCreate(false);
+            setShowIdentityModal(true);
+          }}
           onClose={() => {
             setShowCreate(false);
             setCreateInitialUser(null);
           }}
-          onSaved={handleCreatedGrant}
         />
       )}
 
@@ -492,8 +677,8 @@ export function GrantsTab({
         <GrantDetailModal
           client={client}
           grantId={detailGrantId}
-          onClose={() => setDetailGrantId('')}
           onChanged={reload}
+          onClose={() => setDetailGrantId('')}
         />
       )}
 
@@ -511,18 +696,18 @@ export function GrantsTab({
           canManageAuth={canManageAuth}
           initialActivateAccountId={initialActivateAccountId}
           onConsumeActivateAccountId={onConsumeActivateAccountId}
-          onNavigateAuthAccounts={() => {
+          onNavigateAuthAccounts={onNavigateAuthAccounts}
+          onGrantForUser={(identity) => {
             setShowIdentityModal(false);
-            onNavigateAuthAccounts?.();
-          }}
-          onGrantForUser={(user) => {
-            setShowIdentityModal(false);
-            setCreateInitialUser(user);
+            setCreateInitialUser(identity);
             setShowCreate(true);
           }}
-          onClose={() => setShowIdentityModal(false)}
+          onClose={() => {
+            setShowIdentityModal(false);
+            onConsumeActivateAccountId?.();
+          }}
         />
       )}
-    </div>
+    </>
   );
 }

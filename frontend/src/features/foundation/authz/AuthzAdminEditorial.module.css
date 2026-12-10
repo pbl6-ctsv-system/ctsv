@@ -1,0 +1,274 @@
+/* Editorial Academic Ledger styles for AuthzAdmin shell, Tab 1 (Grants), and Tab 4 (Audit).
+   Uses strictly --ed-* tokens from shared/styles/editorial-tokens.css; zero hardcoded hexes, zero !important. */
+
+.pageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-3) var(--ed-sp-4);
+  min-height: calc(var(--ed-ctrl-h) + var(--ed-sp-2));
+  padding-bottom: var(--ed-sp-2);
+}
+
+.pageTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: var(--ed-text-xl);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: var(--ed-text-1);
+  text-wrap: balance;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-2);
+}
+
+.tabPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-5);
+  padding-top: var(--ed-sp-1);
+  min-width: 0;
+}
+
+/* Filter controls */
+.searchBoxGrants {
+  width: 248px;
+  max-width: 100%;
+}
+
+.searchBoxAudit {
+  width: 256px;
+  max-width: 100%;
+}
+
+.dateInput {
+  min-width: 184px;
+  max-width: 100%;
+}
+
+.advancedDrawer {
+  padding: var(--ed-sp-3) var(--ed-sp-4);
+  border: 1px solid var(--ed-border);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-3);
+}
+
+.advancedToggleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+}
+
+/* Table cell helpers */
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cellPrimary {
+  font-weight: 600;
+  color: var(--ed-text-1);
+  overflow-wrap: anywhere;
+}
+
+.cellSub {
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+  overflow-wrap: anywhere;
+}
+
+.cellSubMono {
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  color: var(--ed-text-3);
+  overflow-wrap: anywhere;
+}
+
+.moduleChip {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ed-subtle);
+  color: var(--ed-text-2);
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.periodCell {
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.denyCount {
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+  color: var(--ed-err-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.defaultCount {
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+  white-space: nowrap;
+}
+
+.reasonPreview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 380px;
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-2);
+  line-height: 1.45;
+}
+
+/* Inspector content elements */
+.denyList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.denyItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  padding: 7px 10px;
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-err-bg);
+  border: 1px solid var(--ed-err-border);
+  color: var(--ed-err-text);
+  font-size: var(--ed-text-sm);
+}
+
+.denyItemCode {
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.denyItemTag {
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.permList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.permChip {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-border-strong);
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  color: var(--ed-text-2);
+}
+
+.inspectorNote {
+  margin: 0;
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-2);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.inspectorMuted {
+  margin: 0;
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+  line-height: 1.5;
+}
+
+.inspectorActionGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ed-sp-2);
+}
+
+.codeBlock {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-border);
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  line-height: 1.5;
+  color: var(--ed-text-1);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.filterChipActive {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-accent-soft);
+  border: 1px solid var(--ed-accent-border);
+  color: var(--ed-info-text);
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .searchBoxGrants,
+  .searchBoxAudit,
+  .dateInput {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .headerActions {
+    width: 100%;
+  }
+
+  .headerActions > button {
+    flex: 1 1 auto;
+  }
+
+  .periodCell {
+    white-space: normal;
+  }
+
+  .reasonPreview {
+    max-width: none;
+  }
+}

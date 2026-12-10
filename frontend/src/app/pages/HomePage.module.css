@@ -1,239 +1,161 @@
-.statusBanner,
-.warningBanner,
-.errorBanner {
+/* Editorial HomePage styles (strictly --ed-* tokens; zero hardcoded hexes, zero !important). */
+
+.pageHeader {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
   flex-wrap: wrap;
-  padding: 14px 18px;
-  border-radius: var(--radius-group);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-3) var(--ed-sp-4);
+  min-height: calc(var(--ed-ctrl-h) + var(--ed-sp-2));
+  padding-bottom: var(--ed-sp-2);
+  border-bottom: 1px solid var(--ed-border);
 }
 
-.statusBanner strong,
-.warningBanner strong,
-.errorBanner strong {
-  display: block;
-  font-size: 14px;
-  margin-bottom: 3px;
+.titleGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 14px;
+  min-width: 0;
 }
 
-.statusBanner p,
-.warningBanner p,
-.errorBanner p {
+.pageTitle {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--ed-text-xl);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: var(--ed-text-1);
 }
 
-.warningBanner {
-  background: #fffbeb;
-  border-color: #e5c78b;
-  color: #6b3d00;
+.greeting {
+  margin: 0;
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-3);
 }
 
-.errorBanner {
-  background: var(--color-error-bg);
-  border-color: #e5b7b0;
-  color: var(--color-error-text);
+.greeting strong {
+  font-weight: 600;
+  color: var(--ed-text-1);
 }
 
-.card {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-  overflow: hidden;
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-3);
+  min-width: 0;
 }
 
-.cardHeader {
+.sectionHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px 20px;
-  border-bottom: 1px solid #e6edf4;
+  gap: var(--ed-sp-3);
 }
 
-.cardHeader h2 {
-  margin: 0 0 2px;
-  font-size: 16px;
-  color: #0d3556;
-}
-
-.cardHeader p {
+.sectionTitle {
   margin: 0;
-  font-size: 13px;
-  color: var(--color-text-muted);
-}
-
-.metaCount {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-secondary-text);
-  background: var(--color-secondary-bg);
-  padding: 4px 10px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-.tableWrap {
-  width: 100%;
-  overflow-x: auto;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13.5px;
-}
-
-.table th {
-  text-align: left;
-  padding: 11px 18px;
-  font-size: 12px;
+  font-size: var(--ed-text-md);
   font-weight: 700;
-  color: #446078;
-  background: var(--color-surface-muted);
-  border-bottom: 1px solid var(--color-border);
+  color: var(--ed-text-1);
 }
 
-.table td {
-  padding: 14px 18px;
-  border-bottom: 1px solid #edf2f7;
-  vertical-align: middle;
-}
-
-.table tbody tr:last-child td {
-  border-bottom: 0;
+.sectionMeta {
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .areaName {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: #0d3556;
+  color: var(--ed-text-1);
+  white-space: nowrap;
 }
 
 .areaIcon {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
-  border-radius: 7px;
-  background: var(--color-secondary-bg);
-  color: var(--color-primary);
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-accent-soft);
+  color: var(--ed-accent);
   flex-shrink: 0;
 }
 
 .linkList {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .pillLink {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
-  border-radius: var(--radius-control);
-  border: 1px solid #c9dced;
-  background: #f6fafe;
-  color: #164972;
-  font-size: 12.5px;
-  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--ed-r-sm);
+  border: 1px solid var(--ed-border-strong);
+  background: var(--ed-surface);
+  color: var(--ed-text-1);
+  font-size: var(--ed-text-sm);
+  font-weight: 500;
   text-decoration: none;
 }
 
 .pillLink:hover {
-  border-color: var(--color-primary);
-  background: #eaf3fc;
-  color: var(--color-primary);
+  border-color: var(--ed-accent-border);
+  background: var(--ed-accent-soft);
+  color: var(--ed-info-text);
 }
 
 .pillLink:focus-visible,
 .openLink:focus-visible {
-  outline: 3px solid var(--color-focus);
+  outline: 2px solid var(--ed-accent);
   outline-offset: 2px;
+}
+
+.inlineTag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
+}
+
+.inlineTagWarn {
+  background: var(--ed-warn-bg);
+  color: var(--ed-warn-text);
+}
+
+.inlineTagErr {
+  background: var(--ed-err-bg);
+  color: var(--ed-err-text);
 }
 
 .openLink {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--color-primary);
+  color: var(--ed-accent);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--ed-text-compact);
   text-decoration: none;
   white-space: nowrap;
 }
 
 .openLink:hover {
+  color: var(--ed-accent-hover);
   text-decoration: underline;
 }
 
-.emptyState {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 28px 20px;
-  color: var(--color-text-muted);
-}
-
-.emptyState strong {
-  display: block;
-  color: #0d3556;
-  margin-bottom: 4px;
-}
-
-.emptyState p {
-  margin: 0;
-  font-size: 13.5px;
-}
-
-.infoNote {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  border-radius: var(--radius-group);
-  background: #eef5fc;
-  border: 1px solid #cddfed;
-  color: #2c4a64;
-  font-size: 13px;
-}
-
-.infoNote p {
-  margin: 0;
-}
-
-@media (max-width: 650px) {
-  .table thead {
-    display: none;
+@media (max-width: 640px) {
+  .areaName {
+    white-space: normal;
   }
-  .table,
-  .table tbody,
-  .table tr,
-  .table td {
-    display: block;
-    width: 100%;
-  }
-  .table tr {
-    padding: 12px 14px;
-    border-bottom: 1px solid var(--color-border);
-  }
-  .table td {
-    padding: 6px 0;
-    border-bottom: 0;
-  }
-  .table td::before {
-    content: attr(data-label);
-    display: block;
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--color-text-muted);
-    margin-bottom: 3px;
+
+  .linkList {
+    justify-content: flex-end;
   }
 }

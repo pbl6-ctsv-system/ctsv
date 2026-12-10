@@ -15,7 +15,7 @@ export interface AppShellProps {
   loadingPermissions?: boolean;
   currentPath: string;
   onNavigate: (href: string) => void;
-  skin?: 'dut' | 'legacy';
+  skin?: 'dut' | 'legacy' | 'editorial';
   children: ReactNode;
 }
 
@@ -268,13 +268,20 @@ export function AppShell({
           </div>
         </aside>
 
-        <section className={styles.content}>
-          <div className={styles.scrollPane} ref={scrollRef}>
+        <section className={`${styles.content}${skin === 'editorial' ? ` ${styles.contentEditorial}` : ''}`}>
+          <div
+            className={`${styles.scrollPane}${skin === 'editorial' ? ` ${styles.scrollPaneEditorial}` : ''}`}
+            ref={scrollRef}
+          >
             <main
               id="ctsv-main"
               tabIndex={-1}
               data-content-skin={skin}
-              className={`${styles.main} ${controls.controls}`}
+              className={
+                skin === 'editorial'
+                  ? `${styles.main} ${styles.mainEditorial}`
+                  : `${styles.main} ${controls.controls}`
+              }
             >
               {children}
             </main>

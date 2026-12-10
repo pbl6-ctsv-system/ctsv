@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
-import { Button } from '../../../shared/ui/Button';
 import { Icon } from '../../../shared/ui/Icon';
+import { kitStyles } from '../../../shared/ui/kit';
 import {
   matrixPairKey,
   moduleShortLabel,
@@ -10,7 +10,6 @@ import {
   type MatrixPairSnapshot,
 } from './authzAdminModel';
 import type { RoleSummaryResponse } from './authzAdminTypes';
-import styles from './AuthzAdmin.module.css';
 import matrixStyles from './MatrixTable.module.css';
 
 export type ModuleLoadState = 'idle' | 'loading' | 'loaded' | 'error';
@@ -138,28 +137,34 @@ export function MatrixTable({
                 <th
                   key={role.roleCode}
                   scope="col"
-                  className={`${matrixStyles.matrixRoleTh} ${
-                    isEditing ? matrixStyles.matrixRoleColEditing : ''
-                  } ${!role.active ? matrixStyles.matrixRoleColOff : ''}`}
+                  className={`${matrixStyles.matrixRoleTh}${
+                    isEditing ? ` ${matrixStyles.matrixRoleColEditing}` : ''
+                  }${!role.active ? ` ${matrixStyles.matrixRoleColOff}` : ''}`}
                 >
                   <div className={matrixStyles.matrixRoleHeadInner}>
                     <span
                       className={matrixStyles.matrixRoleName}
-                      title={`${role.name} (${role.roleCode})`}
+                      title={
+                        role.protected
+                          ? `${role.name} (${role.roleCode}) · Có quyền lõi được bảo vệ`
+                          : `${role.name} (${role.roleCode})`
+                      }
                     >
-                      {COMPACT_ROLE_NAME[role.roleCode] ?? role.name}
+                      <span>{COMPACT_ROLE_NAME[role.roleCode] ?? role.name}</span>
+                      {role.protected && (
+                        <span
+                          role="img"
+                          className={matrixStyles.matrixLockIcon}
+                          title="Vai trò có quyền lõi được bảo vệ, không thể gỡ"
+                          aria-label="Có quyền lõi bảo vệ"
+                        >
+                          <Icon name="lock" size={12} />
+                        </span>
+                      )}
                     </span>
 
-                    {role.protected && (
-                      <span className={matrixStyles.matrixProtectedBadge}>
-                        <Icon name="lock" size={10} /> Bảo vệ
-                      </span>
-                    )}
-
                     {!role.active ? (
-                      <span className={`${styles.badgeInline} ${styles.badgeDanger}`}>
-                        Đang tắt
-                      </span>
+                      <span className={matrixStyles.matrixRoleOffTag}>Đang tắt</span>
                     ) : (
                       <span className={matrixStyles.matrixRoleStat}>
                         <span>{totalCeiling > 0 ? `${totalEnabled}/${totalCeiling}` : '—'}</span>
@@ -175,8 +180,8 @@ export function MatrixTable({
 
                     <button
                       type="button"
-                      className={`${matrixStyles.matrixEditBtn} ${
-                        isEditing ? matrixStyles.matrixEditBtnActive : ''
+                      className={`${matrixStyles.matrixEditBtn}${
+                        isEditing ? ` ${matrixStyles.matrixEditBtnActive}` : ''
                       }`}
                       aria-pressed={isEditing}
                       aria-label={
@@ -235,7 +240,7 @@ export function MatrixTable({
                         <span className={matrixStyles.matrixGroupHint}>Đang tải…</span>
                       )}
                       {status === 'error' && (
-                        <span className={`${styles.badgeInline} ${styles.badgeDanger}`}>
+                        <span className={`${matrixStyles.matrixTag} ${matrixStyles.matrixTagDanger}`}>
                           Lỗi tải
                         </span>
                       )}
@@ -255,11 +260,11 @@ export function MatrixTable({
                     const key = matrixPairKey(role.roleCode, mod);
                     const snap = pairs[key];
                     const isEditing = Boolean(editingRoles[role.roleCode]);
-                    const cellClass = `${matrixStyles.matrixGroupCell} ${
+                    const cellClass = `${matrixStyles.matrixGroupCell}${
                       isEditing
-                        ? matrixStyles.matrixCellEditing
+                        ? ` ${matrixStyles.matrixCellEditing}`
                         : hasEditing
-                          ? matrixStyles.matrixCellMuted
+                          ? ` ${matrixStyles.matrixCellMuted}`
                           : ''
                     }`;
 
@@ -305,8 +310,8 @@ export function MatrixTable({
                         {isEditing && editableCount > 0 ? (
                           <button
                             type="button"
-                            className={`${matrixStyles.matrixRatioBtn} ${toneClass} ${
-                              isDirty ? matrixStyles.matrixRatioDirty : ''
+                            className={`${matrixStyles.matrixRatioBtn} ${toneClass}${
+                              isDirty ? ` ${matrixStyles.matrixRatioDirty}` : ''
                             }`}
                             aria-label={`Bật hoặc tắt tất cả quyền của ${role.name} trên ${moduleShortLabel(mod)}: ${enabled}/${total}`}
                             title={`Bấm để bật/tắt toàn bộ quyền mở khóa của ${role.name} trên ${moduleShortLabel(mod)}`}
@@ -316,8 +321,8 @@ export function MatrixTable({
                           </button>
                         ) : (
                           <span
-                            className={`${matrixStyles.matrixRatio} ${toneClass} ${
-                              isDirty ? matrixStyles.matrixRatioDirty : ''
+                            className={`${matrixStyles.matrixRatio} ${toneClass}${
+                              isDirty ? ` ${matrixStyles.matrixRatioDirty}` : ''
                             }`}
                           >
                             {enabled}/{total}
@@ -352,13 +357,13 @@ export function MatrixTable({
                         Không thể tải phân hệ {moduleShortLabel(mod)}:{' '}
                         {errorMessage(moduleErrors[mod])}
                       </span>{' '}
-                      <Button
-                        variant="secondary"
-                        className={styles.compactBtn}
+                      <button
+                        type="button"
+                        className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                         onClick={() => onRetryModule(mod)}
                       >
                         Thử lại
-                      </Button>
+                      </button>
                     </td>
                   </tr>
                 )}
@@ -388,7 +393,9 @@ export function MatrixTable({
                           <div className={matrixStyles.matrixPermTitle}>
                             <strong>{label}</strong>
                             {meta.readOnly && (
-                              <span className={`${matrixStyles.matrixTag} ${matrixStyles.matrixTagRead}`}>
+                              <span
+                                className={`${matrixStyles.matrixTag} ${matrixStyles.matrixTagRead}`}
+                              >
                                 Đọc
                               </span>
                             )}
@@ -400,7 +407,9 @@ export function MatrixTable({
                               </span>
                             )}
                           </div>
-                          <span className={matrixStyles.matrixPermCode}>{meta.code}</span>
+                          <span className={matrixStyles.matrixPermCode} translate="no">
+                            {meta.code}
+                          </span>
                         </th>
 
                         {orderedRoles.map((role) => {
@@ -410,11 +419,11 @@ export function MatrixTable({
                             (p) => p.permissionCode === meta.code,
                           );
                           const isEditing = Boolean(editingRoles[role.roleCode]);
-                          const tdClass = `${matrixStyles.matrixCell} ${
+                          const tdClass = `${matrixStyles.matrixCell}${
                             isEditing
-                              ? matrixStyles.matrixCellEditing
+                              ? ` ${matrixStyles.matrixCellEditing}`
                               : hasEditing
-                                ? matrixStyles.matrixCellMuted
+                                ? ` ${matrixStyles.matrixCellMuted}`
                                 : ''
                           }`;
 
@@ -454,13 +463,13 @@ export function MatrixTable({
                           return (
                             <td key={role.roleCode} className={tdClass}>
                               <label
-                                className={`${matrixStyles.matrixToggle} ${
-                                  isEditing && !cell.locked ? matrixStyles.matrixToggleEditing : ''
-                                } ${isChecked ? matrixStyles.matrixToggleChecked : ''} ${
-                                  cell.locked ? matrixStyles.matrixToggleLocked : ''
-                                } ${changeState === 'added' ? matrixStyles.matrixToggleAdded : ''} ${
-                                  changeState === 'removed' ? matrixStyles.matrixToggleRemoved : ''
-                                } ${inactive ? matrixStyles.matrixToggleInactive : ''}`}
+                                className={`${matrixStyles.matrixToggle}${
+                                  isEditing && !cell.locked ? ` ${matrixStyles.matrixToggleEditing}` : ''
+                                }${isChecked ? ` ${matrixStyles.matrixToggleChecked}` : ''}${
+                                  cell.locked ? ` ${matrixStyles.matrixToggleLocked}` : ''
+                                }${changeState === 'added' ? ` ${matrixStyles.matrixToggleAdded}` : ''}${
+                                  changeState === 'removed' ? ` ${matrixStyles.matrixToggleRemoved}` : ''
+                                }${inactive ? ` ${matrixStyles.matrixToggleInactive}` : ''}`}
                                 title={titleText}
                               >
                                 <input
@@ -514,13 +523,13 @@ export function MatrixTable({
                   className={matrixStyles.matrixModuleNoteCell}
                 >
                   Không có mã quyền nào khớp bộ lọc hiện tại trên các phân hệ đã tải.{' '}
-                  <Button
-                    variant="secondary"
-                    className={styles.compactBtn}
+                  <button
+                    type="button"
+                    className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                     onClick={onResetFilters}
                   >
                     Đặt lại bộ lọc
-                  </Button>
+                  </button>
                 </td>
               </tr>
             )}

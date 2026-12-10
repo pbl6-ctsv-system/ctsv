@@ -4,6 +4,15 @@ import { errorMessage } from '../../../shared/api/error-message';
 import type { AuthClient } from '../../../shared/types/api';
 import { Button } from '../../../shared/ui/Button';
 import { Icon } from '../../../shared/ui/Icon';
+import {
+  ModalDialog,
+  NoticeBanner,
+  PaginationBar,
+  StatePanel as KitStatePanel,
+  StatusTag,
+  type NoticeTone,
+  type StatusTagTone,
+} from '../../../shared/ui/kit';
 import { listIdentities } from './authzAdminApi';
 import {
   GRANT_STATUS_LABELS,
@@ -23,19 +32,9 @@ import type {
 import styles from './AuthzAdmin.module.css';
 
 export function GrantStatusBadge({ status }: { status: GrantStatus }) {
-  const toneClass =
-    status === 'ACTIVE'
-      ? styles.badgeActive
-      : status === 'SCHEDULED'
-        ? styles.badgeScheduled
-        : styles.badgeEnded;
-  const iconName = status === 'ACTIVE' ? 'check' : status === 'SCHEDULED' ? 'clock' : 'lock';
-  return (
-    <span className={`${styles.badgeInline} ${toneClass}`}>
-      <Icon name={iconName} size={13} />
-      {GRANT_STATUS_LABELS[status] ?? status}
-    </span>
-  );
+  const tone: StatusTagTone =
+    status === 'ACTIVE' ? 'ok' : status === 'SCHEDULED' ? 'warn' : 'muted';
+  return <StatusTag tone={tone} label={GRANT_STATUS_LABELS[status] ?? status} />;
 }
 
 export function InlineBanner({
@@ -49,25 +48,12 @@ export function InlineBanner({
   children?: ReactNode;
   action?: ReactNode;
 }) {
-  const toneClass =
-    tone === 'success'
-      ? styles.bannerSuccess
-      : tone === 'warning'
-        ? styles.bannerWarning
-        : tone === 'danger'
-          ? styles.bannerDanger
-          : styles.bannerInfo;
+  const mappedTone: NoticeTone =
+    tone === 'success' ? 'ok' : tone === 'warning' ? 'warn' : tone === 'danger' ? 'err' : 'info';
   return (
-    <div
-      className={`${styles.banner} ${toneClass}`}
-      role={tone === 'danger' ? 'alert' : 'status'}
-    >
-      <div className={styles.bannerBody}>
-        {title && <span className={styles.bannerTitle}>{title}</span>}
-        {children}
-      </div>
-      {action && <div className={styles.actionGroup}>{action}</div>}
-    </div>
+    <NoticeBanner tone={mappedTone} title={title} action={action}>
+      {children}
+    </NoticeBanner>
   );
 }
 
@@ -88,44 +74,17 @@ export function StatePanel({
   emptyAction?: ReactNode;
   onRetry?: () => void;
 }) {
-  if (loading) {
-    return (
-      <div className={styles.stateBox} role="status" aria-busy="true">
-        <p>Đang tải dữ liệu…</p>
-      </div>
-    );
-  }
-  if (error) {
-    const isNotFound = error instanceof ApiError && error.status === 404;
-    const isForbidden = error instanceof ApiError && error.status === 403;
-    return (
-      <div className={styles.stateBox} role="alert">
-        <h3>
-          {isNotFound
-            ? 'Không tìm thấy tài nguyên'
-            : isForbidden
-              ? 'Không đủ quyền truy cập'
-              : 'Không thể tải dữ liệu'}
-        </h3>
-        <p>{errorMessage(error)}</p>
-        {onRetry && !isNotFound && !isForbidden && (
-          <Button variant="secondary" onClick={onRetry}>
-            Thử lại
-          </Button>
-        )}
-      </div>
-    );
-  }
-  if (empty) {
-    return (
-      <div className={styles.stateBox}>
-        <h3>{emptyTitle ?? 'Chưa có dữ liệu'}</h3>
-        {emptyMessage && <p>{emptyMessage}</p>}
-        {emptyAction}
-      </div>
-    );
-  }
-  return null;
+  return (
+    <KitStatePanel
+      loading={loading}
+      error={error}
+      empty={empty}
+      emptyTitle={emptyTitle}
+      emptyMessage={emptyMessage}
+      emptyAction={emptyAction}
+      onRetry={onRetry}
+    />
+  );
 }
 
 export function AdminDialog({
@@ -143,69 +102,10 @@ export function AdminDialog({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const previousFocusRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) {
-      dialog.showModal();
-    }
-    return () => {
-      if (dialog?.open) {
-        dialog.close();
-      }
-      const prev = previousFocusRef.current;
-      const prevDisabled = Boolean(prev && 'disabled' in prev && (prev as HTMLButtonElement).disabled);
-      if (prev && prev.isConnected && !prevDisabled) {
-        prev.focus();
-      } else {
-        const remainingDialogs = document.querySelectorAll<HTMLDialogElement>('dialog[open]');
-        const topDialog = remainingDialogs[remainingDialogs.length - 1];
-        topDialog
-          ?.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled]), [tabindex="0"]')
-          ?.focus();
-      }
-    };
-  }, []);
-
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      className={`${styles.dialog} ${size === 'lg' ? styles.dialogLarge : ''}`}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) {
-          onClose();
-        }
-      }}
-      onClick={(event) => {
-        if (event.target === dialogRef.current && !busy) {
-          onClose();
-        }
-      }}
-    >
-      <div className={styles.dialogFrame}>
-        <div className={styles.dialogHeader}>
-          <h2 id={titleId}>{title}</h2>
-          <button
-            type="button"
-            className={styles.dialogClose}
-            aria-label="Đóng hộp thoại"
-            disabled={busy}
-            onClick={onClose}
-          >
-            <Icon name="close" size={18} />
-          </button>
-        </div>
-        <div className={styles.dialogBody}>{children}</div>
-        {footer && <div className={styles.dialogFooter}>{footer}</div>}
-      </div>
-    </dialog>
+    <ModalDialog title={title} size={size} busy={busy} onClose={onClose} footer={footer}>
+      {children}
+    </ModalDialog>
   );
 }
 
@@ -388,33 +288,7 @@ export function OffsetPaginationBar({
   onPageChange: (nextPage: number) => void;
   disabled?: boolean;
 }) {
-  const totalPages = Math.max(1, page.totalPages);
-  return (
-    <div className={styles.pagination}>
-      <span>
-        Trang <strong>{page.number + 1}</strong> / {totalPages} · Tổng{' '}
-        <strong>{page.totalElements}</strong> bản ghi
-      </span>
-      <div className={styles.actionGroup}>
-        <Button
-          variant="secondary"
-          className={styles.compactBtn}
-          disabled={disabled || page.number <= 0}
-          onClick={() => onPageChange(page.number - 1)}
-        >
-          Trang trước
-        </Button>
-        <Button
-          variant="secondary"
-          className={styles.compactBtn}
-          disabled={disabled || page.number + 1 >= totalPages}
-          onClick={() => onPageChange(page.number + 1)}
-        >
-          Trang sau
-        </Button>
-      </div>
-    </div>
-  );
+  return <PaginationBar page={page} disabled={disabled} onPageChange={onPageChange} />;
 }
 
 export function HasNextPaginationBar({
@@ -538,14 +412,28 @@ export function UserPicker({
         {selected ? (
           <div className={styles.pickerSelected}>
             <div className={styles.cellStack}>
-              <span className={styles.cellPrimary}>
-                {displayIdentityName(selected.fullName, selected.email, selected.userId)}
-              </span>
-              <span className={styles.cellSub}>
-                {selected.email ?? '—'} · {selected.active ? 'Đang hoạt động' : 'Đang khóa'}
-                {selected.staffId ? ` · Cán bộ #${selected.staffId}` : ''}
-                {selected.studentId ? ` · Sinh viên #${selected.studentId}` : ''}
-              </span>
+              {(() => {
+                const primaryName = displayIdentityName(
+                  selected.fullName,
+                  selected.email,
+                  selected.userId,
+                );
+                const emailPrefix =
+                  selected.email && selected.email.trim() !== primaryName
+                    ? `${selected.email.trim()} · `
+                    : '';
+                return (
+                  <>
+                    <span className={styles.cellPrimary}>{primaryName}</span>
+                    <span className={styles.cellSub}>
+                      {emailPrefix}
+                      {selected.active ? 'Đang hoạt động' : 'Đang khóa'}
+                      {selected.staffId ? ` · Cán bộ #${selected.staffId}` : ''}
+                      {selected.studentId ? ` · Sinh viên #${selected.studentId}` : ''}
+                    </span>
+                  </>
+                );
+              })()}
             </div>
             <Button
               variant="secondary"
@@ -605,43 +493,46 @@ export function UserPicker({
             )}
             {showResults && !loading && !loadError && items.length > 0 && (
               <ul className={styles.pickerList} aria-label="Kết quả danh bạ người dùng">
-                {items.map((item) => (
-                  <li key={item.userId}>
-                    <button
-                      type="button"
-                      className={styles.pickerOption}
-                      disabled={disabled}
-                      onClick={() => {
-                        onSelect(item);
-                        if (compact) {
-                          setExpanded(false);
-                        }
-                      }}
-                    >
-                      <span className={styles.cellStack}>
-                        <span className={styles.cellPrimary}>
-                          {displayIdentityName(item.fullName, item.email, item.userId)}
+                {items.map((item) => {
+                  const primaryName = displayIdentityName(item.fullName, item.email, item.userId);
+                  const subEmail =
+                    item.email && item.email.trim() !== primaryName ? item.email.trim() : null;
+                  return (
+                    <li key={item.userId}>
+                      <button
+                        type="button"
+                        className={styles.pickerOption}
+                        disabled={disabled}
+                        onClick={() => {
+                          onSelect(item);
+                          if (compact) {
+                            setExpanded(false);
+                          }
+                        }}
+                      >
+                        <span className={styles.cellStack}>
+                          <span className={styles.cellPrimary}>{primaryName}</span>
+                          {subEmail && <span className={styles.cellSub}>{subEmail}</span>}
                         </span>
-                        <span className={styles.cellSub}>{item.email ?? '—'}</span>
-                      </span>
-                      <span className={styles.pillRow}>
-                        {!item.active && (
-                          <span className={`${styles.badgeInline} ${styles.badgeDanger}`}>Đã khóa</span>
-                        )}
-                        {item.staffId && (
-                          <span className={`${styles.badgeInline} ${styles.badgeActive}`}>
-                            CB #{item.staffId}
-                          </span>
-                        )}
-                        {item.studentId && (
-                          <span className={`${styles.badgeInline} ${styles.badgeEnded}`}>
-                            SV #{item.studentId}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                        <span className={styles.pillRow}>
+                          {!item.active && (
+                            <span className={`${styles.badgeInline} ${styles.badgeDanger}`}>Đã khóa</span>
+                          )}
+                          {item.staffId && (
+                            <span className={`${styles.badgeInline} ${styles.badgeActive}`}>
+                              CB #{item.staffId}
+                            </span>
+                          )}
+                          {item.studentId && (
+                            <span className={`${styles.badgeInline} ${styles.badgeEnded}`}>
+                              SV #{item.studentId}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
             {showResults && !loading && !loadError && items.length === 0 && (

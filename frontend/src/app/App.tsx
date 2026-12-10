@@ -248,13 +248,23 @@ function AccountWorkspace({
     void authzStore.refreshPermissions(client, { trigger: 'manual' });
   }, [client]);
 
-  const skin: 'dut' | 'legacy' = route.kind === 'legacy' && isLegacySkinFeature(pathname) ? 'legacy' : 'dut';
   const isAuthzPending = authzState.status === 'bootstrapping' || authzState.status === 'unauthenticated';
   const isCtsvGatedRoute =
     route.kind !== 'home' &&
     route.kind !== 'auth_admin' &&
     route.kind !== 'legacy' &&
     route.kind !== 'missing';
+  const isEditorialRoute =
+    route.kind === 'home' ||
+    ((route.kind === 'platform_admin' || route.kind === 'area') &&
+      !isAuthzPending &&
+      authzState.status !== 'error');
+  const skin: 'dut' | 'legacy' | 'editorial' =
+    route.kind === 'legacy' && isLegacySkinFeature(pathname)
+      ? 'legacy'
+      : isEditorialRoute
+        ? 'editorial'
+        : 'dut';
 
   const navigateClearingNotice = useCallback(
     (href: string, replace = false) => {
@@ -275,14 +285,16 @@ function AccountWorkspace({
   const content = (() => {
     if (route.kind === 'home') {
       return (
-        <HomePage
-          displayName={me.displayName || me.username}
-          authzState={authzState}
-          groups={groups}
-          modules={subsystemModules}
-          onNavigate={navigateClearingNotice}
-          onRetryAuthz={handleRetryAuthz}
-        />
+        <div className={styles.editorialRouteWrap}>
+          <HomePage
+            displayName={me.displayName || me.username}
+            authzState={authzState}
+            groups={groups}
+            modules={subsystemModules}
+            onNavigate={navigateClearingNotice}
+            onRetryAuthz={handleRetryAuthz}
+          />
+        </div>
       );
     }
     if (route.kind === 'auth_admin') {
@@ -338,7 +350,7 @@ function AccountWorkspace({
         );
       }
       return (
-        <div data-workspace={route.module.slug}>
+        <div data-workspace={route.module.slug} className={styles.editorialRouteWrap}>
           <AreaPage
             scope={route.scope}
             area={route.area}
@@ -357,7 +369,7 @@ function AccountWorkspace({
     if (route.kind === 'platform_admin') {
       if (route.page === 'authz') {
         return (
-          <div data-workspace="authz-admin">
+          <div data-workspace="authz-admin" className={styles.editorialRouteWrap}>
             <AuthzAdminPage
               client={client}
               canManageAuth={canManageAuth}
@@ -368,11 +380,13 @@ function AccountWorkspace({
         );
       }
       return (
-        <PlatformAdminPlaceholder
-          page={route.page}
-          authzRevision={authzState.snapshot?.authzRevision ?? null}
-          onBackHome={goHome}
-        />
+        <div className={styles.editorialRouteWrap}>
+          <PlatformAdminPlaceholder
+            page={route.page}
+            authzRevision={authzState.snapshot?.authzRevision ?? null}
+            onBackHome={goHome}
+          />
+        </div>
       );
     }
     if (route.kind === 'denied') {
@@ -415,7 +429,10 @@ function AccountWorkspace({
     >
       {auth.error && <Alert>{auth.error}</Alert>}
       {hotSyncNotice && (
-        <div role="status" className={styles.statusBanner}>
+        <div
+          role="status"
+          className={`${styles.statusBanner}${skin === 'editorial' ? ` ${styles.statusBannerEditorial}` : ''}`}
+        >
           <p>{hotSyncNotice}</p>
           <button
             type="button"
@@ -428,7 +445,10 @@ function AccountWorkspace({
         </div>
       )}
       {authzState.status === 'ready' && authzState.refreshErrorCode && route.kind !== 'home' && (
-        <div role="status" className={styles.statusBanner}>
+        <div
+          role="status"
+          className={`${styles.statusBanner}${skin === 'editorial' ? ` ${styles.statusBannerEditorial}` : ''}`}
+        >
           <p>
             {errorMessage(new ApiError(503, authzState.refreshErrorCode))} Hệ thống vẫn giữ danh mục quyền hiện tại.
           </p>

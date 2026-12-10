@@ -93,7 +93,7 @@ async function login(page, username, targetPath = '/') {
       );
     }
 
-    await waitVisible(page.getByRole('heading', { name: 'Không gian làm việc', exact: true }));
+    await waitVisible(page.getByRole('heading', { name: 'Tổng quan', exact: true }));
     if (targetPath !== '/') {
       const navBoot = page.waitForResponse(
         (res) => new URL(res.url()).pathname === '/api/ctsv/nen-tang/toi/quyen-han',
@@ -113,7 +113,7 @@ async function login(page, username, targetPath = '/') {
 
 async function openContext() {
   const context = await browser.newContext({
-    viewport: { width: 1280, height: 900 },
+    viewport: { width: 1920, height: 1080 },
     ignoreHTTPSErrors: false,
   });
   const page = await context.newPage();
@@ -249,7 +249,7 @@ try {
   let mainError = null;
   try {
     ({ accessToken: adminToken } = await login(adminEnv.page, 'dev.admin', '/quan-tri/phan-quyen'));
-    await waitVisible(adminEnv.page.getByRole('heading', { name: 'Quản trị phân quyền 3 cấp', exact: true }));
+    await waitVisible(adminEnv.page.getByRole('heading', { name: 'Phân quyền CTSV', exact: true }));
     await filterTab1ActiveGrants();
     await waitVisible(adminEnv.page.locator('tbody tr', { hasText: 'Quản trị CTSV' }).first());
 
@@ -360,19 +360,22 @@ try {
     assert.equal(createdGrantIds.length, 2, 'Expected 2 concurrent DRL grants created');
 
     // Verify User Effective Modal shows drl.round.read STILL effective via UNION (from pho_truong_phong)
+    const adminInspector = adminEnv.page.locator('aside[aria-label*="Chi tiết và thao tác nhanh"]');
     const cvRow = adminEnv.page
       .locator('tbody tr', { hasText: 'Chuyên viên CTSV' })
       .filter({ hasText: 'Đang hiệu lực' })
       .first();
-    await cvRow.getByRole('button', { name: 'Hiệu lực TK', exact: true }).click();
+    await cvRow.click();
+    await waitVisible(adminInspector);
+    await adminInspector.getByRole('button', { name: 'Xem quyền hiệu lực đầy đủ', exact: true }).click();
     const effDialog = adminEnv.page.locator('dialog[open]').first();
     await waitVisible(effDialog.getByText('drl.round.read'));
     await waitVisible(effDialog.getByText('drl.round.approve'));
     await effDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
-    // Detail modal: (1) extend/update effectiveTo (PATCH /cap-quyen) verifying DENY drl.round.read is preserved,
+    // Detail modal from Inspector: (1) extend/update effectiveTo (PATCH /cap-quyen) verifying DENY drl.round.read is preserved,
     //               (2) retick drl.round.read DENY -> save cleanly
-    await cvRow.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+    await adminInspector.getByRole('button', { name: 'Điều chỉnh · Gia hạn', exact: true }).click();
     const detailDialog = adminEnv.page.locator('dialog[open]').first();
     await waitVisible(detailDialog);
     await detailDialog.getByLabel('Không giới hạn thời gian (clearEffectiveTo)', { exact: true }).uncheck();
@@ -443,11 +446,12 @@ try {
     await waitVisible(adminEnv.page.getByText(/Đã bật lại mã quyền ctsv\.sync\.manage/));
     syncSwitchedOff = false;
 
-    // --- Tab 4: Audit log shows atomic records + diff modal ---
+    // --- Tab 4: Audit log shows atomic records + On-Demand Inspector diff ---
     await adminEnv.page.getByRole('tab', { name: /4\. Nhật ký/ }).click();
     await waitVisible(adminEnv.page.locator('tbody tr').first());
-    await adminEnv.page.locator('tbody tr').first().getByRole('button', { name: 'Xem chi tiết' }).click();
-    await waitVisible(adminEnv.page.locator('dialog[open]').last());
+    await adminEnv.page.locator('tbody tr').first().click();
+    const auditInspector = adminEnv.page.locator('aside[aria-label*="Chi tiết nhật ký phân quyền"]');
+    await waitVisible(auditInspector);
     await adminEnv.page.keyboard.press('Escape');
     passed++;
     console.log('PASS LIVE-02-dev-admin-4-tabs-dual-roles-extend-deny-union (REAL Chrome + Spring Boot 8443 + ctsv_dev V79)');
@@ -460,7 +464,7 @@ try {
     await waitVisible(specialistEnv.page.getByRole('heading', { name: 'Quản lý Điểm rèn luyện toàn trường', exact: true }));
     await waitVisible(specialistEnv.page.getByText('drl.round.approve'));
 
-    // dev.admin revokes both DRL grants of dev.chuyenvien via Tab 1 UI
+    // dev.admin revokes both DRL grants of dev.chuyenvien via Tab 1 Inspector + Detail modal
     await adminEnv.page.getByRole('tab', { name: /1\. Cấp quyền/ }).click();
     await filterTab1ActiveGrants();
     for (const roleLabel of ['Chuyên viên CTSV', 'Phó Trưởng phòng']) {
@@ -468,7 +472,9 @@ try {
         .locator('tbody tr', { hasText: roleLabel })
         .filter({ hasText: 'Đang hiệu lực' })
         .first();
-      await targetRow.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+      await targetRow.click();
+      await waitVisible(adminInspector);
+      await adminInspector.getByRole('button', { name: 'Thu hồi quyền', exact: true }).click();
       const d = adminEnv.page.locator('dialog[open]').first();
       await waitVisible(d);
       await d.getByRole('button', { name: 'Thu hồi quyền', exact: true }).click();
@@ -492,7 +498,7 @@ try {
     const hotSyncRes = await hotSyncPromise;
     assert.equal(hotSyncRes.status(), 200, `Expected 200 from hot-sync bootstrap, got ${hotSyncRes.status()}`);
     await specialistEnv.page.waitForFunction(() => window.location.pathname === '/', null, { timeout: 15000 });
-    await waitVisible(specialistEnv.page.getByRole('heading', { name: 'Không gian làm việc', exact: true }));
+    await waitVisible(specialistEnv.page.getByRole('heading', { name: 'Tổng quan', exact: true }));
     await waitVisible(specialistEnv.page.getByText(/Quyền truy cập của bạn vừa được cập nhật/));
     const specialistNav = specialistEnv.page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
     assert.equal(

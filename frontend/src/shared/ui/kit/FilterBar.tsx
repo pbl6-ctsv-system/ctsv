@@ -1,0 +1,182 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { Icon } from '../Icon';
+import baseStyles from './EditorialBase.module.css';
+import styles from './FilterBar.module.css';
+
+export interface EditorialTabItem<T extends string = string> {
+  readonly id: T;
+  readonly label: string;
+  readonly count?: number | null;
+}
+
+export interface SegmentedOption<T extends string = string> {
+  readonly value: T;
+  readonly label: string;
+}
+
+export function EditorialTabs<T extends string>({
+  baseId,
+  ariaLabel,
+  tabs,
+  activeTab,
+  onSelect,
+}: {
+  baseId: string;
+  ariaLabel: string;
+  tabs: readonly EditorialTabItem<T>[];
+  activeTab: T;
+  onSelect: (tabId: T) => void;
+}) {
+  const tabRefs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
+
+  useEffect(() => {
+    tabRefs.current[activeTab]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeTab]);
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % tabs.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + tabs.length) % tabs.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = tabs.length - 1;
+    }
+    if (nextIndex !== null) {
+      event.preventDefault();
+      const target = tabs[nextIndex].id;
+      onSelect(target);
+      tabRefs.current[target]?.focus();
+    }
+  }
+
+  return (
+    <div className={styles.tabList} role="tablist" aria-label={ariaLabel}>
+      {tabs.map((tab, index) => {
+        const isSelected = activeTab === tab.id;
+        return (
+          <button
+            key={tab.id}
+            ref={(el) => {
+              tabRefs.current[tab.id] = el;
+            }}
+            id={`${baseId}-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={isSelected}
+            aria-controls={isSelected ? `${baseId}-panel-${tab.id}` : undefined}
+            tabIndex={isSelected ? 0 : -1}
+            className={`${styles.tabBtn}${isSelected ? ` ${styles.tabBtnActive}` : ''}`}
+            onClick={() => onSelect(tab.id)}
+            onKeyDown={(e) => handleKeyDown(e, index)}
+          >
+            <span>{tab.label}</span>
+            {tab.count != null && <span className={styles.tabCount}>{tab.count}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function SearchBox({
+  id,
+  label,
+  value,
+  placeholder,
+  spellCheck,
+  autoComplete,
+  className,
+  onChange,
+}: {
+  id?: string;
+  label: string;
+  value: string;
+  placeholder: string;
+  spellCheck?: boolean;
+  autoComplete?: string;
+  className?: string;
+  onChange: (nextValue: string) => void;
+}) {
+  const fallbackId = useId();
+  const inputId = id ?? fallbackId;
+
+  return (
+    <div className={`${styles.searchBox}${className ? ` ${className}` : ''}`}>
+      <label htmlFor={inputId} className={baseStyles.srOnly}>
+        {label}
+      </label>
+      <span className={styles.searchIcon} aria-hidden="true">
+        <Icon name="search" size={15} />
+      </span>
+      <input
+        id={inputId}
+        type="search"
+        className={styles.searchBoxInput}
+        value={value}
+        placeholder={placeholder}
+        spellCheck={spellCheck}
+        autoComplete={autoComplete}
+        onChange={(e) => onChange(e.currentTarget.value)}
+      />
+      {value.length > 0 && (
+        <button
+          type="button"
+          className={styles.searchClearBtn}
+          aria-label={`Xóa ${label.toLowerCase()}`}
+          onClick={() => onChange('')}
+        >
+          <Icon name="close" size={13} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function SegmentedControl<T extends string>({
+  ariaLabel,
+  options,
+  value,
+  onChange,
+}: {
+  ariaLabel: string;
+  options: readonly SegmentedOption<T>[];
+  value: T | null;
+  onChange: (nextValue: T) => void;
+}) {
+  return (
+    <div className={styles.segmented} role="group" aria-label={ariaLabel}>
+      {options.map((opt) => {
+        const isActive = value === opt.value;
+        return (
+          <button
+            key={opt.value || '__all__'}
+            type="button"
+            className={`${styles.segmentedBtn}${isActive ? ` ${styles.segmentedBtnActive}` : ''}`}
+            aria-pressed={isActive}
+            onClick={() => onChange(opt.value)}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function FilterBar({
+  children,
+  end,
+}: {
+  children: ReactNode;
+  end?: ReactNode;
+}) {
+  return (
+    <div className={styles.filterRow}>
+      <div className={styles.filterControls}>{children}</div>
+      {end && <div className={styles.filterEnd}>{end}</div>}
+    </div>
+  );
+}

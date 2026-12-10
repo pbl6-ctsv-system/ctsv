@@ -308,12 +308,8 @@ export function IdentityDirectoryModal({
 
         <section className={styles.subCard} aria-label="Tài khoản Auth chờ kích hoạt L1A">
           <div className={styles.toolbar}>
-            <div>
+            <div className={styles.toolbarTitle}>
               <h3>Tài khoản Auth chờ kích hoạt L1A</h3>
-              <p className={styles.fieldHint}>
-                Tài khoản đã tạo ở lớp Auth nhưng chưa kích hoạt hồ sơ CTSV. Chọn đúng tài khoản để
-                tiếp tục kích hoạt mà không tạo trùng Auth.
-              </p>
             </div>
             {canManageAuth && onNavigateAuthAccounts && (
               <Button
@@ -340,15 +336,15 @@ export function IdentityDirectoryModal({
             />
           </div>
 
-          {pendingLoading || pendingError || pendingItems.length === 0 ? (
+          {pendingLoading || pendingError ? (
             <StatePanel
               loading={pendingLoading}
               error={pendingError}
-              empty={!pendingLoading && !pendingError && pendingItems.length === 0}
-              emptyTitle="Không có tài khoản chờ kích hoạt"
-              emptyMessage="Mọi tài khoản Auth phù hợp bộ lọc đã được kích hoạt L1A hoặc chưa có tài khoản mới."
+              empty={false}
               onRetry={reloadAll}
             />
+          ) : pendingItems.length === 0 ? (
+            <p className={styles.compactEmpty}>Không có tài khoản chờ kích hoạt.</p>
           ) : (
             <div className={styles.formStack}>
               {pendingItems.map((acc) => {
@@ -484,18 +480,20 @@ export function IdentityDirectoryModal({
                     </tr>
                   </thead>
                   <tbody>
-                    {dirItems.map((u) => (
-                      <tr key={u.userId}>
-                        <td>
-                          <div className={styles.cellStack}>
-                            <span className={styles.cellPrimary}>
-                              {displayIdentityName(u.fullName, u.email, u.userId)}
-                            </span>
-                            <span className={styles.cellSub}>
-                              {u.email ?? '—'} · ID #{u.userId}
-                            </span>
-                          </div>
-                        </td>
+                    {dirItems.map((u) => {
+                      const primaryName = displayIdentityName(u.fullName, u.email, u.userId);
+                      const subMeta =
+                        u.email && u.email.trim() !== primaryName
+                          ? `${u.email.trim()} · ID #${u.userId}`
+                          : `ID #${u.userId}`;
+                      return (
+                        <tr key={u.userId}>
+                          <td>
+                            <div className={styles.cellStack}>
+                              <span className={styles.cellPrimary}>{primaryName}</span>
+                              <span className={styles.cellSub}>{subMeta}</span>
+                            </div>
+                          </td>
                         <td>
                           <span
                             className={`${styles.badgeInline} ${u.active ? styles.badgeActive : styles.badgeDanger}`}
@@ -520,27 +518,28 @@ export function IdentityDirectoryModal({
                             )}
                           </div>
                         </td>
-                        <td>
-                          <div className={styles.actionGroup}>
-                            <Button
-                              variant="secondary"
-                              className={styles.compactBtn}
-                              onClick={() => setEditingUserId(u.userId)}
-                            >
-                              Sửa danh tính
-                            </Button>
-                            <Button
-                              variant="secondary"
-                              className={styles.compactBtn}
-                              disabled={!u.active}
-                              onClick={() => onGrantForUser(u)}
-                            >
-                              Cấp quyền
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                          <td>
+                            <div className={styles.rowActions}>
+                              <Button
+                                variant="secondary"
+                                className={styles.compactBtn}
+                                onClick={() => setEditingUserId(u.userId)}
+                              >
+                                Sửa danh tính
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                className={styles.compactBtn}
+                                disabled={!u.active}
+                                onClick={() => onGrantForUser(u)}
+                              >
+                                Cấp quyền
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

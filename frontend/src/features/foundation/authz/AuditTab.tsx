@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
-import { Button } from '../../../shared/ui/Button';
 import { Icon } from '../../../shared/ui/Icon';
-import workspace from '../../../shared/ui/WorkspacePage.module.css';
-import { listAuditLogs } from './authzAdminApi';
 import {
-  AdminDialog,
-  InlineBanner,
-  OffsetPaginationBar,
+  DataTable,
+  FilterBar,
+  NoticeBanner,
+  PaginationBar,
+  SearchBox,
+  SegmentedControl,
+  SideInspector,
   StatePanel,
-  UserPicker,
-} from './AuthzAdminComponents';
+  StatusTag,
+  kitStyles,
+  type StatusTagTone,
+} from '../../../shared/ui/kit';
+import { listAuditLogs } from './authzAdminApi';
+import { UserPicker } from './AuthzAdminComponents';
 import {
   AUDIT_TARGET_LABELS,
   auditActionLabel,
@@ -27,21 +32,35 @@ import type {
   IdentitySummaryResponse,
   OffsetPage,
 } from './authzAdminTypes';
-import styles from './AuthzAdmin.module.css';
+import edStyles from './AuthzAdminEditorial.module.css';
 
-export function AuditTab({ client }: { client: AuthClient }) {
+function mapAuditStatusTone(action: string, afterSnapshot: string | null): StatusTagTone {
+  const tone = auditActionTone(action, afterSnapshot);
+  return tone === 'create' ? 'ok' : tone === 'danger' ? 'err' : tone === 'update' ? 'info' : 'muted';
+}
+
+export function AuditTab({
+  client,
+  onHeaderActionsChange,
+  onInspectorChange,
+}: {
+  client: AuthClient;
+  onHeaderActionsChange?: (node: ReactNode) => void;
+  onInspectorChange?: (node: ReactNode) => void;
+}) {
   const targetTypeId = useId();
   const targetIdInputId = useId();
   const fromInputId = useId();
   const toInputId = useId();
   const rangeErrorId = useId();
-  const sizeSelectId = useId();
 
   const [actorUser, setActorUser] = useState<IdentitySummaryResponse | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [targetType, setTargetType] = useState('');
   const [targetId, setTargetId] = useState('');
   const [fromLocal, setFromLocal] = useState('');
   const [toLocal, setToLocal] = useState('');
+  const [activePresetDays, setActivePresetDays] = useState<number | null>(null);
   const [size, setSize] = useState(20);
   const [pageNum, setPageNum] = useState(0);
 
@@ -55,10 +74,13 @@ export function AuditTab({ client }: { client: AuthClient }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [reloadTick, setReloadTick] = useState(0);
+
+  // On-Demand Right Inspector (default CLOSED; click any audit row to open JSON diff)
   const [selectedEntry, setSelectedEntry] = useState<AuditEntryResponse | null>(null);
 
   const validationErrors = validateAuditWindow({ fromLocal, toLocal, size });
   const hasValidationError = Boolean(validationErrors.range || validationErrors.size);
+  const hasActiveFilters = Boolean(actorUser || targetType || targetId.trim() || fromLocal || toLocal);
 
   useEffect(() => {
     if (hasValidationError) {
@@ -83,6 +105,10 @@ export function AuditTab({ client }: { client: AuthClient }) {
     )
       .then((res) => {
         if (!controller.signal.aborted) {
+          if (res.items.length === 0 && pageNum > 0 && res.page.totalPages > 0) {
+            setPageNum(Math.max(0, res.page.totalPages - 1));
+            return;
+          }
           setItems(res.items);
           setPageInfo(res.page);
         }
@@ -111,324 +137,405 @@ export function AuditTab({ client }: { client: AuthClient }) {
     reloadTick,
   ]);
 
-  const applyRangePreset = useCallback((days: number) => {
-    const now = Date.now();
-    setFromLocal(toLocalDateTimeInput(new Date(now - days * 24 * 60 * 60 * 1000).toISOString()));
-    setToLocal(toLocalDateTimeInput(new Date(now).toISOString()));
-    setPageNum(0);
+  const applyRangePreset = useCallback(
+    (days: number) => {
+      if (activePresetDays === days) {
+        setActivePresetDays(null);
+        setFromLocal('');
+        setToLocal('');
+        setPageNum(0);
+        return;
+      }
+      const now = Date.now();
+      setActivePresetDays(days);
+      setFromLocal(toLocalDateTimeInput(new Date(now - days * 24 * 60 * 60 * 1000).toISOString()));
+      setToLocal(toLocalDateTimeInput(new Date(now).toISOString()));
+      setPageNum(0);
+    },
+    [activePresetDays],
+  );
+
+  const closeInspector = useCallback(() => {
+    setSelectedEntry(null);
   }, []);
 
-  const beforeSnap = selectedEntry ? parseAuditSnapshot(selectedEntry.beforeSnapshot) : null;
-  const afterSnap = selectedEntry ? parseAuditSnapshot(selectedEntry.afterSnapshot) : null;
+  function handleSelectRow(entry: AuditEntryResponse) {
+    setSelectedEntry((prev) => (prev?.id === entry.id ? null : entry));
+  }
 
-  return (
-    <div className={styles.tabPanel}>
-      <div className={workspace.card}>
-        <div className={styles.toolbar}>
-          <div>
-            <h2>Nhật ký phân quyền (Audit Log · Chỉ đọc)</h2>
-            <p className={styles.fieldHint}>
-              Ghi nhận nguyên tử mọi thay đổi bản cấp quyền, mẫu vai trò, tắt khẩn cấp và danh tính
-              L1A. Giới hạn tối đa 90 ngày và 100 bản ghi mỗi trang.
-            </p>
-          </div>
-          <Button
-            variant="secondary"
-            disabled={loading || hasValidationError}
-            onClick={() => setReloadTick((t) => t + 1)}
+  function handleClearFilters() {
+    setActorUser(null);
+    setTargetType('');
+    setTargetId('');
+    setFromLocal('');
+    setToLocal('');
+    setActivePresetDays(null);
+    setPageNum(0);
+  }
+
+  const advancedFilterCount = (actorUser ? 1 : 0) + (fromLocal || toLocal ? 1 : 0);
+
+  // Publish Tab 4 header Reload action to shared AuthzAdminPage shell
+  useLayoutEffect(() => {
+    onHeaderActionsChange?.(
+      <button
+        type="button"
+        className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
+        disabled={loading || hasValidationError}
+        onClick={() => setReloadTick((t) => t + 1)}
+      >
+        <Icon name="refresh" size={14} /> Tải lại
+      </button>,
+    );
+    return () => onHeaderActionsChange?.(null);
+  }, [onHeaderActionsChange, loading, hasValidationError]);
+
+  // Publish Audit diff SideInspector to shared AuthzAdminPage shell
+  useLayoutEffect(() => {
+    if (!selectedEntry) {
+      onInspectorChange?.(null);
+      return;
+    }
+    const beforeSnap = parseAuditSnapshot(selectedEntry.beforeSnapshot);
+    const afterSnap = parseAuditSnapshot(selectedEntry.afterSnapshot);
+    onInspectorChange?.(
+      <SideInspector
+        ariaLabel={`Chi tiết nhật ký phân quyền #${selectedEntry.id}`}
+        focusKey={selectedEntry.id}
+        title={`Nhật ký #${selectedEntry.id}`}
+        subtitle={selectedEntry.correlationId || selectedEntry.action}
+        statusBadge={
+          <StatusTag
+            tone={mapAuditStatusTone(selectedEntry.action, selectedEntry.afterSnapshot)}
+            label={auditActionLabel(selectedEntry.action)}
+          />
+        }
+        onClose={closeInspector}
+        footer={
+          <button
+            type="button"
+            className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnFull}`}
+            onClick={closeInspector}
           >
-            <Icon name="refresh" size={14} /> Tải lại
-          </Button>
+            Đóng đối chiếu
+          </button>
+        }
+      >
+        <dl className={kitStyles.inspectorDl}>
+          <div className={kitStyles.inspectorDlRow}>
+            <dt>Thời điểm</dt>
+            <dd className={kitStyles.tabular}>{formatViDateTime(selectedEntry.createdAt)}</dd>
+          </div>
+          <div className={kitStyles.inspectorDlRow}>
+            <dt>Người thực hiện</dt>
+            <dd className={kitStyles.mono} translate="no">
+              {selectedEntry.actorUserId ? `User #${selectedEntry.actorUserId}` : 'Hệ thống'}
+            </dd>
+          </div>
+          <div className={kitStyles.inspectorDlRow}>
+            <dt>Đối tượng</dt>
+            <dd>
+              {auditTargetLabel(selectedEntry.targetType)} ·{' '}
+              <span className={kitStyles.mono} translate="no">
+                {selectedEntry.targetId}
+              </span>
+            </dd>
+          </div>
+          <div className={kitStyles.inspectorDlRow}>
+            <dt>Mã hành động</dt>
+            <dd className={kitStyles.mono} translate="no">
+              {selectedEntry.action}
+            </dd>
+          </div>
+        </dl>
+
+        <div className={kitStyles.inspectorSection}>
+          <div className={kitStyles.inspectorSectionHead}>
+            <span>Lý do ghi nhận</span>
+          </div>
+          <p className={edStyles.inspectorNote}>{selectedEntry.reason || '—'}</p>
         </div>
 
-        <UserPicker
-          client={client}
-          label="Người thực hiện (actorUserId, tùy chọn)"
-          compact
-          selected={actorUser}
-          onSelect={(u) => {
-            setActorUser(u);
+        <div className={kitStyles.inspectorSection}>
+          <div className={kitStyles.inspectorSectionHead}>
+            <span>Trạng thái trước</span>
+          </div>
+          {beforeSnap.kind !== 'empty' ? (
+            <pre className={edStyles.codeBlock} translate="no">
+              {beforeSnap.text}
+            </pre>
+          ) : (
+            <p className={edStyles.inspectorMuted}>Không có dữ liệu ảnh chụp trước.</p>
+          )}
+        </div>
+
+        <div className={kitStyles.inspectorSection}>
+          <div className={kitStyles.inspectorSectionHead}>
+            <span>Trạng thái sau</span>
+          </div>
+          {afterSnap.kind !== 'empty' ? (
+            <pre className={edStyles.codeBlock} translate="no">
+              {afterSnap.text}
+            </pre>
+          ) : (
+            <p className={edStyles.inspectorMuted}>Không có dữ liệu ảnh chụp sau.</p>
+          )}
+        </div>
+      </SideInspector>,
+    );
+  }, [onInspectorChange, selectedEntry, closeInspector]);
+
+  useEffect(() => {
+    return () => onInspectorChange?.(null);
+  }, [onInspectorChange]);
+
+  return (
+    <>
+      <FilterBar
+        end={
+          <SegmentedControl
+            ariaLabel="Chọn nhanh khoảng thời gian"
+            value={activePresetDays ? String(activePresetDays) : null}
+            options={[
+              { value: '1', label: '24 giờ' },
+              { value: '7', label: '7 ngày' },
+              { value: '30', label: '30 ngày' },
+              { value: '90', label: '90 ngày' },
+            ]}
+            onChange={(nextDays) => applyRangePreset(Number(nextDays))}
+          />
+        }
+      >
+        <SearchBox
+          id={targetIdInputId}
+          label="Mã đối tượng"
+          value={targetId}
+          spellCheck={false}
+          autoComplete="off"
+          placeholder="Mã đối tượng (VD: 42, cv_ctsv:DRL)…"
+          className={edStyles.searchBoxAudit}
+          onChange={(nextValue) => {
+            setTargetId(nextValue);
             setPageNum(0);
           }}
         />
 
-        <div className={styles.filterGrid}>
-          <div className={styles.filterField}>
-            <label htmlFor={targetTypeId}>Loại đối tượng</label>
-            <select
-              id={targetTypeId}
-              value={targetType}
-              onChange={(e) => {
-                setTargetType(e.currentTarget.value);
-                setPageNum(0);
-              }}
-            >
-              <option value="">Tất cả loại đối tượng</option>
-              {Object.entries(AUDIT_TARGET_LABELS).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className={styles.filterField}>
-            <label htmlFor={targetIdInputId}>Mã đối tượng (targetId)</label>
-            <input
-              id={targetIdInputId}
-              type="text"
-              value={targetId}
-              placeholder="Ví dụ: 42 hoặc cv_ctsv:DRL"
-              onChange={(e) => {
-                setTargetId(e.currentTarget.value);
-                setPageNum(0);
-              }}
-            />
-          </div>
-
-          <div className={styles.filterField}>
-            <label htmlFor={fromInputId}>Từ thời điểm</label>
-            <input
-              id={fromInputId}
-              type="datetime-local"
-              value={fromLocal}
-              aria-invalid={Boolean(validationErrors.range)}
-              aria-describedby={validationErrors.range ? rangeErrorId : undefined}
-              onChange={(e) => {
-                setFromLocal(e.currentTarget.value);
-                setPageNum(0);
-              }}
-            />
-          </div>
-
-          <div className={styles.filterField}>
-            <label htmlFor={toInputId}>Đến thời điểm</label>
-            <input
-              id={toInputId}
-              type="datetime-local"
-              value={toLocal}
-              aria-invalid={Boolean(validationErrors.range)}
-              aria-describedby={validationErrors.range ? rangeErrorId : undefined}
-              onChange={(e) => {
-                setToLocal(e.currentTarget.value);
-                setPageNum(0);
-              }}
-            />
-          </div>
-
-          <div className={styles.filterField}>
-            <label htmlFor={sizeSelectId}>Số dòng / trang</label>
-            <select
-              id={sizeSelectId}
-              value={String(size)}
-              onChange={(e) => {
-                setSize(Number(e.currentTarget.value));
-                setPageNum(0);
-              }}
-            >
-              <option value="20">20 dòng</option>
-              <option value="50">50 dòng</option>
-              <option value="100">100 dòng (tối đa)</option>
-            </select>
-          </div>
-        </div>
-
-        <div className={styles.actionGroup}>
-          <span className={styles.fieldHint}>Chọn nhanh khoảng thời gian:</span>
-          <Button variant="secondary" className={styles.compactBtn} onClick={() => applyRangePreset(1)}>
-            24 giờ
-          </Button>
-          <Button variant="secondary" className={styles.compactBtn} onClick={() => applyRangePreset(7)}>
-            7 ngày
-          </Button>
-          <Button variant="secondary" className={styles.compactBtn} onClick={() => applyRangePreset(30)}>
-            30 ngày
-          </Button>
-          <Button variant="secondary" className={styles.compactBtn} onClick={() => applyRangePreset(90)}>
-            90 ngày
-          </Button>
-          {(fromLocal || toLocal) && (
-            <Button
-              variant="secondary"
-              className={styles.compactBtn}
-              onClick={() => {
-                setFromLocal('');
-                setToLocal('');
-                setPageNum(0);
-              }}
-            >
-              Xóa mốc ngày
-            </Button>
-          )}
-        </div>
-
-        {hasValidationError && (
-          <InlineBanner tone="danger" title="Khoảng lọc nhật ký không hợp lệ">
-            <span id={rangeErrorId}>{validationErrors.range ?? validationErrors.size}</span>
-          </InlineBanner>
-        )}
-
-        {!hasValidationError && (loading || error || items.length === 0) ? (
-          <StatePanel
-            loading={loading}
-            error={error}
-            empty={!loading && !error && items.length === 0}
-            emptyTitle="Chưa có bản ghi nhật ký phù hợp"
-            emptyMessage="Không tìm thấy thao tác phân quyền nào trong điều kiện lọc hiện tại."
-            onRetry={() => setReloadTick((t) => t + 1)}
-          />
-        ) : !hasValidationError ? (
-          <>
-            <div className={styles.tableScroll}>
-              <table className={styles.dataTable}>
-                <thead>
-                  <tr>
-                    <th scope="col">Thời điểm</th>
-                    <th scope="col">Người thực hiện</th>
-                    <th scope="col">Đối tượng</th>
-                    <th scope="col">Hành động</th>
-                    <th scope="col">Lý do &amp; Correlation ID</th>
-                    <th scope="col">Chi tiết</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((entry) => {
-                    const tone = auditActionTone(entry.action, entry.afterSnapshot);
-                    return (
-                      <tr key={entry.id}>
-                        <td>{formatViDateTime(entry.createdAt)}</td>
-                        <td className={styles.mono}>
-                          {entry.actorUserId ? `User #${entry.actorUserId}` : 'Hệ thống'}
-                        </td>
-                        <td>
-                          <div className={styles.cellStack}>
-                            <span className={styles.cellPrimary}>
-                              {auditTargetLabel(entry.targetType)}
-                            </span>
-                            <span className={`${styles.cellSub} ${styles.mono}`}>
-                              {entry.targetId}
-                            </span>
-                          </div>
-                        </td>
-                        <td>
-                          <div className={styles.cellStack}>
-                            <span
-                              className={`${styles.badgeInline} ${
-                                tone === 'create'
-                                  ? styles.badgeCreate
-                                  : tone === 'danger'
-                                    ? styles.badgeDanger
-                                    : styles.badgeUpdate
-                              }`}
-                            >
-                              {auditActionLabel(entry.action)}
-                            </span>
-                            <span className={`${styles.cellSub} ${styles.mono}`}>
-                              {entry.action}
-                            </span>
-                          </div>
-                        </td>
-                        <td>
-                          <div className={styles.cellStack}>
-                            <span>{entry.reason || '—'}</span>
-                            {entry.correlationId && (
-                              <span className={`${styles.cellSub} ${styles.mono}`}>
-                                {entry.correlationId}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td>
-                          <Button
-                            variant="secondary"
-                            className={styles.compactBtn}
-                            onClick={() => setSelectedEntry(entry)}
-                          >
-                            Xem chi tiết
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <OffsetPaginationBar
-              page={pageInfo}
-              disabled={loading}
-              onPageChange={setPageNum}
-            />
-          </>
-        ) : null}
-      </div>
-
-      {selectedEntry && (
-        <AdminDialog
-          title={`Chi tiết nhật ký #${selectedEntry.id}`}
-          size="lg"
-          onClose={() => setSelectedEntry(null)}
-          footer={
-            <Button variant="primary" onClick={() => setSelectedEntry(null)}>
-              Đóng
-            </Button>
-          }
+        <label htmlFor={targetTypeId} className={kitStyles.srOnly}>
+          Loại đối tượng
+        </label>
+        <select
+          id={targetTypeId}
+          className={`${kitStyles.filterSelect}${
+            targetType ? ` ${kitStyles.filterSelectActive}` : ''
+          }`}
+          value={targetType}
+          onChange={(e) => {
+            setTargetType(e.currentTarget.value);
+            setPageNum(0);
+          }}
         >
-          <div className={styles.formStack}>
-            <div className={styles.formGrid}>
-              <div className={styles.cellStack}>
-                <span className={styles.cellSub}>Thời điểm</span>
-                <strong>{formatViDateTime(selectedEntry.createdAt)}</strong>
-              </div>
-              <div className={styles.cellStack}>
-                <span className={styles.cellSub}>Người thực hiện</span>
-                <strong className={styles.mono}>
-                  {selectedEntry.actorUserId ? `User #${selectedEntry.actorUserId}` : 'Hệ thống'}
-                </strong>
-              </div>
-              <div className={styles.cellStack}>
-                <span className={styles.cellSub}>Đối tượng</span>
-                <strong>
-                  {auditTargetLabel(selectedEntry.targetType)} · {selectedEntry.targetId}
-                </strong>
-              </div>
-              <div className={styles.cellStack}>
-                <span className={styles.cellSub}>Hành động</span>
-                <strong>{auditActionLabel(selectedEntry.action)}</strong>
-              </div>
+          <option value="">Tất cả loại đối tượng</option>
+          {Object.entries(AUDIT_TARGET_LABELS).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+
+        <button
+          type="button"
+          className={`${kitStyles.btn} ${kitStyles.btnSecondary}${
+            showAdvanced || advancedFilterCount > 0 ? ` ${kitStyles.filterTriggerActive}` : ''
+          }`}
+          aria-expanded={showAdvanced}
+          onClick={() => setShowAdvanced((prev) => !prev)}
+        >
+          <Icon name="calendar" size={14} />
+          <span>Người &amp; thời gian</span>
+          {advancedFilterCount > 0 && (
+            <span className={kitStyles.filterBadgeCount}>{advancedFilterCount}</span>
+          )}
+        </button>
+
+        {hasActiveFilters && (
+          <button
+            type="button"
+            className={kitStyles.filterResetBtn}
+            onClick={handleClearFilters}
+          >
+            <Icon name="close" size={13} />
+            <span>Xóa lọc</span>
+          </button>
+        )}
+      </FilterBar>
+
+      {showAdvanced && (
+        <div className={edStyles.advancedDrawer}>
+          <UserPicker
+            client={client}
+            label="Người thực hiện"
+            compact
+            selected={actorUser}
+            onSelect={(u) => {
+              setActorUser(u);
+              setPageNum(0);
+            }}
+          />
+          <div className={kitStyles.filterControls}>
+            <div className={kitStyles.filterField}>
+              <label htmlFor={fromInputId}>Từ thời điểm</label>
+              <input
+                id={fromInputId}
+                type="datetime-local"
+                className={edStyles.dateInput}
+                value={fromLocal}
+                aria-invalid={Boolean(validationErrors.range)}
+                aria-describedby={validationErrors.range ? rangeErrorId : undefined}
+                onChange={(e) => {
+                  setFromLocal(e.currentTarget.value);
+                  setActivePresetDays(null);
+                  setPageNum(0);
+                }}
+              />
             </div>
 
-            <div className={styles.subCard}>
-              <h3>Lý do &amp; Correlation ID</h3>
-              <p>{selectedEntry.reason || 'Không có lý do ghi nhận.'}</p>
-              {selectedEntry.correlationId && (
-                <span className={`${styles.cellSub} ${styles.mono}`}>
-                  correlationId: {selectedEntry.correlationId}
-                </span>
-              )}
-            </div>
-
-            <div className={styles.diffGrid}>
-              <div className={styles.subCard}>
-                <h3>Trạng thái trước (beforeSnapshot)</h3>
-                {beforeSnap && beforeSnap.kind !== 'empty' ? (
-                  <pre className={styles.codeBlock}>{beforeSnap.text}</pre>
-                ) : (
-                  <span className={styles.fieldHint}>Không có (tạo mới).</span>
-                )}
-              </div>
-              <div className={styles.subCard}>
-                <h3>Trạng thái sau (afterSnapshot)</h3>
-                {afterSnap && afterSnap.kind !== 'empty' ? (
-                  <pre className={styles.codeBlock}>{afterSnap.text}</pre>
-                ) : (
-                  <span className={styles.fieldHint}>Không có dữ liệu ảnh chụp sau.</span>
-                )}
-              </div>
+            <div className={kitStyles.filterField}>
+              <label htmlFor={toInputId}>Đến thời điểm</label>
+              <input
+                id={toInputId}
+                type="datetime-local"
+                className={edStyles.dateInput}
+                value={toLocal}
+                aria-invalid={Boolean(validationErrors.range)}
+                aria-describedby={validationErrors.range ? rangeErrorId : undefined}
+                onChange={(e) => {
+                  setToLocal(e.currentTarget.value);
+                  setActivePresetDays(null);
+                  setPageNum(0);
+                }}
+              />
             </div>
           </div>
-        </AdminDialog>
+        </div>
       )}
-    </div>
+
+      {(validationErrors.range || validationErrors.size) && (
+        <div id={rangeErrorId}>
+          <NoticeBanner tone="err" title="Khoảng lọc nhật ký chưa hợp lệ">
+            <span>{validationErrors.range || validationErrors.size}</span>
+          </NoticeBanner>
+        </div>
+      )}
+
+      {!hasValidationError && (
+        <StatePanel
+          loading={loading}
+          error={error}
+          empty={!loading && !error && items.length === 0}
+          emptyTitle={hasActiveFilters ? 'Không có bản ghi nhật ký phù hợp' : 'Chưa có nhật ký phân quyền'}
+          emptyMessage={
+            hasActiveFilters
+              ? 'Không có thay đổi phân quyền nào khớp với bộ lọc hiện tại.'
+              : 'Mọi thay đổi cấp quyền, mẫu quyền và công tắc khẩn cấp sẽ được ghi nhận tại đây.'
+          }
+          emptyAction={
+            hasActiveFilters ? (
+              <button
+                type="button"
+                className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
+                onClick={handleClearFilters}
+              >
+                Xóa bộ lọc
+              </button>
+            ) : undefined
+          }
+          onRetry={() => setReloadTick((t) => t + 1)}
+        />
+      )}
+
+      {!hasValidationError && !loading && !error && items.length > 0 && (
+        <>
+          <DataTable ariaLabel="Danh sách nhật ký phân quyền">
+            <thead>
+              <tr>
+                <th scope="col">Thời điểm</th>
+                <th scope="col">Hành động</th>
+                <th scope="col">Đối tượng &amp; Lý do</th>
+                <th scope="col">Người thực hiện</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((entry) => {
+                const isSelected = selectedEntry?.id === entry.id;
+                return (
+                  <tr
+                    key={entry.id}
+                    className={`${kitStyles.tableRowInteractive}${
+                      isSelected ? ` ${kitStyles.tableRowSelected}` : ''
+                    }`}
+                    onClick={() => handleSelectRow(entry)}
+                  >
+                    <td data-label="Thời điểm" className={edStyles.periodCell}>
+                      {formatViDateTime(entry.createdAt)}
+                    </td>
+                    <td data-label="Hành động">
+                      <div className={edStyles.cellStack}>
+                        <div>
+                          <StatusTag
+                            tone={mapAuditStatusTone(entry.action, entry.afterSnapshot)}
+                            label={auditActionLabel(entry.action)}
+                          />
+                        </div>
+                        <span className={edStyles.cellSubMono} translate="no">
+                          {entry.action}
+                        </span>
+                      </div>
+                    </td>
+                    <td data-label="Đối tượng & Lý do">
+                      <div className={edStyles.cellStack}>
+                        <button
+                          type="button"
+                          className={kitStyles.rowTriggerBtn}
+                          aria-expanded={isSelected}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSelectRow(entry);
+                          }}
+                        >
+                          {auditTargetLabel(entry.targetType)} ·{' '}
+                          <span className={kitStyles.mono} translate="no">
+                            {entry.targetId}
+                          </span>
+                        </button>
+                        <span className={edStyles.reasonPreview}>{entry.reason || '—'}</span>
+                        {entry.correlationId && (
+                          <span className={edStyles.cellSubMono} translate="no">
+                            {entry.correlationId}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td data-label="Người thực hiện" className={edStyles.cellSubMono} translate="no">
+                      {entry.actorUserId ? `User #${entry.actorUserId}` : 'Hệ thống'}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </DataTable>
+
+          <PaginationBar
+            page={pageInfo}
+            disabled={loading}
+            pageSizeOptions={[20, 50, 100]}
+            onPageSizeChange={(nextSize) => {
+              setSize(nextSize);
+              setPageNum(0);
+            }}
+            onPageChange={setPageNum}
+          />
+        </>
+      )}
+    </>
   );
 }
