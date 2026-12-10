@@ -59,6 +59,13 @@ public final class JdbcDotReference implements DotReference {
         // SHCN drafts need no verified start/end milestones from MGHP.
     }
     @Override public NhomLopDTO groups(String code){return projection(code).groups();}
+    @Override public HocKyDTO semester(String code){
+        requireSemester(code);return jdbc.queryForObject("SELECT ma,ten,nam_hoc_nguon FROM dbo.hoc_ky WITH(HOLDLOCK) WHERE he_thong_nguon_id=? AND ma=? AND dang_hien_dien_nguon=1",(r,n)->new HocKyDTO(r.getString(1),r.getString(2),r.getString(3)),source(),code);
+    }
+    @Override public String semesterName(String code){
+        var names=jdbc.query("SELECT ten FROM dbo.hoc_ky WITH(HOLDLOCK) WHERE he_thong_nguon_id=? AND ma=?",(r,n)->r.getString(1),source(),code);
+        return names.size()==1?names.getFirst():null;
+    }
     @Override public void requireAudiences(String code,List<DoiTuong> values){
         if(values.isEmpty())return;var catalog=groups(code);var allowed=new HashSet<String>();
         catalog.khoaHoc().forEach(v->allowed.add("KHOA_HOC:"+v.ma()));catalog.lopTreTienDo().forEach(v->allowed.add("LOP:"+v.ma()));
@@ -67,11 +74,18 @@ public final class JdbcDotReference implements DotReference {
     @Override public Page<HocKyDTO> semesters(Query q){
         long src=source();
         if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT CASE WHEN EXISTS(SELECT ma FROM dbo.hoc_ky WITH(HOLDLOCK) WHERE he_thong_nguon_id=? AND dang_hien_dien_nguon=1 GROUP BY ma HAVING COUNT_BIG(*)>1) THEN 1 ELSE 0 END",Boolean.class,src)))throw DotFailure.unavailable();
-        String where=" FROM dbo.hoc_ky WITH(HOLDLOCK) WHERE he_thong_nguon_id=? AND dang_hien_dien_nguon=1 AND (?=N'' OR CHARINDEX(?,COALESCE(ma,N''))>0 OR CHARINDEX(?,COALESCE(ten,N''))>0)";
-        Object[] params={src,q.q(),q.q(),q.q()};long total=Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT_BIG(*)"+where,Long.class,params));
+        String from=" FROM dbo.hoc_ky h WITH(HOLDLOCK)";
+        String filter=" WHERE h.he_thong_nguon_id=? AND h.dang_hien_dien_nguon=1 AND (?=N'' OR CHARINDEX(?,COALESCE(h.ma,N''))>0 OR CHARINDEX(?,COALESCE(h.ten,N''))>0)";
+        Object[] params={src,q.q(),q.q(),q.q()};long total=Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT_BIG(*)"+from+filter,Long.class,params));
         var args=new ArrayList<Object>(Arrays.asList(params));args.add(q.offset());args.add(q.size());
-        var items=jdbc.query("SELECT ma,ten,nam_hoc_nguon"+where+" ORDER BY id "+(q.descending()?"DESC":"ASC")+" OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(r,n)->new HocKyDTO(r.getString(1),r.getString(2),r.getString(3)),args.toArray());
-        items.forEach(s->validCode(s.ma()));return new Page<>(items,q.page(),q.size(),total);
+        var items=jdbc.query("""
+            SELECT h.ma,h.ten,h.nam_hoc_nguon,p.id,p.phien_ban,p.ngay_co_hieu_luc,
+              CASE WHEN EXISTS(SELECT 1 FROM shcn.shcn_dot_sinh_hoat d WITH(HOLDLOCK) WHERE d.ma_hoc_ky=h.ma AND d.trang_thai IN('NHAP','BI_TRA_LAI')) THEN 1 ELSE 0 END co_dot
+            """+from+" LEFT JOIN shcn.shcn_danh_sach_phan_cong_tong_hop p WITH(HOLDLOCK) ON p.nam_hoc=h.nam_hoc_nguon AND p.trang_thai='CO_HIEU_LUC'"+filter+" ORDER BY h.id "+(q.descending()?"DESC":"ASC")+" OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(r,n)->{
+                PhanCongHieuLuc active=r.getObject(4)==null?null:new PhanCongHieuLuc(Long.toString(r.getLong(4)),r.getInt(5),r.getObject(6,java.time.OffsetDateTime.class).toInstant().toString());
+                return new HocKyDTO(r.getString(1),r.getString(2),r.getString(3),active,r.getBoolean(7));
+            },args.toArray());
+        validCodes(items.stream().map(HocKyDTO::ma).toList());return new Page<>(items,q.page(),q.size(),total);
     }
 
     @Override public SemesterAudienceResolver.Projection projection(String code){

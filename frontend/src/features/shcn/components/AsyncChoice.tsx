@@ -6,10 +6,10 @@ import {Button} from '../ui';
 import styles from '../pages/Assignments.module.css';
 
 // Fetch only the open picker. Query/page changes cancel older responses.
-export function AsyncChoice<T>({label,value,load,itemKey,itemLabel,unavailable,disabled=false,onChoose,onFailure}:{
+export function AsyncChoice<T>({label,value,load,itemKey,itemLabel,unavailable,disabled=false,onChoose,onFailure,className=''}:{
  label:string;value:string;load:(q:string,page:number,signal:AbortSignal)=>Promise<Page<T>>;
  itemKey:(item:T)=>string;itemLabel:(item:T)=>string;unavailable?:(item:T)=>string|null;
- disabled?:boolean;onChoose:(item:T)=>void;onFailure:(error:unknown)=>void;
+ disabled?:boolean;onChoose:(item:T)=>void;onFailure:(error:unknown)=>void;className?:string;
 }){
  const id=useId(),control=useRef<HTMLDivElement>(null),panel=useRef<HTMLDivElement>(null),input=useRef<HTMLInputElement>(null);
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0),[active,setActive]=useState(-1);
@@ -38,7 +38,7 @@ export function AsyncChoice<T>({label,value,load,itemKey,itemLabel,unavailable,d
  function show(){if(!disabled){setQuery('');setPage(0);setOpen(true);}}
  function choose(item:T){if(unavailable?.(item))return;onChoose(item);input.current?.focus();setOpen(false);}
  function leave(e:React.FocusEvent){if(!control.current?.contains(e.relatedTarget as Node)&&!panel.current?.contains(e.relatedTarget as Node))setOpen(false);}
- return <div className={styles.asyncChoice} onBlur={leave}>
+ return <div className={styles.asyncChoice+' '+className} onBlur={leave}>
   <label htmlFor={id}>{label}</label>
   <div className={styles.choiceControl} ref={control}>
    <input ref={input} id={id} role="combobox" autoComplete="off" disabled={disabled} className="ds-input" aria-expanded={open} aria-controls={id+'-list'} aria-autocomplete="list" aria-activedescendant={open&&active>=0?id+'-'+active:undefined}

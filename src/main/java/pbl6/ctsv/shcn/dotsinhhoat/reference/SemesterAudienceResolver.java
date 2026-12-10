@@ -23,20 +23,19 @@ public final class SemesterAudienceResolver {
   Map<Long,List<Member>> status=new LinkedHashMap<>();for(var m:academic){if(m.studentId()<1||!text(m.studentCode()))throw mapping();status.computeIfAbsent(m.studentId(),k->new ArrayList<>()).add(m);}
   Map<Long,Member> receiving=new LinkedHashMap<>();
   for(var m:delayed){if(m.studentId()<1||m.classId()<1||!text(m.studentCode())||!text(m.classCode()))throw mapping();var prior=receiving.putIfAbsent(m.studentId(),m);if(prior!=null&&prior.classId()!=m.classId())throw mapping();}
+  var delayedClasses=new HashSet<Long>();receiving.values().forEach(m->delayedClasses.add(m.classId()));
   List<Resolved> people=new ArrayList<>();
   for(var entry:status.entrySet()){
    if(receiving.containsKey(entry.getKey())||entry.getValue().stream().anyMatch(SemesterAudienceResolver::stopped))continue;
    var m=entry.getValue().getFirst();if(m.studentId()<1||m.classId()<1||!text(m.studentCode())||!text(m.classCode()))throw mapping();
    if(entry.getValue().stream().anyMatch(v->v.classId()!=m.classId()))throw mapping();
-   // A profile currently pointing at a RenLuyen class is not a period roster.
-   if(m.className()!=null&&m.className().toLowerCase(Locale.ROOT).contains("renluyen"))continue;
+   // Class identity from the period roster excludes delayed classes; names never classify them.
+   if(!"THUONG".equals(m.kind())||delayedClasses.contains(m.classId()))continue;
    // The current projection has no evidence of complete semester roster coverage.
    people.add(new Resolved(m,"CAN_XAC_MINH"));
   }
   for(var m:receiving.values()){
-   var evidence=status.getOrDefault(m.studentId(),List.of());
-   boolean complete=!evidence.isEmpty()&&evidence.stream().allMatch(SemesterAudienceResolver::verified);
-   people.add(new Resolved(m,complete?"DU_CAN_CU_NGUON":"CAN_XAC_MINH"));
+   people.add(new Resolved(m,"DU_CAN_CU_NGUON"));
   }
   people.sort(Comparator.comparingLong((Resolved r)->r.member().classId()).thenComparingLong(r->r.member().studentId()));
   Map<String,Long> studentCodes=new HashMap<>(),classCodes=new HashMap<>(),cohortCodes=new HashMap<>();

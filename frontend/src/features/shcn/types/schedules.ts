@@ -1,0 +1,12 @@
+export type ScheduleState='CHUA_XEP_LICH'|'DANG_XEP_LICH'|'LOI_XEP_LICH'|'DA_XEP_LICH';
+export type Meeting={id:string;maLop:string;tenLop:string|null;maKhoa:string;tenKhoa:string|null;maGiaoVien:string;tenGiaoVien:string|null;hinhThuc:'OFFLINE'|'ONLINE';tuNgayDoiTuong:string;denNgayDoiTuong:string;ngayHop:string|null;tietDau:number|null;tietCuoi:number|null;maPhong:string|null;hienThiDiaDiem:string|null;trangThaiXepLich:ScheduleState;ngoaiTietUuTien:boolean;ngoaiKhungNgayDoiTuong:boolean;loiXepLich:string|null;version:string};
+export type ScheduleStatistics={tongSoLop:number;soLopDaXepLich:number;soLopLoiXepLich:number;soLopChuaXepLich:number;soLopDangXepLich:number;soLopNgoaiTietUuTien:number;soLopOffline:number;soLopOnline:number};
+export type SchedulePage={dotId:string;trangThaiDot:string;tietUuTienDau:number;tietUuTienCuoi:number;trangThaiXepLichTongHop:string;canSchedule:boolean;thongKe:ScheduleStatistics;items:Meeting[];page:number;size:number;totalElements:number};
+export type ScheduleFilters={maKhoa?:string;hinhThuc?:string;trangThai?:string;ngoaiTietUuTien?:boolean;q?:string};
+export type ScheduleQuery=ScheduleFilters&{page?:number;size?:number;sort?:string};
+export type ScheduleMode='XEP_LAI_TOAN_BO'|'CHI_LOP_CHUA_XEP';
+export type ScheduleAccepted={maYeuCauXepLich:string;trangThaiXepLichTongHop:'DANG_XEP_LICH';soLopDuaVaoXep:number};
+export type RetrySchedule={tuNgayNoiRong?:string;denNgayNoiRong?:string};
+export type ManualSchedule={expectedVersion:string;ngayHop:string;tietDau:number;tietCuoi:number;maPhong:string|null};
+export type AvailableRoom={maPhong:string;maGiangDuong:string;nhomUuTien:number};
+export type RoomAvailability={gvcnRanh:boolean;lyDoGvcnBan:string|null;phongTrong:AvailableRoom[]};

@@ -17,7 +17,7 @@ public final class PhanCongTongHopDtos {
     public record DongTongHopLopDTO(String id,String maKhoa,String tenKhoa,String maLop,String tenLop,
         String maGiaoVien,String hoTenGvcn,String ghiChu) {}
     public record KhoaTienDoDTO(String maKhoa,String tenKhoa,int soLopHoatDong,boolean daGui,String maDanhSachKhoaHienHanh,
-        Integer phienBanHienHanh,String ngayGuiChuyenVien,int soLopDaPhanCong,List<String> cacLopThieu) {}
+        Integer phienBanHienHanh,String ngayGuiChuyenVien,boolean coBanCapNhatMoi,int soLopDaPhanCong,List<String> cacLopThieu) {}
     public record BanDangXuLyDTO(String id,int phienBan,String trangThai) {}
     public record TinhHinhKhoaDTO(String namHoc,int tongSoKhoaCoLop,int soKhoaDaGui,int tongSoLopToanTruong,
         int soLopDaPhanCong,boolean duDieuKienTrinh,List<KhoaTienDoDTO> cacKhoa,BanDangXuLyDTO banDangXuLy,

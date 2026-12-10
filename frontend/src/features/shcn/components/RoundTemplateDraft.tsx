@@ -6,8 +6,9 @@ import type {MinutesTemplate,TemplateDraft} from '../types/minutes-templates';
 import {templateError} from '../model/minutes-template.mjs';
 import {MinutesTemplateEditor} from './MinutesTemplateEditor';
 import {MinutesTemplatePreview} from './MinutesTemplatePreview';
-import {Modal} from './Controls';
-import {Button} from '../../../shared/ui/Button';
+import {Modal as DutModal} from '../ui';
+const Modal=({title,close,busy=false,children}:{title:string;close:()=>void;busy?:boolean;children:React.ReactNode})=><DutModal open title={title} onClose={close} busy={busy} size="lg">{children}</DutModal>;
+import {Button} from '../ui';
 import styles from './MinutesTemplate.module.css';
 export function RoundTemplateDraft({api,round,value,disabled,loaded,change,pending,conflict}:{api:RoundsApi;round:Round|null;value:TemplateDraft|null;disabled:boolean;loaded:(value:TemplateDraft|null)=>void;change:(value:TemplateDraft)=>void;pending:(ready:boolean)=>void;conflict:()=>void}){
  const [data,setData]=useState<MinutesTemplate|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[open,setOpen]=useState<'edit'|'view'|null>(null);

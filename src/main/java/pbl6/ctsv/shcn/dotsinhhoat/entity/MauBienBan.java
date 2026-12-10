@@ -16,6 +16,6 @@ public class MauBienBan {
  @ManyToOne(fetch=FetchType.LAZY) @JoinColumn(name="ma_dot",insertable=false,updatable=false) private DotSinhHoat dot;
  protected MauBienBan(){}
  public static MauBienBan create(long dot,String name,String actor,OffsetDateTime now){var m=new MauBienBan();m.maDot=dot;m.ngayTao=now;m.configure(name,actor,now);return m;}
- public void configure(String name,String actor,OffsetDateTime now){tenMau=name;maNguoiCapNhat=actor;ngayCapNhat=now;trangThai="HOP_LE";}
+ public void configure(String name,String actor,OffsetDateTime now){tenMau=name;maNguoiCapNhat=actor;ngayCapNhat=now;trangThai="NHAP";}
  public Long id(){return id;}public String name(){return tenMau;}public String state(){return trangThai;}
 }

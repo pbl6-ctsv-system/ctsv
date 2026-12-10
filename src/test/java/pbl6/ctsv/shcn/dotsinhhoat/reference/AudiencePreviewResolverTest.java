@@ -9,8 +9,8 @@ import pbl6.ctsv.shcn.dotsinhhoat.reference.SemesterAudienceResolver.*;
 class AudiencePreviewResolverTest {
  final LocalDate from=LocalDate.of(2026,12,1),until=LocalDate.of(2026,12,7);
  Member m(long id,long classId,String kind){return new Member(id,"SV"+id,"Synthetic",classId,"L"+classId,"Class "+classId,1L,"K2024","2024",kind,"0","0","0");}
- DoiTuong g(String type,String code,String mode){return new DoiTuong(type,code,mode,from,until,null);}
- DoiTuongDTO preview(Projection p,List<DoiTuong> groups,Query q){return AudiencePreviewResolver.resolve("7","opaque",new CauHinh("0010","Synthetic",from,until,List.of(new KhoangTiet(11,12)),OffsetDateTime.parse("2026-11-28T00:00:00Z"),groups),p,q);}
+ DoiTuong g(String type,String code,String mode){return new DoiTuong(type,code,mode,from,until);}
+ DoiTuongDTO preview(Projection p,List<DoiTuong> groups,Query q){return AudiencePreviewResolver.resolve("7","opaque",new CauHinh("0010","Synthetic",11,12,groups),p,q);}
  Query query(int page,int size,String q){return new Query(page,size,page*size,false,q,null,null,null);}
  @Test void countsRemainGlobalWhileClassSearchAndPaginationAreAppliedAfterGrouping(){
   var p=SemesterAudienceResolver.resolve(List.of(m(1,10,"THUONG"),m(2,10,"THUONG"),m(3,11,"THUONG")),List.of());
@@ -18,8 +18,8 @@ class AudiencePreviewResolverTest {
   assertEquals(2,out.tongHop().tongSoLop());assertEquals(1,out.lopApDung().totalElements());assertEquals(2,out.lopApDung().items().getFirst().soSinhVien());assertEquals(2,out.lopApDung().items().getFirst().soSinhVienCanXacMinh());
  }
  @Test void legacyDateInheritanceReadsWithoutMutatingStoredSelector(){
-  var group=new DoiTuong("KHOA_HOC","K2024","OFFLINE",null,null,null);var p=SemesterAudienceResolver.resolve(List.of(m(1,10,"THUONG")),List.of());
-  var out=preview(p,List.of(group),query(0,25,""));assertEquals(from,out.lopApDung().items().getFirst().tuNgay());assertNull(out.items().getFirst().khungNgayBatDau());
+  var group=new DoiTuong("KHOA_HOC","K2024","OFFLINE",from,until);var p=SemesterAudienceResolver.resolve(List.of(m(1,10,"THUONG")),List.of());
+  var out=preview(p,List.of(group),query(0,25,""));assertEquals(from,out.lopApDung().items().getFirst().tuNgay());assertEquals(from,out.items().getFirst().tuNgay());
  }
  @Test void missingSavedSelectorCannotSilentlyBecomeAValidEmptyPreview(){
   var e=assertThrows(DotFailure.class,()->preview(SemesterAudienceResolver.resolve(List.of(),List.of()),List.of(g("KHOA_HOC","K2024","OFFLINE")),query(0,25,"")));

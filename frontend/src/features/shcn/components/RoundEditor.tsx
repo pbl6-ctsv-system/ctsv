@@ -1,71 +1,97 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {RoundsApi} from '../api/rounds';
-import type {Round,RoundInput,RoundResult,RoundPage,Semester} from '../types/rounds';
-import {roundEditorInput,audienceDateRange,semesterLabel,roundWritable,roundStates,roundDate,validateRound,sameRound,roundError} from '../model/round.mjs';
-import {instant,vietnamInput} from '../model/draft.mjs';
+import type {SchedulesApi} from '../api/schedules';
+import type {SchedulePage} from '../types/schedules';
+import type {Round,RoundInput,RoundResult,Semester,RoundPage,RoundGroups} from '../types/rounds';
+import {roundEditorInput,audienceDateRange,semesterLabel,roundWritable,roundStates,roundTone,roundDate,validateRound,sameRound,roundError} from '../model/round.mjs';
 import {AsyncChoice} from './AsyncChoice';
 import {RoundAudiences} from './RoundAudiences';
-import {RoundTemplateDraft} from './RoundTemplateDraft';
-import type {TemplateDraft} from '../types/minutes-templates';
-import {sameTemplate,templateConfiguration} from '../model/minutes-template.mjs';
+import {unavailableRoundSemester} from '../model/round-list.mjs';
 import {MinutesTemplatePanel} from './MinutesTemplatePanel';
+import {RoundSchedulePanel} from './RoundSchedulePanel';
+import {Button,Badge,Banner,Card,Input,Tabs,Table} from '../ui';
 import {formatTime} from './Controls';
-import {Alert} from '../../../shared/ui/Alert';
-import {Button} from '../../../shared/ui/Button';
 import styles from '../pages/Rounds.module.css';
-const semesterKey=(s:Semester)=>s.ma;
 export {semesterLabel} from '../model/round.mjs';
-export function RoundEditor({api,initial,canPrepare,back,saved,blocked}:{api:RoundsApi;initial:Round|null;canPrepare:boolean;back:()=>void;saved:(result:RoundResult<Round>)=>void;blocked:()=>void}){
- const errorRef=useRef<HTMLDivElement>(null);
- const [base,setBase]=useState(initial),[draft,setDraft]=useState<RoundInput>(()=>roundEditorInput(initial)),[editing,setEditing]=useState(!initial);
- const [invalidFields,setInvalidFields]=useState<string[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[uncertain,setUncertain]=useState(false),[remote,setRemote]=useState<RoundResult<Round>|null>(null),[matches,setMatches]=useState<RoundPage|null>(null),[semester,setSemester]=useState<Semester|null>(null),[audienceReady,setAudienceReady]=useState(false);
- const [template,setTemplate]=useState<TemplateDraft|null>(null),[templateBase,setTemplateBase]=useState<TemplateDraft|null>(null),[templateReady,setTemplateReady]=useState(false),[remoteTemplate,setRemoteTemplate]=useState<TemplateDraft|null>(null);
- const loadedTemplate=useCallback((value:TemplateDraft|null)=>{setTemplate(value);setTemplateBase(value?structuredClone(value):null);},[]);
- const templateConflict=useCallback(()=>setUncertain(true),[]);
- const templateDirty=template===null?templateBase!==null:templateBase===null||!sameTemplate(template,templateBase);
+
+export function RoundEditor({api,scheduleApi,initial,canPrepare,back,saved,blocked}:{api:RoundsApi;scheduleApi?:SchedulesApi;initial:Round|null;canPrepare:boolean;back:()=>void;saved:(r:RoundResult<Round>)=>void;blocked:()=>void}){
+ const [base,setBase]=useState(initial),[draft,setDraft]=useState<RoundInput>(()=>roundEditorInput(initial)),[editing,setEditing]=useState(!initial),[tab,setTab]=useState('configuration');
+ const [semester,setSemester]=useState<Semester|null>(null),[audienceReady,setAudienceReady]=useState(false),[classCount,setClassCount]=useState<number|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[uncertain,setUncertain]=useState(false),[remote,setRemote]=useState<RoundResult<Round>|null>(null),[matches,setMatches]=useState<RoundPage|null>(null),[groupSummary,setGroupSummary]=useState<RoundGroups|null>(null);
+ const errorRef=useRef<HTMLDivElement>(null),submitting=useRef(false),alive=useRef(true);
+ const [scheduleLocked,setScheduleLocked]=useState(false),[scheduleRootLoading,setScheduleRootLoading]=useState(false),[scheduleRootError,setScheduleRootError]=useState('');
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{if(error){errorRef.current?.scrollIntoView({block:'nearest'});errorRef.current?.focus();}},[error]);
- const writable=canPrepare&&(!base||roundWritable(base));const dirty=!sameRound(draft,roundEditorInput(base))||templateDirty;
- useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(dirty||busy)e.preventDefault();};const leave=(e:Event)=>{if((dirty||busy)&&!window.confirm('Có thay đổi chưa lưu. Bạn muốn rời trang?'))e.preventDefault();};window.addEventListener('beforeunload',warn);window.addEventListener('shcn-leave',leave);return()=>{window.removeEventListener('beforeunload',warn);window.removeEventListener('shcn-leave',leave);};},[dirty,busy]);
+ const dirty=!sameRound(draft,roundEditorInput(base));const writable=canPrepare&&!scheduleLocked&&!scheduleRootLoading&&!scheduleRootError&&(!base||roundWritable(base));
+ useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(dirty||busy)e.preventDefault();};const leave=(e:Event)=>{if(busy||dirty&&!window.confirm('Bỏ thay đổi chưa lưu?'))e.preventDefault();};window.addEventListener('beforeunload',warn);window.addEventListener('shcn-leave',leave);return()=>{window.removeEventListener('beforeunload',warn);window.removeEventListener('shcn-leave',leave);};},[dirty,busy]);
  const loadSemesters=useCallback((q:string,p:number,s:AbortSignal)=>api.semesters(q,p,s),[api]);
  const lookupFailure=useCallback((e:unknown)=>setError(roundError(e)),[]);
- useEffect(()=>{if(!base)return;const controller=new AbortController();void api.semesters(base.maHocKy,0,controller.signal).then(p=>{if(!controller.signal.aborted)setSemester(p.items.find(s=>s.ma===base.maHocKy)??null);}).catch(()=>{});return()=>controller.abort();},[api,base?.maHocKy]);
+ useEffect(()=>{
+  setGroupSummary(null);if(!base||editing)return;const controller=new AbortController();
+  void api.groups(base.maHocKy,controller.signal).then(value=>{if(!controller.signal.aborted)setGroupSummary(value);}).catch(()=>{});
+  return()=>controller.abort();
+ },[api,base?.maHocKy,editing]);
+ const scheduleSnapshot=useCallback((page:SchedulePage)=>setBase(current=>current&&current.id===page.dotId?{...current,trangThai:page.trangThaiDot,trangThaiXepLichTongHop:page.trangThaiXepLichTongHop,tongSoLop:page.thongKe.tongSoLop,soLopDaXepLich:page.thongKe.soLopDaXepLich,soLopLoiXepLich:page.thongKe.soLopLoiXepLich}:current),[]);
+ const scheduleAccepted=useCallback(()=>setBase(current=>current?{...current,trangThaiXepLichTongHop:'DANG_XEP_LICH'}:current),[]);
+ async function refreshScheduleRound(signal?:AbortSignal){
+  if(!base)return;setScheduleRootLoading(true);setScheduleRootError('');
+  try{const result=await api.detail(base.id,signal);if(alive.current&&!signal?.aborted){setBase(result.value);if(!editing&&!dirty)setDraft(roundEditorInput(result.value));saved(result);}return result;}
+  catch(failure){if(alive.current&&!signal?.aborted)setScheduleRootError(roundError(failure));throw failure;}
+  finally{if(alive.current&&!signal?.aborted)setScheduleRootLoading(false);}
+ }
+ function changeTab(next:string){
+  if(next===tab)return;if(dirty){setError('Lưu hoặc bỏ thay đổi cấu hình trước khi chuyển tab.');return;}
+  if(!window.dispatchEvent(new Event('shcn-leave',{cancelable:true})))return;
+  if(editing)setEditing(false);setTab(next);
+  if(tab==='schedule'&&base)void refreshScheduleRound().catch(()=>{});
+ }
  function change<K extends keyof RoundInput>(key:K,value:RoundInput[K]){setDraft(d=>({...d,[key]:value}));setNotice('');}
- function leave(){if(!dirty||window.confirm('Bỏ thay đổi chưa lưu và về danh sách đợt?'))back();}
+ function accept(result:RoundResult<Round>){setBase(result.value);setDraft(roundEditorInput(result.value));setEditing(false);setUncertain(false);setRemote(null);saved(result);}
  async function submit(){
-  setError('');setNotice('');setInvalidFields([]);let input:RoundInput;try{if(!templateReady)throw new Error('Hãy tải mẫu biên bản trước khi lưu.');if(draft.doiTuongApDung?.length&&!audienceReady)throw new Error('Hãy tải và kiểm tra nhóm lớp trước khi lưu.');input={...validateRound(draft),...(template&&(templateDirty||!base)?{mauBienBan:templateConfiguration(template)}:{})};}catch(e){setError(roundError(e));return;}
-  setBusy(true);try{const result=base?await api.update(base.id,{...input,expectedVersion:base.version}):await api.create(input);setBase(result.value);setDraft(roundEditorInput(result.value));setTemplateBase(template?structuredClone(template):null);setEditing(false);setUncertain(false);setNotice(base?'Đã lưu thay đổi.':'Đã tạo đợt nháp.');saved(result);}
-  catch(e){const err=e as {status?:number;code?:string;fields?:string[]};setInvalidFields(err.fields??[]);setError(roundError(e));if(err.status===403||base&&err.status===404){blocked();return;}if(!err.status||err.status>=500||err.status===409)setUncertain(true);}
-  finally{setBusy(false);}
+  if(submitting.current||!writable||uncertain)return;setError('');setNotice('');let input:RoundInput;
+  try{input=validateRound(draft);if(!audienceReady)throw new Error('Hãy tải và kiểm tra đối tượng trước khi lưu.');if(!base&&(!semester?.phanCongHieuLuc||semester.coDotDangMo))throw new Error('Học kỳ chưa đủ điều kiện tạo đợt.');}catch(e){setError(roundError(e));return;}
+  submitting.current=true;setBusy(true);try{
+   const {maHocKy,mauBienBan,...patch}=input;
+   const result=base?await api.update(base.id,{...patch,expectedVersion:base.version}):await api.create(input);
+   if(!alive.current)return;accept(result);setNotice(base?'Đã lưu thay đổi và đồng bộ lớp.':'Đã tạo đợt nháp, đồng bộ lớp và mẫu biên bản.');
+  }catch(e){if(!alive.current)return;const err=e as {status?:number};setError(roundError(e));if(err.status===403){blocked();return;}if(!err.status||err.status>=500||err.status===409)setUncertain(true);}
+  finally{submitting.current=false;if(alive.current)setBusy(false);}
  }
  async function readServer(){
-  setBusy(true);try{if(base){const result=await api.detail(base.id);const serverTemplate=await api.templates.read(base.id);if(serverTemplate.dotVersion!==result.value.version)throw new Error('Đợt vừa thay đổi. Hãy đọc bản mới lại.');setRemoteTemplate(serverTemplate.daCoMau?{tenMau:serverTemplate.tenMau??'',muc:serverTemplate.muc}:null);setRemote(result);if(sameRound(roundEditorInput(result.value),draft)&&(serverTemplate.daCoMau?template!==null&&sameTemplate(template,{tenMau:serverTemplate.tenMau??'',muc:serverTemplate.muc}):template===null))setNotice('Bản hệ thống đã khớp nội dung đang nhập. Hãy chọn dùng bản hệ thống để tiếp tục.');}else setMatches((await api.list({maHocKy:draft.maHocKy,q:draft.tenDot||undefined})).value);}
-  catch(e){setError(roundError(e));if((e as {status?:number}).status===403)blocked();}finally{setBusy(false);}
+  if(submitting.current)return;submitting.current=true;setBusy(true);try{
+   if(base){const result=await api.detail(base.id);if(alive.current){setRemote(result);setError('');}}
+   else{const result=await api.list({maHocKy:draft.maHocKy});if(alive.current)setMatches(result.value);}
+  }catch(e){if(alive.current){setError(roundError(e));if((e as {status?:number}).status===403)blocked();}}finally{submitting.current=false;if(alive.current)setBusy(false);}
  }
- function useRemote(){if(remote&&window.confirm('Dùng bản hệ thống và bỏ nội dung đang sửa?')){setBase(remote.value);setDraft(roundEditorInput(remote.value));loadedTemplate(remoteTemplate);setUncertain(false);setRemote(null);setError('');setEditing(false);saved(remote);}}
- const state=base?roundStates[base.trangThai as keyof typeof roundStates]??base.trangThai:'Chưa lưu';
- return <section className={styles.workspace}><Button variant="secondary" disabled={busy} onClick={leave}>← Danh sách đợt</Button>
-  <div className={styles.heading}><h1>{base?base.tenDot:'Tạo đợt SHCN'}</h1><span className={styles.badge}>{state}</span></div>
-  {base&&<p>Cập nhật {formatTime(base.ngayCapNhat)}{dirty?' · Có thay đổi chưa lưu':''}</p>}
-  {!editing?<>
-   <dl className={styles.details}><dt>Học kỳ</dt><dd>{semesterLabel(semester)}</dd><dt>Năm học</dt><dd>{semester?.namHoc??'Chưa có năm học nguồn'}</dd><dt>Khung ngày</dt><dd>{roundDate(base?.khungNgayBatDau)} → {roundDate(base?.khungNgayKetThuc)}</dd><dt>Khung tiết</dt><dd>{base?.khungTietChoPhep.map((r,i)=><span key={i}>{i?', ':''}{r.tietDau}–{r.tietCuoi}</span>)}</dd><dt>Hạn chốt lịch</dt><dd>{formatTime(base?.hanChotDangKyLich??null)}</dd><dt>Phân công</dt><dd>{base?.trangThaiPhanCong==='CHUA_DONG_BO'?'Chưa đồng bộ':base?.trangThaiPhanCong}</dd></dl>
-   <h2>Đối tượng áp dụng</h2>{base?.doiTuongApDung?.length?<div className={styles.table}><table><thead><tr><th>Đối tượng</th><th>Từ ngày</th><th>Đến ngày</th><th>Hình thức</th></tr></thead><tbody>{base.doiTuongApDung.map(g=><tr key={g.loaiDoiTuong+g.maDoiTuong}><td>{g.loaiDoiTuong==='KHOA_HOC'?'Khóa':'Lớp'} {g.maDoiTuong}</td><td>{roundDate(g.khungNgayBatDau??base.khungNgayBatDau)}</td><td>{roundDate(g.khungNgayKetThuc??base.khungNgayKetThuc)}</td><td>{{OFFLINE:'Offline',ONLINE:'Online',CA_HAI:'Cả hai'}[g.hinhThucChoPhep]??g.hinhThucChoPhep}</td></tr>)}</tbody></table></div>:<p>Chưa chọn đối tượng. Bạn có thể bổ sung khi sửa đợt nháp.</p>}
-   {base?.trangThai!=='DA_PHAT_HANH' &&<p>Đợt chưa phát hành; chưa mở chốt lịch cho GVCN.</p>}
-   {base&&<MinutesTemplatePanel api={api} round={base} updated={result=>{setBase(result.value);setDraft(roundEditorInput(result.value));saved(result);}}/>}
-   {writable?<Button onClick={()=>setEditing(true)}>Sửa thông tin</Button>:canPrepare&&<p>Trạng thái hiện tại không cho phép sửa thông tin chung.</p>}
-  </>:<form onSubmit={e=>{e.preventDefault();void submit();}}><fieldset disabled={busy||uncertain||!writable}>
-   <legend>Thông tin đợt SHCN</legend><label>Tên đợt *<input required aria-invalid={invalidFields.includes('tenDot')} aria-describedby={invalidFields.includes('tenDot')?'round-name-error':undefined} maxLength={200} value={draft.tenDot} onChange={e=>change('tenDot',e.target.value)}/></label>{invalidFields.includes('tenDot')&&<small id="round-name-error">Kiểm tra tên đợt theo thông báo lỗi.</small>}
-   <AsyncChoice label="Học kỳ *" value={semester?.ma===draft.maHocKy?semesterLabel(semester):draft.maHocKy?'Chưa có tên học kỳ':''} load={loadSemesters} itemKey={semesterKey} itemLabel={semesterLabel} onFailure={lookupFailure} disabled={busy||uncertain||!writable} onChoose={s=>{if(s.ma!==draft.maHocKy&&draft.doiTuongApDung?.length&&!window.confirm('Đổi học kỳ sẽ bỏ các nhóm đang chọn để tải lại danh mục đúng kỳ. Bạn muốn tiếp tục?'))return;setSemester(s);setDraft(d=>({...d,maHocKy:s.ma,...(s.ma!==d.maHocKy&&d.doiTuongApDung!==undefined?{doiTuongApDung:[],...audienceDateRange([])}: {})}));setNotice('');}}/>
-   <p>Năm học: {semester?.ma===draft.maHocKy?semester?.namHoc??'Chưa có năm học nguồn':'Chưa có năm học nguồn'}</p>
-   <h2>Khung tiết cho phép</h2>{draft.khungTietChoPhep.map((r,i)=><div key={i} className={styles.period}><label>Tiết đầu {i+1}<input required aria-label={'Tiết đầu '+(i+1)} type="number" min={1} max={32767} step={1} value={r.tietDau||''} onChange={e=>change('khungTietChoPhep',draft.khungTietChoPhep.map((v,n)=>n===i?{...v,tietDau:Number(e.target.value)}:v))}/></label><label>Tiết cuối {i+1}<input required aria-label={'Tiết cuối '+(i+1)} type="number" min={1} max={32767} step={1} value={r.tietCuoi||''} onChange={e=>change('khungTietChoPhep',draft.khungTietChoPhep.map((v,n)=>n===i?{...v,tietCuoi:Number(e.target.value)}:v))}/></label><Button variant="secondary" disabled={draft.khungTietChoPhep.length===1} onClick={()=>change('khungTietChoPhep',draft.khungTietChoPhep.filter((_,n)=>i!==n))}>Bỏ khoảng {i+1}</Button></div>)}
-   <Button variant="secondary" disabled={draft.khungTietChoPhep.length>=100} onClick={()=>change('khungTietChoPhep',[...draft.khungTietChoPhep,{tietDau:0,tietCuoi:0}])}>Thêm khoảng tiết</Button>
-   <label>Hạn chốt lịch (giờ Việt Nam) *<input required type="datetime-local" step="1" value={vietnamInput(draft.hanChotDangKyLich)} onChange={e=>change('hanChotDangKyLich',instant(e.target.value)??'')}/></label>
-  <RoundAudiences key={draft.maHocKy} api={api} semester={draft.maHocKy} semesterName={semesterLabel(semester)} value={draft.doiTuongApDung??[]} disabled={busy||uncertain||!writable} onChange={v=>{setDraft(d=>({...d,doiTuongApDung:v,...audienceDateRange(v)}));setNotice('');}} onReady={setAudienceReady}/>
-  <RoundTemplateDraft api={api} round={base} value={template} disabled={busy||uncertain||!writable} loaded={loadedTemplate} pending={setTemplateReady} conflict={templateConflict} change={value=>{setTemplate(value);setNotice('');}}/>
-  </fieldset>{!uncertain&&<div className={styles.actions}><Button variant="secondary" disabled={busy} onClick={()=>{if(!dirty||window.confirm('Bỏ các thay đổi chưa lưu?')){if(base){setDraft(roundEditorInput(base));setTemplate(templateBase);setEditing(false);}else leave();}}}>{base?'Bỏ thay đổi':'Quay lại'}</Button><Button type="submit" disabled={busy||!writable||!templateReady||!!base&&!dirty||!!draft.doiTuongApDung?.length&&!audienceReady}>{busy?'Đang lưu…':base?'Lưu thay đổi':'Lưu nháp'}</Button></div>}</form>}
-  {error&&<div ref={errorRef} tabIndex={-1}><Alert>{error}</Alert></div>}{notice&&<p role="status">{notice}</p>}
-  {uncertain&&<section className={styles.warning}><h2>{base?'Đối chiếu kết quả lưu':'Chưa xác định kết quả tạo'}</h2><p>Không tự gửi lại yêu cầu. Đọc dữ liệu hệ thống trước khi tiếp tục.</p><Button variant="secondary" disabled={busy} onClick={()=>void readServer()}>{base?'Đọc bản mới':'Đối chiếu danh sách'}</Button>
-   {remote&&<><div className={styles.table}><table><thead><tr><th>Thông tin</th><th>Đang nhập</th><th>Trên hệ thống</th></tr></thead><tbody>{(['tenDot','maHocKy','khungNgayBatDau','khungNgayKetThuc','khungTietChoPhep','hanChotDangKyLich','doiTuongApDung'] as const).map(key=><tr key={key}><td>{({tenDot:'Tên đợt',maHocKy:'Học kỳ',khungNgayBatDau:'Ngày bắt đầu',khungNgayKetThuc:'Ngày kết thúc',khungTietChoPhep:'Khung tiết',hanChotDangKyLich:'Hạn chốt',doiTuongApDung:'Đối tượng áp dụng'})[key]}</td><td>{JSON.stringify(draft[key])}</td><td>{JSON.stringify(remote.value[key])}</td></tr>)}<tr><td>Mẫu biên bản</td><td>{template?.tenMau??'Chưa có mẫu'}</td><td>{remoteTemplate?.tenMau??'Chưa có mẫu'}</td></tr></tbody></table></div><Button variant="secondary" disabled={busy} onClick={useRemote}>Dùng bản hệ thống</Button></>}
-   {matches&&<><p>{matches.totalElements} đợt phù hợp bộ lọc; trùng tên không chứng minh cùng một lần tạo.</p>{matches.items.map(d=><p key={d.id}>{d.tenDot} · {d.id} · {formatTime(d.ngayTao)}</p>)}<Button variant="secondary" onClick={()=>{if(window.confirm('Đã kiểm tra kết quả và muốn chủ động cho phép tạo lại?')){setUncertain(false);setMatches(null);}}}>Đã đối chiếu, cho phép tạo lại</Button></>}
-  </section>}
- </section>;
+ const range=audienceDateRange(draft.doiTuongApDung),eligibility=!base&&semester?.ma===draft.maHocKy?semester:null;
+ const configuration=editing?<form onSubmit={e=>{e.preventDefault();void submit();}}>
+  <Card title="Cấu hình đợt"><fieldset className={styles.formGrid} disabled={busy||uncertain||!writable}>
+   {base?<div><strong>Học kỳ</strong><p>{base.tenHocKy??base.maHocKy} · {base.namHoc}</p></div>:<AsyncChoice label="Học kỳ *" value={semester?semesterLabel(semester):''} load={loadSemesters} itemKey={s=>s.ma} itemLabel={s=>semesterLabel(s)+(s.namHoc?' · '+s.namHoc:'')} unavailable={unavailableRoundSemester} onFailure={lookupFailure} onChoose={s=>{if(draft.maHocKy!==s.ma&&draft.doiTuongApDung.length&&!window.confirm('Đổi học kỳ sẽ bỏ các đối tượng đang chọn. Tiếp tục?'))return;setSemester(s);setDraft(d=>({...d,maHocKy:s.ma,doiTuongApDung:d.maHocKy===s.ma?d.doiTuongApDung:[]}));}}/>}
+   <Input label="Tên đợt *" required maxLength={200} value={draft.tenDot} onChange={e=>change('tenDot',e.target.value)}/>
+   <Input label="Tiết ưu tiên bắt đầu *" required type="number" min={1} max={16} step={1} value={draft.tietUuTienDau} onChange={e=>change('tietUuTienDau',Number(e.target.value))}/>
+   <Input label="Tiết ưu tiên kết thúc *" required type="number" min={1} max={16} step={1} value={draft.tietUuTienCuoi} onChange={e=>change('tietUuTienCuoi',Number(e.target.value))}/>
+  </fieldset></Card>
+  {eligibility&&(eligibility.phanCongHieuLuc?<Banner tone="success" title={'Phân công BGH v'+eligibility.phanCongHieuLuc.phienBan+' có hiệu lực'}>Năm học {eligibility.namHoc} · Có hiệu lực {formatTime(eligibility.phanCongHieuLuc.ngayCoHieuLuc)}</Banner>:<Banner tone="danger" title="Chưa có phân công BGH hiệu lực">Hoàn tất phân công GVCN năm học {eligibility.namHoc??'đã chọn'} trước khi tạo đợt. <a href="/shcn/phan-cong-tong-hop">Xem phân công tổng hợp</a></Banner>)}
+  {eligibility?.coDotDangMo&&<Banner tone="warning" title="Học kỳ đã có đợt đang mở">Mở đợt nháp hoặc bị trả lại trong danh sách để tiếp tục.</Banner>}
+  <Card title="Đối tượng áp dụng"><div className={styles.audienceBody}><RoundAudiences key={draft.maHocKy} api={api} semester={draft.maHocKy} value={draft.doiTuongApDung} disabled={busy||uncertain||!writable} onChange={v=>change('doiTuongApDung',v)} onReady={setAudienceReady} onCount={setClassCount}/><p>Trực tuyến mặc định tổ chức qua MS Teams, không xếp phòng.</p></div></Card>
+  <dl className={styles.pinned}><div><dt>Khung thời gian tổng quan</dt><dd>{roundDate(range.tuNgayTongQuan)} → {roundDate(range.denNgayTongQuan)}</dd></div><div><dt>Bản phân công BGH đang gắn</dt><dd>{base?'Phiên bản '+base.phienBanPhanCongApDung:eligibility?.phanCongHieuLuc?'Phiên bản '+eligibility.phanCongHieuLuc.phienBan:'Chưa có'}</dd></div><div><dt>Tổng số lớp sẽ đồng bộ</dt><dd>{classCount===null?'Chờ dữ liệu học kỳ':classCount+' lớp'}</dd></div></dl>
+  {base&&dirty&&<Banner tone="warning" title="Lịch họp được kiểm tra lại khi lưu">Lớp đổi hình thức hoặc có ngày họp ngoài khung mới sẽ được xóa lịch và nhả phòng. Lịch còn hợp lệ được giữ nguyên.</Banner>}
+  {!base&&<Banner title="Mẫu biên bản mặc định">Đợt mới có sẵn năm mục chuẩn. Bạn có thể chỉnh mẫu trong tab Mẫu biên bản sau khi lưu.</Banner>}
+  <footer className={styles.footer}><Button disabled={busy} onClick={()=>{if(dirty&&!window.confirm('Bỏ thay đổi chưa lưu?'))return;if(base){setDraft(roundEditorInput(base));setEditing(false);}else back();}}>Bỏ thay đổi</Button><Button variant="primary" type="submit" disabled={busy||uncertain||!writable||!audienceReady||!!base&&!dirty||!base&&(!eligibility?.phanCongHieuLuc||eligibility.coDotDangMo)}>{busy?'Đang lưu…':base?'Lưu thay đổi':'Lưu nháp'}</Button></footer>
+ </form>:base?<>
+  <Card className={styles.roundCard} title="Cấu hình & Đối tượng" action={writable?<Button icon="pencil" onClick={()=>setEditing(true)}>Sửa thông tin</Button>:undefined}>
+   <dl className={styles.pinned}><div><dt>Tiết ưu tiên</dt><dd>{base.tietUuTienDau} – {base.tietUuTienCuoi}</dd></div><div><dt>Lớp đã đồng bộ</dt><dd>{base.tongSoLop} lớp</dd></div><div><dt>Tiến độ xếp lịch</dt><dd>{base.soLopDaXepLich}/{base.tongSoLop} lớp · {base.soLopLoiXepLich} lỗi</dd></div></dl>
+   <Table caption="Đối tượng áp dụng" rowKey={g=>g.loaiDoiTuong+':'+g.maDoiTuong} rows={base.doiTuongApDung} columns={[{key:'group',label:'Đối tượng',render:g=>{const item=g.loaiDoiTuong==='KHOA_HOC'?groupSummary?.khoaHoc.find(k=>k.ma===g.maDoiTuong):groupSummary?.lopTreTienDo.find(k=>k.ma===g.maDoiTuong);return item?.ten??(g.loaiDoiTuong==='KHOA_HOC'?'Khóa ':'Lớp trễ tiến độ · ')+g.maDoiTuong;}},{key:'count',label:'Số lớp',numeric:true,render:g=>base.doiTuongApDung.length===1?base.tongSoLop:g.loaiDoiTuong==='LOP'?1:'—'},{key:'from',label:'Từ ngày',render:g=>roundDate(g.tuNgay)},{key:'until',label:'Đến ngày',render:g=>roundDate(g.denNgay)},{key:'mode',label:'Hình thức',render:g=>g.hinhThuc==='ONLINE'?'Trực tuyến / Ms Teams':'Trực tiếp (Offline)'}]}/>
+  </Card>
+ </>:null;
+ return <div className={'shcn-dut page-stack '+styles.roundPage}><header className={styles.roundHeader}>
+  <Button variant="ghost" icon="arrow-left" disabled={busy} onClick={()=>{if(window.dispatchEvent(new Event('shcn-leave',{cancelable:true})))back();}}>Danh sách đợt</Button>
+  <div className="page-heading"><div><p className="eyebrow">ĐỢT SHCN{base?' · '+base.maHocKy:''}</p><h1>{base?base.tenDot:'Tạo đợt SHCN'}</h1></div><Badge tone={base?roundTone(base.trangThai):'neutral'}>{base?roundStates[base.trangThai as keyof typeof roundStates]:'Chưa lưu'}</Badge></div>
+ </header>
+ {error&&<div ref={errorRef} tabIndex={-1}><Banner tone="danger" title="Chưa thể hoàn tất">{error}</Banner></div>}{notice&&<Banner tone="success" title={notice}/>}
+ {(scheduleRootLoading||scheduleRootError)&&<Banner tone="warning" title={scheduleRootLoading?'Đang đọc lại thông tin đợt':'Chưa đọc lại được thông tin đợt'} action={scheduleRootError?<Button onClick={()=>void refreshScheduleRound().catch(()=>{})}>Đọc lại thông tin đợt</Button>:undefined}>{scheduleRootError||'Đợi thông tin mới trước khi chỉnh sửa cấu hình.'}</Banner>}
+ {scheduleLocked&&<Banner tone="warning" title="Tạm khóa chỉnh sửa đợt">Hoàn tất hoặc đối chiếu thao tác ở tab Xếp lịch &amp; Xếp phòng trước khi sửa cấu hình.</Banner>}
+ {base&&!writable&&tab!=='schedule'&&<Banner tone={base.trangThaiXepLichTongHop==='DANG_XEP_LICH'?'warning':'history'} title="Chế độ chỉ đọc">{base.trangThaiXepLichTongHop==='DANG_XEP_LICH'?'Đợt đang chạy xếp lịch. Đợi hoàn tất rồi đọc lại đợt.':canPrepare?'Trạng thái hiện tại không cho phép chỉnh sửa.':'Bạn có quyền xem đợt và mẫu biên bản.'}</Banner>}
+ {uncertain&&<Card title="Đối chiếu kết quả lưu"><p>Đọc bản mới trước khi gửi thêm thay đổi.</p><Button disabled={busy} onClick={()=>void readServer()}>{base?'Đọc bản mới':'Đối chiếu danh sách'}</Button>{remote&&<><p>{sameRound(remote.value,draft)?'Nội dung đã khớp bản đang nhập.':'Nội dung hệ thống khác bản đang nhập.'} · {remote.value.tenDot}</p><Button disabled={busy} onClick={()=>{if(window.confirm('Dùng bản hệ thống và bỏ nội dung đang nhập?'))accept(remote);}}>Dùng bản hệ thống</Button></>}{matches&&<><p>{matches.totalElements} đợt trong học kỳ.</p>{matches.items.map(r=><p key={r.id}>{r.tenDot} · {roundStates[r.trangThai as keyof typeof roundStates]}</p>)}<Button disabled={matches.items.some(r=>['NHAP','BI_TRA_LAI'].includes(r.trangThai))} onClick={()=>setUncertain(false)}>Đã đối chiếu, tiếp tục tạo</Button></>}</Card>}
+ {base?<Tabs label="Chi tiết đợt SHCN" value={tab} onChange={changeTab} items={[{id:'configuration',label:'Cấu hình & Đối tượng',content:configuration},{id:'template',label:'Mẫu biên bản',content:<MinutesTemplatePanel api={api} round={base} canPrepare={writable&&!editing} updated={accept}/>},...(scheduleApi?[{id:'schedule',label:'Xếp lịch & Xếp phòng',content:<RoundSchedulePanel api={scheduleApi} round={base} active={tab==='schedule'} configurationDirty={editing||dirty||uncertain||busy} loadFaculties={api.faculties} onSnapshot={scheduleSnapshot} refreshRound={refreshScheduleRound} onLock={setScheduleLocked} onAccepted={scheduleAccepted}/>}]:[]) ]}/>:configuration}
+ </div>;
 }

@@ -41,7 +41,10 @@ export function createAuthClient({fetcher=fetch,locks=navigator.locks,storage=lo
      ? value.errors.map(item=>item?.field).filter(field=>typeof field==='string') : [];
     // Never blindly retry writes or turn a revocation into refresh loops.
     if(response.status===401){access=null;expires=0;}
-    throw new ApiError(response.status,value?.code??'REQUEST_FAILED',fields);
+     const error=new ApiError(response.status,value?.code??'REQUEST_FAILED',fields);
+     // SHCN's missing-class extension is a list of public business codes, never raw Problem data.
+     if(path.startsWith('/api/shcn/')&&value?.code==='SHCN_PHAN_CONG_THIEU_LOP'&&Array.isArray(value.missingClasses))error.missingClasses=value.missingClasses.filter(code=>typeof code==='string'&&code.length<=32);
+     throw error;
    }
    return response;
   }

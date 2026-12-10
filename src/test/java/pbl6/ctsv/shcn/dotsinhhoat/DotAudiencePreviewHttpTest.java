@@ -19,7 +19,7 @@ import pbl6.ctsv.shcn.dotsinhhoat.service.DotService;
 class DotAudiencePreviewHttpTest {
     final DotServiceTest f=new DotServiceTest(); final AuthAccess auth=mock(AuthAccess.class);
     Quyen rights=new Quyen(true,true,true);MockMvc mvc;
-    final List<DoiTuong> groups=List.of(new DoiTuong("KHOA_HOC","K2024","OFFLINE",LocalDate.of(2026,12,1),LocalDate.of(2026,12,7),null));
+    final List<DoiTuong> groups=List.of(new DoiTuong("KHOA_HOC","K2024","OFFLINE",LocalDate.of(2026,12,1),LocalDate.of(2026,12,7)));
     @BeforeEach void setup(){
         f.setup();when(auth.verifyAccessToken("fixture")).thenReturn(f.principal);
         var m=new SemesterAudienceResolver.Member(1,"SV-VD","Synthetic",10,"L10","Class 10",1L,"K2024","2024","THUONG","0","0","0");

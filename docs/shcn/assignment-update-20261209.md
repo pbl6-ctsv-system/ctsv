@@ -69,3 +69,27 @@ TDD: ba ca backend mới tái hiện lỗi đọc draft/queue BGH và eligibilit
 **NOT VERIFIED:** V77/Flyway/Hibernate trên SQL Server thật, cạnh tranh/range lock/CAS/rollback của thay đổi mới trên DB, HTTPS Auth/RBAC/file policy thật, CA DUT/storage thật và mốc smoke REAL TK → CV → PP → BGH. Các SQL IT đã cập nhật expectation/quyền/guard nhưng chưa chạy vì không có DB test riêng được cấp phép; owner yêu cầu không migration trong lượt này. Kiểm độc lập G8/UAT chưa thực hiện. Không dùng 193 ca mock/90 ca Node/14 ca browser synthetic để đánh dấu full DoD SQL/CA đạt.
 
 Khi owner cho phép áp V77 sau này: backup và kiểm dữ liệu trùng năm trong ba trạng thái trước; giải quyết lịch sử DEV trùng theo quyết định owner, kiểm trên DB riêng rồi mới áp DEV. Không đổi checksum migration cũ hoặc bỏ kiểm Flyway để khởi động.
+
+## Điều chỉnh tiếp theo — bản task cập nhật lúc 14:16 ngày 09/12/2026
+
+Đã đọc lại Nhóm 1 đến BGH-02. Các yêu cầu TK/PP và luồng ký hiện hành vẫn được giữ; phần lệch mới được sửa như sau:
+
+- API tình hình Khoa thêm `cacKhoa[].coBanCapNhatMoi`, đối chiếu phiên bản đã gửi với nguồn của bản **có hiệu lực cùng năm học**. Chưa có bản hiệu lực, chưa gửi hoặc cùng phiên bản thì trả `false`; Khoa mới phát sinh và gửi sau bản hiệu lực được đánh dấu có dữ liệu mới. Không tính bản nháp Khoa. Contract tổng hợp lên `1.2.1`; giao diện giữ badge **Đã gửi** và thêm dòng **Có bản cập nhật mới** cho đúng Khoa.
+- Danh sách Chuyên viên bỏ banner/link bản đang xử lý phía trên bảng. Nút tạo vẫn khóa bằng eligibility từ backend, có tooltip lý do; mở phiên bản qua hàng trong bảng.
+- BGH bỏ banner chế độ TEST và email chứng thư ở cả panel lẫn modal. Panel chỉ giữ trạng thái, chức danh, vùng ký và thao tác; modal vẫn xác nhận năm học/phiên bản/trang. Thông tin CA/audit phía backend không đổi.
+- Chuyên viên/Phó phòng xem hồ sơ chờ BGH, có hiệu lực hoặc đã thay thế với PDF rộng 100% khung; không render cột hồ sơ ký, chọn vùng hay đối soát. Khi có bản ký vẫn chuyển được sang PDF gốc. Quyết định hiện panel dùng capability ký cấp trường từ backend, độc lập với cờ hành động vốn tắt sau khi ký hoàn tất. Lỗi đọc/poll vẫn có nút đọc lại ở vùng tài liệu.
+
+Kiểm chứng **riêng lượt điều chỉnh này**, không cộng vào số liệu lượt trước:
+
+| Kiểm | Kết quả | Bằng chứng trong `target/` |
+|---|---|---|
+| Backend Unit/MockMvc/contract/PDF/ký mô phỏng | **122 PASS**, 0 fail/error/skip | `shcn-update-1209-r2-backend.log` |
+| Node/TSX SSR cho tổng hợp và BGH | **72 PASS**, 0 fail/skip | `shcn-update-1209-r2-node.log` |
+| TypeScript/Vite build | **PASS**, exit 0; còn cảnh báo bundle >500 kB hiện hữu | `shcn-update-1209-r2-build.log` |
+| Chrome + React + PDF.js desktop 1280px | **16 PASS**, 0 fail; API hoàn toàn intercepted synthetic | `shcn-update-1209-r2-browser/report.json` và 12 ảnh |
+
+Lệnh từ `ctsv`: Maven offline với `-Dtest=PhanCongTongHop*Test,ConsolidatedRepositoryGuardTest,BghSigning*Test` và `test`. Lệnh từ `ctsv/frontend`: `node --test tests/shcn-bgh-signing.test.mjs tests/shcn-consolidated-assignments.test.mjs`, `npm.cmd run build`; browser dùng script hiện có với `SHCN_BGH_UI_DESKTOP_ONLY=1`, `SHCN_BGH_UI_HOLD_ON_FAILURE=1`, `SHCN_BGH_UI_EVIDENCE=../target/shcn-update-1209-r2-browser`. Vite tạm tại port 5187. Đã xem ảnh danh sách/tiếp nhận CV, BGH và PDF rộng của Phó phòng; kiểm hành vi PDF/đối chiếu, chặn ký lặp, 409, mất kết nối, polling lỗi và đối soát đều PASS.
+
+TDD tái hiện trước sửa: backend **36 ca/2 fail**, Node **72 ca/6 fail** do thiếu cờ Khoa mới và UI còn theo yêu cầu cũ; sau sửa các bộ tương ứng PASS. Đổi expectation về banner TEST/panel chỉ đọc có căn cứ từ nội dung task mới, không nới guard hay quyền.
+
+**Không kết nối/ghi SQL, không chạy migration, không seed hoặc gọi CA thật trong lượt này.** Không cần migration bổ sung; file V77 đã có được giữ nguyên. SQL IT/HTTPS và mốc smoke CA DUT thật vẫn **NOT VERIFIED**, chưa có DB test riêng được cấp phép; không đánh dấu toàn bộ DoD hoàn tất. Lượt bảo trì ID 4 trước đó là phạm vi riêng, xem [báo cáo bảo trì](dev-v77-keep4-20261209.md).

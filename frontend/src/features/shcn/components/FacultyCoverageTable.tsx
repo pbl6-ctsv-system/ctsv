@@ -19,7 +19,7 @@ export function FacultyCoverageTable({data:rawData}:{data:ConsolidatedCoverage})
    {key:'faculty',label:'Khoa',render:row=><strong>{row.tenKhoa||row.maKhoa||'Lớp chưa xác định Khoa quản lý'}</strong>},
    {key:'version',label:'Phiên bản hiện hành',render:row=>row.phienBanHienHanh===null?'Chưa gửi':`Phiên bản ${row.phienBanHienHanh}`},
    {key:'sent',label:'Thời điểm gửi',render:row=>formatTime(row.ngayGuiChuyenVien)},
-   {key:'status',label:'Trạng thái',render:row=><><Badge tone={facultyState(row).tone as Tone}>{facultyState(row).label}</Badge>{facultyState(row).needsUpdate&&<Badge tone="warning">Cần cập nhật (có lớp mới)</Badge>}</>},
+   {key:'status',label:'Trạng thái',render:row=><div className={styles.cell}><div><Badge tone={facultyState(row).tone as Tone}>{facultyState(row).label}</Badge>{facultyState(row).needsUpdate&&<Badge tone="warning">Cần cập nhật (có lớp mới)</Badge>}</div>{row.daGui&&row.coBanCapNhatMoi&&<small>Có bản cập nhật mới</small>}</div>},
   ]}/></div>:<StateView state="empty" title={data.tongSoKhoaCoLop?'Không có khoa thuộc nhóm này':'Chưa có Khoa có lớp đang hoạt động'} detail="Chỉ các Khoa đang hoạt động có lớp mới được tính trong tiến độ toàn trường."/>}
  </Card>;
 }
