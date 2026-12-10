@@ -1,12 +1,13 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param([ValidateSet('check-package','seed','upgrade','accounts','repair-access','smoke','start','status')][string]$Action='status',
+param([ValidateSet('check-package','seed','upgrade','accounts','phase2-plan','phase2-accounts','repair-access','smoke','start','status')][string]$Action='status',
       [string]$ProjectRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..')),
       [switch]$UpgradeBootstrap)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'Seed.Package.ps1')
 $taskPackage=Read-ShcnSeedPackage $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Phase1.Package.ps1')
+. (Join-Path $PSScriptRoot 'Phase2.Package.ps1')
 if($Action -eq 'check-package'){
  [void](New-ShcnDevSettings $taskPackage)
  Write-Output "Package $($taskPackage.Manifest.packageId) $($taskPackage.Manifest.version): checksums/policy verified; no database connection."
@@ -31,7 +32,11 @@ function Open-TaskDb([string]$name){
  $c.Open()
  $meta=@(Rows $c "SELECT DB_NAME() dbname,CONVERT(nvarchar(128),SERVERPROPERTY('InstanceName')) instance_name,CASE WHEN SUSER_SNAME(owner_sid)=SUSER_SNAME() THEN 1 ELSE 0 END owned,compatibility_level,collation_name FROM sys.databases WHERE database_id=DB_ID()")
  if($meta.Count -ne 1 -or $meta[0].dbname -ne $name -or $meta[0].instance_name -ne 'DEV2022' -or $meta[0].owned -ne 1 -or $meta[0].compatibility_level -ne 160 -or $meta[0].collation_name -ne 'Vietnamese_100_CI_AS_SC'){$c.Dispose();throw 'Unexpected DEV database owner/instance/compat/collation'}
- if($name -eq 'ctsv_dev' -and [int](Scalar $c "SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version=@p0 AND script=N'V70__shcn_phase1_rbac_catalog.sql' AND success=1" @($taskPackage.Manifest.requiredCtsvMigration)) -ne 1){$c.Dispose();throw 'Apply CTSV V70 RBAC catalogue explicitly before Phase 1 seed/accounts/upgrade; no automatic migration'}
+ if($name -eq 'ctsv_dev'){
+  if([int](Scalar $c "SELECT COUNT(*) FROM sys.extended_properties WHERE class=0 AND name=N'ctsv_dev_owner' AND CONVERT(nvarchar(128),value)=N'ctsv-local-dev-v1'") -ne 1){$c.Dispose();throw 'Owned DEV marker required'}
+  if([int](Scalar $c "SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='70' AND script=N'V70__shcn_phase1_rbac_catalog.sql' AND success=1") -ne 1){$c.Dispose();throw 'Apply CTSV V70 catalogue explicitly; no automatic migration'}
+  if($Action -ne 'phase2-plan' -and [int](Scalar $c "SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='81' AND script=N'V81__shcn_phase2_rbac_catalog.sql' AND success=1") -ne 1){$c.Dispose();throw 'Apply CTSV V81 explicitly before the Phase 2 DEV package; no automatic migration'}
+ }
  return $c
 }
 function Command($c,[string]$sql,[object[]]$values=@()){
@@ -302,6 +307,23 @@ function Smoke($c,$catalog,$accounts){
  $head=$null;$lecturer=$null;$admin=$null;Write-Output "SHCN DEV smoke passed: $($checks.Count) checks; no tokens/passwords in evidence."
 }
 
+if($Action -in @('phase2-plan','phase2-accounts')){
+ $phase2Db=$null;$phase2Locked=$false
+ try{
+  $phase2Db=Open-TaskDb 'ctsv_dev'
+  [void](Assert-ShcnUpgradeRecord $taskPackage (Ledger $phase2Db 'shcn_dev_seed_package_v1'))
+  $base=Ledger $phase2Db 'shcn_dev_catalog_v1'
+  if($Action -eq 'phase2-plan'){@(Get-ShcnPhase2Plan $phase2Db $base)|ConvertTo-Json -Depth 5;return}
+  Exec $phase2Db "DECLARE @lock int;EXEC @lock=sys.sp_getapplock @Resource=N'shcn.dev.provision.v2',@LockMode='Exclusive',@LockOwner='Session',@LockTimeout=5000;IF @lock<0 THROW 52012,'SHCN DEV provisioning already running',1"
+  $phase2Locked=$true
+  $result=Ensure-ShcnPhase2Accounts $phase2Db $base
+  Save-Evidence 'DEV_PHASE2_ACCOUNTS.json' $result
+  Write-Output 'Three owned Phase 2 identities ready. Common dev.sinhvien and all previous ledgers/accounts preserved; no SIS writes or migration.'
+ }finally{
+  try{if($phase2Locked){Exec $phase2Db "EXEC sys.sp_releaseapplock @Resource=N'shcn.dev.provision.v2',@LockOwner='Session'"}}finally{if($phase2Db){$phase2Db.Dispose()}}
+ }
+ return
+}
 if($Action -eq 'start'){
  $guardSis=$null;$guardCtsv=$null
  try{$guardSis=Open-TaskDb 'sis_dev';$guardCtsv=Open-TaskDb 'ctsv_dev';if($UpgradeBootstrap){[void](Assert-ShcnUpgradeRecord $taskPackage (Ledger $guardSis 'shcn_dev_seed_package_v1'));[void](Assert-ShcnUpgradeRecord $taskPackage (Ledger $guardCtsv 'shcn_dev_seed_package_v1'));Save-Settings}else{Assert-PackageVersion $guardSis;Assert-PackageVersion $guardCtsv}}finally{if($guardCtsv){$guardCtsv.Dispose()};if($guardSis){$guardSis.Dispose()}}
@@ -326,7 +348,7 @@ try{
   Ensure-AuthBusinessRoles $ctsvDb $sis $catalog $accounts
   [void](Ensure-ShcnPhase1Catalog $ctsvDb $sisDb $sis $catalog)
   Upgrade-PackageVersion $sisDb;Upgrade-PackageVersion $ctsvDb;Save-Settings
-  Write-Output 'Seed upgraded explicitly to 1.4.0; Phase 1 synthetic catalogue ready, existing scopes/passwords/drafts preserved. Run accounts separately for the three global roles.';return
+  Write-Output "Seed upgraded explicitly to $($taskPackage.Manifest.version); existing scopes/passwords/drafts preserved. Run accounts separately for participant identities.";return
  }
  if($Action -eq 'repair-access'){
   $sisRecord=Ledger $sisDb 'shcn_dev_seed_package_v1';$ctsvRecord=Ledger $ctsvDb 'shcn_dev_seed_package_v1'
@@ -350,7 +372,9 @@ try{
    $accounts=Accounts $ctsvDb $sis $catalog;Ensure-AuthBusinessRoles $ctsvDb $sis $catalog $accounts
    $globalAccounts=Ensure-ShcnPhase1Accounts $ctsvDb $sisPhase1 $catalog $phase1
    $allAccounts=[ordered]@{};foreach($name in $accounts.Keys){$allAccounts[$name]=$accounts[$name]};foreach($name in $globalAccounts.Keys){$allAccounts[$name]=$globalAccounts[$name]}
-   Save-Evidence 'DEV_ACCOUNTS.json' $allAccounts;Write-Output 'Five owned SHCN DEV roles/scopes ready; global scopes use don_vi_id=NULL. Repeats never restore revoked permissions.'
+   $phase2Accounts=Ensure-ShcnPhase2Accounts $ctsvDb $catalog
+   foreach($name in $phase2Accounts.Keys){$allAccounts[$name]=$phase2Accounts[$name]}
+   Save-Evidence 'DEV_ACCOUNTS.json' $allAccounts;Write-Output 'Eight owned SHCN DEV identities/scopes ready; repeated provisioning never restores revoked permissions.'
   }
   elseif($Action -eq 'repair-access'){$accounts=Ledger $ctsvDb 'shcn_dev_identities_v1';Repair-AuthBusinessRoles $ctsvDb $sis $catalog $accounts;Reconcile-RepairPackageRecord $sisDb;Reconcile-RepairPackageRecord $ctsvDb;Save-Evidence 'DEV_ACCESS_REPAIR.json' $accounts;Write-Output 'Explicit local DEV SHCN role/scope repair completed; package metadata reconciled; no migration or seed.'}
   elseif($Action -eq 'smoke'){$accounts=Ledger $ctsvDb 'shcn_dev_identities_v1';if(-not $accounts){throw 'Run accounts first'};Smoke $ctsvDb $catalog $accounts}

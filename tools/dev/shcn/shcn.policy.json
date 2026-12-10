@@ -8,5 +8,7 @@
   "ctsv.shcn.phan-cong-khoa.employment-end-inclusive": true,
   "ctsv.shcn.signing.enabled": false,
   "ctsv.shcn.signing.mode": "TEST",
-  "ctsv.shcn.signing.test-signer-email": "staff.c@dut.udn.vn"
+  "ctsv.shcn.signing.test-signer-email": "staff.c@dut.udn.vn",
+  "ctsv.shcn.signing.test-first-signer-email": "officer.e@dut.udn.vn",
+  "ctsv.shcn.signing.test-second-signer-email": "staff.c@dut.udn.vn"
 }

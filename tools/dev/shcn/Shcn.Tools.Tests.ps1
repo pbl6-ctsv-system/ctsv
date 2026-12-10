@@ -2,12 +2,13 @@
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'Seed.Package.ps1')
 . (Join-Path $PSScriptRoot 'Phase1.Package.ps1')
+. (Join-Path $PSScriptRoot 'Phase2.Package.ps1')
 $taskPassed=0
 function Check([bool]$Condition,[string]$Message){if(-not $Condition){throw $Message};$script:taskPassed++}
 function Must-Reject([scriptblock]$Action,[string]$Message){$rejected=$false;try{[void](&$Action)}catch{$rejected=$true};Check $rejected $Message}
 $package=Read-ShcnSeedPackage $PSScriptRoot
-Check ($package.Manifest.version -ceq '1.4.0') 'Expected Phase 1 seed version'
-Check ($package.Manifest.requiredCtsvMigration -ceq '71') 'Owner reserved V71 for SHCN-TK-01'
+Check ($package.Manifest.version -ceq '1.5.0') 'Expected Phase 2 seed package version'
+Check ($package.Manifest.requiredCtsvMigration -ceq '81') 'Phase 2 requires V81 catalog'
 $policy=New-ShcnDevSettings $package
 Check ($policy['ctsv.shcn.phan-cong-khoa.staff-code-column'] -ceq 'MA_CB') 'Pinned MaHS mapping'
 Check (-not $policy.ContainsKey('ctsv.shcn.phan-cong-khoa.prepare-role-codes')) 'Configuration cannot grant prepare'
@@ -18,6 +19,24 @@ Check (@($specs.Name|Select-Object -Unique).Count -eq 5) 'Account names must be 
 Check (@($specs|Where-Object Scope -ceq 'GLOBAL').Count -eq 3) 'Three school-wide roles must have global scopes'
 Check (($specs|Where-Object Name -ceq 'dev.phophong').Role -ceq 'shcn_pho_phong') 'Deputy role must not use a V60 canonical role'
 Check (($specs|Where-Object Name -ceq 'dev.bgh').Role -ceq 'shcn_pho_hieu_truong') 'BGH role must not use a V60 canonical role'
+$phase2=@(Get-ShcnPhase2AccountSpecs)
+Check (($specs.Count+$phase2.Count) -eq 8) 'Eight SHCN identities supported across both phases'
+Check (@(($specs.Name+$phase2.Name)|Select-Object -Unique).Count -eq 8) 'No account name collision'
+Check (@($phase2|Where-Object Name -ceq 'dev.sinhvien').Count -eq 0) 'Preserve shared DEV student; owner chose SHCN alias'
+Check (($phase2|Where-Object Name -ceq 'dev.shcn.sinhvien').Role -eq $null) 'Student recognition needs no business role'
+Check (($phase2|Where-Object Name -ceq 'dev.loptruong').Role -ceq 'shcn_lop_truong') 'Namespace class-president role'
+Check (($phase2|Where-Object Name -ceq 'dev.thukykhoa').Scope -ceq 'FACULTY') 'Secretary scope is faculty-bound'
+Check ($policy['ctsv.shcn.signing.test-first-signer-email'] -ceq 'officer.e@dut.udn.vn') 'Official first test certificate email'
+Check ($policy['ctsv.shcn.signing.test-second-signer-email'] -ceq 'staff.c@dut.udn.vn') 'Official second test certificate email'
+$spec=$phase2|Where-Object Name -ceq 'dev.loptruong'
+$profile=@{Id=11L;Source=1L;SourceId='owned-student';ScopeId=$null}
+$phase2Record=@{Name=$spec.Name;Role=$spec.Role;Profile=$spec.Profile;ProfileId=11L;Source=1L;SourceId='owned-student';ScopeId=$null}
+Assert-ShcnPhase2AccountRecord $spec $phase2Record $profile
+Check $true 'Matching Phase 2 durable intent accepted'
+foreach($changed in @('Name','Role','Profile','SourceId','ScopeId')){
+ $badRecord=$phase2Record.Clone();$badRecord[$changed]='changed'
+ Must-Reject {Assert-ShcnPhase2AccountRecord $spec $badRecord $profile} "Changed Phase 2 $changed cannot be adopted"
+}
 $globalSpec=@($specs|Where-Object Name -ceq 'dev.bgh')[0]
 $intent=@{Name=$globalSpec.Name;Role=$globalSpec.Role;Staff=$globalSpec.Staff;Scope='GLOBAL';SourceId=10L;AuthAttempts=@{}}
 Assert-ShcnPhase1AccountRecord $globalSpec $intent 10L
@@ -55,12 +74,12 @@ Must-Reject {Assert-ShcnSeedRecord $package $legacy} 'Normal seed/start cannot s
 $wrongLegacy=$legacy.Clone();$wrongLegacy.ManifestSHA256='wrong'
 Must-Reject {Assert-ShcnUpgradeRecord $package $wrongLegacy} 'Unknown legacy checksum cannot upgrade'
 Check (Assert-ShcnUpgradeRecord $package $record) 'Already upgraded database supports resume/no-op'
-foreach($name in @('dev-shcn.ps1','Seed.Package.ps1','Phase1.Package.ps1','Import-ShcnLopHocPhan.ps1','Import-ShcnLopHocPhan.Tests.ps1','Shcn.Tools.Tests.ps1')){
+foreach($name in @('dev-shcn.ps1','Seed.Package.ps1','Phase1.Package.ps1','Phase2.Package.ps1','Import-ShcnLopHocPhan.ps1','Import-ShcnLopHocPhan.Tests.ps1','Shcn.Tools.Tests.ps1')){
  $errors=$null;[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $name),[ref]$null,[ref]$errors)|Out-Null
  Check ($errors.Count -eq 0) "PowerShell syntax: $name"
 }
 $scriptText=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'dev-shcn.ps1') -Raw
-foreach($name in @('dev-shcn.ps1','Phase1.Package.ps1')){
+foreach($name in @('dev-shcn.ps1','Phase1.Package.ps1','Phase2.Package.ps1')){
  $seedText=Get-Content -LiteralPath (Join-Path $PSScriptRoot $name) -Raw
  Check (-not $seedText.Contains('la_giang_vien')) "SHCN seed must not depend on the retired lecturer flag: $name"
 }
