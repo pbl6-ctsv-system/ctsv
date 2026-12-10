@@ -19,11 +19,6 @@ public class DotSinhHoat {
     @Column(name="ma_nguoi_phat_hanh",length=128) private String maNguoiPhatHanh;
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
     @Column(name="ngay_phat_hanh",columnDefinition="datetimeoffset(7)") private OffsetDateTime ngayPhatHanh;
-    @Column(name="ma_nguoi_huy",length=128) private String maNguoiHuy;
-    @TimeZoneStorage(TimeZoneStorageType.NATIVE)
-    @Column(name="ngay_huy",columnDefinition="datetimeoffset(7)") private OffsetDateTime ngayHuy;
-    @Nationalized
-    @Column(name="ly_do_huy",columnDefinition="nvarchar(max)") private String lyDoHuy;
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
     @Column(name="ngay_tao",nullable=false,columnDefinition="datetimeoffset(7)") private OffsetDateTime ngayTao;
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
@@ -47,9 +42,6 @@ public class DotSinhHoat {
     public Long getMaThongBaoPhatHanh(){return maThongBaoPhatHanh;}
     public String getMaNguoiPhatHanh(){return maNguoiPhatHanh;}
     public OffsetDateTime getNgayPhatHanh(){return ngayPhatHanh;}
-    public String getMaNguoiHuy(){return maNguoiHuy;}
-    public OffsetDateTime getNgayHuy(){return ngayHuy;}
-    public String getLyDoHuy(){return lyDoHuy;}
     public OffsetDateTime getNgayTao(){return ngayTao;}
     public OffsetDateTime getNgayCapNhat(){return ngayCapNhat;}
     public byte[] getPhienBanGhi(){return phienBanGhi==null?null:phienBanGhi.clone();}

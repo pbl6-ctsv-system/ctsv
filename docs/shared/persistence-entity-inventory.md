@@ -393,3 +393,20 @@ Ba entity PolicyCatalogEntities.Root/Version/Revision ánh xạ lần lượt mg
 - V65 additive; không thay schema Auth/Foundation/Học bổng. MGHP đọc học phí qua public `foundation/api/PaidTuitionSource`, không dùng repository/entity Học bổng. Projection read-only Foundation giữ transaction caller, không gọi sync/SIS.
 - Truy lĩnh chỉ ghi đề nghị/xác nhận và danh sách Excel; không sửa kết quả công bố/quyền hưởng hoặc ghi nhận chi trả. Snapshot xuất cũ và replay không phụ thuộc metadata nguồn hiện hành; lệnh mới kiểm nguồn/ETag/quyền hiện hành.
 - Không sửa các mốc đếm Entity/migration trong evidence lịch sử bên trên thành số runtime mới. Plan/contract: `nghiepvu/09-trien-khai/mghp-backpay-implementation-plan.md`, `nghiepvu/01-thiet-ke/ctsv/api-contracts/mghp-backpay-api.md`.
+
+## SHCN-P2-01 — bảng Pha 2, V80 (10/12/2026)
+
+`V80__shcn_phase2_tables_and_triggers.sql` bổ sung đúng bốn bảng SHCN, không seed/RBAC và không DDL `dbo.*`. Migration giữ V1–V79 bất biến; dừng nếu còn lịch sử hủy cần đối chiếu, không tự xóa dữ liệu.
+
+| Entity (package `pbl6.ctsv.shcn`) | Bảng `shcn` / số cột | FK scalar ghi → association LAZY chỉ đọc |
+|---|---|---|
+| `thongbaodot.entity.ThongBaoDot` | `shcn_thong_bao_dot` / 13 | `ma_dot` → `dot` |
+| `bienbanlop.entity.BienBanLop` | `shcn_bien_ban_lop` / 17 | `ma_dot` → `dot`; `ma_lich_hop` → `lichHop`; `ma_mau` → `mau` |
+| `baocaokhoa.entity.BaoCaoKhoa` | `shcn_bao_cao_khoa` / 13 | `ma_dot` → `dot` |
+| `kiennghi.entity.KienNghi` | `shcn_kien_nghi` / 15 | `ma_dot` → `dot`; `ma_bien_ban` → `bienBan`; `ma_kien_nghi_tong_hop` → `kienNghiTongHop` |
+
+Tám FK đơn, `NO ACTION`, không cascade hoặc association sang `dbo.*`. `rowversion` là `byte[]` BINARY chỉ đọc và getter defensive copy; `nvarchar` dùng `@Nationalized`, `datetimeoffset(7)` dùng native timezone. Không `@Version` hoặc thay đổi persistence unit.
+
+`MauBienBan` thêm `cau_hinh_hanh_chinh nvarchar(max) NULL`, CHECK JSON; trigger cho cập nhật hành chính ở `DA_DUYET_KY` và khóa mẫu ở `DA_DUYET_KY`/`DA_PHAT_HANH`. `DotSinhHoat` bỏ `maNguoiHuy`, `ngayHuy`, `lyDoHuy`; trạng thái `DA_PHAT_HANH` khóa toàn dòng. Repository xóa thông báo `NHAP` trước xóa đợt, chặn thông báo ngoài nháp và chặn tạo nháp cùng kỳ đang chờ Phó phòng.
+
+`ShcnPhase2EntityTest` kiểm metadata ngoại tuyến toàn CTSV và defensive copy; `ShcnPhase2TablesIT` kiểm SQL/trigger/repository, boot Hibernate `validate` toàn CTSV. Chế độ DB test riêng hỗ trợ fresh V1→V80 và upgrade V79→V80; chế độ DEV được owner cho phép chỉ kiểm DB đã migrate, fixture SHCN riêng luôn rollback, không migrate/reset/clean từ test. Bằng chứng và giới hạn: [bàn giao P2-01](../shcn/p2-01-20261210.md).

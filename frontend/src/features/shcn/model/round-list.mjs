@@ -1,4 +1,4 @@
-export function isRoundCreationBlocked(semester,items=[]){return semester?.coDotDangMo===true||items.some(row=>['NHAP','BI_TRA_LAI'].includes(row.trangThai)&&(!semester||row.maHocKy===semester.ma));}
+export function isRoundCreationBlocked(semester,items=[]){return semester?.coDotDangMo===true||items.some(row=>['NHAP','BI_TRA_LAI','CHO_PHO_PHONG_DUYET_KY'].includes(row.trangThai)&&(!semester||row.maHocKy===semester.ma));}
 export function unavailableRoundSemester(semester){return semester.coDotDangMo?'Học kỳ đã có đợt đang mở':null;}
 // Undefined selects the first item in the existing server id:desc order; null keeps All.
 export async function readRoundSemester(load,code,signal){

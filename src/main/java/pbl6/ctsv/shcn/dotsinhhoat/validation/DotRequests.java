@@ -15,7 +15,7 @@ import static pbl6.ctsv.shcn.dotsinhhoat.exception.DotFailure.invalid;
 
 public final class DotRequests {
     private static final Set<String> CONFIG=Set.of("maHocKy","tenDot","tietUuTienDau","tietUuTienCuoi","doiTuongApDung","mauBienBan");
-    public static final Set<String> STATES=Set.of("NHAP","CHO_PHO_PHONG_DUYET_KY","BI_TRA_LAI","DA_DUYET_KY","DA_PHAT_HANH","DA_HUY");
+    public static final Set<String> STATES=Set.of("NHAP","CHO_PHO_PHONG_DUYET_KY","BI_TRA_LAI","DA_DUYET_KY","DA_PHAT_HANH");
     private final ObjectMapper json;
     public DotRequests(ObjectMapper json){this.json=json.copy().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);}
     public JsonNode body(HttpServletRequest r){

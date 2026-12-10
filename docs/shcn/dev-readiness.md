@@ -1,5 +1,9 @@
 # SHCN Pha 1 — bàn giao backend và frontend
 
+## SHCN-P2-01 — nền tảng DB Pha 2, 10/12/2026
+
+Đã bổ sung V80, bốn Entity/bảng Pha 2, JSON hành chính và trigger khóa mẫu/đợt, bỏ hủy đợt, sửa xóa nháp và chặn kỳ đang chờ Phó phòng; đồng bộ cờ học kỳ/bộ lọc và OpenAPI 2.1.0. **307 ca unit/MockMvc/contract/metadata + 39 SQL IT trên SQL Server thật + 28 Node/SSR PASS, 0 fail/error/skip; build frontend PASS**. Theo yêu cầu owner, đã backup/verify rồi nâng `DEV2022/ctsv_dev` V78→V79→V80 bằng launcher; Flyway validate và Hibernate validate toàn CTSV PASS. Mười bảng SHCN cũ giữ nguyên hash/count; bốn bảng mới rỗng sau rollback fixture. Chưa kiểm fresh V1→V80 trên DB rỗng và review độc lập; không coi full DoD đã nghiệm thu. [Bàn giao, lệnh và bằng chứng](p2-01-20261210.md).
+
 ## Cập nhật UI quản lý đợt — 10/12/2026
 
 Đã áp dụng `UPDATE_UI_QUAN_LY_DOT_SHCN.md`: học kỳ mới nhất mặc định/khóa tạo khi có đợt mở, filter cùng hàng, Xóa nháp tại danh sách có CAS/đối chiếu/refresh cờ; bỏ context và preview lớp phẳng trong chi tiết; thu gọn tab lịch và đủ tám cột tại 1280px. **69 Node/TSX SSR + 8 ca Chrome synthetic + 3 nhóm Chrome DEV REAL chỉ đọc PASS; build PASS**. Không API/backend/DB/seed/quyền/migration/deploy; 0 request ghi SHCN trong real smoke. [Chi tiết, phạm vi thật–mô phỏng và bằng chứng](round-ui-update-20261210.md).

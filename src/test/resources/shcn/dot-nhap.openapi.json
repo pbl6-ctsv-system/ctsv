@@ -2,10 +2,10 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SHCN rounds, audiences and minutes templates",
-    "version": "2.0.0"
+    "version": "2.1.0"
   },
   "x-design-status": "APPROVED_IMPLEMENTATION_PENDING_SQL_DEV",
-  "x-task-id": "SHCN-CV-03,SHCN-CV-04",
+  "x-task-id": "SHCN-CV-03,SHCN-CV-04,SHCN-P2-01",
   "security": [
     {
       "ctsvBearer": []
@@ -86,8 +86,7 @@
                 "CHO_PHO_PHONG_DUYET_KY",
                 "BI_TRA_LAI",
                 "DA_DUYET_KY",
-                "DA_PHAT_HANH",
-                "DA_HUY"
+                "DA_PHAT_HANH"
               ]
             }
           }
@@ -2646,8 +2645,7 @@
               "CHO_PHO_PHONG_DUYET_KY",
               "BI_TRA_LAI",
               "DA_DUYET_KY",
-              "DA_PHAT_HANH",
-              "DA_HUY"
+              "DA_PHAT_HANH"
             ]
           },
           "soDoiTuong": {
