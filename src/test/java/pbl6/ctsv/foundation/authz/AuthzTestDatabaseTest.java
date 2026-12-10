@@ -1,33 +1,10 @@
 package pbl6.ctsv.foundation.authz;
 
 import org.junit.jupiter.api.Test;
+
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AuthzTestDatabaseTest {
-
-    @Test
-    void upgradeRejectsAnyMilestoneOutsideAuthorizedRangeBeforeConnecting() {
-        String[] invalidVersions = {"26", "58", Integer.toString(AuthzTestDatabase.LATEST_VERSION + 1), "latest"};
-        for (String version : invalidVersions) {
-            assertThatThrownBy(() -> AuthzTestDatabase.migrateUpgrade(version))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining(AuthzTestDatabase.MIN_UPGRADE_VERSION + " through " + AuthzTestDatabase.LATEST_VERSION);
-        }
-    }
-
-    @Test
-    void everyAuthorizedMilestoneRequiresOptInBeforeConnecting() {
-        withOptIn("false", () -> {
-            for (int version = AuthzTestDatabase.MIN_UPGRADE_VERSION;
-                 version <= AuthzTestDatabase.LATEST_VERSION;
-                 version++) {
-                String milestone = Integer.toString(version);
-                assertThatThrownBy(() -> AuthzTestDatabase.migrateUpgrade(milestone))
-                        .isInstanceOf(IllegalStateException.class)
-                        .hasMessageContaining("opt-in");
-            }
-        });
-    }
 
     @Test
     void optInIsRequiredBeforeOpeningConnection() {
@@ -37,9 +14,10 @@ class AuthzTestDatabaseTest {
     }
 
     @Test
-    void devAndHistoricalTargetsAreRejectedEvenWithOptIn() {
+    void devAndNonAllowlistedTargetsAreRejectedEvenWithOptIn() {
         withOptIn("true", () -> {
-            for (String disallowedTarget : new String[]{"ctsv_dev", "ctsv_drl_fresh_test", "master", "CTSV_AUTHZ_FRESH_TEST"}) {
+            for (String disallowedTarget : new String[]{
+                    "ctsv_dev", "ctsv_authz_upgrade_test", "ctsv_drl_fresh_test", "master", "CTSV_AUTHZ_FRESH_TEST"}) {
                 assertThatThrownBy(() -> AuthzTestDatabase.source(disallowedTarget))
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContaining("allowlisted");
