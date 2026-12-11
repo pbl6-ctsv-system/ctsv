@@ -15,14 +15,19 @@ export interface OffsetPageInfo {
 export function DataTable({
   ariaLabel,
   responsiveCards = true,
+  busy = false,
   children,
 }: {
   ariaLabel?: string;
   responsiveCards?: boolean;
+  busy?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className={styles.tableWrap}>
+    <div
+      className={`${styles.tableWrap}${busy ? ` ${styles.tableWrapBusy}` : ''}`}
+      aria-busy={busy || undefined}
+    >
       <table
         aria-label={ariaLabel}
         className={`${styles.table}${responsiveCards ? ` ${styles.tableResponsive}` : ''}`}

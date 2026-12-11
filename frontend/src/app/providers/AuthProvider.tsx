@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { ApiError, createAuthClient } from '../../shared/auth/auth-client.mjs';
 import { errorMessage } from '../../shared/api/error-message';
 import { useApiTask } from '../../shared/hooks/useApiTask';
-import { readCurrentAccount } from '../../features/auth';
+import { readCurrentAccount } from '../../features/auth/api/auth-api';
 import type { AuthClient } from '../../shared/types/api';
 import type { AuthSelfFunction, AuthSelfProfile } from '../../shared/authz/authzTypes';
 

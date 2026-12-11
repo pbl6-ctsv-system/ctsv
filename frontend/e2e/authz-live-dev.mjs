@@ -220,11 +220,19 @@ try {
     return res;
   };
 
+  const tab1Panel = adminEnv.page.getByRole('tabpanel', { name: /Cấp quyền/ });
+  const tab2Panel = adminEnv.page.getByRole('tabpanel', { name: /Ma trận quyền/ });
+  const tab3Panel = adminEnv.page.getByRole('tabpanel', { name: /Tắt \/ Bật khẩn cấp/ });
+  const tab4Panel = adminEnv.page.getByRole('tabpanel', { name: /Nhật ký/ });
+
   const filterTab1ActiveGrants = async () => {
-    const activeBtn = adminEnv.page
+    const activeBtn = tab1Panel
       .getByRole('group', { name: 'Lọc nhanh theo trạng thái hiệu lực', exact: true })
       .getByRole('button', { name: 'Đang hiệu lực', exact: true });
     await waitVisible(activeBtn);
+    if ((await activeBtn.getAttribute('aria-pressed')) === 'true') {
+      return;
+    }
     const [activeGrantsRes] = await Promise.all([
       adminEnv.page.waitForResponse(
         (res) => {
@@ -401,55 +409,55 @@ try {
 
     // --- Tab 2: 2D Matrix edit & immediate revert ---
     await adminEnv.page.getByRole('tab', { name: /2\. Ma trận quyền/ }).click();
-    await waitVisible(adminEnv.page.getByText('drl.record.adjust'));
-    await adminEnv.page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
-    const adjustBox = adminEnv.page.getByRole('checkbox', { name: /drl\.record\.adjust.*cv_ctsv/ });
+    await waitVisible(tab2Panel.getByText('drl.record.adjust'));
+    await tab2Panel.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
+    const adjustBox = tab2Panel.getByRole('checkbox', { name: /drl\.record\.adjust.*cv_ctsv/ });
     assert.equal(await adjustBox.isChecked(), true);
     await adjustBox.uncheck();
     templateChanged = true;
-    await adminEnv.page.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }).click();
+    await tab2Panel.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }).click();
     let saveModal = adminEnv.page.locator('dialog[open]').last();
     await saveModal.getByLabel(/Lý do thực hiện/).fill('Live DEV AUTHZ-G1: thu cap nhat mau quyen cv_ctsv DRL');
     await saveModal.getByRole('button', { name: /Xác nhận lưu \(1 cặp\)/ }).click();
-    await waitVisible(adminEnv.page.getByText(/Đã lưu cập nhật ma trận quyền/));
+    await waitVisible(tab2Panel.getByText(/Đã lưu cập nhật ma trận quyền/));
 
     // Revert template immediately
-    await waitVisible(adminEnv.page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }));
-    await adminEnv.page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
-    await adminEnv.page.getByRole('checkbox', { name: /drl\.record\.adjust.*cv_ctsv/ }).check();
-    await adminEnv.page.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }).click();
+    await waitVisible(tab2Panel.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }));
+    await tab2Panel.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
+    await tab2Panel.getByRole('checkbox', { name: /drl\.record\.adjust.*cv_ctsv/ }).check();
+    await tab2Panel.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }).click();
     saveModal = adminEnv.page.locator('dialog[open]').last();
     await saveModal.getByLabel(/Lý do thực hiện/).fill('Live DEV AUTHZ-G1: khoi phuc mau quyen cv_ctsv DRL');
     await saveModal.getByRole('button', { name: /Xác nhận lưu \(1 cặp\)/ }).click();
-    await waitVisible(adminEnv.page.getByText(/Đã lưu cập nhật ma trận quyền/));
+    await waitVisible(tab2Panel.getByText(/Đã lưu cập nhật ma trận quyền/));
     templateChanged = false;
 
     // --- Tab 3: Kill-switch protected locks + ctsv.sync.manage OFF -> ON ---
     await adminEnv.page.getByRole('tab', { name: /3\. Tắt \/ Bật khẩn cấp/ }).click();
-    await waitVisible(adminEnv.page.getByText('ctsv.sync.manage'));
-    assert.equal(await adminEnv.page.getByRole('switch', { name: /admin_ctsv/ }).isDisabled(), true);
-    assert.equal(await adminEnv.page.getByRole('switch', { name: /ctsv\.roles\.manage/ }).isDisabled(), true);
+    await waitVisible(tab3Panel.getByText('ctsv.sync.manage'));
+    assert.equal(await tab3Panel.getByRole('switch', { name: /admin_ctsv/ }).isDisabled(), true);
+    assert.equal(await tab3Panel.getByRole('switch', { name: /ctsv\.roles\.manage/ }).isDisabled(), true);
 
-    const syncSwitch = adminEnv.page.getByRole('switch', { name: /ctsv\.sync\.manage/ });
+    const syncSwitch = tab3Panel.getByRole('switch', { name: /ctsv\.sync\.manage/ });
     await syncSwitch.click();
     let ksConfirm = adminEnv.page.locator('dialog[open]').last();
     await ksConfirm.getByLabel(/Lý do thực hiện/).fill('Live DEV AUTHZ-G1: tat thu cong tac ctsv.sync.manage');
     syncSwitchedOff = true;
     await ksConfirm.getByRole('button', { name: 'Xác nhận tắt khẩn cấp', exact: true }).click();
-    await waitVisible(adminEnv.page.getByText(/Đã tắt khẩn cấp mã quyền ctsv\.sync\.manage/));
+    await waitVisible(tab3Panel.getByText(/Đã tắt khẩn cấp mã quyền ctsv\.sync\.manage/));
 
-    await waitVisible(adminEnv.page.locator('button[role="switch"][aria-checked="false"]', { hasText: 'Đang tắt' }));
+    await waitVisible(tab3Panel.locator('button[role="switch"][aria-checked="false"]', { hasText: 'Đang tắt' }));
     await syncSwitch.click();
     ksConfirm = adminEnv.page.locator('dialog[open]').last();
     await ksConfirm.getByLabel(/Lý do thực hiện/).fill('Live DEV AUTHZ-G1: bat lai cong tac ctsv.sync.manage');
     await ksConfirm.getByRole('button', { name: 'Xác nhận bật lại', exact: true }).click();
-    await waitVisible(adminEnv.page.getByText(/Đã bật lại mã quyền ctsv\.sync\.manage/));
+    await waitVisible(tab3Panel.getByText(/Đã bật lại mã quyền ctsv\.sync\.manage/));
     syncSwitchedOff = false;
 
     // --- Tab 4: Audit log shows atomic records + On-Demand Inspector diff ---
     await adminEnv.page.getByRole('tab', { name: /4\. Nhật ký/ }).click();
-    await waitVisible(adminEnv.page.locator('tbody tr').first());
-    await adminEnv.page.locator('tbody tr').first().click();
+    await waitVisible(tab4Panel.locator('tbody tr').first());
+    await tab4Panel.locator('tbody tr').first().click();
     const auditInspector = adminEnv.page.locator('aside[aria-label*="Chi tiết nhật ký phân quyền"]');
     await waitVisible(auditInspector);
     await adminEnv.page.keyboard.press('Escape');
@@ -468,7 +476,7 @@ try {
     await adminEnv.page.getByRole('tab', { name: /1\. Cấp quyền/ }).click();
     await filterTab1ActiveGrants();
     for (const roleLabel of ['Chuyên viên CTSV', 'Phó Trưởng phòng']) {
-      const targetRow = adminEnv.page
+      const targetRow = tab1Panel
         .locator('tbody tr', { hasText: roleLabel })
         .filter({ hasText: 'Đang hiệu lực' })
         .first();

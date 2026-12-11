@@ -10,6 +10,7 @@ import {
   kitStyles,
 } from '../../../shared/ui/kit';
 import { moduleShortLabel } from './authzAdminModel';
+import type { SharedAuthzCatalog } from './authzAdminTypes';
 import { MatrixSaveModal } from './MatrixSaveModal';
 import { MatrixTable } from './MatrixTable';
 import {
@@ -19,12 +20,31 @@ import {
 } from './useTemplateMatrix';
 import matrixStyles from './MatrixTable.module.css';
 
-export function TemplatesTab({ client }: { client: AuthClient }) {
+export function TemplatesTab({
+  client,
+  catalog,
+  isActive = true,
+  catalogMutationVersion = 0,
+  onAuditMutated,
+}: {
+  client: AuthClient;
+  catalog: SharedAuthzCatalog;
+  isActive?: boolean;
+  catalogMutationVersion?: number;
+  onAuditMutated?: () => void;
+}) {
   const searchId = useId();
+  const moduleFilterId = useId();
   const roleGroupId = useId();
   const permTypeId = useId();
 
-  const matrix = useTemplateMatrix(client);
+  const matrix = useTemplateMatrix(
+    client,
+    catalog,
+    isActive,
+    catalogMutationVersion,
+    onAuditMutated,
+  );
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -92,59 +112,12 @@ export function TemplatesTab({ client }: { client: AuthClient }) {
         />
       ) : (
         <>
-          <div
-            className={matrixStyles.moduleRail}
-            role="group"
-            aria-label="Chọn phân hệ hiển thị trong ma trận"
-          >
-            <button
-              type="button"
-              className={`${matrixStyles.modulePill}${
-                matrix.moduleFilter === 'ALL' ? ` ${matrixStyles.modulePillActive}` : ''
-              }`}
-              aria-pressed={matrix.moduleFilter === 'ALL'}
-              onClick={() => matrix.handleModuleFilterChange('ALL')}
-            >
-              <span>Tất cả phân hệ</span>
-              <span className={matrixStyles.modulePillCount}>{matrix.allModules.length}</span>
-            </button>
-
-            {matrix.allModules.map((mod) => {
-              const st = matrix.moduleStatus[mod] ?? 'idle';
-              const count = matrix.modulePermissions[mod]?.length ?? 0;
-              const dirty = matrix.dirtyByModule[mod] ?? 0;
-              const selected = matrix.moduleFilter === mod;
-              return (
-                <button
-                  key={mod}
-                  type="button"
-                  className={`${matrixStyles.modulePill}${
-                    selected ? ` ${matrixStyles.modulePillActive}` : ''
-                  }`}
-                  aria-pressed={selected}
-                  onClick={() => matrix.handleModuleFilterChange(mod)}
-                >
-                  <span>{moduleShortLabel(mod)}</span>
-                  {st === 'loaded' && (
-                    <span className={matrixStyles.modulePillCount}>{count}</span>
-                  )}
-                  {st === 'loading' && (
-                    <span className={matrixStyles.modulePillCount}>…</span>
-                  )}
-                  {dirty > 0 && (
-                    <span className={matrixStyles.modulePillDirty}>{dirty}</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
           <FilterBar
             end={
               matrix.moduleFilter === 'ALL' ? (
                 <button
                   type="button"
-                  className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
+                  className={matrixStyles.collapseToggleBtn}
                   onClick={matrix.handleToggleAllModules}
                 >
                   <Icon name={matrix.allExpanded ? 'chevron-down' : 'chevron'} size={14} />
@@ -161,6 +134,41 @@ export function TemplatesTab({ client }: { client: AuthClient }) {
               className={matrixStyles.searchBoxMatrix}
               onChange={matrix.handleSearchChange}
             />
+
+            <label htmlFor={moduleFilterId} className={kitStyles.srOnly}>
+              Lọc phân hệ
+            </label>
+            <select
+              id={moduleFilterId}
+              className={`${kitStyles.filterSelect}${
+                matrix.moduleFilter !== 'ALL' ? ` ${kitStyles.filterSelectActive}` : ''
+              }`}
+              value={matrix.moduleFilter}
+              onChange={(e) => matrix.handleModuleFilterChange(e.currentTarget.value)}
+            >
+              <option value="ALL">Tất cả phân hệ ({matrix.allModules.length})</option>
+              {matrix.allModules.map((mod) => {
+                const st = matrix.moduleStatus[mod] ?? 'idle';
+                const count = matrix.modulePermissions[mod]?.length ?? 0;
+                const dirty = matrix.dirtyByModule[mod] ?? 0;
+                const metaParts: string[] = [];
+                if (st === 'loaded') {
+                  metaParts.push(`${count}`);
+                } else if (st === 'loading') {
+                  metaParts.push('…');
+                }
+                if (dirty > 0) {
+                  metaParts.push(`${dirty} sửa`);
+                }
+                const suffix = metaParts.length > 0 ? ` (${metaParts.join(' · ')})` : '';
+                return (
+                  <option key={mod} value={mod}>
+                    {moduleShortLabel(mod)}
+                    {suffix}
+                  </option>
+                );
+              })}
+            </select>
 
             <label htmlFor={roleGroupId} className={kitStyles.srOnly}>
               Lọc nhóm vai trò
@@ -259,7 +267,7 @@ export function TemplatesTab({ client }: { client: AuthClient }) {
                   <span className={matrixStyles.matrixFooterHint}>
                     {matrix.hasEditing
                       ? `Đang chỉnh sửa cột: ${matrix.editingRoleList.map((r) => r.name).join(', ')} · Bấm vào ô quyền hoặc tỷ lệ nhóm để bật/tắt.`
-                      : 'Chế độ xem · Bấm nút bút ở đầu cột vai trò để bật chỉnh sửa.'}
+                      : 'Chế độ xem · Chọn biểu tượng bút ở cột vai trò để bật chỉnh sửa.'}
                   </span>
                 ) : (
                   <>
@@ -286,34 +294,38 @@ export function TemplatesTab({ client }: { client: AuthClient }) {
                 )}
               </div>
 
-              <div className={matrixStyles.matrixFooterActions}>
-                {matrix.hasEditing && matrix.totalChanges === 0 && (
+              {(matrix.hasEditing || matrix.totalChanges > 0) && (
+                <div className={matrixStyles.matrixFooterActions}>
+                  {matrix.hasEditing && matrix.totalChanges === 0 && (
+                    <button
+                      type="button"
+                      className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
+                      onClick={matrix.clearEditing}
+                    >
+                      Đóng chỉnh sửa
+                    </button>
+                  )}
+                  {matrix.totalChanges > 0 && (
+                    <button
+                      type="button"
+                      className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
+                      onClick={matrix.revertDrafts}
+                    >
+                      Hoàn tác
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                    onClick={matrix.clearEditing}
+                    className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnCompact}`}
+                    disabled={matrix.totalChanges === 0}
+                    onClick={() => setConfirmOpen(true)}
                   >
-                    Đóng chỉnh sửa
+                    {matrix.totalChanges > 0
+                      ? `Lưu ma trận (${matrix.totalChanges})`
+                      : 'Lưu ma trận'}
                   </button>
-                )}
-                {matrix.totalChanges > 0 && (
-                  <button
-                    type="button"
-                    className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                    onClick={matrix.revertDrafts}
-                  >
-                    Hoàn tác
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
-                  disabled={matrix.totalChanges === 0}
-                  onClick={() => setConfirmOpen(true)}
-                >
-                  {matrix.totalChanges > 0 ? `Lưu ma trận (${matrix.totalChanges})` : 'Lưu ma trận'}
-                </button>
-              </div>
+                </div>
+              )}
             </footer>
           </section>
         </>

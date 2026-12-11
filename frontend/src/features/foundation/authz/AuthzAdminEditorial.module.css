@@ -44,6 +44,10 @@
   min-width: 0;
 }
 
+.tabPanel[hidden] {
+  display: none;
+}
+
 /* Filter controls */
 .searchBoxGrants {
   width: 248px;

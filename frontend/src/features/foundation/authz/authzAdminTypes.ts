@@ -206,3 +206,17 @@ export interface UpdateIdentityPayload {
   profiles?: ProfileAttachmentPayload[];
   reason: string;
 }
+
+export interface SharedAuthzCatalog {
+  readonly roles: RoleSummaryResponse[];
+  readonly rolesLoading: boolean;
+  readonly rolesError: unknown;
+  readonly permissions: PermissionSummaryResponse[];
+  readonly permsLoading: boolean;
+  readonly permsError: unknown;
+  readonly refreshRoles: () => void;
+  readonly refreshPermissions: () => void;
+  readonly refreshAll: () => void;
+  readonly patchRole: (updated: RoleSummaryResponse) => void;
+  readonly patchPermission: (updated: PermissionSummaryResponse) => void;
+}

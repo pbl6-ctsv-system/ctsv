@@ -422,12 +422,13 @@ try {
       assert.equal(await tab3.getAttribute('aria-selected'), 'true', '2nd ArrowRight must retain focus and advance to Tab 3');
       await page.keyboard.press('ArrowLeft');
       assert.equal(await tab2.getAttribute('aria-selected'), 'true');
-      await waitVisible(page.getByText('ctsv.roles.manage'));
-      await waitVisible(page.getByText('drl.record.adjust'));
+      const tab2Panel = page.getByRole('tabpanel', { name: /Ma trận quyền/ });
+      await waitVisible(tab2Panel.getByText('ctsv.roles.manage'));
+      await waitVisible(tab2Panel.getByText('drl.record.adjust'));
 
       // Real V66 scope invariant: ZERO empty MGHP/HOC_BONG/SHCN groups rendered or fetched!
       for (const emptyMod of ['Miễn giảm học phí', 'Học bổng', 'Sinh hoạt chủ nhiệm']) {
-        assert.equal(await page.getByText(emptyMod).count(), 0, `Tab 2 must NOT render empty out-of-scope module "${emptyMod}"`);
+        assert.equal(await tab2Panel.getByText(emptyMod).count(), 0, `Tab 2 must NOT render empty out-of-scope module "${emptyMod}"`);
       }
       const emptyModGets = recordedRequests.filter(
         (r) =>
@@ -437,21 +438,21 @@ try {
       assert.equal(emptyModGets.length, 0, 'Tab 2 must NOT fetch empty out-of-scope modules');
 
       // Verify 2-level group headers + inline lock icon on admin_ctsv + locked aria-label + ZERO defaultDenied
-      await waitVisible(page.getByRole('columnheader', { name: /Cấp trực tiếp/ }));
-      await waitVisible(page.getByRole('columnheader', { name: /Theo phân công/ }));
-      const adminHeader = page.getByRole('columnheader', { name: /Quản trị CTSV/ });
+      await waitVisible(tab2Panel.getByRole('columnheader', { name: /Cấp trực tiếp/ }));
+      await waitVisible(tab2Panel.getByRole('columnheader', { name: /Theo phân công/ }));
+      const adminHeader = tab2Panel.getByRole('columnheader', { name: /Quản trị CTSV/ });
       await waitVisible(adminHeader.getByLabel('Có quyền lõi bảo vệ', { exact: true }));
-      assert.equal(await page.getByText('Chặn mặc định').count(), 0, 'Must NOT render dropped defaultDenied tag');
-      await waitVisible(page.getByText('Đang tắt khẩn cấp'));
-      const lockedAdminPerm = page.getByRole('checkbox', {
+      assert.equal(await tab2Panel.getByText('Chặn mặc định').count(), 0, 'Must NOT render dropped defaultDenied tag');
+      await waitVisible(tab2Panel.getByText('Đang tắt khẩn cấp'));
+      const lockedAdminPerm = tab2Panel.getByRole('checkbox', {
         name: /ctsv\.roles\.manage.*admin_ctsv.*Quyền bảo vệ bắt buộc/,
       });
       assert.equal(await lockedAdminPerm.isDisabled(), true);
 
       // Verify accordion collapse remains responsive while searching (single-source-of-truth expandedModules!)
-      const searchBox = page.getByRole('searchbox', { name: 'Tìm tên quyền hoặc mã quyền' });
+      const searchBox = tab2Panel.getByRole('searchbox', { name: 'Tìm tên quyền hoặc mã quyền' });
       await searchBox.fill('drl.approval.read');
-      const drlGroupBtn = page.locator('table').getByRole('button', { name: /Điểm rèn luyện/ });
+      const drlGroupBtn = tab2Panel.locator('table').getByRole('button', { name: /Điểm rèn luyện/ });
       assert.equal(await drlGroupBtn.getAttribute('aria-expanded'), 'true');
       await drlGroupBtn.click();
       assert.equal(await drlGroupBtn.getAttribute('aria-expanded'), 'false', 'Accordion must collapse cleanly even during search');
@@ -460,30 +461,30 @@ try {
       assert.equal(await drlGroupBtn.getAttribute('aria-expanded'), 'true');
 
       // Enter edit mode for cv_ctsv -> check drl.approval.read -> screenshot -> 412 reload -> save cleanly
-      await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
-      await page.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).check();
-      await waitVisible(page.getByText(/1 thay đổi chưa lưu trên 1 cặp vai trò – phân hệ/));
+      await tab2Panel.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
+      await tab2Panel.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).check();
+      await waitVisible(tab2Panel.getByText(/1 thay đổi chưa lưu trên 1 cặp vai trò – phân hệ/));
 
       if (screenshotDir) {
         await page.screenshot({ path: `${screenshotDir}/authz07-tab2-desktop.png`, fullPage: false });
       }
 
-      await page.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }).click();
+      await tab2Panel.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }).click();
       const saveModal = page.locator('dialog[open]').last();
       await waitVisible(saveModal.getByText('Xác nhận lưu ma trận quyền vai trò'));
       await saveModal.getByLabel(/Lý do thực hiện/).fill('Bổ sung quyền xem gói hồ sơ duyệt cho chuyên viên ĐRL');
       await saveModal.getByRole('button', { name: /Xác nhận lưu \(1 cặp\)/ }).click();
       await waitVisible(saveModal.getByText(/Xung đột phiên bản dữ liệu \(412\)/));
       await saveModal.getByRole('button', { name: 'Tải lại bản mới nhất', exact: true }).click();
-      await waitVisible(page.getByText('drl.approval.read'));
+      await waitVisible(tab2Panel.getByText('drl.approval.read'));
 
-      await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
-      await page.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).check();
-      await page.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }).click();
+      await tab2Panel.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
+      await tab2Panel.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).check();
+      await tab2Panel.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }).click();
       const saveModal2 = page.locator('dialog[open]').last();
       await saveModal2.getByLabel(/Lý do thực hiện/).fill('Lưu mẫu quyền chuyên viên ĐRL sau đồng bộ ETag');
       await saveModal2.getByRole('button', { name: /Xác nhận lưu \(1 cặp\)/ }).click();
-      await waitVisible(page.getByText(/Đã lưu cập nhật ma trận quyền cho 1 cặp vai trò – phân hệ/));
+      await waitVisible(tab2Panel.getByText(/Đã lưu cập nhật ma trận quyền cho 1 cặp vai trò – phân hệ/));
     },
   );
 
@@ -750,9 +751,10 @@ try {
 
       // Tab 3 also auto-discovers EXT_DEMO tab with 0 FE edits
       await page.getByRole('tab', { name: /3\. Tắt \/ Bật khẩn cấp/ }).click();
-      const modTabs = page.getByRole('group', { name: 'Chọn phân hệ mã quyền' });
+      const tab3Panel = page.getByRole('tabpanel', { name: /Tắt \/ Bật khẩn cấp/ });
+      const modTabs = tab3Panel.getByRole('group', { name: 'Chọn phân hệ mã quyền' });
       await modTabs.getByRole('button', { name: /EXT_DEMO/ }).click();
-      await waitVisible(page.getByText('ext.decision.manage'));
+      await waitVisible(tab3Panel.getByText('ext.decision.manage'));
     },
   );
 

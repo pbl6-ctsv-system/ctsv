@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
+import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
 import {
@@ -14,7 +15,7 @@ import {
   kitStyles,
   type StatusTagTone,
 } from '../../../shared/ui/kit';
-import { getGrant, listGrants, listPermissions, listRoles } from './authzAdminApi';
+import { getGrant, listGrants } from './authzAdminApi';
 import { UserPicker } from './AuthzAdminComponents';
 import {
   GRANT_STATUS_LABELS,
@@ -29,8 +30,7 @@ import type {
   GrantSummaryResponse,
   IdentitySummaryResponse,
   OffsetPage,
-  PermissionSummaryResponse,
-  RoleSummaryResponse,
+  SharedAuthzCatalog,
 } from './authzAdminTypes';
 import { CreateGrantModal } from './CreateGrantModal';
 import { GrantDetailModal } from './GrantDetailModal';
@@ -45,28 +45,32 @@ function grantStatusTone(status: GrantStatus): StatusTagTone {
 
 export function GrantsTab({
   client,
+  catalog,
+  isActive = true,
   canManageAuth,
   initialActivateAccountId,
   onConsumeActivateAccountId,
   onNavigateAuthAccounts,
   onHeaderActionsChange,
   onInspectorChange,
+  onAuditMutated,
 }: {
   client: AuthClient;
+  catalog: SharedAuthzCatalog;
+  isActive?: boolean;
   canManageAuth: boolean;
   initialActivateAccountId?: string;
   onConsumeActivateAccountId?: () => void;
   onNavigateAuthAccounts?: () => void;
   onHeaderActionsChange?: (node: ReactNode) => void;
   onInspectorChange?: (node: ReactNode) => void;
+  onAuditMutated?: () => void;
 }) {
   const roleFilterId = useId();
   const moduleFilterId = useId();
   const keywordFilterId = useId();
 
-  const [roles, setRoles] = useState<RoleSummaryResponse[]>([]);
-  const [catalogPermissions, setCatalogPermissions] = useState<PermissionSummaryResponse[]>([]);
-  const [rolesError, setRolesError] = useState<unknown>(null);
+  const { roles, permissions: catalogPermissions, rolesError } = catalog;
 
   const [filterUser, setFilterUser] = useState<IdentitySummaryResponse | null>(null);
   const [showUserFilter, setShowUserFilter] = useState(false);
@@ -74,6 +78,7 @@ export function GrantsTab({
   const [moduleCode, setModuleCode] = useState('');
   const [status, setStatus] = useState('');
   const [keyword, setKeyword] = useState('');
+  const debouncedKeyword = useDebouncedValue(keyword, 250);
   const [size, setSize] = useState(20);
   const [pageNum, setPageNum] = useState(0);
 
@@ -118,27 +123,6 @@ export function GrantsTab({
 
   useEffect(() => {
     const controller = new AbortController();
-    setRolesError(null);
-    Promise.all([
-      listRoles(client, controller.signal),
-      listPermissions(client, {}, controller.signal),
-    ])
-      .then(([roleRes, permRes]) => {
-        if (!controller.signal.aborted) {
-          setRoles(roleRes);
-          setCatalogPermissions(permRes);
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setRolesError(err);
-        }
-      });
-    return () => controller.abort();
-  }, [client, reloadTick]);
-
-  useEffect(() => {
-    const controller = new AbortController();
     setLoading(true);
     setError(null);
     listGrants(
@@ -148,7 +132,7 @@ export function GrantsTab({
         roleCode: roleCode || undefined,
         moduleCode: moduleCode || undefined,
         status: status || undefined,
-        keyword: keyword.trim() || undefined,
+        keyword: debouncedKeyword.trim() || undefined,
         page: pageNum,
         size,
       },
@@ -179,7 +163,7 @@ export function GrantsTab({
         }
       });
     return () => controller.abort();
-  }, [client, filterUser, roleCode, moduleCode, status, keyword, pageNum, size, reloadTick]);
+  }, [client, filterUser, roleCode, moduleCode, status, debouncedKeyword, pageNum, size, reloadTick]);
 
   // Lazy-load full grant detail strictly when a row is selected; reset stale detail immediately
   useEffect(() => {
@@ -237,6 +221,11 @@ export function GrantsTab({
     setInspectorTick((t) => t + 1);
   }, []);
 
+  const handleGrantMutated = useCallback(() => {
+    reload();
+    onAuditMutated?.();
+  }, [reload, onAuditMutated]);
+
   const closeInspector = useCallback(() => {
     setInspectedGrant(null);
   }, []);
@@ -273,11 +262,14 @@ export function GrantsTab({
         grantId: created.grantId,
       });
     }
-    reload();
+    handleGrantMutated();
   }
 
-  // Publish Tab 1 header actions to shared AuthzAdminPage shell
+  // Publish Tab 1 header actions to shared AuthzAdminPage shell only while active
   useLayoutEffect(() => {
+    if (!isActive) {
+      return;
+    }
     onHeaderActionsChange?.(
       <>
         <button
@@ -301,10 +293,13 @@ export function GrantsTab({
       </>,
     );
     return () => onHeaderActionsChange?.(null);
-  }, [onHeaderActionsChange, directRoles.length, filterUser]);
+  }, [isActive, onHeaderActionsChange, directRoles.length, filterUser]);
 
-  // Publish On-Demand Right Inspector to shared AuthzAdminPage shell
+  // Publish On-Demand Right Inspector to shared AuthzAdminPage shell only while active
   useLayoutEffect(() => {
+    if (!isActive) {
+      return;
+    }
     if (!inspectedGrant) {
       onInspectorChange?.(null);
       return;
@@ -322,6 +317,7 @@ export function GrantsTab({
       />,
     );
   }, [
+    isActive,
     onInspectorChange,
     inspectedGrant,
     inspectorDetail,
@@ -344,7 +340,7 @@ export function GrantsTab({
             <button
               type="button"
               className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-              onClick={reload}
+              onClick={catalog.refreshAll}
             >
               Thử lại
             </button>
@@ -513,7 +509,7 @@ export function GrantsTab({
       )}
 
       <StatePanel
-        loading={loading}
+        loading={loading && items.length === 0}
         error={error}
         empty={!loading && !error && items.length === 0}
         emptyTitle={hasActiveFilters ? 'Chưa có bản cấp quyền phù hợp' : 'Chưa có bản cấp quyền nào'}
@@ -545,9 +541,9 @@ export function GrantsTab({
         onRetry={reload}
       />
 
-      {!loading && !error && items.length > 0 && (
+      {!error && items.length > 0 && (
         <>
-          <DataTable ariaLabel="Danh sách bản cấp quyền cố định toàn trường">
+          <DataTable ariaLabel="Danh sách bản cấp quyền cố định toàn trường" busy={loading}>
             <thead>
               <tr>
                 <th scope="col">Cán bộ</th>
@@ -677,7 +673,7 @@ export function GrantsTab({
         <GrantDetailModal
           client={client}
           grantId={detailGrantId}
-          onChanged={reload}
+          onChanged={handleGrantMutated}
           onClose={() => setDetailGrantId('')}
         />
       )}
@@ -705,6 +701,7 @@ export function GrantsTab({
           onClose={() => {
             setShowIdentityModal(false);
             onConsumeActivateAccountId?.();
+            onAuditMutated?.();
           }}
         />
       )}

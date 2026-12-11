@@ -76,48 +76,60 @@ public final class AuthzIdentityAdminService {
             String profileType,
             Integer page,
             Integer size) {
+        return support.executeAuthorizedRead(
+                actor, () -> listIdentitiesInAuthorizedReadTx(keyword, active, profileType, page, size));
+    }
+
+    PageResponse<IdentitySummaryResponse> listIdentitiesInAuthorizedReadTx(
+            String keyword,
+            Boolean active,
+            String profileType,
+            Integer page,
+            Integer size) {
         int pageNum = http.parsePage(page);
         int pageSize = http.parseSize(size);
         String parsedProfileType = AuthzIdentityAdminReadModel.parseOptionalProfileType(profileType);
         String keywordPattern = http.escapeLikePrefix(keyword);
-
-        return support.executeInTx(() -> {
-            support.requireLiveRolesManage(actor);
-            return readModel.queryIdentitiesPage(keywordPattern, active, parsedProfileType, pageNum, pageSize);
-        });
+        return readModel.queryIdentitiesPage(keywordPattern, active, parsedProfileType, pageNum, pageSize);
     }
 
     public AdminResult<IdentityDetailResponse> getIdentity(ActorSession actor, long userId) {
-        return support.executeInTx(() -> {
-            support.requireLiveRolesManage(actor);
-            var row = readModel.findIdentityRow(userId)
-                    .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy người dùng CTSV."));
-            var detail = readModel.toDetail(row, support.findVerifiedAccountSubjects(userId));
-            return AdminResult.ok(detail, detail.etag());
-        });
+        return support.executeAuthorizedRead(actor, () -> getIdentityInAuthorizedReadTx(userId));
+    }
+
+    AdminResult<IdentityDetailResponse> getIdentityInAuthorizedReadTx(long userId) {
+        var row = readModel.findIdentityRow(userId)
+                .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy người dùng CTSV."));
+        var detail = readModel.toDetail(row, support.findVerifiedAccountSubjects(userId));
+        return AdminResult.ok(detail, detail.etag());
     }
 
     public HasNextPageResponse<UnactivatedAccountResponse> listUnactivatedAccounts(
             ActorSession actor, String keyword, Integer page, Integer size) {
+        return support.executeAuthorizedRead(
+                actor, () -> listUnactivatedAccountsInAuthorizedReadTx(keyword, page, size));
+    }
+
+    HasNextPageResponse<UnactivatedAccountResponse> listUnactivatedAccountsInAuthorizedReadTx(
+            String keyword, Integer page, Integer size) {
         int pageNum = http.parsePage(page);
         int pageSize = http.parseSize(size);
-        return support.executeInTx(() -> {
-            support.requireLiveRolesManage(actor);
-            return readModel.queryUnactivatedAccounts(keyword, pageNum, pageSize);
-        });
+        return readModel.queryUnactivatedAccounts(keyword, pageNum, pageSize);
     }
 
     public PageResponse<UnboundProfileResponse> listUnboundProfiles(
             ActorSession actor, UUID accountId, String profileType, String keyword, Integer page, Integer size) {
+        return support.executeAuthorizedRead(
+                actor, () -> listUnboundProfilesInAuthorizedReadTx(accountId, profileType, keyword, page, size));
+    }
+
+    PageResponse<UnboundProfileResponse> listUnboundProfilesInAuthorizedReadTx(
+            UUID accountId, String profileType, String keyword, Integer page, Integer size) {
         String validType = AuthzIdentityAdminReadModel.requireProfileType(profileType);
         int pageNum = http.parsePage(page);
         int pageSize = http.parseSize(size);
         String keywordPattern = http.escapeLikePrefix(keyword);
-
-        return support.executeInTx(() -> {
-            support.requireLiveRolesManage(actor);
-            return readModel.queryUnboundProfiles(accountId, validType, keywordPattern, pageNum, pageSize);
-        });
+        return readModel.queryUnboundProfiles(accountId, validType, keywordPattern, pageNum, pageSize);
     }
 
     public AdminResult<IdentityDetailResponse> createIdentity(

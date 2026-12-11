@@ -103,6 +103,11 @@ export function isLegacyPath(rawPath: string): boolean {
   return LEGACY_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix + '/'));
 }
 
+export function isLegacySkinFeature(rawPath: string): boolean {
+  const pathname = normalizePathname(rawPath);
+  return pathname === '/shcn' || pathname.startsWith('/shcn/') || pathname === '/hoc-bong' || pathname.startsWith('/hoc-bong/');
+}
+
 function activeAuthFunctions(authProfile: AuthSelfProfile | null, authzState: AuthzStoreState): Set<string> {
   const codes = new Set<string>();
   if (authProfile && Array.isArray(authProfile.functions)) {

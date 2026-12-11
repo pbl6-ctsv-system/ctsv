@@ -4,6 +4,17 @@
   width: 100%;
   overflow-x: auto;
   min-width: 0;
+  transition: opacity 120ms ease;
+}
+
+.tableWrapBusy {
+  opacity: 0.62;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tableWrap {
+    transition: none;
+  }
 }
 
 .table {

@@ -6,8 +6,14 @@ import {
   type EditorialTabItem,
 } from '../../../shared/ui/kit';
 import { AuditTab } from './AuditTab';
+import { listPermissions, listRoles } from './authzAdminApi';
 import { parseAuthzAdminUrl } from './authzAdminModel';
-import type { AuthzAdminTabId } from './authzAdminTypes';
+import type {
+  AuthzAdminTabId,
+  PermissionSummaryResponse,
+  RoleSummaryResponse,
+  SharedAuthzCatalog,
+} from './authzAdminTypes';
 import { GrantsTab } from './GrantsTab';
 import { KillSwitchTab } from './KillSwitchTab';
 import { TemplatesTab } from './TemplatesTab';
@@ -36,25 +42,166 @@ export function AuthzAdminPage({
   const baseId = useId();
   const parsedQuery = useMemo(() => parseAuthzAdminUrl(currentUrl), [currentUrl]);
   const [activeTab, setActiveTab] = useState<AuthzAdminTabId>(parsedQuery.tab);
+  const [visitedTabs, setVisitedTabs] = useState<Record<AuthzAdminTabId, boolean>>(() => ({
+    grants: parsedQuery.tab === 'grants',
+    templates: parsedQuery.tab === 'templates',
+    switches: parsedQuery.tab === 'switches',
+    audit: parsedQuery.tab === 'audit',
+  }));
   const [pendingActivateAccountId, setPendingActivateAccountId] = useState<string>(
     parsedQuery.activateAccountId,
   );
   const [headerActions, setHeaderActions] = useState<ReactNode>(null);
   const [inspectorNode, setInspectorNode] = useState<ReactNode>(null);
 
+  // Shared catalog (roles + permissions) fetched independently ONCE when any catalog-consuming tab opens
+  const [roles, setRoles] = useState<RoleSummaryResponse[]>([]);
+  const [rolesLoading, setRolesLoading] = useState(true);
+  const [rolesError, setRolesError] = useState<unknown>(null);
+  const [rolesTick, setRolesTick] = useState(0);
+
+  const [permissions, setPermissions] = useState<PermissionSummaryResponse[]>([]);
+  const [permsLoading, setPermsLoading] = useState(true);
+  const [permsError, setPermsError] = useState<unknown>(null);
+  const [permsTick, setPermsTick] = useState(0);
+
+  // Cross-tab freshness versions: incremented ONLY after mutations so read-only tab switching stays 0-call
+  const [auditVersion, setAuditVersion] = useState(0);
+  const [templateCatalogVersion, setTemplateCatalogVersion] = useState(0);
+
+  const catalogNeeded = visitedTabs.grants || visitedTabs.templates || visitedTabs.switches;
+
   useEffect(() => {
     setActiveTab(parsedQuery.tab);
+    setVisitedTabs((prev) => (prev[parsedQuery.tab] ? prev : { ...prev, [parsedQuery.tab]: true }));
     setPendingActivateAccountId(parsedQuery.activateAccountId);
   }, [parsedQuery.tab, parsedQuery.activateAccountId]);
 
+  useEffect(() => {
+    if (!catalogNeeded) {
+      return;
+    }
+    const controller = new AbortController();
+    setRolesLoading(true);
+    setRolesError(null);
+    listRoles(client, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setRoles(res);
+        }
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setRolesError(err);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setRolesLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [client, catalogNeeded, rolesTick]);
+
+  useEffect(() => {
+    if (!catalogNeeded) {
+      return;
+    }
+    const controller = new AbortController();
+    setPermsLoading(true);
+    setPermsError(null);
+    listPermissions(client, {}, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setPermissions(res);
+        }
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setPermsError(err);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setPermsLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [client, catalogNeeded, permsTick]);
+
+  const refreshRoles = useCallback(() => {
+    setRolesTick((t) => t + 1);
+  }, []);
+
+  const refreshPermissions = useCallback(() => {
+    setPermsTick((t) => t + 1);
+  }, []);
+
+  const refreshAll = useCallback(() => {
+    setRolesTick((t) => t + 1);
+    setPermsTick((t) => t + 1);
+  }, []);
+
+  const patchRole = useCallback((updated: RoleSummaryResponse) => {
+    setRoles((prev) => prev.map((r) => (r.roleCode === updated.roleCode ? updated : r)));
+  }, []);
+
+  const patchPermission = useCallback((updated: PermissionSummaryResponse) => {
+    setPermissions((prev) =>
+      prev.map((p) => (p.permissionCode === updated.permissionCode ? updated : p)),
+    );
+  }, []);
+
+  const sharedCatalog = useMemo<SharedAuthzCatalog>(
+    () => ({
+      roles,
+      rolesLoading,
+      rolesError,
+      permissions,
+      permsLoading,
+      permsError,
+      refreshRoles,
+      refreshPermissions,
+      refreshAll,
+      patchRole,
+      patchPermission,
+    }),
+    [
+      roles,
+      rolesLoading,
+      rolesError,
+      permissions,
+      permsLoading,
+      permsError,
+      refreshRoles,
+      refreshPermissions,
+      refreshAll,
+      patchRole,
+      patchPermission,
+    ],
+  );
+
+  const notifyAuditMutated = useCallback(() => {
+    setAuditVersion((v) => v + 1);
+  }, []);
+
+  const notifyCatalogMutated = useCallback(() => {
+    setTemplateCatalogVersion((v) => v + 1);
+    setAuditVersion((v) => v + 1);
+  }, []);
+
   const selectTab = useCallback(
     (nextTab: AuthzAdminTabId) => {
+      if (nextTab === activeTab) {
+        return;
+      }
       setActiveTab(nextTab);
+      setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
       setHeaderActions(null);
       setInspectorNode(null);
       onNavigate(`/quan-tri/phan-quyen?tab=${nextTab}`, true);
     },
-    [onNavigate],
+    [activeTab, onNavigate],
   );
 
   const handleConsumeActivateAccountId = useCallback(() => {
@@ -67,9 +214,6 @@ export function AuthzAdminPage({
   const handleNavigateAuthAccounts = useCallback(() => {
     onNavigate('/quan-tri/tai-khoan');
   }, [onNavigate]);
-
-  const panelId = `${baseId}-panel-${activeTab}`;
-  const tabId = `${baseId}-tab-${activeTab}`;
 
   return (
     <SplitWorkspace wide inspector={inspectorNode} inspectorOpen={Boolean(inspectorNode)}>
@@ -88,30 +232,82 @@ export function AuthzAdminPage({
         onSelect={selectTab}
       />
 
-      <div id={panelId} role="tabpanel" aria-labelledby={tabId} className={edStyles.tabPanel}>
-        {activeTab === 'grants' && (
+      {visitedTabs.grants && (
+        <div
+          id={`${baseId}-panel-grants`}
+          role="tabpanel"
+          aria-labelledby={`${baseId}-tab-grants`}
+          hidden={activeTab !== 'grants'}
+          className={edStyles.tabPanel}
+        >
           <GrantsTab
             client={client}
+            catalog={sharedCatalog}
+            isActive={activeTab === 'grants'}
             canManageAuth={canManageAuth}
             initialActivateAccountId={pendingActivateAccountId}
             onConsumeActivateAccountId={handleConsumeActivateAccountId}
             onNavigateAuthAccounts={canManageAuth ? handleNavigateAuthAccounts : undefined}
             onHeaderActionsChange={setHeaderActions}
             onInspectorChange={setInspectorNode}
+            onAuditMutated={notifyAuditMutated}
           />
-        )}
-        {activeTab === 'templates' && <TemplatesTab client={client} />}
-        {activeTab === 'switches' && (
-          <KillSwitchTab client={client} onHeaderActionsChange={setHeaderActions} />
-        )}
-        {activeTab === 'audit' && (
+        </div>
+      )}
+
+      {visitedTabs.templates && (
+        <div
+          id={`${baseId}-panel-templates`}
+          role="tabpanel"
+          aria-labelledby={`${baseId}-tab-templates`}
+          hidden={activeTab !== 'templates'}
+          className={edStyles.tabPanel}
+        >
+          <TemplatesTab
+            client={client}
+            catalog={sharedCatalog}
+            isActive={activeTab === 'templates'}
+            catalogMutationVersion={templateCatalogVersion}
+            onAuditMutated={notifyAuditMutated}
+          />
+        </div>
+      )}
+
+      {visitedTabs.switches && (
+        <div
+          id={`${baseId}-panel-switches`}
+          role="tabpanel"
+          aria-labelledby={`${baseId}-tab-switches`}
+          hidden={activeTab !== 'switches'}
+          className={edStyles.tabPanel}
+        >
+          <KillSwitchTab
+            client={client}
+            catalog={sharedCatalog}
+            isActive={activeTab === 'switches'}
+            onHeaderActionsChange={setHeaderActions}
+            onCatalogMutated={notifyCatalogMutated}
+          />
+        </div>
+      )}
+
+      {visitedTabs.audit && (
+        <div
+          id={`${baseId}-panel-audit`}
+          role="tabpanel"
+          aria-labelledby={`${baseId}-tab-audit`}
+          hidden={activeTab !== 'audit'}
+          className={edStyles.tabPanel}
+        >
           <AuditTab
             client={client}
+            isActive={activeTab === 'audit'}
+            auditVersion={auditVersion}
             onHeaderActionsChange={setHeaderActions}
             onInspectorChange={setInspectorNode}
           />
-        )}
-      </div>
+        </div>
+      )}
     </SplitWorkspace>
   );
 }

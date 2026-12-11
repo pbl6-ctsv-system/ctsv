@@ -62,11 +62,14 @@ public final class AuthzIdentityAdminController {
             @RequestParam(required = false) String profileType,
             @RequestParam(required = false) String page,
             @RequestParam(required = false) String size) {
-        var actor = requireAuthorizedActor(request);
-        Boolean parsedActive = http.parseOptionalBooleanParam(active, "active");
-        Integer parsedPage = http.parseOptionalIntParam(page, "page");
-        Integer parsedSize = http.parseOptionalIntParam(size, "size");
-        return identityService.listIdentities(actor, keyword, parsedActive, profileType, parsedPage, parsedSize);
+        var actor = ActorSession.from(http.requireContext(request));
+        return support.executeAuthorizedRead(actor, () -> {
+            Boolean parsedActive = http.parseOptionalBooleanParam(active, "active");
+            Integer parsedPage = http.parseOptionalIntParam(page, "page");
+            Integer parsedSize = http.parseOptionalIntParam(size, "size");
+            return identityService.listIdentitiesInAuthorizedReadTx(
+                    keyword, parsedActive, profileType, parsedPage, parsedSize);
+        });
     }
 
     @GetMapping("/nguoi-dung/{userId}")
@@ -74,9 +77,11 @@ public final class AuthzIdentityAdminController {
             HttpServletRequest request, @PathVariable String userId) {
         var ctx = http.requireContext(request);
         var actor = ActorSession.from(ctx);
-        support.precheckLiveRolesManage(actor);
-        long id = http.parsePositiveId(userId, "userId");
-        return http.toResponse(ctx, identityService.getIdentity(actor, id));
+        var result = support.executeAuthorizedRead(actor, () -> {
+            long id = http.parsePositiveId(userId, "userId");
+            return identityService.getIdentityInAuthorizedReadTx(id);
+        });
+        return http.toResponse(ctx, result);
     }
 
     @GetMapping("/tai-khoan-chua-kich-hoat")
@@ -85,10 +90,12 @@ public final class AuthzIdentityAdminController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String page,
             @RequestParam(required = false) String size) {
-        var actor = requireAuthorizedActor(request);
-        Integer parsedPage = http.parseOptionalIntParam(page, "page");
-        Integer parsedSize = http.parseOptionalIntParam(size, "size");
-        return identityService.listUnactivatedAccounts(actor, keyword, parsedPage, parsedSize);
+        var actor = ActorSession.from(http.requireContext(request));
+        return support.executeAuthorizedRead(actor, () -> {
+            Integer parsedPage = http.parseOptionalIntParam(page, "page");
+            Integer parsedSize = http.parseOptionalIntParam(size, "size");
+            return identityService.listUnactivatedAccountsInAuthorizedReadTx(keyword, parsedPage, parsedSize);
+        });
     }
 
     @GetMapping("/ho-so-chua-gan")
@@ -99,11 +106,14 @@ public final class AuthzIdentityAdminController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String page,
             @RequestParam(required = false) String size) {
-        var actor = requireAuthorizedActor(request);
-        UUID parsedAccountId = http.parseUuid(accountId, "accountId");
-        Integer parsedPage = http.parseOptionalIntParam(page, "page");
-        Integer parsedSize = http.parseOptionalIntParam(size, "size");
-        return identityService.listUnboundProfiles(actor, parsedAccountId, profileType, keyword, parsedPage, parsedSize);
+        var actor = ActorSession.from(http.requireContext(request));
+        return support.executeAuthorizedRead(actor, () -> {
+            UUID parsedAccountId = http.parseUuid(accountId, "accountId");
+            Integer parsedPage = http.parseOptionalIntParam(page, "page");
+            Integer parsedSize = http.parseOptionalIntParam(size, "size");
+            return identityService.listUnboundProfilesInAuthorizedReadTx(
+                    parsedAccountId, profileType, keyword, parsedPage, parsedSize);
+        });
     }
 
     @PostMapping("/nguoi-dung")
@@ -155,12 +165,6 @@ public final class AuthzIdentityAdminController {
         var cmd = new UpdateIdentityCommand(
                 hasFullName, fullName, hasEmail, email, hasActive, active, hasProfiles, profiles, reason);
         return http.toResponse(ctx, identityService.updateIdentity(actor, id, validIfMatch, cmd));
-    }
-
-    private ActorSession requireAuthorizedActor(HttpServletRequest request) {
-        var actor = ActorSession.from(http.requireContext(request));
-        support.precheckLiveRolesManage(actor);
-        return actor;
     }
 
     private List<ProfileAttachment> parseProfilesArray(ObjectNode node) {

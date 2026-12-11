@@ -1,26 +1,37 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthProvider, useAuth } from './providers/AuthProvider';
 import { AppShell } from './layouts/AppShell';
 import { HomePage } from './pages/HomePage';
 import {
   buildNavigationGroups,
+  isLegacySkinFeature,
   normalizePathname,
   pickFallbackPath,
   resolveAppRoute,
 } from './navigation/area-model';
 import { findRegisteredModule, subsystemModules } from './navigation/areaRegistry';
-import { isLegacySkinFeature, LegacyAdapter } from './legacy/LegacyAdapter';
 import { createAuthzStore, useAuthzStore } from '../shared/authz/authzStore';
 import { ApiError } from '../shared/auth/auth-client.mjs';
 import { setDefaultAuthzHooks } from '../shared/api/http';
 import { errorMessage } from '../shared/api/error-message';
-import { AuthAdminPage, LoginLayout, LoginPage } from '../features/auth';
-import { AuthzAdminPage, PlatformAdminPlaceholder } from '../features/foundation';
+import { LoginLayout } from '../features/auth/components/LoginLayout';
+import { LoginPage } from '../features/auth/pages/LoginPage';
+import { PlatformAdminPlaceholder } from '../features/foundation/authz/PlatformAdminPlaceholder';
 import { Alert } from '../shared/ui/Alert';
 import { Button } from '../shared/ui/Button';
 import { FeedbackProvider } from '../shared/ui/Feedback';
 import styles from './App.module.css';
 import './layouts/WorkspaceSkin.css';
+
+const LegacyAdapter = lazy(() =>
+  import('./legacy/LegacyAdapter').then((m) => ({ default: m.LegacyAdapter })),
+);
+const AuthAdminPage = lazy(() =>
+  import('../features/auth/pages/AuthAdminPage').then((m) => ({ default: m.AuthAdminPage })),
+);
+const AuthzAdminPage = lazy(() =>
+  import('../features/foundation/authz/AuthzAdminPage').then((m) => ({ default: m.AuthzAdminPage })),
+);
 
 const authzStore = createAuthzStore();
 
@@ -301,24 +312,41 @@ function AccountWorkspace({
     if (route.kind === 'auth_admin') {
       return (
         <div className={styles.editorialRouteWrap}>
-          <AuthAdminPage
-            key={route.view}
-            client={client}
-            view={route.view}
-            onActivateCtsv={
-              canManageRoles
-                ? (accountId) =>
-                    navigateClearingNotice(
-                      `/quan-tri/phan-quyen?tab=grants&activateAccountId=${encodeURIComponent(accountId)}`,
-                    )
-                : undefined
+          <Suspense
+            fallback={
+              <p role="status" aria-busy="true">
+                Đang tải màn hình quản trị tài khoản…
+              </p>
             }
-          />
+          >
+            <AuthAdminPage
+              client={client}
+              view={route.view}
+              onActivateCtsv={
+                canManageRoles
+                  ? (accountId) =>
+                      navigateClearingNotice(
+                        `/quan-tri/phan-quyen?tab=grants&activateAccountId=${encodeURIComponent(accountId)}`,
+                      )
+                  : undefined
+              }
+            />
+          </Suspense>
         </div>
       );
     }
     if (route.kind === 'legacy') {
-      return <LegacyAdapter client={client} authProfile={me} path={pathname} onBackHome={goHome} />;
+      return (
+        <Suspense
+          fallback={
+            <p role="status" aria-busy="true">
+              Đang tải phân hệ…
+            </p>
+          }
+        >
+          <LegacyAdapter client={client} authProfile={me} path={pathname} onBackHome={goHome} />
+        </Suspense>
+      );
     }
     if (isAuthzPending && isCtsvGatedRoute) {
       return (
@@ -371,12 +399,20 @@ function AccountWorkspace({
       if (route.page === 'authz') {
         return (
           <div data-workspace="authz-admin" className={styles.editorialRouteWrap}>
-            <AuthzAdminPage
-              client={client}
-              canManageAuth={canManageAuth}
-              currentUrl={url}
-              onNavigate={navigateClearingNotice}
-            />
+            <Suspense
+              fallback={
+                <p role="status" aria-busy="true">
+                  Đang tải màn hình phân quyền CTSV…
+                </p>
+              }
+            >
+              <AuthzAdminPage
+                client={client}
+                canManageAuth={canManageAuth}
+                currentUrl={url}
+                onNavigate={navigateClearingNotice}
+              />
+            </Suspense>
           </div>
         );
       }

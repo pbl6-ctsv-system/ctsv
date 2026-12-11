@@ -75,11 +75,14 @@ public final class AuthzAdminController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String page,
             @RequestParam(required = false) String size) {
-        var actor = requireAuthorizedActor(request);
-        Long parsedUserId = userId == null || userId.isBlank() ? null : http.parsePositiveId(userId, "userId");
-        Integer parsedPage = http.parseOptionalIntParam(page, "page");
-        Integer parsedSize = http.parseOptionalIntParam(size, "size");
-        return grantService.listGrants(actor, parsedUserId, roleCode, moduleCode, status, keyword, parsedPage, parsedSize);
+        var actor = ActorSession.from(http.requireContext(request));
+        return support.executeAuthorizedRead(actor, () -> {
+            Long parsedUserId = userId == null || userId.isBlank() ? null : http.parsePositiveId(userId, "userId");
+            Integer parsedPage = http.parseOptionalIntParam(page, "page");
+            Integer parsedSize = http.parseOptionalIntParam(size, "size");
+            return grantService.listGrantsInAuthorizedReadTx(
+                    parsedUserId, roleCode, moduleCode, status, keyword, parsedPage, parsedSize);
+        });
     }
 
     @PostMapping("/cap-quyen")
@@ -112,9 +115,11 @@ public final class AuthzAdminController {
             HttpServletRequest request, @PathVariable String grantId) {
         var ctx = http.requireContext(request);
         var actor = ActorSession.from(ctx);
-        support.precheckLiveRolesManage(actor);
-        long id = http.parsePositiveId(grantId, "grantId");
-        return http.toResponse(ctx, grantService.getGrant(actor, id));
+        var result = support.executeAuthorizedRead(actor, () -> {
+            long id = http.parsePositiveId(grantId, "grantId");
+            return grantService.getGrantInAuthorizedReadTx(id);
+        });
+        return http.toResponse(ctx, result);
     }
 
     @PatchMapping("/cap-quyen/{grantId}")
@@ -186,9 +191,11 @@ public final class AuthzAdminController {
     @GetMapping("/nguoi-dung/{userId}/hieu-luc")
     public UserEffectivePermissionsResponse getUserEffectivePermissions(
             HttpServletRequest request, @PathVariable String userId) {
-        var actor = requireAuthorizedActor(request);
-        long targetUserId = http.parsePositiveId(userId, "userId");
-        return grantService.getUserEffectivePermissions(actor, targetUserId);
+        var actor = ActorSession.from(http.requireContext(request));
+        return support.executeAuthorizedRead(actor, () -> {
+            long targetUserId = http.parsePositiveId(userId, "userId");
+            return grantService.getUserEffectivePermissionsInAuthorizedReadTx(targetUserId);
+        });
     }
 
     // -------------------------------------------------------------------------
@@ -207,7 +214,6 @@ public final class AuthzAdminController {
             @PathVariable String moduleCode) {
         var ctx = http.requireContext(request);
         var actor = ActorSession.from(ctx);
-        support.precheckLiveRolesManage(actor);
         return http.toResponse(ctx, catalogService.getRoleTemplate(actor, roleCode, moduleCode));
     }
 
@@ -241,9 +247,12 @@ public final class AuthzAdminController {
             @RequestParam(required = false) String applicableModuleCode,
             @RequestParam(required = false) String requiredScope,
             @RequestParam(required = false) String active) {
-        var actor = requireAuthorizedActor(request);
-        Boolean parsedActive = http.parseOptionalBooleanParam(active, "active");
-        return catalogService.listPermissions(actor, moduleCode, applicableModuleCode, requiredScope, parsedActive);
+        var actor = ActorSession.from(http.requireContext(request));
+        return support.executeAuthorizedRead(actor, () -> {
+            Boolean parsedActive = http.parseOptionalBooleanParam(active, "active");
+            return catalogService.listPermissionsInAuthorizedReadTx(
+                    moduleCode, applicableModuleCode, requiredScope, parsedActive);
+        });
     }
 
     @PatchMapping("/vai-tro/{roleCode}/trang-thai")
@@ -291,20 +300,17 @@ public final class AuthzAdminController {
             @RequestParam(required = false) String to,
             @RequestParam(required = false) String page,
             @RequestParam(required = false) String size) {
-        var actor = requireAuthorizedActor(request);
-        Long parsedActor = actorUserId == null || actorUserId.isBlank()
-                ? null
-                : http.parsePositiveId(actorUserId, "actorUserId");
-        Instant parsedFrom = from == null || from.isBlank() ? null : http.parseInstant(from, "from");
-        Instant parsedTo = to == null || to.isBlank() ? null : http.parseInstant(to, "to");
-        Integer parsedPage = http.parseOptionalIntParam(page, "page");
-        Integer parsedSize = http.parseOptionalIntParam(size, "size");
-        return catalogService.listAuditLogs(actor, parsedActor, targetType, targetId, parsedFrom, parsedTo, parsedPage, parsedSize);
-    }
-
-    private ActorSession requireAuthorizedActor(HttpServletRequest request) {
         var actor = ActorSession.from(http.requireContext(request));
-        support.precheckLiveRolesManage(actor);
-        return actor;
+        return support.executeAuthorizedRead(actor, () -> {
+            Long parsedActor = actorUserId == null || actorUserId.isBlank()
+                    ? null
+                    : http.parsePositiveId(actorUserId, "actorUserId");
+            Instant parsedFrom = from == null || from.isBlank() ? null : http.parseInstant(from, "from");
+            Instant parsedTo = to == null || to.isBlank() ? null : http.parseInstant(to, "to");
+            Integer parsedPage = http.parseOptionalIntParam(page, "page");
+            Integer parsedSize = http.parseOptionalIntParam(size, "size");
+            return catalogService.listAuditLogsInAuthorizedReadTx(
+                    parsedActor, targetType, targetId, parsedFrom, parsedTo, parsedPage, parsedSize);
+        });
     }
 }

@@ -76,31 +76,40 @@ public final class AuthzGrantAdminService {
             String keyword,
             Integer page,
             Integer size) {
+        return support.executeAuthorizedRead(
+                actor, () -> listGrantsInAuthorizedReadTx(userId, roleCode, moduleCode, status, keyword, page, size));
+    }
+
+    PageResponse<GrantSummaryResponse> listGrantsInAuthorizedReadTx(
+            Long userId,
+            String roleCode,
+            String moduleCode,
+            String status,
+            String keyword,
+            Integer page,
+            Integer size) {
         int pageNum = http.parsePage(page);
         int pageSize = http.parseSize(size);
         GrantModuleCode parsedModule = http.parseOptionalModule(moduleCode, "moduleCode");
         String parsedStatus = AuthzGrantAdminReadModel.parseOptionalStatus(status);
         String keywordPattern = http.escapeLikePrefix(keyword);
-
-        return support.executeInTx(() -> {
-            support.requireLiveRolesManage(actor);
-            Instant now = support.dbUtcNow().toInstant();
-            return readModel.queryGrantsPage(
-                    userId, roleCode, parsedModule, parsedStatus, keywordPattern, pageNum, pageSize, now);
-        });
+        Instant now = support.dbUtcNow().toInstant();
+        return readModel.queryGrantsPage(
+                userId, roleCode, parsedModule, parsedStatus, keywordPattern, pageNum, pageSize, now);
     }
 
     public AdminResult<GrantDetailResponse> getGrant(ActorSession actor, long grantId) {
-        return support.executeInTx(() -> {
-            support.requireLiveRolesManage(actor);
-            var catalog = catalogCache.currentSnapshot();
-            Instant now = support.dbUtcNow().toInstant();
-            var row = readModel.findGrantRow(grantId)
-                    .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy bản cấp quyền."));
-            var denied = readModel.readDeniedPermissionCodes(grantId);
-            var detail = readModel.toDetail(catalog, row, denied, now, null);
-            return AdminResult.ok(detail, detail.etag());
-        });
+        return support.executeAuthorizedRead(actor, () -> getGrantInAuthorizedReadTx(grantId));
+    }
+
+    AdminResult<GrantDetailResponse> getGrantInAuthorizedReadTx(long grantId) {
+        var catalog = catalogCache.currentSnapshot();
+        Instant now = support.dbUtcNow().toInstant();
+        var row = readModel.findGrantRow(grantId)
+                .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy bản cấp quyền."));
+        var denied = readModel.readDeniedPermissionCodes(grantId);
+        var detail = readModel.toDetail(catalog, row, denied, now, null);
+        return AdminResult.ok(detail, detail.etag());
     }
 
     public AdminResult<GrantDetailResponse> createGrant(
@@ -473,32 +482,33 @@ public final class AuthzGrantAdminService {
     }
 
     public UserEffectivePermissionsResponse getUserEffectivePermissions(ActorSession actor, long targetUserId) {
-        return support.executeInTx(() -> {
-            support.requireLiveRolesManage(actor);
-            var target = readModel.findTargetUser(targetUserId)
-                    .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy người dùng."));
-            if (!target.active()) {
-                return new UserEffectivePermissionsResponse(
-                        Long.toString(target.userId()),
-                        target.fullName(),
-                        target.email(),
-                        false,
-                        target.staffId() == null ? null : Long.toString(target.staffId()),
-                        target.studentId() == null ? null : Long.toString(target.studentId()),
-                        Set.of(),
-                        Map.of());
-            }
-            var projection = authzService.resolveDirectBootstrap(targetUserId);
+        return support.executeAuthorizedRead(actor, () -> getUserEffectivePermissionsInAuthorizedReadTx(targetUserId));
+    }
+
+    UserEffectivePermissionsResponse getUserEffectivePermissionsInAuthorizedReadTx(long targetUserId) {
+        var target = readModel.findTargetUser(targetUserId)
+                .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy người dùng."));
+        if (!target.active()) {
             return new UserEffectivePermissionsResponse(
                     Long.toString(target.userId()),
                     target.fullName(),
                     target.email(),
-                    target.active(),
+                    false,
                     target.staffId() == null ? null : Long.toString(target.staffId()),
                     target.studentId() == null ? null : Long.toString(target.studentId()),
-                    projection.platformPermissions(),
-                    projection.managementPermissions());
-        });
+                    Set.of(),
+                    Map.of());
+        }
+        var projection = authzService.resolveDirectBootstrap(targetUserId);
+        return new UserEffectivePermissionsResponse(
+                Long.toString(target.userId()),
+                target.fullName(),
+                target.email(),
+                target.active(),
+                target.staffId() == null ? null : Long.toString(target.staffId()),
+                target.studentId() == null ? null : Long.toString(target.studentId()),
+                projection.platformPermissions(),
+                projection.managementPermissions());
     }
 
     /** Unified preview -> lock (with admin applock if needed) -> live 3-layer re-check -> strong If-Match verification. */

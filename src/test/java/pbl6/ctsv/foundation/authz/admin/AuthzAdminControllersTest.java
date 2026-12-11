@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 import javax.sql.DataSource;
@@ -105,8 +106,14 @@ class AuthzAdminControllersTest {
     private final AtomicReference<Boolean> hasRolesManageRef = new AtomicReference<>(Boolean.TRUE);
     private final AtomicReference<Boolean> hasSyncManageRef = new AtomicReference<>(Boolean.TRUE);
     private final AtomicReference<RuntimeException> unexpectedErrorRef = new AtomicReference<>();
+    private final AtomicInteger readOnlyTxCount = new AtomicInteger();
+    private final AtomicInteger writeTxCount = new AtomicInteger();
+    private final AtomicInteger l0ReadCount = new AtomicInteger();
+    private final AtomicInteger l1StatusReadCount = new AtomicInteger();
+    private final AtomicInteger platformCheckCount = new AtomicInteger();
     private PermissionCatalogCache catalogCache;
     private AuthzAdminSupport support;
+    private AuthzCatalogAdminService catalogService;
     private MockMvc mvc;
 
     @BeforeEach
@@ -118,12 +125,14 @@ class AuthzAdminControllersTest {
         hasRolesManageRef.set(Boolean.TRUE);
         hasSyncManageRef.set(Boolean.TRUE);
         unexpectedErrorRef.set(null);
+        resetCounters();
 
         var clock = Clock.fixed(Instant.parse("2026-12-09T00:00:00Z"), ZoneOffset.UTC);
         catalogCache = new PermissionCatalogCache(
                 loadedAt -> new VersionedRead(42L, 42L, sampleCatalog(loadedAt)), clock);
         var authzService = mock(FoundationAuthzService.class);
         when(authzService.checkPlatformPermission(anyLong(), anyString())).thenAnswer(inv -> {
+            platformCheckCount.incrementAndGet();
             String perm = inv.getArgument(1, String.class);
             if (Boolean.TRUE.equals(hasRolesManageRef.get()) && AuthzAdminSupport.ROLES_MANAGE_PERMISSION.equals(perm)) {
                 return AuthorizationDecision.allow();
@@ -135,9 +144,9 @@ class AuthzAdminControllersTest {
         });
 
         var mapper = new ObjectMapper();
-        var stubJdbc = new L1StatusStubJdbcTemplate(entryRef, unexpectedErrorRef);
-        var noopTx = new NoOpTransactionManager();
-        var stubAuthPort = new EntryRefAuthIdentityReadPort(entryRef);
+        var stubJdbc = new L1StatusStubJdbcTemplate(entryRef, unexpectedErrorRef, l1StatusReadCount);
+        var noopTx = new NoOpTransactionManager(readOnlyTxCount, writeTxCount);
+        var stubAuthPort = new EntryRefAuthIdentityReadPort(entryRef, l0ReadCount);
         var grantReader = new AuthzGrantReader(stubJdbc);
         var adminGuard = new AdminProtectionGuard(stubJdbc, stubAuthPort, "https://auth.ctsv.test");
         var http = new AuthzAdminHttp(mapper);
@@ -146,7 +155,7 @@ class AuthzAdminControllersTest {
 
         var grantService = new AuthzGrantAdminService(
                 stubJdbc, catalogCache, grantReader, authzService, adminGuard, support);
-        var catalogService = new AuthzCatalogAdminService(stubJdbc, catalogCache, support);
+        catalogService = new AuthzCatalogAdminService(stubJdbc, catalogCache, support);
         var identityService = new AuthzIdentityAdminService(stubJdbc, stubAuthPort, adminGuard, support);
 
         var entryFilter = new AuthzEntryFilter(validOnlyAuthAccess(), p -> entryRef.get(), catalogCache, mapper);
@@ -475,6 +484,37 @@ class AuthzAdminControllersTest {
     }
 
     @Test
+    void adminGetRoutesUseSingleReadTxWithoutRedundantL0L1QueriesWhileDirectServiceKeepsFull3LayerGuard()
+            throws Exception {
+        for (String path : List.of("/vai-tro", "/quyen", "/vai-tro/cv_ctsv/phan-he/DRL/quyen")) {
+            resetCounters();
+            mvc.perform(get(BASE + path).header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"));
+            assertThat(readOnlyTxCount.get()).as("readOnlyTx for GET " + path).isEqualTo(1);
+            assertThat(writeTxCount.get()).as("writeTx for GET " + path).isZero();
+            assertThat(l0ReadCount.get()).as("redundant L0 read after EntryFilter for GET " + path).isZero();
+            assertThat(l1StatusReadCount.get()).as("redundant L1A read after EntryFilter for GET " + path).isZero();
+            assertThat(platformCheckCount.get()).as("single L1B check for GET " + path).isEqualTo(1);
+        }
+
+        // Direct Java/IT service invocation (entryVerified == false) must still verify full 3 layers in readTx
+        resetCounters();
+        catalogService.listRoles(new ActorSession(100L, ACCOUNT_ID, 3L));
+        assertThat(readOnlyTxCount.get()).isEqualTo(1);
+        assertThat(writeTxCount.get()).isZero();
+        assertThat(l0ReadCount.get()).isEqualTo(1);
+        assertThat(l1StatusReadCount.get()).isEqualTo(1);
+        assertThat(platformCheckCount.get()).isEqualTo(1);
+    }
+
+    private void resetCounters() {
+        readOnlyTxCount.set(0);
+        writeTxCount.set(0);
+        l0ReadCount.set(0);
+        l1StatusReadCount.set(0);
+        platformCheckCount.set(0);
+    }
+
+    @Test
     void springDiWiresAllAuthzAdminBeansAndDrlContributorWithSingleJdbcTemplate() {
         new ApplicationContextRunner()
                 .withPropertyValues(
@@ -491,9 +531,9 @@ class AuthzAdminControllersTest {
                         AuthzBootstrapController.class,
                         DrlConfiguration.class)
                 .withBean(DataSource.class, NoOpDataSource::new)
-                .withBean(PlatformTransactionManager.class, NoOpTransactionManager::new)
+                .withBean(PlatformTransactionManager.class, () -> new NoOpTransactionManager(new AtomicInteger(), new AtomicInteger()))
                 .withBean(AuthAccess.class, AuthzAdminControllersTest::validOnlyAuthAccess)
-                .withBean(AuthIdentityReadPort.class, () -> new EntryRefAuthIdentityReadPort(entryRef))
+                .withBean(AuthIdentityReadPort.class, () -> new EntryRefAuthIdentityReadPort(entryRef, new AtomicInteger()))
                 .withBean(ObjectMapper.class, ObjectMapper::new)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
@@ -563,13 +603,16 @@ class AuthzAdminControllersTest {
     private static final class L1StatusStubJdbcTemplate extends JdbcTemplate {
         private final AtomicReference<LoadedEntry> entryRef;
         private final AtomicReference<RuntimeException> unexpectedErrorRef;
+        private final AtomicInteger l1StatusReadCount;
 
         L1StatusStubJdbcTemplate(
                 AtomicReference<LoadedEntry> entryRef,
-                AtomicReference<RuntimeException> unexpectedErrorRef) {
+                AtomicReference<RuntimeException> unexpectedErrorRef,
+                AtomicInteger l1StatusReadCount) {
             super(new NoOpDataSource());
             this.entryRef = entryRef;
             this.unexpectedErrorRef = unexpectedErrorRef;
+            this.l1StatusReadCount = l1StatusReadCount;
         }
 
         @Override
@@ -580,6 +623,7 @@ class AuthzAdminControllersTest {
         @Override
         public <T> List<T> query(String sql, RowMapper<T> rowMapper, Object... args) {
             if (sql.contains("FROM dbo.nguoi_dung WHERE id = ?")) {
+                l1StatusReadCount.incrementAndGet();
                 var l1 = entryRef.get().l1Identity();
                 try {
                     ResultSet rs = mock(ResultSet.class);
@@ -599,13 +643,16 @@ class AuthzAdminControllersTest {
 
     private static final class EntryRefAuthIdentityReadPort implements AuthIdentityReadPort {
         private final AtomicReference<LoadedEntry> entryRef;
+        private final AtomicInteger l0ReadCount;
 
-        EntryRefAuthIdentityReadPort(AtomicReference<LoadedEntry> entryRef) {
+        EntryRefAuthIdentityReadPort(AtomicReference<LoadedEntry> entryRef, AtomicInteger l0ReadCount) {
             this.entryRef = entryRef;
+            this.l0ReadCount = l0ReadCount;
         }
 
         @Override
         public Optional<AccountAuthState> findAccountStateInCurrentTx(UUID accountId, boolean lock) {
+            l0ReadCount.incrementAndGet();
             var entry = entryRef.get();
             if (entry != null && entry.authState() != null && entry.authState().accountId().equals(accountId)) {
                 return Optional.of(entry.authState());
@@ -631,7 +678,24 @@ class AuthzAdminControllersTest {
     }
 
     private static final class NoOpTransactionManager implements PlatformTransactionManager {
-        @Override public TransactionStatus getTransaction(TransactionDefinition definition) { return new SimpleTransactionStatus(); }
+        private final AtomicInteger readOnlyTxCount;
+        private final AtomicInteger writeTxCount;
+
+        NoOpTransactionManager(AtomicInteger readOnlyTxCount, AtomicInteger writeTxCount) {
+            this.readOnlyTxCount = readOnlyTxCount;
+            this.writeTxCount = writeTxCount;
+        }
+
+        @Override
+        public TransactionStatus getTransaction(TransactionDefinition definition) {
+            if (definition != null && definition.isReadOnly()) {
+                readOnlyTxCount.incrementAndGet();
+            } else {
+                writeTxCount.incrementAndGet();
+            }
+            return new SimpleTransactionStatus();
+        }
+
         @Override public void commit(TransactionStatus status) {}
         @Override public void rollback(TransactionStatus status) {}
     }

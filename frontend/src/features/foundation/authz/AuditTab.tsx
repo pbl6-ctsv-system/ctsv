@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
 import {
@@ -41,10 +42,14 @@ function mapAuditStatusTone(action: string, afterSnapshot: string | null): Statu
 
 export function AuditTab({
   client,
+  isActive = true,
+  auditVersion = 0,
   onHeaderActionsChange,
   onInspectorChange,
 }: {
   client: AuthClient;
+  isActive?: boolean;
+  auditVersion?: number;
   onHeaderActionsChange?: (node: ReactNode) => void;
   onInspectorChange?: (node: ReactNode) => void;
 }) {
@@ -58,6 +63,7 @@ export function AuditTab({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [targetType, setTargetType] = useState('');
   const [targetId, setTargetId] = useState('');
+  const debouncedTargetId = useDebouncedValue(targetId, 250);
   const [fromLocal, setFromLocal] = useState('');
   const [toLocal, setToLocal] = useState('');
   const [activePresetDays, setActivePresetDays] = useState<number | null>(null);
@@ -74,6 +80,7 @@ export function AuditTab({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const lastAuditVersionRef = useRef<number>(auditVersion);
 
   // On-Demand Right Inspector (default CLOSED; click any audit row to open JSON diff)
   const [selectedEntry, setSelectedEntry] = useState<AuditEntryResponse | null>(null);
@@ -81,6 +88,15 @@ export function AuditTab({
   const validationErrors = validateAuditWindow({ fromLocal, toLocal, size });
   const hasValidationError = Boolean(validationErrors.range || validationErrors.size);
   const hasActiveFilters = Boolean(actorUser || targetType || targetId.trim() || fromLocal || toLocal);
+
+  // Silently refresh when returning to Audit tab after a write occurred in Tab 1/2/3
+  useEffect(() => {
+    if (!isActive || auditVersion === lastAuditVersionRef.current) {
+      return;
+    }
+    lastAuditVersionRef.current = auditVersion;
+    setReloadTick((t) => t + 1);
+  }, [isActive, auditVersion]);
 
   useEffect(() => {
     if (hasValidationError) {
@@ -95,7 +111,7 @@ export function AuditTab({
       {
         actorUserId: actorUser?.userId,
         targetType: targetType || undefined,
-        targetId: targetId.trim() || undefined,
+        targetId: debouncedTargetId.trim() || undefined,
         from: fromLocal ? toUtcIso(fromLocal) : undefined,
         to: toLocal ? toUtcIso(toLocal) : undefined,
         page: pageNum,
@@ -128,7 +144,7 @@ export function AuditTab({
     client,
     actorUser,
     targetType,
-    targetId,
+    debouncedTargetId,
     fromLocal,
     toLocal,
     size,
@@ -175,8 +191,11 @@ export function AuditTab({
 
   const advancedFilterCount = (actorUser ? 1 : 0) + (fromLocal || toLocal ? 1 : 0);
 
-  // Publish Tab 4 header Reload action to shared AuthzAdminPage shell
+  // Publish Tab 4 header Reload action to shared AuthzAdminPage shell only while active
   useLayoutEffect(() => {
+    if (!isActive) {
+      return;
+    }
     onHeaderActionsChange?.(
       <button
         type="button"
@@ -188,10 +207,13 @@ export function AuditTab({
       </button>,
     );
     return () => onHeaderActionsChange?.(null);
-  }, [onHeaderActionsChange, loading, hasValidationError]);
+  }, [isActive, onHeaderActionsChange, loading, hasValidationError]);
 
-  // Publish Audit diff SideInspector to shared AuthzAdminPage shell
+  // Publish Audit diff SideInspector to shared AuthzAdminPage shell only while active
   useLayoutEffect(() => {
+    if (!isActive) {
+      return;
+    }
     if (!selectedEntry) {
       onInspectorChange?.(null);
       return;
@@ -283,7 +305,7 @@ export function AuditTab({
         </div>
       </SideInspector>,
     );
-  }, [onInspectorChange, selectedEntry, closeInspector]);
+  }, [isActive, onInspectorChange, selectedEntry, closeInspector]);
 
   useEffect(() => {
     return () => onInspectorChange?.(null);
@@ -429,7 +451,7 @@ export function AuditTab({
 
       {!hasValidationError && (
         <StatePanel
-          loading={loading}
+          loading={loading && items.length === 0}
           error={error}
           empty={!loading && !error && items.length === 0}
           emptyTitle={hasActiveFilters ? 'Không có bản ghi nhật ký phù hợp' : 'Chưa có nhật ký phân quyền'}
@@ -453,9 +475,9 @@ export function AuditTab({
         />
       )}
 
-      {!hasValidationError && !loading && !error && items.length > 0 && (
+      {!hasValidationError && !error && items.length > 0 && (
         <>
-          <DataTable ariaLabel="Danh sách nhật ký phân quyền">
+          <DataTable ariaLabel="Danh sách nhật ký phân quyền" busy={loading}>
             <thead>
               <tr>
                 <th scope="col">Thời điểm</th>

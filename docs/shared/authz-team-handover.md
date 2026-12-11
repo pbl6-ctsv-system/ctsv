@@ -1,6 +1,6 @@
 # Bàn giao Phân quyền Dùng chung CTSV (`AUTHZ`)
 
-> **Mốc áp dụng:** Hạ tầng `AUTHZ` hoàn tất tại nền Flyway `V79` (`V60`/`V61`/`V66`/`V79`; danh mục chuẩn `8 vai trò / 19 quyền / 22 trần / 22 mẫu`). Tài liệu này là ngữ cảnh tích hợp độc lập trong repo `ctsv/` dành cho lập trình viên và AI coding agent của khối `SYNC` cùng 4 phân hệ (`DRL`, `MGHP`, `HOC_BONG`, `SHCN`).
+> **Mốc áp dụng:** Hạ tầng `AUTHZ` hoàn tất tại nền Flyway `V79` (`V60`/`V61`/`V66`/`V79`; danh mục chuẩn `8 vai trò / 19 quyền / 22 trần / 22 mẫu`; nhánh `main` hiện đã có thêm `V80`–`V81` của SHCN Phase 2 nên migration mở rộng tiếp theo đánh số từ `V82+` sau Cổng Git). Tài liệu này là ngữ cảnh tích hợp độc lập trong repo `ctsv/` dành cho lập trình viên và AI coding agent của khối `SYNC` cùng 4 phân hệ (`DRL`, `MGHP`, `HOC_BONG`, `SHCN`).
 > **Lưu ý:** Tài liệu này là chuẩn vận hành hiện hành, thay thế 2 bản phân tích/thiết kế nháp ngày 29/11/2026 trong `docs/shared/` (`auth-foundation-role-permission-analysis-20261129.md`, `centralized-rbac-technical-design-20261129.md`). Hướng dẫn bootstrap DEV cục bộ xem tại [tools/dev/authz/README.md](../../tools/dev/authz/README.md).
 
 ---
@@ -10,9 +10,9 @@
 | Đường tích hợp | Đối tượng áp dụng | Thành phần chạm tới | Tương thích cũ |
 |---|---|---|---|
 | **Đường A — Nền tảng** | `SYNC` (và tác vụ quản trị nền tảng CTSV) | API `/api/ctsv/nen-tang/quan-tri/**` · `FoundationAuthzRequestContext` + `checkPlatformPermission` · FE `/quan-tri/dong-bo` theo `platformPermissions` (`ctsv.sync.manage`) | Không cần SPI, không đụng `areaRegistry.tsx` |
-| **Đường B — 4 Phân hệ** | `DRL`, `MGHP`, `HOC_BONG`, `SHCN` | DB `V80+` (`quyen`, `vai_tro_tran_quyen`, `vai_tro_quyen`, Filtered Index L2) · BE `FoundationAuthzPort` + 1 bean `SubsystemContextualRoleContributor` · FE `areaRegistry.tsx` + `allowedActions[]` | Phân hệ chưa cắt chuyển chạy song song qua [LegacyAdapter.tsx](../../frontend/src/app/legacy/LegacyAdapter.tsx) và đường API cũ mà không vỡ |
+| **Đường B — 4 Phân hệ** | `DRL`, `MGHP`, `HOC_BONG`, `SHCN` | DB migration tiếp theo sau Cổng Git (`V82+`: `quyen`, `vai_tro_tran_quyen`, `vai_tro_quyen`, Filtered Index L2) · BE `FoundationAuthzPort` + 1 Spring bean `SubsystemContextualRoleContributor` · FE `areaRegistry.tsx` + `allowedActions[]` | Phân hệ chưa cắt chuyển chạy song song qua [LegacyAdapter.tsx](../../frontend/src/app/legacy/LegacyAdapter.tsx) và đường API cũ mà không vỡ |
 
-Màn hình quản trị `/quan-tri/phan-quyen` (20 API tại [AuthzAdminController.java](../../src/main/java/pbl6/ctsv/foundation/authz/admin/AuthzAdminController.java) và [AuthzIdentityAdminController.java](../../src/main/java/pbl6/ctsv/foundation/authz/admin/AuthzIdentityAdminController.java)) đọc động theo danh mục DB — phân hệ mới chỉ cần seed `V80+` là tự quản trị được cấp quyền, mẫu vai trò, tắt khẩn cấp và nhật ký mà **không sửa lõi Foundation hay FE quản trị**.
+Màn hình quản trị `/quan-tri/phan-quyen` (20 API tại [AuthzAdminController.java](../../src/main/java/pbl6/ctsv/foundation/authz/admin/AuthzAdminController.java) và [AuthzIdentityAdminController.java](../../src/main/java/pbl6/ctsv/foundation/authz/admin/AuthzIdentityAdminController.java)) đọc động theo danh mục DB — phân hệ mới chỉ cần seed danh mục ở migration tiếp theo (`V82+`) là tự quản trị được cấp quyền, mẫu vai trò, tắt khẩn cấp và nhật ký mà **không sửa lõi Foundation hay FE quản trị**.
 
 ---
 
@@ -61,9 +61,8 @@ Màn hình quản trị `/quan-tri/phan-quyen` (20 API tại [AuthzAdminControll
 | Kiểm sở hữu bản ghi đích, lọc đợt `KHOI_TAO`, vòng đời `DANG_MO`/`DA_HOAN_TAT`, `allowedActions[]`, masking dữ liệu nhạy cảm | Không can thiệp | Bắt buộc kiểm ở từng endpoint nghiệp vụ |
 
 **Prefix URL đi qua `AuthzEntryFilter` (fail-closed, chuẩn hóa percent-encoding và matrix params):**
-- `GET /api/ctsv/nen-tang/toi/quyen-han` (Bootstrap đơn nhất).
-- `/api/ctsv/nen-tang/quan-tri/**` (Quản trị phân quyền `/phan-quyen/**` và Đồng bộ `/dong-bo/**`).
-- `/api/ctsv/{mghp|hoc-bong|shcn|drl}/{ca-nhan|lop|don-vi|quan-ly}/**` (4 vùng tác nghiệp; CORS đã bật sẵn ở [FoundationConfiguration.java](../../src/main/java/pbl6/ctsv/foundation/web/FoundationConfiguration.java) và [AuthzConfiguration.java](../../src/main/java/pbl6/ctsv/foundation/authz/AuthzConfiguration.java), đã expose `ETag`, `Location`, `X-Authz-Revision`, `Idempotency-Replayed`, `Content-Disposition`).
+- `GET /api/ctsv/nen-tang/toi/quyen-han` (Bootstrap đơn nhất) và `/api/ctsv/nen-tang/quan-tri/**` (Quản trị phân quyền `/phan-quyen/**` và Đồng bộ `/dong-bo/**`) — CORS cấu hình tại [FoundationConfiguration.java](../../src/main/java/pbl6/ctsv/foundation/web/FoundationConfiguration.java) expose `ETag`, `Location`, `X-Authz-Revision`, `Idempotency-Replayed` *(không expose `Content-Disposition`)*.
+- `/api/ctsv/{mghp|hoc-bong|shcn|drl}/{ca-nhan|lop|don-vi|quan-ly}/**` (4 vùng tác nghiệp) — CORS cấu hình tại [AuthzConfiguration.java](../../src/main/java/pbl6/ctsv/foundation/authz/AuthzConfiguration.java) expose đầy đủ 5 header: `ETag`, `Location`, `X-Authz-Revision`, `Idempotency-Replayed`, `Content-Disposition`.
 - **Đường cũ không bị chặn:** `/api/xac-thuc/**`, `/api/ctsv/nen-tang/ho-so-nguon`, `/api/ctsv/nen-tang/toi/quyen-giao-dien`, `/api/ctsv/mghp/<legacy>`, `/api/shcn/**`, `/api/hoc-bong/**` giữ nguyên hành vi cũ cho tới khi từng phân hệ chuyển đổi.
 
 ---
@@ -86,7 +85,7 @@ boolean isPermissionActive(String permissionCode);
 boolean isRoleActive(DynamicRoleCode role);
 // AuthorizationDecision(boolean allowed, DenialReason reason, String errorCode, String authzAction)
 
-// 3. SPI vai trò động (1 @Component/phân hệ) — SubsystemContextualRoleContributor.java
+// 3. SPI vai trò động (1 Spring bean/phân hệ) — SubsystemContextualRoleContributor.java
 SubsystemCode subsystem(); // MGHP | HOC_BONG | SHCN | DRL
 List<DynamicRolePresence> findDynamicRoles(UserIdentity identity);
 // DynamicRolePresence(DynamicScope scope, DynamicRoleCode roleCode, AccessMode mode)
@@ -103,7 +102,7 @@ Chữ ký đầy đủ tại [FoundationAuthzPort.java](../../src/main/java/pbl6
 ### 3.2 Đường B — 4 Phân hệ (`DRL`, `MGHP`, `HOC_BONG`, `SHCN`)
 
 **Cài đặt SPI Contributor — đối chiếu mẫu sống [DrlContextualRoleContributor.java](../../src/main/java/pbl6/ctsv/drl/authz/DrlContextualRoleContributor.java):**
-- Đăng ký đúng **1 `@Component` bean** mỗi phân hệ; trả tối đa 4 `DynamicRolePresence` khớp đúng trần phạm vi (`SINH_VIEN → CA_NHAN`, `LOP_TRUONG`/`GVCN → LOP`, `KHOA → DON_VI`).
+- Đăng ký đúng **1 Spring bean (`@Component` hoặc `@Bean`)** mỗi phân hệ; trả tối đa 4 `DynamicRolePresence` khớp đúng trần phạm vi (`SINH_VIEN → CA_NHAN`, `LOP_TRUONG`/`GVCN → LOP`, `KHOA → DON_VI`).
 - **0 truy vấn bảng hồ sơ cá nhân (~20.000 dòng/đợt) cho `CA_NHAN`:** chỉ kiểm `identity.studentId() != null` kết hợp cache vòng đời đợt nội bộ (TTL 30s + gọi `invalidateAfterCommit()` sau khi mở/công bố đợt).
 - Khởi tạo `JdbcTemplate` nội bộ riêng với `setQueryTimeout(2)` (không đăng ký `@Bean JdbcTemplate` thứ 2). Foundation gọi SPI tuần tự ngoài transaction và tự cô lập lỗi/timeout vào `degradedModules[]`.
 - Khi contributor trả `AccessMode.HISTORY_ONLY`, Foundation tự chiếu chỉ còn các quyền có `chi_doc = 1` ở bootstrap; tại endpoint ghi, phân hệ **vẫn bắt buộc chặn** với `403 ROUND_READ_ONLY`.
@@ -137,11 +136,11 @@ Mọi response lỗi trả `Content-Type: application/problem+json` gồm `type`
 
 ---
 
-## 4. Quy tắc Database (`V80+`) khi mở phân hệ mới
+## 4. Quy tắc Database khi mở phân hệ mới (migration tiếp theo sau Cổng Git)
 
-- **Bất biến lịch sử Flyway:** giữ nguyên SQL/checksum/version của toàn bộ `V1..V79` ([V60](../../src/main/resources/db/migration/V60__authz_m1_schema.sql), [V61](../../src/main/resources/db/migration/V61__authz_m2_standby_catalogue.sql), [V66](../../src/main/resources/db/migration/V66__authz_remove_unused_aux_permissions.sql), [V79](../../src/main/resources/db/migration/V79__authz_m2_finalize.sql)). Mọi bổ sung đánh số tiếp theo `V80+` (điều phối version trước khi merge).
-- **Quy ước đặt tên mã quyền phân hệ:** dùng tiền tố `<prefix>` ∈ `{mghp, hocbong, shcn, drl}` với hậu tố thống nhất theo vai trò/chức năng: `config.manage`, `round.manage`, `round.read` (`chi_doc=1`), `record.review`, `record.adjust`, `round.approve`, `unit.read` (`chi_doc=1`), `unit.manage`, `class.read` (`chi_doc=1`), `class.manage`, `self.read` (`chi_doc=1`), `self.interact`, `signing.sign`, `signing.reconcile` (chỉ đăng ký các mã khớp nghiệp vụ thực tế).
-- **4 bước đăng ký danh mục quyền mới trong `V80+`:**
+- **Bất biến lịch sử Flyway:** giữ nguyên SQL/checksum/version của toàn bộ các migration đã merge trên `main` (gồm nhóm AUTHZ [V60](../../src/main/resources/db/migration/V60__authz_m1_schema.sql), [V61](../../src/main/resources/db/migration/V61__authz_m2_standby_catalogue.sql), [V66](../../src/main/resources/db/migration/V66__authz_remove_unused_aux_permissions.sql), [V79](../../src/main/resources/db/migration/V79__authz_m2_finalize.sql) và các bản đã hợp nhất tiếp theo như `V80`–`V81`). Không đặt cứng số version tương lai trước khi đồng bộ `main`; cấp số kế tiếp sau Cổng Git (hiện `V82+`).
+- **Quy ước đặt tên mã quyền phân hệ:** dùng tiền tố `<prefix>` ∈ `{mghp, hocbong, shcn, drl}` với hậu tố thống nhất theo vai trò/chức năng: `config.manage`, `round.manage`, `round.read` (`chi_doc=1`), `record.review`, `record.adjust`, `decision.manage`, `round.approve`, `unit.read` (`chi_doc=1`), `unit.manage`, `class.read` (`chi_doc=1`), `class.manage`, `self.read` (`chi_doc=1`), `self.interact`, `signing.sign`, `signing.reconcile` (chỉ đăng ký các mã khớp nghiệp vụ thực tế).
+- **4 bước đăng ký danh mục quyền mới trong migration mở rộng (`V82+`):**
   1. `INSERT dbo.quyen(ma, ma_phan_he, chi_doc, la_quyen_bao_ve, dang_hoat_dong)` (`la_quyen_bao_ve = 0`, đánh dấu chính xác `chi_doc = 1` cho quyền đọc để `HISTORY_ONLY` chiếu đúng).
   2. `INSERT dbo.vai_tro_tran_quyen(vai_tro_id, quyen_id, ma_phan_he_ap_dung, pham_vi_yeu_cau, la_bat_buoc)` (không còn cột `mac_dinh_chan`): `pham_vi_yeu_cau` phải bằng `vai_tro.pham_vi_mac_dinh`, `la_bat_buoc = 0`, `admin_ctsv` chỉ bind `CTSV`, 7 vai trò còn lại cấm bind `CTSV`.
   3. `INSERT dbo.vai_tro_quyen(...)` cho tập quyền bật mặc định (FK 4 cột sang `vai_tro_tran_quyen` ép cứng Role Ceiling tại DB).
@@ -174,7 +173,7 @@ Mọi response lỗi trả `Content-Type: application/problem+json` gồm `type`
 3. **Cấm bỏ qua kiểm sở hữu L2 hoặc làm lộ IDOR:** Không chỉ kiểm `checkDynamic` mà quên kiểm bản ghi đích thuộc phạm vi người gọi và lọc đợt `KHOI_TAO`; vùng động `/{id}` luôn trả `404 RESOURCE_NOT_FOUND` khi ngoài phạm vi.
 4. **Cấm lưu 4 vai trò động trong L1B hoặc đặt FK sang `dbo.vai_tro`:** `sinh_vien`, `lop_truong`, `gvcn`, `khoa` chỉ suy diễn động qua SPI; không cấp trong `phan_quyen_nguoi_dung`.
 5. **Cấm probe phân hệ cũ lúc login và cấm gửi `X-Active-Role`:** Ngữ cảnh vai trò lấy từ URL `{scope-slug}`; mọi request FE mới đi qua `apiJson`/`downloadBlob`.
-6. **Cấm sửa `V1..V79` hoặc bỏ qua `catalog_version`:** Migration mới đánh số `V80+`, giữ nguyên checksum cũ và tăng `authz_catalog_meta.catalog_version` đúng thứ tự khóa.
+6. **Cấm sửa migration đã merge hoặc bỏ qua `catalog_version`:** Giữ nguyên checksum toàn bộ lịch sử Flyway đã hợp nhất trên `main` (`V1..V81`), đánh số migration mới sau Cổng Git (`V82+`) và tăng `authz_catalog_meta.catalog_version` đúng thứ tự khóa.
 
 ### Checklist tích hợp nhanh
 
@@ -184,8 +183,8 @@ Mọi response lỗi trả `Content-Type: application/problem+json` gồm `type`
 - [ ] FE thay placeholder ở `/quan-tri/dong-bo`, mọi request gọi qua `apiJson`/`downloadBlob`, test đủ ca có quyền (`admin_ctsv`), bị `DENY` `ctsv.sync.manage` và user thường (`403`).
 
 **B. Phân hệ mới (`DRL`, `MGHP`, `HOC_BONG`, `SHCN`):**
-- [ ] Migration `V80+` đăng ký `quyen` (`chi_doc` chuẩn), `vai_tro_tran_quyen`, `vai_tro_quyen`, Filtered Index L2 và tăng `authz_catalog_meta.catalog_version`.
-- [ ] 1 `@Component` cài đặt `SubsystemContextualRoleContributor` (`setQueryTimeout(2)`, cache vòng đời đợt + `invalidateAfterCommit()`, 0 query bảng hồ sơ cá nhân, `AND <col> IS NOT NULL`).
+- [ ] Migration mới (`V82+` sau Cổng Git) đăng ký `quyen` (`chi_doc` chuẩn), `vai_tro_tran_quyen`, `vai_tro_quyen`, Filtered Index L2 và tăng `authz_catalog_meta.catalog_version`.
+- [ ] 1 Spring bean (`@Component` hoặc `@Bean`) cài đặt `SubsystemContextualRoleContributor` (`setQueryTimeout(2)`, cache vòng đời đợt + `invalidateAfterCommit()`, 0 query bảng hồ sơ cá nhân, `AND <col> IS NOT NULL`).
 - [ ] Endpoint áp đủ quy tắc 5 bước (§3.2), trả `allowedActions[]`, chặn ghi khi `HISTORY_ONLY` (`403 ROUND_READ_ONLY`), trả `404 RESOURCE_NOT_FOUND` khi ngoài phạm vi hoặc đợt `KHOI_TAO`.
 - [ ] FE khai báo `<module>Module.tsx`, đăng ký 1 dòng tại `areaRegistry.tsx`, gọi API qua `apiJson`/`downloadBlob`, có test đủ quyền / thiếu quyền / truy cập trực tiếp URL / đồng bộ nóng sau thu hồi.
 - [ ] Khởi tạo DEV `ctsv_dev` bằng `Bootstrap-AuthzDev.ps1` theo [tools/dev/authz/README.md](../../tools/dev/authz/README.md) và kiểm thử trình duyệt thật.

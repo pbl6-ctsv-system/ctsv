@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
-import { getRoleTemplate, listPermissions, listRoles } from './authzAdminApi';
+import { getRoleTemplate } from './authzAdminApi';
 import {
   computeMatrixDirtyPairs,
   extractActiveCatalogModules,
@@ -10,7 +10,7 @@ import {
   type MatrixPairSnapshot,
 } from './authzAdminModel';
 import type { ModuleLoadState, PermissionRowMeta } from './MatrixTable';
-import type { PermissionSummaryResponse, RoleSummaryResponse } from './authzAdminTypes';
+import type { SharedAuthzCatalog } from './authzAdminTypes';
 
 export type RoleGroupFilter = 'ALL' | 'GAN_TRUC_TIEP' | 'SUY_DIEN_DONG';
 export type PermTypeFilter = 'ALL' | 'READ' | 'WRITE' | 'CHANGED';
@@ -25,12 +25,25 @@ function sameCodeSet(a: readonly string[], b: readonly string[]): boolean {
   return b.every((code) => setA.has(code));
 }
 
-export function useTemplateMatrix(client: AuthClient) {
-  const [roles, setRoles] = useState<RoleSummaryResponse[]>([]);
-  const [catalogPermissions, setCatalogPermissions] = useState<PermissionSummaryResponse[]>([]);
-  const [rolesLoading, setRolesLoading] = useState(true);
-  const [rolesError, setRolesError] = useState<unknown>(null);
-  const [rolesReloadTick, setRolesReloadTick] = useState(0);
+export function useTemplateMatrix(
+  client: AuthClient,
+  catalog: SharedAuthzCatalog,
+  isActive = true,
+  catalogMutationVersion = 0,
+  onAuditMutated?: () => void,
+) {
+  const {
+    roles,
+    permissions: catalogPermissions,
+    rolesLoading: sharedRolesLoading,
+    permsLoading: sharedPermsLoading,
+    rolesError: sharedRolesError,
+    permsError: sharedPermsError,
+    refreshRoles,
+    refreshAll: refreshSharedCatalog,
+  } = catalog;
+  const rolesLoading = sharedRolesLoading || sharedPermsLoading;
+  const rolesError = sharedRolesError ?? sharedPermsError;
 
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
   const [requestedModules, setRequestedModules] = useState<Record<string, number>>({});
@@ -51,6 +64,7 @@ export function useTemplateMatrix(client: AuthClient) {
 
   const moduleControllersRef = useRef<Map<string, AbortController>>(new Map());
   const fetchedSignatureRef = useRef<Record<string, string>>({});
+  const lastCatalogMutationRef = useRef<number>(catalogMutationVersion);
 
   useEffect(() => {
     const controllers = moduleControllersRef.current;
@@ -63,61 +77,47 @@ export function useTemplateMatrix(client: AuthClient) {
     };
   }, [client]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setRolesLoading(true);
-    setRolesError(null);
-    Promise.all([
-      listRoles(client, controller.signal),
-      listPermissions(client, {}, controller.signal),
-    ])
-      .then(([roleRes, permRes]) => {
-        if (controller.signal.aborted) {
-          return;
-        }
-        setRoles(roleRes);
-        setCatalogPermissions(permRes);
-        const defaults = extractActiveCatalogModules(permRes).slice(0, INITIAL_AUTO_EXPAND_COUNT);
-        if (defaults.length > 0) {
-          setExpandedModules((prev) => {
-            if (Object.keys(prev).length > 0) {
-              return prev;
-            }
-            const init: Record<string, boolean> = {};
-            for (const mod of defaults) {
-              init[mod] = true;
-            }
-            return init;
-          });
-          setRequestedModules((prev) => {
-            if (Object.keys(prev).length > 0) {
-              return prev;
-            }
-            const init: Record<string, number> = {};
-            for (const mod of defaults) {
-              init[mod] = 1;
-            }
-            return init;
-          });
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setRolesError(err);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setRolesLoading(false);
-        }
-      });
-    return () => controller.abort();
-  }, [client, rolesReloadTick]);
-
   const allModules = useMemo(
     () => extractActiveCatalogModules(catalogPermissions),
     [catalogPermissions],
   );
+
+  // Auto-expand first 2 active catalog modules as soon as shared catalog permissions arrive
+  useEffect(() => {
+    const defaults = allModules.slice(0, INITIAL_AUTO_EXPAND_COUNT);
+    if (defaults.length === 0) {
+      return;
+    }
+    setExpandedModules((prev) => {
+      if (Object.keys(prev).length > 0) {
+        return prev;
+      }
+      const init: Record<string, boolean> = {};
+      for (const mod of defaults) {
+        init[mod] = true;
+      }
+      return init;
+    });
+    setRequestedModules((prev) => {
+      if (Object.keys(prev).length > 0) {
+        return prev;
+      }
+      const init: Record<string, number> = {};
+      for (const mod of defaults) {
+        init[mod] = 1;
+      }
+      return init;
+    });
+  }, [allModules]);
+
+  // If Tab 3 toggled a role/permission while Tab 2 was hidden, refresh loaded templates once Tab 2 becomes active
+  useEffect(() => {
+    if (!isActive || catalogMutationVersion === lastCatalogMutationRef.current) {
+      return;
+    }
+    lastCatalogMutationRef.current = catalogMutationVersion;
+    setReloadEpoch((e) => e + 1);
+  }, [isActive, catalogMutationVersion]);
 
   useEffect(() => {
     if (!rolesLoading && moduleFilter !== 'ALL' && allModules.length > 0 && !allModules.includes(moduleFilter)) {
@@ -208,16 +208,16 @@ export function useTemplateMatrix(client: AuthClient) {
   }, []);
 
   const retryRoles = useCallback(() => {
-    setRolesReloadTick((t) => t + 1);
-  }, []);
+    refreshSharedCatalog();
+  }, [refreshSharedCatalog]);
 
   const reloadAll = useCallback(() => {
     setDrafts({});
     setEditingRoles({});
     setBumpedRoleCodes([]);
-    setRolesReloadTick((t) => t + 1);
+    refreshSharedCatalog();
     setReloadEpoch((e) => e + 1);
-  }, []);
+  }, [refreshSharedCatalog]);
 
   const allowedByPair = useMemo<Readonly<Record<string, ReadonlySet<string>>>>(() => {
     const map: Record<string, ReadonlySet<string>> = {};
@@ -565,15 +565,17 @@ export function useTemplateMatrix(client: AuthClient) {
   const finishAllSaved = useCallback(() => {
     setEditingRoles({});
     setBumpedRoleCodes([]);
-    setRolesReloadTick((t) => t + 1);
+    refreshRoles();
+    onAuditMutated?.();
     setReloadEpoch((e) => e + 1);
-  }, []);
+  }, [refreshRoles, onAuditMutated]);
 
   const handleSaveModalClosed = useCallback(() => {
     if (bumpedRoleCodes.length > 0) {
-      setRolesReloadTick((t) => t + 1);
+      refreshRoles();
+      onAuditMutated?.();
     }
-  }, [bumpedRoleCodes.length]);
+  }, [bumpedRoleCodes.length, refreshRoles, onAuditMutated]);
 
   const inactiveRoles = useMemo(
     () => orderedRoles.filter((r) => !r.active),

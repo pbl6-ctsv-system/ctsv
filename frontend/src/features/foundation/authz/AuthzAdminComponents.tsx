@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { errorMessage } from '../../../shared/api/error-message';
+import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';
 import type { AuthClient } from '../../../shared/types/api';
 import {
   ModalDialog,
@@ -363,6 +364,7 @@ export function UserPicker({
   const inputId = useId();
   const errorId = useId();
   const [keyword, setKeyword] = useState('');
+  const debouncedKeyword = useDebouncedValue(keyword, 250);
   const [expanded, setExpanded] = useState(!compact);
   const [page, setPage] = useState(0);
   const [items, setItems] = useState<IdentitySummaryResponse[]>([]);
@@ -386,7 +388,7 @@ export function UserPicker({
     listIdentities(
       client,
       {
-        keyword: keyword.trim() || undefined,
+        keyword: debouncedKeyword.trim() || undefined,
         active: activeOnly ? 'true' : undefined,
         profileType: profileType || undefined,
         page,
@@ -411,7 +413,7 @@ export function UserPicker({
         }
       });
     return () => controller.abort();
-  }, [client, keyword, activeOnly, profileType, page, showResults, selected]);
+  }, [client, debouncedKeyword, activeOnly, profileType, page, showResults, selected]);
 
   return (
     <div className={styles.filterField}>

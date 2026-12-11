@@ -83,33 +83,36 @@ public final class AuthzCatalogAdminService {
     }
 
     public List<RoleSummaryResponse> listRoles(ActorSession actor) {
-        return support.executeInTx(() -> {
-            support.requireLiveRolesManage(actor);
-            var rows = jdbc.query(
-                    """
-                    SELECT r.id, r.ma, r.ten, r.cach_gan, r.pham_vi_mac_dinh,
-                           r.dang_hoat_dong, r.la_vai_tro_bao_ve, r.rowversion,
-                           (SELECT COUNT(*) FROM dbo.vai_tro_quyen t WHERE t.vai_tro_id = r.id) AS perm_count
-                    FROM dbo.vai_tro r
-                    WHERE r.cach_gan IS NOT NULL
-                    ORDER BY r.id
-                    """,
-                    (rs, n) -> mapRoleRow(rs));
-            return rows.stream().map(this::toRoleSummary).toList();
-        });
+        return support.executeAuthorizedRead(actor, this::listRolesInAuthorizedReadTx);
+    }
+
+    List<RoleSummaryResponse> listRolesInAuthorizedReadTx() {
+        var rows = jdbc.query(
+                """
+                SELECT r.id, r.ma, r.ten, r.cach_gan, r.pham_vi_mac_dinh,
+                       r.dang_hoat_dong, r.la_vai_tro_bao_ve, r.rowversion,
+                       (SELECT COUNT(*) FROM dbo.vai_tro_quyen t WHERE t.vai_tro_id = r.id) AS perm_count
+                FROM dbo.vai_tro r
+                WHERE r.cach_gan IS NOT NULL
+                ORDER BY r.id
+                """,
+                (rs, n) -> mapRoleRow(rs));
+        return rows.stream().map(this::toRoleSummary).toList();
     }
 
     public AdminResult<RoleTemplateResponse> getRoleTemplate(
             ActorSession actor, String roleCode, String moduleCodeRaw) {
+        return support.executeAuthorizedRead(
+                actor, () -> getRoleTemplateInAuthorizedReadTx(roleCode, moduleCodeRaw));
+    }
+
+    AdminResult<RoleTemplateResponse> getRoleTemplateInAuthorizedReadTx(String roleCode, String moduleCodeRaw) {
         var moduleCode = http.requireGrantModule(moduleCodeRaw, true);
-        return support.executeInTx(() -> {
-            support.requireLiveRolesManage(actor);
-            var role = findRole(roleCode)
-                    .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy vai trò."));
-            validateRoleModulePair(role.roleCode(), moduleCode);
-            var response = buildRoleTemplateResponse(role, moduleCode);
-            return AdminResult.ok(response, response.etag());
-        });
+        var role = findRole(roleCode)
+                .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy vai trò."));
+        validateRoleModulePair(role.roleCode(), moduleCode);
+        var response = buildRoleTemplateResponse(role, moduleCode);
+        return AdminResult.ok(response, response.etag());
     }
 
     public AdminResult<RoleTemplateResponse> updateRoleTemplate(
@@ -229,48 +232,54 @@ public final class AuthzCatalogAdminService {
             String applicableModuleCode,
             String requiredScope,
             Boolean active) {
+        return support.executeAuthorizedRead(
+                actor, () -> listPermissionsInAuthorizedReadTx(moduleCode, applicableModuleCode, requiredScope, active));
+    }
+
+    List<PermissionSummaryResponse> listPermissionsInAuthorizedReadTx(
+            String moduleCode,
+            String applicableModuleCode,
+            String requiredScope,
+            Boolean active) {
         GrantModuleCode parsedOwner = http.parseOptionalModule(moduleCode, "moduleCode");
         GrantModuleCode parsedApplicable = http.parseOptionalModule(applicableModuleCode, "applicableModuleCode");
         String parsedScope = parseOptionalRequiredScope(requiredScope);
 
-        return support.executeInTx(() -> {
-            support.requireLiveRolesManage(actor);
-            var where = new StringBuilder(" WHERE 1 = 1");
-            var args = new ArrayList<Object>();
-            if (parsedOwner != null) {
-                where.append(" AND q.ma_phan_he = ?");
-                args.add(parsedOwner.name());
+        var where = new StringBuilder(" WHERE 1 = 1");
+        var args = new ArrayList<Object>();
+        if (parsedOwner != null) {
+            where.append(" AND q.ma_phan_he = ?");
+            args.add(parsedOwner.name());
+        }
+        if (active != null) {
+            where.append(" AND q.dang_hoat_dong = ?");
+            args.add(active ? 1 : 0);
+        }
+        if (parsedApplicable != null || parsedScope != null) {
+            where.append(" AND EXISTS (SELECT 1 FROM dbo.vai_tro_tran_quyen c WHERE c.quyen_id = q.id");
+            if (parsedApplicable != null) {
+                where.append(" AND c.ma_phan_he_ap_dung = ?");
+                args.add(parsedApplicable.name());
             }
-            if (active != null) {
-                where.append(" AND q.dang_hoat_dong = ?");
-                args.add(active ? 1 : 0);
+            if (parsedScope != null) {
+                where.append(" AND c.pham_vi_yeu_cau = ?");
+                args.add(parsedScope);
             }
-            if (parsedApplicable != null || parsedScope != null) {
-                where.append(" AND EXISTS (SELECT 1 FROM dbo.vai_tro_tran_quyen c WHERE c.quyen_id = q.id");
-                if (parsedApplicable != null) {
-                    where.append(" AND c.ma_phan_he_ap_dung = ?");
-                    args.add(parsedApplicable.name());
-                }
-                if (parsedScope != null) {
-                    where.append(" AND c.pham_vi_yeu_cau = ?");
-                    args.add(parsedScope);
-                }
-                where.append(")");
-            }
+            where.append(")");
+        }
 
-            var rows = jdbc.query(
-                    """
-                    SELECT q.id, q.ma, q.ma_phan_he, q.chi_doc, q.la_quyen_bao_ve, q.dang_hoat_dong, q.rowversion
-                    FROM dbo.quyen q
-                    """ + where + " ORDER BY q.id",
-                    (rs, n) -> mapPermissionRow(rs),
-                    args.toArray());
+        var rows = jdbc.query(
+                """
+                SELECT q.id, q.ma, q.ma_phan_he, q.chi_doc, q.la_quyen_bao_ve, q.dang_hoat_dong, q.rowversion
+                FROM dbo.quyen q
+                """ + where + " ORDER BY q.id",
+                (rs, n) -> mapPermissionRow(rs),
+                args.toArray());
 
-            var scopesByPermId = readSupportedScopesByPermission();
-            return rows.stream()
-                    .map(row -> toPermissionSummary(row, scopesByPermId.getOrDefault(row.id(), List.of())))
-                    .toList();
-        });
+        var scopesByPermId = readSupportedScopesByPermission();
+        return rows.stream()
+                .map(row -> toPermissionSummary(row, scopesByPermId.getOrDefault(row.id(), List.of())))
+                .toList();
     }
 
     public AdminResult<RoleSummaryResponse> updateRoleStatus(
@@ -389,62 +398,73 @@ public final class AuthzCatalogAdminService {
             Instant to,
             Integer page,
             Integer size) {
+        return support.executeAuthorizedRead(
+                actor,
+                () -> listAuditLogsInAuthorizedReadTx(
+                        filterActorUserId, targetType, targetId, from, to, page, size));
+    }
+
+    PageResponse<AuditEntryResponse> listAuditLogsInAuthorizedReadTx(
+            Long filterActorUserId,
+            String targetType,
+            String targetId,
+            Instant from,
+            Instant to,
+            Integer page,
+            Integer size) {
         int pageNum = http.parsePage(page);
         int pageSize = http.parseSize(size);
         String parsedTargetType = parseOptionalTargetType(targetType);
         String parsedTargetId = targetId == null || targetId.isBlank() ? null : targetId.trim();
 
-        return support.executeInTx(() -> {
-            support.requireLiveRolesManage(actor);
-            Instant now = support.dbUtcNow().toInstant();
-            var window = http.resolveAuditWindow(from, to, now);
+        Instant now = support.dbUtcNow().toInstant();
+        var window = http.resolveAuditWindow(from, to, now);
 
-            var where = new StringBuilder(" FROM dbo.nhat_ky_phan_quyen WHERE created_at >= ? AND created_at <= ?");
-            var args = new ArrayList<Object>();
-            args.add(AuthzAdminSupport.toUtcOffset(window.from()));
-            args.add(AuthzAdminSupport.toUtcOffset(window.to()));
-            if (filterActorUserId != null) {
-                where.append(" AND actor_user_id = ?");
-                args.add(filterActorUserId);
-            }
-            if (parsedTargetType != null) {
-                where.append(" AND target_type = ?");
-                args.add(parsedTargetType);
-            }
-            if (parsedTargetId != null) {
-                where.append(" AND target_id = ?");
-                args.add(parsedTargetId);
-            }
+        var where = new StringBuilder(" FROM dbo.nhat_ky_phan_quyen WHERE created_at >= ? AND created_at <= ?");
+        var args = new ArrayList<Object>();
+        args.add(AuthzAdminSupport.toUtcOffset(window.from()));
+        args.add(AuthzAdminSupport.toUtcOffset(window.to()));
+        if (filterActorUserId != null) {
+            where.append(" AND actor_user_id = ?");
+            args.add(filterActorUserId);
+        }
+        if (parsedTargetType != null) {
+            where.append(" AND target_type = ?");
+            args.add(parsedTargetType);
+        }
+        if (parsedTargetId != null) {
+            where.append(" AND target_id = ?");
+            args.add(parsedTargetId);
+        }
 
-            Long totalObj = jdbc.queryForObject("SELECT COUNT_BIG(*)" + where, Long.class, args.toArray());
-            long total = totalObj == null ? 0L : totalObj;
-            if (total == 0) {
-                return new PageResponse<>(List.of(), http.toOffsetPage(pageNum, pageSize, 0));
-            }
+        Long totalObj = jdbc.queryForObject("SELECT COUNT_BIG(*)" + where, Long.class, args.toArray());
+        long total = totalObj == null ? 0L : totalObj;
+        if (total == 0) {
+            return new PageResponse<>(List.of(), http.toOffsetPage(pageNum, pageSize, 0));
+        }
 
-            var pageArgs = new ArrayList<Object>(args);
-            pageArgs.add((long) pageNum * pageSize);
-            pageArgs.add(pageSize);
+        var pageArgs = new ArrayList<Object>(args);
+        pageArgs.add((long) pageNum * pageSize);
+        pageArgs.add(pageSize);
 
-            var items = jdbc.query(
-                    """
-                    SELECT id, actor_user_id, target_type, target_id, action,
-                           before_snapshot, after_snapshot, reason, correlation_id, created_at
-                    """ + where + " ORDER BY created_at DESC, id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
-                    (rs, n) -> new AuditEntryResponse(
-                            Long.toString(rs.getLong("id")),
-                            Long.toString(rs.getLong("actor_user_id")),
-                            rs.getString("target_type"),
-                            rs.getString("target_id"),
-                            rs.getString("action"),
-                            rs.getString("before_snapshot"),
-                            rs.getString("after_snapshot"),
-                            rs.getString("reason"),
-                            rs.getString("correlation_id"),
-                            rs.getObject("created_at", OffsetDateTime.class).toInstant()),
-                    pageArgs.toArray());
-            return new PageResponse<>(items, http.toOffsetPage(pageNum, pageSize, total));
-        });
+        var items = jdbc.query(
+                """
+                SELECT id, actor_user_id, target_type, target_id, action,
+                       before_snapshot, after_snapshot, reason, correlation_id, created_at
+                """ + where + " ORDER BY created_at DESC, id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+                (rs, n) -> new AuditEntryResponse(
+                        Long.toString(rs.getLong("id")),
+                        Long.toString(rs.getLong("actor_user_id")),
+                        rs.getString("target_type"),
+                        rs.getString("target_id"),
+                        rs.getString("action"),
+                        rs.getString("before_snapshot"),
+                        rs.getString("after_snapshot"),
+                        rs.getString("reason"),
+                        rs.getString("correlation_id"),
+                        rs.getObject("created_at", OffsetDateTime.class).toInstant()),
+                pageArgs.toArray());
+        return new PageResponse<>(items, http.toOffsetPage(pageNum, pageSize, total));
     }
 
     private void lockCatalogMeta() {

@@ -15,13 +15,18 @@ public final class AuthzAdminDtos {
 
     private AuthzAdminDtos() {}
 
-    /** Authenticated actor session passed from controllers into services for 3-layer live guard checks. */
-    public record ActorSession(long userId, UUID accountId, long tokenVersion) {
+    /** Authenticated actor session passed from controllers into services for live guard checks. */
+    public record ActorSession(long userId, UUID accountId, long tokenVersion, boolean entryVerified) {
+        public ActorSession(long userId, UUID accountId, long tokenVersion) {
+            this(userId, accountId, tokenVersion, false);
+        }
+
         public static ActorSession from(AuthzRequestContext ctx) {
             return new ActorSession(
                     ctx.identity().userId(),
                     ctx.principal().accountId(),
-                    ctx.principal().tokenVersion());
+                    ctx.principal().tokenVersion(),
+                    true);
         }
     }
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
+import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
 import {
@@ -61,6 +62,7 @@ export function IdentityDirectoryModal({
   const [activeTab, setActiveTab] = useState<DirectoryTabId>('pending');
 
   const [pendingKeyword, setPendingKeyword] = useState('');
+  const debouncedPendingKeyword = useDebouncedValue(pendingKeyword, 250);
   const [pendingPageNum, setPendingPageNum] = useState(0);
   const [pendingItems, setPendingItems] = useState<UnactivatedAccountResponse[]>([]);
   const [pendingPage, setPendingPage] = useState<HasNextPage>({
@@ -72,6 +74,7 @@ export function IdentityDirectoryModal({
   const [pendingError, setPendingError] = useState<unknown>(null);
 
   const [dirKeyword, setDirKeyword] = useState('');
+  const debouncedDirKeyword = useDebouncedValue(dirKeyword, 250);
   const [dirActive, setDirActive] = useState('');
   const [dirProfileType, setDirProfileType] = useState('');
   const [dirPageNum, setDirPageNum] = useState(0);
@@ -111,7 +114,7 @@ export function IdentityDirectoryModal({
     listUnactivatedAccounts(
       client,
       {
-        keyword: pendingKeyword.trim() || undefined,
+        keyword: debouncedPendingKeyword.trim() || undefined,
         page: pendingPageNum,
         size: 10,
       },
@@ -138,7 +141,7 @@ export function IdentityDirectoryModal({
         }
       });
     return () => controller.abort();
-  }, [client, pendingKeyword, pendingPageNum, reloadTick]);
+  }, [client, debouncedPendingKeyword, pendingPageNum, reloadTick]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -147,7 +150,7 @@ export function IdentityDirectoryModal({
     listIdentities(
       client,
       {
-        keyword: dirKeyword.trim() || undefined,
+        keyword: debouncedDirKeyword.trim() || undefined,
         active: dirActive || undefined,
         profileType: dirProfileType || undefined,
         page: dirPageNum,
@@ -176,7 +179,7 @@ export function IdentityDirectoryModal({
         }
       });
     return () => controller.abort();
-  }, [client, dirKeyword, dirActive, dirProfileType, dirPageNum, reloadTick]);
+  }, [client, debouncedDirKeyword, dirActive, dirProfileType, dirPageNum, reloadTick]);
 
   // Resume activation cleanly via uniform page-size scan (page=0..9, size=100) with AbortController
   useEffect(() => {
@@ -391,9 +394,9 @@ export function IdentityDirectoryModal({
               />
             </FilterBar>
 
-            {pendingLoading || pendingError || pendingItems.length === 0 ? (
+            {(pendingLoading && pendingItems.length === 0) || pendingError || (!pendingLoading && pendingItems.length === 0) ? (
               <StatePanel
-                loading={pendingLoading}
+                loading={pendingLoading && pendingItems.length === 0}
                 error={pendingError}
                 empty={!pendingLoading && !pendingError && pendingItems.length === 0}
                 emptyTitle={
@@ -552,9 +555,9 @@ export function IdentityDirectoryModal({
               )}
             </FilterBar>
 
-            {dirLoading || dirError || dirItems.length === 0 ? (
+            {(dirLoading && dirItems.length === 0) || dirError || (!dirLoading && dirItems.length === 0) ? (
               <StatePanel
-                loading={dirLoading}
+                loading={dirLoading && dirItems.length === 0}
                 error={dirError}
                 empty={!dirLoading && !dirError && dirItems.length === 0}
                 emptyTitle={
@@ -587,7 +590,7 @@ export function IdentityDirectoryModal({
               />
             ) : (
               <>
-                <DataTable ariaLabel="Danh bạ tài khoản CTSV đã kích hoạt">
+                <DataTable ariaLabel="Danh bạ tài khoản CTSV đã kích hoạt" busy={dirLoading}>
                   <thead>
                     <tr>
                       <th scope="col">Người dùng</th>

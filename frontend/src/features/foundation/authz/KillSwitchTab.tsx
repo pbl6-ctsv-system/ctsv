@@ -11,19 +11,18 @@ import {
   StatusTag,
   kitStyles,
 } from '../../../shared/ui/kit';
-import {
-  listPermissions,
-  listRoles,
-  updatePermissionStatus,
-  updateRoleStatus,
-} from './authzAdminApi';
+import { updatePermissionStatus, updateRoleStatus } from './authzAdminApi';
 import { ConfirmReasonDialog } from './AuthzAdminComponents';
 import {
   extractActiveCatalogModules,
   moduleShortLabel,
   permissionDisplayLabel,
 } from './authzAdminModel';
-import type { PermissionSummaryResponse, RoleSummaryResponse } from './authzAdminTypes';
+import type {
+  PermissionSummaryResponse,
+  RoleSummaryResponse,
+  SharedAuthzCatalog,
+} from './authzAdminTypes';
 import ksStyles from './KillSwitchTab.module.css';
 
 type PendingToggle =
@@ -32,21 +31,31 @@ type PendingToggle =
 
 export function KillSwitchTab({
   client,
+  catalog,
+  isActive = true,
   onHeaderActionsChange,
+  onCatalogMutated,
 }: {
   client: AuthClient;
+  catalog: SharedAuthzCatalog;
+  isActive?: boolean;
   onHeaderActionsChange?: (node: ReactNode) => void;
+  onCatalogMutated?: () => void;
 }) {
   const searchInputId = useId();
-  const [roles, setRoles] = useState<RoleSummaryResponse[]>([]);
-  const [rolesLoading, setRolesLoading] = useState(true);
-  const [rolesError, setRolesError] = useState<unknown>(null);
-  const [rolesReloadTick, setRolesReloadTick] = useState(0);
-
-  const [permissions, setPermissions] = useState<PermissionSummaryResponse[]>([]);
-  const [permsLoading, setPermsLoading] = useState(true);
-  const [permsError, setPermsError] = useState<unknown>(null);
-  const [permsReloadTick, setPermsReloadTick] = useState(0);
+  const {
+    roles,
+    rolesLoading,
+    rolesError,
+    permissions,
+    permsLoading,
+    permsError,
+    refreshRoles,
+    refreshPermissions,
+    refreshAll,
+    patchRole,
+    patchPermission,
+  } = catalog;
 
   const [moduleFilter, setModuleFilter] = useState<string>('CTSV');
   const [permActive, setPermActive] = useState<string>('');
@@ -54,52 +63,6 @@ export function KillSwitchTab({
 
   const [pendingToggle, setPendingToggle] = useState<PendingToggle | null>(null);
   const [notice, setNotice] = useState('');
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setRolesLoading(true);
-    setRolesError(null);
-    listRoles(client, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setRoles(res);
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setRolesError(err);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setRolesLoading(false);
-        }
-      });
-    return () => controller.abort();
-  }, [client, rolesReloadTick]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setPermsLoading(true);
-    setPermsError(null);
-    listPermissions(client, {}, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setPermissions(res);
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setPermsError(err);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setPermsLoading(false);
-        }
-      });
-    return () => controller.abort();
-  }, [client, permsReloadTick]);
 
   const moduleCodes = useMemo(
     () => extractActiveCatalogModules(permissions),
@@ -157,11 +120,13 @@ export function KillSwitchTab({
   const hasPermFilters = Boolean(search.trim() || permActive);
 
   const handleReloadAll = useCallback(() => {
-    setRolesReloadTick((t) => t + 1);
-    setPermsReloadTick((t) => t + 1);
-  }, []);
+    refreshAll();
+  }, [refreshAll]);
 
   useLayoutEffect(() => {
+    if (!isActive) {
+      return;
+    }
     onHeaderActionsChange?.(
       <button
         type="button"
@@ -173,7 +138,7 @@ export function KillSwitchTab({
       </button>,
     );
     return () => onHeaderActionsChange?.(null);
-  }, [onHeaderActionsChange, rolesLoading, permsLoading, handleReloadAll]);
+  }, [isActive, onHeaderActionsChange, rolesLoading, permsLoading, handleReloadAll]);
 
   return (
     <>
@@ -222,7 +187,7 @@ export function KillSwitchTab({
                   <button
                     type="button"
                     className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                    onClick={() => setRolesReloadTick((t) => t + 1)}
+                    onClick={refreshRoles}
                   >
                     Thử lại
                   </button>
@@ -239,7 +204,7 @@ export function KillSwitchTab({
                 empty={!rolesLoading && !rolesError}
                 emptyTitle="Chưa có vai trò hệ thống"
                 emptyMessage="Hệ thống chưa khai báo vai trò nào trong danh mục."
-                onRetry={() => setRolesReloadTick((t) => t + 1)}
+                onRetry={refreshRoles}
               />
             ) : (
               <div className={ksStyles.ksRoleGrid}>
@@ -409,7 +374,7 @@ export function KillSwitchTab({
                   <button
                     type="button"
                     className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                    onClick={() => setPermsReloadTick((t) => t + 1)}
+                    onClick={refreshPermissions}
                   >
                     Thử lại
                   </button>
@@ -423,7 +388,7 @@ export function KillSwitchTab({
               <StatePanel
                 loading={permsLoading}
                 error={permsError}
-                onRetry={() => setPermsReloadTick((t) => t + 1)}
+                onRetry={refreshPermissions}
               />
             ) : visiblePermissions.length === 0 ? (
               <StatePanel
@@ -539,13 +504,12 @@ export function KillSwitchTab({
                   pendingToggle.nextActive,
                   reasonText,
                 );
-                setRoles((prev) =>
-                  prev.map((r) => (r.roleCode === res.data.roleCode ? res.data : r)),
-                );
+                patchRole(res.data);
                 setNotice(
                   `Đã ${res.data.active ? 'bật lại' : 'tắt khẩn cấp'} vai trò ${res.data.name}.`,
                 );
-                setRolesReloadTick((t) => t + 1);
+                refreshRoles();
+                onCatalogMutated?.();
               } else {
                 const res = await updatePermissionStatus(
                   client,
@@ -554,22 +518,16 @@ export function KillSwitchTab({
                   pendingToggle.nextActive,
                   reasonText,
                 );
-                setPermissions((prev) =>
-                  prev.map((p) =>
-                    p.permissionCode === res.data.permissionCode ? res.data : p,
-                  ),
-                );
+                patchPermission(res.data);
                 setNotice(
                   `Đã ${res.data.active ? 'bật lại' : 'tắt khẩn cấp'} mã quyền ${res.data.permissionCode}.`,
                 );
-                setPermsReloadTick((t) => t + 1);
+                refreshPermissions();
+                onCatalogMutated?.();
               }
               setPendingToggle(null);
             }}
-            onReloadConflict={() => {
-              setRolesReloadTick((t) => t + 1);
-              setPermsReloadTick((t) => t + 1);
-            }}
+            onReloadConflict={refreshAll}
             onClose={() => setPendingToggle(null)}
           />
         )}

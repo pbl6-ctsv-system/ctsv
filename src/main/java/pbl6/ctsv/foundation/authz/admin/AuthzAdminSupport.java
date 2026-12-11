@@ -91,6 +91,24 @@ public final class AuthzAdminSupport {
         }
     }
 
+    public <T> T executeInReadTx(Supplier<T> action) {
+        try {
+            return readTx.execute(status -> action.get());
+        } catch (AuthzException ex) {
+            throw ex;
+        } catch (DataAccessException | TransactionException ex) {
+            throw translateSqlFailure(ex);
+        }
+    }
+
+    /** Executes a read-only admin operation in a single read TX after verifying live authorization. */
+    public <T> T executeAuthorizedRead(ActorSession actor, Supplier<T> action) {
+        return executeInReadTx(() -> {
+            requireLiveRolesManageForRead(actor);
+            return action.get();
+        });
+    }
+
     /** Pre-checks live 3-layer actor authorization for a CTSV platform permission in a short read TX. */
     public void precheckLivePlatformPermission(ActorSession actor, String permissionCode) {
         try {
@@ -165,6 +183,26 @@ public final class AuthzAdminSupport {
     /** Enforces all 3 live authorization layers for {@code ctsv.roles.manage} inside the caller's active transaction. */
     public void requireLiveRolesManage(ActorSession actor) {
         requireLivePlatformPermission(actor, ROLES_MANAGE_PERMISSION);
+    }
+
+    /**
+     * Enforces live authorization for read-only admin queries inside the active read transaction.
+     * Requests that already passed {@code AuthzEntryFilter} (L0 active/tokenVersion/ctsv.access + L1A active/not deleted)
+     * check only live L1B {@code ctsv.roles.manage}; direct service callers run the full 3-layer check.
+     */
+    public void requireLiveRolesManageForRead(ActorSession actor) {
+        if (actor == null || actor.accountId() == null) {
+            throw new AuthzException(
+                    401, "UNAUTHENTICATED", "RELOGIN", "Xác thực không hợp lệ", "Thiếu ngữ cảnh xác thực hợp lệ.");
+        }
+        if (!actor.entryVerified()) {
+            requireLiveRolesManage(actor);
+            return;
+        }
+        var decision = authzPort.checkPlatformPermission(actor.userId(), ROLES_MANAGE_PERMISSION);
+        if (!decision.allowed()) {
+            throw AuthzException.fromDecision(decision);
+        }
     }
 
     public List<String> findVerifiedAccountSubjects(long userId) {

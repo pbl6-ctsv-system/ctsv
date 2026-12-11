@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
 import {
@@ -354,17 +355,39 @@ function AuthRbacCatalogView({ client }: { client: AuthClient }) {
 
 export function AuthAdminPage({
   client,
-  view,
+  view = 'auth',
   onActivateCtsv,
 }: {
   client: AuthClient;
   view?: string;
   onActivateCtsv?: (accountId: string) => void;
 }) {
-  if (view === 'rbac') {
-    return <AuthRbacCatalogView client={client} />;
-  }
-  return <AuthAccountsView client={client} onActivateCtsv={onActivateCtsv} />;
+  const isRbac = view === 'rbac';
+  const [visitedAccounts, setVisitedAccounts] = useState(!isRbac);
+  const [visitedRbac, setVisitedRbac] = useState(isRbac);
+
+  useEffect(() => {
+    if (isRbac) {
+      setVisitedRbac(true);
+    } else {
+      setVisitedAccounts(true);
+    }
+  }, [isRbac]);
+
+  return (
+    <>
+      {visitedAccounts && (
+        <div className={styles.viewPane} hidden={isRbac}>
+          <AuthAccountsView client={client} onActivateCtsv={onActivateCtsv} />
+        </div>
+      )}
+      {visitedRbac && (
+        <div className={styles.viewPane} hidden={!isRbac}>
+          <AuthRbacCatalogView client={client} />
+        </div>
+      )}
+    </>
+  );
 }
 
 function AuthAccountsView({
@@ -376,6 +399,7 @@ function AuthAccountsView({
 }) {
   const searchId = useId();
   const [keyword, setKeyword] = useState('');
+  const debouncedKeyword = useDebouncedValue(keyword, 250);
   const [pageNum, setPageNum] = useState(0);
   const [pageSize, setPageSize] = useState(20);
   const [items, setItems] = useState<AuthAccountSummary[]>([]);
@@ -412,8 +436,8 @@ function AuthAccountsView({
       page: String(pageNum),
       size: String(pageSize),
     });
-    if (keyword.trim()) {
-      params.set('q', keyword.trim());
+    if (debouncedKeyword.trim()) {
+      params.set('q', debouncedKeyword.trim());
     }
     client
       .request(`${AUTH_API}/tai-khoan?${params.toString()}`, { signal: controller.signal })
@@ -451,7 +475,7 @@ function AuthAccountsView({
         }
       });
     return () => controller.abort();
-  }, [client, keyword, pageNum, pageSize, reloadTick]);
+  }, [client, debouncedKeyword, pageNum, pageSize, reloadTick]);
 
   const selectedAccountId = selectedSummary?.accountId ?? '';
   useEffect(() => {
@@ -757,9 +781,9 @@ function AuthAccountsView({
           )}
         </FilterBar>
 
-        {loading || loadError || items.length === 0 ? (
+        {(loading && items.length === 0) || loadError || (!loading && items.length === 0) ? (
           <StatePanel
-            loading={loading}
+            loading={loading && items.length === 0}
             error={loadError}
             empty={!loading && !loadError && items.length === 0}
             emptyTitle={
@@ -788,7 +812,7 @@ function AuthAccountsView({
           />
         ) : (
           <>
-            <DataTable ariaLabel="Danh sách tài khoản đăng nhập">
+            <DataTable ariaLabel="Danh sách tài khoản đăng nhập" busy={loading}>
               <thead>
                 <tr>
                   <th scope="col">Tên đăng nhập</th>

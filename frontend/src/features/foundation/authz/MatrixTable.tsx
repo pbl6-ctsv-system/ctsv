@@ -70,6 +70,8 @@ export function MatrixTable({
   onResetFilters: () => void;
 }) {
   const orderedRoles = [...directRoles, ...assignedRoles];
+  const groupBoundaryRoleCode =
+    directRoles.length > 0 && assignedRoles.length > 0 ? assignedRoles[0].roleCode : null;
   const hasEditing = Object.keys(editingRoles).length > 0;
   const visiblePermissionCount = activeModules.reduce(
     (sum, mod) => sum + (filteredModuleRows[mod]?.length ?? 0),
@@ -103,7 +105,7 @@ export function MatrixTable({
               <th
                 scope="colgroup"
                 colSpan={directRoles.length}
-                className={matrixStyles.matrixSuperDirect}
+                className={matrixStyles.matrixSuperGroup}
               >
                 Cấp trực tiếp ({directRoles.length})
               </th>
@@ -112,7 +114,9 @@ export function MatrixTable({
               <th
                 scope="colgroup"
                 colSpan={assignedRoles.length}
-                className={matrixStyles.matrixSuperAssigned}
+                className={`${matrixStyles.matrixSuperGroup}${
+                  directRoles.length > 0 ? ` ${matrixStyles.matrixGroupDivider}` : ''
+                }`}
               >
                 Theo phân công ({assignedRoles.length})
               </th>
@@ -132,14 +136,17 @@ export function MatrixTable({
               }
               const roleDirty = dirtyByRole[role.roleCode];
               const isEditing = Boolean(editingRoles[role.roleCode]);
+              const isBoundary = role.roleCode === groupBoundaryRoleCode;
 
               return (
                 <th
                   key={role.roleCode}
                   scope="col"
                   className={`${matrixStyles.matrixRoleTh}${
-                    isEditing ? ` ${matrixStyles.matrixRoleColEditing}` : ''
-                  }${!role.active ? ` ${matrixStyles.matrixRoleColOff}` : ''}`}
+                    isBoundary ? ` ${matrixStyles.matrixGroupDivider}` : ''
+                  }${isEditing ? ` ${matrixStyles.matrixRoleColEditing}` : ''}${
+                    !role.active ? ` ${matrixStyles.matrixRoleColOff}` : ''
+                  }`}
                 >
                   <div className={matrixStyles.matrixRoleHeadInner}>
                     <span
@@ -163,42 +170,45 @@ export function MatrixTable({
                       )}
                     </span>
 
-                    {!role.active ? (
-                      <span className={matrixStyles.matrixRoleOffTag}>Đang tắt</span>
-                    ) : (
-                      <span className={matrixStyles.matrixRoleStat}>
-                        <span>{totalCeiling > 0 ? `${totalEnabled}/${totalCeiling}` : '—'}</span>
-                        {roleDirty && (
-                          <span className={matrixStyles.matrixRoleDelta}>
-                            {roleDirty.added > 0 ? `+${roleDirty.added}` : ''}
-                            {roleDirty.added > 0 && roleDirty.removed > 0 ? ' ' : ''}
-                            {roleDirty.removed > 0 ? `−${roleDirty.removed}` : ''}
-                          </span>
-                        )}
-                      </span>
-                    )}
+                    <div className={matrixStyles.matrixRoleMetaRow}>
+                      {!role.active ? (
+                        <span className={matrixStyles.matrixRoleOffTag}>Đang tắt</span>
+                      ) : (
+                        <span className={matrixStyles.matrixRoleStat}>
+                          <span>{totalCeiling > 0 ? `${totalEnabled}/${totalCeiling}` : '—'}</span>
+                          {roleDirty && (
+                            <span className={matrixStyles.matrixRoleDelta}>
+                              {roleDirty.added > 0 ? `+${roleDirty.added}` : ''}
+                              {roleDirty.added > 0 && roleDirty.removed > 0 ? ' ' : ''}
+                              {roleDirty.removed > 0 ? `−${roleDirty.removed}` : ''}
+                            </span>
+                          )}
+                        </span>
+                      )}
 
-                    <button
-                      type="button"
-                      className={`${matrixStyles.matrixEditBtn}${
-                        isEditing ? ` ${matrixStyles.matrixEditBtnActive}` : ''
-                      }`}
-                      aria-pressed={isEditing}
-                      aria-label={
-                        isEditing
-                          ? `Xong chỉnh sửa quyền vai trò ${role.name} (${role.roleCode})`
-                          : `Chỉnh sửa quyền vai trò ${role.name} (${role.roleCode})`
-                      }
-                      title={
-                        isEditing
-                          ? `Thoát chế độ sửa cột ${role.name}`
-                          : `Bật chế độ sửa cột ${role.name}`
-                      }
-                      disabled={totalCeiling === 0}
-                      onClick={() => onToggleRoleEdit(role.roleCode)}
-                    >
-                      <Icon name={isEditing ? 'check' : 'pencil'} size={12} />
-                    </button>
+                      {totalCeiling > 0 && (
+                        <button
+                          type="button"
+                          className={`${matrixStyles.matrixEditBtn}${
+                            isEditing ? ` ${matrixStyles.matrixEditBtnActive}` : ''
+                          }`}
+                          aria-pressed={isEditing}
+                          aria-label={
+                            isEditing
+                              ? `Xong chỉnh sửa quyền vai trò ${role.name} (${role.roleCode})`
+                              : `Chỉnh sửa quyền vai trò ${role.name} (${role.roleCode})`
+                          }
+                          title={
+                            isEditing
+                              ? `Thoát chế độ sửa cột ${role.name}`
+                              : `Bật chế độ sửa cột ${role.name}`
+                          }
+                          onClick={() => onToggleRoleEdit(role.roleCode)}
+                        >
+                          <Icon name={isEditing ? 'check' : 'pencil'} size={13} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </th>
               );
@@ -260,7 +270,10 @@ export function MatrixTable({
                     const key = matrixPairKey(role.roleCode, mod);
                     const snap = pairs[key];
                     const isEditing = Boolean(editingRoles[role.roleCode]);
+                    const isBoundary = role.roleCode === groupBoundaryRoleCode;
                     const cellClass = `${matrixStyles.matrixGroupCell}${
+                      isBoundary ? ` ${matrixStyles.matrixGroupDivider}` : ''
+                    }${
                       isEditing
                         ? ` ${matrixStyles.matrixCellEditing}`
                         : hasEditing
@@ -419,7 +432,10 @@ export function MatrixTable({
                             (p) => p.permissionCode === meta.code,
                           );
                           const isEditing = Boolean(editingRoles[role.roleCode]);
+                          const isBoundary = role.roleCode === groupBoundaryRoleCode;
                           const tdClass = `${matrixStyles.matrixCell}${
+                            isBoundary ? ` ${matrixStyles.matrixGroupDivider}` : ''
+                          }${
                             isEditing
                               ? ` ${matrixStyles.matrixCellEditing}`
                               : hasEditing
@@ -479,11 +495,15 @@ export function MatrixTable({
                                   aria-label={ariaLabel}
                                   onChange={() => onToggleCell(role.roleCode, mod, meta.code)}
                                 />
-                                <span className={matrixStyles.matrixTile} aria-hidden="true">
+                                <span className={matrixStyles.matrixMark} aria-hidden="true">
                                   {cell.locked ? (
-                                    <Icon name="lock" size={12} />
+                                    <Icon name="lock" size={14} />
+                                  ) : changeState === 'removed' ? (
+                                    <Icon name="close" size={13} />
                                   ) : isChecked ? (
-                                    <Icon name="check" size={14} />
+                                    <Icon name="check" size={isEditing ? 15 : 17} />
+                                  ) : !isEditing ? (
+                                    <span className={matrixStyles.matrixUncheckedDot} />
                                   ) : null}
                                 </span>
                                 {changeState === 'added' && (
