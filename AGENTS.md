@@ -5,6 +5,7 @@
 - File này chứa quy tắc chung của repository.
 - Khi làm bất kỳ việc nào liên quan MGHP (backend, frontend, test hoặc tài liệu), bắt buộc đọc thêm [AGENTS của MGHP](src/main/java/pbl6/ctsv/mghp/AGENTS.md). Quy tắc nghiệp vụ riêng được quản lý tại đó.
 - Tài liệu dùng chung ở [docs/shared](docs/shared); tài liệu MGHP nội bộ ở [docs/mghp](docs/mghp), không đưa lên Git theo yêu cầu owner.
+- Khi làm phân quyền, route `/api/ctsv/**` mới, `SYNC` hoặc cắm phân hệ vào khung AUTHZ (`V79`), đọc [Bàn giao phân quyền dùng chung (AUTHZ)](docs/shared/authz-team-handover.md).
 
 ## 2. Phạm vi UX/UI — quyết định owner 02/12/2026
 
