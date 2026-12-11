@@ -1,0 +1,96 @@
+/* StatePanel (skeleton, empty, error) & NoticeBanner (strictly --ed-* tokens). */
+
+.statePanel {
+  padding: var(--ed-sp-8) var(--ed-sp-5);
+  border-top: 1px solid var(--ed-border);
+  border-bottom: 1px solid var(--ed-border);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ed-sp-2);
+}
+
+.statePanelTitle {
+  margin: 0;
+  font-size: var(--ed-text-base);
+  font-weight: 600;
+  color: var(--ed-text-1);
+}
+
+.statePanelMessage {
+  margin: 0;
+  max-width: 56ch;
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-3);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.statePanelActions {
+  margin-top: var(--ed-sp-2);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ed-sp-2);
+}
+
+.skeletonList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: var(--ed-sp-3) 0;
+}
+
+.skeletonRow {
+  height: 44px;
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-skeleton);
+  opacity: 0.6;
+}
+
+.skeletonLine {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--ed-skeleton);
+  opacity: 0.65;
+}
+
+.noticeBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ed-sp-3);
+  padding: 12px 14px;
+  border-radius: var(--ed-r-md);
+  border: 1px solid var(--ed-border);
+  font-size: var(--ed-text-compact);
+  line-height: 1.5;
+}
+
+.noticeBody {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.noticeTitle {
+  font-weight: 600;
+}
+
+.noticeActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.noticeInfo { background: var(--ed-info-bg); border-color: var(--ed-info-border); color: var(--ed-info-text); }
+.noticeOk { background: var(--ed-ok-bg); border-color: var(--ed-ok-border); color: var(--ed-ok-text); }
+.noticeWarn { background: var(--ed-warn-bg); border-color: var(--ed-warn-border); color: var(--ed-warn-text); }
+.noticeErr { background: var(--ed-err-bg); border-color: var(--ed-err-border); color: var(--ed-err-text); }

@@ -1,0 +1,211 @@
+/* SplitWorkspace & On-Demand Right SideInspector (Push Split >= 1440px, Overlay Drawer <= 1439px). */
+
+.splitRoot {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ed-canvas);
+}
+
+.splitMainScroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.splitMainInner {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: var(--ed-sp-8) var(--ed-sp-9) var(--ed-sp-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-5);
+}
+
+.splitMainInnerWide {
+  max-width: 1280px;
+}
+
+.splitMainInnerPushed {
+  max-width: none;
+  margin: 0;
+  padding: var(--ed-sp-6) var(--ed-sp-7) var(--ed-sp-8);
+}
+
+.inspectorBackdrop {
+  display: none;
+}
+
+.inspector {
+  width: var(--ed-inspector-w);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--ed-panel);
+  border-left: 1px solid var(--ed-border-strong);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.inspectorHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ed-sp-3);
+  padding: var(--ed-sp-4) var(--ed-sp-5);
+  background: var(--ed-surface);
+  border-bottom: 1px solid var(--ed-border);
+  flex-shrink: 0;
+}
+
+.inspectorHeadMeta {
+  min-width: 0;
+  flex: 1;
+}
+
+.inspectorTitle {
+  margin: 0;
+  font-size: var(--ed-text-md);
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ed-text-1);
+  overflow-wrap: anywhere;
+}
+
+.inspectorSubtitle {
+  margin-top: 3px;
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+  overflow-wrap: anywhere;
+}
+
+.inspectorHeadRight {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.inspectorBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--ed-sp-4) var(--ed-sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-4);
+  font-size: var(--ed-text-compact);
+  overscroll-behavior: contain;
+}
+
+.inspectorFooter {
+  padding: 14px var(--ed-sp-5);
+  background: var(--ed-surface);
+  border-top: 1px solid var(--ed-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-2);
+  flex-shrink: 0;
+}
+
+.inspectorSection {
+  padding-top: var(--ed-sp-4);
+  border-top: 1px solid var(--ed-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-2);
+}
+
+.inspectorSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+  color: var(--ed-text-2);
+}
+
+.inspectorDl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inspectorDlRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--ed-sp-3);
+}
+
+.inspectorDlRow dt {
+  color: var(--ed-text-3);
+  flex-shrink: 0;
+}
+
+.inspectorDlRow dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  color: var(--ed-text-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1439px) {
+  .splitMainInnerPushed {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: var(--ed-sp-6) var(--ed-sp-7) var(--ed-sp-8);
+  }
+
+  .splitMainInnerWide.splitMainInnerPushed {
+    max-width: 1280px;
+  }
+
+  .inspectorBackdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    background: var(--ed-backdrop-soft);
+  }
+
+  .inspector {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    width: min(380px, 94vw);
+    box-shadow: var(--ed-shadow-drawer);
+  }
+}
+
+@media (max-width: 900px) {
+  .splitRoot {
+    height: auto;
+    overflow: visible;
+  }
+
+  .splitMainScroll {
+    overflow: visible;
+  }
+
+  .splitMainInner,
+  .splitMainInnerPushed {
+    padding: var(--ed-sp-5) var(--ed-sp-4) var(--ed-sp-7);
+  }
+}

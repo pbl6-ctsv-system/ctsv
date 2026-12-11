@@ -1,0 +1,385 @@
+/* Tab 3: Editorial Kill-Switch Switchboard (4-col roles + scalable module rail + 2-col permissions).
+   Strictly --ed-* tokens; zero hardcoded hexes, zero !important, zero WorkspaceSkin hacks. */
+
+.ksStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-6);
+  min-width: 0;
+}
+
+.ksSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-3);
+  min-width: 0;
+}
+
+.ksSectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2) var(--ed-sp-4);
+}
+
+.ksSectionTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ksSectionTitle {
+  margin: 0;
+  font-size: var(--ed-text-md);
+  font-weight: 700;
+  color: var(--ed-text-1);
+  line-height: 1.3;
+}
+
+.ksSectionMeta {
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 4-column flat role grid */
+.ksRoleGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--ed-sp-3);
+}
+
+.ksRoleTile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--ed-sp-3);
+  padding: 13px 14px;
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-surface);
+  min-width: 0;
+}
+
+.ksTileOff {
+  border-color: var(--ed-err-border);
+  background: var(--ed-err-bg);
+}
+
+.ksTileProtected {
+  background: var(--ed-panel);
+}
+
+.ksTileInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ksRoleTop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ksRoleName {
+  font-size: var(--ed-text-table);
+  font-weight: 700;
+  color: var(--ed-text-1);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ksTileOff .ksRoleName {
+  color: var(--ed-err-text);
+}
+
+.ksLockIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ed-prot-text);
+  flex-shrink: 0;
+}
+
+.ksCode {
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  color: var(--ed-text-3);
+  overflow-wrap: anywhere;
+}
+
+.ksTileFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  padding-top: var(--ed-sp-2);
+  border-top: 1px solid var(--ed-border);
+}
+
+.ksMetaText {
+  font-size: var(--ed-text-xs);
+  color: var(--ed-text-3);
+  white-space: nowrap;
+}
+
+/* Scalable horizontal subsystem rail */
+.ksModuleRail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 2px;
+  scrollbar-width: thin;
+}
+
+.ksModPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--ed-ctrl-h-sm);
+  padding: 0 12px;
+  border-radius: var(--ed-r-md);
+  border: 1px solid var(--ed-border-strong);
+  background: var(--ed-surface);
+  color: var(--ed-text-2);
+  font-family: inherit;
+  font-size: var(--ed-text-compact);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ksModPill:hover {
+  background: var(--ed-subtle);
+  color: var(--ed-text-1);
+}
+
+.ksModPill:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: -2px;
+}
+
+.ksModPillActive {
+  background: var(--ed-accent-soft);
+  border-color: var(--ed-accent-border);
+  color: var(--ed-info-text);
+  font-weight: 600;
+}
+
+.ksModPillActive:hover {
+  background: var(--ed-accent-soft);
+  color: var(--ed-info-text);
+}
+
+.ksTabCount {
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  color: var(--ed-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ksModPillActive .ksTabCount {
+  color: var(--ed-info-text);
+}
+
+.ksTabOffBadge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ed-err-bg);
+  border: 1px solid var(--ed-err-border);
+  color: var(--ed-err-text);
+  font-size: var(--ed-text-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.searchBoxKs {
+  width: 280px;
+  max-width: 100%;
+}
+
+/* 2-column permission frame */
+.ksPermFrame {
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-surface);
+  overflow: hidden;
+}
+
+.ksPermGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ksPermItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-3);
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--ed-border);
+  border-right: 1px solid var(--ed-border);
+  background: var(--ed-surface);
+  min-width: 0;
+}
+
+.ksPermItem:nth-child(2n) {
+  border-right: 0;
+}
+
+.ksPermItem.ksTileOff {
+  background: var(--ed-err-bg);
+}
+
+.ksPermItem.ksTileProtected {
+  background: var(--ed-panel);
+}
+
+.ksPermName {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ksPermName strong {
+  font-size: var(--ed-text-compact);
+  font-weight: 600;
+  color: var(--ed-text-1);
+  line-height: 1.35;
+}
+
+.ksTileOff .ksPermName strong {
+  color: var(--ed-err-text);
+}
+
+.ksModuleChip {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ed-subtle);
+  color: var(--ed-text-2);
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ksPermMeta {
+  font-size: var(--ed-text-xs);
+  color: var(--ed-text-3);
+}
+
+/* Accessible role="switch" button with explicit Vietnamese text label */
+.switchBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 102px;
+  height: 30px;
+  padding: 0 7px 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ed-ok-border);
+  background: var(--ed-ok-bg);
+  color: var(--ed-ok-text);
+  font-family: inherit;
+  font-size: var(--ed-text-xs);
+  font-weight: 700;
+  flex-shrink: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.switchBtn:hover:not(:disabled) {
+  border-color: var(--ed-ok-dot);
+}
+
+.switchBtn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.switchBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.switchBtnOff {
+  border-color: var(--ed-err-border);
+  background: var(--ed-err-bg);
+  color: var(--ed-err-text);
+}
+
+.switchBtnOff:hover:not(:disabled) {
+  border-color: var(--ed-err-dot);
+}
+
+.switchTrack {
+  position: relative;
+  width: 30px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--ed-ok-dot);
+  flex-shrink: 0;
+}
+
+.switchBtnOff .switchTrack {
+  background: var(--ed-err-text);
+}
+
+.switchThumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ed-surface);
+  transform: translateX(14px);
+  transition: transform 150ms var(--ed-ease);
+}
+
+.switchBtnOff .switchThumb {
+  transform: translateX(0);
+}
+
+@media (max-width: 1100px) {
+  .ksRoleGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .ksRoleGrid,
+  .ksPermGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .ksPermItem {
+    border-right: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .searchBoxKs {
+    width: 100%;
+  }
+
+  .switchBtn {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switchThumb {
+    transition: none;
+  }
+}

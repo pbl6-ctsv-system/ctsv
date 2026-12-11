@@ -1,0 +1,85 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { Icon } from '../Icon';
+import baseStyles from './EditorialBase.module.css';
+import styles from './ModalDialog.module.css';
+
+export function ModalDialog({
+  title,
+  size = 'md',
+  busy = false,
+  onClose,
+  footer,
+  children,
+}: {
+  title: string;
+  size?: 'md' | 'lg';
+  busy?: boolean;
+  onClose: () => void;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+    }
+    return () => {
+      if (dialog?.open) {
+        dialog.close();
+      }
+      const prev = previousFocusRef.current;
+      const prevDisabled = Boolean(prev && 'disabled' in prev && (prev as HTMLButtonElement).disabled);
+      if (prev && prev.isConnected && !prevDisabled) {
+        prev.focus();
+      } else {
+        const openDialogs = document.querySelectorAll<HTMLDialogElement>('dialog[open]');
+        const topDialog = openDialogs[openDialogs.length - 1];
+        topDialog
+          ?.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled]), [tabindex="0"]')
+          ?.focus();
+      }
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      className={`${styles.dialog}${size === 'lg' ? ` ${styles.dialogLarge}` : ''}`}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) {
+          onClose();
+        }
+      }}
+      onClick={(event) => {
+        if (event.target === dialogRef.current && !busy) {
+          onClose();
+        }
+      }}
+    >
+      <div className={styles.dialogFrame}>
+        <div className={styles.dialogHeader}>
+          <h2 id={titleId}>{title}</h2>
+          <button
+            type="button"
+            className={baseStyles.iconCloseBtn}
+            aria-label="Đóng hộp thoại"
+            disabled={busy}
+            onClick={onClose}
+          >
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+        <div className={styles.dialogBody}>{children}</div>
+        {footer && <div className={styles.dialogFooter}>{footer}</div>}
+      </div>
+    </dialog>
+  );
+}

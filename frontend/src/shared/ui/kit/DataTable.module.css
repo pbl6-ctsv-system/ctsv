@@ -1,0 +1,341 @@
+/* Editorial DataTable & Bottom PaginationBar (strictly --ed-* tokens). */
+
+.tableWrap {
+  width: 100%;
+  overflow-x: auto;
+  min-width: 0;
+  transition: opacity 120ms ease;
+}
+
+.tableWrapBusy {
+  opacity: 0.62;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tableWrap {
+    transition: none;
+  }
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ed-text-table);
+}
+
+.table th {
+  text-align: left;
+  padding: 11px 12px;
+  font-size: var(--ed-text-xs);
+  font-weight: 700;
+  color: var(--ed-text-2);
+  border-top: 1px solid var(--ed-border-strong);
+  border-bottom: 1px solid var(--ed-border-strong);
+  background: var(--ed-table-head);
+  white-space: nowrap;
+}
+
+.table thead th:first-child {
+  border-top-left-radius: var(--ed-r-md);
+}
+
+.table thead th:last-child {
+  border-top-right-radius: var(--ed-r-md);
+}
+
+.table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--ed-border);
+  vertical-align: middle;
+  color: var(--ed-text-1);
+}
+
+.tableRowInteractive {
+  cursor: pointer;
+}
+
+.tableRowInteractive:hover {
+  background: var(--ed-hover);
+}
+
+.tableRowSelected {
+  background: var(--ed-selected);
+}
+
+.tableRowSelected td:first-child {
+  box-shadow: inset 3px 0 0 var(--ed-accent);
+}
+
+.rowTriggerBtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--ed-text-table);
+  font-weight: 600;
+  color: var(--ed-text-1);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.tableRowInteractive:hover .rowTriggerBtn,
+.rowTriggerBtn:hover {
+  color: var(--ed-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rowTriggerBtn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.paginationBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-3) var(--ed-sp-4);
+  padding-top: var(--ed-sp-4);
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.paginationSummary strong {
+  font-weight: 600;
+  color: var(--ed-text-1);
+}
+
+.paginationControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-3);
+}
+
+.paginationSize {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+}
+
+.paginationSize label {
+  white-space: nowrap;
+}
+
+.paginationSize .paginationSizeSelect {
+  height: var(--ed-ctrl-h-sm);
+  padding: 0 9px;
+  border-radius: var(--ed-r-sm);
+  border: 1px solid var(--ed-border-ctrl);
+  background-color: var(--ed-surface);
+  color: var(--ed-text-2);
+  font-size: var(--ed-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.paginationDivider {
+  width: 1px;
+  height: 18px;
+  background: var(--ed-border-strong);
+  flex-shrink: 0;
+}
+
+.paginationNav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pageNumList {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.pageStepBtn,
+.pageNumBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 7px;
+  border-radius: var(--ed-r-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ed-text-2);
+  font-family: inherit;
+  font-size: var(--ed-text-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.pageStepBtn {
+  border-color: var(--ed-border-strong);
+  background: var(--ed-surface);
+}
+
+.pageStepBtn:hover:not(:disabled),
+.pageNumBtn:hover:not(:disabled) {
+  background: var(--ed-subtle);
+  color: var(--ed-text-1);
+}
+
+.pageStepBtn:focus-visible,
+.pageNumBtn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.pageStepBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pageNumBtnActive {
+  background: var(--ed-accent-soft);
+  border-color: var(--ed-accent-border);
+  color: var(--ed-info-text);
+  font-weight: 700;
+  cursor: default;
+}
+
+.pageNumBtnActive:hover:not(:disabled) {
+  background: var(--ed-accent-soft);
+  color: var(--ed-info-text);
+}
+
+.pageEllipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 32px;
+  color: var(--ed-text-4);
+  font-size: var(--ed-text-sm);
+  user-select: none;
+}
+
+.pageMobileCompact {
+  display: none;
+  padding: 0 10px;
+  font-size: var(--ed-text-compact);
+  font-weight: 600;
+  color: var(--ed-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .tableResponsive thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+  }
+
+  .tableResponsive tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .tableResponsive tr {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    background: var(--ed-surface);
+    border: 1px solid var(--ed-border-strong);
+    border-radius: var(--ed-r-md);
+  }
+
+  .tableResponsive tr.tableRowSelected {
+    background: var(--ed-selected);
+    border-color: var(--ed-accent);
+    box-shadow: inset 3px 0 0 var(--ed-accent);
+  }
+
+  .tableResponsive td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0;
+    border-bottom: 0;
+    text-align: right;
+  }
+
+  .tableResponsive td[data-label]::before {
+    content: attr(data-label);
+    font-size: var(--ed-text-sm);
+    font-weight: 500;
+    color: var(--ed-text-3);
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .tableResponsive td:first-child {
+    box-shadow: none;
+    text-align: left;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--ed-border);
+  }
+
+  .tableResponsive td:first-child::before {
+    display: none;
+  }
+
+  .paginationBar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--ed-sp-3);
+  }
+
+  .paginationControls {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .paginationSize .paginationSizeSelect {
+    min-height: 44px;
+    font-size: var(--ed-text-md);
+  }
+
+  .paginationDivider {
+    display: none;
+  }
+
+  .pageNumList {
+    display: none;
+  }
+
+  .pageMobileCompact {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .pageStepBtn {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pageStepBtn,
+  .pageNumBtn {
+    transition: none;
+  }
+}

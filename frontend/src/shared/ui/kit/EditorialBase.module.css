@@ -1,0 +1,157 @@
+/* Shared Editorial button variants & layout utilities (strictly --ed-* tokens). */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: var(--ed-ctrl-h);
+  padding: 0 14px;
+  border-radius: var(--ed-r-md);
+  font-family: inherit;
+  font-size: var(--ed-text-compact);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  border: 1px solid transparent;
+  background: var(--ed-surface);
+  color: var(--ed-text-2);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btnPrimary {
+  background: var(--ed-accent);
+  color: var(--ed-accent-on);
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--ed-accent-hover);
+}
+
+.btnPrimary:active:not(:disabled) {
+  background: var(--ed-accent-active);
+}
+
+.btnSecondary {
+  background: var(--ed-surface);
+  color: var(--ed-text-2);
+  border-color: var(--ed-border-strong);
+  font-weight: 500;
+}
+
+.btnSecondary:hover:not(:disabled) {
+  background: var(--ed-subtle);
+  color: var(--ed-text-1);
+}
+
+.btnDanger {
+  background: var(--ed-danger);
+  color: var(--ed-accent-on);
+  border-color: transparent;
+}
+
+.btnDanger:hover:not(:disabled) {
+  background: var(--ed-danger-hover);
+}
+
+.btnDangerGhost {
+  background: var(--ed-surface);
+  color: var(--ed-danger);
+  border-color: var(--ed-danger-border);
+}
+
+.btnDangerGhost:hover:not(:disabled) {
+  background: var(--ed-danger-hover-bg);
+  border-color: var(--ed-danger-border-hover);
+}
+
+.btnCompact {
+  height: var(--ed-ctrl-h-sm);
+  padding: 0 11px;
+  border-radius: var(--ed-r-sm);
+  font-size: var(--ed-text-sm);
+}
+
+.btnFull {
+  width: 100%;
+}
+
+.iconCloseBtn {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--ed-r-sm);
+  background: transparent;
+  color: var(--ed-text-3);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.iconCloseBtn:hover:not(:disabled) {
+  background: var(--ed-subtle);
+  color: var(--ed-text-1);
+}
+
+.iconCloseBtn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: var(--ed-font-mono);
+}
+
+.textRight {
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .btn {
+    min-height: 44px;
+  }
+
+  .btnCompact {
+    min-height: 44px;
+  }
+
+  .iconCloseBtn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .iconCloseBtn {
+    transition: none;
+  }
+}

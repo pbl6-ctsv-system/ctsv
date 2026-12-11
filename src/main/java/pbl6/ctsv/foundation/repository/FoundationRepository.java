@@ -152,7 +152,7 @@ public final class FoundationRepository implements AcademicSemesterSource {
     public List<QuaTrinhThuocLop> classes(long process) { return em.createQuery("from QuaTrinhThuocLop where quaTrinhHocId=:id order by hieuLucTu,id",QuaTrinhThuocLop.class).setParameter("id",process).getResultList(); }
     public List<PhanQuyenNguoiDung> roles(long user,boolean current) {
         String where=current?" and p.vaiTro.dangHoatDong=true and (p.hieuLucTu is null or p.hieuLucTu<=:now)":"";
-        var query=em.createQuery("select p from PhanQuyenNguoiDung p join fetch p.vaiTro where p.nguoiDungId=:id and p.maPhanHe='MGHP' and (p.hieuLucDen is null or p.hieuLucDen>:now)"+where+" order by p.vaiTroId,p.id",PhanQuyenNguoiDung.class);
+        var query=em.createQuery("select p from PhanQuyenNguoiDung p join fetch p.vaiTro where p.nguoiDungId=:id and p.maPhanHe='MGHP' and p.laGrantChuan=false and (p.hieuLucDen is null or p.hieuLucDen>:now)"+where+" order by p.vaiTroId,p.id",PhanQuyenNguoiDung.class);
         return query.setParameter("id",user).setParameter("now",now()).getResultList();
     }
     public boolean applicableRole(long role) {

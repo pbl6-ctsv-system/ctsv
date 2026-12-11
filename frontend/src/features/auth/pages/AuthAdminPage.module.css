@@ -1,19 +1,405 @@
-.workspace{min-width:0;display:grid;gap:24px}
-.toolbar{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin-bottom:22px}
-.hint{color:var(--color-text-muted)}
-.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
-.heading>div{min-width:0}.heading h2{overflow-wrap:anywhere}
-.toolbar{padding:18px;background:var(--color-surface-muted);border-radius:10px}.toolbar label{flex:1;max-width:560px}.toolbar input{width:100%}
-.card{padding:24px;border:1px solid var(--color-border);border-radius:12px;min-width:0}
-.card fieldset{border:0;margin:0;padding:0;min-width:0}
-.tabs,.actions{display:flex;gap:10px;flex-wrap:wrap}.tabs{border-bottom:1px solid var(--color-border);padding-block:16px;margin-bottom:24px}
-.form{display:grid;gap:20px;max-width:620px}.form button{justify-self:start}.form textarea{min-height:100px}
-.empty{padding:32px;background:var(--color-surface-muted);border-radius:10px;text-align:center;color:var(--color-text-muted)}
-.badge{display:inline-block;padding:3px 12px;border-radius:20px;background:var(--color-secondary-bg);font-size:12px}
-.success{padding:12px 16px;background:var(--color-surface-muted);border-left:3px solid var(--color-success);color:var(--color-success)}
-.card,.toolbar,.empty{background:var(--color-surface)}
-.workspace form>fieldset{display:grid;gap:18px}
-.workspace form>fieldset>fieldset{padding:18px;background:var(--color-surface-muted);border-radius:9px;display:grid;gap:12px}
-.workspace form>fieldset>label{max-width:680px}
-.workspace form>fieldset+.actions{padding-top:20px;border-top:1px solid var(--color-border);margin-top:22px}
-@media(max-width:650px){.toolbar>*{width:100%;min-width:0}.heading{flex-direction:column}.card{padding:16px}.toolbar{align-items:stretch}}
+/* Editorial AuthAdminPage & AuthAccountModals (strictly --ed-* tokens; zero hardcoded hexes, zero !important). */
+
+.viewPane {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.viewPane[hidden] {
+  display: none;
+}
+
+.pageHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-3);
+  min-height: calc(var(--ed-ctrl-h) + var(--ed-sp-2));
+  padding-bottom: var(--ed-sp-2);
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: var(--ed-text-xl);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: var(--ed-text-1);
+  text-wrap: balance;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-2);
+}
+
+.searchGrow {
+  flex: 1 1 280px;
+  max-width: 380px;
+  min-width: 0;
+}
+
+.nameBtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ed-text-1);
+  font-family: inherit;
+  font-size: var(--ed-text-table);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nameBtn:hover {
+  color: var(--ed-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.nameBtn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.monoCell {
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  color: var(--ed-text-3);
+  overflow-wrap: anywhere;
+}
+
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cellPrimary {
+  font-weight: 600;
+  color: var(--ed-text-1);
+}
+
+.rbacChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--ed-r-sm);
+  border: 1px solid var(--ed-border);
+  background: var(--ed-subtle);
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-1);
+}
+
+.tagList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.inspectorSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-2);
+  padding-top: var(--ed-sp-3);
+  border-top: 1px solid var(--ed-border);
+}
+
+.inspectorSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+}
+
+.inspectorSectionTitle {
+  margin: 0;
+  font-size: var(--ed-text-sm);
+  font-weight: 700;
+  color: var(--ed-text-2);
+}
+
+.inspectorEmptyText {
+  margin: 0;
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-3);
+}
+
+.inspectorProfileList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inspectorProfileRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  padding: 8px 10px;
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-border);
+  font-size: var(--ed-text-compact);
+}
+
+.inspectorActionGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ed-sp-2);
+  width: 100%;
+}
+
+.inspectorFooterStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-2);
+  width: 100%;
+}
+
+/* Modal form layouts */
+.formStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-4);
+}
+
+.formSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-3);
+  padding-top: var(--ed-sp-4);
+  border-top: 1px solid var(--ed-border);
+}
+
+.formSectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+}
+
+.formSectionTitle {
+  margin: 0;
+  font-size: var(--ed-text-compact);
+  font-weight: 700;
+  color: var(--ed-text-1);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field label {
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+  color: var(--ed-text-2);
+}
+
+.field input:not([type='checkbox']),
+.field select,
+.field textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.field textarea {
+  min-height: 92px;
+  resize: vertical;
+}
+
+.fieldHint {
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+}
+
+.fieldError {
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+  color: var(--ed-err-text);
+}
+
+.inlineCheck {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--ed-text-compact);
+  font-weight: 500;
+  color: var(--ed-text-1);
+  cursor: pointer;
+}
+
+.inlineCheck input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--ed-accent);
+}
+
+/* Verified profile link editor */
+.linkList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-3);
+}
+
+.linkItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-2);
+  padding: 12px 14px;
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-panel);
+}
+
+.linkItemHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+}
+
+.linkItemTitle {
+  font-size: var(--ed-text-sm);
+  font-weight: 700;
+  color: var(--ed-text-2);
+}
+
+.linkRowGrid {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: var(--ed-sp-3);
+  align-items: start;
+}
+
+.sourceSearchRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-2);
+  margin-top: 6px;
+}
+
+.sourceSearchInput {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.sourcePaging {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  margin-top: 4px;
+  font-size: var(--ed-text-xs);
+  color: var(--ed-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.sourcePagingBtns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Roles management modal */
+.roleList {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--ed-border);
+  border-bottom: 1px solid var(--ed-border);
+}
+
+.roleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--ed-border);
+}
+
+.roleRow:last-child {
+  border-bottom: 0;
+}
+
+.roleGrantRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ed-sp-2);
+}
+
+.roleGrantSelect {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.confirmBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-2);
+  padding: 12px 14px;
+  border-radius: var(--ed-r-md);
+  background: var(--ed-warn-bg);
+  border: 1px solid var(--ed-warn-border);
+  color: var(--ed-warn-text);
+  font-size: var(--ed-text-compact);
+}
+
+.confirmBoxActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ed-sp-2);
+  justify-content: flex-end;
+}
+
+@media (max-width: 640px) {
+  .searchGrow {
+    width: 100%;
+    max-width: none;
+  }
+
+  .headerActions {
+    width: 100%;
+  }
+
+  .headerActions > button {
+    flex: 1 1 auto;
+  }
+
+  .linkRowGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .inspectorActionGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .field input:not([type='checkbox']),
+  .field select,
+  .field textarea {
+    font-size: var(--ed-text-md);
+    min-height: 44px;
+  }
+}

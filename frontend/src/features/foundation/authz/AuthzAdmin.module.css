@@ -1,0 +1,567 @@
+/* Modal & picker helpers for AUTHZ admin dialogs (strictly --ed-* tokens; zero hardcoded hexes, zero !important). */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.toolbar > input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.actionGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-2);
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.compactEmpty {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--ed-r-md);
+  border: 1px dashed var(--ed-border-strong);
+  background: var(--ed-canvas);
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-3);
+}
+
+.filterField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.filterField label,
+.fieldLabel {
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+  color: var(--ed-text-2);
+}
+
+.filterField input,
+.filterField select,
+.filterField textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cellPrimary {
+  font-weight: 600;
+  color: var(--ed-text-1);
+}
+
+.cellSub {
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+  overflow-wrap: anywhere;
+}
+
+.mono {
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.pillRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.badgeInline {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  width: fit-content;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--ed-r-sm);
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badgeActive {
+  background: var(--ed-info-bg);
+  color: var(--ed-info-text);
+  border: 1px solid var(--ed-info-border);
+}
+
+.badgeScheduled {
+  background: var(--ed-warn-bg);
+  color: var(--ed-warn-text);
+  border: 1px solid var(--ed-warn-border);
+}
+
+.badgeEnded {
+  background: var(--ed-muted-bg);
+  color: var(--ed-muted-text);
+  border: 1px solid var(--ed-muted-border);
+}
+
+.badgeDanger {
+  background: var(--ed-err-bg);
+  color: var(--ed-err-text);
+  border: 1px solid var(--ed-err-border);
+}
+
+.badgeProtected {
+  background: var(--ed-prot-bg);
+  color: var(--ed-prot-text);
+  border: 1px solid var(--ed-prot-border);
+}
+
+.badgeCreate {
+  background: var(--ed-ok-bg);
+  color: var(--ed-ok-text);
+  border: 1px solid var(--ed-ok-border);
+}
+
+.formStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--ed-sp-3);
+}
+
+.fieldError {
+  color: var(--ed-err-text);
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+}
+
+.fieldHint {
+  color: var(--ed-text-3);
+  font-size: var(--ed-text-sm);
+  font-weight: 400;
+}
+
+.inlineCheck {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--ed-text-compact);
+  font-weight: 600;
+  color: var(--ed-text-1);
+  cursor: pointer;
+}
+
+.inlineCheck input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.permList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.permRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ed-sp-3);
+  padding: 10px 12px;
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-surface);
+}
+
+.permRowMuted {
+  background: var(--ed-panel);
+}
+
+.permCheckLabel {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+}
+
+.permCheckLabel input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+}
+
+.breakdownGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--ed-sp-3);
+}
+
+.subCard {
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  padding: 12px 14px;
+  background: var(--ed-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.subCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.subCardHeader h3,
+.subCardHeader h4 {
+  margin: 0;
+  font-size: var(--ed-text-base);
+  color: var(--ed-text-1);
+}
+
+.codeList {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--ed-text-sm);
+}
+
+.dangerZone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-3);
+  padding: 12px 14px;
+  border: 1px solid var(--ed-err-border);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-err-bg);
+}
+
+.dangerZone p {
+  margin: 4px 0 0;
+  font-size: var(--ed-text-compact);
+  color: var(--ed-err-text);
+}
+
+.compactBtn {
+  height: var(--ed-ctrl-h-sm);
+  padding: 0 11px;
+  font-size: var(--ed-text-sm);
+}
+
+/* Flat Editorial modal sections & hairline lists (zero card-in-card) */
+.modalStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-4);
+}
+
+.modalSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-3);
+  padding-top: var(--ed-sp-4);
+  border-top: 1px solid var(--ed-border);
+}
+
+.modalSectionFirst {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-3);
+}
+
+.modalSectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+}
+
+.modalSectionTitle {
+  margin: 0;
+  font-size: var(--ed-text-compact);
+  font-weight: 700;
+  color: var(--ed-text-1);
+}
+
+.modalSectionMeta {
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.flatList {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--ed-border);
+  border-bottom: 1px solid var(--ed-border);
+  background: var(--ed-surface);
+}
+
+.flatRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-3);
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--ed-border);
+}
+
+.flatRow:last-child {
+  border-bottom: 0;
+}
+
+.flatRowMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.flatPermList {
+  display: flex;
+  flex-direction: column;
+  max-height: 300px;
+  overflow-y: auto;
+  border-top: 1px solid var(--ed-border);
+  border-bottom: 1px solid var(--ed-border);
+}
+
+.flatPermRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ed-sp-3);
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--ed-border);
+  background: var(--ed-surface);
+}
+
+.flatPermRow:last-child {
+  border-bottom: 0;
+}
+
+.flatPermRow:hover {
+  background: var(--ed-hover);
+}
+
+.flatPermRowLocked {
+  background: var(--ed-panel);
+}
+
+.flatPermRowLocked:hover {
+  background: var(--ed-panel);
+}
+
+.flatPermCheck {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.flatPermCheck input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--ed-accent);
+}
+
+.pickerFlat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-2);
+}
+
+.pickerSearchRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-2);
+}
+
+.pickerSearchGrow {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.pickerFlatList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 210px;
+  overflow-y: auto;
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-surface);
+}
+
+.pickerFlatOption {
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--ed-border);
+  background: transparent;
+  color: var(--ed-text-1);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ed-sp-3);
+  cursor: pointer;
+}
+
+.pickerFlatList li:last-child .pickerFlatOption {
+  border-bottom: 0;
+}
+
+.pickerFlatOption:hover:not(:disabled) {
+  background: var(--ed-hover);
+}
+
+.pickerFlatOption:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: -2px;
+}
+
+.pickerSelectedBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  padding: 10px 12px;
+  border-radius: var(--ed-r-md);
+  background: var(--ed-accent-soft);
+  border: 1px solid var(--ed-accent-border);
+}
+
+.inlineSummaryRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-2);
+  padding: 10px 12px;
+  border-radius: var(--ed-r-md);
+  background: var(--ed-panel);
+  border: 1px solid var(--ed-border);
+}
+
+.detailsLink {
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+  cursor: pointer;
+}
+
+.dirSearchGrow {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.dirSelectCompact {
+  min-width: 150px;
+}
+
+.reasonMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+}
+
+.profileStatusRow {
+  display: flex;
+  align-items: center;
+  min-height: var(--ed-ctrl-h);
+}
+
+.dirTableActionCell {
+  white-space: nowrap;
+}
+
+.dirTableActionCell .rowActions {
+  justify-content: flex-end;
+}
+
+@media (max-width: 640px) {
+  .actionGroup {
+    flex-shrink: 1;
+  }
+
+  .dirSearchGrow,
+  .dirSelectCompact {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .flatRow {
+    align-items: stretch;
+  }
+
+  .flatRow > button {
+    width: 100%;
+  }
+
+  .filterField input:not([type='checkbox']),
+  .filterField select,
+  .filterField textarea {
+    font-size: var(--ed-text-md);
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,750 @@
+/* Tab 2: Editorial 2D Role x Module/Permission Matrix.
+   Strictly --ed-* tokens; zero hardcoded hexes, zero !important, zero WorkspaceSkin hacks. */
+
+.matrixWrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-3);
+  min-width: 0;
+}
+
+.searchBoxMatrix {
+  width: 236px;
+  max-width: 100%;
+}
+
+.collapseToggleBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--ed-ctrl-h);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--ed-r-md);
+  background: transparent;
+  color: var(--ed-text-2);
+  font-family: inherit;
+  font-size: var(--ed-text-compact);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.collapseToggleBtn:hover {
+  background: var(--ed-subtle);
+  color: var(--ed-text-1);
+}
+
+.collapseToggleBtn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.unloadedHint {
+  margin: 0;
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+}
+
+/* Full-bleed flat matrix frame (0 nested cards) */
+.matrixFrame {
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-surface);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.matrixScroll {
+  width: 100%;
+  max-width: 100%;
+  max-height: clamp(420px, calc(100vh - 245px), 780px);
+  min-height: 240px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.matrixScroll:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: -2px;
+}
+
+.matrixTable {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--ed-text-compact);
+}
+
+.matrixTable thead {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--ed-table-head);
+}
+
+.matrixStickyCol {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 224px;
+  max-width: 276px;
+  border-right: 1px solid var(--ed-border-strong);
+  background: var(--ed-surface);
+}
+
+.matrixCorner {
+  z-index: 7;
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: middle;
+  background: var(--ed-table-head);
+  color: var(--ed-text-1);
+  border-bottom: 1px solid var(--ed-border-strong);
+}
+
+.matrixCorner strong {
+  display: block;
+  font-size: var(--ed-text-compact);
+  font-weight: 700;
+  color: var(--ed-text-1);
+}
+
+.matrixCorner span {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--ed-text-xs);
+  font-weight: 500;
+  color: var(--ed-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Unified monochromatic super-group row */
+.matrixSuperGroup {
+  padding: 6px 8px;
+  text-align: center;
+  font-size: var(--ed-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: var(--ed-table-head);
+  color: var(--ed-text-2);
+  border-bottom: 1px solid var(--ed-border);
+}
+
+/* Single structural vertical divider between Direct vs Assigned groups */
+.matrixGroupDivider {
+  border-left: 1px solid var(--ed-border-strong);
+}
+
+.matrixRoleTh {
+  min-width: 96px;
+  padding: 7px 6px 8px;
+  background: var(--ed-table-head);
+  color: var(--ed-text-1);
+  border-bottom: 1px solid var(--ed-border-strong);
+  vertical-align: middle;
+  text-align: center;
+}
+
+.matrixRoleColEditing {
+  background: var(--ed-selected);
+  box-shadow: inset 0 -2px 0 var(--ed-accent);
+}
+
+.matrixRoleColOff {
+  background: var(--ed-err-bg);
+}
+
+.matrixRoleHeadInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.matrixRoleName {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: var(--ed-text-sm);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ed-text-1);
+  white-space: nowrap;
+}
+
+.matrixLockIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ed-prot-text);
+  flex-shrink: 0;
+}
+
+.matrixRoleMetaRow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 24px;
+}
+
+.matrixRoleStat {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
+  color: var(--ed-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.matrixRoleOffTag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ed-err-bg);
+  border: 1px solid var(--ed-err-border);
+  color: var(--ed-err-text);
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.matrixRoleDelta {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ed-warn-bg);
+  color: var(--ed-warn-text);
+  font-size: var(--ed-text-xs);
+  font-weight: 700;
+}
+
+/* Borderless ghost edit button beside role ratio */
+.matrixEditBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ed-text-3);
+  cursor: pointer;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
+.matrixEditBtn:hover {
+  background: var(--ed-accent-soft);
+  color: var(--ed-accent);
+}
+
+.matrixEditBtn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.matrixEditBtnActive {
+  background: var(--ed-accent);
+  color: var(--ed-accent-on);
+}
+
+.matrixEditBtnActive:hover {
+  background: var(--ed-accent-hover);
+  color: var(--ed-accent-on);
+}
+
+/* Module group accordion row */
+.matrixGroupTh {
+  padding: 0;
+  background: var(--ed-panel);
+  border-bottom: 1px solid var(--ed-border);
+  text-align: left;
+}
+
+.matrixGroupBtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ed-text-1);
+  font-family: inherit;
+  font-size: var(--ed-text-compact);
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.matrixGroupBtn:hover {
+  background: var(--ed-hover);
+}
+
+.matrixGroupBtn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: -2px;
+}
+
+.matrixGroupCount {
+  margin-left: auto;
+  color: var(--ed-text-3);
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.matrixGroupHint {
+  margin-left: auto;
+  font-size: var(--ed-text-xs);
+  font-weight: 500;
+  color: var(--ed-text-3);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.matrixGroupDirty {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ed-warn-bg);
+  border: 1px solid var(--ed-warn-border);
+  color: var(--ed-warn-text);
+  font-size: var(--ed-text-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.matrixGroupCell {
+  padding: 6px 4px;
+  text-align: center;
+  background: var(--ed-panel);
+  border-bottom: 1px solid var(--ed-border);
+}
+
+.matrixRatio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: var(--ed-text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.matrixRatioBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border: 1px solid var(--ed-accent-border);
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-surface);
+  font-family: inherit;
+  font-size: var(--ed-text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.matrixRatioBtn:hover {
+  background: var(--ed-accent-soft);
+}
+
+.matrixRatioBtn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.matrixRatioFull {
+  color: var(--ed-text-1);
+}
+
+.matrixRatioPartial {
+  color: var(--ed-warn-text);
+}
+
+.matrixRatioEmpty {
+  color: var(--ed-text-3);
+}
+
+.matrixRatioDirty {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Permission rows */
+.matrixPermCell {
+  padding: 7px 14px 7px 18px;
+  vertical-align: middle;
+  text-align: left;
+  font-weight: 400;
+  background: var(--ed-surface);
+  border-bottom: 1px solid var(--ed-border);
+}
+
+.matrixPermRow:hover td:not(.matrixCellEditing),
+.matrixPermRow:hover .matrixPermCell {
+  background: var(--ed-hover);
+}
+
+.matrixPermTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.matrixPermTitle strong {
+  font-size: var(--ed-text-compact);
+  font-weight: 600;
+  color: var(--ed-text-1);
+  line-height: 1.3;
+}
+
+.matrixPermCode {
+  display: block;
+  margin-top: 1px;
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  color: var(--ed-text-3);
+  overflow-wrap: anywhere;
+}
+
+.matrixTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.matrixTagRead {
+  background: var(--ed-muted-bg);
+  color: var(--ed-muted-text);
+}
+
+.matrixTagDanger {
+  background: var(--ed-err-bg);
+  color: var(--ed-err-text);
+}
+
+.matrixCell {
+  padding: 5px 4px;
+  text-align: center;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--ed-border);
+  background: var(--ed-surface);
+}
+
+.matrixCellEditing {
+  background: var(--ed-selected);
+}
+
+.matrixCellMuted {
+  opacity: 0.56;
+}
+
+.matrixNa {
+  color: var(--ed-text-4);
+  opacity: 0.45;
+  font-size: var(--ed-text-sm);
+  user-select: none;
+}
+
+/* Borderless marks in View mode; clean soft interactive toggles only in Edit mode */
+.matrixToggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  cursor: default;
+  touch-action: manipulation;
+}
+
+.matrixToggleEditing {
+  cursor: pointer;
+}
+
+.matrixToggle input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.matrixMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--ed-text-4);
+}
+
+.matrixUncheckedDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ed-border-ctrl);
+  opacity: 0.55;
+}
+
+/* View-mode crisp borderless icons */
+.matrixToggleChecked .matrixMark {
+  color: var(--ed-accent);
+}
+
+.matrixToggleChecked .matrixMark svg {
+  stroke-width: 2.35;
+}
+
+.matrixToggleLocked .matrixMark {
+  color: var(--ed-prot-text);
+}
+
+.matrixToggleLocked .matrixMark svg {
+  stroke-width: 1.95;
+}
+
+/* Edit-mode tactile indicators (light & airy, WCAG SC 1.4.11 >= 3:1 against --ed-selected) */
+.matrixToggleEditing .matrixMark {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--ed-r-sm);
+  border: 1.5px solid var(--ed-border-ctrl-hover);
+  background: var(--ed-surface);
+}
+
+.matrixToggleEditing:not(.matrixToggleChecked):hover .matrixMark {
+  border-color: var(--ed-accent);
+  background: var(--ed-accent-soft);
+}
+
+.matrixToggleEditing.matrixToggleChecked:not(.matrixToggleAdded) .matrixMark {
+  border-color: var(--ed-accent);
+  background: var(--ed-accent-soft);
+  color: var(--ed-accent);
+}
+
+.matrixToggleEditing.matrixToggleChecked:not(.matrixToggleAdded):hover .matrixMark {
+  border-color: var(--ed-accent);
+  color: var(--ed-accent-hover);
+}
+
+/* Pending diff states (visible both during and after leaving column edit mode) */
+.matrixToggleAdded .matrixMark {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ed-r-sm);
+  border: 1.5px solid var(--ed-ok-dot);
+  background: var(--ed-ok-bg);
+  color: var(--ed-ok-text);
+}
+
+.matrixToggleAdded .matrixMark svg {
+  stroke-width: 2.35;
+}
+
+.matrixToggleRemoved .matrixMark {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ed-r-sm);
+  border: 1.5px dashed var(--ed-err-dot);
+  background: var(--ed-err-bg);
+  color: var(--ed-err-text);
+}
+
+.matrixToggleRemoved .matrixMark svg {
+  stroke-width: 2.2;
+}
+
+.matrixToggle input:focus-visible + .matrixMark {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.matrixToggleInactive {
+  opacity: 0.48;
+}
+
+.matrixDelta {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ed-accent-on);
+}
+
+.matrixDeltaAdd {
+  background: var(--ed-ok-text);
+}
+
+.matrixDeltaRem {
+  background: var(--ed-err-text);
+}
+
+.matrixModuleNoteCell {
+  padding: 16px;
+  text-align: center;
+  color: var(--ed-text-3);
+  font-size: var(--ed-text-compact);
+  background: var(--ed-canvas);
+  border-bottom: 1px solid var(--ed-border);
+}
+
+/* Slim footer status & save strip */
+.matrixFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-3) var(--ed-sp-4);
+  padding: 9px 16px;
+  border-top: 1px solid var(--ed-border);
+  background: var(--ed-canvas);
+}
+
+.matrixFooterDirty {
+  background: var(--ed-warn-bg);
+  border-top-color: var(--ed-warn-border);
+}
+
+.matrixFooterInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.matrixFooterHint {
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+}
+
+.matrixFooterDirtyTitle {
+  font-size: var(--ed-text-compact);
+  font-weight: 700;
+  color: var(--ed-warn-text);
+}
+
+.matrixDirtyChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.matrixDirtyChip {
+  padding: 2px 8px;
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-surface);
+  border: 1px solid var(--ed-warn-border);
+  color: var(--ed-warn-text);
+  font-size: var(--ed-text-xs);
+  font-weight: 600;
+}
+
+.matrixFooterActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-2);
+}
+
+/* Diff summary list inside MatrixSaveModal */
+.matrixDiffList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-2);
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.matrixDiffList li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-canvas);
+}
+
+.matrixDiffTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 1120px) {
+  .searchBoxMatrix {
+    width: 204px;
+  }
+}
+
+@media (max-width: 640px) {
+  .searchBoxMatrix {
+    width: 100%;
+  }
+
+  .matrixSuperGroup {
+    text-align: left;
+    padding-left: 12px;
+  }
+
+  .matrixStickyCol {
+    min-width: 168px;
+    max-width: 204px;
+  }
+
+  .matrixEditBtn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .matrixToggle {
+    width: 36px;
+    height: 36px;
+  }
+
+  .matrixFooter {
+    padding: 10px 12px;
+  }
+
+  .matrixFooterActions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

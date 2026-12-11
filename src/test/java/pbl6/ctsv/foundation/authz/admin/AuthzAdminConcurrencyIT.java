@@ -1,0 +1,271 @@
+package pbl6.ctsv.foundation.authz.admin;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import pbl6.ctsv.foundation.authz.AuthzTestDatabase;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.CreateGrantCommand;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.RoleCeilingPermissionResponse;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.RACE_REASON_PREFIX;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.assertCleanBaseline;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.cleanupRaceRows;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createLiveAdminServices;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createVerifiedUser;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.dbUtcNow;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertCanonicalGrant;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.isoProblemMapper;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.runConcurrent;
+
+/**
+ * Real two-connection SQL Server V79 concurrency races for Group 3A/3B/3C AUTHZ admin operations:
+ * overlap guard, multi-role concurrent creation, Idempotency-Key TOCTOU, stale DENY/template CAS,
+ * mutual admin revocation (actor loses permission under lock), and last-admin protection.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class AuthzAdminConcurrencyIT {
+
+    private DataSource source;
+    private ObjectMapper mapper;
+    private long ctsvUserRoleId;
+
+    @BeforeAll
+    void setUp() throws Exception {
+        source = AuthzTestDatabase.migrateFresh();
+        mapper = isoProblemMapper();
+        var jdbc = new JdbcTemplate(source);
+        ctsvUserRoleId = jdbc.queryForObject(
+                "SELECT ID FROM dbo.VaiTro WHERE MaVaiTro = N'CTSV_USER'", Long.class);
+    }
+
+    @Test
+    void concurrentTwoConnectionRacesPreventOverlapStaleDenyAndSameKeyToctouWithoutDeadlocks() throws Exception {
+        var env = createLiveAdminServices(source, mapper);
+        var jdbc = env.jdbc();
+        var grantService = env.grantService();
+
+        long catalogVersionBefore = jdbc.queryForObject(
+                "SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id = 1", Long.class);
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        var createdUsers = new ArrayList<Long>();
+        var createdAccounts = new ArrayList<UUID>();
+        var raceKeys = new ArrayList<UUID>();
+
+        try {
+            var admin = createVerifiedUser(jdbc, ctsvUserRoleId, env.auth().issuer(), "race-admin-" + suffix, true, false, true);
+            createdUsers.add(admin.userId());
+            createdAccounts.add(admin.accountId());
+            insertCanonicalGrant(jdbc, admin.userId(), "admin_ctsv", "CTSV");
+
+            var target = createVerifiedUser(jdbc, ctsvUserRoleId, env.auth().issuer(), "race-staff-" + suffix, true, true, true);
+            createdUsers.add(target.userId());
+            createdAccounts.add(target.accountId());
+
+            Instant now = dbUtcNow(jdbc);
+            Instant from = now.minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+            var adminSession = admin.session(1L);
+
+            // Race 1a: 2 concurrent overlapping POST /cap-quyen same (user, cv_ctsv, DRL) -> 1 wins 201, 1 fails 409 GRANT_TIME_OVERLAP
+            UUID k1 = UUID.randomUUID();
+            UUID k2 = UUID.randomUUID();
+            raceKeys.add(k1);
+            raceKeys.add(k2);
+            var race1 = runConcurrent(
+                    () -> grantService.createGrant(adminSession, k1, new CreateGrantCommand(
+                            target.userId(), "cv_ctsv", "DRL", from, from.plus(5, ChronoUnit.DAYS),
+                            List.of(), RACE_REASON_PREFIX + "overlap-1")),
+                    () -> grantService.createGrant(adminSession, k2, new CreateGrantCommand(
+                            target.userId(), "cv_ctsv", "DRL", from.plus(1, ChronoUnit.DAYS), from.plus(7, ChronoUnit.DAYS),
+                            List.of(), RACE_REASON_PREFIX + "overlap-2")));
+
+            assertThat(race1.successCount()).isEqualTo(1);
+            assertThat(race1.failureErrorCodes()).containsExactly("GRANT_TIME_OVERLAP");
+            assertThat(race1.deadlockCount()).isZero();
+            long winningGrantId = Long.parseLong(race1.successResults().getFirst().body().grantId());
+            String initialEtag = race1.successResults().getFirst().etag();
+
+            // Race 1b: 2 concurrent POST /cap-quyen SAME user+module DIFFERENT roles -> BOTH succeed 201!
+            UUID k3 = UUID.randomUUID();
+            UUID k4 = UUID.randomUUID();
+            raceKeys.add(k3);
+            raceKeys.add(k4);
+            var raceMulti = runConcurrent(
+                    () -> grantService.createGrant(adminSession, k3, new CreateGrantCommand(
+                            target.userId(), "pho_truong_phong", "DRL", from, null,
+                            List.of(), RACE_REASON_PREFIX + "multi-role-1")),
+                    () -> grantService.createGrant(adminSession, k4, new CreateGrantCommand(
+                            target.userId(), "pho_hieu_truong", "DRL", from, null,
+                            List.of(), RACE_REASON_PREFIX + "multi-role-2")));
+
+            assertThat(raceMulti.successCount()).isEqualTo(2);
+            assertThat(raceMulti.failureErrorCodes()).isEmpty();
+            assertThat(raceMulti.deadlockCount()).isZero();
+
+            // Race 1c: 2 concurrent POST /cap-quyen with SAME Idempotency-Key & different payload -> 1 wins 201, 1 gets 409 IDEMPOTENCY_KEY_REUSED
+            UUID sharedKey = UUID.randomUUID();
+            raceKeys.add(sharedKey);
+            var raceSameKeyMismatch = runConcurrent(
+                    () -> grantService.createGrant(adminSession, sharedKey, new CreateGrantCommand(
+                            target.userId(), "cv_ctsv", "MGHP", from, from.plus(5, ChronoUnit.DAYS),
+                            List.of(), RACE_REASON_PREFIX + "samekey-A")),
+                    () -> grantService.createGrant(adminSession, sharedKey, new CreateGrantCommand(
+                            target.userId(), "cv_ctsv", "MGHP", from.plus(1, ChronoUnit.DAYS), from.plus(6, ChronoUnit.DAYS),
+                            List.of(), RACE_REASON_PREFIX + "samekey-B")));
+
+            assertThat(raceSameKeyMismatch.successCount()).isEqualTo(1);
+            assertThat(raceSameKeyMismatch.failureErrorCodes()).containsExactly("IDEMPOTENCY_KEY_REUSED");
+            assertThat(raceSameKeyMismatch.deadlockCount()).isZero();
+
+            // Race 2: 2 concurrent PUT /ngoai-le-chan with SAME ETag -> 1 wins 200, 1 fails 412 ETAG_MISMATCH
+            var raceDeny = runConcurrent(
+                    () -> grantService.updateDeniedPermissions(
+                            adminSession, winningGrantId, initialEtag, List.of("drl.round.manage"),
+                            RACE_REASON_PREFIX + "deny-1"),
+                    () -> grantService.updateDeniedPermissions(
+                            adminSession, winningGrantId, initialEtag, List.of("drl.round.read"),
+                            RACE_REASON_PREFIX + "deny-2"));
+
+            assertThat(raceDeny.successCount()).isEqualTo(1);
+            assertThat(raceDeny.failureErrorCodes()).containsExactly("ETAG_MISMATCH");
+            assertThat(raceDeny.deadlockCount()).isZero();
+        } finally {
+            cleanupRaceRows(jdbc, raceKeys, createdUsers, createdAccounts);
+        }
+
+        assertCleanBaseline(jdbc, catalogVersionBefore);
+    }
+
+    @Test
+    void concurrentTwoConnectionTemplateCasAndAdminRevocationRacesWithoutDeadlocks() throws Exception {
+        var env = createLiveAdminServices(source, mapper);
+        var jdbc = env.jdbc();
+        var grantService = env.grantService();
+        var catalogService = env.catalogService();
+        var tx = new TransactionTemplate(env.txManager());
+
+        long catalogVersionBefore = jdbc.queryForObject(
+                "SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id = 1", Long.class);
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        var createdUsers = new ArrayList<Long>();
+        var createdAccounts = new ArrayList<UUID>();
+        List<String> originalCvDrlPermissions = List.of();
+        boolean templateMutated = false;
+
+        try {
+            var adminA = createVerifiedUser(jdbc, ctsvUserRoleId, env.auth().issuer(), "race3b-a-" + suffix, true, false, true);
+            var adminB = createVerifiedUser(jdbc, ctsvUserRoleId, env.auth().issuer(), "race3b-b-" + suffix, true, false, true);
+            createdUsers.add(adminA.userId());
+            createdUsers.add(adminB.userId());
+            createdAccounts.add(adminA.accountId());
+            createdAccounts.add(adminB.accountId());
+
+            long grantA = insertCanonicalGrant(jdbc, adminA.userId(), "admin_ctsv", "CTSV");
+            long grantB = insertCanonicalGrant(jdbc, adminB.userId(), "admin_ctsv", "CTSV");
+            var sessionA = adminA.session(1L);
+            var sessionB = adminB.session(1L);
+
+            // Race 1 (3B Template CAS): 2 concurrent PUT /vai-tro/cv_ctsv/phan-he/DRL/quyen with SAME composite ETag
+            var initialTemplate = catalogService.getRoleTemplate(sessionA, "cv_ctsv", "DRL");
+            String templateEtag = initialTemplate.etag();
+            originalCvDrlPermissions = initialTemplate.body().permissions().stream()
+                    .filter(RoleCeilingPermissionResponse::granted)
+                    .map(RoleCeilingPermissionResponse::permissionCode)
+                    .toList();
+
+            templateMutated = true;
+            var raceTemplate = runConcurrent(
+                    () -> catalogService.updateRoleTemplate(
+                            sessionA, "cv_ctsv", "DRL", templateEtag,
+                            List.of("drl.round.read"), RACE_REASON_PREFIX + "tpl-cas-1"),
+                    () -> catalogService.updateRoleTemplate(
+                            sessionB, "cv_ctsv", "DRL", templateEtag,
+                            List.of("drl.round.read", "drl.record.review"), RACE_REASON_PREFIX + "tpl-cas-2"));
+
+            assertThat(raceTemplate.successCount()).isEqualTo(1);
+            assertThat(raceTemplate.failureErrorCodes()).containsExactly("ETAG_MISMATCH");
+            assertThat(raceTemplate.deadlockCount()).isZero();
+            assertThat(jdbc.queryForObject(
+                    "SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id = 1", Long.class))
+                    .isEqualTo(catalogVersionBefore + 1L);
+
+            // Race 2a (3A Mutual Admin Revocation — actor loses ctsv.roles.manage while waiting on applock):
+            // Admin A & B race to revoke each other; the loser MUST fail with PERMISSION_REVOKED_OR_CHANGED.
+            String etagA = grantService.getGrant(sessionB, grantA).etag();
+            String etagB = grantService.getGrant(sessionA, grantB).etag();
+
+            var raceMutualRevoke = runConcurrent(
+                    () -> grantService.revokeGrant(sessionA, grantB, etagB, RACE_REASON_PREFIX + "mutual-revoke-B"),
+                    () -> grantService.revokeGrant(sessionB, grantA, etagA, RACE_REASON_PREFIX + "mutual-revoke-A"));
+
+            assertThat(raceMutualRevoke.successCount()).isEqualTo(1);
+            assertThat(raceMutualRevoke.failureErrorCodes()).containsExactly("PERMISSION_REVOKED_OR_CHANGED");
+            assertThat(raceMutualRevoke.deadlockCount()).isZero();
+
+            var survivorIds = tx.execute(s -> env.adminGuard().findValidIndefiniteAdminCtsvUserIds());
+            assertThat(survivorIds).hasSize(1);
+            long survivorGrantId = survivorIds.contains(adminA.userId()) ? grantA : grantB;
+
+            // Race 2b (3A Last-Admin Protection via 2 independent finite-term admin_ctsv actors):
+            // Add a 2nd indefinite admin C and 2 finite-term actors who retain ctsv.roles.manage throughout the race.
+            // Revoking the last 2 indefinite admins concurrently MUST let 1 win and reject the other with LAST_ADMIN_PROTECTED.
+            var adminC = createVerifiedUser(jdbc, ctsvUserRoleId, env.auth().issuer(), "race3b-c-" + suffix, true, false, true);
+            var finOp1 = createVerifiedUser(jdbc, ctsvUserRoleId, env.auth().issuer(), "race3b-op1-" + suffix, true, false, true);
+            var finOp2 = createVerifiedUser(jdbc, ctsvUserRoleId, env.auth().issuer(), "race3b-op2-" + suffix, true, false, true);
+            createdUsers.addAll(List.of(adminC.userId(), finOp1.userId(), finOp2.userId()));
+            createdAccounts.addAll(List.of(adminC.accountId(), finOp1.accountId(), finOp2.accountId()));
+
+            long grantC = insertCanonicalGrant(jdbc, adminC.userId(), "admin_ctsv", "CTSV");
+            Instant finiteEnd = dbUtcNow(jdbc).plus(1, ChronoUnit.HOURS);
+            insertCanonicalGrant(jdbc, finOp1.userId(), "admin_ctsv", "CTSV", finiteEnd);
+            insertCanonicalGrant(jdbc, finOp2.userId(), "admin_ctsv", "CTSV", finiteEnd);
+
+            var op1Session = finOp1.session(1L);
+            var op2Session = finOp2.session(1L);
+            String survivorEtag = grantService.getGrant(op1Session, survivorGrantId).etag();
+            String grantCEtag = grantService.getGrant(op2Session, grantC).etag();
+
+            var raceLastAdmin = runConcurrent(
+                    () -> grantService.revokeGrant(op1Session, survivorGrantId, survivorEtag, RACE_REASON_PREFIX + "last-admin-1"),
+                    () -> grantService.revokeGrant(op2Session, grantC, grantCEtag, RACE_REASON_PREFIX + "last-admin-2"));
+
+            assertThat(raceLastAdmin.successCount()).isEqualTo(1);
+            assertThat(raceLastAdmin.failureErrorCodes()).containsExactly("LAST_ADMIN_PROTECTED");
+            assertThat(raceLastAdmin.deadlockCount()).isZero();
+            int remainingAfterLastRace = tx.execute(s -> env.adminGuard().findValidIndefiniteAdminCtsvUserIds().size());
+            assertThat(remainingAfterLastRace).isEqualTo(1);
+        } finally {
+            if (templateMutated && !originalCvDrlPermissions.isEmpty()) {
+                List<String> restorePerms = originalCvDrlPermissions;
+                tx.executeWithoutResult(status -> {
+                    Long cvRoleId = jdbc.queryForObject("SELECT id FROM dbo.vai_tro WHERE ma = N'cv_ctsv'", Long.class);
+                    jdbc.update(
+                            "DELETE FROM dbo.vai_tro_quyen WHERE vai_tro_id = ? AND ma_phan_he_ap_dung = N'DRL'",
+                            cvRoleId);
+                    for (String permCode : restorePerms) {
+                        jdbc.update("""
+                                INSERT dbo.vai_tro_quyen(vai_tro_id, quyen_id, ma_phan_he_ap_dung, pham_vi_yeu_cau)
+                                SELECT c.vai_tro_id, c.quyen_id, c.ma_phan_he_ap_dung, c.pham_vi_yeu_cau
+                                FROM dbo.vai_tro_tran_quyen c
+                                JOIN dbo.quyen p ON p.id = c.quyen_id
+                                WHERE c.vai_tro_id = ? AND c.ma_phan_he_ap_dung = N'DRL' AND p.ma = ?
+                                """, cvRoleId, permCode);
+                    }
+                    jdbc.update("UPDATE dbo.authz_catalog_meta SET catalog_version = ? WHERE id = 1", catalogVersionBefore);
+                });
+            }
+            cleanupRaceRows(jdbc, List.of(), createdUsers, createdAccounts);
+        }
+
+        assertCleanBaseline(jdbc, catalogVersionBefore);
+    }
+}

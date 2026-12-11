@@ -1,0 +1,33 @@
+/* StatusTag primitive (6 semantic WCAG 2.2 AA tones, strictly --ed-* tokens). */
+
+.statusTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: var(--ed-r-sm);
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.statusDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.toneOk { background: var(--ed-ok-bg); color: var(--ed-ok-text); }
+.toneOk .statusDot { background: var(--ed-ok-dot); }
+.toneInfo { background: var(--ed-info-bg); color: var(--ed-info-text); }
+.toneInfo .statusDot { background: var(--ed-info-dot); }
+.toneWarn { background: var(--ed-warn-bg); color: var(--ed-warn-text); }
+.toneWarn .statusDot { background: var(--ed-warn-dot); }
+.toneErr { background: var(--ed-err-bg); color: var(--ed-err-text); }
+.toneErr .statusDot { background: var(--ed-err-dot); }
+.toneMuted { background: var(--ed-muted-bg); color: var(--ed-muted-text); }
+.toneMuted .statusDot { background: var(--ed-muted-dot); }
+.toneProt { background: var(--ed-prot-bg); color: var(--ed-prot-text); }
+.toneProt .statusDot { background: var(--ed-prot-dot); }

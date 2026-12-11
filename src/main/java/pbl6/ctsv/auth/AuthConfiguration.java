@@ -7,6 +7,7 @@ import java.security.interfaces.*;
 import java.security.spec.*;
 import java.time.Clock;
 import java.util.*;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.*;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -44,11 +45,11 @@ class AuthConfiguration {
         }
     }
     @Bean AuthService authService(AuthRepository db,AuthCredentials passwords,Clock authClock,AuthJwt jwt,
-                                  AuthLoginLimiter limiter,PlatformTransactionManager manager){
-        return new AuthService(db,passwords,authClock,jwt,limiter,manager);
+                                  AuthLoginLimiter limiter,AuthSettings settings,PlatformTransactionManager manager){
+        return new AuthService(db,passwords,authClock,jwt,limiter,settings.trustedSources(),manager);
     }
-    @Bean AuthAdministration authAdministration(AuthService service,AuthSettings settings,ObjectMapper json){
-        return new AuthAdministration(service,settings.trustedSources(),json);
+    @Bean AuthAdministration authAdministration(AuthService service,AuthSettings settings,ObjectMapper json,ObjectProvider<AuthAdminGuardHook> guardHook){
+        return new AuthAdministration(service,settings.trustedSources(),json,guardHook::getIfAvailable);
     }
     @Bean FilterRegistrationBean<OncePerRequestFilter> authCors(AuthSettings settings){
         var config=new CorsConfiguration();

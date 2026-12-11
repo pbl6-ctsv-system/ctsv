@@ -6,10 +6,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Supplier;
 import org.springframework.transaction.*;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import static pbl6.ctsv.auth.AuthViews.*;
 
-final class AuthService implements AuthAccess {
+final class AuthService implements AuthAccess, AuthIdentityReadPort {
     private record Rotation(TokenIssue issued,boolean reused){}
     private final SecureRandom random = new SecureRandom();
     final AuthRepository db;
@@ -17,14 +18,20 @@ final class AuthService implements AuthAccess {
     final Clock clock;
     private final AuthJwt jwt;
     private final AuthLoginLimiter limiter;
+    private final Set<String> trustedSources;
     private final TransactionTemplate tx;
 
     AuthService(AuthRepository db,AuthCredentials credentials,Clock clock,AuthJwt jwt,AuthLoginLimiter limiter,PlatformTransactionManager manager) {
+        this(db, credentials, clock, jwt, limiter, Set.of(), manager);
+    }
+
+    AuthService(AuthRepository db,AuthCredentials credentials,Clock clock,AuthJwt jwt,AuthLoginLimiter limiter,Set<String> trustedSources,PlatformTransactionManager manager) {
         this.db=db;
         this.credentials=credentials;
         this.clock=clock;
         this.jwt=jwt;
         this.limiter=limiter;
+        this.trustedSources=trustedSources==null?Set.of():Set.copyOf(trustedSources);
         this.tx=new TransactionTemplate(manager);
         tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -149,6 +156,144 @@ final class AuthService implements AuthAccess {
     @Override public State requireAcceptedWorkAccess(Principal accepted,UUID mappedAccountId){
         return requireAccountAccess(accepted,mappedAccountId,false);
     }
+
+    @Override
+    public Optional<AccountAuthState> findAccountStateInCurrentTx(UUID accountId, boolean lock) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("AuthIdentityReadPort requires an active transaction");
+        }
+        if (accountId == null) {
+            return Optional.empty();
+        }
+        var account = db.account(accountId, lock);
+        if (account == null) {
+            return Optional.empty();
+        }
+        var functions = account.active()
+                ? db.functions(accountId).stream().map(AuthViews.Function::code).toList()
+                : List.<String>of();
+        boolean ctsvAccess = account.active() && functions.contains("ctsv.access");
+        return Optional.of(new AccountAuthState(
+                account.id(), account.username(), account.active(), account.version(), ctsvAccess, functions));
+    }
+
+    @Override
+    public Map<UUID, AccountAuthState> lockAndReadAccountsInCurrentTx(Collection<UUID> accountIds) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("AuthIdentityReadPort requires an active transaction");
+        }
+        if (accountIds == null || accountIds.isEmpty()) {
+            return Map.of();
+        }
+        var sorted = accountIds.stream().filter(Objects::nonNull).distinct().sorted(UUID::compareTo).toList();
+        var states = new LinkedHashMap<UUID, AccountAuthState>(sorted.size());
+        for (var id : sorted) {
+            findAccountStateInCurrentTx(id, true).ifPresent(state -> states.put(id, state));
+        }
+        return Map.copyOf(states);
+    }
+
+    @Override
+    public List<VerifiedProfileLink> findVerifiedProfileLinksInCurrentTx(UUID accountId) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("AuthIdentityReadPort requires an active transaction");
+        }
+        if (accountId == null || trustedSources.isEmpty()) {
+            return List.of();
+        }
+        var links = db.jdbc.query(
+                """
+                SELECT HeThongNguon, LoaiHoSo, DinhDanhNguon
+                FROM dbo.LienKetHoSo
+                WHERE TaiKhoanID = ? AND KetThucLuc IS NULL AND XacMinhLuc IS NOT NULL
+                ORDER BY HeThongNguon, LoaiHoSo, DinhDanhNguon
+                """,
+                (r, n) -> new VerifiedProfileLink(r.getString(1), r.getString(2), r.getString(3)),
+                accountId.toString());
+        return links.stream().filter(link -> trustedSources.contains(link.sourceSystem())).toList();
+    }
+
+    @Override
+    public List<AccountActivationSummary> searchAccountsForActivationInCurrentTx(
+            String keywordPrefix, int offset, int limit) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("AuthIdentityReadPort requires an active transaction");
+        }
+        if (offset < 0 || limit <= 0) {
+            return List.of();
+        }
+        String trimmed = keywordPrefix == null ? null : keywordPrefix.trim();
+        String pattern = (trimmed == null || trimmed.isEmpty())
+                ? null
+                : AuthRepository.escapeLikeLiteral(trimmed.toLowerCase(Locale.ROOT)) + "%";
+        var accounts = db.jdbc.query(
+                """
+                SELECT a.ID,
+                       a.TenDangNhap,
+                       a.TrangThai,
+                       CASE WHEN a.TrangThai = 1 AND EXISTS (
+                           SELECT 1
+                           FROM dbo.TaiKhoan_VaiTro tv
+                           JOIN dbo.VaiTro r ON r.ID = tv.VaiTroID AND r.TrangThai = 1
+                           JOIN dbo.VaiTro_ChucNang rf ON rf.VaiTroID = r.ID
+                           JOIN dbo.ChucNang f ON f.ID = rf.ChucNangID AND f.TrangThai = 1
+                           WHERE tv.TaiKhoanID = a.ID AND f.MaChucNang = N'ctsv.access'
+                       ) THEN 1 ELSE 0 END AS ctsv_access
+                FROM dbo.TaiKhoan a
+                WHERE (? IS NULL OR a.TenDangNhapChuanHoa LIKE ? ESCAPE '~')
+                ORDER BY a.TenDangNhapChuanHoa, a.ID
+                OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
+                """,
+                (r, n) -> new AccountRow(
+                        UUID.fromString(r.getString(1)),
+                        r.getString(2),
+                        r.getBoolean(3),
+                        r.getInt(4) == 1),
+                pattern,
+                pattern,
+                offset,
+                limit);
+        if (accounts.isEmpty()) {
+            return List.of();
+        }
+        var linksByAccount = batchReadVerifiedProfileLinks(accounts.stream().map(AccountRow::id).toList());
+        var result = new ArrayList<AccountActivationSummary>(accounts.size());
+        for (var account : accounts) {
+            result.add(new AccountActivationSummary(
+                    account.id(),
+                    account.username(),
+                    account.active(),
+                    account.ctsvAccess(),
+                    linksByAccount.getOrDefault(account.id(), List.of())));
+        }
+        return List.copyOf(result);
+    }
+
+    private Map<UUID, List<VerifiedProfileLink>> batchReadVerifiedProfileLinks(List<UUID> accountIds) {
+        if (accountIds.isEmpty() || trustedSources.isEmpty()) {
+            return Map.of();
+        }
+        String placeholders = String.join(",", Collections.nCopies(accountIds.size(), "?"));
+        var args = accountIds.stream().map(UUID::toString).toArray();
+        var grouped = new LinkedHashMap<UUID, List<VerifiedProfileLink>>();
+        db.jdbc.query(
+                "SELECT TaiKhoanID, HeThongNguon, LoaiHoSo, DinhDanhNguon FROM dbo.LienKetHoSo "
+                        + "WHERE TaiKhoanID IN (" + placeholders + ") "
+                        + "AND KetThucLuc IS NULL AND XacMinhLuc IS NOT NULL "
+                        + "ORDER BY TaiKhoanID, HeThongNguon, LoaiHoSo, DinhDanhNguon",
+                rs -> {
+                    String sourceSystem = rs.getString(2);
+                    if (trustedSources.contains(sourceSystem)) {
+                        UUID accId = UUID.fromString(rs.getString(1));
+                        grouped.computeIfAbsent(accId, ignored -> new ArrayList<>())
+                                .add(new VerifiedProfileLink(sourceSystem, rs.getString(3), rs.getString(4)));
+                    }
+                },
+                args);
+        return grouped;
+    }
+
+    private record AccountRow(UUID id, String username, boolean active, boolean ctsvAccess) {}
 
     private State requireAccountAccess(Principal principal,UUID mappedAccountId,boolean requireSessionVersion){
         if(!principal.accountId().equals(mappedAccountId)) throw AuthFailure.unavailable();
