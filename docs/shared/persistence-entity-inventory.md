@@ -1,5 +1,12 @@
 # Entity – bảng – FK – module
 
+## Foundation SYNC-04 (`migrationBatch: SYNC-M1`) — `CanBo`, `PhanCongCoVanLop`, V83
+
+`V83__sync_04_target_schema.sql` mở rộng additive hai bảng Foundation hiện có mà không sửa `V1..V82`:
+- `dbo.can_bo`: thêm 6 cột sync chuẩn (`ma_dinh_danh_ben_ngoai nvarchar(128) NULL`, `dang_hien_dien_nguon bit NOT NULL DEFAULT (1)`, `sha256_ban_ghi_nguon varchar(64) NULL`, `phien_ban_anh_xa nvarchar(128) NULL`, `trang_thai_chuan_hoa nvarchar(128) NULL`, `loi_chuan_hoa nvarchar(max) NULL`) cùng filtered unique index `uq_can_bo_he_thong_nguon_id_ma_dinh_danh_ben_ngoai_filtered (he_thong_nguon_id, ma_dinh_danh_ben_ngoai) WHERE he_thong_nguon_id IS NOT NULL AND ma_dinh_danh_ben_ngoai IS NOT NULL`. Bảo toàn toàn bộ cột cục bộ (`la_giang_vien`, `nguoi_dung_id`, `so_dien_thoai`, `ma_gv`, `hoc_ham`, `can_bo_ben_ngoai_id`).
+- `dbo.phan_cong_co_van_lop`: thêm 1 cột `dang_hien_dien_nguon bit NOT NULL DEFAULT (1)`.
+- Bổ sung 2 JPA Entity thuộc `pbl6.ctsv.foundation.entity` (`CanBo` → `dbo.can_bo`, `PhanCongCoVanLop` → `dbo.phan_cong_co_van_lop`, đều `@DynamicInsert`/`@DynamicUpdate`, FK scalar ghi + `@ManyToOne(fetch = LAZY)` chỉ đọc, không cascade), nâng danh mục CT-26 trong `FoundationResourceCatalog` từ 23 lên 25 tài nguyên (cộng `units` riêng = 26). Ba điểm đọc định danh ngoài `can_bo` dùng `COALESCE(NULLIF(ma_dinh_danh_ben_ngoai, N''), can_bo_ben_ngoai_id)` tương thích ngược. Năm Filtered Covering Index §5.3 giữ nguyên cho `SYNC-06`.
+
 ## Học bổng T09.1a — export references, V82
 
 `hocbong/kkht/banxuat/entity/BanXuat` → `dbo.hb_ban_xuat`, `@Immutable`, không cascade;8cột refs/metadata: id, lan_xet_id, lua_chon_xuat_id, phien_mau, nguoi_tao_id, request_id, request_hash, tao_luc. FK tới run/selection/Foundation người tạo đều NO ACTION; trigger append-only/exact fresh refs, unique actor/request. Không JSON/rows/counts/money copy, file FK hoặc BLOB. DTO whitelist, JPA Repository; caller HocBongAccess sở hữu confirm refs+receipt+audit một transaction theo rule fence→round fence→receipt→current proof. Historical reads không đòi current proof.
@@ -183,7 +190,7 @@ Kiểm thực thi T03.3: Hibernate validate + schema/FK/check/trigger/concurrenc
 
 > **Delta P10 22/11:** `DecisionEntities` map sáu bảng hiện hữu: Root→mghp_quyet_dinh, Version→mghp_phien_ban_qd, Minutes→mghp_bien_ban, Candidate→mghp_ung_vien_phien_ban_qd, Line→mghp_dong_qd, GrantedPeriod→mghp_khoang_huong. FK scalar, không cascade/xuyên module hoặc trả Entity ra API. V22 thêm fence/header/source snapshot/unique; V23 append-only children. Hibernate validate đã chạy trên SQL P10 và DEV V23. Không thay 24 resource/7 bảng P05 trong inventory lịch sử phía dưới.
 
-Nguồn: migrations CTSV V1–V8; không thay schema. 24 resource + 7 bảng hỗ trợ Foundation; 7 bảng P05. Auth 8 bảng và bảng kỹ thuật sync giữ JDBC.
+Nguồn: migrations CTSV V1–V8 (và V83 SYNC-04 bổ sung `CanBo`, `PhanCongCoVanLop`). 26 resource + 7 bảng hỗ trợ Foundation; 7 bảng P05. Auth 8 bảng và bảng kỹ thuật sync giữ JDBC.
 
 | Module | Entity | Bảng | FK thành quan hệ LAZY | FK giữ ID ngoài tập Entity |
 |---|---|---|---|---|
@@ -198,6 +205,8 @@ Nguồn: migrations CTSV V1–V8; không thay schema. 24 resource + 7 bảng h�
 | Foundation | ChuongTrinhDaoTao | `chuong_trinh_dao_tao` | nganh_noi_bo_id → nganh_noi_bo; nganh_quoc_gia_id → nganh_quoc_gia; hoc_ky_bat_dau_id → hoc_ky; hoc_ky_ket_thuc_id → hoc_ky; he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | LopSinhHoat | `lop_sinh_hoat` | chuong_trinh_dao_tao_id → chuong_trinh_dao_tao; khoa_quan_ly_id → don_vi; khoa_hoc_id → khoa_hoc; he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | SinhVien | `sinh_vien` | nguoi_dung_id → nguoi_dung; noi_sinh_id → dia_phuong; dan_toc_id → dan_toc; quoc_tich_id → quoc_tich; lop_hien_tai_id → lop_sinh_hoat; khoa_quan_ly_hien_tai_id → don_vi; khoa_hoc_hien_tai_id → khoa_hoc; chuong_trinh_hien_tai_id → chuong_trinh_dao_tao; hoc_ky_ap_dung_nguon_id → hoc_ky; hoc_ky_bat_dau_nguon_id → hoc_ky; hoc_ky_ket_thuc_nguon_id → hoc_ky; he_thong_nguon_id → he_thong_ngoai; hoc_ky_han_hoc_nguon_id → hoc_ky | `ma_chuc_vu_nguon` là mã nguồn nullable do V30 bổ sung. |
+| Foundation | CanBo | `can_bo` | nguoi_dung_id → nguoi_dung; he_thong_nguon_id → he_thong_ngoai; don_vi_nguon_id → don_vi | V83 thêm 6 cột sync chuẩn + filtered unique `(he_thong_nguon_id, ma_dinh_danh_ben_ngoai)`; bảo toàn `la_giang_vien`, `can_bo_ben_ngoai_id` và các cột cục bộ. |
+| Foundation | PhanCongCoVanLop | `phan_cong_co_van_lop` | lop_id → lop_sinh_hoat; can_bo_id → can_bo; hoc_ky_id → hoc_ky; he_thong_nguon_id → he_thong_ngoai; can_bo_chu_nhiem_id → can_bo | V83 thêm `dang_hien_dien_nguon`; bảo toàn `vai_tro_co_van`, `hieu_luc_tu`, `hieu_luc_den`. |
 | Foundation | DuLieuHocVuDongBo | `du_lieu_hoc_vu_dong_bo` | sinh_vien_id → sinh_vien; hoc_ky_id → hoc_ky; chuong_trinh_dao_tao_id → chuong_trinh_dao_tao; qua_trinh_hoc_id → qua_trinh_theo_hoc; he_thong_nguon_id → he_thong_ngoai | dot_dong_bo_id → dot_dong_bo |
 | Foundation | HocPhan | `hoc_phan` | he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | KhungChuongTrinh | `khung_chuong_trinh` | he_thong_nguon_id → he_thong_ngoai; hoc_phan_id → hoc_phan; hoc_phan_duoc_thay_the_id → hoc_phan | — |

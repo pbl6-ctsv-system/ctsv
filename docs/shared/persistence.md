@@ -8,7 +8,7 @@ V62–V64 bổ sung nguồn học phí Foundation, bit tốt nghiệp nullable t
 
 ## 1. Phạm vi hiện tại
 
-- 24 Entity resource Foundation: `DonVi` và 23 bảng đã có production binding; thêm 7 Entity hỗ trợ: `HeThongNgoai`, `QuaTrinhTheoHoc`, `LichSuTrangThaiSv`, `QuaTrinhThuocLop`, `NguoiDung`, `VaiTro`, `PhanQuyenNguoiDung`.
+- 26 Entity resource Foundation: `DonVi` và 25 bảng đã có production binding (gồm `CanBo` và `PhanCongCoVanLop` bổ sung từ V83 SYNC-04); thêm 7 Entity hỗ trợ: `HeThongNgoai`, `QuaTrinhTheoHoc`, `LichSuTrangThaiSv`, `QuaTrinhThuocLop`, `NguoiDung`, `VaiTro`, `PhanQuyenNguoiDung`.
 - 7 Entity MGHP P05: chính sách, phiên bản, tiêu chí, nhóm giấy, giấy bắt buộc, đợt xét, chính sách của đợt.
 - P06 dùng Entity cho hồ sơ, bản nộp, giấy, đối chiếu, audit chuyển trạng thái và inbox. V11 và Entity root cùng ánh xạ cột rowversion mới. Repository giữ SQL khóa/CAS; service làm việc với Entity và mapper trả DTO.
 - P08 dùng `EvaluationEntities` cho đánh giá/tiêu chí/căn cứ/khoảng và quyền/sự kiện rà soát; V13 và Entity cùng ánh xạ rowversion evaluation/benefit. Giữ confirmed snapshot và source chain; quan sát không sửa mức hưởng hoặc mốc công nhận. Chi tiết trong inventory.

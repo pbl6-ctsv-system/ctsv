@@ -39,15 +39,39 @@ public final class FoundationRepository implements AcademicSemesterSource {
     }
     public FoundationDtos.Page<Map<String,Object>> profileChoices(String type,String q,Set<String> sources,int page,int size,int offset){
         if(sources.isEmpty())return new FoundationDtos.Page<>(List.of(),page,size,0);
-        boolean student="student".equals(type);
-        String table=student?"sinh_vien":"can_bo",code=student?"mssv":"ma_cb",external=student?"ma_dinh_danh_ben_ngoai":"can_bo_ben_ngoai_id";
-        String placeholders=String.join(",",Collections.nCopies(sources.size(),"?"));
-        String where=" FROM dbo."+table+" s JOIN dbo.he_thong_ngoai h ON h.id=s.he_thong_nguon_id WHERE h.ma IN ("+placeholders+") AND s."+external+" IS NOT NULL AND s."+external+"<>N''"+(student?" AND s.thoi_diem_xoa IS NULL":"")+" AND (? IS NULL OR s."+code+" LIKE ? ESCAPE '~' OR s.ho_ten LIKE ? ESCAPE '~')";
-        var args=new ArrayList<Object>(sources);String pattern=like(q);args.add(q);args.add(pattern);args.add(pattern);
-        long total=jdbc.queryForObject("SELECT COUNT_BIG(*)"+where,Long.class,args.toArray());args.add(offset);args.add(size);
-        var items=jdbc.query("SELECT h.ma,s."+external+",s."+code+",s.ho_ten"+where+" ORDER BY s."+code+",s."+external+",h.ma OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(r,n)->{
-            var row=new LinkedHashMap<String,Object>();row.put("sourceSystem",r.getString(1));row.put("profileType",type);row.put("sourceId",r.getString(2));row.put("code",r.getString(3));row.put("name",r.getString(4));return (Map<String,Object>)row;
-        },args.toArray());return new FoundationDtos.Page<>(items,page,size,total);
+        boolean student = "student".equals(type);
+        String table = student ? "sinh_vien" : "can_bo";
+        String code = student ? "mssv" : "ma_cb";
+        String extExpr = student
+                ? "s.ma_dinh_danh_ben_ngoai"
+                : "COALESCE(NULLIF(s.ma_dinh_danh_ben_ngoai, N''), s.can_bo_ben_ngoai_id)";
+        String placeholders = String.join(",", Collections.nCopies(sources.size(), "?"));
+        String where = " FROM dbo." + table + " s JOIN dbo.he_thong_ngoai h ON h.id=s.he_thong_nguon_id"
+                + " WHERE h.ma IN (" + placeholders + ") AND " + extExpr + " IS NOT NULL AND " + extExpr + "<>N''"
+                + (student ? " AND s.thoi_diem_xoa IS NULL" : "")
+                + " AND (? IS NULL OR s." + code + " LIKE ? ESCAPE '~' OR s.ho_ten LIKE ? ESCAPE '~')";
+        var args = new ArrayList<Object>(sources);
+        String pattern = like(q);
+        args.add(q);
+        args.add(pattern);
+        args.add(pattern);
+        long total = jdbc.queryForObject("SELECT COUNT_BIG(*)" + where, Long.class, args.toArray());
+        args.add(offset);
+        args.add(size);
+        var items = jdbc.query(
+                "SELECT h.ma," + extExpr + ",s." + code + ",s.ho_ten" + where
+                        + " ORDER BY s." + code + "," + extExpr + ",h.ma OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+                (r, n) -> {
+                    var row = new LinkedHashMap<String, Object>();
+                    row.put("sourceSystem", r.getString(1));
+                    row.put("profileType", type);
+                    row.put("sourceId", r.getString(2));
+                    row.put("code", r.getString(3));
+                    row.put("name", r.getString(4));
+                    return (Map<String, Object>) row;
+                },
+                args.toArray());
+        return new FoundationDtos.Page<>(items, page, size, total);
     }
     public void flush() { em.flush(); }
     public void refresh(Object entity) { em.flush(); em.refresh(entity); }

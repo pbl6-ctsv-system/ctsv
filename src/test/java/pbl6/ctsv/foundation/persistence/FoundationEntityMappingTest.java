@@ -36,7 +36,7 @@ class FoundationEntityMappingTest {
         try (var in = getClass().getResourceAsStream("/contracts/foundation-resources.json")) {
             for (var resource : new ObjectMapper().readTree(in)) tables.add(resource.path("target").asText());
         }
-        assertThat(tables).hasSize(24);
+        assertThat(tables).hasSize(26);
         for (String table : tables) {
             String name = Arrays.stream(table.split("_")).map(s -> Character.toUpperCase(s.charAt(0)) + s.substring(1)).reduce("", String::concat);
             String pkg = table.equals("don_vi") ? "pbl6.ctsv.foundation.units.entity." : "pbl6.ctsv.foundation.entity.";
@@ -65,5 +65,17 @@ class FoundationEntityMappingTest {
         assertThat(version.insertable()).isFalse();
         assertThat(version.updatable()).isFalse();
         assertThat(semester.getDeclaredField("phienBan").isAnnotationPresent(Version.class)).isFalse();
+
+        Class<?> staff = Class.forName("pbl6.ctsv.foundation.entity.CanBo");
+        assertThat(staff.getDeclaredField("maCb").getAnnotation(Column.class).nullable()).isFalse();
+        assertThat(staff.getDeclaredField("dangHienDienNguon").getAnnotation(Column.class).nullable()).isFalse();
+        assertThat(staff.getDeclaredField("donViNguon").getAnnotation(JoinColumn.class).name())
+                .isEqualTo("don_vi_nguon_id");
+
+        Class<?> advisor = Class.forName("pbl6.ctsv.foundation.entity.PhanCongCoVanLop");
+        assertThat(advisor.getDeclaredField("dangHienDienNguon").getAnnotation(Column.class).nullable()).isFalse();
+        assertThat(advisor.getDeclaredField("canBo").getAnnotation(JoinColumn.class).name()).isEqualTo("can_bo_id");
+        assertThat(advisor.getDeclaredField("canBoChuNhiem").getAnnotation(JoinColumn.class).name())
+                .isEqualTo("can_bo_chu_nhiem_id");
     }
 }

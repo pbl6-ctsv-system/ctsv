@@ -188,12 +188,14 @@ final class AuthzIdentityAdminReadModel {
         boolean isStudent = PROFILE_STUDENT.equals(validType);
         String table = isStudent ? "dbo.sinh_vien" : "dbo.can_bo";
         String codeCol = isStudent ? "mssv" : "ma_cb";
-        String extCol = isStudent ? "ma_dinh_danh_ben_ngoai" : "can_bo_ben_ngoai_id";
+        String extExpr = isStudent
+                ? "p.ma_dinh_danh_ben_ngoai"
+                : "COALESCE(NULLIF(p.ma_dinh_danh_ben_ngoai, N''), p.can_bo_ben_ngoai_id)";
 
         var where = new StringBuilder();
         where.append(" FROM ").append(table).append(" p JOIN dbo.he_thong_ngoai h ON h.id = p.he_thong_nguon_id");
         where.append(" WHERE p.nguoi_dung_id IS NULL");
-        where.append(" AND p.").append(extCol).append(" IS NOT NULL AND p.").append(extCol).append(" <> N''");
+        where.append(" AND ").append(extExpr).append(" IS NOT NULL AND ").append(extExpr).append(" <> N''");
         if (isStudent) {
             where.append(" AND p.thoi_diem_xoa IS NULL");
         }
@@ -204,9 +206,9 @@ final class AuthzIdentityAdminReadModel {
             if (i > 0) {
                 where.append(" OR ");
             }
-            where.append("(h.ma COLLATE Latin1_General_100_BIN2 = ? AND p.")
-                    .append(extCol)
-                    .append(" COLLATE Latin1_General_100_BIN2 = ?)");
+            where.append("(h.ma COLLATE Latin1_General_100_BIN2 = ? AND (")
+                    .append(extExpr)
+                    .append(") COLLATE Latin1_General_100_BIN2 = ?)");
             args.add(links.get(i).sourceSystem());
             args.add(links.get(i).sourceId());
         }
@@ -229,7 +231,7 @@ final class AuthzIdentityAdminReadModel {
         pageArgs.add(pageSize);
 
         var items = jdbc.query(
-                "SELECT p.id, h.ma AS source_system, p." + extCol + " AS source_id, p." + codeCol
+                "SELECT p.id, h.ma AS source_system, " + extExpr + " AS source_id, p." + codeCol
                         + " AS code, p.ho_ten" + where
                         + " ORDER BY p." + codeCol + ", p.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
                 (rs, n) -> new UnboundProfileResponse(
