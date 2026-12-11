@@ -880,7 +880,103 @@ try {
     },
   );
 
-  console.log(`\nALL ${passed}/11 AUTHZ-07 browser scenarios PASSED.`);
+  // B12: Keep-alive regression guards — Browser Back (popstate) closes modal <dialog> & clears SideInspector (zero inert page / zero leaked inspector),
+  //      Tab 3 kill-switch refreshes kept-alive Tab 1 GrantInspector + Tab 4 AuditTab, and AuthAccountsView keep-alive does NOT trap Tab at 960x540.
+  await runCase(
+    'AUTHZ07-B12-keepalive-popstate-dialog-inspector-and-cross-tab-freshness',
+    {},
+    async ({ page, recordedRequests, login }) => {
+      // 1. Browser Back (popstate) with BOTH GrantInspector AND CreateGrantModal open -> neither leaks onto Tab 2 and page stays interactive!
+      await login('/quan-tri/phan-quyen?tab=templates');
+      const tab2Panel = page.getByRole('tabpanel', { name: /Ma trận quyền/ });
+      await waitVisible(tab2Panel.getByText('drl.record.adjust'));
+
+      // Push /quan-tri/phan-quyen (Tab 1) via Sidebar so Browser Back returns to ?tab=templates via popstate
+      const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
+      await nav.getByRole('link', { name: 'Phân quyền CTSV', exact: true }).click();
+      const tab1Panel = page.getByRole('tabpanel', { name: /Cấp quyền/ });
+      await waitVisible(tab1Panel.getByRole('button', { name: 'Nguyễn Thị Chuyên Viên', exact: true }).first());
+      await tab1Panel.getByRole('button', { name: 'Nguyễn Thị Chuyên Viên', exact: true }).first().click();
+      const grantInspector = page.locator('aside[aria-label*="Chi tiết và thao tác nhanh"]');
+      await waitVisible(grantInspector);
+
+      await page.getByRole('button', { name: 'Cấp quyền mới', exact: true }).click();
+      await waitVisible(page.locator('dialog[open]'));
+
+      await page.goBack();
+      await waitVisible(tab2Panel.getByText('drl.record.adjust'));
+      assert.equal(await page.locator('dialog[open]').count(), 0, 'Browser Back MUST unmount/close open native <dialog> in hidden tab');
+      assert.equal(await grantInspector.count(), 0, 'Browser Back MUST clear GrantInspector so it never leaks onto Tab 2');
+      // Verify Tab 2 is NOT inert by clicking Tab 4 cleanly
+      await page.getByRole('tab', { name: /4\. Nhật ký/ }).click();
+      const tab4Panel = page.getByRole('tabpanel', { name: /Nhật ký/ });
+      await waitVisible(tab4Panel.getByText('corr-authz-07-1'));
+
+      // 2. Cross-tab freshness: keep Tab 1 (with GrantInspector open) & Tab 4 mounted -> toggle kill-switch in Tab 3 -> both refresh on return!
+      await page.getByRole('tab', { name: /1\. Cấp quyền/ }).click();
+      await waitVisible(grantInspector);
+      const grantDetailGetsBefore = recordedRequests.filter(
+        (r) => r.method === 'GET' && /\/cap-quyen\/\d+$/.test(r.pathname),
+      ).length;
+      const auditGetsBefore = recordedRequests.filter(
+        (r) => r.method === 'GET' && r.pathname === `${BASE_ADMIN}/nhat-ky`,
+      ).length;
+
+      await page.getByRole('tab', { name: /3\. Tắt \/ Bật khẩn cấp/ }).click();
+      const tab3Panel = page.getByRole('tabpanel', { name: /Tắt \/ Bật khẩn cấp/ });
+      const syncSwitch = tab3Panel.getByRole('switch', { name: /ctsv\.sync\.manage/ });
+      await waitVisible(syncSwitch);
+      await syncSwitch.click();
+      const ksConfirm = page.locator('dialog[open]').last();
+      await ksConfirm.getByLabel(/Lý do thực hiện/).fill('Kiểm tra đồng bộ lại Inspector Tab 1 và Audit Tab 4');
+      await ksConfirm.getByRole('button', { name: 'Xác nhận tắt khẩn cấp', exact: true }).click();
+      await waitVisible(tab3Panel.getByText(/Đã tắt khẩn cấp mã quyền ctsv\.sync\.manage/));
+
+      // Return to Tab 1 -> open GrantInspector MUST silently refetch GET /cap-quyen/{id}
+      const refetchGrantP = page.waitForResponse(
+        (res) => res.request().method() === 'GET' && /\/cap-quyen\/\d+$/.test(new URL(res.url()).pathname),
+      );
+      await page.getByRole('tab', { name: /1\. Cấp quyền/ }).click();
+      await refetchGrantP;
+      const grantDetailGetsAfter = recordedRequests.filter(
+        (r) => r.method === 'GET' && /\/cap-quyen\/\d+$/.test(r.pathname),
+      ).length;
+      assert.ok(grantDetailGetsAfter > grantDetailGetsBefore, 'Kept-alive GrantInspector must refresh after Tab 3 mutation');
+
+      // Return to Tab 4 -> kept-alive AuditTab MUST silently refetch GET /nhat-ky
+      const refetchAuditP = page.waitForResponse(
+        (res) => res.request().method() === 'GET' && new URL(res.url()).pathname === `${BASE_ADMIN}/nhat-ky`,
+      );
+      await page.getByRole('tab', { name: /4\. Nhật ký/ }).click();
+      await refetchAuditP;
+      const auditGetsAfter = recordedRequests.filter(
+        (r) => r.method === 'GET' && r.pathname === `${BASE_ADMIN}/nhat-ky`,
+      ).length;
+      assert.ok(auditGetsAfter > auditGetsBefore, 'Kept-alive AuditTab must refresh after Tab 3 mutation');
+
+      // 3. AuthAdminPage at 960x540: visit /danh-muc-quyen -> /tai-khoan -> open overlay SideInspector -> Browser Back (popstate) -> MUST unmount overlay & NOT trap Tab!
+      await page.setViewportSize({ width: 960, height: 540 });
+      await nav.getByRole('link', { name: 'Danh mục quyền Auth', exact: true }).click();
+      await waitVisible(page.getByRole('heading', { name: 'Danh mục quyền Auth', exact: true }));
+      await nav.getByRole('link', { name: 'Quản trị tài khoản', exact: true }).click();
+      await waitVisible(page.locator('tbody tr', { hasText: 'pending.p1.01' }).first());
+      await page.locator('tbody tr', { hasText: 'pending.p1.01' }).first().click();
+      const overlayInspector = page.locator('aside[role="dialog"][aria-modal="true"]');
+      await waitVisible(overlayInspector);
+
+      await page.goBack();
+      await waitVisible(page.getByRole('heading', { name: 'Danh mục quyền Auth', exact: true }));
+      assert.equal(await overlayInspector.count(), 0, 'Hidden AuthAccountsView MUST unmount overlay SideInspector');
+      const reloadRbacBtn = page.getByRole('button', { name: 'Tải lại', exact: true });
+      await reloadRbacBtn.focus();
+      const beforeTag = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+      await page.keyboard.press('Tab');
+      const afterTag = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+      assert.notEqual(afterTag, beforeTag, 'Keyboard Tab MUST move focus freely on Danh mục quyền Auth (no hidden SideInspector trap)');
+    },
+  );
+
+  console.log(`\nALL ${passed}/12 AUTHZ-07 browser scenarios PASSED.`);
 } finally {
   await browser.close();
 }

@@ -42,6 +42,7 @@ export function IdentityDirectoryModal({
   initialActivateAccountId,
   onConsumeActivateAccountId,
   onNavigateAuthAccounts,
+  onIdentityMutated,
   onGrantForUser,
   onClose,
 }: {
@@ -50,6 +51,7 @@ export function IdentityDirectoryModal({
   initialActivateAccountId?: string;
   onConsumeActivateAccountId?: () => void;
   onNavigateAuthAccounts?: () => void;
+  onIdentityMutated?: () => void;
   onGrantForUser: (user: IdentitySummaryResponse) => void;
   onClose: () => void;
 }) {
@@ -685,6 +687,7 @@ export function IdentityDirectoryModal({
               user: created,
             });
             reloadAll();
+            onIdentityMutated?.();
           }}
         />
       )}
@@ -702,6 +705,7 @@ export function IdentityDirectoryModal({
               user: updated.active ? updated : undefined,
             });
             reloadAll();
+            onIdentityMutated?.();
           }}
         />
       )}

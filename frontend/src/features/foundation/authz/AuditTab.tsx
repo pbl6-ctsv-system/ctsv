@@ -305,11 +305,8 @@ export function AuditTab({
         </div>
       </SideInspector>,
     );
-  }, [isActive, onInspectorChange, selectedEntry, closeInspector]);
-
-  useEffect(() => {
     return () => onInspectorChange?.(null);
-  }, [onInspectorChange]);
+  }, [isActive, onInspectorChange, selectedEntry, closeInspector]);
 
   return (
     <>

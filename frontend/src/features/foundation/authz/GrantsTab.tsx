@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
 import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';
 import type { AuthClient } from '../../../shared/types/api';
@@ -47,6 +47,7 @@ export function GrantsTab({
   client,
   catalog,
   isActive = true,
+  grantDetailVersion = 0,
   canManageAuth,
   initialActivateAccountId,
   onConsumeActivateAccountId,
@@ -58,6 +59,7 @@ export function GrantsTab({
   client: AuthClient;
   catalog: SharedAuthzCatalog;
   isActive?: boolean;
+  grantDetailVersion?: number;
   canManageAuth: boolean;
   initialActivateAccountId?: string;
   onConsumeActivateAccountId?: () => void;
@@ -99,6 +101,7 @@ export function GrantsTab({
   const [inspectorLoading, setInspectorLoading] = useState(false);
   const [inspectorError, setInspectorError] = useState<unknown>(null);
   const [inspectorTick, setInspectorTick] = useState(0);
+  const lastGrantDetailVersionRef = useRef(grantDetailVersion);
 
   // Write modals (preserve 100% existing ETag / Idempotency-Key / reason logic)
   const [showCreate, setShowCreate] = useState(false);
@@ -164,6 +167,23 @@ export function GrantsTab({
       });
     return () => controller.abort();
   }, [client, filterUser, roleCode, moduleCode, status, debouncedKeyword, pageNum, size, reloadTick]);
+
+  useEffect(() => {
+    if (!isActive) {
+      setShowCreate(false);
+      setCreateInitialUser(null);
+      setDetailGrantId('');
+      setEffectiveUserId('');
+      setShowIdentityModal(false);
+      return;
+    }
+    if (grantDetailVersion !== lastGrantDetailVersionRef.current) {
+      lastGrantDetailVersionRef.current = grantDetailVersion;
+      if (inspectedGrant) {
+        setInspectorTick((t) => t + 1);
+      }
+    }
+  }, [isActive, grantDetailVersion, inspectedGrant]);
 
   // Lazy-load full grant detail strictly when a row is selected; reset stale detail immediately
   useEffect(() => {
@@ -316,6 +336,7 @@ export function GrantsTab({
         onOpenEffective={setEffectiveUserId}
       />,
     );
+    return () => onInspectorChange?.(null);
   }, [
     isActive,
     onInspectorChange,
@@ -325,10 +346,6 @@ export function GrantsTab({
     inspectorError,
     closeInspector,
   ]);
-
-  useEffect(() => {
-    return () => onInspectorChange?.(null);
-  }, [onInspectorChange]);
 
   return (
     <>
@@ -651,7 +668,7 @@ export function GrantsTab({
         </>
       )}
 
-      {showCreate && (
+      {isActive && showCreate && (
         <CreateGrantModal
           client={client}
           roles={directRoles}
@@ -669,7 +686,7 @@ export function GrantsTab({
         />
       )}
 
-      {detailGrantId && (
+      {isActive && detailGrantId && (
         <GrantDetailModal
           client={client}
           grantId={detailGrantId}
@@ -678,7 +695,7 @@ export function GrantsTab({
         />
       )}
 
-      {effectiveUserId && (
+      {isActive && effectiveUserId && (
         <UserEffectiveModal
           client={client}
           userId={effectiveUserId}
@@ -686,13 +703,14 @@ export function GrantsTab({
         />
       )}
 
-      {showIdentityModal && (
+      {isActive && showIdentityModal && (
         <IdentityDirectoryModal
           client={client}
           canManageAuth={canManageAuth}
           initialActivateAccountId={initialActivateAccountId}
           onConsumeActivateAccountId={onConsumeActivateAccountId}
           onNavigateAuthAccounts={onNavigateAuthAccounts}
+          onIdentityMutated={onAuditMutated}
           onGrantForUser={(identity) => {
             setShowIdentityModal(false);
             setCreateInitialUser(identity);
@@ -701,7 +719,6 @@ export function GrantsTab({
           onClose={() => {
             setShowIdentityModal(false);
             onConsumeActivateAccountId?.();
-            onAuditMutated?.();
           }}
         />
       )}

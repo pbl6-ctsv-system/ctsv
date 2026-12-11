@@ -62,6 +62,12 @@ export function KillSwitchTab({
   const [search, setSearch] = useState('');
 
   const [pendingToggle, setPendingToggle] = useState<PendingToggle | null>(null);
+
+  useEffect(() => {
+    if (!isActive) {
+      setPendingToggle(null);
+    }
+  }, [isActive]);
   const [notice, setNotice] = useState('');
 
   const moduleCodes = useMemo(
@@ -481,7 +487,7 @@ export function KillSwitchTab({
           </section>
         </div>
 
-        {pendingToggle && (
+        {isActive && pendingToggle && (
           <ConfirmReasonDialog
             title={
               pendingToggle.kind === 'role'

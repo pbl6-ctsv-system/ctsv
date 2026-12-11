@@ -527,12 +527,12 @@
   stroke-width: 1.95;
 }
 
-/* Edit-mode tactile indicators (light & airy, never heavy solid dark bricks) */
+/* Edit-mode tactile indicators (light & airy, WCAG SC 1.4.11 >= 3:1 against --ed-selected) */
 .matrixToggleEditing .matrixMark {
   width: 22px;
   height: 22px;
   border-radius: var(--ed-r-sm);
-  border: 1.5px solid var(--ed-border-ctrl);
+  border: 1.5px solid var(--ed-border-ctrl-hover);
   background: var(--ed-surface);
 }
 
@@ -542,7 +542,7 @@
 }
 
 .matrixToggleEditing.matrixToggleChecked:not(.matrixToggleAdded) .matrixMark {
-  border-color: var(--ed-accent-border);
+  border-color: var(--ed-accent);
   background: var(--ed-accent-soft);
   color: var(--ed-accent);
 }

@@ -68,6 +68,7 @@ export function AuthzAdminPage({
   // Cross-tab freshness versions: incremented ONLY after mutations so read-only tab switching stays 0-call
   const [auditVersion, setAuditVersion] = useState(0);
   const [templateCatalogVersion, setTemplateCatalogVersion] = useState(0);
+  const [grantDetailVersion, setGrantDetailVersion] = useState(0);
 
   const catalogNeeded = visitedTabs.grants || visitedTabs.templates || visitedTabs.switches;
 
@@ -185,8 +186,14 @@ export function AuthzAdminPage({
     setAuditVersion((v) => v + 1);
   }, []);
 
+  const notifyTemplateMutated = useCallback(() => {
+    setAuditVersion((v) => v + 1);
+    setGrantDetailVersion((v) => v + 1);
+  }, []);
+
   const notifyCatalogMutated = useCallback(() => {
     setTemplateCatalogVersion((v) => v + 1);
+    setGrantDetailVersion((v) => v + 1);
     setAuditVersion((v) => v + 1);
   }, []);
 
@@ -244,6 +251,7 @@ export function AuthzAdminPage({
             client={client}
             catalog={sharedCatalog}
             isActive={activeTab === 'grants'}
+            grantDetailVersion={grantDetailVersion}
             canManageAuth={canManageAuth}
             initialActivateAccountId={pendingActivateAccountId}
             onConsumeActivateAccountId={handleConsumeActivateAccountId}
@@ -268,7 +276,7 @@ export function AuthzAdminPage({
             catalog={sharedCatalog}
             isActive={activeTab === 'templates'}
             catalogMutationVersion={templateCatalogVersion}
-            onAuditMutated={notifyAuditMutated}
+            onAuditMutated={notifyTemplateMutated}
           />
         </div>
       )}

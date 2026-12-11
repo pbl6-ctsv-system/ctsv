@@ -378,7 +378,7 @@ export function AuthAdminPage({
     <>
       {visitedAccounts && (
         <div className={styles.viewPane} hidden={isRbac}>
-          <AuthAccountsView client={client} onActivateCtsv={onActivateCtsv} />
+          <AuthAccountsView client={client} isActive={!isRbac} onActivateCtsv={onActivateCtsv} />
         </div>
       )}
       {visitedRbac && (
@@ -392,9 +392,11 @@ export function AuthAdminPage({
 
 function AuthAccountsView({
   client,
+  isActive = true,
   onActivateCtsv,
 }: {
   client: AuthClient;
+  isActive?: boolean;
   onActivateCtsv?: (accountId: string) => void;
 }) {
   const searchId = useId();
@@ -714,9 +716,20 @@ function AuthAccountsView({
     </SideInspector>
   ) : null;
 
+  useEffect(() => {
+    if (!isActive) {
+      setShowCreateModal(false);
+      setActiveModal(null);
+    }
+  }, [isActive]);
+
   return (
     <>
-      <SplitWorkspace wide inspector={inspectorNode} inspectorOpen={Boolean(selectedSummary)}>
+      <SplitWorkspace
+        wide
+        inspector={isActive ? inspectorNode : null}
+        inspectorOpen={isActive && Boolean(selectedSummary)}
+      >
         <header className={styles.pageHeader}>
           <h1 className={styles.pageTitle}>Quản trị tài khoản</h1>
           <div className={styles.headerActions}>
@@ -874,7 +887,7 @@ function AuthAccountsView({
         )}
       </SplitWorkspace>
 
-      {showCreateModal && (
+      {isActive && showCreateModal && (
         <CreateAccountModal
           client={client}
           onClose={() => setShowCreateModal(false)}
@@ -899,7 +912,7 @@ function AuthAccountsView({
         />
       )}
 
-      {matchedDetail && activeModal === 'profiles' && (
+      {isActive && matchedDetail && activeModal === 'profiles' && (
         <AccountProfilesModal
           client={client}
           account={matchedDetail}
@@ -913,7 +926,7 @@ function AuthAccountsView({
         />
       )}
 
-      {matchedDetail && activeModal === 'roles' && (
+      {isActive && matchedDetail && activeModal === 'roles' && (
         <AccountRolesModal
           client={client}
           account={matchedDetail}
@@ -927,7 +940,7 @@ function AuthAccountsView({
         />
       )}
 
-      {matchedDetail && activeModal === 'reset' && (
+      {isActive && matchedDetail && activeModal === 'reset' && (
         <ResetPasswordModal
           client={client}
           account={matchedDetail}
@@ -949,7 +962,7 @@ function AuthAccountsView({
         />
       )}
 
-      {matchedDetail && activeModal === 'status' && (
+      {isActive && matchedDetail && activeModal === 'status' && (
         <ToggleAccountStatusModal
           client={client}
           account={matchedDetail}

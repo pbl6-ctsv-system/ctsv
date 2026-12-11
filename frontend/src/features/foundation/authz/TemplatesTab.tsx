@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
@@ -47,6 +47,12 @@ export function TemplatesTab({
   );
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (!isActive) {
+      setConfirmOpen(false);
+    }
+  }, [isActive]);
 
   function handleReloadAll() {
     setNotice('');
@@ -331,7 +337,7 @@ export function TemplatesTab({
         </>
       )}
 
-      {confirmOpen && (
+      {isActive && confirmOpen && (
         <MatrixSaveModal
           client={client}
           dirtyPairs={matrix.dirtyPairs}

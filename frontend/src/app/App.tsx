@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AuthProvider, useAuth } from './providers/AuthProvider';
 import { AppShell } from './layouts/AppShell';
 import { HomePage } from './pages/HomePage';
@@ -69,6 +69,45 @@ function RouteNotice({
       </div>
     </section>
   );
+}
+
+class ChunkErrorBoundary extends Component<
+  { resetKey: string; onBackHome: () => void; children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <section aria-label="Lỗi tải màn hình chức năng">
+          <h1>Chưa tải được màn hình chức năng</h1>
+          <p>
+            Không thể nạp giao diện do kết nối mạng gián đoạn hoặc hệ thống vừa cập nhật phiên bản mới.
+          </p>
+          <div className={styles.actionRow}>
+            <Button variant="primary" onClick={() => window.location.reload()}>
+              Tải lại trang
+            </Button>
+            <Button variant="secondary" onClick={this.props.onBackHome}>
+              Về không gian làm việc
+            </Button>
+          </div>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function Workspace() {
@@ -312,40 +351,44 @@ function AccountWorkspace({
     if (route.kind === 'auth_admin') {
       return (
         <div className={styles.editorialRouteWrap}>
-          <Suspense
-            fallback={
-              <p role="status" aria-busy="true">
-                Đang tải màn hình quản trị tài khoản…
-              </p>
-            }
-          >
-            <AuthAdminPage
-              client={client}
-              view={route.view}
-              onActivateCtsv={
-                canManageRoles
-                  ? (accountId) =>
-                      navigateClearingNotice(
-                        `/quan-tri/phan-quyen?tab=grants&activateAccountId=${encodeURIComponent(accountId)}`,
-                      )
-                  : undefined
+          <ChunkErrorBoundary resetKey={pathname} onBackHome={goHome}>
+            <Suspense
+              fallback={
+                <p role="status" aria-busy="true">
+                  Đang tải màn hình quản trị tài khoản…
+                </p>
               }
-            />
-          </Suspense>
+            >
+              <AuthAdminPage
+                client={client}
+                view={route.view}
+                onActivateCtsv={
+                  canManageRoles
+                    ? (accountId) =>
+                        navigateClearingNotice(
+                          `/quan-tri/phan-quyen?tab=grants&activateAccountId=${encodeURIComponent(accountId)}`,
+                        )
+                    : undefined
+                }
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         </div>
       );
     }
     if (route.kind === 'legacy') {
       return (
-        <Suspense
-          fallback={
-            <p role="status" aria-busy="true">
-              Đang tải phân hệ…
-            </p>
-          }
-        >
-          <LegacyAdapter client={client} authProfile={me} path={pathname} onBackHome={goHome} />
-        </Suspense>
+        <ChunkErrorBoundary resetKey={pathname} onBackHome={goHome}>
+          <Suspense
+            fallback={
+              <p role="status" aria-busy="true">
+                Đang tải phân hệ…
+              </p>
+            }
+          >
+            <LegacyAdapter client={client} authProfile={me} path={pathname} onBackHome={goHome} />
+          </Suspense>
+        </ChunkErrorBoundary>
       );
     }
     if (isAuthzPending && isCtsvGatedRoute) {
@@ -399,20 +442,22 @@ function AccountWorkspace({
       if (route.page === 'authz') {
         return (
           <div data-workspace="authz-admin" className={styles.editorialRouteWrap}>
-            <Suspense
-              fallback={
-                <p role="status" aria-busy="true">
-                  Đang tải màn hình phân quyền CTSV…
-                </p>
-              }
-            >
-              <AuthzAdminPage
-                client={client}
-                canManageAuth={canManageAuth}
-                currentUrl={url}
-                onNavigate={navigateClearingNotice}
-              />
-            </Suspense>
+            <ChunkErrorBoundary resetKey={pathname} onBackHome={goHome}>
+              <Suspense
+                fallback={
+                  <p role="status" aria-busy="true">
+                    Đang tải màn hình phân quyền CTSV…
+                  </p>
+                }
+              >
+                <AuthzAdminPage
+                  client={client}
+                  canManageAuth={canManageAuth}
+                  currentUrl={url}
+                  onNavigate={navigateClearingNotice}
+                />
+              </Suspense>
+            </ChunkErrorBoundary>
           </div>
         );
       }
