@@ -4,7 +4,7 @@
 .muted{color:var(--color-text-muted);max-width:85ch}.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-3)}
 .historyAction{display:inline-flex;align-items:center;gap:var(--space-2);white-space:nowrap}.historyAction svg{flex:0 0 auto}
 .toolbar label{display:grid;gap:var(--space-2);min-width:220px;max-width:100%;font-weight:600;font-size:14px}
-.toolbar select{font:inherit;color:var(--color-text);background:var(--color-surface);border:1px solid var(--color-control-border);border-radius:var(--radius-control);padding:10px 12px;max-width:100%}
+.toolbar :is(select,input){font:inherit;color:var(--color-text);background:var(--color-surface);border:1px solid var(--color-control-border);border-radius:var(--radius-control);padding:10px 12px;max-width:100%}
 .confirm,.evidence{padding:var(--space-4);background:var(--color-surface-muted);border:1px solid var(--color-border);border-radius:var(--radius-group)}
 .confirm{display:grid;gap:var(--space-3)}.status{font-weight:600}.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3);margin:0}.facts dt{color:var(--color-text-muted);font-size:13px}.facts dd{margin:var(--space-1) 0 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .assessment progress{width:100%;height:12px;accent-color:var(--color-primary)}.notice{border-left:3px solid var(--color-warning);padding:var(--space-3);background:var(--color-surface-muted)}
@@ -16,4 +16,18 @@
 .studentTable{max-height:min(56dvh,640px);overflow:auto;overscroll-behavior:contain}.studentTable th{position:sticky;top:0;z-index:1}
 .studentTable thead th{background:var(--color-primary);color:var(--color-surface)}
 
-.summaryAction{justify-self:start}.order{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+.summaryAction{justify-self:start}.order{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.studentTable table{table-layout:fixed;min-width:1460px;font-size:12px;line-height:1.5}
+.studentTable :is(th,td){padding:12px 10px;border-right:1px solid var(--color-border)}
+.studentTable :is(th,td):last-child{border-right:0}
+.studentTable td{overflow-wrap:anywhere}.studentTable small{min-width:0}
+.orderColumn{width:5%}.studentNumberColumn{width:7%}.studentNameColumn{width:14%}.cohortColumn{width:5%}.programmeColumn{width:18%}.facultyColumn{width:12%}.scoreColumn{width:5.5%}.conductColumn{width:4%}.resultColumn{width:8%}.levelColumn{width:5.5%}.amountColumn{width:8%}.evidenceColumn{width:8%}
+.identifier,.score{font-variant-numeric:tabular-nums;white-space:nowrap}.amount{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.studentTable .evidenceAction{font:inherit;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--color-primary);font-weight:500;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+.studentTable .evidenceAction:hover{background:transparent;filter:none;text-decoration-thickness:2px}
+
+.results .studentTable :is(th,td){font-size:inherit;text-align:left}
+
+.toolbar .nameSearch{flex:1 1 260px;max-width:380px}.nameSearch input{min-width:0;width:100%}

@@ -85,7 +85,7 @@ public final class DotService {
         if(c.mauBienBan()!=null)new MauRequests().validate(c.mauBienBan());
     }
     public static void writable(DotSinhHoat root){
-        if(!Set.of("NHAP","BI_TRA_LAI").contains(root.getTrangThai())||root.getNgayPhatHanh()!=null||root.getNgayHuy()!=null)throw new DotFailure(409,"STATE_CONFLICT");
+        if(!Set.of("NHAP","BI_TRA_LAI").contains(root.getTrangThai())||root.getNgayPhatHanh()!=null)throw new DotFailure(409,"STATE_CONFLICT");
     }
     private static CauHinh configuration(DotSinhHoat r,List<DoiTuong> a){return new CauHinh(r.getMaHocKy(),r.getTenDot(),(int)r.getTietUuTienDau(),(int)r.getTietUuTienCuoi(),a);}
     private static String time(OffsetDateTime value){return value==null?null:value.toInstant().toString();}

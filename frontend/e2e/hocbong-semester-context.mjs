@@ -51,7 +51,7 @@ async function check(id,run){
   if(p.startsWith(api+'/kkht/dot-xet/'))return send({code:'NOT_FOUND'},404);
   throw new Error('Unexpected fixture path '+p);
  });
- const open=async(search='')=>{await page.goto(origin+path+search);await expect(page.getByRole('main').getByText('Học bổng · Khuyến khích học tập',{exact:true})).toBeVisible();};
+ const open=async(search='')=>{await page.goto(origin+path+search);await expect(page.getByRole('main').getByRole('heading',{level:1})).toBeVisible();};
  const choose=async(code)=>{await page.getByRole('combobox',{name:'Tìm học kỳ',exact:true}).fill(code);await page.getByRole('option',{name:new RegExp('^'+code+' ·')}).click();};
  try{await run({page,state,open,choose});assert.deepEqual(state.errors,[]);count++;console.log(id+' PASS (HTTP STUB)');}finally{await context.close();}
 }

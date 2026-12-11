@@ -32,10 +32,16 @@ class HoanTatLanXetSqlIT {
  @Test void fullWorkerPublishesAllValuesHashManifestAuditAndCurrentProof(){base.fixture(f->{eligible(f);long id=enqueue(f);long audit=base.fund.count("hb_nhat_ky");var c=worker.nhan(id).orElseThrow();worker.tinh(c);
   var run=base.repo.doc(id);assertThat(run.getTrangThai()).isEqualTo("succeeded");assertThat(run.getPublishedGeneration()).isEqualTo(c.generation());assertThat(run.getCompletedAt()).isNotNull();assertThat(run.getWorkerOwner()).isNull();assertThat(run.getProcessed()).isEqualTo(2);assertThat(base.fund.count("hb_nhat_ky")).isEqualTo(audit+1);
   assertThat(db().jdbc.queryForObject("SELECT dbo.fn_hb_json_sha256(ket_qua_cong_bo_json) FROM dbo.kkht_lan_xet WHERE id=?",String.class,id)).isEqualTo(run.getResultHash());
+  assertThat(db().jdbc.queryForList("SELECT sinh_vien_id FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=?",Long.class,id)).containsExactlyInAnyOrder(f.a(),f.b());
+  assertThat(db().jdbc.queryForObject("SELECT ket_qua_dieu_kien FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=? AND sinh_vien_id=?",String.class,id,f.a())).isEqualTo("DAT");
+  assertThat(db().jdbc.queryForObject("SELECT ket_qua_dieu_kien FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=? AND sinh_vien_id=?",String.class,id,f.b())).isEqualTo("KHONG_XET");
   var proof=proofs().lanHoanTatMoiNhat(f.round()).orElseThrow();assertThat(proof.runId()).isEqualTo(id);assertThat(service.doc(f.round(),id).resultAvailable()).isTrue();
   full.hoanTat(id,c.generation(),c.owner());assertThat(base.fund.count("hb_nhat_ky")).isEqualTo(audit+1);
  });}
  @Test void zeroEligibleAndNullStudentsAreARealCompletedRun(){base.fixture(f->{long id=enqueue(f);var c=worker.nhan(id).orElseThrow();worker.tinh(c);var r=base.repo.doc(id);
+  assertThat(db().jdbc.queryForList("SELECT sinh_vien_id FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=?",Long.class,id)).containsExactlyInAnyOrder(f.a(),f.b());
+  assertThat(db().jdbc.queryForObject("SELECT ket_qua_dieu_kien FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=? AND sinh_vien_id=?",String.class,id,f.a())).isEqualTo("KHONG_DAT");
+  assertThat(db().jdbc.queryForObject("SELECT ket_qua_dieu_kien FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=? AND sinh_vien_id=?",String.class,id,f.b())).isEqualTo("KHONG_XET");
   assertThat(r.getTrangThai()).isEqualTo("succeeded");try{var groups=db().json.readTree(r.getKetQuaCongBoJson()).path("groups");assertThat(groups.get(0).path("eligibleCount").asInt()).isZero();assertThat(groups.get(0).path("studentCount").asInt()).isEqualTo(2);}catch(Exception e){throw new AssertionError(e);}assertThat(proofs().lanHoanTatMoiNhat(f.round())).isPresent();
  });}
  @Test void completeStagingIsNotAProofOrPublicResultUntilAtomicPublish(){base.fixture(f->{eligible(f);long id=enqueue(f);var c=stage(f,id);assertThat(service.doc(f.round(),id).resultAvailable()).isFalse();assertThat(proofs().lanHoanTatMoiNhat(f.round())).isEmpty();
@@ -62,20 +68,20 @@ class HoanTatLanXetSqlIT {
    db().jdbc.update("INSERT dbo.diem_ky_hoc(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,sinh_vien_id,hoc_phan_id,diem_nguon,co_hoc_lai_nguon) VALUES(?,?,?,?,?,6,N'0')",f.external(),"SYN-T062-"+UUID.randomUUID(),f.base().source(),student,course);
    base.fund.hsi.fee(f.external(),student,f.base().source(),"10");
   }
-  base.fund.save(f,base.fund.preview(f));long id=enqueue(f);worker.tinh(worker.nhan(id).orElseThrow());var reader=read();var page=reader.danhSach(f.round(),id,new int[]{0,200},"DAT",null,null);
+  base.fund.save(f,base.fund.preview(f));long id=enqueue(f);worker.tinh(worker.nhan(id).orElseThrow());var reader=read();var page=reader.danhSach(f.round(),id,new int[]{0,200},"DAT",null,null,null);
   assertThat(page.totalElements()).isEqualTo(100);assertThat(page.items()).hasSize(100);assertThat(page.groups().getFirst().remaining()).startsWith("-");
   var ids=page.items().subList(0,20).stream().map(r->Long.valueOf(r.id())).toList();var explicit=new pbl6.ctsv.hocbong.kkht.xet.dto.KetQuaDtos.LuaChon(page.resultHash(),"explicit",ids);long audits=base.fund.count("hb_nhat_ky");
   assertThat(reader.xemTruoc(f.round(),id,explicit).selectedCount()).isEqualTo(20);assertThat(base.fund.count("hb_nhat_ky")).isEqualTo(audits);UUID key=UUID.randomUUID();
   var first=reader.luu(f.round(),id,explicit,key,"\""+page.resultHash()+"\"",f.base().actor());assertThat(first.replayed()).isFalse();assertThat(first.body().selectedCount()).isEqualTo(20);
   var all=new pbl6.ctsv.hocbong.kkht.xet.dto.KetQuaDtos.LuaChon(page.resultHash(),"all",List.of());var second=reader.luu(f.round(),id,all,UUID.randomUUID(),"\""+page.resultHash()+"\"",f.base().actor());assertThat(second.body().version()).isEqualTo(2);assertThat(second.body().selectedCount()).isEqualTo(100);
-  assertThat(reader.luaChon(f.round(),id,Long.parseLong(first.body().id())).resultIds()).isEqualTo(first.body().resultIds());assertThat(reader.danhSach(f.round(),id,new int[]{0,20},"DAT",null,null).totalElements()).isEqualTo(100);
+  assertThat(reader.luaChon(f.round(),id,Long.parseLong(first.body().id())).resultIds()).isEqualTo(first.body().resultIds());assertThat(reader.danhSach(f.round(),id,new int[]{0,20},"DAT",null,null,null).totalElements()).isEqualTo(100);
   assertThat(reader.luu(f.round(),id,explicit,key,"\"stale-but-well-formed\"",f.base().actor()).body()).isEqualTo(first.body());assertThat(base.fund.count("hb_nhat_ky")).isEqualTo(audits+2);
   assertThatThrownBy(()->reader.luu(f.round(),id,all,key,"\""+page.resultHash()+"\"",f.base().actor())).hasMessage("KEY_REUSED");
   var managed=db().em.unwrap(org.hibernate.engine.spi.SessionImplementor.class).getPersistenceContextInternal().getEntitiesByKey().values();
   assertThat(managed.stream().filter(e->e instanceof pbl6.ctsv.hocbong.kkht.xet.entity.KetQuaXet||e instanceof pbl6.ctsv.hocbong.kkht.xet.entity.KiemTraDieuKien).count()).isZero();
  });}
- @Test void readsHideStagingAndHistoricalResultsRemainReadableAfterANewerFailure(){base.fixture(f->{long id=enqueue(f);assertThatThrownBy(()->read().danhSach(f.round(),id,new int[]{0,20},null,null,null)).hasMessage("RESULT_NOT_AVAILABLE");worker.tinh(worker.nhan(id).orElseThrow());
-  var before=read().danhSach(f.round(),id,new int[]{0,20},null,null,null);long next=enqueue(f);worker.thatBai(worker.nhan(next).orElseThrow(),new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE"));assertThat(read().danhSach(f.round(),id,new int[]{0,20},null,null,null)).isEqualTo(before);
+ @Test void readsHideStagingAndHistoricalResultsRemainReadableAfterANewerFailure(){base.fixture(f->{long id=enqueue(f);assertThatThrownBy(()->read().danhSach(f.round(),id,new int[]{0,20},null,null,null,null)).hasMessage("RESULT_NOT_AVAILABLE");worker.tinh(worker.nhan(id).orElseThrow());
+  var before=read().danhSach(f.round(),id,new int[]{0,20},null,null,null,null);long next=enqueue(f);worker.thatBai(worker.nhan(next).orElseThrow(),new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE"));assertThat(read().danhSach(f.round(),id,new int[]{0,20},null,null,null,null)).isEqualTo(before);
   assertThatThrownBy(()->read().luu(f.round(),id,new pbl6.ctsv.hocbong.kkht.xet.dto.KetQuaDtos.LuaChon(before.resultHash(),"all",List.of()),UUID.randomUUID(),"\""+before.resultHash()+"\"",f.base().actor())).hasMessage("PREPARED_DATA_CHANGED");
  });}
  @Test void selfConsistentForgedPointsWithCorrectSourceIdsCannotPublish(){base.fixture(f->{eligible(f);long id=enqueue(f);var claim=worker.nhan(id).orElseThrow();
@@ -95,7 +101,7 @@ class HoanTatLanXetSqlIT {
  });}
  @Test void emptySourceGroupCanCompleteWithoutInventedStudentsOrMoney(){base.fixture(f->{
   db().jdbc.update("UPDATE dbo.du_lieu_hoc_vu_dong_bo SET dang_hien_dien_nguon=0 WHERE hoc_ky_id=?",f.base().source());base.fund.save(f,base.fund.preview(f));long id=enqueue(f);worker.tinh(worker.nhan(id).orElseThrow());
-  var view=read().danhSach(f.round(),id,new int[]{0,20},null,null,null);assertThat(view.totalElements()).isZero();assertThat(view.groups()).singleElement().satisfies(g->{assertThat(g.studentCount()).isZero();assertThat(g.totalAmount()).isEqualTo("0");});assertThat(proofs().lanHoanTatMoiNhat(f.round())).isPresent();
+  var view=read().danhSach(f.round(),id,new int[]{0,20},null,null,null,null);assertThat(view.totalElements()).isZero();assertThat(view.groups()).singleElement().satisfies(g->{assertThat(g.studentCount()).isZero();assertThat(g.totalAmount()).isEqualTo("0");});assertThat(proofs().lanHoanTatMoiNhat(f.round())).isPresent();
  });}
  @Test void sqlHashUsesExactUtf8AndNotTheDatabaseVarcharCodePage()throws Exception{
   String text=db().json.writeValueAsString(Map.of("reason","Không xét: chưa có điểm trung bình học bổng","name","Nguyễn Tiến"));
@@ -130,11 +136,21 @@ class HoanTatLanXetSqlIT {
   assertThatThrownBy(()->db().jdbc.update("INSERT dbo.kkht_lua_chon_xuat(dot_xet_id,lan_xet_id,phien_ban,nguoi_tao_id,request_id,request_hash,result_hash,result_ids_json,tong_hop_json,tao_luc) VALUES(?,?,1,?,NEWID(),REPLICATE('A',43),?,N'[]',N'{}',TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))",f.round(),id,f.base().actor().userId(),changed.toString())).hasStackTraceContaining("SELECTION_RESULT_INVALID");
  });}
  @Test void fullPipelineAndReadFiltersCrossTwoPagesWithoutRetainingEntities(){base.fixture(f->{eligible(f);long course=db().jdbc.queryForObject("SELECT TOP(1) hoc_phan_id FROM dbo.diem_ky_hoc WHERE sinh_vien_id=? AND hoc_ky_id=?",Long.class,f.a(),f.base().source());
-  for(int n=0;n<200;n++){long student=db().insert("INSERT dbo.sinh_vien(mssv,ho_ten,chuong_trinh_hien_tai_id) OUTPUT INSERTED.id VALUES(?,N'SYN T062 paged',?)","SYN-T062-PAGE-"+UUID.randomUUID(),f.group().a());db().jdbc.update("INSERT dbo.du_lieu_hoc_vu_dong_bo(sinh_vien_id,hoc_ky_id,chuong_trinh_dao_tao_id,diem_tb_hoc_bong,diem_ren_luyen_nguon,du_dieu_kien_tot_nghiep) VALUES(?,?,?,9.1,N'90',1)",student,f.base().source(),f.group().a());db().jdbc.update("INSERT dbo.diem_ky_hoc(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,sinh_vien_id,hoc_phan_id,diem_nguon,co_hoc_lai_nguon) VALUES(?,?,?,?,?,6,N'0')",f.external(),"SYN-T062-PAGE-"+UUID.randomUUID(),f.base().source(),student,course);base.fund.hsi.fee(f.external(),student,f.base().source(),"10");}
+  for(int n=0;n<200;n++){long student=db().insert("INSERT dbo.sinh_vien(mssv,ho_ten,chuong_trinh_hien_tai_id) OUTPUT INSERTED.id VALUES(?,?,?)","SYN-T062-PAGE-"+UUID.randomUUID(),"Nguyễn Tiến "+(n==199?"%_[] O'Neil ":"")+n,f.group().a());db().jdbc.update("INSERT dbo.du_lieu_hoc_vu_dong_bo(sinh_vien_id,hoc_ky_id,chuong_trinh_dao_tao_id,diem_tb_hoc_bong,diem_ren_luyen_nguon,du_dieu_kien_tot_nghiep) VALUES(?,?,?,9.1,N'90',1)",student,f.base().source(),f.group().a());db().jdbc.update("INSERT dbo.diem_ky_hoc(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,sinh_vien_id,hoc_phan_id,diem_nguon,co_hoc_lai_nguon) VALUES(?,?,?,?,?,6,N'0')",f.external(),"SYN-T062-PAGE-"+UUID.randomUUID(),f.base().source(),student,course);base.fund.hsi.fee(f.external(),student,f.base().source(),"10");}
   base.fund.save(f,base.fund.preview(f));long id=enqueue(f);worker.tinh(worker.nhan(id).orElseThrow());var reader=read();var run=base.repo.doc(id);assertThat(run.getProcessed()).isEqualTo(202);
   assertThat(reader.xemTruoc(f.round(),id,new pbl6.ctsv.hocbong.kkht.xet.dto.KetQuaDtos.LuaChon(run.getResultHash(),"all",List.of())).selectedCount()).isEqualTo(201);
-  var last=reader.danhSach(f.round(),id,new int[]{1,200},"DAT",null,null);assertThat(last.totalElements()).isEqualTo(201);assertThat(last.items()).singleElement().satisfies(r->assertThat(r.displayOrder()).isEqualTo(201));
-  assertThat(reader.danhSach(f.round(),id,new int[]{0,20},"KHONG_XET",null,null).totalElements()).isEqualTo(1);
+  var last=reader.danhSach(f.round(),id,new int[]{1,200},"DAT",null,null,null);assertThat(last.totalElements()).isEqualTo(201);assertThat(last.items()).singleElement().satisfies(r->assertThat(r.displayOrder()).isEqualTo(201));
+  assertThat(reader.danhSach(f.round(),id,new int[]{0,20},"KHONG_XET",null,null,null).totalElements()).isEqualTo(1);
+  var all=reader.danhSach(f.round(),id,new int[]{0,20},null,null,null,null);
+  var found=reader.danhSach(f.round(),id,new int[]{0,20},null,null,null,"NGUYEN TIEN");assertThat(found.totalElements()).isEqualTo(200);assertThat(found.items()).hasSize(20);assertThat(found.groups()).isEqualTo(all.groups());assertThat(found.resultHash()).isEqualTo(all.resultHash());
+  var next=reader.danhSach(f.round(),id,new int[]{1,20},"DAT",null,null,"nguyễn tiến");assertThat(next.totalElements()).isEqualTo(200);assertThat(next.items()).hasSize(20);var originalOrder=reader.danhSach(f.round(),id,new int[]{0,200},"DAT",null,null,null).items().stream().filter(v->v.studentName()!=null&&v.studentName().startsWith("Nguyễn Tiến")).skip(20).limit(20).toList();assertThat(next.items()).containsExactlyElementsOf(originalOrder);
+  assertThat(reader.danhSach(f.round(),id,new int[]{0,20},null,null,null,"%_[] O'Neil").items()).singleElement().satisfies(v->assertThat(v.studentName()).contains("%_[] O'Neil"));
+  assertThat(reader.danhSach(f.round(),id,new int[]{0,20},"KHONG_XET",null,null,"nguyen tien").totalElements()).isZero();
+  long cohort=Long.parseLong(all.groups().getFirst().cohortId()),major=Long.parseLong(all.groups().getFirst().internalMajorId());assertThat(reader.danhSach(f.round(),id,new int[]{0,20},null,cohort,major,"nguyen tien").totalElements()).isEqualTo(200);
+  assertThat(reader.danhSach(f.round(),id,new int[]{0,20},null,cohort+100000,major,"nguyen tien").totalElements()).isZero();
+  db().jdbc.update("UPDATE dbo.sinh_vien SET ho_ten=N'Current source name changed' WHERE id IN (SELECT sinh_vien_id FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=?)",id);
+  assertThat(reader.danhSach(f.round(),id,new int[]{0,20},null,null,null,"nguyen tien")).isEqualTo(found);assertThat(reader.danhSach(f.round(),id,new int[]{0,20},null,null,null,"Current source name changed").totalElements()).isZero();
+  assertThatThrownBy(()->reader.danhSach(f.round()+100000,id,new int[]{0,20},null,null,null,"nguyen")).hasMessage("NOT_FOUND");
   assertThat(db().em.unwrap(org.hibernate.engine.spi.SessionImplementor.class).getPersistenceContextInternal().getEntitiesByKey().values().stream().filter(e->e instanceof pbl6.ctsv.hocbong.kkht.xet.entity.KetQuaXet||e instanceof pbl6.ctsv.hocbong.kkht.xet.entity.KiemTraDieuKien).count()).isZero();
  });}
 }

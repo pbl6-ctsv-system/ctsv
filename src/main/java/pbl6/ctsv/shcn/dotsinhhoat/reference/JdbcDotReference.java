@@ -80,7 +80,7 @@ public final class JdbcDotReference implements DotReference {
         var args=new ArrayList<Object>(Arrays.asList(params));args.add(q.offset());args.add(q.size());
         var items=jdbc.query("""
             SELECT h.ma,h.ten,h.nam_hoc_nguon,p.id,p.phien_ban,p.ngay_co_hieu_luc,
-              CASE WHEN EXISTS(SELECT 1 FROM shcn.shcn_dot_sinh_hoat d WITH(HOLDLOCK) WHERE d.ma_hoc_ky=h.ma AND d.trang_thai IN('NHAP','BI_TRA_LAI')) THEN 1 ELSE 0 END co_dot
+              CASE WHEN EXISTS(SELECT 1 FROM shcn.shcn_dot_sinh_hoat d WITH(HOLDLOCK) WHERE d.ma_hoc_ky=h.ma AND d.trang_thai IN('NHAP','BI_TRA_LAI','CHO_PHO_PHONG_DUYET_KY')) THEN 1 ELSE 0 END co_dot
             """+from+" LEFT JOIN shcn.shcn_danh_sach_phan_cong_tong_hop p WITH(HOLDLOCK) ON p.nam_hoc=h.nam_hoc_nguon AND p.trang_thai='CO_HIEU_LUC'"+filter+" ORDER BY h.id "+(q.descending()?"DESC":"ASC")+" OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(r,n)->{
                 PhanCongHieuLuc active=r.getObject(4)==null?null:new PhanCongHieuLuc(Long.toString(r.getLong(4)),r.getInt(5),r.getObject(6,java.time.OffsetDateTime.class).toInstant().toString());
                 return new HocKyDTO(r.getString(1),r.getString(2),r.getString(3),active,r.getBoolean(7));

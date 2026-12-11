@@ -60,7 +60,7 @@ public final class JdbcGvcnTimetableAdapter implements GvcnTimetablePort {
             SELECT l.ma_giao_vien teacher_code,l.ngay_hop slot_date,
                    CONVERT(int,l.tiet_dau) first_period,CONVERT(int,l.tiet_cuoi) last_period,l.id meeting_id
             FROM shcn.shcn_lich_hop_lop l JOIN shcn.shcn_dot_sinh_hoat d ON d.id=l.ma_dot
-            WHERE l.trang_thai_xep_lich='DA_XEP_LICH' AND d.trang_thai<>'DA_HUY'
+            WHERE l.trang_thai_xep_lich='DA_XEP_LICH'
               AND l.ngay_hop BETWEEN ? AND ? AND l.ma_giao_vien COLLATE Latin1_General_100_BIN2 IN
                 (SELECT CONVERT(varchar(32),[value]) COLLATE Latin1_General_100_BIN2 FROM OPENJSON(?))
             """, (row, index) -> {

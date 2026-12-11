@@ -114,19 +114,19 @@ class LichHopAdaptersIT {
             new RoomBusyInterval("A1", day, new PeriodSlot(1, 14), null));
     }
 
-    @Test void shcnOccupancyIncludesSameAndOtherRoundsAndOnlineTeachersButNotCancelledRounds() {
+    @Test void shcnOccupancyIncludesDraftAndPublishedRoundsAndOnlineTeachers() {
         course(teacher);
         room(source, "F1", "F", 0, 0, true);
         room(source, "H1", "H", 0, 0, true);
         long own = meeting("OFFLINE", "F1", false, 11, 12);
         long online = meeting("ONLINE", null, false, 1, 2);
-        long cancelled = meeting("OFFLINE", "H1", true, 11, 12);
+        long published = meeting("OFFLINE", "H1", true, 11, 12);
         assertThat(teachers.loadBusySlots(semester, Set.of(teacher), day, day)).extracting(GvcnBusySlot::meetingId)
-            .containsExactlyInAnyOrder(own, online).doesNotContain(cancelled);
+            .containsExactlyInAnyOrder(own, online, published);
         var busy = rooms.loadRoomBusyAndLockSlots(day, day);
-        assertThat(busy).extracting(RoomBusyInterval::meetingId).containsExactly(own);
-        assertThat(rooms.findAvailableRooms(day, new PeriodSlot(12, 13), null)).extracting(RoomInfo::code).containsExactly("H1");
-        assertThat(rooms.findAvailableRooms(day, new PeriodSlot(12, 13), own)).extracting(RoomInfo::code).containsExactly("F1", "H1");
+        assertThat(busy).extracting(RoomBusyInterval::meetingId).containsExactlyInAnyOrder(own, published);
+        assertThat(rooms.findAvailableRooms(day, new PeriodSlot(12, 13), null)).extracting(RoomInfo::code).isEmpty();
+        assertThat(rooms.findAvailableRooms(day, new PeriodSlot(12, 13), own)).extracting(RoomInfo::code).containsExactly("F1");
     }
 
     @Test void openJsonSupportsMoreThanSqlServersParameterLimitAndStrictMissingDataFails() {
@@ -164,7 +164,7 @@ class LichHopAdaptersIT {
         jdbc.update("INSERT dbo.khoa_phong(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,dang_hien_dien_nguon,ma_phieu_khoa_nguon,tu_ngay_nguon,den_ngay_nguon,co_khoa_thu_bay_nguon,co_khoa_chu_nhat_nguon) VALUES(?,?,1,?,?,?,?,?)", source, code, code, hf, hu, sat, sun);
         jdbc.update("INSERT dbo.chi_tiet_khoa_phong(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,dang_hien_dien_nguon,ma_phieu_khoa_tham_chieu,tu_ngay_nguon,den_ngay_nguon,ma_phong_tham_chieu,co_khoa_sang_nguon,co_khoa_chieu_nguon,co_khoa_toi_nguon) VALUES(?,?,1,?,?,?,?,?,?,?)", source, code, code, df, du, room, morning, afternoon, evening);
     }
-    private long meeting(String mode, String room, boolean cancelled, int first, int last) {
+    private long meeting(String mode, String room, boolean published, int first, int last) {
         String key = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         long assignment = id("INSERT shcn.shcn_danh_sach_phan_cong_tong_hop(nam_hoc,phien_ban,trang_thai,ma_nguoi_tong_hop,ngay_tao,ngay_cap_nhat) VALUES(?,1,'NHAP','CV05',SYSUTCDATETIME(),SYSUTCDATETIME())", key);
         long faculty = id("INSERT shcn.shcn_danh_sach_phan_cong_khoa(ma_khoa,nam_hoc,phien_ban,trang_thai,hieu_luc_tu,ma_nguoi_lap,ngay_tao,ngay_cap_nhat) VALUES(?,?,1,'NHAP',SYSUTCDATETIME(),'CV05',SYSUTCDATETIME(),SYSUTCDATETIME())", key, key);
@@ -172,7 +172,7 @@ class LichHopAdaptersIT {
         long round = id("INSERT shcn.shcn_dot_sinh_hoat(ma_hoc_ky,ten_dot,ma_danh_sach_phan_cong_tong_hop,trang_thai,ma_nguoi_tao,ngay_tao,ngay_cap_nhat) VALUES(?,N'CV05 synthetic',?,'NHAP','CV05',SYSUTCDATETIME(),SYSUTCDATETIME())", key, assignment);
         long audience = id("INSERT shcn.shcn_doi_tuong_ap_dung(ma_dot,loai_doi_tuong,ma_doi_tuong,hinh_thuc,tu_ngay,den_ngay,ngay_tao,ngay_cap_nhat) VALUES(?,'LOP',?,?,?, ?,SYSUTCDATETIME(),SYSUTCDATETIME())", round, key, mode, day, day);
         long result = id("INSERT shcn.shcn_lich_hop_lop(ma_dot,ma_phan_cong_khoa,ma_doi_tuong_ap_dung,ma_lop,ma_giao_vien,ma_khoa,hinh_thuc,ngay_hop,tiet_dau,tiet_cuoi,ma_phong,ma_dat_phong,trang_thai_xep_lich,ngay_tao,ngay_cap_nhat) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'DA_XEP_LICH',SYSUTCDATETIME(),SYSUTCDATETIME())", round, teacherAssignment, audience, key, teacher, key, mode, day, first, last, room, room == null ? null : "LOCAL-SHCN-" + key);
-        if (cancelled) jdbc.update("UPDATE shcn.shcn_dot_sinh_hoat SET trang_thai='DA_HUY',ma_nguoi_huy='CV05',ngay_huy=SYSUTCDATETIME(),ly_do_huy=N'CV05 synthetic' WHERE id=?", round);
+        if (published) jdbc.update("UPDATE shcn.shcn_dot_sinh_hoat SET trang_thai='DA_PHAT_HANH',ma_nguoi_phat_hanh='CV05',ngay_phat_hanh=SYSUTCDATETIME() WHERE id=?", round);
         return result;
     }
 

@@ -30,6 +30,7 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
  const fundMemories=useRef(new Map<string,FundMemory>());
  const memories=useRef(new Map<string,GroupFormMemory>()),editMemory=useRef(newGroupFormMemory()),heading=useRef<HTMLHeadingElement>(null),readback=useRef<AbortController|null>(null);
  const onForbidden=useCallback(()=>setForbidden(true),[]),detailKey=JSON.stringify([loc.roundId,revision]),currentDetail=detail?.key===detailKey?detail:null;
+ useEffect(()=>{if(!loc.error&&loc.roundId&&new URLSearchParams(window.location.search).get('manHinh')==='du-lieu-sinh-vien')window.history.replaceState(null,'',window.location.pathname+roundScreenSearch(window.location.search,'overview'));},[loc]);
  const round=currentDetail?.data?.round,requestedSemester=loc.semesterId??(loc.roundId===null?null:round?.semester.id),semesterKey=JSON.stringify([requestedSemester,sourceRevision]),currentSemester=semester?.key===semesterKey?semester:null;
  const source=currentSemester?.data??null,listKey=JSON.stringify([source?.id,page,revision]),currentList=list?.key===listKey?list:null,mismatch=!!source&&!!round&&source.id!==round.semester.id;
  useEffect(()=>{if(!loc.error&&new URLSearchParams(window.location.search).has('hocKyNguonId'))setLoc(navigate(loc.semesterId,loc.roundId,true));},[loc]);
@@ -48,7 +49,6 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
  usePageBreadcrumbs(subview?[{label:'Học bổng'},{label:'Đợt xét KKHT',href:window.location.pathname+roundScreenSearch(window.location.search,'overview'),onSelect:()=>screen('overview')},{label:roundScreens[loc.screen]}]:null);
  const data=currentList?.data,loading=!currentList||currentList.loading,sourceLoading=!loc.error&&(requestedSemester===undefined||!currentSemester||currentSemester.loading);
  return <div className={`${styles.workspace} ${palette.workspace}`}>
-  <p className={styles.eyebrow}>Học bổng · Khuyến khích học tập</p>
   {notice&&<p role="status">{notice}</p>}
   {forbidden?<Alert>Bạn không có quyền truy cập các đợt xét KKHT. Vui lòng kiểm tra lại quyền hoặc đăng nhập lại.</Alert>:<>
    {mode==='read'&&loc.roundId&&!loc.error&&(sourceLoading||currentSemester?.error||source&&!source.selectable)&&<section className={styles.content} aria-label="Học kỳ đang xét">
@@ -60,12 +60,13 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
    {mode==='create'&&source?<GroupedRoundForm client={client} semester={source} memory={memory()} onSaved={saved} onCancel={()=>setMode('read')} onForbidden={onForbidden}/>
     :mode==='edit'&&source&&currentDetail?.data?<GroupedRoundForm client={client} semester={source} initial={currentDetail.data} memory={editMemory.current} onSaved={saved} onCancel={()=>setMode('read')} onForbidden={onForbidden}/>
     :loc.roundId&&!loc.error?<section className={styles.content} aria-label="Chi tiết đợt xét">
-     <div className={styles.roundContext}>{round&&!mismatch&&<h1 ref={heading} tabIndex={-1}>{round.name}</h1>}<div className={`${styles.toolbar} ${styles.roundActions}`}><Button variant="secondary" disabled={fundBusy} onClick={()=>select(null)}><span aria-hidden="true">← </span>Quay lại danh sách</Button><Button variant="secondary" disabled={currentDetail?.loading||fundBusy} onClick={()=>{setRevision(n=>n+1);setSourceRevision(n=>n+1);}}>Tải lại chi tiết</Button>
+     <div className={styles.roundHeader} data-hb-round-header><div className={styles.roundContext}>{round&&!mismatch&&<h1 ref={heading} tabIndex={-1}>{round.name}</h1>}<div className={`${styles.toolbar} ${styles.roundActions}`}><Button variant="secondary" disabled={fundBusy} onClick={()=>select(null)}><span aria-hidden="true">← </span>Quay lại danh sách</Button><Button variant="secondary" disabled={currentDetail?.loading||fundBusy} onClick={()=>{setRevision(n=>n+1);setSourceRevision(n=>n+1);}}>Tải lại chi tiết</Button>
       {(loc.screen==='pham-vi-cau-hinh'||round?.inputModel!=='GROUPED')&&round?.status==='draft'&&source?.selectable&&!mismatch&&(round.inputModel==='GROUPED'||round.upgradeable)&&<Button disabled={fundBusy||runLocked} onClick={()=>{editMemory.current=newGroupFormMemory();setNotice('');setMode('edit');}}>{round.inputModel==='GROUPED'?'Sửa phạm vi và cấu hình':'Chọn lại nhóm và cấu hình'}</Button>}
      </div></div>
+     {round&&!mismatch&&round.inputModel==='GROUPED'&&<RoundNavigation screen={loc.screen} onNavigate={screen}/>}
+     </div>
      {(!currentDetail||currentDetail.loading)&&<p role="status">Đang tải chi tiết đợt xét…</p>}{currentDetail?.error&&<Alert>{currentDetail.error}</Alert>}
      {mismatch?<Alert>Đợt xét không thuộc học kỳ đã chọn. Hãy quay lại danh sách và chọn đúng học kỳ.</Alert>:round&&<>
-      <p className={styles.roundMeta}>Đợt {round.number} · {round.status==='draft'?'Nháp':round.status} · {semesterLabel(round.semester)}</p>{round.inputModel==='GROUPED'&&<RoundNavigation screen={loc.screen} onNavigate={screen}/>}
       {round.inputModel==='GROUPED'?<RoundPreparation screen={loc.screen} onNavigate={screen} fundMemory={fundMemory(round.id)} key={round.id+':'+currentDetail!.data!.etag} client={client} round={round} etag={currentDetail!.data!.etag} onReload={()=>setRevision(n=>n+1)} onForbidden={onForbidden} onBusy={setFundBusy} onRunLocked={setRunLocked}/>:loc.screen!=='overview'?<><Alert>Đợt dùng phạm vi cũ; hãy quay về tổng quan để xem lịch sử đã lưu.</Alert><Button variant="secondary" onClick={()=>screen('overview')}>Tổng quan đợt</Button></>:<><AppliedConfiguration client={client} round={{...round,inputRevision:0}} onForbidden={onForbidden}/><h3>Phạm vi đã lưu</h3><p>Đây là đợt dùng phạm vi cũ. Dữ liệu lịch sử được giữ nguyên.{round.upgradeable?' Có thể chọn lại đầy đủ nhóm để tiếp tục.':' Đợt này chỉ đọc; không tự đổi học kỳ hoặc phạm vi cũ.'}</p><ul>{round.groups.map((g,i)=><li key={i}>{g.label}</li>)}</ul></>}
      </>}
     </section>

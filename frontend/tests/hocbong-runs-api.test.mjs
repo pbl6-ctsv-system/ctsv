@@ -37,3 +37,8 @@ test('HB053-A07 failure before claim is a valid historical run, not invalid wire
  assert.deepEqual(await api.readRun(fake(early).client,round.id,run.id),early);
  assert.equal((await api.listRuns(fake({items:[early],page:0,size:20,totalElements:1}).client,round.id)).totalElements,1);
 });
+
+test('HBSEARCH-A01 name query is encoded and blank search stays the existing request',async()=>{
+ const filtered={...results,items:[results.items[0]],totalElements:1},f=fake(filtered);await api.listResults(f.client,round.id,run.id,{q:'  Nguyễn Tiến  ',status:'DAT',cohortId:'101',internalMajorId:'401'});const q=new URL(f.calls[0].path,'https://fixture.invalid').searchParams;assert.equal(q.get('q'),'Nguyễn Tiến');assert.equal(q.get('status'),'DAT');assert.equal(q.get('size'),'20');assert.equal(q.get('cohortId'),'101');const empty=fake(results);await api.listResults(empty.client,round.id,run.id,{q:'   '});assert.equal(new URL(empty.calls[0].path,'https://fixture.invalid').searchParams.has('q'),false);
+});
+test('HBSEARCH-A02 invalid name searches never issue a request',async()=>{for(const q of ['x'.repeat(101),'An\u0000B','\nAn','An\t','\r',17]){const f=fake(results);await assert.rejects(()=>api.listResults(f.client,round.id,run.id,{q}));assert.equal(f.calls.length,0);}});
