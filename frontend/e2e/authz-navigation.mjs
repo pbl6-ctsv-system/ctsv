@@ -350,13 +350,13 @@ try {
       await waitVisible(page.getByText('Tài khoản chưa được kích hoạt quyền CTSV', { exact: true }));
       const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
       await nav.getByRole('link', { name: 'Quản trị tài khoản', exact: true }).click();
-      await waitVisible(page.getByRole('heading', { name: 'Quản lý tài khoản', exact: true }));
+      await waitVisible(page.getByRole('heading', { name: 'Quản trị tài khoản', exact: true }));
       assert.equal(
         await page.locator('main#ctsv-main').getAttribute('data-content-skin'),
-        'dut',
-        'AuthAdminPage must remain isolated on dut skin',
+        'editorial',
+        'AuthAdminPage must run under editorial skin independently of CTSV bootstrap 403',
       );
-      await waitVisible(page.getByRole('button', { name: 'Nhập tài khoản mới', exact: true }));
+      await waitVisible(page.getByRole('button', { name: 'Tạo tài khoản', exact: true }));
       assert.equal(await nav.getByRole('link', { name: 'Phân quyền CTSV', exact: true }).count(), 0);
     },
   );

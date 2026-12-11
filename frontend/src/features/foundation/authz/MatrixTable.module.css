@@ -14,7 +14,8 @@
   align-items: center;
   gap: 6px;
   overflow-x: auto;
-  padding-bottom: 2px;
+  overflow-y: hidden;
+  padding-block: 2px;
   scrollbar-width: thin;
 }
 
@@ -43,7 +44,7 @@
 
 .modulePill:focus-visible {
   outline: 2px solid var(--ed-accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .modulePillActive {

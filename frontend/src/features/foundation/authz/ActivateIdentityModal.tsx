@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
 import type { AuthClient } from '../../../shared/types/api';
-import { Button } from '../../../shared/ui/Button';
+import { StatusTag, kitStyles } from '../../../shared/ui/kit';
 import { createIdentity, listUnboundProfiles } from './authzAdminApi';
 import { AdminDialog, InlineBanner, ReasonField, StatePanel } from './AuthzAdminComponents';
 import {
@@ -173,27 +173,41 @@ export function ActivateIdentityModal({
 
   return (
     <AdminDialog
-      title={`Kích hoạt L1A · ${account.username}`}
+      title={`Kích hoạt tài khoản CTSV · ${account.username}`}
       busy={busy}
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
+          <button
+            type="button"
+            className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
+            disabled={busy}
+            onClick={onClose}
+          >
             Hủy
-          </Button>
-          <Button type="submit" form={formId} variant="primary" disabled={busy}>
-            {busy ? 'Đang kích hoạt…' : 'Kích hoạt danh tính L1A'}
-          </Button>
+          </button>
+          <button
+            type="submit"
+            form={formId}
+            className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
+            disabled={busy}
+          >
+            {busy ? 'Đang kích hoạt…' : 'Xác nhận kích hoạt'}
+          </button>
         </>
       }
     >
-      <form id={formId} className={styles.formStack} noValidate onSubmit={handleSubmit}>
-        <InlineBanner tone="info" title={`Tài khoản Auth: ${account.username}`}>
-          <span className={styles.mono}>accountId: {account.accountId}</span>
-        </InlineBanner>
+      <form id={formId} className={styles.modalStack} noValidate onSubmit={handleSubmit}>
+        <div className={styles.inlineSummaryRow}>
+          <StatusTag tone="info" label="Tài khoản đăng nhập" />
+          <strong className={styles.cellPrimary}>{account.username}</strong>
+          <span className={`${styles.cellSub} ${styles.mono}`} translate="no">
+            {account.accountId}
+          </span>
+        </div>
 
         {submitError != null && (
-          <InlineBanner tone="danger" title="Kích hoạt danh tính thất bại">
+          <InlineBanner tone="danger" title="Kích hoạt tài khoản thất bại">
             <span>{extractConflictDetail(submitError) || errorMessage(submitError)}</span>
           </InlineBanner>
         )}
@@ -245,8 +259,11 @@ export function ActivateIdentityModal({
         </div>
 
         {(hasStaffLink || hasStudentLink) && (
-          <section className={styles.subCard} aria-label="Gắn hồ sơ nguồn đã xác minh">
-            <h3>Gắn hồ sơ nguồn đã xác minh (tùy chọn, gắn lần đầu)</h3>
+          <section className={styles.modalSection} aria-label="Gắn hồ sơ nguồn đã xác minh">
+            <div className={styles.modalSectionHead}>
+              <h3 className={styles.modalSectionTitle}>Gắn hồ sơ nguồn đã xác minh</h3>
+              <span className={styles.modalSectionMeta}>Tùy chọn · gắn lần đầu</span>
+            </div>
             {profilesLoading || profilesError ? (
               <StatePanel
                 loading={profilesLoading}
@@ -257,7 +274,7 @@ export function ActivateIdentityModal({
               <div className={styles.formGrid}>
                 {hasStaffLink && (
                   <div className={styles.filterField}>
-                    <label htmlFor={staffSelectId}>Hồ sơ cán bộ chưa gắn</label>
+                    <label htmlFor={staffSelectId}>Hồ sơ cán bộ</label>
                     <select
                       id={staffSelectId}
                       value={selectedStaffId}
@@ -275,7 +292,7 @@ export function ActivateIdentityModal({
                 )}
                 {hasStudentLink && (
                   <div className={styles.filterField}>
-                    <label htmlFor={studentSelectId}>Hồ sơ sinh viên chưa gắn</label>
+                    <label htmlFor={studentSelectId}>Hồ sơ sinh viên</label>
                     <select
                       id={studentSelectId}
                       value={selectedStudentId}
@@ -301,17 +318,19 @@ export function ActivateIdentityModal({
           </section>
         )}
 
-        <ReasonField
-          label="Lý do kích hoạt"
-          value={reason}
-          disabled={busy}
-          error={fieldErrors.reason}
-          placeholder="Ví dụ: Kích hoạt tài khoản CTSV cho chuyên viên mới tiếp nhận công tác…"
-          onChange={(nextValue) => {
-            setReason(nextValue);
-            setFieldErrors((prev) => ({ ...prev, reason: '' }));
-          }}
-        />
+        <div className={styles.modalSection}>
+          <ReasonField
+            label="Lý do kích hoạt"
+            value={reason}
+            disabled={busy}
+            error={fieldErrors.reason}
+            placeholder="Ví dụ: Kích hoạt tài khoản CTSV cho chuyên viên mới tiếp nhận công tác…"
+            onChange={(nextValue) => {
+              setReason(nextValue);
+              setFieldErrors((prev) => ({ ...prev, reason: '' }));
+            }}
+          />
+        </div>
       </form>
     </AdminDialog>
   );

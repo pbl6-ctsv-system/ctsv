@@ -285,7 +285,7 @@ export function GrantsTab({
           className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
           onClick={() => setShowIdentityModal(true)}
         >
-          Danh tính L1A &amp; Kích hoạt
+          Danh bạ &amp; Kích hoạt
         </button>
         <button
           type="button"

@@ -2,14 +2,14 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { errorMessage } from '../../../shared/api/error-message';
 import type { AuthClient } from '../../../shared/types/api';
-import { Button } from '../../../shared/ui/Button';
-import { Icon } from '../../../shared/ui/Icon';
 import {
   ModalDialog,
   NoticeBanner,
   PaginationBar,
+  SearchBox,
   StatePanel as KitStatePanel,
   StatusTag,
+  kitStyles,
   type NoticeTone,
   type StatusTagTone,
 } from '../../../shared/ui/kit';
@@ -116,7 +116,7 @@ export function ReasonField({
   error,
   disabled = false,
   placeholder,
-  hintSuffix = '.',
+  hintSuffix = '',
 }: {
   label: string;
   value: string;
@@ -132,9 +132,15 @@ export function ReasonField({
   const trimmedLen = value.trim().length;
   return (
     <div className={styles.filterField}>
-      <label htmlFor={textareaId}>
-        {label} (bắt buộc, {MIN_REASON_LENGTH}–{MAX_REASON_LENGTH} ký tự)
-      </label>
+      <div className={styles.reasonMetaRow}>
+        <label htmlFor={textareaId}>
+          {label} (bắt buộc, {MIN_REASON_LENGTH}–{MAX_REASON_LENGTH} ký tự)
+        </label>
+        <span id={hintId} className={`${styles.fieldHint} ${kitStyles.tabular}`}>
+          {trimmedLen}/{MAX_REASON_LENGTH}
+          {hintSuffix}
+        </span>
+      </div>
       <textarea
         id={textareaId}
         rows={3}
@@ -146,9 +152,6 @@ export function ReasonField({
         placeholder={placeholder}
         onChange={(e) => onChange(e.currentTarget.value)}
       />
-      <span id={hintId} className={styles.fieldHint}>
-        Đã nhập {trimmedLen}/{MAX_REASON_LENGTH} ký tự{hintSuffix}
-      </span>
       {error && (
         <span id={errorId} role="alert" className={styles.fieldError}>
           {error}
@@ -213,6 +216,11 @@ export function ConfirmReasonDialog({
     }
   }
 
+  const confirmBtnClass =
+    confirmVariant === 'danger'
+      ? `${kitStyles.btn} ${kitStyles.btnDanger}`
+      : `${kitStyles.btn} ${kitStyles.btnPrimary}`;
+
   return (
     <AdminDialog
       title={title}
@@ -220,21 +228,21 @@ export function ConfirmReasonDialog({
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
-            Hủy
-          </Button>
-          <Button
-            type="submit"
-            form={formId}
-            variant={confirmVariant}
+          <button
+            type="button"
+            className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
             disabled={busy}
+            onClick={onClose}
           >
+            Hủy
+          </button>
+          <button type="submit" form={formId} className={confirmBtnClass} disabled={busy}>
             {busy ? 'Đang xử lý…' : confirmLabel}
-          </Button>
+          </button>
         </>
       }
     >
-      <form id={formId} className={styles.formStack} noValidate onSubmit={handleSubmit}>
+      <form id={formId} className={styles.modalStack} noValidate onSubmit={handleSubmit}>
         <InlineBanner tone={confirmVariant === 'danger' ? 'warning' : 'info'}>
           {description}
         </InlineBanner>
@@ -244,16 +252,16 @@ export function ConfirmReasonDialog({
             title={isEtagConflict ? 'Xung đột phiên bản dữ liệu (412)' : 'Không thể thực hiện thao tác'}
             action={
               isEtagConflict && onReloadConflict ? (
-                <Button
-                  variant="secondary"
-                  className={styles.compactBtn}
+                <button
+                  type="button"
+                  className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                   onClick={() => {
                     onReloadConflict();
                     onClose();
                   }}
                 >
                   Tải lại bản mới nhất
-                </Button>
+                </button>
               ) : undefined
             }
           >
@@ -266,7 +274,6 @@ export function ConfirmReasonDialog({
           disabled={busy}
           error={reasonError}
           placeholder="Nhập lý do nghiệp vụ để ghi nhật ký phân quyền…"
-          hintSuffix=" (sau khi bỏ khoảng trắng đầu/cuối)."
           onChange={(nextValue) => {
             setReason(nextValue);
             if (reasonError) {
@@ -305,26 +312,26 @@ export function HasNextPaginationBar({
   return (
     <div className={styles.pagination}>
       <span>
-        Trang <strong>{page.number + 1}</strong> · Hiển thị {itemCount} tài khoản
-        {page.hasNext ? ' (còn trang tiếp theo)' : ''}
+        Trang <strong>{page.number + 1}</strong> · {itemCount} tài khoản
+        {page.hasNext ? ' · còn trang tiếp theo' : ''}
       </span>
       <div className={styles.actionGroup}>
-        <Button
-          variant="secondary"
-          className={styles.compactBtn}
+        <button
+          type="button"
+          className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
           disabled={disabled || page.number <= 0}
           onClick={() => onPageChange(page.number - 1)}
         >
           Trang trước
-        </Button>
-        <Button
-          variant="secondary"
-          className={styles.compactBtn}
+        </button>
+        <button
+          type="button"
+          className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
           disabled={disabled || !page.hasNext}
           onClick={() => onPageChange(page.number + 1)}
         >
           Trang sau
-        </Button>
+        </button>
       </div>
     </div>
   );
@@ -359,7 +366,12 @@ export function UserPicker({
   const [expanded, setExpanded] = useState(!compact);
   const [page, setPage] = useState(0);
   const [items, setItems] = useState<IdentitySummaryResponse[]>([]);
-  const [pageInfo, setPageInfo] = useState<OffsetPage>({ number: 0, size: 8, totalElements: 0, totalPages: 1 });
+  const [pageInfo, setPageInfo] = useState<OffsetPage>({
+    number: 0,
+    size: 8,
+    totalElements: 0,
+    totalPages: 1,
+  });
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<unknown>(null);
   const showResults = !compact || expanded || keyword.trim().length > 0;
@@ -403,14 +415,10 @@ export function UserPicker({
 
   return (
     <div className={styles.filterField}>
-      {selected ? (
-        <span className={styles.fieldLabel}>{label}</span>
-      ) : (
-        <label htmlFor={inputId}>{label}</label>
-      )}
-      <div className={styles.pickerBox}>
+      <span className={styles.fieldLabel}>{label}</span>
+      <div className={styles.pickerFlat}>
         {selected ? (
-          <div className={styles.pickerSelected}>
+          <div className={styles.pickerSelectedBar}>
             <div className={styles.cellStack}>
               {(() => {
                 const primaryName = displayIdentityName(
@@ -435,50 +443,60 @@ export function UserPicker({
                 );
               })()}
             </div>
-            <Button
-              variant="secondary"
-              className={styles.compactBtn}
+            <button
+              type="button"
+              className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
               disabled={disabled}
               onClick={() => onSelect(null)}
             >
               Đổi người
-            </Button>
+            </button>
           </div>
         ) : (
           <>
-            <div className={styles.toolbar}>
-              <input
+            <div className={styles.pickerSearchRow}>
+              <SearchBox
                 id={inputId}
-                type="search"
+                label={label}
                 value={keyword}
-                disabled={disabled}
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? errorId : undefined}
                 placeholder="Tìm theo họ tên, email, mã cán bộ hoặc MSSV…"
+                disabled={disabled}
+                ariaInvalid={Boolean(error)}
+                ariaDescribedBy={error ? errorId : undefined}
+                className={styles.pickerSearchGrow}
                 onFocus={() => {
                   if (compact) {
                     setExpanded(true);
                   }
                 }}
-                onChange={(e) => {
-                  setKeyword(e.currentTarget.value);
+                onChange={(nextValue) => {
+                  setKeyword(nextValue);
                   setPage(0);
                   if (compact) {
                     setExpanded(true);
                   }
                 }}
               />
+              {compact && !expanded && (
+                <button
+                  type="button"
+                  className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
+                  onClick={() => setExpanded(true)}
+                >
+                  Xem danh bạ
+                </button>
+              )}
               {compact && expanded && (
-                <Button
-                  variant="secondary"
-                  className={styles.compactBtn}
+                <button
+                  type="button"
+                  className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                   onClick={() => {
                     setExpanded(false);
                     setKeyword('');
                   }}
                 >
                   Thu gọn
-                </Button>
+                </button>
               )}
             </div>
             {showResults && loading && (
@@ -492,7 +510,7 @@ export function UserPicker({
               </span>
             )}
             {showResults && !loading && !loadError && items.length > 0 && (
-              <ul className={styles.pickerList} aria-label="Kết quả danh bạ người dùng">
+              <ul className={styles.pickerFlatList} aria-label="Kết quả danh bạ người dùng">
                 {items.map((item) => {
                   const primaryName = displayIdentityName(item.fullName, item.email, item.userId);
                   const subEmail =
@@ -501,7 +519,7 @@ export function UserPicker({
                     <li key={item.userId}>
                       <button
                         type="button"
-                        className={styles.pickerOption}
+                        className={styles.pickerFlatOption}
                         disabled={disabled}
                         onClick={() => {
                           onSelect(item);
@@ -515,18 +533,10 @@ export function UserPicker({
                           {subEmail && <span className={styles.cellSub}>{subEmail}</span>}
                         </span>
                         <span className={styles.pillRow}>
-                          {!item.active && (
-                            <span className={`${styles.badgeInline} ${styles.badgeDanger}`}>Đã khóa</span>
-                          )}
-                          {item.staffId && (
-                            <span className={`${styles.badgeInline} ${styles.badgeActive}`}>
-                              CB #{item.staffId}
-                            </span>
-                          )}
+                          {!item.active && <StatusTag tone="err" label="Đã khóa" />}
+                          {item.staffId && <StatusTag tone="info" label={`CB #${item.staffId}`} />}
                           {item.studentId && (
-                            <span className={`${styles.badgeInline} ${styles.badgeEnded}`}>
-                              SV #{item.studentId}
-                            </span>
+                            <StatusTag tone="muted" label={`SV #${item.studentId}`} />
                           )}
                         </span>
                       </button>
@@ -536,24 +546,25 @@ export function UserPicker({
               </ul>
             )}
             {showResults && !loading && !loadError && items.length === 0 && (
-              <div className={styles.fieldHint}>
-                Không tìm thấy người dùng CTSV phù hợp.
+              <div className={styles.inlineSummaryRow}>
+                <span className={styles.fieldHint}>Không tìm thấy người dùng phù hợp.</span>
                 {onOpenIdentityDirectory && (
-                  <>
-                    {' '}
-                    <Button
-                      variant="secondary"
-                      className={styles.compactBtn}
-                      onClick={onOpenIdentityDirectory}
-                    >
-                      Mở kích hoạt danh tính L1A
-                    </Button>
-                  </>
+                  <button
+                    type="button"
+                    className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
+                    onClick={onOpenIdentityDirectory}
+                  >
+                    Mở danh bạ &amp; kích hoạt
+                  </button>
                 )}
               </div>
             )}
             {showResults && pageInfo.totalPages > 1 && (
-              <OffsetPaginationBar page={pageInfo} onPageChange={setPage} disabled={disabled || loading} />
+              <OffsetPaginationBar
+                page={pageInfo}
+                onPageChange={setPage}
+                disabled={disabled || loading}
+              />
             )}
           </>
         )}

@@ -55,6 +55,16 @@
   color: var(--ed-text-1);
 }
 
+.btnDanger {
+  background: var(--ed-danger);
+  color: var(--ed-accent-on);
+  border-color: transparent;
+}
+
+.btnDanger:hover:not(:disabled) {
+  background: var(--ed-danger-hover);
+}
+
 .btnDangerGhost {
   background: var(--ed-surface);
   color: var(--ed-danger);

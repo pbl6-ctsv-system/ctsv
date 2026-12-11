@@ -2,8 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { errorMessage } from '../../../shared/api/error-message';
 import type { AuthClient } from '../../../shared/types/api';
-import { Button } from '../../../shared/ui/Button';
-import { Icon } from '../../../shared/ui/Icon';
+import { StatusTag, kitStyles } from '../../../shared/ui/kit';
 import { getIdentity, listUnboundProfiles, updateIdentity } from './authzAdminApi';
 import { AdminDialog, InlineBanner, ReasonField, StatePanel } from './AuthzAdminComponents';
 import {
@@ -232,17 +231,27 @@ export function EditIdentityModal({
 
   return (
     <AdminDialog
-      title={detail ? `Cập nhật danh tính L1A · #${detail.userId}` : 'Cập nhật danh tính L1A'}
+      title={detail ? `Cập nhật hồ sơ CTSV · #${detail.userId}` : 'Cập nhật hồ sơ CTSV'}
       busy={busy}
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
+          <button
+            type="button"
+            className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
+            disabled={busy}
+            onClick={onClose}
+          >
             Hủy
-          </Button>
-          <Button type="submit" form={formId} variant="primary" disabled={busy || loading || !detail}>
-            {busy ? 'Đang lưu…' : 'Lưu thay đổi danh tính'}
-          </Button>
+          </button>
+          <button
+            type="submit"
+            form={formId}
+            className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
+            disabled={busy || loading || !detail}
+          >
+            {busy ? 'Đang lưu…' : 'Lưu thay đổi'}
+          </button>
         </>
       }
     >
@@ -253,7 +262,7 @@ export function EditIdentityModal({
           onRetry={() => setDetailReloadTick((t) => t + 1)}
         />
       ) : (
-        <form id={formId} className={styles.formStack} noValidate onSubmit={handleSubmit}>
+        <form id={formId} className={styles.modalStack} noValidate onSubmit={handleSubmit}>
           {noChangeNote && <InlineBanner tone="info" title={noChangeNote} />}
 
           {submitError != null && (
@@ -262,13 +271,13 @@ export function EditIdentityModal({
               title={isEtagConflict ? 'Xung đột phiên bản dữ liệu (412)' : 'Cập nhật thất bại'}
               action={
                 isEtagConflict ? (
-                  <Button
-                    variant="secondary"
-                    className={styles.compactBtn}
+                  <button
+                    type="button"
+                    className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                     onClick={() => setDetailReloadTick((t) => t + 1)}
                   >
                     Tải lại bản mới nhất
-                  </Button>
+                  </button>
                 ) : undefined
               }
             >
@@ -320,18 +329,26 @@ export function EditIdentityModal({
             </div>
           </div>
 
-          <label className={styles.inlineCheck}>
-            <input
-              type="checkbox"
-              checked={active}
-              disabled={busy}
-              onChange={(e) => setActive(e.currentTarget.checked)}
-            />
-            Tài khoản CTSV đang hoạt động (bỏ tích để vô hiệu hóa mềm L1A)
-          </label>
+          <div className={styles.filterField}>
+            <label className={styles.inlineCheck}>
+              <input
+                type="checkbox"
+                checked={active}
+                disabled={busy}
+                onChange={(e) => setActive(e.currentTarget.checked)}
+              />
+              Cho phép truy cập cổng CTSV
+            </label>
+            <span className={styles.fieldHint}>
+              Bỏ chọn để tạm ngừng truy cập cổng CTSV; lịch sử phân quyền vẫn được giữ nguyên.
+            </span>
+          </div>
 
-          <section className={styles.subCard} aria-label="Hồ sơ cán bộ và sinh viên">
-            <h3>Hồ sơ cán bộ / sinh viên (chỉ cho gắn lần đầu, không hỗ trợ gỡ hoặc chuyển)</h3>
+          <section className={styles.modalSection} aria-label="Hồ sơ cán bộ và sinh viên">
+            <div className={styles.modalSectionHead}>
+              <h3 className={styles.modalSectionTitle}>Hồ sơ nguồn gắn kèm</h3>
+              <span className={styles.modalSectionMeta}>Chỉ gắn lần đầu · không hỗ trợ gỡ</span>
+            </div>
             {profilesLoading || profilesError ? (
               <StatePanel
                 loading={profilesLoading}
@@ -347,9 +364,9 @@ export function EditIdentityModal({
                     <span className={styles.fieldLabel}>Hồ sơ cán bộ</span>
                   )}
                   {detail.staffId ? (
-                    <span className={`${styles.badgeInline} ${styles.badgeActive}`}>
-                      <Icon name="lock" size={12} /> Đã gắn Cán bộ #{detail.staffId}
-                    </span>
+                    <div className={styles.profileStatusRow}>
+                      <StatusTag tone="info" label={`Đã gắn Cán bộ #${detail.staffId}`} />
+                    </div>
                   ) : canRenderStaffSelect ? (
                     <select
                       id={staffSelectId}
@@ -366,7 +383,7 @@ export function EditIdentityModal({
                     </select>
                   ) : (
                     <span className={styles.fieldHint}>
-                      Chưa có hồ sơ cán bộ nào khớp liên kết xác minh để gắn lần đầu.
+                      Chưa có hồ sơ cán bộ khớp liên kết xác minh.
                     </span>
                   )}
                 </div>
@@ -378,9 +395,9 @@ export function EditIdentityModal({
                     <span className={styles.fieldLabel}>Hồ sơ sinh viên</span>
                   )}
                   {detail.studentId ? (
-                    <span className={`${styles.badgeInline} ${styles.badgeEnded}`}>
-                      <Icon name="lock" size={12} /> Đã gắn Sinh viên #{detail.studentId}
-                    </span>
+                    <div className={styles.profileStatusRow}>
+                      <StatusTag tone="muted" label={`Đã gắn Sinh viên #${detail.studentId}`} />
+                    </div>
                   ) : canRenderStudentSelect ? (
                     <select
                       id={studentSelectId}
@@ -397,7 +414,7 @@ export function EditIdentityModal({
                     </select>
                   ) : (
                     <span className={styles.fieldHint}>
-                      Chưa có hồ sơ sinh viên nào khớp liên kết xác minh để gắn lần đầu.
+                      Chưa có hồ sơ sinh viên khớp liên kết xác minh.
                     </span>
                   )}
                 </div>
@@ -405,17 +422,19 @@ export function EditIdentityModal({
             )}
           </section>
 
-          <ReasonField
-            label="Lý do cập nhật"
-            value={reason}
-            disabled={busy}
-            error={fieldErrors.reason}
-            placeholder="Ví dụ: Điều chỉnh email chuẩn hóa theo quyết định nhân sự…"
-            onChange={(nextValue) => {
-              setReason(nextValue);
-              setFieldErrors((prev) => ({ ...prev, reason: '' }));
-            }}
-          />
+          <div className={styles.modalSection}>
+            <ReasonField
+              label="Lý do cập nhật"
+              value={reason}
+              disabled={busy}
+              error={fieldErrors.reason}
+              placeholder="Ví dụ: Điều chỉnh email chuẩn hóa theo quyết định nhân sự…"
+              onChange={(nextValue) => {
+                setReason(nextValue);
+                setFieldErrors((prev) => ({ ...prev, reason: '' }));
+              }}
+            />
+          </div>
         </form>
       )}
     </AdminDialog>

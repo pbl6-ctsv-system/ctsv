@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
 import type { AuthClient } from '../../../shared/types/api';
-import { Button } from '../../../shared/ui/Button';
 import { Icon } from '../../../shared/ui/Icon';
+import {
+  DataTable,
+  EditorialTabs,
+  FilterBar,
+  PaginationBar,
+  SearchBox,
+  StatusTag,
+  kitStyles,
+  type EditorialTabItem,
+} from '../../../shared/ui/kit';
 import { listIdentities, listUnactivatedAccounts } from './authzAdminApi';
 import {
   AdminDialog,
   HasNextPaginationBar,
   InlineBanner,
-  OffsetPaginationBar,
   StatePanel,
 } from './AuthzAdminComponents';
 import { displayIdentityName } from './authzAdminModel';
@@ -24,6 +32,8 @@ import styles from './AuthzAdmin.module.css';
 
 const RESUME_SCAN_PAGE_SIZE = 100;
 const RESUME_MAX_SCAN_PAGES = 10;
+
+type DirectoryTabId = 'pending' | 'directory';
 
 export function IdentityDirectoryModal({
   client,
@@ -42,10 +52,13 @@ export function IdentityDirectoryModal({
   onGrantForUser: (user: IdentitySummaryResponse) => void;
   onClose: () => void;
 }) {
+  const tabsBaseId = useId();
   const pendingSearchId = useId();
   const dirSearchId = useId();
   const dirActiveId = useId();
   const dirProfileId = useId();
+
+  const [activeTab, setActiveTab] = useState<DirectoryTabId>('pending');
 
   const [pendingKeyword, setPendingKeyword] = useState('');
   const [pendingPageNum, setPendingPageNum] = useState(0);
@@ -106,6 +119,10 @@ export function IdentityDirectoryModal({
     )
       .then((res) => {
         if (!controller.signal.aborted) {
+          if (res.items.length === 0 && pendingPageNum > 0) {
+            setPendingPageNum((p) => Math.max(0, p - 1));
+            return;
+          }
           setPendingItems(res.items);
           setPendingPage(res.page);
         }
@@ -140,6 +157,10 @@ export function IdentityDirectoryModal({
     )
       .then((res) => {
         if (!controller.signal.aborted) {
+          if (res.items.length === 0 && dirPageNum > 0 && res.page.totalElements > 0) {
+            setDirPageNum((p) => Math.min(p - 1, Math.max(0, res.page.totalPages - 1)));
+            return;
+          }
           setDirItems(res.items);
           setDirPage(res.page);
         }
@@ -192,24 +213,24 @@ export function IdentityDirectoryModal({
         if (!matched) {
           setBanner({
             tone: 'warning',
-            text: `Tài khoản Auth ${initialActivateAccountId} không nằm trong danh sách chờ kích hoạt.`,
-            detail: 'Tài khoản này có thể đã được kích hoạt L1A trước đó hoặc chưa tồn tại.',
+            text: `Tài khoản ${initialActivateAccountId} không nằm trong danh sách chờ kích hoạt.`,
+            detail: 'Tài khoản này có thể đã được kích hoạt trên CTSV trước đó hoặc chưa tồn tại.',
           });
           return;
         }
         if (!matched.active || !matched.ctsvAccess) {
           const reasons: string[] = [];
           if (!matched.active) {
-            reasons.push('tài khoản Auth đang bị khóa');
+            reasons.push('tài khoản đăng nhập đang bị khóa');
           }
           if (!matched.ctsvAccess) {
-            reasons.push('chưa được cấp vai trò cổng CTSV_USER');
+            reasons.push('chưa được cấp quyền truy cập cổng CTSV');
           }
           setBanner({
             tone: 'warning',
-            text: `Chưa thể kích hoạt L1A cho ${matched.username} (${reasons.join(' và ')}).`,
+            text: `Chưa thể kích hoạt trên CTSV cho ${matched.username} (${reasons.join(' và ')}).`,
             detail:
-              'Vui lòng mở Quản trị tài khoản Auth để mở khóa hoặc cấp vai trò CTSV_USER, sau đó quay lại kích hoạt tiếp đúng tài khoản này.',
+              'Vui lòng mở Quản trị tài khoản để mở khóa hoặc cấp quyền vào cổng CTSV, sau đó quay lại kích hoạt tiếp.',
             showAuthLink: canManageAuth && hasAuthAccountsLink,
           });
           return;
@@ -219,7 +240,7 @@ export function IdentityDirectoryModal({
         if (!controller.signal.aborted) {
           setBanner({
             tone: 'danger',
-            text: 'Không thể tra cứu tài khoản chờ kích hoạt L1A.',
+            text: 'Không thể tra cứu tài khoản chờ kích hoạt.',
             detail: errorMessage(err),
             retryResume: true,
           });
@@ -238,24 +259,47 @@ export function IdentityDirectoryModal({
     onClose();
   }, [onClose]);
 
+  const hasDirFilters = Boolean(dirKeyword.trim() || dirActive || dirProfileType);
+  const pendingExactCount =
+    !pendingLoading && !pendingError && !pendingKeyword.trim() && pendingPage.number === 0 && !pendingPage.hasNext
+      ? pendingItems.length
+      : null;
+
+  const tabs: EditorialTabItem<DirectoryTabId>[] = [
+    { id: 'pending', label: 'Chờ kích hoạt', count: pendingExactCount },
+    {
+      id: 'directory',
+      label: 'Danh bạ CTSV',
+      count: !dirLoading && !dirError && !hasDirFilters ? dirPage.totalElements : null,
+    },
+  ];
+
   return (
     <AdminDialog
-      title="Danh tính L1A & Kích hoạt tài khoản CTSV"
+      title="Danh bạ & Kích hoạt tài khoản CTSV"
       size="lg"
       busy={Boolean(activatingAccount || editingUserId)}
       onClose={handleClose}
       footer={
         <>
-          <Button variant="secondary" onClick={reloadAll}>
+          <button
+            type="button"
+            className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
+            onClick={reloadAll}
+          >
             <Icon name="refresh" size={14} /> Tải lại
-          </Button>
-          <Button variant="primary" onClick={handleClose}>
+          </button>
+          <button
+            type="button"
+            className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
+            onClick={handleClose}
+          >
             Đóng
-          </Button>
+          </button>
         </>
       }
     >
-      <div className={styles.formStack}>
+      <div className={styles.modalStack}>
         {banner && (
           <InlineBanner
             tone={banner.tone}
@@ -263,42 +307,42 @@ export function IdentityDirectoryModal({
             action={
               <>
                 {banner.user && banner.user.active && (
-                  <Button
-                    variant="primary"
-                    className={styles.compactBtn}
+                  <button
+                    type="button"
+                    className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnCompact}`}
                     onClick={() => onGrantForUser(banner.user!)}
                   >
                     Cấp quyền cho tài khoản này
-                  </Button>
+                  </button>
                 )}
                 {banner.showAuthLink && onNavigateAuthAccounts && (
-                  <Button
-                    variant="secondary"
-                    className={styles.compactBtn}
+                  <button
+                    type="button"
+                    className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                     onClick={onNavigateAuthAccounts}
                   >
                     Mở Quản trị tài khoản
-                  </Button>
+                  </button>
                 )}
                 {banner.retryResume && (
-                  <Button
-                    variant="secondary"
-                    className={styles.compactBtn}
+                  <button
+                    type="button"
+                    className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                     onClick={() => {
                       setBanner(null);
                       setResumeRetryTick((t) => t + 1);
                     }}
                   >
                     Thử lại
-                  </Button>
+                  </button>
                 )}
-                <Button
-                  variant="secondary"
-                  className={styles.compactBtn}
+                <button
+                  type="button"
+                  className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                   onClick={() => setBanner(null)}
                 >
                   Đóng
-                </Button>
+                </button>
               </>
             }
           >
@@ -306,177 +350,252 @@ export function IdentityDirectoryModal({
           </InlineBanner>
         )}
 
-        <section className={styles.subCard} aria-label="Tài khoản Auth chờ kích hoạt L1A">
-          <div className={styles.toolbar}>
-            <div className={styles.toolbarTitle}>
-              <h3>Tài khoản Auth chờ kích hoạt L1A</h3>
-            </div>
-            {canManageAuth && onNavigateAuthAccounts && (
-              <Button
-                variant="secondary"
-                className={styles.compactBtn}
-                onClick={onNavigateAuthAccounts}
-              >
-                <Icon name="plus" size={14} /> Tạo tài khoản Auth
-              </Button>
+        <EditorialTabs
+          baseId={tabsBaseId}
+          ariaLabel="Danh mục tài khoản chờ kích hoạt và danh bạ CTSV"
+          tabs={tabs}
+          activeTab={activeTab}
+          onSelect={setActiveTab}
+        />
+
+        {activeTab === 'pending' && (
+          <div
+            id={`${tabsBaseId}-panel-pending`}
+            role="tabpanel"
+            aria-labelledby={`${tabsBaseId}-tab-pending`}
+            className={styles.modalStack}
+          >
+            <FilterBar
+              end={
+                canManageAuth && onNavigateAuthAccounts ? (
+                  <button
+                    type="button"
+                    className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
+                    onClick={onNavigateAuthAccounts}
+                  >
+                    <Icon name="plus" size={14} /> Tạo tài khoản đăng nhập
+                  </button>
+                ) : undefined
+              }
+            >
+              <SearchBox
+                id={pendingSearchId}
+                label="Tìm tài khoản chờ kích hoạt"
+                value={pendingKeyword}
+                placeholder="Tìm tên đăng nhập…"
+                className={styles.dirSearchGrow}
+                onChange={(nextValue) => {
+                  setPendingKeyword(nextValue);
+                  setPendingPageNum(0);
+                }}
+              />
+            </FilterBar>
+
+            {pendingLoading || pendingError || pendingItems.length === 0 ? (
+              <StatePanel
+                loading={pendingLoading}
+                error={pendingError}
+                empty={!pendingLoading && !pendingError && pendingItems.length === 0}
+                emptyTitle={
+                  pendingKeyword.trim()
+                    ? 'Không tìm thấy tài khoản chờ kích hoạt phù hợp'
+                    : 'Không có tài khoản chờ kích hoạt'
+                }
+                emptyMessage={
+                  pendingKeyword.trim()
+                    ? 'Thử nhập tên đăng nhập khác hoặc xóa từ khóa tìm kiếm.'
+                    : 'Tài khoản mới tạo chưa có hồ sơ CTSV sẽ hiển thị tại đây.'
+                }
+                emptyAction={
+                  pendingKeyword.trim() ? (
+                    <button
+                      type="button"
+                      className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
+                      onClick={() => {
+                        setPendingKeyword('');
+                        setPendingPageNum(0);
+                      }}
+                    >
+                      Xóa từ khóa
+                    </button>
+                  ) : undefined
+                }
+                onRetry={reloadAll}
+              />
+            ) : (
+              <>
+                <div className={styles.flatList} aria-label="Danh sách tài khoản chờ kích hoạt">
+                  {pendingItems.map((acc) => {
+                    const canActivate = acc.active && acc.ctsvAccess;
+                    return (
+                      <div key={acc.accountId} className={styles.flatRow}>
+                        <div className={styles.flatRowMeta}>
+                          <div className={styles.pillRow}>
+                            <strong className={styles.cellPrimary}>{acc.username}</strong>
+                            <StatusTag tone="warn" label="Chờ kích hoạt" />
+                            {!acc.active && <StatusTag tone="err" label="Đang khóa" />}
+                            {!acc.ctsvAccess && <StatusTag tone="err" label="Chưa mở cổng CTSV" />}
+                          </div>
+                          <div className={styles.pillRow}>
+                            {acc.verifiedProfileLinks.length > 0 ? (
+                              acc.verifiedProfileLinks.map((link) => (
+                                <StatusTag
+                                  key={`${link.sourceSystem}-${link.profileType}-${link.sourceId}`}
+                                  tone="muted"
+                                  label={`${link.profileType === 'staff' ? 'Cán bộ' : 'Sinh viên'} · ${link.sourceSystem}:${link.sourceId}`}
+                                />
+                              ))
+                            ) : (
+                              <span className={styles.fieldHint}>
+                                Chưa gắn hồ sơ nguồn (phù hợp tài khoản quản trị).
+                              </span>
+                            )}
+                          </div>
+                          <span className={`${styles.cellSub} ${styles.mono}`} translate="no">
+                            {acc.accountId}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnCompact}`}
+                          disabled={!canActivate}
+                          onClick={() => setActivatingAccount(acc)}
+                        >
+                          Kích hoạt
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+                <HasNextPaginationBar
+                  page={pendingPage}
+                  itemCount={pendingItems.length}
+                  disabled={pendingLoading}
+                  onPageChange={setPendingPageNum}
+                />
+              </>
             )}
           </div>
+        )}
 
-          <div className={styles.filterField}>
-            <label htmlFor={pendingSearchId}>Tìm tài khoản chờ kích hoạt</label>
-            <input
-              id={pendingSearchId}
-              type="search"
-              value={pendingKeyword}
-              placeholder="Nhập tên đăng nhập Auth…"
-              onChange={(e) => {
-                setPendingKeyword(e.currentTarget.value);
-                setPendingPageNum(0);
-              }}
-            />
-          </div>
-
-          {pendingLoading || pendingError ? (
-            <StatePanel
-              loading={pendingLoading}
-              error={pendingError}
-              empty={false}
-              onRetry={reloadAll}
-            />
-          ) : pendingItems.length === 0 ? (
-            <p className={styles.compactEmpty}>Không có tài khoản chờ kích hoạt.</p>
-          ) : (
-            <div className={styles.formStack}>
-              {pendingItems.map((acc) => {
-                const canActivate = acc.active && acc.ctsvAccess;
-                return (
-                  <div key={acc.accountId} className={styles.pendingItem}>
-                    <div className={styles.cellStack}>
-                      <div className={styles.pillRow}>
-                        <strong className={styles.cellPrimary}>{acc.username}</strong>
-                        <span className={`${styles.badgeInline} ${styles.badgeScheduled}`}>
-                          Auth đã tạo · Chờ kích hoạt L1A
-                        </span>
-                        {!acc.active && (
-                          <span className={`${styles.badgeInline} ${styles.badgeDanger}`}>
-                            Auth đang khóa
-                          </span>
-                        )}
-                        {!acc.ctsvAccess && (
-                          <span className={`${styles.badgeInline} ${styles.badgeDanger}`}>
-                            Thiếu cổng CTSV_USER
-                          </span>
-                        )}
-                      </div>
-                      <span className={`${styles.cellSub} ${styles.mono}`}>
-                        accountId: {acc.accountId}
-                      </span>
-                      <div className={styles.pillRow}>
-                        {acc.verifiedProfileLinks.length > 0 ? (
-                          acc.verifiedProfileLinks.map((link) => (
-                            <span
-                              key={`${link.sourceSystem}-${link.profileType}-${link.sourceId}`}
-                              className={`${styles.badgeInline} ${styles.badgeEnded}`}
-                            >
-                              {link.profileType === 'staff' ? 'Cán bộ' : 'Sinh viên'} ·{' '}
-                              {link.sourceSystem}:{link.sourceId}
-                            </span>
-                          ))
-                        ) : (
-                          <span className={styles.fieldHint}>
-                            Chưa có liên kết hồ sơ nguồn (phù hợp tài khoản quản trị thuần).
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <Button
-                      variant="primary"
-                      className={styles.compactBtn}
-                      disabled={!canActivate}
-                      onClick={() => setActivatingAccount(acc)}
-                    >
-                      Kích hoạt L1A
-                    </Button>
-                  </div>
-                );
-              })}
-              <HasNextPaginationBar
-                page={pendingPage}
-                itemCount={pendingItems.length}
-                disabled={pendingLoading}
-                onPageChange={setPendingPageNum}
-              />
-            </div>
-          )}
-        </section>
-
-        <section className={styles.subCard} aria-label="Danh bạ danh tính L1A">
-          <h3>Danh bạ danh tính L1A đã kích hoạt</h3>
-          <div className={styles.filterGrid}>
-            <div className={styles.filterField}>
-              <label htmlFor={dirSearchId}>Từ khóa</label>
-              <input
+        {activeTab === 'directory' && (
+          <div
+            id={`${tabsBaseId}-panel-directory`}
+            role="tabpanel"
+            aria-labelledby={`${tabsBaseId}-tab-directory`}
+            className={styles.modalStack}
+          >
+            <FilterBar>
+              <SearchBox
                 id={dirSearchId}
-                type="search"
+                label="Tìm trong danh bạ CTSV"
                 value={dirKeyword}
                 placeholder="Họ tên, email, mã CB hoặc MSSV…"
-                onChange={(e) => {
-                  setDirKeyword(e.currentTarget.value);
+                className={styles.dirSearchGrow}
+                onChange={(nextValue) => {
+                  setDirKeyword(nextValue);
                   setDirPageNum(0);
                 }}
               />
-            </div>
-            <div className={styles.filterField}>
-              <label htmlFor={dirActiveId}>Trạng thái</label>
+
+              <label htmlFor={dirActiveId} className={kitStyles.srOnly}>
+                Trạng thái tài khoản
+              </label>
               <select
                 id={dirActiveId}
+                className={`${kitStyles.filterSelect} ${styles.dirSelectCompact}${
+                  dirActive ? ` ${kitStyles.filterSelectActive}` : ''
+                }`}
                 value={dirActive}
                 onChange={(e) => {
                   setDirActive(e.currentTarget.value);
                   setDirPageNum(0);
                 }}
               >
-                <option value="">Tất cả</option>
+                <option value="">Tất cả trạng thái</option>
                 <option value="true">Đang hoạt động</option>
                 <option value="false">Đang khóa</option>
               </select>
-            </div>
-            <div className={styles.filterField}>
-              <label htmlFor={dirProfileId}>Hồ sơ gắn kèm</label>
+
+              <label htmlFor={dirProfileId} className={kitStyles.srOnly}>
+                Hồ sơ gắn kèm
+              </label>
               <select
                 id={dirProfileId}
+                className={`${kitStyles.filterSelect} ${styles.dirSelectCompact}${
+                  dirProfileType ? ` ${kitStyles.filterSelectActive}` : ''
+                }`}
                 value={dirProfileType}
                 onChange={(e) => {
                   setDirProfileType(e.currentTarget.value);
                   setDirPageNum(0);
                 }}
               >
-                <option value="">Tất cả</option>
+                <option value="">Tất cả hồ sơ</option>
                 <option value="staff">Có hồ sơ cán bộ</option>
                 <option value="student">Có hồ sơ sinh viên</option>
               </select>
-            </div>
-          </div>
 
-          {dirLoading || dirError || dirItems.length === 0 ? (
-            <StatePanel
-              loading={dirLoading}
-              error={dirError}
-              empty={!dirLoading && !dirError && dirItems.length === 0}
-              emptyTitle="Không tìm thấy danh tính L1A"
-              emptyMessage="Thử điều chỉnh bộ lọc hoặc kích hoạt tài khoản Auth chờ phía trên."
-              onRetry={reloadAll}
-            />
-          ) : (
-            <>
-              <div className={styles.tableScroll}>
-                <table className={styles.dataTable}>
+              {hasDirFilters && (
+                <button
+                  type="button"
+                  className={kitStyles.filterResetBtn}
+                  onClick={() => {
+                    setDirKeyword('');
+                    setDirActive('');
+                    setDirProfileType('');
+                    setDirPageNum(0);
+                  }}
+                >
+                  <Icon name="close" size={13} /> Xóa lọc
+                </button>
+              )}
+            </FilterBar>
+
+            {dirLoading || dirError || dirItems.length === 0 ? (
+              <StatePanel
+                loading={dirLoading}
+                error={dirError}
+                empty={!dirLoading && !dirError && dirItems.length === 0}
+                emptyTitle={
+                  hasDirFilters
+                    ? 'Không tìm thấy hồ sơ CTSV phù hợp'
+                    : 'Chưa có hồ sơ CTSV nào được kích hoạt'
+                }
+                emptyMessage={
+                  hasDirFilters
+                    ? 'Thử điều chỉnh bộ lọc hoặc xóa lọc để xem lại toàn bộ danh bạ.'
+                    : 'Chuyển sang tab Chờ kích hoạt để kích hoạt tài khoản mới.'
+                }
+                emptyAction={
+                  hasDirFilters ? (
+                    <button
+                      type="button"
+                      className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
+                      onClick={() => {
+                        setDirKeyword('');
+                        setDirActive('');
+                        setDirProfileType('');
+                        setDirPageNum(0);
+                      }}
+                    >
+                      Xóa lọc
+                    </button>
+                  ) : undefined
+                }
+                onRetry={reloadAll}
+              />
+            ) : (
+              <>
+                <DataTable ariaLabel="Danh bạ tài khoản CTSV đã kích hoạt">
                   <thead>
                     <tr>
                       <th scope="col">Người dùng</th>
                       <th scope="col">Trạng thái</th>
                       <th scope="col">Hồ sơ nguồn</th>
-                      <th scope="col">Thao tác</th>
+                      <th scope="col" className={kitStyles.textRight}>
+                        Thao tác
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -488,69 +607,65 @@ export function IdentityDirectoryModal({
                           : `ID #${u.userId}`;
                       return (
                         <tr key={u.userId}>
-                          <td>
+                          <td data-label="Người dùng">
                             <div className={styles.cellStack}>
                               <span className={styles.cellPrimary}>{primaryName}</span>
                               <span className={styles.cellSub}>{subMeta}</span>
                             </div>
                           </td>
-                        <td>
-                          <span
-                            className={`${styles.badgeInline} ${u.active ? styles.badgeActive : styles.badgeDanger}`}
+                          <td data-label="Trạng thái">
+                            <StatusTag
+                              tone={u.active ? 'ok' : 'err'}
+                              label={u.active ? 'Đang hoạt động' : 'Đang khóa'}
+                            />
+                          </td>
+                          <td data-label="Hồ sơ nguồn">
+                            <div className={styles.pillRow}>
+                              {u.staffId && <StatusTag tone="info" label={`Cán bộ #${u.staffId}`} />}
+                              {u.studentId && (
+                                <StatusTag tone="muted" label={`Sinh viên #${u.studentId}`} />
+                              )}
+                              {!u.staffId && !u.studentId && (
+                                <span className={styles.fieldHint}>Chưa gắn hồ sơ</span>
+                              )}
+                            </div>
+                          </td>
+                          <td
+                            data-label="Thao tác"
+                            className={`${kitStyles.textRight} ${styles.dirTableActionCell}`}
                           >
-                            {u.active ? 'Đang hoạt động' : 'Đang khóa'}
-                          </span>
-                        </td>
-                        <td>
-                          <div className={styles.pillRow}>
-                            {u.staffId && (
-                              <span className={`${styles.badgeInline} ${styles.badgeActive}`}>
-                                Cán bộ #{u.staffId}
-                              </span>
-                            )}
-                            {u.studentId && (
-                              <span className={`${styles.badgeInline} ${styles.badgeEnded}`}>
-                                Sinh viên #{u.studentId}
-                              </span>
-                            )}
-                            {!u.staffId && !u.studentId && (
-                              <span className={styles.fieldHint}>Chưa gắn hồ sơ</span>
-                            )}
-                          </div>
-                        </td>
-                          <td>
                             <div className={styles.rowActions}>
-                              <Button
-                                variant="secondary"
-                                className={styles.compactBtn}
+                              <button
+                                type="button"
+                                className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                                 onClick={() => setEditingUserId(u.userId)}
                               >
-                                Sửa danh tính
-                              </Button>
-                              <Button
-                                variant="secondary"
-                                className={styles.compactBtn}
+                                Cập nhật
+                              </button>
+                              <button
+                                type="button"
+                                className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                                 disabled={!u.active}
                                 onClick={() => onGrantForUser(u)}
                               >
                                 Cấp quyền
-                              </Button>
+                              </button>
                             </div>
                           </td>
                         </tr>
                       );
                     })}
                   </tbody>
-                </table>
-              </div>
-              <OffsetPaginationBar
-                page={dirPage}
-                disabled={dirLoading}
-                onPageChange={setDirPageNum}
-              />
-            </>
-          )}
-        </section>
+                </DataTable>
+                <PaginationBar
+                  page={dirPage}
+                  disabled={dirLoading}
+                  onPageChange={setDirPageNum}
+                />
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {activatingAccount && (
@@ -560,9 +675,10 @@ export function IdentityDirectoryModal({
           onClose={() => setActivatingAccount(null)}
           onCreated={(created) => {
             setActivatingAccount(null);
+            setActiveTab('directory');
             setBanner({
               tone: 'success',
-              text: `Đã kích hoạt hồ sơ CTSV (L1A) cho ${displayIdentityName(created.fullName, created.email, created.userId)} (${created.email ?? '—'}).`,
+              text: `Đã kích hoạt hồ sơ CTSV cho ${displayIdentityName(created.fullName, created.email, created.userId)} (${created.email ?? '—'}).`,
               user: created,
             });
             reloadAll();
@@ -579,7 +695,7 @@ export function IdentityDirectoryModal({
             setEditingUserId('');
             setBanner({
               tone: 'success',
-              text: `Đã cập nhật danh tính L1A cho ${displayIdentityName(updated.fullName, updated.email, updated.userId)}.`,
+              text: `Đã cập nhật hồ sơ CTSV cho ${displayIdentityName(updated.fullName, updated.email, updated.userId)}.`,
               user: updated.active ? updated : undefined,
             });
             reloadAll();

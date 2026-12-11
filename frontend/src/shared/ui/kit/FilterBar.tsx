@@ -86,18 +86,28 @@ export function SearchBox({
   label,
   value,
   placeholder,
+  maxLength,
+  disabled = false,
+  ariaInvalid,
+  ariaDescribedBy,
   spellCheck,
   autoComplete,
   className,
+  onFocus,
   onChange,
 }: {
   id?: string;
   label: string;
   value: string;
   placeholder: string;
+  maxLength?: number;
+  disabled?: boolean;
+  ariaInvalid?: boolean;
+  ariaDescribedBy?: string;
   spellCheck?: boolean;
   autoComplete?: string;
   className?: string;
+  onFocus?: () => void;
   onChange: (nextValue: string) => void;
 }) {
   const fallbackId = useId();
@@ -117,11 +127,16 @@ export function SearchBox({
         className={styles.searchBoxInput}
         value={value}
         placeholder={placeholder}
+        maxLength={maxLength}
+        disabled={disabled}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
         spellCheck={spellCheck}
         autoComplete={autoComplete}
+        onFocus={onFocus}
         onChange={(e) => onChange(e.currentTarget.value)}
       />
-      {value.length > 0 && (
+      {value.length > 0 && !disabled && (
         <button
           type="button"
           className={styles.searchClearBtn}

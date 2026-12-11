@@ -630,6 +630,80 @@ export async function registerAdminStubRoutes({
     degradedModules: [],
   };
 
+  const stubAuthRoles = [
+    { id: '1', code: 'CTSV_USER', name: 'Người dùng CTSV', active: true },
+    { id: '2', code: 'AUTH_ADMIN', name: 'Quản trị tài khoản', active: true },
+    { id: '3', code: 'LEGACY_ARCHIVED', name: 'Vai trò lưu trữ cũ', active: false },
+  ];
+  const stubAuthFunctions = [
+    { id: '10', code: 'auth.accounts.manage', name: 'Quản trị tài khoản đăng nhập', active: true },
+    { id: '11', code: 'ctsv.access', name: 'Truy cập cổng CTSV', active: true },
+    { id: '12', code: 'auth.rbac.read', name: 'Tra cứu danh mục quyền Auth', active: true },
+  ];
+  const stubRoleFunctions = [
+    { roleId: '1', functionId: '11' },
+    { roleId: '2', functionId: '10' },
+    { roleId: '2', functionId: '12' },
+  ];
+  const stubSourceProfiles = {
+    student: [
+      { sourceSystem: 'DAOTAO', profileType: 'student', sourceId: 'SV-101', name: 'Lê Minh Khôi', code: '102230101' },
+      { sourceSystem: 'DAOTAO', profileType: 'student', sourceId: 'SV-102', name: 'Trần Bảo Ngọc', code: '102230102' },
+    ],
+    staff: [
+      { sourceSystem: 'HRM', profileType: 'staff', sourceId: 'CB-201', name: 'Nguyễn Thị Chuyên Viên', code: 'CB201' },
+      { sourceSystem: 'HRM', profileType: 'staff', sourceId: 'CB-202', name: 'Phạm Hoàng Nam', code: 'CB202' },
+    ],
+  };
+
+  let authEtagSeq = 1;
+  const authAccounts = new Map();
+  const ensureAuthAccount = (accId, fallback) => {
+    if (!authAccounts.has(accId)) {
+      authAccounts.set(accId, {
+        accountId: accId,
+        username: fallback?.username ?? 'dev.admin',
+        active: fallback?.active ?? true,
+        profileLinks: fallback?.verifiedProfileLinks ? [...fallback.verifiedProfileLinks] : [],
+        roleIds: fallback?.ctsvAccess === false ? [] : ['1'],
+        etag: `"auth-acc-${accId.slice(-4)}-v${authEtagSeq++}"`,
+      });
+    }
+    return authAccounts.get(accId);
+  };
+  ensureAuthAccount(authProfile.accountId, {
+    username: authProfile.username,
+    active: true,
+    ctsvAccess: true,
+  });
+  authAccounts.get(authProfile.accountId).roleIds = ['1', '2'];
+  for (const u of fixtures.unactivatedAccounts) {
+    ensureAuthAccount(u.accountId, u);
+  }
+
+  const buildAccountAdminJson = (rec) => {
+    // Mirrors AuthAdministration.java:274 -> locked accounts return active effective roles = []
+    const activeRoles = rec.active
+      ? rec.roleIds
+          .map((rid) => stubAuthRoles.find((r) => r.id === rid))
+          .filter((r) => r && r.active)
+      : [];
+    const fnIds = new Set(
+      stubRoleFunctions
+        .filter((rf) => activeRoles.some((r) => r.id === rf.roleId))
+        .map((rf) => rf.functionId),
+    );
+    const activeFunctions = stubAuthFunctions.filter((f) => fnIds.has(f.id) && f.active);
+    return {
+      accountId: rec.accountId,
+      username: rec.username,
+      active: rec.active,
+      roles: activeRoles,
+      functions: activeFunctions,
+      profileLinks: rec.profileLinks,
+    };
+  };
+
   await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -666,7 +740,21 @@ export async function registerAdminStubRoutes({
       });
     }
 
-    // AuthAdminPage endpoints for L1A creation handoff test
+    // Verified source profile picker endpoint (used by AccountProfileFields)
+    if (pathname === '/api/ctsv/nen-tang/ho-so-nguon' && method === 'GET') {
+      const profileType = url.searchParams.get('profileType') ?? 'student';
+      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      const rows = (stubSourceProfiles[profileType] ?? []).filter(
+        (item) =>
+          !q ||
+          item.name.toLowerCase().includes(q) ||
+          item.code.toLowerCase().includes(q) ||
+          item.sourceId.toLowerCase().includes(q),
+      );
+      return route.fulfill({ json: { items: rows, totalElements: rows.length } });
+    }
+
+    // AuthAdminPage endpoints for L0 account management & L1A creation handoff test
     if (pathname === '/api/xac-thuc/tai-khoan' && method === 'POST') {
       const createdAccountId = '22222222-2222-4222-8222-222222222299';
       // Push at index 13 (beyond page 0 size=10 -> exercises uniform resume scan over index 10..19!)
@@ -677,34 +765,106 @@ export async function registerAdminStubRoutes({
         ctsvAccess: true,
         verifiedProfileLinks: [{ sourceSystem: 'HRM', profileType: 'staff', sourceId: 'CB-NEW-1' }],
       });
+      const rec = {
+        accountId: createdAccountId,
+        username: bodyJson.username,
+        active: true,
+        profileLinks: bodyJson.profileLinks ?? [],
+        roleIds: ['1'],
+        etag: `"auth-acc-new-v${authEtagSeq++}"`,
+      };
+      authAccounts.set(createdAccountId, rec);
       return route.fulfill({
         status: 201,
-        headers: { ETag: '"auth-acc-new-1"' },
-        json: {
-          accountId: createdAccountId,
-          username: bodyJson.username,
-          active: true,
-          profileLinks: [],
-          roles: ['CTSV_USER'],
-        },
+        headers: { ETag: rec.etag },
+        json: buildAccountAdminJson(rec),
       });
     }
-    if (pathname.startsWith('/api/xac-thuc/tai-khoan/') && method === 'GET') {
-      const accId = pathname.split('/').pop();
-      const found = fixtures.unactivatedAccounts.find((a) => a.accountId === accId);
+
+    const authAccSubMatch = pathname.match(
+      /^\/api\/xac-thuc\/tai-khoan\/([^/]+)(?:\/(trang-thai|mat-khau|vai-tro\/([^/]+)))?$/,
+    );
+    if (authAccSubMatch) {
+      const accId = authAccSubMatch[1];
+      const subAction = authAccSubMatch[2] ?? '';
+      const roleIdParam = authAccSubMatch[3] ?? '';
+      const unact = fixtures.unactivatedAccounts.find((a) => a.accountId === accId);
+      const rec = ensureAuthAccount(accId, unact);
+
+      if (method === 'GET' && !subAction) {
+        return route.fulfill({
+          headers: { ETag: rec.etag },
+          json: buildAccountAdminJson(rec),
+        });
+      }
+
+      if (['PATCH', 'PUT', 'DELETE'].includes(method)) {
+        const ifMatch = headers['if-match'] ?? '';
+        if (ifMatch !== rec.etag) {
+          return route.fulfill({
+            status: 412,
+            json: { code: 'VERSION_CONFLICT', detail: 'Tài khoản đã được cập nhật ở phiên khác.' },
+          });
+        }
+        rec.etag = `"auth-acc-${accId.slice(-4)}-v${authEtagSeq++}"`;
+
+        if (method === 'PATCH' && !subAction) {
+          rec.profileLinks = Array.isArray(bodyJson?.profileLinks) ? bodyJson.profileLinks : [];
+          return route.fulfill({ headers: { ETag: rec.etag }, json: buildAccountAdminJson(rec) });
+        }
+        if (method === 'PUT' && subAction === 'trang-thai') {
+          rec.active = bodyJson?.active === true;
+          if (unact) {
+            unact.active = rec.active;
+          }
+          return route.fulfill({ headers: { ETag: rec.etag }, json: buildAccountAdminJson(rec) });
+        }
+        if (method === 'PUT' && subAction === 'mat-khau') {
+          return route.fulfill({ status: 204, headers: { ETag: rec.etag }, body: '' });
+        }
+        if (subAction.startsWith('vai-tro/') && roleIdParam) {
+          if (method === 'PUT') {
+            if (!rec.roleIds.includes(roleIdParam)) {
+              rec.roleIds.push(roleIdParam);
+            }
+          } else if (method === 'DELETE') {
+            rec.roleIds = rec.roleIds.filter((id) => id !== roleIdParam);
+          }
+          return route.fulfill({ headers: { ETag: rec.etag }, json: buildAccountAdminJson(rec) });
+        }
+      }
+    }
+
+    if (pathname === '/api/xac-thuc/tai-khoan' && method === 'GET') {
+      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      const allAccounts = Array.from(authAccounts.values())
+        .map((a) => ({ accountId: a.accountId, username: a.username, active: a.active }))
+        .filter((a) => !q || a.username.toLowerCase().includes(q));
+      const p = Number(url.searchParams.get('page') ?? 0);
+      const s = Number(url.searchParams.get('size') ?? 20);
       return route.fulfill({
-        headers: { ETag: '"auth-acc-new-1"' },
         json: {
-          accountId: accId,
-          username: found?.username ?? 'new.staff',
-          active: true,
-          profileLinks: [],
-          roles: ['CTSV_USER'],
+          items: allAccounts.slice(p * s, p * s + s),
+          page: p,
+          size: s,
+          totalElements: allAccounts.length,
         },
       });
     }
-    if (pathname === '/api/xac-thuc/tai-khoan' || pathname.startsWith('/api/xac-thuc/phan-quyen')) {
-      return route.fulfill({ json: { items: [], roles: [], page: 0, size: 20, totalElements: 0 } });
+    if (pathname.startsWith('/api/xac-thuc/phan-quyen')) {
+      const targetAccountId = url.searchParams.get('accountId');
+      const targetRec = targetAccountId ? authAccounts.get(targetAccountId) : null;
+      const accountRoles = targetRec
+        ? targetRec.roleIds.map((roleId) => ({ accountId: targetRec.accountId, roleId }))
+        : [];
+      return route.fulfill({
+        json: {
+          roles: stubAuthRoles,
+          functions: stubAuthFunctions,
+          roleFunctions: stubRoleFunctions,
+          accountRoles,
+        },
+      });
     }
 
     // AUTHZ-05 Admin APIs

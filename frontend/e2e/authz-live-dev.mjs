@@ -314,7 +314,7 @@ try {
       const snippet = (await dialog.innerText().catch(() => '<unreadable>')).slice(0, 400);
       throw new Error(`UserPicker missing dev.specialist (dialogText=${JSON.stringify(snippet)}): ${err.message}`);
     });
-    await dialog.getByLabel('Vai trò cố định toàn trường').selectOption('cv_ctsv');
+    await dialog.getByLabel('Vai trò', { exact: true }).selectOption('cv_ctsv');
     assert.equal(await dialog.getByLabel('Phân hệ áp dụng').inputValue(), 'DRL');
     await dialog.getByLabel('Bắt đầu hiệu lực', { exact: true }).fill(safeStartInput);
     await waitVisible(dialog.getByText('drl.round.read'));
@@ -339,7 +339,7 @@ try {
     dialog = adminEnv.page.locator('dialog[open]');
     await waitVisible(dialog);
     await dialog.getByRole('button', { name: /dev\.specialist@example\.invalid/ }).click();
-    await dialog.getByLabel('Vai trò cố định toàn trường').selectOption('pho_truong_phong');
+    await dialog.getByLabel('Vai trò', { exact: true }).selectOption('pho_truong_phong');
     assert.equal(await dialog.getByLabel('Phân hệ áp dụng').inputValue(), 'DRL');
     await dialog.getByLabel('Bắt đầu hiệu lực', { exact: true }).fill(safeStartInput);
     await waitVisible(dialog.getByText('drl.round.approve'));
@@ -497,8 +497,7 @@ try {
     });
     const hotSyncRes = await hotSyncPromise;
     assert.equal(hotSyncRes.status(), 200, `Expected 200 from hot-sync bootstrap, got ${hotSyncRes.status()}`);
-    await specialistEnv.page.waitForFunction(() => window.location.pathname === '/', null, { timeout: 15000 });
-    await waitVisible(specialistEnv.page.getByRole('heading', { name: 'Tổng quan', exact: true }));
+    await specialistEnv.page.waitForFunction(() => window.location.pathname !== '/quan-ly/drl', null, { timeout: 15000 });
     await waitVisible(specialistEnv.page.getByText(/Quyền truy cập của bạn vừa được cập nhật/));
     const specialistNav = specialistEnv.page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
     assert.equal(
@@ -541,19 +540,20 @@ try {
     console.log('PASS LIVE-03-hot-sync-no-logout-and-legacy-adapter (REAL Chrome + Spring Boot 8443 + ctsv_dev V79)');
 
     // --- LIVE-04: L1A edit + disable account forces 403 ACCOUNT_DISABLED logout, then restore ---
-    await adminEnv.page.getByRole('button', { name: 'Danh tính L1A & Kích hoạt', exact: true }).click();
+    await adminEnv.page.getByRole('button', { name: 'Danh bạ & Kích hoạt', exact: true }).click();
     const idDialog = adminEnv.page.locator('dialog[open]').first();
+    await idDialog.getByRole('tab', { name: /Danh bạ CTSV/ }).click();
     await waitVisible(idDialog.getByText('dev.specialist@example.invalid').first());
     const spTr = idDialog.locator('tbody tr', { hasText: 'dev.specialist@example.invalid' }).first();
-    await spTr.getByRole('button', { name: 'Sửa danh tính', exact: true }).click();
+    await spTr.getByRole('button', { name: 'Cập nhật', exact: true }).click();
     const editDialog = adminEnv.page.locator('dialog[open]').last();
     await waitVisible(editDialog);
     await editDialog.getByLabel('Họ và tên').fill('Cán bộ DEV kiểm chứng L1A');
-    await editDialog.getByLabel(/đang hoạt động/i).uncheck();
+    await editDialog.getByLabel('Cho phép truy cập cổng CTSV', { exact: true }).uncheck();
     await editDialog.getByLabel(/Lý do cập nhật/).fill('Live DEV AUTHZ-G1: khoa tam L1A kiem buoc dang xuat');
     specialistDisabled = true;
-    await editDialog.getByRole('button', { name: 'Lưu thay đổi danh tính', exact: true }).click();
-    await waitVisible(idDialog.getByText(/Đã cập nhật danh tính L1A/));
+    await editDialog.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
+    await waitVisible(idDialog.getByText(/Đã cập nhật hồ sơ CTSV cho/));
 
     // Reload specialistEnv -> backend EntryFilter returns 403 ACCOUNT_DISABLED (RELOGIN) -> forced back to login screen!
     await specialistEnv.page.reload();

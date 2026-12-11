@@ -256,6 +256,7 @@ function AccountWorkspace({
     route.kind !== 'missing';
   const isEditorialRoute =
     route.kind === 'home' ||
+    route.kind === 'auth_admin' ||
     ((route.kind === 'platform_admin' || route.kind === 'area') &&
       !isAuthzPending &&
       authzState.status !== 'error');
@@ -299,7 +300,7 @@ function AccountWorkspace({
     }
     if (route.kind === 'auth_admin') {
       return (
-        <div data-workspace="auth">
+        <div className={styles.editorialRouteWrap}>
           <AuthAdminPage
             key={route.view}
             client={client}
