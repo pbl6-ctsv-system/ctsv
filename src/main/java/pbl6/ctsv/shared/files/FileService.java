@@ -85,20 +85,26 @@ final class FileService {
     @FunctionalInterface interface PdfResponse {
         void write(FileMetadata.Stored file, java.nio.file.Path verified) throws IOException;
     }
+    private record Authorized(FileMetadata.Stored file,String scope){}
 
     void download(AuthAccess.Principal principal, long id, PdfResponse response) throws IOException {
-        var file = transaction.execute(status -> {
+        var authorized = transaction.execute(status -> {
             var identity = access.identify(principal,true);
             var entry = metadata.get(id).orElseThrow(FileProblem::notFound);
             var links = metadata.links(id,identity.studentId());
-            if (!policies.orderedStream().anyMatch(policy -> policy.canRead(id,identity))) {
+            String scope=metadata.scope(id);
+            if(scope!=null&&scope.startsWith("module:")) {
+                var scoped=policies.orderedStream().filter(policy->scope.equals(policy.scope())).toList();
+                if(scoped.isEmpty()||!scoped.stream().allMatch(policy->policy.canRead(id,identity)))throw FileProblem.notFound();
+            } else if (!policies.orderedStream().filter(policy->policy.scope()==null).anyMatch(policy -> policy.canRead(id,identity))) {
                 // Keep the established evidence/template gate when no module grants this object.
                 access.authorize(principal,false,null);
                 if (!canRead(entry,links,identity)) throw FileProblem.notFound();
             }
             if (!"available".equals(entry.state()) || entry.deleted()) throw new FileProblem(409,"FILE_NOT_READY");
-            return entry;
+            return new Authorized(entry,scope);
         });
+        var file=authorized.file();
         var remote = storage();
         if (!remote.cloud().equals(file.cloud()) || !"raw".equals(file.resource()) ||
             !"authenticated".equals(file.delivery()) || file.asset()==null || file.bytes()<1 ||
@@ -110,6 +116,14 @@ final class FileService {
             if (Files.size(lease.path)!=file.bytes() || !PdfSpool.sha256(lease.path).equals(file.hash())) {
                 throw FileProblem.integrity();
             }
+            if(authorized.scope()!=null&&authorized.scope().startsWith("module:"))transaction.executeWithoutResult(status->{
+                var identity=access.identify(principal,true);
+                var current=metadata.get(id).orElseThrow(FileProblem::notFound);
+                if(!Objects.equals(authorized.scope(),metadata.scope(id)))throw FileProblem.notFound();
+                var scoped=policies.orderedStream().filter(p->authorized.scope().equals(p.scope())).toList();
+                if(scoped.isEmpty()||!scoped.stream().allMatch(p->p.canRead(id,identity)))throw FileProblem.notFound();
+                if(!current.equals(file))throw FileProblem.integrity();
+            });
             response.write(file,lease.path);
         }
     }
@@ -149,9 +163,9 @@ final class FileService {
         return remote;
     }
 
-    private record Input(String name, long bytes) {}
+    record Input(String name, long bytes) {}
 
-    private static Input receive(HttpServletRequest request, PdfSpool.Lease lease, int limit) throws IOException {
+    static Input receive(HttpServletRequest request, PdfSpool.Lease lease, int limit) throws IOException {
         var parser = new JakartaServletFileUpload<>();
         parser.setHeaderCharset(StandardCharsets.UTF_8);
         parser.setMaxSize(limit+PdfSpool.OVERHEAD);

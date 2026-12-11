@@ -1,5 +1,25 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T09.1a — bản xuất tham chiếu và Excel v1, 11/12/2026
+
+Backend có5operation confirm/list/exact/actor-request lookup/download tại `/api/ctsv/hoc-bong/kkht/dot-xet/{round}/lan-xet/{run}/ban-xuat`. Metadata Accept `application/vnd.ctsv.hocbong.groups-1+json`; tải XLSX dùng `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. V82 chỉ thêm `hb_ban_xuat`8cột refs/metadata, không copy student rows/counts/totals/money hoặc lưu workbook. UI sẽ nối T06.3; không đổi rerun/Council/PDF.
+
+37unit/MockMvc liên quan,5SQLrollback,3HTTP/SQLpipeline và9chặng DEV thật đã đạt đúng phạm vi; storage tắt vẫn xuất/tải XLSX. Test/DEV/pipeline V82,82source/JARmigration khớp. Bảo toàn dữ liệu cũ qua fingerprint và backup/VERIFYONLY, không reset/drop/clean/CSV update. FormalG8/full fresh install chưa kiểm; T07.1 Cloudinary REAL vẫn chưa cấu hình. Xem T09_1A_HANDOVER local cho lệnh/report/giới hạn.
+
+`Check-BanXuatDatabase.ps1 -Target Test|Pipeline|Dev -Mode Guard -Backup` chỉ guard/backup; Capture trước và Verify sau kiểm, không migrate hoặc provision DB. `BanXuat.Fixture.ps1` mặc định PLAN, `-Apply` chỉ INSERT sample **SYN9810** riêng,3SV/2eligible/2CTĐT cùng nhóm và số dư giả lập rõ. Chạy lại không nhân đôi hoặc ghi đè; seed ngoài start. `BanXuat.Smoke.ps1` dùng launcher và2tài khoản cấu hình local, tạo/tra đúng round/run/selection/export receipt rồi tải Excel trong RAM; không ghi token/workbook hoặc sửa nguồn. Fixture SYN9710 cũ hiện lệch receipt với DB, được giữ nguyên.
+
+## Quyết định owner 11/12/2026 — Bản xuất tham chiếu phiên bất biến
+
+Thiết kế T09.1a: hb_ban_xuat chỉ giữ refs exact published result/selection ID, phiên mẫu và metadata xác nhận/idempotency; T09.1b trỏ exact confirmed Council revision. Danh sách/thứ tự/nhãn/điểm/tiền/quỹ/counts/totals đọc qua các phiên bất biến đã có, không copy JSON/rows/hash toàn payload hoặc mẫu vào từng bản xuất. Giữ nguồn/renderer cũ, không cascade/latest/current fallback. Tạo XLSX khi tải đúng exportId; không workbook/Cloudinary/BLOB, retry không tạo phiên mới. PDF/ký vẫn dùng storage/bytes/hash; gate REAL chưa kiểm không được miễn. Chỉ thiết kế, chưa exporter/schema/migration. Xem plan T09_1A_DATA_EXPORT_PLAN trong tài liệu local.
+
+## T07.1 — boundary PDF Học bổng, 10/12/2026
+
+Backend cung cấp POST `/api/ctsv/hoc-bong/tep` (multipart một part `file`, Idempotency-Key UUIDv4), GET `/tep/lenh-tai/{requestId}`, GET `/tep/{id}` và GET `/tep/{id}/noi-dung` dưới cùng base. Chỉ chuyên viên HB hiện hành; không dùng quyền MGHP/Auth Admin để thay quyền HB. PDF tối đa10MB, SHA-256 và metadata whitelist, không trả URL provider. Chưa có UI upload hoặc endpoint bind giả; các consumer PDF T08.1/T09.3 dùng primitive/resolver với FK thật; bản dữ liệu Excel không dùng file binding. [Boundary chung](../../../docs/shared/files-module-boundary.md).
+
+Cấu hình lưu tệp DEV qua `./dev.ps1 storage`, nhập khóa trong terminal riêng ngoài Git rồi start lại launcher; xem [runbook](../../../docs/shared/team-handover-p00-p04/03-daily-operations.md#bật-upload-pdf-mghp-trên-dev). Khi `ctsv.files.cloudinary.enabled=false`, upload PDF hợp lệ trả503 STORAGE_UNAVAILABLE, không tự lưu tạm vào SQL hoặc tạo file ready giả. Metadata/lookup có thể đọc SQL mà không cần provider; lần tải chưa rõ phải tra operation, không phát key mới hoặc upload lại mù quáng. Task không thêm migration; main tại lúc bắt đầu có V81.
+
+Kiểm tập trung (repo root, DB đã được owner cấp phép/guard/backup): `-Dtest=TepHocBongTest,FileScopePolicyTest,PdfValidationTest,ManagedPdfInputTest` cho unit/MockMvc; `-Dit.test=TepHocBongBindingSqlIT,TepHocBongCommitSqlIT,TepHocBongHttpSqlIT` cho SQL/HTTP. Hai cờ DB `hocbong.test.enabled=true` và `hocbong.pipeline.test.enabled=true`; helper yêu cầu P00_SQL_PORT và DLL SQL auth theo cấu hình local. Binding dùng fixture rollback ở ctsv_hocbong_test; các pha commit/race/HTTP dùng ctsv_hocbong_pipeline_test đã tồn tại, giữ lịch sử SYN-HB-T071, không reset/drop/clean hoặc xóa history. HTTP harness dùng Auth/grant/storage STUB, không thay chứng minh upload Cloudinary thật trên DEV. Trạng thái kiểm cuối và phần chưa kiểm ghi ở bàn giao local T07.1.
+
 ## Tìm tên trong kết quả và khoảng đệm đầu đợt — 10/12/2026
 
 Ô **Tìm theo tên sinh viên** tìm toàn bộ kết quả của đúng lần xét, hỗ trợ không dấu/hoa thường, tự về trang đầu sau300ms ngừng gõ. Kết hợp bộ lọc trạng thái/nhóm; xóa từ khóa để xem lại toàn bộ. Tổng hợp nhóm và thứ tự đã xét không đổi. Backend nhận queryq≤100 trên GET results, chỉ tìm tên snapshot; không gọi nguồn học vụ hoặc cập nhật kết quả. Không migration mới.

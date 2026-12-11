@@ -15,6 +15,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service @ConditionalOnProperty(name="ctsv.files.enabled",havingValue="true")
 public final class ManagedFiles {
  public record Info(long id,Long owner,String name,long size,String sha256,boolean ready){}
+ public record Scoped(Info file,String scope,boolean bound){}
+ public record Uploaded(Info file,boolean replay){}
+ public record Operation(UUID requestId,String state,Info file){}
  public record Pdf(long id,String name,String sha256,byte[] bytes){
   public Pdf{bytes=bytes.clone();}
   @Override public byte[] bytes(){return bytes.clone();}
@@ -25,6 +28,22 @@ public final class ManagedFiles {
   this.jdbc=jdbc;this.storage=storage;this.tx=new TransactionTemplate(manager);this.metadata=new FileMetadata(jdbc);this.ledger=new UploadLedger(jdbc);
  }
  public Info describe(long id){return info(metadata.get(id).orElseThrow(FileProblem::notFound));}
+ public Scoped describeScoped(long id){var file=describe(id);return new Scoped(file,metadata.scope(id),metadata.links(id,null).bound()||metadata.otherBindings(id));}
+ /** Called after the business root authorization/lock. Caller writes its actual FK in this same TX. */
+ public Scoped forBinding(String scope,long id){
+  if(!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("File binding requires the caller transaction");
+  var ids=jdbc.queryForList("SELECT id FROM dbo.tep_dinh_kem WITH(UPDLOCK,HOLDLOCK) WHERE id=?",Long.class,id);
+  if(ids.isEmpty())throw FileProblem.notFound();var file=describeScoped(id);if(!Objects.equals(scope,file.scope()))throw FileProblem.notFound();return file;
+ }
+ public Operation operation(String scope,UUID operation,long owner){
+  moduleScope(scope);var key=objectName(scope,operation);
+  var rows=jdbc.queryForList("SELECT tep_id,ma_cong_khai FROM dbo.luot_tai_tep WHERE id=? AND nguoi_dung_id=?",operation.toString(),owner);
+  if(rows.isEmpty())throw FileProblem.notFound();var row=rows.getFirst();String stored=(String)row.get("ma_cong_khai");
+  if(stored==null||!(stored.equals(key)||stored.endsWith("/"+key)))throw FileProblem.notFound();var id=(Number)row.get("tep_id");
+  if(id==null)return new Operation(operation,"pending",null);
+  var file=describeScoped(id.longValue());if(!scope.equals(file.scope())||!Objects.equals(file.file().owner(),owner))throw FileProblem.notFound();
+  return new Operation(operation,"ready",file.file());
+ }
  /** Recover a committed output without consulting the provider that originally signed it. */
  public Optional<Info> committed(UUID operation,long owner,String hash){
   var rows=jdbc.queryForList("SELECT tep_id FROM dbo.luot_tai_tep WHERE id=? AND nguoi_dung_id=? AND sha256=? AND trang_thai='committed' AND tep_id IS NOT NULL",Long.class,operation.toString(),owner,hash);
@@ -40,30 +59,46 @@ public final class ManagedFiles {
    return new Pdf(id,file.name(),file.hash(),Files.readAllBytes(lease.path));
   }catch(IOException e){throw FileProblem.unavailable();}
  }
+ public Uploaded upload(String scope,UUID operation,long owner,jakarta.servlet.http.HttpServletRequest request)throws IOException{
+  noNetworkTransaction();moduleScope(scope);Objects.requireNonNull(operation);
+  try{if(request.getContentType()==null||!org.springframework.http.MediaType.MULTIPART_FORM_DATA.includes(org.springframework.http.MediaType.parseMediaType(request.getContentType())))throw new FileProblem(415,"UNSUPPORTED_MEDIA_TYPE");}
+  catch(org.springframework.http.InvalidMediaTypeException e){throw new FileProblem(415,"UNSUPPORTED_MEDIA_TYPE");}
+  try(var lease=spool.open()){
+   var input=FileService.receive(request,lease,PdfSpool.UPLOAD_LIMIT);int pages=PdfValidation.pages(lease.path);
+   return persist(operation,owner,lease.path,input.bytes(),PdfSpool.sha256(lease.path),pages,input.name(),scope,remote());
+  }
+ }
  public Info store(UUID operation,long owner,byte[] bytes,String name){
   noNetworkTransaction();Objects.requireNonNull(operation);Objects.requireNonNull(bytes);String label=FileService.label(name);
   if(bytes.length==0||bytes.length>PdfSpool.UPLOAD_LIMIT)throw FileProblem.tooLarge();
   var r=remote();try(var lease=spool.open()){
    Files.write(lease.path,bytes);int pages=PdfValidation.pages(lease.path);String hash=PdfSpool.sha256(lease.path);
-   var a=new UploadLedger.Attempt(operation,owner,r.cloud(),r.publicId("ctsv-result-"+operation+".pdf"),"document",bytes.length,hash);
+   return persist(operation,owner,lease.path,bytes.length,hash,pages,label,null,r).file();
+  }catch(IOException e){throw FileProblem.unavailable();}
+ }
+ private Uploaded persist(UUID operation,long owner,java.nio.file.Path path,long size,String hash,int pages,String label,String scope,PrivateFileStorage r)throws IOException{
+   var a=new UploadLedger.Attempt(operation,owner,r.cloud(),objectKey(r,scope,operation),"document",size,hash);
    var existing=tx.execute(s->{
     lock(operation);var rows=jdbc.queryForList("SELECT nguoi_dung_id owner,ten_cloud cloud,ma_cong_khai objectKey,kich_thuoc size,sha256 hash,tep_id fileId FROM dbo.luot_tai_tep WITH(UPDLOCK,HOLDLOCK) WHERE id=?",operation.toString());
     if(rows.isEmpty()){ledger.start(a);return null;}
-    var row=rows.getFirst();if(((Number)row.get("owner")).longValue()!=owner||!a.cloud().equals(row.get("cloud"))||!a.key().equals(row.get("objectKey"))||((Number)row.get("size")).longValue()!=bytes.length||!hash.equals(row.get("hash")))throw new IllegalStateException("FILE_OPERATION_CONFLICT");
+    var row=rows.getFirst();if(((Number)row.get("owner")).longValue()!=owner||!a.cloud().equals(row.get("cloud"))||!a.key().equals(row.get("objectKey"))||((Number)row.get("size")).longValue()!=size||!hash.equals(row.get("hash"))){if(scope!=null)throw new FileProblem(409,"KEY_REUSED");throw new IllegalStateException("FILE_OPERATION_CONFLICT");}
     return row;
    });
-   if(existing!=null&&existing.get("fileId")!=null)return describe(((Number)existing.get("fileId")).longValue());
+   if(existing!=null&&existing.get("fileId")!=null)return new Uploaded(result(((Number)existing.get("fileId")).longValue(),scope,owner,hash),true);
    try{
     // Unknown uploads are only adopted by the deterministic, owner-bound key. Never POST again blindly.
-    var asset=existing==null?r.upload(a.key(),lease.path,a.bytes()):r.find(a.key()).orElseThrow(()->new IllegalStateException("FILE_UPLOAD_PENDING"));
-    r.download(asset.id(),lease.path,a.bytes());if(Files.size(lease.path)!=a.bytes()||!PdfSpool.sha256(lease.path).equals(hash))throw FileProblem.integrity();
+    var asset=existing==null?r.upload(a.key(),path,a.bytes()):r.find(a.key()).orElseThrow(()->scope==null?new IllegalStateException("FILE_UPLOAD_PENDING"):new FileProblem(409,"FILE_UPLOAD_PENDING"));
+    r.download(asset.id(),path,a.bytes());if(Files.size(path)!=a.bytes()||!PdfSpool.sha256(path).equals(hash))throw FileProblem.integrity();
     return tx.execute(s->{lock(operation);
-     var linked=jdbc.queryForObject("SELECT tep_id FROM dbo.luot_tai_tep WHERE id=?",Long.class,operation.toString());if(linked!=null)return describe(linked);
-     var view=metadata.save(a,asset,pages,label);ledger.complete(a,Long.parseLong(view.id()),asset);return describe(Long.parseLong(view.id()));
+     var linked=jdbc.queryForObject("SELECT tep_id FROM dbo.luot_tai_tep WHERE id=?",Long.class,operation.toString());if(linked!=null)return new Uploaded(result(linked,scope,owner,hash),true);
+     var view=metadata.save(a,asset,pages,label,scope);ledger.complete(a,Long.parseLong(view.id()),asset);return new Uploaded(describe(Long.parseLong(view.id())),false);
     });
    }catch(RuntimeException e){tx.executeWithoutResult(s->ledger.uncertain(a));throw e;}
-  }catch(IOException e){throw FileProblem.unavailable();}
  }
+ private Info result(long id,String scope,long owner,String hash){var file=describe(id);if(scope!=null&&(!scope.equals(metadata.scope(id))||!Objects.equals(file.owner(),owner)||!file.ready()||!hash.equals(file.sha256())))throw FileProblem.integrity();return file;}
+ private static void moduleScope(String scope){if(scope==null||!scope.matches("module:[a-z][a-z0-9_]{0,63}"))throw FileProblem.invalid();}
+ private static String objectName(String scope,UUID id){return (scope==null?"ctsv-result-":"ctsv-module-"+scope.substring(7)+"-")+id+".pdf";}
+ private static String objectKey(PrivateFileStorage remote,String scope,UUID id){return remote.publicId(objectName(scope,id));}
  private void lock(UUID id){
   // JDBC defers BEGIN until a table statement; start the owner-bound range lock before applock.
   jdbc.queryForObject("SELECT COUNT(*) FROM dbo.luot_tai_tep WITH(UPDLOCK,HOLDLOCK) WHERE id=?",Integer.class,id.toString());

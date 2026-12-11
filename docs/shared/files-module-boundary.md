@@ -1,0 +1,26 @@
+# Boundary tệp theo module
+
+T07.1, 10/12/2026. Tái dùng `pbl6.ctsv.shared.files.ManagedFiles`, kho authenticated/raw và các bảng `tep_dinh_kem`, `luot_tai_tep`, `lan_kiem_tra_tep`, audit chung. Không thêm bảng, Entity hoặc transaction manager riêng; không đổi SQL/checksum migration đã áp dụng. Các API tệp MGHP/SHCN và phương thức ManagedFiles trước đây được giữ tương thích.
+
+## Scope và quyền đọc
+
+Upload module đặt scope server-side `module:hoc_bong` trong cột `tep_dinh_kem.pham_vi_hien_thi` đã có. Các giá trị cũ, gồm NULL, giữ nguyên. Không nhận scope từ request hoặc dùng folder/public URL làm quyền truy cập.
+
+`FileReadPolicy.scope()` mặc định NULL cho policy cũ. Tệp có scope `module:*` chỉ được đọc khi có policy đăng ký đúng scope và tất cả policy đó đồng ý. Policy module khác, người tải lên hoặc quyền MGHP không được làm đường dự phòng khi bị từ chối/thiếu policy. Scope không thuộc `module:*` giữ cơ chế legacy; policy có scope không can thiệp tệp legacy. API chung `/api/ctsv/tep/{id}/noi-dung` cũng thực hiện quy tắc này và hậu kiểm quyền của tệp scoped trước khi stream.
+
+Học bổng dùng `TepHocBongReference` để consumer tài liệu/hồ sơ báo binding thật: Optional rỗng là chưa gắn; true/false đều là đã gắn, lần lượt có/không quyền đọc đối tượng. Khi có binding, không fallback uploader. Khi có reference Shared nhưng chưa có resolver hợp lệ, từ chối đọc. Resolver thực thi trong SQL transaction của caller, không gọi storage/mạng, không nhận quyết định quyền từ client. Các consumer PDF T08.1/T09.3/T11 đăng ký resolver khi bảng/link của mình thực sự được triển khai.
+
+## Upload, recovery và bytes
+
+- `ManagedFiles.upload(scope, operation, owner, request)` dùng parser streaming/spool/PDFBox có sẵn: một part file, tối đa10.000.000bytes và65.536bytes overhead; file PDF không mã hóa, cấu trúc hợp lệ. Namespace scope được ghi cùng commit metadata/check/audit/ledger.
+- Operation UUID/owner/hash/size/namespace phải khớp. Ledger được ghi trước mạng, key provider xác định từ operation; mất phản hồi chỉ tra/adopt asset của key đó, không POST provider lần hai. `operation(scope, id, owner)` chỉ đọc SQL và vẫn hoạt động khi provider không cấu hình; pending không có nghĩa upload chắc chắn thất bại.
+- `ManagedFiles.read` kiểm byte length/SHA-256 trước trả; caller vẫn phải kiểm quyền đối tượng trước và sau mạng. Không giữ SQL transaction qua upload/download/find. API trả bytes qua backend, không trả URL Cloudinary/publicId hoặc credential.
+- Cloudinary hiện tạo yêu cầu tải nội bộ TTL180s; không thay retention của file hoặc tự thêm tác vụ xóa. Provider hết hạn/lỗi là503; bytes sai hash là502.
+
+## Gắn tệp vào đối tượng thật
+
+`TepHocBongAccess.requireBindable(actor, fileId, expectedHash)` là primitive trong process, không phải HTTP bind. Use case sở hữu toàn transaction: kiểm quyền/root state/ETag và khóa root → flush JPA nếu có pending writes → gọi primitive khóa hàng tệp → kiểm scope/owner/ready/hash/chưa có reference → ghi FK/link thật → commit cùng audit của use case. Primitive không tự ghi rằng đã bind hoặc tự commit.
+
+Projection `ManagedFiles.describeScoped(...).bound` gồm các reference business hiện hành: hồ sơ/template MGHP; phiên văn bản; ảnh/ủy quyền/kết quả ký; căn cứ quá trình học; input/output lần gọi ký và PDF công bố MGHP. Ledger tải và bản ghi kiểm tra file không phải business binding. Thêm FK nghiệp vụ dùng file phải cập nhật projection/resolver tương ứng. Không sửa policy bằng cách cho phép owner khi không xác minh được đối tượng.
+
+T07.1 không triển khai tài liệu/Hội đồng, UI upload, Word hoặc Range/206. Theo quyết định owner10–11/12/2026, Excel T09.1a/b chỉ lưu tham chiếu phiên kết quả/lựa chọn bất biến (bản cuối: phiên Hội đồng), phiên mẫu/metadata và sinh XLSX khi tải, không sao chép dữ liệu đã có; không gọi boundary/kho tệp, không cần Cloudinary hoặc resolver file. PDF/biên bản/tệp ký tiếp tục dùng boundary này. Khi thêm một định dạng tệp thực sự cần lưu trong task được giao, bổ sung validator/contract vào boundary hiện có thay vì tạo kho riêng. Xem hướng dẫn DEV tại [runbook](team-handover-p00-p04/03-daily-operations.md#bật-upload-pdf-mghp-trên-dev).
