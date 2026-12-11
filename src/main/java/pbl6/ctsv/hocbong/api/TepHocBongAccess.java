@@ -1,0 +1,10 @@
+package pbl6.ctsv.hocbong.api;
+
+import pbl6.ctsv.hocbong.access.HocBongAccess.Actor;
+
+/** Caller authorizes/locks its root and checks ETag first, flushes JPA when needed,
+ * then validates the file and writes its real FK in this same transaction. */
+public interface TepHocBongAccess {
+ record Tep(String id,String fileName,String contentType,String size,String sha256,String state){}
+ Tep requireBindable(Actor actor,long fileId,String expectedHash);
+}

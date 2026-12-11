@@ -52,6 +52,24 @@ final class FileMetadata {
             .stream().findFirst();
     }
 
+    String scope(long file) {
+        return jdbc.queryForObject("SELECT pham_vi_hien_thi FROM dbo.tep_dinh_kem WHERE id=?",String.class,file);
+    }
+    /** Additional immutable signing/publication references; not uploader/verification ledger rows. */
+    boolean otherBindings(long file) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.lan_goi_dich_vu_ky WHERE tep_dau_ra_id=?)
+                OR EXISTS(SELECT 1 FROM dbo.mghp_cong_bo WHERE tep_bb_da_ky_id=? OR tep_qd_da_ky_id=?)
+                THEN 1 ELSE 0 END AS bit)
+            """,Boolean.class,file,file,file));
+    }
+
+    View save(UploadLedger.Attempt a,PrivateFileStorage.Asset asset,int pages,String name,String scope) {
+        var view=save(a,asset,pages,name);
+        if(scope!=null)jdbc.update("UPDATE dbo.tep_dinh_kem SET pham_vi_hien_thi=? WHERE id=?",scope,Long.parseLong(view.id()));
+        return view;
+    }
+
     Links links(long file, Long student) {
         return jdbc.queryForObject("""
             DECLARE @file bigint=?, @student bigint=?;

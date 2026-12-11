@@ -1,0 +1,85 @@
+#requires -Version 7.0
+[CmdletBinding()]param()
+# Daily launcher/Auth/Foundation/SQL REAL. Owned SYN9810 only, no source/CSV changes or saved workbook/token.
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$taskRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
+. (Join-Path $taskRoot 'tools/dev/Dev.Common.ps1')
+$taskHome=Get-DevHome $taskRoot;$config=Read-DevConfig $taskHome
+$taskState=Get-Content (Join-Path $taskHome 'processes.json') -Raw|ConvertFrom-Json
+foreach($process in @($taskState.Backend,$taskState.Frontend)){if(-not(Test-DevProcessIdentity $process (Get-DevProcess $process.Pid))){throw 'Daily launcher identity mismatch'}}
+if((Get-Content (Join-Path $taskHome 'build-source.sha256') -Raw).Trim() -cne (Get-DevSourceHash $taskRoot)){throw 'DEV source/JAR mismatch'}
+& (Join-Path $PSScriptRoot 'BanXuat.Fixture.ps1') # plan/guard only, never Apply
+$fixture=Get-Content (Join-Path $taskHome 'hocbong-t091a-fixture.json') -Raw|ConvertFrom-Json
+if($fixture.Database -cne 'ctsv_dev' -or $fixture.Marker -cne 'SYN-HB-T091A-20261211'){throw 'Owned SYN marker mismatch'}
+$origin='https://127.0.0.1:'+$config.FrontendPort;$media='application/vnd.ctsv.hocbong.groups-1+json';$xlsx='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+$actors=@{};$stages=[Collections.Generic.List[string]]::new()
+function Assert-Export([bool]$Value,[string]$Message){if(-not $Value){throw $Message}}
+function Invoke-Export($Actor,[string]$Path,[string]$Method='GET',[hashtable]$Headers=@{},$Body=$null,[switch]$Binary){
+ foreach($key in @('If-Match','Idempotency-Key')){[void]$Actor.Session.Headers.Remove($key)}
+ $h=@{Authorization='Bearer '+$Actor.Token;Origin=$origin;'X-CSRF-Protection'='1';Accept=$media};foreach($k in $Headers.Keys){$h[$k]=$Headers[$k]}
+ $a=@{Uri=$origin+$Path;Method=$Method;WebSession=$Actor.Session;Headers=$h;SkipHttpErrorCheck=$true;TimeoutSec=30}
+ if($Method -ne 'GET'){$a.ContentType='application/json;charset=UTF-8';$a.Body=$Body|ConvertTo-Json -Depth 12 -Compress}
+ $r=Invoke-WebRequest @a
+ if($Binary -and [int]$r.StatusCode -eq 200){$bytes=$r.RawContentStream.ToArray();return @{Status=[int]$r.StatusCode;Bytes=$bytes;Headers=$r.Headers}}
+ return @{Status=[int]$r.StatusCode;Body=(ConvertFrom-DevResponse $r.Content);Headers=$r.Headers}
+}
+try{
+ foreach($role in @('specialist','student')){
+  $account=$config.Accounts.$role;$session=[Microsoft.PowerShell.Commands.WebRequestSession]::new();$password=Open-DevSecret $account.Password
+  try{$body=@{username=$account.Username;password=$password}|ConvertTo-Json -Compress;$r=Invoke-WebRequest -Uri ($origin+'/api/xac-thuc/dang-nhap') -Method Post -WebSession $session -Headers @{Origin=$origin;'X-CSRF-Protection'='1'} -ContentType application/json -Body $body -SkipHttpErrorCheck -TimeoutSec 30}finally{$password=$null;$body=$null}
+  Assert-Export ([int]$r.StatusCode -eq 200) ('Login failed '+$role);$actors[$role]=@{Session=$session;Token=(ConvertFrom-DevResponse $r.Content).accessToken};$r=$null
+ }
+ $cv=$actors.specialist;$stages.Add('two-real-roles')
+ $lookup=Invoke-Export $cv ('/api/ctsv/hoc-bong/kkht/lenh-tao-dot/'+$fixture.RoundRequestId) 'GET' @{Accept='application/json'}
+ if($lookup.Status -eq 404){
+  $catalog=Invoke-Export $cv ('/api/ctsv/hoc-bong/kkht/pham-vi-nguon?semesterId='+$fixture.SemesterId+'&cohortId='+$fixture.CohortId+'&facultyId='+$fixture.FacultyId+'&internalMajorId='+$fixture.InternalMajorId)
+  Assert-Export ($catalog.Status -eq 200 -and @($catalog.Body.items).Count -eq 1 -and $catalog.Body.items[0].selectable) 'Owned group not selectable'
+  $create=@{semesterId=$fixture.SemesterId;catalogRevision=$catalog.Body.catalogRevision;scope=@{mode='groups';groups=@(@{cohortId=$fixture.CohortId;internalMajorId=$fixture.InternalMajorId})};ruleVersionId=$fixture.RuleVersionId;applyGraduationEligibility=$false;programTypeFilter='KHONG_LOC'}
+  $round=Invoke-Export $cv '/api/ctsv/hoc-bong/kkht/dot-xet' 'POST' @{'Idempotency-Key'=$fixture.RoundRequestId} $create
+  Assert-Export ($round.Status -in @(200,201)) 'Owned round creation failed; lookup receipt before any retry';$roundId=[string]$round.Body.id
+ }else{Assert-Export ($lookup.Status -eq 200) 'Round receipt lookup failed';$roundId=[string]$lookup.Body.roundId}
+ $base='/api/ctsv/hoc-bong/kkht/dot-xet/'+$roundId;$view=Invoke-Export $cv $base
+ Assert-Export ($view.Status -eq 200 -and $view.Body.semester.id -ceq $fixture.SemesterId) 'Owned round scope mismatch'
+ $funds=Invoke-Export $cv ($base+'/quy');Assert-Export ($funds.Status -eq 200 -and @($funds.Body.groups).Count -eq 1) 'Fund read failed'
+ $fundPath=$base+'/quy/'+$fixture.CohortId+'/'+$fixture.InternalMajorId
+ if($null -eq $funds.Body.groups[0].fund.current){
+  $preview=Invoke-Export $cv ($fundPath+'/xem-truoc') 'POST' @{} @{roundEtag=[string]$funds.Body.roundEtag}
+  Assert-Export ($preview.Status -eq 200 -and $preview.Body.totalTuition -ceq $fixture.ExpectedTuition -and $preview.Body.budget -ceq $fixture.ExpectedBudget) 'SYN financial input differs'
+  $fund=Invoke-Export $cv $fundPath 'PUT' @{'If-Match'=[string]$preview.Body.fundEtag} @{roundEtag=[string]$funds.Body.roundEtag;previewRevision=[string]$preview.Body.previewRevision};Assert-Export ($fund.Status -eq 200) 'Fund confirm failed'
+ }else{Assert-Export ($funds.Body.groups[0].fund.current.budget -ceq $fixture.ExpectedBudget) 'Existing SYN fund changed; do not overwrite'}
+ $stages.Add('owned-round-and-fund')
+ $runKey='a091a001-1211-4000-8000-000000000001';$saved=Invoke-Export $cv ($base+'/yeu-cau-chay-xet/'+$runKey)
+ if($saved.Status -eq 404){
+  $context=Invoke-Export $cv ($base+'/ngu-canh-chay-xet');Assert-Export ($context.Status -eq 200 -and $context.Body.canStart) 'SYN run context not ready; never repair source silently'
+  $intentPath=Join-Path $taskHome 'hocbong-t091a-run-intent.json'
+  if(Test-Path $intentPath){$intent=Get-Content $intentPath -Raw|ConvertFrom-Json;Assert-Export ($intent.Task -ceq 'T09.1a' -and $intent.Database -ceq 'ctsv_dev' -and $intent.Body.requestId -ceq $runKey) 'Unexpected run intent'}
+  else{$intent=@{Task='T09.1a';Database='ctsv_dev';RoundEtag=[string]$context.Body.roundEtag;Body=@{requestId=$runKey;contextRevision=[string]$context.Body.contextRevision;fundRevision=[string]$context.Body.fundRevision}};$intent|ConvertTo-Json -Depth 6|Set-Content $intentPath}
+  try{$saved=Invoke-Export $cv ($base+'/lan-xet') 'POST' @{'If-Match'=[string]$intent.RoundEtag} $intent.Body;Assert-Export ($saved.Status -in @(200,202)) 'SYN run not accepted'}catch{$saved=Invoke-Export $cv ($base+'/yeu-cau-chay-xet/'+$runKey);if($saved.Status -ne 200){throw}}
+ }else{Assert-Export ($saved.Status -eq 200) 'Run receipt lookup failed'}
+ $runPath=$base+'/lan-xet/'+$saved.Body.id;$deadline=[DateTimeOffset]::UtcNow.AddSeconds(45)
+ do{$run=Invoke-Export $cv $runPath;Assert-Export ($run.Status -eq 200) 'Run read failed';if($run.Body.status -in @('failed','stale')){throw ('SYN run terminal '+$run.Body.status)};if($run.Body.status -eq 'succeeded'){break};Start-Sleep -Milliseconds 200}while([DateTimeOffset]::UtcNow -lt $deadline)
+ Assert-Export ($run.Body.status -ceq 'succeeded' -and $run.Body.resultAvailable) 'SYN publication unavailable';$stages.Add('owned-full-publication')
+ $rows=Invoke-Export $cv ($runPath+'/ket-qua?size=200');Assert-Export ($rows.Status -eq 200 -and $rows.Body.totalElements -eq 3 -and @($rows.Body.items|Where-Object{$_.studentNumber -notlike 'SYN-HB-T091A-20261211-*'}).Count -eq 0) 'Unexpected source membership; do not alter source'
+ $selectionKey='a091a002-1211-4000-8000-000000000001';$selection=Invoke-Export $cv ($runPath+'/lua-chon-xuat') 'POST' @{'If-Match'=('"'+$rows.Body.resultHash+'"')} @{requestId=$selectionKey;resultHash=[string]$rows.Body.resultHash;selection=@{mode='all'}}
+ Assert-Export ($selection.Status -in @(200,201) -and $selection.Body.selectedCount -eq $fixture.ExpectedSelectedCount) 'Selection failed';$stages.Add('immutable-selection')
+ $exportKey='a091a003-1211-4000-8000-000000000001';$exportBase=$runPath+'/ban-xuat';$command=@{requestId=$exportKey;selectionId=[string]$selection.Body.id;templateVersion='KKHT-PRE-COUNCIL-1'}
+ $prior=Invoke-Export $cv ($exportBase+'/lenh/'+$exportKey)
+ if($prior.Status -eq 404){try{$export=Invoke-Export $cv $exportBase 'POST' @{'If-Match'=('"'+$rows.Body.resultHash+'"')} $command;Assert-Export ($export.Status -in @(200,201)) 'Confirm failed'}catch{$export=Invoke-Export $cv ($exportBase+'/lenh/'+$exportKey);if($export.Status -ne 200){throw}}}else{Assert-Export ($prior.Status -eq 200) 'Export lookup failed';$export=$prior}
+ Assert-Export ([string]$export.Body.selectionId -ceq [string]$selection.Body.id -and @($export.Body.PSObject.Properties).Count -eq 6) 'Reference whitelist mismatch';$stages.Add('confirm-reference-only')
+ $replay=Invoke-Export $cv $exportBase 'POST' @{'If-Match'='"stale-but-well-formed"'} $command
+ Assert-Export ($replay.Status -eq 200 -and [string]$replay.Body.id -ceq [string]$export.Body.id) 'Replay duplicated export';$stages.Add('replay-before-current-etag')
+ $exact=Invoke-Export $cv ($exportBase+'/'+$export.Body.id);$lookup=Invoke-Export $cv ($exportBase+'/lenh/'+$exportKey);$history=Invoke-Export $cv ($exportBase+'?size=200')
+ Assert-Export ($exact.Status -eq 200 -and $lookup.Status -eq 200 -and $history.Status -eq 200 -and @($history.Body.items|Where-Object{$_.id -ceq $export.Body.id}).Count -eq 1) 'History/lookup mismatch';$stages.Add('exact-history-and-request-lookup')
+ $download=Invoke-Export $cv ($exportBase+'/'+$export.Body.id+'/noi-dung') 'GET' @{Accept=$xlsx} $null -Binary
+ Assert-Export ($download.Status -eq 200 -and ($download.Headers.'Cache-Control' -join ',') -ceq 'no-store') 'Download failed'
+ $memory=[IO.MemoryStream]::new([byte[]]$download.Bytes,$false);$zip=[IO.Compression.ZipArchive]::new($memory,[IO.Compression.ZipArchiveMode]::Read,$false)
+ try{$entry=$zip.GetEntry('xl/worksheets/sheet1.xml');Assert-Export ($null -ne $entry -and $null -ne $zip.GetEntry('xl/worksheets/sheet2.xml')) 'Two sheets required';$reader=[IO.StreamReader]::new($entry.Open());try{[xml]$sheet=$reader.ReadToEnd()}finally{$reader.Dispose()};Assert-Export ($sheet.SelectNodes('//*[local-name()="row"]').Count -eq [int]$selection.Body.selectedCount+1) 'Export membership count differs'}finally{$zip.Dispose();$memory.Dispose()}
+ $stages.Add('xlsx-recreated-in-memory-storage-off')
+ $again=Invoke-Export $cv ($exportBase+'/'+$export.Body.id+'/noi-dung') 'GET' @{Accept=$xlsx} $null -Binary;Assert-Export ($again.Status -eq 200) 'Repeat download failed'
+ $denied=Invoke-Export $actors.student ($exportBase+'/'+$export.Body.id+'/noi-dung') 'GET' @{Accept=$xlsx};Assert-Export ($denied.Status -eq 403) 'Student must not download';$stages.Add('repeat-download-and-direct-student-denial')
+ @{Task='T09.1a';Database='ctsv_dev';Origin=$origin;Mode='Auth/Foundation/SQL/HTTP REAL; storage OFF; no UI';Marker=$fixture.Marker;RunId=$saved.Body.id;SelectionId=$selection.Body.id;ExportId=$export.Body.id;SelectedCount=$selection.Body.selectedCount;Stages=@($stages)}|ConvertTo-Json -Depth 6|Set-Content (Join-Path $taskHome 'hocbong-t091a-smoke.json')
+ "T09.1a DEV HTTP stages PASS: $($stages.Count); selected=$($selection.Body.selectedCount); Excel only in memory"
+}finally{
+ foreach($actor in $actors.Values){if($actor.Token){try{[void](Invoke-Export $actor '/api/xac-thuc/dang-xuat' 'POST' @{} @{})}catch{};$actor.Token=$null}};$actors.Clear()
+}

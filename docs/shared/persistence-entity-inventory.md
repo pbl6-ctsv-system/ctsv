@@ -1,5 +1,11 @@
 # Entity – bảng – FK – module
 
+## Học bổng T09.1a — export references, V82
+
+`hocbong/kkht/banxuat/entity/BanXuat` → `dbo.hb_ban_xuat`, `@Immutable`, không cascade;8cột refs/metadata: id, lan_xet_id, lua_chon_xuat_id, phien_mau, nguoi_tao_id, request_id, request_hash, tao_luc. FK tới run/selection/Foundation người tạo đều NO ACTION; trigger append-only/exact fresh refs, unique actor/request. Không JSON/rows/counts/money copy, file FK hoặc BLOB. DTO whitelist, JPA Repository; caller HocBongAccess sở hữu confirm refs+receipt+audit một transaction theo rule fence→round fence→receipt→current proof. Historical reads không đòi current proof.
+
+XLSX dựng từ đúng selection/results/manifest và renderer v1, đọc≤200rows/batch, render/stream ngoài DBTX, không Shared Files/Cloudinary. Mẫu11cột kết quả + Quỹ nhóm do owner chốt11/12. Migration không thay schema nguồn hoặc Entity của module khác; không sửa V1–81. Test/pipeline/DEV đã nângV82 bảo toàn, Hibernate/Flyway validate và source/JAR bytes khớp. UI/Council/final/PDF thuộc task sau; chi tiết lệnh/giới hạn ở tài liệu local T09_1A_HANDOVER.
+
 ## Học bổng T06.2/T05.1.4 — publish và lựa chọn xuất, V74–V76
 
 `LanXet` → `dbo.kkht_lan_xet` bổ sung `ket_qua_cong_bo_json`: manifest bất biến gồm thứ tự result IDs, nhóm/quỹ đã dùng, counts/totals và data hash. Chỉ run `KKHT-GROUPS-FULL-1` hoàn tất đủ pipeline mới có manifest/published generation/result hash. Kết quả/điều kiện V72–V73 vẫn append-only; không UPDATE các dòng tự động để xếp hạng hoặc chọn xuất. Reader chỉ đọc đúng generation đã publish. Các ghi chú “chưa production pipeline” ở các mốc V72/V73 bên dưới là lịch sử trước V74.
