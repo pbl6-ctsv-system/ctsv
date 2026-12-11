@@ -42,9 +42,7 @@ public final class FoundationRepository implements AcademicSemesterSource {
         boolean student = "student".equals(type);
         String table = student ? "sinh_vien" : "can_bo";
         String code = student ? "mssv" : "ma_cb";
-        String extExpr = student
-                ? "s.ma_dinh_danh_ben_ngoai"
-                : "COALESCE(NULLIF(s.ma_dinh_danh_ben_ngoai, N''), s.can_bo_ben_ngoai_id)";
+        String extExpr = "s.ma_dinh_danh_ben_ngoai";
         String placeholders = String.join(",", Collections.nCopies(sources.size(), "?"));
         String where = " FROM dbo." + table + " s JOIN dbo.he_thong_ngoai h ON h.id=s.he_thong_nguon_id"
                 + " WHERE h.ma IN (" + placeholders + ") AND " + extExpr + " IS NOT NULL AND " + extExpr + "<>N''"

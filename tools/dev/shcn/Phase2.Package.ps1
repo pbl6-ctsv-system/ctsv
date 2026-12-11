@@ -39,9 +39,9 @@ WHERE sv.mssv=@p0 AND sv.he_thong_nguon_id=@p1 AND sv.dang_hien_dien_nguon=1
   $profiles[$key]=@{Id=[long]$rows[0].id;Code=[string]$rows[0].mssv;Source=[long]$base.Source;SourceId=[string]$rows[0].source_id;ScopeId=$null;Table='sinh_vien'}
  }
  if($profiles.Student.Id -eq $profiles.ClassPresident.Id){throw 'Student and class president fixtures must be different people.'}
- $staff=@(Rows $c 'SELECT id,ma_cb,can_bo_ben_ngoai_id source_id FROM dbo.can_bo WHERE id=@p0 AND ma_cb=@p1 AND he_thong_nguon_id=@p2' @($base.StaffOther,$taskPackage.Manifest.fixtureCodes.StaffOther,$base.Source))
+ $staff=@(Rows $c 'SELECT id,ma_cb,ma_dinh_danh_ben_ngoai source_id FROM dbo.can_bo WHERE id=@p0 AND ma_cb=@p1 AND he_thong_nguon_id=@p2' @($base.StaffOther,$taskPackage.Manifest.fixtureCodes.StaffOther,$base.Source))
  if($staff.Count -ne 1 -or [string]::IsNullOrWhiteSpace($staff[0].source_id)){throw 'Owned secretary staff source profile required.'}
- if([int](Scalar $c 'SELECT COUNT(*) FROM dbo.don_vi WHERE id=@p0 AND he_thong_nguon_id=@p1 AND dang_hoat_dong=1' @($base.FacultyB,$base.Source)) -ne 1){throw 'Owned active faculty scope required.'}
+ if([int](Scalar $c 'SELECT COUNT(*) FROM dbo.don_vi WHERE id=@p0 AND he_thong_nguon_id=@p1 AND dang_hien_dien_nguon=1' @($base.FacultyB,$base.Source)) -ne 1){throw 'Owned active faculty scope required.'}
  $profiles.Secretary=@{Id=[long]$staff[0].id;Code=[string]$staff[0].ma_cb;Source=[long]$base.Source;SourceId=[string]$staff[0].source_id;ScopeId=[long]$base.FacultyB;Table='can_bo'}
  return $profiles
 }

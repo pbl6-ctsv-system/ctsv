@@ -430,8 +430,7 @@ public final class AuthzIdentityAdminService {
     private void lockAndVerifyUnboundStaff(long staffId, List<VerifiedProfileLink> verifiedLinks) {
         var rows = jdbc.query(
                 """
-                SELECT c.id, c.nguoi_dung_id, h.ma AS source_system,
-                       COALESCE(NULLIF(c.ma_dinh_danh_ben_ngoai, N''), c.can_bo_ben_ngoai_id) AS source_id
+                SELECT c.id, c.nguoi_dung_id, h.ma AS source_system, c.ma_dinh_danh_ben_ngoai AS source_id
                 FROM dbo.can_bo c WITH (UPDLOCK, HOLDLOCK)
                 LEFT JOIN dbo.he_thong_ngoai h ON h.id = c.he_thong_nguon_id
                 WHERE c.id = ?

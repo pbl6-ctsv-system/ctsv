@@ -205,7 +205,7 @@ public final class SyncDev {
         out.put("trackedTables",s.queryForObject("SELECT COUNT(*) FROM sys.change_tracking_tables",Integer.class));
         out.put("migrations",s.queryForList("SELECT version,checksum,success FROM dbo.flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank"));
         var checkpoints=new LinkedHashMap<String,String>();for(var r:List.of("units","ethnicities"))checkpoints.put(r,checkpoint(ctsv,id,r));out.put("checkpoints",checkpoints);
-        out.put("units",c.queryForList("SELECT id,ma,ten,ma_dinh_danh_ben_ngoai sourceId,dang_hoat_dong_nguon present FROM dbo.don_vi WHERE he_thong_nguon_id=? ORDER BY id",id));
+        out.put("units",c.queryForList("SELECT id,ma,ten,ma_dinh_danh_ben_ngoai sourceId,dang_hien_dien_nguon present FROM dbo.don_vi WHERE he_thong_nguon_id=? ORDER BY id",id));
         out.put("ethnicities",c.queryForList("SELECT id,ma,ten,ma_dinh_danh_ben_ngoai sourceId,dang_hien_dien_nguon present FROM dbo.dan_toc WHERE he_thong_nguon_id=? ORDER BY id",id));
         out.put("runs",c.queryForList("SELECT TOP(8) che_do_dong_bo mode,trang_thai status,con_tro_truoc beforeCheckpoint,con_tro_sau afterCheckpoint FROM dbo.dot_dong_bo WHERE he_thong_nguon_id=? ORDER BY id DESC",id));
         out.put("ctRuns",c.queryForList("SELECT TOP(8) che_do mode,trang_thai status,tu_version lowerVersion,den_version upperVersion FROM dbo.dong_bo_luot WHERE he_thong_nguon_id=? AND tai_nguyen=N'ethnicities' ORDER BY thoi_diem_tao DESC",id));

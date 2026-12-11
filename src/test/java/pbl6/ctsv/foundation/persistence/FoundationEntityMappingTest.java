@@ -45,6 +45,16 @@ class FoundationEntityMappingTest {
             assertThat(entity.getAnnotation(Table.class).name()).isEqualTo(table);
             assertThat(entity.getDeclaredField("id").getType()).isEqualTo(Long.class);
             assertThat(entity.getDeclaredField("id").getAnnotation(GeneratedValue.class).strategy()).isEqualTo(GenerationType.IDENTITY);
+            assertThat(entity.getDeclaredField("maDinhDanhBenNgoai").getAnnotation(Column.class).name())
+                    .as(table + ".ma_dinh_danh_ben_ngoai")
+                    .isEqualTo("ma_dinh_danh_ben_ngoai");
+            var presenceColumn = entity.getDeclaredField("dangHienDienNguon").getAnnotation(Column.class);
+            assertThat(presenceColumn.name())
+                    .as(table + ".dang_hien_dien_nguon")
+                    .isEqualTo("dang_hien_dien_nguon");
+            assertThat(presenceColumn.nullable())
+                    .as(table + ".dang_hien_dien_nguon nullable=false")
+                    .isFalse();
             for (var field : entity.getDeclaredFields()) {
                 var relation = field.getAnnotation(ManyToOne.class);
                 if (relation != null) {
@@ -66,16 +76,25 @@ class FoundationEntityMappingTest {
         assertThat(version.updatable()).isFalse();
         assertThat(semester.getDeclaredField("phienBan").isAnnotationPresent(Version.class)).isFalse();
 
+        Class<?> unit = Class.forName("pbl6.ctsv.foundation.units.entity.DonVi");
+        assertThat(unit.getDeclaredField("dangHienDienNguon").getAnnotation(Column.class).nullable()).isFalse();
+        assertThat(Arrays.stream(unit.getDeclaredFields()).map(java.lang.reflect.Field::getName).toList())
+                .doesNotContain("dangHoatDong", "dangHoatDongNguon");
+
         Class<?> staff = Class.forName("pbl6.ctsv.foundation.entity.CanBo");
         assertThat(staff.getDeclaredField("maCb").getAnnotation(Column.class).nullable()).isFalse();
         assertThat(staff.getDeclaredField("dangHienDienNguon").getAnnotation(Column.class).nullable()).isFalse();
         assertThat(staff.getDeclaredField("donViNguon").getAnnotation(JoinColumn.class).name())
                 .isEqualTo("don_vi_nguon_id");
+        assertThat(Arrays.stream(staff.getDeclaredFields()).map(java.lang.reflect.Field::getName).toList())
+                .doesNotContain("canBoBenNgoaiId", "laGiangVien", "maGv", "hocHam", "soDienThoai");
 
         Class<?> advisor = Class.forName("pbl6.ctsv.foundation.entity.PhanCongCoVanLop");
         assertThat(advisor.getDeclaredField("dangHienDienNguon").getAnnotation(Column.class).nullable()).isFalse();
         assertThat(advisor.getDeclaredField("canBo").getAnnotation(JoinColumn.class).name()).isEqualTo("can_bo_id");
         assertThat(advisor.getDeclaredField("canBoChuNhiem").getAnnotation(JoinColumn.class).name())
                 .isEqualTo("can_bo_chu_nhiem_id");
+        assertThat(Arrays.stream(advisor.getDeclaredFields()).map(java.lang.reflect.Field::getName).toList())
+                .doesNotContain("vaiTroCoVan", "hieuLucTu", "hieuLucDen");
     }
 }

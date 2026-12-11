@@ -107,7 +107,7 @@ class AuthzIdentityAdminIT {
             UUID noGateAccId = createAuthAccount(jdbc, ctsvUserRoleId, "pick_" + suffix + "_nogate", true, false);
 
             long linkedStaffId = insertUnboundStaff(jdbc, daotaoSourceId, "CB-EXT-" + suffix, "CB" + suffix, "Tran Can Bo");
-            long wrongCaseStaffId = insertUnboundStaff(jdbc, daotaoSourceId, "cb-ext-" + suffix, "CBW" + suffix, "Can Bo Sai Hoa Thuong");
+            long wrongCaseStaffId = insertUnboundStaff(jdbc, daotaoSourceId, "cb-case-" + suffix, "CBW" + suffix, "Can Bo Sai Hoa Thuong");
             long linkedStudentId = insertUnboundStudent(jdbc, daotaoSourceId, "SV-EXT-" + suffix, "SV" + suffix, "Tran Sinh Vien");
             long unlinkedStaffId = insertUnboundStaff(jdbc, daotaoSourceId, "CB-OTHER-" + suffix, "CBX" + suffix, "Can Bo Khac");
             long unlinkedStudentId = insertUnboundStudent(jdbc, daotaoSourceId, "SV-OTHER-" + suffix, "SVX" + suffix, "Sinh Vien Khac");
@@ -147,6 +147,7 @@ class AuthzIdentityAdminIT {
                     .andExpect(jsonPath("$.page.hasNext").value(false));
 
             // 2. GET /ho-so-chua-gan: ONLY verified DAOTAO LienKetHoSo with exact BIN2 case (excludes unlinked, wrong-case, & untrusted!)
+            insertVerifiedProfileLink(jdbc, adminAccId, targetAccId, "DAOTAO", "staff", "CB-CASE-" + suffix);
             ctx.mvc().perform(get(BASE + "/ho-so-chua-gan?accountId=" + targetAccId + "&profileType=staff")
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
                     .andExpect(status().isOk())
@@ -155,7 +156,7 @@ class AuthzIdentityAdminIT {
                     .andExpect(jsonPath("$.items[0].sourceSystem").value("DAOTAO"))
                     .andExpect(jsonPath("$.items[0].sourceId").value("CB-EXT-" + suffix));
 
-            // Wrong-case provenance profile ('cb-ext-' vs 'CB-EXT-') must be rejected by POST /nguoi-dung under BIN2 rules
+            // Wrong-case provenance profile ('cb-case-' vs 'CB-CASE-') must be rejected by POST /nguoi-dung under BIN2 rules
             ctx.mvc().perform(post(BASE + "/nguoi-dung")
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
                             .header("Idempotency-Key", UUID.randomUUID().toString())
@@ -679,7 +680,7 @@ class AuthzIdentityAdminIT {
     private long insertUnboundStaff(JdbcTemplate jdbc, long sourceId, String extId, String maCb, String fullName) {
         return jdbc.queryForObject("""
                 SET NOCOUNT ON;
-                INSERT dbo.can_bo(he_thong_nguon_id, can_bo_ben_ngoai_id, ma_cb, ho_ten, nguoi_dung_id)
+                INSERT dbo.can_bo(he_thong_nguon_id, ma_dinh_danh_ben_ngoai, ma_cb, ho_ten, nguoi_dung_id)
                 VALUES (?, ?, ?, ?, NULL);
                 SELECT CAST(SCOPE_IDENTITY() AS bigint);
                 """, Long.class, sourceId, extId, maCb, fullName);

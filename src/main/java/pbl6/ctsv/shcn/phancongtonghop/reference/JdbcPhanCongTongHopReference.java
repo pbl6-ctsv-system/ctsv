@@ -52,7 +52,7 @@ public final class JdbcPhanCongTongHopReference implements PhanCongTongHopRefere
         var rows=jdbc.query("""
             SELECT l.ma,l.ten,d.ma faculty,d.ten faculty_name
             FROM dbo.lop_sinh_hoat l WITH(HOLDLOCK)
-            LEFT JOIN dbo.don_vi d WITH(HOLDLOCK) ON d.id=l.khoa_quan_ly_id AND d.he_thong_nguon_id=l.he_thong_nguon_id AND d.dang_hoat_dong=1
+            LEFT JOIN dbo.don_vi d WITH(HOLDLOCK) ON d.id=l.khoa_quan_ly_id AND d.he_thong_nguon_id=l.he_thong_nguon_id AND d.dang_hien_dien_nguon=1
             WHERE l.he_thong_nguon_id=? AND l.dang_hien_dien_nguon=1 ORDER BY d.ma,l.ma,l.id
             """,(r,n)->new LopThamChieu(r.getString(1),r.getString(2),r.getString(3),r.getString(4)),src);
         var seen=new HashSet<String>();for(var row:rows)if(row.maLop()==null||!seen.add(row.maLop()))throw unavailable();return rows;

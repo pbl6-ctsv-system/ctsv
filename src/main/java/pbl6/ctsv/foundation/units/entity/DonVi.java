@@ -40,9 +40,6 @@ public class DonVi {
     @Column(name="don_vi_cha_id", nullable=true)
     private Long donViChaId;
 
-    @Column(name="dang_hoat_dong", nullable=true)
-    private Boolean dangHoatDong;
-
     @Column(name="he_thong_nguon_id", nullable=true)
     private Long heThongNguonId;
 
@@ -89,8 +86,8 @@ public class DonVi {
     @Column(name="is_us_nguon", nullable=true, length=512)
     private String isUsNguon;
 
-    @Column(name="dang_hoat_dong_nguon", nullable=true)
-    private Boolean dangHoatDongNguon;
+    @Column(name="dang_hien_dien_nguon", nullable=false)
+    private Boolean dangHienDienNguon;
 
     @ManyToOne(fetch=FetchType.LAZY)
     @JoinColumn(name="don_vi_cha_id", insertable=false, updatable=false)
@@ -113,8 +110,6 @@ public class DonVi {
     public void setLoaiDonVi(String value) { this.loaiDonVi = value; }
     public Long getDonViChaId() { return donViChaId; }
     public void setDonViChaId(Long value) { this.donViChaId = value; }
-    public Boolean getDangHoatDong() { return dangHoatDong; }
-    public void setDangHoatDong(Boolean value) { this.dangHoatDong = value; }
     public Long getHeThongNguonId() { return heThongNguonId; }
     public void setHeThongNguonId(Long value) { this.heThongNguonId = value; }
     public String getMaDinhDanhBenNgoai() { return maDinhDanhBenNgoai; }
@@ -139,8 +134,8 @@ public class DonVi {
     public void setLuuTruNguon(String value) { this.luuTruNguon = value; }
     public String getIsUsNguon() { return isUsNguon; }
     public void setIsUsNguon(String value) { this.isUsNguon = value; }
-    public Boolean getDangHoatDongNguon() { return dangHoatDongNguon; }
-    public void setDangHoatDongNguon(Boolean value) { this.dangHoatDongNguon = value; }
+    public Boolean getDangHienDienNguon() { return dangHienDienNguon; }
+    public void setDangHienDienNguon(Boolean value) { this.dangHienDienNguon = value; }
     public DonVi getDonViCha() { return donViCha; }
     public HeThongNgoai getHeThongNguon() { return heThongNguon; }
 }

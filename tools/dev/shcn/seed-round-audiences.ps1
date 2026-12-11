@@ -60,7 +60,7 @@ function Owned-Snapshot {
 function Assert-Target {
  $m=@(Rows "SELECT DB_NAME() dbname,CONVERT(nvarchar(128),SERVERPROPERTY('InstanceName')) instance_name,CASE WHEN SUSER_SNAME(owner_sid)=SUSER_SNAME() THEN 1 ELSE 0 END owned,compatibility_level,collation_name,(SELECT CONVERT(nvarchar(128),value) FROM sys.extended_properties WHERE class=0 AND name=N'ctsv_dev_owner') marker FROM sys.databases WHERE database_id=DB_ID()")
  if($m.Count -ne 1 -or $m[0].dbname -cne 'ctsv_dev' -or $m[0].instance_name -cne 'DEV2022' -or $m[0].owned -ne 1 -or $m[0].compatibility_level -ne 160 -or $m[0].collation_name -cne 'Vietnamese_100_CI_AS_SC' -or $m[0].marker -cne 'ctsv-local-dev-v1'){throw 'Exact DEV target/owner/marker mismatch'}
- if([int](Scalar 'SELECT COUNT(*) value FROM dbo.flyway_schema_history WHERE success=0') -ne 0 -or [int](Scalar "SELECT COUNT(*) value FROM dbo.flyway_schema_history WHERE version='78' AND success=1") -ne 1){throw 'Successfully applied V78 required; this tool never migrates'}
+ if([int](Scalar 'SELECT COUNT(*) value FROM dbo.flyway_schema_history WHERE success=0') -ne 0 -or [int](Scalar "SELECT COUNT(*) value FROM dbo.flyway_schema_history WHERE version IN ('78','84') AND success=1") -ne 2){throw 'Successfully applied V78 and V84 required; this tool never migrates'}
  if([int](Scalar "SELECT COUNT(*) value FROM shcn.shcn_danh_sach_phan_cong_tong_hop WHERE id=4 AND nam_hoc=N'2026-2027' AND phien_ban=2 AND trang_thai='CO_HIEU_LUC'") -ne 1){throw 'Expected signed assignment ID 4 required; no replacement or signing'}
 }
 function Plan {
@@ -79,7 +79,7 @@ function Plan {
  $classSpecs=@(@('ClassA1','DEV-SHCN-LOP-A1','FacultyA','ProgramA','2024'),@('ClassA2','DEV-SHCN-LOP-A2','FacultyA','ProgramA','2023'),@('ClassB','DEV-SHCN-LOP-B','FacultyB','ProgramB','2025'))
  $record=Ledger $seedMarker
  foreach($spec in $classSpecs){
-  $classes=@(Rows 'SELECT l.khoa_hoc_id,u.ma faculty_code FROM dbo.lop_sinh_hoat l JOIN dbo.don_vi u ON u.id=l.khoa_quan_ly_id WHERE l.id=@p0 AND l.ma=@p1 AND l.he_thong_nguon_id=@p2 AND l.khoa_quan_ly_id=@p3 AND l.chuong_trinh_dao_tao_id=@p4 AND l.dang_hien_dien_nguon=1 AND u.he_thong_nguon_id=@p2 AND u.dang_hoat_dong=1' @($seedBase[$spec[0]],$spec[1],$seedBase.Source,$seedBase[$spec[2]],$seedBase[$spec[3]]))
+  $classes=@(Rows 'SELECT l.khoa_hoc_id,u.ma faculty_code FROM dbo.lop_sinh_hoat l JOIN dbo.don_vi u ON u.id=l.khoa_quan_ly_id WHERE l.id=@p0 AND l.ma=@p1 AND l.he_thong_nguon_id=@p2 AND l.khoa_quan_ly_id=@p3 AND l.chuong_trinh_dao_tao_id=@p4 AND l.dang_hien_dien_nguon=1 AND u.he_thong_nguon_id=@p2 AND u.dang_hien_dien_nguon=1' @($seedBase[$spec[0]],$spec[1],$seedBase.Source,$seedBase[$spec[2]],$seedBase[$spec[3]]))
   if($classes.Count -ne 1){throw 'Owned class/source/faculty/program changed'}
   if(($null -eq $record -and $null -ne $classes[0].khoa_hoc_id) -or ($null -ne $record -and $classes[0].khoa_hoc_id -ne $seedCohorts[$spec[4]])){throw 'Class cohort edited; no automatic overwrite'}
   if([int](Scalar 'SELECT COUNT(*) value FROM shcn.shcn_tong_hop_nguon_khoa n JOIN shcn.shcn_danh_sach_phan_cong_khoa k ON k.id=n.ma_danh_sach_khoa JOIN shcn.shcn_phan_cong_gvcn_khoa d ON d.ma_danh_sach_khoa=k.id WHERE n.ma_danh_sach_tong_hop=4 AND d.ma_lop=@p0 AND k.ma_khoa=@p1' @($spec[1],$classes[0].faculty_code)) -ne 1){throw 'Class must already belong to signed assignment; do not add uncovered classes'}

@@ -188,9 +188,7 @@ final class AuthzIdentityAdminReadModel {
         boolean isStudent = PROFILE_STUDENT.equals(validType);
         String table = isStudent ? "dbo.sinh_vien" : "dbo.can_bo";
         String codeCol = isStudent ? "mssv" : "ma_cb";
-        String extExpr = isStudent
-                ? "p.ma_dinh_danh_ben_ngoai"
-                : "COALESCE(NULLIF(p.ma_dinh_danh_ben_ngoai, N''), p.can_bo_ben_ngoai_id)";
+        String extExpr = "p.ma_dinh_danh_ben_ngoai";
 
         var where = new StringBuilder();
         where.append(" FROM ").append(table).append(" p JOIN dbo.he_thong_ngoai h ON h.id = p.he_thong_nguon_id");

@@ -38,7 +38,6 @@ CREATE TABLE [dbo].[don_vi] (
     [ma_bo_phan_nguon] nvarchar(512) NULL,
     [loai_don_vi] nvarchar(128) NULL,
     [don_vi_cha_id] bigint NULL,
-    [dang_hoat_dong] bit NULL,
     [he_thong_nguon_id] bigint NULL,
     [ma_dinh_danh_ben_ngoai] nvarchar(128) NULL,
     [thoi_diem_cap_nhat_nguon] datetimeoffset(7) NULL,
@@ -140,7 +139,7 @@ CREATE NONCLUSTERED INDEX [ix_dot_dong_bo_he_thong_nguon_id] ON [dbo].[dot_dong_
 CREATE NONCLUSTERED INDEX [ix_dot_dong_bo_nguoi_yeu_cau_id] ON [dbo].[dot_dong_bo] ([nguoi_yeu_cau_id]);
 
 GO
-ALTER TABLE dbo.don_vi ADD dang_hoat_dong_nguon bit NULL;
+ALTER TABLE dbo.don_vi ADD [dang_hien_dien_nguon] bit NOT NULL CONSTRAINT [df_don_vi_dang_hien_dien_nguon] DEFAULT (1);
 
 
 GO

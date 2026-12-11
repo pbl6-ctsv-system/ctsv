@@ -207,14 +207,14 @@ class JdbcFoundationTargetDiffTest {
         repo.upsertPage(connAbsent, 10L, List.of(new UnitChangeDto("101", "delete", "5", null)));
         assertThat(executedSql).noneMatch(sql -> sql.startsWith("UPDATE "));
 
-        // 1b. Active row (1 -> 0): delete MUST execute UPDATE with dang_hoat_dong_nguon=0 and thoi_diem_dong_bo.
+        // 1b. Active row (1 -> 0): delete MUST execute UPDATE with dang_hien_dien_nguon=0 and thoi_diem_dong_bo.
         executedSql.clear();
         Connection connActiveForDelete = mockUnitConnection(executedSql, existingTime, true);
         repo.upsertPage(connActiveForDelete, 10L, List.of(new UnitChangeDto("101", "delete", "5b", null)));
         assertThat(executedSql)
                 .anySatisfy(sql -> {
                     assertThat(sql).startsWith("UPDATE dbo.don_vi SET ");
-                    assertThat(sql).contains("dang_hoat_dong_nguon=0");
+                    assertThat(sql).contains("dang_hien_dien_nguon=0");
                     assertThat(sql).contains("thoi_diem_dong_bo=");
                 });
 
@@ -250,13 +250,13 @@ class JdbcFoundationTargetDiffTest {
                     .anyMatch(sql -> sql.startsWith("UPDATE dbo.don_vi SET ") && sql.contains("thoi_diem_dong_bo="));
         }
 
-        // 4. reconcileMissing (1 -> 0) must update thoi_diem_dong_bo along with dang_hoat_dong_nguon=0.
+        // 4. reconcileMissing (1 -> 0) must update thoi_diem_dong_bo along with dang_hien_dien_nguon=0.
         executedSql.clear();
         repo.reconcileMissing(connActive, 10L);
         assertThat(executedSql).singleElement().satisfies(sql -> {
-            assertThat(sql).contains("dang_hoat_dong_nguon=0");
+            assertThat(sql).contains("dang_hien_dien_nguon=0");
             assertThat(sql).contains("thoi_diem_dong_bo=");
-            assertThat(sql).contains("d.dang_hoat_dong_nguon IS NULL OR d.dang_hoat_dong_nguon<>0");
+            assertThat(sql).contains("d.dang_hien_dien_nguon<>0");
         });
     }
 

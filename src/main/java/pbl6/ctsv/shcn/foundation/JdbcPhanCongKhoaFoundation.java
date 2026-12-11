@@ -53,7 +53,7 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
             }
         }
         var faculties=new ArrayList<Khoa>();
-        scopes.forEach((id,flags)->faculties.addAll(jdbc.query("SELECT id,ma,ten,dang_hoat_dong FROM dbo.don_vi WITH(HOLDLOCK) WHERE id=? AND dang_hoat_dong=1",
+        scopes.forEach((id,flags)->faculties.addAll(jdbc.query("SELECT id,ma,ten,dang_hien_dien_nguon FROM dbo.don_vi WITH(HOLDLOCK) WHERE id=? AND dang_hien_dien_nguon=1",
             (r,n)->new Khoa(r.getLong(1),r.getString(2),r.getString(3),flags[0],flags[1],flags[2],r.getBoolean(4)),id)));
         return new Actor(identity.userId(),identity.principal().accountId().toString(),faculties.stream().anyMatch(Khoa::doc),
                 faculties.stream().anyMatch(Khoa::lap),faculties.stream().anyMatch(Khoa::guiChuyenVien),faculties);

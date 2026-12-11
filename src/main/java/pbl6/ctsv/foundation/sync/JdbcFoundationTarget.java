@@ -351,11 +351,10 @@ public final class JdbcFoundationTarget implements SyncTarget {
 
     private static Long findId(
             Connection c, String table, long source, String id, boolean present, boolean lock) throws SQLException {
-        String presence = "don_vi".equals(table) ? "dang_hoat_dong_nguon" : "dang_hien_dien_nguon";
         String sql = "SELECT id FROM dbo.[" + table + "]"
                 + (lock ? " WITH(UPDLOCK,HOLDLOCK)" : "")
                 + " WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?"
-                + (present ? " AND " + presence + "=1" : "");
+                + (present ? " AND dang_hien_dien_nguon=1" : "");
         try (PreparedStatement s = c.prepareStatement(sql)) {
             s.setLong(1, source);
             s.setString(2, id);

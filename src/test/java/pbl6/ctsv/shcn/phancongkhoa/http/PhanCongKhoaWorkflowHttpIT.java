@@ -318,7 +318,7 @@ class PhanCongKhoaWorkflowHttpIT {
         jdbc.update("UPDATE dbo.phan_quyen_nguoi_dung SET hieu_luc_den=NULL,hieu_luc_tu='2099-01-01' WHERE nguoi_dung_id=?",actor.user());
         error(call("GET","/pham-vi",actor,null),403,"FORBIDDEN");
         jdbc.update("UPDATE dbo.phan_quyen_nguoi_dung SET hieu_luc_tu='2020-01-01',bao_gom_don_vi_con=1 WHERE nguoi_dung_id=?",actor.user());
-        long child=f.id("INSERT dbo.don_vi(ma,ten,loai_don_vi,don_vi_cha_id,dang_hoat_dong,he_thong_nguon_id) VALUES(?,N'Synthetic child',N'khoa',?,1,?)","CH"+ShcnApiFixtures.RUN,f.facultyA,f.source);
+        long child=f.id("INSERT dbo.don_vi(ma,ten,loai_don_vi,don_vi_cha_id,dang_hien_dien_nguon,he_thong_nguon_id) VALUES(?,N'Synthetic child',N'khoa',?,1,?)","CH"+ShcnApiFixtures.RUN,f.facultyA,f.source);
         var scope=call("GET","/pham-vi",actor,null);assertThat(scope.status()).isEqualTo(200);assertThat(scope.body().path("khoa").findValuesAsText("id")).contains(Long.toString(child));
         jdbc.update("DELETE dbo.phan_quyen_nguoi_dung WHERE nguoi_dung_id=?",actor.user());
         error(call("GET","/pham-vi",actor,null),403,"FORBIDDEN");

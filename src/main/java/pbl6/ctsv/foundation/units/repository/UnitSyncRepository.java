@@ -45,7 +45,7 @@ public class UnitSyncRepository {
             Existing existing = findExisting(c, sourceId, unit.sourceId());
             if (unit.deleted()) {
                 if (existing != null && !Boolean.FALSE.equals(existing.sourceActive())) {
-                    String sql = "UPDATE dbo.don_vi SET dang_hoat_dong_nguon=0,sha256_ban_ghi_nguon=?,"
+                    String sql = "UPDATE dbo.don_vi SET dang_hien_dien_nguon=0,sha256_ban_ghi_nguon=?,"
                             + "thoi_diem_dong_bo=" + NOW + ",thoi_diem_cap_nhat=" + NOW + " WHERE id=?";
                     try (PreparedStatement s = c.prepareStatement(sql)) {
                         s.setString(1, unit.hash());
@@ -59,12 +59,12 @@ public class UnitSyncRepository {
                 continue;
             }
             String sql = existing == null
-                    ? "INSERT dbo.don_vi(ma,ten,ma_bo_phan_nguon,thoi_diem_cap_nhat_nguon,dang_hoat_dong_nguon,"
+                    ? "INSERT dbo.don_vi(ma,ten,ma_bo_phan_nguon,thoi_diem_cap_nhat_nguon,dang_hien_dien_nguon,"
                             + "luu_tru_nguon,is_us_nguon,sha256_ban_ghi_nguon,phien_ban_anh_xa,he_thong_nguon_id,"
                             + "ma_dinh_danh_ben_ngoai,thoi_diem_dong_bo,thoi_diem_tao,thoi_diem_cap_nhat)"
                             + " VALUES(?,?,?,?,?,?,?,?,?,?,?," + NOW + "," + NOW + "," + NOW + ")"
                     : "UPDATE dbo.don_vi SET ma=?,ten=?,ma_bo_phan_nguon=?,thoi_diem_cap_nhat_nguon=?,"
-                            + "dang_hoat_dong_nguon=?,luu_tru_nguon=?,is_us_nguon=?,sha256_ban_ghi_nguon=?,"
+                            + "dang_hien_dien_nguon=?,luu_tru_nguon=?,is_us_nguon=?,sha256_ban_ghi_nguon=?,"
                             + "phien_ban_anh_xa=?,thoi_diem_dong_bo=" + NOW + ",thoi_diem_cap_nhat=" + NOW
                             + " WHERE id=?";
             try (PreparedStatement s = c.prepareStatement(sql)) {
@@ -89,7 +89,7 @@ public class UnitSyncRepository {
     }
 
     private static Existing findExisting(Connection c, long sourceId, String externalId) throws SQLException {
-        String sql = "SELECT id,ma,ten,ma_bo_phan_nguon,thoi_diem_cap_nhat_nguon,dang_hoat_dong_nguon,"
+        String sql = "SELECT id,ma,ten,ma_bo_phan_nguon,thoi_diem_cap_nhat_nguon,dang_hien_dien_nguon,"
                 + "luu_tru_nguon,is_us_nguon FROM dbo.don_vi WITH(UPDLOCK,HOLDLOCK)"
                 + " WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?";
         try (PreparedStatement s = c.prepareStatement(sql)) {
@@ -259,10 +259,10 @@ public class UnitSyncRepository {
     }
 
     public void reconcileMissing(Connection c, long sourceId) throws SQLException {
-        String sql = "UPDATE d SET dang_hoat_dong_nguon=0,thoi_diem_dong_bo=" + NOW + ",thoi_diem_cap_nhat=" + NOW
+        String sql = "UPDATE d SET dang_hien_dien_nguon=0,thoi_diem_dong_bo=" + NOW + ",thoi_diem_cap_nhat=" + NOW
                 + " FROM dbo.don_vi d WHERE d.he_thong_nguon_id=? AND d.ma_dinh_danh_ben_ngoai IS NOT NULL"
                 + " AND NOT EXISTS(SELECT 1 FROM #foundation_units_seen v WHERE v.source_id=d.ma_dinh_danh_ben_ngoai)"
-                + " AND (d.dang_hoat_dong_nguon IS NULL OR d.dang_hoat_dong_nguon<>0)";
+                + " AND d.dang_hien_dien_nguon<>0";
         try (PreparedStatement s = c.prepareStatement(sql)) {
             s.setLong(1, sourceId);
             s.executeUpdate();

@@ -17,7 +17,7 @@ import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.TimeZoneStorageType;
 import pbl6.ctsv.foundation.units.entity.DonVi;
 
-/** Foundation-owned mapping of dbo.can_bo (V1 + V83 SYNC-M1). See docs/shared/persistence.md before adding writes. */
+/** Foundation-owned mapping of dbo.can_bo (V1 + V83/V84 SYNC-M1). See docs/shared/persistence.md before adding writes. */
 @Entity
 @Table(name = "can_bo", schema = "dbo")
 @DynamicInsert
@@ -44,27 +44,8 @@ public class CanBo {
     @Column(name = "dia_chi_email", nullable = true, length = 254)
     private String diaChiEmail;
 
-    @Nationalized
-    @Column(name = "so_dien_thoai", nullable = true, length = 64)
-    private String soDienThoai;
-
     @Column(name = "he_thong_nguon_id", nullable = true)
     private Long heThongNguonId;
-
-    @Column(name = "la_giang_vien", nullable = true)
-    private Boolean laGiangVien;
-
-    @Nationalized
-    @Column(name = "ma_gv", nullable = true, length = 128)
-    private String maGv;
-
-    @Nationalized
-    @Column(name = "hoc_ham", nullable = true, length = 128)
-    private String hocHam;
-
-    @Nationalized
-    @Column(name = "can_bo_ben_ngoai_id", nullable = true, length = 128)
-    private String canBoBenNgoaiId;
 
     @Nationalized
     @Column(name = "ma_dinh_danh_ben_ngoai", nullable = true, length = 128)
@@ -154,18 +135,8 @@ public class CanBo {
     public void setHoTen(String value) { this.hoTen = value; }
     public String getDiaChiEmail() { return diaChiEmail; }
     public void setDiaChiEmail(String value) { this.diaChiEmail = value; }
-    public String getSoDienThoai() { return soDienThoai; }
-    public void setSoDienThoai(String value) { this.soDienThoai = value; }
     public Long getHeThongNguonId() { return heThongNguonId; }
     public void setHeThongNguonId(Long value) { this.heThongNguonId = value; }
-    public Boolean getLaGiangVien() { return laGiangVien; }
-    public void setLaGiangVien(Boolean value) { this.laGiangVien = value; }
-    public String getMaGv() { return maGv; }
-    public void setMaGv(String value) { this.maGv = value; }
-    public String getHocHam() { return hocHam; }
-    public void setHocHam(String value) { this.hocHam = value; }
-    public String getCanBoBenNgoaiId() { return canBoBenNgoaiId; }
-    public void setCanBoBenNgoaiId(String value) { this.canBoBenNgoaiId = value; }
     public String getMaDinhDanhBenNgoai() { return maDinhDanhBenNgoai; }
     public void setMaDinhDanhBenNgoai(String value) { this.maDinhDanhBenNgoai = value; }
     public Boolean getDangHienDienNguon() { return dangHienDienNguon; }

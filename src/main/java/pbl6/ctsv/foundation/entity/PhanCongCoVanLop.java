@@ -9,7 +9,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import org.hibernate.annotations.DynamicInsert;
 import org.hibernate.annotations.DynamicUpdate;
@@ -18,7 +17,7 @@ import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.TimeZoneStorageType;
 
 /**
- * Foundation-owned mapping of dbo.phan_cong_co_van_lop (V1 + V83 SYNC-M1).
+ * Foundation-owned mapping of dbo.phan_cong_co_van_lop (V1 + V83/V84 SYNC-M1).
  * See docs/shared/persistence.md before adding writes.
  */
 @Entity
@@ -48,16 +47,6 @@ public class PhanCongCoVanLop {
     @Nationalized
     @Column(name = "nguoi_gan_nguon", nullable = true, length = 512)
     private String nguoiGanNguon;
-
-    @Nationalized
-    @Column(name = "vai_tro_co_van", nullable = true, length = 128)
-    private String vaiTroCoVan;
-
-    @Column(name = "hieu_luc_tu", nullable = true)
-    private LocalDate hieuLucTu;
-
-    @Column(name = "hieu_luc_den", nullable = true)
-    private LocalDate hieuLucDen;
 
     @Column(name = "he_thong_nguon_id", nullable = true)
     private Long heThongNguonId;
@@ -152,12 +141,6 @@ public class PhanCongCoVanLop {
     public void setNgayGanNguon(String value) { this.ngayGanNguon = value; }
     public String getNguoiGanNguon() { return nguoiGanNguon; }
     public void setNguoiGanNguon(String value) { this.nguoiGanNguon = value; }
-    public String getVaiTroCoVan() { return vaiTroCoVan; }
-    public void setVaiTroCoVan(String value) { this.vaiTroCoVan = value; }
-    public LocalDate getHieuLucTu() { return hieuLucTu; }
-    public void setHieuLucTu(LocalDate value) { this.hieuLucTu = value; }
-    public LocalDate getHieuLucDen() { return hieuLucDen; }
-    public void setHieuLucDen(LocalDate value) { this.hieuLucDen = value; }
     public Long getHeThongNguonId() { return heThongNguonId; }
     public void setHeThongNguonId(Long value) { this.heThongNguonId = value; }
     public String getMaDinhDanhBenNgoai() { return maDinhDanhBenNgoai; }

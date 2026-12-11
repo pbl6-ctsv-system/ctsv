@@ -10,6 +10,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,6 +26,7 @@ import pbl6.ctsv.foundation.entity.PhanCongCoVanLop;
 import pbl6.ctsv.foundation.repository.FoundationRepository;
 import pbl6.ctsv.foundation.units.dto.UnitChangeDto;
 import pbl6.ctsv.foundation.units.dto.UnitDataDto;
+import pbl6.ctsv.foundation.units.entity.DonVi;
 import pbl6.ctsv.foundation.units.mapper.UnitSourceMapper;
 import pbl6.ctsv.foundation.units.repository.UnitSyncRepository;
 
@@ -32,10 +34,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Real SQL Server 2022 integration tests on dedicated {@code ctsv_sync_test} for SYNC-04 (SYNC-M1 / V83):
- * V82 -> V83 upgrade + Hibernate ddl-auto=validate, staff/class-advisors/students.position_code mapping &
- * local-column preservation, anti-redundant thoi_diem_dong_bo across all 4 presence transitions + mapping version
- * + case + decimal + tuition + units, and G4 COALESCE compatibility in FoundationRepository.
+ * Real SQL Server 2022 integration tests on dedicated {@code ctsv_sync_test} for SYNC-04 (SYNC-M1 / V83 + V84):
+ * V82 -> V83 -> V84 upgrade (backfill, fail-fast 51401/51402, 26/26 table unification, Hibernate ddl-auto=validate),
+ * staff/class-advisors/students.position_code mapping & local-column preservation, anti-redundant thoi_diem_dong_bo
+ * across all 4 presence transitions + mapping version + case + decimal + tuition + units, and unified external ID
+ * lookup in FoundationRepository.
  */
 class SyncTargetSchemaAndMappingIT {
 
@@ -43,7 +46,8 @@ class SyncTargetSchemaAndMappingIT {
     private static final String INSTANCE = "DEV2022";
 
     @Test
-    void upgradeV82ToV83PreservesLegacyRowsEnforcesFilteredUniqueAndPassesHibernateValidate() throws Exception {
+    void upgradeV82ToV84Unifies26TablesBackfillsLegacyStaffEnforcesFailFastAndPassesHibernateValidate()
+            throws Exception {
         SyncTargetTestDatabase.resetAndMigrate("82");
         DataSource ds = SyncTargetTestDatabase.dataSource();
         var jdbc = new JdbcTemplate(ds);
@@ -62,43 +66,127 @@ class SyncTargetSchemaAndMappingIT {
                 Long.class,
                 sourceId);
 
-        var flyway = SyncTargetTestDatabase.migrateTo(null);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("83");
+        long unitSrcZero = insertLegacyUnitAtV82(jdbc, sourceId, "U-SZ-" + shortId(), 1, 0);
+        long unitLocalZeroSrcOne = insertLegacyUnitAtV82(jdbc, sourceId, "U-01-" + shortId(), 0, 1);
+        long unitLegacyOne = insertLegacyUnitAtV82(jdbc, sourceId, "U-L1-" + shortId(), 1, null);
+        long unitLegacyZero = insertLegacyUnitAtV82(jdbc, sourceId, "U-L0-" + shortId(), 0, null);
+        long unitBothNull = insertLegacyUnitAtV82(jdbc, sourceId, "U-BN-" + shortId(), null, null);
 
+        var flywayV83 = SyncTargetTestDatabase.migrateTo("83");
+        assertThat(flywayV83.info().current().getVersion().getVersion()).isEqualTo("83");
+
+        // At V83, seed dual-column identical & empty-string rows, then verify V84 fail-fast guards (51401/51402).
+        long sourceId2 = insertSourceSystem(jdbc, "SYNC04-UPG2-" + shortId());
+        long sameBothStaff = insertStaffAtV83(jdbc, sourceId, "CB-SAME-" + shortId(), "SAME-EXT-1", "SAME-EXT-1");
+        long emptyFallbackStaff = insertStaffAtV83(jdbc, sourceId, "CB-EMP-" + shortId(), "", "LEG-EMP-1");
+        long bothEmptyStaff = insertStaffAtV83(jdbc, sourceId2, "CB-BEMP-" + shortId(), "", "");
+
+        long conflictStaff = insertStaffAtV83(jdbc, sourceId, "CB-CONF-" + shortId(), "CONF-A", "CONF-B");
+        SyncTargetTestDatabase.assertRootSqlError(() -> SyncTargetTestDatabase.migrateTo("84"), 51401);
+        jdbc.update("DELETE FROM dbo.can_bo WHERE id = ?", conflictStaff);
+
+        long caseConflictStaff = insertStaffAtV83(jdbc, sourceId, "CB-CASE-" + shortId(), "CONF-A", "conf-a");
+        SyncTargetTestDatabase.assertRootSqlError(() -> SyncTargetTestDatabase.migrateTo("84"), 51401);
+        jdbc.update("DELETE FROM dbo.can_bo WHERE id = ?", caseConflictStaff);
+
+        long dupStaff = insertStaffAtV83(jdbc, sourceId, "CB-DUP-" + shortId(), null, "LEG-EXT-1");
+        SyncTargetTestDatabase.assertRootSqlError(() -> SyncTargetTestDatabase.migrateTo("84"), 51402);
+        jdbc.update("DELETE FROM dbo.can_bo WHERE id = ?", dupStaff);
+
+        long crossCaseDupStaff = insertStaffAtV83(jdbc, sourceId, "CB-XDUP-" + shortId(), null, "same-ext-1");
+        SyncTargetTestDatabase.assertRootSqlError(() -> SyncTargetTestDatabase.migrateTo("84"), 51402);
+        jdbc.update("DELETE FROM dbo.can_bo WHERE id = ?", crossCaseDupStaff);
+
+        var flyway = SyncTargetTestDatabase.migrateTo(null);
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("84");
+
+        // Verify can_bo backfill, dual-column preservation, empty-string normalization, and dropped columns.
         Map<String, Object> staffRow1 = jdbc.queryForMap(
-                """
-                SELECT nguoi_dung_id, la_giang_vien, so_dien_thoai, ma_gv, hoc_ham,
-                       can_bo_ben_ngoai_id, ma_dinh_danh_ben_ngoai, dang_hien_dien_nguon
-                FROM dbo.can_bo WHERE id = ?
-                """,
+                "SELECT nguoi_dung_id, ma_dinh_danh_ben_ngoai, dang_hien_dien_nguon FROM dbo.can_bo WHERE id = ?",
                 legacyStaff1);
         assertThat(((Number) staffRow1.get("nguoi_dung_id")).longValue()).isEqualTo(userId);
-        assertThat(staffRow1.get("la_giang_vien")).isEqualTo(Boolean.TRUE);
-        assertThat(staffRow1.get("so_dien_thoai")).isEqualTo("0901000001");
-        assertThat(staffRow1.get("ma_gv")).isEqualTo("GV-LEG-1");
-        assertThat(staffRow1.get("hoc_ham")).isEqualTo("TS");
-        assertThat(staffRow1.get("can_bo_ben_ngoai_id")).isEqualTo("LEG-EXT-1");
-        assertThat(staffRow1.get("ma_dinh_danh_ben_ngoai")).isNull();
+        assertThat(staffRow1.get("ma_dinh_danh_ben_ngoai")).isEqualTo("LEG-EXT-1");
         assertThat(staffRow1.get("dang_hien_dien_nguon")).isEqualTo(Boolean.TRUE);
 
+        Map<String, Object> staffRow2 = jdbc.queryForMap(
+                "SELECT ma_dinh_danh_ben_ngoai, dang_hien_dien_nguon FROM dbo.can_bo WHERE id = ?",
+                legacyStaff2);
+        assertThat(staffRow2.get("ma_dinh_danh_ben_ngoai")).isNull();
+        assertThat(staffRow2.get("dang_hien_dien_nguon")).isEqualTo(Boolean.TRUE);
+
         assertThat(jdbc.queryForObject(
-                "SELECT dang_hien_dien_nguon FROM dbo.can_bo WHERE id = ?", Boolean.class, legacyStaff2))
+                "SELECT ma_dinh_danh_ben_ngoai FROM dbo.can_bo WHERE id = ?", String.class, sameBothStaff))
+                .isEqualTo("SAME-EXT-1");
+        assertThat(jdbc.queryForObject(
+                "SELECT ma_dinh_danh_ben_ngoai FROM dbo.can_bo WHERE id = ?", String.class, emptyFallbackStaff))
+                .isEqualTo("LEG-EMP-1");
+        assertThat(jdbc.queryForObject(
+                "SELECT ma_dinh_danh_ben_ngoai FROM dbo.can_bo WHERE id = ?", String.class, bothEmptyStaff))
+                .isNull();
+
+        assertThat(jdbc.queryForObject(
+                "SELECT dang_hien_dien_nguon FROM dbo.phan_cong_co_van_lop WHERE id = ?",
+                Boolean.class,
+                legacyAdvisorId)).isTrue();
+
+        // Verify don_vi unified dang_hien_dien_nguon backfill precedence: COALESCE(dang_hoat_dong_nguon, dang_hoat_dong, 1)
+        // and DEFAULT (1) when omitted on INSERT.
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitSrcZero))
+                .isFalse();
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLocalZeroSrcOne))
+                .isTrue();
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLegacyOne))
+                .isTrue();
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLegacyZero))
+                .isFalse();
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitBothNull))
+                .isTrue();
+        long defaultUnitId = jdbc.queryForObject(
+                "SET NOCOUNT ON; INSERT dbo.don_vi(ma, ten) VALUES (?, N'Default Presence Unit'); SELECT CAST(SCOPE_IDENTITY() AS bigint);",
+                Long.class,
+                "U-DEF-" + shortId());
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, defaultUnitId))
                 .isTrue();
 
-        Map<String, Object> advisorRow = jdbc.queryForMap(
-                "SELECT vai_tro_co_van, dang_hien_dien_nguon FROM dbo.phan_cong_co_van_lop WHERE id = ?",
-                legacyAdvisorId);
-        assertThat(advisorRow.get("vai_tro_co_van")).isEqualTo("CVHT");
-        assertThat(advisorRow.get("dang_hien_dien_nguon")).isEqualTo(Boolean.TRUE);
+        // Verify all 10 dropped columns and the advisor effective-date CHECK constraint no longer exist.
+        assertThat(jdbc.queryForObject(
+                """
+                SELECT COUNT(*) FROM sys.columns
+                WHERE (object_id = OBJECT_ID(N'dbo.can_bo')
+                       AND name IN (N'can_bo_ben_ngoai_id', N'la_giang_vien', N'ma_gv', N'hoc_ham', N'so_dien_thoai'))
+                   OR (object_id = OBJECT_ID(N'dbo.phan_cong_co_van_lop')
+                       AND name IN (N'vai_tro_co_van', N'hieu_luc_tu', N'hieu_luc_den'))
+                   OR (object_id = OBJECT_ID(N'dbo.don_vi')
+                       AND name IN (N'dang_hoat_dong', N'dang_hoat_dong_nguon'))
+                """,
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM sys.check_constraints WHERE name = N'ck_phan_cong_co_van_lop_hieu_luc_tu_order'",
+                Integer.class)).isZero();
 
-        // Filtered unique index allows multiple NULL ma_dinh_danh_ben_ngoai (legacyStaff1 & legacyStaff2),
+        // Verify ALL 26 synced target tables share identical ma_dinh_danh_ben_ngoai + dang_hien_dien_nguon NOT NULL.
+        List<String> all26Tables = new ArrayList<>();
+        all26Tables.add("don_vi");
+        FoundationResourceCatalog.all().forEach(r -> all26Tables.add(r.target()));
+        assertThat(all26Tables).hasSize(26);
+        for (String table : all26Tables) {
+            Integer extCount = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo." + table + "') AND name = N'ma_dinh_danh_ben_ngoai'",
+                    Integer.class);
+            Integer presenceNotNullCount = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo." + table + "') AND name = N'dang_hien_dien_nguon' AND is_nullable = 0",
+                    Integer.class);
+            assertThat(extCount).as(table + ".ma_dinh_danh_ben_ngoai").isEqualTo(1);
+            assertThat(presenceNotNullCount).as(table + ".dang_hien_dien_nguon NOT NULL").isEqualTo(1);
+        }
+
+        // Filtered unique index allows multiple NULL ma_dinh_danh_ben_ngoai (legacyStaff2 & bothEmptyStaff),
         // while rejecting duplicate non-null (he_thong_nguon_id, ma_dinh_danh_ben_ngoai).
-        jdbc.update("UPDATE dbo.can_bo SET ma_dinh_danh_ben_ngoai = N'SYNC-DUP-1' WHERE id = ?", legacyStaff1);
         SyncTargetTestDatabase.assertRootSqlError(
-                () -> jdbc.update("UPDATE dbo.can_bo SET ma_dinh_danh_ben_ngoai = N'SYNC-DUP-1' WHERE id = ?", legacyStaff2),
+                () -> jdbc.update("UPDATE dbo.can_bo SET ma_dinh_danh_ben_ngoai = N'LEG-EXT-1' WHERE id = ?", legacyStaff2),
                 2601);
 
-        assertHibernateValidateAndEntityRoundTrip(ds, legacyStaff1, legacyAdvisorId);
+        assertHibernateValidateAndEntityRoundTrip(ds, unitLegacyOne, legacyStaff1, legacyAdvisorId);
     }
 
     @Test
@@ -175,18 +263,11 @@ class SyncTargetSchemaAndMappingIT {
         assertThat(staff1Local).isNotEqualTo(3001L);
         assertThat(staff2Local).isNotEqualTo(3002L);
 
-        // Set local-only columns on staff1; sync must NEVER overwrite them.
+        // Set local-only nguoi_dung_id on staff1; sync must NEVER overwrite it.
         long localUserId = insertLocalUser(jdbc, "local.cb." + tag + "@dut.udn.vn");
-        jdbc.update(
-                """
-                UPDATE dbo.can_bo
-                SET nguoi_dung_id = ?, la_giang_vien = 1, so_dien_thoai = N'0912345678',
-                    ma_gv = N'LOCAL-GV', hoc_ham = N'PGS.TS', can_bo_ben_ngoai_id = N'LEGACY-KEEP'
-                WHERE id = ?
-                """,
-                localUserId, staff1Local);
+        jdbc.update("UPDATE dbo.can_bo SET nguoi_dung_id = ? WHERE id = ?", localUserId, staff1Local);
 
-        // Incremental update + delete + recovery on staff1 preserves PK and ALL local columns.
+        // Incremental update + delete + recovery on staff1 preserves PK and local nguoi_dung_id.
         ObjectNode staff1Updated = staff1Data.deepCopy().put("full_name", "Nguyen Van Co Van Moi").put("unit_source_id", "1002");
         applyIncremental(store, sourceId, "staff", epoch, 10L, 11L, upsertItem(3001L, 11L, staff1Updated));
         applyIncremental(store, sourceId, "staff", epoch, 11L, 12L, deleteItem(3001L, 12L));
@@ -198,8 +279,7 @@ class SyncTargetSchemaAndMappingIT {
         Map<String, Object> staff1After = jdbc.queryForMap(
                 """
                 SELECT ma_cb, ho_ten, don_vi_nguon_id, don_vi_nguon_id_goc_nguon, ma_chuc_vu_nguon,
-                       dang_hien_dien_nguon, nguoi_dung_id, la_giang_vien, so_dien_thoai, ma_gv, hoc_ham,
-                       can_bo_ben_ngoai_id, ma_dinh_danh_ben_ngoai
+                       dang_hien_dien_nguon, nguoi_dung_id, ma_dinh_danh_ben_ngoai
                 FROM dbo.can_bo WHERE id = ?
                 """,
                 staff1Local);
@@ -210,11 +290,6 @@ class SyncTargetSchemaAndMappingIT {
         assertThat(staff1After.get("ma_chuc_vu_nguon")).isEqualTo("CV1209");
         assertThat(staff1After.get("dang_hien_dien_nguon")).isEqualTo(Boolean.TRUE);
         assertThat(((Number) staff1After.get("nguoi_dung_id")).longValue()).isEqualTo(localUserId);
-        assertThat(staff1After.get("la_giang_vien")).isEqualTo(Boolean.TRUE);
-        assertThat(staff1After.get("so_dien_thoai")).isEqualTo("0912345678");
-        assertThat(staff1After.get("ma_gv")).isEqualTo("LOCAL-GV");
-        assertThat(staff1After.get("hoc_ham")).isEqualTo("PGS.TS");
-        assertThat(staff1After.get("can_bo_ben_ngoai_id")).isEqualTo("LEGACY-KEEP");
         assertThat(staff1After.get("ma_dinh_danh_ben_ngoai")).isEqualTo("3001");
 
         // Conflicting ma_cb with different source_id fails on uq_can_bo_ma_cb and rolls back entire page (no silent merge).
@@ -248,17 +323,13 @@ class SyncTargetSchemaAndMappingIT {
 
         long adv1Local = localId(jdbc, "phan_cong_co_van_lop", sourceId, "4001");
         long adv2Local = localId(jdbc, "phan_cong_co_van_lop", sourceId, "4002");
-        jdbc.update(
-                "UPDATE dbo.phan_cong_co_van_lop SET vai_tro_co_van = N'LOCAL_ROLE', hieu_luc_tu = '2026-09-01', hieu_luc_den = '2027-01-31' WHERE id = ?",
-                adv1Local);
 
         applyIncremental(store, sourceId, "class-advisors", epoch, 13L, 14L,
                 upsertItem(4001L, 14L, advisor1.deepCopy().put("assigned_by_source", "daotao-v2")));
         Map<String, Object> adv1After = jdbc.queryForMap(
                 """
                 SELECT lop_id, hoc_ky_id, can_bo_id, can_bo_id_goc_nguon, can_bo_chu_nhiem_id,
-                       can_bo_chu_nhiem_id_goc_nguon, ngay_gan_nguon, nguoi_gan_nguon,
-                       vai_tro_co_van, hieu_luc_tu, hieu_luc_den, dang_hien_dien_nguon
+                       can_bo_chu_nhiem_id_goc_nguon, ngay_gan_nguon, nguoi_gan_nguon, dang_hien_dien_nguon
                 FROM dbo.phan_cong_co_van_lop WHERE id = ?
                 """,
                 adv1Local);
@@ -270,9 +341,6 @@ class SyncTargetSchemaAndMappingIT {
         assertThat(adv1After.get("can_bo_chu_nhiem_id_goc_nguon")).isEqualTo("3002");
         assertThat(adv1After.get("ngay_gan_nguon")).isEqualTo("2026-09-01T07:00:00Z");
         assertThat(adv1After.get("nguoi_gan_nguon")).isEqualTo("daotao-v2");
-        assertThat(adv1After.get("vai_tro_co_van")).isEqualTo("LOCAL_ROLE");
-        assertThat(adv1After.get("hieu_luc_tu").toString()).isEqualTo("2026-09-01");
-        assertThat(adv1After.get("hieu_luc_den").toString()).isEqualTo("2027-01-31");
         assertThat(adv1After.get("dang_hien_dien_nguon")).isEqualTo(Boolean.TRUE);
 
         Map<String, Object> adv2After = jdbc.queryForMap(
@@ -545,14 +613,14 @@ class SyncTargetSchemaAndMappingIT {
         }
         assertTimestampsEqual(jdbc, "don_vi", unitLocal, sentinel);
 
-        // 1 -> 0 via reconcileMissing: updates dang_hoat_dong_nguon=0 AND thoi_diem_dong_bo.
+        // 1 -> 0 via reconcileMissing: updates dang_hien_dien_nguon=0 AND thoi_diem_dong_bo.
         try (Connection c = ds.getConnection()) {
             c.setAutoCommit(false);
             unitRepo.prepareSeen(c);
             unitRepo.reconcileMissing(c, sourceId);
             c.commit();
         }
-        assertThat(jdbc.queryForObject("SELECT dang_hoat_dong_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLocal))
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLocal))
                 .isFalse();
         assertThat(readSyncTimestamp(jdbc, "don_vi", unitLocal).isAfter(sentinel)).isTrue();
 
@@ -567,17 +635,17 @@ class SyncTargetSchemaAndMappingIT {
         }
         assertTimestampsEqual(jdbc, "don_vi", unitLocal, sentinel);
 
-        // 0 -> 1 upsert returns: updates dang_hoat_dong_nguon=1 AND thoi_diem_dong_bo.
+        // 0 -> 1 upsert returns: updates dang_hien_dien_nguon=1 AND thoi_diem_dong_bo.
         try (Connection c = ds.getConnection()) {
             c.setAutoCommit(false);
             unitRepo.upsertPage(c, sourceId, List.of(unitDto));
             c.commit();
         }
-        assertThat(jdbc.queryForObject("SELECT dang_hoat_dong_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLocal))
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLocal))
                 .isTrue();
         assertThat(readSyncTimestamp(jdbc, "don_vi", unitLocal).isAfter(sentinel)).isTrue();
 
-        // 1 -> 0 via explicit upsertPage(delete): updates dang_hoat_dong_nguon=0 AND thoi_diem_dong_bo.
+        // 1 -> 0 via explicit upsertPage(delete): updates dang_hien_dien_nguon=0 AND thoi_diem_dong_bo.
         sentinel = backdateSyncTimestamps(jdbc, "don_vi", unitLocal);
         try (Connection c = ds.getConnection()) {
             c.setAutoCommit(false);
@@ -586,13 +654,13 @@ class SyncTargetSchemaAndMappingIT {
                     new UnitChangeDto("6599-unknown", "delete", "22", null)));
             c.commit();
         }
-        assertThat(jdbc.queryForObject("SELECT dang_hoat_dong_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLocal))
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLocal))
                 .isFalse();
         assertThat(readSyncTimestamp(jdbc, "don_vi", unitLocal).isAfter(sentinel)).isTrue();
     }
 
     @Test
-    void g4CoalesceCompatibilityInFoundationRepositorySupportsLegacySyncedAndEmptyFallbackRows() throws Exception {
+    void unifiedStaffExternalIdLookupInFoundationRepositoryExcludesNullAndEmptyRows() throws Exception {
         DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
 
@@ -600,36 +668,31 @@ class SyncTargetSchemaAndMappingIT {
         String sourceCode = "DAOTAO-G4-" + tag;
         long sourceId = insertSourceSystem(jdbc, sourceCode);
 
-        // 4 permutations of (ma_dinh_danh_ben_ngoai, can_bo_ben_ngoai_id)
         jdbc.update(
                 """
-                INSERT dbo.can_bo(he_thong_nguon_id, ma_cb, ho_ten, ma_dinh_danh_ben_ngoai, can_bo_ben_ngoai_id)
-                VALUES (?, ?, N'Can bo legacy only', NULL, N'EXT-LEGACY'),
-                       (?, ?, N'Can bo synced only', N'EXT-SYNCED', NULL),
-                       (?, ?, N'Can bo both set', N'EXT-PRIMARY', N'EXT-OLD'),
-                       (?, ?, N'Can bo empty fallback', N'', N'EXT-FALLBACK'),
-                       (?, ?, N'Can bo both empty', NULL, N'')
+                INSERT dbo.can_bo(he_thong_nguon_id, ma_cb, ho_ten, ma_dinh_danh_ben_ngoai)
+                VALUES (?, ?, N'Can bo dong bo 1', N'EXT-SYNCED-1'),
+                       (?, ?, N'Can bo dong bo 2', N'EXT-SYNCED-2'),
+                       (?, ?, N'Can bo thieu ma', NULL),
+                       (?, ?, N'Can bo rong', N'')
                 """,
                 sourceId, "G4-1-" + tag,
                 sourceId, "G4-2-" + tag,
                 sourceId, "G4-3-" + tag,
-                sourceId, "G4-4-" + tag,
-                sourceId, "G4-5-" + tag);
+                sourceId, "G4-4-" + tag);
 
         var repo = new FoundationRepository(null, jdbc);
         var page = repo.profileChoices("staff", "G4-", Set.of(sourceCode), 0, 20, 0);
 
-        assertThat(page.totalElements()).isEqualTo(4L);
+        assertThat(page.totalElements()).isEqualTo(2L);
         assertThat(page.items()).extracting(m -> m.get("code") + "->" + m.get("sourceId"))
                 .containsExactly(
-                        "G4-1-" + tag + "->EXT-LEGACY",
-                        "G4-2-" + tag + "->EXT-SYNCED",
-                        "G4-3-" + tag + "->EXT-PRIMARY",
-                        "G4-4-" + tag + "->EXT-FALLBACK");
+                        "G4-1-" + tag + "->EXT-SYNCED-1",
+                        "G4-2-" + tag + "->EXT-SYNCED-2");
     }
 
     private static void assertHibernateValidateAndEntityRoundTrip(
-            DataSource ds, long staffId, long advisorId) throws Exception {
+            DataSource ds, long unitId, long staffId, long advisorId) throws Exception {
         var factoryBean = new LocalContainerEntityManagerFactoryBean();
         factoryBean.setDataSource(ds);
         factoryBean.setPackagesToScan("pbl6.ctsv");
@@ -641,20 +704,22 @@ class SyncTargetSchemaAndMappingIT {
         factoryBean.afterPropertiesSet();
         try {
             var emf = Objects.requireNonNull(factoryBean.getObject());
+            assertThat(emf.getMetamodel().entity(DonVi.class)).isNotNull();
             assertThat(emf.getMetamodel().entity(CanBo.class)).isNotNull();
             assertThat(emf.getMetamodel().entity(PhanCongCoVanLop.class)).isNotNull();
             try (var em = emf.createEntityManager()) {
+                DonVi unit = em.find(DonVi.class, unitId);
+                assertThat(unit).isNotNull();
+                assertThat(unit.getDangHienDienNguon()).isTrue();
+
                 CanBo staff = em.find(CanBo.class, staffId);
                 assertThat(staff).isNotNull();
                 assertThat(staff.getDangHienDienNguon()).isTrue();
-                assertThat(staff.getMaDinhDanhBenNgoai()).isEqualTo("SYNC-DUP-1");
-                assertThat(staff.getLaGiangVien()).isTrue();
+                assertThat(staff.getMaDinhDanhBenNgoai()).isEqualTo("LEG-EXT-1");
 
                 PhanCongCoVanLop advisor = em.find(PhanCongCoVanLop.class, advisorId);
                 assertThat(advisor).isNotNull();
                 assertThat(advisor.getDangHienDienNguon()).isTrue();
-                assertThat(advisor.getVaiTroCoVan()).isEqualTo("CVHT");
-                assertThat(advisor.getHieuLucTu()).isEqualTo(LocalDate.of(2026, 9, 1));
             }
         } finally {
             factoryBean.destroy();
@@ -805,6 +870,32 @@ class SyncTargetSchemaAndMappingIT {
                 """,
                 Long.class,
                 sourceId, userId, staffCode, legacyExternalId));
+    }
+
+    private static long insertStaffAtV83(
+            JdbcTemplate jdbc, long sourceId, String staffCode, String syncedId, String legacyId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                SET NOCOUNT ON;
+                INSERT dbo.can_bo(he_thong_nguon_id, ma_cb, ho_ten, ma_dinh_danh_ben_ngoai, can_bo_ben_ngoai_id)
+                VALUES (?, ?, N'Can bo V83', ?, ?);
+                SELECT CAST(SCOPE_IDENTITY() AS bigint);
+                """,
+                Long.class,
+                sourceId, staffCode, syncedId, legacyId));
+    }
+
+    private static long insertLegacyUnitAtV82(
+            JdbcTemplate jdbc, long sourceId, String code, Integer localActive, Integer sourceActive) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                SET NOCOUNT ON;
+                INSERT dbo.don_vi(he_thong_nguon_id, ma, ten, dang_hoat_dong, dang_hoat_dong_nguon)
+                VALUES (?, ?, N'Don vi legacy V82', ?, ?);
+                SELECT CAST(SCOPE_IDENTITY() AS bigint);
+                """,
+                Long.class,
+                sourceId, code, localActive, sourceActive));
     }
 
     private static long localId(JdbcTemplate jdbc, String table, long sourceId, String externalId) {

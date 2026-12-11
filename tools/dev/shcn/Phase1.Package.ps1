@@ -78,7 +78,7 @@ function Ensure-ShcnPhase1Catalog($c,$sisDb,$sis,$base) {
         Assert-OwnedRow $c 'he_thong_ngoai' 'id' $base.Source 'ma' $taskSource
         foreach ($key in @('FacultyA','FacultyB')) {
             Assert-OwnedRow $c 'don_vi' 'id' $base[$key] 'ma' $taskCodes[$key]
-            if ([int](Scalar $c 'SELECT COUNT(*) FROM dbo.don_vi WHERE id=@p0 AND he_thong_nguon_id=@p1 AND dang_hoat_dong=1' @($base[$key],$base.Source)) -ne 1) { throw 'Owned active faculty/source required.' }
+            if ([int](Scalar $c 'SELECT COUNT(*) FROM dbo.don_vi WHERE id=@p0 AND he_thong_nguon_id=@p1 AND dang_hien_dien_nguon=1' @($base[$key],$base.Source)) -ne 1) { throw 'Owned active faculty/source required.' }
         }
         Reject-Unowned $c 'khoa_hoc' 'ma' $codes.Cohort
         $owned.Cohort = Insert $c 'INSERT dbo.khoa_hoc(ma,nam_tuyen_sinh_nguon,he_thong_nguon_id,ma_dinh_danh_ben_ngoai,dang_hien_dien_nguon) VALUES(@p0,@p1,@p2,@p0,1)' @($codes.Cohort,'2098',$base.Source)
@@ -103,7 +103,7 @@ function Ensure-ShcnPhase1Catalog($c,$sisDb,$sis,$base) {
         foreach ($key in @('StaffSpecialist','StaffDeputy','StaffBgh')) {
             Assert-OwnedRow $sisDb 'HoSoCanBo' 'ID' $sisPhase1[$key] 'MaHS' $codes[$key]
             Reject-Unowned $c 'can_bo' 'ma_cb' $codes[$key]
-            $owned[$key] = Insert $c 'INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id,can_bo_ben_ngoai_id,don_vi_nguon_id) VALUES(@p0,@p1,@p2,@p3,@p4)' @(
+            $owned[$key] = Insert $c 'INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id,ma_dinh_danh_ben_ngoai,don_vi_nguon_id) VALUES(@p0,@p1,@p2,@p3,@p4)' @(
                 $codes[$key],"SYNTHETIC DEV - SHCN $key",$base.Source,[string]$sisPhase1[$key],[string]$sis.FacultyA)
         }
         foreach ($suffix in @('A','B')) {
