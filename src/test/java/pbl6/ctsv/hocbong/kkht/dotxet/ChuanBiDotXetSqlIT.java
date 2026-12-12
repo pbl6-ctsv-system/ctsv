@@ -3,6 +3,8 @@ package pbl6.ctsv.hocbong.kkht.dotxet;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.*;
 import java.util.function.Consumer;
+import javax.sql.DataSource;
+import pbl6.ctsv.foundation.sync.SyncTargetTestDatabase;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -36,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * All synthetic business writes and audit rows roll back; no committed bootstrap/race fixture. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ChuanBiDotXetSqlIT {
-    javax.sql.DataSource ds;
+    DataSource ds;
     JdbcTemplate jdbc;
     jakarta.persistence.EntityManager em;
     TransactionTemplate tx;
@@ -47,9 +49,27 @@ class ChuanBiDotXetSqlIT {
     DauVaoDotXetService writer;
     TruyVanDotXetService query;
     PhamViService phamVi;
+    final java.util.concurrent.atomic.AtomicBoolean permissionGranted=new java.util.concurrent.atomic.AtomicBoolean(true);
+    final FoundationAuthzPort authz=pbl6.ctsv.hocbong.access.HocBongAuthzFixture.port(user->permissionGranted.get());
     FoundationAccess identities=mock(FoundationAccess.class);
     FoundationRoleAccess roles=mock(FoundationRoleAccess.class);
-    javax.sql.DataSource database()throws Exception{return ScholarshipTestDatabase.migrate();}
+    DataSource database()throws Exception{
+        return Boolean.getBoolean("hocbong.hbaz.rollback.test.enabled")
+            ? HbazRollbackDatabase.migrate() : ScholarshipTestDatabase.migrate();
+    }
+
+    /** Explicit SYNC opt-in for cross-module period source regression. Both targets enforce their own guards. */
+    static ChuanBiDotXetSqlIT periodSourceFixture() {
+        if (!Boolean.getBoolean("sync.test.enabled")) {
+            return new ChuanBiDotXetSqlIT();
+        }
+        return new ChuanBiDotXetSqlIT() {
+            @Override
+            DataSource database() throws Exception {
+                return SyncTargetTestDatabase.ensureLatestSchema();
+            }
+        };
+    }
     @BeforeAll void setup() throws Exception {
         ds=database();jdbc=new JdbcTemplate(ds);
         factory=new LocalContainerEntityManagerFactoryBean();factory.setDataSource(ds);
@@ -65,6 +85,7 @@ class ChuanBiDotXetSqlIT {
         var academic=new FoundationRepository(em,jdbc);
         context.registerBean(AcademicSemesterSource.class,()->academic);
         context.registerBean(ScholarshipScopeSource.class,()->new ScholarshipScopeRepository(jdbc,academic,json));
+        context.registerBean(FoundationAuthzPort.class,()->authz);
         context.registerBean(FoundationAccess.class,()->identities);context.registerBean(FoundationRoleAccess.class,()->roles);
         context.register(QuyTacConfiguration.class,DotXetConfiguration.class);context.refresh();
         service=context.getBean(ChuanBiDotXetService.class);writer=context.getBean(DauVaoDotXetService.class);
@@ -76,6 +97,7 @@ class ChuanBiDotXetSqlIT {
     void fixture(Consumer<Fixture> work){tx.executeWithoutResult(s->{s.setRollbackOnly();work.accept(seed());});}
     long insert(String sql,Object... args){return jdbc.queryForObject(sql,Long.class,args);}
     Fixture seed(){
+        permissionGranted.set(true);
         assertThat(jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hoc_ky WHERE ma=N'8810'",Long.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.kkht_phien_ban_quy_tac WHERE dinh_dang_quy_tac=2",Long.class)).isZero();
         String marker="SYN-HB-T037-"+UUID.randomUUID();
@@ -140,8 +162,8 @@ class ChuanBiDotXetSqlIT {
         var created=writer.tao(command(f,false,"KHONG_LOC"),f.key(),f.actor());
         var auth=mock(AuthAccess.class);var principal=new AuthAccess.Principal("synthetic",UUID.randomUUID(),0);
         when(auth.verifyAccessToken("synthetic")).thenReturn(principal);
-        when(identities.identify(principal,true)).thenReturn(new FoundationAccess.Identity(f.actor().userId(),null,principal));
-        when(roles.findActiveGlobalRole(f.actor().userId(),"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(f.actor().roleId())));
+        when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(f.actor().userId(),null,principal));
+        when(roles.findActiveGlobalRole(f.actor().userId(),"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(f.actor().roleId())));
         var mvc=MockMvcBuilders.standaloneSetup(new ChuanBiDotXetController(auth,context.getBean(HocBongAccess.class),service,null))
             .setControllerAdvice(new HocBongErrors()).build();
         String path="/api/ctsv/hoc-bong/kkht/dot-xet/"+created.view().body().id()+"/ngu-canh-chuan-bi";
@@ -150,7 +172,7 @@ class ChuanBiDotXetSqlIT {
                 .andExpect(header().string("Cache-Control","no-store"))
                 .andExpect(jsonPath("$.roundEtag").value(created.view().etag()))
                 .andExpect(jsonPath("$.scope.formatVersion").value(3));
-            when(roles.findActiveGlobalRole(f.actor().userId(),"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());
+            when(roles.findActiveGlobalRole(f.actor().userId(),"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());
             mvc.perform(get(path).header("Authorization","Bearer synthetic")).andExpect(status().isForbidden());
         } catch(Exception e){throw new AssertionError(e);}
     });}

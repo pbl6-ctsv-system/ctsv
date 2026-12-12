@@ -69,7 +69,7 @@ class UnitSyncRecoveryIT {
         }
     }
     boolean active(String id)throws Exception {
-        try(var c=SliceATestDatabaseSupport.open();var s=c.prepareStatement("SELECT dang_hoat_dong_nguon FROM dbo.don_vi WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?")){
+        try(var c=SliceATestDatabaseSupport.open();var s=c.prepareStatement("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?")){
             s.setLong(1,source);s.setString(2,id);try(var r=s.executeQuery()){r.next();return r.getBoolean(1);}
         }
     }

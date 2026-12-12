@@ -4,6 +4,7 @@ public final class HocBongFailure extends RuntimeException {
     private final int status;
     private final String code;
     private final String field;
+    private String authzAction="NONE";
 
     public HocBongFailure(int status,String code) { this(status,code,"request"); }
     public HocBongFailure(int status,String code,String field) {
@@ -13,4 +14,10 @@ public final class HocBongFailure extends RuntimeException {
     public int status(){return status;}
     public String code(){return code;}
     public String field(){return field;}
+    public String authzAction(){return authzAction;}
+    public static HocBongFailure authorization(pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision decision){
+        var failure=new HocBongFailure(403,decision.errorCode());
+        failure.authzAction=decision.authzAction();
+        return failure;
+    }
 }

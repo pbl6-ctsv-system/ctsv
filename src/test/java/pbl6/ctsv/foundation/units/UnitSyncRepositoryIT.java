@@ -31,15 +31,15 @@ class UnitSyncRepositoryIT {
             c.setAutoCommit(false);repository.upsertPage(c,source,List.of(row("9007199254740993",prefix,"raw",true)));c.commit();
             var mapping=repository.mappings(c,source);assertThat(mapping).hasSize(1);
             long id=mapping.get("9007199254740993");assertThat(id).isNotEqualTo(9007199254740993L);
-            try(var s=c.prepareStatement("UPDATE dbo.don_vi SET loai_don_vi=N'LOCAL',dang_hoat_dong=0 WHERE id=?")){s.setLong(1,id);s.executeUpdate();}
+            try(var s=c.prepareStatement("UPDATE dbo.don_vi SET loai_don_vi=N'LOCAL' WHERE id=?")){s.setLong(1,id);s.executeUpdate();}
             c.commit();
             repository.upsertPage(c,source,List.of(row("9007199254740993",prefix,null,false)));c.commit();
             repository.upsertPage(c,source,List.of(row("9007199254740993",prefix,null,false)));c.commit();
-            try(var s=c.prepareStatement("SELECT id,loai_don_vi,dang_hoat_dong,luu_tru_nguon,is_us_nguon,dang_hoat_dong_nguon FROM dbo.don_vi WHERE id=?")){
+            try(var s=c.prepareStatement("SELECT id,loai_don_vi,luu_tru_nguon,is_us_nguon,dang_hien_dien_nguon FROM dbo.don_vi WHERE id=?")){
                 s.setLong(1,id);try(var r=s.executeQuery()){
                     assertThat(r.next()).isTrue();assertThat(r.getLong(1)).isEqualTo(id);
-                    assertThat(r.getString(2)).isEqualTo("LOCAL");assertThat(r.getBoolean(3)).isFalse();
-                    assertThat(r.getString(4)).isNull();assertThat(r.getString(5)).isEqualTo("classification");assertThat(r.getBoolean(6)).isFalse();
+                    assertThat(r.getString(2)).isEqualTo("LOCAL");
+                    assertThat(r.getString(3)).isNull();assertThat(r.getString(4)).isEqualTo("classification");assertThat(r.getBoolean(5)).isFalse();
                 }
             }
             assertThat(repository.mappings(c,source)).hasSize(1);
@@ -67,7 +67,7 @@ class UnitSyncRepositoryIT {
             c.commit();
             repository.upsertPage(c,source,List.of(new UnitChangeDto("11","delete","123",null),new UnitChangeDto("12","delete","123",null)));c.commit();
             assertThat(repository.mappings(c,source)).isEqualTo(before).hasSize(1);
-            try(var s=c.prepareStatement("SELECT dang_hoat_dong_nguon FROM dbo.don_vi WHERE id=?")){
+            try(var s=c.prepareStatement("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id=?")){
                 s.setLong(1,before.get("11"));try(var r=s.executeQuery()){r.next();assertThat(r.getBoolean(1)).isFalse();}
             }
             try(var s=c.prepareStatement("SELECT don_vi_cha_id FROM dbo.don_vi WHERE id=?")){

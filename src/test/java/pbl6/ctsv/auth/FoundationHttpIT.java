@@ -291,7 +291,7 @@ class FoundationHttpIT {
   jdbc.update("INSERT dbo.TaiKhoan_VaiTro SELECT ?,ID FROM dbo.VaiTro WHERE MaVaiTro=N'AUTH_ADMIN'",principal.accountId().toString());
   send("GET",BASE+"/sinh-vien",null,a[1],null).status(403);
   var teacher=identity(null,false);
-  jdbc.update("INSERT dbo.can_bo(ma_cb,nguoi_dung_id,ho_ten,la_giang_vien) VALUES(?,?,N'Giảng viên giả lập P04',1)","P04-GV-"+UUID.randomUUID(),Long.parseLong(teacher[0]));
+  jdbc.update("INSERT dbo.can_bo(ma_cb,nguoi_dung_id,ho_ten) VALUES(?,?,N'Giảng viên giả lập P04')","P04-GV-"+UUID.randomUUID(),Long.parseLong(teacher[0]));
   send("GET",BASE+"/sinh-vien",null,teacher[1],null).status(403);
  }
 }

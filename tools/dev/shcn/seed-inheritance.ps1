@@ -30,13 +30,13 @@ try{
  $db.Open()
  $meta=@(Query "SELECT DB_NAME() dbname,CONVERT(nvarchar(128),SERVERPROPERTY('InstanceName')) instance_name,CASE WHEN SUSER_SNAME(owner_sid)=SUSER_SNAME() THEN 1 ELSE 0 END owned,compatibility_level,collation_name FROM sys.databases WHERE database_id=DB_ID()")
  if($meta.Count -ne 1 -or $meta[0].dbname -cne 'ctsv_dev' -or $meta[0].instance_name -cne 'DEV2022' -or $meta[0].owned -ne 1 -or $meta[0].compatibility_level -ne 160 -or $meta[0].collation_name -cne 'Vietnamese_100_CI_AS_SC'){throw 'DEV database target/owner/compatibility/collation mismatch.'}
- $migration=@(Query "SELECT version FROM dbo.flyway_schema_history WHERE version IN ('14','15','71') AND success=1")
- if($migration.Count -ne 3){throw 'SHCN schema/permission migrations must already exist; this tool never migrates.'}
+ $migration=@(Query "SELECT version FROM dbo.flyway_schema_history WHERE version IN ('14','15','71','84') AND success=1")
+ if($migration.Count -ne 4){throw 'SHCN schema/permission and V84 migrations must already exist; this tool never migrates.'}
  $catalog=Ledger 'shcn_dev_catalog_v1';$identities=Ledger 'shcn_dev_identities_v1'
  if(-not $catalog -or -not $identities){throw 'Existing owned SHCN DEV catalog/accounts required.'}
  $head=$identities['dev.truongkhoa']
  if(-not $head -or $head.Faculty -ne $catalog.FacultyA){throw 'Owned faculty head scope mismatch.'}
- $valid=@(Query 'SELECT id FROM dbo.don_vi WHERE id=@p0 AND ma=@p1 AND dang_hoat_dong=1' @($catalog.FacultyA,$faculty))
+ $valid=@(Query 'SELECT id FROM dbo.don_vi WHERE id=@p0 AND ma=@p1 AND dang_hien_dien_nguon=1' @($catalog.FacultyA,$faculty))
  if($valid.Count -ne 1){throw 'Owned faculty missing or changed.'}
  $lines=@(@{Class='DEV-SHCN-LOP-A1';ClassKey='ClassA1';Teacher='DEV-SHCN-GV-001';TeacherKey='StaffGV'},@{Class='DEV-SHCN-LOP-A2';ClassKey='ClassA2';Teacher='DEV-SHCN-TK-001';TeacherKey='StaffHead'})
  foreach($line in $lines){

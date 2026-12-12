@@ -22,11 +22,11 @@ public final class HoanTatLanXetService implements HoanTatQuyTrinh {
  public static final String VERSION="KKHT-GROUPS-FULL-1";
  private final TransactionTemplate tx;private final LanXetRepository runs;private final KetQuaRepository results;
  private final DotXetRepository roots;private final DotXetNhomService rounds;private final QuyTacApDungAccess rules;private final QuyService funds;
- private final AuthAccess auth;private final FoundationAccess identities;private final FoundationRoleAccess roles;private final HocVuHocBongTheoKySource source;
+ private final AuthAccess auth;private final FoundationAccess identities;private final FoundationAuthzPort authz;private final HocVuHocBongTheoKySource source;
  private final ObjectMapper json;private final NhatKyHocBongWriter audit;
  public HoanTatLanXetService(PlatformTransactionManager manager,LanXetRepository runs,KetQuaRepository results,DotXetRepository roots,DotXetNhomService rounds,QuyTacApDungAccess rules,QuyService funds,
-  AuthAccess auth,FoundationAccess identities,FoundationRoleAccess roles,HocVuHocBongTheoKySource source,ObjectMapper json,NhatKyHocBongWriter audit){
-  tx=new TransactionTemplate(manager);this.runs=runs;this.results=results;this.roots=roots;this.rounds=rounds;this.rules=rules;this.funds=funds;this.auth=auth;this.identities=identities;this.roles=roles;this.source=source;this.json=json;this.audit=audit;
+  AuthAccess auth,FoundationAccess identities,FoundationAuthzPort authz,HocVuHocBongTheoKySource source,ObjectMapper json,NhatKyHocBongWriter audit){
+  tx=new TransactionTemplate(manager);this.runs=runs;this.results=results;this.roots=roots;this.rounds=rounds;this.rules=rules;this.funds=funds;this.auth=auth;this.identities=identities;this.authz=authz;this.source=source;this.json=json;this.audit=audit;
  }
  @Override public String phienBan(){return VERSION;}
  private record DaNhan(long id,long round,long term,long scope,int revision,long rule,long actor,long role,AuthAccess.Principal principal,
@@ -56,8 +56,8 @@ public final class HoanTatLanXetService implements HoanTatQuyTrinh {
   tx.executeWithoutResult(s->runs.phanDoan(id,generation,owner,"publishing",metadata.size()));
   kiemTraAuth(accepted);
   tx.executeWithoutResult(s->{
-   var identity=identities.identify(accepted.principal(),false);var role=roles.findActiveGlobalRole(identity.userId(),"HOC_BONG","hoc_bong_chuyen_vien");
-   if(identity.userId()!=accepted.actor()||role.isEmpty()||role.get().roleId()!=accepted.role())throw new HocBongFailure(403,"ACCEPTED_WORK_FORBIDDEN");
+   var identity=identities.identify(accepted.principal(),false);var decision=authz.checkManagement(identity.userId(),FoundationAuthzPort.SubsystemCode.HOC_BONG,pbl6.ctsv.hocbong.access.QuyenHocBong.MANAGE);
+   if(identity.userId()!=accepted.actor()||!decision.allowed())throw new HocBongFailure(403,"ACCEPTED_WORK_FORBIDDEN");
    rules.khoaGhi();roots.khoaGhi();var view=rounds.doc(accepted.round());
    if(!(view.body() instanceof DotXetNhomDtos.DotXet round)||!"draft".equals(round.status())||round.inputRevision()!=accepted.revision()||!round.scope().id().equals(""+accepted.scope())||!round.ruleVersionId().equals(""+accepted.rule())||round.applyGraduationEligibility()!=graduation||!round.programTypeFilter().equals(filter))throw stale();
    rounds.kiemTraNhomTheoNguon(round);

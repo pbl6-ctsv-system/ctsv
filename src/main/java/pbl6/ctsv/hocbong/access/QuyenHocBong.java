@@ -1,0 +1,10 @@
+package pbl6.ctsv.hocbong.access;
+
+/** Active handlers only; future branch permissions are registered by their owning tasks. */
+public final class QuyenHocBong {
+    public static final String READ="hocbong.kkht.round.read";
+    public static final String CONFIG="hocbong.kkht.config.manage";
+    public static final String MANAGE="hocbong.kkht.round.manage";
+    public static final String UPLOAD="ctsv.files.uploadDocument";
+    private QuyenHocBong() {}
+}

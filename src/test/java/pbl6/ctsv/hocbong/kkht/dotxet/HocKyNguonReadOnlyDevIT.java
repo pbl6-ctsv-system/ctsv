@@ -152,10 +152,10 @@ class HocKyNguonReadOnlyDevIT {
         var identities=mock(FoundationAccess.class);
         var roles=mock(FoundationRoleAccess.class);
         var principal=new AuthAccess.Principal("synthetic-test",UUID.randomUUID(),1);
-        when(identities.identify(principal,true)).thenReturn(new FoundationAccess.Identity(1,null,principal));
-        when(roles.findActiveGlobalRole(1,"HOC_BONG","hoc_bong_chuyen_vien"))
+        when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(1,null,principal));
+        when(roles.findActiveGlobalRole(1,"HOC_BONG","cv_ctsv"))
             .thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(1)));
-        new HocBongAccess(manager,identities,roles).executeConsistentRead(principal,actor -> {
+        new HocBongAccess(manager,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.port()).executeConsistentRead(new pbl6.ctsv.hocbong.access.HocBongAccess.Caller(principal,null),actor -> {
             assertThat(jdbc.queryForObject("SELECT transaction_isolation_level FROM sys.dm_exec_sessions WHERE session_id=@@SPID",
                 Integer.class)).as("production default boundary must use SQL Server SERIALIZABLE").isEqualTo(4);
             var cutoff=jdbc.queryForObject("SELECT MAX(ngay_bat_dau) FROM dbo.hoc_ky",Date.class).toLocalDate();

@@ -33,12 +33,12 @@ class SnapshotHocVuHttpTest {
     @BeforeEach void setup(){
         for(String token:List.of("cv","student","admin")){
             var principal=new AuthAccess.Principal(token,UUID.randomUUID(),0);when(auth.verifyAccessToken(token)).thenReturn(principal);
-            when(identities.identify(principal,true)).thenReturn(new FoundationAccess.Identity(token.equals("cv")?301:302,null,principal));
+            when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(token.equals("cv")?301:302,null,principal));
         }
-        when(roles.findActiveGlobalRole(301,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
-        when(roles.findActiveGlobalRole(302,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());
+        when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
+        when(roles.findActiveGlobalRole(302,"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());
         when(manager.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());
-        mvc=MockMvcBuilders.standaloneSetup(new SnapshotHocVuController(auth,new HocBongAccess(manager,identities,roles),new ObjectMapper(),service))
+        mvc=MockMvcBuilders.standaloneSetup(new SnapshotHocVuController(auth,new HocBongAccess(manager,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles)),new ObjectMapper(),service))
             .setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
     }
     @Test void replaysCommittedReceiptWithHeaderAndNoStore() throws Exception {
@@ -74,7 +74,7 @@ class SnapshotHocVuHttpTest {
     @Test void springWiresControllerUsingExistingObjectMapperBean(){
         try(var context=new org.springframework.context.annotation.AnnotationConfigApplicationContext()){
             context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("fixture",Map.of("ctsv.foundation.enabled","true")));
-            context.registerBean(AuthAccess.class,()->auth);context.registerBean(HocBongAccess.class,()->new HocBongAccess(manager,identities,roles));
+            context.registerBean(AuthAccess.class,()->auth);context.registerBean(HocBongAccess.class,()->new HocBongAccess(manager,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles)));
             context.registerBean(SnapshotHocVuService.class,()->service);context.registerBean(ObjectMapper.class,()->new ObjectMapper());
             context.register(SnapshotHocVuController.class);context.refresh();assertThat(context.getBean(SnapshotHocVuController.class)).isNotNull();
         }

@@ -10,8 +10,8 @@ import {bootstrapRule,conditionLabels,commandFromDraft,draftFromRule,RuleFormErr
 import styles from './QuyTacPage.module.css';
 
 export type RuleFormMode='bootstrap'|'inherit'|'edit';
-type Props={client:AuthClient;mode:RuleFormMode;initial:RuleView|null;onCancel:()=>void;onSaved:(view:RuleView)=>Promise<void>;onForbidden:()=>void};
-export function QuyTacForm({client,mode,initial,onCancel,onSaved,onForbidden}:Props){
+type Props={canWrite:boolean;client:AuthClient;mode:RuleFormMode;initial:RuleView|null;onCancel:()=>void;onSaved:(view:RuleView)=>Promise<void>;onForbidden:()=>void};
+export function QuyTacForm({canWrite,client,mode,initial,onCancel,onSaved,onForbidden}:Props){
  const original=initial?.rule.formatVersion===2?initial.rule:null;
  const base=useRef<RuleCommand>(original??bootstrapRule()).current;
  const [draft,setDraft]=useState(()=>draftFromRule(base)),[tag,setTag]=useState(initial?.etag??'');
@@ -25,9 +25,9 @@ export function QuyTacForm({client,mode,initial,onCancel,onSaved,onForbidden}:Pr
  const editing=mode==='edit',bootstrap=mode==='bootstrap',fixed=bootstrap||editing&&base.parentVersionId===null;
  function begin(){if(pending.current)return false;pending.current=true;setBusy(true);setError('');return true;}
  function end(){pending.current=false;if(alive.current)setBusy(false);}
- function denied(e:unknown){if(e instanceof ApiError&&e.status===403){onForbidden();return true;}return false;}
+ function denied(e:unknown){if(e instanceof ApiError&&e.status===403){if(e.authzAction==='RELOAD_CAPABILITIES')setError('Quyền thao tác đã thay đổi. Dữ liệu nhập được giữ để đối chiếu.');else onForbidden();return true;}return false;}
  async function submit(e:FormEvent){
-  e.preventDefault();if(phase!=='editing'||pending.current)return;
+  e.preventDefault();if(!canWrite||phase!=='editing'||pending.current)return;
   let command:RuleCommand;
   try{command=commandFromDraft(draft,base,original,mode);}catch(e){
    if(e instanceof RuleFormError){setField(e.field);setError(e.message);requestAnimationFrame(()=>{const input=form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');input?.scrollIntoView({block:'center'});input?.focus({preventScroll:true});});}
@@ -73,8 +73,9 @@ export function QuyTacForm({client,mode,initial,onCancel,onSaved,onForbidden}:Pr
   <div className={styles.formHeader}><h2 ref={heading} tabIndex={-1}>{editing?'Sửa phiên '+original?.version:bootstrap?'Chuẩn bị bộ quy tắc 1414':'Tạo phiên kế thừa'}</h2><Button variant="secondary" disabled={busy} onClick={onCancel}><span aria-hidden="true">← </span>Quay lại chi tiết</Button></div>
   {original&&<p className={styles.muted}>{editing?'Phiên đang sửa':'Kế thừa'}: {original.decisionNumber} · Phiên {original.version}</p>}
   {bootstrap&&<p>Bộ ban đầu giữ các điều kiện và ngưỡng 1414 đã chốt. Nhập căn cứ và ngày hiệu lực để tạo.</p>}
+  {!canWrite&&<p role="status">Quyền cấu hình đã thay đổi. Dữ liệu nhập được giữ để đối chiếu; hiện chưa thể lưu.</p>}
   <form ref={form} onSubmit={submit} noValidate>
-   <fieldset disabled={busy||phase!=='editing'} className={styles.fields}>
+   <fieldset disabled={!canWrite||busy||phase!=='editing'} className={styles.fields}>
     <div className={styles.twoColumns}>
      <label>Số quyết định<input aria-label="Số quyết định" name="decisionNumber" value={draft.decisionNumber} readOnly={editing||bootstrap} maxLength={128} aria-invalid={invalid('decisionNumber')} aria-describedby={described('decisionNumber')} onChange={e=>setDraft({...draft,decisionNumber:e.target.value})}/>{fieldError('decisionNumber')}</label>
      <label>Hiệu lực từ<input aria-label="Hiệu lực từ" name="effectiveFrom" type="date" value={draft.effectiveFrom} aria-invalid={invalid('effectiveFrom')} aria-describedby={described('effectiveFrom')} onChange={e=>setDraft({...draft,effectiveFrom:e.target.value})}/>{fieldError('effectiveFrom')}</label>
@@ -106,7 +107,7 @@ export function QuyTacForm({client,mode,initial,onCancel,onSaved,onForbidden}:Pr
     {candidates!==null&&<>{candidates.length?<><p>Đã có phiên có cùng nội dung. Mở chi tiết để đối chiếu, không tạo thêm khi chưa xác minh.</p>{candidates.map(row=><Button key={row.id} variant="secondary" disabled={busy} onClick={async()=>{if(!begin())return;try{await onSaved(await readRuleView(client,row.id));}catch(e){if(!denied(e))setError(errorMessage(e));}finally{end();}}}>Mở {row.decisionNumber} · Phiên {row.version}</Button>)}</>:<><p>Chưa thấy phiên có cùng nội dung trong danh mục vừa đọc. Kiểm tra dữ liệu trước khi chủ động gửi lệnh mới.</p><Button disabled={busy||bootstrap} onClick={()=>{setPhase('editing');setCandidates(null);setError('');}}>Đã đối chiếu, tiếp tục chỉnh sửa</Button></>}</>}
    </section>}
    <div className={styles.actions}>
-    {phase==='editing'&&<Button type="submit" disabled={busy}>{busy?'Đang lưu…':editing?'Lưu thay đổi':bootstrap?'Tạo bộ quy tắc 1414':'Tạo phiên mới'}</Button>}
+    {canWrite&&phase==='editing'&&<Button type="submit" disabled={busy}>{busy?'Đang lưu…':editing?'Lưu thay đổi':bootstrap?'Tạo bộ quy tắc 1414':'Tạo phiên mới'}</Button>}
     {phase==='saved'&&<Button disabled={busy} onClick={()=>void confirm()}>Tải lại kết quả đã lưu</Button>}
 
    </div>

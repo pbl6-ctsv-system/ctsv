@@ -17,7 +17,7 @@ function Read-ShcnSeedPackage([string]$Directory){
  $codes=@('FacultyA','FacultyB','ProgramA','ProgramB','ClassA1','ClassA2','ClassB','StaffGV','StaffHead','StaffOther')
  if(@($manifest.fixtureCodes.Keys).Count -ne $codes.Count){throw 'Invalid fixture code inventory'}
  foreach($code in $codes){if(-not $manifest.fixtureCodes.ContainsKey($code) -or $manifest.fixtureCodes[$code] -notmatch '^DEV-SHCN-[A-Za-z0-9-]{1,23}$'){throw 'Fixture codes must stay in the owned DEV namespace'}}
- if($manifest.version -cne '1.5.0' -or $manifest.requiredCtsvMigration -cne '81'){throw 'SHCN Phase 2 package 1.5.0 requires migration V81'}
+ if($manifest.version -cne '1.6.0' -or $manifest.requiredCtsvMigration -cne '84'){throw 'SHCN Phase 2 package 1.6.0 requires migration V84'}
  $phaseCodes=@('StaffSpecialist','StaffDeputy','StaffBgh','Cohort','Semester','RlClassA','RlClassB','StudentA','StudentB','LateStudentA','LateStudentB')
  if($manifest.phase1.semesterCode -cnotmatch '^\d{4}$' -or $manifest.phase1.academicYear -cne '2098-2099' -or @($manifest.phase1.fixtureCodes.Keys).Count -ne $phaseCodes.Count){throw 'Invalid Phase 1 synthetic fixture inventory'}
  foreach($code in $phaseCodes){if(-not $manifest.phase1.fixtureCodes.ContainsKey($code) -or $manifest.phase1.fixtureCodes[$code] -notmatch '^DEV-SHCN-[A-Za-z0-9-]{1,23}$'){throw 'Phase 1 fixture codes must stay in the owned DEV namespace'}}

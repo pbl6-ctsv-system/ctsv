@@ -6,6 +6,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.LongStream;
 import javax.sql.DataSource;
@@ -24,6 +26,9 @@ import pbl6.ctsv.drl.reference.DrlReferenceData;
 import pbl6.ctsv.drl.reference.DrlReferenceData.EvaluationClass;
 import pbl6.ctsv.drl.reference.DrlReferenceData.EvaluationClassStatus;
 import pbl6.ctsv.foundation.api.AcademicSemesterSource.Semester;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
+import pbl6.ctsv.foundation.api.StaffReferenceSource.FacultyPosition;
+import pbl6.ctsv.foundation.sync.SyncReadFixture;
 import pbl6.ctsv.foundation.api.StaffReferenceSource.Staff;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoad;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus;
@@ -31,6 +36,7 @@ import pbl6.ctsv.foundation.api.StudentReferenceSource.ClassSummary;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.Cohort;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.ManagingUnit;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.TrainingClass;
+import pbl6.ctsv.foundation.sync.SyncTargetTestDatabase;
 import pbl6.ctsv.foundation.repository.FoundationRepository;
 import pbl6.ctsv.foundation.repository.JdbcStaffReferenceRepository;
 import pbl6.ctsv.foundation.repository.JdbcStudentReferenceRepository;
@@ -38,12 +44,11 @@ import pbl6.ctsv.foundation.repository.JdbcStudentReferenceRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
-import static pbl6.ctsv.drl.reference.DrlReferenceData.SemesterStatus.ABSENT_FROM_SOURCE;
-import static pbl6.ctsv.drl.reference.DrlReferenceData.SemesterStatus.NOT_FOUND;
-import static pbl6.ctsv.drl.reference.DrlReferenceData.SemesterStatus.PRESENT;
+import static pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterStatus.ABSENT_FROM_SOURCE;
+import static pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterStatus.NOT_FOUND;
+import static pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterStatus.PRESENT;
 import static pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus.MISSING;
-import static pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus.NEEDS_VERIFICATION;
-import static pbl6.ctsv.foundation.api.StudentReferenceSource.MAX_STUDENT_IDS;
+import static pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus.MULTIPLE;
 
 /** SQL IT for DRL-02.5 using rollback fixtures and production read ports. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -55,15 +60,16 @@ class DrlReferenceDataIT {
     private JdbcTemplate jdbc;
     private TransactionTemplate tx;
     private DrlReferenceData references;
+    private long sourceId;
+    private VerifiedSourceContext snapshot;
 
     @BeforeAll
     void connectToVerifiedSchema() throws Exception {
-        var source = DrlTestDatabase.source(DrlTestDatabase.FRESH);
-        var flyway = DrlTestDatabase.flyway(source, DrlTestDatabase.TARGET);
+        var source = SyncTargetTestDatabase.dataSource();
+        var flyway = SyncTargetTestDatabase.migrateTo(null);
         flyway.validate();
-        var currentMigration = flyway.info().current();
-        assertThat(currentMigration).isNotNull();
-        assertThat(currentMigration.getVersion().getVersion()).isEqualTo(DrlTestDatabase.TARGET);
+        assertThat(flyway.info().pending()).isEmpty();
+        assertThat(Integer.parseInt(flyway.info().current().getVersion().getVersion())).isGreaterThanOrEqualTo(86);
 
         context = new AnnotationConfigApplicationContext();
         TestPropertyValues.of("spring.jpa.hibernate.ddl-auto=validate", "spring.jpa.open-in-view=false")
@@ -76,9 +82,11 @@ class DrlReferenceDataIT {
         jdbc = context.getBean(JdbcTemplate.class);
         tx = new TransactionTemplate(context.getBean(JpaTransactionManager.class));
         var em = SharedEntityManagerCreator.createSharedEntityManager(context.getBean(EntityManagerFactory.class));
+        var fixture = SyncReadFixture.create(jdbc, DrlReferenceData.REQUIRED_RESOURCES);
+        sourceId = fixture.sourceId();
         references = new DrlReferenceData(
                 new FoundationRepository(em, jdbc), new JdbcStudentReferenceRepository(jdbc),
-                new JdbcStaffReferenceRepository(jdbc));
+                new JdbcStaffReferenceRepository(jdbc), fixture.port(jdbc));
     }
 
     @AfterAll
@@ -93,24 +101,24 @@ class DrlReferenceDataIT {
         String key = key();
         inRollback(() -> {
             long active = insert("""
-                    INSERT dbo.hoc_ky(ma, ten, nam_hoc_nguon, ngay_bat_dau, ngay_ket_thuc, trang_thai_xac_minh_moc)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """, key + "-A", "Học kỳ kiểm thử", "2098-2099", LocalDate.of(2098, 9, 1),
+                    INSERT dbo.hoc_ky(he_thong_nguon_id, ma, ten, nam_hoc_nguon, ngay_bat_dau, ngay_ket_thuc, trang_thai_xac_minh_moc)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, sourceId, key + "-A", "Học kỳ kiểm thử", "2098-2099", LocalDate.of(2098, 9, 1),
                     LocalDate.of(2098, 12, 20), "CHUA_XAC_MINH");
             long absent = semester(key + "-B", false);
             semester(key(), true);
 
-            var first = references.findSemesters(key, 0, 1);
+            var first = references.findSemesters(snapshot, key, 0, 1);
             assertThat(first.page()).isZero();
             assertThat(first.size()).isEqualTo(1);
-            assertThat(first.totalElements()).isEqualTo(2);
+            assertThat(first.totalElements()).isEqualTo(1);
             assertThat(first.items()).extracting(Semester::id).containsExactly(active);
 
-            var second = references.findSemesters(key, 1, 1);
+            var second = references.findSemesters(snapshot, key, 1, 1);
             assertThat(second.page()).isEqualTo(1);
             assertThat(second.size()).isEqualTo(1);
-            assertThat(second.totalElements()).isEqualTo(2);
-            assertThat(second.items()).extracting(Semester::id).containsExactly(absent);
+            assertThat(second.totalElements()).isEqualTo(1);
+            assertThat(second.items()).isEmpty();
 
             var found = references.findSemester(active).orElseThrow();
             assertThat(found.code()).isEqualTo(key + "-A");
@@ -134,15 +142,15 @@ class DrlReferenceDataIT {
             load(student, absent, POSITIVE, true);
             var ids = List.of(student);
 
-            var found = references.findStudents(current, ids);
+            var found = references.findStudents(snapshot, current, ids);
             assertThat(found.semesterStatus()).isEqualTo(PRESENT);
             assertThat(found.students().get(student).academicLoad()).isEqualTo(new AcademicLoad(MISSING, null));
 
-            var deleted = references.findStudents(absent, ids);
+            var deleted = references.findStudents(snapshot, absent, ids);
             assertThat(deleted.semesterStatus()).isEqualTo(ABSENT_FROM_SOURCE);
             assertThat(deleted.students()).isEmpty();
 
-            var missing = references.findStudents(UNKNOWN_ID, ids);
+            var missing = references.findStudents(snapshot, UNKNOWN_ID, ids);
             assertThat(missing.semesterStatus()).isEqualTo(NOT_FOUND);
             assertThat(missing.students()).isEmpty();
         });
@@ -153,13 +161,13 @@ class DrlReferenceDataIT {
         inRollback(() -> {
             long semester = semester(key(), true);
             String classCode = key();
-            long trainingClass = insert("INSERT dbo.lop_sinh_hoat(ma, ten) VALUES (?, ?)",
+            long trainingClass = insert("INSERT dbo.lop_sinh_hoat(he_thong_nguon_id, ma, ten) VALUES (?, ?, ?)", sourceId,
                     classCode, "Lớp đào tạo synthetic");
             long withClass = student("001234", trainingClass, null, null, null, true);
             long withoutClass = student(key(), null, null, null, null, false);
 
-            var students = references.findStudents(semester, List.of(withClass, withoutClass, UNKNOWN_ID)).students();
-            assertThat(students).containsOnlyKeys(withClass, withoutClass);
+            var students = references.findStudents(snapshot, semester, List.of(withClass, withoutClass, UNKNOWN_ID)).students();
+            assertThat(students).containsOnlyKeys(withClass);
             var found = students.get(withClass);
             assertThat(found.id()).isEqualTo(withClass);
             assertThat(found.mssv()).isEqualTo("001234");
@@ -167,9 +175,7 @@ class DrlReferenceDataIT {
             assertThat(found.present()).isTrue();
             assertThat(found.trainingClass())
                     .isEqualTo(new TrainingClass(trainingClass, classCode, "Lớp đào tạo synthetic"));
-            assertThat(students.get(withoutClass).id()).isEqualTo(withoutClass);
-            assertThat(students.get(withoutClass).trainingClass()).isNull();
-            assertThat(students.get(withoutClass).present()).isFalse();
+            assertThat(students).doesNotContainKey(withoutClass);
         });
     }
 
@@ -181,24 +187,24 @@ class DrlReferenceDataIT {
             long studentCohort = cohort(search + "-A", "2097", true);
             long classCohort = cohort(search + "-B", null, false);
             cohort(key(), "2096", true);
-            long trainingClass = insert("INSERT dbo.lop_sinh_hoat(ma, khoa_hoc_id) VALUES (?, ?)", key(), classCohort);
+            long trainingClass = insert("INSERT dbo.lop_sinh_hoat(he_thong_nguon_id, ma, khoa_hoc_id) VALUES (?, ?, ?)", sourceId, key(), classCohort);
             long assigned = student(key(), trainingClass, studentCohort, null, null, true);
             long unassigned = student(key(), trainingClass, null, null, null, true);
             var expected = new Cohort(studentCohort, search + "-A", "2097", true);
 
-            var first = references.findCohorts(search, 0, 1);
+            var first = references.findCohorts(snapshot, search, 0, 1);
             assertThat(first.page()).isZero();
             assertThat(first.size()).isEqualTo(1);
-            assertThat(first.totalElements()).isEqualTo(2);
+            assertThat(first.totalElements()).isEqualTo(1);
             assertThat(first.items()).containsExactly(expected);
 
-            var second = references.findCohorts(search, 1, 1);
+            var second = references.findCohorts(snapshot, search, 1, 1);
             assertThat(second.page()).isEqualTo(1);
             assertThat(second.size()).isEqualTo(1);
-            assertThat(second.totalElements()).isEqualTo(2);
-            assertThat(second.items()).containsExactly(new Cohort(classCohort, search + "-B", null, false));
+            assertThat(second.totalElements()).isEqualTo(1);
+            assertThat(second.items()).isEmpty();
 
-            var students = references.findStudents(semester, List.of(assigned, unassigned)).students();
+            var students = references.findStudents(snapshot, semester, List.of(assigned, unassigned)).students();
             assertThat(students.get(assigned).trainingClass().id()).isEqualTo(trainingClass);
             assertThat(students.get(assigned).cohort()).isEqualTo(expected);
             assertThat(students.get(unassigned).cohort()).isNull();
@@ -210,27 +216,26 @@ class DrlReferenceDataIT {
         inRollback(() -> {
             String search = key();
             String unitCode = key();
-            long managingUnit = insert("INSERT dbo.don_vi(ma, ten) VALUES (?, ?)",
+            long managingUnit = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma, ten) VALUES (?, ?, ?)", sourceId,
                     unitCode, "Khoa quản lý synthetic");
             long linkedClass = catalogClass(search + "-A", "Lớp có Khoa", managingUnit, "0", true);
             long unlinkedClass = catalogClass(search + "-B", "Lớp thiếu Khoa", null, null, false);
             catalogClass(key(), "Lớp ngoài tìm kiếm", managingUnit, "0", true);
 
-            var first = references.findClasses(search, 0, 1);
+            var first = references.findClasses(snapshot, search, 0, 1);
             assertThat(first.page()).isZero();
             assertThat(first.size()).isEqualTo(1);
-            assertThat(first.totalElements()).isEqualTo(2);
+            assertThat(first.totalElements()).isEqualTo(1);
             assertThat(first.items()).containsExactly(new ClassSummary(linkedClass, search + "-A",
                     "Lớp có Khoa", true, new ManagingUnit(managingUnit, unitCode, "Khoa quản lý synthetic"), "0"));
 
-            var second = references.findClasses(search, 1, 1);
+            var second = references.findClasses(snapshot, search, 1, 1);
             assertThat(second.page()).isEqualTo(1);
-            assertThat(second.totalElements()).isEqualTo(2);
-            assertThat(second.items()).containsExactly(new ClassSummary(unlinkedClass, search + "-B",
-                    "Lớp thiếu Khoa", false, null, null));
-            var pastEnd = references.findClasses(search, 2, 1);
+            assertThat(second.totalElements()).isEqualTo(1);
+            assertThat(second.items()).isEmpty();
+            var pastEnd = references.findClasses(snapshot, search, 2, 1);
             assertThat(pastEnd.items()).isEmpty();
-            assertThat(pastEnd.totalElements()).isEqualTo(2);
+            assertThat(pastEnd.totalElements()).isEqualTo(1);
         });
     }
 
@@ -244,7 +249,7 @@ class DrlReferenceDataIT {
             long missingFlag = catalogClass(code + "-C", name + " C", null, null, true);
             catalogClass(code + "-D", name.replace("%", "X") + " D", null, "1", true);
 
-            var page = references.findClasses(name, 0, 10);
+            var page = references.findClasses(snapshot, name, 0, 10);
             assertThat(page.totalElements()).isEqualTo(3);
             assertThat(page.items()).extracting(ClassSummary::id).containsExactly(combined, ordinary, missingFlag);
             assertThat(page.items()).extracting(ClassSummary::sourceCombinedClassFlag).containsExactly("1", "0", null);
@@ -259,13 +264,13 @@ class DrlReferenceDataIT {
             String name = "Khoa cùng tên synthetic";
             String firstCode = prefix + "-A";
             String secondCode = prefix + "-B";
-            long secondUnit = insert("INSERT dbo.don_vi(ma, ten, loai_don_vi) VALUES (?, ?, ?)",
+            long secondUnit = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma, ten, loai_don_vi) VALUES (?, ?, ?, ?)", sourceId,
                     secondCode, name, "phong");
-            long firstUnit = insert("INSERT dbo.don_vi(ma, ten) VALUES (?, ?)", firstCode, name);
+            long firstUnit = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma, ten) VALUES (?, ?, ?)", sourceId, firstCode, name);
             long outsideUnit = insert("""
-                    INSERT dbo.don_vi(ma, ten, loai_don_vi, ma_bo_phan_nguon, is_us_nguon)
-                    VALUES (?, ?, ?, ?, ?)
-                    """, prefix + "-C", "Khoa ngoài phạm vi", "khoa", "199", "1");
+                    INSERT dbo.don_vi(he_thong_nguon_id, ma, ten, loai_don_vi, ma_bo_phan_nguon, is_us_nguon)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """, sourceId, prefix + "-C", "Khoa ngoài phạm vi", "khoa", "199", "1");
             long secondClass = catalogClass(key(), "Lớp ghép", secondUnit, "1", true);
             long firstClass = catalogClass(key(), "Lớp thường", firstUnit, "0", true);
             long anotherFirstClass = catalogClass(key(), "Lớp cùng Khoa", firstUnit, "0", true);
@@ -273,7 +278,7 @@ class DrlReferenceDataIT {
             catalogClass(key(), "Lớp ngoài phạm vi", outsideUnit, "0", true);
 
             var classes = List.of(secondClass, firstClass, anotherFirstClass, firstClass, unlinkedClass, UNKNOWN_ID);
-            assertThat(references.findManagingFaculties(classes)).containsExactly(
+            assertThat(references.findManagingFaculties(snapshot, classes)).containsExactly(
                     new ManagingUnit(firstUnit, firstCode, name), new ManagingUnit(secondUnit, secondCode, name));
         });
     }
@@ -281,15 +286,15 @@ class DrlReferenceDataIT {
     @Test
     void keepsAnEmptyScopeEmptyAndRejectsInvalidClassIds() {
         inRollback(() -> {
-            long unit = insert("INSERT dbo.don_vi(ma) VALUES (?)", key());
+            long unit = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
             long trainingClass = catalogClass(key(), "Lớp có Khoa", unit, "0", true);
 
-            assertThat(references.findManagingFaculties(List.of())).isEmpty();
-            assertThatThrownBy(() -> references.findManagingFaculties(null))
+            assertThat(references.findManagingFaculties(snapshot, List.of())).isEmpty();
+            assertThatThrownBy(() -> references.findManagingFaculties(snapshot, null))
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> references.findManagingFaculties(Collections.singletonList(null)))
+            assertThatThrownBy(() -> references.findManagingFaculties(snapshot, Collections.singletonList(null)))
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> references.findManagingFaculties(List.of(trainingClass, 0L)))
+            assertThatThrownBy(() -> references.findManagingFaculties(snapshot, List.of(trainingClass, 0L)))
                     .isInstanceOf(IllegalArgumentException.class);
         });
     }
@@ -299,12 +304,12 @@ class DrlReferenceDataIT {
         inRollback(() -> {
             String code = key();
             String name = "Khoa phạm vi lớn synthetic";
-            long unit = insert("INSERT dbo.don_vi(ma, ten) VALUES (?, ?)", code, name);
+            long unit = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma, ten) VALUES (?, ?, ?)", sourceId, code, name);
             long trainingClass = catalogClass(key(), "Lớp có Khoa", unit, "0", true);
             var classes = new ArrayList<>(LongStream.range(UNKNOWN_ID - 2_100, UNKNOWN_ID).boxed().toList());
             classes.add(trainingClass);
 
-            assertThat(references.findManagingFaculties(classes)).containsExactly(new ManagingUnit(unit, code, name));
+            assertThat(references.findManagingFaculties(snapshot, classes)).containsExactly(new ManagingUnit(unit, code, name));
         });
     }
 
@@ -313,7 +318,7 @@ class DrlReferenceDataIT {
         inRollback(() -> {
             long semester = semester(key(), true);
             long otherSemester = semester(key(), true);
-            long source = assignmentSource();
+            long source = sourceId;
             long original = catalogClass(key(), "Lớp đào tạo", null, "0", true);
             long combined = catalogClass(key(), "Lớp ghép", null, "1", true);
             long ordinary = catalogClass(key(), "Lớp thường", null, "0", true);
@@ -322,10 +327,12 @@ class DrlReferenceDataIT {
             long excludedRows = student(key(), original, null, null, null, true);
             assignment(source, otherSemester, excludedRows, combined, true);
             assignment(source, semester, excludedRows, combined, false);
+            long removed = catalogClass(key(), "Vắng nguồn", null, "1", false);
+            assignment(source, semester, excludedRows, removed, true);
             assignment(source, semester, excludedRows, ordinary, true);
             assignment(source, semester, excludedRows, unclassified, true);
 
-            var batch = references.findEvaluationClasses(semester, List.of(unassigned, excludedRows));
+            var batch = references.findEvaluationClasses(snapshot, semester, List.of(unassigned, excludedRows));
             assertThat(batch.semesterStatus()).isEqualTo(PRESENT);
             assertThat(batch.students()).containsOnlyKeys(unassigned, excludedRows);
             assertThat(batch.students().values()).allSatisfy(studentClass -> {
@@ -333,12 +340,12 @@ class DrlReferenceDataIT {
                 assertThat(studentClass.trainingClass().id()).isEqualTo(original);
                 assertThat(studentClass.evaluationClass()).isEqualTo(studentClass.trainingClass());
             });
-            assertThat(references.findClassRoster(semester, original).members()).extracting(EvaluationClass::studentId)
+            assertThat(references.findClassRoster(snapshot, semester, original).members()).extracting(EvaluationClass::studentId)
                     .containsExactlyInAnyOrder(unassigned, excludedRows);
-            assertThat(references.findClassRoster(semester, combined).members()).isEmpty();
-            assertThat(references.findClassRoster(semester, ordinary).members()).isEmpty();
-            assertThat(references.findClassRoster(semester, unclassified).members()).isEmpty();
-            assertThat(references.findClassRoster(otherSemester, combined).members())
+            assertThat(references.findClassRoster(snapshot, semester, combined).members()).isEmpty();
+            assertThat(references.findClassRoster(snapshot, semester, ordinary).members()).isEmpty();
+            assertThat(references.findClassRoster(snapshot, semester, unclassified).members()).isEmpty();
+            assertThat(references.findClassRoster(snapshot, otherSemester, combined).members())
                     .extracting(EvaluationClass::studentId).containsExactly(excludedRows);
         });
     }
@@ -347,9 +354,9 @@ class DrlReferenceDataIT {
     void usesCombinedClassAndItsFacultyAndIncludesStudentWithoutBallot() {
         inRollback(() -> {
             long semester = semester(key(), true);
-            long source = assignmentSource();
-            long originalUnit = insert("INSERT dbo.don_vi(ma) VALUES (?)", key());
-            long combinedUnit = insert("INSERT dbo.don_vi(ma) VALUES (?)", key());
+            long source = sourceId;
+            long originalUnit = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
+            long combinedUnit = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
             long original = catalogClass(key(), "Lớp đào tạo", originalUnit, "0", true);
             long combined = catalogClass(key(), "Lớp ghép", combinedUnit, "1", true);
             String mssv = key();
@@ -358,7 +365,7 @@ class DrlReferenceDataIT {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLPhieu WHERE SinhVienID = ?",
                     Integer.class, assigned)).isZero();
 
-            var result = references.findEvaluationClasses(semester, List.of(assigned)).students().get(assigned);
+            var result = references.findEvaluationClasses(snapshot, semester, List.of(assigned)).students().get(assigned);
             assertThat(result.status()).isEqualTo(EvaluationClassStatus.RESOLVED);
             assertThat(result.mssv()).isEqualTo(mssv);
             assertThat(result.trainingClass().id()).isEqualTo(original);
@@ -366,10 +373,10 @@ class DrlReferenceDataIT {
             assertThat(result.evaluationClass().id()).isEqualTo(combined);
             assertThat(result.evaluationClass().managingUnit().id()).isEqualTo(combinedUnit);
 
-            var roster = references.findClassRoster(semester, combined);
+            var roster = references.findClassRoster(snapshot, semester, combined);
             assertThat(roster.semesterStatus()).isEqualTo(PRESENT);
             assertThat(roster.members()).containsExactly(result);
-            assertThat(references.findClassRoster(semester, original).members()).isEmpty();
+            assertThat(references.findClassRoster(snapshot, semester, original).members()).isEmpty();
         });
     }
 
@@ -377,7 +384,7 @@ class DrlReferenceDataIT {
     void isolatesConflictingCombinedAssignmentsFromResolvedStudentsAndRosters() {
         inRollback(() -> {
             long semester = semester(key(), true);
-            long source = assignmentSource();
+            long source = sourceId;
             long original = catalogClass(key(), "Lớp đào tạo", null, "0", true);
             long combined = catalogClass(key(), "Lớp ghép A", null, "1", true);
             long otherCombined = catalogClass(key(), "Lớp ghép B", null, "1", true);
@@ -386,20 +393,20 @@ class DrlReferenceDataIT {
             assignment(source, semester, unresolved, combined, true);
             assignment(source, semester, unresolved, otherCombined, true);
             assignment(source, semester, assigned, combined, true);
-            assignment(assignmentSource(), semester, assigned, combined, true);
+            assignment(insert("INSERT dbo.he_thong_ngoai(ma) VALUES (?)", key()), semester, assigned, combined, true);
 
-            var results = references.findEvaluationClasses(semester, List.of(unresolved, assigned)).students();
+            var results = references.findEvaluationClasses(snapshot, semester, List.of(unresolved, assigned)).students();
             assertThat(results.get(unresolved).status()).isEqualTo(EvaluationClassStatus.NEEDS_VERIFICATION);
             assertThat(results.get(unresolved).trainingClass().id()).isEqualTo(original);
             assertThat(results.get(unresolved).evaluationClass()).isNull();
             assertThat(results.get(assigned).evaluationClass().id()).isEqualTo(combined);
-            var combinedRoster = references.findClassRoster(semester, combined);
+            var combinedRoster = references.findClassRoster(snapshot, semester, combined);
             assertThat(combinedRoster.members()).containsExactly(results.get(assigned));
             assertThat(combinedRoster.studentsNeedingVerification()).containsExactly(results.get(unresolved));
-            var otherCombinedRoster = references.findClassRoster(semester, otherCombined);
+            var otherCombinedRoster = references.findClassRoster(snapshot, semester, otherCombined);
             assertThat(otherCombinedRoster.members()).isEmpty();
             assertThat(otherCombinedRoster.studentsNeedingVerification()).containsExactly(results.get(unresolved));
-            var originalRoster = references.findClassRoster(semester, original);
+            var originalRoster = references.findClassRoster(snapshot, semester, original);
             assertThat(originalRoster.members()).isEmpty();
             assertThat(originalRoster.studentsNeedingVerification()).containsExactly(results.get(unresolved));
         });
@@ -421,7 +428,7 @@ class DrlReferenceDataIT {
             load(missingProgram, semester, POSITIVE, true);
             load(missingType, semester, POSITIVE, true);
 
-            var students = references.findStudents(semester, List.of(bachelor, engineer, missingProgram, missingType)).students();
+            var students = references.findStudents(snapshot, semester, List.of(bachelor, engineer, missingProgram, missingType)).students();
             assertThat(students.get(bachelor).program().id()).isEqualTo(bachelorProgram);
             assertThat(students.get(bachelor).program().code()).isEqualTo(bachelorCode);
             assertThat(students.get(bachelor).program().name()).isEqualTo("Cử nhân synthetic");
@@ -454,7 +461,7 @@ class DrlReferenceDataIT {
             load(missing, otherSemester, POSITIVE, true);
             load(differentStudent, semester, POSITIVE, true);
 
-            var students = references.findStudents(semester, List.of(positive, zero, nullValue, missing)).students();
+            var students = references.findStudents(snapshot, semester, List.of(positive, zero, nullValue, missing)).students();
             assertThat(students).containsOnlyKeys(positive, zero, nullValue, missing);
             assertThat(students.get(positive).academicLoad()).isEqualTo(presentLoad(POSITIVE));
             assertThat(students.get(zero).academicLoad()).isEqualTo(presentLoad(BigDecimal.ZERO));
@@ -476,8 +483,8 @@ class DrlReferenceDataIT {
             load(conflicting, semester, BigDecimal.ZERO, true);
             load(unaffected, semester, POSITIVE, true);
 
-            var students = references.findStudents(semester, List.of(repeated, conflicting, unaffected)).students();
-            var unresolved = new AcademicLoad(NEEDS_VERIFICATION, null);
+            var students = references.findStudents(snapshot, semester, List.of(repeated, conflicting, unaffected)).students();
+            var unresolved = new AcademicLoad(MULTIPLE, null);
             assertThat(students.get(repeated).academicLoad()).isEqualTo(unresolved);
             assertThat(students.get(conflicting).academicLoad()).isEqualTo(unresolved);
             assertThat(students.get(unaffected).academicLoad()).isEqualTo(presentLoad(POSITIVE));
@@ -494,26 +501,31 @@ class DrlReferenceDataIT {
             load(hasCurrent, semester, BigDecimal.ZERO, false);
             load(onlyDeleted, semester, POSITIVE, false);
 
-            var students = references.findStudents(semester, List.of(hasCurrent, onlyDeleted)).students();
+            var students = references.findStudents(snapshot, semester, List.of(hasCurrent, onlyDeleted)).students();
             assertThat(students.get(hasCurrent).academicLoad()).isEqualTo(presentLoad(POSITIVE));
             assertThat(students.get(onlyDeleted).academicLoad()).isEqualTo(new AcademicLoad(MISSING, null));
         });
     }
 
     @Test
-    void sharesTheCallerTransactionAndEnforcesBoundedLookup() {
+    void sharesTheCallerTransactionAndDeduplicatesLargeIdLists() {
         String semesterCode = key();
         inRollback(() -> {
             long semester = semester(semesterCode, true);
             long first = student();
             long second = student();
-            var singleton = references.findStudents(semester, List.of(first));
-            var group = references.findStudents(semester, List.of(second, first));
+            var singleton = references.findStudents(snapshot, semester, List.of(first));
+            var group = references.findStudents(snapshot, semester, List.of(second, first));
             assertThat(singleton.students()).containsOnlyKeys(first);
             assertThat(group.students()).containsOnlyKeys(first, second);
             assertThat(group.students().get(first)).isEqualTo(singleton.students().get(first));
-            assertThat(references.findStudents(semester, List.of()).students()).isEmpty();
-            assertThatThrownBy(() -> references.findStudents(semester, Collections.nCopies(MAX_STUDENT_IDS + 1, first)))
+            assertThat(references.findStudents(snapshot, semester, List.of()).students()).isEmpty();
+            var scope = new ArrayList<>(LongStream.rangeClosed(1, 2500).map(i -> Long.MAX_VALUE - i).boxed().toList());
+            scope.add(first);
+            assertThat(references.findStudents(snapshot, semester, scope).students()).containsOnlyKeys(first);
+            assertThat(references.findStudents(snapshot, semester, Collections.nCopies(2500, first)).students())
+                    .containsOnlyKeys(first);
+            assertThatThrownBy(() -> references.findStudents(snapshot, semester, List.of(-1L)))
                     .isInstanceOf(IllegalArgumentException.class);
         });
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hoc_ky WHERE ma = ?", Integer.class, semesterCode))
@@ -523,8 +535,8 @@ class DrlReferenceDataIT {
     @Test
     void readsServingDeansAndFacultyRepresentativesFromCurrentUnit() {
         inRollback(() -> {
-            long faculty = insert("INSERT dbo.don_vi(ma) VALUES (?)", key());
-            long otherFaculty = insert("INSERT dbo.don_vi(ma) VALUES (?)", key());
+            long faculty = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
+            long otherFaculty = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
             long dean = staff(faculty, key(), "Trưởng khoa", "CV1209", "0", null);
             long deputy = staff(faculty, key(), "Phó trưởng khoa", "CV1210", null, "101");
             staff(faculty, key(), "Trưởng Bộ môn", "CV1211", null, null);
@@ -533,12 +545,12 @@ class DrlReferenceDataIT {
             staff(otherFaculty, key(), "Trưởng khoa khác", "CV1209", "0", null);
             staff(null, key(), "Thiếu đơn vị công tác", "CV1209", null, null);
 
-            assertThat(references.findDeans(faculty)).singleElement().satisfies(result -> {
+            assertThat(references.findDeans(snapshot, faculty)).singleElement().satisfies(result -> {
                 assertThat(result.id()).isEqualTo(dean);
                 assertThat(result.employingUnitId()).isEqualTo(faculty);
-                assertThat(result.positionCode()).isEqualTo("CV1209");
+                assertThat(result.position()).isEqualTo(FacultyPosition.TRUONG_KHOA);
             });
-            assertThat(references.findFacultyRepresentatives(faculty)).extracting(Staff::id)
+            assertThat(references.findFacultyRepresentatives(snapshot, faculty)).extracting(Staff::id)
                     .containsExactlyInAnyOrder(dean, deputy);
         });
     }
@@ -546,8 +558,8 @@ class DrlReferenceDataIT {
     @Test
     void searchesReplacementStaffByEvaluationClassFacultyAndLiteralNameOrCode() {
         inRollback(() -> {
-            long faculty = insert("INSERT dbo.don_vi(ma) VALUES (?)", key());
-            long trainingFaculty = insert("INSERT dbo.don_vi(ma) VALUES (?)", key());
+            long faculty = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
+            long trainingFaculty = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
             long evaluationClass = catalogClass(key(), "Lớp đánh giá", faculty, "1", true);
             long classWithoutFaculty = catalogClass(key(), "Lớp thiếu Khoa", null, "0", true);
             String deanCode = "CB%_" + key();
@@ -556,13 +568,13 @@ class DrlReferenceDataIT {
             long retired = staff(faculty, key(), "Lê Hoài", "CV1220", "1", null);
             staff(trainingFaculty, key(), "Trần Bình", null, null, null);
 
-            assertThat(references.findHomeroomReplacementCandidates(evaluationClass, "  ")).extracting(Staff::id)
-                    .containsExactlyInAnyOrder(dean, unknownPosition, retired);
-            assertThat(references.findHomeroomReplacementCandidates(evaluationClass, "Trần Bình")).extracting(Staff::id)
+            assertThat(references.findHomeroomReplacementCandidates(snapshot, evaluationClass, "  ")).extracting(Staff::id)
+                    .containsExactlyInAnyOrder(dean, unknownPosition).doesNotContain(retired);
+            assertThat(references.findHomeroomReplacementCandidates(snapshot, evaluationClass, "Trần Bình")).extracting(Staff::id)
                     .containsExactly(unknownPosition);
-            assertThat(references.findHomeroomReplacementCandidates(evaluationClass, "CB%_")).extracting(Staff::id)
+            assertThat(references.findHomeroomReplacementCandidates(snapshot, evaluationClass, "CB%_")).extracting(Staff::id)
                     .containsExactly(dean);
-            assertThat(references.findHomeroomReplacementCandidates(classWithoutFaculty, null)).isEmpty();
+            assertThat(references.findHomeroomReplacementCandidates(snapshot, classWithoutFaculty, null)).isEmpty();
         });
     }
 
@@ -574,8 +586,8 @@ class DrlReferenceDataIT {
             long evaluationClass = catalogClass(key(), "Lớp đánh giá", null, "1", true);
             long otherClass = catalogClass(key(), "Lớp khác", null, "0", true);
             String assignedCode = key();
-            long assigned = staff(null, assignedCode, "GVCN nguồn", null, null, null);
-            long adviser = staff(null, key(), "Cố vấn nguồn", null, null, null);
+            long assigned = staff(insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key()), assignedCode, "GVCN nguồn", null, null, null);
+            long adviser = staff(insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key()), key(), "Cố vấn nguồn", null, null, null);
 
             homeroomAssignment(evaluationClass, semester, assigned, adviser);
             homeroomAssignment(evaluationClass, semester, assigned, null);
@@ -583,7 +595,7 @@ class DrlReferenceDataIT {
             homeroomAssignment(evaluationClass, otherSemester, adviser, null);
             homeroomAssignment(otherClass, semester, adviser, null);
 
-            assertThat(references.findSuggestedHomeroomTeacher(semester, evaluationClass)).hasValueSatisfying(result -> {
+            assertThat(references.findSuggestedHomeroomTeacher(snapshot, semester, evaluationClass)).hasValueSatisfying(result -> {
                 assertThat(result.id()).isEqualTo(assigned);
                 assertThat(result.code()).isEqualTo(assignedCode);
             });
@@ -595,20 +607,20 @@ class DrlReferenceDataIT {
         inRollback(() -> {
             long semester = semester(key(), true);
             long evaluationClass = catalogClass(key(), "Lớp đánh giá", null, "1", true);
-            long first = staff(null, key(), "Cán bộ thứ nhất", null, null, null);
-            long second = staff(null, key(), "Cán bộ thứ hai", null, null, null);
+            long first = staff(insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key()), key(), "Cán bộ thứ nhất", null, null, null);
+            long second = staff(insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key()), key(), "Cán bộ thứ hai", null, null, null);
 
-            assertThat(references.findSuggestedHomeroomTeacher(semester, evaluationClass)).isEmpty();
+            assertThat(references.findSuggestedHomeroomTeacher(snapshot, semester, evaluationClass)).isEmpty();
             homeroomAssignment(evaluationClass, semester, null, first);
-            assertThat(references.findSuggestedHomeroomTeacher(semester, evaluationClass)).isEmpty();
+            assertThat(references.findSuggestedHomeroomTeacher(snapshot, semester, evaluationClass)).isEmpty();
             jdbc.update("""
-                    INSERT dbo.phan_cong_co_van_lop(lop_id, hoc_ky_id, can_bo_chu_nhiem_id_goc_nguon)
-                    VALUES (?, ?, ?)
-                    """, evaluationClass, semester, key());
-            assertThat(references.findSuggestedHomeroomTeacher(semester, evaluationClass)).isEmpty();
+                    INSERT dbo.phan_cong_co_van_lop(he_thong_nguon_id, lop_id, hoc_ky_id, can_bo_chu_nhiem_id_goc_nguon)
+                    VALUES (?, ?, ?, ?)
+                    """, sourceId, evaluationClass, semester, key());
+            assertThat(references.findSuggestedHomeroomTeacher(snapshot, semester, evaluationClass)).isEmpty();
             homeroomAssignment(evaluationClass, semester, first, null);
             homeroomAssignment(evaluationClass, semester, second, null);
-            assertThat(references.findSuggestedHomeroomTeacher(semester, evaluationClass)).isEmpty();
+            assertThat(references.findSuggestedHomeroomTeacher(snapshot, semester, evaluationClass)).isEmpty();
         });
     }
 
@@ -626,11 +638,11 @@ class DrlReferenceDataIT {
             jdbc.update("UPDATE dbo.sinh_vien SET nguoi_dung_id = ? WHERE id = ?", studentUser, linkedStudent);
             jdbc.update("UPDATE dbo.can_bo SET nguoi_dung_id = ? WHERE id = ?", staffUser, linkedStaff);
 
-            var students = references.findStudents(semester, List.of(linkedStudent, unlinkedStudent)).students();
+            var students = references.findStudents(snapshot, semester, List.of(linkedStudent, unlinkedStudent)).students();
             assertThat(students.get(linkedStudent).id()).isEqualTo(linkedStudent);
             assertThat(students.get(linkedStudent).userId()).isEqualTo(studentUser).isNotEqualTo(linkedStudent);
             assertThat(students.get(unlinkedStudent).userId()).isNull();
-            assertThat(references.findClassRoster(semester, trainingClass).members())
+            assertThat(references.findClassRoster(snapshot, semester, trainingClass).members())
                     .extracting(EvaluationClass::studentId, EvaluationClass::userId)
                     .containsExactlyInAnyOrder(tuple(linkedStudent, studentUser), tuple(unlinkedStudent, null));
             assertThat(references.findStaff(linkedStaff)).hasValueSatisfying(result -> {
@@ -644,100 +656,74 @@ class DrlReferenceDataIT {
     }
 
     @Test
-    void mapsTheNullableUnicodeSourcePositionColumn() {
-        var column = jdbc.queryForMap("""
-                SELECT t.name AS type_name, c.max_length, c.is_nullable, c.default_object_id
-                FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
-                WHERE c.object_id = OBJECT_ID(N'dbo.sinh_vien') AND c.name = N'ma_chuc_vu_nguon'
-                """);
-        assertThat(column.get("type_name")).isEqualTo("nvarchar");
-        assertThat(((Number) column.get("max_length")).intValue()).isEqualTo(256);
-        assertThat(column.get("is_nullable")).isEqualTo(true);
-        assertThat(column.get("default_object_id")).isEqualTo(0);
-    }
-
-    @Test
-    void readsSourcePositionCodesFromEachStudentAndPreservesMissingCodes() {
+    void suggestsLeadersByClassAndSemesterWithoutGrantingOrRequiringABallot() {
         inRollback(() -> {
-            long semester = semester(key(), true);
-            long classLeader = student();
-            long deputy = student();
-            long withoutCode = student();
-            setSourcePositionCode(classLeader, "LT");
-            setSourcePositionCode(deputy, "LP");
-
-            var students = references.findStudents(semester, List.of(classLeader, deputy, withoutCode)).students();
-            assertThat(students.get(classLeader).sourcePositionCode()).isEqualTo("LT");
-            assertThat(students.get(deputy).sourcePositionCode()).isEqualTo("LP");
-            assertThat(students.get(withoutCode).sourcePositionCode()).isNull();
+            long term = semester(key(), true);
+            long other = semester(key(), true);
+            long a = catalogClass(key(), "A", null, "0", true);
+            long b = catalogClass(key(), "B", null, "0", true);
+            long first = student(key(), a, null, null, null, true);
+            long second = student(key(), b, null, null, null, true);
+            officer(term, a, first, "LT");
+            officer(term, b, second, "LT");
+            officer(term, b, first, "LP");
+            officer(other, a, second, "LT");
+            assertThat(references.findSuggestedClassLeaders(snapshot, term, Set.of(a, b)))
+                    .containsExactlyInAnyOrderEntriesOf(Map.of(a, first, b, second));
+            assertThat(references.findSuggestedClassLeaders(snapshot, other, Set.of(a, b))).isEmpty();
+            assertThat(references.findSuggestedClassLeaders(snapshot, term, Set.of())).isEmpty();
         });
     }
 
     @Test
-    void carriesSourcePositionIntoTheEvaluationClassAndRosterWithoutABallot() {
+    void combinedAssignmentSupersedesOriginalClassAndConflictsNeverAutoSelect() {
         inRollback(() -> {
-            long semester = semester(key(), true);
-            long trainingClass = catalogClass(key(), "Lớp đào tạo", null, "0", true);
-            long combinedClass = catalogClass(key(), "Lớp ghép", null, "1", true);
-            long classLeader = student(key(), trainingClass, null, null, null, true);
-            long withoutCode = student(key(), trainingClass, null, null, null, true);
-            setSourcePositionCode(classLeader, "LT");
-            assignment(assignmentSource(), semester, classLeader, combinedClass, true);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLPhieu WHERE SinhVienID = ?",
-                    Integer.class, classLeader)).isZero();
-
-            var resolved = references.findEvaluationClasses(semester, List.of(classLeader)).students().get(classLeader);
-            assertThat(resolved.sourcePositionCode()).isEqualTo("LT");
-            assertThat(resolved.trainingClass().id()).isEqualTo(trainingClass);
-            assertThat(resolved.evaluationClass().id()).isEqualTo(combinedClass);
-            assertThat(references.findClassRoster(semester, combinedClass).members()).containsExactly(resolved);
-            assertThat(references.findClassRoster(semester, trainingClass).members())
-                    .extracting(EvaluationClass::studentId, EvaluationClass::sourcePositionCode)
-                    .containsExactly(tuple(withoutCode, null));
+            long term = semester(key(), true);
+            long a = catalogClass(key(), "A", null, "0", true);
+            long b = catalogClass(key(), "B", null, "1", true);
+            long first = student(key(), a, null, null, null, true);
+            assignment(sourceId, term, first, b, true);
+            officer(term, a, first, "LT");
+            officer(term, b, first, "LT");
+            assertThat(references.findSuggestedClassLeaders(snapshot, term, Set.of(a, b))).isEqualTo(Map.of(b, first));
+            long second = student(key(), b, null, null, null, true);
+            officer(term, b, second, "LT");
+            assertThat(references.findSuggestedClassLeaders(snapshot, term, Set.of(a, b))).isEmpty();
+            assertThat(references.findClassRoster(snapshot, term, b).members())
+                    .extracting(EvaluationClass::studentId).containsExactlyInAnyOrder(first, second);
         });
     }
 
-    @Test
-    void keepsBothSourceClassLeadersInTheSameRoster() {
-        inRollback(() -> {
-            long semester = semester(key(), true);
-            long trainingClass = catalogClass(key(), "Lớp đào tạo", null, "0", true);
-            long first = student(key(), trainingClass, null, null, null, true);
-            long second = student(key(), trainingClass, null, null, null, true);
-            setSourcePositionCode(first, "LT");
-            setSourcePositionCode(second, "LT");
-
-            assertThat(references.findClassRoster(semester, trainingClass).members())
-                    .extracting(EvaluationClass::studentId, EvaluationClass::sourcePositionCode)
-                    .containsExactlyInAnyOrder(tuple(first, "LT"), tuple(second, "LT"));
-        });
+    private void officer(long term, long classId, long student, String code) {
+        jdbc.update("""
+                INSERT dbo.phan_cong_lop(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,
+                                         lop_id,sinh_vien_id,ma_chuc_vu_nguon)
+                VALUES(?,?,?,?,?,?)
+                """, sourceId, key(), term, classId, student, code);
     }
 
     private void inRollback(Runnable test) {
         tx.executeWithoutResult(status -> {
             status.setRollbackOnly();
+            snapshot = references.openSnapshot();
             test.run();
         });
     }
 
     private long semester(String code, boolean present) {
-        return insert("INSERT dbo.hoc_ky(ma, dang_hien_dien_nguon) VALUES (?, ?)", code, present);
+        return insert("INSERT dbo.hoc_ky(he_thong_nguon_id, ma, dang_hien_dien_nguon) VALUES (?, ?, ?)", sourceId, code, present);
     }
 
     private long cohort(String code, String admissionYear, boolean present) {
-        return insert("INSERT dbo.khoa_hoc(ma, nam_tuyen_sinh_nguon, dang_hien_dien_nguon) VALUES (?, ?, ?)",
+        return insert("INSERT dbo.khoa_hoc(he_thong_nguon_id, ma, nam_tuyen_sinh_nguon, dang_hien_dien_nguon) VALUES (?, ?, ?, ?)", sourceId,
                 code, admissionYear, present);
     }
 
     private long catalogClass(String code, String name, Long unitId, String combinedClassFlag, boolean present) {
         return insert("""
-                INSERT dbo.lop_sinh_hoat(ma, ten, khoa_quan_ly_id, lop_ghep_nguon, dang_hien_dien_nguon)
-                VALUES (?, ?, ?, ?, ?)
-                """, code, name, unitId, combinedClassFlag, present);
-    }
-
-    private long assignmentSource() {
-        return insert("INSERT dbo.he_thong_ngoai(ma) VALUES (?)", key());
+                INSERT dbo.lop_sinh_hoat(he_thong_nguon_id, ma, ten, khoa_quan_ly_id, lop_ghep_nguon, dang_hien_dien_nguon)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, sourceId, code, name, unitId, combinedClassFlag, present);
     }
 
     private void assignment(long sourceId, long semesterId, long studentId, long classId, boolean present) {
@@ -749,7 +735,7 @@ class DrlReferenceDataIT {
     }
 
     private long program(String code, String name, String type) {
-        return insert("INSERT dbo.chuong_trinh_dao_tao(ma, ten, loai_ctdt_nguon) VALUES (?, ?, ?)", code, name, type);
+        return insert("INSERT dbo.chuong_trinh_dao_tao(he_thong_nguon_id, ma, ten, loai_ctdt_nguon) VALUES (?, ?, ?, ?)", sourceId, code, name, type);
     }
 
     private long student() {
@@ -758,35 +744,31 @@ class DrlReferenceDataIT {
 
     private long student(String mssv, Long trainingClass, Long cohort, Long program, String educationSystem, boolean present) {
         return insert("""
-                INSERT dbo.sinh_vien(mssv, ho_ten, lop_hien_tai_id, khoa_hoc_hien_tai_id, chuong_trinh_hien_tai_id,
+                INSERT dbo.sinh_vien(he_thong_nguon_id, mssv, ho_ten, lop_hien_tai_id, khoa_hoc_hien_tai_id, chuong_trinh_hien_tai_id,
                     he_dao_tao_nguon, dang_hien_dien_nguon)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, mssv, "Sinh viên synthetic", trainingClass, cohort, program, educationSystem, present);
-    }
-
-    private void setSourcePositionCode(long studentId, String code) {
-        jdbc.update("UPDATE dbo.sinh_vien SET ma_chuc_vu_nguon = ? WHERE id = ?", code, studentId);
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, sourceId, mssv, "Sinh viên synthetic", trainingClass, cohort, program, educationSystem, present);
     }
 
     private void load(long student, long semester, BigDecimal amount, boolean present) {
         jdbc.update("""
-                INSERT dbo.du_lieu_hoc_vu_dong_bo(sinh_vien_id, hoc_ky_id, hp_dang_ky, dang_hien_dien_nguon)
-                VALUES (?, ?, ?, ?)
-                """, student, semester, amount, present);
+                INSERT dbo.du_lieu_hoc_vu_dong_bo(he_thong_nguon_id, sinh_vien_id, hoc_ky_id, hp_dang_ky, dang_hien_dien_nguon)
+                VALUES (?, ?, ?, ?, ?)
+                """, sourceId, student, semester, amount, present);
     }
 
     private long staff(Long unit, String code, String name, String position, String retired, String department) {
         return insert("""
-                INSERT dbo.can_bo(don_vi_nguon_id, ma_cb, ho_ten, ma_chuc_vu_nguon, huu_tri_nguon, ma_bo_phan_nguon)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """, unit, code, name, position, retired, department);
+                INSERT dbo.can_bo(he_thong_nguon_id, don_vi_nguon_id, ma_cb, ho_ten, ma_chuc_vu_nguon, huu_tri_nguon, ma_bo_phan_nguon)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, sourceId, unit, code, name, position, retired, department);
     }
 
     private void homeroomAssignment(long evaluationClass, long semester, Long homeroomTeacher, Long adviser) {
         jdbc.update("""
-                INSERT dbo.phan_cong_co_van_lop(lop_id, hoc_ky_id, can_bo_chu_nhiem_id, can_bo_id)
-                VALUES (?, ?, ?, ?)
-                """, evaluationClass, semester, homeroomTeacher, adviser);
+                INSERT dbo.phan_cong_co_van_lop(he_thong_nguon_id, lop_id, hoc_ky_id, can_bo_chu_nhiem_id, can_bo_id)
+                VALUES (?, ?, ?, ?, ?)
+                """, sourceId, evaluationClass, semester, homeroomTeacher, adviser);
     }
 
     private long userOtherThan(long profileId) {
@@ -796,7 +778,9 @@ class DrlReferenceDataIT {
     }
 
     private static AcademicLoad presentLoad(BigDecimal value) {
-        return new AcademicLoad(AcademicLoadStatus.PRESENT, value == null ? null : value.setScale(10));
+        var status = value == null ? AcademicLoadStatus.NULL
+                : value.signum() == 0 ? AcademicLoadStatus.ZERO : AcademicLoadStatus.POSITIVE;
+        return new AcademicLoad(status, value == null ? null : value.setScale(10));
     }
 
     private long insert(String sql, Object... parameters) {

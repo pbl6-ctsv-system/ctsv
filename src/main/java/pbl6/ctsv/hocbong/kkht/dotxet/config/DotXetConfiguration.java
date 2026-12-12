@@ -70,8 +70,8 @@ public class DotXetConfiguration {
 
     @Bean
     public HocBongAccess hocBongAccess(PlatformTransactionManager manager, FoundationAccess identities,
-            FoundationRoleAccess roles) {
-        return new HocBongAccess(manager, identities, roles);
+            FoundationRoleAccess roles,pbl6.ctsv.foundation.api.FoundationAuthzPort authz) {
+        return new HocBongAccess(manager, identities, roles,authz);
     }
 
     @Bean

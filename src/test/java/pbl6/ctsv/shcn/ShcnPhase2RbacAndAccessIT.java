@@ -94,7 +94,7 @@ class ShcnPhase2RbacAndAccessIT {
     private record Fixture(long source,long semester,String semesterCode,long faculty,long normalClass,long remedialClass,String normalCode,String remedialCode,JdbcShcnParticipantRoleAdapter adapter){}
     private Fixture fixture(){
         String key=key();long src=insert("INSERT dbo.he_thong_ngoai(ma,ten,loai_he_thong,dang_hoat_dong) VALUES(?,N'P202 synthetic',N'SIS',1)",key);
-        long faculty=insert("INSERT dbo.don_vi(ma,ten,he_thong_nguon_id,dang_hoat_dong) VALUES(?,N'P202 faculty',?,1)",key,src);
+        long faculty=insert("INSERT dbo.don_vi(ma,ten,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'P202 faculty',?,1)",key,src);
         long ky=insert("INSERT dbo.hoc_ky(ma,ten,nam_hoc_nguon,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'P202 semester',N'2098-2099',?,1)",key,src);
         String normal=key+"-A",remedial=key+"-RL";
         long a=insert("INSERT dbo.lop_sinh_hoat(ma,ten,khoa_quan_ly_id,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'P202 class',?,?,1)",normal,faculty,src);
@@ -204,7 +204,7 @@ class ShcnPhase2RbacAndAccessIT {
     });}
     @Test void facultySubtreeChecksActiveSourceAndStopsCycles(){rollback(()->{
         var f=fixture();var a=actor();staff(f,a,key());grant(a,"shcn_thu_ky_khoa",f.faculty,true);
-        String child=key();long childId=insert("INSERT dbo.don_vi(ma,ten,don_vi_cha_id,he_thong_nguon_id,dang_hoat_dong) VALUES(?,N'P202 child',?,?,1)",child,f.faculty,f.source);
+        String child=key();long childId=insert("INSERT dbo.don_vi(ma,ten,don_vi_cha_id,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'P202 child',?,?,1)",child,f.faculty,f.source);
         jdbc.update("UPDATE dbo.don_vi SET don_vi_cha_id=? WHERE id=?",childId,f.faculty);
         assertThat(f.adapter.resolveFacultyRoleScopes(a.user,"shcn.baoCaoKhoa.prepare")).containsExactlyInAnyOrder(f.semesterCode,child);
     });}

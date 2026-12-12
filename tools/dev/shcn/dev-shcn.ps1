@@ -36,6 +36,7 @@ function Open-TaskDb([string]$name){
   if([int](Scalar $c "SELECT COUNT(*) FROM sys.extended_properties WHERE class=0 AND name=N'ctsv_dev_owner' AND CONVERT(nvarchar(128),value)=N'ctsv-local-dev-v1'") -ne 1){$c.Dispose();throw 'Owned DEV marker required'}
   if([int](Scalar $c "SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='70' AND script=N'V70__shcn_phase1_rbac_catalog.sql' AND success=1") -ne 1){$c.Dispose();throw 'Apply CTSV V70 catalogue explicitly; no automatic migration'}
   if($Action -ne 'phase2-plan' -and [int](Scalar $c "SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='81' AND script=N'V81__shcn_phase2_rbac_catalog.sql' AND success=1") -ne 1){$c.Dispose();throw 'Apply CTSV V81 explicitly before the Phase 2 DEV package; no automatic migration'}
+  if([int](Scalar $c "SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='84' AND script=N'V84__sync_04_unify_26_target_schema.sql' AND success=1") -ne 1){$c.Dispose();throw 'Apply CTSV V84 explicitly before the 1.6.0 SHCN DEV package; no automatic migration'}
  }
  return $c
 }
@@ -138,7 +139,7 @@ function Seed-Ctsv($c,$sis,$sisDb){
    return $m
   }
   $m=[ordered]@{Source=$sourceId}
-  foreach($k in @('FacultyA','FacultyB')){Reject-Unowned $c 'don_vi' 'ma' $taskCodes[$k];$m[$k]=Insert $c "INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hoat_dong,he_thong_nguon_id,ma_dinh_danh_ben_ngoai) VALUES(@p0,@p1,N'khoa',1,@p2,@p3)" @($taskCodes[$k],"SYNTHETIC DEV - Khoa $k",$m.Source,[string]$sis[$k])}
+  foreach($k in @('FacultyA','FacultyB')){Reject-Unowned $c 'don_vi' 'ma' $taskCodes[$k];$m[$k]=Insert $c "INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hien_dien_nguon,he_thong_nguon_id,ma_dinh_danh_ben_ngoai) VALUES(@p0,@p1,N'khoa',1,@p2,@p3)" @($taskCodes[$k],"SYNTHETIC DEV - Khoa $k",$m.Source,[string]$sis[$k])}
   foreach($k in @('ProgramA','ProgramB')){Reject-Unowned $c 'chuong_trinh_dao_tao' 'ma' $taskCodes[$k];$m[$k]=Insert $c 'INSERT dbo.chuong_trinh_dao_tao(ma,ten,ten_nganh_moi_nguon,so_hoc_ky,he_thong_nguon_id,ma_dinh_danh_ben_ngoai) VALUES(@p0,@p1,@p1,8,@p2,@p3)' @($taskCodes[$k],"SYNTHETIC DEV - Chuong trinh $k",$m.Source,[string]$sis[$k])}
   foreach($k in @('ClassA1','ClassA2','ClassB')){Reject-Unowned $c 'lop_sinh_hoat' 'ma' $taskCodes[$k];$faculty=if($k -eq 'ClassB'){$m.FacultyB}else{$m.FacultyA};$program=if($k -eq 'ClassB'){$m.ProgramB}else{$m.ProgramA};$m[$k]=Insert $c 'INSERT dbo.lop_sinh_hoat(ma,ten,chuong_trinh_dao_tao_id,khoa_quan_ly_id,he_thong_nguon_id,ma_dinh_danh_ben_ngoai) VALUES(@p0,@p1,@p2,@p3,@p4,@p5)' @($taskCodes[$k],"SYNTHETIC DEV - Lop $k",$program,$faculty,$m.Source,[string]$sis[$k])}
   foreach($k in @('StaffGV','StaffHead','StaffOther')){
@@ -146,7 +147,7 @@ function Seed-Ctsv($c,$sis,$sisDb){
    # Explicit fixture transport uses the approved wire field; Staff API/P15 itself remains gated.
    $wire=@{staff_code=$source[0].MaHS;full_name=$source[0].HoTen}
    Reject-Unowned $c 'can_bo' 'ma_cb' $wire.staff_code
-   $m[$k]=Insert $c 'INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id,can_bo_ben_ngoai_id,don_vi_nguon_id) VALUES(@p0,@p1,@p2,@p3,@p4)' @($wire.staff_code,$wire.full_name,$m.Source,[string]$sis[$k],$(if($k -eq 'StaffOther'){$sis.FacultyB}else{$sis.FacultyA}))
+   $m[$k]=Insert $c 'INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id,ma_dinh_danh_ben_ngoai,don_vi_nguon_id) VALUES(@p0,@p1,@p2,@p3,@p4)' @($wire.staff_code,$wire.full_name,$m.Source,[string]$sis[$k],$(if($k -eq 'StaffOther'){$sis.FacultyB}else{$sis.FacultyA}))
    $faculty=if($k -eq 'StaffOther'){$m.FacultyB}else{$m.FacultyA}
    [void](Insert $c "INSERT dbo.qua_trinh_cong_tac(can_bo_id,don_vi_id,trang_thai_cong_tac,hieu_luc_tu,he_thong_nguon_id) VALUES(@p0,@p1,N'DEV_ACTIVE','2020-01-01',@p2)" @($m[$k],$faculty,$m.Source))
   }
@@ -367,7 +368,7 @@ try{
     $staffId=if($spec.Scope -ceq 'GLOBAL'){$phase1[$spec.Staff]}else{$catalog[$spec.Staff]}
     $staffCode=if($spec.Scope -ceq 'GLOBAL'){$taskPackage.Manifest.phase1.fixtureCodes[$spec.Staff]}else{$taskCodes[$spec.Staff]}
     Assert-OwnedRow $sisDb 'HoSoCanBo' 'ID' $sourceId 'MaHS' $staffCode
-    if([int](Scalar $ctsvDb 'SELECT COUNT(*) FROM dbo.can_bo WHERE id=@p0 AND ma_cb=@p1 AND can_bo_ben_ngoai_id=@p2 AND he_thong_nguon_id=@p3' @($staffId,$staffCode,[string]$sourceId,$catalog.Source)) -ne 1){throw 'Owned SIS staff profile and CTSV mapping differ; no account takeover'}
+    if([int](Scalar $ctsvDb 'SELECT COUNT(*) FROM dbo.can_bo WHERE id=@p0 AND ma_cb=@p1 AND ma_dinh_danh_ben_ngoai=@p2 AND he_thong_nguon_id=@p3' @($staffId,$staffCode,[string]$sourceId,$catalog.Source)) -ne 1){throw 'Owned SIS staff profile and CTSV mapping differ; no account takeover'}
    }
    $accounts=Accounts $ctsvDb $sis $catalog;Ensure-AuthBusinessRoles $ctsvDb $sis $catalog $accounts
    $globalAccounts=Ensure-ShcnPhase1Accounts $ctsvDb $sisPhase1 $catalog $phase1

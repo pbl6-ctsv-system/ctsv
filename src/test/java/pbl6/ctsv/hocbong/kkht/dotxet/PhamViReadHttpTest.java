@@ -48,8 +48,8 @@ class PhamViReadHttpTest {
         var principal=new AuthAccess.Principal("synthetic",UUID.randomUUID(),0);
         when(auth.verifyAccessToken("synthetic")).thenReturn(principal);
         when(manager.getTransaction(any())).thenAnswer(call->new SimpleTransactionStatus());
-        when(identities.identify(principal,true)).thenReturn(new FoundationAccess.Identity(301,null,principal));
-        when(roles.findActiveGlobalRole(301,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
+        when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(301,null,principal));
+        when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
     }
     @Test void catalogUsesProgrammeWireAndRejectsLegacyQueryOverHttp() throws Exception {
         when(phamVi.catalog(eq(21L),eq(20L),eq(30L),eq(null),any()))
@@ -90,7 +90,7 @@ class PhamViReadHttpTest {
     }
     @Test void authenticationAndCapabilityRunBeforeScopeLookupOverHttp() throws Exception {
         assertThat(get("/kkht/dot-xet/1001/pham-vi",false).statusCode()).isEqualTo(401);
-        when(roles.findActiveGlobalRole(301,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());
+        when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());
         assertThat(get("/kkht/dot-xet/1001/pham-vi",true).statusCode()).isEqualTo(403);
         verifyNoInteractions(dauVaoDotXet);
     }
@@ -116,7 +116,7 @@ class PhamViReadHttpTest {
     }
     @Test void writeCapabilityIsCheckedBeforeLookupOnTcp() throws Exception {
         assertThat(write("POST","/kkht/dot-xet",fullBody(),false,null).statusCode()).isEqualTo(401);
-        when(roles.findActiveGlobalRole(301,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());
+        when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());
         assertThat(write("POST","/kkht/dot-xet",fullBody(),true,null).statusCode()).isEqualTo(403);verifyNoInteractions(dauVaoDotXet);
     }
     private HttpResponse<String> write(String method,String path,String body,boolean token,String tag) throws Exception {

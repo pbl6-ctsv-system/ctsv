@@ -30,10 +30,10 @@ class ChuanBiDuLieuHttpTest {
     MockMvc mvc;final String path="/api/ctsv/hoc-bong/kkht/dot-xet/7",tag="\"roundTag\"";final UUID key=UUID.randomUUID();
     final Header header=new Header("9007199254740993","7","10","21","41",1,"17","12","A".repeat(43),2,3,1,2,"READY","2026-12-01T00:00Z");
     @BeforeEach void setup(){
-        for(String token:List.of("cv","student","admin")){var p=new AuthAccess.Principal(token,UUID.randomUUID(),0);when(auth.verifyAccessToken(token)).thenReturn(p);when(identities.identify(p,true)).thenReturn(new FoundationAccess.Identity(token.equals("cv")?301:302,null,p));}
-        when(roles.findActiveGlobalRole(301,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
-        when(roles.findActiveGlobalRole(302,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());when(manager.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());
-        mvc=MockMvcBuilders.standaloneSetup(new ChuanBiDuLieuController(auth,new HocBongAccess(manager,identities,roles),facade,service,new ObjectMapper()))
+        for(String token:List.of("cv","student","admin")){var p=new AuthAccess.Principal(token,UUID.randomUUID(),0);when(auth.verifyAccessToken(token)).thenReturn(p);when(identities.identify(p,false)).thenReturn(new FoundationAccess.Identity(token.equals("cv")?301:302,null,p));}
+        when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
+        when(roles.findActiveGlobalRole(302,"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());when(manager.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());
+        mvc=MockMvcBuilders.standaloneSetup(new ChuanBiDuLieuController(auth,new HocBongAccess(manager,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles)),facade,service,new ObjectMapper()))
             .setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
     }
     @Test void confirmationReplaysTypedReceiptWithFreshRoundTag() throws Exception {
@@ -69,7 +69,7 @@ class ChuanBiDuLieuHttpTest {
         try(var c=new org.springframework.context.annotation.AnnotationConfigApplicationContext()){
             c.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("fixture",Map.of("ctsv.foundation.enabled","true")));
             c.registerBean(ObjectMapper.class,()->new ObjectMapper());c.registerBean(jakarta.persistence.EntityManager.class,()->mock(jakarta.persistence.EntityManager.class));c.registerBean(org.springframework.jdbc.core.JdbcTemplate.class,()->mock(org.springframework.jdbc.core.JdbcTemplate.class));
-            c.registerBean(AuthAccess.class,()->auth);c.registerBean(HocBongAccess.class,()->new HocBongAccess(manager,identities,roles));
+            c.registerBean(AuthAccess.class,()->auth);c.registerBean(HocBongAccess.class,()->new HocBongAccess(manager,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles)));
             c.registerBean(pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository.class,()->mock(pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository.class));
             c.registerBean(pbl6.ctsv.hocbong.kkht.dotxet.service.TruyVanDotXetService.class,()->mock(pbl6.ctsv.hocbong.kkht.dotxet.service.TruyVanDotXetService.class));
             c.registerBean(pbl6.ctsv.hocbong.api.QuyTacApDungAccess.class,()->mock(pbl6.ctsv.hocbong.api.QuyTacApDungAccess.class));

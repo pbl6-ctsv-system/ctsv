@@ -31,10 +31,10 @@ class HocKyHeThongHttpTest {
         for (String token : List.of("cv", "student")) {
             var principal = new AuthAccess.Principal(token, UUID.randomUUID(), 0);
             when(auth.verifyAccessToken(token)).thenReturn(principal);
-            when(identities.identify(principal, true)).thenReturn(new FoundationAccess.Identity(
+            when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(
                     token.equals("cv") ? 301 : 302, null, principal));
         }
-        when(roles.findActiveGlobalRole(301, "HOC_BONG", "hoc_bong_chuyen_vien"))
+        when(roles.findActiveGlobalRole(301, "HOC_BONG", "cv_ctsv"))
                 .thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
         when(tx.getTransaction(any())).thenAnswer(call -> {
             var definition = call.getArgument(0, TransactionDefinition.class);
@@ -44,7 +44,7 @@ class HocKyHeThongHttpTest {
         });
         var service = new HocKyHeThongService(source, Clock.fixed(Instant.parse("2026-12-02T03:00:00Z"), ZoneOffset.UTC));
         mvc = MockMvcBuilders.standaloneSetup(new HocKyHeThongController(auth,
-                        new HocBongAccess(tx, identities, roles), service))
+                        new HocBongAccess(tx, identities, roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles)), service))
                 .setControllerAdvice(new HocBongErrors(), new HocBongErrors.MethodErrors()).build();
     }
     @Test void exposesOnlyCanonicalIdentityAndWhitelist() throws Exception {

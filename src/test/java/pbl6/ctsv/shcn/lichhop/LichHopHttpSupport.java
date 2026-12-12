@@ -56,8 +56,8 @@ abstract class LichHopHttpSupport {
         client=HttpClient.newBuilder().sslContext(KEYS.tls).connectTimeout(Duration.ofSeconds(10)).build();
         if(SEEDED.compareAndSet(false,true)){
             provider=id("INSERT dbo.he_thong_ngoai(ma,ten,loai_he_thong,dang_hoat_dong) VALUES(?,N'Synthetic SHCN source',N'SIS',1)",SOURCE);
-            facultyA=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hoat_dong,he_thong_nguon_id) VALUES(?,N'Khoa A',N'khoa',1,?)",A,provider);
-            facultyB=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hoat_dong,he_thong_nguon_id) VALUES(?,N'Khoa B',N'khoa',1,?)",B,provider);
+            facultyA=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hien_dien_nguon,he_thong_nguon_id) VALUES(?,N'Khoa A',N'khoa',1,?)",A,provider);
+            facultyB=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hien_dien_nguon,he_thong_nguon_id) VALUES(?,N'Khoa B',N'khoa',1,?)",B,provider);
             jdbc.update("INSERT dbo.lop_sinh_hoat(ma,ten,khoa_quan_ly_id,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'Lớp thường',?,?,1),(?,N'Lớp bổ sung',?,?,1)",L1,facultyA,provider,L2,facultyB,provider);
             long teacher=id("INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id) VALUES(?,N'Giảng viên thử nghiệm',?)",GV,provider);
             for(long unit:List.of(facultyA,facultyB))jdbc.update("INSERT dbo.qua_trinh_cong_tac(can_bo_id,don_vi_id,trang_thai_cong_tac,hieu_luc_tu,he_thong_nguon_id) VALUES(?,?,N'SYNTH_ACTIVE','2020-01-01',?)",teacher,unit,provider);

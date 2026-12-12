@@ -17,7 +17,7 @@ import pbl6.ctsv.hocbong.validation.HocBongRequestValidator;
 import pbl6.ctsv.hocbong.web.HocBongHttp;
 
 @RestController
-@RequestMapping(DotXetController.BASE+"/kkht/dot-xet")
+@RequestMapping({DotXetController.BASE+"/kkht/dot-xet",HocBongHttp.MANAGEMENT_BASE+"/kkht/dot-xet"})
 @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 public class ChuanBiDotXetController {
     private final AuthAccess auth;
@@ -30,7 +30,7 @@ public class ChuanBiDotXetController {
     @GetMapping("/{idDotXet}/ngu-canh-chuan-bi")
     public ResponseEntity<?> doc(@PathVariable("idDotXet") String id,HttpServletRequest request){
         if(DotXetNhomHttp.duocYeuCau(request))return nhom(request).context(id,request);
-        var view=access.execute(HocBongHttp.principal(request,auth),true,actor->{
+        var view=access.execute(HocBongHttp.caller(request,auth),pbl6.ctsv.hocbong.access.QuyenHocBong.READ,actor->{
             HocBongHttp.getQuery(request);
             return service.doc(HocBongRequestValidator.id("idDotXet",id));
         });
@@ -41,7 +41,7 @@ public class ChuanBiDotXetController {
     public ResponseEntity<?> kiemTra(@PathVariable("idDotXet") String id,HttpServletRequest request){return nhom(request).check(id,request);}
     private ChuanBiNhomHttp nhom(HttpServletRequest request){
         var handler=nhom==null?null:nhom.getIfAvailable();if(handler!=null)return handler;
-        access.execute(HocBongHttp.principal(request,auth),true,a->null);
+        access.execute(HocBongHttp.caller(request,auth),pbl6.ctsv.hocbong.access.QuyenHocBong.READ,a->null);
         throw new pbl6.ctsv.hocbong.exception.HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
     }
 }

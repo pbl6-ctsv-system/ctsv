@@ -12,6 +12,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.FoundationAccess;
 import pbl6.ctsv.foundation.api.FoundationRoleAccess;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
+import pbl6.ctsv.hocbong.access.QuyenHocBong;
 import pbl6.ctsv.hocbong.access.HocBongAccess.Actor;
 import pbl6.ctsv.hocbong.api.TepHocBongAccess;
 import pbl6.ctsv.hocbong.api.TepHocBongReference;
@@ -25,23 +27,33 @@ public final class TepHocBongService implements TepHocBongAccess {
  public record DaTai(Tep file,boolean replay){}
  public record Lenh(UUID requestId,String state,Tep file){}
  private final AuthAccess auth;private final FoundationAccess identities;private final FoundationRoleAccess roles;
+ private final FoundationAuthzPort authz;
  private final ObjectProvider<ManagedFiles> files;private final ObjectProvider<TepHocBongReference> references;private final TransactionTemplate tx;
- public TepHocBongService(AuthAccess auth,FoundationAccess identities,FoundationRoleAccess roles,ObjectProvider<ManagedFiles> files,ObjectProvider<TepHocBongReference> references,PlatformTransactionManager manager){
+ public TepHocBongService(AuthAccess auth,FoundationAccess identities,FoundationRoleAccess roles,ObjectProvider<ManagedFiles> files,ObjectProvider<TepHocBongReference> references,PlatformTransactionManager manager,FoundationAuthzPort authz){
   this.auth=auth;this.identities=identities;this.roles=roles;this.files=files;this.references=references;this.tx=new TransactionTemplate(manager);tx.setTimeout(5);
+  this.authz=authz;
  }
  private ManagedFiles files(){var f=files.getIfAvailable();if(f==null)throw FileProblem.unavailable();return f;}
- private Actor actor(AuthAccess.Principal principal){
-  var identity=identities.identify(principal,false);var role=roles.findActiveGlobalRole(identity.userId(),"HOC_BONG","hoc_bong_chuyen_vien").orElseThrow(()->new HocBongFailure(403,"FORBIDDEN"));
-  return new Actor(identity.userId(),identity.studentId(),role.roleId());
+ private void permission(long user,String code){var d=authz.checkManagement(user,FoundationAuthzPort.SubsystemCode.HOC_BONG,code);if(!d.allowed())throw HocBongFailure.authorization(d);}
+ private Actor actor(AuthAccess.Principal principal){return actor(principal,QuyenHocBong.READ);}
+ private Actor actor(AuthAccess.Principal principal,String code){
+  var identity=identities.identify(principal,false);permission(identity.userId(),code);
+  var role=QuyenHocBong.READ.equals(code)?java.util.Optional.<FoundationRoleAccess.ActiveRole>empty():roles.findActiveGlobalRole(identity.userId(),"HOC_BONG","cv_ctsv");
+  return new Actor(identity.userId(),identity.studentId(),role.map(FoundationRoleAccess.ActiveRole::roleId).orElse(null));
  }
  private Actor authorize(AuthAccess.Principal principal){
-  if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("File HTTP use case must own its transaction boundaries");
-  auth.requireCtsvAccess(principal,principal.accountId());return tx.execute(s->actor(principal));
+  return authorize(principal,QuyenHocBong.READ);
  }
- private void sameActor(Actor before,Actor after){if(!before.equals(after))throw new HocBongFailure(403,"FORBIDDEN");}
+ private Actor authorize(AuthAccess.Principal principal,String code){
+  if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("File HTTP use case must own its transaction boundaries");
+  auth.requireCtsvAccess(principal,principal.accountId());return tx.execute(s->actor(principal,code));
+ }
+ private void sameActor(Actor before,Actor after){if(before.userId()!=after.userId()||!Objects.equals(before.studentId(),after.studentId()))throw new HocBongFailure(403,"FORBIDDEN");}
  public DaTai taiLen(AuthAccess.Principal principal,Supplier<LenhTai> command)throws IOException{
-  var before=authorize(principal);var input=command.get();var result=files().upload(SCOPE,input.requestId(),before.userId(),input.request());
-  sameActor(before,authorize(principal));var view=tx.execute(s->allowed(result.file().id(),before));return new DaTai(dto(view),result.replay());
+  var before=authorize(principal,QuyenHocBong.MANAGE);permission(before.userId(),QuyenHocBong.UPLOAD);
+  var input=command.get();var result=files().upload(SCOPE,input.requestId(),before.userId(),input.request());
+  sameActor(before,authorize(principal,QuyenHocBong.MANAGE));permission(before.userId(),QuyenHocBong.UPLOAD);
+  var view=tx.execute(s->allowed(result.file().id(),before));return new DaTai(dto(view),result.replay());
  }
  public Lenh lenh(AuthAccess.Principal principal,Supplier<UUID> request){
   var before=authorize(principal);UUID id=request.get();
@@ -65,12 +77,12 @@ public final class TepHocBongService implements TepHocBongAccess {
  }
  /** Shared endpoint already verified online identity. Only local grant/object reads here. */
  public boolean canRead(long id,FoundationAccess.Identity identity){
-  var role=roles.findActiveGlobalRole(identity.userId(),"HOC_BONG","hoc_bong_chuyen_vien");if(role.isEmpty())return false;
-  return readable(files().describeScoped(id),new Actor(identity.userId(),identity.studentId(),role.get().roleId()));
+  if(!authz.checkManagement(identity.userId(),FoundationAuthzPort.SubsystemCode.HOC_BONG,QuyenHocBong.READ).allowed())return false;
+  return readable(files().describeScoped(id),new Actor(identity.userId(),identity.studentId(),null));
  }
  @Override public Tep requireBindable(Actor actor,long id,String hash){
   if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Binding requires the business transaction");
-  var current=roles.findActiveGlobalRole(actor.userId(),"HOC_BONG","hoc_bong_chuyen_vien");if(current.isEmpty()||!Objects.equals(actor.roleId(),current.get().roleId()))throw new HocBongFailure(403,"FORBIDDEN");
+  permission(actor.userId(),QuyenHocBong.MANAGE);
   var file=files().forBinding(SCOPE,id);
   if(!Objects.equals(file.file().owner(),actor.userId()))throw new HocBongFailure(404,"NOT_FOUND");
   if(!file.file().ready())throw new HocBongFailure(409,"FILE_NOT_READY");

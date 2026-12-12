@@ -23,7 +23,8 @@ import org.springframework.web.filter.CorsFilter;
 
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
-public class HocBongWebConfiguration {
+public class HocBongWebConfiguration implements org.springframework.web.servlet.config.annotation.WebMvcConfigurer {
+    @Override public void extendMessageConverters(List<org.springframework.http.converter.HttpMessageConverter<?>> converters){converters.addFirst(new BanXuatExcelHttpConverter());}
     @Bean
     public FilterRegistrationBean<CorsFilter> hocBongCors(Environment environment) {
         List<String> origins = Binder.get(environment)

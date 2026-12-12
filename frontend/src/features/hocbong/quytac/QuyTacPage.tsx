@@ -1,3 +1,4 @@
+import {useHocBongAction} from '../access/HocBongPermissions';
 import {useEffect,useRef,useState} from 'react';
 import type {FeaturePageProps} from '../../../shared/types/module';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
@@ -55,6 +56,7 @@ export function QuyTacPage({client}:FeaturePageProps){
   setNotice('Đã tải lại phiên '+current.rule.version+' và cập nhật danh sách.');
   setReload(reload+1);setReadAgain(readAgain+1);
  }
+ const canCreate=useHocBongAction(list,'rule.create','hocbong.kkht.config.manage'),canInherit=useHocBongAction(detail?.rule,'rule.inherit','hocbong.kkht.config.manage'),canUpdate=useHocBongAction(detail?.rule,'rule.update','hocbong.kkht.config.manage');
  const value=detail?.rule,locked=value?.formatVersion===1?'Quy tắc lịch sử chỉ được đọc. Chọn một phiên hiện hành để tạo phiên kế thừa.':
   value?.lockReason==='USED'?'Phiên đã áp dụng được giữ nguyên. Tạo phiên kế thừa để thay đổi quy định cho lần áp dụng tiếp theo.':
   value?.lockReason==='HAS_DESCENDANTS'?'Phiên đã có phiên con nên nội dung được giữ nguyên. Bạn có thể tạo thêm phiên kế thừa.':null;
@@ -76,10 +78,10 @@ export function QuyTacPage({client}:FeaturePageProps){
       <span className={styles.muted}>{row.formatVersion===1?'Chỉ đọc':row.lockReason==='USED'?'Đã áp dụng':row.lockReason==='HAS_DESCENDANTS'?'Đã có phiên con':'Chưa áp dụng · có thể sửa'}</span>
      </button>)}</div>
      {list.totalElements>20&&<div className={styles.actions}><Button variant="secondary" disabled={!!form||page===0} onClick={()=>setPage(n=>n-1)}>Trang trước</Button><Button variant="secondary" disabled={!!form||(page+1)*20>=list.totalElements||((page+1)*20>100000)} onClick={()=>setPage(n=>n+1)}>Trang sau</Button></div>}
-     {format===2&&list.totalElements===0&&!form&&<Button onClick={()=>openForm('bootstrap',null)}>Chuẩn bị bộ quy tắc 1414</Button>}
+     {canCreate&&format===2&&list.totalElements===0&&!form&&<Button onClick={()=>openForm('bootstrap',null)}>Chuẩn bị bộ quy tắc 1414</Button>}
     </>}
    </section>
-   {form?<QuyTacForm client={client} {...form} onCancel={()=>{generation.current++;setForm(null);setReload(n=>n+1);setReadAgain(n=>n+1);}} onSaved={view=>saved(view,form.generation)} onForbidden={()=>setForbidden(true)}/>:<section className={styles.panel} aria-label="Chi tiết phiên quy tắc">
+   {form?<QuyTacForm canWrite={form.mode==='bootstrap'?canCreate:form.mode==='edit'?canUpdate:canInherit} client={client} {...form} onCancel={()=>{generation.current++;setForm(null);setReload(n=>n+1);setReadAgain(n=>n+1);}} onSaved={view=>saved(view,form.generation)} onForbidden={()=>setForbidden(true)}/>:<section className={styles.panel} aria-label="Chi tiết phiên quy tắc">
     <h2 ref={heading} tabIndex={-1}>Chi tiết phiên</h2>
     {!selected&&<p>Chọn một phiên trong danh sách để xem nội dung hoặc tạo phiên kế thừa.</p>}
     {selected==='invalid'&&<Alert>Đường dẫn phiên quy tắc không hợp lệ. Chọn lại phiên trong danh sách.</Alert>}
@@ -88,7 +90,7 @@ export function QuyTacPage({client}:FeaturePageProps){
     {value&&!reading&&<><RuleSummary rule={value}/>
      {value.formatVersion===2&&value.parentVersionId&&<Button variant="secondary" onClick={()=>choose(value.parentVersionId!)}>Xem phiên cha</Button>}
      {locked&&<p className={styles.lock}>{locked}</p>}
-     {value.formatVersion===2&&<div className={styles.actions}><Button onClick={()=>openForm('inherit',detail)}>Tạo phiên kế thừa</Button>{value.editable&&<Button variant="secondary" onClick={()=>openForm('edit',detail)}>Sửa phiên</Button>}</div>}
+     {canInherit&&value.formatVersion===2&&<div className={styles.actions}><Button onClick={()=>openForm('inherit',detail)}>Tạo phiên kế thừa</Button>{canUpdate&&value.editable&&<Button variant="secondary" onClick={()=>openForm('edit',detail)}>Sửa phiên</Button>}</div>}
     </>}
    </section>}
   </div>

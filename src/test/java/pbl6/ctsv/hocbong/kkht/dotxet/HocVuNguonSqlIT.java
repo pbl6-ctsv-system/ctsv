@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.*;
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class HocVuNguonSqlIT {
-    final ChuanBiDotXetSqlIT db=new ChuanBiDotXetSqlIT();
+    final ChuanBiDotXetSqlIT db=ChuanBiDotXetSqlIT.periodSourceFixture();
     AnnotationConfigApplicationContext wiring;
     HocVuHocBongSource source;
     HocVuService service;
@@ -90,7 +90,6 @@ class HocVuNguonSqlIT {
         grade(f.student(),other,f.external(),f.course(),BigDecimal.TEN,"0");
         long lost=grade(f.student(),f.base().source(),f.external(),f.course(),BigDecimal.TEN,"0");
         db.jdbc.update("UPDATE dbo.diem_ky_hoc SET dang_hien_dien_nguon=0 WHERE id=?",lost);
-        db.jdbc.update("INSERT dbo.diem_mien(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,sinh_vien_id,hoc_phan_id,hoc_phan_tuong_duong_id,diem_nguon) VALUES(?,?,?,?,?,?,?)",f.external(),"SYN-HB-T041-"+UUID.randomUUID(),f.base().source(),f.student(),f.course(),f.course(),BigDecimal.TEN);
         var data=service.doc(f.round(),f.tag()).duLieu();assertThat(data.hocVu()).hasSize(2);assertThat(data.diemHocPhan()).hasSize(2);
     });}
     @Test void doesNotChooseAmongDuplicateAcademicRows(){fixture(f->{

@@ -166,13 +166,13 @@ final class FaultSyncFixture implements AutoCloseable {
                 s.setString(1,prefix+"-"+UUID.randomUUID().toString().substring(0,8));try(var r=s.executeQuery()){r.next();source=r.getLong(1);}
             }
             String tag=prefix+"-"+source;
-            try(var s=c.prepareStatement("INSERT dbo.don_vi(ma,dang_hoat_dong) VALUES(?,1); SELECT CAST(SCOPE_IDENTITY() AS bigint)")){
+            try(var s=c.prepareStatement("INSERT dbo.don_vi(ma,dang_hien_dien_nguon) VALUES(?,1); SELECT CAST(SCOPE_IDENTITY() AS bigint)")){
                 s.setString(1,tag+"-LOCAL");try(var r=s.executeQuery()){r.next();local=r.getLong(1);}
             }
             repository.upsertPage(c,source,baseline.items());var mapping=repository.mappings(c,source);
             long first=mapping.get(baseline.items().getFirst().sourceId()),last=mapping.get(baseline.items().getLast().sourceId());
-            try(var s=c.prepareStatement("UPDATE dbo.don_vi SET loai_don_vi=N'LOCAL',don_vi_cha_id=?,dang_hoat_dong=1 WHERE id=?")){s.setLong(1,local);s.setLong(2,first);s.executeUpdate();}
-            try(var s=c.prepareStatement("INSERT dbo.don_vi(ma,don_vi_cha_id,dang_hoat_dong) VALUES(?,?,1); SELECT CAST(SCOPE_IDENTITY() AS bigint)")){
+            try(var s=c.prepareStatement("UPDATE dbo.don_vi SET loai_don_vi=N'LOCAL',don_vi_cha_id=? WHERE id=?")){s.setLong(1,local);s.setLong(2,first);s.executeUpdate();}
+            try(var s=c.prepareStatement("INSERT dbo.don_vi(ma,don_vi_cha_id,dang_hien_dien_nguon) VALUES(?,?,1); SELECT CAST(SCOPE_IDENTITY() AS bigint)")){
                 s.setString(1,tag+"-CHILD");s.setLong(2,last);try(var r=s.executeQuery()){r.next();child=r.getLong(1);}
             }
             audit=new pbl6.ctsv.shared.audit.AuditWriter().append(c,source,"FAULT_HISTORY","don_vi",Long.toString(last),"Synthetic retained history",Map.of("fixture",prefix));
@@ -193,21 +193,21 @@ final class FaultSyncFixture implements AutoCloseable {
         }
     }
     boolean active(long source,String id)throws Exception{
-        try(var c=FaultDatabase.open();var s=c.prepareStatement("SELECT dang_hoat_dong_nguon FROM dbo.don_vi WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?")){
+        try(var c=FaultDatabase.open();var s=c.prepareStatement("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?")){
             s.setLong(1,source);s.setString(2,id);try(var r=s.executeQuery()){assertThat(r.next()).isTrue();return r.getBoolean(1);}
         }
     }
     void preserve(Consumer consumer)throws Exception{
         try(var c=FaultDatabase.open()){
             assertThat(repository.mappings(c,consumer.source())).isEqualTo(consumer.mapping());
-            assertThat(scalar(c,"SELECT dang_hoat_dong FROM dbo.don_vi WHERE id="+consumer.local())).isEqualTo(1);
+            assertThat(scalar(c,"SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id="+consumer.local())).isEqualTo(1);
             assertThat(scalar(c,"SELECT COUNT(*) FROM dbo.nhat_ky_thao_tac WHERE id="+consumer.audit())).isEqualTo(1);
             long last=new ArrayList<>(consumer.mapping().values()).stream().filter(id->{
                 try{return scalar(c,"SELECT COUNT(*) FROM dbo.don_vi WHERE id="+consumer.child()+" AND don_vi_cha_id="+id)==1;}catch(SQLException e){throw new IllegalStateException(e);}
             }).findFirst().orElseThrow();
             assertThat(last).isPositive();
             long first=consumer.mapping().entrySet().stream().min(Comparator.comparingLong(e->Long.parseLong(e.getKey()))).orElseThrow().getValue();
-            assertThat(scalar(c,"SELECT COUNT(*) FROM dbo.don_vi WHERE id="+first+" AND don_vi_cha_id="+consumer.local()+" AND loai_don_vi=N'LOCAL' AND dang_hoat_dong=1")).isEqualTo(1);
+            assertThat(scalar(c,"SELECT COUNT(*) FROM dbo.don_vi WHERE id="+first+" AND don_vi_cha_id="+consumer.local()+" AND loai_don_vi=N'LOCAL'")).isEqualTo(1);
         }
     }
     String projectionHash(Consumer consumer)throws Exception{

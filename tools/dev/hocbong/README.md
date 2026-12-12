@@ -1,5 +1,19 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## HBAZ — AUTHZ chuẩn và DEV V87, 12/12/2026
+
+Học bổng đã vào registry dùng chung: **Quản lý → Học bổng → Đợt xét KKHT / Quyết định và phiên quy tắc**, route `/quan-ly/hoc-bong/dot-xet` và `/quan-ly/hoc-bong/quy-tac`. API canonical `/api/ctsv/hoc-bong/quan-ly`; alias cũ có cùng shared entry/permission/L2, không bypass. Những đoạn “main chỉ có DRL/HB legacy” bên dưới mô tả lượt bàn giao lịch sử trước cutover này.
+
+V87 chỉ catalog3quyền KKHT READ/CONFIG/MANAGE và upload binding cho `cv_ctsv / HOC_BONG`; không mass grant hoặc quyền Hội đồng/ký/công bố tương lai. Admin Auth không mặc nhiên có quyền HB. DEV hiện có grant canonical cho tài khoản synthetic `dev.chuyenvien`, cấp qua API quản trị chuẩn; không thay grant legacy hoặc tài khoản khác. `dev.sinhvien` không có quyền quản lý HB.
+
+`Hbaz.Smoke.ps1` kiểm daily launcher/source hash/DEV marker, đăng nhập một lần mỗi tài khoản trong một lượt, đi từ menu tới đợt/kết quả và lịch sử tải Excel, kiểm quyền thiếu/direct alias/API. Mặc định không tạo grant/source/đợt mới. `-ApplySyntheticGrant` chỉ tạo grant CV/HOC_BONG còn thiếu cho tài khoản DEV đã có staff profile, qua public admin API. `-PrepareSyntheticFixture` dùng bootstrap1414 đã chốt + `BanXuat.Fixture.ps1 -Apply` insert-only SYN9810/3SV rồi API tạo đợt, quỹ, worker, selection/export; giữ receipt/UUID, không reset hoặc sửa nguồn CSV. Sau lỗi phải đọc lại receipt/backend trước khi gửi lại lệnh ghi. Chỉ bật hai cờ Apply/Prepare khi đúng phạm vi owner đã giao.
+
+Ca chỉ đọc tạm DENY ghi trên **grant SYN do HBAZ tạo**, xác minh local receipt với audit GRANT_CREATE hiện tại qua public API (UUID/correlation, actor, target và snapshot). Khôi phục chính xác DENY ban đầu bằng ETag mới trong finally kể cả mất ACK; gặp chỉnh sửa đồng thời thì giữ nguyên và báo lỗi. Không có proof ownership thì báo NOT VERIFIED và không sửa grant. Đây là kiểm quyền **sau reload**; hot revoke form đang mở có bằng chứng browser STUB riêng, không đánh đồng hai phạm vi. Không ghi password/token/storage state/workbook vào repo.
+
+DEV hiện tại đã reset trước task nên receipt T09/T06 cũ không còn khớp DB; đã chuẩn bị lại đúng SYN9810, **round1/run1/selection1/export1**,2Đạt/1Khôngxét, tiền24.600.000VND, ngân sách31.680.000VND. Receipt mới `hocbong-hbaz-sample.json` tại DevHome chỉ chứa metadata/IDs của lượt hiện tại, không kế thừa kết quả kiểm lịch sử. 7chặng có chuẩn bị mẫu và6chặng hồi quy DEV REAL đạt; Cloudinary không dùng, PDF REAL chưa cấu hình. DEV87 đã validate87migration và Hibernate;29fingerprints + history cũ khớp trước–sau nâng trước khi seed/grant. Không coi review kỹ thuật là formalG8.
+
+Test target: `ScholarshipTestDatabase` giữ tên và guard; pipeline có COMMIT chỉ `ctsv_hocbong_pipeline_test`, kiểm DB_NAME trước seed. HBAZ rollback opt-in `hocbong.hbaz.rollback.test.enabled=true` dùng duy nhất DB HSI10 đã được owner tạo, owner/marker/options guard đầy đủ; không provisioning/reset/clean. SYN pipeline từng ghi nhầm vào test do fixture main overwrite injection được giữ lại; không xóa append-only history để xanh. Tool `Reconcile-HbazMigrationVersion.ps1` chỉ dành đối soát history HBAZ cũ83/84→87 trên test, mặc định PLAN; **không dùng cho DEV hoặc migration khác**.
+
 ## T06.3 — UI xuất trước Hội đồng, 11/12/2026
 
 Mở đợt → Chạy xét và lịch sử → Chọn danh sách xuất trước Hội đồng. Chọn người/trang/toàn bộ, tìm tên/nhóm; hover/focus “Chọn đến đây” xem tiền/quỹ, click/Enter mới áp dụng. Giữ lựa chọn qua trang; quỹ âm không tự cắt/chặn. Modal lưu selection rồi bản xuất; lịch sử tải đúng bản cũ, không lưu Excel Cloudinary. Không migration mới, source V82.

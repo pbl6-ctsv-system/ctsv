@@ -28,9 +28,9 @@ class LanXetHttpTest {
  final UUID key=UUID.fromString("d9cbaad6-1545-4fc3-a4b4-4feea87e3ca4");MockMvc mvc;
  String body(){return "{\"requestId\":\""+key+"\",\"contextRevision\":\""+revision+"\",\"fundRevision\":\""+revision+"\"}";}
  @BeforeEach void setup(){
-  for(String token:List.of("cv","sv","admin")){var p=new AuthAccess.Principal(token,UUID.randomUUID(),0);when(auth.verifyAccessToken(token)).thenReturn(p);when(identities.identify(p,true)).thenReturn(new FoundationAccess.Identity(token.equals("cv")?301:302,null,p));}
-  when(roles.findActiveGlobalRole(301,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
-  when(manager.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());mvc=MockMvcBuilders.standaloneSetup(new LanXetController(auth,new HocBongAccess(manager,identities,roles),service,new ObjectMapper().findAndRegisterModules())).setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
+  for(String token:List.of("cv","sv","admin")){var p=new AuthAccess.Principal(token,UUID.randomUUID(),0);when(auth.verifyAccessToken(token)).thenReturn(p);when(identities.identify(p,false)).thenReturn(new FoundationAccess.Identity(token.equals("cv")?301:302,null,p));}
+  when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
+  when(manager.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());mvc=MockMvcBuilders.standaloneSetup(new LanXetController(auth,new HocBongAccess(manager,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles)),service,new ObjectMapper().findAndRegisterModules())).setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
  }
  @Test void roleBeforeMalformedInputForAllFiveOperations()throws Exception{
   for(String token:List.of("sv","admin")){

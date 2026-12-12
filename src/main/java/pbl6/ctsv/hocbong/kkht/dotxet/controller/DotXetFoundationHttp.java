@@ -23,19 +23,19 @@ public final class DotXetFoundationHttp {
     public static boolean duocYeuCau(HttpServletRequest request){return Collections.list(request.getHeaders(HttpHeaders.ACCEPT)).stream().anyMatch(v->v.contains(DotXetFoundationDtos.MEDIA_TYPE));}
     private static void contract(HttpServletRequest request){var values=Collections.list(request.getHeaders(HttpHeaders.ACCEPT));if(values.size()!=1||!DotXetFoundationDtos.MEDIA_TYPE.equals(values.getFirst()))throw HocBongFailure.invalid("Accept");}
     public ResponseEntity<?> list(HttpServletRequest request){
-        var body=access.executeConsistentRead(HocBongHttp.principal(request,auth),actor->{
+        var body=access.executeConsistentRead(HocBongHttp.caller(request,auth),actor->{
             contract(request);var q=HocBongHttp.getQuery(request,"semesterId","page","size");
             return service.danhSach(HocBongRequestValidator.id("semesterId",parameter(q,"semesterId")),HocBongRequestValidator.page(parameter(q,"page"),parameter(q,"size")));
         });return response(HttpStatus.OK).body(body);
     }
-    public ResponseEntity<?> detail(String id,HttpServletRequest request){var view=access.execute(HocBongHttp.principal(request,auth),true,actor->{contract(request);HocBongHttp.getQuery(request);return service.doc(HocBongRequestValidator.id("idDotXet",id));});return response(HttpStatus.OK).eTag(view.etag()).body(view.body());}
+    public ResponseEntity<?> detail(String id,HttpServletRequest request){var view=access.execute(HocBongHttp.caller(request,auth),pbl6.ctsv.hocbong.access.QuyenHocBong.READ,actor->{contract(request);HocBongHttp.getQuery(request);return service.doc(HocBongRequestValidator.id("idDotXet",id));});return response(HttpStatus.OK).eTag(view.etag()).body(view.body());}
     public ResponseEntity<?> create(HttpServletRequest request){
-        var created=access.execute(HocBongHttp.principal(request,auth),true,actor->{contract(request);HocBongHttp.ifMatch(request);return service.tao(DauVaoFoundationValidator.tao(http.body(request)),HocBongHttp.requestId(request),actor);});
+        var created=access.execute(HocBongHttp.caller(request,auth),true,actor->{contract(request);HocBongHttp.ifMatch(request);return service.tao(DauVaoFoundationValidator.tao(http.body(request)),HocBongHttp.requestId(request),actor);});
         return response(created.replayed()?HttpStatus.OK:HttpStatus.CREATED).header("Idempotency-Replayed",""+created.replayed()).location(URI.create(HocBongHttp.BASE+"/kkht/dot-xet/"+created.view().body().id())).eTag(created.view().etag()).body(created.view().body());
     }
-    public ResponseEntity<?> update(String id,HttpServletRequest request){var view=access.execute(HocBongHttp.principal(request,auth),true,actor->{contract(request);long round=HocBongRequestValidator.id("idDotXet",id);String tag=HocBongHttp.ifMatch(request);return service.capNhat(round,DauVaoFoundationValidator.capNhat(http.body(request)),tag,actor);});return response(HttpStatus.OK).eTag(view.etag()).body(view.body());}
+    public ResponseEntity<?> update(String id,HttpServletRequest request){var view=access.execute(HocBongHttp.caller(request,auth),true,actor->{contract(request);long round=HocBongRequestValidator.id("idDotXet",id);String tag=HocBongHttp.ifMatch(request);return service.capNhat(round,DauVaoFoundationValidator.capNhat(http.body(request)),tag,actor);});return response(HttpStatus.OK).eTag(view.etag()).body(view.body());}
     public ResponseEntity<?> catalog(HttpServletRequest request){
-        var body=access.executeConsistentRead(HocBongHttp.principal(request,auth),actor->{
+        var body=access.executeConsistentRead(HocBongHttp.caller(request,auth),actor->{
             contract(request);var q=HocBongHttp.getQuery(request,"semesterId","roundId","nationalMajorId","programId","q","page","size");
             long period=HocBongRequestValidator.id("semesterId",parameter(q,"semesterId"));
             String current=parameter(q,"roundId"),major=parameter(q,"nationalMajorId"),program=parameter(q,"programId");

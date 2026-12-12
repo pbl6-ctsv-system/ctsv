@@ -25,9 +25,9 @@ class ChuanBiDuLieuFacadeTest {
             public void commit(TransactionStatus s){TransactionSynchronizationManager.setActualTransactionActive(false);}
             public void rollback(TransactionStatus s){TransactionSynchronizationManager.setActualTransactionActive(false);}
         };
-        when(identities.identify(principal,true)).thenReturn(new FoundationAccess.Identity(301,null,principal));
-        when(roles.findActiveGlobalRole(301,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
-        facade=new ChuanBiDuLieuFacade(new HocBongAccess(manager,identities,roles),writer);
+        when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(301,null,principal));
+        when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
+        facade=new ChuanBiDuLieuFacade(new HocBongAccess(manager,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.port()),writer);
     }
     @AfterEach void cleanup(){TransactionSynchronizationManager.clear();}
     @Test void previewIsRetiredWithoutParsingWorkbook(){

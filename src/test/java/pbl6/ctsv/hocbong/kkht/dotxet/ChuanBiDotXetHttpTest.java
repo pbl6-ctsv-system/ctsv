@@ -38,13 +38,13 @@ class ChuanBiDotXetHttpTest {
             var principal=new AuthAccess.Principal(token,UUID.randomUUID(),0);
             when(auth.verifyAccessToken(token)).thenReturn(principal);
             long user=token.equals("cv")?301:302;
-            when(identities.identify(principal,true)).thenReturn(new FoundationAccess.Identity(user,null,principal));
+            when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(user,null,principal));
         }
-        when(roles.findActiveGlobalRole(301,"HOC_BONG","hoc_bong_chuyen_vien"))
+        when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv"))
             .thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
-        when(roles.findActiveGlobalRole(302,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());
+        when(roles.findActiveGlobalRole(302,"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());
         when(manager.getTransaction(any())).thenAnswer(call->new SimpleTransactionStatus());
-        mvc=MockMvcBuilders.standaloneSetup(new ChuanBiDotXetController(auth,new HocBongAccess(manager,identities,roles),service,null))
+        mvc=MockMvcBuilders.standaloneSetup(new ChuanBiDotXetController(auth,new HocBongAccess(manager,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles)),service,null))
             .setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
     }
     @Test void returnsWhitelistedSavedContextAndDistinctTags() throws Exception {
@@ -66,7 +66,7 @@ class ChuanBiDotXetHttpTest {
     @Test void anonymousCannotRead() throws Exception {mvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));verifyNoInteractions(service,identities);}
     @ParameterizedTest @CsvSource({"student","admin"})
     void capabilityPrecedesValidationAndLookup(String token) throws Exception {mvc.perform(get(path.replace("/7/","/bad/")).header("Authorization","Bearer "+token))
-        .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));verifyNoInteractions(service);}
+        .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));verifyNoInteractions(service);}
     @Test void rejectsClientConfigurationQueryAndGetBody() throws Exception {
         mvc.perform(get(path).queryParam("ruleVersionId","12").header("Authorization","Bearer cv")).andExpect(status().isBadRequest());
         mvc.perform(get(path).content("{}").header("Authorization","Bearer cv")).andExpect(status().isBadRequest());verifyNoInteractions(service);

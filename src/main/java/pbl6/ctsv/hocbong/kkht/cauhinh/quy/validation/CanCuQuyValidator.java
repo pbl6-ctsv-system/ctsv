@@ -26,6 +26,11 @@ public final class CanCuQuyValidator {
                     || !programmes.contains(a.chuongTrinhId()) || !academicIds.add(a.id())
                     || academics.put(a.sinhVienId(), h) != null) throw invalid();
         }
+        for (var member : data.thanhVien()) {
+            var a = academics.get(member.sinhVienId());
+            // A membership projection cannot override the programme from the academic record.
+            if (a == null) throw invalid();
+        }
         var fees = new HashMap<Long, HocPhi>();
         var feeIds = new HashSet<Long>();
         for (var fee : data.hocPhi()) {

@@ -15,6 +15,7 @@ public final class DuLieuTheoKyValidator {
     public KetQua kiemTra(HocVuHocBongTheoKySource.DuLieu data,boolean graduation,boolean requiredCourses,String programType){
         if(!Set.of("CN","KS","KHONG_LOC").contains(programType))throw new IllegalArgumentException("Invalid programme filter");
         var errors=new ArrayList<Loi>();var excluded=new ArrayList<Long>();BigDecimal total=BigDecimal.ZERO;
+        var members=group(data.thanhVien(),HocVuHocBongTheoKySource.ThanhVien::sinhVienId);
         var academic=group(data.hocVu(),h->h.hocVu().sinhVienId());
         var fees=group(data.hocPhi(),HocVuHocBongTheoKySource.HocPhi::sinhVienId);
         var grades=group(data.diemHocPhan(),pbl6.ctsv.foundation.api.HocVuHocBongSource.DiemHocPhan::sinhVienId);
@@ -25,6 +26,7 @@ public final class DuLieuTheoKyValidator {
             long id=student.id();
             if(!studentIds.add(id)){errors.add(new Loi(id,"student","AMBIGUOUS_STUDENT"));continue;}
             if(!student.hienDien())errors.add(new Loi(id,"student","SOURCE_NOT_PRESENT"));
+            var roster=members.getOrDefault(id,List.of());
             var money=fees.getOrDefault(id,List.of());
             if(money.size()!=1)errors.add(new Loi(id,"tuition",money.isEmpty()?"MISSING_TUITION":"AMBIGUOUS_TUITION"));
             else if(money.getFirst().hocPhiDaNop()==null||money.getFirst().hocPhiDaNop().signum()<0)errors.add(new Loi(id,"tuition","INVALID_VALUE"));
@@ -32,7 +34,8 @@ public final class DuLieuTheoKyValidator {
             var records=academic.getOrDefault(id,List.of());
             if(records.size()!=1){errors.add(new Loi(id,"academic",records.isEmpty()?"MISSING_ACADEMIC":"AMBIGUOUS_ACADEMIC"));continue;}
             var record=records.getFirst();var h=record.hocVu();
-            // Only the academic period CTDT identifies membership.
+            // The academic programme identifies period membership. Keep inconsistent projections visible.
+            if(h.chuongTrinhId()==null&&roster.size()!=1)errors.add(new Loi(id,"roster",roster.isEmpty()?"MISSING_PERIOD_MEMBER":"AMBIGUOUS_PERIOD_MEMBER"));
             var programme=h.chuongTrinhId()==null?null:programmes.get(h.chuongTrinhId());
             if(programme==null)errors.add(new Loi(id,"programId","MISSING_PERIOD_PROGRAM"));
             if(h.diemTrungBinhHocBong()==null){excluded.add(id);continue;}
@@ -48,7 +51,7 @@ public final class DuLieuTheoKyValidator {
                 else if(courses.stream().anyMatch(g->g.diemNguon()==null||!range(g.diemNguon(),10)))errors.add(new Loi(id,"courseGrade","INVALID_VALUE"));
             }
         }
-        var referenced=new HashSet<Long>();referenced.addAll(academic.keySet());referenced.addAll(fees.keySet());referenced.addAll(grades.keySet());
+        var referenced=new HashSet<Long>();referenced.addAll(members.keySet());referenced.addAll(academic.keySet());referenced.addAll(fees.keySet());referenced.addAll(grades.keySet());
         referenced.stream().filter(id->!studentIds.contains(id)).sorted().forEach(id->errors.add(new Loi(id,"student","MISSING_STUDENT")));
         return new KetQua(errors,excluded.stream().sorted().toList(),total);
     }

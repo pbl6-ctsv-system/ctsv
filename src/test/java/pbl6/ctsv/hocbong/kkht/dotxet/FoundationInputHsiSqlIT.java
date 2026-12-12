@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.*;
 /** HSI real SQL/JPA/source/target. Every fixture is synthetic and rolled back. No upstream HTTP claim. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class FoundationInputHsiSqlIT {
-    final ChuanBiDotXetSqlIT db=new ChuanBiDotXetSqlIT();
+    final ChuanBiDotXetSqlIT db=ChuanBiDotXetSqlIT.periodSourceFixture();
     HocKyHeThongService hocKy;DoiChieuHocKyService crosswalk;PhamViFoundationService scope;DotXetFoundationService writer;
     @BeforeAll void setup()throws Exception{
         db.setup();var periods=db.context.getBean(HocKyRepository.class);
@@ -122,28 +122,25 @@ class FoundationInputHsiSqlIT {
         db.jdbc.update("INSERT dbo.dong_bo_luot(id,he_thong_nguon_id,tai_nguyen,the_he,chu_so_huu,export_id,source_epoch,che_do,den_version,as_of,trang_thai) VALUES(?,?,N'tuition-payments',1,?,?,?,N'full',1,SYSUTCDATETIME(),N'RUNNING')",UUID.randomUUID(),external,owner,UUID.randomUUID(),epoch);
         return new long[]{external,student};
     }
-    @Test void progressCannotSupplyAnUnresolvedAcademicProgramme(){db.fixture(f->{
+    @Test void semesterMembershipNeedsAnAcademicProgramButRetainsAllRowsForSelectedStudents(){db.fixture(f->{
         long a=db.jdbc.queryForObject("SELECT id FROM dbo.chuong_trinh_dao_tao WHERE hoc_ky_bat_dau_id=?",Long.class,f.source());
         long s=db.jdbc.queryForObject("SELECT id FROM dbo.sinh_vien WHERE chuong_trinh_hien_tai_id=?",Long.class,a);
-        long external=db.insert("INSERT dbo.he_thong_ngoai(ma) OUTPUT INSERTED.id VALUES(?)","SYN-HSI-"+UUID.randomUUID());
-        db.jdbc.update("INSERT dbo.tien_do_sinh_vien(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,sinh_vien_id,chuong_trinh_dao_tao_id) VALUES(?,?,?,?,?)",external,"SYN-HSI-"+UUID.randomUUID(),f.source(),s,a);
         db.jdbc.update("INSERT dbo.du_lieu_hoc_vu_dong_bo(sinh_vien_id,hoc_ky_id,chuong_trinh_dao_tao_id) VALUES(?,?,NULL)",s,f.source());
-        var data=new HocVuHocBongTheoKyRepository(db.jdbc,db.json).doc(f.source(),List.of(a));
-        // Owner12/12: only academic period membership selects candidates; progress is ignored.
-        assertThat(data.sinhVien()).isEmpty();assertThat(data.hocVu()).isEmpty();assertThat(data.thanhVien()).isEmpty();
-    });}
-    @Test void duplicateAcademicRowsDoNotMultiplyCandidateStudents(){db.fixture(f->{
-        long a=db.jdbc.queryForObject("SELECT id FROM dbo.chuong_trinh_dao_tao WHERE hoc_ky_bat_dau_id=?",Long.class,f.source());
-        long s=db.jdbc.queryForObject("SELECT id FROM dbo.sinh_vien WHERE chuong_trinh_hien_tai_id=?",Long.class,a);
-        for(int i=0;i<2;i++)db.jdbc.update("INSERT dbo.du_lieu_hoc_vu_dong_bo(sinh_vien_id,hoc_ky_id,chuong_trinh_dao_tao_id) VALUES(?,?,?)",s,f.source(),a);
         var source=new HocVuHocBongTheoKyRepository(db.jdbc,db.json);
+        assertThat(source.doc(f.source(),List.of(a)).sinhVien()).isEmpty();
+        db.jdbc.update("INSERT dbo.du_lieu_hoc_vu_dong_bo(sinh_vien_id,hoc_ky_id,chuong_trinh_dao_tao_id) VALUES(?,?,?)",s,f.source(),a);
         var data=source.doc(f.source(),List.of(a));
         assertThat(data.sinhVien()).extracting(HocVuHocBongTheoKySource.SinhVien::id).containsExactly(s);
-        assertThat(data.hocVu()).hasSize(2);
-        assertThat(new pbl6.ctsv.hocbong.kkht.hocvu.validation.DuLieuTheoKyValidator().kiemTra(data,false,false,"KHONG_LOC").loi())
-            .contains(new pbl6.ctsv.hocbong.kkht.hocvu.validation.DuLieuTheoKyValidator.Loi(s,"academic","AMBIGUOUS_ACADEMIC"));
-        var page=source.docTrang(f.source(),List.of(a),0,200);
-        assertThat(page.sinhVienIds()).containsExactly(s);assertThat(page.duLieu().hocVu()).hasSize(2);
+        assertThat(data.hocVu()).extracting(h->h.hocVu().chuongTrinhId()).containsExactlyInAnyOrder(null,a);
+        assertThat(data.thanhVien()).extracting(HocVuHocBongTheoKySource.ThanhVien::chuongTrinhId).containsExactly(a);
+        var first=source.docTrang(f.source(),List.of(a),0,1);
+        assertThat(first.duLieu().sinhVien()).isEqualTo(data.sinhVien());
+        assertThat(first.duLieu().hocVu()).isEqualTo(data.hocVu());
+        assertThat(first.duLieu().thanhVien()).isEqualTo(data.thanhVien());
+        assertThat(first.duLieu().phienDuLieu()).isNotEqualTo(data.phienDuLieu());
+        assertThat(source.docTrang(f.source(),List.of(a),0,1).duLieu().phienDuLieu()).isEqualTo(first.duLieu().phienDuLieu());
+        assertThat(source.doc(f.source(),List.of(a)).phienDuLieu()).isEqualTo(data.phienDuLieu());
+        assertThat(source.docTrang(f.source(),List.of(a),s,1).duLieu().sinhVien()).isEmpty();
     });}
     @Test void missingStudentKeyIsReportedInsteadOfBecomingAnEmptySource(){db.fixture(f->{
         long a=db.jdbc.queryForObject("SELECT id FROM dbo.chuong_trinh_dao_tao WHERE hoc_ky_bat_dau_id=?",Long.class,f.source());
@@ -163,4 +160,17 @@ class FoundationInputHsiSqlIT {
         assertThat(count("kkht_dot_xet")).isEqualTo(roots);assertThat(count("kkht_pham_vi_dot")).isEqualTo(scopes);assertThat(count("kkht_nhom_pham_vi")).isEqualTo(groups);assertThat(count("hb_nhat_ky")).isEqualTo(audit);
     }
     long count(String table){return db.jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo."+table,Long.class);}
+    @Test void duplicateAcademicRowsDoNotMultiplyCandidateStudents(){db.fixture(f->{
+        long a=db.jdbc.queryForObject("SELECT id FROM dbo.chuong_trinh_dao_tao WHERE hoc_ky_bat_dau_id=?",Long.class,f.source());
+        long s=db.jdbc.queryForObject("SELECT id FROM dbo.sinh_vien WHERE chuong_trinh_hien_tai_id=?",Long.class,a);
+        for(int i=0;i<2;i++)db.jdbc.update("INSERT dbo.du_lieu_hoc_vu_dong_bo(sinh_vien_id,hoc_ky_id,chuong_trinh_dao_tao_id) VALUES(?,?,?)",s,f.source(),a);
+        var source=new HocVuHocBongTheoKyRepository(db.jdbc,db.json);
+        var data=source.doc(f.source(),List.of(a));
+        assertThat(data.sinhVien()).extracting(HocVuHocBongTheoKySource.SinhVien::id).containsExactly(s);
+        assertThat(data.hocVu()).hasSize(2);
+        assertThat(new pbl6.ctsv.hocbong.kkht.hocvu.validation.DuLieuTheoKyValidator().kiemTra(data,false,false,"KHONG_LOC").loi())
+            .contains(new pbl6.ctsv.hocbong.kkht.hocvu.validation.DuLieuTheoKyValidator.Loi(s,"academic","AMBIGUOUS_ACADEMIC"));
+        var page=source.docTrang(f.source(),List.of(a),0,200);
+        assertThat(page.sinhVienIds()).containsExactly(s);assertThat(page.duLieu().hocVu()).hasSize(2);
+    });}
 }

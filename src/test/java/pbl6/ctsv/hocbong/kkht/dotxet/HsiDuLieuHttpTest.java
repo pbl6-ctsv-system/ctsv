@@ -28,8 +28,8 @@ class HsiDuLieuHttpTest {
     final String base="/api/ctsv/hoc-bong/kkht/dot-xet/7",media=DotXetNhomDtos.MEDIA_TYPE;MockMvc mvc;
     @BeforeEach void setup(){
         for(String token:List.of("cv","sv")){var p=new AuthAccess.Principal(token,UUID.randomUUID(),0);when(auth.verifyAccessToken(token)).thenReturn(p);when(identities.identify(eq(p),anyBoolean())).thenReturn(new FoundationAccess.Identity(token.equals("cv")?301:302,null,p));}
-        when(roles.findActiveGlobalRole(301,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));when(manager.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());
-        var access=new HocBongAccess(manager,identities,roles);var handler=new ChuanBiNhomHttp(auth,access,context,facts);
+        when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));when(manager.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());
+        var access=new HocBongAccess(manager,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles));var handler=new ChuanBiNhomHttp(auth,access,context,facts);
         @SuppressWarnings("unchecked") ObjectProvider<ChuanBiNhomHttp> provider=mock(ObjectProvider.class);when(provider.getIfAvailable()).thenReturn(handler);
         mvc=MockMvcBuilders.standaloneSetup(new ChuanBiDotXetController(auth,access,legacy,provider)).setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
     }

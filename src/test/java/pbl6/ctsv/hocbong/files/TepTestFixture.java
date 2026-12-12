@@ -30,8 +30,8 @@ public final class TepTestFixture {
  public TepTestFixture(DataSource ds)throws Exception{
   jdbc=new JdbcTemplate(ds);manager=new DataSourceTransactionManager(ds);tx=new TransactionTemplate(manager);files=new ManagedFiles(jdbc,provider(PrivateFileStorage.class,storage),manager);
   when(auth.verifyAccessToken("synthetic")).thenReturn(principal);when(identities.identify(principal,false)).thenAnswer(i->new FoundationAccess.Identity(owner,null,principal));
-  when(roles.findActiveGlobalRole(anyLong(),eq("HOC_BONG"),eq("hoc_bong_chuyen_vien"))).thenAnswer(i->allowed.get()?Optional.of(new FoundationRoleAccess.ActiveRole(role)):Optional.empty());
-  service=new TepHocBongService(auth,identities,roles,provider(ManagedFiles.class,files),beans.getBeanProvider(TepHocBongReference.class),manager);
+  when(roles.findActiveGlobalRole(anyLong(),eq("HOC_BONG"),eq("cv_ctsv"))).thenAnswer(i->allowed.get()?Optional.of(new FoundationRoleAccess.ActiveRole(role)):Optional.empty());
+  service=new TepHocBongService(auth,identities,roles,provider(ManagedFiles.class,files),beans.getBeanProvider(TepHocBongReference.class),manager,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.port(user->allowed.get()));
   try(var document=new PDDocument();var out=new ByteArrayOutputStream()){document.addPage(new PDPage());document.getDocumentInformation().setTitle("SYN-HB-T071 fixture only");document.save(out);pdf=out.toByteArray();}
  }
  public void seed(){owner=jdbc.queryForObject("INSERT dbo.nguoi_dung(dia_chi_email,ho_ten,dang_hoat_dong) OUTPUT INSERTED.id VALUES(?,N'SYN-HB-T071 fixture',1)",Long.class,"SYN-HB-T071-"+UUID.randomUUID()+"@example.invalid");role=jdbc.queryForObject("SELECT id FROM dbo.vai_tro WHERE ma=N'hoc_bong_chuyen_vien'",Long.class);}
