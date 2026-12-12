@@ -1,0 +1,1 @@
+export { SyncAdminPage } from './SyncAdminPage';

@@ -12,6 +12,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HexFormat;
@@ -21,7 +22,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import pbl6.ctsv.foundation.units.service.UnitSyncService;
 
 /**
  * Owned Foundation columns only; verified semester/process/history and local profile columns are untouched.
@@ -38,6 +38,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
     private final FoundationResourceCatalog.Resource spec;
     private final String mappingVersion;
     private final List<String> comparedColumns;
+    private final Set<String> datetimeOffsetColumns;
     private final List<String> writeColumns;
     private final String selectExistingSql;
     private final String updateSql;
@@ -59,7 +60,11 @@ public final class JdbcFoundationTarget implements SyncTarget {
         this.mappingVersion = Objects.requireNonNull(mappingVersion, "mappingVersion");
         validateSpecIdentifiers(spec);
         this.comparedColumns = buildComparedColumns(spec);
-        this.writeColumns = buildWriteColumns(spec);
+        this.datetimeOffsetColumns = spec.fields().stream()
+                .filter(f -> f.localType() != null && f.localType().startsWith("datetimeoffset"))
+                .map(FoundationResourceCatalog.Field::target)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        this.writeColumns = buildWriteColumns(comparedColumns);
         this.selectExistingSql = buildSelectExistingSql(spec.target(), comparedColumns);
         this.updateSql = buildUpdateSql(spec.target(), writeColumns);
         this.insertSql = buildInsertSql(spec.target(), writeColumns);
@@ -122,7 +127,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
     }
 
     @Override
-    public Long apply(Connection c, long source, JsonNode item) throws SQLException {
+    public Applied applyChange(Connection c, long source, JsonNode item) throws SQLException {
         long numericSourceId = CtSchema.number(item.path("source_id"));
         String sourceId = Long.toString(numericSourceId);
         if ("delete".equals(item.path("operation").asText())) {
@@ -130,20 +135,22 @@ public final class JdbcFoundationTarget implements SyncTarget {
             if (local != null) {
                 markAbsent(c, source, numericSourceId);
             }
-            return local;
+            return local == null ? null : new Applied(local, false);
         }
 
         ExistingRow existing = findExistingRow(c, source, sourceId);
         Map<String, Object> incomingValues = buildIncomingValues(c, source, sourceId, item.path("data"));
 
-        if (existing != null) {
-            if (!hasEffectiveChange(existing.values(), incomingValues)) {
-                return existing.id();
+        long localId;
+        if (existing == null) {
+            localId = insertRow(c, source, sourceId, incomingValues);
+        } else {
+            localId = existing.id();
+            if (hasEffectiveChange(existing.values(), incomingValues)) {
+                updateRow(c, localId, incomingValues);
             }
-            updateRow(c, existing.id(), incomingValues);
-            return existing.id();
         }
-        return insertRow(c, source, sourceId, incomingValues);
+        return new Applied(localId, (Boolean) incomingValues.get("dang_hien_dien_nguon"));
     }
 
     @Override
@@ -161,6 +168,9 @@ public final class JdbcFoundationTarget implements SyncTarget {
         }
         if (existing == null || incoming == null) {
             return false;
+        }
+        if (existing instanceof OffsetDateTime left && incoming instanceof OffsetDateTime right) {
+            return left.isEqual(right);
         }
         if (existing instanceof Boolean || incoming instanceof Boolean) {
             Boolean left = toBooleanOrNull(existing);
@@ -198,6 +208,9 @@ public final class JdbcFoundationTarget implements SyncTarget {
             if (node == null) {
                 throw new IllegalArgumentException("Missing source field: " + field.json());
             }
+            if (!field.nullable() && node.isNull()) {
+                throw new IllegalArgumentException("Null required source field: " + field.json());
+            }
             canonical.set(field.json(), node);
             Object resolved = resolveFieldValue(c, source, field, node);
             if (!node.isNull() && field.ref() != null && !RESOLVED_TEXT_REFS.contains(field.ref())) {
@@ -209,7 +222,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
             }
         }
 
-        values.put("dang_hien_dien_nguon", Boolean.TRUE);
+        values.putIfAbsent("dang_hien_dien_nguon", Boolean.TRUE);
         values.put("sha256_ban_ghi_nguon", hash(sourceId + "\n" + canonical));
         values.put("phien_ban_anh_xa", mappingVersion);
         values.put("trang_thai_chuan_hoa", needsReference ? "needs_reference_verification" : "normalized");
@@ -259,7 +272,9 @@ public final class JdbcFoundationTarget implements SyncTarget {
                 long id = r.getLong(1);
                 var existing = new LinkedHashMap<String, Object>(comparedColumns.size());
                 for (int i = 0; i < comparedColumns.size(); i++) {
-                    existing.put(comparedColumns.get(i), r.getObject(i + 2));
+                    String column = comparedColumns.get(i);
+                    existing.put(column, datetimeOffsetColumns.contains(column)
+                            ? r.getObject(i + 2, OffsetDateTime.class) : r.getObject(i + 2));
                 }
                 if (r.next()) {
                     throw new IllegalStateException("AMBIGUOUS_SOURCE_MAPPING");
@@ -359,6 +374,18 @@ public final class JdbcFoundationTarget implements SyncTarget {
     }
 
     private static Object convert(JsonNode value, String type) {
+        if (type.equals("bit")) {
+            if (!value.isBoolean()) {
+                throw new IllegalArgumentException("Boolean expected");
+            }
+            return value.booleanValue();
+        }
+        if (type.equals("datetimeoffset(7)")) {
+            if (!value.isTextual()) {
+                throw new IllegalArgumentException("Timestamp string expected");
+            }
+            return OffsetDateTime.parse(value.textValue());
+        }
         if (type.startsWith("decimal")) {
             BigDecimal number = new BigDecimal(value.asText());
             if (number.scale() > 10 || number.precision() - number.scale() > 18) {
@@ -412,9 +439,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
     }
 
     private void requireSameEpoch(Connection c, long source, String parent) throws SQLException {
-        String parentResource = "don_vi".equals(parent)
-                ? "units"
-                : FoundationResourceCatalog.all().stream()
+        String parentResource = FoundationResourceCatalog.all().stream()
                         .filter(r -> r.target().equals(parent))
                         .findFirst()
                         .orElseThrow()
@@ -438,48 +463,18 @@ public final class JdbcFoundationTarget implements SyncTarget {
             }
         }
         boolean parentDirty = false;
-        if ("units".equals(parentResource)) {
-            String unitsSql = """
-                    SELECT s.con_tro_sau,
-                           CASE WHEN EXISTS (
-                               SELECT 1 FROM dbo.dot_dong_bo d
-                               WHERE d.he_thong_nguon_id = ? AND d.loai_doi_tuong = N'units'
-                                 AND d.id > s.id
-                                 AND d.trang_thai IN (N'running', N'failed', N'interrupted')
-                                 AND d.so_ban_ghi_thanh_cong > 0
-                           ) THEN 1 ELSE 0 END
-                    FROM (
-                        SELECT TOP (1) id, con_tro_sau
-                        FROM dbo.dot_dong_bo
-                        WHERE he_thong_nguon_id = ? AND loai_doi_tuong = N'units'
-                          AND trang_thai = N'success' AND con_tro_sau IS NOT NULL
-                        ORDER BY id DESC
-                    ) s
-                    """;
-            try (PreparedStatement s = c.prepareStatement(unitsSql)) {
-                s.setLong(1, source);
-                s.setLong(2, source);
-                try (ResultSet r = s.executeQuery()) {
-                    if (r.next()) {
-                        parentEpoch = UnitSyncService.Checkpoint.parse(r.getString(1)).epoch().toString();
-                        parentDirty = r.getInt(2) == 1;
-                    }
-                }
-            }
-        } else {
-            String parentSql = "SELECT source_epoch, ct_version, dang_ghi_do FROM dbo.dong_bo_trang_thai"
-                    + " WHERE he_thong_nguon_id=? AND tai_nguyen=?";
-            try (PreparedStatement s = c.prepareStatement(parentSql)) {
-                s.setLong(1, source);
-                s.setString(2, parentResource);
-                try (ResultSet r = s.executeQuery()) {
-                    if (r.next()) {
-                        String epochRaw = r.getString(1);
-                        Object ctVersion = r.getObject(2);
-                        parentDirty = r.getBoolean(3);
-                        if (epochRaw != null && ctVersion != null) {
-                            parentEpoch = epochRaw;
-                        }
+        String parentSql = "SELECT source_epoch, ct_version, dang_ghi_do FROM dbo.dong_bo_trang_thai"
+                + " WHERE he_thong_nguon_id=? AND tai_nguyen=?";
+        try (PreparedStatement s = c.prepareStatement(parentSql)) {
+            s.setLong(1, source);
+            s.setString(2, parentResource);
+            try (ResultSet r = s.executeQuery()) {
+                if (r.next()) {
+                    String epochRaw = r.getString(1);
+                    Object ctVersion = r.getObject(2);
+                    parentDirty = r.getBoolean(3);
+                    if (epochRaw != null && ctVersion != null) {
+                        parentEpoch = epochRaw;
                     }
                 }
             }
@@ -490,7 +485,11 @@ public final class JdbcFoundationTarget implements SyncTarget {
     }
 
     private static String defaultMappingVersion(String resource) {
-        return "tuition-payments".equals(resource) ? TUITION_MAPPING_VERSION : "programs".equals(resource) ? PROGRAMS_MAPPING_VERSION : DEFAULT_CT26_MAPPING_VERSION;
+        return switch (resource) {
+            case "programs" -> PROGRAMS_MAPPING_VERSION;
+            case "tuition-payments" -> TUITION_MAPPING_VERSION;
+            default -> DEFAULT_CT26_MAPPING_VERSION;
+        };
     }
 
     private static void validateSpecIdentifiers(FoundationResourceCatalog.Resource spec) {
@@ -507,14 +506,13 @@ public final class JdbcFoundationTarget implements SyncTarget {
     }
 
     private static List<String> buildComparedColumns(FoundationResourceCatalog.Resource spec) {
-        var columns = new ArrayList<String>();
+        var columns = new java.util.LinkedHashSet<String>();
         for (var field : spec.fields()) {
-            if ("source_id".equals(field.json())) {
-                continue;
-            }
-            columns.add(field.target());
-            if (field.raw() != null) {
-                columns.add(field.raw());
+            if (!"source_id".equals(field.json())) {
+                columns.add(field.target());
+                if (field.raw() != null) {
+                    columns.add(field.raw());
+                }
             }
         }
         columns.add("dang_hien_dien_nguon");
@@ -523,22 +521,10 @@ public final class JdbcFoundationTarget implements SyncTarget {
         return List.copyOf(columns);
     }
 
-    private static List<String> buildWriteColumns(FoundationResourceCatalog.Resource spec) {
-        var columns = new ArrayList<String>();
-        for (var field : spec.fields()) {
-            if ("source_id".equals(field.json())) {
-                continue;
-            }
-            columns.add(field.target());
-            if (field.raw() != null) {
-                columns.add(field.raw());
-            }
-        }
-        columns.add("dang_hien_dien_nguon");
+    private static List<String> buildWriteColumns(List<String> comparedColumns) {
+        var columns = new ArrayList<>(comparedColumns);
         columns.add("sha256_ban_ghi_nguon");
         columns.add("phien_ban_anh_xa");
-        columns.add("trang_thai_chuan_hoa");
-        columns.add("loi_chuan_hoa");
         return List.copyOf(columns);
     }
 

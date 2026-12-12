@@ -121,7 +121,7 @@ try{
         $jar=Join-Path $root 'target/ctsv-0.0.1-SNAPSHOT.jar'
         $jdbc=(Get-Content -LiteralPath (Join-Path $devHome 'application-dev.properties')|Where-Object{$_ -like 'spring.datasource.url=*'}).Substring('spring.datasource.url='.Length)
         # Explicit safe command-line overrides prevent ambient SPRING_* variables selecting a test/other DB or migration.
-        $backendArgs=@("-Dspring.config.additional-location=$properties",'-jar',('"'+$jar+'"'),'--spring.profiles.active=dev',"--spring.datasource.url=$jdbc",'--spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration','--spring.flyway.enabled=false','--spring.jpa.hibernate.ddl-auto=validate','--ctsv.auth.bootstrap-enabled=false','--foundation.units.enabled=false','--foundation.resources.enabled=false')
+        $backendArgs=@("-Dspring.config.additional-location=$properties",'-jar',('"'+$jar+'"'),'--spring.profiles.active=dev',"--spring.datasource.url=$jdbc",'--spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration','--spring.flyway.enabled=false','--spring.jpa.hibernate.ddl-auto=validate','--ctsv.auth.bootstrap-enabled=false','--foundation.resources.enabled=false')
         $originalCloudinary=@{}
         try{
             foreach($name in $caEnvironment.Keys){

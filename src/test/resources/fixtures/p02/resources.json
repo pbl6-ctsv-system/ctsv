@@ -1,7 +1,7 @@
 {
   "classification": "SYNTHETIC ONLY; not actual student data",
-  "sourceDB": "p01_sis_fault_20261111",
-  "targetDB": "p02_ctsv_test_20261112",
+  "sourceDB": "sis_sync_test",
+  "targetDB": "ctsv_sync_test",
   "resources": [
     {
       "resource": "units",
@@ -15,7 +15,9 @@
           "TenDV": "SYNTHETIC-1",
           "MaBP": "P02-units-1",
           "LuuTru": "SYNTHETIC-1",
-          "IsUs": "SYNTHETIC-1"
+          "IsUs": "SYNTHETIC-1",
+          "dang_hoat_dong": 1,
+          "thoi_diem_cap_nhat": "2026-12-12T00:00:00.1234567Z"
         },
         {
           "ID": 1100002,
@@ -23,7 +25,9 @@
           "TenDV": "SYNTHETIC-2",
           "MaBP": "P02-units-2",
           "LuuTru": "SYNTHETIC-2",
-          "IsUs": "SYNTHETIC-2"
+          "IsUs": "SYNTHETIC-2",
+          "dang_hoat_dong": 0,
+          "thoi_diem_cap_nhat": "2026-12-12T00:00:00.1234567Z"
         },
         {
           "ID": 1100003,
@@ -31,7 +35,9 @@
           "TenDV": "SYNTHETIC-3",
           "MaBP": "P02-units-3",
           "LuuTru": "SYNTHETIC-3",
-          "IsUs": "SYNTHETIC-3"
+          "IsUs": "SYNTHETIC-3",
+          "dang_hoat_dong": 1,
+          "thoi_diem_cap_nhat": "2026-12-12T00:00:00.1234567Z"
         },
         {
           "ID": 1100009,
@@ -39,7 +45,9 @@
           "TenDV": "SYNTHETIC-4",
           "MaBP": "P02-units-4",
           "LuuTru": "SYNTHETIC-4",
-          "IsUs": "SYNTHETIC-4"
+          "IsUs": "SYNTHETIC-4",
+          "dang_hoat_dong": 1,
+          "thoi_diem_cap_nhat": "2026-12-12T00:00:00.1234567Z"
         }
       ]
     },
@@ -240,54 +248,6 @@
       ]
     },
     {
-      "resource": "internal-majors",
-      "table": "NganhTQ",
-      "key": "ID",
-      "identity": true,
-      "rows": [
-        {
-          "ID": 1100701,
-          "MaNganhTQ": "P02-internal-majors-1",
-          "TenNganhTQ": "SYNTHETIC-1",
-          "NganhQGID": 1100601,
-          "CapDT": "SYNTHETIC-1",
-          "KhoiNganh": "SYNTHETIC-1",
-          "Huy": "SYNTHETIC-1",
-          "KyHieu": "SYNTHETIC-1"
-        },
-        {
-          "ID": 1100702,
-          "MaNganhTQ": "P02-internal-majors-2",
-          "TenNganhTQ": "SYNTHETIC-2",
-          "NganhQGID": 1100602,
-          "CapDT": "SYNTHETIC-2",
-          "KhoiNganh": "SYNTHETIC-2",
-          "Huy": "SYNTHETIC-2",
-          "KyHieu": "SYNTHETIC-2"
-        },
-        {
-          "ID": 1100703,
-          "MaNganhTQ": "P02-internal-majors-3",
-          "TenNganhTQ": "SYNTHETIC-3",
-          "NganhQGID": 1100603,
-          "CapDT": "SYNTHETIC-3",
-          "KhoiNganh": "SYNTHETIC-3",
-          "Huy": "SYNTHETIC-3",
-          "KyHieu": "SYNTHETIC-3"
-        },
-        {
-          "ID": 1100709,
-          "MaNganhTQ": "P02-internal-majors-4",
-          "TenNganhTQ": "SYNTHETIC-4",
-          "NganhQGID": 1100601,
-          "CapDT": "SYNTHETIC-4",
-          "KhoiNganh": "SYNTHETIC-4",
-          "Huy": "SYNTHETIC-4",
-          "KyHieu": "SYNTHETIC-4"
-        }
-      ]
-    },
-    {
       "resource": "programs",
       "table": "Nganh",
       "key": "ID",
@@ -297,7 +257,6 @@
           "ID": 1100801,
           "MaNganh": "P02-programs-1",
           "TenNganh": "SYNTHETIC-1",
-          "NganhTQID": 1100701,
           "NganhQGID": 1100601,
           "CapDTSo": "SYNTHETIC-1",
           "SoTinChi": "1.2500000000",
@@ -317,7 +276,6 @@
           "ID": 1100802,
           "MaNganh": "P02-programs-2",
           "TenNganh": "SYNTHETIC-2",
-          "NganhTQID": 1100702,
           "NganhQGID": 1100602,
           "CapDTSo": "SYNTHETIC-2",
           "SoTinChi": "1.2500000000",
@@ -337,7 +295,6 @@
           "ID": 1100803,
           "MaNganh": "P02-programs-3",
           "TenNganh": "SYNTHETIC-3",
-          "NganhTQID": 1100703,
           "NganhQGID": 1100603,
           "CapDTSo": "SYNTHETIC-3",
           "SoTinChi": "1.2500000000",
@@ -357,7 +314,6 @@
           "ID": 1100809,
           "MaNganh": "P02-programs-4",
           "TenNganh": "SYNTHETIC-4",
-          "NganhTQID": 1100701,
           "NganhQGID": 1100601,
           "CapDTSo": "SYNTHETIC-4",
           "SoTinChi": "1.2500000000",
@@ -556,50 +512,6 @@
       ]
     },
     {
-      "resource": "class-officers",
-      "table": "PhanCongLop",
-      "key": "ID",
-      "identity": true,
-      "rows": [
-        {
-          "ID": 1102601,
-          "LopID": 1100901,
-          "KeHoachID": 1100401,
-          "HoSoSVID": 1101001,
-          "MaChucVu": "LT",
-          "NgayGan": null,
-          "NguoiGan": null
-        },
-        {
-          "ID": 1102602,
-          "LopID": 1100902,
-          "KeHoachID": 1100402,
-          "HoSoSVID": 1101002,
-          "MaChucVu": "LT",
-          "NgayGan": null,
-          "NguoiGan": null
-        },
-        {
-          "ID": 1102603,
-          "LopID": 1100903,
-          "KeHoachID": 1100403,
-          "HoSoSVID": 1101003,
-          "MaChucVu": "LT",
-          "NgayGan": null,
-          "NguoiGan": null
-        },
-        {
-          "ID": 1102609,
-          "LopID": 1100902,
-          "KeHoachID": 1100402,
-          "HoSoSVID": 1101002,
-          "MaChucVu": "LP",
-          "NgayGan": null,
-          "NguoiGan": null
-        }
-      ]
-    },
-    {
       "resource": "academic-results",
       "table": "HocVu",
       "key": "ID",
@@ -720,6 +632,150 @@
           "SoKyNgung": "SYNTHETIC-4",
           "IDCodeHoc": "P02-academic-results-4",
           "DungHoc": "SYNTHETIC-4"
+        }
+      ]
+    },
+    {
+      "resource": "staff",
+      "table": "HoSoCanBo",
+      "key": "ID",
+      "identity": true,
+      "rows": [
+        {
+          "ID": 1102701,
+          "MaHS": "P02-CB-1",
+          "DonViID": 1100001,
+          "HoTen": "Synthetic 1",
+          "MaChucVu": "GV",
+          "Email": "cb1@example.invalid",
+          "HuuTri": null,
+          "HetHL": null,
+          "ThuocDV": "D",
+          "MaBP": "BP"
+        },
+        {
+          "ID": 1102702,
+          "MaHS": "P02-CB-2",
+          "DonViID": 1100001,
+          "HoTen": "Synthetic 2",
+          "MaChucVu": "GV",
+          "Email": "cb2@example.invalid",
+          "HuuTri": null,
+          "HetHL": null,
+          "ThuocDV": "D",
+          "MaBP": "BP"
+        },
+        {
+          "ID": 1102703,
+          "MaHS": "P02-CB-3",
+          "DonViID": 1100001,
+          "HoTen": "Synthetic 3",
+          "MaChucVu": "GV",
+          "Email": "cb3@example.invalid",
+          "HuuTri": null,
+          "HetHL": null,
+          "ThuocDV": "D",
+          "MaBP": "BP"
+        },
+        {
+          "ID": 1102704,
+          "MaHS": "P02-CB-4",
+          "DonViID": 1100001,
+          "HoTen": "Synthetic 4",
+          "MaChucVu": "GV",
+          "Email": "cb4@example.invalid",
+          "HuuTri": null,
+          "HetHL": null,
+          "ThuocDV": "D",
+          "MaBP": "BP"
+        }
+      ]
+    },
+    {
+      "resource": "class-advisors",
+      "table": "CVHT_GV",
+      "key": "ID",
+      "identity": true,
+      "rows": [
+        {
+          "ID": 1102801,
+          "LopID": 1100901,
+          "KeHoachID": 1100401,
+          "HoSoCanBoID": 1102701,
+          "NgayGan": null,
+          "NguoiGan": "synthetic",
+          "HoSoGVCNID": 1102702
+        },
+        {
+          "ID": 1102802,
+          "LopID": 1100902,
+          "KeHoachID": 1100402,
+          "HoSoCanBoID": 1102701,
+          "NgayGan": null,
+          "NguoiGan": "synthetic",
+          "HoSoGVCNID": 1102702
+        },
+        {
+          "ID": 1102803,
+          "LopID": 1100903,
+          "KeHoachID": 1100403,
+          "HoSoCanBoID": 1102701,
+          "NgayGan": null,
+          "NguoiGan": "synthetic",
+          "HoSoGVCNID": 1102702
+        },
+        {
+          "ID": 1102804,
+          "LopID": 1100901,
+          "KeHoachID": 1100403,
+          "HoSoCanBoID": 1102701,
+          "NgayGan": null,
+          "NguoiGan": "synthetic",
+          "HoSoGVCNID": 1102702
+        }
+      ]
+    },
+    {
+      "resource": "class-officers",
+      "table": "PhanCongLop",
+      "key": "ID",
+      "identity": true,
+      "rows": [
+        {
+          "ID": 1102601,
+          "LopID": 1100901,
+          "KeHoachID": 1100401,
+          "HoSoSVID": 1101001,
+          "MaChucVu": "LT",
+          "NgayGan": null,
+          "NguoiGan": null
+        },
+        {
+          "ID": 1102602,
+          "LopID": 1100902,
+          "KeHoachID": 1100402,
+          "HoSoSVID": 1101002,
+          "MaChucVu": "LT",
+          "NgayGan": null,
+          "NguoiGan": null
+        },
+        {
+          "ID": 1102603,
+          "LopID": 1100903,
+          "KeHoachID": 1100403,
+          "HoSoSVID": 1101003,
+          "MaChucVu": "LT",
+          "NgayGan": null,
+          "NguoiGan": null
+        },
+        {
+          "ID": 1102609,
+          "LopID": 1100902,
+          "KeHoachID": 1100402,
+          "HoSoSVID": 1101002,
+          "MaChucVu": "LP",
+          "NgayGan": null,
+          "NguoiGan": null
         }
       ]
     },

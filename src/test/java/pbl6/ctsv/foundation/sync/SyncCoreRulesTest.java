@@ -12,8 +12,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
-import pbl6.ctsv.foundation.units.client.SisUnitsClient;
-import pbl6.ctsv.foundation.units.service.UnitSyncGuard;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -32,8 +30,8 @@ class SyncCoreRulesTest {
         assertThat(all).hasSize(24);
         assertThat(all.stream().map(SyncResourceRegistry.Entry::dagOrder).toList())
                 .containsExactly(
-                        1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13,
-                        14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25);
+                        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
+                        14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24);
 
         assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.CATALOG_ORG).count())
                 .isEqualTo(8);
@@ -48,7 +46,6 @@ class SyncCoreRulesTest {
         var catalogByName = FoundationResourceCatalog.all().stream()
                 .collect(Collectors.toMap(FoundationResourceCatalog.Resource::resource, r -> r));
         var tableToResource = new HashMap<String, String>();
-        tableToResource.put("don_vi", "units");
         FoundationResourceCatalog.all().forEach(r -> tableToResource.put(r.target(), r.resource()));
 
         for (SyncResourceRegistry.Entry entry : all) {
@@ -59,25 +56,35 @@ class SyncCoreRulesTest {
                         .as("Parent %s must precede child %s in DAG", parent, entry.resource())
                         .isLessThan(entry.dagOrder());
             }
-            if (!"units".equals(entry.resource())) {
-                var cat = catalogByName.get(entry.resource());
-                assertThat(cat).as("Missing CT-26 catalog resource %s", entry.resource()).isNotNull();
-                Set<String> expectedParents = cat.fields().stream()
-                        .map(FoundationResourceCatalog.Field::parent)
-                        .filter(Objects::nonNull)
-                        .map(tableToResource::get)
-                        .collect(Collectors.toSet());
-                assertThat(entry.parents())
-                        .as("Parents of %s must match foundation-resources.json", entry.resource())
-                        .containsExactlyInAnyOrderElementsOf(expectedParents);
-            }
+            var cat = catalogByName.get(entry.resource());
+            assertThat(cat).as("Missing CT-26 catalog resource %s", entry.resource()).isNotNull();
+            Set<String> expectedParents = cat.fields().stream()
+                    .map(FoundationResourceCatalog.Field::parent)
+                    .filter(Objects::nonNull)
+                    .map(tableToResource::get)
+                    .collect(Collectors.toSet());
+            assertThat(entry.parents())
+                    .as("Parents of %s must match foundation-resources.json", entry.resource())
+                    .containsExactlyInAnyOrderElementsOf(expectedParents);
         }
+    }
+
+    @Test
+    void storedGroupCanStillProtectItsActiveResourcesAfterCatalogRetirement() {
+        assertThat(SyncResourceRegistry.parseCanonicalJson("[\"internal-majors\",\"programs\"]"))
+                .containsExactly("internal-majors", "programs");
+        assertThatThrownBy(() -> SyncResourceRegistry.parseCanonicalJson("[\"not-a-resource\"]"))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void scopeResolutionTransitiveAncestorsAndTransitiveDescendantsFollowDagRules() {
         List<String> allResolved = SyncResourceRegistry.resolveScope(SyncResourceRegistry.Scope.ALL, List.of());
-        assertThat(allResolved).hasSize(24);
+        assertThat(allResolved).hasSize(24).doesNotContain("internal-majors");
+        assertThat(SyncResourceRegistry.entry("programs").parents()).containsExactly("plans", "national-majors");
+        assertThatThrownBy(() -> SyncResourceRegistry.resolveScope(
+                SyncResourceRegistry.Scope.CUSTOM, List.of("internal-majors")))
+                .isInstanceOf(SyncErrors.SyncException.class);
         assertThat(allResolved.getFirst()).isEqualTo("units");
         assertThat(allResolved.getLast()).isEqualTo("room-lock-details");
 
@@ -101,12 +108,12 @@ class SyncCoreRulesTest {
         assertThat(ordered).containsExactly("staff", "class-advisors", "courses");
 
         // Transitive external ancestors of ["class-advisors"] must include units, cohorts, national-majors,
-        // internal-majors, plans, programs, classes, staff (not only direct parents!).
+        // plans, programs, classes, staff (not only direct parents!).
         Set<String> externalAncestors = SyncResourceRegistry.transitiveExternalAncestors(List.of("class-advisors"));
         assertThat(externalAncestors).containsExactlyInAnyOrder(
                 "units", "plans", "cohorts", "national-majors", "staff", "programs", "classes");
 
-        // If national-majors fails in ALL, internal-majors -> programs -> classes -> students -> class-advisors
+        // If national-majors fails in ALL, programs -> classes -> students -> class-advisors
         // & academic-results & course-results must be transitively marked for SKIPPED, while independent rooms stays out.
         Set<String> descendants = SyncResourceRegistry.transitiveDescendantsInGroup("national-majors", allResolved);
         assertThat(descendants)
@@ -141,12 +148,12 @@ class SyncCoreRulesTest {
         assertThat(classifiedParent.code()).isEqualTo("PARENT_MISSING");
         assertThat(classifiedParent.status()).isEqualTo(SyncErrors.ResourceStatus.ACTION_REQUIRED);
 
-        var unitsRemote = new SisUnitsClient.RemoteFailure(503, "EXPORT_CAPACITY_EXCEEDED");
+        var unitsRemote = new CtHttpClient.RemoteFailure(503, "EXPORT_CAPACITY_EXCEEDED");
         SyncErrors.Classified classifiedCapacity = SyncErrors.classify(unitsRemote);
         assertThat(classifiedCapacity.code()).isEqualTo("EXPORT_CAPACITY_EXCEEDED");
         assertThat(classifiedCapacity.status()).isEqualTo(SyncErrors.ResourceStatus.TRANSIENT_ERROR);
 
-        var busy = new UnitSyncGuard.BusyException();
+        var busy = new IllegalStateException("SYNC_BUSY");
         assertThat(SyncErrors.classify(busy).code()).isEqualTo("SYNC_BUSY");
 
         assertThat(SyncErrors.classify(new InterruptedException("worker stop")).code()).isEqualTo("INTERRUPTED");
@@ -167,25 +174,24 @@ class SyncCoreRulesTest {
                 null,
                 30000,
                 2,
-                120000,
-                100);
+                120000);
         assertThat(props.toString()).doesNotContain("SECRET-SERVICE-KEY-123").contains("REDACTED");
         assertThat(SyncDedicatedDataSource.recommendedPoolSize(props.maxConcurrentGroups())).isGreaterThanOrEqualTo(8);
 
         // Plain HTTP rejected outside loopback; userInfo/query/fragment rejected.
         assertThatThrownBy(() -> new SyncOrchestratorProperties(
                 true, "DEV-SIS-SYNC", URI.create("http://sis.example.com"), "KEY",
-                "ctsv_sync_test", "DEV2022", null, 30000, 2, 120000, 100))
+                "ctsv_sync_test", "DEV2022", null, 30000, 2, 120000))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new SyncOrchestratorProperties(
                 true, "DEV-SIS-SYNC", URI.create("https://user:pass@sis.dut.udn.vn"), "KEY",
-                "ctsv_sync_test", "DEV2022", null, 30000, 2, 120000, 100))
+                "ctsv_sync_test", "DEV2022", null, 30000, 2, 120000))
                 .isInstanceOf(IllegalArgumentException.class);
 
         // Loopback HTTP allowed for local DEV/IT (case-insensitive hostname).
         var localProps = new SyncOrchestratorProperties(
                 true, "DEV-SIS-SYNC", URI.create("http://LOCALHOST:18081"), "KEY",
-                "ctsv_sync_test", "DEV2022", null, 30000, 2, 120000, 100);
+                "ctsv_sync_test", "DEV2022", null, 30000, 2, 120000);
         assertThat(localProps.baseUrl().getHost()).isEqualTo("LOCALHOST");
 
         // Normalized JDBC URL always embeds connectRetryCount=0 and socketTimeout>=120000 directly in the URL.

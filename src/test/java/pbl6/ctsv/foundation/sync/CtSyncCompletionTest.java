@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -254,7 +255,7 @@ class CtSyncCompletionTest {
                     .hasMessage("BASELINE_CONFIRMATION_REQUIRED");
             assertThat(completeCalls.get()).isEqualTo(1);
             verify(store, never()).beginRun(any(), any());
-            verify(store, never()).fail(any(), any());
+            verify(store, never()).fail(any(), any(), any(), any(), any());
         } finally {
             server.stop(0);
         }
@@ -301,7 +302,7 @@ class CtSyncCompletionTest {
             doAnswer(inv -> {
                 events.add("STORE_FAIL");
                 return null;
-            }).when(store).fail(lease, runId);
+            }).when(store).fail(eq(lease), eq(runId), isNull(), anyString(), anyString());
 
             assertThatThrownBy(() -> new CtSyncService(store, client, target, 1L, 1, 1000).sync())
                     .isInstanceOf(IllegalStateException.class)
@@ -369,7 +370,7 @@ class CtSyncCompletionTest {
 
             var outcome = new CtSyncService(store, client, target, 1L, 1, 1000).sync();
             assertThat(outcome.complete()).isTrue();
-            verify(store).fail(lease, runId1);
+            verify(store).fail(eq(lease), eq(runId1), isNull(), anyString(), anyString());
             assertThat(completedExportIds).containsExactly(secondExportId.toString());
         } finally {
             server.stop(0);

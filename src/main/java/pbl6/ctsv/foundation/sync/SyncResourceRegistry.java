@@ -16,12 +16,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Neutral 24-resource DAG registry and 4-domain taxonomy for SYNC-01/SYNC-05..08.
+ * Neutral 24-resource DAG registry and 4-domain taxonomy for SYNC-01/SYNC-05..08A.
  * Contains zero subsystem-specific (DRL/HB/SHCN/MGHP) hardcoding.
  */
 public final class SyncResourceRegistry {
 
     public static final int TOTAL_RESOURCES = 24;
+    // Stored scopes and run history only. Never include retired names in new requests.
+    static final String RETIRED_INTERNAL_MAJORS = "internal-majors";
     private static final ObjectMapper JSON = new ObjectMapper();
 
     public enum Scope {
@@ -44,15 +46,11 @@ public final class SyncResourceRegistry {
             String targetTable,
             List<String> parents,
             int defaultLimit,
-            long maxRows) {
-
-        public boolean isUnits() {
-            return "units".equals(resource);
-        }
-    }
+            long maxRows) {}
 
     private static final List<Entry> ENTRIES;
     private static final Map<String, Entry> BY_RESOURCE;
+    private static final List<String> HISTORY_NAMES;
     private static final Map<String, List<String>> DIRECT_CHILDREN;
 
     static {
@@ -65,37 +63,37 @@ public final class SyncResourceRegistry {
                 build(5, "plans", Domain.CATALOG_ORG, "hoc_ky", List.of(), profiles),
                 build(6, "cohorts", Domain.CATALOG_ORG, "khoa_hoc", List.of(), profiles),
                 build(7, "national-majors", Domain.CATALOG_ORG, "nganh_quoc_gia", List.of(), profiles),
-                build(9, "reference-values", Domain.CATALOG_ORG, "tieu_thuc", List.of(), profiles),
-                build(10, "staff", Domain.PROFILES_CLASSES, "can_bo", List.of("units"), profiles),
-                build(11, "programs", Domain.PROFILES_CLASSES, "chuong_trinh_dao_tao",
+                build(8, "reference-values", Domain.CATALOG_ORG, "tieu_thuc", List.of(), profiles),
+                build(9, "staff", Domain.PROFILES_CLASSES, "can_bo", List.of("units"), profiles),
+                build(10, "programs", Domain.PROFILES_CLASSES, "chuong_trinh_dao_tao",
                         List.of("plans", "national-majors"), profiles),
-                build(12, "classes", Domain.PROFILES_CLASSES, "lop_sinh_hoat",
+                build(11, "classes", Domain.PROFILES_CLASSES, "lop_sinh_hoat",
                         List.of("units", "cohorts", "programs"), profiles),
-                build(13, "students", Domain.PROFILES_CLASSES, "sinh_vien",
+                build(12, "students", Domain.PROFILES_CLASSES, "sinh_vien",
                         List.of("units", "ethnicities", "nationalities", "localities",
                                 "plans", "cohorts", "programs", "classes"), profiles),
-                build(14, "class-advisors", Domain.PROFILES_CLASSES, "phan_cong_co_van_lop",
+                build(13, "class-advisors", Domain.PROFILES_CLASSES, "phan_cong_co_van_lop",
                         List.of("classes", "plans", "staff"), profiles),
-                build(15, "class-officers", Domain.PROFILES_CLASSES, "phan_cong_lop",
+                build(14, "class-officers", Domain.PROFILES_CLASSES, "phan_cong_lop",
                         List.of("classes", "plans", "students"), profiles),
-                build(16, "class-merges", Domain.PROFILES_CLASSES, "ghep_lop_sinh_hoat",
+                build(15, "class-merges", Domain.PROFILES_CLASSES, "ghep_lop_sinh_hoat",
                         List.of("plans", "classes"), profiles),
-                build(17, "courses", Domain.ACADEMIC_RESULTS, "hoc_phan", List.of(), profiles),
-                build(18, "curriculum-items", Domain.ACADEMIC_RESULTS, "khung_chuong_trinh",
+                build(16, "courses", Domain.ACADEMIC_RESULTS, "hoc_phan", List.of(), profiles),
+                build(17, "curriculum-items", Domain.ACADEMIC_RESULTS, "khung_chuong_trinh",
                         List.of("courses"), profiles),
-                build(19, "academic-results", Domain.ACADEMIC_RESULTS, "du_lieu_hoc_vu_dong_bo",
+                build(18, "academic-results", Domain.ACADEMIC_RESULTS, "du_lieu_hoc_vu_dong_bo",
                         List.of("programs", "plans", "students"), profiles),
-                build(20, "conduct-class-assignments", Domain.ACADEMIC_RESULTS, "phan_lop_ren_luyen",
+                build(19, "conduct-class-assignments", Domain.ACADEMIC_RESULTS, "phan_lop_ren_luyen",
                         List.of("plans", "classes", "students"), profiles),
-                build(21, "course-results", Domain.ACADEMIC_RESULTS, "diem_ky_hoc",
+                build(20, "course-results", Domain.ACADEMIC_RESULTS, "diem_ky_hoc",
                         List.of("plans", "courses", "students"), profiles),
-                build(22, "rooms", Domain.FACILITIES, "phong_hoc", List.of(), profiles),
-                build(23, "room-usage", Domain.FACILITIES, "lich_su_dung_phong", List.of(), profiles),
-                build(24, "room-locks", Domain.FACILITIES, "khoa_phong", List.of(), profiles),
-                build(25, "room-lock-details", Domain.FACILITIES, "chi_tiet_khoa_phong", List.of(), profiles));
+                build(21, "rooms", Domain.FACILITIES, "phong_hoc", List.of(), profiles),
+                build(22, "room-usage", Domain.FACILITIES, "lich_su_dung_phong", List.of(), profiles),
+                build(23, "room-locks", Domain.FACILITIES, "khoa_phong", List.of(), profiles),
+                build(24, "room-lock-details", Domain.FACILITIES, "chi_tiet_khoa_phong", List.of(), profiles));
 
         if (list.size() != TOTAL_RESOURCES) {
-            throw new IllegalStateException("Sync resource registry must contain exactly 24 entries");
+            throw new IllegalStateException("Sync resource registry must contain exactly " + TOTAL_RESOURCES + " entries");
         }
         Map<String, Entry> byName = new LinkedHashMap<>();
         Map<String, List<String>> children = new LinkedHashMap<>();
@@ -119,6 +117,9 @@ public final class SyncResourceRegistry {
 
         ENTRIES = List.copyOf(list);
         BY_RESOURCE = Collections.unmodifiableMap(byName);
+        var history = new ArrayList<>(byName.keySet());
+        history.add(RETIRED_INTERNAL_MAJORS);
+        HISTORY_NAMES = List.copyOf(history);
         DIRECT_CHILDREN = Collections.unmodifiableMap(frozenChildren);
     }
 
@@ -132,12 +133,18 @@ public final class SyncResourceRegistry {
         return BY_RESOURCE.keySet();
     }
 
-    /** Read-only labels for persisted group history; never accepted by entry/resolveScope. */
     record HistoricalResource(int dagOrder, Domain domain) {}
+
     static HistoricalResource historicalResource(String resource) {
-        if ("internal-majors".equals(resource)) return new HistoricalResource(8, Domain.CATALOG_ORG);
-        Entry active=entry(resource);
-        return new HistoricalResource(active.dagOrder(), active.domain());
+        if (RETIRED_INTERNAL_MAJORS.equals(resource)) {
+            return new HistoricalResource(8, Domain.CATALOG_ORG);
+        }
+        var current = entry(resource);
+        return new HistoricalResource(current.dagOrder(), current.domain());
+    }
+
+    static List<String> historyNames() {
+        return HISTORY_NAMES;
     }
 
     public static boolean contains(String resource) {
@@ -166,12 +173,12 @@ public final class SyncResourceRegistry {
             throw SyncErrors.validation("Chế độ CUSTOM yêu cầu chọn ít nhất 1 tài nguyên.");
         }
         if (requestedResources.size() > TOTAL_RESOURCES) {
-            throw SyncErrors.validation("Danh sách tài nguyên vượt quá giới hạn 24 tài nguyên.");
+            throw SyncErrors.validation("Danh sách tài nguyên vượt quá giới hạn " + TOTAL_RESOURCES + " tài nguyên.");
         }
         Set<String> unique = new LinkedHashSet<>();
         for (String resource : requestedResources) {
             if (resource == null || !BY_RESOURCE.containsKey(resource)) {
-                throw SyncErrors.validation("Tài nguyên không thuộc danh mục 24 tài nguyên chuẩn.");
+                throw SyncErrors.validation("Tài nguyên không thuộc danh mục " + TOTAL_RESOURCES + " tài nguyên chuẩn.");
             }
             if (!unique.add(resource)) {
                 throw SyncErrors.validation("Danh sách tài nguyên không được trùng lặp: " + resource);
@@ -264,7 +271,7 @@ public final class SyncResourceRegistry {
             List<String> result = new ArrayList<>();
             for (JsonNode node : tree) {
                 String value = node.textValue();
-                if (value == null || (!BY_RESOURCE.containsKey(value) && !"internal-majors".equals(value))) {
+                if (value == null || !HISTORY_NAMES.contains(value)) {
                     throw new IllegalStateException("Stored tai_nguyen_yeu_cau_json contains invalid resource");
                 }
                 result.add(value);

@@ -2,7 +2,7 @@ package pbl6.ctsv.foundation.sync;
 import java.sql.*;
 import java.util.*;
 import com.fasterxml.jackson.databind.*;
-import pbl6.p01.FaultDatabase;
+
 
 /** Synthetic only; fixed guarded source/target. No cleanup of unrelated rows. */
 final class P02ResourcesFixture {
@@ -19,8 +19,8 @@ final class P02ResourcesFixture {
     }
     static void write(JsonNode spec,JsonNode row)throws Exception {
         String table=spec.path("table").asText(),key=spec.path("key").asText();long id=row.path(key).asLong();
-        try(var c=FaultDatabase.open()){
-            FaultDatabase.guard(c);boolean exists;
+        try(var c=ProviderTestDatabase.open()){
+            ProviderTestDatabase.guard(c);boolean exists;
             try(var s=c.prepareStatement("SELECT COUNT(*) FROM dbo.["+table+"] WHERE ["+key+"]=?")){s.setLong(1,id);try(var r=s.executeQuery()){r.next();exists=r.getInt(1)>0;}}
             var columns=new ArrayList<String>();row.fieldNames().forEachRemaining(columns::add);if(exists)columns.remove(key);
             String sql=exists?"UPDATE dbo.["+table+"] SET "+String.join(",",columns.stream().map(k->"["+k+"]=?").toList())+" WHERE ["+key+"]=?"
@@ -31,11 +31,22 @@ final class P02ResourcesFixture {
                 int index=1;for(var col:columns){var v=row.path(col);if(v.isNull())s.setObject(index++,null);else if(v.isIntegralNumber())s.setLong(index++,v.longValue());else s.setString(index++,v.asText());}
                 if(exists)s.setLong(index,id);s.executeUpdate();
             }finally{if(identity)try(var s=c.createStatement()){s.execute("SET IDENTITY_INSERT dbo.["+table+"] OFF");}}
+            // V3 owns this value. Capture the post-trigger instant before a concurrent update changes it.
+            if (table.equals("DonVi")) {
+                try (var readTime = c.prepareStatement("SELECT thoi_diem_cap_nhat FROM dbo.DonVi WHERE ID=?")) {
+                    readTime.setLong(1, id);
+                    try (var actual = readTime.executeQuery()) {
+                        if (!actual.next()) throw new IllegalStateException("Missing synthetic unit");
+                        ((com.fasterxml.jackson.databind.node.ObjectNode) row).put("thoi_diem_cap_nhat",
+                                actual.getObject(1, java.time.OffsetDateTime.class).toInstant().toString());
+                    }
+                }
+            }
         }
     }
     static void deleteProbe(String resource)throws Exception {
-        var r=resource(resource);try(var c=FaultDatabase.open();var s=c.prepareStatement("DELETE dbo.["+r.path("table").asText()+"] WHERE ["+r.path("key").asText()+"]=?")){
-            FaultDatabase.guard(c);s.setLong(1,r.path("rows").get(3).path(r.path("key").asText()).asLong());s.executeUpdate();
+        var r=resource(resource);try(var c=ProviderTestDatabase.open();var s=c.prepareStatement("DELETE dbo.["+r.path("table").asText()+"] WHERE ["+r.path("key").asText()+"]=?")){
+            ProviderTestDatabase.guard(c);s.setLong(1,r.path("rows").get(3).path(r.path("key").asText()).asLong());s.executeUpdate();
         }
     }
 }

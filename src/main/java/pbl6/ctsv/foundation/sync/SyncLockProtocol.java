@@ -18,7 +18,7 @@ import javax.sql.DataSource;
  * enforcing 0 ms startup/shutdown windows and cross-session {@code APPLOCK_TEST} liveness.
  *
  * <ul>
- *   <li>Tier 0 (Session, Exclusive, timeout=0): group / ct26 / units locks.</li>
+ *   <li>Tier 0 (Session, Exclusive, timeout=0): group / resource locks.</li>
  *   <li>Tier 1 (Transaction, Exclusive, timeout=10000ms): {@code ctsv:sync:dispatch:{sourceId}}.</li>
  *   <li>Tier 2 (Transaction, Shared timeout=0 / Exclusive timeout=configured): {@code ctsv:sync:read-gate:{sourceId}}.</li>
  * </ul>
@@ -37,16 +37,8 @@ public final class SyncLockProtocol {
         return "ctsv:sync:group:" + sourceId + ":" + groupId;
     }
 
-    public static String ct26Lock(long sourceId, String resource) {
-        return "ctsv.foundation.ct26:" + sourceId + ":" + resource;
-    }
-
-    public static String unitsLock(long sourceId) {
-        return "ctsv.foundation.units:" + sourceId;
-    }
-
     public static String resourceLock(long sourceId, String resource) {
-        return "units".equals(resource) ? unitsLock(sourceId) : ct26Lock(sourceId, resource);
+        return "ctsv.foundation.ct26:" + sourceId + ":" + resource;
     }
 
     public static String dispatchLock(long sourceId) {

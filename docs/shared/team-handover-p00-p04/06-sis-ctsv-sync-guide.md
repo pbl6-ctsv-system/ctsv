@@ -2,7 +2,7 @@
 
 [Mục lục](README.md) · [Prerequisites](01-prerequisites.md) · [Lỗi/recovery](07-troubleshooting.md)
 
-Công cụ thực: [dev-sync.ps1](../../../dev-sync.ps1), [Sync.Common.ps1](../../../tools/dev/Sync.Common.ps1), [SyncDev.java](../../../tools/dev/java/pbl6/ctsv/dev/SyncDev.java). Dùng lại engine P01 units và P02 CT-26; không tạo giao thức/API/engine thứ hai.
+Công cụ thực: [dev-sync.ps1](../../../dev-sync.ps1), [Sync.Common.ps1](../../../tools/dev/Sync.Common.ps1), [SyncDev.java](../../../tools/dev/java/pbl6/ctsv/dev/SyncDev.java). Cả hai tài nguyên demo sử dụng CT-26.
 
 ## 1. Điều kiện và tập source
 
@@ -49,9 +49,9 @@ Cwd ctsv:
 
 Expected: provider **https://127.0.0.1:9443**, DB sis_dev. Start chạy Boot JAR thật, không test harness, không migrate/seed/sync. HTTPS readiness yêu cầu401 INVALID_SERVICE_KEY ở units khi không gửi key. Có key được tạo riêng thì consumer gọi được cả units và ethnicities; resource grants chỉ mở hai resource demo.
 
-Full bootstrap ghi mapped rows vào `don_vi`/`dan_toc` của ctsv_dev, checkpoint `epoch:U` sau commit. Units dùng `dot_dong_bo`; ethnicities dùng `dong_bo_trang_thai/dong_bo_luot`. Source ID không phải CTSV PK. Delete về sau đánh dấu vắng nguồn, giữ local history.
+Full bootstrap ghi vào `don_vi` và `dan_toc`. Cả hai tài nguyên lưu checkpoint `epoch:U` tại `dong_bo_trang_thai`, lịch sử tại `dong_bo_luot`. Định danh ngoài ánh xạ sang PK CTSV. Xóa ở nguồn đánh dấu vắng. Đơn vị ngừng hoạt động có `is_active=false` và cả hai cờ hiện diện bằng 0.
 
-`-Mode full` chỉ cho bootstrap khi chưa có checkpoint. Khi đã có checkpoint, dùng `-Mode incremental` hoặc `auto` (mặc định). Không có option xóa checkpoint/ép baseline. Có thể chọn `-Resource units` hoặc `-Resource ethnicities`; mặc định `all` là hai resource demo, không phải cả26.
+`-Mode full` chỉ cho bootstrap khi chưa có checkpoint. Khi đã có checkpoint, dùng `-Mode incremental` hoặc `auto` (mặc định). Không có option xóa checkpoint/ép baseline. Có thể chọn `-Resource units` hoặc `-Resource ethnicities`; mặc định `all` là hai resource demo, không phải cả 24.
 
 ## 4. Incremental Update / Insert / Delete
 
@@ -76,7 +76,7 @@ Chỉ các bản ghi synthetic nằm trong ownership ledger:
 
 Update tăng revision label; insert lặp không nhân đôi; lần tạo mới sau delete dùng mã theo generation để không đụng UNIQUE của local history; delete chỉ xóa **extra**, không xóa bản baseline hoặc dữ liệu khác. FK không cho xóa thì dừng/rollback, không cascade/reset. Checkpoint sau mỗi bước nguồn đã commit phải tiến triển; chạy no-op có thể giữ U.
 
-**Giới hạn hiện hành:** export store giữ batch15phút và tối đa2slot. Nhiều sync nhanh có thể nhận503 `EXPORT_CAPACITY_EXCEEDED`. Chờ TTL. Hoặc trên DEV riêng, chắc chắn không còn lượt sync đang chạy rồi `stop`/`start` provider trước lượt tiếp theo. Restart chỉ bỏ export spool tạm theo engine hiện có, không xóa source epoch/checkpoint hoặc dữ liệu. Không tăng quota/đổi TTL để demo. Công cụ không tự restart/retry vô hạn.
+**Giới hạn hiện hành:** `DiskExportStore` mặc định giữ export 15 phút và tối đa 8 slot (lô 1 trang tự xả kèm receipt; lô nhiều trang xả sớm qua completion sau khi consumer commit trang cuối). Nếu nhiều lượt chạy đồng thời vượt hạn mức có thể nhận `503 EXPORT_CAPACITY_EXCEEDED`. Chờ TTL; hoặc trên DEV riêng, chắc chắn không còn lượt sync đang chạy rồi `stop`/`start` provider trước lượt tiếp theo. Restart chỉ bỏ export spool tạm theo engine hiện có, không xóa source epoch/checkpoint hoặc dữ liệu. Không tăng quota/đổi TTL để demo. Công cụ không tự restart/retry vô hạn.
 
 ## 5. Restart, setup lần hai và stop
 
@@ -107,12 +107,20 @@ Kịch bản A–E có script [Sync.Smoke.ps1](../../../tools/dev/Sync.Smoke.ps1
 .\tools\dev\Sync.Smoke.ps1
 ```
 
-Smoke chủ động update/insert/delete extra và restart Provider giữa lượt nhanh để giữ quota hiện có; kết thúc Provider dừng, không reset DB. Nó không nghiệm thu lại P01/P02. Kết quả local chính xác xem [10](10-handover-review-report.md); clone/máy mới chưa thực hiện.
+Smoke kiểm cập nhật, thêm, xóa, khởi động lại và đọc checkpoint của hai tài nguyên. Kiểm bằng launcher trên DEV cần quyền chạy riêng. Bằng chứng ở DB test không thay thế smoke DEV.
 
 ## 7. Fail closed / phạm vi hỗ trợ
 
 - SOURCE_EPOCH_CHANGED hoặc SOURCE_LINEAGE_INVALID: dừng đúng resource, kiểm restore/identity; không xóa checkpoint.
 - FULL_SYNC_REQUIRED: engine recovery bounded hiện có; không thay timestamp/as_of thành U.
-- BASELINE_CONFIRMATION_REQUIRED: cần review baseline theo contract; units có preview/confirmation hiện có nhưng wrapper DEV này không tự phê duyệt; P02 không được bypass khi mất checkpoint.
+- Khi mất checkpoint nhưng đã có mapping, ngừng chạy tự động. Xem quy trình xác nhận dưới đây.
 - Script hỗ trợ hai checkout trên **chính máy developer**, HTTPS loopback với leaf riêng. Kết nối máy SIS từ xa cần hostname/SAN/trust/source registry được phối hợp, chưa được script này kiểm chứng.
-- 24 binding active toàn dự án (units+23), Staff/CVHT gated. Wrapper demo chỉ chọn DonVi/DanToc, không loại resource khác khỏi phạm vi P02.
+- Provider đăng ký 24 binding CT-26 với 48 mẫu URL, gồm GET và completion. Đào tạo V8 và CTSV V93 cùng bỏ ngành nội bộ. Khóa demo chỉ được cấp `units,ethnicities`. Lệnh `all` của wrapper chạy đúng hai tài nguyên này.
+
+### Duyệt lại baseline Đơn vị
+
+Chỉ dùng runner nội bộ trên nguồn và đích đã xác minh. Đặt `foundation.resources.enabled=true`, `run-on-startup=true`, `resource=units` và các thuộc tính nguồn, đích, URL HTTPS, khóa dịch vụ theo cùng tiền tố. Dùng tệp cấu hình riêng bên ngoài Git. Giới hạn quyền đọc và ghi tệp cho người vận hành.
+
+1. Đặt `operation=PREVIEW`, `review-file` trỏ đến tệp mới. Kiểm nguồn, trạng thái trước, epoch, danh sách ID và mã Đơn vị cùng ánh xạ PK.
+2. Sau khi đối chiếu, điền `approvedBy`, `approvedAt` dạng thời điểm UTC và `reason`. Giữ nguyên phạm vi. Chạy một lần với `operation=CONFIRMED`.
+3. Kiểm audit `CONFIRM_BASELINE`, UUID lượt, hiện diện và checkpoint. Nếu phạm vi thay đổi, lấy preview mới. Sau đó tắt runner và bảo quản tệp theo quyền vận hành. Không đưa tệp hoặc service key vào log hay Git.

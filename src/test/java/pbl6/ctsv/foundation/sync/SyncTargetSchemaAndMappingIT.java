@@ -22,11 +22,7 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import pbl6.ctsv.foundation.entity.CanBo;
 import pbl6.ctsv.foundation.entity.PhanCongCoVanLop;
 import pbl6.ctsv.foundation.repository.FoundationRepository;
-import pbl6.ctsv.foundation.units.dto.UnitChangeDto;
-import pbl6.ctsv.foundation.units.dto.UnitDataDto;
 import pbl6.ctsv.foundation.units.entity.DonVi;
-import pbl6.ctsv.foundation.units.mapper.UnitSourceMapper;
-import pbl6.ctsv.foundation.units.repository.UnitSyncRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,7 +39,7 @@ import static pbl6.ctsv.foundation.sync.SyncTargetTestSupport.upsertItem;
 
 /**
  * Real SQL Server 2022 integration tests on dedicated {@code ctsv_sync_test} for SYNC-04 (SYNC-M1 / V83 + V84):
- * V82 -> V83 -> V84 upgrade (backfill, fail-fast 51401/51402, 25/25 table unification, Hibernate ddl-auto=validate),
+ * V82 -> V83 -> V84 upgrade (backfill, fail-fast 51401/51402, active table unification, Hibernate ddl-auto=validate),
  * staff/class-advisors/class-officers mapping & local-column preservation, anti-redundant thoi_diem_dong_bo
  * across all 4 presence transitions + mapping version + case + decimal + tuition + units, and unified external ID
  * lookup in FoundationRepository.
@@ -54,7 +50,7 @@ class SyncTargetSchemaAndMappingIT {
     private static final String INSTANCE = "DEV2022";
 
     @Test
-    void upgradeV82ToV84Unifies25TablesBackfillsLegacyStaffEnforcesFailFastAndPassesHibernateValidate()
+    void upgradeV82ToV84UnifiesActiveTablesBackfillsLegacyStaffEnforcesFailFastAndPassesHibernateValidate()
             throws Exception {
         SyncTargetTestDatabase.resetAndMigrate("82");
         DataSource ds = SyncTargetTestDatabase.dataSource();
@@ -172,13 +168,14 @@ class SyncTargetSchemaAndMappingIT {
                 "SELECT COUNT(*) FROM sys.check_constraints WHERE name = N'ck_phan_cong_co_van_lop_hieu_luc_tu_order'",
                 Integer.class)).isZero();
 
-        // Verify ALL 25 synced target tables share identical ma_dinh_danh_ben_ngoai + dang_hien_dien_nguon NOT NULL.
-        List<String> all25Tables = new ArrayList<>();
-        all25Tables.add("don_vi");
-        all25Tables.add("nganh_noi_bo"); // Historical V84 schema retains this table; target V93 retires it.
-        FoundationResourceCatalog.all().forEach(r -> all25Tables.add(r.target()));
-        assertThat(all25Tables).hasSize(25);
-        for (String table : all25Tables) {
+        // Verify the 24 active target tables share identical ma_dinh_danh_ben_ngoai + dang_hien_dien_nguon NOT NULL.
+        List<String> activeTables = new ArrayList<>();
+        FoundationResourceCatalog.all().forEach(r -> activeTables.add(r.target()));
+        assertThat(activeTables).hasSize(24).doesNotContain("nganh_noi_bo");
+        var v84Tables = new ArrayList<>(activeTables);
+        v84Tables.add("nganh_noi_bo");
+        assertThat(v84Tables).hasSize(25).doesNotHaveDuplicates();
+        for (String table : v84Tables) {
             Integer extCount = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo." + table + "') AND name = N'ma_dinh_danh_ben_ngoai'",
                     Integer.class);
@@ -195,6 +192,8 @@ class SyncTargetSchemaAndMappingIT {
                 () -> jdbc.update("UPDATE dbo.can_bo SET ma_dinh_danh_ben_ngoai = N'LEG-EXT-1' WHERE id = ?", legacyStaff2),
                 2601);
 
+        // V88 adds hoc_phi. Check the same V84 row identities against the complete current model.
+        SyncTargetTestDatabase.migrateTo(null).validate();
         assertHibernateValidateAndEntityRoundTrip(ds, unitLegacyOne, legacyStaff1, legacyAdvisorId);
     }
 
@@ -208,12 +207,10 @@ class SyncTargetSchemaAndMappingIT {
         long sourceId = insertSourceSystem(jdbc, "SYNC04-MAP-" + tag);
         UUID epoch = UUID.randomUUID();
 
-        // 1. Seed parent chain through real production writers (units + CT-26 parents).
-        syncUnits(ds, sourceId, epoch, 10L, List.of(
-                new UnitChangeDto("1001", "upsert", null,
-                        new UnitDataDto("K-CNTT-" + tag, "Khoa CNTT", "10", "2026-11-12T00:00:00Z", true, null, "K")),
-                new UnitChangeDto("1002", "upsert", null,
-                        new UnitDataDto("K-DT-" + tag, "Khoa Dien tu", "20", "2026-11-12T00:00:00Z", true, null, "K"))));
+        // Seed the parent chain through the same durable writer for all resources.
+        applyFull(store, sourceId, "units", epoch, 10L,
+                upsertItem(1001, null, unit("K-CNTT-" + tag, "Khoa CNTT", "10", true)),
+                upsertItem(1002, null, unit("K-DT-" + tag, "Khoa Dien tu", "20", true)));
         long unit1Local = localId(jdbc, "don_vi", sourceId, "1001");
         long unit2Local = localId(jdbc, "don_vi", sourceId, "1002");
 
@@ -608,67 +605,37 @@ class SyncTargetSchemaAndMappingIT {
             cleanupSyntheticSemesterCode(jdbc, "2520");
         }
 
-        // E. UnitSyncRepository (don_vi): 1->1, reconcileMissing 1->0, 0->0, 0->1.
-        var unitRepo = new UnitSyncRepository(new UnitSourceMapper());
-        var unitDto = new UnitChangeDto("6501", "upsert", null,
-                new UnitDataDto("DV-ANTI-" + tag, "Don vi A", "10", "2026-11-12T00:00:00Z", true, null, "K"));
-        try (Connection c = ds.getConnection()) {
-            c.setAutoCommit(false);
-            unitRepo.upsertPage(c, sourceId, List.of(unitDto));
-            c.commit();
-        }
+        // Units use source activity as presence, including when replaying an identical change.
+        var data = unit("DV-ANTI-" + tag, "Don vi A", "10", true);
+        applyFull(store, sourceId, "units", epoch, 10, upsertItem(6501, null, data));
         long unitLocal = localId(jdbc, "don_vi", sourceId, "6501");
 
         // 1 -> 1 unchanged: keeps sentinel.
         sentinel = backdateSyncTimestamps(jdbc, "don_vi", unitLocal);
-        try (Connection c = ds.getConnection()) {
-            c.setAutoCommit(false);
-            unitRepo.upsertPage(c, sourceId, List.of(unitDto));
-            c.commit();
-        }
+        applyFull(store, sourceId, "units", epoch, 11, upsertItem(6501, null, data));
         assertTimestampsEqual(jdbc, "don_vi", unitLocal, sentinel);
 
         // 1 -> 0 via reconcileMissing: updates dang_hien_dien_nguon=0 AND thoi_diem_dong_bo.
-        try (Connection c = ds.getConnection()) {
-            c.setAutoCommit(false);
-            unitRepo.prepareSeen(c);
-            unitRepo.reconcileMissing(c, sourceId);
-            c.commit();
-        }
+        applyFull(store, sourceId, "units", epoch, 12);
         assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLocal))
                 .isFalse();
         assertThat(readSyncTimestamp(jdbc, "don_vi", unitLocal).isAfter(sentinel)).isTrue();
 
         // 0 -> 0 via reconcileMissing AND explicit delete: keeps sentinel.
         sentinel = backdateSyncTimestamps(jdbc, "don_vi", unitLocal);
-        try (Connection c = ds.getConnection()) {
-            c.setAutoCommit(false);
-            unitRepo.prepareSeen(c);
-            unitRepo.reconcileMissing(c, sourceId);
-            unitRepo.upsertPage(c, sourceId, List.of(new UnitChangeDto("6501", "delete", "20", null)));
-            c.commit();
-        }
+        applyFull(store, sourceId, "units", epoch, 13);
+        applyIncremental(store, sourceId, "units", epoch, 13, 20, deleteItem(6501, 20));
         assertTimestampsEqual(jdbc, "don_vi", unitLocal, sentinel);
 
         // 0 -> 1 upsert returns: updates dang_hien_dien_nguon=1 AND thoi_diem_dong_bo.
-        try (Connection c = ds.getConnection()) {
-            c.setAutoCommit(false);
-            unitRepo.upsertPage(c, sourceId, List.of(unitDto));
-            c.commit();
-        }
+        applyIncremental(store, sourceId, "units", epoch, 20, 21, upsertItem(6501, 21L, data));
         assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLocal))
                 .isTrue();
         assertThat(readSyncTimestamp(jdbc, "don_vi", unitLocal).isAfter(sentinel)).isTrue();
 
         // 1 -> 0 via explicit upsertPage(delete): updates dang_hien_dien_nguon=0 AND thoi_diem_dong_bo.
         sentinel = backdateSyncTimestamps(jdbc, "don_vi", unitLocal);
-        try (Connection c = ds.getConnection()) {
-            c.setAutoCommit(false);
-            unitRepo.upsertPage(c, sourceId, List.of(
-                    new UnitChangeDto("6501", "delete", "21", null),
-                    new UnitChangeDto("6599-unknown", "delete", "22", null)));
-            c.commit();
-        }
+        applyIncremental(store, sourceId, "units", epoch, 21, 23, deleteItem(6501, 22), deleteItem(6599, 23));
         assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLocal))
                 .isFalse();
         assertThat(readSyncTimestamp(jdbc, "don_vi", unitLocal).isAfter(sentinel)).isTrue();
@@ -710,7 +677,7 @@ class SyncTargetSchemaAndMappingIT {
             DataSource ds, long unitId, long staffId, long advisorId) throws Exception {
         var factoryBean = new LocalContainerEntityManagerFactoryBean();
         factoryBean.setDataSource(ds);
-        factoryBean.setPackagesToScan("pbl6.ctsv.foundation"); // Historical V84 Entity scope; latest schema validation is separate.
+        factoryBean.setPackagesToScan("pbl6.ctsv");
         factoryBean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factoryBean.setJpaPropertyMap(Map.of(
                 "hibernate.hbm2ddl.auto", "validate",
@@ -741,16 +708,52 @@ class SyncTargetSchemaAndMappingIT {
         }
     }
 
-    private static void syncUnits(
-            DataSource ds, long sourceId, UUID epoch, long version, List<UnitChangeDto> units) throws SQLException {
-        var repo = new UnitSyncRepository(new UnitSourceMapper());
-        try (Connection c = ds.getConnection()) {
-            c.setAutoCommit(false);
-            long runId = repo.startRun(c, sourceId, "full", null);
-            repo.upsertPage(c, sourceId, units);
-            repo.completeRun(c, runId, epoch + ":" + version, "2026-11-12T00:00:00Z", units.size());
-            c.commit();
-        }
+    static ObjectNode unit(String code, String name, String department, boolean active) {
+        return emptyData("units").put("unit_code", code).put("unit_name", name)
+                .put("department_code", department).put("updated_at", "2026-11-12T00:00:00.1234567Z")
+                .put("is_active", active).put("unit_classification", "K");
+    }
+
+    @Test
+    void inactiveUnitsKeepTheirLocalIdentityAndBothPresenceFlagsAgree() throws Exception {
+        var ds = SyncTargetTestDatabase.ensureLatestSchema();
+        var jdbc = new JdbcTemplate(ds);
+        var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE);
+        var src = insertSourceSystem(jdbc, "SYNC06A-" + shortId());
+        var epoch = UUID.randomUUID();
+        var data = unit("K-" + shortId(), "Tên ĐV", null, false).put("archive_status", "raw");
+        applyFull(store, src, "units", epoch, 1, upsertItem(51001, null, data));
+        long id = localId(jdbc, "don_vi", src, "51001");
+        assertThat(id).isNotEqualTo(51001L);
+        String flags = """
+                SELECT CONVERT(int,d.dang_hien_dien_nguon)*10 + CONVERT(int,h.dang_hien_dien)
+                FROM dbo.don_vi d JOIN dbo.dong_bo_hien_dien h ON d.id=h.local_id
+                  AND d.he_thong_nguon_id=h.he_thong_nguon_id
+                WHERE h.tai_nguyen=N'units' AND h.source_id=51001 AND d.id=?
+                """;
+        assertThat(jdbc.queryForObject(flags, Integer.class, id)).isZero();
+        jdbc.update("UPDATE dbo.don_vi SET loai_don_vi=N'local' WHERE id=?", id);
+        var stamp = backdateSyncTimestamps(jdbc, "don_vi", id);
+        applyIncremental(store, src, "units", epoch, 1, 2, upsertItem(51001, 2L, data));
+        assertTimestampsEqual(jdbc, "don_vi", id, stamp);
+        data.put("is_active", true);
+        applyIncremental(store, src, "units", epoch, 2, 3, upsertItem(51001, 3L, data));
+        assertThat(jdbc.queryForObject(flags, Integer.class, id)).isEqualTo(11);
+        applyIncremental(store, src, "units", epoch, 3, 4, upsertItem(51001, 4L, data.put("is_active", false)));
+        assertThat(jdbc.queryForObject(flags, Integer.class, id)).isZero();
+        applyFull(store, src, "units", epoch, 5, upsertItem(51001, null, data.put("is_active", true)));
+        assertThat(jdbc.queryForObject(flags, Integer.class, id)).isEqualTo(11);
+        applyFull(store, src, "units", epoch, 6);
+        assertThat(jdbc.queryForObject(flags, Integer.class, id)).isZero();
+        applyIncremental(store, src, "units", epoch, 6, 7, deleteItem(51999, 7));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.dong_bo_hien_dien WHERE he_thong_nguon_id=?",
+                Integer.class, src)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.don_vi WHERE he_thong_nguon_id=?",
+                Integer.class, src)).isOne();
+        assertThat(jdbc.queryForObject("SELECT CONCAT(loai_don_vi,luu_tru_nguon,is_us_nguon) FROM dbo.don_vi WHERE id=?",
+                String.class, id)).isEqualTo("localrawK");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.dot_dong_bo WHERE he_thong_nguon_id=?",
+                Integer.class, src)).isZero();
     }
 
     private static void seedRunningTuitionRun(Connection c, long sourceId, UUID epoch) throws SQLException {

@@ -18,8 +18,16 @@ import static org.assertj.core.api.Assertions.*;
 
 /** REAL SQL and production durable consumer/target. JSON envelopes are SYNTHETIC; no claim of SIS provider/CT runtime. */
 @SpringBootTest(properties={"spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration","spring.jpa.hibernate.ddl-auto=validate","spring.jpa.open-in-view=false"})
-@Import(FoundationJpaIT.Database.class)
+@Import(JpaSyncCompatibilityIT.Database.class)
 class JpaSyncCompatibilityIT {
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
+    static class Database {
+        @org.springframework.context.annotation.Bean
+        DataSource syncSource() throws Exception {
+            return Boolean.getBoolean("sync.test.enabled")
+                    ? SyncTargetTestDatabase.ensureLatestSchema() : RefactorDatabase.source();
+        }
+    }
     @Autowired DataSource ds;
     @Autowired JdbcTemplate jdbc;
     @Autowired EntityManager em;
@@ -44,7 +52,8 @@ class JpaSyncCompatibilityIT {
     void apply(DurableSyncStore store,long source,String resource,ObjectNode page) throws Exception {
         try(var lease=store.acquire(source,resource)) { var run=store.beginRun(lease,page);assertThat(store.page(lease,run,1,null,page,new JdbcFoundationTarget(resource)).complete()).isTrue(); }
     }
-    DurableSyncStore store() { return new DurableSyncStore(ds,RefactorDatabase.NAME,"DEV2022"); }
+    DurableSyncStore store() { return new DurableSyncStore(ds, Boolean.getBoolean("sync.test.enabled")
+            ? SyncTargetTestDatabase.DATABASE_NAME : RefactorDatabase.NAME, "DEV2022"); }
     long local(String table,long source,long external) { return jdbc.queryForObject("SELECT id FROM dbo."+table+" WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?",Long.class,source,Long.toString(external)); }
     @Test void fullIncrementalAndDeleteKeepCalendarLocalFieldsAndIdentity() throws Exception {
         long source=source();var epoch=UUID.randomUUID();var payload=data("plans").put("code","JPA-HK-"+source).put("name","SYNTHETIC raw semester");
@@ -60,7 +69,7 @@ class JpaSyncCompatibilityIT {
     @Test void foreignKeyMappingAndFailedPagePreserveCheckpoint() throws Exception {
         long source=source();var epoch=UUID.randomUUID();var parent=data("national-majors").put("code","JPA-QG-"+source);
         apply(store(),source,"national-majors",page(epoch,null,20,item(92001,parent,null)));
-        var child=data("programs").put("code","JPA-CTDT-"+source).put("national_major_source_id","92001");
+        var child=data("programs").put("code","JPA-CT-"+source).put("national_major_source_id","92001");
         apply(store(),source,"programs",page(epoch,null,20,item(92002,child,null)));
         long parentId=local("nganh_quoc_gia",source,92001),childId=local("chuong_trinh_dao_tao",source,92002);
         new TransactionTemplate(tx).executeWithoutResult(s->assertThat(em.find(ChuongTrinhDaoTao.class,childId).getNganhQuocGia().getId()).isEqualTo(parentId));

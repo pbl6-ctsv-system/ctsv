@@ -1,10 +1,9 @@
 package pbl6.ctsv.foundation.sync;
 
 import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.Locale;
 import java.util.Set;
-import pbl6.ctsv.foundation.units.client.SisUnitsClient;
-import pbl6.ctsv.foundation.units.service.UnitSyncGuard;
 
 /** Structured SYNC_* exceptions, resource status classification, and secret-safe error sanitization. */
 public final class SyncErrors {
@@ -15,6 +14,7 @@ public final class SyncErrors {
     private static final Set<String> ACTION_REQUIRED_CODES = Set.of(
             "SOURCE_EPOCH_CHANGED",
             "SOURCE_LINEAGE_INVALID",
+            "FULL_SYNC_REQUIRED",
             "BASELINE_CONFIRMATION_REQUIRED",
             "BASELINE_CONFIRMATION_SCOPE_CHANGED",
             "NORMALIZATION_FAILED",
@@ -124,7 +124,17 @@ public final class SyncErrors {
         return new SyncException(503, "SYNC_PROVIDER_UNAVAILABLE", detail, cause);
     }
 
+    /** The resource lease has already handled this attempt, even when its audit transaction failed. */
+    static final class AttemptFailure extends IllegalStateException {
+        AttemptFailure(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
     public static Classified classify(Throwable error) {
+        if (error instanceof AttemptFailure handled) {
+            return classify(handled.getCause());
+        }
         if (error == null) {
             return new Classified(
                     "SYNC_PROVIDER_UNAVAILABLE",
@@ -140,19 +150,11 @@ public final class SyncErrors {
                     : "SOURCE_UNAVAILABLE";
             return classifyCode(code, null);
         }
-        if (error instanceof SisUnitsClient.RemoteFailure remote) {
-            String code = remote.code() != null && !remote.code().isBlank()
-                    ? remote.code()
-                    : "SOURCE_UNAVAILABLE";
-            return classifyCode(code, null);
-        }
-        if (error instanceof UnitSyncGuard.BusyException) {
-            return classifyCode("SYNC_BUSY", null);
-        }
         if (error instanceof InterruptedException || hasCause(error, InterruptedException.class)) {
             return classifyCode("INTERRUPTED", null);
         }
-        if (error instanceof IllegalArgumentException) {
+        if (error instanceof IllegalArgumentException
+                || hasCause(error, SQLIntegrityConstraintViolationException.class)) {
             return classifyCode("NORMALIZATION_FAILED", null);
         }
         if (error instanceof SQLException || hasCause(error, SQLException.class)) {
@@ -203,6 +205,8 @@ public final class SyncErrors {
                     "Thế hệ dữ liệu nguồn Đào tạo (source_epoch) đã thay đổi; cần kiểm tra và xác nhận lại baseline.";
             case "SOURCE_LINEAGE_INVALID" ->
                     "Mốc phiên bản nguồn Đào tạo không hợp lệ so với checkpoint đã lưu.";
+            case "FULL_SYNC_REQUIRED" ->
+                    "Nguồn Đào tạo yêu cầu đồng bộ toàn bộ tài nguyên thay cho đồng bộ tăng dần.";
             case "BASELINE_CONFIRMATION_REQUIRED", "BASELINE_CONFIRMATION_SCOPE_CHANGED" ->
                     "Bảng đích đã có dữ liệu ánh xạ nhưng chưa có checkpoint hoàn tất; cần xác nhận baseline.";
             case "NORMALIZATION_FAILED" ->
@@ -231,6 +235,16 @@ public final class SyncErrors {
                     "Số bản ghi nguồn vượt ngưỡng xuất cấu hình; cần rà soát hạn mức.";
             default -> "Đồng bộ gặp lỗi kỹ thuật; kiểm tra nhật ký vận hành để xử lý.";
         };
+    }
+
+    /** Legacy ledger rows may contain provider text even in a field intended for a code. */
+    static String publicCode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String code = sanitizeCode(raw);
+        return ACTION_REQUIRED_CODES.contains(code) || TRANSIENT_CODES.contains(code)
+                ? code : "SYNC_PROVIDER_UNAVAILABLE";
     }
 
     public static String sanitizeCode(String rawCode) {

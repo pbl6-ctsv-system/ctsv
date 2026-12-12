@@ -15,7 +15,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * Opt-in Spring wiring for the neutral 25-resource SYNC orchestrator ({@code ctsv.sync.enabled=true}).
+ * Opt-in Spring wiring for the neutral 24-resource SYNC orchestrator ({@code ctsv.sync.enabled=true}).
  * Registers ZERO schedulers and NEVER exposes a second {@code @Bean DataSource}.
  */
 @Configuration(proxyBeanMethods = false)
@@ -69,8 +69,8 @@ public class SyncOrchestratorConfiguration {
                 }
                 var summary = orchestrator.reconcileStaleRuns(sourceId, "STARTUP");
                 if (summary.anyChanged()) {
-                    LOG.info("Startup sync reconciliation completed: groups={} ct26={} units={}",
-                            summary.groupsInterrupted(), summary.ct26RunsInterrupted(), summary.unitRunsInterrupted());
+                    LOG.info("Startup sync reconciliation completed: groups={} runs={}",
+                            summary.groupsInterrupted(), summary.runsInterrupted());
                 }
             } catch (SyncErrors.SyncException ex) {
                 if ("SYNC_SOURCE_NOT_OPEN".equals(ex.errorCode())) {

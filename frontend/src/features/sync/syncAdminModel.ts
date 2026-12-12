@@ -1,0 +1,153 @@
+import type { Domain, Group, Resource, ResourceStatus, Mode } from './syncAdminTypes';
+
+export const domains: Record<Domain, string> = {
+  CATALOG_ORG: 'Danh mục & Tổ chức', PROFILES_CLASSES: 'Hồ sơ & Lớp học',
+  ACADEMIC_RESULTS: 'Học vụ & Kết quả học tập', FACILITIES: 'Cơ sở vật chất',
+};
+const labels: Record<string, string> = {
+  units: 'Đơn vị', ethnicities: 'Dân tộc', nationalities: 'Quốc tịch', localities: 'Địa phương',
+  plans: 'Học kỳ', cohorts: 'Khóa học', 'national-majors': 'Ngành quốc gia',
+  'reference-values': 'Tiêu thức', staff: 'Cán bộ', programs: 'Chương trình đào tạo', classes: 'Lớp sinh hoạt',
+  students: 'Sinh viên', 'class-advisors': 'Cố vấn lớp', 'class-officers': 'Phân công lớp',
+  'class-merges': 'Ghép lớp sinh hoạt', courses: 'Học phần', 'curriculum-items': 'Khung chương trình',
+  'academic-results': 'Học vụ', 'conduct-class-assignments': 'Phân lớp rèn luyện', 'course-results': 'Điểm kỳ học',
+  rooms: 'Phòng học', 'room-usage': 'Lịch sử dụng phòng', 'room-locks': 'Khóa phòng',
+  'room-lock-details': 'Chi tiết khóa phòng',
+};
+export const nameOf = (slug: string) => slug === 'internal-majors'
+  ? 'Ngành nội bộ (đã ngừng đồng bộ)' : labels[slug] ?? slug;
+export const statusLabels: Record<ResourceStatus, string> = {
+  SOURCE_UNOPENED: 'Nguồn chưa mở', UNINITIALIZED: 'Chưa khởi tạo', RUNNING: 'Đang chạy',
+  READY: 'Sẵn sàng', TRANSIENT_ERROR: 'Lỗi tạm thời', ACTION_REQUIRED: 'Cần xử lý',
+};
+export function tone(status: string) {
+  switch (status) {
+    case 'SUCCESS': case 'READY': return 'ok';
+    case 'RUNNING': return 'info';
+    case 'FAILED': case 'ACTION_REQUIRED': return 'err';
+    case 'SOURCE_UNOPENED': case 'PENDING': case 'SKIPPED': return 'muted';
+    default: return 'warn';
+  }
+}
+export const modeName = (mode: Mode | null) => mode === 'full' ? 'Toàn bộ' : mode === 'incremental' ? 'Gia tăng' : '—';
+export const number = (value: number) => value.toLocaleString('vi-VN');
+export function time(value: string | null | undefined, seconds = false) {
+  if (!value) return '—';
+  const date = new Date(value);
+  const timeZone = 'Asia/Ho_Chi_Minh';
+  const day = date.toLocaleDateString('en-GB', { timeZone, day: '2-digit', month: '2-digit' });
+  return date.toLocaleTimeString('vi-VN', { timeZone, timeStyle: seconds ? 'medium' : 'short' }) + ' · ' + day;
+}
+
+export const isId = (value: string) => /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
+export type Tab = 'resources' | 'history';
+export function locationOf(url: string): { tab: Tab; groupId: string } {
+  const params = new URL(url, 'http://localhost').searchParams;
+  const id = params.get('groupId') ?? '';
+  return { tab: params.get('tab') === 'history' ? 'history' : 'resources', groupId: isId(id) ? id.toLowerCase() : '' };
+}
+export function syncUrl(tab: Tab, groupId: string) {
+  const query = new URLSearchParams();
+  if (tab === 'history') query.set('tab', tab);
+  if (groupId) query.set('groupId', groupId);
+  return '/quan-tri/dong-bo' + (query.size ? '?' + query : '');
+}
+export const needsAttention = (r: Resource) => !r.readEligible || !!r.lastError || r.dirty;
+const fold = (s: string) => s.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
+export function filterResources(rows: Resource[], query: string, filter: string) {
+  const key = fold(query);
+  return rows.filter(r => (!key || fold(nameOf(r.resource) + ' ' + r.resource).includes(key)) &&
+    (!filter || (filter === 'attention' ? needsAttention(r) : r.status === filter)));
+}
+
+export type Intent = { scope: 'ALL' } | { scope: 'CUSTOM'; selected: string[] } | { scope: 'RETRY'; parent: Group };
+export interface Command {
+  path: string;
+  body: { reason: string; scope?: 'ALL' | 'CUSTOM'; resources?: string[] };
+}
+export function failedBeforeRun(row?: Resource, group?: Group) {
+  if (!row?.lastError?.groupId || !group || group.groupId !== row.lastError.groupId) return false;
+  const item = group.items.find(i => i.resource === row.resource);
+  return item?.status === 'FAILED' && !item.runId && item.errorCode === row.lastError.errorCode;
+}
+export function canRetry(group: Group) {
+  return group.retryable && ['FAILED', 'INTERRUPTED', 'PARTIAL'].includes(group.status);
+}
+export function overlap(rows: Resource[]) {
+  return rows.some(r => r.status === 'RUNNING' || !!r.activeGroupId);
+}
+export function unreadyParents(rows: Resource[], selected: Resource[]) {
+  const ancestors = new Set<string>();
+  function collect(row: Resource) {
+    for (const parent of row.parents) {
+      if (ancestors.has(parent)) continue;
+      ancestors.add(parent);
+      const target = rows.find(r => r.resource === parent);
+      if (target) collect(target);
+    }
+  }
+  selected.forEach(collect);
+  selected.forEach(r => ancestors.delete(r.resource));
+  const outside = rows.filter(r => ancestors.has(r.resource));
+  const epochs = new Set(outside.map(r => r.checkpoint?.sourceEpoch).filter(Boolean));
+  return outside.filter(r => epochs.size > 1 || !r.checkpoint || !r.readEligible || r.dirty || overlap([r]))
+    .map(r => r.resource);
+}
+export function retryItems(rows: Resource[], group: Group) {
+  const active = new Set(rows.map(row => row.resource));
+  return group.items.filter(item => active.has(item.resource) &&
+    ['FAILED', 'SKIPPED', 'INTERRUPTED'].includes(item.status));
+}
+export function preview(rows: Resource[], intent: Intent) {
+  const names = intent.scope === 'RETRY' ? retryItems(rows, intent.parent).map(item => item.resource)
+    : intent.scope === 'CUSTOM' ? intent.selected : null;
+  const selected = names ? rows.filter(row => names.includes(row.resource)) : rows;
+  return [...selected].sort((a, b) => a.dagOrder - b.dagOrder);
+}
+export function command(rows: Resource[], intent: Intent, raw: string): Command {
+  const reason = raw.trim();
+  if (raw.includes('\0') || reason.length < 5 || reason.length > 500) {
+    throw new Error('Nhập lý do từ 5 đến 500 ký tự, không tính khoảng trắng đầu và cuối.');
+  }
+  const { scope } = intent;
+  if (scope === 'RETRY') {
+    if (!isId(intent.parent.groupId) || !canRetry(intent.parent)) throw new Error('Nhóm chưa thể chạy lại.');
+    return { path: '/goi/' + intent.parent.groupId + '/chay-lai', body: { reason } };
+  }
+  if (scope === 'ALL') return { path: '/goi', body: { scope, reason } };
+  const resources = preview(rows, intent).map(r => r.resource);
+  if (!resources.length || resources.length > 24 || resources.length !== intent.selected.length) {
+    throw new Error('Chọn từ 1 đến 24 tài nguyên khác nhau.');
+  }
+  return { path: '/goi', body: { scope, resources, reason } };
+}
+export const outcomes = {
+  RUNNING: 'Đang chạy', SUCCESS: 'Thành công', FAILED: 'Thất bại', INTERRUPTED: 'Gián đoạn',
+  PARTIAL: 'Hoàn tất một phần', PENDING: 'Đang chờ', SKIPPED: 'Bỏ qua',
+};
+export function duration(start: string, end: string | null) {
+  if (!end) return '—';
+  const seconds = Math.max(0, Math.round((Date.parse(end) - Date.parse(start)) / 1000));
+  return seconds < 60 ? seconds + ' giây' : Math.floor(seconds / 60) + ' phút ' + (seconds % 60) + ' giây';
+}
+const messages: Record<string, string> = {
+  EXPORT_EXPIRED: 'Phiên xuất hết hạn. Hãy chạy lại để nhận phiên mới.',
+  FULL_SYNC_REQUIRED: 'Cần đồng bộ toàn bộ dữ liệu của tài nguyên. Kiểm tra nguồn trước khi chạy lại.',
+  SOURCE_UNAVAILABLE: 'Kiểm tra kết nối với Đào tạo rồi chạy lại phần chưa đạt.',
+  BASELINE_CONFIRMATION_REQUIRED: 'Cần xác nhận dữ liệu nền theo quy trình vận hành trước khi tiếp tục.',
+  SYNC_SCOPE_OVERLAP: 'Có tài nguyên đang đồng bộ. Hãy chờ hoặc chọn phạm vi khác.',
+  SYNC_PARENT_NOT_READY: 'Tài nguyên cha chưa sẵn sàng. Kiểm tra phiên nguồn và bổ sung các mục còn thiếu.',
+  SYNC_GROUP_NOT_RETRYABLE: 'Nhóm này chưa thể chạy lại. Hãy cập nhật tiến độ.',
+  SYNC_SOURCE_NOT_OPEN: 'Nguồn Đào tạo chưa mở. Hãy kiểm tra cấu hình nguồn.',
+  SYNC_READER_BUSY: 'Dữ liệu đang được đọc. Vui lòng thử lại sau.',
+  SYNC_PROVIDER_UNAVAILABLE: 'Dịch vụ đồng bộ tạm thời không khả dụng. Hãy thử lại sau.',
+  SYNC_IN_PROGRESS: 'Dữ liệu đang đồng bộ. Hãy chờ nhóm hoàn tất.',
+  SYNC_BASELINE_REQUIRED: 'Chưa có dữ liệu nền đầy đủ. Kiểm tra nguồn và lần đồng bộ đầu tiên.',
+  SYNC_DATA_INCONSISTENT: 'Dữ liệu đang ghi dở. Kiểm tra nguồn và chạy lại phần chưa đạt.',
+  SYNC_EPOCH_MISMATCH: 'Các phiên nguồn khác nhau. Kiểm tra dữ liệu nền trước khi sử dụng.',
+  IDEMPOTENCY_KEY_REUSED: 'Khóa đã dùng cho nội dung khác. Hãy kiểm tra lịch sử.',
+  VALIDATION_ERROR: 'Yêu cầu chưa hợp lệ. Kiểm tra lại phạm vi và lý do.',
+};
+export function explanation(code?: string | null) {
+  return code ? messages[code] ?? 'Kiểm tra trạng thái nguồn và lịch sử trước khi thử lại.' : '';
+}

@@ -82,6 +82,8 @@ class DrlReferenceDataIT {
         jdbc = context.getBean(JdbcTemplate.class);
         tx = new TransactionTemplate(context.getBean(JpaTransactionManager.class));
         var em = SharedEntityManagerCreator.createSharedEntityManager(context.getBean(EntityManagerFactory.class));
+        assertThat(DrlReferenceData.REQUIRED_RESOURCES).hasSize(15)
+                .contains("national-majors", "programs").doesNotContain("internal-majors");
         var fixture = SyncReadFixture.create(jdbc, DrlReferenceData.REQUIRED_RESOURCES);
         sourceId = fixture.sourceId();
         references = new DrlReferenceData(

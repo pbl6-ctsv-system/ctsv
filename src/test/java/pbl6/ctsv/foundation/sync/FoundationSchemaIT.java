@@ -11,7 +11,9 @@ class FoundationSchemaIT {
     @Test void presenceMigrationKeepsNonemptyRowsAndProbeRollbackRemovesOnlyOwnedSchema()throws Exception {
         P02Database.migrate();String probe="p02_presence_"+java.util.UUID.randomUUID().toString().replace("-","");
         String ddl=new org.springframework.core.io.ClassPathResource("db/migration/V5__foundation_resource_presence.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8).replace("dbo.[",probe+".[");
-        var tables=java.util.List.of("dan_toc","quoc_tich","dia_phuong","hoc_ky","khoa_hoc","nganh_quoc_gia","nganh_noi_bo","chuong_trinh_dao_tao","lop_sinh_hoat","sinh_vien","du_lieu_hoc_vu_dong_bo"); // Immutable V5 historical target list, independent of current resource registry.
+        // The immutable V5 script references the original eleven tables, including the retired catalogue.
+        var tables=java.util.List.of("dan_toc","quoc_tich","dia_phuong","hoc_ky","khoa_hoc",
+                "nganh_quoc_gia","nganh_noi_bo","chuong_trinh_dao_tao","lop_sinh_hoat","sinh_vien","du_lieu_hoc_vu_dong_bo");
         try(var c=P02Database.open()){
             c.setAutoCommit(false);try{
                 try(var s=c.createStatement()){

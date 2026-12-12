@@ -12,10 +12,6 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import pbl6.ctsv.foundation.units.dto.UnitChangeDto;
-import pbl6.ctsv.foundation.units.dto.UnitDataDto;
-import pbl6.ctsv.foundation.units.mapper.UnitSourceMapper;
-import pbl6.ctsv.foundation.units.repository.UnitSyncRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -23,7 +19,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Unit tests for SYNC-04.3 anti-redundant update rules on JdbcFoundationTarget and UnitSyncRepository. */
+/** Unit tests for SYNC-04.3 anti-redundant update rules on JdbcFoundationTarget. */
 class JdbcFoundationTargetDiffTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -97,11 +93,13 @@ class JdbcFoundationTargetDiffTest {
             if (sql.contains("FROM dbo.[chuong_trinh_dao_tao]")) {
                 when(rs.next()).thenReturn(true, false);
                 when(rs.getLong(1)).thenReturn(99L);
-                String[] columns=sql.substring("SELECT id,".length(),sql.indexOf(" FROM ")).split(",");
-                var values=new java.util.HashMap<String,Object>();
-                values.put("ma","NTQ-01");values.put("ten","CNTT");values.put("nganh_quoc_gia_id",10L);
-                values.put("nganh_quoc_gia_id_goc_nguon","80001");values.put("dang_hien_dien_nguon",Boolean.TRUE);values.put("trang_thai_chuan_hoa","normalized");
-                when(rs.getObject(org.mockito.ArgumentMatchers.anyInt())).thenAnswer(call->values.get(columns[(int)call.getArgument(0)-2].replace("[", "").replace("]", "")));
+                when(rs.getObject(2)).thenReturn("CT-01");
+                when(rs.getObject(3)).thenReturn("CNTT");
+                when(rs.getObject(4)).thenReturn(10L); // old resolved FK ID
+                when(rs.getObject(5)).thenReturn("80001"); // unchanged raw source ID
+                // Remaining program attributes and plan FKs are null.
+                when(rs.getObject(23)).thenReturn(Boolean.TRUE);
+                when(rs.getObject(24)).thenReturn("normalized");
             } else if (sql.contains("FROM dbo.dong_bo_luot")) {
                 when(rs.next()).thenReturn(true, false);
                 when(rs.getString(1)).thenReturn("11111111-1111-4111-8111-111111111111");
@@ -123,7 +121,7 @@ class JdbcFoundationTargetDiffTest {
                 data.putNull(field.json());
             }
         }
-        data.put("code", "NTQ-01")
+        data.put("code", "CT-01")
                 .put("name", "CNTT")
                 .put("national_major_source_id", "80001");
         Long id = target.apply(conn, 10L, upsert("2001", data));
@@ -157,7 +155,7 @@ class JdbcFoundationTargetDiffTest {
                 data.putNull(field.json());
             }
         }
-        data.put("code", "NTQ-01")
+        data.put("code", "CT-01")
                 .put("name", "CNTT")
                 .put("national_major_source_id", "80001");
 
@@ -230,84 +228,46 @@ class JdbcFoundationTargetDiffTest {
     }
 
     @Test
-    void unitSyncRepositoryDetectsEverySingleFieldChangeAndSkipsRedundantWrites() throws Exception {
-        var existingTime = OffsetDateTime.parse("2026-11-11T00:00:00Z");
-        var repo = new UnitSyncRepository(new UnitSourceMapper());
-
-        // 1. Already absent (0 -> 0): delete must NOT execute UPDATE.
-        var executedSql = new ArrayList<String>();
-        Connection connAbsent = mockUnitConnection(executedSql, existingTime, false);
-        repo.upsertPage(connAbsent, 10L, List.of(new UnitChangeDto("101", "delete", "5", null)));
-        assertThat(executedSql).noneMatch(sql -> sql.startsWith("UPDATE "));
-
-        // 1b. Active row (1 -> 0): delete MUST execute UPDATE with dang_hien_dien_nguon=0 and thoi_diem_dong_bo.
-        executedSql.clear();
-        Connection connActiveForDelete = mockUnitConnection(executedSql, existingTime, true);
-        repo.upsertPage(connActiveForDelete, 10L, List.of(new UnitChangeDto("101", "delete", "5b", null)));
-        assertThat(executedSql)
-                .anySatisfy(sql -> {
-                    assertThat(sql).startsWith("UPDATE dbo.don_vi SET ");
-                    assertThat(sql).contains("dang_hien_dien_nguon=0");
-                    assertThat(sql).contains("thoi_diem_dong_bo=");
-                });
-
-        // 1c. Unknown delete (existing == null): must NOT execute UPDATE.
-        executedSql.clear();
-        Connection connMissing = mockConnection(executedSql, (sql, rs) -> when(rs.next()).thenReturn(false));
-        when(connMissing.getAutoCommit()).thenReturn(false);
-        repo.upsertPage(connMissing, 10L, List.of(new UnitChangeDto("999", "delete", "5c", null)));
-        assertThat(executedSql).noneMatch(sql -> sql.startsWith("UPDATE "));
-
-        // 2. Unchanged active row (1 -> 1): upsert must NOT execute UPDATE.
-        executedSql.clear();
-        Connection connActive = mockUnitConnection(executedSql, existingTime, true);
-        repo.upsertPage(connActive, 10L, List.of(new UnitChangeDto(
-                "101", "upsert", "6",
-                new UnitDataDto("DV01", "Khoa CNTT", "10", "2026-11-11T00:00:00Z", true, null, "K"))));
-        assertThat(executedSql).noneMatch(sql -> sql.startsWith("UPDATE "));
-
-        // 3. Isolated single-field changes while is_active stays true MUST execute UPDATE with thoi_diem_dong_bo.
-        List<UnitDataDto> isolatedMutations = List.of(
-                new UnitDataDto("DV02", "Khoa CNTT", "10", "2026-11-11T00:00:00Z", true, null, "K"),
-                new UnitDataDto("DV01", "khoa cntt", "10", "2026-11-11T00:00:00Z", true, null, "K"),
-                new UnitDataDto("DV01", "Khoa CNTT", "20", "2026-11-11T00:00:00Z", true, null, "K"),
-                new UnitDataDto("DV01", "Khoa CNTT", "10", "2026-11-12T00:00:00Z", true, null, "K"),
-                new UnitDataDto("DV01", "Khoa CNTT", "10", "2026-11-11T00:00:00Z", true, "L", "K"),
-                new UnitDataDto("DV01", "Khoa CNTT", "10", "2026-11-11T00:00:00Z", true, null, "P"));
-        for (UnitDataDto mutated : isolatedMutations) {
-            executedSql.clear();
-            Connection conn = mockUnitConnection(executedSql, existingTime, true);
-            repo.upsertPage(conn, 10L, List.of(new UnitChangeDto("101", "upsert", "7", mutated)));
-            assertThat(executedSql)
-                    .as("Isolated mutation %s must trigger UPDATE", mutated)
-                    .anyMatch(sql -> sql.startsWith("UPDATE dbo.don_vi SET ") && sql.contains("thoi_diem_dong_bo="));
+    void unitTargetDetectsEveryFieldChangeAndSkipsRedundantWrites() throws Exception {
+        var target = new JdbcFoundationTarget("units");
+        var sql = new ArrayList<String>();
+        var original = SyncTargetSchemaAndMappingIT.unit("DV01", "Khoa CNTT", "10", true);
+        var conn = mockConnection(sql, (query, rs) -> {
+            when(rs.next()).thenReturn(true, false);
+            when(rs.getLong(1)).thenReturn(101L);
+            when(rs.getObject(2)).thenReturn("DV01");
+            when(rs.getObject(3)).thenReturn("Khoa CNTT");
+            when(rs.getObject(4)).thenReturn("10");
+            when(rs.getObject(5, OffsetDateTime.class))
+                    .thenReturn(OffsetDateTime.parse("2026-11-12T07:00:00.1234567+07:00"));
+            when(rs.getObject(6)).thenReturn(true);
+            when(rs.getObject(8)).thenReturn("K");
+            when(rs.getObject(9)).thenReturn("normalized");
+        });
+        assertThat(target.applyChange(conn, 10L, upsert("101", original))).isEqualTo(new SyncTarget.Applied(101L, true));
+        assertThat(sql).noneMatch(q -> q.startsWith("UPDATE "));
+        for (var mutated : List.of(
+                original.deepCopy().put("unit_code", "DV02"),
+                original.deepCopy().put("unit_name", "khoa cntt"),
+                original.deepCopy().put("department_code", "20"),
+                original.deepCopy().put("updated_at", "2026-11-11T00:00:00Z"),
+                original.deepCopy().put("archive_status", "L"),
+                original.deepCopy().put("unit_classification", "P"),
+                original.deepCopy().put("is_active", false))) {
+            sql.clear();
+            var result = target.applyChange(conn, 10L, upsert("101", mutated));
+            assertThat(result.present()).isEqualTo(mutated.path("is_active").booleanValue());
+            assertThat(sql).as("Isolated mutation %s", mutated)
+                    .anyMatch(q -> q.startsWith("UPDATE dbo.[don_vi] SET ") && q.contains("thoi_diem_dong_bo="));
         }
-
-        // 4. reconcileMissing (1 -> 0) must update thoi_diem_dong_bo along with dang_hien_dien_nguon=0.
-        executedSql.clear();
-        repo.reconcileMissing(connActive, 10L);
-        assertThat(executedSql).singleElement().satisfies(sql -> {
-            assertThat(sql).contains("dang_hien_dien_nguon=0");
-            assertThat(sql).contains("thoi_diem_dong_bo=");
-            assertThat(sql).contains("d.dang_hien_dien_nguon<>0");
-        });
-    }
-
-    private static Connection mockUnitConnection(
-            List<String> executedSql, OffsetDateTime existingTime, boolean active) throws Exception {
-        Connection conn = mockConnection(executedSql, (sql, rs) -> {
-            when(rs.next()).thenReturn(true);
-            when(rs.getLong(1)).thenReturn(55L);
-            when(rs.getString(2)).thenReturn("DV01");
-            when(rs.getString(3)).thenReturn("Khoa CNTT");
-            when(rs.getString(4)).thenReturn("10");
-            when(rs.getObject(5, OffsetDateTime.class)).thenReturn(existingTime);
-            when(rs.getObject(6)).thenReturn(active);
-            when(rs.getString(7)).thenReturn(null);
-            when(rs.getString(8)).thenReturn("K");
-        });
-        when(conn.getAutoCommit()).thenReturn(false);
-        return conn;
+        sql.clear();
+        target.markAbsent(conn, 10L, 101);
+        assertThat(sql).singleElement().satisfies(query -> assertThat(query)
+                .contains("dang_hien_dien_nguon=0", "thoi_diem_dong_bo=", "dang_hien_dien_nguon<>0"));
+        sql.clear();
+        var missing = mockConnection(sql, (query, rs) -> when(rs.next()).thenReturn(false));
+        assertThat(target.apply(missing, 10L, SyncTargetTestSupport.deleteItem(999, 7))).isNull();
+        assertThat(sql).noneMatch(q -> q.startsWith("UPDATE ") || q.startsWith("INSERT "));
     }
 
     private static ObjectNode upsert(String sourceId, ObjectNode data) {

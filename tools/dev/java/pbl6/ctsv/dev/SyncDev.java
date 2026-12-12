@@ -12,10 +12,6 @@ import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SimpleDriverDataSource;
 import pbl6.ctsv.foundation.sync.*;
-import pbl6.ctsv.foundation.units.client.SisUnitsClient;
-import pbl6.ctsv.foundation.units.mapper.UnitSourceMapper;
-import pbl6.ctsv.foundation.units.repository.UnitSyncRepository;
-import pbl6.ctsv.foundation.units.service.*;
 
 /** Explicit development command, compiled outside the application. No new API, bean or sync engine. */
 public final class SyncDev {
@@ -79,18 +75,11 @@ public final class SyncDev {
                     boolean has=checkpoint(ctsv,id,resource)!=null;
                     require(!args[2].equals("full")||!has,"full is bootstrap only; checkpoint already exists");
                     require(!args[2].equals("incremental")||has,"incremental requires successful bootstrap");
-                    if(resource.equals("units")){
-                        try(var client=new SisUnitsClient(URI.create(p.getProperty("provider.url")),p.getProperty("service.key"),100)){
-                            var service=new UnitSyncService(new UnitSyncGuard(ctsv,"ctsv_dev","DEV2022"),new UnitSyncRepository(new UnitSourceMapper()),client,id,100);
-                            var result=service.sync();System.out.println("units "+(has?"incremental":"full")+" OK rows="+result.processed()+" checkpoint="+result.checkpoint());
-                        }
-                    }else{
-                        var profile=profile(resource);int pageSize=profile.path("defaultLimit").asInt();long maxRows=profile.path("maxRows").asLong();
-                        require(pageSize>0&&maxRows>0,"pinned resource limits");
-                        try(var client=new CtHttpClient(URI.create(p.getProperty("provider.url")),resource,p.getProperty("service.key"),pageSize)){
-                            var result=new CtSyncService(new DurableSyncStore(ctsv,"ctsv_dev","DEV2022"),client,new JdbcFoundationTarget(resource),id,pageSize,maxRows).sync();
-                            System.out.println(resource+" "+(has?"incremental":"full")+" OK rows="+result.processed()+" checkpoint="+result.epoch()+":"+result.version());
-                        }
+                    var profile=profile(resource);int pageSize=profile.path("defaultLimit").asInt();long maxRows=profile.path("maxRows").asLong();
+                    require(pageSize>0&&maxRows>0,"pinned resource limits");
+                    try(var client=new CtHttpClient(URI.create(p.getProperty("provider.url")),resource,p.getProperty("service.key"),pageSize)){
+                        var result=new CtSyncService(new DurableSyncStore(ctsv,"ctsv_dev","DEV2022"),client,new JdbcFoundationTarget(resource),id,pageSize,maxRows).sync();
+                        System.out.println(resource+" "+(has?"incremental":"full")+" OK rows="+result.processed()+" checkpoint="+result.epoch()+":"+result.version());
                     }
                 }
             }
@@ -192,7 +181,6 @@ public final class SyncDev {
         try(var out=Files.newOutputStream(home.resolve("sis-trust.p12"))){store.store(out,p.getProperty("trust.password").toCharArray());}
     }
     static String checkpoint(DataSource ds,long id,String resource)throws SQLException{
-        if(resource.equals("units")){try(var c=ds.getConnection()){return new UnitSyncRepository(new UnitSourceMapper()).checkpoint(c,id);}}
         var rows=new JdbcTemplate(ds).queryForList("SELECT CONVERT(varchar(36),source_epoch)+':'+CONVERT(varchar(20),ct_version) cp FROM dbo.dong_bo_trang_thai WHERE he_thong_nguon_id=? AND tai_nguyen=? AND ct_version IS NOT NULL",id,resource);
         return rows.isEmpty()?null:(String)rows.getFirst().get("cp");
     }
@@ -207,10 +195,21 @@ public final class SyncDev {
         var checkpoints=new LinkedHashMap<String,String>();for(var r:List.of("units","ethnicities"))checkpoints.put(r,checkpoint(ctsv,id,r));out.put("checkpoints",checkpoints);
         out.put("units",c.queryForList("SELECT id,ma,ten,ma_dinh_danh_ben_ngoai sourceId,dang_hien_dien_nguon present FROM dbo.don_vi WHERE he_thong_nguon_id=? ORDER BY id",id));
         out.put("ethnicities",c.queryForList("SELECT id,ma,ten,ma_dinh_danh_ben_ngoai sourceId,dang_hien_dien_nguon present FROM dbo.dan_toc WHERE he_thong_nguon_id=? ORDER BY id",id));
-        out.put("runs",c.queryForList("SELECT TOP(8) che_do_dong_bo mode,trang_thai status,con_tro_truoc beforeCheckpoint,con_tro_sau afterCheckpoint FROM dbo.dot_dong_bo WHERE he_thong_nguon_id=? ORDER BY id DESC",id));
-        out.put("ctRuns",c.queryForList("SELECT TOP(8) che_do mode,trang_thai status,tu_version lowerVersion,den_version upperVersion FROM dbo.dong_bo_luot WHERE he_thong_nguon_id=? AND tai_nguyen=N'ethnicities' ORDER BY thoi_diem_tao DESC",id));
+        out.put("runs", c.queryForList("""
+                SELECT TOP(8) tai_nguyen resource, che_do mode, trang_thai status,
+                       tu_version lowerVersion, den_version upperVersion
+                FROM dbo.dong_bo_luot WHERE he_thong_nguon_id=? AND tai_nguyen IN (N'units',N'ethnicities')
+                ORDER BY thoi_diem_tao DESC, id DESC
+                """, id));
         out.put("registryCount",c.queryForObject("SELECT COUNT(*) FROM dbo.he_thong_ngoai WHERE ma=?",Integer.class,SOURCE));
-        out.put("bootstrapCounts",Map.of("units",c.queryForObject("SELECT COUNT(*) FROM dbo.dot_dong_bo WHERE he_thong_nguon_id=? AND loai_doi_tuong=N'units' AND che_do_dong_bo='full' AND trang_thai='success'",Integer.class,id),"ethnicities",c.queryForObject("SELECT COUNT(*) FROM dbo.dong_bo_luot WHERE he_thong_nguon_id=? AND tai_nguyen=N'ethnicities' AND che_do='full' AND trang_thai='SUCCESS'",Integer.class,id)));
+        var bootstraps = new LinkedHashMap<String,Integer>();
+        for (var resource : List.of("units","ethnicities")) {
+            bootstraps.put(resource, c.queryForObject("""
+                    SELECT COUNT(*) FROM dbo.dong_bo_luot
+                    WHERE he_thong_nguon_id=? AND tai_nguyen=? AND che_do='full' AND trang_thai='SUCCESS'
+                    """, Integer.class, id, resource));
+        }
+        out.put("bootstrapCounts", bootstraps);
         Files.writeString(home.resolve("status.json"),JSON.writerWithDefaultPrettyPrinter().writeValueAsString(out));
         System.out.println("Source registry="+id+" epoch="+out.get("sourceEpoch")+" checkpoints="+checkpoints+"; details: private sync/status.json");
     }

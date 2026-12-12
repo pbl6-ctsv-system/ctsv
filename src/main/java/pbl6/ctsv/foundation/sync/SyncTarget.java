@@ -11,8 +11,17 @@ public interface SyncTarget {
 
     boolean hasMappings(Connection connection, long source) throws SQLException;
 
-    /** Return independent local PK. Unknown DELETE returns null, creating no false mapping. */
-    Long apply(Connection connection, long source, JsonNode change) throws SQLException;
+    /** The local identity and effective presence actually written by the target. */
+    record Applied(long localId, boolean present) {}
+
+    /** Unknown DELETE returns null, creating no false mapping. */
+    Applied applyChange(Connection connection, long source, JsonNode change) throws SQLException;
+
+    /** Callers such as the tuition adapter need the local key only. */
+    default Long apply(Connection connection, long source, JsonNode change) throws SQLException {
+        var result = applyChange(connection, source, change);
+        return result == null ? null : result.localId();
+    }
 
     void markAbsent(Connection connection, long source, long sourceId) throws SQLException;
 

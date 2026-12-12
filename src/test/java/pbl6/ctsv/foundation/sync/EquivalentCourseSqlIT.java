@@ -35,7 +35,8 @@ class EquivalentCourseSqlIT {
 
     @BeforeAll
     static void guardAndCompareExistingDataAcrossFlywayMigrate() throws Exception {
-        var guardedSource = ScholarshipTestDatabase.source();
+        boolean syncTest = Boolean.getBoolean("sync.test.enabled");
+        var guardedSource = syncTest ? SyncTargetTestDatabase.dataSource() : ScholarshipTestDatabase.source();
         var target = new JdbcTemplate(guardedSource);
         var mappings = EquivalentCourseMappingTest.mappings().toList();
         var before = mappings.stream().map(mapping -> readRows(target, mapping)).toList();
@@ -48,7 +49,12 @@ class EquivalentCourseSqlIT {
             assertThat(mappings.stream().map(mapping -> readRows(target, mapping)).toList()).isEqualTo(before);
         }
 
-        dataSource = ScholarshipTestDatabase.migrate();
+        if (syncTest) {
+            SyncTargetTestDatabase.migrateTo(null);
+            dataSource = guardedSource;
+        } else {
+            dataSource = ScholarshipTestDatabase.migrate();
+        }
 
         for (int i = 0; i < mappings.size(); i++) {
             var mapping = mappings.get(i);

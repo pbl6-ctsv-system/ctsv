@@ -21,24 +21,17 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import java.util.function.LongConsumer;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import pbl6.ctsv.foundation.units.client.SisUnitsClient;
-import pbl6.ctsv.foundation.units.mapper.UnitSourceMapper;
-import pbl6.ctsv.foundation.units.repository.UnitSyncRepository;
-import pbl6.ctsv.foundation.units.service.UnitSyncGuard;
-import pbl6.ctsv.foundation.units.service.UnitSyncService;
 
 /**
- * Neutral 25-resource DAG sync group orchestrator (100% subsystem-agnostic across DRL, HB, SHCN, MGHP).
+ * Neutral 24-resource DAG sync group orchestrator (100% subsystem-agnostic across DRL, HB, SHCN, MGHP).
  *
  * <p>Implements strict Tier 0 -&gt; Tier 1 -&gt; Tier 2 -&gt; Tier 3 locking, 0 ms startup/shutdown windows via
  * {@link SyncLockProtocol.GroupLease}, transitive {@code PARENT_FAILED} skipping, dirty-ancestor retry pull-in,
@@ -71,7 +64,6 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
             SyncResourceRegistry.Domain domain,
             String status,
             UUID runId,
-            Long unitRunId,
             long processedRows,
             String errorCode,
             String errorDetail,
@@ -104,7 +96,7 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
             String errorDetail,
             List<GroupItemView> items) {}
 
-    public record ResourceExecutionResult(UUID ct26RunId, Long unitRunId, long processedRows) {}
+    public record ResourceExecutionResult(UUID runId, long processedRows) {}
 
     @FunctionalInterface
     public interface ResourceRunner {
@@ -112,8 +104,7 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
                 long sourceId,
                 String resource,
                 UUID groupId,
-                Consumer<UUID> onCt26RunStarted,
-                LongConsumer onUnitsRunStarted);
+                Consumer<UUID> onRunStarted);
     }
 
     /** Seam for SYNC-07 to plug AuthzAdminSupport lookupReceipt / storeCompletedReceipt in the exact Dispatch TX. */
@@ -125,7 +116,8 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
 
     public record DispatchOutcome<T>(boolean replayed, T payload, GroupDetail createdGroup) {}
 
-    private record PendingHandoff(SyncLockProtocol.GroupLease lease, AtomicBoolean claimed) {}
+    private record PendingHandoff(SyncLockProtocol.GroupLease lease, AtomicBoolean claimed,
+                                  Long actorUserId, UUID correlationId) {}
 
     private final DataSource primaryDataSource;
     private final PlatformTransactionManager transactionManager;
@@ -207,26 +199,13 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
     public static ResourceRunner defaultResourceRunner(
             SyncDedicatedDataSource dedicatedDataSource,
             SyncOrchestratorProperties properties) {
-        return (sourceId, resource, groupId, onCt26RunStarted, onUnitsRunStarted) -> {
+        return (sourceId, resource, groupId, onRunStarted) -> {
             URI baseUrl = properties.baseUrl();
             String serviceKey = properties.serviceKey();
             if (baseUrl == null || serviceKey == null || serviceKey.isBlank()) {
                 throw SyncErrors.sourceNotOpen("Cấu hình kết nối nguồn Đào tạo chưa được bật.");
             }
             SyncResourceRegistry.Entry entry = SyncResourceRegistry.entry(resource);
-            if (entry.isUnits()) {
-                var guard = new UnitSyncGuard(
-                        dedicatedDataSource.dataSource(),
-                        properties.expectedDatabase(),
-                        properties.expectedInstance(),
-                        properties.readGateLockTimeoutMs());
-                var repo = new UnitSyncRepository(new UnitSourceMapper());
-                try (var client = new SisUnitsClient(baseUrl, serviceKey, properties.unitsPageSize())) {
-                    var service = new UnitSyncService(guard, repo, client, sourceId, properties.unitsPageSize());
-                    UnitSyncService.Result result = service.syncInGroup(onUnitsRunStarted);
-                    return new ResourceExecutionResult(null, result.runId(), result.processed());
-                }
-            }
             var store = new DurableSyncStore(
                     dedicatedDataSource.dataSource(),
                     properties.expectedDatabase(),
@@ -236,8 +215,8 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
                 var service = new CtSyncService(
                         store, client, new JdbcFoundationTarget(resource),
                         sourceId, entry.defaultLimit(), entry.maxRows());
-                DurableSyncStore.Outcome outcome = service.syncInGroup(groupId, onCt26RunStarted);
-                return new ResourceExecutionResult(outcome.run(), null, outcome.processed());
+                DurableSyncStore.Outcome outcome = service.syncInGroup(groupId, onRunStarted);
+                return new ResourceExecutionResult(outcome.run(), outcome.processed());
             }
         };
     }
@@ -316,7 +295,6 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
             DispatchOutcome<T> outcome = txTemplate.execute(status -> {
                 Connection txConn = DataSourceUtils.getConnection(primaryDataSource);
                 try {
-                    groupStore.requireActiveSource(txConn, sourceId);
                     // Tier 1: serialize dispatches & duplicate Idempotency-Key lookups BEFORE checking slots,
                     // so concurrent identical requests or retries at maxConcurrentGroups=1 always replay cleanly.
                     SyncLockProtocol.acquireDispatchLock(txConn, sourceId);
@@ -346,6 +324,7 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
                     SyncLockProtocol.acquireReadGateExclusive(txConn, sourceId, properties.readGateLockTimeoutMs());
 
                     // Tier 3: reconcile stale rows, validate overlap & external parents, insert group + items + audit.
+                    groupStore.requireActiveSource(txConn, sourceId);
                     reconciler.reconcileInTransaction(txConn, sourceId, "DISPATCH");
                     List<String> targetResources = originalGroupId == null
                             ? preResolvedResources
@@ -385,7 +364,7 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
 
             final SyncLockProtocol.GroupLease workerLease = leaseRef.get();
             final List<String> workerResources = finalResourcesRef.get();
-            var handoff = new PendingHandoff(workerLease, new AtomicBoolean(false));
+            var handoff = new PendingHandoff(workerLease, new AtomicBoolean(false), actorUserId, correlationId);
             pendingHandoffs.put(workerLease.groupId(), handoff);
             try {
                 executor.submit(() -> {
@@ -399,12 +378,15 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
             } catch (RejectedExecutionException rejected) {
                 if (handoff.claimed().compareAndSet(false, true)) {
                     pendingHandoffs.remove(workerLease.groupId(), handoff);
-                    finalizeAbortedStartup(workerLease);
+                    finalizeAbortedStartup(handoff);
                 } else {
                     // close() already claimed this handoff and owns lease + concurrencySlots cleanup.
                     handoffSucceeded = true;
                 }
-                throw SyncErrors.providerUnavailable("Executor từ chối tiếp nhận nhóm đồng bộ.", rejected);
+                // A committed 202 receipt is authoritative. Polling exposes the interrupted handoff.
+                if (hook == null) {
+                    throw SyncErrors.providerUnavailable("Executor từ chối tiếp nhận nhóm đồng bộ.", rejected);
+                }
             }
             return outcome;
         } finally {
@@ -477,27 +459,19 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
                 }
 
                 inFencedItemTx(lease, c -> groupStore.updateItemRunning(c, groupId, resource));
-                AtomicReference<UUID> startedCt26Run = new AtomicReference<>();
-                AtomicLong startedUnitRun = new AtomicLong(-1L);
+                AtomicReference<UUID> startedRun = new AtomicReference<>();
                 try {
                     ResourceExecutionResult execResult = resourceRunner.run(
                             sourceId,
                             resource,
                             groupId,
                             runId -> {
-                                startedCt26Run.set(runId);
-                                linkCt26RunQuietly(lease, resource, runId);
-                            },
-                            unitRunId -> {
-                                startedUnitRun.set(unitRunId);
-                                linkUnitRunQuietly(lease, resource, unitRunId);
+                                startedRun.set(runId);
+                                linkRunQuietly(lease, resource, runId);
                             });
-                    UUID finalCtRun = execResult.ct26RunId() != null ? execResult.ct26RunId() : startedCt26Run.get();
-                    Long finalUnitRun = execResult.unitRunId() != null
-                            ? execResult.unitRunId()
-                            : (startedUnitRun.get() > 0 ? startedUnitRun.get() : null);
+                    UUID finalRun = execResult.runId() != null ? execResult.runId() : startedRun.get();
                     inFencedItemTx(lease, c -> groupStore.updateItemSucceeded(
-                            c, groupId, resource, finalCtRun, finalUnitRun, execResult.processedRows()));
+                            c, groupId, resource, finalRun, execResult.processedRows()));
                 } catch (Throwable ex) {
                     if (ex instanceof Error err) {
                         throw err;
@@ -511,13 +485,13 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
                         firstErrorCode = classified.code();
                         firstErrorDetail = classified.detail();
                     }
-                    cleanupOrphanRunAfterResourceFailure(
-                            lease, resource, startedCt26Run.get(), startedUnitRun.get(), classified);
-                    Long unitRunIdObj = startedUnitRun.get() > 0 ? startedUnitRun.get() : null;
+                    if (!(ex instanceof SyncErrors.AttemptFailure)) {
+                        cleanupOrphanRunAfterResourceFailure(lease, resource, startedRun.get(), classified);
+                    }
                     String targetStatus = itemInterrupted ? "INTERRUPTED" : "FAILED";
                     inFencedItemTx(lease, c -> groupStore.updateItemFailedOrInterrupted(
                             c, groupId, resource, targetStatus,
-                            startedCt26Run.get(), unitRunIdObj, classified.code(), classified.detail()));
+                            startedRun.get(), classified.code(), classified.detail()));
 
                     if (itemInterrupted) {
                         interruptedByShutdown = true;
@@ -593,11 +567,13 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
         }
     }
 
-    private void finalizeAbortedStartup(SyncLockProtocol.GroupLease lease) {
+    private void finalizeAbortedStartup(PendingHandoff handoff) {
+        var lease = handoff.lease();
         try {
             inFencedItemTx(lease, c -> groupStore.markUnfinishedItemsInterruptedOnShutdown(c, lease.sourceId(), lease.groupId()));
             finalizeGroupWhileHoldingLease(
-                    lease, true, "INTERRUPTED", SyncErrors.defaultDetail("INTERRUPTED"), null, null);
+                    lease, true, "INTERRUPTED", SyncErrors.defaultDetail("INTERRUPTED"),
+                    handoff.actorUserId(), handoff.correlationId());
         } catch (Exception ex) {
             LOG.warn("Aborted startup cleanup failed for groupId={} ({})",
                     lease.groupId(), ex.getClass().getSimpleName());
@@ -607,30 +583,12 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
     private void cleanupOrphanRunAfterResourceFailure(
             SyncLockProtocol.GroupLease lease,
             String resource,
-            UUID ct26RunId,
-            long unitRunId,
+            UUID runId,
             SyncErrors.Classified classified) {
         try {
             inFencedItemTx(lease, c -> {
-                if ("units".equals(resource)) {
-                    if (unitRunId > 0
-                            && !SyncLockProtocol.isSessionLockAlive(c, SyncLockProtocol.unitsLock(lease.sourceId()))) {
-                        String sql = """
-                                UPDATE dbo.dot_dong_bo
-                                SET trang_thai = N'interrupted',
-                                    noi_dung_loi = COALESCE(noi_dung_loi, N'INTERRUPTED'),
-                                    thoi_diem_ket_thuc = %s
-                                WHERE id = ? AND trang_thai = N'running'
-                                """.formatted(SyncGroupStore.NOW_SQL);
-                        try (PreparedStatement s = c.prepareStatement(sql)) {
-                            s.setLong(1, unitRunId);
-                            s.executeUpdate();
-                        }
-                    }
-                    return;
-                }
-                if (ct26RunId != null
-                        && !SyncLockProtocol.isSessionLockAlive(c, SyncLockProtocol.ct26Lock(lease.sourceId(), resource))) {
+                if (runId != null
+                        && !SyncLockProtocol.isSessionLockAlive(c, SyncLockProtocol.resourceLock(lease.sourceId(), resource))) {
                     String sql = """
                             UPDATE dbo.dong_bo_luot
                             SET trang_thai = 'INTERRUPTED',
@@ -641,14 +599,14 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
                             """.formatted(SyncGroupStore.NOW_SQL);
                     try (PreparedStatement s = c.prepareStatement(sql)) {
                         s.setNString(1, SyncErrors.defaultDetail("INTERRUPTED"));
-                        s.setObject(2, ct26RunId);
+                        s.setObject(2, runId);
                         if (s.executeUpdate() > 0) {
                             DurableSyncStore.recordErrorColumnsInTransaction(
                                     c, lease.sourceId(), resource, lease.groupId(),
                                     "INTERRUPTED", SyncErrors.defaultDetail("INTERRUPTED"));
                         }
                     }
-                } else if (ct26RunId == null) {
+                } else if (runId == null) {
                     DurableSyncStore.recordErrorColumnsInTransaction(
                             c, lease.sourceId(), resource, lease.groupId(),
                             classified.code(), classified.detail());
@@ -660,21 +618,12 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
         }
     }
 
-    private void linkCt26RunQuietly(SyncLockProtocol.GroupLease lease, String resource, UUID runId) {
+    private void linkRunQuietly(SyncLockProtocol.GroupLease lease, String resource, UUID runId) {
         try {
-            inFencedItemTx(lease, c -> groupStore.linkCt26RunToItem(c, lease.groupId(), resource, runId));
+            inFencedItemTx(lease, c -> groupStore.linkRunToItem(c, lease.groupId(), resource, runId));
         } catch (SQLException ex) {
             LOG.warn("Deferred linking ct26 runId={} for groupId={} resource={} ({})",
                     runId, lease.groupId(), resource, ex.getSQLState());
-        }
-    }
-
-    private void linkUnitRunQuietly(SyncLockProtocol.GroupLease lease, String resource, long unitRunId) {
-        try {
-            inFencedItemTx(lease, c -> groupStore.linkUnitRunToItem(c, lease.groupId(), resource, unitRunId));
-        } catch (SQLException ex) {
-            LOG.warn("Deferred linking unitRunId={} for groupId={} ({})",
-                    unitRunId, lease.groupId(), ex.getSQLState());
         }
     }
 
@@ -750,7 +699,7 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
             if (pending.claimed().compareAndSet(false, true)) {
                 pendingHandoffs.remove(entry.getKey(), pending);
                 try {
-                    finalizeAbortedStartup(pending.lease());
+                    finalizeAbortedStartup(pending);
                 } finally {
                     closeQuietly(pending.lease());
                     concurrencySlots.release();
