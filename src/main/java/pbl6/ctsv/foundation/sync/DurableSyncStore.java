@@ -372,34 +372,8 @@ public class DurableSyncStore {
                     throw new IllegalArgumentException("Source order changed across pages");
                 }
                 previous = id;
-                Long local = target.apply(c, l.sourceId, item);
-                if (local != null) {
-                    boolean present = "upsert".equals(item.path("operation").asText());
-                    String itemHash = hash(item.toString());
-                    String presenceSql = """
-                            UPDATE dbo.dong_bo_hien_dien
-                            SET local_id = ?, dang_hien_dien = ?, sha256 = ?
-                            WHERE he_thong_nguon_id = ? AND tai_nguyen = ? AND source_id = ?;
-                            IF @@ROWCOUNT = 0
-                                INSERT dbo.dong_bo_hien_dien(
-                                    he_thong_nguon_id, tai_nguyen, source_id, local_id, dang_hien_dien, sha256)
-                                VALUES (?, ?, ?, ?, ?, ?);
-                            """;
-                    try (PreparedStatement s = c.prepareStatement(presenceSql)) {
-                        s.setLong(1, local);
-                        s.setBoolean(2, present);
-                        s.setString(3, itemHash);
-                        s.setLong(4, l.sourceId);
-                        s.setNString(5, l.resource);
-                        s.setLong(6, id);
-                        s.setLong(7, l.sourceId);
-                        s.setNString(8, l.resource);
-                        s.setLong(9, id);
-                        s.setLong(10, local);
-                        s.setBoolean(11, present);
-                        s.setString(12, itemHash);
-                        s.executeUpdate();
-                    }
+                if (!target.needsCompleteExport()) {
+                    applyItem(c, l, target, item, id);
                 }
                 if (full) {
                     try (PreparedStatement s = c.prepareStatement(
@@ -450,6 +424,9 @@ public class DurableSyncStore {
                         s.setObject(3, run);
                         s.executeUpdate();
                     }
+                }
+                if (target.needsCompleteExport()) {
+                    applyCompleteExport(l, target, run, pageNo);
                 }
                 fault("final.afterReconcile", c);
                 String checkpointSql = """
@@ -542,6 +519,67 @@ public class DurableSyncStore {
                         "Commit acknowledgement unknown; checkpoint/run inspected; resume from last success", e);
             }
             throw e;
+        }
+    }
+
+    private static void applyItem(Connection c, Lease l, SyncTarget target, JsonNode item, long id)
+            throws SQLException {
+        Long local = target.apply(c, l.sourceId, item);
+        if (local != null) {
+            boolean present = "upsert".equals(item.path("operation").asText());
+            String itemHash = hash(item.toString());
+            String presenceSql = """
+                    UPDATE dbo.dong_bo_hien_dien
+                    SET local_id = ?, dang_hien_dien = ?, sha256 = ?
+                    WHERE he_thong_nguon_id = ? AND tai_nguyen = ? AND source_id = ?;
+                    IF @@ROWCOUNT = 0
+                        INSERT dbo.dong_bo_hien_dien(
+                            he_thong_nguon_id, tai_nguyen, source_id, local_id, dang_hien_dien, sha256)
+                        VALUES (?, ?, ?, ?, ?, ?);
+                    """;
+            try (PreparedStatement s = c.prepareStatement(presenceSql)) {
+                s.setLong(1, local);
+                s.setBoolean(2, present);
+                s.setString(3, itemHash);
+                s.setLong(4, l.sourceId);
+                s.setNString(5, l.resource);
+                s.setLong(6, id);
+                s.setLong(7, l.sourceId);
+                s.setNString(8, l.resource);
+                s.setLong(9, id);
+                s.setLong(10, local);
+                s.setBoolean(11, present);
+                s.setString(12, itemHash);
+                s.executeUpdate();
+            }
+        }
+    }
+
+    private void applyCompleteExport(Lease lease, SyncTarget target, UUID run, int pages) throws Exception {
+        Connection connection = lease.connection;
+        target.releaseChangedKeys(connection, lease.sourceId, run);
+        // Read one page at a time from the guarded run. Keep memory bounded by the page limit.
+        try (var read = connection.prepareStatement("""
+                SELECT payload, payload_hash FROM dbo.dong_bo_trang_tam
+                WHERE luot_id = ? AND so_trang = ?
+                """)) {
+            read.setObject(1, run);
+            for (int number = 1; number <= pages; number++) {
+                read.setInt(2, number);
+                String payload;
+                try (var row = read.executeQuery()) {
+                    if (!row.next()) {
+                        throw new IllegalStateException("Missing export page");
+                    }
+                    payload = row.getString(1);
+                    if (!hash(payload).equals(row.getString(2))) {
+                        throw new IllegalStateException("Changed export page");
+                    }
+                }
+                for (JsonNode item : json.readTree(payload).path("items")) {
+                    applyItem(connection, lease, target, item, CtSchema.number(item.path("source_id")));
+                }
+            }
         }
     }
 

@@ -36,7 +36,7 @@ class FoundationEntityMappingTest {
         try (var in = getClass().getResourceAsStream("/contracts/foundation-resources.json")) {
             for (var resource : new ObjectMapper().readTree(in)) tables.add(resource.path("target").asText());
         }
-        assertThat(tables).hasSize(26);
+        assertThat(tables).hasSize(25).contains("phan_cong_lop").doesNotContain("diem_mien", "tien_do_sinh_vien");
         for (String table : tables) {
             String name = Arrays.stream(table.split("_")).map(s -> Character.toUpperCase(s.charAt(0)) + s.substring(1)).reduce("", String::concat);
             String pkg = table.equals("don_vi") ? "pbl6.ctsv.foundation.units.entity." : "pbl6.ctsv.foundation.entity.";

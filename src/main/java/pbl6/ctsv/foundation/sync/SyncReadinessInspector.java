@@ -18,7 +18,7 @@ import java.util.UUID;
 import pbl6.ctsv.foundation.units.service.UnitSyncService;
 
 /**
- * Neutral state & readiness inspector across all 26 resources (25 CT-26 from {@code dbo.dong_bo_trang_thai}
+ * Neutral state & readiness inspector across all 25 resources (24 CT-26 from {@code dbo.dong_bo_trang_thai}
  * + {@code units} exclusively from {@code dbo.dot_dong_bo} via {@code ix_dot_dong_bo_units_state}).
  * Designed to avoid touching non-intersecting rows so non-overlapping syncs never block Read Path 1 under {@code RCSI=0}.
  */
@@ -153,7 +153,7 @@ public final class SyncReadinessInspector {
         }
     }
 
-    /** Inspects the requested subset (or all 26) resources in exact DAG order. */
+    /** Inspects the requested subset (or all 25) resources in exact DAG order. */
     public Map<String, ResourceSnapshot> inspectResources(
             Connection conn,
             long sourceId,

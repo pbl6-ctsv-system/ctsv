@@ -1,12 +1,10 @@
 package pbl6.ctsv.foundation.sync;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -32,11 +30,21 @@ import pbl6.ctsv.foundation.units.repository.UnitSyncRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static pbl6.ctsv.foundation.sync.SyncTargetTestSupport.applyFull;
+import static pbl6.ctsv.foundation.sync.SyncTargetTestSupport.applyIncremental;
+import static pbl6.ctsv.foundation.sync.SyncTargetTestSupport.applyIncrementalWithTarget;
+import static pbl6.ctsv.foundation.sync.SyncTargetTestSupport.assertTimestampsEqual;
+import static pbl6.ctsv.foundation.sync.SyncTargetTestSupport.backdateSyncTimestamps;
+import static pbl6.ctsv.foundation.sync.SyncTargetTestSupport.deleteItem;
+import static pbl6.ctsv.foundation.sync.SyncTargetTestSupport.emptyData;
+import static pbl6.ctsv.foundation.sync.SyncTargetTestSupport.localId;
+import static pbl6.ctsv.foundation.sync.SyncTargetTestSupport.readSyncTimestamp;
+import static pbl6.ctsv.foundation.sync.SyncTargetTestSupport.upsertItem;
 
 /**
  * Real SQL Server 2022 integration tests on dedicated {@code ctsv_sync_test} for SYNC-04 (SYNC-M1 / V83 + V84):
- * V82 -> V83 -> V84 upgrade (backfill, fail-fast 51401/51402, 26/26 table unification, Hibernate ddl-auto=validate),
- * staff/class-advisors/students.position_code mapping & local-column preservation, anti-redundant thoi_diem_dong_bo
+ * V82 -> V83 -> V84 upgrade (backfill, fail-fast 51401/51402, 25/25 table unification, Hibernate ddl-auto=validate),
+ * staff/class-advisors/class-officers mapping & local-column preservation, anti-redundant thoi_diem_dong_bo
  * across all 4 presence transitions + mapping version + case + decimal + tuition + units, and unified external ID
  * lookup in FoundationRepository.
  */
@@ -46,7 +54,7 @@ class SyncTargetSchemaAndMappingIT {
     private static final String INSTANCE = "DEV2022";
 
     @Test
-    void upgradeV82ToV84Unifies26TablesBackfillsLegacyStaffEnforcesFailFastAndPassesHibernateValidate()
+    void upgradeV82ToV84Unifies25TablesBackfillsLegacyStaffEnforcesFailFastAndPassesHibernateValidate()
             throws Exception {
         SyncTargetTestDatabase.resetAndMigrate("82");
         DataSource ds = SyncTargetTestDatabase.dataSource();
@@ -164,12 +172,12 @@ class SyncTargetSchemaAndMappingIT {
                 "SELECT COUNT(*) FROM sys.check_constraints WHERE name = N'ck_phan_cong_co_van_lop_hieu_luc_tu_order'",
                 Integer.class)).isZero();
 
-        // Verify ALL 26 synced target tables share identical ma_dinh_danh_ben_ngoai + dang_hien_dien_nguon NOT NULL.
-        List<String> all26Tables = new ArrayList<>();
-        all26Tables.add("don_vi");
-        FoundationResourceCatalog.all().forEach(r -> all26Tables.add(r.target()));
-        assertThat(all26Tables).hasSize(26);
-        for (String table : all26Tables) {
+        // Verify ALL 25 synced target tables share identical ma_dinh_danh_ben_ngoai + dang_hien_dien_nguon NOT NULL.
+        List<String> all25Tables = new ArrayList<>();
+        all25Tables.add("don_vi");
+        FoundationResourceCatalog.all().forEach(r -> all25Tables.add(r.target()));
+        assertThat(all25Tables).hasSize(25);
+        for (String table : all25Tables) {
             Integer extCount = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo." + table + "') AND name = N'ma_dinh_danh_ben_ngoai'",
                     Integer.class);
@@ -190,7 +198,7 @@ class SyncTargetSchemaAndMappingIT {
     }
 
     @Test
-    void staffClassAdvisorsAndStudentPositionCodeSyncPreservesLocalColumnsAndEnforcesParents() throws Exception {
+    void staffClassAdvisorsAndClassOfficersSyncPreservesLocalColumnsAndEnforcesParents() throws Exception {
         DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE);
@@ -360,15 +368,14 @@ class SyncTargetSchemaAndMappingIT {
                 "SELECT COUNT(*) FROM dbo.phan_cong_co_van_lop WHERE he_thong_nguon_id = ? AND ma_dinh_danh_ben_ngoai IN (N'4003', N'4004')",
                 Integer.class, sourceId)).isZero();
 
-        // 4. Sync students.position_code -> sinh_vien.ma_chuc_vu_nguon ('LT' vs NULL) + local preservation.
+        // 4. Student local fields survive updates. Positions are per class and term.
         ObjectNode sv1 = emptyData("students")
                 .put("student_code", "102220001-" + tag)
                 .put("full_name", "Lop Truong")
                 .put("current_class_source_id", "2501")
                 .put("management_unit_source_id", "1001")
                 .put("cohort_source_id", "2101")
-                .put("program_source_id", "2401")
-                .put("position_code", "LT");
+                .put("program_source_id", "2401");
         ObjectNode sv2 = emptyData("students")
                 .put("student_code", "102220002-" + tag)
                 .put("full_name", "Sinh Vien Thuong")
@@ -379,19 +386,32 @@ class SyncTargetSchemaAndMappingIT {
 
         long sv1Local = localId(jdbc, "sinh_vien", sourceId, "5001");
         long sv2Local = localId(jdbc, "sinh_vien", sourceId, "5002");
-        assertThat(jdbc.queryForObject("SELECT ma_chuc_vu_nguon FROM dbo.sinh_vien WHERE id = ?", String.class, sv1Local))
-                .isEqualTo("LT");
-        assertThat(jdbc.queryForObject("SELECT ma_chuc_vu_nguon FROM dbo.sinh_vien WHERE id = ?", String.class, sv2Local))
-                .isNull();
-
+        assertThat(jdbc.queryForObject("""
+                SELECT IIF(COL_LENGTH('dbo.sinh_vien','ma_chuc_vu_nguon') IS NULL
+                    AND OBJECT_ID('dbo.diem_mien') IS NULL AND OBJECT_ID('dbo.tien_do_sinh_vien') IS NULL,1,0)
+                """, Integer.class)).isOne();
         jdbc.update("UPDATE dbo.sinh_vien SET ten_ngan_hang = N'LOCAL-BANK' WHERE id = ?", sv1Local);
         applyIncremental(store, sourceId, "students", epoch, 13L, 14L,
-                upsertItem(5001L, 14L, sv1.deepCopy().putNull("position_code")),
-                upsertItem(5002L, 14L, sv2.deepCopy().put("position_code", "LP")));
-        assertThat(jdbc.queryForObject("SELECT ma_chuc_vu_nguon FROM dbo.sinh_vien WHERE id = ?", String.class, sv1Local))
-                .isNull();
-        assertThat(jdbc.queryForObject("SELECT ma_chuc_vu_nguon FROM dbo.sinh_vien WHERE id = ?", String.class, sv2Local))
-                .isEqualTo("LP");
+                upsertItem(5001L, 14L, sv1.deepCopy().put("full_name", "Updated")));
+        var officer = emptyData("class-officers")
+                .put("class_source_id", "2501").put("plan_source_id", "2001")
+                .put("student_source_id", "5001").put("position_code", "LT")
+                .put("assigned_at", "2026-09-01T07:00:00Z").put("assigned_by_source", "pdt");
+        applyFull(store, sourceId, "class-officers", epoch, 14L, upsertItem(5101L, null, officer));
+        long officerLocal = localId(jdbc, "phan_cong_lop", sourceId, "5101");
+        var assignment = jdbc.queryForMap("SELECT * FROM dbo.phan_cong_lop WHERE id=?", officerLocal);
+        assertThat(assignment).containsEntry("lop_id", classLocal).containsEntry("hoc_ky_id", planLocal)
+                .containsEntry("sinh_vien_id", sv1Local).containsEntry("ma_chuc_vu_nguon", "LT")
+                .containsEntry("lop_id_goc_nguon", "2501").containsEntry("hoc_ky_id_goc_nguon", "2001")
+                .containsEntry("sinh_vien_id_goc_nguon", "5001").containsEntry("nguoi_gan_nguon", "pdt")
+                .containsEntry("ngay_gan_nguon", "2026-09-01T07:00:00Z");
+        applyIncremental(store, sourceId, "class-officers", epoch, 14L, 15L,
+                upsertItem(5101L, 15L, officer.deepCopy().put("student_source_id", "5002")));
+        assertThat(jdbc.queryForObject("SELECT sinh_vien_id FROM dbo.phan_cong_lop WHERE id=?", Long.class, officerLocal))
+                .isEqualTo(sv2Local);
+        applyIncremental(store, sourceId, "class-officers", epoch, 15L, 16L, deleteItem(5101L, 16L));
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.phan_cong_lop WHERE id=?", Boolean.class, officerLocal))
+                .isFalse();
         assertThat(jdbc.queryForObject("SELECT ten_ngan_hang FROM dbo.sinh_vien WHERE id = ?", String.class, sv1Local))
                 .isEqualTo("LOCAL-BANK");
     }
@@ -762,79 +782,6 @@ class SyncTargetSchemaAndMappingIT {
         }
     }
 
-    private static void applyFull(
-            DurableSyncStore store, long sourceId, String resource, UUID epoch, long version, JsonNode... items)
-            throws Exception {
-        applyWithTarget(store, sourceId, new JdbcFoundationTarget(resource), epoch, null, version, items);
-    }
-
-    private static void applyIncremental(
-            DurableSyncStore store, long sourceId, String resource, UUID epoch, long fromVersion, long toVersion,
-            JsonNode... items) throws Exception {
-        applyWithTarget(store, sourceId, new JdbcFoundationTarget(resource), epoch, fromVersion, toVersion, items);
-    }
-
-    private static void applyIncrementalWithTarget(
-            DurableSyncStore store, long sourceId, SyncTarget target, UUID epoch, long fromVersion, long toVersion,
-            JsonNode... items) throws Exception {
-        applyWithTarget(store, sourceId, target, epoch, fromVersion, toVersion, items);
-    }
-
-    private static void applyWithTarget(
-            DurableSyncStore store, long sourceId, SyncTarget target, UUID epoch, Long fromVersion, long toVersion,
-            JsonNode... items) throws Exception {
-        ObjectNode page = JSON.createObjectNode()
-                .put("mode", fromVersion == null ? "full" : "incremental")
-                .put("source_epoch", epoch.toString())
-                .put("export_id", UUID.randomUUID().toString());
-        if (fromVersion == null) {
-            page.putNull("from_version");
-        } else {
-            page.put("from_version", Long.toString(fromVersion));
-        }
-        page.put("to_version", Long.toString(toVersion))
-                .put("as_of", "2026-11-12T00:00:00Z")
-                .putNull("next_cursor");
-        page.set("items", JSON.valueToTree(items));
-
-        try (var lease = store.acquire(sourceId, target.resource())) {
-            UUID run = store.beginRun(lease, page);
-            var outcome = store.page(lease, run, 1, null, page, target);
-            assertThat(outcome.complete()).isTrue();
-        }
-    }
-
-    private static ObjectNode emptyData(String resource) {
-        ObjectNode node = JSON.createObjectNode();
-        for (var field : FoundationResourceCatalog.resource(resource).fields()) {
-            if (!"source_id".equals(field.json())) {
-                node.putNull(field.json());
-            }
-        }
-        return node;
-    }
-
-    private static ObjectNode upsertItem(long sourceId, Long changeVersion, ObjectNode data) {
-        ObjectNode item = JSON.createObjectNode()
-                .put("source_id", Long.toString(sourceId))
-                .put("operation", "upsert");
-        if (changeVersion == null) {
-            item.putNull("change_version");
-        } else {
-            item.put("change_version", Long.toString(changeVersion));
-        }
-        item.set("data", data);
-        return item;
-    }
-
-    private static ObjectNode deleteItem(long sourceId, long changeVersion) {
-        return JSON.createObjectNode()
-                .put("source_id", Long.toString(sourceId))
-                .put("operation", "delete")
-                .put("change_version", Long.toString(changeVersion))
-                .putNull("data");
-    }
-
     private static long insertSourceSystem(JdbcTemplate jdbc, String code) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 """
@@ -896,40 +843,6 @@ class SyncTargetSchemaAndMappingIT {
                 """,
                 Long.class,
                 sourceId, code, localActive, sourceActive));
-    }
-
-    private static long localId(JdbcTemplate jdbc, String table, long sourceId, String externalId) {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM dbo.[" + table + "] WHERE he_thong_nguon_id = ? AND ma_dinh_danh_ben_ngoai = ?",
-                Long.class,
-                sourceId, externalId));
-    }
-
-    private static OffsetDateTime backdateSyncTimestamps(JdbcTemplate jdbc, String table, long id) {
-        jdbc.update(
-                "DECLARE @ts datetimeoffset(7) = DATEADD(day, -1, TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00'));"
-                        + " UPDATE dbo.[" + table + "] SET thoi_diem_dong_bo = @ts, thoi_diem_cap_nhat = @ts WHERE id = ?",
-                id);
-        return readSyncTimestamp(jdbc, table, id);
-    }
-
-    private static OffsetDateTime readSyncTimestamp(JdbcTemplate jdbc, String table, long id) {
-        return jdbc.queryForObject(
-                "SELECT thoi_diem_dong_bo FROM dbo.[" + table + "] WHERE id = ?",
-                (ResultSet rs, int rowNum) -> rs.getObject(1, OffsetDateTime.class),
-                id);
-    }
-
-    private static void assertTimestampsEqual(
-            JdbcTemplate jdbc, String table, long id, OffsetDateTime expected) {
-        Map<String, OffsetDateTime> pair = jdbc.queryForObject(
-                "SELECT thoi_diem_dong_bo, thoi_diem_cap_nhat FROM dbo.[" + table + "] WHERE id = ?",
-                (rs, rowNum) -> Map.of(
-                        "sync", rs.getObject(1, OffsetDateTime.class),
-                        "updated", rs.getObject(2, OffsetDateTime.class)),
-                id);
-        assertThat(pair.get("sync").isEqual(expected)).as(table + ".thoi_diem_dong_bo").isTrue();
-        assertThat(pair.get("updated").isEqual(expected)).as(table + ".thoi_diem_cap_nhat").isTrue();
     }
 
     private static void cleanupSyntheticSemesterCode(JdbcTemplate jdbc, String semesterCode) {

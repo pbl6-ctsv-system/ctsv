@@ -28,7 +28,7 @@ public final class CanCuQuyValidator {
         }
         for (var member : data.thanhVien()) {
             var a = academics.get(member.sinhVienId());
-            // Progress only exposes missing academic records; it never overrides historical membership.
+            // A membership projection cannot override the programme from the academic record.
             if (a == null) throw invalid();
         }
         var fees = new HashMap<Long, HocPhi>();

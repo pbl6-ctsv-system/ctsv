@@ -26,6 +26,9 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 import pbl6.ctsv.foundation.units.mapper.UnitSourceMapper;
 import pbl6.ctsv.foundation.units.repository.UnitSyncRepository;
 import pbl6.ctsv.foundation.units.service.UnitSyncGuard;
@@ -40,17 +43,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class SyncConcurrencyProtocolIT {
 
     private static final String INSTANCE = "DEV2022";
-    private static final Set<String> DRL_15_RESOURCES = Set.of(
+    private static final Set<String> DRL_16_RESOURCES = Set.of(
             "units", "ethnicities", "nationalities", "localities", "plans", "cohorts",
             "national-majors", "internal-majors", "staff", "programs", "classes",
-            "students", "class-advisors", "academic-results", "conduct-class-assignments");
+            "students", "class-advisors", "class-officers", "academic-results", "conduct-class-assignments");
 
     @Test
     void t1_readPath1BlocksGroupDispatchAndStandaloneWritersUntilCommitOrReaderBusyTimeout() throws Exception {
         DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
-        long sourceId = SyncOrchestrationSchemaAndLifecycleIT.insertActiveSource(
-                jdbc, "SYNC05-T1-" + SyncOrchestrationSchemaAndLifecycleIT.shortId());
+        var fixture = SyncReadFixture.create(jdbc, Set.of("ethnicities"));
+        long sourceId = fixture.sourceId();
 
         var props = new SyncOrchestratorProperties(
                 true, "SYNC05-T1", URI.create("http://127.0.0.1:18081"), "TEST-KEY",
@@ -69,16 +72,22 @@ class SyncConcurrencyProtocolIT {
             // Part A: Conn 1 holds read-gate Shared -> Conn 2 Group Dispatch waits until Conn 1 commits!
             CountDownLatch readerLocked = new CountDownLatch(1);
             CountDownLatch allowCommit = new CountDownLatch(1);
-            Future<Boolean> readerFuture = pool.submit(() -> {
-                try (Connection c1 = ds.getConnection()) {
-                    c1.setAutoCommit(false);
-                    boolean acquired = SyncLockProtocol.tryAcquireReadGateShared(c1, sourceId);
-                    readerLocked.countDown();
-                    assertThat(allowCommit.await(10, TimeUnit.SECONDS)).isTrue();
-                    c1.commit();
-                    return acquired;
+            var tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
+            Future<Boolean> readerFuture = pool.submit(() -> tx.execute(status -> {
+                var snapshot = fixture.port(jdbc).acquireVerifiedSnapshotGate(Set.of("ethnicities"));
+                assertThat(snapshot.sourceEpoch()).isEqualTo(fixture.epoch());
+                // A transaction-local consumer write, kept independent of any business module.
+                jdbc.execute("CREATE TABLE #consumer_copy (id bigint NOT NULL)");
+                assertThat(jdbc.update("INSERT #consumer_copy SELECT id FROM dbo.he_thong_ngoai WHERE id = ?",
+                        snapshot.sourceId())).isOne();
+                readerLocked.countDown();
+                try {
+                    return allowCommit.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
                 }
-            });
+            }));
             assertThat(readerLocked.await(5, TimeUnit.SECONDS)).isTrue();
 
             Future<SyncGroupOrchestrator.GroupDetail> dispatchFuture = pool.submit(() -> orchestrator.dispatch(
@@ -106,10 +115,22 @@ class SyncConcurrencyProtocolIT {
                     ds, new DataSourceTransactionManager(ds), dedicated, fastTimeoutProps,
                     new SyncReconciler(), new SyncReadinessInspector(),
                     (src, res, gid, ctCb, uCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, null, 1))) {
-                try (Connection c1 = ds.getConnection()) {
-                    c1.setAutoCommit(false);
-                    assertThat(SyncLockProtocol.tryAcquireReadGateShared(c1, sourceId)).isTrue();
-
+                var acquired = new CountDownLatch(1);
+                var rollback = new CountDownLatch(1);
+                // A separate thread is essential. Dispatch would otherwise join the reader's Spring transaction.
+                var holdingReader = pool.submit(() -> tx.executeWithoutResult(status -> {
+                    status.setRollbackOnly();
+                    fixture.port(jdbc).acquireVerifiedSnapshotGate(Set.of("ethnicities"));
+                    acquired.countDown();
+                    try {
+                        assertThat(rollback.await(10, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
+                    }
+                }));
+                try {
+                    assertThat(acquired.await(5, TimeUnit.SECONDS)).isTrue();
                     assertThatThrownBy(() -> fastOrch.dispatch(new SyncGroupOrchestrator.DispatchCommand(
                             sourceId, SyncResourceRegistry.Scope.CUSTOM, List.of("ethnicities"),
                             "T1 timeout SYNC_READER_BUSY cho group", null, null, null)))
@@ -130,10 +151,12 @@ class SyncConcurrencyProtocolIT {
                             .isInstanceOf(SyncErrors.SyncException.class)
                             .satisfies(ex -> assertThat(((SyncErrors.SyncException) ex).errorCode()).isEqualTo("SYNC_READER_BUSY"));
 
-                    c1.commit();
+                } finally {
+                    rollback.countDown();
+                    holdingReader.get(12, TimeUnit.SECONDS);
                 }
 
-                // After Conn 1 commits, verify Tier 0 locks were cleanly released on rollback -> standalone acquire succeeds!
+                // After Conn 1 rolls back, verify Tier 0 locks were cleanly released on rollback -> standalone acquire succeeds!
                 var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
                 try (var lease = store.acquire(sourceId, "ethnicities")) {
                     assertThat(lease.generation).isPositive();
@@ -203,6 +226,8 @@ class SyncConcurrencyProtocolIT {
                 c2.rollback();
             }
 
+            assertRejected(jdbc, sourceId, "staff", "SYNC_IN_PROGRESS");
+
             // Concurrent overlapping dispatch AND standalone acquire on "staff" MUST receive 409 SYNC_SCOPE_OVERLAP!
             assertThatThrownBy(() -> orchestrator.dispatch(new SyncGroupOrchestrator.DispatchCommand(
                     sourceId, SyncResourceRegistry.Scope.CUSTOM, List.of("staff"),
@@ -217,6 +242,7 @@ class SyncConcurrencyProtocolIT {
 
             releaseUnits.countDown();
             assertThat(enteredStaff.await(5, TimeUnit.SECONDS)).isTrue();
+            assertRejected(jdbc, sourceId, "units", "SYNC_IN_PROGRESS");
             releaseStaff.countDown();
             var done = SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup(
                     orchestrator, created.groupId(), Duration.ofSeconds(10));
@@ -225,6 +251,7 @@ class SyncConcurrencyProtocolIT {
             // Standalone CT-26 lock also immediately triggers SYNC_IN_PROGRESS on Read Path 1!
             try (var lease = store.acquire(sourceId, "ethnicities");
                  Connection c2 = ds.getConnection()) {
+                assertRejected(jdbc, sourceId, "ethnicities", "SYNC_IN_PROGRESS");
                 c2.setAutoCommit(false);
                 assertThat(SyncLockProtocol.tryAcquireReadGateShared(c2, sourceId)).isTrue();
                 var gate = inspector.evaluateSnapshotGate(c2, sourceId, Set.of("ethnicities"));
@@ -306,6 +333,7 @@ class SyncConcurrencyProtocolIT {
                 assertThat(gate.errorCode()).isEqualTo("SYNC_DATA_INCONSISTENT");
                 c2.rollback();
             }
+            assertRejected(jdbc, sourceId, "national-majors", "SYNC_DATA_INCONSISTENT");
             // Real child FK check on SQL Server must also reject dirty parent!
             var storeForFk = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
             try (var childLease = storeForFk.acquire(sourceId, "internal-majors")) {
@@ -339,6 +367,7 @@ class SyncConcurrencyProtocolIT {
                 assertThat(gate.sourceEpoch()).isEqualTo(epoch);
                 c2.rollback();
             }
+            assertThat(read(jdbc, sourceId, Set.of("national-majors")).sourceEpoch()).isEqualTo(epoch);
         } finally {
             server.stop(0);
         }
@@ -357,7 +386,7 @@ class SyncConcurrencyProtocolIT {
                 "INSERT dbo.dot_dong_bo(he_thong_nguon_id, loai_doi_tuong, che_do_dong_bo, con_tro_sau, trang_thai, thoi_diem_ket_thuc)"
                         + " VALUES (?, N'units', N'full', ?, N'success', SYSUTCDATETIME())",
                 sourceId, epoch + ":50");
-        for (String res : DRL_15_RESOURCES) {
+        for (String res : DRL_16_RESOURCES) {
             if ("units".equals(res)) {
                 continue;
             }
@@ -431,12 +460,12 @@ class SyncConcurrencyProtocolIT {
             assertThat(xLocksHeld.await(10, TimeUnit.SECONDS)).isTrue();
 
             // Under RCSI=0, while worker holds live X-locks on dong_bo_goi_muc, dong_bo_luot, dong_bo_trang_thai('course-results'),
-            // Conn 2 MUST pass read-gate Shared + evaluateSnapshotGate(DRL_15_RESOURCES) instantaneously!
+            // Conn 2 MUST pass read-gate Shared + evaluateSnapshotGate(DRL_16_RESOURCES) instantaneously!
             long startMs = System.currentTimeMillis();
             try (Connection c2 = ds.getConnection()) {
                 c2.setAutoCommit(false);
                 assertThat(SyncLockProtocol.tryAcquireReadGateShared(c2, sourceId)).isTrue();
-                var gate = inspector.evaluateSnapshotGate(c2, sourceId, DRL_15_RESOURCES);
+                var gate = inspector.evaluateSnapshotGate(c2, sourceId, DRL_16_RESOURCES);
                 long elapsedMs = System.currentTimeMillis() - startMs;
                 assertThat(gate.eligible()).isTrue();
                 assertThat(gate.sourceEpoch()).isEqualTo(epoch);
@@ -444,6 +473,8 @@ class SyncConcurrencyProtocolIT {
                 c2.commit();
             }
 
+            assertThat(read(jdbc, sourceId, DRL_16_RESOURCES).sourceEpoch()).isEqualTo(epoch);
+            assertThat(System.currentTimeMillis() - startMs).isLessThan(3000L);
             releaseXLocks.countDown();
             var done = SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup(
                     orchestrator, created.groupId(), Duration.ofSeconds(10));
@@ -650,6 +681,8 @@ class SyncConcurrencyProtocolIT {
             c.rollback();
         }
 
+        assertRejected(jdbc, sourceId, "units", "SYNC_DATA_INCONSISTENT");
+
         // 3. BEFORE reconcileStaleRuns: Child FK (staff -> units) MUST reject with FK_MAPPING_REQUIRED!
         var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
         try (var staffLease = store.acquire(sourceId, "staff")) {
@@ -822,5 +855,19 @@ class SyncConcurrencyProtocolIT {
         } finally {
             pool.shutdownNow();
         }
+    }
+    private static VerifiedSourceContext read(JdbcTemplate jdbc, long source, Set<String> resources) {
+        String code = jdbc.queryForObject("SELECT ma FROM dbo.he_thong_ngoai WHERE id = ?", String.class, source);
+        var port = new JdbcFoundationSyncReadPort(jdbc, code, new SyncReadinessInspector());
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
+        return tx.execute(status -> port.acquireVerifiedSnapshotGate(resources));
+    }
+
+    private static void assertRejected(JdbcTemplate jdbc, long source, String resource, String error) {
+        assertThatThrownBy(() -> read(jdbc, source, Set.of(resource)))
+                .isInstanceOfSatisfying(ReadUnavailable.class, failure -> {
+                    assertThat(failure.httpStatus()).isEqualTo(503);
+                    assertThat(failure.errorCode()).isEqualTo(error);
+                });
     }
 }

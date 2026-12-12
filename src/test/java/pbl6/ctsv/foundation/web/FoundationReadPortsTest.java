@@ -8,6 +8,7 @@ import java.sql.ResultSet;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,9 +25,13 @@ import pbl6.ctsv.foundation.api.AcademicSemesterSource.Semester;
 import pbl6.ctsv.foundation.api.FoundationRoleAccess;
 import pbl6.ctsv.foundation.api.FoundationRoleAccess.ActiveRole;
 import pbl6.ctsv.foundation.api.FoundationUsage;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
 import pbl6.ctsv.foundation.api.StaffReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.foundation.entity.HocKy;
+import pbl6.ctsv.foundation.sync.SyncGroupOrchestrator;
+import pbl6.ctsv.foundation.sync.SyncOrchestratorConfiguration;
+import pbl6.ctsv.foundation.sync.SyncReadinessInspector;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
@@ -63,8 +68,25 @@ class FoundationReadPortsTest {
             .hasSingleBean(FoundationRoleAccess.class)
             .hasSingleBean(AcademicSemesterSource.class)
             .hasSingleBean(StaffReferenceSource.class)
+            .hasSingleBean(FoundationSyncReadPort.class)
             .hasSingleBean(StudentReferenceSource.class)
-            .hasSingleBean(DrlReferenceData.class));
+            .hasSingleBean(DrlReferenceData.class)
+            .doesNotHaveBean(SyncGroupOrchestrator.class));
+    }
+
+    @Test
+    void readPortSharesOneInspectorWithEnabledOrchestrator() {
+        context.withUserConfiguration(SyncOrchestratorConfiguration.class)
+            .withBean(DataSource.class, () -> mock(DataSource.class))
+            .withPropertyValues("ctsv.sync.enabled=true", "ctsv.sync.authoritative-source-code=TEST-SOURCE",
+                "ctsv.sync.base-url=http://127.0.0.1:18081", "ctsv.sync.service-key=TEST-ONLY-KEY",
+                "ctsv.sync.expected-database=ctsv_sync_test", "ctsv.sync.expected-instance=DEV2022",
+                "ctsv.sync.jdbc-url=jdbc:sqlserver://localhost:61300;databaseName=ctsv_sync_test;integratedSecurity=true")
+            .run(application -> assertThat(application)
+                .hasSingleBean(SyncReadinessInspector.class)
+                .hasSingleBean(FoundationSyncReadPort.class)
+                .hasSingleBean(SyncGroupOrchestrator.class)
+                .hasSingleBean(DataSource.class));
     }
 
     @Test

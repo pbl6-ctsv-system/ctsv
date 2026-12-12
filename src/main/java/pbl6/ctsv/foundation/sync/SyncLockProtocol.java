@@ -100,6 +100,23 @@ public final class SyncLockProtocol {
         return executeGetAppLock(txConnection, readGateLock(sourceId), "Shared", "Transaction", 0) >= 0;
     }
 
+    /** Balance only the failed verification's acquisition, preserving earlier reads in this transaction. */
+    static void releaseReadGateShared(Connection txConnection, long sourceId) throws SQLException {
+        requireExplicitTransaction(txConnection);
+        try (var statement = txConnection.prepareStatement("""
+                DECLARE @rc int;
+                EXEC @rc = sys.sp_releaseapplock @Resource = ?, @LockOwner = 'Transaction';
+                SELECT @rc;
+                """)) {
+            statement.setNString(1, readGateLock(sourceId));
+            try (var result = statement.executeQuery()) {
+                if (!result.next() || result.getInt(1) < 0 || result.wasNull()) {
+                    throw new SQLException("Could not release the rejected snapshot read gate");
+                }
+            }
+        }
+    }
+
     /**
      * Cross-session liveness check using {@code APPLOCK_TEST('public', ?, 'Exclusive', 'Session')}.
      * Returns {@code true} if ANY live session (another connection OR the current connection) holds the lock.

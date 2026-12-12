@@ -3,13 +3,16 @@ package pbl6.ctsv.foundation.sync;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.HexFormat;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -19,18 +22,18 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Contract and catalog lockstep checks for SYNC-04 (25 CT-26 resources + units = 26). */
+/** Contract and catalog lockstep checks for SYNC-04 (24 CT-26 resources + units = 25). */
 class SyncTargetContractTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
-    void catalogExposesAll25Ct26ResourcesIncludingStaffClassAdvisorsAndStudentPositionCode() {
+    void catalogExposesAll24Ct26ResourcesIncludingClassOfficers() {
         var resources = FoundationResourceCatalog.all();
-        assertThat(resources).hasSize(25);
+        assertThat(resources).hasSize(24);
         assertThat(resources.stream().map(FoundationResourceCatalog.Resource::resource).toList())
                 .doesNotHaveDuplicates()
-                .contains("staff", "class-advisors", "students")
+                .contains("staff", "class-advisors", "class-officers", "students")
                 .doesNotContain("units");
 
         var staff = FoundationResourceCatalog.resource("staff");
@@ -95,16 +98,17 @@ class SyncTargetContractTest {
                 "homeroom_staff_source_id->can_bo:can_bo_chu_nhiem_id:can_bo_chu_nhiem_id_goc_nguon");
 
         var students = FoundationResourceCatalog.resource("students");
-        var positionCode = students.fields().stream()
+        assertThat(students.fields()).noneMatch(f -> f.json().equals("position_code"));
+        var positionCode = FoundationResourceCatalog.resource("class-officers").fields().stream()
                 .filter(f -> f.json().equals("position_code"))
                 .findFirst()
                 .orElseThrow();
         assertThat(positionCode.sql()).isEqualTo("MaChucVu");
         assertThat(positionCode.target()).isEqualTo("ma_chuc_vu_nguon");
-        assertThat(positionCode.localType()).isEqualTo("nvarchar(128)");
-        assertThat(positionCode.nullable()).isTrue();
+        assertThat(positionCode.localType()).isEqualTo("nvarchar(64)");
+        assertThat(positionCode.nullable()).isFalse();
 
-        assertThat(List.of("staff", "class-advisors")).allSatisfy(name ->
+        assertThat(List.of("staff", "class-advisors", "class-officers")).allSatisfy(name ->
                 assertThat(new JdbcFoundationTarget(name).resource()).isEqualTo(name));
     }
 
@@ -122,7 +126,7 @@ class SyncTargetContractTest {
         for (JsonNode row : ct26) {
             ct26Names.add(row.path("resource").asText());
         }
-        assertThat(ct26Names).hasSize(26).contains("units", "staff", "class-advisors");
+        assertThat(ct26Names).hasSize(25).contains("units", "staff", "class-advisors");
 
         for (var resource : FoundationResourceCatalog.all()) {
             assertThat(ct26Names).contains(resource.resource());
@@ -137,15 +141,11 @@ class SyncTargetContractTest {
             assertThat(schemaFields).as(resource.resource()).containsExactlyInAnyOrderElementsOf(expectedJsonFields);
         }
 
-        // staff.staff_code is non-null string in schema, while students.position_code is nullable.
+        // staff.staff_code is non-null string in schema.
         assertThat(defs.path("staff_ct_data").path("properties").path("staff_code").path("type").asText())
                 .isEqualTo("string");
-        assertThat(defs.path("students_ct_data").path("properties").path("position_code").path("anyOf").isArray())
-                .isTrue();
-        assertThat(Set.of(
-                FoundationResourceCatalog.resource("curriculum-items"),
-                FoundationResourceCatalog.resource("course-results"),
-                FoundationResourceCatalog.resource("recognized-course-results"))).hasSize(3);
+        assertThat(defs.path("students_ct_data").path("properties").has("position_code")).isFalse();
+        assertThat(ct26Names).contains("class-officers").doesNotContain("recognized-course-results", "student-progress");
     }
 
     @Test
@@ -208,5 +208,23 @@ class SyncTargetContractTest {
             return ps;
         });
         return conn;
+    }
+
+    @Test
+    void contractBytesArePinnedAcrossRepositories() throws Exception {
+        var expected = Map.of(
+                "ct26-resources.json", "8889bfc9cce7b053ae36a9eb32d73c38888d786e62f99710bd9a389657171cc6",
+                "foundation-resources.json", "f728e59c1c955d8b449d97c5041c04b6e3b6882900a5feedeb9875144bbde0d1",
+                "sis-ct26.schema.json", "e69f5d0ea05b0be2ba4d23c6d7ba27ba476f0081abdeae646d12fbd90693e696",
+                "sis-units.schema.json", "d7438b307551469d5b804aaeebdf1cdc6d9cf23b2e0f6034d5f59c2fcba8ca8d");
+        var utf8 = StandardCharsets.UTF_8;
+        for (var entry : expected.entrySet()) {
+            try (var in = getClass().getResourceAsStream("/contracts/" + entry.getKey())) {
+                assertThat(in).as(entry.getKey()).isNotNull();
+                byte[] bytes = new String(in.readAllBytes(), utf8).replace("\r\n", "\n").getBytes(utf8);
+                byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+                assertThat(HexFormat.of().formatHex(digest)).as(entry.getKey()).isEqualTo(entry.getValue());
+            }
+        }
     }
 }

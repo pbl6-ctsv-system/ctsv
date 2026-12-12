@@ -10,16 +10,18 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * Opt-in Spring wiring for the neutral 26-resource SYNC orchestrator ({@code ctsv.sync.enabled=true}).
+ * Opt-in Spring wiring for the neutral 25-resource SYNC orchestrator ({@code ctsv.sync.enabled=true}).
  * Registers ZERO schedulers and NEVER exposes a second {@code @Bean DataSource}.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "ctsv.sync.enabled", havingValue = "true")
 @EnableConfigurationProperties(SyncOrchestratorProperties.class)
+@Import(SyncReadinessInspector.class)
 public class SyncOrchestratorConfiguration {
 
     private static final Logger LOG = LoggerFactory.getLogger(SyncOrchestratorConfiguration.class);
@@ -41,11 +43,6 @@ public class SyncOrchestratorConfiguration {
     @Bean
     SyncReconciler syncReconciler() {
         return new SyncReconciler();
-    }
-
-    @Bean
-    SyncReadinessInspector syncReadinessInspector() {
-        return new SyncReadinessInspector();
     }
 
     @Bean(destroyMethod = "close")

@@ -3,7 +3,6 @@ package pbl6.ctsv.foundation.sync;
 import java.net.URI;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
@@ -39,7 +38,7 @@ import pbl6.ctsv.foundation.units.service.UnitSyncGuard;
 import pbl6.ctsv.foundation.units.service.UnitSyncService;
 
 /**
- * Neutral 26-resource DAG sync group orchestrator (100% subsystem-agnostic across DRL, HB, SHCN, MGHP).
+ * Neutral 25-resource DAG sync group orchestrator (100% subsystem-agnostic across DRL, HB, SHCN, MGHP).
  *
  * <p>Implements strict Tier 0 -&gt; Tier 1 -&gt; Tier 2 -&gt; Tier 3 locking, 0 ms startup/shutdown windows via
  * {@link SyncLockProtocol.GroupLease}, transitive {@code PARENT_FAILED} skipping, dirty-ancestor retry pull-in,
@@ -270,16 +269,8 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
     }
 
     public long resolveActiveAuthoritativeSourceId(Connection conn) throws SQLException {
-        String sql = "SELECT id, dang_hoat_dong FROM dbo.he_thong_ngoai WHERE ma = ?";
-        try (PreparedStatement s = conn.prepareStatement(sql)) {
-            s.setNString(1, properties.authoritativeSourceCode());
-            try (ResultSet r = s.executeQuery()) {
-                if (!r.next() || !Boolean.TRUE.equals(r.getObject(2))) {
-                    throw SyncErrors.sourceNotOpen("Nguồn đồng bộ Đào tạo chưa đăng ký hoặc đang tắt.");
-                }
-                return r.getLong(1);
-            }
-        }
+        return SyncSourceResolver.activeId(conn, properties.authoritativeSourceCode())
+                .orElseThrow(() -> SyncErrors.sourceNotOpen("Nguồn đồng bộ Đào tạo chưa đăng ký hoặc đang tắt."));
     }
 
     public GroupDetail getGroupDetail(UUID groupId) {

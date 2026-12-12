@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * Opt-in configuration for the neutral 26-resource SYNC orchestrator ({@code ctsv.sync.*}).
+ * Opt-in configuration for the neutral 25-resource SYNC orchestrator ({@code ctsv.sync.*}).
  * Manual on-demand execution only; never registers any background scheduler.
  * Operational invariant: {@code readGateLockTimeoutMs} should remain strictly smaller than the
  * primary datasource's {@code socketTimeout} (45s in DEV/local) so Read Path 1 contention surfaces

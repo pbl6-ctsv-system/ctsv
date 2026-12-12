@@ -9,7 +9,6 @@ import jakarta.persistence.ManyToOne;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import pbl6.ctsv.foundation.entity.DiemKyHoc;
-import pbl6.ctsv.foundation.entity.DiemMien;
 import pbl6.ctsv.foundation.entity.HocPhan;
 import pbl6.ctsv.foundation.entity.KhungChuongTrinh;
 
@@ -29,9 +28,7 @@ class EquivalentCourseMappingTest {
                 new Mapping("curriculum-items", "khung_chuong_trinh", "hoc_phan_duoc_thay_the_id",
                         "replaced_course_source_id", KhungChuongTrinh.class),
                 new Mapping("course-results", "diem_ky_hoc", "hoc_phan_tuong_duong_id",
-                        "equivalent_course_source_id", DiemKyHoc.class),
-                new Mapping("recognized-course-results", "diem_mien", "hoc_phan_tuong_duong_id",
-                        "equivalent_course_source_id", DiemMien.class));
+                        "equivalent_course_source_id", DiemKyHoc.class));
     }
 
     @ParameterizedTest

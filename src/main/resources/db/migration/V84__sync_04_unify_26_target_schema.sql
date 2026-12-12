@@ -1,4 +1,4 @@
--- migrationBatch: SYNC-M1 finalization (SYNC-04 unification across all 26 synced target tables).
+-- migrationBatch: SYNC-M1 finalization (SYNC-04 unification across all 25 synced target tables).
 -- Keeps V1..V83 immutable. Unifies:
 --   1. dbo.can_bo: fail-fast validation + backfill can_bo_ben_ngoai_id -> ma_dinh_danh_ben_ngoai,
 --      then drops can_bo_ben_ngoai_id and 4 non-DaoTao columns (la_giang_vien, ma_gv, hoc_ham, so_dien_thoai).
@@ -66,3 +66,7 @@ ALTER TABLE dbo.don_vi
     DROP COLUMN [dang_hoat_dong],
                 [dang_hoat_dong_nguon];
 GO
+
+-- Student positions now have an independent class/semester assignment.
+ALTER TABLE dbo.sinh_vien DROP COLUMN ma_chuc_vu_nguon;
+DROP TABLE dbo.diem_mien, dbo.tien_do_sinh_vien;

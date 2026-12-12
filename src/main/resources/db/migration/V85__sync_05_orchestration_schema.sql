@@ -1,5 +1,5 @@
 -- migrationBatch: SYNC-M2 (Part 1 — SYNC-05 orchestration, readiness, dirty tracking & crash recovery).
--- Keeps V1..V84 immutable. 5 Filtered Covering Indexes (§5.3) remain owned by SYNC-06.
+-- Keeps V1..V84 immutable. 6 Filtered Covering Indexes (§5.3) remain owned by SYNC-06.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET ANSI_NULLS ON;
@@ -32,7 +32,7 @@ CREATE TABLE dbo.dong_bo_goi (
     CONSTRAINT ck_dong_bo_goi_pham_vi CHECK (pham_vi IN (N'ALL', N'CUSTOM')),
     CONSTRAINT ck_dong_bo_goi_tai_nguyen_json CHECK (ISJSON(tai_nguyen_yeu_cau_json) = 1),
     CONSTRAINT ck_dong_bo_goi_trang_thai CHECK (trang_thai IN (N'RUNNING', N'SUCCESS', N'PARTIAL', N'FAILED', N'INTERRUPTED')),
-    CONSTRAINT ck_dong_bo_goi_tong_so_muc CHECK (tong_so_muc >= 1 AND tong_so_muc <= 26),
+    CONSTRAINT ck_dong_bo_goi_tong_so_muc CHECK (tong_so_muc >= 1 AND tong_so_muc <= 25),
     CONSTRAINT ck_dong_bo_goi_so_dem CHECK (
         so_muc_thanh_cong >= 0
         AND so_muc_that_bai >= 0
@@ -76,7 +76,7 @@ CREATE TABLE dbo.dong_bo_goi_muc (
     CONSTRAINT fk_dong_bo_goi_muc_goi FOREIGN KEY (goi_id) REFERENCES dbo.dong_bo_goi (id) ON DELETE NO ACTION ON UPDATE NO ACTION,
     CONSTRAINT fk_dong_bo_goi_muc_luot FOREIGN KEY (dong_bo_luot_id) REFERENCES dbo.dong_bo_luot (id) ON DELETE NO ACTION ON UPDATE NO ACTION,
     CONSTRAINT fk_dong_bo_goi_muc_dot FOREIGN KEY (dot_dong_bo_id) REFERENCES dbo.dot_dong_bo (id) ON DELETE NO ACTION ON UPDATE NO ACTION,
-    CONSTRAINT ck_dong_bo_goi_muc_thu_tu CHECK (thu_tu >= 1 AND thu_tu <= 26),
+    CONSTRAINT ck_dong_bo_goi_muc_thu_tu CHECK (thu_tu >= 1 AND thu_tu <= 25),
     CONSTRAINT ck_dong_bo_goi_muc_trang_thai CHECK (trang_thai IN (N'PENDING', N'RUNNING', N'SUCCESS', N'FAILED', N'SKIPPED', N'INTERRUPTED')),
     CONSTRAINT ck_dong_bo_goi_muc_so_ban_ghi CHECK (so_ban_ghi >= 0),
     CONSTRAINT ck_dong_bo_goi_muc_run_ref CHECK (NOT (dong_bo_luot_id IS NOT NULL AND dot_dong_bo_id IS NOT NULL))

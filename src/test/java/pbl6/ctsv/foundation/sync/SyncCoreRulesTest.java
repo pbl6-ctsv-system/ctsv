@@ -23,24 +23,24 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Unit tests for SYNC-05 neutral 26-resource DAG registry, error sanitization/classification, and sync config. */
+/** Unit tests for SYNC-05 neutral 25-resource DAG registry, error sanitization/classification, and sync config. */
 class SyncCoreRulesTest {
 
     @Test
-    void registryCoversAll26ResourcesAcross4DomainsInExactDagOrderAndMatchesFoundationCatalog() {
+    void registryCoversAll25ResourcesAcross4DomainsInExactDagOrderAndMatchesFoundationCatalog() {
         List<SyncResourceRegistry.Entry> all = SyncResourceRegistry.all();
-        assertThat(all).hasSize(26);
+        assertThat(all).hasSize(25);
         assertThat(all.stream().map(SyncResourceRegistry.Entry::dagOrder).toList())
                 .containsExactly(
                         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-                        14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26);
+                        14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25);
 
         assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.CATALOG_ORG).count())
                 .isEqualTo(9);
         assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.PROFILES_CLASSES).count())
-                .isEqualTo(6);
-        assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.ACADEMIC_RESULTS).count())
                 .isEqualTo(7);
+        assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.ACADEMIC_RESULTS).count())
+                .isEqualTo(5);
         assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.FACILITIES).count())
                 .isEqualTo(4);
 
@@ -77,7 +77,7 @@ class SyncCoreRulesTest {
     @Test
     void scopeResolutionTransitiveAncestorsAndTransitiveDescendantsFollowDagRules() {
         List<String> allResolved = SyncResourceRegistry.resolveScope(SyncResourceRegistry.Scope.ALL, List.of());
-        assertThat(allResolved).hasSize(26);
+        assertThat(allResolved).hasSize(25);
         assertThat(allResolved.getFirst()).isEqualTo("units");
         assertThat(allResolved.getLast()).isEqualTo("room-lock-details");
 
@@ -111,8 +111,8 @@ class SyncCoreRulesTest {
         Set<String> descendants = SyncResourceRegistry.transitiveDescendantsInGroup("national-majors", allResolved);
         assertThat(descendants)
                 .contains("internal-majors", "programs", "classes", "students", "class-advisors",
-                        "academic-results", "conduct-class-assignments", "student-progress",
-                        "course-results", "recognized-course-results", "class-merges")
+                        "academic-results", "conduct-class-assignments", "class-officers",
+                        "course-results", "class-merges")
                 .doesNotContain("units", "courses", "rooms", "staff", "plans");
 
         String json = SyncResourceRegistry.toCanonicalJson(ordered);

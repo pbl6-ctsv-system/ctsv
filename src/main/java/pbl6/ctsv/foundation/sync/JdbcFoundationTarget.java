@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import pbl6.ctsv.foundation.units.service.UnitSyncService;
 
 /**
@@ -78,6 +79,44 @@ public final class JdbcFoundationTarget implements SyncTarget {
             try (ResultSet r = s.executeQuery()) {
                 return r.next();
             }
+        }
+    }
+
+    @Override
+    public boolean needsCompleteExport() {
+        return "class-officers".equals(resource());
+    }
+
+    @Override
+    public void releaseChangedKeys(Connection connection, long source, UUID run) throws SQLException {
+        if (!needsCompleteExport()) {
+            return;
+        }
+        // CT orders by source ID, not by dependency between old and new unique keys.
+        // Release only changed/deleted assignments. Unchanged rows must retain their sync timestamp.
+        try (var statement = connection.prepareStatement("""
+                UPDATE p SET dang_hien_dien_nguon = 0,
+                    thoi_diem_dong_bo = SYSUTCDATETIME(), thoi_diem_cap_nhat = SYSUTCDATETIME()
+                FROM dbo.dong_bo_trang_tam t
+                CROSS APPLY OPENJSON(t.payload, '$.items') WITH (
+                    source_id nvarchar(128) '$.source_id',
+                    operation varchar(12) '$.operation',
+                    class_id nvarchar(512) '$.data.class_source_id',
+                    plan_id nvarchar(512) '$.data.plan_source_id',
+                    student_id nvarchar(512) '$.data.student_source_id',
+                    code nvarchar(64) '$.data.position_code'
+                ) x
+                JOIN dbo.phan_cong_lop p ON p.ma_dinh_danh_ben_ngoai = x.source_id
+                WHERE t.luot_id = ? AND p.he_thong_nguon_id = ? AND p.dang_hien_dien_nguon = 1
+                  AND (x.operation = 'delete'
+                    OR p.lop_id_goc_nguon IS DISTINCT FROM x.class_id
+                    OR p.hoc_ky_id_goc_nguon IS DISTINCT FROM x.plan_id
+                    OR p.sinh_vien_id_goc_nguon IS DISTINCT FROM x.student_id
+                    OR p.ma_chuc_vu_nguon IS DISTINCT FROM x.code)
+                """)) {
+            statement.setObject(1, run);
+            statement.setLong(2, source);
+            statement.executeUpdate();
         }
     }
 

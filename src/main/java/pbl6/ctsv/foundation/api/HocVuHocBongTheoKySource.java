@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /** Historical period source. Authorized caller owns the local transaction; no network or HB writes.
- * Missing/ambiguous facts are preserved for validation, never resolved using current enrolment. */
+ * A present academic record for a selected programme establishes period membership.
+ * Students without one cannot be identified from current enrolment. For selected students,
+ * all current period facts are retained for validation, including ambiguous or missing values. */
 public interface HocVuHocBongTheoKySource {
     record ThanhVien(long id,long sinhVienId,long chuongTrinhId,HocVuHocBongSource.NguonBanGhi nguon){}
     record SinhVien(long id,String mssv,String hoTen,boolean hienDien,HocVuHocBongSource.NguonBanGhi nguon){}

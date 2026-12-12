@@ -5,12 +5,12 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Internal, pinned SQL/JSON/local mapping whitelist for the 25 CT-26 resources.
- * {@code units} uses the dedicated P01 sync engine for a total of 26 resources.
+ * Internal, pinned SQL/JSON/local mapping whitelist for the 24 CT-26 resources.
+ * {@code units} uses the dedicated P01 sync engine for a total of 25 resources.
  */
 public final class FoundationResourceCatalog {
 
-    private static final int EXPECTED_CT26_RESOURCE_COUNT = 25;
+    private static final int EXPECTED_CT26_RESOURCE_COUNT = 24;
 
     public record Field(
             String sql,
