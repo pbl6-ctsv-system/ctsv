@@ -1,5 +1,13 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T06.3 — UI xuất trước Hội đồng, 11/12/2026
+
+Mở đợt → Chạy xét và lịch sử → Chọn danh sách xuất trước Hội đồng. Chọn người/trang/toàn bộ, tìm tên/nhóm; hover/focus “Chọn đến đây” xem tiền/quỹ, click/Enter mới áp dụng. Giữ lựa chọn qua trang; quỹ âm không tự cắt/chặn. Modal lưu selection rồi bản xuất; lịch sử tải đúng bản cũ, không lưu Excel Cloudinary. Không migration mới, source V82.
+
+`BanXuatUi.Smoke.ps1` dùng daily launcher, guard/PLAN fixture và **SYN9810/round4/run8** đã có. Lần đầu thêm selection/export cho sample; có receipt `hocbong-t063-ui.json` thì chỉ đọc lại, không ghi mới. Không seed/CSV/nguồn/worker hoặc credentials/workbook/storage state lưu repo. DEV đã kiểm2eligible, tiền24.600.000VND, còn7.080.000VND, exact history/Excel11cột+Quỹ nhóm và SV403. `frontend/e2e/hocbong-exports.mjs` là desktop HTTP STUB, không SQL/REAL.
+
+Main hiện chỉ đăng ký DRL ở unified shell; HB mở qua URL legacy `/hoc-bong/kkht/dot-xet`. T06.3 chưa cutover menu/AUTHZ hoặc tự thay Shared. Xem T06_3_HANDOVER local:32Node/11taskSTUB/6hồiquy/4DEV chặng, lệnh và giới hạn G8/chuẩn thiếu.
+
 ## T09.1a — bản xuất tham chiếu và Excel v1, 11/12/2026
 
 Backend có5operation confirm/list/exact/actor-request lookup/download tại `/api/ctsv/hoc-bong/kkht/dot-xet/{round}/lan-xet/{run}/ban-xuat`. Metadata Accept `application/vnd.ctsv.hocbong.groups-1+json`; tải XLSX dùng `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`. V82 chỉ thêm `hb_ban_xuat`8cột refs/metadata, không copy student rows/counts/totals/money hoặc lưu workbook. UI sẽ nối T06.3; không đổi rerun/Council/PDF.

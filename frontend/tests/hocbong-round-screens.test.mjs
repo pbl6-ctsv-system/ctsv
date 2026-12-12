@@ -23,3 +23,7 @@ test('HBREMOVE-N01 removed data screen is absent and old links return to the sam
 test('HBREMOVE-N02 removed screen links retain ID/duplicate validation',()=>{
  for(const q of ['?hocKyId=07&dotXetId=21&manHinh=du-lieu-sinh-vien','?dotXetId=21&manHinh=du-lieu-sinh-vien&manHinh=quy-nhom','?manHinh=du-lieu-sinh-vien'])assert.notEqual(nav.groupedLocation(q).error,'',q);
 });
+test('HB063-N01 export screen retains the exact run in both directions',()=>{
+ const base='?hocKyId=7&dotXetId=21&manHinh=chay-xet&lanXetId=9';
+ const next=nav.roundScreenSearch(base,'xuat-truoc-hoi-dong','9');assert.equal(nav.groupedLocation(next).screen,'xuat-truoc-hoi-dong');assert.equal(new URLSearchParams(next).get('lanXetId'),'9');assert.equal(new URLSearchParams(nav.roundScreenSearch(next,'chay-xet','9')).get('lanXetId'),'9');assert.equal(new URLSearchParams(nav.roundScreenSearch(next,'overview')).get('lanXetId'),null);
+});
