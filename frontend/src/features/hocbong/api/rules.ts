@@ -24,7 +24,7 @@ function rule(value:unknown):value is RuleDetail{
   if(!flag&&(c.type==='CONDUCT_SCORE_MIN'?!integer(c.minimum,0,100):!decimal(c.minimum,2,1000n)))return false;
  }
  const calc=record(v.calculation),rounding=record(calc?.rounding);
- return !!calc&&calc.tuitionBasis==='ACTUAL_PAID_TUITION'&&JSON.stringify(calc.levelOrder)===JSON.stringify(['A','B','C'])
+ return !!calc&&['ACTUAL_PAID_TUITION','TUITION_DUE'].includes(String(calc.tuitionBasis))&&JSON.stringify(calc.levelOrder)===JSON.stringify(['A','B','C'])
   &&JSON.stringify(calc.rankingOrder)===JSON.stringify(['ACADEMIC_AVERAGE_DESC','CONDUCT_SCORE_DESC'])&&calc.fallback==='HIGHEST_ELIGIBLE'
   &&!!rounding&&rounding.stage==='FINAL_AMOUNT'&&rounding.scale===0&&rounding.mode==='HALF_UP';
 }

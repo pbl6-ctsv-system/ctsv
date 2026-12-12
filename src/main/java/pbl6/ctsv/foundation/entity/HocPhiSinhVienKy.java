@@ -19,6 +19,7 @@ public class HocPhiSinhVienKy {
     @Column(name="sinh_vien_id",nullable=false) private Long sinhVienId;
     @Column(name="hoc_ky_id",nullable=false) private Long hocKyId;
     @Column(name="hoc_phi_da_nop",nullable=false,precision=28,scale=10) private BigDecimal hocPhiDaNop;
+    @Column(name="hoc_phi",precision=28,scale=10) private BigDecimal hocPhi;
     @Nationalized
     @Column(name="hoc_ky_ma_goc_nguon",nullable=false,length=4) private String hocKyMaGocNguon;
     @Nationalized
@@ -47,6 +48,8 @@ public class HocPhiSinhVienKy {
     public Long getHocKyId(){return hocKyId;}
     public void setHocKyId(Long value){hocKyId=value;}
     public BigDecimal getHocPhiDaNop(){return hocPhiDaNop;}
+    public BigDecimal getHocPhi(){return hocPhi;}
+    public void setHocPhi(BigDecimal value){hocPhi=value;}
     public void setHocPhiDaNop(BigDecimal value){hocPhiDaNop=value;}
     public String getHocKyMaGocNguon(){return hocKyMaGocNguon;}
     public void setHocKyMaGocNguon(String value){hocKyMaGocNguon=value;}

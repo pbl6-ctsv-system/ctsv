@@ -75,7 +75,7 @@ class ChuanBiDotXetSqlIT {
         factory=new LocalContainerEntityManagerFactoryBean();factory.setDataSource(ds);
         factory.setPackagesToScan("pbl6.ctsv.foundation","pbl6.ctsv.hocbong");
         factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
-        factory.getJpaPropertyMap().put("hibernate.hbm2ddl.auto","validate");factory.afterPropertiesSet();
+        factory.getJpaPropertyMap().put("hibernate.hbm2ddl.auto","validate");factory.getJpaPropertyMap().put("hibernate.hbm2ddl.jdbc_metadata_extraction_strategy","individually");factory.afterPropertiesSet();
         var manager=new JpaTransactionManager(factory.getObject());manager.setDataSource(ds);manager.afterPropertiesSet();
         tx=new TransactionTemplate(manager);em=SharedEntityManagerCreator.createSharedEntityManager(factory.getObject());
         context=new AnnotationConfigApplicationContext();

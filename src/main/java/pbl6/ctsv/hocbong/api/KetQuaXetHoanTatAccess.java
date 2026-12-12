@@ -10,7 +10,7 @@ import java.util.Set;
  * documented SQL fencing), not an eventually consistent/read-committed cache.
  */
 public interface KetQuaXetHoanTatAccess {
-    public record NhomKey(long cohortId,long internalMajorId) {}
+    public record NhomKey(long cohortId,long groupId) {}
     default Set<NhomKey> cacNhomKhoaNganhDaXetNgoaiDot(long period,Long currentRound){
         throw new pbl6.ctsv.hocbong.exception.HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
     }

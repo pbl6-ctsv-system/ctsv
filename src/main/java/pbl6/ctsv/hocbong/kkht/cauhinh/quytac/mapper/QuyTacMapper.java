@@ -13,7 +13,7 @@ public final class QuyTacMapper {
     public QuyTacDtos.ReadModel detail(PhienQuyTac row,boolean coPhienCon) {
         if(row.getFormatVersion()==2){
             var c=codec.command2(row);String reason=row.getUsedAt()!=null||!"draft".equals(row.getStatus())?"USED":coPhienCon?"HAS_DESCENDANTS":null;
-            return new QuyTacDtos.DetailV2(row.getId().toString(),row.getNumber(),2,c.decisionNumber(),c.legalBasis(),c.effectiveFrom().toString(),c.effectiveTo()==null?null:c.effectiveTo().toString(),c.parentVersionId()==null?null:c.parentVersionId().toString(),c.conditions(),c.levels(),row.getStatus(),row.getUsedAt()==null?null:row.getUsedAt().toInstant().toString(),reason==null,reason,QuyTacDtos.calculation());
+            return new QuyTacDtos.DetailV2(row.getId().toString(),row.getNumber(),2,c.decisionNumber(),c.legalBasis(),c.effectiveFrom().toString(),c.effectiveTo()==null?null:c.effectiveTo().toString(),c.parentVersionId()==null?null:c.parentVersionId().toString(),c.conditions(),c.levels(),row.getStatus(),row.getUsedAt()==null?null:row.getUsedAt().toInstant().toString(),reason==null,reason,codec.calculation(row));
         }
         if(row.getFormatVersion()!=1)throw new IllegalStateException("Unknown stored rule format");
         try {

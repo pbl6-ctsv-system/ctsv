@@ -1,6 +1,9 @@
 import type {FeaturePageProps} from '../../shared/types/module';
 import {KkhtRoundsPage} from './pages/KkhtRoundsPage';
 import {QuyTacPage} from './quytac/QuyTacPage';
+import {NhomCtdtPage} from './pages/NhomCtdtPage';
+import styles from './HocBongWorkspace.module.css';
 export function HocBongWorkspace(props:FeaturePageProps){
- return props.view==='rules'?<QuyTacPage {...props}/>:<KkhtRoundsPage {...props}/>;
+ const content=props.view==='groups'?<NhomCtdtPage {...props}/>:props.view==='rules'?<QuyTacPage {...props}/>:<KkhtRoundsPage {...props}/>;
+ return <div data-hb-viewport className={styles.viewport}><div className={styles.canvas}>{content}</div></div>;
 }

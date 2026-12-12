@@ -84,11 +84,14 @@ class DotXetMultipartHttpTest extends DotXetMultipartCases {
         @Bean PhamViService phamViService(){return mock(PhamViService.class);}
         @Bean DauVaoDotXetService scopeService() { return mock(DauVaoDotXetService.class); }
         @Bean JdbcTemplate jdbc() { return mock(JdbcTemplate.class); }
+        @Bean pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService configuredWriter(){return mock(pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService.class);}
+        @Bean pbl6.ctsv.hocbong.kkht.phamvi.service.PhamViNhomService configuredScope(){return mock(pbl6.ctsv.hocbong.kkht.phamvi.service.PhamViNhomService.class);}
+        @Bean pbl6.ctsv.hocbong.kkht.dotxet.controller.DotXetNhomHttp configuredHttp(AuthAccess auth,HocBongAccess access,pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService writer,pbl6.ctsv.hocbong.kkht.phamvi.service.PhamViNhomService scope,ObjectMapper json){return new pbl6.ctsv.hocbong.kkht.dotxet.controller.DotXetNhomHttp(auth,access,writer,scope,json);}
         @Bean AtomicInteger multipartParsingAttempts() { return new AtomicInteger(); }
 
         @Bean HocBongAccess roundAccess(PlatformTransactionManager manager, FoundationAccess identities,
                 FoundationRoleAccess roles) {
-            return new HocBongAccess(manager, identities, roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.port());
+            return new HocBongAccess(manager, identities, roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles));
         }
 
         @Bean FilterRegistrationBean<CorsFilter> hocBongCors(Environment environment) {
@@ -173,14 +176,16 @@ abstract class DotXetMultipartCases {
     }
 
     @ParameterizedTest
-    @CsvSource({"POST, , 401, UNAUTHENTICATED", "POST, student, 403, FORBIDDEN",
+    @CsvSource({"POST, , 401, UNAUTHENTICATED", "POST, student, 403, PERMISSION_DENIED",
             "POST, specialist, 415, UNSUPPORTED_MEDIA_TYPE", "PUT, , 401, UNAUTHENTICATED",
-            "PUT, student, 403, FORBIDDEN", "PUT, specialist, 415, UNSUPPORTED_MEDIA_TYPE"})
+            "PUT, student, 403, PERMISSION_DENIED", "PUT, specialist, 415, UNSUPPORTED_MEDIA_TYPE"})
     void deniesMalformedMultipartWithoutAskingTomcatToParseParts(String method, String bearer, int status, String code)
             throws Exception {
         String path = method.equals("POST") ? ROUNDS : ROUNDS + "/1001";
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .timeout(Duration.ofSeconds(5))
+                .header(HttpHeaders.ACCEPT,pbl6.ctsv.hocbong.kkht.dotxet.dto.DotXetNhomDtos.MEDIA_TYPE)
+                .header(HttpHeaders.IF_MATCH,"\"multipart-test\"")
                 .header(HttpHeaders.CONTENT_TYPE, "multipart/form-data")
                 .method(method, HttpRequest.BodyPublishers.ofString("--invalid--\r\n"));
         if (bearer != null) {

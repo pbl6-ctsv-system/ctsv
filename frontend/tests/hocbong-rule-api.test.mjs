@@ -4,6 +4,11 @@ import {readFileSync} from 'node:fs';
 import {listRules,loadRules,readRule} from '../src/features/hocbong/api/rules.ts';
 const rule=JSON.parse(readFileSync(new URL('./fixtures/hocbong-rule-v2.json',import.meta.url),'utf8'));
 const fixture=(body)=>{const calls=[];return{calls,client:{request:async(path,options)=>{calls.push({path,options});return Response.json(body);}}};};
+test('HPTS policy2 accepts due without relabelling the historical paid policy',async()=>{
+ const due={...rule,calculation:{...rule.calculation,tuitionBasis:'TUITION_DUE'}};
+ assert.deepEqual(await readRule(fixture(due).client,due.id),due);
+ assert.deepEqual(await readRule(fixture(rule).client,rule.id),rule);
+});
 test('HB04-062: rule2 read keeps thresholds/decimal metadata and policy with removed conditions',async()=>{
  const body={...rule,conditions:[],editable:false,lockReason:'USED',status:'used',usedAt:'2026-11-30T00:00:00Z'};
  assert.deepEqual(await readRule(fixture(body).client,body.id),body);

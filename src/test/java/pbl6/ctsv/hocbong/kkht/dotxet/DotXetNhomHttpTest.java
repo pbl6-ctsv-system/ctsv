@@ -53,24 +53,24 @@ class DotXetNhomHttpTest {
         mvc=MockMvcBuilders.standaloneSetup(new DotXetController(auth,access,legacy,mock(HocKyService.class),json,mock(DauVaoDotXetService.class),mock(PhamViService.class),null,provider))
             .setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
     }
-    PhamViNhomDtos.PhamVi scope(){var group=new PhamViNhomDtos.Nhom("1","K24",2024,"100","F","SYN","10","Q","SYN","20","I","SYN",List.of(new PhamViNhomDtos.ChuongTrinh("30","P","SYN","CN","21","2410")));
-        return new PhamViNhomDtos.PhamVi(5,"50",1,"groups","A".repeat(43),null,List.of(group),null);}
+    PhamViNhomDtos.PhamVi scope(){var group=new PhamViNhomDtos.Nhom("1","K24",2024,"100","F","SYN","10","Q","SYN","20","SYN",1,1,false,false,List.of(new PhamViNhomDtos.ChuongTrinh("30","P","SYN","CN","21","2410")));
+        return new PhamViNhomDtos.PhamVi("50",1,"groups","A".repeat(43),"B".repeat(43),List.of(group));}
     DotXetNhomDtos.View view(){return new DotXetNhomDtos.View(new DotXetNhomDtos.DotXet("1001","GROUPED",new HocKyHeThongDtos.HocKy("21","2510","SYN","2025-2026",1,null,null,true,null),1,"SYN","draft","301","5",false,"KHONG_LOC",1,scope()),"\"group-tag\"");}
-    String body(){return "{\"semesterId\":\"21\",\"catalogRevision\":\""+"A".repeat(43)+"\",\"scope\":{\"mode\":\"groups\",\"groups\":[{\"cohortId\":\"1\",\"internalMajorId\":\"20\"}]},\"ruleVersionId\":\"5\",\"applyGraduationEligibility\":false,\"programTypeFilter\":\"KHONG_LOC\"}";}
+    String body(){return "{\"semesterId\":\"21\",\"catalogRevision\":\""+"A".repeat(43)+"\",\"scope\":{\"mode\":\"groups\",\"groups\":[{\"groupId\":\"20\",\"membershipRevision\":1}]},\"ruleVersionId\":\"5\",\"applyGraduationEligibility\":false,\"programTypeFilter\":\"KHONG_LOC\"}";}
     @Test void groupedReadAndScopeHaveTheirOwnMediaAndExplicitDomainIds()throws Exception{
         when(writer.doc(1001)).thenReturn(view());
         mvc.perform(get(base+"/1001").header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk()).andExpect(content().contentType(media))
             .andExpect(header().string("ETag","\"group-tag\"")).andExpect(header().string("Vary","Accept")).andExpect(header().string("Cache-Control","no-store"))
-            .andExpect(jsonPath("$.scope.groups[0].internalMajorId").value("20")).andExpect(jsonPath("$.scope.groups[0].nationalMajorId").value("10"))
-            .andExpect(jsonPath("$.scope.studentCount").value(org.hamcrest.Matchers.nullValue()));
-        mvc.perform(get(base+"/1001/pham-vi").header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk()).andExpect(jsonPath("$.formatVersion").value(5));
+            .andExpect(jsonPath("$.scope.groups[0].groupId").value("20")).andExpect(jsonPath("$.scope.groups[0].nationalMajorId").value("10"))
+            .andExpect(jsonPath("$.scope.studentCount").doesNotExist());
+        mvc.perform(get(base+"/1001/pham-vi").header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk()).andExpect(jsonPath("$.formatVersion").doesNotExist());
         verifyNoInteractions(legacy);
     }
     @Test void createUsesOnlyGroupKeysAndReturnsReceiptAndLocation()throws Exception{
         when(writer.tao(any(),eq(key),any())).thenReturn(new DotXetNhomDtos.Created(view(),false));
         mvc.perform(post(base).header("Authorization","Bearer cv").accept(media).contentType("application/json").header("Idempotency-Key",key).content(body()))
             .andExpect(status().isCreated()).andExpect(header().string("Location",base+"/1001")).andExpect(header().string("Idempotency-Replayed","false"));
-        verify(writer).tao(argThat(c->c.semesterId()==21&&c.scope().groups().getFirst().internalMajorId()==20),eq(key),any());verifyNoInteractions(legacy);
+        verify(writer).tao(argThat(c->c.semesterId()==21&&c.scope().groups().getFirst().groupId()==20&&c.scope().groups().getFirst().membershipRevision()==1),eq(key),any());verifyNoInteractions(legacy);
     }
     @Test void replayReturns200WithoutLosingTheCurrentEtag()throws Exception{
         when(writer.tao(any(),eq(key),any())).thenReturn(new DotXetNhomDtos.Created(view(),true));
@@ -83,17 +83,17 @@ class DotXetNhomHttpTest {
         verifyNoInteractions(writer,scopes,legacy);
     }
     @Test void duplicateIdsOldQueryNamesMalformedAcceptAndOversizedQAreRejected()throws Exception{
-        for(String query:List.of("sourceSemesterId=7","semesterId=21&semesterId=22","semesterId=21&nationalMajorId=10","semesterId=21&q="+"x".repeat(129)))
+        for(String query:List.of("sourceSemesterId=7","semesterId=21&semesterId=22","semesterId=21&internalMajorId=10","semesterId=21&q="+"x".repeat(129)))
             mvc.perform(get("/api/ctsv/hoc-bong/kkht/pham-vi-nguon?"+query).header("Authorization","Bearer cv").accept(media)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
         mvc.perform(get(base+"/1001").header("Authorization","Bearer cv").accept(media+";q=1")).andExpect(status().isBadRequest());verifyNoInteractions(writer,scopes);
     }
     @Test void catalogueForEditChecksRoundPeriodBeforeReadingOwnerAwareGroups()throws Exception{
-        when(scopes.catalog(eq(21L),eq(1L),eq(100L),eq(20L),isNull(),any(),eq(1001L))).thenReturn(new PhamViNhomDtos.Catalog(5,"A".repeat(43),List.of(),0,20,0));
-        mvc.perform(get("/api/ctsv/hoc-bong/kkht/pham-vi-nguon?semesterId=21&roundId=1001&cohortId=1&facultyId=100&internalMajorId=20").header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk());
+        when(scopes.catalog(eq(21L),eq(1L),eq(100L),eq(20L),isNull(),any(),eq(1001L))).thenReturn(new PhamViNhomDtos.Catalog("A".repeat(43),List.of(),0,20,0));
+        mvc.perform(get("/api/ctsv/hoc-bong/kkht/pham-vi-nguon?semesterId=21&roundId=1001&cohortId=1&facultyId=100&nationalMajorId=20").header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk());
         var order=inOrder(writer,scopes);order.verify(writer).yeuCauCungKy(1001,21);order.verify(scopes).catalog(eq(21L),eq(1L),eq(100L),eq(20L),isNull(),any(),eq(1001L));
     }
     @Test void programmeSubsetCannotReachWriter()throws Exception{
-        var invalid=body().replace("\"internalMajorId\":\"20\"","\"internalMajorId\":\"20\",\"programmeIds\":[\"30\"]");
+        var invalid=body().replace("\"groupId\":\"20\"","\"groupId\":\"20\",\"programmeIds\":[\"30\"]");
         mvc.perform(post(base).header("Authorization","Bearer cv").accept(media).contentType("application/json").header("Idempotency-Key",key).content(invalid)).andExpect(status().isBadRequest());verifyNoInteractions(writer);
     }
     @Test void missingAndStaleEtagAreNotRetried()throws Exception{

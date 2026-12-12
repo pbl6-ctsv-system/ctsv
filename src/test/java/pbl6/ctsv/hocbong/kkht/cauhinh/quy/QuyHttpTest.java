@@ -89,7 +89,7 @@ class QuyHttpTest {
     }
     @Test void groupMetadataRetainsNullableProgrammeTypeAndLabels()throws Exception{
         var programme=new pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViNhomDtos.ChuongTrinh("10",null,"SYN",null,"21","8810");
-        var group=new pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViNhomDtos.Nhom("8",null,2088,"3",null,null,"4",null,null,"9",null,null,List.of(programme));
+        var group=new pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViNhomDtos.Nhom("8",null,2088,"3",null,null,"4",null,null,"9","SYN Group",1,1,false,false,List.of(programme));
         when(service.danhSach(7)).thenReturn(new DanhSach("\"round\"","21",List.of(new ChiTietNhom(group,new Quy("1","21","8","9","0",null),"\"fund\""))));
         mvc.perform(get(base).header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk())
             .andExpect(jsonPath("$.groups[0].group.programmes[0].programType").value(org.hamcrest.Matchers.nullValue()))

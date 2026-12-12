@@ -18,10 +18,11 @@ class CanCuQuyValidatorTest {
     @Test void fullGroupTuitionIncludesNullAverageAndBelowThresholdWithoutConductCoursesOrGraduation(){
         var result=validator.kiemTra(data(fees()),Set.of(10L,11L));assertThat(result.rows()).hasSize(2);assertThat(result.total()).isEqualByComparingTo("30000000.1234567890");
     }
-    @Test void legacyProgressSlotDoesNotChangeAcademicMembershipOrTuition(){
+    @Test void orphanMembershipProjectionCannotInventAStudentWithoutAcademicData(){
         var d=data(fees());
         var withProgress=new DuLieu(d.hocKyId(),d.phienDuLieu(),List.of(new ThanhVien(99,999,10,null)),d.sinhVien(),d.chuongTrinh(),d.hocVu(),d.hocPhi(),d.diemHocPhan());
-        assertThat(validator.kiemTra(withProgress,Set.of(10L,11L))).isEqualTo(validator.kiemTra(d,Set.of(10L,11L)));
+        // Main's period-source contract now projects academic membership, not legacy progress rows.
+        assertThatThrownBy(()->validator.kiemTra(withProgress,Set.of(10L,11L))).hasMessage("FUND_SOURCE_INVALID");
     }
     @Test void missingDuplicateOrNegativeTuitionIsNeverZeroSummedOrChosenLatest(){
         for(var f:List.of(List.of(fees().getFirst()),List.of(fees().getFirst(),fees().getFirst(),fees().getLast()),List.of(new HocPhi(40,7,new BigDecimal("-1"),null),fees().getLast())))

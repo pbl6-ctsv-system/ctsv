@@ -426,3 +426,27 @@ Tám FK đơn, `NO ACTION`, không cascade hoặc association sang `dbo.*`. `row
 `MauBienBan` thêm `cau_hinh_hanh_chinh nvarchar(max) NULL`, CHECK JSON; trigger cho cập nhật hành chính ở `DA_DUYET_KY` và khóa mẫu ở `DA_DUYET_KY`/`DA_PHAT_HANH`. `DotSinhHoat` bỏ `maNguoiHuy`, `ngayHuy`, `lyDoHuy`; trạng thái `DA_PHAT_HANH` khóa toàn dòng. Repository xóa thông báo `NHAP` trước xóa đợt, chặn thông báo ngoài nháp và chặn tạo nháp cùng kỳ đang chờ Phó phòng.
 
 `ShcnPhase2EntityTest` kiểm metadata ngoại tuyến toàn CTSV và defensive copy; `ShcnPhase2TablesIT` kiểm SQL/trigger/repository, boot Hibernate `validate` toàn CTSV. Chế độ DB test riêng hỗ trợ fresh V1→V80 và upgrade V79→V80; chế độ DEV được owner cho phép chỉ kiểm DB đã migrate, fixture SHCN riêng luôn rollback, không migrate/reset/clean từ test. Bằng chứng và giới hạn: [bàn giao P2-01](../shcn/p2-01-20261210.md).
+
+## HPTS — tuition split (V88)
+
+`foundation.entity.HocPhiSinhVienKy` / `FoundationHocPhiSinhVienKy` maps nullable `hoc_phi decimal(28,10)` (tuition due), separately from non-null `hoc_phi_da_nop` (actual paid). `HocVuHocBongTheoKySource.docTrangHocPhiTach` returns both amounts in <=200-student keyset batches with its own revision namespace. Existing source read/hash shapes remain unchanged.
+
+`hocbong.kkht.xet.entity.KetQuaXet` maps both immutable values: existing getHocPhi()/hoc_phi_da_nop remains paid; getHocPhiPhaiNop()/hoc_phi is due. Format3/engine KKHT-GROUPS-FULL-2 calculates the scholarship from due, while group financial reconciliation sums paid across every status. Historical format1/2 rows are not backfilled; engine1 continues its paid formula. V88 extends existing checks/publication/selection/export triggers in place, preserves append-only/fence/lease/generation/exact-hash safeguards and creates no tables or FKs. Upgrade/fresh verification status belongs in the task handover, not this mapping inventory.
+
+## NCTDT-00..05 — configured programme groups (V89–V92)
+
+| Entity / owner | Table / scalar FK |
+|---|---|
+| `hocbong.kkht.cauhinh.nhomctdt.entity.NhomCtdt` / HB | `hb_nhom_ctdt`: `khoa_hoc_id` → Foundation `khoa_hoc`; `nganh_quoc_gia_id` → Foundation `nganh_quoc_gia`; actor, UUID/hash receipt, member revision, soft delete, nullable future Council freeze, read-only SQL `rowversion` |
+| `hocbong.kkht.cauhinh.nhomctdt.entity.ThanhVienNhomCtdt` / HB | `hb_nhom_ctdt_thanh_vien`: programme PK/FK → Foundation `chuong_trinh_dao_tao`; `nhom_ctdt_id` → group. Programme PK enforces one current group globally. No group FK added to Foundation CTĐT. |
+| `hocbong.kkht.phamvi.entity.NhomPhamVi` / HB | Existing `kkht_nhom_pham_vi` adds actual group FK, selected member revision and saved group name. Writer stores exact immutable `ctdt_json` metadata; current scope reader joins configured membership and reports revision mismatch. |
+| `hocbong.kkht.cauhinh.quy.entity.NhomQuy` / HB | Existing `kkht_nhom_quy` adds nullable configured-group FK. Unique group+Foundation semester; unmapped legacy opening roots remain unchanged and are not transferred to a new group. |
+| `hocbong.kkht.xet.entity.KetQuaXet` / HB | Existing `kkht_ket_qua_xet` adds `nhom_ctdt_id`; new result/ranking/fund/output identity is the configured group, never an internal-major ID. |
+
+All new FK writes are scalar, no cascade delete or cross-module Entity graph. `NhomCtdtDanhMucSource` is a metadata-only Foundation public port (cohorts, national majors/faculties, direct CTĐT relation/start). Its repository owns SQL, not the HB service; it never scans students, grades or fees to build selectors.
+
+Caller `HocBongAccess` owns one local transaction for group+members+opening balance+audit, and one for round+scope+snapshot+configuration+inputRevision+audit. Order remains policy → rounds fence → `hocbong:configured-groups:1` → group/fund/run. Config-only CRUD takes config/group first and does not acquire round locks or update all affected rounds. CAS uses SQL rowversion; native member replacement flushes/clears; new group refreshes after trigger/rowversion generation. Fund lock resources use `hocbong:configured-fund:<semester>:<cohort>:<group>`.
+
+V89 creates the two configuration tables; V90 requires owner-cleaned operational KKHT data and updates scope/pipeline guards without deleting rows; V91 adds published student+semester overlap, root-cohort and selection/export member guards; V92 corrects exact CN/KS source comparison (SQL trailing-space equality must not normalize unknown values). Historical funds/results/selections/exports use stored immutable basis/refs. Current member JOINs do not rewrite old snapshots.
+
+Physical retirement of `nganh_noi_bo`, legacy FK/format columns and `kkht_hoc_phi_sinh_vien_ky` is deferred to **NCTDT-07**, after consumer retirement. Council confirmation and activating the freeze in the real workflow are **NCTDT-06 / T08.5**; neither a completed run nor an Excel export freezes membership. Runtime verification belongs in the local NCTDT handover; this inventory is not evidence of fresh migration or Council completion.

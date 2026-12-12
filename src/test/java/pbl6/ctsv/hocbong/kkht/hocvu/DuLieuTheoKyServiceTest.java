@@ -19,8 +19,8 @@ public class DuLieuTheoKyServiceTest {
     final NguCanhNhomDotXetAccess contexts=mock(NguCanhNhomDotXetAccess.class);final HocVuHocBongTheoKySource source=mock(HocVuHocBongTheoKySource.class);
     final QuyTacApDungAccess policy=mock(QuyTacApDungAccess.class);final PhamViNhomService catalogue=mock(PhamViNhomService.class);
     final DuLieuTheoKyService service=new DuLieuTheoKyService(contexts,source,policy,catalogue);
-    final Nhom group=new Nhom("1","K24",2024,"2","F","SYN","3","Q","SYN","4","I","SYN",List.of(new ChuongTrinh("10","A","SYN","CN","21","2410"),new ChuongTrinh("11","B","SYN","KS","21","2410")));
-    public static ChuanBiNhomDtos.NguCanh context(Nhom g){var scope=new PhamVi(5,"31",1,"groups","A".repeat(43),null,List.of(g),null);
+    final Nhom group=new Nhom("1","K24",2024,"2","F","SYN","3","Q","SYN","4","SYN",1,1,false,false,List.of(new ChuongTrinh("10","A","SYN","CN","21","2410"),new ChuongTrinh("11","B","SYN","KS","21","2410")));
+    public static ChuanBiNhomDtos.NguCanh context(Nhom g){var scope=new PhamVi("31",1,"groups","A".repeat(43),"B".repeat(43),List.of(g));
         var round=new DotXetNhomDtos.DotXet("7","GROUPED",new HocKyHeThongDtos.HocKy("21","2510","SYN","2025-2026",1,null,null,true,null),1,"SYN","draft","301","12",true,"KHONG_LOC",1,scope);
         return new ChuanBiNhomDtos.NguCanh(round,"\"tag\"",scope);}
     @BeforeEach void setup(){TransactionSynchronizationManager.setActualTransactionActive(true);when(contexts.yeuCauHienHanh(7,"\"tag\"")).thenReturn(context(group));
@@ -37,7 +37,7 @@ public class DuLieuTheoKyServiceTest {
     @Test void nullAverageSkipsConditionalFactsAndIncludesFullTuitionWithoutProgressOrInputWrites(){
         when(source.doc(21,List.of(10L,11L))).thenReturn(data(true,null));var value=service.doc(7,"\"tag\"",new int[]{0,20},null);
         assertThat(value.canUseData()).isTrue();assertThat(value.studentCount()).isEqualTo(1);assertThat(value.notAssessedCount()).isEqualTo(1);
-        assertThat(value.tuitionTotal()).isEqualTo("12000000.123456789");assertThat(value.students()).singleElement().satisfies(s->{assertThat(s.academicAverage()).isNull();assertThat(s.notAssessedReason()).isEqualTo(DuLieuTheoKyService.KHONG_XET);assertThat(s.internalMajorId()).isEqualTo("4");});
+        assertThat(value.tuitionTotal()).isEqualTo("12000000.123456789");assertThat(value.students()).singleElement().satisfies(s->{assertThat(s.academicAverage()).isNull();assertThat(s.notAssessedReason()).isEqualTo(DuLieuTheoKyService.KHONG_XET);assertThat(s.groupId()).isEqualTo("4");});
     }
     @Test void missingTuitionIsADiagnosticAndNeverAPartialZeroTotal(){when(source.doc(21,List.of(10L,11L))).thenReturn(data(false,null));
         var value=service.doc(7,"\"tag\"",new int[]{0,20},null);assertThat(value.canUseData()).isFalse();assertThat(value.tuitionTotal()).isNull();assertThat(value.errors()).anySatisfy(e->{assertThat(e.field()).isEqualTo("tuition");assertThat(e.code()).isEqualTo("MISSING_TUITION");});}

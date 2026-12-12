@@ -14,8 +14,9 @@ public final class DuLieuLanXetReader {
  public record BangKe(String sourceRevision,int total,List<TrangDaDung> pages,List<Long> studentIds,List<CanCuQuyValidator.Dong> financial){
   public BangKe{pages=List.copyOf(pages);studentIds=List.copyOf(studentIds);financial=List.copyOf(financial);}
  }
- private final HocVuHocBongTheoKySource source;private final ObjectMapper json;
- public DuLieuLanXetReader(HocVuHocBongTheoKySource source,ObjectMapper json){this.source=source;this.json=json;}
+ private final HocVuHocBongTheoKySource source;private final ObjectMapper json;private final boolean split;
+ public DuLieuLanXetReader(HocVuHocBongTheoKySource source,ObjectMapper json){this(source,json,false);}
+ public DuLieuLanXetReader(HocVuHocBongTheoKySource source,ObjectMapper json,boolean split){this.source=source;this.json=json;this.split=split;}
  public BangKe lap(long term,List<Long> programmes,boolean graduation,boolean courses,String filter){
   var pages=new ArrayList<TrangDaDung>();var ids=new ArrayList<Long>();var fees=new ArrayList<CanCuQuyValidator.Dong>();long after=0;
   while(true){var page=doc(term,programmes,after);var d=page.duLieu();
@@ -28,7 +29,7 @@ public final class DuLieuLanXetReader {
  }
  public HocVuHocBongTheoKySource.Trang doc(long term,List<Long> programmes,long after){
   final HocVuHocBongTheoKySource.Trang page;
-  try{page=source.docTrang(term,programmes,after,200);}catch(UnsupportedOperationException e){throw new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE");}
+  try{page=split?source.docTrangHocPhiTach(term,programmes,after,200):source.docTrang(term,programmes,after,200);}catch(UnsupportedOperationException e){throw new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE");}
   if(page==null||page.duLieu()==null||page.duLieu().hocKyId()!=term||!canonical(page.duLieu().phienDuLieu())||page.sinhVienIds().size()>200)throw invalid();
   long previous=after;for(Long id:page.sinhVienIds()){if(id==null||id<=previous)throw invalid();previous=id;}
   var next=page.nextAfterStudentId();if(next!=null&&(page.sinhVienIds().size()!=200||next!=previous))throw invalid();
@@ -42,7 +43,7 @@ public final class DuLieuLanXetReader {
   if(!new DuLieuTheoKyValidator().kiemTra(data,graduation,courses,filter).hopLe())throw new HocBongFailure(409,"PREPARED_DATA_NOT_READY");
  }
  public String revision(long term,List<Long> programmes,List<TrangDaDung> pages){try{
-  return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(List.of("hocbong:run-source:pages-1",term,programmes,pages))));
+  return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(List.of(split?"hocbong:run-source:pages-2":"hocbong:run-source:pages-1",term,programmes,pages))));
  }catch(Exception e){throw new IllegalStateException("Cannot fingerprint run pages",e);}}
  private static boolean canonical(String s){try{return s!=null&&s.length()==43&&Base64.getUrlEncoder().withoutPadding().encodeToString(Base64.getUrlDecoder().decode(s)).equals(s);}catch(IllegalArgumentException e){return false;}}
  private static HocBongFailure invalid(){return new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");}

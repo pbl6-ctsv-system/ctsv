@@ -29,10 +29,14 @@ class PipelineCommitSqlIT {
    var prior=h.db().jdbc.queryForList("SELECT CONVERT(nvarchar(max),value) FROM sys.extended_properties WHERE class=0 AND name=N'hoc_bong_pipeline_fixture'",String.class);
    if(!prior.isEmpty())try{return h.db().json.readValue(prior.getFirst(),HsiDuLieuSqlIT.Fixture.class);}catch(Exception e){throw new IllegalStateException("Existing fixture metadata invalid; never replace",e);}
    var f=h.base.fund.hsi.seed(h.db().seed());h.db().jdbc.update("UPDATE dbo.diem_ky_hoc SET diem_nguon=6 WHERE sinh_vien_id=? AND hoc_ky_id=?",f.a(),f.base().source());
-   h.db().jdbc.update("INSERT dbo.kkht_nhom_quy(hoc_ky_id,khoa_hoc_id,nganh_noi_bo_id,so_du_ky_truoc,can_cu_so_du) VALUES(?,?,?,-100,N'SYN PIPELINE owner balance')",f.base().source(),f.group().cohort(),f.group().major());h.base.fund.save(f,h.base.fund.preview(f));
+   h.db().jdbc.update("INSERT dbo.kkht_nhom_quy(hoc_ky_id,khoa_hoc_id,nganh_noi_bo_id,so_du_ky_truoc,can_cu_so_du) VALUES(?,?,?,-100,N'SYN PIPELINE owner balance')",f.base().source(),f.group().cohort(),f.group().groupId());h.base.fund.save(f,h.base.fund.preview(f));
    try{h.db().jdbc.update("EXEC sys.sp_addextendedproperty @name=N'hoc_bong_pipeline_fixture',@value=?",h.db().json.writeValueAsString(f));}catch(Exception e){throw new IllegalStateException(e);}return f;
   });
   assertThat(h.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nguoi_dung WHERE id=? AND dia_chi_email LIKE 'SYN-HB-T037-%@example.invalid'",Long.class,fixture.base().actor().userId())).isEqualTo(1);
+  // HPTS adds an independent explicit due value to this verified owned SYN source only.
+  // Old run/result/receipt rows stay immutable; existing paid source and its legacy hash stay unchanged.
+  tx(()->{h.db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET hoc_phi=123.1234567890 WHERE sinh_vien_id=? AND hoc_ky_id=? AND hoc_phi IS NULL AND ma_ho_so_goc_nguon=N'SYN' AND phien_ban_anh_xa=N'SYN-v1'",fixture.a(),fixture.base().source());
+   assertThat(h.db().jdbc.queryForObject("SELECT hoc_phi FROM dbo.hoc_phi_sinh_vien_ky WHERE sinh_vien_id=? AND hoc_ky_id=?",java.math.BigDecimal.class,fixture.a(),fixture.base().source())).isEqualByComparingTo("123.1234567890");return null;});
   when(h.base.auth.requireAcceptedWorkAccess(any(),any())).thenReturn(new AuthAccess.State(h.base.principal.accountId(),true,"1",true));
   when(h.db().identities.identify(any(),eq(false))).thenReturn(new FoundationAccess.Identity(fixture.base().actor().userId(),null,h.base.principal));
   when(h.db().roles.findActiveGlobalRole(fixture.base().actor().userId(),"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(fixture.base().actor().roleId())));

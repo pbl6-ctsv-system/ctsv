@@ -7,7 +7,7 @@ import {Alert} from '../../../shared/ui/Alert';
 import {listResults,readRun} from '../api/runs';
 import {previewSelection} from '../api/ban-xuat';
 import {groupPrefix,replaceGroupSelection,selectedInGroup} from '../api/export-selection.mjs';
-import {groupKey} from '../api/group-contract.mjs';
+import {resultGroupKey as groupKey} from '../api/group-contract.mjs';
 import {exactDecimal} from '../api/data-presentation.mjs';
 import {useExportController,exportMessage} from '../hooks/useExportController';
 import type {ResultPage,RunResult,ResultGroup,Run} from '../types/run';
@@ -31,8 +31,8 @@ export function TruocHoiDong({client,roundId,runId,onBack,onForbidden}:{client:A
  const selectedIds=selection.mode==='explicit'?selection.resultIds:currentPreview?.resultIds??[],selectedSet=new Set(selectedIds);
  useEffect(()=>{const a=new AbortController();void readRun(client,roundId,runId,a.signal).then(v=>{if(!a.signal.aborted)setRunInfo(v);}).catch(e=>{if(!a.signal.aborted){setError(exportMessage(e));if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();}});return()=>a.abort();},[client,roundId,runId]);
  useEffect(()=>{const t=setTimeout(()=>{setName(search.trim());setPage(0);},300);return()=>clearTimeout(t);},[search]);
- useEffect(()=>{const a=new AbortController();setError('');const [cohortId,internalMajorId]=group.split(':');
-  void listResults(client,roundId,runId,{page,status:'DAT',q:name,...(group?{cohortId,internalMajorId}:{})},a.signal).then(v=>{if(a.signal.aborted)return;if(hashRef.current&&v.resultHash!==hashRef.current)throw new Error('Phiên kết quả không khớp. Hãy mở lại lần xét.');hashRef.current=v.resultHash;setHash(v.resultHash);setKnown(v.groups);setRows({key,value:v});}).catch(e=>{if(!a.signal.aborted){setError(exportMessage(e));if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();}});return()=>a.abort();
+ useEffect(()=>{const a=new AbortController();setError('');const [cohortId,groupId]=group.split(':');
+  void listResults(client,roundId,runId,{page,status:'DAT',q:name,...(group?{cohortId,groupId}:{})},a.signal).then(v=>{if(a.signal.aborted)return;if(hashRef.current&&v.resultHash!==hashRef.current)throw new Error('Phiên kết quả không khớp. Hãy mở lại lần xét.');hashRef.current=v.resultHash;setHash(v.resultHash);setKnown(v.groups);setRows({key,value:v});}).catch(e=>{if(!a.signal.aborted){setError(exportMessage(e));if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();}});return()=>a.abort();
  },[client,roundId,runId,key,page,group,name,tick]);
  useEffect(()=>{if(!hash||!canConfirm)return;const a=new AbortController();setPreviewError('');const t=setTimeout(()=>{void previewSelection(client,roundId,runId,{resultHash:hash,selection},a.signal).then(v=>{if(!a.signal.aborted)setPreview({key:selectionKey,value:v});}).catch(e=>{if(!a.signal.aborted){setPreviewError(exportMessage(e));if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();}});},180);return()=>{clearTimeout(t);a.abort();};},[client,roundId,runId,hash,selection,selectionKey,previewTick,canConfirm]);
  useEffect(()=>{if(c.intent){setSelection(c.intent.input.selection);setConfirm(false);}},[c.intent]);
@@ -43,7 +43,7 @@ export function TruocHoiDong({client,roundId,runId,onBack,onForbidden}:{client:A
  async function cutAt(row:RunResult,apply:boolean){
   if(locked||!hash||!currentPreview)return;clearTimeout(cutTimer.current);cutAbort.current?.abort();const a=new AbortController();cutAbort.current=a;applyingCut.current=apply;setCutBusy(apply);setCut({row:row.id,value:null,selection:null,error:''});
   try{const k=groupKey(row);let ids=prefixCache.current.get(k);
-   if(!ids||ids.length<row.displayOrder!){ids=await groupPrefix(async(p:number,key:string,signal:AbortSignal)=>{const [cohortId,internalMajorId]=key.split(':');return listResults(client,roundId,runId,{page:p,status:'DAT',cohortId,internalMajorId},signal);},k,row.displayOrder!,hash,a.signal);if(a.signal.aborted)return;prefixCache.current.set(k,ids);}
+   if(!ids||ids.length<row.displayOrder!){ids=await groupPrefix(async(p:number,key:string,signal:AbortSignal)=>{const [cohortId,groupId]=key.split(':');return listResults(client,roundId,runId,{page:p,status:'DAT',cohortId,groupId},signal);},k,row.displayOrder!,hash,a.signal);if(a.signal.aborted)return;prefixCache.current.set(k,ids);}
    const next=replaceGroupSelection(selectedIds,selectedInGroup(currentPreview,k),ids.slice(0,row.displayOrder!)) as ExportSelection;
    if(apply){applyingCut.current=false;if(!a.signal.aborted)change(next);return;}
    const value=await previewSelection(client,roundId,runId,{resultHash:hash,selection:next},a.signal);if(!a.signal.aborted)setCut({row:row.id,value,selection:next,error:''});

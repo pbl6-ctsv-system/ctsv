@@ -53,10 +53,10 @@ public final class DotXetNhomHttp {
     }
     public ResponseEntity<?> catalog(HttpServletRequest request) {
         var value=access.executeConsistentRead(HocBongHttp.caller(request,auth),actor->{
-            contract(request);var q=HocBongHttp.getQuery(request,"semesterId","roundId","cohortId","facultyId","internalMajorId","q","page","size");
+            contract(request);var q=HocBongHttp.getQuery(request,"semesterId","roundId","cohortId","facultyId","nationalMajorId","q","page","size");
             long period=HocBongRequestValidator.id("semesterId",parameter(q,"semesterId"));
             Long round=id(q,"roundId");if(round!=null)service.yeuCauCungKy(round,period);
-            return scope.catalog(period,id(q,"cohortId"),id(q,"facultyId"),id(q,"internalMajorId"),HocBongRequestValidator.queryText(parameter(q,"q")),
+            return scope.catalog(period,id(q,"cohortId"),id(q,"facultyId"),id(q,"nationalMajorId"),HocBongRequestValidator.queryText(parameter(q,"q")),
                 HocBongRequestValidator.page(parameter(q,"page"),parameter(q,"size")),round);
         });return response(HttpStatus.OK).body(value);
     }

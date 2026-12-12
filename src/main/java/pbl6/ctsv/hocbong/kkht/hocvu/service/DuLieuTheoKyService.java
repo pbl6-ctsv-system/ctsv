@@ -24,7 +24,7 @@ public final class DuLieuTheoKyService {
         var context=contexts.yeuCauHienHanh(round,tag);var r=context.dotXet();long semester=Long.parseLong(r.semester().id());
         var available=catalogue.khaDung(semester,round);var selected=new TreeMap<Long,Nhom>();
         for(var group:context.phamVi().groups()){
-            var current=available.items().stream().filter(i->i.group().cohortId().equals(group.cohortId())&&i.group().internalMajorId().equals(group.internalMajorId())).findFirst();
+            var current=available.items().stream().filter(i->i.group().cohortId().equals(group.cohortId())&&i.group().groupId().equals(group.groupId())).findFirst();
             if(current.isEmpty()||!current.get().selectable()||!current.get().group().nationalMajorId().equals(group.nationalMajorId())
                 ||!Objects.equals(current.get().group().facultyId(),group.facultyId())||!ids(current.get().group()).equals(ids(group)))throw changed();
             for(var programme:group.programmes())if(selected.put(Long.parseLong(programme.id()),group)!=null)throw changed();
@@ -47,7 +47,7 @@ public final class DuLieuTheoKyService {
             Long programme=h==null?null:h.hocVu().chuongTrinhId();var group=programme==null?null:selected.get(programme);
             var fees=tuitions.getOrDefault(student.id(),List.of());var fee=fees.size()==1?fees.getFirst().hocPhiDaNop():null;
             int courses=courseCounts.getOrDefault(student.id(),0L).intValue();
-            rows.add(new SinhVien(Long.toString(student.id()),student.mssv(),student.hoTen(),programme==null?null:programme.toString(),group==null?null:group.cohortId(),group==null?null:group.internalMajorId(),
+            rows.add(new SinhVien(Long.toString(student.id()),student.mssv(),student.hoTen(),programme==null?null:programme.toString(),group==null?null:group.cohortId(),group==null?null:group.groupId(),
                 h==null?null:money(h.hocVu().diemTrungBinhHocBong()),h==null?null:conduct(h.hocVu().diemRenLuyenNguon()),h==null?null:h.duDieuKienTotNghiep(),money(fee),courses,excluded.contains(student.id())?KHONG_XET:null));
         }
         boolean completeMoney=errors.stream().noneMatch(e->Set.of("tuition","student","program","programId","roster","academic").contains(e.truong()));

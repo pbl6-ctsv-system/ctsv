@@ -37,15 +37,17 @@ public final class ThucThiLanXet {
   var accepted=tx.execute(s->repo.doc(id));var p=principal(accepted);
   try{
    auth.requireAcceptedWorkAccess(p,p.accountId());
-   if(pipelines.stream().noneMatch(e->e.phienBan().equals(accepted.getPipelineVersion()))){dung(id,null,"ENGINE_VERSION_UNAVAILABLE",false,false);return Optional.empty();}
-   return tx.execute(s->{kiemTraQuyen(accepted,p);var policy=policy(accepted);return repo.nhan(id,accepted.getPhienBan(),UUID.randomUUID(),policy)
+   if(pipelines.stream().noneMatch(e->e.hoTro(accepted.getPipelineVersion()))){dung(id,null,"ENGINE_VERSION_UNAVAILABLE",false,false);return Optional.empty();}
+   return tx.execute(s->{kiemTraQuyen(accepted,p);service.khoaGhi();var view=rounds.doc(accepted.getDotXetId());
+    if(!(view.body() instanceof DotXetNhomDtos.DotXet round)||!"draft".equals(round.status())||round.inputRevision()!=accepted.getInputRevision()||!round.scope().id().equals(""+accepted.getPhamViId()))throw new HocBongFailure(409,"PREPARED_DATA_CHANGED");
+    rounds.kiemTraNhomTheoNguon(round);var policy=policy(accepted);return repo.nhan(id,accepted.getPhienBan(),UUID.randomUUID(),policy)
     .map(r->new QuyenSoHuu(r.getId(),r.getDotXetId(),r.getGeneration(),r.getWorkerOwner(),policy));});
-  }catch(RuntimeException e){if(quyen(e)){dung(id,null,"ACCEPTED_WORK_FORBIDDEN",false,false);return Optional.empty();}throw e;}
+  }catch(RuntimeException e){if(quyen(e)){dung(id,null,"ACCEPTED_WORK_FORBIDDEN",false,false);return Optional.empty();}if(e instanceof HocBongFailure f&&"PREPARED_DATA_CHANGED".equals(f.code())){dung(id,null,"PREPARED_DATA_CHANGED",false,false);return Optional.empty();}throw e;}
  }
  public boolean nhip(QuyenSoHuu c){return Boolean.TRUE.equals(tx.execute(s->repo.nhip(c.id(),c.generation(),c.owner(),c.policy().leaseSeconds())));}
  public void tinh(QuyenSoHuu claim){
   // No transaction or Entity/proxy is retained during CPU work. Facts are loaded one page at a time.
-  var context=tx.execute(s->chuanBi(claim));var reader=new DuLieuLanXetReader(source,json);int processed=0;
+  var context=tx.execute(s->chuanBi(claim));var reader=new DuLieuLanXetReader(source,json,HoanTatLanXetService.VERSION.equals(context.pipeline()));int processed=0;
   for(var expected:context.pages()){
    if(Thread.currentThread().isInterrupted())throw new HocBongFailure(409,"RUN_FENCE_LOST");
    var data=tx.execute(s->{var current=chuanBi(claim);
@@ -58,12 +60,13 @@ public final class ThucThiLanXet {
   }
   if(processed!=context.total())throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
   // Only the accepted complete pipeline may validate/rank/publish; derived rows alone are not success.
-  pipelines.stream().filter(p->p.phienBan().equals(context.pipeline())).findFirst().orElseThrow(()->new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE")).hoanTat(claim.id(),claim.generation(),claim.owner());
+  pipelines.stream().filter(p->p.hoTro(context.pipeline())).findFirst().orElseThrow(()->new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE")).hoanTat(claim.id(),claim.generation(),claim.owner());
  }
  private NguCanhDaNhan chuanBi(QuyenSoHuu claim){
   var accepted=repo.doc(claim.id());kiemTraQuyen(accepted,principal(accepted));
   service.khoaGhi();var view=rounds.doc(claim.round());
   if(!(view.body() instanceof DotXetNhomDtos.DotXet r)||!"draft".equals(r.status()))throw new HocBongFailure(409,"PREPARED_DATA_CHANGED");
+  rounds.kiemTraNhomTheoNguon(r);
   rules.kiemTraLuaChon(Long.parseLong(r.ruleVersionId()),r.applyGraduationEligibility(),r.programTypeFilter());
   var run=repo.khoa(claim.id());repo.yeuCauSoHuu(claim.id(),claim.generation(),claim.owner());
   if(r.inputRevision()!=run.getInputRevision()||!r.scope().id().equals(run.getPhamViId().toString())||!r.ruleVersionId().equals(run.getQuyTacId().toString()))throw new HocBongFailure(409,"PREPARED_DATA_CHANGED");
@@ -72,7 +75,7 @@ public final class ThucThiLanXet {
   var ids=new ArrayList<Long>();b.path("programmeIds").forEach(p->ids.add(Long.valueOf(p.asText())));
   final List<DuLieuLanXetReader.TrangDaDung> pages;
   try{pages=json.convertValue(b.path("pages"),new com.fasterxml.jackson.core.type.TypeReference<List<DuLieuLanXetReader.TrangDaDung>>(){});}catch(IllegalArgumentException e){throw new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE");}
-  if(pages.isEmpty()||pages.stream().mapToInt(p->p.studentIds().size()).sum()!=run.getTotal()||!new DuLieuLanXetReader(source,json).revision(run.getHocKyId(),ids,pages).equals(run.getSourceRevision()))throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
+  if(pages.isEmpty()||pages.stream().mapToInt(p->p.studentIds().size()).sum()!=run.getTotal()||!new DuLieuLanXetReader(source,json,HoanTatLanXetService.VERSION.equals(run.getPipelineVersion())).revision(run.getHocKyId(),ids,pages).equals(run.getSourceRevision()))throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
   var policyTypes=tree(run.getCauHinhJson()).path("conditions");boolean courses=false;for(var c:policyTypes)if(c.path("type").asText().equals("COURSE_FINAL_GRADE_MIN"))courses=true;
   return new NguCanhDaNhan(run.getHocKyId(),run.getCauHinhJson(),run.getSourceRevision(),run.getPipelineVersion(),b,ids,pages,r.applyGraduationEligibility(),r.programTypeFilter(),courses,run.getTotal());
  }
@@ -88,7 +91,7 @@ public final class ThucThiLanXet {
     var hp=grades.getOrDefault(student.id(),List.of()).stream().sorted(Comparator.comparingLong(HocVuHocBongSource.DiemHocPhan::id)).toList();
     // NULL average deliberately does not parse/require unused conduct or course values.
     var input=new DieuKienEngine.DauVao(student.id(),a.chuongTrinhId(),a.diemTrungBinhHocBong(),a.diemTrungBinhHocBong()==null?null:new BigDecimal(a.diemRenLuyenNguon()),
-      h.duDieuKienTotNghiep(),p.loaiChuongTrinh(),f.hocPhiDaNop(),a.diemTrungBinhHocBong()==null?List.of():hp.stream().map(c->new DieuKienEngine.HocPhan(c.id(),c.diemNguon(),c.hocLaiNguon())).toList());
+      h.duDieuKienTotNghiep(),p.loaiChuongTrinh(),f.hocPhiDaNop(),a.diemTrungBinhHocBong()==null?List.of():hp.stream().map(c->new DieuKienEngine.HocPhan(c.id(),c.diemNguon(),c.hocLaiNguon())).toList(),HoanTatLanXetService.VERSION.equals(context.pipeline())?f.hocPhi():null,HoanTatLanXetService.VERSION.equals(context.pipeline()));
     var evaluated=engine.danhGia(context.policy(),context.graduation(),context.filter(),input);
     var classified=classifier.danhGia(context.policy(),evaluated);var amount=TienHocBong.tinh(classified);
     var group=java.util.stream.StreamSupport.stream(context.basis().path("groups").spliterator(),false).filter(g->{for(var id:g.path("programmeIds"))if(id.asText().equals(""+a.chuongTrinhId()))return true;return false;}).findFirst().orElseThrow(()->new HocBongFailure(409,"RESULT_INTEGRITY_FAILED"));
@@ -96,7 +99,7 @@ public final class ThucThiLanXet {
     var basis=new LinkedHashMap<String,Object>();basis.put("sourceRevision",context.revision());basis.put("academicId",""+a.id());basis.put("tuitionId",""+f.id());
     basis.put("graduationEligible",h.duDieuKienTotNghiep());basis.put("programType",p.loaiChuongTrinh());basis.put("courses",input.hocPhan());
     basis.put("studentNumber",student.mssv());basis.put("studentName",student.hoTen());
-    batch.add(new KetQuaGhi(new KetQuaXet(claim.id(),claim.generation(),context.term(),group.path("cohortId").asLong(),group.path("internalMajorId").asLong(),group.path("fundVersionId").asLong(),amount,encode(basis),encode(classified.doiChieu()),amount.canCu()==null?null:encode(amount.canCu())),evaluated.dieuKien()));
+    batch.add(new KetQuaGhi(new KetQuaXet(claim.id(),claim.generation(),context.term(),group.path("cohortId").asLong(),group.path("groupId").asLong(),group.path("fundVersionId").asLong(),amount,encode(basis),encode(classified.doiChieu()),amount.canCu()==null?null:encode(amount.canCu())),evaluated.dieuKien()));
    }
    int processed=Math.addExact(previous,batch.size());tx.executeWithoutResult(s->{var accepted=repo.doc(claim.id());kiemTraQuyen(accepted,principal(accepted));repo.yeuCauSoHuu(claim.id(),claim.generation(),claim.owner());for(var r:batch)repo.them(r.result(),r.checks());repo.tienDo(claim.id(),claim.generation(),claim.owner(),processed);});return processed;
  }

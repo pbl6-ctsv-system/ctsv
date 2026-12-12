@@ -1,0 +1,77 @@
+package pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.*;
+import java.util.*;
+import pbl6.ctsv.foundation.api.*;
+import pbl6.ctsv.hocbong.access.HocBongAccess;
+import pbl6.ctsv.hocbong.exception.HocBongFailure;
+import pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.dto.NhomCtdtDtos.*;
+import pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.entity.NhomCtdt;
+import pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.repository.NhomCtdtRepository;
+import pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.validation.NhomCtdtValidator;
+import pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViNhomDtos.ChuongTrinh;
+import pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter;
+import pbl6.ctsv.hocbong.validation.HocBongEtagGuard;
+
+/** Caller owns one local transaction. Does not modify rounds or recalculate funds after member changes. */
+public final class NhomCtdtService {
+ private final NhomCtdtRepository repo;private final NhomCtdtDanhMucSource source;private final AcademicSemesterSource semesters;
+ private final ObjectMapper json;private final NhatKyHocBongWriter audit;private final Clock clock;
+ public NhomCtdtService(NhomCtdtRepository repo,NhomCtdtDanhMucSource source,AcademicSemesterSource semesters,ObjectMapper json,NhatKyHocBongWriter audit,Clock clock){this.repo=repo;this.source=source;this.semesters=semesters;this.json=json;this.audit=audit;this.clock=clock;}
+ private record Context(NhomCtdtDanhMucSource.DanhMuc data,List<NhomCtdt> rows,List<pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.entity.ThanhVienNhomCtdt> members,String revision){}
+ private Context context(){repo.khoa(false);var data=source.doc();var rows=repo.tatCa();var members=repo.thanhVien();return new Context(data,rows,members,hash(Arrays.asList("hocbong:configured-groups:catalogue:1",data.revision(),rows.stream().map(r->Arrays.asList(r.getId(),r.getPhienBan())).toList(),members.stream().map(m->List.of(m.getNhomId(),m.getChuongTrinhId())).toList())));}
+ public Nguon nguon(Long cohort,Long faculty,Long major,Long own){
+  var c=context();Integer year=cohort==null?null:c.data().cohorts().stream().filter(k->k.id()==cohort).findFirst().map(k->NhomCtdtValidator.nam(k.year())).orElse(null);
+  var owners=new HashMap<Long,NhomCtdt>();for(var member:c.members())c.rows().stream().filter(r->r.getId()==member.getNhomId()&&!r.isDaXoa()).findFirst().ifPresent(r->owners.put(member.getChuongTrinhId(),r));
+  var rows=c.data().programmes().stream().filter(p->major!=null&&Objects.equals(p.nationalMajorId(),major)).filter(p->year==null||Objects.equals(NhomCtdtValidator.nam(p.year()),year)).map(p->{var owner=owners.get(p.id());boolean path=c.data().majors().stream().anyMatch(n->n.id()==major&&n.present()&&Objects.equals(n.facultyId(),faculty));boolean valid=path&&NhomCtdtValidator.hopLe(p,year);boolean mine=owner==null||Objects.equals(owner.getId(),own);return new LuaChon(programme(p),owner==null?null:owner.getId().toString(),owner==null?null:owner.getTen(),valid&&mine,!valid?"SCOPE_SOURCE_UNAVAILABLE":!mine?"PROGRAMME_ALREADY_GROUPED":null);}).toList();
+  var choices=new ArrayList<>(rows);
+  if(own!=null)c.rows().stream().filter(g->Objects.equals(g.getId(),own)&&Objects.equals(g.getKhoaHocId(),cohort)&&Objects.equals(g.getNganhQuocGiaId(),major)).findFirst().ifPresent(g->{
+   for(var m:c.members())if(m.getNhomId()==own&&choices.stream().noneMatch(p->p.programme().id().equals(""+m.getChuongTrinhId()))){
+    var p=c.data().programmes().stream().filter(v->v.id()==m.getChuongTrinhId()).findFirst().map(NhomCtdtService::programme).orElseGet(()->new ChuongTrinh(""+m.getChuongTrinhId(),null,null,null,null,null));
+    choices.add(new LuaChon(p,""+own,g.getTen(),false,"SCOPE_SOURCE_UNAVAILABLE"));
+   }
+  });
+  choices.sort(Comparator.comparingLong(p->Long.parseLong(p.programme().id())));
+  return new Nguon(c.revision(),c.data().cohorts().stream().map(k->new KhoaHoc(""+k.id(),k.code(),k.year())).toList(),c.data().majors().stream().map(n->new Nganh(""+n.id(),n.code(),n.name(),n.facultyId()==null?null:""+n.facultyId(),n.facultyCode(),n.facultyName(),n.present())).toList(),choices);
+ }
+ public Trang danhSach(Long cohort,Long faculty,Long major,String query,int[] page){var c=context();String q=query==null?null:query.toLowerCase(Locale.ROOT);var rows=c.rows().stream().filter(r->!r.isDaXoa()).map(r->detail(r,c)).filter(r->cohort==null||r.cohortId().equals(""+cohort)).filter(r->faculty==null||Objects.equals(r.facultyId(),""+faculty)).filter(r->major==null||r.nationalMajorId().equals(""+major)).filter(r->q==null||r.name().toLowerCase(Locale.ROOT).contains(q)).toList();int start=Math.min(rows.size(),page[0]*page[1]);return new Trang(rows.subList(start,Math.min(rows.size(),start+page[1])),page[0],page[1],rows.size());}
+ public record DanhMuc(String revision,List<ChiTiet> groups){}
+ public DanhMuc danhMuc(){var c=context();return new DanhMuc(c.revision(),c.rows().stream().map(r->detail(r,c)).toList());}
+ public List<ChiTiet> tatCa(){var c=context();return c.rows().stream().map(r->detail(r,c)).toList();}
+ public View doc(long id){var c=context();var row=repo.doc(id);return view(row,c);}
+ public Lenh lenh(long actor,UUID key){repo.khoa(false);var row=repo.lenh(actor,key).orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));return new Lenh(key.toString(),row.getId().toString());}
+ public Created tao(NhomCtdtValidator.Tao cmd,UUID request,HocBongAccess.Actor actor){
+  repo.khoa(true);String hash=hash(List.of("hocbong:configured-group:create:1",actor.userId(),cmd));var prior=repo.lenh(actor.userId(),request);
+  if(prior.isPresent()){if(!java.security.MessageDigest.isEqual(hash.getBytes(java.nio.charset.StandardCharsets.US_ASCII),prior.get().getRequestHash().getBytes(java.nio.charset.StandardCharsets.US_ASCII)))throw new HocBongFailure(409,"IDEMPOTENCY_KEY_REUSED");return new Created(doc(prior.get().getId()),true);}
+  var c=context();if(!cmd.catalogRevision().equals(c.revision()))throw stale();NhomCtdtValidator.chon(c.data(),cmd.cohortId(),cmd.facultyId(),cmd.nationalMajorId(),cmd.programmeIds());owners(c,cmd.programmeIds(),null);
+  var term=semesters.findById(cmd.semesterId()).filter(t->t.present()&&t.code()!=null&&t.code().matches("[0-9]{2}(10|20|21)")).orElseThrow(NhomCtdtService::stale);
+  var now=now();var row=new NhomCtdt(cmd.name(),cmd.cohortId(),cmd.nationalMajorId(),actor.userId(),request,hash,now);
+  repo.them(row,cmd.programmeIds(),term.id(),cmd.openingBalance(),encode(Map.of("kind","GROUP_CREATION","requestId",request,"actorId",""+actor.userId(),"at",now.toString())));
+  var after=doc(row.getId());ghi(actor,row.getId(),"group.created",null,after.body(),request,now);return new Created(after,false);
+ }
+ public View sua(long id,NhomCtdtValidator.Sua cmd,String tag,HocBongAccess.Actor actor){
+  repo.khoa(true);var row=repo.khoaNhom(id);var c=context();var before=view(row,c);HocBongEtagGuard.match(before.etag(),tag);editable(row);
+  if(!cmd.catalogRevision().equals(c.revision()))throw stale();var major=c.data().majors().stream().filter(n->n.id()==row.getNganhQuocGiaId()).findFirst().orElseThrow(NhomCtdtService::stale);if(major.facultyId()==null)throw stale();
+  NhomCtdtValidator.chon(c.data(),row.getKhoaHocId(),major.facultyId(),row.getNganhQuocGiaId(),cmd.programmeIds());owners(c,cmd.programmeIds(),id);
+  if(repo.thanhVien(id).equals(cmd.programmeIds()))return before;
+  var now=now();repo.sua(row,cmd.programmeIds(),false,now);var after=doc(id);ghi(actor,id,"group.members-updated",before.body(),after.body(),UUID.randomUUID(),now);return after;
+ }
+ public View xoa(long id,String tag,HocBongAccess.Actor actor){repo.khoa(true);var row=repo.khoaNhom(id);var before=doc(id);HocBongEtagGuard.match(before.etag(),tag);editable(row);var now=now();repo.sua(row,List.of(),true,now);var after=doc(id);ghi(actor,id,"group.deleted",before.body(),after.body(),UUID.randomUUID(),now);return after;}
+ private static void owners(Context c,List<Long> ids,Long own){if(c.members().stream().anyMatch(m->ids.contains(m.getChuongTrinhId())&&!Objects.equals(own,m.getNhomId())))throw new HocBongFailure(409,"PROGRAMME_ALREADY_GROUPED");}
+ private ChiTiet detail(NhomCtdt r,Context c){var cohort=c.data().cohorts().stream().filter(k->k.id()==r.getKhoaHocId()).findFirst().orElse(null);var major=c.data().majors().stream().filter(n->n.id()==r.getNganhQuocGiaId()).findFirst().orElse(null);var ids=c.members().stream().filter(m->m.getNhomId()==r.getId()).map(m->m.getChuongTrinhId()).toList();var programmes=ids.stream().map(id->c.data().programmes().stream().filter(p->p.id()==id).findFirst().map(NhomCtdtService::programme).orElseGet(()->new ChuongTrinh(""+id,null,null,null,null,null))).toList();String reason=r.isDaXoa()?"GROUP_DELETED":r.getKhoaThanhVienLuc()!=null?"GROUP_MEMBERSHIP_LOCKED":null;
+  return new ChiTiet(r.getId().toString(),r.getTen(),""+r.getKhoaHocId(),cohort==null?null:cohort.code(),cohort==null?null:NhomCtdtValidator.nam(cohort.year()),major==null||major.facultyId()==null?null:major.facultyId().toString(),major==null?null:major.facultyCode(),major==null?null:major.facultyName(),""+r.getNganhQuocGiaId(),major==null?null:major.code(),major==null?null:major.name(),r.getPhienThanhVien(),r.isDaXoa(),reason==null,reason,valid(c,r,ids),programmes,repo.soDu(r.getId()));
+ }
+ private boolean valid(Context c,NhomCtdt row,List<Long> ids){
+  if(row.isDaXoa())return false;var major=c.data().majors().stream().filter(m->m.id()==row.getNganhQuocGiaId()).findFirst();if(major.isEmpty()||major.get().facultyId()==null)return false;
+  try{NhomCtdtValidator.chon(c.data(),row.getKhoaHocId(),major.get().facultyId(),row.getNganhQuocGiaId(),ids);return true;}catch(HocBongFailure e){if(e.status()==409)return false;throw e;}
+ }
+ private View view(NhomCtdt row,Context c){var detail=detail(row,c);return new View(detail,"\""+hash(Arrays.asList("hocbong:configured-group:view:1",row.getPhienBan(),detail))+"\"");}
+ private static ChuongTrinh programme(NhomCtdtDanhMucSource.ChuongTrinh p){return new ChuongTrinh(""+p.id(),p.code(),p.name(),p.type(),p.startSemesterId()==null?null:p.startSemesterId().toString(),p.startSemesterCode());}
+ private static void editable(NhomCtdt row){if(row.isDaXoa())throw new HocBongFailure(409,"GROUP_DELETED");if(row.getKhoaThanhVienLuc()!=null||row.getPhienThanhVien()==Integer.MAX_VALUE)throw new HocBongFailure(409,"GROUP_MEMBERSHIP_LOCKED");}
+ private void ghi(HocBongAccess.Actor actor,long id,String action,Object before,Object after,UUID key,OffsetDateTime now){audit.ghi(new NhatKyHocBongWriter.SuKien(actor.userId(),actor.roleId(),"hb_nhom_ctdt",id,"HOC_BONG",action,before,after,now,key));}
+ private OffsetDateTime now(){return OffsetDateTime.ofInstant(clock.instant(),ZoneOffset.UTC);}
+ private String hash(Object value){try{return Base64.getUrlEncoder().withoutPadding().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(value)));}catch(Exception e){throw new IllegalStateException(e);}}
+ private String encode(Object value){try{return json.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException(e);}}
+ private static HocBongFailure stale(){return new HocBongFailure(409,"SCOPE_SOURCE_CHANGED");}
+}

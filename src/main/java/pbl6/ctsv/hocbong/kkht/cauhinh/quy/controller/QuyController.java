@@ -25,29 +25,29 @@ public final class QuyController {
         var result=access.execute(HocBongHttp.caller(request,auth),pbl6.ctsv.hocbong.access.QuyenHocBong.READ,a->{contract(request);HocBongHttp.getQuery(request);return service.danhSach(id("idDotXet",idDotXet));});
         return response().body(result);
     }
-    @PostMapping("/{cohortId}/{internalMajorId}/xem-truoc")
-    public ResponseEntity<?> preview(@PathVariable String idDotXet,@PathVariable String cohortId,@PathVariable String internalMajorId,HttpServletRequest request){
+    @PostMapping("/{cohortId}/{groupId}/xem-truoc")
+    public ResponseEntity<?> preview(@PathVariable String idDotXet,@PathVariable String cohortId,@PathVariable String groupId,HttpServletRequest request){
         var result=access.execute(HocBongHttp.caller(request,auth),true,a->{contract(request);var body=body(request,"roundEtag");
-            return service.xemTruoc(id("idDotXet",idDotXet),id("cohortId",cohortId),id("internalMajorId",internalMajorId),text(body,"roundEtag"));});
+            return service.xemTruoc(id("idDotXet",idDotXet),id("cohortId",cohortId),id("groupId",groupId),text(body,"roundEtag"));});
         return response().body(result);
     }
-    @PutMapping("/{cohortId}/{internalMajorId}")
-    public ResponseEntity<?> save(@PathVariable String idDotXet,@PathVariable String cohortId,@PathVariable String internalMajorId,HttpServletRequest request){
+    @PutMapping("/{cohortId}/{groupId}")
+    public ResponseEntity<?> save(@PathVariable String idDotXet,@PathVariable String cohortId,@PathVariable String groupId,HttpServletRequest request){
         var result=access.execute(HocBongHttp.caller(request,auth),true,a->{contract(request);var body=body(request,"roundEtag","previewRevision");var revision=text(body,"previewRevision");
             if(!revision.matches("[A-Za-z0-9_-]{43}"))throw HocBongFailure.invalid("previewRevision");
-            return service.luu(id("idDotXet",idDotXet),id("cohortId",cohortId),id("internalMajorId",internalMajorId),text(body,"roundEtag"),HocBongHttp.ifMatch(request),revision,a);});
+            return service.luu(id("idDotXet",idDotXet),id("cohortId",cohortId),id("groupId",groupId),text(body,"roundEtag"),HocBongHttp.ifMatch(request),revision,a);});
         return response().eTag(result.fundEtag()).body(result);
     }
-    @GetMapping("/{cohortId}/{internalMajorId}/phien")
-    public ResponseEntity<?> history(@PathVariable String idDotXet,@PathVariable String cohortId,@PathVariable String internalMajorId,HttpServletRequest request){
+    @GetMapping("/{cohortId}/{groupId}/phien")
+    public ResponseEntity<?> history(@PathVariable String idDotXet,@PathVariable String cohortId,@PathVariable String groupId,HttpServletRequest request){
         var result=access.execute(HocBongHttp.caller(request,auth),pbl6.ctsv.hocbong.access.QuyenHocBong.READ,a->{contract(request);var q=HocBongHttp.getQuery(request,"page","size");
-            return service.lichSu(id("idDotXet",idDotXet),id("cohortId",cohortId),id("internalMajorId",internalMajorId),HocBongRequestValidator.page(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size")));});
+            return service.lichSu(id("idDotXet",idDotXet),id("cohortId",cohortId),id("groupId",groupId),HocBongRequestValidator.page(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size")));});
         return response().body(result);
     }
-    @GetMapping("/{cohortId}/{internalMajorId}/phien/{idPhien}")
-    public ResponseEntity<?> version(@PathVariable String idDotXet,@PathVariable String cohortId,@PathVariable String internalMajorId,@PathVariable String idPhien,HttpServletRequest request){
+    @GetMapping("/{cohortId}/{groupId}/phien/{idPhien}")
+    public ResponseEntity<?> version(@PathVariable String idDotXet,@PathVariable String cohortId,@PathVariable String groupId,@PathVariable String idPhien,HttpServletRequest request){
         var result=access.execute(HocBongHttp.caller(request,auth),pbl6.ctsv.hocbong.access.QuyenHocBong.READ,a->{contract(request);HocBongHttp.getQuery(request);
-            return service.phien(id("idDotXet",idDotXet),id("cohortId",cohortId),id("internalMajorId",internalMajorId),id("idPhien",idPhien));});
+            return service.phien(id("idDotXet",idDotXet),id("cohortId",cohortId),id("groupId",groupId),id("idPhien",idPhien));});
         return response().eTag(result.etag()).body(result.body());
     }
     private JsonNode body(HttpServletRequest request,String... fields){

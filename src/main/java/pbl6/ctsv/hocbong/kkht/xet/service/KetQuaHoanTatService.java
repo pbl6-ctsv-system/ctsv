@@ -16,10 +16,11 @@ public final class KetQuaHoanTatService implements KetQuaXetHoanTatAccess {
  @Override public Optional<Proof> lanHoanTatMoiNhat(long round){
   roots.khoaGhi();var root=roots.dotXet(round);var latest=runs.danhSach(round,new int[]{0,1});if(latest.isEmpty())return Optional.empty();var r=latest.getFirst();
   if(!complete(r)||root.getHocKyFoundationId()==null||!root.getHocKyFoundationId().equals(r.getHocKyId())||!Objects.equals(root.getPhamViHienTaiId(),r.getPhamViId())||!Objects.equals(root.getInputRevision(),r.getInputRevision())||!Objects.equals(root.getPhienQuyTacId(),r.getQuyTacId()))return Optional.empty();
+  if(!results.phamViHienHanh(r.getPhamViId()))return Optional.empty();
   var basis=tree(r.getCanCuDuLieu());if(!Objects.equals(root.getApplyGraduationEligibility(),basis.path("applyGraduationEligibility").asBoolean())||!Objects.equals(root.getProgramTypeFilter(),basis.path("programTypeFilter").asText()))return Optional.empty();
   for(var group:manifest(r).groups()){
-   var f=group.fund();var now=funds.khoa(r.getHocKyId(),Long.parseLong(f.cohortId()),Long.parseLong(f.internalMajorId()),false);
-   if(now==null||!now.getId().toString().equals(f.rootId())||!Objects.equals(now.getPhienHienTaiId(),Long.valueOf(f.versionId()))||!QuyMapper.etag(json,r.getHocKyId(),f.cohortId(),f.internalMajorId(),now).equals(f.etag()))return Optional.empty();
+   var f=group.fund();var now=funds.khoa(r.getHocKyId(),Long.parseLong(f.cohortId()),Long.parseLong(f.groupId()),false);
+   if(now==null||!now.getId().toString().equals(f.rootId())||!Objects.equals(now.getPhienHienTaiId(),Long.valueOf(f.versionId()))||!QuyMapper.etag(json,r.getHocKyId(),f.cohortId(),f.groupId(),now).equals(f.etag()))return Optional.empty();
   }
   return Optional.of(new Proof(round,r.getId(),r.getPhamViId(),r.getInputRevision(),r.getCompletedAt()));
  }
@@ -28,7 +29,7 @@ public final class KetQuaHoanTatService implements KetQuaXetHoanTatAccess {
   var node=json.readTree(run.getKetQuaCongBoJson());if(!HoanTatLanXetService.hash(json,node).equals(run.getResultHash()))throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
   return json.treeToValue(node,XepHangKetQua.Manifest.class);
  }catch(HocBongFailure e){throw e;}catch(Exception e){throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");}}
- private static boolean complete(LanXet r){return HoanTatLanXetService.VERSION.equals(r.getPipelineVersion())&&"succeeded".equals(r.getTrangThai())&&r.getPublishedGeneration()!=null&&r.getPublishedGeneration()==r.getGeneration()&&r.getCompletedAt()!=null&&r.getKetQuaCongBoJson()!=null&&r.getResultHash()!=null;}
+ private static boolean complete(LanXet r){return HoanTatLanXetService.hoTroPhien(r.getPipelineVersion())&&"succeeded".equals(r.getTrangThai())&&r.getPublishedGeneration()!=null&&r.getPublishedGeneration()==r.getGeneration()&&r.getCompletedAt()!=null&&r.getKetQuaCongBoJson()!=null&&r.getResultHash()!=null;}
  @Override public Set<NhomKey> cacNhomKhoaNganhDaXetNgoaiDot(long term,Long current){roots.khoaGhi();return Set.copyOf(results.nhomDaXet(term,current));}
  @Override public Set<GroupKey> cacNhomDaXet(long legacyTerm){return Set.of();}
  @Override public Set<GroupKey> cacNhomDaXetHocKyFoundation(long term){return cacNhomDaXetHocKyFoundationNgoaiDot(term,null);}

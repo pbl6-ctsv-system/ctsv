@@ -32,6 +32,7 @@ class FoundationConfiguration {
   return new JdbcFoundationSyncReadPort(jdbc, properties.authoritativeSourceCode(), inspector);
  }
 
+ @Bean pbl6.ctsv.foundation.api.NhomCtdtDanhMucSource nhomCtdtDanhMucSource(JdbcTemplate jdbc,ObjectMapper json){return new pbl6.ctsv.foundation.repository.NhomCtdtDanhMucRepository(jdbc,json);}
  @Bean pbl6.ctsv.foundation.api.NhomHocBongSource nhomHocBongSource(JdbcTemplate jdbc,FoundationRepository repository,ObjectMapper json) {
   return new pbl6.ctsv.foundation.repository.NhomHocBongRepository(jdbc,repository,json);
  }

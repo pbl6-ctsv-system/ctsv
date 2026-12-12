@@ -32,6 +32,7 @@ public final class ChuanBiNhomService implements NguCanhNhomDotXetAccess {
         guards.forEach(g->g.yeuCauDuocSua(id));
         if(round.inputRevision()<1||round.scope().groups().isEmpty())throw new HocBongFailure(409,"LEGACY_ROUND_RECONCILIATION_REQUIRED");
         policy.kiemTraLuaChon(Long.parseLong(round.ruleVersionId()),round.applyGraduationEligibility(),round.programTypeFilter());
+        rounds.kiemTraNhomTheoNguon(round);
         return new ChuanBiNhomDtos.NguCanh(round,view.etag(),round.scope());
     }
 }

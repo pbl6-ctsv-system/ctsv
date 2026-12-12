@@ -38,11 +38,14 @@ const MODULE_SHORT_LABELS: Record<string, string> = {
   SHCN: 'Sinh hoạt chủ nhiệm',
 };
 
-const EXACT_PLATFORM_PERMISSION_LABELS: Record<string, string> = {
+const EXACT_PERMISSION_LABELS: Record<string, string> = {
   'ctsv.roles.manage': 'Quản trị phân quyền',
   'ctsv.sync.manage': 'Quản trị đồng bộ',
   'ctsv.files.uploadDocument': 'Tải văn bản',
   'ctsv.files.uploadEvidence': 'Nộp minh chứng',
+  'hocbong.kkht.round.read': 'Xem đợt xét học bổng KKHT',
+  'hocbong.kkht.config.manage': 'Quản lý cấu hình học bổng KKHT',
+  'hocbong.kkht.round.manage': 'Quản lý đợt xét học bổng KKHT',
 };
 
 const GENERIC_PERMISSION_SUFFIX_LABELS: Record<string, string> = {
@@ -154,8 +157,8 @@ export function moduleShortLabel(code: string): string {
 }
 
 export function permissionDisplayLabel(code: string): string {
-  if (EXACT_PLATFORM_PERMISSION_LABELS[code]) {
-    return EXACT_PLATFORM_PERMISSION_LABELS[code];
+  if (EXACT_PERMISSION_LABELS[code]) {
+    return EXACT_PERMISSION_LABELS[code];
   }
   const dotIdx = code.indexOf('.');
   if (dotIdx > 0 && dotIdx < code.length - 1) {

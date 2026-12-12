@@ -35,8 +35,8 @@ export async function defaultSemester(client:AuthClient,signal?:AbortSignal):Pro
 }
 function available(g:Group){return id(g.facultyId)&&id(g.nationalMajorId)&&g.admissionYear!==null&&g.programmes.length>0&&g.programmes.every(p=>id(p.startSemesterId)&&typeof p.startSemesterCode==='string');}
 function scope(v:unknown):v is GroupScope{
- const r=record(v);return !!r&&r.formatVersion===5&&id(r.id)&&integer(r.revision,1,2147483647)&&r.mode==='groups'&&revision(r.catalogRevision)&&r.membershipRevision===null&&r.studentCount===null
-  &&Array.isArray(r.groups)&&r.groups.length>0&&r.groups.length<=2000&&r.groups.every(g=>group(g)&&available(g))&&unique((r.groups as Group[]).map(groupKey));
+ const r=record(v);return !!r&&!('formatVersion' in r)&&id(r.id)&&integer(r.revision,1,2147483647)&&r.mode==='groups'&&revision(r.catalogRevision)&&revision(r.membershipRevision)
+  &&Array.isArray(r.groups)&&r.groups.length>0&&r.groups.length<=2000&&r.groups.every(group)&&unique((r.groups as Group[]).map(groupKey));
 }
 export async function loadGroupCatalog(client:AuthClient,semesterId:string,roundId?:string,signal?:AbortSignal):Promise<GroupCatalog>{
  if(!id(semesterId)||roundId!==undefined&&!id(roundId))throw invalid();const items:GroupChoice[]=[],seen=new Set<string>();let rev:string|undefined,total:number|undefined;
@@ -45,7 +45,7 @@ export async function loadGroupCatalog(client:AuthClient,semesterId:string,round
   const res=await client.request(BASE+'/kkht/pham-vi-nguon?'+q,{headers,signal:requestSignal(signal)}),b=record(await res.json());
   const choice=(x:unknown):x is GroupChoice=>{const c=record(x);return !!c&&group(c.group)&&typeof c.selectable==='boolean'&&(c.selectable?c.unavailableReason===null&&available(c.group):typeof c.unavailableReason==='string');};
   const catalogRevision=b?.catalogRevision;
-  if(!b||b.formatVersion!==5||!revision(catalogRevision)||!page(b,p,100,choice))throw invalid();
+  if(!b||'formatVersion' in b||!revision(catalogRevision)||!page(b,p,100,choice))throw invalid();
   if(rev===undefined){rev=catalogRevision;total=b.totalElements;}
   if(rev!==catalogRevision||total!==b.totalElements)throw new Error('Danh mục nhóm đã thay đổi. Hãy tải lại danh mục.');
   for(const c of b.items){const key=groupKey(c.group);if(seen.has(key))throw invalid();seen.add(key);items.push(c);}
@@ -79,10 +79,10 @@ export async function listGroupedRounds(client:AuthClient,semesterId:string,opti
 }
 function command(c:UpdateCommand):UpdateCommand{
  const r=record(c),s=record(r?.scope);if(!r||!config(r)||!revision(r.catalogRevision)||!s||s.mode!=='groups'||!Array.isArray(s.groups)||s.groups.length<1||s.groups.length>2000)throw new Error('Hãy chọn nhóm và đầy đủ cấu hình trước khi lưu.');
- const groups=s.groups.map(v=>{const g=record(v);if(!g||!id(g.cohortId)||!id(g.internalMajorId)||Object.keys(g).some(k=>!['cohortId','internalMajorId'].includes(k)))throw invalid();return{cohortId:g.cohortId,internalMajorId:g.internalMajorId};});
+ const groups=s.groups.map(v=>{const g=record(v);if(!g||!id(g.groupId)||!integer(g.membershipRevision,1,2147483647)||Object.keys(g).some(k=>!['groupId','membershipRevision'].includes(k)))throw invalid();return{groupId:g.groupId,membershipRevision:g.membershipRevision};});
  if(!unique(groups.map(groupKey)))throw new Error('Phạm vi có nhóm trùng nhau.');return{catalogRevision:r.catalogRevision,scope:{mode:'groups',groups},ruleVersionId:c.ruleVersionId,applyGraduationEligibility:c.applyGraduationEligibility,programTypeFilter:c.programTypeFilter};
 }
-function matches(r:GroupedRound,c:UpdateCommand){return r.ruleVersionId===c.ruleVersionId&&r.applyGraduationEligibility===c.applyGraduationEligibility&&r.programTypeFilter===c.programTypeFilter&&unique(r.scope.groups.map(groupKey))&&r.scope.groups.length===c.scope.groups.length&&c.scope.groups.every(g=>r.scope.groups.some(x=>groupKey(x)===groupKey(g)));}
+function matches(r:GroupedRound,c:UpdateCommand){return r.ruleVersionId===c.ruleVersionId&&r.applyGraduationEligibility===c.applyGraduationEligibility&&r.programTypeFilter===c.programTypeFilter&&unique(r.scope.groups.map(groupKey))&&r.scope.groups.length===c.scope.groups.length&&c.scope.groups.every(g=>r.scope.groups.some(x=>groupKey(x)===groupKey(g)&&x.membershipRevision===g.membershipRevision));}
 export async function createGroupedRound(client:AuthClient,c:CreateCommand,key:string):Promise<RoundView&{replayed:boolean}>{
  if(!id(c.semesterId)||!(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key)))throw invalid();const payload={semesterId:c.semesterId,...command(c)};
  const r=await client.request(ROUNDS,{method:'POST',headers:{...headers,'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify(payload),signal:requestSignal()}),b:unknown=await r.json(),tag=r.headers.get('ETag'),replay=r.headers.get('Idempotency-Replayed');
@@ -98,6 +98,6 @@ export async function checkStudentData(client:AuthClient,key:string,tag:string,{
  if(!b||!ctx||!grouped(ctx.round)||ctx.round.id!==key||ctx.roundEtag!==tag||!scope(ctx.scope)||JSON.stringify(ctx.scope)!==JSON.stringify(ctx.round.scope)||!revision(b.sourceRevision)||typeof b.canUseData!=='boolean'
   ||!integer(b.studentCount,0,2147483647)||!integer(b.notAssessedCount,0,b.studentCount)||!integer(b.courseCount,0,2147483647)||!integer(b.errorCount,0,2147483647)||!integer(b.totalElements,0,b.studentCount)||!decimal(b.tuitionTotal)
   ||b.page!==p||b.size!==20||!Array.isArray(b.errors)||b.errors.length!==Math.min(100,b.errorCount)||!b.errors.every(v=>{const e=record(v);return e&&nullableId(e.studentId)&&typeof e.field==='string'&&typeof e.code==='string';})||!Array.isArray(b.students)||b.students.length!==Math.min(20,Math.max(0,b.totalElements-p*20)))throw invalid();
- const rows=b.students as unknown[];if(!rows.every(v=>{const s=record(v);return s&&id(s.studentId)&&['programmeId','cohortId','internalMajorId'].every(k=>nullableId(s[k]))&&['mssv','fullName','notAssessedReason'].every(k=>nullableText(s[k]))&&['academicAverage','conductScore','tuition'].every(k=>decimal(s[k]))&&(s.graduationEligible===null||typeof s.graduationEligible==='boolean')&&integer(s.courseCount,0,2147483647);})||!unique(rows.map(v=>String(record(v)?.studentId))))throw invalid();
+ const rows=b.students as unknown[];if(!rows.every(v=>{const s=record(v);return s&&id(s.studentId)&&['programmeId','cohortId','groupId'].every(k=>nullableId(s[k]))&&['mssv','fullName','notAssessedReason'].every(k=>nullableText(s[k]))&&['academicAverage','conductScore','tuition'].every(k=>decimal(s[k]))&&(s.graduationEligible===null||typeof s.graduationEligible==='boolean')&&integer(s.courseCount,0,2147483647);})||!unique(rows.map(v=>String(record(v)?.studentId))))throw invalid();
  return b as DataCheck;
 }

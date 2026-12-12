@@ -35,7 +35,7 @@ class HsiDuLieuSqlIT {
     record Fixture(ChuanBiDotXetSqlIT.Fixture base,NhomPhamViSqlIT.Group group,long a,long b,long external,long academicB,long round,String tag){}
     void fixture(java.util.function.Consumer<Fixture> work){db().fixture(f->work.accept(seed(f)));}
     Fixture seed(ChuanBiDotXetSqlIT.Fixture f){
-        var g=groups.group(f);db().jdbc.update("UPDATE dbo.chuong_trinh_dao_tao SET nganh_quoc_gia_id=NULL WHERE id=?",g.b());
+        var g=groups.group(f); // NCTDT metadata uses the direct national-major FK. Academic membership still overrides current student programme.
         long a=db().jdbc.queryForObject("SELECT id FROM dbo.sinh_vien WHERE chuong_trinh_hien_tai_id=?",Long.class,g.a());
         db().jdbc.update("UPDATE dbo.sinh_vien SET chuong_trinh_hien_tai_id=? WHERE id=?",g.b(),a);
         long b=db().insert("INSERT dbo.sinh_vien(mssv,ho_ten,chuong_trinh_hien_tai_id) OUTPUT INSERTED.id VALUES(?,N'SYN HSI NULL',?)","SYN-HSI56-"+UUID.randomUUID(),g.b());
@@ -49,10 +49,10 @@ class HsiDuLieuSqlIT {
         var made=groups.writer.tao(cmd,f.key(),f.actor()).view();return new Fixture(f,g,a,b,source,academicB,Long.parseLong(made.body().id()),made.etag());
     }
     void fee(long source,long student,long term,String value){db().jdbc.update("""
-        INSERT dbo.hoc_phi_sinh_vien_ky(sinh_vien_id,hoc_ky_id,hoc_phi_da_nop,hoc_ky_ma_goc_nguon,ma_ho_so_goc_nguon,he_thong_nguon_id,
+        INSERT dbo.hoc_phi_sinh_vien_ky(sinh_vien_id,hoc_ky_id,hoc_phi_da_nop,hoc_phi,hoc_ky_ma_goc_nguon,ma_ho_so_goc_nguon,he_thong_nguon_id,
          ma_dinh_danh_ben_ngoai,thoi_diem_tao,thoi_diem_cap_nhat,sha256_ban_ghi_nguon,phien_ban_anh_xa,trang_thai_chuan_hoa)
-        VALUES(?,?,?,N'8810',N'SYN',?,?,SYSUTCDATETIME(),SYSUTCDATETIME(),REPLICATE('a',64),N'SYN-v1',N'VALID')
-        """,student,term,new BigDecimal(value),source,"SYN-"+UUID.randomUUID());}
+        VALUES(?,?,?,?,N'8810',N'SYN',?,?,SYSUTCDATETIME(),SYSUTCDATETIME(),REPLICATE('a',64),N'SYN-v1',N'VALID')
+        """,student,term,new BigDecimal(value),new BigDecimal(value),source,"SYN-"+UUID.randomUUID());}
     Map<String,Long> counts(){var result=new TreeMap<String,Long>();for(String t:List.of("kkht_ho_so_ky","hb_lan_dong_bo","kkht_snapshot_sinh_vien","kkht_snapshot_hoc_phan","kkht_hoc_phi_sinh_vien_ky","hb_nhat_ky"))result.put(t,db().jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo."+t,Long.class));return result;}
     @Test void groupedContextAndRepeatedChecksReadLiveFactsWithoutWritingOrTouchingRound(){fixture(f->{
         var before=counts();var root=groups.writer.doc(f.round());var ctx=context.doc(f.round());assertThat(ctx.body().roundEtag()).isEqualTo(root.etag());assertThat(ctx.etag()).isNotEqualTo(root.etag());
