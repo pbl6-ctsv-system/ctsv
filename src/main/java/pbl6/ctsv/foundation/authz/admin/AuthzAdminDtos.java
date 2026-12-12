@@ -147,6 +147,7 @@ public final class AuthzAdminDtos {
     public record AuditEntryResponse(
             String id,
             String actorUserId,
+            String actorDisplayName,
             String targetType,
             String targetId,
             String action,

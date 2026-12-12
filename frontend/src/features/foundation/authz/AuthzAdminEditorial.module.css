@@ -174,11 +174,74 @@
   font-size: var(--ed-text-sm);
 }
 
-.denyItemCode {
-  font-family: var(--ed-font-mono);
-  font-size: var(--ed-text-xs);
-  min-width: 0;
+.tabPanel .cellStack button,
+.tabPanel td > button,
+.inspectorLinks button,
+.grantList button {
+  min-height: 24px;
+  color: var(--ed-accent);
   overflow-wrap: anywhere;
+}
+
+.inspectorLinks button {
+  text-align: center;
+}
+
+.grantList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.changeRow {
+  display: grid;
+  gap: var(--ed-sp-1);
+  padding-block: var(--ed-sp-3);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.changeRow + .changeRow {
+  border-top: 1px solid var(--ed-border);
+}
+
+.changeValues {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-2);
+  color: var(--ed-text-2);
+}
+
+.changeValues strong {
+  color: var(--ed-accent);
+}
+
+.technical,
+.rangeNote {
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-2);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.rangeNote {
+  margin-block: calc(-1 * var(--ed-sp-2));
+}
+
+.technical {
+  border-top: 1px solid var(--ed-border);
+  padding-top: var(--ed-sp-3);
+}
+
+.technical summary {
+  cursor: pointer;
+  color: var(--ed-accent);
+  font-weight: 600;
+}
+
+.technical pre {
+  margin-block: var(--ed-sp-2);
 }
 
 .denyItemTag {
@@ -191,16 +254,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.permChip {
-  padding: 2px 7px;
-  border-radius: 5px;
-  background: var(--ed-surface);
-  border: 1px solid var(--ed-border-strong);
-  font-family: var(--ed-font-mono);
-  font-size: var(--ed-text-xs);
-  color: var(--ed-text-2);
 }
 
 .inspectorNote {
@@ -218,6 +271,7 @@
   line-height: 1.5;
 }
 
+.inspectorLinks,
 .inspectorActionGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -253,6 +307,15 @@
 }
 
 @media (max-width: 640px) {
+  .tabPanel .cellStack button,
+  .tabPanel td > button,
+  .inspectorLinks button,
+  .grantList button,
+  .denyItem button,
+  .technical summary {
+    min-height: 44px;
+  }
+
   .searchBoxGrants,
   .searchBoxAudit,
   .dateInput {

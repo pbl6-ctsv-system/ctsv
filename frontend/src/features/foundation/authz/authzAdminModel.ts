@@ -1,5 +1,6 @@
 import type {
   AuditTargetType,
+  AuditEntryResponse,
   AuthzAdminTabId,
   GrantStatus,
   ProfileAttachmentPayload,
@@ -78,11 +79,11 @@ export const GRANT_STATUS_LABELS: Record<GrantStatus, string> = {
 };
 
 export const AUDIT_TARGET_LABELS: Record<AuditTargetType, string> = {
-  GRANT: 'Bản cấp quyền (GRANT)',
-  ROLE_TEMPLATE: 'Mẫu quyền vai trò (ROLE_TEMPLATE)',
-  ROLE: 'Vai trò hệ thống (ROLE)',
-  PERMISSION: 'Mã quyền (PERMISSION)',
-  IDENTITY: 'Danh tính L1A (IDENTITY)',
+  GRANT: 'Lượt cấp',
+  ROLE_TEMPLATE: 'Mẫu quyền vai trò',
+  ROLE: 'Vai trò',
+  PERMISSION: 'Quyền',
+  IDENTITY: 'Hồ sơ CTSV',
 };
 
 const AUDIT_ACTION_LABELS: Record<string, string> = {
@@ -90,12 +91,12 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   GRANT_UPDATE: 'Cập nhật thời hạn bản cấp',
   GRANT_REVOKE: 'Thu hồi bản cấp',
   GRANT_CANCEL: 'Hủy lịch cấp',
-  GRANT_DENY_UPDATE: 'Cập nhật mục bỏ tích (DENY)',
+  GRANT_DENY_UPDATE: 'Điều chỉnh ngoại lệ',
   ROLE_TEMPLATE_UPDATE: 'Cập nhật mẫu quyền vai trò',
   ROLE_STATUS_UPDATE: 'Bật / tắt vai trò khẩn cấp',
   PERMISSION_STATUS_UPDATE: 'Bật / tắt mã quyền khẩn cấp',
-  IDENTITY_CREATE: 'Kích hoạt danh tính L1A',
-  IDENTITY_UPDATE: 'Cập nhật danh tính L1A',
+  IDENTITY_CREATE: 'Kích hoạt CTSV',
+  IDENTITY_UPDATE: 'Cập nhật hồ sơ CTSV',
 };
 
 const MODULE_ORDER_INDEX = new Map<string, number>(
@@ -134,15 +135,10 @@ export function extractActiveCatalogModules(
 
 export function filterRoleModuleOptions(
   supportedModuleCodes: readonly string[],
-  activeCatalogModules?: readonly string[],
+  activeCatalogModules: readonly string[],
 ): string[] {
-  const sortedSupported = sortModuleCodes(supportedModuleCodes);
-  if (!activeCatalogModules || activeCatalogModules.length === 0) {
-    return sortedSupported;
-  }
   const activeSet = new Set(activeCatalogModules);
-  const filtered = sortedSupported.filter((code) => activeSet.has(code));
-  return filtered.length > 0 ? filtered : sortedSupported;
+  return sortModuleCodes(supportedModuleCodes.filter((code) => activeSet.has(code)));
 }
 
 export function moduleLabel(code: string): string {
@@ -497,6 +493,80 @@ export function validateAuditWindow(input: {
     }
   }
   return errors;
+}
+
+export function auditActorLabel(entry: Pick<AuditEntryResponse, 'actorUserId' | 'actorDisplayName'>) {
+  return entry.actorDisplayName?.trim() || (entry.actorUserId ? `Người dùng #${entry.actorUserId}` : 'Hệ thống');
+}
+
+function snapshotFields(raw: string | null): Record<string, unknown> | null {
+  if (!raw) return {};
+  try {
+    const value = JSON.parse(raw);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+const AUDIT_ROLE_NAMES: Record<string, string> = {
+  admin_ctsv: 'Quản trị CTSV', cv_ctsv: 'Chuyên viên CTSV',
+  pho_truong_phong: 'Phó Trưởng phòng', pho_hieu_truong: 'Phó Hiệu trưởng',
+  gvcn: 'Giáo viên chủ nhiệm', lop_truong: 'Lớp trưởng', khoa: 'Đại diện khoa', sinh_vien: 'Sinh viên',
+};
+
+export function auditSubject(entry: AuditEntryResponse) {
+  const fields = snapshotFields(entry.afterSnapshot ?? entry.beforeSnapshot);
+  if (entry.targetType === 'PERMISSION') return permissionDisplayLabel(entry.targetId);
+  if (entry.targetType === 'ROLE') return AUDIT_ROLE_NAMES[entry.targetId] ?? entry.targetId;
+  const id = entry.targetType === 'GRANT' ? `Lượt cấp #${entry.targetId}` : auditTargetLabel(entry.targetType);
+  if (typeof fields?.roleCode === 'string' && typeof fields.moduleCode === 'string') {
+    return `${AUDIT_ROLE_NAMES[fields.roleCode] ?? fields.roleCode} · ${moduleShortLabel(fields.moduleCode)} · ${id}`;
+  }
+  return entry.targetType === 'GRANT' ? id : `${id} #${entry.targetId}`;
+}
+
+export function auditChanges(before: string | null, after: string | null) {
+  const changes: { label: string; before: string; after: string }[] = [];
+  const a = snapshotFields(before);
+  const b = snapshotFields(after);
+  if (!a || !b) return changes;
+  const fields: Record<string, string> = {
+    active: 'Trạng thái', staffLinked: 'Hồ sơ cán bộ', studentLinked: 'Hồ sơ sinh viên',
+    effectiveFrom: 'Bắt đầu', effectiveTo: 'Kết thúc',
+  };
+  for (const [key, label] of Object.entries(fields)) {
+    if (a[key] === b[key]) continue;
+    const display = (value: unknown) => {
+      if (value === undefined) return 'Chưa có';
+      if (typeof value === 'boolean') {
+        if (key === 'active') return value ? 'Đang bật' : 'Đã tắt';
+        return value ? 'Đã gắn' : 'Chưa gắn';
+      }
+      if (value === null && key === 'effectiveTo') return 'Không giới hạn';
+      return typeof value === 'string' ? formatViDateTime(value) : '—';
+    };
+    changes.push({ label, before: display(a[key]), after: display(b[key]) });
+  }
+  for (const key of ['permissionCodes', 'deniedPermissionCodes']) {
+    const codes = (value: unknown) => new Set<string>(
+      Array.isArray(value) ? value.filter((item) => typeof item === 'string') : [],
+    );
+    const prev = codes(a[key]);
+    const next = codes(b[key]);
+    for (const code of new Set([...prev, ...next])) {
+      if (prev.has(code) === next.has(code)) continue;
+      const display = (has: boolean) => key === 'permissionCodes'
+        ? (has ? 'Có trong mẫu' : 'Ngoài mẫu')
+        : (has ? 'Chặn riêng' : 'Theo mẫu');
+      changes.push({
+        label: permissionDisplayLabel(code),
+        before: before ? display(prev.has(code)) : 'Chưa có',
+        after: display(next.has(code)),
+      });
+    }
+  }
+  return changes;
 }
 
 export function parseAuditSnapshot(

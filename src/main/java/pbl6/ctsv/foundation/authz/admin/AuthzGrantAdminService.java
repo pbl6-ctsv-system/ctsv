@@ -585,13 +585,18 @@ public final class AuthzGrantAdminService {
 
     private long insertCanonicalGrantRow(
             long userId, long roleId, GrantModuleCode moduleCode, Instant from, Instant to, long actorUserId) {
+        // Check the live template in the INSERT. Replays and exact reuse never reach this point.
         Long id = jdbc.queryForObject(
                 """
                 SET NOCOUNT ON;
                 INSERT dbo.phan_quyen_nguoi_dung(
                     nguoi_dung_id, vai_tro_id, ma_phan_he, don_vi_id, bao_gom_don_vi_con,
                     hieu_luc_tu, hieu_luc_den, nguoi_cap_quyen_id, thoi_diem_tao, la_grant_chuan)
-                VALUES (?, ?, ?, NULL, 0, ?, ?, ?, TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00'), 1);
+                SELECT ?, ?, ?, NULL, 0, ?, ?, ?, TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00'), 1
+                WHERE EXISTS (
+                    SELECT 1 FROM dbo.vai_tro_quyen
+                    WHERE vai_tro_id = ? AND ma_phan_he_ap_dung = ?
+                );
                 SELECT CAST(SCOPE_IDENTITY() AS bigint);
                 """,
                 Long.class,
@@ -600,9 +605,14 @@ public final class AuthzGrantAdminService {
                 moduleCode.name(),
                 AuthzAdminSupport.toUtcOffset(from),
                 AuthzAdminSupport.toUtcOffset(to),
-                actorUserId);
+                actorUserId,
+                roleId,
+                moduleCode.name());
         if (id == null) {
-            throw AuthzException.unavailable();
+            throw AuthzException.conflict(
+                    "BUSINESS_STATE_CONFLICT",
+                    "Chưa có mẫu quyền áp dụng",
+                    "Vai trò chưa có quyền nào trong mẫu của phân hệ này. Vui lòng kiểm tra ma trận quyền.");
         }
         return id;
     }

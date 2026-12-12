@@ -166,7 +166,7 @@ export function ActivateIdentityModal({
             disabled={busy}
             onClick={onClose}
           >
-            Hủy
+            Quay lại
           </button>
           <button
             type="submit"
@@ -183,11 +183,13 @@ export function ActivateIdentityModal({
         <div className={styles.inlineSummaryRow}>
           <StatusTag tone="info" label="Tài khoản đăng nhập" />
           <strong className={styles.cellPrimary}>{account.username}</strong>
-          <span className={`${styles.cellSub} ${styles.mono}`} translate="no">
-            {account.accountId}
-          </span>
+          <details className={styles.fieldHint}>
+            <summary>Mã tài khoản</summary>
+            <span className={styles.mono} translate="no">{account.accountId}</span>
+          </details>
         </div>
 
+        <span className={styles.fieldHint}>Kích hoạt tạo hồ sơ CTSV. Bạn có thể cấp vai trò sau khi hoàn tất.</span>
         {submitError != null && (
           <InlineBanner tone="danger" title="Kích hoạt tài khoản thất bại">
             <span>{extractConflictDetail(submitError) || errorMessage(submitError)}</span>

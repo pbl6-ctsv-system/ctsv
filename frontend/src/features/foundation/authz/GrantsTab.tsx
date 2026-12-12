@@ -33,10 +33,10 @@ import type {
   SharedAuthzCatalog,
 } from './authzAdminTypes';
 import { CreateGrantModal } from './CreateGrantModal';
-import { GrantDetailModal } from './GrantDetailModal';
+import { GrantDetailModal, type GrantAction } from './GrantDetailModal';
 import { GrantInspector } from './GrantInspector';
 import { IdentityDirectoryModal } from './IdentityDirectoryModal';
-import { UserEffectiveModal } from './UserEffectiveModal';
+import { UserInspector, useUserInspection } from './UserInspector';
 import edStyles from './AuthzAdminEditorial.module.css';
 
 function grantStatusTone(status: GrantStatus): StatusTagTone {
@@ -48,6 +48,8 @@ export function GrantsTab({
   catalog,
   isActive = true,
   grantDetailVersion = 0,
+  grantLink,
+  onShowHistory,
   canManageAuth,
   initialActivateAccountId,
   onConsumeActivateAccountId,
@@ -60,6 +62,8 @@ export function GrantsTab({
   catalog: SharedAuthzCatalog;
   isActive?: boolean;
   grantDetailVersion?: number;
+  grantLink: { grantId: string } | null;
+  onShowHistory: (grantId: string) => void;
   canManageAuth: boolean;
   initialActivateAccountId?: string;
   onConsumeActivateAccountId?: () => void;
@@ -105,9 +109,11 @@ export function GrantsTab({
 
   // Write modals (preserve 100% existing ETag / Idempotency-Key / reason logic)
   const [showCreate, setShowCreate] = useState(false);
-  const [createInitialUser, setCreateInitialUser] = useState<IdentitySummaryResponse | null>(null);
-  const [detailGrantId, setDetailGrantId] = useState<string>('');
+  const [createInitialUser, setCreateInitialUser] = useState<Omit<IdentitySummaryResponse, 'accountIds' | 'etag'> | null>(null);
+  const [detail, setDetail] = useState<{ grantId: string; action: GrantAction } | null>(null);
   const [effectiveUserId, setEffectiveUserId] = useState<string>('');
+  const [userPage, setUserPage] = useState(0);
+  const inspection = useUserInspection(client, effectiveUserId, userPage, inspectorTick);
   const [showIdentityModal, setShowIdentityModal] = useState<boolean>(
     () => Boolean(initialActivateAccountId),
   );
@@ -172,18 +178,17 @@ export function GrantsTab({
     if (!isActive) {
       setShowCreate(false);
       setCreateInitialUser(null);
-      setDetailGrantId('');
-      setEffectiveUserId('');
+      setDetail(null);
       setShowIdentityModal(false);
       return;
     }
     if (grantDetailVersion !== lastGrantDetailVersionRef.current) {
       lastGrantDetailVersionRef.current = grantDetailVersion;
-      if (inspectedGrant) {
+      if (inspectedGrant || effectiveUserId) {
         setInspectorTick((t) => t + 1);
       }
     }
-  }, [isActive, grantDetailVersion, inspectedGrant]);
+  }, [isActive, grantDetailVersion, inspectedGrant, effectiveUserId]);
 
   // Lazy-load full grant detail strictly when a row is selected; reset stale detail immediately
   useEffect(() => {
@@ -248,9 +253,23 @@ export function GrantsTab({
 
   const closeInspector = useCallback(() => {
     setInspectedGrant(null);
+    setEffectiveUserId('');
   }, []);
 
+  useEffect(() => {
+    if (!grantLink) return;
+    closeInspector();
+    setDetail({ grantId: grantLink.grantId, action: 'view' });
+  }, [grantLink, closeInspector]);
+
+  function showPerson(userId: string) {
+    setInspectedGrant(null);
+    setUserPage(0);
+    setEffectiveUserId((current) => current === userId ? '' : userId);
+  }
+
   function handleSelectGrantRow(grant: GrantSummaryResponse) {
+    setEffectiveUserId('');
     setInspectedGrant((prev) => (prev?.grantId === grant.grantId ? null : grant));
   }
 
@@ -297,7 +316,7 @@ export function GrantsTab({
           className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
           onClick={() => setShowIdentityModal(true)}
         >
-          Danh bạ &amp; Kích hoạt
+          Kích hoạt CTSV
         </button>
         <button
           type="button"
@@ -320,20 +339,45 @@ export function GrantsTab({
     if (!isActive) {
       return;
     }
+    if (effectiveUserId) {
+      onInspectorChange?.(
+        <UserInspector
+          key={effectiveUserId}
+          inspection={inspection}
+          onPage={setUserPage}
+          onRetry={() => setInspectorTick((t) => t + 1)}
+          userId={effectiveUserId}
+          onClose={closeInspector}
+          onGrant={handleSelectGrantRow}
+          onCreate={(user) => {
+            setCreateInitialUser(user);
+            setShowCreate(true);
+          }}
+        />,
+      );
+      return () => onInspectorChange?.(null);
+    }
     if (!inspectedGrant) {
       onInspectorChange?.(null);
       return;
     }
     onInspectorChange?.(
       <GrantInspector
+        key={inspectedGrant.grantId}
+        client={client}
+        onChanged={(title) => {
+          setBanner({ tone: 'ok', title });
+          handleGrantMutated();
+        }}
         grant={inspectedGrant}
         detail={inspectorDetail}
         loading={inspectorLoading}
         error={inspectorError}
         onRetry={() => setInspectorTick((t) => t + 1)}
         onClose={closeInspector}
-        onOpenDetail={setDetailGrantId}
-        onOpenEffective={setEffectiveUserId}
+        onOpenDetail={(action) => setDetail({ grantId: inspectedGrant.grantId, action })}
+        onOpenEffective={showPerson}
+        onShowHistory={onShowHistory}
       />,
     );
     return () => onInspectorChange?.(null);
@@ -341,6 +385,11 @@ export function GrantsTab({
     isActive,
     onInspectorChange,
     inspectedGrant,
+    client,
+    effectiveUserId,
+    inspection,
+    onShowHistory,
+    handleGrantMutated,
     inspectorDetail,
     inspectorLoading,
     inspectorError,
@@ -377,7 +426,7 @@ export function GrantsTab({
                 <button
                   type="button"
                   className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                  onClick={() => setDetailGrantId(banner.grantId!)}
+                  onClick={() => setDetail({ grantId: banner.grantId!, action: 'view' })}
                 >
                   Xem chi tiết #{banner.grantId}
                 </button>
@@ -479,7 +528,7 @@ export function GrantsTab({
           onClick={() => setShowUserFilter((prev) => !prev)}
         >
           <Icon name="users" size={14} />
-          <span>Danh bạ</span>
+          <span>Lọc theo người</span>
           {filterUser && <span className={kitStyles.filterBadgeCount}>1</span>}
         </button>
 
@@ -517,9 +566,9 @@ export function GrantsTab({
               <button
                 type="button"
                 className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                onClick={() => setEffectiveUserId(filterUser.userId)}
+                onClick={() => showPerson(filterUser.userId)}
               >
-                Đối soát quyền hiệu lực của tài khoản này
+                Xem quyền trực tiếp
               </button>
             </div>
           )}
@@ -564,7 +613,7 @@ export function GrantsTab({
           <DataTable ariaLabel="Danh sách bản cấp quyền cố định toàn trường" busy={loading}>
             <thead>
               <tr>
-                <th scope="col">Cán bộ</th>
+                <th scope="col">Người dùng</th>
                 <th scope="col">Vai trò &amp; Phân hệ</th>
                 <th scope="col">Thời hạn hiệu lực</th>
                 <th scope="col">Trạng thái</th>
@@ -584,25 +633,26 @@ export function GrantsTab({
                   grant.email && grant.email.trim() !== primaryName
                     ? grant.email.trim()
                     : null;
+                const isPerson = effectiveUserId === grant.userId;
                 const isSelected = inspectedGrant?.grantId === grant.grantId;
 
                 return (
                   <tr
                     key={grant.grantId}
                     className={`${kitStyles.tableRowInteractive}${
-                      isSelected ? ` ${kitStyles.tableRowSelected}` : ''
+                      isSelected || isPerson ? ` ${kitStyles.tableRowSelected}` : ''
                     }`}
                     onClick={() => handleSelectGrantRow(grant)}
                   >
-                    <td data-label="Cán bộ">
+                    <td data-label="Người dùng">
                       <div className={edStyles.cellStack}>
                         <button
                           type="button"
                           className={kitStyles.rowTriggerBtn}
-                          aria-expanded={isSelected}
+                          aria-expanded={isPerson}
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleSelectGrantRow(grant);
+                            showPerson(grant.userId);
                           }}
                         >
                           {primaryName}
@@ -617,7 +667,17 @@ export function GrantsTab({
                     <td data-label="Vai trò & Phân hệ">
                       <div className={edStyles.cellStack}>
                         <span className={edStyles.cellPrimary}>
-                          {grant.roleName}
+                          <button
+                            type="button"
+                            className={kitStyles.rowTriggerBtn}
+                            aria-expanded={isSelected}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSelectGrantRow(grant);
+                            }}
+                          >
+                            {grant.roleName}
+                          </button>
                           <span className={edStyles.moduleChip} translate="no">
                             {grant.moduleCode}
                           </span>
@@ -672,8 +732,7 @@ export function GrantsTab({
       {isActive && showCreate && (
         <CreateGrantModal
           client={client}
-          roles={directRoles}
-          activeCatalogModules={activeCatalogModules}
+          catalog={catalog}
           initialUser={createInitialUser}
           onSaved={handleCreatedGrant}
           onOpenIdentityDirectory={() => {
@@ -687,20 +746,14 @@ export function GrantsTab({
         />
       )}
 
-      {isActive && detailGrantId && (
+      {isActive && detail && (
         <GrantDetailModal
+          key={detail.grantId}
           client={client}
-          grantId={detailGrantId}
+          grantId={detail.grantId}
+          action={detail.action}
           onChanged={handleGrantMutated}
-          onClose={() => setDetailGrantId('')}
-        />
-      )}
-
-      {isActive && effectiveUserId && (
-        <UserEffectiveModal
-          client={client}
-          userId={effectiveUserId}
-          onClose={() => setEffectiveUserId('')}
+          onClose={() => setDetail(null)}
         />
       )}
 

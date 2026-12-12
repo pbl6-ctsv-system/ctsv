@@ -97,14 +97,16 @@ class AuthzAdminConcurrencyIT {
             // Race 1b: 2 concurrent POST /cap-quyen SAME user+module DIFFERENT roles -> BOTH succeed 201!
             UUID k3 = UUID.randomUUID();
             UUID k4 = UUID.randomUUID();
+            // Both roles have DRL templates. Keep this interval separate from the overlap races.
+            Instant multiFrom = from.plus(10, ChronoUnit.DAYS);
             raceKeys.add(k3);
             raceKeys.add(k4);
             var raceMulti = runConcurrent(
                     () -> grantService.createGrant(adminSession, k3, new CreateGrantCommand(
-                            target.userId(), "pho_truong_phong", "DRL", from, null,
+                            target.userId(), "pho_truong_phong", "DRL", multiFrom, null,
                             List.of(), RACE_REASON_PREFIX + "multi-role-1")),
                     () -> grantService.createGrant(adminSession, k4, new CreateGrantCommand(
-                            target.userId(), "pho_hieu_truong", "DRL", from, null,
+                            target.userId(), "cv_ctsv", "DRL", multiFrom, null,
                             List.of(), RACE_REASON_PREFIX + "multi-role-2")));
 
             assertThat(raceMulti.successCount()).isEqualTo(2);
@@ -116,10 +118,10 @@ class AuthzAdminConcurrencyIT {
             raceKeys.add(sharedKey);
             var raceSameKeyMismatch = runConcurrent(
                     () -> grantService.createGrant(adminSession, sharedKey, new CreateGrantCommand(
-                            target.userId(), "cv_ctsv", "MGHP", from, from.plus(5, ChronoUnit.DAYS),
+                            target.userId(), "pho_truong_phong", "DRL", from, from.plus(5, ChronoUnit.DAYS),
                             List.of(), RACE_REASON_PREFIX + "samekey-A")),
                     () -> grantService.createGrant(adminSession, sharedKey, new CreateGrantCommand(
-                            target.userId(), "cv_ctsv", "MGHP", from.plus(1, ChronoUnit.DAYS), from.plus(6, ChronoUnit.DAYS),
+                            target.userId(), "pho_truong_phong", "DRL", from.plus(1, ChronoUnit.DAYS), from.plus(6, ChronoUnit.DAYS),
                             List.of(), RACE_REASON_PREFIX + "samekey-B")));
 
             assertThat(raceSameKeyMismatch.successCount()).isEqualTo(1);

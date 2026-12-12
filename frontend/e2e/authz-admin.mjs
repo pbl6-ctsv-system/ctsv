@@ -1,6 +1,8 @@
 // Real-browser verification for AUTHZ-07 (Vite DEV + real Chrome via playwright-core + stateful HTTP stub faithful to AUTHZ-05, 0 DB writes).
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
+import { checkInspectors } from './authz-admin-inspectors.mjs';
+import { checkGrantModules } from './authz-admin-modules.mjs';
 import { toLocalDateTimeInput } from '../src/features/foundation/authz/authzAdminModel.ts';
 import {
   BASE_ADMIN,
@@ -71,7 +73,12 @@ try {
   });
 
   // B02: Tab 1 create grant with atomic DENY, dual direct roles on DRL, reused 2-bound match, and 409 overlap
-  await runCase('AUTHZ07-B02-tab1-create-dual-roles-deny-reused-overlap', {}, async ({ page, recordedRequests, login }) => {
+  await runCase('AUTHZ07-B02-tab1-create-dual-roles-deny-reused-overlap', {}, async ({ page, fixtures, recordedRequests, login }) => {
+    const now = new Date('2026-12-12T03:00:00Z');
+    await page.clock.setFixedTime(now);
+    const scheduled = fixtures.grants.find((g) => g.grantId === '102');
+    scheduled.effectiveFrom = new Date(now.getTime() + 30 * 86_400_000).toISOString();
+    scheduled.effectiveTo = new Date(now.getTime() + 60 * 86_400_000).toISOString();
     await login('/quan-tri/phan-quyen');
     await waitVisible(page.getByRole('heading', { name: 'Phân quyền CTSV', exact: true }));
     assert.equal(
@@ -142,7 +149,7 @@ try {
       .evaluate((el) => el.scrollHeight - el.clientHeight);
     assert.ok(tabOverflowY <= 0, `Tab bar must not show vertical scrollbar (delta=${tabOverflowY}px)`);
 
-    // Create a second direct role (pho_hieu_truong / DRL) for user #10 (who already has cv_ctsv / DRL)
+    // Create a second direct role (pho_truong_phong / DRL) for user #10 (who already has cv_ctsv / DRL)
     await page.getByRole('button', { name: 'Cấp quyền mới', exact: true }).click();
     const dialog = page.locator('dialog[open]');
     await waitVisible(dialog);
@@ -150,46 +157,87 @@ try {
     await waitVisible(dialog.getByRole('button', { name: /Trần Văn Chưa Có Hồ Sơ CB/ }));
     assert.equal(await dialog.getByRole('button', { name: /Tài Khoản Đang Khóa/ }).count(), 0, 'Inactive user must be excluded from grant creation');
     await dialog.getByRole('button', { name: /Trần Văn Chưa Có Hồ Sơ CB/ }).click();
+    assert.equal(await dialog.getByLabel('Vai trò', { exact: true }).inputValue(), '');
+    const createModSelect = dialog.getByLabel('Phân hệ áp dụng');
+    assert.equal(await createModSelect.isDisabled(), true);
+    assert.equal(await createModSelect.locator('option:checked').innerText(), 'Chọn vai trò trước');
+    await dialog.getByLabel('Vai trò', { exact: true }).selectOption('cv_ctsv');
     await waitVisible(dialog.getByText(/Tài khoản chưa gắn hồ sơ cán bộ/));
     await dialog.getByRole('button', { name: 'Đổi người', exact: true }).click();
 
     await dialog.getByRole('button', { name: /Nguyễn Thị Chuyên Viên/ }).click();
     await dialog.getByLabel('Vai trò', { exact: true }).selectOption('cv_ctsv');
-    const createModSelect = dialog.getByLabel('Phân hệ áp dụng');
+    assert.equal(await createModSelect.isEnabled(), true);
+    assert.equal(await createModSelect.inputValue(), '');
+    assert.equal(await dialog.getByRole('button', { name: 'Xác nhận cấp quyền' }).isDisabled(), true);
+    assert.equal(recordedRequests.filter((r) => r.pathname.includes('/phan-he/')).length, 0);
     assert.deepEqual(
       await createModSelect.locator('option').evaluateAll((opts) => opts.map((o) => o.value)),
-      ['DRL'],
+      ['', 'DRL'],
       'CreateGrantModal must only list populated subsystem modules for cv_ctsv',
     );
+    await createModSelect.selectOption('DRL');
     assert.equal(await createModSelect.inputValue(), 'DRL');
     await waitVisible(dialog.getByText('Đối soát ký số'));
+    await waitVisible(dialog.getByText(/Đã chọn 3\/3 · 1 đang tắt toàn hệ thống/));
+    await waitVisible(dialog.getByText(/Thời hạn chồng lấn/));
     await waitVisible(dialog.getByText('drl.signing.reconcile'));
     if (screenshotDir) {
       await page.screenshot({ path: `${screenshotDir}/authz07-create-grant-modal.png`, fullPage: false });
     }
+    const immediate = dialog.getByLabel('Có hiệu lực ngay');
+    const start = dialog.getByLabel('Bắt đầu hiệu lực');
+    await immediate.uncheck();
+    await start.fill('2030-05-01T14:30');
+    await immediate.check();
+    assert.equal(await start.inputValue(), '');
+    await immediate.uncheck();
+    assert.equal(await start.inputValue(), '2030-05-01T14:30');
+    await immediate.check();
     // Uncheck drl.signing.reconcile (atomic DENY) and attempt overlap on existing cv_ctsv/DRL
     await dialog.getByRole('checkbox', { name: /drl\.signing\.reconcile/ }).uncheck();
     await dialog.getByLabel(/Lý do cấp quyền/).fill('Kiểm thử chồng khoảng và bỏ tích');
     await dialog.getByRole('button', { name: 'Xác nhận cấp quyền', exact: true }).click();
-    await waitVisible(dialog.getByText(/chồng lấn/i));
+    await waitVisible(dialog.getByText(/Không thể tạo bản cấp quyền/));
+    const conflict = dialog.getByText(/Khoảng thời gian cấp quyền bị chồng lấn/);
+    await waitVisible(conflict);
+    assert.ok(await conflict.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(rect.left + 5, rect.top + 5));
+    }), 'Conflict should be in view despite scrolling to the bottom');
     // Form state must be preserved on 409
     assert.equal(await dialog.getByLabel(/Lý do cấp quyền/).inputValue(), 'Kiểm thử chồng khoảng và bỏ tích');
 
-    // Switch role to pho_hieu_truong (dual direct role on DRL -> succeeds)
+    // DRL has no vice rector template. Changing roles always resets the subsystem.
     await dialog.getByLabel('Vai trò', { exact: true }).selectOption('pho_hieu_truong');
+    assert.equal(await createModSelect.inputValue(), '');
+    await createModSelect.selectOption('DRL');
+    await waitVisible(dialog.getByText(/Vai trò này chưa có mẫu trong phân hệ đã chọn/));
+    assert.equal(await dialog.getByRole('button', { name: 'Xác nhận cấp quyền' }).isDisabled(), true);
+
+    // A second role is allowed up to the start of the already scheduled grant.
+    await dialog.getByLabel('Vai trò', { exact: true }).selectOption('pho_truong_phong');
+    assert.equal(await createModSelect.inputValue(), '');
+    await createModSelect.selectOption('DRL');
+    await dialog.getByLabel('Không giới hạn thời gian').uncheck();
+    await dialog.getByLabel('Kết thúc hiệu lực').fill(toLocalDateTimeInput(scheduled.effectiveFrom));
     await dialog.getByRole('button', { name: 'Xác nhận cấp quyền', exact: true }).click();
-    await waitVisible(page.getByText(/Đã cấp quyền Phó Hiệu trưởng/));
+    await waitVisible(page.getByText(/Đã cấp quyền Phó Trưởng phòng/));
 
     const postReqs = recordedRequests.filter((r) => r.method === 'POST' && r.pathname === `${BASE_ADMIN}/cap-quyen`);
     assert.equal(postReqs.length, 2);
     assert.deepEqual(postReqs[0].body.deniedPermissionCodes, ['drl.signing.reconcile']);
+    assert.deepEqual(postReqs[1].body.deniedPermissionCodes, []);
+    assert.equal(postReqs[1].body.moduleCode, 'DRL');
 
     // Re-create exact 2-bound match against grant #101 (timezone-portable!) -> reused: true banner
     await page.getByRole('button', { name: 'Cấp quyền mới', exact: true }).click();
     await waitVisible(dialog);
     await dialog.getByRole('button', { name: /Nguyễn Thị Chuyên Viên/ }).click();
     await dialog.getByLabel('Vai trò', { exact: true }).selectOption('cv_ctsv');
+    await createModSelect.selectOption('DRL');
     assert.equal(await dialog.getByLabel('Phân hệ áp dụng').inputValue(), 'DRL');
+    await dialog.getByLabel('Có hiệu lực ngay').uncheck();
     await dialog.getByLabel('Bắt đầu hiệu lực').fill(toLocalDateTimeInput('2026-10-01T00:00:00Z'));
     await dialog.getByLabel('Không giới hạn thời gian').uncheck();
     await dialog.getByLabel('Kết thúc hiệu lực').fill(toLocalDateTimeInput('2027-06-30T00:00:00Z'));
@@ -228,14 +276,12 @@ try {
       const row101 = page.locator('tbody tr', { hasText: 'Chuyên viên CTSV' }).filter({ hasText: 'Đang hiệu lực' });
       await row101.click();
       await waitVisible(inspector);
-      await waitVisible(inspector.getByText('drl.signing.reconcile'));
-      await inspector.getByRole('button', { name: 'Điều chỉnh · Gia hạn', exact: true }).click();
+      await waitVisible(inspector.getByText('Đối soát ký số'));
+      await inspector.getByRole('button', { name: 'Gia hạn', exact: true }).click();
       const detailDialog = page.locator('dialog[open]').first();
       await waitVisible(detailDialog);
       assert.equal(await detailDialog.getByLabel('Bắt đầu hiệu lực').isDisabled(), true, 'ACTIVE effectiveFrom must be disabled');
-      await waitVisible(
-        detailDialog.getByRole('region', { name: 'Phân rã hiệu lực quyền' }).getByText('drl.legacy.old'),
-      );
+      assert.equal(await detailDialog.getByRole('button', { name: 'Lưu điều chỉnh' }).count(), 0);
 
       // Toggle clearEffectiveTo -> PATCH keeps DENY
       await detailDialog.getByLabel(/Không giới hạn thời gian/).check();
@@ -246,18 +292,22 @@ try {
       await confirmDialog.getByRole('button', { name: 'Lưu thời hạn', exact: true }).click();
       await waitVisible(detailDialog.getByText(/Đã lưu thay đổi bản cấp quyền thành công/));
 
+      await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+      await inspector.getByRole('button', { name: 'Điều chỉnh quyền' }).click();
+      await waitVisible(detailDialog.getByText('drl.legacy.old'));
+      assert.equal(await detailDialog.getByLabel('Bắt đầu hiệu lực').count(), 0);
       // Re-tick drl.signing.reconcile -> 412 first -> click Tải lại bản mới nhất -> re-submit succeeds (preserving drl.legacy.old!)
       await detailDialog.getByRole('checkbox', { name: /drl\.signing\.reconcile/ }).check();
-      await detailDialog.getByRole('button', { name: 'Lưu bỏ tích', exact: true }).click();
+      await detailDialog.getByRole('button', { name: 'Lưu điều chỉnh', exact: true }).click();
       await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Khôi phục quyền đối soát ký số');
-      await confirmDialog.getByRole('button', { name: 'Lưu mục bỏ tích', exact: true }).click();
+      await confirmDialog.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
       await waitVisible(confirmDialog.getByText(/Xung đột phiên bản dữ liệu \(412\)/));
       await confirmDialog.getByRole('button', { name: 'Tải lại bản mới nhất', exact: true }).click();
       // Retry after reload
       await detailDialog.getByRole('checkbox', { name: /drl\.signing\.reconcile/ }).check();
-      await detailDialog.getByRole('button', { name: 'Lưu bỏ tích', exact: true }).click();
+      await detailDialog.getByRole('button', { name: 'Lưu điều chỉnh', exact: true }).click();
       await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Khôi phục quyền đối soát lần 2');
-      await confirmDialog.getByRole('button', { name: 'Lưu mục bỏ tích', exact: true }).click();
+      await confirmDialog.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
       await waitVisible(detailDialog.getByText(/Đã lưu thay đổi bản cấp quyền thành công/));
       await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
@@ -272,12 +322,16 @@ try {
       await row102.click();
       await waitVisible(inspector.getByText('Phó Trưởng phòng CTSV'));
       await waitVisible(inspector.getByRole('button', { name: 'Hủy lịch cấp', exact: true }));
-      await inspector.getByRole('button', { name: 'Điều chỉnh · Lịch cấp', exact: true }).click();
+      await inspector.getByRole('button', { name: 'Đổi lịch cấp', exact: true }).click();
       await waitVisible(detailDialog.getByText(/Chưa tới thời gian hiệu lực/));
       assert.equal(await detailDialog.getByLabel('Bắt đầu hiệu lực').isDisabled(), false, 'SCHEDULED effectiveFrom must be editable');
-      await detailDialog.getByRole('button', { name: 'Hủy lịch cấp', exact: true }).click();
+      await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+      await inspector.getByRole('button', { name: 'Hủy lịch cấp', exact: true }).click();
+      assert.equal(await page.locator('dialog[open]').count(), 1);
       await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Hủy lịch cấp không còn nhu cầu');
       await confirmDialog.getByRole('button', { name: 'Hủy lịch cấp', exact: true }).click();
+      await waitVisible(row102.getByText('Đã kết thúc'));
+      await inspector.getByRole('button', { name: 'Xem chi tiết', exact: true }).click();
       await waitVisible(detailDialog.getByText(/Lượt cấp đã kết thúc · Chỉ đọc toàn phần/));
       // Pressing Escape while both <dialog> and SideInspector are open must close ONLY <dialog> and keep SideInspector open
       await page.keyboard.press('Escape');
@@ -298,29 +352,26 @@ try {
       const row100 = page.locator('tbody tr', { hasText: 'Quản trị CTSV Gốc' });
       await row100.click();
       await waitVisible(inspector.getByText('Quản trị CTSV Gốc'));
-      await inspector.getByRole('button', { name: 'Điều chỉnh · Gia hạn', exact: true }).click();
+      await inspector.getByRole('button', { name: 'Điều chỉnh quyền', exact: true }).click();
       assert.equal(await detailDialog.getByRole('checkbox', { name: /ctsv\.roles\.manage/ }).isDisabled(), true);
-      await detailDialog.getByRole('button', { name: 'Thu hồi quyền', exact: true }).click();
+      await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+      await inspector.getByRole('button', { name: 'Thu hồi quyền', exact: true }).click();
       await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Thử tự thu hồi quyền quản trị');
       await confirmDialog.getByRole('button', { name: 'Thu hồi quyền', exact: true }).click();
       await waitVisible(confirmDialog.getByText(/Không thể tự thu hồi hoặc tự khóa quyền quản trị của chính bạn/));
       await confirmDialog.getByRole('button', { name: 'Hủy', exact: true }).click();
-      await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
-
-      // 5) User Effective Permissions modal from Inspector
+      // 5) Account inspector from a grant
       await row101.click();
-      await waitVisible(inspector);
-      await inspector.getByRole('button', { name: 'Xem quyền hiệu lực đầy đủ', exact: true }).click();
-      const effDialog = page.locator('dialog[open]').first();
-      await waitVisible(effDialog.getByText('drl.round.manage'));
-      await effDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
+      await inspector.getByRole('button', { name: 'Quyền của người này' }).click();
+      await waitVisible(page.locator('aside').getByText('Quản lý đợt', { exact: true }));
+      await page.keyboard.press('Escape');
     },
   );
 
   // B04: L1A hasNext pagination + AuthAdminPage create -> resume activateAccountId -> attach first-time profile -> edit identity with 409 preservation
   await runCase('AUTHZ07-B04-l1a-hasnext-auth-handoff-activate-edit', {}, async ({ page, login, fixtures, recordedRequests }) => {
     await login('/quan-tri/phan-quyen');
-    await page.getByRole('button', { name: 'Danh bạ & Kích hoạt', exact: true }).click();
+    await page.getByRole('button', { name: 'Kích hoạt CTSV', exact: true }).click();
     const idDialog = page.locator('dialog[open]').first();
     await waitVisible(idDialog.getByText('pending.p1.01'));
     // Verify hasNext pagination (page 1 -> page 2)
@@ -366,6 +417,7 @@ try {
     await waitVisible(activateDialog.getByText(/Kích hoạt tài khoản CTSV · cv\.moi\.2026/));
     assert.ok(recordedRequests.some((r) => r.pathname.endsWith('/tai-khoan-chua-kich-hoat') &&
       new URLSearchParams(r.search).get('keyword') === fixtures.unactivatedAccounts.at(-1).accountId));
+    assert.equal(await page.locator('dialog[open]').count(), 1);
     await activateDialog.getByLabel('Địa chỉ email').fill('cv.moi@dut.udn.vn');
     await activateDialog.getByLabel(/Lý do kích hoạt/).fill('Kích hoạt tài khoản chuyên viên mới');
     await activateDialog.getByRole('button', { name: 'Xác nhận kích hoạt', exact: true }).click();
@@ -567,7 +619,7 @@ try {
   // B07: Tab 4 Audit log — IDENTITY filter, > 90 day block (0 server calls!), diff modal
   await runCase('AUTHZ07-B07-tab4-audit-filters-90d-and-diff', {}, async ({ page, recordedRequests, login }) => {
     await login('/quan-tri/phan-quyen?tab=audit');
-    await waitVisible(page.getByText('corr-authz-07-1'));
+    await waitVisible(page.getByText('Kích hoạt danh tính chuyên viên ĐRL'));
 
     // Filter IDENTITY
     await page.getByLabel('Loại đối tượng').selectOption('IDENTITY');
@@ -599,11 +651,15 @@ try {
     await page.getByRole('button', { name: '7 ngày', exact: true }).click();
     assert.equal(await page.getByLabel('Từ thời điểm').count(), 0, 'Quick range preset must NOT pop open advanced drawer');
     await page.getByLabel('Loại đối tượng').selectOption('');
-    await waitVisible(page.getByText('corr-authz-07-2'));
-    await page.locator('tbody tr', { hasText: 'corr-authz-07-2' }).click();
+    await waitVisible(page.getByText('Điều chỉnh ngoại lệ'));
+    await page.locator('tbody tr', { hasText: 'Điều chỉnh ngoại lệ' }).click();
     const auditInspector = page.locator('aside[aria-label*="Chi tiết nhật ký phân quyền"]');
     await waitVisible(auditInspector);
-    await waitVisible(auditInspector.getByText(/"deniedPermissions"/).first());
+    await waitVisible(auditInspector.getByText('Đối soát ký số'));
+    await waitVisible(auditInspector.getByText(/Chặn riêng/));
+    await auditInspector.getByText('Thông tin kỹ thuật').click();
+    await waitVisible(auditInspector.getByText(/"deniedPermissionCodes"/).first());
+    await waitVisible(auditInspector.getByText('corr-authz-07-2'));
     if (screenshotDir) {
       await page.screenshot({ path: `${screenshotDir}/authz07-tab4-desktop.png`, fullPage: false });
     }
@@ -626,14 +682,16 @@ try {
       }
 
       // Focus return check via keyboard Escape
-      const openBtn = page.getByRole('button', { name: 'Danh bạ & Kích hoạt', exact: true });
+      const openBtn = page.getByRole('button', { name: 'Kích hoạt CTSV', exact: true });
       await openBtn.focus();
       await page.keyboard.press('Enter');
       await waitVisible(page.locator('dialog[open]'));
+      const search = page.getByLabel('Tìm tài khoản chờ kích hoạt', { exact: true });
+      assert.equal(await search.evaluate((el) => el.parentElement.getBoundingClientRect().height), 44);
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('dialog[open]').count(), 0);
       const focusedText = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
-      assert.match(focusedText, /Danh bạ & Kích hoạt/);
+      assert.match(focusedText, /Kích hoạt CTSV/);
     },
   );
 
@@ -655,7 +713,7 @@ try {
       await page.getByRole('button', { name: 'Nguyễn Thị Chuyên Viên', exact: true }).first().click();
       const overlayInspector = page.locator('aside[role="dialog"][aria-modal="true"]');
       await waitVisible(overlayInspector);
-      await waitVisible(overlayInspector.getByText('drl.signing.reconcile'));
+      await waitVisible(overlayInspector.getByText('Quản lý đợt'));
       const drawerOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(drawerOverflow <= 2, `Overlay drawer at 960px must not overflow horizontally, got ${drawerOverflow}px`);
       await page.keyboard.press('Escape');
@@ -905,7 +963,7 @@ try {
       await nav.getByRole('link', { name: 'Phân quyền CTSV', exact: true }).click();
       const tab1Panel = page.getByRole('tabpanel', { name: /Cấp quyền/ });
       await waitVisible(tab1Panel.getByRole('button', { name: 'Nguyễn Thị Chuyên Viên', exact: true }).first());
-      await tab1Panel.getByRole('button', { name: 'Nguyễn Thị Chuyên Viên', exact: true }).first().click();
+      await tab1Panel.getByRole('button', { name: 'Chuyên viên CTSV', exact: true }).first().click();
       const grantInspector = page.locator('aside[aria-label*="Chi tiết và thao tác nhanh"]');
       await waitVisible(grantInspector);
 
@@ -919,7 +977,7 @@ try {
       // Verify Tab 2 is NOT inert by clicking Tab 4 cleanly
       await page.getByRole('tab', { name: /4\. Nhật ký/ }).click();
       const tab4Panel = page.getByRole('tabpanel', { name: /Nhật ký/ });
-      await waitVisible(tab4Panel.getByText('corr-authz-07-1'));
+      await waitVisible(tab4Panel.getByText('Kích hoạt danh tính chuyên viên ĐRL'));
       const presetTime = new Date('2026-12-12T01:15:30.000Z');
       await page.clock.setFixedTime(presetTime);
       const preset = page.waitForResponse((r) => r.url().includes('/nhat-ky?') && r.url().includes('to='));
@@ -1077,15 +1135,15 @@ try {
 
   await runCase('AUTHZ07-B16-refresh-grants-after-edit', {}, async ({ page, login }) => {
     await login('/quan-tri/phan-quyen');
-    await page.getByRole('button', { name: 'Danh bạ', exact: true }).click();
+    await page.getByRole('button', { name: 'Lọc theo người', exact: true }).click();
     await page.getByRole('button', { name: 'Xem danh bạ', exact: true }).click();
     const options = page.getByRole('list', { name: 'Kết quả danh bạ người dùng' });
     await waitVisible(options.getByText('Nguyễn Thị Chuyên Viên'));
-    await page.getByRole('button', { name: 'Nguyễn Thị Chuyên Viên', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Chuyên viên CTSV', exact: true }).first().click();
     const inspector = page.locator('aside[aria-label*="Chi tiết và thao tác nhanh"]');
     await waitVisible(inspector);
     async function rename(name) {
-      await page.getByRole('button', { name: 'Danh bạ & Kích hoạt', exact: true }).click();
+      await page.getByRole('button', { name: 'Kích hoạt CTSV', exact: true }).click();
       const directory = page.locator('dialog[open]').first();
       await directory.getByRole('tab', { name: /Danh bạ CTSV/ }).click();
       await directory.locator('tr', { hasText: 'chuyenvien.drl@dut.udn.vn' }).getByRole('button', { name: 'Cập nhật' }).click();
@@ -1131,7 +1189,10 @@ try {
     await waitVisible(retry);
   });
 
-  console.log(`\nALL ${passed}/17 AUTHZ-07 browser scenarios PASSED.`);
+  await checkInspectors(runCase, waitVisible);
+  await checkGrantModules(runCase, waitVisible);
+
+  console.log(`\nALL ${passed}/25 AUTHZ-07 browser scenarios PASSED.`);
 } finally {
   await browser.close();
 }

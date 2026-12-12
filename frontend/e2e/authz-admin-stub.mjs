@@ -497,13 +497,14 @@ export function createAdminFixtures(extraSubsystem = null) {
     {
       id: '9001',
       actorUserId: '1',
+      actorDisplayName: 'Quản trị CTSV Gốc',
       targetType: 'IDENTITY',
       targetId: '10',
       action: 'IDENTITY_CREATE',
       beforeSnapshot: null,
       afterSnapshot: JSON.stringify({
         userId: '10',
-        fullName: 'Nguyễn Thị Chuyên Viên',
+        fullName: '<REDACTED>',
         active: true,
       }),
       reason: 'Kích hoạt danh tính chuyên viên ĐRL',
@@ -513,11 +514,12 @@ export function createAdminFixtures(extraSubsystem = null) {
     {
       id: '9002',
       actorUserId: '1',
+      actorDisplayName: 'Quản trị CTSV Gốc',
       targetType: 'GRANT',
       targetId: '101',
-      action: 'GRANT_CREATE',
-      beforeSnapshot: JSON.stringify({ deniedPermissions: [] }),
-      afterSnapshot: JSON.stringify({ deniedPermissions: ['drl.signing.reconcile'] }),
+      action: 'GRANT_DENY_UPDATE',
+      beforeSnapshot: JSON.stringify({ roleCode: 'cv_ctsv', moduleCode: 'DRL', deniedPermissionCodes: [] }),
+      afterSnapshot: JSON.stringify({ roleCode: 'cv_ctsv', moduleCode: 'DRL', deniedPermissionCodes: ['drl.signing.reconcile'] }),
       reason: 'Cấp quyền chuyên viên ĐRL kèm bỏ tích đối soát',
       correlationId: 'corr-authz-07-2',
       createdAt: '2026-12-09T10:30:00Z',
@@ -966,6 +968,8 @@ export async function registerAdminStubRoutes({
       }
       const targetType = url.searchParams.get('targetType');
       let list = [...fixtures.audits];
+      const targetId = url.searchParams.get('targetId');
+      if (targetId) list = list.filter((a) => a.targetId === targetId);
       if (targetType) list = list.filter((a) => a.targetType === targetType);
       return route.fulfill({
         json: { items: list, page: { number: 0, size: 20, totalElements: list.length, totalPages: 1 } },
@@ -977,6 +981,8 @@ export async function registerAdminStubRoutes({
       const roleCode = url.searchParams.get('roleCode');
       const moduleCode = url.searchParams.get('moduleCode');
       const status = url.searchParams.get('status');
+      const number = Number(url.searchParams.get('page') ?? 0);
+      const size = Number(url.searchParams.get('size') ?? 20);
       let list = [...fixtures.grants];
       if (uid) list = list.filter((g) => g.userId === uid);
       if (roleCode) list = list.filter((g) => g.roleCode === roleCode);
@@ -984,8 +990,8 @@ export async function registerAdminStubRoutes({
       if (status) list = list.filter((g) => g.grantStatus === status);
       return route.fulfill({
         json: {
-          items: list.map(fixtures.toGrantSummary),
-          page: { number: 0, size: 20, totalElements: list.length, totalPages: 1 },
+          items: list.slice(number * size, (number + 1) * size).map(fixtures.toGrantSummary),
+          page: { number, size, totalElements: list.length, totalPages: Math.ceil(list.length / size) },
         },
       });
     }
@@ -1018,12 +1024,21 @@ export async function registerAdminStubRoutes({
           g.grantStatus !== 'ENDED' &&
           g.userId === bodyJson.userId &&
           g.roleCode === bodyJson.roleCode &&
-          g.moduleCode === bodyJson.moduleCode,
+          g.moduleCode === bodyJson.moduleCode &&
+          (!g.effectiveTo || Date.parse(bodyJson.effectiveFrom) < Date.parse(g.effectiveTo)) &&
+          (!bodyJson.effectiveTo || Date.parse(g.effectiveFrom) < Date.parse(bodyJson.effectiveTo)),
       );
       if (overlap) {
         return route.fulfill({
           status: 409,
           json: { errorCode: 'GRANT_TIME_OVERLAP', authzAction: 'NONE' },
+        });
+      }
+      const template = fixtures.templates.get(`${bodyJson.roleCode}:${bodyJson.moduleCode}`);
+      if (!template?.permissions.some((p) => p.granted)) {
+        return route.fulfill({
+          status: 409,
+          json: { errorCode: 'BUSINESS_STATE_CONFLICT', detail: 'Vai trò chưa có quyền nào trong mẫu của phân hệ này.' },
         });
       }
       const created = {

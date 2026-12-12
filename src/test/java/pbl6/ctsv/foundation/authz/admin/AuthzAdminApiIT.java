@@ -65,6 +65,77 @@ class AuthzAdminApiIT {
     }
 
     @Test
+    void group3aRequiresTemplateForNewGrantInSelectedModule() throws Exception {
+        withSavepointRollback(source, mapper, ctx -> {
+            var jdbc = ctx.jdbc();
+            String suffix = UUID.randomUUID().toString().substring(0, 8);
+            var admin = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "modadm-" + suffix, true, false, true);
+            var staff = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "modstaff-" + suffix, true, true, true);
+            insertCanonicalGrant(jdbc, admin.userId(), "admin_ctsv", "CTSV");
+            ctx.setActor(admin);
+
+            // Synthetic second module. The fixture and both grants are rolled back with the test.
+            long roleId = jdbc.queryForObject("SELECT id FROM dbo.vai_tro WHERE ma = 'cv_ctsv'", Long.class);
+            String code = "shcn.test." + suffix;
+            jdbc.update("INSERT dbo.quyen(ma, ma_phan_he, chi_doc) VALUES (?, 'SHCN', 0)", code);
+            long permId = jdbc.queryForObject("SELECT id FROM dbo.quyen WHERE ma = ?", Long.class, code);
+            jdbc.update("""
+                    INSERT dbo.vai_tro_tran_quyen(vai_tro_id, quyen_id, ma_phan_he_ap_dung, pham_vi_yeu_cau)
+                    VALUES (?, ?, 'SHCN', 'TOAN_TRUONG')
+                    """, roleId, permId);
+            jdbc.update("""
+                    INSERT dbo.vai_tro_quyen(vai_tro_id, quyen_id, ma_phan_he_ap_dung, pham_vi_yeu_cau)
+                    VALUES (?, ?, 'SHCN', 'TOAN_TRUONG')
+                    """, roleId, permId);
+            Instant from = dbUtcNow(jdbc).minusSeconds(30).truncatedTo(ChronoUnit.SECONDS);
+            String body = """
+                    {"userId":"%d","roleCode":"cv_ctsv","moduleCode":"%s","effectiveFrom":"%s",
+                     "effectiveTo":"%s","reason":"Cấp theo phân hệ đã chọn"}
+                    """;
+            Instant until = from.plusSeconds(3600);
+            String shcn = body.formatted(staff.userId(), "SHCN", from, until);
+            String key = UUID.randomUUID().toString();
+            for (String module : List.of("DRL", "SHCN")) {
+                ctx.mvc().perform(post(BASE + "/cap-quyen")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                                .header("Idempotency-Key", module.equals("SHCN") ? key : UUID.randomUUID().toString())
+                                .contentType(MediaType.APPLICATION_JSON).content(body.formatted(staff.userId(), module, from, until)))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.moduleCode").value(module))
+                        .andExpect(jsonPath("$.effectiveBreakdown.effectivePermissions",
+                                hasItem(module.equals("SHCN") ? code : "drl.round.manage")));
+            }
+
+            // Simulate removal of this module's last template entry after the form was loaded.
+            jdbc.update("DELETE FROM dbo.vai_tro_quyen WHERE vai_tro_id = ? AND quyen_id = ?", roleId, permId);
+            ctx.mvc().perform(post(BASE + "/cap-quyen")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header("Idempotency-Key", key)
+                            .contentType(MediaType.APPLICATION_JSON).content(shcn))
+                    .andExpect(status().isCreated())
+                    .andExpect(header().string("Idempotency-Replayed", "true"));
+            ctx.mvc().perform(post(BASE + "/cap-quyen")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header("Idempotency-Key", UUID.randomUUID().toString())
+                            .contentType(MediaType.APPLICATION_JSON).content(shcn))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.reused").value(true));
+            String next = body.formatted(staff.userId(), "SHCN", until, until.plusSeconds(3600));
+            ctx.mvc().perform(post(BASE + "/cap-quyen")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header("Idempotency-Key", UUID.randomUUID().toString())
+                            .contentType(MediaType.APPLICATION_JSON).content(next))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.errorCode").value("BUSINESS_STATE_CONFLICT"));
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.phan_quyen_nguoi_dung WHERE nguoi_dung_id = ?",
+                    Integer.class, staff.userId())).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nhat_ky_phan_quyen WHERE actor_user_id = ?",
+                    Integer.class, admin.userId())).isEqualTo(2);
+        });
+        assertCleanBaseline(new JdbcTemplate(source), null);
+    }
+
+    @Test
     void group3aDirectGrantLifecycleDenyMultiRoleAndAdminProtection() throws Exception {
         var verifyJdbc = new JdbcTemplate(source);
         long catalogVersionBefore = verifyJdbc.queryForObject(
@@ -893,6 +964,8 @@ class AuthzAdminApiIT {
             ctx.mvc().perform(get(BASE + "/nhat-ky?actorUserId=" + admin.userId() + "&size=20")
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
                     .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].actorDisplayName").value("Nguoi dung admin3bc-" + suffix))
+                    .andExpect(jsonPath("$.items[0].actorUserId").value(Long.toString(admin.userId())))
                     .andExpect(jsonPath("$.page.totalElements").value(4))
                     .andExpect(jsonPath("$.items[*].action",
                             containsInAnyOrder(

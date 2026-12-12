@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   auditActionTone,
+  auditChanges,
+  auditActorLabel,
   buildCreateGrantDeniedCodes,
   buildQueryString,
   buildUpdateGrantPayload,
@@ -435,7 +437,7 @@ test('sortModuleCodes and extractActiveCatalogModules derive only real populated
   );
 });
 
-test('filterRoleModuleOptions intersects role supported modules with active catalog modules in priority order with safe fallback', () => {
+test('filterRoleModuleOptions lists only supported modules present in the permission catalog', () => {
   assert.deepEqual(
     filterRoleModuleOptions(['DRL', 'MGHP', 'HOC_BONG', 'SHCN'], ['CTSV', 'DRL']),
     ['DRL'],
@@ -445,8 +447,10 @@ test('filterRoleModuleOptions intersects role supported modules with active cata
     ['DRL', 'SUB_A', 'SUB_B'],
   );
   // Empty active catalog (transient load error) falls back safely to sorted supported modules
-  assert.deepEqual(filterRoleModuleOptions(['SUB_B', 'DRL'], []), ['DRL', 'SUB_B']);
-  assert.deepEqual(filterRoleModuleOptions(['CTSV'], ['DRL']), ['CTSV']);
+  assert.deepEqual(filterRoleModuleOptions(['SUB_B', 'DRL'], []), []);
+  assert.deepEqual(filterRoleModuleOptions(['DRL', 'SHCN'], ['CTSV']), []);
+  assert.deepEqual(filterRoleModuleOptions(['CTSV'], ['DRL']), []);
+  assert.deepEqual(filterRoleModuleOptions(['CTSV'], ['CTSV', 'DRL']), ['CTSV']);
 });
 
 test('samePermissionSnapshot checks full ceiling equality independent of array order', () => {
@@ -621,4 +625,20 @@ test('validateIdentityFields handles null/legacy empty fields safely and formatU
     }),
     '102210001 · Nguyễn Văn A (DAO_TAO:SV-1)',
   );
+});
+
+test('audit compares only changed fields and maps permission changes by meaning', () => {
+  const changes = (before, after) => auditChanges(JSON.stringify(before), JSON.stringify(after));
+  assert.deepEqual(changes({ deniedPermissionCodes: [] }, { deniedPermissionCodes: ['drl.signing.reconcile'] }),
+    [{ label: 'Đối soát ký số', before: 'Theo mẫu', after: 'Chặn riêng' }]);
+  assert.deepEqual(changes({ permissionCodes: ['drl.round.manage'] }, { permissionCodes: [] }),
+    [{ label: 'Quản lý đợt', before: 'Có trong mẫu', after: 'Ngoài mẫu' }]);
+  assert.deepEqual(changes({ active: true, email: 'old', authzVersion: 1 }, { active: false, email: 'new', authzVersion: 2 }),
+    [{ label: 'Trạng thái', before: 'Đang bật', after: 'Đã tắt' }]);
+  assert.deepEqual(auditChanges('broken', '{}'), []);
+  assert.deepEqual(auditChanges(null, '{"active":true}'), [{ label: 'Trạng thái', before: 'Chưa có', after: 'Đang bật' }]);
+  assert.deepEqual(changes({ effectiveTo: '2026-12-01T01:00:00Z' }, { effectiveTo: null })[0].after, 'Không giới hạn');
+  assert.equal(auditActorLabel({ actorDisplayName: '  Lê Lan ', actorUserId: '11' }), 'Lê Lan');
+  assert.equal(auditActorLabel({ actorUserId: '11' }), 'Người dùng #11');
+  assert.equal(auditActorLabel({ actorUserId: null }), 'Hệ thống');
 });

@@ -451,12 +451,20 @@ public final class AuthzCatalogAdminService {
 
         var items = jdbc.query(
                 """
-                SELECT id, actor_user_id, target_type, target_id, action,
-                       before_snapshot, after_snapshot, reason, correlation_id, created_at
-                """ + where + " ORDER BY created_at DESC, id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+                SELECT a.*, u.ho_ten AS actor_display_name
+                FROM (
+                    SELECT id, actor_user_id, target_type, target_id, action,
+                           before_snapshot, after_snapshot, reason, correlation_id, created_at
+                """ + where + """
+                    ORDER BY created_at DESC, id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
+                ) a
+                LEFT JOIN dbo.nguoi_dung u ON u.id = a.actor_user_id AND u.thoi_diem_xoa IS NULL
+                ORDER BY a.created_at DESC, a.id DESC
+                """,
                 (rs, n) -> new AuditEntryResponse(
                         Long.toString(rs.getLong("id")),
                         Long.toString(rs.getLong("actor_user_id")),
+                        rs.getString("actor_display_name"),
                         rs.getString("target_type"),
                         rs.getString("target_id"),
                         rs.getString("action"),

@@ -269,11 +269,33 @@ export function IdentityDirectoryModal({
     },
   ];
 
+  if (activatingAccount) {
+    return (
+      <ActivateIdentityModal
+        key={activatingAccount.accountId}
+        client={client}
+        account={activatingAccount}
+        onClose={() => setActivatingAccount(null)}
+        onCreated={(created) => {
+          setActivatingAccount(null);
+          setActiveTab('directory');
+          setBanner({
+            tone: 'success',
+            text: `Đã kích hoạt hồ sơ CTSV cho ${displayIdentityName(created.fullName, created.email, created.userId)} (${created.email ?? '—'}).`,
+            user: created,
+          });
+          reloadAll();
+          onIdentityMutated?.(created);
+        }}
+      />
+    );
+  }
+
   return (
     <AdminDialog
-      title="Danh bạ & Kích hoạt tài khoản CTSV"
+      title="Kích hoạt và quản lý hồ sơ CTSV"
       size="lg"
-      busy={Boolean(activatingAccount || editingUserId)}
+      busy={Boolean(editingUserId)}
       onClose={handleClose}
       footer={
         <>
@@ -446,13 +468,19 @@ export function IdentityDirectoryModal({
                               </span>
                             )}
                           </div>
-                          <span className={`${styles.cellSub} ${styles.mono}`} translate="no">
-                            {acc.accountId}
-                          </span>
+                          {!canActivate && (
+                            <span className={styles.fieldHint}>
+                              {canManageAuth ? 'Mở Quản trị tài khoản để kiểm tra quyền truy cập CTSV.' : 'Liên hệ quản trị tài khoản để mở quyền truy cập CTSV.'}
+                            </span>
+                          )}
+                          <details className={styles.fieldHint}>
+                            <summary>Mã tài khoản</summary>
+                            <span className={styles.mono} translate="no">{acc.accountId}</span>
+                          </details>
                         </div>
                         <button
                           type="button"
-                          className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnCompact}`}
+                          className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                           disabled={!canActivate}
                           onClick={() => {
                             cancelPendingHandoff();
@@ -668,26 +696,6 @@ export function IdentityDirectoryModal({
           </div>
         )}
       </div>
-
-      {activatingAccount && (
-        <ActivateIdentityModal
-          key={activatingAccount.accountId}
-          client={client}
-          account={activatingAccount}
-          onClose={() => setActivatingAccount(null)}
-          onCreated={(created) => {
-            setActivatingAccount(null);
-            setActiveTab('directory');
-            setBanner({
-              tone: 'success',
-              text: `Đã kích hoạt hồ sơ CTSV cho ${displayIdentityName(created.fullName, created.email, created.userId)} (${created.email ?? '—'}).`,
-              user: created,
-            });
-            reloadAll();
-            onIdentityMutated?.(created);
-          }}
-        />
-      )}
 
       {editingUserId && (
         <EditIdentityModal

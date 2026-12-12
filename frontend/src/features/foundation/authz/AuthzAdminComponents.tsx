@@ -353,7 +353,7 @@ export function UserPicker({
 }: {
   client: AuthClient;
   label: string;
-  selected: IdentitySummaryResponse | null;
+  selected: Omit<IdentitySummaryResponse, 'accountIds' | 'etag'> | null;
   onSelect: (user: IdentitySummaryResponse | null) => void;
   disabled?: boolean;
   profileType?: '' | 'staff' | 'student';
