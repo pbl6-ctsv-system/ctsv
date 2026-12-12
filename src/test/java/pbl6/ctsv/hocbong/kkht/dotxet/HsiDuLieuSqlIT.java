@@ -25,6 +25,7 @@ class HsiDuLieuSqlIT {
     DuLieuTheoKyService service;ChuanBiNhomService context;
     ChuanBiDotXetSqlIT db(){return groups.db;}
     @BeforeAll void setup()throws Exception{
+        groups.db=ChuanBiDotXetSqlIT.periodSourceFixture();
         groups.setup();wiring=new AnnotationConfigApplicationContext();wiring.setParent(groups.child);
         wiring.getEnvironment().getPropertySources().addFirst(new MapPropertySource("hsi",Map.of("ctsv.foundation.enabled","true")));
         wiring.registerBean(HocVuHocBongTheoKySource.class,()->new HocVuHocBongTheoKyRepository(db().jdbc,db().json));
@@ -68,10 +69,12 @@ class HsiDuLieuSqlIT {
         var c=groups.command(f.base(),f.group());var view=groups.writer.capNhat(f.round(),groups.update(c),f.tag(),f.base().actor());
         assertThatThrownBy(()->service.doc(f.round(),f.tag(),new int[]{0,20},null)).hasMessage("VERSION_CONFLICT");assertThat(service.doc(f.round(),view.etag(),new int[]{0,20},null).canUseData()).isTrue();
     });}
-    @Test void progressOnlyExposesMissingAcademicRatherThanRequiringAnAttestation(){fixture(f->{
+    @Test void missingAcademicRecordCannotEstablishSemesterMembership(){fixture(f->{
         db().jdbc.update("DELETE dbo.du_lieu_hoc_vu_dong_bo WHERE id=?",f.academicB());
-        db().jdbc.update("INSERT dbo.tien_do_sinh_vien(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,sinh_vien_id,chuong_trinh_dao_tao_id) VALUES(?,?,?,?,?)",f.external(),"SYN-"+UUID.randomUUID(),f.base().source(),f.b(),f.group().b());
-        var value=service.doc(f.round(),f.tag(),new int[]{0,20},null);assertThat(value.studentCount()).isEqualTo(2);assertThat(value.errors()).anyMatch(e->e.code().equals("MISSING_ACADEMIC"));
+        var value=service.doc(f.round(),f.tag(),new int[]{0,20},null);
+        assertThat(value.studentCount()).isEqualTo(1);
+        assertThat(value.students()).extracting(s->s.studentId()).containsExactly(""+f.a());
+        assertThat(value.errors()).noneMatch(e->e.code().equals("MISSING_ACADEMIC"));
     });}
     @Test void nullAveragePaginationKeepsGlobalTuitionAndCounts(){fixture(f->{var value=service.doc(f.round(),f.tag(),new int[]{0,1},true);assertThat(value.students()).singleElement().satisfies(s->assertThat(s.studentId()).isEqualTo(""+f.b()));assertThat(value.totalElements()).isEqualTo(1);assertThat(value.studentCount()).isEqualTo(2);assertThat(value.tuitionTotal()).isEqualTo("323.423456789");});}
     @Test void sourceRevisionIsReadOnlyAndNotAStoredInputPointer(){fixture(f->{var before=counts();var first=service.doc(f.round(),f.tag(),new int[]{0,20},null);

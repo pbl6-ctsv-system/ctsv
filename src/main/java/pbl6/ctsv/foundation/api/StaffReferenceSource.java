@@ -1,22 +1,25 @@
 package pbl6.ctsv.foundation.api;
 
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import java.util.Set;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 
-/** Read-only staff projections using CTSV IDs and the caller's local transaction. */
+/** Source positions are facts, never authorization decisions. */
 public interface StaffReferenceSource {
-    /** User and current employing unit links may be absent. */
-    record Staff(long id, String code, String fullName, Long userId, Long employingUnitId, String positionCode) {}
+    enum FacultyPosition { TRUONG_KHOA, PHO_TRUONG_KHOA, NONE }
 
-    Optional<Staff> findById(long staffId);
+    record Staff(long id, String code, String fullName, Long userId, Long employingUnitId,
+                 FacultyPosition position, boolean present) {}
 
-    /** Excludes source records marked retired or archived. */
-    List<Staff> findServingStaffByUnitAndPositionCodes(long unitId, Set<String> positionCodes);
+    /** Display by attached PK, including retired and source-absent staff. */
+    Map<Long, Staff> staffIdentities(Set<Long> staffIds);
 
-    /** Searches staff in the class's managing unit by a literal name or code fragment. */
-    List<Staff> findStaffByClassManagingUnit(long classId, String query);
+    List<Staff> findServingStaff(VerifiedSourceContext context, Set<Long> unitIds, Set<FacultyPosition> positions);
 
-    /** Returns the distinct staff referenced by the homeroom assignment FK of the class and semester. */
-    List<Staff> findAssignedHomeroomTeachers(long semesterId, long classId);
+    List<Staff> findStaffByClassManagingUnit(VerifiedSourceContext context, long classId, String query);
+
+    /** Distinct current homeroom assignments grouped by class. No inference of teaching eligibility. */
+    Map<Long, List<Staff>> findAssignedHomeroomTeachers(
+            VerifiedSourceContext context, long semesterId, Set<Long> classIds);
 }

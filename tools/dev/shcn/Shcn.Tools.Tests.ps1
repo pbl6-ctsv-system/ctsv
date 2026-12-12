@@ -7,8 +7,8 @@ $taskPassed=0
 function Check([bool]$Condition,[string]$Message){if(-not $Condition){throw $Message};$script:taskPassed++}
 function Must-Reject([scriptblock]$Action,[string]$Message){$rejected=$false;try{[void](&$Action)}catch{$rejected=$true};Check $rejected $Message}
 $package=Read-ShcnSeedPackage $PSScriptRoot
-Check ($package.Manifest.version -ceq '1.5.0') 'Expected Phase 2 seed package version'
-Check ($package.Manifest.requiredCtsvMigration -ceq '81') 'Phase 2 requires V81 catalog'
+Check ($package.Manifest.version -ceq '1.6.0') 'Expected Phase 2 seed package version'
+Check ($package.Manifest.requiredCtsvMigration -ceq '84') 'Phase 2 requires V84 unified target schema'
 $policy=New-ShcnDevSettings $package
 Check ($policy['ctsv.shcn.phan-cong-khoa.staff-code-column'] -ceq 'MA_CB') 'Pinned MaHS mapping'
 Check (-not $policy.ContainsKey('ctsv.shcn.phan-cong-khoa.prepare-role-codes')) 'Configuration cannot grant prepare'
@@ -73,15 +73,20 @@ Must-Reject {Assert-ShcnSeedRecord $package $prior} 'Normal commands cannot sile
 Must-Reject {Assert-ShcnSeedRecord $package $legacy} 'Normal seed/start cannot silently upgrade'
 $wrongLegacy=$legacy.Clone();$wrongLegacy.ManifestSHA256='wrong'
 Must-Reject {Assert-ShcnUpgradeRecord $package $wrongLegacy} 'Unknown legacy checksum cannot upgrade'
+$previousPhase2=@{PackageId=$package.Manifest.packageId;Version='1.5.0';ManifestSHA256='C82EA123D16CB998A67299E9D0BC33F6000545F882E8CED0EF2B8E979ED33BBC';SourceCode=$package.Manifest.sourceCode}
+Check (Assert-ShcnUpgradeRecord $package $previousPhase2) 'Reviewed v1.5.0 accepted only by explicit upgrade'
+Must-Reject {Assert-ShcnSeedRecord $package $previousPhase2} 'Ordinary commands cannot silently adopt v1.5.0'
 Check (Assert-ShcnUpgradeRecord $package $record) 'Already upgraded database supports resume/no-op'
 foreach($name in @('dev-shcn.ps1','Seed.Package.ps1','Phase1.Package.ps1','Phase2.Package.ps1','Import-ShcnLopHocPhan.ps1','Import-ShcnLopHocPhan.Tests.ps1','Shcn.Tools.Tests.ps1')){
  $errors=$null;[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $name),[ref]$null,[ref]$errors)|Out-Null
  Check ($errors.Count -eq 0) "PowerShell syntax: $name"
 }
 $scriptText=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'dev-shcn.ps1') -Raw
+Check ($scriptText.Contains("V84__sync_04_unify_26_target_schema.sql")) 'dev-shcn.ps1 must enforce V84 preflight guard matching requiredCtsvMigration 84'
 foreach($name in @('dev-shcn.ps1','Phase1.Package.ps1','Phase2.Package.ps1')){
  $seedText=Get-Content -LiteralPath (Join-Path $PSScriptRoot $name) -Raw
  Check (-not $seedText.Contains('la_giang_vien')) "SHCN seed must not depend on the retired lecturer flag: $name"
+ Check (-not $seedText.Contains('can_bo_ben_ngoai_id')) "SHCN seed must not depend on dropped can_bo_ben_ngoai_id: $name"
 }
 Check (-not $scriptText.Contains('G:\26-27')) 'No author machine drive/path'
 Check (-not $scriptText.Contains('Miu Miu')) 'No author username'

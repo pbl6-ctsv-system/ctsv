@@ -3,6 +3,8 @@ package pbl6.ctsv.hocbong.kkht.dotxet;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.*;
 import java.util.function.Consumer;
+import javax.sql.DataSource;
+import pbl6.ctsv.foundation.sync.SyncTargetTestDatabase;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -36,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * All synthetic business writes and audit rows roll back; no committed bootstrap/race fixture. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ChuanBiDotXetSqlIT {
-    javax.sql.DataSource ds;
+    DataSource ds;
     JdbcTemplate jdbc;
     jakarta.persistence.EntityManager em;
     TransactionTemplate tx;
@@ -49,7 +51,20 @@ class ChuanBiDotXetSqlIT {
     PhamViService phamVi;
     FoundationAccess identities=mock(FoundationAccess.class);
     FoundationRoleAccess roles=mock(FoundationRoleAccess.class);
-    javax.sql.DataSource database()throws Exception{return ScholarshipTestDatabase.migrate();}
+    DataSource database()throws Exception{return ScholarshipTestDatabase.migrate();}
+
+    /** Explicit SYNC opt-in for cross-module period source regression. Both targets enforce their own guards. */
+    static ChuanBiDotXetSqlIT periodSourceFixture() {
+        if (!Boolean.getBoolean("sync.test.enabled")) {
+            return new ChuanBiDotXetSqlIT();
+        }
+        return new ChuanBiDotXetSqlIT() {
+            @Override
+            DataSource database() throws Exception {
+                return SyncTargetTestDatabase.ensureLatestSchema();
+            }
+        };
+    }
     @BeforeAll void setup() throws Exception {
         ds=database();jdbc=new JdbcTemplate(ds);
         factory=new LocalContainerEntityManagerFactoryBean();factory.setDataSource(ds);

@@ -107,7 +107,7 @@ class UnitSyncHttpIT {
         if(sourceId!=0)try(var c=SliceATestDatabaseSupport.open();var s=c.prepareStatement("DELETE dbo.don_vi WHERE he_thong_nguon_id=?")){s.setLong(1,sourceId);s.executeUpdate();}
     }
     String sourceField(String column)throws Exception {
-        if(!Set.of("luu_tru_nguon","is_us_nguon","dang_hoat_dong_nguon").contains(column))throw new IllegalArgumentException();
+        if(!Set.of("luu_tru_nguon","is_us_nguon","dang_hien_dien_nguon").contains(column))throw new IllegalArgumentException();
         try(var c=SliceATestDatabaseSupport.open();var s=c.prepareStatement(
                 "SELECT "+column+" FROM dbo.don_vi WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?")){
             s.setLong(1,sourceId);s.setString(2,Long.toString(studentUnit));try(var r=s.executeQuery()){r.next();return r.getString(1);}
@@ -142,7 +142,7 @@ class UnitSyncHttpIT {
         assertThat(localId).isNotNull().isNotEqualTo(studentUnit);
         assertThat(sourceField("luu_tru_nguon")).isEqualTo("raw");
         try(var c=SliceATestDatabaseSupport.open();var s=c.prepareStatement(
-                "UPDATE dbo.don_vi SET loai_don_vi=N'LOCAL-OWNED',dang_hoat_dong=1 WHERE id=?")){
+                "UPDATE dbo.don_vi SET loai_don_vi=N'LOCAL-OWNED' WHERE id=?")){
             s.setLong(1,localId);s.executeUpdate();
         }
         // Provider process restart retains the configured source_epoch and DB CT lineage.
@@ -179,10 +179,10 @@ class UnitSyncHttpIT {
         assertThat(delta.processed()).isEqualTo(2);
         assertThat(UnitSyncService.Checkpoint.parse(delta.checkpoint()).version()).isGreaterThan(UnitSyncService.Checkpoint.parse(full.checkpoint()).version());
         assertThat(sourceField("luu_tru_nguon")).isNull();assertThat(sourceField("is_us_nguon")).isEqualTo("raw-classification");
-        assertThat(sourceField("dang_hoat_dong_nguon")).isEqualTo("0");
+        assertThat(sourceField("dang_hien_dien_nguon")).isEqualTo("0");
         var replay=service.sync();assertThat(replay.processed()).isZero();
-        try(var c=SliceATestDatabaseSupport.open();var s=c.prepareStatement("SELECT id,loai_don_vi,dang_hoat_dong FROM dbo.don_vi WHERE id=?")){
-            s.setLong(1,localId);try(var r=s.executeQuery()){r.next();assertThat(r.getLong(1)).isEqualTo(localId);assertThat(r.getString(2)).isEqualTo("LOCAL-OWNED");assertThat(r.getBoolean(3)).isTrue();}
+        try(var c=SliceATestDatabaseSupport.open();var s=c.prepareStatement("SELECT id,loai_don_vi FROM dbo.don_vi WHERE id=?")){
+            s.setLong(1,localId);try(var r=s.executeQuery()){r.next();assertThat(r.getLong(1)).isEqualTo(localId);assertThat(r.getString(2)).isEqualTo("LOCAL-OWNED");}
         }
         try(var c=sis.getConnection();var s=c.prepareStatement("UPDATE dbo.DonVi SET LuuTru=N'after-hard-crash' WHERE ID=?")){s.setLong(1,studentUnit);s.executeUpdate();}
         crashWorker("final.afterCheckpoint");

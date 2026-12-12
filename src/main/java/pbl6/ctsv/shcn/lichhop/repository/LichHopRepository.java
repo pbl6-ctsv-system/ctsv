@@ -45,7 +45,7 @@ public class LichHopRepository {
     private static final String FROM="""
          FROM shcn.shcn_lich_hop_lop l JOIN shcn.shcn_doi_tuong_ap_dung a ON a.id=l.ma_doi_tuong_ap_dung
          LEFT JOIN dbo.lop_sinh_hoat c ON c.ma=l.ma_lop COLLATE Latin1_General_100_BIN2 AND c.he_thong_nguon_id=? AND c.dang_hien_dien_nguon=1
-         LEFT JOIN dbo.don_vi f ON f.ma=l.ma_khoa COLLATE Latin1_General_100_BIN2 AND f.he_thong_nguon_id=? AND f.dang_hoat_dong=1
+         LEFT JOIN dbo.don_vi f ON f.ma=l.ma_khoa COLLATE Latin1_General_100_BIN2 AND f.he_thong_nguon_id=? AND f.dang_hien_dien_nguon=1
          LEFT JOIN dbo.can_bo g ON g.ma_cb=l.ma_giao_vien COLLATE Latin1_General_100_BIN2 AND g.he_thong_nguon_id=?
          WHERE l.ma_dot=?
         """;

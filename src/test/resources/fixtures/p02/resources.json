@@ -556,6 +556,50 @@
       ]
     },
     {
+      "resource": "class-officers",
+      "table": "PhanCongLop",
+      "key": "ID",
+      "identity": true,
+      "rows": [
+        {
+          "ID": 1102601,
+          "LopID": 1100901,
+          "KeHoachID": 1100401,
+          "HoSoSVID": 1101001,
+          "MaChucVu": "LT",
+          "NgayGan": null,
+          "NguoiGan": null
+        },
+        {
+          "ID": 1102602,
+          "LopID": 1100902,
+          "KeHoachID": 1100402,
+          "HoSoSVID": 1101002,
+          "MaChucVu": "LT",
+          "NgayGan": null,
+          "NguoiGan": null
+        },
+        {
+          "ID": 1102603,
+          "LopID": 1100903,
+          "KeHoachID": 1100403,
+          "HoSoSVID": 1101003,
+          "MaChucVu": "LT",
+          "NgayGan": null,
+          "NguoiGan": null
+        },
+        {
+          "ID": 1102609,
+          "LopID": 1100902,
+          "KeHoachID": 1100402,
+          "HoSoSVID": 1101002,
+          "MaChucVu": "LP",
+          "NgayGan": null,
+          "NguoiGan": null
+        }
+      ]
+    },
+    {
       "resource": "academic-results",
       "table": "HocVu",
       "key": "ID",
@@ -856,62 +900,6 @@
       ]
     },
     {
-      "resource": "recognized-course-results",
-      "table": "DiemMien",
-      "key": "ID",
-      "identity": true,
-      "rows": [
-        {
-          "ID": 1101701,
-          "KeHoachID": 1100401,
-          "HocPhanID": 1101401,
-          "HoSoSVID": 1101001,
-          "Diem": "1.2500000000",
-          "LoaiDiem": "SYNTHETIC-1",
-          "NgayCN": "2026-11-12",
-          "GhiChu": "SYNTHETIC-1",
-          "HocPhanTuongDuongID": 1101401,
-          "HocLai": "SYNTHETIC-1"
-        },
-        {
-          "ID": 1101702,
-          "KeHoachID": 1100402,
-          "HocPhanID": 1101402,
-          "HoSoSVID": 1101002,
-          "Diem": "1.2500000000",
-          "LoaiDiem": "SYNTHETIC-2",
-          "NgayCN": "2026-11-12",
-          "GhiChu": "SYNTHETIC-2",
-          "HocPhanTuongDuongID": 1101402,
-          "HocLai": "SYNTHETIC-2"
-        },
-        {
-          "ID": 1101703,
-          "KeHoachID": 1100403,
-          "HocPhanID": 1101403,
-          "HoSoSVID": 1101003,
-          "Diem": "1.2500000000",
-          "LoaiDiem": "SYNTHETIC-3",
-          "NgayCN": "2026-11-12",
-          "GhiChu": "SYNTHETIC-3",
-          "HocPhanTuongDuongID": 1101403,
-          "HocLai": "SYNTHETIC-3"
-        },
-        {
-          "ID": 1101709,
-          "KeHoachID": 1100401,
-          "HocPhanID": 1101402,
-          "HoSoSVID": 1101002,
-          "Diem": "1.2500000000",
-          "LoaiDiem": "SYNTHETIC-4",
-          "NgayCN": "2026-11-12",
-          "GhiChu": "SYNTHETIC-4",
-          "HocPhanTuongDuongID": 1101402,
-          "HocLai": "SYNTHETIC-4"
-        }
-      ]
-    },
-    {
       "resource": "reference-values",
       "table": "TieuThuc",
       "key": "ID",
@@ -1196,42 +1184,6 @@
           "KeHoachID": 1100401,
           "LopGocID": 1100902,
           "LopNhanID": 1100902
-        }
-      ]
-    },
-    {
-      "resource": "student-progress",
-      "table": "TienDoSinhVien",
-      "key": "ID",
-      "identity": true,
-      "rows": [
-        {
-          "ID": 1102501,
-          "KeHoachID": 1100401,
-          "HoSoSVID": 1101001,
-          "NganhID": 1100801,
-          "HocKyHienTai": 7
-        },
-        {
-          "ID": 1102502,
-          "KeHoachID": 1100402,
-          "HoSoSVID": 1101002,
-          "NganhID": 1100802,
-          "HocKyHienTai": 7
-        },
-        {
-          "ID": 1102503,
-          "KeHoachID": 1100403,
-          "HoSoSVID": 1101003,
-          "NganhID": 1100803,
-          "HocKyHienTai": 7
-        },
-        {
-          "ID": 1102509,
-          "KeHoachID": 1100401,
-          "HoSoSVID": 1101002,
-          "NganhID": 1100802,
-          "HocKyHienTai": 7
         }
       ]
     }

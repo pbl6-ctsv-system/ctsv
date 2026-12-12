@@ -107,7 +107,8 @@ class FoundationResourcesIT {
             assertThat(q.next()).isTrue();
             for(var f:spec.fields()){
                 if(f.json().equals("source_id"))continue;var expected=row.path(f.sql());String actual=q.getString(f.target());
-                if(f.parent()!=null){assertThat(actual).isEqualTo(Long.toString(FoundationTargetIT.local(source,f.parent(),expected.asLong()))).isNotEqualTo(expected.asText());}
+                if(expected.isNull()){assertThat(actual).as(spec.resource()+"."+f.json()).isNull();}
+                else if(f.parent()!=null){assertThat(actual).isEqualTo(Long.toString(FoundationTargetIT.local(source,f.parent(),expected.asLong()))).isNotEqualTo(expected.asText());}
                 else if(f.localType().startsWith("decimal"))assertThat(new java.math.BigDecimal(actual)).isEqualByComparingTo(new java.math.BigDecimal(expected.asText()));
                 else assertThat(actual).as(spec.resource()+"."+f.json()).isEqualTo(expected.asText());
             }

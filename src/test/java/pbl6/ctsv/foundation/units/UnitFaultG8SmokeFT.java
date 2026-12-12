@@ -15,7 +15,7 @@ class UnitFaultG8SmokeFT {
         try(var f=new FaultSyncFixture()){
             f.resetSource();long a=f.add("G8-A","old"),b=f.add("G8-B",null);f.start();long source=f.emptyConsumer();
             long local;
-            try(var c=FaultDatabase.open();var s=c.prepareStatement("INSERT dbo.don_vi(ma,dang_hoat_dong) VALUES(?,1); SELECT CAST(SCOPE_IDENTITY() AS bigint)")){
+            try(var c=FaultDatabase.open();var s=c.prepareStatement("INSERT dbo.don_vi(ma,dang_hien_dien_nguon) VALUES(?,1); SELECT CAST(SCOPE_IDENTITY() AS bigint)")){
                 s.setString(1,f.prefix+"-LOCAL");try(var r=s.executeQuery()){r.next();local=r.getLong(1);}
                 if(local+1==a){s.setString(1,f.prefix+"-PADDING");s.executeQuery().close();}
             }
@@ -27,8 +27,8 @@ class UnitFaultG8SmokeFT {
                 long child,audit;
                 try(var c=FaultDatabase.open()){
                     c.setAutoCommit(false);
-                    try(var s=c.prepareStatement("UPDATE dbo.don_vi SET loai_don_vi=N'LOCAL',don_vi_cha_id=?,dang_hoat_dong=1 WHERE id=?")){s.setLong(1,local);s.setLong(2,localA);s.executeUpdate();}
-                    try(var s=c.prepareStatement("INSERT dbo.don_vi(ma,don_vi_cha_id,dang_hoat_dong) VALUES(?,?,1); SELECT CAST(SCOPE_IDENTITY() AS bigint)")){
+                    try(var s=c.prepareStatement("UPDATE dbo.don_vi SET loai_don_vi=N'LOCAL',don_vi_cha_id=? WHERE id=?")){s.setLong(1,local);s.setLong(2,localA);s.executeUpdate();}
+                    try(var s=c.prepareStatement("INSERT dbo.don_vi(ma,don_vi_cha_id,dang_hien_dien_nguon) VALUES(?,?,1); SELECT CAST(SCOPE_IDENTITY() AS bigint)")){
                         s.setString(1,f.prefix+"-CHILD");s.setLong(2,localB);try(var r=s.executeQuery()){r.next();child=r.getLong(1);}
                     }
                     audit=new pbl6.ctsv.shared.audit.AuditWriter().append(c,source,"G8_FIXTURE_HISTORY","don_vi",Long.toString(localB),"Synthetic independent review fixture",Map.of("fixture",f.prefix));
@@ -45,7 +45,7 @@ class UnitFaultG8SmokeFT {
                 try(var c=FaultDatabase.open()){
                     var after=f.repository.mappings(c,source);assertThat(after.get(Long.toString(a))).isEqualTo(localA);assertThat(after.get(Long.toString(b))).isEqualTo(localB);
                     assertThat(after).containsKey(Long.toString(added)).hasSize(3);
-                    assertThat(FaultSyncFixture.scalar(c,"SELECT COUNT(*) FROM dbo.don_vi WHERE id="+localA+" AND don_vi_cha_id="+local+" AND loai_don_vi=N'LOCAL' AND dang_hoat_dong=1")).isEqualTo(1);
+                    assertThat(FaultSyncFixture.scalar(c,"SELECT COUNT(*) FROM dbo.don_vi WHERE id="+localA+" AND don_vi_cha_id="+local+" AND loai_don_vi=N'LOCAL'")).isEqualTo(1);
                     assertThat(FaultSyncFixture.scalar(c,"SELECT COUNT(*) FROM dbo.don_vi WHERE id="+child+" AND don_vi_cha_id="+localB)).isEqualTo(1);
                     assertThat(FaultSyncFixture.scalar(c,"SELECT COUNT(*) FROM dbo.nhat_ky_thao_tac WHERE id="+audit)).isEqualTo(1);
                 }

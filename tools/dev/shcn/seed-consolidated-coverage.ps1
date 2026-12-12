@@ -48,7 +48,7 @@ FROM dbo.don_vi d WITH(HOLDLOCK)
 JOIN dbo.lop_sinh_hoat l WITH(HOLDLOCK) ON l.khoa_quan_ly_id=d.id AND l.he_thong_nguon_id=d.he_thong_nguon_id AND l.dang_hien_dien_nguon=1
 LEFT JOIN shcn.shcn_danh_sach_phan_cong_khoa k WITH(HOLDLOCK) ON k.ma_khoa=d.ma AND k.nam_hoc=@p1 AND k.trang_thai='DA_GUI_CHUYEN_VIEN'
 LEFT JOIN shcn.shcn_phan_cong_gvcn_khoa p WITH(HOLDLOCK) ON p.ma_danh_sach_khoa=k.id AND p.ma_lop=l.ma
-WHERE d.he_thong_nguon_id=@p0 AND d.dang_hoat_dong=1
+WHERE d.he_thong_nguon_id=@p0 AND d.dang_hien_dien_nguon=1
 GROUP BY d.id,d.ma,d.ten,k.id,k.phien_ban ORDER BY d.ma
 '@ @($sourceId,$AcademicYear))
 }
@@ -56,8 +56,8 @@ try{
  $taskDb.Open()
  $meta=@(Rows "SELECT DB_NAME() dbname,CONVERT(nvarchar(128),SERVERPROPERTY('InstanceName')) instance_name,CASE WHEN SUSER_SNAME(owner_sid)=SUSER_SNAME() THEN 1 ELSE 0 END owned,compatibility_level,collation_name FROM sys.databases WHERE database_id=DB_ID()")
  if($meta.Count -ne 1 -or $meta[0].dbname -cne 'ctsv_dev' -or $meta[0].instance_name -cne 'DEV2022' -or $meta[0].owned -ne 1 -or $meta[0].compatibility_level -ne 160 -or $meta[0].collation_name -cne 'Vietnamese_100_CI_AS_SC'){throw 'DEV target/owner/compatibility/collation mismatch'}
- $migrations=@(Rows "SELECT version FROM dbo.flyway_schema_history WHERE version IN ('68','70','71') AND success=1")
- if($migrations.Count -ne 3){throw 'Existing V68/V70/V71 required; this tool never migrates'}
+ $migrations=@(Rows "SELECT version FROM dbo.flyway_schema_history WHERE version IN ('68','70','71','84') AND success=1")
+ if($migrations.Count -ne 4){throw 'Existing V68/V70/V71/V84 required; this tool never migrates'}
  $catalog=Ledger 'shcn_dev_catalog_v1';if(-not $catalog){throw 'Existing owned SHCN catalog ledger required'}
  $source=@(Rows 'SELECT id FROM dbo.he_thong_ngoai WHERE id=@p0 AND ma=@p1 AND dang_hoat_dong=1' @($catalog.Source,$taskSource))
  if($source.Count -ne 1){throw 'Owned source mismatch'};$sourceId=[long]$source[0].id
@@ -113,7 +113,7 @@ VALUES(NEWID(),N'dev_seed',N'SHCN_DEV_FULL_COVERAGE_SEEDED',N'shcn_danh_sach_pha
 SELECT r.id aggregate_id,k.id faculty_list,k.ma_khoa
 FROM shcn.shcn_danh_sach_phan_cong_tong_hop r
 JOIN shcn.shcn_danh_sach_phan_cong_khoa k ON k.nam_hoc=r.nam_hoc AND k.trang_thai='DA_GUI_CHUYEN_VIEN'
-JOIN dbo.don_vi d ON d.ma=k.ma_khoa AND d.he_thong_nguon_id=@p0 AND d.dang_hoat_dong=1
+JOIN dbo.don_vi d ON d.ma=k.ma_khoa AND d.he_thong_nguon_id=@p0 AND d.dang_hien_dien_nguon=1
 WHERE r.nam_hoc=@p1 AND r.trang_thai='NHAP' AND EXISTS(SELECT 1 FROM dbo.lop_sinh_hoat l WHERE l.khoa_quan_ly_id=d.id AND l.he_thong_nguon_id=@p0 AND l.dang_hien_dien_nguon=1)
 AND NOT EXISTS(SELECT 1 FROM shcn.shcn_tong_hop_nguon_khoa n WHERE n.ma_danh_sach_tong_hop=r.id AND n.ma_khoa=k.ma_khoa)
 ORDER BY r.id,k.ma_khoa

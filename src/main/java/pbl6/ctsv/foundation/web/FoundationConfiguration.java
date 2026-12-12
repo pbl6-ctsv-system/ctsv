@@ -3,12 +3,17 @@ import jakarta.persistence.EntityManager;
 import java.util.List;
 import org.springframework.context.annotation.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.core.Ordered;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.FoundationUsage;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
+import pbl6.ctsv.foundation.sync.JdbcFoundationSyncReadPort;
+import pbl6.ctsv.foundation.sync.SyncOrchestratorProperties;
+import pbl6.ctsv.foundation.sync.SyncReadinessInspector;
 import pbl6.ctsv.foundation.api.ScholarshipCombinationSource;
 import pbl6.ctsv.foundation.api.StaffReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
@@ -18,7 +23,15 @@ import pbl6.ctsv.foundation.repository.JdbcStudentReferenceRepository;
 import pbl6.ctsv.foundation.repository.ScholarshipCombinationRepository;
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
+@EnableConfigurationProperties(SyncOrchestratorProperties.class)
+@Import(SyncReadinessInspector.class)
 class FoundationConfiguration {
+ @Bean
+ FoundationSyncReadPort foundationSyncReadPort(
+         JdbcTemplate jdbc, SyncOrchestratorProperties properties, SyncReadinessInspector inspector) {
+  return new JdbcFoundationSyncReadPort(jdbc, properties.authoritativeSourceCode(), inspector);
+ }
+
  @Bean pbl6.ctsv.foundation.api.NhomHocBongSource nhomHocBongSource(JdbcTemplate jdbc,FoundationRepository repository,ObjectMapper json) {
   return new pbl6.ctsv.foundation.repository.NhomHocBongRepository(jdbc,repository,json);
  }

@@ -54,7 +54,7 @@ public final class JdbcShcnParticipantRoleAdapter implements ShcnParticipantRole
             FROM dbo.sinh_vien sv WITH(HOLDLOCK)
             JOIN dbo.nguoi_dung u WITH(HOLDLOCK) ON u.id=sv.nguoi_dung_id AND u.dang_hoat_dong=1 AND u.thoi_diem_xoa IS NULL
             """+STUDENT_CLASS_JOINS+"""
-            LEFT JOIN dbo.don_vi k WITH(HOLDLOCK) ON k.id=l.khoa_quan_ly_id AND k.he_thong_nguon_id=? AND k.dang_hoat_dong=1
+            LEFT JOIN dbo.don_vi k WITH(HOLDLOCK) ON k.id=l.khoa_quan_ly_id AND k.he_thong_nguon_id=? AND k.dang_hien_dien_nguon=1
             WHERE sv.nguoi_dung_id=? AND sv.he_thong_nguon_id=? AND sv.dang_hien_dien_nguon=1
             """,(r,n)->new StudentClassIdentity(r.getLong(1),userId,r.getString(2),r.getString(3),r.getString(4),r.getString(5),false),src,ky.get(),src,src,userId,src);
         if(rows.size()>1)throw new Failure();if(rows.isEmpty())return Optional.empty();
@@ -127,12 +127,12 @@ public final class JdbcShcnParticipantRoleAdapter implements ShcnParticipantRole
                 SELECT dv.id,dv.ma,roots.bao_gom_don_vi_con,
                     CAST('/'+CONVERT(varchar(20),dv.id)+'/' AS varchar(max)) visited
                 FROM roots JOIN dbo.don_vi dv WITH(HOLDLOCK) ON dv.id=roots.don_vi_id
-                WHERE dv.he_thong_nguon_id=? AND dv.dang_hoat_dong=1
+                WHERE dv.he_thong_nguon_id=? AND dv.dang_hien_dien_nguon=1
                 UNION ALL
                 SELECT dv.id,dv.ma,s.bao_gom_don_vi_con,
                     CAST(s.visited+CONVERT(varchar(20),dv.id)+'/' AS varchar(max))
                 FROM scope_tree s JOIN dbo.don_vi dv WITH(HOLDLOCK) ON dv.don_vi_cha_id=s.id
-                WHERE s.bao_gom_don_vi_con=1 AND dv.he_thong_nguon_id=? AND dv.dang_hoat_dong=1
+                WHERE s.bao_gom_don_vi_con=1 AND dv.he_thong_nguon_id=? AND dv.dang_hien_dien_nguon=1
                   AND CHARINDEX('/'+CONVERT(varchar(20),dv.id)+'/',s.visited)=0
             )
             SELECT DISTINCT ma FROM scope_tree OPTION(MAXRECURSION 0)

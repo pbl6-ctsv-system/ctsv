@@ -49,7 +49,7 @@ class HocVuHocBongSourceTest {
         assertThat(data.phienThanhVien()).isEqualTo("A".repeat(43));assertThat(data.phienDuLieu()).matches("[A-Za-z0-9_-]{43}");
         assertThat(data.hocVu().getFirst().diemTrungBinhHocBong()).isEqualByComparingTo("9.1234567890");
         assertThat(data.diemHocPhan().getFirst().hocLaiNguon()).isEqualTo("1");
-        assertThat(queries).hasSize(4).allSatisfy(sql->assertThat(sql).contains("HOLDLOCK").doesNotContain("khoa_hoc","diem_mien","kkht_ho_so_ky"));
+        assertThat(queries).hasSize(4).allSatisfy(sql->assertThat(sql).contains("HOLDLOCK").doesNotContain("khoa_hoc","diem_mien","tien_do_sinh_vien","kkht_ho_so_ky"));
         verify(scope).programRoster(21,List.of(30L));
     }
     @Test void nullAverageDoesNotDropStudentOrOtherDataAndIsNotZero(){
