@@ -5,6 +5,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import pbl6.ctsv.foundation.units.dto.UnitChangeDto;
 import pbl6.ctsv.foundation.units.mapper.UnitSourceMapper;
 
@@ -192,14 +194,60 @@ public class UnitSyncRepository {
         }
     }
 
+    public record DirtyState(boolean dirty, UUID bootstrapSourceEpoch) {}
+
     public void progress(Connection c, long runId, int total) throws SQLException {
-        String sql = "UPDATE dbo.dot_dong_bo SET tong_so_ban_ghi=?,so_ban_ghi_thanh_cong=?"
+        progress(c, runId, total, null);
+    }
+
+    public void progress(Connection c, long runId, int total, UUID bootstrapSourceEpoch) throws SQLException {
+        String sql = "UPDATE dbo.dot_dong_bo SET tong_so_ban_ghi=?,so_ban_ghi_thanh_cong=?,"
+                + "bootstrap_source_epoch=COALESCE(bootstrap_source_epoch,?)"
                 + " WHERE id=? AND trang_thai=N'running'";
         try (PreparedStatement s = c.prepareStatement(sql)) {
             s.setInt(1, total);
             s.setInt(2, total);
-            s.setLong(3, runId);
+            if (bootstrapSourceEpoch == null) {
+                s.setNull(3, Types.VARCHAR);
+            } else {
+                s.setObject(3, bootstrapSourceEpoch);
+            }
+            s.setLong(4, runId);
             s.executeUpdate();
+        }
+    }
+
+    /**
+     * Checks whether {@code units} has an unrecovered partial write after the latest successful run
+     * ({@code so_ban_ghi_thanh_cong > 0} ensures a 0-row failed retry never masks a prior dirty run).
+     */
+    public DirtyState findDirtyBootstrapState(Connection c, long sourceId) throws SQLException {
+        long lastSuccessId = 0L;
+        String lastSuccessSql = "SELECT TOP(1) id FROM dbo.dot_dong_bo"
+                + " WHERE he_thong_nguon_id=? AND loai_doi_tuong=N'units' AND trang_thai=N'success'"
+                + " AND con_tro_sau IS NOT NULL ORDER BY id DESC";
+        try (PreparedStatement s = c.prepareStatement(lastSuccessSql)) {
+            s.setLong(1, sourceId);
+            try (ResultSet r = s.executeQuery()) {
+                if (r.next()) {
+                    lastSuccessId = r.getLong(1);
+                }
+            }
+        }
+        String dirtySql = "SELECT TOP(1) bootstrap_source_epoch FROM dbo.dot_dong_bo"
+                + " WHERE he_thong_nguon_id=? AND loai_doi_tuong=N'units' AND id>?"
+                + " AND trang_thai IN (N'running', N'failed', N'interrupted') AND so_ban_ghi_thanh_cong > 0"
+                + " ORDER BY id DESC";
+        try (PreparedStatement s = c.prepareStatement(dirtySql)) {
+            s.setLong(1, sourceId);
+            s.setLong(2, lastSuccessId);
+            try (ResultSet r = s.executeQuery()) {
+                if (!r.next()) {
+                    return new DirtyState(false, null);
+                }
+                String rawEpoch = r.getString(1);
+                return new DirtyState(true, rawEpoch == null ? null : UUID.fromString(rawEpoch));
+            }
         }
     }
 

@@ -140,12 +140,14 @@ public final class SyncTargetTestDatabase {
         options.setProperty("encrypt", "true");
         options.setProperty("trustServerCertificate", "true");
         options.setProperty("connectRetryCount", "0");
-        options.setProperty("loginTimeout", "15");
-        options.setProperty("socketTimeout", "45000");
+        options.setProperty("loginTimeout", "30");
+        options.setProperty("socketTimeout", "90000");
 
         return new SimpleDriverDataSource(
                 new SQLServerDriver(),
-                "jdbc:sqlserver://localhost:" + port + ";databaseName=" + DATABASE_NAME + ";",
+                "jdbc:sqlserver://localhost:" + port
+                        + ";databaseName=" + DATABASE_NAME
+                        + ";connectRetryCount=0;socketTimeout=90000;",
                 options);
     }
 

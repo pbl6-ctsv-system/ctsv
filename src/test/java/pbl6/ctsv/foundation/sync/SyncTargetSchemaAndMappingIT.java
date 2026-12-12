@@ -97,7 +97,7 @@ class SyncTargetSchemaAndMappingIT {
         SyncTargetTestDatabase.assertRootSqlError(() -> SyncTargetTestDatabase.migrateTo("84"), 51402);
         jdbc.update("DELETE FROM dbo.can_bo WHERE id = ?", crossCaseDupStaff);
 
-        var flyway = SyncTargetTestDatabase.migrateTo(null);
+        var flyway = SyncTargetTestDatabase.migrateTo("84");
         assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("84");
 
         // Verify can_bo backfill, dual-column preservation, empty-string normalization, and dropped columns.
@@ -907,8 +907,8 @@ class SyncTargetSchemaAndMappingIT {
 
     private static OffsetDateTime backdateSyncTimestamps(JdbcTemplate jdbc, String table, long id) {
         jdbc.update(
-                "UPDATE dbo.[" + table + "] SET thoi_diem_dong_bo = DATEADD(day, -1, SYSUTCDATETIME()),"
-                        + " thoi_diem_cap_nhat = DATEADD(day, -1, SYSUTCDATETIME()) WHERE id = ?",
+                "DECLARE @ts datetimeoffset(7) = DATEADD(day, -1, TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00'));"
+                        + " UPDATE dbo.[" + table + "] SET thoi_diem_dong_bo = @ts, thoi_diem_cap_nhat = @ts WHERE id = ?",
                 id);
         return readSyncTimestamp(jdbc, table, id);
     }

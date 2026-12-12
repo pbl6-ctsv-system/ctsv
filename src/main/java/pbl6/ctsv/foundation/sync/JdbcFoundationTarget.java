@@ -397,33 +397,55 @@ public final class JdbcFoundationTarget implements SyncTarget {
                 }
             }
         }
+        boolean parentDirty = false;
         if ("units".equals(parentResource)) {
-            String unitsSql = "SELECT TOP(1) con_tro_sau FROM dbo.dot_dong_bo"
-                    + " WHERE he_thong_nguon_id=? AND loai_doi_tuong=N'units' AND trang_thai=N'success'"
-                    + " ORDER BY thoi_diem_ket_thuc DESC,id DESC";
+            String unitsSql = """
+                    SELECT s.con_tro_sau,
+                           CASE WHEN EXISTS (
+                               SELECT 1 FROM dbo.dot_dong_bo d
+                               WHERE d.he_thong_nguon_id = ? AND d.loai_doi_tuong = N'units'
+                                 AND d.id > s.id
+                                 AND d.trang_thai IN (N'running', N'failed', N'interrupted')
+                                 AND d.so_ban_ghi_thanh_cong > 0
+                           ) THEN 1 ELSE 0 END
+                    FROM (
+                        SELECT TOP (1) id, con_tro_sau
+                        FROM dbo.dot_dong_bo
+                        WHERE he_thong_nguon_id = ? AND loai_doi_tuong = N'units'
+                          AND trang_thai = N'success' AND con_tro_sau IS NOT NULL
+                        ORDER BY id DESC
+                    ) s
+                    """;
             try (PreparedStatement s = c.prepareStatement(unitsSql)) {
                 s.setLong(1, source);
+                s.setLong(2, source);
                 try (ResultSet r = s.executeQuery()) {
                     if (r.next()) {
                         parentEpoch = UnitSyncService.Checkpoint.parse(r.getString(1)).epoch().toString();
+                        parentDirty = r.getInt(2) == 1;
                     }
                 }
             }
         } else {
-            String parentSql = "SELECT source_epoch FROM dbo.dong_bo_trang_thai"
+            String parentSql = "SELECT source_epoch, ct_version, dang_ghi_do FROM dbo.dong_bo_trang_thai"
                     + " WHERE he_thong_nguon_id=? AND tai_nguyen=?";
             try (PreparedStatement s = c.prepareStatement(parentSql)) {
                 s.setLong(1, source);
                 s.setString(2, parentResource);
                 try (ResultSet r = s.executeQuery()) {
                     if (r.next()) {
-                        parentEpoch = r.getString(1);
+                        String epochRaw = r.getString(1);
+                        Object ctVersion = r.getObject(2);
+                        parentDirty = r.getBoolean(3);
+                        if (epochRaw != null && ctVersion != null) {
+                            parentEpoch = epochRaw;
+                        }
                     }
                 }
             }
         }
-        if (current == null || parentEpoch == null || !current.equalsIgnoreCase(parentEpoch)) {
-            throw new IllegalStateException("FK_MAPPING_REQUIRED: parent checkpoint/epoch");
+        if (current == null || parentEpoch == null || parentDirty || !current.equalsIgnoreCase(parentEpoch)) {
+            throw new IllegalStateException("FK_MAPPING_REQUIRED: parent dirty/checkpoint/epoch");
         }
     }
 

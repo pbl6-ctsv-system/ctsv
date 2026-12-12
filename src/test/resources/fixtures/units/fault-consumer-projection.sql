@@ -140,6 +140,13 @@ CREATE NONCLUSTERED INDEX [ix_dot_dong_bo_nguoi_yeu_cau_id] ON [dbo].[dot_dong_b
 
 GO
 ALTER TABLE dbo.don_vi ADD [dang_hien_dien_nguon] bit NOT NULL CONSTRAINT [df_don_vi_dang_hien_dien_nguon] DEFAULT (1);
+ALTER TABLE dbo.dot_dong_bo ADD [bootstrap_source_epoch] uniqueidentifier NULL;
+CREATE TABLE dbo.dong_bo_goi (
+    id uniqueidentifier NOT NULL PRIMARY KEY,
+    he_thong_nguon_id bigint NOT NULL,
+    tai_nguyen_yeu_cau_json nvarchar(2000) NOT NULL,
+    trang_thai nvarchar(16) NOT NULL
+);
 
 
 GO

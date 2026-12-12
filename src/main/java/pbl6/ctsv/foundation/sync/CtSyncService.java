@@ -3,6 +3,7 @@ package pbl6.ctsv.foundation.sync;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.SQLException;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /** Resource-independent full bootstrap, incremental, bounded recovery; HTTP never inside a target TX. */
 public final class CtSyncService {
@@ -30,12 +31,30 @@ public final class CtSyncService {
     }
 
     public DurableSyncStore.Outcome sync() {
-        try (var lease = store.acquire(source, target.resource())) {
-            var checkpoint = store.checkpoint(lease);
-            boolean full = checkpoint == null;
+        return syncInternal(false, null, null);
+    }
+
+    public DurableSyncStore.Outcome syncInGroup(UUID groupId, Consumer<UUID> onRunStarted) {
+        if (groupId == null) {
+            throw new IllegalArgumentException("groupId is required for group-owned sync");
+        }
+        return syncInternal(true, groupId, onRunStarted);
+    }
+
+    private DurableSyncStore.Outcome syncInternal(boolean inGroup, UUID groupId, Consumer<UUID> onRunStarted) {
+        try (var lease = inGroup
+                ? store.acquireInGroup(source, target.resource())
+                : store.acquire(source, target.resource())) {
+            boolean forceFull = false;
             int expired = 0;
             int recovery = 0;
             for (int attempt = 0; attempt < 3; attempt++) {
+                // Always re-read (checkpoint, dirty, bootstrapSourceEpoch) inside every attempt so an
+                // EXPORT_EXPIRED retry after committing page 1 of a first bootstrap sees dirty=true + epoch.
+                DurableSyncStore.ResourceState state = readState(lease);
+                DurableSyncStore.Checkpoint checkpoint = state.checkpoint();
+                boolean full = forceFull || checkpoint == null;
+
                 UUID run = null;
                 UUID activeExportId = null;
                 UUID activeEpoch = null;
@@ -51,9 +70,19 @@ public final class CtSyncService {
                         throw new IllegalArgumentException("Unexpected sync mode");
                     }
                     if (checkpoint == null && target.hasMappings(lease.connection, source)) {
-                        throw new IllegalStateException("BASELINE_CONFIRMATION_REQUIRED");
+                        if (!state.dirty() || state.bootstrapSourceEpoch() == null) {
+                            throw new IllegalStateException("BASELINE_CONFIRMATION_REQUIRED");
+                        }
+                        if (activeEpoch == null || !activeEpoch.equals(state.bootstrapSourceEpoch())) {
+                            throw new IllegalStateException("SOURCE_EPOCH_CHANGED");
+                        }
                     }
-                    run = store.beginRun(lease, page);
+                    run = groupId == null
+                            ? store.beginRun(lease, page)
+                            : store.beginRun(lease, page, groupId);
+                    if (onRunStarted != null) {
+                        onRunStarted.accept(run);
+                    }
                     int pageNo = 0;
                     long count = 0;
                     String usedCursor = null;
@@ -79,22 +108,34 @@ public final class CtSyncService {
                         page = client.next(usedCursor);
                     }
                 } catch (Exception e) {
-                    if (run != null) {
-                        store.fail(lease, run);
-                    }
                     boolean exportExpired = e instanceof CtHttpClient.RemoteFailure rf
                             && "EXPORT_EXPIRED".equals(rf.code);
+                    boolean willRetryExpired = exportExpired && expired < 1;
+                    boolean willRetryFull = e instanceof CtHttpClient.RemoteFailure rf
+                            && "FULL_SYNC_REQUIRED".equals(rf.code) && !full && recovery < 1;
+
+                    SyncErrors.Classified classified = SyncErrors.classify(e);
+                    if (run != null) {
+                        if (groupId != null || lease.connection != null) {
+                            store.fail(lease, run, groupId, classified.code(), classified.detail());
+                        } else {
+                            store.fail(lease, run);
+                        }
+                    } else if (!willRetryExpired && !willRetryFull && (groupId != null || lease.connection != null)) {
+                        store.recordPreRunFailure(lease, groupId, classified.code(), classified.detail());
+                    }
+
                     if (!exportExpired && multiPage && activeExportId != null && activeEpoch != null) {
                         client.completeBestEffort(activeExportId, activeEpoch);
                     }
-                    if (e instanceof CtHttpClient.RemoteFailure r) {
-                        if ("EXPORT_EXPIRED".equals(r.code) && expired++ < 1) {
-                            continue;
-                        }
-                        if ("FULL_SYNC_REQUIRED".equals(r.code) && !full && recovery++ < 1) {
-                            full = true;
-                            continue;
-                        }
+                    if (willRetryExpired) {
+                        expired++;
+                        continue;
+                    }
+                    if (willRetryFull) {
+                        recovery++;
+                        forceFull = true;
+                        continue;
                     }
                     if (e instanceof RuntimeException r) {
                         throw r;
@@ -106,5 +147,13 @@ public final class CtSyncService {
         } catch (SQLException e) {
             throw new IllegalStateException("Target database unavailable", e);
         }
+    }
+
+    private DurableSyncStore.ResourceState readState(DurableSyncStore.Lease lease) throws SQLException {
+        DurableSyncStore.ResourceState state = store.state(lease);
+        if (state != null) {
+            return state;
+        }
+        return new DurableSyncStore.ResourceState(store.checkpoint(lease), false, null);
     }
 }

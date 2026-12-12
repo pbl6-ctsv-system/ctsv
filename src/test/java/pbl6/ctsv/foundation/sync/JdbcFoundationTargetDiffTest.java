@@ -18,6 +18,7 @@ import pbl6.ctsv.foundation.units.mapper.UnitSourceMapper;
 import pbl6.ctsv.foundation.units.repository.UnitSyncRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -107,9 +108,14 @@ class JdbcFoundationTargetDiffTest {
                 when(rs.getObject(10)).thenReturn(Boolean.TRUE);
                 when(rs.getObject(11)).thenReturn("normalized");
                 when(rs.getObject(12)).thenReturn(null);
-            } else if (sql.contains("FROM dbo.dong_bo_luot") || sql.contains("FROM dbo.dong_bo_trang_thai")) {
+            } else if (sql.contains("FROM dbo.dong_bo_luot")) {
                 when(rs.next()).thenReturn(true, false);
                 when(rs.getString(1)).thenReturn("11111111-1111-4111-8111-111111111111");
+            } else if (sql.contains("FROM dbo.dong_bo_trang_thai")) {
+                when(rs.next()).thenReturn(true, false);
+                when(rs.getString(1)).thenReturn("11111111-1111-4111-8111-111111111111");
+                when(rs.getObject(2)).thenReturn(5L);
+                when(rs.getBoolean(3)).thenReturn(false);
             } else if (sql.contains("FROM dbo.[nganh_quoc_gia]")) {
                 when(rs.next()).thenReturn(true, false);
                 when(rs.getLong(1)).thenReturn(20L); // new resolved FK ID
@@ -131,6 +137,39 @@ class JdbcFoundationTargetDiffTest {
         assertThat(id).isEqualTo(99L);
         assertThat(executedSql).anyMatch(sql ->
                 sql.startsWith("UPDATE dbo.[nganh_noi_bo] SET ") && sql.contains("thoi_diem_dong_bo=SYSUTCDATETIME()"));
+    }
+
+    @Test
+    void dirtyParentRejectsForeignKeyResolutionEvenWhenSourceEpochMatches() throws Exception {
+        var executedSql = new ArrayList<String>();
+        Connection conn = mockConnection(executedSql, (sql, rs) -> {
+            if (sql.contains("FROM dbo.dong_bo_luot")) {
+                when(rs.next()).thenReturn(true, false);
+                when(rs.getString(1)).thenReturn("11111111-1111-4111-8111-111111111111");
+            } else if (sql.contains("FROM dbo.dong_bo_trang_thai")) {
+                when(rs.next()).thenReturn(true, false);
+                when(rs.getString(1)).thenReturn("11111111-1111-4111-8111-111111111111");
+                when(rs.getObject(2)).thenReturn(5L);
+                when(rs.getBoolean(3)).thenReturn(true); // parent dirty!
+            } else {
+                when(rs.next()).thenReturn(false);
+            }
+        });
+
+        var target = new JdbcFoundationTarget("internal-majors");
+        var data = JSON.createObjectNode();
+        for (var field : FoundationResourceCatalog.resource("internal-majors").fields()) {
+            if (!"source_id".equals(field.json())) {
+                data.putNull(field.json());
+            }
+        }
+        data.put("code", "NTQ-01")
+                .put("name", "CNTT")
+                .put("national_major_source_id", "80001");
+
+        assertThatThrownBy(() -> target.apply(conn, 10L, upsert("2001", data)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("FK_MAPPING_REQUIRED");
     }
 
     @Test
