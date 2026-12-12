@@ -6,5 +6,5 @@ package pbl6.ctsv.hocbong.api;
 public interface DauVaoDotXetGuard {
     void yeuCauDuocSua(long dotXetId);
     /** Shared fund may be used by an active run owned by a different round. */
-    default void yeuCauDuocSuaQuy(long hocKyId,long khoaHocId,long nganhNoiBoId) {}
+    default void yeuCauDuocSuaQuy(long hocKyId,long khoaHocId,long nhomCtdtId) {}
 }

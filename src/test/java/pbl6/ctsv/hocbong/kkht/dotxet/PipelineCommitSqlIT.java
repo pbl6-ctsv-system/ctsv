@@ -20,19 +20,29 @@ class PipelineCommitSqlIT {
  final HoanTatLanXetSqlIT h=new HoanTatLanXetSqlIT();HsiDuLieuSqlIT.Fixture fixture;final List<Long> ownRuns=new ArrayList<>();java.sql.Connection mutex;
  <T>T tx(Supplier<T> body){return h.db().tx.execute(s->body.get());}
  @BeforeAll void setup()throws Exception{
-  var isolated=new ChuanBiDotXetSqlIT(){@Override javax.sql.DataSource database()throws Exception{return PipelineTestDatabase.migrate();}};
+  var isolated=new HocBongSqlFixture(){
+   @Override Long bootstrapRule(){
+    if(!Boolean.getBoolean("hocbong.nctdt07.test.enabled"))return null;
+    var owned=jdbc.queryForObject("SELECT CONVERT(nvarchar(max),value) FROM sys.extended_properties WHERE class=0 AND name=N'hoc_bong_nctdt07_upgrade_fixture'",String.class);
+    try{long id=json.readValue(owned,HsiDuLieuSqlIT.Fixture.class).base().rule();assertThat(jdbc.queryForObject("SELECT can_cu FROM dbo.kkht_phien_ban_quy_tac WHERE id=?",String.class,id)).startsWith("SYN-HB-T037-");return id;}catch(java.io.IOException e){throw new IllegalStateException("Verified upgrade SYN bootstrap required; never replace it",e);}
+   }
+   @Override String semesterCode(){return Boolean.getBoolean("hocbong.nctdt07.test.enabled") ? "8820" : super.semesterCode();}@Override javax.sql.DataSource database()throws Exception{return Boolean.getBoolean("hocbong.nctdt07.test.enabled") ? Nctdt07TestDatabase.migrate(Nctdt07TestDatabase.Target.UPGRADE,null) : PipelineTestDatabase.migrate();}};
   h.base.fund.hsi.groups.db=isolated;h.setup();
   assertThat(h.db()).as("Fixture initialization must preserve the committed-test target").isSameAs(isolated);
-  assertThat(h.db().jdbc.queryForObject("SELECT DB_NAME()",String.class)).isEqualTo("ctsv_hocbong_pipeline_test");
+  assertThat(h.db().jdbc.queryForObject("SELECT DB_NAME()",String.class)).isEqualTo(Boolean.getBoolean("hocbong.nctdt07.test.enabled") ? Nctdt07TestDatabase.name(Nctdt07TestDatabase.Target.UPGRADE) : "ctsv_hocbong_pipeline_test");
   mutex=h.db().ds.getConnection();try(var s=mutex.createStatement();var r=s.executeQuery("DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=N'hocbong:pipeline-fixture:20261203',@LockMode='Exclusive',@LockOwner='Session',@LockTimeout=0;SELECT @r")){assertThat(r.next()).isTrue();assertThat(r.getInt(1)).isGreaterThanOrEqualTo(0);}
   fixture=tx(()->{
    var prior=h.db().jdbc.queryForList("SELECT CONVERT(nvarchar(max),value) FROM sys.extended_properties WHERE class=0 AND name=N'hoc_bong_pipeline_fixture'",String.class);
    if(!prior.isEmpty())try{return h.db().json.readValue(prior.getFirst(),HsiDuLieuSqlIT.Fixture.class);}catch(Exception e){throw new IllegalStateException("Existing fixture metadata invalid; never replace",e);}
    var f=h.base.fund.hsi.seed(h.db().seed());h.db().jdbc.update("UPDATE dbo.diem_ky_hoc SET diem_nguon=6 WHERE sinh_vien_id=? AND hoc_ky_id=?",f.a(),f.base().source());
-   h.db().jdbc.update("INSERT dbo.kkht_nhom_quy(hoc_ky_id,khoa_hoc_id,nganh_noi_bo_id,so_du_ky_truoc,can_cu_so_du) VALUES(?,?,?,-100,N'SYN PIPELINE owner balance')",f.base().source(),f.group().cohort(),f.group().major());h.base.fund.save(f,h.base.fund.preview(f));
+   assertThat(h.db().jdbc.queryForObject("SELECT so_du_ky_truoc FROM dbo.kkht_nhom_quy WHERE hoc_ky_id=? AND nhom_ctdt_id=?",java.math.BigDecimal.class,f.base().source(),f.group().groupId())).isEqualByComparingTo("-100.000000000001");h.base.fund.save(f,h.base.fund.preview(f));
    try{h.db().jdbc.update("EXEC sys.sp_addextendedproperty @name=N'hoc_bong_pipeline_fixture',@value=?",h.db().json.writeValueAsString(f));}catch(Exception e){throw new IllegalStateException(e);}return f;
   });
   assertThat(h.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nguoi_dung WHERE id=? AND dia_chi_email LIKE 'SYN-HB-T037-%@example.invalid'",Long.class,fixture.base().actor().userId())).isEqualTo(1);
+  // HPTS adds an independent explicit due value to this verified owned SYN source only.
+  // Old run/result/receipt rows stay immutable; existing paid source and its legacy hash stay unchanged.
+  tx(()->{h.db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET hoc_phi=123.1234567890 WHERE sinh_vien_id=? AND hoc_ky_id=? AND hoc_phi IS NULL AND ma_ho_so_goc_nguon=N'SYN' AND phien_ban_anh_xa=N'SYN-v1'",fixture.a(),fixture.base().source());
+   assertThat(h.db().jdbc.queryForObject("SELECT hoc_phi FROM dbo.hoc_phi_sinh_vien_ky WHERE sinh_vien_id=? AND hoc_ky_id=?",java.math.BigDecimal.class,fixture.a(),fixture.base().source())).isEqualByComparingTo("123.1234567890");return null;});
   when(h.base.auth.requireAcceptedWorkAccess(any(),any())).thenReturn(new AuthAccess.State(h.base.principal.accountId(),true,"1",true));
   when(h.db().identities.identify(any(),eq(false))).thenReturn(new FoundationAccess.Identity(fixture.base().actor().userId(),null,h.base.principal));
   when(h.db().roles.findActiveGlobalRole(fixture.base().actor().userId(),"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(fixture.base().actor().roleId())));

@@ -25,6 +25,12 @@ public final class DotXetNhomHttp {
     }
     public static boolean duocYeuCau(HttpServletRequest request){return Collections.list(request.getHeaders(HttpHeaders.ACCEPT)).stream().anyMatch(v->v.contains(DotXetNhomDtos.MEDIA_TYPE));}
     private static void contract(HttpServletRequest request){var values=Collections.list(request.getHeaders(HttpHeaders.ACCEPT));if(values.size()!=1||!DotXetNhomDtos.MEDIA_TYPE.equals(values.getFirst()))throw HocBongFailure.invalid("Accept");}
+    public ResponseEntity<?> lookup(String key,HttpServletRequest request) {
+        var value=access.execute(HocBongHttp.caller(request,auth),pbl6.ctsv.hocbong.access.QuyenHocBong.READ,actor->{
+            HocBongHttp.getQuery(request);return service.lookup(pbl6.ctsv.hocbong.kkht.dotxet.validation.DauVaoDotXetValidator.lookupId(key),actor);
+        });
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).cacheControl(CacheControl.noStore()).varyBy(HttpHeaders.ACCEPT).body(value);
+    }
     public ResponseEntity<?> list(HttpServletRequest request) {
         var value=access.executeConsistentRead(HocBongHttp.caller(request,auth),actor->{
             contract(request);var q=HocBongHttp.getQuery(request,"semesterId","page","size");
@@ -53,10 +59,10 @@ public final class DotXetNhomHttp {
     }
     public ResponseEntity<?> catalog(HttpServletRequest request) {
         var value=access.executeConsistentRead(HocBongHttp.caller(request,auth),actor->{
-            contract(request);var q=HocBongHttp.getQuery(request,"semesterId","roundId","cohortId","facultyId","internalMajorId","q","page","size");
+            contract(request);var q=HocBongHttp.getQuery(request,"semesterId","roundId","cohortId","facultyId","nationalMajorId","q","page","size");
             long period=HocBongRequestValidator.id("semesterId",parameter(q,"semesterId"));
             Long round=id(q,"roundId");if(round!=null)service.yeuCauCungKy(round,period);
-            return scope.catalog(period,id(q,"cohortId"),id(q,"facultyId"),id(q,"internalMajorId"),HocBongRequestValidator.queryText(parameter(q,"q")),
+            return scope.catalog(period,id(q,"cohortId"),id(q,"facultyId"),id(q,"nationalMajorId"),HocBongRequestValidator.queryText(parameter(q,"q")),
                 HocBongRequestValidator.page(parameter(q,"page"),parameter(q,"size")),round);
         });return response(HttpStatus.OK).body(value);
     }

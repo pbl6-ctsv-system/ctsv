@@ -1,11 +1,4 @@
 package pbl6.ctsv.hocbong.kkht.dotxet;
-import pbl6.ctsv.hocbong.kkht.dotxet.controller.DotXetController;
-import pbl6.ctsv.hocbong.kkht.dotxet.dto.DotXetDtos;
-import pbl6.ctsv.hocbong.kkht.dotxet.service.DauVaoDotXetService;
-import pbl6.ctsv.hocbong.kkht.dotxet.service.TruyVanDotXetService;
-import pbl6.ctsv.hocbong.kkht.hocky.dto.HocKyDtos;
-import pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViDtos;
-import pbl6.ctsv.hocbong.kkht.phamvi.service.PhamViService;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
@@ -21,113 +14,62 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.*;
+import pbl6.ctsv.hocbong.kkht.dotxet.controller.DotXetController;
+import pbl6.ctsv.hocbong.kkht.dotxet.dto.DotXetNhomDtos;
+import pbl6.ctsv.hocbong.kkht.dotxet.service.*;
+import pbl6.ctsv.hocbong.kkht.hocky.dto.HocKyHeThongDtos;
+import pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViNhomDtos;
+import pbl6.ctsv.hocbong.kkht.phamvi.service.PhamViNhomService;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Loopback HTTP/Tomcat wire checks only. Auth/Foundation/service/SQL transaction are MOCK;
- * real persistence readback is verified separately in PhamViSqlIT. No DEV/JWT/browser claim. */
+/** Real loopback HTTP/Tomcat parser, Auth/Foundation/application/transaction doubles.
+ * NCTDT replaces obsolete legacy wire cases; SQL scope snapshots are checked in NhomPhamViSqlIT. */
 @SpringBootTest(classes=DotXetMultipartHttpTest.Fixture.class,webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties={"server.address=127.0.0.1","server.ssl.enabled=false","ctsv.foundation.enabled=true",
-        "ctsv.auth.origins[0]=https://ctsv.example.test","spring.servlet.multipart.resolve-lazily=false"})
+ properties={"server.address=127.0.0.1","server.ssl.enabled=false","ctsv.foundation.enabled=true",
+ "ctsv.auth.origins[0]=https://ctsv.example.test","spring.servlet.multipart.resolve-lazily=false"})
 @ActiveProfiles("test")
 class PhamViReadHttpTest {
-    @LocalServerPort int port;
-    @Autowired AuthAccess auth;
-    @Autowired FoundationAccess identities;
-    @Autowired FoundationRoleAccess roles;
-    @Autowired PlatformTransactionManager manager;
-    @Autowired DauVaoDotXetService dauVaoDotXet;
-    @Autowired TruyVanDotXetService truyVanDotXet;
-    @Autowired PhamViService phamVi;
-    final ObjectMapper json=new ObjectMapper();
-    final String revision="A".repeat(43);
-    final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-    @BeforeEach void fixture() {
-        reset(auth,identities,roles,manager,dauVaoDotXet,truyVanDotXet,phamVi);
-        var principal=new AuthAccess.Principal("synthetic",UUID.randomUUID(),0);
-        when(auth.verifyAccessToken("synthetic")).thenReturn(principal);
-        when(manager.getTransaction(any())).thenAnswer(call->new SimpleTransactionStatus());
-        when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(301,null,principal));
-        when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
-    }
-    @Test void catalogUsesProgrammeWireAndRejectsLegacyQueryOverHttp() throws Exception {
-        when(phamVi.catalog(eq(21L),eq(20L),eq(30L),eq(null),any()))
-            .thenReturn(new PhamViDtos.Catalog(3,revision,List.of(new PhamViDtos.Programme("9007199254740993","N","Ngành","30","P","Chương trình","CN","21","2510")),0,20,1));
-        var response=get("/kkht/pham-vi-nguon?sourceSemesterId=21&nationalMajorId=20&programId=30",true);
-        assertThat(response.statusCode()).isEqualTo(200);assertThat(response.headers().firstValue("Cache-Control")).hasValue("no-store");
-        var body=json.readTree(response.body());assertThat(body.path("formatVersion").asInt()).isEqualTo(3);
-        assertThat(body.at("/items/0/nationalMajorId").asText()).isEqualTo("9007199254740993");
-        assertThat(body.at("/items/0/programName").asText()).isEqualTo("Chương trình");
-        assertThat(body.at("/items/0").has("majorId")).isFalse();
-        assertThat(body.at("/items/0").has("cohortId")).isFalse();
-        assertThat(body.at("/items/0").has("studentCount")).isFalse();
-        var invalid=get("/kkht/pham-vi-nguon?sourceSemesterId=21&majorId=20",true);
-        assertThat(invalid.statusCode()).isEqualTo(400);assertThat(json.readTree(invalid.body()).path("code").asText()).isEqualTo("VALIDATION_ERROR");
-    }
-    @Test void savedScopeWireKeepsLegacyAndNewIdsSeparateAndCarriesParentTag() throws Exception {
-        for(int format:new int[]{1,2,3}) {
-            PhamViDtos.SnapshotGroup group=switch(format) {
-                case 1 -> new PhamViDtos.Group("10",null,"20","OLD","Ngành cũ",7);
-                case 2 -> new PhamViDtos.GroupV2("10",null,"20","NEW","Ngành quốc gia","30",null,"Chương trình",null,2);
-                default -> new PhamViDtos.ProgramGroup("20","NEW","Ngành quốc gia","30",null,"Chương trình","CN","21","2510",2);
-            };
-            PhamViDtos.PhamViDaLuu saved=format==3?
-                new PhamViDtos.ProgramVersion(3,"601",1,"all",revision,"B".repeat(43),List.of((PhamViDtos.ProgramGroup)group),"2094-01-01T00:00:00Z","301"):
-                new PhamViDtos.Version(format,"601",1,"all",revision,List.of(group),"2094-01-01T00:00:00Z","301");
-            when(truyVanDotXet.phamVi(1001)).thenReturn(new PhamViDtos.View("1001","\"parent-tag\"",
-                saved));
-            var response=get("/kkht/dot-xet/1001/pham-vi",true);assertThat(response.statusCode()).isEqualTo(200);
-            var body=json.readTree(response.body());assertThat(body.path("roundEtag").asText()).isEqualTo("\"parent-tag\"");
-            assertThat(body.at("/scope/formatVersion").asInt()).isEqualTo(format);
-            assertThat(body.at("/scope/groups/0").has("majorId")).isEqualTo(format==1);
-            assertThat(body.at("/scope/groups/0").has("nationalMajorId")).isEqualTo(format>=2);
-            assertThat(body.at("/scope/groups/0").has("cohortId")).isEqualTo(format<3);
-            assertThat(body.at("/scope/groups/0/studentCount").asInt()).isEqualTo(format==1?7:2);
-            assertThat(body.at("/scope").has("membershipRevision")).isEqualTo(format==3);
-            if(format==3) assertThat(body.at("/scope/groups/0/startSemesterCode").asText()).isEqualTo("2510");
-        }
-    }
-    @Test void authenticationAndCapabilityRunBeforeScopeLookupOverHttp() throws Exception {
-        assertThat(get("/kkht/dot-xet/1001/pham-vi",false).statusCode()).isEqualTo(401);
-        when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());
-        assertThat(get("/kkht/dot-xet/1001/pham-vi",true).statusCode()).isEqualTo(403);
-        verifyNoInteractions(dauVaoDotXet);
-    }
-    private String fullBody(){return "{\"sourceSemesterId\":\"21\",\"catalogRevision\":\""+revision+"\",\"scope\":{\"mode\":\"all\"},\"ruleVersionId\":\"77\",\"applyGraduationEligibility\":false,\"programTypeFilter\":\"KHONG_LOC\"}";}
-    private DotXetDtos.View written(int counter,String tag){return new DotXetDtos.View(new DotXetDtos.ChiTietDotXet("1001","21",1,"SYN HTTP","draft","301",new HocKyDtos.HocKyDto("88","2025-2026",1,"2025-09-01",null,"draft"),null,null,null,"77",false,"KHONG_LOC",counter),tag);}
-    @Test void fullCreateAndReplayCarryCompleteInputsLocationTagAndStatusOnTcp() throws Exception {
-        UUID key=UUID.fromString("a1234567-1234-4234-8234-123456789012");
-        when(dauVaoDotXet.tao(any(),eq(key),any())).thenReturn(new DotXetDtos.Created(written(1,"\"saved\""),false),new DotXetDtos.Created(written(2,"\"current\""),true));
-        var first=write("POST","/kkht/dot-xet",fullBody(),true,null);assertThat(first.statusCode()).isEqualTo(201);
-        assertThat(first.headers().firstValue("Location")).hasValue(DotXetController.BASE+"/kkht/dot-xet/1001");assertThat(first.headers().firstValue("Idempotency-Replayed")).hasValue("false");
-        assertThat(json.readTree(first.body()).path("inputRevision").asInt()).isOne();assertThat(json.readTree(first.body()).path("applyGraduationEligibility").asBoolean()).isFalse();
-        var replay=write("POST","/kkht/dot-xet",fullBody(),true,null);assertThat(replay.statusCode()).isEqualTo(200);assertThat(replay.headers().firstValue("Idempotency-Replayed")).hasValue("true");
-        assertThat(json.readTree(replay.body()).path("inputRevision").asInt()).isEqualTo(2);assertThat(replay.headers().firstValue("ETag")).hasValue("\"current\"");
-    }
-    @Test void fullPutUsesStrongTagAndMissingChoiceFailsBeforeServiceOnTcp() throws Exception {
-        when(dauVaoDotXet.capNhat(eq(1001L),any(),eq("\"saved\""),any())).thenReturn(written(2,"\"changed\""));
-        String update=fullBody().replace("\"sourceSemesterId\":\"21\",","");
-        var result=write("PUT","/kkht/dot-xet/1001",update,true,"\"saved\"");assertThat(result.statusCode()).isEqualTo(200);
-        assertThat(result.headers().firstValue("ETag")).hasValue("\"changed\"");assertThat(json.readTree(result.body()).path("ruleVersionId").asText()).isEqualTo("77");
-        var invalid=write("POST","/kkht/dot-xet",fullBody().replace(",\"programTypeFilter\":\"KHONG_LOC\"",""),true,null);
-        assertThat(invalid.statusCode()).isEqualTo(400);assertThat(json.readTree(invalid.body()).at("/errors/0/field").asText()).isEqualTo("programTypeFilter");
-        verify(dauVaoDotXet,never()).tao(any(),any(),any());
-    }
-    @Test void writeCapabilityIsCheckedBeforeLookupOnTcp() throws Exception {
-        assertThat(write("POST","/kkht/dot-xet",fullBody(),false,null).statusCode()).isEqualTo(401);
-        when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());
-        assertThat(write("POST","/kkht/dot-xet",fullBody(),true,null).statusCode()).isEqualTo(403);verifyNoInteractions(dauVaoDotXet);
-    }
-    private HttpResponse<String> write(String method,String path,String body,boolean token,String tag) throws Exception {
-        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+DotXetController.BASE+path)).timeout(Duration.ofSeconds(10))
-            .header("Content-Type","application/json").method(method,HttpRequest.BodyPublishers.ofString(body));
-        if(token)request.header("Authorization","Bearer synthetic");if(method.equals("POST"))request.header("Idempotency-Key","a1234567-1234-4234-8234-123456789012");
-        if(tag!=null)request.header("If-Match",tag);return client.send(request.build(),HttpResponse.BodyHandlers.ofString(java.nio.charset.StandardCharsets.UTF_8));
-    }
-    private HttpResponse<String> get(String path,boolean token) throws Exception {
-        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+DotXetController.BASE+path)).timeout(Duration.ofSeconds(10));
-        if(token)request.header("Authorization","Bearer synthetic");
-        return client.send(request.GET().build(),HttpResponse.BodyHandlers.ofString(java.nio.charset.StandardCharsets.UTF_8));
-    }
+ @LocalServerPort int port;
+ @Autowired AuthAccess auth;@Autowired FoundationAccess identities;@Autowired FoundationRoleAccess roles;
+ @Autowired PlatformTransactionManager manager;@Autowired DotXetNhomService writer;@Autowired PhamViNhomService scopes;
+ final ObjectMapper json=new ObjectMapper();final String revision="A".repeat(43),media=DotXetNhomDtos.MEDIA_TYPE;
+ final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+ @BeforeEach void fixture(){reset(auth,identities,roles,manager,writer,scopes);var p=new AuthAccess.Principal("synthetic",UUID.randomUUID(),0);
+  when(auth.verifyAccessToken("synthetic")).thenReturn(p);when(manager.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());
+  when(identities.identify(p,false)).thenReturn(new FoundationAccess.Identity(301,null,p));when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
+ }
+ PhamViNhomDtos.Nhom group(){return new PhamViNhomDtos.Nhom("11","K25",2025,"12","F","Khoa","13","N","Ngành","9007199254740993","Nhóm SYN",1,1,false,false,List.of(new PhamViNhomDtos.ChuongTrinh("30","P","Chương trình","CN","21","2510")));}
+ PhamViNhomDtos.PhamVi scope(){return new PhamViNhomDtos.PhamVi("601",1,"groups",revision,"B".repeat(43),List.of(group()));}
+ DotXetNhomDtos.View written(int rev,String tag){return new DotXetNhomDtos.View(new DotXetNhomDtos.DotXet("1001","GROUPED",new HocKyHeThongDtos.HocKy("21","2510","SYN","2025-2026",1,"2025-09-01",null,true,null),1,"SYN HTTP","draft","301","77",false,"KHONG_LOC",rev,scope()),tag);}
+ String body(){return "{\"semesterId\":\"21\",\"catalogRevision\":\""+revision+"\",\"scope\":{\"mode\":\"groups\",\"groups\":[{\"groupId\":\"9007199254740993\",\"membershipRevision\":1}]},\"ruleVersionId\":\"77\",\"applyGraduationEligibility\":false,\"programTypeFilter\":\"KHONG_LOC\"}";}
+ @Test void configuredCatalogueUsesStringGroupIdsAndRejectsLegacyFilters()throws Exception{
+  when(scopes.catalog(eq(21L),eq(11L),eq(12L),eq(13L),isNull(),any(),isNull())).thenReturn(new PhamViNhomDtos.Catalog(revision,List.of(new PhamViNhomDtos.LuaChon(group(),true,null)),0,20,1));
+  var r=get("/kkht/pham-vi-nguon?semesterId=21&cohortId=11&facultyId=12&nationalMajorId=13",true);assertThat(r.statusCode()).isEqualTo(200);assertThat(r.headers().firstValue("Cache-Control")).hasValue("no-store");var b=json.readTree(r.body());
+  assertThat(b.at("/items/0/group/groupId").asText()).isEqualTo("9007199254740993");assertThat(b.at("/items/0/group/programmes/0/name").asText()).isEqualTo("Chương trình");assertThat(b.has("formatVersion")).isFalse();assertThat(b.at("/items/0/group").has("internalMajorId")).isFalse();assertThat(b.at("/items/0/group").has("studentCount")).isFalse();
+  assertThat(get("/kkht/pham-vi-nguon?semesterId=21&internalMajorId=20",true).statusCode()).isEqualTo(400);
+ }
+ @Test void scopeReadCarriesParentTagAndSelectedVersusCurrentRevisionWithoutLegacyFormat()throws Exception{
+  when(writer.doc(1001)).thenReturn(written(1,"\"parent-tag\""));var r=get("/kkht/dot-xet/1001/pham-vi",true);assertThat(r.statusCode()).isEqualTo(200);assertThat(r.headers().firstValue("ETag")).hasValue("\"parent-tag\"");var b=json.readTree(r.body());assertThat(b.path("id").asText()).isEqualTo("601");assertThat(b.at("/groups/0/groupId").asText()).isEqualTo("9007199254740993");assertThat(b.at("/groups/0/membershipRevision").asInt()).isOne();assertThat(b.at("/groups/0/currentMembershipRevision").asInt()).isOne();assertThat(b.has("formatVersion")).isFalse();assertThat(b.has("membershipRevision")).isTrue();
+ }
+ @Test void authAndCapabilityPrecedeScopeLookup()throws Exception{
+  assertThat(get("/kkht/dot-xet/bad/pham-vi",false).statusCode()).isEqualTo(401);when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());assertThat(get("/kkht/dot-xet/bad/pham-vi",true).statusCode()).isEqualTo(403);verifyNoInteractions(writer,scopes);
+ }
+ @Test void createAndReplayKeepCompleteInputAndReceiptHeadersOverTcp()throws Exception{
+  var key=UUID.fromString("a1234567-1234-4234-8234-123456789012");when(writer.tao(any(),eq(key),any())).thenReturn(new DotXetNhomDtos.Created(written(1,"\"saved\""),false),new DotXetNhomDtos.Created(written(2,"\"current\""),true));
+  var first=write("POST","/kkht/dot-xet",body(),true,null);assertThat(first.statusCode()).isEqualTo(201);assertThat(first.headers().firstValue("Location")).hasValue(DotXetController.BASE+"/kkht/dot-xet/1001");assertThat(first.headers().firstValue("Idempotency-Replayed")).hasValue("false");assertThat(json.readTree(first.body()).path("inputRevision").asInt()).isOne();
+  var replay=write("POST","/kkht/dot-xet",body(),true,null);assertThat(replay.statusCode()).isEqualTo(200);assertThat(replay.headers().firstValue("Idempotency-Replayed")).hasValue("true");assertThat(replay.headers().firstValue("ETag")).hasValue("\"current\"");assertThat(json.readTree(replay.body()).path("inputRevision").asInt()).isEqualTo(2);
+ }
+ @Test void putUsesStrongTagAndMissingConfigurationCannotReachWriter()throws Exception{
+  when(writer.capNhat(eq(1001L),any(),eq("\"saved\""),any())).thenReturn(written(2,"\"changed\""));var update=body().replace("\"semesterId\":\"21\",","");var r=write("PUT","/kkht/dot-xet/1001",update,true,"\"saved\"");assertThat(r.statusCode()).isEqualTo(200);assertThat(r.headers().firstValue("ETag")).hasValue("\"changed\"");assertThat(json.readTree(r.body()).path("ruleVersionId").asText()).isEqualTo("77");
+  var invalid=write("POST","/kkht/dot-xet",body().replace(",\"programTypeFilter\":\"KHONG_LOC\"",""),true,null);assertThat(invalid.statusCode()).isEqualTo(400);assertThat(json.readTree(invalid.body()).at("/errors/0/field").asText()).isEqualTo("programTypeFilter");verify(writer,never()).tao(any(),any(),any());
+ }
+ @Test void writeCapabilityPrecedesBodyParsingAndLookup()throws Exception{
+  assertThat(write("POST","/kkht/dot-xet","broken",false,null).statusCode()).isEqualTo(401);when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());assertThat(write("POST","/kkht/dot-xet","broken",true,null).statusCode()).isEqualTo(403);verifyNoInteractions(writer,scopes);
+ }
+ HttpResponse<String> write(String method,String path,String body,boolean token,String tag)throws Exception{
+  var r=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+DotXetController.BASE+path)).timeout(Duration.ofSeconds(10)).header("Accept",media).header("Content-Type","application/json").method(method,HttpRequest.BodyPublishers.ofString(body));if(token)r.header("Authorization","Bearer synthetic");if(method.equals("POST"))r.header("Idempotency-Key","a1234567-1234-4234-8234-123456789012");if(tag!=null)r.header("If-Match",tag);return client.send(r.build(),HttpResponse.BodyHandlers.ofString(java.nio.charset.StandardCharsets.UTF_8));
+ }
+ HttpResponse<String> get(String path,boolean token)throws Exception{var r=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+DotXetController.BASE+path)).timeout(Duration.ofSeconds(10)).header("Accept",media);if(token)r.header("Authorization","Bearer synthetic");return client.send(r.GET().build(),HttpResponse.BodyHandlers.ofString(java.nio.charset.StandardCharsets.UTF_8));}
 }

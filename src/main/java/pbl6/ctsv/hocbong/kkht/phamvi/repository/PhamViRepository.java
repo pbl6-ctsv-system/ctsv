@@ -10,7 +10,9 @@ public class PhamViRepository {
     public PhamViRepository(EntityManager em){this.em=em;}
     public PhienPhamViDotXet phamVi(long id) { return required(PhienPhamViDotXet.class,id); }
     public List<NhomPhamVi> cacNhomPhamVi(long id) {
-        return em.createQuery("from NhomPhamVi where phamViId=:id order by cohortId,majorId,nationalMajorId,programId",NhomPhamVi.class)
+        // V92 configured rows had NULL in both retired major/program columns.
+        // Preserve their effective read order: it participates in JSON, ETag and run-context hashes.
+        return em.createQuery("from NhomPhamVi where phamViId=:id order by cohortId,nationalMajorId",NhomPhamVi.class)
             .setParameter("id",id).getResultList();
     }
     public void persist(Object entity) { em.persist(entity); em.flush(); }

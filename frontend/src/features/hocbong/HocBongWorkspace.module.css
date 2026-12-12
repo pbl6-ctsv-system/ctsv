@@ -5,3 +5,9 @@
 :global(#ctsv-main):has(.workspace){max-width:none}
 
 :global(#ctsv-main):has([data-hb-round-header]){padding-top:0}
+
+/* The editorial shell delegates scrolling to each feature. Match Home's spacing tokens,
+   while keeping HB's tables fluid instead of imposing a centred max-width. */
+.viewport,.canvas{min-width:0}
+:global([data-content-skin=editorial]) .viewport{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-gutter:stable}
+:global([data-content-skin=editorial]) .canvas{padding:var(--ed-sp-8) var(--ed-sp-9)}

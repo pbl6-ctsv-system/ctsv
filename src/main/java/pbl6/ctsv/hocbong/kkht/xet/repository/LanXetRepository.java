@@ -18,6 +18,12 @@ public class LanXetRepository {
  public List<LanXet> danhSach(long round,int[] page){tx();return em.createQuery("from LanXet where dotXetId=:round order by lanChay desc,id desc",LanXet.class).setParameter("round",round).setFirstResult(Math.multiplyExact(page[0],page[1])).setMaxResults(page[1]).getResultList();}
  public long dem(long round){return em.createQuery("select count(r) from LanXet r where dotXetId=:round",Long.class).setParameter("round",round).getSingleResult();}
  public List<LanXet> hoatDong(){tx();return em.createQuery("from LanXet where dangHoatDong=true order by id",LanXet.class).getResultList();}
+ /** Completed reservations survive later failures; rerunning the same round remains valid. */
+ public boolean sinhVienDaXet(long term,long currentRound,Set<Long> students){
+  tx();var ids=students.stream().sorted().toList();
+  for(int start=0;start<ids.size();start+=200){long count=em.createQuery("select count(k.id) from KetQuaXet k,LanXet r where k.lanXetId=r.id and k.generation=r.publishedGeneration and r.trangThai='succeeded' and r.hocKyId=:term and r.dotXetId<>:round and k.sinhVienId in :ids",Long.class).setParameter("term",term).setParameter("round",currentRound).setParameter("ids",ids.subList(start,Math.min(start+200,ids.size()))).getSingleResult();if(count>0)return true;}
+  return false;
+ }
  public boolean dangChay(long round){return em.createQuery("select count(r) from LanXet r where dotXetId=:id and dangHoatDong=true",Long.class).setParameter("id",round).getSingleResult()>0;}
  public int soTiep(long round){return Math.addExact(em.createQuery("select coalesce(max(r.lanChay),0) from LanXet r where dotXetId=:id",Integer.class).setParameter("id",round).getSingleResult(),1);}
  public OffsetDateTime bayGio(){tx();return jdbc.queryForObject("SELECT TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00')",(r,n)->r.getObject(1,OffsetDateTime.class));}

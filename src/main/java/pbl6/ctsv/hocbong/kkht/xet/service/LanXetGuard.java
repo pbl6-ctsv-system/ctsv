@@ -10,7 +10,7 @@ public final class LanXetGuard implements DauVaoDotXetGuard {
  @Override public void yeuCauDuocSua(long round){if(repo.dangChay(round))throw new HocBongFailure(409,"ROUND_RUN_ACTIVE");}
  @Override public void yeuCauDuocSuaQuy(long term,long cohort,long major){
   for(var run:repo.hoatDong())if(run.getHocKyId()==term){
-   try{for(var g:json.readTree(run.getCanCuDuLieu()).path("groups"))if(g.path("cohortId").asText().equals(""+cohort)&&g.path("internalMajorId").asText().equals(""+major))throw new HocBongFailure(409,"ROUND_RUN_ACTIVE");}
+   try{for(var g:json.readTree(run.getCanCuDuLieu()).path("groups"))if(g.path("cohortId").asText().equals(""+cohort)&&g.path("groupId").asText().equals(""+major))throw new HocBongFailure(409,"ROUND_RUN_ACTIVE");}
    catch(HocBongFailure e){throw e;}catch(Exception e){throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");}
   }
  }

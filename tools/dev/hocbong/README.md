@@ -1,5 +1,15 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## Hiện hành NCTDT-07 / V93
+
+Nhóm xét/quỹ dùng **nhóm CTĐT đã cấu hình**, không suy từ Ngành nội bộ. V93 loại `nganh_noi_bo`, hai cột liên quan trên `chuong_trinh_dao_tao`, bảng học phí HB legacy và các cột phạm vi cũ; nguồn `hoc_phi_sinh_vien_ky`, snapshot `ctdt_json`, các phiên quỹ/run/result/selection/export mới được giữ. Root số dư chưa gán nhóm và cache tổ hợp cũ giữ scalar định danh gốc chỉ để truy nguyên, không còn FK/provider hoặc phép ghi tổ hợp; không tự chuyển tiền sang nhóm mới.
+
+**Công cụ hiện hành:** `NhomCtdt.Fixture.ps1`, `NhomCtdt.Smoke.ps1`, `NhomCtdtUi.Smoke.ps1`, `NhomCtdt.Database.ps1` ở phần NCTDT cuối file. Các họ HBAZ/KKHT0.5/DirectInput/GroupScope/QuyNhom/LanXet/Pipeline/RunUi/BanXuat/HocPhiTach và wrapper snapshot cũ bên dưới là bàn giao lịch sử; fixture đã chặn trước khi đọc cấu hình/kết nối DB. Không chạy lại chúng, tự ánh xạ receipt/SYN ID cũ hoặc đổi expected để theo contract mới.
+
+Lượt NCTDT-07 **không nâng/seed/cleanup/smoke DEV**. Hai DB được owner cho phép là `ctsv_hocbong_nctdt07_fresh_test` và `ctsv_hocbong_nctdt07_upgrade_test`, chuẩn bị bằng `Prepare-Nctdt07Database.ps1 -Target Fresh|Upgrade -Apply`; mặc định PLAN, kiểm instance/owner/marker, không reset/drop/clean. Các test `Nctdt07UpgradeSqlIT` và `Nctdt07ScopeSchemaSqlIT` dùng opt-in `hocbong.nctdt07.test.enabled=true`, guard cố định và fixture riêng. Dữ liệu SYN đã commit để kiểm upgrade/worker được giữ, không xóa lịch sử append-only để chạy lại.
+
+Trước rollout chung phải dừng binary SYNC cũ và tích hợp consumer ĐRL: owner đã giao người phụ trách ĐRL bỏ resource `internal-majors` khỏi tập snapshot bắt buộc. Code ĐRL hiện vẫn yêu cầu resource đã nghỉ dùng; không coi phần này là PASS hoặc triển khai DEV trước khi xử lý dependency. Phía Đào tạo/CT upstream không nằm trong lượt kiểm Học bổng. Các con số PASS/phiên DEV phía dưới thuộc các lượt lịch sử tương ứng.
+
 ## HBAZ — AUTHZ chuẩn và DEV V87, 12/12/2026
 
 Học bổng đã vào registry dùng chung: **Quản lý → Học bổng → Đợt xét KKHT / Quyết định và phiên quy tắc**, route `/quan-ly/hoc-bong/dot-xet` và `/quan-ly/hoc-bong/quy-tac`. API canonical `/api/ctsv/hoc-bong/quan-ly`; alias cũ có cùng shared entry/permission/L2, không bypass. Những đoạn “main chỉ có DRL/HB legacy” bên dưới mô tả lượt bàn giao lịch sử trước cutover này.
@@ -479,3 +489,34 @@ Kiểm tự động SQL chỉ dùng DB test được cấp quyền theo từng t
 `-TestRollback` khóa đích `ctsv_hocbong_test` với marker test hiện hành; tự tạo actor SYN riêng, kiểm idempotency rồi rollback, không đọc hoặc ghi DEV. Không suy quyền DB test cho task mới.
 
 Lượt cuối j/k: 370 unit/provider/MockMvc/HTTP có mock, 50 SQL thật, 64 Node và 10 guard checks đạt 0 lỗi/skip; 6 chặng DEV HTTPS/JWT/HB/Foundation/SQL thật đạt. Source/JAR/history V1–46 khớp; 15 bảng giữ projection dữ liệu cũ, bao gồm 3585 SV cũ. Ba tài khoản cũ khớp danh tính/mật khẩu/trạng thái; token version và rowversion đổi do đăng xuất bình thường. Không có baseline riêng để chứng minh password hash giữ từng byte. Formal G8/kiểm độc lập, full fresh DB, engine, dịch vụ ngoài SIS/Tài chính/Files/CA và nghiệm thu UX của owner chưa được xác minh trong task này.
+
+### HPTS — two independent tuition amounts
+
+**Historical tools:** `HocPhiTach.*` write steps target the pre-NCTDT inferred-group contract; do not run them on V90+. Use the configured-group tools below. V88 and the two tuition meanings remain unchanged.
+
+V88 adds `hoc_phi` (tuition due used for scholarship amounts) beside `hoc_phi_da_nop` (actual paid used for the 8% group fund). Existing rows keep NULL due; do not populate it from paid or zero. New runs pin engine2; legacy runs/history keep engine1 and their original formula. This task does not add an import or a fully-paid eligibility rule.
+
+After the guarded backup/migration/launcher steps, `.\tools\dev\hocbong\HocPhiTach.Fixture.ps1` is read-only by default; `-Apply` inserts only the owned SYN9710 dataset (marker SYN-HB-HPTS-20261212), verifies a repeated seed makes zero inserts, and never overwrites existing rows or CSV. The fixture uses due10m/paid6m for A and due10m/paid4m for B; a NULL-average student contributes paid3m to the fund. Opening balance30m gives fund budget31.04m, automatic scholarship total27m. `.\tools\dev\hocbong\HocPhiTach.Smoke.ps1` uses daily DEV Auth/HTTP/SQL, request receipts, checks both bases, selection27m, memory-only Excel and direct student403. It neither grants permissions nor configures Cloudinary. Private account/receipt configuration stays outside Git.
+
+
+### NCTDT — configured programme groups (V89–V92)
+
+Configure groups first at **Học bổng → Cấu hình nhóm CTĐT**: cohort → faculty → national major → programme subset → name + explicit opening semester/balance. Round filters show the full source catalogue (including cohorts without groups); the last selector contains only preconfigured groups. Empty matches link to group configuration. No group is inferred from an internal major or created by opening a round form.
+
+```powershell
+.\tools\dev\hocbong\NhomCtdt.Database.ps1 -Target Dev          # read-only guard/history and hashed protected data
+.\tools\dev\hocbong\NhomCtdt.Database.ps1 -Target Dev -Backup  # COPY_ONLY/CHECKSUM + VERIFYONLY, no migration/cleanup
+.\tools\dev\hocbong\NhomCtdt.Fixture.ps1                       # read-only guard/plan
+.\tools\dev\hocbong\NhomCtdt.Fixture.ps1 -Apply                # own SYN9610 INSERTs only; repeat seed inserts zero
+.\tools\dev\hocbong\NhomCtdt.Smoke.ps1                         # real DEV group/round/fund/run/selection/export receipts
+.\tools\dev\hocbong\NhomCtdtUi.Smoke.ps1 -ReadOnly             # current desktop inspection + denied-role checks
+.\tools\dev\hocbong\NhomCtdtUi.Smoke.ps1 -LayoutOnly           # scroll/spacing/sticky header, no business writes
+```
+
+Before migration: stop backend, fetch/compare actual origin/main, verify backup, have owner clean old operational KKHT data. The database script never migrates/deletes; use `dev.ps1 migrate`/`start`. Do not run pre-V90 cleanup against the new schema, edit applied scripts/history, reset a DB or transfer unmapped opening balances into a new group.
+
+Marker `SYN-HB-NCTDT-20261212`, semester9610/cohortK96: three programmes have direct national-major FKs, no internal-major FK; four students include three eligible and one NULL-average. Groups A/B share cohort/major but rank independently. A paid13m + opening30m gives budget31.04m; B paid5m + opening20m gives20.4m. Automatic total39m uses **due**, not paid. Fixture does not create groups, policies or permissions directly; HTTP smoke reuses the approved1414 rule and existing canonical CV grant. Secrets remain in encrypted DEV configuration/process memory; no token or browser storage-state files.
+
+The full UI scenario (without `-ReadOnly`) changes only owned SYN membership, creates/deletes an owned group and updates its round scope. It requires initial group revision1. After A+B → A → A+B the member revision is3, explicitly updated round inputRevision2; stored fund history/Excel remain readable and a new run requires fund reconfirmation. Reuse `-ReadOnly` after this scenario; do not re-exercise writes on already-used fixtures. Council freeze is NCTDT-06/T08.5, physical legacy-table retirement NCTDT-07.
+
+Desktop error/security tests with **HTTP STUB, no DB**: from `frontend/e2e`, `node hocbong-configured-groups-stub.mjs` (`CTSV_FRONTEND_ORIGIN` when different). All API paths are intercepted, including auth; no real credentials or DB. Excel uses immutable refs and is generated in memory, no Cloudinary/PDF. Browser failures retain context for investigation; no screenshots are created.

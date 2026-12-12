@@ -8,5 +8,6 @@ import java.util.UUID;
  */
 public interface HoanTatQuyTrinh {
  String phienBan();
+ default boolean hoTro(String version){return phienBan().equals(version);}
  void hoanTat(long lanXetId,long generation,UUID owner);
 }

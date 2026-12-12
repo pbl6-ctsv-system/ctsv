@@ -23,20 +23,20 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Unit tests for SYNC-05 neutral 25-resource DAG registry, error sanitization/classification, and sync config. */
+/** Unit tests for SYNC-05 neutral 24-resource DAG registry, error sanitization/classification, and sync config. */
 class SyncCoreRulesTest {
 
     @Test
-    void registryCoversAll25ResourcesAcross4DomainsInExactDagOrderAndMatchesFoundationCatalog() {
+    void registryCoversAll24ResourcesAcross4DomainsInExactDagOrderAndMatchesFoundationCatalog() {
         List<SyncResourceRegistry.Entry> all = SyncResourceRegistry.all();
-        assertThat(all).hasSize(25);
+        assertThat(all).hasSize(24);
         assertThat(all.stream().map(SyncResourceRegistry.Entry::dagOrder).toList())
                 .containsExactly(
-                        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
+                        1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13,
                         14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25);
 
         assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.CATALOG_ORG).count())
-                .isEqualTo(9);
+                .isEqualTo(8);
         assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.PROFILES_CLASSES).count())
                 .isEqualTo(7);
         assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.ACADEMIC_RESULTS).count())
@@ -77,7 +77,7 @@ class SyncCoreRulesTest {
     @Test
     void scopeResolutionTransitiveAncestorsAndTransitiveDescendantsFollowDagRules() {
         List<String> allResolved = SyncResourceRegistry.resolveScope(SyncResourceRegistry.Scope.ALL, List.of());
-        assertThat(allResolved).hasSize(25);
+        assertThat(allResolved).hasSize(24);
         assertThat(allResolved.getFirst()).isEqualTo("units");
         assertThat(allResolved.getLast()).isEqualTo("room-lock-details");
 
@@ -104,13 +104,13 @@ class SyncCoreRulesTest {
         // internal-majors, plans, programs, classes, staff (not only direct parents!).
         Set<String> externalAncestors = SyncResourceRegistry.transitiveExternalAncestors(List.of("class-advisors"));
         assertThat(externalAncestors).containsExactlyInAnyOrder(
-                "units", "plans", "cohorts", "national-majors", "internal-majors", "staff", "programs", "classes");
+                "units", "plans", "cohorts", "national-majors", "staff", "programs", "classes");
 
         // If national-majors fails in ALL, internal-majors -> programs -> classes -> students -> class-advisors
         // & academic-results & course-results must be transitively marked for SKIPPED, while independent rooms stays out.
         Set<String> descendants = SyncResourceRegistry.transitiveDescendantsInGroup("national-majors", allResolved);
         assertThat(descendants)
-                .contains("internal-majors", "programs", "classes", "students", "class-advisors",
+                .contains("programs", "classes", "students", "class-advisors",
                         "academic-results", "conduct-class-assignments", "class-officers",
                         "course-results", "class-merges")
                 .doesNotContain("units", "courses", "rooms", "staff", "plans");

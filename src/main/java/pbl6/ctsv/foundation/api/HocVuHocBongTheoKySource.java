@@ -11,7 +11,11 @@ public interface HocVuHocBongTheoKySource {
     record ThanhVien(long id,long sinhVienId,long chuongTrinhId,HocVuHocBongSource.NguonBanGhi nguon){}
     record SinhVien(long id,String mssv,String hoTen,boolean hienDien,HocVuHocBongSource.NguonBanGhi nguon){}
     record HocVu(HocVuHocBongSource.HocVu hocVu,Boolean duDieuKienTotNghiep){}
-    record HocPhi(long id,long sinhVienId,BigDecimal hocPhiDaNop,HocVuHocBongSource.NguonBanGhi nguon){}
+    record HocPhi(long id,long sinhVienId,BigDecimal hocPhiDaNop,HocVuHocBongSource.NguonBanGhi nguon,
+                  @com.fasterxml.jackson.annotation.JsonIgnore BigDecimal hocPhi){
+        /** Legacy callers do not supply or infer tuition due. */
+        public HocPhi(long id,long student,BigDecimal paid,HocVuHocBongSource.NguonBanGhi source){this(id,student,paid,source,null);}
+    }
     /** Facts already available in Foundation. Upstream transport and completeness attestations
      * are not part of the scholarship consumer contract. */
     record DuLieu(long hocKyId,String phienDuLieu,List<ThanhVien> thanhVien,List<SinhVien> sinhVien,
@@ -30,5 +34,9 @@ public interface HocVuHocBongTheoKySource {
     }
     default Trang docTrang(long hocKyId,List<Long> chuongTrinhIds,long afterStudentId,int limit){
         throw new UnsupportedOperationException("Bounded period source paging is unavailable");
+    }
+    /** HPTS page2: revision binds both tuition amounts; never falls back to page1. */
+    default Trang docTrangHocPhiTach(long hocKyId,List<Long> chuongTrinhIds,long afterStudentId,int limit){
+        throw new UnsupportedOperationException("Split tuition paging is unavailable");
     }
 }

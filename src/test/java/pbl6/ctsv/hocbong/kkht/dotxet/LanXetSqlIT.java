@@ -21,7 +21,7 @@ class LanXetSqlIT {
  final QuyNhomSqlIT fund=new QuyNhomSqlIT();LanXetRepository repo;LanXetService service,production;ThucThiLanXet work;LanXetGuard guard;
  AuthAccess auth=mock(AuthAccess.class);final AuthAccess.Principal principal=new AuthAccess.Principal("CTSV",UUID.randomUUID(),1);
  final HoanTatQuyTrinh next=new HoanTatQuyTrinh(){public String phienBan(){return "SYN-T051-CONDITIONS";}public void hoanTat(long id,long generation,UUID owner){throw new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE");}};
- ChuanBiDotXetSqlIT db(){return fund.db();}
+ HocBongSqlFixture db(){return fund.db();}
  @BeforeAll void setup()throws Exception{
   fund.setup();repo=new LanXetRepository(db().em,db().jdbc);guard=new LanXetGuard(repo,db().json);
   service=service(List.of(next),fund.wiring.getBean(NhatKyHocBongWriter.class));production=service(List.of(),fund.wiring.getBean(NhatKyHocBongWriter.class));
@@ -49,14 +49,14 @@ class LanXetSqlIT {
  });}
  @Test void activeRunBlocksAnotherKeyAndBothMutationGuards(){fixture(f->{long run=enqueue(f);var c=service.nguCanh(f.round());assertThat(c.activeRunId()).isEqualTo(""+run);assertThat(c.canStart()).isFalse();
   assertThatThrownBy(()->service.gui(f.round(),c.roundEtag(),new Lenh(UUID.randomUUID(),c.contextRevision(),c.fundRevision()),f.base().actor(),principal)).hasMessage("ROUND_RUN_ACTIVE");
-  assertThatThrownBy(()->guard.yeuCauDuocSua(f.round())).hasMessage("ROUND_RUN_ACTIVE");assertThatThrownBy(()->guard.yeuCauDuocSuaQuy(f.base().source(),f.group().cohort(),f.group().major())).hasMessage("ROUND_RUN_ACTIVE");
-  var writer=new pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService(db().context.getBean(DotXetRepository.class),db().context.getBean(pbl6.ctsv.hocbong.kkht.phamvi.repository.PhamViRepository.class),fund.hsi.groups.canonical,
+  assertThatThrownBy(()->guard.yeuCauDuocSua(f.round())).hasMessage("ROUND_RUN_ACTIVE");assertThatThrownBy(()->guard.yeuCauDuocSuaQuy(f.base().source(),f.group().cohort(),f.group().groupId())).hasMessage("ROUND_RUN_ACTIVE");
+  var writer=new pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService(db().context.getBean(DotXetRepository.class),db().context.getBean(pbl6.ctsv.hocbong.kkht.phamvi.repository.PhamViRepository.class),db().context.getBean(pbl6.ctsv.hocbong.api.KetQuaXetHoanTatAccess.class),
    fund.hsi.groups.child.getBean(pbl6.ctsv.hocbong.kkht.hocky.service.HocKyHeThongService.class),fund.hsi.groups.scope,db().context.getBean(QuyTacApDungAccess.class),List.of(guard),fund.wiring.getBean(NhatKyHocBongWriter.class),db().json,java.time.Clock.systemUTC());
   var command=fund.hsi.groups.command(f.base(),f.group());
   assertThatThrownBy(()->writer.capNhat(f.round(),fund.hsi.groups.update(command),c.roundEtag(),f.base().actor())).hasMessage("ROUND_RUN_ACTIVE");
   var guardedFunds=new pbl6.ctsv.hocbong.kkht.cauhinh.quy.service.QuyService(fund.repo,fund.hsi.groups.writer,fund.wiring.getBean(pbl6.ctsv.hocbong.api.NguCanhNhomDotXetAccess.class),fund.hsi.groups.scope,
    fund.wiring.getBean(HocVuHocBongTheoKySource.class),db().json,fund.wiring.getBean(NhatKyHocBongWriter.class),java.time.Clock.systemUTC(),List.of(guard));
-  assertThatThrownBy(()->guardedFunds.luu(f.round(),f.group().cohort(),f.group().major(),c.roundEtag(),"\"fund\"","A".repeat(43),f.base().actor())).hasMessage("ROUND_RUN_ACTIVE");
+  assertThatThrownBy(()->guardedFunds.luu(f.round(),f.group().cohort(),f.group().groupId(),c.roundEtag(),"\"fund\"","A".repeat(43),f.base().actor())).hasMessage("ROUND_RUN_ACTIVE");
  });}
  @Test void claimCasHasOneWinnerAndOldOwnerCannotRenewOrStage(){fixture(f->{long id=enqueue(f);var r=repo.doc(id);byte[] tag=r.getPhienBan();var owner=UUID.randomUUID();var claimed=repo.nhan(id,tag,owner,ChinhSachThuLai.macDinh()).orElseThrow();
   assertThat(claimed.getAttempt()).isEqualTo(1);assertThat(claimed.getGeneration()).isEqualTo(1);assertThat(repo.nhan(id,tag,UUID.randomUUID(),ChinhSachThuLai.macDinh())).isEmpty();

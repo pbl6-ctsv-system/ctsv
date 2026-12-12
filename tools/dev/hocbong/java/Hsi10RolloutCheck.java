@@ -45,7 +45,10 @@ public final class Hsi10RolloutCheck {
             require(!foreignKeys.isEmpty()&&foreignKeys.stream().allMatch(row->"0".equals(row.get(3))&&"0".equals(row.get(4))),"Legacy foreign keys disabled or untrusted");result.put("legacyForeignKeys",foreignKeys);
             result.put("legacyForeignKeyColumns",rows(c,"SELECT f.name,ic.constraint_column_id,pc.name,rc.name,f.delete_referential_action_desc,f.update_referential_action_desc FROM sys.foreign_keys f JOIN sys.foreign_key_columns ic ON ic.constraint_object_id=f.object_id JOIN sys.columns pc ON pc.object_id=ic.parent_object_id AND pc.column_id=ic.parent_column_id JOIN sys.columns rc ON rc.object_id=ic.referenced_object_id AND rc.column_id=ic.referenced_column_id WHERE OBJECT_NAME(f.parent_object_id) IN("+LEGACY+") OR OBJECT_NAME(f.referenced_object_id) IN("+LEGACY+") ORDER BY f.name,ic.constraint_column_id"));
             var triggers=rows(c,"SELECT t.name,OBJECT_NAME(t.parent_id),t.is_disabled,OBJECT_DEFINITION(t.object_id) FROM sys.triggers t WHERE OBJECT_NAME(t.parent_id) IN("+LEGACY+") ORDER BY t.name");
-            require(triggers.size()==4&&triggers.stream().allMatch(row->"0".equals(row.get(2))),"Legacy immutable triggers missing or disabled");result.put("legacyTriggers",triggers);
+            var expectedTriggers=new HashSet<>(Set.of("tr_hb_batch_immutable","tr_kkht_snapshot_sv_immutable","tr_kkht_snapshot_hp_immutable"));
+            if(!retiredByNctdt07(c))expectedTriggers.add("tr_kkht_tuition_immutable");
+            require(triggers.stream().map(row->row.getFirst()).collect(java.util.stream.Collectors.toSet()).equals(expectedTriggers)
+                &&triggers.stream().allMatch(row->"0".equals(row.get(2))),"Legacy immutable triggers missing or disabled");result.put("legacyTriggers",triggers);
             for(var trigger:triggers){require(trigger.get(3)!=null,"Missing trigger definition visibility");trigger.set(3,hash(((String)trigger.get(3)).getBytes(StandardCharsets.UTF_8)));}
         }
         System.out.println("HSI10_RESULT_JSON:"+json.writeValueAsString(result));
@@ -59,7 +62,15 @@ public final class Hsi10RolloutCheck {
             require(r.next()&&db.equals(r.getString(1))&&"DEV2022".equals(r.getString(2))&&Objects.equals(r.getString(3),r.getString(4))&&r.getInt(5)==160&&"Vietnamese_100_CI_AS_SC".equals(r.getString(6))&&marker.equals(r.getString(7)),"DB/instance/owner/marker/options mismatch");
         }return ds;
     }
+    static boolean retiredByNctdt07(Connection c)throws Exception{
+        var proof=rows(c,"SELECT version FROM dbo.flyway_schema_history WHERE version=N'93' AND script=N'V93__hoc_bong_retire_legacy_scope_and_tuition.sql' AND success=1 AND OBJECT_ID(N'dbo.nganh_noi_bo',N'U') IS NULL AND OBJECT_ID(N'dbo.kkht_hoc_phi_sinh_vien_ky',N'U') IS NULL");
+        return proof.size()==1;
+    }
     static Map<String,Object> tableFingerprint(Connection c,String table,Set<String> excludedValues)throws Exception{
+        // Explicit retirement is different from an empty table or an unexpectedly missing protected table.
+        if(Set.of("nganh_noi_bo","kkht_hoc_phi_sinh_vien_ky").contains(table))try(var p=c.prepareStatement("SELECT OBJECT_ID(?,N'U')")){
+            p.setString(1,"dbo."+table);try(var r=p.executeQuery()){require(r.next(),"Missing metadata result");if(r.getObject(1)==null){require(retiredByNctdt07(c),"Protected table missing without verified V93 retirement");return Map.of("status","RETIRED_BY_NCTDT07");}}
+        }
         var columns=rows(c,"SELECT col.name FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.index_id=i.index_id JOIN sys.columns col ON col.object_id=ic.object_id AND col.column_id=ic.column_id WHERE i.object_id=OBJECT_ID(N'dbo."+table+"') AND i.is_primary_key=1 ORDER BY ic.key_ordinal");
         require(!columns.isEmpty(),"Protected table has no stable primary key: "+table);
         var order=columns.stream().map(row->"["+((String)row.getFirst()).replace("]","]]")+"]").collect(java.util.stream.Collectors.joining(","));

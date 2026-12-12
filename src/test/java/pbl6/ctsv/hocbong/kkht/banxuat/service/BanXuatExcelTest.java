@@ -22,7 +22,7 @@ class BanXuatExcelTest {
  static final String HASH="A".repeat(43);
  static NguCanh context(int count){
   var ids=java.util.stream.LongStream.rangeClosed(1,count).boxed().toList();
-  var group=new PhamViNhomDtos.Nhom("4","K24",2024,"5","CNTT","Khoa cũ", "6","QG","Ngành QG","7","NB","Ngành cũ",List.of(new PhamViNhomDtos.ChuongTrinh("3","CT01","CTĐT cũ","CN","1","2510")));
+  var group=new PhamViNhomDtos.Nhom("4","K24",2024,"5","CNTT","Khoa cũ", "6","QG","Ngành QG","7","Ngành cũ",1,1,false,false,List.of(new PhamViNhomDtos.ChuongTrinh("3","CT01","CTĐT cũ","CN","1","2510")));
   String total=new BigDecimal("123456789012345678").multiply(BigDecimal.valueOf(count)).toPlainString();String budget=new BigDecimal(total).subtract(new BigDecimal("10000")).toPlainString();
   var fund=new XepHangKetQua.QuyDaDung("1","2","4","7","tag",count,"1000000","0",budget,budget,group);
   var manifest=new XepHangKetQua.Manifest(1,HASH,List.of(new XepHangKetQua.Nhom(fund,ids,ids,count,count,0,0,total,"-10000")));

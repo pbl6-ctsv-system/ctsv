@@ -8,7 +8,7 @@ import pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViNhomDtos.Nhom;
 public final class QuyDtos {
     public record Phien(String id,int version,String previousVersionId,int studentCount,String totalTuition,
             String openingBalance,String generatedFund,String budget,String sourceRevision,JsonNode basis,String createdBy,OffsetDateTime createdAt) {}
-    public record Quy(String rootId,String semesterId,String cohortId,String internalMajorId,String sourceOpeningBalance,Phien current) {}
+    public record Quy(String rootId,String semesterId,String cohortId,String groupId,String sourceOpeningBalance,Phien current) {}
     public record ChiTietNhom(Nhom group,Quy fund,String fundEtag) {}
     public record DanhSach(String roundEtag,String semesterId,List<ChiTietNhom> groups) {public DanhSach {groups=List.copyOf(groups);} }
     public record XemTruoc(Nhom group,String fundEtag,String roundEtag,String previewRevision,int studentCount,String totalTuition,

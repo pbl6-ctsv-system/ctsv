@@ -13,13 +13,13 @@ export function preparationSummary(round,etag,funds){
  const meta=funds.status==='current'&&funds.value?.roundEtag===etag?funds.value:null;
  if(!meta)return{funds:fund};
  const keys=new Set(meta.groups.map(g=>groupKey(g.group)));
- if(meta.semesterId!==round.semester.id||keys.size!==meta.groups.length||meta.groups.length!==round.scope.groups.length||meta.groups.some(g=>!round.scope.groups.some(s=>groupKey(s)===groupKey(g.group))||g.fund.semesterId!==round.semester.id||g.fund.cohortId!==g.group.cohortId||g.fund.internalMajorId!==g.group.internalMajorId))return{funds:{...fund,status:'error'}};
+ if(meta.semesterId!==round.semester.id||keys.size!==meta.groups.length||meta.groups.length!==round.scope.groups.length||meta.groups.some(g=>!round.scope.groups.some(s=>groupKey(s)===groupKey(g.group))||g.fund.semesterId!==round.semester.id||g.fund.cohortId!==g.group.cohortId||g.fund.groupId!==g.group.groupId))return{funds:{...fund,status:'error'}};
  for(const {group,fund:f} of meta.groups){
   const v=f.current;
   if(v)fund.storedCount++;
   if(f.sourceOpeningBalance===null)fund.missingBalanceCount++;
   else if(!v)fund.unconfirmedCount++;
-  else if(units(f.sourceOpeningBalance)!==units(v.openingBalance)||v.basis.programmeIds.length!==group.programmes.length||v.basis.programmeIds.some(id=>!group.programmes.some(p=>p.id===id)))fund.changedCount++;
+  else if(v.basis.membershipRevision!==group.membershipRevision||units(f.sourceOpeningBalance)!==units(v.openingBalance)||v.basis.programmeIds.length!==group.programmes.length||v.basis.programmeIds.some(id=>!group.programmes.some(p=>p.id===id)))fund.changedCount++;
  }
  fund.status=fund.missingBalanceCount?'missing':fund.unconfirmedCount?'unconfirmed':fund.changedCount?'changed':'stored';
  return{funds:fund};

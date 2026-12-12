@@ -4,42 +4,36 @@ import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
 import {Alert} from '../../../shared/ui/Alert';
 import {Button} from '../../../shared/ui/Button';
+import {configuredSource,type GroupSource} from '../api/configured-groups';
 import {groupKey,loadGroupCatalog} from '../api/grouped-rounds';
 import type {Group,GroupCatalog,GroupKey} from '../types/grouped-round';
 import styles from './GroupScopePicker.module.css';
-export const groupLabel=(g:Group)=>[g.cohortCode??g.admissionYear,g.facultyName??g.facultyCode,g.internalMajorName??g.internalMajorCode].filter(x=>x!==null).join(' · ');
-export function groupSelectionReady(catalog:GroupCatalog|null,keys:GroupKey[]){return !!catalog&&keys.length>0&&keys.length<=2000&&keys.every(g=>catalog.items.some(c=>c.selectable&&groupKey(c.group)===groupKey(g)))&&keys.reduce((n,g)=>n+(catalog.items.find(c=>groupKey(c.group)===groupKey(g))?.group.programmes.length??0),0)<=2000;}
-export function GroupSummary({groups}:{groups:Group[]}){return <ul className={styles.groups}>{groups.map(g=><li key={groupKey(g)}><strong>{groupLabel(g)}</strong><p>Toàn bộ {g.programmes.length} CTĐT của nhóm:</p><ul>{g.programmes.map(p=><li key={p.id}>{p.code??'Chưa có mã'} · {p.name??'Chưa có tên'}{p.programType?` (${p.programType})`:''}</li>)}</ul></li>)}</ul>;}
-const unavailable=(reason:string|null)=>({GROUP_ALREADY_COMPLETED:'Nhóm đã được xét trong đợt khác.',AMBIGUOUS_COHORT_YEAR:'Năm tuyển sinh của Khóa bị trùng.',INVALID_COHORT_YEAR:'Thiếu hoặc sai năm tuyển sinh của Khóa.',INVALID_PROGRAMME_YEAR:'CTĐT thiếu hoặc sai năm bắt đầu.',FACULTY_MAPPING_MISSING:'Chưa có liên kết Khoa của Ngành.'}[reason??'']??'Nhóm chưa đủ thông tin hoặc không còn khả dụng. Cần kiểm tra danh mục nguồn.');
+export const groupLabel=(g:Group)=>[g.cohortCode??g.admissionYear,g.facultyName??g.facultyCode,g.groupName].filter(x=>x!==null).join(' · ');
+export function groupSelectionReady(c:GroupCatalog|null,keys:GroupKey[]){return !!c&&keys.length>0&&keys.length<=2000&&keys.every(k=>c.items.some(i=>i.selectable&&i.group.groupId===k.groupId&&i.group.membershipRevision===k.membershipRevision))&&keys.reduce((n,k)=>n+(c.items.find(i=>i.group.groupId===k.groupId)?.group.programmes.length??0),0)<=2000;}
+export function GroupSummary({groups}:{groups:Group[]}){return <ul className={styles.groups}>{groups.map(g=><li key={g.groupId}><strong>{groupLabel(g)}</strong><p>Toàn bộ {g.programmes.length} CTĐT của nhóm:</p><ul>{g.programmes.map(p=><li key={p.id}>{p.code??'Chưa có mã'} · {p.name??'Chưa có tên'}{p.programType?` (${p.programType})`:''}</li>)}</ul></li>)}</ul>;}
 type Props={client:AuthClient;semesterId:string;roundId?:string;value:GroupKey[];onChange:(keys:GroupKey[])=>void;onCatalog:(c:GroupCatalog|null)=>void;onForbidden:()=>void;disabled?:boolean;refresh?:number};
 export function GroupScopePicker({client,semesterId,roundId,value,onChange,onCatalog,onForbidden,disabled=false,refresh=0}:Props){
+ const [metadata,setMetadata]=useState<GroupSource|null>(null);
  const [catalog,setCatalog]=useState<GroupCatalog|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
- const [cohort,setCohort]=useState(''),[faculty,setFaculty]=useState(''),[major,setMajor]=useState('');
+ const [cohort,setCohort]=useState(''),[faculty,setFaculty]=useState(''),[major,setMajor]=useState(''),[selectedId,setSelectedId]=useState('');
  const callbacks=useRef({onCatalog,onForbidden});callbacks.current={onCatalog,onForbidden};
- useEffect(()=>{const abort=new AbortController();setLoading(true);setError('');setCatalog(null);callbacks.current.onCatalog(null);
-  void loadGroupCatalog(client,semesterId,roundId,abort.signal).then(c=>{if(!abort.signal.aborted){setCatalog(c);callbacks.current.onCatalog(c);}}).catch(e=>{if(!abort.signal.aborted){if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();setError(errorMessage(e));}}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});return()=>abort.abort();
- },[client,semesterId,roundId,reload,refresh]);
- const items=catalog?.items??[],cohorts=[...new Map(items.map(c=>[c.group.cohortId,c.group])).values()];
- const cohortItems=items.filter(c=>c.group.cohortId===cohort),faculties=[...new Map(cohortItems.filter(c=>c.group.facultyId!==null).map(c=>[c.group.facultyId!,c.group])).values()];
- const majors=cohortItems.filter(c=>c.group.facultyId===faculty),selected=majors.find(c=>c.group.internalMajorId===major);
- const missing=value.filter(g=>!items.some(c=>c.selectable&&groupKey(c.group)===groupKey(g)));
- function add(){if(!selected?.selectable||value.some(g=>groupKey(g)===groupKey(selected.group)))return;onChange([...value,{cohortId:selected.group.cohortId,internalMajorId:selected.group.internalMajorId}]);setMajor('');}
- return <fieldset className={styles.picker} disabled={disabled}><legend>Phạm vi theo nhóm</legend>
-  <p>Mỗi nhóm gồm một Khóa và một Ngành. Tất cả CTĐT trong nhóm dùng chung quỹ và xếp hạng.</p>
-  {loading&&<p role="status">Đang tải danh mục nhóm…</p>}{error&&<Alert>{error}</Alert>}
-  <div><Button variant="secondary" disabled={disabled||loading} onClick={()=>setReload(n=>n+1)}>Làm mới danh mục nhóm</Button></div>
-  {!loading&&!error&&items.length===0&&<p>Chưa có nhóm cho học kỳ này. Cần kiểm tra danh mục Khóa, Ngành và CTĐT trước khi tạo đợt.</p>}
+ useEffect(()=>{const a=new AbortController();setLoading(true);setError('');setCatalog(null);callbacks.current.onCatalog(null);void Promise.all([loadGroupCatalog(client,semesterId,roundId,a.signal),configuredSource(client,{},a.signal)]).then(([c,m])=>{if(!a.signal.aborted){setCatalog(c);setMetadata(m);callbacks.current.onCatalog(c);}}).catch(e=>{if(!a.signal.aborted){if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();setError(errorMessage(e));}}).finally(()=>{if(!a.signal.aborted)setLoading(false);});return()=>a.abort();},[client,semesterId,roundId,reload,refresh]);
+ const items=catalog?.items??[],cohorts=metadata?.cohorts??[];
+ const faculties=[...new Map((metadata?.majors??[]).filter(m=>m.present&&m.facultyId).map(m=>[m.facultyId!,m])).values()];
+ const majors=(metadata?.majors??[]).filter(m=>m.present&&m.facultyId===faculty),matches=items.filter(i=>i.group.cohortId===cohort&&i.group.facultyId===faculty&&i.group.nationalMajorId===major),selected=matches.find(i=>i.group.groupId===selectedId);
+ function key(g:Group){return{groupId:g.groupId,membershipRevision:g.currentMembershipRevision};}
+ return <fieldset className={styles.picker} disabled={disabled}><legend>Phạm vi theo nhóm CTĐT</legend><p>Chọn các nhóm đã cấu hình. Sinh viên trong cùng nhóm dùng chung quỹ và xếp hạng với nhau.</p>
+  {loading&&<p role="status">Đang tải nhóm đã cấu hình…</p>}{error&&<Alert>{error}</Alert>}<div><Button variant="secondary" disabled={disabled||loading} onClick={()=>setReload(n=>n+1)}>Làm mới danh mục nhóm</Button></div>
+  {!loading&&!error&&items.length===0&&<p>Chưa có nhóm phù hợp. Hãy vào <a href="/quan-ly/hoc-bong/nhom-ctdt">Cấu hình nhóm CTĐT</a> để tạo nhóm trước.</p>}
   <div className={styles.controls}>
-   <label>Khóa<select aria-label="Khóa" value={cohort} disabled={loading||!catalog} onChange={e=>{setCohort(e.target.value);setFaculty('');setMajor('');}}><option value="">Chọn Khóa</option>{cohorts.map(g=><option key={g.cohortId} value={g.cohortId}>{g.cohortCode??'Khóa chưa có mã'}{g.admissionYear?` · ${g.admissionYear}`:''}</option>)}</select></label>
-   <label>Khoa<select aria-label="Khoa" value={faculty} disabled={loading||!cohort||!catalog} onChange={e=>{setFaculty(e.target.value);setMajor('');}}><option value="">Chọn Khoa</option>{faculties.map(g=><option key={g.facultyId} value={g.facultyId!}>{g.facultyCode} · {g.facultyName??'Chưa có tên'}</option>)}</select></label>
-   <label>Ngành<select aria-label="Ngành" value={major} disabled={loading||!faculty||!catalog} onChange={e=>setMajor(e.target.value)}><option value="">Chọn Ngành</option>{majors.map(c=><option key={groupKey(c.group)} value={c.group.internalMajorId}>{c.group.internalMajorCode} · {c.group.internalMajorName??'Chưa có tên'}{!c.selectable?' · Không khả dụng':''}{value.some(g=>groupKey(g)===groupKey(c.group))?' · Đã thêm':''}</option>)}</select></label>
+   <label>Khóa<select aria-label="Khóa" value={cohort} disabled={loading} onChange={e=>{setCohort(e.target.value);setFaculty('');setMajor('');setSelectedId('');}}><option value="">Chọn Khóa</option>{cohorts.map(g=><option key={g.id} value={g.id}>{g.code??g.year??`Khóa #${g.id}`}</option>)}</select></label>
+   <label>Khoa<select aria-label="Khoa" value={faculty} disabled={loading||!cohort} onChange={e=>{setFaculty(e.target.value);setMajor('');setSelectedId('');}}><option value="">Chọn Khoa</option>{faculties.map(g=><option key={g.facultyId} value={g.facultyId!}>{g.facultyName??g.facultyCode}</option>)}</select></label>
+   <label>Ngành quốc gia<select aria-label="Ngành quốc gia" value={major} disabled={loading||!faculty} onChange={e=>{setMajor(e.target.value);setSelectedId('');}}><option value="">Chọn Ngành quốc gia</option>{majors.map(g=><option key={g.id} value={g.id}>{g.name??g.code}</option>)}</select></label>
+   <label>Nhóm CTĐT<select aria-label="Nhóm CTĐT" value={selectedId} disabled={loading||!major} onChange={e=>setSelectedId(e.target.value)}><option value="">Chọn nhóm CTĐT</option>{matches.map(i=><option key={i.group.groupId} value={i.group.groupId} disabled={!i.selectable}>{i.group.groupName}{!i.selectable?' · Không khả dụng':''}</option>)}</select></label>
   </div>
-  {cohort&&!loading&&cohortItems.some(c=>c.group.facultyId===null)&&<p>Một số Ngành chưa có liên kết Khoa nên chưa thể chọn. Cần bổ sung danh mục nguồn.</p>}
-  {selected&&<><GroupSummary groups={[selected.group]}/>{!selected.selectable&&<p role="status">{unavailable(selected.unavailableReason)}</p>}</>}
-  <div><Button variant="secondary" disabled={loading||!selected?.selectable||value.some(g=>selected&&groupKey(g)===groupKey(selected.group))} onClick={add}>Thêm nhóm</Button></div>
-  <p role="status">Đã chọn {value.length} nhóm.</p>
-  {value.length>0&&<ul className={styles.groups}>{value.map(g=>{const c=items.find(c=>groupKey(c.group)===groupKey(g));return <li key={groupKey(g)}><strong>{c?groupLabel(c.group):'Nhóm đã chọn không còn trong danh mục'}</strong>{c&&<ul>{c.group.programmes.map(p=><li key={p.id}>{p.code} · {p.name}</li>)}</ul>}<Button variant="secondary" aria-label={`Gỡ nhóm ${c?groupLabel(c.group):groupKey(g)}`} onClick={()=>onChange(value.filter(x=>groupKey(x)!==groupKey(g)))}>Gỡ nhóm</Button></li>;})}</ul>}
-  {missing.length>0&&!loading&&catalog&&<p role="status">Có {missing.length} nhóm đã chọn không còn khả dụng. Hãy đối chiếu và gỡ hoặc chọn lại trước khi lưu.</p>}
-  {catalog&&value.length>0&&!groupSelectionReady(catalog,value)&&missing.length===0&&<p role="status">Phạm vi vượt giới hạn 2000 nhóm hoặc 2000 CTĐT. Hãy giảm phạm vi trước khi lưu.</p>}
+  {!loading&&!error&&major&&matches.length===0&&<p role="status">Chưa có nhóm CTĐT thuộc Khóa, Khoa và Ngành đã chọn. Hãy vào <a href="/quan-ly/hoc-bong/nhom-ctdt">Cấu hình nhóm CTĐT</a> để tạo nhóm trước.</p>}
+  {selected&&<GroupSummary groups={[selected.group]}/>}<div><Button variant="secondary" disabled={loading||!selected?.selectable||value.some(k=>k.groupId===selectedId)} onClick={()=>{if(selected){onChange([...value,key(selected.group)]);setSelectedId('');}}}>Thêm nhóm</Button></div>
+  <p role="status">Đã chọn {value.length} nhóm.</p><ul className={styles.groups}>{value.map(k=>{const i=items.find(i=>i.group.groupId===k.groupId),changed=i&&i.group.membershipRevision!==k.membershipRevision;return <li key={groupKey(k)}><strong>{i?groupLabel(i.group):'Nhóm không còn khả dụng'}</strong>{i&&<ul>{i.group.programmes.map(p=><li key={p.id}>{p.code} · {p.name}</li>)}</ul>}{changed&&<><p>Nhóm đã thay đổi thành viên. Hãy đối chiếu trước khi cập nhật phạm vi.</p><Button variant="secondary" onClick={()=>onChange(value.map(x=>x.groupId===k.groupId?key(i.group):x))}>Áp dụng thành viên hiện tại</Button></>}<Button variant="secondary" onClick={()=>onChange(value.filter(x=>x.groupId!==k.groupId))}>Gỡ nhóm</Button></li>;})}</ul>
+  {catalog&&value.length>0&&!groupSelectionReady(catalog,value)&&<p role="status">Có nhóm cần đối chiếu hoặc phạm vi vượt giới hạn 2000 CTĐT. Hãy kiểm tra trước khi lưu.</p>}
  </fieldset>;
 }

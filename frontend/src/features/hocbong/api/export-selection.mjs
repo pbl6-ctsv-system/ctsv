@@ -16,11 +16,11 @@ export async function groupPrefix(loadPage,group,rank,resultHash,signal){
  for(let page=0;page<=5000;page++){
   if(signal?.aborted)throw new DOMException('Aborted','AbortError');
   const data=await loadPage(page,group,signal);if(data.resultHash!==resultHash||total!==null&&data.totalElements!==total)throw new Error('Phiên kết quả đã thay đổi. Hãy mở lại lần xét.');total=data.totalElements;
-  for(const row of data.items){if(row.status!=='DAT'||row.cohortId+':'+row.internalMajorId!==group||row.displayOrder!==resultIds.length+1)throw new Error('Thứ tự nhóm không hợp lệ. Chưa áp dụng lựa chọn.');if(row.displayOrder>rank)return resultIds;resultIds.push(row.id);if(resultIds.length===rank)return resultIds;}
+  for(const row of data.items){if(row.status!=='DAT'||row.cohortId+':'+row.groupId!==group||row.displayOrder!==resultIds.length+1)throw new Error('Thứ tự nhóm không hợp lệ. Chưa áp dụng lựa chọn.');if(row.displayOrder>rank)return resultIds;resultIds.push(row.id);if(resultIds.length===rank)return resultIds;}
   if((page+1)*data.size>=total)break;
  }
  throw new Error('Không tìm thấy đủ sinh viên tới vị trí đã chọn. Chưa áp dụng lựa chọn.');
 }
 export function replaceGroupSelection(currentIds,groupIds,prefix){const removed=new Set(groupIds);return{mode:'explicit',resultIds:[...new Set([...currentIds.filter(v=>!removed.has(v)),...prefix])]};}
 // Preview IDs concatenate each group's selected IDs in the same manifest order as groups.
-export function selectedInGroup(preview,key){let offset=0;for(const g of preview.groups){const end=offset+g.selectedCount;if(g.cohortId+':'+g.internalMajorId===key)return preview.resultIds.slice(offset,end);offset=end;}throw new Error('Nhóm không thuộc phiên kết quả.');}
+export function selectedInGroup(preview,key){let offset=0;for(const g of preview.groups){const end=offset+g.selectedCount;if(g.cohortId+':'+g.groupId===key)return preview.resultIds.slice(offset,end);offset=end;}throw new Error('Nhóm không thuộc phiên kết quả.');}

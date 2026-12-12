@@ -18,9 +18,6 @@ public class PhienPhamViDotXet {
     private Long dotXetId;
     @Column(name="phien_ban", nullable=false)
     private Integer revision;
-    @JdbcTypeCode(SqlTypes.TINYINT)
-    @Column(name="dinh_dang_pham_vi", nullable=false, columnDefinition="tinyint")
-    private Byte formatVersion = 1;
     @Nationalized
     @Column(name="cach_chon", nullable=false, length=16)
     private String mode;
@@ -38,8 +35,6 @@ public class PhienPhamViDotXet {
     public void setDotXetId(Long value) { this.dotXetId=value; }
     public Integer getRevision() { return revision; }
     public void setRevision(Integer value) { this.revision=value; }
-    public Byte getFormatVersion() { return formatVersion; }
-    public void setFormatVersion(Byte value) { this.formatVersion=value; }
     public String getMode() { return mode; }
     public void setMode(String value) { this.mode=value; }
     public String getCatalogRevision() { return catalogRevision; }

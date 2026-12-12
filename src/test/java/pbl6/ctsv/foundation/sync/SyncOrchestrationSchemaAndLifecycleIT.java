@@ -208,20 +208,20 @@ class SyncOrchestrationSchemaAndLifecycleIT {
             var group1Created = orchestrator.dispatch(new SyncGroupOrchestrator.DispatchCommand(
                     sourceId,
                     SyncResourceRegistry.Scope.CUSTOM,
-                    List.of("programs", "staff", "internal-majors", "national-majors", "plans", "ethnicities", "units"),
+                    List.of("programs", "staff", "national-majors", "plans", "ethnicities", "units"),
                     "Đồng bộ thử nghiệm DAG hỗn hợp có nhánh lỗi",
                     actorId,
                     UUID.randomUUID(),
                     UUID.randomUUID().toString()));
             assertThat(group1Created.items().stream().map(SyncGroupOrchestrator.GroupItemView::resource).toList())
-                    .containsExactly("units", "ethnicities", "plans", "national-majors", "internal-majors", "staff", "programs");
+                    .containsExactly("units", "ethnicities", "plans", "national-majors", "staff", "programs");
 
             var group1Done = awaitTerminalGroup(orchestrator, group1Created.groupId(), Duration.ofSeconds(20));
             assertThat(group1Done.status()).isEqualTo("PARTIAL");
             assertThat(group1Done.retryable()).isTrue();
             assertThat(group1Done.summary().succeeded()).isEqualTo(4);
             assertThat(group1Done.summary().failed()).isEqualTo(1);
-            assertThat(group1Done.summary().skipped()).isEqualTo(2);
+            assertThat(group1Done.summary().skipped()).isEqualTo(1);
 
             Map<String, SyncGroupOrchestrator.GroupItemView> items1 = group1Done.items().stream()
                     .collect(Collectors.toMap(SyncGroupOrchestrator.GroupItemView::resource, i -> i));
@@ -232,8 +232,6 @@ class SyncOrchestrationSchemaAndLifecycleIT {
             assertThat(items1.get("national-majors").status()).isEqualTo("FAILED");
             assertThat(items1.get("national-majors").errorCode()).isEqualTo("EXPORT_CAPACITY_EXCEEDED");
             assertThat(items1.get("national-majors").runId()).isNull();
-            assertThat(items1.get("internal-majors").status()).isEqualTo("SKIPPED");
-            assertThat(items1.get("internal-majors").errorCode()).isEqualTo("PARENT_FAILED");
             assertThat(items1.get("programs").status()).isEqualTo("SKIPPED");
             assertThat(items1.get("programs").errorCode()).isEqualTo("PARENT_FAILED");
 
@@ -279,12 +277,12 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                     UUID.randomUUID().toString()));
             assertThat(group2Created.parentGroupId()).isEqualTo(group1Done.groupId());
             assertThat(group2Created.items().stream().map(SyncGroupOrchestrator.GroupItemView::resource).toList())
-                    .containsExactly("plans", "national-majors", "internal-majors", "programs");
+                    .containsExactly("plans", "national-majors", "programs");
 
             var group2Done = awaitTerminalGroup(orchestrator, group2Created.groupId(), Duration.ofSeconds(20));
             assertThat(group2Done.status()).isEqualTo("SUCCESS");
             assertThat(group2Done.retryable()).isFalse();
-            assertThat(group2Done.summary().succeeded()).isEqualTo(4);
+            assertThat(group2Done.summary().succeeded()).isEqualTo(3);
 
             // Original group 1 remains immutable PARTIAL; plans.dang_ghi_do and national-majors.ma_loi_cuoi cleared!
             assertThat(orchestrator.getGroupDetail(group1Done.groupId()).status()).isEqualTo("PARTIAL");
@@ -559,7 +557,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                 "INSERT dbo.dot_dong_bo(he_thong_nguon_id, loai_doi_tuong, che_do_dong_bo, con_tro_sau, trang_thai, thoi_diem_ket_thuc)"
                         + " VALUES (?, N'units', N'full', ?, N'success', SYSUTCDATETIME())",
                 sourceId, epoch1 + ":10");
-        for (String r : List.of("plans", "cohorts", "national-majors", "internal-majors", "programs")) {
+        for (String r : List.of("plans", "cohorts", "national-majors", "programs")) {
             jdbc.update(
                     "INSERT dbo.dong_bo_trang_thai(he_thong_nguon_id, tai_nguyen, source_epoch, ct_version, dang_ghi_do, thoi_diem_thanh_cong_cuoi)"
                             + " VALUES (?, ?, ?, 10, 0, SYSUTCDATETIME())",
@@ -997,7 +995,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
             var retried = orchestrator.retryGroup(new SyncGroupOrchestrator.RetryCommand(
                     sourceId, origGroupId, "Kéo lại toàn bộ cha trong nhóm khi lệch source_epoch", null, null, null));
             assertThat(retried.items().stream().map(SyncGroupOrchestrator.GroupItemView::resource).toList())
-                    .containsExactly("plans", "national-majors", "internal-majors", "programs");
+                    .containsExactly("plans", "national-majors", "programs");
             assertThat(awaitTerminalGroup(orchestrator, retried.groupId(), Duration.ofSeconds(10)).status())
                     .isEqualTo("SUCCESS");
         }
@@ -1287,7 +1285,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
     private static void assertHibernateValidate(DataSource ds) {
         var factoryBean = new LocalContainerEntityManagerFactoryBean();
         factoryBean.setDataSource(ds);
-        factoryBean.setPackagesToScan("pbl6.ctsv");
+        factoryBean.setPackagesToScan("pbl6.ctsv.foundation"); // Historical V85 validation; latest full Foundation/HB validation is separate.
         factoryBean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factoryBean.setJpaPropertyMap(Map.of(
                 "hibernate.hbm2ddl.auto", "validate",

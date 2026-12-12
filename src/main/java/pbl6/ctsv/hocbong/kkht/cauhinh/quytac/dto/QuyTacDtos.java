@@ -117,6 +117,7 @@ public final class QuyTacDtos {
         public Calculation {levelOrder=List.copyOf(levelOrder);rankingOrder=List.copyOf(rankingOrder);}
     }
     public static Calculation calculation(){return new Calculation("ACTUAL_PAID_TUITION",List.of("A","B","C"),List.of("ACADEMIC_AVERAGE_DESC","CONDUCT_SCORE_DESC"),"HIGHEST_ELIGIBLE",new Rounding("FINAL_AMOUNT",0,"HALF_UP"));}
+    public static Calculation calculationDue(){var old=calculation();return new Calculation("TUITION_DUE",old.levelOrder(),old.rankingOrder(),old.fallback(),old.rounding());}
     @JsonPropertyOrder({"id","version","formatVersion","decisionNumber","legalBasis","effectiveFrom","effectiveTo","parentVersionId","conditions","levels","status","usedAt","editable","lockReason","calculation"})
     public record DetailV2(
             @JsonProperty("id") String id,

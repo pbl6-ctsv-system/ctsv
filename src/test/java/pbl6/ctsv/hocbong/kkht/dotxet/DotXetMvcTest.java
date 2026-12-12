@@ -3,13 +3,10 @@ import pbl6.ctsv.hocbong.access.HocBongAccess;
 import pbl6.ctsv.hocbong.exception.HocBongFailure;
 import pbl6.ctsv.hocbong.kkht.dotxet.controller.DotXetController;
 import pbl6.ctsv.hocbong.kkht.dotxet.dto.DotXetDtos;
-import pbl6.ctsv.hocbong.kkht.dotxet.service.DauVaoDotXetService;
-import pbl6.ctsv.hocbong.kkht.dotxet.service.TruyVanDotXetService;
 import pbl6.ctsv.hocbong.kkht.dotxet.validation.DauVaoDotXetValidator;
 import pbl6.ctsv.hocbong.kkht.hocky.dto.HocKyDtos;
 import pbl6.ctsv.hocbong.kkht.hocky.service.HocKyService;
 import pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViDtos;
-import pbl6.ctsv.hocbong.kkht.phamvi.service.PhamViService;
 import pbl6.ctsv.hocbong.web.HocBongErrors;
 import pbl6.ctsv.hocbong.web.HocBongWebConfiguration;
 
@@ -75,10 +72,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** HB-T00-001–010, 013, 017, 023, 027–033, 038, 049 and 054 HTTP assertions. */
 class DotXetMvcTest {
-    @Test void removedRoundNumberFilterIsRejected()throws Exception{
-        problem(mvc.perform(bearer(get(ROUNDS).queryParam("number","1"))),400,"VALIDATION_ERROR");
-        verifyNoInteractions(service);
-    }
+
     private static final String BASE = "/api/ctsv/hoc-bong";
     private static final String GROUPS = BASE + "/toi/nhom-chuc-nang";
     private static final String SOURCES = BASE + "/hoc-ky-nguon";
@@ -90,7 +84,7 @@ class DotXetMvcTest {
     private static final String NEW_TAG = "\"round_1001_changed\"";
     private static final UUID KEY=UUID.fromString("a1234567-1234-4234-8234-123456789012");
     private static final String REVISION="A".repeat(43);
-    private static final String CREATE = "{\"sourceSemesterId\":\"21\",\"catalogRevision\":\""+REVISION+"\",\"scope\":{\"mode\":\"all\"}}";
+    private static final String CREATE = "{\"semesterId\":\"21\",\"catalogRevision\":\""+REVISION+"\",\"scope\":{\"mode\":\"groups\",\"groups\":[{\"groupId\":\"20\",\"membershipRevision\":1}]},\"ruleVersionId\":\"5\",\"applyGraduationEligibility\":false,\"programTypeFilter\":\"KHONG_LOC\"}";
     private static final String UPDATE = "{\"catalogRevision\":\""+REVISION+"\",\"scope\":{\"mode\":\"all\"}}";
 
     // MOCK: public Auth and Foundation boundaries, local transaction manager and round service.
@@ -98,10 +92,8 @@ class DotXetMvcTest {
     private final FoundationAccess identities = mock(FoundationAccess.class);
     private final FoundationRoleAccess roles = mock(FoundationRoleAccess.class);
     private final PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
-    private final TruyVanDotXetService service = mock(TruyVanDotXetService.class);
-    private final PhamViService phamVi=mock(PhamViService.class);
+    private final pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService service = mock(pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService.class);
     private final HocKyService hocKy=mock(HocKyService.class);
-    private final DauVaoDotXetService dauVaoDotXet=mock(DauVaoDotXetService.class);
     private final AuthAccess.Principal principal = new AuthAccess.Principal(
             "synthetic", UUID.fromString("23456789-1234-1234-1234-123456789012"), 0);
     private final SimpleTransactionStatus transaction = new SimpleTransactionStatus();
@@ -115,17 +107,13 @@ class DotXetMvcTest {
         var access = new HocBongAccess(manager, identities, roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles));
         var cors = new HocBongWebConfiguration().hocBongCors(
                 new MockEnvironment().withProperty("ctsv.auth.origins[0]", ORIGIN));
-        mvc = MockMvcBuilders.standaloneSetup(new DotXetController(auth,access,service,hocKy,new ObjectMapper(),dauVaoDotXet,phamVi,null,null),
+        mvc = MockMvcBuilders.standaloneSetup(new DotXetController(auth,access,hocKy,configured()),
                         new OtherController())
                 .setControllerAdvice(new HocBongErrors(), new HocBongErrors.MethodErrors())
                 .addFilter(cors.getFilter(), BASE + "/*")
                 .build();
     }
-    @Test void HB04_016_acceptsCompleteProgrammeRuleAndOptionsCommand() throws Exception {
-        when(dauVaoDotXet.tao(any(),eq(KEY),any())).thenReturn(new DotXetDtos.Created(view(1,"SYN-HB",TAG),false));
-        String payload=CREATE.substring(0,CREATE.length()-1)+",\"ruleVersionId\":\"501\",\"applyGraduationEligibility\":false,\"programTypeFilter\":\"KHONG_LOC\"}";
-        mvc.perform(jsonPost(payload)).andExpect(status().isCreated());
-    }
+
 
     @Test
     void groupsRequiresBearer() throws Exception {
@@ -294,21 +282,6 @@ class DotXetMvcTest {
     }
 
     @Test
-    void listPassesSemesterAndPagingWithoutEtag() throws Exception {
-        var row = new DotXetDtos.TomTatDotXet("1001", "21", "501", "2026-2027", 1, 1, "SYN-HB", "draft");
-        when(service.list(eq(null), eq(21L), aryEq(new int[]{0, 20})))
-                .thenReturn(new DotXetDtos.Page<>(List.of(row), 0, 20, 1));
-
-        mvc.perform(bearer(get(ROUNDS).queryParam("sourceSemesterId", "21")))
-                .andExpect(status().isOk())
-                .andExpect(header().doesNotExist(HttpHeaders.ETAG))
-                .andExpect(jsonPath("$.items[0].semesterId").value("501"))
-                .andExpect(jsonPath("$.page").value(0))
-                .andExpect(jsonPath("$.size").value(20))
-                .andExpect(jsonPath("$.totalElements").value(1));
-    }
-
-    @Test
     void queryBodyAndUrlValidationRunsAfterGroupCheck() throws Exception {
         problem(mvc.perform(bearer(get(SOURCES).queryParam("q", "one", "two"))), 400, "VALIDATION_ERROR")
                 .andExpect(jsonPath("$.errors[0].field").value("q"));
@@ -330,6 +303,45 @@ class DotXetMvcTest {
         verifyNoInteractions(service);
     }
 
+    @Test
+    void corsUsesConfiguredOriginsAndDoesNotAuthenticatePreflight() throws Exception {
+        mvc.perform(options(DETAIL).header(HttpHeaders.ORIGIN, ORIGIN)
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PUT")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Authorization,Content-Type,If-Match"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, containsString("PUT")))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, containsString("If-Match")))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
+        mvc.perform(options(DETAIL).header(HttpHeaders.ORIGIN, "https://other.example.test")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PUT"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
+        verifyNoInteractions(auth, service);
+
+        mvc.perform(bearer(get(SOURCES+"/21")).header(HttpHeaders.ORIGIN, ORIGIN))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, containsString("ETag")))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, containsString("Location")));
+    }
+
+    @Test
+    void unsupportedMethodOnKnownRoundRouteReturnsProblem() throws Exception {
+        problem(mvc.perform(delete(DETAIL)), 405, "METHOD_NOT_ALLOWED")
+                .andExpect(header().string(HttpHeaders.ALLOW, containsString("PUT")))
+                .andExpect(jsonPath("$.instance").value(DETAIL));
+        verifyNoInteractions(auth, service);
+    }
+
+    @Test
+    void unsupportedMethodOutsideScholarshipKeepsDefaultMvcHandling() throws Exception {
+        mvc.perform(delete(OTHER_ROUTE))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string(HttpHeaders.ALLOW, containsString("GET")))
+                .andExpect(header().doesNotExist(HttpHeaders.CACHE_CONTROL))
+                .andExpect(content().string(""));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"application/xml", "application/*", "application/json; charset=ISO-8859-1"})
     void rejectsUnsupportedMedia(String mediaType) throws Exception {
@@ -343,7 +355,7 @@ class DotXetMvcTest {
         problem(mvc.perform(jsonPost(CREATE).header(HttpHeaders.CONTENT_ENCODING, "gzip")),
                 415, "UNSUPPORTED_MEDIA_TYPE");
         problem(mvc.perform(new RepeatedContentTypeRequest().uri(ROUNDS)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer synthetic")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer synthetic").header(HttpHeaders.ACCEPT, pbl6.ctsv.hocbong.kkht.dotxet.dto.DotXetNhomDtos.MEDIA_TYPE)
                         .contentType(MediaType.APPLICATION_JSON).content(CREATE)),
                 400, "VALIDATION_ERROR").andExpect(jsonPath("$.errors[0].field").value("Content-Type"));
         problem(mvc.perform(bearer(put(DETAIL).contentType(MediaType.APPLICATION_JSON).content(UPDATE)
@@ -352,10 +364,14 @@ class DotXetMvcTest {
         verifyNoInteractions(service);
     }
 
+    static java.util.stream.Stream<String> malformedConfiguredBodies(){
+        return java.util.stream.Stream.of(
+            CREATE.replace("\"semesterId\":\"21\",","\"semesterId\":\"21\",\"semesterId\":\"21\","),
+            CREATE+" {}", "[]", "null", "",
+            CREATE.substring(0,CREATE.length()-1)+",\"status\":\"draft\"}");
+    }
     @ParameterizedTest
-    @ValueSource(strings = {"{\"number\":1,\"number\":2,\"sourceSemesterId\":\"21\",\"name\":\"SYN\"}",
-            "{\"number\":1,\"sourceSemesterId\":\"21\",\"name\":\"SYN\"} {}", "[]", "null", "",
-            "{\"number\":1,\"sourceSemesterId\":\"21\",\"name\":\"SYN\",\"status\":\"draft\"}"})
+    @org.junit.jupiter.params.provider.MethodSource("malformedConfiguredBodies")
     void rejectsJsonOutsideApprovedObject(String body) throws Exception {
         problem(mvc.perform(jsonPost(body)), 400, "VALIDATION_ERROR")
                 .andExpect(jsonPath("$.errors[0].message").isNotEmpty());
@@ -382,70 +398,16 @@ class DotXetMvcTest {
         verifyNoInteractions(service);
     }
 
-    @Test
-    void legacyReplayReturnsLocationAndTagWithinAuthorizedTransaction() throws Exception {
-        var command = DauVaoDotXetValidator.create(new ObjectMapper().readTree(CREATE));
-        var actor = new HocBongAccess.Actor(301, null, 74L);
-        when(dauVaoDotXet.create(command, KEY, actor)).thenReturn(new DotXetDtos.Created(view(1, "SYN-HB", TAG),true));
-
-        mvc.perform(bearer(post(ROUNDS).contentType("application/json; charset=UTF-8")
-                        .header(HttpHeaders.CONTENT_ENCODING, "identity").header("Idempotency-Key",KEY).content(CREATE)))
-                .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.LOCATION, DETAIL))
-                .andExpect(header().string(HttpHeaders.ETAG, TAG))
-                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
-                .andExpect(content().json("""
-                        {"id":"1001","sourceSemesterId":"21","number":1,"name":"SYN-HB","status":"draft",
-                          "createdBy":"301","semester":{"id":"501","academicYear":"2026-2027","semesterOrder":1,
-                          "startDate":"2026-09-01","endDate":"2027-01-15","status":"draft"},
-                          "opensAt":null,"closedAt":null,"tuitionSnapshotAt":null,"ruleVersionId":null,
-                          "applyGraduationEligibility":null,"programTypeFilter":null,"inputRevision":0}
-                        """, JsonCompareMode.STRICT));
-
-        var ordered = inOrder(auth, manager, identities, roles, dauVaoDotXet);
-        ordered.verify(auth).verifyAccessToken("synthetic");
-        ordered.verify(manager).getTransaction(any());
-        ordered.verify(identities).identify(principal,false);
-        ordered.verify(roles,times(2)).findActiveGlobalRole(301, "HOC_BONG", "cv_ctsv");
-        ordered.verify(dauVaoDotXet).create(command, KEY, actor);
-        ordered.verify(manager).commit(transaction);
-    }
-
-    @Test
-    void detailAndUpdateReturnTagOfServiceRepresentation() throws Exception {
-        when(service.detail(1001)).thenReturn(view(1, "SYN-HB", TAG));
-        when(dauVaoDotXet.update(1001, DauVaoDotXetValidator.update(new ObjectMapper().readTree(UPDATE)), TAG,
-                new HocBongAccess.Actor(301, null, 74L))).thenReturn(view(1, "SYN-HB", NEW_TAG));
-
-        mvc.perform(bearer(get(DETAIL))).andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.ETAG, TAG));
-        mvc.perform(bearer(put(DETAIL).contentType(MediaType.APPLICATION_JSON).content(UPDATE)
-                        .header(HttpHeaders.IF_MATCH, TAG)))
-                .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.ETAG, NEW_TAG))
-                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
-                .andExpect(jsonPath("$.number").value(1))
-                .andExpect(jsonPath("$.name").value("SYN-HB"));
-    }
-
-    @Test
-    void updatePreservesPreconditionFailureAfterServiceLookup() throws Exception {
-        var command = DauVaoDotXetValidator.update(new ObjectMapper().readTree(UPDATE));
-        var actor = new HocBongAccess.Actor(301, null, 74L);
-        when(dauVaoDotXet.update(1001, command, null, actor))
-                .thenThrow(new HocBongFailure(428, "PRECONDITION_REQUIRED"));
-        when(dauVaoDotXet.update(1001, command, TAG, actor))
-                .thenThrow(new HocBongFailure(412, "VERSION_CONFLICT"));
-
-        problem(mvc.perform(bearer(put(DETAIL).contentType(MediaType.APPLICATION_JSON).content(UPDATE))),
-                428, "PRECONDITION_REQUIRED");
-        problem(mvc.perform(bearer(put(DETAIL).contentType(MediaType.APPLICATION_JSON).content(UPDATE)
-                        .header(HttpHeaders.IF_MATCH, TAG))), 412, "VERSION_CONFLICT");
-        verify(manager, times(2)).rollback(transaction);
+    @Test void missingInvalidAndDuplicateCreationKeyAreRejectedAfterRoleBeforeService() throws Exception {
+        problem(mvc.perform(bearer(post(ROUNDS).contentType(MediaType.APPLICATION_JSON).content(CREATE))),400,"VALIDATION_ERROR")
+            .andExpect(jsonPath("$.errors[0].field").value("Idempotency-Key"));
+        problem(mvc.perform(jsonPost(CREATE).header("Idempotency-Key",KEY)),400,"VALIDATION_ERROR");
+        problem(mvc.perform(bearer(post(ROUNDS).header("Idempotency-Key","BAD").contentType(MediaType.APPLICATION_JSON).content(CREATE))),400,"VALIDATION_ERROR");
+        verifyNoInteractions(service);
     }
 
     @ParameterizedTest
-    @CsvSource({"2627, uq_kkht_dot_xet_hoc_ky_so_dot, 409, ROUND_EXISTS",
+    @CsvSource({"2627, uq_kkht_round_foundation_number, 409, ROUND_EXISTS",
             "2601, uq_hb_anh_xa_ky_nguon_context, 409, SEMESTER_MAPPING_CONFLICT",
             "2601, uq_hb_hoc_ky_nam_hoc_thu_tu_ky, 409, SEMESTER_MAPPING_CONFLICT",
             "1205, synthetic_sql_diagnostic, 503, DEPENDENCY_UNAVAILABLE",
@@ -453,136 +415,19 @@ class DotXetMvcTest {
             "2627, unrelated_constraint, 500, INTERNAL_ERROR"})
     void mapsOnlyKnownDependencyOrConstraintErrors(int sqlCode, String diagnostic, int status, String code)
             throws Exception {
-        when(dauVaoDotXet.create(any(), any(), any())).thenThrow(new DataIntegrityViolationException("SQL",
+        when(service.tao(any(), any(), any())).thenThrow(new DataIntegrityViolationException("SQL",
                 new SQLException(diagnostic, "23000", sqlCode)));
 
         problem(mvc.perform(jsonPost(CREATE)), status, code)
                 .andExpect(content().string(not(containsString(diagnostic))));
-        verify(dauVaoDotXet).create(any(), any(), any());
+        verify(service).tao(any(), any(), any());
         verify(manager).rollback(transaction);
     }
 
-    @Test
-    void corsUsesConfiguredOriginsAndDoesNotAuthenticatePreflight() throws Exception {
-        mvc.perform(options(DETAIL).header(HttpHeaders.ORIGIN, ORIGIN)
-                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PUT")
-                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Authorization,Content-Type,If-Match"))
-                .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN))
-                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, containsString("PUT")))
-                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, containsString("If-Match")))
-                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
-        mvc.perform(options(DETAIL).header(HttpHeaders.ORIGIN, "https://other.example.test")
-                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PUT"))
-                .andExpect(status().isForbidden())
-                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
-        verifyNoInteractions(auth, service);
-
-        when(service.detail(1001)).thenReturn(view(1, "SYN-HB", TAG));
-        mvc.perform(bearer(get(DETAIL)).header(HttpHeaders.ORIGIN, ORIGIN))
-                .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, containsString("ETag")))
-                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, containsString("Location")));
+    private org.springframework.beans.factory.ObjectProvider<pbl6.ctsv.hocbong.kkht.dotxet.controller.DotXetNhomHttp> configured(){
+        var handler=new pbl6.ctsv.hocbong.kkht.dotxet.controller.DotXetNhomHttp(auth,new HocBongAccess(manager,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles)),service,mock(pbl6.ctsv.hocbong.kkht.phamvi.service.PhamViNhomService.class),new ObjectMapper());
+        @SuppressWarnings("unchecked") org.springframework.beans.factory.ObjectProvider<pbl6.ctsv.hocbong.kkht.dotxet.controller.DotXetNhomHttp> provider=mock(org.springframework.beans.factory.ObjectProvider.class);when(provider.getIfAvailable()).thenReturn(handler);return provider;
     }
-
-    @Test
-    void unsupportedMethodOnKnownRoundRouteReturnsProblem() throws Exception {
-        problem(mvc.perform(delete(DETAIL)), 405, "METHOD_NOT_ALLOWED")
-                .andExpect(header().string(HttpHeaders.ALLOW, containsString("PUT")))
-                .andExpect(jsonPath("$.instance").value(DETAIL));
-        verifyNoInteractions(auth, service);
-    }
-
-    @Test
-    void unsupportedMethodOutsideScholarshipKeepsDefaultMvcHandling() throws Exception {
-        mvc.perform(delete(OTHER_ROUTE))
-                .andExpect(status().isMethodNotAllowed())
-                .andExpect(header().string(HttpHeaders.ALLOW, containsString("GET")))
-                .andExpect(header().doesNotExist(HttpHeaders.CACHE_CONTROL))
-                .andExpect(content().string(""));
-    }
-
-    @Test void createReplayHasCurrentTagLocationAndExposedReplayHeader() throws Exception {
-        when(dauVaoDotXet.create(any(),eq(KEY),any())).thenReturn(new DotXetDtos.Created(view(1,"current",NEW_TAG),true));
-        mvc.perform(jsonPost(CREATE).header(HttpHeaders.ORIGIN,ORIGIN))
-            .andExpect(status().isOk()).andExpect(header().string("Idempotency-Replayed","true"))
-            .andExpect(header().string(HttpHeaders.ETAG,NEW_TAG)).andExpect(header().string(HttpHeaders.LOCATION,DETAIL))
-            .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,containsString("Idempotency-Replayed")));
-    }
-
-    @Test void missingInvalidAndDuplicateCreationKeyAreRejectedAfterRoleBeforeService() throws Exception {
-        problem(mvc.perform(bearer(post(ROUNDS).contentType(MediaType.APPLICATION_JSON).content(CREATE))),400,"VALIDATION_ERROR")
-            .andExpect(jsonPath("$.errors[0].field").value("Idempotency-Key"));
-        problem(mvc.perform(jsonPost(CREATE).header("Idempotency-Key",KEY)),400,"VALIDATION_ERROR");
-        problem(mvc.perform(bearer(post(ROUNDS).header("Idempotency-Key","BAD").contentType(MediaType.APPLICATION_JSON).content(CREATE))),400,"VALIDATION_ERROR");
-        verifyNoInteractions(dauVaoDotXet);
-    }
-
-    @Test void oldWriteShapeCannotReachScopeMutation() throws Exception {
-        problem(mvc.perform(jsonPost("{\"sourceSemesterId\":\"21\",\"number\":1,\"name\":\"manual\"}")),400,"VALIDATION_ERROR");
-        problem(mvc.perform(bearer(put(DETAIL).header(HttpHeaders.IF_MATCH,TAG).contentType(MediaType.APPLICATION_JSON).content("{\"number\":2,\"name\":\"manual\"}"))),400,"VALIDATION_ERROR");
-        verifyNoInteractions(dauVaoDotXet);
-    }
-
-    @Test void catalogScopeAndActorCommandLookupUseWhitelistedResponses() throws Exception {
-        when(phamVi.catalog(eq(21L),eq(null),eq(null),eq("%_"),aryEq(new int[]{0,20})))
-            .thenReturn(new PhamViDtos.Catalog(3,REVISION,List.of(new PhamViDtos.Programme("20",null,null,"30",null,null,null,"21","2510")),0,20,1));
-        mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon").param("sourceSemesterId","21").param("q"," %_ ")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.catalogRevision").value(REVISION))
-            .andExpect(jsonPath("$.formatVersion").value(3)).andExpect(jsonPath("$.items[0].programId").value("30"))
-            .andExpect(jsonPath("$.items[0].studentCount").doesNotExist()).andExpect(jsonPath("$.items[0].nationalMajorName").isEmpty())
-            .andExpect(jsonPath("$.items[0].majorId").doesNotExist());
-        when(service.phamVi(1001)).thenReturn(new PhamViDtos.View("1001",TAG,null));
-        mvc.perform(bearer(get(DETAIL+"/pham-vi"))).andExpect(status().isOk())
-            .andExpect(content().json("{\"roundId\":\"1001\",\"roundEtag\":\"\\\"round_1001\\\"\",\"scope\":null}",JsonCompareMode.STRICT));
-        when(service.lookup(KEY,new HocBongAccess.Actor(301,null,null))).thenReturn(new DotXetDtos.CreationLookup(KEY.toString(),"1001"));
-        mvc.perform(bearer(get(BASE+"/kkht/lenh-tao-dot/"+KEY))).andExpect(status().isOk()).andExpect(jsonPath("$.roundId").value("1001"));
-    }
-
-    @Test void newReadRoutesRejectExtraBodyQueryBadIdsAndMissingSource() throws Exception {
-        problem(mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon"))),400,"VALIDATION_ERROR");
-        problem(mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon").param("sourceSemesterId","21","22"))),400,"VALIDATION_ERROR");
-        problem(mvc.perform(bearer(get(DETAIL+"/pham-vi").param("page","0"))),400,"VALIDATION_ERROR");
-        problem(mvc.perform(bearer(get(BASE+"/kkht/lenh-tao-dot/BAD"))),400,"VALIDATION_ERROR");
-        verifyNoInteractions(dauVaoDotXet);
-    }
-    @Test void catalogRejectsLegacyMajorFilterInsteadOfChangingItsMeaning() throws Exception {
-        problem(mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon")
-            .param("sourceSemesterId","21").param("majorId","20"))),400,"VALIDATION_ERROR");
-        verifyNoInteractions(dauVaoDotXet);
-    }
-    @ParameterizedTest @CsvSource({"page,00","size,101","page,5001","nationalMajorId,02","programId,9223372036854775808","cohortId,10","unexpected,1"})
-    void scopeCatalogValidatesCanonicalQueriesBeforeProvider(String field,String value) throws Exception {
-        var call=get(BASE+"/kkht/pham-vi-nguon").param("sourceSemesterId","21").param(field,value);
-        problem(mvc.perform(bearer(call)),400,"VALIDATION_ERROR").andExpect(jsonPath("$.errors[0].field").value(field));
-        verifyNoInteractions(dauVaoDotXet);
-    }
-    @Test void scopeCatalogPassesAllThreeFiltersAndRejectsRepeatedOnes() throws Exception {
-        when(phamVi.catalog(eq(21L),eq(20L),eq(30L),eq(null),aryEq(new int[]{0,20})))
-            .thenReturn(new PhamViDtos.Catalog(3,REVISION,List.of(),0,20,0));
-        mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon").param("sourceSemesterId","21")
-            .param("nationalMajorId","20").param("programId","30")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.formatVersion").value(3));
-        problem(mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon").param("sourceSemesterId","21")
-            .param("programId","30","31"))),400,"VALIDATION_ERROR");
-    }
-    @Test void sourceFailureNeverBecomesAnEmptySuccessfulCatalog() throws Exception {
-        when(phamVi.catalog(any(Long.class),any(),any(),any(),any()))
-            .thenThrow(new FoundationAccess.Failure(503,"SCOPE_SOURCE_UNAVAILABLE","sourceSemesterId"));
-        problem(mvc.perform(bearer(get(BASE+"/kkht/pham-vi-nguon").param("sourceSemesterId","21"))),503,"SCOPE_SOURCE_UNAVAILABLE");
-    }
-    @Test void partialConfigurationCannotReachTheNewWriter() throws Exception {
-        String body="{\"sourceSemesterId\":\"21\",\"catalogRevision\":\""+REVISION+"\",\"scope\":{\"mode\":\"all\"},"
-            +"\"ruleVersionId\":\"501\",\"applyGraduationEligibility\":false}";
-        problem(mvc.perform(bearer(post(ROUNDS)).header("Idempotency-Key",KEY).contentType(MediaType.APPLICATION_JSON).content(body)),400,"VALIDATION_ERROR")
-            .andExpect(jsonPath("$.errors[0].field").value("programTypeFilter"));
-        verifyNoInteractions(dauVaoDotXet);
-    }
-    @Test void uncommittedLegacyKeyRequiresTheNewContractWithoutASuccessResponse() throws Exception {
-        when(dauVaoDotXet.create(any(),eq(KEY),any())).thenThrow(new HocBongFailure(409,"CONTRACT_UPGRADE_REQUIRED"));
-        problem(mvc.perform(bearer(post(ROUNDS)).header("Idempotency-Key",KEY).contentType(MediaType.APPLICATION_JSON).content(CREATE)),409,"CONTRACT_UPGRADE_REQUIRED");
-    }
-
     private void identity(Long student, boolean specialist) {
         when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(301, student, principal));
         when(roles.findActiveGlobalRole(301, "HOC_BONG", "cv_ctsv"))
@@ -590,7 +435,7 @@ class DotXetMvcTest {
     }
 
     private static MockHttpServletRequestBuilder bearer(MockHttpServletRequestBuilder request) {
-        return request.header(HttpHeaders.AUTHORIZATION, "Bearer synthetic");
+        return request.header(HttpHeaders.AUTHORIZATION, "Bearer synthetic").header(HttpHeaders.ACCEPT,pbl6.ctsv.hocbong.kkht.dotxet.dto.DotXetNhomDtos.MEDIA_TYPE);
     }
 
     private static MockHttpServletRequestBuilder jsonPost(String body) {

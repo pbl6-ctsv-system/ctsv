@@ -16,12 +16,12 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Neutral 25-resource DAG registry and 4-domain taxonomy for SYNC-01/SYNC-05..08.
+ * Neutral 24-resource DAG registry and 4-domain taxonomy for SYNC-01/SYNC-05..08.
  * Contains zero subsystem-specific (DRL/HB/SHCN/MGHP) hardcoding.
  */
 public final class SyncResourceRegistry {
 
-    public static final int TOTAL_RESOURCES = 25;
+    public static final int TOTAL_RESOURCES = 24;
     private static final ObjectMapper JSON = new ObjectMapper();
 
     public enum Scope {
@@ -65,11 +65,10 @@ public final class SyncResourceRegistry {
                 build(5, "plans", Domain.CATALOG_ORG, "hoc_ky", List.of(), profiles),
                 build(6, "cohorts", Domain.CATALOG_ORG, "khoa_hoc", List.of(), profiles),
                 build(7, "national-majors", Domain.CATALOG_ORG, "nganh_quoc_gia", List.of(), profiles),
-                build(8, "internal-majors", Domain.CATALOG_ORG, "nganh_noi_bo", List.of("national-majors"), profiles),
                 build(9, "reference-values", Domain.CATALOG_ORG, "tieu_thuc", List.of(), profiles),
                 build(10, "staff", Domain.PROFILES_CLASSES, "can_bo", List.of("units"), profiles),
                 build(11, "programs", Domain.PROFILES_CLASSES, "chuong_trinh_dao_tao",
-                        List.of("plans", "national-majors", "internal-majors"), profiles),
+                        List.of("plans", "national-majors"), profiles),
                 build(12, "classes", Domain.PROFILES_CLASSES, "lop_sinh_hoat",
                         List.of("units", "cohorts", "programs"), profiles),
                 build(13, "students", Domain.PROFILES_CLASSES, "sinh_vien",
@@ -96,7 +95,7 @@ public final class SyncResourceRegistry {
                 build(25, "room-lock-details", Domain.FACILITIES, "chi_tiet_khoa_phong", List.of(), profiles));
 
         if (list.size() != TOTAL_RESOURCES) {
-            throw new IllegalStateException("Sync resource registry must contain exactly 25 entries");
+            throw new IllegalStateException("Sync resource registry must contain exactly 24 entries");
         }
         Map<String, Entry> byName = new LinkedHashMap<>();
         Map<String, List<String>> children = new LinkedHashMap<>();
@@ -133,6 +132,14 @@ public final class SyncResourceRegistry {
         return BY_RESOURCE.keySet();
     }
 
+    /** Read-only labels for persisted group history; never accepted by entry/resolveScope. */
+    record HistoricalResource(int dagOrder, Domain domain) {}
+    static HistoricalResource historicalResource(String resource) {
+        if ("internal-majors".equals(resource)) return new HistoricalResource(8, Domain.CATALOG_ORG);
+        Entry active=entry(resource);
+        return new HistoricalResource(active.dagOrder(), active.domain());
+    }
+
     public static boolean contains(String resource) {
         return resource != null && BY_RESOURCE.containsKey(resource);
     }
@@ -159,12 +166,12 @@ public final class SyncResourceRegistry {
             throw SyncErrors.validation("Chế độ CUSTOM yêu cầu chọn ít nhất 1 tài nguyên.");
         }
         if (requestedResources.size() > TOTAL_RESOURCES) {
-            throw SyncErrors.validation("Danh sách tài nguyên vượt quá giới hạn 25 tài nguyên.");
+            throw SyncErrors.validation("Danh sách tài nguyên vượt quá giới hạn 24 tài nguyên.");
         }
         Set<String> unique = new LinkedHashSet<>();
         for (String resource : requestedResources) {
             if (resource == null || !BY_RESOURCE.containsKey(resource)) {
-                throw SyncErrors.validation("Tài nguyên không thuộc danh mục 25 tài nguyên chuẩn.");
+                throw SyncErrors.validation("Tài nguyên không thuộc danh mục 24 tài nguyên chuẩn.");
             }
             if (!unique.add(resource)) {
                 throw SyncErrors.validation("Danh sách tài nguyên không được trùng lặp: " + resource);
@@ -257,7 +264,7 @@ public final class SyncResourceRegistry {
             List<String> result = new ArrayList<>();
             for (JsonNode node : tree) {
                 String value = node.textValue();
-                if (value == null || !BY_RESOURCE.containsKey(value)) {
+                if (value == null || (!BY_RESOURCE.containsKey(value) && !"internal-majors".equals(value))) {
                     throw new IllegalStateException("Stored tai_nguyen_yeu_cau_json contains invalid resource");
                 }
                 result.add(value);

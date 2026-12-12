@@ -6,11 +6,11 @@ import pbl6.ctsv.hocbong.exception.HocBongFailure;
 
 /** Sorts small output projections, never retains course/source records or allocates awards. */
 public final class XepHangKetQua {
- public record Dong(long id,long studentId,long cohortId,long internalMajorId,String status,String level,
+ public record Dong(long id,long studentId,long cohortId,long groupId,String status,String level,
   BigDecimal average,BigDecimal conduct,BigDecimal tuition,BigDecimal amount) {}
- public record QuyDaDung(String rootId,String versionId,String cohortId,String internalMajorId,String etag,
+ public record QuyDaDung(String rootId,String versionId,String cohortId,String groupId,String etag,
   int studentCount,String totalTuition,String openingBalance,String generatedFund,String budget,pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViNhomDtos.Nhom group) {
-  public static QuyDaDung tu(pbl6.ctsv.hocbong.kkht.cauhinh.quy.dto.QuyDtos.ChiTietNhom g){var v=g.fund().current();return new QuyDaDung(g.fund().rootId(),v.id(),g.group().cohortId(),g.group().internalMajorId(),g.fundEtag(),v.studentCount(),v.totalTuition(),v.openingBalance(),v.generatedFund(),v.budget(),g.group());}
+  public static QuyDaDung tu(pbl6.ctsv.hocbong.kkht.cauhinh.quy.dto.QuyDtos.ChiTietNhom g){var v=g.fund().current();return new QuyDaDung(g.fund().rootId(),v.id(),g.group().cohortId(),g.group().groupId(),g.fundEtag(),v.studentCount(),v.totalTuition(),v.openingBalance(),v.generatedFund(),v.budget(),g.group());}
  }
  public record Nhom(QuyDaDung fund,List<Long> resultIds,List<Long> eligibleResultIds,int studentCount,int eligibleCount,
   int failedCount,int notAssessedCount,String totalAmount,String remainingIfAllSelected) {
@@ -23,11 +23,11 @@ public final class XepHangKetQua {
    if(r.id()<1||r.studentId()<1||!ids.add(r.id())||!students.add(r.studentId())||!Set.of("DAT","KHONG_DAT","KHONG_XET").contains(r.status())||r.tuition()==null||r.tuition().signum()<0)throw invalid();
    if(r.status().equals("DAT")&&(r.level()==null||!Set.of("A","B","C").contains(r.level())||r.average()==null||r.conduct()==null||r.amount()==null||r.amount().signum()<0))throw invalid();
    if(!r.status().equals("DAT")&&(r.level()!=null||r.amount()!=null))throw invalid();
-   groups.computeIfAbsent(key(r.cohortId(),r.internalMajorId()),k->new ArrayList<>()).add(r);
+   groups.computeIfAbsent(key(r.cohortId(),r.groupId()),k->new ArrayList<>()).add(r);
   }
   var result=new ArrayList<Nhom>();var seen=new HashSet<String>();
-  for(var f:funds.stream().sorted(Comparator.comparingLong((QuyDaDung q)->Long.parseLong(q.cohortId())).thenComparingLong(q->Long.parseLong(q.internalMajorId()))).toList()){
-   String key=key(Long.parseLong(f.cohortId()),Long.parseLong(f.internalMajorId()));if(!seen.add(key))throw invalid();var all=groups.getOrDefault(key,List.of());
+  for(var f:funds.stream().sorted(Comparator.comparingLong((QuyDaDung q)->Long.parseLong(q.cohortId())).thenComparingLong(q->Long.parseLong(q.groupId()))).toList()){
+   String key=key(Long.parseLong(f.cohortId()),Long.parseLong(f.groupId()));if(!seen.add(key))throw invalid();var all=groups.getOrDefault(key,List.of());
    if(all.size()!=f.studentCount()||all.stream().map(Dong::tuition).reduce(BigDecimal.ZERO,BigDecimal::add).compareTo(new BigDecimal(f.totalTuition()))!=0)throw invalid();
    var eligible=all.stream().filter(r->r.status().equals("DAT")).sorted(Comparator.comparing(Dong::level).thenComparing(Dong::average,Comparator.reverseOrder()).thenComparing(Dong::conduct,Comparator.reverseOrder()).thenComparingLong(Dong::studentId)).toList();
    var order=new ArrayList<Long>(eligible.stream().map(Dong::id).toList());all.stream().filter(r->!r.status().equals("DAT")).sorted(Comparator.comparingLong(Dong::studentId)).map(Dong::id).forEach(order::add);

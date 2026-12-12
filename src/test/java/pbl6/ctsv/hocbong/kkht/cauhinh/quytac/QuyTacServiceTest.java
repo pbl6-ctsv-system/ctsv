@@ -46,7 +46,7 @@ class QuyTacServiceTest {
         var event=org.mockito.ArgumentCaptor.forClass(NhatKyHocBongWriter.SuKien.class);verify(nhatKy).ghi(event.capture());
         assertThat(event.getValue().hanhDong()).isEqualTo("rule.created");assertThat(event.getValue().nguoiDungId()).isEqualTo(10);
         assertThat(event.getValue().duLieuTruoc()).isNull();assertThat(event.getValue().thoiDiem()).isEqualTo(OffsetDateTime.parse("2026-11-26T00:00:00Z"));
-        assertThat(QuyTacFixtures.JSON.valueToTree(event.getValue().duLieuSau()).at("/calculation/tuitionBasis").textValue()).isEqualTo("ACTUAL_PAID_TUITION");
+        assertThat(QuyTacFixtures.JSON.valueToTree(event.getValue().duLieuSau()).at("/calculation/tuitionBasis").textValue()).isEqualTo("TUITION_DUE");
     }
     @Test void HB_RULE_06_updatePreservesBusinessVersionAndReturnsFreshTagAndBeforeAfter() {
         format2();var old=service.get(7);var body=QuyTacFixtures.bodyV2();body.put("legalBasis","SYN changed metadata");

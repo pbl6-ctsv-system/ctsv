@@ -7,7 +7,7 @@ class HsiFixtureTargetTest {
     @Test void setupPreservesExplicitDatabaseBeforeAnyFixtureCanBeWritten() {
         var fixture=new HsiDuLieuSqlIT();
         var sentinel=new IllegalStateException("EXPLICIT_TEST_TARGET");
-        var selected=new ChuanBiDotXetSqlIT(){
+        var selected=new HocBongSqlFixture(){
             @Override javax.sql.DataSource database(){throw sentinel;}
         };
         fixture.groups.db=selected;

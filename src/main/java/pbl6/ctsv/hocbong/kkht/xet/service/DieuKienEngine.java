@@ -9,7 +9,11 @@ import pbl6.ctsv.hocbong.exception.HocBongFailure;
 public final class DieuKienEngine {
     public record HocPhan(long id,BigDecimal diem,String hocLaiNguon) {}
     public record DauVao(long sinhVienId,long chuongTrinhId,BigDecimal diemTrungBinh,BigDecimal diemRenLuyen,
-                         Boolean duDieuKienTotNghiep,String loaiChuongTrinh,BigDecimal hocPhi,List<HocPhan> hocPhan) {
+                         Boolean duDieuKienTotNghiep,String loaiChuongTrinh,BigDecimal hocPhi,List<HocPhan> hocPhan,
+                         BigDecimal hocPhiPhaiNop,boolean tachHocPhi) {
+        public DauVao(long student,long programme,BigDecimal average,BigDecimal conduct,Boolean graduation,String type,BigDecimal paid,List<HocPhan> courses){
+            this(student,programme,average,conduct,graduation,type,paid,courses,null,false);
+        }
         public DauVao {hocPhan=List.copyOf(hocPhan);}
     }
     public record KiemTra(String ma,String thucTe,String nguong,String ketQua) {}

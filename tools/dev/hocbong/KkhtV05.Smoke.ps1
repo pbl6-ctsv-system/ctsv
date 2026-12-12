@@ -1,5 +1,7 @@
 #requires -Version 7.0
 # Daily launcher/ctsv_dev only. Passwords/tokens/cookies stay in process memory.
+# Historical contract only; never run this journey against the configured-group schema.
+throw 'NCTDT07_RETIRED_TOOL: Use NhomCtdt.Smoke.ps1 / NhomCtdtUi.Smoke.ps1. No legacy receipts are remapped or reseeded.'
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $taskRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))

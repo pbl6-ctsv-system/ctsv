@@ -9,3 +9,4 @@
 
 .savedInputs{display:grid;grid-template-columns:minmax(320px,2fr) minmax(0,3fr);gap:var(--space-4);align-items:start;min-width:0}.savedScope{padding:var(--space-4);border:1px solid var(--color-border);border-radius:var(--radius-group);min-width:0}.savedScope h3{margin-top:0}
 @media(max-width:650px){.savedInputs{grid-template-columns:minmax(0,1fr)}}
+.groupWarning{border-left:3px solid var(--color-danger,#b42318);padding:var(--space-3);background:var(--color-surface);color:var(--color-text);}.groupWarning strong{color:var(--color-danger,#b42318)}

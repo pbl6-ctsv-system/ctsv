@@ -16,9 +16,9 @@ public class QuyRepository {
             DECLARE @result int;
             EXEC @result=sys.sp_getapplock @Resource=?,@LockMode=?,@LockOwner='Transaction',@LockTimeout=5000;
             SELECT @result
-            """,Integer.class,"hocbong:fund:"+semester+":"+cohort+":"+major,write?"Exclusive":"Shared");
+            """,Integer.class,"hocbong:configured-fund:"+semester+":"+cohort+":"+major,write?"Exclusive":"Shared");
         if(result==null||result<0)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
-        var ids=jdbc.queryForList("SELECT id FROM dbo.kkht_nhom_quy WITH(UPDLOCK,HOLDLOCK) WHERE hoc_ky_id=? AND khoa_hoc_id=? AND nganh_noi_bo_id=?",Long.class,semester,cohort,major);
+        var ids=jdbc.queryForList("SELECT id FROM dbo.kkht_nhom_quy WITH(UPDLOCK,HOLDLOCK) WHERE hoc_ky_id=? AND khoa_hoc_id=? AND nhom_ctdt_id=?",Long.class,semester,cohort,major);
         em.clear();return ids.isEmpty()?null:em.find(NhomQuy.class,ids.getFirst());
     }
     public PhienQuy phien(long root,long id){

@@ -22,15 +22,15 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Contract and catalog lockstep checks for SYNC-04 (24 CT-26 resources + units = 25). */
+/** Contract and catalog lockstep checks for SYNC-04 (23 CT-26 resources + units = 24). */
 class SyncTargetContractTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
-    void catalogExposesAll24Ct26ResourcesIncludingClassOfficers() {
+    void catalogExposesAll23Ct26ResourcesIncludingClassOfficers() {
         var resources = FoundationResourceCatalog.all();
-        assertThat(resources).hasSize(24);
+        assertThat(resources).hasSize(23);
         assertThat(resources.stream().map(FoundationResourceCatalog.Resource::resource).toList())
                 .doesNotHaveDuplicates()
                 .contains("staff", "class-advisors", "class-officers", "students")
@@ -126,7 +126,7 @@ class SyncTargetContractTest {
         for (JsonNode row : ct26) {
             ct26Names.add(row.path("resource").asText());
         }
-        assertThat(ct26Names).hasSize(25).contains("units", "staff", "class-advisors");
+        assertThat(ct26Names).hasSize(24).contains("units", "staff", "class-advisors");
 
         for (var resource : FoundationResourceCatalog.all()) {
             assertThat(ct26Names).contains(resource.resource());
@@ -138,6 +138,10 @@ class SyncTargetContractTest {
                     .toList();
             var schemaFields = new ArrayList<String>();
             dataDef.path("properties").fieldNames().forEachRemaining(schemaFields::add);
+            if(resource.resource().equals("programs")) {
+                assertThat(dataDef.path("properties").path("internal_major_source_id").path("deprecated").asBoolean()).isTrue();
+                assertThat(schemaFields.remove("internal_major_source_id")).isTrue();
+            }
             assertThat(schemaFields).as(resource.resource()).containsExactlyInAnyOrderElementsOf(expectedJsonFields);
         }
 
@@ -213,9 +217,9 @@ class SyncTargetContractTest {
     @Test
     void contractBytesArePinnedAcrossRepositories() throws Exception {
         var expected = Map.of(
-                "ct26-resources.json", "8889bfc9cce7b053ae36a9eb32d73c38888d786e62f99710bd9a389657171cc6",
-                "foundation-resources.json", "f728e59c1c955d8b449d97c5041c04b6e3b6882900a5feedeb9875144bbde0d1",
-                "sis-ct26.schema.json", "e69f5d0ea05b0be2ba4d23c6d7ba27ba476f0081abdeae646d12fbd90693e696",
+                "ct26-resources.json", "99e9fc84a19e9b203ac249a5badd2160a7f8b7e2e4fc640b219df7db8b1ed3b4",
+                "foundation-resources.json", "6c08f6871f55f0cb0c89f328cd0e708579f934aa94700020d0e4599ee476883d",
+                "sis-ct26.schema.json", "0dd67b19ebc9803ca0346ef67891433b8664a33caa54ad009363c401e53c7880",
                 "sis-units.schema.json", "d7438b307551469d5b804aaeebdf1cdc6d9cf23b2e0f6034d5f59c2fcba8ca8d");
         var utf8 = StandardCharsets.UTF_8;
         for (var entry : expected.entrySet()) {

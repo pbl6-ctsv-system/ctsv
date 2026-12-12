@@ -67,6 +67,7 @@ public class DotXetRepository {
             order by r.number desc,r.id desc
             """,DotXet.class).setParameter("id",period).setParameter("code",Long.toString(period)).getResultList();
     }
+    public List<DotXet> cacDotHocKy(long period){return em.createQuery("from DotXet where hocKyFoundationId=:period order by number desc,id desc",DotXet.class).setParameter("period",period).getResultList();}
     public boolean coDotFoundation(long period){return em.createQuery("select count(r) from DotXet r where r.hocKyFoundationId=:id",Long.class).setParameter("id",period).getSingleResult()>0;}
     public void lockPeriod(long period) {
         em.flush();

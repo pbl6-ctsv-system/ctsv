@@ -10,6 +10,10 @@ public final class HocBongActionPolicy {
   var actions=new ArrayList<String>();
   boolean read=permissions.contains(QuyenHocBong.READ),manage=permissions.contains(QuyenHocBong.MANAGE),config=permissions.contains(QuyenHocBong.CONFIG);
   if(read)actions.add("round.read");
+  if(path.contains("/kkht/nhom-ctdt")&&config){
+   if(value.has("items")||value.has("catalogRevision"))actions.add("group.create");
+   if(value.path("editable").asBoolean()){actions.add("group.members.update");actions.add("group.delete");}
+  }
   if(path.endsWith("/kkht/dot-xet")&&value.has("items")&&manage)actions.add("round.create");
   if(path.contains("/phien-quy-tac")){
    if(config&&value.has("items"))actions.add("rule.create");

@@ -10,15 +10,14 @@ import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.HocVuHocBongSource;
 import pbl6.ctsv.foundation.repository.HocVuHocBongRepository;
 import pbl6.ctsv.hocbong.api.NguCanhChuanBiDotXetAccess;
-import pbl6.ctsv.hocbong.kkht.hocvu.config.HocVuConfiguration;
-import pbl6.ctsv.hocbong.kkht.hocvu.service.HocVuService;
+import pbl6.ctsv.foundation.api.HocVuHocBongTheoKySource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 class HocVuHocBongWiringTest {
     private final ApplicationContextRunner context = new ApplicationContextRunner()
-        .withUserConfiguration(FoundationConfiguration.class, HocVuConfiguration.class)
+        .withUserConfiguration(FoundationConfiguration.class)
         .withBean(AuthAccess.class, () -> mock(AuthAccess.class))
         .withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class))
         .withBean(EntityManager.class, () -> mock(EntityManager.class))
@@ -30,7 +29,7 @@ class HocVuHocBongWiringTest {
     @Test void productionConfigurationsPublishProviderAndConsumerTogether() {
         context.withPropertyValues("ctsv.foundation.enabled=true").run(application -> {
             assertThat(application).hasNotFailed().hasSingleBean(HocVuHocBongSource.class)
-                .hasSingleBean(HocVuService.class);
+                .hasSingleBean(HocVuHocBongTheoKySource.class);
             assertThat(application.getBean(HocVuHocBongSource.class)).isInstanceOf(HocVuHocBongRepository.class);
         });
     }
@@ -38,6 +37,6 @@ class HocVuHocBongWiringTest {
     @Test void disabledFoundationDoesNotPublishAnUnusableConsumer() {
         context.withPropertyValues("ctsv.foundation.enabled=false").run(application ->
             assertThat(application).hasNotFailed().doesNotHaveBean(HocVuHocBongSource.class)
-                .doesNotHaveBean(HocVuService.class));
+                .doesNotHaveBean(HocVuHocBongTheoKySource.class));
     }
 }

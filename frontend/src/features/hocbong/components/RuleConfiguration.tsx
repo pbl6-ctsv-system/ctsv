@@ -26,7 +26,7 @@ export function RuleSummary({rule}:{rule:RuleDetail}){
    {rule.conditions.length===0&&<p>Phiên này đã bỏ các điều kiện kiểm tra đầu vào; ngưỡng A/B/C bên dưới vẫn được giữ.</p>}
   </>}
   <div className={styles.tableScroll} role="region" aria-label="Ngưỡng học bổng A B C" tabIndex={0}><table><caption>Ngưỡng phân loại học bổng</caption><thead><tr><th scope="col">Mức</th><th scope="col">Điểm HB tối thiểu</th><th scope="col">ĐRL tối thiểu</th><th scope="col">Hệ số học phí</th></tr></thead><tbody>{(['A','B','C'] as const).map(name=><tr key={name}><th scope="row">{name}</th><td>{decimal(rule.levels[name].academicAverageMin)}</td><td>{rule.levels[name].conductScoreMin}</td><td>{decimal(rule.levels[name].tuitionMultiplier)}</td></tr>)}</tbody></table></div>
-  {rule.formatVersion===2&&<p className={styles.hint}>Chọn mức cao nhất đáp ứng cả điểm HB và ĐRL. Mức tiền tính trực tiếp từ học phí đã nộp, làm tròn đến đồng ở kết quả cuối.</p>}
+  {rule.formatVersion===2&&<p className={styles.hint}>Chọn mức cao nhất đáp ứng cả điểm HB và ĐRL. Lần xét mới tính tiền từ học phí phải nộp, làm tròn đến đồng ở kết quả cuối.{rule.calculation.tuitionBasis==='ACTUAL_PAID_TUITION'&&' Công thức lưu ở phiên quy tắc này dùng học phí đã nộp cho các lần xét cũ.'}</p>}
  </section>;
 }
 type Props={client:AuthClient;value:ConfigurationSelection;onChange:(value:ConfigurationSelection)=>void;onRule:(rule:RuleV2|null)=>void;onForbidden:()=>void;disabled?:boolean;refresh?:number};

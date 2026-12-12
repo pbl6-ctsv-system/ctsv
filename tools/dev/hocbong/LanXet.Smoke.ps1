@@ -1,6 +1,8 @@
 #requires -Version 7.0
 [CmdletBinding()]param([ValidateSet('T05.1','T05.2-T06.1')][string]$Task='T05.1')
 # Backend-only daily HTTPS/Auth/Foundation/SQL REAL. No successful enqueue or business/source writes.
+# Historical contract only; never run this journey against the configured-group schema.
+throw 'NCTDT07_RETIRED_TOOL: Use NhomCtdt.Smoke.ps1 / NhomCtdtUi.Smoke.ps1. No legacy receipts are remapped or reseeded.'
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $taskRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))

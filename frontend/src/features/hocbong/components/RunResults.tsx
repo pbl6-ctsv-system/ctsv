@@ -5,7 +5,7 @@ import {Button} from '../../../shared/ui/Button';
 import {Alert} from '../../../shared/ui/Alert';
 import {listResults,readResult} from '../api/runs';
 import {exactDecimal} from '../api/data-presentation.mjs';
-import {groupKey} from '../api/group-contract.mjs';
+import {resultGroupKey as groupKey} from '../api/group-contract.mjs';
 import {groupLabel} from './GroupScopePicker';
 import type {ResultPage,ResultDetail,ResultStatus,RunResult} from '../types/run';
 import {runMessage} from '../hooks/useRunController';
@@ -24,7 +24,7 @@ export function RunResults({client,roundId,runId,onForbidden}:{client:AuthClient
  const hash=useRef<string|null>(null),detailAbort=useRef<AbortController|null>(null),callbacks=useRef({onForbidden});callbacks.current={onForbidden};
  const key=JSON.stringify([runId,page,status,group,name,tick]),current=state?.key===key?state:null,data=current?.data;
  useEffect(()=>{const abort=new AbortController();setState(null);setShowTotals(false);setChosen(null);setDetail(null);setDetailError('');detailAbort.current?.abort();
-  const [cohortId,internalMajorId]=group.split(':');void listResults(client,roundId,runId,{page,q:name,status:status?status as ResultStatus:undefined,...(group?{cohortId,internalMajorId}:{})},abort.signal).then(v=>{if(abort.signal.aborted)return;if(hash.current&&v.resultHash!==hash.current)throw new Error('Phiên kết quả trả về không khớp. Hãy tải lại lần xét.');hash.current=v.resultHash;setKnownGroups(v.groups);setPagination({filter:filterKey,total:v.totalElements,size:v.size});setState({key,data:v,error:''});}).catch(e=>{if(!abort.signal.aborted){if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();setState({key,data:null,error:runMessage(e)});}});return()=>abort.abort();
+  const [cohortId,groupId]=group.split(':');void listResults(client,roundId,runId,{page,q:name,status:status?status as ResultStatus:undefined,...(group?{cohortId,groupId}:{})},abort.signal).then(v=>{if(abort.signal.aborted)return;if(hash.current&&v.resultHash!==hash.current)throw new Error('Phiên kết quả trả về không khớp. Hãy tải lại lần xét.');hash.current=v.resultHash;setKnownGroups(v.groups);setPagination({filter:filterKey,total:v.totalElements,size:v.size});setState({key,data:v,error:''});}).catch(e=>{if(!abort.signal.aborted){if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();setState({key,data:null,error:runMessage(e)});}});return()=>abort.abort();
  },[client,roundId,runId,page,status,group,name,tick,key]);
  useEffect(()=>()=>detailAbort.current?.abort(),[]);
  function closeDetail(){detailAbort.current?.abort();setChosen(null);setDetail(null);setDetailError('');}
@@ -55,7 +55,7 @@ export function RunResults({client,roundId,runId,onForbidden}:{client:AuthClient
   {detail&&<section className={styles.evidence} aria-label="Căn cứ xét sinh viên"><h4>Căn cứ xét · {detail.result.studentNumber??detail.result.studentName}</h4><p>{detail.result.studentName} · {resultStatus(detail.result.status)}{detail.result.level?' · Mức '+detail.result.level:''}</p>{detail.result.reason&&<p>{detail.result.reason}</p>}
    {detail.conditions.length===0?<p>{detail.result.status==='KHONG_XET'?'Không đánh giá tiếp điều kiện vì chưa có điểm trung bình học bổng.':'Phiên quy tắc này không có điều kiện đầu vào cần kiểm. Kết quả phân loại vẫn được đối chiếu theo ngưỡng học bổng.'}</p>:<div className={styles.tableScroll}><table><thead><tr><th>Điều kiện</th><th>Giá trị đã dùng</th><th>Ngưỡng</th><th>Kết quả kiểm</th></tr></thead><tbody>{detail.conditions.map(c=><tr key={c.ma}><td>{conditionNames[c.ma]??'Điều kiện học bổng'}</td><td>{text(c.thucTe)}</td><td>{text(c.nguong)}</td><td>{c.ketQua==='KHONG_AP_DUNG'?'Không áp dụng':c.ketQua==='DAT'?'Đạt':'Không đạt'}</td></tr>)}</tbody></table></div>}
    {detail.classification.length>0&&<><h5>Đối chiếu phân loại</h5><ul>{detail.classification.map(c=><li key={c.loai}>Mức {c.loai}: ĐTBHB từ {text(c.diemHocBongToiThieu)}, ĐRL từ {c.diemRenLuyenToiThieu} · {c.dat?'Đạt':'Không đạt'}</li>)}</ul></>}
-   {detail.amountBasis&&<><h5>Căn cứ tính tiền</h5><p>Học phí {exactDecimal(detail.amountBasis.tuition)} VND × hệ số {text(detail.amountBasis.multiplier)} = {exactDecimal(detail.amountBasis.unrounded)} VND. Làm tròn tới đồng: {exactDecimal(detail.amountBasis.rounded)} VND.</p></>}
+   {detail.amountBasis&&<><h5>Căn cứ tính tiền</h5><p>Học phí {detail.amountBasis.formula==='TUITION_DUE'?'phải nộp':'đã nộp'} {exactDecimal(detail.amountBasis.tuition)} VND × hệ số {text(detail.amountBasis.multiplier)} = {exactDecimal(detail.amountBasis.unrounded)} VND. Làm tròn tới đồng: {exactDecimal(detail.amountBasis.rounded)} VND.</p></>}
   </section>}
   </HocBongDialog>}
  </section>;

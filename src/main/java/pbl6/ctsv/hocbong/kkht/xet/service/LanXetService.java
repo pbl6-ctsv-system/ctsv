@@ -40,8 +40,9 @@ public final class LanXetService {
   if(active.isPresent())reasons.add("ROUND_RUN_ACTIVE");String context=null,fund=null;
   if(view.body() instanceof DotXetNhomDtos.DotXet r){
    if(!"draft".equals(r.status()))reasons.add("ROUND_NOT_EDITABLE");
+   try{rounds.kiemTraNhomTheoNguon(r);}catch(HocBongFailure e){if(e.status()==409)reasons.add("SCOPE_SOURCE_CHANGED");else throw e;}
    if(r.inputRevision()<1||r.scope().groups().isEmpty())reasons.add("LEGACY_ROUND_RECONCILIATION_REQUIRED");
-   var saved=funds.danhSach(id);if(saved.groups().stream().anyMatch(g->g.fund().current()==null))reasons.add("FUND_DATA_NOT_READY");
+   var saved=funds.danhSach(id);if(saved.groups().stream().anyMatch(g->g.fund().current()==null||g.fund().current().basis().path("membershipRevision").asInt()!=g.group().membershipRevision()))reasons.add("FUND_DATA_NOT_READY");
    else fund=hash(Arrays.asList("hocbong:run-funds:groups-1",saved.semesterId(),saved.groups()));
    context=hash(Arrays.asList("hocbong:run-context:groups-1",r,view.etag(),fund));
    if(overlaps(r,null))reasons.add("SCOPE_GROUP_UNAVAILABLE");
@@ -61,6 +62,7 @@ public final class LanXetService {
   if(context.blockingReasons().contains("ROUND_RUN_ACTIVE"))throw new HocBongFailure(409,"ROUND_RUN_ACTIVE");
   if(context.blockingReasons().contains("LEGACY_ROUND_RECONCILIATION_REQUIRED"))throw new HocBongFailure(409,"LEGACY_ROUND_RECONCILIATION_REQUIRED");
   if(context.blockingReasons().contains("ROUND_NOT_EDITABLE"))throw new HocBongFailure(409,"ROUND_NOT_EDITABLE");
+  if(context.blockingReasons().contains("SCOPE_SOURCE_CHANGED"))throw new HocBongFailure(409,"SCOPE_SOURCE_CHANGED");
   if(!Objects.equals(context.contextRevision(),command.contextRevision()))throw new HocBongFailure(409,"PREPARED_DATA_CHANGED");
   if(context.fundRevision()==null||!context.fundRevision().equals(command.fundRevision()))throw new HocBongFailure(409,"FUND_DATA_NOT_READY");
   if(context.blockingReasons().contains("SCOPE_GROUP_UNAVAILABLE"))throw new HocBongFailure(409,"SCOPE_GROUP_UNAVAILABLE");
@@ -72,12 +74,12 @@ public final class LanXetService {
   policy.kiemTraLuaChon(Long.parseLong(r.ruleVersionId()),r.applyGraduationEligibility(),r.programTypeFilter());
   var saved=funds.danhSach(id);
   var ids=r.scope().groups().stream().flatMap(g->g.programmes().stream()).map(p->Long.valueOf(p.id())).sorted().toList();
-  var rule=policy.chup(Long.parseLong(r.ruleVersionId()));var manifest=new DuLieuLanXetReader(facts,json).lap(Long.parseLong(r.semester().id()),ids,r.applyGraduationEligibility(),rule.dieuKien().contains("COURSE_FINAL_GRADE_MIN"),r.programTypeFilter());
+  var rule=policy.chup(Long.parseLong(r.ruleVersionId()));var manifest=new DuLieuLanXetReader(facts,json,HoanTatLanXetService.VERSION.equals(pipelines.getFirst().phienBan())).lap(Long.parseLong(r.semester().id()),ids,r.applyGraduationEligibility(),rule.dieuKien().contains("COURSE_FINAL_GRADE_MIN"),r.programTypeFilter());
   funds.kiemTraNguonChoLanXet(id,manifest.financial());
   if(overlaps(r,new HashSet<>(manifest.studentIds())))throw new HocBongFailure(409,"SCOPE_GROUP_UNAVAILABLE");
-  var basis=new LinkedHashMap<String,Object>();basis.put("formatVersion",1);basis.put("applyGraduationEligibility",r.applyGraduationEligibility());basis.put("programTypeFilter",r.programTypeFilter());
+  var basis=new LinkedHashMap<String,Object>();basis.put("formatVersion",1);if(HoanTatLanXetService.VERSION.equals(pipelines.getFirst().phienBan()))basis.put("amountCalculation","TUITION_DUE");basis.put("applyGraduationEligibility",r.applyGraduationEligibility());basis.put("programTypeFilter",r.programTypeFilter());
   basis.put("programmeIds",ids.stream().map(String::valueOf).toList());basis.put("studentIds",manifest.studentIds().stream().map(String::valueOf).toList());basis.put("pages",manifest.pages());
-  basis.put("groups",saved.groups().stream().map(g->Map.of("cohortId",g.group().cohortId(),"internalMajorId",g.group().internalMajorId(),"programmeIds",g.group().programmes().stream().map(p->p.id()).sorted().toList(),"fundVersionId",g.fund().current().id())).toList());
+  basis.put("groups",saved.groups().stream().map(g->Map.of("cohortId",g.group().cohortId(),"groupId",g.group().groupId(),"membershipRevision",g.group().membershipRevision(),"programmeIds",g.group().programmes().stream().map(p->p.id()).sorted().toList(),"fundVersionId",g.fund().current().id())).toList());
   basis.put("funds",saved.groups().stream().map(XepHangKetQua.QuyDaDung::tu).toList());
   basis.put("scopeGroups",r.scope().groups());
   var run=new LanXet();run.setDotXetId(id);run.setHocKyId(Long.valueOf(r.semester().id()));run.setLanChay(repo.soTiep(id));run.setRequestId(command.requestId());run.setRequestHash(hash);run.setContractVersion("groups-1");
@@ -93,6 +95,7 @@ public final class LanXetService {
  public ChiTiet doc(long round,long id){var run=repo.doc(id);if(run.getDotXetId()!=round)throw new HocBongFailure(404,"NOT_FOUND");return view(run);}
  public Trang danhSach(long round,int[] page){rounds.doc(round);return new Trang(repo.danhSach(round,page).stream().map(LanXetService::view).toList(),page[0],page[1],repo.dem(round));}
  private boolean overlaps(DotXetNhomDtos.DotXet round,Set<Long> students){
+  if(students!=null&&repo.sinhVienDaXet(Long.parseLong(round.semester().id()),Long.parseLong(round.id()),students))return true;
   var programmes=round.scope().groups().stream().flatMap(g->g.programmes().stream()).map(p->p.id()).collect(java.util.stream.Collectors.toSet());
   for(var other:repo.hoatDong())if(other.getDotXetId()!=Long.parseLong(round.id())&&other.getHocKyId()==Long.parseLong(round.semester().id())){
    try{var n=json.readTree(other.getCanCuDuLieu());for(var p:n.path("programmeIds"))if(programmes.contains(p.asText()))return true;

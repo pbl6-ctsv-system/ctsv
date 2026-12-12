@@ -15,12 +15,16 @@ import static pbl6.ctsv.foundation.repository.HocVuHocBongRepository.*;
 public class HocVuHocBongTheoKyRepository implements HocVuHocBongTheoKySource {
     private final JdbcTemplate jdbc;private final ObjectMapper json;
     public HocVuHocBongTheoKyRepository(JdbcTemplate jdbc,ObjectMapper json){this.jdbc=jdbc;this.json=json.copy().findAndRegisterModules();}
-    @Override public DuLieu doc(long hocKyId,List<Long> chuongTrinhIds){return read(hocKyId,chuongTrinhIds,null,0).duLieu();}
+    @Override public DuLieu doc(long hocKyId,List<Long> chuongTrinhIds){return read(hocKyId,chuongTrinhIds,null,0,false).duLieu();}
     @Override public Trang docTrang(long hocKyId,List<Long> chuongTrinhIds,long afterStudentId,int limit){
         if(afterStudentId<0||limit<1||limit>200)throw new IllegalArgumentException("Invalid period page cursor/limit");
-        return read(hocKyId,chuongTrinhIds,afterStudentId,limit);
+        return read(hocKyId,chuongTrinhIds,afterStudentId,limit,false);
     }
-    private Trang read(long hocKyId,List<Long> chuongTrinhIds,Long after,int limit){
+    @Override public Trang docTrangHocPhiTach(long term,List<Long> programmes,long after,int limit){
+        if(after<0||limit<1||limit>200)throw new IllegalArgumentException("Invalid period page cursor/limit");
+        return read(term,programmes,after,limit,true);
+    }
+    private Trang read(long hocKyId,List<Long> chuongTrinhIds,Long after,int limit,boolean split){
         if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Period source requires caller transaction");
         if(hocKyId<1||chuongTrinhIds==null||chuongTrinhIds.isEmpty()||chuongTrinhIds.size()>2000
                 ||chuongTrinhIds.stream().anyMatch(id->id==null||id<1))throw new IllegalArgumentException("Invalid period source selection");
@@ -68,14 +72,15 @@ public class HocVuHocBongTheoKyRepository implements HocVuHocBongTheoKySource {
                 .filter(row -> row.chuongTrinhId() != null)
                 .map(row -> new ThanhVien(row.id(), row.sinhVienId(), row.chuongTrinhId(), row.nguon()))
                 .toList();
-        var tuition=jdbc.query(cte+"SELECT f.id,f.sinh_vien_id,f.hoc_phi_da_nop"+metadataColumns("f")+" FROM dbo.hoc_phi_sinh_vien_ky f WITH(HOLDLOCK) JOIN selected x ON x.sinh_vien_id=f.sinh_vien_id WHERE f.hoc_ky_id=? AND f.dang_hien_dien_nguon=1 ORDER BY f.id",
-            (r,n)->new HocPhi(r.getLong("id"),r.getLong("sinh_vien_id"),r.getBigDecimal("hoc_phi_da_nop"),metadata(r,"hoc_phi_sinh_vien_ky")),args.toArray());
+        var tuition=jdbc.query(cte+"SELECT f.id,f.sinh_vien_id,f.hoc_phi_da_nop,f.hoc_phi"+metadataColumns("f")+" FROM dbo.hoc_phi_sinh_vien_ky f WITH(HOLDLOCK) JOIN selected x ON x.sinh_vien_id=f.sinh_vien_id WHERE f.hoc_ky_id=? AND f.dang_hien_dien_nguon=1 ORDER BY f.id",
+            (r,n)->new HocPhi(r.getLong("id"),r.getLong("sinh_vien_id"),r.getBigDecimal("hoc_phi_da_nop"),metadata(r,"hoc_phi_sinh_vien_ky"),split?r.getBigDecimal("hoc_phi"):null),args.toArray());
         var grades=jdbc.query(cte+"SELECT d.id,d.sinh_vien_id,d.hoc_phan_id,d.hoc_phan_tuong_duong_id,c.ma_hoc_phan_nguon,c.ten_hoc_phan_nguon,d.diem_nguon,d.co_hoc_lai_nguon"+metadataColumns("d")+" FROM dbo.diem_ky_hoc d WITH(HOLDLOCK) JOIN selected x ON x.sinh_vien_id=d.sinh_vien_id LEFT JOIN dbo.hoc_phan c WITH(HOLDLOCK) ON c.id=d.hoc_phan_id WHERE d.hoc_ky_id=? AND d.dang_hien_dien_nguon=1 ORDER BY d.id",
             (r,n)->new HocVuHocBongSource.DiemHocPhan(r.getLong("id"),r.getLong("sinh_vien_id"),r.getLong("hoc_phan_id"),(Long)r.getObject("hoc_phan_tuong_duong_id"),r.getString("ma_hoc_phan_nguon"),r.getString("ten_hoc_phan_nguon"),r.getBigDecimal("diem_nguon"),r.getString("co_hoc_lai_nguon"),metadata(r,"diem_ky_hoc")),args.toArray());
         var programs=jdbc.query("SELECT id,nganh_quoc_gia_id,loai_ctdt_nguon FROM dbo.chuong_trinh_dao_tao WITH(HOLDLOCK) WHERE id IN ("+marks+") ORDER BY id",
             (r,n)->new HocVuHocBongSource.ChuongTrinh(r.getLong("id"),(Long)r.getObject("nganh_quoc_gia_id"),r.getString("loai_ctdt_nguon")),ids.toArray());
-        try{var digest=MessageDigest.getInstance("SHA-256");digest.update((after==null?"foundation:hb:historical:v1|":"foundation:hb:historical:page:1|").getBytes(StandardCharsets.UTF_8));
-            String revision=Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest(json.writeValueAsBytes(List.of(hocKyId,ids,roster,students,programs,academic,tuition,grades))));
+        try{var digest=MessageDigest.getInstance("SHA-256");digest.update((split?"foundation:hb:historical:page:2|":after==null?"foundation:hb:historical:v1|":"foundation:hb:historical:page:1|").getBytes(StandardCharsets.UTF_8));
+            Object feeValues=split?tuition.stream().map(f->Arrays.asList(f.id(),f.sinhVienId(),f.hocPhiDaNop(),f.nguon(),f.hocPhi())).toList():tuition;
+            String revision=Base64.getUrlEncoder().withoutPadding().encodeToString(digest.digest(json.writeValueAsBytes(List.of(hocKyId,ids,roster,students,programs,academic,feeValues,grades))));
             return new Trang(new DuLieu(hocKyId,revision,roster,students,programs,academic,tuition,grades),pageIds,after==null||pageIds.size()<limit?null:pageIds.getLast());
         }catch(Exception e){throw new IllegalStateException("Cannot fingerprint period source",e);}
     }

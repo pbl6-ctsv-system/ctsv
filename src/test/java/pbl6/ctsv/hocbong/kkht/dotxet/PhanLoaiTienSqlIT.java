@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.*;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PhanLoaiTienSqlIT {
  final LanXetSqlIT runs=new LanXetSqlIT();
- ChuanBiDotXetSqlIT db(){return runs.db();}
+ HocBongSqlFixture db(){return runs.db();}
  @BeforeAll void setup()throws Exception{runs.setup();}
  @AfterAll void close(){runs.close();}
  void eligible(HsiDuLieuSqlIT.Fixture f,String average,String conduct,String fee){
@@ -41,8 +41,8 @@ class PhanLoaiTienSqlIT {
   var command=runs.fund.hsi.groups.command(f.base(),f.group());
   var updated=runs.fund.hsi.groups.writer.capNhat(f.round(),new pbl6.ctsv.hocbong.kkht.dotxet.validation.DauVaoNhomValidator.Sua(command.catalogRevision(),command.scope(),Long.parseLong(child.body().id()),false,"KHONG_LOC"),f.tag(),f.base().actor());
   db().jdbc.update("UPDATE dbo.du_lieu_hoc_vu_dong_bo SET diem_tb_hoc_bong=?,diem_ren_luyen_nguon=? WHERE sinh_vien_id=? AND hoc_ky_id=?",new BigDecimal(average),conduct,f.a(),f.base().source());
-  var preview=runs.fund.service.xemTruoc(f.round(),f.group().cohort(),f.group().major(),updated.etag());
-  runs.fund.service.luu(f.round(),f.group().cohort(),f.group().major(),updated.etag(),preview.fundEtag(),preview.previewRevision(),f.base().actor());
+  var preview=runs.fund.service.xemTruoc(f.round(),f.group().cohort(),f.group().groupId(),updated.etag());
+  runs.fund.service.luu(f.round(),f.group().cohort(),f.group().groupId(),updated.etag(),preview.fundEtag(),preview.previewRevision(),f.base().actor());
   long id=runs.enqueue(f);
   // A later sibling has all original gates, including the failing retake. It must not replace the accepted empty-gate snapshot.
   rules.tao(new pbl6.ctsv.hocbong.kkht.cauhinh.quytac.dto.QuyTacDtos.CommandV2(parent.decisionNumber(),parent.legalBasis(),parent.effectiveFrom(),parent.effectiveTo(),f.base().rule(),parent.conditions(),parent.levels()),f.base().actor());
@@ -63,7 +63,7 @@ class PhanLoaiTienSqlIT {
  }
  KetQuaXet row(HsiDuLieuSqlIT.Fixture f,long id,long generation,TienHocBong.KetQua amount,String trace,String money){
   long version=Long.parseLong(runs.fund.service.danhSach(f.round()).groups().getFirst().fund().current().id());
-  return new KetQuaXet(id,generation,f.base().source(),f.group().cohort(),f.group().major(),version,amount,"{}",trace,money);
+  return new KetQuaXet(id,generation,f.base().source(),f.group().cohort(),f.group().groupId(),version,amount,"{}",trace,money);
  }
  String encode(Object value){try{return db().json.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException(e);}}
  @Test void sqlRejectsWrongRoundedAmount(){runs.fixture(f->{long id=runs.enqueue(f);var c=runs.work.nhan(id).orElseThrow();var a=amount(f,id);var bad=new TienHocBong.KetQua(a.phanLoai(),a.chuaLamTron(),a.tuDong().add(BigDecimal.ONE),a.canCu());
@@ -82,7 +82,7 @@ class PhanLoaiTienSqlIT {
   assertThatThrownBy(()->runs.repo.them(row(f,id,c.generation(),a,null,encode(a.canCu())),List.of())).hasStackTraceContaining("ck_kkht_result_derived");
  });}
  @Test void formatOneConstructorRetainsLegacyMeaningAndNullDerivedFields(){runs.fixture(f->{long id=runs.enqueue(f);var c=runs.work.nhan(id).orElseThrow();var a=amount(f,id);long fund=Long.parseLong(runs.fund.service.danhSach(f.round()).groups().getFirst().fund().current().id());
-  runs.repo.them(new KetQuaXet(id,c.generation(),f.base().source(),f.group().cohort(),f.group().major(),fund,a.phanLoai().dieuKien(),"{}"),List.of());
+  runs.repo.them(new KetQuaXet(id,c.generation(),f.base().source(),f.group().cohort(),f.group().groupId(),fund,a.phanLoai().dieuKien(),"{}"),List.of());
   var row=db().jdbc.queryForMap("SELECT dinh_dang_ket_qua,ket_qua_dieu_kien,loai_hoc_bong,so_tien_tu_dong,phan_loai_json FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=?",id);assertThat(row.get("dinh_dang_ket_qua")).isEqualTo(1);for(String field:List.of("ket_qua_dieu_kien","loai_hoc_bong","so_tien_tu_dong","phan_loai_json"))assertThat(row.get(field)).isNull();
  });}
 }

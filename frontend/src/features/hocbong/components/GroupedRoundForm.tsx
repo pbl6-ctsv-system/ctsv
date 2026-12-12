@@ -19,7 +19,7 @@ export const newGroupFormMemory=():GroupFormMemory=>({groups:[],configuration:em
 type Props={canWrite:boolean;client:AuthClient;semester:Semester;initial?:RoundView;memory:GroupFormMemory;onSaved:(view:RoundView)=>Promise<void>;onCancel:()=>void;onForbidden:()=>void};
 function choices(view:RoundView){const r=view.round;return{ruleVersionId:r.ruleVersionId,applyGraduationEligibility:r.applyGraduationEligibility,programTypeFilter:r.programTypeFilter};}
 export function GroupedRoundForm({canWrite,client,semester,initial,memory,onSaved,onCancel,onForbidden}:Props){
- const [base,setBase]=useState(initial),[groups,setGroups]=useState<GroupKey[]>(initial?.round.inputModel==='GROUPED'?initial.round.scope.groups.map(g=>({cohortId:g.cohortId,internalMajorId:g.internalMajorId})):memory.groups);
+ const [base,setBase]=useState(initial),[groups,setGroups]=useState<GroupKey[]>(initial?.round.inputModel==='GROUPED'?initial.round.scope.groups.map(g=>({groupId:g.groupId,membershipRevision:g.membershipRevision})):memory.groups);
  const [configuration,setConfiguration]=useState<ConfigurationSelection>(initial?choices(initial):memory.configuration),[rule,setRule]=useState<RuleV2|null>(null),[catalog,setCatalog]=useState<GroupCatalog|null>(null);
  const [phase,setPhase]=useState<'editing'|'unknown'|'saved'|'conflict'>(memory.phase),[busy,setBusy]=useState(false),[error,setError]=useState(''),[stale,setStale]=useState(false),[refresh,setRefresh]=useState(0),[latest,setLatest]=useState<RoundView|null>(null);
  const [saved,setSaved]=useState(memory.saved);const intent=useRef(memory.intent),pending=useRef(false),alive=useRef(true),abort=useRef<AbortController|null>(null),heading=useRef<HTMLHeadingElement>(null);

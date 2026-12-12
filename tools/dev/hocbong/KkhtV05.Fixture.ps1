@@ -2,6 +2,8 @@
 [CmdletBinding()]
 param([switch]$Apply,[switch]$TestRollback)
 # Task-owned synthetic sources/history only. No accounts/passwords/grants, CSV updates or engine proof.
+# NCTDT07_RETIRED_TOOL: no config, source query, seed or write is allowed on the retired contract.
+throw 'NCTDT07_RETIRED_TOOL: Use tools/dev/hocbong/NhomCtdt.Fixture.ps1 and NhomCtdt.Smoke.ps1 for configured groups. This historical fixture is not compatible with V93.'
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $taskRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
