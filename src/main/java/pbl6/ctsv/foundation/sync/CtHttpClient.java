@@ -13,6 +13,7 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,6 +21,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow.Subscription;
 import java.util.concurrent.ThreadLocalRandom;
@@ -34,6 +36,21 @@ public class CtHttpClient implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(CtHttpClient.class);
     private static final Duration COMPLETE_READ_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration COMPLETE_TOTAL_BUDGET = Duration.ofSeconds(10);
+    private static final Map<String, JsonNode> CATALOG = loadCatalog();
+    private static final ConcurrentHashMap<String, CtSchema> SCHEMAS = new ConcurrentHashMap<>();
+
+    private static Map<String, JsonNode> loadCatalog() {
+        var mapper = new ObjectMapper();
+        try (var in = CtHttpClient.class.getResourceAsStream("/contracts/ct26-resources.json")) {
+            var map = new LinkedHashMap<String, JsonNode>();
+            for (var row : mapper.readTree(in)) {
+                map.put(row.path("resource").asText(), row);
+            }
+            return Map.copyOf(map);
+        } catch (IOException e) {
+            throw new IllegalStateException("Pinned catalog unavailable", e);
+        }
+    }
 
     public static final class RemoteFailure extends RuntimeException {
         public final int status;
@@ -80,26 +97,17 @@ public class CtHttpClient implements AutoCloseable {
         this.base = base;
         this.resource = resource;
         this.key = key;
-        try (var in = getClass().getResourceAsStream("/contracts/ct26-resources.json")) {
-            JsonNode entry = null;
-            for (var row : json.readTree(in)) {
-                if (row.path("resource").asText().equals(resource)) {
-                    entry = row;
-                }
-            }
-            if (entry == null
-                    || limit < 1
-                    || limit > entry.path("profile").path("maxLimit").asInt()) {
-                throw new IllegalArgumentException("Invalid approved resource/limit");
-            }
-            path = entry.path("url").asText();
-            maxBytes = entry.path("profile").path("maxBytes").asLong();
-            timeout = Duration.ofSeconds(entry.path("profile").path("deadlineSeconds").asLong() + 10);
-            this.limit = limit;
-        } catch (IOException e) {
-            throw new IllegalStateException("Pinned catalog unavailable", e);
+        JsonNode entry = CATALOG.get(resource);
+        if (entry == null
+                || limit < 1
+                || limit > entry.path("profile").path("maxLimit").asInt()) {
+            throw new IllegalArgumentException("Invalid approved resource/limit");
         }
-        schema = new CtSchema(resource);
+        path = entry.path("url").asText();
+        maxBytes = entry.path("profile").path("maxBytes").asLong();
+        timeout = Duration.ofSeconds(entry.path("profile").path("deadlineSeconds").asLong() + 10);
+        this.limit = limit;
+        schema = SCHEMAS.computeIfAbsent(resource, CtSchema::new);
     }
 
     public JsonNode full() {

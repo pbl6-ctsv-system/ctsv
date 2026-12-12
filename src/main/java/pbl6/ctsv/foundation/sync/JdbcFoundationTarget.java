@@ -439,11 +439,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
     }
 
     private void requireSameEpoch(Connection c, long source, String parent) throws SQLException {
-        String parentResource = FoundationResourceCatalog.all().stream()
-                        .filter(r -> r.target().equals(parent))
-                        .findFirst()
-                        .orElseThrow()
-                        .resource();
+        String parentResource = FoundationResourceCatalog.byTarget(parent).resource();
         String current = null;
         String parentEpoch = null;
         String currentSql = "SELECT r.source_epoch FROM dbo.dong_bo_luot r"
