@@ -3,19 +3,12 @@ package pbl6.ctsv.hocbong.kkht.dotxet.controller;
 import pbl6.ctsv.hocbong.access.HocBongAccess;
 import pbl6.ctsv.hocbong.exception.HocBongFailure;
 import pbl6.ctsv.hocbong.kkht.dotxet.dto.DotXetDtos;
-import pbl6.ctsv.hocbong.kkht.dotxet.service.DauVaoDotXetService;
-import pbl6.ctsv.hocbong.kkht.dotxet.service.TruyVanDotXetService;
-import pbl6.ctsv.hocbong.kkht.dotxet.validation.DauVaoDotXetValidator;
 import pbl6.ctsv.hocbong.kkht.hocky.dto.HocKyDtos;
 import pbl6.ctsv.hocbong.kkht.hocky.service.HocKyService;
-import pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViDtos;
-import pbl6.ctsv.hocbong.kkht.phamvi.service.PhamViService;
 import pbl6.ctsv.hocbong.validation.HocBongRequestValidator;
 import pbl6.ctsv.hocbong.web.HocBongHttp;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
-import java.net.URI;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -40,21 +33,11 @@ public class DotXetController {
 
     private final AuthAccess auth;
     private final HocBongAccess access;
-    private final TruyVanDotXetService service;
     private final HocKyService hocKy;
-    private final HocBongHttp http;
-    private final DauVaoDotXetService dauVaoDotXet;
-    private final PhamViService phamVi;
-    private final org.springframework.beans.factory.ObjectProvider<DotXetFoundationHttp> foundation;
     private final org.springframework.beans.factory.ObjectProvider<DotXetNhomHttp> nhom;
 
-    public DotXetController(AuthAccess auth, HocBongAccess access, TruyVanDotXetService service,HocKyService hocKy, ObjectMapper json,DauVaoDotXetService dauVaoDotXet,PhamViService phamVi,org.springframework.beans.factory.ObjectProvider<DotXetFoundationHttp> foundation,org.springframework.beans.factory.ObjectProvider<DotXetNhomHttp> nhom) {
-        this.auth = auth;
-        this.access = access;
-        this.service = service;this.hocKy=hocKy;
-        this.http = new HocBongHttp(json);
-        this.dauVaoDotXet=dauVaoDotXet;this.phamVi=phamVi;
-        this.foundation=foundation;this.nhom=nhom;
+    public DotXetController(AuthAccess auth,HocBongAccess access,HocKyService hocKy,org.springframework.beans.factory.ObjectProvider<DotXetNhomHttp> nhom) {
+        this.auth=auth;this.access=access;this.hocKy=hocKy;this.nhom=nhom;
     }
 
     @GetMapping("/toi/nhom-chuc-nang")
@@ -116,21 +99,12 @@ public class DotXetController {
         if(handler==null)return access.execute(HocBongHttp.caller(request,auth),true,actor->{throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");});
         return handler;
     }
-    private DotXetFoundationHttp foundation(HttpServletRequest request){
-        var handler=foundation==null?null:foundation.getIfAvailable();
-        if(handler==null)return access.execute(HocBongHttp.caller(request,auth),true,actor->{throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");});
-        return handler;
-    }
-
     @GetMapping(ROUNDS+"/{idDotXet}/pham-vi")
     public ResponseEntity<?> phamVi(@PathVariable("idDotXet") String id,HttpServletRequest request){if(DotXetNhomHttp.duocYeuCau(request))return nhom(request).scope(id,request);return retired(request,pbl6.ctsv.hocbong.access.QuyenHocBong.READ);}
 
     @GetMapping("/kkht/lenh-tao-dot/{requestId}")
-    public ResponseEntity<DotXetDtos.CreationLookup> creationLookup(@PathVariable("requestId") String key,HttpServletRequest request) {
-        var result=access.execute(HocBongHttp.caller(request,auth),pbl6.ctsv.hocbong.access.QuyenHocBong.READ,actor->{
-            HocBongHttp.getQuery(request);return service.lookup(DauVaoDotXetValidator.lookupId(key),actor);
-        });
-        return response(HttpStatus.OK).body(result);
+    public ResponseEntity<?> creationLookup(@PathVariable("requestId") String key,HttpServletRequest request) {
+        return nhom(request).lookup(key,request);
     }
 
     private static ResponseEntity.BodyBuilder response(HttpStatus status) {

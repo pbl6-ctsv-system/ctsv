@@ -19,7 +19,7 @@ import pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter;
 
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
-@Import(DotXetFoundationConfiguration.class)
+@Import(pbl6.ctsv.hocbong.kkht.hocky.config.HocKyHeThongConfiguration.class)
 public class DotXetNhomConfiguration {
     @Bean public PhamViNhomService phamViNhomService(NhomCtdtService source,HocKyHeThongService hocKy,
             KetQuaXetHoanTatAccess completed,ObjectMapper json,PhamViRepository repo){return new PhamViNhomService(source,hocKy,completed,json,repo);}

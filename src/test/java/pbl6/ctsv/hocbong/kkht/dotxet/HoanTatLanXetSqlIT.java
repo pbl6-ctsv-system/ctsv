@@ -17,7 +17,7 @@ import static org.mockito.Mockito.*;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class HoanTatLanXetSqlIT {
  final LanXetSqlIT base=new LanXetSqlIT();HoanTatLanXetService full;LanXetService service;ThucThiLanXet worker;KetQuaRepository results;
- ChuanBiDotXetSqlIT db(){return base.db();}
+ HocBongSqlFixture db(){return base.db();}
  @BeforeAll void setup()throws Exception{base.setup();results=new KetQuaRepository(db().em,db().jdbc);full=publisher(base.fund.wiring.getBean(NhatKyHocBongWriter.class));service=base.service(List.of(full),base.fund.wiring.getBean(NhatKyHocBongWriter.class));worker=worker(List.of(full));}
  HoanTatLanXetService publisher(NhatKyHocBongWriter audit){return publisher(audit,db().authz);}
  HoanTatLanXetService publisher(NhatKyHocBongWriter audit,FoundationAuthzPort port){return new HoanTatLanXetService(db().context.getBean(PlatformTransactionManager.class),base.repo,results,db().context.getBean(DotXetRepository.class),base.fund.hsi.groups.writer,db().context.getBean(QuyTacApDungAccess.class),base.fund.service,base.auth,db().identities,port,base.fund.wiring.getBean(HocVuHocBongTheoKySource.class),db().json,audit);}

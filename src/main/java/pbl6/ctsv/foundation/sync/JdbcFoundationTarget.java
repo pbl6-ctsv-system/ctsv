@@ -31,6 +31,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String DEFAULT_CT26_MAPPING_VERSION = "ct26-0.1.0";
+    private static final String PROGRAMS_MAPPING_VERSION = "ct26-programs-national-major-1";
     private static final String TUITION_MAPPING_VERSION = "hocphi-4cot-1";
     private static final Set<String> RESOLVED_TEXT_REFS = Set.of("semester_code", "student_record_code");
 
@@ -489,7 +490,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
     }
 
     private static String defaultMappingVersion(String resource) {
-        return "tuition-payments".equals(resource) ? TUITION_MAPPING_VERSION : DEFAULT_CT26_MAPPING_VERSION;
+        return "tuition-payments".equals(resource) ? TUITION_MAPPING_VERSION : "programs".equals(resource) ? PROGRAMS_MAPPING_VERSION : DEFAULT_CT26_MAPPING_VERSION;
     }
 
     private static void validateSpecIdentifiers(FoundationResourceCatalog.Resource spec) {

@@ -32,7 +32,7 @@ public final class DuLieuTheoKyService {
         var rule=policy.chup(Long.parseLong(r.ruleVersionId()));var data=source.doc(semester,List.copyOf(selected.keySet()));
         if(data==null||data.hocKyId()!=semester||!revision(data.phienDuLieu()))throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
         var seen=new HashSet<Long>();
-        // Hierarchy was checked through internal-major catalogue above, not the optional direct CTDT national FK.
+        // Configured-group catalogue above checks the direct national-major path and membership.
         for(var programme:data.chuongTrinh())if(!seen.add(programme.id())||!selected.containsKey(programme.id()))throw changed();
         if(!seen.equals(selected.keySet()))throw changed();
         var checked=new DuLieuTheoKyValidator().kiemTra(data,r.applyGraduationEligibility(),rule.dieuKien().contains("COURSE_FINAL_GRADE_MIN"),r.programTypeFilter());

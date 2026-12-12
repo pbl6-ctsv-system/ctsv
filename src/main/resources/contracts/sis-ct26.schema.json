@@ -712,7 +712,6 @@
         "source_id",
         "code",
         "name",
-        "internal_major_source_id",
         "national_major_source_id",
         "education_level",
         "credits",
@@ -757,7 +756,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "deprecated": true
         },
         "national_major_source_id": {
           "anyOf": [
@@ -7842,7 +7842,6 @@
       "required": [
         "code",
         "name",
-        "internal_major_source_id",
         "national_major_source_id",
         "education_level",
         "credits",
@@ -7884,7 +7883,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "deprecated": true
         },
         "national_major_source_id": {
           "anyOf": [

@@ -14,13 +14,11 @@ import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
 import pbl6.ctsv.foundation.sync.JdbcFoundationSyncReadPort;
 import pbl6.ctsv.foundation.sync.SyncOrchestratorProperties;
 import pbl6.ctsv.foundation.sync.SyncReadinessInspector;
-import pbl6.ctsv.foundation.api.ScholarshipCombinationSource;
 import pbl6.ctsv.foundation.api.StaffReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.foundation.repository.FoundationRepository;
 import pbl6.ctsv.foundation.repository.JdbcStaffReferenceRepository;
 import pbl6.ctsv.foundation.repository.JdbcStudentReferenceRepository;
-import pbl6.ctsv.foundation.repository.ScholarshipCombinationRepository;
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 @EnableConfigurationProperties(SyncOrchestratorProperties.class)
@@ -33,9 +31,6 @@ class FoundationConfiguration {
  }
 
  @Bean pbl6.ctsv.foundation.api.NhomCtdtDanhMucSource nhomCtdtDanhMucSource(JdbcTemplate jdbc,ObjectMapper json){return new pbl6.ctsv.foundation.repository.NhomCtdtDanhMucRepository(jdbc,json);}
- @Bean pbl6.ctsv.foundation.api.NhomHocBongSource nhomHocBongSource(JdbcTemplate jdbc,FoundationRepository repository,ObjectMapper json) {
-  return new pbl6.ctsv.foundation.repository.NhomHocBongRepository(jdbc,repository,json);
- }
  @Bean pbl6.ctsv.foundation.api.PaidTuitionSource paidTuitionSource(JdbcTemplate jdbc) {
   return new pbl6.ctsv.foundation.repository.PaidTuitionReadRepository(jdbc);
  }
@@ -49,9 +44,6 @@ class FoundationConfiguration {
  }
  @Bean pbl6.ctsv.foundation.api.HocVuHocBongTheoKySource hocVuHocBongTheoKySource(JdbcTemplate jdbc,ObjectMapper json) {
   return new pbl6.ctsv.foundation.repository.HocVuHocBongTheoKyRepository(jdbc,json);
- }
- @Bean ScholarshipCombinationSource scholarshipCombinationSource(EntityManager em,JdbcTemplate jdbc) {
-  return new ScholarshipCombinationRepository(em,jdbc);
  }
  @Bean StudentReferenceSource studentReferenceSource(JdbcTemplate jdbc) {
   return new JdbcStudentReferenceRepository(jdbc);

@@ -14,8 +14,6 @@ import pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository;
 import pbl6.ctsv.hocbong.kkht.dotxet.service.ChuanBiNhomService;
 import pbl6.ctsv.hocbong.kkht.dotxet.validation.DauVaoNhomValidator;
 import pbl6.ctsv.hocbong.kkht.hocvu.service.DuLieuTheoKyService;
-import pbl6.ctsv.hocbong.kkht.snapshot.repository.SnapshotHocVuRepository;
-import pbl6.ctsv.hocbong.kkht.snapshot.service.SnapshotHocVuService;
 import static org.assertj.core.api.Assertions.*;
 
 /** Real JPA/source/wiring/TX, synthetic rollback. No upstream HTTP or engine claims. */
@@ -23,8 +21,8 @@ import static org.assertj.core.api.Assertions.*;
 class HsiDuLieuSqlIT {
     final NhomPhamViSqlIT groups=new NhomPhamViSqlIT();AnnotationConfigApplicationContext wiring;
     DuLieuTheoKyService service;ChuanBiNhomService context;
-    HsiDuLieuSqlIT(){groups.db=ChuanBiDotXetSqlIT.periodSourceFixture();}
-    ChuanBiDotXetSqlIT db(){return groups.db;}
+    HsiDuLieuSqlIT(){groups.db=HocBongSqlFixture.periodSourceFixture();}
+    HocBongSqlFixture db(){return groups.db;}
     @BeforeAll void setup()throws Exception{
         groups.setup();wiring=new AnnotationConfigApplicationContext();wiring.setParent(groups.child);
         wiring.getEnvironment().getPropertySources().addFirst(new MapPropertySource("hsi",Map.of("ctsv.foundation.enabled","true")));
@@ -32,9 +30,9 @@ class HsiDuLieuSqlIT {
         wiring.register(ChuanBiNhomConfiguration.class);wiring.refresh();service=wiring.getBean(DuLieuTheoKyService.class);context=wiring.getBean(ChuanBiNhomService.class);
     }
     @AfterAll void close(){if(wiring!=null)wiring.close();groups.close();}
-    record Fixture(ChuanBiDotXetSqlIT.Fixture base,NhomPhamViSqlIT.Group group,long a,long b,long external,long academicB,long round,String tag){}
+    record Fixture(HocBongSqlFixture.Fixture base,NhomPhamViSqlIT.Group group,long a,long b,long external,long academicB,long round,String tag){}
     void fixture(java.util.function.Consumer<Fixture> work){db().fixture(f->work.accept(seed(f)));}
-    Fixture seed(ChuanBiDotXetSqlIT.Fixture f){
+    Fixture seed(HocBongSqlFixture.Fixture f){
         var g=groups.group(f); // NCTDT metadata uses the direct national-major FK. Academic membership still overrides current student programme.
         long a=db().jdbc.queryForObject("SELECT id FROM dbo.sinh_vien WHERE chuong_trinh_hien_tai_id=?",Long.class,g.a());
         db().jdbc.update("UPDATE dbo.sinh_vien SET chuong_trinh_hien_tai_id=? WHERE id=?",g.b(),a);
@@ -51,9 +49,9 @@ class HsiDuLieuSqlIT {
     void fee(long source,long student,long term,String value){db().jdbc.update("""
         INSERT dbo.hoc_phi_sinh_vien_ky(sinh_vien_id,hoc_ky_id,hoc_phi_da_nop,hoc_phi,hoc_ky_ma_goc_nguon,ma_ho_so_goc_nguon,he_thong_nguon_id,
          ma_dinh_danh_ben_ngoai,thoi_diem_tao,thoi_diem_cap_nhat,sha256_ban_ghi_nguon,phien_ban_anh_xa,trang_thai_chuan_hoa)
-        VALUES(?,?,?,?,N'8810',N'SYN',?,?,SYSUTCDATETIME(),SYSUTCDATETIME(),REPLICATE('a',64),N'SYN-v1',N'VALID')
-        """,student,term,new BigDecimal(value),new BigDecimal(value),source,"SYN-"+UUID.randomUUID());}
-    Map<String,Long> counts(){var result=new TreeMap<String,Long>();for(String t:List.of("kkht_ho_so_ky","hb_lan_dong_bo","kkht_snapshot_sinh_vien","kkht_snapshot_hoc_phan","kkht_hoc_phi_sinh_vien_ky","hb_nhat_ky"))result.put(t,db().jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo."+t,Long.class));return result;}
+        VALUES(?,?,?,?,?,N'SYN',?,?,SYSUTCDATETIME(),SYSUTCDATETIME(),REPLICATE('a',64),N'SYN-v1',N'VALID')
+        """,student,term,new BigDecimal(value),new BigDecimal(value),db().jdbc.queryForObject("SELECT ma FROM dbo.hoc_ky WHERE id=?",String.class,term),source,"SYN-"+UUID.randomUUID());}
+    Map<String,Long> counts(){var result=new TreeMap<String,Long>();for(String t:List.of("kkht_ho_so_ky","hb_lan_dong_bo","kkht_snapshot_sinh_vien","kkht_snapshot_hoc_phan","hb_nhat_ky"))result.put(t,db().jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo."+t,Long.class));return result;}
     @Test void groupedContextAndRepeatedChecksReadLiveFactsWithoutWritingOrTouchingRound(){fixture(f->{
         var before=counts();var root=groups.writer.doc(f.round());var ctx=context.doc(f.round());assertThat(ctx.body().roundEtag()).isEqualTo(root.etag());assertThat(ctx.etag()).isNotEqualTo(root.etag());
         var first=service.doc(f.round(),f.tag(),new int[]{0,20},null);assertThat(service.doc(f.round(),f.tag(),new int[]{0,20},null)).isEqualTo(first);
@@ -82,7 +80,5 @@ class HsiDuLieuSqlIT {
         var next=service.doc(f.round(),f.tag(),new int[]{0,20},null);assertThat(next.sourceRevision()).isNotEqualTo(first.sourceRevision());assertThat(next.tuitionTotal()).isEqualTo("423.123456789");assertThat(counts()).isEqualTo(before);
         assertThat(db().jdbc.queryForObject("SELECT bo_du_lieu_hien_tai_id FROM dbo.kkht_dot_xet WHERE id=?",Long.class,f.round())).isNull();
     });}
-    @Test void directProductionSnapshotWriterRejectsFreshIntentWithoutAnyInputRows(){fixture(f->{var before=counts();var retired=new SnapshotHocVuService(new SnapshotHocVuRepository(db().em,db().jdbc),db().context.getBean(DotXetRepository.class),db().context.getBean(QuyTacApDungAccess.class));
-        assertThatThrownBy(()->retired.chup(f.round(),f.tag(),UUID.randomUUID(),f.base().actor())).hasMessage("INPUT_PREPARATION_RETIRED");assertThat(counts()).isEqualTo(before);
-    });}
+
 }

@@ -49,9 +49,9 @@ public final class PhamViNhomService {
   if(ids.size()>PhamViValidator.LIMIT)throw HocBongFailure.invalid("scope");return new DaChon(revision,groups);
  }
  public long luu(long round,int revision,DaChon selected,HocBongAccess.Actor actor,OffsetDateTime now){
-  var header=new PhienPhamViDotXet();header.setFormatVersion((byte)5);header.setDotXetId(round);header.setRevision(revision);header.setMode("groups");header.setCatalogRevision(selected.revision());header.setMembershipRevision(fingerprint(selected.groups()));header.setCreatedBy(actor.userId());header.setCreatedAt(now);repo.persist(header);
+  var header=new PhienPhamViDotXet();header.setDotXetId(round);header.setRevision(revision);header.setMode("groups");header.setCatalogRevision(selected.revision());header.setMembershipRevision(fingerprint(selected.groups()));header.setCreatedBy(actor.userId());header.setCreatedAt(now);repo.persist(header);
   for(var g:selected.groups()){
-   var row=new NhomPhamVi();row.setFormatVersion((byte)5);row.setPhamViId(header.getId());row.setGroupId(Long.valueOf(g.groupId()));row.setGroupName(g.groupName());row.setMembershipRevision(g.membershipRevision());
+   var row=new NhomPhamVi();row.setPhamViId(header.getId());row.setGroupId(Long.valueOf(g.groupId()));row.setGroupName(g.groupName());row.setMembershipRevision(g.membershipRevision());
    row.setCohortId(Long.valueOf(g.cohortId()));row.setCohortCode(g.cohortCode());row.setNationalMajorId(Long.valueOf(g.nationalMajorId()));row.setFacultyId(Long.valueOf(g.facultyId()));row.setFacultyCode(g.facultyCode());row.setFacultyName(g.facultyName());row.setNationalMajorCode(g.nationalMajorCode());row.setNationalMajorName(g.nationalMajorName());row.setAdmissionYear(g.admissionYear());
    try{row.setProgrammesJson(json.writeValueAsString(g.programmes()));}catch(java.io.IOException e){throw new IllegalStateException(e);}repo.persist(row);
   }return header.getId();

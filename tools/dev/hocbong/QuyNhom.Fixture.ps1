@@ -1,6 +1,8 @@
 #requires -Version 7.0
 [CmdletBinding()]param([switch]$Apply)
 # Opening balance is source data supplied outside the specialist workflow. Only this owned SYN group is seeded.
+# NCTDT07_RETIRED_TOOL: no config, source query, seed or write is allowed on the retired contract.
+throw 'NCTDT07_RETIRED_TOOL: Use tools/dev/hocbong/NhomCtdt.Fixture.ps1 and NhomCtdt.Smoke.ps1 for configured groups. This historical fixture is not compatible with V93.'
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $taskRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))

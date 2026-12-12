@@ -60,13 +60,13 @@ class JpaSyncCompatibilityIT {
     @Test void foreignKeyMappingAndFailedPagePreserveCheckpoint() throws Exception {
         long source=source();var epoch=UUID.randomUUID();var parent=data("national-majors").put("code","JPA-QG-"+source);
         apply(store(),source,"national-majors",page(epoch,null,20,item(92001,parent,null)));
-        var child=data("internal-majors").put("code","JPA-TQ-"+source).put("national_major_source_id","92001");
-        apply(store(),source,"internal-majors",page(epoch,null,20,item(92002,child,null)));
-        long parentId=local("nganh_quoc_gia",source,92001),childId=local("nganh_noi_bo",source,92002);
-        new TransactionTemplate(tx).executeWithoutResult(s->assertThat(em.find(NganhNoiBo.class,childId).getNganhQuocGia().getId()).isEqualTo(parentId));
+        var child=data("programs").put("code","JPA-CTDT-"+source).put("national_major_source_id","92001");
+        apply(store(),source,"programs",page(epoch,null,20,item(92002,child,null)));
+        long parentId=local("nganh_quoc_gia",source,92001),childId=local("chuong_trinh_dao_tao",source,92002);
+        new TransactionTemplate(tx).executeWithoutResult(s->assertThat(em.find(ChuongTrinhDaoTao.class,childId).getNganhQuocGia().getId()).isEqualTo(parentId));
         var bad=child.deepCopy().put("national_major_source_id","92999");
-        assertThatThrownBy(()->apply(store(),source,"internal-majors",page(epoch,20L,21,item(92003,child.deepCopy().put("code","GOOD-FIRST-"+source),21L),item(92004,bad,21L)))).hasMessageContaining("FK_MAPPING_REQUIRED");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nganh_noi_bo WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai IN('92003','92004')",Integer.class,source)).isZero();
-        try(var lease=store().acquire(source,"internal-majors")){assertThat(store().checkpoint(lease).version()).isEqualTo(20);}
+        assertThatThrownBy(()->apply(store(),source,"programs",page(epoch,20L,21,item(92003,child.deepCopy().put("code","GOOD-FIRST-"+source),21L),item(92004,bad,21L)))).hasMessageContaining("FK_MAPPING_REQUIRED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.chuong_trinh_dao_tao WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai IN('92003','92004')",Integer.class,source)).isZero();
+        try(var lease=store().acquire(source,"programs")){assertThat(store().checkpoint(lease).version()).isEqualTo(20);}
     }
 }

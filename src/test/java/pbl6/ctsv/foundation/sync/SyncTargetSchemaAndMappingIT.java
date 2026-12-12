@@ -175,6 +175,7 @@ class SyncTargetSchemaAndMappingIT {
         // Verify ALL 25 synced target tables share identical ma_dinh_danh_ben_ngoai + dang_hien_dien_nguon NOT NULL.
         List<String> all25Tables = new ArrayList<>();
         all25Tables.add("don_vi");
+        all25Tables.add("nganh_noi_bo"); // Historical V84 schema retains this table; target V93 retires it.
         FoundationResourceCatalog.all().forEach(r -> all25Tables.add(r.target()));
         assertThat(all25Tables).hasSize(25);
         for (String table : all25Tables) {
@@ -222,16 +223,10 @@ class SyncTargetSchemaAndMappingIT {
                 upsertItem(2101L, null, emptyData("cohorts").put("code", "K22-" + tag)));
         applyFull(store, sourceId, "national-majors", epoch, 10L,
                 upsertItem(2201L, null, emptyData("national-majors").put("code", "7480201-" + tag).put("name", "CNTT")));
-        applyFull(store, sourceId, "internal-majors", epoch, 10L,
-                upsertItem(2301L, null, emptyData("internal-majors")
-                        .put("code", "102-" + tag)
-                        .put("name", "CNTT NB")
-                        .put("national_major_source_id", "2201")));
         applyFull(store, sourceId, "programs", epoch, 10L,
                 upsertItem(2401L, null, emptyData("programs")
                         .put("code", "CT-CNTT-" + tag)
                         .put("name", "CT CNTT")
-                        .put("internal_major_source_id", "2301")
                         .put("national_major_source_id", "2201")
                         .put("start_plan_source_id", "2001")));
         applyFull(store, sourceId, "classes", epoch, 10L,
@@ -715,7 +710,7 @@ class SyncTargetSchemaAndMappingIT {
             DataSource ds, long unitId, long staffId, long advisorId) throws Exception {
         var factoryBean = new LocalContainerEntityManagerFactoryBean();
         factoryBean.setDataSource(ds);
-        factoryBean.setPackagesToScan("pbl6.ctsv");
+        factoryBean.setPackagesToScan("pbl6.ctsv.foundation"); // Historical V84 Entity scope; latest schema validation is separate.
         factoryBean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factoryBean.setJpaPropertyMap(Map.of(
                 "hibernate.hbm2ddl.auto", "validate",

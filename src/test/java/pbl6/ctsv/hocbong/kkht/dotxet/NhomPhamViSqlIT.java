@@ -23,18 +23,18 @@ import static org.mockito.Mockito.*;
 /** NCTDT replaces V67 inferred-group/legacy-format cases. Real SQL/JPA/wiring; fixtures rollback. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class NhomPhamViSqlIT {
- ChuanBiDotXetSqlIT db=new ChuanBiDotXetSqlIT();AnnotationConfigApplicationContext child;
- DotXetNhomService writer;PhamViNhomService scope;DotXetFoundationService canonical;NhomCtdtService configured;
+ HocBongSqlFixture db=new HocBongSqlFixture();AnnotationConfigApplicationContext child;
+ DotXetNhomService writer;PhamViNhomService scope;NhomCtdtService configured;
  @BeforeAll void setup()throws Exception{
   db.setup();child=new AnnotationConfigApplicationContext();child.setParent(db.context);
   child.getEnvironment().getPropertySources().addFirst(new MapPropertySource("groups",Map.of("ctsv.foundation.enabled","true")));
   child.registerBean(NhomCtdtDanhMucSource.class,()->new NhomCtdtDanhMucRepository(db.jdbc,db.json));
   child.registerBean(AuthAccess.class,()->mock(AuthAccess.class));child.register(NhomCtdtConfiguration.class,DotXetNhomConfiguration.class);child.refresh();
-  writer=child.getBean(DotXetNhomService.class);scope=child.getBean(PhamViNhomService.class);canonical=child.getBean(DotXetFoundationService.class);configured=child.getBean(NhomCtdtService.class);
+  writer=child.getBean(DotXetNhomService.class);scope=child.getBean(PhamViNhomService.class);configured=child.getBean(NhomCtdtService.class);
  }
  @AfterAll void close(){if(child!=null)child.close();db.close();}
  record Group(long cohort,long groupId,long national,long faculty,long a,long b){}
- Group group(ChuanBiDotXetSqlIT.Fixture f){
+ Group group(HocBongSqlFixture.Fixture f){
   String m="SYN-NCTDT-SCOPE-"+UUID.randomUUID();long a=db.jdbc.queryForObject("SELECT id FROM dbo.chuong_trinh_dao_tao WHERE hoc_ky_bat_dau_id=?",Long.class,f.source());
   long national=db.jdbc.queryForObject("SELECT nganh_quoc_gia_id FROM dbo.chuong_trinh_dao_tao WHERE id=?",Long.class,a);
   long faculty=db.insert("INSERT dbo.don_vi(ma,ten,loai_don_vi) OUTPUT INSERTED.id VALUES(?,N'SYN Khoa','KHOA')",m);
@@ -45,13 +45,13 @@ class NhomPhamViSqlIT {
   var made=configured.tao(new NhomCtdtValidator.Tao("SYN Nhom",cohort,faculty,national,List.of(a,b),f.source(),new BigDecimal("-100.000000000001"),configured.nguon(cohort,faculty,national,null).catalogRevision()),UUID.randomUUID(),f.actor());
   return new Group(cohort,Long.parseLong(made.view().body().id()),national,faculty,a,b);
  }
- Tao command(ChuanBiDotXetSqlIT.Fixture f,Group g){return new Tao(f.source(),scope.khaDung(f.source(),null).revision(),new Selection(List.of(new Key(g.groupId(),1))),f.rule(),false,"KHONG_LOC");}
+ Tao command(HocBongSqlFixture.Fixture f,Group g){return new Tao(f.source(),scope.khaDung(f.source(),null).revision(),new Selection(List.of(new Key(g.groupId(),1))),f.rule(),false,"KHONG_LOC");}
  Sua update(Tao c){return new Sua(c.catalogRevision(),c.scope(),c.ruleVersionId(),c.applyGraduationEligibility(),c.programTypeFilter());}
  DotXetNhomDtos.DotXet body(DotXetNhomDtos.View v){return (DotXetNhomDtos.DotXet)v.body();}
  long count(String table){return db.jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo."+table,Long.class);}
  @Test void explicitConfiguredGroupUsesNationalMajorWithoutInternalMajor(){db.fixture(f->{var g=group(f);var c=scope.catalog(f.source(),g.cohort(),g.faculty(),g.national(),null,new int[]{0,20},null);
   assertThat(c.items()).singleElement().satisfies(i->{assertThat(i.selectable()).isTrue();assertThat(i.group().groupId()).isEqualTo(""+g.groupId());assertThat(i.group().nationalMajorId()).isEqualTo(""+g.national());assertThat(i.group().programmes()).extracting(p->p.id()).containsExactly(""+g.a(),""+g.b());});
-  assertThat(db.jdbc.queryForObject("SELECT COUNT(*) FROM dbo.chuong_trinh_dao_tao WHERE id IN(?,?) AND nganh_noi_bo_id IS NULL",Integer.class,g.a(),g.b())).isEqualTo(2);
+  assertThat(db.jdbc.queryForObject("SELECT COL_LENGTH(N'dbo.chuong_trinh_dao_tao',N'nganh_noi_bo_id')",Integer.class)).isNull();
  });}
  @Test void createStoresExactSnapshotAndNoStudentCopyThenNoopKeepsInputRevision(){db.fixture(f->{var g=group(f);long students=count("sinh_vien"),facts=count("du_lieu_hoc_vu_dong_bo");var c=command(f,g);var made=writer.tao(c,f.key(),f.actor()).view();var b=body(made);
   assertThat(b.inputRevision()).isEqualTo(1);assertThat(b.scope().membershipRevision()).hasSize(43);assertThat(b.scope().groups().getFirst().membershipChanged()).isFalse();assertThat(count("sinh_vien")).isEqualTo(students);assertThat(count("du_lieu_hoc_vu_dong_bo")).isEqualTo(facts);

@@ -43,9 +43,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class SyncConcurrencyProtocolIT {
 
     private static final String INSTANCE = "DEV2022";
-    private static final Set<String> DRL_16_RESOURCES = Set.of(
+    private static final Set<String> CANONICAL_15_RESOURCES = Set.of(
             "units", "ethnicities", "nationalities", "localities", "plans", "cohorts",
-            "national-majors", "internal-majors", "staff", "programs", "classes",
+            "national-majors", "staff", "programs", "classes",
             "students", "class-advisors", "class-officers", "academic-results", "conduct-class-assignments");
 
     @Test
@@ -336,16 +336,16 @@ class SyncConcurrencyProtocolIT {
             assertRejected(jdbc, sourceId, "national-majors", "SYNC_DATA_INCONSISTENT");
             // Real child FK check on SQL Server must also reject dirty parent!
             var storeForFk = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
-            try (var childLease = storeForFk.acquire(sourceId, "internal-majors")) {
+            try (var childLease = storeForFk.acquire(sourceId, "programs")) {
                 UUID childRun = UUID.randomUUID();
                 jdbc.update(
                         "INSERT dbo.dong_bo_luot(id, he_thong_nguon_id, tai_nguyen, the_he, chu_so_huu, export_id,"
                                 + " source_epoch, che_do, tu_version, den_version, as_of, trang_thai)"
-                                + " VALUES (?, ?, N'internal-majors', ?, ?, ?, ?, 'full', NULL, 15, SYSUTCDATETIME(), 'RUNNING')",
+                                + " VALUES (?, ?, N'programs', ?, ?, ?, ?, 'full', NULL, 15, SYSUTCDATETIME(), 'RUNNING')",
                         childRun, sourceId, childLease.generation, childLease.owner, UUID.randomUUID(), epoch);
                 var childItem = SyncOrchestrationSchemaAndLifecycleIT.ctItem(
-                        "8101", SyncOrchestrationSchemaAndLifecycleIT.internalMajorData("NNB-" + tag, "CNTT NB", "8001"));
-                assertThatThrownBy(() -> new JdbcFoundationTarget("internal-majors")
+                        "8101", SyncOrchestrationSchemaAndLifecycleIT.programData("CTDT-" + tag, null, "8001", null));
+                assertThatThrownBy(() -> new JdbcFoundationTarget("programs")
                         .apply(childLease.connection, sourceId, childItem))
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContaining("FK_MAPPING_REQUIRED");
@@ -386,7 +386,7 @@ class SyncConcurrencyProtocolIT {
                 "INSERT dbo.dot_dong_bo(he_thong_nguon_id, loai_doi_tuong, che_do_dong_bo, con_tro_sau, trang_thai, thoi_diem_ket_thuc)"
                         + " VALUES (?, N'units', N'full', ?, N'success', SYSUTCDATETIME())",
                 sourceId, epoch + ":50");
-        for (String res : DRL_16_RESOURCES) {
+        for (String res : CANONICAL_15_RESOURCES) {
             if ("units".equals(res)) {
                 continue;
             }
@@ -460,12 +460,12 @@ class SyncConcurrencyProtocolIT {
             assertThat(xLocksHeld.await(10, TimeUnit.SECONDS)).isTrue();
 
             // Under RCSI=0, while worker holds live X-locks on dong_bo_goi_muc, dong_bo_luot, dong_bo_trang_thai('course-results'),
-            // Conn 2 MUST pass read-gate Shared + evaluateSnapshotGate(DRL_16_RESOURCES) instantaneously!
+            // Conn 2 MUST pass read-gate Shared + evaluateSnapshotGate(CANONICAL_15_RESOURCES) instantaneously!
             long startMs = System.currentTimeMillis();
             try (Connection c2 = ds.getConnection()) {
                 c2.setAutoCommit(false);
                 assertThat(SyncLockProtocol.tryAcquireReadGateShared(c2, sourceId)).isTrue();
-                var gate = inspector.evaluateSnapshotGate(c2, sourceId, DRL_16_RESOURCES);
+                var gate = inspector.evaluateSnapshotGate(c2, sourceId, CANONICAL_15_RESOURCES);
                 long elapsedMs = System.currentTimeMillis() - startMs;
                 assertThat(gate.eligible()).isTrue();
                 assertThat(gate.sourceEpoch()).isEqualTo(epoch);
@@ -473,7 +473,7 @@ class SyncConcurrencyProtocolIT {
                 c2.commit();
             }
 
-            assertThat(read(jdbc, sourceId, DRL_16_RESOURCES).sourceEpoch()).isEqualTo(epoch);
+            assertThat(read(jdbc, sourceId, CANONICAL_15_RESOURCES).sourceEpoch()).isEqualTo(epoch);
             assertThat(System.currentTimeMillis() - startMs).isLessThan(3000L);
             releaseXLocks.countDown();
             var done = SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup(

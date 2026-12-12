@@ -45,14 +45,14 @@ class FoundationTargetIT {
     @Test void parentIsResolvedBySourceMappingAndMissingOrAbsentParentRollsBackPage()throws Exception{
         long source=DurableStoreIT.source();var parent=data("national-majors").put("code","NQG").put("name","Giả lập");
         apply(source,"national-majors",1,change(80001,parent));long parentId=local(source,"nganh_quoc_gia",80001);
-        var good=data("internal-majors").put("code","NTQ").put("national_major_source_id","80001");
-        apply(source,"internal-majors",2,change(80002,good));
-        assertThat(value("SELECT nganh_quoc_gia_id FROM dbo.nganh_noi_bo WHERE id="+local(source,"nganh_noi_bo",80002))).isEqualTo(Long.toString(parentId));
+        var good=data("programs").put("code","NTQ").put("national_major_source_id","80001");
+        apply(source,"programs",2,change(80002,good));
+        assertThat(value("SELECT nganh_quoc_gia_id FROM dbo.chuong_trinh_dao_tao WHERE id="+local(source,"chuong_trinh_dao_tao",80002))).isEqualTo(Long.toString(parentId));
         var bad=good.deepCopy().put("code","MISSING").put("national_major_source_id","89999");
-        assertThatThrownBy(()->apply(source,"internal-majors",3,change(80003,good.deepCopy().put("code","FIRST")),change(80004,bad))).hasMessageContaining("FK_MAPPING_REQUIRED");
-        assertThat(value("SELECT COUNT(*) FROM dbo.nganh_noi_bo WHERE he_thong_nguon_id="+source+" AND ma_dinh_danh_ben_ngoai IN(N'80003',N'80004')")).isEqualTo("0");
+        assertThatThrownBy(()->apply(source,"programs",3,change(80003,good.deepCopy().put("code","FIRST")),change(80004,bad))).hasMessageContaining("FK_MAPPING_REQUIRED");
+        assertThat(value("SELECT COUNT(*) FROM dbo.chuong_trinh_dao_tao WHERE he_thong_nguon_id="+source+" AND ma_dinh_danh_ben_ngoai IN(N'80003',N'80004')")).isEqualTo("0");
         try(var c=P02Database.open()){target("national-majors").markAbsent(c,source,80001);}
-        assertThatThrownBy(()->apply(source,"internal-majors",4,change(80005,good.deepCopy().put("code","ABSENT")))).hasMessageContaining("FK_MAPPING_REQUIRED");
+        assertThatThrownBy(()->apply(source,"programs",4,change(80005,good.deepCopy().put("code","ABSENT")))).hasMessageContaining("FK_MAPPING_REQUIRED");
     }
 
     @Test void studentSyncNeverRewritesVerifiedProcessOrLocalContactFields()throws Exception{

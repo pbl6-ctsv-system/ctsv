@@ -1,10 +1,7 @@
 package pbl6.ctsv.hocbong.kkht.dotxet;
 import pbl6.ctsv.hocbong.access.HocBongAccess;
 import pbl6.ctsv.hocbong.kkht.dotxet.controller.DotXetController;
-import pbl6.ctsv.hocbong.kkht.dotxet.service.DauVaoDotXetService;
-import pbl6.ctsv.hocbong.kkht.dotxet.service.TruyVanDotXetService;
 import pbl6.ctsv.hocbong.kkht.hocky.service.HocKyService;
-import pbl6.ctsv.hocbong.kkht.phamvi.service.PhamViService;
 import pbl6.ctsv.hocbong.web.HocBongErrors;
 import pbl6.ctsv.hocbong.web.HocBongWebConfiguration;
 
@@ -79,10 +76,7 @@ class DotXetMultipartHttpTest extends DotXetMultipartCases {
         @Bean FoundationAccess identities() { return mock(FoundationAccess.class); }
         @Bean FoundationRoleAccess roles() { return mock(FoundationRoleAccess.class); }
         @Bean PlatformTransactionManager manager() { return mock(PlatformTransactionManager.class); }
-        @Bean TruyVanDotXetService roundService() { return mock(TruyVanDotXetService.class); }
         @Bean HocKyService hocKyService(){return mock(HocKyService.class);}
-        @Bean PhamViService phamViService(){return mock(PhamViService.class);}
-        @Bean DauVaoDotXetService scopeService() { return mock(DauVaoDotXetService.class); }
         @Bean JdbcTemplate jdbc() { return mock(JdbcTemplate.class); }
         @Bean pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService configuredWriter(){return mock(pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService.class);}
         @Bean pbl6.ctsv.hocbong.kkht.phamvi.service.PhamViNhomService configuredScope(){return mock(pbl6.ctsv.hocbong.kkht.phamvi.service.PhamViNhomService.class);}
@@ -155,7 +149,7 @@ abstract class DotXetMultipartCases {
     @Autowired FoundationAccess identities;
     @Autowired FoundationRoleAccess roles;
     @Autowired PlatformTransactionManager manager;
-    @Autowired TruyVanDotXetService service;
+    @Autowired pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService service;
     @Autowired ObjectMapper json;
     @Autowired AtomicInteger multipartParsingAttempts;
     @Autowired @Qualifier(DispatcherServlet.MULTIPART_RESOLVER_BEAN_NAME)

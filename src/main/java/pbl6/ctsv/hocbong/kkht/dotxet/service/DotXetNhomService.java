@@ -36,6 +36,10 @@ public final class DotXetNhomService {
         this.repo=repo;this.scopes=scopes;this.completed=completed;this.hocKy=hocKy;this.scope=scope;this.policy=policy;
         this.guards=List.copyOf(guards);this.audit=audit;this.json=json;this.clock=clock;
     }
+    public pbl6.ctsv.hocbong.kkht.dotxet.dto.DotXetDtos.CreationLookup lookup(UUID key,HocBongAccess.Actor actor) {
+        var row=repo.timLenhTao(actor.userId(),key).orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));
+        return new pbl6.ctsv.hocbong.kkht.dotxet.dto.DotXetDtos.CreationLookup(key.toString(),row.getId().toString());
+    }
     public View doc(long id) {
         byte[] version=repo.khoaDotXet(id);var row=repo.dotXet(id);NoiDung body;
         if(row.getHocKyFoundationId()==null||row.getPhamViHienTaiId()==null||row.getInputRevision()<1)throw new HocBongFailure(409,"LEGACY_ROUND_RECONCILIATION_REQUIRED");

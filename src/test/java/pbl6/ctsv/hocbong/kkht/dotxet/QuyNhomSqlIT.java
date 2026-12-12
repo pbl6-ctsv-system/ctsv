@@ -19,7 +19,7 @@ import static org.mockito.Mockito.*;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class QuyNhomSqlIT {
     final HsiDuLieuSqlIT hsi=new HsiDuLieuSqlIT();AnnotationConfigApplicationContext wiring;QuyService service;QuyRepository repo;
-    ChuanBiDotXetSqlIT db(){return hsi.db();}
+    HocBongSqlFixture db(){return hsi.db();}
     @BeforeAll void setup()throws Exception{
         hsi.setup();wiring=new AnnotationConfigApplicationContext();wiring.setParent(hsi.wiring);
         wiring.getEnvironment().getPropertySources().addFirst(new MapPropertySource("fund",Map.of("ctsv.foundation.enabled","true")));

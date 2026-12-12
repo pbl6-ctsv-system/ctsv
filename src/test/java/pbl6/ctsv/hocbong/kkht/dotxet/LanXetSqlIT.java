@@ -21,7 +21,7 @@ class LanXetSqlIT {
  final QuyNhomSqlIT fund=new QuyNhomSqlIT();LanXetRepository repo;LanXetService service,production;ThucThiLanXet work;LanXetGuard guard;
  AuthAccess auth=mock(AuthAccess.class);final AuthAccess.Principal principal=new AuthAccess.Principal("CTSV",UUID.randomUUID(),1);
  final HoanTatQuyTrinh next=new HoanTatQuyTrinh(){public String phienBan(){return "SYN-T051-CONDITIONS";}public void hoanTat(long id,long generation,UUID owner){throw new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE");}};
- ChuanBiDotXetSqlIT db(){return fund.db();}
+ HocBongSqlFixture db(){return fund.db();}
  @BeforeAll void setup()throws Exception{
   fund.setup();repo=new LanXetRepository(db().em,db().jdbc);guard=new LanXetGuard(repo,db().json);
   service=service(List.of(next),fund.wiring.getBean(NhatKyHocBongWriter.class));production=service(List.of(),fund.wiring.getBean(NhatKyHocBongWriter.class));

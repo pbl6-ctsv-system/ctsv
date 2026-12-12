@@ -1,3 +1,13 @@
+## Current delta — NCTDT-07 / V93 (13/12/2026)
+
+V93 drops `nganh_noi_bo`, both internal-major columns on `chuong_trinh_dao_tao`, legacy HB tuition table `kkht_hoc_phi_sinh_vien_ky`, internal-major column on results and obsolete scope scalar/format columns. `NganhNoiBo`, legacy HB tuition Entity and their active repositories/configuration are removed. CTĐT retains its existing direct `nganh_quoc_gia_id` FK; Foundation source tuition `hoc_phi_sinh_vien_ky` and due/paid meanings are unchanged.
+
+Current scope retains `nhom_ctdt_id`, selected membership revision, metadata and exact `ctdt_json`; reads join configured membership as agreed. Group history, funds, run/results, selections/exports, receipts and audit remain. Unmapped opening-fund roots and frozen `hb_to_hop_dao_tao` cache retain original internal-major scalar provenance without FK or active provider; no automatic mapping or money transfer. Existing batch/snapshot tables are retained empty, with no supported publication lane. V93 refuses remaining legacy input rows or unknown consumers instead of deleting them. Existing migrations remain immutable.
+
+Foundation active SYNC registry retires `internal-majors` and its programme binding; historical group/resource/order metadata remains readable. `NhomHocBongSource` and `ScholarshipCombinationSource` providers are removed; old `ScholarshipScopeSource.catalog` fails closed without querying the dropped table, while direct-national APIs remain. DRL's required-resource set is still an **owner-deferred integration dependency**; this change does not claim a completed DRL rollout. Run/Council membership-freeze integration remains NCTDT-06/T08.5. Sections below describing pre-V93 Entities/FKs/readers are historical; this current delta takes precedence. Tools/runbook: [Học bổng](../../tools/dev/hocbong/README.md).
+
+---
+
 # Entity – bảng – FK – module
 
 ## Foundation SYNC-04 (`migrationBatch: SYNC-M1`) — `DonVi`, `CanBo`, `PhanCongCoVanLop`, `PhanCongLop`, V83–V84
@@ -203,8 +213,8 @@ Nguồn: migrations CTSV V1–V8 (và V83–V84 SYNC-04 bổ sung `CanBo`, `Phan
 | Foundation | HocKy | `hoc_ky` | he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | KhoaHoc | `khoa_hoc` | he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | NganhQuocGia | `nganh_quoc_gia` | he_thong_nguon_id → he_thong_ngoai; don_vi_id → don_vi (V67) | — |
-| Foundation | NganhNoiBo | `nganh_noi_bo` | nganh_quoc_gia_id → nganh_quoc_gia; he_thong_nguon_id → he_thong_ngoai | — |
-| Foundation | ChuongTrinhDaoTao | `chuong_trinh_dao_tao` | nganh_noi_bo_id → nganh_noi_bo; nganh_quoc_gia_id → nganh_quoc_gia; hoc_ky_bat_dau_id → hoc_ky; hoc_ky_ket_thuc_id → hoc_ky; he_thong_nguon_id → he_thong_ngoai | — |
+| Foundation (retired V93) | NganhNoiBo removed | `nganh_noi_bo` dropped | No active FK/provider | Historical migrations unchanged |
+| Foundation | ChuongTrinhDaoTao | `chuong_trinh_dao_tao` | nganh_quoc_gia_id → nganh_quoc_gia; hoc_ky_bat_dau_id → hoc_ky; hoc_ky_ket_thuc_id → hoc_ky; he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | LopSinhHoat | `lop_sinh_hoat` | chuong_trinh_dao_tao_id → chuong_trinh_dao_tao; khoa_quan_ly_id → don_vi; khoa_hoc_id → khoa_hoc; he_thong_nguon_id → he_thong_ngoai | — |
 | Foundation | SinhVien | `sinh_vien` | nguoi_dung_id → nguoi_dung; noi_sinh_id → dia_phuong; dan_toc_id → dan_toc; quoc_tich_id → quoc_tich; lop_hien_tai_id → lop_sinh_hoat; khoa_quan_ly_hien_tai_id → don_vi; khoa_hoc_hien_tai_id → khoa_hoc; chuong_trinh_hien_tai_id → chuong_trinh_dao_tao; hoc_ky_ap_dung_nguon_id → hoc_ky; hoc_ky_bat_dau_nguon_id → hoc_ky; hoc_ky_ket_thuc_nguon_id → hoc_ky; he_thong_nguon_id → he_thong_ngoai; hoc_ky_han_hoc_nguon_id → hoc_ky | V84 bỏ cột chức vụ của V30. Phân công SV được lưu theo lớp và kỳ. |
 | Foundation | CanBo | `can_bo` | nguoi_dung_id → nguoi_dung; he_thong_nguon_id → he_thong_ngoai; don_vi_nguon_id → don_vi | V83 thêm 6 cột sync chuẩn + filtered unique `(he_thong_nguon_id, ma_dinh_danh_ben_ngoai)`; V84 backfill + drop `can_bo_ben_ngoai_id`, `la_giang_vien`, `ma_gv`, `hoc_ham`, `so_dien_thoai`; bảo toàn `nguoi_dung_id`. |

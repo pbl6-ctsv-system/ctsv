@@ -94,20 +94,14 @@ class JdbcFoundationTargetDiffTest {
     void resolvedForeignKeyOnlyChangeTriggersUpdateEvenWhenRawSourceIdMatches() throws Exception {
         var executedSql = new ArrayList<String>();
         Connection conn = mockConnection(executedSql, (sql, rs) -> {
-            if (sql.contains("FROM dbo.[nganh_noi_bo]")) {
+            if (sql.contains("FROM dbo.[chuong_trinh_dao_tao]")) {
                 when(rs.next()).thenReturn(true, false);
                 when(rs.getLong(1)).thenReturn(99L);
-                when(rs.getObject(2)).thenReturn("NTQ-01");
-                when(rs.getObject(3)).thenReturn("CNTT");
-                when(rs.getObject(4)).thenReturn(10L); // old resolved FK ID
-                when(rs.getObject(5)).thenReturn("80001"); // unchanged raw source ID
-                when(rs.getObject(6)).thenReturn(null);
-                when(rs.getObject(7)).thenReturn(null);
-                when(rs.getObject(8)).thenReturn(null);
-                when(rs.getObject(9)).thenReturn(null);
-                when(rs.getObject(10)).thenReturn(Boolean.TRUE);
-                when(rs.getObject(11)).thenReturn("normalized");
-                when(rs.getObject(12)).thenReturn(null);
+                String[] columns=sql.substring("SELECT id,".length(),sql.indexOf(" FROM ")).split(",");
+                var values=new java.util.HashMap<String,Object>();
+                values.put("ma","NTQ-01");values.put("ten","CNTT");values.put("nganh_quoc_gia_id",10L);
+                values.put("nganh_quoc_gia_id_goc_nguon","80001");values.put("dang_hien_dien_nguon",Boolean.TRUE);values.put("trang_thai_chuan_hoa","normalized");
+                when(rs.getObject(org.mockito.ArgumentMatchers.anyInt())).thenAnswer(call->values.get(columns[(int)call.getArgument(0)-2].replace("[", "").replace("]", "")));
             } else if (sql.contains("FROM dbo.dong_bo_luot")) {
                 when(rs.next()).thenReturn(true, false);
                 when(rs.getString(1)).thenReturn("11111111-1111-4111-8111-111111111111");
@@ -122,9 +116,9 @@ class JdbcFoundationTargetDiffTest {
             }
         });
 
-        var target = new JdbcFoundationTarget("internal-majors");
+        var target = new JdbcFoundationTarget("programs");
         var data = JSON.createObjectNode();
-        for (var field : FoundationResourceCatalog.resource("internal-majors").fields()) {
+        for (var field : FoundationResourceCatalog.resource("programs").fields()) {
             if (!"source_id".equals(field.json())) {
                 data.putNull(field.json());
             }
@@ -136,7 +130,7 @@ class JdbcFoundationTargetDiffTest {
 
         assertThat(id).isEqualTo(99L);
         assertThat(executedSql).anyMatch(sql ->
-                sql.startsWith("UPDATE dbo.[nganh_noi_bo] SET ") && sql.contains("thoi_diem_dong_bo=SYSUTCDATETIME()"));
+                sql.startsWith("UPDATE dbo.[chuong_trinh_dao_tao] SET ") && sql.contains("thoi_diem_dong_bo=SYSUTCDATETIME()"));
     }
 
     @Test
@@ -156,9 +150,9 @@ class JdbcFoundationTargetDiffTest {
             }
         });
 
-        var target = new JdbcFoundationTarget("internal-majors");
+        var target = new JdbcFoundationTarget("programs");
         var data = JSON.createObjectNode();
-        for (var field : FoundationResourceCatalog.resource("internal-majors").fields()) {
+        for (var field : FoundationResourceCatalog.resource("programs").fields()) {
             if (!"source_id".equals(field.json())) {
                 data.putNull(field.json());
             }

@@ -25,6 +25,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /** Actual HTTP dispatch/validation/access/serialization with business/Auth/TM doubles; no SQL claim. */
 class DotXetNhomHttpTest {
+    @Test void creationLookupIsActorBoundAndInvalidPathNamesRequestId()throws Exception{
+        String lookup="/api/ctsv/hoc-bong/kkht/lenh-tao-dot/";
+        mvc.perform(get(lookup+"BAD").header("Authorization","Bearer cv"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("requestId"));
+        verifyNoInteractions(writer);
+        when(writer.lookup(eq(key),any())).thenReturn(new DotXetDtos.CreationLookup(key.toString(),"1001"));
+        mvc.perform(get(lookup+key).header("Authorization","Bearer cv"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.requestId").value(key.toString())).andExpect(jsonPath("$.roundId").value("1001"));
+        verify(writer).lookup(eq(key),argThat(actor->actor.userId()==301));
+    }
     @Test void listStillPassesSemesterAndPagingWithoutANumberFilter()throws Exception{
         when(writer.danhSach(eq(21L),any())).thenReturn(new DotXetNhomDtos.Page(List.of(),2,10,0));
         mvc.perform(get(base).header("Authorization","Bearer cv").accept(media).param("semesterId","21").param("page","2").param("size","10"))
@@ -42,7 +52,6 @@ class DotXetNhomHttpTest {
     final AuthAccess auth=mock(AuthAccess.class);final FoundationAccess identities=mock(FoundationAccess.class);final FoundationRoleAccess roles=mock(FoundationRoleAccess.class);
     final PlatformTransactionManager tx=mock(PlatformTransactionManager.class);
     final DotXetNhomService writer=mock(DotXetNhomService.class);final PhamViNhomService scopes=mock(PhamViNhomService.class);
-    final TruyVanDotXetService legacy=mock(TruyVanDotXetService.class);
     final UUID key=UUID.fromString("b1234567-1234-4234-8234-123456789012");MockMvc mvc;
     @BeforeEach void setup(){
         for(String token:List.of("cv","sv")){var principal=new AuthAccess.Principal(token,UUID.randomUUID(),0);when(auth.verifyAccessToken(token)).thenReturn(principal);when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(token.equals("cv")?301:302,null,principal));}
@@ -50,7 +59,7 @@ class DotXetNhomHttpTest {
         when(tx.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());var access=new HocBongAccess(tx,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles));var json=new ObjectMapper();
         var handler=new DotXetNhomHttp(auth,access,writer,scopes,json);
         @SuppressWarnings("unchecked") ObjectProvider<DotXetNhomHttp> provider=mock(ObjectProvider.class);when(provider.getIfAvailable()).thenReturn(handler);
-        mvc=MockMvcBuilders.standaloneSetup(new DotXetController(auth,access,legacy,mock(HocKyService.class),json,mock(DauVaoDotXetService.class),mock(PhamViService.class),null,provider))
+        mvc=MockMvcBuilders.standaloneSetup(new DotXetController(auth,access,mock(HocKyService.class),provider))
             .setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
     }
     PhamViNhomDtos.PhamVi scope(){var group=new PhamViNhomDtos.Nhom("1","K24",2024,"100","F","SYN","10","Q","SYN","20","SYN",1,1,false,false,List.of(new PhamViNhomDtos.ChuongTrinh("30","P","SYN","CN","21","2410")));
@@ -64,13 +73,13 @@ class DotXetNhomHttpTest {
             .andExpect(jsonPath("$.scope.groups[0].groupId").value("20")).andExpect(jsonPath("$.scope.groups[0].nationalMajorId").value("10"))
             .andExpect(jsonPath("$.scope.studentCount").doesNotExist());
         mvc.perform(get(base+"/1001/pham-vi").header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk()).andExpect(jsonPath("$.formatVersion").doesNotExist());
-        verifyNoInteractions(legacy);
+
     }
     @Test void createUsesOnlyGroupKeysAndReturnsReceiptAndLocation()throws Exception{
         when(writer.tao(any(),eq(key),any())).thenReturn(new DotXetNhomDtos.Created(view(),false));
         mvc.perform(post(base).header("Authorization","Bearer cv").accept(media).contentType("application/json").header("Idempotency-Key",key).content(body()))
             .andExpect(status().isCreated()).andExpect(header().string("Location",base+"/1001")).andExpect(header().string("Idempotency-Replayed","false"));
-        verify(writer).tao(argThat(c->c.semesterId()==21&&c.scope().groups().getFirst().groupId()==20&&c.scope().groups().getFirst().membershipRevision()==1),eq(key),any());verifyNoInteractions(legacy);
+        verify(writer).tao(argThat(c->c.semesterId()==21&&c.scope().groups().getFirst().groupId()==20&&c.scope().groups().getFirst().membershipRevision()==1),eq(key),any());
     }
     @Test void replayReturns200WithoutLosingTheCurrentEtag()throws Exception{
         when(writer.tao(any(),eq(key),any())).thenReturn(new DotXetNhomDtos.Created(view(),true));
@@ -80,7 +89,7 @@ class DotXetNhomHttpTest {
     @Test void authenticationAndCapabilityPrecedeBadIdsAndMalformedAccept()throws Exception{
         mvc.perform(get(base+"/bad").accept(media+",application/json")).andExpect(status().isUnauthorized());
         mvc.perform(get(base+"/bad").header("Authorization","Bearer sv").accept(media+",application/json")).andExpect(status().isForbidden());
-        verifyNoInteractions(writer,scopes,legacy);
+        verifyNoInteractions(writer,scopes);
     }
     @Test void duplicateIdsOldQueryNamesMalformedAcceptAndOversizedQAreRejected()throws Exception{
         for(String query:List.of("sourceSemesterId=7","semesterId=21&semesterId=22","semesterId=21&internalMajorId=10","semesterId=21&q="+"x".repeat(129)))

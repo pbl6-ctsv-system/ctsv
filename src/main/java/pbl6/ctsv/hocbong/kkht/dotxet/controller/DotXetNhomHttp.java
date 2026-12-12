@@ -25,6 +25,12 @@ public final class DotXetNhomHttp {
     }
     public static boolean duocYeuCau(HttpServletRequest request){return Collections.list(request.getHeaders(HttpHeaders.ACCEPT)).stream().anyMatch(v->v.contains(DotXetNhomDtos.MEDIA_TYPE));}
     private static void contract(HttpServletRequest request){var values=Collections.list(request.getHeaders(HttpHeaders.ACCEPT));if(values.size()!=1||!DotXetNhomDtos.MEDIA_TYPE.equals(values.getFirst()))throw HocBongFailure.invalid("Accept");}
+    public ResponseEntity<?> lookup(String key,HttpServletRequest request) {
+        var value=access.execute(HocBongHttp.caller(request,auth),pbl6.ctsv.hocbong.access.QuyenHocBong.READ,actor->{
+            HocBongHttp.getQuery(request);return service.lookup(pbl6.ctsv.hocbong.kkht.dotxet.validation.DauVaoDotXetValidator.lookupId(key),actor);
+        });
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).cacheControl(CacheControl.noStore()).varyBy(HttpHeaders.ACCEPT).body(value);
+    }
     public ResponseEntity<?> list(HttpServletRequest request) {
         var value=access.executeConsistentRead(HocBongHttp.caller(request,auth),actor->{
             contract(request);var q=HocBongHttp.getQuery(request,"semesterId","page","size");

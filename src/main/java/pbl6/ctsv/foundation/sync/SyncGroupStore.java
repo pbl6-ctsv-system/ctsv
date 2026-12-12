@@ -88,7 +88,7 @@ final class SyncGroupStore {
                 }
             }
         }
-        if (retryableItems.isEmpty()) {
+        if (retryableItems.isEmpty() || retryableItems.stream().anyMatch(r -> !SyncResourceRegistry.contains(r))) {
             throw SyncErrors.groupNotRetryable("Nhóm gốc không có tài nguyên lỗi, bỏ qua hoặc gián đoạn để chạy lại.");
         }
         return new RetryContext(origAllResources, retryableItems);
@@ -470,7 +470,7 @@ final class SyncGroupStore {
                     String iErrDetail = r.getString(7);
                     OffsetDateTime iStart = r.getObject(8, OffsetDateTime.class);
                     OffsetDateTime iEnd = r.getObject(9, OffsetDateTime.class);
-                    SyncResourceRegistry.Entry entry = SyncResourceRegistry.entry(resName);
+                    var entry = SyncResourceRegistry.historicalResource(resName);
                     items.add(new SyncGroupOrchestrator.GroupItemView(
                             entry.dagOrder(),
                             resName,
@@ -500,7 +500,9 @@ final class SyncGroupStore {
         var summary = new SyncGroupOrchestrator.GroupSummaryCounts(
                 items.size(), succeeded, failed, skipped, interrupted, pending, running);
         boolean retryable = ("PARTIAL".equals(status) || "FAILED".equals(status) || "INTERRUPTED".equals(status))
-                && (failed + skipped + interrupted) > 0;
+                && (failed + skipped + interrupted) > 0
+                && items.stream().filter(i -> Set.of("FAILED","SKIPPED","INTERRUPTED").contains(i.status()))
+                    .allMatch(i -> SyncResourceRegistry.contains(i.resource()));
         return new SyncGroupOrchestrator.GroupDetail(
                 groupId, parentGroupId, sourceId, scope, status, reason, triggeredBy,
                 createdAt, startedAt, finishedAt, summary, retryable, errCode, errDetail, List.copyOf(items));

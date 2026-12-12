@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.*;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PhanLoaiTienSqlIT {
  final LanXetSqlIT runs=new LanXetSqlIT();
- ChuanBiDotXetSqlIT db(){return runs.db();}
+ HocBongSqlFixture db(){return runs.db();}
  @BeforeAll void setup()throws Exception{runs.setup();}
  @AfterAll void close(){runs.close();}
  void eligible(HsiDuLieuSqlIT.Fixture f,String average,String conduct,String fee){

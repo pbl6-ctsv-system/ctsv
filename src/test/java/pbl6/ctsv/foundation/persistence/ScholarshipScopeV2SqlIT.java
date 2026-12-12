@@ -59,7 +59,7 @@ class ScholarshipScopeV2SqlIT {
             assertThat(result.groups().getFirst().programName()).isEqualTo("SYN program CN");
             assertThat(result.revision()).matches("[A-Za-z0-9_-]{43}");
             assertThat(jdbc.queryForObject("SELECT ngay_ket_thuc FROM dbo.hoc_ky WHERE id=?", java.sql.Date.class, f.term())).isNull();
-            assertThat(jdbc.queryForObject("SELECT nganh_noi_bo_id FROM dbo.chuong_trinh_dao_tao WHERE id=?", Long.class, f.program1())).isNull();
+            assertThat(jdbc.queryForObject("SELECT COL_LENGTH(N'dbo.chuong_trinh_dao_tao',N'nganh_noi_bo_id')",Integer.class)).isNull();
         });
     }
 

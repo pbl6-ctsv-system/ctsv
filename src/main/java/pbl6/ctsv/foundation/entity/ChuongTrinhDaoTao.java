@@ -29,8 +29,6 @@ public class ChuongTrinhDaoTao {
     @Column(name="ten", nullable=true, length=512)
     private String ten;
 
-    @Column(name="nganh_noi_bo_id", nullable=true)
-    private Long nganhNoiBoId;
 
     @Column(name="nganh_quoc_gia_id", nullable=true)
     private Long nganhQuocGiaId;
@@ -85,10 +83,6 @@ public class ChuongTrinhDaoTao {
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
     @Column(name="thoi_diem_cap_nhat", nullable=true, columnDefinition="datetimeoffset(7)")
     private OffsetDateTime thoiDiemCapNhat;
-
-    @Nationalized
-    @Column(name="nganh_noi_bo_id_goc_nguon", nullable=true, length=512)
-    private String nganhNoiBoIdGocNguon;
 
     @Nationalized
     @Column(name="nganh_quoc_gia_id_goc_nguon", nullable=true, length=512)
@@ -148,9 +142,6 @@ public class ChuongTrinhDaoTao {
     @Column(name="dang_hien_dien_nguon", nullable=false)
     private Boolean dangHienDienNguon;
 
-    @ManyToOne(fetch=FetchType.LAZY)
-    @JoinColumn(name="nganh_noi_bo_id", insertable=false, updatable=false)
-    private NganhNoiBo nganhNoiBo;
 
     @ManyToOne(fetch=FetchType.LAZY)
     @JoinColumn(name="nganh_quoc_gia_id", insertable=false, updatable=false)
@@ -175,8 +166,6 @@ public class ChuongTrinhDaoTao {
     public void setMa(String value) { this.ma = value; }
     public String getTen() { return ten; }
     public void setTen(String value) { this.ten = value; }
-    public Long getNganhNoiBoId() { return nganhNoiBoId; }
-    public void setNganhNoiBoId(Long value) { this.nganhNoiBoId = value; }
     public Long getNganhQuocGiaId() { return nganhQuocGiaId; }
     public void setNganhQuocGiaId(Long value) { this.nganhQuocGiaId = value; }
     public String getCapDaoTaoSoNguon() { return capDaoTaoSoNguon; }
@@ -207,8 +196,6 @@ public class ChuongTrinhDaoTao {
     public void setThoiDiemTao(OffsetDateTime value) { this.thoiDiemTao = value; }
     public OffsetDateTime getThoiDiemCapNhat() { return thoiDiemCapNhat; }
     public void setThoiDiemCapNhat(OffsetDateTime value) { this.thoiDiemCapNhat = value; }
-    public String getNganhNoiBoIdGocNguon() { return nganhNoiBoIdGocNguon; }
-    public void setNganhNoiBoIdGocNguon(String value) { this.nganhNoiBoIdGocNguon = value; }
     public String getNganhQuocGiaIdGocNguon() { return nganhQuocGiaIdGocNguon; }
     public void setNganhQuocGiaIdGocNguon(String value) { this.nganhQuocGiaIdGocNguon = value; }
     public String getHocKyBatDauIdGocNguon() { return hocKyBatDauIdGocNguon; }
@@ -239,7 +226,6 @@ public class ChuongTrinhDaoTao {
     public void setLoaiCtdtNguon(String value) { this.loaiCtdtNguon = value; }
     public Boolean getDangHienDienNguon() { return dangHienDienNguon; }
     public void setDangHienDienNguon(Boolean value) { this.dangHienDienNguon = value; }
-    public NganhNoiBo getNganhNoiBo() { return nganhNoiBo; }
     public NganhQuocGia getNganhQuocGia() { return nganhQuocGia; }
     public HocKy getHocKyBatDau() { return hocKyBatDau; }
     public HocKy getHocKyKetThuc() { return hocKyKetThuc; }

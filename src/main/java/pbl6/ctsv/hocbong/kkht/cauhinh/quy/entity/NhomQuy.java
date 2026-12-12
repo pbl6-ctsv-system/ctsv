@@ -12,7 +12,6 @@ public class NhomQuy {
     @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
     @Column(name="hoc_ky_id",nullable=false) private Long hocKyId;
     @Column(name="khoa_hoc_id",nullable=false) private Long khoaHocId;
-    @Column(name="nganh_noi_bo_id") private Long nganhNoiBoId;
     @Column(name="nhom_ctdt_id") private Long nhomCtdtId;
     @Column(name="so_du_ky_truoc",precision=37,scale=12) private BigDecimal soDuKyTruoc;
     @Nationalized @Column(name="can_cu_so_du",columnDefinition="nvarchar(max)") private String canCuSoDu;
@@ -24,7 +23,6 @@ public class NhomQuy {
     public Long getNhomCtdtId(){return nhomCtdtId;}
     public Long getHocKyId(){return hocKyId;}
     public Long getKhoaHocId(){return khoaHocId;}
-    public Long getNganhNoiBoId(){return nganhNoiBoId;}
     public BigDecimal getSoDuKyTruoc(){return soDuKyTruoc;}
     public String getCanCuSoDu(){return canCuSoDu;}
     public Long getPhienHienTaiId(){return phienHienTaiId;}
