@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { AuthClient } from '../types/api';
 
 export type SubsystemCode = 'DRL' | 'MGHP' | 'HOC_BONG' | 'SHCN';
 
@@ -84,6 +85,8 @@ export interface SubsystemModuleDescriptor {
 }
 
 export interface SubsystemAreaPageProps {
+  /** The existing tab client; optional so earlier module plug-ins remain compatible. */
+  readonly client?: AuthClient;
   readonly scope: DynamicScope | 'QUAN_LY';
   readonly area: AreaAccessView | null;
   readonly managementPermissions: readonly string[];

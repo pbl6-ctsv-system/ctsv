@@ -1,3 +1,4 @@
+import {useHocBongAction} from '../access/HocBongPermissions';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {FeaturePageProps} from '../../../shared/types/module';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
@@ -47,6 +48,7 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
  function fundMemory(id:string){if(!fundMemories.current.has(id))fundMemories.current.set(id,{unknownGroupKey:null});return fundMemories.current.get(id)!;}
  const subview=!forbidden&&!loc.error&&!mismatch&&round?.inputModel==='GROUPED'&&loc.screen!=='overview';
  usePageBreadcrumbs(subview?[{label:'Học bổng'},{label:'Đợt xét KKHT',href:window.location.pathname+roundScreenSearch(window.location.search,'overview'),onSelect:()=>screen('overview')},{label:roundScreens[loc.screen]}]:null);
+ const canCreate=useHocBongAction(currentList?.data,'round.create','hocbong.kkht.round.manage'),canUpdate=useHocBongAction(round,'round.update','hocbong.kkht.round.manage');
  const data=currentList?.data,loading=!currentList||currentList.loading,sourceLoading=!loc.error&&(requestedSemester===undefined||!currentSemester||currentSemester.loading);
  return <div className={`${styles.workspace} ${palette.workspace}`}>
   {notice&&<p role="status">{notice}</p>}
@@ -57,11 +59,11 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
     {source&&!source.selectable&&<Alert>{sourceReason(source)}</Alert>}
     {source&&<p>Học kỳ đang xét: {semesterLabel(source)}</p>}
    </section>}
-   {mode==='create'&&source?<GroupedRoundForm client={client} semester={source} memory={memory()} onSaved={saved} onCancel={()=>setMode('read')} onForbidden={onForbidden}/>
-    :mode==='edit'&&source&&currentDetail?.data?<GroupedRoundForm client={client} semester={source} initial={currentDetail.data} memory={editMemory.current} onSaved={saved} onCancel={()=>setMode('read')} onForbidden={onForbidden}/>
+   {mode==='create'&&source?<GroupedRoundForm canWrite={canCreate} client={client} semester={source} memory={memory()} onSaved={saved} onCancel={()=>setMode('read')} onForbidden={onForbidden}/>
+    :mode==='edit'&&source&&currentDetail?.data?<GroupedRoundForm canWrite={canUpdate} client={client} semester={source} initial={currentDetail.data} memory={editMemory.current} onSaved={saved} onCancel={()=>setMode('read')} onForbidden={onForbidden}/>
     :loc.roundId&&!loc.error?<section className={styles.content} aria-label="Chi tiết đợt xét">
      <div className={styles.roundHeader} data-hb-round-header><div className={styles.roundContext}>{round&&!mismatch&&<h1 ref={heading} tabIndex={-1}>{round.name}</h1>}<div className={`${styles.toolbar} ${styles.roundActions}`}><Button variant="secondary" disabled={fundBusy} onClick={()=>select(null)}><span aria-hidden="true">← </span>Quay lại danh sách</Button><Button variant="secondary" disabled={currentDetail?.loading||fundBusy} onClick={()=>{setRevision(n=>n+1);setSourceRevision(n=>n+1);}}>Tải lại chi tiết</Button>
-      {(loc.screen==='pham-vi-cau-hinh'||round?.inputModel!=='GROUPED')&&round?.status==='draft'&&source?.selectable&&!mismatch&&(round.inputModel==='GROUPED'||round.upgradeable)&&<Button disabled={fundBusy||runLocked} onClick={()=>{editMemory.current=newGroupFormMemory();setNotice('');setMode('edit');}}>{round.inputModel==='GROUPED'?'Sửa phạm vi và cấu hình':'Chọn lại nhóm và cấu hình'}</Button>}
+      {canUpdate&&(loc.screen==='pham-vi-cau-hinh'||round?.inputModel!=='GROUPED')&&round?.status==='draft'&&source?.selectable&&!mismatch&&(round.inputModel==='GROUPED'||round.upgradeable)&&<Button disabled={fundBusy||runLocked} onClick={()=>{editMemory.current=newGroupFormMemory();setNotice('');setMode('edit');}}>{round.inputModel==='GROUPED'?'Sửa phạm vi và cấu hình':'Chọn lại nhóm và cấu hình'}</Button>}
      </div></div>
      {round&&!mismatch&&round.inputModel==='GROUPED'&&<RoundNavigation screen={loc.screen} onNavigate={screen}/>}
      </div>
@@ -74,7 +76,7 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
      <h1>Danh sách đợt xét</h1>
      <div className={styles.listToolbar}>
       <div className={styles.semesterControl}><SemesterPicker compact client={client} value={source} onChange={choose} disabled={false} refresh={0} onBusy={ignoreBusy} onForbidden={onForbidden}/></div>
-      <Button disabled={!source?.selectable||sourceLoading||!!loc.error} onClick={()=>{setMode('create');setNotice('');}}>Tạo đợt xét</Button>
+      {canCreate&&<Button disabled={!source?.selectable||sourceLoading||!!loc.error} onClick={()=>{setMode('create');setNotice('');}}>Tạo đợt xét</Button>}
       <Button variant="secondary" className={styles.reloadButton} aria-label="Làm mới danh sách" title="Làm mới danh sách" disabled={sourceLoading||!!loc.error} onClick={()=>{setRevision(n=>n+1);setSourceRevision(n=>n+1);}}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2.3 6.7"/></svg></Button>
      </div>
      {sourceLoading&&<p role="status">Đang xác định học kỳ xét…</p>}{(loc.error||currentSemester?.error)&&<Alert>{loc.error||currentSemester?.error}</Alert>}

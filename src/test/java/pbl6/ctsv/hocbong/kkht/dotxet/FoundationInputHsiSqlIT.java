@@ -160,4 +160,17 @@ class FoundationInputHsiSqlIT {
         assertThat(count("kkht_dot_xet")).isEqualTo(roots);assertThat(count("kkht_pham_vi_dot")).isEqualTo(scopes);assertThat(count("kkht_nhom_pham_vi")).isEqualTo(groups);assertThat(count("hb_nhat_ky")).isEqualTo(audit);
     }
     long count(String table){return db.jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo."+table,Long.class);}
+    @Test void duplicateAcademicRowsDoNotMultiplyCandidateStudents(){db.fixture(f->{
+        long a=db.jdbc.queryForObject("SELECT id FROM dbo.chuong_trinh_dao_tao WHERE hoc_ky_bat_dau_id=?",Long.class,f.source());
+        long s=db.jdbc.queryForObject("SELECT id FROM dbo.sinh_vien WHERE chuong_trinh_hien_tai_id=?",Long.class,a);
+        for(int i=0;i<2;i++)db.jdbc.update("INSERT dbo.du_lieu_hoc_vu_dong_bo(sinh_vien_id,hoc_ky_id,chuong_trinh_dao_tao_id) VALUES(?,?,?)",s,f.source(),a);
+        var source=new HocVuHocBongTheoKyRepository(db.jdbc,db.json);
+        var data=source.doc(f.source(),List.of(a));
+        assertThat(data.sinhVien()).extracting(HocVuHocBongTheoKySource.SinhVien::id).containsExactly(s);
+        assertThat(data.hocVu()).hasSize(2);
+        assertThat(new pbl6.ctsv.hocbong.kkht.hocvu.validation.DuLieuTheoKyValidator().kiemTra(data,false,false,"KHONG_LOC").loi())
+            .contains(new pbl6.ctsv.hocbong.kkht.hocvu.validation.DuLieuTheoKyValidator.Loi(s,"academic","AMBIGUOUS_ACADEMIC"));
+        var page=source.docTrang(f.source(),List.of(a),0,200);
+        assertThat(page.sinhVienIds()).containsExactly(s);assertThat(page.duLieu().hocVu()).hasSize(2);
+    });}
 }

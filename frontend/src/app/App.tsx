@@ -35,6 +35,11 @@ const AuthzAdminPage = lazy(() =>
 
 const authzStore = createAuthzStore();
 
+function HocBongLegacyRedirect({navigate}:{navigate:(href:string)=>void}){
+ useEffect(()=>{navigate('/quan-ly/hoc-bong/'+(new URLSearchParams(window.location.search).get('view')==='rules'||window.location.pathname.includes('quy-tac')?'quy-tac':'dot-xet')+window.location.search);},[navigate]);
+ return <p role="status">Đang mở Học bổng…</p>;
+}
+
 function readBrowserUrl(): string {
   const pathname = normalizePathname(window.location.pathname);
   return pathname + (window.location.search || '');
@@ -377,6 +382,7 @@ function AccountWorkspace({
       );
     }
     if (route.kind === 'legacy') {
+      if(pathname.startsWith('/hoc-bong'))return <HocBongLegacyRedirect navigate={navigateClearingNotice}/>;
       return (
         <ChunkErrorBoundary resetKey={pathname} onBackHome={goHome}>
           <Suspense
@@ -424,6 +430,7 @@ function AccountWorkspace({
       return (
         <div data-workspace={route.module.slug} className={styles.editorialRouteWrap}>
           <AreaPage
+            client={client}
             scope={route.scope}
             area={route.area}
             managementPermissions={route.managementPermissions}

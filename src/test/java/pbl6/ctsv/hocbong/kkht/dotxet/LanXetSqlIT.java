@@ -26,14 +26,14 @@ class LanXetSqlIT {
   fund.setup();repo=new LanXetRepository(db().em,db().jdbc);guard=new LanXetGuard(repo,db().json);
   service=service(List.of(next),fund.wiring.getBean(NhatKyHocBongWriter.class));production=service(List.of(),fund.wiring.getBean(NhatKyHocBongWriter.class));
   work=new ThucThiLanXet(db().context.getBean(org.springframework.transaction.PlatformTransactionManager.class),repo,db().context.getBean(DotXetRepository.class),fund.hsi.groups.writer,service,
-   db().context.getBean(QuyTacApDungAccess.class),fund.service,auth,db().identities,db().roles,fund.wiring.getBean(HocVuHocBongTheoKySource.class),db().json,fund.wiring.getBean(NhatKyHocBongWriter.class),List.of(next));
+   db().context.getBean(QuyTacApDungAccess.class),fund.service,auth,db().identities,db().authz,fund.wiring.getBean(HocVuHocBongTheoKySource.class),db().json,fund.wiring.getBean(NhatKyHocBongWriter.class),List.of(next));
  }
  LanXetService service(List<HoanTatQuyTrinh> pipelines,NhatKyHocBongWriter audit){return new LanXetService(repo,db().context.getBean(DotXetRepository.class),fund.hsi.groups.writer,db().context.getBean(QuyTacApDungAccess.class),fund.service,fund.hsi.groups.scope,fund.wiring.getBean(HocVuHocBongTheoKySource.class),db().json,audit,pipelines,ChinhSachThuLai.macDinh(),()->true);}
  @AfterAll void close(){fund.close();}
  void fixture(java.util.function.Consumer<HsiDuLieuSqlIT.Fixture> body){reset(auth);fund.fixture(f->{fund.save(f,fund.preview(f));
   when(auth.requireAcceptedWorkAccess(any(),any())).thenReturn(new AuthAccess.State(principal.accountId(),true,"1",true));
   when(db().identities.identify(any(),eq(false))).thenReturn(new FoundationAccess.Identity(f.base().actor().userId(),null,principal));
-  when(db().roles.findActiveGlobalRole(f.base().actor().userId(),"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(f.base().actor().roleId())));
+  when(db().roles.findActiveGlobalRole(f.base().actor().userId(),"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(f.base().actor().roleId())));
   body.accept(f);
  });}
  long enqueue(HsiDuLieuSqlIT.Fixture f){var c=service.nguCanh(f.round());return Long.parseLong(service.gui(f.round(),c.roundEtag(),new Lenh(UUID.randomUUID(),c.contextRevision(),c.fundRevision()),f.base().actor(),principal).body().id());}
@@ -83,7 +83,7 @@ class LanXetSqlIT {
   assertThat(repo.hetHan()).contains(id);work.phucHoi(id);var r=repo.doc(id);assertThat(r.getTrangThai()).isEqualTo("retry_wait");assertThat(r.getGeneration()).isGreaterThan(c.generation());assertThat(r.getNextRetryAt()).isAfter(repo.bayGio());
   assertThat(work.nhip(c)).isFalse();assertThat(repo.nhan(id,r.getPhienBan(),UUID.randomUUID(),ChinhSachThuLai.macDinh())).isEmpty();
  });}
- @Test void acceptedWorkRechecksLocalGrantBeforeClaim(){fixture(f->{long id=enqueue(f);when(db().roles.findActiveGlobalRole(f.base().actor().userId(),"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());
+ @Test void acceptedWorkRechecksLocalGrantBeforeClaim(){fixture(f->{long id=enqueue(f);when(db().roles.findActiveGlobalRole(f.base().actor().userId(),"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());db().permissionGranted.set(false);
   assertThat(work.nhan(id)).isEmpty();var r=service.doc(f.round(),id);assertThat(r.status()).isEqualTo("failed");assertThat(r.error().code()).isEqualTo("ACCEPTED_WORK_FORBIDDEN");assertThat(r.attempt()).isZero();
  });}
  @Test void authInfrastructureFailureKeepsQueuedWorkRatherThanInventingRevocation(){fixture(f->{long id=enqueue(f);

@@ -1,14 +1,14 @@
 import type {RoundConfiguration} from './round';
 export type Semester={id:string;code:string;name:string|null;academicYear:string|null;semesterOrder:number|null;startDate:string|null;endDate:string|null;selectable:boolean;unavailableReason:string|null};
-export type Page<T>={items:T[];page:number;size:number;totalElements:number};
+export type Page<T>={allowedActions?:readonly string[];items:T[];page:number;size:number;totalElements:number};
 export type Programme={id:string;code:string|null;name:string|null;programType:'CN'|'KS'|null;startSemesterId:string|null;startSemesterCode:string|null};
 export type Group={cohortId:string;cohortCode:string|null;admissionYear:number|null;facultyId:string|null;facultyCode:string|null;facultyName:string|null;nationalMajorId:string|null;nationalMajorCode:string|null;nationalMajorName:string|null;internalMajorId:string;internalMajorCode:string|null;internalMajorName:string|null;programmes:Programme[]};
 export type GroupChoice={group:Group;selectable:boolean;unavailableReason:string|null};
 export type GroupCatalog={catalogRevision:string;items:GroupChoice[]};
 export type GroupKey={cohortId:string;internalMajorId:string};
 export type GroupScope={formatVersion:5;id:string;revision:number;mode:'groups';catalogRevision:string;membershipRevision:null;groups:Group[];studentCount:null};
-export type GroupedRound=RoundConfiguration&{id:string;inputModel:'GROUPED';semester:Semester;number:number;name:string;status:string;createdBy:string;inputRevision:number;scope:GroupScope};
-export type LegacyRound={id:string;inputModel:'LEGACY';semester:Semester;number:number;name:string;status:string;ruleVersionId:string|null;applyGraduationEligibility:boolean|null;programTypeFilter:RoundConfiguration['programTypeFilter']|null;upgradeable:boolean;groups:{label:string;programmes:string[]}[]};
+export type GroupedRound=RoundConfiguration&{allowedActions?:readonly string[];id:string;inputModel:'GROUPED';semester:Semester;number:number;name:string;status:string;createdBy:string;inputRevision:number;scope:GroupScope};
+export type LegacyRound={allowedActions?:readonly string[];id:string;inputModel:'LEGACY';semester:Semester;number:number;name:string;status:string;ruleVersionId:string|null;applyGraduationEligibility:boolean|null;programTypeFilter:RoundConfiguration['programTypeFilter']|null;upgradeable:boolean;groups:{label:string;programmes:string[]}[]};
 export type RoundView={round:GroupedRound|LegacyRound;etag:string};
 export type Summary={id:string;semesterId:string;number:number;name:string;status:string;inputModel:'GROUPED'|'LEGACY'};
 export type UpdateCommand=RoundConfiguration&{catalogRevision:string;scope:{mode:'groups';groups:GroupKey[]}};

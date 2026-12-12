@@ -43,14 +43,14 @@ class QuyTacHttpTest {
         @Bean FoundationRoleAccess roles(){return mock(FoundationRoleAccess.class);}
         @Bean PlatformTransactionManager manager(){return mock(PlatformTransactionManager.class);}
         @Bean QuyTacService service(){return mock(QuyTacService.class);}
-        @Bean HocBongAccess access(PlatformTransactionManager manager,FoundationAccess identities,FoundationRoleAccess roles){return new HocBongAccess(manager,identities,roles);}
+        @Bean HocBongAccess access(PlatformTransactionManager manager,FoundationAccess identities,FoundationRoleAccess roles){return new HocBongAccess(manager,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles));}
     }
     @LocalServerPort int port;@Autowired AuthAccess auth;@Autowired FoundationAccess identities;@Autowired FoundationRoleAccess roles;@Autowired PlatformTransactionManager manager;@Autowired QuyTacService service;
     final HttpClient client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();QuyTacDtos.DetailV2 detail;
     @BeforeEach void setup(){
         reset(auth,identities,roles,manager,service);var principal=new AuthAccess.Principal("synthetic",UUID.randomUUID(),0);
         when(auth.verifyAccessToken("synthetic")).thenReturn(principal);when(manager.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());
-        when(identities.identify(principal,true)).thenReturn(new FoundationAccess.Identity(301,null,principal));when(roles.findActiveGlobalRole(301,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(401)));
+        when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(301,null,principal));when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(401)));
         var c=QuyTacFixtures.commandV2();detail=new QuyTacDtos.DetailV2("9007199254740993",15,2,c.decisionNumber(),c.legalBasis(),c.effectiveFrom().toString(),null,null,c.conditions(),c.levels(),"draft",null,true,null,QuyTacDtos.calculation());
     }
     @Test void createSerializesFormat2CalculationWithoutLegacyFieldsOverTcp() throws Exception {
@@ -67,7 +67,7 @@ class QuyTacHttpTest {
     }
     @Test void authenticationCapabilityAndValidationRemainDistinctOverTcp() throws Exception {
         assertThat(request("GET","",null,null,false).statusCode()).isEqualTo(401);
-        when(roles.findActiveGlobalRole(301,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());assertThat(request("POST","",QuyTacFixtures.bodyV2().toString(),null,true).statusCode()).isEqualTo(403);verifyNoInteractions(service);
+        when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());assertThat(request("POST","",QuyTacFixtures.bodyV2().toString(),null,true).statusCode()).isEqualTo(403);verifyNoInteractions(service);
     }
     private HttpResponse<String> request(String method,String suffix,String body,String tag,boolean token) throws Exception {
         var b=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+QuyTacController.BASE+suffix)).timeout(Duration.ofSeconds(10));

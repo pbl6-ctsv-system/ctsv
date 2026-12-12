@@ -62,7 +62,7 @@ class BanXuatHttpSqlIT {
   @Bean AuthAccess auth(DataSource ignored){var auth=mock(AuthAccess.class);when(auth.verifyAccessToken("cv")).thenReturn(data.h.base.principal);when(auth.verifyAccessToken("sv")).thenReturn(new AuthAccess.Principal("SV",UUID.randomUUID(),0));return auth;}
   @Bean FoundationAccess identity(DataSource ignored){return (p,online,capability)->new FoundationAccess.Identity(p.accountId().equals(data.h.base.principal.accountId())?data.fixture.base().actor().userId():data.fixture.base().actor().userId()+1000,null,p);}
   @Bean FoundationRoleAccess roleAccess(DataSource ignored){return (user,module,role)->allowed.get()&&user==data.fixture.base().actor().userId()?Optional.of(new FoundationRoleAccess.ActiveRole(data.fixture.base().actor().roleId())):Optional.empty();}
-  @Bean HocBongAccess access(PlatformTransactionManager manager,FoundationAccess identity,FoundationRoleAccess roles){return new HocBongAccess(manager,identity,roles);}
+  @Bean HocBongAccess access(PlatformTransactionManager manager,FoundationAccess identity,FoundationRoleAccess roles){return new HocBongAccess(manager,identity,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles));}
   @Bean JdbcTemplate jdbc(DataSource ds){return new JdbcTemplate(ds);}
   @Bean LanXetRepository runs(DataSource ignored){return data.h.base.repo;}
   @Bean KetQuaRepository results(DataSource ignored){return data.h.results;}

@@ -31,6 +31,11 @@ class DuLieuTheoKyValidatorTest {
     @Test void aUniqueAcademicRowDefinesMembershipWithoutIndependentProgress(){
         assertThat(validator.kiemTra(data(null,null,List.of(),fees("0")),false,false,"CN").hopLe()).isTrue();
     }
+    @Test void legacyProgressSlotCannotAddMembersToAcademicScope(){
+        var result=validator.kiemTra(data(null,null,List.of(new ThanhVien(99,999,10,null)),fees("12")),true,true,"CN");
+        assertThat(result.hopLe()).isTrue();assertThat(result.khongXet()).containsExactly(7L);
+        assertThat(result.tongHocPhi()).isEqualByComparingTo("12");
+    }
     @Test void missingOrDuplicateMoneyDoesNotBecomeZeroOrSum(){
         assertThat(validator.kiemTra(data(null,null,roster(),List.of()),false,false,"CN").hopLe()).isFalse();
         var duplicate=List.of(new HocPhi(1,7,BigDecimal.ONE,null),new HocPhi(2,7,BigDecimal.TEN,null));

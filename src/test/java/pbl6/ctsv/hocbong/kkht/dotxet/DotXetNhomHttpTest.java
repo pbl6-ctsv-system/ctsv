@@ -45,9 +45,9 @@ class DotXetNhomHttpTest {
     final TruyVanDotXetService legacy=mock(TruyVanDotXetService.class);
     final UUID key=UUID.fromString("b1234567-1234-4234-8234-123456789012");MockMvc mvc;
     @BeforeEach void setup(){
-        for(String token:List.of("cv","sv")){var principal=new AuthAccess.Principal(token,UUID.randomUUID(),0);when(auth.verifyAccessToken(token)).thenReturn(principal);when(identities.identify(principal,true)).thenReturn(new FoundationAccess.Identity(token.equals("cv")?301:302,null,principal));}
-        when(roles.findActiveGlobalRole(301,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
-        when(tx.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());var access=new HocBongAccess(tx,identities,roles);var json=new ObjectMapper();
+        for(String token:List.of("cv","sv")){var principal=new AuthAccess.Principal(token,UUID.randomUUID(),0);when(auth.verifyAccessToken(token)).thenReturn(principal);when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(token.equals("cv")?301:302,null,principal));}
+        when(roles.findActiveGlobalRole(301,"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
+        when(tx.getTransaction(any())).thenAnswer(c->new SimpleTransactionStatus());var access=new HocBongAccess(tx,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles));var json=new ObjectMapper();
         var handler=new DotXetNhomHttp(auth,access,writer,scopes,json);
         @SuppressWarnings("unchecked") ObjectProvider<DotXetNhomHttp> provider=mock(ObjectProvider.class);when(provider.getIfAvailable()).thenReturn(handler);
         mvc=MockMvcBuilders.standaloneSetup(new DotXetController(auth,access,legacy,mock(HocKyService.class),json,mock(DauVaoDotXetService.class),mock(PhamViService.class),null,provider))

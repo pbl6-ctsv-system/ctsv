@@ -19,9 +19,11 @@ class HoanTatLanXetSqlIT {
  final LanXetSqlIT base=new LanXetSqlIT();HoanTatLanXetService full;LanXetService service;ThucThiLanXet worker;KetQuaRepository results;
  ChuanBiDotXetSqlIT db(){return base.db();}
  @BeforeAll void setup()throws Exception{base.setup();results=new KetQuaRepository(db().em,db().jdbc);full=publisher(base.fund.wiring.getBean(NhatKyHocBongWriter.class));service=base.service(List.of(full),base.fund.wiring.getBean(NhatKyHocBongWriter.class));worker=worker(List.of(full));}
- HoanTatLanXetService publisher(NhatKyHocBongWriter audit){return new HoanTatLanXetService(db().context.getBean(PlatformTransactionManager.class),base.repo,results,db().context.getBean(DotXetRepository.class),base.fund.hsi.groups.writer,db().context.getBean(QuyTacApDungAccess.class),base.fund.service,base.auth,db().identities,db().roles,base.fund.wiring.getBean(HocVuHocBongTheoKySource.class),db().json,audit);}
+ HoanTatLanXetService publisher(NhatKyHocBongWriter audit){return publisher(audit,db().authz);}
+ HoanTatLanXetService publisher(NhatKyHocBongWriter audit,FoundationAuthzPort port){return new HoanTatLanXetService(db().context.getBean(PlatformTransactionManager.class),base.repo,results,db().context.getBean(DotXetRepository.class),base.fund.hsi.groups.writer,db().context.getBean(QuyTacApDungAccess.class),base.fund.service,base.auth,db().identities,port,base.fund.wiring.getBean(HocVuHocBongTheoKySource.class),db().json,audit);}
  ThucThiLanXet worker(List<HoanTatQuyTrinh> pipelines){return worker(pipelines,base.repo);}
- ThucThiLanXet worker(List<HoanTatQuyTrinh> pipelines,LanXetRepository repo){return new ThucThiLanXet(db().context.getBean(PlatformTransactionManager.class),repo,db().context.getBean(DotXetRepository.class),base.fund.hsi.groups.writer,service,db().context.getBean(QuyTacApDungAccess.class),base.fund.service,base.auth,db().identities,db().roles,base.fund.wiring.getBean(HocVuHocBongTheoKySource.class),db().json,base.fund.wiring.getBean(NhatKyHocBongWriter.class),pipelines);}
+ ThucThiLanXet worker(List<HoanTatQuyTrinh> pipelines,LanXetRepository repo){return worker(pipelines,repo,db().authz);}
+ ThucThiLanXet worker(List<HoanTatQuyTrinh> pipelines,LanXetRepository repo,FoundationAuthzPort port){return new ThucThiLanXet(db().context.getBean(PlatformTransactionManager.class),repo,db().context.getBean(DotXetRepository.class),base.fund.hsi.groups.writer,service,db().context.getBean(QuyTacApDungAccess.class),base.fund.service,base.auth,db().identities,port,base.fund.wiring.getBean(HocVuHocBongTheoKySource.class),db().json,base.fund.wiring.getBean(NhatKyHocBongWriter.class),pipelines);}
  @AfterAll void close(){base.close();}
  long enqueue(HsiDuLieuSqlIT.Fixture f){var c=service.nguCanh(f.round());assertThat(c.canStart()).isTrue();return Long.parseLong(service.gui(f.round(),c.roundEtag(),new Lenh(UUID.randomUUID(),c.contextRevision(),c.fundRevision()),f.base().actor(),base.principal).body().id());}
  KetQuaXetHoanTatAccess proofs(){return db().context.getBean(KetQuaXetHoanTatAccess.class);}
@@ -53,7 +55,7 @@ class HoanTatLanXetSqlIT {
  @Test void sourceChangedAfterStagingStalesBeforePublishingEvenWhenNewDataInvalid(){base.fixture(f->{long id=enqueue(f);var c=stage(f,id);db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET dang_hien_dien_nguon=0 WHERE sinh_vien_id=? AND hoc_ky_id=?",f.b(),f.base().source());
   assertThatThrownBy(()->full.hoanTat(id,c.generation(),c.owner())).hasMessage("PREPARED_DATA_CHANGED");assertThat(base.repo.doc(id).getCompletedAt()).isNull();
  });}
- @Test void revokedLocalGrantCannotPublishCompleteStaging(){base.fixture(f->{long id=enqueue(f);var c=stage(f,id);when(db().roles.findActiveGlobalRole(f.base().actor().userId(),"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());
+ @Test void revokedLocalGrantCannotPublishCompleteStaging(){base.fixture(f->{long id=enqueue(f);var c=stage(f,id);when(db().roles.findActiveGlobalRole(f.base().actor().userId(),"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());db().permissionGranted.set(false);
   assertThatThrownBy(()->full.hoanTat(id,c.generation(),c.owner())).hasMessage("ACCEPTED_WORK_FORBIDDEN");assertThat(base.repo.doc(id).getCompletedAt()).isNull();
  });}
  @Test void newerFailedRunBlocksCurrentProofButKeepsOldHistoryAndGroupOwnership(){base.fixture(f->{long id=enqueue(f);var c=worker.nhan(id).orElseThrow();worker.tinh(c);String manifest=base.repo.doc(id).getKetQuaCongBoJson();long newer=enqueue(f);
@@ -152,5 +154,41 @@ class HoanTatLanXetSqlIT {
   assertThat(reader.danhSach(f.round(),id,new int[]{0,20},null,null,null,"nguyen tien")).isEqualTo(found);assertThat(reader.danhSach(f.round(),id,new int[]{0,20},null,null,null,"Current source name changed").totalElements()).isZero();
   assertThatThrownBy(()->reader.danhSach(f.round()+100000,id,new int[]{0,20},null,null,null,"nguyen")).hasMessage("NOT_FOUND");
   assertThat(db().em.unwrap(org.hibernate.engine.spi.SessionImplementor.class).getPersistenceContextInternal().getEntitiesByKey().values().stream().filter(e->e instanceof pbl6.ctsv.hocbong.kkht.xet.entity.KetQuaXet||e instanceof pbl6.ctsv.hocbong.kkht.xet.entity.KiemTraDieuKien).count()).isZero();
+ });}
+
+ // HBAZ: actual SQL permission resolver; only accepted Auth identity/network is a double.
+ record HbazPermission(long grant,FoundationAuthzPort port){}
+ HbazPermission canonical(HsiDuLieuSqlIT.Fixture f){
+  long user=f.base().actor().userId();db().jdbc.update("INSERT dbo.can_bo(ma_cb,ho_ten,nguoi_dung_id) VALUES(?,N'SYN-HBAZ worker',?)","HB"+UUID.randomUUID().toString().substring(0,8),user);
+  long grant=db().jdbc.queryForObject("SET NOCOUNT ON;DECLARE @ids TABLE(id bigint);INSERT dbo.phan_quyen_nguoi_dung(nguoi_dung_id,vai_tro_id,ma_phan_he,don_vi_id,bao_gom_don_vi_con,hieu_luc_tu,nguoi_cap_quyen_id,thoi_diem_tao,la_grant_chuan) OUTPUT INSERTED.id INTO @ids SELECT ?,id,N'HOC_BONG',NULL,0,DATEADD(second,-60,SYSDATETIMEOFFSET()),?,SYSDATETIMEOFFSET(),1 FROM dbo.vai_tro WHERE ma=N'cv_ctsv';SELECT id FROM @ids",Long.class,user,user);
+  var port=new pbl6.ctsv.foundation.authz.FoundationAuthzService(new pbl6.ctsv.foundation.authz.PermissionCatalogCache(db().jdbc,java.time.Clock.systemUTC()),new pbl6.ctsv.foundation.authz.AuthzGrantReader(db().jdbc),new pbl6.ctsv.foundation.authz.PermissionResolver());return new HbazPermission(grant,port);
+ }
+ void revoke(HbazPermission permission){db().jdbc.update("UPDATE dbo.phan_quyen_nguoi_dung SET hieu_luc_den=DATEADD(second,-1,SYSDATETIMEOFFSET()) WHERE id=?",permission.grant());}
+ @Test void HBAZ_acceptedLegacyRoleIdRemainsProvenanceWhileCanonicalPermissionRunsTheFullPipeline(){base.fixture(f->{
+  eligible(f);long id=enqueue(f),oldRole=base.repo.doc(id).getVaiTroChayId();assertThat(db().jdbc.queryForObject("SELECT ma FROM dbo.vai_tro WHERE id=?",String.class,oldRole)).isEqualTo("hoc_bong_chuyen_vien");
+  var permission=canonical(f);var live=publisher(base.fund.wiring.getBean(NhatKyHocBongWriter.class),permission.port());var executor=worker(List.of(live),base.repo,permission.port());executor.tinh(executor.nhan(id).orElseThrow());
+  assertThat(base.repo.doc(id).getTrangThai()).isEqualTo("succeeded");assertThat(base.repo.doc(id).getVaiTroChayId()).isEqualTo(oldRole);assertThat(read().danhSach(f.round(),id,new int[]{0,20},null,null,null,null).totalElements()).isEqualTo(2);
+ });}
+ @Test void HBAZ_revocationAfterClaimPreventsBatchWritesAndTerminatesWithoutPublishing(){base.fixture(f->{
+  long id=enqueue(f);var permission=canonical(f);var executor=worker(List.of(full),base.repo,permission.port());var claim=executor.nhan(id).orElseThrow();revoke(permission);
+  var failure=catchThrowableOfType(()->executor.tinh(claim),HocBongFailure.class);assertThat(failure).hasMessage("ACCEPTED_WORK_FORBIDDEN");executor.thatBai(claim,failure);
+  assertThat(results.dem(id,claim.generation())).isZero();assertThat(base.repo.doc(id).getTrangThai()).isEqualTo("failed");assertThat(base.repo.doc(id).getPublishedGeneration()).isNull();
+ });}
+ @Test void HBAZ_revocationAfterCompleteStagingPreventsAtomicPublication(){base.fixture(f->{
+  long id=enqueue(f);var claim=stage(f,id);var permission=canonical(f);revoke(permission);var live=publisher(base.fund.wiring.getBean(NhatKyHocBongWriter.class),permission.port());
+  assertThatThrownBy(()->live.hoanTat(id,claim.generation(),claim.owner())).hasMessage("ACCEPTED_WORK_FORBIDDEN");assertThat(base.repo.doc(id).getPublishedGeneration()).isNull();assertThat(base.repo.doc(id).getCompletedAt()).isNull();assertThat(results.dem(id,claim.generation())).isEqualTo(2);
+ });}
+
+ @Test void HBAZ_actionsFollowCurrentFundProofAndKeepHistoryReplayAvailable(){base.fixture(f->{
+  eligible(f);long id=enqueue(f);worker.tinh(worker.nhan(id).orElseThrow());var permission=canonical(f);
+  var beans=new org.springframework.beans.factory.support.StaticListableBeanFactory();beans.addBean("roots",db().context.getBean(DotXetRepository.class));beans.addBean("runs",base.repo);beans.addBean("proofs",proofs());
+  var advice=new pbl6.ctsv.hocbong.web.HocBongAllowedActions(db().json,permission.port(),beans.getBeanProvider(DotXetRepository.class),beans.getBeanProvider(LanXetRepository.class),db().context.getBean(PlatformTransactionManager.class),beans.getBeanProvider(KetQuaXetHoanTatAccess.class));
+  var request=new org.springframework.mock.web.MockHttpServletRequest("GET","/api/ctsv/hoc-bong/quan-ly/kkht/dot-xet/"+f.round()+"/lan-xet/"+id);
+  FoundationAuthzRequestContext.bindIdentity(request,new FoundationAuthzPort.UserIdentity(f.base().actor().userId(),null,1L));
+  java.util.function.Supplier<com.fasterxml.jackson.databind.JsonNode> view=()->(com.fasterxml.jackson.databind.JsonNode)advice.beforeBodyWrite(service.doc(f.round(),id),null,org.springframework.http.MediaType.APPLICATION_JSON,org.springframework.http.converter.json.MappingJackson2HttpMessageConverter.class,new org.springframework.http.server.ServletServerHttpRequest(request),new org.springframework.http.server.ServletServerHttpResponse(new org.springframework.mock.web.MockHttpServletResponse()));
+  assertThat(view.get().path("allowedActions").toString()).contains("export.confirm");String hash=base.repo.doc(id).getResultHash();
+  db().jdbc.update("UPDATE dbo.kkht_nhom_quy SET so_du_ky_truoc=so_du_ky_truoc+1 WHERE hoc_ky_id=? AND khoa_hoc_id=? AND nganh_noi_bo_id=?",f.base().source(),f.group().cohort(),f.group().major());
+  String tag=base.fund.hsi.groups.writer.doc(f.round()).etag();var preview=base.fund.service.xemTruoc(f.round(),f.group().cohort(),f.group().major(),tag);base.fund.service.luu(f.round(),f.group().cohort(),f.group().major(),tag,preview.fundEtag(),preview.previewRevision(),f.base().actor());
+  assertThat(view.get().path("allowedActions").toString()).doesNotContain("export.confirm","selection.confirm").contains("export.replay");assertThat(base.repo.doc(id).getResultHash()).isEqualTo(hash);
  });}
 }

@@ -1,3 +1,4 @@
+import {useHocBongAction} from '../access/HocBongPermissions';
 import {useEffect,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
@@ -45,7 +46,8 @@ export function GroupFunds({client,round,etag,onReload,onForbidden,onBusy,onObse
  useEffect(()=>{callbacks.current.onBusy(phase==='reading'||phase==='saving'||phase==='unknown');},[phase]);
  useEffect(()=>{if(version)versionHeading.current?.focus();},[version]);
  useEffect(()=>{const status=contextBlocked?'blocked':phase==='reading'||phase==='saving'?'loading':phase==='unknown'?'unknown':phase==='blocked'?'blocked':error?'error':meta?'current':'not-read';callbacks.current.onObserve?.({status,value:status==='current'?meta:null});},[meta,phase,error,contextBlocked]);
- const busy=phase==='reading'||phase==='saving',active=meta?.groups.find(g=>groupKey(g.group)===selected),editable=round.status==='draft'&&round.semester.selectable;
+ const canPreview=useHocBongAction(meta,'fund.preview','hocbong.kkht.round.manage'),canConfirm=useHocBongAction(quote,'fund.confirm','hocbong.kkht.round.manage');
+ const busy=phase==='reading'||phase==='saving',active=meta?.groups.find(g=>groupKey(g.group)===selected),editable=canPreview&&round.status==='draft'&&round.semester.selectable;
  const groups=meta?.groups??[],cohortRows=groups.filter(e=>!filters.cohort||fieldValue(e.group,'cohortId')===filters.cohort),facultyRows=cohortRows.filter(e=>!filters.faculty||fieldValue(e.group,'facultyId')===filters.faculty);
  const visible=facultyRows.filter(e=>(!filters.major||fieldValue(e.group,'internalMajorId')===filters.major)&&(!filters.status||filters.status==='has-version'&&e.fund.current!==null||filters.status==='no-version'&&e.fund.current===null||filters.status==='missing-balance'&&e.fund.sourceOpeningBalance===null));
  const cohorts=filterOptions(groups,'cohortId',g=>g.cohortCode??'Khóa chưa có mã'),faculties=filterOptions(cohortRows,'facultyId',g=>g.facultyName??g.facultyCode??'Chưa xác định Khoa'),majors=filterOptions(facultyRows,'internalMajorId',g=>g.internalMajorName??g.internalMajorCode??'Chưa xác định Ngành');
@@ -63,11 +65,11 @@ export function GroupFunds({client,round,etag,onReload,onForbidden,onBusy,onObse
    if(alive.current&&!c.signal.aborted){if(memory)memory.unknownGroupKey=null;if(recover)setDialogView('history');setMeta(fresh);setHistory(rows);setPhase('idle');setNotice(recover?'Đã tải lại quỹ hiện hành và lịch sử để đối chiếu. Nếu cần cập nhật, hãy xem trước lại quỹ.':'');}}
   catch(e){if(!c.signal.aborted){if(recover){failure(e,true);}else{setDialogView(null);setMeta(null);failure(e);}}}finally{finish(c);}
  }
- async function preview(entry:GroupFund){if(writeLocked)return;const c=begin();if(!c)return;setDialogView('preview');setSelected(groupKey(entry.group));setQuote(null);setVersion(null);setHistory(null);
+ async function preview(entry:GroupFund){if(!canPreview||writeLocked)return;const c=begin();if(!c)return;setDialogView('preview');setSelected(groupKey(entry.group));setQuote(null);setVersion(null);setHistory(null);
   try{const p=await previewFund(client,round,entry.group,etag,c.signal);if(alive.current&&!c.signal.aborted){if(p.fundEtag!==entry.fundEtag){setError('Quỹ đã thay đổi từ lần đọc trước. Hãy tải lại quỹ rồi xem trước lại.');}else{setQuote(p);result.current?.focus();}setPhase('idle');}}
   catch(e){if(!c.signal.aborted)failure(e);}finally{finish(c);}
  }
- async function confirm(){if(writeLocked||contextBlocked||!quote||!active)return;const c=begin(true);if(!c)return;const entry=active,p=quote;if(memory)memory.unknownGroupKey=groupKey(entry.group);
+ async function confirm(){if(!canConfirm||writeLocked||contextBlocked||!quote||!active)return;const c=begin(true);if(!c)return;const entry=active,p=quote;if(memory)memory.unknownGroupKey=groupKey(entry.group);
   try{const saved=await confirmFund(client,round,entry.group,p);const [fresh,rows]=await Promise.all([readMeta(c.signal),listFundVersions(client,round,entry.group,saved.fund.rootId,0,c.signal)]);
    if(alive.current&&!c.signal.aborted){if(memory)memory.unknownGroupKey=null;setMeta(fresh);setHistory(rows);setDialogView('history');setQuote(null);setVersion(null);setPhase('idle');const current=fresh.groups.find(g=>groupKey(g.group)===groupKey(entry.group));
     setNotice((saved.changed?'Đã xác nhận quỹ, lưu phiên ':'Quỹ không thay đổi; vẫn dùng phiên ')+saved.fund.current!.version+'.'+(current?.fundEtag!==saved.fundEtag?' Quỹ hiện hành có thay đổi tiếp; hãy đối chiếu trước thao tác mới.':''));result.current?.focus();}}
@@ -109,7 +111,7 @@ export function GroupFunds({client,round,etag,onReload,onForbidden,onBusy,onObse
   {writeLocked&&<p>Đang theo dõi hoặc xác minh yêu cầu chạy xét; chỉ xem quỹ và lịch sử, chưa thay đổi quỹ.</p>}
   {!editable&&started&&<p>Đợt hoặc học kỳ hiện chỉ cho xem quỹ và lịch sử đã lưu.</p>}
   {active&&dialogView&&<HocBongDialog returnFocus={opener.current} title={dialogView==='preview'?'Xem trước quỹ nhóm':version?'Chi tiết phiên quỹ '+version.version:'Lịch sử quỹ nhóm'} error={error} busy={phase==='saving'} onClose={closeDialog} footer={<>
-    {phase==='unknown'?<Button disabled={busy} onClick={()=>void reload(true)}>Kiểm tra kết quả lưu quỹ</Button>:contextBlocked?<Button variant="secondary" disabled={busy} onClick={onReload}>Tải lại chi tiết để đối chiếu quỹ</Button>:quote?<Button disabled={writeLocked||busy||phase==='blocked'} onClick={()=>void confirm()}>Xác nhận quỹ</Button>:null}
+    {phase==='unknown'?<Button disabled={busy} onClick={()=>void reload(true)}>Kiểm tra kết quả lưu quỹ</Button>:contextBlocked?<Button variant="secondary" disabled={busy} onClick={onReload}>Tải lại chi tiết để đối chiếu quỹ</Button>:quote&&canConfirm?<Button disabled={writeLocked||busy||phase==='blocked'} onClick={()=>void confirm()}>Xác nhận quỹ</Button>:null}
     {dialogView==='preview'&&!quote&&!contextBlocked&&phase==='idle'&&editable&&<><Button variant="secondary" disabled={writeLocked||busy} onClick={()=>void preview(active)}>Xem trước lại quỹ</Button><Button variant="secondary" disabled={busy} onClick={()=>void reload()}>Tải lại quỹ</Button></>}
     {version&&<Button variant="secondary" disabled={busy} onClick={()=>{setVersion(null);queueMicrotask(()=>result.current?.focus());}}>Quay lại lịch sử quỹ</Button>}
     <Button variant="secondary" disabled={phase==='saving'} onClick={closeDialog}>{dialogView==='preview'?'Đóng bản xem trước':'Đóng lịch sử quỹ'}</Button>

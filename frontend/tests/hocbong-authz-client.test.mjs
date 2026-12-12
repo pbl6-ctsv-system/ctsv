@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHocBongClient} from '../src/features/hocbong/api/authz-client.mjs';
+import {apiJson,downloadBlob,setDefaultAuthzHooks} from '../src/shared/api/http.ts';
+import {ApiError} from '../src/shared/auth/auth-client.mjs';
+const transport={apiJson,downloadBlob};
+const legacy='/api/ctsv/hoc-bong/kkht/dot-xet';
+const canonical='/api/ctsv/hoc-bong/quan-ly/kkht/dot-xet';
+test('HBAZ-F01 canonical transport preserves exact JSON, CAS and receipt headers',async()=>{
+ const calls=[],body={id:'9007199254740993',amount:'10000000.0000000001',allowedActions:['round.update']};
+ const client={request:async(path,options)=>{calls.push({path,options});return new Response(JSON.stringify(body),{status:201,headers:{'Content-Type':'application/json',ETag:'"v4"',Location:canonical+'/7','Idempotency-Replayed':'false','X-Authz-Revision':'c4-u1'}});}};
+ const wrapped=createHocBongClient(client,transport),input={name:'Đợt SYN',amount:'10000000.0000000001'};
+ const response=await wrapped.request(legacy,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/vnd.ctsv.hoc-bong.kkht.groups-1+json','If-Match':'"v3"','Idempotency-Key':'a0000000-0000-4000-8000-000000000001'},body:JSON.stringify(input)});
+ assert.equal(calls[0].path,canonical);assert.deepEqual(JSON.parse(calls[0].options.body),input);
+ assert.equal(calls[0].options.headers['If-Match'],'"v3"');assert.equal(response.status,201);
+ assert.equal(response.headers.get('ETag'),'"v4"');assert.equal(response.headers.get('Idempotency-Replayed'),'false');assert.deepEqual(await response.json(),body);
+});
+test('HBAZ-F02 observes shared authz revision and error hooks',async(t)=>{
+ const seen=[];const off=setDefaultAuthzHooks({onRevision:r=>seen.push(r),onReloadCapabilities:c=>seen.push(c)});t.after(off);
+ const wrapped=createHocBongClient({request:async()=>new Response('{}',{headers:{'Content-Type':'application/json','X-Authz-Revision':'c5-u2'}})},transport);
+ await wrapped.request(legacy);assert.deepEqual(seen,['c5-u2']);
+ const error=new ApiError(403,'PERMISSION_REVOKED_OR_CHANGED',[],{authzAction:'RELOAD_CAPABILITIES',authzRevision:'c6-u3'});
+ const denied=createHocBongClient({request:async()=>{throw error;}},transport);
+ await assert.rejects(()=>denied.request(legacy),e=>e===error);assert.deepEqual(seen,['c5-u2','c6-u3','PERMISSION_REVOKED_OR_CHANGED']);
+});
+test('HBAZ-F03 authorized download preserves bytes and filename',async()=>{
+ let path;const bytes=new Uint8Array([80,75,3,4,0,255]);
+ const wrapped=createHocBongClient({request:async p=>{path=p;return new Response(bytes,{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="hb-syn.xlsx"'}});}},transport);
+ const response=await wrapped.request(legacy+'/7/ban-xuat/8/noi-dung',{headers:{Accept:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}});
+ assert.equal(path,canonical+'/7/ban-xuat/8/noi-dung');assert.deepEqual(new Uint8Array(await response.arrayBuffer()),bytes);assert.match(response.headers.get('Content-Disposition'),/hb-syn.xlsx/);
+});
+test('HBAZ-F04 refuses foreign and non-HB paths before authenticated transport',async()=>{
+ let calls=0;const wrapped=createHocBongClient({request:async()=>{calls++;return new Response('{}');}},transport);
+ for(const path of ['https://example.invalid/api/ctsv/hoc-bong','/api/ctsv/mghp/quan-ly/ho-so'])await assert.rejects(()=>wrapped.request(path));
+ assert.equal(calls,0);
+});
+test('HBAZ-F05 preserves abort signal and never repeats an ambiguous POST',async()=>{
+ const abort=new AbortController();let calls=0,signal;const error=new TypeError('synthetic lost ACK');
+ const wrapped=createHocBongClient({request:async(_p,o)=>{calls++;signal=o.signal;throw error;}},transport);
+ await assert.rejects(()=>wrapped.request(legacy,{method:'POST',signal:abort.signal,headers:{'Content-Type':'application/json'},body:'{}'}),e=>e===error);
+ assert.equal(calls,1);assert.equal(signal,abort.signal);
+});

@@ -38,9 +38,9 @@ class QuyTacMvcTest {
     private QuyTacDtos.DetailV2 detail;
     @BeforeEach void setup() {
         when(auth.verifyAccessToken("synthetic")).thenReturn(principal);when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(identities.identify(principal,true)).thenReturn(new FoundationAccess.Identity(10,null,principal));
-        when(roles.findActiveGlobalRole(10,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(20)));
-        mvc=MockMvcBuilders.standaloneSetup(new QuyTacController(auth,new HocBongAccess(manager,identities,roles),service,QuyTacFixtures.JSON)).setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
+        when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(10,null,principal));
+        when(roles.findActiveGlobalRole(10,"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(20)));
+        mvc=MockMvcBuilders.standaloneSetup(new QuyTacController(auth,new HocBongAccess(manager,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles)),service,QuyTacFixtures.JSON)).setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
         var c=QuyTacFixtures.commandV2();detail=new QuyTacDtos.DetailV2("9007199254740993",3,2,c.decisionNumber(),c.legalBasis(),c.effectiveFrom().toString(),null,null,c.conditions(),c.levels(),"draft",null,true,null,QuyTacDtos.calculation());
     }
     @Test void HB_RULE_04_requiresBearerBeforeService() throws Exception {
@@ -57,7 +57,7 @@ class QuyTacMvcTest {
     void HB_RULE_04_studentOrUnrelatedRoleCannotUseManagementApi(String method) throws Exception {
         when(roles.findActiveGlobalRole(anyLong(),anyString(),anyString())).thenReturn(Optional.empty());
         var request=switch(method){case "POST"->post(BASE);case "PUT"->put(BASE+"/7");default->get(BASE);};
-        mvc.perform(request.header("Authorization","Bearer synthetic").contentType(MediaType.APPLICATION_JSON).content(QuyTacFixtures.bodyV2().toString())).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));verifyNoInteractions(service);
+        mvc.perform(request.header("Authorization","Bearer synthetic").contentType(MediaType.APPLICATION_JSON).content(QuyTacFixtures.bodyV2().toString())).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));verifyNoInteractions(service);
     }
     @Test void HB_RULE_05_createUsesTrustedActorAndStrictDtoStringDecimals() throws Exception {
         when(service.tao(any(),any())).thenReturn(new QuyTacDtos.View(detail,"\"v1\""));

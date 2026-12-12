@@ -15,6 +15,6 @@ import pbl6.ctsv.shared.files.ManagedFiles;
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 public class TepHocBongConfiguration {
- @Bean TepHocBongService tepHocBongService(AuthAccess auth,FoundationAccess identity,FoundationRoleAccess roles,ObjectProvider<ManagedFiles> files,ObjectProvider<TepHocBongReference> references,PlatformTransactionManager manager){return new TepHocBongService(auth,identity,roles,files,references,manager);}
+ @Bean TepHocBongService tepHocBongService(AuthAccess auth,FoundationAccess identity,FoundationRoleAccess roles,ObjectProvider<ManagedFiles> files,ObjectProvider<TepHocBongReference> references,PlatformTransactionManager manager,pbl6.ctsv.foundation.api.FoundationAuthzPort authz){return new TepHocBongService(auth,identity,roles,files,references,manager,authz);}
  @Bean FileReadPolicy tepHocBongReadPolicy(TepHocBongService files){return new FileReadPolicy(){public String scope(){return TepHocBongService.SCOPE;}public boolean canRead(long id,FoundationAccess.Identity identity){return files.canRead(id,identity);}};}
 }

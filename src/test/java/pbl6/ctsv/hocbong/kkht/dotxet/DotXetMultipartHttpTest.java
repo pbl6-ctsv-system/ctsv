@@ -88,7 +88,7 @@ class DotXetMultipartHttpTest extends DotXetMultipartCases {
 
         @Bean HocBongAccess roundAccess(PlatformTransactionManager manager, FoundationAccess identities,
                 FoundationRoleAccess roles) {
-            return new HocBongAccess(manager, identities, roles);
+            return new HocBongAccess(manager, identities, roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.port());
         }
 
         @Bean FilterRegistrationBean<CorsFilter> hocBongCors(Environment environment) {
@@ -164,10 +164,10 @@ abstract class DotXetMultipartCases {
         multipartParsingAttempts.set(0);
         when(auth.verifyAccessToken("student")).thenReturn(STUDENT);
         when(auth.verifyAccessToken("specialist")).thenReturn(SPECIALIST);
-        when(identities.identify(STUDENT, true)).thenReturn(new FoundationAccess.Identity(301, 71L, STUDENT));
-        when(identities.identify(SPECIALIST, true)).thenReturn(new FoundationAccess.Identity(302, null, SPECIALIST));
-        when(roles.findActiveGlobalRole(301, "HOC_BONG", "hoc_bong_chuyen_vien")).thenReturn(Optional.empty());
-        when(roles.findActiveGlobalRole(302, "HOC_BONG", "hoc_bong_chuyen_vien"))
+        when(identities.identify(STUDENT,false)).thenReturn(new FoundationAccess.Identity(301, 71L, STUDENT));
+        when(identities.identify(SPECIALIST,false)).thenReturn(new FoundationAccess.Identity(302, null, SPECIALIST));
+        when(roles.findActiveGlobalRole(301, "HOC_BONG", "cv_ctsv")).thenReturn(Optional.empty());
+        when(roles.findActiveGlobalRole(302, "HOC_BONG", "cv_ctsv"))
                 .thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(74)));
         when(manager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
     }

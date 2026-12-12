@@ -1,0 +1,35 @@
+const LEGACY='/api/ctsv/hoc-bong';
+const MANAGEMENT=LEGACY+'/quan-ly';
+/** Retains the existing feature API validators while every new request uses shared AUTHZ transport. */
+export function createHocBongClient(client, {apiJson,downloadBlob}) {
+ return {...client,request:async(path,init={})=>{
+  const profile=path==='/api/xac-thuc/toi'&&(init.method??'GET')==='GET';
+  if(typeof path!=='string'||!profile&&!(path===LEGACY||path.startsWith(LEGACY+'/')))throw new Error('Đường dẫn Học bổng không hợp lệ.');
+  const url=profile?path:path===MANAGEMENT||path.startsWith(MANAGEMENT+'/')||path.startsWith(MANAGEMENT+'?')?path:MANAGEMENT+path.slice(LEGACY.length);
+  let receivedHeaders=new Headers();
+  const observed={...client,request:async(...args)=>{const response=await client.request(...args);receivedHeaders=new Headers(response.headers);return response;}};
+  const inputHeaders=new Headers(init.headers),accept=inputHeaders.get('Accept')??'';
+  const headers=Object.fromEntries(inputHeaders.entries());
+  if(accept.includes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')||accept==='application/pdf'){
+   const value=await downloadBlob(observed,url,{headers,signal:init.signal});
+   const responseHeaders=new Headers({'Content-Type':receivedHeaders.get('Content-Type')??value.contentType,'Content-Disposition':receivedHeaders.get('Content-Disposition')??`attachment; filename*=UTF-8''${encodeURIComponent(value.filename)}`});
+   if(value.etag)responseHeaders.set('ETag',value.etag);
+   if(value.authzRevision)responseHeaders.set('X-Authz-Revision',value.authzRevision);
+   return new Response(value.blob,{status:200,headers:responseHeaders});
+  }
+  const ifMatch=inputHeaders.get('If-Match')??undefined,idempotencyKey=inputHeaders.get('Idempotency-Key')??undefined;
+  delete headers['if-match'];delete headers['idempotency-key'];delete headers['content-type'];
+  let body;
+  if(init.body!==undefined&&init.body!==null){
+   if(typeof init.body!=='string')throw new Error('Dữ liệu JSON Học bổng không hợp lệ.');
+   body=JSON.parse(init.body);
+  }
+  const value=await apiJson(observed,url,{method:init.method??'GET',headers,body,ifMatch,idempotencyKey,signal:init.signal});
+  const responseHeaders=new Headers({'Content-Type':receivedHeaders.get('Content-Type')??'application/json'});
+  if(value.etag)responseHeaders.set('ETag',value.etag);
+  if(value.location)responseHeaders.set('Location',value.location);
+  if(value.authzRevision)responseHeaders.set('X-Authz-Revision',value.authzRevision);
+  if(value.idempotencyReplayed!==null)responseHeaders.set('Idempotency-Replayed',String(value.idempotencyReplayed));
+  return new Response(value.status===204?null:JSON.stringify(value.data),{status:value.status,headers:responseHeaders});
+ }};
+}

@@ -12,7 +12,7 @@ import pbl6.ctsv.hocbong.validation.HocBongRequestValidator;
 import pbl6.ctsv.hocbong.web.HocBongHttp;
 
 @RestController
-@RequestMapping("/api/ctsv/hoc-bong/hoc-ky")
+@RequestMapping({"/api/ctsv/hoc-bong/hoc-ky","/api/ctsv/hoc-bong/quan-ly/hoc-ky"})
 @ConditionalOnProperty(name = "ctsv.foundation.enabled", havingValue = "true")
 public class HocKyHeThongController {
     private final AuthAccess auth;
@@ -25,7 +25,7 @@ public class HocKyHeThongController {
     }
     @GetMapping
     public ResponseEntity<HocKyHeThongDtos.Page> danhSach(HttpServletRequest request) {
-        var result = access.executeConsistentRead(HocBongHttp.principal(request, auth), actor -> {
+        var result = access.executeConsistentRead(HocBongHttp.caller(request,auth), actor -> {
             var query = HocBongHttp.getQuery(request, "q", "page", "size");
             return service.danhSach(HocBongRequestValidator.queryText(HocBongHttp.parameter(query, "q")),
                     HocBongRequestValidator.page(HocBongHttp.parameter(query, "page"), HocBongHttp.parameter(query, "size")));
@@ -34,7 +34,7 @@ public class HocKyHeThongController {
     }
     @GetMapping("/mac-dinh")
     public ResponseEntity<HocKyHeThongDtos.MacDinh> macDinh(HttpServletRequest request) {
-        var result = access.executeConsistentRead(HocBongHttp.principal(request, auth), actor -> {
+        var result = access.executeConsistentRead(HocBongHttp.caller(request,auth), actor -> {
             HocBongHttp.getQuery(request);
             return service.macDinh();
         });
@@ -42,7 +42,7 @@ public class HocKyHeThongController {
     }
     @GetMapping("/{idHocKy}")
     public ResponseEntity<HocKyHeThongDtos.HocKy> doc(@PathVariable String idHocKy, HttpServletRequest request) {
-        var result = access.executeConsistentRead(HocBongHttp.principal(request, auth), actor -> {
+        var result = access.executeConsistentRead(HocBongHttp.caller(request,auth), actor -> {
             HocBongHttp.getQuery(request);
             return service.doc(HocBongRequestValidator.id("idHocKy", idHocKy));
         });

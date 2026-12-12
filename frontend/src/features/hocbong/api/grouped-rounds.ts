@@ -64,7 +64,7 @@ function legacy(value:unknown):LegacyRound|null{
  if(canonical&&s?.formatVersion!==4||!canonical&&f.inputModel!=='LEGACY')return null;
  const groups:{label:string;programmes:string[]}[]=[];
  if(s){if(!Array.isArray(s.groups))return null;for(const v of s.groups){const g=record(v);if(!g)return null;const texts=['cohortCode','majorName','nationalMajorName','programName'].map(k=>g[k]).filter((x):x is string=>typeof x==='string');groups.push({label:texts.join(' · ')||'Nhóm lịch sử',programmes:[]});}}
- return{id:envelope.id,inputModel:'LEGACY',semester:f.semester,number:r.number,name:r.name,status:r.status,ruleVersionId:r.ruleVersionId as string|null,applyGraduationEligibility:r.applyGraduationEligibility as boolean|null,programTypeFilter:r.programTypeFilter as LegacyRound['programTypeFilter'],upgradeable:canonical,groups};
+ return{allowedActions:envelope.allowedActions as string[]|undefined,id:envelope.id,inputModel:'LEGACY',semester:f.semester,number:r.number,name:r.name,status:r.status,ruleVersionId:r.ruleVersionId as string|null,applyGraduationEligibility:r.applyGraduationEligibility as boolean|null,programTypeFilter:r.programTypeFilter as LegacyRound['programTypeFilter'],upgradeable:canonical,groups};
 }
 export async function readGroupedRound(client:AuthClient,key:string,signal?:AbortSignal):Promise<RoundView>{
  if(!id(key))throw invalid();const r=await client.request(ROUNDS+'/'+key,{headers,signal:requestSignal(signal)}),b:unknown=await r.json(),tag=r.headers.get('ETag');

@@ -83,10 +83,10 @@ class SnapshotHocVuSqlIT {
         var principal=new pbl6.ctsv.auth.AuthAccess.Principal("SYN-http",UUID.randomUUID(),0);
         var denied=new pbl6.ctsv.auth.AuthAccess.Principal("SYN-student",UUID.randomUUID(),0);
         when(auth.verifyAccessToken("cv")).thenReturn(principal);when(auth.verifyAccessToken("student")).thenReturn(denied);
-        when(source.db.identities.identify(principal,true)).thenReturn(new pbl6.ctsv.foundation.api.FoundationAccess.Identity(f.base().actor().userId(),null,principal));
-        when(source.db.identities.identify(denied,true)).thenReturn(new pbl6.ctsv.foundation.api.FoundationAccess.Identity(999999,null,denied));
-        when(source.db.roles.findActiveGlobalRole(f.base().actor().userId(),"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new pbl6.ctsv.foundation.api.FoundationRoleAccess.ActiveRole(f.base().actor().roleId())));
-        when(source.db.roles.findActiveGlobalRole(999999,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());
+        when(source.db.identities.identify(principal,false)).thenReturn(new pbl6.ctsv.foundation.api.FoundationAccess.Identity(f.base().actor().userId(),null,principal));
+        when(source.db.identities.identify(denied,false)).thenReturn(new pbl6.ctsv.foundation.api.FoundationAccess.Identity(999999,null,denied));
+        when(source.db.roles.findActiveGlobalRole(f.base().actor().userId(),"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new pbl6.ctsv.foundation.api.FoundationRoleAccess.ActiveRole(f.base().actor().roleId())));
+        when(source.db.roles.findActiveGlobalRole(999999,"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());
         var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(new pbl6.ctsv.hocbong.kkht.snapshot.controller.SnapshotHocVuController(auth,source.db.context.getBean(HocBongAccess.class),source.db.json,production)).setControllerAdvice(new pbl6.ctsv.hocbong.web.HocBongErrors()).build();
         String path="/api/ctsv/hoc-bong/kkht/dot-xet/"+f.round()+"/snapshot-hoc-vu";
         try{

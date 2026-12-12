@@ -20,7 +20,10 @@ class PipelineCommitSqlIT {
  final HoanTatLanXetSqlIT h=new HoanTatLanXetSqlIT();HsiDuLieuSqlIT.Fixture fixture;final List<Long> ownRuns=new ArrayList<>();java.sql.Connection mutex;
  <T>T tx(Supplier<T> body){return h.db().tx.execute(s->body.get());}
  @BeforeAll void setup()throws Exception{
-  h.base.fund.hsi.groups.db=new ChuanBiDotXetSqlIT(){@Override javax.sql.DataSource database()throws Exception{return PipelineTestDatabase.migrate();}};h.setup();
+  var isolated=new ChuanBiDotXetSqlIT(){@Override javax.sql.DataSource database()throws Exception{return PipelineTestDatabase.migrate();}};
+  h.base.fund.hsi.groups.db=isolated;h.setup();
+  assertThat(h.db()).as("Fixture initialization must preserve the committed-test target").isSameAs(isolated);
+  assertThat(h.db().jdbc.queryForObject("SELECT DB_NAME()",String.class)).isEqualTo("ctsv_hocbong_pipeline_test");
   mutex=h.db().ds.getConnection();try(var s=mutex.createStatement();var r=s.executeQuery("DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=N'hocbong:pipeline-fixture:20261203',@LockMode='Exclusive',@LockOwner='Session',@LockTimeout=0;SELECT @r")){assertThat(r.next()).isTrue();assertThat(r.getInt(1)).isGreaterThanOrEqualTo(0);}
   fixture=tx(()->{
    var prior=h.db().jdbc.queryForList("SELECT CONVERT(nvarchar(max),value) FROM sys.extended_properties WHERE class=0 AND name=N'hoc_bong_pipeline_fixture'",String.class);
@@ -32,7 +35,7 @@ class PipelineCommitSqlIT {
   assertThat(h.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nguoi_dung WHERE id=? AND dia_chi_email LIKE 'SYN-HB-T037-%@example.invalid'",Long.class,fixture.base().actor().userId())).isEqualTo(1);
   when(h.base.auth.requireAcceptedWorkAccess(any(),any())).thenReturn(new AuthAccess.State(h.base.principal.accountId(),true,"1",true));
   when(h.db().identities.identify(any(),eq(false))).thenReturn(new FoundationAccess.Identity(fixture.base().actor().userId(),null,h.base.principal));
-  when(h.db().roles.findActiveGlobalRole(fixture.base().actor().userId(),"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(fixture.base().actor().roleId())));
+  when(h.db().roles.findActiveGlobalRole(fixture.base().actor().userId(),"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(fixture.base().actor().roleId())));
  }
  @AfterAll void close()throws Exception{if(mutex!=null)mutex.close();h.close();}
  @AfterEach void releaseOnlyOwnUnfinishedRuns(){for(long id:ownRuns)if(tx(()->h.base.repo.doc(id).getDangHoatDong()))h.worker.dung(id,null,"SYN_TEST_ABORTED",false,false);ownRuns.clear();}
@@ -54,7 +57,7 @@ class PipelineCommitSqlIT {
  @Test void exceptionAfterRealPublicationCommitDoesNotCreateRetryOrSecondAudit(){
   long id=enqueue();var claim=h.worker.nhan(id).orElseThrow();long audits=tx(()->h.base.fund.count("hb_nhat_ky"));var delegate=h.db().context.getBean(PlatformTransactionManager.class);var armed=new AtomicBoolean(true);
   PlatformTransactionManager uncertain=new PlatformTransactionManager(){public TransactionStatus getTransaction(TransactionDefinition d){return delegate.getTransaction(d);}public void rollback(TransactionStatus s){delegate.rollback(s);}public void commit(TransactionStatus s){boolean published=s.isNewTransaction()&&h.db().jdbc.queryForObject("SELECT trang_thai FROM dbo.kkht_lan_xet WHERE id=?",String.class,id).equals("succeeded");delegate.commit(s);if(published&&armed.compareAndSet(true,false))throw new TransactionSystemException("SYN commit acknowledgement lost",new java.sql.SQLException("SYN after real COMMIT","08S01"));}};
-  var full=new HoanTatLanXetService(uncertain,h.base.repo,h.results,h.db().context.getBean(DotXetRepository.class),h.base.fund.hsi.groups.writer,h.db().context.getBean(QuyTacApDungAccess.class),h.base.fund.service,h.base.auth,h.db().identities,h.db().roles,h.base.fund.wiring.getBean(HocVuHocBongTheoKySource.class),h.db().json,h.base.fund.wiring.getBean(NhatKyHocBongWriter.class));
+  var full=new HoanTatLanXetService(uncertain,h.base.repo,h.results,h.db().context.getBean(DotXetRepository.class),h.base.fund.hsi.groups.writer,h.db().context.getBean(QuyTacApDungAccess.class),h.base.fund.service,h.base.auth,h.db().identities,h.db().authz,h.base.fund.wiring.getBean(HocVuHocBongTheoKySource.class),h.db().json,h.base.fund.wiring.getBean(NhatKyHocBongWriter.class));
   RuntimeException error=catchThrowableOfType(()->h.worker(List.of(full)).tinh(claim),RuntimeException.class);assertThat(error).hasMessageContaining("SYN commit acknowledgement lost");h.worker.thatBai(claim,error);
   assertThat(tx(()->h.base.repo.doc(id).getTrangThai())).isEqualTo("succeeded");assertThat(tx(()->h.base.fund.count("hb_nhat_ky"))).isEqualTo(audits+1);h.full.hoanTat(id,claim.generation(),claim.owner());assertThat(tx(()->h.base.fund.count("hb_nhat_ky"))).isEqualTo(audits+1);
  }

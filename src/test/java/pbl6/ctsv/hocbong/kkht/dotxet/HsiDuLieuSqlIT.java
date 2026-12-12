@@ -23,9 +23,9 @@ import static org.assertj.core.api.Assertions.*;
 class HsiDuLieuSqlIT {
     final NhomPhamViSqlIT groups=new NhomPhamViSqlIT();AnnotationConfigApplicationContext wiring;
     DuLieuTheoKyService service;ChuanBiNhomService context;
+    HsiDuLieuSqlIT(){groups.db=ChuanBiDotXetSqlIT.periodSourceFixture();}
     ChuanBiDotXetSqlIT db(){return groups.db;}
     @BeforeAll void setup()throws Exception{
-        groups.db=ChuanBiDotXetSqlIT.periodSourceFixture();
         groups.setup();wiring=new AnnotationConfigApplicationContext();wiring.setParent(groups.child);
         wiring.getEnvironment().getPropertySources().addFirst(new MapPropertySource("hsi",Map.of("ctsv.foundation.enabled","true")));
         wiring.registerBean(HocVuHocBongTheoKySource.class,()->new HocVuHocBongTheoKyRepository(db().jdbc,db().json));

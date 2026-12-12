@@ -112,7 +112,7 @@ class DotXetMvcTest {
         when(auth.verifyAccessToken("synthetic")).thenReturn(principal);
         when(manager.getTransaction(any())).thenReturn(transaction);
         identity(null, true);
-        var access = new HocBongAccess(manager, identities, roles);
+        var access = new HocBongAccess(manager, identities, roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles));
         var cors = new HocBongWebConfiguration().hocBongCors(
                 new MockEnvironment().withProperty("ctsv.auth.origins[0]", ORIGIN));
         mvc = MockMvcBuilders.standaloneSetup(new DotXetController(auth,access,service,hocKy,new ObjectMapper(),dauVaoDotXet,phamVi,null,null),
@@ -159,7 +159,7 @@ class DotXetMvcTest {
                 .contentType(MediaType.TEXT_PLAIN).content("invalid");
 
         problem(mvc.perform(malformed), 401, "UNAUTHENTICATED");
-        problem(mvc.perform(bearer(malformed)), 403, "FORBIDDEN");
+        problem(mvc.perform(bearer(malformed)), 403, "PERMISSION_DENIED");
         verifyNoInteractions(service);
     }
 
@@ -168,11 +168,11 @@ class DotXetMvcTest {
         var revoked = mock(AuthFailure.class);
         when(revoked.status()).thenReturn(401);
         when(revoked.code()).thenReturn("TOKEN_REVOKED");
-        when(identities.identify(principal, true)).thenThrow(revoked)
-                .thenThrow(new FoundationAccess.Failure(403, "FORBIDDEN", "request"));
+        when(identities.identify(principal,false)).thenThrow(revoked)
+                .thenThrow(new FoundationAccess.Failure(403, "PERMISSION_DENIED", "request"));
 
         problem(mvc.perform(bearer(put(ROUNDS + "/bad-id").content("bad"))), 401, "TOKEN_REVOKED");
-        problem(mvc.perform(bearer(put(ROUNDS + "/bad-id").content("bad"))), 403, "FORBIDDEN");
+        problem(mvc.perform(bearer(put(ROUNDS + "/bad-id").content("bad"))), 403, "PERMISSION_DENIED");
         verifyNoInteractions(roles, service);
     }
 
@@ -187,8 +187,8 @@ class DotXetMvcTest {
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(content().json(
                         "{\"student\":" + student + ",\"specialist\":" + specialist + "}", JsonCompareMode.STRICT));
-        verify(identities).identify(principal, true);
-        verify(roles).findActiveGlobalRole(301, "HOC_BONG", "hoc_bong_chuyen_vien");
+        verify(identities).identify(principal,false);
+        verify(roles).findActiveGlobalRole(301, "HOC_BONG", "cv_ctsv");
     }
 
     @Test
@@ -198,7 +198,7 @@ class DotXetMvcTest {
         mvc.perform(bearer(get(SOURCES))).andExpect(status().isOk());
 
         identity(null, false);
-        problem(mvc.perform(bearer(get(SOURCES))), 403, "FORBIDDEN");
+        problem(mvc.perform(bearer(get(SOURCES))), 403, "PERMISSION_DENIED");
         verify(hocKy).timHocKyNguon(eq(null), aryEq(new int[]{0, 20}));
     }
 
@@ -405,8 +405,8 @@ class DotXetMvcTest {
         var ordered = inOrder(auth, manager, identities, roles, dauVaoDotXet);
         ordered.verify(auth).verifyAccessToken("synthetic");
         ordered.verify(manager).getTransaction(any());
-        ordered.verify(identities).identify(principal, true);
-        ordered.verify(roles).findActiveGlobalRole(301, "HOC_BONG", "hoc_bong_chuyen_vien");
+        ordered.verify(identities).identify(principal,false);
+        ordered.verify(roles,times(2)).findActiveGlobalRole(301, "HOC_BONG", "cv_ctsv");
         ordered.verify(dauVaoDotXet).create(command, KEY, actor);
         ordered.verify(manager).commit(transaction);
     }
@@ -535,7 +535,7 @@ class DotXetMvcTest {
         when(service.phamVi(1001)).thenReturn(new PhamViDtos.View("1001",TAG,null));
         mvc.perform(bearer(get(DETAIL+"/pham-vi"))).andExpect(status().isOk())
             .andExpect(content().json("{\"roundId\":\"1001\",\"roundEtag\":\"\\\"round_1001\\\"\",\"scope\":null}",JsonCompareMode.STRICT));
-        when(service.lookup(KEY,new HocBongAccess.Actor(301,null,74L))).thenReturn(new DotXetDtos.CreationLookup(KEY.toString(),"1001"));
+        when(service.lookup(KEY,new HocBongAccess.Actor(301,null,null))).thenReturn(new DotXetDtos.CreationLookup(KEY.toString(),"1001"));
         mvc.perform(bearer(get(BASE+"/kkht/lenh-tao-dot/"+KEY))).andExpect(status().isOk()).andExpect(jsonPath("$.roundId").value("1001"));
     }
 
@@ -584,8 +584,8 @@ class DotXetMvcTest {
     }
 
     private void identity(Long student, boolean specialist) {
-        when(identities.identify(principal, true)).thenReturn(new FoundationAccess.Identity(301, student, principal));
-        when(roles.findActiveGlobalRole(301, "HOC_BONG", "hoc_bong_chuyen_vien"))
+        when(identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(301, student, principal));
+        when(roles.findActiveGlobalRole(301, "HOC_BONG", "cv_ctsv"))
                 .thenReturn(specialist ? Optional.of(new FoundationRoleAccess.ActiveRole(74)) : Optional.empty());
     }
 

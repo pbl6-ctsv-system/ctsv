@@ -74,9 +74,9 @@ class DauVaoDotXetBrowserSqlIT {
                 long quyTac=QuyTacSqlFixtures.bootstrap(jdbc);
                 var cv=new AuthAccess.Principal("hi-cv",UUID.randomUUID(),0);var sv=new AuthAccess.Principal("hi-sv",UUID.randomUUID(),0);
                 var auth=mock(AuthAccess.class);when(auth.verifyAccessToken("hi-specialist")).thenReturn(cv);when(auth.verifyAccessToken("hi-student")).thenReturn(sv);
-                var identities=mock(FoundationAccess.class);when(identities.identify(cv,true)).thenReturn(new FoundationAccess.Identity(user,null,cv));when(identities.identify(sv,true)).thenReturn(new FoundationAccess.Identity(studentUser,71L,sv));
-                var roles=mock(FoundationRoleAccess.class);when(roles.findActiveGlobalRole(user,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(role)));
-                when(roles.findActiveGlobalRole(studentUser,"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.empty());
+                var identities=mock(FoundationAccess.class);when(identities.identify(cv,false)).thenReturn(new FoundationAccess.Identity(user,null,cv));when(identities.identify(sv,false)).thenReturn(new FoundationAccess.Identity(studentUser,71L,sv));
+                var roles=mock(FoundationRoleAccess.class);when(roles.findActiveGlobalRole(user,"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(role)));
+                when(roles.findActiveGlobalRole(studentUser,"HOC_BONG","cv_ctsv")).thenReturn(Optional.empty());
                 try(var context=new AnnotationConfigApplicationContext()){
                     context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("fixture",Map.of("ctsv.foundation.enabled","true","ctsv.auth.origins[0]","http://127.0.0.1:5174")));
                     context.registerBean(jakarta.persistence.EntityManager.class,()->em);context.registerBean(JdbcTemplate.class,()->jdbc);context.registerBean(ObjectMapper.class,()->json);

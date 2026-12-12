@@ -17,11 +17,11 @@ public class ChuanBiDuLieuFacade {
     private final HocBongAccess access;private final ChotDuLieuService writer;
     public ChuanBiDuLieuFacade(HocBongAccess access,ChotDuLieuService writer){this.access=access;this.writer=writer;}
     public Preview xem(AuthAccess.Principal principal,long round,String tag,Lenh request){
-        outside();return access.execute(principal,true,a->{throw new HocBongFailure(410,"INPUT_PREPARATION_RETIRED");});
+        outside();return access.execute(new HocBongAccess.Caller(principal,null),true,a->{throw new HocBongFailure(410,"INPUT_PREPARATION_RETIRED");});
     }
     public Created xacNhan(AuthAccess.Principal principal,long round,String tag,UUID key,Lenh request){
         outside();HocBongEtagGuard.match(tag,tag);byte[] hash=requestHash(round,tag,request,request.file());
-        return access.execute(principal,true,a->writer.replay(round,tag,key,hash,a).orElseThrow(()->new HocBongFailure(410,"INPUT_PREPARATION_RETIRED")));
+        return access.execute(new HocBongAccess.Caller(principal,null),true,a->writer.replay(round,tag,key,hash,a).orElseThrow(()->new HocBongFailure(410,"INPUT_PREPARATION_RETIRED")));
     }
     public static byte[] requestHash(long round,String tag,Lenh request,byte[] file){
         String sha=file==null?"NONE":HexFormat.of().formatHex(digest(file));

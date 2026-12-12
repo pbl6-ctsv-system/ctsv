@@ -19,6 +19,8 @@ import pbl6.ctsv.auth.AuthAccess;
 
 public final class HocBongHttp {
     public static final String BASE="/api/ctsv/hoc-bong";
+    public static final String LEGACY_BASE=BASE;
+    public static final String MANAGEMENT_BASE=BASE+"/quan-ly";
     private static final int BODY_LIMIT = 1_048_576;
     private static final String BEARER = "Bearer ";
 
@@ -37,6 +39,19 @@ public final class HocBongHttp {
             throw new HocBongFailure(401, "UNAUTHENTICATED");
         }
         return auth.verifyAccessToken(authorization.substring(BEARER.length()));
+    }
+
+    /** Auth I/O happens before a business transaction. Canonical identity is owned by the entry filter. */
+    public static pbl6.ctsv.hocbong.access.HocBongAccess.Caller caller(HttpServletRequest request,AuthAccess auth){
+        var principal=principal(request,auth);
+        var trusted=pbl6.ctsv.foundation.api.FoundationAuthzRequestContext.currentIdentity(request);
+        if(trusted.isPresent()||request.getRequestURI().startsWith(MANAGEMENT_BASE+"/")||request.getRequestURI().equals(MANAGEMENT_BASE)){
+            var identity=trusted.orElseGet(()->pbl6.ctsv.foundation.api.FoundationAuthzRequestContext.requireIdentity(request));
+            if(identity.staffId()==null)throw HocBongFailure.authorization(pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision.deny(pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason.PERMISSION_DENIED));
+            return new pbl6.ctsv.hocbong.access.HocBongAccess.Caller(principal,identity);
+        }
+        auth.requireCtsvAccess(principal,principal.accountId());
+        return new pbl6.ctsv.hocbong.access.HocBongAccess.Caller(principal,null);
     }
 
     public static Map<String, String[]> getQuery(HttpServletRequest request, String... allowed) {

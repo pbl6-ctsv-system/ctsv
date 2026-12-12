@@ -155,12 +155,12 @@ class ChotDuLieuSqlIT {
         fixture(f->{
             var p=preview.xem(f.context(),file,new int[]{0,20});var cmd=new Lenh(f.academicId(),bytes,p.body().previewRevision(),new int[]{0,20});
             var principal=new pbl6.ctsv.auth.AuthAccess.Principal("SYN-HB044-audit-fault",UUID.randomUUID(),0);
-            org.mockito.Mockito.when(db().identities.identify(principal,true)).thenReturn(new pbl6.ctsv.foundation.api.FoundationAccess.Identity(f.base().base().actor().userId(),null,principal));
-            org.mockito.Mockito.when(db().roles.findActiveGlobalRole(f.base().base().actor().userId(),"HOC_BONG","hoc_bong_chuyen_vien")).thenReturn(Optional.of(new pbl6.ctsv.foundation.api.FoundationRoleAccess.ActiveRole(f.base().base().actor().roleId())));
+            org.mockito.Mockito.when(db().identities.identify(principal,false)).thenReturn(new pbl6.ctsv.foundation.api.FoundationAccess.Identity(f.base().base().actor().userId(),null,principal));
+            org.mockito.Mockito.when(db().roles.findActiveGlobalRole(f.base().base().actor().userId(),"HOC_BONG","cv_ctsv")).thenReturn(Optional.of(new pbl6.ctsv.foundation.api.FoundationRoleAccess.ActiveRole(f.base().base().actor().roleId())));
             var audit=org.mockito.Mockito.mock(pbl6.ctsv.hocbong.nhatky.NhatKyHocBongWriter.class);org.mockito.Mockito.doThrow(new IllegalStateException("SYN-access-audit-fault")).when(audit).ghi(org.mockito.ArgumentMatchers.any());
             var failing=new LegacyPreparedFixture(db().context.getBean(pbl6.ctsv.hocbong.kkht.dotxet.repository.DotXetRepository.class),db().query,db().context.getBean(pbl6.ctsv.hocbong.api.QuyTacApDungAccess.class),academic.wiring.getBean(pbl6.ctsv.hocbong.kkht.snapshot.repository.SnapshotHocVuRepository.class),wiring.getBean(pbl6.ctsv.hocbong.kkht.snapshot.repository.DuLieuChuanBiRepository.class),contexts,preview,legacyFees,audit,db().json,Clock.systemUTC());
             var actual=org.springframework.orm.jpa.EntityManagerFactoryUtils.getTransactionalEntityManager(db().factory.getObject());assertThat(actual).isNotNull();assertThat(actual.getTransaction().getRollbackOnly()).isFalse();
-            assertThatThrownBy(()->db().context.getBean(pbl6.ctsv.hocbong.access.HocBongAccess.class).execute(principal,true,actor->failing.xacNhan(f.base().round(),f.tag(),UUID.randomUUID(),cmd,ChuanBiDuLieuFacade.requestHash(f.base().round(),f.tag(),cmd,bytes),file,actor))).hasMessage("SYN-access-audit-fault");
+            assertThatThrownBy(()->db().context.getBean(pbl6.ctsv.hocbong.access.HocBongAccess.class).execute(new pbl6.ctsv.hocbong.access.HocBongAccess.Caller(principal,null),true,actor->failing.xacNhan(f.base().round(),f.tag(),UUID.randomUUID(),cmd,ChuanBiDuLieuFacade.requestHash(f.base().round(),f.tag(),cmd,bytes),file,actor))).hasMessage("SYN-access-audit-fault");
             assertThat(actual.getTransaction().getRollbackOnly()).isTrue();
         });
         assertThat(db().jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.kkht_hoc_phi_sinh_vien_ky",Long.class)).isEqualTo(before);

@@ -38,7 +38,7 @@ class HocBongDataReadSqlIT {
         };
         FoundationRoleAccess roles=(u,m,r)->Optional.of(new FoundationRoleAccess.ActiveRole(74));
         when(auth.requireCtsvAccess(principal,principal.accountId())).thenAnswer(c->{assertThat(TransactionSynchronizationManager.isActualTransactionActive()).as("no nested Auth connection").isFalse();return new AuthAccess.State(principal.accountId(),true,"0",true);});
-        access=new HocBongAccess(manager,identity,roles);
+        access=new HocBongAccess(manager,identity,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.port());
     }
     void lock(String name){lock(name,1000);}
     void lock(String name,int timeout){
@@ -57,7 +57,7 @@ class HocBongDataReadSqlIT {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.tables",Integer.class)).isPositive();entered.countDown();
             try{if(!release.await(8,TimeUnit.SECONDS))throw new AssertionError("test did not release read");}catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}return "facts";
         }));
-        try{assertThat(entered.await(5,TimeUnit.SECONDS)).isTrue();var light=executor.submit(()->access.execute(principal,true,a->"menu"));assertThat(light.get(3,TimeUnit.SECONDS)).isEqualTo("menu");assertThat(heavy.isDone()).isFalse();}
+        try{assertThat(entered.await(5,TimeUnit.SECONDS)).isTrue();var light=executor.submit(()->access.execute(new pbl6.ctsv.hocbong.access.HocBongAccess.Caller(principal,null),true,a->"menu"));assertThat(light.get(3,TimeUnit.SECONDS)).isEqualTo("menu");assertThat(heavy.isDone()).isFalse();}
         finally{release.countDown();executor.shutdown();}
         assertThat(heavy.get(5,TimeUnit.SECONDS)).isEqualTo("facts");
     }
@@ -71,6 +71,6 @@ class HocBongDataReadSqlIT {
         var first=executor.submit(read);var second=executor.submit(read);
         try{assertThat(entered.await(5,TimeUnit.SECONDS)).as("both read permits restored after timeout").isTrue();}finally{release.countDown();executor.shutdown();}
         assertThat(first.get(5,TimeUnit.SECONDS)).isEqualTo("recovered");assertThat(second.get(5,TimeUnit.SECONDS)).isEqualTo("recovered");
-        String menu=access.execute(principal,true,a->"menu");assertThat(menu).isEqualTo("menu");
+        String menu=access.execute(new pbl6.ctsv.hocbong.access.HocBongAccess.Caller(principal,null),true,a->"menu");assertThat(menu).isEqualTo("menu");
     }
 }

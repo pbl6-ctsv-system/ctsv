@@ -14,12 +14,14 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.FoundationAccess;
 import pbl6.ctsv.foundation.api.FoundationRoleAccess;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 
 public final class HocBongAccess {
     private static final String MODULE = "HOC_BONG";
-    private static final String SPECIALIST_ROLE = "hoc_bong_chuyen_vien";
+    private static final String AUDIT_ROLE = "cv_ctsv";
 
     public record Actor(long userId, Long studentId, Long roleId) {}
+    public record Caller(AuthAccess.Principal principal,FoundationAuthzPort.UserIdentity trustedIdentity) {}
 
     private final TransactionTemplate transaction;
     private final TransactionTemplate consistentRead;
@@ -29,12 +31,13 @@ public final class HocBongAccess {
     private final LongSupplier nanoTime;
     private final FoundationAccess identities;
     private final FoundationRoleAccess roles;
+    private final FoundationAuthzPort authz;
 
-    public HocBongAccess(PlatformTransactionManager manager, FoundationAccess identities, FoundationRoleAccess roles) {
-        this(manager, identities, roles, System::nanoTime);
+    public HocBongAccess(PlatformTransactionManager manager, FoundationAccess identities, FoundationRoleAccess roles,FoundationAuthzPort authz) {
+        this(manager, identities, roles,authz, System::nanoTime);
     }
 
-    HocBongAccess(PlatformTransactionManager manager, FoundationAccess identities, FoundationRoleAccess roles, LongSupplier nanoTime) {
+    HocBongAccess(PlatformTransactionManager manager, FoundationAccess identities, FoundationRoleAccess roles,FoundationAuthzPort authz, LongSupplier nanoTime) {
         this.transaction = new TransactionTemplate(manager);
         this.consistentRead = new TransactionTemplate(manager);
         this.consistentRead.setReadOnly(true);
@@ -47,15 +50,18 @@ public final class HocBongAccess {
         this.nanoTime = nanoTime;
         this.identities = identities;
         this.roles = roles;
+        this.authz=java.util.Objects.requireNonNull(authz);
     }
 
-    public <T> T execute(AuthAccess.Principal principal, boolean specialistRequired, Function<Actor, T> action) {
-        return execute(transaction, principal, specialistRequired, action);
+    public <T> T execute(Caller caller, boolean managementCommand, Function<Actor, T> action) {
+        return execute(transaction, caller, managementCommand?QuyenHocBong.MANAGE:null, action);
     }
 
-    public <T> T executeConsistentRead(AuthAccess.Principal principal, Function<Actor, T> action) {
-        return execute(consistentRead, principal, true, action);
+    public <T> T execute(Caller caller,String permission,Function<Actor,T> action){return execute(transaction,caller,permission,action);}
+    public <T> T executeConsistentRead(Caller caller, Function<Actor, T> action) {
+        return execute(consistentRead, caller, QuyenHocBong.READ, action);
     }
+    public boolean hasManagementAccess(long user){return !authz.resolveManagementPermissions(user,FoundationAuthzPort.SubsystemCode.HOC_BONG).isEmpty();}
 
     /** Heavy, read-only period diagnostics. No identity/grant lock crosses the source read.
      * Online Auth runs outside the local TX to avoid nested connection acquisition.
@@ -68,14 +74,14 @@ public final class HocBongAccess {
         }
         long deadline = nanoTime.getAsLong() + TimeUnit.SECONDS.toNanos(19);
         auth.requireCtsvAccess(principal, principal.accountId());
-        var before = localAuthorization.execute(status -> actor(principal, true, false));
+        var before = localAuthorization.execute(status -> actor(new Caller(principal,null), QuyenHocBong.READ));
         within(deadline);
         if (!dataReads.tryAcquire()) throw new HocBongFailure(503, "DEPENDENCY_UNAVAILABLE");
         try {
             var result = dataRead.execute(status -> action.get());
             within(deadline);
             auth.requireCtsvAccess(principal, principal.accountId());
-            var after = localAuthorization.execute(status -> actor(principal, true, false));
+            var after = localAuthorization.execute(status -> actor(new Caller(principal,null), QuyenHocBong.READ));
             if (!before.equals(after)) throw new HocBongFailure(403, "FORBIDDEN");
             within(deadline);
             return result;
@@ -84,23 +90,37 @@ public final class HocBongAccess {
         }
     }
 
+    /** Late download check: online Auth outside SQL; current binding and permission with exact-file check in one short TX. */
+    public <T>T reauthorizeRead(AuthAccess auth,Caller caller,Actor before,Supplier<T> action){
+        if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Download reauthorization must run outside a business transaction");
+        auth.requireCtsvAccess(caller.principal(),caller.principal().accountId());
+        return localAuthorization.execute(status->{var after=actor(new Caller(caller.principal(),null),QuyenHocBong.READ);
+            if(before.userId()!=after.userId()||!java.util.Objects.equals(before.studentId(),after.studentId()))throw HocBongFailure.authorization(FoundationAuthzPort.AuthorizationDecision.deny(FoundationAuthzPort.DenialReason.PERMISSION_DENIED));
+            return action.get();});
+    }
+
     private void within(long deadline) {
         if (nanoTime.getAsLong() - deadline >= 0) throw new HocBongFailure(503, "DEPENDENCY_UNAVAILABLE");
     }
 
-    private <T> T execute(TransactionTemplate template, AuthAccess.Principal principal,
-                         boolean specialistRequired, Function<Actor, T> action) {
-        return template.execute(status -> action.apply(actor(principal, specialistRequired, true)));
+    private <T> T execute(TransactionTemplate template, Caller caller,
+                         String permission, Function<Actor, T> action) {
+        return template.execute(status -> action.apply(actor(caller, permission)));
     }
 
-    private Actor actor(AuthAccess.Principal principal, boolean specialistRequired, boolean online) {
-        var identity = identities.identify(principal, online);
-        Long roleId = roles.findActiveGlobalRole(identity.userId(), MODULE, SPECIALIST_ROLE)
-                .map(FoundationRoleAccess.ActiveRole::roleId)
-                .orElse(null);
-        if (specialistRequired && roleId == null) {
-            throw new HocBongFailure(403, "FORBIDDEN");
+    private Actor actor(Caller caller,String permission) {
+        var trusted=caller.trustedIdentity();
+        FoundationAccess.Identity identity=trusted==null?identities.identify(caller.principal(),false)
+                :new FoundationAccess.Identity(trusted.userId(),trusted.studentId(),caller.principal());
+        if(permission!=null){
+            var decision=authz.checkManagement(identity.userId(),FoundationAuthzPort.SubsystemCode.HOC_BONG,permission);
+            if(!decision.allowed())throw HocBongFailure.authorization(decision);
         }
+        // Audit provenance only. Permission above is the sole L1 authorization decision.
+        Long roleId = (QuyenHocBong.CONFIG.equals(permission)||QuyenHocBong.MANAGE.equals(permission))
+                ? roles.findActiveGlobalRole(identity.userId(), MODULE, AUDIT_ROLE).map(FoundationRoleAccess.ActiveRole::roleId).orElse(null) : null;
+        if((QuyenHocBong.CONFIG.equals(permission)||QuyenHocBong.MANAGE.equals(permission))&&roleId==null)
+            throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
         return new Actor(identity.userId(), identity.studentId(), roleId);
     }
 }

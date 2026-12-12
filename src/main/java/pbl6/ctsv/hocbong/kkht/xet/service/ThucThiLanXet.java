@@ -22,13 +22,13 @@ public final class ThucThiLanXet {
  public record QuyenSoHuu(long id,long round,long generation,UUID owner,ChinhSachThuLai policy) {}
  private final TransactionTemplate tx;private final LanXetRepository repo;private final DotXetRepository roots;private final DotXetNhomService rounds;
  private final LanXetService service;private final QuyTacApDungAccess rules;private final QuyService funds;private final AuthAccess auth;
- private final FoundationAccess identities;private final FoundationRoleAccess roles;private final HocVuHocBongTheoKySource source;
+ private final FoundationAccess identities;private final FoundationAuthzPort authz;private final HocVuHocBongTheoKySource source;
  private final ObjectMapper json;private final NhatKyHocBongWriter audit;private final DieuKienEngine engine;private final List<HoanTatQuyTrinh> pipelines;
  public ThucThiLanXet(PlatformTransactionManager manager,LanXetRepository repo,DotXetRepository roots,DotXetNhomService rounds,LanXetService service,
-  QuyTacApDungAccess rules,QuyService funds,AuthAccess auth,FoundationAccess identities,FoundationRoleAccess roles,HocVuHocBongTheoKySource source,
+  QuyTacApDungAccess rules,QuyService funds,AuthAccess auth,FoundationAccess identities,FoundationAuthzPort authz,HocVuHocBongTheoKySource source,
   ObjectMapper json,NhatKyHocBongWriter audit,List<HoanTatQuyTrinh> pipelines){
   tx=new TransactionTemplate(manager);this.repo=repo;this.roots=roots;this.rounds=rounds;this.service=service;this.rules=rules;this.funds=funds;
-  this.auth=auth;this.identities=identities;this.roles=roles;this.source=source;this.json=json;this.audit=audit;this.engine=new DieuKienEngine(json);this.pipelines=List.copyOf(pipelines);
+  this.auth=auth;this.identities=identities;this.authz=authz;this.source=source;this.json=json;this.audit=audit;this.engine=new DieuKienEngine(json);this.pipelines=List.copyOf(pipelines);
  }
  public List<Long> choNhan(){return tx.execute(s->repo.choNhan());}
  public List<Long> hetHan(){return tx.execute(s->repo.hetHan());}
@@ -61,6 +61,7 @@ public final class ThucThiLanXet {
   pipelines.stream().filter(p->p.phienBan().equals(context.pipeline())).findFirst().orElseThrow(()->new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE")).hoanTat(claim.id(),claim.generation(),claim.owner());
  }
  private NguCanhDaNhan chuanBi(QuyenSoHuu claim){
+  var accepted=repo.doc(claim.id());kiemTraQuyen(accepted,principal(accepted));
   service.khoaGhi();var view=rounds.doc(claim.round());
   if(!(view.body() instanceof DotXetNhomDtos.DotXet r)||!"draft".equals(r.status()))throw new HocBongFailure(409,"PREPARED_DATA_CHANGED");
   rules.kiemTraLuaChon(Long.parseLong(r.ruleVersionId()),r.applyGraduationEligibility(),r.programTypeFilter());
@@ -97,7 +98,7 @@ public final class ThucThiLanXet {
     basis.put("studentNumber",student.mssv());basis.put("studentName",student.hoTen());
     batch.add(new KetQuaGhi(new KetQuaXet(claim.id(),claim.generation(),context.term(),group.path("cohortId").asLong(),group.path("internalMajorId").asLong(),group.path("fundVersionId").asLong(),amount,encode(basis),encode(classified.doiChieu()),amount.canCu()==null?null:encode(amount.canCu())),evaluated.dieuKien()));
    }
-   int processed=Math.addExact(previous,batch.size());tx.executeWithoutResult(s->{repo.yeuCauSoHuu(claim.id(),claim.generation(),claim.owner());for(var r:batch)repo.them(r.result(),r.checks());repo.tienDo(claim.id(),claim.generation(),claim.owner(),processed);});return processed;
+   int processed=Math.addExact(previous,batch.size());tx.executeWithoutResult(s->{var accepted=repo.doc(claim.id());kiemTraQuyen(accepted,principal(accepted));repo.yeuCauSoHuu(claim.id(),claim.generation(),claim.owner());for(var r:batch)repo.them(r.result(),r.checks());repo.tienDo(claim.id(),claim.generation(),claim.owner(),processed);});return processed;
  }
  private record NguCanhDaNhan(long term,String policy,String revision,String pipeline,com.fasterxml.jackson.databind.JsonNode basis,List<Long> programmes,List<DuLieuLanXetReader.TrangDaDung> pages,boolean graduation,String filter,boolean courses,int total) {}
  private record KetQuaGhi(KetQuaXet result,List<DieuKienEngine.KiemTra> checks) {}
@@ -123,7 +124,7 @@ public final class ThucThiLanXet {
    }
   });
  }
- private void kiemTraQuyen(LanXet r,AuthAccess.Principal p){var i=identities.identify(p,false);var role=roles.findActiveGlobalRole(i.userId(),"HOC_BONG","hoc_bong_chuyen_vien");if(i.userId()!=r.getNguoiChayId()||role.isEmpty()||role.get().roleId()!=r.getVaiTroChayId())throw new HocBongFailure(403,"ACCEPTED_WORK_FORBIDDEN");}
+ private void kiemTraQuyen(LanXet r,AuthAccess.Principal p){var i=identities.identify(p,false);var decision=authz.checkManagement(i.userId(),FoundationAuthzPort.SubsystemCode.HOC_BONG,pbl6.ctsv.hocbong.access.QuyenHocBong.MANAGE);if(i.userId()!=r.getNguoiChayId()||!decision.allowed())throw new HocBongFailure(403,"ACCEPTED_WORK_FORBIDDEN");}
  private ChinhSachThuLai policy(LanXet r){try{var p=json.readValue(r.getRetryPolicyJson(),ChinhSachThuLai.class);if(p.maxAttempts()!=r.getMaxAttempts())throw new IllegalArgumentException();return p;}catch(Exception e){throw new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE");}}
  private static AuthAccess.Principal principal(LanXet r){return new AuthAccess.Principal(r.getAcceptedIssuer(),r.getAcceptedAccountId(),r.getAcceptedTokenVersion());}
  private static boolean quyen(RuntimeException e){return e instanceof HocBongFailure f&&f.status()==403||e instanceof FoundationAccess.Failure g&&g.status()==403||e instanceof pbl6.ctsv.auth.AuthFailure a&&(a.status()==401||a.status()==403);}

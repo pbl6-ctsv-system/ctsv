@@ -37,7 +37,9 @@ public class HocBongErrors {
     }
     @ExceptionHandler(HocBongFailure.class)
     public ResponseEntity<ProblemDetail> dotXet(HocBongFailure failure, HttpServletRequest request) {
-        return problem(failure.status(), failure.code(), failure.field(), request, HttpHeaders.EMPTY);
+        var response=problem(failure.status(), failure.code(), failure.field(), request, HttpHeaders.EMPTY);
+        response.getBody().setProperty("authzAction",failure.authzAction());
+        return response;
     }
 
     @ExceptionHandler(AuthFailure.class)
@@ -126,6 +128,10 @@ public class HocBongErrors {
         problem.setType(URI.create("about:blank"));
         problem.setInstance(URI.create(request.getRequestURI()));
         problem.setProperty("code", code);
+        problem.setProperty("errorCode",code);
+        problem.setProperty("authzAction",status==401?"RELOGIN":"NONE");
+        problem.setProperty("timestamp",java.time.Instant.now().toString());
+        if(request.getAttribute(HocBongLegacyRouteFilter.LEGACY_ATTRIBUTE)==null&&request.getRequestURI().startsWith(HocBongHttp.MANAGEMENT_BASE+"/"))problem.setType(URI.create("https://ctsv.dut.udn.vn/errors/"+code.toLowerCase(java.util.Locale.ROOT).replace('_','-')));
         problem.setProperty("traceId", UUID.randomUUID().toString());
         if (status == 400) {
             problem.setProperty("errors", List.of(Map.of(

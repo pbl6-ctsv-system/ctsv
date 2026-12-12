@@ -193,11 +193,11 @@ class PhamViSqlIT {
         var roles=org.mockito.Mockito.mock(pbl6.ctsv.foundation.api.FoundationRoleAccess.class);
         var principal=new pbl6.ctsv.auth.AuthAccess.Principal("synthetic",UUID.randomUUID(),0);
         org.mockito.Mockito.when(auth.verifyAccessToken("synthetic")).thenReturn(principal);
-        org.mockito.Mockito.when(identities.identify(principal,true)).thenReturn(new pbl6.ctsv.foundation.api.FoundationAccess.Identity(f.actor().userId(),null,principal));
-        org.mockito.Mockito.when(roles.findActiveGlobalRole(f.actor().userId(),"HOC_BONG","hoc_bong_chuyen_vien"))
+        org.mockito.Mockito.when(identities.identify(principal,false)).thenReturn(new pbl6.ctsv.foundation.api.FoundationAccess.Identity(f.actor().userId(),null,principal));
+        org.mockito.Mockito.when(roles.findActiveGlobalRole(f.actor().userId(),"HOC_BONG","cv_ctsv"))
             .thenReturn(Optional.of(new pbl6.ctsv.foundation.api.FoundationRoleAccess.ActiveRole(f.actor().roleId())));
         var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
-            new DotXetController(auth,new HocBongAccess(manager,identities,roles),truyVanDotXet,new HocKyService(new HocKyRepository(em),new FoundationRepository(em,jdbc),Clock.systemUTC()),json,dauVaoDotXet,RefactorSqlFixtureServices.phamVi(em,jdbc,json),null,null))
+            new DotXetController(auth,new HocBongAccess(manager,identities,roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.port()),truyVanDotXet,new HocKyService(new HocKyRepository(em),new FoundationRepository(em,jdbc),Clock.systemUTC()),json,dauVaoDotXet,RefactorSqlFixtureServices.phamVi(em,jdbc,json),null,null))
             .setControllerAdvice(new HocBongErrors(),new HocBongErrors.MethodErrors()).build();
         Assertions.assertDoesNotThrow(()->{
             var response=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
