@@ -500,6 +500,7 @@ export function GrantsTab({
           <UserPicker
             client={client}
             label="Lọc theo người dùng"
+            reloadTick={reloadTick}
             compact
             selected={filterUser}
             onSelect={(u) => {
@@ -710,7 +711,10 @@ export function GrantsTab({
           initialActivateAccountId={initialActivateAccountId}
           onConsumeActivateAccountId={onConsumeActivateAccountId}
           onNavigateAuthAccounts={onNavigateAuthAccounts}
-          onIdentityMutated={onAuditMutated}
+          onIdentityMutated={(identity) => {
+            setFilterUser((current) => current?.userId === identity.userId ? identity : current);
+            handleGrantMutated();
+          }}
           onGrantForUser={(identity) => {
             setShowIdentityModal(false);
             setCreateInitialUser(identity);

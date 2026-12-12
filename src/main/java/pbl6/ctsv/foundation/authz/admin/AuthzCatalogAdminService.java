@@ -1,5 +1,7 @@
 package pbl6.ctsv.foundation.authz.admin;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -458,13 +460,32 @@ public final class AuthzCatalogAdminService {
                         rs.getString("target_type"),
                         rs.getString("target_id"),
                         rs.getString("action"),
-                        rs.getString("before_snapshot"),
-                        rs.getString("after_snapshot"),
+                        auditSnapshot(rs, "before_snapshot"),
+                        auditSnapshot(rs, "after_snapshot"),
                         rs.getString("reason"),
                         rs.getString("correlation_id"),
                         rs.getObject("created_at", OffsetDateTime.class).toInstant()),
                 pageArgs.toArray());
         return new PageResponse<>(items, http.toOffsetPage(pageNum, pageSize, total));
+    }
+
+    // Old IDENTITY rows are append-only and may contain raw contact and account data.
+    private String auditSnapshot(ResultSet rs, String column) throws SQLException {
+        String raw = rs.getString(column);
+        if (raw == null || !"IDENTITY".equals(rs.getString("target_type"))) {
+            return raw;
+        }
+        try {
+            var snapshot = http.readStrictValue(raw, ObjectNode.class);
+            if (snapshot == null) {
+                return null;
+            }
+            snapshot.retain("userId", "active", "authzVersion", "staffLinked", "studentLinked");
+            snapshot.put("fullName", "<REDACTED>").put("email", "<REDACTED>");
+            return http.toCanonicalJson(snapshot);
+        } catch (JsonProcessingException ex) {
+            return "\"<REDACTED>\"";
+        }
     }
 
     private void lockCatalogMeta() {

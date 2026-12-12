@@ -197,6 +197,10 @@ public final class AuthzIdentityAdminService {
             if (parsedProfiles.studentId() != null) {
                 lockAndVerifyUnboundStudent(parsedProfiles.studentId(), verifiedLinks);
             }
+            if (parsedProfiles.staffId() != null || parsedProfiles.studentId() != null) {
+                // A finite grant can expire while waiting for a profile lock.
+                support.requireLiveRolesManage(actor);
+            }
 
             Long newUserId = jdbc.queryForObject(
                     """
@@ -237,7 +241,7 @@ public final class AuthzIdentityAdminService {
                     Long.toString(newUserId),
                     "IDENTITY_CREATE",
                     null,
-                    AuthzIdentityAdminReadModel.identityAuditSnapshot(createdRow, accountIds),
+                    AuthzIdentityAdminReadModel.identityAuditSnapshot(createdRow),
                     reason,
                     idempotencyKey);
             support.storeCompletedReceipt(
@@ -354,6 +358,9 @@ public final class AuthzIdentityAdminService {
                         "Địa chỉ email này đã được sử dụng bởi người dùng CTSV khác.");
             }
 
+            if (staffToAttach != null || studentToAttach != null) {
+                support.requireLiveRolesManage(actor);
+            }
             // CAS on nguoi_dung.authz_version (no extra column added)
             int updated = jdbc.update(
                     """
@@ -391,8 +398,8 @@ public final class AuthzIdentityAdminService {
                     "IDENTITY",
                     Long.toString(userId),
                     "IDENTITY_UPDATE",
-                    AuthzIdentityAdminReadModel.identityAuditSnapshot(beforeRow, accountIds),
-                    AuthzIdentityAdminReadModel.identityAuditSnapshot(afterRow, afterAccounts),
+                    AuthzIdentityAdminReadModel.identityAuditSnapshot(beforeRow),
+                    AuthzIdentityAdminReadModel.identityAuditSnapshot(afterRow),
                     reason,
                     UUID.randomUUID());
 

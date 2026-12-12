@@ -46,9 +46,11 @@ export function ActivateIdentityModal({
   const [selectedStudentId, setSelectedStudentId] = useState('');
   const [reason, setReason] = useState('');
 
+  const hasStaffLink = account.verifiedProfileLinks.some((l) => l.profileType === 'staff');
+  const hasStudentLink = account.verifiedProfileLinks.some((l) => l.profileType === 'student');
   const [staffOptions, setStaffOptions] = useState<UnboundProfileResponse[]>([]);
   const [studentOptions, setStudentOptions] = useState<UnboundProfileResponse[]>([]);
-  const [profilesLoading, setProfilesLoading] = useState(false);
+  const [profilesLoading, setProfilesLoading] = useState(hasStaffLink || hasStudentLink);
   const [profilesError, setProfilesError] = useState<unknown>(null);
   const [profilesReloadTick, setProfilesReloadTick] = useState(0);
 
@@ -58,8 +60,7 @@ export function ActivateIdentityModal({
   const inFlightRef = useRef(false);
   const intentRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
-  const hasStaffLink = account.verifiedProfileLinks.some((l) => l.profileType === 'staff');
-  const hasStudentLink = account.verifiedProfileLinks.some((l) => l.profileType === 'student');
+  const profilesUnavailable = profilesLoading || Boolean(profilesError);
 
   useEffect(() => {
     if (!hasStaffLink && !hasStudentLink) {
@@ -68,42 +69,23 @@ export function ActivateIdentityModal({
     const controller = new AbortController();
     setProfilesLoading(true);
     setProfilesError(null);
-    const jobs: Promise<void>[] = [];
-    if (hasStaffLink) {
-      jobs.push(
-        listUnboundProfiles(
-          client,
-          { accountId: account.accountId, profileType: 'staff', page: 0, size: 50 },
-          controller.signal,
-        ).then((res) => {
-          if (!controller.signal.aborted) {
-            setStaffOptions(res.items);
-            if (res.items.length === 1) {
-              setSelectedStaffId((cur) => cur || res.items[0].profileId);
-              setFullName((cur) => cur || (res.items[0].fullName ?? ''));
-            }
-          }
-        }),
+    const load = async (profileType: 'staff' | 'student') => {
+      const result = await listUnboundProfiles(
+        client, { accountId: account.accountId, profileType, page: 0, size: 50 }, controller.signal,
       );
-    }
-    if (hasStudentLink) {
-      jobs.push(
-        listUnboundProfiles(
-          client,
-          { accountId: account.accountId, profileType: 'student', page: 0, size: 50 },
-          controller.signal,
-        ).then((res) => {
-          if (!controller.signal.aborted) {
-            setStudentOptions(res.items);
-            if (res.items.length === 1) {
-              setSelectedStudentId((cur) => cur || res.items[0].profileId);
-              setFullName((cur) => cur || (res.items[0].fullName ?? ''));
-            }
-          }
-        }),
-      );
-    }
-    Promise.all(jobs)
+      return result.items;
+    };
+    Promise.all([hasStaffLink ? load('staff') : [], hasStudentLink ? load('student') : []])
+      .then(([staff, students]) => {
+        if (controller.signal.aborted) return;
+        setStaffOptions(staff);
+        setStudentOptions(students);
+        const onlyStaff = staff.length === 1 ? staff[0] : null;
+        const onlyStudent = students.length === 1 ? students[0] : null;
+        setSelectedStaffId(onlyStaff?.profileId ?? '');
+        setSelectedStudentId(onlyStudent?.profileId ?? '');
+        setFullName((current) => current || onlyStaff?.fullName || onlyStudent?.fullName || '');
+      })
       .catch((err) => {
         if (!controller.signal.aborted) {
           setProfilesError(err);
@@ -119,7 +101,7 @@ export function ActivateIdentityModal({
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (inFlightRef.current) {
+    if (inFlightRef.current || profilesUnavailable) {
       return;
     }
     const nextErrors: Record<string, string> = {
@@ -190,7 +172,7 @@ export function ActivateIdentityModal({
             type="submit"
             form={formId}
             className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
-            disabled={busy}
+            disabled={busy || profilesUnavailable}
           >
             {busy ? 'Đang kích hoạt…' : 'Xác nhận kích hoạt'}
           </button>

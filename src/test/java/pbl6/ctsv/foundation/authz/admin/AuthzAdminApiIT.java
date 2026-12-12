@@ -26,6 +26,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -533,8 +534,31 @@ class AuthzAdminApiIT {
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.errorCode").value("SELF_LOCKOUT_FORBIDDEN"));
 
-            // Finite admin attempting PATCH time-bomb on the sole indefinite admin -> 409 LAST_ADMIN_PROTECTED (rolled back)
+            // A future grant is also protected even though cancelling it leaves the active admin set unchanged.
+            var scheduled = ctx.mvc().perform(post(BASE + "/cap-quyen")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header("Idempotency-Key", UUID.randomUUID().toString())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"userId":"%d","roleCode":"admin_ctsv","moduleCode":"CTSV",
+                                     "effectiveFrom":"%s","reason":"Hen quyen quan tri ky tiep theo"}
+                                    """.formatted(finiteAdmin.userId(), now.plus(4, ChronoUnit.DAYS))))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.effectiveBreakdown.grantStatus").value("SCHEDULED"))
+                    .andReturn().getResponse();
             ctx.setActor(finiteAdmin);
+            ctx.mvc().perform(post(scheduled.getHeader(HttpHeaders.LOCATION) + "/thu-hoi")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header(HttpHeaders.IF_MATCH, scheduled.getHeader(HttpHeaders.ETAG))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"reason\":\"Thu tu huy lich quan tri\"}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.errorCode").value("SELF_LOCKOUT_FORBIDDEN"));
+            ctx.grantService().revokeGrant(admin.session(1L),
+                    mapper.readTree(scheduled.getContentAsString()).get("grantId").asLong(),
+                    scheduled.getHeader(HttpHeaders.ETAG), "Quan tri vien khac huy lich");
+
+            // Finite admin attempting PATCH time-bomb on the sole indefinite admin -> 409 LAST_ADMIN_PROTECTED (rolled back)
             ctx.mvc().perform(patch(BASE + "/cap-quyen/" + adminGrantId)
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
                             .header(HttpHeaders.IF_MATCH, adminGrantEtag)
@@ -702,6 +726,9 @@ class AuthzAdminApiIT {
                     .andExpect(jsonPath("$.errorCode").value("ETAG_MISMATCH"));
 
             // 3. PUT /vai-tro/cv_ctsv/phan-he/DRL/quyen: triggers REAL TransactionSynchronization.afterCommit() reload!
+            String grantPath = BASE + "/cap-quyen/" + cvGrantId;
+            String originalTag = ctx.mvc().perform(get(grantPath).header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getHeader(HttpHeaders.ETAG);
             MvcResult tplUpdatedRes = ctx.mvc().perform(put(BASE + "/vai-tro/cv_ctsv/phan-he/DRL/quyen")
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
                             .header(HttpHeaders.IF_MATCH, tplEtag)
@@ -718,12 +745,26 @@ class AuthzAdminApiIT {
             String tplEtagAfterPut = tplUpdatedRes.getResponse().getHeader(HttpHeaders.ETAG);
             assertThat(ctx.catalogCache().currentSnapshot().catalogVersion()).isEqualTo(catalogVersionBefore + 1);
 
-            // Verify existing per-grant DENY moved to inactiveDeniedPermissions (fail-closed!)
-            ctx.mvc().perform(get(BASE + "/cap-quyen/" + cvGrantId)
+            // A template change invalidates the grant validator without modifying the grant row.
+            ctx.mvc().perform(patch(grantPath)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header(HttpHeaders.IF_MATCH, originalTag)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"effectiveTo\":\"" + dbUtcNow(jdbc).plus(1, ChronoUnit.DAYS)
+                                    + "\",\"reason\":\"Gia han sau thay doi mau\"}"))
+                    .andExpect(status().isPreconditionFailed())
+                    .andExpect(jsonPath("$.errorCode").value("ETAG_MISMATCH"));
+            var grantAfterTemplateChange = ctx.mvc().perform(get(grantPath)
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
                     .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.ETAG, not(originalTag)))
                     .andExpect(jsonPath("$.effectiveBreakdown.inactiveDeniedPermissions", contains("drl.config.manage")))
-                    .andExpect(jsonPath("$.effectiveBreakdown.templatePermissions", contains("drl.record.review", "drl.round.read")));
+                    .andExpect(jsonPath("$.effectiveBreakdown.templatePermissions", contains("drl.record.review", "drl.round.read")))
+                    .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+            ctx.mvc().perform(get(BASE + "/cap-quyen?userId=" + staffTarget.userId())
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].etag").value(grantAfterTemplateChange));
 
             // Mandatory permission ctsv.roles.manage locked -> 409
             MvcResult adminTplRes = ctx.mvc().perform(get(BASE + "/vai-tro/admin_ctsv/phan-he/CTSV/quyen")
@@ -805,6 +846,10 @@ class AuthzAdminApiIT {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"active\":false,\"reason\":\"Tam khoa quyen drl.round.read\"}"))
                     .andExpect(status().isOk());
+            ctx.mvc().perform(get(grantPath).header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.ETAG, not(grantAfterTemplateChange)))
+                    .andExpect(jsonPath("$.effectiveBreakdown.killSwitchedPermissions", hasItem("drl.round.read")));
 
             ctx.mvc().perform(put(BASE + "/vai-tro/cv_ctsv/phan-he/DRL/quyen")
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")

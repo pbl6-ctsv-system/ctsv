@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
@@ -64,8 +64,8 @@ export function AuditTab({
   const [targetType, setTargetType] = useState('');
   const [targetId, setTargetId] = useState('');
   const debouncedTargetId = useDebouncedValue(targetId, 250);
-  const [fromLocal, setFromLocal] = useState('');
-  const [toLocal, setToLocal] = useState('');
+  const [manualFrom, setFromLocal] = useState('');
+  const [manualTo, setToLocal] = useState('');
   const [activePresetDays, setActivePresetDays] = useState<number | null>(null);
   const [size, setSize] = useState(20);
   const [pageNum, setPageNum] = useState(0);
@@ -85,6 +85,17 @@ export function AuditTab({
   // On-Demand Right Inspector (default CLOSED; click any audit row to open JSON diff)
   const [selectedEntry, setSelectedEntry] = useState<AuditEntryResponse | null>(null);
 
+  // Keep one exact interval while paging. Only an explicit refresh moves the preset window.
+  const preset = useMemo(() => {
+    if (!activePresetDays) return null;
+    const now = Date.now();
+    return {
+      from: new Date(now - activePresetDays * 86_400_000).toISOString(),
+      to: new Date(now).toISOString(),
+    };
+  }, [activePresetDays, reloadTick]);
+  const fromLocal = preset ? toLocalDateTimeInput(preset.from) : manualFrom;
+  const toLocal = preset ? toLocalDateTimeInput(preset.to) : manualTo;
   const validationErrors = validateAuditWindow({ fromLocal, toLocal, size });
   const hasValidationError = Boolean(validationErrors.range || validationErrors.size);
   const hasActiveFilters = Boolean(actorUser || targetType || targetId.trim() || fromLocal || toLocal);
@@ -112,8 +123,8 @@ export function AuditTab({
         actorUserId: actorUser?.userId,
         targetType: targetType || undefined,
         targetId: debouncedTargetId.trim() || undefined,
-        from: fromLocal ? toUtcIso(fromLocal) : undefined,
-        to: toLocal ? toUtcIso(toLocal) : undefined,
+        from: preset?.from ?? (fromLocal ? toUtcIso(fromLocal) : undefined),
+        to: preset?.to ?? (toLocal ? toUtcIso(toLocal) : undefined),
         page: pageNum,
         size,
       },
@@ -145,6 +156,7 @@ export function AuditTab({
     actorUser,
     targetType,
     debouncedTargetId,
+    preset,
     fromLocal,
     toLocal,
     size,
@@ -162,10 +174,7 @@ export function AuditTab({
         setPageNum(0);
         return;
       }
-      const now = Date.now();
       setActivePresetDays(days);
-      setFromLocal(toLocalDateTimeInput(new Date(now - days * 24 * 60 * 60 * 1000).toISOString()));
-      setToLocal(toLocalDateTimeInput(new Date(now).toISOString()));
       setPageNum(0);
     },
     [activePresetDays],
@@ -412,6 +421,7 @@ export function AuditTab({
                 aria-describedby={validationErrors.range ? rangeErrorId : undefined}
                 onChange={(e) => {
                   setFromLocal(e.currentTarget.value);
+                  setToLocal(toLocal);
                   setActivePresetDays(null);
                   setPageNum(0);
                 }}
@@ -429,6 +439,7 @@ export function AuditTab({
                 aria-describedby={validationErrors.range ? rangeErrorId : undefined}
                 onChange={(e) => {
                   setToLocal(e.currentTarget.value);
+                  setFromLocal(fromLocal);
                   setActivePresetDays(null);
                   setPageNum(0);
                 }}

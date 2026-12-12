@@ -8,14 +8,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.web.servlet.MvcResult;
 import pbl6.ctsv.auth.AuthzAuthTestBridge;
 import pbl6.ctsv.foundation.authz.AuthzTestDatabase;
@@ -133,6 +138,18 @@ class AuthzIdentityAdminIT {
                     .andExpect(jsonPath("$.items[0].roles").doesNotExist())
                     .andReturn();
             assertThat(unactRes.getResponse().getContentAsString()).doesNotContain("$argon2id$");
+
+            ctx.mvc().perform(get(BASE + "/tai-khoan-chua-kich-hoat?keyword=" + targetAccId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items", hasSize(1)))
+                    .andExpect(jsonPath("$.items[0].accountId").value(targetAccId.toString()))
+                    .andExpect(jsonPath("$.items[0].verifiedProfileLinks", hasSize(2)))
+                    .andExpect(jsonPath("$.page.hasNext").value(false));
+            ctx.mvc().perform(get(BASE + "/tai-khoan-chua-kich-hoat?keyword=" + adminAccId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items", hasSize(0)));
 
             ctx.mvc().perform(get(BASE + "/tai-khoan-chua-kich-hoat?page=999")
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
@@ -401,6 +418,29 @@ class AuthzIdentityAdminIT {
                     "SELECT COUNT(*) FROM dbo.nhat_ky_phan_quyen WHERE target_type = N'IDENTITY' AND target_id = ?",
                     Long.class, newUserId)).isEqualTo(auditBeforeNoop);
 
+            var snapshots = jdbc.queryForList("""
+                    SELECT CONCAT(before_snapshot, after_snapshot) FROM dbo.nhat_ky_phan_quyen
+                    WHERE target_type = N'IDENTITY' AND target_id = ?
+                    """, String.class, newUserId);
+            assertThat(snapshots).hasSize(2).allSatisfy(snapshot -> assertThat(snapshot)
+                    .contains("<REDACTED>", "authzVersion")
+                    .doesNotContain("Tran Can Bo", "@dut.udn.vn", targetAccId.toString()));
+
+            // Legacy immutable entries must also be safe on the wire.
+            String legacy = "{\"email\":\"legacy@example.org\",\"fullName\":\"Legacy PII\",\"accountIds\":[\"old-id\"]}";
+            jdbc.update("""
+                    INSERT dbo.nhat_ky_phan_quyen(actor_user_id,target_type,target_id,action,
+                        before_snapshot,after_snapshot,reason,correlation_id,created_at)
+                    VALUES (?,N'IDENTITY',?,N'IDENTITY_UPDATE',?,?,N'Synthetic legacy audit',NEWID(),SYSUTCDATETIME())
+                    """, adminUserId, newUserId, legacy, legacy);
+            var audit = ctx.mvc().perform(get(BASE + "/nhat-ky?targetType=IDENTITY&targetId=" + newUserId)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items", hasSize(3)))
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(audit).contains("<REDACTED>", "authzVersion")
+                    .doesNotContain("legacy@example.org", "Legacy PII", "old-id", "Tran Can Bo", targetAccId.toString());
+
             // Stale ETag -> 412; detach / replace -> 400
             ctx.mvc().perform(patch(BASE + "/nguoi-dung/" + newUserId)
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
@@ -648,6 +688,83 @@ class AuthzIdentityAdminIT {
         }
 
         assertCleanBaseline(jdbc, null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void expiredAdminCannotAttachProfileAfterWaitingForStaffLock(boolean patchExisting) throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        var setup = new JdbcTemplate(source);
+        boolean existingSource = setup.queryForObject(
+                "SELECT COUNT(*) FROM dbo.he_thong_ngoai WHERE ma = 'DAOTAO'", Integer.class) > 0;
+        long sourceId = ensureExternalSystem(setup, "DAOTAO");
+        long staff = insertUnboundStaff(setup, sourceId, suffix, "CB" + suffix, "Lock test");
+        try (var blocker = source.getConnection(); var pool = Executors.newSingleThreadExecutor()) {
+            blocker.setAutoCommit(false);
+            var holder = new JdbcTemplate(new SingleConnectionDataSource(blocker, true));
+            holder.queryForObject("SELECT id FROM dbo.can_bo WITH (UPDLOCK, ROWLOCK) WHERE id = ?", Long.class, staff);
+            var task = pool.submit(() -> {
+                withSavepointRollback(source, mapper, ctx -> {
+                    var jdbc = ctx.jdbc();
+                    UUID admin = createAuthAccount(jdbc, ctsvUserRoleId, "wait.admin." + suffix, true, true);
+                    long actorId = insertL1User(jdbc, "Wait admin", "wa" + suffix + "@example.org", true);
+                    bindVerifiedLogin(jdbc, actorId, ctx.issuer(), admin);
+                    UUID target = createAuthAccount(jdbc, ctsvUserRoleId, "wait.target." + suffix, true, true);
+                    insertVerifiedProfileLink(jdbc, admin, target, "DAOTAO", "staff", suffix);
+                    var actor = new ActorSession(actorId, admin, 1L);
+                    var links = List.of(new AuthzAdminDtos.ProfileAttachment("staff", staff));
+                    String email = "wt" + suffix + "@example.org";
+                    long userId = patchExisting ? insertL1User(jdbc, "Wait user", email, true) : 0;
+                    if (patchExisting) {
+                        bindVerifiedLogin(jdbc, userId, ctx.issuer(), target);
+                    }
+                    insertCanonicalGrant(jdbc, actorId, "admin_ctsv", "CTSV", dbUtcNow(jdbc).plusSeconds(2));
+                    var service = ctx.identityService();
+                    assertThatThrownBy(() -> {
+                        if (patchExisting) {
+                            var tag = service.getIdentity(actor, userId).etag();
+                            service.updateIdentity(actor, userId, tag, new UpdateIdentityCommand(
+                                    false, null, false, null, false, null, true, links, "Attach after wait"));
+                        } else {
+                            service.createIdentity(actor, UUID.randomUUID(), new CreateIdentityCommand(
+                                    target.toString(), "Wait user", email, links, "Activate after wait"));
+                        }
+                    }).isInstanceOfSatisfying(AuthzException.class, ex -> {
+                        assertThat(ex.status()).isEqualTo(403);
+                        assertThat(ex.errorCode()).isEqualTo("PERMISSION_REVOKED_OR_CHANGED");
+                    });
+                    assertThat(jdbc.queryForObject("SELECT nguoi_dung_id FROM dbo.can_bo WHERE id = ?", Long.class, staff)).isNull();
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nguoi_dung WHERE dia_chi_email = ?",
+                            Integer.class, email)).isEqualTo(patchExisting ? 1 : 0);
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nhat_ky_phan_quyen WHERE actor_user_id = ?",
+                            Integer.class, actorId)).isZero();
+                    assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.authz_idempotency_receipt", Integer.class)).isZero();
+                });
+                return null;
+            });
+            try {
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (holder.queryForObject("SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = @@SPID",
+                        Integer.class) == 0) {
+                    if (task.isDone()) {
+                        task.get();
+                        throw new AssertionError("The command completed without waiting for the profile");
+                    }
+                    assertThat(System.nanoTime()).as("command reached profile lock").isLessThan(deadline);
+                    Thread.sleep(25);
+                }
+                // Only release the profile after the two-second grant has expired on the DB clock.
+                holder.execute("WAITFOR DELAY '00:00:02'");
+            } finally {
+                blocker.rollback();
+            }
+            task.get(10, TimeUnit.SECONDS);
+        } finally {
+            setup.update("DELETE FROM dbo.can_bo WHERE id = ? AND nguoi_dung_id IS NULL", staff);
+            if (!existingSource) {
+                setup.update("DELETE FROM dbo.he_thong_ngoai WHERE id = ?", sourceId);
+            }
+        }
     }
 
     private long ensureExternalSystem(JdbcTemplate jdbc, String code) {

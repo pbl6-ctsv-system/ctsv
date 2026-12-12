@@ -1130,7 +1130,7 @@ export async function registerAdminStubRoutes({
       const pageNum = Number(url.searchParams.get('page') ?? '0');
       const size = Number(url.searchParams.get('size') ?? '10');
       const filtered = kw
-        ? fixtures.unactivatedAccounts.filter((a) => a.username.toLowerCase().includes(kw))
+        ? fixtures.unactivatedAccounts.filter((a) => a.accountId === kw || a.username.toLowerCase().includes(kw))
         : fixtures.unactivatedAccounts;
       const start = pageNum * size;
       const slice = filtered.slice(start, start + size);
@@ -1230,6 +1230,10 @@ export async function registerAdminStubRoutes({
           }
         }
         user.etag = fixtures.nextEtag(`id-${user.userId}`);
+        for (const grant of fixtures.grants.filter((g) => g.userId === user.userId)) {
+          grant.fullName = user.fullName;
+          grant.email = user.email;
+        }
         return route.fulfill({ headers: { ETag: user.etag }, json: user });
       }
     }

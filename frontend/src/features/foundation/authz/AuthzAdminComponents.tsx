@@ -347,6 +347,7 @@ export function UserPicker({
   profileType,
   activeOnly = false,
   compact = false,
+  reloadTick = 0,
   error,
   onOpenIdentityDirectory,
 }: {
@@ -358,6 +359,7 @@ export function UserPicker({
   profileType?: '' | 'staff' | 'student';
   activeOnly?: boolean;
   compact?: boolean;
+  reloadTick?: number;
   error?: string;
   onOpenIdentityDirectory?: () => void;
 }) {
@@ -413,7 +415,7 @@ export function UserPicker({
         }
       });
     return () => controller.abort();
-  }, [client, debouncedKeyword, activeOnly, profileType, page, showResults, selected]);
+  }, [client, debouncedKeyword, activeOnly, profileType, page, showResults, selected, reloadTick]);
 
   return (
     <div className={styles.filterField}>

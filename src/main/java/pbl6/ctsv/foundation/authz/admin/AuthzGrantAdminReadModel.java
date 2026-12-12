@@ -66,7 +66,8 @@ final class AuthzGrantAdminReadModel {
             String keywordPattern,
             int pageNum,
             int pageSize,
-            Instant now) {
+            Instant now,
+            PermissionCatalog catalog) {
         OffsetDateTime nowOffset = AuthzAdminSupport.toUtcOffset(now);
         var where = new StringBuilder("""
                 FROM dbo.phan_quyen_nguoi_dung p
@@ -143,8 +144,7 @@ final class AuthzGrantAdminReadModel {
         var items = new ArrayList<GrantSummaryResponse>(rows.size());
         for (var row : rows) {
             var denied = deniedByGrantId.getOrDefault(row.grantId(), List.of());
-            String grantStatus = computeGrantStatus(row.effectiveFrom(), row.effectiveTo(), now);
-            String etag = computeGrantEtag(row, denied);
+            var detail = toDetail(catalog, row, denied, now, null);
             items.add(new GrantSummaryResponse(
                     Long.toString(row.grantId()),
                     Long.toString(row.userId()),
@@ -153,11 +153,11 @@ final class AuthzGrantAdminReadModel {
                     row.roleCode(),
                     row.roleName(),
                     row.moduleCode().name(),
-                    grantStatus,
+                    detail.effectiveBreakdown().grantStatus(),
                     row.effectiveFrom(),
                     row.effectiveTo(),
                     denied.size(),
-                    etag));
+                    detail.etag()));
         }
         return new PageResponse<>(items, http.toOffsetPage(pageNum, pageSize, total));
     }
@@ -294,7 +294,7 @@ final class AuthzGrantAdminReadModel {
                 Collections.unmodifiableSet(killSwitched),
                 Collections.unmodifiableSet(projected),
                 effective);
-        String etag = computeGrantEtag(row, deniedList);
+        String etag = computeGrantEtag(row, breakdown);
         return new GrantDetailResponse(
                 Long.toString(row.grantId()),
                 Long.toString(row.userId()),
@@ -310,7 +310,7 @@ final class AuthzGrantAdminReadModel {
                 breakdown);
     }
 
-    String computeGrantEtag(GrantRow row, List<String> deniedList) {
+    private String computeGrantEtag(GrantRow row, EffectiveBreakdownResponse breakdown) {
         var snapshot = new LinkedHashMap<String, Object>();
         snapshot.put("grantId", row.grantId());
         snapshot.put("userId", row.userId());
@@ -318,7 +318,10 @@ final class AuthzGrantAdminReadModel {
         snapshot.put("moduleCode", row.moduleCode().name());
         snapshot.put("effectiveFrom", row.effectiveFrom());
         snapshot.put("effectiveTo", row.effectiveTo());
-        snapshot.put("denied", new TreeSet<>(deniedList));
+        snapshot.put("fullName", row.fullName());
+        snapshot.put("email", row.email());
+        snapshot.put("roleName", row.roleName());
+        snapshot.put("effectiveBreakdown", breakdown);
         snapshot.put("rv", AuthzAdminSupport.encodeRowVersion(row.rowversion()));
         return http.computeStrongEtag("grant:" + row.grantId(), snapshot);
     }

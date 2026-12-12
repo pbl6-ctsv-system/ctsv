@@ -31,9 +31,6 @@ import type {
 } from './authzAdminTypes';
 import styles from './AuthzAdmin.module.css';
 
-const RESUME_SCAN_PAGE_SIZE = 100;
-const RESUME_MAX_SCAN_PAGES = 10;
-
 type DirectoryTabId = 'pending' | 'directory';
 
 export function IdentityDirectoryModal({
@@ -51,7 +48,7 @@ export function IdentityDirectoryModal({
   initialActivateAccountId?: string;
   onConsumeActivateAccountId?: () => void;
   onNavigateAuthAccounts?: () => void;
-  onIdentityMutated?: () => void;
+  onIdentityMutated?: (identity: IdentitySummaryResponse) => void;
   onGrantForUser: (user: IdentitySummaryResponse) => void;
   onClose: () => void;
 }) {
@@ -105,6 +102,7 @@ export function IdentityDirectoryModal({
     retryResume?: boolean;
   } | null>(null);
   const resumeHandledRef = useRef<string>('');
+  const resumeRequest = useRef<AbortController | null>(null);
   const onConsumeRef = useRef(onConsumeActivateAccountId);
   onConsumeRef.current = onConsumeActivateAccountId;
   const hasAuthAccountsLink = Boolean(onNavigateAuthAccounts);
@@ -183,33 +181,18 @@ export function IdentityDirectoryModal({
     return () => controller.abort();
   }, [client, debouncedDirKeyword, dirActive, dirProfileType, dirPageNum, reloadTick]);
 
-  // Resume activation cleanly via uniform page-size scan (page=0..9, size=100) with AbortController
+  // Resume by the exact UUID handed off from Auth, regardless of directory size.
   useEffect(() => {
     if (!initialActivateAccountId || resumeHandledRef.current === initialActivateAccountId) {
       return;
     }
     const controller = new AbortController();
+    resumeRequest.current = controller;
     (async () => {
       try {
-        let matched: UnactivatedAccountResponse | null = null;
-        for (let page = 0; page < RESUME_MAX_SCAN_PAGES; page += 1) {
-          const res = await listUnactivatedAccounts(
-            client,
-            { page, size: RESUME_SCAN_PAGE_SIZE },
-            controller.signal,
-          );
-          if (controller.signal.aborted) {
-            return;
-          }
-          const found = res.items.find((a) => a.accountId === initialActivateAccountId);
-          if (found) {
-            matched = found;
-            break;
-          }
-          if (!res.page.hasNext) {
-            break;
-          }
-        }
+        const id = initialActivateAccountId.toLowerCase();
+        const res = await listUnactivatedAccounts(client, { keyword: id, page: 0, size: 1 }, controller.signal);
+        const matched = res.items.find((a) => a.accountId.toLowerCase() === id);
         if (controller.signal.aborted) {
           return;
         }
@@ -254,6 +237,13 @@ export function IdentityDirectoryModal({
     })();
     return () => controller.abort();
   }, [client, initialActivateAccountId, canManageAuth, hasAuthAccountsLink, resumeRetryTick]);
+
+  function cancelPendingHandoff() {
+    if (!initialActivateAccountId) return;
+    resumeRequest.current?.abort();
+    setBanner(null);
+    onConsumeRef.current?.();
+  }
 
   const reloadAll = useCallback(() => {
     setReloadTick((t) => t + 1);
@@ -464,7 +454,10 @@ export function IdentityDirectoryModal({
                           type="button"
                           className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnCompact}`}
                           disabled={!canActivate}
-                          onClick={() => setActivatingAccount(acc)}
+                          onClick={() => {
+                            cancelPendingHandoff();
+                            setActivatingAccount(acc);
+                          }}
                         >
                           Kích hoạt
                         </button>
@@ -643,7 +636,10 @@ export function IdentityDirectoryModal({
                               <button
                                 type="button"
                                 className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                                onClick={() => setEditingUserId(u.userId)}
+                                onClick={() => {
+                                  cancelPendingHandoff();
+                                  setEditingUserId(u.userId);
+                                }}
                               >
                                 Cập nhật
                               </button>
@@ -675,6 +671,7 @@ export function IdentityDirectoryModal({
 
       {activatingAccount && (
         <ActivateIdentityModal
+          key={activatingAccount.accountId}
           client={client}
           account={activatingAccount}
           onClose={() => setActivatingAccount(null)}
@@ -687,7 +684,7 @@ export function IdentityDirectoryModal({
               user: created,
             });
             reloadAll();
-            onIdentityMutated?.();
+            onIdentityMutated?.(created);
           }}
         />
       )}
@@ -705,7 +702,7 @@ export function IdentityDirectoryModal({
               user: updated.active ? updated : undefined,
             });
             reloadAll();
-            onIdentityMutated?.();
+            onIdentityMutated?.(updated);
           }}
         />
       )}
