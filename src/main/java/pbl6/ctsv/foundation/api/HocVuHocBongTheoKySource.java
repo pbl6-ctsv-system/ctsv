@@ -10,8 +10,9 @@ public interface HocVuHocBongTheoKySource {
     record SinhVien(long id,String mssv,String hoTen,boolean hienDien,HocVuHocBongSource.NguonBanGhi nguon){}
     record HocVu(HocVuHocBongSource.HocVu hocVu,Boolean duDieuKienTotNghiep){}
     record HocPhi(long id,long sinhVienId,BigDecimal hocPhiDaNop,HocVuHocBongSource.NguonBanGhi nguon){}
-    /** Facts already available in Foundation. Upstream transport and completeness attestations
-     * are not part of the scholarship consumer contract. */
+    /** Facts already available in Foundation. Period membership comes only from academic CTDT.
+     * The thanhVien slot is retained empty for compatibility; HB does not read progress records.
+     * Upstream transport and completeness attestations are not part of this consumer contract. */
     record DuLieu(long hocKyId,String phienDuLieu,List<ThanhVien> thanhVien,List<SinhVien> sinhVien,
             List<HocVuHocBongSource.ChuongTrinh> chuongTrinh,List<HocVu> hocVu,List<HocPhi> hocPhi,
             List<HocVuHocBongSource.DiemHocPhan> diemHocPhan){

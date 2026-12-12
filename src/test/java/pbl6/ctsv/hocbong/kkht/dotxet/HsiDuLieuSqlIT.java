@@ -68,10 +68,23 @@ class HsiDuLieuSqlIT {
         var c=groups.command(f.base(),f.group());var view=groups.writer.capNhat(f.round(),groups.update(c),f.tag(),f.base().actor());
         assertThatThrownBy(()->service.doc(f.round(),f.tag(),new int[]{0,20},null)).hasMessage("VERSION_CONFLICT");assertThat(service.doc(f.round(),view.etag(),new int[]{0,20},null).canUseData()).isTrue();
     });}
-    @Test void progressOnlyExposesMissingAcademicRatherThanRequiringAnAttestation(){fixture(f->{
+    @Test void progressOnlyStudentIsOutsideTheAcademicPeriodScope(){fixture(f->{
         db().jdbc.update("DELETE dbo.du_lieu_hoc_vu_dong_bo WHERE id=?",f.academicB());
         db().jdbc.update("INSERT dbo.tien_do_sinh_vien(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,sinh_vien_id,chuong_trinh_dao_tao_id) VALUES(?,?,?,?,?)",f.external(),"SYN-"+UUID.randomUUID(),f.base().source(),f.b(),f.group().b());
-        var value=service.doc(f.round(),f.tag(),new int[]{0,20},null);assertThat(value.studentCount()).isEqualTo(2);assertThat(value.errors()).anyMatch(e->e.code().equals("MISSING_ACADEMIC"));
+        // Owner12/12: an independent progress row no longer adds a student to HB scope.
+        var value=service.doc(f.round(),f.tag(),new int[]{0,20},null);
+        assertThat(value.canUseData()).isTrue();assertThat(value.studentCount()).isEqualTo(1);
+        assertThat(value.tuitionTotal()).isEqualTo("123.123456789");assertThat(value.errors()).isEmpty();
+        assertThat(value.students()).noneMatch(s->s.studentId().equals(""+f.b()));
+    });}
+    @Test void progressChangesNeitherPeriodRevisionNorFundTuition(){fixture(f->{
+        var before=service.doc(f.round(),f.tag(),new int[]{0,20},null);
+        db().jdbc.update("INSERT dbo.tien_do_sinh_vien(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,sinh_vien_id,chuong_trinh_dao_tao_id) VALUES(?,?,?,?,?)",f.external(),"SYN-"+UUID.randomUUID(),f.base().source(),f.b(),f.group().b());
+        var after=service.doc(f.round(),f.tag(),new int[]{0,20},null);
+        assertThat(after.sourceRevision()).isEqualTo(before.sourceRevision());
+        assertThat(after.studentCount()).isEqualTo(2);assertThat(after.notAssessedCount()).isEqualTo(1);
+        assertThat(after.tuitionTotal()).isEqualTo(before.tuitionTotal());
+        assertThat(after.students()).isEqualTo(before.students());
     });}
     @Test void nullAveragePaginationKeepsGlobalTuitionAndCounts(){fixture(f->{var value=service.doc(f.round(),f.tag(),new int[]{0,1},true);assertThat(value.students()).singleElement().satisfies(s->assertThat(s.studentId()).isEqualTo(""+f.b()));assertThat(value.totalElements()).isEqualTo(1);assertThat(value.studentCount()).isEqualTo(2);assertThat(value.tuitionTotal()).isEqualTo("323.423456789");});}
     @Test void sourceRevisionIsReadOnlyAndNotAStoredInputPointer(){fixture(f->{var before=counts();var first=service.doc(f.round(),f.tag(),new int[]{0,20},null);
