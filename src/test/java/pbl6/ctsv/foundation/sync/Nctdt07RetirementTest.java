@@ -10,8 +10,9 @@ class Nctdt07RetirementTest {
  @Test void activeCatalogueUsesDirectNationalMajorAndRejectsRetiredResource(){
   assertThat(SyncResourceRegistry.all()).hasSize(24);
   assertThat(SyncResourceRegistry.entry("programs").parents()).containsExactly("plans","national-majors");
-  assertThat(SyncResourceRegistry.all()).extracting(SyncResourceRegistry.Entry::dagOrder).doesNotContain(8).contains(25);
-  assertThat(FoundationResourceCatalog.all()).hasSize(23);
+  assertThat(SyncResourceRegistry.all()).extracting(SyncResourceRegistry.Entry::dagOrder)
+    .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,24).boxed().toList());
+  assertThat(FoundationResourceCatalog.all()).hasSize(24).extracting(FoundationResourceCatalog.Resource::resource).contains("units");
   assertThat(FoundationResourceCatalog.resource("programs").fields()).noneMatch(f->f.target().contains("nganh_noi_bo"));
   assertThatThrownBy(()->SyncResourceRegistry.resolveScope(SyncResourceRegistry.Scope.CUSTOM,List.of("internal-majors"))).hasMessageContaining("24");
  }
@@ -22,13 +23,14 @@ class Nctdt07RetirementTest {
   assertThatThrownBy(()->SyncResourceRegistry.entry("internal-majors")).isInstanceOf(RuntimeException.class);
   assertThatThrownBy(()->SyncResourceRegistry.parseCanonicalJson("[\"unknown\"]")).isInstanceOf(IllegalStateException.class);
  }
- @Test void upstreamMayStillSendDeprecatedFieldButItIsNeverRequiredOrBound()throws Exception{
+ @Test void upstreamAndTargetRejectRetiredField()throws Exception{
   try(var in=getClass().getResourceAsStream("/contracts/sis-ct26.schema.json")){
    var defs=new ObjectMapper().readTree(in).path("$defs");
    for(String name:List.of("programs_item","programs_ct_data")){
     var schema=defs.path(name);
     assertThat(schema.path("required")).noneMatch(v->"internal_major_source_id".equals(v.asText()));
-    assertThat(schema.path("properties").path("internal_major_source_id").path("deprecated").asBoolean()).isTrue();
+    assertThat(schema.path("properties").has("internal_major_source_id")).isFalse();
+    assertThat(schema.required("additionalProperties").booleanValue()).isFalse();
    }
   }
  }

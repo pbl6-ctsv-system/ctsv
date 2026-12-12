@@ -22,19 +22,28 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** Contract and catalog lockstep checks for SYNC-04 (23 CT-26 resources + units = 24). */
+/** Contract and catalog lockstep checks for all 24 CT-26 resources. */
 class SyncTargetContractTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
-    void catalogExposesAll23Ct26ResourcesIncludingClassOfficers() {
+    void catalogExposesAll24Ct26ResourcesIncludingUnits() {
         var resources = FoundationResourceCatalog.all();
-        assertThat(resources).hasSize(23);
+        assertThat(resources).hasSize(24);
         assertThat(resources.stream().map(FoundationResourceCatalog.Resource::resource).toList())
                 .doesNotHaveDuplicates()
                 .contains("staff", "class-advisors", "class-officers", "students")
-                .doesNotContain("units");
+                .contains("units").doesNotContain("internal-majors");
+        assertThat(FoundationResourceCatalog.resource("programs").fields())
+                .extracting(FoundationResourceCatalog.Field::json)
+                .contains("national_major_source_id").doesNotContain("internal_major_source_id");
+        var units = FoundationResourceCatalog.resource("units");
+        assertThat(units.table()).isEqualTo("DonVi");
+        assertThat(units.target()).isEqualTo("don_vi");
+        assertThat(units.fields()).extracting(FoundationResourceCatalog.Field::target).containsExactly(
+                "ma_dinh_danh_ben_ngoai", "ma", "ten", "ma_bo_phan_nguon", "thoi_diem_cap_nhat_nguon",
+                "dang_hien_dien_nguon", "luu_tru_nguon", "is_us_nguon");
 
         var staff = FoundationResourceCatalog.resource("staff");
         assertThat(staff.table()).isEqualTo("HoSoCanBo");
@@ -138,10 +147,6 @@ class SyncTargetContractTest {
                     .toList();
             var schemaFields = new ArrayList<String>();
             dataDef.path("properties").fieldNames().forEachRemaining(schemaFields::add);
-            if(resource.resource().equals("programs")) {
-                assertThat(dataDef.path("properties").path("internal_major_source_id").path("deprecated").asBoolean()).isTrue();
-                assertThat(schemaFields.remove("internal_major_source_id")).isTrue();
-            }
             assertThat(schemaFields).as(resource.resource()).containsExactlyInAnyOrderElementsOf(expectedJsonFields);
         }
 
@@ -218,9 +223,8 @@ class SyncTargetContractTest {
     void contractBytesArePinnedAcrossRepositories() throws Exception {
         var expected = Map.of(
                 "ct26-resources.json", "99e9fc84a19e9b203ac249a5badd2160a7f8b7e2e4fc640b219df7db8b1ed3b4",
-                "foundation-resources.json", "6c08f6871f55f0cb0c89f328cd0e708579f934aa94700020d0e4599ee476883d",
-                "sis-ct26.schema.json", "0dd67b19ebc9803ca0346ef67891433b8664a33caa54ad009363c401e53c7880",
-                "sis-units.schema.json", "d7438b307551469d5b804aaeebdf1cdc6d9cf23b2e0f6034d5f59c2fcba8ca8d");
+                "foundation-resources.json", "1eee6098d8dac2079f864c072e50440fbf34acff6a02a02607f2b37cbfcb4bff",
+                "sis-ct26.schema.json", "03f09a70ed92fd17082561a6ba25f8fd9d775c44d210a083f600d3784ac6980f");
         var utf8 = StandardCharsets.UTF_8;
         for (var entry : expected.entrySet()) {
             try (var in = getClass().getResourceAsStream("/contracts/" + entry.getKey())) {

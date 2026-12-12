@@ -40,7 +40,10 @@ try{
     CheckEpoch $deleted $restarted
     Assert (($deleted.checkpoints|ConvertTo-Json -Compress) -eq ($restarted.checkpoints|ConvertTo-Json -Compress)) 'D: restart does not run sync/change checkpoints'
     Command sync incremental;$afterRestart=Snapshot;CheckEpoch $deleted $afterRestart
-    Assert ($afterRestart.runs[0].mode -eq 'incremental' -and $afterRestart.ctRuns[0].mode -eq 'incremental') 'D: both engines remain incremental after restart'
+    foreach ($resource in @('units','ethnicities')) {
+        $latest = $afterRestart.runs | Where-Object resource -eq $resource | Select-Object -First 1
+        Assert ($latest.mode -eq 'incremental' -and $latest.status -eq 'SUCCESS') "D: $resource remains incremental after restart"
+    }
     Command stop;Command setup;Command status;$second=Snapshot
     CheckEpoch $afterRestart $second;CheckRows $second 1
     Assert (($afterRestart.checkpoints|ConvertTo-Json -Compress) -eq ($second.checkpoints|ConvertTo-Json -Compress)) 'E: repeated setup preserves checkpoints'

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.util.function.Consumer;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -46,7 +47,9 @@ public class CtHttpClient implements AutoCloseable {
     }
 
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper json = new ObjectMapper()
+            .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+            .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private final CtSchema schema;
     private final URI base;
     private final String resource;
@@ -56,10 +59,24 @@ public class CtHttpClient implements AutoCloseable {
     private final long maxBytes;
     private final Duration timeout;
 
+    static void validateBaseUrl(URI uri) {
+        if (uri == null || uri.getHost() == null || uri.getUserInfo() != null
+                || uri.getQuery() != null || uri.getFragment() != null) {
+            throw new IllegalArgumentException("Valid ctsv.sync.base-url without userInfo/query/fragment is required");
+        }
+        boolean isHttps = "https".equalsIgnoreCase(uri.getScheme());
+        boolean isLoopbackHttp = "http".equalsIgnoreCase(uri.getScheme())
+                && Set.of("localhost", "127.0.0.1", "::1", "[::1]").contains(uri.getHost().toLowerCase(java.util.Locale.ROOT));
+        if (!isHttps && !isLoopbackHttp) {
+            throw new IllegalArgumentException("Service credential requires HTTPS outside loopback");
+        }
+    }
+
     public CtHttpClient(URI base, String resource, String key, int limit) {
         if (key == null || key.isBlank()) {
             throw new IllegalArgumentException("Service credential required");
         }
+        validateBaseUrl(base);
         this.base = base;
         this.resource = resource;
         this.key = key;
@@ -71,7 +88,6 @@ public class CtHttpClient implements AutoCloseable {
                 }
             }
             if (entry == null
-                    || "units".equals(resource)
                     || limit < 1
                     || limit > entry.path("profile").path("maxLimit").asInt()) {
                 throw new IllegalArgumentException("Invalid approved resource/limit");
@@ -87,15 +103,20 @@ public class CtHttpClient implements AutoCloseable {
     }
 
     public JsonNode full() {
-        return fetch("?limit=" + limit);
+        return firstPage(null, null);
     }
 
     public JsonNode incremental(DurableSyncStore.Checkpoint cp) {
-        return fetch("?since_version=" + cp.version() + "&source_epoch=" + cp.epoch() + "&limit=" + limit);
+        return firstPage(java.util.Objects.requireNonNull(cp), null);
+    }
+
+    JsonNode firstPage(DurableSyncStore.Checkpoint cp, Consumer<String> beforeRetry) {
+        String prefix = cp == null ? "?" : "?since_version=" + cp.version() + "&source_epoch=" + cp.epoch() + "&";
+        return fetch(prefix + "limit=" + limit, beforeRetry);
     }
 
     public JsonNode next(String cursor) {
-        return fetch("?cursor=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8));
+        return fetch("?cursor=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8), null);
     }
 
     /**
@@ -191,7 +212,7 @@ public class CtHttpClient implements AutoCloseable {
         }
     }
 
-    private JsonNode fetch(String query) {
+    private JsonNode fetch(String query, Consumer<String> beforeRetry) {
         for (int attempt = 0; attempt < 3; attempt++) {
             CompletableFuture<HttpResponse<byte[]>> future = null;
             try {
@@ -205,6 +226,7 @@ public class CtHttpClient implements AutoCloseable {
                 if (response.statusCode() != 200) {
                     if (response.statusCode() == 502 || response.statusCode() == 504) {
                         if (attempt < 2) {
+                            if (beforeRetry != null) beforeRetry.accept("SOURCE_UNAVAILABLE");
                             pause(attempt);
                             continue;
                         }
@@ -244,6 +266,7 @@ public class CtHttpClient implements AutoCloseable {
                     boolean retry = response.statusCode() == 503
                             && Set.of("SOURCE_UNAVAILABLE", "EXPORT_CAPACITY_EXCEEDED").contains(code);
                     if (retry && attempt < 2) {
+                        if (beforeRetry != null) beforeRetry.accept(code);
                         pause(attempt);
                         continue;
                     }
@@ -275,6 +298,7 @@ public class CtHttpClient implements AutoCloseable {
                 if (attempt == 2) {
                     throw new IllegalStateException("Source connection failed after three calls");
                 }
+                if (beforeRetry != null) beforeRetry.accept("SOURCE_UNAVAILABLE");
                 pause(attempt);
             } catch (TimeoutException e) {
                 if (future != null) {
@@ -283,6 +307,7 @@ public class CtHttpClient implements AutoCloseable {
                 if (attempt == 2) {
                     throw new IllegalStateException("Source deadline exceeded after three calls");
                 }
+                if (beforeRetry != null) beforeRetry.accept("SOURCE_UNAVAILABLE");
                 pause(attempt);
             } catch (InterruptedException e) {
                 if (future != null) {

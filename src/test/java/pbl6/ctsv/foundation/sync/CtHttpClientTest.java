@@ -5,6 +5,39 @@ import static org.assertj.core.api.Assertions.*;
 /** REAL loopback transport to an EXTERNAL STUB; not SQL/provider evidence. */
 class CtHttpClientTest {
  static final ObjectMapper JSON=new ObjectMapper();
+ @Test void unsafeServiceOriginsAreRejectedBeforeAnyRequest() {
+  for (String origin : List.of("http://outside.example", "https://user@example.invalid",
+          "http://127.0.0.1/?q=1", "https://example.invalid/#fragment")) {
+   assertThatThrownBy(() -> new CtHttpClient(URI.create(origin), "units", "synthetic", 1))
+           .isInstanceOf(IllegalArgumentException.class);
+  }
+ }
+
+ @org.junit.jupiter.params.ParameterizedTest
+ @org.junit.jupiter.params.provider.ValueSource(strings = {"is_active", "source_id", "trailing-document"})
+ void rejectsDuplicateOrTrailingJsonBeforeSchemaValidation(String field) throws Exception {
+  String page = ResourceSchemaTest.page(ResourceSchemaTest.fixture("units")).toString();
+  String key = "\"" + field + "\":";
+  String body = field.equals("trailing-document") ? page + " {}" : page.replace(key, key + "null," + key);
+  var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+  server.createContext("/api/dao-tao/don-vi", ex -> SyncOrchestrationSchemaAndLifecycleIT.sendJson(ex, 200, body));
+  server.start();
+  try (var client = new CtHttpClient(URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
+          "units", "synthetic", 1)) {
+   assertThatThrownBy(client::full).isInstanceOf(IllegalArgumentException.class);
+  } finally {
+   server.stop(0);
+  }
+ }
+
+ @Test void unitsUseTheApprovedCommonClientAndPageLimit() {
+  var uri = URI.create("http://127.0.0.1:12345");
+  assertThatThrownBy(() -> new CtHttpClient(uri, "units", "synthetic", 501))
+          .isInstanceOf(IllegalArgumentException.class);
+  try (var client = new CtHttpClient(uri, "units", "synthetic", 500)) {
+   assertThat(client).isNotNull();
+  }
+ }
  @Test void temporaryGatewayRetryIsBoundedAndUsesDefaultBackoff()throws Exception{
   var calls=new AtomicInteger();var times=new ArrayList<Long>();var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
   server.createContext("/api/dao-tao/dan-toc",exchange->{times.add(System.nanoTime());int n=calls.incrementAndGet();int status=n<3?502:200;byte[] body=(status==200?DurableStoreIT.page(UUID.randomUUID(),5,null,DurableStoreIT.change(2,"DT")).toString():"gateway unavailable").getBytes(StandardCharsets.UTF_8);exchange.getResponseHeaders().set("Content-Type",status==200?"application/json":"text/plain");exchange.getResponseHeaders().set("Cache-Control","no-store");exchange.sendResponseHeaders(status,body.length);exchange.getResponseBody().write(body);exchange.close();});server.start();

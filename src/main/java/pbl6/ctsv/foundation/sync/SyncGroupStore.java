@@ -30,7 +30,8 @@ final class SyncGroupStore {
     record PreRunItem(String resource, OffsetDateTime startedAt) {}
 
     void requireActiveSource(Connection txConn, long sourceId) throws SQLException {
-        String sql = "SELECT dang_hoat_dong FROM dbo.he_thong_ngoai WHERE id = ?";
+        // Called after the read gate. Keep the source enabled until the dispatch transaction commits.
+        String sql = "SELECT dang_hoat_dong FROM dbo.he_thong_ngoai WITH (HOLDLOCK) WHERE id = ?";
         try (PreparedStatement s = txConn.prepareStatement(sql)) {
             s.setLong(1, sourceId);
             try (ResultSet r = s.executeQuery()) {
@@ -39,6 +40,11 @@ final class SyncGroupStore {
                 }
             }
         }
+    }
+
+    private static boolean canRetryItem(String resource, String status) {
+        return SyncResourceRegistry.contains(resource)
+                && ("FAILED".equals(status) || "SKIPPED".equals(status) || "INTERRUPTED".equals(status));
     }
 
     RetryContext lockAndLoadRetryContext(Connection txConn, long sourceId, UUID originalGroupId) throws SQLException {
@@ -82,13 +88,13 @@ final class SyncGroupStore {
                     String res = r.getString(1);
                     String itemStatus = r.getString(2);
                     origAllResources.add(res);
-                    if ("FAILED".equals(itemStatus) || "SKIPPED".equals(itemStatus) || "INTERRUPTED".equals(itemStatus)) {
+                    if (canRetryItem(res, itemStatus)) {
                         retryableItems.add(res);
                     }
                 }
             }
         }
-        if (retryableItems.isEmpty() || retryableItems.stream().anyMatch(r -> !SyncResourceRegistry.contains(r))) {
+        if (retryableItems.isEmpty()) {
             throw SyncErrors.groupNotRetryable("Nhóm gốc không có tài nguyên lỗi, bỏ qua hoặc gián đoạn để chạy lại.");
         }
         return new RetryContext(origAllResources, retryableItems);
@@ -186,20 +192,10 @@ final class SyncGroupStore {
         }
     }
 
-    void linkCt26RunToItem(Connection txConn, UUID groupId, String resource, UUID runId) throws SQLException {
+    void linkRunToItem(Connection txConn, UUID groupId, String resource, UUID runId) throws SQLException {
         try (PreparedStatement s = txConn.prepareStatement(
                 "UPDATE dbo.dong_bo_goi_muc SET dong_bo_luot_id = ? WHERE goi_id = ? AND tai_nguyen = ?")) {
             s.setObject(1, runId);
-            s.setObject(2, groupId);
-            s.setNString(3, resource);
-            s.executeUpdate();
-        }
-    }
-
-    void linkUnitRunToItem(Connection txConn, UUID groupId, String resource, long unitRunId) throws SQLException {
-        try (PreparedStatement s = txConn.prepareStatement(
-                "UPDATE dbo.dong_bo_goi_muc SET dot_dong_bo_id = ? WHERE goi_id = ? AND tai_nguyen = ?")) {
-            s.setLong(1, unitRunId);
             s.setObject(2, groupId);
             s.setNString(3, resource);
             s.executeUpdate();
@@ -210,14 +206,12 @@ final class SyncGroupStore {
             Connection txConn,
             UUID groupId,
             String resource,
-            UUID ct26RunId,
-            Long unitRunId,
+            UUID runId,
             long processedRows) throws SQLException {
         String sql = """
                 UPDATE dbo.dong_bo_goi_muc
                 SET trang_thai = N'SUCCESS',
                     dong_bo_luot_id = COALESCE(?, dong_bo_luot_id),
-                    dot_dong_bo_id = COALESCE(?, dot_dong_bo_id),
                     so_ban_ghi = ?,
                     ma_loi = NULL,
                     chi_tiet_loi = NULL,
@@ -225,31 +219,28 @@ final class SyncGroupStore {
                 WHERE goi_id = ? AND tai_nguyen = ?
                 """.formatted(NOW_SQL);
         try (PreparedStatement s = txConn.prepareStatement(sql)) {
-            setNullableUuid(s, 1, ct26RunId);
-            setNullableLong(s, 2, unitRunId);
-            s.setLong(3, Math.max(0L, processedRows));
-            s.setObject(4, groupId);
-            s.setNString(5, resource);
+            setNullableUuid(s, 1, runId);
+            s.setLong(2, Math.max(0L, processedRows));
+            s.setObject(3, groupId);
+            s.setNString(4, resource);
             s.executeUpdate();
         }
     }
 
-    /** Marks a failed or interrupted item while syncing committed row progress from {@code dong_bo_luot}/{@code dot_dong_bo}. */
+    /** Marks a failed or interrupted item while syncing committed row progress from {@code dong_bo_luot}. */
     void updateItemFailedOrInterrupted(
             Connection txConn,
             UUID groupId,
             String resource,
             String targetStatus,
-            UUID ct26RunId,
-            Long unitRunId,
+            UUID runId,
             String errorCode,
             String errorDetail) throws SQLException {
-        long committedRows = readCommittedRowsFromRun(txConn, ct26RunId, unitRunId);
+        long committedRows = readCommittedRowsFromRun(txConn, runId);
         String sql = """
                 UPDATE dbo.dong_bo_goi_muc
                 SET trang_thai = ?,
                     dong_bo_luot_id = COALESCE(?, dong_bo_luot_id),
-                    dot_dong_bo_id = COALESCE(?, dot_dong_bo_id),
                     so_ban_ghi = CASE WHEN ? > so_ban_ghi THEN ? ELSE so_ban_ghi END,
                     ma_loi = ?,
                     chi_tiet_loi = ?,
@@ -258,14 +249,13 @@ final class SyncGroupStore {
                 """.formatted(NOW_SQL);
         try (PreparedStatement s = txConn.prepareStatement(sql)) {
             s.setNString(1, targetStatus);
-            setNullableUuid(s, 2, ct26RunId);
-            setNullableLong(s, 3, unitRunId);
+            setNullableUuid(s, 2, runId);
+            s.setLong(3, committedRows);
             s.setLong(4, committedRows);
-            s.setLong(5, committedRows);
-            s.setNString(6, SyncErrors.sanitizeCode(errorCode));
-            s.setNString(7, SyncErrors.sanitizeDetail(errorDetail));
-            s.setObject(8, groupId);
-            s.setNString(9, resource);
+            s.setNString(5, SyncErrors.sanitizeCode(errorCode));
+            s.setNString(6, SyncErrors.sanitizeDetail(errorDetail));
+            s.setObject(7, groupId);
+            s.setNString(8, resource);
             s.executeUpdate();
         }
     }
@@ -303,13 +293,12 @@ final class SyncGroupStore {
         String updateRunningSql = """
                 UPDATE m
                 SET m.trang_thai = N'INTERRUPTED',
-                    m.so_ban_ghi = COALESCE(l.so_ban_ghi, d.so_ban_ghi_thanh_cong, m.so_ban_ghi),
+                    m.so_ban_ghi = COALESCE(l.so_ban_ghi, m.so_ban_ghi),
                     m.ma_loi = COALESCE(m.ma_loi, N'INTERRUPTED'),
                     m.chi_tiet_loi = COALESCE(m.chi_tiet_loi, ?),
                     m.thoi_diem_ket_thuc = COALESCE(m.thoi_diem_ket_thuc, %s)
                 FROM dbo.dong_bo_goi_muc m
                 LEFT JOIN dbo.dong_bo_luot l ON l.id = m.dong_bo_luot_id
-                LEFT JOIN dbo.dot_dong_bo d ON d.id = m.dot_dong_bo_id
                 WHERE m.goi_id = ? AND m.trang_thai = N'RUNNING'
                 """.formatted(NOW_SQL);
         try (PreparedStatement s = txConn.prepareStatement(updateRunningSql)) {
@@ -439,6 +428,8 @@ final class SyncGroupStore {
         }
 
         List<SyncGroupOrchestrator.GroupItemView> items = new ArrayList<>();
+        // Items are stored in DAG order. In groups containing the old eighth entry, keep later ranks intact.
+        int retiredOffset = 0;
         int succeeded = 0;
         int failed = 0;
         int skipped = 0;
@@ -446,14 +437,13 @@ final class SyncGroupStore {
         int pending = 0;
         int running = 0;
         String itemsSql = """
-                SELECT m.tai_nguyen, m.trang_thai, m.dong_bo_luot_id, m.dot_dong_bo_id,
+                SELECT m.tai_nguyen, m.trang_thai, m.dong_bo_luot_id,
                        CASE WHEN m.trang_thai = N'RUNNING'
-                            THEN COALESCE(l.so_ban_ghi, d.so_ban_ghi_thanh_cong, m.so_ban_ghi)
+                            THEN COALESCE(l.so_ban_ghi, m.so_ban_ghi)
                             ELSE m.so_ban_ghi END,
                        m.ma_loi, m.chi_tiet_loi, m.thoi_diem_bat_dau, m.thoi_diem_ket_thuc
                 FROM dbo.dong_bo_goi_muc m
                 LEFT JOIN dbo.dong_bo_luot l ON l.id = m.dong_bo_luot_id
-                LEFT JOIN dbo.dot_dong_bo d ON d.id = m.dot_dong_bo_id
                 WHERE m.goi_id = ?
                 ORDER BY m.thu_tu ASC
                 """;
@@ -464,25 +454,26 @@ final class SyncGroupStore {
                     String resName = r.getString(1);
                     String st = r.getString(2);
                     String luotRaw = r.getString(3);
-                    Object dotObj = r.getObject(4);
-                    long rows = r.getLong(5);
-                    String iErrCode = r.getString(6);
-                    String iErrDetail = r.getString(7);
-                    OffsetDateTime iStart = r.getObject(8, OffsetDateTime.class);
-                    OffsetDateTime iEnd = r.getObject(9, OffsetDateTime.class);
+                    long rows = r.getLong(4);
+                    String iErrCode = r.getString(5);
+                    String iErrDetail = r.getString(6);
+                    OffsetDateTime iStart = r.getObject(7, OffsetDateTime.class);
+                    OffsetDateTime iEnd = r.getObject(8, OffsetDateTime.class);
                     var entry = SyncResourceRegistry.historicalResource(resName);
                     items.add(new SyncGroupOrchestrator.GroupItemView(
-                            entry.dagOrder(),
+                            entry.dagOrder() + retiredOffset,
                             resName,
                             entry.domain(),
                             st,
                             luotRaw == null ? null : UUID.fromString(luotRaw),
-                            dotObj == null ? null : ((Number) dotObj).longValue(),
                             rows,
                             iErrCode,
                             iErrDetail,
                             iStart,
                             iEnd));
+                    if (SyncResourceRegistry.RETIRED_INTERNAL_MAJORS.equals(resName)) {
+                        retiredOffset = 1;
+                    }
                     switch (st) {
                         case "SUCCESS" -> succeeded++;
                         case "FAILED" -> failed++;
@@ -500,9 +491,7 @@ final class SyncGroupStore {
         var summary = new SyncGroupOrchestrator.GroupSummaryCounts(
                 items.size(), succeeded, failed, skipped, interrupted, pending, running);
         boolean retryable = ("PARTIAL".equals(status) || "FAILED".equals(status) || "INTERRUPTED".equals(status))
-                && (failed + skipped + interrupted) > 0
-                && items.stream().filter(i -> Set.of("FAILED","SKIPPED","INTERRUPTED").contains(i.status()))
-                    .allMatch(i -> SyncResourceRegistry.contains(i.resource()));
+                && items.stream().anyMatch(item -> canRetryItem(item.resource(), item.status()));
         return new SyncGroupOrchestrator.GroupDetail(
                 groupId, parentGroupId, sourceId, scope, status, reason, triggeredBy,
                 createdAt, startedAt, finishedAt, summary, retryable, errCode, errDetail, List.copyOf(items));
@@ -549,7 +538,7 @@ final class SyncGroupStore {
                 FROM dbo.dong_bo_goi_muc m
                 JOIN dbo.dong_bo_goi g ON g.id = m.goi_id
                 WHERE m.goi_id = ? AND m.trang_thai = N'RUNNING'
-                  AND m.tai_nguyen <> N'units' AND m.dong_bo_luot_id IS NULL
+                  AND m.dong_bo_luot_id IS NULL
                 """;
         try (PreparedStatement s = conn.prepareStatement(sql)) {
             s.setObject(1, groupId);
@@ -562,21 +551,11 @@ final class SyncGroupStore {
         return items;
     }
 
-    private static long readCommittedRowsFromRun(Connection txConn, UUID ct26RunId, Long unitRunId) throws SQLException {
-        if (ct26RunId != null) {
+    private static long readCommittedRowsFromRun(Connection txConn, UUID runId) throws SQLException {
+        if (runId != null) {
             try (PreparedStatement s = txConn.prepareStatement(
                     "SELECT so_ban_ghi FROM dbo.dong_bo_luot WHERE id = ?")) {
-                s.setObject(1, ct26RunId);
-                try (ResultSet r = s.executeQuery()) {
-                    if (r.next()) {
-                        return Math.max(0L, r.getLong(1));
-                    }
-                }
-            }
-        } else if (unitRunId != null && unitRunId > 0) {
-            try (PreparedStatement s = txConn.prepareStatement(
-                    "SELECT so_ban_ghi_thanh_cong FROM dbo.dot_dong_bo WHERE id = ?")) {
-                s.setLong(1, unitRunId);
+                s.setObject(1, runId);
                 try (ResultSet r = s.executeQuery()) {
                     if (r.next()) {
                         return Math.max(0L, r.getLong(1));
@@ -592,14 +571,6 @@ final class SyncGroupStore {
             s.setNull(index, Types.VARCHAR);
         } else {
             s.setObject(index, value);
-        }
-    }
-
-    private static void setNullableLong(PreparedStatement s, int index, Long value) throws SQLException {
-        if (value == null) {
-            s.setNull(index, Types.BIGINT);
-        } else {
-            s.setLong(index, value);
         }
     }
 }

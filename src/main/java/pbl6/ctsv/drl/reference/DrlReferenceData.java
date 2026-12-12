@@ -25,7 +25,7 @@ import pbl6.ctsv.foundation.api.StudentReferenceSource.StudentClassFacts;
 public final class DrlReferenceData {
     public static final Set<String> REQUIRED_RESOURCES = Set.of(
             "units", "ethnicities", "nationalities", "localities", "plans", "cohorts", "national-majors",
-            "internal-majors", "staff", "programs", "classes", "students", "class-advisors", "class-officers", "academic-results",
+            "staff", "programs", "classes", "students", "class-advisors", "class-officers", "academic-results",
             "conduct-class-assignments");
 
     public enum EvaluationClassStatus { RESOLVED, NO_TRAINING_CLASS, NEEDS_VERIFICATION }

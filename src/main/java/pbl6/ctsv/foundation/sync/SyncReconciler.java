@@ -14,8 +14,8 @@ import javax.sql.DataSource;
 import pbl6.ctsv.shared.audit.AuditWriter;
 
 /**
- * Reconciles stale {@code RUNNING} records across all 4 sync ledger tables ({@code dong_bo_goi},
- * {@code dong_bo_goi_muc}, {@code dong_bo_luot}, {@code dot_dong_bo}) using cross-session
+ * Reconciles stale {@code RUNNING} records across all 3 sync ledger tables ({@code dong_bo_goi},
+ * {@code dong_bo_goi_muc}, {@code dong_bo_luot}) using cross-session
  * {@code APPLOCK_TEST} liveness under Tier 1 {@code ctsv:sync:dispatch:{sourceId}}.
  */
 public final class SyncReconciler {
@@ -23,9 +23,9 @@ public final class SyncReconciler {
     private static final String NOW_SQL = "TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00')";
     private final AuditWriter auditWriter = new AuditWriter();
 
-    public record ReconcileSummary(int groupsInterrupted, int ct26RunsInterrupted, int unitRunsInterrupted) {
+    public record ReconcileSummary(int groupsInterrupted, int runsInterrupted) {
         public boolean anyChanged() {
-            return groupsInterrupted > 0 || ct26RunsInterrupted > 0 || unitRunsInterrupted > 0;
+            return groupsInterrupted > 0 || runsInterrupted > 0;
         }
     }
 
@@ -50,7 +50,7 @@ public final class SyncReconciler {
     }
 
     /**
-     * Reconciles dead {@code RUNNING} rows across all 4 tables inside an active transaction that already holds
+     * Reconciles dead {@code RUNNING} rows across all 3 tables inside an active transaction that already holds
      * Tier 1 {@code ctsv:sync:dispatch:{sourceId}}.
      */
     public ReconcileSummary reconcileInTransaction(Connection txConn, long sourceId, String trigger)
@@ -61,8 +61,7 @@ public final class SyncReconciler {
         String safeTrigger = trigger == null || trigger.isBlank() ? "DISPATCH" : trigger.trim();
         int groups = reconcileGroups(txConn, sourceId, safeTrigger);
         int ct26Runs = reconcileCt26Runs(txConn, sourceId);
-        int unitRuns = reconcileUnitRuns(txConn, sourceId);
-        return new ReconcileSummary(groups, ct26Runs, unitRuns);
+        return new ReconcileSummary(groups, ct26Runs);
     }
 
     private int reconcileGroups(Connection txConn, long sourceId, String trigger) throws SQLException {
@@ -92,13 +91,12 @@ public final class SyncReconciler {
             String updateRunningItems = """
                     UPDATE m
                     SET m.trang_thai = N'INTERRUPTED',
-                        m.so_ban_ghi = COALESCE(l.so_ban_ghi, d.so_ban_ghi_thanh_cong, m.so_ban_ghi),
+                        m.so_ban_ghi = COALESCE(l.so_ban_ghi, m.so_ban_ghi),
                         m.ma_loi = COALESCE(m.ma_loi, N'INTERRUPTED'),
                         m.chi_tiet_loi = COALESCE(m.chi_tiet_loi, ?),
                         m.thoi_diem_ket_thuc = COALESCE(m.thoi_diem_ket_thuc, %s)
                     FROM dbo.dong_bo_goi_muc m
                     LEFT JOIN dbo.dong_bo_luot l ON l.id = m.dong_bo_luot_id
-                    LEFT JOIN dbo.dot_dong_bo d ON d.id = m.dot_dong_bo_id
                     WHERE m.goi_id = ? AND m.trang_thai = N'RUNNING'
                     """.formatted(NOW_SQL);
             try (PreparedStatement s = txConn.prepareStatement(updateRunningItems)) {
@@ -107,7 +105,7 @@ public final class SyncReconciler {
                 s.executeUpdate();
             }
             for (SyncGroupStore.PreRunItem item : preRunCt26Items) {
-                if (!SyncLockProtocol.isSessionLockAlive(txConn, SyncLockProtocol.ct26Lock(sourceId, item.resource()))) {
+                if (!SyncLockProtocol.isSessionLockAlive(txConn, SyncLockProtocol.resourceLock(sourceId, item.resource()))) {
                     DurableSyncStore.recordPreRunReconcileErrorIfNotSuperseded(
                             txConn, sourceId, item.resource(), groupId,
                             "INTERRUPTED", interruptedDetail, item.startedAt());
@@ -189,7 +187,7 @@ public final class SyncReconciler {
         int reconciled = 0;
         String detail = SyncErrors.defaultDetail("INTERRUPTED");
         for (CandidateRun run : candidates) {
-            if (SyncLockProtocol.isSessionLockAlive(txConn, SyncLockProtocol.ct26Lock(sourceId, run.resource()))) {
+            if (SyncLockProtocol.isSessionLockAlive(txConn, SyncLockProtocol.resourceLock(sourceId, run.resource()))) {
                 continue;
             }
             String updateRunSql = """
@@ -234,45 +232,6 @@ public final class SyncReconciler {
                         reconciled++;
                     }
                 }
-            }
-        }
-        return reconciled;
-    }
-
-    private int reconcileUnitRuns(Connection txConn, long sourceId) throws SQLException {
-        // Check units session applock BEFORE touching dbo.dot_dong_bo so a live units run is never blocked.
-        if (SyncLockProtocol.isSessionLockAlive(txConn, SyncLockProtocol.unitsLock(sourceId))) {
-            return 0;
-        }
-        List<Long> staleRunIds = new ArrayList<>();
-        String selectSql = """
-                SELECT id
-                FROM dbo.dot_dong_bo
-                WHERE he_thong_nguon_id = ? AND loai_doi_tuong = N'units' AND trang_thai = N'running'
-                """;
-        try (PreparedStatement s = txConn.prepareStatement(selectSql)) {
-            s.setLong(1, sourceId);
-            try (ResultSet r = s.executeQuery()) {
-                while (r.next()) {
-                    staleRunIds.add(r.getLong(1));
-                }
-            }
-        }
-        if (staleRunIds.isEmpty()) {
-            return 0;
-        }
-        int reconciled = 0;
-        String updateSql = """
-                UPDATE dbo.dot_dong_bo
-                SET trang_thai = N'interrupted',
-                    noi_dung_loi = COALESCE(noi_dung_loi, N'INTERRUPTED'),
-                    thoi_diem_ket_thuc = %s
-                WHERE id = ? AND trang_thai = N'running'
-                """.formatted(NOW_SQL);
-        try (PreparedStatement s = txConn.prepareStatement(updateSql)) {
-            for (long runId : staleRunIds) {
-                s.setLong(1, runId);
-                reconciled += s.executeUpdate();
             }
         }
         return reconciled;

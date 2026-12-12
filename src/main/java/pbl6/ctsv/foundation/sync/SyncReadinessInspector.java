@@ -5,7 +5,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -15,11 +14,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import pbl6.ctsv.foundation.units.service.UnitSyncService;
 
 /**
- * Neutral state & readiness inspector across all 25 resources (24 CT-26 from {@code dbo.dong_bo_trang_thai}
- * + {@code units} exclusively from {@code dbo.dot_dong_bo} via {@code ix_dot_dong_bo_units_state}).
+ * All 24 resources share the same fenced checkpoint and error state.
  * Designed to avoid touching non-intersecting rows so non-overlapping syncs never block Read Path 1 under {@code RCSI=0}.
  */
 public final class SyncReadinessInspector {
@@ -81,8 +78,8 @@ public final class SyncReadinessInspector {
                     null);
         }
 
-        // Read Path 1 (RCSI=0): includeDiagnostics=false avoids touching dong_bo_goi_muc.
-        Map<String, ResourceSnapshot> snapshots = inspectResourcesInternal(txConn, sourceId, ordered, false, false);
+        // Read Path 1 (RCSI=0) avoids touching dong_bo_goi_muc.
+        Map<String, ResourceSnapshot> snapshots = inspectResources(txConn, sourceId, ordered, false);
         for (String resource : ordered) {
             ResourceSnapshot snap = snapshots.get(resource);
             if (snap.dirty()) {
@@ -129,7 +126,7 @@ public final class SyncReadinessInspector {
         if (externalAncestors.isEmpty()) {
             return;
         }
-        Map<String, ResourceSnapshot> snapshots = inspectResourcesInternal(txConn, sourceId, externalAncestors, true, false);
+        Map<String, ResourceSnapshot> snapshots = inspectResources(txConn, sourceId, externalAncestors, true);
         Set<UUID> parentEpochs = new LinkedHashSet<>();
         for (String parent : externalAncestors) {
             ResourceSnapshot snap = snapshots.get(parent);
@@ -153,61 +150,28 @@ public final class SyncReadinessInspector {
         }
     }
 
-    /** Inspects the requested subset (or all 25) resources in exact DAG order. */
+    /** Inspects the requested subset (or all 24) resources in exact DAG order. */
     public Map<String, ResourceSnapshot> inspectResources(
             Connection conn,
             long sourceId,
             Collection<String> requestedResources,
             boolean checkLiveGroupOverlap) throws SQLException {
-        return inspectResourcesInternal(conn, sourceId, requestedResources, checkLiveGroupOverlap, true);
-    }
-
-    private Map<String, ResourceSnapshot> inspectResourcesInternal(
-            Connection conn,
-            long sourceId,
-            Collection<String> requestedResources,
-            boolean checkLiveGroupOverlap,
-            boolean includeDiagnostics) throws SQLException {
         List<String> ordered = SyncResourceRegistry.sortByDagOrder(requestedResources);
         Map<String, UUID> activeGroupByResource = checkLiveGroupOverlap
                 ? findActiveGroupByResource(conn, sourceId, ordered)
                 : Map.of();
 
-        List<String> ct26Names = new ArrayList<>();
-        boolean includeUnits = false;
-        for (String name : ordered) {
-            if ("units".equals(name)) {
-                includeUnits = true;
-            } else {
-                ct26Names.add(name);
-            }
-        }
-
-        Map<String, Ct26Row> ct26Rows = ct26Names.isEmpty()
-                ? Map.of()
-                : readCt26StateRows(conn, sourceId, ct26Names);
-        boolean unitsLiveLock = includeUnits && checkLiveGroupOverlap
-                && (activeGroupByResource.containsKey("units")
-                || SyncLockProtocol.isSessionLockAlive(conn, SyncLockProtocol.unitsLock(sourceId)));
-        UnitsStateRow unitsRow = includeUnits
-                ? readUnitsStateRow(conn, sourceId, unitsLiveLock, includeDiagnostics)
-                : null;
-
+        var ct26Rows = ordered.isEmpty() ? Map.<String, Ct26Row>of() : readCt26StateRows(conn, sourceId, ordered);
         Map<String, ResourceSnapshot> result = new LinkedHashMap<>();
         for (String resource : ordered) {
             SyncResourceRegistry.Entry entry = SyncResourceRegistry.entry(resource);
             UUID activeGroupId = activeGroupByResource.get(resource);
-            boolean liveLock = entry.isUnits()
-                    ? unitsLiveLock
-                    : (checkLiveGroupOverlap
-                    && (activeGroupId != null
-                    || SyncLockProtocol.isSessionLockAlive(conn, SyncLockProtocol.resourceLock(sourceId, resource))));
-
-            if (entry.isUnits()) {
-                result.put(resource, buildSnapshot(entry, unitsRow, activeGroupId, liveLock));
-            } else {
-                result.put(resource, buildSnapshot(entry, ct26Rows.get(resource), activeGroupId, liveLock));
-            }
+            boolean liveLock = checkLiveGroupOverlap && (activeGroupId != null
+                    || SyncLockProtocol.isSessionLockAlive(conn, SyncLockProtocol.resourceLock(sourceId, resource)));
+            var row = ct26Rows.get(resource);
+            boolean interrupted = checkLiveGroupOverlap && !liveLock && row != null && row.dirty()
+                    && row.lastErrorCode() == null && hasUnfinishedRun(conn, sourceId, resource);
+            result.put(resource, buildSnapshot(entry, row, activeGroupId, liveLock, interrupted));
         }
         return result;
     }
@@ -232,22 +196,9 @@ public final class SyncReadinessInspector {
             try (ResultSet r = s.executeQuery()) {
                 while (r.next()) {
                     String resource = r.getString(1);
-                    if (!SyncLockProtocol.isSessionLockAlive(conn, SyncLockProtocol.ct26Lock(sourceId, resource))) {
+                    if (!SyncLockProtocol.isSessionLockAlive(conn, SyncLockProtocol.resourceLock(sourceId, resource))) {
                         return true;
                     }
-                }
-            }
-        }
-        String unitsSql = """
-                SELECT TOP (1) 1
-                FROM dbo.dot_dong_bo
-                WHERE he_thong_nguon_id = ? AND loai_doi_tuong = N'units' AND trang_thai = N'running'
-                """;
-        try (PreparedStatement s = conn.prepareStatement(unitsSql)) {
-            s.setLong(1, sourceId);
-            try (ResultSet r = s.executeQuery()) {
-                if (r.next() && !SyncLockProtocol.isSessionLockAlive(conn, SyncLockProtocol.unitsLock(sourceId))) {
-                    return true;
                 }
             }
         }
@@ -284,17 +235,6 @@ public final class SyncReadinessInspector {
     }
 
     private record Ct26Row(
-            UUID sourceEpoch,
-            Long ctVersion,
-            boolean dirty,
-            UUID bootstrapSourceEpoch,
-            OffsetDateTime lastSuccessAt,
-            String lastErrorCode,
-            String lastErrorDetail,
-            OffsetDateTime lastErrorAt,
-            UUID lastErrorGroupId) {}
-
-    private record UnitsStateRow(
             UUID sourceEpoch,
             Long ctVersion,
             boolean dirty,
@@ -351,179 +291,33 @@ public final class SyncReadinessInspector {
         return rows;
     }
 
-    private UnitsStateRow readUnitsStateRow(
-            Connection conn,
-            long sourceId,
-            boolean unitsLiveLock,
-            boolean includeDiagnostics) throws SQLException {
-        long lastSuccessId = 0L;
-        UUID epoch = null;
-        Long version = null;
-        OffsetDateTime lastSuccessAt = null;
-
-        String successSql = """
-                SELECT TOP (1) id, con_tro_sau, thoi_diem_ket_thuc
-                FROM dbo.dot_dong_bo
-                WHERE he_thong_nguon_id = ? AND loai_doi_tuong = N'units'
-                  AND trang_thai = N'success' AND con_tro_sau IS NOT NULL
-                ORDER BY id DESC
-                """;
-        try (PreparedStatement s = conn.prepareStatement(successSql)) {
-            s.setLong(1, sourceId);
-            try (ResultSet r = s.executeQuery()) {
-                if (r.next()) {
-                    lastSuccessId = r.getLong(1);
-                    UnitSyncService.Checkpoint cp = UnitSyncService.Checkpoint.parse(r.getString(2));
-                    epoch = cp.epoch();
-                    version = cp.version();
-                    lastSuccessAt = r.getObject(3, OffsetDateTime.class);
-                }
+    private boolean hasUnfinishedRun(Connection conn, long sourceId, String resource) throws SQLException {
+        try (var statement = conn.prepareStatement("""
+                SELECT 1 FROM dbo.dong_bo_luot
+                WHERE he_thong_nguon_id=? AND tai_nguyen=? AND trang_thai='RUNNING'
+                """)) {
+            statement.setLong(1, sourceId);
+            statement.setNString(2, resource);
+            try (var rows = statement.executeQuery()) {
+                return rows.next();
             }
         }
-
-        // Include N'running' so a crashed units multi-page run (dead Session lock, before reconcile)
-        // never leaks past Read Path 1 or child FK checks; live runs are already caught by SYNC_IN_PROGRESS.
-        boolean dirty = false;
-        UUID bootstrapEpoch = null;
-        String dirtySql = """
-                SELECT TOP (1) bootstrap_source_epoch
-                FROM dbo.dot_dong_bo
-                WHERE he_thong_nguon_id = ? AND loai_doi_tuong = N'units' AND id > ?
-                  AND trang_thai IN (N'running', N'failed', N'interrupted') AND so_ban_ghi_thanh_cong > 0
-                ORDER BY id DESC
-                """;
-        try (PreparedStatement s = conn.prepareStatement(dirtySql)) {
-            s.setLong(1, sourceId);
-            s.setLong(2, lastSuccessId);
-            try (ResultSet r = s.executeQuery()) {
-                if (r.next()) {
-                    dirty = true;
-                    String bootRaw = r.getString(1);
-                    bootstrapEpoch = bootRaw == null ? null : UUID.fromString(bootRaw);
-                }
-            }
-        }
-
-        String lastErrCode = null;
-        String lastErrDetail = null;
-        OffsetDateTime lastErrAt = null;
-        UUID lastErrGroupId = null;
-        if (includeDiagnostics) {
-            String errStatuses = unitsLiveLock
-                    ? "N'failed', N'interrupted'"
-                    : "N'running', N'failed', N'interrupted'";
-            String errSql = """
-                    SELECT TOP (1) d.trang_thai, d.noi_dung_loi,
-                           COALESCE(d.thoi_diem_ket_thuc, d.thoi_diem_bat_dau),
-                           (SELECT TOP (1) m.goi_id FROM dbo.dong_bo_goi_muc m WHERE m.dot_dong_bo_id = d.id)
-                    FROM dbo.dot_dong_bo d
-                    WHERE d.he_thong_nguon_id = ? AND d.loai_doi_tuong = N'units' AND d.id > ?
-                      AND d.trang_thai IN (%s)
-                    ORDER BY d.id DESC
-                    """.formatted(errStatuses);
-            try (PreparedStatement s = conn.prepareStatement(errSql)) {
-                s.setLong(1, sourceId);
-                s.setLong(2, lastSuccessId);
-                try (ResultSet r = s.executeQuery()) {
-                    if (r.next()) {
-                        String rowStatus = r.getString(1);
-                        String rawErr = r.getString(2);
-                        SyncErrors.Classified classified;
-                        if ("running".equalsIgnoreCase(rowStatus)
-                                || ("interrupted".equalsIgnoreCase(rowStatus)
-                                        && (rawErr == null || rawErr.startsWith("Interrupted")))) {
-                            classified = SyncErrors.classifyCode("INTERRUPTED", null);
-                        } else {
-                            classified = SyncErrors.classifyCode(rawErr, null);
-                        }
-                        lastErrCode = classified.code();
-                        lastErrDetail = classified.detail();
-                        lastErrAt = r.getObject(3, OffsetDateTime.class);
-                        String groupRaw = r.getString(4);
-                        lastErrGroupId = groupRaw == null ? null : UUID.fromString(groupRaw);
-                    }
-                }
-            }
-
-            // Also surface pre-run failures / crashes before UnitSyncRepository.startRun() (dot_dong_bo_id IS NULL),
-            // strictly inside includeDiagnostics so Read Path 1 (RCSI=0) never touches dong_bo_goi_muc.
-            String preRunStatuses = unitsLiveLock
-                    ? "N'FAILED', N'INTERRUPTED'"
-                    : "N'RUNNING', N'FAILED', N'INTERRUPTED'";
-            String preRunSql = """
-                    SELECT TOP (1) m.trang_thai, m.ma_loi, m.chi_tiet_loi,
-                           COALESCE(m.thoi_diem_ket_thuc, m.thoi_diem_bat_dau, g.thoi_diem_bat_dau) AS err_at,
-                           m.goi_id
-                    FROM dbo.dong_bo_goi_muc m
-                    JOIN dbo.dong_bo_goi g ON g.id = m.goi_id
-                    WHERE g.he_thong_nguon_id = ?
-                      AND m.tai_nguyen = N'units'
-                      AND m.dot_dong_bo_id IS NULL
-                      AND m.trang_thai IN (%s)
-                    ORDER BY COALESCE(m.thoi_diem_ket_thuc, m.thoi_diem_bat_dau, g.thoi_diem_bat_dau) DESC
-                    """.formatted(preRunStatuses);
-            try (PreparedStatement s = conn.prepareStatement(preRunSql)) {
-                s.setLong(1, sourceId);
-                try (ResultSet r = s.executeQuery()) {
-                    if (r.next()) {
-                        OffsetDateTime preRunAt = r.getObject(4, OffsetDateTime.class);
-                        boolean newerThanSuccess = lastSuccessAt == null
-                                || (preRunAt != null && preRunAt.isAfter(lastSuccessAt));
-                        boolean newerThanDotErr = lastErrAt == null
-                                || (preRunAt != null && preRunAt.isAfter(lastErrAt));
-                        if (newerThanSuccess && newerThanDotErr) {
-                            String itemStatus = r.getString(1);
-                            String rawCode = r.getString(2);
-                            String rawDetail = r.getString(3);
-                            SyncErrors.Classified classified = "RUNNING".equals(itemStatus)
-                                    || ("INTERRUPTED".equals(itemStatus) && (rawCode == null || rawCode.isBlank()))
-                                    ? SyncErrors.classifyCode("INTERRUPTED", null)
-                                    : SyncErrors.classifyCode(rawCode, rawDetail);
-                            lastErrCode = classified.code();
-                            lastErrDetail = classified.detail();
-                            lastErrAt = preRunAt;
-                            String groupRaw = r.getString(5);
-                            lastErrGroupId = groupRaw == null ? null : UUID.fromString(groupRaw);
-                        }
-                    }
-                }
-            }
-        }
-        return new UnitsStateRow(
-                epoch, version, dirty, bootstrapEpoch, lastSuccessAt,
-                lastErrCode, lastErrDetail, lastErrAt, lastErrGroupId);
     }
 
     private ResourceSnapshot buildSnapshot(
             SyncResourceRegistry.Entry entry,
             Ct26Row row,
             UUID activeGroupId,
-            boolean liveLock) {
+            boolean liveLock,
+            boolean interrupted) {
         UUID epoch = row == null ? null : row.sourceEpoch();
         Long version = row == null ? null : row.ctVersion();
         boolean dirty = row != null && row.dirty();
         UUID bootEpoch = row == null ? null : row.bootstrapSourceEpoch();
         OffsetDateTime lastSuccessAt = row == null ? null : row.lastSuccessAt();
         String errCode = row == null ? null : row.lastErrorCode();
-        String errDetail = row == null ? null : row.lastErrorDetail();
-        OffsetDateTime errAt = row == null ? null : row.lastErrorAt();
-        UUID errGroupId = row == null ? null : row.lastErrorGroupId();
-        return classifySnapshot(
-                entry, epoch, version, dirty, bootEpoch, lastSuccessAt, errCode, errDetail, errAt, errGroupId,
-                activeGroupId, liveLock);
-    }
-
-    private ResourceSnapshot buildSnapshot(
-            SyncResourceRegistry.Entry entry,
-            UnitsStateRow row,
-            UUID activeGroupId,
-            boolean liveLock) {
-        UUID epoch = row == null ? null : row.sourceEpoch();
-        Long version = row == null ? null : row.ctVersion();
-        boolean dirty = row != null && row.dirty();
-        UUID bootEpoch = row == null ? null : row.bootstrapSourceEpoch();
-        OffsetDateTime lastSuccessAt = row == null ? null : row.lastSuccessAt();
-        String errCode = row == null ? null : row.lastErrorCode();
+        // A partial commit without a live writer is already unsafe before the reconciler runs.
+        if (interrupted) errCode = "INTERRUPTED";
         String errDetail = row == null ? null : row.lastErrorDetail();
         OffsetDateTime errAt = row == null ? null : row.lastErrorAt();
         UUID errGroupId = row == null ? null : row.lastErrorGroupId();

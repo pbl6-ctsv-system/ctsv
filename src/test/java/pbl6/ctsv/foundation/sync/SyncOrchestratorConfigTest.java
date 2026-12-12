@@ -82,7 +82,7 @@ class SyncOrchestratorConfigTest {
         var config = new SyncOrchestratorConfiguration();
         var props = new SyncOrchestratorProperties(
                 false, "DEV-SIS-SYNC", URI.create("http://127.0.0.1:18081"), "KEY",
-                "ctsv_sync_test", "DEV2022", null, 30000, 2, 120000, 100);
+                "ctsv_sync_test", "DEV2022", null, 30000, 2, 120000);
 
         // Case 1: authoritative source not active -> closes lookup connection cleanly and does not crash startup.
         DataSource dsNotOpen = mock(DataSource.class);

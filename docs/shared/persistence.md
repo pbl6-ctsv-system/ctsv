@@ -8,7 +8,7 @@ V62–V64 bổ sung nguồn học phí Foundation, bit tốt nghiệp nullable t
 
 ## 1. Phạm vi hiện tại
 
-- 25 Entity resource Foundation gồm `DonVi` và 24 bảng đã có production binding (gồm `CanBo`, `PhanCongCoVanLop` và `PhanCongLop` bổ sung từ V83–V84 SYNC-04, đồng nhất 25/25 bảng đích dùng `ma_dinh_danh_ben_ngoai` và `dang_hien_dien_nguon NOT NULL DEFAULT (1)`); thêm 7 Entity hỗ trợ: `HeThongNgoai`, `QuaTrinhTheoHoc`, `LichSuTrangThaiSv`, `QuaTrinhThuocLop`, `NguoiDung`, `VaiTro`, `PhanQuyenNguoiDung`.
+- 24 Entity tài nguyên Foundation sau V93 gồm `DonVi` và 23 bảng đã có production binding (gồm `CanBo`, `PhanCongCoVanLop` và `PhanCongLop` bổ sung từ V83–V84 SYNC-04, tại V84 đồng nhất 25/25 bảng đích dùng `ma_dinh_danh_ben_ngoai` và `dang_hien_dien_nguon NOT NULL DEFAULT (1)`); thêm 7 Entity hỗ trợ: `HeThongNgoai`, `QuaTrinhTheoHoc`, `LichSuTrangThaiSv`, `QuaTrinhThuocLop`, `NguoiDung`, `VaiTro`, `PhanQuyenNguoiDung`.
 - 7 Entity MGHP P05: chính sách, phiên bản, tiêu chí, nhóm giấy, giấy bắt buộc, đợt xét, chính sách của đợt.
 - P06 dùng Entity cho hồ sơ, bản nộp, giấy, đối chiếu, audit chuyển trạng thái và inbox. V11 và Entity root cùng ánh xạ cột rowversion mới. Repository giữ SQL khóa/CAS; service làm việc với Entity và mapper trả DTO.
 - P08 dùng `EvaluationEntities` cho đánh giá/tiêu chí/căn cứ/khoảng và quyền/sự kiện rà soát; V13 và Entity cùng ánh xạ rowversion evaluation/benefit. Giữ confirmed snapshot và source chain; quan sát không sửa mức hưởng hoặc mốc công nhận. Chi tiết trong inventory.
@@ -64,7 +64,7 @@ String tenDanToc = sinhVien.getDanToc() == null ? null : sinhVien.getDanToc().ge
 
 ## 5. Đồng bộ SIS giữ nguyên
 
-Provider SIS không biết tên cột CTSV. Mapping nằm tại `contracts/foundation-resources.json` và `JdbcFoundationTarget`; units dùng implementation P01. Engine vẫn dùng JDBC connection riêng cho staging/seen-ID/fencing/presence/checkpoint, không chuyển từng item sang `Repository.save()`.
+Provider SIS không biết tên cột CTSV. Mapping cho cả 24 tài nguyên (gồm cả `units`) nằm tại `contracts/foundation-resources.json` và `JdbcFoundationTarget`. Engine vẫn dùng JDBC connection riêng cho staging/seen-ID/fencing/presence/checkpoint, không chuyển từng item sang `Repository.save()`.
 
 Full bootstrap → incremental CT/SNAPSHOT, transport, checkpoint và recovery không đổi. Entity là cách backend CTSV làm việc với schema hiện có; không phải giao thức sync mới. Một cột đích bị xóa mà mapping chưa sửa vẫn gây lỗi SQL; rollback trang lỗi, giữ checkpoint thành công, không tự bỏ qua cột. First full bị dở có thể cần recovery/baseline confirmation theo contract, không tự xóa checkpoint để chạy tiếp.
 

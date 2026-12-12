@@ -29,9 +29,6 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
-import pbl6.ctsv.foundation.units.mapper.UnitSourceMapper;
-import pbl6.ctsv.foundation.units.repository.UnitSyncRepository;
-import pbl6.ctsv.foundation.units.service.UnitSyncGuard;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class SyncConcurrencyProtocolIT {
 
     private static final String INSTANCE = "DEV2022";
-    private static final Set<String> CANONICAL_15_RESOURCES = Set.of(
+    static final Set<String> DRL_15_RESOURCES = Set.of(
             "units", "ethnicities", "nationalities", "localities", "plans", "cohorts",
             "national-majors", "staff", "programs", "classes",
             "students", "class-advisors", "class-officers", "academic-results", "conduct-class-assignments");
@@ -57,7 +54,7 @@ class SyncConcurrencyProtocolIT {
 
         var props = new SyncOrchestratorProperties(
                 true, "SYNC05-T1", URI.create("http://127.0.0.1:18081"), "TEST-KEY",
-                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000, 100);
+                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try (var dedicated = SyncDedicatedDataSource.wrapExternal(ds);
              var orchestrator = new SyncGroupOrchestrator(
@@ -67,7 +64,7 @@ class SyncConcurrencyProtocolIT {
                      props,
                      new SyncReconciler(),
                      new SyncReadinessInspector(),
-                     (src, res, gid, ctCb, uCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, null, 1))) {
+                     (src, res, gid, ctCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, 1))) {
 
             // Part A: Conn 1 holds read-gate Shared -> Conn 2 Group Dispatch waits until Conn 1 commits!
             CountDownLatch readerLocked = new CountDownLatch(1);
@@ -110,11 +107,11 @@ class SyncConcurrencyProtocolIT {
             // Part B: Timeout -> 409 SYNC_READER_BUSY for Group Dispatch, Standalone CT-26, AND Standalone Units!
             var fastTimeoutProps = new SyncOrchestratorProperties(
                     true, "SYNC05-T1", URI.create("http://127.0.0.1:18081"), "TEST-KEY",
-                    SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 300, 2, 120000, 100);
+                    SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 300, 2, 120000);
             try (var fastOrch = new SyncGroupOrchestrator(
                     ds, new DataSourceTransactionManager(ds), dedicated, fastTimeoutProps,
                     new SyncReconciler(), new SyncReadinessInspector(),
-                    (src, res, gid, ctCb, uCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, null, 1))) {
+                    (src, res, gid, ctCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, 1))) {
                 var acquired = new CountDownLatch(1);
                 var rollback = new CountDownLatch(1);
                 // A separate thread is essential. Dispatch would otherwise join the reader's Spring transaction.
@@ -146,8 +143,7 @@ class SyncConcurrencyProtocolIT {
                             .isInstanceOf(SyncErrors.SyncException.class)
                             .satisfies(ex -> assertThat(((SyncErrors.SyncException) ex).errorCode()).isEqualTo("SYNC_READER_BUSY"));
 
-                    var fastUnitGuard = new UnitSyncGuard(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 300);
-                    assertThatThrownBy(() -> fastUnitGuard.acquire(sourceId))
+                    assertThatThrownBy(() -> fastStore.acquire(sourceId, "units"))
                             .isInstanceOf(SyncErrors.SyncException.class)
                             .satisfies(ex -> assertThat(((SyncErrors.SyncException) ex).errorCode()).isEqualTo("SYNC_READER_BUSY"));
 
@@ -161,9 +157,8 @@ class SyncConcurrencyProtocolIT {
                 try (var lease = store.acquire(sourceId, "ethnicities")) {
                     assertThat(lease.generation).isPositive();
                 }
-                var unitGuard = new UnitSyncGuard(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
-                try (var handle = unitGuard.acquire(sourceId)) {
-                    assertThat(handle.connection().isClosed()).isFalse();
+                try (var handle = store.acquire(sourceId, "units")) {
+                    assertThat(handle.connection.isClosed()).isFalse();
                 }
             }
         } finally {
@@ -186,7 +181,7 @@ class SyncConcurrencyProtocolIT {
 
         var props = new SyncOrchestratorProperties(
                 true, "SYNC05-T2", URI.create("http://127.0.0.1:18081"), "TEST-KEY",
-                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000, 100);
+                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000);
         var inspector = new SyncReadinessInspector();
         try (var dedicated = SyncDedicatedDataSource.wrapExternal(ds);
              var orchestrator = new SyncGroupOrchestrator(
@@ -196,7 +191,7 @@ class SyncConcurrencyProtocolIT {
                      props,
                      new SyncReconciler(),
                      inspector,
-                     (src, res, gid, ctCb, uCb) -> {
+                     (src, res, gid, ctCb) -> {
                          try {
                              if ("units".equals(res)) {
                                  enteredUnits.countDown();
@@ -208,7 +203,7 @@ class SyncConcurrencyProtocolIT {
                          } catch (InterruptedException e) {
                              Thread.currentThread().interrupt();
                          }
-                         return new SyncGroupOrchestrator.ResourceExecutionResult(null, null, 1);
+                         return new SyncGroupOrchestrator.ResourceExecutionResult(null, 1);
                      })) {
             // Group scope = ["units", "staff"]: even while worker is still paused inside "units" (BEFORE "staff" starts!),
             // Read Path 1 requesting "staff" MUST immediately receive SYNC_IN_PROGRESS!
@@ -309,12 +304,12 @@ class SyncConcurrencyProtocolIT {
                      props,
                      new SyncReconciler(),
                      inspector,
-                     (src, res, gid, ctCb, uCb) -> {
+                     (src, res, gid, ctCb) -> {
                          var store = new DurableSyncStore(dedicated.dataSource(), SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
                          try (var client = SyncOrchestrationSchemaAndLifecycleIT.fastCtClient(props.baseUrl(), res, 1)) {
                              var out = new CtSyncService(store, client, new JdbcFoundationTarget(res), src, 1, 1000)
                                      .syncInGroup(gid, ctCb);
-                             return new SyncGroupOrchestrator.ResourceExecutionResult(out.run(), null, out.processed());
+                             return new SyncGroupOrchestrator.ResourceExecutionResult(out.run(), out.processed());
                          }
                      })) {
             // 1. Page 1 commits, Page 2 fails -> dirty=1 -> Read Path 1 gets SYNC_DATA_INCONSISTENT!
@@ -344,7 +339,7 @@ class SyncConcurrencyProtocolIT {
                                 + " VALUES (?, ?, N'programs', ?, ?, ?, ?, 'full', NULL, 15, SYSUTCDATETIME(), 'RUNNING')",
                         childRun, sourceId, childLease.generation, childLease.owner, UUID.randomUUID(), epoch);
                 var childItem = SyncOrchestrationSchemaAndLifecycleIT.ctItem(
-                        "8101", SyncOrchestrationSchemaAndLifecycleIT.programData("CTDT-" + tag, null, "8001", null));
+                        "8101", SyncOrchestrationSchemaAndLifecycleIT.programData("CT-" + tag, null, "8001"));
                 assertThatThrownBy(() -> new JdbcFoundationTarget("programs")
                         .apply(childLease.connection, sourceId, childItem))
                         .isInstanceOf(IllegalStateException.class)
@@ -382,14 +377,7 @@ class SyncConcurrencyProtocolIT {
         UUID epoch = UUID.randomUUID();
 
         // Seed clean completed baseline for ALL 15 DRL input resources on the exact same source_epoch!
-        jdbc.update(
-                "INSERT dbo.dot_dong_bo(he_thong_nguon_id, loai_doi_tuong, che_do_dong_bo, con_tro_sau, trang_thai, thoi_diem_ket_thuc)"
-                        + " VALUES (?, N'units', N'full', ?, N'success', SYSUTCDATETIME())",
-                sourceId, epoch + ":50");
-        for (String res : CANONICAL_15_RESOURCES) {
-            if ("units".equals(res)) {
-                continue;
-            }
+        for (String res : DRL_15_RESOURCES) {
             jdbc.update(
                     "INSERT dbo.dong_bo_trang_thai(he_thong_nguon_id, tai_nguyen, source_epoch, ct_version, dang_ghi_do, thoi_diem_thanh_cong_cuoi)"
                             + " VALUES (?, ?, ?, 50, 0, SYSUTCDATETIME())",
@@ -406,7 +394,7 @@ class SyncConcurrencyProtocolIT {
         CountDownLatch releaseXLocks = new CountDownLatch(1);
         var props = new SyncOrchestratorProperties(
                 true, "SYNC05-T4", URI.create("http://127.0.0.1:18081"), "TEST-KEY",
-                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000, 100);
+                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000);
         var inspector = new SyncReadinessInspector();
 
         try (var dedicated = SyncDedicatedDataSource.wrapExternal(ds);
@@ -417,7 +405,7 @@ class SyncConcurrencyProtocolIT {
                      props,
                      new SyncReconciler(),
                      inspector,
-                     (src, res, gid, ctCb, uCb) -> {
+                     (src, res, gid, ctCb) -> {
                          if ("course-results".equals(res)) {
                              // Hold real uncommitted X-locks on dong_bo_goi_muc, dong_bo_luot, dong_bo_trang_thai('course-results')
                              try (Connection lockConn = ds.getConnection()) {
@@ -452,7 +440,7 @@ class SyncConcurrencyProtocolIT {
                                  throw new IllegalStateException(e);
                              }
                          }
-                         return new SyncGroupOrchestrator.ResourceExecutionResult(null, null, 0);
+                         return new SyncGroupOrchestrator.ResourceExecutionResult(null, 0);
                      })) {
             var created = orchestrator.dispatch(new SyncGroupOrchestrator.DispatchCommand(
                     sourceId, SyncResourceRegistry.Scope.CUSTOM, List.of("courses", "course-results"),
@@ -460,12 +448,12 @@ class SyncConcurrencyProtocolIT {
             assertThat(xLocksHeld.await(10, TimeUnit.SECONDS)).isTrue();
 
             // Under RCSI=0, while worker holds live X-locks on dong_bo_goi_muc, dong_bo_luot, dong_bo_trang_thai('course-results'),
-            // Conn 2 MUST pass read-gate Shared + evaluateSnapshotGate(CANONICAL_15_RESOURCES) instantaneously!
+            // Conn 2 MUST pass read-gate Shared + evaluateSnapshotGate(DRL_15_RESOURCES) instantaneously!
             long startMs = System.currentTimeMillis();
             try (Connection c2 = ds.getConnection()) {
                 c2.setAutoCommit(false);
                 assertThat(SyncLockProtocol.tryAcquireReadGateShared(c2, sourceId)).isTrue();
-                var gate = inspector.evaluateSnapshotGate(c2, sourceId, CANONICAL_15_RESOURCES);
+                var gate = inspector.evaluateSnapshotGate(c2, sourceId, DRL_15_RESOURCES);
                 long elapsedMs = System.currentTimeMillis() - startMs;
                 assertThat(gate.eligible()).isTrue();
                 assertThat(gate.sourceEpoch()).isEqualTo(epoch);
@@ -473,7 +461,7 @@ class SyncConcurrencyProtocolIT {
                 c2.commit();
             }
 
-            assertThat(read(jdbc, sourceId, CANONICAL_15_RESOURCES).sourceEpoch()).isEqualTo(epoch);
+            assertThat(read(jdbc, sourceId, DRL_15_RESOURCES).sourceEpoch()).isEqualTo(epoch);
             assertThat(System.currentTimeMillis() - startMs).isLessThan(3000L);
             releaseXLocks.countDown();
             var done = SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup(
@@ -494,13 +482,12 @@ class SyncConcurrencyProtocolIT {
         UUID ctRunId = UUID.randomUUID();
         UUID epoch = UUID.randomUUID();
 
-        // 1. Open real Session locks on 3 dedicated connections and insert RUNNING rows in all 4 tables.
+        // 1. Open real Session locks on 3 dedicated connections and insert RUNNING rows across all 3 sync ledger tables.
         SyncLockProtocol.GroupLease groupLease = SyncLockProtocol.acquireGroupLease(
                 ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, sourceId, groupId, owner);
         var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
-        var unitGuard = new UnitSyncGuard(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
         DurableSyncStore.Lease ctLease = store.acquireInGroup(sourceId, "ethnicities");
-        UnitSyncGuard.Handle unitHandle = unitGuard.acquireInGroup(sourceId);
+        var unitHandle = store.acquireInGroup(sourceId, "units");
 
         jdbc.update(
                 """
@@ -526,16 +513,18 @@ class SyncConcurrencyProtocolIT {
                 "INSERT dbo.dong_bo_luot(id, he_thong_nguon_id, tai_nguyen, the_he, chu_so_huu, export_id, source_epoch, che_do, tu_version, den_version, as_of, trang_thai, so_ban_ghi)"
                         + " VALUES (?, ?, N'localities', 1, ?, ?, ?, 'full', NULL, 1, SYSUTCDATETIME(), 'RUNNING', 3)",
                 staleGenRunId, sourceId, UUID.randomUUID(), UUID.randomUUID(), epoch);
-        Long unitRunId = jdbc.queryForObject(
-                "SET NOCOUNT ON; INSERT dbo.dot_dong_bo(he_thong_nguon_id, loai_doi_tuong, che_do_dong_bo, trang_thai, so_ban_ghi_thanh_cong, thoi_diem_bat_dau)"
-                        + " VALUES (?, N'units', N'full', N'running', 12, SYSUTCDATETIME()); SELECT CAST(SCOPE_IDENTITY() AS bigint);",
-                Long.class, sourceId);
+        UUID unitsRun = UUID.randomUUID();
+        jdbc.update("""
+                INSERT dbo.dong_bo_luot(id, he_thong_nguon_id, tai_nguyen, the_he, chu_so_huu, export_id,
+                    source_epoch, che_do, den_version, as_of, trang_thai, so_ban_ghi, goi_id)
+                VALUES (?, ?, N'units', ?, ?, ?, ?, 'full', 1, SYSUTCDATETIME(), 'RUNNING', 12, ?)
+                """, unitsRun, sourceId, unitHandle.generation, unitHandle.owner, UUID.randomUUID(), epoch, groupId);
         jdbc.update(
-                "INSERT dbo.dong_bo_goi_muc(goi_id, tai_nguyen, thu_tu, trang_thai, dong_bo_luot_id, dot_dong_bo_id, thoi_diem_bat_dau)"
-                        + " VALUES (?, N'units', 1, N'RUNNING', NULL, ?, ?), (?, N'ethnicities', 2, N'RUNNING', ?, NULL, ?),"
-                        + " (?, N'plans', 3, N'RUNNING', NULL, NULL, ?), (?, N'cohorts', 4, N'RUNNING', NULL, NULL, ?),"
-                        + " (?, N'staff', 5, N'PENDING', NULL, NULL, NULL)",
-                groupId, unitRunId, staleStartedAt, groupId, ctRunId, staleStartedAt,
+                "INSERT dbo.dong_bo_goi_muc(goi_id, tai_nguyen, thu_tu, trang_thai, dong_bo_luot_id, thoi_diem_bat_dau)"
+                        + " VALUES (?, N'units', 1, N'RUNNING', ?, ?), (?, N'ethnicities', 2, N'RUNNING', ?, ?),"
+                        + " (?, N'plans', 3, N'RUNNING', NULL, ?), (?, N'cohorts', 4, N'RUNNING', NULL, ?),"
+                        + " (?, N'staff', 5, N'PENDING', NULL, NULL)",
+                groupId, unitsRun, staleStartedAt, groupId, ctRunId, staleStartedAt,
                 groupId, staleStartedAt, groupId, staleStartedAt, groupId);
 
         // 2. While all 3 connections are LIVE, reconcileStaleRuns MUST touch 0 live rows (only the dead staleGenRunId)!
@@ -543,8 +532,7 @@ class SyncConcurrencyProtocolIT {
         var inspector = new SyncReadinessInspector();
         var liveSummary = reconciler.reconcileStandalone(ds, sourceId, "STARTUP");
         assertThat(liveSummary.groupsInterrupted()).isZero();
-        assertThat(liveSummary.unitRunsInterrupted()).isZero();
-        assertThat(liveSummary.ct26RunsInterrupted()).isEqualTo(1);
+        assertThat(liveSummary.runsInterrupted()).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT trang_thai FROM dbo.dong_bo_luot WHERE id = ?", String.class, staleGenRunId))
                 .isEqualTo("INTERRUPTED");
         // Older-generation crashed run (the_he=1 < 2) MUST NOT overwrite newer generation's clean READY state!
@@ -558,17 +546,16 @@ class SyncConcurrencyProtocolIT {
         // 3. Simulate abrupt process crash by aborting all 3 SQL connections!
         groupLease.connection().abort(Runnable::run);
         ctLease.connection.abort(Runnable::run);
-        unitHandle.connection().abort(Runnable::run);
+        unitHandle.connection.abort(Runnable::run);
 
         try (Connection probe = ds.getConnection()) {
             assertThat(inspector.hasDeadRunningRecords(probe, sourceId)).isTrue();
         }
         var crashSummary = reconciler.reconcileStandalone(ds, sourceId, "STARTUP");
         assertThat(crashSummary.groupsInterrupted()).isEqualTo(1);
-        assertThat(crashSummary.ct26RunsInterrupted()).isEqualTo(1);
-        assertThat(crashSummary.unitRunsInterrupted()).isEqualTo(1);
+        assertThat(crashSummary.runsInterrupted()).isEqualTo(2);
 
-        // Verify ALL 4 tables transitioned cleanly + committed rows synced + goi_loi_cuoi_id + pre-run crash recorded + audit!
+        // Verify ALL 3 sync ledger tables transitioned cleanly + committed rows synced + goi_loi_cuoi_id + pre-run crash recorded + audit!
         assertThat(jdbc.queryForObject("SELECT trang_thai FROM dbo.dong_bo_goi WHERE id = ?", String.class, groupId))
                 .isEqualTo("INTERRUPTED");
         assertThat(jdbc.queryForObject("SELECT trang_thai FROM dbo.dong_bo_goi_muc WHERE goi_id = ? AND tai_nguyen = N'units'", String.class, groupId))
@@ -581,8 +568,8 @@ class SyncConcurrencyProtocolIT {
                 .isEqualTo("SKIPPED");
         assertThat(jdbc.queryForObject("SELECT trang_thai FROM dbo.dong_bo_luot WHERE id = ?", String.class, ctRunId))
                 .isEqualTo("INTERRUPTED");
-        assertThat(jdbc.queryForObject("SELECT trang_thai FROM dbo.dot_dong_bo WHERE id = ?", String.class, unitRunId))
-                .isEqualTo("interrupted");
+        assertThat(jdbc.queryForObject("SELECT trang_thai FROM dbo.dong_bo_luot WHERE id = ?", String.class, unitsRun))
+                .isEqualTo("INTERRUPTED");
         assertThat(jdbc.queryForObject(
                 "SELECT goi_loi_cuoi_id FROM dbo.dong_bo_trang_thai WHERE he_thong_nguon_id = ? AND tai_nguyen = N'ethnicities'",
                 String.class, sourceId)).isEqualToIgnoringCase(groupId.toString());
@@ -606,11 +593,11 @@ class SyncConcurrencyProtocolIT {
         // 4. Subsequent dispatch for same resources succeeds without 409 SYNC_SCOPE_OVERLAP!
         var props = new SyncOrchestratorProperties(
                 true, "SYNC05-T5", URI.create("http://127.0.0.1:18081"), "TEST-KEY",
-                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000, 100);
+                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000);
         try (var dedicated = SyncDedicatedDataSource.wrapExternal(ds);
              var orchestrator = new SyncGroupOrchestrator(
                      ds, new DataSourceTransactionManager(ds), dedicated, props, reconciler, inspector,
-                     (src, res, gid, ctCb, uCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, null, 0))) {
+                     (src, res, gid, ctCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, 0))) {
             var next = orchestrator.dispatch(new SyncGroupOrchestrator.DispatchCommand(
                     sourceId, SyncResourceRegistry.Scope.CUSTOM, List.of("units", "ethnicities"),
                     "T5 chạy lại sau khi reconcile crash", null, null, null));
@@ -647,25 +634,16 @@ class SyncConcurrencyProtocolIT {
         String tag = SyncOrchestrationSchemaAndLifecycleIT.shortId();
         UUID epoch = UUID.randomUUID();
 
-        // 1. Seed a prior clean units success checkpoint (id = S1) + unit row + crashed N'running' run (id = S2 > S1)
-        //    that already committed page 1 (so_ban_ghi_thanh_cong = 1) and lost its Session lock WITHOUT reconcile!
-        jdbc.update(
-                "INSERT dbo.dot_dong_bo(he_thong_nguon_id, loai_doi_tuong, che_do_dong_bo, con_tro_sau, trang_thai, thoi_diem_ket_thuc)"
-                        + " VALUES (?, N'units', N'full', ?, N'success', SYSUTCDATETIME())",
-                sourceId, epoch + ":10");
-        jdbc.update(
-                "INSERT dbo.don_vi(ma, ten, he_thong_nguon_id, ma_dinh_danh_ben_ngoai) VALUES (?, N'Khoa CNTT', ?, N'7001')",
-                "DV-T6-" + tag, sourceId);
-        var unitGuard = new UnitSyncGuard(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
-        var unitRepo = new UnitSyncRepository(new UnitSourceMapper());
-        UnitSyncGuard.Handle crashedHandle = unitGuard.acquire(sourceId);
-        crashedHandle.begin();
-        long crashedRunId = unitRepo.startRun(crashedHandle.connection(), sourceId, "full", null);
-        unitRepo.progress(crashedHandle.connection(), crashedRunId, 1, epoch);
-        crashedHandle.connection().commit();
-        crashedHandle.connection().setAutoCommit(true);
-        // Simulate abrupt crash before reconcile!
-        crashedHandle.connection().abort(Runnable::run);
+        var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
+        SyncTargetTestSupport.applyFull(store, sourceId, "units", epoch, 10);
+        var crashedHandle = store.acquire(sourceId, "units");
+        var item = SyncOrchestrationSchemaAndLifecycleIT.unitItem("7001", "DV-T6-" + tag, "Khoa CNTT");
+        var page = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                SyncOrchestrationSchemaAndLifecycleIT.ctPage(epoch, 11, "next-page", item));
+        var crashedRunId = store.beginRun(crashedHandle, page);
+        assertThat(store.page(crashedHandle, crashedRunId, 1, null, page, new JdbcFoundationTarget("units"))
+                .complete()).isFalse();
+        crashedHandle.connection.abort(Runnable::run);
 
         // 2. BEFORE reconcileStaleRuns: Read Path 1 MUST reject with SYNC_DATA_INCONSISTENT (never eligible=true!)
         var inspector = new SyncReadinessInspector();
@@ -684,7 +662,6 @@ class SyncConcurrencyProtocolIT {
         assertRejected(jdbc, sourceId, "units", "SYNC_DATA_INCONSISTENT");
 
         // 3. BEFORE reconcileStaleRuns: Child FK (staff -> units) MUST reject with FK_MAPPING_REQUIRED!
-        var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
         try (var staffLease = store.acquire(sourceId, "staff")) {
             UUID staffRun = UUID.randomUUID();
             jdbc.update(
@@ -726,13 +703,13 @@ class SyncConcurrencyProtocolIT {
 
         var props = new SyncOrchestratorProperties(
                 true, "SYNC05-T7", URI.create("http://127.0.0.1:18081"), "TEST-KEY",
-                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000, 100);
+                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000);
         var inspector = new SyncReadinessInspector();
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try (var dedicated = SyncDedicatedDataSource.wrapExternal(ds);
              var orchestrator = new SyncGroupOrchestrator(
                      ds, new DataSourceTransactionManager(ds), dedicated, props, new SyncReconciler(), inspector,
-                     (src, res, gid, ctCb, uCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, null, 1))) {
+                     (src, res, gid, ctCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, 1))) {
             // Conn 1 holds Tier 2 read-gate Shared -> Conn 2 calls dispatch() (must wait on Tier 2 BEFORE Tier 3 reconcile!)
             // -> While Conn 2 is waiting, Conn 1 reads dong_bo_goi & dong_bo_trang_thai via evaluateSnapshotGate -> 0 SQL 1205 deadlock!
             CountDownLatch readerLocked = new CountDownLatch(1);
@@ -801,8 +778,8 @@ class SyncConcurrencyProtocolIT {
             }
 
             @Override
-            public Long apply(Connection c, long src, JsonNode item) throws SQLException {
-                Long id = delegateTarget.apply(c, src, item);
+            public Applied applyChange(Connection c, long src, JsonNode item) throws SQLException {
+                var id = delegateTarget.applyChange(c, src, item);
                 // At this exact point, DurableSyncStore.page() holds U lock on PK(runA) in dong_bo_luot,
                 // BEFORE UPDATE dong_bo_luot SET trang_thai='SUCCESS' touches ix_dong_bo_luot_running!
                 holdingPkLock.countDown();
@@ -822,13 +799,13 @@ class SyncConcurrencyProtocolIT {
 
         var props = new SyncOrchestratorProperties(
                 true, "SYNC05-T8", URI.create("http://127.0.0.1:18081"), "TEST-KEY",
-                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000, 100);
+                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000);
         var reconciler = new SyncReconciler();
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try (var dedicated = SyncDedicatedDataSource.wrapExternal(ds);
              var orchestrator = new SyncGroupOrchestrator(
                      ds, new DataSourceTransactionManager(ds), dedicated, props, reconciler, new SyncReadinessInspector(),
-                     (src, res, gid, ctCb, uCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, null, 1))) {
+                     (src, res, gid, ctCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, 1))) {
             Future<DurableSyncStore.Outcome> pageFuture = pool.submit(() -> {
                 try (var lease = store.acquireInGroup(sourceId, "ethnicities")) {
                     UUID runId = store.beginRun(lease, pageJson);
@@ -856,7 +833,7 @@ class SyncConcurrencyProtocolIT {
             pool.shutdownNow();
         }
     }
-    private static VerifiedSourceContext read(JdbcTemplate jdbc, long source, Set<String> resources) {
+    static VerifiedSourceContext read(JdbcTemplate jdbc, long source, Set<String> resources) {
         String code = jdbc.queryForObject("SELECT ma FROM dbo.he_thong_ngoai WHERE id = ?", String.class, source);
         var port = new JdbcFoundationSyncReadPort(jdbc, code, new SyncReadinessInspector());
         var tx = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));

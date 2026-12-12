@@ -5,7 +5,7 @@ $passed=0
 function Check($ok,$message){if(-not $ok){throw $message};$script:passed++}
 Check ((Get-SyncJdbcUrl 56826 sis_dev) -match 'databaseName=sis_dev;') 'Dedicated SIS dev target'
 Check ((Get-SyncJdbcUrl 56826 ctsv_dev) -eq (Get-DevJdbcUrl 56826)) 'Existing CTSV dev target'
-foreach($db in @('sis_test_20261111','ctsv_test_20261111','master','other')){
+foreach($db in @('sis_sync_test','ctsv_sync_test','sis_test_20261111','ctsv_test_20261111','master','other')){
     $blocked=$false;try{Get-SyncJdbcUrl 56826 $db|Out-Null}catch{$blocked=$true}
     Check $blocked "Reject non-dev database $db"
 }
@@ -15,4 +15,7 @@ $blocked=$false;try{Get-SyncEndpoint 'http://127.0.0.1:9443' units|Out-Null}catc
 Check $blocked 'No TLS downgrade'
 $blocked=$false;try{Get-SyncEndpoint 'https://untrusted.example' units|Out-Null}catch{$blocked=$true}
 Check $blocked 'Loopback-only dev origin'
+$config=Get-Content -Raw -LiteralPath "$PSScriptRoot/Sync.Common.ps1"
+Check ($config.Contains('sis.ct26.service-resources.ctsv=units,ethnicities')) 'One explicit CT-26 allow-list'
+Check ($config -notmatch 'sis\.units\.|slice-a\.enabled') 'No other exporter'
 Write-Output "Sync tools checks: $passed PASS"

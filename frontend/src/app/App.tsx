@@ -16,7 +16,6 @@ import { setDefaultAuthzHooks } from '../shared/api/http';
 import { errorMessage } from '../shared/api/error-message';
 import { LoginLayout } from '../features/auth/components/LoginLayout';
 import { LoginPage } from '../features/auth/pages/LoginPage';
-import { PlatformAdminPlaceholder } from '../features/foundation/authz/PlatformAdminPlaceholder';
 import { Alert } from '../shared/ui/Alert';
 import { Button } from '../shared/ui/Button';
 import { FeedbackProvider } from '../shared/ui/Feedback';
@@ -31,6 +30,10 @@ const AuthAdminPage = lazy(() =>
 );
 const AuthzAdminPage = lazy(() =>
   import('../features/foundation/authz/AuthzAdminPage').then((m) => ({ default: m.AuthzAdminPage })),
+);
+
+const SyncAdminPage = lazy(() =>
+  import('../features/sync').then((m) => ({ default: m.SyncAdminPage })),
 );
 
 const authzStore = createAuthzStore();
@@ -469,12 +472,12 @@ function AccountWorkspace({
         );
       }
       return (
-        <div className={styles.editorialRouteWrap}>
-          <PlatformAdminPlaceholder
-            page={route.page}
-            authzRevision={authzState.snapshot?.authzRevision ?? null}
-            onBackHome={goHome}
-          />
+        <div data-workspace="sync-admin" className={styles.editorialRouteWrap}>
+          <ChunkErrorBoundary resetKey={pathname} onBackHome={goHome}>
+            <Suspense fallback={<p role="status">Đang tải trang đồng bộ…</p>}>
+              <SyncAdminPage client={client} accountId={me.accountId} currentUrl={url} onNavigate={navigateClearingNotice} />
+            </Suspense>
+          </ChunkErrorBoundary>
         </div>
       );
     }

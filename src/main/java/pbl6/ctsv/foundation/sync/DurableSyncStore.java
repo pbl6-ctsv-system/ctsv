@@ -7,9 +7,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
+import pbl6.ctsv.shared.audit.AuditWriter;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
@@ -35,7 +37,11 @@ public class DurableSyncStore {
 
     public record Checkpoint(UUID epoch, long version) {}
 
-    public record ResourceState(Checkpoint checkpoint, boolean dirty, UUID bootstrapSourceEpoch) {}
+    public record ResourceState(Checkpoint checkpoint, boolean dirty, UUID bootstrapSourceEpoch, UUID incompleteEpoch) {
+        public ResourceState(Checkpoint checkpoint, boolean dirty, UUID bootstrapSourceEpoch) {
+            this(checkpoint, dirty, bootstrapSourceEpoch, null);
+        }
+    }
 
     public record Outcome(UUID run, boolean complete, long processed, UUID epoch, long version) {}
 
@@ -57,6 +63,8 @@ public class DurableSyncStore {
         public final String resource;
         public final String lock;
         public final UUID owner;
+        private BaselineApproval approval;
+        private UUID confirmedRun;
 
         private Lease(Connection c, long s, String r, String lock, UUID owner, long gen) {
             this.connection = c;
@@ -91,11 +99,11 @@ public class DurableSyncStore {
     }
 
     private Lease acquireInternal(long sourceId, String resource, boolean inGroup) throws SQLException {
-        if (sourceId < 1 || resource == null || !resource.matches("[a-z]+(?:-[a-z]+)*") || "units".equals(resource)) {
-            throw new IllegalArgumentException("Invalid non-units binding");
+        if (sourceId < 1 || resource == null || !resource.matches("[a-z]+(?:-[a-z]+)*")) {
+            throw new IllegalArgumentException("Invalid resource binding");
         }
         Connection c = source.getConnection();
-        String lock = SyncLockProtocol.ct26Lock(sourceId, resource);
+        String lock = SyncLockProtocol.resourceLock(sourceId, resource);
         UUID owner = UUID.randomUUID();
         try {
             SyncLockProtocol.verifyDedicatedTarget(c, database, instance);
@@ -204,11 +212,13 @@ public class DurableSyncStore {
             try (ResultSet r = s.executeQuery()) {
                 r.next();
                 String epochRaw = r.getString(1);
-                Checkpoint cp = epochRaw == null ? null : new Checkpoint(UUID.fromString(epochRaw), r.getLong(2));
+                Long version = r.getObject(2, Long.class);
+                UUID epoch = epochRaw == null ? null : UUID.fromString(epochRaw);
+                Checkpoint cp = epoch == null || version == null ? null : new Checkpoint(epoch, version);
                 boolean dirty = r.getBoolean(3);
                 String bootRaw = r.getString(4);
                 UUID bootEpoch = bootRaw == null ? null : UUID.fromString(bootRaw);
-                return new ResourceState(cp, dirty, bootEpoch);
+                return new ResourceState(cp, dirty, bootEpoch, cp == null ? epoch : null);
             }
         }
     }
@@ -218,14 +228,29 @@ public class DurableSyncStore {
     }
 
     public UUID beginRun(Lease l, JsonNode first, UUID groupId) throws Exception {
+        return beginRun(l, first, groupId, null);
+    }
+
+    static void checkVersion(Checkpoint cp, UUID epoch, long upper) {
+        if (cp != null && cp.epoch().equals(epoch) && upper < cp.version()) {
+            throw new IllegalStateException("SOURCE_LINEAGE_INVALID");
+        }
+    }
+
+    UUID beginRun(Lease l, JsonNode first, UUID groupId, BaselineApproval approval) throws Exception {
         schemas.computeIfAbsent(l.resource, CtSchema::new).validate(first);
-        Checkpoint cp = checkpoint(l);
+        var state = state(l);
+        Checkpoint cp = state.checkpoint();
         UUID epoch = UUID.fromString(first.path("source_epoch").asText());
         long upper = CtSchema.number(first.path("to_version"));
-        if (cp != null && (!cp.epoch().equals(epoch) || upper < cp.version())) {
-            throw new IllegalStateException(!cp.epoch().equals(epoch)
-                    ? "SOURCE_EPOCH_CHANGED"
-                    : "SOURCE_LINEAGE_INVALID");
+        checkVersion(cp, epoch, upper);
+        if (approval != null) {
+            if (groupId != null || !"full".equals(first.path("mode").asText())) {
+                throw new IllegalArgumentException("Expected standalone full export");
+            }
+            approval.verify(l, state, epoch);
+        } else if (cp != null && !cp.epoch().equals(epoch)) {
+            throw new IllegalStateException("SOURCE_EPOCH_CHANGED");
         }
         if ("incremental".equals(first.path("mode").asText())
                 && (cp == null || CtSchema.number(first.path("from_version")) != cp.version())) {
@@ -281,6 +306,8 @@ public class DurableSyncStore {
                 s.executeUpdate();
             }
             l.connection.commit();
+            l.approval = approval;
+            l.confirmedRun = approval == null ? null : run;
             return run;
         } catch (Exception e) {
             l.connection.rollback();
@@ -301,6 +328,8 @@ public class DurableSyncStore {
         String payloadHash = hash(page.toString());
         String cursorHash = hash(usedCursor == null ? "INITIAL" : usedCursor);
         boolean finalPage = page.path("next_cursor").isNull();
+        var approval = run.equals(l.confirmedRun) ? l.approval : null;
+        boolean staged = target.needsCompleteExport() || approval != null;
         UUID pageEpoch = UUID.fromString(page.path("source_epoch").asText());
         Connection c = l.connection;
         c.setAutoCommit(false);
@@ -372,7 +401,7 @@ public class DurableSyncStore {
                     throw new IllegalArgumentException("Source order changed across pages");
                 }
                 previous = id;
-                if (!target.needsCompleteExport()) {
+                if (!staged) {
                     applyItem(c, l, target, item, id);
                 }
                 if (full) {
@@ -387,6 +416,18 @@ public class DurableSyncStore {
             fault("page.afterApply", c);
             processed += page.path("items").size();
             if (finalPage) {
+                if (approval != null) {
+                    approval.verify(l, state(l), pageEpoch);
+                    approval.verifyAndAudit(c, run);
+                    // A lost checkpoint may also mean a missing presence row.
+                    for (var entry : approval.targetMappings().entrySet()) {
+                        if (!approval.sourceIdentities().containsKey(entry.getKey())) {
+                            long id = Long.parseLong(entry.getKey());
+                            target.markAbsent(c, l.sourceId, id);
+                            writePresence(c, l, id, entry.getValue(), false, hash("ABSENT:" + id));
+                        }
+                    }
+                }
                 if (full) {
                     String missingSql = """
                             SELECT h.source_id
@@ -425,7 +466,7 @@ public class DurableSyncStore {
                         s.executeUpdate();
                     }
                 }
-                if (target.needsCompleteExport()) {
+                if (staged) {
                     applyCompleteExport(l, target, run, pageNo);
                 }
                 fault("final.afterReconcile", c);
@@ -456,7 +497,9 @@ public class DurableSyncStore {
                     }
                 }
                 fault("final.afterCheckpoint", c);
-            } else {
+            } else if (approval == null) {
+                // Unconfirmed staged pages have not modified the projection. Never authorize an
+                // unattended bootstrap from the epoch of a pending operator review.
                 String dirtySql = """
                         UPDATE dbo.dong_bo_trang_thai
                         SET dang_ghi_do = 1,
@@ -524,34 +567,47 @@ public class DurableSyncStore {
 
     private static void applyItem(Connection c, Lease l, SyncTarget target, JsonNode item, long id)
             throws SQLException {
-        Long local = target.apply(c, l.sourceId, item);
-        if (local != null) {
-            boolean present = "upsert".equals(item.path("operation").asText());
-            String itemHash = hash(item.toString());
-            String presenceSql = """
-                    UPDATE dbo.dong_bo_hien_dien
-                    SET local_id = ?, dang_hien_dien = ?, sha256 = ?
-                    WHERE he_thong_nguon_id = ? AND tai_nguyen = ? AND source_id = ?;
-                    IF @@ROWCOUNT = 0
-                        INSERT dbo.dong_bo_hien_dien(
-                            he_thong_nguon_id, tai_nguyen, source_id, local_id, dang_hien_dien, sha256)
-                        VALUES (?, ?, ?, ?, ?, ?);
-                    """;
-            try (PreparedStatement s = c.prepareStatement(presenceSql)) {
-                s.setLong(1, local);
-                s.setBoolean(2, present);
-                s.setString(3, itemHash);
-                s.setLong(4, l.sourceId);
-                s.setNString(5, l.resource);
-                s.setLong(6, id);
-                s.setLong(7, l.sourceId);
-                s.setNString(8, l.resource);
-                s.setLong(9, id);
-                s.setLong(10, local);
-                s.setBoolean(11, present);
-                s.setString(12, itemHash);
-                s.executeUpdate();
+        SyncTarget.Applied applied;
+        try {
+            applied = target.applyChange(c, l.sourceId, item);
+        } catch (SQLException conflict) {
+            if (conflict.getErrorCode() == 2601 || conflict.getErrorCode() == 2627) {
+                // Preserve the driver error inside persistence. The service redacts the conflicting key.
+                throw new SQLIntegrityConstraintViolationException("Conflicting target identity",
+                        conflict.getSQLState(), conflict.getErrorCode(), conflict);
             }
+            throw conflict;
+        }
+        if (applied != null) {
+            writePresence(c, l, id, applied.localId(), applied.present(), hash(item.toString()));
+        }
+    }
+
+    private static void writePresence(Connection c, Lease l, long id, long local, boolean present, String itemHash)
+            throws SQLException {
+        String presenceSql = """
+                UPDATE dbo.dong_bo_hien_dien
+                SET local_id = ?, dang_hien_dien = ?, sha256 = ?
+                WHERE he_thong_nguon_id = ? AND tai_nguyen = ? AND source_id = ?;
+                IF @@ROWCOUNT = 0
+                    INSERT dbo.dong_bo_hien_dien(
+                        he_thong_nguon_id, tai_nguyen, source_id, local_id, dang_hien_dien, sha256)
+                    VALUES (?, ?, ?, ?, ?, ?);
+                """;
+        try (PreparedStatement s = c.prepareStatement(presenceSql)) {
+            s.setLong(1, local);
+            s.setBoolean(2, present);
+            s.setString(3, itemHash);
+            s.setLong(4, l.sourceId);
+            s.setNString(5, l.resource);
+            s.setLong(6, id);
+            s.setLong(7, l.sourceId);
+            s.setNString(8, l.resource);
+            s.setLong(9, id);
+            s.setLong(10, local);
+            s.setBoolean(11, present);
+            s.setString(12, itemHash);
+            s.executeUpdate();
         }
     }
 
@@ -715,31 +771,32 @@ public class DurableSyncStore {
     }
 
     /** Records a failure that occurred BEFORE beginRun() while holding Lease; never touches dirty/checkpoint/generation. */
-    public void recordPreRunFailure(Lease l, UUID groupId, String errorCode, String errorDetail) {
+    void recordPreRunFailure(Lease lease, UUID groupId, SyncErrors.Classified error,
+                             String mode, int attempt, boolean retry) {
+        Connection c = lease.connection;
         try {
-            if (l.connection == null || l.connection.isClosed()) {
-                return;
-            }
-            if (!l.connection.getAutoCommit()) {
-                l.connection.rollback();
-                l.connection.setAutoCommit(true);
-            }
-            l.connection.setAutoCommit(false);
-            fence(l);
-            recordErrorColumnsInTransaction(l.connection, l.sourceId, l.resource, groupId, errorCode, errorDetail);
-            l.connection.commit();
-            l.connection.setAutoCommit(true);
-        } catch (Exception ex) {
-            LOG.warn("Best-effort pre-run failure recording skipped for resource={} group={} ({})",
-                    l.resource, groupId, ex.getClass().getSimpleName());
+            if (!c.getAutoCommit()) c.rollback();
+            c.setAutoCommit(false);
+            fence(lease);
+            recordErrorColumnsInTransaction(c, lease.sourceId, lease.resource, groupId, error.code(), error.detail());
+            fault("failure.beforeAudit", c);
+            new AuditWriter().append(c, null, lease.sourceId, groupId, "SYNC_EXPORT_ATTEMPT_FAILED",
+                    "dong_bo_trang_thai", lease.resource, null,
+                    java.util.Map.of("resource", lease.resource, "error_code", SyncErrors.sanitizeCode(error.code()),
+                            "mode", mode, "attempt", Integer.toString(attempt),
+                            "retry", Boolean.toString(retry)));
+            c.commit();
+            c.setAutoCommit(true);
+        } catch (Exception failure) {
             try {
-                if (l.connection != null && !l.connection.isClosed()) {
-                    l.connection.rollback();
-                    l.connection.setAutoCommit(true);
+                if (!c.isClosed() && !c.getAutoCommit()) {
+                    c.rollback();
+                    c.setAutoCommit(true);
                 }
-            } catch (SQLException ignoredAgain) {
-                // Connection already lost; worker or SyncReconciler records final status.
+            } catch (SQLException rollback) {
+                failure.addSuppressed(rollback);
             }
+            throw new SyncErrors.AttemptFailure("Failed to record sync attempt", failure);
         }
     }
 
@@ -777,9 +834,6 @@ public class DurableSyncStore {
             String errorCode,
             String errorDetail,
             OffsetDateTime guardNotSupersededSince) throws SQLException {
-        if ("units".equals(resource)) {
-            return;
-        }
         String code = SyncErrors.sanitizeCode(errorCode);
         String detail = SyncErrors.sanitizeDetail(errorDetail);
         String whereGuard = guardNotSupersededSince == null

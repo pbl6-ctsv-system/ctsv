@@ -33,11 +33,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
-import pbl6.ctsv.foundation.units.client.SisUnitsClient;
-import pbl6.ctsv.foundation.units.mapper.UnitSourceMapper;
-import pbl6.ctsv.foundation.units.repository.UnitSyncRepository;
-import pbl6.ctsv.foundation.units.service.UnitSyncGuard;
-import pbl6.ctsv.foundation.units.service.UnitSyncService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -124,6 +119,10 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                 """,
                 UUID.randomUUID(), sourceId, UUID.randomUUID()), 547);
 
+        // Current tuition mappings require V88. Keep all V85 checks above, then validate the full model.
+        SyncTargetTestDatabase.migrateTo(null).validate();
+        assertThat(jdbc.queryForObject("SELECT ct_version FROM dbo.dong_bo_trang_thai WHERE luot_thanh_cong = ?",
+                Long.class, oldRun)).isEqualTo(12L);
         assertHibernateValidate(ds);
     }
 
@@ -139,7 +138,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
         var failNationalMajors = new AtomicBoolean(true);
 
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/api/dao-tao/don-vi", ex -> sendJson(ex, 200, unitsPage(
+        server.createContext("/api/dao-tao/don-vi", ex -> sendJson(ex, 200, ctPage(
                 epoch, 10, null,
                 unitItem("1001", "DV-" + tag, "Khoa CNTT " + tag))));
         server.createContext("/api/dao-tao/dan-toc", ex -> {
@@ -158,7 +157,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                 sendJson(ex, 200, ctIncrementalPage(epoch, 10, 11, null));
             } else {
                 sendJson(ex, 200, ctPage(epoch, 10, null,
-                        ctItem("3001", planData("2610", "Học kỳ 1 2026-2027", "2026-2027"))));
+                        ctItem("3001", planData("2610-" + sourceId, "Học kỳ 1 2026-2027", "2026-2027"))));
             }
         });
         server.createContext("/api/dao-tao/can-bo", ex -> {
@@ -179,19 +178,12 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                         ctItem("5001", nationalMajorData("NQG-" + tag, "CNTT"))));
             }
         });
-        server.createContext("/api/dao-tao/nganh-noi-bo", ex -> {
-            if (handleCompleteIfPost(ex)) {
-                return;
-            }
-            sendJson(ex, 200, ctPage(epoch, 10, null,
-                    ctItem("6001", internalMajorData("NNB-" + tag, "CNTT Nội bộ", "5001"))));
-        });
         server.createContext("/api/dao-tao/chuong-trinh-dao-tao", ex -> {
             if (handleCompleteIfPost(ex)) {
                 return;
             }
             sendJson(ex, 200, ctPage(epoch, 10, null,
-                    ctItem("7001", programData("CT-" + tag, "3001", "5001", "6001"))));
+                    ctItem("7001", programData("CT-" + tag, "3001", "5001"))));
         });
         server.start();
 
@@ -221,12 +213,12 @@ class SyncOrchestrationSchemaAndLifecycleIT {
             assertThat(group1Done.retryable()).isTrue();
             assertThat(group1Done.summary().succeeded()).isEqualTo(4);
             assertThat(group1Done.summary().failed()).isEqualTo(1);
-            assertThat(group1Done.summary().skipped()).isEqualTo(1);
+            assertThat(group1Done.summary().skipped()).isOne();
 
             Map<String, SyncGroupOrchestrator.GroupItemView> items1 = group1Done.items().stream()
                     .collect(Collectors.toMap(SyncGroupOrchestrator.GroupItemView::resource, i -> i));
             assertThat(items1.get("units").status()).isEqualTo("SUCCESS");
-            assertThat(items1.get("units").unitRunId()).isNotNull();
+            assertThat(items1.get("units").runId()).isNotNull();
             assertThat(items1.get("staff").status()).isEqualTo("SUCCESS");
             assertThat(items1.get("staff").runId()).isNotNull();
             assertThat(items1.get("national-majors").status()).isEqualTo("FAILED");
@@ -242,7 +234,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
             assertThat(nmState.get("ma_loi_cuoi")).isEqualTo("EXPORT_CAPACITY_EXCEEDED");
             assertThat(nmState.get("goi_loi_cuoi_id").toString()).isEqualToIgnoringCase(group1Done.groupId().toString());
             assertThat(jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM dbo.dong_bo_luot WHERE he_thong_nguon_id = ? AND tai_nguyen IN (N'internal-majors', N'programs')",
+                    "SELECT COUNT(*) FROM dbo.dong_bo_luot WHERE he_thong_nguon_id = ? AND tai_nguyen = N'programs'",
                     Integer.class, sourceId)).isZero();
 
             // Verify staff FK resolved to synced unit!
@@ -310,9 +302,22 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                     String.class, sourceId);
             assertThat(actions).containsExactly(
                     "SYNC_GROUP_DISPATCH",
+                    "SYNC_EXPORT_ATTEMPT_FAILED",
+                    "SYNC_EXPORT_ATTEMPT_FAILED",
+                    "SYNC_EXPORT_ATTEMPT_FAILED",
                     "SYNC_GROUP_FINISHED",
                     "SYNC_GROUP_RETRY",
                     "SYNC_GROUP_FINISHED");
+            // Each rejected first-page GET is audited. Only the first two may trigger another GET.
+            assertThat(jdbc.queryForList("""
+                    SELECT CONCAT(n.chuoi_moi, '/', r.chuoi_moi)
+                    FROM dbo.nhat_ky_thao_tac a
+                    JOIN dbo.chi_tiet_nhat_ky_thao_tac n ON n.nhat_ky_id=a.id AND n.ten_truong=N'attempt'
+                    JOIN dbo.chi_tiet_nhat_ky_thao_tac r ON r.nhat_ky_id=a.id AND r.ten_truong=N'retry'
+                    WHERE a.he_thong_ngoai_id=? AND a.hanh_dong=N'SYNC_EXPORT_ATTEMPT_FAILED'
+                      AND a.doi_tuong_id=N'national-majors'
+                    ORDER BY a.id
+                    """, String.class, sourceId)).containsExactly("1/true", "2/true", "3/false");
         } finally {
             server.stop(0);
         }
@@ -379,13 +384,13 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                 if ("FAIL_PAGE2".equals(unitsMode.get())) {
                     sendProblem(ex, 503, "EXPORT_CAPACITY_EXCEEDED");
                 } else {
-                    sendJson(ex, 200, unitsPage(ep, unitsExportId.get(), 20, null,
+                    sendJson(ex, 200, ctPage(ep, unitsExportId.get(), 20, null,
                             unitItem("102", "DV2-" + tag, "Khoa Điện")));
                 }
             } else {
                 UUID exportId = UUID.randomUUID();
                 unitsExportId.set(exportId);
-                sendJson(ex, 200, unitsPage(ep, exportId, 20, "u2",
+                sendJson(ex, 200, ctPage(ep, exportId, 20, "u2",
                         unitItem("101", "DV1-" + tag, "Khoa CNTT")));
             }
         });
@@ -394,34 +399,32 @@ class SyncOrchestrationSchemaAndLifecycleIT {
         URI baseUrl = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
         try {
             var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
-            var guard = new UnitSyncGuard(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
-            var unitRepo = new UnitSyncRepository(new UnitSourceMapper());
 
             // 1. Non-dirty existing mappings still trigger BASELINE_CONFIRMATION_REQUIRED!
             try (var ethClient = fastCtClient(baseUrl, "ethnicities", 1);
-                 var unitsClient = fastUnitsClient(baseUrl, 1)) {
+                 var unitsClient = fastCtClient(baseUrl, "units", 1)) {
                 assertThatThrownBy(() -> new CtSyncService(store, ethClient, new JdbcFoundationTarget("ethnicities"),
                         unbootSourceId, 1, 1000).sync())
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessage("BASELINE_CONFIRMATION_REQUIRED");
-                assertThatThrownBy(() -> new UnitSyncService(guard, unitRepo, unitsClient, unbootSourceId, 1).sync())
+                assertThatThrownBy(() -> new CtSyncService(store, unitsClient, new JdbcFoundationTarget("units"), unbootSourceId, 1, 10000).sync())
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessage("BASELINE_CONFIRMATION_REQUIRED");
             }
 
             // 2. First multi-page bootstrap commits Page 1 then fails Page 2 -> dirty=true + bootstrap_source_epoch=E1!
             try (var ethClient = fastCtClient(baseUrl, "ethnicities", 1);
-                 var unitsClient = fastUnitsClient(baseUrl, 1)) {
+                 var unitsClient = fastCtClient(baseUrl, "units", 1)) {
                 assertThatThrownBy(() -> new CtSyncService(store, ethClient, new JdbcFoundationTarget("ethnicities"),
                         sourceId, 1, 1000).sync())
                         .isInstanceOf(CtHttpClient.RemoteFailure.class);
-                assertThatThrownBy(() -> new UnitSyncService(guard, unitRepo, unitsClient, sourceId, 1).sync())
-                        .isInstanceOf(SisUnitsClient.RemoteFailure.class);
+                assertThatThrownBy(() -> new CtSyncService(store, unitsClient, new JdbcFoundationTarget("units"), sourceId, 1, 10000).sync())
+                        .isInstanceOf(CtHttpClient.RemoteFailure.class);
 
                 // A 0-row page-1 failure on units MUST NOT mask the prior dirty state or bootstrap_source_epoch!
                 unitsMode.set("FAIL_PAGE1");
-                assertThatThrownBy(() -> new UnitSyncService(guard, unitRepo, unitsClient, sourceId, 1).sync())
-                        .isInstanceOf(SisUnitsClient.RemoteFailure.class);
+                assertThatThrownBy(() -> new CtSyncService(store, unitsClient, new JdbcFoundationTarget("units"), sourceId, 1, 10000).sync())
+                        .isInstanceOf(CtHttpClient.RemoteFailure.class);
 
                 var inspector = new SyncReadinessInspector();
                 try (Connection c = ds.getConnection()) {
@@ -440,7 +443,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                         sourceId, 1, 1000).sync())
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessage("SOURCE_EPOCH_CHANGED");
-                assertThatThrownBy(() -> new UnitSyncService(guard, unitRepo, unitsClient, sourceId, 1).sync())
+                assertThatThrownBy(() -> new CtSyncService(store, unitsClient, new JdbcFoundationTarget("units"), sourceId, 1, 10000).sync())
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessage("SOURCE_EPOCH_CHANGED");
 
@@ -451,7 +454,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                 unitsMode.set("OK");
                 var ethOutcome = new CtSyncService(store, ethClient, new JdbcFoundationTarget("ethnicities"),
                         sourceId, 1, 1000).sync();
-                var unitOutcome = new UnitSyncService(guard, unitRepo, unitsClient, sourceId, 1).sync();
+                var unitOutcome = new CtSyncService(store, unitsClient, new JdbcFoundationTarget("units"), sourceId, 1, 10000).sync();
                 assertThat(ethOutcome.complete()).isTrue();
                 assertThat(ethOutcome.processed()).isEqualTo(2L);
                 assertThat(unitOutcome.processed()).isEqualTo(2);
@@ -475,7 +478,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
 
         var props = new SyncOrchestratorProperties(
                 true, "SYNC05-HOOK", URI.create("http://127.0.0.1:18081"), SERVICE_KEY,
-                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 1, 120000, 100);
+                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 1, 120000);
         try (var dedicated = SyncDedicatedDataSource.wrapExternal(ds);
              var orchestrator = new SyncGroupOrchestrator(
                      ds,
@@ -484,7 +487,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                      props,
                      new SyncReconciler(),
                      new SyncReadinessInspector(),
-                     (src, res, gid, ctCb, uCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, null, 0))) {
+                     (src, res, gid, ctCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, 0))) {
             var cmd = new SyncGroupOrchestrator.DispatchCommand(
                     sourceId,
                     SyncResourceRegistry.Scope.CUSTOM,
@@ -553,11 +556,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
         }
 
         // Seed clean checkpoints for ancestors of ["national-majors", "classes"] on epoch1.
-        jdbc.update(
-                "INSERT dbo.dot_dong_bo(he_thong_nguon_id, loai_doi_tuong, che_do_dong_bo, con_tro_sau, trang_thai, thoi_diem_ket_thuc)"
-                        + " VALUES (?, N'units', N'full', ?, N'success', SYSUTCDATETIME())",
-                sourceId, epoch1 + ":10");
-        for (String r : List.of("plans", "cohorts", "national-majors", "programs")) {
+        for (String r : List.of("units", "plans", "cohorts", "national-majors", "programs")) {
             jdbc.update(
                     "INSERT dbo.dong_bo_trang_thai(he_thong_nguon_id, tai_nguyen, source_epoch, ct_version, dang_ghi_do, thoi_diem_thanh_cong_cuoi)"
                             + " VALUES (?, ?, ?, 10, 0, SYSUTCDATETIME())",
@@ -583,7 +582,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
         UUID orphanRunId = UUID.randomUUID();
         var props = new SyncOrchestratorProperties(
                 true, "SYNC05-TRANS", URI.create("http://127.0.0.1:18081"), SERVICE_KEY,
-                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000, 100);
+                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000);
         try (var dedicated = SyncDedicatedDataSource.wrapExternal(ds);
              var orchestrator = new SyncGroupOrchestrator(
                      ds,
@@ -592,7 +591,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                      props,
                      new SyncReconciler(),
                      inspector,
-                     (src, res, gid, ctCb, uCb) -> {
+                     (src, res, gid, ctCb) -> {
                          if ("national-majors".equals(res)) {
                              jdbc.update(
                                      "INSERT dbo.dong_bo_luot(id, he_thong_nguon_id, tai_nguyen, the_he, chu_so_huu, export_id,"
@@ -634,7 +633,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                      props,
                      new SyncReconciler(),
                      inspector,
-                     (src, res, gid, ctCb, uCb) -> {
+                     (src, res, gid, ctCb) -> {
                          if ("units".equals(res)) {
                              unitsStarted.countDown();
                              try {
@@ -643,7 +642,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                                  Thread.currentThread().interrupt();
                              }
                          }
-                         return new SyncGroupOrchestrator.ResourceExecutionResult(null, null, 1);
+                         return new SyncGroupOrchestrator.ResourceExecutionResult(null, 1);
                      })) {
             var parentGroup = orchestrator.dispatch(new SyncGroupOrchestrator.DispatchCommand(
                     sourceId, SyncResourceRegistry.Scope.CUSTOM, List.of("units"),
@@ -673,7 +672,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
         var storedPayload = new AtomicReference<String>();
         var props = new SyncOrchestratorProperties(
                 true, "SYNC05-CLOSE", URI.create("http://127.0.0.1:18081"), SERVICE_KEY,
-                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 1, 120000, 100);
+                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 1, 120000);
         try (var dedicated = SyncDedicatedDataSource.wrapExternal(ds)) {
             var orchestrator = new SyncGroupOrchestrator(
                     ds,
@@ -682,7 +681,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                     props,
                     new SyncReconciler(),
                     new SyncReadinessInspector(),
-                    (src, res, gid, ctCb, uCb) -> {
+                    (src, res, gid, ctCb) -> {
                         inFlightStarted.countDown();
                         try {
                             holdInFlight.await(15, TimeUnit.SECONDS);
@@ -690,7 +689,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                             Thread.currentThread().interrupt();
                             throw new IllegalStateException("Sync interrupted", e);
                         }
-                        return new SyncGroupOrchestrator.ResourceExecutionResult(null, null, 1);
+                        return new SyncGroupOrchestrator.ResourceExecutionResult(null, 1);
                     });
 
             var hook = new SyncGroupOrchestrator.DispatchReceiptHook<String>() {
@@ -782,21 +781,20 @@ class SyncOrchestrationSchemaAndLifecycleIT {
         try (var ownedPool = SyncDedicatedDataSource.createOwnedPool(baseJdbcUrl, null, null, 2, 120000)) {
             DataSource poolDs = ownedPool.dataSource();
             var store = new DurableSyncStore(poolDs, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 200);
-            var unitGuard = new UnitSyncGuard(poolDs, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 200);
 
             for (int i = 0; i < 3; i++) {
                 UUID gid = UUID.randomUUID();
                 try (var gLease = SyncLockProtocol.acquireGroupLease(
                         poolDs, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, sourceId, gid, UUID.randomUUID());
                      var ctLease = store.acquireInGroup(sourceId, "ethnicities");
-                     var uHandle = unitGuard.acquireInGroup(sourceId)) {
+                     var uHandle = store.acquireInGroup(sourceId, "units")) {
                     assertThat(ctLease.generation).isPositive();
-                    assertThat(uHandle.connection().isClosed()).isFalse();
+                    assertThat(uHandle.connection.isClosed()).isFalse();
                 }
                 try (Connection probe = ds.getConnection()) {
                     assertThat(SyncLockProtocol.isSessionLockAlive(probe, SyncLockProtocol.groupLock(sourceId, gid))).isFalse();
-                    assertThat(SyncLockProtocol.isSessionLockAlive(probe, SyncLockProtocol.ct26Lock(sourceId, "ethnicities"))).isFalse();
-                    assertThat(SyncLockProtocol.isSessionLockAlive(probe, SyncLockProtocol.unitsLock(sourceId))).isFalse();
+                    assertThat(SyncLockProtocol.isSessionLockAlive(probe, SyncLockProtocol.resourceLock(sourceId, "ethnicities"))).isFalse();
+                    assertThat(SyncLockProtocol.isSessionLockAlive(probe, SyncLockProtocol.resourceLock(sourceId, "units"))).isFalse();
                 }
             }
 
@@ -806,19 +804,19 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                 assertThatThrownBy(() -> store.acquire(sourceId, "ethnicities"))
                         .isInstanceOf(SyncErrors.SyncException.class)
                         .satisfies(ex -> assertThat(((SyncErrors.SyncException) ex).errorCode()).isEqualTo("SYNC_READER_BUSY"));
-                assertThatThrownBy(() -> unitGuard.acquire(sourceId))
+                assertThatThrownBy(() -> store.acquire(sourceId, "units"))
                         .isInstanceOf(SyncErrors.SyncException.class)
                         .satisfies(ex -> assertThat(((SyncErrors.SyncException) ex).errorCode()).isEqualTo("SYNC_READER_BUSY"));
                 reader.commit();
             }
             try (Connection probe = ds.getConnection()) {
-                assertThat(SyncLockProtocol.isSessionLockAlive(probe, SyncLockProtocol.ct26Lock(sourceId, "ethnicities"))).isFalse();
-                assertThat(SyncLockProtocol.isSessionLockAlive(probe, SyncLockProtocol.unitsLock(sourceId))).isFalse();
+                assertThat(SyncLockProtocol.isSessionLockAlive(probe, SyncLockProtocol.resourceLock(sourceId, "ethnicities"))).isFalse();
+                assertThat(SyncLockProtocol.isSessionLockAlive(probe, SyncLockProtocol.resourceLock(sourceId, "units"))).isFalse();
             }
             try (var ctLease = store.acquire(sourceId, "ethnicities");
-                 var uHandle = unitGuard.acquire(sourceId)) {
+                 var uHandle = store.acquire(sourceId, "units")) {
                 assertThat(ctLease.generation).isPositive();
-                assertThat(uHandle.connection().isClosed()).isFalse();
+                assertThat(uHandle.connection.isClosed()).isFalse();
             }
         }
     }
@@ -831,9 +829,9 @@ class SyncOrchestrationSchemaAndLifecycleIT {
         var inspector = new SyncReadinessInspector();
         var props = new SyncOrchestratorProperties(
                 true, "SYNC05-UPRERUN", URI.create("http://127.0.0.1:18081"), SERVICE_KEY,
-                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000, 100);
+                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000);
 
-        // 1. Units fails BEFORE UnitSyncRepository.startRun() (dot_dong_bo_id IS NULL) -> MUST surface in inspectResources!
+        // A failure before beginRun must be visible through the common state row.
         try (var dedicated = SyncDedicatedDataSource.wrapExternal(ds);
              var orchestrator = new SyncGroupOrchestrator(
                      ds,
@@ -842,7 +840,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                      props,
                      new SyncReconciler(),
                      inspector,
-                     (src, res, gid, ctCb, uCb) -> {
+                     (src, res, gid, ctCb) -> {
                          throw SyncErrors.sourceNotOpen("Nguồn Đào tạo chưa mở.");
                      })) {
             var created = orchestrator.dispatch(new SyncGroupOrchestrator.DispatchCommand(
@@ -850,7 +848,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                     "Kiểm tra lỗi trước lượt của units", null, null, null));
             var done = awaitTerminalGroup(orchestrator, created.groupId(), Duration.ofSeconds(10));
             assertThat(done.status()).isEqualTo("FAILED");
-            assertThat(done.items().getFirst().unitRunId()).isNull();
+            assertThat(done.items().getFirst().runId()).isNull();
 
             try (Connection c = ds.getConnection()) {
                 var snap = inspector.inspectResources(c, sourceId, List.of("units"), true).get("units");
@@ -862,10 +860,8 @@ class SyncOrchestrationSchemaAndLifecycleIT {
             // 2. Subsequent newer units success clears the older pre-run error -> status becomes READY!
             Thread.sleep(30);
             UUID epoch = UUID.randomUUID();
-            jdbc.update(
-                    "INSERT dbo.dot_dong_bo(he_thong_nguon_id, loai_doi_tuong, che_do_dong_bo, con_tro_sau, trang_thai, thoi_diem_ket_thuc)"
-                            + " VALUES (?, N'units', N'full', ?, N'success', TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00'))",
-                    sourceId, epoch + ":5");
+            var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE);
+            SyncTargetTestSupport.applyFull(store, sourceId, "units", epoch, 5);
             try (Connection c = ds.getConnection()) {
                 var snap = inspector.inspectResources(c, sourceId, List.of("units"), true).get("units");
                 assertThat(snap.status()).isEqualTo(SyncErrors.ResourceStatus.READY);
@@ -885,7 +881,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
         CountDownLatch holdGroup1 = new CountDownLatch(1);
         var props = new SyncOrchestratorProperties(
                 true, "SYNC05-QUEUE", URI.create("http://127.0.0.1:18081"), SERVICE_KEY,
-                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000, 100);
+                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000);
         // Deterministic 1-thread executor with maxConcurrentGroups=2 forces Group 2 to sit in workQueue!
         ExecutorService singleWorker = Executors.newSingleThreadExecutor();
         try (var dedicated = SyncDedicatedDataSource.wrapExternal(ds)) {
@@ -896,7 +892,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                     props,
                     new SyncReconciler(),
                     new SyncReadinessInspector(),
-                    (src, res, gid, ctCb, uCb) -> {
+                    (src, res, gid, ctCb) -> {
                         if ("ethnicities".equals(res)) {
                             group1Running.countDown();
                             try {
@@ -906,7 +902,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                                 throw new IllegalStateException("Sync interrupted", e);
                             }
                         }
-                        return new SyncGroupOrchestrator.ResourceExecutionResult(null, null, 1);
+                        return new SyncGroupOrchestrator.ResourceExecutionResult(null, 1);
                     },
                     singleWorker);
 
@@ -951,23 +947,22 @@ class SyncOrchestrationSchemaAndLifecycleIT {
         UUID epoch1 = UUID.randomUUID();
         UUID epoch2 = UUID.randomUUID();
 
-        // Seed clean checkpoints for plans (E1), national-majors (E2 -> diverged!), internal-majors (E1)
+        // Seed clean checkpoints for plans (E1), national-majors (E2 -> diverged!)
         jdbc.update(
                 "INSERT dbo.dong_bo_trang_thai(he_thong_nguon_id, tai_nguyen, source_epoch, ct_version, dang_ghi_do, thoi_diem_thanh_cong_cuoi)"
                         + " VALUES (?, N'plans', ?, 10, 0, SYSUTCDATETIME()),"
-                        + " (?, N'national-majors', ?, 10, 0, SYSUTCDATETIME()),"
-                        + " (?, N'internal-majors', ?, 10, 0, SYSUTCDATETIME())",
-                sourceId, epoch1, sourceId, epoch2, sourceId, epoch1);
+                        + " (?, N'national-majors', ?, 10, 0, SYSUTCDATETIME())",
+                sourceId, epoch1, sourceId, epoch2);
 
         // Create an original PARTIAL group containing plans (SUCCESS), national-majors (SUCCESS),
-        // internal-majors (SUCCESS), programs (FAILED)
+        // programs (FAILED)
         UUID origGroupId = UUID.randomUUID();
         jdbc.update(
                 """
                 INSERT dbo.dong_bo_goi(
                     id, he_thong_nguon_id, pham_vi, tai_nguyen_yeu_cau_json, trang_thai, chu_so_huu,
                     tong_so_muc, so_muc_thanh_cong, so_muc_that_bai, thoi_diem_ket_thuc)
-                VALUES (?, ?, N'CUSTOM', N'["plans","national-majors","internal-majors","programs"]', N'PARTIAL', ?, 4, 3, 1, SYSUTCDATETIME())
+                VALUES (?, ?, N'CUSTOM', N'["plans","national-majors","programs"]', N'PARTIAL', ?, 3, 2, 1, SYSUTCDATETIME())
                 """,
                 origGroupId, sourceId, UUID.randomUUID());
         jdbc.update(
@@ -975,14 +970,13 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                 INSERT dbo.dong_bo_goi_muc(goi_id, tai_nguyen, thu_tu, trang_thai, thoi_diem_ket_thuc)
                 VALUES (?, N'plans', 1, N'SUCCESS', SYSUTCDATETIME()),
                        (?, N'national-majors', 2, N'SUCCESS', SYSUTCDATETIME()),
-                       (?, N'internal-majors', 3, N'SUCCESS', SYSUTCDATETIME()),
-                       (?, N'programs', 4, N'FAILED', SYSUTCDATETIME())
+                       (?, N'programs', 3, N'FAILED', SYSUTCDATETIME())
                 """,
-                origGroupId, origGroupId, origGroupId, origGroupId);
+                origGroupId, origGroupId, origGroupId);
 
         var props = new SyncOrchestratorProperties(
                 true, "SYNC05-RETRYEP", URI.create("http://127.0.0.1:18081"), SERVICE_KEY,
-                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000, 100);
+                SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 2, 120000);
         try (var dedicated = SyncDedicatedDataSource.wrapExternal(ds);
              var orchestrator = new SyncGroupOrchestrator(
                      ds,
@@ -991,7 +985,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                      props,
                      new SyncReconciler(),
                      new SyncReadinessInspector(),
-                     (src, res, gid, ctCb, uCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, null, 1))) {
+                     (src, res, gid, ctCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, 1))) {
             var retried = orchestrator.retryGroup(new SyncGroupOrchestrator.RetryCommand(
                     sourceId, origGroupId, "Kéo lại toàn bộ cha trong nhóm khi lệch source_epoch", null, null, null));
             assertThat(retried.items().stream().map(SyncGroupOrchestrator.GroupItemView::resource).toList())
@@ -1047,8 +1041,7 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                 null,
                 readGateTimeoutMs,
                 2,
-                120000,
-                100);
+                120000);
     }
 
     static CtHttpClient fastCtClient(URI baseUrl, String resource, int limit) {
@@ -1063,34 +1056,6 @@ class SyncOrchestrationSchemaAndLifecycleIT {
                 // Fast deterministic retry in IT
             }
         };
-    }
-
-    static SisUnitsClient fastUnitsClient(URI baseUrl, int limit) {
-        return new SisUnitsClient(baseUrl, SERVICE_KEY, limit);
-    }
-
-    static String unitsPage(UUID epoch, long toVersion, String nextCursor, ObjectNode... items) {
-        return unitsPage(epoch, UUID.randomUUID(), toVersion, nextCursor, items);
-    }
-
-    static String unitsPage(UUID epoch, UUID exportId, long toVersion, String nextCursor, ObjectNode... items) {
-        ObjectNode root = JSON.createObjectNode()
-                .put("mode", "full")
-                .put("source_epoch", epoch.toString())
-                .put("export_id", exportId.toString())
-                .put("to_version", Long.toString(toVersion))
-                .put("as_of", "2026-12-12T00:00:00Z");
-        root.putNull("from_version");
-        if (nextCursor == null) {
-            root.putNull("next_cursor");
-        } else {
-            root.put("next_cursor", nextCursor);
-        }
-        ArrayNode arr = root.putArray("items");
-        for (ObjectNode item : items) {
-            arr.add(item);
-        }
-        return root.toString();
     }
 
     static ObjectNode unitItem(String sourceId, String code, String name) {
@@ -1192,18 +1157,6 @@ class SyncOrchestrationSchemaAndLifecycleIT {
         return m;
     }
 
-    static Map<String, String> internalMajorData(String code, String name, String nationalMajorSourceId) {
-        var m = new LinkedHashMap<String, String>();
-        m.put("code", code);
-        m.put("name", name);
-        m.put("national_major_source_id", nationalMajorSourceId);
-        m.put("education_level", null);
-        m.put("major_group", null);
-        m.put("cancellation_status", null);
-        m.put("classification_symbol", null);
-        return m;
-    }
-
     static Map<String, String> staffData(String code, String unitSourceId, String fullName) {
         var m = new LinkedHashMap<String, String>();
         m.put("staff_code", code);
@@ -1218,11 +1171,10 @@ class SyncOrchestrationSchemaAndLifecycleIT {
         return m;
     }
 
-    static Map<String, String> programData(String code, String planId, String natId, String intId) {
+    static Map<String, String> programData(String code, String planId, String natId) {
         var m = new LinkedHashMap<String, String>();
         m.put("code", code);
         m.put("name", "CTĐT " + code);
-        m.put("internal_major_source_id", intId);
         m.put("national_major_source_id", natId);
         m.put("education_level", null);
         m.put("credits", null);
@@ -1282,10 +1234,25 @@ class SyncOrchestrationSchemaAndLifecycleIT {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 8);
     }
 
-    private static void assertHibernateValidate(DataSource ds) {
+    @Test
+    void freshSchemaSupportsOneGroupReferenceForAllResourcesAndKeepsAcademicHistory() throws Exception {
+        var flyway = SyncTargetTestDatabase.resetAndMigrate(null);
+        flyway.validate();
+        var ds = SyncTargetTestDatabase.dataSource();
+        var jdbc = new JdbcTemplate(ds);
+        assertThat(jdbc.queryForObject("SELECT COL_LENGTH('dbo.dot_dong_bo','goi_id')", Integer.class)).isNull();
+        assertThat(jdbc.queryForObject("SELECT COL_LENGTH('dbo.dong_bo_luot','goi_id')", Integer.class)).isEqualTo(16);
+        assertThat(jdbc.queryForList("""
+                SELECT OBJECT_NAME(parent_object_id) FROM sys.foreign_keys
+                WHERE referenced_object_id=OBJECT_ID('dbo.dot_dong_bo') AND is_not_trusted=0 AND is_disabled=0
+                """, String.class)).contains("du_lieu_hoc_vu_dong_bo", "dong_bo_goi_muc");
+        assertHibernateValidate(ds);
+    }
+
+    static void assertHibernateValidate(DataSource ds) {
         var factoryBean = new LocalContainerEntityManagerFactoryBean();
         factoryBean.setDataSource(ds);
-        factoryBean.setPackagesToScan("pbl6.ctsv.foundation"); // Historical V85 validation; latest full Foundation/HB validation is separate.
+        factoryBean.setPackagesToScan("pbl6.ctsv");
         factoryBean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factoryBean.setJpaPropertyMap(Map.of(
                 "hibernate.hbm2ddl.auto", "validate",

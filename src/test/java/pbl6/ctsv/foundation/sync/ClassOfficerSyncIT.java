@@ -94,7 +94,11 @@ class ClassOfficerSyncIT {
             assertThat(readSyncTimestamp(jdbc, "phan_cong_lop", second)).isEqualTo(beforeSecond);
             // Both IDs claiming the same key must roll back the entire attempted exchange.
             assertThatThrownBy(() -> store.page(lease, run, 2, "p2", invalid, target))
-                    .isInstanceOf(SQLException.class);
+                    .isInstanceOfSatisfying(SQLException.class, ex -> {
+                        assertThat(ex.getCause()).isInstanceOf(com.microsoft.sqlserver.jdbc.SQLServerException.class);
+                        assertThat(ex.getErrorCode()).isIn(2601, 2627);
+                        assertThat(SyncErrors.classify(ex).code()).isEqualTo("NORMALIZATION_FAILED");
+                    });
             assertThat(readSyncTimestamp(jdbc, "phan_cong_lop", second)).isEqualTo(beforeSecond);
             assertThat(readSyncTimestamp(jdbc, "phan_cong_lop", third)).isEqualTo(beforeThird);
             assertThat(store.checkpoint(lease).version()).isEqualTo(16L);

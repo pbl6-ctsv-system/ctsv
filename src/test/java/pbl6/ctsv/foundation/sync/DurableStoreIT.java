@@ -22,12 +22,12 @@ class DurableStoreIT {
  static final class Target implements SyncTarget {
   public String resource(){return "ethnicities";}
   public boolean hasMappings(Connection c,long source)throws SQLException{return P02Database.scalar(c,"SELECT COUNT(*) FROM dbo.p02_fixture_projection WHERE source_id="+source)>0;}
-  public Long apply(Connection c,long source,JsonNode item)throws SQLException{
+  public Applied applyChange(Connection c,long source,JsonNode item)throws SQLException{
    long id=CtSchema.number(item.path("source_id"));Long local=null;
    try(var s=c.prepareStatement("SELECT id FROM dbo.p02_fixture_projection WITH(UPDLOCK,HOLDLOCK) WHERE source_id=? AND external_id=?")){s.setLong(1,source);s.setLong(2,id);try(var r=s.executeQuery()){if(r.next())local=r.getLong(1);}}
-   if(item.path("operation").asText().equals("delete")){markAbsent(c,source,id);return local;}
-   if(local==null)try(var s=c.prepareStatement("INSERT dbo.p02_fixture_projection(source_id,external_id,code,name) VALUES(?,?,?,?);SELECT CAST(SCOPE_IDENTITY() AS bigint)")){s.setLong(1,source);s.setLong(2,id);s.setString(3,item.path("data").path("code").asText());s.setString(4,item.path("data").path("name").asText());try(var r=s.executeQuery()){r.next();return r.getLong(1);}}
-   try(var s=c.prepareStatement("UPDATE dbo.p02_fixture_projection SET code=?,name=?,present=1 WHERE id=?")){s.setString(1,item.path("data").path("code").asText());s.setString(2,item.path("data").path("name").asText());s.setLong(3,local);s.executeUpdate();}return local;
+   if(item.path("operation").asText().equals("delete")){markAbsent(c,source,id);return local == null ? null : new Applied(local,false);}
+   if(local==null)try(var s=c.prepareStatement("INSERT dbo.p02_fixture_projection(source_id,external_id,code,name) VALUES(?,?,?,?);SELECT CAST(SCOPE_IDENTITY() AS bigint)")){s.setLong(1,source);s.setLong(2,id);s.setString(3,item.path("data").path("code").asText());s.setString(4,item.path("data").path("name").asText());try(var r=s.executeQuery()){r.next();return new Applied(r.getLong(1),true);}}
+   try(var s=c.prepareStatement("UPDATE dbo.p02_fixture_projection SET code=?,name=?,present=1 WHERE id=?")){s.setString(1,item.path("data").path("code").asText());s.setString(2,item.path("data").path("name").asText());s.setLong(3,local);s.executeUpdate();}return new Applied(local,true);
   }
   public void markAbsent(Connection c,long source,long id)throws SQLException{try(var s=c.prepareStatement("UPDATE dbo.p02_fixture_projection SET present=0 WHERE source_id=? AND external_id=?")){s.setLong(1,source);s.setLong(2,id);s.executeUpdate();}}
  }
@@ -81,7 +81,12 @@ class DurableStoreIT {
  @Test void uniquenessFailureRollsBackWholePageAndPreservesPriorCheckpoint()throws Exception{
   long source=source();var s=store();try(var lease=s.acquire(source,"ethnicities")){
    baseline(s,lease);var p=page(UUID.randomUUID(),20,null,change(11,"NEW"),change(12,"B"));UUID run=s.beginRun(lease,p);
-   assertThatThrownBy(()->s.page(lease,run,1,null,p,new Target())).isInstanceOf(SQLException.class);
+   assertThatThrownBy(() -> s.page(lease, run, 1, null, p, new Target()))
+           .isInstanceOfSatisfying(SQLException.class, ex -> {
+               assertThat(ex.getCause()).isInstanceOf(com.microsoft.sqlserver.jdbc.SQLServerException.class);
+               assertThat(ex.getErrorCode()).isIn(2601, 2627);
+               assertThat(SyncErrors.classify(ex).code()).isEqualTo("NORMALIZATION_FAILED");
+           });
    assertThat(s.checkpoint(lease).version()).isEqualTo(10);assertThat(scalar("SELECT COUNT(*) FROM dbo.p02_fixture_projection WHERE source_id="+source+" AND external_id=11")).isZero();
    assertThat(scalar("SELECT COUNT(*) FROM dbo.dong_bo_da_thay WHERE luot_id='"+run+"'")).isZero();
   }

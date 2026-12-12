@@ -2,7 +2,11 @@ package pbl6.ctsv.foundation.sync;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.UUID;
+import java.util.LinkedHashMap;
+import java.util.List;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.function.Consumer;
 
 /** Resource-independent full bootstrap, incremental, bounded recovery; HTTP never inside a target TX. */
@@ -31,45 +35,114 @@ public final class CtSyncService {
     }
 
     public DurableSyncStore.Outcome sync() {
-        return syncInternal(false, null, null);
+        return syncInternal(null, null, null);
+    }
+
+    DurableSyncStore.Outcome sync(BaselineApproval approval) {
+        return syncInternal(null, null, java.util.Objects.requireNonNull(approval));
+    }
+
+    BaselineApproval preview() throws SQLException {
+        if (!"units".equals(target.resource())) throw new IllegalArgumentException("Expected units resource");
+        try (var lease = store.acquire(source, target.resource())) {
+            var state = readState(lease);
+            lease.beforeHttp();
+            JsonNode page = client.full();
+            UUID exportId = CtHttpClient.parseUuidOrNull(page.path("export_id").textValue());
+            UUID epoch = CtHttpClient.parseUuidOrNull(page.path("source_epoch").textValue());
+            boolean multi = !page.path("next_cursor").isNull();
+            try {
+                var schema = new CtSchema(target.resource());
+                var identities = new LinkedHashMap<String, String>();
+                var anchor = anchor(page);
+                long last = 0;
+                while (true) {
+                    schema.validate(page);
+                    if (!"full".equals(page.path("mode").asText()) || !anchor.equals(anchor(page))) {
+                        throw new IllegalArgumentException("Unexpected baseline export");
+                    }
+                    DurableSyncStore.checkVersion(state.checkpoint(), epoch, CtSchema.number(page.path("to_version")));
+                    checkBounds(page, identities.size());
+                    for (var item : page.path("items")) {
+                        long id = CtSchema.number(item.path("source_id"));
+                        if (id <= last) throw new IllegalArgumentException("Unexpected identity order");
+                        last = id;
+                        identities.put(Long.toString(id), item.path("data").path("unit_code").textValue());
+                    }
+                    if (page.path("next_cursor").isNull()) break;
+                    lease.beforeHttp();
+                    page = client.next(page.path("next_cursor").textValue());
+                }
+                return new BaselineApproval(source, state, epoch, identities,
+                        BaselineApproval.mappings(lease.connection, source), null, null, null);
+            } finally {
+                if (multi && exportId != null && epoch != null) client.completeBestEffort(exportId, epoch);
+            }
+        }
+    }
+
+    private static ObjectNode anchor(JsonNode page) {
+        ObjectNode result = page.deepCopy();
+        return result.remove(List.of("items", "next_cursor"));
+    }
+
+    private long checkBounds(JsonNode page, long count) {
+        int size = page.path("items").size();
+        if (size > pageSize || (size == 0 && !page.path("next_cursor").isNull())) {
+            throw new IllegalArgumentException("Invalid source page size");
+        }
+        if (size + count > maxRows) throw new IllegalArgumentException("Source row bound exceeded");
+        return size + count;
     }
 
     public DurableSyncStore.Outcome syncInGroup(UUID groupId, Consumer<UUID> onRunStarted) {
         if (groupId == null) {
             throw new IllegalArgumentException("groupId is required for group-owned sync");
         }
-        return syncInternal(true, groupId, onRunStarted);
+        return syncInternal(groupId, onRunStarted, null);
     }
 
-    private DurableSyncStore.Outcome syncInternal(boolean inGroup, UUID groupId, Consumer<UUID> onRunStarted) {
+    private DurableSyncStore.Outcome syncInternal(
+            UUID groupId, Consumer<UUID> onRunStarted, BaselineApproval approval) {
+        boolean inGroup = groupId != null;
         try (var lease = inGroup
                 ? store.acquireInGroup(source, target.resource())
                 : store.acquire(source, target.resource())) {
-            boolean forceFull = false;
+            boolean forceFull = approval != null;
             int expired = 0;
             int recovery = 0;
+            var firstPageAttempts = new java.util.concurrent.atomic.AtomicInteger();
             for (int attempt = 0; attempt < 3; attempt++) {
-                // Always re-read (checkpoint, dirty, bootstrapSourceEpoch) inside every attempt so an
-                // EXPORT_EXPIRED retry after committing page 1 of a first bootstrap sees dirty=true + epoch.
-                DurableSyncStore.ResourceState state = readState(lease);
-                DurableSyncStore.Checkpoint checkpoint = state.checkpoint();
-                boolean full = forceFull || checkpoint == null;
-
+                String attemptedMode = "unknown";
                 UUID run = null;
                 UUID activeExportId = null;
                 UUID activeEpoch = null;
                 boolean multiPage = false;
                 try {
+                    // A retry can observe a dirty bootstrap committed on an earlier page.
+                    // Until this read succeeds the audit must not claim a particular HTTP mode.
+                    var state = readState(lease);
+                    var checkpoint = state.checkpoint();
+                    boolean full = forceFull || checkpoint == null;
+                    String mode = full ? "full" : "incremental";
+                    attemptedMode = mode;
                     lease.beforeHttp();
-                    JsonNode page = full ? client.full() : client.incremental(checkpoint);
+                    JsonNode page = client.firstPage(full ? null : checkpoint, code -> {
+                        store.recordPreRunFailure(lease, groupId, SyncErrors.classifyCode(code, null),
+                                mode, firstPageAttempts.incrementAndGet(), true);
+                    });
                     activeExportId = CtHttpClient.parseUuidOrNull(page.path("export_id").textValue());
                     activeEpoch = CtHttpClient.parseUuidOrNull(page.path("source_epoch").textValue());
                     multiPage = !page.path("next_cursor").isNull();
 
-                    if (!page.path("mode").asText().equals(full ? "full" : "incremental")) {
+                    if (!page.path("mode").asText().equals(mode)) {
                         throw new IllegalArgumentException("Unexpected sync mode");
                     }
-                    if (checkpoint == null && target.hasMappings(lease.connection, source)) {
+                    if (approval == null && state.incompleteEpoch() != null) {
+                        throw new IllegalStateException("BASELINE_CONFIRMATION_REQUIRED");
+                    }
+                    if (approval == null && checkpoint == null
+                            && (state.dirty() || target.hasMappings(lease.connection, source))) {
                         if (!state.dirty() || state.bootstrapSourceEpoch() == null) {
                             throw new IllegalStateException("BASELINE_CONFIRMATION_REQUIRED");
                         }
@@ -77,7 +150,8 @@ public final class CtSyncService {
                             throw new IllegalStateException("SOURCE_EPOCH_CHANGED");
                         }
                     }
-                    run = groupId == null
+                    run = approval != null ? store.beginRun(lease, page, null, approval)
+                            : groupId == null
                             ? store.beginRun(lease, page)
                             : store.beginRun(lease, page, groupId);
                     if (onRunStarted != null) {
@@ -87,14 +161,7 @@ public final class CtSyncService {
                     long count = 0;
                     String usedCursor = null;
                     while (true) {
-                        if (page.path("items").size() > pageSize
-                                || (page.path("items").isEmpty() && !page.path("next_cursor").isNull())) {
-                            throw new IllegalArgumentException("Invalid source page size");
-                        }
-                        count += page.path("items").size();
-                        if (count > maxRows) {
-                            throw new IllegalArgumentException("Source row bound exceeded");
-                        }
+                        count = checkBounds(page, count);
                         var result = store.page(lease, run, ++pageNo, usedCursor, page, target);
                         if (result.complete()) {
                             if (multiPage && activeExportId != null && activeEpoch != null) {
@@ -107,26 +174,28 @@ public final class CtSyncService {
                         lease.beforeHttp();
                         page = client.next(usedCursor);
                     }
+                } catch (SyncErrors.AttemptFailure rejected) {
+                    throw rejected;
                 } catch (Exception e) {
                     boolean exportExpired = e instanceof CtHttpClient.RemoteFailure rf
                             && "EXPORT_EXPIRED".equals(rf.code);
                     boolean willRetryExpired = exportExpired && expired < 1;
                     boolean willRetryFull = e instanceof CtHttpClient.RemoteFailure rf
-                            && "FULL_SYNC_REQUIRED".equals(rf.code) && !full && recovery < 1;
+                            && "FULL_SYNC_REQUIRED".equals(rf.code)
+                            && "incremental".equals(attemptedMode) && recovery < 1;
 
                     SyncErrors.Classified classified = SyncErrors.classify(e);
-                    if (run != null) {
-                        if (groupId != null || lease.connection != null) {
+                    try {
+                        if (run != null) {
                             store.fail(lease, run, groupId, classified.code(), classified.detail());
                         } else {
-                            store.fail(lease, run);
+                            store.recordPreRunFailure(lease, groupId, classified, attemptedMode,
+                                    firstPageAttempts.incrementAndGet(), willRetryExpired || willRetryFull);
                         }
-                    } else if (!willRetryExpired && !willRetryFull && (groupId != null || lease.connection != null)) {
-                        store.recordPreRunFailure(lease, groupId, classified.code(), classified.detail());
-                    }
-
-                    if (!exportExpired && multiPage && activeExportId != null && activeEpoch != null) {
-                        client.completeBestEffort(activeExportId, activeEpoch);
+                    } finally {
+                        if (!exportExpired && multiPage && activeExportId != null && activeEpoch != null) {
+                            client.completeBestEffort(activeExportId, activeEpoch);
+                        }
                     }
                     if (willRetryExpired) {
                         expired++;
@@ -137,10 +206,18 @@ public final class CtSyncService {
                         forceFull = true;
                         continue;
                     }
+                    if (groupId != null && run == null) {
+                        throw new SyncErrors.AttemptFailure(classified.code(), e);
+                    }
                     if (e instanceof RuntimeException r) {
                         throw r;
                     }
-                    throw new IllegalStateException("CT consumer failed; checkpoint preserved", e);
+                    // SQL Server includes the duplicate key in its message. Never pass that cause to a runner.
+                    Throwable cause = e instanceof SQLIntegrityConstraintViolationException conflict
+                            ? new SQLIntegrityConstraintViolationException(classified.code(),
+                                    conflict.getSQLState(), conflict.getErrorCode())
+                            : e;
+                    throw new IllegalStateException("CT consumer failed; checkpoint preserved", cause);
                 }
             }
             throw new IllegalStateException("Bounded recovery exhausted");

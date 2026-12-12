@@ -59,7 +59,8 @@ Các cách xử lý dựa trên source; phần sync DEV mới đã được ki�
 | Không thấy DEV2022/registry port | Instance khác, TCP tĩnh, service chưa có | Registry/Configuration Manager, server metadata | Theo baseline hoặc tổng quát hóa tool ở vòng sau; không đoán port | Dev.Common |
 | Windows Auth thất bại | Login/quyền/DLL/architecture sai | SQL Windows connect; DLL path/JDK x64 | Cấp login/quyền máy mình, DLL Microsoft đúng version; không dùng credential tác giả |01/db-check |
 | ctsv_dev guard mismatch | DB name/owner/marker/collation/compat khác | Metadata02 | Dừng, bảo toàn dữ liệu, xác nhận ownership; không sửa marker để vượt guard | DevDatabase |
-| Flyway checksum mismatch | Migration bị sửa hoặc history không khớp | File hash/history | Khôi phục file đã áp dụng, review migration mới; không repair tự động | V1–V7/history |
+| Flyway checksum mismatch | Migration bị sửa hoặc history không khớp | File hash/history | Khôi phục file đã áp dụng, review migration mới; không repair tự động | Đào tạo V1–V8, CTSV V1–V93 |
+| Nâng V93 dừng với mã 51993 | Còn nhóm hoặc lượt liên quan đang hoạt động | Kiểm `dong_bo_goi` và lượt `programs`/`internal-majors` trong `dong_bo_luot` | Dừng nhận lệnh, đợi kết thúc hoặc phục hồi bằng quy trình vận hành của bản trước. Không sửa tay trạng thái hoặc checkpoint | V93 |
 | Thiếu history nhưng DB có bảng | Từng chạy DDL rời | sys.tables/history | Cần kế hoạch adoption rõ; không baseline-on-migrate hay drop | DevDatabase guard |
 | Thiếu bảng/FK | HEAD starter, thiếu migration hoặc sai DB | Inventory08, catalog/history | Nhận source đúng, áp migration explicit sau review | migration folder |
 | Seed trùng/mật khẩu khác | Setup dở, credential local drift | counts/IDs/audit, không hash dump | Giữ state, xác định bước commit; không chạy lại để ép password | DevDatabase.seed |
@@ -69,19 +70,19 @@ Các cách xử lý dựa trên source; phần sync DEV mới đã được ki�
 
 | Triệu chứng | Nguyên nhân khả dĩ | Cách xác minh | Cách xử lý an toàn | File/log liên quan |
 |---|---|---|---|---|
-| Provider không chạy/404 | Chỉ starter/local thiếu flags hoặc resource P15 | Binding/path/ct26.enabled/slice-a.enabled | Nhận đủ source/config; không coi staff đã hoạt động | SisResourceBindings |
+| Provider không chạy/404 | Thiếu cấu hình CT-26 hoặc sai URL | Đối chiếu 24 binding, `ct26.enabled` và đường dẫn | Kiểm tra cấu hình spool và quyền của service cho từng tài nguyên | SisResourceBindings |
 | Consumer không gọi provider | Runner dev đang tắt, network/key/TLS thiếu | Config/runner flag, log không lộ key | Hoàn thiện setup sync; không bật bừa trong launcher UI |06 |
 |401/403 service | Key sai/thiếu grant | Header count,caller/resource allowlist | Đồng bộ private key cấp cho đúng caller; không đưa key vào FE | service filters |
 | SYNC_NOT_READY503 | CT/SNAPSHOT/table tracking/PK chưa đúng | sys DB/CT metadata, resource SQL key | Explicit provision đúng source; không bật options từ request API | CtSnapshotReader |
 | FULL_SYNC_REQUIRED409 | Checkpoint thấp hơn min valid sau retention | min valid version và checkpoint | Full recovery bounded có lineage đúng; không sửa U tay | CtSyncService |
-| SOURCE_EPOCH_CHANGED409 | Epoch khác nguồn hiện hành | Private source config vs checkpoint | Đối soát restore/lineage, baseline confirm khi có cơ chế; không random epoch để qua lỗi | units runner/CT engine |
+| SOURCE_EPOCH_CHANGED409 | Epoch khác nguồn hiện hành | Private source config vs checkpoint | Đối soát lineage và checkpoint. Với `units`, xem quy trình PREVIEW/CONFIRMED trong [hướng dẫn SYNC](06-sis-ctsv-sync-guide.md). Không đổi epoch để vượt kiểm tra | CtSyncService |
 | SOURCE_LINEAGE_INVALID409 | Checkpoint lớn hơn upper | current CT và source lineage | Dừng, xác minh đúng DB/restore; không tự lấy timestamp thay U | CtSnapshotReader |
-| BASELINE_CONFIRMATION_REQUIRED | Target đã có mapping nhưng mất checkpoint | Presence/mapping/run history | Units preview/confirmed khi phù hợp; P02 thiếu runner confirm tương đương, cần xử lý riêng | CtSyncService |
+| BASELINE_CONFIRMATION_REQUIRED | Target đã có mapping nhưng mất checkpoint | Presence/mapping/run history | Với `units`, dùng quy trình PREVIEW/CONFIRMED nội bộ khi phù hợp; 23 tài nguyên còn lại fail-closed, không tự bypass khi mất checkpoint | CtSyncService |
 | Full sync dừng giữa trang | TTL/export budget/network/DB lỗi | export/run/page/checkpoint metadata | Giữ checkpoint cũ, theo retry bounded; không xóa lịch sử | disk export/durable store |
 | Incremental không thấy thay đổi | Source chưa commit, sai source/resource, CT chưa bật | Request version + transaction + metadata | Commit đúng fixture nguồn, chạy lại resource đúng; không đồng nhất source/local ID |06 |
 | Delete không xóa local row | Tombstone chỉ đánh dấu vắng để giữ lịch sử | presence flag/source ID/local ID | Expected; kiểm không hiện diện nguồn thay vì DELETE target | JdbcFoundationTarget |
 | Sai mapping/FK | Chạy resource con trước danh mục, dùng PK SIS làm local | Wire source_id vs registry/target mapping | Chạy đúng dependency và mapping; không chỉnh FK để qua test | catalogs/mapper |
-| Export expired/capacity503 | TTL/quota/spool/heap bound | Mã lỗi/budget/đĩa | Restart export bounded khi code cho phép; giảm tải theo contract, không tăng quota âm thầm | UnitExportStore/DiskExportStore |
+| Export expired/capacity503 | TTL/quota/spool/heap bound | Mã lỗi/budget/đĩa | Restart export bounded khi code cho phép; giảm tải theo contract, không tăng quota âm thầm | DiskExportStore |
 
 Nếu recovery chưa có command vận hành đã kiểm, ghi BLOCKED đúng phần đó và giữ evidence. Không suy bằng chứng fault test thành quy trình vận hành production đã đầy đủ.
 
@@ -91,7 +92,7 @@ Nếu recovery chưa có command vận hành đã kiểm, ghi BLOCKED đúng ph�
 |---|---|
 | Chưa có config/classes/classpath | Setup CTSV trước, rồi dev-sync setup. Không copy LOCALAPPDATA tác giả. |
 | Owner/marker/epoch sai | Kiểm DEV2022/sis_dev/ctsv_dev và checkout. Dừng; không sửa marker/xóa checkpoint để vượt guard. |
-| EXPORT_CAPACITY_EXCEEDED sau nhiều sync nhanh | Store giữ export15phút, hai slot. Chờ TTL; hoặc DEV riêng khi không có sync active: stop/start provider rồi retry incremental. Không tăng quota/đổi TTL. |
+| EXPORT_CAPACITY_EXCEEDED sau nhiều sync nhanh | Store mặc định giữ export 15 phút, tối đa 8 slot (xả sớm khi completion thành công). Chờ TTL; hoặc DEV riêng khi không có sync active: stop/start provider rồi retry incremental. Không tăng quota/đổi TTL. |
 | Full khi đã có checkpoint | Dùng incremental/auto; -Mode full chỉ bootstrap, không ép reset. |
 | Java PKIX/TLS lỗi | Kiểm public leaf/hạn dùng/private sis-trust.p12; setup lại rõ ràng khi provider đã dừng. Không trustAll/secure=false. |
 | Port9443 bận | Không kill theo port. Dừng đúng owner hoặc phối hợp đổi cấu hình/registry; không sửa source URL âm thầm. |

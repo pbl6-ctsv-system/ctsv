@@ -15,7 +15,7 @@ class P02HttpContractIT {
     @AfterAll static void close()throws Exception{if(provider!=null)provider.close();}
     static Stream<JsonNode> resources()throws Exception{
         var rows=new ArrayList<JsonNode>();for(var row:JSON.readTree(P02HttpContractIT.class.getResourceAsStream("/contracts/ct26-resources.json")))
-            if(!Set.of("units","staff","class-advisors").contains(row.path("resource").asText()))rows.add(row);return rows.stream();
+            rows.add(row);return rows.stream();
     }
     static void call(HttpClient http,String path,String query,String key,boolean body,int expected,String code)throws Exception{
         var builder=HttpRequest.newBuilder(provider.uri.resolve(path+query));
