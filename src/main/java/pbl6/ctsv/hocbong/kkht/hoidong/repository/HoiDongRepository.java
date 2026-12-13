@@ -1,0 +1,45 @@
+package pbl6.ctsv.hocbong.kkht.hoidong.repository;
+import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import pbl6.ctsv.hocbong.exception.HocBongFailure;
+import pbl6.ctsv.hocbong.kkht.hoidong.entity.*;
+import pbl6.ctsv.hocbong.kkht.hoidong.service.HoiDongEngine.*;
+import pbl6.ctsv.hocbong.kkht.hoidong.dto.HoiDongDtos.*;
+import pbl6.ctsv.hocbong.kkht.xet.dto.KetQuaDtos;
+import pbl6.ctsv.hocbong.kkht.xet.service.TienHocBong;
+
+/** JPA writes; SQL Server locking/seal and bounded JSON/search projections stay within this repository. */
+public class HoiDongRepository {
+ private final EntityManager em;private final JdbcTemplate jdbc;
+ public HoiDongRepository(EntityManager em,JdbcTemplate jdbc){this.em=em;this.jdbc=jdbc;}
+ private void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Council use case requires caller transaction");}
+ private void lock(String resource,String mode){tx();Integer r=jdbc.queryForObject("DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=?,@LockMode=?,@LockOwner='Transaction',@LockTimeout=5000;SELECT @r",Integer.class,resource,mode);if(r==null||r<0)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");}
+ public void khoaLenh(long actor,UUID key){tx();jdbc.queryForList("SELECT id FROM dbo.hb_phien_ket_qua_hoi_dong WHERE nguoi_nhap_id=? AND ma_lenh=?",Long.class,actor,key);lock("hocbong:council-request:"+actor+":"+key,"Exclusive");}
+ public void khoa(long run,boolean write){tx();jdbc.queryForList("SELECT id FROM dbo.kkht_lan_xet WHERE id=?",Long.class,run);lock("hocbong:council:run:"+run,write?"Exclusive":"Shared");}
+ public Optional<PhienKetQuaHoiDong> moiNhat(long run){tx();return em.createQuery("from PhienKetQuaHoiDong where lanXetId=:run and hoanTat=true order by phienBan desc",PhienKetQuaHoiDong.class).setParameter("run",run).setMaxResults(1).getResultStream().findFirst();}
+ public PhienKetQuaHoiDong doc(long id){tx();var row=em.find(PhienKetQuaHoiDong.class,id);if(row==null||!row.isHoanTat())throw new HocBongFailure(404,"NOT_FOUND");return row;}
+ public Optional<PhienKetQuaHoiDong> lenh(long actor,UUID key){tx();return em.createQuery("from PhienKetQuaHoiDong where nguoiNhapId=:actor and maLenh=:key and hoanTat=true",PhienKetQuaHoiDong.class).setParameter("actor",actor).setParameter("key",key).getResultStream().findFirst();}
+ public record BienNhanKhongDoi(long revision,String intent){}
+ public Optional<BienNhanKhongDoi> lenhKhongDoi(long actor,UUID key){tx();return jdbc.query("SELECT doi_tuong_id,JSON_VALUE(du_lieu_sau,'$.requestHash') FROM dbo.hb_nhat_ky WHERE nguoi_dung_id=? AND correlation_id=? AND hanh_dong=N'council.noop' AND loai_doi_tuong=N'hb_phien_ket_qua_hoi_dong'",(r,n)->new BienNhanKhongDoi(r.getLong(1),r.getString(2)),actor,key).stream().findFirst();}
+ public List<PhienKetQuaHoiDong> lichSu(long run,int[] page){tx();return em.createQuery("from PhienKetQuaHoiDong where lanXetId=:run and hoanTat=true order by phienBan desc",PhienKetQuaHoiDong.class).setParameter("run",run).setFirstResult(Math.multiplyExact(page[0],page[1])).setMaxResults(page[1]).getResultList();}
+ public List<String> taiLieu(long revision){tx();return em.createQuery("select d.id from TaiLieuNghiepVu d where d.phienKetQuaId=:id order by d.id",Long.class).setParameter("id",revision).getResultStream().map(String::valueOf).toList();}
+ public long dem(long run){tx();return em.createQuery("select count(h) from PhienKetQuaHoiDong h where lanXetId=:run and hoanTat=true",Long.class).setParameter("run",run).getSingleResult();}
+ public List<Nguoi> nguoi(long run,long gen,List<Long> ids){tx();if(ids.isEmpty())return List.of();if(ids.size()>200)throw new IllegalArgumentException("Bounded Council source batch required");return em.createQuery("select k.id,k.sinhVienId,k.hocKyId,k.nhomCtdtId,k.loaiHocBong,k.soTienTuDong from KetQuaXet k where k.lanXetId=:run and k.generation=:gen and k.id in :ids and k.ketQuaDieuKien='DAT'",Object[].class).setParameter("run",run).setParameter("gen",gen).setParameter("ids",ids).getResultStream().map(a->new Nguoi((Long)a[0],(Long)a[1],(Long)a[2],(Long)a[3],(String)a[4],(BigDecimal)a[5])).toList();}
+ public List<Dong> cacDong(long revision){tx();return em.createQuery("select c.ketQuaId,c.sinhVienId,c.hocKyId,k.nhomCtdtId,k.loaiHocBong,k.soTienTuDong,c.quyetDinh,c.mucCuoi,c.lyDo from KetQuaCuoiHoiDong c,KetQuaXet k where c.phienId=:id and c.ketQuaId=k.id order by c.ketQuaId",Object[].class).setParameter("id",revision).getResultStream().map(a->new Dong((Long)a[0],(Long)a[1],(Long)a[2],(Long)a[3],(String)a[4],(BigDecimal)a[5],(String)a[6],(BigDecimal)a[7],(String)a[8])).toList();}
+ public void them(PhienKetQuaHoiDong value){tx();em.persist(value);em.flush();}
+ public void themDong(long revision,List<Dong> rows){tx();int n=0;for(var row:rows){em.persist(new KetQuaCuoiHoiDong(revision,row));if(++n%200==0){em.flush();em.clear();}}em.flush();em.clear();}
+ public PhienKetQuaHoiDong hoanTat(long id){tx();em.flush();int n=jdbc.update("UPDATE dbo.hb_phien_ket_qua_hoi_dong SET bam_tap_du_lieu=dbo.fn_hb_council_dataset(id),hoan_tat=1 WHERE id=? AND hoan_tat=0",id);em.clear();if(n!=1)throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");return doc(id);}
+ public Trang<SinhVien> trang(long revision,String order,int[] page,String decision,Long group,String query){
+  tx();String filter=" FROM OPENJSON(?) seq JOIN dbo.hb_ket_qua_cuoi c ON c.ket_qua_kkht_id=TRY_CONVERT(bigint,JSON_VALUE(seq.value,'$.id')) JOIN dbo.kkht_ket_qua_xet k ON k.id=c.ket_qua_kkht_id WHERE c.phien_id=?";var args=new ArrayList<Object>(List.of(order,revision));
+  if(decision!=null){filter+=" AND c.quyet_dinh=?";args.add(decision);}if(group!=null){filter+=" AND k.nhom_ctdt_id=?";args.add(group);}
+  if(query!=null){filter+=" AND REPLACE(REPLACE(JSON_VALUE(k.can_cu_json,'$.studentName'),N'Đ',N'D'),N'đ',N'd') COLLATE Latin1_General_100_CI_AI LIKE ? ESCAPE '\\'";args.add("%"+query.replace("\\","\\\\").replace("%","\\%").replace("_","\\_").replace("[","\\[")+"%");}
+  long count=jdbc.queryForObject("SELECT COUNT_BIG(*)"+filter,Long.class,args.toArray());args.add(Math.multiplyExact(page[0],page[1]));args.add(page[1]);
+  var items=jdbc.query("SELECT c.ket_qua_kkht_id,c.sinh_vien_id,c.hoc_ky_id,c.quyet_dinh,c.muc_hb_cuoi,c.ly_do,k.chuong_trinh_id,k.khoa_hoc_id,k.nhom_ctdt_id,k.diem_tb_hoc_bong,k.diem_ren_luyen,k.hoc_phi_da_nop,k.loai_hoc_bong,k.he_so_hoc_phi,k.so_tien_tu_dong,JSON_VALUE(k.can_cu_json,'$.studentNumber') student_number,JSON_VALUE(k.can_cu_json,'$.studentName') student_name,TRY_CONVERT(int,JSON_VALUE(seq.value,'$.rank')) display_order,k.ly_do automatic_reason"+filter+" ORDER BY CONVERT(int,seq.[key]) OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(r,n)->{
+   String id=""+r.getLong(1),student=""+r.getLong(2);var auto=new KetQuaDtos.SinhVien(id,student,r.getString("student_number"),r.getString("student_name"),""+r.getLong(7),""+r.getLong(8),""+r.getLong(9),"DAT",r.getString("automatic_reason"),TienHocBong.canonical(r.getBigDecimal(10)),TienHocBong.canonical(r.getBigDecimal(11)),TienHocBong.canonical(r.getBigDecimal(12)),r.getString(13),TienHocBong.canonical(r.getBigDecimal(14)),TienHocBong.canonical(r.getBigDecimal(15)),r.getInt("display_order"));
+   return new SinhVien(id,student,""+r.getLong(3),r.getString(4),TienHocBong.canonical(r.getBigDecimal(5)),r.getString(6),auto);
+  },args.toArray());return new Trang<>(items,page[0],page[1],count);
+ }
+}

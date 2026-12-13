@@ -9,13 +9,14 @@ import {AppliedConfiguration} from './RuleConfiguration';
 import {GroupSummary} from './GroupScopePicker';
 import {GroupFunds,type FundMemory} from './GroupFunds';
 import {RunAssessment} from './RunAssessment';
+import {HoiDong,type CouncilMemory} from './HoiDong';
 import {TruocHoiDong} from './TruocHoiDong';
 import styles from './RoundPreparation.module.css';
 import {useRunController} from '../hooks/useRunController';
-export type RoundScreen='overview'|'pham-vi-cau-hinh'|'quy-nhom'|'chay-xet'|'xuat-truoc-hoi-dong';
+export type RoundScreen='overview'|'pham-vi-cau-hinh'|'quy-nhom'|'chay-xet'|'xuat-truoc-hoi-dong'|'ket-qua-hoi-dong';
 const fundText:Record<FundSummary['status'],string>={'not-read':'Chưa đọc quỹ','loading':'Đang đọc hoặc xử lý quỹ','current':'Đã đọc','stored':'Đã có phiên quỹ được lưu','missing':'Có nhóm thiếu số dư nguồn','unconfirmed':'Có nhóm chưa xác nhận quỹ','changed':'Cần đối chiếu và xác nhận lại quỹ','error':'Chưa đọc được quỹ','blocked':'Cần tải lại ngữ cảnh đợt','unknown':'Chưa xác định được kết quả lưu quỹ'};
-type Props={screen:RoundScreen;onNavigate:(screen:RoundScreen,runId?:string|null,replace?:boolean)=>void;fundMemory:FundMemory;client:AuthClient;round:GroupedRound;etag:string;onReload:()=>void;onForbidden:()=>void;onBusy:(busy:boolean)=>void;onRunLocked:(locked:boolean)=>void};
-export function RoundPreparation({client,round,etag,onReload,onForbidden,onBusy,onRunLocked,screen,onNavigate,fundMemory}:Props){
+type Props={councilMemory:(run:string)=>CouncilMemory;screen:RoundScreen;onNavigate:(screen:RoundScreen,runId?:string|null,replace?:boolean)=>void;fundMemory:FundMemory;client:AuthClient;round:GroupedRound;etag:string;onReload:()=>void;onForbidden:()=>void;onBusy:(busy:boolean)=>void;onRunLocked:(locked:boolean)=>void};
+export function RoundPreparation({client,round,etag,onReload,onForbidden,onBusy,onRunLocked,screen,onNavigate,fundMemory,councilMemory}:Props){
  const [funds,setFunds]=useState<Observation<FundList>>({status:'not-read',value:null});
  const [fundPending,setFundPending]=useState(!!fundMemory.unknownGroupKey),[runPending,setRunPending]=useState(false);
  const busyCallback=useRef(onBusy);busyCallback.current=onBusy;
@@ -36,7 +37,8 @@ export function RoundPreparation({client,round,etag,onReload,onForbidden,onBusy,
   </section>}
   {screen==='pham-vi-cau-hinh'&&<div className={styles.savedInputs}><AppliedConfiguration client={client} round={round} onForbidden={onForbidden}/><section className={styles.savedScope} aria-label="Phạm vi đã lưu"><h3>Phạm vi đã lưu</h3><GroupSummary groups={round.scope.groups}/></section></div>}
   {screen==='quy-nhom'&&<div><GroupFunds initiallyBlocked={blocked} memory={fundMemory} client={client} round={round} etag={etag} onReload={onReload} onForbidden={onForbidden} onBusy={setFundPending} onObserve={setFunds} writeLocked={runPending}/></div>}
-  {screen==='chay-xet'&&<RunAssessment client={client} round={round} onForbidden={onForbidden} controller={runController} inputBusy={fundPending} onExport={id=>onNavigate('xuat-truoc-hoi-dong',id)}/>}
+  {screen==='chay-xet'&&<RunAssessment client={client} round={round} onForbidden={onForbidden} controller={runController} inputBusy={fundPending} onCouncil={id=>onNavigate('ket-qua-hoi-dong',id)} onExport={id=>onNavigate('xuat-truoc-hoi-dong',id)}/>}
+  {screen==='ket-qua-hoi-dong'&&(exportRunId?<HoiDong key={exportRunId} memory={councilMemory(exportRunId)} onWorkflowChanged={onReload} client={client} roundId={round.id} runId={exportRunId} semesterId={round.semester.id} onForbidden={onForbidden} onBack={()=>onNavigate('chay-xet',exportRunId)}/>:<section><h3>Kết quả Hội đồng</h3><p>Chọn một lần xét đã hoàn tất để xem đúng phiên kết quả.</p><Button variant="secondary" onClick={()=>onNavigate('chay-xet',runController.selected)}>Chọn lần xét</Button></section>)}
   {screen==='xuat-truoc-hoi-dong'&&(exportRunId?<TruocHoiDong key={exportRunId} client={client} roundId={round.id} runId={exportRunId} onForbidden={onForbidden} onBack={()=>onNavigate('chay-xet',exportRunId)}/>:<section><h3>Xuất trước Hội đồng</h3><p>Chọn một lần xét đã hoàn tất để xem và xuất đúng phiên kết quả.</p><Button variant="secondary" onClick={()=>onNavigate('chay-xet',runController.selected)}>Chọn lần xét</Button></section>)}
  </div>;
 }

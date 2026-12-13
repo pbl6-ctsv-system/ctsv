@@ -53,6 +53,9 @@ export async function listResults(client:AuthClient,round:string,run:string,filt
 }
 export async function readResult(client:AuthClient,round:string,run:string,key:string,hash:string,signal?:AbortSignal):Promise<ResultDetail>{
  if(!id(key)||!runRevision(hash))throw invalid();const response=await client.request(path(round,run)+'/ket-qua/'+key,{headers,signal:requestSignal(signal)}),v=record(await response.json());
- if(!v||v.resultHash!==hash||response.headers.get('ETag')!=='"'+hash+'"'||!result(v.result)||v.result.id!==key||!Array.isArray(v.conditions)||!v.conditions.every(x=>{const c=record(x);return c&&typeof c.ma==='string'&&nullableText(c.thucTe)&&nullableText(c.nguong)&&['DAT','KHONG_DAT','KHONG_AP_DUNG'].includes(String(c.ketQua));})||!Array.isArray(v.classification)||!v.classification.every(x=>{const c=record(x);return c&&['A','B','C'].includes(String(c.loai))&&decimal(c.diemHocBongToiThieu)&&integer(c.diemRenLuyenToiThieu,0,100)&&typeof c.dat==='boolean';})||!record(v.sourceBasis))throw invalid();
+ if(response.headers.get('ETag')!=='"'+hash+'"')throw invalid();return resultDetail(v,key,hash);
+}
+export function resultDetail(raw:unknown,key:string,hash:string):ResultDetail{const v=record(raw);
+ if(!v||v.resultHash!==hash||!result(v.result)||v.result.id!==key||!Array.isArray(v.conditions)||!v.conditions.every(x=>{const c=record(x);return c&&typeof c.ma==='string'&&nullableText(c.thucTe)&&nullableText(c.nguong)&&['DAT','KHONG_DAT','KHONG_AP_DUNG'].includes(String(c.ketQua));})||!Array.isArray(v.classification)||!v.classification.every(x=>{const c=record(x);return c&&['A','B','C'].includes(String(c.loai))&&decimal(c.diemHocBongToiThieu)&&integer(c.diemRenLuyenToiThieu,0,100)&&typeof c.dat==='boolean';})||!record(v.sourceBasis))throw invalid();
  const a=record(v.amountBasis);if(v.amountBasis!==null&&(!a||!['ACTUAL_PAID_TUITION','TUITION_DUE'].includes(String(a.formula))||a.rounding!=='HALF_UP'||a.stage!=='FINAL_AMOUNT'||!['tuition','multiplier','unrounded','rounded'].every(k=>decimal(a[k]))||a.scale!==0))throw invalid();return v as ResultDetail;
 }

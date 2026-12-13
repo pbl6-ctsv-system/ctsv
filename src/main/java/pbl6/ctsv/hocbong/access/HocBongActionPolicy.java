@@ -28,7 +28,21 @@ public final class HocBongActionPolicy {
   if(manage&&path.endsWith("/ngu-canh-chay-xet"))actions.add("run.replay");
   if(manage&&value.path("resultAvailable").asBoolean()&&path.contains("/lan-xet/"))actions.add("export.replay");
   if(read&&path.contains("/ban-xuat"))actions.add("export.download");
-  if(manage&&permissions.contains(QuyenHocBong.UPLOAD)&&path.endsWith("/tep"))actions.add("file.upload");
+  boolean decision=permissions.contains(QuyenHocBong.DECISION);
+  if((decision||permissions.contains(QuyenHocBong.CONFIRM))&&path.contains("/kiem-tra"))actions.add("review.read");
+  if(decision&&path.endsWith("/hoi-dong/kiem-tra")&&value.path("canSubmit").asBoolean())actions.add("review.submit");
+  if(permissions.contains(QuyenHocBong.CONFIRM)&&path.contains("/kiem-tra")&&"submitted".equals(value.path("review").path("state").asText())){
+   actions.add("review.request-changes");actions.add("review.confirm");
+  }
+  if(decision&&path.contains("/hoi-dong")){
+   if(value.path("canSave").asBoolean()){actions.add("council.preview");actions.add("council.save");}
+   if(value.has("datasetHash")&&"draft".equals(value.path("state").asText()))actions.add("council.document.create");
+  }
+  if(decision&&path.contains("/tai-lieu")){
+   if(path.endsWith("/tai-lieu")&&value.has("items"))actions.add("document.create");
+   if("draft".equals(value.path("state").asText())&&value.has("version"))actions.add("document.replace");
+  }
+  if((manage||decision)&&permissions.contains(QuyenHocBong.UPLOAD)&&path.endsWith("/tep"))actions.add("file.upload");
   return List.copyOf(actions);
  }
  private HocBongActionPolicy(){}

@@ -58,6 +58,15 @@ public final class HocBongAccess {
     }
 
     public <T> T execute(Caller caller,String permission,Function<Actor,T> action){return execute(transaction,caller,permission,action);}
+    /** Review dossiers are available to decision writers and PP confirmers, never via global round.read. */
+    public <T> T executeReviewRead(Caller caller, Function<Actor,T> action) {
+        return transaction.execute(status -> {
+            var identity = actor(caller, null);
+            var decision = authz.checkManagement(identity.userId(), FoundationAuthzPort.SubsystemCode.HOC_BONG, QuyenHocBong.DECISION);
+            if (decision.allowed()) return action.apply(actor(caller, QuyenHocBong.DECISION));
+            return action.apply(actor(caller, QuyenHocBong.CONFIRM));
+        });
+    }
     public <T> T executeConsistentRead(Caller caller, Function<Actor, T> action) {
         return execute(consistentRead, caller, QuyenHocBong.READ, action);
     }
@@ -117,9 +126,11 @@ public final class HocBongAccess {
             if(!decision.allowed())throw HocBongFailure.authorization(decision);
         }
         // Audit provenance only. Permission above is the sole L1 authorization decision.
-        Long roleId = (QuyenHocBong.CONFIG.equals(permission)||QuyenHocBong.MANAGE.equals(permission))
+        Long roleId = QuyenHocBong.CONFIRM.equals(permission)
+                ? roles.findActiveGlobalRole(identity.userId(), MODULE, "pho_truong_phong").map(FoundationRoleAccess.ActiveRole::roleId).orElse(null)
+                : (QuyenHocBong.CONFIG.equals(permission)||QuyenHocBong.MANAGE.equals(permission)||QuyenHocBong.DECISION.equals(permission))
                 ? roles.findActiveGlobalRole(identity.userId(), MODULE, AUDIT_ROLE).map(FoundationRoleAccess.ActiveRole::roleId).orElse(null) : null;
-        if((QuyenHocBong.CONFIG.equals(permission)||QuyenHocBong.MANAGE.equals(permission))&&roleId==null)
+        if((QuyenHocBong.CONFIRM.equals(permission)||QuyenHocBong.CONFIG.equals(permission)||QuyenHocBong.MANAGE.equals(permission)||QuyenHocBong.DECISION.equals(permission))&&roleId==null)
             throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
         return new Actor(identity.userId(), identity.studentId(), roleId);
     }

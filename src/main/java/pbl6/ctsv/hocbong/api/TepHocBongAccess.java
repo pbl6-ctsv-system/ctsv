@@ -7,4 +7,6 @@ import pbl6.ctsv.hocbong.access.HocBongAccess.Actor;
 public interface TepHocBongAccess {
  record Tep(String id,String fileName,String contentType,String size,String sha256,String state){}
  Tep requireBindable(Actor actor,long fileId,String expectedHash);
+ /** Document consumer has its own canonical permission; never substitutes round.manage. */
+ default Tep requireBindableForDecision(Actor actor,long fileId,String expectedHash){throw new IllegalStateException("Decision file binding is not configured");}
 }

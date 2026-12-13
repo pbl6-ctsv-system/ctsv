@@ -1,0 +1,10 @@
+import type {RunResult,ResultGroup} from './run';
+export type CouncilSelection={mode:'all'|'none'|'previous'}|{mode:'explicit';resultIds:string[]}|{mode:'export';exportId:string};
+export type CouncilChange={resultId:string;finalAmount?:string;reason?:string};
+export type CouncilCommand={resultHash:string;baseRevisionId:string|null;selection:CouncilSelection;changes:CouncilChange[];confirmAdjustmentRemoval:boolean};
+export type CouncilRevision={allowedActions?:readonly string[];id:string;runId:string;number:number;parentRevisionId:string|null;resultHash:string;sourceExportId:string|null;datasetHash:string;state:'draft';createdBy:string;createdAt:string;eligibleCount:number;grantedCount:number;totalAmount:string;groups:ResultGroup[]};
+export type CouncilContext={allowedActions?:readonly string[];runId:string;resultHash:string;current:CouncilRevision|null;councilEtag:string;canSave:boolean;blockingReasons:string[]};
+export type CouncilPreview={runId:string;resultHash:string;sourceExportId:string|null;eligibleCount:number;grantedCount:number;totalAmount:string;groups:ResultGroup[];affectedAdjustmentResultIds:string[]};
+export type CouncilRow={resultId:string;studentId:string;semesterId:string;decision:'CAP'|'KHONG_CAP';finalAmount:string;reason:string|null;autoResult:RunResult};
+export type CouncilIntent={accountId:string;roundId:string;runId:string;key:string;etag:string;input:CouncilCommand};
+export type CouncilDetail=CouncilRevision&{documentIds:string[]};
