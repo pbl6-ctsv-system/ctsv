@@ -1,10 +1,11 @@
+import {isHbPdf as isPdf} from './pdf-wire.mjs';
 import type {AuthClient} from '../../../shared/types/api';import {id,record,integer,invalid,requestSignal} from './validation.mjs';import {uuid} from './council-draft.mjs';
 export type HbPdf={id:string;fileName:string;contentType:'application/pdf';size:string;sha256:string;state:'ready'};
 export type HbDocument={id:string;roundId:string;runId:string;type:string;state:'draft'|'locked';scope:{kind:string};version:{id:string;number:number;file:HbPdf;createdAt:string;lockedAt:string|null}};
 export const DOCUMENT_MEDIA='application/vnd.ctsv.hocbong.documents-1+json';
 const BASE='/api/ctsv/hoc-bong',headers={Accept:DOCUMENT_MEDIA};
 function root(r:string,u:string){if(!id(r)||!id(u))throw invalid();return `${BASE}/kkht/dot-xet/${r}/lan-xet/${u}`;}
-export function isHbPdf(v:unknown):v is HbPdf{const f=record(v);return !!f&&id(f.id)&&typeof f.fileName==='string'&&f.contentType==='application/pdf'&&typeof f.size==='string'&&/^[1-9][0-9]*$/.test(f.size)&&BigInt(f.size)<=10000000n&&typeof f.sha256==='string'&&/^[a-f0-9]{64}$/.test(f.sha256)&&f.state==='ready';}
+export function isHbPdf(v:unknown):v is HbPdf{return isPdf(v);}
 function doc(v:unknown,r:string,u:string):v is HbDocument{const d=record(v),p=record(d?.version);return !!d&&!!p&&id(d.id)&&d.roundId===r&&d.runId===u&&typeof d.type==='string'&&!!record(d.scope)&&['draft','locked'].includes(String(d.state))&&id(p.id)&&integer(p.number,1,2147483647)&&isHbPdf(p.file)&&typeof p.createdAt==='string'&&Number.isFinite(Date.parse(p.createdAt));}
 async function documentResponse(response:Response,r:string,u:string){const v:unknown=await response.json(),etag=response.headers.get('ETag');if(!doc(v,r,u)||!etag||!/^"hb-document-[^"\s]+"$/.test(etag))throw invalid();return{body:v,etag};}
 export async function readDocument(client:AuthClient,r:string,u:string,key:string,signal?:AbortSignal){if(!id(key))throw invalid();return documentResponse(await client.request(root(r,u)+'/tai-lieu/'+key,{headers,signal:requestSignal(signal)}),r,u);}

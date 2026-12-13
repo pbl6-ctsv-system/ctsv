@@ -1,5 +1,15 @@
 # Công cụ fixture và smoke DEV Học bổng
 
+## T08.6 — Giao diện gửi và kiểm tra kết quả (V97, không migration mới)
+
+`KiemTraUi.Smoke.ps1` kiểm desktop trên launcher DEV hiện có: menu/danh sách cho Chuyên viên, bộ lọc server, context gửi đúng phiên và chặn thiếu biên bản, truy cập trực tiếp bị từ chối cho Sinh viên. Script kiểm source/JAR, DB owner/marker/V97 và mẫu SYN9610 round3/run8 trước khi chạy; chỉ đọc dữ liệu nghiệp vụ, không cấp quyền, seed PDF hoặc gửi/xác nhận hồ sơ.
+
+```powershell
+.\tools\dev\hocbong\KiemTraUi.Smoke.ps1
+```
+
+Toàn bộ luồng Phó phòng và Cloudinary REAL trên DEV vẫn cần tài khoản/quyền và cấu hình kho phù hợp. `frontend/e2e/hocbong-review.mjs` là desktop HTTP/Auth/storage STUB; không dùng kết quả đó thay kiểm SQL hoặc dịch vụ lưu trữ thật. Không lưu token/password/browser storage state vào report.
+
 ## T08.4/5 + NCTDT-06 — Council review and effectivity (V97)
 
 One migration adds review rounds and a default-false effective marker on final decisions. Only PP can confirm via `hocbong.kkht.decision.confirm`; any authorized PP may process a submitted dossier. No assignee selection, global PP `round.read`, user grants, PHT confirmation, signing or publication. The existing Council headers/business rows/hashes remain immutable. A local filtered unique student/semester key covers both granted and not-granted effective decisions. Confirmation, all scope-group membership locks (including zero grants), round lifecycle and audit share one transaction.

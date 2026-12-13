@@ -1,0 +1,3 @@
+import {Button} from '../../../shared/ui/Button';
+import type {useReviewCommand} from '../hooks/useReviewCommand';
+export function ReviewPending({command}:{command:ReturnType<typeof useReviewCommand>}){return command.intent?<section aria-label="Phục hồi yêu cầu kiểm tra"><p>Yêu cầu trước cần được xác minh. Không tạo yêu cầu mới khi chưa biết kết quả.</p><Button disabled={command.busy} onClick={()=>void command.recover()}>Kiểm tra yêu cầu đã gửi</Button>{command.retry&&<Button variant="secondary" disabled={command.busy} onClick={()=>void command.replay()}>Gửi lại đúng yêu cầu này</Button>}</section>:null;}
