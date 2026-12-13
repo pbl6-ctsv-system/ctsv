@@ -11,10 +11,13 @@ public final class SyncDevChecks {
             try{SyncDev.verifyIdentity("sis_dev",bad);}catch(IllegalStateException expected){rejected=true;}
             if(!rejected)throw new AssertionError("Unsafe identity accepted: "+entry.getKey());checks++;
         }
-        for (String resource : List.of("units","ethnicities")) {
-            var profile = SyncResourceRegistry.entry(resource);
+        var allResources = SyncResourceRegistry.all();
+        if (allResources.size() != SyncResourceRegistry.TOTAL_RESOURCES)
+            throw new AssertionError("Expected " + SyncResourceRegistry.TOTAL_RESOURCES + " resources, got " + allResources.size());
+        checks++;
+        for (var profile : allResources) {
             if (profile.defaultLimit() <= 0 || profile.maxRows() <= 0)
-                throw new AssertionError("Missing profile for "+resource);
+                throw new AssertionError("Missing profile for " + profile.resource());
             checks++;
         }
         System.out.println("Sync Java guard checks: "+checks+" PASS");

@@ -1,7 +1,7 @@
 #requires -Version 5.1
 [CmdletBinding()]
 param([ValidateSet('setup','build','migrate','start','stop','status','certificate','trust','credentials','storage','seed-student')][string]$Action='start',
-      [string]$ConfirmThumbprint,[ValidateSet('admin','student','specialist')][string]$Account)
+      [string]$ConfirmThumbprint,[ValidateSet('admin','student','specialist')][string]$Account,[switch]$EnableSync)
 $ErrorActionPreference='Stop'
 # Windows PowerShell is the default Windows terminal. Delegate before loading .NET7-dependent tooling.
 if($PSVersionTable.PSVersion.Major -lt 7){
@@ -20,6 +20,7 @@ if($PSVersionTable.PSVersion.Major -lt 7){
         $forward=@('-NoProfile','-File',$PSCommandPath,'-Action',$Action)
         if($PSBoundParameters.ContainsKey('ConfirmThumbprint')){$forward+=@('-ConfirmThumbprint',$ConfirmThumbprint)}
         if($PSBoundParameters.ContainsKey('Account')){$forward+=@('-Account',$Account)}
+        if($EnableSync){$forward+='-EnableSync'}
         & $candidate @forward
         exit $LASTEXITCODE
     }
@@ -45,7 +46,7 @@ try{
     }
     if($Action -eq 'setup'){
         $config=Initialize-DevFiles $root $devHome
-        Set-DevEnvironment $devHome $config
+        Set-DevEnvironment $devHome $config | Out-Null
         Build-DevApplication $root $devHome
         Invoke-DevDatabase $root $devHome setup $config
         # DB setup explicitly applies the approved fixture password; daily start never resets it.
@@ -94,8 +95,9 @@ try{
     }
     $cloudinary=if($Action -eq 'start'){Get-DevCloudinaryEnvironment $devHome}else{@{}}
     $caEnvironment=if($Action -eq 'start'){Get-DevCaEnvironment (Join-Path $env:LOCALAPPDATA 'CTSV/ca-dut')}else{@{}}
+    $syncConfig=if($Action -eq 'start' -and $EnableSync){Get-DevSyncConfig $devHome}else{@{}}
     $cloudinaryReady=(Get-DevFileProperties $cloudinary) -contains 'ctsv.files.cloudinary.enabled=true'
-    Set-DevEnvironment $devHome $config $cloudinary
+    $sqlPort=Set-DevEnvironment $devHome $config $cloudinary
     if($Action -eq 'build'){Build-DevApplication $root $devHome;Write-Output 'Dev application built without test execution or migration.';return}
     if($Action -eq 'seed-student'){
         Invoke-DevDatabase $root $devHome seed-student $config
@@ -120,23 +122,31 @@ try{
         $properties=[Uri]::new((Join-Path $devHome 'application-dev.properties')).AbsoluteUri
         $jar=Join-Path $root 'target/ctsv-0.0.1-SNAPSHOT.jar'
         $jdbc=(Get-Content -LiteralPath (Join-Path $devHome 'application-dev.properties')|Where-Object{$_ -like 'spring.datasource.url=*'}).Substring('spring.datasource.url='.Length)
-        # Explicit safe command-line overrides prevent ambient SPRING_* variables selecting a test/other DB or migration.
-        $backendArgs=@("-Dspring.config.additional-location=$properties",'-jar',('"'+$jar+'"'),'--spring.profiles.active=dev',"--spring.datasource.url=$jdbc",'--spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration','--spring.flyway.enabled=false','--spring.jpa.hibernate.ddl-auto=validate','--ctsv.auth.bootstrap-enabled=false','--foundation.resources.enabled=false')
-        $originalCloudinary=@{}
+        # Explicit safe command-line overrides prevent ambient SPRING_* / CTSV_SYNC_* variables selecting a test/other DB or enabling sync implicitly.
+        $backendArgs=@("-Dspring.config.additional-location=$properties",'-jar',('"'+$jar+'"'),'--spring.profiles.active=dev',"--spring.datasource.url=$jdbc",'--spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration','--spring.flyway.enabled=false','--spring.jpa.hibernate.ddl-auto=validate','--ctsv.auth.bootstrap-enabled=false','--foundation.resources.enabled=false') + @(Get-DevSyncCliArgs $syncConfig $sqlPort)
+        if($EnableSync){
+            # Windows-ROOT trusts both public root CAs (Cloudinary/CA_DUT) and the verified CurrentUser\Root DEV leaf for 127.0.0.1:9443.
+            $backendArgs=@('-Djavax.net.ssl.trustStore=NONE','-Djavax.net.ssl.trustStoreType=Windows-ROOT')+$backendArgs
+        }
+        $originalProcessEnv=@{}
         try{
             foreach($name in $caEnvironment.Keys){
-                $originalCloudinary[$name]=[Environment]::GetEnvironmentVariable($name,'Process')
+                $originalProcessEnv[$name]=[Environment]::GetEnvironmentVariable($name,'Process')
                 [Environment]::SetEnvironmentVariable($name,$caEnvironment[$name],'Process')
             }
             if($cloudinaryReady){
                 foreach($name in $cloudinary.Keys){
-                    $originalCloudinary[$name]=[Environment]::GetEnvironmentVariable($name,'Process')
+                    $originalProcessEnv[$name]=[Environment]::GetEnvironmentVariable($name,'Process')
                     [Environment]::SetEnvironmentVariable($name,$cloudinary[$name],'Process')
                 }
             }
+            if($EnableSync){
+                $originalProcessEnv['CTSV_SYNC_SERVICE_KEY']=[Environment]::GetEnvironmentVariable('CTSV_SYNC_SERVICE_KEY','Process')
+                [Environment]::SetEnvironmentVariable('CTSV_SYNC_SERVICE_KEY',$syncConfig.ServiceKey,'Process')
+            }
             $backend=Start-Process java.exe -ArgumentList $backendArgs -WorkingDirectory $root -WindowStyle Hidden -RedirectStandardOutput (Join-Path $devHome 'logs/backend.log') -RedirectStandardError (Join-Path $devHome 'logs/backend.err.log') -PassThru
         }finally{
-            foreach($name in $originalCloudinary.Keys){[Environment]::SetEnvironmentVariable($name,$originalCloudinary[$name],'Process')}
+            foreach($name in $originalProcessEnv.Keys){[Environment]::SetEnvironmentVariable($name,$originalProcessEnv[$name],'Process')}
         }
         $state.Backend=Get-DevProcess $backend.Id;$state|ConvertTo-Json -Depth 4|Set-Content $stateFile
         $ready=$false;$until=(Get-Date).AddSeconds(90)
@@ -152,7 +162,8 @@ try{
         $r=$null
         for($i=0;$i -lt 40;$i++){try{$r=Invoke-WebRequest "https://127.0.0.1:$($config.FrontendPort)" -TimeoutSec 2;break}catch{if($frontend.HasExited){throw 'Frontend exited; see frontend.err.log'};Start-Sleep -Milliseconds 300}}
         if(-not $r -or $r.StatusCode -ne 200){throw 'Frontend HTTPS readiness failed'}
-        Write-Output "READY: https://127.0.0.1:$($config.FrontendPort) | backend https://127.0.0.1:$($config.BackendPort) | DB ctsv_dev | logs $devHome/logs"
+        $syncTag=if($EnableSync){" | SYNC ENABLED -> $($syncConfig.BaseUrl)"}else{''}
+        Write-Output "READY: https://127.0.0.1:$($config.FrontendPort) | backend https://127.0.0.1:$($config.BackendPort)$syncTag | DB ctsv_dev | logs $devHome/logs"
     }catch{Stop-DevOwned $state;if(Test-Path $stateFile){Remove-Item -LiteralPath $stateFile};throw}
 }catch{Write-Error $_.Exception.Message;exit 1}
 finally{if($locked){$mutex.ReleaseMutex()};$mutex.Dispose()}

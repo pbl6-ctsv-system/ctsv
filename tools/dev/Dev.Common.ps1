@@ -105,9 +105,56 @@ function Show-DevCertificate([string]$HomePath,$Config) {
         [pscustomobject]@{Subject=$cert.Subject;Issuer=$cert.Issuer;Thumbprint=$cert.Thumbprint;NotAfter=$cert.NotAfter;SAN=($cert.Extensions|Where-Object{$_.Oid.Value -eq '2.5.29.17'}).Format($false);BasicConstraints=($cert.Extensions|Where-Object{$_.Oid.Value -eq '2.5.29.19'}).Format($false);EKU=($cert.Extensions|Where-Object{$_.Oid.Value -eq '2.5.29.37'}).Format($false);Trusted=(Test-Path -LiteralPath "Cert:\CurrentUser\Root\$($Config.Thumbprint)");Home=$HomePath}|Format-List|Out-Host
     }finally{$cert.Dispose()}
 }
-function Set-DevEnvironment([string]$HomePath,$Config,[hashtable]$Cloudinary=@{}) {
+function Get-Dev2022Port {
     $port=[int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\MSSQL16.DEV2022\MSSQLServer\SuperSocketNetLib\Tcp\IPAll').TcpDynamicPorts
-    if(-not $port){throw 'DEV2022 dynamic TCP port not found; inspect SQL Server TCP settings'}
+    if($port -lt 1 -or $port -gt 65535){throw 'DEV2022 dynamic TCP port not found; inspect SQL Server TCP settings'}
+    return $port
+}
+function Assert-DevLoopbackHttpsOrigin([string]$Url,[string]$Label='DEV') {
+    $uri=$null
+    if([string]::IsNullOrWhiteSpace($Url) -or -not [uri]::TryCreate($Url,[UriKind]::Absolute,[ref]$uri) -or
+       $uri.Scheme -ne 'https' -or $uri.Host -ne '127.0.0.1' -or $uri.UserInfo -or $uri.Query -or $uri.Fragment -or $uri.AbsolutePath -ne '/'){
+        throw "$Label base URL must use HTTPS 127.0.0.1 origin"
+    }
+    return $uri
+}
+function Get-DevSyncConfig([string]$HomePath) {
+    $cfgFile=Join-Path $HomePath 'sync/config.json'
+    if(-not (Test-Path -LiteralPath $cfgFile)){
+        throw 'Chua setup sync: chay .\dev.ps1 setup (tai daotao/) hoac .\dev-sync.ps1 setup -SkipDemoFixture (tai ctsv/) truoc khi dung .\dev.ps1 start -EnableSync'
+    }
+    try{
+        $cfg=Get-Content -LiteralPath $cfgFile -Raw|ConvertFrom-Json
+        $port=[int]$cfg.ProviderPort
+        if($port -lt 1 -or $port -gt 65535){throw 'Invalid provider port'}
+        $serviceKey=Open-DevSecret $cfg.ServiceKey
+        if([string]::IsNullOrWhiteSpace($serviceKey)){throw 'Missing sync service key'}
+        return @{
+            BaseUrl="https://127.0.0.1:$port"
+            ServiceKey=$serviceKey
+        }
+    }catch{
+        throw 'Khong doc duoc cau hinh sync DEV cuc bo cho tai khoan Windows nay. Kiem tra .\dev.ps1 setup (tai daotao/) hoac .\dev-sync.ps1 setup -SkipDemoFixture (tai ctsv/).'
+    }
+}
+function Get-DevSyncCliArgs([hashtable]$SyncConfig,[int]$SqlPort=0) {
+    if($null -eq $SyncConfig -or $SyncConfig.Count -eq 0){return @('--ctsv.sync.enabled=false')}
+    $baseUrl=if($SyncConfig.ContainsKey('BaseUrl')){[string]$SyncConfig['BaseUrl']}else{''}
+    $serviceKey=if($SyncConfig.ContainsKey('ServiceKey')){[string]$SyncConfig['ServiceKey']}else{''}
+    Assert-DevLoopbackHttpsOrigin $baseUrl 'DEV sync'|Out-Null
+    if([string]::IsNullOrWhiteSpace($serviceKey)){throw 'DEV sync service key is required'}
+    $list=@(
+      '--ctsv.sync.enabled=true',
+      '--ctsv.sync.authoritative-source-code=DEV-SIS-SYNC',
+      "--ctsv.sync.base-url=$baseUrl",
+      '--ctsv.sync.expected-database=ctsv_dev',
+      '--ctsv.sync.expected-instance=DEV2022'
+    )
+    if($SqlPort -gt 0){$list+=('--ctsv.sync.jdbc-url='+(Get-DevJdbcUrl $SqlPort))}
+    return $list
+}
+function Set-DevRuntimePaths([string]$HomePath,$Config) {
+    $port=Get-Dev2022Port
     $dll=Join-Path $env:USERPROFILE '.m2/repository/com/microsoft/sqlserver/mssql-jdbc_auth/12.10.2.x64'
     if(-not (Test-Path -LiteralPath $dll)){throw 'Missing previously verified SQL integrated authentication DLL'}
     $env:Path=$dll+';'+$env:Path
@@ -116,6 +163,10 @@ function Set-DevEnvironment([string]$HomePath,$Config,[hashtable]$Cloudinary=@{}
     $env:P04_TLS_KEY=Join-Path $HomePath 'https-key.pem'
     $env:P04_BACKEND_URL="https://127.0.0.1:$($Config.BackendPort)"
     $env:CTSV_DEV_HOME=$HomePath
+    return $port
+}
+function Set-DevEnvironment([string]$HomePath,$Config,[hashtable]$Cloudinary=@{}) {
+    $port=Set-DevRuntimePaths $HomePath $Config
     $props=@(
       'spring.profiles.active=dev',
       'ctsv.mghp.applications.enabled=true',
@@ -131,6 +182,7 @@ function Set-DevEnvironment([string]$HomePath,$Config,[hashtable]$Cloudinary=@{}
       "ctsv.auth.origins[0]=https://127.0.0.1:$($Config.FrontendPort)",
       'ctsv.auth.trusted-sources[0]=SIS_MOCK') + @(Get-DevFileProperties $Cloudinary)
     [IO.File]::WriteAllLines((Join-Path $HomePath 'application-dev.properties'),$props,[Text.UTF8Encoding]::new($false))
+    return $port
 }
 function Get-DevSourceHash([string]$Root) {
     $items=@(Get-ChildItem (Join-Path $Root 'src/main') -Recurse -File)+@(Get-Item (Join-Path $Root 'pom.xml'))

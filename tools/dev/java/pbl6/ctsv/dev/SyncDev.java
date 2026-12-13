@@ -51,7 +51,9 @@ public final class SyncDev {
             var old=property(sis,"sis_dev_epoch");
             if(old==null)setProperty(sis,"sis_dev_epoch",p.getProperty("source.epoch"));
             else require(old.equals(p.getProperty("source.epoch")),"epoch mismatch; do not rebind");
-            stage="synthetic fixtures";fixtures(sis,"setup");
+            require(args.length==1||(args.length==2&&"--skip-demo-fixture".equals(args[1])),"setup arguments");
+            boolean skipDemoFixture=args.length==2;
+            if(!skipDemoFixture){stage="synthetic fixtures";fixtures(sis,"setup");}
             stage="CTSV source registry";source(ctsv,true);
             stage="Java leaf trust";trust();
         }else{
@@ -61,6 +63,7 @@ public final class SyncDev {
             var j=new JdbcTemplate(sis);
             require(j.queryForObject("SELECT COUNT(*) FROM sys.databases WHERE database_id=DB_ID() AND snapshot_isolation_state=1",Integer.class)==1,"SNAPSHOT required");
             require(j.queryForObject("SELECT COUNT(*) FROM sys.change_tracking_databases WHERE database_id=DB_ID() AND is_auto_cleanup_on=1",Integer.class)==1,"CT required");
+            require(j.queryForObject("SELECT COUNT(*) FROM sys.change_tracking_tables",Integer.class)>=24,"all 24 SIS tables must be tracked");
             require(j.queryForObject("SELECT COUNT(*) FROM sys.change_tracking_tables WHERE object_id IN(OBJECT_ID(N'dbo.DonVi'),OBJECT_ID(N'dbo.DanToc'))",Integer.class)==2,"fixture tables must be tracked");
             require(p.getProperty("source.epoch").equals(property(sis,"sis_dev_epoch")),"epoch mismatch");
             if(Set.of("update","insert","delete").contains(args[0])){stage="owned synthetic mutation";fixtures(sis,args[0]);}
@@ -182,7 +185,8 @@ public final class SyncDev {
     static void snapshot(DataSource sis,DataSource ctsv,String mode)throws Exception{
         var out=new LinkedHashMap<String,Object>();var s=new JdbcTemplate(sis);var c=new JdbcTemplate(ctsv);long id=source(ctsv,false);
         out.put("mode",mode);out.put("server","localhost\\DEV2022");out.put("databases",List.of("sis_dev","ctsv_dev"));out.put("sourceSystemId",id);out.put("sourceEpoch",property(sis,"sis_dev_epoch"));
-        out.put("fixture",JSON.readTree(property(sis,"sis_dev_fixture_v1")));
+        String fixtureRaw=property(sis,"sis_dev_fixture_v1");
+        out.put("fixture",fixtureRaw==null?null:JSON.readTree(fixtureRaw));
         out.put("options",s.queryForList("SELECT snapshot_isolation_state_desc snapshot_state,is_read_committed_snapshot_on rcsi FROM sys.databases WHERE database_id=DB_ID()"));
         out.put("tracking",s.queryForList("SELECT retention_period,retention_period_units_desc,is_auto_cleanup_on FROM sys.change_tracking_databases WHERE database_id=DB_ID()"));
         out.put("trackedTables",s.queryForObject("SELECT COUNT(*) FROM sys.change_tracking_tables",Integer.class));
