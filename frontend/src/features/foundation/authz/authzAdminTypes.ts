@@ -121,6 +121,7 @@ export interface PermissionSummaryResponse {
 export interface AuditEntryResponse {
   id: string;
   actorUserId: string | null;
+  actorDisplayName: string | null;
   targetType: AuditTargetType | string;
   targetId: string;
   action: string;

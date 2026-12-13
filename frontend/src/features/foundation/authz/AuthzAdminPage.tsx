@@ -66,6 +66,8 @@ export function AuthzAdminPage({
   const [permsTick, setPermsTick] = useState(0);
 
   // Cross-tab freshness versions: incremented ONLY after mutations so read-only tab switching stays 0-call
+  const [auditTarget, setAuditTarget] = useState({ grantId: '', visit: 0 });
+  const [grantLink, setGrantLink] = useState<{ grantId: string } | null>(null);
   const [auditVersion, setAuditVersion] = useState(0);
   const [templateCatalogVersion, setTemplateCatalogVersion] = useState(0);
   const [grantDetailVersion, setGrantDetailVersion] = useState(0);
@@ -211,6 +213,16 @@ export function AuthzAdminPage({
     [activeTab, onNavigate],
   );
 
+  const showGrantHistory = useCallback((grantId: string) => {
+    setAuditTarget((prev) => ({ grantId, visit: prev.visit + 1 }));
+    selectTab('audit');
+  }, [selectTab]);
+
+  const showCurrentGrant = useCallback((grantId: string) => {
+    setGrantLink({ grantId });
+    selectTab('grants');
+  }, [selectTab]);
+
   const handleConsumeActivateAccountId = useCallback(() => {
     setPendingActivateAccountId('');
     if (parsedQuery.activateAccountId) {
@@ -252,6 +264,8 @@ export function AuthzAdminPage({
             catalog={sharedCatalog}
             isActive={activeTab === 'grants'}
             grantDetailVersion={grantDetailVersion}
+            grantLink={grantLink}
+            onShowHistory={showGrantHistory}
             canManageAuth={canManageAuth}
             initialActivateAccountId={pendingActivateAccountId}
             onConsumeActivateAccountId={handleConsumeActivateAccountId}
@@ -308,6 +322,9 @@ export function AuthzAdminPage({
           className={edStyles.tabPanel}
         >
           <AuditTab
+            key={auditTarget.visit}
+            initialGrantId={auditTarget.grantId}
+            onShowGrant={showCurrentGrant}
             client={client}
             isActive={activeTab === 'audit'}
             auditVersion={auditVersion}

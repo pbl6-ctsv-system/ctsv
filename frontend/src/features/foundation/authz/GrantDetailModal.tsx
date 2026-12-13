@@ -5,7 +5,6 @@ import { Icon } from '../../../shared/ui/Icon';
 import {
   getGrant,
   getRoleTemplate,
-  revokeGrant,
   updateGrant,
   updateGrantDeniedPermissions,
   type EntityWithEtag,
@@ -23,11 +22,14 @@ import {
   formatViDateTime,
   moduleLabel,
   scopeLabel,
+  permissionDisplayLabel,
   toLocalDateTimeInput,
   validateGrantWindow,
 } from './authzAdminModel';
 import type { GrantDetailResponse, RoleTemplateResponse } from './authzAdminTypes';
 import styles from './AuthzAdmin.module.css';
+
+export type GrantAction = 'view' | 'dates' | 'permissions';
 
 interface PendingGrantAction {
   title: string;
@@ -40,11 +42,13 @@ interface PendingGrantAction {
 export function GrantDetailModal({
   client,
   grantId,
+  action,
   onClose,
   onChanged,
 }: {
   client: AuthClient;
   grantId: string;
+  action: GrantAction;
   onClose: () => void;
   onChanged: () => void;
 }) {
@@ -116,7 +120,7 @@ export function GrantDetailModal({
   const detailStatus = detail?.effectiveBreakdown.grantStatus ?? 'ENDED';
 
   useEffect(() => {
-    if (!roleCode || !moduleCode || detailStatus === 'ENDED') {
+    if (action !== 'permissions' || !roleCode || !moduleCode || detailStatus === 'ENDED') {
       return;
     }
     const controller = new AbortController();
@@ -139,7 +143,7 @@ export function GrantDetailModal({
         }
       });
     return () => controller.abort();
-  }, [client, roleCode, moduleCode, detailStatus, templateReloadTick]);
+  }, [action, client, roleCode, moduleCode, detailStatus, templateReloadTick]);
 
   const triggerReloadAll = useCallback(() => {
     setDetailReloadTick((t) => t + 1);
@@ -178,7 +182,7 @@ export function GrantDetailModal({
     const targetName = displayIdentityName(detail.fullName, detail.email, detail.userId);
     setPendingAction({
       title: 'Xác nhận cập nhật thời hạn hiệu lực',
-      description: `Cập nhật thời hạn bản cấp ${detail.roleName} (${moduleLabel(detail.moduleCode)}) của ${targetName}. Các mục bỏ tích (DENY) hiện có được giữ nguyên.`,
+      description: `Cập nhật thời hạn bản cấp ${detail.roleName} (${moduleLabel(detail.moduleCode)}) của ${targetName}. Các ngoại lệ hiện có được giữ nguyên.`,
       confirmLabel: 'Lưu thời hạn',
       variant: 'primary',
       run: async (reasonText) => {
@@ -209,30 +213,12 @@ export function GrantDetailModal({
     const nextDenied = Array.from(deniedSet).sort();
     const targetName = displayIdentityName(detail.fullName, detail.email, detail.userId);
     setPendingAction({
-      title: 'Xác nhận cập nhật mục bỏ tích (DENY)',
-      description: `Áp dụng ${nextDenied.length} mục bỏ tích riêng trên bản cấp ${detail.roleName} (${moduleLabel(detail.moduleCode)}) của ${targetName}. Hiệu lực áp dụng tức thì mà không đăng xuất người dùng.`,
-      confirmLabel: 'Lưu mục bỏ tích',
+      title: 'Xác nhận điều chỉnh quyền',
+      description: `Áp dụng ${nextDenied.length} ngoại lệ cá nhân trên bản cấp ${detail.roleName} (${moduleLabel(detail.moduleCode)}) của ${targetName}. Quyền được áp dụng theo thời hạn và trạng thái của hệ thống.`,
+      confirmLabel: 'Lưu thay đổi',
       variant: 'primary',
       run: (reasonText) =>
         updateGrantDeniedPermissions(client, detail.grantId, etag, nextDenied, reasonText),
-    });
-  }
-
-  function openRevokeConfirm() {
-    if (!detail) {
-      return;
-    }
-    const isScheduled = detail.effectiveBreakdown.grantStatus === 'SCHEDULED';
-    const targetName = displayIdentityName(detail.fullName, detail.email, detail.userId);
-    setNotice(null);
-    setPendingAction({
-      title: isScheduled ? 'Xác nhận hủy lịch cấp quyền' : 'Xác nhận thu hồi bản cấp quyền',
-      description: isScheduled
-        ? `Hủy lịch cấp ${detail.roleName} (${moduleLabel(detail.moduleCode)}) của ${targetName} (đóng khoảng rỗng tại ngày bắt đầu). Lịch sử vẫn được lưu giữ.`
-        : `Thu hồi mềm bản cấp ${detail.roleName} (${moduleLabel(detail.moduleCode)}) của ${targetName}. Quyền bị thu hồi ở request kế tiếp mà không bắt đăng xuất.`,
-      confirmLabel: isScheduled ? 'Hủy lịch cấp' : 'Thu hồi quyền',
-      variant: 'danger',
-      run: (reasonText) => revokeGrant(client, detail.grantId, etag, reasonText),
     });
   }
 
@@ -245,10 +231,14 @@ export function GrantDetailModal({
     [template],
   );
 
+  const editDates = action === 'dates' && !isEnded;
+  const editPermissions = action === 'permissions' && !isEnded;
+  const readOnly = action === 'view' || isEnded;
+
   return (
     <AdminDialog
-      title={detail ? `Chi tiết bản cấp #${detail.grantId}` : 'Chi tiết bản cấp quyền'}
-      size="lg"
+      title={editDates ? 'Điều chỉnh thời hạn' : editPermissions ? 'Điều chỉnh quyền' : `Chi tiết bản cấp #${grantId}`}
+      size={editDates ? 'md' : 'lg'}
       busy={Boolean(pendingAction)}
       onClose={onClose}
       footer={
@@ -256,9 +246,15 @@ export function GrantDetailModal({
           <Button variant="secondary" disabled={loading} onClick={triggerReloadAll}>
             <Icon name="refresh" size={14} /> Tải lại
           </Button>
-          <Button variant="primary" onClick={onClose}>
-            Đóng
-          </Button>
+          <Button variant="secondary" onClick={onClose}>Đóng</Button>
+          {!loading && !loadError && editDates && (
+            <Button variant="primary" onClick={openDateSaveConfirm}>Lưu thời hạn</Button>
+          )}
+          {!loading && !loadError && editPermissions && (
+            <Button variant="primary" disabled={!template || templateLoading || Boolean(templateError)} onClick={openDenySaveConfirm}>
+              Lưu điều chỉnh
+            </Button>
+          )}
         </>
       }
     >
@@ -272,7 +268,7 @@ export function GrantDetailModal({
                 {displayIdentityName(detail.fullName, detail.email, detail.userId)}
               </strong>
               <span className={styles.cellSub}>
-                {detail.email ?? '—'} · {detail.roleName} ({detail.roleCode}) ·{' '}
+                {detail.email ?? '—'} · {detail.roleName} ·{' '}
                 {moduleLabel(detail.moduleCode)}
               </span>
             </div>
@@ -283,245 +279,125 @@ export function GrantDetailModal({
 
           {isEnded && (
             <InlineBanner tone="info" title="Lượt cấp đã kết thúc · Chỉ đọc toàn phần">
-              <span>Lượt cấp đã kết thúc không thể mở lại; hãy tạo lượt cấp mới.</span>
+              <span>Lượt cấp đã kết thúc không thể mở lại. Hãy tạo lượt cấp mới.</span>
             </InlineBanner>
           )}
           {isScheduled && (
             <InlineBanner tone="warning" title="Chưa tới thời gian hiệu lực">
               <span>
-                Tài khoản chưa nhận quyền từ lượt cấp này. Các quyền dự kiến được hiển thị bên dưới
-                để đối chiếu.
+                Tài khoản chưa nhận quyền từ lượt cấp này.
               </span>
             </InlineBanner>
           )}
 
-          <section className={styles.subCard} aria-label="Thời gian hiệu lực bản cấp">
-            <div className={styles.subCardHeader}>
-              <h3>Thời gian hiệu lực</h3>
-              {!isEnded && (
-                <Button
-                  variant="secondary"
-                  className={styles.compactBtn}
-                  onClick={openDateSaveConfirm}
-                >
-                  Lưu thời hạn
-                </Button>
-              )}
-            </div>
-            {isEnded ? (
-              <div className={styles.formGrid}>
-                <div className={styles.cellStack}>
-                  <span className={styles.cellSub}>Bắt đầu hiệu lực</span>
-                  <strong>{formatViDateTime(detail.effectiveFrom)}</strong>
+          {!editPermissions && (
+            <section className={styles.modalSection} aria-label="Thời gian hiệu lực bản cấp">
+              {readOnly ? (
+                <div className={styles.formGrid}>
+                  <div className={styles.cellStack}>
+                    <span className={styles.cellSub}>Bắt đầu hiệu lực</span>
+                    <strong>{formatViDateTime(detail.effectiveFrom)}</strong>
+                  </div>
+                  <div className={styles.cellStack}>
+                    <span className={styles.cellSub}>Kết thúc hiệu lực</span>
+                    <strong>{formatViDateTime(detail.effectiveTo)}</strong>
+                  </div>
                 </div>
-                <div className={styles.cellStack}>
-                  <span className={styles.cellSub}>Kết thúc hiệu lực</span>
-                  <strong>{formatViDateTime(detail.effectiveTo)}</strong>
-                </div>
-              </div>
-            ) : (
-              <div className={styles.formGrid}>
-                <div className={styles.filterField}>
-                  <label htmlFor={fromId}>Bắt đầu hiệu lực</label>
-                  <input
-                    id={fromId}
-                    type="datetime-local"
-                    value={fromLocal}
-                    disabled={!isScheduled}
-                    aria-invalid={Boolean(dateErrors.effectiveFrom)}
-                    aria-describedby={
-                      [
-                        !isScheduled ? fromHintId : '',
-                        dateErrors.effectiveFrom ? fromErrorId : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' ') || undefined
-                    }
-                    onChange={(e) => {
-                      setFromLocal(e.currentTarget.value);
-                      setDateErrors((prev) => ({ ...prev, effectiveFrom: undefined }));
-                    }}
-                  />
-                  {!isScheduled && (
-                    <span id={fromHintId} className={styles.fieldHint}>
-                      Bản cấp đang hiệu lực khóa ô ngày bắt đầu.
-                    </span>
-                  )}
-                  {dateErrors.effectiveFrom && (
-                    <span id={fromErrorId} role="alert" className={styles.fieldError}>
-                      {dateErrors.effectiveFrom}
-                    </span>
-                  )}
-                </div>
-                <div className={styles.filterField}>
-                  <label htmlFor={toId}>Kết thúc hiệu lực</label>
-                  <input
-                    id={toId}
-                    type="datetime-local"
-                    value={toLocal}
-                    disabled={unlimited}
-                    aria-invalid={Boolean(dateErrors.effectiveTo)}
-                    aria-describedby={dateErrors.effectiveTo ? toErrorId : undefined}
-                    onChange={(e) => {
-                      setToLocal(e.currentTarget.value);
-                      setDateErrors((prev) => ({ ...prev, effectiveTo: undefined }));
-                    }}
-                  />
-                  <label className={styles.inlineCheck}>
+              ) : (
+                <div className={styles.formGrid}>
+                  <div className={styles.filterField}>
+                    <label htmlFor={fromId}>Bắt đầu hiệu lực</label>
                     <input
-                      type="checkbox"
-                      checked={unlimited}
+                      id={fromId}
+                      type="datetime-local"
+                      value={fromLocal}
+                      disabled={!isScheduled}
+                      aria-invalid={Boolean(dateErrors.effectiveFrom)}
+                      aria-describedby={
+                        [
+                          !isScheduled ? fromHintId : '',
+                          dateErrors.effectiveFrom ? fromErrorId : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ') || undefined
+                      }
                       onChange={(e) => {
-                        const nextUnlimited = e.currentTarget.checked;
-                        setUnlimited(nextUnlimited);
-                        if (nextUnlimited) {
-                          setToLocal('');
-                          setDateErrors((prev) => ({ ...prev, effectiveTo: undefined }));
-                        }
+                        setFromLocal(e.currentTarget.value);
+                        setDateErrors((prev) => ({ ...prev, effectiveFrom: undefined }));
                       }}
                     />
-                    Không giới hạn thời gian (clearEffectiveTo)
-                  </label>
-                  {dateErrors.effectiveTo && (
-                    <span id={toErrorId} role="alert" className={styles.fieldError}>
-                      {dateErrors.effectiveTo}
-                    </span>
-                  )}
+                    {!isScheduled && (
+                      <span id={fromHintId} className={styles.fieldHint}>
+                        Bản cấp đang hiệu lực khóa ô ngày bắt đầu.
+                      </span>
+                    )}
+                    {dateErrors.effectiveFrom && (
+                      <span id={fromErrorId} role="alert" className={styles.fieldError}>
+                        {dateErrors.effectiveFrom}
+                      </span>
+                    )}
+                  </div>
+                  <div className={styles.filterField}>
+                    <label htmlFor={toId}>Kết thúc hiệu lực</label>
+                    <input
+                      id={toId}
+                      type="datetime-local"
+                      value={toLocal}
+                      disabled={unlimited}
+                      aria-invalid={Boolean(dateErrors.effectiveTo)}
+                      aria-describedby={dateErrors.effectiveTo ? toErrorId : undefined}
+                      onChange={(e) => {
+                        setToLocal(e.currentTarget.value);
+                        setDateErrors((prev) => ({ ...prev, effectiveTo: undefined }));
+                      }}
+                    />
+                    <label className={styles.inlineCheck}>
+                      <input
+                        type="checkbox"
+                        checked={unlimited}
+                        onChange={(e) => {
+                          const nextUnlimited = e.currentTarget.checked;
+                          setUnlimited(nextUnlimited);
+                          if (nextUnlimited) {
+                            setToLocal('');
+                            setDateErrors((prev) => ({ ...prev, effectiveTo: undefined }));
+                          }
+                        }}
+                      />
+                      Không giới hạn thời gian
+                    </label>
+                    {dateErrors.effectiveTo && (
+                      <span id={toErrorId} role="alert" className={styles.fieldError}>
+                        {dateErrors.effectiveTo}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
-          </section>
+              )}
+            </section>
+          )}
 
-          <section className={styles.formStack} aria-label="Phân rã hiệu lực quyền">
-            <h3>Phân rã hiệu lực quyền</h3>
-            <div className={styles.breakdownGrid}>
-              <div className={styles.subCard}>
-                <div className={styles.subCardHeader}>
-                  <h4>{isScheduled ? 'Quyền dự kiến (projected)' : 'Quyền đang hiệu lực'}</h4>
-                  <span
-                    className={`${styles.badgeInline} ${isScheduled ? styles.badgeScheduled : styles.badgeActive}`}
-                  >
-                    {(isScheduled ? breakdown.projectedPermissions : breakdown.effectivePermissions)
-                      .length}
-                  </span>
+          {readOnly && (
+            <section className={styles.formStack} aria-label="Phân rã hiệu lực quyền">
+              {[
+                { label: isScheduled ? 'Quyền dự kiến' : 'Quyền đang hiệu lực', codes: isScheduled ? breakdown.projectedPermissions : breakdown.effectivePermissions },
+                { label: 'Chặn riêng', codes: breakdown.deniedPermissions },
+                { label: 'Tắt toàn hệ thống', codes: breakdown.killSwitchedPermissions },
+                { label: 'Chặn ngoài mẫu hiện tại', codes: breakdown.inactiveDeniedPermissions },
+                { label: 'Mẫu quyền hiện hành', codes: breakdown.templatePermissions },
+              ].map(({ label, codes }) => (
+                <div key={label} className={styles.modalSection}>
+                  <h3 className={styles.modalSectionTitle}>{label} ({codes.length})</h3>
+                  <span className={styles.cellSub}>{codes.map(permissionDisplayLabel).join(' · ') || 'Không có'}</span>
                 </div>
-                {isScheduled && (
-                  <span className={styles.fieldHint}>
-                    Quyền đang hiệu lực hiện tại: 0 (chưa tới thời gian hiệu lực).
-                  </span>
-                )}
-                {(isScheduled ? breakdown.projectedPermissions : breakdown.effectivePermissions)
-                  .length === 0 ? (
-                  <span className={styles.fieldHint}>Không có quyền nào.</span>
-                ) : (
-                  <ul className={styles.codeList}>
-                    {(isScheduled
-                      ? breakdown.projectedPermissions
-                      : breakdown.effectivePermissions
-                    ).map((code) => (
-                      <li key={code} className={styles.mono}>
-                        {code}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div className={styles.subCard}>
-                <div className={styles.subCardHeader}>
-                  <h4>Đang bỏ tích riêng (DENY)</h4>
-                  <span className={`${styles.badgeInline} ${styles.badgeScheduled}`}>
-                    {breakdown.deniedPermissions.length}
-                  </span>
-                </div>
-                {breakdown.deniedPermissions.length === 0 ? (
-                  <span className={styles.fieldHint}>Không có quyền bị bỏ tích.</span>
-                ) : (
-                  <ul className={styles.codeList}>
-                    {breakdown.deniedPermissions.map((code) => (
-                      <li key={code} className={styles.mono}>
-                        {code}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div className={styles.subCard}>
-                <div className={styles.subCardHeader}>
-                  <h4>Đang tắt khẩn cấp toàn hệ thống</h4>
-                  <span className={`${styles.badgeInline} ${styles.badgeDanger}`}>
-                    {breakdown.killSwitchedPermissions.length}
-                  </span>
-                </div>
-                {breakdown.killSwitchedPermissions.length === 0 ? (
-                  <span className={styles.fieldHint}>Không có quyền bị tắt khẩn cấp.</span>
-                ) : (
-                  <ul className={styles.codeList}>
-                    {breakdown.killSwitchedPermissions.map((code) => (
-                      <li key={code} className={styles.mono}>
-                        {code}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div className={styles.subCard}>
-                <div className={styles.subCardHeader}>
-                  <h4>Dấu bỏ tích ngoài template hiện tại</h4>
-                  <span className={`${styles.badgeInline} ${styles.badgeEnded}`}>
-                    {breakdown.inactiveDeniedPermissions.length}
-                  </span>
-                </div>
-                <span className={styles.fieldHint}>
-                  Bảo vệ fail-closed: giữ lại dấu bỏ tích để quyền không tự mở lại nếu mẫu vai trò
-                  được bật lại sau này.
-                </span>
-                {breakdown.inactiveDeniedPermissions.length === 0 ? (
-                  <span className={styles.fieldHint}>Không có dấu bỏ tích ngoài template.</span>
-                ) : (
-                  <ul className={styles.codeList}>
-                    {breakdown.inactiveDeniedPermissions.map((code) => (
-                      <li key={code} className={styles.mono}>
-                        {code}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </section>
-
-          <details>
-            <summary className={styles.fieldHint}>
-              Danh sách quyền mẫu hiện hành ({breakdown.templatePermissions.length} quyền)
-            </summary>
-            <ul className={styles.codeList}>
-              {breakdown.templatePermissions.map((code) => (
-                <li key={code} className={styles.mono}>
-                  {code}
-                </li>
               ))}
-            </ul>
-          </details>
+            </section>
+          )}
 
-          {!isEnded && (
-            <section className={styles.subCard} aria-label="Điều chỉnh mục bỏ tích DENY">
-              <div className={styles.subCardHeader}>
-                <h3>Điều chỉnh mục bỏ tích cá nhân (DENY)</h3>
-                <Button
-                  variant="secondary"
-                  className={styles.compactBtn}
-                  disabled={!template || templateLoading || Boolean(templateError)}
-                  onClick={openDenySaveConfirm}
-                >
-                  Lưu bỏ tích
-                </Button>
-              </div>
+          {editPermissions && (
+            <section className={styles.modalSection} aria-label="Ngoại lệ cá nhân">
               <span className={styles.fieldHint}>
-                Bỏ tích một quyền trong mẫu hiện hành để ghi ngoại lệ chặn (DENY); tích lại để xóa
-                ngoại lệ chặn đó.
+                Bỏ chọn để chặn riêng. Chọn lại để áp dụng theo mẫu. Quyền đang tắt toàn hệ thống vẫn bị chặn.
               </span>
               {templateLoading || templateError ? (
                 <StatePanel
@@ -558,11 +434,11 @@ export function GrantDetailModal({
                               }}
                             />
                             <span className={styles.cellStack}>
-                              <span className={`${styles.cellPrimary} ${styles.mono}`}>
-                                {perm.permissionCode}
+                              <span className={styles.cellPrimary}>
+                                {permissionDisplayLabel(perm.permissionCode)}
                               </span>
                               <span className={styles.cellSub}>
-                                Phạm vi: {scopeLabel(perm.requiredScope)}
+                                <span translate="no">{perm.permissionCode}</span> · {scopeLabel(perm.requiredScope)}
                               </span>
                             </span>
                           </label>
@@ -572,7 +448,7 @@ export function GrantDetailModal({
                                 <Icon name="lock" size={12} /> Bảo vệ
                               </span>
                             )}
-                            {!perm.permissionActive && (
+                            {(!perm.permissionActive || breakdown.killSwitchedPermissions.includes(perm.permissionCode)) && (
                               <span className={`${styles.badgeInline} ${styles.badgeDanger}`}>
                                 Tắt khẩn cấp
                               </span>
@@ -584,11 +460,10 @@ export function GrantDetailModal({
                   </div>
 
                   {breakdown.inactiveDeniedPermissions.length > 0 && (
-                    <div className={styles.subCard}>
-                      <h4>Dấu bỏ tích ngoài template hiện tại (giữ chặn fail-closed)</h4>
+                    <div className={styles.modalSection}>
+                      <h4 className={styles.modalSectionTitle}>Quyền bị chặn ngoài mẫu</h4>
                       <span className={styles.fieldHint}>
-                        Các quyền dưới đây không còn trong mẫu hiện hành; giữ nguyên tích để bảo lưu
-                        ngoại lệ chặn fail-closed.
+                        Giữ dấu chọn để tiếp tục chặn nếu quyền được thêm lại vào mẫu.
                       </span>
                       <div className={styles.permList}>
                         {breakdown.inactiveDeniedPermissions.map((code) => (
@@ -615,12 +490,12 @@ export function GrantDetailModal({
                                   {code}
                                 </span>
                                 <span className={styles.cellSub}>
-                                  Giữ dấu bỏ tích ngoài template
+                                  Giữ chặn riêng
                                 </span>
                               </span>
                             </label>
                             <span className={`${styles.badgeInline} ${styles.badgeEnded}`}>
-                              Ngoài template
+                              Ngoài mẫu
                             </span>
                           </div>
                         ))}
@@ -632,21 +507,6 @@ export function GrantDetailModal({
             </section>
           )}
 
-          {!isEnded && (
-            <div className={styles.dangerZone}>
-              <div>
-                <strong>{isScheduled ? 'Hủy lịch cấp quyền' : 'Thu hồi bản cấp quyền'}</strong>
-                <p>
-                  {isScheduled
-                    ? 'Đóng khoảng hiệu lực ngay tại mốc bắt đầu; tài khoản sẽ không nhận vai trò này.'
-                    : 'Kết thúc hiệu lực bản cấp ngay lập tức mà không xóa lịch sử và không đăng xuất người dùng.'}
-                </p>
-              </div>
-              <Button variant="danger" onClick={openRevokeConfirm}>
-                {isScheduled ? 'Hủy lịch cấp' : 'Thu hồi quyền'}
-              </Button>
-            </div>
-          )}
         </div>
       )}
 

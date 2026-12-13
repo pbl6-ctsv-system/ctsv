@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
@@ -21,7 +21,9 @@ import {
   AUDIT_TARGET_LABELS,
   auditActionLabel,
   auditActionTone,
-  auditTargetLabel,
+  auditSubject,
+  auditChanges,
+  auditActorLabel,
   formatViDateTime,
   parseAuditSnapshot,
   toLocalDateTimeInput,
@@ -44,12 +46,16 @@ export function AuditTab({
   client,
   isActive = true,
   auditVersion = 0,
+  initialGrantId = '',
+  onShowGrant,
   onHeaderActionsChange,
   onInspectorChange,
 }: {
   client: AuthClient;
   isActive?: boolean;
   auditVersion?: number;
+  initialGrantId?: string;
+  onShowGrant: (grantId: string) => void;
   onHeaderActionsChange?: (node: ReactNode) => void;
   onInspectorChange?: (node: ReactNode) => void;
 }) {
@@ -61,11 +67,11 @@ export function AuditTab({
 
   const [actorUser, setActorUser] = useState<IdentitySummaryResponse | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [targetType, setTargetType] = useState('');
-  const [targetId, setTargetId] = useState('');
+  const [targetType, setTargetType] = useState(initialGrantId ? 'GRANT' : '');
+  const [targetId, setTargetId] = useState(initialGrantId);
   const debouncedTargetId = useDebouncedValue(targetId, 250);
-  const [fromLocal, setFromLocal] = useState('');
-  const [toLocal, setToLocal] = useState('');
+  const [manualFrom, setFromLocal] = useState('');
+  const [manualTo, setToLocal] = useState('');
   const [activePresetDays, setActivePresetDays] = useState<number | null>(null);
   const [size, setSize] = useState(20);
   const [pageNum, setPageNum] = useState(0);
@@ -85,6 +91,17 @@ export function AuditTab({
   // On-Demand Right Inspector (default CLOSED; click any audit row to open JSON diff)
   const [selectedEntry, setSelectedEntry] = useState<AuditEntryResponse | null>(null);
 
+  // Keep one exact interval while paging. Only an explicit refresh moves the preset window.
+  const preset = useMemo(() => {
+    if (!activePresetDays) return null;
+    const now = Date.now();
+    return {
+      from: new Date(now - activePresetDays * 86_400_000).toISOString(),
+      to: new Date(now).toISOString(),
+    };
+  }, [activePresetDays, reloadTick]);
+  const fromLocal = preset ? toLocalDateTimeInput(preset.from) : manualFrom;
+  const toLocal = preset ? toLocalDateTimeInput(preset.to) : manualTo;
   const validationErrors = validateAuditWindow({ fromLocal, toLocal, size });
   const hasValidationError = Boolean(validationErrors.range || validationErrors.size);
   const hasActiveFilters = Boolean(actorUser || targetType || targetId.trim() || fromLocal || toLocal);
@@ -99,6 +116,7 @@ export function AuditTab({
   }, [isActive, auditVersion]);
 
   useEffect(() => {
+    setSelectedEntry(null);
     if (hasValidationError) {
       setLoading(false);
       return;
@@ -112,8 +130,8 @@ export function AuditTab({
         actorUserId: actorUser?.userId,
         targetType: targetType || undefined,
         targetId: debouncedTargetId.trim() || undefined,
-        from: fromLocal ? toUtcIso(fromLocal) : undefined,
-        to: toLocal ? toUtcIso(toLocal) : undefined,
+        from: preset?.from ?? (fromLocal ? toUtcIso(fromLocal) : undefined),
+        to: preset?.to ?? (toLocal ? toUtcIso(toLocal) : undefined),
         page: pageNum,
         size,
       },
@@ -145,6 +163,7 @@ export function AuditTab({
     actorUser,
     targetType,
     debouncedTargetId,
+    preset,
     fromLocal,
     toLocal,
     size,
@@ -162,10 +181,7 @@ export function AuditTab({
         setPageNum(0);
         return;
       }
-      const now = Date.now();
       setActivePresetDays(days);
-      setFromLocal(toLocalDateTimeInput(new Date(now - days * 24 * 60 * 60 * 1000).toISOString()));
-      setToLocal(toLocalDateTimeInput(new Date(now).toISOString()));
       setPageNum(0);
     },
     [activePresetDays],
@@ -176,6 +192,7 @@ export function AuditTab({
   }, []);
 
   function handleSelectRow(entry: AuditEntryResponse) {
+    if (loading) return;
     setSelectedEntry((prev) => (prev?.id === entry.id ? null : entry));
   }
 
@@ -218,30 +235,25 @@ export function AuditTab({
       onInspectorChange?.(null);
       return;
     }
+    const changes = auditChanges(selectedEntry.beforeSnapshot, selectedEntry.afterSnapshot);
     const beforeSnap = parseAuditSnapshot(selectedEntry.beforeSnapshot);
     const afterSnap = parseAuditSnapshot(selectedEntry.afterSnapshot);
     onInspectorChange?.(
       <SideInspector
         ariaLabel={`Chi tiết nhật ký phân quyền #${selectedEntry.id}`}
         focusKey={selectedEntry.id}
-        title={`Nhật ký #${selectedEntry.id}`}
-        subtitle={selectedEntry.correlationId || selectedEntry.action}
-        statusBadge={
-          <StatusTag
-            tone={mapAuditStatusTone(selectedEntry.action, selectedEntry.afterSnapshot)}
-            label={auditActionLabel(selectedEntry.action)}
-          />
-        }
+        title={auditActionLabel(selectedEntry.action)}
+        subtitle={auditSubject(selectedEntry)}
         onClose={closeInspector}
-        footer={
+        footer={selectedEntry.targetType === 'GRANT' && (
           <button
             type="button"
             className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnFull}`}
-            onClick={closeInspector}
+            onClick={() => onShowGrant(selectedEntry.targetId)}
           >
-            Đóng đối chiếu
+            Xem lượt cấp hiện tại
           </button>
-        }
+        )}
       >
         <dl className={kitStyles.inspectorDl}>
           <div className={kitStyles.inspectorDlRow}>
@@ -250,26 +262,28 @@ export function AuditTab({
           </div>
           <div className={kitStyles.inspectorDlRow}>
             <dt>Người thực hiện</dt>
-            <dd className={kitStyles.mono} translate="no">
-              {selectedEntry.actorUserId ? `User #${selectedEntry.actorUserId}` : 'Hệ thống'}
-            </dd>
-          </div>
-          <div className={kitStyles.inspectorDlRow}>
-            <dt>Đối tượng</dt>
-            <dd>
-              {auditTargetLabel(selectedEntry.targetType)} ·{' '}
-              <span className={kitStyles.mono} translate="no">
-                {selectedEntry.targetId}
-              </span>
-            </dd>
-          </div>
-          <div className={kitStyles.inspectorDlRow}>
-            <dt>Mã hành động</dt>
-            <dd className={kitStyles.mono} translate="no">
-              {selectedEntry.action}
-            </dd>
+            <dd>{auditActorLabel(selectedEntry)}</dd>
           </div>
         </dl>
+
+        <section className={kitStyles.inspectorSection} aria-label="Trước và sau">
+          <div className={kitStyles.inspectorSectionHead}>Nội dung thay đổi</div>
+          {changes.length === 0 && (
+            <p className={edStyles.inspectorMuted}>
+              {selectedEntry.targetType === 'IDENTITY' ? 'Thông tin cá nhân được ẩn.' : 'Xem dữ liệu trong thông tin kỹ thuật.'}
+            </p>
+          )}
+          {changes.map((change, index) => (
+            <div key={index} className={edStyles.changeRow}>
+              <strong>{change.label}</strong>
+              <div className={edStyles.changeValues}>
+                <span><span className={kitStyles.srOnly}>Trước </span>{change.before}</span>
+                <span aria-hidden="true">→</span>
+                <strong><span className={kitStyles.srOnly}>Sau </span>{change.after}</strong>
+              </div>
+            </div>
+          ))}
+        </section>
 
         <div className={kitStyles.inspectorSection}>
           <div className={kitStyles.inspectorSectionHead}>
@@ -278,35 +292,20 @@ export function AuditTab({
           <p className={edStyles.inspectorNote}>{selectedEntry.reason || '—'}</p>
         </div>
 
-        <div className={kitStyles.inspectorSection}>
-          <div className={kitStyles.inspectorSectionHead}>
-            <span>Trạng thái trước</span>
-          </div>
-          {beforeSnap.kind !== 'empty' ? (
-            <pre className={edStyles.codeBlock} translate="no">
-              {beforeSnap.text}
-            </pre>
-          ) : (
-            <p className={edStyles.inspectorMuted}>Không có dữ liệu ảnh chụp trước.</p>
-          )}
-        </div>
-
-        <div className={kitStyles.inspectorSection}>
-          <div className={kitStyles.inspectorSectionHead}>
-            <span>Trạng thái sau</span>
-          </div>
-          {afterSnap.kind !== 'empty' ? (
-            <pre className={edStyles.codeBlock} translate="no">
-              {afterSnap.text}
-            </pre>
-          ) : (
-            <p className={edStyles.inspectorMuted}>Không có dữ liệu ảnh chụp sau.</p>
-          )}
-        </div>
+        <details key={selectedEntry.id} className={edStyles.technical}>
+          <summary tabIndex={0}>Thông tin kỹ thuật</summary>
+          <p translate="no">#{selectedEntry.id} · {selectedEntry.action} · {selectedEntry.targetId}</p>
+          <p>Người thực hiện #{selectedEntry.actorUserId ?? '—'}</p>
+          <p>Mã tra cứu <span translate="no">{selectedEntry.correlationId || '—'}</span></p>
+          <strong>Trạng thái trước</strong>
+          <pre className={edStyles.codeBlock} translate="no">{beforeSnap.text || 'Chưa có'}</pre>
+          <strong>Trạng thái sau</strong>
+          <pre className={edStyles.codeBlock} translate="no">{afterSnap.text || 'Chưa có'}</pre>
+        </details>
       </SideInspector>,
     );
     return () => onInspectorChange?.(null);
-  }, [isActive, onInspectorChange, selectedEntry, closeInspector]);
+  }, [isActive, onInspectorChange, selectedEntry, closeInspector, onShowGrant]);
 
   return (
     <>
@@ -331,7 +330,7 @@ export function AuditTab({
           value={targetId}
           spellCheck={false}
           autoComplete="off"
-          placeholder="Mã đối tượng (VD: 42, cv_ctsv:DRL)…"
+          placeholder="Mã đối tượng…"
           className={edStyles.searchBoxAudit}
           onChange={(nextValue) => {
             setTargetId(nextValue);
@@ -388,6 +387,13 @@ export function AuditTab({
         )}
       </FilterBar>
 
+      <div className={edStyles.rangeNote}>
+        {fromLocal || toLocal
+          ? `${fromLocal ? formatViDateTime(toUtcIso(fromLocal)) : '90 ngày trước mốc cuối'} – ${toLocal ? formatViDateTime(toUtcIso(toLocal)) : 'Hiện tại'}`
+          : '90 ngày gần nhất'}
+        {actorUser && ` · Người thực hiện: ${actorUser.fullName || actorUser.email || actorUser.userId}`}
+      </div>
+
       {showAdvanced && (
         <div className={edStyles.advancedDrawer}>
           <UserPicker
@@ -412,6 +418,7 @@ export function AuditTab({
                 aria-describedby={validationErrors.range ? rangeErrorId : undefined}
                 onChange={(e) => {
                   setFromLocal(e.currentTarget.value);
+                  setToLocal(toLocal);
                   setActivePresetDays(null);
                   setPageNum(0);
                 }}
@@ -429,6 +436,7 @@ export function AuditTab({
                 aria-describedby={validationErrors.range ? rangeErrorId : undefined}
                 onChange={(e) => {
                   setToLocal(e.currentTarget.value);
+                  setFromLocal(fromLocal);
                   setActivePresetDays(null);
                   setPageNum(0);
                 }}
@@ -478,9 +486,10 @@ export function AuditTab({
             <thead>
               <tr>
                 <th scope="col">Thời điểm</th>
-                <th scope="col">Hành động</th>
-                <th scope="col">Đối tượng &amp; Lý do</th>
                 <th scope="col">Người thực hiện</th>
+                <th scope="col">Hành động</th>
+                <th scope="col">Đối tượng</th>
+                <th scope="col">Lý do</th>
               </tr>
             </thead>
             <tbody>
@@ -497,45 +506,29 @@ export function AuditTab({
                     <td data-label="Thời điểm" className={edStyles.periodCell}>
                       {formatViDateTime(entry.createdAt)}
                     </td>
+                    <td data-label="Người thực hiện">{auditActorLabel(entry)}</td>
                     <td data-label="Hành động">
-                      <div className={edStyles.cellStack}>
-                        <div>
-                          <StatusTag
-                            tone={mapAuditStatusTone(entry.action, entry.afterSnapshot)}
-                            label={auditActionLabel(entry.action)}
-                          />
-                        </div>
-                        <span className={edStyles.cellSubMono} translate="no">
-                          {entry.action}
-                        </span>
-                      </div>
+                      <StatusTag
+                        tone={mapAuditStatusTone(entry.action, entry.afterSnapshot)}
+                        label={auditActionLabel(entry.action)}
+                      />
                     </td>
-                    <td data-label="Đối tượng & Lý do">
-                      <div className={edStyles.cellStack}>
-                        <button
-                          type="button"
-                          className={kitStyles.rowTriggerBtn}
-                          aria-expanded={isSelected}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleSelectRow(entry);
-                          }}
-                        >
-                          {auditTargetLabel(entry.targetType)} ·{' '}
-                          <span className={kitStyles.mono} translate="no">
-                            {entry.targetId}
-                          </span>
-                        </button>
-                        <span className={edStyles.reasonPreview}>{entry.reason || '—'}</span>
-                        {entry.correlationId && (
-                          <span className={edStyles.cellSubMono} translate="no">
-                            {entry.correlationId}
-                          </span>
-                        )}
-                      </div>
+                    <td data-label="Đối tượng">
+                      <button
+                        type="button"
+                        className={kitStyles.rowTriggerBtn}
+                        disabled={loading}
+                        aria-expanded={isSelected}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSelectRow(entry);
+                        }}
+                      >
+                        {auditSubject(entry)}
+                      </button>
                     </td>
-                    <td data-label="Người thực hiện" className={edStyles.cellSubMono} translate="no">
-                      {entry.actorUserId ? `User #${entry.actorUserId}` : 'Hệ thống'}
+                    <td data-label="Lý do">
+                      <span className={edStyles.reasonPreview}>{entry.reason || '—'}</span>
                     </td>
                   </tr>
                 );

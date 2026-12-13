@@ -59,7 +59,7 @@ export function useTemplateMatrix(
   const [search, setSearch] = useState('');
 
   const [editingRoles, setEditingRoles] = useState<Record<string, boolean>>({});
-  const [drafts, setDrafts] = useState<Record<string, string[]>>({});
+  const [drafts, setDrafts] = useState<Record<string, { baseline: MatrixPairSnapshot; codes: string[] }>>({});
   const [bumpedRoleCodes, setBumpedRoleCodes] = useState<string[]>([]);
 
   const moduleControllersRef = useRef<Map<string, AbortController>>(new Map());
@@ -224,7 +224,7 @@ export function useTemplateMatrix(
     for (const [key, snap] of Object.entries(pairs)) {
       map[key] =
         key in drafts
-          ? new Set(drafts[key])
+          ? new Set(drafts[key].codes)
           : new Set(
               snap.permissions
                 .filter((p) => p.granted || p.locked)
@@ -235,7 +235,14 @@ export function useTemplateMatrix(
   }, [pairs, drafts]);
 
   const dirtySummary = useMemo(() => {
-    const dirtyPairs = computeMatrixDirtyPairs(roles, pairs, drafts, allModules);
+    // Reloaded pairs drive live status badges. Only the save diff and If-Match use the original baseline.
+    const baselines: Record<string, MatrixPairSnapshot> = {};
+    const codes: Record<string, string[]> = {};
+    for (const [key, draft] of Object.entries(drafts)) {
+      baselines[key] = draft.baseline;
+      codes[key] = draft.codes;
+    }
+    const dirtyPairs = computeMatrixDirtyPairs(roles, baselines, codes, allModules);
     let totalChanges = 0;
     const dirtyByModule: Record<string, number> = {};
     const dirtyByRole: Record<string, { added: number; removed: number }> = {};
@@ -252,7 +259,7 @@ export function useTemplateMatrix(
       dirtyPairMap.set(item.key, item);
     }
     return { dirtyPairs, totalChanges, dirtyByModule, dirtyByRole, dirtyPairMap };
-  }, [roles, pairs, drafts, allModules]);
+  }, [roles, drafts, allModules]);
 
   const { dirtyPairs, totalChanges, dirtyByModule, dirtyByRole, dirtyPairMap } = dirtySummary;
 
@@ -377,11 +384,10 @@ export function useTemplateMatrix(
   const updateDraft = useCallback(
     (roleCode: string, moduleCode: string, nextCodes: string[]) => {
       const key = matrixPairKey(roleCode, moduleCode);
-      const base =
-        pairs[key]?.permissions
-          .filter((p) => p.granted || p.locked)
-          .map((p) => p.permissionCode) ?? [];
       setDrafts((prev) => {
+        const baseline = prev[key]?.baseline ?? pairs[key];
+        if (!baseline) return prev;
+        const base = baseline.permissions.filter((p) => p.granted || p.locked).map((p) => p.permissionCode);
         if (sameCodeSet(base, nextCodes)) {
           if (!(key in prev)) {
             return prev;
@@ -390,7 +396,7 @@ export function useTemplateMatrix(
           delete clone[key];
           return clone;
         }
-        return { ...prev, [key]: nextCodes };
+        return { ...prev, [key]: { baseline, codes: nextCodes } };
       });
     },
     [pairs],

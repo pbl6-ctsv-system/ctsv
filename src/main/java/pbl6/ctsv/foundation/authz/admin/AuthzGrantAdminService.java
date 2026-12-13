@@ -38,6 +38,8 @@ public final class AuthzGrantAdminService {
     private record LockedGrantContext(
             GrantRow row,
             List<String> denied,
+            PermissionCatalog catalog,
+            Instant now,
             boolean adminGrant,
             PreMutationSnapshot beforeAdminSnapshot) {}
 
@@ -95,7 +97,8 @@ public final class AuthzGrantAdminService {
         String keywordPattern = http.escapeLikePrefix(keyword);
         Instant now = support.dbUtcNow().toInstant();
         return readModel.queryGrantsPage(
-                userId, roleCode, parsedModule, parsedStatus, keywordPattern, pageNum, pageSize, now);
+                userId, roleCode, parsedModule, parsedStatus, keywordPattern, pageNum, pageSize,
+                now, catalogCache.currentSnapshot());
     }
 
     public AdminResult<GrantDetailResponse> getGrant(ActorSession actor, long grantId) {
@@ -257,7 +260,7 @@ public final class AuthzGrantAdminService {
             var row = locked.row();
             var denied = locked.denied();
 
-            Instant now = support.dbUtcNow().toInstant();
+            Instant now = locked.now();
             String currentStatus = AuthzGrantAdminReadModel.computeGrantStatus(row.effectiveFrom(), row.effectiveTo(), now);
             if ("ENDED".equals(currentStatus)) {
                 throw AuthzException.conflict(
@@ -304,8 +307,7 @@ public final class AuthzGrantAdminService {
                     AuthzAdminSupport.toUtcOffset(newTo),
                     grantId);
 
-            // Read RAM catalog BEFORE any UPDATE acquires X locks on phan_quyen_nguoi_dung/nguoi_dung (avoids AB-BA under RCSI OFF)
-            var catalog = catalogCache.currentSnapshot();
+            var catalog = locked.catalog();
 
             int updated = jdbc.update(
                     """
@@ -352,7 +354,7 @@ public final class AuthzGrantAdminService {
             var row = locked.row();
             var denied = locked.denied();
 
-            Instant now = support.dbUtcNow().toInstant();
+            Instant now = locked.now();
             String currentStatus = AuthzGrantAdminReadModel.computeGrantStatus(row.effectiveFrom(), row.effectiveTo(), now);
             if ("ENDED".equals(currentStatus)) {
                 throw AuthzException.conflict(
@@ -361,8 +363,10 @@ public final class AuthzGrantAdminService {
                         "Bản cấp quyền này đã kết thúc hoặc đã được thu hồi trước đó.");
             }
 
-            // Read RAM catalog BEFORE any UPDATE acquires X locks on phan_quyen_nguoi_dung/nguoi_dung (avoids AB-BA under RCSI OFF)
-            var catalog = catalogCache.currentSnapshot();
+            if (locked.adminGrant() && row.userId() == actor.userId()) {
+                throw AuthzException.selfLockout();
+            }
+            var catalog = locked.catalog();
 
             // ACTIVE -> soft revoke at @now; SCHEDULED -> empty interval [hieu_luc_tu, hieu_luc_tu)
             Instant newEffectiveTo = "SCHEDULED".equals(currentStatus) ? row.effectiveFrom() : now;
@@ -411,7 +415,7 @@ public final class AuthzGrantAdminService {
             var row = locked.row();
             var existingDenied = locked.denied();
 
-            Instant now = support.dbUtcNow().toInstant();
+            Instant now = locked.now();
             if ("ENDED".equals(AuthzGrantAdminReadModel.computeGrantStatus(row.effectiveFrom(), row.effectiveTo(), now))) {
                 throw AuthzException.conflict(
                         "GRANT_ALREADY_ENDED",
@@ -419,7 +423,7 @@ public final class AuthzGrantAdminService {
                         "Không thể chỉnh ngoại lệ chặn trên bản cấp quyền đã kết thúc.");
             }
 
-            var catalog = catalogCache.currentSnapshot();
+            var catalog = locked.catalog();
             validateDeniedAgainstCeiling(catalog, row.roleCode(), row.moduleCode(), desiredDenied);
 
             // Bump parent grant rowversion via CAS so concurrent DENY edits conflict cleanly with 412
@@ -531,8 +535,11 @@ public final class AuthzGrantAdminService {
         var row = readModel.findGrantRow(grantId)
                 .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy bản cấp quyền."));
         var denied = readModel.readDeniedPermissionCodes(grantId);
-        http.verifyIfMatch(ifMatch, readModel.computeGrantEtag(row, denied));
-        return new LockedGrantContext(row, denied, isAdminGrant, beforeAdminSnapshot);
+        // Use the same representation as GET and one DB time for both validation and mutation.
+        var catalog = catalogCache.currentSnapshot();
+        Instant now = support.dbUtcNow().toInstant();
+        http.verifyIfMatch(ifMatch, readModel.toDetail(catalog, row, denied, now, null).etag());
+        return new LockedGrantContext(row, denied, catalog, now, isAdminGrant, beforeAdminSnapshot);
     }
 
     private PermissionResolver.RoleMeta validateDirectRoleModulePair(
@@ -578,13 +585,18 @@ public final class AuthzGrantAdminService {
 
     private long insertCanonicalGrantRow(
             long userId, long roleId, GrantModuleCode moduleCode, Instant from, Instant to, long actorUserId) {
+        // Check the live template in the INSERT. Replays and exact reuse never reach this point.
         Long id = jdbc.queryForObject(
                 """
                 SET NOCOUNT ON;
                 INSERT dbo.phan_quyen_nguoi_dung(
                     nguoi_dung_id, vai_tro_id, ma_phan_he, don_vi_id, bao_gom_don_vi_con,
                     hieu_luc_tu, hieu_luc_den, nguoi_cap_quyen_id, thoi_diem_tao, la_grant_chuan)
-                VALUES (?, ?, ?, NULL, 0, ?, ?, ?, TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00'), 1);
+                SELECT ?, ?, ?, NULL, 0, ?, ?, ?, TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00'), 1
+                WHERE EXISTS (
+                    SELECT 1 FROM dbo.vai_tro_quyen
+                    WHERE vai_tro_id = ? AND ma_phan_he_ap_dung = ?
+                );
                 SELECT CAST(SCOPE_IDENTITY() AS bigint);
                 """,
                 Long.class,
@@ -593,9 +605,14 @@ public final class AuthzGrantAdminService {
                 moduleCode.name(),
                 AuthzAdminSupport.toUtcOffset(from),
                 AuthzAdminSupport.toUtcOffset(to),
-                actorUserId);
+                actorUserId,
+                roleId,
+                moduleCode.name());
         if (id == null) {
-            throw AuthzException.unavailable();
+            throw AuthzException.conflict(
+                    "BUSINESS_STATE_CONFLICT",
+                    "Chưa có mẫu quyền áp dụng",
+                    "Vai trò chưa có quyền nào trong mẫu của phân hệ này. Vui lòng kiểm tra ma trận quyền.");
         }
         return id;
     }

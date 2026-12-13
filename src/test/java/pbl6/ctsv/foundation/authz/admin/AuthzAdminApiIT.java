@@ -26,6 +26,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -61,6 +62,77 @@ class AuthzAdminApiIT {
         source = AuthzTestDatabase.migrateFresh();
         var jdbc = new JdbcTemplate(source);
         ctsvUserRoleId = jdbc.queryForObject("SELECT ID FROM dbo.VaiTro WHERE MaVaiTro = N'CTSV_USER'", Long.class);
+    }
+
+    @Test
+    void group3aRequiresTemplateForNewGrantInSelectedModule() throws Exception {
+        withSavepointRollback(source, mapper, ctx -> {
+            var jdbc = ctx.jdbc();
+            String suffix = UUID.randomUUID().toString().substring(0, 8);
+            var admin = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "modadm-" + suffix, true, false, true);
+            var staff = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "modstaff-" + suffix, true, true, true);
+            insertCanonicalGrant(jdbc, admin.userId(), "admin_ctsv", "CTSV");
+            ctx.setActor(admin);
+
+            // Synthetic second module. The fixture and both grants are rolled back with the test.
+            long roleId = jdbc.queryForObject("SELECT id FROM dbo.vai_tro WHERE ma = 'cv_ctsv'", Long.class);
+            String code = "shcn.test." + suffix;
+            jdbc.update("INSERT dbo.quyen(ma, ma_phan_he, chi_doc) VALUES (?, 'SHCN', 0)", code);
+            long permId = jdbc.queryForObject("SELECT id FROM dbo.quyen WHERE ma = ?", Long.class, code);
+            jdbc.update("""
+                    INSERT dbo.vai_tro_tran_quyen(vai_tro_id, quyen_id, ma_phan_he_ap_dung, pham_vi_yeu_cau)
+                    VALUES (?, ?, 'SHCN', 'TOAN_TRUONG')
+                    """, roleId, permId);
+            jdbc.update("""
+                    INSERT dbo.vai_tro_quyen(vai_tro_id, quyen_id, ma_phan_he_ap_dung, pham_vi_yeu_cau)
+                    VALUES (?, ?, 'SHCN', 'TOAN_TRUONG')
+                    """, roleId, permId);
+            Instant from = dbUtcNow(jdbc).minusSeconds(30).truncatedTo(ChronoUnit.SECONDS);
+            String body = """
+                    {"userId":"%d","roleCode":"cv_ctsv","moduleCode":"%s","effectiveFrom":"%s",
+                     "effectiveTo":"%s","reason":"Cấp theo phân hệ đã chọn"}
+                    """;
+            Instant until = from.plusSeconds(3600);
+            String shcn = body.formatted(staff.userId(), "SHCN", from, until);
+            String key = UUID.randomUUID().toString();
+            for (String module : List.of("DRL", "SHCN")) {
+                ctx.mvc().perform(post(BASE + "/cap-quyen")
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                                .header("Idempotency-Key", module.equals("SHCN") ? key : UUID.randomUUID().toString())
+                                .contentType(MediaType.APPLICATION_JSON).content(body.formatted(staff.userId(), module, from, until)))
+                        .andExpect(status().isCreated())
+                        .andExpect(jsonPath("$.moduleCode").value(module))
+                        .andExpect(jsonPath("$.effectiveBreakdown.effectivePermissions",
+                                hasItem(module.equals("SHCN") ? code : "drl.round.manage")));
+            }
+
+            // Simulate removal of this module's last template entry after the form was loaded.
+            jdbc.update("DELETE FROM dbo.vai_tro_quyen WHERE vai_tro_id = ? AND quyen_id = ?", roleId, permId);
+            ctx.mvc().perform(post(BASE + "/cap-quyen")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header("Idempotency-Key", key)
+                            .contentType(MediaType.APPLICATION_JSON).content(shcn))
+                    .andExpect(status().isCreated())
+                    .andExpect(header().string("Idempotency-Replayed", "true"));
+            ctx.mvc().perform(post(BASE + "/cap-quyen")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header("Idempotency-Key", UUID.randomUUID().toString())
+                            .contentType(MediaType.APPLICATION_JSON).content(shcn))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.reused").value(true));
+            String next = body.formatted(staff.userId(), "SHCN", until, until.plusSeconds(3600));
+            ctx.mvc().perform(post(BASE + "/cap-quyen")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header("Idempotency-Key", UUID.randomUUID().toString())
+                            .contentType(MediaType.APPLICATION_JSON).content(next))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.errorCode").value("BUSINESS_STATE_CONFLICT"));
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.phan_quyen_nguoi_dung WHERE nguoi_dung_id = ?",
+                    Integer.class, staff.userId())).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nhat_ky_phan_quyen WHERE actor_user_id = ?",
+                    Integer.class, admin.userId())).isEqualTo(2);
+        });
+        assertCleanBaseline(new JdbcTemplate(source), null);
     }
 
     @Test
@@ -533,8 +605,31 @@ class AuthzAdminApiIT {
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.errorCode").value("SELF_LOCKOUT_FORBIDDEN"));
 
-            // Finite admin attempting PATCH time-bomb on the sole indefinite admin -> 409 LAST_ADMIN_PROTECTED (rolled back)
+            // A future grant is also protected even though cancelling it leaves the active admin set unchanged.
+            var scheduled = ctx.mvc().perform(post(BASE + "/cap-quyen")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header("Idempotency-Key", UUID.randomUUID().toString())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"userId":"%d","roleCode":"admin_ctsv","moduleCode":"CTSV",
+                                     "effectiveFrom":"%s","reason":"Hen quyen quan tri ky tiep theo"}
+                                    """.formatted(finiteAdmin.userId(), now.plus(4, ChronoUnit.DAYS))))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.effectiveBreakdown.grantStatus").value("SCHEDULED"))
+                    .andReturn().getResponse();
             ctx.setActor(finiteAdmin);
+            ctx.mvc().perform(post(scheduled.getHeader(HttpHeaders.LOCATION) + "/thu-hoi")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header(HttpHeaders.IF_MATCH, scheduled.getHeader(HttpHeaders.ETAG))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"reason\":\"Thu tu huy lich quan tri\"}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.errorCode").value("SELF_LOCKOUT_FORBIDDEN"));
+            ctx.grantService().revokeGrant(admin.session(1L),
+                    mapper.readTree(scheduled.getContentAsString()).get("grantId").asLong(),
+                    scheduled.getHeader(HttpHeaders.ETAG), "Quan tri vien khac huy lich");
+
+            // Finite admin attempting PATCH time-bomb on the sole indefinite admin -> 409 LAST_ADMIN_PROTECTED (rolled back)
             ctx.mvc().perform(patch(BASE + "/cap-quyen/" + adminGrantId)
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
                             .header(HttpHeaders.IF_MATCH, adminGrantEtag)
@@ -702,6 +797,9 @@ class AuthzAdminApiIT {
                     .andExpect(jsonPath("$.errorCode").value("ETAG_MISMATCH"));
 
             // 3. PUT /vai-tro/cv_ctsv/phan-he/DRL/quyen: triggers REAL TransactionSynchronization.afterCommit() reload!
+            String grantPath = BASE + "/cap-quyen/" + cvGrantId;
+            String originalTag = ctx.mvc().perform(get(grantPath).header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getHeader(HttpHeaders.ETAG);
             MvcResult tplUpdatedRes = ctx.mvc().perform(put(BASE + "/vai-tro/cv_ctsv/phan-he/DRL/quyen")
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
                             .header(HttpHeaders.IF_MATCH, tplEtag)
@@ -718,12 +816,26 @@ class AuthzAdminApiIT {
             String tplEtagAfterPut = tplUpdatedRes.getResponse().getHeader(HttpHeaders.ETAG);
             assertThat(ctx.catalogCache().currentSnapshot().catalogVersion()).isEqualTo(catalogVersionBefore + 1);
 
-            // Verify existing per-grant DENY moved to inactiveDeniedPermissions (fail-closed!)
-            ctx.mvc().perform(get(BASE + "/cap-quyen/" + cvGrantId)
+            // A template change invalidates the grant validator without modifying the grant row.
+            ctx.mvc().perform(patch(grantPath)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header(HttpHeaders.IF_MATCH, originalTag)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"effectiveTo\":\"" + dbUtcNow(jdbc).plus(1, ChronoUnit.DAYS)
+                                    + "\",\"reason\":\"Gia han sau thay doi mau\"}"))
+                    .andExpect(status().isPreconditionFailed())
+                    .andExpect(jsonPath("$.errorCode").value("ETAG_MISMATCH"));
+            var grantAfterTemplateChange = ctx.mvc().perform(get(grantPath)
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
                     .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.ETAG, not(originalTag)))
                     .andExpect(jsonPath("$.effectiveBreakdown.inactiveDeniedPermissions", contains("drl.config.manage")))
-                    .andExpect(jsonPath("$.effectiveBreakdown.templatePermissions", contains("drl.record.review", "drl.round.read")));
+                    .andExpect(jsonPath("$.effectiveBreakdown.templatePermissions", contains("drl.record.review", "drl.round.read")))
+                    .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+            ctx.mvc().perform(get(BASE + "/cap-quyen?userId=" + staffTarget.userId())
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].etag").value(grantAfterTemplateChange));
 
             // Mandatory permission ctsv.roles.manage locked -> 409
             MvcResult adminTplRes = ctx.mvc().perform(get(BASE + "/vai-tro/admin_ctsv/phan-he/CTSV/quyen")
@@ -805,6 +917,10 @@ class AuthzAdminApiIT {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"active\":false,\"reason\":\"Tam khoa quyen drl.round.read\"}"))
                     .andExpect(status().isOk());
+            ctx.mvc().perform(get(grantPath).header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.ETAG, not(grantAfterTemplateChange)))
+                    .andExpect(jsonPath("$.effectiveBreakdown.killSwitchedPermissions", hasItem("drl.round.read")));
 
             ctx.mvc().perform(put(BASE + "/vai-tro/cv_ctsv/phan-he/DRL/quyen")
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
@@ -848,6 +964,8 @@ class AuthzAdminApiIT {
             ctx.mvc().perform(get(BASE + "/nhat-ky?actorUserId=" + admin.userId() + "&size=20")
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
                     .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].actorDisplayName").value("Nguoi dung admin3bc-" + suffix))
+                    .andExpect(jsonPath("$.items[0].actorUserId").value(Long.toString(admin.userId())))
                     .andExpect(jsonPath("$.page.totalElements").value(4))
                     .andExpect(jsonPath("$.items[*].action",
                             containsInAnyOrder(

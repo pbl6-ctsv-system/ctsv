@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
+import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { AuthClient } from '../../../shared/types/api';
 import { StatusTag, kitStyles } from '../../../shared/ui/kit';
 import { createGrant, getRoleTemplate, listGrants } from './authzAdminApi';
@@ -13,10 +14,12 @@ import {
 import {
   buildCreateGrantDeniedCodes,
   createIdempotencyKey,
+  extractActiveCatalogModules,
   extractConflictDetail,
   extractFieldErrorMap,
   filterRoleModuleOptions,
   moduleLabel,
+  formatViDateTime,
   permissionDisplayLabel,
   scopeLabel,
   toLocalDateTimeInput,
@@ -29,24 +32,22 @@ import type {
   GrantDetailResponse,
   GrantSummaryResponse,
   IdentitySummaryResponse,
-  RoleSummaryResponse,
   RoleTemplateResponse,
+  SharedAuthzCatalog,
 } from './authzAdminTypes';
 import styles from './AuthzAdmin.module.css';
 
 export function CreateGrantModal({
   client,
-  roles,
-  activeCatalogModules,
+  catalog,
   initialUser = null,
   onOpenIdentityDirectory,
   onClose,
   onSaved,
 }: {
   client: AuthClient;
-  roles: RoleSummaryResponse[];
-  activeCatalogModules?: readonly string[];
-  initialUser?: IdentitySummaryResponse | null;
+  catalog: SharedAuthzCatalog;
+  initialUser?: Omit<IdentitySummaryResponse, 'accountIds' | 'etag'> | null;
   onOpenIdentityDirectory: () => void;
   onClose: () => void;
   onSaved: (detail: GrantDetailResponse) => void;
@@ -62,71 +63,79 @@ export function CreateGrantModal({
   const toId = useId();
   const toErrorId = useId();
 
+  const { roles, rolesLoading, rolesError, refreshRoles, permissions, permsLoading, permsError, refreshPermissions } = catalog;
   const directRoles = useMemo(
-    () => roles.filter((r) => r.assignmentType === 'GAN_TRUC_TIEP'),
-    [roles],
+    () => rolesLoading || rolesError ? [] : roles.filter((r) => r.assignmentType === 'GAN_TRUC_TIEP'),
+    [roles, rolesLoading, rolesError],
   );
 
-  const [selectedUser, setSelectedUser] = useState<IdentitySummaryResponse | null>(() =>
+  const [selectedUser, setSelectedUser] = useState<Omit<IdentitySummaryResponse, 'accountIds' | 'etag'> | null>(() =>
     initialUser?.active ? initialUser : null,
   );
-  const [roleCode, setRoleCode] = useState<string>(
-    () =>
-      directRoles.find((r) => r.roleCode !== 'admin_ctsv')?.roleCode ??
-      directRoles[0]?.roleCode ??
-      '',
-  );
+  const [roleCode, setRoleCode] = useState('');
   const selectedRole = useMemo(
-    () => directRoles.find((r) => r.roleCode === roleCode) ?? directRoles[0] ?? null,
+    () => directRoles.find((r) => r.roleCode === roleCode) ?? null,
     [directRoles, roleCode],
   );
   const selectedRoleCode = selectedRole?.roleCode ?? '';
+  const isAdminRole = selectedRoleCode === 'admin_ctsv';
   const roleModuleOptions = useMemo(
-    () => filterRoleModuleOptions(selectedRole?.supportedModuleCodes ?? [], activeCatalogModules),
-    [selectedRole, activeCatalogModules],
+    () => permsLoading || permsError
+      ? []
+      : filterRoleModuleOptions(selectedRole?.supportedModuleCodes ?? [], extractActiveCatalogModules(permissions)),
+    [selectedRole, permissions, permsLoading, permsError],
   );
-  const [moduleCode, setModuleCode] = useState<string>(() => roleModuleOptions[0] ?? '');
+  const [chosenModule, setChosenModule] = useState('');
+  const moduleCode = isAdminRole ? 'CTSV' : roleModuleOptions.includes(chosenModule) ? chosenModule : '';
+  const isModuleSupported = roleModuleOptions.includes(moduleCode);
+  let modulePlaceholder = 'Chọn phân hệ';
+  if (!selectedRole) modulePlaceholder = 'Chọn vai trò trước';
+  else if (permsLoading) modulePlaceholder = 'Đang tải phân hệ…';
+  else if (permsError) modulePlaceholder = 'Chưa tải được phân hệ';
+  else if (!roleModuleOptions.length) modulePlaceholder = 'Chưa có phân hệ phù hợp';
+  const [immediate, setImmediate] = useState(true);
   const [effectiveFromLocal, setEffectiveFromLocal] = useState<string>(() =>
-    toLocalDateTimeInput(new Date(Date.now() - 60_000).toISOString()),
+    toLocalDateTimeInput(new Date().toISOString()),
   );
   const [effectiveToLocal, setEffectiveToLocal] = useState<string>('');
   const [unlimited, setUnlimited] = useState<boolean>(true);
   const [reason, setReason] = useState<string>('');
   const [uncheckedCodes, setUncheckedCodes] = useState<Set<string>>(() => new Set());
 
-  const [template, setTemplate] = useState<RoleTemplateResponse | null>(null);
-  const [templateLoading, setTemplateLoading] = useState<boolean>(false);
+  const [loadedTemplate, setTemplate] = useState<RoleTemplateResponse | null>(null);
+  const template = isModuleSupported && loadedTemplate?.roleCode === selectedRoleCode &&
+    loadedTemplate.moduleCode === moduleCode ? loadedTemplate : null;
   const [templateError, setTemplateError] = useState<unknown>(null);
   const [templateReloadTick, setTemplateReloadTick] = useState<number>(0);
 
   const [existingGrants, setExistingGrants] = useState<GrantSummaryResponse[]>([]);
+  const [moreGrants, setMoreGrants] = useState(false);
   const [existingGrantsError, setExistingGrantsError] = useState<unknown>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<unknown>(null);
   const [busy, setBusy] = useState<boolean>(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (submitError) formRef.current?.scrollIntoView({ block: 'start' });
+  }, [submitError]);
+
   const inFlightRef = useRef(false);
-  const intentRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const intentRef = useRef<{ fingerprint: string; key: string; from: string } | null>(null);
 
   useEffect(() => {
-    if (!selectedRole) {
-      return;
-    }
-    if (!roleModuleOptions.includes(moduleCode)) {
-      setModuleCode(roleModuleOptions[0] ?? '');
-    }
-  }, [selectedRole, roleModuleOptions, moduleCode]);
-
-  useEffect(() => {
+    setMoreGrants(false);
     if (!selectedUser) {
       setExistingGrants([]);
       setExistingGrantsError(null);
       return;
     }
     const controller = new AbortController();
+    setExistingGrants([]);
     setExistingGrantsError(null);
     listGrants(client, { userId: selectedUser.userId, page: 0, size: 50 }, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
+          setMoreGrants(res.page.totalPages > 1);
           setExistingGrants(res.items.filter((g) => g.grantStatus !== 'ENDED'));
         }
       })
@@ -139,37 +148,29 @@ export function CreateGrantModal({
     return () => controller.abort();
   }, [client, selectedUser]);
 
-  const isModuleSupported = Boolean(
-    selectedRole && moduleCode && selectedRole.supportedModuleCodes.includes(moduleCode),
-  );
+  useEffect(() => {
+    setUncheckedCodes(new Set());
+  }, [selectedRoleCode, moduleCode]);
 
   useEffect(() => {
+    setTemplate(null);
+    setTemplateError(null);
     if (!selectedRoleCode || !moduleCode || !isModuleSupported) {
-      setTemplate(null);
-      setTemplateError(null);
-      setTemplateLoading(false);
-      setUncheckedCodes(new Set());
       return;
     }
     const controller = new AbortController();
-    setTemplateLoading(true);
-    setTemplateError(null);
-    setTemplate(null);
-    setUncheckedCodes(new Set());
     getRoleTemplate(client, selectedRoleCode, moduleCode, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
+          if (res.data.roleCode !== selectedRoleCode || res.data.moduleCode !== moduleCode) {
+            throw new Error('Mẫu quyền không khớp với vai trò và phân hệ đã chọn.');
+          }
           setTemplate(res.data);
         }
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
           setTemplateError(err);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setTemplateLoading(false);
         }
       });
     return () => controller.abort();
@@ -198,7 +199,7 @@ export function CreateGrantModal({
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (inFlightRef.current) {
+    if (inFlightRef.current || missingStaffWarning || !templateReady) {
       return;
     }
     const nextErrors: Record<string, string> = {};
@@ -213,7 +214,10 @@ export function CreateGrantModal({
     }
     Object.assign(
       nextErrors,
-      validateGrantWindow({ effectiveFromLocal, effectiveToLocal, unlimited }),
+      validateGrantWindow({
+        effectiveFromLocal: immediate ? toLocalDateTimeInput(new Date().toISOString()) : effectiveFromLocal,
+        effectiveToLocal, unlimited,
+      }),
     );
     const reasonErr = validateReason(reason);
     if (reasonErr) {
@@ -233,14 +237,16 @@ export function CreateGrantModal({
       userId: selectedUser.userId,
       roleCode: selectedRole.roleCode,
       moduleCode,
-      effectiveFrom: toUtcIso(effectiveFromLocal),
+      effectiveFrom: immediate ? new Date().toISOString() : toUtcIso(effectiveFromLocal),
       ...(unlimited ? {} : { effectiveTo: toUtcIso(effectiveToLocal) }),
       deniedPermissionCodes,
       reason: reason.trim(),
     };
-    const fingerprint = JSON.stringify(payload);
+    const fingerprint = JSON.stringify({ ...payload, effectiveFrom: immediate ? 'now' : payload.effectiveFrom });
     if (intentRef.current?.fingerprint !== fingerprint) {
-      intentRef.current = { fingerprint, key: createIdempotencyKey() };
+      intentRef.current = { fingerprint, key: createIdempotencyKey(), from: payload.effectiveFrom };
+    } else {
+      payload.effectiveFrom = intentRef.current.from;
     }
 
     inFlightRef.current = true;
@@ -251,6 +257,16 @@ export function CreateGrantModal({
       onSaved(res.data);
     } catch (err) {
       setSubmitError(err);
+      if (err instanceof ApiError && err.status === 409) {
+        // A rejected grant can start at the next confirmation. Preserve the intent on uncertain outcomes.
+        if (immediate && ['GRANT_TIME_OVERLAP', 'BUSINESS_STATE_CONFLICT', 'TARGET_ACCOUNT_DISABLED'].includes(err.code)) {
+          intentRef.current = null;
+        }
+        if (err.code === 'BUSINESS_STATE_CONFLICT') {
+          setTemplate(null);
+          setTemplateReloadTick((t) => t + 1);
+        }
+      }
       const serverFields = extractFieldErrorMap(err);
       if (Object.keys(serverFields).length > 0) {
         setFieldErrors((prev) => ({ ...prev, ...serverFields }));
@@ -261,9 +277,19 @@ export function CreateGrantModal({
     }
   }
 
-  const requiresStaff = selectedRole ? selectedRole.roleCode !== 'admin_ctsv' : false;
+  const requiresStaff = selectedRole && !isAdminRole;
   const missingStaffWarning = Boolean(selectedUser && requiresStaff && !selectedUser.staffId);
-  const deniedCount = uncheckedCodes.size;
+  const deniedCount = activeTemplatePerms.filter((p) => !p.locked && uncheckedCodes.has(p.permissionCode)).length;
+  const templateReady = activeTemplatePerms.length > 0;
+  const disabledCount = activeTemplatePerms.filter((p) =>
+    !uncheckedCodes.has(p.permissionCode) && (!p.permissionActive || !selectedRole?.active)).length;
+  const start = immediate ? Date.now() : Date.parse(effectiveFromLocal);
+  const end = unlimited ? Infinity : Date.parse(effectiveToLocal);
+  const overlap = existingGrants.find((grant) =>
+    grant.roleCode === selectedRoleCode && grant.moduleCode === moduleCode &&
+    start < (grant.effectiveTo ? Date.parse(grant.effectiveTo) : Infinity) && end > Date.parse(grant.effectiveFrom));
+  const exact = overlap && Date.parse(overlap.effectiveFrom) === start &&
+    (overlap.effectiveTo ? Date.parse(overlap.effectiveTo) : Infinity) === end;
 
   return (
     <AdminDialog
@@ -285,31 +311,34 @@ export function CreateGrantModal({
             type="submit"
             form={formId}
             className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
-            disabled={busy || templateLoading || !template}
+            disabled={busy || !templateReady || missingStaffWarning}
           >
             {busy ? 'Đang cấp quyền…' : 'Xác nhận cấp quyền'}
           </button>
         </>
       }
     >
-      <form id={formId} className={styles.modalStack} noValidate onSubmit={handleSubmit}>
+      <form ref={formRef} id={formId} className={styles.modalStack} noValidate onSubmit={handleSubmit}>
         {submitError != null && (
           <InlineBanner tone="danger" title="Không thể tạo bản cấp quyền">
             <span>{extractConflictDetail(submitError) || errorMessage(submitError)}</span>
           </InlineBanner>
         )}
 
-        <section className={styles.modalSectionFirst} aria-label="Cán bộ được cấp quyền">
+        <section className={styles.modalSectionFirst} aria-label="Người nhận quyền">
           <UserPicker
             client={client}
-            label="Cán bộ được cấp quyền"
+            label="Người nhận quyền"
             activeOnly
             selected={selectedUser}
             disabled={busy}
             error={fieldErrors.userId}
             onSelect={(u) => {
               setSelectedUser(u);
-              setFieldErrors((prev) => ({ ...prev, userId: '' }));
+              setRoleCode('');
+              setChosenModule('');
+              setSubmitError(null);
+              setFieldErrors((prev) => ({ ...prev, userId: '', roleCode: '', moduleCode: '' }));
             }}
             onOpenIdentityDirectory={() => {
               onClose();
@@ -320,8 +349,7 @@ export function CreateGrantModal({
           {missingStaffWarning && (
             <InlineBanner tone="warning" title="Tài khoản chưa gắn hồ sơ cán bộ">
               <span>
-                Vai trò nghiệp vụ toàn trường yêu cầu tài khoản có hồ sơ cán bộ. Mở Danh bạ &amp;
-                Kích hoạt để gắn hồ sơ cán bộ trước khi cấp.
+                Vai trò nghiệp vụ toàn trường yêu cầu tài khoản có hồ sơ cán bộ. Gắn hồ sơ cán bộ trong danh bạ trước khi cấp.
               </span>
             </InlineBanner>
           )}
@@ -332,45 +360,58 @@ export function CreateGrantModal({
               title="Chưa tải được danh sách bản cấp hiện có để tham khảo"
             >
               <span>
-                {errorMessage(existingGrantsError)} Bạn vẫn có thể tiếp tục cấp quyền; máy chủ sẽ tự
+                {errorMessage(existingGrantsError)} Bạn vẫn có thể tiếp tục cấp quyền. Máy chủ sẽ tự
                 kiểm tra trùng khoảng thời gian.
               </span>
             </InlineBanner>
           )}
 
+          {moreGrants && (
+            <span className={styles.fieldHint}>
+              Chỉ đối chiếu 50 lượt cấp gần nhất. Máy chủ kiểm tra toàn bộ khi xác nhận.
+            </span>
+          )}
           {existingGrants.length > 0 && (
-            <InlineBanner
-              tone="info"
-              title={`Hiện có ${existingGrants.length} bản cấp đang hiệu lực / hẹn giờ`}
-            >
-              <span>
-                Có thể kiêm nhiều vai trò khác nhau cùng lúc. Nếu trùng cả vai trò, phân hệ và 2 mốc
-                thời gian, hệ thống giữ nguyên bản cấp cũ cùng các mục đã bỏ chọn trước đó.
-              </span>
+            <details className={styles.fieldHint} open={Boolean(overlap)}>
+              <summary>{existingGrants.length} lượt đang hiệu lực hoặc hẹn giờ</summary>
               <ul className={styles.codeList}>
                 {existingGrants.map((g) => (
                   <li key={g.grantId}>
-                    {g.roleName} · {moduleLabel(g.moduleCode)} (
-                    {g.grantStatus === 'SCHEDULED' ? 'Hẹn giờ' : 'Đang hiệu lực'})
+                    {g.roleName} · {moduleLabel(g.moduleCode)} · {formatViDateTime(g.effectiveFrom)} – {formatViDateTime(g.effectiveTo)}
                   </li>
                 ))}
               </ul>
-            </InlineBanner>
+            </details>
           )}
         </section>
 
-        <section className={styles.modalSection} aria-label="Vai trò và thời hạn">
+        <section className={styles.modalSection} aria-label="Vai trò và phạm vi">
+          {!rolesLoading && !directRoles.length && (
+            <InlineBanner
+              tone={rolesError ? 'danger' : 'warning'}
+              title={rolesError ? 'Chưa tải được danh mục vai trò' : 'Chưa có vai trò để cấp trực tiếp.'}
+              action={<button type="button" className={kitStyles.btn} onClick={refreshRoles}>Tải lại vai trò</button>}
+            />
+          )}
           <div className={styles.formGrid}>
             <div className={styles.filterField}>
               <label htmlFor={roleSelectId}>Vai trò</label>
               <select
                 id={roleSelectId}
                 value={selectedRoleCode}
-                disabled={busy}
+                disabled={busy || !selectedUser || !directRoles.length}
                 aria-invalid={Boolean(fieldErrors.roleCode)}
                 aria-describedby={fieldErrors.roleCode ? roleErrorId : undefined}
-                onChange={(e) => setRoleCode(e.currentTarget.value)}
+                onChange={(e) => {
+                  setRoleCode(e.currentTarget.value);
+                  setChosenModule('');
+                  setFieldErrors((prev) => ({ ...prev, roleCode: '', moduleCode: '' }));
+                  setSubmitError(null);
+                }}
               >
+                <option value="" disabled>
+                  {rolesLoading ? 'Đang tải vai trò…' : selectedUser ? 'Chọn vai trò' : 'Chọn người nhận trước'}
+                </option>
                 {directRoles.map((r) => (
                   <option key={r.roleCode} value={r.roleCode}>
                     {r.name}
@@ -389,23 +430,29 @@ export function CreateGrantModal({
               <select
                 id={moduleSelectId}
                 value={moduleCode}
-                disabled={busy || roleModuleOptions.length <= 1}
+                disabled={busy || isAdminRole || !roleModuleOptions.length}
                 aria-invalid={Boolean(fieldErrors.moduleCode)}
                 aria-describedby={
                   fieldErrors.moduleCode ? `${moduleHintId} ${moduleErrorId}` : moduleHintId
                 }
-                onChange={(e) => setModuleCode(e.currentTarget.value)}
+                onChange={(e) => {
+                  setChosenModule(e.currentTarget.value);
+                  setFieldErrors((prev) => ({ ...prev, moduleCode: '' }));
+                  setSubmitError(null);
+                }}
               >
-                {roleModuleOptions.map((code) => (
+                {!isAdminRole && <option value="">{modulePlaceholder}</option>}
+                {(isAdminRole ? ['CTSV'] : roleModuleOptions).map((code) => (
                   <option key={code} value={code}>
                     {moduleLabel(code)}
                   </option>
                 ))}
               </select>
-              <span id={moduleHintId} className={styles.fieldHint}>
-                {selectedRoleCode === 'admin_ctsv'
+              <span id={moduleHintId} className={styles.fieldHint} aria-live="polite">
+                {isAdminRole
                   ? 'Quản trị CTSV áp dụng cố định trên nền tảng CTSV.'
-                  : 'Phạm vi áp dụng toàn trường trên phân hệ đã chọn.'}
+                  : isModuleSupported ? 'Áp dụng toàn trường trong phân hệ này.'
+                  : 'Mỗi lượt cấp áp dụng cho một phân hệ.'}
               </span>
               {fieldErrors.moduleCode && (
                 <span id={moduleErrorId} role="alert" className={styles.fieldError}>
@@ -415,14 +462,111 @@ export function CreateGrantModal({
             </div>
           </div>
 
+        </section>
+
+        {selectedRole && !permsLoading && (permsError != null || !roleModuleOptions.length) && (
+          <InlineBanner
+            tone={permsError ? 'danger' : 'warning'}
+            title={permsError ? 'Chưa tải được danh mục phân hệ' : 'Vai trò này chưa có phân hệ được cấu hình.'}
+            action={<button type="button" className={kitStyles.btn} onClick={refreshPermissions}>Tải lại phân hệ</button>}
+          />
+        )}
+
+        {selectedRole && isModuleSupported && (
+          <section className={styles.modalSection} aria-label="Quyền áp dụng">
+            <div className={styles.modalSectionHead}>
+              <h3 className={styles.modalSectionTitle}>Quyền áp dụng</h3>
+              {templateReady && <span className={styles.modalSectionMeta} aria-live="polite">
+                Đã chọn {activeTemplatePerms.length - deniedCount}/{activeTemplatePerms.length}
+                {disabledCount > 0 && ` · ${disabledCount} đang tắt toàn hệ thống`}
+                {deniedCount > 0 ? ` · ${deniedCount} bỏ chọn riêng` : ''}
+              </span>}
+            </div>
+            {!template ? (
+              <StatePanel
+                loading={!templateError}
+                error={templateError}
+                onRetry={() => setTemplateReloadTick((t) => t + 1)}
+              />
+            ) : !templateReady ? (
+              <InlineBanner tone="warning" title="Chưa có quyền áp dụng">
+                {template.permissions.length
+                  ? 'Mẫu chưa bật quyền nào. Kiểm tra ma trận quyền của vai trò này trước khi cấp.'
+                  : 'Vai trò này chưa có mẫu trong phân hệ đã chọn. Hãy chọn vai trò hoặc phân hệ khác.'}
+              </InlineBanner>
+            ) : (
+              <div className={styles.flatPermList}>
+                {activeTemplatePerms.map((perm) => {
+                  const isChecked = perm.locked || !uncheckedCodes.has(perm.permissionCode);
+                  const permLabel = permissionDisplayLabel(perm.permissionCode);
+                  return (
+                    <div
+                      key={perm.permissionCode}
+                      className={`${styles.flatPermRow}${
+                        perm.locked ? ` ${styles.flatPermRowLocked}` : ''
+                      }`}
+                    >
+                      <label className={styles.flatPermCheck}>
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          disabled={busy || perm.locked}
+                          onChange={(e) =>
+                            togglePermission(perm.permissionCode, e.currentTarget.checked)
+                          }
+                        />
+                        <span className={styles.cellStack}>
+                          <span className={styles.cellPrimary}>{permLabel}</span>
+                          <span className={styles.cellSub}>
+                            <span className={styles.mono} translate="no">
+                              {perm.permissionCode}
+                            </span>{' '}
+                            · {scopeLabel(perm.requiredScope)} ·{' '}
+                            {perm.readOnly ? 'Chỉ đọc' : 'Có thao tác ghi'}
+                          </span>
+                        </span>
+                      </label>
+                      <span className={styles.pillRow}>
+                        {perm.locked && <StatusTag tone="prot" label="Bảo vệ" />}
+                        {(!perm.permissionActive || !selectedRole.active) && <StatusTag tone="err" label="Đang tắt khẩn cấp" />}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {nonTemplateCeilingPerms.length > 0 && (
+              <details>
+                <summary className={styles.detailsLink}>
+                  {nonTemplateCeilingPerms.length} quyền chưa bật trong mẫu hiện hành (không tạo ngoại
+                  lệ chặn)
+                </summary>
+                <ul className={styles.codeList}>
+                  {nonTemplateCeilingPerms.map((p) => (
+                    <li key={p.permissionCode}>
+                      {permissionDisplayLabel(p.permissionCode)} (
+                      <span className={styles.mono} translate="no">
+                        {p.permissionCode}
+                      </span>
+                      )
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
+        )}
+
+        <section className={styles.modalSection} aria-label="Thời hạn và lý do">
           <div className={styles.formGrid}>
             <div className={styles.filterField}>
               <label htmlFor={fromId}>Bắt đầu hiệu lực</label>
               <input
                 id={fromId}
-                type="datetime-local"
-                value={effectiveFromLocal}
-                disabled={busy}
+                type={immediate ? 'text' : 'datetime-local'}
+                placeholder={immediate ? 'Tính từ lúc xác nhận' : undefined}
+                value={immediate ? '' : effectiveFromLocal}
+                disabled={busy || immediate}
                 aria-invalid={Boolean(fieldErrors.effectiveFrom)}
                 aria-describedby={fieldErrors.effectiveFrom ? fromErrorId : undefined}
                 onChange={(e) => {
@@ -430,6 +574,14 @@ export function CreateGrantModal({
                   setFieldErrors((prev) => ({ ...prev, effectiveFrom: '' }));
                 }}
               />
+              <label className={styles.inlineCheck}>
+                <input type="checkbox" checked={immediate} disabled={busy}
+                  onChange={(e) => {
+                    setImmediate(e.currentTarget.checked);
+                    setFieldErrors((prev) => ({ ...prev, effectiveFrom: '' }));
+                  }} />
+                Có hiệu lực ngay
+              </label>
               {fieldErrors.effectiveFrom && (
                 <span id={fromErrorId} role="alert" className={styles.fieldError}>
                   {fieldErrors.effectiveFrom}
@@ -474,89 +626,12 @@ export function CreateGrantModal({
               )}
             </div>
           </div>
-        </section>
-
-        <section className={styles.modalSection} aria-label="Quyền áp dụng">
-          <div className={styles.modalSectionHead}>
-            <h3 className={styles.modalSectionTitle}>Quyền áp dụng</h3>
-            <span className={styles.modalSectionMeta}>
-              {activeTemplatePerms.length - deniedCount}/{activeTemplatePerms.length} quyền
-              {deniedCount > 0 ? ` · ${deniedCount} bỏ chọn riêng` : ''}
-            </span>
-          </div>
-          {templateLoading || templateError ? (
-            <StatePanel
-              loading={templateLoading}
-              error={templateError}
-              onRetry={() => setTemplateReloadTick((t) => t + 1)}
-            />
-          ) : activeTemplatePerms.length === 0 ? (
-            <p className={styles.compactEmpty}>
-              Mẫu hiện hành của vai trò và phân hệ này chưa bật quyền nào.
-            </p>
-          ) : (
-            <div className={styles.flatPermList}>
-              {activeTemplatePerms.map((perm) => {
-                const isChecked = perm.locked || !uncheckedCodes.has(perm.permissionCode);
-                const permLabel = permissionDisplayLabel(perm.permissionCode);
-                return (
-                  <div
-                    key={perm.permissionCode}
-                    className={`${styles.flatPermRow}${
-                      perm.locked ? ` ${styles.flatPermRowLocked}` : ''
-                    }`}
-                  >
-                    <label className={styles.flatPermCheck}>
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        disabled={busy || perm.locked}
-                        onChange={(e) =>
-                          togglePermission(perm.permissionCode, e.currentTarget.checked)
-                        }
-                      />
-                      <span className={styles.cellStack}>
-                        <span className={styles.cellPrimary}>{permLabel}</span>
-                        <span className={styles.cellSub}>
-                          <span className={styles.mono} translate="no">
-                            {perm.permissionCode}
-                          </span>{' '}
-                          · {scopeLabel(perm.requiredScope)} ·{' '}
-                          {perm.readOnly ? 'Chỉ đọc' : 'Có thao tác ghi'}
-                        </span>
-                      </span>
-                    </label>
-                    <span className={styles.pillRow}>
-                      {perm.locked && <StatusTag tone="prot" label="Bảo vệ" />}
-                      {!perm.permissionActive && <StatusTag tone="err" label="Đang tắt khẩn cấp" />}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+          {overlap && (
+            <InlineBanner tone={exact ? 'info' : 'warning'}
+              title={exact ? 'Trùng cả hai mốc. Hệ thống sẽ giữ nguyên lượt cấp và ngoại lệ cũ.' : 'Thời hạn chồng lấn với lượt cấp cùng vai trò.'}>
+              <span>#{overlap.grantId} · {formatViDateTime(overlap.effectiveFrom)} – {formatViDateTime(overlap.effectiveTo)}</span>
+            </InlineBanner>
           )}
-          {nonTemplateCeilingPerms.length > 0 && (
-            <details>
-              <summary className={styles.detailsLink}>
-                {nonTemplateCeilingPerms.length} quyền chưa bật trong mẫu hiện hành (không tạo ngoại
-                lệ chặn)
-              </summary>
-              <ul className={styles.codeList}>
-                {nonTemplateCeilingPerms.map((p) => (
-                  <li key={p.permissionCode}>
-                    {permissionDisplayLabel(p.permissionCode)} (
-                    <span className={styles.mono} translate="no">
-                      {p.permissionCode}
-                    </span>
-                    )
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </section>
-
-        <div className={styles.modalSection}>
           <ReasonField
             label="Lý do cấp quyền"
             value={reason}
@@ -568,7 +643,7 @@ export function CreateGrantModal({
               setFieldErrors((prev) => ({ ...prev, reason: '' }));
             }}
           />
-        </div>
+        </section>
       </form>
     </AdminDialog>
   );
