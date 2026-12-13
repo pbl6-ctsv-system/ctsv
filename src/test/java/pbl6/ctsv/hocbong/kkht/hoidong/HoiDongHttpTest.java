@@ -54,7 +54,7 @@ class HoiDongHttpTest {
   verify(service).luu(eq(1L),eq(2L),argThat(c->c.baseRevisionId()==null&&c.selection().mode().equals("all")),any(),any(),argThat(a->a.userId()==11&&a.roleId()==77));
  }
  @Test void readPermissionReadsHistoryAndExactRevisionAndServerPage()throws Exception{
-  when(service.doc(1,2,3)).thenReturn(view());mvc.perform(get(base+"/phien/3").header("Authorization","Bearer read").accept(HoiDongDtos.MEDIA_TYPE)).andExpect(status().isOk()).andExpect(jsonPath("$.datasetHash").value("a".repeat(64)));
+  when(service.doc(1,2,3)).thenReturn(view());when(service.taiLieu(1,2,3)).thenReturn(List.of("71"));mvc.perform(get(base+"/phien/3").header("Authorization","Bearer read").accept(HoiDongDtos.MEDIA_TYPE)).andExpect(status().isOk()).andExpect(jsonPath("$.datasetHash").value("a".repeat(64))).andExpect(jsonPath("$.documentIds[0]").value("71"));
   when(service.lichSu(eq(1L),eq(2L),any())).thenReturn(new Trang<>(List.of(view().body()),0,20,1));mvc.perform(get(base+"/phien").header("Authorization","Bearer read").accept(HoiDongDtos.MEDIA_TYPE)).andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
   when(service.danhSach(eq(1L),eq(2L),eq(3L),any(),any(),any(),any())).thenReturn(new Trang<>(List.of(),1,20,0));mvc.perform(get(base+"/phien/3/ket-qua").param("page","1").param("decision","CAP").param("q","Nguyen").header("Authorization","Bearer read").accept(HoiDongDtos.MEDIA_TYPE)).andExpect(status().isOk());
   verify(service).danhSach(eq(1L),eq(2L),eq(3L),argThat(p->p[0]==1&&p[1]==20),eq("CAP"),isNull(),eq("Nguyen"));

@@ -1,3 +1,9 @@
+## Current delta — Học bổng T08.3 (13/12/2026)
+
+No new migration, Entity, table or column. Source remains V96. GET an exact Council revision includes a `documentIds` read-sidecar projected by the HB Council repository from the existing `TaiLieuNghiepVu.phienKetQuaId` FK, ordered by document ID. It is outside the immutable dataset hash/receipt and does not change T08.1 DTOs or reparent documents. Existing round/run/revision ownership and READ authorization apply. UI stores only pending command metadata in account/context-bound session storage, never tokens or PDF bytes. Draft workflow is still separate from future effectivity and PP confirmation.
+
+---
+
 ## Current delta — Học bổng T08.2 / V95–V96 (13/12/2026)
 
 | HB Entity | Table / scalar references |

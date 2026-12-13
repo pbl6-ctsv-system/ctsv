@@ -1,5 +1,17 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T08.3 — UI Kết quả Hội đồng, không migration mới
+
+Mở đợt → Chạy xét và lịch sử → chọn lần xét hoàn tất → **Lập kết quả Hội đồng**, hoặc tab **Kết quả Hội đồng**. Tìm/lọc và phân trang phía server; thao tác Cấp/Không cấp theo từng dòng, các dòng đánh dấu hoặc toàn tập/exact bản xuất. Sửa chỉ tiền cuối kèm lý do trong dialog; loại A/B/C tự động giữ. Preview quỹ toàn nhóm, số âm hợp lệ; lưu nháp giữ nhiều phiên. Chưa có thao tác gửi PP/xác nhận/hiệu lực/ký ở T08.3.
+
+READ cho xem; decision.manage cho sửa/preview/lưu; uploadDocument thêm khi tải PDF. Sau mất ACK, kiểm yêu cầu đã gửi trước khi gửi lại đúng key/body; sau412 đối chiếu và chọn dùng phiên mới rõ ràng. Bản chưa lưu giữ trong bộ nhớ khi chuyển tab/Quay lại; pending command giữ quaF5, theo tài khoản/round/run. Không lưu token hoặc PDF bytes. Biên bản gắn exact savedrevision, SharedPdfViewer xem file hiện hành/lịch sử; không iframe/URLprovider. Lỗi PDF đã bị từ chối cho sửa chọn tệp, lỗi chưa rõ giữ recovery. Giới hạn PDF10.000.000bytes theoT07.1.
+
+GET Council exactrevision thêm `documentIds` từ realFK để F5 đọc đúng tài liệu; ngoài hash/receipt, không migration/schema mới. Adapter AUTHZ chỉ cho multipart POST/tep, dùng shared hooks và boundary do browser tạo; không sửa Auth/Foundation/Shared.
+
+Kiểm từ repo root: `node --test frontend/tests/hocbong-council.test.mjs frontend/tests/hocbong-council-documents.test.mjs frontend/tests/hocbong-authz-client.test.mjs frontend/tests/hocbong-round-screens.test.mjs frontend/tests/hocbong-exports-api.test.mjs frontend/tests/hocbong-runs-api.test.mjs`, rồi `npm.cmd run build` tạifrontend. BrowserSTUB: chạy Vite riêng port5174 rồi `node frontend/e2e/hocbong-council.mjs`; có thể truyền `HB083-Bxx` để chạy đúng ca. Không DB/screenshot/tokenfile trong harness này. API/auth/storage STUB, renderer PDF thật.
+
+Daily launcher REAL: `HoiDongUi.Smoke.ps1 -RoundId 3 -RunId 8`. Wrapper kiểm đúnglauncher/source/JAR, DBowner/marker và toàn bộ SYN9610. Đăng nhập CV/SV một lần, chỉ sửa tiền/lưu nháp CouncilSYN; đọc lạiSQL, giữauto/quỹ/lịch sử, kiểmSV403. Dùng CA launcher, giữ TLS verification và khôi phục env sau chạy, không đưa key/secret vàoGit/chat. Có thể chạy lại thành no-op với cùng nội dung; không seed/ghiCSV/nguồn/quyền hoặc chạyworker/quỹ mới. DEV mẫu hiện tại có Councilrevision2 của run8, tiền cuối người SYN đầu tiên0VND với lý do kiểm UI; đây là dữ liệu synthetic. Cloudinary REAL chưa cấu hình, smoke chỉ đọc metadataPDF, không upload/downloadthật. Chi tiết report/giới hạn tại `my_docs/plans/T08_3_HANDOVER.md` local.
+
 ## T08.2 — kết quả Hội đồng / V95–V96, 13/12/2026
 
 Backend `hocbong/kkht/hoidong` cho xem trước/lưu nháp/đọc lịch sử nhiều phiên Cấp–Không cấp. Mỗi phiên chứa toàn tập đủ điều kiện của exact run, chọn nhanh toàn bộ/bỏ hết/tập chỉ định/bản xuất/phiên trước. Chỉ sửa số tiền cuối kèm lý do; giữ A/B/C và tiền tự động. Quỹ preview cộng người Cấp theo snapshot, cho phép âm. Không tự xác nhận, khóa nhóm, ký/công bố hoặc bổ sung UI.

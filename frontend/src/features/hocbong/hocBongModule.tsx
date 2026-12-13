@@ -18,7 +18,7 @@ export const hocBongModule:SubsystemModulePlugin={
  code:'HOC_BONG',slug:'hoc-bong',label:'Học bổng',description:'Quản lý học bổng khuyến khích học tập',
  managementSubMenus:[
   {id:'hocbong-groups',slug:'nhom-ctdt',label:'Cấu hình nhóm CTĐT',description:'Cấu hình thành viên nhóm và số dư đầu kỳ',requiredPermissions:['hocbong.kkht.round.read']},
-  {id:'hocbong-rounds',slug:'dot-xet',label:'Đợt xét KKHT',description:'Phạm vi, quỹ, chạy xét và xuất trước Hội đồng',requiredPermissions:['hocbong.kkht.round.read']},
+  {id:'hocbong-rounds',slug:'dot-xet',label:'Đợt xét KKHT',description:'Phạm vi, quỹ, chạy xét và kết quả Hội đồng',requiredPermissions:['hocbong.kkht.round.read']},
   {id:'hocbong-rules',slug:'quy-tac',label:'Quyết định và phiên quy tắc',description:'Đối chiếu và cấu hình quy tắc học bổng',requiredPermissions:['hocbong.kkht.round.read']},
  ],AreaPage:HocBongAreaPage,
 };

@@ -27,3 +27,5 @@ test('HB063-N01 export screen retains the exact run in both directions',()=>{
  const base='?hocKyId=7&dotXetId=21&manHinh=chay-xet&lanXetId=9';
  const next=nav.roundScreenSearch(base,'xuat-truoc-hoi-dong','9');assert.equal(nav.groupedLocation(next).screen,'xuat-truoc-hoi-dong');assert.equal(new URLSearchParams(next).get('lanXetId'),'9');assert.equal(new URLSearchParams(nav.roundScreenSearch(next,'chay-xet','9')).get('lanXetId'),'9');assert.equal(new URLSearchParams(nav.roundScreenSearch(next,'overview')).get('lanXetId'),null);
 });
+
+test('HB083-N01 Council URL keeps exact run and existing round breadcrumbs',()=>{const q=nav.roundScreenSearch('?hocKyId=7&dotXetId=21','ket-qua-hoi-dong','9');assert.equal(nav.groupedLocation(q).screen,'ket-qua-hoi-dong');assert.equal(new URLSearchParams(q).get('lanXetId'),'9');});
