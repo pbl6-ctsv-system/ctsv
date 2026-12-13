@@ -12,10 +12,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 class P02ResourceProvider implements AutoCloseable {
     static final Path OUT=Path.of("target","p02-resources");
     final String key=UUID.randomUUID().toString(),denied=UUID.randomUUID().toString();
-    UUID epoch;final Path spool=OUT.resolve("spool-"+UUID.randomUUID());
+    UUID epoch=UUID.randomUUID();final Path spool=OUT.resolve("spool-"+UUID.randomUUID());
     Process process;URI uri;
-    P02ResourceProvider(){this(UUID.randomUUID());}
-    P02ResourceProvider(UUID epoch){this.epoch=epoch;}
     void start()throws Exception {
         close();Files.createDirectories(OUT);
         String cp=Path.of("..","daotao","target","classes").toAbsolutePath()+java.io.File.pathSeparator+System.getProperty("surefire.test.class.path",System.getProperty("java.class.path"));

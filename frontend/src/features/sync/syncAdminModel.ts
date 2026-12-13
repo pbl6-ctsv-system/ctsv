@@ -40,7 +40,7 @@ export function time(value: string | null | undefined, seconds = false) {
 }
 
 export const isId = (value: string) => /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
-export type Tab = 'resources' | 'history';
+type Tab = 'resources' | 'history';
 export function locationOf(url: string): { tab: Tab; groupId: string } {
   const params = new URL(url, 'http://localhost').searchParams;
   const id = params.get('groupId') ?? '';

@@ -389,13 +389,12 @@ final class SyncGroupStore {
 
     SyncGroupOrchestrator.GroupDetail readGroupDetail(Connection conn, UUID groupId) throws SQLException {
         String groupSql = """
-                SELECT id, goi_goc_id, he_thong_nguon_id, pham_vi, trang_thai, ly_do, nguoi_kich_hoat_id,
-                       thoi_diem_tao, thoi_diem_bat_dau, thoi_diem_ket_thuc, ma_loi, chi_tiet_loi
+                SELECT id, goi_goc_id, pham_vi, trang_thai, ly_do, nguoi_kich_hoat_id,
+                       thoi_diem_tao, thoi_diem_bat_dau, thoi_diem_ket_thuc
                 FROM dbo.dong_bo_goi
                 WHERE id = ?
                 """;
         UUID parentGroupId;
-        long sourceId;
         SyncResourceRegistry.Scope scope;
         String status;
         String reason;
@@ -403,8 +402,6 @@ final class SyncGroupStore {
         OffsetDateTime createdAt;
         OffsetDateTime startedAt;
         OffsetDateTime finishedAt;
-        String errCode;
-        String errDetail;
         try (PreparedStatement s = conn.prepareStatement(groupSql)) {
             s.setObject(1, groupId);
             try (ResultSet r = s.executeQuery()) {
@@ -413,17 +410,14 @@ final class SyncGroupStore {
                 }
                 String parentRaw = r.getString(2);
                 parentGroupId = parentRaw == null ? null : UUID.fromString(parentRaw);
-                sourceId = r.getLong(3);
-                scope = SyncResourceRegistry.Scope.valueOf(r.getString(4));
-                status = r.getString(5);
-                reason = r.getString(6);
-                Object trigObj = r.getObject(7);
+                scope = SyncResourceRegistry.Scope.valueOf(r.getString(3));
+                status = r.getString(4);
+                reason = r.getString(5);
+                Object trigObj = r.getObject(6);
                 triggeredBy = trigObj == null ? null : ((Number) trigObj).longValue();
-                createdAt = r.getObject(8, OffsetDateTime.class);
-                startedAt = r.getObject(9, OffsetDateTime.class);
-                finishedAt = r.getObject(10, OffsetDateTime.class);
-                errCode = r.getString(11);
-                errDetail = r.getString(12);
+                createdAt = r.getObject(7, OffsetDateTime.class);
+                startedAt = r.getObject(8, OffsetDateTime.class);
+                finishedAt = r.getObject(9, OffsetDateTime.class);
             }
         }
 
@@ -493,8 +487,8 @@ final class SyncGroupStore {
         boolean retryable = ("PARTIAL".equals(status) || "FAILED".equals(status) || "INTERRUPTED".equals(status))
                 && items.stream().anyMatch(item -> canRetryItem(item.resource(), item.status()));
         return new SyncGroupOrchestrator.GroupDetail(
-                groupId, parentGroupId, sourceId, scope, status, reason, triggeredBy,
-                createdAt, startedAt, finishedAt, summary, retryable, errCode, errDetail, List.copyOf(items));
+                groupId, parentGroupId, scope, status, reason, triggeredBy,
+                createdAt, startedAt, finishedAt, summary, retryable, List.copyOf(items));
     }
 
     static SyncGroupOrchestrator.GroupSummaryCounts readItemCounts(Connection conn, UUID groupId) throws SQLException {

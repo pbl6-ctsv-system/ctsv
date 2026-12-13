@@ -1,10 +1,9 @@
 package pbl6.ctsv.foundation.sync;
 import java.net.*;import java.util.*;import java.util.concurrent.atomic.*;import java.nio.charset.StandardCharsets;
-import com.sun.net.httpserver.HttpServer;import com.fasterxml.jackson.databind.*;import org.junit.jupiter.api.Test;
+import com.sun.net.httpserver.HttpServer;import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 /** REAL loopback transport to an EXTERNAL STUB; not SQL/provider evidence. */
 class CtHttpClientTest {
- static final ObjectMapper JSON=new ObjectMapper();
  @Test void unsafeServiceOriginsAreRejectedBeforeAnyRequest() {
   for (String origin : List.of("http://outside.example", "https://user@example.invalid",
           "http://127.0.0.1/?q=1", "https://example.invalid/#fragment")) {
@@ -30,10 +29,14 @@ class CtHttpClientTest {
   }
  }
 
- @Test void clientRejectsRetiredResourcesAndOversizedPagesBeforeSending() {
+ @Test void clientRejectsRetiredResourcesAndInvalidPageLimitsBeforeSending() {
   URI uri = URI.create("http://127.0.0.1:18081");
   assertThatThrownBy(() -> new CtHttpClient(uri, "internal-majors", "synthetic", 1))
           .isInstanceOf(IllegalArgumentException.class);
+  for (int invalidLimit : List.of(0, -1)) {
+   assertThatThrownBy(() -> new CtHttpClient(uri, "units", "synthetic", invalidLimit))
+           .as("limit=%d", invalidLimit).isInstanceOf(IllegalArgumentException.class);
+  }
   for (var entry : SyncResourceRegistry.all()) {
    assertThatThrownBy(() -> new CtHttpClient(uri, entry.resource(), "synthetic", entry.maxLimit() + 1))
            .as(entry.resource()).isInstanceOf(IllegalArgumentException.class);

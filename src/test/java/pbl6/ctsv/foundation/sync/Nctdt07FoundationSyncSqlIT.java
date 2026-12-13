@@ -1,7 +1,6 @@
 package pbl6.ctsv.foundation.sync;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.sql.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;

@@ -186,12 +186,11 @@
   .stats dt { font-size: var(--ed-text-sm); }
 }
 @media (max-width: 700px) {
-  .header h1 { font-size: 22px; }
+  .header h1 { font-size: 22px; margin-bottom: 4px; }
   .header > div:first-child { width: 100%; }
   .source button { margin: -8px -6px -8px auto; height: 44px; width: 44px; }
   .controls > div { padding-block: 1px; }
   .header { gap: 12px; }
-  .header h1 { margin-bottom: 4px; }
   .resourceName label { min-height: 44px; min-width: 44px; justify-content: center; margin-left: -9px; }
   .resourceName button, .detail button, .page .link, .groupLink { min-height: 44px; }
   .progress .groupLink { margin-block: -4px; }

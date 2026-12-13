@@ -15,12 +15,7 @@ class FoundationConstraintsIT {
     private static DataSource database;
 
     @BeforeAll static void prepare() throws Exception {
-        if (Boolean.getBoolean("sync.test.enabled")) {
-            database = SyncTargetTestDatabase.ensureLatestSchema();
-        } else {
-            P02Database.migrate();
-            database = P02Database.source();
-        }
+        database = SyncTargetTestDatabase.ensureLatestSchema();
     }
     static Stream<String> uniqueTables(){return Stream.of("phong_hoc","phan_lop_ren_luyen","ghep_lop_sinh_hoat","phan_cong_lop");}
     static long insert(Connection c,String table,String columns,String expressions)throws Exception {

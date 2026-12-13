@@ -5,8 +5,6 @@ import jakarta.persistence.*;
 import org.hibernate.annotations.DynamicInsert;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Nationalized;
-import org.hibernate.annotations.TimeZoneStorage;
-import org.hibernate.annotations.TimeZoneStorageType;
 
 /** Foundation-owned mapping of the existing schema. See docs/shared/persistence.md before adding writes. */
 @Entity

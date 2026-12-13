@@ -13,8 +13,11 @@ public class FoundationSyncConfiguration {
     @Bean(destroyMethod = "close")
     @ConditionalOnProperty(name = "ctsv.sync.enabled", havingValue = "false", matchIfMissing = true)
     SyncDedicatedDataSource standaloneSyncPool(Environment env, SyncOrchestratorProperties sync) {
+        String rawUrl = sync.jdbcUrl() != null && !sync.jdbcUrl().isBlank()
+                ? sync.jdbcUrl()
+                : env.getProperty("spring.datasource.url");
         return SyncDedicatedDataSource.createOwnedPool(
-                sync.jdbcUrl() == null ? env.getProperty("spring.datasource.url") : sync.jdbcUrl(),
+                rawUrl,
                 env.getProperty("spring.datasource.username"), env.getProperty("spring.datasource.password"),
                 1, sync.socketTimeoutMs());
     }

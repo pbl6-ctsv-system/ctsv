@@ -2,6 +2,7 @@ package pbl6.ctsv.foundation.sync;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.*;
+import org.springframework.transaction.PlatformTransactionManager;
 import javax.sql.DataSource;
 import static org.mockito.Mockito.*;
 import static org.assertj.core.api.Assertions.*;
@@ -9,6 +10,12 @@ class FoundationConfigurationTest {
     @Configuration(proxyBeanMethods=false)
     @Import(FoundationSyncConfiguration.class)
     static class Config { @Bean DataSource source(){return mock(DataSource.class);} }
+    @Configuration(proxyBeanMethods=false)
+    @Import({SyncOrchestratorConfiguration.class, FoundationSyncConfiguration.class})
+    static class SharedPoolConfig {
+        @Bean DataSource source(){return mock(DataSource.class);}
+        @Bean PlatformTransactionManager transactionManager(){return mock(PlatformTransactionManager.class);}
+    }
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(Config.class).withPropertyValues(
                     "ctsv.sync.jdbc-url=jdbc:sqlserver://localhost:1;databaseName=ctsv_sync_test",
@@ -48,6 +55,47 @@ class FoundationConfigurationTest {
         runner.withPropertyValues("foundation.resources.resource=ethnicities",
                         "ctsv.sync.read-gate-lock-timeout-ms=180000", "ctsv.sync.socket-timeout-ms=200000")
                 .run(context -> assertThat(context).hasNotFailed().hasSingleBean(DurableSyncStore.class));
+    }
+
+    @Test void standaloneFallsBackToSpringDatasourceUrlWhenSyncJdbcUrlIsBlank() {
+        runner.withPropertyValues("foundation.resources.resource=ethnicities",
+                        "ctsv.sync.jdbc-url=   ",
+                        "spring.datasource.url=jdbc:sqlserver://localhost:1;databaseName=ctsv_fallback_test")
+                .run(context -> {
+                    assertThat(context).hasNotFailed()
+                            .hasSingleBean(SyncDedicatedDataSource.class)
+                            .hasSingleBean(DurableSyncStore.class);
+                    var pool = (com.zaxxer.hikari.HikariDataSource)
+                            context.getBean(SyncDedicatedDataSource.class).dataSource();
+                    assertThat(pool.getJdbcUrl()).contains("databaseName=ctsv_fallback_test");
+                });
+    }
+
+    @Test void sharedSyncPoolWithOrchestratorStillEnforcesReadGateTimeoutGuard() {
+        var shared = new ApplicationContextRunner()
+                .withUserConfiguration(SharedPoolConfig.class)
+                .withPropertyValues(
+                        "ctsv.sync.enabled=true",
+                        "ctsv.sync.jdbc-url=jdbc:sqlserver://localhost:1;databaseName=ctsv_sync_test",
+                        "ctsv.sync.base-url=http://127.0.0.1:18081",
+                        "ctsv.sync.service-key=TEST-ONLY-KEY",
+                        "ctsv.sync.expected-database=ctsv_sync_test",
+                        "ctsv.sync.expected-instance=DEV2022",
+                        "foundation.resources.enabled=true",
+                        "foundation.resources.source-system-id=1",
+                        "foundation.resources.resource=ethnicities",
+                        "foundation.resources.base-url=http://127.0.0.1:18081",
+                        "foundation.resources.service-key=TEST-ONLY-KEY",
+                        "foundation.resources.expected-database=ctsv_sync_test",
+                        "foundation.resources.expected-instance=DEV2022");
+        shared.withPropertyValues("ctsv.sync.read-gate-lock-timeout-ms=120000")
+                .run(context -> assertThat(context).hasFailed().getFailure().hasRootCauseMessage(
+                        "ctsv.sync.read-gate-lock-timeout-ms must be smaller than ctsv.sync.socket-timeout-ms"));
+        shared.withPropertyValues("ctsv.sync.read-gate-lock-timeout-ms=30000")
+                .run(context -> assertThat(context).hasNotFailed()
+                        .hasSingleBean(SyncDedicatedDataSource.class)
+                        .hasSingleBean(DurableSyncStore.class)
+                        .hasSingleBean(SyncGroupOrchestrator.class));
     }
 
     @Test void inactiveHistoricalMappingsDoNotCountAgainstTheSourceExportLimit(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)

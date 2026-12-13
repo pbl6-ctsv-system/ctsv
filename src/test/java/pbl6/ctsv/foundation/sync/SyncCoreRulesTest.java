@@ -161,8 +161,6 @@ class SyncCoreRulesTest {
 
         assertThat(SyncErrors.classify(new InterruptedException("worker stop")).code()).isEqualTo("INTERRUPTED");
         assertThat(SyncErrors.classify(new IllegalStateException("Sync interrupted")).code()).isEqualTo("INTERRUPTED");
-        assertThat(SyncErrors.classify(new IllegalStateException("SIS request interrupted")).code())
-                .isEqualTo("INTERRUPTED");
     }
 
     @Test

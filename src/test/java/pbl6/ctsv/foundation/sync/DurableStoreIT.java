@@ -1,5 +1,7 @@
 package pbl6.ctsv.foundation.sync;
-import java.sql.*;import java.util.*;import java.time.*;import javax.sql.DataSource;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.sql.*;import java.util.*;import javax.sql.DataSource;
 import org.junit.jupiter.api.*;import org.junit.jupiter.params.ParameterizedTest;import org.junit.jupiter.params.provider.ValueSource;
 import com.fasterxml.jackson.databind.*;import com.fasterxml.jackson.databind.node.*;
 import static org.assertj.core.api.Assertions.*;
@@ -97,6 +99,79 @@ class DurableStoreIT {
    try(var q=lease.connection.createStatement()){q.execute("BEGIN TRANSACTION");}
    try{assertThat(lease.connection.getAutoCommit()).isTrue();assertThatThrownBy(lease::beforeHttp).isInstanceOf(IllegalStateException.class);}
    finally{try(var q=lease.connection.createStatement()){q.execute("IF @@TRANCOUNT>0 ROLLBACK TRANSACTION");}}
+  }
+ }
+
+ @Test void repeatedEmptyFullReconcileDoesNotRewriteAlreadyAbsentPresenceRows() throws Exception {
+  long source = source();
+  var presenceUpdates = new ArrayList<Integer>();
+  var markAbsentCounts = new ArrayList<Integer>();
+  var markAbsentCounter = new java.util.concurrent.atomic.AtomicInteger();
+  var delegate = new Target();
+  SyncTarget trackingTarget = new SyncTarget() {
+   public String resource() { return delegate.resource(); }
+   public boolean hasMappings(Connection c, long s) throws SQLException { return delegate.hasMappings(c, s); }
+   public Applied applyChange(Connection c, long s, JsonNode item) throws SQLException {
+    return delegate.applyChange(c, s, item);
+   }
+   public void markAbsent(Connection c, long s, long id) throws SQLException {
+    markAbsentCounter.incrementAndGet();
+    delegate.markAbsent(c, s, id);
+   }
+  };
+  var countingDs = countingAbsentPresenceUpdates(ds, presenceUpdates);
+  var store = new DurableSyncStore(countingDs, P02Database.NAME, "DEV2022");
+  try (var lease = store.acquire(source, "ethnicities")) {
+   var first = page(UUID.randomUUID(), 10, null, change(2, "A"));
+   var run1 = store.beginRun(lease, first);
+   assertThat(store.page(lease, run1, 1, null, first, trackingTarget).complete()).isTrue();
+   markAbsentCounts.add(markAbsentCounter.getAndSet(0));
+
+   var empty1 = page(UUID.randomUUID(), 20, null);
+   var run2 = store.beginRun(lease, empty1);
+   assertThat(store.page(lease, run2, 1, null, empty1, trackingTarget).complete()).isTrue();
+   markAbsentCounts.add(markAbsentCounter.getAndSet(0));
+
+   var empty2 = page(UUID.randomUUID(), 30, null);
+   var run3 = store.beginRun(lease, empty2);
+   assertThat(store.page(lease, run3, 1, null, empty2, trackingTarget).complete()).isTrue();
+   markAbsentCounts.add(markAbsentCounter.getAndSet(0));
+  }
+  assertThat(markAbsentCounts).containsExactly(0, 1, 0);
+  assertThat(presenceUpdates).containsExactly(0, 1, 0);
+ }
+
+ private static DataSource countingAbsentPresenceUpdates(DataSource target, List<Integer> updates) {
+  ClassLoader cl = DurableStoreIT.class.getClassLoader();
+  return (DataSource) Proxy.newProxyInstance(cl, new Class<?>[]{DataSource.class}, (proxy, method, args) -> {
+   Object result = invokeUnwrapped(target, method, args);
+   if (!"getConnection".equals(method.getName()) || !(result instanceof Connection realConn)) {
+    return result;
+   }
+   return Proxy.newProxyInstance(cl, new Class<?>[]{Connection.class}, (cProxy, cMethod, cArgs) -> {
+    Object cResult = invokeUnwrapped(realConn, cMethod, cArgs);
+    if ("prepareStatement".equals(cMethod.getName())
+            && cArgs != null && cArgs.length > 0 && cArgs[0] instanceof String sql
+            && sql.contains("dbo.dong_bo_hien_dien") && sql.contains("SET dang_hien_dien = 0")
+            && cResult instanceof PreparedStatement realPs) {
+     return Proxy.newProxyInstance(cl, new Class<?>[]{PreparedStatement.class}, (pProxy, pMethod, pArgs) -> {
+      Object pResult = invokeUnwrapped(realPs, pMethod, pArgs);
+      if ("executeUpdate".equals(pMethod.getName()) && pResult instanceof Integer count) {
+       updates.add(count);
+      }
+      return pResult;
+     });
+    }
+    return cResult;
+   });
+  });
+ }
+
+ private static Object invokeUnwrapped(Object target, java.lang.reflect.Method method, Object[] args) throws Throwable {
+  try {
+   return method.invoke(target, args);
+  } catch (InvocationTargetException ex) {
+   throw ex.getTargetException();
   }
  }
 }

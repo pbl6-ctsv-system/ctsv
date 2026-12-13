@@ -1,9 +1,7 @@
 package pbl6.ctsv.foundation.sync;
 
-import java.sql.*;
 import java.util.*;
 import java.time.*;
-import java.nio.file.*;
 import java.net.http.*;
 import java.util.stream.*;
 import org.junit.jupiter.api.*;

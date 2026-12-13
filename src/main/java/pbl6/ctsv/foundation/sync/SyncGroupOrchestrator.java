@@ -82,7 +82,6 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
     public record GroupDetail(
             UUID groupId,
             UUID parentGroupId,
-            long sourceId,
             SyncResourceRegistry.Scope scope,
             String status,
             String reason,
@@ -92,8 +91,6 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
             OffsetDateTime finishedAt,
             GroupSummaryCounts summary,
             boolean retryable,
-            String errorCode,
-            String errorDetail,
             List<GroupItemView> items) {}
 
     public record ResourceExecutionResult(UUID runId, long processedRows) {}

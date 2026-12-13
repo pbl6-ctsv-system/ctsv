@@ -1,5 +1,4 @@
 package pbl6.ctsv.foundation.sync;
-import java.sql.*;
 import java.util.*;
 import com.fasterxml.jackson.databind.*;
 

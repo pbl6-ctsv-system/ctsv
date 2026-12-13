@@ -145,7 +145,7 @@ public final class SyncErrors {
         }
         String message = error.getMessage();
         if (message != null) {
-            if ("Sync interrupted".equals(message) || "SIS request interrupted".equals(message)) {
+            if ("Sync interrupted".equals(message)) {
                 return classifyCode("INTERRUPTED", null);
             }
             if (message.startsWith("FK_MAPPING_REQUIRED")) {
