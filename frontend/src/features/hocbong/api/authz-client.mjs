@@ -6,8 +6,10 @@ export function createHocBongClient(client, {apiJson,downloadBlob}) {
   const profile=path==='/api/xac-thuc/toi'&&(init.method??'GET')==='GET';
   if(typeof path!=='string'||!profile&&!(path===LEGACY||path.startsWith(LEGACY+'/')))throw new Error('Đường dẫn Học bổng không hợp lệ.');
   const url=profile?path:path===MANAGEMENT||path.startsWith(MANAGEMENT+'/')||path.startsWith(MANAGEMENT+'?')?path:MANAGEMENT+path.slice(LEGACY.length);
+  const multipart=typeof FormData!=='undefined'&&init.body instanceof FormData?init.body:null;
+  if(multipart&&(url!==MANAGEMENT+'/tep'||init.method!=='POST'))throw new Error('Dữ liệu tải PDF Học bổng không hợp lệ.');
   let receivedHeaders=new Headers();
-  const observed={...client,request:async(...args)=>{const response=await client.request(...args);receivedHeaders=new Headers(response.headers);return response;}};
+  const observed={...client,request:async(p,o)=>{const response=await client.request(p,multipart?{...o,body:multipart}:o);receivedHeaders=new Headers(response.headers);return response;}};
   const inputHeaders=new Headers(init.headers),accept=inputHeaders.get('Accept')??'';
   const headers=Object.fromEntries(inputHeaders.entries());
   if(accept.includes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')||accept==='application/pdf'){
@@ -20,13 +22,14 @@ export function createHocBongClient(client, {apiJson,downloadBlob}) {
   const ifMatch=inputHeaders.get('If-Match')??undefined,idempotencyKey=inputHeaders.get('Idempotency-Key')??undefined;
   delete headers['if-match'];delete headers['idempotency-key'];delete headers['content-type'];
   let body;
-  if(init.body!==undefined&&init.body!==null){
+  if(!multipart&&init.body!==undefined&&init.body!==null){
    if(typeof init.body!=='string')throw new Error('Dữ liệu JSON Học bổng không hợp lệ.');
    body=JSON.parse(init.body);
   }
   const value=await apiJson(observed,url,{method:init.method??'GET',headers,body,ifMatch,idempotencyKey,signal:init.signal});
   const responseHeaders=new Headers({'Content-Type':receivedHeaders.get('Content-Type')??'application/json'});
   if(value.etag)responseHeaders.set('ETag',value.etag);
+  if(receivedHeaders.has('Unchanged'))responseHeaders.set('Unchanged',receivedHeaders.get('Unchanged'));
   if(value.location)responseHeaders.set('Location',value.location);
   if(value.authzRevision)responseHeaders.set('X-Authz-Revision',value.authzRevision);
   if(value.idempotencyReplayed!==null)responseHeaders.set('Idempotency-Replayed',String(value.idempotencyReplayed));

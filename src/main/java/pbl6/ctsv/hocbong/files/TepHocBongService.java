@@ -37,7 +37,8 @@ public final class TepHocBongService implements TepHocBongAccess {
  private void permission(long user,String code){var d=authz.checkManagement(user,FoundationAuthzPort.SubsystemCode.HOC_BONG,code);if(!d.allowed())throw HocBongFailure.authorization(d);}
  private Actor actor(AuthAccess.Principal principal){return actor(principal,QuyenHocBong.READ);}
  private Actor actor(AuthAccess.Principal principal,String code){
-  var identity=identities.identify(principal,false);permission(identity.userId(),code);
+  var identity=identities.identify(principal,false);
+  if(QuyenHocBong.MANAGE.equals(code))writerPermission(identity.userId());else permission(identity.userId(),code);
   var role=QuyenHocBong.READ.equals(code)?java.util.Optional.<FoundationRoleAccess.ActiveRole>empty():roles.findActiveGlobalRole(identity.userId(),"HOC_BONG","cv_ctsv");
   return new Actor(identity.userId(),identity.studentId(),role.map(FoundationRoleAccess.ActiveRole::roleId).orElse(null));
  }
@@ -47,6 +48,15 @@ public final class TepHocBongService implements TepHocBongAccess {
  private Actor authorize(AuthAccess.Principal principal,String code){
   if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("File HTTP use case must own its transaction boundaries");
   auth.requireCtsvAccess(principal,principal.accountId());return tx.execute(s->actor(principal,code));
+ }
+ private void writerPermission(long user){
+  var round=authz.checkManagement(user,FoundationAuthzPort.SubsystemCode.HOC_BONG,QuyenHocBong.MANAGE);
+  if(round.allowed())return;
+  if(authz.isPermissionActive(QuyenHocBong.DECISION)){
+   var decision=authz.checkManagement(user,FoundationAuthzPort.SubsystemCode.HOC_BONG,QuyenHocBong.DECISION);
+   if(decision.allowed())return;
+  }
+  throw HocBongFailure.authorization(round);
  }
  private void sameActor(Actor before,Actor after){if(before.userId()!=after.userId()||!Objects.equals(before.studentId(),after.studentId()))throw new HocBongFailure(403,"FORBIDDEN");}
  public DaTai taiLen(AuthAccess.Principal principal,Supplier<LenhTai> command)throws IOException{
@@ -81,8 +91,14 @@ public final class TepHocBongService implements TepHocBongAccess {
   return readable(files().describeScoped(id),new Actor(identity.userId(),identity.studentId(),null));
  }
  @Override public Tep requireBindable(Actor actor,long id,String hash){
+  return bind(actor,id,hash,QuyenHocBong.MANAGE);
+ }
+ @Override public Tep requireBindableForDecision(Actor actor,long id,String hash){
+  return bind(actor,id,hash,QuyenHocBong.DECISION);
+ }
+ private Tep bind(Actor actor,long id,String hash,String capability){
   if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Binding requires the business transaction");
-  permission(actor.userId(),QuyenHocBong.MANAGE);
+  permission(actor.userId(),capability);
   var file=files().forBinding(SCOPE,id);
   if(!Objects.equals(file.file().owner(),actor.userId()))throw new HocBongFailure(404,"NOT_FOUND");
   if(!file.file().ready())throw new HocBongFailure(409,"FILE_NOT_READY");

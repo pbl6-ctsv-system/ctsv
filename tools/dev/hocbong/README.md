@@ -1,4 +1,73 @@
-# KKHT 0.5 — fixture và smoke DEV
+# Công cụ fixture và smoke DEV Học bổng
+
+## T08.6 — Giao diện gửi và kiểm tra kết quả (V97, không migration mới)
+
+`KiemTraUi.Smoke.ps1` kiểm desktop trên launcher DEV hiện có: menu/danh sách cho Chuyên viên, bộ lọc server, context gửi đúng phiên và chặn thiếu biên bản, truy cập trực tiếp bị từ chối cho Sinh viên. Script kiểm source/JAR, DB owner/marker/V97 và mẫu SYN9610 round3/run8 trước khi chạy; chỉ đọc dữ liệu nghiệp vụ, không cấp quyền, seed PDF hoặc gửi/xác nhận hồ sơ.
+
+```powershell
+.\tools\dev\hocbong\KiemTraUi.Smoke.ps1
+```
+
+Toàn bộ luồng Phó phòng và Cloudinary REAL trên DEV vẫn cần tài khoản/quyền và cấu hình kho phù hợp. `frontend/e2e/hocbong-review.mjs` là desktop HTTP/Auth/storage STUB; không dùng kết quả đó thay kiểm SQL hoặc dịch vụ lưu trữ thật. Không lưu token/password/browser storage state vào report.
+
+## T08.4/5 + NCTDT-06 — Council review and effectivity (V97)
+
+One migration adds review rounds and a default-false effective marker on final decisions. Only PP can confirm via `hocbong.kkht.decision.confirm`; any authorized PP may process a submitted dossier. No assignee selection, global PP `round.read`, user grants, PHT confirmation, signing or publication. The existing Council headers/business rows/hashes remain immutable. A local filtered unique student/semester key covers both granted and not-granted effective decisions. Confirmation, all scope-group membership locks (including zero grants), round lifecycle and audit share one transaction.
+
+This is backend/API delivery. The send/review workflow UI is **T08.6**. Submit pins and freezes the exact saved Council/PDF version; return-for-changes keeps its history. A new cycle may reuse the same frozen PDF when content is unchanged, or reference a new document/revision when changed. Download rechecks permission and exact refs after reading private storage outside the SQL transaction.
+
+```powershell
+.\tools\dev\hocbong\KiemTra.Database.ps1 -Backup  # guarded DEV COPY_ONLY/CHECKSUM/VERIFYONLY + old-column baseline
+# After source/main/version checks, test verification and dev.ps1 migrate/start:
+.\tools\dev\hocbong\KiemTra.Database.ps1 -Compare <baseline-json>
+.\tools\dev\hocbong\KiemTra.Smoke.ps1            # daily real launcher, current SYN9610 round3/run8
+```
+
+The smoke logs in once per DEV CV/SV, reads exact context/server pages, verifies invalid commands leave no receipt and checks denied roles before parsing. It does not insert a fake PDF, grant roles, seed a PP account or alter source/CSV/business data. Cloudinary REAL and the full PP workflow on DEV need configured storage and an authorized PP account; the owning user has left Cloudinary unconfigured. Record that limitation separately from real HTTP/JPA/SQL/PDF-byte tests with a storage STUB.
+
+Focused automated tests: `KiemTraValidatorTest`, `KiemTraHttpTest`, `KiemTraPdfServiceTest`, `KiemTraSqlIT`, `KiemTraMigrationSqlIT`, `KiemTraRaceSqlIT`, `KiemTraHttpSqlIT`. SQL requires the approved owner-marked NCTDT test targets and `hocbong.nctdt07.test.enabled=true`, verified port and integrated-auth DLL. Run the preservation proof before committed fixtures. The target named `fresh_test` was already V96, so V96→97 verification is **upgrade evidence**, not a fresh install. Race/HTTP cases retain only their SYN history on the separate upgrade target; never clean or reset it. The shared scope fixture derives its admission year from its canonical term rather than forcing8810. Legacy artificial group freezing is now rejected; actual confirmation is the proof that permits a lock.
+
+---
+
+## T08.3 — UI Kết quả Hội đồng, không migration mới
+
+Mở đợt → Chạy xét và lịch sử → chọn lần xét hoàn tất → **Lập kết quả Hội đồng**, hoặc tab **Kết quả Hội đồng**. Tìm/lọc và phân trang phía server; thao tác Cấp/Không cấp theo từng dòng, các dòng đánh dấu hoặc toàn tập/exact bản xuất. Sửa chỉ tiền cuối kèm lý do trong dialog; loại A/B/C tự động giữ. Preview quỹ toàn nhóm, số âm hợp lệ; lưu nháp giữ nhiều phiên. Chưa có thao tác gửi PP/xác nhận/hiệu lực/ký ở T08.3.
+
+READ cho xem; decision.manage cho sửa/preview/lưu; uploadDocument thêm khi tải PDF. Sau mất ACK, kiểm yêu cầu đã gửi trước khi gửi lại đúng key/body; sau412 đối chiếu và chọn dùng phiên mới rõ ràng. Bản chưa lưu giữ trong bộ nhớ khi chuyển tab/Quay lại; pending command giữ quaF5, theo tài khoản/round/run. Không lưu token hoặc PDF bytes. Biên bản gắn exact savedrevision, SharedPdfViewer xem file hiện hành/lịch sử; không iframe/URLprovider. Lỗi PDF đã bị từ chối cho sửa chọn tệp, lỗi chưa rõ giữ recovery. Giới hạn PDF10.000.000bytes theoT07.1.
+
+GET Council exactrevision thêm `documentIds` từ realFK để F5 đọc đúng tài liệu; ngoài hash/receipt, không migration/schema mới. Adapter AUTHZ chỉ cho multipart POST/tep, dùng shared hooks và boundary do browser tạo; không sửa Auth/Foundation/Shared.
+
+Kiểm từ repo root: `node --test frontend/tests/hocbong-council.test.mjs frontend/tests/hocbong-council-documents.test.mjs frontend/tests/hocbong-authz-client.test.mjs frontend/tests/hocbong-round-screens.test.mjs frontend/tests/hocbong-exports-api.test.mjs frontend/tests/hocbong-runs-api.test.mjs`, rồi `npm.cmd run build` tạifrontend. BrowserSTUB: chạy Vite riêng port5174 rồi `node frontend/e2e/hocbong-council.mjs`; có thể truyền `HB083-Bxx` để chạy đúng ca. Không DB/screenshot/tokenfile trong harness này. API/auth/storage STUB, renderer PDF thật.
+
+Daily launcher REAL: `HoiDongUi.Smoke.ps1 -RoundId 3 -RunId 8`. Wrapper kiểm đúnglauncher/source/JAR, DBowner/marker và toàn bộ SYN9610. Đăng nhập CV/SV một lần, chỉ sửa tiền/lưu nháp CouncilSYN; đọc lạiSQL, giữauto/quỹ/lịch sử, kiểmSV403. Dùng CA launcher, giữ TLS verification và khôi phục env sau chạy, không đưa key/secret vàoGit/chat. Có thể chạy lại thành no-op với cùng nội dung; không seed/ghiCSV/nguồn/quyền hoặc chạyworker/quỹ mới. DEV mẫu hiện tại có Councilrevision2 của run8, tiền cuối người SYN đầu tiên0VND với lý do kiểm UI; đây là dữ liệu synthetic. Cloudinary REAL chưa cấu hình, smoke chỉ đọc metadataPDF, không upload/downloadthật. Chi tiết report/giới hạn tại `my_docs/plans/T08_3_HANDOVER.md` local.
+
+## T08.2 — kết quả Hội đồng / V95–V96, 13/12/2026
+
+Backend `hocbong/kkht/hoidong` cho xem trước/lưu nháp/đọc lịch sử nhiều phiên Cấp–Không cấp. Mỗi phiên chứa toàn tập đủ điều kiện của exact run, chọn nhanh toàn bộ/bỏ hết/tập chỉ định/bản xuất/phiên trước. Chỉ sửa số tiền cuối kèm lý do; giữ A/B/C và tiền tự động. Quỹ preview cộng người Cấp theo snapshot, cho phép âm. Không tự xác nhận, khóa nhóm, ký/công bố hoặc bổ sung UI.
+
+Canonical `/api/ctsv/hoc-bong/quan-ly/kkht/dot-xet/{roundId}/lan-xet/{runId}/hoi-dong`, alias cùng quyền; Accept `application/vnd.ctsv.hocbong.council-1+json`. Đọc cần round.read; preview/save cần decision.manage, không cần round.manage thay thế. Save cần If-Match và UUID Idempotency-Key; sau timeout tra `/lenh/{requestId}` hoặc gửi lại cùng key/body, sau412 đọc context mới để đối chiếu. No-op giữ biên nhận nhỏ trong nhật ký, không nhân bản các dòng quyết định.
+
+V95 tạo `hb_phien_ket_qua_hoi_dong`, `hb_ket_qua_cuoi` và thêm FK nullable vào `hb_tai_lieu_nghiep_vu`. Endpoint `/hoi-dong/phien/{revisionId}/tai-lieu` dùng body/media documents-1 và exact Council ETag, gắn PDF vào đúng revision/dataset SHA. T08.1 legacy vẫn giữ hash/receipt/DTO cũ, dataset NULL. V96 sửa whitelist Base64URL của guard sau khi V95 đã áp test; không sửa V95, dữ liệu hay lịch sử.
+
+`HoiDong.Database.ps1 -Backup` chụp cột cũ/PK/hashes toàn bộ bảng có PK và history, COPY_ONLY/CHECKSUM/VERIFYONLY. Sau migrate chạy `-Compare <baseline>` **trước** login/seed để bảo toàn chính xác dữ liệu trước nâng. Guard cố định DEV2022/ctsv_dev/owner/marker/options. Không reset/drop/clean. `HoiDong.Smoke.ps1 -RoundId 3` dùng launcher và dữ liệu SYN9610 đã có, đăng nhập CV/SV một lần, preview→lưu nháp→đọc đúng phiên/page/receipt/replay/quyền. Mặc định dùng latest completed run. Nếu owner đã sửa phạm vi SYN làm run cũ stale, opt-in `-PrepareSyntheticRun` xác minh toàn CTĐT/MSSV đúng marker rồi confirm quỹ và chạy worker theo input hiện tại; không thay nguồn/phạm vi. Chỉ ghi run/quỹ/nháp Council/nhật ký trên đúng ngữ cảnh SYN; không sửa nguồn, quyền hoặc tài khoản. Cloudinary REAL chưa cấu hình, không chạy upload/download thật từ smoke này.
+
+Kiểm tập trung: `-Dtest=HoiDongEngineTest,HoiDongValidatorTest,HoiDongHttpTest,HoiDongOrderingTest,HoiDongSqlIT,TaiLieuHttpTest,TaiLieuSqlIT,TaiLieuValidatorTest,TaiLieuConfigurationTest`; HTTP/race commit riêng `-Dtest=HoiDongHttpSqlIT`. SQL thêm `-Dhocbong.nctdt07.test.enabled=true` + P00_SQL_PORT/DLL như helper. Reuse hai DB NCTDT riêng được owner cho phép; SQL thường rollback, HTTP giữ fixture SYN-HB-T082 append-only. Auth/grants/storage trong harness là STUB; Tomcat/JPA/SQL/parser/ledger thật. Không lấy kết quả này làm Cloudinary REAL.
+
+`HoiDongMigrationSqlIT` là phép kiểm **triển khai có điều kiện phiên**: dry-run/backup V94→95 phải chạy trước áp và trước fixture commit; V95→96 kiểm riêng `#correctBase64UrlGuardPreservesV95Data`. Không chạy lại baseline94 sau khi đã thêm dữ liệu commit, hoặc gọi DB có tên Fresh là đã cài từ DB trống. Kết quả/giới hạn tại `my_docs/plans/T08_2_HANDOVER.md` local. T08.3 mới nối giao diện, T08.4 hiệu lực, T08.5 PP xác nhận và NCTDT-06 khóa nhóm.
+
+## T08.1 — PDF nghiệp vụ / V94, 13/12/2026
+
+Backend mới ở `hocbong/tailieu`: biên bản/danh sách PDF đã chuẩn bị, metadata đúng đợt/lần xét/phạm vi, lịch sử append-only và primitive khóa phiên. API canonical `/api/ctsv/hoc-bong/quan-ly/kkht/dot-xet/{roundId}/lan-xet/{runId}/tai-lieu`, Accept `application/vnd.ctsv.hocbong.documents-1+json`; alias cùng quyền. File upload/download dùng boundary T07.1. Không sinh PDF, không thêm UI hoặc xác nhận Hội đồng/ký ở task này.
+
+V94 thêm `hb_tai_lieu_nghiep_vu`, dùng Shared `van_ban/phien_ban_van_ban`; hash PDF ở metadata tệp, không lẫn hash dataset. Chỉ đăng ký `hocbong.kkht.decision.manage` cho template/ceiling CV, không ghi user grants. Tài khoản DEV muốn lưu tài liệu cần có quyền này hiệu lực theo cơ chế AUTHZ hiện hành; `round.read` để đọc và `ctsv.files.uploadDocument` để tải PDF lên. PP xác nhận/PHT ký vẫn thuộc task sau.
+
+Kiểm bảo toàn DEV bằng `TaiLieu.Database.ps1 -Backup` trước nâng, rồi `TaiLieu.Database.ps1 -Compare <report-trước-nâng>`. Mặc định chỉ đọc; không dùng baseline sau seed hoặc sau đăng nhập/ghi nghiệp vụ để kết luận dữ liệu trước migration được giữ. Script bảo vệ các cột còn hiệu lực qua V93, giữ lịch sử và dòng phân quyền cũ, chỉ chấp nhận catalog tăng đúng một lần khi áp V94.
+
+Kiểm tập trung từ repo root: `-Dtest=TaiLieuValidatorTest,TaiLieuHttpTest,TaiLieuConfigurationTest,TepQuyenQuyetDinhTest,TepHocBongTest,HocBongAuthzMvcTest` (unit/MockMvc); `-Dtest=TaiLieuMigrationSqlIT` (backup/dry-run/upgrade trước fixture commit), rồi `-Dtest=TaiLieuSqlIT,TaiLieuHttpSqlIT` (SQL/HTTP). SQL dùng `-Dhocbong.nctdt07.test.enabled=true`, `P00_SQL_PORT` và DLL SQL auth như helper đã guard. Tái sử dụng hai DB NCTDT đã được owner cho phép, không tạo/reset/drop/clean. Migration proof ghi baseline trước áp vào `target/t08-1-upgrade-preservation.json`; không chạy lại phép so bảo toàn sau khi đã thêm fixture commit rồi coi đó là baseline mới. SQL thường rollback; HTTP giữ đúng tài liệu/file SYN-HB-T081, không xóa lịch sử append-only.
+
+Harness HTTP chạy Tomcat/SQL thật, Auth/grant/storage STUB; không chứng minh Cloudinary thật. Owner chưa cấu hình Cloudinary và cho phép làm phần còn lại, ghi rõ REAL chưa kiểm. Cấu hình riêng trên máy bằng `.\dev.ps1 storage`, không đưa key/secret vào Git/chat. Kết quả thực chạy và trạng thái DEV nằm trong `my_docs/plans/T08_1_HANDOVER.md` local; mục này không tự khẳng định các gate đã PASS.
+
+Main đã tích hợp ĐRL bỏ `internal-majors` trước T08.1 (`fd3bcf6`); cảnh báo consumer ĐRL trong bàn giao NCTDT-07 bên dưới là lịch sử trước merge này.
 
 ## Hiện hành NCTDT-07 / V93
 

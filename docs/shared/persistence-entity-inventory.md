@@ -1,3 +1,45 @@
+## Current delta — Học bổng T08.4/5 + NCTDT-06 / V97 (13/12/2026)
+
+`kkht.kiemtra.entity.KiemTraKetQua` maps new `hb_kiem_tra_ket_qua`: each submitted dossier references an exact sealed Council revision and frozen business PDF/version, sender/time and actor-bound intent receipt. A submitted row can receive one terminal PP conclusion (`changes_requested` or `confirmed`), reason/time/receipt protected by SQL rowversion CAS. All authorized PP may process submitted dossiers; there is no individual assignment column, account grant or global PP round.read grant. History is retained without a two-version limit.
+
+`KetQuaCuoiHoiDong` adds read-only, DB-defaulted `dang_hieu_luc`; its business fields and dataset hash remain immutable. A filtered unique local `(sinh_vien_id,hoc_ky_id) WHERE dang_hieu_luc=1` covers both CAP and KHONG_CAP. The confirmation trigger activates the exact Council universe, freezes every scope group including groups with no grants, and changes round lifecycle in the same caller transaction; a failed audit rolls everything back. Only effective CAP rows contribute to official totals. No extra scholarship ledger, copied dataset, source update, table drop or old migration rewrite.
+
+Order: policy → rounds → request → Council run → configured-group fence → document/file/version → review CAS. Detail reads acquire the shared document fence then refresh mutable review state before reading effectivity, so ETag/state/totals cannot straddle a confirmation. PDF provider reads run outside SQL transactions with permission/ref/hash checks before and after. Public Foundation/Auth/ManagedFiles ports remain the boundaries; no cascade deletion or Entity output. V97 registers decision.confirm only for canonical PP/HOC_BONG ceiling/template; PHT only signs in its later task. Runtime REAL/STUB and preservation evidence belong in the task handover.
+
+---
+
+## Current delta — Học bổng T08.3 (13/12/2026)
+
+No new migration, Entity, table or column. Source remains V96. GET an exact Council revision includes a `documentIds` read-sidecar projected by the HB Council repository from the existing `TaiLieuNghiepVu.phienKetQuaId` FK, ordered by document ID. It is outside the immutable dataset hash/receipt and does not change T08.1 DTOs or reparent documents. Existing round/run/revision ownership and READ authorization apply. UI stores only pending command metadata in account/context-bound session storage, never tokens or PDF bytes. Draft workflow is still separate from future effectivity and PP confirmation.
+
+---
+
+## Current delta — Học bổng T08.2 / V95–V96 (13/12/2026)
+
+| HB Entity | Table / scalar references |
+|---|---|
+| `kkht.hoidong.entity.PhienKetQuaHoiDong` | New `hb_phien_ket_qua_hoi_dong`: exact round/completed run/published generation/Foundation semester/scope, optional prior Council revision and exact pre-meeting export, actor/time/UUID intent receipt, selection mode, count and sealed dataset SHA-256. |
+| `kkht.hoidong.entity.KetQuaCuoiHoiDong` | New `hb_ket_qua_cuoi`: Council revision + exact eligible automatic result + student + Foundation semester, CAP/KHONG_CAP, integer VND final amount and reason. One row for every eligible person in each revision, including KHONG_CAP. |
+| `tailieu.entity.TaiLieuNghiepVu` | Adds nullable `phien_ket_qua_id` → exact sealed Council revision. New Council-specific create API supplies this reference before persistence; an existing document cannot be reparented. |
+
+Scalar FK writes, no cascade or Entity API output. Council mappings are immutable. SQL validates exact result/run/generation/student/term, complete eligible universe, mandatory adjustment reason, append-only rows/header and dataset hash before publishing a revision. Staging rows stay hidden. Auto A/B/C, automatic amount and demographics are read from existing immutable automatic output; no source/result JSON is copied. Only final money can change. Current context has an ETag; request receipts are actor-bound. A no-op keeps a small `council.noop` receipt in existing `hb_nhat_ky`, not another full revision.
+
+One caller transaction owns header, all decisions, seal/hash and audit. Order: policy → rounds → actor/request → Council run → current group/fund proof; historical reads use immutable refs, not current Foundation data. PDF binding reads `PhienHoiDongAccess` without a reverse Council/round fence; existing document→file→version order is preserved and no network crosses the transaction. Council PDF versions carry the exact Council dataset hash; legacy T08.1 versions retain NULL. PDF byte SHA remains solely the file SHA.
+
+V95 adds two tables, the nullable document FK and scoped guards. V96 corrects the SQL Server Unicode LIKE base64url whitelist (`_`/`-`) after V95 had already been applied on owned test DBs; it rewrites no data/history. V1–V95 remain immutable. All Council revisions are draft output: no grant effectivity, PP confirmation, CTĐT membership freeze, signing or UI is introduced. These belong to T08.3–T08.5/NCTDT-06; do not UPDATE a sealed draft header to implement a later workflow. Runtime and REAL/STUB evidence belongs in the task handover, not this inventory.
+
+---
+
+## Current delta — Học bổng T08.1 / V94 (13/12/2026)
+
+`hocbong.tailieu` adds three scalar JPA mappings: `TaiLieuNghiepVu` → new `hb_tai_lieu_nghiep_vu`, `VanBanHocBong` → existing `van_ban`, and `PhienBanVanBanHocBong` → existing `phien_ban_van_ban`. The latter two mappings only write the `HOC_BONG` namespace; they do not use another module's Entity or Repository. No cascade delete or Entity API output. Root rowversion is a read-only `byte[8]`; JPA and JDBC fences/CAS/audit share the caller transaction with flush/clear/refresh.
+
+The logical root references the exact completed round/run/scope, optional snapshot-group row, actor and Shared document. Versions reference the real PDF file, preserving all earlier versions. PDF bytes/SHA remain in ManagedFiles/`tep_dinh_kem`; `sha256_tap_du_lieu` retains its dataset meaning and stays NULL until the owning Council task supplies a real dataset binding. No result/selection/student copies, extra version table or BLOB. V94 adds scoped HB identity/append-only/freeze/file guards without changing existing Shared trigger definitions or other document namespaces. Writes use receipt → run/document → file → version locks; metadata GETs use a shared run fence. No network call crosses the transaction.
+
+V94 registers only `hocbong.kkht.decision.manage` for canonical CV/HOC_BONG template/ceiling, without direct user grants. Council revision FK, PP confirmation, group freeze, PHT signing and UI remain later tasks. This inventory describes source/schema responsibility, not runtime or Cloudinary verification. [Runbook](../../tools/dev/hocbong/README.md).
+
+---
+
 ## Current delta — NCTDT-07 / V93 (13/12/2026)
 
 V93 drops `nganh_noi_bo`, both internal-major columns on `chuong_trinh_dao_tao`, legacy HB tuition table `kkht_hoc_phi_sinh_vien_ky`, internal-major column on results and obsolete scope scalar/format columns. `NganhNoiBo`, legacy HB tuition Entity and their active repositories/configuration are removed. CTĐT retains its existing direct `nganh_quoc_gia_id` FK; Foundation source tuition `hoc_phi_sinh_vien_ky` and due/paid meanings are unchanged.

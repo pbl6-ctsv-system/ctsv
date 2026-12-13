@@ -35,13 +35,15 @@ class NhomPhamViSqlIT {
  @AfterAll void close(){if(child!=null)child.close();db.close();}
  record Group(long cohort,long groupId,long national,long faculty,long a,long b){}
  Group group(HocBongSqlFixture.Fixture f){
+  // Rollback fixtures use 8810; committed race fixtures allocate another unused canonical semester.
+  String year="20"+db.jdbc.queryForObject("SELECT LEFT(ma,2) FROM dbo.hoc_ky WHERE id=?",String.class,f.source());
   String m="SYN-NCTDT-SCOPE-"+UUID.randomUUID();long a=db.jdbc.queryForObject("SELECT id FROM dbo.chuong_trinh_dao_tao WHERE hoc_ky_bat_dau_id=?",Long.class,f.source());
   long national=db.jdbc.queryForObject("SELECT nganh_quoc_gia_id FROM dbo.chuong_trinh_dao_tao WHERE id=?",Long.class,a);
   long faculty=db.insert("INSERT dbo.don_vi(ma,ten,loai_don_vi) OUTPUT INSERTED.id VALUES(?,N'SYN Khoa','KHOA')",m);
   db.jdbc.update("UPDATE dbo.nganh_quoc_gia SET don_vi_id=? WHERE id=?",faculty,national);
-  long cohort=db.insert("INSERT dbo.khoa_hoc(ma,nam_tuyen_sinh_nguon) OUTPUT INSERTED.id VALUES(?,'2088')",m);
-  db.jdbc.update("UPDATE dbo.chuong_trinh_dao_tao SET bat_dau_nguon='2088' WHERE id=?",a);
-  long b=db.insert("INSERT dbo.chuong_trinh_dao_tao(ma,ten,nganh_quoc_gia_id,bat_dau_nguon,hoc_ky_bat_dau_id,loai_ctdt_nguon) OUTPUT INSERTED.id VALUES(?,N'SYN CTDT B',?,'2088',?,'KS')",m+"-B",national,f.source());
+  long cohort=db.insert("INSERT dbo.khoa_hoc(ma,nam_tuyen_sinh_nguon) OUTPUT INSERTED.id VALUES(?,?)",m,year);
+  db.jdbc.update("UPDATE dbo.chuong_trinh_dao_tao SET bat_dau_nguon=? WHERE id=?",year,a);
+  long b=db.insert("INSERT dbo.chuong_trinh_dao_tao(ma,ten,nganh_quoc_gia_id,bat_dau_nguon,hoc_ky_bat_dau_id,loai_ctdt_nguon) OUTPUT INSERTED.id VALUES(?,N'SYN CTDT B',?,?,?,'KS')",m+"-B",national,year,f.source());
   var made=configured.tao(new NhomCtdtValidator.Tao("SYN Nhom",cohort,faculty,national,List.of(a,b),f.source(),new BigDecimal("-100.000000000001"),configured.nguon(cohort,faculty,national,null).catalogRevision()),UUID.randomUUID(),f.actor());
   return new Group(cohort,Long.parseLong(made.view().body().id()),national,faculty,a,b);
  }

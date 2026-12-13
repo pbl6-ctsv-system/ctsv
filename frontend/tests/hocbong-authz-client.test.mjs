@@ -40,3 +40,6 @@ test('HBAZ-F05 preserves abort signal and never repeats an ambiguous POST',async
  await assert.rejects(()=>wrapped.request(legacy,{method:'POST',signal:abort.signal,headers:{'Content-Type':'application/json'},body:'{}'}),e=>e===error);
  assert.equal(calls,1);assert.equal(signal,abort.signal);
 });
+
+test('HB083-T01 multipart uses shared authz hooks with exact FormData/boundary',async(t)=>{const seen=[],off=setDefaultAuthzHooks({onRevision:v=>seen.push(v)});t.after(off);let call;const data=new FormData();data.append('file',new Blob(['%PDF-1.7']),'SYN.pdf');const wrapped=createHocBongClient({request:async(p,o)=>{call={p,o};return Response.json({id:'7'},{headers:{'X-Authz-Revision':'v9'}});}},transport);await wrapped.request('/api/ctsv/hoc-bong/tep',{method:'POST',body:data,headers:{'Idempotency-Key':'key'}});assert.equal(call.p,'/api/ctsv/hoc-bong/quan-ly/tep');assert.equal(call.o.body,data);assert(!new Headers(call.o.headers).has('Content-Type'));assert.deepEqual(seen,['v9']);await assert.rejects(()=>wrapped.request(legacy,{method:'POST',body:data}));});
+test('HB083-T02 no-op header passes through unchanged',async()=>{const wrapped=createHocBongClient({request:async()=>Response.json({id:'1'},{headers:{Unchanged:'true'}})},transport);assert.equal((await wrapped.request(legacy)).headers.get('Unchanged'),'true');});
