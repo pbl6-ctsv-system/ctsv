@@ -9,7 +9,7 @@ import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
 public record SyncReadFixture(long sourceId, String code, UUID epoch) {
     public static SyncReadFixture create(JdbcTemplate jdbc, Set<String> resources) {
         String code = "S06-" + UUID.randomUUID();
-        long id = SyncOrchestrationSchemaAndLifecycleIT.insertActiveSource(jdbc, code);
+        long id = SyncTestSupport.insertActiveSource(jdbc, code);
         var epoch = UUID.randomUUID();
         for (String resource : resources) {
                 jdbc.update("""

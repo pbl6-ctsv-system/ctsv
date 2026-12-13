@@ -1,7 +1,6 @@
 package pbl6.ctsv.foundation.sync;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -35,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Real 2-connection SQL Server 2022 concurrency proof matrix ({@code ctsv_sync_test}, {@code RCSI=0})
- * covering T1–T5 of {@code docs/sync/contract.md §2.6}.
+ * covering T1–T8 of {@code docs/sync/contract.md §2.6}.
  */
 class SyncConcurrencyProtocolIT {
 
@@ -100,7 +99,7 @@ class SyncConcurrencyProtocolIT {
             allowCommit.countDown();
             assertThat(readerFuture.get(10, TimeUnit.SECONDS)).isTrue();
             var created = dispatchFuture.get(10, TimeUnit.SECONDS);
-            var done = SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup(
+            var done = SyncTestSupport.awaitTerminalGroup(
                     orchestrator, created.groupId(), Duration.ofSeconds(10));
             assertThat(done.status()).isEqualTo("SUCCESS");
 
@@ -171,8 +170,8 @@ class SyncConcurrencyProtocolIT {
             throws Exception {
         DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
-        long sourceId = SyncOrchestrationSchemaAndLifecycleIT.insertActiveSource(
-                jdbc, "SYNC05-T2-" + SyncOrchestrationSchemaAndLifecycleIT.shortId());
+        long sourceId = SyncTestSupport.insertActiveSource(
+                jdbc, "SYNC05-T2-" + SyncTestSupport.shortId());
 
         CountDownLatch enteredUnits = new CountDownLatch(1);
         CountDownLatch releaseUnits = new CountDownLatch(1);
@@ -239,7 +238,7 @@ class SyncConcurrencyProtocolIT {
             assertThat(enteredStaff.await(5, TimeUnit.SECONDS)).isTrue();
             assertRejected(jdbc, sourceId, "units", "SYNC_IN_PROGRESS");
             releaseStaff.countDown();
-            var done = SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup(
+            var done = SyncTestSupport.awaitTerminalGroup(
                     orchestrator, created.groupId(), Duration.ofSeconds(10));
             assertThat(done.status()).isEqualTo("SUCCESS");
 
@@ -261,40 +260,40 @@ class SyncConcurrencyProtocolIT {
     void t3_multiPageDirtyFailureBlocksReadPath1AndChildFkUntilSameEpochRecoveryCompletes() throws Exception {
         DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
-        long sourceId = SyncOrchestrationSchemaAndLifecycleIT.insertActiveSource(
-                jdbc, "SYNC05-T3-" + SyncOrchestrationSchemaAndLifecycleIT.shortId());
-        String tag = SyncOrchestrationSchemaAndLifecycleIT.shortId();
+        long sourceId = SyncTestSupport.insertActiveSource(
+                jdbc, "SYNC05-T3-" + SyncTestSupport.shortId());
+        String tag = SyncTestSupport.shortId();
         UUID epoch = UUID.randomUUID();
         var failPage2 = new AtomicBoolean(true);
 
         var exportIdRef = new AtomicReference<>(UUID.randomUUID());
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/api/dao-tao/nganh-quoc-gia", ex -> {
-            if (SyncOrchestrationSchemaAndLifecycleIT.handleCompleteIfPost(ex)) {
+            if (SyncTestSupport.handleCompleteIfPost(ex)) {
                 return;
             }
             String q = ex.getRequestURI().getQuery();
             if (q != null && q.contains("cursor=p2")) {
                 if (failPage2.get()) {
-                    SyncOrchestrationSchemaAndLifecycleIT.sendProblem(ex, 503, "EXPORT_CAPACITY_EXCEEDED");
+                    SyncTestSupport.sendProblem(ex, 503, "EXPORT_CAPACITY_EXCEEDED");
                 } else {
-                    SyncOrchestrationSchemaAndLifecycleIT.sendJson(ex, 200, SyncOrchestrationSchemaAndLifecycleIT.ctPage(
+                    SyncTestSupport.sendJson(ex, 200, SyncTestSupport.ctPage(
                             epoch, exportIdRef.get(), 15, null,
-                            SyncOrchestrationSchemaAndLifecycleIT.ctItem("8002",
-                                    SyncOrchestrationSchemaAndLifecycleIT.nationalMajorData("NQG2-" + tag, "Điện"))));
+                            SyncTestSupport.ctItem("8002",
+                                    SyncTestSupport.nationalMajorData("NQG2-" + tag, "Điện"))));
                 }
             } else {
                 UUID exportId = UUID.randomUUID();
                 exportIdRef.set(exportId);
-                SyncOrchestrationSchemaAndLifecycleIT.sendJson(ex, 200, SyncOrchestrationSchemaAndLifecycleIT.ctPage(
+                SyncTestSupport.sendJson(ex, 200, SyncTestSupport.ctPage(
                         epoch, exportId, 15, "p2",
-                        SyncOrchestrationSchemaAndLifecycleIT.ctItem("8001",
-                                SyncOrchestrationSchemaAndLifecycleIT.nationalMajorData("NQG1-" + tag, "CNTT"))));
+                        SyncTestSupport.ctItem("8001",
+                                SyncTestSupport.nationalMajorData("NQG1-" + tag, "CNTT"))));
             }
         });
         server.start();
 
-        var props = SyncOrchestrationSchemaAndLifecycleIT.testProperties(server, "SYNC05-T3", 5000);
+        var props = SyncTestSupport.testProperties(server, "SYNC05-T3", 5000);
         var inspector = new SyncReadinessInspector();
         try (var dedicated = SyncDedicatedDataSource.wrapExternal(ds);
              var orchestrator = new SyncGroupOrchestrator(
@@ -306,7 +305,7 @@ class SyncConcurrencyProtocolIT {
                      inspector,
                      (src, res, gid, ctCb) -> {
                          var store = new DurableSyncStore(dedicated.dataSource(), SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
-                         try (var client = SyncOrchestrationSchemaAndLifecycleIT.fastCtClient(props.baseUrl(), res, 1)) {
+                         try (var client = SyncTestSupport.fastCtClient(props.baseUrl(), res, 1)) {
                              var out = new CtSyncService(store, client, new JdbcFoundationTarget(res), src, 1, 1000)
                                      .syncInGroup(gid, ctCb);
                              return new SyncGroupOrchestrator.ResourceExecutionResult(out.run(), out.processed());
@@ -316,7 +315,7 @@ class SyncConcurrencyProtocolIT {
             var g1 = orchestrator.dispatch(new SyncGroupOrchestrator.DispatchCommand(
                     sourceId, SyncResourceRegistry.Scope.CUSTOM, List.of("national-majors"),
                     "T3 lỗi trang 2 khi bootstrap lần đầu", null, null, null));
-            var g1Done = SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup(orchestrator, g1.groupId(), Duration.ofSeconds(15));
+            var g1Done = SyncTestSupport.awaitTerminalGroup(orchestrator, g1.groupId(), Duration.ofSeconds(15));
             assertThat(g1Done.status()).isEqualTo("FAILED");
             assertThat(g1Done.items().getFirst().processedRows()).isEqualTo(1L);
 
@@ -338,8 +337,8 @@ class SyncConcurrencyProtocolIT {
                                 + " source_epoch, che_do, tu_version, den_version, as_of, trang_thai)"
                                 + " VALUES (?, ?, N'programs', ?, ?, ?, ?, 'full', NULL, 15, SYSUTCDATETIME(), 'RUNNING')",
                         childRun, sourceId, childLease.generation, childLease.owner, UUID.randomUUID(), epoch);
-                var childItem = SyncOrchestrationSchemaAndLifecycleIT.ctItem(
-                        "8101", SyncOrchestrationSchemaAndLifecycleIT.programData("CT-" + tag, null, "8001"));
+                var childItem = SyncTestSupport.ctItem(
+                        "8101", SyncTestSupport.programData("CT-" + tag, null, "8001"));
                 assertThatThrownBy(() -> new JdbcFoundationTarget("programs")
                         .apply(childLease.connection, sourceId, childItem))
                         .isInstanceOf(IllegalStateException.class)
@@ -351,7 +350,7 @@ class SyncConcurrencyProtocolIT {
             failPage2.set(false);
             var g2 = orchestrator.retryGroup(new SyncGroupOrchestrator.RetryCommand(
                     sourceId, g1Done.groupId(), "T3 phục hồi sạch cùng source_epoch", null, null, null));
-            var g2Done = SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup(orchestrator, g2.groupId(), Duration.ofSeconds(15));
+            var g2Done = SyncTestSupport.awaitTerminalGroup(orchestrator, g2.groupId(), Duration.ofSeconds(15));
             assertThat(g2Done.status()).isEqualTo("SUCCESS");
 
             try (Connection c2 = ds.getConnection()) {
@@ -372,8 +371,8 @@ class SyncConcurrencyProtocolIT {
     void t4_nonOverlappingCustomGroupHoldingWriteLocksNeverBlocksReadPath1UnderRcsiZero() throws Exception {
         DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
-        long sourceId = SyncOrchestrationSchemaAndLifecycleIT.insertActiveSource(
-                jdbc, "SYNC05-T4-" + SyncOrchestrationSchemaAndLifecycleIT.shortId());
+        long sourceId = SyncTestSupport.insertActiveSource(
+                jdbc, "SYNC05-T4-" + SyncTestSupport.shortId());
         UUID epoch = UUID.randomUUID();
 
         // Seed clean completed baseline for ALL 15 DRL input resources on the exact same source_epoch!
@@ -464,7 +463,7 @@ class SyncConcurrencyProtocolIT {
             assertThat(read(jdbc, sourceId, DRL_15_RESOURCES).sourceEpoch()).isEqualTo(epoch);
             assertThat(System.currentTimeMillis() - startMs).isLessThan(3000L);
             releaseXLocks.countDown();
-            var done = SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup(
+            var done = SyncTestSupport.awaitTerminalGroup(
                     orchestrator, created.groupId(), Duration.ofSeconds(10));
             assertThat(done.status()).isEqualTo("SUCCESS");
         }
@@ -474,8 +473,8 @@ class SyncConcurrencyProtocolIT {
     void t5_abruptConnectionAbortReconcilesAllFourTablesAndFencesZombieWorker() throws Exception {
         DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
-        long sourceId = SyncOrchestrationSchemaAndLifecycleIT.insertActiveSource(
-                jdbc, "SYNC05-T5-" + SyncOrchestrationSchemaAndLifecycleIT.shortId());
+        long sourceId = SyncTestSupport.insertActiveSource(
+                jdbc, "SYNC05-T5-" + SyncTestSupport.shortId());
 
         UUID groupId = UUID.randomUUID();
         UUID owner = UUID.randomUUID();
@@ -600,7 +599,7 @@ class SyncConcurrencyProtocolIT {
             var next = orchestrator.dispatch(new SyncGroupOrchestrator.DispatchCommand(
                     sourceId, SyncResourceRegistry.Scope.CUSTOM, List.of("units", "ethnicities"),
                     "T5 chạy lại sau khi reconcile crash", null, null, null));
-            var nextDone = SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup(
+            var nextDone = SyncTestSupport.awaitTerminalGroup(
                     orchestrator, next.groupId(), Duration.ofSeconds(10));
             assertThat(nextDone.status()).isEqualTo("SUCCESS");
         }
@@ -628,17 +627,16 @@ class SyncConcurrencyProtocolIT {
     void t6_crashedUnitsMidMultiPageBlocksReadPath1AndChildFkBeforeReconcile() throws Exception {
         DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
-        long sourceId = SyncOrchestrationSchemaAndLifecycleIT.insertActiveSource(
-                jdbc, "SYNC05-T6-" + SyncOrchestrationSchemaAndLifecycleIT.shortId());
-        String tag = SyncOrchestrationSchemaAndLifecycleIT.shortId();
+        long sourceId = SyncTestSupport.insertActiveSource(
+                jdbc, "SYNC05-T6-" + SyncTestSupport.shortId());
+        String tag = SyncTestSupport.shortId();
         UUID epoch = UUID.randomUUID();
 
         var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
-        SyncTargetTestSupport.applyFull(store, sourceId, "units", epoch, 10);
+        SyncTestSupport.applyFull(store, sourceId, "units", epoch, 10);
         var crashedHandle = store.acquire(sourceId, "units");
-        var item = SyncOrchestrationSchemaAndLifecycleIT.unitItem("7001", "DV-T6-" + tag, "Khoa CNTT");
-        var page = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
-                SyncOrchestrationSchemaAndLifecycleIT.ctPage(epoch, 11, "next-page", item));
+        var item = SyncTestSupport.unitItem("7001", "DV-T6-" + tag, "Khoa CNTT");
+        var page = SyncTestSupport.JSON.readTree(SyncTestSupport.ctPage(epoch, 11, "next-page", item));
         var crashedRunId = store.beginRun(crashedHandle, page);
         assertThat(store.page(crashedHandle, crashedRunId, 1, null, page, new JdbcFoundationTarget("units"))
                 .complete()).isFalse();
@@ -668,8 +666,8 @@ class SyncConcurrencyProtocolIT {
                             + " source_epoch, che_do, tu_version, den_version, as_of, trang_thai)"
                             + " VALUES (?, ?, N'staff', ?, ?, ?, ?, 'full', NULL, 10, SYSUTCDATETIME(), 'RUNNING')",
                     staffRun, sourceId, staffLease.generation, staffLease.owner, UUID.randomUUID(), epoch);
-            var staffItem = SyncOrchestrationSchemaAndLifecycleIT.ctItem(
-                    "7101", SyncOrchestrationSchemaAndLifecycleIT.staffData("CB-T6-" + tag, "7001", "GV Test"));
+            var staffItem = SyncTestSupport.ctItem(
+                    "7101", SyncTestSupport.staffData("CB-T6-" + tag, "7001", "GV Test"));
             assertThatThrownBy(() -> new JdbcFoundationTarget("staff").apply(staffLease.connection, sourceId, staffItem))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("FK_MAPPING_REQUIRED");
@@ -681,8 +679,8 @@ class SyncConcurrencyProtocolIT {
     void t7_abBaStressDispatchReconcileVsReadPath1HasZeroDeadlock() throws Exception {
         DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
-        long sourceId = SyncOrchestrationSchemaAndLifecycleIT.insertActiveSource(
-                jdbc, "SYNC05-T7-" + SyncOrchestrationSchemaAndLifecycleIT.shortId());
+        long sourceId = SyncTestSupport.insertActiveSource(
+                jdbc, "SYNC05-T7-" + SyncTestSupport.shortId());
         UUID epoch = UUID.randomUUID();
 
         // Seed clean baseline for ethnicities AND a dead RUNNING group + dead RUNNING ct26 run so Dispatch TX
@@ -739,7 +737,7 @@ class SyncConcurrencyProtocolIT {
             var gate = readerFuture.get(10, TimeUnit.SECONDS);
             assertThat(gate.eligible()).isTrue();
             var dispatched = dispatchFuture.get(10, TimeUnit.SECONDS);
-            var done = SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup(
+            var done = SyncTestSupport.awaitTerminalGroup(
                     orchestrator, dispatched.groupId(), Duration.ofSeconds(10));
             assertThat(done.status()).isEqualTo("SUCCESS");
             assertThat(jdbc.queryForObject("SELECT trang_thai FROM dbo.dong_bo_goi WHERE id = ?", String.class, deadGroupId))
@@ -753,13 +751,13 @@ class SyncConcurrencyProtocolIT {
     void t8_liveCt26PageWriteNeverDeadlocksWithParallelNonOverlappingDispatchReconcile() throws Exception {
         DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
-        long sourceId = SyncOrchestrationSchemaAndLifecycleIT.insertActiveSource(
-                jdbc, "SYNC05-T8-" + SyncOrchestrationSchemaAndLifecycleIT.shortId());
-        String tag = SyncOrchestrationSchemaAndLifecycleIT.shortId();
+        long sourceId = SyncTestSupport.insertActiveSource(
+                jdbc, "SYNC05-T8-" + SyncTestSupport.shortId());
+        String tag = SyncTestSupport.shortId();
         UUID epoch = UUID.randomUUID();
-        JsonNode pageJson = new ObjectMapper().readTree(SyncOrchestrationSchemaAndLifecycleIT.ctPage(
+        JsonNode pageJson = SyncTestSupport.JSON.readTree(SyncTestSupport.ctPage(
                 epoch, 10, null,
-                SyncOrchestrationSchemaAndLifecycleIT.ctItem("9001", Map.of("code", "DT-T8-" + tag, "name", "Kinh"))));
+                SyncTestSupport.ctItem("9001", Map.of("code", "DT-T8-" + tag, "name", "Kinh"))));
 
         CountDownLatch holdingPkLock = new CountDownLatch(1);
         CountDownLatch releasePage = new CountDownLatch(1);
@@ -826,12 +824,13 @@ class SyncConcurrencyProtocolIT {
             releasePage.countDown();
             var pageOutcome = pageFuture.get(10, TimeUnit.SECONDS);
             assertThat(pageOutcome.complete()).isTrue();
-            assertThat(SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup(
+            assertThat(SyncTestSupport.awaitTerminalGroup(
                     orchestrator, otherGroup.groupId(), Duration.ofSeconds(10)).status()).isEqualTo("SUCCESS");
         } finally {
             pool.shutdownNow();
         }
     }
+
     static VerifiedSourceContext read(JdbcTemplate jdbc, long source, Set<String> resources) {
         String code = jdbc.queryForObject("SELECT ma FROM dbo.he_thong_ngoai WHERE id = ?", String.class, source);
         var port = new JdbcFoundationSyncReadPort(jdbc, code, new SyncReadinessInspector());

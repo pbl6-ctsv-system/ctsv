@@ -55,7 +55,7 @@ final class SyncAdminFixture implements AutoCloseable {
         tx = new DataSourceTransactionManager(ds);
         auth = AuthzAuthTestBridge.create(jdbc, tx, () -> null);
         String tag = "s07." + account.toString().substring(0, 10);
-        user = SyncOrchestrationSchemaAndLifecycleIT.insertUser(jdbc, tag + "@example.invalid");
+        user = SyncTestSupport.insertUser(jdbc, tag + "@example.invalid");
         jdbc.update("""
                 INSERT dbo.TaiKhoan(ID,TenDangNhap,TenDangNhapChuanHoa,MatKhauHash,TrangThai,PhienBanToken,ThoiDiemTao,ThoiDiemCapNhat)
                 VALUES(?,?,?,?,1,1,SYSUTCDATETIME(),SYSUTCDATETIME())

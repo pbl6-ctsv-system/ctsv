@@ -19,8 +19,8 @@ import pbl6.ctsv.foundation.repository.JdbcStaffReferenceRepository;
 import pbl6.ctsv.foundation.repository.JdbcStudentReferenceRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static pbl6.ctsv.foundation.sync.SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup;
-import static pbl6.ctsv.foundation.sync.SyncOrchestrationSchemaAndLifecycleIT.insertActiveSource;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.awaitTerminalGroup;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.insertActiveSource;
 
 /** Real SIS HTTP, CT-26 and SQL Server. Only synthetic data on the two guarded test databases. */
 public class SyncSourceTraceIT {
@@ -41,7 +41,7 @@ public class SyncSourceTraceIT {
 
         public long local(String resource, long externalId) {
             String table = FoundationResourceCatalog.resource(resource).target();
-            return SyncTargetTestSupport.localId(jdbc, table, sourceId, Long.toString(externalId));
+            return SyncTestSupport.localId(jdbc, table, sourceId, Long.toString(externalId));
         }
     }
 
@@ -76,7 +76,7 @@ public class SyncSourceTraceIT {
         var inspector = new SyncReadinessInspector();
         var port = new JdbcFoundationSyncReadPort(jdbc, CODE, inspector);
         long source = insertActiveSource(jdbc, CODE);
-        try (var provider = new P02ResourceProvider()) {
+        try (var provider = new SyncTestSupport.SisProviderProcess()) {
             provider.start();
             var props = new SyncOrchestratorProperties(true, CODE, provider.uri, provider.key,
                     SyncTargetTestDatabase.DATABASE_NAME, "DEV2022", null, 5000, 1, 120000);

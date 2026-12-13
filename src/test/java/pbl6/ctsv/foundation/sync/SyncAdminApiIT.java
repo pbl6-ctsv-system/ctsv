@@ -191,7 +191,7 @@ class SyncAdminApiIT {
     @Test
     void disabledWorkerKeepsReadModelsAvailableButRejectsNewWork() throws Exception {
         var source = f.source("units", "plans");
-        SyncTargetTestSupport.applyFull(new DurableSyncStore(f.ds, SyncTargetTestDatabase.DATABASE_NAME, "DEV2022"),
+        SyncTestSupport.applyFull(new DurableSyncStore(f.ds, SyncTargetTestDatabase.DATABASE_NAME, "DEV2022"),
                 source.sourceId(), "units", source.epoch(), 1);
         MockMvc mvc = f.mvc(source.code(), null);
         mvc.perform(get(PATH + "/tong-quan").header("Authorization", AUTH))
@@ -233,7 +233,7 @@ class SyncAdminApiIT {
             first = response.getContentAsString();
             String id = f.mapper.readTree(first).get("groupId").asText();
             assertThat(response.getHeader("Location")).isEqualTo(PATH + "/goi/" + id);
-            SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup(worker, UUID.fromString(id), Duration.ofSeconds(10));
+            SyncTestSupport.awaitTerminalGroup(worker, UUID.fromString(id), Duration.ofSeconds(10));
             mvc.perform(get(PATH + "/goi/" + id).header("Authorization", AUTH))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SUCCESS"))
                     .andExpect(jsonPath("$.triggeredByUserId").value(Long.toString(f.user)))
@@ -261,7 +261,7 @@ class SyncAdminApiIT {
     @Test
     void historyFiltersBeforePagingAndNeverReturnsRawFailureText() throws Exception {
         var source = f.source("units", "plans");
-        SyncTargetTestSupport.applyFull(new DurableSyncStore(f.ds, SyncTargetTestDatabase.DATABASE_NAME, "DEV2022"),
+        SyncTestSupport.applyFull(new DurableSyncStore(f.ds, SyncTargetTestDatabase.DATABASE_NAME, "DEV2022"),
                 source.sourceId(), "units", source.epoch(), 1);
         UUID run = UUID.randomUUID();
         f.jdbc.update("""
