@@ -109,7 +109,15 @@ public final class DrlReferenceData {
     public Optional<Staff> findSuggestedHomeroomTeacher(VerifiedSourceContext context, long semesterId, long evaluationClassId) {
         var teachers = staff.findAssignedHomeroomTeachers(context, semesterId, Set.of(evaluationClassId))
                 .getOrDefault(evaluationClassId, List.of());
-        return teachers.size() == 1 ? Optional.of(teachers.getFirst()) : Optional.empty();
+        if (teachers.size() != 1) {
+            return Optional.empty();
+        }
+        var teacher = teachers.getFirst();
+        var faculties = findManagingFaculties(context, List.of(evaluationClassId));
+        if (faculties.size() != 1 || !Long.valueOf(faculties.getFirst().id()).equals(teacher.employingUnitId())) {
+            return Optional.empty();
+        }
+        return Optional.of(teacher);
     }
 
     /** Only an unambiguous assignment to the student's resolved evaluation class can be suggested. */
