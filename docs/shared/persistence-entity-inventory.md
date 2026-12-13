@@ -1,3 +1,13 @@
+## Current delta — Học bổng T08.4/5 + NCTDT-06 / V97 (13/12/2026)
+
+`kkht.kiemtra.entity.KiemTraKetQua` maps new `hb_kiem_tra_ket_qua`: each submitted dossier references an exact sealed Council revision and frozen business PDF/version, sender/time and actor-bound intent receipt. A submitted row can receive one terminal PP conclusion (`changes_requested` or `confirmed`), reason/time/receipt protected by SQL rowversion CAS. All authorized PP may process submitted dossiers; there is no individual assignment column, account grant or global PP round.read grant. History is retained without a two-version limit.
+
+`KetQuaCuoiHoiDong` adds read-only, DB-defaulted `dang_hieu_luc`; its business fields and dataset hash remain immutable. A filtered unique local `(sinh_vien_id,hoc_ky_id) WHERE dang_hieu_luc=1` covers both CAP and KHONG_CAP. The confirmation trigger activates the exact Council universe, freezes every scope group including groups with no grants, and changes round lifecycle in the same caller transaction; a failed audit rolls everything back. Only effective CAP rows contribute to official totals. No extra scholarship ledger, copied dataset, source update, table drop or old migration rewrite.
+
+Order: policy → rounds → request → Council run → configured-group fence → document/file/version → review CAS. Detail reads acquire the shared document fence then refresh mutable review state before reading effectivity, so ETag/state/totals cannot straddle a confirmation. PDF provider reads run outside SQL transactions with permission/ref/hash checks before and after. Public Foundation/Auth/ManagedFiles ports remain the boundaries; no cascade deletion or Entity output. V97 registers decision.confirm only for canonical PP/HOC_BONG ceiling/template; PHT only signs in its later task. Runtime REAL/STUB and preservation evidence belong in the task handover.
+
+---
+
 ## Current delta — Học bổng T08.3 (13/12/2026)
 
 No new migration, Entity, table or column. Source remains V96. GET an exact Council revision includes a `documentIds` read-sidecar projected by the HB Council repository from the existing `TaiLieuNghiepVu.phienKetQuaId` FK, ordered by document ID. It is outside the immutable dataset hash/receipt and does not change T08.1 DTOs or reparent documents. Existing round/run/revision ownership and READ authorization apply. UI stores only pending command metadata in account/context-bound session storage, never tokens or PDF bytes. Draft workflow is still separate from future effectivity and PP confirmation.

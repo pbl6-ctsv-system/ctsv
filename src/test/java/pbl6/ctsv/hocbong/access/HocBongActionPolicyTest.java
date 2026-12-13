@@ -27,5 +27,12 @@ class HocBongActionPolicyTest {
   var actions=HocBongActionPolicy.actions(Set.of(QuyenHocBong.DECISION),root+"/lan-xet/1/hoi-dong/phien/2",json.readTree("{\"state\":\"draft\",\"datasetHash\":\"hash\"}"),HocBongActionPolicy.State.NONE);
   assertThat(actions).containsExactly("council.document.create");
  }
+ @Test void reviewActionsUseOwnPermissionAndSubmittedStateWithoutGlobalRoundRead()throws Exception{
+  String path="/api/ctsv/hoc-bong/quan-ly/kkht/kiem-tra/1";
+  assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.CONFIRM),path,json.readTree("{\"review\":{\"state\":\"submitted\"}}"),HocBongActionPolicy.State.NONE)).containsExactly("review.read","review.request-changes","review.confirm");
+  assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.CONFIRM),path,json.readTree("{\"review\":{\"state\":\"confirmed\"}}"),HocBongActionPolicy.State.NONE)).containsExactly("review.read");
+  assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.DECISION),root+"/lan-xet/1/hoi-dong/kiem-tra",json.readTree("{\"canSubmit\":true}"),HocBongActionPolicy.State.NONE)).containsExactly("review.read","review.submit");
+  assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.READ),path,json.readTree("{\"review\":{\"state\":\"submitted\"}}"),HocBongActionPolicy.State.NONE)).doesNotContain("review.read","review.confirm","review.submit");
+ }
 
 }

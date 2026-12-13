@@ -1,4 +1,23 @@
-# KKHT 0.5 — fixture và smoke DEV
+# Công cụ fixture và smoke DEV Học bổng
+
+## T08.4/5 + NCTDT-06 — Council review and effectivity (V97)
+
+One migration adds review rounds and a default-false effective marker on final decisions. Only PP can confirm via `hocbong.kkht.decision.confirm`; any authorized PP may process a submitted dossier. No assignee selection, global PP `round.read`, user grants, PHT confirmation, signing or publication. The existing Council headers/business rows/hashes remain immutable. A local filtered unique student/semester key covers both granted and not-granted effective decisions. Confirmation, all scope-group membership locks (including zero grants), round lifecycle and audit share one transaction.
+
+This is backend/API delivery. The send/review workflow UI is **T08.6**. Submit pins and freezes the exact saved Council/PDF version; return-for-changes keeps its history. A new cycle may reuse the same frozen PDF when content is unchanged, or reference a new document/revision when changed. Download rechecks permission and exact refs after reading private storage outside the SQL transaction.
+
+```powershell
+.\tools\dev\hocbong\KiemTra.Database.ps1 -Backup  # guarded DEV COPY_ONLY/CHECKSUM/VERIFYONLY + old-column baseline
+# After source/main/version checks, test verification and dev.ps1 migrate/start:
+.\tools\dev\hocbong\KiemTra.Database.ps1 -Compare <baseline-json>
+.\tools\dev\hocbong\KiemTra.Smoke.ps1            # daily real launcher, current SYN9610 round3/run8
+```
+
+The smoke logs in once per DEV CV/SV, reads exact context/server pages, verifies invalid commands leave no receipt and checks denied roles before parsing. It does not insert a fake PDF, grant roles, seed a PP account or alter source/CSV/business data. Cloudinary REAL and the full PP workflow on DEV need configured storage and an authorized PP account; the owning user has left Cloudinary unconfigured. Record that limitation separately from real HTTP/JPA/SQL/PDF-byte tests with a storage STUB.
+
+Focused automated tests: `KiemTraValidatorTest`, `KiemTraHttpTest`, `KiemTraPdfServiceTest`, `KiemTraSqlIT`, `KiemTraMigrationSqlIT`, `KiemTraRaceSqlIT`, `KiemTraHttpSqlIT`. SQL requires the approved owner-marked NCTDT test targets and `hocbong.nctdt07.test.enabled=true`, verified port and integrated-auth DLL. Run the preservation proof before committed fixtures. The target named `fresh_test` was already V96, so V96→97 verification is **upgrade evidence**, not a fresh install. Race/HTTP cases retain only their SYN history on the separate upgrade target; never clean or reset it. The shared scope fixture derives its admission year from its canonical term rather than forcing8810. Legacy artificial group freezing is now rejected; actual confirmation is the proof that permits a lock.
+
+---
 
 ## T08.3 — UI Kết quả Hội đồng, không migration mới
 

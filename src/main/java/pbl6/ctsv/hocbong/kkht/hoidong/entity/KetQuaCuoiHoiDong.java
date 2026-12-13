@@ -15,7 +15,9 @@ public class KetQuaCuoiHoiDong {
  @Column(name="quyet_dinh",nullable=false,length=16) private String quyetDinh;
  @Column(name="muc_hb_cuoi",nullable=false,precision=38,scale=0) private BigDecimal mucCuoi;
  @Nationalized @Column(name="ly_do",length=2000) private String lyDo;
+ @Column(name="dang_hieu_luc",nullable=false,insertable=false,updatable=false) private boolean dangHieuLuc;
  protected KetQuaCuoiHoiDong(){}
  public KetQuaCuoiHoiDong(long revision,Dong value){phienId=revision;ketQuaId=value.resultId();sinhVienId=value.studentId();hocKyId=value.semesterId();quyetDinh=value.decision();mucCuoi=value.finalAmount();lyDo=value.reason();}
  public Long getId(){return id;}public long getPhienId(){return phienId;}public long getKetQuaId(){return ketQuaId;}public long getSinhVienId(){return sinhVienId;}public long getHocKyId(){return hocKyId;}public String getQuyetDinh(){return quyetDinh;}public BigDecimal getMucCuoi(){return mucCuoi;}public String getLyDo(){return lyDo;}
+ public boolean isDangHieuLuc(){return dangHieuLuc;}
 }
