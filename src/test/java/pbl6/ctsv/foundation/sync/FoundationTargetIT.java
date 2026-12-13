@@ -45,6 +45,7 @@ class FoundationTargetIT {
     @Test void parentIsResolvedBySourceMappingAndMissingOrAbsentParentRollsBackPage()throws Exception{
         long source=DurableStoreIT.source();var parent=data("national-majors").put("code","NQG").put("name","Giả lập");
         apply(source,"national-majors",1,change(80001,parent));long parentId=local(source,"nganh_quoc_gia",80001);
+        apply(source,"plans",1);
         var good=data("programs").put("code","NTQ").put("national_major_source_id","80001");
         apply(source,"programs",2,change(80002,good));
         assertThat(value("SELECT nganh_quoc_gia_id FROM dbo.chuong_trinh_dao_tao WHERE id="+local(source,"chuong_trinh_dao_tao",80002))).isEqualTo(Long.toString(parentId));
@@ -57,9 +58,11 @@ class FoundationTargetIT {
 
     @Test void studentSyncNeverRewritesVerifiedProcessOrLocalContactFields()throws Exception{
         long source=DurableStoreIT.source();
+        for(String p:List.of("units","ethnicities","nationalities","localities","plans","national-majors"))apply(source,p,1);
         var a=data("programs").put("code","PROG-A-"+source);var b=data("programs").put("code","PROG-B-"+source);
         apply(source,"programs",1,change(77001,a));
         apply(source,"cohorts",1,change(77003,data("cohorts").put("code","COHORT-"+source)));
+        apply(source,"classes",1);
         long originalProgram=local(source,"chuong_trinh_dao_tao",77001);
         var d=data("students").put("student_code","SV-"+UUID.randomUUID()).put("full_name","SV giả lập").put("program_source_id","77001").put("cohort_source_id","77003");
         apply(source,"students",1,change(70001,d));long id=local(source,"sinh_vien",70001);
@@ -78,7 +81,9 @@ class FoundationTargetIT {
     }
 
     @Test void decimalExactnessNullAndUnresolvedReferenceRemainDistinct()throws Exception{
-        long source=DurableStoreIT.source();var d=data("academic-results").put("credit_ratio","123456789012345678.1234567890").put("study_average_10","0.0000000000");
+        long source=DurableStoreIT.source();
+        for(String p:List.of("units","ethnicities","nationalities","localities","plans","cohorts","national-majors","programs","classes","students","rooms"))apply(source,p,1);
+        var d=data("academic-results").put("credit_ratio","123456789012345678.1234567890").put("study_average_10","0.0000000000");
         apply(source,"academic-results",1,change(60001,d));long id=local(source,"du_lieu_hoc_vu_dong_bo",60001);
         assertThat(value("SELECT CONVERT(varchar(64),tc_ty_le) FROM dbo.du_lieu_hoc_vu_dong_bo WHERE id="+id)).isEqualTo("123456789012345678.1234567890");
         assertThat(value("SELECT hp_dang_ky FROM dbo.du_lieu_hoc_vu_dong_bo WHERE id="+id)).isNull();

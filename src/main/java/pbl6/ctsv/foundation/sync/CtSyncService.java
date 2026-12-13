@@ -106,7 +106,7 @@ public final class CtSyncService {
             UUID groupId, Consumer<UUID> onRunStarted, BaselineApproval approval) {
         boolean inGroup = groupId != null;
         try (var lease = inGroup
-                ? store.acquireInGroup(source, target.resource())
+                ? store.acquireInGroup(source, target.resource(), groupId)
                 : store.acquire(source, target.resource())) {
             boolean forceFull = approval != null;
             int expired = 0;

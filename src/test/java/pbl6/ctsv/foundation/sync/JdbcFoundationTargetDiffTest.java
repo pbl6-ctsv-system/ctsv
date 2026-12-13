@@ -165,6 +165,39 @@ class JdbcFoundationTargetDiffTest {
     }
 
     @Test
+    void applyChangeWithVerifiedParentsSkipsPerRowEpochQueriesWhileStillResolvingForeignKey() throws Exception {
+        var executedSql = new ArrayList<String>();
+        Connection conn = mockConnection(executedSql, (sql, rs) -> {
+            if (sql.contains("FROM dbo.[nganh_quoc_gia]")) {
+                when(rs.next()).thenReturn(true, false);
+                when(rs.getLong(1)).thenReturn(501L);
+            } else if (sql.startsWith("INSERT dbo.[chuong_trinh_dao_tao]")) {
+                when(rs.next()).thenReturn(true, false);
+                when(rs.getLong(1)).thenReturn(901L);
+            } else {
+                when(rs.next()).thenReturn(false);
+            }
+        });
+
+        var target = new JdbcFoundationTarget("programs");
+        var data = JSON.createObjectNode();
+        for (var field : FoundationResourceCatalog.resource("programs").fields()) {
+            if (!"source_id".equals(field.json())) {
+                data.putNull(field.json());
+            }
+        }
+        data.put("code", "CT-01")
+                .put("name", "CNTT")
+                .put("national_major_source_id", "80001");
+
+        var applied = target.applyChangeWithVerifiedParents(conn, 10L, upsert("2001", data));
+        assertThat(applied).isEqualTo(new SyncTarget.Applied(901L, true));
+        assertThat(executedSql)
+                .noneMatch(sql -> sql.contains("dong_bo_luot") || sql.contains("dong_bo_trang_thai"));
+        assertThat(executedSql).anyMatch(sql -> sql.contains("FROM dbo.[nganh_quoc_gia]"));
+    }
+
+    @Test
     void unknownDeleteSkipsZeroRowMarkAbsentUpdateAndReturnsNull() throws Exception {
         var executedSql = new ArrayList<String>();
         Connection conn = mockConnection(executedSql, (sql, rs) -> when(rs.next()).thenReturn(false));
@@ -268,6 +301,16 @@ class JdbcFoundationTargetDiffTest {
         var missing = mockConnection(sql, (query, rs) -> when(rs.next()).thenReturn(false));
         assertThat(target.apply(missing, 10L, SyncTargetTestSupport.deleteItem(999, 7))).isNull();
         assertThat(sql).noneMatch(q -> q.startsWith("UPDATE ") || q.startsWith("INSERT "));
+    }
+
+    @Test
+    void verifyDagParentsReturnsFalseForUnregisteredResourceAndTrueForRootResource() throws Exception {
+        var sql = new ArrayList<String>();
+        Connection conn = mockConnection(sql, (q, rs) -> {});
+        var epoch = java.util.UUID.randomUUID();
+        assertThat(SyncStoreGuards.verifyDagParentsInTransaction(conn, 10L, "synthetic-unregistered", epoch)).isFalse();
+        assertThat(SyncStoreGuards.verifyDagParentsInTransaction(conn, 10L, "units", epoch)).isTrue();
+        assertThat(sql).isEmpty();
     }
 
     private static ObjectNode upsert(String sourceId, ObjectNode data) {

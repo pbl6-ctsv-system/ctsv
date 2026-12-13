@@ -128,6 +128,16 @@ public final class JdbcFoundationTarget implements SyncTarget {
 
     @Override
     public Applied applyChange(Connection c, long source, JsonNode item) throws SQLException {
+        return applyChangeInternal(c, source, item, false);
+    }
+
+    @Override
+    public Applied applyChangeWithVerifiedParents(Connection c, long source, JsonNode item) throws SQLException {
+        return applyChangeInternal(c, source, item, true);
+    }
+
+    private Applied applyChangeInternal(
+            Connection c, long source, JsonNode item, boolean parentsVerifiedInTx) throws SQLException {
         long numericSourceId = CtSchema.number(item.path("source_id"));
         String sourceId = Long.toString(numericSourceId);
         if ("delete".equals(item.path("operation").asText())) {
@@ -139,7 +149,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
         }
 
         ExistingRow existing = findExistingRow(c, source, sourceId);
-        Map<String, Object> incomingValues = buildIncomingValues(c, source, sourceId, item.path("data"));
+        Map<String, Object> incomingValues = buildIncomingValues(c, source, sourceId, item.path("data"), parentsVerifiedInTx);
 
         long localId;
         if (existing == null) {
@@ -195,7 +205,8 @@ public final class JdbcFoundationTarget implements SyncTarget {
     }
 
     private Map<String, Object> buildIncomingValues(
-            Connection c, long source, String sourceId, JsonNode data) throws SQLException {
+            Connection c, long source, String sourceId, JsonNode data, boolean parentsVerifiedInTx)
+            throws SQLException {
         var values = new LinkedHashMap<String, Object>(writeColumns.size());
         var canonical = JSON.createObjectNode();
         boolean needsReference = false;
@@ -212,7 +223,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
                 throw new IllegalArgumentException("Null required source field: " + field.json());
             }
             canonical.set(field.json(), node);
-            Object resolved = resolveFieldValue(c, source, field, node);
+            Object resolved = resolveFieldValue(c, source, field, node, parentsVerifiedInTx);
             if (!node.isNull() && field.ref() != null && !RESOLVED_TEXT_REFS.contains(field.ref())) {
                 needsReference = true;
             }
@@ -231,12 +242,18 @@ public final class JdbcFoundationTarget implements SyncTarget {
     }
 
     private Object resolveFieldValue(
-            Connection c, long source, FoundationResourceCatalog.Field field, JsonNode node) throws SQLException {
+            Connection c,
+            long source,
+            FoundationResourceCatalog.Field field,
+            JsonNode node,
+            boolean parentsVerifiedInTx) throws SQLException {
         if (node.isNull()) {
             return null;
         }
         if (field.parent() != null) {
-            requireSameEpoch(c, source, field.parent());
+            if (!parentsVerifiedInTx) {
+                requireSameEpoch(c, source, field.parent());
+            }
             Long parentId = resolveParentId(c, source, field, node);
             if (parentId == null) {
                 throw new IllegalStateException("FK_MAPPING_REQUIRED: " + field.json());

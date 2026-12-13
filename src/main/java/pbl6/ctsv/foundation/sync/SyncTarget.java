@@ -17,6 +17,15 @@ public interface SyncTarget {
     /** Unknown DELETE returns null, creating no false mapping. */
     Applied applyChange(Connection connection, long source, JsonNode change) throws SQLException;
 
+    /**
+     * Used by {@link DurableSyncStore} after verifying every direct DAG parent's checkpoint, {@code !dirty},
+     * and {@code source_epoch} once per page transaction, avoiding redundant per-row/per-FK epoch queries.
+     */
+    default Applied applyChangeWithVerifiedParents(Connection connection, long source, JsonNode change)
+            throws SQLException {
+        return applyChange(connection, source, change);
+    }
+
     /** Callers such as the tuition adapter need the local key only. */
     default Long apply(Connection connection, long source, JsonNode change) throws SQLException {
         var result = applyChange(connection, source, change);

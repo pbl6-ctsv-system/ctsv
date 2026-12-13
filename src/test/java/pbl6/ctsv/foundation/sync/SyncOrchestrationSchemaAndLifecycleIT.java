@@ -784,13 +784,22 @@ class SyncOrchestrationSchemaAndLifecycleIT {
 
             for (int i = 0; i < 3; i++) {
                 UUID gid = UUID.randomUUID();
+                UUID owner = UUID.randomUUID();
+                jdbc.update("""
+                        INSERT dbo.dong_bo_goi(id, he_thong_nguon_id, pham_vi, tai_nguyen_yeu_cau_json,
+                            trang_thai, chu_so_huu, tong_so_muc)
+                        VALUES (?, ?, N'CUSTOM', N'["units","ethnicities"]', N'RUNNING', ?, 2)
+                        """, gid, sourceId, owner);
                 try (var gLease = SyncLockProtocol.acquireGroupLease(
-                        poolDs, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, sourceId, gid, UUID.randomUUID());
-                     var ctLease = store.acquireInGroup(sourceId, "ethnicities");
-                     var uHandle = store.acquireInGroup(sourceId, "units")) {
+                        poolDs, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, sourceId, gid, owner);
+                     var ctLease = store.acquireInGroup(sourceId, "ethnicities", gid, owner);
+                     var uHandle = store.acquireInGroup(sourceId, "units", gid, owner)) {
                     assertThat(ctLease.generation).isPositive();
                     assertThat(uHandle.connection.isClosed()).isFalse();
                 }
+                jdbc.update(
+                        "UPDATE dbo.dong_bo_goi SET trang_thai = N'SUCCESS', so_muc_thanh_cong = 2, thoi_diem_ket_thuc = SYSUTCDATETIME() WHERE id = ?",
+                        gid);
                 try (Connection probe = ds.getConnection()) {
                     assertThat(SyncLockProtocol.isSessionLockAlive(probe, SyncLockProtocol.groupLock(sourceId, gid))).isFalse();
                     assertThat(SyncLockProtocol.isSessionLockAlive(probe, SyncLockProtocol.resourceLock(sourceId, "ethnicities"))).isFalse();

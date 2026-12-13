@@ -485,16 +485,15 @@ class SyncConcurrencyProtocolIT {
         // 1. Open real Session locks on 3 dedicated connections and insert RUNNING rows across all 3 sync ledger tables.
         SyncLockProtocol.GroupLease groupLease = SyncLockProtocol.acquireGroupLease(
                 ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, sourceId, groupId, owner);
-        var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
-        DurableSyncStore.Lease ctLease = store.acquireInGroup(sourceId, "ethnicities");
-        var unitHandle = store.acquireInGroup(sourceId, "units");
-
         jdbc.update(
                 """
                 INSERT dbo.dong_bo_goi(id, he_thong_nguon_id, pham_vi, tai_nguyen_yeu_cau_json, trang_thai, chu_so_huu, tong_so_muc)
                 VALUES (?, ?, N'CUSTOM', N'["units","ethnicities","plans","cohorts","staff"]', N'RUNNING', ?, 5)
                 """,
                 groupId, sourceId, owner);
+        var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
+        DurableSyncStore.Lease ctLease = store.acquireInGroup(sourceId, "ethnicities", groupId, owner);
+        var unitHandle = store.acquireInGroup(sourceId, "units", groupId, owner);
         jdbc.update(
                 "INSERT dbo.dong_bo_luot(id, he_thong_nguon_id, tai_nguyen, the_he, chu_so_huu, export_id, source_epoch, che_do, tu_version, den_version, as_of, trang_thai, so_ban_ghi, goi_id)"
                         + " VALUES (?, ?, N'ethnicities', ?, ?, ?, ?, 'full', NULL, 1, SYSUTCDATETIME(), 'RUNNING', 42, ?)",
@@ -807,7 +806,7 @@ class SyncConcurrencyProtocolIT {
                      ds, new DataSourceTransactionManager(ds), dedicated, props, reconciler, new SyncReadinessInspector(),
                      (src, res, gid, ctCb) -> new SyncGroupOrchestrator.ResourceExecutionResult(null, 1))) {
             Future<DurableSyncStore.Outcome> pageFuture = pool.submit(() -> {
-                try (var lease = store.acquireInGroup(sourceId, "ethnicities")) {
+                try (var lease = store.acquire(sourceId, "ethnicities")) {
                     UUID runId = store.beginRun(lease, pageJson);
                     return store.page(lease, runId, 1, null, pageJson, pausingTarget);
                 }

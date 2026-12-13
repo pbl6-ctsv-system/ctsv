@@ -160,6 +160,9 @@ public final class SyncReadinessInspector {
         Map<String, UUID> activeGroupByResource = checkLiveGroupOverlap
                 ? findActiveGroupByResource(conn, sourceId, ordered)
                 : Map.of();
+        Set<String> livePerResourceLocks = checkLiveGroupOverlap
+                ? SyncLockProtocol.livePerResourceLocks(conn, sourceId, ordered)
+                : Set.of();
 
         var ct26Rows = ordered.isEmpty() ? Map.<String, Ct26Row>of() : readCt26StateRows(conn, sourceId, ordered);
         Map<String, ResourceSnapshot> result = new LinkedHashMap<>();
@@ -167,7 +170,7 @@ public final class SyncReadinessInspector {
             SyncResourceRegistry.Entry entry = SyncResourceRegistry.entry(resource);
             UUID activeGroupId = activeGroupByResource.get(resource);
             boolean liveLock = checkLiveGroupOverlap && (activeGroupId != null
-                    || SyncLockProtocol.isSessionLockAlive(conn, SyncLockProtocol.resourceLock(sourceId, resource)));
+                    || livePerResourceLocks.contains(resource));
             var row = ct26Rows.get(resource);
             boolean interrupted = checkLiveGroupOverlap && !liveLock && row != null && row.dirty()
                     && row.lastErrorCode() == null && hasUnfinishedRun(conn, sourceId, resource);

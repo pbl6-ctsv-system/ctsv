@@ -63,23 +63,38 @@ public class DurableSyncStore {
         public final String resource;
         public final String lock;
         public final UUID owner;
+        public final UUID groupId;
+        private final UUID groupOwner;
+        private final String groupLock;
         private BaselineApproval approval;
         private UUID confirmedRun;
 
-        private Lease(Connection c, long s, String r, String lock, UUID owner, long gen) {
+        private Lease(
+                Connection c,
+                long s,
+                String r,
+                String lock,
+                UUID owner,
+                long gen,
+                UUID groupId,
+                UUID groupOwner,
+                String groupLock) {
             this.connection = c;
             this.sourceId = s;
             this.resource = r;
             this.lock = lock;
             this.owner = owner;
             this.generation = gen;
+            this.groupId = groupId;
+            this.groupOwner = groupOwner;
+            this.groupLock = groupLock;
         }
 
         public void beforeHttp() throws SQLException {
             if (connection.isClosed() || !connection.getAutoCommit()) {
                 throw new IllegalStateException("HTTP must be outside a SQL transaction");
             }
-            requireSession(this);
+            SyncStoreGuards.requireSession(connection, lock, groupLock);
         }
 
         @Override
@@ -90,18 +105,32 @@ public class DurableSyncStore {
 
     /** Standalone acquisition: Tier 0 -> Tier 1 (dispatch) -> live group overlap check -> Tier 2 (read-gate) -> Tier 3. */
     public Lease acquire(long sourceId, String resource) throws SQLException {
-        return acquireInternal(sourceId, resource, false);
+        return acquireInternal(sourceId, resource, null, null);
     }
 
-    /** Group-owned acquisition: Tier 0 ONLY (Group Dispatch TX already passed Tier 1/2 and holds GroupLease). */
-    public Lease acquireInGroup(long sourceId, String resource) throws SQLException {
-        return acquireInternal(sourceId, resource, true);
+    /**
+     * Group-owned acquisition: takes Tier 0 resource lock FIRST, then verifies the owning {@code GroupLease}
+     * is still alive and {@code dong_bo_goi} is {@code RUNNING} (Dekker ordering against Read Path 1).
+     */
+    public Lease acquireInGroup(long sourceId, String resource, UUID groupId) throws SQLException {
+        return acquireInGroup(sourceId, resource, groupId, null);
     }
 
-    private Lease acquireInternal(long sourceId, String resource, boolean inGroup) throws SQLException {
+    public Lease acquireInGroup(long sourceId, String resource, UUID groupId, UUID expectedGroupOwner)
+            throws SQLException {
+        if (groupId == null) {
+            throw new IllegalArgumentException("groupId is required for group-owned resource lease");
+        }
+        return acquireInternal(sourceId, resource, groupId, expectedGroupOwner);
+    }
+
+    private Lease acquireInternal(long sourceId, String resource, UUID groupId, UUID expectedGroupOwner)
+            throws SQLException {
         if (sourceId < 1 || resource == null || !resource.matches("[a-z]+(?:-[a-z]+)*")) {
             throw new IllegalArgumentException("Invalid resource binding");
         }
+        boolean inGroup = groupId != null;
+        String groupLock = inGroup ? SyncLockProtocol.groupLock(sourceId, groupId) : null;
         Connection c = source.getConnection();
         String lock = SyncLockProtocol.resourceLock(sourceId, resource);
         UUID owner = UUID.randomUUID();
@@ -121,12 +150,16 @@ public class DurableSyncStore {
                 }
             }
             c.setAutoCommit(false);
+            UUID verifiedGroupOwner = null;
             if (!inGroup) {
                 SyncLockProtocol.acquireDispatchLock(c, sourceId);
                 if (!SyncLockProtocol.findLiveOverlappingGroups(c, sourceId, List.of(resource)).isEmpty()) {
                     throw SyncErrors.scopeOverlap("Tài nguyên đang thuộc một nhóm đồng bộ đang hoạt động.");
                 }
                 SyncLockProtocol.acquireReadGateExclusive(c, sourceId, readGateLockTimeoutMs);
+            } else {
+                verifiedGroupOwner = SyncStoreGuards.verifyGroupAliveAndRunning(
+                        c, sourceId, resource, groupId, groupLock, expectedGroupOwner);
             }
             String upsertSql = """
                     IF NOT EXISTS (
@@ -152,7 +185,7 @@ public class DurableSyncStore {
                     long generation = r.getLong(1);
                     c.commit();
                     c.setAutoCommit(true);
-                    return new Lease(c, sourceId, resource, lock, owner, generation);
+                    return new Lease(c, sourceId, resource, lock, owner, generation, groupId, verifiedGroupOwner, groupLock);
                 }
             }
         } catch (Exception e) {
@@ -161,23 +194,11 @@ public class DurableSyncStore {
         }
     }
 
-    private void requireSession(Lease l) throws SQLException {
-        String sql = "SELECT APPLOCK_MODE('public', ?, 'Session'), @@TRANCOUNT";
-        try (PreparedStatement s = l.connection.prepareStatement(sql)) {
-            s.setNString(1, l.lock);
-            try (ResultSet r = s.executeQuery()) {
-                if (!r.next() || !"Exclusive".equals(r.getString(1))) {
-                    throw new IllegalStateException("STALE_WORKER");
-                }
-                if (l.connection.getAutoCommit() && r.getInt(2) != 0) {
-                    throw new IllegalStateException("SQL transaction open before HTTP");
-                }
-            }
-        }
-    }
-
     private void fence(Lease l) throws SQLException {
-        requireSession(l);
+        SyncStoreGuards.requireSession(l.connection, l.lock, l.groupLock);
+        if (l.groupId != null) {
+            SyncStoreGuards.verifyGroupRowRunning(l.connection, l.sourceId, l.resource, l.groupId, l.groupOwner);
+        }
         String sql = """
                 SELECT the_he, chu_so_huu
                 FROM dbo.dong_bo_trang_thai WITH (UPDLOCK, HOLDLOCK)
@@ -262,6 +283,7 @@ public class DurableSyncStore {
         l.connection.setAutoCommit(false);
         try {
             fence(l);
+            SyncStoreGuards.verifyDagParentsInTransaction(l.connection, l.sourceId, l.resource, epoch);
             String interruptOldSql = """
                     UPDATE dbo.dong_bo_luot
                     SET trang_thai = 'INTERRUPTED',
@@ -336,6 +358,7 @@ public class DurableSyncStore {
         boolean committing = false;
         try {
             fence(l);
+            boolean parentsVerified = SyncStoreGuards.verifyDagParentsInTransaction(c, l.sourceId, l.resource, pageEpoch);
             long processed;
             long previous;
             int completedPages;
@@ -402,7 +425,7 @@ public class DurableSyncStore {
                 }
                 previous = id;
                 if (!staged) {
-                    applyItem(c, l, target, item, id);
+                    applyItem(c, l, target, item, id, parentsVerified);
                 }
                 if (full) {
                     try (PreparedStatement s = c.prepareStatement(
@@ -467,7 +490,7 @@ public class DurableSyncStore {
                     }
                 }
                 if (staged) {
-                    applyCompleteExport(l, target, run, pageNo);
+                    applyCompleteExport(l, target, run, pageNo, parentsVerified);
                 }
                 fault("final.afterReconcile", c);
                 String checkpointSql = """
@@ -538,6 +561,10 @@ public class DurableSyncStore {
                 s.setObject(6, run);
                 s.executeUpdate();
             }
+            if (l.groupId != null) {
+                // Re-check lock-manager liveness right before commit (0 table locks -> no AB-BA deadlock).
+                SyncStoreGuards.requireSession(l.connection, l.lock, l.groupLock);
+            }
             fault("page.beforeCommit", c);
             committing = true;
             c.commit();
@@ -565,11 +592,14 @@ public class DurableSyncStore {
         }
     }
 
-    private static void applyItem(Connection c, Lease l, SyncTarget target, JsonNode item, long id)
+    private static void applyItem(
+            Connection c, Lease l, SyncTarget target, JsonNode item, long id, boolean parentsVerified)
             throws SQLException {
         SyncTarget.Applied applied;
         try {
-            applied = target.applyChange(c, l.sourceId, item);
+            applied = parentsVerified
+                    ? target.applyChangeWithVerifiedParents(c, l.sourceId, item)
+                    : target.applyChange(c, l.sourceId, item);
         } catch (SQLException conflict) {
             if (conflict.getErrorCode() == 2601 || conflict.getErrorCode() == 2627) {
                 // Preserve the driver error inside persistence. The service redacts the conflicting key.
@@ -611,7 +641,8 @@ public class DurableSyncStore {
         }
     }
 
-    private void applyCompleteExport(Lease lease, SyncTarget target, UUID run, int pages) throws Exception {
+    private void applyCompleteExport(
+            Lease lease, SyncTarget target, UUID run, int pages, boolean parentsVerified) throws Exception {
         Connection connection = lease.connection;
         target.releaseChangedKeys(connection, lease.sourceId, run);
         // Read one page at a time from the guarded run. Keep memory bounded by the page limit.
@@ -633,7 +664,7 @@ public class DurableSyncStore {
                     }
                 }
                 for (JsonNode item : json.readTree(payload).path("items")) {
-                    applyItem(connection, lease, target, item, CtSchema.number(item.path("source_id")));
+                    applyItem(connection, lease, target, item, CtSchema.number(item.path("source_id")), parentsVerified);
                 }
             }
         }

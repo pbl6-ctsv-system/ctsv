@@ -216,6 +216,9 @@ class SyncTargetSchemaAndMappingIT {
 
         applyFull(store, sourceId, "plans", epoch, 10L,
                 upsertItem(2001L, null, emptyData("plans").put("code", "HK-" + tag).put("name", "HK1 2025-2026")));
+        applyFull(store, sourceId, "ethnicities", epoch, 10L);
+        applyFull(store, sourceId, "nationalities", epoch, 10L);
+        applyFull(store, sourceId, "localities", epoch, 10L);
         applyFull(store, sourceId, "cohorts", epoch, 10L,
                 upsertItem(2101L, null, emptyData("cohorts").put("code", "K22-" + tag)));
         applyFull(store, sourceId, "national-majors", epoch, 10L,
@@ -466,7 +469,15 @@ class SyncTargetSchemaAndMappingIT {
         assertThat(readSyncTimestamp(jdbc, "dan_toc", ethLocal).isAfter(sentinel)).isTrue();
 
         // B. Decimal scale equivalence (Java "1.5" vs SQL decimal(28,10) 1.5000000000), raw text change, NULL vs 0,
-        // and strict scale > 10 rejection on academic-results.
+        // and strict scale > 10 rejection on academic-results (seed DAG ancestor checkpoints at matching epoch).
+        for (String parent : List.of(
+                "units", "nationalities", "localities", "plans", "cohorts",
+                "national-majors", "programs", "classes", "students")) {
+            jdbc.update("""
+                    INSERT dbo.dong_bo_trang_thai(he_thong_nguon_id, tai_nguyen, source_epoch, ct_version, dang_ghi_do, thoi_diem_thanh_cong_cuoi)
+                    VALUES (?, ?, ?, 10, 0, SYSUTCDATETIME())
+                    """, sourceId, parent, epoch);
+        }
         ObjectNode ac = emptyData("academic-results")
                 .put("credit_ratio", "1.5")
                 .put("study_average_10", "0");
