@@ -31,6 +31,7 @@ public class PhienBanVanBanHocBong {
  public String getThamChieu(){return thamChieu;}
  public void setThamChieu(String value){thamChieu=value;}
  public String getBamDuLieu(){return bamDuLieu;}
+ public void setBamDuLieu(String value){bamDuLieu=value;}
  public String getTrangThai(){return trangThai;}
  public void setTrangThai(String value){trangThai=value;}
  public Long getNguoiKhoaId(){return nguoiKhoaId;}

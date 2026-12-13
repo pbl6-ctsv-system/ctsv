@@ -25,26 +25,31 @@ import pbl6.ctsv.shared.files.ManagedFiles;
 public final class TaiLieuService implements TaiLieuHocBongAccess,TepHocBongReference {
  private final TaiLieuRepository repo;private final LanXetRepository runs;private final PhamViRepository scopes;
  private final ObjectProvider<TepHocBongAccess> bind;private final ObjectProvider<ManagedFiles> files;
- private final FoundationAuthzPort authz;private final ObjectMapper json;private final NhatKyHocBongWriter audit;private final Clock clock;
- public TaiLieuService(TaiLieuRepository repo,LanXetRepository runs,PhamViRepository scopes,ObjectProvider<TepHocBongAccess> bind,ObjectProvider<ManagedFiles> files,FoundationAuthzPort authz,ObjectMapper json,NhatKyHocBongWriter audit,Clock clock){
-  this.repo=repo;this.runs=runs;this.scopes=scopes;this.bind=bind;this.files=files;this.authz=authz;this.json=json;this.audit=audit;this.clock=clock;
+ private final FoundationAuthzPort authz;private final ObjectMapper json;private final NhatKyHocBongWriter audit;private final Clock clock;private final ObjectProvider<PhienHoiDongAccess> councils;
+ public TaiLieuService(TaiLieuRepository repo,LanXetRepository runs,PhamViRepository scopes,ObjectProvider<TepHocBongAccess> bind,ObjectProvider<ManagedFiles> files,FoundationAuthzPort authz,ObjectMapper json,NhatKyHocBongWriter audit,Clock clock,ObjectProvider<PhienHoiDongAccess> councils){
+  this.repo=repo;this.runs=runs;this.scopes=scopes;this.bind=bind;this.files=files;this.authz=authz;this.json=json;this.audit=audit;this.clock=clock;this.councils=councils;
  }
  private LanXet context(long round,long run){var r=runs.doc(run);if(r.getDotXetId()!=round)throw new HocBongFailure(404,"NOT_FOUND");if(!"succeeded".equals(r.getTrangThai())||r.getPublishedGeneration()==null||r.getResultHash()==null)throw new HocBongFailure(409,"RESULT_NOT_AVAILABLE");return r;}
  private TaiLieuNghiepVu owned(long round,long run,long document){var d=repo.doc(document);if(d.getDotXetId()!=round||d.getLanXetId()!=run)throw new HocBongFailure(404,"NOT_FOUND");repo.vanBan(d.getVanBanId());return d;}
  private void permission(long user,String code){var decision=authz.checkManagement(user,FoundationAuthzPort.SubsystemCode.HOC_BONG,code);if(!decision.allowed())throw HocBongFailure.authorization(decision);}
  public Created tao(long round,long run,Tao input,UUID request,String resultTag,HocBongAccess.Actor actor){
-  permission(actor.userId(),QuyenHocBong.DECISION);repo.khoaLenh(actor.userId(),request);repo.khoa(run);byte[] intent=hash(List.of("hocbong:document-create:1",round,run,input));
+  return tao(round,run,input,request,resultTag,actor,null);
+ }
+ public Created taoChoHoiDong(long round,long run,long revision,Tao input,UUID request,String tag,HocBongAccess.Actor actor){permission(actor.userId(),QuyenHocBong.DECISION);return tao(round,run,input,request,tag,actor,council(round,run,revision));}
+ private Created tao(long round,long run,Tao input,UUID request,String resultTag,HocBongAccess.Actor actor,PhienHoiDongAccess.CanCu council){
+  permission(actor.userId(),QuyenHocBong.DECISION);repo.khoaLenh(actor.userId(),request);repo.khoa(run);byte[] intent=council==null?hash(List.of("hocbong:document-create:1",round,run,input)):hash(List.of("hocbong:document-create:2",round,run,council.id(),input));
   var prior=repo.lenh(actor.userId(),request);
   if(prior.isPresent()){
    if(!MessageDigest.isEqual(intent,prior.get().getRequestHash()))throw new HocBongFailure(409,"IDEMPOTENCY_KEY_REUSED");
    return new Created(doc(round,run,prior.get().getId()),true);
   }
-  var r=context(round,run);HocBongEtagGuard.match("\""+r.getResultHash()+"\"",resultTag);
+  var r=context(round,run);HocBongEtagGuard.match(council==null?"\""+r.getResultHash()+"\"":council.etag(),resultTag);
+  if(council!=null&&council.scopeId()!=r.getPhamViId())throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
   Long selected=selectedGroup(r.getPhamViId(),input.scope());var binding=bind.getIfAvailable();if(binding==null)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
   // Validate and lock before writing a business reference. The real FK is created in this same TX.
   binding.requireBindableForDecision(actor,input.fileId(),input.sha256());var now=now();
   var document=new VanBanHocBong();document.setMaVanBan(UUID.randomUUID());document.setMaPhanHe("HOC_BONG");document.setLoaiVanBan(input.type());document.setTieuDe(title(input.type(),round));document.setNguoiTaoId(actor.userId());document.setTaoLuc(now);document.setCapNhatLuc(now);repo.them(document);
-  var d=new TaiLieuNghiepVu();d.setVanBanId(document.getId());d.setDotXetId(round);d.setLanXetId(run);d.setPhamViId(r.getPhamViId());d.setLoaiTaiLieu(input.type());d.setLoaiPhamVi(input.scope().kind());d.setNhomPhamViId(selected);d.setNganhQuocGiaId(number(input.scope().nationalMajorId()));d.setChuongTrinhId(number(input.scope().programmeId()));d.setTrangThai("draft");d.setNguoiTaoId(actor.userId());d.setTaoLuc(now);d.setCapNhatLuc(now);d.setRequestId(request);d.setRequestHash(intent);repo.them(d);
+  var d=new TaiLieuNghiepVu();d.setVanBanId(document.getId());d.setDotXetId(round);d.setLanXetId(run);d.setPhamViId(r.getPhamViId());d.setLoaiTaiLieu(input.type());d.setLoaiPhamVi(input.scope().kind());d.setNhomPhamViId(selected);d.setNganhQuocGiaId(number(input.scope().nationalMajorId()));d.setChuongTrinhId(number(input.scope().programmeId()));d.setTrangThai("draft");d.setNguoiTaoId(actor.userId());d.setTaoLuc(now);d.setCapNhatLuc(now);d.setRequestId(request);d.setRequestHash(intent);if(council!=null)d.setPhienKetQuaId(council.id());repo.them(d);
   append(d,1,input.fileId(),actor.userId(),now);var after=doc(round,run,d.getId());event(actor,"document.created",d.getId(),round,null,after.body(),now,request);return new Created(after,false);
  }
  public View thay(long round,long run,long id,Thay input,String etag,HocBongAccess.Actor actor){
@@ -102,7 +107,8 @@ public final class TaiLieuService implements TaiLieuHocBongAccess,TepHocBongRefe
   };
  }
  private PhamVi scope(TaiLieuNghiepVu d){NhomPhamVi group=d.getNhomPhamViId()==null?null:scopes.cacNhomPhamVi(d.getPhamViId()).stream().filter(g->g.getId().equals(d.getNhomPhamViId())).findFirst().orElseThrow(()->new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE"));return new PhamVi(d.getLoaiPhamVi(),group==null?null:group.getGroupId().toString(),d.getNganhQuocGiaId()==null?null:d.getNganhQuocGiaId().toString(),d.getChuongTrinhId()==null?null:d.getChuongTrinhId().toString());}
- private void append(TaiLieuNghiepVu d,int number,long file,long actor,OffsetDateTime now){var v=new PhienBanVanBanHocBong();v.setVanBanId(d.getVanBanId());v.setSoPhienBan(number);v.setTieuDe(title(d.getLoaiTaiLieu(),d.getDotXetId()));v.setTepId(file);v.setThamChieu("hocbong:document:"+d.getId());v.setTrangThai("draft");v.setNguoiTaoId(actor);v.setTaoLuc(now);repo.them(v);}
+ private void append(TaiLieuNghiepVu d,int number,long file,long actor,OffsetDateTime now){var v=new PhienBanVanBanHocBong();v.setVanBanId(d.getVanBanId());v.setSoPhienBan(number);v.setTieuDe(title(d.getLoaiTaiLieu(),d.getDotXetId()));v.setTepId(file);v.setThamChieu("hocbong:document:"+d.getId());v.setTrangThai("draft");v.setNguoiTaoId(actor);v.setTaoLuc(now);if(d.getPhienKetQuaId()!=null)v.setBamDuLieu(council(d.getDotXetId(),d.getLanXetId(),d.getPhienKetQuaId()).datasetHash());repo.them(v);}
+ private PhienHoiDongAccess.CanCu council(long round,long run,long revision){var c=councils.getIfAvailable();if(c==null)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");return c.canCu(round,run,revision);}
  private ManagedFiles metadataFiles(){var f=files.getIfAvailable();if(f==null)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");return f;}
  private byte[] hash(Object body){try{return MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(body));}catch(Exception e){throw new IllegalStateException(e);}}
  private static Long number(String value){return value==null?null:Long.valueOf(value);}

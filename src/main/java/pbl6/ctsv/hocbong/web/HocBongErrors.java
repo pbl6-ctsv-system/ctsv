@@ -77,6 +77,7 @@ public class HocBongErrors {
             if(cause instanceof SQLException sql&&sql.getErrorCode()==51977)return problem(409,"PREPARED_DATA_CHANGED","request",request,HttpHeaders.EMPTY);
             if(cause instanceof SQLException sql&&sql.getErrorCode()==51984)return problem(409,"PREPARED_DATA_CHANGED","request",request,HttpHeaders.EMPTY);
             if(cause instanceof SQLException sql&&sql.getErrorCode()==51985)return problem(409,"RESULT_INTEGRITY_FAILED","request",request,HttpHeaders.EMPTY);
+            if(cause instanceof SQLException sql&&sql.getErrorCode()==51996)return problem(409,"RESULT_INTEGRITY_FAILED","request",request,HttpHeaders.EMPTY);
             // Older scope triggers also use 51962; only the fund CAS marker represents a stale ETag.
             if (cause instanceof SQLException sql && sql.getErrorCode() == 51962
                     && sql.getMessage()!=null && sql.getMessage().contains("FUND_VERSION_CONFLICT")) {

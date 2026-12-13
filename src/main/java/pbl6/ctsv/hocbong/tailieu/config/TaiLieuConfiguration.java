@@ -20,5 +20,5 @@ import pbl6.ctsv.shared.files.ManagedFiles;
 @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 public class TaiLieuConfiguration {
  @Bean TaiLieuRepository taiLieuRepository(EntityManager em,JdbcTemplate jdbc){return new TaiLieuRepository(em,jdbc);}
- @Bean TaiLieuService taiLieuService(TaiLieuRepository repo,LanXetRepository runs,PhamViRepository scopes,ObjectProvider<TepHocBongAccess> bind,ObjectProvider<ManagedFiles> files,FoundationAuthzPort authz,ObjectMapper json,NhatKyHocBongWriter audit){return new TaiLieuService(repo,runs,scopes,bind,files,authz,json,audit,Clock.systemUTC());}
+ @Bean TaiLieuService taiLieuService(TaiLieuRepository repo,LanXetRepository runs,PhamViRepository scopes,ObjectProvider<TepHocBongAccess> bind,ObjectProvider<ManagedFiles> files,FoundationAuthzPort authz,ObjectMapper json,NhatKyHocBongWriter audit,ObjectProvider<pbl6.ctsv.hocbong.api.PhienHoiDongAccess> councils){return new TaiLieuService(repo,runs,scopes,bind,files,authz,json,audit,Clock.systemUTC(),councils);}
 }

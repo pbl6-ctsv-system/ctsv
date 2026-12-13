@@ -16,4 +16,16 @@ class HocBongActionPolicyTest {
   assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.MANAGE),root+"/lan-xet/1",json.createObjectNode(),new HocBongActionPolicy.State(true,false))).doesNotContain("export.confirm","selection.confirm");
   assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.CONFIG),"/kkht/phien-quy-tac/1",json.readTree("{\"formatVersion\":2,\"editable\":false}"),HocBongActionPolicy.State.NONE)).containsExactly("rule.inherit");
  }
+ @Test void councilActionsRequireDecisionPermissionAndCurrentWritableContext()throws Exception{
+  String path=root+"/lan-xet/1/hoi-dong";var value=json.readTree("{\"canSave\":true}");
+  assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.READ),path,value,HocBongActionPolicy.State.NONE)).containsExactly("round.read");
+  assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.MANAGE),path,value,HocBongActionPolicy.State.NONE)).doesNotContain("council.preview","council.save");
+  assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.DECISION),path,value,HocBongActionPolicy.State.NONE)).containsExactly("council.preview","council.save");
+  assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.DECISION),path,json.readTree("{\"canSave\":false}"),HocBongActionPolicy.State.NONE)).isEmpty();
+ }
+ @Test void exactDraftCouncilRevisionAdvertisesDocumentCreationButNotConfirmation()throws Exception{
+  var actions=HocBongActionPolicy.actions(Set.of(QuyenHocBong.DECISION),root+"/lan-xet/1/hoi-dong/phien/2",json.readTree("{\"state\":\"draft\",\"datasetHash\":\"hash\"}"),HocBongActionPolicy.State.NONE);
+  assertThat(actions).containsExactly("council.document.create");
+ }
+
 }

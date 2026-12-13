@@ -11,6 +11,7 @@ public class TaiLieuNghiepVu {
  @Column(name="dot_xet_id",nullable=false) private Long dotXetId;
  @Column(name="lan_xet_id",nullable=false) private Long lanXetId;
  @Column(name="pham_vi_id",nullable=false) private Long phamViId;
+ @Column(name="phien_ket_qua_id") private Long phienKetQuaId;
  @Nationalized @Column(name="loai_tai_lieu",nullable=false,length=32) private String loaiTaiLieu;
  @Nationalized @Column(name="loai_pham_vi",nullable=false,length=32) private String loaiPhamVi;
  @Column(name="nhom_pham_vi_id") private Long nhomPhamViId;
@@ -56,4 +57,6 @@ public class TaiLieuNghiepVu {
  public byte[] getRequestHash(){return requestHash;}
  public void setRequestHash(byte[] value){requestHash=value;}
  public byte[] getPhienBanKyThuat(){return phienBanKyThuat;}
+ public Long getPhienKetQuaId(){return phienKetQuaId;}
+ public void setPhienKetQuaId(Long value){phienKetQuaId=value;}
 }

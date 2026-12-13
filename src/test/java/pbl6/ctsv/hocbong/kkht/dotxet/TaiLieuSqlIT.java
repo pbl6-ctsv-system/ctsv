@@ -52,7 +52,9 @@ class TaiLieuSqlIT {
   assertThat(((org.springframework.beans.factory.ObjectProvider<?>)org.springframework.test.util.ReflectionTestUtils.getField(service,"files")).getIfAvailable()).isSameAs(files);
  }
  @AfterAll void close(){if(child!=null)child.close();h.close();}
- void fixture(Consumer<Context> work){h.base.fixture(f->{
+ void fixture(Consumer<Context> work){fixture(f->{},work);}
+ void fixture(Consumer<HsiDuLieuSqlIT.Fixture> prepare,Consumer<Context> work){h.base.fixture(f->{
+  prepare.accept(f);
   h.eligible(f);long run=h.enqueue(f);h.worker.tinh(h.worker.nhan(run).orElseThrow());owner=f.base().actor().userId();
   allowed.set(true);granted.clear();granted.addAll(Set.of(QuyenHocBong.READ,QuyenHocBong.DECISION,QuyenHocBong.UPLOAD));
   when(h.db().identities.identify(principal,false)).thenReturn(new FoundationAccess.Identity(owner,null,principal));
@@ -156,7 +158,7 @@ class TaiLieuSqlIT {
  @Test void auditFaultRollsBackDocumentSharedVersionAndBindingTogether(){
   var tables=List.of("hb_tai_lieu_nghiep_vu","van_ban","phien_ban_van_ban","hb_nhat_ky","tep_dinh_kem");var before=new TreeMap<String,Long>();tables.forEach(t->before.put(t,count(t)));
   var fault=mock(NhatKyHocBongWriter.class);doThrow(new IllegalStateException("SYN T081 audit failure")).when(fault).ghi(any());
-  var broken=new TaiLieuService(repo,h.base.repo,h.db().context.getBean(PhamViRepository.class),TepTestFixture.provider(TepHocBongAccess.class,fileService),TepTestFixture.provider(ManagedFiles.class,files),authz,h.db().json,fault,Clock.systemUTC());
+  var broken=new TaiLieuService(repo,h.base.repo,h.db().context.getBean(PhamViRepository.class),TepTestFixture.provider(TepHocBongAccess.class,fileService),TepTestFixture.provider(ManagedFiles.class,files),authz,h.db().json,fault,Clock.systemUTC(),child.getBeanProvider(PhienHoiDongAccess.class));
   assertThatThrownBy(()->fixture(c->{var f=file("audit");broken.tao(c.round(),c.run(),command(f),UUID.randomUUID(),resultTag(c),c.actor());})).hasMessage("SYN T081 audit failure");tables.forEach(t->assertThat(count(t)).as(t).isEqualTo(before.get(t)));
  }
 }

@@ -1,5 +1,19 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T08.2 — kết quả Hội đồng / V95–V96, 13/12/2026
+
+Backend `hocbong/kkht/hoidong` cho xem trước/lưu nháp/đọc lịch sử nhiều phiên Cấp–Không cấp. Mỗi phiên chứa toàn tập đủ điều kiện của exact run, chọn nhanh toàn bộ/bỏ hết/tập chỉ định/bản xuất/phiên trước. Chỉ sửa số tiền cuối kèm lý do; giữ A/B/C và tiền tự động. Quỹ preview cộng người Cấp theo snapshot, cho phép âm. Không tự xác nhận, khóa nhóm, ký/công bố hoặc bổ sung UI.
+
+Canonical `/api/ctsv/hoc-bong/quan-ly/kkht/dot-xet/{roundId}/lan-xet/{runId}/hoi-dong`, alias cùng quyền; Accept `application/vnd.ctsv.hocbong.council-1+json`. Đọc cần round.read; preview/save cần decision.manage, không cần round.manage thay thế. Save cần If-Match và UUID Idempotency-Key; sau timeout tra `/lenh/{requestId}` hoặc gửi lại cùng key/body, sau412 đọc context mới để đối chiếu. No-op giữ biên nhận nhỏ trong nhật ký, không nhân bản các dòng quyết định.
+
+V95 tạo `hb_phien_ket_qua_hoi_dong`, `hb_ket_qua_cuoi` và thêm FK nullable vào `hb_tai_lieu_nghiep_vu`. Endpoint `/hoi-dong/phien/{revisionId}/tai-lieu` dùng body/media documents-1 và exact Council ETag, gắn PDF vào đúng revision/dataset SHA. T08.1 legacy vẫn giữ hash/receipt/DTO cũ, dataset NULL. V96 sửa whitelist Base64URL của guard sau khi V95 đã áp test; không sửa V95, dữ liệu hay lịch sử.
+
+`HoiDong.Database.ps1 -Backup` chụp cột cũ/PK/hashes toàn bộ bảng có PK và history, COPY_ONLY/CHECKSUM/VERIFYONLY. Sau migrate chạy `-Compare <baseline>` **trước** login/seed để bảo toàn chính xác dữ liệu trước nâng. Guard cố định DEV2022/ctsv_dev/owner/marker/options. Không reset/drop/clean. `HoiDong.Smoke.ps1 -RoundId 3` dùng launcher và dữ liệu SYN9610 đã có, đăng nhập CV/SV một lần, preview→lưu nháp→đọc đúng phiên/page/receipt/replay/quyền. Mặc định dùng latest completed run. Nếu owner đã sửa phạm vi SYN làm run cũ stale, opt-in `-PrepareSyntheticRun` xác minh toàn CTĐT/MSSV đúng marker rồi confirm quỹ và chạy worker theo input hiện tại; không thay nguồn/phạm vi. Chỉ ghi run/quỹ/nháp Council/nhật ký trên đúng ngữ cảnh SYN; không sửa nguồn, quyền hoặc tài khoản. Cloudinary REAL chưa cấu hình, không chạy upload/download thật từ smoke này.
+
+Kiểm tập trung: `-Dtest=HoiDongEngineTest,HoiDongValidatorTest,HoiDongHttpTest,HoiDongOrderingTest,HoiDongSqlIT,TaiLieuHttpTest,TaiLieuSqlIT,TaiLieuValidatorTest,TaiLieuConfigurationTest`; HTTP/race commit riêng `-Dtest=HoiDongHttpSqlIT`. SQL thêm `-Dhocbong.nctdt07.test.enabled=true` + P00_SQL_PORT/DLL như helper. Reuse hai DB NCTDT riêng được owner cho phép; SQL thường rollback, HTTP giữ fixture SYN-HB-T082 append-only. Auth/grants/storage trong harness là STUB; Tomcat/JPA/SQL/parser/ledger thật. Không lấy kết quả này làm Cloudinary REAL.
+
+`HoiDongMigrationSqlIT` là phép kiểm **triển khai có điều kiện phiên**: dry-run/backup V94→95 phải chạy trước áp và trước fixture commit; V95→96 kiểm riêng `#correctBase64UrlGuardPreservesV95Data`. Không chạy lại baseline94 sau khi đã thêm dữ liệu commit, hoặc gọi DB có tên Fresh là đã cài từ DB trống. Kết quả/giới hạn tại `my_docs/plans/T08_2_HANDOVER.md` local. T08.3 mới nối giao diện, T08.4 hiệu lực, T08.5 PP xác nhận và NCTDT-06 khóa nhóm.
+
 ## T08.1 — PDF nghiệp vụ / V94, 13/12/2026
 
 Backend mới ở `hocbong/tailieu`: biên bản/danh sách PDF đã chuẩn bị, metadata đúng đợt/lần xét/phạm vi, lịch sử append-only và primitive khóa phiên. API canonical `/api/ctsv/hoc-bong/quan-ly/kkht/dot-xet/{roundId}/lan-xet/{runId}/tai-lieu`, Accept `application/vnd.ctsv.hocbong.documents-1+json`; alias cùng quyền. File upload/download dùng boundary T07.1. Không sinh PDF, không thêm UI hoặc xác nhận Hội đồng/ký ở task này.

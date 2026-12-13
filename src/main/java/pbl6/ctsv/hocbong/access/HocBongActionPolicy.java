@@ -29,6 +29,10 @@ public final class HocBongActionPolicy {
   if(manage&&value.path("resultAvailable").asBoolean()&&path.contains("/lan-xet/"))actions.add("export.replay");
   if(read&&path.contains("/ban-xuat"))actions.add("export.download");
   boolean decision=permissions.contains(QuyenHocBong.DECISION);
+  if(decision&&path.contains("/hoi-dong")){
+   if(value.path("canSave").asBoolean()){actions.add("council.preview");actions.add("council.save");}
+   if(value.has("datasetHash")&&"draft".equals(value.path("state").asText()))actions.add("council.document.create");
+  }
   if(decision&&path.contains("/tai-lieu")){
    if(path.endsWith("/tai-lieu")&&value.has("items"))actions.add("document.create");
    if("draft".equals(value.path("state").asText())&&value.has("version"))actions.add("document.replace");
