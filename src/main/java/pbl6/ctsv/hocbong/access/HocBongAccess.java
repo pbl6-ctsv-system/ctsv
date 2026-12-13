@@ -117,9 +117,9 @@ public final class HocBongAccess {
             if(!decision.allowed())throw HocBongFailure.authorization(decision);
         }
         // Audit provenance only. Permission above is the sole L1 authorization decision.
-        Long roleId = (QuyenHocBong.CONFIG.equals(permission)||QuyenHocBong.MANAGE.equals(permission))
+        Long roleId = (QuyenHocBong.CONFIG.equals(permission)||QuyenHocBong.MANAGE.equals(permission)||QuyenHocBong.DECISION.equals(permission))
                 ? roles.findActiveGlobalRole(identity.userId(), MODULE, AUDIT_ROLE).map(FoundationRoleAccess.ActiveRole::roleId).orElse(null) : null;
-        if((QuyenHocBong.CONFIG.equals(permission)||QuyenHocBong.MANAGE.equals(permission))&&roleId==null)
+        if((QuyenHocBong.CONFIG.equals(permission)||QuyenHocBong.MANAGE.equals(permission)||QuyenHocBong.DECISION.equals(permission))&&roleId==null)
             throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
         return new Actor(identity.userId(), identity.studentId(), roleId);
     }

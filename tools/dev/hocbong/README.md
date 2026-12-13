@@ -1,5 +1,19 @@
 # KKHT 0.5 — fixture và smoke DEV
 
+## T08.1 — PDF nghiệp vụ / V94, 13/12/2026
+
+Backend mới ở `hocbong/tailieu`: biên bản/danh sách PDF đã chuẩn bị, metadata đúng đợt/lần xét/phạm vi, lịch sử append-only và primitive khóa phiên. API canonical `/api/ctsv/hoc-bong/quan-ly/kkht/dot-xet/{roundId}/lan-xet/{runId}/tai-lieu`, Accept `application/vnd.ctsv.hocbong.documents-1+json`; alias cùng quyền. File upload/download dùng boundary T07.1. Không sinh PDF, không thêm UI hoặc xác nhận Hội đồng/ký ở task này.
+
+V94 thêm `hb_tai_lieu_nghiep_vu`, dùng Shared `van_ban/phien_ban_van_ban`; hash PDF ở metadata tệp, không lẫn hash dataset. Chỉ đăng ký `hocbong.kkht.decision.manage` cho template/ceiling CV, không ghi user grants. Tài khoản DEV muốn lưu tài liệu cần có quyền này hiệu lực theo cơ chế AUTHZ hiện hành; `round.read` để đọc và `ctsv.files.uploadDocument` để tải PDF lên. PP xác nhận/PHT ký vẫn thuộc task sau.
+
+Kiểm bảo toàn DEV bằng `TaiLieu.Database.ps1 -Backup` trước nâng, rồi `TaiLieu.Database.ps1 -Compare <report-trước-nâng>`. Mặc định chỉ đọc; không dùng baseline sau seed hoặc sau đăng nhập/ghi nghiệp vụ để kết luận dữ liệu trước migration được giữ. Script bảo vệ các cột còn hiệu lực qua V93, giữ lịch sử và dòng phân quyền cũ, chỉ chấp nhận catalog tăng đúng một lần khi áp V94.
+
+Kiểm tập trung từ repo root: `-Dtest=TaiLieuValidatorTest,TaiLieuHttpTest,TaiLieuConfigurationTest,TepQuyenQuyetDinhTest,TepHocBongTest,HocBongAuthzMvcTest` (unit/MockMvc); `-Dtest=TaiLieuMigrationSqlIT` (backup/dry-run/upgrade trước fixture commit), rồi `-Dtest=TaiLieuSqlIT,TaiLieuHttpSqlIT` (SQL/HTTP). SQL dùng `-Dhocbong.nctdt07.test.enabled=true`, `P00_SQL_PORT` và DLL SQL auth như helper đã guard. Tái sử dụng hai DB NCTDT đã được owner cho phép, không tạo/reset/drop/clean. Migration proof ghi baseline trước áp vào `target/t08-1-upgrade-preservation.json`; không chạy lại phép so bảo toàn sau khi đã thêm fixture commit rồi coi đó là baseline mới. SQL thường rollback; HTTP giữ đúng tài liệu/file SYN-HB-T081, không xóa lịch sử append-only.
+
+Harness HTTP chạy Tomcat/SQL thật, Auth/grant/storage STUB; không chứng minh Cloudinary thật. Owner chưa cấu hình Cloudinary và cho phép làm phần còn lại, ghi rõ REAL chưa kiểm. Cấu hình riêng trên máy bằng `.\dev.ps1 storage`, không đưa key/secret vào Git/chat. Kết quả thực chạy và trạng thái DEV nằm trong `my_docs/plans/T08_1_HANDOVER.md` local; mục này không tự khẳng định các gate đã PASS.
+
+Main đã tích hợp ĐRL bỏ `internal-majors` trước T08.1 (`fd3bcf6`); cảnh báo consumer ĐRL trong bàn giao NCTDT-07 bên dưới là lịch sử trước merge này.
+
 ## Hiện hành NCTDT-07 / V93
 
 Nhóm xét/quỹ dùng **nhóm CTĐT đã cấu hình**, không suy từ Ngành nội bộ. V93 loại `nganh_noi_bo`, hai cột liên quan trên `chuong_trinh_dao_tao`, bảng học phí HB legacy và các cột phạm vi cũ; nguồn `hoc_phi_sinh_vien_ky`, snapshot `ctdt_json`, các phiên quỹ/run/result/selection/export mới được giữ. Root số dư chưa gán nhóm và cache tổ hợp cũ giữ scalar định danh gốc chỉ để truy nguyên, không còn FK/provider hoặc phép ghi tổ hợp; không tự chuyển tiền sang nhóm mới.

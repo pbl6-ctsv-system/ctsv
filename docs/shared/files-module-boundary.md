@@ -17,6 +17,12 @@ Học bổng dùng `TepHocBongReference` để consumer tài liệu/hồ sơ bá
 - `ManagedFiles.read` kiểm byte length/SHA-256 trước trả; caller vẫn phải kiểm quyền đối tượng trước và sau mạng. Không giữ SQL transaction qua upload/download/find. API trả bytes qua backend, không trả URL Cloudinary/publicId hoặc credential.
 - Cloudinary hiện tạo yêu cầu tải nội bộ TTL180s; không thay retention của file hoặc tự thêm tác vụ xóa. Provider hết hạn/lỗi là503; bytes sai hash là502.
 
+## Học bổng T08.1 — phiên PDF nghiệp vụ
+
+`hocbong/tailieu` lưu liên kết thật `hb_tai_lieu_nghiep_vu` → `van_ban` → `phien_ban_van_ban.tep_goc_id`, namespace `HOC_BONG`. Metadata gắn exact round/run/scope đã hoàn tất, loại biên bản/danh sách; thay nháp tạo phiên mới. `TepHocBongReference` của tài liệu kiểm quyền đọc thật cho các file đã gắn, kể cả phiên cũ; không fallback uploader. PDF hash ở `tep_dinh_kem`, không dùng `sha256_tap_du_lieu` thay hash file.
+
+Ghi tài liệu dùng `decision.manage`; primitive `requireBindableForDecision` tách khỏi bind đầu vào đợt `round.manage`. Upload cần `uploadDocument` và một quyền ghi Học bổng đã triển khai (`round.manage` hoặc `decision.manage`). Giữ kiểm quyền trước/sau mạng và không SQL transaction qua mạng. Primitive nội bộ khóa exact document/version/file/hash trong caller transaction; đây chưa là xác nhận Hội đồng hoặc bước ký. T08.2/T08.5 nối Council revision/transition thật, không suy từ trạng thái PDF. Cloudinary REAL vẫn cần cấu hình và kiểm riêng trên DEV, không suy PASS từ storage STUB.
+
 ## Gắn tệp vào đối tượng thật
 
 `TepHocBongAccess.requireBindable(actor, fileId, expectedHash)` là primitive trong process, không phải HTTP bind. Use case sở hữu toàn transaction: kiểm quyền/root state/ETag và khóa root → flush JPA nếu có pending writes → gọi primitive khóa hàng tệp → kiểm scope/owner/ready/hash/chưa có reference → ghi FK/link thật → commit cùng audit của use case. Primitive không tự ghi rằng đã bind hoặc tự commit.

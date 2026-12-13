@@ -28,7 +28,12 @@ public final class HocBongActionPolicy {
   if(manage&&path.endsWith("/ngu-canh-chay-xet"))actions.add("run.replay");
   if(manage&&value.path("resultAvailable").asBoolean()&&path.contains("/lan-xet/"))actions.add("export.replay");
   if(read&&path.contains("/ban-xuat"))actions.add("export.download");
-  if(manage&&permissions.contains(QuyenHocBong.UPLOAD)&&path.endsWith("/tep"))actions.add("file.upload");
+  boolean decision=permissions.contains(QuyenHocBong.DECISION);
+  if(decision&&path.contains("/tai-lieu")){
+   if(path.endsWith("/tai-lieu")&&value.has("items"))actions.add("document.create");
+   if("draft".equals(value.path("state").asText())&&value.has("version"))actions.add("document.replace");
+  }
+  if((manage||decision)&&permissions.contains(QuyenHocBong.UPLOAD)&&path.endsWith("/tep"))actions.add("file.upload");
   return List.copyOf(actions);
  }
  private HocBongActionPolicy(){}

@@ -1,3 +1,13 @@
+## Current delta — Học bổng T08.1 / V94 (13/12/2026)
+
+`hocbong.tailieu` adds three scalar JPA mappings: `TaiLieuNghiepVu` → new `hb_tai_lieu_nghiep_vu`, `VanBanHocBong` → existing `van_ban`, and `PhienBanVanBanHocBong` → existing `phien_ban_van_ban`. The latter two mappings only write the `HOC_BONG` namespace; they do not use another module's Entity or Repository. No cascade delete or Entity API output. Root rowversion is a read-only `byte[8]`; JPA and JDBC fences/CAS/audit share the caller transaction with flush/clear/refresh.
+
+The logical root references the exact completed round/run/scope, optional snapshot-group row, actor and Shared document. Versions reference the real PDF file, preserving all earlier versions. PDF bytes/SHA remain in ManagedFiles/`tep_dinh_kem`; `sha256_tap_du_lieu` retains its dataset meaning and stays NULL until the owning Council task supplies a real dataset binding. No result/selection/student copies, extra version table or BLOB. V94 adds scoped HB identity/append-only/freeze/file guards without changing existing Shared trigger definitions or other document namespaces. Writes use receipt → run/document → file → version locks; metadata GETs use a shared run fence. No network call crosses the transaction.
+
+V94 registers only `hocbong.kkht.decision.manage` for canonical CV/HOC_BONG template/ceiling, without direct user grants. Council revision FK, PP confirmation, group freeze, PHT signing and UI remain later tasks. This inventory describes source/schema responsibility, not runtime or Cloudinary verification. [Runbook](../../tools/dev/hocbong/README.md).
+
+---
+
 ## Current delta — NCTDT-07 / V93 (13/12/2026)
 
 V93 drops `nganh_noi_bo`, both internal-major columns on `chuong_trinh_dao_tao`, legacy HB tuition table `kkht_hoc_phi_sinh_vien_ky`, internal-major column on results and obsolete scope scalar/format columns. `NganhNoiBo`, legacy HB tuition Entity and their active repositories/configuration are removed. CTĐT retains its existing direct `nganh_quoc_gia_id` FK; Foundation source tuition `hoc_phi_sinh_vien_ky` and due/paid meanings are unchanged.
