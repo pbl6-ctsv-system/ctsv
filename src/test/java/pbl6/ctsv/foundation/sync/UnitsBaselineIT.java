@@ -49,9 +49,8 @@ class UnitsBaselineIT {
                 .put("source_epoch", epoch.toString()).put("next_cursor", "a".repeat(64));
         last = first.deepCopy().putNull("next_cursor");
         last.withArray("items").removeAll().add(upsertItem(2, null, unit("B" + source, "Added", null, true)));
-        when(client.full()).thenReturn(first);
-        when(client.firstPage(isNull(), any())).thenReturn(first);
-        when(client.next("a".repeat(64))).thenReturn(last);
+        when(client.firstPage(isNull(), any(), notNull())).thenReturn(first);
+        when(client.next(eq("a".repeat(64)), notNull())).thenReturn(last);
     }
 
     private CtSyncService service(DurableSyncStore backend) {
@@ -126,8 +125,8 @@ class UnitsBaselineIT {
     void recoveredPreRunFailuresHaveAuditButNoFictitiousRun() {
         first.put("source_epoch", old.toString());
         last.put("source_epoch", old.toString());
-        when(client.firstPage(notNull(), any())).thenThrow(new CtHttpClient.RemoteFailure(409, "FULL_SYNC_REQUIRED"));
-        when(client.firstPage(isNull(), any())).thenThrow(new CtHttpClient.RemoteFailure(409, "EXPORT_EXPIRED")).thenReturn(first);
+        when(client.firstPage(notNull(), any(), notNull())).thenThrow(new CtHttpClient.RemoteFailure(409, "FULL_SYNC_REQUIRED"));
+        when(client.firstPage(isNull(), any(), notNull())).thenThrow(new CtHttpClient.RemoteFailure(409, "EXPORT_EXPIRED")).thenReturn(first);
         assertThat(engine.sync().version()).isEqualTo(12);
         assertThat(scalar("SELECT COUNT(*) FROM dbo.dong_bo_luot WHERE he_thong_nguon_id=?")).isEqualTo(2);
         assertThat(db.queryForList("""
@@ -143,14 +142,14 @@ class UnitsBaselineIT {
 
     @Test
     void auditFailureBlocksRetryAndPreservesCheckpoint() {
-        when(client.firstPage(notNull(), any())).thenThrow(new CtHttpClient.RemoteFailure(409, "FULL_SYNC_REQUIRED"));
+        when(client.firstPage(notNull(), any(), notNull())).thenThrow(new CtHttpClient.RemoteFailure(409, "FULL_SYNC_REQUIRED"));
         var fault = service(new DurableSyncStore(db.getDataSource(), "ctsv_sync_test", "DEV2022") {
             @Override protected void fault(String point, Connection c) {
                 if (point.equals("failure.beforeAudit")) throw new IllegalStateException("injected");
             }
         });
         assertThatThrownBy(fault::sync).hasMessage("Failed to record sync attempt");
-        verify(client, never()).firstPage(isNull(), any());
+        verify(client, never()).firstPage(isNull(), any(), any());
         unchanged();
     }
 
@@ -168,7 +167,7 @@ class UnitsBaselineIT {
             }
         });
         ((ObjectNode) first.path("items").get(0).path("data")).put("unit_code", "X" + source);
-        when(client.next(any())).thenAnswer(invocation -> {
+        when(client.next(any(), notNull())).thenAnswer(invocation -> {
             assertThat(observed.get().getAutoCommit()).isTrue();
             throw new CtHttpClient.RemoteFailure(503, "SOURCE_UNAVAILABLE");
         }).thenReturn(last);
@@ -217,7 +216,7 @@ class UnitsBaselineIT {
         delta.withArray("items").removeAll()
                 .add(upsertItem(1, 11L, unit("A" + source, "Changed", null, true)))
                 .add(upsertItem(2, 12L, unit("C" + source, "Conflict", null, true)));
-        when(client.firstPage(notNull(), any())).thenReturn(delta);
+        when(client.firstPage(notNull(), any(), notNull())).thenReturn(delta);
         assertThatThrownBy(() -> serviceWithPageSize(2).sync())
                 .hasRootCauseInstanceOf(java.sql.SQLException.class)
                 .satisfies(failure -> {
@@ -323,14 +322,14 @@ class UnitsBaselineIT {
         db.update("DELETE dbo.dong_bo_hien_dien WHERE he_thong_nguon_id=?", source);
         db.update("UPDATE dbo.dong_bo_trang_thai SET source_epoch=NULL, ct_version=NULL, luot_thanh_cong=NULL, dang_ghi_do=0"
                 + " WHERE he_thong_nguon_id=?", source);
-        when(client.firstPage(isNull(), any()))
+        when(client.firstPage(isNull(), any(), notNull()))
                 .thenThrow(new CtHttpClient.RemoteFailure(409, "EXPORT_EXPIRED"))
                 .thenThrow(new CtHttpClient.RemoteFailure(409, "EXPORT_EXPIRED"))
                 .thenReturn(first);
         assertThatThrownBy(engine::sync)
                 .isInstanceOfSatisfying(CtHttpClient.RemoteFailure.class,
                         f -> assertThat(f.code).isEqualTo("EXPORT_EXPIRED"));
-        verify(client, times(2)).firstPage(isNull(), any());
+        verify(client, times(2)).firstPage(isNull(), any(), notNull());
         assertThat(db.queryForList("""
                 SELECT CONCAT(att.chuoi_moi, ':', ret.chuoi_moi)
                 FROM dbo.nhat_ky_thao_tac a
@@ -347,7 +346,7 @@ class UnitsBaselineIT {
         var approval = approve();
         var droppedLast = first.deepCopy().putNull("next_cursor");
         droppedLast.withArray("items").removeAll();
-        when(client.next("a".repeat(64))).thenReturn(droppedLast);
+        when(client.next(eq("a".repeat(64)), notNull())).thenReturn(droppedLast);
         assertThatThrownBy(() -> engine.sync(approval)).hasMessage("BASELINE_CONFIRMATION_SCOPE_CHANGED");
         unchanged();
 

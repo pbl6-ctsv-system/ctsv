@@ -42,12 +42,22 @@ public final class CtSyncService {
         return syncInternal(null, null, java.util.Objects.requireNonNull(approval));
     }
 
+    private static Runnable getGuard(DurableSyncStore.Lease lease) {
+        return () -> {
+            try {
+                lease.beforeHttp();
+            } catch (SQLException e) {
+                throw new IllegalStateException("Target database unavailable", e);
+            }
+        };
+    }
+
     BaselineApproval preview() throws SQLException {
         if (!"units".equals(target.resource())) throw new IllegalArgumentException("Expected units resource");
         try (var lease = store.acquire(source, target.resource())) {
             var state = readState(lease);
-            lease.beforeHttp();
-            JsonNode page = client.full();
+            Runnable beforeGet = getGuard(lease);
+            JsonNode page = client.firstPage(null, null, beforeGet);
             UUID exportId = CtHttpClient.parseUuidOrNull(page.path("export_id").textValue());
             UUID epoch = CtHttpClient.parseUuidOrNull(page.path("source_epoch").textValue());
             boolean multi = !page.path("next_cursor").isNull();
@@ -70,8 +80,7 @@ public final class CtSyncService {
                         identities.put(Long.toString(id), item.path("data").path("unit_code").textValue());
                     }
                     if (page.path("next_cursor").isNull()) break;
-                    lease.beforeHttp();
-                    page = client.next(page.path("next_cursor").textValue());
+                    page = client.next(page.path("next_cursor").textValue(), beforeGet);
                 }
                 return new BaselineApproval(source, state, epoch, identities,
                         BaselineApproval.mappings(lease.connection, source), null, null, null);
@@ -108,6 +117,7 @@ public final class CtSyncService {
         try (var lease = inGroup
                 ? store.acquireInGroup(source, target.resource(), groupId)
                 : store.acquire(source, target.resource())) {
+            Runnable beforeGet = getGuard(lease);
             boolean forceFull = approval != null;
             int expired = 0;
             int recovery = 0;
@@ -126,11 +136,10 @@ public final class CtSyncService {
                     boolean full = forceFull || checkpoint == null;
                     String mode = full ? "full" : "incremental";
                     attemptedMode = mode;
-                    lease.beforeHttp();
                     JsonNode page = client.firstPage(full ? null : checkpoint, code -> {
                         store.recordPreRunFailure(lease, groupId, SyncErrors.classifyCode(code, null),
                                 mode, firstPageAttempts.incrementAndGet(), true);
-                    });
+                    }, beforeGet);
                     activeExportId = CtHttpClient.parseUuidOrNull(page.path("export_id").textValue());
                     activeEpoch = CtHttpClient.parseUuidOrNull(page.path("source_epoch").textValue());
                     multiPage = !page.path("next_cursor").isNull();
@@ -171,8 +180,7 @@ public final class CtSyncService {
                             return result;
                         }
                         usedCursor = page.path("next_cursor").textValue();
-                        lease.beforeHttp();
-                        page = client.next(usedCursor);
+                        page = client.next(usedCursor, beforeGet);
                     }
                 } catch (SyncErrors.AttemptFailure rejected) {
                     throw rejected;

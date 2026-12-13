@@ -113,7 +113,8 @@ final class SyncStoreGuards {
     /**
      * Verifies all direct DAG parents of a registered CT-26 resource are clean ({@code dang_ghi_do = 0}),
      * have a completed checkpoint ({@code ct_version IS NOT NULL}), and match {@code childEpoch} in a single
-     * batched {@code FORCESEEK} query.
+     * batched {@code FORCESEEK} query. Hold shared locks through page commit or rollback so
+     * siblings can validate the same parent but no writer can invalidate that decision.
      *
      * @return {@code true} iff {@code resource} is registered in {@link SyncResourceRegistry} and its direct DAG
      *         parents were verified; {@code false} for non-registry synthetic targets so callers stay fail-closed.
@@ -132,7 +133,7 @@ final class SyncStoreGuards {
                 SELECT t.tai_nguyen, t.source_epoch, t.ct_version, t.dang_ghi_do
                 FROM (VALUES %s) AS req(tai_nguyen)
                 INNER LOOP JOIN dbo.dong_bo_trang_thai AS t
-                  WITH (FORCESEEK (pk_dong_bo_trang_thai (he_thong_nguon_id, tai_nguyen)))
+                  WITH (HOLDLOCK, ROWLOCK, FORCESEEK (pk_dong_bo_trang_thai (he_thong_nguon_id, tai_nguyen)))
                   ON t.he_thong_nguon_id = ? AND t.tai_nguyen = req.tai_nguyen
                 """.formatted(tuples);
         int matchedClean = 0;

@@ -111,20 +111,24 @@ public class CtHttpClient implements AutoCloseable {
     }
 
     public JsonNode full() {
-        return firstPage(null, null);
+        return firstPage(null, null, null);
     }
 
     public JsonNode incremental(DurableSyncStore.Checkpoint cp) {
-        return firstPage(java.util.Objects.requireNonNull(cp), null);
+        return firstPage(java.util.Objects.requireNonNull(cp), null, null);
     }
 
-    JsonNode firstPage(DurableSyncStore.Checkpoint cp, Consumer<String> beforeRetry) {
+    JsonNode firstPage(DurableSyncStore.Checkpoint cp, Consumer<String> beforeRetry, Runnable beforeGet) {
         String prefix = cp == null ? "?" : "?since_version=" + cp.version() + "&source_epoch=" + cp.epoch() + "&";
-        return fetch(prefix + "limit=" + limit, beforeRetry);
+        return fetch(prefix + "limit=" + limit, beforeRetry, beforeGet);
     }
 
     public JsonNode next(String cursor) {
-        return fetch("?cursor=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8), null);
+        return next(cursor, null);
+    }
+
+    JsonNode next(String cursor, Runnable beforeGet) {
+        return fetch("?cursor=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8), null, beforeGet);
     }
 
     /**
@@ -220,7 +224,7 @@ public class CtHttpClient implements AutoCloseable {
         }
     }
 
-    private JsonNode fetch(String query, Consumer<String> beforeRetry) {
+    private JsonNode fetch(String query, Consumer<String> beforeRetry, Runnable beforeGet) {
         for (int attempt = 0; attempt < 3; attempt++) {
             CompletableFuture<HttpResponse<byte[]>> future = null;
             try {
@@ -229,6 +233,10 @@ public class CtHttpClient implements AutoCloseable {
                         .timeout(timeout)
                         .header("X-Service-Key", key)
                         .build();
+                // The lease can expire during backoff, even after the failure was audited.
+                if (beforeGet != null) {
+                    beforeGet.run();
+                }
                 future = client.sendAsync(request, info -> new BoundedBody(info.statusCode() == 200 ? maxBytes : 65536));
                 var response = future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
                 if (response.statusCode() != 200) {

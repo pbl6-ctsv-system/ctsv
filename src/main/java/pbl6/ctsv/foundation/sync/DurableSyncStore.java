@@ -199,9 +199,12 @@ public class DurableSyncStore {
         if (l.groupId != null) {
             SyncStoreGuards.verifyGroupRowRunning(l.connection, l.sourceId, l.resource, l.groupId, l.groupOwner);
         }
+        // Exclude child pages before modifying any target row. An update lock would still
+        // allow their shared parent checks and could deadlock on conversion at commit.
         String sql = """
                 SELECT the_he, chu_so_huu
-                FROM dbo.dong_bo_trang_thai WITH (UPDLOCK, HOLDLOCK)
+                FROM dbo.dong_bo_trang_thai
+                  WITH (XLOCK, HOLDLOCK, ROWLOCK, FORCESEEK (pk_dong_bo_trang_thai (he_thong_nguon_id, tai_nguyen)))
                 WHERE he_thong_nguon_id = ? AND tai_nguyen = ?
                 """;
         try (PreparedStatement s = l.connection.prepareStatement(sql)) {
