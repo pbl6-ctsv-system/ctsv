@@ -220,7 +220,7 @@ class DrlSourceTraceIT {
     }
 
     @Test
-    void attachedIdentitiesRemainReadableWithoutASnapshotAfterSourceWithdrawal() {
+    void attachedIdentitiesIncludeAnInitiallyInactiveUnitWithoutASnapshot() {
         long unit = trace.local("units", 18);
         long teacher = employee(210);
         long member = student(79);

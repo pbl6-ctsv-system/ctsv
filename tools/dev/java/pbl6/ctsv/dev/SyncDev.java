@@ -75,8 +75,9 @@ public final class SyncDev {
                     boolean has=checkpoint(ctsv,id,resource)!=null;
                     require(!args[2].equals("full")||!has,"full is bootstrap only; checkpoint already exists");
                     require(!args[2].equals("incremental")||has,"incremental requires successful bootstrap");
-                    var profile=profile(resource);int pageSize=profile.path("defaultLimit").asInt();long maxRows=profile.path("maxRows").asLong();
-                    require(pageSize>0&&maxRows>0,"pinned resource limits");
+                    var profile = SyncResourceRegistry.entry(resource);
+                    int pageSize = profile.defaultLimit();
+                    long maxRows = profile.maxRows();
                     try(var client=new CtHttpClient(URI.create(p.getProperty("provider.url")),resource,p.getProperty("service.key"),pageSize)){
                         var result=new CtSyncService(new DurableSyncStore(ctsv,"ctsv_dev","DEV2022"),client,new JdbcFoundationTarget(resource),id,pageSize,maxRows).sync();
                         System.out.println(resource+" "+(has?"incremental":"full")+" OK rows="+result.processed()+" checkpoint="+result.epoch()+":"+result.version());
@@ -86,12 +87,6 @@ public final class SyncDev {
         }
         stage="metadata/snapshot";snapshot(sis,ctsv,args[0]);
         System.out.println("DEV targets verified: localhost\\DEV2022 / sis_dev + ctsv_dev. Mode="+args[0]);
-    }
-    static com.fasterxml.jackson.databind.JsonNode profile(String resource)throws Exception{
-        try(var in=SyncDev.class.getResourceAsStream("/contracts/ct26-resources.json")){
-            for(var row:JSON.readTree(in))if(row.path("resource").asText().equals(resource))return row.path("profile");
-        }
-        throw new IllegalArgumentException("Unknown pinned resource profile");
     }
     static DataSource open(String db,boolean create)throws Exception{
         require(Set.of("sis_dev","ctsv_dev").contains(db),"target allowlist");

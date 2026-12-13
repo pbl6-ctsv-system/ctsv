@@ -4,12 +4,16 @@ import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SimpleDriverDataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -21,6 +25,53 @@ import static pbl6.ctsv.foundation.sync.SyncTargetTestSupport.upsertItem;
 
 class SyncLeaseRetryIT {
     private static final String INSTANCE = "DEV2022";
+
+    @Test
+    void standaloneSpringStoreHonorsConfiguredReadGateTimeout() throws Exception {
+        var ds = SyncTargetTestDatabase.ensureLatestSchema();
+        var fixture = SyncReadFixture.create(new JdbcTemplate(ds), Set.of("ethnicities"));
+        long source = fixture.sourceId();
+        String url = ((SimpleDriverDataSource) ds).getUrl()
+                + "integratedSecurity=true;encrypt=true;trustServerCertificate=true";
+        new ApplicationContextRunner().withUserConfiguration(FoundationSyncConfiguration.class)
+                .withPropertyValues("ctsv.sync.enabled=false", "ctsv.sync.jdbc-url=" + url,
+                        "ctsv.sync.read-gate-lock-timeout-ms=300", "foundation.resources.enabled=true",
+                        "foundation.resources.source-system-id=" + source,
+                        "foundation.resources.base-url=http://127.0.0.1:18081",
+                        "foundation.resources.service-key=TEST-ONLY-KEY", "foundation.resources.resource=ethnicities",
+                        "foundation.resources.expected-database=" + SyncTargetTestDatabase.DATABASE_NAME,
+                        "foundation.resources.expected-instance=" + INSTANCE)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    var store = context.getBean(DurableSyncStore.class);
+                    try (var writer = context.getBean(SyncDedicatedDataSource.class).dataSource().getConnection()) {
+                        SyncTargetTestDatabase.guard(writer);
+                    }
+                    try (var reader = ds.getConnection()) {
+                        reader.setAutoCommit(false);
+                        try {
+                            assertThat(SyncLockProtocol.tryAcquireReadGateShared(reader, source)).isTrue();
+                            long start = System.nanoTime();
+                            var failure = catchThrowable(() -> {
+                                try (var lease = store.acquire(source, "ethnicities")) {
+                                    throw new AssertionError("Writer bypassed the active reader");
+                                }
+                            });
+                            var elapsed = Duration.ofNanos(System.nanoTime() - start);
+                            assertThat(failure).isInstanceOfSatisfying(SyncErrors.SyncException.class, error -> {
+                                assertThat(error.httpStatus()).isEqualTo(409);
+                                assertThat(error.errorCode()).isEqualTo("SYNC_READER_BUSY");
+                            });
+                            assertThat(elapsed).isBetween(Duration.ofMillis(200), Duration.ofSeconds(5));
+                        } finally {
+                            reader.rollback();
+                        }
+                    }
+                    try (var lease = store.acquire(source, "ethnicities")) {
+                        lease.beforeHttp();
+                    }
+                });
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -63,8 +114,8 @@ class SyncLeaseRetryIT {
              var client = disconnectDuringBackoff(url, group)) {
             var service = new CtSyncService(store, client, new JdbcFoundationTarget("ethnicities"), sourceId, 10, 1000);
             Throwable failure = catchThrowable(() -> service.syncInGroup(groupId, null));
-            assertThat(gets.get()).as("GET count including the first 502").isEqualTo(cursor ? 2 : 1);
             assertThat(failure).isInstanceOf(IllegalStateException.class).hasStackTraceContaining("STALE_WORKER");
+            assertThat(gets.get()).as("GET count including the first 502").isEqualTo(cursor ? 2 : 1);
             assertThat(jdbc.queryForObject("""
                     SELECT COUNT(*) FROM dbo.dong_bo_trang_thai
                     WHERE he_thong_nguon_id = ? AND tai_nguyen = N'ethnicities'

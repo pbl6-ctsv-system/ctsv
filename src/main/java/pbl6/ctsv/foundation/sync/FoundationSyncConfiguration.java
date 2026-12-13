@@ -8,20 +8,26 @@ import org.springframework.boot.ApplicationRunner;
 /** One explicit internal resource operation. Scheduling/capacity orchestration does not create a public API. */
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="foundation.resources.enabled",havingValue="true")
-@EnableConfigurationProperties(FoundationSyncProperties.class)
+@EnableConfigurationProperties({FoundationSyncProperties.class, SyncOrchestratorProperties.class})
 public class FoundationSyncConfiguration {
     @Bean(destroyMethod = "close")
     @ConditionalOnProperty(name = "ctsv.sync.enabled", havingValue = "false", matchIfMissing = true)
-    SyncDedicatedDataSource standaloneSyncPool(Environment env) {
+    SyncDedicatedDataSource standaloneSyncPool(Environment env, SyncOrchestratorProperties sync) {
         return SyncDedicatedDataSource.createOwnedPool(
-                env.getProperty("ctsv.sync.jdbc-url", env.getProperty("spring.datasource.url")),
+                sync.jdbcUrl() == null ? env.getProperty("spring.datasource.url") : sync.jdbcUrl(),
                 env.getProperty("spring.datasource.username"), env.getProperty("spring.datasource.password"),
-                1, env.getProperty("ctsv.sync.socket-timeout-ms", Integer.class, 120000));
+                1, sync.socketTimeoutMs());
     }
 
     @Bean
-    DurableSyncStore foundationResourceStore(SyncDedicatedDataSource pool, FoundationSyncProperties p) {
-        return new DurableSyncStore(pool.dataSource(), p.expectedDatabase(), p.expectedInstance());
+    DurableSyncStore foundationResourceStore(
+            SyncDedicatedDataSource pool, FoundationSyncProperties p, SyncOrchestratorProperties sync) {
+        if (sync.readGateLockTimeoutMs() >= sync.socketTimeoutMs()) {
+            throw new IllegalArgumentException(
+                    "ctsv.sync.read-gate-lock-timeout-ms must be smaller than ctsv.sync.socket-timeout-ms");
+        }
+        return new DurableSyncStore(pool.dataSource(), p.expectedDatabase(), p.expectedInstance(),
+                sync.readGateLockTimeoutMs());
     }
 
     @Bean(destroyMethod="close")

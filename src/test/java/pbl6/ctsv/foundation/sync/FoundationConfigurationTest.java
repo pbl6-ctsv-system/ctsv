@@ -9,26 +9,52 @@ class FoundationConfigurationTest {
     @Configuration(proxyBeanMethods=false)
     @Import(FoundationSyncConfiguration.class)
     static class Config { @Bean DataSource source(){return mock(DataSource.class);} }
+    private final ApplicationContextRunner runner = new ApplicationContextRunner()
+            .withUserConfiguration(Config.class).withPropertyValues(
+                    "ctsv.sync.jdbc-url=jdbc:sqlserver://localhost:1;databaseName=ctsv_sync_test",
+                    "foundation.resources.enabled=true", "foundation.resources.source-system-id=1",
+                    "foundation.resources.base-url=http://localhost:18081",
+                    "foundation.resources.service-key=TEST-ONLY-KEY",
+                    "foundation.resources.expected-database=ctsv_sync_test",
+                    "foundation.resources.expected-instance=DEV2022");
+
     @Test void explicitInternalConsumerWiresWithoutAnyPublicTriggerOrDatabaseCall(){
-        new ApplicationContextRunner().withUserConfiguration(Config.class).withPropertyValues(
-                "ctsv.sync.jdbc-url=jdbc:sqlserver://localhost:1;databaseName=ctsv_sync_test",
-            "foundation.resources.enabled=true", "foundation.resources.source-system-id=1",
-            "foundation.resources.base-url=http://localhost:18081", "foundation.resources.service-key=TEST-ONLY-KEY",
-            "foundation.resources.expected-database=ctsv_sync_test", "foundation.resources.expected-instance=DEV2022",
-            "foundation.resources.resource=ethnicities").run(context->{
-                assertThat(context).hasNotFailed().hasSingleBean(CtSyncService.class)
-                        .hasSingleBean(SyncDedicatedDataSource.class).hasSingleBean(DataSource.class);
-                assertThat(context.getBean(SyncDedicatedDataSource.class).dataSource())
-                        .isNotSameAs(context.getBean(DataSource.class));
-                assertThat(context.getBeansOfType(org.springframework.boot.ApplicationRunner.class)).isEmpty();
-            });
+        runner.withPropertyValues("foundation.resources.resource=ethnicities").run(context -> {
+            assertThat(context).hasNotFailed().hasSingleBean(CtSyncService.class)
+                    .hasSingleBean(SyncDedicatedDataSource.class).hasSingleBean(DataSource.class);
+            assertThat(context.getBean(SyncOrchestratorProperties.class).readGateLockTimeoutMs()).isEqualTo(30_000);
+            assertThat(context.getBean(SyncDedicatedDataSource.class).dataSource())
+                    .isNotSameAs(context.getBean(DataSource.class));
+            assertThat(context.getBeansOfType(org.springframework.boot.ApplicationRunner.class)).isEmpty();
+        });
+    }
+
+    @Test void standaloneRejectsInvalidReadGateTimeout() {
+        runner.withPropertyValues("ctsv.sync.read-gate-lock-timeout-ms=99", "foundation.resources.resource=ethnicities")
+                .run(context -> assertThat(context).hasFailed().getFailure()
+                        .hasRootCauseMessage("ctsv.sync.read-gate-lock-timeout-ms must be between 100 and 300000"));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {120_000, 180_000})
+    void standaloneReadGateMustExpireBeforeTheDedicatedSocket(int timeoutMs) {
+        runner.withPropertyValues("foundation.resources.resource=ethnicities",
+                        "ctsv.sync.read-gate-lock-timeout-ms=" + timeoutMs)
+                .run(context -> assertThat(context).hasFailed().getFailure().hasRootCauseMessage(
+                        "ctsv.sync.read-gate-lock-timeout-ms must be smaller than ctsv.sync.socket-timeout-ms"));
+    }
+
+    @Test void standaloneAllowsLongerWaitWithAnExplicitlyLargerSocketTimeout() {
+        runner.withPropertyValues("foundation.resources.resource=ethnicities",
+                        "ctsv.sync.read-gate-lock-timeout-ms=180000", "ctsv.sync.socket-timeout-ms=200000")
+                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(DurableSyncStore.class));
     }
 
     @Test void inactiveHistoricalMappingsDoNotCountAgainstTheSourceExportLimit(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
             throws Exception {
         var mappings = new java.util.HashMap<String, Long>();
         for (long id = 1; id <= 10001; id++) mappings.put(Long.toString(id), id + 1000);
-        var approval = new BaselineApproval(1, new DurableSyncStore.ResourceState(null, false, null),
+        var approval = new BaselineApproval(1, new DurableSyncStore.ResourceState(null, false, null, null),
                 java.util.UUID.randomUUID(), java.util.Map.of("1", "A"), mappings,
                 "operator", "reviewed", java.time.Instant.now());
         var file = dir.resolve("baseline.json");
@@ -37,18 +63,14 @@ class FoundationConfigurationTest {
     }
 
     @Test void baselineRequiresAnExplicitReviewFileAndResourceScope() {
-        var runner = new ApplicationContextRunner().withUserConfiguration(Config.class).withPropertyValues(
-                "ctsv.sync.jdbc-url=jdbc:sqlserver://localhost:1;databaseName=ctsv_sync_test",
-                "foundation.resources.enabled=true", "foundation.resources.source-system-id=1",
-                "foundation.resources.base-url=http://localhost:18081", "foundation.resources.service-key=TEST-ONLY-KEY",
-                "foundation.resources.expected-database=ctsv_sync_test", "foundation.resources.expected-instance=DEV2022",
+        var preview = runner.withPropertyValues(
                 "foundation.resources.run-on-startup=true", "foundation.resources.operation=PREVIEW");
-        runner.withPropertyValues("foundation.resources.resource=units").run(context ->
+        preview.withPropertyValues("foundation.resources.resource=units").run(context ->
                 assertThat(context).hasFailed().getFailure().hasRootCauseInstanceOf(IllegalArgumentException.class));
-        runner.withPropertyValues("foundation.resources.resource=students", "foundation.resources.review-file=private.json")
+        preview.withPropertyValues("foundation.resources.resource=students", "foundation.resources.review-file=private.json")
                 .run(context -> assertThat(context).hasFailed().getFailure()
                         .hasRootCauseInstanceOf(IllegalArgumentException.class));
-        runner.withPropertyValues("foundation.resources.resource=units", "foundation.resources.review-file=private.json")
+        preview.withPropertyValues("foundation.resources.resource=units", "foundation.resources.review-file=private.json")
                 .run(context -> assertThat(context).hasNotFailed()
                         .hasSingleBean(org.springframework.boot.ApplicationRunner.class));
     }

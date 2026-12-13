@@ -17,10 +17,9 @@ import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.foundation.repository.FoundationRepository;
 import pbl6.ctsv.foundation.repository.JdbcStaffReferenceRepository;
 import pbl6.ctsv.foundation.repository.JdbcStudentReferenceRepository;
-import pbl6.ctsv.foundation.sync.SyncGroupOrchestrator.GroupDetail;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static pbl6.ctsv.foundation.sync.SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup;
 import static pbl6.ctsv.foundation.sync.SyncOrchestrationSchemaAndLifecycleIT.insertActiveSource;
 
 /** Real SIS HTTP, CT-26 and SQL Server. Only synthetic data on the two guarded test databases. */
@@ -42,14 +41,12 @@ public class SyncSourceTraceIT {
 
         public long local(String resource, long externalId) {
             String table = FoundationResourceCatalog.resource(resource).target();
-            return jdbc.queryForObject("SELECT id FROM dbo.[" + table
-                    + "] WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?",
-                    Long.class, sourceId, Long.toString(externalId));
+            return SyncTargetTestSupport.localId(jdbc, table, sourceId, Long.toString(externalId));
         }
     }
 
     @Test
-    void inactiveUnitsBlockStaffUntilTheSourceIsCorrected() throws Exception {
+    void staffLinksToInactiveUnitsOnFirstSyncWithoutChangingSis() throws Exception {
         var trace = synchronize(Set.of("units", "staff"));
         assertThat(trace.jdbc().queryForObject("""
                 SELECT COUNT(*) FROM dbo.can_bo WHERE he_thong_nguon_id=? AND dang_hien_dien_nguon=1
@@ -60,14 +57,14 @@ public class SyncSourceTraceIT {
         var ds = SyncTargetTestDatabase.dataSource();
         SisCsvFixture.replace(resources);
         try {
-            return runGroups(ds, resources);
+            return runGroup(ds, resources);
         } finally {
             // No follow-up test should inherit thousands of SIS rows or a reference to an inactive parent.
             SisCsvFixture.clear();
         }
     }
 
-    private static Trace runGroups(DataSource ds, Set<String> resources) throws Exception {
+    private static Trace runGroup(DataSource ds, Set<String> resources) throws Exception {
         var sis = new JdbcTemplate(ProviderTestDatabase.dataSource());
         assertThat(sis.queryForList("""
                 SELECT c.DonViID FROM dbo.HoSoCanBo c LEFT JOIN dbo.DonVi u ON u.ID=c.DonViID
@@ -85,91 +82,51 @@ public class SyncSourceTraceIT {
                     SyncTargetTestDatabase.DATABASE_NAME, "DEV2022", null, 5000, 1, 120000);
             try (var worker = new SyncGroupOrchestrator(ds, manager, SyncDedicatedDataSource.wrapExternal(ds),
                     props, new SyncReconciler(), inspector)) {
-                var first = dispatch(worker, source, resources);
-                assertThat(first.status()).isEqualTo("PARTIAL");
-                for (var item : first.items()) {
-                    switch (item.resource()) {
-                        case "staff" -> {
-                            assertThat(item.status()).isEqualTo("FAILED");
-                            assertThat(item.errorCode()).isEqualTo("PARENT_MISSING");
-                            assertThat(item.runId()).isNotNull();
-                        }
-                        case "class-advisors" -> {
-                            assertThat(item.status()).isEqualTo("SKIPPED");
-                            assertThat(item.errorCode()).isEqualTo("PARENT_FAILED");
-                            assertThat(item.runId()).isNull();
-                        }
-                        default -> assertThat(item.status()).as(item.resource()).isEqualTo("SUCCESS");
-                    }
-                }
-                var tx = new TransactionTemplate(manager);
-                assertThatThrownBy(() -> tx.execute(status -> port.acquireVerifiedSnapshotGate(resources)))
-                        .isInstanceOf(FoundationSyncReadPort.ReadUnavailable.class)
-                        .extracting("errorCode").isEqualTo("SYNC_DATA_INCONSISTENT");
+                var request = new SyncGroupOrchestrator.DispatchCommand(source, SyncResourceRegistry.Scope.CUSTOM,
+                        List.copyOf(resources), "Synthetic SIS trace", null, null, null);
+                var group = awaitTerminalGroup(worker, worker.dispatch(request).groupId(), Duration.ofMinutes(12));
+                assertThat(group.status()).isEqualTo("SUCCESS");
+                assertThat(group.items()).hasSize(resources.size()).allSatisfy(item -> {
+                    assertThat(item.status()).as(item.resource()).isEqualTo("SUCCESS");
+                    assertThat(item.runId()).isNotNull();
+                });
                 var trace = new Trace(jdbc, source, provider.epoch, port);
-                var ids = List.of(trace.local("units", 13), trace.local("units", 18));
-                checkInactiveUnits(trace, ids);
-
-                // Exercise retry through real incremental exports, then return SIS to the raw CSV state.
-                try {
-                    assertThat(sis.update("UPDATE dbo.DonVi SET dang_hoat_dong=1 WHERE ID IN (13,18) AND dang_hoat_dong=0"))
-                            .isEqualTo(2);
-                    assertThat(dispatch(worker, source, Set.of("units")).status()).isEqualTo("SUCCESS");
-                    var retry = await(worker, worker.retryGroup(new SyncGroupOrchestrator.RetryCommand(
-                            source, first.groupId(), "Retry after SIS correction", null, null, null)));
-                    assertThat(retry.parentGroupId()).isEqualTo(first.groupId());
-                    assertThat(retry.status()).isEqualTo("SUCCESS");
-                    assertThat(retry.items()).extracting(SyncGroupOrchestrator.GroupItemView::resource)
-                            .containsExactlyElementsOf(resources.contains("class-advisors")
-                                    ? List.of("staff", "class-advisors") : List.of("staff"));
-                } finally {
-                    sis.update("UPDATE dbo.DonVi SET dang_hoat_dong=0 WHERE ID IN (13,18)");
-                }
-                assertThat(dispatch(worker, source, Set.of("units")).status()).isEqualTo("SUCCESS");
-                checkInactiveUnits(trace, ids);
-                var context = tx.execute(status -> port.acquireVerifiedSnapshotGate(resources));
+                checkInactiveUnitLink(trace, 207, 13);
+                checkInactiveUnitLink(trace, 210, 18);
+                var context = new TransactionTemplate(manager).execute(status ->
+                        port.acquireVerifiedSnapshotGate(resources));
                 assertThat(context.sourceEpoch()).isEqualTo(provider.epoch);
                 assertThat(context.sourceId()).isEqualTo(source);
-                checkCheckpoints(trace, resources);
+                checkCheckpoints(trace, resources, group.groupId());
                 return trace;
             }
         }
     }
 
-    private static void checkInactiveUnits(Trace trace, List<Long> ids) {
-        assertThat(trace.jdbc().queryForList("""
-                SELECT id FROM dbo.don_vi WHERE he_thong_nguon_id=? AND dang_hien_dien_nguon=0
-                AND ma_dinh_danh_ben_ngoai IN (N'13',N'18')
-                """, Long.class, trace.sourceId())).containsExactlyInAnyOrderElementsOf(ids);
+    private static void checkInactiveUnitLink(Trace trace, long staff, long unit) {
+        assertThat(trace.jdbc().queryForObject("""
+                SELECT COUNT(*) FROM dbo.can_bo c
+                JOIN dbo.don_vi u ON u.id=c.don_vi_nguon_id AND u.he_thong_nguon_id=c.he_thong_nguon_id
+                JOIN dbo.dong_bo_hien_dien h ON h.he_thong_nguon_id=u.he_thong_nguon_id
+                  AND h.tai_nguyen=N'units' AND h.local_id=u.id AND h.source_id=?
+                WHERE c.he_thong_nguon_id=? AND c.id=? AND c.dang_hien_dien_nguon=1
+                  AND c.don_vi_nguon_id_goc_nguon=? AND u.id=?
+                  AND u.dang_hien_dien_nguon=0 AND h.dang_hien_dien=0
+                """, Integer.class, unit, trace.sourceId(), trace.local("staff", staff),
+                Long.toString(unit), trace.local("units", unit))).as("staff %d -> unit %d", staff, unit).isOne();
     }
 
-    private static void checkCheckpoints(Trace trace, Set<String> resources) {
+    private static void checkCheckpoints(Trace trace, Set<String> resources, UUID groupId) {
         var checkpoints = trace.jdbc().queryForList("""
                 SELECT t.tai_nguyen, t.ct_version, l.id, l.goi_id, l.so_ban_ghi
                 FROM dbo.dong_bo_trang_thai t JOIN dbo.dong_bo_luot l
                   ON l.id=t.luot_thanh_cong AND l.he_thong_nguon_id=t.he_thong_nguon_id
                  AND l.tai_nguyen=t.tai_nguyen
                  AND l.source_epoch=t.source_epoch AND l.den_version=t.ct_version
-                WHERE t.he_thong_nguon_id=? AND t.source_epoch=? AND t.dang_ghi_do=0 AND l.trang_thai='SUCCESS'
+                WHERE t.he_thong_nguon_id=? AND t.source_epoch=? AND t.dang_ghi_do=0 AND l.trang_thai='SUCCESS' AND l.goi_id=?
                 ORDER BY t.tai_nguyen
-                """, trace.sourceId(), trace.epoch());
+                """, trace.sourceId(), trace.epoch(), groupId);
         assertThat(checkpoints).extracting(row -> row.get("tai_nguyen")).containsExactlyInAnyOrderElementsOf(resources);
         System.out.printf("SYNC09 source=%d epoch=%s checkpoints=%s%n", trace.sourceId(), trace.epoch(), checkpoints);
-    }
-
-    private static GroupDetail dispatch(SyncGroupOrchestrator worker, long source, Set<String> resources)
-            throws InterruptedException {
-        return await(worker, worker.dispatch(new SyncGroupOrchestrator.DispatchCommand(source,
-                SyncResourceRegistry.Scope.CUSTOM, List.copyOf(resources), "Synthetic SIS trace", null, null, null)));
-    }
-
-    private static GroupDetail await(SyncGroupOrchestrator worker, GroupDetail group) throws InterruptedException {
-        long deadline = System.nanoTime() + Duration.ofMinutes(12).toNanos();
-        while ("RUNNING".equals(group.status()) && System.nanoTime() < deadline) {
-            Thread.sleep(500);
-            group = worker.getGroupDetail(group.groupId());
-        }
-        assertThat(group.status()).isNotEqualTo("RUNNING");
-        return group;
     }
 }

@@ -37,11 +37,7 @@ public class DurableSyncStore {
 
     public record Checkpoint(UUID epoch, long version) {}
 
-    public record ResourceState(Checkpoint checkpoint, boolean dirty, UUID bootstrapSourceEpoch, UUID incompleteEpoch) {
-        public ResourceState(Checkpoint checkpoint, boolean dirty, UUID bootstrapSourceEpoch) {
-            this(checkpoint, dirty, bootstrapSourceEpoch, null);
-        }
-    }
+    public record ResourceState(Checkpoint checkpoint, boolean dirty, UUID bootstrapSourceEpoch, UUID incompleteEpoch) {}
 
     public record Outcome(UUID run, boolean complete, long processed, UUID epoch, long version) {}
 
@@ -479,7 +475,7 @@ public class DurableSyncStore {
                             UPDATE h
                             SET dang_hien_dien = 0
                             FROM dbo.dong_bo_hien_dien h
-                            WHERE h.he_thong_nguon_id = ? AND h.tai_nguyen = ?
+                            WHERE h.he_thong_nguon_id = ? AND h.tai_nguyen = ? AND h.dang_hien_dien = 1
                               AND NOT EXISTS (
                                   SELECT 1 FROM dbo.dong_bo_da_thay v
                                   WHERE v.luot_id = ? AND v.source_id = h.source_id
@@ -730,10 +726,6 @@ public class DurableSyncStore {
         } finally {
             l.connection.setAutoCommit(true);
         }
-    }
-
-    public void fail(Lease l, UUID run) {
-        fail(l, run, null, "SYNC_PROVIDER_UNAVAILABLE", SyncErrors.defaultDetail("SYNC_PROVIDER_UNAVAILABLE"));
     }
 
     public void fail(Lease l, UUID run, UUID groupId, String errorCode, String errorDetail) {

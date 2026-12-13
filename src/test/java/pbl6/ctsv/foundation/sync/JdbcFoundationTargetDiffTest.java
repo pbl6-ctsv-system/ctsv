@@ -194,7 +194,10 @@ class JdbcFoundationTargetDiffTest {
         assertThat(applied).isEqualTo(new SyncTarget.Applied(901L, true));
         assertThat(executedSql)
                 .noneMatch(sql -> sql.contains("dong_bo_luot") || sql.contains("dong_bo_trang_thai"));
-        assertThat(executedSql).anyMatch(sql -> sql.contains("FROM dbo.[nganh_quoc_gia]"));
+        assertThat(executedSql).filteredOn(sql -> sql.contains("FROM dbo.[nganh_quoc_gia]"))
+                .singleElement().asString()
+                .contains("he_thong_nguon_id=?", "ma_dinh_danh_ben_ngoai=?")
+                .doesNotContain("dang_hien_dien_nguon");
     }
 
     @Test
@@ -212,6 +215,7 @@ class JdbcFoundationTargetDiffTest {
 
         assertThat(local).isNull();
         assertThat(executedSql).hasSize(1);
+        assertThat(executedSql.getFirst()).contains("UPDLOCK", "HOLDLOCK");
         assertThat(executedSql).noneMatch(sql -> sql.startsWith("UPDATE "));
     }
 
@@ -256,7 +260,8 @@ class JdbcFoundationTargetDiffTest {
             assertThat(sql).contains("dang_hien_dien_nguon=0");
             assertThat(sql).contains("thoi_diem_dong_bo=SYSUTCDATETIME()");
             assertThat(sql).contains("thoi_diem_cap_nhat=SYSUTCDATETIME()");
-            assertThat(sql).contains("dang_hien_dien_nguon IS NULL OR dang_hien_dien_nguon<>0");
+            assertThat(sql).contains("AND dang_hien_dien_nguon=1")
+                    .doesNotContain("dang_hien_dien_nguon IS NULL");
         });
     }
 
@@ -296,7 +301,7 @@ class JdbcFoundationTargetDiffTest {
         sql.clear();
         target.markAbsent(conn, 10L, 101);
         assertThat(sql).singleElement().satisfies(query -> assertThat(query)
-                .contains("dang_hien_dien_nguon=0", "thoi_diem_dong_bo=", "dang_hien_dien_nguon<>0"));
+                .contains("dang_hien_dien_nguon=0", "thoi_diem_dong_bo=", "AND dang_hien_dien_nguon=1"));
         sql.clear();
         var missing = mockConnection(sql, (query, rs) -> when(rs.next()).thenReturn(false));
         assertThat(target.apply(missing, 10L, SyncTargetTestSupport.deleteItem(999, 7))).isNull();

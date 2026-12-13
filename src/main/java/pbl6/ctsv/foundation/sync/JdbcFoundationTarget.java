@@ -141,7 +141,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
         long numericSourceId = CtSchema.number(item.path("source_id"));
         String sourceId = Long.toString(numericSourceId);
         if ("delete".equals(item.path("operation").asText())) {
-            Long local = findId(c, spec.target(), source, sourceId, false, true);
+            Long local = findId(c, spec.target(), source, sourceId, true);
             if (local != null) {
                 markAbsent(c, source, numericSourceId);
             }
@@ -275,7 +275,8 @@ public final class JdbcFoundationTarget implements SyncTarget {
         if ("student_record_code".equals(field.ref())) {
             return findStudentRecordCode(c, source, node.asText());
         }
-        return findId(c, field.parent(), source, Long.toString(CtSchema.number(node)), true, false);
+        // A verified CT identity survives withdrawal. Current-use queries enforce presence separately.
+        return findId(c, field.parent(), source, Long.toString(CtSchema.number(node)), false);
     }
 
     private ExistingRow findExistingRow(Connection c, long source, String sourceId) throws SQLException {
@@ -434,11 +435,10 @@ public final class JdbcFoundationTarget implements SyncTarget {
     }
 
     private static Long findId(
-            Connection c, String table, long source, String id, boolean present, boolean lock) throws SQLException {
+            Connection c, String table, long source, String id, boolean lock) throws SQLException {
         String sql = "SELECT id FROM dbo.[" + table + "]"
                 + (lock ? " WITH(UPDLOCK,HOLDLOCK)" : "")
-                + " WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?"
-                + (present ? " AND dang_hien_dien_nguon=1" : "");
+                + " WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?";
         try (PreparedStatement s = c.prepareStatement(sql)) {
             s.setLong(1, source);
             s.setString(2, id);
@@ -568,7 +568,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
         return "UPDATE dbo.[" + target
                 + "] SET dang_hien_dien_nguon=0,thoi_diem_dong_bo=SYSUTCDATETIME(),thoi_diem_cap_nhat=SYSUTCDATETIME()"
                 + " WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?"
-                + " AND (dang_hien_dien_nguon IS NULL OR dang_hien_dien_nguon<>0)";
+                + " AND dang_hien_dien_nguon=1";
     }
 
     private static Boolean toBooleanOrNull(Object value) {

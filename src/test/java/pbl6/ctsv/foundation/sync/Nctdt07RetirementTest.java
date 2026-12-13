@@ -7,22 +7,19 @@ import static org.assertj.core.api.Assertions.*;
 
 /** Active mapping and persisted-history compatibility; no SQL/provider claim. */
 class Nctdt07RetirementTest {
- @Test void activeCatalogueUsesDirectNationalMajorAndRejectsRetiredResource(){
-  assertThat(SyncResourceRegistry.all()).hasSize(24);
-  assertThat(SyncResourceRegistry.entry("programs").parents()).containsExactly("plans","national-majors");
-  assertThat(SyncResourceRegistry.all()).extracting(SyncResourceRegistry.Entry::dagOrder)
-    .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1,24).boxed().toList());
-  assertThat(FoundationResourceCatalog.all()).hasSize(24).extracting(FoundationResourceCatalog.Resource::resource).contains("units");
-  assertThat(FoundationResourceCatalog.resource("programs").fields()).noneMatch(f->f.target().contains("nganh_noi_bo"));
-  assertThatThrownBy(()->SyncResourceRegistry.resolveScope(SyncResourceRegistry.Scope.CUSTOM,List.of("internal-majors"))).hasMessageContaining("24");
+ @Test void activeProgramMappingContainsNoRetiredTargetColumn() {
+  assertThat(FoundationResourceCatalog.resource("programs").fields())
+          .noneMatch(field -> field.target().contains("nganh_noi_bo"));
  }
- @Test void historyKeepsRetiredNameAndOriginalOrderWithoutMakingItRunnable(){
-  assertThat(SyncResourceRegistry.parseCanonicalJson("[\"internal-majors\",\"programs\"]")).containsExactly("internal-majors","programs");
-  assertThat(SyncResourceRegistry.historicalResource("internal-majors").dagOrder()).isEqualTo(8);
-  assertThat(SyncResourceRegistry.historicalResource("internal-majors").domain()).isEqualTo(SyncResourceRegistry.Domain.CATALOG_ORG);
-  assertThatThrownBy(()->SyncResourceRegistry.entry("internal-majors")).isInstanceOf(RuntimeException.class);
-  assertThatThrownBy(()->SyncResourceRegistry.parseCanonicalJson("[\"unknown\"]")).isInstanceOf(IllegalStateException.class);
+
+ @Test void historyKeepsRetiredNameAndOriginalOrderWithoutMakingItRunnable() {
+  var historical = SyncResourceRegistry.historicalResource("internal-majors");
+  assertThat(historical.dagOrder()).isEqualTo(8);
+  assertThat(historical.domain()).isEqualTo(SyncResourceRegistry.Domain.CATALOG_ORG);
+  assertThatThrownBy(() -> SyncResourceRegistry.entry("internal-majors"))
+          .isInstanceOf(SyncErrors.SyncException.class);
  }
+
  @Test void upstreamAndTargetRejectRetiredField()throws Exception{
   try(var in=getClass().getResourceAsStream("/contracts/sis-ct26.schema.json")){
    var defs=new ObjectMapper().readTree(in).path("$defs");

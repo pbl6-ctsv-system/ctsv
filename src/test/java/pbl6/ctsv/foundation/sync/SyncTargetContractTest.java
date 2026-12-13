@@ -133,7 +133,16 @@ class SyncTargetContractTest {
 
         var ct26Names = new LinkedHashSet<String>();
         for (JsonNode row : ct26) {
-            ct26Names.add(row.path("resource").asText());
+            String name = row.required("resource").asText();
+            assertThat(ct26Names.add(name)).as("Unique CT-26 profile %s", name).isTrue();
+            var entry = SyncResourceRegistry.entry(name);
+            var profile = row.required("profile");
+            assertThat(entry.sourceUrl()).isEqualTo(row.required("url").asText());
+            assertThat(entry.defaultLimit()).isEqualTo(profile.required("defaultLimit").asInt());
+            assertThat(entry.maxLimit()).isEqualTo(profile.required("maxLimit").asInt());
+            assertThat(entry.maxRows()).isEqualTo(profile.required("maxRows").asLong());
+            assertThat(entry.maxBytes()).isEqualTo(profile.required("maxBytes").asLong());
+            assertThat(entry.deadlineSeconds()).isEqualTo(profile.required("deadlineSeconds").asLong());
         }
         assertThat(ct26Names).hasSize(24).contains("units", "staff", "class-advisors");
 

@@ -22,10 +22,6 @@ import java.util.UUID;
 public final class SyncReadinessInspector {
 
     public record ResourceSnapshot(
-            String resource,
-            SyncResourceRegistry.Domain domain,
-            int dagOrder,
-            List<String> parents,
             SyncErrors.ResourceStatus status,
             boolean readEligible,
             String readIneligibleReason,
@@ -33,9 +29,7 @@ public final class SyncReadinessInspector {
             UUID sourceEpoch,
             Long ctVersion,
             OffsetDateTime lastSuccessAt,
-            UUID bootstrapSourceEpoch,
             String lastErrorCode,
-            String lastErrorDetail,
             OffsetDateTime lastErrorAt,
             UUID lastErrorGroupId,
             UUID activeGroupId,
@@ -167,14 +161,13 @@ public final class SyncReadinessInspector {
         var ct26Rows = ordered.isEmpty() ? Map.<String, Ct26Row>of() : readCt26StateRows(conn, sourceId, ordered);
         Map<String, ResourceSnapshot> result = new LinkedHashMap<>();
         for (String resource : ordered) {
-            SyncResourceRegistry.Entry entry = SyncResourceRegistry.entry(resource);
             UUID activeGroupId = activeGroupByResource.get(resource);
             boolean liveLock = checkLiveGroupOverlap && (activeGroupId != null
                     || livePerResourceLocks.contains(resource));
             var row = ct26Rows.get(resource);
             boolean interrupted = checkLiveGroupOverlap && !liveLock && row != null && row.dirty()
                     && row.lastErrorCode() == null && hasUnfinishedRun(conn, sourceId, resource);
-            result.put(resource, buildSnapshot(entry, row, activeGroupId, liveLock, interrupted));
+            result.put(resource, buildSnapshot(row, activeGroupId, liveLock, interrupted));
         }
         return result;
     }
@@ -241,10 +234,8 @@ public final class SyncReadinessInspector {
             UUID sourceEpoch,
             Long ctVersion,
             boolean dirty,
-            UUID bootstrapSourceEpoch,
             OffsetDateTime lastSuccessAt,
             String lastErrorCode,
-            String lastErrorDetail,
             OffsetDateTime lastErrorAt,
             UUID lastErrorGroupId) {}
 
@@ -254,8 +245,8 @@ public final class SyncReadinessInspector {
         // touching unrelated X-locked rows (e.g. a non-overlapping running sync). Force exact 2-column PK seeks.
         String valueTuples = String.join(",", Collections.nCopies(ct26Names.size(), "(?)"));
         String sql = """
-                SELECT t.tai_nguyen, t.source_epoch, t.ct_version, t.dang_ghi_do, t.bootstrap_source_epoch,
-                       t.thoi_diem_thanh_cong_cuoi, t.ma_loi_cuoi, t.chi_tiet_loi_cuoi, t.thoi_diem_loi_cuoi, t.goi_loi_cuoi_id
+                SELECT t.tai_nguyen, t.source_epoch, t.ct_version, t.dang_ghi_do,
+                       t.thoi_diem_thanh_cong_cuoi, t.ma_loi_cuoi, t.thoi_diem_loi_cuoi, t.goi_loi_cuoi_id
                 FROM (VALUES %s) AS req(tai_nguyen)
                 INNER LOOP JOIN dbo.dong_bo_trang_thai AS t WITH (FORCESEEK (pk_dong_bo_trang_thai (he_thong_nguon_id, tai_nguyen)))
                   ON t.he_thong_nguon_id = ? AND t.tai_nguyen = req.tai_nguyen
@@ -272,20 +263,16 @@ public final class SyncReadinessInspector {
                     String epochRaw = r.getString(2);
                     Object verObj = r.getObject(3);
                     boolean dirty = r.getBoolean(4);
-                    String bootRaw = r.getString(5);
-                    OffsetDateTime lastSuccessAt = r.getObject(6, OffsetDateTime.class);
-                    String errCode = r.getString(7);
-                    String errDetail = r.getString(8);
-                    OffsetDateTime errAt = r.getObject(9, OffsetDateTime.class);
-                    String errGroupRaw = r.getString(10);
+                    OffsetDateTime lastSuccessAt = r.getObject(5, OffsetDateTime.class);
+                    String errCode = r.getString(6);
+                    OffsetDateTime errAt = r.getObject(7, OffsetDateTime.class);
+                    String errGroupRaw = r.getString(8);
                     rows.put(resource, new Ct26Row(
                             epochRaw == null ? null : UUID.fromString(epochRaw),
                             verObj == null ? null : ((Number) verObj).longValue(),
                             dirty,
-                            bootRaw == null ? null : UUID.fromString(bootRaw),
                             lastSuccessAt,
                             errCode,
-                            errDetail,
                             errAt,
                             errGroupRaw == null ? null : UUID.fromString(errGroupRaw)));
                 }
@@ -307,41 +294,15 @@ public final class SyncReadinessInspector {
         }
     }
 
-    private ResourceSnapshot buildSnapshot(
-            SyncResourceRegistry.Entry entry,
-            Ct26Row row,
-            UUID activeGroupId,
-            boolean liveLock,
-            boolean interrupted) {
+    private static ResourceSnapshot buildSnapshot(
+            Ct26Row row, UUID activeGroupId, boolean liveLock, boolean interrupted) {
         UUID epoch = row == null ? null : row.sourceEpoch();
         Long version = row == null ? null : row.ctVersion();
         boolean dirty = row != null && row.dirty();
-        UUID bootEpoch = row == null ? null : row.bootstrapSourceEpoch();
         OffsetDateTime lastSuccessAt = row == null ? null : row.lastSuccessAt();
         String errCode = row == null ? null : row.lastErrorCode();
         // A partial commit without a live writer is already unsafe before the reconciler runs.
         if (interrupted) errCode = "INTERRUPTED";
-        String errDetail = row == null ? null : row.lastErrorDetail();
-        OffsetDateTime errAt = row == null ? null : row.lastErrorAt();
-        UUID errGroupId = row == null ? null : row.lastErrorGroupId();
-        return classifySnapshot(
-                entry, epoch, version, dirty, bootEpoch, lastSuccessAt, errCode, errDetail, errAt, errGroupId,
-                activeGroupId, liveLock);
-    }
-
-    private ResourceSnapshot classifySnapshot(
-            SyncResourceRegistry.Entry entry,
-            UUID epoch,
-            Long version,
-            boolean dirty,
-            UUID bootEpoch,
-            OffsetDateTime lastSuccessAt,
-            String errCode,
-            String errDetail,
-            OffsetDateTime errAt,
-            UUID errGroupId,
-            UUID activeGroupId,
-            boolean liveLock) {
         boolean hasCheckpoint = epoch != null && version != null;
         boolean hasOpenError = errCode != null && !errCode.isBlank();
 
@@ -375,24 +336,8 @@ public final class SyncReadinessInspector {
             ineligibleReason = null;
         }
 
-        return new ResourceSnapshot(
-                entry.resource(),
-                entry.domain(),
-                entry.dagOrder(),
-                entry.parents(),
-                status,
-                readEligible,
-                ineligibleReason,
-                dirty,
-                epoch,
-                version,
-                lastSuccessAt,
-                bootEpoch,
-                errCode,
-                errDetail,
-                errAt,
-                errGroupId,
-                activeGroupId,
-                liveLock);
+        return new ResourceSnapshot(status, readEligible, ineligibleReason, dirty, epoch, version, lastSuccessAt,
+                errCode, row == null ? null : row.lastErrorAt(), row == null ? null : row.lastErrorGroupId(),
+                activeGroupId, liveLock);
     }
 }

@@ -46,7 +46,10 @@ public final class SyncResourceRegistry {
             String targetTable,
             List<String> parents,
             int defaultLimit,
-            long maxRows) {}
+            int maxLimit,
+            long maxRows,
+            long maxBytes,
+            long deadlineSeconds) {}
 
     private static final List<Entry> ENTRIES;
     private static final Map<String, Entry> BY_RESOURCE;
@@ -294,12 +297,18 @@ public final class SyncResourceRegistry {
             throw new IllegalStateException("Missing pinned ct26-resources.json profile for " + resource);
         }
         String url = row.path("url").asText();
-        int defaultLimit = row.path("profile").path("defaultLimit").asInt();
-        long maxRows = row.path("profile").path("maxRows").asLong();
-        if (url.isBlank() || defaultLimit < 1 || maxRows < 1) {
+        JsonNode profile = row.path("profile");
+        int defaultLimit = profile.path("defaultLimit").asInt();
+        int maxLimit = profile.path("maxLimit").asInt();
+        long maxRows = profile.path("maxRows").asLong();
+        long maxBytes = profile.path("maxBytes").asLong();
+        long deadlineSeconds = profile.path("deadlineSeconds").asLong();
+        if (url.isBlank() || defaultLimit < 1 || maxLimit < defaultLimit
+                || maxRows < 1 || maxBytes < 1 || deadlineSeconds < 1) {
             throw new IllegalStateException("Invalid pinned ct26-resources.json profile for " + resource);
         }
-        return new Entry(dagOrder, resource, domain, url, targetTable, List.copyOf(parents), defaultLimit, maxRows);
+        return new Entry(dagOrder, resource, domain, url, targetTable, List.copyOf(parents),
+                defaultLimit, maxLimit, maxRows, maxBytes, deadlineSeconds);
     }
 
     private static Map<String, JsonNode> loadProfiles() {
@@ -309,7 +318,10 @@ public final class SyncResourceRegistry {
             }
             Map<String, JsonNode> map = new LinkedHashMap<>();
             for (JsonNode row : JSON.readTree(in)) {
-                map.put(row.path("resource").asText(), row);
+                String resource = row.path("resource").asText();
+                if (map.put(resource, row) != null) {
+                    throw new IllegalStateException("Duplicate CT-26 profile: " + resource);
+                }
             }
             return map;
         } catch (IOException e) {

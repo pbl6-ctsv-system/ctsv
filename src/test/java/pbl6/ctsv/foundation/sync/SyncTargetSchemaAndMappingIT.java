@@ -209,7 +209,7 @@ class SyncTargetSchemaAndMappingIT {
 
         // Seed the parent chain through the same durable writer for all resources.
         applyFull(store, sourceId, "units", epoch, 10L,
-                upsertItem(1001, null, unit("K-CNTT-" + tag, "Khoa CNTT", "10", true)),
+                upsertItem(1001, null, unit("K-CNTT-" + tag, "Khoa CNTT", "10", false)),
                 upsertItem(1002, null, unit("K-DT-" + tag, "Khoa Dien tu", "20", true)));
         long unit1Local = localId(jdbc, "don_vi", sourceId, "1001");
         long unit2Local = localId(jdbc, "don_vi", sourceId, "1002");
@@ -265,6 +265,11 @@ class SyncTargetSchemaAndMappingIT {
         long staff2Local = localId(jdbc, "can_bo", sourceId, "3002");
         assertThat(staff1Local).isNotEqualTo(3001L);
         assertThat(staff2Local).isNotEqualTo(3002L);
+
+        assertThat(jdbc.queryForObject("SELECT don_vi_nguon_id FROM dbo.can_bo WHERE id=?", Long.class, staff1Local))
+                .isEqualTo(unit1Local);
+        assertThat(jdbc.queryForObject("SELECT khoa_quan_ly_id FROM dbo.lop_sinh_hoat WHERE id=?", Long.class, classLocal))
+                .isEqualTo(unit1Local);
 
         // Set local-only nguoi_dung_id on staff1; sync must NEVER overwrite it.
         long localUserId = insertLocalUser(jdbc, "local.cb." + tag + "@dut.udn.vn");
@@ -353,7 +358,7 @@ class SyncTargetSchemaAndMappingIT {
         assertThat(adv2After.get("can_bo_chu_nhiem_id")).isNull();
         assertThat(adv2After.get("can_bo_chu_nhiem_id_goc_nguon")).isNull();
 
-        // Missing or absent staff parent fails with FK_MAPPING_REQUIRED and rolls back entire page.
+        // Never-mapped staff ID fails with FK_MAPPING_REQUIRED and rolls back entire page.
         ObjectNode badAdvisor = advisor1.deepCopy().put("homeroom_staff_source_id", "999999");
         assertThatThrownBy(() -> applyIncremental(store, sourceId, "class-advisors", epoch, 14L, 15L,
                 upsertItem(4003L, 15L, advisor2NullGvcn),
@@ -381,6 +386,10 @@ class SyncTargetSchemaAndMappingIT {
 
         long sv1Local = localId(jdbc, "sinh_vien", sourceId, "5001");
         long sv2Local = localId(jdbc, "sinh_vien", sourceId, "5002");
+        assertThat(jdbc.queryForObject("SELECT khoa_quan_ly_hien_tai_id FROM dbo.sinh_vien WHERE id=?",
+                Long.class, sv1Local)).isEqualTo(unit1Local);
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id=?",
+                Boolean.class, unit1Local)).isFalse();
         assertThat(jdbc.queryForObject("""
                 SELECT IIF(COL_LENGTH('dbo.sinh_vien','ma_chuc_vu_nguon') IS NULL
                     AND OBJECT_ID('dbo.diem_mien') IS NULL AND OBJECT_ID('dbo.tien_do_sinh_vien') IS NULL,1,0)
@@ -723,6 +732,42 @@ class SyncTargetSchemaAndMappingIT {
         return emptyData("units").put("unit_code", code).put("unit_name", name)
                 .put("department_code", department).put("updated_at", "2026-11-12T00:00:00.1234567Z")
                 .put("is_active", active).put("unit_classification", "K");
+    }
+
+    @Test
+    void deletedParentKeepsItsSourceScopedIdentityForNewLinksAndReplay() throws Exception {
+        var ds = SyncTargetTestDatabase.ensureLatestSchema();
+        var jdbc = new JdbcTemplate(ds);
+        var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE);
+        String tag = shortId();
+        long source = insertSourceSystem(jdbc, "DEL-" + tag);
+        long other = insertSourceSystem(jdbc, "OTHER-" + tag);
+        UUID epoch = UUID.randomUUID();
+        var original = unit("DV-" + tag, "Old unit", null, true);
+        applyFull(store, source, "units", epoch, 1, upsertItem(51001, null, original));
+        applyFull(store, other, "units", epoch, 1,
+                upsertItem(51001, null, unit("ALT-" + tag, "Other unit", null, true)));
+        long unitId = localId(jdbc, "don_vi", source, "51001");
+        applyIncremental(store, source, "units", epoch, 1, 2, deleteItem(51001, 2));
+
+        var staff = emptyData("staff").put("staff_code", "CB-" + tag).put("unit_source_id", "51001");
+        applyFull(store, source, "staff", epoch, 2, upsertItem(61001, null, staff));
+        long id = localId(jdbc, "can_bo", source, "61001");
+        assertThat(jdbc.queryForObject("SELECT don_vi_nguon_id FROM dbo.can_bo WHERE id=?", Long.class, id))
+                .isEqualTo(unitId);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM dbo.don_vi d JOIN dbo.dong_bo_hien_dien h
+                  ON h.he_thong_nguon_id=d.he_thong_nguon_id AND h.local_id=d.id
+                WHERE d.id=? AND h.tai_nguyen='units' AND h.source_id=51001
+                  AND d.dang_hien_dien_nguon=0 AND h.dang_hien_dien=0
+                """, Integer.class, unitId)).isOne();
+
+        var stamp = backdateSyncTimestamps(jdbc, "can_bo", id);
+        applyIncremental(store, source, "staff", epoch, 2, 3, upsertItem(61001, 3L, staff));
+        assertTimestampsEqual(jdbc, "can_bo", id, stamp);
+        applyIncremental(store, source, "units", epoch, 2, 4, upsertItem(51001, 4L, original));
+        assertThat(localId(jdbc, "don_vi", source, "51001")).isEqualTo(unitId);
+        assertTimestampsEqual(jdbc, "can_bo", id, stamp);
     }
 
     @Test

@@ -84,7 +84,7 @@ class SyncCoreRulesTest {
         assertThat(SyncResourceRegistry.entry("programs").parents()).containsExactly("plans", "national-majors");
         assertThatThrownBy(() -> SyncResourceRegistry.resolveScope(
                 SyncResourceRegistry.Scope.CUSTOM, List.of("internal-majors")))
-                .isInstanceOf(SyncErrors.SyncException.class);
+                .isInstanceOf(SyncErrors.SyncException.class).hasMessageContaining("24");
         assertThat(allResolved.getFirst()).isEqualTo("units");
         assertThat(allResolved.getLast()).isEqualTo("room-lock-details");
 
@@ -142,6 +142,9 @@ class SyncCoreRulesTest {
         SyncErrors.Classified classifiedEpoch = SyncErrors.classify(epochFail);
         assertThat(classifiedEpoch.code()).isEqualTo("SOURCE_EPOCH_CHANGED");
         assertThat(classifiedEpoch.status()).isEqualTo(SyncErrors.ResourceStatus.ACTION_REQUIRED);
+
+        assertThat(SyncErrors.sanitizeCode("a".repeat(64))).isEqualTo("A".repeat(64));
+        assertThat(SyncErrors.sanitizeCode("a".repeat(65))).isEqualTo("SYNC_PROVIDER_UNAVAILABLE");
 
         var parentFail = new IllegalStateException("FK_MAPPING_REQUIRED: parent checkpoint/epoch");
         SyncErrors.Classified classifiedParent = SyncErrors.classify(parentFail);

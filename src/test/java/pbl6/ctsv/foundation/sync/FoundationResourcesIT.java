@@ -10,10 +10,12 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.CtsvApplication;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.*;
 import static org.assertj.core.api.Assertions.*;
+import static pbl6.ctsv.foundation.sync.SyncTargetTestSupport.localId;
 
 /** Two actual Boot backends/SQL databases; all P02 production adapters. Synthetic fixtures only. */
 @SpringBootTest(classes=CtsvApplication.class,webEnvironment=SpringBootTest.WebEnvironment.NONE)
@@ -22,14 +24,15 @@ import static org.assertj.core.api.Assertions.*;
 class FoundationResourcesIT {
     static final ObjectMapper JSON=new ObjectMapper();
     final List<Map<String,Object>> timeline=new ArrayList<>();
+    private JdbcTemplate jdbc;
     P02ResourceProvider provider;long source;DurableSyncStore store;
     static Stream<String> resources(){return FoundationResourceCatalog.all().stream().map(FoundationResourceCatalog.Resource::resource);}
     @BeforeAll void prepare()throws Exception {
         SyncTargetTestDatabase.resetAndMigrate(null);
         DurableStoreIT.ds = P02Database.source();
         P02ResourcesFixture.seed();
-        source = SyncOrchestrationSchemaAndLifecycleIT.insertActiveSource(
-                new org.springframework.jdbc.core.JdbcTemplate(DurableStoreIT.ds), "SYNTHETIC");
+        jdbc = new JdbcTemplate(DurableStoreIT.ds);
+        source = SyncOrchestrationSchemaAndLifecycleIT.insertActiveSource(jdbc, "SYNTHETIC");
         store = DurableStoreIT.store();
         provider = new P02ResourceProvider();
         provider.start();
@@ -44,6 +47,23 @@ class FoundationResourcesIT {
             assertThat(response.body()).doesNotContain(provider.key,provider.denied,"jdbc:sqlserver");return JSON.readTree(response.body());
         }
     }
+    @Test @Order(0)
+    void bootstrapAllResolvesInactiveUnitBeforeAnyStandaloneSync() throws Exception {
+        UUID group = syncAllAndVerifyReadiness();
+        assertThat(scalar("SELECT COUNT(DISTINCT tai_nguyen) FROM dbo.dong_bo_luot WHERE goi_id='"
+                + group + "' AND che_do='full' AND so_ban_ghi>0")).isEqualTo(24);
+        for (String resource : List.of("units", "classes", "students")) {
+            var row = P02ResourcesFixture.resource(resource).path("rows").get(1);
+            if (resource.equals("units")) {
+                assertThat(row.path("ID").asLong()).isEqualTo(1100002L);
+                assertThat(row.path("dang_hoat_dong").asInt(1)).isZero();
+            } else {
+                assertThat(row.path("KhoaQLID").asLong()).isEqualTo(1100002L);
+            }
+            assertMapped(FoundationResourceCatalog.resource(resource), row);
+        }
+    }
+
     @Order(1)
     @ParameterizedTest(name="{0}: full/delta/delete/replay/security/SQL mapping") @MethodSource("resources")
     void productionSliceEndToEnd(String resource)throws Exception {
@@ -66,22 +86,15 @@ class FoundationResourcesIT {
             assertThat(pages).isGreaterThanOrEqualTo(3);assertThat(store.checkpoint(lease).version()).isEqualTo(fullU);
         }
         for(int i=0;i<3;i++)assertMapped(spec,rows.get(i));
-        long local=FoundationTargetIT.local(source,spec.target(),first);
+        long local=localId(jdbc, spec.target(), source, Long.toString(first));
         long deltaU;
         try(var client=new CtHttpClient(provider.uri,resource,provider.key,2)){
             var result=new CtSyncService(store,client,target,source,2,1000000).sync();deltaU=result.version();assertThat(deltaU).isGreaterThan(fullU);
         }
-        assertThat(FoundationTargetIT.local(source,spec.target(),first)).isEqualTo(local).isNotEqualTo(first);
+        assertThat(localId(jdbc, spec.target(), source, Long.toString(first))).isEqualTo(local).isNotEqualTo(first);
         assertMapped(spec,changed);
-        long probeLocal=FoundationTargetIT.local(source,spec.target(),probe);assertThat(probeLocal).isNotEqualTo(probe);
+        long probeLocal=localId(jdbc, spec.target(), source, Long.toString(probe));assertThat(probeLocal).isNotEqualTo(probe);
         P02ResourcesFixture.deleteProbe(resource);
-        if ("units".equals(resource)) {
-            // Restore both inactive parent rows through real CT before applying staff and class FKs.
-            for (int i = 0; i < 2; i++) {
-                var active = ((ObjectNode) rows.get(i)).put("dang_hoat_dong", 1);
-                P02ResourcesFixture.write(fixture, active);
-            }
-        }
         long deleteU;
         try(var client=new CtHttpClient(provider.uri,resource,provider.key,2)){
             var result=new CtSyncService(store,client,target,source,2,1000000).sync();deleteU=result.version();assertThat(deleteU).isGreaterThan(deltaU);
@@ -89,9 +102,9 @@ class FoundationResourcesIT {
             var replay=new CtSyncService(store,client,target,source,2,1000000).sync();assertThat(replay.processed()).isZero();
         }
         if ("units".equals(resource)) {
-            for (int i = 0; i < 2; i++) {
-                assertMapped(spec, ((ObjectNode) rows.get(i)).deepCopy().put("dang_hoat_dong", 1));
-            }
+            // Child resources must resolve both inactive parent IDs without a source-side correction.
+            assertMapped(spec, changed);
+            assertMapped(spec, rows.get(1));
         }
         timeline.add(new LinkedHashMap<>(Map.of("resource",resource,"source",source,"fullRows",fullRows,"pages",pages,"fullU",fullU,"deltaU",deltaU,"deleteU",deleteU,"sourceId",first,"localId",local,"elapsedMs",Duration.ofNanos(System.nanoTime()-started).toMillis())));
         JSON.writerWithDefaultPrettyPrinter().writeValue(P02ResourceProvider.OUT.resolve("resources-evidence.json").toFile(),timeline);
@@ -99,6 +112,12 @@ class FoundationResourcesIT {
     @Test @Order(2)
     void allResourcesShareOneGroupAndOneReadyEpoch() throws Exception {
         assertThat(timeline).hasSize(24);
+        UUID group = syncAllAndVerifyReadiness();
+        assertThat(scalar("SELECT COUNT(DISTINCT tai_nguyen) FROM dbo.dong_bo_luot WHERE goi_id='"
+                + group + "' AND che_do='incremental'")).isEqualTo(24);
+    }
+
+    private UUID syncAllAndVerifyReadiness() throws Exception {
         var props = new SyncOrchestratorProperties(true, "SYNTHETIC", provider.uri, provider.key,
                 P02Database.NAME, "DEV2022", null, 5000, 1, 120000);
         var ds = P02Database.source();
@@ -125,9 +144,9 @@ class FoundationResourcesIT {
             }
             var required = SyncConcurrencyProtocolIT.DRL_15_RESOURCES;
             assertThat(required).hasSize(15).doesNotContain("internal-majors");
-            var context = SyncConcurrencyProtocolIT.read(new org.springframework.jdbc.core.JdbcTemplate(ds),
-                    source, required);
+            var context = SyncConcurrencyProtocolIT.read(jdbc, source, required);
             assertThat(context.sourceEpoch()).isEqualTo(provider.epoch);
+            return group.groupId();
         }
     }
 
@@ -148,7 +167,8 @@ class FoundationResourcesIT {
         return changed;
     }
     void assertMapped(FoundationResourceCatalog.Resource spec,JsonNode row)throws Exception{
-        String sourceKey=spec.fields().stream().filter(f->f.json().equals("source_id")).findFirst().orElseThrow().sql();long local=FoundationTargetIT.local(source,spec.target(),row.path(sourceKey).asLong());
+        String sourceKey=spec.fields().stream().filter(f->f.json().equals("source_id")).findFirst().orElseThrow().sql();
+        long local = localId(jdbc, spec.target(), source, row.path(sourceKey).asText());
         try(var c=P02Database.open();var s=c.createStatement();var q=s.executeQuery("SELECT * FROM dbo.["+spec.target()+"] WHERE id="+local)){
             assertThat(q.next()).isTrue();
             for(var f:spec.fields()){
@@ -158,7 +178,7 @@ class FoundationResourcesIT {
                     assertThat(q.getObject(f.target(), OffsetDateTime.class).toInstant())
                             .isEqualTo(Instant.parse(expected.asText()));
                 }
-                else if(f.parent()!=null){assertThat(actual).isEqualTo(Long.toString(FoundationTargetIT.local(source,f.parent(),expected.asLong()))).isNotEqualTo(expected.asText());}
+                else if(f.parent()!=null){assertThat(actual).isEqualTo(Long.toString(localId(jdbc, f.parent(), source, expected.asText()))).isNotEqualTo(expected.asText());}
                 else if(f.localType().startsWith("decimal"))assertThat(new java.math.BigDecimal(actual)).isEqualByComparingTo(new java.math.BigDecimal(expected.asText()));
                 else assertThat(actual).as(spec.resource()+"."+f.json()).isEqualTo(expected.asText());
             }

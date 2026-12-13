@@ -1,5 +1,6 @@
 package pbl6.ctsv.dev;
 import java.util.*;
+import pbl6.ctsv.foundation.sync.SyncResourceRegistry;
 /** Direct guard checks, no database connections or mock engine. */
 public final class SyncDevChecks {
     public static void main(String[] args) throws Exception {
@@ -11,8 +12,8 @@ public final class SyncDevChecks {
             if(!rejected)throw new AssertionError("Unsafe identity accepted: "+entry.getKey());checks++;
         }
         for (String resource : List.of("units","ethnicities")) {
-            var profile = SyncDev.profile(resource);
-            if (profile.path("defaultLimit").asInt() <= 0 || profile.path("maxRows").asInt() <= 0)
+            var profile = SyncResourceRegistry.entry(resource);
+            if (profile.defaultLimit() <= 0 || profile.maxRows() <= 0)
                 throw new AssertionError("Missing profile for "+resource);
             checks++;
         }

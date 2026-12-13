@@ -30,6 +30,16 @@ class CtHttpClientTest {
   }
  }
 
+ @Test void clientRejectsRetiredResourcesAndOversizedPagesBeforeSending() {
+  URI uri = URI.create("http://127.0.0.1:18081");
+  assertThatThrownBy(() -> new CtHttpClient(uri, "internal-majors", "synthetic", 1))
+          .isInstanceOf(IllegalArgumentException.class);
+  for (var entry : SyncResourceRegistry.all()) {
+   assertThatThrownBy(() -> new CtHttpClient(uri, entry.resource(), "synthetic", entry.maxLimit() + 1))
+           .as(entry.resource()).isInstanceOf(IllegalArgumentException.class);
+  }
+ }
+
  @Test void unitsUseTheApprovedCommonClientAndPageLimit() {
   var uri = URI.create("http://127.0.0.1:12345");
   assertThatThrownBy(() -> new CtHttpClient(uri, "units", "synthetic", 501))

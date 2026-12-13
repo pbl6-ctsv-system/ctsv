@@ -13,7 +13,6 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,21 +35,7 @@ public class CtHttpClient implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(CtHttpClient.class);
     private static final Duration COMPLETE_READ_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration COMPLETE_TOTAL_BUDGET = Duration.ofSeconds(10);
-    private static final Map<String, JsonNode> CATALOG = loadCatalog();
     private static final ConcurrentHashMap<String, CtSchema> SCHEMAS = new ConcurrentHashMap<>();
-
-    private static Map<String, JsonNode> loadCatalog() {
-        var mapper = new ObjectMapper();
-        try (var in = CtHttpClient.class.getResourceAsStream("/contracts/ct26-resources.json")) {
-            var map = new LinkedHashMap<String, JsonNode>();
-            for (var row : mapper.readTree(in)) {
-                map.put(row.path("resource").asText(), row);
-            }
-            return Map.copyOf(map);
-        } catch (IOException e) {
-            throw new IllegalStateException("Pinned catalog unavailable", e);
-        }
-    }
 
     public static final class RemoteFailure extends RuntimeException {
         public final int status;
@@ -63,7 +48,7 @@ public class CtHttpClient implements AutoCloseable {
         }
     }
 
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private final HttpClient client;
     private final ObjectMapper json = new ObjectMapper()
             .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
             .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
@@ -97,25 +82,23 @@ public class CtHttpClient implements AutoCloseable {
         this.base = base;
         this.resource = resource;
         this.key = key;
-        JsonNode entry = CATALOG.get(resource);
-        if (entry == null
-                || limit < 1
-                || limit > entry.path("profile").path("maxLimit").asInt()) {
+        if (!SyncResourceRegistry.contains(resource)) {
             throw new IllegalArgumentException("Invalid approved resource/limit");
         }
-        path = entry.path("url").asText();
-        maxBytes = entry.path("profile").path("maxBytes").asLong();
-        timeout = Duration.ofSeconds(entry.path("profile").path("deadlineSeconds").asLong() + 10);
+        var entry = SyncResourceRegistry.entry(resource);
+        if (limit < 1 || limit > entry.maxLimit()) {
+            throw new IllegalArgumentException("Invalid approved resource/limit");
+        }
+        path = entry.sourceUrl();
+        maxBytes = entry.maxBytes();
+        timeout = Duration.ofSeconds(entry.deadlineSeconds() + 10);
         this.limit = limit;
         schema = SCHEMAS.computeIfAbsent(resource, CtSchema::new);
+        client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     }
 
     public JsonNode full() {
         return firstPage(null, null, null);
-    }
-
-    public JsonNode incremental(DurableSyncStore.Checkpoint cp) {
-        return firstPage(java.util.Objects.requireNonNull(cp), null, null);
     }
 
     JsonNode firstPage(DurableSyncStore.Checkpoint cp, Consumer<String> beforeRetry, Runnable beforeGet) {

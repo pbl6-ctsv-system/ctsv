@@ -55,7 +55,7 @@ public final class CtSyncService {
     BaselineApproval preview() throws SQLException {
         if (!"units".equals(target.resource())) throw new IllegalArgumentException("Expected units resource");
         try (var lease = store.acquire(source, target.resource())) {
-            var state = readState(lease);
+            var state = store.state(lease);
             Runnable beforeGet = getGuard(lease);
             JsonNode page = client.firstPage(null, null, beforeGet);
             UUID exportId = CtHttpClient.parseUuidOrNull(page.path("export_id").textValue());
@@ -131,7 +131,7 @@ public final class CtSyncService {
                 try {
                     // A retry can observe a dirty bootstrap committed on an earlier page.
                     // Until this read succeeds the audit must not claim a particular HTTP mode.
-                    var state = readState(lease);
+                    var state = store.state(lease);
                     var checkpoint = state.checkpoint();
                     boolean full = forceFull || checkpoint == null;
                     String mode = full ? "full" : "incremental";
@@ -232,13 +232,5 @@ public final class CtSyncService {
         } catch (SQLException e) {
             throw new IllegalStateException("Target database unavailable", e);
         }
-    }
-
-    private DurableSyncStore.ResourceState readState(DurableSyncStore.Lease lease) throws SQLException {
-        DurableSyncStore.ResourceState state = store.state(lease);
-        if (state != null) {
-            return state;
-        }
-        return new DurableSyncStore.ResourceState(store.checkpoint(lease), false, null);
     }
 }
