@@ -125,6 +125,24 @@ final class AuthzIdentityAdminReadModel {
                     "Chỉ số trang vượt quá giới hạn cho phép.",
                     List.of(new FieldError("page", "page không được vượt quá " + AuthzAdminHttp.MAX_UNACTIVATED_PAGE + ".", "VALIDATION_ERROR")));
         }
+        // Auth hands off a UUID. Resolve it directly, independent of the username scan limit.
+        if (keyword != null && keyword.matches("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")) {
+            UUID id = UUID.fromString(keyword);
+            var account = authReadPort.findAccountStateInCurrentTx(id, false);
+            if (account.isPresent()) {
+                var page = new HasNextPage(pageNum, pageSize, false);
+                if (pageNum != 0 || hasExistingBinding(id)) {
+                    return new HasNextPageResponse<>(List.of(), page);
+                }
+                var state = account.get();
+                var links = authReadPort.findVerifiedProfileLinksInCurrentTx(id).stream()
+                        .map(l -> new VerifiedProfileLinkResponse(l.sourceSystem(), l.profileType(), l.sourceId()))
+                        .toList();
+                var item = new UnactivatedAccountResponse(
+                        id.toString(), state.username(), state.active(), state.ctsvAccess(), links);
+                return new HasNextPageResponse<>(List.of(item), page);
+            }
+        }
         long skipTarget = (long) pageNum * pageSize;
         if (skipTarget >= MAX_UNACTIVATED_SCAN_ROWS) {
             return new HasNextPageResponse<>(List.of(), new HasNextPage(pageNum, pageSize, false));
@@ -314,15 +332,14 @@ final class AuthzIdentityAdminReadModel {
         return http.computeStrongEtag("identity:" + row.userId(), snapshot);
     }
 
-    static Map<String, Object> identityAuditSnapshot(IdentityRow row, List<String> accountIds) {
+    static Map<String, Object> identityAuditSnapshot(IdentityRow row) {
         var map = new LinkedHashMap<String, Object>();
         map.put("userId", Long.toString(row.userId()));
-        map.put("fullName", row.fullName());
-        map.put("email", row.email());
+        map.put("fullName", "<REDACTED>");
+        map.put("email", "<REDACTED>");
         map.put("active", row.active());
-        map.put("staffId", row.staffId() == null ? null : Long.toString(row.staffId()));
-        map.put("studentId", row.studentId() == null ? null : Long.toString(row.studentId()));
-        map.put("accountIds", accountIds);
+        map.put("staffLinked", row.staffId() != null);
+        map.put("studentLinked", row.studentId() != null);
         map.put("authzVersion", row.authzVersion());
         return map;
     }

@@ -1,3 +1,7 @@
+import { useState } from 'react';
+import type { AuthClient } from '../../../shared/types/api';
+import { ConfirmReasonDialog } from './AuthzAdminComponents';
+import { revokeGrant, updateGrantDeniedPermissions } from './authzAdminApi';
 import {
   SideInspector,
   StatusTag,
@@ -9,12 +13,14 @@ import {
   displayIdentityName,
   formatViDateTime,
   moduleLabel,
+  permissionDisplayLabel,
 } from './authzAdminModel';
 import type {
   GrantDetailResponse,
   GrantStatus,
   GrantSummaryResponse,
 } from './authzAdminTypes';
+import type { GrantAction } from './GrantDetailModal';
 import edStyles from './AuthzAdminEditorial.module.css';
 
 function grantStatusTone(status: GrantStatus): StatusTagTone {
@@ -22,6 +28,8 @@ function grantStatusTone(status: GrantStatus): StatusTagTone {
 }
 
 export function GrantInspector({
+  client,
+  onChanged,
   grant,
   detail,
   loading,
@@ -30,24 +38,26 @@ export function GrantInspector({
   onClose,
   onOpenDetail,
   onOpenEffective,
+  onShowHistory,
 }: {
+  client: AuthClient;
+  onChanged: (message: string) => void;
   grant: GrantSummaryResponse;
   detail: GrantDetailResponse | null;
   loading: boolean;
   error: unknown;
   onRetry: () => void;
   onClose: () => void;
-  onOpenDetail: (grantId: string) => void;
+  onOpenDetail: (action: GrantAction) => void;
+  onShowHistory: (grantId: string) => void;
   onOpenEffective: (userId: string) => void;
 }) {
   // Strictly bind detail to the currently selected grant so stale data from a prior row never leaks
+  const [confirm, setConfirm] = useState<{ target: GrantDetailResponse; restore?: string } | null>(null);
   const activeDetail = detail && detail.grantId === grant.grantId ? detail : null;
-  const shownName = displayIdentityName(
-    activeDetail?.fullName ?? grant.fullName,
-    activeDetail?.email ?? grant.email,
-    grant.userId,
-  );
-  const shownEmail = activeDetail?.email ?? grant.email;
+  const current = activeDetail ?? grant;
+  const shownName = displayIdentityName(current.fullName, current.email, current.userId);
+  const shownEmail = current.email;
   const shownStatus = activeDetail?.effectiveBreakdown.grantStatus ?? grant.grantStatus;
   const deniedCodes = activeDetail?.effectiveBreakdown.deniedPermissions ?? [];
   const inactiveDeniedCodes = activeDetail?.effectiveBreakdown.inactiveDeniedPermissions ?? [];
@@ -55,12 +65,15 @@ export function GrantInspector({
   const effectiveCodes = activeDetail?.effectiveBreakdown.effectivePermissions ?? [];
   const projectedCodes = activeDetail?.effectiveBreakdown.projectedPermissions ?? [];
 
+  const cancelling = confirm?.target.effectiveBreakdown.grantStatus === 'SCHEDULED';
+  const confirmLabel = confirm?.restore ? 'Bỏ chặn riêng' : cancelling ? 'Hủy lịch cấp' : 'Thu hồi quyền';
+
   return (
     <SideInspector
       ariaLabel={`Chi tiết và thao tác nhanh cho ${shownName}`}
       focusKey={grant.grantId}
       title={shownName}
-      subtitle={`User #${grant.userId} · ${grant.moduleCode}`}
+      subtitle={`Lượt cấp #${grant.grantId} · ${grant.moduleCode}`}
       statusBadge={
         <StatusTag
           tone={grantStatusTone(shownStatus)}
@@ -71,49 +84,44 @@ export function GrantInspector({
       error={error}
       onRetry={onRetry}
       onClose={onClose}
-      footer={
-        <>
-          <button
-            type="button"
-            className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnFull}`}
-            onClick={() => onOpenEffective(grant.userId)}
-          >
-            Xem quyền hiệu lực đầy đủ
+      footer={activeDetail && !loading && !error && (
+        shownStatus === 'ENDED' ? (
+          <button type="button" className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnFull}`}
+            onClick={() => onOpenDetail('view')}>
+            Xem chi tiết
           </button>
-
-          {shownStatus === 'ENDED' ? (
-            <button
-              type="button"
-              className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnFull}`}
-              onClick={() => onOpenDetail(grant.grantId)}
-            >
-              Xem chi tiết
+        ) : (
+          <>
+            <button type="button" className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnFull}`}
+              onClick={() => onOpenDetail('permissions')}>
+              Điều chỉnh quyền
             </button>
-          ) : (
             <div className={edStyles.inspectorActionGrid}>
-              <button
-                type="button"
-                className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
-                onClick={() => onOpenDetail(grant.grantId)}
-              >
-                {shownStatus === 'SCHEDULED' ? 'Điều chỉnh · Lịch cấp' : 'Điều chỉnh · Gia hạn'}
+              <button type="button" className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
+                onClick={() => onOpenDetail('dates')}>
+                {shownStatus === 'SCHEDULED' ? 'Đổi lịch cấp' : 'Gia hạn'}
               </button>
-              <button
-                type="button"
-                className={`${kitStyles.btn} ${kitStyles.btnDangerGhost}`}
-                onClick={() => onOpenDetail(grant.grantId)}
-              >
+              <button type="button" className={`${kitStyles.btn} ${kitStyles.btnDangerGhost}`}
+                onClick={() => setConfirm({ target: activeDetail })}>
                 {shownStatus === 'SCHEDULED' ? 'Hủy lịch cấp' : 'Thu hồi quyền'}
               </button>
             </div>
-          )}
-        </>
-      }
+          </>
+        )
+      )}
     >
+      <div className={edStyles.inspectorLinks}>
+        <button type="button" className={kitStyles.rowTriggerBtn} onClick={() => onOpenEffective(grant.userId)}>
+          Quyền của người này
+        </button>
+        <button type="button" className={kitStyles.rowTriggerBtn} onClick={() => onShowHistory(grant.grantId)}>
+          Nhật ký lượt cấp
+        </button>
+      </div>
       <dl className={kitStyles.inspectorDl}>
         <div className={kitStyles.inspectorDlRow}>
           <dt>Vai trò</dt>
-          <dd>{activeDetail?.roleName ?? grant.roleName}</dd>
+          <dd>{current.roleName}</dd>
         </div>
         <div className={kitStyles.inspectorDlRow}>
           <dt>Phân hệ</dt>
@@ -126,13 +134,13 @@ export function GrantInspector({
         <div className={kitStyles.inspectorDlRow}>
           <dt>Bắt đầu</dt>
           <dd className={kitStyles.tabular}>
-            {formatViDateTime(activeDetail?.effectiveFrom ?? grant.effectiveFrom)}
+            {formatViDateTime(current.effectiveFrom)}
           </dd>
         </div>
         <div className={kitStyles.inspectorDlRow}>
           <dt>Kết thúc</dt>
           <dd className={kitStyles.tabular}>
-            {formatViDateTime(activeDetail?.effectiveTo ?? grant.effectiveTo)}
+            {formatViDateTime(current.effectiveTo)}
           </dd>
         </div>
         {shownEmail && (
@@ -155,38 +163,42 @@ export function GrantInspector({
         )}
       </dl>
 
-      <div className={kitStyles.inspectorSection}>
-        <div className={kitStyles.inspectorSectionHead}>
-          <span>Ngoại lệ bỏ tích trên bản cấp</span>
-          {shownStatus !== 'ENDED' && (
-            <button
-              type="button"
-              className={kitStyles.rowTriggerBtn}
-              onClick={() => onOpenDetail(grant.grantId)}
-            >
-              Điều chỉnh
-            </button>
-          )}
+      {shownStatus !== 'ENDED' && (
+        <div className={kitStyles.inspectorSection}>
+          <div className={kitStyles.inspectorSectionHead}>
+            {shownStatus === 'SCHEDULED' ? 'Quyền dự kiến' : 'Quyền của lượt cấp'}
+          </div>
+          <p className={edStyles.inspectorNote}>
+            {(shownStatus === 'SCHEDULED' ? projectedCodes : effectiveCodes).map(permissionDisplayLabel).join(' · ') || 'Không có'}
+          </p>
         </div>
-
+      )}
+      <div className={kitStyles.inspectorSection}>
+        <div className={kitStyles.inspectorSectionHead}>Ngoại lệ cá nhân</div>
         {deniedCodes.length === 0 && inactiveDeniedCodes.length === 0 ? (
-          <p className={edStyles.inspectorMuted}>Áp dụng đủ 100% quyền mẫu hiện hành.</p>
+          <p className={edStyles.inspectorMuted}>Không có quyền bị chặn riêng.</p>
         ) : (
           <div className={edStyles.denyList}>
             {deniedCodes.map((code) => (
               <div key={code} className={edStyles.denyItem}>
-                <span className={edStyles.denyItemCode} translate="no">
-                  {code}
+                <span className={edStyles.inspectorNote}>
+                  {permissionDisplayLabel(code)}
                 </span>
-                <span className={edStyles.denyItemTag}>Đã bỏ tích</span>
+                {activeDetail && shownStatus !== 'ENDED' ? (
+                  <button type="button" className={kitStyles.rowTriggerBtn}
+                    aria-label={`Bỏ chặn riêng ${permissionDisplayLabel(code)}`}
+                    onClick={() => setConfirm({ target: activeDetail, restore: code })}>
+                    Bỏ chặn riêng
+                  </button>
+                ) : <span className={edStyles.denyItemTag}>Chặn riêng</span>}
               </div>
             ))}
             {inactiveDeniedCodes.map((code) => (
               <div key={code} className={edStyles.denyItem}>
-                <span className={edStyles.denyItemCode} translate="no">
-                  {code}
+                <span className={edStyles.inspectorNote}>
+                  {permissionDisplayLabel(code)}
                 </span>
-                <span className={edStyles.denyItemTag}>Cũ / đã tắt</span>
+                <span className={edStyles.denyItemTag}>Ngoài mẫu</span>
               </div>
             ))}
           </div>
@@ -200,12 +212,45 @@ export function GrantInspector({
           </div>
           <div className={edStyles.permList}>
             {killSwitchedCodes.map((code) => (
-              <span key={code} className={edStyles.permChip} translate="no">
-                {code}
+              <span key={code} className={edStyles.inspectorNote}>
+                {permissionDisplayLabel(code)}
               </span>
             ))}
           </div>
         </div>
+      )}
+      {confirm && (
+        <ConfirmReasonDialog
+          title={`Xác nhận ${confirmLabel.toLocaleLowerCase('vi')}`}
+          description={
+            <>
+              <strong>{shownName} · {confirm.target.roleName} · {moduleLabel(confirm.target.moduleCode)}</strong>
+              <p className={edStyles.inspectorNote}>
+                {confirm.restore
+                  ? `${permissionDisplayLabel(confirm.restore)} sẽ theo mẫu của lượt #${confirm.target.grantId}. Quyền đang tắt toàn hệ thống vẫn bị chặn.`
+                  : cancelling
+                    ? `Hủy lịch bắt đầu lúc ${formatViDateTime(confirm.target.effectiveFrom)}. Các lượt cấp khác được giữ nguyên.`
+                    : `Kết thúc ngay lượt cấp #${confirm.target.grantId}. Các lượt cấp khác được giữ nguyên.`}
+              </p>
+            </>
+          }
+          confirmLabel={confirmLabel}
+          confirmVariant={confirm.restore ? 'primary' : 'danger'}
+          onClose={() => setConfirm(null)}
+          onReloadConflict={onRetry}
+          onConfirm={async (reason) => {
+            const { target, restore } = confirm;
+            if (restore) {
+              const { deniedPermissions, inactiveDeniedPermissions } = target.effectiveBreakdown;
+              const remaining = [...deniedPermissions, ...inactiveDeniedPermissions].filter((code) => code !== restore);
+              await updateGrantDeniedPermissions(client, target.grantId, target.etag, remaining, reason);
+            } else {
+              await revokeGrant(client, target.grantId, target.etag, reason);
+            }
+            setConfirm(null);
+            onChanged(restore ? 'Đã bỏ chặn riêng.' : cancelling ? 'Đã hủy lịch cấp.' : 'Đã thu hồi lượt cấp.');
+          }}
+        />
       )}
     </SideInspector>
   );

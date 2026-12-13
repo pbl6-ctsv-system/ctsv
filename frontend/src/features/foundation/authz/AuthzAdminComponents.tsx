@@ -347,17 +347,19 @@ export function UserPicker({
   profileType,
   activeOnly = false,
   compact = false,
+  reloadTick = 0,
   error,
   onOpenIdentityDirectory,
 }: {
   client: AuthClient;
   label: string;
-  selected: IdentitySummaryResponse | null;
+  selected: Omit<IdentitySummaryResponse, 'accountIds' | 'etag'> | null;
   onSelect: (user: IdentitySummaryResponse | null) => void;
   disabled?: boolean;
   profileType?: '' | 'staff' | 'student';
   activeOnly?: boolean;
   compact?: boolean;
+  reloadTick?: number;
   error?: string;
   onOpenIdentityDirectory?: () => void;
 }) {
@@ -413,7 +415,7 @@ export function UserPicker({
         }
       });
     return () => controller.abort();
-  }, [client, debouncedKeyword, activeOnly, profileType, page, showResults, selected]);
+  }, [client, debouncedKeyword, activeOnly, profileType, page, showResults, selected, reloadTick]);
 
   return (
     <div className={styles.filterField}>

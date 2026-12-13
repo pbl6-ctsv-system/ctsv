@@ -31,9 +31,6 @@ import type {
 } from './authzAdminTypes';
 import styles from './AuthzAdmin.module.css';
 
-const RESUME_SCAN_PAGE_SIZE = 100;
-const RESUME_MAX_SCAN_PAGES = 10;
-
 type DirectoryTabId = 'pending' | 'directory';
 
 export function IdentityDirectoryModal({
@@ -51,7 +48,7 @@ export function IdentityDirectoryModal({
   initialActivateAccountId?: string;
   onConsumeActivateAccountId?: () => void;
   onNavigateAuthAccounts?: () => void;
-  onIdentityMutated?: () => void;
+  onIdentityMutated?: (identity: IdentitySummaryResponse) => void;
   onGrantForUser: (user: IdentitySummaryResponse) => void;
   onClose: () => void;
 }) {
@@ -105,6 +102,7 @@ export function IdentityDirectoryModal({
     retryResume?: boolean;
   } | null>(null);
   const resumeHandledRef = useRef<string>('');
+  const resumeRequest = useRef<AbortController | null>(null);
   const onConsumeRef = useRef(onConsumeActivateAccountId);
   onConsumeRef.current = onConsumeActivateAccountId;
   const hasAuthAccountsLink = Boolean(onNavigateAuthAccounts);
@@ -183,33 +181,18 @@ export function IdentityDirectoryModal({
     return () => controller.abort();
   }, [client, debouncedDirKeyword, dirActive, dirProfileType, dirPageNum, reloadTick]);
 
-  // Resume activation cleanly via uniform page-size scan (page=0..9, size=100) with AbortController
+  // Resume by the exact UUID handed off from Auth, regardless of directory size.
   useEffect(() => {
     if (!initialActivateAccountId || resumeHandledRef.current === initialActivateAccountId) {
       return;
     }
     const controller = new AbortController();
+    resumeRequest.current = controller;
     (async () => {
       try {
-        let matched: UnactivatedAccountResponse | null = null;
-        for (let page = 0; page < RESUME_MAX_SCAN_PAGES; page += 1) {
-          const res = await listUnactivatedAccounts(
-            client,
-            { page, size: RESUME_SCAN_PAGE_SIZE },
-            controller.signal,
-          );
-          if (controller.signal.aborted) {
-            return;
-          }
-          const found = res.items.find((a) => a.accountId === initialActivateAccountId);
-          if (found) {
-            matched = found;
-            break;
-          }
-          if (!res.page.hasNext) {
-            break;
-          }
-        }
+        const id = initialActivateAccountId.toLowerCase();
+        const res = await listUnactivatedAccounts(client, { keyword: id, page: 0, size: 1 }, controller.signal);
+        const matched = res.items.find((a) => a.accountId.toLowerCase() === id);
         if (controller.signal.aborted) {
           return;
         }
@@ -255,6 +238,13 @@ export function IdentityDirectoryModal({
     return () => controller.abort();
   }, [client, initialActivateAccountId, canManageAuth, hasAuthAccountsLink, resumeRetryTick]);
 
+  function cancelPendingHandoff() {
+    if (!initialActivateAccountId) return;
+    resumeRequest.current?.abort();
+    setBanner(null);
+    onConsumeRef.current?.();
+  }
+
   const reloadAll = useCallback(() => {
     setReloadTick((t) => t + 1);
   }, []);
@@ -279,11 +269,33 @@ export function IdentityDirectoryModal({
     },
   ];
 
+  if (activatingAccount) {
+    return (
+      <ActivateIdentityModal
+        key={activatingAccount.accountId}
+        client={client}
+        account={activatingAccount}
+        onClose={() => setActivatingAccount(null)}
+        onCreated={(created) => {
+          setActivatingAccount(null);
+          setActiveTab('directory');
+          setBanner({
+            tone: 'success',
+            text: `Đã kích hoạt hồ sơ CTSV cho ${displayIdentityName(created.fullName, created.email, created.userId)} (${created.email ?? '—'}).`,
+            user: created,
+          });
+          reloadAll();
+          onIdentityMutated?.(created);
+        }}
+      />
+    );
+  }
+
   return (
     <AdminDialog
-      title="Danh bạ & Kích hoạt tài khoản CTSV"
+      title="Kích hoạt và quản lý hồ sơ CTSV"
       size="lg"
-      busy={Boolean(activatingAccount || editingUserId)}
+      busy={Boolean(editingUserId)}
       onClose={handleClose}
       footer={
         <>
@@ -456,15 +468,24 @@ export function IdentityDirectoryModal({
                               </span>
                             )}
                           </div>
-                          <span className={`${styles.cellSub} ${styles.mono}`} translate="no">
-                            {acc.accountId}
-                          </span>
+                          {!canActivate && (
+                            <span className={styles.fieldHint}>
+                              {canManageAuth ? 'Mở Quản trị tài khoản để kiểm tra quyền truy cập CTSV.' : 'Liên hệ quản trị tài khoản để mở quyền truy cập CTSV.'}
+                            </span>
+                          )}
+                          <details className={styles.fieldHint}>
+                            <summary>Mã tài khoản</summary>
+                            <span className={styles.mono} translate="no">{acc.accountId}</span>
+                          </details>
                         </div>
                         <button
                           type="button"
-                          className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnCompact}`}
+                          className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                           disabled={!canActivate}
-                          onClick={() => setActivatingAccount(acc)}
+                          onClick={() => {
+                            cancelPendingHandoff();
+                            setActivatingAccount(acc);
+                          }}
                         >
                           Kích hoạt
                         </button>
@@ -643,7 +664,10 @@ export function IdentityDirectoryModal({
                               <button
                                 type="button"
                                 className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                                onClick={() => setEditingUserId(u.userId)}
+                                onClick={() => {
+                                  cancelPendingHandoff();
+                                  setEditingUserId(u.userId);
+                                }}
                               >
                                 Cập nhật
                               </button>
@@ -673,25 +697,6 @@ export function IdentityDirectoryModal({
         )}
       </div>
 
-      {activatingAccount && (
-        <ActivateIdentityModal
-          client={client}
-          account={activatingAccount}
-          onClose={() => setActivatingAccount(null)}
-          onCreated={(created) => {
-            setActivatingAccount(null);
-            setActiveTab('directory');
-            setBanner({
-              tone: 'success',
-              text: `Đã kích hoạt hồ sơ CTSV cho ${displayIdentityName(created.fullName, created.email, created.userId)} (${created.email ?? '—'}).`,
-              user: created,
-            });
-            reloadAll();
-            onIdentityMutated?.();
-          }}
-        />
-      )}
-
       {editingUserId && (
         <EditIdentityModal
           client={client}
@@ -705,7 +710,7 @@ export function IdentityDirectoryModal({
               user: updated.active ? updated : undefined,
             });
             reloadAll();
-            onIdentityMutated?.();
+            onIdentityMutated?.(updated);
           }}
         />
       )}
