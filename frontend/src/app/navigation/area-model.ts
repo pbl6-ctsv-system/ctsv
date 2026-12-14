@@ -185,7 +185,7 @@ function buildManagementGroup(
     }
     const permSet = new Set(perms);
     const rootPath = '/quan-ly/' + mod.slug;
-    items.push({
+    if (mod.showManagementRoot !== false) items.push({
       id: 'area-quan-ly-' + mod.slug,
       label: mod.label,
       path: rootPath,

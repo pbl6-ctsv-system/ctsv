@@ -38,6 +38,10 @@
 .error{padding:var(--space-4);background:var(--color-error-bg);color:var(--color-error-text);border-radius:var(--radius-control)}
 .fieldError{font-size:14px;font-weight:400;color:var(--color-error-text)}
 @media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){.panel{padding:var(--space-4)}.twoColumns,.levelGrid{grid-template-columns:minmax(0,1fr)}.full{grid-column:auto}.actions>button{flex:1 1 100%}.panel :is(input,select,textarea){font-size:16px}}
+@media(max-width:600px){.panel{padding:var(--space-4)}.twoColumns,.levelGrid{grid-template-columns:minmax(0,1fr)}.full{grid-column:auto}.actions>button{flex:0 1 auto}.panel :is(input,select,textarea){font-size:16px}}
 
 .formHeader{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-3);padding:var(--space-3) 0;background:var(--color-surface);border-bottom:1px solid var(--color-border)}.formHeader h2{margin:0}
+.panel input[name=decisionNumber]{width:min(280px,100%)}
+.panel input[type=date]{width:min(180px,100%)}
+.panel .thresholdCondition{grid-template-columns:minmax(0,1fr) 110px}
+.panel .level input{width:min(110px,100%)}

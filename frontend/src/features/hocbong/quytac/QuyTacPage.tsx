@@ -4,7 +4,7 @@ import type {FeaturePageProps} from '../../../shared/types/module';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
 import {Alert} from '../../../shared/ui/Alert';
-import {Button} from '../../../shared/ui/Button';
+import {HocBongButton as Button} from '../components/HocBongButton';
 import {listRuleVersions,readRuleView} from '../api/rules';
 import type {RuleVersionPage,RuleView} from '../types/rule';
 import {RuleSummary} from '../components/RuleConfiguration';
@@ -68,7 +68,7 @@ export function QuyTacPage({client}:FeaturePageProps){
    <section className={styles.panel} aria-label="Danh sách phiên quy tắc">
     <h2>Danh sách phiên</h2>
     <label>Danh mục<select aria-label="Danh mục" value={format} disabled={!!form} onChange={e=>{setFormat(Number(e.target.value) as 1|2);setPage(0);}}><option value="2">Quy tắc hiện hành</option><option value="1">Quy tắc lịch sử</option></select></label>
-    <div className={styles.actions}><Button variant="secondary" disabled={loading||!!form} onClick={()=>setReload(n=>n+1)}>Làm mới danh mục</Button></div>
+    <div className={styles.actions}><Button icon="reload" variant="secondary" disabled={loading||!!form} onClick={()=>setReload(n=>n+1)}>Làm mới danh mục</Button></div>
     {loading&&<p role="status">Đang tải danh mục phiên…</p>}
     {listError&&<Alert>{listError}</Alert>}
     {!loading&&list?.items.length===0&&<p role="status">Chưa có phiên trong danh mục này.</p>}
@@ -77,8 +77,8 @@ export function QuyTacPage({client}:FeaturePageProps){
       <span>{row.formatVersion===2?row.decisionNumber:'Quy tắc lịch sử'} · Phiên {row.version}</span>
       <span className={styles.muted}>{row.formatVersion===1?'Chỉ đọc':row.lockReason==='USED'?'Đã áp dụng':row.lockReason==='HAS_DESCENDANTS'?'Đã có phiên con':'Chưa áp dụng · có thể sửa'}</span>
      </button>)}</div>
-     {list.totalElements>20&&<div className={styles.actions}><Button variant="secondary" disabled={!!form||page===0} onClick={()=>setPage(n=>n-1)}>Trang trước</Button><Button variant="secondary" disabled={!!form||(page+1)*20>=list.totalElements||((page+1)*20>100000)} onClick={()=>setPage(n=>n+1)}>Trang sau</Button></div>}
-     {canCreate&&format===2&&list.totalElements===0&&!form&&<Button onClick={()=>openForm('bootstrap',null)}>Chuẩn bị bộ quy tắc 1414</Button>}
+     {list.totalElements>20&&<div className={styles.actions}><Button icon="previous" variant="secondary" disabled={!!form||page===0} onClick={()=>setPage(n=>n-1)}>Trang trước</Button><Button icon="next" variant="secondary" disabled={!!form||(page+1)*20>=list.totalElements||((page+1)*20>100000)} onClick={()=>setPage(n=>n+1)}>Trang sau</Button></div>}
+     {canCreate&&format===2&&list.totalElements===0&&!form&&<Button icon="create" onClick={()=>openForm('bootstrap',null)}>Chuẩn bị bộ quy tắc 1414</Button>}
     </>}
    </section>
    {form?<QuyTacForm canWrite={form.mode==='bootstrap'?canCreate:form.mode==='edit'?canUpdate:canInherit} client={client} {...form} onCancel={()=>{generation.current++;setForm(null);setReload(n=>n+1);setReadAgain(n=>n+1);}} onSaved={view=>saved(view,form.generation)} onForbidden={()=>setForbidden(true)}/>:<section className={styles.panel} aria-label="Chi tiết phiên quy tắc">
@@ -86,11 +86,11 @@ export function QuyTacPage({client}:FeaturePageProps){
     {!selected&&<p>Chọn một phiên trong danh sách để xem nội dung hoặc tạo phiên kế thừa.</p>}
     {selected==='invalid'&&<Alert>Đường dẫn phiên quy tắc không hợp lệ. Chọn lại phiên trong danh sách.</Alert>}
     {reading&&<p role="status">Đang đọc nội dung phiên…</p>}
-    {detailError&&<><Alert>{detailError}</Alert><Button variant="secondary" onClick={()=>setReadAgain(n=>n+1)}>Tải lại chi tiết</Button></>}
+    {detailError&&<><Alert>{detailError}</Alert><Button icon="reload" variant="secondary" onClick={()=>setReadAgain(n=>n+1)}>Tải lại</Button></>}
     {value&&!reading&&<><RuleSummary rule={value}/>
      {value.formatVersion===2&&value.parentVersionId&&<Button variant="secondary" onClick={()=>choose(value.parentVersionId!)}>Xem phiên cha</Button>}
      {locked&&<p className={styles.lock}>{locked}</p>}
-     {canInherit&&value.formatVersion===2&&<div className={styles.actions}><Button onClick={()=>openForm('inherit',detail)}>Tạo phiên kế thừa</Button>{canUpdate&&value.editable&&<Button variant="secondary" onClick={()=>openForm('edit',detail)}>Sửa phiên</Button>}</div>}
+     {canInherit&&value.formatVersion===2&&<div className={styles.actions}><Button icon="create" onClick={()=>openForm('inherit',detail)}>Tạo phiên kế thừa</Button>{canUpdate&&value.editable&&<Button icon="edit" variant="secondary" onClick={()=>openForm('edit',detail)}>Sửa phiên</Button>}</div>}
     </>}
    </section>}
   </div>

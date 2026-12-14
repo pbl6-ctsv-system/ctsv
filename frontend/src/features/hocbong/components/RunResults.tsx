@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
-import {Button} from '../../../shared/ui/Button';
+import {HocBongButton as Button} from './HocBongButton';
 import {Alert} from '../../../shared/ui/Alert';
 import {listResults,readResult} from '../api/runs';
 import {exactDecimal} from '../api/data-presentation.mjs';
@@ -30,7 +30,7 @@ export function RunResults({client,roundId,runId,onForbidden}:{client:AuthClient
  function closeDetail(){detailAbort.current?.abort();setChosen(null);setDetail(null);setDetailError('');}
  async function inspect(row:RunResult){detailAbort.current?.abort();const abort=new AbortController();detailAbort.current=abort;setChosen(row.id);setDetail(null);setDetailError('');try{const d=await readResult(client,roundId,runId,row.id,data!.resultHash,abort.signal);if(!abort.signal.aborted)setDetail(d);}catch(e){if(!abort.signal.aborted){if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();setDetailError(runMessage(e));}}}
  return <section className={styles.results} aria-label="Kết quả của lần xét"><h4>Kết quả tự động</h4><p className={styles.muted}>Giữ toàn bộ sinh viên trong lần xét. Đây là kết quả tự động, chưa phải quyết định cấp sau Hội đồng. Giá trị HB hiển thị theo VND.</p>
-  {current?.error&&<><Alert>{current.error}</Alert><Button variant="secondary" onClick={()=>setTick(n=>n+1)}>Tải lại kết quả</Button></>}
+  {current?.error&&<><Alert>{current.error}</Alert><Button icon="reload" variant="secondary" onClick={()=>setTick(n=>n+1)}>Tải lại kết quả</Button></>}
   {!current&&<p role="status">Đang đọc kết quả đã hoàn tất…</p>}
   {knownGroups.length>0&&<>
    <Button variant="secondary" className={styles.summaryAction} onClick={()=>setShowTotals(true)}>Xem tổng hợp các nhóm</Button>
@@ -39,19 +39,19 @@ export function RunResults({client,roundId,runId,onForbidden}:{client:AuthClient
   </>}
   {data&&<>
    <p role="status">{data.totalElements} sinh viên trong danh sách đang xem</p>
-   {data.items.length===0?<p>Không có sinh viên phù hợp bộ lọc.</p>:<div className={`${styles.tableScroll} ${styles.studentTable}`} role="region" aria-label="Kết quả sinh viên" tabIndex={0}><table>
+   {data.items.length===0?<p>Không có sinh viên phù hợp bộ lọc.</p>:<div className={`${styles.tableScroll} ${styles.studentTable}`} data-hb-student-table role="region" aria-label="Kết quả sinh viên" tabIndex={0}><table>
     <colgroup>{['orderColumn','studentNumberColumn','studentNameColumn','cohortColumn','programmeColumn','facultyColumn','scoreColumn','conductColumn','resultColumn','levelColumn','amountColumn','evidenceColumn'].map(c=><col key={c} className={styles[c]}/>)}</colgroup>
     <thead><tr>{['Thứ tự','MSSV','Họ tên','Khóa','CTĐT','Khoa','ĐTBHB','ĐRL','Kết quả','HB Loại','Giá trị HB','Căn cứ'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
     <tbody>{data.items.map(r=>{const g=data.groups.find(g=>groupKey(g.group)===groupKey(r))!.group,p=g.programmes.find(p=>p.id===r.programmeId);return <tr key={r.id}>
      <td className={styles.order}>{r.displayOrder??'—'}</td><td className={styles.identifier}>{r.studentNumber??'Chưa có MSSV'}</td><td>{r.studentName??'Chưa có họ tên'}</td><td className={styles.identifier}>{g.cohortCode??(g.admissionYear===null?'Chưa có Khóa':String(g.admissionYear))}</td><td>{p?.name??p?.code??'Chưa có CTĐT'}</td><td>{g.facultyName??g.facultyCode??'Chưa có Khoa'}</td>
-     <td className={styles.score}>{text(r.academicAverage)}</td><td className={styles.score}>{text(r.conductScore)}</td><td>{resultStatus(r.status)}{r.reason&&<small>{r.reason}</small>}</td><td className={styles.order}>{r.level??'—'}</td><td className={styles.amount}>{r.automaticAmount===null?'Không tính tiền':exactDecimal(r.automaticAmount)}</td><td><Button variant="secondary" className={styles.evidenceAction} aria-label={'Xem căn cứ '+(r.studentNumber??r.studentName??r.id)} onClick={()=>void inspect(r)}>Xem căn cứ</Button></td>
+     <td className={styles.score}>{text(r.academicAverage)}</td><td className={styles.score}>{text(r.conductScore)}</td><td>{resultStatus(r.status)}{r.reason&&<small>{r.reason}</small>}</td><td className={styles.order}>{r.level??'—'}</td><td className={styles.amount}>{r.automaticAmount===null?'Không tính tiền':exactDecimal(r.automaticAmount)}</td><td><button type="button" className={styles.evidenceAction} aria-label={'Xem căn cứ '+(r.studentNumber??r.studentName??r.id)} onClick={()=>void inspect(r)}>Xem</button></td>
     </tr>;})}</tbody></table></div>}
 
 
   </>}
   {pagination?.filter===filterKey&&<HocBongPagination page={page} total={pagination.total} size={pagination.size} busy={!current} label="Phân trang kết quả" onChange={setPage}/>}
-  {chosen&&<HocBongDialog title="Căn cứ xét sinh viên" onClose={closeDetail} error={detailError} footer={<Button variant="secondary" onClick={closeDetail}>Đóng căn cứ</Button>}>
-   {!detail&&!detailError&&<p role="status">Đang đọc căn cứ sinh viên…</p>}{detailError&&<Button variant="secondary" onClick={()=>{const row=data?.items.find(r=>r.id===chosen);if(row)void inspect(row);}}>Tải lại căn cứ</Button>}
+  {chosen&&<HocBongDialog size="wide" title="Căn cứ xét sinh viên" onClose={closeDetail} error={detailError} footer={<Button variant="secondary" onClick={closeDetail}>Đóng</Button>}>
+   {!detail&&!detailError&&<p role="status">Đang đọc căn cứ sinh viên…</p>}{detailError&&<Button icon="reload" variant="secondary" onClick={()=>{const row=data?.items.find(r=>r.id===chosen);if(row)void inspect(row);}}>Tải lại căn cứ</Button>}
   {detail&&<section className={styles.evidence} aria-label="Căn cứ xét sinh viên"><h4>Căn cứ xét · {detail.result.studentNumber??detail.result.studentName}</h4><p>{detail.result.studentName} · {resultStatus(detail.result.status)}{detail.result.level?' · Mức '+detail.result.level:''}</p>{detail.result.reason&&<p>{detail.result.reason}</p>}
    {detail.conditions.length===0?<p>{detail.result.status==='KHONG_XET'?'Không đánh giá tiếp điều kiện vì chưa có điểm trung bình học bổng.':'Phiên quy tắc này không có điều kiện đầu vào cần kiểm. Kết quả phân loại vẫn được đối chiếu theo ngưỡng học bổng.'}</p>:<div className={styles.tableScroll}><table><thead><tr><th>Điều kiện</th><th>Giá trị đã dùng</th><th>Ngưỡng</th><th>Kết quả kiểm</th></tr></thead><tbody>{detail.conditions.map(c=><tr key={c.ma}><td>{conditionNames[c.ma]??'Điều kiện học bổng'}</td><td>{text(c.thucTe)}</td><td>{text(c.nguong)}</td><td>{c.ketQua==='KHONG_AP_DUNG'?'Không áp dụng':c.ketQua==='DAT'?'Đạt':'Không đạt'}</td></tr>)}</tbody></table></div>}
    {detail.classification.length>0&&<><h5>Đối chiếu phân loại</h5><ul>{detail.classification.map(c=><li key={c.loai}>Mức {c.loai}: ĐTBHB từ {text(c.diemHocBongToiThieu)}, ĐRL từ {c.diemRenLuyenToiThieu} · {c.dat?'Đạt':'Không đạt'}</li>)}</ul></>}

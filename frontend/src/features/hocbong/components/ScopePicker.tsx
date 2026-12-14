@@ -3,7 +3,7 @@ import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
 import {Alert} from '../../../shared/ui/Alert';
-import {Button} from '../../../shared/ui/Button';
+import {HocBongButton as Button} from './HocBongButton';
 import {loadScopeCatalog} from '../api/rounds';
 import type {ScopeCatalogSnapshot,ScopeSelection,ScopePair,Programme,ScopeVersion} from '../types/round';
 import styles from './ScopePicker.module.css';
@@ -42,7 +42,7 @@ export function ScopePicker({client,sourceId,value,onChange,onCatalog,onForbidde
   <p className={styles.hint}>Chọn Ngành rồi chọn CTĐT. Danh mục chỉ gồm CTĐT bắt đầu từ kỳ xét trở về trước; sinh viên được kiểm tra trong phạm vi đã chọn khi lưu.</p>
   {loading&&<p role="status">Đang tải danh mục CTĐT…</p>}
   {error&&<Alert>{error}</Alert>}
-  <div><Button variant="secondary" disabled={disabled||loading} onClick={()=>setReload(v=>v+1)}>Tải lại danh mục CTĐT</Button></div>
+  <div><Button icon="reload" variant="secondary" disabled={disabled||loading} onClick={()=>setReload(v=>v+1)}>Tải lại danh mục CTĐT</Button></div>
   {!loading&&catalog&&<>
    {!groups.length?<p role="status">Chưa có CTĐT khả dụng cho học kỳ này. Hãy kiểm tra kỳ xét hoặc dữ liệu Đào tạo.</p>:<>
     <label className={styles.choice}><input type="radio" name="scope-mode" checked={value?.mode==='all'} onChange={()=>onChange({mode:'all'})}/>Toàn bộ CTĐT khả dụng trong học kỳ</label>
@@ -55,20 +55,20 @@ export function ScopePicker({client,sourceId,value,onChange,onCatalog,onForbidde
       <label>Tìm CTĐT<input value={q} disabled={!major} onChange={e=>{setQ(e.target.value);setPage(0);}} maxLength={128} placeholder="Mã hoặc tên CTĐT"/></label>
      </div>
      <div className={styles.actions}>
-      <Button variant="secondary" disabled={!shown.length||new Set([...keys,...shown.map(pairKey)]).size>2000} onClick={()=>choose([...new Map([...value.groups,...shown.map(g=>({nationalMajorId:g.nationalMajorId,programId:g.programId}))].map(p=>[pairKey(p),p])).values()])}>Chọn tất cả CTĐT đang lọc</Button>
-      <Button variant="secondary" disabled={!keys.size} onClick={()=>choose([])}>Bỏ chọn tất cả</Button>
+      <Button icon="check" variant="secondary" disabled={!shown.length||new Set([...keys,...shown.map(pairKey)]).size>2000} onClick={()=>choose([...new Map([...value.groups,...shown.map(g=>({nationalMajorId:g.nationalMajorId,programId:g.programId}))].map(p=>[pairKey(p),p])).values()])}>Chọn tất cả CTĐT đang lọc</Button>
+      <Button icon="clear" variant="secondary" disabled={!keys.size} onClick={()=>choose([])}>Bỏ chọn tất cả</Button>
      </div>
-     {missing.length>0&&<div><p>{missing.length} CTĐT đã chọn không còn trong danh mục. Lựa chọn được giữ để bạn đối chiếu.</p><Button variant="secondary" onClick={()=>choose(value.groups.filter(p=>byKey.has(pairKey(p))))}>Bỏ CTĐT không còn khả dụng</Button></div>}
-     {!!keys.size&&<details><summary>Xem {keys.size} CTĐT đã chọn</summary><div className={styles.savedGroups}>{value.groups.map(p=>{const g=byKey.get(pairKey(p)),name=g?label(g):'CTĐT không còn khả dụng';return <p key={pairKey(p)}>{name} <Button variant="secondary" aria-label={`Bỏ chọn ${name}`} onClick={()=>choose(value.groups.filter(g=>pairKey(g)!==pairKey(p)))}>Bỏ chọn</Button></p>;})}</div></details>}
+     {missing.length>0&&<div><p>{missing.length} CTĐT đã chọn không còn trong danh mục. Lựa chọn được giữ để bạn đối chiếu.</p><Button icon="clear" variant="secondary" onClick={()=>choose(value.groups.filter(p=>byKey.has(pairKey(p))))}>Bỏ CTĐT không còn khả dụng</Button></div>}
+     {!!keys.size&&<details><summary>Xem {keys.size} CTĐT đã chọn</summary><div className={styles.savedGroups}>{value.groups.map(p=>{const g=byKey.get(pairKey(p)),name=g?label(g):'CTĐT không còn khả dụng';return <p key={pairKey(p)}>{name} <Button icon="clear" variant="secondary" aria-label={`Bỏ chọn ${name}`} onClick={()=>choose(value.groups.filter(g=>pairKey(g)!==pairKey(p)))}>Bỏ chọn</Button></p>;})}</div></details>}
      <div className={styles.rows} role="group" aria-label="Các CTĐT thuộc Ngành đã chọn">{shown.slice(page*20,(page+1)*20).map(g=><label key={pairKey(g)} className={styles.row}>
       <input type="checkbox" checked={keys.has(pairKey(g))} disabled={keys.size>=2000&&!keys.has(pairKey(g))} onChange={e=>toggle(g,e.target.checked)} aria-label={label(g)}/>
       <span><strong>{programmeLabel(g)}</strong><span className={styles.count}>{g.programCode??'Chưa có mã'} · {g.programType??'Chưa có loại'} · Bắt đầu kỳ {g.startSemesterCode}</span></span>
      </label>)}</div>
      {!shown.length&&<p>{major?'Không có CTĐT phù hợp với bộ lọc.':'Chọn Ngành để xem danh sách CTĐT.'}</p>}
      <nav aria-label="Phân trang CTĐT" className={styles.actions}>
-      <Button variant="secondary" aria-label="Trang CTĐT trước" disabled={page===0} onClick={()=>setPage(p=>p-1)}>Trang trước</Button>
+      <Button icon="previous" variant="secondary" aria-label="Trang CTĐT trước" disabled={page===0} onClick={()=>setPage(p=>p-1)}>Trang trước</Button>
       <span>Trang CTĐT {page+1} / {Math.max(1,Math.ceil(shown.length/20))}</span>
-      <Button variant="secondary" aria-label="Trang CTĐT sau" disabled={(page+1)*20>=shown.length} onClick={()=>setPage(p=>p+1)}>Trang sau</Button>
+      <Button icon="next" variant="secondary" aria-label="Trang CTĐT sau" disabled={(page+1)*20>=shown.length} onClick={()=>setPage(p=>p+1)}>Trang sau</Button>
      </nav>
     </>}
    </>}

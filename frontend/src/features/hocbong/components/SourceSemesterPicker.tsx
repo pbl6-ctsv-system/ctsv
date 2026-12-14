@@ -3,7 +3,7 @@ import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
 import {Alert} from '../../../shared/ui/Alert';
-import {Button} from '../../../shared/ui/Button';
+import {HocBongButton as Button} from './HocBongButton';
 import {listSourceSemesters} from '../api/rounds';
 import type {SourceSemester,SourceSemesterPage} from '../types/round';
 import styles from './CreateRoundForm.module.css';
@@ -85,7 +85,7 @@ export function SourceSemesterPicker({client,value,onChange,disabled,refresh,err
     onFocus={show} onClick={show} onChange={event=>{setInput(event.target.value);setPage(0);setActiveId(null);setOpen(true);}} onKeyDown={navigate}/>
    {open&&!disabled&&<div className={combo.dropdown}>
     {!current&&<p role="status" className={combo.message}>Đang tìm học kỳ…</p>}
-    {current?.error&&<div className={combo.message}><Alert>{current.error}</Alert><Button variant="secondary" onClick={()=>{inputRef.current?.focus();setActiveId(null);setRevision(value=>value+1);}}>Thử lại tìm học kỳ</Button></div>}
+    {current?.error&&<div className={combo.message}><Alert>{current.error}</Alert><Button icon="reload" variant="secondary" onClick={()=>{inputRef.current?.focus();setActiveId(null);setRevision(value=>value+1);}}>Thử lại tìm học kỳ</Button></div>}
     {data&&<p role="status" className={combo.message}>{data.totalElements===0?'Không có học kỳ phù hợp.':`${data.totalElements} học kỳ phù hợp`}</p>}
     <div ref={listRef} id={listId} role="listbox" aria-label="Học kỳ phù hợp" aria-busy={!current} className={combo.options}>
      {data?.items.map(item=><div id={optionId(item.sourceSemesterId)} key={item.sourceSemesterId} role="option"
@@ -96,9 +96,9 @@ export function SourceSemesterPicker({client,value,onChange,disabled,refresh,err
      </div>)}
     </div>
     {data&&pages>1&&<div className={combo.paging}>
-     <Button variant="secondary" disabled={data.page===0} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value-1);}}>Trang học kỳ trước</Button>
+     <Button icon="previous" variant="secondary" disabled={data.page===0} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value-1);}}>Trang học kỳ trước</Button>
      <span>Trang học kỳ {data.page+1} / {pages}</span>
-     <Button variant="secondary" disabled={data.page+1>=pages||(data.page+1)*data.size>100000} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value+1);}}>Trang học kỳ sau</Button>
+     <Button icon="next" variant="secondary" disabled={data.page+1>=pages||(data.page+1)*data.size>100000} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value+1);}}>Trang học kỳ sau</Button>
     </div>}
    </div>}
    </div>

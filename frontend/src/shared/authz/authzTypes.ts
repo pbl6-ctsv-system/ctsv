@@ -81,6 +81,8 @@ export interface SubsystemModuleDescriptor {
   readonly slug: string;
   readonly label: string;
   readonly description: string;
+  /** Hide only the optional menu shortcut to the area root; direct-route guards are unchanged. */
+  readonly showManagementRoot?: boolean;
   readonly managementSubMenus: readonly ManagementSubMenuSpec[];
 }
 

@@ -11,3 +11,31 @@
 .viewport,.canvas{min-width:0}
 :global([data-content-skin=editorial]) .viewport{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-gutter:stable}
 :global([data-content-skin=editorial]) .canvas{padding:var(--ed-sp-8) var(--ed-sp-9)}
+
+/* Match Admin's sizing tokens, scoped to HB content (including native dialogs).
+   Keep the existing palette, table scrolling and workflow-specific states. */
+.viewport{font-family:var(--ed-font-sans);font-size:var(--ed-text-base);line-height:1.5}
+.canvas{--space-6:var(--ed-sp-4)}
+.viewport .canvas h1{font-size:var(--ed-text-xl);line-height:1.25}
+.viewport .canvas h2,.viewport .canvas h3{font-size:var(--ed-text-md);line-height:1.4}
+.viewport .canvas h4,.viewport .canvas h5{font-size:var(--ed-text-base);line-height:1.5}
+.viewport .canvas label{font-size:var(--ed-text-compact);line-height:1.5}
+.viewport .canvas :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-family:inherit;font-size:var(--ed-text-compact);box-sizing:border-box;min-width:0;max-width:100%}
+.viewport .canvas :is(input:not([type=checkbox]):not([type=radio]),select){height:var(--ed-ctrl-h);min-height:var(--ed-ctrl-h);padding:0 11px}
+.viewport .canvas textarea{padding:9px 11px;line-height:1.5}
+.viewport .canvas input[data-hb-money-input]{width:26ch;max-width:100%;font-variant-numeric:tabular-nums}
+.viewport .canvas input[type=file]{height:auto;padding:6px 11px}
+.viewport .canvas :is(button:global(.primary),button:global(.secondary),button:global(.danger)){min-height:var(--ed-ctrl-h);height:var(--ed-ctrl-h);padding:0 14px;font-size:var(--ed-text-compact);line-height:1;white-space:normal}
+.viewport .canvas table{font-size:var(--ed-text-table);line-height:1.5}
+.viewport .canvas table th{font-size:var(--ed-text-xs);padding:11px 12px}
+.viewport .canvas table td{font-size:var(--ed-text-table);padding:12px}
+/* The three student work lists share one compact size; keep other HB tables at Admin size. */
+.viewport .canvas [data-hb-student-table] :is(table,th,td){font-size:12px}
+.viewport .canvas [data-hb-student-table] :is(th,td){padding:10px 8px}
+.viewport .canvas [data-hb-student-table] button{font-size:inherit}
+@media(max-width:900px){:global([data-content-skin=editorial]) .canvas{padding:var(--ed-sp-5) var(--ed-sp-4) var(--ed-sp-7)}}
+@media(max-width:640px),(pointer:coarse){
+ .viewport .canvas :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:var(--ed-text-md);min-height:44px}
+ .viewport .canvas :is(input:not([type=checkbox]):not([type=radio]),select){height:44px}
+ .viewport .canvas :is(button:global(.primary),button:global(.secondary),button:global(.danger)){height:auto;min-height:44px;padding:10px 14px}
+}

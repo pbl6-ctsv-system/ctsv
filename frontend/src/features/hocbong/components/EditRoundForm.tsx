@@ -3,7 +3,7 @@ import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
 import {Alert} from '../../../shared/ui/Alert';
-import {Button} from '../../../shared/ui/Button';
+import {HocBongButton as Button} from './HocBongButton';
 import {readRoundContext,updateRound} from '../api/rounds';
 import type {RoundView,RoundContext,ScopeSelection,ScopeCatalogSnapshot,ConfigurationSelection} from '../types/round';
 import type {RuleV2} from '../types/rule';
@@ -60,25 +60,25 @@ export function EditRoundForm({client,initial,onCancel,onSaved,onForbidden}:Prop
   <dl className={styles.readOnly}><div><dt>Đợt xét</dt><dd>{base.round.name}</dd></div></dl>
   <p>Đổi phạm vi hoặc cấu hình khi đợt còn cho phép sửa, trước khi chốt kết quả. Hệ thống giữ lịch sử và kiểm lại lựa chọn khi lưu.</p>
   {!modern(base)&&<ScopeSummary scope={base.scope}/>}
-  {!armed&&<><p>Đây là đợt cũ. Chọn lại phạm vi Ngành/CTĐT và đầy đủ cấu hình; dữ liệu cũ không tự chuyển đổi.</p><Button disabled={locked} onClick={()=>setArmed(true)}>Chọn lại phạm vi và cấu hình</Button></>}
+  {!armed&&<><p>Đây là đợt cũ. Chọn lại phạm vi Ngành/CTĐT và đầy đủ cấu hình; dữ liệu cũ không tự chuyển đổi.</p><Button icon="check" disabled={locked} onClick={()=>setArmed(true)}>Chọn lại phạm vi và cấu hình</Button></>}
   <form aria-label="Sửa phạm vi và cấu hình đợt xét KKHT" onSubmit={submit} className={styles.form}>
    {armed&&<><ScopePicker client={client} sourceId={base.round.sourceSemesterId} value={selection} onChange={setSelection} onCatalog={data=>{setCatalog(data);if(data)setStale(false);}} onForbidden={onForbidden} refresh={refresh} disabled={busy||locked||phase!=='editing'}/>
    <RuleConfiguration client={client} value={configuration} onChange={setConfiguration} onRule={setRule} onForbidden={onForbidden} refresh={refresh} disabled={busy||locked||phase!=='editing'}/></>}
    {error&&<Alert>{error}</Alert>}
    {(phase==='conflict'||phase==='unknown')&&<div className={styles.recovery}>
-    <Button disabled={busy} onClick={()=>void readLatest()}>Tải bản mới để đối chiếu</Button>
+    <Button icon="reload" disabled={busy} onClick={()=>void readLatest()}>Tải bản mới để đối chiếu</Button>
     {latest&&<><ScopeSummary scope={latest.scope}/><AppliedConfiguration client={client} round={latest.round} onForbidden={onForbidden}/><p>Lựa chọn của bạn: {selection?.mode==='all'?'Toàn bộ CTĐT':`${selection?.groups.length??0} CTĐT`}; tốt nghiệp {configuration.applyGraduationEligibility===null?'chưa chọn':configuration.applyGraduationEligibility?'Áp dụng':'Không áp dụng'}; loại CTĐT {configuration.programTypeFilter??'chưa chọn'}.</p>
      <Button variant="secondary" disabled={busy} onClick={()=>void confirm(latest)}>Mở bản đang lưu</Button>
      {latest.round.status==='draft'&&!locked&&<>
-      <Button disabled={busy} onClick={()=>adopt(false)}>Giữ lựa chọn và dùng bản mới</Button>
-      <Button variant="secondary" disabled={busy} onClick={()=>adopt(true)}>Dùng phạm vi và cấu hình đang lưu</Button>
+      <Button icon="check" disabled={busy} onClick={()=>adopt(false)}>Giữ lựa chọn và dùng bản mới</Button>
+      <Button icon="check" variant="secondary" disabled={busy} onClick={()=>adopt(true)}>Dùng phạm vi và cấu hình đang lưu</Button>
      </>}
     </>}
    </div>}
    <div className={styles.actions}>
-    {phase==='editing'&&armed&&<Button type="submit" disabled={busy||locked||stale||!scopeReady(catalog,selection)||!configurationReady(configuration,rule)}>Lưu phạm vi và cấu hình</Button>}
-    {phase==='saved'&&saved&&<Button disabled={busy} onClick={()=>void confirm(saved)}>Tải lại kết quả</Button>}
-    <Button variant="secondary" disabled={busy} onClick={onCancel}>Quay lại chi tiết</Button>
+    {phase==='editing'&&armed&&<Button icon="save" type="submit" disabled={busy||locked||stale||!scopeReady(catalog,selection)||!configurationReady(configuration,rule)}>Lưu phạm vi và cấu hình</Button>}
+    {phase==='saved'&&saved&&<Button icon="reload" disabled={busy} onClick={()=>void confirm(saved)}>Tải lại kết quả</Button>}
+    <Button icon="back" variant="secondary" disabled={busy} onClick={onCancel}>Quay lại chi tiết</Button>
    </div>
   </form>
  </section>;

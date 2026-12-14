@@ -34,6 +34,19 @@ const SECOND_MOD = {
   ],
 };
 
+test('module can hide a duplicate management root without changing other modules or direct-route guards', () => {
+  const module = {...SECOND_MOD, showManagementRoot:false};
+  const snapshot={authzRevision:'nav-density',identity:{userId:'10',studentId:null,staffId:'30'},authFunctions:['ctsv.access'],platformPermissions:[],managementPermissions:{DRL:['drl.round.read'],MGHP:['mghp.round.read']},contextualAreas:{},degradedModules:[]};
+  const state=readyState(snapshot);
+  const links=flattenNavItems(buildNavigationGroups([DRL_MOD,module],state,null));
+  assert.equal(links.filter(x=>x.path==='/quan-ly/mghp-v2').length,0);
+  assert.equal(links.filter(x=>x.path==='/quan-ly/mghp-v2/dot').length,1);
+  assert.equal(links.filter(x=>x.path==='/quan-ly/drl').length,1);
+  assert.equal(resolveAppRoute('/quan-ly/mghp-v2',[module],state,null).kind,'area');
+  const denied=readyState({...snapshot,managementPermissions:{}});
+  assert.equal(resolveAppRoute('/quan-ly/mghp-v2/dot',[module],denied,null).kind,'denied');
+});
+
 function readyState(snapshot) {
   return { status: 'ready', snapshot, errorCode: null, refreshErrorCode: null };
 }
