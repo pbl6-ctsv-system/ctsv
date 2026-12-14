@@ -2,21 +2,21 @@
 
 [Mục lục](README.md) · [Dependencies/Git](08-git-push-safety-audit.md) · [Chạy hằng ngày](03-daily-operations.md)
 
-**Runbook từ source hiện hành.** B02 đã được owner chấp nhận cho credentials synthetic; SIS DEV có công cụ riêng ở [06](06-sis-ctsv-sync-guide.md). Source cần owner commit/push trước clone. Máy mới vẫn NOT VERIFIED.
+Hướng dẫn thiết lập CTSV DEV từ mã nguồn của nhóm. Nếu máy đã chạy CTSV và chỉ cần nâng cơ sở dữ liệu, dùng [quy trình cập nhật DEV](03-daily-operations.md). Khi cần nguồn Đào tạo, xem [hướng dẫn SIS](06-sis-ctsv-sync-guide.md). Quy trình cài mới chưa được kiểm chứng lại trên máy sạch.
 
 ## 1. Nhận source đầy đủ
 
-Sau khi owner review và cho phép phát hành các commit mới, chọn thư mục cha do bạn quản lý, ví dụ `C:\work\pbl6`:
+Chọn thư mục cha của workspace, ví dụ `C:\work\pbl6`. Chỉ tải các repo cần cho công việc.
 
 ```powershell
-# cwd: thư mục cha của workspace trên máy thành viên; ví dụ sau khi source được phát hành
+# Chạy từ thư mục cha của workspace.
 git clone https://github.com/pbl6-ctsv-system/ctsv.git ctsv
 git clone https://github.com/pbl6-ctsv-system/daotao.git daotao
 # Chỉ cần khi làm Tài chính; chưa là dependency chạy Auth/Foundation:
 git clone https://github.com/pbl6-ctsv-system/ketoan.git taichinh
 ```
 
-**Chưa có branch/SHA phát hành P00–P04 được xác minh.** Owner phải cung cấp cặp commit CTSV/SIS tương thích ở vòng sau. Không dùng lệnh checkout feature branch remote chưa được xác minh tồn tại. HEAD local hiện tại chỉ có starter, xem ma trận [08](08-git-push-safety-audit.md). Trước setup: kiểm `git rev-parse HEAD`, `git status --short`, các file `dev.ps1`, `tools/dev/Dev.Common.ps1`, `tools/dev/java/pbl6/ctsv/auth/DevDatabase.java`, `frontend/package-lock.json`, migrations V1–V7 phải có thật.
+Trong `ctsv/`, kiểm tra `git branch --show-current`, `git rev-parse HEAD` và `git status --short`. Xác nhận có `dev.ps1`, `tools/dev/Dev.Common.ps1`, `tools/dev/java/pbl6/ctsv/auth/DevDatabase.java` và `frontend/package-lock.json`. Để kiểm Quản lý người dùng B2.1, chọn nhánh hoặc commit đã tích hợp [V98](../../../src/main/resources/db/migration/V98__authz_m3_users.sql). Nếu thiếu migration này, kiểm lại phiên bản mã nguồn trước khi setup.
 
 ```text
 <workspace>/
@@ -63,19 +63,19 @@ Xác minh TCP/IP/IPAll dynamic port trong SQL Server Configuration Manager/regis
 
 DB evidence `sis_test_20261111`, `ctsv_test_20261111`, các DB `p01/p02/p03/p04` không phải target setup. Không sửa tên guard/marker của test để biến chúng thành dev.
 
-## 4. Credentials DEV — owner đã chấp nhận
+## 4. Tài khoản mẫu trên DEV
 
-**OWNER-ACCEPTED DEV CREDENTIAL RISK**, chỉ trong private repo và database ctsv_dev do setup quản lý:
+Sau khi setup, chạy `.\dev.ps1 credentials` tại `ctsv/` để xem tên đăng nhập. Lệnh ở cột cuối sao chép mật khẩu mẫu vào bộ nhớ tạm trên máy. Dán vào ô đăng nhập rồi xóa bằng `Set-Clipboard -Value ''`.
 
-| Vai trò | Username | Mật khẩu synthetic DEV |
+| Tài khoản | Mục đích | Lệnh lấy mật khẩu tại máy |
 |---|---|---|
-| Sinh viên | dev.sinhvien | CtsvDev@2026! |
-| Chuyên viên | dev.chuyenvien | CtsvDev@2026! |
-| Quản trị tài khoản | dev.admin | CtsvDev@2026! |
+| `dev.sinhvien` | Kiểm phạm vi cá nhân của sinh viên | `.\dev.ps1 credentials -Account student` |
+| `dev.chuyenvien` | Kiểm nghiệp vụ chuyên viên được cấp | `.\dev.ps1 credentials -Account specialist` |
+| `dev.admin` | Quản trị Auth gốc và kiểm quyền CTSV sau khi có lượt cấp chuẩn | `.\dev.ps1 credentials -Account admin` |
 
-Đây không phải tài khoản thật/production. Argon2id, RBAC, profileLinks và quyền CTSV giữ nguyên. Admin tài khoản không mặc nhiên có quyền chuyên viên MGHP. Setup kiểm account/mapping/password trước seed; chạy lại với credentials đúng là no-op, không nhân đôi/reset. Nếu mật khẩu đã đổi thủ công không còn khớp config thì dừng, không ép reset DB.
+Setup tạo tài khoản đăng nhập và danh tính. Để kiểm đủ ba chức năng CTSV trong nhóm **Quản trị hệ thống**, `dev.admin` cần lượt cấp chuẩn `admin_ctsv / CTSV` với đủ quyền hiệu lực. Kiểm tra theo mục 7 trước khi cấp. Vai trò này không tự mở nghiệp vụ chuyên viên MGHP.
 
-Quyết định không áp dụng cho TLS/JWT private key, SIS service key, DB credentials hoặc tokens. Những giá trị đó được tạo riêng ngoài Git. Không copy DPAPI/config tác giả.
+Các tài khoản mẫu chỉ dùng trên `ctsv_dev`. Nếu mật khẩu hoặc liên kết đã thay đổi, dừng để đối chiếu với cấu hình của máy. Không chạy lại setup để ép đặt lại mật khẩu. Giữ khóa TLS, JWT, thông tin kết nối và cấu hình DPAPI trên máy đã tạo chúng.
 
 ## 5. Setup CTSV và review chứng thư riêng
 
@@ -92,8 +92,8 @@ Hiện `setup` sẽ:
 2. Tạo leaf RSA2048, CA=false, SAN IP127.0.0.1, EKU Server Authentication,180ngày vào Personal; xuất `https.pfx`, `https-cert.pem`, `https-key.pem`. **Chưa trust Root**.
 3. Tạo khóa JWT RSA3072 riêng `jwt-private.pem`/`jwt-public.pem`, issuer local8443, kid local-dev; không tái tạo khi config đã có.
 4. Build không chạy test; compile helper ở ngoài app source; đọc current dynamic SQL port; kết nối master để xác minh/create đúng `ctsv_dev`, rồi kiểm owner/compat/collation/marker.
-5. Validate history trước khi migrate; áp dụng migrations CTSV V1–V7 hiện có, không sửa chúng, không clean/baseline-on-migrate. Dựng runtime properties ngoài Git.
-6. Bootstrap admin qua `AuthAdministration.bootstrap`; cấp Auth role và identity/local permissions tường minh; tạo SV/cán bộ/đơn vị/kỳ/quá trình DEV hợp lệ. Account UUID, local user/student PK độc lập. Xem `identities.json` để biết ID thực; không hardcode số ID.
+5. Kiểm lịch sử Flyway và áp dụng các migration của bản build. Launcher tắt `clean` và `baselineOnMigrate`, xác minh lại lịch sử và yêu cầu không còn migration chờ áp dụng. Cấu hình chạy được lưu ngoài Git.
+6. Khởi tạo các tài khoản mẫu ở mục 4, cấp quyền đăng nhập, tạo danh tính và dữ liệu học tập mẫu. UUID tài khoản Auth và ID danh tính CTSV là hai khóa khác nhau. Tra `identities.json` trên máy để lấy ID thực tế.
 
 Nếu lỗi giữa setup, giữ file/log và trạng thái DB để chẩn đoán; không xóa config/keys/DB rồi chạy lại như cách chữa chung. Tool có nhiều transaction, không hứa toàn bộ setup là một transaction. Lỗi sau commit DB nhưng trước ghi config có thể cần đối soát có kiểm soát; không sửa password bằng SQL thủ công để che lỗi.
 
@@ -119,13 +119,13 @@ SELECT COUNT(*) AS synthetic_accounts FROM dbo.TaiKhoan
 WHERE TenDangNhap IN (N'dev.admin',N'dev.sinhvien',N'dev.chuyenvien');
 ```
 
-Expected V1–V7 success, không duplicate/failed/checksum mismatch,3account dev. Không SELECT `MatKhauHash`, refresh hash hoặc token để paste vào report. Schema107bảng Auth+CTSV baseline còn có bảng kỹ thuật sync; không suy số bảng từ ERD cũ thay cho catalog/migration actual.
+Đối chiếu lịch sử Flyway với bản build. Mỗi phiên bản chỉ xuất hiện một lần, áp dụng thành công và khớp checksum. Với B2.1 cần thấy V98 thành công. Truy vấn cuối phải trả về đúng 3 tài khoản mẫu. Không xuất giá trị băm, token hoặc mật khẩu để làm bằng chứng.
 
 JWT/private HTTPS key phải ở thư mục local có ACL; không gửi key qua Git/chat. DPAPI config chỉ dùng trên Windows account đã tạo nó. Đổi đường dẫn checkout sẽ tạo mã thư mục khác: phải có kế hoạch giữ cấu hình/credential đúng ownership, không giả định clone sang đường dẫn khác tự nhận config cũ.
 
 ## 7. Hoàn tất và bảo trì
 
-Sau các cửa chặn: theo [03](03-daily-operations.md) để start, [05](05-auth-and-foundation-guide.md) để kiểm login/API. Start không migrate hoặc seed; thay migration cần thao tác explicit được owner duyệt, không dùng launcher start để tự nâng DB.
+Để kiểm Quản trị hệ thống, làm theo [hướng dẫn kiểm quyền DEV](../authz-team-handover.md#dev). Xem [vận hành hằng ngày](03-daily-operations.md) để khởi động ứng dụng. Lệnh `start` không nâng DB hay tạo lại dữ liệu mẫu.
 
 Gia hạn certificate hiện **chưa có lệnh renew được triển khai**. Giữ DB/JWT/Accounts, stop có kiểm soát, tạo leaf thay thế bằng công cụ Windows với cùng SAN/CA=false, xuất HTTPS files và cập nhật Thumbprint/PFX DPAPI; review rồi trust thumbprint mới, kiểm HTTPS rồi gỡ đúng cert cũ. Đây là việc vận hành thủ công **NOT VERIFIED**, nên đề nghị bổ sung quy trình/command an toàn ở vòng sau. Không xóa config để ép sinh mới vì có thể mất credentials/issuer mapping.
 

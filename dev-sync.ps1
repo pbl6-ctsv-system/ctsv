@@ -3,7 +3,8 @@
 param([ValidateSet('setup','start','stop','status','sync','update','insert','delete')][string]$Action='status',
       [string]$SisRoot,
       [ValidateSet('all','units','ethnicities')][string]$Resource='all',
-      [ValidateSet('auto','full','incremental')][string]$Mode='auto')
+      [ValidateSet('auto','full','incremental')][string]$Mode='auto',
+      [switch]$SkipDemoFixture)
 $ErrorActionPreference='Stop'
 # PS5.1 does not initialize PSScriptRoot reliably inside a parameter default expression.
 if(-not $SisRoot){$SisRoot=Join-Path $PSScriptRoot '../daotao'}
@@ -14,7 +15,7 @@ if($PSVersionTable.PSVersion.Major -lt 7){
     $pointer=Join-Path $env:LOCALAPPDATA "CTSV/dev/$hash/powershell-runtime.txt"
     $candidates=@();if(Test-Path $pointer){$candidates+=(Get-Content $pointer -Raw).Trim()}
     $cmd=Get-Command pwsh.exe -ErrorAction SilentlyContinue;if($cmd){$candidates+=$cmd.Source};$candidates+=(Join-Path $env:ProgramFiles 'PowerShell/7/pwsh.exe')
-    foreach($candidate in $candidates|Select-Object -Unique){if(Test-Path -LiteralPath $candidate -PathType Leaf){& $candidate -NoProfile -File $PSCommandPath -Action $Action -SisRoot $SisRoot -Resource $Resource -Mode $Mode;exit $LASTEXITCODE}}
+    foreach($candidate in $candidates|Select-Object -Unique){if(Test-Path -LiteralPath $candidate -PathType Leaf){$forward=@('-NoProfile','-File',$PSCommandPath,'-Action',$Action,'-SisRoot',$SisRoot,'-Resource',$Resource,'-Mode',$Mode);if($SkipDemoFixture){$forward+='-SkipDemoFixture'};& $candidate @forward;exit $LASTEXITCODE}}
     throw 'PowerShell7 required. Install Microsoft PS7, then run .\dev.ps1 status once.'
 }
 . "$PSScriptRoot/tools/dev/Dev.Common.ps1"
@@ -32,10 +33,11 @@ try{
     }
     $SisRoot=(Resolve-Path -LiteralPath $SisRoot).Path
     if(-not (Test-Path (Join-Path $SisRoot 'src/main/java/pbl6/daotao/DaotaoApplication.java'))){throw 'SisRoot is not the daotao checkout'}
-    Set-DevEnvironment $devHome $devConfig
+    Set-DevRuntimePaths $devHome $devConfig | Out-Null
     $cfgFile=Join-Path $syncHome 'config.json'
     if($Action -eq 'setup'){
         if(Test-Path $stateFile){$saved=Get-Content $stateFile -Raw|ConvertFrom-Json -AsHashtable;if(Test-DevProcessIdentity $saved (Get-DevProcess $saved.Pid)){throw 'Stop SIS Provider before setup'}}
+        Set-DevEnvironment $devHome $devConfig | Out-Null
         Invoke-DevDatabase $root $devHome check $devConfig
         foreach($folder in @($syncHome,(Join-Path $syncHome 'logs'),(Join-Path $syncHome 'classes'),(Join-Path $syncHome 'spool'))){New-Item -ItemType Directory -Path $folder -Force|Out-Null}
         if(-not (Test-Path $cfgFile)){
@@ -45,7 +47,7 @@ try{
         if($config.SisRoot -ne $SisRoot){throw 'SIS checkout differs from persisted sync identity; inspect, do not overwrite'}
         Write-SyncRuntime $root $SisRoot $devHome $syncHome $devConfig $config
         Build-SyncTools $root $SisRoot $devHome $syncHome
-        Invoke-SyncTool $root $devHome $syncHome setup
+        Invoke-SyncTool $root $devHome $syncHome setup -SkipDemoFixture:$SkipDemoFixture
         Write-Output 'Setup complete. No trust installed, no sync run. Next: .\dev-sync.ps1 start';return
     }
     if(-not (Test-Path $cfgFile)){throw 'Run .\dev-sync.ps1 setup first'}

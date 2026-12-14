@@ -1,6 +1,6 @@
 export type GrantStatus = 'ACTIVE' | 'SCHEDULED' | 'ENDED';
 
-export type AuditTargetType = 'GRANT' | 'ROLE_TEMPLATE' | 'ROLE' | 'PERMISSION' | 'IDENTITY';
+export type AuditTargetType = 'GRANT' | 'ROLE_TEMPLATE' | 'ROLE' | 'PERMISSION' | 'IDENTITY' | 'ACCOUNT';
 
 export type ProfileType = 'staff' | 'student';
 
@@ -43,7 +43,7 @@ export interface GrantSummaryResponse {
   grantId: string;
   userId: string;
   fullName: string | null;
-  email: string | null;
+  email?: string | null;
   roleCode: string;
   roleName: string;
   moduleCode: string;
@@ -58,7 +58,7 @@ export interface GrantDetailResponse {
   grantId: string;
   userId: string;
   fullName: string | null;
-  email: string | null;
+  email?: string | null;
   roleCode: string;
   roleName: string;
   moduleCode: string;
@@ -72,7 +72,7 @@ export interface GrantDetailResponse {
 export interface UserEffectivePermissionsResponse {
   userId: string;
   fullName: string | null;
-  email: string | null;
+  email?: string | null;
   active: boolean;
   staffId: string | null;
   studentId: string | null;
@@ -140,15 +140,18 @@ export interface ProfileAttachmentPayload {
 export interface IdentitySummaryResponse {
   userId: string;
   fullName: string | null;
-  email: string | null;
+  email?: string | null;
   active: boolean;
   staffId: string | null;
   studentId: string | null;
-  accountIds: string[];
-  etag: string;
+  accountIds?: string[];
+  etag?: string;
 }
 
 export interface IdentityDetailResponse extends IdentitySummaryResponse {
+  email: string | null;
+  accountIds: string[];
+  etag: string;
   authzVersion: number;
 }
 
@@ -202,7 +205,7 @@ export interface CreateIdentityPayload {
 
 export interface UpdateIdentityPayload {
   fullName?: string;
-  email?: string;
+  email?: string | null;
   active?: boolean;
   profiles?: ProfileAttachmentPayload[];
   reason: string;

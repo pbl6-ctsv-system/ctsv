@@ -1,3 +1,11 @@
+import {
+  AUTH_ACCOUNTS_PATH,
+  AUTH_CATALOG_PATH,
+  ROLES_PATH,
+  SYNC_PATH,
+  USERS_PATH,
+  legacyAccountId,
+} from '../../shared/authz/adminPaths.mjs';
 import type {
   AccessMode,
   AreaAccessView,
@@ -53,7 +61,7 @@ export type ResolvedAppRoute =
     }
   | {
       readonly kind: 'platform_admin';
-      readonly page: 'authz' | 'sync';
+      readonly page: 'authz' | 'sync' | 'users';
       readonly title: string;
       readonly subPath: string;
     }
@@ -108,7 +116,7 @@ export function isLegacySkinFeature(rawPath: string): boolean {
   return pathname === '/shcn' || pathname.startsWith('/shcn/') || pathname === '/hoc-bong' || pathname.startsWith('/hoc-bong/');
 }
 
-function activeAuthFunctions(authProfile: AuthSelfProfile | null, authzState: AuthzStoreState): Set<string> {
+export function activeAuthFunctions(authProfile: AuthSelfProfile | null, authzState: AuthzStoreState): Set<string> {
   const codes = new Set<string>();
   if (authProfile && Array.isArray(authProfile.functions)) {
     for (const fn of authProfile.functions) {
@@ -216,46 +224,58 @@ function buildAdminGroup(
   const items: NavLinkItem[] = [];
   if (snapshot) {
     const platform = new Set(snapshot.platformPermissions);
+    if (platform.has('ctsv.users.manage')) {
+      items.push({
+        id: 'platform-users',
+        label: 'Quản lý người dùng',
+        path: USERS_PATH,
+        href: USERS_PATH,
+        sectionLabel: 'Quản trị hệ thống',
+        groupLabel: 'Nền tảng CTSV',
+        description: 'Tài khoản và danh tính của sinh viên, cán bộ và người dùng hệ thống',
+      });
+    }
     if (platform.has('ctsv.roles.manage')) {
       items.push({
         id: 'platform-authz',
         label: 'Phân quyền CTSV',
-        path: '/quan-tri/phan-quyen',
-        href: '/quan-tri/phan-quyen',
+        path: ROLES_PATH,
+        href: ROLES_PATH,
         sectionLabel: 'Quản trị hệ thống',
         groupLabel: 'Nền tảng CTSV',
-        description: 'Quản lý bản cấp quyền 3 cấp, mẫu vai trò, tắt khẩn cấp, nhật ký và danh tính L1A',
+        description: 'Quản lý bản cấp quyền 3 cấp, mẫu vai trò, tắt khẩn cấp và nhật ký',
       });
     }
     if (platform.has('ctsv.sync.manage')) {
       items.push({
         id: 'platform-sync',
         label: 'Đồng bộ dữ liệu',
-        path: '/quan-tri/dong-bo',
-        href: '/quan-tri/dong-bo',
+        path: SYNC_PATH,
+        href: SYNC_PATH,
         sectionLabel: 'Quản trị hệ thống',
         groupLabel: 'Nền tảng CTSV',
         description: 'Vận hành đồng bộ dữ liệu nền từ hệ thống Đào tạo',
       });
     }
   }
-  if (authFns.has('auth.accounts.manage')) {
+  const integrated = snapshot?.platformPermissions.includes('ctsv.users.manage');
+  if (!integrated && authFns.has('auth.accounts.manage')) {
     items.push({
       id: 'auth-accounts',
       label: 'Quản trị tài khoản',
-      path: '/quan-tri/tai-khoan',
-      href: '/quan-tri/tai-khoan',
+      path: AUTH_ACCOUNTS_PATH,
+      href: AUTH_ACCOUNTS_PATH,
       sectionLabel: 'Quản trị hệ thống',
       groupLabel: 'Tài khoản Auth',
       description: 'Tạo tài khoản, cấp cổng CTSV và liên kết hồ sơ nguồn',
     });
   }
-  if (authFns.has('auth.rbac.read')) {
+  if (!integrated && !authFns.has('auth.accounts.manage') && authFns.has('auth.rbac.read')) {
     items.push({
       id: 'auth-rbac',
       label: 'Danh mục quyền Auth',
-      path: '/quan-tri/danh-muc-quyen',
-      href: '/quan-tri/danh-muc-quyen',
+      path: AUTH_CATALOG_PATH,
+      href: AUTH_CATALOG_PATH,
       sectionLabel: 'Quản trị hệ thống',
       groupLabel: 'Tài khoản Auth',
       description: 'Tra cứu vai trò và chức năng xác thực hệ thống',
@@ -435,12 +455,12 @@ export function resolveAppRoute(
 
   // 1. Auth-only admin routes (independent of CTSV AuthzStore)
   const authFns = activeAuthFunctions(authProfile, authzState);
-  if (pathname === '/quan-tri/tai-khoan' || pathname.startsWith('/quan-tri/tai-khoan/')) {
+  if (pathname === AUTH_ACCOUNTS_PATH || pathname.startsWith(AUTH_ACCOUNTS_PATH + '/')) {
     return authFns.has('auth.accounts.manage')
       ? { kind: 'auth_admin', view: 'auth', title: 'Quản trị tài khoản' }
       : { kind: 'denied', path: pathname, reason: 'admin_forbidden' };
   }
-  if (pathname === '/quan-tri/danh-muc-quyen' || pathname.startsWith('/quan-tri/danh-muc-quyen/')) {
+  if (pathname === AUTH_CATALOG_PATH || pathname.startsWith(AUTH_CATALOG_PATH + '/')) {
     return authFns.has('auth.rbac.read')
       ? { kind: 'auth_admin', view: 'rbac', title: 'Danh mục quyền Auth' }
       : { kind: 'denied', path: pathname, reason: 'admin_forbidden' };
@@ -455,14 +475,21 @@ export function resolveAppRoute(
   const adminDeniedReason = authzState.status === 'access_denied' ? 'ctsv_access_denied' : 'admin_forbidden';
 
   // 3. CTSV Platform admin routes
-  if (pathname === '/quan-tri/phan-quyen' || pathname.startsWith('/quan-tri/phan-quyen/')) {
-    return snapshot && snapshot.platformPermissions.includes('ctsv.roles.manage')
-      ? { kind: 'platform_admin', page: 'authz', title: 'Phân quyền CTSV', subPath: pathname.slice('/quan-tri/phan-quyen'.length) }
+  const legacyAccount = pathname === ROLES_PATH
+    && legacyAccountId(new URL(rawPath, 'https://ctsv.local').searchParams);
+  if (pathname === USERS_PATH || legacyAccount) {
+    return snapshot?.platformPermissions.includes('ctsv.users.manage')
+      ? { kind: 'platform_admin', page: 'users', title: 'Quản lý người dùng', subPath: '' }
       : { kind: 'denied', path: pathname, reason: adminDeniedReason };
   }
-  if (pathname === '/quan-tri/dong-bo' || pathname.startsWith('/quan-tri/dong-bo/')) {
+  if (pathname === ROLES_PATH || pathname.startsWith(ROLES_PATH + '/')) {
+    return snapshot && snapshot.platformPermissions.includes('ctsv.roles.manage')
+      ? { kind: 'platform_admin', page: 'authz', title: 'Phân quyền CTSV', subPath: pathname.slice(ROLES_PATH.length) }
+      : { kind: 'denied', path: pathname, reason: adminDeniedReason };
+  }
+  if (pathname === SYNC_PATH || pathname.startsWith(SYNC_PATH + '/')) {
     return snapshot && snapshot.platformPermissions.includes('ctsv.sync.manage')
-      ? { kind: 'platform_admin', page: 'sync', title: 'Đồng bộ dữ liệu', subPath: pathname.slice('/quan-tri/dong-bo'.length) }
+      ? { kind: 'platform_admin', page: 'sync', title: 'Đồng bộ dữ liệu', subPath: pathname.slice(SYNC_PATH.length) }
       : { kind: 'denied', path: pathname, reason: adminDeniedReason };
   }
 

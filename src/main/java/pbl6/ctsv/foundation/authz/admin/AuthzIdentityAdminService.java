@@ -32,9 +32,14 @@ import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UpdateIdentityCommand;
  */
 public final class AuthzIdentityAdminService {
 
-    private static final String IDENTITIES_PATH_TEMPLATE = AuthzAdminHttp.BASE_PATH + "/nguoi-dung";
-
     private record ParsedProfiles(Long staffId, Long studentId) {
+        Set<String> resources() {
+            if (staffId == null) {
+                return studentId == null ? Set.of() : Set.of("students");
+            }
+            return studentId == null ? Set.of("staff") : Set.of("staff","students");
+        }
+
         List<Map<String, String>> toFingerprintList() {
             var list = new ArrayList<Map<String, String>>(2);
             if (staffId != null) {
@@ -77,11 +82,11 @@ public final class AuthzIdentityAdminService {
             Integer page,
             Integer size) {
         return support.executeAuthorizedRead(
-                actor, () -> listIdentitiesInAuthorizedReadTx(keyword, active, profileType, page, size));
+                actor, () -> listIdentitiesInAuthorizedReadTx(actor, keyword, active, profileType, page, size));
     }
 
     PageResponse<IdentitySummaryResponse> listIdentitiesInAuthorizedReadTx(
-            String keyword,
+            ActorSession actor, String keyword,
             Boolean active,
             String profileType,
             Integer page,
@@ -90,23 +95,24 @@ public final class AuthzIdentityAdminService {
         int pageSize = http.parseSize(size);
         String parsedProfileType = AuthzIdentityAdminReadModel.parseOptionalProfileType(profileType);
         String keywordPattern = http.escapeLikePrefix(keyword);
-        return readModel.queryIdentitiesPage(keywordPattern, active, parsedProfileType, pageNum, pageSize);
+        return readModel.queryIdentitiesPage(support.visibility(actor), keywordPattern, active, parsedProfileType, pageNum, pageSize);
     }
 
     public AdminResult<IdentityDetailResponse> getIdentity(ActorSession actor, long userId) {
-        return support.executeAuthorizedRead(actor, () -> getIdentityInAuthorizedReadTx(userId));
+        return support.executeUserRead(actor, () -> getIdentityInAuthorizedReadTx(userId));
     }
 
     AdminResult<IdentityDetailResponse> getIdentityInAuthorizedReadTx(long userId) {
         var row = readModel.findIdentityRow(userId)
                 .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy người dùng CTSV."));
+        support.requireOrdinaryAccounts(support.managementAccounts(userId));
         var detail = readModel.toDetail(row, support.findVerifiedAccountSubjects(userId));
         return AdminResult.ok(detail, detail.etag());
     }
 
     public HasNextPageResponse<UnactivatedAccountResponse> listUnactivatedAccounts(
             ActorSession actor, String keyword, Integer page, Integer size) {
-        return support.executeAuthorizedRead(
+        return support.executeUserRead(
                 actor, () -> listUnactivatedAccountsInAuthorizedReadTx(keyword, page, size));
     }
 
@@ -119,17 +125,15 @@ public final class AuthzIdentityAdminService {
 
     public PageResponse<UnboundProfileResponse> listUnboundProfiles(
             ActorSession actor, UUID accountId, String profileType, String keyword, Integer page, Integer size) {
-        return support.executeAuthorizedRead(
-                actor, () -> listUnboundProfilesInAuthorizedReadTx(accountId, profileType, keyword, page, size));
-    }
-
-    PageResponse<UnboundProfileResponse> listUnboundProfilesInAuthorizedReadTx(
-            UUID accountId, String profileType, String keyword, Integer page, Integer size) {
         String validType = AuthzIdentityAdminReadModel.requireProfileType(profileType);
         int pageNum = http.parsePage(page);
         int pageSize = http.parseSize(size);
         String keywordPattern = http.escapeLikePrefix(keyword);
-        return readModel.queryUnboundProfiles(accountId, validType, keywordPattern, pageNum, pageSize);
+        return support.executeInReadTx(() -> {
+            var source = support.source(UserAdminService.resources(validType, false));
+            support.requireLiveUsersManage(actor);
+            return readModel.queryUnboundProfiles(accountId, validType, keywordPattern, pageNum, pageSize, source.sourceId());
+        });
     }
 
     public AdminResult<IdentityDetailResponse> createIdentity(
@@ -147,28 +151,27 @@ public final class AuthzIdentityAdminService {
         normalizedBody.put("profiles", parsedProfiles.toFingerprintList());
         normalizedBody.put("reason", reason);
         String payloadHash = http.computeRequestFingerprint(
-                "POST", IDENTITIES_PATH_TEMPLATE, Map.of(), Map.of(), normalizedBody);
+                "POST", AuthzAdminHttp.IDENTITIES_PATH, Map.of(), Map.of(), normalizedBody);
 
         return support.executeInTx(() -> {
-            // Check 3-layer live permission BEFORE receipt lookup
-            support.requireLiveRolesManage(actor);
-            var earlyReplay = support.lookupReceipt(
-                    actor.userId(), "POST", IDENTITIES_PATH_TEMPLATE, idempotencyKey, payloadHash, IdentityDetailResponse.class);
-            if (earlyReplay.isPresent()) {
-                return earlyReplay.get();
-            }
-
-            // Lock order (§5.4.4): admin applock -> Auth account -> re-check live guard & receipt -> binding/email -> profiles
+            var source = support.source(parsedProfiles.resources());
+            support.requireLiveUsersManage(actor);
             adminGuard.acquireAdminGuardLock();
-            var account = authReadPort.findAccountStateInCurrentTx(accountId, true)
-                    .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy tài khoản Auth."));
-            support.requireLiveRolesManage(actor);
-
-            // Re-check receipt under lock to close concurrent same-key TOCTOU window
+            var accounts = support.lockAccountsAndBindings(List.of(actor.accountId(), accountId), List.of(actor.userId()));
+            adminGuard.lockUsersAscending(List.of(actor.userId()));
+            var account = accounts.get(accountId);
+            if (account == null) {
+                throw AuthzAdminHttp.notFound("Không tìm thấy tài khoản Auth.");
+            }
+            support.requireLiveUsersManage(actor);
+            support.requireOrdinaryAccounts(List.of(accountId));
             var postLockReplay = support.lookupReceipt(
-                    actor.userId(), "POST", IDENTITIES_PATH_TEMPLATE, idempotencyKey, payloadHash, IdentityDetailResponse.class);
+                    actor.userId(), "POST", AuthzAdminHttp.IDENTITIES_PATH, idempotencyKey, payloadHash,
+                    IdentityDetailResponse.class);
             if (postLockReplay.isPresent()) {
-                return postLockReplay.get();
+                var replay = postLockReplay.get();
+                support.requireOrdinaryAccounts(support.managementAccounts(Long.parseLong(replay.body().userId())));
+                return replay;
             }
 
             if (!account.active() || !account.ctsvAccess()) {
@@ -192,48 +195,22 @@ public final class AuthzIdentityAdminService {
 
             var verifiedLinks = authReadPort.findVerifiedProfileLinksInCurrentTx(accountId);
             if (parsedProfiles.staffId() != null) {
-                lockAndVerifyUnboundStaff(parsedProfiles.staffId(), verifiedLinks);
+                lockAndVerifyUnboundStaff(parsedProfiles.staffId(), verifiedLinks, source.sourceId());
             }
             if (parsedProfiles.studentId() != null) {
-                lockAndVerifyUnboundStudent(parsedProfiles.studentId(), verifiedLinks);
+                lockAndVerifyUnboundStudent(parsedProfiles.studentId(), verifiedLinks, source.sourceId());
             }
             if (parsedProfiles.staffId() != null || parsedProfiles.studentId() != null) {
                 // A finite grant can expire while waiting for a profile lock.
-                support.requireLiveRolesManage(actor);
+                support.requireLiveUsersManage(actor);
             }
 
-            Long newUserId = jdbc.queryForObject(
-                    """
-                    SET NOCOUNT ON;
-                    DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
-                    INSERT dbo.nguoi_dung(ho_ten, dia_chi_email, dang_hoat_dong, thoi_diem_tao, thoi_diem_cap_nhat, authz_version)
-                    VALUES (?, ?, 1, @now, @now, 0);
-                    SELECT CAST(SCOPE_IDENTITY() AS bigint);
-                    """,
-                    Long.class,
-                    fullName,
-                    email);
-            if (newUserId == null) {
-                throw AuthzException.unavailable();
-            }
-
-            jdbc.update(
-                    """
-                    DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
-                    INSERT dbo.dinh_danh_dang_nhap(
-                        nguoi_dung_id, ma_nha_cung_cap, ma_chu_the_dang_nhap, thoi_diem_xac_minh, thoi_diem_tao)
-                    VALUES (?, ?, ?, @now, @now)
-                    """,
-                    newUserId,
-                    support.trustedIssuer(),
-                    accountId.toString());
-
-            attachProfiles(newUserId, parsedProfiles.staffId(), parsedProfiles.studentId());
+            long newUserId = insertIdentity(accountId, fullName, email, parsedProfiles.staffId(), parsedProfiles.studentId());
 
             var createdRow = readModel.findIdentityRow(newUserId).orElseThrow(AuthzException::unavailable);
             var accountIds = support.findVerifiedAccountSubjects(newUserId);
             var detail = readModel.toDetail(createdRow, accountIds);
-            String location = IDENTITIES_PATH_TEMPLATE + "/" + newUserId;
+            String location = AuthzAdminHttp.IDENTITIES_PATH + "/" + newUserId;
 
             support.insertAudit(
                     actor.userId(),
@@ -245,7 +222,7 @@ public final class AuthzIdentityAdminService {
                     reason,
                     idempotencyKey);
             support.storeCompletedReceipt(
-                    actor.userId(), "POST", IDENTITIES_PATH_TEMPLATE, idempotencyKey, payloadHash,
+                    actor.userId(), "POST", AuthzAdminHttp.IDENTITIES_PATH, idempotencyKey, payloadHash,
                     201, detail.etag(), location, detail);
 
             return AdminResult.created(detail, detail.etag(), location, null);
@@ -274,20 +251,22 @@ public final class AuthzIdentityAdminService {
                 : new ParsedProfiles(null, null);
 
         return support.executeInTx(() -> {
-            support.requireLiveRolesManage(actor);
-            List<UUID> verifiedAccounts = List.of();
-            PreMutationSnapshot beforeAdminSnapshot = null;
-            if (cmd.hasActive() || cmd.hasProfiles()) {
-                adminGuard.acquireAdminGuardLock();
-                verifiedAccounts = support.findVerifiedAccountUuids(userId);
-                adminGuard.lockAccountsThenUsers(verifiedAccounts, List.of(userId));
-                if (cmd.hasActive()) {
-                    beforeAdminSnapshot = adminGuard.captureAdminCtsvSnapshotBeforeAuthMutation();
-                }
-            } else {
-                adminGuard.lockUsersAscending(List.of(userId));
+            var source = support.source(requestedProfiles.resources());
+            support.requireLiveUsersManage(actor);
+            adminGuard.acquireAdminGuardLock();
+            var verifiedAccounts = support.managementAccounts(userId);
+            var lockIds = new ArrayList<>(verifiedAccounts);
+            lockIds.add(actor.accountId());
+            var affected = List.of(actor.userId(),userId);
+            support.lockAccountsAndBindings(lockIds, affected);
+            adminGuard.lockUsersAscending(affected);
+            support.requireLiveUsersManage(actor);
+            if (!verifiedAccounts.equals(support.managementAccounts(userId))) {
+                throw AuthzException.conflict("BUSINESS_STATE_CONFLICT", "Liên kết thay đổi", "Vui lòng tải lại danh tính.");
             }
-            support.requireLiveRolesManage(actor);
+            support.requireOrdinaryAccounts(verifiedAccounts);
+            PreMutationSnapshot beforeAdminSnapshot = cmd.hasActive()
+                    ? adminGuard.captureAdminCtsvSnapshotBeforeAuthMutation() : null;
 
             var beforeRow = readModel.findIdentityRow(userId)
                     .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy người dùng CTSV."));
@@ -330,10 +309,10 @@ public final class AuthzIdentityAdminService {
             if (staffToAttach != null || studentToAttach != null) {
                 var allVerifiedLinks = collectVerifiedLinksForAccounts(verifiedAccounts);
                 if (staffToAttach != null) {
-                    lockAndVerifyUnboundStaff(staffToAttach, allVerifiedLinks);
+                    lockAndVerifyUnboundStaff(staffToAttach, allVerifiedLinks, source.sourceId());
                 }
                 if (studentToAttach != null) {
-                    lockAndVerifyUnboundStudent(studentToAttach, allVerifiedLinks);
+                    lockAndVerifyUnboundStudent(studentToAttach, allVerifiedLinks, source.sourceId());
                 }
             }
 
@@ -351,7 +330,8 @@ public final class AuthzIdentityAdminService {
                 return AdminResult.ok(detail, detail.etag(), null);
             }
 
-            if (cmd.hasEmail() && !finalEmail.equalsIgnoreCase(beforeRow.email()) && readModel.emailExists(finalEmail, userId)) {
+            if (cmd.hasEmail() && finalEmail != null && !finalEmail.equalsIgnoreCase(beforeRow.email())
+                    && readModel.emailExists(finalEmail, userId)) {
                 throw AuthzException.conflict(
                         "BUSINESS_STATE_CONFLICT",
                         "Email đã tồn tại",
@@ -359,7 +339,7 @@ public final class AuthzIdentityAdminService {
             }
 
             if (staffToAttach != null || studentToAttach != null) {
-                support.requireLiveRolesManage(actor);
+                support.requireLiveUsersManage(actor);
             }
             // CAS on nguoi_dung.authz_version (no extra column added)
             int updated = jdbc.update(
@@ -407,7 +387,38 @@ public final class AuthzIdentityAdminService {
         });
     }
 
-    private void attachProfiles(long userId, Long staffId, Long studentId) {
+    long insertIdentity(UUID accountId, String fullName, String email, Long staffId, Long studentId) {
+        Long newUserId = jdbc.queryForObject(
+                """
+                SET NOCOUNT ON;
+                DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
+                INSERT dbo.nguoi_dung(ho_ten, dia_chi_email, dang_hoat_dong, thoi_diem_tao, thoi_diem_cap_nhat, authz_version)
+                VALUES (?, ?, 1, @now, @now, 0);
+                SELECT CAST(SCOPE_IDENTITY() AS bigint);
+                """,
+                Long.class,
+                fullName,
+                email);
+        if (newUserId == null) {
+            throw AuthzException.unavailable();
+        }
+
+        jdbc.update(
+                """
+                DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
+                INSERT dbo.dinh_danh_dang_nhap(
+                    nguoi_dung_id, ma_nha_cung_cap, ma_chu_the_dang_nhap, thoi_diem_xac_minh, thoi_diem_tao)
+                VALUES (?, ?, ?, @now, @now)
+                """,
+                newUserId,
+                support.trustedIssuer(),
+                accountId.toString());
+
+        attachProfiles(newUserId, staffId, studentId);
+        return newUserId;
+    }
+
+    void attachProfiles(long userId, Long staffId, Long studentId) {
         if (staffId != null) {
             int attached = jdbc.update(
                     "UPDATE dbo.can_bo SET nguoi_dung_id = ? WHERE id = ? AND nguoi_dung_id IS NULL",
@@ -434,40 +445,40 @@ public final class AuthzIdentityAdminService {
         }
     }
 
-    private void lockAndVerifyUnboundStaff(long staffId, List<VerifiedProfileLink> verifiedLinks) {
+    private void lockAndVerifyUnboundStaff(long staffId, List<VerifiedProfileLink> verifiedLinks, long sourceId) {
         var rows = jdbc.query(
                 """
                 SELECT c.id, c.nguoi_dung_id, h.ma AS source_system, c.ma_dinh_danh_ben_ngoai AS source_id
                 FROM dbo.can_bo c WITH (UPDLOCK, HOLDLOCK)
                 LEFT JOIN dbo.he_thong_ngoai h ON h.id = c.he_thong_nguon_id
-                WHERE c.id = ?
+                WHERE c.id = ? AND c.dang_hien_dien_nguon = 1 AND c.he_thong_nguon_id = ?
                 """,
                 (rs, n) -> new ProfileSourceRow(
                         rs.getLong("id"),
                         rs.getObject("nguoi_dung_id") == null ? null : rs.getLong("nguoi_dung_id"),
                         rs.getString("source_system"),
                         rs.getString("source_id")),
-                staffId);
+                staffId, sourceId);
         if (rows.isEmpty()) {
             throw AuthzAdminHttp.notFound("Không tìm thấy hồ sơ cán bộ.");
         }
         verifyUnboundAndLinked(rows.getFirst(), AuthzIdentityAdminReadModel.PROFILE_STAFF, verifiedLinks);
     }
 
-    private void lockAndVerifyUnboundStudent(long studentId, List<VerifiedProfileLink> verifiedLinks) {
+    private void lockAndVerifyUnboundStudent(long studentId, List<VerifiedProfileLink> verifiedLinks, long sourceId) {
         var rows = jdbc.query(
                 """
                 SELECT s.id, s.nguoi_dung_id, h.ma AS source_system, s.ma_dinh_danh_ben_ngoai AS source_id
                 FROM dbo.sinh_vien s WITH (UPDLOCK, HOLDLOCK)
                 LEFT JOIN dbo.he_thong_ngoai h ON h.id = s.he_thong_nguon_id
-                WHERE s.id = ? AND s.thoi_diem_xoa IS NULL
+                WHERE s.id = ? AND s.thoi_diem_xoa IS NULL AND s.dang_hien_dien_nguon = 1 AND s.he_thong_nguon_id = ?
                 """,
                 (rs, n) -> new ProfileSourceRow(
                         rs.getLong("id"),
                         rs.getObject("nguoi_dung_id") == null ? null : rs.getLong("nguoi_dung_id"),
                         rs.getString("source_system"),
                         rs.getString("source_id")),
-                studentId);
+                studentId, sourceId);
         if (rows.isEmpty()) {
             throw AuthzAdminHttp.notFound("Không tìm thấy hồ sơ sinh viên.");
         }

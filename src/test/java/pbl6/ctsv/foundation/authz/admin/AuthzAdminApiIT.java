@@ -5,11 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.mockito.Mockito;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -141,7 +144,7 @@ class AuthzAdminApiIT {
         long catalogVersionBefore = verifyJdbc.queryForObject(
                 "SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id = 1", Long.class);
 
-        withSavepointRollback(source, mapper, ctx -> {
+        withSavepointRollback(source, mapper, true, ctx -> {
             var jdbc = ctx.jdbc();
             String suffix = UUID.randomUUID().toString().substring(0, 8);
             var admin = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "admin3a-" + suffix, true, false, true);
@@ -194,6 +197,35 @@ class AuthzAdminApiIT {
             JsonNode createdJson = mapper.readTree(createRes.getResponse().getContentAsString());
             String cvGrantId = createdJson.get("grantId").asText();
             String cvEtag = createRes.getResponse().getHeader(HttpHeaders.ETAG);
+            assertThat(createdJson.get("email").asText()).isEqualTo("staff3a-" + suffix + "@dut.udn.vn");
+            insertDeny(jdbc, adminGrantId, "ctsv.users.manage", admin.userId());
+            var minimalTag = ctx.mvc().perform(get(BASE+"/cap-quyen/"+cvGrantId).header(HttpHeaders.AUTHORIZATION,"Bearer valid-token"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.email").doesNotHaveJsonPath())
+                    .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+            assertThat(minimalTag).isNotBlank().isNotEqualTo(cvEtag);
+            ctx.mvc().perform(get(BASE+"/cap-quyen").param("userId",createdJson.get("userId").asText())
+                            .header(HttpHeaders.AUTHORIZATION,"Bearer valid-token"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].etag").value(minimalTag));
+            ctx.mvc().perform(post(BASE + "/cap-quyen").header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header("Idempotency-Key", createKey).contentType(MediaType.APPLICATION_JSON).content(createBody))
+                    .andExpect(status().isCreated()).andExpect(header().string("Idempotency-Replayed", "true"))
+                    .andExpect(jsonPath("$.grantId").value(cvGrantId))
+                    .andExpect(header().string(HttpHeaders.ETAG,minimalTag))
+                    .andExpect(jsonPath("$.etag").value(minimalTag))
+                    .andExpect(jsonPath("$.email").doesNotHaveJsonPath());
+            // Simulate a concurrent commit between lookup and lock. Only the first lookup misses.
+            Mockito.doReturn(Optional.empty()).doCallRealMethod().when(ctx.support())
+                    .lookupReceipt(Mockito.eq(admin.userId()), Mockito.eq("POST"),
+                            Mockito.eq(BASE+"/cap-quyen"), Mockito.eq(UUID.fromString(createKey)),
+                            Mockito.anyString(), Mockito.eq(AuthzAdminDtos.GrantDetailResponse.class));
+            ctx.mvc().perform(post(BASE + "/cap-quyen").header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header("Idempotency-Key", createKey).contentType(MediaType.APPLICATION_JSON).content(createBody))
+                    .andExpect(status().isCreated()).andExpect(header().string("Idempotency-Replayed", "true"))
+                    .andExpect(jsonPath("$.grantId").value(cvGrantId))
+                    .andExpect(header().string(HttpHeaders.ETAG,minimalTag))
+                    .andExpect(jsonPath("$.etag").value(minimalTag))
+                    .andExpect(jsonPath("$.email").doesNotHaveJsonPath());
+            jdbc.update("DELETE dbo.phan_quyen_nguoi_dung_tu_choi WHERE grant_id=?", adminGrantId);
 
             // 2. Idempotency replay with exact key & payload -> 201 + Idempotency-Replayed: true
             ctx.mvc().perform(post(BASE + "/cap-quyen")
@@ -730,6 +762,44 @@ class AuthzAdminApiIT {
         });
 
         assertCleanBaseline(verifyJdbc, catalogVersionBefore);
+    }
+
+    @Test
+    void adminTemplateCanRemoveAndRestoreUserManagementWithoutChangingExistingGrants() throws Exception {
+        var verify = new JdbcTemplate(source);
+        long revision = verify.queryForObject("SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id=1", Long.class);
+        withSavepointRollback(source, mapper, ctx -> {
+            var admin = createVerifiedUser(ctx.jdbc(), ctsvUserRoleId, ctx.issuer(),
+                    "m3-" + UUID.randomUUID().toString().substring(0, 8), true, false, true);
+            long grant = insertCanonicalGrant(ctx.jdbc(), admin.userId(), "admin_ctsv", "CTSV");
+            ctx.setActor(admin);
+            String template = BASE + "/vai-tro/admin_ctsv/phan-he/CTSV/quyen";
+            String tag = ctx.mvc().perform(get(template).header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.permissions", hasSize(3)))
+                    .andExpect(jsonPath("$.permissions[?(@.permissionCode=='ctsv.users.manage')].locked", contains(false)))
+                    .andExpect(jsonPath("$.permissions[?(@.permissionCode=='ctsv.users.manage')].granted", contains(true)))
+                    .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+            for (boolean enable : List.of(false, true)) {
+                var codes = enable ? List.of("ctsv.roles.manage", "ctsv.sync.manage", "ctsv.users.manage")
+                        : List.of("ctsv.roles.manage", "ctsv.sync.manage");
+                var payload = Map.of("permissionCodes", codes, "reason", "Dieu chinh mau quan tri he thong");
+                tag = ctx.mvc().perform(put(template).header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                                .header(HttpHeaders.IF_MATCH, tag).contentType(MediaType.APPLICATION_JSON)
+                                .content(mapper.writeValueAsBytes(payload)))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string(AuthzWebAdvice.HEADER_REVISION, "c" + (revision + (enable ? 2 : 1)) + "-u0"))
+                        .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+                ctx.mvc().perform(get(BASE + "/cap-quyen/" + grant).header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.effectiveBreakdown.effectivePermissions", containsInAnyOrder(codes.toArray())));
+            }
+            ctx.mvc().perform(get(BASE + "/nhat-ky?actorUserId=" + admin.userId())
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[*].action", contains("ROLE_TEMPLATE_UPDATE", "ROLE_TEMPLATE_UPDATE")));
+        });
+        assertCleanBaseline(verify, revision);
     }
 
     @Test

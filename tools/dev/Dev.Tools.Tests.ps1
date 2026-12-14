@@ -57,4 +57,41 @@ try{
     if(Test-Path -LiteralPath $fixtureFile){Remove-Item -LiteralPath $fixtureFile}
     if(Test-Path -LiteralPath $fixtureHome){Remove-Item -LiteralPath $fixtureHome}
 }
+$defaultSyncArgs=@(Get-DevSyncCliArgs @{})
+Check ($defaultSyncArgs.Count -eq 1 -and $defaultSyncArgs[0] -eq '--ctsv.sync.enabled=false') 'Default dev start explicitly overrides ctsv.sync.enabled=false'
+$syncArgs=Get-DevSyncCliArgs @{BaseUrl='https://127.0.0.1:9443';ServiceKey='synthetic-sync-key'} 56789
+Check ($syncArgs -contains '--ctsv.sync.enabled=true') 'Opt-in sync enables orchestrator on CLI'
+Check ($syncArgs -contains '--ctsv.sync.authoritative-source-code=DEV-SIS-SYNC') 'Opt-in sync pins DEV-SIS-SYNC'
+Check ($syncArgs -contains '--ctsv.sync.base-url=https://127.0.0.1:9443') 'Opt-in sync targets loopback HTTPS provider'
+Check ($syncArgs -contains '--ctsv.sync.expected-database=ctsv_dev') 'Opt-in sync guards ctsv_dev'
+Check ($syncArgs -contains '--ctsv.sync.expected-instance=DEV2022') 'Opt-in sync guards DEV2022'
+Check (@($syncArgs|Where-Object{$_ -like '--ctsv.sync.jdbc-url=*databaseName=ctsv_dev;*'}).Count -eq 1) 'Opt-in sync JDBC targets ctsv_dev'
+Check (($syncArgs -join ' ') -notmatch 'synthetic-sync-key') 'CLI sync args never carry service key secret'
+$syncArgsNoPort=Get-DevSyncCliArgs @{BaseUrl='https://127.0.0.1:9443';ServiceKey='synthetic-sync-key'}
+Check (@($syncArgsNoPort|Where-Object{$_ -like '--ctsv.sync.jdbc-url=*'}).Count -eq 0) 'Default SqlPort=0 omits sync JDBC arg'
+foreach($badUrl in @('','http://127.0.0.1:9443','https://untrusted.example:9443','https://user@127.0.0.1:9443','https://127.0.0.1:9443/extra','https://127.0.0.1:9443/?a=1','https://127.0.0.1:9443/#frag')){
+    $badSync=$false;try{Get-DevSyncCliArgs @{BaseUrl=$badUrl;ServiceKey='k'} 56789|Out-Null}catch{$badSync=$true}
+    Check $badSync "Opt-in sync rejects unsafe origin '$badUrl'"
+}
+$badKey=$false;try{Get-DevSyncCliArgs @{BaseUrl='https://127.0.0.1:9443';ServiceKey='   '} 56789|Out-Null}catch{$badKey=$true}
+Check $badKey 'Opt-in sync rejects blank service key'
+$syncHomeFixture=Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+$syncCfgDir=Join-Path $syncHomeFixture 'sync'
+$syncCfgFile=Join-Path $syncCfgDir 'config.json'
+try{
+    [IO.Directory]::CreateDirectory($syncCfgDir)|Out-Null
+    $missingSync=$false;try{Get-DevSyncConfig $syncHomeFixture|Out-Null}catch{$missingSync=$true}
+    Check $missingSync 'Get-DevSyncConfig rejects missing sync/config.json'
+    @{ProviderPort=0;ServiceKey=(Protect-DevSecret 'k')}|ConvertTo-Json|Set-Content -LiteralPath $syncCfgFile
+    $badPort=$false;try{Get-DevSyncConfig $syncHomeFixture|Out-Null}catch{$badPort=$true}
+    Check $badPort 'Get-DevSyncConfig rejects port 0'
+    @{ProviderPort=70000;ServiceKey=(Protect-DevSecret 'k')}|ConvertTo-Json|Set-Content -LiteralPath $syncCfgFile
+    $badPort2=$false;try{Get-DevSyncConfig $syncHomeFixture|Out-Null}catch{$badPort2=$true}
+    Check $badPort2 'Get-DevSyncConfig rejects port > 65535'
+    @{ProviderPort=9443;ServiceKey=(Protect-DevSecret 'synthetic-sync-secret')}|ConvertTo-Json|Set-Content -LiteralPath $syncCfgFile
+    $loadedSync=Get-DevSyncConfig $syncHomeFixture
+    Check ($loadedSync.BaseUrl -eq 'https://127.0.0.1:9443' -and $loadedSync.ServiceKey -eq 'synthetic-sync-secret') 'Get-DevSyncConfig reloads DPAPI service key'
+}finally{
+    if(Test-Path -LiteralPath $syncHomeFixture){Remove-Item -LiteralPath $syncHomeFixture -Recurse -Force}
+}
 Write-Output "Dev tools checks: $passed PASS"

@@ -77,7 +77,9 @@ export function ActivateIdentityModal({
     };
     Promise.all([hasStaffLink ? load('staff') : [], hasStudentLink ? load('student') : []])
       .then(([staff, students]) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          return;
+        }
         setStaffOptions(staff);
         setStudentOptions(students);
         const onlyStaff = staff.length === 1 ? staff[0] : null;

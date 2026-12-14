@@ -1,7 +1,7 @@
 export type Domain = 'CATALOG_ORG' | 'PROFILES_CLASSES' | 'ACADEMIC_RESULTS' | 'FACILITIES';
 export type ResourceStatus = 'SOURCE_UNOPENED' | 'UNINITIALIZED' | 'RUNNING' | 'READY' | 'TRANSIENT_ERROR' | 'ACTION_REQUIRED';
 export type Mode = 'full' | 'incremental';
-export type RunStatus = 'RUNNING' | 'SUCCESS' | 'FAILED' | 'INTERRUPTED';
+type RunStatus = 'RUNNING' | 'SUCCESS' | 'FAILED' | 'INTERRUPTED';
 export type Scope = 'ALL' | 'CUSTOM';
 export interface Resource {
   resource: string;
@@ -50,7 +50,7 @@ interface Result {
   errorCode: string | null;
   errorDetail: string | null;
 }
-export interface Item extends Result {
+interface Item extends Result {
   dagOrder: number;
   domain: Domain;
   status: RunStatus | 'PENDING' | 'SKIPPED';

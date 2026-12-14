@@ -248,7 +248,7 @@ class CtSyncCompletionTest {
             DurableSyncStore.Lease lease = mock(DurableSyncStore.Lease.class);
             SyncTarget target = mockTarget("ethnicities", true);
             when(store.acquire(1L, "ethnicities")).thenReturn(lease);
-            when(store.checkpoint(lease)).thenReturn(null);
+            when(store.state(lease)).thenReturn(new DurableSyncStore.ResourceState(null, false, null, null));
 
             assertThatThrownBy(() -> new CtSyncService(store, client, target, 1L, 1, 1000).sync())
                     .isInstanceOf(IllegalStateException.class)
@@ -288,7 +288,7 @@ class CtSyncCompletionTest {
             DurableSyncStore.Lease lease = mock(DurableSyncStore.Lease.class);
             SyncTarget target = mockTarget("ethnicities", false);
             when(store.acquire(1L, "ethnicities")).thenReturn(lease);
-            when(store.checkpoint(lease)).thenReturn(null);
+            when(store.state(lease)).thenReturn(new DurableSyncStore.ResourceState(null, false, null, null));
             when(store.beginRun(eq(lease), any(JsonNode.class))).thenReturn(runId);
             when(store.page(eq(lease), eq(runId), anyInt(), any(), any(JsonNode.class), eq(target)))
                     .thenAnswer(inv -> {
@@ -359,7 +359,7 @@ class CtSyncCompletionTest {
             DurableSyncStore.Lease lease = mock(DurableSyncStore.Lease.class);
             SyncTarget target = mockTarget("ethnicities", false);
             when(store.acquire(1L, "ethnicities")).thenReturn(lease);
-            when(store.checkpoint(lease)).thenReturn(null);
+            when(store.state(lease)).thenReturn(new DurableSyncStore.ResourceState(null, false, null, null));
             when(store.beginRun(eq(lease), any(JsonNode.class))).thenReturn(runId1, runId2);
             when(store.page(eq(lease), any(UUID.class), anyInt(), any(), any(JsonNode.class), eq(target)))
                     .thenAnswer(inv -> {
@@ -554,7 +554,7 @@ class CtSyncCompletionTest {
             UUID runId,
             PageCallback onPage) throws Exception {
         when(store.acquire(1L, target.resource())).thenReturn(lease);
-        when(store.checkpoint(lease)).thenReturn(null);
+        when(store.state(lease)).thenReturn(new DurableSyncStore.ResourceState(null, false, null, null));
         when(store.beginRun(eq(lease), any(JsonNode.class))).thenReturn(runId);
         when(store.page(eq(lease), eq(runId), anyInt(), any(), any(JsonNode.class), eq(target)))
                 .thenAnswer(inv -> onPage.onPage(inv.getArgument(2)));

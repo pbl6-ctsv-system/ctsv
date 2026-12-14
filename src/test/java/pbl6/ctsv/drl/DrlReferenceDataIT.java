@@ -585,10 +585,11 @@ class DrlReferenceDataIT {
         inRollback(() -> {
             long semester = semester(key(), true);
             long otherSemester = semester(key(), true);
-            long evaluationClass = catalogClass(key(), "Lớp đánh giá", null, "1", true);
+            long faculty = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
+            long evaluationClass = catalogClass(key(), "Lớp đánh giá", faculty, "1", true);
             long otherClass = catalogClass(key(), "Lớp khác", null, "0", true);
             String assignedCode = key();
-            long assigned = staff(insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key()), assignedCode, "GVCN nguồn", null, null, null);
+            long assigned = staff(faculty, assignedCode, "GVCN nguồn", null, null, null);
             long adviser = staff(insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key()), key(), "Cố vấn nguồn", null, null, null);
 
             homeroomAssignment(evaluationClass, semester, assigned, adviser);
@@ -605,11 +606,35 @@ class DrlReferenceDataIT {
     }
 
     @Test
+    void rejectsAnAssignedTeacherFromAnotherFaculty() {
+        inRollback(() -> {
+            long term = semester(key(), true);
+            long faculty = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
+            long other = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
+            long group = catalogClass(key(), "Lớp ghép", faculty, "1", true);
+            homeroomAssignment(group, term, staff(other, key(), "Cán bộ khác Khoa", null, null, null), null);
+            assertThat(references.findSuggestedHomeroomTeacher(snapshot, term, group)).isEmpty();
+        });
+    }
+
+    @Test
+    void rejectsAnAssignedTeacherWhenTheClassHasNoManagingFaculty() {
+        inRollback(() -> {
+            long term = semester(key(), true);
+            long unit = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
+            long group = catalogClass(key(), "Lớp chưa có Khoa", null, "0", true);
+            homeroomAssignment(group, term, staff(unit, key(), "GVCN nguồn", null, null, null), null);
+            assertThat(references.findSuggestedHomeroomTeacher(snapshot, term, group)).isEmpty();
+        });
+    }
+
+    @Test
     void leavesHomeroomSuggestionEmptyForMissingOrConflictingTeachers() {
         inRollback(() -> {
             long semester = semester(key(), true);
-            long evaluationClass = catalogClass(key(), "Lớp đánh giá", null, "1", true);
-            long first = staff(insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key()), key(), "Cán bộ thứ nhất", null, null, null);
+            long faculty = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
+            long evaluationClass = catalogClass(key(), "Lớp đánh giá", faculty, "1", true);
+            long first = staff(faculty, key(), "Cán bộ thứ nhất", null, null, null);
             long second = staff(insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key()), key(), "Cán bộ thứ hai", null, null, null);
 
             assertThat(references.findSuggestedHomeroomTeacher(snapshot, semester, evaluationClass)).isEmpty();

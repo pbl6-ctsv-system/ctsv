@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 
 // Synthetic SYNC-07 HTTP responses. No data from a running service.
-export const base = '/api/ctsv/nen-tang/quan-tri/dong-bo';
-export const latest = '7ac29f16-471e-47b5-9c71-d72f680ff3c0';
-export const previous = 'c637bd82-1711-44c0-a427-9cf8d45a3dc0';
+const base = '/api/ctsv/nen-tang/quan-tri/dong-bo';
+const latest = '7ac29f16-471e-47b5-9c71-d72f680ff3c0';
+const previous = 'c637bd82-1711-44c0-a427-9cf8d45a3dc0';
 const epoch = 'e804c92b-28e4-44d2-9dc5-48d4f69960cb';
 const domains = {
   CATALOG_ORG: 'units ethnicities nationalities localities plans cohorts national-majors reference-values',
@@ -44,7 +44,7 @@ export function fixture() {
   };
   return {source,readiness,resources,latestGroup,activeGroups:[]};
 }
-export function detail(data) {
+function detail(data) {
   return {...data.latestGroup,reason:'Cập nhật dữ liệu học kỳ',triggeredByUserId:'9007199254740993',
     triggeredByName:'Quản trị viên',retryable:true,
     items:data.resources.map((r,i)=>({

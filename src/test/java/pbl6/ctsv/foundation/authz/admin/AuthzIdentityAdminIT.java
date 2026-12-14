@@ -78,6 +78,64 @@ class AuthzIdentityAdminIT {
     }
 
     @Test
+    void optionalEmailPreservesOmittedValueAndClearsOnlyExplicitNull() throws Exception {
+        withSavepointRollback(source, mapper, ctx -> {
+            var jdbc = ctx.jdbc();
+            String suffix = UUID.randomUUID().toString().substring(0, 8);
+            var admin = AuthzAdminItSupport.createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(),
+                    "email-" + suffix, true, false, true);
+            insertCanonicalGrant(jdbc, admin.userId(), "admin_ctsv", "CTSV");
+            ctx.setActor(admin);
+            String path = BASE + "/nguoi-dung";
+            String legacy = "legacy." + suffix + "@example.org";
+            insertL1User(jdbc, "Legacy address", "\t " + legacy + "\r\n", true);
+            for (boolean explicit : List.of(false, true)) {
+                var account = createAuthAccount(jdbc, ctsvUserRoleId, "em" + explicit + suffix, true, true);
+                var body = mapper.createObjectNode().put("accountId", account.toString())
+                        .put("fullName", "Synthetic user").put("reason", "Tao nguoi dung thu");
+                body.putArray("profiles");
+                body.put("email", legacy);
+                ctx.mvc().perform(post(path).header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                        .andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.errorCode").value("BUSINESS_STATE_CONFLICT"));
+                body.remove("email");
+                if (explicit) {
+                    body.putNull("email");
+                }
+                var created = ctx.mvc().perform(post(path)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                                .header("Idempotency-Key", UUID.randomUUID().toString())
+                                .contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                        .andExpect(status().isCreated()).andExpect(jsonPath("$.email").doesNotExist())
+                        .andReturn().getResponse();
+                long user = mapper.readTree(created.getContentAsByteArray()).get("userId").asLong();
+                String tag = created.getHeader(HttpHeaders.ETAG);
+                ctx.mvc().perform(patch(path + "/" + user).header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                                .header(HttpHeaders.IF_MATCH, tag).contentType(MediaType.APPLICATION_JSON)
+                                .content(mapper.createObjectNode().put("email", legacy)
+                                        .put("reason", "Kiem tra email cu").toString()))
+                        .andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.errorCode").value("BUSINESS_STATE_CONFLICT"));
+                String address = "test." + suffix + "@example.org";
+                for (String change : List.of("\"email\":\"" + address + "\"", "\"fullName\":\"Updated user\"", "\"email\":null")) {
+                    var updated = ctx.mvc().perform(patch(path + "/" + user)
+                                    .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                                    .header(HttpHeaders.IF_MATCH, tag).contentType(MediaType.APPLICATION_JSON)
+                                    .content("{" + change + ",\"reason\":\"Cap nhat dia chi lien he\"}"))
+                            .andExpect(status().isOk()).andReturn().getResponse();
+                    String expected = change.endsWith(":null") ? null : address;
+                    assertThat(jdbc.queryForObject("SELECT dia_chi_email FROM dbo.nguoi_dung WHERE id=?", String.class, user))
+                            .isEqualTo(expected);
+                    assertThat(updated.getHeader(HttpHeaders.ETAG)).isNotBlank().isNotEqualTo(tag);
+                    tag = updated.getHeader(HttpHeaders.ETAG);
+                }
+            }
+        });
+    }
+
+    @Test
     void l1aIdentityDirectoryPickerActivationCasUpdateAndTrustedSourceFailClosed() throws Exception {
         var verifyJdbc = new JdbcTemplate(source);
 
@@ -778,7 +836,7 @@ class AuthzIdentityAdminIT {
                 Long.class, code, code);
     }
 
-    private void insertVerifiedProfileLink(
+    static void insertVerifiedProfileLink(
             JdbcTemplate jdbc, UUID actorAccId, UUID targetAccId, String sourceSystem, String profileType, String sourceId) {
         UUID eventId = UUID.randomUUID();
         jdbc.update("""
@@ -803,7 +861,7 @@ class AuthzIdentityAdminIT {
                 """, Long.class, sourceId, extId, maCb, fullName);
     }
 
-    private long insertUnboundStudent(JdbcTemplate jdbc, long sourceId, String extId, String mssv, String fullName) {
+    static long insertUnboundStudent(JdbcTemplate jdbc, long sourceId, String extId, String mssv, String fullName) {
         return jdbc.queryForObject("""
                 SET NOCOUNT ON;
                 INSERT dbo.sinh_vien(he_thong_nguon_id, ma_dinh_danh_ben_ngoai, mssv, ho_ten, nguoi_dung_id)

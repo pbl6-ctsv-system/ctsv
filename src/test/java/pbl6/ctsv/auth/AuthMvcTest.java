@@ -12,6 +12,36 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class AuthMvcTest {
+    @Test void changePasswordRequiresOriginCsrfAndCurrentSessionOnly() throws Exception {
+        var service = mock(AuthService.class);
+        var admin = mock(AuthAdministration.class);
+        String origin = "https://web.mghp.test";
+        var config = new AuthSettings("issuer", "aud", "kid", Path.of("test"), Map.of(), Set.of(origin), Set.of(), Map.of(), false);
+        var mvc = MockMvcBuilders.standaloneSetup(new AuthController(new ObjectMapper(), service, admin, config))
+                .setControllerAdvice(new AuthErrors()).build();
+        String path = "/api/xac-thuc/toi/mat-khau";
+        var actor = new AuthAccess.Principal("issuer", UUID.randomUUID(), 4);
+        when(service.verifyAccessToken("fixture")).thenReturn(actor);
+        String body = "{\"currentPassword\":\"  old  \",\"newPassword\":\"x\"}";
+        mvc.perform(put(path).header("Authorization","Bearer fixture").header("Origin",origin)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_REJECTED"));
+        mvc.perform(put(path).header("Origin",origin).header("X-CSRF-Protection","1")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(put(path).header("Origin",origin).header("X-CSRF-Protection","1")
+                        .header("Authorization","Bearer fixture").contentType(MediaType.APPLICATION_JSON)
+                        .content(body.replace("{","{\"accountId\":\"another\",")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(path).header("Origin",origin).header("X-CSRF-Protection","1")
+                        .header("Authorization","Bearer fixture").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNoContent()).andExpect(content().string(""))
+                .andExpect(cookie().maxAge("ctsv_refresh",0)).andExpect(cookie().path("ctsv_refresh","/api/xac-thuc"))
+                .andExpect(cookie().secure("ctsv_refresh",true)).andExpect(cookie().httpOnly("ctsv_refresh",true));
+        verify(service).changePassword(actor, "  old  ", "x");
+        verifyNoInteractions(admin);
+    }
+
     @Test void databaseAndCommitFailuresNeverReturnTokensOrCookies()throws Exception {
         var service=mock(AuthService.class);
         var admin=mock(AuthAdministration.class);

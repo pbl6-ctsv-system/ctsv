@@ -40,7 +40,14 @@ final class AuthzGrantAdminReadModel {
             GrantModuleCode moduleCode,
             Instant effectiveFrom,
             Instant effectiveTo,
-            byte[] rowversion) {}
+            byte[] rowversion) {
+        GrantRow visibleTo(AuthzAdminSupport.IdentityVisibility visibility) {
+            if (email == null || visibility.allows(userId)) {
+                return this;
+            }
+            return new GrantRow(grantId,userId,fullName,null,roleId,roleCode,roleName,moduleCode,effectiveFrom,effectiveTo,rowversion);
+        }
+    }
 
     record TargetUserRow(
             long userId,
@@ -67,7 +74,7 @@ final class AuthzGrantAdminReadModel {
             int pageNum,
             int pageSize,
             Instant now,
-            PermissionCatalog catalog) {
+            PermissionCatalog catalog, AuthzAdminSupport.IdentityVisibility visibility) {
         OffsetDateTime nowOffset = AuthzAdminSupport.toUtcOffset(now);
         var where = new StringBuilder("""
                 FROM dbo.phan_quyen_nguoi_dung p
@@ -109,16 +116,15 @@ final class AuthzGrantAdminReadModel {
             }
         }
         if (keywordPattern != null) {
-            where.append("""
-                     AND (u.ho_ten LIKE ? ESCAPE '~'
-                          OR u.dia_chi_email LIKE ? ESCAPE '~'
-                          OR r.ma LIKE ? ESCAPE '~'
-                          OR p.ma_phan_he LIKE ? ESCAPE '~')
-                    """);
+            where.append(" AND (u.ho_ten LIKE ? ESCAPE '~' OR r.ma LIKE ? ESCAPE '~' OR p.ma_phan_he LIKE ? ESCAPE '~'");
             args.add(keywordPattern);
             args.add(keywordPattern);
             args.add(keywordPattern);
-            args.add(keywordPattern);
+            if (visibility.expanded()) {
+                where.append(" OR (").append(visibility.searchable(args)).append(" AND u.dia_chi_email LIKE ? ESCAPE '~')");
+                args.add(keywordPattern);
+            }
+            where.append(")");
         }
 
         Long totalObj = jdbc.queryForObject("SELECT COUNT_BIG(*) " + where, Long.class, args.toArray());
@@ -144,12 +150,12 @@ final class AuthzGrantAdminReadModel {
         var items = new ArrayList<GrantSummaryResponse>(rows.size());
         for (var row : rows) {
             var denied = deniedByGrantId.getOrDefault(row.grantId(), List.of());
-            var detail = toDetail(catalog, row, denied, now, null);
+            var detail = toDetail(catalog, row.visibleTo(visibility), denied, now, null);
             items.add(new GrantSummaryResponse(
                     Long.toString(row.grantId()),
                     Long.toString(row.userId()),
                     row.fullName(),
-                    row.email(),
+                    detail.email(),
                     row.roleCode(),
                     row.roleName(),
                     row.moduleCode().name(),

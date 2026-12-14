@@ -21,7 +21,7 @@ export function createAdminFixtures(extraSubsystem = null) {
   const roles = [
     {
       roleCode: 'admin_ctsv',
-      name: 'Quản trị CTSV',
+      name: 'Quản trị hệ thống',
       assignmentType: 'GAN_TRUC_TIEP',
       defaultScope: 'TOAN_TRUONG',
       active: true,
@@ -118,6 +118,10 @@ export function createAdminFixtures(extraSubsystem = null) {
       protected: true,
       supportedScopes: ['TOAN_TRUONG'],
       etag: '"perm-roles-v1"',
+    },
+    {
+      permissionCode: 'ctsv.users.manage', moduleCode: 'CTSV', readOnly: false,
+      active: true, protected: false, supportedScopes: ['TOAN_TRUONG'], etag: '"perm-users-v1"',
     },
     {
       permissionCode: 'ctsv.sync.manage',
@@ -217,6 +221,10 @@ export function createAdminFixtures(extraSubsystem = null) {
             granted: true,
             locked: true,
             permissionActive: true,
+          },
+          {
+            permissionCode: 'ctsv.users.manage', requiredScope: 'TOAN_TRUONG', readOnly: false,
+            granted: true, locked: false, permissionActive: true,
           },
           {
             permissionCode: 'ctsv.sync.manage',
@@ -437,7 +445,7 @@ export function createAdminFixtures(extraSubsystem = null) {
       fullName: 'Quản trị CTSV Gốc',
       email: 'admin@dut.udn.vn',
       roleCode: 'admin_ctsv',
-      roleName: 'Quản trị CTSV',
+      roleName: 'Quản trị hệ thống',
       moduleCode: 'CTSV',
       grantStatus: 'ACTIVE',
       effectiveFrom: '2026-01-01T00:00:00Z',
@@ -598,13 +606,15 @@ export async function registerAdminStubRoutes({
   fixtures,
   hooks,
   isAdmin,
+  authAdmin = isAdmin,
+  loginFixtures = [],
   recordedRequests,
 }) {
   const authProfile = {
     accountId: '00000000-0000-4000-8000-000000000001',
     username: isAdmin ? 'admin.ctsv' : 'sv.noaccess',
     displayName: isAdmin ? 'Quản trị CTSV Gốc' : 'Sinh Viên Thường',
-    functions: isAdmin
+    functions: authAdmin
       ? [
           { code: 'auth.accounts.manage', active: true },
           { code: 'auth.rbac.read', active: true },
@@ -615,8 +625,8 @@ export async function registerAdminStubRoutes({
   const bootstrapBody = {
     authzRevision: 'c5-u3',
     identity: { userId: isAdmin ? '1' : '99', studentId: isAdmin ? null : '599', staffId: null },
-    authFunctions: isAdmin ? ['ctsv.access', 'auth.accounts.manage', 'auth.rbac.read'] : ['ctsv.access'],
-    platformPermissions: isAdmin ? ['ctsv.roles.manage', 'ctsv.sync.manage'] : [],
+    authFunctions: authAdmin ? ['ctsv.access', 'auth.accounts.manage', 'auth.rbac.read'] : ['ctsv.access'],
+    platformPermissions: isAdmin ? ['ctsv.roles.manage', 'ctsv.users.manage', 'ctsv.sync.manage'] : [],
     managementPermissions: {},
     contextualAreas: isAdmin
       ? {}
@@ -683,6 +693,11 @@ export async function registerAdminStubRoutes({
     ensureAuthAccount(u.accountId, u);
   }
 
+  for (const login of loginFixtures) {
+    const record = ensureAuthAccount(login.accountId, {username: login.username, active: login.authActive, ctsvAccess: login.ctsvAccess});
+    if (login.rootAdmin) record.roleIds.push('2');
+  }
+
   const buildAccountAdminJson = (rec) => {
     // Mirrors AuthAdministration.java:274 -> locked accounts return active effective roles = []
     const activeRoles = rec.active
@@ -715,7 +730,13 @@ export async function registerAdminStubRoutes({
     const bodyText = req.postData() ?? '';
     const bodyJson = bodyText ? JSON.parse(bodyText) : null;
 
-    recordedRequests.push({ method, pathname, search: url.search, headers, body: bodyJson });
+    const sanitized =
+      bodyJson &&
+      Object.fromEntries(Object.entries(bodyJson).filter(([key]) => !/password/i.test(key) || key === 'passwordMode'));
+    const safeHeaders = Object.fromEntries(
+      Object.entries(headers).filter(([key]) => !/authorization|cookie/i.test(key)),
+    );
+    recordedRequests.push({ method, pathname, search: url.search, headers: safeHeaders, body: sanitized });
 
     if (hooks.onRequest) {
       const custom = hooks.onRequest({ method, pathname, url, headers, body: bodyJson, fixtures });
@@ -754,6 +775,95 @@ export async function registerAdminStubRoutes({
           item.sourceId.toLowerCase().includes(q),
       );
       return route.fulfill({ json: { items: rows, totalElements: rows.length } });
+    }
+
+    const users = '/api/ctsv/nen-tang/quan-tri/nguoi-dung';
+    if (pathname === users || pathname.startsWith(users + '/tai-khoan/')) {
+      const rows = fixtures.unactivatedAccounts.map((a) => ({
+        accountId: a.accountId,
+        username: a.username,
+        rootAdmin: false,
+        status: 'INCOMPLETE',
+        tab: 'system',
+        allowedActions: ['completeAccount'],
+        ctsvAccess: a.ctsvAccess,
+        identityActive: null,
+        authActive: true,
+        profiles: a.verifiedProfileLinks.map((link) => ({
+          profileType: link.profileType,
+          profileId: link.profileType === 'student' ? '401' : '301',
+          code: link.sourceId,
+          sourcePresent: true,
+          identityLinked: false,
+          authVerified: true,
+        })),
+      }));
+      for (const u of fixtures.identities) {
+        const accountId = u.accountIds[0];
+        if (!accountId || u.userId === '1') {
+          continue;
+        }
+        rows.unshift({
+          ...u,
+          accountId,
+          username: 'account.' + u.userId,
+          tab: 'system',
+          status: 'ACTIVE',
+          rootAdmin: false,
+          allowedActions: ['update'],
+          authActive: true,
+          identityActive: true,
+          ctsvAccess: true,
+          profiles: [],
+        });
+      }
+      if (pathname === users) {
+        const page = Number(url.searchParams.get('page') || 0);
+        const size = Number(url.searchParams.get('size') || 20);
+        const counts = { ACTIVE: 0, INCOMPLETE: 0, LOCKED: 0, NO_ACCOUNT: 0 };
+        for (const row of rows) {
+          counts[row.status]++;
+        }
+        return route.fulfill({
+          json: {
+            counts,
+            items: rows.slice(page * size, (page + 1) * size),
+            page: { number: page, size, hasNext: rows.length > (page + 1) * size },
+          },
+        });
+      }
+      const accountId = pathname.slice((users + '/tai-khoan/').length).split('/')[0];
+      const row = rows.find((item) => item.accountId === accountId);
+      if (!row) {
+        return route.fulfill({ status: 404, json: { errorCode: 'RESOURCE_NOT_FOUND' } });
+      }
+      if (method === 'GET') {
+        return route.fulfill({ headers: { ETag: '"account-v1"' }, json: row });
+      }
+      if (method === 'POST' && pathname.endsWith('/hoan-tat')) {
+        assert.equal(headers['if-match'], '"account-v1"');
+        assert.deepEqual(
+          bodyJson.profiles,
+          row.profiles.map(({ profileType, profileId }) => ({ profileType, profileId })),
+        );
+        const user = {
+          userId: fixtures.nextUserId(),
+          fullName: bodyJson.fullName,
+          email: bodyJson.email,
+          active: true,
+          staffId: bodyJson.profiles.find((p) => p.profileType === 'staff')?.profileId ?? null,
+          studentId: bodyJson.profiles.find((p) => p.profileType === 'student')?.profileId ?? null,
+          accountIds: [accountId],
+          authzVersion: 0,
+          etag: fixtures.nextEtag('identity'),
+        };
+        fixtures.identities.unshift(user);
+        fixtures.unactivatedAccounts.splice(
+          fixtures.unactivatedAccounts.findIndex((a) => a.accountId === accountId),
+          1,
+        );
+        return route.fulfill({ headers: { ETag: '"account-v2"' }, json: { ...row, ...user, status: 'ACTIVE' } });
+      }
     }
 
     // AuthAdminPage endpoints for L0 account management & L1A creation handoff test
@@ -1134,7 +1244,7 @@ export async function registerAdminStubRoutes({
           active: u.active,
           staffId: u.staffId,
           studentId: u.studentId,
-          platformPermissions: u.userId === '1' ? ['ctsv.roles.manage', 'ctsv.sync.manage'] : [],
+          platformPermissions: u.userId === '1' ? ['ctsv.roles.manage', 'ctsv.users.manage', 'ctsv.sync.manage'] : [],
           managementPermissions: u.userId === '10' ? { DRL: ['drl.round.manage'] } : {},
         },
       });
@@ -1236,7 +1346,9 @@ export async function registerAdminStubRoutes({
           return route.fulfill({ status: 412, json: { errorCode: 'ETAG_MISMATCH' } });
         }
         if (bodyJson.fullName) user.fullName = bodyJson.fullName;
-        if (bodyJson.email) user.email = bodyJson.email;
+        if ('email' in bodyJson) {
+          user.email = bodyJson.email;
+        }
         if (typeof bodyJson.active === 'boolean') user.active = bodyJson.active;
         if (Array.isArray(bodyJson.profiles)) {
           for (const p of bodyJson.profiles) {

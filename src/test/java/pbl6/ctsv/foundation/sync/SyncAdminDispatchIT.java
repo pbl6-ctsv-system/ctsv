@@ -1,6 +1,10 @@
 package pbl6.ctsv.foundation.sync;
 
+import java.sql.Connection;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -14,6 +18,8 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminHttp;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -25,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pbl6.ctsv.foundation.sync.SyncAdminFixture.AUTH;
 import static pbl6.ctsv.foundation.sync.SyncAdminFixture.PATH;
-import static pbl6.ctsv.foundation.sync.SyncOrchestrationSchemaAndLifecycleIT.awaitTerminalGroup;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.awaitTerminalGroup;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SyncAdminDispatchIT {
@@ -440,7 +446,7 @@ class SyncAdminDispatchIT {
         var calls = new java.util.concurrent.atomic.AtomicInteger();
         server.createContext("/api/dao-tao/don-vi", exchange -> {
             calls.incrementAndGet();
-            SyncOrchestrationSchemaAndLifecycleIT.sendProblem(exchange, 409, "FULL_SYNC_REQUIRED");
+            SyncTestSupport.sendProblem(exchange, 409, "FULL_SYNC_REQUIRED");
         });
         server.start();
         var store = new DurableSyncStore(f.ds, SyncTargetTestDatabase.DATABASE_NAME, "DEV2022") {
@@ -448,7 +454,7 @@ class SyncAdminDispatchIT {
                 if (point.equals("failure.beforeAudit")) throw new IllegalStateException("injected");
             }
         };
-        try (var http = SyncOrchestrationSchemaAndLifecycleIT.fastCtClient(
+        try (var http = SyncTestSupport.fastCtClient(
                      java.net.URI.create("http://127.0.0.1:" + server.getAddress().getPort()), "units", 1);
              var worker = f.worker(source.code(), (id, resource, group, started) -> {
                  var out = new CtSyncService(store, http, new JdbcFoundationTarget(resource), id, 1, 10000)
@@ -480,18 +486,18 @@ class SyncAdminDispatchIT {
         var attempt = new java.util.concurrent.atomic.AtomicInteger();
         server.createContext("/api/dao-tao/don-vi", exchange -> {
             switch (attempt.incrementAndGet()) {
-                case 1 -> SyncOrchestrationSchemaAndLifecycleIT.sendProblem(exchange, 409, "FULL_SYNC_REQUIRED");
-                case 2 -> SyncOrchestrationSchemaAndLifecycleIT.sendJson(exchange, 200,
-                        SyncOrchestrationSchemaAndLifecycleIT.ctPage(source.epoch(), 2, "retry",
-                                SyncOrchestrationSchemaAndLifecycleIT.unitItem("101", "U-" + source.sourceId(), "Unit")));
-                case 3 -> SyncOrchestrationSchemaAndLifecycleIT.sendProblem(exchange, 409, "EXPORT_EXPIRED");
-                default -> SyncOrchestrationSchemaAndLifecycleIT.sendJson(exchange, 200,
-                        SyncOrchestrationSchemaAndLifecycleIT.ctPage(source.epoch(), 2, null));
+                case 1 -> SyncTestSupport.sendProblem(exchange, 409, "FULL_SYNC_REQUIRED");
+                case 2 -> SyncTestSupport.sendJson(exchange, 200,
+                        SyncTestSupport.ctPage(source.epoch(), 2, "retry",
+                                SyncTestSupport.unitItem("101", "U-" + source.sourceId(), "Unit")));
+                case 3 -> SyncTestSupport.sendProblem(exchange, 409, "EXPORT_EXPIRED");
+                default -> SyncTestSupport.sendJson(exchange, 200,
+                        SyncTestSupport.ctPage(source.epoch(), 2, null));
             }
         });
         server.start();
         try (var worker = new SyncGroupOrchestrator(f.ds, f.tx, SyncDedicatedDataSource.wrapExternal(f.ds),
-                SyncOrchestrationSchemaAndLifecycleIT.testProperties(server, source.code(), 300),
+                SyncTestSupport.testProperties(server, source.code(), 300),
                 new SyncReconciler(), new SyncReadinessInspector())) {
             var mvc = f.mvc(source.code(), worker);
             var accepted = mvc.perform(submit("", UUID.randomUUID(), PLANS.replace("plans", "units")))
@@ -519,6 +525,162 @@ class SyncAdminDispatchIT {
 
     private UUID groupId(MockHttpServletResponse response) throws Exception {
         return UUID.fromString(f.mapper.readTree(response.getContentAsString()).get("groupId").asText());
+    }
+
+    @Test
+    void historicalGroupsPreserveDagOrderAndImmutableReceiptsWithAndWithoutRetiredInternalMajors() throws Exception {
+        var fixture = SyncReadFixture.create(f.jdbc, Set.of("units", "plans", "national-majors"));
+        long sourceId = fixture.sourceId();
+
+        UUID groupWithRetired = UUID.randomUUID();
+        f.jdbc.update("""
+                INSERT dbo.dong_bo_goi(id, he_thong_nguon_id, pham_vi, tai_nguyen_yeu_cau_json,
+                    trang_thai, chu_so_huu, tong_so_muc, so_muc_thanh_cong, so_muc_that_bai, so_muc_bo_qua, thoi_diem_ket_thuc)
+                VALUES (?, ?, N'CUSTOM', N'["units","internal-majors","reference-values","programs"]',
+                    N'PARTIAL', NEWID(), 4, 1, 1, 2, SYSUTCDATETIME())
+                """, groupWithRetired, sourceId);
+        f.jdbc.update("""
+                INSERT dbo.dong_bo_goi_muc(goi_id, tai_nguyen, thu_tu, trang_thai, thoi_diem_ket_thuc, ma_loi)
+                VALUES (?, N'units', 1, N'SUCCESS', SYSUTCDATETIME(), NULL),
+                       (?, N'internal-majors', 2, N'FAILED', SYSUTCDATETIME(), N'SOURCE_UNAVAILABLE'),
+                       (?, N'reference-values', 3, N'SKIPPED', SYSUTCDATETIME(), N'INTERRUPTED'),
+                       (?, N'programs', 4, N'SKIPPED', SYSUTCDATETIME(), N'PARENT_FAILED')
+                """, groupWithRetired, groupWithRetired, groupWithRetired, groupWithRetired);
+
+        UUID groupWithoutRetired = UUID.randomUUID();
+        f.jdbc.update("""
+                INSERT dbo.dong_bo_goi(id, he_thong_nguon_id, pham_vi, tai_nguyen_yeu_cau_json,
+                    trang_thai, chu_so_huu, tong_so_muc, so_muc_that_bai, thoi_diem_ket_thuc)
+                VALUES (?, ?, N'CUSTOM', N'["programs"]', N'FAILED', NEWID(), 1, 1, SYSUTCDATETIME())
+                """, groupWithoutRetired, sourceId);
+        f.jdbc.update("""
+                INSERT dbo.dong_bo_goi_muc(goi_id, tai_nguyen, thu_tu, trang_thai, thoi_diem_ket_thuc, ma_loi)
+                VALUES (?, N'programs', 1, N'FAILED', SYSUTCDATETIME(), N'SOURCE_UNAVAILABLE')
+                """, groupWithoutRetired);
+
+        var groupStore = new SyncGroupStore();
+        try (Connection c = f.ds.getConnection()) {
+            var detailWith = groupStore.readGroupDetail(c, groupWithRetired);
+            assertThat(detailWith.items()).extracting(SyncGroupOrchestrator.GroupItemView::resource)
+                    .containsExactly("units", "internal-majors", "reference-values", "programs");
+            assertThat(detailWith.items()).extracting(SyncGroupOrchestrator.GroupItemView::order)
+                    .containsExactly(1, 8, 9, 11);
+            assertThat(detailWith.retryable()).isTrue();
+
+            var detailWithout = groupStore.readGroupDetail(c, groupWithoutRetired);
+            assertThat(detailWithout.items()).singleElement().satisfies(item -> {
+                assertThat(item.resource()).isEqualTo("programs");
+                assertThat(item.order()).isEqualTo(10);
+            });
+            assertThat(detailWithout.retryable()).isTrue();
+        }
+
+        var adminSource = f.source("units", "plans", "national-majors", "internal-majors");
+        long adminSourceId = adminSource.sourceId();
+        UUID pre08aGroup = UUID.randomUUID();
+        f.jdbc.update("""
+                INSERT dbo.dong_bo_goi(id, he_thong_nguon_id, pham_vi, tai_nguyen_yeu_cau_json,
+                    trang_thai, chu_so_huu, tong_so_muc, so_muc_that_bai, thoi_diem_ket_thuc)
+                VALUES (?, ?, N'CUSTOM', N'["programs"]', N'FAILED', NEWID(), 1, 1, SYSUTCDATETIME())
+                """, pre08aGroup, adminSourceId);
+        f.jdbc.update("""
+                INSERT dbo.dong_bo_goi_muc(goi_id, tai_nguyen, thu_tu, trang_thai, thoi_diem_ket_thuc, ma_loi)
+                VALUES (?, N'programs', 1, N'FAILED', SYSUTCDATETIME(), N'SOURCE_UNAVAILABLE')
+                """, pre08aGroup);
+
+        var http = new AuthzAdminHttp(f.mapper);
+        var receiptSupport = new AuthzAdminSupport(
+                f.jdbc, f.auth.readPort(), null, http, f.tx, f.auth.issuer());
+
+        UUID replayKey1 = UUID.randomUUID();
+        String body1 = """
+                {"scope":"CUSTOM","resources":["programs"],"reason":"Pre-08A replay programs"}
+                """;
+        var parsed1 = SyncAdminHttp.dispatch(http, body1);
+        String hash1 = http.computeRequestFingerprint("POST", SyncAdminHttp.DISPATCH, Map.of(), Map.of(), parsed1);
+        var pre08aAccepted = new SyncAdminDtos.Accepted(
+                pre08aGroup, SyncResourceRegistry.Scope.CUSTOM, "RUNNING",
+                List.of(new SyncAdminDtos.Item(
+                        11, "programs", SyncResourceRegistry.Domain.PROFILES_CLASSES,
+                        "PENDING", null, 0L, null, null, null, null)));
+        receiptSupport.storeCompletedReceipt(
+                f.user, "POST", SyncAdminHttp.DISPATCH, replayKey1, hash1,
+                202, null, SyncAdminHttp.DISPATCH + "/" + pre08aGroup, pre08aAccepted);
+
+        UUID replayKey2 = UUID.randomUUID();
+        String body2 = """
+                {"scope":"CUSTOM","resources":["internal-majors","programs"],"reason":"Pre-08A retired replay"}
+                """;
+        String hash2 = http.computeRequestFingerprint(
+                "POST", SyncAdminHttp.DISPATCH, Map.of(), Map.of(),
+                new SyncAdminHttp.DispatchInput(
+                        SyncResourceRegistry.Scope.CUSTOM,
+                        List.of("internal-majors", "programs"),
+                        "Pre-08A retired replay"));
+        receiptSupport.storeCompletedReceipt(
+                f.user, "POST", SyncAdminHttp.DISPATCH, replayKey2, hash2,
+                202, null, SyncAdminHttp.DISPATCH + "/" + groupWithRetired, pre08aAccepted);
+
+        String savedReceipt2Body = f.jdbc.queryForObject("""
+                SELECT response_body FROM dbo.authz_idempotency_receipt
+                WHERE actor_user_id = ? AND idempotency_key = ?
+                """, String.class, f.user, replayKey2.toString());
+        int auditBefore = f.jdbc.queryForObject(
+                "SELECT COUNT(*) FROM dbo.nhat_ky_thao_tac WHERE he_thong_ngoai_id = ?",
+                Integer.class, adminSourceId);
+        Long retiredCpBefore = f.jdbc.queryForObject(
+                "SELECT ct_version FROM dbo.dong_bo_trang_thai WHERE he_thong_nguon_id = ? AND tai_nguyen = N'internal-majors'",
+                Long.class, adminSourceId);
+
+        try (var worker = f.worker(adminSource.code(), (src, res, gid, cb) ->
+                new SyncGroupOrchestrator.ResourceExecutionResult(null, 0))) {
+            var mvc = f.mvc(adminSource.code(), worker);
+
+            mvc.perform(post(PATH + "/goi")
+                            .header("Authorization", AUTH)
+                            .header("Idempotency-Key", replayKey1.toString())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body1))
+                    .andExpect(status().isAccepted())
+                    .andExpect(header().string("Idempotency-Replayed", "true"))
+                    .andExpect(jsonPath("$.groupId").value(pre08aGroup.toString()))
+                    .andExpect(jsonPath("$.items[0].resource").value("programs"))
+                    .andExpect(jsonPath("$.items[0].dagOrder").value(11));
+
+            mvc.perform(get(PATH + "/goi/" + pre08aGroup)
+                            .header("Authorization", AUTH))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].resource").value("programs"))
+                    .andExpect(jsonPath("$.items[0].dagOrder").value(10));
+
+            mvc.perform(post(PATH + "/goi")
+                            .header("Authorization", AUTH)
+                            .header("Idempotency-Key", replayKey2.toString())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body2))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
+
+            assertThat(f.jdbc.queryForObject("""
+                    SELECT response_body FROM dbo.authz_idempotency_receipt
+                    WHERE actor_user_id = ? AND idempotency_key = ?
+                    """, String.class, f.user, replayKey2.toString())).isEqualTo(savedReceipt2Body);
+            assertThat(f.jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM dbo.nhat_ky_thao_tac WHERE he_thong_ngoai_id = ?",
+                    Integer.class, adminSourceId)).isEqualTo(auditBefore);
+            assertThat(f.jdbc.queryForObject(
+                    "SELECT ct_version FROM dbo.dong_bo_trang_thai WHERE he_thong_nguon_id = ? AND tai_nguyen = N'internal-majors'",
+                    Long.class, adminSourceId)).isEqualTo(retiredCpBefore);
+
+            var retried = worker.retryGroup(new SyncGroupOrchestrator.RetryCommand(
+                    sourceId, groupWithRetired, "08B.2 chạy lại nhóm lịch sử bỏ internal-majors", null, null, null));
+            assertThat(retried.items()).extracting(SyncGroupOrchestrator.GroupItemView::resource)
+                    .containsExactly("reference-values", "programs");
+            assertThat(retried.items()).extracting(SyncGroupOrchestrator.GroupItemView::order)
+                    .containsExactly(8, 10);
+            var done = awaitTerminalGroup(worker, retried.groupId(), Duration.ofSeconds(15));
+            assertThat(done.status()).isEqualTo("SUCCESS");
+        }
     }
 
     private static MockHttpServletRequestBuilder submit(String suffix, UUID key, String body) {

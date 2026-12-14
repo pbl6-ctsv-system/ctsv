@@ -274,6 +274,12 @@ test('buildUpdateIdentityPayload omits unchanged fields, blocks null/empty detac
     reason: 'Bổ sung họ tên cho tài khoản DEV',
   });
 
+  const removeEmail = buildUpdateIdentityPayload({
+    detail: boundUser, fullName: boundUser.fullName, email: '', active: boundUser.active,
+    attachStaffId: '', attachStudentId: '', reason: 'Xóa email đã cũ',
+  });
+  assert.deepEqual(removeEmail, { email: null, reason: 'Xóa email đã cũ' });
+
   // Active toggle sends only active + reason
   const deactivatePatch = buildUpdateIdentityPayload({
     detail: boundUser,
@@ -398,8 +404,9 @@ test('extractConflictDetail returns server detail ONLY for 409 BUSINESS_STATE_CO
 });
 
 test('permissionDisplayLabel maps platform ctsv.* and module-agnostic suffixes without DRL hardcoding', () => {
-  assert.equal(permissionDisplayLabel('ctsv.roles.manage'), 'Quản trị phân quyền');
-  assert.equal(permissionDisplayLabel('ctsv.sync.manage'), 'Quản trị đồng bộ');
+  assert.equal(permissionDisplayLabel('ctsv.roles.manage'), 'Quản lý phân quyền');
+  assert.equal(permissionDisplayLabel('ctsv.users.manage'), 'Quản lý người dùng');
+  assert.equal(permissionDisplayLabel('ctsv.sync.manage'), 'Quản lý đồng bộ');
   assert.equal(permissionDisplayLabel('drl.round.manage'), 'Quản lý đợt');
   assert.equal(permissionDisplayLabel('subx.round.manage'), 'Quản lý đợt');
   assert.equal(permissionDisplayLabel('drl.signing.reconcile'), 'Đối soát ký số');

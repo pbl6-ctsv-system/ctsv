@@ -31,11 +31,13 @@ function dedupeProfiles(lists: UnboundProfileResponse[][]): UnboundProfileRespon
 export function EditIdentityModal({
   client,
   userId,
+  allowStatusChange = true,
   onClose,
   onUpdated,
 }: {
   client: AuthClient;
   userId: string;
+  allowStatusChange?: boolean;
   onClose: () => void;
   onUpdated: (updated: IdentityDetailResponse) => void;
 }) {
@@ -83,8 +85,11 @@ export function EditIdentityModal({
         if (!controller.signal.aborted) {
           setDetail(res.data);
           setEtag(res.etag);
-          setFullName(res.data.fullName ?? '');
-          setEmail(res.data.email ?? '');
+          // Preserve the draft after a business conflict when the identity did not change.
+          if (!etag || etag !== res.etag) {
+            setFullName(res.data.fullName ?? '');
+            setEmail(res.data.email ?? '');
+          }
           setActive(res.data.active);
           setAttachStaffId('');
           setAttachStudentId('');
@@ -168,7 +173,7 @@ export function EditIdentityModal({
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (inFlightRef.current || !detail) {
+    if (inFlightRef.current || !detail || reloadRequired) {
       return;
     }
     const nextErrors: Record<string, string> = {
@@ -176,7 +181,7 @@ export function EditIdentityModal({
         fullName,
         email,
         allowEmptyFullName: detail.fullName === null,
-        allowEmptyEmail: detail.email === null,
+        allowEmptyEmail: true,
       }),
     };
     const reasonErr = validateReason(reason);
@@ -224,6 +229,7 @@ export function EditIdentityModal({
   const isEtagConflict =
     submitError instanceof ApiError &&
     (submitError.status === 412 || submitError.code === 'ETAG_MISMATCH');
+  const reloadRequired = isEtagConflict || (submitError instanceof ApiError && submitError.status === 409);
   const canRenderStaffSelect = Boolean(detail && detail.staffId === null && staffOptions.length > 0);
   const canRenderStudentSelect = Boolean(
     detail && detail.studentId === null && studentOptions.length > 0,
@@ -248,7 +254,7 @@ export function EditIdentityModal({
             type="submit"
             form={formId}
             className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
-            disabled={busy || loading || !detail}
+            disabled={busy || loading || !detail || reloadRequired}
           >
             {busy ? 'Đang lưu…' : 'Lưu thay đổi'}
           </button>
@@ -270,7 +276,7 @@ export function EditIdentityModal({
               tone="danger"
               title={isEtagConflict ? 'Xung đột phiên bản dữ liệu (412)' : 'Cập nhật thất bại'}
               action={
-                isEtagConflict ? (
+                reloadRequired ? (
                   <button
                     type="button"
                     className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
@@ -308,7 +314,7 @@ export function EditIdentityModal({
             </div>
 
             <div className={styles.filterField}>
-              <label htmlFor={emailId}>Địa chỉ email</label>
+              <label htmlFor={emailId}>Địa chỉ email (để trống để xóa)</label>
               <input
                 id={emailId}
                 type="email"
@@ -329,7 +335,9 @@ export function EditIdentityModal({
             </div>
           </div>
 
-          <div className={styles.filterField}>
+          {detail.accountIds.length > 1 && <InlineBanner tone="warning"
+            title={`Thay đổi danh tính áp dụng cho cả ${detail.accountIds.length} tài khoản liên kết.`} />}
+          {allowStatusChange && <div className={styles.filterField}>
             <label className={styles.inlineCheck}>
               <input
                 type="checkbox"
@@ -342,7 +350,7 @@ export function EditIdentityModal({
             <span className={styles.fieldHint}>
               Bỏ chọn để tạm ngừng truy cập cổng CTSV; lịch sử phân quyền vẫn được giữ nguyên.
             </span>
-          </div>
+          </div>}
 
           <section className={styles.modalSection} aria-label="Hồ sơ cán bộ và sinh viên">
             <div className={styles.modalSectionHead}>

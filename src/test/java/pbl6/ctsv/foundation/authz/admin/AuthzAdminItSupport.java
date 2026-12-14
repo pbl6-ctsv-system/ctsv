@@ -20,6 +20,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
+import org.mockito.Mockito;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
@@ -39,6 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.auth.AuthIdentityReadPort.AccountAuthState;
 import pbl6.ctsv.auth.AuthzAuthTestBridge;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
 import pbl6.ctsv.foundation.authz.AdminProtectionGuard;
 import pbl6.ctsv.foundation.authz.AuthzEntryFilter;
 import pbl6.ctsv.foundation.authz.AuthzEntryFilter.LoadedEntry;
@@ -83,7 +85,9 @@ final class AuthzAdminItSupport {
             AuthzGrantAdminService grantService,
             AuthzCatalogAdminService catalogService,
             AuthzIdentityAdminService identityService,
-            AuthzAuthTestBridge.Handle auth) {
+            AuthzAuthTestBridge.Handle auth,
+            AuthzAdminSupport support,
+            UserAdminService users) {
 
         void setActor(long userId, UUID accountId, String username, Long staffId) {
             entryRef.set(new LoadedEntry(
@@ -122,7 +126,7 @@ final class AuthzAdminItSupport {
         var authzService = new FoundationAuthzService(catalogCache, grantReader, new PermissionResolver());
         var adminGuard = new AdminProtectionGuard(jdbc, auth.readPort(), auth.issuer());
         var support = new AuthzAdminSupport(
-                jdbc, auth.readPort(), authzService, new AuthzAdminHttp(mapper), txManager, auth.issuer());
+                jdbc, auth.readPort(), authzService, new AuthzAdminHttp(mapper), txManager, auth.issuer(), fixtureGate(jdbc));
         var grantService = new AuthzGrantAdminService(
                 jdbc, catalogCache, grantReader, authzService, adminGuard, support);
         var catalogService = new AuthzCatalogAdminService(jdbc, catalogCache, support);
@@ -130,6 +134,11 @@ final class AuthzAdminItSupport {
         return new LiveAdminServices(
                 jdbc, txManager, auth, catalogCache, grantReader, authzService, adminGuard, support,
                 grantService, catalogService, identityService);
+    }
+
+    static FoundationSyncReadPort fixtureGate(JdbcTemplate jdbc) {
+        return resources -> new FoundationSyncReadPort.VerifiedSourceContext(
+                UserAdminIT.fixtureSource(jdbc), new UUID(0,1), null);
     }
 
     static ObjectMapper isoProblemMapper() {
@@ -140,6 +149,11 @@ final class AuthzAdminItSupport {
     }
 
     static void withSavepointRollback(DataSource source, ObjectMapper mapper, SavepointAction action) throws Exception {
+        withSavepointRollback(source, mapper, false, action);
+    }
+
+    static void withSavepointRollback(DataSource source, ObjectMapper mapper, boolean observeWrites,
+                                      SavepointAction action) throws Exception {
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             var singleSource = new SingleConnectionDataSource(connection, true);
@@ -154,20 +168,24 @@ final class AuthzAdminItSupport {
             var authzService = new FoundationAuthzService(catalogCache, grantReader, new PermissionResolver());
             var adminGuard = new AdminProtectionGuard(jdbc, auth.readPort(), auth.issuer());
             var http = new AuthzAdminHttp(mapper);
-            var support = new AuthzAdminSupport(
-                    jdbc, auth.readPort(), authzService, http, savepointTxManager, auth.issuer());
+            var baseSupport = new AuthzAdminSupport(
+                    jdbc, auth.readPort(), authzService, http, savepointTxManager, auth.issuer(), fixtureGate(jdbc));
+            var support = observeWrites ? Mockito.spy(baseSupport) : baseSupport;
 
             var grantService = new AuthzGrantAdminService(
                     jdbc, catalogCache, grantReader, authzService, adminGuard, support);
             var catalogService = new AuthzCatalogAdminService(jdbc, catalogCache, support);
-            var identityService = new AuthzIdentityAdminService(jdbc, auth.readPort(), adminGuard, support);
+            var identities = new AuthzIdentityAdminService(jdbc, auth.readPort(), adminGuard, support);
+            var identityService = observeWrites ? Mockito.spy(identities) : identities;
+            var users = new UserAdminService(jdbc, auth.management(), support, adminGuard, identityService);
 
             var entryRef = new AtomicReference<LoadedEntry>();
             var entryFilter = new AuthzEntryFilter(
                     validAuthAccess(auth.issuer(), entryRef), p -> entryRef.get(), catalogCache, mapper);
             var mvc = MockMvcBuilders.standaloneSetup(
                             new AuthzAdminController(grantService, catalogService, support),
-                            new AuthzIdentityAdminController(identityService, support))
+                            new AuthzIdentityAdminController(identityService, support),
+                            new UserAdminController(users))
                     .setControllerAdvice(new AuthzWebAdvice(catalogCache), new AuthzInternalErrorAdvice(catalogCache))
                     .setMessageConverters(
                             new StringHttpMessageConverter(StandardCharsets.UTF_8),
@@ -180,7 +198,7 @@ final class AuthzAdminItSupport {
                     try {
                         action.run(new SavepointEnv(
                                 jdbc, mvc, auth.issuer(), entryRef, catalogCache,
-                                grantService, catalogService, identityService, auth));
+                                grantService, catalogService, identityService, auth, support, users));
                     } catch (Exception ex) {
                         throw new RuntimeException(ex);
                     } finally {

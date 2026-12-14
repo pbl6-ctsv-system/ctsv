@@ -239,7 +239,9 @@ export function IdentityDirectoryModal({
   }, [client, initialActivateAccountId, canManageAuth, hasAuthAccountsLink, resumeRetryTick]);
 
   function cancelPendingHandoff() {
-    if (!initialActivateAccountId) return;
+    if (!initialActivateAccountId) {
+      return;
+    }
     resumeRequest.current?.abort();
     setBanner(null);
     onConsumeRef.current?.();

@@ -5,6 +5,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Table;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import pbl6.ctsv.foundation.entity.NguoiDung;
@@ -24,8 +26,8 @@ import pbl6.ctsv.foundation.entity.VaiTro;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Verifies the fresh AUTHZ schema at V79: 7 AUTHZ tables, canonical catalogue (8 roles, 19 permissions,
- * 22 ceilings/templates, mac_dinh_chan dropped), L1/L2 indexes, foreign keys, entity mapping, and
+ * Verifies the fresh AUTHZ schema including HOC_BONG and M3: canonical catalogue, optional email,
+ * L1/L2 indexes, foreign keys, entity mapping, and
  * Hibernate ddl-auto=validate across pbl6.ctsv.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -44,6 +46,12 @@ class AuthzSchemaIT {
     private static final List<String> EXPECTED_PERMISSIONS = List.of(
             "ctsv.roles.manage:CTSV:0:1:1",
             "ctsv.sync.manage:CTSV:0:0:1",
+            "ctsv.users.manage:CTSV:0:0:1",
+            "hocbong.kkht.round.read:HOC_BONG:1:0:1",
+            "hocbong.kkht.config.manage:HOC_BONG:0:0:1",
+            "hocbong.kkht.round.manage:HOC_BONG:0:0:1",
+            "hocbong.kkht.decision.manage:HOC_BONG:0:0:1",
+            "hocbong.kkht.decision.confirm:HOC_BONG:0:0:1",
             "ctsv.files.uploadDocument:CTSV:0:0:1",
             "ctsv.files.uploadEvidence:CTSV:0:0:1",
             "drl.config.manage:DRL:0:0:1",
@@ -65,6 +73,13 @@ class AuthzSchemaIT {
     private static final List<String> EXPECTED_BINDINGS = List.of(
             "admin_ctsv:CTSV:ctsv.roles.manage:TOAN_TRUONG:1",
             "admin_ctsv:CTSV:ctsv.sync.manage:TOAN_TRUONG:0",
+            "admin_ctsv:CTSV:ctsv.users.manage:TOAN_TRUONG:0",
+            "cv_ctsv:HOC_BONG:hocbong.kkht.round.read:TOAN_TRUONG:0",
+            "cv_ctsv:HOC_BONG:hocbong.kkht.config.manage:TOAN_TRUONG:0",
+            "cv_ctsv:HOC_BONG:hocbong.kkht.round.manage:TOAN_TRUONG:0",
+            "cv_ctsv:HOC_BONG:hocbong.kkht.decision.manage:TOAN_TRUONG:0",
+            "cv_ctsv:HOC_BONG:ctsv.files.uploadDocument:TOAN_TRUONG:0",
+            "pho_truong_phong:HOC_BONG:hocbong.kkht.decision.confirm:TOAN_TRUONG:0",
             "cv_ctsv:DRL:drl.config.manage:TOAN_TRUONG:0",
             "cv_ctsv:DRL:drl.round.manage:TOAN_TRUONG:0",
             "cv_ctsv:DRL:drl.round.read:TOAN_TRUONG:0",
@@ -120,10 +135,10 @@ class AuthzSchemaIT {
                 .isZero();
         assertThat(jdbc.queryForList(
                 "SELECT version FROM dbo.flyway_schema_history WHERE success = 1", String.class))
-                .contains("60", "61", "66", "79");
+                .contains("60", "61", "66", "79", "87", "94", "97", "98");
         assertThat(jdbc.queryForObject(
                 "SELECT MAX(CONVERT(int, version)) FROM dbo.flyway_schema_history WHERE success = 1", Integer.class))
-                .isGreaterThanOrEqualTo(79);
+                .isGreaterThanOrEqualTo(98);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.phan_quyen_nguoi_dung", Long.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nguoi_dung WHERE thoi_diem_xoa IS NULL", Long.class)).isZero();
         assertThat(jdbc.queryForObject(
@@ -134,6 +149,25 @@ class AuthzSchemaIT {
     @Test
     void canonicalCatalogueMatchesApprovedRolesPermissionsBindingsAndDropsMacDinhChan() {
         assertCanonicalCatalogue(jdbc);
+    }
+
+    @Test
+    void usersMayOmitEmailButCannotReuseAnExistingAddress() throws Exception {
+        assertIndex(jdbc, "nguoi_dung", "uq_nguoi_dung_dia_chi_email",
+                List.of("dia_chi_email ASC"), Set.of(), "dia_chi_emailISNOTNULL", true);
+        try (var connection = source.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                var tx = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+                assertThat(tx.update("INSERT dbo.nguoi_dung(dia_chi_email) VALUES (NULL),(NULL)")).isEqualTo(2);
+                String insert = "INSERT dbo.nguoi_dung(dia_chi_email) VALUES (?)";
+                String email = UUID.randomUUID() + "@example.invalid";
+                tx.update(insert, email);
+                AuthzTestDatabase.assertSqlError(() -> tx.update(insert, email.toUpperCase(Locale.ROOT)), 2601);
+            } finally {
+                connection.rollback();
+            }
+        }
     }
 
     @Test
@@ -201,7 +235,9 @@ class AuthzSchemaIT {
         assertHibernateValidationAndLegacyJpaRollback(source);
     }
 
-    private static void assertCanonicalCatalogue(JdbcTemplate jdbc) {
+    static void assertCanonicalCatalogue(JdbcTemplate jdbc) {
+        assertThat(jdbc.queryForObject("SELECT ten FROM dbo.vai_tro WHERE ma = N'admin_ctsv'", String.class))
+                .isEqualTo("Quản trị hệ thống");
         assertThat(jdbc.queryForList("""
                 SELECT ma + ':' + cach_gan + ':' + pham_vi_mac_dinh + ':'
                        + CONVERT(varchar, la_vai_tro_bao_ve) + ':' + CONVERT(varchar, dang_hoat_dong)
@@ -251,7 +287,12 @@ class AuthzSchemaIT {
                 "SELECT ma FROM dbo.quyen WHERE ma IN (N'ctsv.student.read', N'ctsv.foundation.verify')",
                 String.class)).isEmpty();
         assertThat(jdbc.queryForObject(
-                "SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id = 1", Long.class)).isEqualTo(3L);
+                "SELECT catalog_version FROM dbo.authz_catalog_meta WHERE id = 1", Long.class))
+                .as("Each catalogue migration increments the baseline exactly once")
+                .isEqualTo(jdbc.queryForObject("""
+                        SELECT COUNT_BIG(*) FROM dbo.flyway_schema_history WHERE success=1
+                          AND version IN ('61','66','79','87','94','97','98')
+                        """, Long.class));
         assertThat(jdbc.queryForList("""
                 SELECT name FROM sys.triggers
                 WHERE name IN ('TR_quyen_authz_guard', 'TR_vttq_authz_guard', 'TR_pqnd_authz_guard')

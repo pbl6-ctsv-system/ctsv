@@ -43,6 +43,7 @@ function mapAuditStatusTone(action: string, afterSnapshot: string | null): Statu
 }
 
 export function AuditTab({
+  canManageUsers,
   client,
   isActive = true,
   auditVersion = 0,
@@ -52,6 +53,7 @@ export function AuditTab({
   onInspectorChange,
 }: {
   client: AuthClient;
+  canManageUsers: boolean;
   isActive?: boolean;
   auditVersion?: number;
   initialGrantId?: string;
@@ -93,7 +95,9 @@ export function AuditTab({
 
   // Keep one exact interval while paging. Only an explicit refresh moves the preset window.
   const preset = useMemo(() => {
-    if (!activePresetDays) return null;
+    if (!activePresetDays) {
+      return null;
+    }
     const now = Date.now();
     return {
       from: new Date(now - activePresetDays * 86_400_000).toISOString(),
@@ -192,7 +196,9 @@ export function AuditTab({
   }, []);
 
   function handleSelectRow(entry: AuditEntryResponse) {
-    if (loading) return;
+    if (loading) {
+      return;
+    }
     setSelectedEntry((prev) => (prev?.id === entry.id ? null : entry));
   }
 
@@ -353,7 +359,7 @@ export function AuditTab({
           }}
         >
           <option value="">Tất cả loại đối tượng</option>
-          {Object.entries(AUDIT_TARGET_LABELS).map(([key, label]) => (
+          {Object.entries(AUDIT_TARGET_LABELS).filter(([key]) => key !== 'ACCOUNT' || canManageUsers).map(([key, label]) => (
             <option key={key} value={key}>
               {label}
             </option>

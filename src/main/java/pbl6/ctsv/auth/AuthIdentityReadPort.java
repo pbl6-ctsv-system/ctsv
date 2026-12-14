@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** Public minimal same-transaction read port over Auth accounts and live functions (never opens REQUIRES_NEW). */
@@ -37,6 +38,9 @@ public interface AuthIdentityReadPort {
             verifiedProfileLinks = verifiedProfileLinks == null ? List.of() : List.copyOf(verifiedProfileLinks);
         }
     }
+
+    /** Assigned AUTH_ADMIN accounts, including disabled and dual-role accounts. */
+    Set<UUID> rootAccountsInCurrentTx();
 
     /** Reads live Auth account state inside the caller's active transaction without starting REQUIRES_NEW. */
     Optional<AccountAuthState> findAccountStateInCurrentTx(UUID accountId, boolean lock);

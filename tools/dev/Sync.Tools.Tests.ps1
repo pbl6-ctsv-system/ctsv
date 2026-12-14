@@ -15,7 +15,11 @@ $blocked=$false;try{Get-SyncEndpoint 'http://127.0.0.1:9443' units|Out-Null}catc
 Check $blocked 'No TLS downgrade'
 $blocked=$false;try{Get-SyncEndpoint 'https://untrusted.example' units|Out-Null}catch{$blocked=$true}
 Check $blocked 'Loopback-only dev origin'
+$contract=(Get-Content -Raw -LiteralPath "$PSScriptRoot/../../src/main/resources/contracts/ct26-resources.json"|ConvertFrom-Json)|ForEach-Object{$_.resource}
+$devResources=Get-SyncDevResources
+Check ($devResources.Count -eq 24) 'DEV allow-list exposes all 24 canonical resources'
+Check (@(Compare-Object -ReferenceObject ($contract|Sort-Object) -DifferenceObject ($devResources|Sort-Object)).Count -eq 0) 'DEV allow-list matches ct26-resources.json exactly'
 $config=Get-Content -Raw -LiteralPath "$PSScriptRoot/Sync.Common.ps1"
-Check ($config.Contains('sis.ct26.service-resources.ctsv=units,ethnicities')) 'One explicit CT-26 allow-list'
+Check ($config.Contains('sis.ct26.service-resources.ctsv=$allowResources')) 'One explicit CT-26 allow-list from Get-SyncDevResources'
 Check ($config -notmatch 'sis\.units\.|slice-a\.enabled') 'No other exporter'
 Write-Output "Sync tools checks: $passed PASS"

@@ -7,12 +7,18 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -22,6 +28,8 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.auth.AuthIdentityReadPort;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.FieldError;
@@ -36,6 +44,7 @@ import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.AdminResult;
  */
 public final class AuthzAdminSupport {
 
+    public static final String USERS_MANAGE_PERMISSION = "ctsv.users.manage";
     public static final String ROLES_MANAGE_PERMISSION = "ctsv.roles.manage";
     public static final String SYNC_MANAGE_PERMISSION = "ctsv.sync.manage";
 
@@ -55,6 +64,42 @@ public final class AuthzAdminSupport {
     private final TransactionTemplate readTx;
     private final String trustedIssuer;
 
+    private final FoundationSyncReadPort gate;
+
+    VerifiedSourceContext source(Set<String> resources) {
+        if (resources.isEmpty()) {
+            return null;
+        }
+        if (gate == null) {
+            throw new AuthzException(503, "SYNC_BASELINE_REQUIRED", "NONE",
+                    "Nguồn chưa sẵn sàng", "Cần dữ liệu đã đồng bộ để thực hiện thao tác này.");
+        }
+        try {
+            return gate.acquireVerifiedSnapshotGate(resources);
+        } catch (FoundationSyncReadPort.ReadUnavailable failure) {
+            throw new AuthzException(503, failure.errorCode(), "NONE", "Nguồn chưa sẵn sàng", failure.getMessage());
+        }
+    }
+
+    // Hold both unique subject keys (including missing ones) and each affected user's binding range.
+    Map<UUID, AuthIdentityReadPort.AccountAuthState> lockAccountsAndBindings(
+            List<UUID> accounts, List<Long> users) {
+        var locked = authReadPort.lockAndReadAccountsInCurrentTx(accounts);
+        for (var account : accounts.stream().distinct().sorted().toList()) {
+            jdbc.query("""
+                    SELECT id FROM dbo.dinh_danh_dang_nhap WITH (UPDLOCK,HOLDLOCK)
+                    WHERE ma_nha_cung_cap=? AND ma_chu_the_dang_nhap=?
+                    """, (rs,n) -> rs.getLong(1), trustedIssuer, account.toString());
+        }
+        for (var user : users.stream().distinct().sorted().toList()) {
+            jdbc.query("""
+                    SELECT id FROM dbo.dinh_danh_dang_nhap WITH (UPDLOCK,HOLDLOCK)
+                    WHERE nguoi_dung_id=? ORDER BY id
+                    """, (rs,n) -> rs.getLong(1), user);
+        }
+        return locked;
+    }
+
     public AuthzAdminSupport(
             JdbcTemplate jdbc,
             AuthIdentityReadPort authReadPort,
@@ -62,6 +107,12 @@ public final class AuthzAdminSupport {
             AuthzAdminHttp http,
             PlatformTransactionManager txManager,
             String trustedIssuer) {
+        this(jdbc,authReadPort,authzPort,http,txManager,trustedIssuer,null);
+    }
+
+    public AuthzAdminSupport(JdbcTemplate jdbc, AuthIdentityReadPort authReadPort, FoundationAuthzPort authzPort,
+            AuthzAdminHttp http, PlatformTransactionManager txManager, String trustedIssuer, FoundationSyncReadPort gate) {
+        this.gate = gate;
         this.jdbc = jdbc;
         this.authReadPort = authReadPort;
         this.authzPort = authzPort;
@@ -155,9 +206,15 @@ public final class AuthzAdminSupport {
                     "Tài khoản chưa được cấp quyền cổng truy cập hệ thống CTSV.");
         }
         var l1Rows = jdbc.query(
-                "SELECT dang_hoat_dong, thoi_diem_xoa FROM dbo.nguoi_dung WHERE id = ?",
+                """
+                SELECT dang_hoat_dong, thoi_diem_xoa FROM dbo.nguoi_dung WHERE id = ?
+                  AND EXISTS (SELECT 1 FROM dbo.dinh_danh_dang_nhap b
+                              WHERE b.nguoi_dung_id = dbo.nguoi_dung.id AND b.thoi_diem_xac_minh IS NOT NULL
+                                AND b.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ?
+                                AND b.ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2 = ?)
+                """,
                 (rs, n) -> new L1Status(rs.getBoolean(1), rs.getObject(2) != null),
-                actor.userId());
+                actor.userId(), trustedIssuer, actor.accountId().toString());
         if (l1Rows.isEmpty() || l1Rows.getFirst().deleted()) {
             throw new AuthzException(
                     403,
@@ -205,6 +262,64 @@ public final class AuthzAdminSupport {
         }
     }
 
+    public <T> T executeUserRead(ActorSession actor, Supplier<T> action) {
+        return executeInReadTx(() -> {
+            requireLiveUsersManage(actor);
+            return action.get();
+        });
+    }
+
+    public void requireLiveUsersManage(ActorSession actor) {
+        requireLivePlatformPermission(actor, USERS_MANAGE_PERMISSION);
+    }
+
+    record IdentityVisibility(boolean expanded, Set<Long> protectedUsers) {
+        boolean allows(long userId) {
+            return expanded && !protectedUsers.contains(userId);
+        }
+
+        String searchable(List<Object> args) {
+            if (!expanded) {
+                return "1=0";
+            }
+            if (protectedUsers.isEmpty()) {
+                return "1=1";
+            }
+            args.add(protectedUsers.toString());
+            return "u.id NOT IN (SELECT CONVERT(bigint, value) FROM OPENJSON(?))";
+        }
+    }
+
+    IdentityVisibility visibility(ActorSession actor) {
+        if (!authzPort.checkPlatformPermission(actor.userId(), USERS_MANAGE_PERMISSION).allowed()) {
+            return new IdentityVisibility(false, Set.of());
+        }
+        var roots = authReadPort.rootAccountsInCurrentTx();
+        String subjects = roots.stream().map(id -> "\"" + id + "\"")
+                .collect(Collectors.joining(",", "[", "]"));
+        var protectedUsers = jdbc.query("""
+                SELECT DISTINCT nguoi_dung_id FROM dbo.dinh_danh_dang_nhap
+                WHERE ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ? AND thoi_diem_xac_minh IS NOT NULL
+                  AND (DATALENGTH(ma_chu_the_dang_nhap) <> 72
+                    OR TRY_CONVERT(uniqueidentifier,ma_chu_the_dang_nhap) IS NULL
+                    OR ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2 <>
+                       LOWER(CONVERT(nvarchar(36),TRY_CONVERT(uniqueidentifier,ma_chu_the_dang_nhap)))
+                    OR ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2 IN (SELECT value FROM OPENJSON(?)))
+                """, (r, n) -> r.getLong(1), trustedIssuer, subjects);
+        return new IdentityVisibility(true, Set.copyOf(protectedUsers));
+    }
+
+    Set<UUID> rootAccounts() {
+        return authReadPort.rootAccountsInCurrentTx();
+    }
+
+    void requireOrdinaryAccounts(Collection<UUID> accounts) {
+        if (!Collections.disjoint(authReadPort.rootAccountsInCurrentTx(), accounts)) {
+            throw new AuthzException(403, "PERMISSION_DENIED", "NONE", "Tài khoản được bảo vệ",
+                    "Tài khoản quản trị Auth gốc được quản lý riêng.");
+        }
+    }
+
     public List<String> findVerifiedAccountSubjects(long userId) {
         return jdbc.query(
                 """
@@ -220,8 +335,21 @@ public final class AuthzAdminSupport {
                 trustedIssuer);
     }
 
-    public List<UUID> findVerifiedAccountUuids(long userId) {
+    List<UUID> managementAccounts(long userId) {
         var subjects = findVerifiedAccountSubjects(userId);
+        var ids = parseVerifiedSubjects(subjects);
+        if (ids.size() != subjects.size() || ids.stream().anyMatch(id ->
+                authReadPort.findAccountStateInCurrentTx(id, false).isEmpty())) {
+            throw UserAdminDtos.conflict();
+        }
+        return ids;
+    }
+
+    public List<UUID> findVerifiedAccountUuids(long userId) {
+        return parseVerifiedSubjects(findVerifiedAccountSubjects(userId));
+    }
+
+    private static List<UUID> parseVerifiedSubjects(List<String> subjects) {
         var ids = new ArrayList<UUID>(subjects.size());
         for (String subject : subjects) {
             try {
@@ -286,6 +414,24 @@ public final class AuthzAdminSupport {
             LOG.warn("AUTHZ receipt deserialization failed key={} cause={}", idempotencyKey, ex.getClass().getSimpleName());
             throw AuthzException.unavailable();
         }
+    }
+
+    <T> Map<UUID,T> recorded(long actor, String path, List<UUID> keys, Class<T> type) {
+        Map<UUID,T> result = new HashMap<>();
+        jdbc.query("""
+                SELECT idempotency_key,response_body FROM dbo.authz_idempotency_receipt
+                WHERE actor_user_id=? AND http_method='POST' AND path_template=?
+                  AND idempotency_key IN (SELECT value FROM OPENJSON(?))
+                  AND status='COMPLETED' AND expires_at > SYSUTCDATETIME()
+                """, rs -> {
+            try {
+                var stored = http.readStrictValue(rs.getString(2), StoredReceipt.class);
+                result.put(UUID.fromString(rs.getString(1)), http.treeToStrictValue(stored.body(), type));
+            } catch (JsonProcessingException ex) {
+                throw AuthzException.unavailable();
+            }
+        }, actor, path, http.toCanonicalJson(keys));
+        return result;
     }
 
     /** Stores a COMPLETED receipt in the active transaction with >= 24h retention and allowlist {etag, location, body}. */

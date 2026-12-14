@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -19,6 +20,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.auth.AuthIdentityReadPort;
+import pbl6.ctsv.auth.AuthUserManagementPort;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
+import pbl6.ctsv.foundation.authz.admin.UserAdminService;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminHttp;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminSupport;
@@ -79,9 +83,10 @@ public class AuthzConfiguration {
             FoundationAuthzService authzService,
             AuthzAdminHttp http,
             PlatformTransactionManager transactionManager,
-            Environment env) {
+            Environment env,
+            ObjectProvider<FoundationSyncReadPort> gate) {
         String issuer = env.getProperty("ctsv.auth.issuer", "");
-        return new AuthzAdminSupport(jdbc, authReadPort, authzService, http, transactionManager, issuer);
+        return new AuthzAdminSupport(jdbc, authReadPort, authzService, http, transactionManager, issuer, gate.getIfAvailable());
     }
 
     @Bean
@@ -113,6 +118,13 @@ public class AuthzConfiguration {
             AdminProtectionGuard adminGuard,
             AuthzAdminSupport support) {
         return new AuthzIdentityAdminService(jdbc, authReadPort, adminGuard, support);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "ctsv.auth.enabled", havingValue = "true")
+    UserAdminService userAdminService(JdbcTemplate db, AuthUserManagementPort auth, AuthzAdminSupport support,
+            AdminProtectionGuard guard, AuthzIdentityAdminService identities) {
+        return new UserAdminService(db, auth, support, guard, identities);
     }
 
     @Bean

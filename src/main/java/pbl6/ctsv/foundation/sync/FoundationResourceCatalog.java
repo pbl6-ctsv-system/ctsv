@@ -2,7 +2,10 @@ package pbl6.ctsv.foundation.sync;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Internal, pinned SQL/JSON/local mapping whitelist for all 24 CT-26 resources.
@@ -25,6 +28,8 @@ public final class FoundationResourceCatalog {
     public record Resource(String resource, String table, String target, List<Field> fields) {}
 
     private static final List<Resource> RESOURCES = load();
+    private static final Map<String, Resource> BY_RESOURCE = indexByResource(RESOURCES);
+    private static final Map<String, Resource> BY_TARGET = indexByTarget(RESOURCES);
 
     private FoundationResourceCatalog() {}
 
@@ -55,6 +60,24 @@ public final class FoundationResourceCatalog {
         }
     }
 
+    private static Map<String, Resource> indexByResource(List<Resource> rows) {
+        var map = new LinkedHashMap<String, Resource>(rows.size());
+        for (var row : rows) {
+            map.put(row.resource(), row);
+        }
+        return Collections.unmodifiableMap(map);
+    }
+
+    private static Map<String, Resource> indexByTarget(List<Resource> rows) {
+        var map = new LinkedHashMap<String, Resource>(rows.size());
+        for (var row : rows) {
+            if (map.put(row.target(), row) != null) {
+                throw new IllegalStateException("Duplicate CT-26 target table: " + row.target());
+            }
+        }
+        return Collections.unmodifiableMap(map);
+    }
+
     static void identifier(String value) {
         if (value == null || !value.matches("[A-Za-z_][A-Za-z_0-9]*")) {
             throw new IllegalArgumentException("Invalid mapping identifier");
@@ -66,9 +89,18 @@ public final class FoundationResourceCatalog {
     }
 
     public static Resource resource(String name) {
-        return RESOURCES.stream()
-                .filter(resource -> resource.resource().equals(name))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Unknown CT-26 resource: " + name));
+        Resource found = name == null ? null : BY_RESOURCE.get(name);
+        if (found == null) {
+            throw new IllegalArgumentException("Unknown CT-26 resource: " + name);
+        }
+        return found;
+    }
+
+    static Resource byTarget(String targetTable) {
+        Resource found = targetTable == null ? null : BY_TARGET.get(targetTable);
+        if (found == null) {
+            throw new IllegalArgumentException("Unknown CT-26 target table: " + targetTable);
+        }
+        return found;
     }
 }

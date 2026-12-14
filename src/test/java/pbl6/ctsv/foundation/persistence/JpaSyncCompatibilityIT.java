@@ -67,7 +67,9 @@ class JpaSyncCompatibilityIT {
         try(var lease=store().acquire(source,"plans")){assertThat(store().checkpoint(lease).version()).isEqualTo(12);}
     }
     @Test void foreignKeyMappingAndFailedPagePreserveCheckpoint() throws Exception {
-        long source=source();var epoch=UUID.randomUUID();var parent=data("national-majors").put("code","JPA-QG-"+source);
+        long source=source();var epoch=UUID.randomUUID();
+        apply(store(),source,"plans",page(epoch,null,20));
+        var parent=data("national-majors").put("code","JPA-QG-"+source);
         apply(store(),source,"national-majors",page(epoch,null,20,item(92001,parent,null)));
         var child=data("programs").put("code","JPA-CT-"+source).put("national_major_source_id","92001");
         apply(store(),source,"programs",page(epoch,null,20,item(92002,child,null)));

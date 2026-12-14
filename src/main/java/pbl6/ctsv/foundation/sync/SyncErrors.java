@@ -8,7 +8,6 @@ import java.util.Set;
 /** Structured SYNC_* exceptions, resource status classification, and secret-safe error sanitization. */
 public final class SyncErrors {
 
-    private static final int MAX_CODE_LENGTH = 64;
     private static final int MAX_DETAIL_LENGTH = 500;
 
     private static final Set<String> ACTION_REQUIRED_CODES = Set.of(
@@ -104,22 +103,6 @@ public final class SyncErrors {
         return new SyncException(409, "SYNC_READER_BUSY", detail);
     }
 
-    public static SyncException syncInProgress(String detail) {
-        return new SyncException(503, "SYNC_IN_PROGRESS", detail);
-    }
-
-    public static SyncException baselineRequired(String detail) {
-        return new SyncException(503, "SYNC_BASELINE_REQUIRED", detail);
-    }
-
-    public static SyncException dataInconsistent(String detail) {
-        return new SyncException(503, "SYNC_DATA_INCONSISTENT", detail);
-    }
-
-    public static SyncException epochMismatch(String detail) {
-        return new SyncException(503, "SYNC_EPOCH_MISMATCH", detail);
-    }
-
     public static SyncException providerUnavailable(String detail, Throwable cause) {
         return new SyncException(503, "SYNC_PROVIDER_UNAVAILABLE", detail, cause);
     }
@@ -162,7 +145,7 @@ public final class SyncErrors {
         }
         String message = error.getMessage();
         if (message != null) {
-            if ("Sync interrupted".equals(message) || "SIS request interrupted".equals(message)) {
+            if ("Sync interrupted".equals(message)) {
                 return classifyCode("INTERRUPTED", null);
             }
             if (message.startsWith("FK_MAPPING_REQUIRED")) {
@@ -255,7 +238,7 @@ public final class SyncErrors {
         if (!upper.matches("[A-Z0-9_]{1,64}")) {
             return "SYNC_PROVIDER_UNAVAILABLE";
         }
-        return upper.length() <= MAX_CODE_LENGTH ? upper : upper.substring(0, MAX_CODE_LENGTH);
+        return upper;
     }
 
     public static String sanitizeDetail(String detail) {

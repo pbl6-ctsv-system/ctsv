@@ -51,6 +51,10 @@ class AuthConfiguration {
     @Bean AuthAdministration authAdministration(AuthService service,AuthSettings settings,ObjectMapper json,ObjectProvider<AuthAdminGuardHook> guardHook){
         return new AuthAdministration(service,settings.trustedSources(),json,guardHook::getIfAvailable);
     }
+    @Bean AuthUserManagementPort authUserManagement(AuthService service, AuthAdministration admin, AuthSettings settings) {
+        return new AuthUserManagement(service, admin, settings.trustedSources());
+    }
+
     @Bean FilterRegistrationBean<OncePerRequestFilter> authCors(AuthSettings settings){
         var config=new CorsConfiguration();
         config.setAllowedOrigins(List.copyOf(settings.origins()));

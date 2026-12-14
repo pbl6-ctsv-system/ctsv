@@ -1,4 +1,4 @@
-## Current delta — Học bổng T08.4/5 + NCTDT-06 / V97 (13/12/2026)
+## Học bổng T08.4/5 + NCTDT-06 / V97 (13/12/2026)
 
 `kkht.kiemtra.entity.KiemTraKetQua` maps new `hb_kiem_tra_ket_qua`: each submitted dossier references an exact sealed Council revision and frozen business PDF/version, sender/time and actor-bound intent receipt. A submitted row can receive one terminal PP conclusion (`changes_requested` or `confirmed`), reason/time/receipt protected by SQL rowversion CAS. All authorized PP may process submitted dossiers; there is no individual assignment column, account grant or global PP round.read grant. History is retained without a two-version limit.
 
@@ -277,7 +277,7 @@ Nguồn: migrations CTSV V1–V8 (và V83–V84 SYNC-04 bổ sung `CanBo`, `Phan
 | Foundation | QuaTrinhTheoHoc | `qua_trinh_theo_hoc` | sinh_vien_id → sinh_vien; chuong_trinh_dao_tao_id → chuong_trinh_dao_tao; khoa_hoc_id → khoa_hoc; hoc_ky_bat_dau_id → hoc_ky; hoc_ky_ket_thuc_nguon_id → hoc_ky; hoc_ky_ap_dung_trang_thai_id → hoc_ky; nguoi_xac_minh_id → nguoi_dung; he_thong_nguon_id → he_thong_ngoai | tep_can_cu_id → tep_dinh_kem |
 | Foundation | LichSuTrangThaiSv | `lich_su_trang_thai_sv` | qua_trinh_hoc_id → qua_trinh_theo_hoc; hoc_ky_ap_dung_id → hoc_ky; he_thong_nguon_id → he_thong_ngoai; nguoi_xac_minh_id → nguoi_dung | — |
 | Foundation | QuaTrinhThuocLop | `qua_trinh_thuoc_lop` | qua_trinh_hoc_id → qua_trinh_theo_hoc; lop_id → lop_sinh_hoat; he_thong_nguon_id → he_thong_ngoai; nguoi_xac_minh_id → nguoi_dung | — |
-| Foundation | NguoiDung | `nguoi_dung` | — | V60: `authz_version` bigint read-only; giữ `phien_ban` rowversion V7 |
+| Foundation | NguoiDung | `nguoi_dung` | — | Từ [V98](../../src/main/resources/db/migration/V98__authz_m3_users.sql), `dia_chi_email nvarchar(254)` cho phép `NULL`. Email có giá trị phải duy nhất. Giữ nguyên ID, FK, `authz_version` kiểu `bigint` chỉ đọc từ V60 và `phien_ban` kiểu `rowversion` từ V7. Auth lưu tài khoản đăng nhập riêng. |
 | Foundation | VaiTro | `vai_tro` | — | V60: metadata `cach_gan`/`pham_vi_mac_dinh` nullable legacy, protected bit, rowversion BINARY(8) read-only; giữ ma128/ten512/active nullable |
 | Foundation | PhanQuyenNguoiDung | `phan_quyen_nguoi_dung` | nguoi_dung_id → nguoi_dung; vai_tro_id → vai_tro; don_vi_id → don_vi; nguoi_cap_quyen_id → nguoi_dung | — |
 | MGHP/P05 | MghpChinhSach | `mghp_chinh_sach` | — | — |

@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.auth.AuthIdentityReadPort;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
@@ -56,7 +57,7 @@ final class AuthzIdentityAdminReadModel {
     }
 
     PageResponse<IdentitySummaryResponse> queryIdentitiesPage(
-            String keywordPattern, Boolean active, String parsedProfileType, int pageNum, int pageSize) {
+            AuthzAdminSupport.IdentityVisibility visibility, String keywordPattern, Boolean active, String parsedProfileType, int pageNum, int pageSize) {
         var where = new StringBuilder(" FROM dbo.nguoi_dung u WHERE u.thoi_diem_xoa IS NULL");
         var args = new ArrayList<Object>();
         if (active != null) {
@@ -70,16 +71,17 @@ final class AuthzIdentityAdminReadModel {
             where.append(" AND EXISTS (SELECT 1 FROM dbo.sinh_vien sv WHERE sv.nguoi_dung_id = u.id AND sv.thoi_diem_xoa IS NULL)");
         }
         if (keywordPattern != null) {
-            where.append("""
-                     AND (u.ho_ten LIKE ? ESCAPE '~'
-                          OR u.dia_chi_email LIKE ? ESCAPE '~'
-                          OR EXISTS (SELECT 1 FROM dbo.can_bo cb WHERE cb.nguoi_dung_id = u.id AND cb.ma_cb LIKE ? ESCAPE '~')
-                          OR EXISTS (SELECT 1 FROM dbo.sinh_vien sv WHERE sv.nguoi_dung_id = u.id AND sv.thoi_diem_xoa IS NULL AND sv.mssv LIKE ? ESCAPE '~'))
-                    """);
+            where.append(" AND (u.ho_ten LIKE ? ESCAPE '~'");
             args.add(keywordPattern);
-            args.add(keywordPattern);
-            args.add(keywordPattern);
-            args.add(keywordPattern);
+            if (visibility.expanded()) {
+                where.append(" OR (").append(visibility.searchable(args)).append("""
+                         AND (u.dia_chi_email LIKE ? ESCAPE '~'
+                         OR EXISTS (SELECT 1 FROM dbo.can_bo cb WHERE cb.nguoi_dung_id = u.id AND cb.ma_cb LIKE ? ESCAPE '~')
+                         OR EXISTS (SELECT 1 FROM dbo.sinh_vien sv WHERE sv.nguoi_dung_id = u.id AND sv.thoi_diem_xoa IS NULL AND sv.mssv LIKE ? ESCAPE '~')))
+                        """);
+                args.addAll(Collections.nCopies(3, keywordPattern));
+            }
+            where.append(")");
         }
 
         Long totalObj = jdbc.queryForObject("SELECT COUNT_BIG(*)" + where, Long.class, args.toArray());
@@ -101,19 +103,20 @@ final class AuthzIdentityAdminReadModel {
                 (rs, n) -> mapIdentityRow(rs),
                 pageArgs.toArray());
 
-        var accountsByUserId = batchReadVerifiedAccountSubjects(rows.stream().map(IdentityRow::userId).toList());
+        var accountsByUserId = batchReadVerifiedAccountSubjects(rows.stream().map(IdentityRow::userId).filter(visibility::allows).toList());
         var items = new ArrayList<IdentitySummaryResponse>(rows.size());
         for (var row : rows) {
+            boolean expanded = visibility.allows(row.userId());
             var accountIds = accountsByUserId.getOrDefault(row.userId(), List.of());
             items.add(new IdentitySummaryResponse(
                     Long.toString(row.userId()),
                     row.fullName(),
-                    row.email(),
+                    expanded ? row.email() : null,
                     row.active(),
                     row.staffId() == null ? null : Long.toString(row.staffId()),
                     row.studentId() == null ? null : Long.toString(row.studentId()),
-                    accountIds,
-                    computeIdentityEtag(row, accountIds)));
+                    expanded ? accountIds : null,
+                    expanded ? computeIdentityEtag(row, accountIds) : null));
         }
         return new PageResponse<>(items, http.toOffsetPage(pageNum, pageSize, total));
     }
@@ -125,13 +128,14 @@ final class AuthzIdentityAdminReadModel {
                     "Chỉ số trang vượt quá giới hạn cho phép.",
                     List.of(new FieldError("page", "page không được vượt quá " + AuthzAdminHttp.MAX_UNACTIVATED_PAGE + ".", "VALIDATION_ERROR")));
         }
+        var roots = authReadPort.rootAccountsInCurrentTx();
         // Auth hands off a UUID. Resolve it directly, independent of the username scan limit.
         if (keyword != null && keyword.matches("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")) {
             UUID id = UUID.fromString(keyword);
             var account = authReadPort.findAccountStateInCurrentTx(id, false);
             if (account.isPresent()) {
                 var page = new HasNextPage(pageNum, pageSize, false);
-                if (pageNum != 0 || hasExistingBinding(id)) {
+                if (pageNum != 0 || roots.contains(id) || hasExistingBinding(id)) {
                     return new HasNextPageResponse<>(List.of(), page);
                 }
                 var state = account.get();
@@ -161,7 +165,7 @@ final class AuthzIdentityAdminReadModel {
             var boundSubjects = findAlreadyBoundSubjects(
                     batch.stream().map(a -> a.accountId().toString()).toList());
             for (var account : batch) {
-                if (boundSubjects.contains(account.accountId().toString())) {
+                if (roots.contains(account.accountId()) || boundSubjects.contains(account.accountId().toString())) {
                     continue;
                 }
                 if (skipped < skipTarget) {
@@ -192,7 +196,8 @@ final class AuthzIdentityAdminReadModel {
     }
 
     PageResponse<UnboundProfileResponse> queryUnboundProfiles(
-            UUID accountId, String validType, String keywordPattern, int pageNum, int pageSize) {
+            UUID accountId, String validType, String keywordPattern, int pageNum, int pageSize, long sourceId) {
+        support.requireOrdinaryAccounts(List.of(accountId));
         if (authReadPort.findAccountStateInCurrentTx(accountId, false).isEmpty()) {
             throw AuthzAdminHttp.notFound("Không tìm thấy tài khoản Auth.");
         }
@@ -210,13 +215,15 @@ final class AuthzIdentityAdminReadModel {
 
         var where = new StringBuilder();
         where.append(" FROM ").append(table).append(" p JOIN dbo.he_thong_ngoai h ON h.id = p.he_thong_nguon_id");
-        where.append(" WHERE p.nguoi_dung_id IS NULL");
+        where.append(" WHERE p.nguoi_dung_id IS NULL AND p.dang_hien_dien_nguon = 1");
         where.append(" AND ").append(extExpr).append(" IS NOT NULL AND ").append(extExpr).append(" <> N''");
         if (isStudent) {
             where.append(" AND p.thoi_diem_xoa IS NULL");
         }
 
         var args = new ArrayList<Object>();
+        where.append(" AND p.he_thong_nguon_id = ?");
+        args.add(sourceId);
         where.append(" AND (");
         for (int i = 0; i < links.size(); i++) {
             if (i > 0) {
@@ -289,19 +296,18 @@ final class AuthzIdentityAdminReadModel {
         return count != null && count > 0;
     }
 
+    // Match String.trim() on legacy addresses. SQL Server TRIM alone only removes U+0020.
+    static final String EMAIL_TRIM_CHARS = new String(IntStream.rangeClosed(0, 32).toArray(), 0, 33);
+    static final String NORMALIZED_EMAIL_SQL =
+            "LOWER(TRIM(CAST(? AS nvarchar(33)) FROM dia_chi_email COLLATE Latin1_General_100_BIN2)) COLLATE DATABASE_DEFAULT";
+
     boolean emailExists(String email, Long excludeUserId) {
-        if (excludeUserId == null) {
-            Integer count = jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM dbo.nguoi_dung WHERE dia_chi_email = ?",
-                    Integer.class,
-                    email);
-            return count != null && count > 0;
+        if (email == null) {
+            return false;
         }
-        Integer count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM dbo.nguoi_dung WHERE dia_chi_email = ? AND id <> ?",
-                Integer.class,
-                email,
-                excludeUserId);
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nguoi_dung WHERE " + NORMALIZED_EMAIL_SQL
+                        + " = ? AND id <> ?", Integer.class, EMAIL_TRIM_CHARS, email,
+                excludeUserId == null ? 0L : excludeUserId);
         return count != null && count > 0;
     }
 

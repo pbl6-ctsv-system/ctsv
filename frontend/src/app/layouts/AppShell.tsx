@@ -11,6 +11,7 @@ export interface AppShellProps {
   displayName?: string;
   busy: boolean;
   onLogout: () => Promise<void>;
+  onChangePassword: () => void;
   groups: readonly NavGroup[];
   loadingPermissions?: boolean;
   currentPath: string;
@@ -24,6 +25,7 @@ export function AppShell({
   displayName,
   busy,
   onLogout,
+  onChangePassword,
   groups,
   loadingPermissions = false,
   currentPath,
@@ -253,6 +255,10 @@ export function AppShell({
                 </div>
               </div>
 
+              <button type="button" className={styles.logoutBtn} title="Đổi mật khẩu"
+                aria-label="Đổi mật khẩu" disabled={busy} onClick={onChangePassword}>
+                <Icon name="lock" size={16} /><span>Đổi mật khẩu</span>
+              </button>
               <button
                 type="button"
                 className={styles.logoutBtn}

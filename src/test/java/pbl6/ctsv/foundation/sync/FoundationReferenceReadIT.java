@@ -5,6 +5,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,36 +15,54 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
+import pbl6.ctsv.foundation.api.HocVuHocBongTheoKySource;
 import pbl6.ctsv.foundation.api.StaffReferenceSource.FacultyPosition;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.CandidateFilter;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.ClassStatus;
+import pbl6.ctsv.foundation.repository.HocVuHocBongTheoKyRepository;
 import pbl6.ctsv.foundation.repository.JdbcStaffReferenceRepository;
 import pbl6.ctsv.foundation.repository.JdbcStudentReferenceRepository;
+import pbl6.ctsv.foundation.repository.NhomCtdtDanhMucRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.INSTANCE;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.JSON;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.applyFull;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.applyIncremental;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.deleteItem;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.emptyData;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.insertActiveSource;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.localId;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.shortId;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.upsertItem;
 
 class FoundationReferenceReadIT {
     private static final Set<String> RESOURCES = Set.of("units", "classes", "plans", "students", "programs",
             "cohorts", "academic-results", "conduct-class-assignments", "staff", "class-advisors", "class-officers");
 
+    private static DataSource ds;
     private JdbcTemplate jdbc;
     private TransactionTemplate tx;
     private FoundationSyncReadPort gate;
     private StudentReferenceSource students;
     private long source;
 
+    @BeforeAll
+    static void initSchema() throws SQLException {
+        ds = SyncTargetTestDatabase.ensureLatestSchema();
+    }
+
     @BeforeEach
-    void setup() throws SQLException {
-        var ds = SyncTargetTestDatabase.ensureLatestSchema();
+    void setup() {
         jdbc = new JdbcTemplate(ds);
         tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
-        var fixture = SyncReadFixture.create(jdbc, RESOURCES);
+        var fixture = tx.execute(status -> SyncReadFixture.create(jdbc, RESOURCES));
         source = fixture.sourceId();
         gate = fixture.port(jdbc);
         students = new JdbcStudentReferenceRepository(jdbc);
@@ -424,6 +444,119 @@ class FoundationReferenceReadIT {
             assertThatIllegalArgumentException().isThrownBy(() -> students.semesterStatus(ctx, -1));
             assertThatIllegalArgumentException().isThrownBy(() -> students.classIdentities(null));
             assertThatIllegalArgumentException().isThrownBy(() -> staff.staffIdentities(Set.of(-1L)));
+        });
+    }
+
+    @Test
+    void foundationScholarshipPortsPreserveNullVsZeroAbsentFilteringAndDirectNationalMajor() throws Exception {
+        var ds = jdbc.getDataSource();
+        var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
+        String tag = shortId();
+        long sourceId = insertActiveSource(jdbc, "SYNC08B3-" + tag);
+        UUID epoch = UUID.randomUUID();
+
+        applyFull(store, sourceId, "units", epoch, 10L);
+        applyFull(store, sourceId, "ethnicities", epoch, 10L);
+        applyFull(store, sourceId, "nationalities", epoch, 10L);
+        applyFull(store, sourceId, "localities", epoch, 10L);
+        applyFull(store, sourceId, "plans", epoch, 10L,
+                upsertItem(71001L, null, emptyData("plans").put("code", "HK08B3-" + tag).put("name", "HK1 25-26")));
+        applyFull(store, sourceId, "cohorts", epoch, 10L,
+                upsertItem(72001L, null, emptyData("cohorts").put("code", "K22-" + tag)));
+        applyFull(store, sourceId, "national-majors", epoch, 10L,
+                upsertItem(73001L, null, emptyData("national-majors").put("code", "7480201-" + tag).put("name", "CNTT")));
+        applyFull(store, sourceId, "programs", epoch, 10L,
+                upsertItem(74001L, null, emptyData("programs")
+                        .put("code", "CT-DIRECT-" + tag).put("name", "CT Direct")
+                        .put("national_major_source_id", "73001").put("curriculum_type", "CN").put("start_plan_source_id", "71001")),
+                upsertItem(74002L, null, emptyData("programs")
+                        .put("code", "CT-NULLQG-" + tag).put("name", "CT Null Major")
+                        .put("curriculum_type", "KS").put("start_plan_source_id", "71001")));
+        applyFull(store, sourceId, "classes", epoch, 10L);
+        applyFull(store, sourceId, "students", epoch, 10L,
+                upsertItem(75001L, null, emptyData("students")
+                        .put("student_code", "SV08B3-1-" + tag).put("full_name", "SV Null Avg")),
+                upsertItem(75002L, null, emptyData("students")
+                        .put("student_code", "SV08B3-2-" + tag).put("full_name", "SV Zero Avg + Dup")),
+                upsertItem(75003L, null, emptyData("students")
+                        .put("student_code", "SV08B3-3-" + tag).put("full_name", "SV Absent Academic")),
+                upsertItem(75004L, null, emptyData("students")
+                        .put("student_code", "SV08B3-4-" + tag).put("full_name", "SV Current Program Only")
+                        .put("program_source_id", "74001")),
+                upsertItem(75005L, null, emptyData("students")
+                        .put("student_code", "SV08B3-5-" + tag).put("full_name", "SV Null Academic Program")
+                        .put("program_source_id", "74001")));
+        applyFull(store, sourceId, "academic-results", epoch, 10L,
+                upsertItem(76001L, null, emptyData("academic-results")
+                        .put("plan_source_id", "71001").put("program_source_id", "74001").put("student_source_id", "75001")),
+                upsertItem(76002L, null, emptyData("academic-results")
+                        .put("plan_source_id", "71001").put("program_source_id", "74001").put("student_source_id", "75002")
+                        .put("scholarship_average", "0.00").put("conduct_score_source", "85")),
+                upsertItem(76003L, null, emptyData("academic-results")
+                        .put("plan_source_id", "71001").put("program_source_id", "74001").put("student_source_id", "75002")
+                        .put("scholarship_average", "8.50").put("conduct_score_source", "90")),
+                upsertItem(76004L, null, emptyData("academic-results")
+                        .put("plan_source_id", "71001").put("program_source_id", "74001").put("student_source_id", "75003")
+                        .put("scholarship_average", "9.00")),
+                upsertItem(76005L, null, emptyData("academic-results")
+                        .put("plan_source_id", "71001").put("student_source_id", "75005")
+                        .put("scholarship_average", "8.75")));
+        applyIncremental(store, sourceId, "academic-results", epoch, 10L, 11L, deleteItem(76004L, 11L));
+
+        long termId = localId(jdbc, "hoc_ky", sourceId, "71001");
+        long majorId = localId(jdbc, "nganh_quoc_gia", sourceId, "73001");
+        long progDirectId = localId(jdbc, "chuong_trinh_dao_tao", sourceId, "74001");
+        long progNullMajorId = localId(jdbc, "chuong_trinh_dao_tao", sourceId, "74002");
+        long sv1Id = localId(jdbc, "sinh_vien", sourceId, "75001");
+        long sv2Id = localId(jdbc, "sinh_vien", sourceId, "75002");
+        long sv3Id = localId(jdbc, "sinh_vien", sourceId, "75003");
+        long sv4Id = localId(jdbc, "sinh_vien", sourceId, "75004");
+        long sv5Id = localId(jdbc, "sinh_vien", sourceId, "75005");
+        assertThat(jdbc.queryForObject("SELECT chuong_trinh_hien_tai_id FROM dbo.sinh_vien WHERE id = ?", Long.class, sv4Id))
+                .isEqualTo(progDirectId);
+        assertThat(jdbc.queryForObject("SELECT chuong_trinh_hien_tai_id FROM dbo.sinh_vien WHERE id = ?", Long.class, sv5Id))
+                .isEqualTo(progDirectId);
+
+        var groupCatalog = new NhomCtdtDanhMucRepository(jdbc, JSON);
+        var periodSource = new HocVuHocBongTheoKyRepository(jdbc, JSON);
+
+        tx.executeWithoutResult(status -> {
+            var catalog = groupCatalog.doc();
+            assertThat(catalog.majors()).filteredOn(m -> m.id() == majorId).singleElement()
+                    .satisfies(m -> assertThat(m.facultyId()).isNull());
+            assertThat(catalog.programmes()).filteredOn(p -> p.id() == progDirectId).singleElement()
+                    .satisfies(p -> assertThat(p.nationalMajorId()).isEqualTo(majorId));
+            assertThat(catalog.programmes()).filteredOn(p -> p.id() == progNullMajorId).singleElement()
+                    .satisfies(p -> assertThat(p.nationalMajorId()).isNull());
+
+            var data = periodSource.doc(termId, List.of(progDirectId));
+            assertThat(data.sinhVien()).extracting(HocVuHocBongTheoKySource.SinhVien::id)
+                    .containsExactly(sv1Id, sv2Id)
+                    .doesNotContain(sv3Id, sv4Id, sv5Id);
+            assertThat(data.hocVu()).hasSize(3);
+            assertThat(data.thanhVien()).hasSize(3);
+            assertThat(data.thanhVien()).extracting(HocVuHocBongTheoKySource.ThanhVien::sinhVienId)
+                    .containsExactly(sv1Id, sv2Id, sv2Id);
+            assertThat(data.thanhVien()).allSatisfy(tv -> assertThat(tv.chuongTrinhId()).isEqualTo(progDirectId));
+            assertThat(data.hocVu()).filteredOn(h -> h.hocVu().sinhVienId() == sv1Id).singleElement()
+                    .satisfies(h -> {
+                        assertThat(h.hocVu().diemTrungBinhHocBong()).isNull();
+                        assertThat(h.duDieuKienTotNghiep()).isNull();
+                    });
+            assertThat(data.hocVu()).filteredOn(h -> h.hocVu().sinhVienId() == sv2Id)
+                    .hasSize(2)
+                    .anySatisfy(h -> assertThat(h.hocVu().diemTrungBinhHocBong()).isEqualByComparingTo("0"));
+            assertThat(data.hocPhi()).isEmpty();
+
+            var page1 = periodSource.docTrang(termId, List.of(progDirectId), 0, 1);
+            assertThat(page1.sinhVienIds()).containsExactly(sv1Id);
+            assertThat(page1.nextAfterStudentId()).isEqualTo(sv1Id);
+            var page2 = periodSource.docTrang(termId, List.of(progDirectId), sv1Id, 1);
+            assertThat(page2.sinhVienIds()).containsExactly(sv2Id);
+            var splitPage = periodSource.docTrangHocPhiTach(termId, List.of(progDirectId), 0, 2);
+            assertThat(splitPage.sinhVienIds()).containsExactly(sv1Id, sv2Id);
+            assertThat(splitPage.duLieu().hocPhi()).isEmpty();
+            assertThat(splitPage.duLieu().phienDuLieu()).isNotBlank().isNotEqualTo(data.phienDuLieu());
         });
     }
 

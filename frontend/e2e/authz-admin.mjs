@@ -12,6 +12,7 @@ import {
 
 const origin = process.env.CTSV_FRONTEND_ORIGIN ?? 'http://127.0.0.1:5179';
 const screenshotDir = process.env.AUTHZ_SCREENSHOT_DIR ?? '';
+const desktopOnly = process.argv.includes('--desktop');
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 let passed = 0;
@@ -22,6 +23,9 @@ async function waitVisible(locator) {
 
 async function runCase(name, options, fn) {
   const viewport = options.viewport ?? { width: 1920, height: 1080 };
+  if (desktopOnly && viewport.width < 960) {
+    return;
+  }
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -70,6 +74,15 @@ try {
     await waitVisible(page.getByRole('heading', { name: 'Không có quyền truy cập', exact: true }));
     const adminCalls = recordedRequests.filter((r) => r.pathname.startsWith(BASE_ADMIN));
     assert.equal(adminCalls.length, 0, 'Non-admin must not call AUTHZ admin APIs');
+  });
+
+  await runCase('AUTHZ09-U08-empty-legacy-account-keeps-matrix', {}, async ({ page, recordedRequests, login }) => {
+    await login('/quan-tri/phan-quyen?tab=templates&activateAccountId=%20+');
+    await waitVisible(page.getByRole('heading', { name: 'Phân quyền CTSV', exact: true }));
+    await waitVisible(page.getByRole('tab', { name: /Ma trận quyền/, selected: true }));
+    await waitVisible(page.getByText('ctsv.roles.manage'));
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.equal(recordedRequests.some((r) => r.pathname.startsWith('/api/ctsv/nen-tang/quan-tri/nguoi-dung')), false);
   });
 
   // B02: Tab 1 create grant with atomic DENY, dual direct roles on DRL, reused 2-bound match, and 409 overlap
@@ -302,7 +315,10 @@ try {
       await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Khôi phục quyền đối soát ký số');
       await confirmDialog.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
       await waitVisible(confirmDialog.getByText(/Xung đột phiên bản dữ liệu \(412\)/));
+      const freshGrant = page.waitForResponse(r=>r.request().method()==='GET' && r.url().endsWith('/cap-quyen/101'));
       await confirmDialog.getByRole('button', { name: 'Tải lại bản mới nhất', exact: true }).click();
+      await (await freshGrant).finished();
+      await waitVisible(detailDialog.locator('input[type=checkbox]:not(:checked)').first());
       // Retry after reload
       await detailDialog.getByRole('checkbox', { name: /drl\.signing\.reconcile/ }).check();
       await detailDialog.getByRole('button', { name: 'Lưu điều chỉnh', exact: true }).click();
@@ -368,88 +384,99 @@ try {
     },
   );
 
-  // B04: L1A hasNext pagination + AuthAdminPage create -> resume activateAccountId -> attach first-time profile -> edit identity with 409 preservation
-  await runCase('AUTHZ07-B04-l1a-hasnext-auth-handoff-activate-edit', {}, async ({ page, login, fixtures, recordedRequests }) => {
-    await login('/quan-tri/phan-quyen');
-    await page.getByRole('button', { name: 'Kích hoạt CTSV', exact: true }).click();
-    const idDialog = page.locator('dialog[open]').first();
-    await waitVisible(idDialog.getByText('pending.p1.01'));
-    // Verify hasNext pagination (page 1 -> page 2)
-    await waitVisible(idDialog.getByText(/còn trang tiếp theo/));
-    await idDialog.getByRole('button', { name: 'Trang sau', exact: true }).first().click();
-    await waitVisible(idDialog.getByText('pending.extra.11'));
+  // B04: 1,001st Auth account, UUID handoff, completion, first attachment, L1 conflict preservation.
+  await runCase(
+    'AUTHZ07-B04-l1a-hasnext-auth-handoff-complete-edit',
+    {},
+    async ({ page, login, fixtures, recordedRequests }) => {
+      await login('/quan-tri/phan-quyen');
+      assert.equal(await page.getByRole('button', { name: 'Kích hoạt CTSV' }).count(), 0);
+      while (fixtures.unactivatedAccounts.length < 1000) {
+        const n = fixtures.unactivatedAccounts.length;
+        fixtures.unactivatedAccounts.push({
+          accountId: `11111111-1111-4111-8111-${String(n).padStart(12, '0')}`,
+          username: `bulk.${n}`,
+          active: true,
+          ctsvAccess: true,
+          verifiedProfileLinks: [],
+        });
+      }
+      await page.goto(origin + '/quan-tri/nguoi-dung?tab=system');
+      await waitVisible(page.getByText('pending.p1.01', { exact: true }));
+      await page.getByRole('button', { name: 'Trang sau', exact: true }).click();
+      await waitVisible(page.getByText('bulk.25', { exact: true }));
+      assert.ok(recordedRequests.some((r) => r.pathname.endsWith('/nguoi-dung') && r.search.includes('page=1')));
+      await page.goto(origin + '/quan-tri/tai-khoan');
+      await waitVisible(page.getByRole('heading', { name: 'Quản trị tài khoản', exact: true }));
+      assert.equal(
+        await page.locator('main#ctsv-main').getAttribute('data-content-skin'),
+        'editorial',
+        'AuthAdminPage must run under editorial skin',
+      );
+      await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+      const createAccDialog = page.locator('dialog[open]').last();
+      await waitVisible(createAccDialog);
+      await createAccDialog.getByLabel('Tên đăng nhập', { exact: true }).fill('cv.moi.2026');
+      await createAccDialog.getByLabel('Mật khẩu', { exact: true }).fill('MatKhauAnToan123!');
+      await createAccDialog.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+      const authInspector = page.locator('aside[aria-label*="Chi tiết tài khoản"]');
+      await waitVisible(authInspector);
+      await waitVisible(authInspector.getByRole('button', { name: 'Mở trong Quản lý người dùng', exact: true }));
+      if (screenshotDir) {
+        await page.screenshot({ path: `${screenshotDir}/authz07-auth-accounts.png`, fullPage: false });
+      }
+      await authInspector.getByRole('button', { name: 'Mở trong Quản lý người dùng', exact: true }).click();
 
-    if (screenshotDir) {
-      await page.screenshot({ path: `${screenshotDir}/authz07-l1a-modal.png`, fullPage: false });
-    }
+      // The handoff must target the exact account without walking the directory.
+      const activateDialog = page.locator('dialog[open]').last();
+      const userInspector = page.locator('aside[aria-label="Chi tiết tài khoản"]');
+      await waitVisible(userInspector.getByText('cv.moi.2026'));
+      const exactId = fixtures.unactivatedAccounts.at(-1).accountId;
+      assert.ok(recordedRequests.some((r) => r.pathname.endsWith('/tai-khoan/' + exactId)));
+      assert.equal(await page.locator('dialog[open]').count(), 0);
+      await userInspector.getByRole('button', { name: 'Hoàn tất', exact: true }).click();
+      assert.equal(await page.locator('dialog[open]').count(), 1);
+      await activateDialog.getByLabel('Họ và tên').fill('Chuyên Viên Mới');
+      await activateDialog.getByLabel('Email').fill('cv.moi@dut.udn.vn');
+      await activateDialog.getByLabel(/Lý do/).fill('Hoàn tất tài khoản chuyên viên mới');
+      await activateDialog.getByRole('button', { name: 'Hoàn tất', exact: true }).click();
+      await waitVisible(page.getByText('Hoàn tất thành công.'));
+      const newRow = page.locator('tbody tr', { hasText: 'Chuyên Viên Mới' });
+      await waitVisible(newRow.getByRole('link', { name: 'Đóng chi tiết' }));
+      await page.getByRole('button', { name: 'Sửa danh tính' }).click();
+      const editDialog = page.locator('dialog[open]').last();
+      await waitVisible(editDialog.getByText(/Đã gắn Cán bộ #301/));
+      await editDialog.getByLabel('Địa chỉ email').fill('duplicate@dut.udn.vn');
+      await editDialog.getByLabel(/Lý do cập nhật/).fill('Thử đổi email trùng lặp');
+      await editDialog.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
+      await waitVisible(editDialog.getByText(/Địa chỉ email này đã được sử dụng bởi người dùng CTSV khác/));
+      assert.equal(await editDialog.getByLabel('Địa chỉ email').inputValue(), 'duplicate@dut.udn.vn');
 
-    // The newly created account is the 1,001st pending account.
-    while (fixtures.unactivatedAccounts.length < 1000) {
-      const n = fixtures.unactivatedAccounts.length;
-      fixtures.unactivatedAccounts.push({
-        accountId: `11111111-1111-4111-8111-${String(n).padStart(12, '0')}`,
-        username: `bulk.${n}`, active: true, ctsvAccess: true, verifiedProfileLinks: [],
-      });
-    }
-    await idDialog.getByRole('button', { name: 'Tạo tài khoản đăng nhập', exact: true }).click();
-    await waitVisible(page.getByRole('heading', { name: 'Quản trị tài khoản', exact: true }));
-    assert.equal(
-      await page.locator('main#ctsv-main').getAttribute('data-content-skin'),
-      'editorial',
-      'AuthAdminPage must run under editorial skin',
-    );
-    await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
-    const createAccDialog = page.locator('dialog[open]').last();
-    await waitVisible(createAccDialog);
-    await createAccDialog.getByLabel('Tên đăng nhập', { exact: true }).fill('cv.moi.2026');
-    await createAccDialog.getByLabel('Mật khẩu', { exact: true }).fill('MatKhauAnToan123!');
-    await createAccDialog.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
-    const authInspector = page.locator('aside[aria-label*="Chi tiết tài khoản"]');
-    await waitVisible(authInspector);
-    await waitVisible(authInspector.getByRole('button', { name: 'Kích hoạt trên CTSV', exact: true }));
-    if (screenshotDir) {
-      await page.screenshot({ path: `${screenshotDir}/authz07-auth-accounts.png`, fullPage: false });
-    }
-    await authInspector.getByRole('button', { name: 'Kích hoạt trên CTSV', exact: true }).click();
-
-    // The handoff must target the exact account without walking the directory.
-    const activateDialog = page.locator('dialog[open]').last();
-    await waitVisible(activateDialog.getByText(/Kích hoạt tài khoản CTSV · cv\.moi\.2026/));
-    assert.ok(recordedRequests.some((r) => r.pathname.endsWith('/tai-khoan-chua-kich-hoat') &&
-      new URLSearchParams(r.search).get('keyword') === fixtures.unactivatedAccounts.at(-1).accountId));
-    assert.equal(await page.locator('dialog[open]').count(), 1);
-    await activateDialog.getByLabel('Địa chỉ email').fill('cv.moi@dut.udn.vn');
-    await activateDialog.getByLabel(/Lý do kích hoạt/).fill('Kích hoạt tài khoản chuyên viên mới');
-    await activateDialog.getByRole('button', { name: 'Xác nhận kích hoạt', exact: true }).click();
-    await waitVisible(idDialog.getByText(/Đã kích hoạt hồ sơ CTSV cho/));
-
-    if (screenshotDir) {
-      await page.screenshot({ path: `${screenshotDir}/authz07-l1a-directory.png`, fullPage: false });
-    }
-
-    // Edit newly activated identity -> test realistic 409 detail (NO errors[]) preserves form -> attach student profile first time & update email -> table reflects new email + SV #401
-    const newRow = idDialog.locator('tbody tr', { hasText: 'cv.moi@dut.udn.vn' });
-    await newRow.getByRole('button', { name: 'Cập nhật', exact: true }).click();
-    const editDialog = page.locator('dialog[open]').last();
-    await waitVisible(editDialog.getByText(/Đã gắn Cán bộ #301/));
-    await editDialog.getByLabel('Địa chỉ email').fill('duplicate@dut.udn.vn');
-    await editDialog.getByLabel(/Lý do cập nhật/).fill('Thử đổi email trùng lặp');
-    await editDialog.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
-    await waitVisible(editDialog.getByText(/Địa chỉ email này đã được sử dụng bởi người dùng CTSV khác/));
-    assert.equal(await editDialog.getByLabel('Địa chỉ email').inputValue(), 'duplicate@dut.udn.vn');
-
-    await editDialog.getByLabel('Địa chỉ email').fill('cv.moi.updated@dut.udn.vn');
-    await editDialog.getByLabel('Hồ sơ sinh viên').selectOption('401');
-    await editDialog.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
-    await waitVisible(idDialog.getByText(/Đã cập nhật hồ sơ CTSV cho/));
-    const updatedRow = idDialog.locator('tbody tr', { hasText: 'cv.moi.updated@dut.udn.vn' });
-    await waitVisible(updatedRow.getByText('Sinh viên #401'));
-
-    // Also verify resuming an ineligible account (ctsvAccess=false, index 2: 11111111-1111-4111-8111-111111111201) shows warning banner instead of opening activation form
-    await page.goto(`${origin}/quan-tri/phan-quyen?tab=grants&activateAccountId=11111111-1111-4111-8111-111111111201`);
-    await waitVisible(page.getByText(/chưa được cấp quyền truy cập cổng CTSV/));
-    assert.equal(await page.locator('dialog[open]').count(), 1, 'Ineligible account must NOT open ActivateIdentityModal');
-  });
+      assert.ok(await editDialog.getByRole('button', { name: 'Lưu thay đổi' }).isDisabled());
+      await editDialog.getByRole('button', { name: 'Tải lại bản mới nhất' }).click();
+      await waitVisible(editDialog.getByLabel('Địa chỉ email'));
+      assert.equal(await editDialog.getByLabel('Địa chỉ email').inputValue(), 'duplicate@dut.udn.vn');
+      await editDialog.getByLabel('Địa chỉ email').fill('cv.moi.updated@dut.udn.vn');
+      await editDialog.getByLabel('Hồ sơ sinh viên').selectOption('401');
+      await editDialog.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
+      await waitVisible(page.getByText('Đã cập nhật danh tính CTSV.'));
+      assert.equal(fixtures.identities[0].email, 'cv.moi.updated@dut.udn.vn');
+      assert.equal(fixtures.identities[0].studentId, '401');
+      await waitVisible(newRow.getByRole('link', { name: 'Đóng chi tiết' }));
+      await waitVisible(page.getByText('cv.moi.updated@dut.udn.vn'));
+      const before = recordedRequests.filter((r) => r.method === 'POST' && r.pathname.endsWith('/hoan-tat')).length;
+      await page.goto(
+        origin + '/quan-tri/phan-quyen?tab=grants&activateAccountId=11111111-1111-4111-8111-111111111201',
+      );
+      await waitVisible(userInspector.getByText('Chưa cấp', { exact: true }));
+      assert.equal(await userInspector.count(), 1);
+      assert.equal(await page.locator('dialog[open]').count(), 0);
+      assert.equal(
+        recordedRequests.filter((r) => r.method === 'POST' && r.pathname.endsWith('/hoan-tat')).length,
+        before,
+      );
+    },
+  );
 
   // B05: Tab 2 2D Matrix on real V66 catalog (CTSV + DRL ONLY — zero empty out-of-scope modules!),
   // protected/locked badges, accordion under search, composite ETag + 412 reload + save
@@ -501,7 +528,7 @@ try {
       // Verify 2-level group headers + inline lock icon on admin_ctsv + locked aria-label + ZERO defaultDenied
       await waitVisible(tab2Panel.getByRole('columnheader', { name: /Cấp trực tiếp/ }));
       await waitVisible(tab2Panel.getByRole('columnheader', { name: /Theo phân công/ }));
-      const adminHeader = tab2Panel.getByRole('columnheader', { name: /Quản trị CTSV/ });
+      const adminHeader = tab2Panel.getByRole('columnheader', { name: /Quản trị hệ thống/ });
       await waitVisible(adminHeader.getByLabel('Có quyền lõi bảo vệ', { exact: true }));
       assert.equal(await tab2Panel.getByText('Chặn mặc định').count(), 0, 'Must NOT render dropped defaultDenied tag');
       await waitVisible(tab2Panel.getByText('Đang tắt khẩn cấp'));
@@ -509,6 +536,13 @@ try {
         name: /ctsv\.roles\.manage.*admin_ctsv.*Quyền bảo vệ bắt buộc/,
       });
       assert.equal(await lockedAdminPerm.isDisabled(), true);
+      const usersPerm = tab2Panel.getByRole('checkbox',{name:/ctsv\.users\.manage.*admin_ctsv/});
+      assert.equal(await usersPerm.isChecked(),true);
+      await adminHeader.getByRole('button',{name:/Chỉnh sửa quyền/}).click();
+      assert.equal(await usersPerm.isEnabled(),true);
+      assert.equal(await lockedAdminPerm.isDisabled(),true);
+      await usersPerm.uncheck();
+      await usersPerm.check();
 
       // Verify accordion collapse remains responsive while searching (single-source-of-truth expandedModules!)
       const searchBox = tab2Panel.getByRole('searchbox', { name: 'Tìm tên quyền hoặc mã quyền' });
@@ -682,16 +716,15 @@ try {
       }
 
       // Focus return check via keyboard Escape
-      const openBtn = page.getByRole('button', { name: 'Kích hoạt CTSV', exact: true });
+      const openBtn = page.getByRole('button', { name: 'Cấp quyền mới', exact: true });
       await openBtn.focus();
       await page.keyboard.press('Enter');
       await waitVisible(page.locator('dialog[open]'));
-      const search = page.getByLabel('Tìm tài khoản chờ kích hoạt', { exact: true });
+      const search = page.getByRole('searchbox',{name:'Người nhận quyền'});
       assert.equal(await search.evaluate((el) => el.parentElement.getBoundingClientRect().height), 44);
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('dialog[open]').count(), 0);
-      const focusedText = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
-      assert.match(focusedText, /Kích hoạt CTSV/);
+      assert.equal(await openBtn.evaluate(el=>el === document.activeElement),true);
     },
   );
 
@@ -890,15 +923,15 @@ try {
       await waitVisible(rolesDialog.getByText('Vai trò đang gán (0)'));
       await rolesDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
-      // 2. Reset password modal (short password blocked + valid 204 keeps ETag)
+      // 2. Reset password modal (blank password blocked + valid 204 keeps ETag)
       await inspector.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
       const resetDialog = page.locator('dialog[open]').last();
-      await resetDialog.getByLabel('Mật khẩu mới').fill('short');
+      await resetDialog.getByLabel('Mật khẩu mới').fill('   ');
       await resetDialog.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
       await waitVisible(
-        resetDialog.getByRole('alert').filter({ hasText: 'Mật khẩu mới cần từ 12–1024 ký tự Unicode.' }),
+        resetDialog.getByRole('alert').filter({ hasText: 'Nhập từ 1 đến 1.024 ký tự Unicode, gồm ít nhất một ký tự khác khoảng trắng.' }),
       );
-      await resetDialog.getByLabel('Mật khẩu mới').fill('MatKhauMoiAnToan2026!');
+      await resetDialog.getByLabel('Mật khẩu mới').fill('short');
       await resetDialog.getByLabel('Lý do đặt lại mật khẩu').fill('Yêu cầu cấp lại mật khẩu kiểm thử');
       await resetDialog.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
       await waitVisible(page.getByText(/Đã đặt lại mật khẩu cho pending\.p1\.01/));
@@ -941,9 +974,11 @@ try {
       assert.ok(ov960 <= 2, `AuthAdminPage 960x540 overflowed ${ov960}px`);
       await page.keyboard.press('Escape');
 
-      await page.setViewportSize({ width: 390, height: 844 });
-      const ov390 = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      assert.ok(ov390 <= 2, `AuthAdminPage 390x844 overflowed ${ov390}px`);
+      if (!desktopOnly) {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const ov390 = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        assert.ok(ov390 <= 2, `AuthAdminPage 390x844 overflowed ${ov390}px`);
+      }
     },
   );
 
@@ -1033,9 +1068,9 @@ try {
 
       // 3. AuthAdminPage at 960x540: visit /danh-muc-quyen -> /tai-khoan -> open overlay SideInspector -> Browser Back (popstate) -> MUST unmount overlay & NOT trap Tab!
       await page.setViewportSize({ width: 960, height: 540 });
-      await nav.getByRole('link', { name: 'Danh mục quyền Auth', exact: true }).click();
+      await page.goto(origin + '/quan-tri/danh-muc-quyen');
       await waitVisible(page.getByRole('heading', { name: 'Danh mục quyền Auth', exact: true }));
-      await nav.getByRole('link', { name: 'Quản trị tài khoản', exact: true }).click();
+      await page.getByRole('tab', { name: 'Tài khoản', exact: true }).click();
       await waitVisible(page.locator('tbody tr', { hasText: 'pending.p1.01' }).first());
       await page.locator('tbody tr', { hasText: 'pending.p1.01' }).first().click();
       const overlayInspector = page.locator('aside[role="dialog"][aria-modal="true"]');
@@ -1055,7 +1090,7 @@ try {
 
   await runCase('AUTHZ07-B13-stop-matrix-after-session-change', {}, async ({ page, recordedRequests, login }) => {
     await login('/quan-tri/phan-quyen?tab=templates');
-    await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Quản trị CTSV/ }).click();
+    await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Quản trị hệ thống/ }).click();
     await page.getByRole('checkbox', { name: /ctsv\.sync\.manage.*admin_ctsv/ }).uncheck();
     await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
     await page.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).check();
@@ -1109,90 +1144,82 @@ try {
   });
 
   await runCase('AUTHZ07-B15-failed-profile-lookup', {}, async ({ page, fixtures, login, recordedRequests }) => {
-    const account = fixtures.unactivatedAccounts[0];
-    account.verifiedProfileLinks.push({ sourceSystem: 'DAOTAO', profileType: 'student', sourceId: 'SV-701' });
-    const studentLookup = (url) => url.pathname.endsWith('/ho-so-chua-gan') && url.searchParams.get('profileType') === 'student';
-    await page.route(studentLookup, (route) =>
-      route.fulfill({ status: 503, json: { errorCode: 'DEPENDENCY_UNAVAILABLE' } }));
-    await login('/quan-tri/phan-quyen?tab=grants&activateAccountId=' + account.accountId);
+    const a = fixtures.unactivatedAccounts[1];
+    const match = (url) => url.pathname.endsWith('/tai-khoan/' + a.accountId);
+    await page.route(match, (route) => route.fulfill({ status: 503, json: { errorCode: 'SYNC_IN_PROGRESS' } }));
+    await login('/quan-tri/phan-quyen?tab=grants&activateAccountId=' + a.accountId);
     const dialog = page.locator('dialog[open]').last();
-    const retry = dialog.getByRole('button', { name: 'Thử lại' });
+    const panel = page.locator('aside[aria-label="Chi tiết tài khoản"]');
+    const retry = panel.getByRole('button', { name: 'Thử lại' });
     await waitVisible(retry);
-    const submit = dialog.getByRole('button', { name: 'Xác nhận kích hoạt' });
-    assert.equal(await submit.isDisabled(), true);
-    await page.unroute(studentLookup);
+    assert.equal(await panel.getByRole('button', { name: 'Hoàn tất' }).count(), 0);
+    await page.unroute(match);
     await retry.click();
-    await waitVisible(dialog.getByLabel('Hồ sơ cán bộ'));
-    await dialog.getByLabel('Hồ sơ cán bộ').selectOption('');
-    await dialog.getByLabel('Địa chỉ email').fill('activate@example.org');
-    await dialog.getByLabel(/Lý do kích hoạt/).fill('Kích hoạt không gắn hồ sơ');
-    await submit.click();
-    await waitVisible(page.getByText(/Đã kích hoạt hồ sơ CTSV cho/));
-    const create = recordedRequests.filter((r) => r.method === 'POST' && r.pathname.endsWith('/nguoi-dung'));
-    assert.equal(create.length, 1);
-    assert.deepEqual(create[0].body.profiles, []);
+    await panel.getByRole('button', { name: 'Hoàn tất' }).click();
+    await dialog.getByLabel('Họ và tên').fill('Tài khoản thử');
+    await dialog.getByLabel(/Lý do/).fill('Hoàn tất không gắn hồ sơ');
+    await dialog.getByRole('button', { name: 'Hoàn tất' }).click();
+    await waitVisible(page.getByText('Hoàn tất thành công.'));
+    const writes = recordedRequests.filter((r) => r.method === 'POST' && r.pathname.endsWith('/hoan-tat'));
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0].body.profiles, []);
   });
 
-  await runCase('AUTHZ07-B16-refresh-grants-after-edit', {}, async ({ page, login }) => {
+  await runCase('AUTHZ07-B16-refresh-grants-after-edit', {}, async ({ page, fixtures, login }) => {
     await login('/quan-tri/phan-quyen');
-    await page.getByRole('button', { name: 'Lọc theo người', exact: true }).click();
-    await page.getByRole('button', { name: 'Xem danh bạ', exact: true }).click();
-    const options = page.getByRole('list', { name: 'Kết quả danh bạ người dùng' });
-    await waitVisible(options.getByText('Nguyễn Thị Chuyên Viên'));
-    await page.getByRole('button', { name: 'Chuyên viên CTSV', exact: true }).first().click();
-    const inspector = page.locator('aside[aria-label*="Chi tiết và thao tác nhanh"]');
-    await waitVisible(inspector);
-    async function rename(name) {
-      await page.getByRole('button', { name: 'Kích hoạt CTSV', exact: true }).click();
-      const directory = page.locator('dialog[open]').first();
-      await directory.getByRole('tab', { name: /Danh bạ CTSV/ }).click();
-      await directory.locator('tr', { hasText: 'chuyenvien.drl@dut.udn.vn' }).getByRole('button', { name: 'Cập nhật' }).click();
+    const uuid = fixtures.identities.find((u) => u.userId === '10').accountIds[0];
+    for (const name of ['Chuyên Viên Đã Đổi Tên', 'Chuyên Viên Mới']) {
+      await page.goto(origin + '/quan-tri/nguoi-dung?tab=system&accountId=' + uuid);
+      await page.getByRole('button', { name: 'Sửa danh tính' }).click();
       const edit = page.locator('dialog[open]').last();
       await edit.getByLabel('Họ và tên').fill(name);
       await edit.getByLabel(/Lý do cập nhật/).fill('Cập nhật danh tính chuyên viên');
       await edit.getByRole('button', { name: 'Lưu thay đổi' }).click();
-      await waitVisible(directory.getByText(/Đã cập nhật hồ sơ CTSV cho/));
-      await page.keyboard.press('Escape');
+      await waitVisible(page.getByText('Đã cập nhật danh tính CTSV.'));
+      await page.goto(origin + '/quan-tri/phan-quyen');
+      await waitVisible(page.getByRole('button', { name, exact: true }).first());
+      await page.getByRole('button', { name: 'Chuyên viên CTSV', exact: true }).first().click();
+      await waitVisible(page.locator('aside[aria-label*="Chi tiết và thao tác nhanh"]').getByText(name).first());
+      await page.getByRole('button', { name: 'Lọc theo người', exact: true }).click();
+      await page.getByRole('button', { name: 'Xem danh bạ', exact: true }).click();
+      await page.getByRole('list', { name: 'Kết quả danh bạ người dùng' }).getByText(name).click();
+      await waitVisible(page.getByText('Đang lọc: ' + name));
     }
-    await rename('Chuyên Viên Đã Đổi Tên');
-    await waitVisible(page.getByRole('button', { name: 'Chuyên Viên Đã Đổi Tên', exact: true }).first());
-    await waitVisible(inspector.getByText('Chuyên Viên Đã Đổi Tên').first());
-    await options.getByText('Chuyên Viên Đã Đổi Tên').click();
-    await waitVisible(page.getByText('Đang lọc: Chuyên Viên Đã Đổi Tên'));
-    await rename('Chuyên Viên Mới');
-    await waitVisible(page.getByText('Đang lọc: Chuyên Viên Mới'));
   });
 
   await runCase('AUTHZ07-B17-manual-activation-supersedes-handoff', {}, async ({ page, fixtures, login }) => {
     const [manual, handoff] = fixtures.unactivatedAccounts;
-    const isHandoff = (url) => url.pathname.endsWith('/tai-khoan-chua-kich-hoat')
-      && url.searchParams.get('keyword') === handoff.accountId;
+    const isHandoff = (url) => url.pathname.endsWith('/tai-khoan/' + handoff.accountId);
     const held = Promise.withResolvers();
     await page.route(isHandoff, async (route) => {
       await held.promise;
       await route.fallback();
     });
-    await page.route('**/ho-so-chua-gan?*', (route) =>
-      route.fulfill({ status: 503, json: { errorCode: 'DEPENDENCY_UNAVAILABLE' } }));
     const lookup = page.waitForRequest((req) => isHandoff(new URL(req.url())));
     await login('/quan-tri/phan-quyen?tab=grants&activateAccountId=' + handoff.accountId);
     await lookup;
-    await page.getByRole('button', { name: 'Kích hoạt', exact: true }).first().click();
+    await page.keyboard.press('Escape');
+    await page
+      .locator('tbody tr', { hasText: manual.username })
+      .getByRole('link', { name: /Hoàn tất/ })
+      .click();
     const form = page.locator('dialog[open]').last();
-    const retry = form.getByRole('button', { name: 'Thử lại' });
-    await waitVisible(retry);
-    await form.getByLabel('Địa chỉ email').fill('manual@example.org');
+    await page.locator('aside[aria-label="Chi tiết tài khoản"]').getByRole('button', { name: 'Hoàn tất' }).click();
+    await form.getByLabel('Email').fill('manual@example.org');
     held.resolve();
-    await page.waitForURL((url) => !url.searchParams.has('activateAccountId'));
-    assert.ok((await form.textContent()).includes(manual.username), 'Late Auth response replaced manual selection');
-    assert.equal(await form.getByLabel('Địa chỉ email').inputValue(), 'manual@example.org');
-    await waitVisible(retry);
+    await page.waitForURL((url) => url.searchParams.get('accountId') === manual.accountId);
+    assert.ok((await form.textContent()).includes(manual.username));
+    assert.equal(await form.getByLabel('Email').inputValue(), 'manual@example.org');
+    await waitVisible(form.getByText(/Auth đã xác minh/));
   });
+
 
   await checkInspectors(runCase, waitVisible);
   await checkGrantModules(runCase, waitVisible);
 
-  console.log(`\nALL ${passed}/25 AUTHZ-07 browser scenarios PASSED.`);
+  const expected = desktopOnly ? 24 : 26;
+  assert.equal(passed, expected);
+  console.log(`\nALL ${passed}/${expected} AUTHZ admin browser scenarios PASSED.`);
 } finally {
   await browser.close();
 }

@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static pbl6.ctsv.foundation.authz.AuthzTestDatabase.assertSqlError;
 
 /**
- * Verifies SQL Server constraints, unique indexes, and triggers for AUTHZ at V79.
+ * Verifies SQL Server constraints, unique indexes, and triggers for AUTHZ.
  * All synthetic grants and catalogue mutations execute inside rollback-only transactions.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -31,6 +31,7 @@ class AuthzDatabaseGuardsIT {
     @BeforeAll
     void connect() throws Exception {
         source = AuthzTestDatabase.migrateFresh();
+        AuthzSchemaIT.assertCanonicalCatalogue(new JdbcTemplate(source));
     }
 
     @BeforeEach
@@ -40,7 +41,6 @@ class AuthzDatabaseGuardsIT {
         sql = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
         assertThat(sql.queryForObject(
                 "SELECT COUNT(*) FROM dbo.vai_tro WHERE cach_gan IS NOT NULL", Integer.class)).isEqualTo(8);
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM dbo.quyen", Integer.class)).isEqualTo(19);
         email = "SYNTHETIC-AUTHZ-" + UUID.randomUUID() + "@example.invalid";
         user = sql.queryForObject(
                 "INSERT dbo.nguoi_dung(dia_chi_email) OUTPUT inserted.id VALUES (?)", Long.class, email);

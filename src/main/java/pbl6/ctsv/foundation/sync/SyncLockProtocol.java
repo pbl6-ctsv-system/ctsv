@@ -171,16 +171,42 @@ public final class SyncLockProtocol {
         return overlapping;
     }
 
+    public static Set<String> livePerResourceLocks(
+            Connection connection,
+            long sourceId,
+            Collection<String> targetResources) throws SQLException {
+        if (targetResources == null || targetResources.isEmpty()) {
+            return Set.of();
+        }
+        List<String> distinct = List.copyOf(new LinkedHashSet<>(targetResources));
+        String tuples = String.join(",", java.util.Collections.nCopies(distinct.size(), "(?, ?)"));
+        String sql = """
+                SELECT req.tai_nguyen
+                FROM (VALUES %s) AS req(tai_nguyen, lock_name)
+                WHERE APPLOCK_TEST('public', req.lock_name, 'Exclusive', 'Session') = 0
+                   OR APPLOCK_MODE('public', req.lock_name, 'Session') = 'Exclusive'
+                """.formatted(tuples);
+        Set<String> live = new LinkedHashSet<>();
+        try (PreparedStatement s = connection.prepareStatement(sql)) {
+            int idx = 1;
+            for (String resource : distinct) {
+                s.setNString(idx++, resource);
+                s.setNString(idx++, resourceLock(sourceId, resource));
+            }
+            try (ResultSet r = s.executeQuery()) {
+                while (r.next()) {
+                    live.add(r.getString(1));
+                }
+            }
+        }
+        return live;
+    }
+
     public static boolean hasLiveOverlappingPerResourceLock(
             Connection connection,
             long sourceId,
             Collection<String> targetResources) throws SQLException {
-        for (String resource : targetResources) {
-            if (isSessionLockAlive(connection, resourceLock(sourceId, resource))) {
-                return true;
-            }
-        }
-        return false;
+        return !livePerResourceLocks(connection, sourceId, targetResources).isEmpty();
     }
 
     public static GroupLease acquireGroupLease(

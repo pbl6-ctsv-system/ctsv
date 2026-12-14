@@ -6,13 +6,22 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
+import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
+import pbl6.ctsv.auth.AuthFailure;
+import pbl6.ctsv.auth.AuthzAuthTestBridge;
 import pbl6.ctsv.foundation.authz.AuthzTestDatabase;
+import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.CreateGrantCommand;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.RoleCeilingPermissionResponse;
 
@@ -269,5 +278,114 @@ class AuthzAdminConcurrencyIT {
         }
 
         assertCleanBaseline(jdbc, catalogVersionBefore);
+    }
+
+    @Test void attachingTheSameSourceProfileIsAtomicAndConcurrentRootPromotionBlocksStaleEdits() throws Exception {
+        var env = createLiveAdminServices(source,mapper);
+        var db = env.jdbc();
+        var accounts = new ArrayList<UUID>();
+        var users = new ArrayList<Long>();
+        String tag = UUID.randomUUID().toString().substring(0,8);
+        boolean hadSource = UserAdminIT.count(db,"SELECT COUNT(*) FROM dbo.he_thong_ngoai WHERE ma='DAOTAO'") > 0;
+        long sis = UserAdminIT.fixtureSource(db);
+        long staff = UserAdminIT.fixtureStaff(db,sis,"c"+tag,"0",null,null);
+        try {
+            var a = createVerifiedUser(db,ctsvUserRoleId,env.auth().issuer(),"a"+tag,true,false,true);
+            accounts.add(a.accountId());
+            users.add(a.userId());
+            var b = createVerifiedUser(db,ctsvUserRoleId,env.auth().issuer(),"b"+tag,true,false,true);
+            accounts.add(b.accountId());
+            users.add(b.userId());
+            var t = createVerifiedUser(db,ctsvUserRoleId,env.auth().issuer(),"t"+tag,true,false,true);
+            accounts.add(t.accountId());
+            users.add(t.userId());
+            insertCanonicalGrant(db,a.userId(),"admin_ctsv","CTSV");
+            insertCanonicalGrant(db,b.userId(),"admin_ctsv","CTSV");
+            AuthzIdentityAdminIT.insertVerifiedProfileLink(db,a.accountId(),t.accountId(),"DAOTAO","staff","ext-c"+tag);
+            var service = env.identityService();
+            var etag = service.getIdentity(a.session(1),t.userId()).etag();
+            var attach = new AuthzAdminDtos.UpdateIdentityCommand(false,null,false,null,false,null,true,
+                    List.of(new AuthzAdminDtos.ProfileAttachment("staff",staff)), RACE_REASON_PREFIX+"attach");
+            var outcome = runConcurrent(() -> service.updateIdentity(a.session(1),t.userId(),etag,attach),
+                    () -> service.updateIdentity(b.session(1),t.userId(),etag,attach));
+            assertThat(outcome.successCount()).isOne();
+            assertThat(outcome.failureErrorCodes()).containsExactly("ETAG_MISMATCH");
+            assertThat(outcome.deadlockCount()).isZero();
+            assertThat(db.queryForObject("SELECT nguoi_dung_id FROM dbo.can_bo WHERE id=?",Long.class,staff)).isEqualTo(t.userId());
+            var after = outcome.successResults().getFirst().etag();
+            try (var blocker = source.getConnection(); var pool = Executors.newSingleThreadExecutor()) {
+                blocker.setAutoCommit(false);
+                var holder = new JdbcTemplate(new SingleConnectionDataSource(blocker,true));
+                holder.queryForObject("SELECT ID FROM dbo.TaiKhoan WITH (UPDLOCK,HOLDLOCK) WHERE ID=?",
+                        String.class,t.accountId().toString());
+                var edit = pool.submit(() -> {
+                    try {
+                        service.updateIdentity(a.session(1),t.userId(),after,new AuthzAdminDtos.UpdateIdentityCommand(
+                                true,"Changed after promotion",false,null,false,null,false,null,RACE_REASON_PREFIX+"promotion"));
+                        return "unexpected write";
+                    } catch (AuthzException ex) {
+                        return ex.errorCode();
+                    }
+                });
+                try {
+                    long deadline = System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+                    while (UserAdminIT.count(holder,"SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id=@@SPID")==0) {
+                        assertThat(edit.isDone()).isFalse();
+                        assertThat(System.nanoTime()).isLessThan(deadline);
+                        Thread.sleep(25);
+                    }
+                    holder.update("INSERT dbo.TaiKhoan_VaiTro SELECT ?,ID FROM dbo.VaiTro WHERE MaVaiTro='AUTH_ADMIN'",
+                            t.accountId().toString());
+                    holder.update("UPDATE dbo.TaiKhoan SET PhienBanToken=PhienBanToken+1 WHERE ID=?",t.accountId().toString());
+                    blocker.commit();
+                } finally {
+                    blocker.rollback();
+                }
+                assertThat(edit.get(10,TimeUnit.SECONDS)).isEqualTo("PERMISSION_DENIED");
+                assertThat(db.queryForObject("SELECT ho_ten FROM dbo.nguoi_dung WHERE id=?",String.class,t.userId()))
+                        .isEqualTo("Nguoi dung t"+tag);
+            }
+        } finally {
+            cleanupRaceRows(db,List.of(),users,accounts);
+            db.update("DELETE dbo.can_bo WHERE id=? AND nguoi_dung_id IS NULL",staff);
+            if (!hadSource) {
+                db.update("DELETE dbo.he_thong_ngoai WHERE id=?",sis);
+            }
+        }
+        assertCleanBaseline(db,null);
+    }
+
+    @Test void selfPasswordChangeLosesToACommittedChangeAfterTheInitialRead() throws Exception {
+        var env = createLiveAdminServices(source,mapper);
+        String name = "pw."+UUID.randomUUID();
+        var target = AuthzAdminItSupport.createAuthAccount(env.jdbc(),ctsvUserRoleId,name,true,false);
+        try {
+            var first = env.auth();
+            first.installLegacySecret(target,"before");
+            var actor = first.login(name,"before");
+            var observed = new AtomicBoolean();
+            var jdbc = new JdbcTemplate(source) {
+                @Override public <T> List<T> query(String sql, RowMapper<T> row, Object... args) {
+                    var found = super.query(sql,row,args);
+                    if (sql.contains("FROM dbo.TaiKhoan WHERE ID=?") && observed.compareAndSet(false,true)) {
+                        first.changePassword(actor,"before","committed");
+                    }
+                    return found;
+                }
+            };
+            var competing = AuthzAuthTestBridge.create(jdbc,env.txManager(),() -> null);
+            Assertions.assertThatThrownBy(() -> competing.changePassword(actor,"before","competing"))
+                    .isInstanceOfSatisfying(AuthFailure.class, failure -> {
+                        assertThat(failure.code()).isEqualTo("VERSION_CONFLICT");
+                        assertThat(failure.status()).isEqualTo(409);
+                    });
+            assertThat(observed.get()).isTrue();
+            assertThat(first.login(name,"committed").tokenVersion()).isEqualTo(actor.tokenVersion()+1);
+            assertThat(UserAdminIT.count(env.jdbc(),
+                    "SELECT COUNT(*) FROM dbo.NhatKyAuth WHERE TaiKhoanDichID=? AND HanhDong='PASSWORD_RESET'",
+                    target.toString())).isOne();
+        } finally {
+            cleanupRaceRows(env.jdbc(),List.of(),List.of(),List.of(target));
+        }
     }
 }

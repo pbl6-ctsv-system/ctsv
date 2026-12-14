@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow.Subscription;
 import java.util.concurrent.ThreadLocalRandom;
@@ -34,6 +35,7 @@ public class CtHttpClient implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(CtHttpClient.class);
     private static final Duration COMPLETE_READ_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration COMPLETE_TOTAL_BUDGET = Duration.ofSeconds(10);
+    private static final ConcurrentHashMap<String, CtSchema> SCHEMAS = new ConcurrentHashMap<>();
 
     public static final class RemoteFailure extends RuntimeException {
         public final int status;
@@ -46,7 +48,7 @@ public class CtHttpClient implements AutoCloseable {
         }
     }
 
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private final HttpClient client;
     private final ObjectMapper json = new ObjectMapper()
             .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
             .enable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
@@ -80,43 +82,36 @@ public class CtHttpClient implements AutoCloseable {
         this.base = base;
         this.resource = resource;
         this.key = key;
-        try (var in = getClass().getResourceAsStream("/contracts/ct26-resources.json")) {
-            JsonNode entry = null;
-            for (var row : json.readTree(in)) {
-                if (row.path("resource").asText().equals(resource)) {
-                    entry = row;
-                }
-            }
-            if (entry == null
-                    || limit < 1
-                    || limit > entry.path("profile").path("maxLimit").asInt()) {
-                throw new IllegalArgumentException("Invalid approved resource/limit");
-            }
-            path = entry.path("url").asText();
-            maxBytes = entry.path("profile").path("maxBytes").asLong();
-            timeout = Duration.ofSeconds(entry.path("profile").path("deadlineSeconds").asLong() + 10);
-            this.limit = limit;
-        } catch (IOException e) {
-            throw new IllegalStateException("Pinned catalog unavailable", e);
+        if (!SyncResourceRegistry.contains(resource)) {
+            throw new IllegalArgumentException("Invalid approved resource/limit");
         }
-        schema = new CtSchema(resource);
+        var entry = SyncResourceRegistry.entry(resource);
+        if (limit < 1 || limit > entry.maxLimit()) {
+            throw new IllegalArgumentException("Invalid approved resource/limit");
+        }
+        path = entry.sourceUrl();
+        maxBytes = entry.maxBytes();
+        timeout = Duration.ofSeconds(entry.deadlineSeconds() + 10);
+        this.limit = limit;
+        schema = SCHEMAS.computeIfAbsent(resource, CtSchema::new);
+        client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     }
 
     public JsonNode full() {
-        return firstPage(null, null);
+        return firstPage(null, null, null);
     }
 
-    public JsonNode incremental(DurableSyncStore.Checkpoint cp) {
-        return firstPage(java.util.Objects.requireNonNull(cp), null);
-    }
-
-    JsonNode firstPage(DurableSyncStore.Checkpoint cp, Consumer<String> beforeRetry) {
+    JsonNode firstPage(DurableSyncStore.Checkpoint cp, Consumer<String> beforeRetry, Runnable beforeGet) {
         String prefix = cp == null ? "?" : "?since_version=" + cp.version() + "&source_epoch=" + cp.epoch() + "&";
-        return fetch(prefix + "limit=" + limit, beforeRetry);
+        return fetch(prefix + "limit=" + limit, beforeRetry, beforeGet);
     }
 
     public JsonNode next(String cursor) {
-        return fetch("?cursor=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8), null);
+        return next(cursor, null);
+    }
+
+    JsonNode next(String cursor, Runnable beforeGet) {
+        return fetch("?cursor=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8), null, beforeGet);
     }
 
     /**
@@ -212,7 +207,7 @@ public class CtHttpClient implements AutoCloseable {
         }
     }
 
-    private JsonNode fetch(String query, Consumer<String> beforeRetry) {
+    private JsonNode fetch(String query, Consumer<String> beforeRetry, Runnable beforeGet) {
         for (int attempt = 0; attempt < 3; attempt++) {
             CompletableFuture<HttpResponse<byte[]>> future = null;
             try {
@@ -221,6 +216,10 @@ public class CtHttpClient implements AutoCloseable {
                         .timeout(timeout)
                         .header("X-Service-Key", key)
                         .build();
+                // The lease can expire during backoff, even after the failure was audited.
+                if (beforeGet != null) {
+                    beforeGet.run();
+                }
                 future = client.sendAsync(request, info -> new BoundedBody(info.statusCode() == 200 ? maxBytes : 65536));
                 var response = future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
                 if (response.statusCode() != 200) {

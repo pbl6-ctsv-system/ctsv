@@ -1,0 +1,195 @@
+import { DataTable, kitStyles as k, StatusTag } from '../../../shared/ui/kit';
+import { reasonText, states, statuses, tabSelect, tones, type ProfileTab, type Row } from './userAdminModel';
+import s from './UserAdmin.module.css';
+
+function Issues({ row }: { row: Row }) {
+  return row.issues?.map((code) => (
+    <div className={s.problem} key={code}>
+      {reasonText(code)}
+    </div>
+  ));
+}
+
+function profileLabel(row: Row) {
+  if (!row.profileTypes || row.issues?.includes('LINK_CONFLICT')) {
+    return '—';
+  }
+  return row.profileTypes.map((type) => states[type]).join(' · ') || 'Độc lập';
+}
+
+export function AccountTable({
+  rows,
+  url,
+  accountId,
+  openDetail,
+}: {
+  rows: Row[];
+  url: string;
+  accountId?: string | null;
+  openDetail: (uuid: string) => void;
+}) {
+  return (
+    <DataTable ariaLabel="Danh sách tài khoản">
+      <thead>
+        <tr>
+          <th scope="col">Tên đăng nhập</th>
+          <th scope="col">Họ và tên</th>
+          <th scope="col">Hồ sơ liên kết</th>
+          <th scope="col">Trạng thái</th>
+          <th scope="col">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const uuid = row.accountId;
+          const expanded = !!uuid && accountId === uuid;
+          const label = row.allowedActions.includes('completeAccount') ? 'Hoàn tất…' : 'Chi tiết';
+          return (
+            <tr
+              key={uuid ?? row.username}
+              className={uuid ? k.tableRowInteractive + (expanded ? ' ' + k.tableRowSelected : '') : undefined}
+              onClick={uuid ? () => openDetail(uuid) : undefined}
+            >
+              <td data-label="Đăng nhập">
+                {uuid ? (
+                  <button
+                    type="button"
+                    translate="no"
+                    className={k.rowTriggerBtn}
+                    aria-expanded={expanded}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openDetail(uuid);
+                    }}
+                  >
+                    {row.username}
+                  </button>
+                ) : (
+                  <span translate="no">{row.username || '—'}</span>
+                )}
+              </td>
+              <td data-label="Họ và tên">
+                <strong>{row.rootAdmin ? 'Quản trị Auth gốc' : row.fullName || '—'}</strong>
+              </td>
+              <td data-label="Loại">{profileLabel(row)}</td>
+              <td data-label="Trạng thái">
+                <StatusTag tone={tones[row.status]} label={statuses[row.status]} />
+                <Issues row={row} />
+              </td>
+              <td data-label="Thao tác">
+                {uuid ? (
+                  <a
+                    className={s.link}
+                    href={url + '&accountId=' + encodeURIComponent(uuid)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                        event.preventDefault();
+                        openDetail(uuid);
+                      }
+                    }}
+                  >
+                    {expanded ? 'Đóng chi tiết' : label}
+                  </a>
+                ) : (
+                  '—'
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </DataTable>
+  );
+}
+
+export function ProvisionTable({
+  rows,
+  tab,
+  all,
+  selected,
+  filterPending,
+  onToggle,
+  onCreate,
+}: {
+  rows: Row[];
+  tab: ProfileTab;
+  all: boolean;
+  selected: string[];
+  filterPending: boolean;
+  onToggle: (id: string) => void;
+  onCreate: (row: Row) => void;
+}) {
+  const student = tab === 'student';
+  const groupLabel = student ? 'Lớp · Khoa · Khóa học' : 'Đơn vị';
+  return (
+    <DataTable ariaLabel="Hồ sơ chưa có tài khoản">
+      <thead>
+        <tr>
+          <th scope="col">Chọn</th>
+          <th scope="col">{student ? 'MSSV' : 'Mã cán bộ'}</th>
+          <th scope="col">Họ và tên</th>
+          <th scope="col">{groupLabel}</th>
+          <th scope="col">{tabSelect[tab].label}</th>
+          <th scope="col">Điều kiện tạo</th>
+          <th scope="col">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const { profileId, code } = row;
+          const canCreate = !row.rootAdmin && row.status === 'NO_ACCOUNT' && row.allowedActions.includes('create');
+          const eligible = !!row.eligibleForBatch && !row.rootAdmin && !!profileId;
+          const checked = eligible && (all || selected.includes(profileId));
+          const group = student
+            ? [row.className, row.facultyName, row.cohortName].filter(Boolean).join(' · ')
+            : row.unitName;
+          return (
+            <tr key={profileId} className={checked ? s.selected : undefined}>
+              <td data-label="Chọn">
+                {eligible && (
+                  <label className={s.check}>
+                    <input
+                      type="checkbox"
+                      aria-label={'Chọn ' + code}
+                      checked={checked}
+                      disabled={all}
+                      onChange={() => onToggle(profileId)}
+                    />
+                  </label>
+                )}
+              </td>
+              <td data-label="Mã">
+                <span className={k.mono} translate="no">
+                  {code || '—'}
+                </span>
+              </td>
+              <td data-label="Họ và tên">
+                <strong>{row.fullName || '—'}</strong>
+              </td>
+              <td data-label={groupLabel}>{group || '—'}</td>
+              <td data-label="Tình trạng">{states[row.studyStatus ?? row.employmentStatus ?? ''] || '—'}</td>
+              <td data-label="Điều kiện tạo">
+                {eligible ? (
+                  <StatusTag tone="ok" label="Đủ điều kiện" />
+                ) : (
+                  <StatusTag tone="warn" label={canCreate ? 'Xem xét riêng' : 'Chưa đủ điều kiện'} />
+                )}
+                <Issues row={row} />
+              </td>
+              <td data-label="Thao tác">
+                {canCreate ? (
+                  <button type="button" className={s.link} disabled={filterPending} onClick={() => onCreate(row)}>
+                    Tạo tài khoản…
+                  </button>
+                ) : (
+                  '—'
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </DataTable>
+  );
+}

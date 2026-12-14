@@ -82,7 +82,6 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
     public record GroupDetail(
             UUID groupId,
             UUID parentGroupId,
-            long sourceId,
             SyncResourceRegistry.Scope scope,
             String status,
             String reason,
@@ -92,8 +91,6 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
             OffsetDateTime finishedAt,
             GroupSummaryCounts summary,
             boolean retryable,
-            String errorCode,
-            String errorDetail,
             List<GroupItemView> items) {}
 
     public record ResourceExecutionResult(UUID runId, long processedRows) {}
@@ -467,7 +464,7 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
                             groupId,
                             runId -> {
                                 startedRun.set(runId);
-                                linkRunQuietly(lease, resource, runId);
+                                linkRunOrAbort(lease, resource, runId);
                             });
                     UUID finalRun = execResult.runId() != null ? execResult.runId() : startedRun.get();
                     inFencedItemTx(lease, c -> groupStore.updateItemSucceeded(
@@ -618,12 +615,13 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
         }
     }
 
-    private void linkRunQuietly(SyncLockProtocol.GroupLease lease, String resource, UUID runId) {
+    private void linkRunOrAbort(SyncLockProtocol.GroupLease lease, String resource, UUID runId) {
         try {
             inFencedItemTx(lease, c -> groupStore.linkRunToItem(c, lease.groupId(), resource, runId));
         } catch (SQLException ex) {
-            LOG.warn("Deferred linking ct26 runId={} for groupId={} resource={} ({})",
+            LOG.warn("Group lease lost while linking ct26 runId={} for groupId={} resource={} ({})",
                     runId, lease.groupId(), resource, ex.getSQLState());
+            throw new IllegalStateException("STALE_WORKER");
         }
     }
 

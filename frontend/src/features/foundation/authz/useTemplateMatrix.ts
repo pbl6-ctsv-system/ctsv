@@ -386,7 +386,9 @@ export function useTemplateMatrix(
       const key = matrixPairKey(roleCode, moduleCode);
       setDrafts((prev) => {
         const baseline = prev[key]?.baseline ?? pairs[key];
-        if (!baseline) return prev;
+        if (!baseline) {
+          return prev;
+        }
         const base = baseline.permissions.filter((p) => p.granted || p.locked).map((p) => p.permissionCode);
         if (sameCodeSet(base, nextCodes)) {
           if (!(key in prev)) {

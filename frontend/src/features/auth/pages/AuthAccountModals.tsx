@@ -184,7 +184,7 @@ export function CreateAccountModal({
             }}
           />
           <span id={passwordHelpId} className={styles.fieldHint}>
-            Từ 12–1024 ký tự Unicode; giữ nguyên khoảng trắng nếu có.
+            Từ 1 đến 1.024 ký tự Unicode, có ít nhất một ký tự khác khoảng trắng.
           </span>
           {errors.password && (
             <span id={passwordErrorId} role="alert" className={styles.fieldError}>
@@ -476,7 +476,7 @@ export function ResetPasswordModal({
             }}
           />
           <span id={passwordHelpId} className={styles.fieldHint}>
-            Từ 12–1024 ký tự Unicode.
+            Từ 1 đến 1.024 ký tự Unicode, có ít nhất một ký tự khác khoảng trắng.
           </span>
           {errors.password && (
             <span id={passwordErrorId} role="alert" className={styles.fieldError}>

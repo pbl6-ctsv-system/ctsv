@@ -45,6 +45,7 @@ import pbl6.ctsv.auth.AuthIdentityReadPort;
 import pbl6.ctsv.auth.AuthIdentityReadPort.AccountActivationSummary;
 import pbl6.ctsv.auth.AuthIdentityReadPort.AccountAuthState;
 import pbl6.ctsv.auth.AuthIdentityReadPort.VerifiedProfileLink;
+import pbl6.ctsv.auth.AuthUserManagementPort;
 import pbl6.ctsv.auth.AuthzAuthTestBridge;
 import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
 import pbl6.ctsv.drl.config.DrlConfiguration;
@@ -134,7 +135,7 @@ class AuthzAdminControllersTest {
         when(authzService.checkPlatformPermission(anyLong(), anyString())).thenAnswer(inv -> {
             platformCheckCount.incrementAndGet();
             String perm = inv.getArgument(1, String.class);
-            if (Boolean.TRUE.equals(hasRolesManageRef.get()) && AuthzAdminSupport.ROLES_MANAGE_PERMISSION.equals(perm)) {
+            if (Boolean.TRUE.equals(hasRolesManageRef.get()) && Set.of("ctsv.roles.manage", "ctsv.users.manage").contains(perm)) {
                 return AuthorizationDecision.allow();
             }
             if (Boolean.TRUE.equals(hasSyncManageRef.get()) && AuthzAdminSupport.SYNC_MANAGE_PERMISSION.equals(perm)) {
@@ -528,12 +529,14 @@ class AuthzAdminControllersTest {
                         AuthzInternalErrorAdvice.class,
                         AuthzAdminController.class,
                         AuthzIdentityAdminController.class,
+                        UserAdminController.class,
                         AuthzBootstrapController.class,
                         DrlConfiguration.class)
                 .withBean(DataSource.class, NoOpDataSource::new)
                 .withBean(PlatformTransactionManager.class, () -> new NoOpTransactionManager(new AtomicInteger(), new AtomicInteger()))
                 .withBean(AuthAccess.class, AuthzAdminControllersTest::validOnlyAuthAccess)
                 .withBean(AuthIdentityReadPort.class, () -> new EntryRefAuthIdentityReadPort(entryRef, new AtomicInteger()))
+                .withBean(AuthUserManagementPort.class, () -> mock(AuthUserManagementPort.class))
                 .withBean(ObjectMapper.class, ObjectMapper::new)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
@@ -546,6 +549,8 @@ class AuthzAdminControllersTest {
                     assertThat(context).hasSingleBean(AuthzGrantAdminService.class);
                     assertThat(context).hasSingleBean(AuthzCatalogAdminService.class);
                     assertThat(context).hasSingleBean(AuthzIdentityAdminService.class);
+                    assertThat(context).hasSingleBean(UserAdminService.class);
+                    assertThat(context).hasSingleBean(UserAdminController.class);
                     assertThat(context).hasSingleBean(AuthzAdminController.class);
                     assertThat(context).hasSingleBean(AuthzIdentityAdminController.class);
                     assertThat(context.getBeansOfType(SubsystemContextualRoleContributor.class))
@@ -642,6 +647,11 @@ class AuthzAdminControllersTest {
     }
 
     private static final class EntryRefAuthIdentityReadPort implements AuthIdentityReadPort {
+        @Override
+        public Set<UUID> rootAccountsInCurrentTx() {
+            return Set.of();
+        }
+
         private final AtomicReference<LoadedEntry> entryRef;
         private final AtomicInteger l0ReadCount;
 

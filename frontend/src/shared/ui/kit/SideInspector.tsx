@@ -38,24 +38,16 @@ export function SplitWorkspace({
 }: {
   inspector?: ReactNode;
   inspectorOpen?: boolean;
-  wide?: boolean;
+  wide?: boolean | 'full';
   children: ReactNode;
 }) {
   const isOverlay = useIsOverlayViewport();
-  const mainScrollRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = mainScrollRef.current as (HTMLDivElement & { inert?: boolean }) | null;
-    if (el) {
-      el.inert = Boolean(inspectorOpen && isOverlay);
-    }
-  }, [inspectorOpen, isOverlay]);
 
   return (
     <div className={styles.splitRoot}>
-      <div ref={mainScrollRef} className={styles.splitMainScroll}>
+      <div inert={inspectorOpen && isOverlay} className={styles.splitMainScroll}>
         <div
-          className={`${styles.splitMainInner}${wide ? ` ${styles.splitMainInnerWide}` : ''}${
+          className={`${styles.splitMainInner}${wide === 'full' ? ` ${styles.splitMainInnerFull}` : wide ? ` ${styles.splitMainInnerWide}` : ''}${
             inspectorOpen ? ` ${styles.splitMainInnerPushed}` : ''
           }`}
         >

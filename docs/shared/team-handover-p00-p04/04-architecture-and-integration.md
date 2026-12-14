@@ -1,6 +1,6 @@
 # 04 — Kiến trúc và cách tiếp tục phát triển
 
-[Mục lục](README.md) · [Auth/Foundation](05-auth-and-foundation-guide.md) · [Sync](06-sis-ctsv-sync-guide.md)
+[Mục lục](README.md) · [Quản trị hệ thống](../authz-team-handover.md) · [Sync](06-sis-ctsv-sync-guide.md)
 
 ## Hệ thống đang có trong source
 

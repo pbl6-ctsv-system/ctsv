@@ -19,11 +19,11 @@ function CheckRows($state,[int]$count){foreach($kind in @('units','ethnicities')
 Push-Location $root
 try{
     Command status;$initial=Snapshot
-    Assert ($initial.bootstrapCounts.units -gt 0 -and $initial.bootstrapCounts.ethnicities -gt 0) 'A: both engines have successful Full bootstrap evidence'
+    Assert ($initial.bootstrapCounts.units -gt 0 -and $initial.bootstrapCounts.ethnicities -gt 0) 'A: CT-26 engine has successful Full bootstrap evidence'
     CheckRows $initial 1
     Assert ($initial.units[0].id.ToString() -ne $initial.units[0].sourceId) 'CTSV mapping uses independent PK (units fixture)'
-    # Approved stores retain exports for 15 min, only two slots. Explicit DEV restarts between quick scenarios;
-    # no TTL/limit override, checkpoint reset or retry behind the operator's back.
+    # Approved CT-26 store retains exports up to TTL; explicit DEV restarts between quick scenarios verify
+    # persistence without TTL/limit overrides, checkpoint resets or hidden retries.
     RestartProvider;Command update;Command sync incremental;$updated=Snapshot
     foreach($r in @('units','ethnicities')){
         Assert ((Get-CheckpointVersion $updated $r) -gt (Get-CheckpointVersion $initial $r)) "B: $r checkpoint advances after UPDATE"
@@ -49,7 +49,7 @@ try{
     Assert (($afterRestart.checkpoints|ConvertTo-Json -Compress) -eq ($second.checkpoints|ConvertTo-Json -Compress)) 'E: repeated setup preserves checkpoints'
     Assert (($afterRestart.fixture|ConvertTo-Json -Compress) -eq ($second.fixture|ConvertTo-Json -Compress)) 'E: repeated setup preserves fixture IDs/revision'
     Assert ($second.registryCount -eq 1) 'E: one source registry only'
-    Assert ($second.migrations.Count -eq 5 -and @($second.migrations|Where-Object {-not $_.success}).Count -eq 0) 'SIS V1-V5 migration successful'
+    Assert ($second.migrations.Count -eq 8 -and @($second.migrations|Where-Object {-not $_.success}).Count -eq 0) 'SIS V1-V8 migration successful'
     Assert ($second.options[0].snapshot_state -eq 'ON' -and $second.tracking[0].retention_period -eq 90) 'SNAPSHOT ON / CT retention 90 days'
     @{date=(Get-Date).ToUniversalTime().ToString('o');transport='REAL HTTPS + SQL Server';databases=@('sis_dev','ctsv_dev');checks=$checks.ToArray();before=$initial;after=$second}|ConvertTo-Json -Depth 15|Set-Content (Join-Path $syncHome 'smoke-manifest.json')
     Write-Output "Sync real smoke: $($checks.Count) PASS; private sync/smoke-manifest.json. Provider stopped; regular dev launcher unchanged."

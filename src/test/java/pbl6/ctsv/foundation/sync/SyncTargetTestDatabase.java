@@ -86,9 +86,11 @@ public final class SyncTargetTestDatabase {
     public static DataSource ensureLatestSchema() throws SQLException {
         var ds = dataSource();
         var flyway = configureFlyway(ds, null);
-        boolean upToDateAndValid = flyway.validateWithResult().validationSuccessful
-                && flyway.info().current() != null
-                && flyway.info().pending().length == 0;
+        var validation = flyway.validateWithResult();
+        var info = validation.validationSuccessful ? flyway.info() : null;
+        boolean upToDateAndValid = validation.validationSuccessful
+                && info.current() != null
+                && info.pending().length == 0;
         if (!upToDateAndValid) {
             try (var connection = ds.getConnection()) {
                 guard(connection);
