@@ -125,7 +125,7 @@ JWT/private HTTPS key phải ở thư mục local có ACL; không gửi key qua 
 
 ## 7. Hoàn tất và bảo trì
 
-Nếu cần kiểm Quản trị hệ thống, làm theo [hướng dẫn khởi tạo và kiểm quyền DEV](../../../tools/dev/authz/README.md) trước khi mở ứng dụng. Xem [vận hành hằng ngày](03-daily-operations.md) để khởi động và [Auth và Foundation](05-auth-and-foundation-guide.md) để kiểm đăng nhập và API. Lệnh `start` chỉ kiểm tra lịch sử Flyway, không nâng DB hay tạo lại dữ liệu mẫu.
+Để kiểm Quản trị hệ thống, làm theo [hướng dẫn kiểm quyền DEV](../authz-team-handover.md#dev). Xem [vận hành hằng ngày](03-daily-operations.md) để khởi động ứng dụng. Lệnh `start` không nâng DB hay tạo lại dữ liệu mẫu.
 
 Gia hạn certificate hiện **chưa có lệnh renew được triển khai**. Giữ DB/JWT/Accounts, stop có kiểm soát, tạo leaf thay thế bằng công cụ Windows với cùng SAN/CA=false, xuất HTTPS files và cập nhật Thumbprint/PFX DPAPI; review rồi trust thumbprint mới, kiểm HTTPS rồi gỡ đúng cert cũ. Đây là việc vận hành thủ công **NOT VERIFIED**, nên đề nghị bổ sung quy trình/command an toàn ở vòng sau. Không xóa config để ép sinh mới vì có thể mất credentials/issuer mapping.
 
