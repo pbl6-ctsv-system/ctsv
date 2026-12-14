@@ -41,11 +41,23 @@ import pbl6.ctsv.shared.ca.CaDutClient;
 import pbl6.ctsv.shared.ca.CaFailure;
 
 /**
- * Pure, stateless HTTP/JSON/ETag/input-validation helpers shared by all 20 AUTHZ admin endpoints (0 JDBC).
+ * Pure, stateless HTTP/JSON/ETag/input-validation helpers shared by AUTHZ admin endpoints (0 JDBC).
  */
 public final class AuthzAdminHttp {
 
-    public static final String BASE_PATH = "/api/ctsv/nen-tang/quan-tri/phan-quyen";
+    private static final String ADMIN_PATH = "/api/ctsv/nen-tang/quan-tri";
+    public static final String BASE_PATH = ADMIN_PATH + "/phan-quyen";
+    static final String GRANTS_ROUTE = "/cap-quyen";
+    static final String IDENTITIES_ROUTE = "/nguoi-dung";
+    static final String GRANTS_PATH = BASE_PATH + GRANTS_ROUTE;
+    static final String IDENTITIES_PATH = BASE_PATH + IDENTITIES_ROUTE;
+
+    static final String USERS_PATH = ADMIN_PATH + "/nguoi-dung";
+    static final String ACCOUNTS_ROUTE = "/tai-khoan";
+    static final String BATCH_ROUTE = "/hang-loat";
+    static final String ACCOUNTS_PATH = USERS_PATH + ACCOUNTS_ROUTE;
+    static final String BATCH_PATH = USERS_PATH + BATCH_ROUTE;
+
     public static final int DEFAULT_PAGE_SIZE = 20;
     public static final int MAX_PAGE_SIZE = 100;
     public static final int MAX_UNACTIVATED_PAGE = 500;
@@ -182,6 +194,13 @@ public final class AuthzAdminHttp {
         return trimmed;
     }
 
+    UUID requireBatchRequestId(String key) {
+        if (!UUID_V4_LOWERCASE.matcher(key).matches()) {
+            throw UserAdminDtos.invalid("requestId");
+        }
+        return UUID.fromString(key);
+    }
+
     public UUID requireIdempotencyKey(String headerValue) {
         if (headerValue == null || !UUID_V4_LOWERCASE.matcher(headerValue.trim()).matches()) {
             throw AuthzException.validation(
@@ -259,9 +278,7 @@ public final class AuthzAdminHttp {
 
     public String requireNormalizedEmail(String rawEmail) {
         if (rawEmail == null) {
-            throw AuthzException.validation(
-                    "Email là bắt buộc.",
-                    List.of(new FieldError("email", "Email không hợp lệ.", "VALIDATION_ERROR")));
+            return null;
         }
         String trimmed = rawEmail.trim();
         if (trimmed.isEmpty() || trimmed.length() > MAX_EMAIL_LENGTH) {
@@ -304,7 +321,11 @@ public final class AuthzAdminHttp {
                     List.of(new FieldError(fieldName, "Giá trị UUID là bắt buộc.", "VALIDATION_ERROR")));
         }
         try {
-            return UUID.fromString(raw.trim());
+            var id = UUID.fromString(raw.trim());
+            if (!id.toString().equalsIgnoreCase(raw.trim())) {
+                throw new IllegalArgumentException();
+            }
+            return id;
         } catch (IllegalArgumentException ex) {
             throw AuthzException.validation(
                     "Giá trị " + fieldName + " không đúng định dạng UUID.",

@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /** Test-only bridge in src/test allowing foundation.authz SQL ITs to exercise real package-private Auth classes. */
@@ -18,6 +19,31 @@ public final class AuthzAuthTestBridge {
     private static final String TEST_ISSUER = "https://auth.ctsv.test";
 
     public record Handle(AuthService authService, AuthAdministration authAdmin, String issuer) {
+        public AuthUserManagementPort management() {
+            return new AuthUserManagement(authService, authAdmin, Set.of("DAOTAO"));
+        }
+
+        public boolean bootstrap(String username, String password) {
+            return authAdmin.bootstrap(username, password);
+        }
+
+        public AuthAccess.Principal login(String username, String password) {
+            var issued = authService.login(username, password, "127.0.0.1");
+            return authService.verifyAccessToken(issued.response().accessToken());
+        }
+
+        public void changePassword(AuthAccess.Principal actor, String current, String replacement) {
+            authService.changePassword(actor, current, replacement);
+        }
+
+        public void installLegacySecret(UUID account, String oldPassword) {
+            String encoded = new Argon2PasswordEncoder(16,32,1,19456,2)
+                    .encode(oldPassword);
+            authService.db.jdbc.update("""
+                    UPDATE dbo.TaiKhoan SET MatKhauHash=?, PhienBanToken=PhienBanToken+1 WHERE ID=?
+                    """, encoded, account.toString());
+        }
+
         public AuthIdentityReadPort readPort() {
             return authService;
         }

@@ -1,3 +1,4 @@
+import { SYNC_PATH } from '../../shared/authz/adminPaths.mjs';
 import type { Domain, Group, Resource, ResourceStatus, Mode } from './syncAdminTypes';
 
 export const domains: Record<Domain, string> = {
@@ -32,7 +33,9 @@ export function tone(status: string) {
 export const modeName = (mode: Mode | null) => mode === 'full' ? 'Toàn bộ' : mode === 'incremental' ? 'Gia tăng' : '—';
 export const number = (value: number) => value.toLocaleString('vi-VN');
 export function time(value: string | null | undefined, seconds = false) {
-  if (!value) return '—';
+  if (!value) {
+    return '—';
+  }
   const date = new Date(value);
   const timeZone = 'Asia/Ho_Chi_Minh';
   const day = date.toLocaleDateString('en-GB', { timeZone, day: '2-digit', month: '2-digit' });
@@ -48,9 +51,13 @@ export function locationOf(url: string): { tab: Tab; groupId: string } {
 }
 export function syncUrl(tab: Tab, groupId: string) {
   const query = new URLSearchParams();
-  if (tab === 'history') query.set('tab', tab);
-  if (groupId) query.set('groupId', groupId);
-  return '/quan-tri/dong-bo' + (query.size ? '?' + query : '');
+  if (tab === 'history') {
+    query.set('tab', tab);
+  }
+  if (groupId) {
+    query.set('groupId', groupId);
+  }
+  return SYNC_PATH + (query.size ? '?' + query : '');
 }
 export const needsAttention = (r: Resource) => !r.readEligible || !!r.lastError || r.dirty;
 const fold = (s: string) => s.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
@@ -66,7 +73,9 @@ export interface Command {
   body: { reason: string; scope?: 'ALL' | 'CUSTOM'; resources?: string[] };
 }
 export function failedBeforeRun(row?: Resource, group?: Group) {
-  if (!row?.lastError?.groupId || !group || group.groupId !== row.lastError.groupId) return false;
+  if (!row?.lastError?.groupId || !group || group.groupId !== row.lastError.groupId) {
+    return false;
+  }
   const item = group.items.find(i => i.resource === row.resource);
   return item?.status === 'FAILED' && !item.runId && item.errorCode === row.lastError.errorCode;
 }
@@ -80,10 +89,14 @@ export function unreadyParents(rows: Resource[], selected: Resource[]) {
   const ancestors = new Set<string>();
   function collect(row: Resource) {
     for (const parent of row.parents) {
-      if (ancestors.has(parent)) continue;
+      if (ancestors.has(parent)) {
+        continue;
+      }
       ancestors.add(parent);
       const target = rows.find(r => r.resource === parent);
-      if (target) collect(target);
+      if (target) {
+        collect(target);
+      }
     }
   }
   selected.forEach(collect);
@@ -111,10 +124,14 @@ export function command(rows: Resource[], intent: Intent, raw: string): Command 
   }
   const { scope } = intent;
   if (scope === 'RETRY') {
-    if (!isId(intent.parent.groupId) || !canRetry(intent.parent)) throw new Error('Nhóm chưa thể chạy lại.');
+    if (!isId(intent.parent.groupId) || !canRetry(intent.parent)) {
+      throw new Error('Nhóm chưa thể chạy lại.');
+    }
     return { path: '/goi/' + intent.parent.groupId + '/chay-lai', body: { reason } };
   }
-  if (scope === 'ALL') return { path: '/goi', body: { scope, reason } };
+  if (scope === 'ALL') {
+    return { path: '/goi', body: { scope, reason } };
+  }
   const resources = preview(rows, intent).map(r => r.resource);
   if (!resources.length || resources.length > 24 || resources.length !== intent.selected.length) {
     throw new Error('Chọn từ 1 đến 24 tài nguyên khác nhau.');
@@ -126,7 +143,9 @@ export const outcomes = {
   PARTIAL: 'Hoàn tất một phần', PENDING: 'Đang chờ', SKIPPED: 'Bỏ qua',
 };
 export function duration(start: string, end: string | null) {
-  if (!end) return '—';
+  if (!end) {
+    return '—';
+  }
   const seconds = Math.max(0, Math.round((Date.parse(end) - Date.parse(start)) / 1000));
   return seconds < 60 ? seconds + ' giây' : Math.floor(seconds / 60) + ' phút ' + (seconds % 60) + ' giây';
 }

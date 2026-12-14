@@ -39,7 +39,7 @@ import styles from './AuthAdminPage.module.css';
 type AccountModalKind = 'profiles' | 'roles' | 'reset' | 'status' | null;
 type RbacTabId = 'roles' | 'functions';
 
-function AuthRbacCatalogView({ client }: { client: AuthClient }) {
+export function AuthRbacCatalogView({ client, embedded = false }: { client: AuthClient; embedded?: boolean }) {
   const tabsBaseId = useId();
   const searchId = useId();
   const [activeTab, setActiveTab] = useState<RbacTabId>('roles');
@@ -165,10 +165,10 @@ function AuthRbacCatalogView({ client }: { client: AuthClient }) {
     </button>
   ) : undefined;
 
-  return (
-    <SplitWorkspace wide>
+  const content = (
+    <>
       <header className={styles.pageHeader}>
-        <h1 className={styles.pageTitle}>Danh mục quyền Auth</h1>
+        {embedded ? <h2 className={styles.inspectorSectionTitle}>Tra cứu vai trò và chức năng Auth</h2> : <h1 className={styles.pageTitle}>Danh mục quyền Auth</h1>}
         <div className={styles.headerActions}>
           <button
             type="button"
@@ -349,20 +349,24 @@ function AuthRbacCatalogView({ client }: { client: AuthClient }) {
           </DataTable>
         )}
       </div>
-    </SplitWorkspace>
+    </>
   );
+  return embedded ? content : <SplitWorkspace wide>{content}</SplitWorkspace>;
 }
 
 export function AuthAdminPage({
   client,
   view = 'auth',
+  onSwitchView,
   onActivateCtsv,
 }: {
   client: AuthClient;
   view?: string;
+  onSwitchView?: (view: 'auth' | 'rbac') => void;
   onActivateCtsv?: (accountId: string) => void;
 }) {
   const isRbac = view === 'rbac';
+  const id = useId();
   const [visitedAccounts, setVisitedAccounts] = useState(!isRbac);
   const [visitedRbac, setVisitedRbac] = useState(isRbac);
 
@@ -376,13 +380,22 @@ export function AuthAdminPage({
 
   return (
     <>
+      {onSwitchView && (
+        <div className={styles.viewTabs}>
+          <EditorialTabs<'auth' | 'rbac'> baseId={id} ariaLabel="Quản trị đăng nhập"
+            tabs={[{ id: 'auth', label: 'Tài khoản' }, { id: 'rbac', label: 'Vai trò đăng nhập' }]}
+            activeTab={isRbac ? 'rbac' : 'auth'} onSelect={onSwitchView} />
+        </div>
+      )}
       {visitedAccounts && (
-        <div className={styles.viewPane} hidden={isRbac}>
+        <div className={styles.viewPane} hidden={isRbac} id={id + '-panel-auth'}
+          role={onSwitchView ? 'tabpanel' : undefined} aria-labelledby={onSwitchView ? id + '-tab-auth' : undefined}>
           <AuthAccountsView client={client} isActive={!isRbac} onActivateCtsv={onActivateCtsv} />
         </div>
       )}
       {visitedRbac && (
-        <div className={styles.viewPane} hidden={!isRbac}>
+        <div className={styles.viewPane} hidden={!isRbac} id={id + '-panel-rbac'}
+          role={onSwitchView ? 'tabpanel' : undefined} aria-labelledby={onSwitchView ? id + '-tab-rbac' : undefined}>
           <AuthRbacCatalogView client={client} />
         </div>
       )}
@@ -601,7 +614,7 @@ function AuthAccountsView({
                 className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnFull}`}
                 onClick={() => onActivateCtsv(matchedDetail.accountId)}
               >
-                Kích hoạt trên CTSV
+                Mở trong Quản lý người dùng
               </button>
             )}
             <div className={styles.inspectorActionGrid}>
@@ -905,7 +918,7 @@ function AuthAccountsView({
             });
             setBanner({
               tone: 'ok',
-              title: `Đã tạo tài khoản ${created.username}. Có thể quản lý hoặc kích hoạt trên CTSV ở ngăn chi tiết.`,
+              title: `Đã tạo tài khoản ${created.username}.`,
             });
             setReloadTick((t) => t + 1);
           }}

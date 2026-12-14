@@ -180,7 +180,8 @@ function Set-DevEnvironment([string]$HomePath,$Config,[hashtable]$Cloudinary=@{}
       ('ctsv.auth.private-key='+(ConvertTo-DevProperty (Join-Path $HomePath 'jwt-private.pem'))),
       ('ctsv.auth.public-keys[local-dev]='+(ConvertTo-DevProperty (Join-Path $HomePath 'jwt-public.pem'))),
       "ctsv.auth.origins[0]=https://127.0.0.1:$($Config.FrontendPort)",
-      'ctsv.auth.trusted-sources[0]=SIS_MOCK') + @(Get-DevFileProperties $Cloudinary)
+      'ctsv.auth.trusted-sources[0]=SIS_MOCK',
+      'ctsv.auth.trusted-sources[1]=DEV-SIS-SYNC') + @(Get-DevFileProperties $Cloudinary)
     [IO.File]::WriteAllLines((Join-Path $HomePath 'application-dev.properties'),$props,[Text.UTF8Encoding]::new($false))
     return $port
 }

@@ -1,8 +1,10 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AUTH_ACCOUNTS_PATH, AUTH_CATALOG_PATH, systemAccountUrl } from '../shared/authz/adminPaths.mjs';
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { AuthProvider, useAuth } from './providers/AuthProvider';
 import { AppShell } from './layouts/AppShell';
 import { HomePage } from './pages/HomePage';
 import {
+  activeAuthFunctions,
   buildNavigationGroups,
   isLegacySkinFeature,
   normalizePathname,
@@ -14,26 +16,82 @@ import { createAuthzStore, useAuthzStore } from '../shared/authz/authzStore';
 import { ApiError } from '../shared/auth/auth-client.mjs';
 import { setDefaultAuthzHooks } from '../shared/api/http';
 import { errorMessage } from '../shared/api/error-message';
-import { LoginLayout } from '../features/auth/components/LoginLayout';
-import { LoginPage } from '../features/auth/pages/LoginPage';
+import { AuthLoginControls, AuthRbacCatalogView, CreateAccountModal, LoginLayout, LoginPage, newPasswordError } from '../features/auth';
 import { Alert } from '../shared/ui/Alert';
 import { Button } from '../shared/ui/Button';
 import { FeedbackProvider } from '../shared/ui/Feedback';
 import styles from './App.module.css';
 import './layouts/WorkspaceSkin.css';
 
+// Load after the route guard. Let the page start its requests as soon as the module resolves,
+// without waiting for the Suspense fallback interval on the first visit.
+function adminPage<P extends object>(load: () => Promise<ComponentType<P>>, label: string) {
+  let cached: ComponentType<P> | undefined;
+  let pending: Promise<ComponentType<P>> | undefined;
+
+  function resolve() {
+    pending ??= load()
+      .then((page) => {
+        cached = page;
+        return page;
+      })
+      .finally(() => {
+        pending = undefined;
+      });
+    return pending;
+  }
+
+  return function AdminPage(props: P) {
+    const [Page, setPage] = useState(() => cached);
+    const [error, setError] = useState<unknown>();
+    useEffect(() => {
+      if (Page) {
+        return;
+      }
+      let active = true;
+      (cached ? Promise.resolve(cached) : resolve()).then(
+        (page) => {
+          if (active) {
+            setPage(() => page);
+          }
+        },
+        (reason) => {
+          if (active) {
+            setError(reason);
+          }
+        },
+      );
+      return () => {
+        active = false;
+      };
+    }, [Page]);
+    if (error) {
+      throw error;
+    }
+    return Page ? <Page {...props} /> : <p role="status" aria-busy="true">{label}</p>;
+  };
+}
+
 const LegacyAdapter = lazy(() =>
   import('./legacy/LegacyAdapter').then((m) => ({ default: m.LegacyAdapter })),
 );
 const AuthAdminPage = lazy(() =>
-  import('../features/auth/pages/AuthAdminPage').then((m) => ({ default: m.AuthAdminPage })),
+  import('../features/auth').then((m) => ({ default: m.AuthAdminPage })),
 );
-const AuthzAdminPage = lazy(() =>
-  import('../features/foundation/authz/AuthzAdminPage').then((m) => ({ default: m.AuthzAdminPage })),
+const UserAdminPage = adminPage(
+  () => import('../features/foundation').then((m) => m.UserAdminPage),
+  'Đang tải danh sách người dùng…',
 );
-
-const SyncAdminPage = lazy(() =>
-  import('../features/sync').then((m) => ({ default: m.SyncAdminPage })),
+const ChangePasswordModal = lazy(() =>
+  import('../features/auth').then((m) => ({ default: m.ChangePasswordModal })),
+);
+const AuthzAdminPage = adminPage(
+  () => import('../features/foundation').then((m) => m.AuthzAdminPage),
+  'Đang tải màn hình phân quyền CTSV…',
+);
+const SyncAdminPage = adminPage(
+  () => import('../features/sync').then((m) => m.SyncAdminPage),
+  'Đang tải trang đồng bộ…',
 );
 
 const authzStore = createAuthzStore();
@@ -334,12 +392,14 @@ function AccountWorkspace({
   );
   const goHome = useCallback(() => onNavigate('/'), [onNavigate]);
 
+  const [changingPassword, setChangingPassword] = useState(false);
+  const canManageUsers = authzState.status === 'ready'
+    && Boolean(authzState.snapshot?.platformPermissions.includes('ctsv.users.manage'));
   const canManageRoles =
     authzState.status === 'ready' &&
     Boolean(authzState.snapshot?.platformPermissions.includes('ctsv.roles.manage'));
-  const canManageAuth =
-    Boolean(me.functions?.some((fn) => fn && fn.active === true && fn.code === 'auth.accounts.manage')) ||
-    Boolean(authzState.status === 'ready' && authzState.snapshot?.authFunctions.includes('auth.accounts.manage'));
+  const authFunctions = activeAuthFunctions(me, authzState);
+  const canManageAuth = authFunctions.has('auth.accounts.manage');
 
   const content = (() => {
     if (route.kind === 'home') {
@@ -370,12 +430,12 @@ function AccountWorkspace({
               <AuthAdminPage
                 client={client}
                 view={route.view}
+                onSwitchView={canManageAuth && authFunctions.has('auth.rbac.read')
+                  ? (next) => navigateClearingNotice(next === 'auth' ? AUTH_ACCOUNTS_PATH : AUTH_CATALOG_PATH)
+                  : undefined}
                 onActivateCtsv={
-                  canManageRoles
-                    ? (accountId) =>
-                        navigateClearingNotice(
-                          `/quan-tri/phan-quyen?tab=grants&activateAccountId=${encodeURIComponent(accountId)}`,
-                        )
+                  canManageUsers
+                    ? (accountId) => navigateClearingNotice(systemAccountUrl(accountId))
                     : undefined
                 }
               />
@@ -449,24 +509,36 @@ function AccountWorkspace({
       );
     }
     if (route.kind === 'platform_admin') {
+      if (route.page === 'users') {
+        return (
+          <div data-workspace="user-admin" className={styles.editorialRouteWrap}>
+            <ChunkErrorBoundary resetKey={pathname} onBackHome={goHome}>
+              <UserAdminPage
+                client={client}
+                actorId={me.accountId}
+                passwordError={newPasswordError}
+                authControls={canManageAuth ? AuthLoginControls : undefined}
+                authCreate={canManageAuth ? CreateAccountModal : undefined}
+                catalog={authFunctions.has('auth.rbac.read') ? <AuthRbacCatalogView client={client} embedded /> : null}
+                canManageRoles={canManageRoles}
+                currentUrl={url}
+                onNavigate={navigateClearingNotice}
+              />
+            </ChunkErrorBoundary>
+          </div>
+        );
+      }
       if (route.page === 'authz') {
         return (
           <div data-workspace="authz-admin" className={styles.editorialRouteWrap}>
             <ChunkErrorBoundary resetKey={pathname} onBackHome={goHome}>
-              <Suspense
-                fallback={
-                  <p role="status" aria-busy="true">
-                    Đang tải màn hình phân quyền CTSV…
-                  </p>
-                }
-              >
-                <AuthzAdminPage
-                  client={client}
-                  canManageAuth={canManageAuth}
-                  currentUrl={url}
-                  onNavigate={navigateClearingNotice}
-                />
-              </Suspense>
+              <AuthzAdminPage
+                client={client}
+                key={String(canManageUsers)}
+                canManageUsers={canManageUsers}
+                currentUrl={url}
+                onNavigate={navigateClearingNotice}
+              />
             </ChunkErrorBoundary>
           </div>
         );
@@ -474,9 +546,7 @@ function AccountWorkspace({
       return (
         <div data-workspace="sync-admin" className={styles.editorialRouteWrap}>
           <ChunkErrorBoundary resetKey={pathname} onBackHome={goHome}>
-            <Suspense fallback={<p role="status">Đang tải trang đồng bộ…</p>}>
-              <SyncAdminPage client={client} accountId={me.accountId} currentUrl={url} onNavigate={navigateClearingNotice} />
-            </Suspense>
+            <SyncAdminPage client={client} accountId={me.accountId} currentUrl={url} onNavigate={navigateClearingNotice} />
           </ChunkErrorBoundary>
         </div>
       );
@@ -510,6 +580,7 @@ function AccountWorkspace({
       username={me.username}
       displayName={me.displayName ?? me.username}
       busy={auth.busy}
+      onChangePassword={() => setChangingPassword(true)}
       onLogout={async () => {
         await auth.logout();
       }}
@@ -519,6 +590,11 @@ function AccountWorkspace({
       onNavigate={navigateClearingNotice}
       skin={skin}
     >
+      {changingPassword && (
+        <Suspense fallback={<p role="status">Đang mở biểu mẫu…</p>}>
+          <ChangePasswordModal client={client} onClose={() => setChangingPassword(false)} />
+        </Suspense>
+      )}
       {auth.error && <Alert>{auth.error}</Alert>}
       {hotSyncNotice && (
         <div

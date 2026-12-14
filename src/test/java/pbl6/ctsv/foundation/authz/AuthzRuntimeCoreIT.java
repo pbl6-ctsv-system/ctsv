@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Real SQL Server V79 runtime IT covering PermissionCatalogCache, AuthzGrantReader, FoundationAuthzService
+ * Real SQL Server runtime IT covering PermissionCatalogCache, AuthzGrantReader, FoundationAuthzService
  * (multi-role UNION, per-grant DENY, time windows, kill-switch), and legacy isolation in FoundationRepository.roles.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -45,7 +45,7 @@ class AuthzRuntimeCoreIT {
     }
 
     @Test
-    void loadsRealV79CatalogAndUnionsMultipleDirectRolesWithPerGrantDenyTimeWindowAndKillSwitch() throws Exception {
+    void loadsRealCatalogAndUnionsMultipleDirectRolesWithPerGrantDenyTimeWindowAndKillSwitch() throws Exception {
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
@@ -56,7 +56,8 @@ class AuthzRuntimeCoreIT {
 
                 var snapshot = catalogCache.currentSnapshot();
                 assertThat(snapshot.roles()).hasSize(8);
-                assertThat(snapshot.permissions()).hasSize(19);
+                assertThat(snapshot.permissions().keySet()).containsExactlyInAnyOrderElementsOf(
+                        jdbc.queryForList("SELECT ma FROM dbo.quyen", String.class));
                 assertThat(authz.isPermissionActive("drl.round.read")).isTrue();
                 assertThat(authz.isRoleActive(DynamicRoleCode.KHOA)).isTrue();
                 assertThat(authz.checkDynamic(DynamicRoleCode.KHOA, SubsystemCode.DRL, "drl.unit.read").allowed()).isTrue();
@@ -151,6 +152,19 @@ class AuthzRuntimeCoreIT {
                     assertThat(currentLegacyRoles.getFirst().isLaGrantChuan()).isFalse();
                     assertThat(allLegacyRoles).hasSize(1);
                     assertThat(allLegacyRoles.getFirst().getVaiTro().getMa()).isEqualTo("mghp_chuyen_vien");
+
+                    var before = repository.users("cb-legacy-iso", 0, 10, 0);
+                    assertThat(before.items()).singleElement().satisfies(row ->
+                            assertThat(row.code()).endsWith("@ctsv.test"));
+                    jdbc.update("UPDATE dbo.nguoi_dung SET dia_chi_email=NULL WHERE id=?", legacyAndCanonicalUser);
+                    em.clear();
+                    var after = repository.users("cb-legacy-iso", 0, 10, 0);
+                    assertThat(after.totalElements()).isEqualTo(1);
+                    assertThat(after.items()).singleElement().satisfies(row -> {
+                        assertThat(row.id()).isEqualTo(Long.toString(legacyAndCanonicalUser));
+                        assertThat(row.name()).isEqualTo("Synthetic cb-legacy-iso");
+                        assertThat(row.code()).isNull();
+                    });
                 }
 
                 var catalogCache = new PermissionCatalogCache(jdbc, Clock.systemUTC());
@@ -162,10 +176,23 @@ class AuthzRuntimeCoreIT {
 
                 // Canonical admin_ctsv grants new platform permissions, and never satisfies legacy role 'ctsv.roles.manage'
                 long canonicalAdmin = createStaffUser(jdbc, "cb-canon-admin");
-                insertCanonicalGrant(jdbc, canonicalAdmin, "admin_ctsv", "CTSV", -60, null);
+                long adminGrant = insertCanonicalGrant(jdbc, canonicalAdmin, "admin_ctsv", "CTSV", -60, null);
                 assertThat(authz.checkPlatformPermission(canonicalAdmin, "ctsv.roles.manage").allowed()).isTrue();
                 assertThat(authz.resolveDirectBootstrap(canonicalAdmin).platformPermissions())
+                        .containsExactlyInAnyOrder("ctsv.roles.manage", "ctsv.sync.manage", "ctsv.users.manage");
+                assertThat(authz.checkPlatformPermission(canonicalAdmin, "ctsv.users.manage").allowed()).isTrue();
+                insertDeny(jdbc, adminGrant, "ctsv.users.manage", canonicalAdmin);
+                assertThat(authz.checkPlatformPermission(canonicalAdmin, "ctsv.users.manage").allowed()).isFalse();
+                assertThat(authz.resolveDirectBootstrap(canonicalAdmin).platformPermissions())
                         .containsExactlyInAnyOrder("ctsv.roles.manage", "ctsv.sync.manage");
+                jdbc.update("DELETE FROM dbo.phan_quyen_nguoi_dung_tu_choi WHERE grant_id = ?", adminGrant);
+                assertThat(authz.checkPlatformPermission(canonicalAdmin, "ctsv.users.manage").allowed()).isTrue();
+                jdbc.update("UPDATE dbo.quyen SET dang_hoat_dong=0 WHERE ma=N'ctsv.users.manage'");
+                jdbc.update("UPDATE dbo.authz_catalog_meta SET catalog_version=catalog_version+1 WHERE id=1");
+                catalogCache.reload();
+                assertThat(authz.checkPlatformPermission(canonicalAdmin, "ctsv.users.manage").reason())
+                        .isEqualTo(DenialReason.FEATURE_DISABLED_BY_KILLSWITCH);
+                assertThat(authz.checkPlatformPermission(canonicalAdmin, "ctsv.roles.manage").allowed()).isTrue();
 
                 Integer legacyMatches = jdbc.queryForObject(
                         """

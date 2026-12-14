@@ -1,3 +1,4 @@
+import { ROLES_PATH, USERS_PATH } from '../../../shared/authz/adminPaths.mjs';
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
 import {
@@ -28,14 +29,14 @@ const ADMIN_TABS: readonly EditorialTabItem<AuthzAdminTabId>[] = [
 
 export interface AuthzAdminPageProps {
   client: AuthClient;
-  canManageAuth: boolean;
+  canManageUsers: boolean;
   currentUrl: string;
   onNavigate: (href: string, replace?: boolean) => void;
 }
 
 export function AuthzAdminPage({
   client,
-  canManageAuth,
+  canManageUsers,
   currentUrl,
   onNavigate,
 }: AuthzAdminPageProps) {
@@ -48,9 +49,6 @@ export function AuthzAdminPage({
     switches: parsedQuery.tab === 'switches',
     audit: parsedQuery.tab === 'audit',
   }));
-  const [pendingActivateAccountId, setPendingActivateAccountId] = useState<string>(
-    parsedQuery.activateAccountId,
-  );
   const [headerActions, setHeaderActions] = useState<ReactNode>(null);
   const [inspectorNode, setInspectorNode] = useState<ReactNode>(null);
 
@@ -77,8 +75,7 @@ export function AuthzAdminPage({
   useEffect(() => {
     setActiveTab(parsedQuery.tab);
     setVisitedTabs((prev) => (prev[parsedQuery.tab] ? prev : { ...prev, [parsedQuery.tab]: true }));
-    setPendingActivateAccountId(parsedQuery.activateAccountId);
-  }, [parsedQuery.tab, parsedQuery.activateAccountId]);
+  }, [parsedQuery.tab]);
 
   useEffect(() => {
     if (!catalogNeeded) {
@@ -208,7 +205,7 @@ export function AuthzAdminPage({
       setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
       setHeaderActions(null);
       setInspectorNode(null);
-      onNavigate(`/quan-tri/phan-quyen?tab=${nextTab}`, true);
+      onNavigate(`${ROLES_PATH}?tab=${nextTab}`, true);
     },
     [activeTab, onNavigate],
   );
@@ -223,16 +220,7 @@ export function AuthzAdminPage({
     selectTab('grants');
   }, [selectTab]);
 
-  const handleConsumeActivateAccountId = useCallback(() => {
-    setPendingActivateAccountId('');
-    if (parsedQuery.activateAccountId) {
-      onNavigate('/quan-tri/phan-quyen?tab=grants', true);
-    }
-  }, [parsedQuery.activateAccountId, onNavigate]);
-
-  const handleNavigateAuthAccounts = useCallback(() => {
-    onNavigate('/quan-tri/tai-khoan');
-  }, [onNavigate]);
+  const openUsers = useCallback(() => onNavigate(USERS_PATH), [onNavigate]);
 
   return (
     <SplitWorkspace wide inspector={inspectorNode} inspectorOpen={Boolean(inspectorNode)}>
@@ -266,10 +254,7 @@ export function AuthzAdminPage({
             grantDetailVersion={grantDetailVersion}
             grantLink={grantLink}
             onShowHistory={showGrantHistory}
-            canManageAuth={canManageAuth}
-            initialActivateAccountId={pendingActivateAccountId}
-            onConsumeActivateAccountId={handleConsumeActivateAccountId}
-            onNavigateAuthAccounts={canManageAuth ? handleNavigateAuthAccounts : undefined}
+            onOpenUsers={canManageUsers ? openUsers : undefined}
             onHeaderActionsChange={setHeaderActions}
             onInspectorChange={setInspectorNode}
             onAuditMutated={notifyAuditMutated}
@@ -323,6 +308,7 @@ export function AuthzAdminPage({
         >
           <AuditTab
             key={auditTarget.visit}
+            canManageUsers={canManageUsers}
             initialGrantId={auditTarget.grantId}
             onShowGrant={showCurrentGrant}
             client={client}

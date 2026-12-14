@@ -1,190 +1,243 @@
-# Bàn giao Phân quyền Dùng chung CTSV (`AUTHZ`)
+# Bàn giao phân quyền dùng chung CTSV
 
-> **Mốc áp dụng:** Hạ tầng `AUTHZ` hoàn tất tại nền Flyway `V79` (`V60`/`V61`/`V66`/`V79`; danh mục chuẩn `8 vai trò / 19 quyền / 22 trần / 22 mẫu`; nhánh `main` hiện đã có thêm `V80`–`V81` của SHCN Phase 2 nên migration mở rộng tiếp theo đánh số từ `V82+` sau Cổng Git). Tài liệu này là ngữ cảnh tích hợp độc lập trong repo `ctsv/` dành cho lập trình viên và AI coding agent của khối `SYNC` cùng 4 phân hệ (`DRL`, `MGHP`, `HOC_BONG`, `SHCN`).
-> **Lưu ý:** Tài liệu này là chuẩn vận hành hiện hành, thay thế 2 bản phân tích/thiết kế nháp ngày 29/11/2026 trong `docs/shared/` (`auth-foundation-role-permission-analysis-20261129.md`, `centralized-rbac-technical-design-20261129.md`). Hướng dẫn bootstrap DEV cục bộ xem tại [tools/dev/authz/README.md](../../tools/dev/authz/README.md).
+Tài liệu mô tả mô hình quản trị ngang quyền B2.1 áp dụng từ [Flyway V98](../../src/main/resources/db/migration/V98__authz_m3_users.sql). Mục 1–3 dành cho người vận hành. Mục 4–6 dành cho nhóm tích hợp API, giao diện và dữ liệu. Mục 7 dùng để kiểm chứng sau tích hợp.
 
----
+[Hướng dẫn Auth và Foundation](team-handover-p00-p04/05-auth-and-foundation-guide.md) · [Khởi tạo quyền DEV](../../tools/dev/authz/README.md) · [Khai báo phân hệ trên frontend](../../frontend/src/app/navigation/README.md)
 
-## 0. Hai đường tích hợp & tương thích ngược
+## 1. Quyền nào mở chức năng nào?
 
-| Đường tích hợp | Đối tượng áp dụng | Thành phần chạm tới | Tương thích cũ |
+[App.tsx](../../frontend/src/app/App.tsx) hiển thị từng mục trong nhóm **Quản trị hệ thống** theo quyền hiệu lực của tài khoản. Quản trị viên có đủ ba quyền nền tảng thấy ba mục dưới đây.
+
+| Chức năng | URL giao diện | Quyền yêu cầu | Mẫu mặc định của `admin_ctsv / CTSV` |
 |---|---|---|---|
-| **Đường A — Nền tảng** | `SYNC` (và tác vụ quản trị nền tảng CTSV) | API `/api/ctsv/nen-tang/quan-tri/**` · `FoundationAuthzRequestContext` + `checkPlatformPermission` · FE `/quan-tri/dong-bo` theo `platformPermissions` (`ctsv.sync.manage`) | Không cần SPI, không đụng `areaRegistry.tsx` |
-| **Đường B — 4 Phân hệ** | `DRL`, `MGHP`, `HOC_BONG`, `SHCN` | DB migration tiếp theo sau Cổng Git (`V82+`: `quyen`, `vai_tro_tran_quyen`, `vai_tro_quyen`, Filtered Index L2) · BE `FoundationAuthzPort` + 1 Spring bean `SubsystemContextualRoleContributor` · FE `areaRegistry.tsx` + `allowedActions[]` | Phân hệ chưa cắt chuyển chạy song song qua [LegacyAdapter.tsx](../../frontend/src/app/legacy/LegacyAdapter.tsx) và đường API cũ mà không vỡ |
+| Quản lý người dùng | `/quan-tri/nguoi-dung` | `ctsv.users.manage` | Bật, có thể bỏ |
+| Phân quyền CTSV | `/quan-tri/phan-quyen` | `ctsv.roles.manage` | Bắt buộc, khóa trong ma trận |
+| Đồng bộ dữ liệu | `/quan-tri/dong-bo` | `ctsv.sync.manage` | Bật, có thể bỏ |
 
-Màn hình quản trị `/quan-tri/phan-quyen` (20 API tại [AuthzAdminController.java](../../src/main/java/pbl6/ctsv/foundation/authz/admin/AuthzAdminController.java) và [AuthzIdentityAdminController.java](../../src/main/java/pbl6/ctsv/foundation/authz/admin/AuthzIdentityAdminController.java)) đọc động theo danh mục DB — phân hệ mới chỉ cần seed danh mục ở migration tiếp theo (`V82+`) là tự quản trị được cấp quyền, mẫu vai trò, tắt khẩn cấp và nhật ký mà **không sửa lõi Foundation hay FE quản trị**.
+### Khi một người quản trị cả Auth và CTSV
 
----
+| Quyền hiệu lực | Người dùng thấy gì? |
+|---|---|
+| Có `ctsv.users.manage` | Mở **Quản lý người dùng**. Trong chi tiết, `auth.accounts.manage` cho phép quản lý đăng nhập qua Auth. Quyền `auth.rbac.read` mở thêm tab **Vai trò đăng nhập**. Menu không lặp mục Auth. |
+| Thiếu `ctsv.users.manage`, có `auth.accounts.manage` | Mở **Quản trị tài khoản** tại `/quan-tri/tai-khoan`. Có thể chuyển sang danh mục nếu có thêm `auth.rbac.read`. |
+| Thiếu hai quyền trên, có `auth.rbac.read` | Mở **Danh mục quyền Auth** tại `/quan-tri/danh-muc-quyen`. |
+| Chỉ có `ctsv.roles.manage` | Có thể chọn người để cấp vai trò. Bộ chọn chỉ hiện thông tin cần thiết. Không được đọc chi tiết tài khoản hoặc sửa danh tính. |
 
-## 1. Kiến trúc 3 lớp (`L0 → L1A → L1B`) & 8 vai trò chuẩn
+Các URL Auth trực tiếp vẫn kiểm quyền Auth tương ứng. Tên vai trò, chức vụ nguồn và việc nhìn thấy một nút trên màn hình không đủ để cấp quyền. [Bộ định tuyến](../../frontend/src/app/navigation/area-model.ts) kiểm quyền trước khi mở màn hình. Backend kiểm lại quyền trên từng yêu cầu và đối tượng.
 
-| Lớp | Trách nhiệm | Bảng / Nguồn dữ liệu |
+### Quản trị ngang quyền
+
+- `admin_ctsv` có tên hiển thị **Quản trị hệ thống**, chỉ áp dụng trong `CTSV`. Vai trò này không tự cấp quyền nghiệp vụ của bốn phân hệ.
+- Quản trị viên được chỉnh ngoại lệ của mình và của nhau. Bỏ tích một quyền tùy chọn tạo `DENY` cho đúng lượt cấp. Tích lại gỡ ngoại lệ trong giới hạn mẫu và công tắc đang bật. Thao tác cần lý do và được ghi nhật ký.
+- Thay đổi mẫu áp dụng cho cả lượt cấp hiện hữu. Tắt rồi bật lại một quyền trong mẫu vẫn giữ ngoại lệ cá nhân. Quyền quản lý phân quyền luôn bắt buộc. Hệ thống chặn tự khóa và bảo vệ quản trị viên cuối cùng.
+- Tài khoản có `AUTH_ADMIN` luôn mang nhãn **Quản trị Auth gốc**, kể cả khi kiêm `admin_ctsv`. Phần CTSV chỉ hiện thông tin tối thiểu và ngăn thay đổi trực tiếp hoặc qua danh tính dùng chung. Thao tác quản trị gốc đi qua Auth. Ngoại lệ CTSV vẫn chỉnh tại Phân quyền CTSV.
+
+## 2. Quản lý người dùng
+
+**Chọn đúng đối tượng.** `accountId` là UUID tài khoản Auth, `userId` là ID danh tính CTSV, `profileId` là ID hồ sơ kèm loại sinh viên hoặc cán bộ. Một danh tính có thể gắn nhiều tài khoản. Chỉ dùng liên kết đã xác minh để xác định chủ sở hữu.
+
+### 2.1. Tìm tài khoản hoặc chọn hồ sơ
+
+| Tab giao diện | Cách sử dụng | Dữ liệu được tải |
 |---|---|---|
-| **L0 — Auth** | Xác thực JWT, `PhienBanToken`, cổng vào `ctsv.access` và quyền tài khoản `auth.accounts.manage`, `auth.rbac.read` | `TaiKhoan`, `VaiTro`, `ChucNang` (cấm lưu vai trò/quyền nghiệp vụ phân hệ ở L0) |
-| **L1A — Định danh** | Hồ sơ người dùng CTSV (`userId`, `staffId`, `studentId`), trạng thái `dang_hoat_dong`, `authz_version` | `dbo.nguoi_dung`, `dbo.dinh_danh_dang_nhap` (đã xác minh), `dbo.can_bo`, `dbo.sinh_vien` |
-| **L1B — Phân quyền nền** | Danh mục 8 vai trò, `quyen`, trần `vai_tro_tran_quyen`, mẫu `vai_tro_quyen`, bản cấp chuẩn `la_grant_chuan = 1`, ngoại lệ `DENY`, audit | `dbo.vai_tro`, `dbo.quyen`, `dbo.vai_tro_tran_quyen`, `dbo.vai_tro_quyen`, `dbo.phan_quyen_nguoi_dung`, `dbo.phan_quyen_nguoi_dung_tu_choi`, `dbo.authz_catalog_meta`, `dbo.nhat_ky_phan_quyen` |
-| **L2 — Phân hệ** | Phân công đợt/đơn vị/lớp, sở hữu hồ sơ cá nhân, vòng đời đợt, trạng thái bàn giao, `allowedActions[]` | Bảng nghiệp vụ riêng của từng phân hệ |
+| **Tài khoản** | Mở mặc định, bảng chiếm trọn vùng nội dung. Mỗi UUID một dòng, kể cả người có hai loại hồ sơ. Chọn dòng để mở chi tiết, đóng để trở lại bộ lọc và trang đang xem. | `tab=accounts`, lọc `profileType` theo `student`, `staff` hoặc `system`. Chỉ gọi chi tiết khi chọn dòng hoặc mở liên kết có đích. |
+| **Cấp từ hồ sơ** | Chọn sinh viên hoặc cán bộ bằng bộ lọc. Có thể chọn từng người, trang hiện tại hoặc toàn bộ kết quả. | URL giao diện dùng `tab=provision&profile=student` hoặc `profile=staff`. API dùng `tab=student` hoặc `tab=staff` kèm `status=NO_ACCOUNT`. |
+| **Vai trò đăng nhập** | Tra cứu vai trò và quyền Auth khi có `auth.rbac.read`. | Chỉ nạp danh mục khi cần. Cấp và thu hồi vai trò đăng nhập nằm ở chi tiết tài khoản khi có quyền Auth tương ứng. |
 
-### 8 vai trò chuẩn ([V61](../../src/main/resources/db/migration/V61__authz_m2_standby_catalogue.sql), [V79](../../src/main/resources/db/migration/V79__authz_m2_finalize.sql))
+| Trạng thái | Cách xử lý |
+|---|---|
+| Chưa có tài khoản | Kiểm điều kiện tạo trong **Cấp từ hồ sơ**. |
+| Chờ hoàn tất | Đã có đăng nhập nhưng thiếu quyền vào cổng, danh tính hoặc liên kết. Mở đúng tài khoản và chọn **Hoàn tất**. |
+| Đang hoạt động | Có thể chỉnh sửa theo `allowedActions` của bản ghi. |
+| Đã khóa | Kiểm trạng thái đăng nhập và danh tính CTSV trước khi mở khóa. Trạng thái này được ưu tiên khi liên kết cũng chưa đầy đủ. |
 
-| `vai_tro.ma` | `cach_gan` | `pham_vi_mac_dinh` | `GrantModuleCode` hợp lệ | Điều kiện định danh | Bảo vệ |
+Cảnh báo xung đột và nhãn quản trị gốc hiển thị riêng với trạng thái. Khóa danh tính có thể ảnh hưởng nhiều tài khoản. Khi nguồn không còn hồ sơ, giữ liên kết lịch sử và chặn gắn mới. Đồng bộ dữ liệu không tự cấp, khóa hoặc xóa tài khoản.
+
+### 2.2. Tạo mới hoặc hoàn tất
+
+- **Sinh viên và cán bộ.** Cần họ tên, mã hợp lệ, loại hồ sơ và định danh ngoài xác minh được từ nguồn tin cậy còn hiện diện. Dùng MSSV hoặc mã cán bộ làm tên đăng nhập, giữ số 0 đầu. Lớp, đơn vị, ngày sinh, điện thoại và email đều có thể thiếu. Email nếu có phải hợp lệ và duy nhất. Nghiệp vụ ký có thể yêu cầu email riêng.
+- **Tài khoản độc lập.** Chọn **Tạo tài khoản hệ thống** rồi nhập tên đăng nhập và họ tên. Người có quyền quản trị Auth có thể chọn **Chỉ tạo đăng nhập Auth** nếu chưa cần danh tính CTSV.
+- **Tài khoản CTSV mới.** Một lần xác nhận tạo đăng nhập Auth, cấp `CTSV_USER`, tạo danh tính và gắn hồ sơ hợp lệ nếu có. Nếu một bước thất bại, toàn bộ thay đổi của người đó được hoàn tác. Quy trình này không cấp `AUTH_ADMIN`, vai trò nghiệp vụ hoặc phân công trong phân hệ.
+- **Tài khoản cũ.** Đối chiếu đúng UUID và hồ sơ Auth đã xác minh, bổ sung phần thiếu trong một lần xác nhận, tối đa một hồ sơ mỗi loại. Giữ tài khoản, mật khẩu và quyền hiện có. Không hoàn tất theo lô hoặc tự hoàn tất khi đăng nhập hay đồng bộ.
+
+<a id="tao-lo"></a>
+
+### 2.3. Tạo hàng loạt
+
+1. Chọn từng hồ sơ, trang hiện tại hoặc toàn bộ kết quả theo bộ lọc. Chọn `PROFILE_CODE` để dùng MSSV hoặc mã cán bộ của từng người làm mật khẩu ban đầu, hoặc `SHARED` để nhập một mật khẩu chung.
+2. Xem trước toàn bộ tập chọn. Kiểm số đủ điều kiện, đã có tài khoản, thiếu dữ liệu, ngoài diện và xung đột. Chỉ đưa hồ sơ đang học hoặc đang công tác, đủ dữ liệu và không xung đột vào lô. Người đã nghỉ, tốt nghiệp hoặc chưa rõ tình trạng được xem xét riêng. Nếu đổi tập chọn hay chế độ mật khẩu, cần xem trước lại.
+3. Xác nhận một lần với lý do chung. Gửi tối đa 100 hồ sơ mỗi yêu cầu. Mỗi hồ sơ có giao dịch, nhật ký và biên nhận riêng. Khi mất quyền hoặc nguồn bận, dừng gửi tiếp và giữ kết quả đã biết.
+4. Nếu mất phản hồi, đối chiếu từng cặp `requestId` và `profileId`. `RECORDED` trả kết quả đã ghi. Với `UNKNOWN`, tải lại dữ liệu, xem trước lần nữa rồi quyết định có tiếp tục hay không. Không tự gửi lại mật khẩu.
+
+Nhà trường bàn giao mật khẩu ngoài CTSV. Người dùng chủ động đổi mật khẩu sau khi đăng nhập. Hệ thống không yêu cầu kích hoạt hoặc ép đổi mật khẩu lần đầu. Thông báo nghiệp vụ gửi riêng cho tài khoản liên quan và không chứa mật khẩu. [Chính sách mật khẩu của Auth](team-handover-p00-p04/05-auth-and-foundation-guide.md) áp dụng cho cả tạo đơn, tạo lô, đặt lại và tự đổi.
+
+### 2.4. API quản lý tài khoản
+
+Các đường dẫn dưới đây tương đối với `/api/ctsv/nen-tang/quan-tri/nguoi-dung`. [UserAdminController](../../src/main/java/pbl6/ctsv/foundation/authz/admin/UserAdminController.java) yêu cầu `ctsv.users.manage` cho toàn bộ nhóm.
+
+| Phương thức và đường dẫn | Yêu cầu tích hợp |
+|---|---|
+| `GET` tại đường dẫn gốc | Danh sách theo tab, bộ lọc và phân trang. API vẫn nhận `tab=system` cho luồng cũ. |
+| `GET /bo-loc` | `kind` nhận `classes`, `units` hoặc `cohorts`. Tải khi mở bộ lọc hoặc khôi phục ID đã chọn. Giữ nguyên quyền danh mục MGHP. |
+| `POST /tai-khoan` | Dùng `Idempotency-Key` cho một lần tạo. Với hồ sơ dùng `profileId`, với tài khoản độc lập dùng `tab=system`, `username` và `fullName`. |
+| `GET /tai-khoan/{accountId}` | Đọc đúng UUID và ETag chi tiết tài khoản CTSV. |
+| `POST /tai-khoan/{accountId}/hoan-tat` | Gửi `If-Match`, hồ sơ cần hoàn tất và lý do. |
+| `PUT /tai-khoan/{accountId}/trang-thai` hoặc `PUT /tai-khoan/{accountId}/mat-khau` | Gửi `If-Match` của chi tiết tài khoản CTSV và lý do. Đặt lại mật khẩu thành công trả `204`. |
+| `POST /hang-loat/xem-truoc` | Giao diện gửi `format: "compact"` để nhận `selectionVersion`, `eligible` và `excluded` trong một lần, bỏ `page` và `size`. Bỏ `format` để dùng phân trang cũ. |
+| `POST /hang-loat` | Từng dòng có `profileId`, ETag và `requestId` UUID v4 riêng. Chỉ gửi `sharedPassword` với chế độ `SHARED`. |
+| `POST /hang-loat/doi-chieu` | Chỉ gửi `tab` và `items` gồm các cặp khóa và ID hồ sơ. |
+
+[AuthUserManagementPort](../../src/main/java/pbl6/ctsv/auth/AuthUserManagementPort.java) tham gia giao dịch Foundation của từng tài khoản. Auth chuẩn bị giá trị băm trước khi giữ khóa và chịu trách nhiệm thu hồi phiên. Xem [bảng ETag theo đối tượng](team-handover-p00-p04/05-auth-and-foundation-guide.md#etag) trước khi ghi.
+
+### 2.5. Liên kết đã lưu từ giao diện cũ
+
+| Liên kết | Kết quả |
+|---|---|
+| `/quan-tri/phan-quyen?tab=templates&activateAccountId=%20+` | Giữ tab ma trận, kiểm `ctsv.roles.manage` và không đọc tài khoản. Áp dụng cả khi thiếu tham số hoặc giá trị rỗng. |
+| `/quan-tri/phan-quyen?activateAccountId={uuid}` | Nếu còn giá trị sau khi bỏ khoảng trắng, cần `ctsv.users.manage` để mở chi tiết đúng UUID. Chỉ mở liên kết không làm thay đổi dữ liệu. |
+| `/quan-tri/nguoi-dung?tab=staff&unitId=` | Mở Tài khoản. Với `tab=student` hoặc `tab=staff`, chỉ chuyển sang Cấp từ hồ sơ khi có `status=NO_ACCOUNT` hoặc ID bộ lọc hợp lệ của loại hồ sơ đó. |
+| `/quan-tri/nguoi-dung?tab=provision&profile=staff&accountId=%20` | Giữ Cấp từ hồ sơ của cán bộ. Chỉ ưu tiên chi tiết tài khoản khi `accountId` có nội dung. |
+
+Cách đọc tham số được dùng chung tại [adminPaths.mjs](../../frontend/src/shared/authz/adminPaths.mjs) và [userAdminModel.ts](../../frontend/src/features/foundation/users/userAdminModel.ts).
+
+## 3. Phân quyền CTSV và Đồng bộ dữ liệu
+
+### 3.1. Phân quyền CTSV
+
+[AuthzAdminController](../../src/main/java/pbl6/ctsv/foundation/authz/admin/AuthzAdminController.java) xử lý các tác vụ dưới `/api/ctsv/nen-tang/quan-tri/phan-quyen`.
+
+| Tab | Tác vụ | Đường dẫn chính |
+|---|---|---|
+| Cấp quyền & Ngoại lệ | Tìm người đang hoạt động, cấp vai trò theo phân hệ, sửa hiệu lực, thu hồi hoặc chỉnh ngoại lệ từng lượt cấp | `/cap-quyen`, `/cap-quyen/{grantId}`, `/nguoi-dung/{userId}/hieu-luc` |
+| Ma trận quyền vai trò | Xem trần và thay đổi quyền mặc định của vai trò trong phân hệ | `/vai-tro`, `/vai-tro/{roleCode}/phan-he/{moduleCode}/quyen` |
+| Tắt / Bật khẩn cấp | Đổi trạng thái vai trò hoặc quyền được phép thay đổi | `/vai-tro/{roleCode}/trang-thai`, `/quyen/{permissionCode}/trang-thai` |
+| Nhật ký phân quyền | Đối chiếu người thao tác, đối tượng, lý do và thay đổi | `/nhat-ky` |
+
+**Cùng tiền tố URL, quyền phụ thuộc thao tác.** [AuthzIdentityAdminController](../../src/main/java/pbl6/ctsv/foundation/authz/admin/AuthzIdentityAdminController.java) dùng `ctsv.roles.manage` cho bộ chọn `GET /nguoi-dung`. Đọc chi tiết, tra tài khoản chưa kích hoạt, tra hồ sơ chưa gắn, tạo hoặc sửa danh tính cần `ctsv.users.manage`. Khi sửa danh tính bằng `PATCH /nguoi-dung/{userId}`, bỏ trường email để giữ giá trị hoặc gửi `null` để xóa.
+
+### 3.2. Đồng bộ dữ liệu
+
+- [SyncAdminController](../../src/main/java/pbl6/ctsv/foundation/sync/SyncAdminController.java) nhận yêu cầu dưới `/api/ctsv/nen-tang/quan-tri/dong-bo`. Ba API đọc là `GET /tong-quan`, `GET /luot` và `GET /goi/{groupId}`. Hai lệnh ghi là `POST /goi` và `POST /goi/{groupId}/chay-lai`.
+- SYNC nằm trong Foundation. [SyncAdminService](../../src/main/java/pbl6/ctsv/foundation/sync/SyncAdminService.java) kiểm `ctsv.sync.manage` qua `AuthzAdminSupport` trước khi xử lý và kiểm lại quyền hiệu lực trong giao dịch. Lệnh chạy và chạy lại dùng `Idempotency-Key`. Chỉ theo dõi nhóm khi nhận `202` và `Location` khớp với `groupId`.
+
+## 4. Cách hệ thống xác định quyền
+
+### 4.1. Phân chia trách nhiệm
+
+| Lớp | Dữ liệu và trách nhiệm |
+|---|---|
+| L0 · Auth | Xác thực JWT, kiểm `PhienBanToken`, cổng `ctsv.access` và quyền Auth. Các bảng `TaiKhoan`, `VaiTro`, `ChucNang` lưu dữ liệu đăng nhập. |
+| L1A · Danh tính CTSV | `nguoi_dung` và `dinh_danh_dang_nhap` liên kết tài khoản đã xác minh với danh tính, hồ sơ cán bộ hoặc sinh viên. Kiểm `dang_hoat_dong` và phiên bản `authz_version`. |
+| L1B · Phân quyền CTSV | Foundation quản lý vai trò, quyền, trần, mẫu, lượt cấp trực tiếp, ngoại lệ, phiên bản danh mục và nhật ký. |
+| L2 · Phân hệ | Mỗi phân hệ kiểm người được phân công, chủ sở hữu, phạm vi lớp hoặc đơn vị, vòng đời đợt, trạng thái hồ sơ và hành động được phép. |
+
+### 4.2. Danh mục vai trò và quyền hiệu lực
+
+Tại V98, [AuthzSchemaIT](../../src/test/java/pbl6/ctsv/foundation/authz/AuthzSchemaIT.java) đối chiếu **8 vai trò chuẩn, 25 quyền, 29 liên kết trần và 29 liên kết mẫu mặc định** trên toàn hệ thống, gồm Học bổng. Chỉ đếm vai trò có `cach_gan IS NOT NULL`. Số liên kết mẫu có thể thay đổi khi quản trị viên sửa ma trận.
+
+| `vai_tro.ma` | `cach_gan` | `pham_vi_mac_dinh` | Phạm vi áp dụng | Điều kiện định danh | Bảo vệ |
 |---|---|---|---|---|:-:|
-| `admin_ctsv` | `GAN_TRUC_TIEP` | `TOAN_TRUONG` | Chỉ `CTSV` *(không phủ 4 phân hệ)* | Không bắt buộc `staffId` | `true` |
-| `pho_hieu_truong` | `GAN_TRUC_TIEP` | `TOAN_TRUONG` | `MGHP \| HOC_BONG \| SHCN \| DRL` *(cấm `CTSV`)* | Bắt buộc `staffId != null` | `false` |
-| `pho_truong_phong` | `GAN_TRUC_TIEP` | `TOAN_TRUONG` | `MGHP \| HOC_BONG \| SHCN \| DRL` *(cấm `CTSV`)* | Bắt buộc `staffId != null` | `false` |
-| `cv_ctsv` | `GAN_TRUC_TIEP` | `TOAN_TRUONG` | `MGHP \| HOC_BONG \| SHCN \| DRL` *(cấm `CTSV`)* | Bắt buộc `staffId != null` | `false` |
+| `admin_ctsv` | `GAN_TRUC_TIEP` | `TOAN_TRUONG` | Chỉ `CTSV` | Không bắt buộc `staffId` | `true` |
+| `pho_hieu_truong` | `GAN_TRUC_TIEP` | `TOAN_TRUONG` | Một trong bốn phân hệ nghiệp vụ | Bắt buộc `staffId != null` | `false` |
+| `pho_truong_phong` | `GAN_TRUC_TIEP` | `TOAN_TRUONG` | Một trong bốn phân hệ nghiệp vụ | Bắt buộc `staffId != null` | `false` |
+| `cv_ctsv` | `GAN_TRUC_TIEP` | `TOAN_TRUONG` | Một trong bốn phân hệ nghiệp vụ | Bắt buộc `staffId != null` | `false` |
 | `khoa` | `SUY_DIEN_DONG` | `DON_VI` | Suy từ bảng phân công L2 | `staffId != null` | `false` |
 | `gvcn` | `SUY_DIEN_DONG` | `LOP` | Suy từ bảng phân công L2 | `staffId != null` | `false` |
 | `lop_truong` | `SUY_DIEN_DONG` | `LOP` | Suy từ bảng phân công L2 | `studentId != null` | `false` |
 | `sinh_vien` | `SUY_DIEN_DONG` | `CA_NHAN` | Suy từ vòng đời đợt / hồ sơ L2 | `studentId != null` | `false` |
 
-**Công thức quyền hiệu lực ([PermissionResolver.java](../../src/main/java/pbl6/ctsv/foundation/authz/PermissionResolver.java)):**
-- **Cấp trực tiếp:** Hợp (`UNION`) trên mọi bản cấp chuẩn (`la_grant_chuan = 1`) đang hiệu lực của cùng `moduleCode`: `(vai_tro_tran_quyen ∩ vai_tro_quyen ∩ role.active ∩ perm.active) \ DENY(grantId)`.
-- Từ `V79`, một cán bộ **được kiêm nhiều vai trò trực tiếp cùng lúc trên cùng phân hệ** (ví dụ `cv_ctsv` + `pho_truong_phong`); cột `mac_dinh_chan` đã bị bỏ hẳn, chỉ dùng `DENY` thủ công theo từng `grantId`.
-- **Không có ký hiệu wildcard `'*'`** ở mã quyền hay mã phân hệ. Hai enum tách biệt: `SubsystemCode` (`MGHP | HOC_BONG | SHCN | DRL`) và `GrantModuleCode` (thêm `CTSV`).
+- **Vai trò cấp trực tiếp.** [PermissionResolver](../../src/main/java/pbl6/ctsv/foundation/authz/PermissionResolver.java) xét từng lượt cấp chuẩn còn hiệu lực (`la_grant_chuan = 1`). Lấy giao của trần và mẫu trong đúng phân hệ, loại vai trò hoặc quyền đã tắt rồi trừ `DENY` của lượt cấp đó. Quyền hiệu lực là hợp của các kết quả. Một cán bộ có thể kiêm `cv_ctsv` và `pho_truong_phong` trên cùng phân hệ.
+- **Vai trò động.** Bốn vai trò `khoa`, `gvcn`, `lop_truong`, `sinh_vien` được suy ra từ dữ liệu L2. Không ghi lượt cấp trực tiếp cho các vai trò này hoặc tạo khóa ngoại từ bảng phân công đến `dbo.vai_tro`.
+- **Mã phân hệ.** `SubsystemCode` gồm `MGHP`, `HOC_BONG`, `SHCN`, `DRL`. `GrantModuleCode` có thêm `CTSV`. Luôn chỉ định mã cụ thể, không dùng ký tự đại diện.
+- **Quyền tệp.** Trong 5 mã `ctsv.*`, chỉ ba quyền ở mục 1 có thể xuất hiện trong `platformPermissions`. Hai quyền `ctsv.files.uploadDocument` và `ctsv.files.uploadEvidence` chỉ có hiệu lực tại phân hệ có trần và mẫu tương ứng.
 
-**4 quyền `ctsv.*` hiện có trong `dbo.quyen` (sau [V66](../../src/main/resources/db/migration/V66__authz_remove_unused_aux_permissions.sql)):**
-- `ctsv.roles.manage` (`chi_doc = 0`, `la_quyen_bao_ve = 1`, `la_bat_buoc = 1` trên `admin_ctsv`/`CTSV` — khóa cứng bất biến).
-- `ctsv.sync.manage` (`chi_doc = 0`, `la_quyen_bao_ve = 0` trên `admin_ctsv`/`CTSV` — mở `/quan-tri/dong-bo`, có thể `DENY` riêng).
-- `ctsv.files.uploadDocument` & `ctsv.files.uploadEvidence` (`chi_doc = 0`, `la_quyen_bao_ve = 0`) — quyền nền có sẵn để các phân hệ tái sử dụng bằng cách bind vào `vai_tro_tran_quyen` theo đúng `ma_phan_he_ap_dung` (ví dụ `DRL` đã bind `uploadDocument` cho `cv_ctsv`; `MGHP`/`HOC_BONG` có thể bind `uploadEvidence` cho `sinh_vien`).
+## 5. Tích hợp backend và frontend
 
----
+### 5.1. Nhận diện người gọi và kiểm quyền
 
-## 2. Ranh giới trách nhiệm & đường dẫn qua `AuthzEntryFilter`
+[AuthzEntryFilter](../../src/main/java/pbl6/ctsv/foundation/authz/AuthzEntryFilter.java) chuẩn hóa đường dẫn, kiểm L0 và L1A rồi gắn danh tính vào yêu cầu. [AuthzWebAdvice](../../src/main/java/pbl6/ctsv/foundation/authz/AuthzWebAdvice.java) gắn `Cache-Control: no-store, private`, `Vary: Authorization` và `X-Authz-Revision`. Phiên bản quyền có dạng `c<catalogVersion>-u<userAuthzVersion>`.
 
-| Hạng mục | `Foundation` (L1) | `SYNC` / 4 Phân hệ (L2) |
+| Nhóm API | Đường dẫn qua bộ lọc | Header được công bố qua CORS |
 |---|---|---|
-| Kiểm L0 (`JWT`, `PhienBanToken`, `ctsv.access`) + L1A (`dang_hoat_dong = 1`) + nạp `UserIdentity` | Sở hữu tập trung tại [AuthzEntryFilter.java](../../src/main/java/pbl6/ctsv/foundation/authz/AuthzEntryFilter.java) | Chỉ đọc `FoundationAuthzRequestContext.requireIdentity(req)` |
-| Gắn `Cache-Control: no-store, private`, `Vary: Authorization`, `X-Authz-Revision` | Tự động tại [AuthzWebAdvice.java](../../src/main/java/pbl6/ctsv/foundation/authz/AuthzWebAdvice.java) (0 SQL) | Không tự gắn header `X-Authz-Revision` |
-| RAM Catalog (1 node, lazy load, reload `afterCommit`, tự làm mới 30s), Kill-switch, `DENY`, Role Ceiling | Sở hữu tập trung (`FoundationAuthzPort`) | Không tự đọc `vai_tro_quyen`/`phan_quyen_nguoi_dung` |
-| Bootstrap `GET /api/ctsv/nen-tang/toi/quyen-han`, cô lập lỗi SPI (`degradedModules[]`), chiếu `HISTORY_ONLY` | Sở hữu tập trung tại [AuthzBootstrapController.java](../../src/main/java/pbl6/ctsv/foundation/authz/AuthzBootstrapController.java) | Chỉ cài đặt `SubsystemContextualRoleContributor` |
-| Kiểm sở hữu bản ghi đích, lọc đợt `KHOI_TAO`, vòng đời `DANG_MO`/`DA_HOAN_TAT`, `allowedActions[]`, masking dữ liệu nhạy cảm | Không can thiệp | Bắt buộc kiểm ở từng endpoint nghiệp vụ |
+| Nền tảng | `GET /api/ctsv/nen-tang/toi/quyen-han` và `/api/ctsv/nen-tang/quan-tri/**` | [FoundationConfiguration](../../src/main/java/pbl6/ctsv/foundation/web/FoundationConfiguration.java) công bố `ETag`, `Location`, `X-Authz-Revision`, `Idempotency-Replayed`. |
+| Phân hệ | `/api/ctsv/{phan-he}/{vung}/**` với phân hệ `mghp`, `hoc-bong`, `shcn`, `drl` và vùng `ca-nhan`, `lop`, `don-vi`, `quan-ly` | [AuthzConfiguration](../../src/main/java/pbl6/ctsv/foundation/authz/AuthzConfiguration.java) công bố thêm `Content-Disposition`. |
 
-**Prefix URL đi qua `AuthzEntryFilter` (fail-closed, chuẩn hóa percent-encoding và matrix params):**
-- `GET /api/ctsv/nen-tang/toi/quyen-han` (Bootstrap đơn nhất) và `/api/ctsv/nen-tang/quan-tri/**` (Quản trị phân quyền `/phan-quyen/**` và Đồng bộ `/dong-bo/**`) — CORS cấu hình tại [FoundationConfiguration.java](../../src/main/java/pbl6/ctsv/foundation/web/FoundationConfiguration.java) expose `ETag`, `Location`, `X-Authz-Revision`, `Idempotency-Replayed` *(không expose `Content-Disposition`)*.
-- `/api/ctsv/{mghp|hoc-bong|shcn|drl}/{ca-nhan|lop|don-vi|quan-ly}/**` (4 vùng tác nghiệp) — CORS cấu hình tại [AuthzConfiguration.java](../../src/main/java/pbl6/ctsv/foundation/authz/AuthzConfiguration.java) expose đầy đủ 5 header: `ETag`, `Location`, `X-Authz-Revision`, `Idempotency-Replayed`, `Content-Disposition`.
-- **Đường cũ không bị chặn:** `/api/xac-thuc/**`, `/api/ctsv/nen-tang/ho-so-nguon`, `/api/ctsv/nen-tang/toi/quyen-giao-dien`, `/api/ctsv/mghp/<legacy>`, `/api/shcn/**`, `/api/hoc-bong/**` giữ nguyên hành vi cũ cho tới khi từng phân hệ chuyển đổi.
+Các API Auth, Foundation P03/P04 và đường dẫn cũ của phân hệ giữ cơ chế kiểm quyền riêng. Khi tích hợp mới, dùng các giao diện công khai trong `pbl6.ctsv.foundation.api`. Phân hệ không import lớp nội bộ, entity hoặc repository của Foundation, cũng không tự đọc bảng phân quyền hoặc sửa `nguoi_dung`.
 
----
-
-## 3. Hợp đồng Backend (`pbl6.ctsv.foundation.api`)
-
-Mọi module ngoài `foundation` **chỉ được import** 3 kiểu công khai trong package `pbl6.ctsv.foundation.api` (cấm import `pbl6.ctsv.foundation.authz.*`):
-
-```java
-// 1. Lấy định danh đã qua AuthzEntryFilter — FoundationAuthzRequestContext.java
-UserIdentity identity = FoundationAuthzRequestContext.requireIdentity(request); // (userId, studentId, staffId)
-
-// 2. Cổng kiểm quyền runtime — FoundationAuthzPort.java
-AuthorizationDecision checkPlatformPermission(long userId, String permissionCode);
-EffectivePermissionView resolveManagementPermissions(long userId, SubsystemCode subsystem);
-AuthorizationDecision checkManagement(long userId, SubsystemCode subsystem, String permissionCode);
-EffectivePermissionView resolveDynamicRolePermissions(DynamicRoleCode role, SubsystemCode subsystem);
-AuthorizationDecision checkDynamic(DynamicRoleCode role, SubsystemCode subsystem, String permissionCode);
-boolean isPermissionActive(String permissionCode);
-boolean isRoleActive(DynamicRoleCode role);
-// AuthorizationDecision(boolean allowed, DenialReason reason, String errorCode, String authzAction)
-
-// 3. SPI vai trò động (1 Spring bean/phân hệ) — SubsystemContextualRoleContributor.java
-SubsystemCode subsystem(); // MGHP | HOC_BONG | SHCN | DRL
-List<DynamicRolePresence> findDynamicRoles(UserIdentity identity);
-// DynamicRolePresence(DynamicScope scope, DynamicRoleCode roleCode, AccessMode mode)
-```
-
-Chữ ký đầy đủ tại [FoundationAuthzPort.java](../../src/main/java/pbl6/ctsv/foundation/api/FoundationAuthzPort.java), [FoundationAuthzRequestContext.java](../../src/main/java/pbl6/ctsv/foundation/api/FoundationAuthzRequestContext.java) và [SubsystemContextualRoleContributor.java](../../src/main/java/pbl6/ctsv/foundation/api/SubsystemContextualRoleContributor.java).
-
-### 3.1 Đường A — Khối nền tảng (`SYNC`)
-
-1. Đặt toàn bộ endpoint đồng bộ dưới `/api/ctsv/nen-tang/quan-tri/dong-bo/**` để tự động đi qua `AuthzEntryFilter`, CORS và `X-Authz-Revision`.
-2. Đọc `identity = FoundationAuthzRequestContext.requireIdentity(request)` và gọi `foundationAuthzPort.checkPlatformPermission(identity.userId(), "ctsv.sync.manage")`.
-3. Nếu `!decision.allowed()`, trả `403 application/problem+json` mang đúng `decision.errorCode()` và `decision.authzAction()` (xem §3.3). Không cần viết SPI contributor.
-
-### 3.2 Đường B — 4 Phân hệ (`DRL`, `MGHP`, `HOC_BONG`, `SHCN`)
-
-**Cài đặt SPI Contributor — đối chiếu mẫu sống [DrlContextualRoleContributor.java](../../src/main/java/pbl6/ctsv/drl/authz/DrlContextualRoleContributor.java):**
-- Đăng ký đúng **1 Spring bean (`@Component` hoặc `@Bean`)** mỗi phân hệ; trả tối đa 4 `DynamicRolePresence` khớp đúng trần phạm vi (`SINH_VIEN → CA_NHAN`, `LOP_TRUONG`/`GVCN → LOP`, `KHOA → DON_VI`).
-- **0 truy vấn bảng hồ sơ cá nhân (~20.000 dòng/đợt) cho `CA_NHAN`:** chỉ kiểm `identity.studentId() != null` kết hợp cache vòng đời đợt nội bộ (TTL 30s + gọi `invalidateAfterCommit()` sau khi mở/công bố đợt).
-- Khởi tạo `JdbcTemplate` nội bộ riêng với `setQueryTimeout(2)` (không đăng ký `@Bean JdbcTemplate` thứ 2). Foundation gọi SPI tuần tự ngoài transaction và tự cô lập lỗi/timeout vào `degradedModules[]`.
-- Khi contributor trả `AccessMode.HISTORY_ONLY`, Foundation tự chiếu chỉ còn các quyền có `chi_doc = 1` ở bootstrap; tại endpoint ghi, phân hệ **vẫn bắt buộc chặn** với `403 ROUND_READ_ONLY`.
-
-**Quy tắc kiểm quyền 5 bước trên 3 dạng endpoint phân hệ (chống IDOR):**
-
-| Dạng endpoint | Thứ tự kiểm bắt buộc |
+| Giao diện | Cách dùng |
 |---|---|
-| **A. Vùng `/quan-ly/**`** | 1) `checkManagement(userId, subsystem, perm)` → lỗi trả `403` theo `decision` · 2) PK Seek bản ghi đích (thiếu → `404`) · 3) Kiểm vòng đời đợt & mốc trạng thái (`403 ROUND_READ_ONLY` / `ACTION_FORBIDDEN_IN_STATE`) · 4) Nếu ghi: kiểm strong `If-Match` (`428`/`400`/`412`), CAS `rowversion` và ghi audit cùng transaction. |
-| **B. Chi tiết vùng động `/{id}`** (`/ca-nhan`, `/lop`, `/don-vi`) | 1) Kiểm định danh tối thiểu (`CA_NHAN`: `studentId != null`; `DON_VI`: `staffId != null`; `LOP`: `studentId != null \|\| staffId != null`; thiếu → `403 PERMISSION_DENIED`) · 2) Kill-switch RAM (`0 SQL`): `isPermissionActive(perm)` + `isRoleActive(...)` ứng viên vùng (tắt → `403 FEATURE_DISABLED_BY_KILLSWITCH`, `RELOAD_CAPABILITIES`) · 3) PK Seek đích + sở hữu/phân công L2 + lọc đợt `DANG_MO \| DA_HOAN_TAT` (không tồn tại, ngoài phạm vi, hoặc thuộc đợt `KHOI_TAO` → **`404 RESOURCE_NOT_FOUND`** đồng nhất) · 4) `checkDynamic` trên vai trò khớp + kiểm vòng đời (`GET` mở `DANG_MO`/`DA_HOAN_TAT`, lệnh ghi đòi `DANG_MO` → `403 ROUND_READ_ONLY`) + mốc trạng thái · 5) Nếu ghi: `If-Match` + CAS `rowversion` + audit nguyên tử. |
-| **C. Collection vùng động** | 1) Bước 1 & 2 của dạng B · 2) Kiểm người dùng còn tư cách vùng và ít nhất 1 vai trò khớp vượt qua `checkDynamic` (mất hết → `403 PERMISSION_REVOKED_OR_CHANGED`, `RELOAD_CAPABILITIES`) · 3) Giao cứng bộ lọc query với phạm vi L2 của đúng vai trò đã đạt (tham số ngoài phạm vi hoặc đợt `KHOI_TAO` → `items: []`, `allowedActions: []`) · 4) Phân trang `size <= 100` dùng Covering/Filtered Index. |
+| [FoundationAuthzRequestContext](../../src/main/java/pbl6/ctsv/foundation/api/FoundationAuthzRequestContext.java) | Gọi `requireIdentity(request)` để nhận `userId`, `studentId`, `staffId`. Không lấy danh tính người thao tác từ body. |
+| [FoundationAuthzPort](../../src/main/java/pbl6/ctsv/foundation/api/FoundationAuthzPort.java) | Dùng `checkPlatformPermission` cho tác vụ nền tảng bên ngoài Foundation, `checkManagement` cho quản lý phân hệ và `checkDynamic` cho vai trò động. Dùng `resolveManagementPermissions` hoặc `resolveDynamicRolePermissions` khi cần tập quyền. |
+| [SubsystemContextualRoleContributor](../../src/main/java/pbl6/ctsv/foundation/api/SubsystemContextualRoleContributor.java) | Cài đặt `subsystem()` và `findDynamicRoles(identity)` cho phân hệ có vai trò theo ngữ cảnh. Tác vụ nền tảng không cần đăng ký SPI. |
 
-### 3.3 Chuẩn lỗi RFC 7807 `ProblemDetail`, `authzAction` & quy ước wire
+### 5.2. Vai trò động và phạm vi bản ghi
 
-Mọi response lỗi trả `Content-Type: application/problem+json` gồm `type` (`https://ctsv.dut.udn.vn/errors/<kebab-code>`), `title`, `status`, `detail`, `instance`, `errorCode`, `authzAction`, `traceId`, `timestamp` (thêm `errors[]` cho `400`/`422`). Module ngoài tự tạo `ProblemDetail` từ `decision.errorCode()` và `decision.authzAction()` (không import `AuthzWebAdvice.AuthzException`); `AuthzWebAdvice` vẫn tự gắn `X-Authz-Revision: c<catalogVersion>-u<userAuthzVersion>`.
+Đăng ký một Spring bean cho mỗi phân hệ tham gia SPI. Mỗi vai trò trả tối đa một `DynamicRolePresence(scope, roleCode, mode)`, tối đa bốn vai trò theo bảng ở mục 4.2. Foundation gọi tuần tự ngoài giao dịch và cô lập lỗi vào `degradedModules[]`.
 
-| HTTP | `errorCode` tiêu chuẩn | `authzAction` | Ý nghĩa & phản ứng phía FE |
+Theo mẫu [DrlContextualRoleContributor](../../src/main/java/pbl6/ctsv/drl/authz/DrlContextualRoleContributor.java), tạo `JdbcTemplate` nội bộ với `setQueryTimeout(2)`, không đăng ký bean thứ hai. Để xác định vùng cá nhân, kiểm `studentId` và bộ nhớ đệm vòng đời đợt 30 giây. Gọi `invalidateAfterCommit()` sau khi mở hoặc công bố đợt. Không quét bảng hồ sơ cá nhân khi tải quyền ban đầu.
+
+**Vùng quản lý.** Gọi `checkManagement(userId, subsystem, permissionCode)` trước khi tìm bản ghi đích. Nếu bị từ chối, trả `403` theo quyết định của Foundation. Nếu không tìm thấy bản ghi, trả `404`. Kiểm tiếp vòng đời đợt và trạng thái nghiệp vụ trước khi ghi.
+
+**Chi tiết vùng động**
+
+1. Kiểm định danh tối thiểu. Vùng cá nhân cần `studentId`, vùng đơn vị cần `staffId`, vùng lớp cần ít nhất một trong hai. Thiếu định danh trả `403 PERMISSION_DENIED`.
+2. Kiểm `isPermissionActive` và `isRoleActive` trên các vai trò ứng viên trong bộ nhớ. Nếu công tắc chặn chức năng, trả `403 FEATURE_DISABLED_BY_KILLSWITCH`.
+3. Tìm bản ghi theo khóa chính, đối chiếu chủ sở hữu hoặc phân công L2 và kiểm đợt. Trả cùng lỗi `404 RESOURCE_NOT_FOUND` nếu bản ghi không tồn tại, ngoài phạm vi hoặc thuộc đợt `KHOI_TAO`.
+4. Gọi `checkDynamic` trên vai trò khớp. Đọc theo quyền ở đợt `DANG_MO` hoặc `DA_HOAN_TAT`. Trạng thái `HISTORY_ONLY` chỉ giữ các quyền có `chi_doc = 1`. Endpoint ghi vẫn phải chặn bằng `403 ROUND_READ_ONLY` khi đợt chỉ đọc.
+5. Kiểm trạng thái nghiệp vụ. Với lệnh ghi có kiểm phiên bản, xác nhận `If-Match`, cập nhật có điều kiện theo `rowversion` và ghi nhật ký trong cùng giao dịch.
+
+**Danh sách vùng động.** Áp dụng hai bước đầu, sau đó xác minh còn ít nhất một vai trò hợp lệ được `checkDynamic` cho phép. Nếu tư cách truy cập đã mất, trả `403 PERMISSION_REVOKED_OR_CHANGED`. Giới hạn truy vấn trong phạm vi L2 của các vai trò đạt quyền trước khi phân trang. Bộ lọc ngoài phạm vi hoặc đợt `KHOI_TAO` trả `items: []` và `allowedActions: []`.
+
+### 5.3. Phản hồi API và xử lý lỗi
+
+- Truyền khóa `bigint` dưới dạng chuỗi JSON và thời gian theo ISO-8601 UTC. Giới hạn trang ở 100 dòng. Lấy ngữ cảnh từ URL, không gửi `X-Active-Role`.
+- Với API yêu cầu `If-Match`, gửi nguyên ETag mạnh gồm cả dấu ngoặc kép. Từ chối `*` và ETag yếu. Khi dữ liệu đã đổi, tải lại để đối chiếu trước khi ghi tiếp.
+- Với API dùng `Idempotency-Key`, dùng UUID v4 chữ thường cho mỗi ý định tạo mới. Giữ biên nhận tối thiểu 24 giờ, không lưu kết quả `5xx`. Header `Idempotency-Replayed` cho biết kết quả có được trả lại từ biên nhận hay không. Tạo lô dùng `requestId` từng dòng như mục 2.4.
+- Trả lỗi AUTHZ dưới dạng `application/problem+json`. Giữ `type`, `title`, `status`, `detail`, `instance`, `errorCode`, `authzAction`, `traceId`, `timestamp` và `errors[]` khi có lỗi trường. Phân hệ tạo `ProblemDetail` theo `decision.errorCode()` và `decision.authzAction()`.
+
+| HTTP | `errorCode` tiêu chuẩn | `authzAction` | Cách xử lý |
 |---:|---|---|---|
 | `401` | `TOKEN_MISSING`, `TOKEN_EXPIRED`, `TOKEN_REVOKED`, `UNAUTHENTICATED` | `RELOGIN` | Mất/hết phiên L0 → làm mới token hoặc đăng nhập lại |
-| `403` | `ACCOUNT_DISABLED` | `RELOGIN` | Tài khoản bị khóa mềm L1A → buộc đăng xuất |
-| `403` | `FEATURE_DISABLED_BY_KILLSWITCH`, `PERMISSION_REVOKED_OR_CHANGED` | `RELOAD_CAPABILITIES` | Quyền vừa đổi/tắt → giữ phiên, gọi lại bootstrap nóng |
+| `403` | `ACCOUNT_DISABLED` | `RELOGIN` | Danh tính CTSV bị khóa, buộc đăng xuất |
+| `403` | `FEATURE_DISABLED_BY_KILLSWITCH`, `PERMISSION_REVOKED_OR_CHANGED` | `RELOAD_CAPABILITIES` | Giữ phiên và tải lại quyền |
 | `403` | `CTSV_ACCESS_DENIED`, `PERMISSION_DENIED`, `ROUND_READ_ONLY`, `ACTION_FORBIDDEN_IN_STATE` | `NONE` | Thiếu quyền hoặc sai trạng thái nghiệp vụ → giữ phiên, hiện lỗi |
 | `404` | `RESOURCE_NOT_FOUND` | `NONE` | Không tồn tại, ngoài phạm vi L2 hoặc thuộc đợt `KHOI_TAO` (anti-IDOR) |
 | `428`/`400`/`412` | `PRECONDITION_REQUIRED` / `INVALID_PRECONDITION_HEADER` / `ETAG_MISMATCH` | `NONE` | Thiếu `If-Match`, gửi `*`/`W/`, hoặc phiên bản cũ |
 | `409` | `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_IN_PROGRESS` | `NONE` | Trùng `Idempotency-Key` khác payload hoặc đang xử lý |
-| `503` | `DEPENDENCY_UNAVAILABLE` | `NONE` | DB/RAM catalog lỗi tạm thời (fail-closed) |
+| `503` | `DEPENDENCY_UNAVAILABLE` | `NONE` | Tạm thời không thể xác minh quyền, chặn thao tác |
 
-**Quy ước wire bắt buộc:**
-- Mọi khóa `bigint` truyền dạng `string` trong JSON; thời điểm ISO-8601 UTC từ `SYSUTCDATETIME()`; phân trang trần cứng `size <= 100`; cấm header `X-Active-Role` (ngữ cảnh lấy từ `{scope-slug}` trong URL).
-- Lệnh cập nhật/chuyển trạng thái dùng strong quoted `ETag` + `If-Match` (từ chối `*` và `W/`). Lệnh tạo mới/ký số không tự idempotent dùng `Idempotency-Key` (UUID v4 chữ thường, lưu biên nhận tối thiểu 24 giờ, không cache `5xx`, trả `Idempotency-Replayed: true | false`).
+### 5.4. Tải quyền và điều hướng
 
----
+1. Sau đăng nhập, [authzStore.ts](../../frontend/src/shared/authz/authzStore.ts) gọi [API quyền hiện tại](../../src/main/java/pbl6/ctsv/foundation/authz/AuthzBootstrapController.java) tại `GET /api/ctsv/nen-tang/toi/quyen-han`. [Kết quả](../../frontend/src/shared/authz/authzTypes.ts) gồm `authzRevision`, `identity`, `authFunctions`, `platformPermissions`, `managementPermissions`, `contextualAreas` và `degradedModules`. Không gọi thử từng phân hệ khi đăng nhập.
+2. Dùng `apiJson` và `downloadBlob` trong [http.ts](../../frontend/src/shared/api/http.ts). Tải lại quyền khi nhận `403 RELOAD_CAPABILITIES` với khoảng chờ 5 giây, khi `X-Authz-Revision` thay đổi hoặc khi quay lại cửa sổ với giới hạn một lần mỗi 30 giây.
+3. Dùng [adminPaths.mjs](../../frontend/src/shared/authz/adminPaths.mjs) cho các đường dẫn quản trị. Tải màn hình khi được mở, hiển thị hành động theo `allowedActions[]`. Với phân hệ lỗi, cho phép thử lại và giữ các phân hệ khác hoạt động.
+4. Để thêm vùng nghiệp vụ, khai báo mô-đun theo [drlModule.tsx](../../frontend/src/features/drl/drlModule.tsx) và đăng ký tại [areaRegistry.tsx](../../frontend/src/app/navigation/areaRegistry.tsx). Các màn hình chưa chuyển đổi tiếp tục dùng [LegacyAdapter](../../frontend/src/app/legacy/LegacyAdapter.tsx) theo điều hướng hiện có.
 
-## 4. Quy tắc Database khi mở phân hệ mới (migration tiếp theo sau Cổng Git)
+## 6. Thay đổi danh mục và cơ sở dữ liệu
 
-- **Bất biến lịch sử Flyway:** giữ nguyên SQL/checksum/version của toàn bộ các migration đã merge trên `main` (gồm nhóm AUTHZ [V60](../../src/main/resources/db/migration/V60__authz_m1_schema.sql), [V61](../../src/main/resources/db/migration/V61__authz_m2_standby_catalogue.sql), [V66](../../src/main/resources/db/migration/V66__authz_remove_unused_aux_permissions.sql), [V79](../../src/main/resources/db/migration/V79__authz_m2_finalize.sql) và các bản đã hợp nhất tiếp theo như `V80`–`V81`). Không đặt cứng số version tương lai trước khi đồng bộ `main`; cấp số kế tiếp sau Cổng Git (hiện `V82+`).
-- **Quy ước đặt tên mã quyền phân hệ:** dùng tiền tố `<prefix>` ∈ `{mghp, hocbong, shcn, drl}` với hậu tố thống nhất theo vai trò/chức năng: `config.manage`, `round.manage`, `round.read` (`chi_doc=1`), `record.review`, `record.adjust`, `decision.manage`, `round.approve`, `unit.read` (`chi_doc=1`), `unit.manage`, `class.read` (`chi_doc=1`), `class.manage`, `self.read` (`chi_doc=1`), `self.interact`, `signing.sign`, `signing.reconcile` (chỉ đăng ký các mã khớp nghiệp vụ thực tế).
-- **4 bước đăng ký danh mục quyền mới trong migration mở rộng (`V82+`):**
-  1. `INSERT dbo.quyen(ma, ma_phan_he, chi_doc, la_quyen_bao_ve, dang_hoat_dong)` (`la_quyen_bao_ve = 0`, đánh dấu chính xác `chi_doc = 1` cho quyền đọc để `HISTORY_ONLY` chiếu đúng).
-  2. `INSERT dbo.vai_tro_tran_quyen(vai_tro_id, quyen_id, ma_phan_he_ap_dung, pham_vi_yeu_cau, la_bat_buoc)` (không còn cột `mac_dinh_chan`): `pham_vi_yeu_cau` phải bằng `vai_tro.pham_vi_mac_dinh`, `la_bat_buoc = 0`, `admin_ctsv` chỉ bind `CTSV`, 7 vai trò còn lại cấm bind `CTSV`.
-  3. `INSERT dbo.vai_tro_quyen(...)` cho tập quyền bật mặc định (FK 4 cột sang `vai_tro_tran_quyen` ép cứng Role Ceiling tại DB).
-  4. **Bắt buộc tăng `catalog_version` theo đúng thứ tự khóa** trong transaction: `sp_getapplock('ctsv:authz:admin-ctsv-guard', 'Exclusive', 'Transaction')` → `SELECT ... FROM dbo.authz_catalog_meta WITH (UPDLOCK, HOLDLOCK) WHERE id = 1` → `UPDATE dbo.authz_catalog_meta SET catalog_version = catalog_version + 1, updated_at = SYSUTCDATETIME() WHERE id = 1`.
-- **Thiết kế bảng & index Lớp 2:**
-  - Không đặt FK từ bảng phân công phân hệ sang `dbo.vai_tro` (liên kết mềm bằng `DynamicRoleCode`); grant trực tiếp chuẩn nhận diện bằng `la_grant_chuan = 1` với unique vô thời hạn `UX_pqnd_user_role_module_indefinite (nguoi_dung_id, vai_tro_id, ma_phan_he)`.
-  - Tạo Filtered Index trên cột người phụ trách (`WHERE <cot_phu_trach> IS NOT NULL`, mẫu `IX_RLKhoaDot_Authz_*` trong `V60`) và **luôn viết tường minh `AND <cot_phu_trach> IS NOT NULL`** trong câu `WHERE` của SPI để SQL Server dùng đúng index.
-  - Khi thêm/sửa JPA Entity, cập nhật [persistence-entity-inventory.md](persistence-entity-inventory.md) và giữ chuẩn [persistence.md](persistence.md) (`ddl-auto=validate`).
+- **Giữ nguyên lịch sử Flyway.** Các mốc AUTHZ gồm [V60](../../src/main/resources/db/migration/V60__authz_m1_schema.sql), [V61](../../src/main/resources/db/migration/V61__authz_m2_standby_catalogue.sql), [V66](../../src/main/resources/db/migration/V66__authz_remove_unused_aux_permissions.sql), [V79](../../src/main/resources/db/migration/V79__authz_m2_finalize.sql) và [V98](../../src/main/resources/db/migration/V98__authz_m3_users.sql). Đồng bộ `main` và kiểm tra các migration trên nhánh làm việc trước khi cấp số mới. Giữ nguyên SQL, checksum và version đã áp dụng.
+- **Khi nâng lên V98**, kiểm tra email trùng sau khi bỏ khoảng trắng đầu cuối và chuyển về chữ thường. Migration dừng nếu phát hiện trùng. Đối chiếu đúng chủ sở hữu trước khi xử lý. V98 cho phép nhiều email `NULL`, giữ duy nhất với email có giá trị, đổi tên hiển thị vai trò và thêm `ctsv.users.manage` vào danh mục, trần và mẫu.
 
----
+### Đăng ký quyền cho phân hệ
 
-## 5. Hợp đồng Frontend & Tương thích ngược (`LegacyAdapter`)
+1. Chọn tiền tố `mghp`, `hocbong`, `shcn` hoặc `drl` theo phân hệ. Chỉ khai báo quyền có nghiệp vụ tương ứng, ví dụ `drl.round.read` hoặc `drl.record.review`.
+2. Trong giao dịch, lấy khóa độc quyền `ctsv:authz:admin-ctsv-guard` bằng `sp_getapplock` với chủ sở hữu `Transaction`. Khóa dòng `dbo.authz_catalog_meta` có `id = 1` bằng `UPDLOCK, HOLDLOCK` trước khi thay đổi danh mục.
+3. Thêm quyền vào `dbo.quyen`. Đặt `chi_doc = 1` cho quyền chỉ đọc và `la_quyen_bao_ve = 0` cho quyền nghiệp vụ thông thường.
+4. Gắn trần trong `dbo.vai_tro_tran_quyen` theo vai trò, quyền, phân hệ áp dụng và phạm vi yêu cầu. Phạm vi phải bằng `vai_tro.pham_vi_mac_dinh`. Quyền nghiệp vụ có `la_bat_buoc = 0`. Chỉ `admin_ctsv` được gắn với `CTSV`.
+5. Ghi các quyền bật mặc định vào `dbo.vai_tro_quyen`. Khóa ngoại bốn cột bảo đảm mẫu nằm trong trần. Tăng `catalog_version` và đặt `updated_at = SYSUTCDATETIME()` trong cùng giao dịch. Danh mục trong bộ nhớ được nạp lại sau khi ghi thành công và làm mới định kỳ 30 giây.
 
-- **Bootstrap 1 lần & 0 legacy probe:** Sau đăng nhập, [authzStore.ts](../../frontend/src/shared/authz/authzStore.ts) gọi duy nhất `GET /api/ctsv/nen-tang/toi/quyen-han` nhận snapshot gồm 7 khóa gốc (`authzRevision`, `identity`, `authFunctions[]`, `platformPermissions[]`, `managementPermissions{}`, `contextualAreas{}`, `degradedModules[]` — chi tiết tại [authzTypes.ts](../../frontend/src/shared/authz/authzTypes.ts)), không gọi API thăm dò phân hệ cũ lúc login/Trang chủ.
-- **Bắt buộc gọi API qua [http.ts](../../frontend/src/shared/api/http.ts):** dùng `apiJson` và `downloadBlob` để tự động ăn 3 kênh đồng bộ nóng không cần logout (Kênh 1: `403 RELOAD_CAPABILITIES` cooldown 5s; Kênh 2: lệch header `X-Authz-Revision`; Kênh 3: `visibilitychange`/`focus` throttle 30s).
-- **Phân quyền hiển thị:** sidebar/route suy từ `AuthzStore` ([area-model.ts](../../frontend/src/app/navigation/area-model.ts)); các nút thao tác trên từng bản ghi suy từ `allowedActions[]` do backend trả về, không kiểm tên vai trò cứng trên UI. Xử lý rõ trạng thái `HISTORY_ONLY` (chỉ xem lịch sử) và `degradedModules[]` (nút thử tải lại).
-- **2 nhánh cắm UI:**
-  - **Nhánh A (`SYNC`):** Route `/quan-tri/dong-bo` đã mở sẵn trong `area-model.ts` theo `platformPermissions.includes('ctsv.sync.manage')`; thay [PlatformAdminPlaceholder.tsx](../../frontend/src/features/foundation/authz/PlatformAdminPlaceholder.tsx) tại `App.tsx` khi triển khai màn hình đồng bộ.
-  - **Nhánh B (Phân hệ):** Tạo `<module>Module.tsx` theo mẫu [drlModule.tsx](../../frontend/src/features/drl/drlModule.tsx) và đăng ký 1 dòng vào [areaRegistry.tsx](../../frontend/src/app/navigation/areaRegistry.tsx) (xem thêm [frontend/src/app/navigation/README.md](../../frontend/src/app/navigation/README.md)).
-- **Tương thích ngược UI cũ:** [LegacyAdapter.tsx](../../frontend/src/app/legacy/LegacyAdapter.tsx) chỉ mount lazy khi người dùng mở URL cũ (`/mghp`, `/shcn`, `/hoc-bong`, `/du-lieu-nen`, `/thong-bao`, ...) và giữ nguyên `skin="dut"` / `"legacy"` hiện hành — các phân hệ chưa cắt chuyển **không bị buộc viết lại giao diện** khi đồng bộ AUTHZ.
+Giữ chỉ mục duy nhất `UX_pqnd_user_role_module_indefinite` cho lượt cấp vô thời hạn theo người dùng, vai trò và phân hệ. Với bảng phân công L2, tạo chỉ mục lọc `WHERE <cot_phu_trach> IS NOT NULL` và ghi tường minh điều kiện này trong truy vấn SPI. Khi đổi ánh xạ JPA, cập nhật [danh mục entity](persistence-entity-inventory.md) theo [quy ước persistence](persistence.md) và kiểm `ddl-auto=validate`.
 
----
+## 7. Kiểm tra trước khi bàn giao
 
-## 6. 6 điều cấm bắt buộc & Checklist nghiệm thu
+| Phạm vi | Kết quả cần kiểm |
+|---|---|
+| Điều hướng | Đủ ba quyền nền có ba mục. Không lặp menu Auth. Thu hồi quyền làm mất mục tương ứng và chặn URL trực tiếp. |
+| Tài khoản | Bảng mở trước chi tiết. URL rỗng xử lý theo mục 2.5. Không sửa được tài khoản gốc qua CTSV. Dữ liệu cũ bị từ chối khi gửi ETag hết hiệu lực. |
+| Tạo lô | Chỉ gửi dòng đủ điều kiện. Kiểm lô trên 100 người, xung đột hồ sơ và đối chiếu sau khi mất phản hồi. |
+| Phân quyền | Người chỉ có quyền phân quyền vẫn chọn được người để cấp vai trò. Kiểm quyền bắt buộc, ngoại lệ từng lượt cấp và nhật ký. |
+| Đồng bộ | Kiểm đủ quyền, bị chặn riêng và thiếu quyền. Kiểm `403`, `authzAction` và biên nhận điều phối. |
+| Phân hệ | Kiểm danh sách và chi tiết ngoài phạm vi, đợt chỉ đọc, quyền bị thu hồi, lỗi SPI và việc tải lại quyền. |
+| Dữ liệu | Kiểm trần, mẫu, phiên bản danh mục, khóa, nhật ký và khả năng hoàn tác trên DB test riêng. |
 
-### 6 điều cấm bắt buộc
-
-1. **Cấm import nội bộ Foundation:** Không import `pbl6.ctsv.foundation.authz.*`, Entity hay Repository nội bộ của `foundation`; chỉ dùng `pbl6.ctsv.foundation.api.*`.
-2. **Cấm tự đọc/ghi bảng L1B & `nguoi_dung`:** Phân hệ/SYNC không tự query `vai_tro_quyen`, `phan_quyen_nguoi_dung` hay ghi chéo `dbo.nguoi_dung` (`authz_version`).
-3. **Cấm bỏ qua kiểm sở hữu L2 hoặc làm lộ IDOR:** Không chỉ kiểm `checkDynamic` mà quên kiểm bản ghi đích thuộc phạm vi người gọi và lọc đợt `KHOI_TAO`; vùng động `/{id}` luôn trả `404 RESOURCE_NOT_FOUND` khi ngoài phạm vi.
-4. **Cấm lưu 4 vai trò động trong L1B hoặc đặt FK sang `dbo.vai_tro`:** `sinh_vien`, `lop_truong`, `gvcn`, `khoa` chỉ suy diễn động qua SPI; không cấp trong `phan_quyen_nguoi_dung`.
-5. **Cấm probe phân hệ cũ lúc login và cấm gửi `X-Active-Role`:** Ngữ cảnh vai trò lấy từ URL `{scope-slug}`; mọi request FE mới đi qua `apiJson`/`downloadBlob`.
-6. **Cấm sửa migration đã merge hoặc bỏ qua `catalog_version`:** Giữ nguyên checksum toàn bộ lịch sử Flyway đã hợp nhất trên `main` (`V1..V81`), đánh số migration mới sau Cổng Git (`V82+`) và tăng `authz_catalog_meta.catalog_version` đúng thứ tự khóa.
-
-### Checklist tích hợp nhanh
-
-**A. Khối nền tảng (`SYNC`):**
-- [ ] Mọi endpoint nằm dưới `/api/ctsv/nen-tang/quan-tri/dong-bo/**` và gọi `FoundationAuthzRequestContext.requireIdentity(req)` + `checkPlatformPermission(userId, "ctsv.sync.manage")`.
-- [ ] Lỗi `403` trả RFC 7807 `ProblemDetail` đúng `errorCode` + `authzAction` từ `AuthorizationDecision`; lệnh ghi dùng `If-Match`/`Idempotency-Key` theo contract.
-- [ ] FE thay placeholder ở `/quan-tri/dong-bo`, mọi request gọi qua `apiJson`/`downloadBlob`, test đủ ca có quyền (`admin_ctsv`), bị `DENY` `ctsv.sync.manage` và user thường (`403`).
-
-**B. Phân hệ mới (`DRL`, `MGHP`, `HOC_BONG`, `SHCN`):**
-- [ ] Migration mới (`V82+` sau Cổng Git) đăng ký `quyen` (`chi_doc` chuẩn), `vai_tro_tran_quyen`, `vai_tro_quyen`, Filtered Index L2 và tăng `authz_catalog_meta.catalog_version`.
-- [ ] 1 Spring bean (`@Component` hoặc `@Bean`) cài đặt `SubsystemContextualRoleContributor` (`setQueryTimeout(2)`, cache vòng đời đợt + `invalidateAfterCommit()`, 0 query bảng hồ sơ cá nhân, `AND <col> IS NOT NULL`).
-- [ ] Endpoint áp đủ quy tắc 5 bước (§3.2), trả `allowedActions[]`, chặn ghi khi `HISTORY_ONLY` (`403 ROUND_READ_ONLY`), trả `404 RESOURCE_NOT_FOUND` khi ngoài phạm vi hoặc đợt `KHOI_TAO`.
-- [ ] FE khai báo `<module>Module.tsx`, đăng ký 1 dòng tại `areaRegistry.tsx`, gọi API qua `apiJson`/`downloadBlob`, có test đủ quyền / thiếu quyền / truy cập trực tiếp URL / đồng bộ nóng sau thu hồi.
-- [ ] Khởi tạo DEV `ctsv_dev` bằng `Bootstrap-AuthzDev.ps1` theo [tools/dev/authz/README.md](../../tools/dev/authz/README.md) và kiểm thử trình duyệt thật.
+Khi kiểm trình duyệt, phân biệt API giả lập và ứng dụng thật trên DEV. Chỉ thực hiện thao tác ghi với dữ liệu thử được phép theo [hướng dẫn DEV](../../tools/dev/authz/README.md).

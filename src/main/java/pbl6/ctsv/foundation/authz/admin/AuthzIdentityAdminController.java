@@ -54,7 +54,7 @@ public final class AuthzIdentityAdminController {
         this.http = support.http();
     }
 
-    @GetMapping("/nguoi-dung")
+    @GetMapping(AuthzAdminHttp.IDENTITIES_ROUTE)
     public PageResponse<IdentitySummaryResponse> listIdentities(
             HttpServletRequest request,
             @RequestParam(required = false) String keyword,
@@ -68,16 +68,16 @@ public final class AuthzIdentityAdminController {
             Integer parsedPage = http.parseOptionalIntParam(page, "page");
             Integer parsedSize = http.parseOptionalIntParam(size, "size");
             return identityService.listIdentitiesInAuthorizedReadTx(
-                    keyword, parsedActive, profileType, parsedPage, parsedSize);
+                    actor, keyword, parsedActive, profileType, parsedPage, parsedSize);
         });
     }
 
-    @GetMapping("/nguoi-dung/{userId}")
+    @GetMapping(AuthzAdminHttp.IDENTITIES_ROUTE + "/{userId}")
     public ResponseEntity<IdentityDetailResponse> getIdentity(
             HttpServletRequest request, @PathVariable String userId) {
         var ctx = http.requireContext(request);
         var actor = ActorSession.from(ctx);
-        var result = support.executeAuthorizedRead(actor, () -> {
+        var result = support.executeUserRead(actor, () -> {
             long id = http.parsePositiveId(userId, "userId");
             return identityService.getIdentityInAuthorizedReadTx(id);
         });
@@ -91,7 +91,7 @@ public final class AuthzIdentityAdminController {
             @RequestParam(required = false) String page,
             @RequestParam(required = false) String size) {
         var actor = ActorSession.from(http.requireContext(request));
-        return support.executeAuthorizedRead(actor, () -> {
+        return support.executeUserRead(actor, () -> {
             Integer parsedPage = http.parseOptionalIntParam(page, "page");
             Integer parsedSize = http.parseOptionalIntParam(size, "size");
             return identityService.listUnactivatedAccountsInAuthorizedReadTx(keyword, parsedPage, parsedSize);
@@ -107,30 +107,26 @@ public final class AuthzIdentityAdminController {
             @RequestParam(required = false) String page,
             @RequestParam(required = false) String size) {
         var actor = ActorSession.from(http.requireContext(request));
-        return support.executeAuthorizedRead(actor, () -> {
-            UUID parsedAccountId = http.parseUuid(accountId, "accountId");
-            Integer parsedPage = http.parseOptionalIntParam(page, "page");
-            Integer parsedSize = http.parseOptionalIntParam(size, "size");
-            return identityService.listUnboundProfilesInAuthorizedReadTx(
-                    parsedAccountId, profileType, keyword, parsedPage, parsedSize);
-        });
+        support.precheckLivePlatformPermission(actor, AuthzAdminSupport.USERS_MANAGE_PERMISSION);
+        return identityService.listUnboundProfiles(actor, http.parseUuid(accountId, "accountId"), profileType, keyword,
+                http.parseOptionalIntParam(page, "page"), http.parseOptionalIntParam(size, "size"));
     }
 
-    @PostMapping("/nguoi-dung")
+    @PostMapping(AuthzAdminHttp.IDENTITIES_ROUTE)
     public ResponseEntity<IdentityDetailResponse> createIdentity(
             HttpServletRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKeyHeader,
             @RequestBody(required = false) String rawBody) {
         var ctx = http.requireContext(request);
         var actor = ActorSession.from(ctx);
-        support.precheckLiveRolesManage(actor);
+        support.precheckLivePlatformPermission(actor, AuthzAdminSupport.USERS_MANAGE_PERMISSION);
 
         var idempotencyKey = http.requireIdempotencyKey(idempotencyKeyHeader);
         var json = http.parseStrictObject(rawBody, CREATE_IDENTITY_FIELDS);
 
         String accountId = http.requireTextField(json, "accountId");
         String fullName = http.requireTextField(json, "fullName");
-        String email = http.requireTextField(json, "email");
+        String email = http.optionalTextField(json, "email");
         List<ProfileAttachment> profiles = parseProfilesArray(json);
         String reason = http.requireTextField(json, "reason");
 
@@ -138,7 +134,7 @@ public final class AuthzIdentityAdminController {
         return http.toResponse(ctx, identityService.createIdentity(actor, idempotencyKey, cmd));
     }
 
-    @PatchMapping("/nguoi-dung/{userId}")
+    @PatchMapping(AuthzAdminHttp.IDENTITIES_ROUTE + "/{userId}")
     public ResponseEntity<IdentityDetailResponse> updateIdentity(
             HttpServletRequest request,
             @PathVariable String userId,
@@ -146,7 +142,7 @@ public final class AuthzIdentityAdminController {
             @RequestBody(required = false) String rawBody) {
         var ctx = http.requireContext(request);
         var actor = ActorSession.from(ctx);
-        support.precheckLiveRolesManage(actor);
+        support.precheckLivePlatformPermission(actor, AuthzAdminSupport.USERS_MANAGE_PERMISSION);
 
         String validIfMatch = http.requireStrongIfMatch(ifMatch);
         long id = http.parsePositiveId(userId, "userId");
@@ -155,7 +151,7 @@ public final class AuthzIdentityAdminController {
         boolean hasFullName = json.has("fullName");
         String fullName = hasFullName ? http.requireTextField(json, "fullName") : null;
         boolean hasEmail = json.has("email");
-        String email = hasEmail ? http.requireTextField(json, "email") : null;
+        String email = http.optionalTextField(json, "email");
         boolean hasActive = json.has("active");
         Boolean active = hasActive ? http.requireBooleanField(json, "active") : null;
         boolean hasProfiles = json.has("profiles");

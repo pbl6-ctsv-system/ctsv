@@ -1,3 +1,4 @@
+import { AUTH_ACCOUNTS_PATH, AUTH_CATALOG_PATH } from '../../shared/authz/adminPaths.mjs';
 
 // Integrate an implemented feature here; empty module folders deliberately have no runtime menu.
 export const navigationItems=Object.freeze([
@@ -8,8 +9,8 @@ export const navigationItems=Object.freeze([
  {id:'students',label:'Sinh viên',feature:'foundation',view:'students',path:'/du-lieu-nen/sinh-vien',group:'reference',allow:['mghpSpecialist']},
  {id:'manage',label:'Xác minh dữ liệu',feature:'foundation',view:'manage',path:'/du-lieu-nen/xac-minh',group:'verification',allow:['mghpSpecialist']},
  {id:'roles',label:'Phân quyền MGHP',feature:'foundation',view:'roles',path:'/quan-tri/phan-quyen-mghp',group:'business-access',allow:['ctsvRoleAdmin']},
- {id:'auth',label:'Quản trị tài khoản',feature:'auth',view:'auth',path:'/quan-tri/tai-khoan',group:'auth',allow:['auth.accounts.manage']},
- {id:'auth-rbac',label:'Danh mục quyền Auth',feature:'auth',view:'rbac',path:'/quan-tri/danh-muc-quyen',group:'auth',allow:['auth.rbac.read']},
+ {id:'auth',label:'Quản trị tài khoản',feature:'auth',view:'auth',path:AUTH_ACCOUNTS_PATH,group:'auth',allow:['auth.accounts.manage']},
+ {id:'auth-rbac',label:'Danh mục quyền Auth',feature:'auth',view:'rbac',path:AUTH_CATALOG_PATH,group:'auth',allow:['auth.rbac.read']},
  {id:'signing-support',label:'Xử lý sự cố ký số',feature:'mghp',view:'signing-support',path:'/quan-tri/ky-so/su-co',group:'signing-admin',allow:['mghpSigningAdmin']},
  {id:'signing-certificates',label:'Quản lý chứng thư',feature:'mghp',view:'signing-certificates',path:'/quan-tri/ky-so/chung-thu',group:'signing-admin',allow:['mghpSigningAdmin']},
  {id:'mghp-policies',label:'Chính sách MGHP',feature:'mghp',view:'policies',path:'/mghp/chinh-sach',group:'policy',allow:['mghpSpecialist']},

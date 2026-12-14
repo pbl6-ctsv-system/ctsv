@@ -1,75 +1,95 @@
-# 05 — Dùng Auth và Foundation chung
+# 05 — Đăng nhập Auth và sử dụng API Foundation
 
 [Mục lục](README.md) · [Kiến trúc](04-architecture-and-integration.md) · [Troubleshooting](07-troubleshooting.md)
 
-**Phạm vi:** Auth/Foundation P03/P04 đã nghiệm thu. Dùng ba tài khoản synthetic theo [02](02-installation-guide.md); rủi ro preset được owner chấp nhận, không gồm key/token hoặc tài khoản thật.
+Tài liệu này hướng dẫn xác thực, chọn API và xử lý phiên bản dữ liệu. Tra [bàn giao AUTHZ](../authz-team-handover.md) để xác định quyền cho từng màn hình, quy trình tạo tài khoản CTSV và cách tích hợp phân hệ. Tra [hướng dẫn DEV](../../../tools/dev/authz/README.md) để chuẩn bị tài khoản thử.
 
-## Auth không Session
+## 1. Phân biệt đăng nhập, danh tính và quyền
 
-- Access JWT RS25615phút; `iss`, `aud`, `sub`, `iat`, `exp`, `tokenVersion`, header `kid`. Mỗi máy giữ keypair riêng, không sinh lại mỗi restart. Auth DB là các bảng trong datasource CTSV chung.
-- Refresh random, rotation một lần, tối đa7ngày, chỉ hash lưu DB. Reuse phát hiện thì revoke toàn tài khoản theo generation; không thêm grace period hoặc blacklist JWT để chữa race.
-- Browser giữ access trong memory; refresh là Cookie `ctsv_refresh`, **HttpOnly + Secure + SameSite=Strict**, Path `/api/xac-thuc`. Không lấy refresh bằng JavaScript; không copy Cookie vào hướng dẫn/ảnh/log.
-- Web Locks tuần tự hóa các thao tác cookie giữa tab; BroadcastChannel truyền thay đổi trạng thái, không truyền token. `ctsv.auth.uncertain` chỉ là marker không có token. Mất response rotation yêu cầu login lại, không tự retry cookie cũ.
-- Logout cookie-only, frontend **không gửi Authorization Bearer**, có CSRF header/Origin như contract. Cookie đã rotate nhưng cùng generation còn hợp lệ vẫn có thể thu hồi generation hiện hành; generation cũ không thu hồi generation mới.
-- GET danh mục thông thường kiểm JWT local + quyền/mapping, chấp nhận JWT cũ đến expiration; GET nhạy cảm và mọi ghi kiểm fresh Auth state. Thu hồi quyền MGHP đọc local có hiệu lực ở lần kiểm tiếp theo, không chờ JWT hết hạn.
+| Cần làm gì? | API cần dùng | Điều kiện |
+|---|---|---|
+| Đăng nhập, xem thông tin cá nhân, tự đổi mật khẩu | `/api/xac-thuc` | Dùng cơ chế xác thực của Auth. Tự đổi mật khẩu chỉ cần phiên Auth hợp lệ và kiểm tra CSRF. |
+| Quản trị đăng nhập, vai trò Auth, liên kết nguồn của Auth | `/api/xac-thuc/tai-khoan` | `auth.accounts.manage` |
+| Tra cứu danh mục vai trò và quyền đăng nhập | `/api/xac-thuc/phan-quyen` | `auth.rbac.read` |
+| Cấp tài khoản kèm danh tính CTSV, hoàn tất hoặc sửa liên kết | API Quản lý người dùng và danh tính tại [mục 2 và 3 của bàn giao AUTHZ](../authz-team-handover.md) | `ctsv.users.manage` |
+| Xác định quyền thực tế để mở màn hình nghiệp vụ | `GET /api/ctsv/nen-tang/toi/quyen-han` | Tài khoản có quyền vào cổng và danh tính CTSV hợp lệ |
 
-Một số sync guard dùng SQL `sp_getapplock` với `LockOwner='Session'`: đó là SQL connection lock, **không phải Session đăng nhập**. Không đổi/xóa nó vì Auth đã bỏ Session.
+`AUTH_ADMIN` và `CTSV_USER` là vai trò đăng nhập. Vai trò `admin_ctsv` được cấp riêng trong CTSV. Nếu chỉ cần đăng nhập, dùng chức năng Auth. Nếu cần tài khoản sử dụng cổng, dùng quy trình cấp tài khoản CTSV để tạo đủ liên kết trong một lần xác nhận. Không suy quyền nghiệp vụ từ tên đăng nhập, UUID hoặc email.
 
-## Các route Auth thực tế
+## 2. Vòng đời phiên đăng nhập
 
-Base /api/xac-thuc; dùng credentials synthetic DEV trên môi trường của mình. 13 route bao gồm:
+1. **Đăng nhập.** Auth cấp JWT truy cập RS256 có hiệu lực 15 phút, gồm `iss`, `aud`, `sub`, `iat`, `exp`, `tokenVersion` và header `kid`. Mỗi máy giữ cặp khóa riêng qua các lần khởi động.
+2. **Giữ phiên.** Trình duyệt chỉ giữ access token trong bộ nhớ. Cookie `ctsv_refresh` có `HttpOnly`, `Secure`, `SameSite=Strict` và `Path=/api/xac-thuc`. Refresh token có hạn tối đa 7 ngày. Cơ sở dữ liệu chỉ lưu giá trị băm.
+3. **Làm mới.** Mỗi refresh token chỉ dùng một lần. Web Locks tuần tự hóa thao tác cookie giữa các tab. BroadcastChannel chỉ đồng bộ trạng thái, không truyền token. Nếu mất phản hồi khi xoay cookie, yêu cầu đăng nhập lại. Không tự thử lại bằng cookie cũ. Dấu `ctsv.auth.uncertain` không chứa token.
+4. **Thu hồi.** Dùng lại refresh token có thể làm mất các phiên của tài khoản. Đăng xuất dùng cookie, Origin và CSRF, không gửi Bearer. Cookie cũ trong cùng thế hệ còn hiệu lực có thể thu hồi thế hệ đó, không thu hồi thế hệ mới.
+5. **Kiểm tra yêu cầu.** Các truy vấn danh mục Foundation thông thường kiểm JWT và liên kết tại chỗ. Yêu cầu nhạy cảm và thao tác ghi kiểm thêm trạng thái hiện hành. Kiểm quyền nghiệp vụ tại từng API kể cả khi JWT còn hạn.
 
-| Method / suffix | Cách dùng |
+Khóa SQL `sp_getapplock` với `LockOwner='Session'` trong đồng bộ thuộc kết nối SQL. Vòng đời khóa này độc lập với phiên đăng nhập.
+
+## 3. API Auth
+
+Đường dẫn gốc là `/api/xac-thuc`. Các phương thức dưới đây đối chiếu với [AuthController](../../../src/main/java/pbl6/ctsv/auth/AuthController.java). Chỉ thử bằng tài khoản giả lập được phép.
+
+| Phương thức và đường dẫn | Cách dùng |
 |---|---|
-| POST `/dang-nhap` | JSON `username,password`, Origin FE đúng, `X-CSRF-Protection: 1`;200 TokenResponse, Set-Cookie |
-| POST `/lam-moi-token` | Cookie + CSRF, không body/query;200 access mới + rotate Cookie |
-| POST `/dang-xuat` | Cookie + CSRF, không Bearer/body/query;204 revoke/no-op theo contract |
-| GET `/toi` | Bearer;200 thông tin tài khoản, không tự có hồ sơ SV |
-| GET `/tai-khoan/{idTaiKhoan}` | Admin account management, AccountAdmin + ETag |
-| POST `/tai-khoan` | Admin tạo account và profileLinks đã xác minh;201 |
-| GET `/phan-quyen` | Capability RBAC; query accountId khi cần account assignments |
-| PUT/DELETE `/tai-khoan/{idTaiKhoan}/vai-tro/{idVaiTro}` | Admin, If-Match, audit/version/revocation |
-| PATCH `/tai-khoan/{idTaiKhoan}` | Thay profileLinks có review mapping; If-Match |
-| PUT `/tai-khoan/{idTaiKhoan}/trang-thai` | Admin khóa/mở;200 + ETag |
-| PUT `/tai-khoan/{idTaiKhoan}/mat-khau` | Admin reset, policy≥12ký tự;204 + ETag |
-| GET `/noi-bo/tai-khoan/{idTaiKhoan}/trang-thai-bao-mat` | AUTH11: service key/capability riêng; không gọi từ frontend |
+| POST `/dang-nhap` | Gửi `username`, `password`, Origin hợp lệ và `X-CSRF-Protection: 1`. Trả 200 và đặt cookie. |
+| POST `/lam-moi-token` | Cookie và CSRF, không gửi body hoặc query. Trả 200, cấp access token mới và xoay cookie. |
+| POST `/dang-xuat` | Cookie và CSRF, không gửi Bearer, body hoặc query. Trả 204. |
+| GET `/toi` | Bearer. Trả thông tin tài khoản, không tự cấp hồ sơ sinh viên. |
+| GET `/tai-khoan` | Tìm tài khoản theo `q`, `page`, `size`. Trang bắt đầu từ 0, tối đa 100 dòng. |
+| GET `/tai-khoan/{idTaiKhoan}` | Đọc chi tiết tài khoản Auth và ETag. |
+| POST `/tai-khoan` | Tạo đăng nhập Auth với `profileLinks` đã xác minh nếu có. Trả 201. |
+| GET `/phan-quyen` | Cần `auth.rbac.read`. Truyền `accountId` khi cần xem vai trò đã cấp cho tài khoản. |
+| PUT hoặc DELETE `/tai-khoan/{idTaiKhoan}/vai-tro/{idVaiTro}` | Cấp hoặc thu hồi vai trò Auth với `If-Match`. |
+| PATCH `/tai-khoan/{idTaiKhoan}` | Thay `profileLinks` sau khi đối chiếu liên kết, dùng `If-Match`. |
+| PUT `/tai-khoan/{idTaiKhoan}/trang-thai` | Khóa hoặc mở đăng nhập, trả 200 và ETag. |
+| PUT `/tai-khoan/{idTaiKhoan}/mat-khau` | Đặt lại mật khẩu bằng quyền quản trị Auth, trả 204 và ETag. |
+| PUT `/toi/mat-khau` | Người dùng tự đổi bằng Bearer, Origin và `X-CSRF-Protection: 1`. Gửi `currentPassword` và `newPassword`. Thành công trả 204, thu hồi các phiên, xóa cookie và đăng nhập lại. |
+| GET `/noi-bo/tai-khoan/{idTaiKhoan}/trang-thai-bao-mat` | Chỉ gọi từ backend được cấp khóa dịch vụ và quyền nội bộ tương ứng. |
 
-Login JSON và response phải theo contract; không ghi JWT vào disk để tiện thử. Lỗi login có thể bị limiter, không brute-force hoặc reset DB. Auth roles `AUTH_ADMIN`,`CTSV_USER` khác local roles của Foundation. Account admin không tự thành chuyên viên toàn trường.
+### Chính sách mật khẩu và lỗi
 
-## Foundation12 API thực tế
+- Mật khẩu mới khi khởi tạo, tạo tài khoản, đặt lại hoặc tự đổi được phép có từ 1 đến 1.024 điểm mã Unicode hợp lệ. Cần ít nhất một ký tự ngoài khoảng trắng. Giữ nguyên khoảng trắng hai đầu. Auth đối chiếu mật khẩu hiện tại nguyên trạng.
+- Xem [quy trình tạo lô và bàn giao mật khẩu](../authz-team-handover.md#tao-lo) để chọn phương án khởi tạo.
+- Lỗi Auth dùng trường `code`. Phân biệt `400 CURRENT_PASSWORD_INVALID`, `400 PASSWORD_INVALID`, `401 TOKEN_REVOKED` và `409 VERSION_CONFLICT`. Không ghi token, mật khẩu hoặc cookie vào log, Git hoặc bằng chứng kiểm thử.
 
-Base `/api/ctsv/nen-tang`; Bearer, ID **local CTSV**. Các bảng nguồn/field thêm từ SIS không tự được đưa hết vào DTO.
+<a id="etag"></a>
 
-| Method / suffix | Quyền và version |
+## 4. Chọn ETag theo đối tượng ghi
+
+| Đối tượng | Nguồn lấy ETag | Lệnh dùng phiên bản đó |
+|---|---|---|
+| Đăng nhập Auth | `GET /api/xac-thuc/tai-khoan/{idTaiKhoan}` | Thay vai trò đăng nhập, hồ sơ Auth, trạng thái hoặc mật khẩu qua Auth |
+| Chi tiết tài khoản CTSV | `GET /api/ctsv/nen-tang/quan-tri/nguoi-dung/tai-khoan/{accountId}` | Hoàn tất, khóa/mở đăng nhập hoặc đặt lại mật khẩu qua CTSV |
+| Danh tính CTSV | `GET /api/ctsv/nen-tang/quan-tri/phan-quyen/nguoi-dung/{userId}` | Cập nhật danh tính bằng `PATCH` tại cùng URL |
+
+Giữ nguyên ETag trong `If-Match`. Nếu phiên bản cũ, đọc lại đúng đối tượng rồi đối chiếu trước khi ghi tiếp. Với lệnh thành công không trả ETag mới, thực hiện GET để lấy lại phiên bản. Không dùng giá trị `rowversion` thô để tự dựng ETag.
+
+## 5. API Foundation cho dữ liệu nền và phân quyền MGHP hiện hữu
+
+Dùng đường dẫn gốc `/api/ctsv/nen-tang`, Bearer và ID nội bộ CTSV. Các đường dẫn trong [FoundationController](../../../src/main/java/pbl6/ctsv/foundation/web/FoundationController.java) phục vụ các màn hình dữ liệu nền và phân quyền MGHP hiện hữu. `GET /nguoi-dung` ở nhóm này khác với `GET /quan-tri/nguoi-dung` của B2.1.
+
+| Phương thức và đường dẫn | Quyền và cách dùng |
 |---|---|
-| GET `/sinh-vien` | Chuyên viên MGHP; q/page/size; projection không CCCD |
-| GET `/sinh-vien/{idSinhVien}` | Chuyên viên; chi tiết Foundation, không hồ sơ PII tùy ý |
-| GET `/danh-muc` | SV đã mapping hoặc chuyên viên; kind ethnicities/cohorts/classes/units/semesters; GET thường local |
-| GET `/hoc-ky/{idHocKy}` | Chuyên viên; ETag representation |
-| PUT `/hoc-ky/{idHocKy}/xac-minh` | Căn cứ/order/startDate/endDate; If-Match; chặn in-use |
-| GET `/qua-trinh-hoc/{idQuaTrinhHoc}/lich-su` | Chuyên viên; ETag aggregate |
-| PUT `/qua-trinh-hoc/{idQuaTrinhHoc}/xac-minh` | Căn cứ, local FK; If-Match; giữ mã quá trình |
-| POST `/qua-trinh-hoc/{idQuaTrinhHoc}/lich-su-trang-thai` | If-Match, không chồng sai,201 |
-| POST `/qua-trinh-hoc/{idQuaTrinhHoc}/lich-su-lop` | If-Match, local class FK,201 |
-| GET `/nguoi-dung/{idNguoiDung}/vai-tro-mghp` | Local capability `ctsv.roles.manage`, ETag tập quyền |
-| PUT `/nguoi-dung/{idNguoiDung}/vai-tro-mghp/{idVaiTro}` | Cấp allowlist MGHP, If-Match, no-op không trùng |
-| DELETE `/nguoi-dung/{idNguoiDung}/vai-tro-mghp/{idVaiTro}` | Thu hồi giữ lịch sử, If-Match |
+| GET `/toi/quyen-giao-dien` | Trả quyền giao diện cho các màn hình cũ. Với chức năng AUTHZ mới, dùng `/toi/quyen-han`. |
+| GET `/danh-muc` | Tra danh mục theo `kind`. Có thể tra bằng `ids` hoặc tìm kiếm và phân trang. Không kết hợp hai cách trong một yêu cầu. |
+| GET `/sinh-vien` | Chuyên viên MGHP tìm theo `q`, `page`, `size`. Danh sách không trả CCCD. |
+| GET `/sinh-vien/{idSinhVien}` | Chuyên viên MGHP đọc chi tiết được phép của sinh viên. |
+| GET `/hoc-ky/{idHocKy}` | Đọc học kỳ và ETag. |
+| PUT `/hoc-ky/{idHocKy}/xac-minh` | Gửi `If-Match`, thứ tự, ngày bắt đầu, ngày kết thúc và căn cứ. Chặn thay đổi khi học kỳ đã được sử dụng. |
+| GET `/qua-trinh-hoc/{idQuaTrinhHoc}/lich-su` | Đọc quá trình học và ETag của toàn bộ lịch sử. |
+| PUT `/qua-trinh-hoc/{idQuaTrinhHoc}/xac-minh` | Gửi `If-Match` và căn cứ, giữ mã quá trình học. |
+| POST `/qua-trinh-hoc/{idQuaTrinhHoc}/lich-su-trang-thai` | Thêm lịch sử trạng thái với `If-Match`. Trả 201 khi thành công. |
+| POST `/qua-trinh-hoc/{idQuaTrinhHoc}/lich-su-lop` | Thêm lịch sử lớp theo ID lớp nội bộ với `If-Match`. Trả 201 khi thành công. |
+| GET `/nguoi-dung` hoặc GET `/vai-tro-mghp` | Tra người dùng hoặc vai trò cho màn hình cấp quyền MGHP. |
+| GET `/nguoi-dung/{idNguoiDung}/vai-tro-mghp` | Đọc tập vai trò MGHP của người dùng và ETag. |
+| PUT hoặc DELETE `/nguoi-dung/{idNguoiDung}/vai-tro-mghp/{idVaiTro}` | Cấp hoặc thu hồi vai trò trong danh sách cho phép với `If-Match`. Giữ lịch sử và tránh tạo trùng. |
 
-SV không dùng API danh sách để xem SV khác. GV/CVHT có hồ sơ cán bộ không được cấp quyền MGHP mặc định. Chuyên viên MGHP quyền toàn trường; không tự thêm ràng buộc khoa/thời hạn. ETag không phải raw rowversion để client tự tạo; đọc GET hiện hành, giữ nguyên tag vào `If-Match`;412 tải lại,428 thiếu tag. Một số PUT chuyển đổi dữ liệu không trả ETag mới, phải GET lại.
+Các API học kỳ và quá trình học ở trên yêu cầu quyền chuyên viên MGHP. Nhóm cấp quyền MGHP kiểm quyền cục bộ `ctsv.roles.manage` theo cơ chế hiện hữu. Tài khoản có hồ sơ cán bộ không tự trở thành chuyên viên MGHP. Sinh viên không dùng API danh sách để xem sinh viên khác.
 
-## Quy trình thử qua UI sau onboarding
+[SourceProfileController](../../../src/main/java/pbl6/ctsv/foundation/web/SourceProfileController.java) cung cấp `GET /ho-so-nguon` cho bộ chọn hồ sơ của Auth. Bộ chọn này giới hạn theo loại hồ sơ và các nguồn mà Auth cho phép. Bộ lọc lớp, khoa, khóa học và đơn vị ở màn Quản lý người dùng dùng `GET /quan-tri/nguoi-dung/bo-loc`.
 
-1. Cwd `ctsv`, start launcher; mở FE bằng127.0.0.1. Nhập credential cá nhân được chuẩn bị hợp lệ, không lấy password công khai từ repo để coi là onboarding đã đạt.
-2. SV: tab Danh mục, tra Học kỳ; expected200/projection. Thử tra danh sách SV khác phải403, không phải lỗi cần cấp admin cho tất cả.
-3. Chuyên viên: tra SV giả theo MSSV/ID trong `identities.json`; xem quá trình và kỳ chưa xác minh. Dữ liệu seed không tự là lịch học chính thức.
-4. Quản trị: xem RBAC/account; kiểm ETag khi đọc. Quản trị Auth và quản trị quyền CTSV được gán riêng bởi setup, không suy từ UUID hoặc email.
-5. Kiểm Network/DevTools: HTTPS không warning; Cookie HttpOnly/Secure/SameSite/Path đúng; access không nằm storage; không chụp màn hình response chứa accessToken.
-6. Reload rồi “Tiếp tục đăng nhập”; mở tab thứ hai, refresh tuần tự không reuse. Logout từ một tab khiến tab khác về màn hình login; request logout không Bearer.
-7. Nếu muốn kiểm sửa kỳ/quyền: chỉ dữ liệu SYNTHETIC của máy mình, đọc tag mới trước ghi. Không thao tác hồ sơ thật hoặc dùng sửa quyền làm cách chữa mọi403.
-
-## Dùng interface trong backend module khác
-
-Public signatures có thật:
+## 6. Giao diện backend giữa các mô-đun
 
 ```text
 AuthAccess.verifyAccessToken(String) -> Principal(issuer, accountId, tokenVersion)
@@ -78,8 +98,13 @@ FoundationAccess.authorize(Principal, boolean online, String capability) -> Iden
 FoundationUsage.semesterUsed(long) / processUsed(long) -> boolean
 ```
 
-Mapping tin cậy: `dinh_danh_dang_nhap.ma_nha_cung_cap` + `ma_chu_the_dang_nhap` verified → `nguoi_dung.id`; đối soát issuer/sub, active/local quyền trong transaction. Không truyền accountId từ body để xác định owner. `profileLinks` source/type/sourceId là liên kết nguồn được admin xác minh, không tự đổi owner từ email/MSSV/source PK.
+Chỉ ánh xạ `dinh_danh_dang_nhap.ma_nha_cung_cap` và `ma_chu_the_dang_nhap` đã xác minh với `nguoi_dung.id`. Đối chiếu `issuer`, `sub`, trạng thái và quyền trong giao dịch. Không lấy người thao tác từ `accountId` do client gửi. Các `profileLinks` chỉ là bằng chứng liên kết nguồn đã xác minh.
 
-`FoundationAccess` cần transaction local; fresh Auth gọi transaction committed riêng theo implementation. Không giả định toàn bộ Auth+nghiệp vụ cùng atomic transaction chỉ vì chung DB. Các race nghiệp vụ sau phải theo contract riêng. Không import package-private Auth repository/credentials/service hoặc Foundation repository xuyên module.
+`FoundationAccess` cần giao dịch cục bộ. Việc xác minh trạng thái Auth có thể dùng giao dịch riêng. Riêng luồng tạo và hoàn tất tài khoản CTSV dùng [AuthUserManagementPort](../../../src/main/java/pbl6/ctsv/auth/AuthUserManagementPort.java) trong giao dịch do Foundation quản lý. Các phân hệ dùng [FoundationAuthzPort](../../../src/main/java/pbl6/ctsv/foundation/api/FoundationAuthzPort.java) để kiểm quyền, không truy cập trực tiếp repository hoặc service nội bộ của Auth và Foundation.
 
-Chưa có public data projection service chung đủ cho mọi module. Cần interface mới thì phối hợp trong task riêng, không công bố một API/class chưa tồn tại. Không tạo Auth riêng, JWT riêng, bảng role riêng hoặc bản sao Foundation cho mỗi thành viên.
+## 7. Kiểm tra sau khi cài đặt
+
+- **Sinh viên mẫu** có thể đọc danh mục trong phạm vi được cấp. API danh sách sinh viên phải từ chối tài khoản thiếu quyền.
+- **Chuyên viên mẫu** có thể tra sinh viên thử theo mã đã chuẩn bị và xem dữ liệu học tập được phép.
+- **Quản trị viên mẫu** thực hiện [kiểm tra quyền và giao diện DEV](../../../tools/dev/authz/README.md) sau khi đủ điều kiện cấp quyền.
+- **Phiên đăng nhập** cần được kiểm trên HTTPS. Tải lại trang, làm mới lần lượt ở hai tab, sau đó đăng xuất và kiểm tra trạng thái ở tab còn lại. Không chụp phản hồi chứa token.

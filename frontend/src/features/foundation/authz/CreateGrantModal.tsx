@@ -48,7 +48,7 @@ export function CreateGrantModal({
   client: AuthClient;
   catalog: SharedAuthzCatalog;
   initialUser?: Omit<IdentitySummaryResponse, 'accountIds' | 'etag'> | null;
-  onOpenIdentityDirectory: () => void;
+  onOpenIdentityDirectory?: () => void;
   onClose: () => void;
   onSaved: (detail: GrantDetailResponse) => void;
 }) {
@@ -89,10 +89,15 @@ export function CreateGrantModal({
   const moduleCode = isAdminRole ? 'CTSV' : roleModuleOptions.includes(chosenModule) ? chosenModule : '';
   const isModuleSupported = roleModuleOptions.includes(moduleCode);
   let modulePlaceholder = 'Chọn phân hệ';
-  if (!selectedRole) modulePlaceholder = 'Chọn vai trò trước';
-  else if (permsLoading) modulePlaceholder = 'Đang tải phân hệ…';
-  else if (permsError) modulePlaceholder = 'Chưa tải được phân hệ';
-  else if (!roleModuleOptions.length) modulePlaceholder = 'Chưa có phân hệ phù hợp';
+  if (!selectedRole) {
+    modulePlaceholder = 'Chọn vai trò trước';
+  } else if (permsLoading) {
+    modulePlaceholder = 'Đang tải phân hệ…';
+  } else if (permsError) {
+    modulePlaceholder = 'Chưa tải được phân hệ';
+  } else if (!roleModuleOptions.length) {
+    modulePlaceholder = 'Chưa có phân hệ phù hợp';
+  }
   const [immediate, setImmediate] = useState(true);
   const [effectiveFromLocal, setEffectiveFromLocal] = useState<string>(() =>
     toLocalDateTimeInput(new Date().toISOString()),
@@ -116,7 +121,9 @@ export function CreateGrantModal({
   const [busy, setBusy] = useState<boolean>(false);
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    if (submitError) formRef.current?.scrollIntoView({ block: 'start' });
+    if (submitError) {
+      formRef.current?.scrollIntoView({ block: 'start' });
+    }
   }, [submitError]);
 
   const inFlightRef = useRef(false);
@@ -340,16 +347,13 @@ export function CreateGrantModal({
               setSubmitError(null);
               setFieldErrors((prev) => ({ ...prev, userId: '', roleCode: '', moduleCode: '' }));
             }}
-            onOpenIdentityDirectory={() => {
-              onClose();
-              onOpenIdentityDirectory();
-            }}
+            onOpenIdentityDirectory={onOpenIdentityDirectory}
           />
 
           {missingStaffWarning && (
             <InlineBanner tone="warning" title="Tài khoản chưa gắn hồ sơ cán bộ">
               <span>
-                Vai trò nghiệp vụ toàn trường yêu cầu tài khoản có hồ sơ cán bộ. Gắn hồ sơ cán bộ trong danh bạ trước khi cấp.
+                Vai trò nghiệp vụ toàn trường yêu cầu tài khoản có hồ sơ cán bộ. Cần gắn hồ sơ cán bộ trong Quản lý người dùng trước khi cấp.
               </span>
             </InlineBanner>
           )}
@@ -450,7 +454,7 @@ export function CreateGrantModal({
               </select>
               <span id={moduleHintId} className={styles.fieldHint} aria-live="polite">
                 {isAdminRole
-                  ? 'Quản trị CTSV áp dụng cố định trên nền tảng CTSV.'
+                  ? 'Quản trị hệ thống áp dụng cố định trên nền tảng CTSV.'
                   : isModuleSupported ? 'Áp dụng toàn trường trong phân hệ này.'
                   : 'Mỗi lượt cấp áp dụng cho một phân hệ.'}
               </span>

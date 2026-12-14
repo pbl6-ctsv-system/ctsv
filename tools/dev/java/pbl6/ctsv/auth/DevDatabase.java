@@ -5,6 +5,7 @@ import java.nio.file.*;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
+import java.util.stream.IntStream;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -66,6 +67,11 @@ public final class DevDatabase {
         // Explicit setup lets migrate validate applied checksums and accept pending versions atomically.
         // Read-only check/snapshot must still reject a pending migration instead of applying it.
         if(history&&!migrate)flyway.validate();
+        if (migrate && history && Arrays.stream(flyway.info().pending())
+                .anyMatch(m -> "V98__authz_m3_users.sql".equals(m.getScript()))) {
+            stage = "V98 identity email preflight";
+            preflightIdentityEmail(jdbc);
+        }
         if(migrate){stage="approved migrations only";flyway.migrate();}
         flyway.validate();
         require(flyway.info().pending().length==0,"pending migration; run setup explicitly");
@@ -86,6 +92,21 @@ public final class DevDatabase {
         System.out.println("DEV DB "+args[0]+" OK: localhost\\DEV2022 / ctsv_dev; owner/marker/Flyway validated. No test DB accessed.");
     }
     static String password(String kind){return Objects.requireNonNull(System.getenv("CTSV_DEV_"+kind.toUpperCase(Locale.ROOT)+"_PASSWORD"));}
+    // V98 is immutable. Also detect legacy addresses with control characters at either end.
+    static void preflightIdentityEmail(JdbcTemplate jdbc) {
+        if (jdbc.queryForObject("SELECT OBJECT_ID('dbo.nguoi_dung','U')", Integer.class) == null) {
+            return;
+        }
+        String trimChars = new String(IntStream.rangeClosed(0, 32).toArray(), 0, 33);
+        require(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM (
+                    SELECT 1 AS duplicate_email FROM dbo.nguoi_dung WHERE dia_chi_email IS NOT NULL
+                    GROUP BY LOWER(TRIM(CAST(? AS nvarchar(33)) FROM dia_chi_email COLLATE Latin1_General_100_BIN2))
+                        COLLATE DATABASE_DEFAULT HAVING COUNT_BIG(*) > 1
+                ) conflicts
+                """, Integer.class, trimChars) == 0, "duplicate normalized identity email");
+    }
+
     static void seed(DataSource ds,JdbcTemplate jdbc,Properties config,Path home)throws Exception {
         var repo=new AuthRepository(jdbc);var credentials=new AuthCredentials();var manager=new DataSourceTransactionManager(ds);
         var auth=new AuthService(repo,credentials,Clock.systemUTC(),null,new AuthLoginLimiter(),manager);

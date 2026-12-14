@@ -1,0 +1,306 @@
+.header,
+.line,
+.selection,
+.actions,
+.check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: var(--ed-sp-3);
+}
+.header {
+  justify-content: space-between;
+  padding-bottom: var(--ed-sp-2);
+}
+.header h1 {
+  margin: 0;
+  font-size: var(--ed-text-xl);
+  line-height: 1.25;
+  color: var(--ed-text-1);
+  text-wrap: balance;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--ed-text-base);
+  color: var(--ed-text-1);
+  line-height: 1.5;
+}
+.stack p {
+  margin: 0;
+  text-wrap: pretty;
+}
+.counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--ed-border);
+}
+.counts button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  padding: 14px 16px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ed-text-2);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.counts strong {
+  color: var(--ed-text-1);
+  font-size: var(--ed-text-xl);
+  font-variant-numeric: tabular-nums;
+}
+.counts button:hover {
+  background: var(--ed-hover);
+}
+.counts button[aria-pressed='true'] {
+  box-shadow: inset 0 -3px var(--ed-accent);
+  background: var(--ed-accent-soft);
+}
+.counts button[aria-pressed='true'] strong {
+  color: var(--ed-accent);
+}
+.advanced {
+  display: grid;
+  gap: var(--ed-sp-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  padding: var(--ed-sp-3);
+  background: var(--ed-panel);
+  border-radius: var(--ed-r-md);
+}
+.selection {
+  font-size: var(--ed-text-compact);
+  font-variant-numeric: tabular-nums;
+  gap: 8px 20px;
+}
+.check {
+  min-height: 28px;
+  min-width: 28px;
+  cursor: pointer;
+  gap: 8px;
+}
+.check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ed-accent);
+}
+.selected {
+  background: var(--ed-selected);
+}
+.stack td {
+  overflow-wrap: anywhere;
+  max-width: 24rem;
+}
+.link,
+.stack a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  background: transparent;
+  color: var(--ed-accent);
+  cursor: pointer;
+  text-align: left;
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+.link:hover,
+.stack a:hover {
+  text-decoration: underline;
+}
+.hint,
+.problem {
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-2);
+}
+.problem {
+  color: var(--ed-err-text);
+}
+.problem:empty {
+  display: none;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.field label {
+  font-weight: 600;
+  font-size: var(--ed-text-compact);
+}
+.field > :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--ed-ctrl-h);
+  padding: 7px 10px;
+  font: inherit;
+  border-radius: var(--ed-r-md);
+  border: 1px solid var(--ed-border-ctrl);
+  color: var(--ed-text-1);
+  background-color: var(--ed-surface);
+  color-scheme: light;
+}
+.field textarea {
+  resize: vertical;
+}
+.field [aria-invalid='true'] {
+  border-color: var(--ed-danger);
+}
+.stack :focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+.progress {
+  width: 100%;
+  accent-color: var(--ed-accent);
+}
+.facts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px;
+  background: var(--ed-panel);
+  border-radius: var(--ed-r-md);
+}
+.factRow {
+  display: contents;
+}
+.facts dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+@media (min-width: 641px) {
+  .provisionList table {
+    min-width: 830px;
+  }
+  .stack td[data-label='Mã'] {
+    min-width: 100px;
+  }
+  .stack td[data-label='Họ và tên'] {
+    min-width: 145px;
+  }
+  .stack td[data-label='Thao tác'] {
+    min-width: 129px;
+  }
+}
+@media (min-width: 641px) and (max-width: 1150px) {
+  .provisionList table {
+    min-width: 0;
+  }
+  .provisionList :is(th, td) {
+    padding-inline: 6px;
+    white-space: normal;
+    overflow-wrap: normal;
+  }
+  .provisionList td[data-label='Mã'] {
+    min-width: 84px;
+    white-space: nowrap;
+  }
+  .provisionList td[data-label='Họ và tên'] {
+    min-width: 96px;
+  }
+  .provisionList td[data-label='Thao tác'] {
+    min-width: 76px;
+  }
+  .provisionList td[data-label='Điều kiện tạo'] > span {
+    white-space: normal;
+  }
+}
+.search {
+  width: min(290px, 100%);
+  max-width: 100%;
+}
+@media (max-width: 1000px) {
+  .counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .counts button {
+    padding: 10px;
+    font-size: var(--ed-text-compact);
+  }
+  .counts strong {
+    font-size: var(--ed-text-md);
+  }
+}
+@media (max-width: 640px), (pointer: coarse) {
+  .stack :is(input:not([type='checkbox']), select, textarea) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .stack :is(button, a),
+  .check {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .stack td {
+    max-width: none;
+  }
+  .advanced {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .selection {
+    gap: 0 12px;
+  }
+}
+.inspection,
+.inspection section {
+  display: grid;
+  align-content: start;
+  gap: var(--ed-sp-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--ed-text-compact);
+}
+.inspection {
+  gap: var(--ed-sp-5);
+}
+.inspection section + section {
+  border-top: 1px solid var(--ed-border-strong);
+  padding-top: var(--ed-sp-4);
+}
+.inspection h3,
+.inspection p {
+  margin: 0;
+}
+.inspection h3 {
+  font-size: var(--ed-text-md);
+}
+.inspection .facts {
+  padding: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.inspection .actions {
+  gap: var(--ed-sp-2);
+}
+.inspection .actions:empty {
+  display: none;
+}
+.inspection .link {
+  font-size: var(--ed-text-compact);
+}
+.accountList .search {
+  width: min(360px, 100%);
+}
+.accountList td[data-label='Đăng nhập'] button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}

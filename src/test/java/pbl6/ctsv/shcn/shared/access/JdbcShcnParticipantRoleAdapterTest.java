@@ -1,7 +1,9 @@
 package pbl6.ctsv.shcn.shared.access;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.ResultSet;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -37,6 +39,27 @@ class JdbcShcnParticipantRoleAdapterTest {
         when(jdbc.query(anyString(),any(RowMapper.class),eq("SIS"))).thenReturn(List.of(1L));
         assertThat(adapter("SIS").findActiveClassPresidentsByClasses("2610",List.of())).isEmpty();
         verify(jdbc,times(1)).query(anyString(),any(RowMapper.class),eq("SIS"));verifyNoMoreInteractions(jdbc);
+    }
+    @Test void classPresidentWithoutEmailIsStillSelectable() throws Exception {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        when(jdbc.query(anyString(), any(RowMapper.class), eq("SIS"))).thenReturn(List.of(1L));
+        when(jdbc.query(anyString(), any(RowMapper.class), eq(1L), eq("2610"))).thenReturn(List.of(2L));
+        var row = mock(ResultSet.class);
+        when(row.getLong(1)).thenReturn(11L);
+        when(row.getLong(2)).thenReturn(12L);
+        when(row.getString(3)).thenReturn(UUID.randomUUID().toString());
+        when(row.getString(4)).thenReturn("000000012");
+        when(row.getString(5)).thenReturn("Synthetic student");
+        when(row.getString(6)).thenReturn(null);
+        when(row.getString(7)).thenReturn("L01");
+        when(jdbc.query(contains("u.dia_chi_email"), any(RowMapper.class), eq(1L), eq(2L), eq(1L),
+                eq(1L), anyString(), anyString())).thenAnswer(call ->
+                    List.of(call.getArgument(1, RowMapper.class).mapRow(row, 0)));
+        var result = adapter("SIS").findActiveClassPresidentsByClasses("2610", List.of("L01"));
+        assertThat(result.get("L01")).singleElement().satisfies(person -> {
+            assertThat(person.userId()).isEqualTo(11L);
+            assertThat(person.email()).isNull();
+        });
     }
     @Test void participantBeanFollowsTheExistingModuleToggle(){
         var runner=new ApplicationContextRunner().withUserConfiguration(ShcnParticipantAccessConfiguration.class)

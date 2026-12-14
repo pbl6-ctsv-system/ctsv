@@ -37,6 +37,7 @@ import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UserEffectivePermissionsR
 @ConditionalOnProperty(name = {"ctsv.foundation.enabled", "ctsv.auth.enabled"}, havingValue = "true")
 public final class AuthzAdminController {
 
+    private static final String ROLE_TEMPLATE_ROUTE = "/vai-tro/{roleCode}/phan-he/{moduleCode}/quyen";
     private static final Set<String> CREATE_GRANT_FIELDS = Set.of(
             "userId", "roleCode", "moduleCode", "effectiveFrom", "effectiveTo", "deniedPermissionCodes", "reason");
     private static final Set<String> UPDATE_GRANT_FIELDS = Set.of(
@@ -65,7 +66,7 @@ public final class AuthzAdminController {
     // Group 3A — 7 endpoints
     // -------------------------------------------------------------------------
 
-    @GetMapping("/cap-quyen")
+    @GetMapping(AuthzAdminHttp.GRANTS_ROUTE)
     public PageResponse<GrantSummaryResponse> listGrants(
             HttpServletRequest request,
             @RequestParam(required = false) String userId,
@@ -81,11 +82,11 @@ public final class AuthzAdminController {
             Integer parsedPage = http.parseOptionalIntParam(page, "page");
             Integer parsedSize = http.parseOptionalIntParam(size, "size");
             return grantService.listGrantsInAuthorizedReadTx(
-                    parsedUserId, roleCode, moduleCode, status, keyword, parsedPage, parsedSize);
+                    actor, parsedUserId, roleCode, moduleCode, status, keyword, parsedPage, parsedSize);
         });
     }
 
-    @PostMapping("/cap-quyen")
+    @PostMapping(AuthzAdminHttp.GRANTS_ROUTE)
     public ResponseEntity<GrantDetailResponse> createGrant(
             HttpServletRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKeyHeader,
@@ -110,19 +111,19 @@ public final class AuthzAdminController {
         return http.toResponse(ctx, grantService.createGrant(actor, idempotencyKey, cmd));
     }
 
-    @GetMapping("/cap-quyen/{grantId}")
+    @GetMapping(AuthzAdminHttp.GRANTS_ROUTE + "/{grantId}")
     public ResponseEntity<GrantDetailResponse> getGrant(
             HttpServletRequest request, @PathVariable String grantId) {
         var ctx = http.requireContext(request);
         var actor = ActorSession.from(ctx);
         var result = support.executeAuthorizedRead(actor, () -> {
             long id = http.parsePositiveId(grantId, "grantId");
-            return grantService.getGrantInAuthorizedReadTx(id);
+            return grantService.getGrantInAuthorizedReadTx(actor, id);
         });
         return http.toResponse(ctx, result);
     }
 
-    @PatchMapping("/cap-quyen/{grantId}")
+    @PatchMapping(AuthzAdminHttp.GRANTS_ROUTE + "/{grantId}")
     public ResponseEntity<GrantDetailResponse> updateGrant(
             HttpServletRequest request,
             @PathVariable String grantId,
@@ -153,7 +154,7 @@ public final class AuthzAdminController {
         return http.toResponse(ctx, grantService.updateGrant(actor, id, validIfMatch, cmd));
     }
 
-    @PostMapping("/cap-quyen/{grantId}/thu-hoi")
+    @PostMapping(AuthzAdminHttp.GRANTS_ROUTE + "/{grantId}/thu-hoi")
     public ResponseEntity<GrantDetailResponse> revokeGrant(
             HttpServletRequest request,
             @PathVariable String grantId,
@@ -170,7 +171,7 @@ public final class AuthzAdminController {
         return http.toResponse(ctx, grantService.revokeGrant(actor, id, validIfMatch, reason));
     }
 
-    @PutMapping("/cap-quyen/{grantId}/ngoai-le-chan")
+    @PutMapping(AuthzAdminHttp.GRANTS_ROUTE + "/{grantId}/ngoai-le-chan")
     public ResponseEntity<GrantDetailResponse> updateDeniedPermissions(
             HttpServletRequest request,
             @PathVariable String grantId,
@@ -188,13 +189,13 @@ public final class AuthzAdminController {
         return http.toResponse(ctx, grantService.updateDeniedPermissions(actor, id, validIfMatch, denied, reason));
     }
 
-    @GetMapping("/nguoi-dung/{userId}/hieu-luc")
+    @GetMapping(AuthzAdminHttp.IDENTITIES_ROUTE + "/{userId}/hieu-luc")
     public UserEffectivePermissionsResponse getUserEffectivePermissions(
             HttpServletRequest request, @PathVariable String userId) {
         var actor = ActorSession.from(http.requireContext(request));
         return support.executeAuthorizedRead(actor, () -> {
             long targetUserId = http.parsePositiveId(userId, "userId");
-            return grantService.getUserEffectivePermissionsInAuthorizedReadTx(targetUserId);
+            return grantService.getUserEffectivePermissionsInAuthorizedReadTx(actor, targetUserId);
         });
     }
 
@@ -207,7 +208,7 @@ public final class AuthzAdminController {
         return catalogService.listRoles(ActorSession.from(http.requireContext(request)));
     }
 
-    @GetMapping("/vai-tro/{roleCode}/phan-he/{moduleCode}/quyen")
+    @GetMapping(ROLE_TEMPLATE_ROUTE)
     public ResponseEntity<RoleTemplateResponse> getRoleTemplate(
             HttpServletRequest request,
             @PathVariable String roleCode,
@@ -217,7 +218,7 @@ public final class AuthzAdminController {
         return http.toResponse(ctx, catalogService.getRoleTemplate(actor, roleCode, moduleCode));
     }
 
-    @PutMapping("/vai-tro/{roleCode}/phan-he/{moduleCode}/quyen")
+    @PutMapping(ROLE_TEMPLATE_ROUTE)
     public ResponseEntity<RoleTemplateResponse> updateRoleTemplate(
             HttpServletRequest request,
             @PathVariable String roleCode,
@@ -310,7 +311,7 @@ public final class AuthzAdminController {
             Integer parsedPage = http.parseOptionalIntParam(page, "page");
             Integer parsedSize = http.parseOptionalIntParam(size, "size");
             return catalogService.listAuditLogsInAuthorizedReadTx(
-                    parsedActor, targetType, targetId, parsedFrom, parsedTo, parsedPage, parsedSize);
+                    actor, parsedActor, targetType, targetId, parsedFrom, parsedTo, parsedPage, parsedSize);
         });
     }
 }

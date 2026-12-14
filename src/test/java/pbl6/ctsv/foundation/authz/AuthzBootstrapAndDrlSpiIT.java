@@ -228,7 +228,7 @@ class AuthzBootstrapAndDrlSpiIT {
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.authFunctions", contains("auth.accounts.manage", "auth.rbac.read", "ctsv.access")))
-                        .andExpect(jsonPath("$.platformPermissions", contains("ctsv.roles.manage")))
+                        .andExpect(jsonPath("$.platformPermissions", containsInAnyOrder("ctsv.roles.manage", "ctsv.users.manage")))
                         .andExpect(jsonPath("$.managementPermissions").isEmpty())
                         .andExpect(jsonPath("$.contextualAreas").isEmpty());
 

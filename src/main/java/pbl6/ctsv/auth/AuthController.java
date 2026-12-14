@@ -54,6 +54,15 @@ final class AuthController {
         return response.build();
     }
 
+    @PutMapping("/toi/mat-khau")
+    ResponseEntity<Void> changePassword(HttpServletRequest request) throws IOException {
+        csrf(request);
+        var actor = principal(request);
+        var input = body(request, "currentPassword", "newPassword");
+        service.changePassword(actor, text(input, "currentPassword", 0), text(input, "newPassword", 0));
+        return response(204).header(HttpHeaders.SET_COOKIE, cookie("", 0)).build();
+    }
+
     @GetMapping("/toi") ResponseEntity<AccountSelf> self(HttpServletRequest request) throws IOException {
         var principal=principal(request);
         empty(request);

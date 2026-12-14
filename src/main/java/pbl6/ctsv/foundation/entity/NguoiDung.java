@@ -21,7 +21,7 @@ public class NguoiDung {
     private Long id;
 
     @Nationalized
-    @Column(name="dia_chi_email", nullable=false, length=254)
+    @Column(name="dia_chi_email", nullable=true, length=254)
     private String diaChiEmail;
 
     @Nationalized

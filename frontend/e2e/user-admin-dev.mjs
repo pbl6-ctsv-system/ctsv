@@ -1,0 +1,226 @@
+// Chrome + the local CTSV launcher. Only --create-synthetic provisions one independent
+// system account. No bulk creation, profile links, grants, screenshots or browser storage exports.
+import assert from 'node:assert/strict';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { chromium } from 'playwright-core';
+
+const origin = 'https://127.0.0.1:5173';
+const adminPassword = process.env.CTSV_DEV_PASSWORD;
+delete process.env.CTSV_DEV_PASSWORD;
+if (!adminPassword) {
+  throw new Error('The DEV launcher admin password is required in memory.');
+}
+const users = '/api/ctsv/nen-tang/quan-tri/nguoi-dung';
+const accounts = users + '/tai-khoan';
+const secret = () => randomBytes(8).toString('base64url');
+const exact = { exact: true };
+const button = (scope, name) => scope.getByRole('button', { name, exact: typeof name === 'string' });
+const visible = (locator) => locator.waitFor({ state: 'visible' });
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+let stage = 'launcher login';
+const failures = [];
+async function openPage() {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  page.setDefaultTimeout(25000);
+  page.on('pageerror', () => failures.push('pageerror'));
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === users + '/hang-loat') {
+      failures.push('unexpected batch');
+    }
+  });
+  await page.goto(origin);
+  return page;
+}
+function response(page, path, method = 'GET') {
+  return page.waitForResponse((r) => new URL(r.url()).pathname === path && r.request().method() === method);
+}
+async function checkHttp(pending, code) {
+  const res = await pending;
+  if (res.status() !== code) {
+    throw new Error('HTTP ' + res.status());
+  }
+  return res;
+}
+async function login(page, username, password) {
+  await page.getByLabel('Tên đăng nhập', exact).fill(username);
+  await page.getByLabel('Mật khẩu', exact).fill(password);
+  const auth = response(page, '/api/xac-thuc/dang-nhap', 'POST');
+  const boot = response(page, '/api/ctsv/nen-tang/toi/quyen-han');
+  await button(page, 'Đăng nhập').click();
+  const [authResult, snapshot] = await Promise.all([auth, boot]);
+  await checkHttp(authResult, 200);
+  await visible(page.getByRole('heading', { name: 'Tổng quan', exact: true }));
+  return (await checkHttp(snapshot, 200)).json();
+}
+async function checkDirectory(page) {
+  stage = 'live role matrix';
+  await page.goto(origin + '/quan-tri/phan-quyen?tab=templates');
+  const panel = page.getByRole('tabpanel', { name: /Ma trận quyền/ });
+  await visible(panel.getByRole('columnheader', { name: /Quản trị hệ thống/ }));
+  for (const permission of ['roles', 'users', 'sync']) {
+    const box = panel.getByRole('checkbox', { name: new RegExp('ctsv[.]' + permission + '[.]manage.*admin_ctsv') });
+    assert.ok(await box.isChecked());
+    if (permission === 'roles') {
+      assert.ok(await box.isDisabled());
+    }
+  }
+  console.log('PASS real admin matrix and mandatory permission');
+  stage = 'account directory and lazy detail';
+  const inspector = page.locator('aside[aria-label="Chi tiết tài khoản"]');
+  const reads = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname.startsWith(accounts + '/')) {
+      reads.push(r.method());
+    }
+  });
+  const initial = response(page, users);
+  await page.goto(origin + '/quan-tri/nguoi-dung?tab=student&page=0&size=20');
+  const list = await checkHttp(initial, 200);
+  assert.equal(new URL(list.url()).searchParams.get('tab'), 'accounts');
+  const directory = await list.json();
+  assert.ok(directory.items.length > 0);
+  assert.equal(new Set(directory.items.map((item) => item.accountId)).size, directory.items.length);
+  const table = page.getByRole('table', { name: 'Danh sách tài khoản' });
+  await visible(table);
+  assert.equal(await inspector.count(), 0);
+  assert.deepEqual(reads, []);
+  const width = (await table.boundingBox()).width;
+  const own = directory.items.find((a) => a.username === 'dev.admin');
+  assert.ok(own && own.rootAdmin && own.allowedActions.length === 0);
+  const read = response(page, accounts + '/' + own.accountId);
+  await table.getByRole('button', { name: 'dev.admin', exact: true }).click();
+  await checkHttp(read, 200);
+  await visible(inspector.getByText('Quản trị Auth gốc', exact));
+  await visible(button(inspector, 'Quản lý vai trò'));
+  assert.ok((await table.boundingBox()).width < width);
+  assert.deepEqual(reads, ['GET']);
+  await button(inspector, 'Đóng ngăn chi tiết').click();
+  await inspector.waitFor({ state: 'detached' });
+  assert.equal((await table.boundingBox()).width, width);
+  await page.getByRole('tab', { name: 'Vai trò đăng nhập', exact: true }).click();
+  await visible(page.getByRole('tab', { name: /Vai trò hệ thống/ }));
+  console.log('PASS real unified directory, on-demand inspector, Auth controls and catalog');
+  stage = 'live student directory';
+  const students = response(page, users);
+  await page.getByRole('tab', { name: 'Cấp từ hồ sơ' }).click();
+  const studentData = await (await checkHttp(students, 200)).json();
+  assert.ok(studentData.items.length > 0);
+  assert.ok(studentData.items.every((a) => a.status === 'NO_ACCOUNT'));
+  await visible(page.getByRole('table', { name: 'Hồ sơ chưa có tài khoản' }));
+  stage = 'live staff eligibility';
+  const staff = response(page, users);
+  await page.getByLabel('Loại hồ sơ', exact).selectOption('staff');
+  await checkHttp(staff, 200);
+  const unknown = response(page, users);
+  await page.getByLabel('Tình trạng công tác', exact).selectOption('UNKNOWN');
+  const data = await (await checkHttp(unknown, 200)).json();
+  assert.ok(data.items.length > 0 && data.items.every((r) => r.employmentStatus === 'UNKNOWN' && !r.eligibleForBatch));
+  await visible(page.getByText('Chưa rõ tình trạng', exact).first());
+  assert.equal(await page.locator('tbody input[type=checkbox]').count(), 0);
+  const total = Object.values(data.counts).reduce((a, b) => a + b, 0);
+  console.log('PASS real directory, unknown staff excluded, count=' + total);
+  stage = 'live system directory';
+  const system = response(page, users);
+  await page.getByRole('tab', { name: 'Tài khoản', exact: true }).click();
+  const rows = await (await checkHttp(system, 200)).json();
+  assert.ok(rows.items.some((r) => r.rootAdmin && !r.allowedActions.length));
+  await visible(page.getByRole('table', { name: 'Danh sách tài khoản' }).getByText('Quản trị Auth gốc', exact).first());
+  console.log('PASS root account protected');
+}
+async function exerciseAccount(admin) {
+  const username = 'authz09.smoke.' + randomUUID().slice(0, 12);
+  const temporary = secret(),
+    reset = secret(),
+    changed = secret();
+  const dialog = admin.locator('dialog[open]').last();
+  const reason = 'Kiểm thử AUTHZ-09 trên tài khoản hệ thống giả lập';
+  stage = 'system account creation';
+  await button(admin, /Tạo tài khoản/)
+    .first()
+    .click();
+  await dialog.getByLabel('Tên đăng nhập', exact).fill(username);
+  await dialog.getByLabel('Họ và tên', exact).fill('Kiểm thử quản lý người dùng');
+  await dialog.getByLabel('Mật khẩu ban đầu', exact).fill(temporary);
+  await dialog.getByLabel(/Lý do/).fill(reason);
+  const create = response(admin, accounts, 'POST');
+  await button(dialog, 'Tạo tài khoản').click();
+  const created = await checkHttp(create, 201);
+  const body = await created.json();
+  assert.ok(body.username === username && !body.rootAdmin && !body.profiles?.length && body.status === 'ACTIVE');
+  const path = accounts + '/' + body.accountId;
+  const row = admin.getByRole('row').filter({ has: admin.getByText(username, exact) });
+  const panel = admin.locator('aside[aria-label="Chi tiết tài khoản"]');
+  async function detail() {
+    if (await panel.isVisible()) {
+      await button(panel, 'Đóng ngăn chi tiết').click();
+    }
+    const read = response(admin, path);
+    await row.getByRole('link', { name: 'Chi tiết', exact: true }).click();
+    const info = await (await checkHttp(read, 200)).json();
+    assert.ok(info.username === username && info.accountId === body.accountId && !info.rootAdmin);
+    await visible(panel.getByText(username, exact));
+  }
+  async function change(label, endpoint, status, password) {
+    await detail();
+    await button(panel, label).click();
+    if (password) {
+      await dialog.getByLabel('Mật khẩu mới', exact).fill(password);
+    }
+    await dialog.getByLabel(/Lý do/).fill(reason);
+    const write = response(admin, path + '/' + endpoint, 'PUT');
+    await button(dialog, label).click();
+    await checkHttp(write, status);
+    await dialog.waitFor({ state: 'hidden' });
+    await visible(row);
+  }
+  try {
+    await visible(row.getByText('Đang hoạt động', exact));
+    console.log('PASS synthetic system account, null email, no profiles');
+    stage = 'administrator reset';
+    await change('Đặt lại mật khẩu', 'mat-khau', 204, reset);
+    stage = 'unprivileged session';
+    const regular = await openPage();
+    const snapshot = await login(regular, username, reset);
+    assert.deepEqual(snapshot.platformPermissions, []);
+    await regular.goto(origin + '/quan-tri/nguoi-dung');
+    await visible(regular.getByRole('heading', { name: 'Không có quyền truy cập' }));
+    assert.equal(await regular.getByRole('link', { name: 'Quản lý người dùng' }).count(), 0);
+    console.log('PASS reset, login, no grant, direct route denied');
+    stage = 'voluntary password change';
+    await button(regular, 'Đổi mật khẩu').click();
+    const form = regular.locator('dialog[open]').last();
+    await form.getByLabel('Mật khẩu hiện tại', exact).fill(reset);
+    await form.getByLabel('Mật khẩu mới', exact).fill(changed);
+    await form.getByLabel('Xác nhận mật khẩu mới', exact).fill(changed);
+    const self = response(regular, '/api/xac-thuc/toi/mat-khau', 'PUT');
+    await button(form, 'Đổi mật khẩu').click();
+    await checkHttp(self, 204);
+    await visible(regular.getByLabel('Tên đăng nhập', exact));
+    await login(regular, username, changed);
+    console.log('PASS voluntary change, sign-out and new login');
+  } finally {
+    if (await dialog.isVisible()) {
+      await admin.keyboard.press('Escape');
+    }
+    await change('Khóa đăng nhập', 'trang-thai', 200);
+    await visible(row.getByText('Đã khóa', exact));
+    console.log('PASS smoke account locked and read back');
+  }
+}
+try {
+  const admin = await openPage();
+  const snapshot = await login(admin, 'dev.admin', adminPassword);
+  assert.ok(snapshot.platformPermissions.includes('ctsv.users.manage'));
+  await checkDirectory(admin);
+  if (process.argv[2] === '--create-synthetic') {
+    await exerciseAccount(admin);
+  }
+  assert.deepEqual(failures, []);
+  console.log('PASS Chrome HTTPS / real CTSV launcher, no bulk creation');
+} catch (err) {
+  // Avoid Playwright error dumps, which may include form values and directory rows.
+  console.error('FAIL ' + stage + ' ' + (/^HTTP \d+$/.test(err.message) ? err.message : err.name));
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}

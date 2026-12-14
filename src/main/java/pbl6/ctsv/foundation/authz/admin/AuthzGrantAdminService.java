@@ -33,8 +33,6 @@ import pbl6.ctsv.foundation.authz.admin.AuthzGrantAdminReadModel.GrantRow;
 /** Group 3A application service: canonical direct grants (TT) and per-grant manual DENY management. */
 public final class AuthzGrantAdminService {
 
-    private static final String GRANTS_PATH_TEMPLATE = AuthzAdminHttp.BASE_PATH + "/cap-quyen";
-
     private record LockedGrantContext(
             GrantRow row,
             List<String> denied,
@@ -79,11 +77,11 @@ public final class AuthzGrantAdminService {
             Integer page,
             Integer size) {
         return support.executeAuthorizedRead(
-                actor, () -> listGrantsInAuthorizedReadTx(userId, roleCode, moduleCode, status, keyword, page, size));
+                actor, () -> listGrantsInAuthorizedReadTx(actor, userId, roleCode, moduleCode, status, keyword, page, size));
     }
 
     PageResponse<GrantSummaryResponse> listGrantsInAuthorizedReadTx(
-            Long userId,
+            ActorSession actor, Long userId,
             String roleCode,
             String moduleCode,
             String status,
@@ -98,21 +96,44 @@ public final class AuthzGrantAdminService {
         Instant now = support.dbUtcNow().toInstant();
         return readModel.queryGrantsPage(
                 userId, roleCode, parsedModule, parsedStatus, keywordPattern, pageNum, pageSize,
-                now, catalogCache.currentSnapshot());
+                now, catalogCache.currentSnapshot(), support.visibility(actor));
     }
 
     public AdminResult<GrantDetailResponse> getGrant(ActorSession actor, long grantId) {
-        return support.executeAuthorizedRead(actor, () -> getGrantInAuthorizedReadTx(grantId));
+        return support.executeAuthorizedRead(actor, () -> getGrantInAuthorizedReadTx(actor, grantId));
     }
 
-    AdminResult<GrantDetailResponse> getGrantInAuthorizedReadTx(long grantId) {
+    AdminResult<GrantDetailResponse> getGrantInAuthorizedReadTx(ActorSession actor, long grantId) {
         var catalog = catalogCache.currentSnapshot();
         Instant now = support.dbUtcNow().toInstant();
         var row = readModel.findGrantRow(grantId)
                 .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy bản cấp quyền."));
         var denied = readModel.readDeniedPermissionCodes(grantId);
-        var detail = readModel.toDetail(catalog, row, denied, now, null);
+        var detail = readModel.toDetail(catalog, row.visibleTo(support.visibility(actor)), denied, now, null);
         return AdminResult.ok(detail, detail.etag());
+    }
+
+    private AdminResult<GrantDetailResponse> visibleReplay(ActorSession actor, AdminResult<GrantDetailResponse> result) {
+        var detail = result.body();
+        if (detail.email() == null || support.visibility(actor).allows(Long.parseLong(detail.userId()))) {
+            return result;
+        }
+        long id = Long.parseLong(detail.grantId());
+        // An older receipt must never authorize a write to a more recent version of the grant.
+        String tag = http.computeStrongEtag("historical-grant:" + id, detail.etag());
+        var row = readModel.findGrantRow(id).orElse(null);
+        if (row != null) {
+            var catalog = catalogCache.currentSnapshot();
+            var denied = readModel.readDeniedPermissionCodes(id);
+            var now = support.dbUtcNow().toInstant();
+            if (readModel.toDetail(catalog,row,denied,now,null).etag().equals(detail.etag())) {
+                tag = readModel.toDetail(catalog,row.visibleTo(support.visibility(actor)),denied,now,null).etag();
+            }
+        }
+        var minimal = new GrantDetailResponse(detail.grantId(), detail.userId(), detail.fullName(), null, detail.roleCode(),
+                detail.roleName(), detail.moduleCode(), detail.effectiveFrom(), detail.effectiveTo(),
+                tag, detail.reused(), detail.effectiveBreakdown());
+        return AdminResult.replayed(result.status(), minimal, tag, result.location());
     }
 
     public AdminResult<GrantDetailResponse> createGrant(
@@ -141,15 +162,16 @@ public final class AuthzGrantAdminService {
         fingerprintBody.put("deniedPermissionCodes", normalizedDenied);
         fingerprintBody.put("reason", reason);
         String payloadHash = http.computeRequestFingerprint(
-                "POST", GRANTS_PATH_TEMPLATE, Map.of(), Map.of(), fingerprintBody);
+                "POST", AuthzAdminHttp.GRANTS_PATH, Map.of(), Map.of(), fingerprintBody);
 
         return support.executeInTx(() -> {
             // Check 3-layer live permission BEFORE receipt lookup
             support.requireLiveRolesManage(actor);
             var earlyReplay = support.lookupReceipt(
-                    actor.userId(), "POST", GRANTS_PATH_TEMPLATE, idempotencyKey, payloadHash, GrantDetailResponse.class);
+                    actor.userId(), "POST", AuthzAdminHttp.GRANTS_PATH, idempotencyKey, payloadHash,
+                    GrantDetailResponse.class);
             if (earlyReplay.isPresent()) {
-                return earlyReplay.get();
+                return visibleReplay(actor, earlyReplay.get());
             }
 
             var catalog = catalogCache.currentSnapshot();
@@ -165,9 +187,10 @@ public final class AuthzGrantAdminService {
 
             // Re-check receipt under lock to close concurrent same-key TOCTOU window
             var postLockReplay = support.lookupReceipt(
-                    actor.userId(), "POST", GRANTS_PATH_TEMPLATE, idempotencyKey, payloadHash, GrantDetailResponse.class);
+                    actor.userId(), "POST", AuthzAdminHttp.GRANTS_PATH, idempotencyKey, payloadHash,
+                    GrantDetailResponse.class);
             if (postLockReplay.isPresent()) {
-                return postLockReplay.get();
+                return visibleReplay(actor, postLockReplay.get());
             }
 
             Instant now = support.dbUtcNow().toInstant();
@@ -193,10 +216,10 @@ public final class AuthzGrantAdminService {
             if (exactExisting.isPresent()) {
                 var row = exactExisting.get();
                 var existingDenied = readModel.readDeniedPermissionCodes(row.grantId());
-                var detail = readModel.toDetail(catalog, row, existingDenied, now, Boolean.TRUE);
-                String location = GRANTS_PATH_TEMPLATE + "/" + row.grantId();
+                var detail = readModel.toDetail(catalog, row.visibleTo(support.visibility(actor)), existingDenied, now, Boolean.TRUE);
+                String location = AuthzAdminHttp.GRANTS_PATH + "/" + row.grantId();
                 support.storeCompletedReceipt(
-                        actor.userId(), "POST", GRANTS_PATH_TEMPLATE, idempotencyKey, payloadHash,
+                        actor.userId(), "POST", AuthzAdminHttp.GRANTS_PATH, idempotencyKey, payloadHash,
                         200, detail.etag(), location, detail);
                 return new AdminResult<>(200, detail, detail.etag(), location, Boolean.FALSE, null);
             }
@@ -216,8 +239,8 @@ public final class AuthzGrantAdminService {
             long newUserVersion = bumpUserAuthzVersion(cmd.userId());
 
             var createdRow = readModel.findGrantRow(newGrantId).orElseThrow(AuthzException::unavailable);
-            var detail = readModel.toDetail(catalog, createdRow, normalizedDenied, now, null);
-            String location = GRANTS_PATH_TEMPLATE + "/" + newGrantId;
+            var detail = readModel.toDetail(catalog, createdRow.visibleTo(support.visibility(actor)), normalizedDenied, now, null);
+            String location = AuthzAdminHttp.GRANTS_PATH + "/" + newGrantId;
 
             support.insertAudit(
                     actor.userId(),
@@ -229,7 +252,7 @@ public final class AuthzGrantAdminService {
                     reason,
                     idempotencyKey);
             support.storeCompletedReceipt(
-                    actor.userId(), "POST", GRANTS_PATH_TEMPLATE, idempotencyKey, payloadHash,
+                    actor.userId(), "POST", AuthzAdminHttp.GRANTS_PATH, idempotencyKey, payloadHash,
                     201, detail.etag(), location, detail);
 
             return AdminResult.created(
@@ -329,7 +352,7 @@ public final class AuthzGrantAdminService {
             }
 
             var updatedRow = readModel.findGrantRow(grantId).orElseThrow(AuthzException::unavailable);
-            var detail = readModel.toDetail(catalog, updatedRow, denied, now, null);
+            var detail = readModel.toDetail(catalog, updatedRow.visibleTo(support.visibility(actor)), denied, now, null);
             support.insertAudit(
                     actor.userId(),
                     "GRANT",
@@ -389,7 +412,7 @@ public final class AuthzGrantAdminService {
             }
 
             var updatedRow = readModel.findGrantRow(grantId).orElseThrow(AuthzException::unavailable);
-            var detail = readModel.toDetail(catalog, updatedRow, denied, now, null);
+            var detail = readModel.toDetail(catalog, updatedRow.visibleTo(support.visibility(actor)), denied, now, null);
             support.insertAudit(
                     actor.userId(),
                     "GRANT",
@@ -469,7 +492,7 @@ public final class AuthzGrantAdminService {
 
             long newUserVersion = bumpUserAuthzVersion(row.userId());
             var updatedRow = readModel.findGrantRow(grantId).orElseThrow(AuthzException::unavailable);
-            var detail = readModel.toDetail(catalog, updatedRow, desiredDenied, now, null);
+            var detail = readModel.toDetail(catalog, updatedRow.visibleTo(support.visibility(actor)), desiredDenied, now, null);
 
             support.insertAudit(
                     actor.userId(),
@@ -486,17 +509,17 @@ public final class AuthzGrantAdminService {
     }
 
     public UserEffectivePermissionsResponse getUserEffectivePermissions(ActorSession actor, long targetUserId) {
-        return support.executeAuthorizedRead(actor, () -> getUserEffectivePermissionsInAuthorizedReadTx(targetUserId));
+        return support.executeAuthorizedRead(actor, () -> getUserEffectivePermissionsInAuthorizedReadTx(actor, targetUserId));
     }
 
-    UserEffectivePermissionsResponse getUserEffectivePermissionsInAuthorizedReadTx(long targetUserId) {
+    UserEffectivePermissionsResponse getUserEffectivePermissionsInAuthorizedReadTx(ActorSession actor, long targetUserId) {
         var target = readModel.findTargetUser(targetUserId)
                 .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy người dùng."));
         if (!target.active()) {
             return new UserEffectivePermissionsResponse(
                     Long.toString(target.userId()),
                     target.fullName(),
-                    target.email(),
+                    support.visibility(actor).allows(targetUserId) ? target.email() : null,
                     false,
                     target.staffId() == null ? null : Long.toString(target.staffId()),
                     target.studentId() == null ? null : Long.toString(target.studentId()),
@@ -507,7 +530,7 @@ public final class AuthzGrantAdminService {
         return new UserEffectivePermissionsResponse(
                 Long.toString(target.userId()),
                 target.fullName(),
-                target.email(),
+                support.visibility(actor).allows(targetUserId) ? target.email() : null,
                 target.active(),
                 target.staffId() == null ? null : Long.toString(target.staffId()),
                 target.studentId() == null ? null : Long.toString(target.studentId()),
@@ -538,7 +561,7 @@ public final class AuthzGrantAdminService {
         // Use the same representation as GET and one DB time for both validation and mutation.
         var catalog = catalogCache.currentSnapshot();
         Instant now = support.dbUtcNow().toInstant();
-        http.verifyIfMatch(ifMatch, readModel.toDetail(catalog, row, denied, now, null).etag());
+        http.verifyIfMatch(ifMatch, readModel.toDetail(catalog, row.visibleTo(support.visibility(actor)), denied, now, null).etag());
         return new LockedGrantContext(row, denied, catalog, now, isAdminGrant, beforeAdminSnapshot);
     }
 

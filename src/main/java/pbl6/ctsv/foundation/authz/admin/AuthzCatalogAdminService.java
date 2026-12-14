@@ -40,7 +40,7 @@ public final class AuthzCatalogAdminService {
     private static final Set<String> VALID_REQUIRED_SCOPES =
             Set.of("TOAN_TRUONG", "DON_VI", "LOP", "CA_NHAN");
     private static final Set<String> VALID_AUDIT_TARGET_TYPES =
-            Set.of("GRANT", "ROLE_TEMPLATE", "ROLE", "PERMISSION", "IDENTITY");
+            Set.of("GRANT", "ROLE_TEMPLATE", "ROLE", "PERMISSION", "IDENTITY", "ACCOUNT");
 
     private record RoleRow(
             long id,
@@ -403,11 +403,11 @@ public final class AuthzCatalogAdminService {
         return support.executeAuthorizedRead(
                 actor,
                 () -> listAuditLogsInAuthorizedReadTx(
-                        filterActorUserId, targetType, targetId, from, to, page, size));
+                        actor, filterActorUserId, targetType, targetId, from, to, page, size));
     }
 
     PageResponse<AuditEntryResponse> listAuditLogsInAuthorizedReadTx(
-            Long filterActorUserId,
+            ActorSession actor, Long filterActorUserId,
             String targetType,
             String targetId,
             Instant from,
@@ -426,6 +426,16 @@ public final class AuthzCatalogAdminService {
         var args = new ArrayList<Object>();
         args.add(AuthzAdminSupport.toUtcOffset(window.from()));
         args.add(AuthzAdminSupport.toUtcOffset(window.to()));
+        // Account UUIDs and snapshots are restricted even when searching by target ID or counting results.
+        if (!support.visibility(actor).expanded()) {
+            where.append(" AND target_type <> N'ACCOUNT'");
+        } else {
+            var roots = support.rootAccounts();
+            if (!roots.isEmpty()) {
+                where.append(" AND (target_type <> N'ACCOUNT' OR target_id NOT IN (SELECT value FROM OPENJSON(?)))");
+                args.add(http.toCanonicalJson(roots.stream().map(UUID::toString).toList()));
+            }
+        }
         if (filterActorUserId != null) {
             where.append(" AND actor_user_id = ?");
             args.add(filterActorUserId);

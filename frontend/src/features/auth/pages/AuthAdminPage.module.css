@@ -1,5 +1,10 @@
 /* Editorial AuthAdminPage & AuthAccountModals (strictly --ed-* tokens; zero hardcoded hexes, zero !important). */
 
+.viewTabs {
+  width: min(100%, 1280px);
+  margin: 0 auto;
+  padding: var(--ed-sp-4) var(--ed-sp-9) 0;
+}
 .viewPane {
   flex: 1 1 auto;
   min-width: 0;

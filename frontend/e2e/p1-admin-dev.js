@@ -5,7 +5,11 @@ async(page)=>{
  await a.goto('https://127.0.0.1:5173/quan-tri/tai-khoan');
  await a.getByRole('button',{name:'Nhập tài khoản mới',exact:true}).click();
  const username='p1.ux.20261122.'+Date.now();let creates=0;const observe=r=>{if(r.url().endsWith('/api/xac-thuc/tai-khoan')&&r.method()==='POST')creates++;};a.on('request',observe);
- await a.getByRole('textbox',{name:'Tên đăng nhập',exact:true}).fill(username);await a.getByLabel('Mật khẩu',{exact:true}).fill('short');await a.getByRole('button',{name:'Tạo tài khoản',exact:true}).click();await a.getByText('Mật khẩu mới cần từ 12–1024 ký tự Unicode.',{exact:true}).waitFor();assert(creates===0,'Invalid password was sent to Backend');
+ await a.getByRole('textbox',{name:'Tên đăng nhập',exact:true}).fill(username);
+ await a.getByLabel('Mật khẩu',{exact:true}).fill('   ');
+ await a.getByRole('button',{name:'Tạo tài khoản',exact:true}).click();
+ await a.getByText('Nhập từ 1 đến 1.024 ký tự Unicode, gồm ít nhất một ký tự khác khoảng trắng.',{exact:true}).waitFor();
+ assert(creates===0,'Invalid password was sent to Backend');
  await a.getByRole('button',{name:'Thêm liên kết đã xác minh',exact:true}).click();await a.getByRole('combobox',{name:'Người liên kết 1',exact:true}).waitFor();assert(await a.getByRole('textbox',{name:'Định danh hồ sơ nguồn',exact:true}).count()===0,'Raw profile source ID remains');
  const verified=a.getByRole('checkbox',{name:'Tôi đã đối chiếu đúng người và hồ sơ nguồn trước khi cấp liên kết.',exact:true});await verified.check();await a.getByRole('combobox',{name:'Loại hồ sơ liên kết 1',exact:true}).selectOption('staff');assert(!await verified.isChecked(),'Source changes must invalidate the previous identity confirmation');
  await a.getByRole('button',{name:'Bỏ liên kết 1',exact:true}).click();

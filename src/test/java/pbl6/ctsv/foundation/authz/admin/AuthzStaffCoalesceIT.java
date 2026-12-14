@@ -7,6 +7,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import pbl6.ctsv.foundation.authz.AuthzTestDatabase;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActorSession;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.CreateIdentityCommand;
@@ -24,7 +25,7 @@ import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.withSavepoint
 
 /**
  * Verifies unified single-column ma_dinh_danh_ben_ngoai lookup and activation in AuthzIdentityAdminReadModel
- * and AuthzIdentityAdminService on real SQL Server (ctsv_sync_test V84).
+ * and AuthzIdentityAdminService on the opted-in suite's guarded SQL Server database.
  */
 class AuthzStaffCoalesceIT {
 
@@ -32,7 +33,10 @@ class AuthzStaffCoalesceIT {
 
     @Test
     void unboundStaffPickerAndActivationUseUnifiedExternalIdColumn() throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
+        // AUTHZ runs must never initialize or clean the independent SYNC database.
+        DataSource ds = Boolean.getBoolean("authz.test.enabled")
+                ? AuthzTestDatabase.migrateFresh()
+                : SyncTargetTestDatabase.ensureLatestSchema();
         long ctsvUserRoleId = Objects.requireNonNull(new JdbcTemplate(ds).queryForObject(
                 "SELECT ID FROM dbo.VaiTro WHERE MaVaiTro = N'CTSV_USER'", Long.class));
 
@@ -62,7 +66,7 @@ class AuthzStaffCoalesceIT {
             insertVerifiedProfileLink(jdbc, adminAccId, targetAccId, "DAOTAO", "staff", "EXT-SYNC2-" + suffix);
 
             // 1. AuthzIdentityAdminReadModel.queryUnboundProfiles returns exact 2 matching rows (excludes NULL/empty).
-            var unbound = ctx.identityService().listUnboundProfilesInAuthorizedReadTx(
+            var unbound = ctx.identityService().listUnboundProfiles(actor,
                     targetAccId, "staff", "G4", 0, 20);
             assertThat(unbound.page().totalElements()).isEqualTo(2L);
             assertThat(unbound.items()).extracting(i -> i.profileId() + ":" + i.sourceId())
@@ -73,7 +77,7 @@ class AuthzStaffCoalesceIT {
             // 1b. Negative check: unlinked external ID matches 0 rows and createIdentity rejects with BUSINESS_STATE_CONFLICT.
             UUID mismatchAccId = createAuthAccount(jdbc, ctsvUserRoleId, "g4mis." + suffix, true, true);
             insertVerifiedProfileLink(jdbc, adminAccId, mismatchAccId, "DAOTAO", "staff", "EXT-OTHER-" + suffix);
-            var mismatchUnbound = ctx.identityService().listUnboundProfilesInAuthorizedReadTx(
+            var mismatchUnbound = ctx.identityService().listUnboundProfiles(actor,
                     mismatchAccId, "staff", "G4", 0, 20);
             assertThat(mismatchUnbound.page().totalElements()).isZero();
             assertThatThrownBy(() -> ctx.identityService().createIdentity(

@@ -158,8 +158,9 @@ test('pure AUTH_ADMIN with 403 CTSV access_denied still accesses Auth admin page
   const groups = buildNavigationGroups([DRL_MOD], deniedCtsv, authProfile);
   assert.deepEqual(
     flattenNavItems(groups).map((i) => i.path),
-    ['/quan-tri/tai-khoan', '/quan-tri/danh-muc-quyen'],
+    ['/quan-tri/tai-khoan'],
   );
+  assert.equal(resolveAppRoute('/quan-tri/danh-muc-quyen', [DRL_MOD], deniedCtsv, authProfile).view, 'rbac');
 
   const authRoute = resolveAppRoute('/quan-tri/tai-khoan', [DRL_MOD], deniedCtsv, authProfile);
   assert.equal(authRoute.kind, 'auth_admin');

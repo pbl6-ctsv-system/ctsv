@@ -56,6 +56,40 @@ final class AuthService implements AuthAccess, AuthIdentityReadPort {
         });
     }
 
+    void changePassword(Principal actor, String currentPassword, String newPassword) {
+        var candidate = actor(actor, null, false);
+        AuthCredentials.validatePassword(newPassword, true);
+        try {
+            AuthCredentials.validatePassword(currentPassword, false);
+        } catch (AuthFailure invalid) {
+            throw new AuthFailure(400, "CURRENT_PASSWORD_INVALID");
+        }
+        if (!credentials.matches(currentPassword, candidate.hash())) {
+            throw new AuthFailure(400, "CURRENT_PASSWORD_INVALID");
+        }
+        String hash = credentials.hash(newPassword);
+        transaction(() -> {
+            var locked = db.account(actor.accountId(), true);
+            if (locked == null || !locked.active() || locked.version() != candidate.version()
+                    || !Arrays.equals(locked.rowVersion(), candidate.rowVersion())) {
+                throw new AuthFailure(409, "VERSION_CONFLICT");
+            }
+            replacePassword(locked, actor.accountId(), hash, "Self password change", UUID.randomUUID());
+            return null;
+        });
+    }
+
+    void replacePassword(AuthRepository.Account account, UUID actorId, String hash, String reason, UUID correlation) {
+        Instant now = now();
+        long next = Math.addExact(account.version(), 1);
+        AuthRepository.cas(db.jdbc.update("""
+                UPDATE dbo.TaiKhoan SET MatKhauHash=?,PhienBanToken=?,ThoiDiemCapNhat=? WHERE ID=? AND PhienBan=?
+                """, hash, next, AuthRepository.time(now), account.id().toString(), account.rowVersion()));
+        recordRevocation(account, actorId, "Password reset", null, next, now, correlation);
+        db.audit(new AuthRepository.Audit(actorId, null, account.id(), "PASSWORD_RESET", reason,
+                null, null, account.version(), next, null, null), now, correlation);
+    }
+
     TokenIssue refresh(String cookie){
         byte[] hash=hashCookie(cookie);
         UUID owner=hash==null?null:db.tokenOwner(hash);
@@ -155,6 +189,17 @@ final class AuthService implements AuthAccess, AuthIdentityReadPort {
 
     @Override public State requireAcceptedWorkAccess(Principal accepted,UUID mappedAccountId){
         return requireAccountAccess(accepted,mappedAccountId,false);
+    }
+
+    @Override
+    public Set<UUID> rootAccountsInCurrentTx() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Root account lookup requires an active transaction");
+        }
+        return Set.copyOf(db.jdbc.query("""
+                SELECT v.TaiKhoanID FROM dbo.TaiKhoan_VaiTro v JOIN dbo.VaiTro r ON r.ID=v.VaiTroID
+                WHERE r.MaVaiTro=N'AUTH_ADMIN'
+                """, (rs, n) -> UUID.fromString(rs.getString(1))));
     }
 
     @Override

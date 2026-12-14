@@ -86,7 +86,9 @@ export function MatrixSaveModal({
 
     try {
       for (const item of itemsToSave) {
-        if (!isCurrent()) return;
+        if (!isCurrent()) {
+          return;
+        }
         let ifMatch = item.etag;
 
         // If another module of the SAME roleCode was saved earlier (in this batch or a prior
@@ -95,7 +97,9 @@ export function MatrixSaveModal({
         // if another admin edited it concurrently, stop with 412 naming the conflicted pair!
         if (savedRolesRef.current.has(item.role.roleCode)) {
           const fresh = await getRoleTemplate(client, item.role.roleCode, item.moduleCode);
-          if (!isCurrent()) return;
+          if (!isCurrent()) {
+            return;
+          }
           if (!samePermissionSnapshot(item.baselinePermissions, fresh.data.permissions)) {
             throw new ApiError(412, 'ETAG_MISMATCH', [], {
               detail: `Mẫu quyền ${item.role.name} (${moduleShortLabel(item.moduleCode)}) đã thay đổi từ phiên khác. Vui lòng tải lại bản mới nhất.`,
@@ -113,7 +117,9 @@ export function MatrixSaveModal({
           trimmedReason,
         );
 
-        if (!isCurrent()) return;
+        if (!isCurrent()) {
+          return;
+        }
         savedRolesRef.current.add(item.role.roleCode);
         savedInThisRun += 1;
         setSavedLabels((prev) => [
@@ -130,14 +136,18 @@ export function MatrixSaveModal({
 
       onAllSaved(savedLabels.length + savedInThisRun);
     } catch (err) {
-      if (!isCurrent()) return;
+      if (!isCurrent()) {
+        return;
+      }
       const fields = extractFieldErrorMap(err);
       if (fields.reason) {
         setReasonError(fields.reason);
       }
       setSubmitError(err);
     } finally {
-      if (isCurrent()) setBusy(false);
+      if (isCurrent()) {
+        setBusy(false);
+      }
       inFlightRef.current = false;
     }
   }

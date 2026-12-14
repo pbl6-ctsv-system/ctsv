@@ -72,7 +72,7 @@ public final class AuthzAdminDtos {
             String grantId,
             String userId,
             String fullName,
-            String email,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String email,
             String roleCode,
             String roleName,
             String moduleCode,
@@ -86,7 +86,7 @@ public final class AuthzAdminDtos {
             String grantId,
             String userId,
             String fullName,
-            String email,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String email,
             String roleCode,
             String roleName,
             String moduleCode,
@@ -99,7 +99,7 @@ public final class AuthzAdminDtos {
     public record UserEffectivePermissionsResponse(
             String userId,
             String fullName,
-            String email,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String email,
             boolean active,
             String staffId,
             String studentId,
@@ -184,12 +184,12 @@ public final class AuthzAdminDtos {
     public record IdentitySummaryResponse(
             String userId,
             String fullName,
-            String email,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String email,
             boolean active,
             String staffId,
             String studentId,
-            List<String> accountIds,
-            String etag) {}
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<String> accountIds,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String etag) {}
 
     public record IdentityDetailResponse(
             String userId,

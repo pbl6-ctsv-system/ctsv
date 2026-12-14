@@ -35,7 +35,6 @@ import type {
 import { CreateGrantModal } from './CreateGrantModal';
 import { GrantDetailModal, type GrantAction } from './GrantDetailModal';
 import { GrantInspector } from './GrantInspector';
-import { IdentityDirectoryModal } from './IdentityDirectoryModal';
 import { UserInspector, useUserInspection } from './UserInspector';
 import edStyles from './AuthzAdminEditorial.module.css';
 
@@ -50,10 +49,7 @@ export function GrantsTab({
   grantDetailVersion = 0,
   grantLink,
   onShowHistory,
-  canManageAuth,
-  initialActivateAccountId,
-  onConsumeActivateAccountId,
-  onNavigateAuthAccounts,
+  onOpenUsers,
   onHeaderActionsChange,
   onInspectorChange,
   onAuditMutated,
@@ -64,10 +60,7 @@ export function GrantsTab({
   grantDetailVersion?: number;
   grantLink: { grantId: string } | null;
   onShowHistory: (grantId: string) => void;
-  canManageAuth: boolean;
-  initialActivateAccountId?: string;
-  onConsumeActivateAccountId?: () => void;
-  onNavigateAuthAccounts?: () => void;
+  onOpenUsers?: () => void;
   onHeaderActionsChange?: (node: ReactNode) => void;
   onInspectorChange?: (node: ReactNode) => void;
   onAuditMutated?: () => void;
@@ -114,9 +107,6 @@ export function GrantsTab({
   const [effectiveUserId, setEffectiveUserId] = useState<string>('');
   const [userPage, setUserPage] = useState(0);
   const inspection = useUserInspection(client, effectiveUserId, userPage, inspectorTick);
-  const [showIdentityModal, setShowIdentityModal] = useState<boolean>(
-    () => Boolean(initialActivateAccountId),
-  );
   const [banner, setBanner] = useState<{
     tone: 'ok' | 'info' | 'warn';
     title: string;
@@ -124,11 +114,6 @@ export function GrantsTab({
     grantId?: string;
   } | null>(null);
 
-  useEffect(() => {
-    if (initialActivateAccountId) {
-      setShowIdentityModal(true);
-    }
-  }, [initialActivateAccountId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -156,7 +141,9 @@ export function GrantsTab({
           setItems(res.items);
           setPageInfo(res.page);
           setInspectedGrant((prev) => {
-            if (!prev) return null;
+            if (!prev) {
+              return null;
+            }
             return res.items.find((g) => g.grantId === prev.grantId) ?? prev;
           });
         }
@@ -179,7 +166,6 @@ export function GrantsTab({
       setShowCreate(false);
       setCreateInitialUser(null);
       setDetail(null);
-      setShowIdentityModal(false);
       return;
     }
     if (grantDetailVersion !== lastGrantDetailVersionRef.current) {
@@ -257,7 +243,9 @@ export function GrantsTab({
   }, []);
 
   useEffect(() => {
-    if (!grantLink) return;
+    if (!grantLink) {
+      return;
+    }
     closeInspector();
     setDetail({ grantId: grantLink.grantId, action: 'view' });
   }, [grantLink, closeInspector]);
@@ -311,13 +299,6 @@ export function GrantsTab({
     }
     onHeaderActionsChange?.(
       <>
-        <button
-          type="button"
-          className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
-          onClick={() => setShowIdentityModal(true)}
-        >
-          Kích hoạt CTSV
-        </button>
         <button
           type="button"
           className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
@@ -467,7 +448,7 @@ export function GrantsTab({
           id={keywordFilterId}
           label="Tìm nhanh cán bộ"
           value={keyword}
-          placeholder="Tìm họ tên hoặc email…"
+          placeholder="Tìm theo họ tên…"
           className={edStyles.searchBoxGrants}
           onChange={(nextValue) => {
             setKeyword(nextValue);
@@ -556,7 +537,7 @@ export function GrantsTab({
               setFilterUser(u);
               setPageNum(0);
             }}
-            onOpenIdentityDirectory={() => setShowIdentityModal(true)}
+            onOpenIdentityDirectory={onOpenUsers}
           />
           {filterUser && (
             <div className={edStyles.advancedToggleRow}>
@@ -735,10 +716,7 @@ export function GrantsTab({
           catalog={catalog}
           initialUser={createInitialUser}
           onSaved={handleCreatedGrant}
-          onOpenIdentityDirectory={() => {
-            setShowCreate(false);
-            setShowIdentityModal(true);
-          }}
+          onOpenIdentityDirectory={onOpenUsers}
           onClose={() => {
             setShowCreate(false);
             setCreateInitialUser(null);
@@ -757,28 +735,6 @@ export function GrantsTab({
         />
       )}
 
-      {isActive && showIdentityModal && (
-        <IdentityDirectoryModal
-          client={client}
-          canManageAuth={canManageAuth}
-          initialActivateAccountId={initialActivateAccountId}
-          onConsumeActivateAccountId={onConsumeActivateAccountId}
-          onNavigateAuthAccounts={onNavigateAuthAccounts}
-          onIdentityMutated={(identity) => {
-            setFilterUser((current) => current?.userId === identity.userId ? identity : current);
-            handleGrantMutated();
-          }}
-          onGrantForUser={(identity) => {
-            setShowIdentityModal(false);
-            setCreateInitialUser(identity);
-            setShowCreate(true);
-          }}
-          onClose={() => {
-            setShowIdentityModal(false);
-            onConsumeActivateAccountId?.();
-          }}
-        />
-      )}
     </>
   );
 }

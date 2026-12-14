@@ -30,6 +30,13 @@ class PhanCongSigningOptionsTest {
     @Test void productionWithoutProfileIsUnavailable() {
         assertThatThrownBy(()->new PhanCongSigningOptions(environment("PRODUCTION")).resolve(null)).hasMessage("SIGNING_CONFIGURATION_REQUIRED");
     }
+    @Test void missingEmailOnExistingProfileRequiresConfigurationOnlyInProduction() {
+        var signer = new SignerProfile("Synthetic signer", null);
+        assertThatThrownBy(() -> new PhanCongSigningOptions(environment("PRODUCTION")).resolve(signer))
+                .hasMessage("SIGNING_CONFIGURATION_REQUIRED");
+        assertThat(new PhanCongSigningOptions(environment("TEST")).resolve(signer).signerEmail())
+                .isEqualTo("test@example.invalid");
+    }
     @Test void invalidProviderIsUnavailable() {
         assertThatThrownBy(()->new PhanCongSigningOptions(environment("TEST").withProperty("ctsv.shcn.signing.provider-id","0")).resolve(null)).hasMessage("SIGNING_CONFIGURATION_REQUIRED");
     }

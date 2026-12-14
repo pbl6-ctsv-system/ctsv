@@ -6,7 +6,16 @@ import static org.assertj.core.api.Assertions.*;
 
 class AuthPolicyTest {
     @Test void passwordAndUsernameLimitsAreCheckedBeforeHashing(){
-        AuthCredentials.validatePassword("x".repeat(12),true);
+        for (int length : new int[]{1, 5, 9, 11, 12, 1024}) {
+            AuthCredentials.validatePassword("0".repeat(length), true);
+            AuthCredentials.validatePassword("😀".repeat(length), true);
+        }
+        for (String invalid : new String[]{null, "", " ", "\t\r\n", "\u00a0".repeat(12), "\u0085".repeat(12),
+                "a".repeat(12) + "\uD800", "\uDC00", "x".repeat(1025)}) {
+            assertThatThrownBy(() -> AuthCredentials.validatePassword(invalid, true))
+                    .isInstanceOfSatisfying(AuthFailure.class, e -> assertThat(e.code()).isEqualTo("PASSWORD_INVALID"));
+        }
+        AuthCredentials.validatePassword(" ".repeat(12), false);
         AuthCredentials.validatePassword("😀".repeat(1024),true);
         assertThatThrownBy(()->AuthCredentials.validatePassword("😀".repeat(1025),true)).isInstanceOf(AuthFailure.class);
         AuthCredentials.validatePassword("x",false);
@@ -27,7 +36,7 @@ class AuthPolicyTest {
         assertThat(hash).startsWith("$argon2id$v=19$m=19456,t=2,p=1$");
         assertThat(credentials.matches(password, hash)).isTrue();
         assertThat(credentials.matches(password.strip(), hash)).isFalse();
-        assertThatThrownBy(() -> credentials.hash("😀".repeat(11))).isInstanceOf(AuthFailure.class);
+        assertThat(credentials.matches("😀".repeat(11), credentials.hash("😀".repeat(11)))).isTrue();
     }
 
     @Test void rateLimitsPairAndIpAndResetsAtBoundary() {

@@ -438,7 +438,7 @@ export function UserPicker({
                   <>
                     <span className={styles.cellPrimary}>{primaryName}</span>
                     <span className={styles.cellSub}>
-                      {emailPrefix}
+                      Mã người dùng #{selected.userId} · {emailPrefix}
                       {selected.active ? 'Đang hoạt động' : 'Đang khóa'}
                       {selected.staffId ? ` · Cán bộ #${selected.staffId}` : ''}
                       {selected.studentId ? ` · Sinh viên #${selected.studentId}` : ''}
@@ -463,7 +463,7 @@ export function UserPicker({
                 id={inputId}
                 label={label}
                 value={keyword}
-                placeholder="Tìm theo họ tên, email, mã cán bộ hoặc MSSV…"
+                placeholder="Tìm theo họ tên…"
                 disabled={disabled}
                 ariaInvalid={Boolean(error)}
                 ariaDescribedBy={error ? errorId : undefined}
@@ -524,7 +524,7 @@ export function UserPicker({
                       <button
                         type="button"
                         className={styles.pickerFlatOption}
-                        disabled={disabled}
+                        disabled={disabled || (activeOnly && !item.active)}
                         onClick={() => {
                           onSelect(item);
                           if (compact) {
@@ -534,7 +534,7 @@ export function UserPicker({
                       >
                         <span className={styles.cellStack}>
                           <span className={styles.cellPrimary}>{primaryName}</span>
-                          {subEmail && <span className={styles.cellSub}>{subEmail}</span>}
+                          <span className={styles.cellSub}>Mã người dùng #{item.userId}{subEmail && ' · '+subEmail}</span>
                         </span>
                         <span className={styles.pillRow}>
                           {!item.active && <StatusTag tone="err" label="Đã khóa" />}
@@ -551,14 +551,14 @@ export function UserPicker({
             )}
             {showResults && !loading && !loadError && items.length === 0 && (
               <div className={styles.inlineSummaryRow}>
-                <span className={styles.fieldHint}>Không tìm thấy người dùng phù hợp.</span>
+                <span className={styles.fieldHint}>Không tìm thấy người dùng phù hợp. Cần có danh tính CTSV đang hoạt động.</span>
                 {onOpenIdentityDirectory && (
                   <button
                     type="button"
                     className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                     onClick={onOpenIdentityDirectory}
                   >
-                    Mở danh bạ &amp; kích hoạt
+                    Mở Quản lý người dùng
                   </button>
                 )}
               </div>

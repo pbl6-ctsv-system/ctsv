@@ -1,3 +1,4 @@
+import { legacyAccountId } from '../../../shared/authz/adminPaths.mjs';
 import type {
   AuditTargetType,
   AuditEntryResponse,
@@ -40,8 +41,9 @@ const MODULE_SHORT_LABELS: Record<string, string> = {
 };
 
 const EXACT_PERMISSION_LABELS: Record<string, string> = {
-  'ctsv.roles.manage': 'Quản trị phân quyền',
-  'ctsv.sync.manage': 'Quản trị đồng bộ',
+  'ctsv.users.manage': 'Quản lý người dùng',
+  'ctsv.roles.manage': 'Quản lý phân quyền',
+  'ctsv.sync.manage': 'Quản lý đồng bộ',
   'ctsv.files.uploadDocument': 'Tải văn bản',
   'ctsv.files.uploadEvidence': 'Nộp minh chứng',
   'hocbong.kkht.round.read': 'Xem đợt xét học bổng KKHT',
@@ -87,6 +89,7 @@ export const AUDIT_TARGET_LABELS: Record<AuditTargetType, string> = {
   ROLE: 'Vai trò',
   PERMISSION: 'Quyền',
   IDENTITY: 'Hồ sơ CTSV',
+  ACCOUNT: 'Tài khoản đăng nhập',
 };
 
 const AUDIT_ACTION_LABELS: Record<string, string> = {
@@ -100,6 +103,8 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   PERMISSION_STATUS_UPDATE: 'Bật / tắt mã quyền khẩn cấp',
   IDENTITY_CREATE: 'Kích hoạt CTSV',
   IDENTITY_UPDATE: 'Cập nhật hồ sơ CTSV',
+  ACCOUNT_STATUS_CHANGED: 'Thay đổi trạng thái đăng nhập',
+  PASSWORD_RESET: 'Đặt lại mật khẩu',
 };
 
 const MODULE_ORDER_INDEX = new Map<string, number>(
@@ -441,8 +446,8 @@ export function buildUpdateIdentityPayload(input: {
   }
 
   const trimmedEmail = input.email.trim();
-  if (trimmedEmail && trimmedEmail !== (input.detail.email ?? '')) {
-    payload.email = trimmedEmail;
+  if (trimmedEmail !== (input.detail.email ?? '')) {
+    payload.email = trimmedEmail || null;
     changed = true;
   }
 
@@ -503,7 +508,9 @@ export function auditActorLabel(entry: Pick<AuditEntryResponse, 'actorUserId' | 
 }
 
 function snapshotFields(raw: string | null): Record<string, unknown> | null {
-  if (!raw) return {};
+  if (!raw) {
+    return {};
+  }
   try {
     const value = JSON.parse(raw);
     return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
@@ -513,15 +520,19 @@ function snapshotFields(raw: string | null): Record<string, unknown> | null {
 }
 
 const AUDIT_ROLE_NAMES: Record<string, string> = {
-  admin_ctsv: 'Quản trị CTSV', cv_ctsv: 'Chuyên viên CTSV',
+  admin_ctsv: 'Quản trị hệ thống', cv_ctsv: 'Chuyên viên CTSV',
   pho_truong_phong: 'Phó Trưởng phòng', pho_hieu_truong: 'Phó Hiệu trưởng',
   gvcn: 'Giáo viên chủ nhiệm', lop_truong: 'Lớp trưởng', khoa: 'Đại diện khoa', sinh_vien: 'Sinh viên',
 };
 
 export function auditSubject(entry: AuditEntryResponse) {
   const fields = snapshotFields(entry.afterSnapshot ?? entry.beforeSnapshot);
-  if (entry.targetType === 'PERMISSION') return permissionDisplayLabel(entry.targetId);
-  if (entry.targetType === 'ROLE') return AUDIT_ROLE_NAMES[entry.targetId] ?? entry.targetId;
+  if (entry.targetType === 'PERMISSION') {
+    return permissionDisplayLabel(entry.targetId);
+  }
+  if (entry.targetType === 'ROLE') {
+    return AUDIT_ROLE_NAMES[entry.targetId] ?? entry.targetId;
+  }
   const id = entry.targetType === 'GRANT' ? `Lượt cấp #${entry.targetId}` : auditTargetLabel(entry.targetType);
   if (typeof fields?.roleCode === 'string' && typeof fields.moduleCode === 'string') {
     return `${AUDIT_ROLE_NAMES[fields.roleCode] ?? fields.roleCode} · ${moduleShortLabel(fields.moduleCode)} · ${id}`;
@@ -533,20 +544,30 @@ export function auditChanges(before: string | null, after: string | null) {
   const changes: { label: string; before: string; after: string }[] = [];
   const a = snapshotFields(before);
   const b = snapshotFields(after);
-  if (!a || !b) return changes;
+  if (!a || !b) {
+    return changes;
+  }
   const fields: Record<string, string> = {
     active: 'Trạng thái', staffLinked: 'Hồ sơ cán bộ', studentLinked: 'Hồ sơ sinh viên',
     effectiveFrom: 'Bắt đầu', effectiveTo: 'Kết thúc',
   };
   for (const [key, label] of Object.entries(fields)) {
-    if (a[key] === b[key]) continue;
+    if (a[key] === b[key]) {
+      continue;
+    }
     const display = (value: unknown) => {
-      if (value === undefined) return 'Chưa có';
+      if (value === undefined) {
+        return 'Chưa có';
+      }
       if (typeof value === 'boolean') {
-        if (key === 'active') return value ? 'Đang bật' : 'Đã tắt';
+        if (key === 'active') {
+          return value ? 'Đang bật' : 'Đã tắt';
+        }
         return value ? 'Đã gắn' : 'Chưa gắn';
       }
-      if (value === null && key === 'effectiveTo') return 'Không giới hạn';
+      if (value === null && key === 'effectiveTo') {
+        return 'Không giới hạn';
+      }
       return typeof value === 'string' ? formatViDateTime(value) : '—';
     };
     changes.push({ label, before: display(a[key]), after: display(b[key]) });
@@ -558,7 +579,9 @@ export function auditChanges(before: string | null, after: string | null) {
     const prev = codes(a[key]);
     const next = codes(b[key]);
     for (const code of new Set([...prev, ...next])) {
-      if (prev.has(code) === next.has(code)) continue;
+      if (prev.has(code) === next.has(code)) {
+        continue;
+      }
       const display = (has: boolean) => key === 'permissionCodes'
         ? (has ? 'Có trong mẫu' : 'Ngoài mẫu')
         : (has ? 'Chặn riêng' : 'Theo mẫu');
@@ -592,7 +615,7 @@ export function parseAuthzAdminUrl(url: string): {
 } {
   try {
     const parsed = new URL(url, 'https://ctsv.local');
-    const activateAccountId = (parsed.searchParams.get('activateAccountId') ?? '').trim();
+    const activateAccountId = legacyAccountId(parsed.searchParams);
     const rawTab = (parsed.searchParams.get('tab') ?? '').trim() as AuthzAdminTabId;
     if (activateAccountId) {
       return { tab: 'grants', activateAccountId };

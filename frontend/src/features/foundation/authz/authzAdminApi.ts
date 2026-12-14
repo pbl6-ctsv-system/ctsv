@@ -1,3 +1,4 @@
+import { ROLES_API } from '../../../shared/authz/adminPaths.mjs';
 import { apiJson, type ApiJsonResult } from '../../../shared/api/http';
 import type { AuthClient } from '../../../shared/types/api';
 import { buildQueryString, isStrongEtag } from './authzAdminModel';
@@ -22,7 +23,14 @@ import type {
   UserEffectivePermissionsResponse,
 } from './authzAdminTypes';
 
-const AUTHZ_ADMIN_BASE = '/api/ctsv/nen-tang/quan-tri/phan-quyen';
+const GRANTS_API = ROLES_API + '/cap-quyen';
+const IDENTITIES_API = ROLES_API + '/nguoi-dung';
+const ROLE_CATALOG_API = ROLES_API + '/vai-tro';
+const PERMISSIONS_API = ROLES_API + '/quyen';
+
+function roleTemplateUrl(roleCode: string, moduleCode: string) {
+  return `${ROLE_CATALOG_API}/${encodeURIComponent(roleCode)}/phan-he/${encodeURIComponent(moduleCode)}/quyen`;
+}
 
 export interface EntityWithEtag<T> {
   data: T;
@@ -68,7 +76,7 @@ export async function listGrants(
   const qs = buildQueryString(filters);
   const res = await apiJson<PageResponse<GrantSummaryResponse>>(
     client,
-    `${AUTHZ_ADMIN_BASE}/cap-quyen${qs}`,
+    `${GRANTS_API}${qs}`,
     { signal },
   );
   return res.data;
@@ -79,7 +87,7 @@ export async function createGrant(
   payload: CreateGrantPayload,
   idempotencyKey: string,
 ): Promise<EntityWithEtag<GrantDetailResponse>> {
-  const res = await apiJson<GrantDetailResponse>(client, `${AUTHZ_ADMIN_BASE}/cap-quyen`, {
+  const res = await apiJson<GrantDetailResponse>(client, GRANTS_API, {
     method: 'POST',
     body: payload,
     idempotencyKey,
@@ -94,7 +102,7 @@ export async function getGrant(
 ): Promise<EntityWithEtag<GrantDetailResponse>> {
   const res = await apiJson<GrantDetailResponse>(
     client,
-    `${AUTHZ_ADMIN_BASE}/cap-quyen/${encodeURIComponent(grantId)}`,
+    `${GRANTS_API}/${encodeURIComponent(grantId)}`,
     { signal },
   );
   return toEntityWithEtag(res);
@@ -108,7 +116,7 @@ export async function updateGrant(
 ): Promise<EntityWithEtag<GrantDetailResponse>> {
   const res = await apiJson<GrantDetailResponse>(
     client,
-    `${AUTHZ_ADMIN_BASE}/cap-quyen/${encodeURIComponent(grantId)}`,
+    `${GRANTS_API}/${encodeURIComponent(grantId)}`,
     {
       method: 'PATCH',
       ifMatch: requireValidIfMatch(ifMatch),
@@ -126,7 +134,7 @@ export async function revokeGrant(
 ): Promise<EntityWithEtag<GrantDetailResponse>> {
   const res = await apiJson<GrantDetailResponse>(
     client,
-    `${AUTHZ_ADMIN_BASE}/cap-quyen/${encodeURIComponent(grantId)}/thu-hoi`,
+    `${GRANTS_API}/${encodeURIComponent(grantId)}/thu-hoi`,
     {
       method: 'POST',
       ifMatch: requireValidIfMatch(ifMatch),
@@ -145,7 +153,7 @@ export async function updateGrantDeniedPermissions(
 ): Promise<EntityWithEtag<GrantDetailResponse>> {
   const res = await apiJson<GrantDetailResponse>(
     client,
-    `${AUTHZ_ADMIN_BASE}/cap-quyen/${encodeURIComponent(grantId)}/ngoai-le-chan`,
+    `${GRANTS_API}/${encodeURIComponent(grantId)}/ngoai-le-chan`,
     {
       method: 'PUT',
       ifMatch: requireValidIfMatch(ifMatch),
@@ -162,7 +170,7 @@ export async function getUserEffectivePermissions(
 ): Promise<UserEffectivePermissionsResponse> {
   const res = await apiJson<UserEffectivePermissionsResponse>(
     client,
-    `${AUTHZ_ADMIN_BASE}/nguoi-dung/${encodeURIComponent(userId)}/hieu-luc`,
+    `${IDENTITIES_API}/${encodeURIComponent(userId)}/hieu-luc`,
     { signal },
   );
   return res.data;
@@ -176,7 +184,7 @@ export async function listRoles(
   client: AuthClient,
   signal?: AbortSignal,
 ): Promise<RoleSummaryResponse[]> {
-  const res = await apiJson<RoleSummaryResponse[]>(client, `${AUTHZ_ADMIN_BASE}/vai-tro`, { signal });
+  const res = await apiJson<RoleSummaryResponse[]>(client, ROLE_CATALOG_API, { signal });
   return res.data;
 }
 
@@ -188,7 +196,7 @@ export async function getRoleTemplate(
 ): Promise<EntityWithEtag<RoleTemplateResponse>> {
   const res = await apiJson<RoleTemplateResponse>(
     client,
-    `${AUTHZ_ADMIN_BASE}/vai-tro/${encodeURIComponent(roleCode)}/phan-he/${encodeURIComponent(moduleCode)}/quyen`,
+    roleTemplateUrl(roleCode, moduleCode),
     { signal },
   );
   return toEntityWithEtag(res);
@@ -204,7 +212,7 @@ export async function updateRoleTemplate(
 ): Promise<EntityWithEtag<RoleTemplateResponse>> {
   const res = await apiJson<RoleTemplateResponse>(
     client,
-    `${AUTHZ_ADMIN_BASE}/vai-tro/${encodeURIComponent(roleCode)}/phan-he/${encodeURIComponent(moduleCode)}/quyen`,
+    roleTemplateUrl(roleCode, moduleCode),
     {
       method: 'PUT',
       ifMatch: requireValidIfMatch(ifMatch),
@@ -231,7 +239,7 @@ export async function listPermissions(
   const qs = buildQueryString(filters);
   const res = await apiJson<PermissionSummaryResponse[]>(
     client,
-    `${AUTHZ_ADMIN_BASE}/quyen${qs}`,
+    `${PERMISSIONS_API}${qs}`,
     { signal },
   );
   return res.data;
@@ -246,7 +254,7 @@ export async function updateRoleStatus(
 ): Promise<EntityWithEtag<RoleSummaryResponse>> {
   const res = await apiJson<RoleSummaryResponse>(
     client,
-    `${AUTHZ_ADMIN_BASE}/vai-tro/${encodeURIComponent(roleCode)}/trang-thai`,
+    `${ROLE_CATALOG_API}/${encodeURIComponent(roleCode)}/trang-thai`,
     {
       method: 'PATCH',
       ifMatch: requireValidIfMatch(ifMatch),
@@ -265,7 +273,7 @@ export async function updatePermissionStatus(
 ): Promise<EntityWithEtag<PermissionSummaryResponse>> {
   const res = await apiJson<PermissionSummaryResponse>(
     client,
-    `${AUTHZ_ADMIN_BASE}/quyen/${encodeURIComponent(permissionCode)}/trang-thai`,
+    `${PERMISSIONS_API}/${encodeURIComponent(permissionCode)}/trang-thai`,
     {
       method: 'PATCH',
       ifMatch: requireValidIfMatch(ifMatch),
@@ -291,7 +299,7 @@ export async function listAuditLogs(
   const qs = buildQueryString(filters);
   const res = await apiJson<PageResponse<AuditEntryResponse>>(
     client,
-    `${AUTHZ_ADMIN_BASE}/nhat-ky${qs}`,
+    `${ROLES_API}/nhat-ky${qs}`,
     { signal },
   );
   return res.data;
@@ -315,7 +323,7 @@ export async function listIdentities(
   const qs = buildQueryString(filters);
   const res = await apiJson<PageResponse<IdentitySummaryResponse>>(
     client,
-    `${AUTHZ_ADMIN_BASE}/nguoi-dung${qs}`,
+    `${IDENTITIES_API}${qs}`,
     { signal },
   );
   return res.data;
@@ -328,7 +336,7 @@ export async function getIdentity(
 ): Promise<EntityWithEtag<IdentityDetailResponse>> {
   const res = await apiJson<IdentityDetailResponse>(
     client,
-    `${AUTHZ_ADMIN_BASE}/nguoi-dung/${encodeURIComponent(userId)}`,
+    `${IDENTITIES_API}/${encodeURIComponent(userId)}`,
     { signal },
   );
   return toEntityWithEtag(res);
@@ -346,7 +354,7 @@ export async function listUnactivatedAccounts(
   const qs = buildQueryString(filters);
   const res = await apiJson<HasNextPageResponse<UnactivatedAccountResponse>>(
     client,
-    `${AUTHZ_ADMIN_BASE}/tai-khoan-chua-kich-hoat${qs}`,
+    `${ROLES_API}/tai-khoan-chua-kich-hoat${qs}`,
     { signal },
   );
   return res.data;
@@ -366,7 +374,7 @@ export async function listUnboundProfiles(
   const qs = buildQueryString(params);
   const res = await apiJson<PageResponse<UnboundProfileResponse>>(
     client,
-    `${AUTHZ_ADMIN_BASE}/ho-so-chua-gan${qs}`,
+    `${ROLES_API}/ho-so-chua-gan${qs}`,
     { signal },
   );
   return res.data;
@@ -377,7 +385,7 @@ export async function createIdentity(
   payload: CreateIdentityPayload,
   idempotencyKey: string,
 ): Promise<EntityWithEtag<IdentityDetailResponse>> {
-  const res = await apiJson<IdentityDetailResponse>(client, `${AUTHZ_ADMIN_BASE}/nguoi-dung`, {
+  const res = await apiJson<IdentityDetailResponse>(client, IDENTITIES_API, {
     method: 'POST',
     body: payload,
     idempotencyKey,
@@ -393,7 +401,7 @@ export async function updateIdentity(
 ): Promise<EntityWithEtag<IdentityDetailResponse>> {
   const res = await apiJson<IdentityDetailResponse>(
     client,
-    `${AUTHZ_ADMIN_BASE}/nguoi-dung/${encodeURIComponent(userId)}`,
+    `${IDENTITIES_API}/${encodeURIComponent(userId)}`,
     {
       method: 'PATCH',
       ifMatch: requireValidIfMatch(ifMatch),

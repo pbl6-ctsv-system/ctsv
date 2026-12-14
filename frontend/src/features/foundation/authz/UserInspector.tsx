@@ -20,7 +20,9 @@ export function useUserInspection(client: AuthClient, userId: string, page: numb
   const [result, setResult] = useState<Inspection | null>(null);
   useEffect(() => {
     setResult(null);
-    if (!userId) return;
+    if (!userId) {
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     Promise.all([
@@ -28,10 +30,14 @@ export function useUserInspection(client: AuthClient, userId: string, page: numb
       listGrants(client, { userId, page, size: 10 }, signal),
     ])
       .then(([data, grants]) => {
-        if (!signal.aborted) setResult({ userId, page, version, data, grants });
+        if (!signal.aborted) {
+          setResult({ userId, page, version, data, grants });
+        }
       })
       .catch((error) => {
-        if (!signal.aborted) setResult({ userId, page, version, error });
+        if (!signal.aborted) {
+          setResult({ userId, page, version, error });
+        }
       });
     return () => controller.abort();
   }, [client, userId, page, version]);

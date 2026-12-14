@@ -38,9 +38,9 @@ final class AuthAdministration implements AuthDirectoryAccess {
             Integer result=db.jdbc.queryForObject("""
                 SET NOCOUNT ON;
                 DECLARE @result int;
-                EXEC @result=sys.sp_getapplock @Resource=N'ctsv.auth.bootstrap',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;
+                EXEC @result=sys.sp_getapplock @Resource=?,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;
                 SELECT @result;
-                """,Integer.class);
+                """,Integer.class,"ctsv.auth.bootstrap");
             if(result==null || result<0) throw AuthFailure.unavailable();
             if(db.jdbc.queryForObject("SELECT COUNT(*) FROM dbo.NhatKyAuth WHERE HanhDong='BOOTSTRAP_ADMIN'",Integer.class)>0) return false;
             if(db.jdbc.queryForObject("SELECT COUNT(*) FROM dbo.TaiKhoan_VaiTro WHERE VaiTroID=?",Integer.class,role)>0) return false;
@@ -144,31 +144,30 @@ final class AuthAdministration implements AuthDirectoryAccess {
             if(!active && actor.accountId().equals(target)) throw conflict("SELF_LOCKOUT_FORBIDDEN");
             boolean targetWasActiveAuthAdmin=!active && hasActiveAuthAdminRole(target);
             var beforeFoundation=!active?captureFoundationAdminBefore():null;
-            Instant now=auth.now();
-            UUID correlation=UUID.randomUUID();
-            long next=active?a.version():Math.addExact(a.version(),1);
-            cas(db.jdbc.update("UPDATE dbo.TaiKhoan SET TrangThai=?,PhienBanToken=?,ThoiDiemCapNhat=? WHERE ID=? AND PhienBan=?",
-                active,next,time(now),target.toString(),a.rowVersion()));
+            changeStatus(a,actor.accountId(),active,reason,UUID.randomUUID());
             if(targetWasActiveAuthAdmin && countActiveAuthAdmins()<1) throw conflict("LAST_ADMIN_PROTECTED");
-            if(!active) auth.recordRevocation(a,actor.accountId(),"Account locked",null,next,now,correlation);
-            db.audit(new Audit(actor.accountId(),null,target,"ACCOUNT_STATUS_CHANGED",reason,null,null,
-                a.version(),next,a.active(),active),now,correlation);
             if(!active) verifyFoundationAdminInvariant(actor.accountId(),target,beforeFoundation);
         });
+    }
+
+    void changeStatus(Account account, UUID actor, boolean active, String reason, UUID correlation) {
+        Instant now = auth.now();
+        long next = active ? account.version() : Math.addExact(account.version(), 1);
+        cas(db.jdbc.update("""
+                UPDATE dbo.TaiKhoan SET TrangThai=?,PhienBanToken=?,ThoiDiemCapNhat=? WHERE ID=? AND PhienBan=?
+                """, active, next, time(now), account.id().toString(), account.rowVersion()));
+        if (!active) {
+            auth.recordRevocation(account, actor, "Account locked", null, next, now, correlation);
+        }
+        db.audit(new Audit(actor, null, account.id(), "ACCOUNT_STATUS_CHANGED", reason, null, null,
+                account.version(), next, account.active(), active), now, correlation);
     }
 
     AccountResult reset(AuthAccess.Principal actor,UUID target,String etag,String password,String reason){
         auth.transaction(()->auth.actor(actor,MANAGE,true));
         String hash=auth.credentials.hash(password);
-        return mutate(actor,target,etag,false,a->{
-            Instant now=auth.now();
-            UUID correlation=UUID.randomUUID();
-            long next=Math.addExact(a.version(),1);
-            cas(db.jdbc.update("UPDATE dbo.TaiKhoan SET MatKhauHash=?,PhienBanToken=?,ThoiDiemCapNhat=? WHERE ID=? AND PhienBan=?",
-                hash,next,time(now),target.toString(),a.rowVersion()));
-            auth.recordRevocation(a,actor.accountId(),"Password reset",null,next,now,correlation);
-            db.audit(new Audit(actor.accountId(),null,target,"PASSWORD_RESET",reason,null,null,a.version(),next,null,null),now,correlation);
-        });
+        return mutate(actor,target,etag,false,
+                a -> auth.replacePassword(a, actor.accountId(), hash, reason, UUID.randomUUID()));
     }
 
     private AccountResult mutate(AuthAccess.Principal actor,UUID target,String etag,Consumer<Account> operation){
@@ -288,7 +287,7 @@ final class AuthAdministration implements AuthDirectoryAccess {
             """,(r,n)->new ProfileLink(r.getString(1),r.getString(2),r.getString(3)),id.toString());
     }
 
-    private void validateLinks(List<ProfileLink> links){
+    void validateLinks(List<ProfileLink> links){
         if(new HashSet<>(links).size()!=links.size()) throw AuthFailure.invalid();
         for(var link:links){
             if(!trustedSources.contains(link.sourceSystem()) || !Set.of("student","staff").contains(link.profileType())
@@ -296,7 +295,7 @@ final class AuthAdministration implements AuthDirectoryAccess {
         }
     }
 
-    private void insertLink(UUID id,ProfileLink link,Instant now,long audit){
+    void insertLink(UUID id,ProfileLink link,Instant now,long audit){
         try {
             db.jdbc.update("""
                 INSERT dbo.LienKetHoSo(TaiKhoanID,HeThongNguon,LoaiHoSo,DinhDanhNguon,TaoLuc,XacMinhLuc,CanCuXacMinh,NhatKyTaoID)
