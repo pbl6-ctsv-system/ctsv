@@ -35,7 +35,7 @@ public final class JdbcFoundationSyncReadPort implements FoundationSyncReadPort 
     }
 
     private VerifiedSourceContext verify(Connection connection, Set<String> resources) throws SQLException {
-        long sourceId = SyncSourceResolver.activeId(connection, sourceCode)
+        long sourceId = SyncLockProtocol.activeSourceId(connection, sourceCode)
                 .orElseThrow(() -> new ReadUnavailable("SYNC_BASELINE_REQUIRED",
                         "Nguồn đồng bộ chưa đăng ký hoặc đang tắt."));
         if (!SyncLockProtocol.tryAcquireReadGateShared(connection, sourceId)) {

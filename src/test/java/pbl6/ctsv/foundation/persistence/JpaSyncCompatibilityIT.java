@@ -36,7 +36,7 @@ class JpaSyncCompatibilityIT {
     long source() { return new TransactionTemplate(tx).execute(s->{var e=new HeThongNgoai();e.setMa("SYNTHETIC-JPA-SYNC-"+UUID.randomUUID());em.persist(e);em.flush();return e.getId();}); }
     ObjectNode data(String resource) {
         var node=JSON.createObjectNode();
-        for(var f:FoundationResourceCatalog.resource(resource).fields())if(!f.json().equals("source_id"))node.putNull(f.json());
+        for(var f:SyncResourceRegistry.entry(resource).fields())if(!f.json().equals("source_id"))node.putNull(f.json());
         return node;
     }
     ObjectNode item(long id,JsonNode data,Long version) {

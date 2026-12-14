@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Icon } from '../../shared/ui/Icon';
 import { DataTable, FilterBar, SearchBox, StatusTag, kitStyles as kit } from '../../shared/ui/kit';
-import { domains, failedBeforeRun, filterResources, modeName, nameOf, needsAttention, number, statusLabels, time, tone } from './syncAdminModel';
+import { domains, failedBeforeRun, filterResources, isBusy, modeName, nameOf, needsAttention, number, statusLabels, time, tone } from './syncAdminModel';
 import type { Domain, Resource, Group } from './syncAdminTypes';
 import css from './SyncAdmin.module.css';
 
@@ -52,10 +52,10 @@ export function SyncResourceTable({ rows, onSelect, current, onRun, disabled, se
     </FilterBar>
     {selected && <div className={css.chosen}>
       <strong>Đã chọn {selected.length}/{rows.length}</strong>
-      <button className={css.link} onClick={() => change(rows.filter(r => replay || (!r.activeGroupId && r.status !== 'RUNNING')).map(r => r.resource))}>Chọn tất cả</button>
+      <button className={css.link} onClick={() => change(rows.filter(r => replay || !isBusy(r)).map(r => r.resource))}>Chọn tất cả</button>
       <button className={css.link} disabled={!selected.length} onClick={() => change([])}>Bỏ chọn</button>
       <button className={css.link} disabled={!selected.length || disabled || (!replay && rows.some(r =>
-        selected.includes(r.resource) && (r.activeGroupId || r.status === 'RUNNING')))} onClick={review}>Xem lại</button>
+        selected.includes(r.resource) && isBusy(r)))} onClick={review}>Xem lại</button>
     </div>}
     {!shown.length ? <p role="status">Không tìm thấy tài nguyên. <button className={css.link}
       onClick={() => search('', '')}>Xóa bộ lọc</button></p> :
@@ -82,7 +82,7 @@ export function SyncResourceTable({ rows, onSelect, current, onRun, disabled, se
               return <tr key={r.resource} className={kit.tableRowInteractive + (current === r.resource ? ' ' + kit.tableRowSelected : '')}
                 onClick={() => onSelect(r)}>
                 <td><div className={css.resourceName}>{selected && <label onClick={e => e.stopPropagation()}><input aria-label={'Chọn ' + label} type="checkbox" checked={selected.includes(r.resource)}
-                  disabled={!replay && (!!r.activeGroupId || r.status === 'RUNNING') && !selected.includes(r.resource)}
+                  disabled={!replay && isBusy(r) && !selected.includes(r.resource)}
                   onClick={e => e.stopPropagation()} onChange={e => change(e.target.checked ? [...selected, r.resource]
                     : selected.filter(id => id !== r.resource))} /></label>}<button className={kit.rowTriggerBtn}>{label}</button></div></td>
                 <td><StatusTag label={statusLabels[r.status]} tone={tone(r.status)} />
@@ -97,7 +97,7 @@ export function SyncResourceTable({ rows, onSelect, current, onRun, disabled, se
                 <td className={css.numeric} data-label="Hiện diện">{number(r.presentCount)}</td>
                 <td className={css.numeric} data-label="Vắng">{number(r.absentCount)}</td>
                 <td className={css.actions}>
-                  <button aria-label={'Chạy riêng ' + label} disabled={disabled || (!replay && (!!r.activeGroupId || r.status === 'RUNNING'))}
+                  <button aria-label={'Chạy riêng ' + label} disabled={disabled || (!replay && isBusy(r))}
                     onClick={e => { e.stopPropagation(); onRun(r); }}>
                     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
                       <path d="M4 2.5v11L14 8Z" fill="none" stroke="currentColor" strokeLinejoin="round"/>

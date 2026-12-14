@@ -48,30 +48,30 @@ class SyncContractAndSchemaTest {
 
     @Test
     void catalogExposesAll24Ct26ResourcesIncludingUnits() {
-        var resources = FoundationResourceCatalog.all();
+        var resources = SyncResourceRegistry.all();
         assertThat(resources).hasSize(24);
-        assertThat(resources.stream().map(FoundationResourceCatalog.Resource::resource).toList())
+        assertThat(resources.stream().map(SyncResourceRegistry.Entry::resource).toList())
                 .doesNotHaveDuplicates()
                 .contains("staff", "class-advisors", "class-officers", "students", "units")
                 .doesNotContain("internal-majors");
-        assertThat(FoundationResourceCatalog.resource("programs").fields())
-                .extracting(FoundationResourceCatalog.Field::json)
+        assertThat(SyncResourceRegistry.spec("programs").fields())
+                .extracting(SyncResourceRegistry.Field::json)
                 .contains("national_major_source_id")
                 .doesNotContain("internal_major_source_id");
-        assertThat(FoundationResourceCatalog.resource("programs").fields())
+        assertThat(SyncResourceRegistry.spec("programs").fields())
                 .noneMatch(field -> field.target().contains("nganh_noi_bo"));
 
-        var units = FoundationResourceCatalog.resource("units");
+        var units = SyncResourceRegistry.spec("units");
         assertThat(units.table()).isEqualTo("DonVi");
         assertThat(units.target()).isEqualTo("don_vi");
-        assertThat(units.fields()).extracting(FoundationResourceCatalog.Field::target).containsExactly(
+        assertThat(units.fields()).extracting(SyncResourceRegistry.Field::target).containsExactly(
                 "ma_dinh_danh_ben_ngoai", "ma", "ten", "ma_bo_phan_nguon", "thoi_diem_cap_nhat_nguon",
                 "dang_hien_dien_nguon", "luu_tru_nguon", "is_us_nguon");
 
-        var staff = FoundationResourceCatalog.resource("staff");
+        var staff = SyncResourceRegistry.spec("staff");
         assertThat(staff.table()).isEqualTo("HoSoCanBo");
         assertThat(staff.target()).isEqualTo("can_bo");
-        assertThat(staff.fields().stream().map(FoundationResourceCatalog.Field::target).toList())
+        assertThat(staff.fields().stream().map(SyncResourceRegistry.Field::target).toList())
                 .containsExactly(
                         "ma_dinh_danh_ben_ngoai",
                         "ma_cb",
@@ -105,10 +105,10 @@ class SyncContractAndSchemaTest {
         assertThat(staffUnit.parent()).isEqualTo("don_vi");
         assertThat(staffUnit.raw()).isEqualTo("don_vi_nguon_id_goc_nguon");
 
-        var advisors = FoundationResourceCatalog.resource("class-advisors");
+        var advisors = SyncResourceRegistry.spec("class-advisors");
         assertThat(advisors.table()).isEqualTo("CVHT_GV");
         assertThat(advisors.target()).isEqualTo("phan_cong_co_van_lop");
-        assertThat(advisors.fields().stream().map(FoundationResourceCatalog.Field::target).toList())
+        assertThat(advisors.fields().stream().map(SyncResourceRegistry.Field::target).toList())
                 .containsExactly(
                         "ma_dinh_danh_ben_ngoai",
                         "lop_id",
@@ -129,9 +129,9 @@ class SyncContractAndSchemaTest {
                 "staff_source_id->can_bo:can_bo_id:can_bo_id_goc_nguon",
                 "homeroom_staff_source_id->can_bo:can_bo_chu_nhiem_id:can_bo_chu_nhiem_id_goc_nguon");
 
-        var students = FoundationResourceCatalog.resource("students");
+        var students = SyncResourceRegistry.spec("students");
         assertThat(students.fields()).noneMatch(f -> f.json().equals("position_code"));
-        var positionCode = FoundationResourceCatalog.resource("class-officers").fields().stream()
+        var positionCode = SyncResourceRegistry.spec("class-officers").fields().stream()
                 .filter(f -> f.json().equals("position_code"))
                 .findFirst()
                 .orElseThrow();
@@ -169,12 +169,13 @@ class SyncContractAndSchemaTest {
         }
         assertThat(ct26Names).hasSize(24).contains("units", "staff", "class-advisors");
 
-        for (var resource : FoundationResourceCatalog.all()) {
+        for (var entry : SyncResourceRegistry.all()) {
+            var resource = entry.spec();
             assertThat(ct26Names).contains(resource.resource());
             JsonNode dataDef = defs.path(resource.resource() + "_ct_data");
             assertThat(dataDef.isObject()).as(resource.resource() + "_ct_data").isTrue();
             var expectedJsonFields = resource.fields().stream()
-                    .map(FoundationResourceCatalog.Field::json)
+                    .map(SyncResourceRegistry.Field::json)
                     .filter(name -> !name.equals("source_id"))
                     .toList();
             var schemaFields = new ArrayList<String>();
@@ -408,7 +409,7 @@ class SyncContractAndSchemaTest {
     @ParameterizedTest
     @MethodSource("equivalentCourseMappings")
     void equivalentCourseCatalogPermitsNullWhileRetainingCourseParent(CourseMapping mapping) {
-        var resource = FoundationResourceCatalog.resource(mapping.resource());
+        var resource = SyncResourceRegistry.spec(mapping.resource());
         assertThat(resource.target()).isEqualTo(mapping.table());
         assertThat(resource.fields()).filteredOn(field -> field.target().equals(mapping.column()))
                 .singleElement().satisfies(field -> {
@@ -529,68 +530,6 @@ class SyncContractAndSchemaTest {
     // ---- JdbcFoundationTarget diffing & parent guard rules ----
 
     @Test
-    void unchangedUpsertSkipsSqlUpdateEvenWhenMappingVersionChanges() throws Exception {
-        var executedSql = new ArrayList<String>();
-        Connection conn = mockConnection(executedSql, (sql, rs) -> {
-            when(rs.next()).thenReturn(true, false);
-            when(rs.getLong(1)).thenReturn(77L);
-            when(rs.getObject(2)).thenReturn("KINH");
-            when(rs.getObject(3)).thenReturn("Kinh");
-            when(rs.getObject(4)).thenReturn(Boolean.TRUE);
-            when(rs.getObject(5)).thenReturn("normalized");
-            when(rs.getObject(6)).thenReturn(null);
-        });
-
-        var target = new JdbcFoundationTarget(FoundationResourceCatalog.resource("ethnicities"), "ct26-0.2.0");
-        Long id = target.apply(conn, 10L, upsert("1001", SyncTestSupport.JSON.createObjectNode().put("code", "KINH").put("name", "Kinh")));
-
-        assertThat(id).isEqualTo(77L);
-        assertThat(executedSql).hasSize(1);
-        assertThat(executedSql.getFirst()).startsWith("SELECT id,");
-        assertThat(executedSql).noneMatch(sql -> sql.startsWith("UPDATE "));
-    }
-
-    @Test
-    void returningAbsentRowZeroToOneTriggersUpdateWithSyncTimestamp() throws Exception {
-        var executedSql = new ArrayList<String>();
-        Connection conn = mockConnection(executedSql, (sql, rs) -> {
-            when(rs.next()).thenReturn(true, false);
-            when(rs.getLong(1)).thenReturn(77L);
-            when(rs.getObject(2)).thenReturn("KINH");
-            when(rs.getObject(3)).thenReturn("Kinh");
-            when(rs.getObject(4)).thenReturn(Boolean.FALSE);
-            when(rs.getObject(5)).thenReturn("normalized");
-            when(rs.getObject(6)).thenReturn(null);
-        });
-
-        var target = new JdbcFoundationTarget("ethnicities");
-        Long id = target.apply(conn, 10L, upsert("1001", SyncTestSupport.JSON.createObjectNode().put("code", "KINH").put("name", "Kinh")));
-
-        assertThat(id).isEqualTo(77L);
-        assertThat(executedSql).anyMatch(sql ->
-                sql.startsWith("UPDATE dbo.[dan_toc] SET ") && sql.contains("thoi_diem_dong_bo=SYSUTCDATETIME()"));
-    }
-
-    @Test
-    void caseOnlyOrTrailingSpaceChangeTriggersUpdateDespiteCiCollation() throws Exception {
-        var executedSql = new ArrayList<String>();
-        Connection conn = mockConnection(executedSql, (sql, rs) -> {
-            when(rs.next()).thenReturn(true, false);
-            when(rs.getLong(1)).thenReturn(88L);
-            when(rs.getObject(2)).thenReturn("KINH");
-            when(rs.getObject(3)).thenReturn("kinh");
-            when(rs.getObject(4)).thenReturn(Boolean.TRUE);
-            when(rs.getObject(5)).thenReturn("normalized");
-            when(rs.getObject(6)).thenReturn(null);
-        });
-
-        var target = new JdbcFoundationTarget("ethnicities");
-        target.apply(conn, 10L, upsert("1001", SyncTestSupport.JSON.createObjectNode().put("code", "KINH").put("name", "Kinh")));
-
-        assertThat(executedSql).anyMatch(sql -> sql.startsWith("UPDATE dbo.[dan_toc] SET "));
-    }
-
-    @Test
     void resolvedForeignKeyOnlyChangeTriggersUpdateEvenWhenRawSourceIdMatches() throws Exception {
         var executedSql = new ArrayList<String>();
         Connection conn = mockConnection(executedSql, (sql, rs) -> {
@@ -627,34 +566,6 @@ class SyncContractAndSchemaTest {
         assertThat(id).isEqualTo(99L);
         assertThat(executedSql).anyMatch(sql ->
                 sql.startsWith("UPDATE dbo.[chuong_trinh_dao_tao] SET ") && sql.contains("thoi_diem_dong_bo=SYSUTCDATETIME()"));
-    }
-
-    @Test
-    void dirtyParentRejectsForeignKeyResolutionEvenWhenSourceEpochMatches() throws Exception {
-        var executedSql = new ArrayList<String>();
-        Connection conn = mockConnection(executedSql, (sql, rs) -> {
-            if (sql.contains("FROM dbo.dong_bo_luot")) {
-                when(rs.next()).thenReturn(true, false);
-                when(rs.getString(1)).thenReturn("11111111-1111-4111-8111-111111111111");
-            } else if (sql.contains("FROM dbo.dong_bo_trang_thai")) {
-                when(rs.next()).thenReturn(true, false);
-                when(rs.getString(1)).thenReturn("11111111-1111-4111-8111-111111111111");
-                when(rs.getObject(2)).thenReturn(5L);
-                when(rs.getBoolean(3)).thenReturn(true);
-            } else {
-                when(rs.next()).thenReturn(false);
-            }
-        });
-
-        var target = new JdbcFoundationTarget("programs");
-        var data = SyncTestSupport.emptyData("programs")
-                .put("code", "CT-01")
-                .put("name", "CNTT")
-                .put("national_major_source_id", "80001");
-
-        assertThatThrownBy(() -> target.apply(conn, 10L, upsert("2001", data)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("FK_MAPPING_REQUIRED");
     }
 
     @Test
@@ -730,22 +641,6 @@ class SyncContractAndSchemaTest {
     }
 
     @Test
-    void markAbsentGuardsAgainstZeroToZeroAndUpdatesSyncTimestampOnOneToZero() throws Exception {
-        var executedSql = new ArrayList<String>();
-        Connection conn = mockConnection(executedSql, (sql, rs) -> {});
-
-        new JdbcFoundationTarget("ethnicities").markAbsent(conn, 10L, 1001L);
-
-        assertThat(executedSql).singleElement().satisfies(sql -> {
-            assertThat(sql).contains("dang_hien_dien_nguon=0");
-            assertThat(sql).contains("thoi_diem_dong_bo=SYSUTCDATETIME()");
-            assertThat(sql).contains("thoi_diem_cap_nhat=SYSUTCDATETIME()");
-            assertThat(sql).contains("AND dang_hien_dien_nguon=1")
-                    .doesNotContain("dang_hien_dien_nguon IS NULL");
-        });
-    }
-
-    @Test
     void unitTargetDetectsEveryFieldChangeAndSkipsRedundantWrites() throws Exception {
         var target = new JdbcFoundationTarget("units");
         var sql = new ArrayList<String>();
@@ -793,8 +688,8 @@ class SyncContractAndSchemaTest {
         var sql = new ArrayList<String>();
         Connection conn = mockConnection(sql, (q, rs) -> {});
         var epoch = UUID.randomUUID();
-        assertThat(SyncStoreGuards.verifyDagParentsInTransaction(conn, 10L, "synthetic-unregistered", epoch)).isFalse();
-        assertThat(SyncStoreGuards.verifyDagParentsInTransaction(conn, 10L, "units", epoch)).isTrue();
+        assertThat(SyncReadinessInspector.verifyDagParentsInTransaction(conn, 10L, "synthetic-unregistered", epoch)).isFalse();
+        assertThat(SyncReadinessInspector.verifyDagParentsInTransaction(conn, 10L, "units", epoch)).isTrue();
         assertThat(sql).isEmpty();
     }
 

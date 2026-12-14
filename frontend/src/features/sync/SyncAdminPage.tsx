@@ -2,15 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AuthClient } from '../../shared/types/api';
 import { Icon } from '../../shared/ui/Icon';
 import { EditorialTabs, SplitWorkspace, StatePanel, NoticeBanner, SegmentedControl, kitStyles as kit } from '../../shared/ui/kit';
-import { SyncRunHistory, emptyFilter, useHistory } from './SyncRunHistory';
+import { SyncRunHistory } from './SyncRunHistory';
 import { SyncInspector, type Panel } from './SyncInspector';
-import { groupDetail, overview } from './syncAdminApi';
 import { SyncCommandDialog } from './SyncCommandDialog';
 import { SyncGroupProgress } from './SyncGroupProgress';
 import type { Group, Scope } from './syncAdminTypes';
 import { bindPopup, restore, discard, type Ticket } from './syncPendingCommand';
-import { locationOf, overlap, preview, syncUrl, type Intent } from './syncAdminModel';
-import { AccessFailure, pollGroup, pollOverview, useRead } from './useSyncAdmin';
+import { clockTime, locationOf, overlap, preview, syncUrl, type Intent } from './syncAdminModel';
+import { AccessFailure, emptyFilter, groupDetail, overview, pollGroup, pollOverview, useHistory, useRead } from './useSyncAdmin';
 import { SyncResourceTable } from './SyncResourceTable';
 import css from './SyncAdmin.module.css';
 
@@ -86,15 +85,17 @@ function Workspace({ client, accountId, currentUrl, onNavigate }: Props) {
     return () => { alive = false; };
   }, [accountId]);
   useEffect(() => {
+    if (ticket) bindPopup(ticket);
+  }, [ticket, currentUrl]);
+  useEffect(() => {
     if (!ticket) return;
-    bindPopup(ticket);
     const handle = setTimeout(() => {
       discard(ticket);
       setIntent(null);
       setTicket(null);
     }, Math.max(0, ticket.expires - Date.now()));
     return () => clearTimeout(handle);
-  }, [ticket, currentUrl]);
+  }, [ticket]);
   const retry = (parent: Group) => {
     close();
     onNavigate(syncUrl(tab, parent.groupId), true);
@@ -128,7 +129,7 @@ function Workspace({ client, accountId, currentUrl, onNavigate }: Props) {
               <ellipse cx="8" cy="3.5" rx="5.5" ry="2.2"/><path d="M2.5 3.5v9a5.5 2.2 0 0 0 11 0v-9M2.5 8a5.5 2.2 0 0 0 11 0"/>
             </svg>
             Nguồn Đào tạo <span className={enabled ? css.ok : css.warn}>{enabled ? 'Đang kết nối' : 'Chưa mở'}</span>
-            <span className={css.updated}>Cập nhật lúc {at?.toLocaleTimeString('vi-VN', { timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })}</span>
+            <span className={css.updated}>Cập nhật lúc {at ? clockTime(at) : ''}</span>
             <button aria-label="Làm mới" onClick={refresh}><Icon name="refresh" size={16} /></button>
           </div>
         </div>

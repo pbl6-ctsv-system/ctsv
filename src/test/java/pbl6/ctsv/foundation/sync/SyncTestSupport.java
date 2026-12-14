@@ -9,31 +9,23 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SimpleDriverDataSource;
-import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
-import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Shared helpers, synthetic fixtures, and real SIS child-process harness for SYNC tests. */
+/** Shared helpers and synthetic HTTP/SQL fixtures for SYNC tests. */
 final class SyncTestSupport {
     static final ObjectMapper JSON = new ObjectMapper();
     static final String INSTANCE = "DEV2022";
@@ -86,7 +78,7 @@ final class SyncTestSupport {
 
     static ObjectNode emptyData(String resource) {
         ObjectNode node = JSON.createObjectNode();
-        for (var field : FoundationResourceCatalog.resource(resource).fields()) {
+        for (var field : SyncResourceRegistry.entry(resource).fields()) {
             if (!"source_id".equals(field.json())) {
                 node.putNull(field.json());
             }
@@ -200,40 +192,6 @@ final class SyncTestSupport {
     static long scalar(DataSource ds, String sql) throws SQLException {
         try (var connection = ds.getConnection()) {
             return scalar(connection, sql);
-        }
-    }
-
-    static void ensureProjectionTable(DataSource ds) throws SQLException {
-        try (var c = ds.getConnection(); var s = c.createStatement()) {
-            s.execute("""
-                    IF OBJECT_ID('dbo.p02_fixture_projection') IS NULL
-                    CREATE TABLE dbo.p02_fixture_projection(
-                        id bigint IDENTITY PRIMARY KEY,
-                        source_id bigint NULL,
-                        external_id bigint NULL,
-                        code nvarchar(128) NOT NULL,
-                        name nvarchar(512) NULL,
-                        present bit NOT NULL DEFAULT 1,
-                        local_note nvarchar(128) NULL,
-                        parent_id bigint NULL REFERENCES dbo.p02_fixture_projection(id),
-                        UNIQUE(source_id, code)
-                    )""");
-            s.execute("""
-                    DECLARE @name sysname=(
-                        SELECT TOP(1) i.name FROM sys.indexes i
-                        JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.index_id=i.index_id
-                        JOIN sys.columns x ON x.object_id=ic.object_id AND x.column_id=ic.column_id
-                        WHERE i.object_id=OBJECT_ID('dbo.p02_fixture_projection')
-                          AND i.is_unique_constraint=1 AND x.name=N'external_id');
-                    IF @name IS NOT NULL BEGIN
-                        DECLARE @drop nvarchar(max)=N'ALTER TABLE dbo.p02_fixture_projection DROP CONSTRAINT '+QUOTENAME(@name);
-                        EXEC sys.sp_executesql @drop;
-                    END;
-                    IF NOT EXISTS(SELECT 1 FROM sys.indexes
-                                  WHERE object_id=OBJECT_ID('dbo.p02_fixture_projection') AND name=N'uq_p02_source')
-                        CREATE UNIQUE INDEX uq_p02_source ON dbo.p02_fixture_projection(source_id,external_id)
-                        WHERE source_id IS NOT NULL AND external_id IS NOT NULL;
-                    """);
         }
     }
 
@@ -513,221 +471,5 @@ final class SyncTestSupport {
 
     static String shortId() {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-    }
-
-    static void assertHibernateValidate(DataSource ds) {
-        var factoryBean = new LocalContainerEntityManagerFactoryBean();
-        factoryBean.setDataSource(ds);
-        factoryBean.setPackagesToScan("pbl6.ctsv");
-        factoryBean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
-        factoryBean.setJpaPropertyMap(Map.of(
-                "hibernate.hbm2ddl.auto", "validate",
-                "hibernate.hbm2ddl.jdbc_metadata_extraction_strategy", "individually"));
-        factoryBean.afterPropertiesSet();
-        try {
-            assertThat(factoryBean.getObject()).isNotNull();
-        } finally {
-            factoryBean.destroy();
-        }
-    }
-
-    /** Real SIS Spring Boot child process against sis_sync_test; restarts keep the same epoch and SQL state. */
-    static final class SisProviderProcess implements AutoCloseable {
-        static final Path OUT = Path.of("target", "p02-resources");
-        final String key = UUID.randomUUID().toString();
-        final String denied = UUID.randomUUID().toString();
-        UUID epoch = UUID.randomUUID();
-        final Path spool = OUT.resolve("spool-" + UUID.randomUUID());
-        final int maxSlots;
-        Process process;
-        URI uri;
-
-        SisProviderProcess() {
-            this(2);
-        }
-
-        SisProviderProcess(int maxSlots) {
-            this.maxSlots = maxSlots;
-        }
-
-        void start() throws Exception {
-            close();
-            Files.createDirectories(OUT);
-            String cp = Path.of("..", "daotao", "target", "classes").toAbsolutePath()
-                    + java.io.File.pathSeparator
-                    + System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-            Path log = OUT.resolve("provider-" + UUID.randomUUID() + ".log");
-            var builder = new ProcessBuilder(
-                    Path.of(System.getProperty("java.home"), "bin", "java.exe").toString(),
-                    "-Xmx132m", "-Xms18m", "-XX:TieredStopAtLevel=1", "-XX:+UseSerialGC",
-                    "-cp", cp, "pbl6.daotao.DaotaoApplication",
-                    "--spring.profiles.active=local",
-                    "--server.address=127.0.0.1",
-                    "--server.port=0",
-                    "--ct26.enabled=true");
-            String jdbc = ((SimpleDriverDataSource) ProviderTestDatabase.dataSource()).getUrl()
-                    + "integratedSecurity=true;encrypt=true;trustServerCertificate=true;connectRetryCount=0;";
-            var allResources = FoundationResourceCatalog.all().stream()
-                    .map(FoundationResourceCatalog.Resource::resource)
-                    .toList();
-            builder.environment().put("SIS_JDBC_URL", jdbc);
-            builder.environment().put("SIS_SPOOL_DIRECTORY", spool.toAbsolutePath().toString());
-            builder.environment().put("SIS_SERVICE_RESOURCES", String.join(",", allResources));
-            builder.environment().put("SIS_SOURCE_EPOCH", epoch.toString());
-            builder.environment().put("SIS_SERVICE_KEY", key);
-            builder.environment().put("SPRING_APPLICATION_JSON", JSON.writeValueAsString(Map.of(
-                    "sis", Map.of("ct26", Map.of(
-                            "sourceEpoch", epoch.toString(),
-                            "spoolDirectory", spool.toAbsolutePath().toString(),
-                            "spool", Map.of("maxSlots", maxSlots),
-                            "serviceKeys", Map.of("ctsv", key, "denied", denied),
-                            "serviceResources", Map.of("ctsv", allResources, "denied", List.of()))))));
-            process = builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
-            long deadline = System.nanoTime() + Duration.ofSeconds(45).toNanos();
-            while (process.isAlive() && System.nanoTime() < deadline) {
-                if (Files.exists(log)) {
-                    String text = Files.readString(log);
-                    var matcher = Pattern.compile("Tomcat started on port (\\d+)").matcher(text);
-                    if (matcher.find()) {
-                        if (text.contains(key) || text.contains(denied)) {
-                            throw new IllegalStateException("Credential leaked");
-                        }
-                        uri = URI.create("http://127.0.0.1:" + matcher.group(1));
-                        return;
-                    }
-                }
-                Thread.sleep(100);
-            }
-            close();
-            throw new IllegalStateException("SIS startup failed; inspect " + log);
-        }
-
-        @Override
-        public void close() throws Exception {
-            if (process != null && process.isAlive()) {
-                process.destroy();
-                if (!process.waitFor(10, TimeUnit.SECONDS)) {
-                    process.destroyForcibly().waitFor();
-                }
-            }
-        }
-    }
-
-    /** Synthetic 24-resource fixture writer against guarded sis_sync_test. */
-    static final class SisSyntheticFixture {
-        static final List<JsonNode> RESOURCES = load();
-
-        private SisSyntheticFixture() {}
-
-        private static List<JsonNode> load() {
-            try (var in = SyncTestSupport.class.getResourceAsStream("/fixtures/p02/resources.json")) {
-                var result = new ArrayList<JsonNode>();
-                for (var r : JSON.readTree(in).path("resources")) {
-                    result.add(r);
-                }
-                return result;
-            } catch (Exception e) {
-                throw new IllegalStateException(e);
-            }
-        }
-
-        static JsonNode resource(String name) {
-            return RESOURCES.stream()
-                    .filter(r -> r.path("resource").asText().equals(name))
-                    .findFirst()
-                    .orElseThrow();
-        }
-
-        static void seed() throws Exception {
-            for (int i = RESOURCES.size() - 1; i >= 0; i--) {
-                deleteProbe(RESOURCES.get(i).path("resource").asText());
-            }
-            for (var spec : RESOURCES) {
-                for (int i = 0; i < 3; i++) {
-                    write(spec, spec.path("rows").get(i));
-                }
-            }
-        }
-
-        static void write(JsonNode spec, JsonNode row) throws Exception {
-            String table = spec.path("table").asText();
-            String key = spec.path("key").asText();
-            long id = row.path(key).asLong();
-            try (var c = ProviderTestDatabase.open()) {
-                ProviderTestDatabase.guard(c);
-                boolean exists;
-                try (var s = c.prepareStatement("SELECT COUNT(*) FROM dbo.[" + table + "] WHERE [" + key + "]=?")) {
-                    s.setLong(1, id);
-                    try (var r = s.executeQuery()) {
-                        r.next();
-                        exists = r.getInt(1) > 0;
-                    }
-                }
-                var columns = new ArrayList<String>();
-                row.fieldNames().forEachRemaining(columns::add);
-                if (exists) {
-                    columns.remove(key);
-                }
-                String sql = exists
-                        ? "UPDATE dbo.[" + table + "] SET "
-                                + String.join(",", columns.stream().map(k -> "[" + k + "]=?").toList())
-                                + " WHERE [" + key + "]=?"
-                        : "INSERT dbo.[" + table + "] ("
-                                + String.join(",", columns.stream().map(k -> "[" + k + "]").toList())
-                                + ") VALUES (" + String.join(",", Collections.nCopies(columns.size(), "?")) + ")";
-                boolean identity = spec.path("identity").asBoolean() && !exists;
-                if (identity) {
-                    try (var s = c.createStatement()) {
-                        s.execute("SET IDENTITY_INSERT dbo.[" + table + "] ON");
-                    }
-                }
-                try (var s = c.prepareStatement(sql)) {
-                    int index = 1;
-                    for (var col : columns) {
-                        var v = row.path(col);
-                        if (v.isNull()) {
-                            s.setObject(index++, null);
-                        } else if (v.isIntegralNumber()) {
-                            s.setLong(index++, v.longValue());
-                        } else {
-                            s.setString(index++, v.asText());
-                        }
-                    }
-                    if (exists) {
-                        s.setLong(index, id);
-                    }
-                    s.executeUpdate();
-                } finally {
-                    if (identity) {
-                        try (var s = c.createStatement()) {
-                            s.execute("SET IDENTITY_INSERT dbo.[" + table + "] OFF");
-                        }
-                    }
-                }
-                if ("DonVi".equals(table)) {
-                    try (var readTime = c.prepareStatement("SELECT thoi_diem_cap_nhat FROM dbo.DonVi WHERE ID=?")) {
-                        readTime.setLong(1, id);
-                        try (var actual = readTime.executeQuery()) {
-                            if (!actual.next()) {
-                                throw new IllegalStateException("Missing synthetic unit");
-                            }
-                            ((ObjectNode) row).put("thoi_diem_cap_nhat",
-                                    actual.getObject(1, OffsetDateTime.class).toInstant().toString());
-                        }
-                    }
-                }
-            }
-        }
-
-        static void deleteProbe(String resource) throws Exception {
-            var r = resource(resource);
-            try (var c = ProviderTestDatabase.open();
-                 var s = c.prepareStatement(
-                         "DELETE dbo.[" + r.path("table").asText() + "] WHERE [" + r.path("key").asText() + "]=?")) {
-                ProviderTestDatabase.guard(c);
-                s.setLong(1, r.path("rows").get(3).path(r.path("key").asText()).asLong());
-                s.executeUpdate();
-            }
-        }
     }
 }

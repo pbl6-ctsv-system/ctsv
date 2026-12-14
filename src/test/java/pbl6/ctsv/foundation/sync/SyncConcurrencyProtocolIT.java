@@ -20,33 +20,40 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
-import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static pbl6.ctsv.foundation.sync.SyncReadFixture.DRL_15_RESOURCES;
+import static pbl6.ctsv.foundation.sync.SyncReadFixture.assertRejected;
+import static pbl6.ctsv.foundation.sync.SyncReadFixture.read;
+import static pbl6.ctsv.foundation.sync.SyncTestSupport.INSTANCE;
 
 /**
- * Real 2-connection SQL Server 2022 concurrency proof matrix ({@code ctsv_sync_test}, {@code RCSI=0})
- * covering T1–T8 of {@code docs/sync/contract.md §2.6}.
+ * Real 2-connection SQL Server 2022 concurrency proof matrix ({@code ctsv_sync_test}, {@code RCSI=0}):
+ * - T1–T8 concurrency proofs
+ * - Parent/child intra-page locking isolation
  */
 class SyncConcurrencyProtocolIT {
 
-    private static final String INSTANCE = "DEV2022";
-    static final Set<String> DRL_15_RESOURCES = Set.of(
-            "units", "ethnicities", "nationalities", "localities", "plans", "cohorts",
-            "national-majors", "staff", "programs", "classes",
-            "students", "class-advisors", "class-officers", "academic-results", "conduct-class-assignments");
+    private static DataSource ds;
+
+    @BeforeAll
+    static void initSchema() throws SQLException {
+        ds = SyncTargetTestDatabase.ensureLatestSchema();
+    }
 
     @Test
     void t1_readPath1BlocksGroupDispatchAndStandaloneWritersUntilCommitOrReaderBusyTimeout() throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         var fixture = SyncReadFixture.create(jdbc, Set.of("ethnicities"));
         long sourceId = fixture.sourceId();
@@ -168,7 +175,6 @@ class SyncConcurrencyProtocolIT {
     @Test
     void t2_activeGroupBeforeFirstHttpBetweenResourcesAndStandaloneLockBlockReadPath1WithSyncInProgress()
             throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         long sourceId = SyncTestSupport.insertActiveSource(
                 jdbc, "SYNC05-T2-" + SyncTestSupport.shortId());
@@ -258,7 +264,6 @@ class SyncConcurrencyProtocolIT {
 
     @Test
     void t3_multiPageDirtyFailureBlocksReadPath1AndChildFkUntilSameEpochRecoveryCompletes() throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         long sourceId = SyncTestSupport.insertActiveSource(
                 jdbc, "SYNC05-T3-" + SyncTestSupport.shortId());
@@ -369,7 +374,6 @@ class SyncConcurrencyProtocolIT {
 
     @Test
     void t4_nonOverlappingCustomGroupHoldingWriteLocksNeverBlocksReadPath1UnderRcsiZero() throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         long sourceId = SyncTestSupport.insertActiveSource(
                 jdbc, "SYNC05-T4-" + SyncTestSupport.shortId());
@@ -471,7 +475,6 @@ class SyncConcurrencyProtocolIT {
 
     @Test
     void t5_abruptConnectionAbortReconcilesAllFourTablesAndFencesZombieWorker() throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         long sourceId = SyncTestSupport.insertActiveSource(
                 jdbc, "SYNC05-T5-" + SyncTestSupport.shortId());
@@ -625,7 +628,6 @@ class SyncConcurrencyProtocolIT {
 
     @Test
     void t6_crashedUnitsMidMultiPageBlocksReadPath1AndChildFkBeforeReconcile() throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         long sourceId = SyncTestSupport.insertActiveSource(
                 jdbc, "SYNC05-T6-" + SyncTestSupport.shortId());
@@ -677,7 +679,6 @@ class SyncConcurrencyProtocolIT {
 
     @Test
     void t7_abBaStressDispatchReconcileVsReadPath1HasZeroDeadlock() throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         long sourceId = SyncTestSupport.insertActiveSource(
                 jdbc, "SYNC05-T7-" + SyncTestSupport.shortId());
@@ -749,7 +750,6 @@ class SyncConcurrencyProtocolIT {
 
     @Test
     void t8_liveCt26PageWriteNeverDeadlocksWithParallelNonOverlappingDispatchReconcile() throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         long sourceId = SyncTestSupport.insertActiveSource(
                 jdbc, "SYNC05-T8-" + SyncTestSupport.shortId());
@@ -831,18 +831,58 @@ class SyncConcurrencyProtocolIT {
         }
     }
 
-    static VerifiedSourceContext read(JdbcTemplate jdbc, long source, Set<String> resources) {
-        String code = jdbc.queryForObject("SELECT ma FROM dbo.he_thong_ngoai WHERE id = ?", String.class, source);
-        var port = new JdbcFoundationSyncReadPort(jdbc, code, new SyncReadinessInspector());
-        var tx = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
-        return tx.execute(status -> port.acquireVerifiedSnapshotGate(resources));
-    }
+    @ParameterizedTest(name = "While {0} applies a page the other transaction must wait")
+    @ValueSource(strings = {"programs", "national-majors"})
+    void parentAndChildCannotCrossInsideAPage(String first) throws Exception {
+        var fixture = SyncReadFixture.create(new JdbcTemplate(ds), Set.of("plans"));
+        long source = fixture.sourceId();
+        var epoch = fixture.epoch();
+        var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
+        SyncTestSupport.applyFull(store, source, "national-majors", epoch, 10L,
+                SyncTestSupport.upsertItem(101, null, SyncTestSupport.emptyData("national-majors").put("code", "QG-" + source)));
 
-    private static void assertRejected(JdbcTemplate jdbc, long source, String resource, String error) {
-        assertThatThrownBy(() -> read(jdbc, source, Set.of(resource)))
-                .isInstanceOfSatisfying(ReadUnavailable.class, failure -> {
-                    assertThat(failure.httpStatus()).isEqualTo(503);
-                    assertThat(failure.errorCode()).isEqualTo(error);
-                });
+        var parentPage = SyncTestSupport.JSON.readTree(SyncTestSupport.ctIncrementalPage(epoch, 10, 11, null));
+        var childPage = SyncTestSupport.JSON.readTree(SyncTestSupport.ctPage(epoch, 11, null,
+                SyncTestSupport.upsertItem(201, null, SyncTestSupport.emptyData("programs").put("code", "CT-" + source)
+                        .put("national_major_source_id", "101"))));
+        boolean childFirst = first.equals("programs");
+        var second = childFirst ? "national-majors" : "programs";
+        var firstPage = childFirst ? childPage : parentPage;
+        var secondPage = childFirst ? parentPage : childPage;
+        var secondTarget = new JdbcFoundationTarget(second);
+        try (var owner = store.acquire(source, first);
+             var contender = store.acquire(source, second)) {
+            var firstRun = store.beginRun(owner, firstPage);
+            var secondRun = store.beginRun(contender, secondPage);
+            var previous = store.checkpoint(contender);
+            var sqlError = new AtomicInteger();
+            try (var cmd = contender.connection.createStatement()) {
+                cmd.execute("SET LOCK_TIMEOUT 500");
+            }
+            var overlapping = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000) {
+                @Override
+                protected void fault(String point, Connection connection) throws Exception {
+                    if (!"page.afterApply".equals(point)) {
+                        return;
+                    }
+                    try {
+                        store.page(contender, secondRun, 1, null, secondPage, secondTarget);
+                    } catch (SQLException conflict) {
+                        if (conflict.getErrorCode() != 1222) {
+                            throw conflict;
+                        }
+                        sqlError.set(conflict.getErrorCode());
+                    }
+                }
+            };
+            assertThat(overlapping.page(owner, firstRun, 1, null, firstPage, new JdbcFoundationTarget(first))
+                    .complete()).isTrue();
+            assertThat(sqlError.get()).as("SQL Server lock timeout inside the first page").isEqualTo(1222);
+            assertThat(store.checkpoint(contender)).isEqualTo(previous);
+            assertThat(store.page(contender, secondRun, 1, null, secondPage, secondTarget).complete()).isTrue();
+            var expected = new DurableSyncStore.Checkpoint(epoch, 11);
+            assertThat(store.checkpoint(owner)).isEqualTo(expected);
+            assertThat(store.checkpoint(contender)).isEqualTo(expected);
+        }
     }
 }

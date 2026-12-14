@@ -3,8 +3,7 @@ import type { AuthClient } from '../../shared/types/api';
 import { ModalDialog, NoticeBanner, kitStyles as kit } from '../../shared/ui/kit';
 import { command, explanation, nameOf, overlap, preview, unreadyParents, type Intent } from './syncAdminModel';
 import type { Resource } from './syncAdminTypes';
-import { AccessFailure } from './useSyncAdmin';
-import { dispatch } from './syncAdminApi';
+import { AccessFailure, dispatch } from './useSyncAdmin';
 import { discard, issue, matches, remember, type Ticket } from './syncPendingCommand';
 import css from './SyncAdmin.module.css';
 

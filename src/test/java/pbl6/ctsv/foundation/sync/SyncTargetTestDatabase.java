@@ -23,6 +23,7 @@ public final class SyncTargetTestDatabase {
     public static final String DATABASE_NAME = "ctsv_sync_test";
     private static final String EXPECTED_INSTANCE = "DEV2022";
     private static final String OWNER_MARKER = "ctsv-sync-test-v1";
+    private static volatile boolean verifiedLatest = false;
 
     private SyncTargetTestDatabase() {}
 
@@ -69,36 +70,55 @@ public final class SyncTargetTestDatabase {
 
     /** Drops all user objects inside guarded {@code ctsv_sync_test}, then migrates to {@code targetVersion} (or latest). */
     public static Flyway resetAndMigrate(String targetVersion) throws SQLException {
+        verifiedLatest = false;
         var ds = dataSource();
         try (var connection = ds.getConnection()) {
             guard(connection);
             dropAllUserObjects(connection);
         }
-        return migrateToInternal(ds, targetVersion);
+        var flyway = migrateToInternal(ds, targetVersion);
+        if (targetVersion == null || targetVersion.isBlank()) {
+            verifiedLatest = true;
+        }
+        return flyway;
     }
 
     /** Migrates guarded {@code ctsv_sync_test} to {@code targetVersion} (or latest when {@code null}). */
     public static Flyway migrateTo(String targetVersion) throws SQLException {
-        return migrateToInternal(dataSource(), targetVersion);
+        verifiedLatest = false;
+        var flyway = migrateToInternal(dataSource(), targetVersion);
+        if (targetVersion == null || targetVersion.isBlank()) {
+            verifiedLatest = true;
+        }
+        return flyway;
     }
 
-    /** Ensures {@code ctsv_sync_test} is cleanly migrated to the latest Flyway version. */
+    /** Ensures {@code ctsv_sync_test} is cleanly migrated to the latest Flyway version without redundant drops. */
     public static DataSource ensureLatestSchema() throws SQLException {
         var ds = dataSource();
+        if (verifiedLatest) {
+            return ds;
+        }
         var flyway = configureFlyway(ds, null);
         var validation = flyway.validateWithResult();
         var info = validation.validationSuccessful ? flyway.info() : null;
-        boolean upToDateAndValid = validation.validationSuccessful
-                && info.current() != null
-                && info.pending().length == 0;
-        if (!upToDateAndValid) {
-            try (var connection = ds.getConnection()) {
-                guard(connection);
-                dropAllUserObjects(connection);
-            }
+        if (validation.validationSuccessful && info.current() != null && info.pending().length == 0) {
+            verifiedLatest = true;
+            return ds;
+        }
+        if (validation.validationSuccessful && info.current() != null && info.pending().length > 0) {
             flyway.migrate();
             flyway.validate();
+            verifiedLatest = true;
+            return ds;
         }
+        try (var connection = ds.getConnection()) {
+            guard(connection);
+            dropAllUserObjects(connection);
+        }
+        flyway.migrate();
+        flyway.validate();
+        verifiedLatest = true;
         return ds;
     }
 

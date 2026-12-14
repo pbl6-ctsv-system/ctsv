@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Logger;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -31,11 +32,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.SimpleDriverDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
-import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static pbl6.ctsv.foundation.sync.SyncReadFixture.assertRejected;
+import static pbl6.ctsv.foundation.sync.SyncReadFixture.read;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.INSTANCE;
 
 /**
@@ -44,9 +46,15 @@ import static pbl6.ctsv.foundation.sync.SyncTestSupport.INSTANCE;
  */
 class SyncGroupLeaseFencingIT {
 
+    private static DataSource ds;
+
+    @BeforeAll
+    static void initSchema() throws SQLException {
+        ds = SyncTargetTestDatabase.ensureLatestSchema();
+    }
+
     @Test
     void disconnectingGroupLeaseBeforeAcquireBlocksWriterWhileReaderHoldsSnapshotGate() throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         var fixture = SyncReadFixture.create(jdbc, Set.of("ethnicities"));
         long sourceId = fixture.sourceId();
@@ -131,7 +139,7 @@ class SyncGroupLeaseFencingIT {
             assertThat(jdbc.queryForObject(
                     "SELECT trang_thai FROM dbo.dong_bo_goi WHERE id = ?", String.class, created.groupId()))
                     .isEqualTo("INTERRUPTED");
-            assertThat(SyncConcurrencyProtocolIT.read(jdbc, sourceId, Set.of("ethnicities")).sourceEpoch())
+            assertThat(read(jdbc, sourceId, Set.of("ethnicities")).sourceEpoch())
                     .isEqualTo(epoch);
         } finally {
             pool.shutdownNow();
@@ -141,7 +149,6 @@ class SyncGroupLeaseFencingIT {
 
     @Test
     void disconnectingGroupLeaseMidHttpAndMidPaginationPreventsRunAndCheckpointCommit() throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         var fixture = SyncReadFixture.create(jdbc, Set.of("ethnicities"));
         long sourceId = fixture.sourceId();
@@ -269,7 +276,7 @@ class SyncGroupLeaseFencingIT {
             assertThat(jdbc.queryForObject(
                     "SELECT ct_version FROM dbo.dong_bo_trang_thai WHERE he_thong_nguon_id = ? AND tai_nguyen = N'ethnicities'",
                     Long.class, sourceId)).isEqualTo(12L);
-            assertThat(SyncConcurrencyProtocolIT.read(jdbc, sourceId, Set.of("ethnicities")).sourceEpoch())
+            assertThat(read(jdbc, sourceId, Set.of("ethnicities")).sourceEpoch())
                     .isEqualTo(epoch);
         } finally {
             serverB.stop(0);
@@ -278,7 +285,6 @@ class SyncGroupLeaseFencingIT {
 
     @Test
     void disconnectingGroupLeaseOnLinkRunAbortsBeforeApplyingPage1() throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         var fixture = SyncReadFixture.create(jdbc, Set.of("ethnicities"));
         long sourceId = fixture.sourceId();
@@ -341,7 +347,7 @@ class SyncGroupLeaseFencingIT {
             assertThat(jdbc.queryForObject(
                     "SELECT trang_thai FROM dbo.dong_bo_luot WHERE goi_id = ?", String.class, created.groupId()))
                     .isEqualTo("INTERRUPTED");
-            assertThat(SyncConcurrencyProtocolIT.read(jdbc, sourceId, Set.of("ethnicities")).sourceEpoch())
+            assertThat(read(jdbc, sourceId, Set.of("ethnicities")).sourceEpoch())
                     .isEqualTo(epoch);
 
             var retry = orchestrator.retryGroup(new SyncGroupOrchestrator.RetryCommand(
@@ -362,7 +368,6 @@ class SyncGroupLeaseFencingIT {
 
     @Test
     void disconnectingGroupLeaseBeforeHttpAndRightBeforePageCommitPreventsWriteAndRollsBack() throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         var fixture = SyncReadFixture.create(jdbc, Set.of("ethnicities"));
         long sourceId = fixture.sourceId();
@@ -440,7 +445,6 @@ class SyncGroupLeaseFencingIT {
 
     @Test
     void batchedAppLockCheckMatchesLiveLocksAndNonOverlappingReaderPassesUnderRcsi0() throws Exception {
-        DataSource ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         var fixture = SyncReadFixture.create(jdbc, Set.of("ethnicities", "nationalities"));
         long sourceId = fixture.sourceId();
@@ -464,7 +468,7 @@ class SyncGroupLeaseFencingIT {
                 assertThat(SyncLockProtocol.hasLiveOverlappingPerResourceLock(
                         probe, sourceId, Set.of("nationalities", "ethnicities"))).isTrue();
             }
-            assertThat(SyncConcurrencyProtocolIT.read(jdbc, sourceId, Set.of("nationalities")).sourceEpoch())
+            assertThat(read(jdbc, sourceId, Set.of("nationalities")).sourceEpoch())
                     .isEqualTo(fixture.epoch());
             assertRejected(jdbc, sourceId, "ethnicities", "SYNC_IN_PROGRESS");
         }
@@ -472,12 +476,11 @@ class SyncGroupLeaseFencingIT {
 
     @Test
     void standaloneSpringStoreHonorsConfiguredReadGateTimeout() throws Exception {
-        var ds = SyncTargetTestDatabase.ensureLatestSchema();
         var fixture = SyncReadFixture.create(new JdbcTemplate(ds), Set.of("ethnicities"));
         long source = fixture.sourceId();
         String url = ((SimpleDriverDataSource) ds).getUrl()
                 + "integratedSecurity=true;encrypt=true;trustServerCertificate=true";
-        new ApplicationContextRunner().withUserConfiguration(FoundationSyncConfiguration.class)
+        new ApplicationContextRunner().withUserConfiguration(SyncOrchestratorConfiguration.class)
                 .withPropertyValues("ctsv.sync.enabled=false", "ctsv.sync.jdbc-url=" + url,
                         "ctsv.sync.read-gate-lock-timeout-ms=300", "foundation.resources.enabled=true",
                         "foundation.resources.source-system-id=" + source,
@@ -520,7 +523,6 @@ class SyncGroupLeaseFencingIT {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void losingGroupLeaseDuringBackoffPreventsAnotherGet(boolean cursor) throws Exception {
-        var ds = SyncTargetTestDatabase.ensureLatestSchema();
         var jdbc = new JdbcTemplate(ds);
         var fixture = SyncReadFixture.create(jdbc, Set.of("ethnicities"));
         long sourceId = fixture.sourceId();
@@ -572,14 +574,6 @@ class SyncGroupLeaseFencingIT {
     }
 
     // ---- Helpers ----
-
-    private static void assertRejected(JdbcTemplate jdbc, long source, String resource, String error) {
-        assertThatThrownBy(() -> SyncConcurrencyProtocolIT.read(jdbc, source, Set.of(resource)))
-                .isInstanceOfSatisfying(ReadUnavailable.class, failure -> {
-                    assertThat(failure.httpStatus()).isEqualTo(503);
-                    assertThat(failure.errorCode()).isEqualTo(error);
-                });
-    }
 
     private static CtHttpClient disconnectDuringBackoff(URI url, SyncLockProtocol.GroupLease group) {
         return new CtHttpClient(url, "ethnicities", "TEST-KEY", 10) {

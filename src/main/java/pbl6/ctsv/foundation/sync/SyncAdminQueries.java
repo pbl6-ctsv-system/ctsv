@@ -80,7 +80,7 @@ final class SyncAdminQueries {
 
     long activeSourceId() {
         return jdbc.execute((ConnectionCallback<Long>) conn ->
-                SyncSourceResolver.activeId(conn, properties.authoritativeSourceCode())
+                SyncLockProtocol.activeSourceId(conn, properties.authoritativeSourceCode())
                         .orElseThrow(() -> SyncErrors.sourceNotOpen("Nguồn Đào tạo chưa đăng ký hoặc đang tắt.")));
     }
 
@@ -101,19 +101,9 @@ final class SyncAdminQueries {
         if (source.id() == null) {
             throw SyncErrors.notFound("Không tìm thấy nhóm đồng bộ.");
         }
-        String name = jdbc.query("""
-                SELECT u.ho_ten FROM dbo.dong_bo_goi g
-                LEFT JOIN dbo.nguoi_dung u ON u.id=g.nguoi_kich_hoat_id
-                WHERE g.he_thong_nguon_id=? AND g.id=?
-                """, rs -> {
-            if (!rs.next()) {
-                throw SyncErrors.notFound("Không tìm thấy nhóm đồng bộ.");
-            }
-            return rs.getString(1);
-        }, source.id(), groupId);
-        var group = jdbc.execute((ConnectionCallback<SyncGroupOrchestrator.GroupDetail>)
-                conn -> groups.readGroupDetail(conn, groupId));
-        return Detail.from(group, name);
+        var loaded = jdbc.execute((ConnectionCallback<SyncGroupStore.GroupDetailWithOperator>)
+                conn -> groups.readGroupDetailForSource(conn, source.id(), groupId));
+        return Detail.from(loaded.detail(), loaded.operatorName());
     }
 
     Overview overview(SourceRow row) {
@@ -203,7 +193,7 @@ final class SyncAdminQueries {
                 sourceId, sourceId);
     }
 
-    History history(SourceRow source, SyncAdminHttp.RunsFilter filter) {
+    History history(SourceRow source, SyncAdminController.RunsFilter filter) {
         var params = new MapSqlParameterSource("source", source.id())
                 .addValue("bindings", SyncResourceRegistry.historyNames());
         String where = " FROM runs WHERE 1=1";

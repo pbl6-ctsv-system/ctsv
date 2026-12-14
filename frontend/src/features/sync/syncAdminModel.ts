@@ -32,6 +32,13 @@ export function tone(status: string) {
 }
 export const modeName = (mode: Mode | null) => mode === 'full' ? 'Toàn bộ' : mode === 'incremental' ? 'Gia tăng' : '—';
 export const number = (value: number) => value.toLocaleString('vi-VN');
+export function clockTime(value: string | Date | null | undefined) {
+  if (!value) {
+    return '—';
+  }
+  const date = typeof value === 'string' ? new Date(value) : value;
+  return date.toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', timeStyle: 'short' });
+}
 export function time(value: string | null | undefined, seconds = false) {
   if (!value) {
     return '—';
@@ -82,8 +89,9 @@ export function failedBeforeRun(row?: Resource, group?: Group) {
 export function canRetry(group: Group) {
   return group.retryable && ['FAILED', 'INTERRUPTED', 'PARTIAL'].includes(group.status);
 }
+export const isBusy = (r: Resource) => r.status === 'RUNNING' || !!r.activeGroupId;
 export function overlap(rows: Resource[]) {
-  return rows.some(r => r.status === 'RUNNING' || !!r.activeGroupId);
+  return rows.some(isBusy);
 }
 export function unreadyParents(rows: Resource[], selected: Resource[]) {
   const ancestors = new Set<string>();

@@ -1,11 +1,8 @@
 package pbl6.ctsv.foundation.sync;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -15,7 +12,6 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,13 +25,12 @@ import java.util.UUID;
  */
 public final class JdbcFoundationTarget implements SyncTarget {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     private static final String DEFAULT_CT26_MAPPING_VERSION = "ct26-0.1.0";
     private static final String PROGRAMS_MAPPING_VERSION = "ct26-programs-national-major-1";
     private static final String TUITION_MAPPING_VERSION = "hocphi-4cot-1";
     private static final Set<String> RESOLVED_TEXT_REFS = Set.of("semester_code", "student_record_code");
 
-    private final FoundationResourceCatalog.Resource spec;
+    private final SyncResourceRegistry.ResourceSpec spec;
     private final String mappingVersion;
     private final List<String> comparedColumns;
     private final Set<String> datetimeOffsetColumns;
@@ -48,21 +43,21 @@ public final class JdbcFoundationTarget implements SyncTarget {
     private record ExistingRow(long id, Map<String, Object> values) {}
 
     public JdbcFoundationTarget(String resource) {
-        this(FoundationResourceCatalog.resource(resource));
+        this(SyncResourceRegistry.spec(resource));
     }
 
-    JdbcFoundationTarget(FoundationResourceCatalog.Resource spec) {
+    JdbcFoundationTarget(SyncResourceRegistry.ResourceSpec spec) {
         this(spec, defaultMappingVersion(spec.resource()));
     }
 
-    JdbcFoundationTarget(FoundationResourceCatalog.Resource spec, String mappingVersion) {
+    JdbcFoundationTarget(SyncResourceRegistry.ResourceSpec spec, String mappingVersion) {
         this.spec = Objects.requireNonNull(spec, "spec");
         this.mappingVersion = Objects.requireNonNull(mappingVersion, "mappingVersion");
         validateSpecIdentifiers(spec);
         this.comparedColumns = buildComparedColumns(spec);
         this.datetimeOffsetColumns = spec.fields().stream()
                 .filter(f -> f.localType() != null && f.localType().startsWith("datetimeoffset"))
-                .map(FoundationResourceCatalog.Field::target)
+                .map(SyncResourceRegistry.Field::target)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
         this.writeColumns = buildWriteColumns(comparedColumns);
         this.selectExistingSql = buildSelectExistingSql(spec.target(), comparedColumns);
@@ -208,7 +203,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
             Connection c, long source, String sourceId, JsonNode data, boolean parentsVerifiedInTx)
             throws SQLException {
         var values = new LinkedHashMap<String, Object>(writeColumns.size());
-        var canonical = JSON.createObjectNode();
+        var canonical = JsonNodeFactory.instance.objectNode();
         boolean needsReference = false;
 
         for (var field : spec.fields()) {
@@ -234,7 +229,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
         }
 
         values.putIfAbsent("dang_hien_dien_nguon", Boolean.TRUE);
-        values.put("sha256_ban_ghi_nguon", hash(sourceId + "\n" + canonical));
+        values.put("sha256_ban_ghi_nguon", DurableSyncStore.hash(sourceId + "\n" + canonical));
         values.put("phien_ban_anh_xa", mappingVersion);
         values.put("trang_thai_chuan_hoa", needsReference ? "needs_reference_verification" : "normalized");
         values.put("loi_chuan_hoa", needsReference ? "Raw REF retained; no inferred local FK" : null);
@@ -244,7 +239,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
     private Object resolveFieldValue(
             Connection c,
             long source,
-            FoundationResourceCatalog.Field field,
+            SyncResourceRegistry.Field field,
             JsonNode node,
             boolean parentsVerifiedInTx) throws SQLException {
         if (node.isNull()) {
@@ -268,7 +263,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
     }
 
     private Long resolveParentId(
-            Connection c, long source, FoundationResourceCatalog.Field field, JsonNode node) throws SQLException {
+            Connection c, long source, SyncResourceRegistry.Field field, JsonNode node) throws SQLException {
         if ("semester_code".equals(field.ref())) {
             return findSemesterCode(c, source, node.asText());
         }
@@ -456,7 +451,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
     }
 
     private void requireSameEpoch(Connection c, long source, String parent) throws SQLException {
-        String parentResource = FoundationResourceCatalog.byTarget(parent).resource();
+        String parentResource = SyncResourceRegistry.byTargetTable(parent).resource();
         String current = null;
         String parentEpoch = null;
         String currentSql = "SELECT r.source_epoch FROM dbo.dong_bo_luot r"
@@ -505,20 +500,20 @@ public final class JdbcFoundationTarget implements SyncTarget {
         };
     }
 
-    private static void validateSpecIdentifiers(FoundationResourceCatalog.Resource spec) {
-        FoundationResourceCatalog.identifier(spec.target());
+    private static void validateSpecIdentifiers(SyncResourceRegistry.ResourceSpec spec) {
+        SyncResourceRegistry.identifier(spec.target());
         for (var field : spec.fields()) {
-            FoundationResourceCatalog.identifier(field.target());
+            SyncResourceRegistry.identifier(field.target());
             if (field.raw() != null) {
-                FoundationResourceCatalog.identifier(field.raw());
+                SyncResourceRegistry.identifier(field.raw());
             }
             if (field.parent() != null) {
-                FoundationResourceCatalog.identifier(field.parent());
+                SyncResourceRegistry.identifier(field.parent());
             }
         }
     }
 
-    private static List<String> buildComparedColumns(FoundationResourceCatalog.Resource spec) {
+    private static List<String> buildComparedColumns(SyncResourceRegistry.ResourceSpec spec) {
         var columns = new java.util.LinkedHashSet<String>();
         for (var field : spec.fields()) {
             if (!"source_id".equals(field.json())) {
@@ -609,14 +604,5 @@ public final class JdbcFoundationTarget implements SyncTarget {
 
     private static boolean isIntegralNumber(Object value) {
         return value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long;
-    }
-
-    private static String hash(String value) {
-        try {
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

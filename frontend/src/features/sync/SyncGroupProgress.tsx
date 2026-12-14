@@ -1,7 +1,7 @@
 import { Icon } from '../../shared/ui/Icon';
 import { StatusTag, kitStyles as kit } from '../../shared/ui/kit';
 import type { Group, GroupSummary, Resource } from './syncAdminTypes';
-import { canRetry, nameOf, outcomes, retryItems, time, tone } from './syncAdminModel';
+import { canRetry, clockTime, nameOf, outcomes, retryItems, tone } from './syncAdminModel';
 import css from './SyncAdmin.module.css';
 
 export function SyncGroupProgress({ group, resources, active, latest, follow, view, retry, disabled }: {
@@ -29,8 +29,8 @@ export function SyncGroupProgress({ group, resources, active, latest, follow, vi
         <StatusTag tone={tone(status)} label={outcomes[status]} />
       </div>
       <button className={css.groupLink} onClick={() => view(groupId)} title={groupId}>
-        {group.scope === 'ALL' ? 'Toàn bộ' : 'Tùy chọn'} · {time(group.startedAt ?? group.createdAt).slice(0,5)}
-        {group.finishedAt && ' – ' + time(group.finishedAt).slice(0,5)} · <b>{groupId.slice(0,8)}</b><Icon name="chevron" size={13}/>
+        {group.scope === 'ALL' ? 'Toàn bộ' : 'Tùy chọn'} · {clockTime(group.startedAt ?? group.createdAt)}
+        {group.finishedAt && ' – ' + clockTime(group.finishedAt)} · <b>{groupId.slice(0,8)}</b><Icon name="chevron" size={13}/>
       </button>
       {choices.size > 1 && <select aria-label="Theo dõi nhóm" value={groupId} onChange={e => follow(e.target.value)}>
         {[...choices.values()].map(g => <option key={g.groupId} value={g.groupId}>{g.groupId.slice(0,8)} · {outcomes[g.status]}</option>)}

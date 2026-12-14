@@ -73,7 +73,7 @@ class SyncDurableStoreAndBaselineIT {
         ds = SyncTargetTestDatabase.ensureLatestSchema();
         jdbc = new JdbcTemplate(ds);
         store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE);
-        SyncTestSupport.ensureProjectionTable(ds);
+        ensureProjectionTable(ds);
     }
 
     // ---- Low-level DurableSyncStore invariants (staging, rollback, fencing, lost ack, DAG gating, presence no-op) ----
@@ -729,6 +729,40 @@ class SyncDurableStoreAndBaselineIT {
     private long unitScalar(String sql) {
         return jdbc.queryForObject(sql, Long.class, unitSource);
     }
+    }
+
+    private static void ensureProjectionTable(DataSource ds) throws SQLException {
+        try (var c = ds.getConnection(); var s = c.createStatement()) {
+            s.execute("""
+                    IF OBJECT_ID('dbo.p02_fixture_projection') IS NULL
+                    CREATE TABLE dbo.p02_fixture_projection(
+                        id bigint IDENTITY PRIMARY KEY,
+                        source_id bigint NULL,
+                        external_id bigint NULL,
+                        code nvarchar(128) NOT NULL,
+                        name nvarchar(512) NULL,
+                        present bit NOT NULL DEFAULT 1,
+                        local_note nvarchar(128) NULL,
+                        parent_id bigint NULL REFERENCES dbo.p02_fixture_projection(id),
+                        UNIQUE(source_id, code)
+                    )""");
+            s.execute("""
+                    DECLARE @name sysname=(
+                        SELECT TOP(1) i.name FROM sys.indexes i
+                        JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.index_id=i.index_id
+                        JOIN sys.columns x ON x.object_id=ic.object_id AND x.column_id=ic.column_id
+                        WHERE i.object_id=OBJECT_ID('dbo.p02_fixture_projection')
+                          AND i.is_unique_constraint=1 AND x.name=N'external_id');
+                    IF @name IS NOT NULL BEGIN
+                        DECLARE @drop nvarchar(max)=N'ALTER TABLE dbo.p02_fixture_projection DROP CONSTRAINT '+QUOTENAME(@name);
+                        EXEC sys.sp_executesql @drop;
+                    END;
+                    IF NOT EXISTS(SELECT 1 FROM sys.indexes
+                                  WHERE object_id=OBJECT_ID('dbo.p02_fixture_projection') AND name=N'uq_p02_source')
+                        CREATE UNIQUE INDEX uq_p02_source ON dbo.p02_fixture_projection(source_id,external_id)
+                        WHERE source_id IS NOT NULL AND external_id IS NOT NULL;
+                    """);
+        }
     }
 
     private static UUID seedProjectionBaseline(DurableSyncStore store, DurableSyncStore.Lease lease) throws Exception {

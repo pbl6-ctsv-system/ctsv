@@ -33,12 +33,10 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import pbl6.ctsv.CtsvApplication;
-import pbl6.ctsv.foundation.sync.SyncTestSupport.SisProviderProcess;
-import pbl6.ctsv.foundation.sync.SyncTestSupport.SisSyntheticFixture;
+import pbl6.ctsv.foundation.sync.SisProviderHarness.ProviderProcess;
+import pbl6.ctsv.foundation.sync.SisProviderHarness.SyntheticFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -54,7 +52,7 @@ import static pbl6.ctsv.foundation.sync.SyncTestSupport.scalar;
 
 /**
  * Consolidated two-backend real HTTP + SQL Server ITs (real Daotao child process on sis_sync_test
- * + CTSV Spring Boot context on ctsv_sync_test):
+ * + CTSV sync orchestrator/store on ctsv_sync_test):
  * - HTTP security/query/body contract across all 24 endpoints
  * - Sequential ALL (24) + CUSTOM full/incremental runs without restarting Provider or waiting for TTL (SYNC-10.1 §7.4.1)
  * - End-to-end 24-resource full/delta/delete/replay mapping & presence
@@ -63,7 +61,6 @@ import static pbl6.ctsv.foundation.sync.SyncTestSupport.scalar;
  *   preservation for MGHP STALE avoidance (SYNC-10.1 §7.4.3)
  * - Epoch reset, cursor expiry, 2-slot quota enforcement, and missing-CT fail-closed readiness
  */
-@SpringBootTest(classes = CtsvApplication.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class SyncTwoBackendHttpIT {
@@ -78,7 +75,7 @@ class SyncTwoBackendHttpIT {
     private DataSource ds;
     private JdbcTemplate jdbc;
     private DurableSyncStore store;
-    private SisProviderProcess provider;
+    private ProviderProcess provider;
     private long source;
     private long roomUsageSource;
     private long roomUsageBaseline;
@@ -94,7 +91,7 @@ class SyncTwoBackendHttpIT {
     }
 
     static Stream<String> catalogResources() {
-        return FoundationResourceCatalog.all().stream().map(FoundationResourceCatalog.Resource::resource);
+        return SyncResourceRegistry.all().stream().map(SyncResourceRegistry.Entry::resource);
     }
 
     @BeforeAll
@@ -104,10 +101,10 @@ class SyncTwoBackendHttpIT {
         jdbc = new JdbcTemplate(ds);
         store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE);
         cleanupPerfRows();
-        SisSyntheticFixture.seed();
+        SyntheticFixture.seed();
         source = insertActiveSource(jdbc, "SYNTHETIC");
         roomUsageSource = insertActiveSource(jdbc, "SYNTHETIC-PERF");
-        provider = new SisProviderProcess(2);
+        provider = new ProviderProcess(2);
         provider.start();
     }
 
@@ -160,14 +157,14 @@ class SyncTwoBackendHttpIT {
         assertThat(scalar(ds, "SELECT COUNT(DISTINCT tai_nguyen) FROM dbo.dong_bo_luot WHERE goi_id='"
                 + fullAllGroup + "' AND che_do='full' AND so_ban_ghi>0")).isEqualTo(24);
         for (String resource : List.of("units", "classes", "students")) {
-            var row = SisSyntheticFixture.resource(resource).path("rows").get(1);
+            var row = SyntheticFixture.resource(resource).path("rows").get(1);
             if ("units".equals(resource)) {
                 assertThat(row.path("ID").asLong()).isEqualTo(1100002L);
                 assertThat(row.path("dang_hoat_dong").asInt(1)).isZero();
             } else {
                 assertThat(row.path("KhoaQLID").asLong()).isEqualTo(1100002L);
             }
-            assertMapped(FoundationResourceCatalog.resource(resource), row);
+            assertMapped(SyncResourceRegistry.spec(resource), row);
         }
 
         // Group 2: CUSTOM full bootstrap with limit=1 (3 pages per resource across 3 resources) under maxSlots=2.
@@ -219,8 +216,8 @@ class SyncTwoBackendHttpIT {
         assertThat(jdbc.queryForObject("SELECT ten FROM dbo.dan_toc WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai='1100101'",
                 String.class, source)).isEqualTo("SYNC10-CUSTOM-UPDATED");
         // Restore fixture row 0 name before @Order(3) per-resource verification.
-        SisSyntheticFixture.write(SisSyntheticFixture.resource("ethnicities"),
-                SisSyntheticFixture.resource("ethnicities").path("rows").get(0));
+        SyntheticFixture.write(SyntheticFixture.resource("ethnicities"),
+                SyntheticFixture.resource("ethnicities").path("rows").get(0));
 
         // Immediately run a second ALL (24 resources, incremental) — still same Provider PID, maxSlots=2 never exhausted!
         UUID incrementalAllGroup = dispatchAndVerifyAll(SyncResourceRegistry.Scope.ALL, null, "ALL incremental follow-up");
@@ -237,8 +234,8 @@ class SyncTwoBackendHttpIT {
     @MethodSource("catalogResources")
     void productionSliceEndToEndForAll24Resources(String resource) throws Exception {
         long started = System.nanoTime();
-        var spec = FoundationResourceCatalog.resource(resource);
-        var fixture = SisSyntheticFixture.resource(resource);
+        var spec = SyncResourceRegistry.spec(resource);
+        var fixture = SyntheticFixture.resource(resource);
         String pk = fixture.path("key").asText();
         var target = new JdbcFoundationTarget(resource);
         var rows = fixture.path("rows");
@@ -258,8 +255,8 @@ class SyncTwoBackendHttpIT {
             UUID run = store.beginRun(lease, page);
             String used = null;
             // Write after snapshot starts: must stay outside this full export and arrive in the next CT delta.
-            SisSyntheticFixture.write(fixture, changed);
-            SisSyntheticFixture.write(fixture, rows.get(3));
+            SyntheticFixture.write(fixture, changed);
+            SyntheticFixture.write(fixture, rows.get(3));
             while (true) {
                 pages++;
                 fullRows += page.path("items").size();
@@ -291,7 +288,7 @@ class SyncTwoBackendHttpIT {
         long probeLocal = localId(jdbc, spec.target(), source, Long.toString(probe));
         assertThat(probeLocal).isNotEqualTo(probe);
 
-        SisSyntheticFixture.deleteProbe(resource);
+        SyntheticFixture.deleteProbe(resource);
         long deleteU;
         try (var client = new CtHttpClient(provider.uri, resource, provider.key, 2)) {
             var result = new CtSyncService(store, client, target, source, 2, 1_000_000).sync();
@@ -311,7 +308,7 @@ class SyncTwoBackendHttpIT {
                 "fullU", fullU, "deltaU", deltaU, "deleteU", deleteU, "sourceId", first, "localId", local,
                 "elapsedMs", Duration.ofNanos(System.nanoTime() - started).toMillis())));
         JSON.writerWithDefaultPrettyPrinter()
-                .writeValue(SisProviderProcess.OUT.resolve("resources-evidence.json").toFile(), timeline);
+                .writeValue(ProviderProcess.OUT.resolve("resources-evidence.json").toFile(), timeline);
     }
 
     // ---- 4. Bounded 1,000-row export measurement ----
@@ -320,7 +317,7 @@ class SyncTwoBackendHttpIT {
     @Order(4)
     void measureActualThousandRowExportWithoutClaimingFullScaleCapacity() throws Exception {
         assertThat(timeline).hasSize(24);
-        assertThat(ProviderTestDatabase.number("SELECT COUNT(*) FROM sys.change_tracking_tables")).isEqualTo(24);
+        assertThat(SisProviderHarness.providerScalar("SELECT COUNT(*) FROM sys.change_tracking_tables")).isEqualTo(24);
         sourceSql("""
                 SET IDENTITY_INSERT dbo.LichSuDungPhong ON;
                 WITH n AS (
@@ -360,7 +357,7 @@ class SyncTwoBackendHttpIT {
                 "consumerHeapAfter", ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed(),
                 "sourceHeap", sourceHeap,
                 "privateSpoolBytes", disk,
-                "sourceVersionStoreKB", ProviderTestDatabase.number(
+                "sourceVersionStoreKB", SisProviderHarness.providerScalar(
                         "SELECT COALESCE((SELECT reserved_page_count*8 FROM sys.dm_tran_version_store_space_usage WHERE database_id=DB_ID()),0)")));
     }
 
@@ -372,12 +369,12 @@ class SyncTwoBackendHttpIT {
         assertThat(roomUsageBaseline).isPositive();
 
         // Prepare students baseline (row 1 unchanged, row 2 modified, row 3 deleted) on real production tables.
-        var studentsSpec = SisSyntheticFixture.resource(STUDENTS);
+        var studentsSpec = SyntheticFixture.resource(STUDENTS);
         var studentRows = studentsSpec.path("rows");
         long unchangedSourceId = studentRows.get(1).path("ID").asLong();
         long changedSourceId = studentRows.get(2).path("ID").asLong();
         long deletedSourceId = studentRows.get(3).path("ID").asLong();
-        SisSyntheticFixture.write(studentsSpec, studentRows.get(3));
+        SyntheticFixture.write(studentsSpec, studentRows.get(3));
         long studentsBaseline = syncResource(store, STUDENTS, source, 500).version();
         long unchangedSvId = localId(jdbc, "sinh_vien", source, Long.toString(unchangedSourceId));
         long changedSvId = localId(jdbc, "sinh_vien", source, Long.toString(changedSourceId));
@@ -401,8 +398,8 @@ class SyncTwoBackendHttpIT {
             long studentMin = 0;
             while (System.nanoTime() < deadline) {
                 sourceSql("CHECKPOINT; EXEC sys.sp_flush_CT_internal_table_on_demand;");
-                roomMin = ProviderTestDatabase.number("SELECT CHANGE_TRACKING_MIN_VALID_VERSION(OBJECT_ID('dbo.LichSuDungPhong'))");
-                studentMin = ProviderTestDatabase.number("SELECT CHANGE_TRACKING_MIN_VALID_VERSION(OBJECT_ID('dbo.HoSoSV'))");
+                roomMin = SisProviderHarness.providerScalar("SELECT CHANGE_TRACKING_MIN_VALID_VERSION(OBJECT_ID('dbo.LichSuDungPhong'))");
+                studentMin = SisProviderHarness.providerScalar("SELECT CHANGE_TRACKING_MIN_VALID_VERSION(OBJECT_ID('dbo.HoSoSV'))");
                 if (roomMin > roomUsageBaseline && studentMin > studentsBaseline) {
                     break;
                 }
@@ -500,7 +497,7 @@ class SyncTwoBackendHttpIT {
             oldCheckpoint = store.checkpoint(lease);
         }
         provider.close();
-        provider = new SisProviderProcess(2);
+        provider = new ProviderProcess(2);
         provider.start();
         callRaw(ROOM_USAGE_PATH, "?since_version=" + oldCheckpoint.version() + "&source_epoch=" + oldCheckpoint.epoch(),
                 409, "SOURCE_EPOCH_CHANGED");
@@ -520,7 +517,7 @@ class SyncTwoBackendHttpIT {
         }
         recordAcceptance("Epoch, restart, quota, and missing-CT fail-closed", Map.of(
                 "checkpointUnchanged", true, "quota", 2,
-                "trackingRestored", ProviderTestDatabase.number(
+                "trackingRestored", SisProviderHarness.providerScalar(
                         "SELECT COUNT(*) FROM sys.change_tracking_tables WHERE object_id=OBJECT_ID('dbo.LichSuDungPhong')")));
     }
 
@@ -552,9 +549,9 @@ class SyncTwoBackendHttpIT {
                 }
             }
             if (scope == SyncResourceRegistry.Scope.ALL) {
-                var required = SyncConcurrencyProtocolIT.DRL_15_RESOURCES;
+                var required = SyncReadFixture.DRL_15_RESOURCES;
                 assertThat(required).hasSize(15).doesNotContain("internal-majors");
-                var context = SyncConcurrencyProtocolIT.read(jdbc, source, required);
+                var context = SyncReadFixture.read(jdbc, source, required);
                 assertThat(context.sourceEpoch()).isEqualTo(provider.epoch);
             }
             return group.groupId();
@@ -606,8 +603,8 @@ class SyncTwoBackendHttpIT {
     }
 
     private static void sourceSql(String sql) throws Exception {
-        try (var c = ProviderTestDatabase.open(); var s = c.createStatement()) {
-            ProviderTestDatabase.guard(c);
+        try (var c = SisProviderHarness.openProvider(); var s = c.createStatement()) {
+            SisProviderHarness.guardProvider(c);
             s.execute(sql);
         }
     }
@@ -625,7 +622,7 @@ class SyncTwoBackendHttpIT {
         }
     }
 
-    private JsonNode changedRow(FoundationResourceCatalog.Resource spec, JsonNode rows) {
+    private JsonNode changedRow(SyncResourceRegistry.ResourceSpec spec, JsonNode rows) {
         var changed = (ObjectNode) rows.get(0).deepCopy();
         if ("units".equals(spec.resource())) {
             changed.put("dang_hoat_dong", 0);
@@ -650,7 +647,7 @@ class SyncTwoBackendHttpIT {
         return changed;
     }
 
-    private void assertMapped(FoundationResourceCatalog.Resource spec, JsonNode row) throws Exception {
+    private void assertMapped(SyncResourceRegistry.ResourceSpec spec, JsonNode row) throws Exception {
         String sourceKey = spec.fields().stream().filter(f -> "source_id".equals(f.json())).findFirst().orElseThrow().sql();
         long local = localId(jdbc, spec.target(), source, row.path(sourceKey).asText());
         try (var c = ds.getConnection();
@@ -693,11 +690,11 @@ class SyncTwoBackendHttpIT {
         var row = new LinkedHashMap<String, Object>();
         row.put("test", test);
         row.put("at", Instant.now().toString());
-        row.put("sourceDB", ProviderTestDatabase.NAME);
+        row.put("sourceDB", SisProviderHarness.DATABASE_NAME);
         row.put("targetDB", SyncTargetTestDatabase.DATABASE_NAME);
         row.putAll(details);
         acceptanceEvidence.add(row);
         JSON.writerWithDefaultPrettyPrinter()
-                .writeValue(SisProviderProcess.OUT.resolve("acceptance-evidence.json").toFile(), acceptanceEvidence);
+                .writeValue(ProviderProcess.OUT.resolve("acceptance-evidence.json").toFile(), acceptanceEvidence);
     }
 }

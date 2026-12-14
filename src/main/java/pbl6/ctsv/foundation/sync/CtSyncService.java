@@ -3,10 +3,8 @@ package pbl6.ctsv.foundation.sync;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.SQLException;
 import java.sql.SQLIntegrityConstraintViolationException;
-import java.util.UUID;
 import java.util.LinkedHashMap;
-import java.util.List;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /** Resource-independent full bootstrap, incremental, bounded recovery; HTTP never inside a target TX. */
@@ -62,13 +60,13 @@ public final class CtSyncService {
             UUID epoch = CtHttpClient.parseUuidOrNull(page.path("source_epoch").textValue());
             boolean multi = !page.path("next_cursor").isNull();
             try {
-                var schema = new CtSchema(target.resource());
+                var schema = CtSchema.forResource(target.resource());
                 var identities = new LinkedHashMap<String, String>();
-                var anchor = anchor(page);
+                var anchor = DurableSyncStore.anchor(page);
                 long last = 0;
                 while (true) {
                     schema.validate(page);
-                    if (!"full".equals(page.path("mode").asText()) || !anchor.equals(anchor(page))) {
+                    if (!"full".equals(page.path("mode").asText()) || !anchor.equals(DurableSyncStore.anchor(page))) {
                         throw new IllegalArgumentException("Unexpected baseline export");
                     }
                     DurableSyncStore.checkVersion(state.checkpoint(), epoch, CtSchema.number(page.path("to_version")));
@@ -88,11 +86,6 @@ public final class CtSyncService {
                 if (multi && exportId != null && epoch != null) client.completeBestEffort(exportId, epoch);
             }
         }
-    }
-
-    private static ObjectNode anchor(JsonNode page) {
-        ObjectNode result = page.deepCopy();
-        return result.remove(List.of("items", "next_cursor"));
     }
 
     private long checkBounds(JsonNode page, long count) {

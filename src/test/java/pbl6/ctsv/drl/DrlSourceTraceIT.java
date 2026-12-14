@@ -28,7 +28,7 @@ import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.CandidateFilter;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.ClassStatus;
-import pbl6.ctsv.foundation.sync.SyncSourceTraceIT;
+import pbl6.ctsv.foundation.sync.SisProviderHarness;
 
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.summingLong;
@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DrlSourceTraceIT {
     private final AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
-    private SyncSourceTraceIT.Trace trace;
+    private SisProviderHarness.Trace trace;
     private TransactionTemplate tx;
     private DrlReferenceData references;
     private StudentReferenceSource students;
@@ -47,7 +47,10 @@ class DrlSourceTraceIT {
     @BeforeAll
     void synchronizeAndConnect() throws Exception {
         assertThat(DrlReferenceData.REQUIRED_RESOURCES).hasSize(15);
-        trace = SyncSourceTraceIT.synchronize(DrlReferenceData.REQUIRED_RESOURCES);
+        trace = SisProviderHarness.synchronize(DrlReferenceData.REQUIRED_RESOURCES);
+        assertThat(trace.jdbc().queryForObject("""
+                SELECT COUNT(*) FROM dbo.can_bo WHERE he_thong_nguon_id = ? AND dang_hien_dien_nguon = 1
+                """, Integer.class, trace.sourceId())).isEqualTo(223);
         TestPropertyValues.of("spring.jpa.hibernate.ddl-auto=validate", "spring.jpa.open-in-view=false").applyTo(context);
         AutoConfigurationPackages.register(context, "pbl6.ctsv");
         context.registerBean(DataSource.class, () -> trace.jdbc().getDataSource());
@@ -105,8 +108,8 @@ class DrlSourceTraceIT {
             assertThat(facts.get(student(1226)).program().curriculumType()).isNull();
             assertThat(facts.get(student(7340)).cohort()).isNull();
 
-            var second = references.findStudents(snapshot, term(2), List.of(student(6751), student(7350))).students();
-            assertThat(second.get(student(6751)).academicLoad().status()).isEqualTo(AcademicLoadStatus.ZERO);
+            var second = references.findStudents(snapshot, term(2), List.of(student(7347), student(7350))).students();
+            assertThat(second.get(student(7347)).academicLoad().status()).isEqualTo(AcademicLoadStatus.ZERO);
             assertThat(second.get(student(7350)).academicLoad().status()).isEqualTo(AcademicLoadStatus.MULTIPLE);
             assertThat(second.get(student(7350)).academicLoad().registeredCourseLoad()).isNull();
         });
@@ -124,15 +127,15 @@ class DrlSourceTraceIT {
                 assertThat(selections).hasSize(7354);
                 long resolvedCombined = selections.stream().map(StudentReferenceSource.Selection::evaluationClassId)
                         .filter(id -> id != null && combined.contains(id)).count();
-                // Term 2 has 134 rows, including two students with two conflicting classes each.
-                assertThat(resolvedCombined).isEqualTo(List.of(129L, 130L, 66L).get(number - 1));
+                // Term 2 has 80 rows, including two students with two conflicting classes each.
+                assertThat(resolvedCombined).isEqualTo(List.of(112L, 76L, 66L).get(number - 1));
                 var counts = page.counts().entrySet().stream().collect(groupingBy(
                         entry -> entry.getKey().academic(), summingLong(Map.Entry::getValue)));
-                assertThat(counts.get(AcademicLoadStatus.POSITIVE)).isEqualTo(List.of(5645L, 5492L, 1681L).get(number - 1));
+                assertThat(counts.get(AcademicLoadStatus.POSITIVE)).isEqualTo(List.of(5645L, 5493L, 1681L).get(number - 1));
                 assertThat(counts.get(AcademicLoadStatus.NULL)).isEqualTo(List.of(213L, 361L, 5225L).get(number - 1));
                 assertThat(counts.get(AcademicLoadStatus.MISSING)).isEqualTo(List.of(1496L, 1498L, 448L).get(number - 1));
                 assertThat(counts.getOrDefault(AcademicLoadStatus.MULTIPLE, 0L)).isEqualTo(number == 2 ? 1 : 0);
-                assertThat(counts.getOrDefault(AcademicLoadStatus.ZERO, 0L)).isEqualTo(number == 2 ? 2 : 0);
+                assertThat(counts.getOrDefault(AcademicLoadStatus.ZERO, 0L)).isEqualTo(number == 2 ? 1 : 0);
                 var classes = page.counts().entrySet().stream().collect(groupingBy(
                         entry -> entry.getKey().placement(), summingLong(Map.Entry::getValue)));
                 assertThat(classes.get(ClassStatus.NO_TRAINING_CLASS)).isEqualTo(2);
@@ -170,13 +173,13 @@ class DrlSourceTraceIT {
     void leadersRequireOneLtForTheActualEvaluationClassAndTerm() {
         read(snapshot -> {
             var suggestions = references.findSuggestedClassLeaders(snapshot, term(1),
-                    Set.of(group(1), group(11), group(122)));
+                    Set.of(group(2), group(11), group(122)));
             assertThat(suggestions).containsExactlyInAnyOrderEntriesOf(
-                    Map.of(group(1), student(1), group(122), student(1786)));
-            var ambiguous = Set.of(group(212), group(214));
+                    Map.of(group(2), student(10), group(122), student(1786)));
+            var ambiguous = Set.of(group(212), group(2));
             var assignments = students.findAssignedClassLeaders(snapshot, term(2), ambiguous);
             assertThat(assignments.getOrDefault(group(212), List.of())).isEmpty();
-            assertThat(assignments.get(group(214))).containsExactlyInAnyOrder(student(6713), student(6704));
+            assertThat(assignments.get(group(2))).containsExactlyInAnyOrder(student(4), student(5));
             assertThat(references.findSuggestedClassLeaders(snapshot, term(2), ambiguous)).isEmpty();
         });
     }
@@ -208,7 +211,7 @@ class DrlSourceTraceIT {
             long faculty = trace.local("units", 1);
             var replacements = references.findHomeroomReplacementCandidates(snapshot, group(11), null);
             assertThat(replacements.stream().map(Staff::employingUnitId).distinct().toList()).containsExactly(faculty);
-            assertThat(replacements.stream().map(Staff::id).toList()).hasSize(32).contains(employee(4))
+            assertThat(replacements.stream().map(Staff::id).toList()).hasSize(31).contains(employee(4))
                     .doesNotContain(employee(212), employee(223), employee(211));
             assertThat(references.findDeans(snapshot, faculty).stream().map(Staff::id).toList())
                     .containsExactly(employee(10));

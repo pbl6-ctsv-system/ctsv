@@ -38,6 +38,10 @@ public record SyncOrchestratorProperties(
         if (socketTimeoutMs < 120_000) {
             throw new IllegalArgumentException("ctsv.sync.socket-timeout-ms must be >= 120000");
         }
+        if (readGateLockTimeoutMs >= socketTimeoutMs) {
+            throw new IllegalArgumentException(
+                    "ctsv.sync.read-gate-lock-timeout-ms must be smaller than ctsv.sync.socket-timeout-ms");
+        }
         if (enabled) {
             CtHttpClient.validateBaseUrl(baseUrl);
             if (serviceKey == null || serviceKey.isBlank()) {
