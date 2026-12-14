@@ -1,33 +1,16 @@
-import { useCallback, useState } from 'react';
-import type { AuthClient } from '../../shared/types/api';
 import { Icon } from '../../shared/ui/Icon';
 import { DataTable, FilterBar, SearchBox, StatusTag, StatePanel, PaginationBar, kitStyles as kit } from '../../shared/ui/kit';
-import { duration, failedBeforeRun, isId, modeName, nameOf, number, outcomes, time, tone } from './syncAdminModel';
+import { duration, failedBeforeRun, modeName, nameOf, number, outcomes, time, tone } from './syncAdminModel';
 import type { Group, Resource, Run } from './syncAdminTypes';
-import { history } from './syncAdminApi';
-import { useRead } from './useSyncAdmin';
+import { emptyFilter, type HistoryFilter, type useHistory } from './useSyncAdmin';
 import css from './SyncAdmin.module.css';
 
-export const emptyFilter = { resource: '', groupId: '', status: '', page: 0 };
-export function useHistory(client: AuthClient, filter: typeof emptyFilter, version: number, visible: boolean) {
-  const [retry, setRetry] = useState(0);
-  const { resource, groupId, status, page } = filter;
-  const invalid = groupId !== '' && !isId(groupId);
-  const params = new URLSearchParams({ page: String(page), size: '10' });
-  if (groupId) params.set('groupId', groupId);
-  if (resource) params.set('resource', resource);
-  if (status) params.set('status', status);
-  const query = !visible || invalid ? '' : params.toString();
-  const load = useCallback((signal: AbortSignal) => history(client, query, signal), [client, query]);
-  const { data, error } = useRead(query, load, version + retry);
-  return { data, error, invalid, retry: () => setRetry(n => n + 1) };
-}
 export function SyncRunHistory({ rows, filter, change, result, current, onRun, onGroup, tracked }: {
   result: ReturnType<typeof useHistory>;
   tracked?: Group;
   rows: Resource[];
-  filter: typeof emptyFilter;
-  change: (next: typeof emptyFilter) => void;
+  filter: HistoryFilter;
+  change: (next: HistoryFilter) => void;
   current?: string;
   onRun: (run: Run) => void;
   onGroup: (id: string) => void;

@@ -13,18 +13,28 @@ import java.time.ZoneOffset;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Pinned approved wire, plus SQL bigint/version/UTF-16 semantics. */
 public final class CtSchema {
     private static final ObjectNode CONTRACT = loadContract();
+    private static final ConcurrentHashMap<String, CtSchema> CACHE = new ConcurrentHashMap<>();
     private final JsonSchema schema;
     private final JsonNode properties;
+
+    public static CtSchema forResource(String resource) {
+        if (resource == null) {
+            throw new IllegalArgumentException("Unknown approved CT schema");
+        }
+        return CACHE.computeIfAbsent(resource, CtSchema::new);
+    }
 
     public CtSchema(String resource) {
         var config = new SchemaValidatorsConfig();
         config.setFormatAssertionsEnabled(true);
         var root = responseSchema(resource);
         schema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(root, config);
+        schema.initializeValidators();
         properties = root.path("$defs").path(resource + "_ct_data").path("properties");
     }
 

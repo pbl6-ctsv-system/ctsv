@@ -1,30 +1,20 @@
 package pbl6.ctsv.foundation.sync;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.sun.net.httpserver.HttpServer;
 import java.math.BigDecimal;
-import java.net.InetSocketAddress;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
-import pbl6.ctsv.foundation.repository.FoundationRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -35,24 +25,15 @@ import static pbl6.ctsv.foundation.sync.SyncTestSupport.applyFull;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.applyIncremental;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.applyIncrementalWithTarget;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.assertTimestampsEqual;
-import static pbl6.ctsv.foundation.sync.SyncTestSupport.awaitTerminalGroup;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.backdateSyncTimestamps;
-import static pbl6.ctsv.foundation.sync.SyncTestSupport.ctIncrementalPage;
-import static pbl6.ctsv.foundation.sync.SyncTestSupport.ctItem;
-import static pbl6.ctsv.foundation.sync.SyncTestSupport.ctPage;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.deleteItem;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.emptyData;
-import static pbl6.ctsv.foundation.sync.SyncTestSupport.handleCompleteIfPost;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.insertActiveSource;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.insertUser;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.localId;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.readSyncTimestamp;
-import static pbl6.ctsv.foundation.sync.SyncTestSupport.sendJson;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.shortId;
-import static pbl6.ctsv.foundation.sync.SyncTestSupport.staffData;
-import static pbl6.ctsv.foundation.sync.SyncTestSupport.testProperties;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.unitData;
-import static pbl6.ctsv.foundation.sync.SyncTestSupport.unitItem;
 import static pbl6.ctsv.foundation.sync.SyncTestSupport.upsertItem;
 
 /** Consolidated SQL Server ITs for target mapping, local-column preservation, presence transitions, anti-redundant writes, and parent recovery. */
@@ -436,7 +417,7 @@ class SyncTargetMappingAndPresenceIT {
     }
 
     @Test
-    void antiRedundantUpdateCoversAllFourTransitionsMappingVersionCaseDecimalTuitionAndUnits() throws Exception {
+    void antiRedundantUpdateCoversAllFourTransitionsMappingVersionCaseDecimalAndTuition() throws Exception {
         var jdbc = new JdbcTemplate(ds);
         var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE);
 
@@ -454,7 +435,7 @@ class SyncTargetMappingAndPresenceIT {
         assertTimestampsEqual(jdbc, "dan_toc", ethLocal, sentinel);
 
         applyIncrementalWithTarget(store, sourceId,
-                new JdbcFoundationTarget(FoundationResourceCatalog.resource("ethnicities"), "ct26-0.2.0"),
+                new JdbcFoundationTarget(SyncResourceRegistry.spec("ethnicities"), "ct26-0.2.0"),
                 epoch, 11L, 12L, upsertItem(6001L, 12L, eth));
         assertTimestampsEqual(jdbc, "dan_toc", ethLocal, sentinel);
         assertThat(jdbc.queryForObject("SELECT phien_ban_anh_xa FROM dbo.dan_toc WHERE id = ?", String.class, ethLocal))
@@ -462,7 +443,7 @@ class SyncTargetMappingAndPresenceIT {
 
         ObjectNode ethCapitalized = eth.deepCopy().put("name", "Kinh");
         applyIncrementalWithTarget(store, sourceId,
-                new JdbcFoundationTarget(FoundationResourceCatalog.resource("ethnicities"), "ct26-0.2.0"),
+                new JdbcFoundationTarget(SyncResourceRegistry.spec("ethnicities"), "ct26-0.2.0"),
                 epoch, 12L, 13L, upsertItem(6001L, 13L, ethCapitalized));
         assertThat(readSyncTimestamp(jdbc, "dan_toc", ethLocal).isAfter(sentinel)).isTrue();
         assertThat(jdbc.queryForObject("SELECT ten FROM dbo.dan_toc WHERE id = ?", String.class, ethLocal)).isEqualTo("Kinh");
@@ -540,7 +521,7 @@ class SyncTargetMappingAndPresenceIT {
                 studentLocal);
 
         applyIncrementalWithTarget(store, sourceId,
-                new JdbcFoundationTarget(FoundationResourceCatalog.resource("students"), "ct26-0.2.0"),
+                new JdbcFoundationTarget(SyncResourceRegistry.spec("students"), "ct26-0.2.0"),
                 epoch, 10L, 11L, upsertItem(6301L, 11L, studentWithDob));
         assertTimestampsEqual(jdbc, "sinh_vien", studentLocal, sentinel);
         assertThat(jdbc.queryForMap(
@@ -605,64 +586,6 @@ class SyncTargetMappingAndPresenceIT {
         } finally {
             cleanupSyntheticSemesterCode(jdbc, "2520");
         }
-
-        // E. Units transitions: 1->1, 1->0 full reconcile, 0->0, 0->1, 1->0 explicit delete.
-        var data = unitData("DV-ANTI-" + tag, "Don vi A", "10", true);
-        applyFull(store, sourceId, "units", epoch, 10, upsertItem(6501, null, data));
-        long unitLocal = localId(jdbc, "don_vi", sourceId, "6501");
-
-        sentinel = backdateSyncTimestamps(jdbc, "don_vi", unitLocal);
-        applyFull(store, sourceId, "units", epoch, 11, upsertItem(6501, null, data));
-        assertTimestampsEqual(jdbc, "don_vi", unitLocal, sentinel);
-
-        applyFull(store, sourceId, "units", epoch, 12);
-        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLocal))
-                .isFalse();
-        assertThat(readSyncTimestamp(jdbc, "don_vi", unitLocal).isAfter(sentinel)).isTrue();
-
-        sentinel = backdateSyncTimestamps(jdbc, "don_vi", unitLocal);
-        applyFull(store, sourceId, "units", epoch, 13);
-        applyIncremental(store, sourceId, "units", epoch, 13, 20, deleteItem(6501, 20));
-        assertTimestampsEqual(jdbc, "don_vi", unitLocal, sentinel);
-
-        applyIncremental(store, sourceId, "units", epoch, 20, 21, upsertItem(6501, 21L, data));
-        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLocal))
-                .isTrue();
-        assertThat(readSyncTimestamp(jdbc, "don_vi", unitLocal).isAfter(sentinel)).isTrue();
-
-        sentinel = backdateSyncTimestamps(jdbc, "don_vi", unitLocal);
-        applyIncremental(store, sourceId, "units", epoch, 21, 23, deleteItem(6501, 22), deleteItem(6599, 23));
-        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.don_vi WHERE id = ?", Boolean.class, unitLocal))
-                .isFalse();
-        assertThat(readSyncTimestamp(jdbc, "don_vi", unitLocal).isAfter(sentinel)).isTrue();
-    }
-
-    @Test
-    void unifiedStaffExternalIdLookupInFoundationRepositoryExcludesNullAndEmptyRows() throws Exception {
-        var jdbc = new JdbcTemplate(ds);
-
-        String tag = shortId();
-        String sourceCode = "DAOTAO-G4-" + tag;
-        long sourceId = insertActiveSource(jdbc, sourceCode);
-
-        jdbc.update("""
-                INSERT dbo.can_bo(he_thong_nguon_id, ma_cb, ho_ten, ma_dinh_danh_ben_ngoai)
-                VALUES (?, ?, N'Can bo dong bo 1', N'EXT-SYNCED-1'),
-                       (?, ?, N'Can bo dong bo 2', N'EXT-SYNCED-2'),
-                       (?, ?, N'Can bo thieu ma', NULL),
-                       (?, ?, N'Can bo rong', N'')
-                """,
-                sourceId, "G4-1-" + tag,
-                sourceId, "G4-2-" + tag,
-                sourceId, "G4-3-" + tag,
-                sourceId, "G4-4-" + tag);
-
-        var repo = new FoundationRepository(null, jdbc);
-        var page = repo.profileChoices("staff", "G4-", Set.of(sourceCode), 0, 20, 0);
-
-        assertThat(page.totalElements()).isEqualTo(2L);
-        assertThat(page.items()).extracting(m -> m.get("code") + "->" + m.get("sourceId"))
-                .containsExactly("G4-1-" + tag + "->EXT-SYNCED-1", "G4-2-" + tag + "->EXT-SYNCED-2");
     }
 
     @Test
@@ -724,13 +647,29 @@ class SyncTargetMappingAndPresenceIT {
         data.put("is_active", true);
         applyIncremental(store, src, "units", epoch, 2, 3, upsertItem(51001, 3L, data));
         assertThat(jdbc.queryForObject(flags, Integer.class, id)).isEqualTo(11);
-        applyIncremental(store, src, "units", epoch, 3, 4, upsertItem(51001, 4L, data.put("is_active", false)));
+        assertThat(readSyncTimestamp(jdbc, "don_vi", id).isAfter(stamp)).isTrue();
+        stamp = backdateSyncTimestamps(jdbc, "don_vi", id);
+        applyFull(store, src, "units", epoch, 4, upsertItem(51001, null, data));
+        assertTimestampsEqual(jdbc, "don_vi", id, stamp);
+        applyIncremental(store, src, "units", epoch, 4, 5, upsertItem(51001, 5L, data.put("is_active", false)));
         assertThat(jdbc.queryForObject(flags, Integer.class, id)).isZero();
-        applyFull(store, src, "units", epoch, 5, upsertItem(51001, null, data.put("is_active", true)));
+        assertThat(readSyncTimestamp(jdbc, "don_vi", id).isAfter(stamp)).isTrue();
+        applyFull(store, src, "units", epoch, 6, upsertItem(51001, null, data.put("is_active", true)));
         assertThat(jdbc.queryForObject(flags, Integer.class, id)).isEqualTo(11);
-        applyFull(store, src, "units", epoch, 6);
+        stamp = backdateSyncTimestamps(jdbc, "don_vi", id);
+        applyFull(store, src, "units", epoch, 7);
         assertThat(jdbc.queryForObject(flags, Integer.class, id)).isZero();
-        applyIncremental(store, src, "units", epoch, 6, 7, deleteItem(51999, 7));
+        assertThat(readSyncTimestamp(jdbc, "don_vi", id).isAfter(stamp)).isTrue();
+        stamp = backdateSyncTimestamps(jdbc, "don_vi", id);
+        applyFull(store, src, "units", epoch, 8);
+        applyIncremental(store, src, "units", epoch, 8, 9, deleteItem(51001, 9), deleteItem(51999, 9));
+        assertTimestampsEqual(jdbc, "don_vi", id, stamp);
+        applyIncremental(store, src, "units", epoch, 9, 10, upsertItem(51001, 10L, data.put("is_active", true)));
+        assertThat(jdbc.queryForObject(flags, Integer.class, id)).isEqualTo(11);
+        stamp = backdateSyncTimestamps(jdbc, "don_vi", id);
+        applyIncremental(store, src, "units", epoch, 10, 11, deleteItem(51001, 11), deleteItem(51999, 11));
+        assertThat(jdbc.queryForObject(flags, Integer.class, id)).isZero();
+        assertThat(readSyncTimestamp(jdbc, "don_vi", id).isAfter(stamp)).isTrue();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.dong_bo_hien_dien WHERE he_thong_nguon_id=?",
                 Integer.class, src)).isOne();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.don_vi WHERE he_thong_nguon_id=?",
@@ -741,7 +680,7 @@ class SyncTargetMappingAndPresenceIT {
                 Integer.class, src)).isZero();
     }
 
-    // ---- Class-officer staged key swap, page isolation, and snapshot-lag recovery ----
+    // ---- Class-officer staged key swap ----
 
     @Test
     void classOfficerFullReplacementAndPagedKeyExchangePreserveIdentityAndRollbackConflicts() throws Exception {
@@ -788,138 +727,6 @@ class SyncTargetMappingAndPresenceIT {
                 .isFalse();
         assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.phan_cong_lop WHERE id=?", Boolean.class, officerLocal))
                 .isFalse();
-    }
-
-    @ParameterizedTest(name = "While {0} applies a page the other transaction must wait")
-    @ValueSource(strings = {"programs", "national-majors"})
-    void parentAndChildCannotCrossInsideAPage(String first) throws Exception {
-        var fixture = SyncReadFixture.create(new JdbcTemplate(ds), Set.of("plans"));
-        long source = fixture.sourceId();
-        var epoch = fixture.epoch();
-        var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);
-        applyFull(store, source, "national-majors", epoch, 10L,
-                upsertItem(101, null, emptyData("national-majors").put("code", "QG-" + source)));
-
-        var parentPage = JSON.readTree(ctIncrementalPage(epoch, 10, 11, null));
-        var childPage = JSON.readTree(ctPage(epoch, 11, null,
-                upsertItem(201, null, emptyData("programs").put("code", "CT-" + source)
-                        .put("national_major_source_id", "101"))));
-        boolean childFirst = first.equals("programs");
-        var second = childFirst ? "national-majors" : "programs";
-        var firstPage = childFirst ? childPage : parentPage;
-        var secondPage = childFirst ? parentPage : childPage;
-        var secondTarget = new JdbcFoundationTarget(second);
-        try (var owner = store.acquire(source, first);
-             var contender = store.acquire(source, second)) {
-            var firstRun = store.beginRun(owner, firstPage);
-            var secondRun = store.beginRun(contender, secondPage);
-            var previous = store.checkpoint(contender);
-            var sqlError = new AtomicInteger();
-            try (var cmd = contender.connection.createStatement()) {
-                cmd.execute("SET LOCK_TIMEOUT 500");
-            }
-            var overlapping = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000) {
-                @Override
-                protected void fault(String point, Connection connection) throws Exception {
-                    if (!"page.afterApply".equals(point)) {
-                        return;
-                    }
-                    try {
-                        store.page(contender, secondRun, 1, null, secondPage, secondTarget);
-                    } catch (SQLException conflict) {
-                        if (conflict.getErrorCode() != 1222) {
-                            throw conflict;
-                        }
-                        sqlError.set(conflict.getErrorCode());
-                    }
-                }
-            };
-            assertThat(overlapping.page(owner, firstRun, 1, null, firstPage, new JdbcFoundationTarget(first))
-                    .complete()).isTrue();
-            assertThat(sqlError.get()).as("SQL Server lock timeout inside the first page").isEqualTo(1222);
-            assertThat(store.checkpoint(contender)).isEqualTo(previous);
-            assertThat(store.page(contender, secondRun, 1, null, secondPage, secondTarget).complete()).isTrue();
-            var expected = new DurableSyncStore.Checkpoint(epoch, 11);
-            assertThat(store.checkpoint(owner)).isEqualTo(expected);
-            assertThat(store.checkpoint(contender)).isEqualTo(expected);
-        }
-    }
-
-    @Test
-    void cleanButOlderUnitSnapshotNeedsCustomRefreshBeforeStaffRetry() throws Exception {
-        var jdbc = new JdbcTemplate(ds);
-        String tag = shortId();
-        String code = "LAG-" + tag;
-        long source = insertActiveSource(jdbc, code);
-        var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE);
-        UUID epoch = UUID.randomUUID();
-        applyFull(store, source, "units", epoch, 9, unitItem("1001", "A-" + tag, "Unit A"));
-        for (String resource : List.of("plans", "national-majors", "cohorts", "programs", "classes")) {
-            applyFull(store, source, resource, epoch, 9);
-        }
-
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/api/dao-tao/don-vi", ex -> {
-            if (handleCompleteIfPost(ex)) return;
-            if (ex.getRequestURI().getQuery().contains("since_version=9")) {
-                sendJson(ex, 200, ctIncrementalPage(epoch, 9, 10, null));
-            } else {
-                var newUnit = unitItem("1002", "B-" + tag, "Unit B").put("change_version", "11");
-                sendJson(ex, 200, ctIncrementalPage(epoch, 10, 11, null, newUnit));
-            }
-        });
-        var export = new AtomicReference<UUID>();
-        server.createContext("/api/dao-tao/can-bo", ex -> {
-            if (handleCompleteIfPost(ex)) return;
-            String query = ex.getRequestURI().getQuery();
-            if (query != null && query.contains("cursor=c2")) {
-                sendJson(ex, 200, ctPage(epoch, export.get(), 11, null,
-                        ctItem("4002", staffData("B-" + tag, "1002", "Staff B"))));
-            } else {
-                export.set(UUID.randomUUID());
-                sendJson(ex, 200, ctPage(epoch, export.get(), 11, "c2",
-                        ctItem("4001", staffData("A-" + tag, "1001", "Staff A"))));
-            }
-        });
-        server.createContext("/api/dao-tao/co-van-lop", ex -> sendJson(ex, 200, ctPage(epoch, 11, null)));
-        server.start();
-        var timeout = Duration.ofSeconds(20);
-        var scope = List.of("units", "staff", "class-advisors");
-        try (var worker = new SyncGroupOrchestrator(ds, new DataSourceTransactionManager(ds),
-                SyncDedicatedDataSource.wrapExternal(ds), testProperties(server, code, 5000),
-                new SyncReconciler(), new SyncReadinessInspector())) {
-            var initial = worker.dispatch(new SyncGroupOrchestrator.DispatchCommand(
-                    source, SyncResourceRegistry.Scope.CUSTOM, scope, "Snapshot lag", null, null, null));
-            var failed = awaitTerminalGroup(worker, initial.groupId(), timeout);
-            assertThat(failed.status()).isEqualTo("PARTIAL");
-            assertThat(failed.items()).extracting(SyncGroupOrchestrator.GroupItemView::status)
-                    .containsExactly("SUCCESS", "FAILED", "SKIPPED");
-            assertThat(failed.items().get(1).errorCode()).isEqualTo("PARENT_MISSING");
-            assertThat(failed.items().get(1).runId()).isNotNull();
-            assertThat(failed.items().get(2).errorCode()).isEqualTo("PARENT_FAILED");
-            assertThat(failed.items().get(2).runId()).isNull();
-            assertThatThrownBy(() -> SyncConcurrencyProtocolIT.read(jdbc, source, Set.copyOf(scope)))
-                    .isInstanceOf(ReadUnavailable.class)
-                    .extracting("errorCode").isEqualTo("SYNC_DATA_INCONSISTENT");
-
-            var refresh = worker.dispatch(new SyncGroupOrchestrator.DispatchCommand(source,
-                    SyncResourceRegistry.Scope.CUSTOM, List.of("units"), "Refresh units", null, null, null));
-            assertThat(awaitTerminalGroup(worker, refresh.groupId(), timeout).status()).isEqualTo("SUCCESS");
-            var retry = worker.retryGroup(new SyncGroupOrchestrator.RetryCommand(
-                    source, failed.groupId(), "Retry after refresh", null, null, null));
-            var recovered = awaitTerminalGroup(worker, retry.groupId(), timeout);
-            assertThat(recovered.parentGroupId()).isEqualTo(failed.groupId());
-            assertThat(recovered.items()).extracting(SyncGroupOrchestrator.GroupItemView::resource)
-                    .containsExactly("staff", "class-advisors");
-            assertThat(recovered.status()).isEqualTo("SUCCESS");
-            assertThat(SyncConcurrencyProtocolIT.read(jdbc, source, Set.copyOf(scope)).sourceEpoch()).isEqualTo(epoch);
-            assertThat(jdbc.queryForObject("""
-                    SELECT don_vi_nguon_id FROM dbo.can_bo
-                    WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=N'4002'
-                    """, Long.class, source)).isEqualTo(localId(jdbc, "don_vi", source, "1002"));
-        } finally {
-            server.stop(0);
-        }
     }
 
     // ---- Helpers ----

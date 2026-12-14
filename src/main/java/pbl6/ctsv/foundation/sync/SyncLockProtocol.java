@@ -5,9 +5,12 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -27,11 +30,25 @@ public final class SyncLockProtocol {
 
     public static final int DEFAULT_DISPATCH_LOCK_TIMEOUT_MS = 10_000;
     public static final int DEFAULT_READ_GATE_LOCK_TIMEOUT_MS = 30_000;
+    static final String NOW_SQL = "TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00')";
 
     private static final Pattern CONNECT_RETRY_ZERO =
             Pattern.compile("(?i)(?:^|;)connectretrycount=0(?:;|$)");
 
     private SyncLockProtocol() {}
+
+    static OptionalLong activeSourceId(Connection connection, String sourceCode) throws SQLException {
+        String sql = "SELECT id, dang_hoat_dong FROM dbo.he_thong_ngoai WHERE ma = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setNString(1, sourceCode);
+            try (ResultSet rows = statement.executeQuery()) {
+                if (!rows.next() || !Boolean.TRUE.equals(rows.getObject(2))) {
+                    return OptionalLong.empty();
+                }
+                return OptionalLong.of(rows.getLong(1));
+            }
+        }
+    }
 
     public static String groupLock(long sourceId, UUID groupId) {
         return "ctsv:sync:group:" + sourceId + ":" + groupId;
@@ -140,15 +157,14 @@ public final class SyncLockProtocol {
 
     /**
      * Seeks covering filtered index {@code ix_dong_bo_goi_active} (no touch on {@code dong_bo_goi_muc} or run tables)
-     * and returns IDs of LIVE {@code RUNNING} groups whose immutable {@code tai_nguyen_yeu_cau_json} intersects
-     * {@code targetResources}.
+     * and maps each intersecting resource in {@code targetResources} to its LIVE {@code RUNNING} group ID.
      */
-    public static Set<UUID> findLiveOverlappingGroups(
+    static Map<String, UUID> findLiveActiveGroupByResource(
             Connection connection,
             long sourceId,
             Collection<String> targetResources) throws SQLException {
         Set<String> targetSet = Set.copyOf(targetResources);
-        Set<UUID> overlapping = new LinkedHashSet<>();
+        Map<String, UUID> active = new HashMap<>();
         String sql = """
                 SELECT id, tai_nguyen_yeu_cau_json
                 FROM dbo.dong_bo_goi
@@ -163,12 +179,122 @@ public final class SyncLockProtocol {
                     List<String> groupResources = SyncResourceRegistry.parseCanonicalJson(r.getString(2));
                     if (intersects(groupResources, targetSet)
                             && isSessionLockAlive(connection, groupLock(sourceId, groupId))) {
-                        overlapping.add(groupId);
+                        for (String item : groupResources) {
+                            if (targetSet.contains(item)) {
+                                active.put(item, groupId);
+                            }
+                        }
                     }
                 }
             }
         }
-        return overlapping;
+        return active;
+    }
+
+    /**
+     * Returns IDs of LIVE {@code RUNNING} groups whose immutable {@code tai_nguyen_yeu_cau_json} intersects
+     * {@code targetResources}.
+     */
+    public static Set<UUID> findLiveOverlappingGroups(
+            Connection connection,
+            long sourceId,
+            Collection<String> targetResources) throws SQLException {
+        return new LinkedHashSet<>(findLiveActiveGroupByResource(connection, sourceId, targetResources).values());
+    }
+
+    /**
+     * Checks {@code GroupLease} lock-manager liveness BEFORE reading {@code dbo.dong_bo_goi} so a dead group fails
+     * immediately with 0 table locks, then verifies the group row is {@code RUNNING}, owned as expected, and includes
+     * {@code resource} in its immutable {@code tai_nguyen_yeu_cau_json} scope.
+     */
+    static UUID verifyGroupAliveAndRunning(
+            Connection c,
+            long sourceId,
+            String resource,
+            UUID groupId,
+            String groupLock,
+            UUID expectedGroupOwner) throws SQLException {
+        if (!isSessionLockAlive(c, groupLock)) {
+            throw new IllegalStateException("STALE_WORKER");
+        }
+        return verifyGroupRowRunning(c, sourceId, resource, groupId, expectedGroupOwner);
+    }
+
+    /**
+     * Verifies {@code dbo.dong_bo_goi} is {@code RUNNING}, matches {@code expectedGroupOwner} (when supplied),
+     * and includes {@code resource} in its immutable scope JSON. Callers must already have checked group-lock liveness.
+     */
+    static UUID verifyGroupRowRunning(
+            Connection c,
+            long sourceId,
+            String resource,
+            UUID groupId,
+            UUID expectedGroupOwner) throws SQLException {
+        String sql = """
+                SELECT chu_so_huu, trang_thai, tai_nguyen_yeu_cau_json
+                FROM dbo.dong_bo_goi
+                WHERE id = ? AND he_thong_nguon_id = ?
+                """;
+        try (PreparedStatement s = c.prepareStatement(sql)) {
+            s.setObject(1, groupId);
+            s.setLong(2, sourceId);
+            try (ResultSet r = s.executeQuery()) {
+                if (!r.next() || !"RUNNING".equals(r.getString(2))) {
+                    throw new IllegalStateException("STALE_WORKER");
+                }
+                UUID actualOwner = UUID.fromString(r.getString(1));
+                if (expectedGroupOwner != null && !expectedGroupOwner.equals(actualOwner)) {
+                    throw new IllegalStateException("STALE_WORKER");
+                }
+                if (!SyncResourceRegistry.parseCanonicalJson(r.getString(3)).contains(resource)) {
+                    throw new IllegalStateException("STALE_WORKER");
+                }
+                return actualOwner;
+            }
+        }
+    }
+
+    /**
+     * Verifies in a single SQL round-trip that this connection still holds its per-resource Session applock,
+     * has no leaked transaction when outside a TX, and (when group-owned) that the owning {@code GroupLease}
+     * Session applock is still alive.
+     */
+    static void requireSession(Connection c, String resourceLock, String groupLock) throws SQLException {
+        if (groupLock == null) {
+            String sql = "SELECT APPLOCK_MODE('public', ?, 'Session'), @@TRANCOUNT";
+            try (PreparedStatement s = c.prepareStatement(sql)) {
+                s.setNString(1, resourceLock);
+                try (ResultSet r = s.executeQuery()) {
+                    if (!r.next() || !"Exclusive".equals(r.getString(1))) {
+                        throw new IllegalStateException("STALE_WORKER");
+                    }
+                    if (c.getAutoCommit() && r.getInt(2) != 0) {
+                        throw new IllegalStateException("SQL transaction open before HTTP");
+                    }
+                }
+            }
+            return;
+        }
+        String sql = """
+                SELECT APPLOCK_MODE('public', ?, 'Session'),
+                       @@TRANCOUNT,
+                       CASE WHEN APPLOCK_TEST('public', ?, 'Exclusive', 'Session') = 0
+                              OR APPLOCK_MODE('public', ?, 'Session') = 'Exclusive'
+                            THEN 1 ELSE 0 END
+                """;
+        try (PreparedStatement s = c.prepareStatement(sql)) {
+            s.setNString(1, resourceLock);
+            s.setNString(2, groupLock);
+            s.setNString(3, groupLock);
+            try (ResultSet r = s.executeQuery()) {
+                if (!r.next() || !"Exclusive".equals(r.getString(1)) || r.getInt(3) != 1) {
+                    throw new IllegalStateException("STALE_WORKER");
+                }
+                if (c.getAutoCommit() && r.getInt(2) != 0) {
+                    throw new IllegalStateException("SQL transaction open before HTTP");
+                }
+            }
+        }
     }
 
     public static Set<String> livePerResourceLocks(

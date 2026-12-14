@@ -13,6 +13,8 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import pbl6.ctsv.shared.audit.AuditWriter;
 
+import static pbl6.ctsv.foundation.sync.SyncLockProtocol.NOW_SQL;
+
 /**
  * Reconciles stale {@code RUNNING} records across all 3 sync ledger tables ({@code dong_bo_goi},
  * {@code dong_bo_goi_muc}, {@code dong_bo_luot}) using cross-session
@@ -20,7 +22,6 @@ import pbl6.ctsv.shared.audit.AuditWriter;
  */
 public final class SyncReconciler {
 
-    private static final String NOW_SQL = "TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00')";
     private final AuditWriter auditWriter = new AuditWriter();
 
     public record ReconcileSummary(int groupsInterrupted, int runsInterrupted) {
@@ -87,42 +88,8 @@ public final class SyncReconciler {
             if (SyncLockProtocol.isSessionLockAlive(txConn, SyncLockProtocol.groupLock(sourceId, groupId))) {
                 continue;
             }
-            List<SyncGroupStore.PreRunItem> preRunCt26Items = SyncGroupStore.findRunningCt26ItemsWithoutRun(txConn, groupId);
-            String updateRunningItems = """
-                    UPDATE m
-                    SET m.trang_thai = N'INTERRUPTED',
-                        m.so_ban_ghi = COALESCE(l.so_ban_ghi, m.so_ban_ghi),
-                        m.ma_loi = COALESCE(m.ma_loi, N'INTERRUPTED'),
-                        m.chi_tiet_loi = COALESCE(m.chi_tiet_loi, ?),
-                        m.thoi_diem_ket_thuc = COALESCE(m.thoi_diem_ket_thuc, %s)
-                    FROM dbo.dong_bo_goi_muc m
-                    LEFT JOIN dbo.dong_bo_luot l ON l.id = m.dong_bo_luot_id
-                    WHERE m.goi_id = ? AND m.trang_thai = N'RUNNING'
-                    """.formatted(NOW_SQL);
-            try (PreparedStatement s = txConn.prepareStatement(updateRunningItems)) {
-                s.setNString(1, interruptedDetail);
-                s.setObject(2, groupId);
-                s.executeUpdate();
-            }
-            for (SyncGroupStore.PreRunItem item : preRunCt26Items) {
-                if (!SyncLockProtocol.isSessionLockAlive(txConn, SyncLockProtocol.resourceLock(sourceId, item.resource()))) {
-                    DurableSyncStore.recordPreRunReconcileErrorIfNotSuperseded(
-                            txConn, sourceId, item.resource(), groupId,
-                            "INTERRUPTED", interruptedDetail, item.startedAt());
-                }
-            }
-            String updatePendingItems = """
-                    UPDATE dbo.dong_bo_goi_muc
-                    SET trang_thai = N'SKIPPED',
-                        ma_loi = COALESCE(ma_loi, N'INTERRUPTED'),
-                        chi_tiet_loi = COALESCE(chi_tiet_loi, N'Bỏ qua do nhóm đồng bộ bị gián đoạn trước khi thực thi.'),
-                        thoi_diem_ket_thuc = COALESCE(thoi_diem_ket_thuc, %s)
-                    WHERE goi_id = ? AND trang_thai = N'PENDING'
-                    """.formatted(NOW_SQL);
-            try (PreparedStatement s = txConn.prepareStatement(updatePendingItems)) {
-                s.setObject(1, groupId);
-                s.executeUpdate();
-            }
+            SyncGroupStore.interruptUnfinishedItems(
+                    txConn, sourceId, groupId, true, "Bỏ qua do nhóm đồng bộ bị gián đoạn trước khi thực thi.");
 
             SyncGroupOrchestrator.GroupSummaryCounts counts = SyncGroupStore.readItemCounts(txConn, groupId);
             String updateGroupSql = """

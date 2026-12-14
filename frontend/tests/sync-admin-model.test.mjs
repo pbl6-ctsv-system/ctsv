@@ -65,4 +65,6 @@ test('external parents include ancestors and mismatched epochs',()=>{
 });
 test('labels show Vietnamese time and month regardless of browser timezone',()=>{
   assert.equal(model.time('2026-12-12T22:05:44Z',true),'05:05:44 · 13/12');
+  assert.equal(model.clockTime('2026-12-12T22:05:44Z'),'05:05');
+  assert.equal(model.clockTime(null),'—');
 });

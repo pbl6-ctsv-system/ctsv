@@ -39,7 +39,7 @@ import static org.mockito.Mockito.when;
 class SyncConfigurationAndDatabaseTest {
 
     @Configuration(proxyBeanMethods = false)
-    @Import(FoundationSyncConfiguration.class)
+    @Import(SyncOrchestratorConfiguration.class)
     static class StandaloneConfig {
         @Bean
         DataSource source() {
@@ -62,7 +62,7 @@ class SyncConfigurationAndDatabaseTest {
     }
 
     @Configuration(proxyBeanMethods = false)
-    @Import({SyncOrchestratorConfiguration.class, FoundationSyncConfiguration.class})
+    @Import(SyncOrchestratorConfiguration.class)
     static class SharedPoolConfig {
         @Bean
         DataSource source() {
@@ -227,11 +227,25 @@ class SyncConfigurationAndDatabaseTest {
                     assertThat(context.getBeansOfType(DataSource.class)).hasSize(1);
                     assertThat(context.getBeansOfType(TaskScheduler.class)).isEmpty();
                 });
+
+        // Orchestrator-only mode must also enforce read-gate-lock-timeout-ms < socket-timeout-ms.
+        new ApplicationContextRunner()
+                .withUserConfiguration(OrchestratorOnlyConfig.class)
+                .withPropertyValues(
+                        "ctsv.sync.enabled=true",
+                        "ctsv.sync.base-url=http://127.0.0.1:18081",
+                        "ctsv.sync.service-key=TEST-ONLY-KEY",
+                        "ctsv.sync.expected-database=ctsv_sync_test",
+                        "ctsv.sync.expected-instance=DEV2022",
+                        "ctsv.sync.jdbc-url=jdbc:sqlserver://localhost:61300;databaseName=ctsv_sync_test",
+                        "ctsv.sync.read-gate-lock-timeout-ms=120000",
+                        "ctsv.sync.socket-timeout-ms=120000")
+                .run(context -> assertThat(context).hasFailed().getFailure().hasRootCauseMessage(
+                        "ctsv.sync.read-gate-lock-timeout-ms must be smaller than ctsv.sync.socket-timeout-ms"));
     }
 
     @Test
     void startupReconcilerHandlesSourceNotOpenAndProviderUnavailableWhileClosingFirstConnectionFirst() throws Exception {
-        var config = new SyncOrchestratorConfiguration();
         var props = new SyncOrchestratorProperties(
                 false, "DEV-SIS-SYNC", URI.create("http://127.0.0.1:18081"), "KEY",
                 "ctsv_sync_test", "DEV2022", null, 30000, 2, 120000);
@@ -249,7 +263,7 @@ class SyncConfigurationAndDatabaseTest {
              var orchestrator = new SyncGroupOrchestrator(
                      dsNotOpen, mock(PlatformTransactionManager.class), dedicated,
                      props, new SyncReconciler(), new SyncReadinessInspector())) {
-            var listener = config.syncStartupReconciler(dsNotOpen, orchestrator);
+            var listener = SyncOrchestratorConfiguration.startupReconciler(dsNotOpen, orchestrator);
             assertThatCode(() -> listener.onApplicationEvent(mock(ApplicationReadyEvent.class)))
                     .doesNotThrowAnyException();
             verify(connNotOpen).close();
@@ -272,7 +286,7 @@ class SyncConfigurationAndDatabaseTest {
              var orchestrator = new SyncGroupOrchestrator(
                      dsFail, mock(PlatformTransactionManager.class), dedicated,
                      props, new SyncReconciler(), new SyncReadinessInspector())) {
-            var listener = config.syncStartupReconciler(dsFail, orchestrator);
+            var listener = SyncOrchestratorConfiguration.startupReconciler(dsFail, orchestrator);
             assertThatCode(() -> listener.onApplicationEvent(mock(ApplicationReadyEvent.class)))
                     .doesNotThrowAnyException();
             InOrder order = inOrder(dsFail, connLookup);

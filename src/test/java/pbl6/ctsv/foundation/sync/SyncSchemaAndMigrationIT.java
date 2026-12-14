@@ -43,31 +43,6 @@ class SyncSchemaAndMigrationIT {
     private static final String STUDENT = "9000000000000000301";
 
     @Test
-    void additiveMigrationCreatesDurableStateAndPresenceColumnsWithoutReplacingUnits() throws Exception {
-        SyncTargetTestDatabase.resetAndMigrate("2");
-        var ds = SyncTargetTestDatabase.dataSource();
-        try (var c = ds.getConnection()) {
-            long before = SyncTestSupport.scalar(c, "SELECT COUNT(*) FROM dbo.don_vi");
-            SyncTargetTestDatabase.migrateTo(null);
-            assertThat(SyncTestSupport.scalar(c, """
-                    SELECT COUNT(*) FROM sys.tables
-                    WHERE name IN (N'dong_bo_trang_thai', N'dong_bo_luot', N'dong_bo_da_thay',
-                                   N'dong_bo_trang_tam', N'dong_bo_hien_dien')
-                    """)).isEqualTo(5);
-            assertThat(SyncTestSupport.scalar(c, "SELECT COUNT(*) FROM dbo.don_vi")).isEqualTo(before);
-            assertThat(SyncTestSupport.scalar(c, """
-                    SELECT COUNT(*) FROM sys.columns
-                    WHERE name = N'dang_hien_dien_nguon'
-                      AND object_id IN (
-                          OBJECT_ID('dbo.dan_toc'), OBJECT_ID('dbo.quoc_tich'), OBJECT_ID('dbo.dia_phuong'),
-                          OBJECT_ID('dbo.hoc_ky'), OBJECT_ID('dbo.khoa_hoc'), OBJECT_ID('dbo.nganh_quoc_gia'),
-                          OBJECT_ID('dbo.chuong_trinh_dao_tao'), OBJECT_ID('dbo.lop_sinh_hoat'),
-                          OBJECT_ID('dbo.sinh_vien'), OBJECT_ID('dbo.du_lieu_hoc_vu_dong_bo'))
-                    """)).isEqualTo(10);
-        }
-    }
-
-    @Test
     void exactTechnicalDdlSupportsNonemptyUpgradeAndTransactionalRollback() throws Exception {
         var ds = SyncTargetTestDatabase.ensureLatestSchema();
         String schema = "p02_probe_" + UUID.randomUUID().toString().replace("-", "");
@@ -168,6 +143,7 @@ class SyncSchemaAndMigrationIT {
                 SELECT OBJECT_NAME(parent_object_id) FROM sys.foreign_keys
                 WHERE referenced_object_id=OBJECT_ID('dbo.dot_dong_bo') AND is_not_trusted=0 AND is_disabled=0
                 """, String.class)).contains("du_lieu_hoc_vu_dong_bo", "dong_bo_goi_muc");
+        assertCoveringIndexes(jdbc);
 
         var factoryBean = new LocalContainerEntityManagerFactoryBean();
         factoryBean.setDataSource(ds);
@@ -175,6 +151,7 @@ class SyncSchemaAndMigrationIT {
         factoryBean.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factoryBean.setJpaPropertyMap(Map.of(
                 "hibernate.hbm2ddl.auto", "validate",
+                "hibernate.physical_naming_strategy", "pbl6.ctsv.drl.config.DrlPhysicalNamingStrategy",
                 "hibernate.hbm2ddl.jdbc_metadata_extraction_strategy", "individually"));
         factoryBean.afterPropertiesSet();
         try {
@@ -235,12 +212,32 @@ class SyncSchemaAndMigrationIT {
     }
 
     @Test
-    void upgradeV82ToV84UnifiesActiveTablesBackfillsLegacyStaffEnforcesFailFastAndPassesHibernateValidate()
+    void stagedUpgradeFromV2ThroughV84V85V86V93ToLatestPreservesDataConstraintsAndHibernateValidate()
             throws Exception {
-        SyncTargetTestDatabase.resetAndMigrate("82");
+        // Stage 1: V2 -> V82 additive sync ledger & presence columns without replacing don_vi.
+        SyncTargetTestDatabase.resetAndMigrate("2");
         DataSource ds = SyncTargetTestDatabase.dataSource();
         var jdbc = new JdbcTemplate(ds);
+        long unitsAtV2 = Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.don_vi", Long.class));
 
+        SyncTargetTestDatabase.migrateTo("82").validate();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys.tables
+                WHERE name IN (N'dong_bo_trang_thai', N'dong_bo_luot', N'dong_bo_da_thay',
+                               N'dong_bo_trang_tam', N'dong_bo_hien_dien')
+                """, Integer.class)).isEqualTo(5);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.don_vi", Long.class)).isEqualTo(unitsAtV2);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys.columns
+                WHERE name = N'dang_hien_dien_nguon'
+                  AND object_id IN (
+                      OBJECT_ID('dbo.dan_toc'), OBJECT_ID('dbo.quoc_tich'), OBJECT_ID('dbo.dia_phuong'),
+                      OBJECT_ID('dbo.hoc_ky'), OBJECT_ID('dbo.khoa_hoc'), OBJECT_ID('dbo.nganh_quoc_gia'),
+                      OBJECT_ID('dbo.chuong_trinh_dao_tao'), OBJECT_ID('dbo.lop_sinh_hoat'),
+                      OBJECT_ID('dbo.sinh_vien'), OBJECT_ID('dbo.du_lieu_hoc_vu_dong_bo'))
+                """, Integer.class)).isEqualTo(10);
+
+        // Stage 2: V82 -> V83 -> V84 staff external ID backfill, unit presence unification, and fail-fast guards.
         long sourceId = SyncTestSupport.insertActiveSource(jdbc, "SYNC04-UPG-" + SyncTestSupport.shortId());
         long userId = SyncTestSupport.insertUser(jdbc, "legacy.staff." + SyncTestSupport.shortId() + "@dut.udn.vn");
         long legacyStaff1 = insertLegacyStaffAtV82(jdbc, sourceId, userId, "CB-LEG-1-" + SyncTestSupport.shortId(), "LEG-EXT-1");
@@ -285,8 +282,8 @@ class SyncSchemaAndMigrationIT {
         SyncTargetTestDatabase.assertRootSqlError(() -> SyncTargetTestDatabase.migrateTo("84"), 51402);
         jdbc.update("DELETE FROM dbo.can_bo WHERE id = ?", crossCaseDupStaff);
 
-        var flyway = SyncTargetTestDatabase.migrateTo("84");
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("84");
+        var flywayV84 = SyncTargetTestDatabase.migrateTo("84");
+        assertThat(flywayV84.info().current().getVersion().getVersion()).isEqualTo("84");
 
         Map<String, Object> staffRow1 = jdbc.queryForMap(
                 "SELECT nguoi_dung_id, ma_dinh_danh_ben_ngoai, dang_hien_dien_nguon FROM dbo.can_bo WHERE id = ?",
@@ -336,7 +333,7 @@ class SyncSchemaAndMigrationIT {
                 Integer.class)).isZero();
 
         List<String> activeTables = new ArrayList<>();
-        FoundationResourceCatalog.all().forEach(r -> activeTables.add(r.target()));
+        SyncResourceRegistry.all().forEach(r -> activeTables.add(r.targetTable()));
         assertThat(activeTables).hasSize(24).doesNotContain("nganh_noi_bo");
         var v84Tables = new ArrayList<>(activeTables);
         v84Tables.add("nganh_noi_bo");
@@ -356,44 +353,35 @@ class SyncSchemaAndMigrationIT {
                 () -> jdbc.update("UPDATE dbo.can_bo SET ma_dinh_danh_ben_ngoai = N'LEG-EXT-1' WHERE id = ?", legacyStaff2),
                 2601);
 
-        SyncTargetTestDatabase.migrateTo(null).validate();
-        assertHibernateValidateAndEntityRoundTrip(ds, unitLegacyOne, legacyStaff1, legacyAdvisorId);
-    }
-
-    @Test
-    void upgradeV84ToV85CreatesOrchestrationTablesFilteredIndexesAndPassesHibernateValidate() throws Exception {
-        SyncTargetTestDatabase.resetAndMigrate("84");
-        DataSource ds = SyncTargetTestDatabase.dataSource();
-        var jdbc = new JdbcTemplate(ds);
-
-        long sourceId = SyncTestSupport.insertActiveSource(jdbc, "SYNC05-UPG-" + SyncTestSupport.shortId());
-        UUID epoch = UUID.randomUUID();
+        // Stage 3: V84 -> V85 orchestration tables, filtered indexes, and check constraints.
+        long v85SourceId = SyncTestSupport.insertActiveSource(jdbc, "SYNC05-UPG-" + SyncTestSupport.shortId());
+        UUID v85Epoch = UUID.randomUUID();
         UUID oldRun = UUID.randomUUID();
         jdbc.update(
                 "INSERT dbo.dong_bo_trang_thai(he_thong_nguon_id, tai_nguyen, source_epoch, ct_version, luot_thanh_cong)"
                         + " VALUES (?, N'ethnicities', ?, 12, ?)",
-                sourceId, epoch, oldRun);
+                v85SourceId, v85Epoch, oldRun);
         jdbc.update(
                 "INSERT dbo.dong_bo_luot(id, he_thong_nguon_id, tai_nguyen, the_he, chu_so_huu, export_id,"
                         + " source_epoch, che_do, tu_version, den_version, as_of, trang_thai)"
                         + " VALUES (?, ?, N'ethnicities', 1, ?, ?, ?, 'full', NULL, 12, SYSUTCDATETIME(), 'SUCCESS')",
-                oldRun, sourceId, UUID.randomUUID(), UUID.randomUUID(), epoch);
+                oldRun, v85SourceId, UUID.randomUUID(), UUID.randomUUID(), v85Epoch);
         jdbc.update(
                 "INSERT dbo.dot_dong_bo(he_thong_nguon_id, loai_doi_tuong, che_do_dong_bo, con_tro_sau, trang_thai)"
                         + " VALUES (?, N'units', N'full', ?, N'success')",
-                sourceId, epoch + ":5");
+                v85SourceId, v85Epoch + ":5");
 
-        var flyway = SyncTargetTestDatabase.migrateTo("85");
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("85");
+        var flywayV85 = SyncTargetTestDatabase.migrateTo("85");
+        assertThat(flywayV85.info().current().getVersion().getVersion()).isEqualTo("85");
 
         assertThat(jdbc.queryForObject(
                 "SELECT dang_ghi_do FROM dbo.dong_bo_trang_thai WHERE he_thong_nguon_id = ? AND tai_nguyen = N'ethnicities'",
-                Boolean.class, sourceId)).isFalse();
+                Boolean.class, v85SourceId)).isFalse();
         assertThat(jdbc.queryForObject(
                 "SELECT goi_id FROM dbo.dong_bo_luot WHERE id = ?", String.class, oldRun)).isNull();
         assertThat(jdbc.queryForObject(
                 "SELECT bootstrap_source_epoch FROM dbo.dot_dong_bo WHERE he_thong_nguon_id = ? AND loai_doi_tuong = N'units'",
-                String.class, sourceId)).isNull();
+                String.class, v85SourceId)).isNull();
 
         Integer indexCount = jdbc.queryForObject(
                 """
@@ -415,37 +403,33 @@ class SyncSchemaAndMigrationIT {
                     id, he_thong_nguon_id, pham_vi, tai_nguyen_yeu_cau_json, trang_thai,
                     chu_so_huu, tong_so_muc, thoi_diem_ket_thuc)
                 VALUES (?, ?, N'CUSTOM', N'["units"]', N'RUNNING', ?, 1, SYSUTCDATETIME())
-                """, UUID.randomUUID(), sourceId, UUID.randomUUID()), 547);
+                """, UUID.randomUUID(), v85SourceId, UUID.randomUUID()), 547);
         SyncTargetTestDatabase.assertRootSqlError(() -> jdbc.update(
                 """
                 INSERT dbo.dong_bo_goi(
                     id, he_thong_nguon_id, pham_vi, tai_nguyen_yeu_cau_json, trang_thai,
                     chu_so_huu, tong_so_muc, so_muc_thanh_cong, thoi_diem_ket_thuc)
                 VALUES (?, ?, N'CUSTOM', N'["units","ethnicities"]', N'INTERRUPTED', ?, 2, 1, SYSUTCDATETIME())
-                """, UUID.randomUUID(), sourceId, UUID.randomUUID()), 547);
+                """, UUID.randomUUID(), v85SourceId, UUID.randomUUID()), 547);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.indexes WHERE name LIKE 'ix_sync_read[_]%'",
+                Integer.class)).isZero();
 
-        SyncTargetTestDatabase.migrateTo(null).validate();
-        assertThat(jdbc.queryForObject("SELECT ct_version FROM dbo.dong_bo_trang_thai WHERE luot_thanh_cong = ?",
-                Long.class, oldRun)).isEqualTo(12L);
-        SyncTestSupport.assertHibernateValidate(ds);
-    }
+        // Stage 4: V85 -> V86 six covering presence indexes.
+        SyncTargetTestDatabase.migrateTo("86").validate();
+        assertCoveringIndexes(jdbc);
 
-    @Test
-    void upgradeFromV86ProtectsActiveGroupsAndPreservesDirectIdsAndHistoryAtV93() throws Exception {
-        SyncTargetTestDatabase.resetAndMigrate("86").validate();
-        var ds = SyncTargetTestDatabase.dataSource();
-        var jdbc = new JdbcTemplate(ds);
-        var source = SyncReadFixture.create(jdbc, Set.of("internal-majors", "programs"));
+        // Stage 5: V86 -> V92 -> V93 active-group guards, retired internal-majors physical drop, and history preservation.
+        var v93Source = SyncReadFixture.create(jdbc, Set.of("internal-majors", "programs"));
         jdbc.update("""
                 UPDATE dbo.dong_bo_trang_thai SET ct_version=CASE tai_nguyen WHEN N'programs' THEN 11 ELSE 7 END
                 WHERE he_thong_nguon_id=?
-                """, source.sourceId());
+                """, v93Source.sourceId());
         var groupId = UUID.randomUUID();
         jdbc.update("""
                 INSERT dbo.dong_bo_goi(id,he_thong_nguon_id,pham_vi,tai_nguyen_yeu_cau_json,trang_thai,
                     chu_so_huu,tong_so_muc)
                 VALUES(?,?,N'CUSTOM',N'["internal-majors"]',N'RUNNING',NEWID(),1)
-                """, groupId, source.sourceId());
+                """, groupId, v93Source.sourceId());
         jdbc.update("""
                 INSERT dbo.dong_bo_goi_muc(goi_id,tai_nguyen,thu_tu,trang_thai)
                 VALUES(?,N'internal-majors',1,N'RUNNING')
@@ -453,17 +437,17 @@ class SyncSchemaAndMigrationIT {
         Long national = jdbc.queryForObject("""
                 INSERT dbo.nganh_quoc_gia(ma,he_thong_nguon_id,ma_dinh_danh_ben_ngoai)
                 OUTPUT INSERTED.id VALUES(N'QG-UP',?,N'7001')
-                """, Long.class, source.sourceId());
+                """, Long.class, v93Source.sourceId());
         Long internal = jdbc.queryForObject("""
                 INSERT dbo.nganh_noi_bo(ma,nganh_quoc_gia_id,he_thong_nguon_id,ma_dinh_danh_ben_ngoai)
                 OUTPUT INSERTED.id VALUES(N'NB-UP',?,?,N'8001')
-                """, Long.class, national, source.sourceId());
+                """, Long.class, national, v93Source.sourceId());
         var programmeIds = jdbc.queryForList("""
                 INSERT dbo.chuong_trinh_dao_tao(ma,nganh_noi_bo_id,nganh_quoc_gia_id,nganh_quoc_gia_id_goc_nguon,
                     he_thong_nguon_id,ma_dinh_danh_ben_ngoai)
                 OUTPUT INSERTED.id
                 VALUES(N'CT-UP',?,?,N'7001',?,N'9001'),(N'CT-NULL',?,NULL,NULL,?,N'9002')
-                """, Long.class, internal, national, source.sourceId(), internal, source.sourceId());
+                """, Long.class, internal, national, v93Source.sourceId(), internal, v93Source.sourceId());
 
         SyncTargetTestDatabase.migrateTo("92").validate();
         SyncTargetTestDatabase.assertRootSqlError(() -> SyncTargetTestDatabase.migrateTo("93"), 51993);
@@ -484,13 +468,13 @@ class SyncSchemaAndMigrationIT {
                 INSERT dbo.dong_bo_luot(id,he_thong_nguon_id,tai_nguyen,the_he,chu_so_huu,export_id,
                         source_epoch,che_do,tu_version,den_version,as_of,trang_thai)
                 VALUES(?,?,N'programs',1,NEWID(),NEWID(),?,N'full',NULL,12,SYSUTCDATETIME(),N'RUNNING')
-                """, run, source.sourceId(), source.epoch());
+                """, run, v93Source.sourceId(), v93Source.epoch());
         SyncTargetTestDatabase.assertRootSqlError(() -> SyncTargetTestDatabase.migrateTo("93"), 51993);
         jdbc.update("UPDATE dbo.dong_bo_luot SET trang_thai=N'SUCCESS' WHERE id=?", run);
 
-        var flyway = SyncTargetTestDatabase.migrateTo("93");
-        flyway.validate();
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("93");
+        var flywayV93 = SyncTargetTestDatabase.migrateTo("93");
+        flywayV93.validate();
+        assertThat(flywayV93.info().current().getVersion().getVersion()).isEqualTo("93");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID('dbo.nganh_noi_bo')
                     OR (object_id=OBJECT_ID('dbo.chuong_trinh_dao_tao')
@@ -499,7 +483,7 @@ class SyncSchemaAndMigrationIT {
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM dbo.dong_bo_trang_thai WHERE he_thong_nguon_id=? AND source_epoch=?
                     AND ((tai_nguyen=N'internal-majors' AND ct_version=7) OR (tai_nguyen=N'programs' AND ct_version=11))
-                """, Integer.class, source.sourceId(), source.epoch())).isEqualTo(2);
+                """, Integer.class, v93Source.sourceId(), v93Source.epoch())).isEqualTo(2);
         try (var connection = ds.getConnection()) {
             var detail = new SyncGroupStore().readGroupDetail(connection, groupId);
             assertThat(detail.items()).singleElement().satisfies(item -> {
@@ -510,7 +494,7 @@ class SyncSchemaAndMigrationIT {
         assertThat(jdbc.queryForObject("""
                 SELECT nganh_quoc_gia_id_goc_nguon FROM dbo.chuong_trinh_dao_tao
                 WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=N'9001'
-                """, String.class, source.sourceId())).isEqualTo("7001");
+                """, String.class, v93Source.sourceId())).isEqualTo("7001");
         assertThat(jdbc.queryForObject("SELECT trang_thai FROM dbo.dong_bo_luot WHERE id=?", String.class, run))
                 .isEqualTo("SUCCESS");
 
@@ -520,9 +504,12 @@ class SyncSchemaAndMigrationIT {
         assertThat(programmes).filteredOn(p -> programmeIds.contains(p.id()))
                 .extracting(p -> p.code(), p -> p.nationalMajorId())
                 .containsExactlyInAnyOrder(tuple("CT-UP", national), tuple("CT-NULL", null));
-        // Validate the current entity model only after the historical V93 checks.
+
+        // Stage 6: V93 -> latest + Hibernate ddl-auto=validate & JPA entity round-trip.
         SyncTargetTestDatabase.migrateTo(null).validate();
-        SyncTestSupport.assertHibernateValidate(ds);
+        assertThat(jdbc.queryForObject("SELECT ct_version FROM dbo.dong_bo_trang_thai WHERE luot_thanh_cong = ?",
+                Long.class, oldRun)).isEqualTo(12L);
+        assertHibernateValidateAndEntityRoundTrip(ds, unitLegacyOne, legacyStaff1, legacyAdvisorId);
     }
 
     @Test
@@ -862,6 +849,19 @@ class SyncSchemaAndMigrationIT {
                 SELECT CAST(SCOPE_IDENTITY() AS bigint);
                 """,
                 Long.class, sourceId, code, localActive, sourceActive));
+    }
+
+    private static void assertCoveringIndexes(JdbcTemplate jdbc) {
+        assertThat(jdbc.queryForList("""
+                SELECT OBJECT_NAME(i.object_id)
+                FROM sys.indexes i
+                JOIN sys.index_columns k ON k.object_id=i.object_id AND k.index_id=i.index_id
+                WHERE i.name LIKE N'ix_sync_read[_]%' AND i.has_filter=1
+                  AND i.filter_definition LIKE N'%dang_hien_dien_nguon%1%'
+                  AND COL_NAME(k.object_id,k.column_id) = 'he_thong_nguon_id'
+                  AND k.is_included_column=1
+                """, String.class)).containsExactlyInAnyOrder(
+                "du_lieu_hoc_vu_dong_bo", "phan_lop_ren_luyen", "sinh_vien", "phan_cong_co_van_lop", "phan_cong_lop", "can_bo");
     }
 
     private record ExistingCourseRow(long id, long sourceId, String sourceRecord, CourseKeys keys) {}

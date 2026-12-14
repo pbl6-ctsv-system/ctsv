@@ -21,6 +21,7 @@ import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.CandidateFilter;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.ClassStatus;
+import pbl6.ctsv.foundation.repository.FoundationRepository;
 import pbl6.ctsv.foundation.repository.HocVuHocBongTheoKyRepository;
 import pbl6.ctsv.foundation.repository.JdbcStaffReferenceRepository;
 import pbl6.ctsv.foundation.repository.JdbcStudentReferenceRepository;
@@ -558,6 +559,32 @@ class FoundationReferenceReadIT {
             assertThat(splitPage.duLieu().hocPhi()).isEmpty();
             assertThat(splitPage.duLieu().phienDuLieu()).isNotBlank().isNotEqualTo(data.phienDuLieu());
         });
+    }
+
+    @Test
+    void unifiedStaffExternalIdLookupInFoundationRepositoryExcludesNullAndEmptyRows() {
+        String tag = shortId();
+        String sourceCode = "DAOTAO-G4-" + tag;
+        long sourceId = insertActiveSource(jdbc, sourceCode);
+
+        jdbc.update("""
+                INSERT dbo.can_bo(he_thong_nguon_id, ma_cb, ho_ten, ma_dinh_danh_ben_ngoai)
+                VALUES (?, ?, N'Can bo dong bo 1', N'EXT-SYNCED-1'),
+                       (?, ?, N'Can bo dong bo 2', N'EXT-SYNCED-2'),
+                       (?, ?, N'Can bo thieu ma', NULL),
+                       (?, ?, N'Can bo rong', N'')
+                """,
+                sourceId, "G4-1-" + tag,
+                sourceId, "G4-2-" + tag,
+                sourceId, "G4-3-" + tag,
+                sourceId, "G4-4-" + tag);
+
+        var repo = new FoundationRepository(null, jdbc);
+        var page = repo.profileChoices("staff", "G4-", Set.of(sourceCode), 0, 20, 0);
+
+        assertThat(page.totalElements()).isEqualTo(2L);
+        assertThat(page.items()).extracting(m -> m.get("code") + "->" + m.get("sourceId"))
+                .containsExactly("G4-1-" + tag + "->EXT-SYNCED-1", "G4-2-" + tag + "->EXT-SYNCED-2");
     }
 
     private void unavailable(FoundationSyncReadPort port, Set<String> resources, String reason) {

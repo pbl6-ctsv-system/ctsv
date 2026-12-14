@@ -15,19 +15,21 @@ import java.util.Set;
 import java.util.UUID;
 import pbl6.ctsv.shared.audit.AuditWriter;
 
+import static pbl6.ctsv.foundation.sync.SyncLockProtocol.NOW_SQL;
+
 /**
  * Package-private SQL persistence and row-mapping store for {@code dbo.dong_bo_goi} and {@code dbo.dong_bo_goi_muc}.
  * Separates JDBC ledger queries and audit recording from {@link SyncGroupOrchestrator}'s coordination logic.
  */
 final class SyncGroupStore {
 
-    static final String NOW_SQL = "TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00')";
-
     private final AuditWriter auditWriter = new AuditWriter();
 
     record RetryContext(List<String> origAllResources, Set<String> retryableItems) {}
 
     record PreRunItem(String resource, OffsetDateTime startedAt) {}
+
+    record GroupDetailWithOperator(SyncGroupOrchestrator.GroupDetail detail, String operatorName) {}
 
     void requireActiveSource(Connection txConn, long sourceId) throws SQLException {
         // Called after the read gate. Keep the source enabled until the dispatch transaction commits.
@@ -288,6 +290,18 @@ final class SyncGroupStore {
      * {@code RUNNING} or {@code PENDING} under a terminal {@code INTERRUPTED} group.
      */
     void markUnfinishedItemsInterruptedOnShutdown(Connection txConn, long sourceId, UUID groupId) throws SQLException {
+        interruptUnfinishedItems(txConn, sourceId, groupId, false, "Bỏ qua do hệ thống dừng hoặc nhóm bị gián đoạn.");
+    }
+
+    /**
+     * Shared 4-step item interruption sequence for both active shutdown and dead-group reconciliation.
+     */
+    static void interruptUnfinishedItems(
+            Connection txConn,
+            long sourceId,
+            UUID groupId,
+            boolean checkLockAndGuardRecency,
+            String pendingDetail) throws SQLException {
         String detail = SyncErrors.defaultDetail("INTERRUPTED");
         List<PreRunItem> preRunCt26Items = findRunningCt26ItemsWithoutRun(txConn, groupId);
         String updateRunningSql = """
@@ -307,20 +321,60 @@ final class SyncGroupStore {
             s.executeUpdate();
         }
         for (PreRunItem item : preRunCt26Items) {
-            DurableSyncStore.recordErrorColumnsInTransaction(
-                    txConn, sourceId, item.resource(), groupId, "INTERRUPTED", detail);
+            if (!checkLockAndGuardRecency) {
+                DurableSyncStore.recordErrorColumnsInTransaction(
+                        txConn, sourceId, item.resource(), groupId, "INTERRUPTED", detail);
+            } else if (!SyncLockProtocol.isSessionLockAlive(
+                    txConn, SyncLockProtocol.resourceLock(sourceId, item.resource()))) {
+                DurableSyncStore.recordPreRunReconcileErrorIfNotSuperseded(
+                        txConn, sourceId, item.resource(), groupId, "INTERRUPTED", detail, item.startedAt());
+            }
         }
         String updatePendingSql = """
                 UPDATE dbo.dong_bo_goi_muc
                 SET trang_thai = N'SKIPPED',
-                    ma_loi = N'INTERRUPTED',
-                    chi_tiet_loi = N'Bỏ qua do hệ thống dừng hoặc nhóm bị gián đoạn.',
-                    thoi_diem_ket_thuc = %s
+                    ma_loi = COALESCE(ma_loi, N'INTERRUPTED'),
+                    chi_tiet_loi = COALESCE(chi_tiet_loi, ?),
+                    thoi_diem_ket_thuc = COALESCE(thoi_diem_ket_thuc, %s)
                 WHERE goi_id = ? AND trang_thai = N'PENDING'
                 """.formatted(NOW_SQL);
         try (PreparedStatement s = txConn.prepareStatement(updatePendingSql)) {
-            s.setObject(1, groupId);
+            s.setNString(1, pendingDetail);
+            s.setObject(2, groupId);
             s.executeUpdate();
+        }
+    }
+
+    void interruptOrphanRunIfDead(
+            Connection txConn,
+            long sourceId,
+            UUID groupId,
+            String resource,
+            UUID runId,
+            SyncErrors.Classified classified) throws SQLException {
+        if (runId != null
+                && !SyncLockProtocol.isSessionLockAlive(txConn, SyncLockProtocol.resourceLock(sourceId, resource))) {
+            String sql = """
+                    UPDATE dbo.dong_bo_luot
+                    SET trang_thai = 'INTERRUPTED',
+                        ma_loi = COALESCE(ma_loi, N'INTERRUPTED'),
+                        chi_tiet_loi = COALESCE(chi_tiet_loi, ?),
+                        thoi_diem_ket_thuc = %s
+                    WHERE id = ? AND trang_thai = 'RUNNING'
+                    """.formatted(NOW_SQL);
+            try (PreparedStatement s = txConn.prepareStatement(sql)) {
+                s.setNString(1, SyncErrors.defaultDetail("INTERRUPTED"));
+                s.setObject(2, runId);
+                if (s.executeUpdate() > 0) {
+                    DurableSyncStore.recordErrorColumnsInTransaction(
+                            txConn, sourceId, resource, groupId,
+                            "INTERRUPTED", SyncErrors.defaultDetail("INTERRUPTED"));
+                }
+            }
+        } else if (runId == null) {
+            DurableSyncStore.recordErrorColumnsInTransaction(
+                    txConn, sourceId, resource, groupId,
+                    classified.code(), classified.detail());
         }
     }
 
@@ -388,12 +442,29 @@ final class SyncGroupStore {
     }
 
     SyncGroupOrchestrator.GroupDetail readGroupDetail(Connection conn, UUID groupId) throws SQLException {
-        String groupSql = """
-                SELECT id, goi_goc_id, pham_vi, trang_thai, ly_do, nguoi_kich_hoat_id,
-                       thoi_diem_tao, thoi_diem_bat_dau, thoi_diem_ket_thuc
-                FROM dbo.dong_bo_goi
-                WHERE id = ?
-                """;
+        return readGroupDetailInternal(conn, null, groupId).detail();
+    }
+
+    GroupDetailWithOperator readGroupDetailForSource(Connection conn, long sourceId, UUID groupId) throws SQLException {
+        return readGroupDetailInternal(conn, sourceId, groupId);
+    }
+
+    private GroupDetailWithOperator readGroupDetailInternal(Connection conn, Long sourceId, UUID groupId)
+            throws SQLException {
+        String groupSql = sourceId == null
+                ? """
+                  SELECT g.id, g.goi_goc_id, g.pham_vi, g.trang_thai, g.ly_do, g.nguoi_kich_hoat_id,
+                         g.thoi_diem_tao, g.thoi_diem_bat_dau, g.thoi_diem_ket_thuc, CAST(NULL AS nvarchar(200))
+                  FROM dbo.dong_bo_goi g
+                  WHERE g.id = ?
+                  """
+                : """
+                  SELECT g.id, g.goi_goc_id, g.pham_vi, g.trang_thai, g.ly_do, g.nguoi_kich_hoat_id,
+                         g.thoi_diem_tao, g.thoi_diem_bat_dau, g.thoi_diem_ket_thuc, u.ho_ten
+                  FROM dbo.dong_bo_goi g
+                  LEFT JOIN dbo.nguoi_dung u ON u.id = g.nguoi_kich_hoat_id
+                  WHERE g.he_thong_nguon_id = ? AND g.id = ?
+                  """;
         UUID parentGroupId;
         SyncResourceRegistry.Scope scope;
         String status;
@@ -402,11 +473,17 @@ final class SyncGroupStore {
         OffsetDateTime createdAt;
         OffsetDateTime startedAt;
         OffsetDateTime finishedAt;
+        String operatorName;
         try (PreparedStatement s = conn.prepareStatement(groupSql)) {
-            s.setObject(1, groupId);
+            if (sourceId == null) {
+                s.setObject(1, groupId);
+            } else {
+                s.setLong(1, sourceId);
+                s.setObject(2, groupId);
+            }
             try (ResultSet r = s.executeQuery()) {
                 if (!r.next()) {
-                    throw SyncErrors.notFound("Không tìm thấy nhóm đồng bộ: " + groupId);
+                    throw SyncErrors.notFound("Không tìm thấy nhóm đồng bộ.");
                 }
                 String parentRaw = r.getString(2);
                 parentGroupId = parentRaw == null ? null : UUID.fromString(parentRaw);
@@ -418,6 +495,7 @@ final class SyncGroupStore {
                 createdAt = r.getObject(7, OffsetDateTime.class);
                 startedAt = r.getObject(8, OffsetDateTime.class);
                 finishedAt = r.getObject(9, OffsetDateTime.class);
+                operatorName = r.getString(10);
             }
         }
 
@@ -486,9 +564,10 @@ final class SyncGroupStore {
                 items.size(), succeeded, failed, skipped, interrupted, pending, running);
         boolean retryable = ("PARTIAL".equals(status) || "FAILED".equals(status) || "INTERRUPTED".equals(status))
                 && items.stream().anyMatch(item -> canRetryItem(item.resource(), item.status()));
-        return new SyncGroupOrchestrator.GroupDetail(
+        var detail = new SyncGroupOrchestrator.GroupDetail(
                 groupId, parentGroupId, scope, status, reason, triggeredBy,
                 createdAt, startedAt, finishedAt, summary, retryable, List.copyOf(items));
+        return new GroupDetailWithOperator(detail, operatorName);
     }
 
     static SyncGroupOrchestrator.GroupSummaryCounts readItemCounts(Connection conn, UUID groupId) throws SQLException {

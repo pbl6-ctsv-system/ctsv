@@ -12,10 +12,10 @@ public final class HocPhiNguonAdapter {
     private HocPhiNguonAdapter() {}
     /** Destination adapter only. No upstream URL/CT26 wire is implied by this factory. */
     public static SyncTarget dichDongBo(){
-        return new JdbcFoundationTarget(new FoundationResourceCatalog.Resource("tuition-payments","HocPhiCanNop","hoc_phi_sinh_vien_ky",List.of(
-            new FoundationResourceCatalog.Field("MaHS","student_record_code","sinh_vien_id","nvarchar(128)","bigint",false,"sinh_vien","ma_ho_so_goc_nguon","student_record_code"),
-            new FoundationResourceCatalog.Field("IDCode","semester_code","hoc_ky_id","nvarchar(4)","bigint",false,"hoc_ky","hoc_ky_ma_goc_nguon","semester_code"),
-            new FoundationResourceCatalog.Field("SoTien","paid_tuition","hoc_phi_da_nop","decimal(28,10)","decimal(28,10)",false,null,null,null))));
+        return new JdbcFoundationTarget(new SyncResourceRegistry.ResourceSpec("tuition-payments","HocPhiCanNop","hoc_phi_sinh_vien_ky",List.of(
+            new SyncResourceRegistry.Field("MaHS","student_record_code","sinh_vien_id","nvarchar(128)","bigint",false,"sinh_vien","ma_ho_so_goc_nguon","student_record_code"),
+            new SyncResourceRegistry.Field("IDCode","semester_code","hoc_ky_id","nvarchar(4)","bigint",false,"hoc_ky","hoc_ky_ma_goc_nguon","semester_code"),
+            new SyncResourceRegistry.Field("SoTien","paid_tuition","hoc_phi_da_nop","decimal(28,10)","decimal(28,10)",false,null,null,null))));
     }
     public static ObjectNode chuanHoa(JsonNode raw) {
         if(raw==null||!raw.isObject()||raw.size()!=4

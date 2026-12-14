@@ -152,7 +152,7 @@ public final class SyncReadinessInspector {
             boolean checkLiveGroupOverlap) throws SQLException {
         List<String> ordered = SyncResourceRegistry.sortByDagOrder(requestedResources);
         Map<String, UUID> activeGroupByResource = checkLiveGroupOverlap
-                ? findActiveGroupByResource(conn, sourceId, ordered)
+                ? SyncLockProtocol.findLiveActiveGroupByResource(conn, sourceId, ordered)
                 : Map.of();
         Set<String> livePerResourceLocks = checkLiveGroupOverlap
                 ? SyncLockProtocol.livePerResourceLocks(conn, sourceId, ordered)
@@ -201,33 +201,55 @@ public final class SyncReadinessInspector {
         return false;
     }
 
-    private Map<String, UUID> findActiveGroupByResource(Connection conn, long sourceId, List<String> ordered)
-            throws SQLException {
-        Set<String> targetSet = Set.copyOf(ordered);
-        Map<String, UUID> active = new HashMap<>();
+    /**
+     * Verifies all direct DAG parents of a registered CT-26 resource are clean ({@code dang_ghi_do = 0}),
+     * have a completed checkpoint ({@code ct_version IS NOT NULL}), and match {@code childEpoch} in a single
+     * batched {@code FORCESEEK} query. Hold shared locks through page commit or rollback so
+     * siblings can validate the same parent but no writer can invalidate that decision.
+     *
+     * @return {@code true} iff {@code resource} is registered in {@link SyncResourceRegistry} and its direct DAG
+     *         parents were verified; {@code false} for non-registry synthetic targets so callers stay fail-closed.
+     */
+    static boolean verifyDagParentsInTransaction(
+            Connection c, long sourceId, String resource, UUID childEpoch) throws SQLException {
+        if (!SyncResourceRegistry.contains(resource)) {
+            return false;
+        }
+        List<String> parents = SyncResourceRegistry.entry(resource).parents();
+        if (parents.isEmpty()) {
+            return true;
+        }
+        String tuples = String.join(",", Collections.nCopies(parents.size(), "(?)"));
         String sql = """
-                SELECT id, tai_nguyen_yeu_cau_json
-                FROM dbo.dong_bo_goi
-                WHERE he_thong_nguon_id = ? AND trang_thai = N'RUNNING'
-                """;
-        try (PreparedStatement s = conn.prepareStatement(sql)) {
-            s.setLong(1, sourceId);
+                SELECT t.tai_nguyen, t.source_epoch, t.ct_version, t.dang_ghi_do
+                FROM (VALUES %s) AS req(tai_nguyen)
+                INNER LOOP JOIN dbo.dong_bo_trang_thai AS t
+                  WITH (HOLDLOCK, ROWLOCK, FORCESEEK (pk_dong_bo_trang_thai (he_thong_nguon_id, tai_nguyen)))
+                  ON t.he_thong_nguon_id = ? AND t.tai_nguyen = req.tai_nguyen
+                """.formatted(tuples);
+        int matchedClean = 0;
+        try (PreparedStatement s = c.prepareStatement(sql)) {
+            for (int i = 0; i < parents.size(); i++) {
+                s.setNString(i + 1, parents.get(i));
+            }
+            s.setLong(parents.size() + 1, sourceId);
             try (ResultSet r = s.executeQuery()) {
                 while (r.next()) {
-                    UUID groupId = UUID.fromString(r.getString(1));
-                    List<String> groupResources = SyncResourceRegistry.parseCanonicalJson(r.getString(2));
-                    boolean intersects = groupResources.stream().anyMatch(targetSet::contains);
-                    if (intersects && SyncLockProtocol.isSessionLockAlive(conn, SyncLockProtocol.groupLock(sourceId, groupId))) {
-                        for (String item : groupResources) {
-                            if (targetSet.contains(item)) {
-                                active.put(item, groupId);
-                            }
-                        }
+                    String epochRaw = r.getString(2);
+                    Object ctVersion = r.getObject(3);
+                    boolean dirty = r.getBoolean(4);
+                    if (epochRaw == null || ctVersion == null || dirty
+                            || !childEpoch.toString().equalsIgnoreCase(epochRaw)) {
+                        throw new IllegalStateException("FK_MAPPING_REQUIRED: parent dirty/checkpoint/epoch");
                     }
+                    matchedClean++;
                 }
             }
         }
-        return active;
+        if (matchedClean != parents.size()) {
+            throw new IllegalStateException("FK_MAPPING_REQUIRED: parent dirty/checkpoint/epoch");
+        }
+        return true;
     }
 
     private record Ct26Row(

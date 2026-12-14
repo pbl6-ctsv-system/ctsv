@@ -42,6 +42,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** Unit tests for 24-resource DAG registry, error classification, lock abort, HTTP client, admin validation, and read guards. */
@@ -69,10 +71,8 @@ class SyncRulesAndHttpTest {
         assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.FACILITIES).count())
                 .isEqualTo(4);
 
-        var catalogByName = FoundationResourceCatalog.all().stream()
-                .collect(Collectors.toMap(FoundationResourceCatalog.Resource::resource, r -> r));
         var tableToResource = new HashMap<String, String>();
-        FoundationResourceCatalog.all().forEach(r -> tableToResource.put(r.target(), r.resource()));
+        all.forEach(entry -> tableToResource.put(entry.targetTable(), entry.resource()));
 
         for (SyncResourceRegistry.Entry entry : all) {
             assertThat(entry.defaultLimit()).isPositive();
@@ -82,10 +82,8 @@ class SyncRulesAndHttpTest {
                         .as("Parent %s must precede child %s in DAG", parent, entry.resource())
                         .isLessThan(entry.dagOrder());
             }
-            var cat = catalogByName.get(entry.resource());
-            assertThat(cat).as("Missing CT-26 catalog resource %s", entry.resource()).isNotNull();
-            Set<String> expectedParents = cat.fields().stream()
-                    .map(FoundationResourceCatalog.Field::parent)
+            Set<String> expectedParents = entry.fields().stream()
+                    .map(SyncResourceRegistry.Field::parent)
                     .filter(Objects::nonNull)
                     .map(tableToResource::get)
                     .collect(Collectors.toSet());
@@ -391,27 +389,27 @@ class SyncRulesAndHttpTest {
         }
     }
 
-    // ---- SyncAdminHttp validation ----
+    // ---- SyncAdminController validation ----
 
     @Test
     void rejectsNulEvenBeforeOrAfterTheTrimmedReason() {
-        invalidAdmin(() -> SyncAdminHttp.retryReason(adminHttp, "{\"reason\":\"\\u0000reason\"}"));
-        invalidAdmin(() -> SyncAdminHttp.dispatch(adminHttp, "{\"scope\":\"ALL\",\"reason\":\"reason\\u0000\"}"));
+        invalidAdmin(() -> SyncAdminController.parseRetryReason(adminHttp, "{\"reason\":\"\\u0000reason\"}"));
+        invalidAdmin(() -> SyncAdminController.parseDispatch(adminHttp, "{\"scope\":\"ALL\",\"reason\":\"reason\\u0000\"}"));
     }
 
     @Test
     void canonicalizesSelectionsAndReasonsBeforeComputingReceipt() {
-        var input = SyncAdminHttp.dispatch(adminHttp, """
+        var input = SyncAdminController.parseDispatch(adminHttp, """
                 {"scope":"CUSTOM","resources":["students","classes","units"],"reason":"  Lấy dữ liệu  "}
                 """);
         assertThat(input.resources()).containsExactly("units", "classes", "students");
         assertThat(input.reason()).isEqualTo("Lấy dữ liệu");
-        assertThat(SyncAdminHttp.dispatch(adminHttp, """
+        assertThat(SyncAdminController.parseDispatch(adminHttp, """
                 {"scope":"ALL","resources":null,"reason":"12345"}
-                """)).isEqualTo(SyncAdminHttp.dispatch(adminHttp, """
+                """)).isEqualTo(SyncAdminController.parseDispatch(adminHttp, """
                 {"reason":"12345","resources":[],"scope":"ALL"}
                 """));
-        assertThat(SyncAdminHttp.retryReason(adminHttp, "{\"reason\":\"" + "g".repeat(500) + "\"}")).hasSize(500);
+        assertThat(SyncAdminController.parseRetryReason(adminHttp, "{\"reason\":\"" + "g".repeat(500) + "\"}")).hasSize(500);
     }
 
     @ParameterizedTest
@@ -432,33 +430,33 @@ class SyncRulesAndHttpTest {
             "{\"scope\":\"CUSTOM\",\"reason\":\"12345\",\"resources\":[7]}",
             "{\"scope\":\"ALL\",\"reason\":\" 1234 \"}", "{\"scope\":\"ALL\",\"reason\":\"abc\\u0000de\"}"})
     void rejectsMalformedOrAmbiguousDispatch(String body) {
-        invalidAdmin(() -> SyncAdminHttp.dispatch(adminHttp, body));
+        invalidAdmin(() -> SyncAdminController.parseDispatch(adminHttp, body));
     }
 
     @Test
     void retryAcceptsOnlyAReasonAndCanonicalGroupIds() {
-        invalidAdmin(() -> SyncAdminHttp.retryReason(adminHttp, "{\"reason\":\"12345\",\"scope\":\"ALL\"}"));
-        invalidAdmin(() -> SyncAdminHttp.retryReason(adminHttp, "{\"reason\":\"" + "a".repeat(501) + "\"}"));
-        invalidAdmin(() -> SyncAdminHttp.groupId("1-1-1-1-1"));
+        invalidAdmin(() -> SyncAdminController.parseRetryReason(adminHttp, "{\"reason\":\"12345\",\"scope\":\"ALL\"}"));
+        invalidAdmin(() -> SyncAdminController.parseRetryReason(adminHttp, "{\"reason\":\"" + "a".repeat(501) + "\"}"));
+        invalidAdmin(() -> SyncAdminController.parseGroupId("1-1-1-1-1"));
         UUID id = UUID.randomUUID();
-        assertThat(SyncAdminHttp.groupId(id.toString())).isEqualTo(id);
+        assertThat(SyncAdminController.parseGroupId(id.toString())).isEqualTo(id);
     }
 
     @Test
     void historyRejectsAmbiguousFiltersAndUsesBoundedPaging() {
-        var defaults = SyncAdminHttp.runs(Map.of());
+        var defaults = SyncAdminController.parseRunsFilter(Map.of());
         assertThat(defaults.page()).isZero();
         assertThat(defaults.size()).isEqualTo(20);
-        assertThat(SyncAdminHttp.runs(Map.of("size", values("100"))).size()).isEqualTo(100);
+        assertThat(SyncAdminController.parseRunsFilter(Map.of("size", values("100"))).size()).isEqualTo(100);
         for (String value : new String[]{"-1", "0", "101", "2147483648", "1.0", "", "+2"}) {
-            invalidAdmin(() -> SyncAdminHttp.runs(Map.of("size", values(value))));
+            invalidAdmin(() -> SyncAdminController.parseRunsFilter(Map.of("size", values(value))));
         }
-        invalidAdmin(() -> SyncAdminHttp.runs(Map.of("page", values("-1"))));
-        invalidAdmin(() -> SyncAdminHttp.runs(Map.of("page", values("0", "1"))));
-        invalidAdmin(() -> SyncAdminHttp.runs(Map.of("status", values("PARTIAL"))));
-        invalidAdmin(() -> SyncAdminHttp.runs(Map.of("groupId", values("not-an-id"))));
-        invalidAdmin(() -> SyncAdminHttp.runs(Map.of("sourceId", values("12"))));
-        invalidAdmin(() -> SyncAdminHttp.runs(Map.of("resource", values("recognized-course-results"))));
+        invalidAdmin(() -> SyncAdminController.parseRunsFilter(Map.of("page", values("-1"))));
+        invalidAdmin(() -> SyncAdminController.parseRunsFilter(Map.of("page", values("0", "1"))));
+        invalidAdmin(() -> SyncAdminController.parseRunsFilter(Map.of("status", values("PARTIAL"))));
+        invalidAdmin(() -> SyncAdminController.parseRunsFilter(Map.of("groupId", values("not-an-id"))));
+        invalidAdmin(() -> SyncAdminController.parseRunsFilter(Map.of("sourceId", values("12"))));
+        invalidAdmin(() -> SyncAdminController.parseRunsFilter(Map.of("resource", values("recognized-course-results"))));
     }
 
     // ---- FoundationSyncReadPort & CandidateFilter validation ----

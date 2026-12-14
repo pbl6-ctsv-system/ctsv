@@ -51,7 +51,7 @@ final class SyncAdminService {
         return inspect(actor, source -> queries.detail(source, id));
     }
 
-    SyncAdminDtos.History history(ActorSession actor, SyncAdminHttp.RunsFilter filter) {
+    SyncAdminDtos.History history(ActorSession actor, SyncAdminController.RunsFilter filter) {
         return inspect(actor, source -> queries.history(source, filter));
     }
 
@@ -78,8 +78,8 @@ final class SyncAdminService {
         });
     }
 
-    AdminResult<Accepted> dispatch(ActorSession actor, UUID key, SyncAdminHttp.DispatchInput input) {
-        return submit(actor, key, SyncAdminHttp.DISPATCH, Map.of(), input, receipt -> {
+    AdminResult<Accepted> dispatch(ActorSession actor, UUID key, SyncAdminController.DispatchInput input) {
+        return submit(actor, key, SyncAdminController.DISPATCH, Map.of(), input, receipt -> {
             var command = new DispatchCommand(activeSource(), input.scope(), input.resources(), input.reason(),
                     actor.userId(), UUID.randomUUID(), key.toString());
             return worker.orElseThrow().dispatchWithReceipt(command, receipt).payload();
@@ -87,7 +87,7 @@ final class SyncAdminService {
     }
 
     AdminResult<Accepted> retry(ActorSession actor, UUID key, UUID parent, String reason) {
-        return submit(actor, key, SyncAdminHttp.RETRY, Map.of("groupId", parent.toString()), Map.of("reason", reason),
+        return submit(actor, key, SyncAdminController.RETRY, Map.of("groupId", parent.toString()), Map.of("reason", reason),
                 receipt -> {
                     var command = new RetryCommand(activeSource(), parent, reason, actor.userId(),
                             UUID.randomUUID(), key.toString());
@@ -126,7 +126,7 @@ final class SyncAdminService {
             public AdminResult<Accepted> storeCompleted(Connection txConn, SyncGroupOrchestrator.GroupDetail group) {
                 // The read gate can take up to 30s. A revocation during that wait must roll back the entire dispatch.
                 requirePermission(actor);
-                String location = SyncAdminHttp.DISPATCH + "/" + group.groupId();
+                String location = SyncAdminController.DISPATCH + "/" + group.groupId();
                 var response = Accepted.from(group);
                 support.storeCompletedReceipt(actor.userId(), "POST", path, key, hash, 202, null, location, response);
                 return new AdminResult<>(202, response, null, location, false, null);

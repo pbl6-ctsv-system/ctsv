@@ -17,23 +17,22 @@ import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import static pbl6.ctsv.foundation.sync.SyncLockProtocol.NOW_SQL;
 
 /** Durable source/resource ownership, 3-tier lock participation, page state, dirty tracking, and atomic checkpoint. */
 public class DurableSyncStore {
 
     private static final Logger LOG = LoggerFactory.getLogger(DurableSyncStore.class);
-    private static final String NOW_SQL = "TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00')";
 
     private final DataSource source;
     private final String database;
     private final String instance;
     private final int readGateLockTimeoutMs;
     private final ObjectMapper json = new ObjectMapper();
-    private final ConcurrentHashMap<String, CtSchema> schemas = new ConcurrentHashMap<>();
 
     public record Checkpoint(UUID epoch, long version) {}
 
@@ -90,7 +89,7 @@ public class DurableSyncStore {
             if (connection.isClosed() || !connection.getAutoCommit()) {
                 throw new IllegalStateException("HTTP must be outside a SQL transaction");
             }
-            SyncStoreGuards.requireSession(connection, lock, groupLock);
+            SyncLockProtocol.requireSession(connection, lock, groupLock);
         }
 
         @Override
@@ -154,7 +153,7 @@ public class DurableSyncStore {
                 }
                 SyncLockProtocol.acquireReadGateExclusive(c, sourceId, readGateLockTimeoutMs);
             } else {
-                verifiedGroupOwner = SyncStoreGuards.verifyGroupAliveAndRunning(
+                verifiedGroupOwner = SyncLockProtocol.verifyGroupAliveAndRunning(
                         c, sourceId, resource, groupId, groupLock, expectedGroupOwner);
             }
             String upsertSql = """
@@ -191,9 +190,9 @@ public class DurableSyncStore {
     }
 
     private void fence(Lease l) throws SQLException {
-        SyncStoreGuards.requireSession(l.connection, l.lock, l.groupLock);
+        SyncLockProtocol.requireSession(l.connection, l.lock, l.groupLock);
         if (l.groupId != null) {
-            SyncStoreGuards.verifyGroupRowRunning(l.connection, l.sourceId, l.resource, l.groupId, l.groupOwner);
+            SyncLockProtocol.verifyGroupRowRunning(l.connection, l.sourceId, l.resource, l.groupId, l.groupOwner);
         }
         // Exclude child pages before modifying any target row. An update lock would still
         // allow their shared parent checks and could deadlock on conversion at commit.
@@ -257,8 +256,14 @@ public class DurableSyncStore {
         }
     }
 
+    static ObjectNode anchor(JsonNode page) {
+        ObjectNode result = (ObjectNode) page.deepCopy();
+        result.remove(List.of("items", "next_cursor"));
+        return result;
+    }
+
     UUID beginRun(Lease l, JsonNode first, UUID groupId, BaselineApproval approval) throws Exception {
-        schemas.computeIfAbsent(l.resource, CtSchema::new).validate(first);
+        CtSchema.forResource(l.resource).validate(first);
         var state = state(l);
         Checkpoint cp = state.checkpoint();
         UUID epoch = UUID.fromString(first.path("source_epoch").asText());
@@ -277,19 +282,18 @@ public class DurableSyncStore {
             throw new IllegalArgumentException("Invalid lower checkpoint");
         }
         UUID run = UUID.randomUUID();
-        ObjectNode anchor = (ObjectNode) first.deepCopy();
-        anchor.remove(List.of("items", "next_cursor"));
+        ObjectNode anchor = anchor(first);
         l.connection.setAutoCommit(false);
         try {
             fence(l);
-            SyncStoreGuards.verifyDagParentsInTransaction(l.connection, l.sourceId, l.resource, epoch);
+            SyncReadinessInspector.verifyDagParentsInTransaction(l.connection, l.sourceId, l.resource, epoch);
             String interruptOldSql = """
                     UPDATE dbo.dong_bo_luot
                     SET trang_thai = 'INTERRUPTED',
                         ma_loi = COALESCE(ma_loi, N'INTERRUPTED'),
-                        thoi_diem_ket_thuc = COALESCE(thoi_diem_ket_thuc, TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00'))
+                        thoi_diem_ket_thuc = COALESCE(thoi_diem_ket_thuc, %s)
                     WHERE he_thong_nguon_id = ? AND tai_nguyen = ? AND trang_thai = 'RUNNING' AND the_he < ?
-                    """;
+                    """.formatted(NOW_SQL);
             try (PreparedStatement s = l.connection.prepareStatement(interruptOldSql)) {
                 s.setLong(1, l.sourceId);
                 s.setNString(2, l.resource);
@@ -345,7 +349,7 @@ public class DurableSyncStore {
         if (!target.resource().equals(l.resource)) {
             throw new IllegalArgumentException("Wrong resource target");
         }
-        schemas.computeIfAbsent(l.resource, CtSchema::new).validate(page);
+        CtSchema.forResource(l.resource).validate(page);
         String payloadHash = hash(page.toString());
         String cursorHash = hash(usedCursor == null ? "INITIAL" : usedCursor);
         boolean finalPage = page.path("next_cursor").isNull();
@@ -357,7 +361,7 @@ public class DurableSyncStore {
         boolean committing = false;
         try {
             fence(l);
-            boolean parentsVerified = SyncStoreGuards.verifyDagParentsInTransaction(c, l.sourceId, l.resource, pageEpoch);
+            boolean parentsVerified = SyncReadinessInspector.verifyDagParentsInTransaction(c, l.sourceId, l.resource, pageEpoch);
             long processed;
             long previous;
             int completedPages;
@@ -381,9 +385,7 @@ public class DurableSyncStore {
                     previous = r.getLong(2);
                     completedPages = r.getInt(3);
                     anchor = json.readTree(r.getString(4));
-                    ObjectNode actual = (ObjectNode) page.deepCopy();
-                    actual.remove(List.of("items", "next_cursor"));
-                    if (!anchor.equals(actual)) {
+                    if (!anchor.equals(anchor(page))) {
                         throw new IllegalArgumentException("Export metadata changed");
                     }
                 }
@@ -562,7 +564,7 @@ public class DurableSyncStore {
             }
             if (l.groupId != null) {
                 // Re-check lock-manager liveness right before commit (0 table locks -> no AB-BA deadlock).
-                SyncStoreGuards.requireSession(l.connection, l.lock, l.groupLock);
+                SyncLockProtocol.requireSession(l.connection, l.lock, l.groupLock);
             }
             fault("page.beforeCommit", c);
             committing = true;

@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Neutral 24-resource DAG registry and 4-domain taxonomy for SYNC-01/SYNC-05..08A.
+ * Unified 24-resource CT-26 catalog, mapping inventory, DAG registry, and 4-domain taxonomy.
  * Contains zero subsystem-specific (DRL/HB/SHCN/MGHP) hardcoding.
  */
 public final class SyncResourceRegistry {
@@ -38,6 +38,19 @@ public final class SyncResourceRegistry {
         FACILITIES
     }
 
+    public record Field(
+            String sql,
+            String json,
+            String target,
+            String sqlType,
+            String localType,
+            boolean nullable,
+            String parent,
+            String raw,
+            String ref) {}
+
+    public record ResourceSpec(String resource, String table, String target, List<Field> fields) {}
+
     public record Entry(
             int dagOrder,
             String resource,
@@ -45,55 +58,88 @@ public final class SyncResourceRegistry {
             String sourceUrl,
             String targetTable,
             List<String> parents,
+            ResourceSpec spec,
             int defaultLimit,
             int maxLimit,
             long maxRows,
             long maxBytes,
-            long deadlineSeconds) {}
+            long deadlineSeconds) {
+
+        public List<Field> fields() {
+            return spec.fields();
+        }
+    }
+
+    private record DagSlot(String resource, Domain domain) {}
+
+    private static final List<DagSlot> DAG_LAYOUT = List.of(
+            new DagSlot("units", Domain.CATALOG_ORG),
+            new DagSlot("ethnicities", Domain.CATALOG_ORG),
+            new DagSlot("nationalities", Domain.CATALOG_ORG),
+            new DagSlot("localities", Domain.CATALOG_ORG),
+            new DagSlot("plans", Domain.CATALOG_ORG),
+            new DagSlot("cohorts", Domain.CATALOG_ORG),
+            new DagSlot("national-majors", Domain.CATALOG_ORG),
+            new DagSlot("reference-values", Domain.CATALOG_ORG),
+            new DagSlot("staff", Domain.PROFILES_CLASSES),
+            new DagSlot("programs", Domain.PROFILES_CLASSES),
+            new DagSlot("classes", Domain.PROFILES_CLASSES),
+            new DagSlot("students", Domain.PROFILES_CLASSES),
+            new DagSlot("class-advisors", Domain.PROFILES_CLASSES),
+            new DagSlot("class-officers", Domain.PROFILES_CLASSES),
+            new DagSlot("class-merges", Domain.PROFILES_CLASSES),
+            new DagSlot("courses", Domain.ACADEMIC_RESULTS),
+            new DagSlot("curriculum-items", Domain.ACADEMIC_RESULTS),
+            new DagSlot("academic-results", Domain.ACADEMIC_RESULTS),
+            new DagSlot("conduct-class-assignments", Domain.ACADEMIC_RESULTS),
+            new DagSlot("course-results", Domain.ACADEMIC_RESULTS),
+            new DagSlot("rooms", Domain.FACILITIES),
+            new DagSlot("room-usage", Domain.FACILITIES),
+            new DagSlot("room-locks", Domain.FACILITIES),
+            new DagSlot("room-lock-details", Domain.FACILITIES));
 
     private static final List<Entry> ENTRIES;
     private static final Map<String, Entry> BY_RESOURCE;
+    private static final Map<String, ResourceSpec> BY_TARGET;
     private static final List<String> HISTORY_NAMES;
     private static final Map<String, List<String>> DIRECT_CHILDREN;
 
     static {
         Map<String, JsonNode> profiles = loadProfiles();
-        List<Entry> list = List.of(
-                build(1, "units", Domain.CATALOG_ORG, "don_vi", List.of(), profiles),
-                build(2, "ethnicities", Domain.CATALOG_ORG, "dan_toc", List.of(), profiles),
-                build(3, "nationalities", Domain.CATALOG_ORG, "quoc_tich", List.of(), profiles),
-                build(4, "localities", Domain.CATALOG_ORG, "dia_phuong", List.of(), profiles),
-                build(5, "plans", Domain.CATALOG_ORG, "hoc_ky", List.of(), profiles),
-                build(6, "cohorts", Domain.CATALOG_ORG, "khoa_hoc", List.of(), profiles),
-                build(7, "national-majors", Domain.CATALOG_ORG, "nganh_quoc_gia", List.of(), profiles),
-                build(8, "reference-values", Domain.CATALOG_ORG, "tieu_thuc", List.of(), profiles),
-                build(9, "staff", Domain.PROFILES_CLASSES, "can_bo", List.of("units"), profiles),
-                build(10, "programs", Domain.PROFILES_CLASSES, "chuong_trinh_dao_tao",
-                        List.of("plans", "national-majors"), profiles),
-                build(11, "classes", Domain.PROFILES_CLASSES, "lop_sinh_hoat",
-                        List.of("units", "cohorts", "programs"), profiles),
-                build(12, "students", Domain.PROFILES_CLASSES, "sinh_vien",
-                        List.of("units", "ethnicities", "nationalities", "localities",
-                                "plans", "cohorts", "programs", "classes"), profiles),
-                build(13, "class-advisors", Domain.PROFILES_CLASSES, "phan_cong_co_van_lop",
-                        List.of("classes", "plans", "staff"), profiles),
-                build(14, "class-officers", Domain.PROFILES_CLASSES, "phan_cong_lop",
-                        List.of("classes", "plans", "students"), profiles),
-                build(15, "class-merges", Domain.PROFILES_CLASSES, "ghep_lop_sinh_hoat",
-                        List.of("plans", "classes"), profiles),
-                build(16, "courses", Domain.ACADEMIC_RESULTS, "hoc_phan", List.of(), profiles),
-                build(17, "curriculum-items", Domain.ACADEMIC_RESULTS, "khung_chuong_trinh",
-                        List.of("courses"), profiles),
-                build(18, "academic-results", Domain.ACADEMIC_RESULTS, "du_lieu_hoc_vu_dong_bo",
-                        List.of("programs", "plans", "students"), profiles),
-                build(19, "conduct-class-assignments", Domain.ACADEMIC_RESULTS, "phan_lop_ren_luyen",
-                        List.of("plans", "classes", "students"), profiles),
-                build(20, "course-results", Domain.ACADEMIC_RESULTS, "diem_ky_hoc",
-                        List.of("plans", "courses", "students"), profiles),
-                build(21, "rooms", Domain.FACILITIES, "phong_hoc", List.of(), profiles),
-                build(22, "room-usage", Domain.FACILITIES, "lich_su_dung_phong", List.of(), profiles),
-                build(23, "room-locks", Domain.FACILITIES, "khoa_phong", List.of(), profiles),
-                build(24, "room-lock-details", Domain.FACILITIES, "chi_tiet_khoa_phong", List.of(), profiles));
+        Map<String, ResourceSpec> specsByResource = loadMappingSpecs();
+        Map<String, ResourceSpec> byTarget = new LinkedHashMap<>(specsByResource.size());
+        for (ResourceSpec spec : specsByResource.values()) {
+            if (byTarget.put(spec.target(), spec) != null) {
+                throw new IllegalStateException("Duplicate CT-26 target table: " + spec.target());
+            }
+        }
+
+        Map<String, Integer> orderByResource = new LinkedHashMap<>(DAG_LAYOUT.size());
+        for (int i = 0; i < DAG_LAYOUT.size(); i++) {
+            orderByResource.put(DAG_LAYOUT.get(i).resource(), i + 1);
+        }
+
+        List<Entry> list = new ArrayList<>(DAG_LAYOUT.size());
+        for (int i = 0; i < DAG_LAYOUT.size(); i++) {
+            DagSlot slot = DAG_LAYOUT.get(i);
+            ResourceSpec spec = specsByResource.get(slot.resource());
+            if (spec == null) {
+                throw new IllegalStateException("Missing foundation-resources.json mapping for " + slot.resource());
+            }
+            Set<String> parentSet = new LinkedHashSet<>();
+            for (Field field : spec.fields()) {
+                if (field.parent() != null) {
+                    ResourceSpec parentSpec = byTarget.get(field.parent());
+                    if (parentSpec == null) {
+                        throw new IllegalStateException("Unknown parent table: " + field.parent());
+                    }
+                    parentSet.add(parentSpec.resource());
+                }
+            }
+            List<String> parents = new ArrayList<>(parentSet);
+            parents.sort(Comparator.comparingInt(name -> orderByResource.getOrDefault(name, Integer.MAX_VALUE)));
+            list.add(build(i + 1, slot.resource(), slot.domain(), spec, parents, profiles));
+        }
 
         if (list.size() != TOTAL_RESOURCES) {
             throw new IllegalStateException("Sync resource registry must contain exactly " + TOTAL_RESOURCES + " entries");
@@ -120,6 +166,7 @@ public final class SyncResourceRegistry {
 
         ENTRIES = List.copyOf(list);
         BY_RESOURCE = Collections.unmodifiableMap(byName);
+        BY_TARGET = Collections.unmodifiableMap(byTarget);
         var history = new ArrayList<>(byName.keySet());
         history.add(RETIRED_INTERNAL_MAJORS);
         HISTORY_NAMES = List.copyOf(history);
@@ -134,6 +181,28 @@ public final class SyncResourceRegistry {
 
     public static Set<String> allResourceNames() {
         return BY_RESOURCE.keySet();
+    }
+
+    public static ResourceSpec spec(String resource) {
+        Entry found = resource == null ? null : BY_RESOURCE.get(resource);
+        if (found == null) {
+            throw new IllegalArgumentException("Unknown CT-26 resource: " + resource);
+        }
+        return found.spec();
+    }
+
+    static ResourceSpec byTargetTable(String targetTable) {
+        ResourceSpec found = targetTable == null ? null : BY_TARGET.get(targetTable);
+        if (found == null) {
+            throw new IllegalArgumentException("Unknown CT-26 target table: " + targetTable);
+        }
+        return found;
+    }
+
+    static void identifier(String value) {
+        if (value == null || !value.matches("[A-Za-z_][A-Za-z_0-9]*")) {
+            throw new IllegalArgumentException("Invalid mapping identifier");
+        }
     }
 
     record HistoricalResource(int dagOrder, Domain domain) {}
@@ -289,7 +358,7 @@ public final class SyncResourceRegistry {
             int dagOrder,
             String resource,
             Domain domain,
-            String targetTable,
+            ResourceSpec spec,
             List<String> parents,
             Map<String, JsonNode> profiles) {
         JsonNode row = profiles.get(resource);
@@ -307,8 +376,40 @@ public final class SyncResourceRegistry {
                 || maxRows < 1 || maxBytes < 1 || deadlineSeconds < 1) {
             throw new IllegalStateException("Invalid pinned ct26-resources.json profile for " + resource);
         }
-        return new Entry(dagOrder, resource, domain, url, targetTable, List.copyOf(parents),
+        return new Entry(dagOrder, resource, domain, url, spec.target(), List.copyOf(parents), spec,
                 defaultLimit, maxLimit, maxRows, maxBytes, deadlineSeconds);
+    }
+
+    private static Map<String, ResourceSpec> loadMappingSpecs() {
+        try (var in = SyncResourceRegistry.class.getResourceAsStream("/contracts/foundation-resources.json")) {
+            if (in == null) {
+                throw new IllegalStateException("Missing /contracts/foundation-resources.json");
+            }
+            var rows = List.of(JSON.readValue(in, ResourceSpec[].class));
+            if (rows.size() != TOTAL_RESOURCES
+                    || rows.stream().map(ResourceSpec::resource).distinct().count() != TOTAL_RESOURCES) {
+                throw new IllegalStateException("Invalid CT-26 mapping inventory");
+            }
+            Map<String, ResourceSpec> map = new LinkedHashMap<>(rows.size());
+            for (ResourceSpec spec : rows) {
+                identifier(spec.table());
+                identifier(spec.target());
+                for (Field field : spec.fields()) {
+                    identifier(field.sql());
+                    identifier(field.target());
+                    if (field.raw() != null) {
+                        identifier(field.raw());
+                    }
+                    if (field.parent() != null) {
+                        identifier(field.parent());
+                    }
+                }
+                map.put(spec.resource(), spec);
+            }
+            return map;
+        } catch (IOException e) {
+            throw new IllegalStateException("Pinned mapping unavailable", e);
+        }
     }
 
     private static Map<String, JsonNode> loadProfiles() {

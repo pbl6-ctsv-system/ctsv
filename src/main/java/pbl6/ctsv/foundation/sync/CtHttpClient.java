@@ -20,7 +20,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow.Subscription;
 import java.util.concurrent.ThreadLocalRandom;
@@ -35,7 +34,6 @@ public class CtHttpClient implements AutoCloseable {
     private static final Logger LOG = LoggerFactory.getLogger(CtHttpClient.class);
     private static final Duration COMPLETE_READ_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration COMPLETE_TOTAL_BUDGET = Duration.ofSeconds(10);
-    private static final ConcurrentHashMap<String, CtSchema> SCHEMAS = new ConcurrentHashMap<>();
 
     public static final class RemoteFailure extends RuntimeException {
         public final int status;
@@ -93,7 +91,7 @@ public class CtHttpClient implements AutoCloseable {
         maxBytes = entry.maxBytes();
         timeout = Duration.ofSeconds(entry.deadlineSeconds() + 10);
         this.limit = limit;
-        schema = SCHEMAS.computeIfAbsent(resource, CtSchema::new);
+        schema = CtSchema.forResource(resource);
         client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     }
 

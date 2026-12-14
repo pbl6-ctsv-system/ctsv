@@ -2,7 +2,6 @@ package pbl6.ctsv.foundation.sync;
 
 import java.net.URI;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
@@ -196,6 +195,11 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
     public static ResourceRunner defaultResourceRunner(
             SyncDedicatedDataSource dedicatedDataSource,
             SyncOrchestratorProperties properties) {
+        var store = new DurableSyncStore(
+                dedicatedDataSource.dataSource(),
+                properties.expectedDatabase(),
+                properties.expectedInstance(),
+                properties.readGateLockTimeoutMs());
         return (sourceId, resource, groupId, onRunStarted) -> {
             URI baseUrl = properties.baseUrl();
             String serviceKey = properties.serviceKey();
@@ -203,11 +207,6 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
                 throw SyncErrors.sourceNotOpen("Cấu hình kết nối nguồn Đào tạo chưa được bật.");
             }
             SyncResourceRegistry.Entry entry = SyncResourceRegistry.entry(resource);
-            var store = new DurableSyncStore(
-                    dedicatedDataSource.dataSource(),
-                    properties.expectedDatabase(),
-                    properties.expectedInstance(),
-                    properties.readGateLockTimeoutMs());
             try (var client = new CtHttpClient(baseUrl, resource, serviceKey, entry.defaultLimit())) {
                 var service = new CtSyncService(
                         store, client, new JdbcFoundationTarget(resource),
@@ -245,7 +244,7 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
     }
 
     public long resolveActiveAuthoritativeSourceId(Connection conn) throws SQLException {
-        return SyncSourceResolver.activeId(conn, properties.authoritativeSourceCode())
+        return SyncLockProtocol.activeSourceId(conn, properties.authoritativeSourceCode())
                 .orElseThrow(() -> SyncErrors.sourceNotOpen("Nguồn đồng bộ Đào tạo chưa đăng ký hoặc đang tắt."));
     }
 
@@ -583,32 +582,8 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
             UUID runId,
             SyncErrors.Classified classified) {
         try {
-            inFencedItemTx(lease, c -> {
-                if (runId != null
-                        && !SyncLockProtocol.isSessionLockAlive(c, SyncLockProtocol.resourceLock(lease.sourceId(), resource))) {
-                    String sql = """
-                            UPDATE dbo.dong_bo_luot
-                            SET trang_thai = 'INTERRUPTED',
-                                ma_loi = COALESCE(ma_loi, N'INTERRUPTED'),
-                                chi_tiet_loi = COALESCE(chi_tiet_loi, ?),
-                                thoi_diem_ket_thuc = %s
-                            WHERE id = ? AND trang_thai = 'RUNNING'
-                            """.formatted(SyncGroupStore.NOW_SQL);
-                    try (PreparedStatement s = c.prepareStatement(sql)) {
-                        s.setNString(1, SyncErrors.defaultDetail("INTERRUPTED"));
-                        s.setObject(2, runId);
-                        if (s.executeUpdate() > 0) {
-                            DurableSyncStore.recordErrorColumnsInTransaction(
-                                    c, lease.sourceId(), resource, lease.groupId(),
-                                    "INTERRUPTED", SyncErrors.defaultDetail("INTERRUPTED"));
-                        }
-                    }
-                } else if (runId == null) {
-                    DurableSyncStore.recordErrorColumnsInTransaction(
-                            c, lease.sourceId(), resource, lease.groupId(),
-                            classified.code(), classified.detail());
-                }
-            });
+            inFencedItemTx(lease, c -> groupStore.interruptOrphanRunIfDead(
+                    c, lease.sourceId(), lease.groupId(), resource, runId, classified));
         } catch (Exception ex) {
             LOG.warn("Orphan run cleanup skipped for groupId={} resource={} ({})",
                     lease.groupId(), resource, ex.getClass().getSimpleName());

@@ -19,7 +19,6 @@ import javax.sql.DataSource;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 import org.aopalliance.intercept.MethodInterceptor;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
@@ -345,35 +344,5 @@ class FoundationReadExecutionPlanIT {
             }
             throw new AssertionError("Missing actual execution plan");
         }
-    }
-
-    @Test
-    void upgradesFromV85ToSixCoveringIndexes() throws Exception {
-        SyncTargetTestDatabase.resetAndMigrate("85").validate();
-        var jdbc = new JdbcTemplate(SyncTargetTestDatabase.dataSource());
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys.indexes WHERE name LIKE 'ix_sync_read[_]%'",
-                Integer.class)).isZero();
-        SyncTargetTestDatabase.migrateTo("86").validate();
-        assertCoveringIndexes();
-    }
-
-    @Test
-    void migratesWithSixSourceCoveringPresenceIndexes() throws Exception {
-        SyncTargetTestDatabase.resetAndMigrate(null).validate();
-        assertCoveringIndexes();
-    }
-
-    private void assertCoveringIndexes() throws Exception {
-        var jdbc = new JdbcTemplate(SyncTargetTestDatabase.dataSource());
-        assertThat(jdbc.queryForList("""
-                SELECT OBJECT_NAME(i.object_id)
-                FROM sys.indexes i
-                JOIN sys.index_columns k ON k.object_id=i.object_id AND k.index_id=i.index_id
-                WHERE i.name LIKE N'ix_sync_read[_]%' AND i.has_filter=1
-                  AND i.filter_definition LIKE N'%dang_hien_dien_nguon%1%'
-                  AND COL_NAME(k.object_id,k.column_id) = 'he_thong_nguon_id'
-                  AND k.is_included_column=1
-                """, String.class)).containsExactlyInAnyOrder(
-                "du_lieu_hoc_vu_dong_bo", "phan_lop_ren_luyen", "sinh_vien", "phan_cong_co_van_lop", "phan_cong_lop", "can_bo");
     }
 }
