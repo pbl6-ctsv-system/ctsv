@@ -520,6 +520,8 @@ class SyncSchemaAndMigrationIT {
         assertThat(programmes).filteredOn(p -> programmeIds.contains(p.id()))
                 .extracting(p -> p.code(), p -> p.nationalMajorId())
                 .containsExactlyInAnyOrder(tuple("CT-UP", national), tuple("CT-NULL", null));
+        // Validate the current entity model only after the historical V93 checks.
+        SyncTargetTestDatabase.migrateTo(null).validate();
         SyncTestSupport.assertHibernateValidate(ds);
     }
 

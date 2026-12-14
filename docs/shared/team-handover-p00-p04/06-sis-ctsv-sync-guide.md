@@ -9,7 +9,7 @@ Công cụ thực: [dev-sync.ps1](../../../dev-sync.ps1), [Sync.Common.ps1](../.
 - Hai checkout `ctsv` và `daotao` đầy đủ, thường cùng thư mục cha. Nếu khác: truyền `-SisRoot 'C:\work\daotao'` cho mỗi lệnh.
 - Hoàn tất [setup CTSV](02-installation-guide.md), có `ctsv_dev`, private home, classpath/helper đã build và leaf CA=false do máy mình tạo. Review/trust đúng leaf bằng `dev.ps1 certificate/trust` trước start.
 - SQL Server2022 instance `localhost\DEV2022`, Windows Authentication; current login phải là DB owner. Dynamic port đọc lại từ registry, không lấy port tác giả.
-- Migrations SIS V1–V5 và **V2 .sql.conf** phải có thật. Không sửa các migration này. Maven cache cần chuẩn bị online trên máy mới (cwd daotao):
+- Migrations SIS V1–V8 và **V2 .sql.conf** phải có thật. Không sửa các migration này. Maven cache cần chuẩn bị online trên máy mới (cwd daotao):
 
 ```powershell
 .\mvnw.cmd -B -ntp '-Dmaven.test.skip=true' package dependency:build-classpath
@@ -47,7 +47,7 @@ Cwd ctsv:
 .\dev-sync.ps1 status
 ```
 
-Expected: provider **https://127.0.0.1:9443**, DB sis_dev. Start chạy Boot JAR thật, không test harness, không migrate/seed/sync. HTTPS readiness yêu cầu401 INVALID_SERVICE_KEY ở units khi không gửi key. Có key được tạo riêng thì consumer gọi được cả units và ethnicities; resource grants chỉ mở hai resource demo.
+Provider chạy JAR Đào tạo trên **https://127.0.0.1:9443** với `sis_dev`. Lệnh start chỉ kiểm tra và khởi động. GET `units` thiếu khóa phải trả 401 `INVALID_SERVICE_KEY`. **Khóa dịch vụ CTSV trên DEV có quyền với cả 24 tài nguyên**, kể cả khi chỉ chạy demo. Giữ khóa trong cấu hình riêng của launcher.
 
 Full bootstrap ghi vào `don_vi` và `dan_toc`. Cả hai tài nguyên lưu checkpoint `epoch:U` tại `dong_bo_trang_thai`, lịch sử tại `dong_bo_luot`. Định danh ngoài ánh xạ sang PK CTSV. Xóa ở nguồn đánh dấu vắng. Đơn vị ngừng hoạt động có `is_active=false` và cả hai cờ hiện diện bằng 0.
 
@@ -115,7 +115,7 @@ Smoke kiểm cập nhật, thêm, xóa, khởi động lại và đọc checkpoi
 - FULL_SYNC_REQUIRED: engine recovery bounded hiện có; không thay timestamp/as_of thành U.
 - Khi mất checkpoint nhưng đã có mapping, ngừng chạy tự động. Xem quy trình xác nhận dưới đây.
 - Script hỗ trợ hai checkout trên **chính máy developer**, HTTPS loopback với leaf riêng. Kết nối máy SIS từ xa cần hostname/SAN/trust/source registry được phối hợp, chưa được script này kiểm chứng.
-- Provider đăng ký 24 binding CT-26 với 48 mẫu URL, gồm GET và completion. Đào tạo V8 và CTSV V93 cùng bỏ ngành nội bộ. Khóa demo chỉ được cấp `units,ethnicities`. Lệnh `all` của wrapper chạy đúng hai tài nguyên này.
+- Đào tạo V8 và CTSV V93 đã bỏ ngành nội bộ. Nền CTSV kiểm tại SYNC-10 là V98. Provider có 24 binding và 48 mẫu URL. `dev-sync.ps1 sync -Resource all` là lệnh demo cho `units` và `ethnicities`. Để chạy cả 24 tài nguyên, bật `daotao/dev.ps1 start`, sau đó `ctsv/dev.ps1 start -EnableSync` tại gốc từng repo. Dùng quyền `ctsv.sync.manage` tại `/quan-tri/dong-bo`. Cờ này bật điều phối CTSV và không thay đổi phạm vi khóa của provider.
 
 ### Duyệt lại baseline Đơn vị
 
