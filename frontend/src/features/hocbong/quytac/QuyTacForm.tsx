@@ -2,7 +2,7 @@ import {useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
-import {Button} from '../../../shared/ui/Button';
+import {HocBongButton as Button} from '../components/HocBongButton';
 import type {RuleCommand,RuleV2,RuleView} from '../types/rule';
 import {createRule,updateRule,readRuleView,loadRules,matchesRuleCommand} from '../api/rules';
 import {RuleSummary} from '../components/RuleConfiguration';
@@ -70,7 +70,7 @@ export function QuyTacForm({canWrite,client,mode,initial,onCancel,onSaved,onForb
  const fieldError=(path:string)=>linkedError&&invalid(path)?<span id={errorId} role="alert" className={styles.fieldError}>{error}</span>:null;
  const described=(path:string)=>linkedError&&invalid(path)?errorId:undefined;
  return <section className={styles.panel} aria-label="Soạn phiên quy tắc">
-  <div className={styles.formHeader}><h2 ref={heading} tabIndex={-1}>{editing?'Sửa phiên '+original?.version:bootstrap?'Chuẩn bị bộ quy tắc 1414':'Tạo phiên kế thừa'}</h2><Button variant="secondary" disabled={busy} onClick={onCancel}><span aria-hidden="true">← </span>Quay lại chi tiết</Button></div>
+  <div className={styles.formHeader}><h2 ref={heading} tabIndex={-1}>{editing?'Sửa phiên '+original?.version:bootstrap?'Chuẩn bị bộ quy tắc 1414':'Tạo phiên kế thừa'}</h2><Button icon="back" variant="secondary" disabled={busy} onClick={onCancel}>Quay lại chi tiết</Button></div>
   {original&&<p className={styles.muted}>{editing?'Phiên đang sửa':'Kế thừa'}: {original.decisionNumber} · Phiên {original.version}</p>}
   {bootstrap&&<p>Bộ ban đầu giữ các điều kiện và ngưỡng 1414 đã chốt. Nhập căn cứ và ngày hiệu lực để tạo.</p>}
   {!canWrite&&<p role="status">Quyền cấu hình đã thay đổi. Dữ liệu nhập được giữ để đối chiếu; hiện chưa thể lưu.</p>}
@@ -99,16 +99,16 @@ export function QuyTacForm({canWrite,client,mode,initial,onCancel,onSaved,onForb
    </fieldset>
    {error&&!linkedError&&<p role="alert" className={styles.error}>{error}</p>}
    {(phase==='conflict'||phase==='unknown')&&<section className={styles.recovery} aria-label="Đối chiếu kết quả">
-    <Button variant="secondary" disabled={busy} onClick={()=>void compare()}>{editing?'Tải bản mới để đối chiếu':'Đối chiếu danh mục trước khi tạo lại'}</Button>
+    <Button icon="reload" variant="secondary" disabled={busy} onClick={()=>void compare()}>{editing?'Tải bản mới để đối chiếu':'Đối chiếu danh mục trước khi tạo lại'}</Button>
     {latest&&<><RuleSummary rule={latest.rule}/>
      <Button variant="secondary" disabled={busy} onClick={()=>void confirm(latest)}>Mở bản đang lưu</Button>
-     {latest.rule.formatVersion===2&&latest.rule.editable&&<Button disabled={busy} onClick={()=>{setTag(latest.etag);setLatest(null);setPhase('editing');setError('');}}>Giữ dữ liệu nhập và dùng bản mới</Button>}
+     {latest.rule.formatVersion===2&&latest.rule.editable&&<Button icon="check" disabled={busy} onClick={()=>{setTag(latest.etag);setLatest(null);setPhase('editing');setError('');}}>Giữ dữ liệu nhập và dùng bản mới</Button>}
     </>}
-    {candidates!==null&&<>{candidates.length?<><p>Đã có phiên có cùng nội dung. Mở chi tiết để đối chiếu, không tạo thêm khi chưa xác minh.</p>{candidates.map(row=><Button key={row.id} variant="secondary" disabled={busy} onClick={async()=>{if(!begin())return;try{await onSaved(await readRuleView(client,row.id));}catch(e){if(!denied(e))setError(errorMessage(e));}finally{end();}}}>Mở {row.decisionNumber} · Phiên {row.version}</Button>)}</>:<><p>Chưa thấy phiên có cùng nội dung trong danh mục vừa đọc. Kiểm tra dữ liệu trước khi chủ động gửi lệnh mới.</p><Button disabled={busy||bootstrap} onClick={()=>{setPhase('editing');setCandidates(null);setError('');}}>Đã đối chiếu, tiếp tục chỉnh sửa</Button></>}</>}
+    {candidates!==null&&<>{candidates.length?<><p>Đã có phiên có cùng nội dung. Mở chi tiết để đối chiếu, không tạo thêm khi chưa xác minh.</p>{candidates.map(row=><Button key={row.id} variant="secondary" disabled={busy} onClick={async()=>{if(!begin())return;try{await onSaved(await readRuleView(client,row.id));}catch(e){if(!denied(e))setError(errorMessage(e));}finally{end();}}}>Mở {row.decisionNumber} · Phiên {row.version}</Button>)}</>:<><p>Chưa thấy phiên có cùng nội dung trong danh mục vừa đọc. Kiểm tra dữ liệu trước khi chủ động gửi lệnh mới.</p><Button icon="check" disabled={busy||bootstrap} onClick={()=>{setPhase('editing');setCandidates(null);setError('');}}>Đã đối chiếu, tiếp tục chỉnh sửa</Button></>}</>}
    </section>}
    <div className={styles.actions}>
-    {canWrite&&phase==='editing'&&<Button type="submit" disabled={busy}>{busy?'Đang lưu…':editing?'Lưu thay đổi':bootstrap?'Tạo bộ quy tắc 1414':'Tạo phiên mới'}</Button>}
-    {phase==='saved'&&<Button disabled={busy} onClick={()=>void confirm()}>Tải lại kết quả đã lưu</Button>}
+    {canWrite&&phase==='editing'&&<Button icon={editing?'save':'create'} type="submit" disabled={busy}>{busy?'Đang lưu…':editing?'Lưu thay đổi':bootstrap?'Tạo bộ quy tắc 1414':'Tạo phiên mới'}</Button>}
+    {phase==='saved'&&<Button icon="reload" disabled={busy} onClick={()=>void confirm()}>Tải lại kết quả đã lưu</Button>}
 
    </div>
   </form>

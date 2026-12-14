@@ -3,7 +3,7 @@ import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
 import {Alert} from '../../../shared/ui/Alert';
-import {Button} from '../../../shared/ui/Button';
+import {HocBongButton as Button} from './HocBongButton';
 import {loadRules,readRule} from '../api/rules';
 import type {ConfigurationSelection,RoundConfiguration,RoundDetail} from '../types/round';
 import type {RuleDetail,RuleV2} from '../types/rule';
@@ -47,7 +47,7 @@ export function RuleConfiguration({client,value,onChange,onRule,onForbidden,disa
   <legend>Cấu hình áp dụng</legend>
   <p>Chọn quyết định và phiên quy tắc, đối chiếu các ngưỡng trước khi lưu. Không sửa nội dung mẫu tại đây.</p>
   {loading&&<p role="status">Đang tải phiên quy tắc…</p>}{error&&<Alert>{error}</Alert>}
-  <div><Button variant="secondary" disabled={disabled||loading} onClick={()=>setReload(n=>n+1)}>Tải lại phiên quy tắc</Button></div>
+  <div><Button icon="reload" variant="secondary" disabled={disabled||loading} onClick={()=>setReload(n=>n+1)}>Tải lại phiên quy tắc</Button></div>
   {!loading&&!error&&items.length===0&&<p role="status">Chưa có phiên quy tắc hiện hành. Cần chuẩn bị phiên quy tắc trước khi tạo hoặc cấu hình lại đợt.</p>}
   <div className={styles.controls}>
    <label>Quyết định<select aria-label="Quyết định" disabled={loading||!items.length} value={decision} onChange={e=>{setChoice(e.target.value);onChange({...value,ruleVersionId:null});}}><option value="">Chọn quyết định</option>{[...new Set(items.map(r=>r.decisionNumber))].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
@@ -74,6 +74,6 @@ export function AppliedConfiguration({client,round,onForbidden}:{client:AuthClie
   {round.inputRevision===0&&<p>Đợt cũ chưa có đầy đủ lựa chọn áp dụng. Hệ thống không tự gán cấu hình mới.</p>}
   <dl className={styles.facts}><div><dt>Điều kiện tốt nghiệp</dt><dd>{round.applyGraduationEligibility===null?'Chưa chọn':round.applyGraduationEligibility?'Áp dụng':'Không áp dụng'}</dd></div><div><dt>Lọc loại CTĐT</dt><dd>{round.programTypeFilter===null?'Chưa chọn':round.programTypeFilter==='KHONG_LOC'?'Không lọc':round.programTypeFilter==='CN'?'Cử nhân (CN)':'Kỹ sư (KS)'}</dd></div></dl>
   {!round.ruleVersionId&&<p>Chưa chọn phiên quy tắc.</p>}{loading&&<p role="status">Đang đọc quy tắc đã lưu…</p>}
-  {error&&<><Alert>{error}</Alert><Button variant="secondary" onClick={()=>setReload(n=>n+1)}>Tải lại quy tắc đã lưu</Button></>}{data&&<RuleSummary rule={data}/>}
+  {error&&<><Alert>{error}</Alert><Button icon="reload" variant="secondary" onClick={()=>setReload(n=>n+1)}>Tải lại quy tắc đã lưu</Button></>}{data&&<RuleSummary rule={data}/>}
  </section>;
 }

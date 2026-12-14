@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 const template=JSON.parse(await readFile(new URL('../tests/fixtures/hocbong-rule-v2.json',import.meta.url),'utf8'));
-const route='/hoc-bong/kkht/quy-tac',base='/api/ctsv/hoc-bong/kkht/phien-quy-tac';
+const route='/quan-ly/hoc-bong/quy-tac',base='/api/ctsv/hoc-bong/kkht/phien-quy-tac';
 const runtime=globalThis.process??{env:{},argv:[]};
 const origin=runtime.env.CTSV_FRONTEND_ORIGIN??'http://127.0.0.1:5174';
 export async function fixture(browser){
@@ -16,10 +16,11 @@ export async function fixture(browser){
  const state={rows:[child,root],legacy:[legacy],student:false,posts:[],puts:[],lost:false,rejectPut:null,listError:false,readError:false,pageErrors:[]};
  const tags=new Map([['2','"r2"'],['3','"r3"'],['1','"r1"']]);page.on('pageerror',e=>state.pageErrors.push(e.message));
  await page.route(url=>url.pathname.startsWith('/api/'),async intercepted=>{
-  const request=intercepted.request(),url=new URL(request.url()),p=url.pathname,method=request.method();
-  const send=(json,status=200,headers={})=>intercepted.fulfill({status,json,headers});
+  const request=intercepted.request(),url=new URL(request.url()),p=url.pathname.replace('/api/ctsv/hoc-bong/quan-ly/','/api/ctsv/hoc-bong/'),method=request.method();
+  const send=(json,status=200,headers={})=>intercepted.fulfill({status,json:json&&typeof json==='object'?{...json,allowedActions:state.student?[]:json.formatVersion===2?['rule.inherit',...(json.editable?['rule.update']:[])]:Array.isArray(json.items)?['rule.create']:[]}:json,headers});
   if(p==='/api/xac-thuc/lam-moi-token'||p==='/api/xac-thuc/dang-nhap')return send({accessToken:'synthetic-t034',expiresIn:900});
   if(p==='/api/xac-thuc/toi')return send({accountId:'SYN034',username:'SYN034',functions:[]});
+  if(p==='/api/ctsv/nen-tang/toi/quyen-han')return send({authzRevision:'SYN034',identity:{userId:'81',studentId:state.student?'91':null,staffId:state.student?null:'91'},authFunctions:['ctsv.access'],platformPermissions:[],managementPermissions:state.student?{}:{HOC_BONG:['hocbong.kkht.round.read','hocbong.kkht.config.manage']},contextualAreas:{},degradedModules:[]});
   if(p==='/api/ctsv/nen-tang/toi/quyen-giao-dien')return send({student:state.student,mghpSpecialist:false,ctsvRoleAdmin:false});
   if(p==='/api/ctsv/hoc-bong/toi/nhom-chuc-nang')return send({student:state.student,specialist:!state.student});
   if(state.student)return send({code:'FORBIDDEN'},403);

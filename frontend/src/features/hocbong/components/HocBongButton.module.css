@@ -1,0 +1,3 @@
+.button{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:max-content;max-width:100%;justify-self:start;flex:0 1 auto}
+.button svg{flex:none}
+.label{display:inline-flex;align-items:center;gap:6px;min-width:0}

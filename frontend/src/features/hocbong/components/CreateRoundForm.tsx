@@ -3,7 +3,7 @@ import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
 import {Alert} from '../../../shared/ui/Alert';
-import {Button} from '../../../shared/ui/Button';
+import {HocBongButton as Button} from './HocBongButton';
 import {createRound,lookupCreation,readRoundContext} from '../api/rounds';
 import type {CreateRoundCommand,RoundView,SourceSemester,ScopeSelection,ScopeCatalogSnapshot,ConfigurationSelection} from '../types/round';
 import type {RuleV2} from '../types/rule';
@@ -80,12 +80,12 @@ export function CreateRoundForm({client,initialSource:source,memory,onCancel,onC
    {error&&<Alert>{error}</Alert>}
    {phase==='unknown'&&<div className={styles.recovery}>
     <Button disabled={busy} onClick={()=>void checkSaved()}>Kiểm tra kết quả tạo đợt</Button>
-    <Button variant="secondary" disabled={busy} onClick={()=>{if(intent.current)void send(intent.current);}}>Gửi lại cùng yêu cầu</Button>
+    <Button icon="send" variant="secondary" disabled={busy} onClick={()=>{if(intent.current)void send(intent.current);}}>Gửi lại cùng yêu cầu</Button>
    </div>}
    <div className={styles.actions}>
-    {phase==='editing'&&<Button type="submit" disabled={busy||stale||!source.selectable||!scopeReady(catalog,selection)||!configurationReady(configuration,rule)}>{busy?'Đang tạo…':'Tạo đợt xét'}</Button>}
-    {phase==='saved'&&<Button disabled={busy} onClick={()=>void checkSaved()}>Tải lại kết quả</Button>}
-    <Button variant="secondary" disabled={busy} onClick={onCancel}>Quay lại danh sách</Button>
+    {phase==='editing'&&<Button icon="create" type="submit" disabled={busy||stale||!source.selectable||!scopeReady(catalog,selection)||!configurationReady(configuration,rule)}>{busy?'Đang tạo…':'Tạo đợt xét'}</Button>}
+    {phase==='saved'&&<Button icon="reload" disabled={busy} onClick={()=>void checkSaved()}>Tải lại kết quả</Button>}
+    <Button icon="back" variant="secondary" disabled={busy} onClick={onCancel}>Quay lại danh sách</Button>
    </div>
   </form>
  </section>;

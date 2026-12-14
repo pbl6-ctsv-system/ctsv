@@ -1,5 +1,15 @@
 # Công cụ fixture và smoke DEV Học bổng
 
+## Menu và kích thước Học bổng — 14/12/2026, không migration
+
+`.\tools\dev\hocbong\MenuDensity.Smoke.ps1` so sánh các trang Học bổng với **Quản lý người dùng/Phân quyền CTSV** trên launcher DEV hiện có, viewport desktop1600 và mobile390 theo yêu cầu owner. Kiểm thứ tự menu, bỏ shortcut Học bổng trùng, URL gốc còn đọc được, tài khoản Sinh viên không có menu/quyền truy cập trực tiếp; chỉ đọc nghiệp vụ, không seed/cấp quyền/migrate. Credentials lấy từ cấu hình launcher trong bộ nhớ, không lưu token/password/storage state; report `target/hb-menu-density-dev.json`. Đây là kiểm responsive trên Chrome, không thay kiểm thiết bị mobile thật. Chạy trong terminal tương tác để giữ context khi lỗi.
+
+`node frontend/e2e/hocbong-configured-groups-stub.mjs` có11ca HTTP/Auth STUB, không DB: giữ các ca lỗi/quyền hiện có, desktop/mobile cho chữ **Xem nhóm**, focus, kích thước/scroll của hộp thoại; thêm backdrop/drag/ESC và chặn đóng khi busy. Chọn đúng ca bằng tham số, ví dụ `NCTDT-B03,NCTDT-B08,NCTDT-B09,NCTDT-B10`. B10 kiểm dấu phân cách tiền, số dư âm/phần lẻ và payload chính xác. Modal dùng cỡ460/600/680px theo nội dung, một Đóng ởfooter khôngicon. Không dùng STUB để kết luận backend/SQL hoặc upload thật đã đạt.
+
+Kiểm ô tiền: `node --test frontend/tests/hocbong-money-input.test.mjs`; browser Hội đồng chọn `HBMONEY-B01` trong `hocbong-council.mjs` (origin DEV, API/Auth STUB). Kiểm form quy tắc chọn `HBRULEVIEW` trong `hocbong-rule-layout.mjs`. Smoke DEV còn mở ô điều chỉnh tiền, kiểm định dạng rồi **Hủy**, xác minh không gửi lệnh ghi nghiệp vụ.
+
+Smoke cuối còn đọc ba bảng của dữ liệu SYN NCTDT **round3/run8**, kiểm12px bằng nhau, cột Hội đồng tự co, icon Tải lại và quay về đúng đợt/tab/lần xét; bấm Quay lại danh sách xóa preference. Chỉ lưu IDs/tab trong sessionStorage theo tài khoản Auth, không lưu dữ liệu sinh viên/token. Nếu dữ liệu mẫu này không còn, chuẩn bị lại theo workflow owning task; không tự đổi guard, seed/reset chỉ để test xanh. Ca STUB tập trung: `node frontend/e2e/hocbong-council.mjs HBTABLE-B01,HBRESUME-B01,HB083-B06,HB083-B11` với origin DEV đang chạy (API/Auth toàn bộ STUB).
+
 ## T08.6 — Giao diện gửi và kiểm tra kết quả (V97, không migration mới)
 
 `KiemTraUi.Smoke.ps1` kiểm desktop trên launcher DEV hiện có: menu/danh sách cho Chuyên viên, bộ lọc server, context gửi đúng phiên và chặn thiếu biên bản, truy cập trực tiếp bị từ chối cho Sinh viên. Script kiểm source/JAR, DB owner/marker/V97 và mẫu SYN9610 round3/run8 trước khi chạy; chỉ đọc dữ liệu nghiệp vụ, không cấp quyền, seed PDF hoặc gửi/xác nhận hồ sơ.
@@ -209,7 +219,7 @@ node --test frontend/tests/hocbong-runs-api.test.mjs frontend/tests/hocbong-run-
 node hocbong-runs.mjs
 ```
 
-Không migration mới, source vẫn V76. Kiểm UI desktop theo owner; không mobile/screenshot/storage-state. Bằng chứng backend fullpipeline ở mốc trước không được tính là SQL suite mới của T05.3. Lượt DEV tạo đúng một run mới trên SYN9710, sau đó đọc lại; tài khoản/fixture/các giới hạn và lỗi harness xem handover local `my_docs/plans/T05_3_HANDOVER.md`. Chưa UI chọn xuất T06.3 hoặc tệp T09.1a.
+Không migration mới, source vẫn V76. Kiểm UI desktop theo owner; không mobile/screenshot/storage-state. Bằng chứng backend fullpipeline ở mốc trước không được tính là SQL suite mới của T05.3. Lượt DEV tạo đúng một run mới trên SYN9710, sau đó đọc lại; tài khoản/fixture/các giới hạn và lỗi harness xem handover local [T05_3_HANDOVER.md](../../../my_docs/plans/archive/T05_3_HANDOVER.md). Chưa UI chọn xuất T06.3 hoặc tệp T09.1a.
 
 ## T06.2/T05.1.4 — full pipeline và lựa chọn xuất, 03/12/2026
 
@@ -290,7 +300,7 @@ $env:CTSV_FRONTEND_ORIGIN='https://127.0.0.1:5173'
 node hocbong-funds.mjs 'HB038-'
 ```
 
-T03.8 đã kiểm40Node,24browserSTUB(quỹ+overview),5hồi quyHSI07STUB và7chặngDEV thật; không fullsuite/MavenSQL. Không backend/API/migration mới, source/JAR/history69 giữ. Receipt riêng `hocbong-t038-smoke.json` không ghi đè lượt T03.6. [Bàn giao local](../../../my_docs/plans/T03_8_HANDOVER.md) ghi lệnh, stale-history regression, giới hạn G8/visual và phần run context chưa triển khai.
+T03.8 đã kiểm40Node,24browserSTUB(quỹ+overview),5hồi quyHSI07STUB và7chặngDEV thật; không fullsuite/MavenSQL. Không backend/API/migration mới, source/JAR/history69 giữ. Receipt riêng `hocbong-t038-smoke.json` không ghi đè lượt T03.6. [Bàn giao local](../../../my_docs/plans/archive/T03_8_HANDOVER.md) ghi lệnh, stale-history regression, giới hạn G8/visual và phần run context chưa triển khai.
 
 ## T03.6 — UI quỹ nhóm, 02/12/2026
 
@@ -310,7 +320,7 @@ $env:CTSV_FRONTEND_ORIGIN='https://127.0.0.1:5173'
 node hocbong-funds.mjs
 ```
 
-Node từ root: `node --test frontend/tests/hocbong-funds-api.test.mjs frontend/tests/hocbong-grouped-api.test.mjs frontend/tests/hocbong-grouped-navigation.test.mjs`. Build tại frontend: `npm.cmd run build`.26Node+15browserSTUB+4hồi quyHSI07STUB+6chặngbrowserDEV đạt ở lượt T03.6; không fullsuite/MavenSQL/engine/G8. Không migration mới; nguồn/JAR/history69 đã đối chiếu. Nếu checkout đổiLF/CRLF làm JAR/sourcebyte khác, đối chiếu nội dung/Flywaychecksum rồi build/start lại; không sửa migration/history để qua checker. Chi tiết lệnh/lỗi trung gian/giới hạn ở local `my_docs/plans/T03_6_HANDOVER.md`.
+Node từ root: `node --test frontend/tests/hocbong-funds-api.test.mjs frontend/tests/hocbong-grouped-api.test.mjs frontend/tests/hocbong-grouped-navigation.test.mjs`. Build tại frontend: `npm.cmd run build`.26Node+15browserSTUB+4hồi quyHSI07STUB+6chặngbrowserDEV đạt ở lượt T03.6; không fullsuite/MavenSQL/engine/G8. Không migration mới; nguồn/JAR/history69 đã đối chiếu. Nếu checkout đổiLF/CRLF làm JAR/sourcebyte khác, đối chiếu nội dung/Flywaychecksum rồi build/start lại; không sửa migration/history để qua checker. Chi tiết lệnh/lỗi trung gian/giới hạn ở local [T03_6_HANDOVER.md](../../../my_docs/plans/archive/T03_6_HANDOVER.md).
 
 ## T03.5 — API quỹ nhóm, 02/12/2026
 
@@ -332,7 +342,7 @@ Exact Accept `application/vnd.ctsv.hocbong.groups-1+json`, role Chuyên viên H�
 
 Fixture tái dùng SYN9710/Khóa2097/Ngành nội bộ SYN/all A+B và2SV có từ GroupScope/DirectInput. Chỉ thêm root số dư SYN **1.000.000,123456789012**; tổng phí **30.000.000,123456789**, phát sinh **2.400.000,00987654312**, ngân sách **3.400.000,133333332132 VND**. Không ghi CSV/account/quyền hoặc sửa tiền nguồn thật. Receipt ở DEV home ngoài Git; chạy lại kiểm đúng marker/giá trị và không nhân đôi/overwrite.
 
-Kiểm tập trung: `CanCuQuyValidatorTest`, `QuyHttpTest`, `QuyNhomSqlIT`; thêm `HsiDuLieuHttpTest`/`DotXetNhomHttpTest` và SQL `HsiDuLieuSqlIT`/guard sequence khi kiểm tác động. SQL dùng `ctsv_hocbong_test` đã xác minh owner/marker, fixture rollback; ca hai connection kiểm tranh fence/release, không phải committed race hoặc crash recovery. Chưa chạy fullsuite/freshDB V1–69/engine/UI/formal G8; kết quả thực và giới hạn chi tiết ở local `my_docs/plans/T03_5_HANDOVER.md` sau lượt kiểm.
+Kiểm tập trung: `CanCuQuyValidatorTest`, `QuyHttpTest`, `QuyNhomSqlIT`; thêm `HsiDuLieuHttpTest`/`DotXetNhomHttpTest` và SQL `HsiDuLieuSqlIT`/guard sequence khi kiểm tác động. SQL dùng `ctsv_hocbong_test` đã xác minh owner/marker, fixture rollback; ca hai connection kiểm tranh fence/release, không phải committed race hoặc crash recovery. Chưa chạy fullsuite/freshDB V1–69/engine/UI/formal G8; kết quả thực và giới hạn chi tiết ở local [T03_5_HANDOVER.md](../../../my_docs/plans/archive/T03_5_HANDOVER.md) sau lượt kiểm.
 
 ## HSI-10 — rollout đã kiểm, 02/12/2026
 
@@ -384,7 +394,7 @@ Fresh POST snapshot-hoc-vu/hoc-phi preview/confirm đã ngừng, trả410 `INPUT
 
 Tái dùng nhóm `SYN-HB-GROUP-20261202`/kỳ9710/đợt tạo bởi GroupScope smoke. Source fixture `SYN-HB-HSI56-20261202` có2SV, CTĐT theo học vụ khác current ở SV A, hai điểm học lại4,5/8,5, SV B ĐTBHB NULL; học phí10.000.000,1234567890 và20.000.000 VND, tổng exact30.000.000,123456789. Đây chỉ là kiểm dữ liệu; điểm4,5 vẫn là dữ liệu hợp lệ nhưng có thể không đạt điều kiện khi engine được làm. Decimal seed dùng invariant Decimal.Parse, không ép chuỗi tài chính qua cast PowerShell làm tròn. Script không UPDATE dữ liệu đã có; collision thì dừng. Không CSV/account/grant/DB reset hoặc input HB mới.
 
-Lượt này82unit/MockMvc/archive-parser,45SQL distinct(43+1retry+1ownership) và10chặng HTTP DEV đạt0fail/error/skip cuối. Không migration mới HSI-05/06: source/JAR/test/DEV vẫn66script/max67, V66 reserved; không fetch theo owner. UI nút kiểm dữ liệu/canonical nhóm thuộc HSI-07, không browser/UX/engine/G8 PASS từ smoke backend này. Receipt không secret ở DEV home/hocbong-hsi56-smoke.json; credentials chỉ RAM. Chi tiết và giới hạn ở handover local HSI_05_06_HANDOVER.md.
+Lượt này82unit/MockMvc/archive-parser,45SQL distinct(43+1retry+1ownership) và10chặng HTTP DEV đạt0fail/error/skip cuối. Không migration mới HSI-05/06: source/JAR/test/DEV vẫn66script/max67, V66 reserved; không fetch theo owner. UI nút kiểm dữ liệu/canonical nhóm thuộc HSI-07, không browser/UX/engine/G8 PASS từ smoke backend này. Receipt không secret ở DEV home/hocbong-hsi56-smoke.json; credentials chỉ RAM. Chi tiết và giới hạn ở handover local [HSI_05_06_HANDOVER.md](../../../my_docs/plans/archive/HSI_05_06_HANDOVER.md).
 
 ## HB-GROUP-SCOPE — backend nhóm Khóa–Ngành nội bộ, 02/12/2026
 

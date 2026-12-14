@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {formatMoneyInput,parseMoneyInput} from '../src/features/hocbong/components/money-input.mjs';
+import {money} from '../src/features/hocbong/api/council-draft.mjs';
+test('HBMONEY-N01 groups thousands without floating point or rounding',()=>{assert.equal(formatMoneyInput('12345678'),'12.345.678');const large='9'.repeat(38);assert.equal(parseMoneyInput(formatMoneyInput(large)),large);assert.equal(money(parseMoneyInput(formatMoneyInput(large))),true);});
+test('HBMONEY-N02 opening balances retain sign, twelve fraction digits and trailing zeros',()=>{for(const v of ['0','-1000000.120000000000','1234567890123456789012345.123456789012'])assert.equal(parseMoneyInput(formatMoneyInput(v,true),true),v);assert.equal(formatMoneyInput('-1000000.120000000000',true),'-1.000.000,120000000000');});
+test('HBMONEY-N03 localized paste and canonical decimal paste remain exact',()=>{assert.equal(parseMoneyInput('1.234.567'),'1234567');assert.equal(parseMoneyInput('-1.234.567,890123456789',true),'-1234567.890123456789');assert.equal(parseMoneyInput('-10.123456789012',true),'-10.123456789012');});
+test('HBMONEY-N04 deleting digits repairs existing grouping without moving the decimal',()=>{assert.equal(parseMoneyInput('1.23',false,true),'123');assert.equal(parseMoneyInput('-1.23,45',true,true),'-123.45');assert.equal(parseMoneyInput('12.3456',false,true),'123456');});
+test('HBMONEY-N05 invalid final amounts remain invalid rather than becoming a different number',()=>{for(const v of ['1.5','1,5','1e3','12x','-1','1..000'])assert.equal(money(parseMoneyInput(v)),false,v);assert.equal(parseMoneyInput('1e3'),'1e3');assert.equal(formatMoneyInput('1.5'),'1.5');});
+test('HBMONEY-N06 empty and intermediate signs/decimal keep editing state',()=>{assert.equal(formatMoneyInput(''),'');assert.equal(formatMoneyInput('-'),'-');assert.equal(formatMoneyInput('1234.',true),'1.234,');assert.equal(parseMoneyInput('1.234,',true),'1234.');});

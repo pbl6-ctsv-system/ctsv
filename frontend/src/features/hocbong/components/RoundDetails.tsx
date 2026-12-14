@@ -1,6 +1,6 @@
 import type {RoundDetail} from '../types/round';
 import type {AuthClient} from '../../../shared/types/api';
-import {Button} from '../../../shared/ui/Button';
+import {HocBongButton as Button} from './HocBongButton';
 import {AppliedConfiguration} from './RuleConfiguration';
 import styles from '../pages/KkhtRoundsPage.module.css';
 
