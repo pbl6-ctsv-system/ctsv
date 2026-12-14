@@ -39,9 +39,14 @@ import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.bindVerifiedL
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createAuthAccount;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createVerifiedUser;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.dbUtcNow;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureSource;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureStaff;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertCanonicalGrant;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertDeny;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertUnboundStudent;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertVerifiedProfileLink;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.isoProblemMapper;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.count;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.withSavepointRollback;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -217,7 +222,7 @@ class UserAdminIT {
             long staff = fixtureStaff(db, fixtureSource(db), "hidden999", "0", null, null);
             db.update("UPDATE dbo.can_bo SET nguoi_dung_id=? WHERE id=?", root.userId(), staff);
             var ordinary = createAuthAccount(db, role, "unbound-login", true, true);
-            AuthzIdentityAdminIT.insertVerifiedProfileLink(db, actor.accountId(), ordinary, "DAOTAO", "staff",
+            insertVerifiedProfileLink(db, actor.accountId(), ordinary, "DAOTAO", "staff",
                     "ext-hidden999");
             ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "hidden999")
                     .header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())
@@ -309,12 +314,12 @@ class UserAdminIT {
             var sourceId = fixtureSource(db);
             long staff = fixtureStaff(db, sourceId, "share", "0", null, null);
             db.update("UPDATE dbo.can_bo SET nguoi_dung_id=? WHERE id=?", linked.userId(), staff);
-            AuthzIdentityAdminIT.insertVerifiedProfileLink(db, actor.accountId(), root, "DAOTAO", "staff", "ext-share");
+            insertVerifiedProfileLink(db, actor.accountId(), root, "DAOTAO", "staff", "ext-share");
             ctx.mvc().perform(get(USERS + "/tai-khoan/" + linked.accountId()).header(HttpHeaders.AUTHORIZATION, AUTH))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.profiles").isEmpty())
                     .andExpect(jsonPath("$.email").doesNotHaveJsonPath());
             fixtureStaff(db, sourceId, "other", "0", null, null);
-            AuthzIdentityAdminIT.insertVerifiedProfileLink(db, actor.accountId(), linked.accountId(), "DAOTAO", "staff",
+            insertVerifiedProfileLink(db, actor.accountId(), linked.accountId(), "DAOTAO", "staff",
                     "ext-other");
             ctx.mvc()
                     .perform(get(USERS).param("tab", "staff").param("keyword", "other")
@@ -499,24 +504,6 @@ class UserAdminIT {
         });
     }
 
-    static long fixtureSource(JdbcTemplate db) {
-        var ids = db.queryForList("SELECT id FROM dbo.he_thong_ngoai WHERE ma='DAOTAO'", Long.class);
-        return ids.isEmpty() ? db.queryForObject("""
-                SET NOCOUNT ON; INSERT dbo.he_thong_ngoai(ma,ten,dang_hoat_dong) VALUES (?,'Synthetic SIS',1);
-                SELECT CAST(SCOPE_IDENTITY() AS bigint)
-                """, Long.class, "DAOTAO") : ids.getFirst();
-    }
-
-    static long fixtureStaff(JdbcTemplate db, long source, String code, String retired, String unit, String ended) {
-        return db.queryForObject("""
-                SET NOCOUNT ON;
-                INSERT dbo.can_bo(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,ma_cb,ho_ten,huu_tri_nguon,
-                                  ma_bo_phan_nguon,het_hieu_luc_nguon,dang_hien_dien_nguon)
-                VALUES (?,?,?,N'Synthetic staff',?,?,?,1);
-                SELECT CAST(SCOPE_IDENTITY() AS bigint)
-                """, Long.class, source, "ext-" + code, code, retired, unit, ended);
-    }
-
     @Test
     void selfChangeDoesNotRequireFoundationOrCtsvAccessAndRevokesAllSessions() throws Exception {
         withSavepointRollback(source, mapper, ctx -> {
@@ -638,7 +625,7 @@ class UserAdminIT {
             var id = createAuthAccount(db, role, "dual-target", true, false);
             long sis = fixtureSource(db);
             long staff = fixtureStaff(db, sis, "cb777", "0", null, null);
-            long student = AuthzIdentityAdminIT.insertUnboundStudent(db, sis, "sv-dual", "000012345",
+            long student = insertUnboundStudent(db, sis, "sv-dual", "000012345",
                     "Synthetic student");
             db.update("UPDATE dbo.sinh_vien SET trang_thai_hoc_tap_nguon='OTHER' WHERE id=?", student);
             ctx.mvc()
@@ -647,8 +634,8 @@ class UserAdminIT {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].code").value("000012345"))
                     .andExpect(jsonPath("$.items[0].eligibleForBatch").value(false))
                     .andExpect(jsonPath("$.items[0].className").value(Matchers.nullValue()));
-            AuthzIdentityAdminIT.insertVerifiedProfileLink(db, actor.accountId(), id, "DAOTAO", "staff", "ext-cb777");
-            AuthzIdentityAdminIT.insertVerifiedProfileLink(db, actor.accountId(), id, "DAOTAO", "student", "sv-dual");
+            insertVerifiedProfileLink(db, actor.accountId(), id, "DAOTAO", "staff", "ext-cb777");
+            insertVerifiedProfileLink(db, actor.accountId(), id, "DAOTAO", "student", "sv-dual");
             for (String term : List.of("000012345", "cb777", "dual-target", "Synthetic student")) {
                 ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", term)
                         .param("profileType", "staff").header(HttpHeaders.AUTHORIZATION, AUTH))
@@ -737,10 +724,6 @@ class UserAdminIT {
         });
     }
 
-    static int count(JdbcTemplate db, String sql, Object... args) {
-        return db.queryForObject(sql, Integer.class, args);
-    }
-
     @Test
     void finiteAdminCannotRemoveLastPermanentAdminAndAuditDoesNotExposeAccountAfterDeny() throws Exception {
         withSavepointRollback(source, mapper, ctx -> {
@@ -781,7 +764,7 @@ class UserAdminIT {
             var existing = createVerifiedUser(db, role, ctx.issuer(), "gate-existing", true, false, true);
             var fresh = createAuthAccount(db, role, "gate-fresh", true, true);
             var staff = fixtureStaff(db, fixtureSource(db), "sg009", "0", null, null);
-            AuthzIdentityAdminIT.insertVerifiedProfileLink(db, actor.accountId(), fresh, "DAOTAO", "staff",
+            insertVerifiedProfileLink(db, actor.accountId(), fresh, "DAOTAO", "staff",
                     "ext-sg009");
             var target = BASE + "/nguoi-dung/" + existing.userId();
             var tag = ctx.mvc().perform(get(target).header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())

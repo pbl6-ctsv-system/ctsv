@@ -201,7 +201,7 @@ export function UserAdminPage({
   const data = response?.key === key ? response.data : undefined;
   const error = response?.key === key ? response.error : undefined;
   const scope = JSON.stringify([tab, filters]);
-  const pending = pendingBatch(actorId);
+  const pending = pendingBatch(actorId, client.sessionGeneration());
   const filterPending = keyword.trim() !== (filters.keyword ?? '');
   const validTarget = !showCatalog && target && !accountId && target.url === url && !filterPending;
   const validBatch = !showCatalog && batch && (batch.previous || (scope === batch.scope && !filterPending));
@@ -352,6 +352,7 @@ export function UserAdminPage({
         target={accountId ? { id: accountId } : target!}
         onClose={closeAccount}
         onWritten={written}
+        onNavigate={onNavigate}
         refresh={refresh}
         passwordError={passwordError}
         authControls={authControls}

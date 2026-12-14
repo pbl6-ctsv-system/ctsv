@@ -8,38 +8,6 @@
   gap: 10px 14px;
 }
 
-.toolbar > input {
-  flex: 1 1 200px;
-  min-width: 0;
-}
-
-.actionGroup {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ed-sp-2);
-  flex-shrink: 0;
-  max-width: 100%;
-}
-
-.rowActions {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.compactEmpty {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--ed-r-md);
-  border: 1px dashed var(--ed-border-strong);
-  background: var(--ed-canvas);
-  font-size: var(--ed-text-compact);
-  color: var(--ed-text-3);
-}
-
 .filterField {
   display: flex;
   flex-direction: column;
@@ -85,18 +53,6 @@
   overflow-wrap: anywhere;
 }
 
-.pagination {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 4px;
-  font-size: var(--ed-text-compact);
-  color: var(--ed-text-3);
-  font-variant-numeric: tabular-nums;
-}
-
 .pillRow {
   display: flex;
   flex-wrap: wrap;
@@ -115,18 +71,6 @@
   font-size: var(--ed-text-xs);
   font-weight: 600;
   white-space: nowrap;
-}
-
-.badgeActive {
-  background: var(--ed-info-bg);
-  color: var(--ed-info-text);
-  border: 1px solid var(--ed-info-border);
-}
-
-.badgeScheduled {
-  background: var(--ed-warn-bg);
-  color: var(--ed-warn-text);
-  border: 1px solid var(--ed-warn-border);
 }
 
 .badgeEnded {
@@ -236,36 +180,6 @@
   flex-shrink: 0;
 }
 
-.breakdownGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: var(--ed-sp-3);
-}
-
-.subCard {
-  border: 1px solid var(--ed-border-strong);
-  border-radius: var(--ed-r-md);
-  padding: 12px 14px;
-  background: var(--ed-surface);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.subCardHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.subCardHeader h3,
-.subCardHeader h4 {
-  margin: 0;
-  font-size: var(--ed-text-base);
-  color: var(--ed-text-1);
-}
-
 .codeList {
   margin: 0;
   padding-left: 18px;
@@ -273,24 +187,6 @@
   flex-direction: column;
   gap: 4px;
   font-size: var(--ed-text-sm);
-}
-
-.dangerZone {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ed-sp-3);
-  padding: 12px 14px;
-  border: 1px solid var(--ed-err-border);
-  border-radius: var(--ed-r-md);
-  background: var(--ed-err-bg);
-}
-
-.dangerZone p {
-  margin: 4px 0 0;
-  font-size: var(--ed-text-compact);
-  color: var(--ed-err-text);
 }
 
 .compactBtn {
@@ -339,36 +235,6 @@
   font-size: var(--ed-text-sm);
   color: var(--ed-text-3);
   font-variant-numeric: tabular-nums;
-}
-
-.flatList {
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid var(--ed-border);
-  border-bottom: 1px solid var(--ed-border);
-  background: var(--ed-surface);
-}
-
-.flatRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ed-sp-3);
-  padding: 12px 4px;
-  border-bottom: 1px solid var(--ed-border);
-}
-
-.flatRow:last-child {
-  border-bottom: 0;
-}
-
-.flatRowMeta {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1 1 260px;
-  min-width: 0;
 }
 
 .flatPermList {
@@ -509,15 +375,6 @@
   cursor: pointer;
 }
 
-.dirSearchGrow {
-  flex: 1 1 220px;
-  min-width: 0;
-}
-
-.dirSelectCompact {
-  min-width: 150px;
-}
-
 .reasonMetaRow {
   display: flex;
   align-items: center;
@@ -531,34 +388,7 @@
   min-height: var(--ed-ctrl-h);
 }
 
-.dirTableActionCell {
-  white-space: nowrap;
-}
-
-.dirTableActionCell .rowActions {
-  justify-content: flex-end;
-}
-
 @media (max-width: 640px) {
-  .actionGroup {
-    flex-shrink: 1;
-  }
-
-  .dirSearchGrow,
-  .dirSelectCompact {
-    width: 100%;
-    min-width: 0;
-    flex: none;
-  }
-
-  .flatRow {
-    align-items: stretch;
-  }
-
-  .flatRow > button {
-    width: 100%;
-  }
-
   .filterField input:not([type='checkbox']),
   .filterField select,
   .filterField textarea {

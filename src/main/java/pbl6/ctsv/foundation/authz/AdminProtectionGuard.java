@@ -97,21 +97,89 @@ public final class AdminProtectionGuard implements AuthAdminGuardHook {
         }
     }
 
-    /** Captures both indefinite-valid and any-active admin_ctsv sets under lock at SQL @now. */
+    /** Captures both indefinite-valid and any-active admin_ctsv sets under lock at SQL @now in one SQL + Auth pass. */
     @Override
     public PreMutationSnapshot captureAdminCtsvSnapshotBeforeAuthMutation() {
         requireActiveTransaction();
-        return new PreMutationSnapshot(findValidIndefiniteAdminCtsvUserIds(), findActiveAdminCtsvUserIds());
+        var candidatesByUser = new LinkedHashMap<Long, Set<UUID>>();
+        var indefiniteUsers = new LinkedHashSet<Long>();
+
+        jdbc.query(
+                """
+                DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
+                SELECT p.nguoi_dung_id,
+                       d.ma_chu_the_dang_nhap,
+                       MAX(CASE WHEN p.hieu_luc_den IS NULL THEN 1 ELSE 0 END) AS has_indefinite
+                FROM dbo.phan_quyen_nguoi_dung p
+                JOIN dbo.vai_tro r ON r.id = p.vai_tro_id
+                JOIN dbo.nguoi_dung u ON u.id = p.nguoi_dung_id
+                JOIN dbo.dinh_danh_dang_nhap d ON d.nguoi_dung_id = u.id
+                WHERE p.ma_phan_he = N'CTSV'
+                  AND p.la_grant_chuan = 1
+                  AND p.don_vi_id IS NULL
+                  AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den > @now)
+                  AND p.hieu_luc_tu <= @now
+                  AND r.ma = N'admin_ctsv'
+                  AND r.dang_hoat_dong = 1
+                  AND u.dang_hoat_dong = 1
+                  AND u.thoi_diem_xoa IS NULL
+                  AND d.thoi_diem_xac_minh IS NOT NULL
+                  AND d.ma_nha_cung_cap = ?
+                  AND d.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ?
+                GROUP BY p.nguoi_dung_id, d.ma_chu_the_dang_nhap
+                """,
+                rs -> {
+                    long userId = rs.getLong("nguoi_dung_id");
+                    UUID accountId = parseCanonicalUuidOrNull(rs.getString("ma_chu_the_dang_nhap"));
+                    if (accountId != null) {
+                        candidatesByUser.computeIfAbsent(userId, ignored -> new LinkedHashSet<>()).add(accountId);
+                        if (rs.getInt("has_indefinite") == 1) {
+                            indefiniteUsers.add(userId);
+                        }
+                    }
+                },
+                trustedIssuer,
+                trustedIssuer);
+
+        if (candidatesByUser.isEmpty()) {
+            return new PreMutationSnapshot(Set.of(), Set.of());
+        }
+        // Exclusive sp_getapplock already serializes all L0/L1 admin-affecting writes; reading candidate Auth accounts
+        // without extra UPDLOCK avoids locking unrelated admins against concurrent login/refresh/password-reset TXs.
+        var validAccountCache = new LinkedHashMap<UUID, Boolean>();
+        var validActive = new LinkedHashSet<Long>();
+        var validIndefinite = new LinkedHashSet<Long>();
+        for (var entry : candidatesByUser.entrySet()) {
+            boolean hasValidAccount = false;
+            for (var accountId : entry.getValue()) {
+                boolean valid = validAccountCache.computeIfAbsent(accountId, id -> {
+                    var state = authReadPort.findAccountStateInCurrentTx(id, false);
+                    return state.isPresent() && state.get().active() && state.get().ctsvAccess();
+                });
+                if (valid) {
+                    hasValidAccount = true;
+                    break;
+                }
+            }
+            if (hasValidAccount) {
+                long userId = entry.getKey();
+                validActive.add(userId);
+                if (indefiniteUsers.contains(userId)) {
+                    validIndefinite.add(userId);
+                }
+            }
+        }
+        return new PreMutationSnapshot(Set.copyOf(validIndefinite), Set.copyOf(validActive));
     }
 
     /** Returns distinct nguoi_dung.id qualifying as valid indefinite active admin_ctsv at SQL @now. */
     public Set<Long> findValidIndefiniteAdminCtsvUserIds() {
-        return findQualifyingAdminCtsvUserIds(true);
+        return captureAdminCtsvSnapshotBeforeAuthMutation().validIndefiniteAdminUserIds();
     }
 
     /** Returns distinct nguoi_dung.id holding any currently active admin_ctsv grant (finite or indefinite) at SQL @now. */
     public Set<Long> findActiveAdminCtsvUserIds() {
-        return findQualifyingAdminCtsvUserIds(false);
+        return captureAdminCtsvSnapshotBeforeAuthMutation().activeAdminUserIds();
     }
 
     /**
@@ -270,60 +338,6 @@ public final class AdminProtectionGuard implements AuthAdminGuardHook {
         return Optional.empty();
     }
 
-    private Set<Long> findQualifyingAdminCtsvUserIds(boolean indefiniteOnly) {
-        requireActiveTransaction();
-        var candidatesByUser = new LinkedHashMap<Long, Set<UUID>>();
-        String endPredicate = indefiniteOnly
-                ? "AND p.hieu_luc_den IS NULL"
-                : "AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den > @now)";
-
-        jdbc.query(
-                """
-                DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
-                SELECT DISTINCT p.nguoi_dung_id, d.ma_chu_the_dang_nhap
-                FROM dbo.phan_quyen_nguoi_dung p
-                JOIN dbo.vai_tro r ON r.id = p.vai_tro_id
-                JOIN dbo.nguoi_dung u ON u.id = p.nguoi_dung_id
-                JOIN dbo.dinh_danh_dang_nhap d ON d.nguoi_dung_id = u.id
-                WHERE p.ma_phan_he = N'CTSV'
-                  AND p.la_grant_chuan = 1
-                  AND p.don_vi_id IS NULL
-                  """ + endPredicate + """
-                  AND p.hieu_luc_tu <= @now
-                  AND r.ma = N'admin_ctsv'
-                  AND r.dang_hoat_dong = 1
-                  AND u.dang_hoat_dong = 1
-                  AND u.thoi_diem_xoa IS NULL
-                  AND d.thoi_diem_xac_minh IS NOT NULL
-                  AND d.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ?
-                """,
-                rs -> {
-                    long userId = rs.getLong("nguoi_dung_id");
-                    UUID accountId = parseCanonicalUuidOrNull(rs.getString("ma_chu_the_dang_nhap"));
-                    if (accountId != null) {
-                        candidatesByUser.computeIfAbsent(userId, ignored -> new LinkedHashSet<>()).add(accountId);
-                    }
-                },
-                trustedIssuer);
-
-        if (candidatesByUser.isEmpty()) {
-            return Set.of();
-        }
-        // Exclusive sp_getapplock already serializes all L0/L1 admin-affecting writes; reading candidate Auth accounts
-        // without extra UPDLOCK avoids locking unrelated admins against concurrent login/refresh/password-reset TXs.
-        var validUserIds = new LinkedHashSet<Long>();
-        for (var entry : candidatesByUser.entrySet()) {
-            for (var accountId : entry.getValue()) {
-                var state = authReadPort.findAccountStateInCurrentTx(accountId, false);
-                if (state.isPresent() && state.get().active() && state.get().ctsvAccess()) {
-                    validUserIds.add(entry.getKey());
-                    break;
-                }
-            }
-        }
-        return Set.copyOf(validUserIds);
-    }
-
     private Set<Long> findL1UsersForAccounts(Collection<UUID> accountIds) {
         var result = new LinkedHashSet<Long>();
         for (var accountId : accountIds) {
@@ -334,11 +348,15 @@ public final class AdminProtectionGuard implements AuthAdminGuardHook {
                     """
                     SELECT DISTINCT d.nguoi_dung_id
                     FROM dbo.dinh_danh_dang_nhap d
-                    WHERE d.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ?
+                    WHERE d.ma_nha_cung_cap = ?
+                      AND d.ma_chu_the_dang_nhap = ?
+                      AND d.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ?
                       AND d.ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2 = ?
                       AND d.thoi_diem_xac_minh IS NOT NULL
                     """,
                     (rs, n) -> rs.getLong(1),
+                    trustedIssuer,
+                    accountId.toString(),
                     trustedIssuer,
                     accountId.toString());
             result.addAll(rows);
@@ -352,7 +370,7 @@ public final class AdminProtectionGuard implements AuthAdminGuardHook {
         }
     }
 
-    private static UUID parseCanonicalUuidOrNull(String raw) {
+    public static UUID parseCanonicalUuidOrNull(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
         }

@@ -20,6 +20,7 @@ import pbl6.ctsv.auth.AuthIdentityReadPort.VerifiedProfileLink;
 import pbl6.ctsv.auth.AuthUserManagementPort.Account;
 import pbl6.ctsv.auth.AuthUserManagementPort;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
+import pbl6.ctsv.foundation.authz.AdminProtectionGuard;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.HasNextPage;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.HasNextPageResponse;
@@ -180,7 +181,7 @@ final class UserAdminReadModel {
     private static final String BINDINGS = """
             SELECT b.ma_chu_the_dang_nhap subject,u.id,u.ho_ten,u.dia_chi_email,u.dang_hoat_dong,u.thoi_diem_xoa,u.authz_version
             FROM dbo.dinh_danh_dang_nhap b JOIN dbo.nguoi_dung u ON u.id=b.nguoi_dung_id
-            WHERE b.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2=? AND b.thoi_diem_xac_minh IS NOT NULL
+            WHERE b.ma_nha_cung_cap=? AND b.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2=? AND b.thoi_diem_xac_minh IS NOT NULL
             """;
 
     private static Identity identity(ResultSet r) throws SQLException {
@@ -189,8 +190,9 @@ final class UserAdminReadModel {
     }
 
     Identity owner(UUID account) {
-        var rows = db.query(BINDINGS + " AND b.ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2=?",
-                (r, n) -> identity(r), support.trustedIssuer(), account.toString());
+        String subject = account.toString();
+        var rows = db.query(BINDINGS + " AND b.ma_chu_the_dang_nhap=? AND b.ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2=?",
+                (r, n) -> identity(r), support.trustedIssuer(), support.trustedIssuer(), subject, subject);
         if (rows.size() > 1) {
             throw conflict();
         }
@@ -205,31 +207,30 @@ final class UserAdminReadModel {
         Map<UUID, List<UUID>> siblings = new HashMap<>();
         var malformed = new HashSet<UUID>();
         var all = new HashSet<UUID>();
+        String accountsJson = http.toCanonicalJson(accounts);
         db.query("""
                 SELECT t.ma_chu_the_dang_nhap,b.ma_chu_the_dang_nhap
                 FROM dbo.dinh_danh_dang_nhap t
                 JOIN dbo.nguoi_dung u ON u.id=t.nguoi_dung_id AND u.thoi_diem_xoa IS NULL
                 JOIN dbo.dinh_danh_dang_nhap b ON b.nguoi_dung_id=u.id
-                WHERE t.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2=?
-                  AND b.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2=?
+                WHERE t.ma_nha_cung_cap=? AND t.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2=?
+                  AND b.ma_nha_cung_cap=? AND b.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2=?
                   AND t.thoi_diem_xac_minh IS NOT NULL AND b.thoi_diem_xac_minh IS NOT NULL
+                  AND t.ma_chu_the_dang_nhap IN (SELECT value FROM OPENJSON(?))
                   AND t.ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2 IN (SELECT value FROM OPENJSON(?))
                 """, rs -> {
             String key = rs.getString(1);
             UUID target = UUID.fromString(key.stripTrailing());
-            try {
-                String subject = rs.getString(2);
-                UUID sibling = UUID.fromString(subject);
-                if (!key.equals(target.toString()) || !subject.equals(sibling.toString())) {
-                    malformed.add(target);
-                    return;
-                }
-                siblings.computeIfAbsent(target, ignored -> new ArrayList<>()).add(sibling);
-                all.add(sibling);
-            } catch (IllegalArgumentException invalid) {
+            String subject = rs.getString(2);
+            UUID sibling = AdminProtectionGuard.parseCanonicalUuidOrNull(subject);
+            if (!key.equals(target.toString()) || sibling == null) {
                 malformed.add(target);
+                return;
             }
-        }, support.trustedIssuer(), support.trustedIssuer(), http.toCanonicalJson(accounts));
+            siblings.computeIfAbsent(target, ignored -> new ArrayList<>()).add(sibling);
+            all.add(sibling);
+        }, support.trustedIssuer(), support.trustedIssuer(), support.trustedIssuer(), support.trustedIssuer(),
+                accountsJson, accountsJson);
         var ordinary = auth.ordinaryAccountIds(all);
         var visible = new HashSet<UUID>();
         siblings.forEach((id, ids) -> {
@@ -254,7 +255,9 @@ final class UserAdminReadModel {
                     continue;
                 }
                 clauses.add(
-                        "(h.ma COLLATE Latin1_General_100_BIN2=? AND p.ma_dinh_danh_ben_ngoai COLLATE Latin1_General_100_BIN2=?)");
+                        "(h.ma=? AND p.ma_dinh_danh_ben_ngoai=? AND h.ma COLLATE Latin1_General_100_BIN2=? AND p.ma_dinh_danh_ben_ngoai COLLATE Latin1_General_100_BIN2=?)");
+                args.add(link.sourceSystem());
+                args.add(link.sourceId());
                 args.add(link.sourceSystem());
                 args.add(link.sourceId());
             }
@@ -446,24 +449,17 @@ final class UserAdminReadModel {
 
     private void indexBindings(Directory index) {
         db.query(BINDINGS, r -> {
-            String subject = r.getString("subject");
-            UUID id = null;
-            try {
-                if (subject != null && subject.length() == 36) {
-                    id = UUID.fromString(subject);
-                }
-            } catch (IllegalArgumentException invalid) {
-                // A malformed verified binding must not silently enable identity edits.
-            }
-            var account = index.accounts.get(id);
-            if (account == null || !subject.equals(id.toString())) {
+            // A malformed verified binding must not silently enable identity edits.
+            UUID id = AdminProtectionGuard.parseCanonicalUuidOrNull(r.getString("subject"));
+            var account = id == null ? null : index.accounts.get(id);
+            if (account == null) {
                 index.unresolved.add(r.getLong("id"));
                 return;
             }
             var identity = identity(r);
             index.owners.put(id, identity);
             index.bindings.computeIfAbsent(identity.id(), ignored -> new ArrayList<>()).add(account);
-        }, support.trustedIssuer());
+        }, support.trustedIssuer(), support.trustedIssuer());
     }
 
     private void indexProfiles(Directory index, Long sourceId) {
@@ -555,16 +551,18 @@ final class UserAdminReadModel {
     }
 
     boolean emailExists(String email) {
-        return email != null && db.queryForObject(
-                "SELECT COUNT(*) FROM dbo.nguoi_dung WHERE " + AuthzIdentityAdminReadModel.NORMALIZED_EMAIL_SQL + "=?",
-                Integer.class, AuthzIdentityAdminReadModel.EMAIL_TRIM_CHARS, email) > 0;
+        return AuthzIdentityAdminReadModel.emailExists(db, email, null);
     }
 
     private static final Set<String> MANUAL_ISSUES = Set.of("EMAIL_CONFLICT", "EMAIL_INVALID", "STATUS_UNKNOWN",
             "STATUS_EXCLUDED");
 
+    List<String> profileIssues(Profile p, VerifiedSourceContext context) {
+        return issues(p, context, null, true);
+    }
+
     List<String> creationIssues(Profile p, VerifiedSourceContext context) {
-        var failures = issues(p, context, null, true);
+        var failures = profileIssues(p, context);
         if (p.owner() != null || auth.linkTaken(p.link())) {
             failures.add("LINK_CONFLICT");
         }

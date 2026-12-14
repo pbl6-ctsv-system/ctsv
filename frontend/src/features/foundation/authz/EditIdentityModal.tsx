@@ -73,6 +73,7 @@ export function EditIdentityModal({
   const [noChangeNote, setNoChangeNote] = useState('');
   const [busy, setBusy] = useState(false);
   const inFlightRef = useRef(false);
+  const lastLoadedRef = useRef<{ userId: string; etag: string }>({ userId: '', etag: '' });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -86,11 +87,13 @@ export function EditIdentityModal({
           setDetail(res.data);
           setEtag(res.etag);
           // Preserve the draft after a business conflict when the identity did not change.
-          if (!etag || etag !== res.etag) {
+          const changed = lastLoadedRef.current.userId !== userId || lastLoadedRef.current.etag !== res.etag;
+          lastLoadedRef.current = { userId, etag: res.etag };
+          if (changed) {
             setFullName(res.data.fullName ?? '');
             setEmail(res.data.email ?? '');
+            setActive(res.data.active);
           }
-          setActive(res.data.active);
           setAttachStaffId('');
           setAttachStudentId('');
         }

@@ -48,6 +48,8 @@ import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.RACE_REASON_P
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.assertCleanBaseline;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.bindVerifiedLogin;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.cleanupRaceRows;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertUnboundStudent;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertVerifiedProfileLink;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createAuthAccount;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createLiveAdminServices;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.dbUtcNow;
@@ -824,6 +826,7 @@ class AuthzIdentityAdminIT {
                 setup.update("DELETE FROM dbo.he_thong_ngoai WHERE id = ?", sourceId);
             }
         }
+        assertCleanBaseline(setup, null);
     }
 
     private long ensureExternalSystem(JdbcTemplate jdbc, String code) {
@@ -836,22 +839,6 @@ class AuthzIdentityAdminIT {
                 Long.class, code, code);
     }
 
-    static void insertVerifiedProfileLink(
-            JdbcTemplate jdbc, UUID actorAccId, UUID targetAccId, String sourceSystem, String profileType, String sourceId) {
-        UUID eventId = UUID.randomUUID();
-        jdbc.update("""
-                DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
-                INSERT dbo.NhatKyAuth(SuKienID, MaTuongQuan, ThoiDiem, ActorID, TaiKhoanDichID, HanhDong, LyDo)
-                VALUES (?, ?, @now, ?, ?, N'ACCOUNT_LINKS_CHANGED', N'Synthetic AUTHZ-05 IT')
-                """, eventId.toString(), UUID.randomUUID().toString(), actorAccId.toString(), targetAccId.toString());
-        long auditId = jdbc.queryForObject("SELECT ID FROM dbo.NhatKyAuth WHERE SuKienID = ?", Long.class, eventId.toString());
-        jdbc.update("""
-                DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
-                INSERT dbo.LienKetHoSo(TaiKhoanID, HeThongNguon, LoaiHoSo, DinhDanhNguon, TaoLuc, XacMinhLuc, CanCuXacMinh, NhatKyTaoID)
-                VALUES (?, ?, ?, ?, @now, @now, N'Verified synthetic test', ?)
-                """, targetAccId.toString(), sourceSystem, profileType, sourceId, auditId);
-    }
-
     private long insertUnboundStaff(JdbcTemplate jdbc, long sourceId, String extId, String maCb, String fullName) {
         return jdbc.queryForObject("""
                 SET NOCOUNT ON;
@@ -859,14 +846,5 @@ class AuthzIdentityAdminIT {
                 VALUES (?, ?, ?, ?, NULL);
                 SELECT CAST(SCOPE_IDENTITY() AS bigint);
                 """, Long.class, sourceId, extId, maCb, fullName);
-    }
-
-    static long insertUnboundStudent(JdbcTemplate jdbc, long sourceId, String extId, String mssv, String fullName) {
-        return jdbc.queryForObject("""
-                SET NOCOUNT ON;
-                INSERT dbo.sinh_vien(he_thong_nguon_id, ma_dinh_danh_ben_ngoai, mssv, ho_ten, nguoi_dung_id)
-                VALUES (?, ?, ?, ?, NULL);
-                SELECT CAST(SCOPE_IDENTITY() AS bigint);
-                """, Long.class, sourceId, extId, mssv, fullName);
     }
 }

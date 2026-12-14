@@ -8,7 +8,17 @@ import { EditIdentityModal } from '../authz/EditIdentityModal';
 import { getIdentity, updateIdentity } from '../authz/authzAdminApi';
 import { validateIdentityFields, validateReason } from '../authz/authzAdminModel';
 import { account, changeAccount, createAccount, sourceError } from './userAdminApi';
-import { completeProfiles, statuses, tones, reasonText, type Row, type Detail } from './userAdminModel';
+import {
+  completeProfiles,
+  resolveCreateIdempotencyKey,
+  retainCreateIdempotencyKey,
+  statuses,
+  tones,
+  reasonText,
+  type IdempotencySlot,
+  type Row,
+  type Detail,
+} from './userAdminModel';
 import s from './UserAdmin.module.css';
 
 export type AuthControls = ComponentType<{
@@ -38,6 +48,7 @@ export function UserAccountDialog({
   target,
   onClose,
   onWritten,
+  onNavigate,
   refresh,
   reloadTarget,
   passwordError,
@@ -49,6 +60,7 @@ export function UserAccountDialog({
   target: Target;
   onClose: () => void;
   onWritten: (message: string) => void;
+  onNavigate: (url: string, replace?: boolean) => void;
   refresh: () => void;
   reloadTarget: (signal: AbortSignal) => Promise<void>;
   passwordError: (value: string) => string;
@@ -93,7 +105,7 @@ export function UserAccountDialog({
       refresh();
     }
   }
-  const key = useRef('');
+  const keySlot = useRef<IdempotencySlot | undefined>(undefined);
   const detail = loaded?.detail;
   const identityChange = action === 'lockIdentity' || action === 'unlockIdentity';
   const create = action === 'create';
@@ -228,13 +240,19 @@ export function UserAccountDialog({
   async function applyAction(action: Action, reason: string, email: string | null, fullName?: string) {
     let message = actions[action] + ' thành công.';
     if (create && row) {
-      key.current ||= crypto.randomUUID();
       const targetFields =
         row.tab === 'system' ? { username: values.username, fullName } : { profileId: row.profileId };
+      const nextSlot = resolveCreateIdempotencyKey(keySlot.current, {
+        tab: row.tab,
+        ...targetFields,
+        email,
+        reason,
+      });
+      keySlot.current = nextSlot;
       const result = await createAccount(
         client,
         { tab: row.tab, ...targetFields, email, initialPassword: values.initialPassword, reason },
-        key.current,
+        nextSlot.key,
       );
       if (result.idempotencyReplayed) {
         message = 'Tài khoản đã được tạo ở lần gửi trước. Mật khẩu nhập lại không được áp dụng.';
@@ -296,6 +314,7 @@ export function UserAccountDialog({
     } catch (err) {
       setError(err);
       if (err instanceof ApiError) {
+        keySlot.current = retainCreateIdempotencyKey(keySlot.current, err.status);
         const mapped: Record<string, string> = {};
         for (const item of err.fieldErrors) {
           const name = item.field === 'password' ? passwordField : item.field;
@@ -317,6 +336,7 @@ export function UserAccountDialog({
   const edit =
     action === 'update' && detail?.userId && detail.allowedActions.includes('update') ? (
       <EditIdentityModal
+        key={detail.userId}
         client={client}
         userId={detail.userId}
         allowStatusChange={false}
@@ -348,7 +368,7 @@ export function UserAccountDialog({
       if (controller.signal.aborted) {
         return;
       }
-      key.current = '';
+      keySlot.current = undefined;
       setFields({});
       setError(undefined);
     } catch (err) {
@@ -459,7 +479,16 @@ export function UserAccountDialog({
 
                 {buttons(['completeAccount', 'update', 'lockIdentity', 'unlockIdentity'])}
                 {canManageRoles && detail.userId && (
-                  <a className={s.link} href={ROLES_PATH + '?tab=grants'}>
+                  <a
+                    className={s.link}
+                    href={ROLES_PATH + '?tab=grants'}
+                    onClick={(event) => {
+                      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) {
+                        event.preventDefault();
+                        onNavigate(ROLES_PATH + '?tab=grants');
+                      }
+                    }}
+                  >
                     Mở Phân quyền CTSV
                   </a>
                 )}

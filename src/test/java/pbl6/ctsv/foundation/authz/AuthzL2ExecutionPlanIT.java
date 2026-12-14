@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.xml.sax.InputSource;
+import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,32 +46,22 @@ class AuthzL2ExecutionPlanIT {
                         JOIN dbo.RLKhoaDot k ON k.ID = l.KhoaDotID WHERE k.DotID = ?
                         """, Integer.class, fixture.roundId())).isEqualTo(4000);
 
-                assertCoveringIndexSeek(connection, "khoa", """
-                        SELECT CASE WHEN EXISTS (
-                            SELECT 1 FROM dbo.RLKhoaDot k
-                            WHERE k.DaiDienKhoaID = ? AND k.DaiDienKhoaID IS NOT NULL AND k.DotID = ?
-                        ) THEN 1 ELSE 0 END
-                        """, new long[]{fixture.staffId(), fixture.roundId()},
+                assertCoveringIndexSeek(connection, "khoa",
+                        DrlContextualRoleContributor.SQL_MODE_KHOA,
+                        new long[]{fixture.staffId()}, 2,
                         "IX_RLKhoaDot_Authz_DaiDien", planDirectory);
-                assertCoveringIndexSeek(connection, "gvcn", """
-                        SELECT CASE WHEN EXISTS (
-                            SELECT 1 FROM dbo.RLLopDot l JOIN dbo.RLKhoaDot k ON k.ID = l.KhoaDotID
-                            WHERE l.GVCNID = ? AND l.GVCNID IS NOT NULL AND k.DotID = ?
-                        ) THEN 1 ELSE 0 END
-                        """, new long[]{fixture.staffId(), fixture.roundId()},
+                assertCoveringIndexSeek(connection, "gvcn",
+                        DrlContextualRoleContributor.SQL_MODE_GVCN,
+                        new long[]{fixture.staffId()}, 2,
                         "IX_RLLopDot_Authz_GVCN", planDirectory);
-                assertCoveringIndexSeek(connection, "lop-truong", """
-                        SELECT CASE WHEN EXISTS (
-                            SELECT 1 FROM dbo.RLLopDot l JOIN dbo.RLKhoaDot k ON k.ID = l.KhoaDotID
-                            WHERE l.LopTruongID = ? AND l.LopTruongID IS NOT NULL AND k.DotID = ?
-                        ) THEN 1 ELSE 0 END
-                        """, new long[]{fixture.studentId(), fixture.roundId()},
+                assertCoveringIndexSeek(connection, "lop-truong",
+                        DrlContextualRoleContributor.SQL_MODE_LOP_TRUONG,
+                        new long[]{fixture.studentId()}, 2,
                         "IX_RLLopDot_Authz_LopTruong", planDirectory);
-                assertCoveringIndexSeek(connection, "dot", """
-                        SELECT CASE WHEN EXISTS (
-                            SELECT 1 FROM dbo.RLDot d WHERE d.TrangThai = ? AND d.ID >= ?
-                        ) THEN 1 ELSE 0 END
-                        """, new long[]{0, fixture.roundId()}, "IX_RLDot_Authz_TrangThai", planDirectory);
+                assertCoveringIndexSeek(connection, "dot",
+                        DrlContextualRoleContributor.SQL_ROUND_LIFECYCLE,
+                        new long[]{}, 1,
+                        "IX_RLDot_Authz_TrangThai", planDirectory);
             } finally {
                 connection.rollback();
             }
@@ -108,9 +99,9 @@ class AuthzL2ExecutionPlanIT {
         long semesterId = sql.queryForObject(
                 "INSERT dbo.hoc_ky(ma) OUTPUT inserted.id VALUES (?)", Long.class, prefix);
         sql.update("""
-                INSERT dbo.RLDot(MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV,
+                INSERT dbo.RLDot(MaDot, TenDot, HocKyID, BieuMauID, TrangThai, BatDauSV, KetThucSV,
                                  BatDauLop, KetThucLop, BatDauKhoa, KetThucKhoa)
-                VALUES (?, N'Synthetic', ?, ?, '2099-01-01', '2099-02-01',
+                VALUES (?, N'Synthetic', ?, ?, 1, '2099-01-01', '2099-02-01',
                         '2099-02-01', '2099-03-01', '2099-03-01', '2099-04-01')
                 """, prefix, semesterId, formId);
         long roundId = sql.queryForObject("SELECT ID FROM dbo.RLDot WHERE MaDot = ?", Long.class, prefix);
@@ -146,9 +137,9 @@ class AuthzL2ExecutionPlanIT {
     }
 
     private void assertCoveringIndexSeek(
-            Connection connection, String name, String query, long[] parameters,
+            Connection connection, String name, String query, long[] parameters, int expectedFirstCol,
             String expectedIndex, Path directory) throws Exception {
-        String xml = captureActualPlan(connection, name, query, parameters);
+        String xml = captureActualPlan(connection, name, query, parameters, expectedFirstCol);
         Path planFile = directory.resolve(name + ".sqlplan");
         Files.writeString(planFile, xml);
 
@@ -174,7 +165,7 @@ class AuthzL2ExecutionPlanIT {
     }
 
     private String captureActualPlan(
-            Connection connection, String name, String query, long[] parameters) throws Exception {
+            Connection connection, String name, String query, long[] parameters, int expectedFirstCol) throws Exception {
         var plans = new ArrayList<String>();
         boolean resultSeen = false;
         try (var setting = connection.createStatement()) {
@@ -194,7 +185,7 @@ class AuthzL2ExecutionPlanIT {
                             if (value != null && value.contains("<ShowPlanXML")) {
                                 plans.add(value);
                             } else {
-                                assertThat(resultSet.getInt(1)).as(name + " EXISTS result").isEqualTo(1);
+                                assertThat(resultSet.getInt(1)).as(name + " first column").isEqualTo(expectedFirstCol);
                                 resultSeen = true;
                             }
                         }

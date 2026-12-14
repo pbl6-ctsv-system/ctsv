@@ -228,16 +228,6 @@ public final class AuthzCatalogAdminService {
         });
     }
 
-    public List<PermissionSummaryResponse> listPermissions(
-            ActorSession actor,
-            String moduleCode,
-            String applicableModuleCode,
-            String requiredScope,
-            Boolean active) {
-        return support.executeAuthorizedRead(
-                actor, () -> listPermissionsInAuthorizedReadTx(moduleCode, applicableModuleCode, requiredScope, active));
-    }
-
     List<PermissionSummaryResponse> listPermissionsInAuthorizedReadTx(
             String moduleCode,
             String applicableModuleCode,
@@ -391,21 +381,6 @@ public final class AuthzCatalogAdminService {
         });
     }
 
-    public PageResponse<AuditEntryResponse> listAuditLogs(
-            ActorSession actor,
-            Long filterActorUserId,
-            String targetType,
-            String targetId,
-            Instant from,
-            Instant to,
-            Integer page,
-            Integer size) {
-        return support.executeAuthorizedRead(
-                actor,
-                () -> listAuditLogsInAuthorizedReadTx(
-                        actor, filterActorUserId, targetType, targetId, from, to, page, size));
-    }
-
     PageResponse<AuditEntryResponse> listAuditLogsInAuthorizedReadTx(
             ActorSession actor, Long filterActorUserId,
             String targetType,
@@ -427,7 +402,7 @@ public final class AuthzCatalogAdminService {
         args.add(AuthzAdminSupport.toUtcOffset(window.from()));
         args.add(AuthzAdminSupport.toUtcOffset(window.to()));
         // Account UUIDs and snapshots are restricted even when searching by target ID or counting results.
-        if (!support.visibility(actor).expanded()) {
+        if (!support.hasUsersManage(actor)) {
             where.append(" AND target_type <> N'ACCOUNT'");
         } else {
             var roots = support.rootAccounts();

@@ -33,19 +33,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.RACE_REASON_PREFIX;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.assertCleanBaseline;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.cleanupRaceRows;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.count;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createAuthAccount;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createLiveAdminServices;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createVerifiedUser;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureSource;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureStaff;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertCanonicalGrant;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertDeny;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertUnboundStudent;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertVerifiedProfileLink;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.isoProblemMapper;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.runConcurrent;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.withSavepointRollback;
 import static pbl6.ctsv.foundation.authz.admin.UserAdminIT.AUTH;
 import static pbl6.ctsv.foundation.authz.admin.UserAdminIT.USERS;
-import static pbl6.ctsv.foundation.authz.admin.UserAdminIT.count;
-import static pbl6.ctsv.foundation.authz.admin.UserAdminIT.fixtureSource;
-import static pbl6.ctsv.foundation.authz.admin.UserAdminIT.fixtureStaff;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class UserBatchIT {
@@ -133,7 +135,7 @@ class UserBatchIT {
                     SELECT CAST(SCOPE_IDENTITY() AS bigint)
                     """, Long.class, sis);
             for (int i = 0; i < 102; i++) {
-                var id = AuthzIdentityAdminIT.insertUnboundStudent(db, sis, "batch-" + i, "%09d".formatted(i + 1),
+                var id = insertUnboundStudent(db, sis, "batch-" + i, "%09d".formatted(i + 1),
                         "Synthetic " + i);
                 db.update("UPDATE dbo.sinh_vien SET trang_thai_hoc_tap_nguon='DANG_HOC',lop_hien_tai_id=? WHERE id=?",
                         i == 101 ? null : classId, id);
@@ -206,7 +208,7 @@ class UserBatchIT {
             var protectedId = createAuthAccount(db, role, "batch-root", false, true);
             db.update("INSERT dbo.TaiKhoan_VaiTro SELECT ?,ID FROM dbo.VaiTro WHERE MaVaiTro='AUTH_ADMIN'",
                     protectedId.toString());
-            AuthzIdentityAdminIT.insertVerifiedProfileLink(db, actor.accountId(), protectedId, "DAOTAO", "staff",
+            insertVerifiedProfileLink(db, actor.accountId(), protectedId, "DAOTAO", "staff",
                     "ext-00106");
             var input = preview("staff", "SHARED", a, b, c, d, e, root, conflict, bad);
             var page = send(ctx, "/xem-truoc", input, 200);

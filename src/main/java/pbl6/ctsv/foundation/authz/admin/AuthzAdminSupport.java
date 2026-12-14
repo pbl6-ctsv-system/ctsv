@@ -31,6 +31,7 @@ import pbl6.ctsv.auth.AuthIdentityReadPort;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
+import pbl6.ctsv.foundation.authz.AdminProtectionGuard;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.FieldError;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActorSession;
@@ -210,11 +211,17 @@ public final class AuthzAdminSupport {
                 SELECT dang_hoat_dong, thoi_diem_xoa FROM dbo.nguoi_dung WHERE id = ?
                   AND EXISTS (SELECT 1 FROM dbo.dinh_danh_dang_nhap b
                               WHERE b.nguoi_dung_id = dbo.nguoi_dung.id AND b.thoi_diem_xac_minh IS NOT NULL
+                                AND b.ma_nha_cung_cap = ?
+                                AND b.ma_chu_the_dang_nhap = ?
                                 AND b.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ?
                                 AND b.ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2 = ?)
                 """,
                 (rs, n) -> new L1Status(rs.getBoolean(1), rs.getObject(2) != null),
-                actor.userId(), trustedIssuer, actor.accountId().toString());
+                actor.userId(),
+                trustedIssuer,
+                actor.accountId().toString(),
+                trustedIssuer,
+                actor.accountId().toString());
         if (l1Rows.isEmpty() || l1Rows.getFirst().deleted()) {
             throw new AuthzException(
                     403,
@@ -248,32 +255,46 @@ public final class AuthzAdminSupport {
      * check only live L1B {@code ctsv.roles.manage}; direct service callers run the full 3-layer check.
      */
     public void requireLiveRolesManageForRead(ActorSession actor) {
+        requireLivePlatformPermissionForRead(actor, ROLES_MANAGE_PERMISSION);
+    }
+
+    public <T> T executeUserRead(ActorSession actor, Supplier<T> action) {
+        return executeInReadTx(() -> {
+            requireLiveUsersManageForRead(actor);
+            return action.get();
+        });
+    }
+
+    public void requireLiveUsersManageForRead(ActorSession actor) {
+        requireLivePlatformPermissionForRead(actor, USERS_MANAGE_PERMISSION);
+    }
+
+    private void requireLivePlatformPermissionForRead(ActorSession actor, String permissionCode) {
         if (actor == null || actor.accountId() == null) {
             throw new AuthzException(
                     401, "UNAUTHENTICATED", "RELOGIN", "Xác thực không hợp lệ", "Thiếu ngữ cảnh xác thực hợp lệ.");
         }
         if (!actor.entryVerified()) {
-            requireLiveRolesManage(actor);
+            requireLivePlatformPermission(actor, permissionCode);
             return;
         }
-        var decision = authzPort.checkPlatformPermission(actor.userId(), ROLES_MANAGE_PERMISSION);
+        var decision = authzPort.checkPlatformPermission(actor.userId(), permissionCode);
         if (!decision.allowed()) {
             throw AuthzException.fromDecision(decision);
         }
-    }
-
-    public <T> T executeUserRead(ActorSession actor, Supplier<T> action) {
-        return executeInReadTx(() -> {
-            requireLiveUsersManage(actor);
-            return action.get();
-        });
     }
 
     public void requireLiveUsersManage(ActorSession actor) {
         requireLivePlatformPermission(actor, USERS_MANAGE_PERMISSION);
     }
 
+    boolean hasUsersManage(ActorSession actor) {
+        return authzPort.checkPlatformPermission(actor.userId(), USERS_MANAGE_PERMISSION).allowed();
+    }
+
     record IdentityVisibility(boolean expanded, Set<Long> protectedUsers) {
+        static final IdentityVisibility MINIMAL = new IdentityVisibility(false, Set.of());
+
         boolean allows(long userId) {
             return expanded && !protectedUsers.contains(userId);
         }
@@ -291,22 +312,28 @@ public final class AuthzAdminSupport {
     }
 
     IdentityVisibility visibility(ActorSession actor) {
-        if (!authzPort.checkPlatformPermission(actor.userId(), USERS_MANAGE_PERMISSION).allowed()) {
-            return new IdentityVisibility(false, Set.of());
+        if (!hasUsersManage(actor)) {
+            return IdentityVisibility.MINIMAL;
         }
+        return new IdentityVisibility(true, loadProtectedUsers());
+    }
+
+    Set<Long> loadProtectedUsers() {
         var roots = authReadPort.rootAccountsInCurrentTx();
         String subjects = roots.stream().map(id -> "\"" + id + "\"")
                 .collect(Collectors.joining(",", "[", "]"));
         var protectedUsers = jdbc.query("""
                 SELECT DISTINCT nguoi_dung_id FROM dbo.dinh_danh_dang_nhap
-                WHERE ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ? AND thoi_diem_xac_minh IS NOT NULL
+                WHERE ma_nha_cung_cap = ?
+                  AND ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ?
+                  AND thoi_diem_xac_minh IS NOT NULL
                   AND (DATALENGTH(ma_chu_the_dang_nhap) <> 72
                     OR TRY_CONVERT(uniqueidentifier,ma_chu_the_dang_nhap) IS NULL
                     OR ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2 <>
                        LOWER(CONVERT(nvarchar(36),TRY_CONVERT(uniqueidentifier,ma_chu_the_dang_nhap)))
                     OR ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2 IN (SELECT value FROM OPENJSON(?)))
-                """, (r, n) -> r.getLong(1), trustedIssuer, subjects);
-        return new IdentityVisibility(true, Set.copyOf(protectedUsers));
+                """, (r, n) -> r.getLong(1), trustedIssuer, trustedIssuer, subjects);
+        return Set.copyOf(protectedUsers);
     }
 
     Set<UUID> rootAccounts() {
@@ -326,12 +353,14 @@ public final class AuthzAdminSupport {
                 SELECT ma_chu_the_dang_nhap
                 FROM dbo.dinh_danh_dang_nhap
                 WHERE nguoi_dung_id = ?
+                  AND ma_nha_cung_cap = ?
                   AND ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ?
                   AND thoi_diem_xac_minh IS NOT NULL
                 ORDER BY ma_chu_the_dang_nhap
                 """,
                 (rs, n) -> rs.getString(1),
                 userId,
+                trustedIssuer,
                 trustedIssuer);
     }
 
@@ -352,13 +381,9 @@ public final class AuthzAdminSupport {
     private static List<UUID> parseVerifiedSubjects(List<String> subjects) {
         var ids = new ArrayList<UUID>(subjects.size());
         for (String subject : subjects) {
-            try {
-                var parsed = UUID.fromString(subject);
-                if (parsed.toString().equals(subject)) {
-                    ids.add(parsed);
-                }
-            } catch (IllegalArgumentException ignored) {
-                // Ignore non-UUID subject bindings
+            var parsed = AdminProtectionGuard.parseCanonicalUuidOrNull(subject);
+            if (parsed != null) {
+                ids.add(parsed);
             }
         }
         return ids;
