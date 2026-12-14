@@ -44,13 +44,25 @@ public final class AuthzGrantReader {
                        u.dang_hoat_dong,
                        u.thoi_diem_xoa,
                        u.authz_version,
-                       (SELECT MIN(sv.id) FROM dbo.sinh_vien sv WHERE sv.nguoi_dung_id = u.id AND sv.thoi_diem_xoa IS NULL) AS student_id,
-                       (SELECT COUNT(*) FROM dbo.sinh_vien sv WHERE sv.nguoi_dung_id = u.id AND sv.thoi_diem_xoa IS NULL) AS student_count,
-                       (SELECT MIN(cb.id) FROM dbo.can_bo cb WHERE cb.nguoi_dung_id = u.id) AS staff_id,
-                       (SELECT COUNT(*) FROM dbo.can_bo cb WHERE cb.nguoi_dung_id = u.id) AS staff_count
+                       sv.student_id,
+                       sv.student_count,
+                       cb.staff_id,
+                       cb.staff_count
                 FROM dbo.dinh_danh_dang_nhap d
                 JOIN dbo.nguoi_dung u ON u.id = d.nguoi_dung_id
-                WHERE d.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ?
+                OUTER APPLY (
+                    SELECT MIN(s.id) AS student_id, COUNT(*) AS student_count
+                    FROM dbo.sinh_vien s
+                    WHERE s.nguoi_dung_id = u.id AND s.thoi_diem_xoa IS NULL
+                ) sv
+                OUTER APPLY (
+                    SELECT MIN(c.id) AS staff_id, COUNT(*) AS staff_count
+                    FROM dbo.can_bo c
+                    WHERE c.nguoi_dung_id = u.id
+                ) cb
+                WHERE d.ma_nha_cung_cap = ?
+                  AND d.ma_chu_the_dang_nhap = ?
+                  AND d.ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ?
                   AND d.ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2 = ?
                   AND d.thoi_diem_xac_minh IS NOT NULL
                 """,
@@ -70,6 +82,8 @@ public final class AuthzGrantReader {
                             studentId,
                             staffId);
                 },
+                issuer,
+                accountId.toString(),
                 issuer,
                 accountId.toString());
         if (rows.size() > 1) {

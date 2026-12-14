@@ -13,20 +13,9 @@ export interface OffsetPage {
   totalPages: number;
 }
 
-export interface HasNextPage {
-  number: number;
-  size: number;
-  hasNext: boolean;
-}
-
 export interface PageResponse<T> {
   items: T[];
   page: OffsetPage;
-}
-
-export interface HasNextPageResponse<T> {
-  items: T[];
-  page: HasNextPage;
 }
 
 export interface EffectiveBreakdownResponse {
@@ -155,20 +144,6 @@ export interface IdentityDetailResponse extends IdentitySummaryResponse {
   authzVersion: number;
 }
 
-export interface VerifiedProfileLinkResponse {
-  sourceSystem: string;
-  profileType: ProfileType | string;
-  sourceId: string;
-}
-
-export interface UnactivatedAccountResponse {
-  accountId: string;
-  username: string;
-  active: boolean;
-  ctsvAccess: boolean;
-  verifiedProfileLinks: VerifiedProfileLinkResponse[];
-}
-
 export interface UnboundProfileResponse {
   profileId: string;
   profileType: ProfileType | string;
@@ -192,14 +167,6 @@ export interface UpdateGrantPayload {
   effectiveFrom?: string;
   effectiveTo?: string;
   clearEffectiveTo?: true;
-  reason: string;
-}
-
-export interface CreateIdentityPayload {
-  accountId: string;
-  fullName: string;
-  email: string;
-  profiles: ProfileAttachmentPayload[];
   reason: string;
 }
 

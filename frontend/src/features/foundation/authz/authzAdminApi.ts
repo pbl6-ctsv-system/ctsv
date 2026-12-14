@@ -5,10 +5,8 @@ import { buildQueryString, isStrongEtag } from './authzAdminModel';
 import type {
   AuditEntryResponse,
   CreateGrantPayload,
-  CreateIdentityPayload,
   GrantDetailResponse,
   GrantSummaryResponse,
-  HasNextPageResponse,
   IdentityDetailResponse,
   IdentitySummaryResponse,
   PageResponse,
@@ -16,7 +14,6 @@ import type {
   ProfileType,
   RoleSummaryResponse,
   RoleTemplateResponse,
-  UnactivatedAccountResponse,
   UnboundProfileResponse,
   UpdateGrantPayload,
   UpdateIdentityPayload,
@@ -342,24 +339,6 @@ export async function getIdentity(
   return toEntityWithEtag(res);
 }
 
-export async function listUnactivatedAccounts(
-  client: AuthClient,
-  filters: {
-    keyword?: string;
-    page?: number;
-    size?: number;
-  },
-  signal?: AbortSignal,
-): Promise<HasNextPageResponse<UnactivatedAccountResponse>> {
-  const qs = buildQueryString(filters);
-  const res = await apiJson<HasNextPageResponse<UnactivatedAccountResponse>>(
-    client,
-    `${ROLES_API}/tai-khoan-chua-kich-hoat${qs}`,
-    { signal },
-  );
-  return res.data;
-}
-
 export async function listUnboundProfiles(
   client: AuthClient,
   params: {
@@ -378,19 +357,6 @@ export async function listUnboundProfiles(
     { signal },
   );
   return res.data;
-}
-
-export async function createIdentity(
-  client: AuthClient,
-  payload: CreateIdentityPayload,
-  idempotencyKey: string,
-): Promise<EntityWithEtag<IdentityDetailResponse>> {
-  const res = await apiJson<IdentityDetailResponse>(client, IDENTITIES_API, {
-    method: 'POST',
-    body: payload,
-    idempotencyKey,
-  });
-  return toEntityWithEtag(res);
 }
 
 export async function updateIdentity(

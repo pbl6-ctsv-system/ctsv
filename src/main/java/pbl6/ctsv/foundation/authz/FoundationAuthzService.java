@@ -135,12 +135,6 @@ public final class FoundationAuthzService implements FoundationAuthzPort {
         return new DirectBootstrapResult(catalog, platform, Collections.unmodifiableMap(management));
     }
 
-    /** Bootstrap projection of contextual areas from one subsystem contributor using the shared RAM catalog. */
-    public Map<DynamicScope, AreaAccessView> resolveContextualAreas(
-            SubsystemCode subsystem, List<DynamicRolePresence> presences) {
-        return resolveContextualAreas(catalogCache.currentSnapshot(), subsystem, presences);
-    }
-
     Map<DynamicScope, AreaAccessView> resolveContextualAreas(
             PermissionCatalog catalog, SubsystemCode subsystem, List<DynamicRolePresence> presences) {
         return resolver.resolveContextualAreas(catalog, subsystem, presences);

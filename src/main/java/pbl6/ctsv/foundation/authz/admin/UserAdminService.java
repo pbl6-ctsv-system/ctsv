@@ -79,10 +79,12 @@ public final class UserAdminService {
     }
 
     AdminResult<Map<String, Object>> detail(ActorSession actor, UUID id) {
-        return support.executeUserRead(actor, () -> {
-            var detail = users.detail(id, actor.userId());
-            return AdminResult.ok(detail.body(), detail.account().rootAdmin() ? null : detail.etag());
-        });
+        return support.executeUserRead(actor, () -> detailInAuthorizedReadTx(actor, id));
+    }
+
+    AdminResult<Map<String, Object>> detailInAuthorizedReadTx(ActorSession actor, UUID id) {
+        var detail = users.detail(id, actor.userId());
+        return AdminResult.ok(detail.body(), detail.account().rootAdmin() ? null : detail.etag());
     }
 
     static <T> T authCall(Supplier<T> command) {
@@ -165,7 +167,12 @@ public final class UserAdminService {
             if (p != null && !UserAdminReadModel.manualAllowed(users.creationIssues(p, context))) {
                 throw conflict();
             }
-            var result = provision(actor, id, p, username, name, email, password, reason, key);
+            String login = p == null ? username : authCall(() -> auth.username(p.code()));
+            if (users.emailExists(email)) {
+                throw conflict();
+            }
+            support.requireLiveUsersManage(actor);
+            var result = provision(actor, id, p, login, name, email, password, reason, key);
             String location = AuthzAdminHttp.ACCOUNTS_PATH + "/" + id;
             support.storeCompletedReceipt(actor.userId(), "POST", AuthzAdminHttp.ACCOUNTS_PATH, key, fingerprint, 201,
                     result.etag(), location, new CreatedAccount(result.body()));
@@ -179,20 +186,20 @@ public final class UserAdminService {
         return lockTarget(actor, id, true);
     }
 
-    void lockCreation(ActorSession actor, UUID target) {
+    void lockCreationOnly(ActorSession actor, UUID target) {
         support.lockAccountsAndBindings(List.of(actor.accountId(), target), List.of(actor.userId()));
         guard.lockUsersAscending(List.of(actor.userId()));
+    }
+
+    void lockCreation(ActorSession actor, UUID target) {
+        lockCreationOnly(actor, target);
         support.requireLiveUsersManage(actor);
     }
 
-    Detail provision(ActorSession actor, UUID id, Profile profile, String username, String name, String email,
+    /** Persists Auth account + L1A identity + audit after caller has locked, authorized, and validated uniqueness. */
+    Detail provision(ActorSession actor, UUID id, Profile profile, String login, String name, String email,
             PreparedPassword password, String reason, UUID correlation) {
-        String login = profile == null ? username : authCall(() -> auth.username(profile.code()));
         String fullName = http.requireFullName(profile == null ? name : profile.name());
-        if (users.emailExists(email)) {
-            throw conflict();
-        }
-        support.requireLiveUsersManage(actor);
         authCall(() -> {
             auth.create(actor.accountId(), id, login, password, profile == null ? null : profile.link(), correlation);
             return null;

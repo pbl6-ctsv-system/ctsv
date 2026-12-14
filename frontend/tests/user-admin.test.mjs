@@ -6,9 +6,12 @@ import {
   countResults,
   chunks,
   completeProfiles,
+  createBatchRecoveryStore,
   parseDirectory,
   payloadSelection,
   pendingPairs,
+  resolveCreateIdempotencyKey,
+  retainCreateIdempotencyKey,
 } from '../src/features/foundation/users/userAdminModel.ts';
 
 const path = '/quan-tri/nguoi-dung';
@@ -200,4 +203,44 @@ test('18A – completion only sends verified missing links for one ordinary acco
   ]) {
     assert.throws(() => completeProfiles({ ...account, ...invalid }));
   }
+});
+test('create account idempotency key reuses on identical retry and rotates when payload changes', () => {
+  let seq = 0;
+  const gen = () => `key-${++seq}`;
+  const base = { tab: 'system', username: 'alice', fullName: 'Alice', email: 'a@dut.udn.vn', reason: 'Create account' };
+
+  const first = resolveCreateIdempotencyKey(undefined, base, gen);
+  assert.equal(first.key, 'key-1');
+
+  const sameRetry = resolveCreateIdempotencyKey(first, { ...base }, gen);
+  assert.equal(sameRetry.key, 'key-1');
+
+  const editedAfter400 = resolveCreateIdempotencyKey(first, { ...base, email: 'alice2@dut.udn.vn' }, gen);
+  assert.equal(editedAfter400.key, 'key-2');
+  assert.notEqual(editedAfter400.fingerprint, first.fingerprint);
+
+  assert.equal(retainCreateIdempotencyKey(first, 400), undefined);
+  assert.equal(retainCreateIdempotencyKey(first, 422), undefined);
+  assert.deepEqual(retainCreateIdempotencyKey(first, 500), first);
+  assert.deepEqual(retainCreateIdempotencyKey(first, 503), first);
+  assert.deepEqual(retainCreateIdempotencyKey(first, 409), first);
+  assert.deepEqual(retainCreateIdempotencyKey(first, undefined), first);
+});
+test('batch recovery store isolates pending recovery by sessionGeneration and prevents stale clear clobbering', () => {
+  const store = createBatchRecoveryStore();
+  const sample1 = { tab: 'student', total: 2, excluded: [], rows: [], interrupted: true };
+  const sample3 = { tab: 'staff', total: 5, excluded: [], rows: [], interrupted: true };
+
+  store.save('actor-1', 1, sample1);
+  assert.deepEqual(store.get('actor-1', 1), sample1);
+  assert.equal(store.get('actor-1', 2), undefined);
+  // Stale session entry should have been evicted on mismatch so old generation cannot resurrect it
+  assert.equal(store.get('actor-1', 1), undefined);
+
+  // Late response from session 1 must NOT wipe active recovery state of session 3
+  store.save('actor-1', 3, sample3);
+  store.clear('actor-1', 1);
+  assert.deepEqual(store.get('actor-1', 3), sample3);
+  store.clear('actor-1', 3);
+  assert.equal(store.get('actor-1', 3), undefined);
 });

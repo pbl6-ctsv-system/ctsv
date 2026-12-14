@@ -236,7 +236,7 @@ final class UserBatchService {
 
     private String preflight(Command command, BatchItem item) {
         var source = support.source(UserAdminService.resources(command.tab(), true));
-        support.requireLiveUsersManage(command.actor());
+        support.requireLiveUsersManageForRead(command.actor());
         var p = admin.users.find(command.tab(), item.profileId(), false);
         if (p == null || p.owner() != null || !version(p, source, "UNBOUND").equals(item.etag())
                 || !admin.users.creationIssues(p, source).isEmpty()) {
@@ -257,7 +257,7 @@ final class UserBatchService {
             return prior.replay();
         }
         UUID target = UUID.randomUUID();
-        admin.lockCreation(actor, target);
+        admin.lockCreationOnly(actor, target);
         var p = admin.users.find(command.tab(), item.profileId(), true);
         support.requireLiveUsersManage(actor);
         if (p == null) {
@@ -269,7 +269,7 @@ final class UserBatchService {
         if (!version(p, source, "UNBOUND").equals(item.etag())) {
             return result(item, "SKIPPED", "STALE_PROFILE", null);
         }
-        var issues = admin.users.creationIssues(p, source);
+        var issues = admin.users.profileIssues(p, source);
         if (!issues.isEmpty()) {
             return result(item, "SKIPPED", issues.getFirst(), null);
         }
@@ -277,7 +277,7 @@ final class UserBatchService {
             return result(item, "SKIPPED", "STALE_PROFILE", null);
         }
         String email = p.email() == null || p.email().isBlank() ? null : http.requireNormalizedEmail(p.email());
-        admin.provision(actor, target, p, null, null, email, password, command.reason(), item.requestId());
+        admin.provision(actor, target, p, login, null, email, password, command.reason(), item.requestId());
         var success = result(item, "CREATED", null, target);
         support.storeCompletedReceipt(actor.userId(), "POST", AuthzAdminHttp.BATCH_PATH, item.requestId(), fingerprint,
                 200, null, null, new Receipt(command.tab(), success));

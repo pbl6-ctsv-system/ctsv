@@ -28,6 +28,7 @@ import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.GrantSummaryResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.PageResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UpdateGrantCommand;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UserEffectivePermissionsResponse;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminSupport.IdentityVisibility;
 import pbl6.ctsv.foundation.authz.admin.AuthzGrantAdminReadModel.GrantRow;
 
 /** Group 3A application service: canonical direct grants (TT) and per-grant manual DENY management. */
@@ -39,7 +40,10 @@ public final class AuthzGrantAdminService {
             PermissionCatalog catalog,
             Instant now,
             boolean adminGrant,
-            PreMutationSnapshot beforeAdminSnapshot) {}
+            PreMutationSnapshot beforeAdminSnapshot,
+            IdentityVisibility visibility,
+            boolean selfAdminGrant,
+            Set<Long> protectedUsers) {}
 
     private final JdbcTemplate jdbc;
     private final PermissionCatalogCache catalogCache;
@@ -65,19 +69,6 @@ public final class AuthzGrantAdminService {
         this.support = support;
         this.http = support.http();
         this.readModel = new AuthzGrantAdminReadModel(jdbc, http);
-    }
-
-    public PageResponse<GrantSummaryResponse> listGrants(
-            ActorSession actor,
-            Long userId,
-            String roleCode,
-            String moduleCode,
-            String status,
-            String keyword,
-            Integer page,
-            Integer size) {
-        return support.executeAuthorizedRead(
-                actor, () -> listGrantsInAuthorizedReadTx(actor, userId, roleCode, moduleCode, status, keyword, page, size));
     }
 
     PageResponse<GrantSummaryResponse> listGrantsInAuthorizedReadTx(
@@ -113,9 +104,10 @@ public final class AuthzGrantAdminService {
         return AdminResult.ok(detail, detail.etag());
     }
 
-    private AdminResult<GrantDetailResponse> visibleReplay(ActorSession actor, AdminResult<GrantDetailResponse> result) {
+    private AdminResult<GrantDetailResponse> visibleReplay(
+            IdentityVisibility visibility, AdminResult<GrantDetailResponse> result) {
         var detail = result.body();
-        if (detail.email() == null || support.visibility(actor).allows(Long.parseLong(detail.userId()))) {
+        if (detail.email() == null || visibility.allows(Long.parseLong(detail.userId()))) {
             return result;
         }
         long id = Long.parseLong(detail.grantId());
@@ -126,8 +118,8 @@ public final class AuthzGrantAdminService {
             var catalog = catalogCache.currentSnapshot();
             var denied = readModel.readDeniedPermissionCodes(id);
             var now = support.dbUtcNow().toInstant();
-            if (readModel.toDetail(catalog,row,denied,now,null).etag().equals(detail.etag())) {
-                tag = readModel.toDetail(catalog,row.visibleTo(support.visibility(actor)),denied,now,null).etag();
+            if (readModel.toDetail(catalog, row, denied, now, null).etag().equals(detail.etag())) {
+                tag = readModel.toDetail(catalog, row.visibleTo(visibility), denied, now, null).etag();
             }
         }
         var minimal = new GrantDetailResponse(detail.grantId(), detail.userId(), detail.fullName(), null, detail.roleCode(),
@@ -171,26 +163,38 @@ public final class AuthzGrantAdminService {
                     actor.userId(), "POST", AuthzAdminHttp.GRANTS_PATH, idempotencyKey, payloadHash,
                     GrantDetailResponse.class);
             if (earlyReplay.isPresent()) {
-                return visibleReplay(actor, earlyReplay.get());
+                return visibleReplay(support.visibility(actor), earlyReplay.get());
             }
 
             var catalog = catalogCache.currentSnapshot();
             var role = validateDirectRoleModulePair(catalog, trimmedRoleCode, moduleCode);
             validateDeniedAgainstCeiling(catalog, role.roleCode(), moduleCode, normalizedDenied);
 
-            // Lock ordering (DB §4.2): applock for admin_ctsv -> target user UPDLOCK, HOLDLOCK -> re-check live guard & receipt
-            if (PermissionResolver.ADMIN_ROLE_CODE.equals(role.roleCode())) {
+            // Lock ordering (DB §4.2): applock for admin_ctsv -> target user UPDLOCK, HOLDLOCK -> re-check live guard & receipt.
+            // For non-admin grants (no admin applock), read TaiKhoan_VaiTro visibility BEFORE acquiring nguoi_dung locks
+            // so RCSI=0 S-locks on TaiKhoan_VaiTro never invert AuthAdministration's TaiKhoan_VaiTro -> nguoi_dung order.
+            boolean isAdminGrant = PermissionResolver.ADMIN_ROLE_CODE.equals(role.roleCode());
+            IdentityVisibility visibility;
+            if (isAdminGrant) {
                 adminGuard.acquireAdminGuardLock();
+                adminGuard.lockUsersAscending(List.of(cmd.userId()));
+                support.requireLiveRolesManage(actor);
+                visibility = support.visibility(actor);
+            } else {
+                visibility = support.visibility(actor);
+                adminGuard.lockUsersAscending(List.of(cmd.userId()));
+                support.requireLiveRolesManage(actor);
+                if (visibility.expanded() && !support.hasUsersManage(actor)) {
+                    visibility = IdentityVisibility.MINIMAL;
+                }
             }
-            adminGuard.lockUsersAscending(List.of(cmd.userId()));
-            support.requireLiveRolesManage(actor);
 
             // Re-check receipt under lock to close concurrent same-key TOCTOU window
             var postLockReplay = support.lookupReceipt(
                     actor.userId(), "POST", AuthzAdminHttp.GRANTS_PATH, idempotencyKey, payloadHash,
                     GrantDetailResponse.class);
             if (postLockReplay.isPresent()) {
-                return visibleReplay(actor, postLockReplay.get());
+                return visibleReplay(visibility, postLockReplay.get());
             }
 
             Instant now = support.dbUtcNow().toInstant();
@@ -208,7 +212,7 @@ public final class AuthzGrantAdminService {
                         "Tài khoản đích đang bị khóa",
                         "Không thể cấp quyền cho tài khoản CTSV đang bị vô hiệu hóa.");
             }
-            adminGuard.requireStaffIdentityIfRequired(role.roleCode(), grantReader.hasStaffProfile(cmd.userId()));
+            adminGuard.requireStaffIdentityIfRequired(role.roleCode(), targetUser.staffId() != null);
 
             // Exact 2-bound match on existing ACTIVE/SCHEDULED grant -> reuse as-is, preserving existing DENY
             var exactExisting = readModel.findExactActiveOrScheduledGrant(
@@ -216,7 +220,7 @@ public final class AuthzGrantAdminService {
             if (exactExisting.isPresent()) {
                 var row = exactExisting.get();
                 var existingDenied = readModel.readDeniedPermissionCodes(row.grantId());
-                var detail = readModel.toDetail(catalog, row.visibleTo(support.visibility(actor)), existingDenied, now, Boolean.TRUE);
+                var detail = readModel.toDetail(catalog, row.visibleTo(visibility), existingDenied, now, Boolean.TRUE);
                 String location = AuthzAdminHttp.GRANTS_PATH + "/" + row.grantId();
                 support.storeCompletedReceipt(
                         actor.userId(), "POST", AuthzAdminHttp.GRANTS_PATH, idempotencyKey, payloadHash,
@@ -239,7 +243,7 @@ public final class AuthzGrantAdminService {
             long newUserVersion = bumpUserAuthzVersion(cmd.userId());
 
             var createdRow = readModel.findGrantRow(newGrantId).orElseThrow(AuthzException::unavailable);
-            var detail = readModel.toDetail(catalog, createdRow.visibleTo(support.visibility(actor)), normalizedDenied, now, null);
+            var detail = readModel.toDetail(catalog, createdRow.visibleTo(visibility), normalizedDenied, now, null);
             String location = AuthzAdminHttp.GRANTS_PATH + "/" + newGrantId;
 
             support.insertAudit(
@@ -352,7 +356,7 @@ public final class AuthzGrantAdminService {
             }
 
             var updatedRow = readModel.findGrantRow(grantId).orElseThrow(AuthzException::unavailable);
-            var detail = readModel.toDetail(catalog, updatedRow.visibleTo(support.visibility(actor)), denied, now, null);
+            var detail = readModel.toDetail(catalog, updatedRow.visibleTo(locked.visibility()), denied, now, null);
             support.insertAudit(
                     actor.userId(),
                     "GRANT",
@@ -412,7 +416,7 @@ public final class AuthzGrantAdminService {
             }
 
             var updatedRow = readModel.findGrantRow(grantId).orElseThrow(AuthzException::unavailable);
-            var detail = readModel.toDetail(catalog, updatedRow.visibleTo(support.visibility(actor)), denied, now, null);
+            var detail = readModel.toDetail(catalog, updatedRow.visibleTo(locked.visibility()), denied, now, null);
             support.insertAudit(
                     actor.userId(),
                     "GRANT",
@@ -492,7 +496,13 @@ public final class AuthzGrantAdminService {
 
             long newUserVersion = bumpUserAuthzVersion(row.userId());
             var updatedRow = readModel.findGrantRow(grantId).orElseThrow(AuthzException::unavailable);
-            var detail = readModel.toDetail(catalog, updatedRow.visibleTo(support.visibility(actor)), desiredDenied, now, null);
+            // Re-evaluate L1B ctsv.users.manage after self-DENY mutation without reading TaiKhoan_VaiTro post-DML.
+            var postVisibility = locked.selfAdminGrant()
+                    ? (support.hasUsersManage(actor)
+                            ? new IdentityVisibility(true, locked.protectedUsers())
+                            : IdentityVisibility.MINIMAL)
+                    : locked.visibility();
+            var detail = readModel.toDetail(catalog, updatedRow.visibleTo(postVisibility), desiredDenied, now, null);
 
             support.insertAudit(
                     actor.userId(),
@@ -506,10 +516,6 @@ public final class AuthzGrantAdminService {
 
             return AdminResult.ok(detail, detail.etag(), row.userId() == actor.userId() ? newUserVersion : null);
         });
-    }
-
-    public UserEffectivePermissionsResponse getUserEffectivePermissions(ActorSession actor, long targetUserId) {
-        return support.executeAuthorizedRead(actor, () -> getUserEffectivePermissionsInAuthorizedReadTx(actor, targetUserId));
     }
 
     UserEffectivePermissionsResponse getUserEffectivePermissionsInAuthorizedReadTx(ActorSession actor, long targetUserId) {
@@ -545,15 +551,36 @@ public final class AuthzGrantAdminService {
         var preview = readModel.findGrantRow(grantId)
                 .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy bản cấp quyền."));
         boolean isAdminGrant = guardAdminInvariant && PermissionResolver.ADMIN_ROLE_CODE.equals(preview.roleCode());
+        boolean selfAdminGrant = !isAdminGrant
+                && PermissionResolver.ADMIN_ROLE_CODE.equals(preview.roleCode())
+                && preview.userId() == actor.userId();
         PreMutationSnapshot beforeAdminSnapshot = null;
+        IdentityVisibility visibility;
+        Set<Long> protectedUsers = Set.of();
         if (isAdminGrant) {
             adminGuard.acquireAdminGuardLock();
             adminGuard.lockAccountsThenUsers(support.findVerifiedAccountUuids(preview.userId()), List.of(preview.userId()));
             beforeAdminSnapshot = adminGuard.captureAdminCtsvSnapshotBeforeAuthMutation();
-        } else {
+            support.requireLiveRolesManage(actor);
+            visibility = support.visibility(actor);
+        } else if (selfAdminGrant) {
+            // Snapshot protected users from TaiKhoan_VaiTro BEFORE locking nguoi_dung so self-DENY of ctsv.users.manage
+            // can accurately flip email/ETag visibility post-DML (both deny and un-deny) without RCSI=0 lock inversion.
+            protectedUsers = support.loadProtectedUsers();
             adminGuard.lockUsersAscending(List.of(preview.userId()));
+            support.requireLiveRolesManage(actor);
+            visibility = support.hasUsersManage(actor)
+                    ? new IdentityVisibility(true, protectedUsers)
+                    : IdentityVisibility.MINIMAL;
+        } else {
+            // Read TaiKhoan_VaiTro visibility before locking nguoi_dung to avoid RCSI=0 AB-BA deadlocks with AuthAdministration.
+            visibility = support.visibility(actor);
+            adminGuard.lockUsersAscending(List.of(preview.userId()));
+            support.requireLiveRolesManage(actor);
+            if (visibility.expanded() && !support.hasUsersManage(actor)) {
+                visibility = IdentityVisibility.MINIMAL;
+            }
         }
-        support.requireLiveRolesManage(actor);
 
         var row = readModel.findGrantRow(grantId)
                 .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy bản cấp quyền."));
@@ -561,8 +588,9 @@ public final class AuthzGrantAdminService {
         // Use the same representation as GET and one DB time for both validation and mutation.
         var catalog = catalogCache.currentSnapshot();
         Instant now = support.dbUtcNow().toInstant();
-        http.verifyIfMatch(ifMatch, readModel.toDetail(catalog, row.visibleTo(support.visibility(actor)), denied, now, null).etag());
-        return new LockedGrantContext(row, denied, catalog, now, isAdminGrant, beforeAdminSnapshot);
+        http.verifyIfMatch(ifMatch, readModel.toDetail(catalog, row.visibleTo(visibility), denied, now, null).etag());
+        return new LockedGrantContext(
+                row, denied, catalog, now, isAdminGrant, beforeAdminSnapshot, visibility, selfAdminGrant, protectedUsers);
     }
 
     private PermissionResolver.RoleMeta validateDirectRoleModulePair(

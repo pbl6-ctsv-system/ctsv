@@ -29,10 +29,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.RACE_REASON_PREFIX;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.assertCleanBaseline;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.cleanupRaceRows;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.count;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createLiveAdminServices;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createVerifiedUser;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.dbUtcNow;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureSource;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureStaff;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertCanonicalGrant;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertVerifiedProfileLink;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.isoProblemMapper;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.runConcurrent;
 
@@ -286,9 +290,9 @@ class AuthzAdminConcurrencyIT {
         var accounts = new ArrayList<UUID>();
         var users = new ArrayList<Long>();
         String tag = UUID.randomUUID().toString().substring(0,8);
-        boolean hadSource = UserAdminIT.count(db,"SELECT COUNT(*) FROM dbo.he_thong_ngoai WHERE ma='DAOTAO'") > 0;
-        long sis = UserAdminIT.fixtureSource(db);
-        long staff = UserAdminIT.fixtureStaff(db,sis,"c"+tag,"0",null,null);
+        boolean hadSource = count(db, "SELECT COUNT(*) FROM dbo.he_thong_ngoai WHERE ma='DAOTAO'") > 0;
+        long sis = fixtureSource(db);
+        long staff = fixtureStaff(db, sis, "c" + tag, "0", null, null);
         try {
             var a = createVerifiedUser(db,ctsvUserRoleId,env.auth().issuer(),"a"+tag,true,false,true);
             accounts.add(a.accountId());
@@ -301,7 +305,7 @@ class AuthzAdminConcurrencyIT {
             users.add(t.userId());
             insertCanonicalGrant(db,a.userId(),"admin_ctsv","CTSV");
             insertCanonicalGrant(db,b.userId(),"admin_ctsv","CTSV");
-            AuthzIdentityAdminIT.insertVerifiedProfileLink(db,a.accountId(),t.accountId(),"DAOTAO","staff","ext-c"+tag);
+            insertVerifiedProfileLink(db, a.accountId(), t.accountId(), "DAOTAO", "staff", "ext-c" + tag);
             var service = env.identityService();
             var etag = service.getIdentity(a.session(1),t.userId()).etag();
             var attach = new AuthzAdminDtos.UpdateIdentityCommand(false,null,false,null,false,null,true,
@@ -329,7 +333,7 @@ class AuthzAdminConcurrencyIT {
                 });
                 try {
                     long deadline = System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
-                    while (UserAdminIT.count(holder,"SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id=@@SPID")==0) {
+                    while (count(holder, "SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id=@@SPID") == 0) {
                         assertThat(edit.isDone()).isFalse();
                         assertThat(System.nanoTime()).isLessThan(deadline);
                         Thread.sleep(25);
@@ -381,11 +385,87 @@ class AuthzAdminConcurrencyIT {
                     });
             assertThat(observed.get()).isTrue();
             assertThat(first.login(name,"committed").tokenVersion()).isEqualTo(actor.tokenVersion()+1);
-            assertThat(UserAdminIT.count(env.jdbc(),
+            assertThat(count(env.jdbc(),
                     "SELECT COUNT(*) FROM dbo.NhatKyAuth WHERE TaiKhoanDichID=? AND HanhDong='PASSWORD_RESET'",
                     target.toString())).isOne();
         } finally {
             cleanupRaceRows(env.jdbc(),List.of(),List.of(),List.of(target));
         }
+        assertCleanBaseline(env.jdbc(), null);
+    }
+
+    @Test
+    void nonAdminGrantWriteDoesNotDeadlockWithConcurrentAuthRoleMutationUnderRcsiOff() throws Exception {
+        var env = createLiveAdminServices(source, mapper);
+        var db = env.jdbc();
+        var grantService = env.grantService();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        var users = new ArrayList<Long>();
+        var accounts = new ArrayList<UUID>();
+        var keys = new ArrayList<UUID>();
+
+        try {
+            var admin = createVerifiedUser(db, ctsvUserRoleId, env.auth().issuer(), "dl-admin-" + suffix, true, false, true);
+            users.add(admin.userId());
+            accounts.add(admin.accountId());
+            insertCanonicalGrant(db, admin.userId(), "admin_ctsv", "CTSV");
+
+            var target = createVerifiedUser(db, ctsvUserRoleId, env.auth().issuer(), "dl-staff-" + suffix, true, true, true);
+            users.add(target.userId());
+            accounts.add(target.accountId());
+
+            var otherAccount = AuthzAdminItSupport.createAuthAccount(db, ctsvUserRoleId, "dl-other-" + suffix, true, false);
+            accounts.add(otherAccount);
+
+            Instant from = dbUtcNow(db).minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+            UUID key = UUID.randomUUID();
+            keys.add(key);
+
+            try (var blocker = source.getConnection(); var pool = Executors.newSingleThreadExecutor()) {
+                blocker.setAutoCommit(false);
+                var holder = new JdbcTemplate(new SingleConnectionDataSource(blocker, true));
+                // Hold an X-lock on dbo.TaiKhoan_VaiTro as AuthAdministration.role does before L1 admin checks.
+                holder.update(
+                        "INSERT dbo.TaiKhoan_VaiTro(TaiKhoanID, VaiTroID) SELECT ?, ID FROM dbo.VaiTro WHERE MaVaiTro = N'AUTH_ADMIN'",
+                        otherAccount.toString());
+
+                var create = pool.submit(() -> grantService.createGrant(
+                        admin.session(1L),
+                        key,
+                        new CreateGrantCommand(
+                                target.userId(),
+                                "cv_ctsv",
+                                "DRL",
+                                from,
+                                from.plus(5, ChronoUnit.DAYS),
+                                List.of(),
+                                RACE_REASON_PREFIX + "no-deadlock")));
+
+                try {
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                    while (count(holder,
+                            "SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = @@SPID") == 0) {
+                        assertThat(create.isDone()).isFalse();
+                        assertThat(System.nanoTime()).isLessThan(deadline);
+                        Thread.sleep(25);
+                    }
+                    // Read target's nguoi_dung row under RCSI=0; deadlocks (1205) if createGrant already holds X-lock on nguoi_dung.
+                    assertThat(holder.queryForObject(
+                            "SELECT id FROM dbo.nguoi_dung WHERE id = ?", Long.class, target.userId()))
+                            .isEqualTo(target.userId());
+                    blocker.rollback();
+                } finally {
+                    if (!blocker.isClosed()) {
+                        blocker.rollback();
+                    }
+                }
+
+                var result = create.get(10, TimeUnit.SECONDS);
+                assertThat(result.status()).isEqualTo(201);
+            }
+        } finally {
+            cleanupRaceRows(db, keys, users, accounts);
+        }
+        assertCleanBaseline(db, null);
     }
 }

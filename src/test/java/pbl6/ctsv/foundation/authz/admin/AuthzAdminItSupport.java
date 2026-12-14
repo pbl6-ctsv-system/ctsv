@@ -56,7 +56,7 @@ import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActorSession;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Package-private shared SQL Server IT harness for AuthzAdminApiIT and AuthzIdentityAdminIT. */
+/** Package-private shared SQL Server IT harness for all foundation.authz.admin integration tests. */
 final class AuthzAdminItSupport {
 
     static final String BASE = AuthzAdminHttp.BASE_PATH;
@@ -136,9 +136,57 @@ final class AuthzAdminItSupport {
                 grantService, catalogService, identityService);
     }
 
-    static FoundationSyncReadPort fixtureGate(JdbcTemplate jdbc) {
+    private static FoundationSyncReadPort fixtureGate(JdbcTemplate jdbc) {
         return resources -> new FoundationSyncReadPort.VerifiedSourceContext(
-                UserAdminIT.fixtureSource(jdbc), new UUID(0,1), null);
+                fixtureSource(jdbc), new UUID(0, 1), null);
+    }
+
+    static long fixtureSource(JdbcTemplate db) {
+        var ids = db.queryForList("SELECT id FROM dbo.he_thong_ngoai WHERE ma='DAOTAO'", Long.class);
+        return ids.isEmpty() ? db.queryForObject("""
+                SET NOCOUNT ON; INSERT dbo.he_thong_ngoai(ma,ten,dang_hoat_dong) VALUES (?,'Synthetic SIS',1);
+                SELECT CAST(SCOPE_IDENTITY() AS bigint)
+                """, Long.class, "DAOTAO") : ids.getFirst();
+    }
+
+    static long fixtureStaff(JdbcTemplate db, long source, String code, String retired, String unit, String ended) {
+        return db.queryForObject("""
+                SET NOCOUNT ON;
+                INSERT dbo.can_bo(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,ma_cb,ho_ten,huu_tri_nguon,
+                                  ma_bo_phan_nguon,het_hieu_luc_nguon,dang_hien_dien_nguon)
+                VALUES (?,?,?,N'Synthetic staff',?,?,?,1);
+                SELECT CAST(SCOPE_IDENTITY() AS bigint)
+                """, Long.class, source, "ext-" + code, code, retired, unit, ended);
+    }
+
+    static int count(JdbcTemplate db, String sql, Object... args) {
+        Integer value = db.queryForObject(sql, Integer.class, args);
+        return value == null ? 0 : value;
+    }
+
+    static void insertVerifiedProfileLink(
+            JdbcTemplate jdbc, UUID actorAccId, UUID targetAccId, String sourceSystem, String profileType, String sourceId) {
+        UUID eventId = UUID.randomUUID();
+        jdbc.update("""
+                DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
+                INSERT dbo.NhatKyAuth(SuKienID, MaTuongQuan, ThoiDiem, ActorID, TaiKhoanDichID, HanhDong, LyDo)
+                VALUES (?, ?, @now, ?, ?, N'ACCOUNT_LINKS_CHANGED', N'Synthetic AUTHZ IT')
+                """, eventId.toString(), UUID.randomUUID().toString(), actorAccId.toString(), targetAccId.toString());
+        long auditId = jdbc.queryForObject("SELECT ID FROM dbo.NhatKyAuth WHERE SuKienID = ?", Long.class, eventId.toString());
+        jdbc.update("""
+                DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
+                INSERT dbo.LienKetHoSo(TaiKhoanID, HeThongNguon, LoaiHoSo, DinhDanhNguon, TaoLuc, XacMinhLuc, CanCuXacMinh, NhatKyTaoID)
+                VALUES (?, ?, ?, ?, @now, @now, N'Verified synthetic test', ?)
+                """, targetAccId.toString(), sourceSystem, profileType, sourceId, auditId);
+    }
+
+    static long insertUnboundStudent(JdbcTemplate jdbc, long sourceId, String extId, String mssv, String fullName) {
+        return jdbc.queryForObject("""
+                SET NOCOUNT ON;
+                INSERT dbo.sinh_vien(he_thong_nguon_id, ma_dinh_danh_ben_ngoai, mssv, ho_ten, nguoi_dung_id)
+                VALUES (?, ?, ?, ?, NULL);
+                SELECT CAST(SCOPE_IDENTITY() AS bigint);
+                """, Long.class, sourceId, extId, mssv, fullName);
     }
 
     static ObjectMapper isoProblemMapper() {
@@ -419,11 +467,13 @@ final class AuthzAdminItSupport {
             jdbc.update("DELETE FROM dbo.phan_quyen_nguoi_dung WHERE nguoi_dung_id = ?", userId);
             jdbc.update("DELETE FROM dbo.dinh_danh_dang_nhap WHERE nguoi_dung_id = ?", userId);
             jdbc.update("DELETE FROM dbo.can_bo WHERE nguoi_dung_id = ?", userId);
+            jdbc.update("DELETE FROM dbo.sinh_vien WHERE nguoi_dung_id = ?", userId);
             jdbc.update(
                     "UPDATE dbo.nguoi_dung SET dang_hoat_dong = 0, thoi_diem_xoa = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00') WHERE id = ?",
                     userId);
         }
         for (UUID acc : createdAccounts) {
+            // LienKetHoSo (51103) and RefreshToken (51102) are append-only ledgers guarded by SQL triggers.
             jdbc.update("DELETE FROM dbo.TaiKhoan_VaiTro WHERE TaiKhoanID = ?", acc.toString());
             jdbc.update(
                     "UPDATE dbo.TaiKhoan SET TrangThai = 0, PhienBanToken = PhienBanToken + 1 WHERE ID = ?",

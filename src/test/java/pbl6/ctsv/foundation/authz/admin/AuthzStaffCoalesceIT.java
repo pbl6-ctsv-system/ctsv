@@ -18,8 +18,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.bindVerifiedLogin;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createAuthAccount;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureSource;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertCanonicalGrant;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertL1User;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertVerifiedProfileLink;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.isoProblemMapper;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.withSavepointRollback;
 
@@ -43,7 +45,7 @@ class AuthzStaffCoalesceIT {
         withSavepointRollback(ds, mapper, ctx -> {
             JdbcTemplate jdbc = ctx.jdbc();
             String suffix = UUID.randomUUID().toString().substring(0, 8);
-            long daotaoSourceId = ensureExternalSystem(jdbc, "DAOTAO");
+            long daotaoSourceId = fixtureSource(jdbc);
 
             UUID adminAccId = createAuthAccount(jdbc, ctsvUserRoleId, "g4admin." + suffix, true, true);
             long adminUserId = insertL1User(jdbc, "G4 Admin", "g4admin." + suffix + "@dut.udn.vn", true);
@@ -108,21 +110,6 @@ class AuthzStaffCoalesceIT {
         });
     }
 
-    private static long ensureExternalSystem(JdbcTemplate jdbc, String code) {
-        var existing = jdbc.queryForList("SELECT id FROM dbo.he_thong_ngoai WHERE ma = ?", Long.class, code);
-        if (!existing.isEmpty()) {
-            return existing.getFirst();
-        }
-        return Objects.requireNonNull(jdbc.queryForObject(
-                """
-                SET NOCOUNT ON;
-                INSERT dbo.he_thong_ngoai(ma, ten, dang_hoat_dong) VALUES (?, ?, 1);
-                SELECT CAST(SCOPE_IDENTITY() AS bigint);
-                """,
-                Long.class,
-                code, code));
-    }
-
     private static long insertStaff(JdbcTemplate jdbc, long sourceId, String maCb, String syncedId) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 """
@@ -133,27 +120,5 @@ class AuthzStaffCoalesceIT {
                 """,
                 Long.class,
                 sourceId, maCb, syncedId));
-    }
-
-    private static void insertVerifiedProfileLink(
-            JdbcTemplate jdbc, UUID actorAccId, UUID targetAccId,
-            String sourceSystem, String profileType, String sourceId) {
-        UUID eventId = UUID.randomUUID();
-        jdbc.update(
-                """
-                DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
-                INSERT dbo.NhatKyAuth(SuKienID, MaTuongQuan, ThoiDiem, ActorID, TaiKhoanDichID, HanhDong, LyDo)
-                VALUES (?, ?, @now, ?, ?, N'ACCOUNT_LINKS_CHANGED', N'Synthetic G4 SYNC-04 IT')
-                """,
-                eventId.toString(), UUID.randomUUID().toString(), actorAccId.toString(), targetAccId.toString());
-        long auditId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT ID FROM dbo.NhatKyAuth WHERE SuKienID = ?", Long.class, eventId.toString()));
-        jdbc.update(
-                """
-                DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
-                INSERT dbo.LienKetHoSo(TaiKhoanID, HeThongNguon, LoaiHoSo, DinhDanhNguon, TaoLuc, XacMinhLuc, CanCuXacMinh, NhatKyTaoID)
-                VALUES (?, ?, ?, ?, @now, @now, N'Verified synthetic G4 test', ?)
-                """,
-                targetAccId.toString(), sourceSystem, profileType, sourceId, auditId);
     }
 }

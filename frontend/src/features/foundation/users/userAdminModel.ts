@@ -327,3 +327,57 @@ export function countResults(excluded: number, rows: Outcome[]) {
   }
   return counts;
 }
+
+export interface IdempotencySlot {
+  key: string;
+  fingerprint: string;
+}
+
+export function resolveCreateIdempotencyKey(
+  current: IdempotencySlot | undefined,
+  fingerprintPayload: Record<string, unknown>,
+  createKey: () => string = () => crypto.randomUUID(),
+): IdempotencySlot {
+  const fingerprint = JSON.stringify(fingerprintPayload);
+  if (current && current.key && current.fingerprint === fingerprint) {
+    return current;
+  }
+  return { key: createKey(), fingerprint };
+}
+
+export function retainCreateIdempotencyKey(
+  current: IdempotencySlot | undefined,
+  status: number | undefined,
+): IdempotencySlot | undefined {
+  return status === 400 || status === 422 ? undefined : current;
+}
+
+export function createBatchRecoveryStore<T>() {
+  const entries = new Map<string, { sessionGeneration: number; progress: T }>();
+  return {
+    get(actorId: string, sessionGeneration: number): T | undefined {
+      const entry = entries.get(actorId);
+      if (!entry) {
+        return undefined;
+      }
+      if (entry.sessionGeneration !== sessionGeneration) {
+        entries.delete(actorId);
+        return undefined;
+      }
+      return entry.progress;
+    },
+    save(actorId: string, sessionGeneration: number, progress: T) {
+      entries.set(actorId, { sessionGeneration, progress });
+    },
+    clear(actorId: string, expectedSessionGeneration?: number) {
+      if (expectedSessionGeneration === undefined) {
+        entries.delete(actorId);
+        return;
+      }
+      const entry = entries.get(actorId);
+      if (entry && entry.sessionGeneration === expectedSessionGeneration) {
+        entries.delete(actorId);
+      }
+    },
+  };
+}

@@ -28,7 +28,7 @@ public final class DrlContextualRoleContributor implements SubsystemContextualRo
     private static final int ROUND_STATUS_OPEN = 1;
     private static final int ROUND_STATUS_PUBLISHED = 2;
 
-    private static final String SQL_ROUND_LIFECYCLE = """
+    public static final String SQL_ROUND_LIFECYCLE = """
             SELECT
                 CASE WHEN EXISTS (SELECT 1 FROM dbo.RLDot WHERE TrangThai = 1) THEN 1 ELSE 0 END AS has_active,
                 CASE WHEN EXISTS (SELECT 1 FROM dbo.RLDot WHERE TrangThai = 2) THEN 1 ELSE 0 END AS has_historical
@@ -44,6 +44,14 @@ public final class DrlContextualRoleContributor implements SubsystemContextualRo
             ) THEN 1 ELSE 0 END
             """;
 
+    public static final String SQL_MODE_LOP_TRUONG = """
+            SELECT MAX(CASE WHEN d.TrangThai = 1 THEN 2 ELSE 1 END)
+            FROM dbo.RLLopDot l
+            JOIN dbo.RLKhoaDot k ON k.ID = l.KhoaDotID
+            JOIN dbo.RLDot d ON d.ID = k.DotID
+            WHERE l.LopTruongID = ? AND l.LopTruongID IS NOT NULL AND d.TrangThai IN (1, 2)
+            """;
+
     private static final String SQL_EXISTS_GVCN = """
             SELECT CASE WHEN EXISTS (
                 SELECT 1
@@ -54,6 +62,14 @@ public final class DrlContextualRoleContributor implements SubsystemContextualRo
             ) THEN 1 ELSE 0 END
             """;
 
+    public static final String SQL_MODE_GVCN = """
+            SELECT MAX(CASE WHEN d.TrangThai = 1 THEN 2 ELSE 1 END)
+            FROM dbo.RLLopDot l
+            JOIN dbo.RLKhoaDot k ON k.ID = l.KhoaDotID
+            JOIN dbo.RLDot d ON d.ID = k.DotID
+            WHERE l.GVCNID = ? AND l.GVCNID IS NOT NULL AND d.TrangThai IN (1, 2)
+            """;
+
     private static final String SQL_EXISTS_KHOA = """
             SELECT CASE WHEN EXISTS (
                 SELECT 1
@@ -61,6 +77,13 @@ public final class DrlContextualRoleContributor implements SubsystemContextualRo
                 JOIN dbo.RLDot d ON d.ID = k.DotID
                 WHERE k.DaiDienKhoaID = ? AND k.DaiDienKhoaID IS NOT NULL AND d.TrangThai = ?
             ) THEN 1 ELSE 0 END
+            """;
+
+    public static final String SQL_MODE_KHOA = """
+            SELECT MAX(CASE WHEN d.TrangThai = 1 THEN 2 ELSE 1 END)
+            FROM dbo.RLKhoaDot k
+            JOIN dbo.RLDot d ON d.ID = k.DotID
+            WHERE k.DaiDienKhoaID = ? AND k.DaiDienKhoaID IS NOT NULL AND d.TrangThai IN (1, 2)
             """;
 
     private record RoundLifecycleSnapshot(boolean hasActiveRound, boolean hasHistoricalRound, Instant loadedAt) {}
@@ -108,7 +131,7 @@ public final class DrlContextualRoleContributor implements SubsystemContextualRo
             var studentMode = lifecycle.hasActiveRound() ? AccessMode.ACTIVE : AccessMode.HISTORY_ONLY;
             presences.add(new DynamicRolePresence(DynamicScope.CA_NHAN, DynamicRoleCode.SINH_VIEN, studentMode));
 
-            var monitorMode = resolveAssignmentMode(SQL_EXISTS_LOP_TRUONG, studentId, lifecycle);
+            var monitorMode = resolveAssignmentMode(SQL_EXISTS_LOP_TRUONG, SQL_MODE_LOP_TRUONG, studentId, lifecycle);
             if (monitorMode != null) {
                 presences.add(new DynamicRolePresence(DynamicScope.LOP, DynamicRoleCode.LOP_TRUONG, monitorMode));
             }
@@ -116,12 +139,12 @@ public final class DrlContextualRoleContributor implements SubsystemContextualRo
 
         if (identity.staffId() != null) {
             long staffId = identity.staffId();
-            var advisorMode = resolveAssignmentMode(SQL_EXISTS_GVCN, staffId, lifecycle);
+            var advisorMode = resolveAssignmentMode(SQL_EXISTS_GVCN, SQL_MODE_GVCN, staffId, lifecycle);
             if (advisorMode != null) {
                 presences.add(new DynamicRolePresence(DynamicScope.LOP, DynamicRoleCode.GVCN, advisorMode));
             }
 
-            var facultyMode = resolveAssignmentMode(SQL_EXISTS_KHOA, staffId, lifecycle);
+            var facultyMode = resolveAssignmentMode(SQL_EXISTS_KHOA, SQL_MODE_KHOA, staffId, lifecycle);
             if (facultyMode != null) {
                 presences.add(new DynamicRolePresence(DynamicScope.DON_VI, DynamicRoleCode.KHOA, facultyMode));
             }
@@ -187,7 +210,15 @@ public final class DrlContextualRoleContributor implements SubsystemContextualRo
         return rows.getFirst();
     }
 
-    private AccessMode resolveAssignmentMode(String existsSql, long assigneeId, RoundLifecycleSnapshot lifecycle) {
+    private AccessMode resolveAssignmentMode(
+            String existsSql, String combinedModeSql, long assigneeId, RoundLifecycleSnapshot lifecycle) {
+        if (lifecycle.hasActiveRound() && lifecycle.hasHistoricalRound()) {
+            Integer mode = jdbc.queryForObject(combinedModeSql, Integer.class, assigneeId);
+            if (mode == null) {
+                return null;
+            }
+            return mode == 2 ? AccessMode.ACTIVE : AccessMode.HISTORY_ONLY;
+        }
         if (lifecycle.hasActiveRound() && existsAssignment(existsSql, assigneeId, ROUND_STATUS_OPEN)) {
             return AccessMode.ACTIVE;
         }

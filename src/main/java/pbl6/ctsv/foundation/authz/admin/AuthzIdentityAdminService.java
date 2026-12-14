@@ -74,17 +74,6 @@ public final class AuthzIdentityAdminService {
         this.readModel = new AuthzIdentityAdminReadModel(jdbc, authReadPort, support);
     }
 
-    public PageResponse<IdentitySummaryResponse> listIdentities(
-            ActorSession actor,
-            String keyword,
-            Boolean active,
-            String profileType,
-            Integer page,
-            Integer size) {
-        return support.executeAuthorizedRead(
-                actor, () -> listIdentitiesInAuthorizedReadTx(actor, keyword, active, profileType, page, size));
-    }
-
     PageResponse<IdentitySummaryResponse> listIdentitiesInAuthorizedReadTx(
             ActorSession actor, String keyword,
             Boolean active,
@@ -105,15 +94,11 @@ public final class AuthzIdentityAdminService {
     AdminResult<IdentityDetailResponse> getIdentityInAuthorizedReadTx(long userId) {
         var row = readModel.findIdentityRow(userId)
                 .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy người dùng CTSV."));
-        support.requireOrdinaryAccounts(support.managementAccounts(userId));
-        var detail = readModel.toDetail(row, support.findVerifiedAccountSubjects(userId));
+        var verifiedAccounts = support.managementAccounts(userId);
+        support.requireOrdinaryAccounts(verifiedAccounts);
+        var accountIds = verifiedAccounts.stream().map(UUID::toString).toList();
+        var detail = readModel.toDetail(row, accountIds);
         return AdminResult.ok(detail, detail.etag());
-    }
-
-    public HasNextPageResponse<UnactivatedAccountResponse> listUnactivatedAccounts(
-            ActorSession actor, String keyword, Integer page, Integer size) {
-        return support.executeUserRead(
-                actor, () -> listUnactivatedAccountsInAuthorizedReadTx(keyword, page, size));
     }
 
     HasNextPageResponse<UnactivatedAccountResponse> listUnactivatedAccountsInAuthorizedReadTx(
@@ -265,12 +250,12 @@ public final class AuthzIdentityAdminService {
                 throw AuthzException.conflict("BUSINESS_STATE_CONFLICT", "Liên kết thay đổi", "Vui lòng tải lại danh tính.");
             }
             support.requireOrdinaryAccounts(verifiedAccounts);
-            PreMutationSnapshot beforeAdminSnapshot = cmd.hasActive()
+            PreMutationSnapshot beforeAdminSnapshot = cmd.hasActive() && !cmd.active()
                     ? adminGuard.captureAdminCtsvSnapshotBeforeAuthMutation() : null;
 
             var beforeRow = readModel.findIdentityRow(userId)
                     .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy người dùng CTSV."));
-            var accountIds = support.findVerifiedAccountSubjects(userId);
+            var accountIds = verifiedAccounts.stream().map(UUID::toString).toList();
             http.verifyIfMatch(ifMatch, readModel.computeIdentityEtag(beforeRow, accountIds));
 
             // Validate profile attachments: first-time attach only; forbid detach, replace, or reassign
@@ -370,8 +355,7 @@ public final class AuthzIdentityAdminService {
             }
 
             var afterRow = readModel.findIdentityRow(userId).orElseThrow(AuthzException::unavailable);
-            var afterAccounts = support.findVerifiedAccountSubjects(userId);
-            var detail = readModel.toDetail(afterRow, afterAccounts);
+            var detail = readModel.toDetail(afterRow, accountIds);
 
             support.insertAudit(
                     actor.userId(),

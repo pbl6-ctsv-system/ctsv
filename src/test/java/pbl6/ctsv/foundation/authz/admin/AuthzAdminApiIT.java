@@ -1047,4 +1047,53 @@ class AuthzAdminApiIT {
 
         assertCleanBaseline(verifyJdbc, catalogVersionBefore);
     }
+
+    @Test
+    void selfTogglingUsersManageDenyReturnsConsistentEmailAndEtag() throws Exception {
+        withSavepointRollback(source, mapper, ctx -> {
+            var jdbc = ctx.jdbc();
+            String suffix = UUID.randomUUID().toString().substring(0, 8);
+            var admin = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "selfdeny-" + suffix, true, false, true);
+            long ownGrantId = insertCanonicalGrant(jdbc, admin.userId(), "admin_ctsv", "CTSV");
+            ctx.setActor(admin);
+
+            String expectedEmail = "selfdeny-" + suffix + "@dut.udn.vn";
+            String grantPath = BASE + "/cap-quyen/" + ownGrantId;
+            MvcResult initialRes = ctx.mvc().perform(get(grantPath)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.email").value(expectedEmail))
+                    .andReturn();
+            String initialEtag = initialRes.getResponse().getHeader(HttpHeaders.ETAG);
+
+            // 1. Admin denies ctsv.users.manage on own grant -> response must hide email and return matching ETag
+            MvcResult deniedRes = ctx.mvc().perform(put(grantPath + "/ngoai-le-chan")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header(HttpHeaders.IF_MATCH, initialEtag)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"deniedPermissionCodes\":[\"ctsv.users.manage\"],\"reason\":\"Tu chan users.manage\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.email").doesNotExist())
+                    .andReturn();
+            String etagAfterDeny = deniedRes.getResponse().getHeader(HttpHeaders.ETAG);
+
+            // 2. Subsequent PUT using returned ETag immediately succeeds (no 412) and restores email + matching ETag
+            MvcResult restoredRes = ctx.mvc().perform(put(grantPath + "/ngoai-le-chan")
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token")
+                            .header(HttpHeaders.IF_MATCH, etagAfterDeny)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"deniedPermissionCodes\":[],\"reason\":\"Mo lai users.manage\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.email").value(expectedEmail))
+                    .andReturn();
+            String etagAfterRestore = restoredRes.getResponse().getHeader(HttpHeaders.ETAG);
+
+            // 3. Returned ETag after restore matches fresh GET ETag (next write will not fail with 412)
+            ctx.mvc().perform(get(grantPath)
+                            .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.ETAG, etagAfterRestore))
+                    .andExpect(jsonPath("$.email").value(expectedEmail));
+        });
+    }
 }

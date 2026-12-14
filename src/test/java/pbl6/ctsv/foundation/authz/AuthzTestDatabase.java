@@ -16,6 +16,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 public final class AuthzTestDatabase {
     public static final String FRESH = "ctsv_authz_fresh_test";
     private static final String FRESH_MARKER = "ctsv-authz-fresh-test";
+    private static final Object MIGRATE_LOCK = new Object();
+    private static volatile DataSource migratedFresh;
+    private static volatile String migratedPort;
 
     public static DataSource source(String databaseName) throws Exception {
         if (!Boolean.getBoolean("authz.test.enabled") || !FRESH.equals(databaseName)) {
@@ -42,15 +45,29 @@ public final class AuthzTestDatabase {
     }
 
     public static DataSource migrateFresh() throws Exception {
-        var dataSource = source(FRESH);
-        var flyway = Flyway.configure()
-                .dataSource(dataSource)
-                .cleanDisabled(true)
-                .baselineOnMigrate(false)
-                .load();
-        flyway.migrate();
-        flyway.validate();
-        return dataSource;
+        if (!Boolean.getBoolean("authz.test.enabled")) {
+            throw new IllegalStateException("Explicit AUTHZ opt-in and allowlisted database required");
+        }
+        String port = System.getenv("P00_SQL_PORT");
+        if (migratedFresh != null && port != null && port.equals(migratedPort)) {
+            return migratedFresh;
+        }
+        synchronized (MIGRATE_LOCK) {
+            if (migratedFresh != null && port != null && port.equals(migratedPort)) {
+                return migratedFresh;
+            }
+            var dataSource = source(FRESH);
+            var flyway = Flyway.configure()
+                    .dataSource(dataSource)
+                    .cleanDisabled(true)
+                    .baselineOnMigrate(false)
+                    .load();
+            flyway.migrate();
+            flyway.validate();
+            migratedPort = port;
+            migratedFresh = dataSource;
+            return dataSource;
+        }
     }
 
     static void assertSqlError(ThrowingCallable action, int expectedErrorCode) {

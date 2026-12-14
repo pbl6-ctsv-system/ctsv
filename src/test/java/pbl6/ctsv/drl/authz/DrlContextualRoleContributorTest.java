@@ -75,12 +75,12 @@ class DrlContextualRoleContributorTest {
                 new DynamicRolePresence(DynamicScope.CA_NHAN, DynamicRoleCode.SINH_VIEN, AccessMode.ACTIVE));
         assertThat(second).containsExactly(
                 new DynamicRolePresence(DynamicScope.CA_NHAN, DynamicRoleCode.SINH_VIEN, AccessMode.ACTIVE));
-        // Round lifecycle queried once inside 30s TTL; LopTruong checked against TrangThai=1 and 2 per student; 0 RLPhieu/GVCN/Khoa
+        // Round lifecycle queried once inside 30s TTL; LopTruong checked in 1 combined query per student; 0 RLPhieu/GVCN/Khoa
         assertThat(sql.countMatching("dbo.RLDot WHERE")).isEqualTo(1);
         assertThat(sql.executedSql).noneMatch(q -> q.contains("RLPhieu"));
         assertThat(sql.executedSql).noneMatch(q -> q.contains("GVCNID"));
         assertThat(sql.executedSql).noneMatch(q -> q.contains("DaiDienKhoaID"));
-        assertThat(sql.assigneeParameters).containsExactly(1001L, 1001L, 1002L, 1002L);
+        assertThat(sql.assigneeParameters).containsExactly(1001L, 1002L);
     }
 
     @Test
@@ -105,8 +105,8 @@ class DrlContextualRoleContributorTest {
         assertThat(sql.executedSql).anyMatch(q -> q.contains("GVCNID = ?") && q.contains("GVCNID IS NOT NULL"));
         assertThat(sql.executedSql).anyMatch(q -> q.contains("DaiDienKhoaID = ?") && q.contains("DaiDienKhoaID IS NOT NULL"));
         assertThat(sql.executedSql).noneMatch(q -> q.contains("RLPhieu"));
-        // Student ID (1005) passed for LopTruong; Staff ID (2005) passed for GVCN and Khoa
-        assertThat(sql.assigneeParameters).containsExactly(1005L, 1005L, 2005L, 2005L, 2005L);
+        // Student ID (1005) checked once for LopTruong; Staff ID (2005) checked once each for GVCN and Khoa
+        assertThat(sql.assigneeParameters).containsExactly(1005L, 2005L, 2005L);
     }
 
     @Test
@@ -218,8 +218,9 @@ class DrlContextualRoleContributorTest {
                 new DynamicRolePresence(DynamicScope.LOP, DynamicRoleCode.LOP_TRUONG, AccessMode.ACTIVE),
                 new DynamicRolePresence(DynamicScope.LOP, DynamicRoleCode.GVCN, AccessMode.ACTIVE),
                 new DynamicRolePresence(DynamicScope.DON_VI, DynamicRoleCode.KHOA, AccessMode.ACTIVE));
-        // When ACTIVE matches in TrangThai = 1, must NOT issue fallback TrangThai = 2 queries
-        assertThat(sql.statusParameters).containsOnly(1);
+        // When both active and historical rounds exist, each role resolves in 1 combined IN (1, 2) query (3 total, not 6)
+        assertThat(sql.assigneeParameters).containsExactly(200L, 300L, 300L);
+        assertThat(sql.statusParameters).isEmpty();
 
         // When only an active round exists (no published historical rounds), non-monitor student must NOT query TrangThai = 2
         sql.executedSql.clear();
@@ -355,6 +356,31 @@ class DrlContextualRoleContributorTest {
         public <T> T queryForObject(String sql, Class<T> requiredType, Object... args) {
             executedSql.add(sql);
             assigneeParameters.add(((Number) args[0]).longValue());
+            if (args.length == 1) {
+                boolean activeMatch;
+                boolean historyMatch;
+                if (sql.contains("LopTruongID")) {
+                    activeMatch = lopTruongActive;
+                    historyMatch = lopTruongHistory;
+                } else if (sql.contains("GVCNID")) {
+                    activeMatch = gvcnActive;
+                    historyMatch = gvcnHistory;
+                } else if (sql.contains("DaiDienKhoaID")) {
+                    activeMatch = khoaActive;
+                    historyMatch = khoaHistory;
+                } else {
+                    throw new UnsupportedOperationException("Unexpected SQL: " + sql);
+                }
+                Integer mode;
+                if (activeMatch) {
+                    mode = 2;
+                } else if (historyMatch) {
+                    mode = 1;
+                } else {
+                    mode = null;
+                }
+                return requiredType.cast(mode);
+            }
             int status = ((Number) args[1]).intValue();
             statusParameters.add(status);
             boolean matched;

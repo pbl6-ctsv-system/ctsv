@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.InvalidMediaTypeException;
@@ -46,6 +47,8 @@ import static pbl6.ctsv.foundation.authz.admin.UserAdminDtos.invalid;
 @RequestMapping(AuthzAdminHttp.USERS_PATH)
 @ConditionalOnProperty(name = { "ctsv.foundation.enabled", "ctsv.auth.enabled" }, havingValue = "true")
 public final class UserAdminController {
+    private static final Pattern STRONG_ETAG_PATTERN = Pattern.compile("\"[a-zA-Z0-9_-]{43}\"");
+
     private final UserAdminService service;
     private final UserBatchService batch;
     private final AuthzAdminHttp http;
@@ -192,9 +195,15 @@ public final class UserAdminController {
 
     @GetMapping(AuthzAdminHttp.ACCOUNTS_ROUTE + "/{accountId}")
     public ResponseEntity<Map<String, Object>> detail(HttpServletRequest request, @PathVariable String accountId) {
-        var actor = authorize(request);
-        return http.toResponse(http.requireContext(request),
-                service.detail(actor, http.parseUuid(accountId, "accountId")));
+        var ctx = http.requireContext(request);
+        var actor = ActorSession.from(ctx);
+        var result = service.support.executeUserRead(actor, () -> {
+            if (request.getQueryString() != null || !request.getParameterMap().isEmpty()) {
+                throw invalid("query");
+            }
+            return service.detailInAuthorizedReadTx(actor, http.parseUuid(accountId, "accountId"));
+        });
+        return http.toResponse(ctx, result);
     }
 
     @PostMapping(AuthzAdminHttp.ACCOUNTS_ROUTE)
@@ -344,7 +353,7 @@ public final class UserAdminController {
                 throw invalid("items");
             }
             String etag = writing ? http.requireTextField(item, "etag") : null;
-            if (writing && !etag.matches("\"[a-zA-Z0-9_-]{43}\"")) {
+            if (writing && !STRONG_ETAG_PATTERN.matcher(etag).matches()) {
                 throw invalid("etag");
             }
             result.add(new BatchItem(id, profileId, etag));

@@ -12,6 +12,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.auth.AuthIdentityReadPort;
@@ -33,6 +34,8 @@ final class AuthzIdentityAdminReadModel {
     static final String PROFILE_STUDENT = "student";
     private static final int AUTH_BATCH_SIZE = 200;
     private static final int MAX_UNACTIVATED_SCAN_ROWS = 20_000;
+    private static final Pattern UUID_PATTERN =
+            Pattern.compile("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}");
 
     record IdentityRow(
             long userId,
@@ -130,7 +133,7 @@ final class AuthzIdentityAdminReadModel {
         }
         var roots = authReadPort.rootAccountsInCurrentTx();
         // Auth hands off a UUID. Resolve it directly, independent of the username scan limit.
-        if (keyword != null && keyword.matches("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")) {
+        if (keyword != null && UUID_PATTERN.matcher(keyword).matches()) {
             UUID id = UUID.fromString(keyword);
             var account = authReadPort.findAccountStateInCurrentTx(id, false);
             if (account.isPresent()) {
@@ -229,9 +232,13 @@ final class AuthzIdentityAdminReadModel {
             if (i > 0) {
                 where.append(" OR ");
             }
-            where.append("(h.ma COLLATE Latin1_General_100_BIN2 = ? AND (")
+            where.append("(h.ma = ? AND ")
+                    .append(extExpr)
+                    .append(" = ? AND h.ma COLLATE Latin1_General_100_BIN2 = ? AND (")
                     .append(extExpr)
                     .append(") COLLATE Latin1_General_100_BIN2 = ?)");
+            args.add(links.get(i).sourceSystem());
+            args.add(links.get(i).sourceId());
             args.add(links.get(i).sourceSystem());
             args.add(links.get(i).sourceId());
         }
@@ -283,16 +290,21 @@ final class AuthzIdentityAdminReadModel {
     }
 
     boolean hasExistingBinding(UUID accountId) {
+        String subject = accountId.toString();
         Integer count = jdbc.queryForObject(
                 """
                 SELECT COUNT(*)
                 FROM dbo.dinh_danh_dang_nhap
-                WHERE ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ?
+                WHERE ma_nha_cung_cap = ?
+                  AND ma_chu_the_dang_nhap = ?
+                  AND ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ?
                   AND ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2 = ?
                 """,
                 Integer.class,
                 support.trustedIssuer(),
-                accountId.toString());
+                subject,
+                support.trustedIssuer(),
+                subject);
         return count != null && count > 0;
     }
 
@@ -302,6 +314,10 @@ final class AuthzIdentityAdminReadModel {
             "LOWER(TRIM(CAST(? AS nvarchar(33)) FROM dia_chi_email COLLATE Latin1_General_100_BIN2)) COLLATE DATABASE_DEFAULT";
 
     boolean emailExists(String email, Long excludeUserId) {
+        return emailExists(jdbc, email, excludeUserId);
+    }
+
+    static boolean emailExists(JdbcTemplate jdbc, String email, Long excludeUserId) {
         if (email == null) {
             return false;
         }
@@ -372,12 +388,16 @@ final class AuthzIdentityAdminReadModel {
             return Set.of();
         }
         String placeholders = String.join(",", Collections.nCopies(subjects.size(), "?"));
-        var args = new ArrayList<Object>(subjects.size() + 1);
+        var args = new ArrayList<Object>(subjects.size() * 2 + 2);
         args.add(support.trustedIssuer());
+        args.add(support.trustedIssuer());
+        args.addAll(subjects);
         args.addAll(subjects);
         var bound = jdbc.query(
                 "SELECT ma_chu_the_dang_nhap FROM dbo.dinh_danh_dang_nhap "
-                        + "WHERE ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ? "
+                        + "WHERE ma_nha_cung_cap = ? "
+                        + "AND ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ? "
+                        + "AND ma_chu_the_dang_nhap IN (" + placeholders + ") "
                         + "AND ma_chu_the_dang_nhap COLLATE Latin1_General_100_BIN2 IN (" + placeholders + ")",
                 (rs, n) -> rs.getString(1),
                 args.toArray());
@@ -389,13 +409,15 @@ final class AuthzIdentityAdminReadModel {
             return Map.of();
         }
         String placeholders = String.join(",", Collections.nCopies(userIds.size(), "?"));
-        var args = new ArrayList<Object>(userIds.size() + 1);
+        var args = new ArrayList<Object>(userIds.size() + 2);
+        args.add(support.trustedIssuer());
         args.add(support.trustedIssuer());
         args.addAll(userIds);
         var grouped = new LinkedHashMap<Long, List<String>>();
         jdbc.query(
                 "SELECT nguoi_dung_id, ma_chu_the_dang_nhap FROM dbo.dinh_danh_dang_nhap "
-                        + "WHERE ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ? "
+                        + "WHERE ma_nha_cung_cap = ? "
+                        + "AND ma_nha_cung_cap COLLATE Latin1_General_100_BIN2 = ? "
                         + "AND thoi_diem_xac_minh IS NOT NULL "
                         + "AND nguoi_dung_id IN (" + placeholders + ") "
                         + "ORDER BY nguoi_dung_id, ma_chu_the_dang_nhap",

@@ -1,6 +1,7 @@
 package pbl6.ctsv.auth;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
@@ -17,6 +18,20 @@ import org.springframework.transaction.PlatformTransactionManager;
 public final class AuthzAuthTestBridge {
 
     private static final String TEST_ISSUER = "https://auth.ctsv.test";
+    private static final KeyPair SHARED_KEY_PAIR = generateRsaKeyPair();
+    private static final AuthCredentials SHARED_CREDENTIALS = new AuthCredentials();
+    private static final Argon2PasswordEncoder LEGACY_ENCODER = new Argon2PasswordEncoder(16, 32, 1, 19456, 2);
+    private static final ObjectMapper SHARED_MAPPER = new ObjectMapper();
+
+    private static KeyPair generateRsaKeyPair() {
+        try {
+            var gen = KeyPairGenerator.getInstance("RSA");
+            gen.initialize(2048);
+            return gen.generateKeyPair();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     public record Handle(AuthService authService, AuthAdministration authAdmin, String issuer) {
         public AuthUserManagementPort management() {
@@ -37,8 +52,7 @@ public final class AuthzAuthTestBridge {
         }
 
         public void installLegacySecret(UUID account, String oldPassword) {
-            String encoded = new Argon2PasswordEncoder(16,32,1,19456,2)
-                    .encode(oldPassword);
+            String encoded = LEGACY_ENCODER.encode(oldPassword);
             authService.db.jdbc.update("""
                     UPDATE dbo.TaiKhoan SET MatKhauHash=?, PhienBanToken=PhienBanToken+1 WHERE ID=?
                     """, encoded, account.toString());
@@ -77,25 +91,18 @@ public final class AuthzAuthTestBridge {
             PlatformTransactionManager txManager,
             Supplier<AuthAdminGuardHook> guardHookSupplier,
             Set<String> trustedSources) {
-        try {
-            var gen = KeyPairGenerator.getInstance("RSA");
-            gen.initialize(2048);
-            var kp = gen.generateKeyPair();
-            var jwt = new AuthJwt(
-                    TEST_ISSUER,
-                    "ctsv",
-                    "test-kid",
-                    (RSAPrivateKey) kp.getPrivate(),
-                    Map.of("test-kid", (RSAPublicKey) kp.getPublic()),
-                    Clock.systemUTC());
-            var repo = new AuthRepository(jdbc);
-            var service = new AuthService(
-                    repo, new AuthCredentials(), Clock.systemUTC(), jwt, new AuthLoginLimiter(false), trustedSources, txManager);
-            var admin = new AuthAdministration(service, trustedSources, new ObjectMapper(), guardHookSupplier);
-            return new Handle(service, admin, TEST_ISSUER);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+        var jwt = new AuthJwt(
+                TEST_ISSUER,
+                "ctsv",
+                "test-kid",
+                (RSAPrivateKey) SHARED_KEY_PAIR.getPrivate(),
+                Map.of("test-kid", (RSAPublicKey) SHARED_KEY_PAIR.getPublic()),
+                Clock.systemUTC());
+        var repo = new AuthRepository(jdbc);
+        var service = new AuthService(
+                repo, SHARED_CREDENTIALS, Clock.systemUTC(), jwt, new AuthLoginLimiter(false), trustedSources, txManager);
+        var admin = new AuthAdministration(service, trustedSources, SHARED_MAPPER, guardHookSupplier);
+        return new Handle(service, admin, TEST_ISSUER);
     }
 
     public static AuthFailure failure(int status, String code) {

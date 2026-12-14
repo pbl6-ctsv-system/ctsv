@@ -26,7 +26,6 @@ import {
 } from './authzAdminModel';
 import type {
   GrantStatus,
-  HasNextPage,
   IdentitySummaryResponse,
   OffsetPage,
 } from './authzAdminTypes';
@@ -287,57 +286,6 @@ export function ConfirmReasonDialog({
   );
 }
 
-export function OffsetPaginationBar({
-  page,
-  onPageChange,
-  disabled = false,
-}: {
-  page: OffsetPage;
-  onPageChange: (nextPage: number) => void;
-  disabled?: boolean;
-}) {
-  return <PaginationBar page={page} disabled={disabled} onPageChange={onPageChange} />;
-}
-
-export function HasNextPaginationBar({
-  page,
-  itemCount,
-  onPageChange,
-  disabled = false,
-}: {
-  page: HasNextPage;
-  itemCount: number;
-  onPageChange: (nextPage: number) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className={styles.pagination}>
-      <span>
-        Trang <strong>{page.number + 1}</strong> · {itemCount} tài khoản
-        {page.hasNext ? ' · còn trang tiếp theo' : ''}
-      </span>
-      <div className={styles.actionGroup}>
-        <button
-          type="button"
-          className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-          disabled={disabled || page.number <= 0}
-          onClick={() => onPageChange(page.number - 1)}
-        >
-          Trang trước
-        </button>
-        <button
-          type="button"
-          className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-          disabled={disabled || !page.hasNext}
-          onClick={() => onPageChange(page.number + 1)}
-        >
-          Trang sau
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export function UserPicker({
   client,
   label,
@@ -564,7 +512,7 @@ export function UserPicker({
               </div>
             )}
             {showResults && pageInfo.totalPages > 1 && (
-              <OffsetPaginationBar
+              <PaginationBar
                 page={pageInfo}
                 onPageChange={setPage}
                 disabled={disabled || loading}

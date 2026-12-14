@@ -8,6 +8,7 @@ import { createBatch, preview, reconcile, sourceError } from './userAdminApi';
 import {
   chunks,
   countResults,
+  createBatchRecoveryStore,
   pendingPairs,
   groups,
   groupKeys,
@@ -30,9 +31,9 @@ interface Progress {
   interrupted: boolean;
 }
 // In-memory recovery only. Keep no credentials, names, contact details or profile versions.
-const interrupted = new Map<string, Progress>();
-export function pendingBatch(actor: string) {
-  return interrupted.get(actor);
+const interrupted = createBatchRecoveryStore<Progress>();
+export function pendingBatch(actor: string, sessionGeneration: number) {
+  return interrupted.get(actor, sessionGeneration);
 }
 
 export function UserBatchDialog({
@@ -110,6 +111,7 @@ export function UserBatchDialog({
       document.getElementById(id + (validation.password ? '-password' : '-reason'))?.focus();
       return;
     }
+    const sessionGen = client.sessionGeneration();
     lock.current = true;
     setBusy(true);
     setIssue(undefined);
@@ -119,30 +121,44 @@ export function UserBatchDialog({
     setProgress({ ...state, rows: [], interrupted: false });
     try {
       for (const group of chunks(summary.eligible)) {
-        if (!mounted.current) {
+        if (!mounted.current || client.sessionGeneration() !== sessionGen) {
           break;
         }
         const items = group.map((item) => ({ ...item, requestId: crypto.randomUUID() }));
         const uncertain = { ...state, interrupted: true, rows: [...rows, ...pendingPairs(items)] };
-        interrupted.set(actorId, uncertain);
+        interrupted.save(actorId, sessionGen, uncertain);
         try {
           const result = await createBatch(client, tab, items, mode, reason.trim(), password);
+          if (client.sessionGeneration() !== sessionGen) {
+            interrupted.clear(actorId, sessionGen);
+            break;
+          }
           rows.push(
             ...result.map(({ profileId, requestId, outcome, code }) => ({ profileId, requestId, outcome, code })),
           );
-          interrupted.delete(actorId);
-          setProgress({ ...state, rows: [...rows], interrupted: false });
+          interrupted.clear(actorId, sessionGen);
+          if (mounted.current) {
+            setProgress({ ...state, rows: [...rows], interrupted: false });
+          }
         } catch (error) {
-          setIssue(error);
-          setProgress(uncertain);
+          if (client.sessionGeneration() !== sessionGen) {
+            interrupted.clear(actorId, sessionGen);
+            break;
+          }
+          if (mounted.current) {
+            setIssue(error);
+            setProgress(uncertain);
+          }
           break;
         }
       }
     } finally {
-      setBusy(false);
       lock.current = false;
       if (mounted.current) {
-        onWritten();
+        setBusy(false);
+        if (client.sessionGeneration() === sessionGen) {
+          onWritten();
+        }
       }
     }
   }
@@ -150,6 +166,7 @@ export function UserBatchDialog({
     if (!progress || lock.current) {
       return;
     }
+    const sessionGen = client.sessionGeneration();
     lock.current = true;
     setBusy(true);
     setIssue(undefined);
@@ -157,22 +174,36 @@ export function UserBatchDialog({
       const pending = progress.rows.filter((r) => !r.outcome);
       const known = progress.rows.filter((r) => r.outcome);
       for (const part of chunks(pending)) {
-        known.push(...(await reconcile(client, tab, part)));
+        if (!mounted.current || client.sessionGeneration() !== sessionGen) {
+          return;
+        }
+        const resolved = await reconcile(client, tab, part);
+        if (client.sessionGeneration() !== sessionGen) {
+          interrupted.clear(actorId, sessionGen);
+          return;
+        }
+        known.push(...resolved);
       }
       const unresolved = known.some((r) => !r.outcome);
       const next = { ...progress, rows: known, interrupted: unresolved };
       if (unresolved) {
-        interrupted.set(actorId, next);
+        interrupted.save(actorId, sessionGen, next);
       } else {
-        interrupted.delete(actorId);
+        interrupted.clear(actorId, sessionGen);
       }
-      setProgress(next);
-      onWritten();
+      if (mounted.current) {
+        setProgress(next);
+        onWritten();
+      }
     } catch (error) {
-      setIssue(error);
+      if (mounted.current && client.sessionGeneration() === sessionGen) {
+        setIssue(error);
+      }
     } finally {
       lock.current = false;
-      setBusy(false);
+      if (mounted.current) {
+        setBusy(false);
+      }
     }
   }
 
@@ -195,7 +226,7 @@ export function UserBatchDialog({
                 disabled={busy}
                 className={secondary}
                 onClick={() => {
-                  interrupted.delete(actorId);
+                  interrupted.clear(actorId);
                   onClose();
                 }}
               >
