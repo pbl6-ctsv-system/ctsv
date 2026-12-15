@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
 import { ConfirmReasonDialog } from './AuthzAdminComponents';
 import { revokeGrant, updateGrantDeniedPermissions } from './authzAdminApi';
@@ -39,6 +39,8 @@ export function GrantInspector({
   onOpenDetail,
   onOpenEffective,
   onShowHistory,
+  fromPerson = false,
+  returnAction,
 }: {
   client: AuthClient;
   onChanged: (message: string) => void;
@@ -51,6 +53,8 @@ export function GrantInspector({
   onOpenDetail: (action: GrantAction) => void;
   onShowHistory: (grantId: string) => void;
   onOpenEffective: (userId: string) => void;
+  fromPerson?: boolean;
+  returnAction?: ReactNode;
 }) {
   // Strictly bind detail to the currently selected grant so stale data from a prior row never leaks
   const [confirm, setConfirm] = useState<{ target: GrantDetailResponse; restore?: string } | null>(null);
@@ -112,11 +116,12 @@ export function GrantInspector({
     >
       <div className={edStyles.inspectorLinks}>
         <button type="button" className={kitStyles.rowTriggerBtn} onClick={() => onOpenEffective(grant.userId)}>
-          Quyền của người này
+          {fromPerson ? 'Về quyền của người dùng' : 'Quyền của người này'}
         </button>
         <button type="button" className={kitStyles.rowTriggerBtn} onClick={() => onShowHistory(grant.grantId)}>
           Nhật ký lượt cấp
         </button>
+        {returnAction}
       </div>
       <dl className={kitStyles.inspectorDl}>
         <div className={kitStyles.inspectorDlRow}>

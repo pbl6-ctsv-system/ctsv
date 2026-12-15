@@ -49,7 +49,13 @@ public final class AuthzAdminDtos {
             Instant effectiveFrom,
             Instant effectiveTo,
             List<String> deniedPermissionCodes,
-            String reason) {}
+            String reason,
+            boolean confirmEmployment) {
+        public CreateGrantCommand(long userId, String roleCode, String moduleCode, Instant effectiveFrom,
+                Instant effectiveTo, List<String> deniedPermissionCodes, String reason) {
+            this(userId, roleCode, moduleCode, effectiveFrom, effectiveTo, deniedPermissionCodes, reason, false);
+        }
+    }
 
     public record UpdateGrantCommand(
             boolean hasEffectiveFrom,
@@ -189,7 +195,8 @@ public final class AuthzAdminDtos {
             String staffId,
             String studentId,
             @JsonInclude(JsonInclude.Include.NON_NULL) List<String> accountIds,
-            @JsonInclude(JsonInclude.Include.NON_NULL) String etag) {}
+            @JsonInclude(JsonInclude.Include.NON_NULL) String etag,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean employmentConfirmationRequired) {}
 
     public record IdentityDetailResponse(
             String userId,

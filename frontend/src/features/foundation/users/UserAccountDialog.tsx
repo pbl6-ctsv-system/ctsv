@@ -1,14 +1,15 @@
-import { ROLES_PATH } from '../../../shared/authz/adminPaths.mjs';
-import { useEffect, useId, useRef, useState, type ComponentType, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { errorMessage } from '../../../shared/api/error-message';
 import type { AuthClient } from '../../../shared/types/api';
 import { kitStyles as k, ModalDialog, NoticeBanner, SideInspector, StatusTag } from '../../../shared/ui/kit';
 import { EditIdentityModal } from '../authz/EditIdentityModal';
+import { BusinessGrantsLink } from '../authz/BusinessGrants';
 import { getIdentity, updateIdentity } from '../authz/authzAdminApi';
 import { validateIdentityFields, validateReason } from '../authz/authzAdminModel';
 import { account, changeAccount, createAccount, sourceError } from './userAdminApi';
 import {
+  accountAccess,
   completeProfiles,
   resolveCreateIdempotencyKey,
   retainCreateIdempotencyKey,
@@ -21,10 +22,18 @@ import {
 } from './userAdminModel';
 import s from './UserAdmin.module.css';
 
+type AuthParts = {
+  login?: ReactNode;
+  loginFix?: ReactNode;
+  loginFacts?: ReactNode;
+  profiles?: ReactNode;
+  profileFacts?: ReactNode;
+};
 export type AuthControls = ComponentType<{
   client: AuthClient;
   accountId: string;
   rootAdmin: boolean;
+  renderParts?: (parts: AuthParts) => ReactNode;
   onCommitted: () => void;
   onWritten: (message: string) => void;
 }>;
@@ -43,12 +52,56 @@ const actions = {
 type Action = keyof typeof actions;
 const secondary = k.btn + ' ' + k.btnSecondary;
 
+function AccessBranch({ title, state, children, immediate, more }: {
+  title: string;
+  state?: string;
+  children?: ReactNode;
+  immediate?: ReactNode;
+  more?: ReactNode;
+}) {
+  return (
+    <li className={s.accessBranch}>
+      <div className={s.accessBranchHeading}>
+        <div className={s.branchStatus}>
+          <h4>{title}</h4>
+          {state && <span className={s.branchState}>{state}</span>}
+        </div>
+        {more && (
+          <details
+            className={s.accessMenu}
+            onBlur={(event) => {
+              const menu = event.currentTarget;
+              const next = event.relatedTarget;
+              if (next instanceof HTMLElement && menu.closest('aside')?.contains(next) && !menu.contains(next)) {
+                menu.open = false;
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && event.currentTarget.open) {
+                event.stopPropagation();
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector('summary')?.focus();
+              }
+            }}
+          >
+            <summary tabIndex={0} aria-label={'Thao tác ' + title.toLowerCase()}>⋯</summary>
+            <div className={s.branchCommands}>{more}</div>
+          </details>
+        )}
+      </div>
+      {children}
+      {immediate && <div className={s.branchCommands}>{immediate}</div>}
+    </li>
+  );
+}
+
 export function UserAccountDialog({
   client,
   target,
   onClose,
   onWritten,
   onNavigate,
+  returnTo,
   refresh,
   reloadTarget,
   passwordError,
@@ -61,6 +114,7 @@ export function UserAccountDialog({
   onClose: () => void;
   onWritten: (message: string) => void;
   onNavigate: (url: string, replace?: boolean) => void;
+  returnTo?: string;
   refresh: () => void;
   reloadTarget: (signal: AbortSignal) => Promise<void>;
   passwordError: (value: string) => string;
@@ -73,7 +127,7 @@ export function UserAccountDialog({
   const uuid = 'id' in target ? target.id : undefined;
   const [authOnly, setAuthOnly] = useState(false);
   const [tick, reload] = useState(0);
-  const [loaded, setLoaded] = useState<{ detail: Detail; etag: string }>();
+  const [loaded, setLoaded] = useState<{ detail: Detail; etag: string; tick: number }>();
   const [identityTag, setIdentityTag] = useState('');
   const [readError, setReadError] = useState<unknown>();
   const [action, setAction] = useState<Action | undefined>(row ? 'create' : undefined);
@@ -107,6 +161,7 @@ export function UserAccountDialog({
   }
   const keySlot = useRef<IdempotencySlot | undefined>(undefined);
   const detail = loaded?.detail;
+  const accountFresh = loaded?.tick === tick;
   const identityChange = action === 'lockIdentity' || action === 'unlockIdentity';
   const create = action === 'create';
   const complete = action === 'completeAccount';
@@ -121,7 +176,6 @@ export function UserAccountDialog({
     }
     const abort = new AbortController();
     setReadError(undefined);
-    setLoaded(undefined);
     queueMicrotask(() => {
       if (abort.signal.aborted) {
         return;
@@ -129,7 +183,7 @@ export function UserAccountDialog({
       account(client, uuid, abort.signal)
         .then((data) => {
           if (!abort.signal.aborted) {
-            setLoaded(data);
+            setLoaded({ ...data, tick });
           }
         })
         .catch((err) => {
@@ -257,7 +311,7 @@ export function UserAccountDialog({
       if (result.idempotencyReplayed) {
         message = 'Tài khoản đã được tạo ở lần gửi trước. Mật khẩu nhập lại không được áp dụng.';
       }
-    } else if (detail && loaded && !detail.rootAdmin && detail.allowedActions.includes(action)) {
+    } else if (detail && loaded && accountFresh && !detail.rootAdmin && detail.allowedActions.includes(action)) {
       if (identityChange && detail.userId) {
         await updateIdentity(client, detail.userId, identityTag, { active: action === 'unlockIdentity', reason });
       } else if (complete) {
@@ -381,131 +435,141 @@ export function UserAccountDialog({
     }
   };
   function buttons(codes: Action[]) {
+    const permitted = accountFresh ? codes.filter((code) => detail?.allowedActions.includes(code)) : [];
+    return permitted.length ? permitted.map((code) => (
+      <button
+        type="button"
+        key={code}
+        className={k.btn + ' ' + k.btnCompact + ' ' + (
+          code === 'completeAccount' ? k.btnPrimary : code.startsWith('lock') ? k.btnDangerGhost : k.btnSecondary
+        )}
+        onClick={() => select(code)}
+      >
+        {actions[code]}
+      </button>
+    )) : null;
+  }
+
+  const access = detail && accountAccess(detail);
+  function renderAccess({ login, loginFix, loginFacts, profiles, profileFacts }: AuthParts = {}) {
+    if (!detail || !access) return null;
+    const protectedOnly = detail.rootAdmin && !AuthControls;
+    const completionBranch = detail.identityActive === null ? 'identity' : detail.ctsvAccess === false ? 'login' : 'profiles';
+    const completeButtons = buttons(['completeAccount']);
+    const loginButtons = buttons(['resetPassword', 'lockAccount']);
+    const identityButtons = buttons(['update', 'lockIdentity']);
+    const profileState = access.profilesNeedReview ? 'Cần đối soát'
+      : access.profilesProtected || detail.profiles === undefined ? undefined
+      : detail.profiles.length ? 'Đã liên kết' : 'Không có hồ sơ';
+    const result = accountFresh
+      ? <StatusTag tone={access.tone} label={access.label} />
+      : <StatusTag tone="warn" label={readError ? 'Chưa xác minh lại' : 'Đang xác minh lại…'} />;
     return (
-      <div className={s.actions}>
-        {codes
-          .filter((code) => detail?.allowedActions.includes(code))
-          .map((code) => (
-            <button
-              type="button"
-              key={code}
-              className={
-                k.btn +
-                ' ' +
-                k.btnCompact +
-                ' ' +
-                (code === 'completeAccount'
-                  ? k.btnPrimary
-                  : code.startsWith('lock')
-                    ? k.btnDangerGhost
-                    : k.btnSecondary)
-              }
-              onClick={() => select(code)}
+      <section className={s.accessGroup} aria-labelledby={id + '-access'}>
+        <div className={s.accessSummary}>
+          <h3 id={id + '-access'}>Kiểm tra truy cập</h3>
+          {result}
+        </div>
+        {detail.rootAdmin && <p className={s.hint}>Quản trị Auth gốc</p>}
+        {!accountFresh && (
+          <div className={s.branchCommands}>
+            <span role={readError ? 'alert' : 'status'}>
+              {readError != null ? errorMessage(sourceError(readError)) : 'Đang cập nhật chi tiết tài khoản…'}
+            </span>
+            {readError != null && <button type="button" className={secondary} onClick={retry}>Tải lại chi tiết</button>}
+          </div>
+        )}
+        {!protectedOnly && (
+          <ul className={s.accessBranches}>
+            <AccessBranch
+              title="Đăng nhập"
+              state={detail.authActive == null ? undefined : detail.authActive ? 'Đang hoạt động' : 'Đã khóa'}
+              immediate={<>{buttons(['unlockAccount'])}{loginFix}{completionBranch === 'login' && completeButtons}</>}
+              more={(loginButtons || login) && <>{loginButtons}{login}</>}
             >
-              {actions[code]}
-            </button>
-          ))}
-      </div>
+              {detail.ctsvAccess != null && access.tone !== 'ok' && (
+                <p className={s.hint}>Quyền vào cổng · <span>{detail.ctsvAccess ? 'Đã cấp' : 'Chưa cấp'}</span></p>
+              )}
+              {loginFacts}
+            </AccessBranch>
+            {!detail.rootAdmin && (
+              <AccessBranch
+                title="Danh tính CTSV"
+                state={detail.identityActive === null ? 'Chưa tạo' : detail.identityActive === undefined
+                  ? 'Chưa xác minh' : detail.identityActive ? 'Đang hoạt động' : 'Đã khóa'}
+                immediate={<>{buttons(['unlockIdentity'])}{completionBranch === 'identity' && completeButtons}</>}
+                more={identityButtons}
+              >
+                {detail.email && <p className={s.hint} translate="no">{detail.email}</p>}
+                {(detail.linkedAccountCount ?? 0) > 1 && (
+                  <p className={s.hint}>Danh tính dùng chung cho {detail.linkedAccountCount} tài khoản. Thay đổi áp dụng cho mọi tài khoản liên kết.</p>
+                )}
+                {access.profilesProtected && <p className={s.hint}>Thông tin danh tính bị giới hạn.</p>}
+              </AccessBranch>
+            )}
+            {(!detail.rootAdmin || profileFacts) && (
+              <AccessBranch
+                title="Hồ sơ liên kết"
+                state={profileState}
+                immediate={completionBranch === 'profiles' ? completeButtons : null}
+                more={profiles}
+              >
+                {detail.rootAdmin ? profileFacts : access.profilesProtected ? (
+                  <p className={s.hint}>Thông tin hồ sơ bị giới hạn.</p>
+                ) : detail.profiles?.length ? (
+                  <ul className={s.profileFacts}>
+                    {detail.profiles.map((p) => (
+                      <li key={p.profileType + p.profileId}>
+                        {p.profileType === 'student' ? 'Sinh viên' : 'Cán bộ'}{' '}
+                        <span className={k.mono} translate="no">{p.code}</span>
+                        {!p.authVerified && ' · Auth chưa xác minh'}
+                        {!p.identityLinked && ' · Chưa gắn danh tính'}
+                        {!p.sourcePresent && ' · Không còn ở nguồn'}
+                      </li>
+                    ))}
+                  </ul>
+                ) : detail.profiles === undefined && !access.profilesNeedReview && (
+                  <p className={s.hint}>Chưa xác minh hồ sơ.</p>
+                )}
+                {detail.issues?.map((code) => <p key={code} className={s.problem}>{reasonText(code)}</p>)}
+              </AccessBranch>
+            )}
+          </ul>
+        )}
+      </section>
     );
   }
+
   const inspector = uuid && (
     <SideInspector
       ariaLabel="Chi tiết tài khoản"
+      className={s.accountInspector}
       focusKey={uuid}
       title={detail?.fullName || detail?.username || 'Chi tiết tài khoản'}
       subtitle={detail?.fullName ? detail.username : undefined}
-      statusBadge={detail && <StatusTag tone={tones[detail.status]} label={statuses[detail.status]} />}
+      statusBadge={detail && accountFresh && <StatusTag tone={tones[detail.status]} label={statuses[detail.status]} />}
       loading={!detail && !readError}
-      error={sourceError(readError)}
+      error={detail ? undefined : sourceError(readError)}
       onRetry={retry}
       onClose={onClose}
     >
       {detail && (
         <div className={s.inspection}>
-          {detail.rootAdmin ? (
-            <NoticeBanner tone="info" title="Quản trị Auth gốc" />
-          ) : (
-            <>
-              <section>
-                <h3>Đăng nhập</h3>
-                <dl className={s.facts}>
-                  <dt>Tài khoản</dt>
-                  <dd>{detail.authActive ? 'Đang hoạt động' : 'Đã khóa'}</dd>
-                  <dt>Quyền vào cổng</dt>
-                  <dd>{detail.ctsvAccess ? 'Đã cấp' : 'Chưa cấp'}</dd>
-                </dl>
-                {buttons(['resetPassword', 'lockAccount', 'unlockAccount'])}
-              </section>
-              <section>
-                <h3>Danh tính CTSV</h3>
-                <dl className={s.facts}>
-                  <dt>Trạng thái</dt>
-                  <dd>
-                    {detail.identityActive == null ? 'Chưa tạo' : detail.identityActive ? 'Đang hoạt động' : 'Đã khóa'}
-                  </dd>
-                  {detail.email && (
-                    <>
-                      <dt>Email</dt>
-                      <dd translate="no">{detail.email}</dd>
-                    </>
-                  )}
-                </dl>
-                {(detail.linkedAccountCount ?? 0) > 1 && (
-                  <NoticeBanner
-                    tone="warn"
-                    title={'Danh tính dùng chung cho ' + detail.linkedAccountCount + ' tài khoản.'}
-                  >
-                    Thay đổi danh tính ảnh hưởng tất cả tài khoản liên kết.
-                  </NoticeBanner>
-                )}
-                {detail.profiles?.map((p) => (
-                  <div key={p.profileType + p.profileId} className={s.hint}>
-                    {p.profileType === 'student' ? 'Sinh viên' : 'Cán bộ'}{' '}
-                    <span className={k.mono} translate="no">
-                      {p.code}
-                    </span>
-                    {' · '}
-                    {p.authVerified ? 'Auth đã xác minh' : 'Auth chưa xác minh'}
-                    {' · '}
-                    {p.identityLinked ? 'Đã gắn danh tính' : 'Chưa gắn danh tính'}
-                    {!p.sourcePresent && ' · Không còn ở nguồn'}
-                  </div>
-                ))}
-                {detail.issues?.map((code) => (
-                  <div key={code} className={s.problem}>
-                    {reasonText(code)}
-                  </div>
-                ))}
-
-                {buttons(['completeAccount', 'update', 'lockIdentity', 'unlockIdentity'])}
-                {canManageRoles && detail.userId && (
-                  <a
-                    className={s.link}
-                    href={ROLES_PATH + '?tab=grants'}
-                    onClick={(event) => {
-                      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) {
-                        event.preventDefault();
-                        onNavigate(ROLES_PATH + '?tab=grants');
-                      }
-                    }}
-                  >
-                    Mở Phân quyền CTSV
-                  </a>
-                )}
-              </section>
-            </>
-          )}
-          {AuthControls && (
-            <section>
-              <h3>{detail.rootAdmin ? 'Quản trị đăng nhập Auth' : 'Quyền đăng nhập'}</h3>
-              <AuthControls
-                client={client}
-                accountId={uuid}
-                rootAdmin={detail.rootAdmin}
-                onCommitted={refresh}
-                onWritten={finish}
-              />
-            </section>
+          {AuthControls ? (
+            <AuthControls
+              client={client}
+              accountId={uuid}
+              rootAdmin={detail.rootAdmin}
+              renderParts={renderAccess}
+              onCommitted={() => {
+                refresh();
+                reload((n) => n + 1);
+              }}
+              onWritten={finish}
+            />
+          ) : renderAccess()}
+          {canManageRoles && accountFresh && detail.userId && !detail.rootAdmin && returnTo && (
+            <BusinessGrantsLink userId={detail.userId} returnTo={returnTo} onNavigate={onNavigate} />
           )}
         </div>
       )}
@@ -535,7 +599,7 @@ export function UserAccountDialog({
               type="submit"
               form={id}
               className={k.btn + ' ' + (action.startsWith('lock') ? k.btnDanger : k.btnPrimary)}
-              disabled={busy || blocked || (identityChange && !identityTag)}
+              disabled={busy || blocked || (!create && !accountFresh) || (identityChange && !identityTag)}
             >
               {busy ? 'Đang lưu…' : actions[action]}
             </button>

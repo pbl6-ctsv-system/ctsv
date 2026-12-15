@@ -173,11 +173,11 @@ function buildDynamicAreaGroups(
   return groups;
 }
 
-function buildManagementGroup(
+function buildManagementGroups(
   modules: readonly SubsystemModuleDescriptor[],
   snapshot: NonNullable<AuthzStoreState['snapshot']>,
-): NavGroup | null {
-  const items: NavLinkItem[] = [];
+): NavGroup[] {
+  const groups: NavGroup[] = [];
   for (const mod of modules) {
     const perms = snapshot.managementPermissions[mod.code];
     if (!perms || perms.length === 0) {
@@ -185,16 +185,7 @@ function buildManagementGroup(
     }
     const permSet = new Set(perms);
     const rootPath = '/quan-ly/' + mod.slug;
-    if (mod.showManagementRoot !== false) items.push({
-      id: 'area-quan-ly-' + mod.slug,
-      label: mod.label,
-      path: rootPath,
-      href: rootPath,
-      sectionLabel: 'Quản lý',
-      groupLabel: mod.label,
-      description: mod.description,
-      subsystem: mod.code,
-    });
+    const items: NavLinkItem[] = [];
     for (const sub of mod.managementSubMenus) {
       if (!sub.requiredPermissions.some((code) => permSet.has(code))) {
         continue;
@@ -205,16 +196,33 @@ function buildManagementGroup(
         label: sub.label,
         path: subPath,
         href: subPath,
-        sectionLabel: 'Quản lý',
+        sectionLabel: mod.label,
         groupLabel: mod.label,
         description: sub.description,
         subsystem: mod.code,
       });
     }
+    if (items.length === 0 || mod.showManagementRoot === true) {
+      items.unshift({
+        id: 'area-quan-ly-' + mod.slug + '-root',
+        label: mod.label,
+        path: rootPath,
+        href: rootPath,
+        sectionLabel: mod.label,
+        groupLabel: mod.label,
+        description: mod.description,
+        subsystem: mod.code,
+      });
+    }
+    groups.push({
+      id: 'area-quan-ly-' + mod.slug,
+      label: mod.label,
+      kind: 'dropdown',
+      icon: 'grid',
+      items,
+    });
   }
-  return items.length > 0
-    ? { id: 'area-quan-ly', label: 'Quản lý', kind: 'dropdown', icon: 'grid', items }
-    : null;
+  return groups;
 }
 
 function buildAdminGroup(
@@ -331,10 +339,7 @@ export function buildNavigationGroups(
 
   if (snapshot) {
     groups.push(...buildDynamicAreaGroups(modules, snapshot));
-    const mgmtGroup = buildManagementGroup(modules, snapshot);
-    if (mgmtGroup) {
-      groups.push(mgmtGroup);
-    }
+    groups.push(...buildManagementGroups(modules, snapshot));
   }
 
   const adminGroup = buildAdminGroup(snapshot, activeAuthFunctions(authProfile, authzState));
@@ -512,6 +517,15 @@ export function pickFallbackPath(groups: readonly NavGroup[], revokedPathname?: 
       .sort((a, b) => b.path.length - a.path.length)[0];
     if (ancestor) {
       return ancestor.href;
+    }
+    // Otherwise prefer the first surviving sibling under the same area root (e.g. /quan-ly/<slug>/<otherSubSlug>)
+    const segments = normalized.split('/').filter(Boolean);
+    if (segments.length >= 3) {
+      const areaPrefix = '/' + segments[0] + '/' + segments[1] + '/';
+      const sibling = flat.find((item) => item.path.startsWith(areaPrefix));
+      if (sibling) {
+        return sibling.href;
+      }
     }
   }
   const firstHealthy = flat[0];

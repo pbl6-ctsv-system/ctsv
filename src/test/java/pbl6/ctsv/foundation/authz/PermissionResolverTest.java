@@ -36,17 +36,15 @@ class PermissionResolverTest {
                 10L,
                 "cv_ctsv",
                 GrantModuleCode.DRL,
-                Set.of("drl.round.manage", "drl.round.read", "ctsv.files.uploadDocument", "drl.signing.reconcile"));
+                Set.of("drl.round.manage", "drl.round.read", "drl.signing.reconcile"));
         var ptpGrant = new DirectGrant(11L, "pho_truong_phong", GrantModuleCode.DRL, Set.of());
         var snapshot = new DirectGrantSnapshot(List.of(cvGrant, ptpGrant), false);
 
         var view = resolver.resolveDirectPermissions(catalog, GrantModuleCode.DRL, snapshot.activeGrants());
         assertThat(view.permissions()).containsExactlyInAnyOrder(
-                "drl.config.manage",
                 "drl.record.review",
                 "drl.record.adjust",
                 "drl.round.read",
-                "drl.approval.read",
                 "drl.round.approve");
 
         // Denied on cv_ctsv, still granted via pho_truong_phong -> ALLOWED
@@ -67,7 +65,7 @@ class PermissionResolverTest {
         var mghpGrant = new DirectGrant(2L, "cv_ctsv", GrantModuleCode.MGHP, Set.of());
 
         var drlOnly = resolver.resolveDirectPermissions(catalog, GrantModuleCode.DRL, List.of(drlGrant, mghpGrant));
-        assertThat(drlOnly.permissions()).contains("drl.round.read", "ctsv.files.uploadDocument")
+        assertThat(drlOnly.permissions()).contains("drl.round.read", "drl.record.review")
                 .doesNotContain("mghp.round.read");
 
         var mghpOnly = resolver.resolveDirectPermissions(catalog, GrantModuleCode.MGHP, List.of(drlGrant, mghpGrant));
@@ -151,7 +149,7 @@ class PermissionResolverTest {
                 catalog,
                 GrantModuleCode.DRL,
                 List.of(new DirectGrant(1L, "pho_truong_phong", GrantModuleCode.DRL, Set.of())));
-        assertThat(view.permissions()).containsExactly("drl.approval.read", "drl.round.approve", "drl.round.read");
+        assertThat(view.permissions()).containsExactly("drl.round.approve", "drl.round.read");
     }
 
     @Test
@@ -201,7 +199,7 @@ class PermissionResolverTest {
                 Map.of(),
                 Map.of(new RoleModuleKey("khoa", GrantModuleCode.DRL), Set.of("drl.unit.read")));
 
-        var removed = resolver.checkDynamic(templateRemoved, DynamicRoleCode.KHOA, SubsystemCode.DRL, "drl.unit.manage");
+        var removed = resolver.checkDynamic(templateRemoved, DynamicRoleCode.KHOA, SubsystemCode.DRL, "drl.signing.sign");
         assertThat(removed.allowed()).isFalse();
         assertThat(removed.reason()).isEqualTo(DenialReason.PERMISSION_REVOKED_OR_CHANGED);
 
@@ -253,16 +251,13 @@ class PermissionResolverTest {
         addPerm(perms, 1L, "ctsv.roles.manage", "CTSV", false, true, permActiveOverrides);
         addPerm(perms, 2L, "ctsv.sync.manage", "CTSV", false, false, permActiveOverrides);
         addPerm(perms, 3L, "ctsv.files.uploadDocument", "CTSV", false, false, permActiveOverrides);
-        addPerm(perms, 4L, "drl.config.manage", "DRL", false, false, permActiveOverrides);
         addPerm(perms, 5L, "drl.round.manage", "DRL", false, false, permActiveOverrides);
         addPerm(perms, 6L, "drl.round.read", "DRL", true, false, permActiveOverrides);
         addPerm(perms, 7L, "drl.record.review", "DRL", false, false, permActiveOverrides);
         addPerm(perms, 8L, "drl.record.adjust", "DRL", false, false, permActiveOverrides);
         addPerm(perms, 9L, "drl.signing.reconcile", "DRL", false, false, permActiveOverrides);
-        addPerm(perms, 10L, "drl.approval.read", "DRL", true, false, permActiveOverrides);
         addPerm(perms, 11L, "drl.round.approve", "DRL", false, false, permActiveOverrides);
         addPerm(perms, 12L, "drl.unit.read", "DRL", true, false, permActiveOverrides);
-        addPerm(perms, 13L, "drl.unit.manage", "DRL", false, false, permActiveOverrides);
         addPerm(perms, 14L, "drl.class.read", "DRL", true, false, permActiveOverrides);
         addPerm(perms, 15L, "drl.class.manage", "DRL", false, false, permActiveOverrides);
         addPerm(perms, 16L, "drl.signing.sign", "DRL", false, false, permActiveOverrides);
@@ -279,19 +274,17 @@ class PermissionResolverTest {
                 new RoleModuleKey("cv_ctsv", GrantModuleCode.DRL),
                 ceilingMap(
                         "TOAN_TRUONG",
-                        "drl.config.manage",
                         "drl.round.manage",
                         "drl.round.read",
                         "drl.record.review",
                         "drl.record.adjust",
-                        "drl.signing.reconcile",
-                        "ctsv.files.uploadDocument"));
+                        "drl.signing.reconcile"));
         ceilings.put(
                 new RoleModuleKey("pho_truong_phong", GrantModuleCode.DRL),
-                ceilingMap("TOAN_TRUONG", "drl.round.read", "drl.approval.read", "drl.round.approve"));
+                ceilingMap("TOAN_TRUONG", "drl.round.read", "drl.round.approve"));
         ceilings.put(
                 new RoleModuleKey("khoa", GrantModuleCode.DRL),
-                ceilingMap("DON_VI", "drl.unit.read", "drl.unit.manage", "drl.signing.sign"));
+                ceilingMap("DON_VI", "drl.unit.read", "drl.signing.sign"));
         ceilings.put(
                 new RoleModuleKey("gvcn", GrantModuleCode.DRL),
                 ceilingMap("LOP", "drl.class.read", "drl.signing.sign"));

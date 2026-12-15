@@ -198,10 +198,10 @@ test('buildCreateGrantDeniedCodes only denies explicitly unchecked unlocked perm
     { permissionCode: 'ctsv.roles.manage', granted: true, locked: true, permissionActive: true },
     { permissionCode: 'drl.round.manage', granted: true, locked: false, permissionActive: true },
     { permissionCode: 'drl.signing.reconcile', granted: true, locked: false, permissionActive: true },
-    { permissionCode: 'drl.config.manage', granted: false, locked: false, permissionActive: true },
+    { permissionCode: 'drl.record.review', granted: false, locked: false, permissionActive: true },
   ];
 
-  // Unchecked nothing -> empty denied list even though drl.config.manage has granted=false
+  // Unchecked nothing -> empty denied list even though drl.record.review has granted=false
   assert.deepEqual(buildCreateGrantDeniedCodes(ceiling, []), []);
 
   // Attempt to deny locked + valid + non-template (granted=false) + unknown -> ONLY valid granted unlocked code survives
@@ -209,7 +209,7 @@ test('buildCreateGrantDeniedCodes only denies explicitly unchecked unlocked perm
     buildCreateGrantDeniedCodes(ceiling, [
       'ctsv.roles.manage',
       'drl.signing.reconcile',
-      'drl.config.manage',
+      'drl.record.review',
       'unknown.perm',
     ]),
     ['drl.signing.reconcile'],
@@ -519,7 +519,7 @@ test('computeMatrixDirtyPairs computes added/removed deltas, skips unchanged/unl
       etag: '"tpl-cv-drl"',
       permissions: [
         { permissionCode: 'drl.round.manage', requiredScope: 'TOAN_TRUONG', readOnly: false, granted: true, locked: false, permissionActive: true },
-        { permissionCode: 'drl.approval.read', requiredScope: 'TOAN_TRUONG', readOnly: true, granted: false, locked: false, permissionActive: true },
+        { permissionCode: 'drl.round.read', requiredScope: 'TOAN_TRUONG', readOnly: true, granted: false, locked: false, permissionActive: true },
       ],
     },
     // cv_ctsv:SUB_X intentionally unloaded!
@@ -528,8 +528,8 @@ test('computeMatrixDirtyPairs computes added/removed deltas, skips unchanged/unl
   const dirty = computeMatrixDirtyPairs(roles, pairs, {
     // Attempt to remove locked ctsv.roles.manage while keeping ctsv.sync.manage -> locked forced back -> no delta -> skipped!
     'admin_ctsv:CTSV': ['ctsv.sync.manage'],
-    // Swap drl.round.manage off and drl.approval.read on + inject out-of-ceiling code (must be ignored)
-    'cv_ctsv:DRL': ['drl.approval.read', 'out.of.ceiling'],
+    // Swap drl.round.manage off and drl.round.read on + inject out-of-ceiling code (must be ignored)
+    'cv_ctsv:DRL': ['drl.round.read', 'out.of.ceiling'],
     // Draft on unloaded future-module pair must be skipped safely
     'cv_ctsv:SUB_X': ['subx.round.manage'],
   });
@@ -537,16 +537,16 @@ test('computeMatrixDirtyPairs computes added/removed deltas, skips unchanged/unl
   assert.equal(dirty.length, 1);
   assert.equal(dirty[0].key, 'cv_ctsv:DRL');
   assert.equal(dirty[0].etag, '"tpl-cv-drl"');
-  assert.deepEqual(dirty[0].added, ['drl.approval.read']);
+  assert.deepEqual(dirty[0].added, ['drl.round.read']);
   assert.deepEqual(dirty[0].removed, ['drl.round.manage']);
-  assert.deepEqual(dirty[0].nextAllowed, ['drl.approval.read']);
+  assert.deepEqual(dirty[0].nextAllowed, ['drl.round.read']);
 
   // Mutation-check single-direction edits (kill `added.length === 0 && removed.length === 0` -> `||`)
   const addOnly = computeMatrixDirtyPairs(roles, pairs, {
-    'cv_ctsv:DRL': ['drl.round.manage', 'drl.approval.read'],
+    'cv_ctsv:DRL': ['drl.round.manage', 'drl.round.read'],
   });
   assert.equal(addOnly.length, 1);
-  assert.deepEqual(addOnly[0].added, ['drl.approval.read']);
+  assert.deepEqual(addOnly[0].added, ['drl.round.read']);
   assert.deepEqual(addOnly[0].removed, []);
 
   const removeOnly = computeMatrixDirtyPairs(roles, pairs, {

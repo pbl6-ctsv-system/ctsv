@@ -39,7 +39,8 @@ public final class AuthzAdminController {
 
     private static final String ROLE_TEMPLATE_ROUTE = "/vai-tro/{roleCode}/phan-he/{moduleCode}/quyen";
     private static final Set<String> CREATE_GRANT_FIELDS = Set.of(
-            "userId", "roleCode", "moduleCode", "effectiveFrom", "effectiveTo", "deniedPermissionCodes", "reason");
+            "userId", "roleCode", "moduleCode", "effectiveFrom", "effectiveTo", "deniedPermissionCodes", "reason",
+            "confirmEmployment");
     private static final Set<String> UPDATE_GRANT_FIELDS = Set.of(
             "effectiveFrom", "effectiveTo", "clearEffectiveTo", "reason");
     private static final Set<String> REASON_ONLY_FIELDS = Set.of("reason");
@@ -106,8 +107,10 @@ public final class AuthzAdminController {
         Instant effectiveTo = effectiveToRaw == null ? null : http.parseInstant(effectiveToRaw, "effectiveTo");
         List<String> denied = http.parseStringListField(json, "deniedPermissionCodes", false);
         String reason = http.requireTextField(json, "reason");
+        boolean confirmEmployment = json.has("confirmEmployment") && http.requireBooleanField(json, "confirmEmployment");
 
-        var cmd = new CreateGrantCommand(targetUserId, roleCode, moduleCode, effectiveFrom, effectiveTo, denied, reason);
+        var cmd = new CreateGrantCommand(targetUserId, roleCode, moduleCode, effectiveFrom, effectiveTo, denied, reason,
+                confirmEmployment);
         return http.toResponse(ctx, grantService.createGrant(actor, idempotencyKey, cmd));
     }
 

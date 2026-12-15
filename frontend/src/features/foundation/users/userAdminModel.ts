@@ -94,6 +94,36 @@ export interface Detail extends AccountOption {
   allowedActions: string[];
   issues?: string[];
 }
+
+export function accountAccess(detail: Detail) {
+  const profilesProtected = detail.rootAdmin || (detail.identityActive != null && !detail.userId);
+  const profilesNeedReview = Boolean(
+    detail.issues?.length || detail.profiles?.some((p) => !p.authVerified || !p.identityLinked || !p.sourcePresent),
+  );
+  if (detail.rootAdmin) {
+    return { label: 'Tài khoản Auth được bảo vệ', tone: 'muted', profilesProtected, profilesNeedReview } as const;
+  }
+  if (detail.authActive === false && detail.identityActive === false) {
+    return { label: 'Đăng nhập và danh tính đều bị khóa', tone: 'err', profilesProtected, profilesNeedReview } as const;
+  }
+  if (detail.authActive === false) {
+    return { label: 'Đăng nhập đã khóa', tone: 'err', profilesProtected, profilesNeedReview } as const;
+  }
+  if (detail.identityActive === false) {
+    return { label: 'Danh tính CTSV đã khóa', tone: 'err', profilesProtected, profilesNeedReview } as const;
+  }
+  if (detail.identityActive === null) {
+    return { label: 'Chưa có danh tính CTSV', tone: 'warn', profilesProtected, profilesNeedReview } as const;
+  }
+  if (detail.ctsvAccess === false) {
+    return { label: 'Chưa có quyền vào cổng', tone: 'warn', profilesProtected, profilesNeedReview } as const;
+  }
+  if (detail.authActive === true && detail.ctsvAccess === true && detail.identityActive === true) {
+    return { label: 'Đủ điều kiện vào cổng', tone: 'ok', profilesProtected, profilesNeedReview } as const;
+  }
+  return { label: 'Chưa xác minh điều kiện vào cổng', tone: 'muted', profilesProtected, profilesNeedReview } as const;
+}
+
 interface Page {
   number: number;
   size: number;

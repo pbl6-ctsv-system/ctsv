@@ -101,7 +101,7 @@ class AuthzBootstrapControllerTest {
                         11L,
                         "cv_ctsv",
                         GrantModuleCode.DRL,
-                        Set.of("drl.round.manage", "drl.round.read", "ctsv.files.uploadDocument", "drl.signing.reconcile")),
+                        Set.of("drl.round.manage", "drl.round.read", "drl.signing.reconcile")),
                 new DirectGrant(12L, "pho_truong_phong", GrantModuleCode.DRL, Set.of())));
 
         var mvc = buildMvc(List.of(fixedContributor(SubsystemCode.DRL, List.of())));
@@ -119,11 +119,9 @@ class AuthzBootstrapControllerTest {
                 .andExpect(jsonPath("$.authFunctions", contains("ctsv.access")))
                 .andExpect(jsonPath("$.platformPermissions", hasSize(0)))
                 .andExpect(jsonPath("$.managementPermissions.DRL", containsInAnyOrder(
-                        "drl.config.manage",
                         "drl.record.review",
                         "drl.record.adjust",
                         "drl.round.read",
-                        "drl.approval.read",
                         "drl.round.approve")))
                 .andExpect(jsonPath("$.contextualAreas").isEmpty())
                 .andExpect(jsonPath("$.degradedModules").doesNotExist());
@@ -437,16 +435,13 @@ class AuthzBootstrapControllerTest {
         addPerm(perms, 1, "ctsv.roles.manage", "CTSV", false, true);
         addPerm(perms, 2, "ctsv.sync.manage", "CTSV", false, false);
         addPerm(perms, 3, "ctsv.files.uploadDocument", "CTSV", false, false);
-        addPerm(perms, 4, "drl.config.manage", "DRL", false, false);
         addPerm(perms, 5, "drl.round.manage", "DRL", false, false);
         addPerm(perms, 6, "drl.round.read", "DRL", true, false);
         addPerm(perms, 7, "drl.record.review", "DRL", false, false);
         addPerm(perms, 8, "drl.record.adjust", "DRL", false, false);
         addPerm(perms, 9, "drl.signing.reconcile", "DRL", false, false);
-        addPerm(perms, 10, "drl.approval.read", "DRL", true, false);
         addPerm(perms, 11, "drl.round.approve", "DRL", false, false);
         addPerm(perms, 12, "drl.unit.read", "DRL", true, false);
-        addPerm(perms, 13, "drl.unit.manage", "DRL", false, false);
         addPerm(perms, 14, "drl.class.read", "DRL", true, false);
         addPerm(perms, 15, "drl.class.manage", "DRL", false, false);
         addPerm(perms, 16, "drl.signing.sign", "DRL", false, false);
@@ -461,13 +456,13 @@ class AuthzBootstrapControllerTest {
         bind(ceilings, templates, "admin_ctsv", GrantModuleCode.CTSV, "TOAN_TRUONG",
                 Set.of("ctsv.roles.manage", "ctsv.sync.manage"), Set.of("ctsv.roles.manage"));
         bind(ceilings, templates, "cv_ctsv", GrantModuleCode.DRL, "TOAN_TRUONG",
-                Set.of("drl.config.manage", "drl.round.manage", "drl.round.read", "drl.record.review",
-                        "drl.record.adjust", "drl.signing.reconcile", "ctsv.files.uploadDocument"),
+                Set.of("drl.round.manage", "drl.round.read", "drl.record.review",
+                        "drl.record.adjust", "drl.signing.reconcile"),
                 Set.of());
         bind(ceilings, templates, "pho_truong_phong", GrantModuleCode.DRL, "TOAN_TRUONG",
-                Set.of("drl.round.read", "drl.approval.read", "drl.round.approve"), Set.of());
+                Set.of("drl.round.read", "drl.round.approve"), Set.of());
         bind(ceilings, templates, "khoa", GrantModuleCode.DRL, "DON_VI",
-                Set.of("drl.unit.read", "drl.unit.manage", "drl.signing.sign"), Set.of());
+                Set.of("drl.unit.read", "drl.signing.sign"), Set.of());
         bind(ceilings, templates, "gvcn", GrantModuleCode.DRL, "LOP",
                 Set.of("drl.class.read", "drl.signing.sign"), Set.of());
         bind(ceilings, templates, "lop_truong", GrantModuleCode.DRL, "LOP",

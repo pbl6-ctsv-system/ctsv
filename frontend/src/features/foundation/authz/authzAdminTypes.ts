@@ -135,6 +135,7 @@ export interface IdentitySummaryResponse {
   studentId: string | null;
   accountIds?: string[];
   etag?: string;
+  employmentConfirmationRequired?: boolean;
 }
 
 export interface IdentityDetailResponse extends IdentitySummaryResponse {
@@ -161,6 +162,7 @@ export interface CreateGrantPayload {
   effectiveTo?: string;
   deniedPermissionCodes: string[];
   reason: string;
+  confirmEmployment?: true;
 }
 
 export interface UpdateGrantPayload {

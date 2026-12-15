@@ -8,21 +8,7 @@ import {
   pickFallbackPath,
   resolveAppRoute,
 } from '../src/app/navigation/area-model.ts';
-
-const DRL_MOD = {
-  code: 'DRL',
-  slug: 'drl',
-  label: 'Điểm rèn luyện',
-  description: 'Đánh giá và tổng hợp điểm rèn luyện sinh viên',
-  managementSubMenus: [
-    { id: 'drl-rounds', slug: 'dot', label: 'Đợt đánh giá ĐRL', description: 'Theo dõi các đợt ĐRL', requiredPermissions: ['drl.round.read'] },
-    { id: 'drl-manage', slug: 'quan-ly-dot', label: 'Thiết lập & quản lý đợt', description: 'Tạo, mở và điều chỉnh đợt', requiredPermissions: ['drl.round.manage'] },
-    { id: 'drl-config', slug: 'bieu-mau', label: 'Biểu mẫu tiêu chí', description: 'Quản lý biểu mẫu đánh giá', requiredPermissions: ['drl.config.manage'] },
-    { id: 'drl-records', slug: 'ket-qua', label: 'Tiếp nhận & điều chỉnh kết quả', description: 'Xác nhận bàn giao và điều chỉnh điểm', requiredPermissions: ['drl.record.review', 'drl.record.adjust'] },
-    { id: 'drl-approve', slug: 'phe-duyet', label: 'Rà soát & Công bố', description: 'Duyệt và công bố kết quả', requiredPermissions: ['drl.approval.read', 'drl.round.approve'] },
-    { id: 'drl-reconcile', slug: 'doi-soat', label: 'Đối soát ký số', description: 'Xử lý lượt ký chờ đối soát', requiredPermissions: ['drl.signing.reconcile'] },
-  ],
-};
+import { drlModuleDescriptor as DRL_MOD } from '../src/features/drl/drlModuleDescriptor.ts';
 
 const SECOND_MOD = {
   code: 'MGHP',
@@ -34,17 +20,33 @@ const SECOND_MOD = {
   ],
 };
 
-test('module can hide a duplicate management root without changing other modules or direct-route guards', () => {
-  const module = {...SECOND_MOD, showManagementRoot:false};
-  const snapshot={authzRevision:'nav-density',identity:{userId:'10',studentId:null,staffId:'30'},authFunctions:['ctsv.access'],platformPermissions:[],managementPermissions:{DRL:['drl.round.read'],MGHP:['mghp.round.read']},contextualAreas:{},degradedModules:[]};
-  const state=readyState(snapshot);
-  const links=flattenNavItems(buildNavigationGroups([DRL_MOD,module],state,null));
-  assert.equal(links.filter(x=>x.path==='/quan-ly/mghp-v2').length,0);
-  assert.equal(links.filter(x=>x.path==='/quan-ly/mghp-v2/dot').length,1);
-  assert.equal(links.filter(x=>x.path==='/quan-ly/drl').length,1);
-  assert.equal(resolveAppRoute('/quan-ly/mghp-v2',[module],state,null).kind,'area');
-  const denied=readyState({...snapshot,managementPermissions:{}});
-  assert.equal(resolveAppRoute('/quan-ly/mghp-v2/dot',[module],denied,null).kind,'denied');
+test('renders each management subsystem as its own top-level dropdown without a duplicate root link by default', () => {
+  const withExplicitRoot = { ...SECOND_MOD, showManagementRoot: true };
+  const snapshot = {
+    authzRevision: 'nav-density',
+    identity: { userId: '10', studentId: null, staffId: '30' },
+    authFunctions: ['ctsv.access'],
+    platformPermissions: [],
+    managementPermissions: { DRL: ['drl.round.read'], MGHP: ['mghp.round.read'] },
+    contextualAreas: {},
+    degradedModules: [],
+  };
+  const state = readyState(snapshot);
+  const groups = buildNavigationGroups([DRL_MOD, withExplicitRoot], state, null);
+  const links = flattenNavItems(groups);
+
+  assert.equal(groups.find((g) => g.id === 'area-quan-ly-drl')?.label, 'Điểm rèn luyện');
+  assert.equal(groups.find((g) => g.id === 'area-quan-ly-mghp-v2')?.label, 'Miễn giảm học phí');
+  assert.equal(links.filter((x) => x.path === '/quan-ly/drl').length, 0, 'DRL must not duplicate root link when sub-menus exist');
+  assert.equal(links.filter((x) => x.path === '/quan-ly/drl/dot').length, 1);
+  assert.equal(links.filter((x) => x.path === '/quan-ly/mghp-v2').length, 1, 'showManagementRoot:true opts in to root link');
+  assert.equal(links.filter((x) => x.path === '/quan-ly/mghp-v2/dot').length, 1);
+
+  // Direct route to /quan-ly/<slug> remains accessible when permitted, denied when unpermitted
+  assert.equal(resolveAppRoute('/quan-ly/drl', [DRL_MOD], state, null).kind, 'area');
+  assert.equal(resolveAppRoute('/quan-ly/mghp-v2', [withExplicitRoot], state, null).kind, 'area');
+  const denied = readyState({ ...snapshot, managementPermissions: {} });
+  assert.equal(resolveAppRoute('/quan-ly/mghp-v2/dot', [withExplicitRoot], denied, null).kind, 'denied');
 });
 
 function readyState(snapshot) {
@@ -90,7 +92,7 @@ test('builds 5 generic area groups, supports 2nd subsystem without core changes,
   const groups = buildNavigationGroups([DRL_MOD, SECOND_MOD], readyState(snapshot), authProfile);
   assert.deepEqual(
     groups.map((g) => g.id),
-    ['home', 'area-ca-nhan', 'area-lop', 'area-don-vi', 'area-quan-ly', 'platform-admin'],
+    ['home', 'area-ca-nhan', 'area-lop', 'area-don-vi', 'area-quan-ly-drl', 'area-quan-ly-mghp-v2', 'platform-admin'],
   );
 
   // CA_NHAN contains both DRL (ACTIVE) and MGHP (HISTORY_ONLY)
@@ -106,10 +108,16 @@ test('builds 5 generic area groups, supports 2nd subsystem without core changes,
   assert.equal(donVi.items[0].badge, 'Chỉ xem lịch sử');
   assert.equal(donVi.items[0].href, '/don-vi/drl?roundLifecycle=HISTORY');
 
-  // QUAN_LY shows only granted static sub-menus (drl.round.read, drl.round.manage, drl.signing.reconcile; NOT template/approve)
-  const quanLy = groups.find((g) => g.id === 'area-quan-ly');
-  const drlMgmtPaths = quanLy.items.filter((i) => i.subsystem === 'DRL').map((i) => i.path);
-  assert.deepEqual(drlMgmtPaths, ['/quan-ly/drl', '/quan-ly/drl/dot', '/quan-ly/drl/quan-ly-dot', '/quan-ly/drl/doi-soat']);
+  // Management subsystems each form their own top-level dropdown (like platform-admin), listing only granted sub-menus
+  const drlGroup = groups.find((g) => g.id === 'area-quan-ly-drl');
+  assert.equal(drlGroup.label, 'Điểm rèn luyện');
+  assert.deepEqual(
+    drlGroup.items.map((i) => i.path),
+    ['/quan-ly/drl/dot', '/quan-ly/drl/ket-qua', '/quan-ly/drl/bieu-mau', '/quan-ly/drl/doi-soat'],
+  );
+  const mghpGroup = groups.find((g) => g.id === 'area-quan-ly-mghp-v2');
+  assert.equal(mghpGroup.label, 'Miễn giảm học phí');
+  assert.deepEqual(mghpGroup.items.map((i) => i.path), ['/quan-ly/mghp-v2/dot']);
 
   // Platform admin has both CTSV admin pages + Auth admin page
   const admin = groups.find((g) => g.id === 'platform-admin');
@@ -118,10 +126,10 @@ test('builds 5 generic area groups, supports 2nd subsystem without core changes,
     ['/quan-tri/phan-quyen', '/quan-tri/dong-bo', '/quan-tri/tai-khoan'],
   );
 
-  // Flattened nav list exposes permitted routes only (omits ungranted bieu-mau)
+  // Flattened nav list exposes permitted routes (includes bieu-mau via drl.round.manage and doi-soat via drl.signing.reconcile)
   const flatPaths = flattenNavItems(groups).map((item) => item.path);
   assert.ok(flatPaths.includes('/quan-ly/drl/doi-soat'));
-  assert.ok(!flatPaths.includes('/quan-ly/drl/bieu-mau'));
+  assert.ok(flatPaths.includes('/quan-ly/drl/bieu-mau'));
 });
 
 test('DENY removes static sub-menus on Sidebar and blocks direct URL to denied sub-menu & unticked ctsv.sync.manage', () => {
@@ -143,10 +151,13 @@ test('DENY removes static sub-menus on Sidebar and blocks direct URL to denied s
   assert.ok(paths.includes('/quan-tri/phan-quyen'));
   assert.ok(!paths.includes('/quan-tri/dong-bo'), 'Unticked ctsv.sync.manage must hide /quan-tri/dong-bo');
   assert.ok(paths.includes('/quan-ly/drl/dot'));
+  assert.ok(paths.includes('/quan-ly/drl/ket-qua'));
+  assert.ok(!paths.includes('/quan-ly/drl/bieu-mau'), 'Denied drl.round.manage must hide /quan-ly/drl/bieu-mau');
   assert.ok(!paths.includes('/quan-ly/drl/doi-soat'), 'Denied drl.signing.reconcile must hide sub-menu');
 
   // Direct URL checks
   assert.equal(resolveAppRoute('/quan-tri/dong-bo', [DRL_MOD], state, null).kind, 'denied');
+  assert.equal(resolveAppRoute('/quan-ly/drl/bieu-mau', [DRL_MOD], state, null).kind, 'denied');
   assert.equal(resolveAppRoute('/quan-ly/drl/doi-soat', [DRL_MOD], state, null).kind, 'denied');
   assert.equal(resolveAppRoute('/ca-nhan/drl', [DRL_MOD], state, null).kind, 'denied');
 
@@ -228,11 +239,47 @@ test('recognizes lazy legacy URLs, handles degradedModules on dynamic scopes, pi
     assert.ok(!/\bDRL\b|'drl'|"drl"|drl\./.test(src), `${rel} must not hardcode DRL`);
   }
 
-  // Verify real V61/V66 catalogue codes in drlModule.tsx (no fabricated drl.template.read / drl.self.submit)
+  // Verify real production DRL descriptor (imported directly) and drlModule.tsx wiring against V99 catalogue
+  assert.deepEqual(
+    DRL_MOD.managementSubMenus.map((m) => ({
+      id: m.id,
+      slug: m.slug,
+      label: m.label,
+      requiredPermissions: m.requiredPermissions,
+    })),
+    [
+      {
+        id: 'drl-rounds',
+        slug: 'dot',
+        label: 'Đợt đánh giá ĐRL',
+        requiredPermissions: ['drl.round.read', 'drl.round.manage', 'drl.record.review', 'drl.record.adjust', 'drl.round.approve'],
+      },
+      {
+        id: 'drl-results',
+        slug: 'ket-qua',
+        label: 'Kết quả & Thống kê',
+        requiredPermissions: ['drl.round.read'],
+      },
+      {
+        id: 'drl-config',
+        slug: 'bieu-mau',
+        label: 'Biểu mẫu tiêu chí',
+        requiredPermissions: ['drl.round.manage'],
+      },
+      {
+        id: 'drl-reconcile',
+        slug: 'doi-soat',
+        label: 'Đối soát ký số',
+        requiredPermissions: ['drl.signing.reconcile'],
+      },
+    ],
+  );
+  const allDrlMenuPerms = DRL_MOD.managementSubMenus.flatMap((m) => m.requiredPermissions);
+  for (const retired of ['drl.config.manage', 'drl.approval.read', 'drl.unit.manage', 'ctsv.files.uploadDocument', 'drl.template.read']) {
+    assert.ok(!allDrlMenuPerms.includes(retired), `drlModuleDescriptor must not reference retired/invalid ${retired}`);
+  }
   const drlModSrc = readFileSync(new URL('../src/features/drl/drlModule.tsx', import.meta.url), 'utf8');
-  assert.ok(drlModSrc.includes("'drl.config.manage'"), 'drlModule must use real drl.config.manage code');
-  assert.ok(drlModSrc.includes("'drl.approval.read'"), 'drlModule must include drl.approval.read');
-  assert.ok(!drlModSrc.includes('drl.template.read'), 'Must not contain non-existent drl.template.read');
+  assert.ok(drlModSrc.includes('...drlModuleDescriptor'), 'drlModule.tsx must spread drlModuleDescriptor directly');
 });
 
 test('ignores inactive auth functions, honors any-of requiredPermissions, and prefers nearest surviving ancestor on fallback', () => {
@@ -242,7 +289,7 @@ test('ignores inactive auth functions, honors any-of requiredPermissions, and pr
     authFunctions: ['ctsv.access'],
     platformPermissions: [],
     managementPermissions: {
-      DRL: ['drl.round.read', 'drl.approval.read'], // drl.round.approve unticked, drl.approval.read still active
+      DRL: ['drl.round.approve'], // drl.round.read unticked, drl.round.approve still opens /quan-ly/drl/dot via any-of
     },
     contextualAreas: {
       DRL: {
@@ -267,12 +314,13 @@ test('ignores inactive auth functions, honors any-of requiredPermissions, and pr
   assert.ok(!paths.includes('/quan-tri/danh-muc-quyen'), 'active:false must NOT grant Auth RBAC menu');
   assert.equal(resolveAppRoute('/quan-tri/tai-khoan', [DRL_MOD], state, inactiveAuth).kind, 'denied');
 
-  // any-of requiredPermissions: drl.approval.read keeps /quan-ly/drl/phe-duyet accessible
-  assert.ok(paths.includes('/quan-ly/drl/phe-duyet'));
-  const approveRoute = resolveAppRoute('/quan-ly/drl/phe-duyet', [DRL_MOD], state, inactiveAuth);
-  assert.equal(approveRoute.kind, 'area');
-  assert.equal(approveRoute.activeSubMenu?.slug, 'phe-duyet');
+  // any-of requiredPermissions: drl.round.approve alone keeps /quan-ly/drl/dot accessible, while /ket-qua requires drl.round.read
+  assert.ok(paths.includes('/quan-ly/drl/dot'));
+  assert.ok(!paths.includes('/quan-ly/drl/ket-qua'));
+  const dotRoute = resolveAppRoute('/quan-ly/drl/dot', [DRL_MOD], state, inactiveAuth);
+  assert.equal(dotRoute.kind, 'area');
+  assert.equal(dotRoute.activeSubMenu?.slug, 'dot');
 
-  // Nearest surviving ancestor fallback: revoking /quan-ly/drl/doi-soat lands on /quan-ly/drl (NOT /ca-nhan/drl)
-  assert.equal(pickFallbackPath(groups, '/quan-ly/drl/doi-soat'), '/quan-ly/drl');
+  // Nearest surviving sibling in the same management subsystem: revoking /quan-ly/drl/doi-soat lands on /quan-ly/drl/dot (NOT /ca-nhan/drl)
+  assert.equal(pickFallbackPath(groups, '/quan-ly/drl/doi-soat'), '/quan-ly/drl/dot');
 });

@@ -292,7 +292,10 @@ export function UserPicker({
   selected,
   onSelect,
   disabled = false,
+  fixedSelection = false,
   profileType,
+  grantRoleCode,
+  grantModuleCode,
   activeOnly = false,
   compact = false,
   reloadTick = 0,
@@ -304,7 +307,10 @@ export function UserPicker({
   selected: Omit<IdentitySummaryResponse, 'accountIds' | 'etag'> | null;
   onSelect: (user: IdentitySummaryResponse | null) => void;
   disabled?: boolean;
+  fixedSelection?: boolean;
   profileType?: '' | 'staff' | 'student';
+  grantRoleCode?: string;
+  grantModuleCode?: string;
   activeOnly?: boolean;
   compact?: boolean;
   reloadTick?: number;
@@ -335,35 +341,40 @@ export function UserPicker({
     const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
-    listIdentities(
-      client,
-      {
-        keyword: debouncedKeyword.trim() || undefined,
-        active: activeOnly ? 'true' : undefined,
-        profileType: profileType || undefined,
-        page,
-        size: 8,
-      },
-      controller.signal,
-    )
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setItems(res.items);
-          setPageInfo(res.page);
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setLoadError(err);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      void listIdentities(
+        client,
+        {
+          keyword: debouncedKeyword.trim() || undefined,
+          active: activeOnly ? 'true' : undefined,
+          profileType: profileType || undefined,
+          roleCode: grantRoleCode,
+          moduleCode: grantModuleCode,
+          page,
+          size: 8,
+        },
+        controller.signal,
+      )
+        .then((res) => {
+          if (!controller.signal.aborted) {
+            setItems(res.items);
+            setPageInfo(res.page);
+          }
+        })
+        .catch((err) => {
+          if (!controller.signal.aborted) {
+            setLoadError(err);
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setLoading(false);
+          }
+        });
+    });
     return () => controller.abort();
-  }, [client, debouncedKeyword, activeOnly, profileType, page, showResults, selected, reloadTick]);
+  }, [client, debouncedKeyword, activeOnly, profileType, grantRoleCode, grantModuleCode, page, showResults, selected, reloadTick]);
 
   return (
     <div className={styles.filterField}>
@@ -395,14 +406,16 @@ export function UserPicker({
                 );
               })()}
             </div>
-            <button
-              type="button"
-              className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-              disabled={disabled}
-              onClick={() => onSelect(null)}
-            >
-              Đổi người
-            </button>
+            {!fixedSelection && (
+              <button
+                type="button"
+                className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
+                disabled={disabled}
+                onClick={() => onSelect(null)}
+              >
+                Đổi người
+              </button>
+            )}
           </div>
         ) : (
           <>
@@ -487,6 +500,7 @@ export function UserPicker({
                         <span className={styles.pillRow}>
                           {!item.active && <StatusTag tone="err" label="Đã khóa" />}
                           {item.staffId && <StatusTag tone="info" label={`CB #${item.staffId}`} />}
+                          {item.employmentConfirmationRequired && <StatusTag tone="warn" label="Cần xác nhận còn công tác" />}
                           {item.studentId && (
                             <StatusTag tone="muted" label={`SV #${item.studentId}`} />
                           )}
@@ -499,7 +513,11 @@ export function UserPicker({
             )}
             {showResults && !loading && !loadError && items.length === 0 && (
               <div className={styles.inlineSummaryRow}>
-                <span className={styles.fieldHint}>Không tìm thấy người dùng phù hợp. Cần có danh tính CTSV đang hoạt động.</span>
+                <span className={styles.fieldHint}>
+                  {grantRoleCode
+                    ? 'Không có người dùng đủ điều kiện cho vai trò đã chọn.'
+                    : 'Không tìm thấy người dùng phù hợp. Cần có danh tính CTSV đang hoạt động.'}
+                </span>
                 {onOpenIdentityDirectory && (
                   <button
                     type="button"

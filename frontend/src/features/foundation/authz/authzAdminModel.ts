@@ -1,4 +1,4 @@
-import { legacyAccountId } from '../../../shared/authz/adminPaths.mjs';
+import { ROLES_PATH, USERS_PATH, legacyAccountId } from '../../../shared/authz/adminPaths.mjs';
 import type {
   AuditTargetType,
   AuditEntryResponse,
@@ -609,9 +609,53 @@ export function parseAuditSnapshot(
   }
 }
 
+export function isAuthzUserId(value: string): boolean {
+  return /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
+}
+
+export type GrantView = 'people' | 'grants';
+
+function accountReturnPath(value: string | null): string | undefined {
+  if (!value?.startsWith(`${USERS_PATH}?`)) {
+    return;
+  }
+  const parsed = new URL(value, 'https://ctsv.local');
+  const params = parsed.searchParams;
+  const allowed = ['tab', 'page', 'size', 'keyword', 'profileType', 'status', 'accountId'];
+  const accountId = params.get('accountId') ?? '';
+  if (parsed.pathname !== USERS_PATH || parsed.hash || params.get('tab') !== 'accounts' ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(accountId) ||
+      [...params.keys()].some((key) => !allowed.includes(key) || params.getAll(key).length !== 1)) {
+    return;
+  }
+  return `${USERS_PATH}?${params}`;
+}
+
+export function authzAdminTabUrl(
+  tab: AuthzAdminTabId,
+  userId?: string,
+  options?: { view?: GrantView; returnTo?: string },
+): string {
+  const params = new URLSearchParams({ tab });
+  if (userId && isAuthzUserId(userId)) {
+    params.set('userId', userId);
+  }
+  if (options?.view === 'grants') {
+    params.set('view', 'grants');
+  }
+  const returnTo = accountReturnPath(options?.returnTo ?? null);
+  if (returnTo) {
+    params.set('returnTo', returnTo);
+  }
+  return `${ROLES_PATH}?${params}`;
+}
+
 export function parseAuthzAdminUrl(url: string): {
   tab: AuthzAdminTabId;
   activateAccountId: string;
+  targetUserId?: string;
+  view?: GrantView;
+  returnTo?: string;
 } {
   try {
     const parsed = new URL(url, 'https://ctsv.local');
@@ -620,9 +664,15 @@ export function parseAuthzAdminUrl(url: string): {
     if (activateAccountId) {
       return { tab: 'grants', activateAccountId };
     }
+    const targetIds = parsed.searchParams.getAll('userId');
+    const targetUserId = targetIds.length === 1 && isAuthzUserId(targetIds[0]) ? targetIds[0] : undefined;
+    const returnTo = accountReturnPath(parsed.searchParams.get('returnTo'));
     return {
       tab: VALID_TABS.has(rawTab) ? rawTab : 'grants',
       activateAccountId: '',
+      ...(targetUserId ? { targetUserId } : {}),
+      ...(parsed.searchParams.get('view') === 'grants' ? { view: 'grants' } : {}),
+      ...(returnTo ? { returnTo } : {}),
     };
   } catch {
     return { tab: 'grants', activateAccountId: '' };

@@ -353,6 +353,7 @@ export function UserAdminPage({
         onClose={closeAccount}
         onWritten={written}
         onNavigate={onNavigate}
+        returnTo={accountId ? url + '&accountId=' + encodeURIComponent(accountId) : undefined}
         refresh={refresh}
         passwordError={passwordError}
         authControls={authControls}

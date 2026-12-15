@@ -1,0 +1,47 @@
+.currentWindow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: var(--ed-sp-3);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.currentWindow dt,
+.description {
+  color: var(--ed-text-3);
+  font-size: var(--ed-text-sm);
+}
+
+.currentWindow dd {
+  margin: 4px 0 0;
+  color: var(--ed-text-1);
+  font-weight: 600;
+}
+
+.description {
+  margin: 0;
+}
+
+.editFields {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 8px 0 0;
+  border: 0;
+}
+
+.editFields legend {
+  padding: 0;
+}
+
+.permissionList {
+  display: grid;
+}
+
+.permissionRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ed-border);
+}

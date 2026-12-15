@@ -11,6 +11,7 @@ import {
 } from './authz-admin-stub.mjs';
 
 const origin = process.env.CTSV_FRONTEND_ORIGIN ?? 'http://127.0.0.1:5179';
+const grantsView = '/quan-tri/phan-quyen?tab=grants&view=grants';
 const screenshotDir = process.env.AUTHZ_SCREENSHOT_DIR ?? '';
 const desktopOnly = process.argv.includes('--desktop');
 
@@ -19,6 +20,24 @@ let passed = 0;
 
 async function waitVisible(locator) {
   await locator.waitFor({ state: 'visible', timeout: 8000 });
+}
+
+async function openPermissionOptions(form) {
+  const section = form.locator('summary').filter({ hasText: 'Xem quyền và ngoại lệ' });
+  await waitVisible(section);
+  if (!await section.evaluate((element) => element.parentElement.open)) await section.click();
+}
+
+async function showB1Tools(panel, branch) {
+  const toggle = panel.getByLabel('Thao tác ' + branch, { exact: true });
+  const access = panel.getByRole('button', { name: /^Kiểm tra truy cập/ });
+  await waitVisible(access.or(toggle).first());
+  if (await access.isVisible() && await access.getAttribute('aria-expanded') === 'false') await access.click();
+  await waitVisible(toggle);
+  const expanded = await toggle.evaluate((element) =>
+    element instanceof HTMLButtonElement ? element.getAttribute('aria-expanded') === 'true' : element.parentElement.open,
+  );
+  if (!expanded) await toggle.click();
 }
 
 async function runCase(name, options, fn) {
@@ -92,7 +111,7 @@ try {
     const scheduled = fixtures.grants.find((g) => g.grantId === '102');
     scheduled.effectiveFrom = new Date(now.getTime() + 30 * 86_400_000).toISOString();
     scheduled.effectiveTo = new Date(now.getTime() + 60 * 86_400_000).toISOString();
-    await login('/quan-tri/phan-quyen');
+    await login(grantsView);
     await waitVisible(page.getByRole('heading', { name: 'Phân quyền CTSV', exact: true }));
     assert.equal(
       await page.locator('main#ctsv-main').getAttribute('data-content-skin'),
@@ -127,6 +146,7 @@ try {
     assert.equal(await statusPills.getByRole('button', { name: 'Hẹn giờ', exact: true }).getAttribute('aria-pressed'), 'true');
 
     // Combined filter returning 0 rows (CTSV + SCHEDULED) MUST preserve selected moduleCode in <select>
+    await page.getByRole('button', { name: 'Bộ lọc vai trò, phân hệ', exact: true }).click();
     const moduleFilterSelect = page.getByLabel('Phân hệ', { exact: true });
     const emptyCombinedResp = page.waitForResponse(
       (res) =>
@@ -166,33 +186,34 @@ try {
     await page.getByRole('button', { name: 'Cấp quyền mới', exact: true }).click();
     const dialog = page.locator('dialog[open]');
     await waitVisible(dialog);
-    // Verify activeOnly excludes disabled user #12 & selecting user #11 (no staffId) warns clearly
-    await waitVisible(dialog.getByRole('button', { name: /Trần Văn Chưa Có Hồ Sơ CB/ }));
-    assert.equal(await dialog.getByRole('button', { name: /Tài Khoản Đang Khóa/ }).count(), 0, 'Inactive user must be excluded from grant creation');
-    await dialog.getByRole('button', { name: /Trần Văn Chưa Có Hồ Sơ CB/ }).click();
+    // The role comes first; the active-only picker still excludes disabled user #12.
     assert.equal(await dialog.getByLabel('Vai trò', { exact: true }).inputValue(), '');
     const createModSelect = dialog.getByLabel('Phân hệ áp dụng');
     assert.equal(await createModSelect.isDisabled(), true);
     assert.equal(await createModSelect.locator('option:checked').innerText(), 'Chọn vai trò trước');
+    await dialog.getByLabel('Vai trò', { exact: true }).selectOption('admin_ctsv');
+    await waitVisible(dialog.getByRole('button', { name: /Trần Văn Chưa Có Hồ Sơ CB/ }));
+    assert.equal(await dialog.getByRole('button', { name: /Tài Khoản Đang Khóa/ }).count(), 0, 'Inactive user must be excluded from grant creation');
+    await dialog.getByRole('button', { name: /Trần Văn Chưa Có Hồ Sơ CB/ }).click();
     await dialog.getByLabel('Vai trò', { exact: true }).selectOption('cv_ctsv');
     await waitVisible(dialog.getByText(/Tài khoản chưa gắn hồ sơ cán bộ/));
-    await dialog.getByRole('button', { name: 'Đổi người', exact: true }).click();
-
-    await dialog.getByRole('button', { name: /Nguyễn Thị Chuyên Viên/ }).click();
-    await dialog.getByLabel('Vai trò', { exact: true }).selectOption('cv_ctsv');
     assert.equal(await createModSelect.isEnabled(), true);
     assert.equal(await createModSelect.inputValue(), '');
     assert.equal(await dialog.getByRole('button', { name: 'Xác nhận cấp quyền' }).isDisabled(), true);
-    assert.equal(recordedRequests.filter((r) => r.pathname.includes('/phan-he/')).length, 0);
+    assert.equal(recordedRequests.filter((r) => r.pathname.includes('/vai-tro/cv_ctsv/phan-he/')).length, 0);
     assert.deepEqual(
       await createModSelect.locator('option').evaluateAll((opts) => opts.map((o) => o.value)),
       ['', 'DRL'],
       'CreateGrantModal must only list populated subsystem modules for cv_ctsv',
     );
     await createModSelect.selectOption('DRL');
+    await dialog.getByRole('button', { name: 'Đổi người', exact: true }).click();
+    await dialog.getByRole('button', { name: /Nguyễn Thị Chuyên Viên/ }).click();
     assert.equal(await createModSelect.inputValue(), 'DRL');
+    await openPermissionOptions(dialog);
     await waitVisible(dialog.getByText('Đối soát ký số'));
     await waitVisible(dialog.getByText(/Đã chọn 3\/3 · 1 đang tắt toàn hệ thống/));
+    await dialog.locator('summary').filter({ hasText: 'Đối chiếu thời hạn' }).click();
     await waitVisible(dialog.getByText(/Thời hạn chồng lấn/));
     await waitVisible(dialog.getByText('drl.signing.reconcile'));
     if (screenshotDir) {
@@ -246,9 +267,9 @@ try {
     // Re-create exact 2-bound match against grant #101 (timezone-portable!) -> reused: true banner
     await page.getByRole('button', { name: 'Cấp quyền mới', exact: true }).click();
     await waitVisible(dialog);
-    await dialog.getByRole('button', { name: /Nguyễn Thị Chuyên Viên/ }).click();
     await dialog.getByLabel('Vai trò', { exact: true }).selectOption('cv_ctsv');
     await createModSelect.selectOption('DRL');
+    await dialog.getByRole('button', { name: /Nguyễn Thị Chuyên Viên/ }).click();
     assert.equal(await dialog.getByLabel('Phân hệ áp dụng').inputValue(), 'DRL');
     await dialog.getByLabel('Có hiệu lực ngay').uncheck();
     await dialog.getByLabel('Bắt đầu hiệu lực').fill(toLocalDateTimeInput('2026-10-01T00:00:00Z'));
@@ -275,7 +296,7 @@ try {
       },
     },
     async ({ page, recordedRequests, login }) => {
-      await login('/quan-tri/phan-quyen');
+      await login(grantsView);
       const inspector = page.locator('aside[aria-label*="Chi tiết và thao tác nhanh"]');
       // On-Demand Inspector MUST be closed by default (0 GET /cap-quyen/{id} before click)
       assert.equal(await inspector.count(), 0);
@@ -293,16 +314,15 @@ try {
       await inspector.getByRole('button', { name: 'Gia hạn', exact: true }).click();
       const detailDialog = page.locator('dialog[open]').first();
       await waitVisible(detailDialog);
-      assert.equal(await detailDialog.getByLabel('Bắt đầu hiệu lực').isDisabled(), true, 'ACTIVE effectiveFrom must be disabled');
+      assert.equal(await detailDialog.getByLabel('Bắt đầu hiệu lực').count(), 0, 'ACTIVE effectiveFrom must remain read-only');
       assert.equal(await detailDialog.getByRole('button', { name: 'Lưu điều chỉnh' }).count(), 0);
 
       // Toggle clearEffectiveTo -> PATCH keeps DENY
       await detailDialog.getByLabel(/Không giới hạn thời gian/).check();
       assert.equal(await detailDialog.getByLabel('Kết thúc hiệu lực').isDisabled(), true);
+      await detailDialog.getByLabel(/Lý do thực hiện/).fill('Gia hạn vô thời hạn giữ DENY');
       await detailDialog.getByRole('button', { name: 'Lưu thời hạn', exact: true }).click();
-      const confirmDialog = page.locator('dialog[open]').last();
-      await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Gia hạn vô thời hạn giữ DENY');
-      await confirmDialog.getByRole('button', { name: 'Lưu thời hạn', exact: true }).click();
+      assert.equal(await page.locator('dialog[open]').count(), 1);
       await waitVisible(detailDialog.getByText(/Đã lưu thay đổi bản cấp quyền thành công/));
 
       await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
@@ -310,20 +330,17 @@ try {
       await waitVisible(detailDialog.getByText('drl.legacy.old'));
       assert.equal(await detailDialog.getByLabel('Bắt đầu hiệu lực').count(), 0);
       // Re-tick drl.signing.reconcile -> 412 first -> click Tải lại bản mới nhất -> re-submit succeeds (preserving drl.legacy.old!)
-      await detailDialog.getByRole('checkbox', { name: /drl\.signing\.reconcile/ }).check();
+      const reconcile = detailDialog.getByRole('checkbox', { name: /drl\.signing\.reconcile/ });
+      await reconcile.check();
+      await detailDialog.getByLabel(/Lý do thực hiện/).fill('Khôi phục quyền đối soát ký số');
       await detailDialog.getByRole('button', { name: 'Lưu điều chỉnh', exact: true }).click();
-      await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Khôi phục quyền đối soát ký số');
-      await confirmDialog.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
-      await waitVisible(confirmDialog.getByText(/Xung đột phiên bản dữ liệu \(412\)/));
       const freshGrant = page.waitForResponse(r=>r.request().method()==='GET' && r.url().endsWith('/cap-quyen/101'));
-      await confirmDialog.getByRole('button', { name: 'Tải lại bản mới nhất', exact: true }).click();
+      await detailDialog.getByRole('button', { name: 'Tải lại bản mới nhất', exact: true }).click();
       await (await freshGrant).finished();
-      await waitVisible(detailDialog.locator('input[type=checkbox]:not(:checked)').first());
-      // Retry after reload
-      await detailDialog.getByRole('checkbox', { name: /drl\.signing\.reconcile/ }).check();
+      await waitVisible(reconcile);
+      assert.equal(await reconcile.isChecked(), true, 'Keep the requested exception change after the reload');
+      assert.equal(await detailDialog.getByLabel(/Lý do thực hiện/).inputValue(), 'Khôi phục quyền đối soát ký số');
       await detailDialog.getByRole('button', { name: 'Lưu điều chỉnh', exact: true }).click();
-      await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Khôi phục quyền đối soát lần 2');
-      await confirmDialog.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
       await waitVisible(detailDialog.getByText(/Đã lưu thay đổi bản cấp quyền thành công/));
       await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
@@ -344,6 +361,7 @@ try {
       await detailDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
       await inspector.getByRole('button', { name: 'Hủy lịch cấp', exact: true }).click();
       assert.equal(await page.locator('dialog[open]').count(), 1);
+      const confirmDialog = page.locator('dialog[open]').last();
       await confirmDialog.getByLabel(/Lý do thực hiện/).fill('Hủy lịch cấp không còn nhu cầu');
       await confirmDialog.getByRole('button', { name: 'Hủy lịch cấp', exact: true }).click();
       await waitVisible(row102.getByText('Đã kết thúc'));
@@ -379,7 +397,9 @@ try {
       // 5) Account inspector from a grant
       await row101.click();
       await inspector.getByRole('button', { name: 'Quyền của người này' }).click();
-      await waitVisible(page.locator('aside').getByText('Quản lý đợt', { exact: true }));
+      const person = page.locator('aside[aria-label="Quyền trực tiếp của người dùng"]');
+      await person.getByText('Quyền hiệu lực theo phân hệ', { exact: true }).click();
+      await waitVisible(person.getByText('Quản lý đợt', { exact: true }));
       await page.keyboard.press('Escape');
     },
   );
@@ -443,6 +463,7 @@ try {
       await waitVisible(page.getByText('Hoàn tất thành công.'));
       const newRow = page.locator('tbody tr', { hasText: 'Chuyên Viên Mới' });
       await waitVisible(newRow.getByRole('link', { name: 'Đóng chi tiết' }));
+      await showB1Tools(userInspector, 'danh tính ctsv');
       await page.getByRole('button', { name: 'Sửa danh tính' }).click();
       const editDialog = page.locator('dialog[open]').last();
       await waitVisible(editDialog.getByText(/Đã gắn Cán bộ #301/));
@@ -546,7 +567,7 @@ try {
 
       // Verify accordion collapse remains responsive while searching (single-source-of-truth expandedModules!)
       const searchBox = tab2Panel.getByRole('searchbox', { name: 'Tìm tên quyền hoặc mã quyền' });
-      await searchBox.fill('drl.approval.read');
+      await searchBox.fill('drl.round.read');
       const drlGroupBtn = tab2Panel.locator('table').getByRole('button', { name: /Điểm rèn luyện/ });
       assert.equal(await drlGroupBtn.getAttribute('aria-expanded'), 'true');
       await drlGroupBtn.click();
@@ -555,9 +576,9 @@ try {
       await drlGroupBtn.click();
       assert.equal(await drlGroupBtn.getAttribute('aria-expanded'), 'true');
 
-      // Enter edit mode for cv_ctsv -> check drl.approval.read -> screenshot -> 412 reload -> save cleanly
+      // Enter edit mode for cv_ctsv -> check drl.round.read -> screenshot -> 412 reload -> save cleanly
       await tab2Panel.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
-      await tab2Panel.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).check();
+      await tab2Panel.getByRole('checkbox', { name: /drl\.round\.read.*cv_ctsv/ }).check();
       await waitVisible(tab2Panel.getByText(/1 thay đổi chưa lưu trên 1 cặp vai trò – phân hệ/));
 
       if (screenshotDir) {
@@ -567,14 +588,14 @@ try {
       await tab2Panel.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }).click();
       const saveModal = page.locator('dialog[open]').last();
       await waitVisible(saveModal.getByText('Xác nhận lưu ma trận quyền vai trò'));
-      await saveModal.getByLabel(/Lý do thực hiện/).fill('Bổ sung quyền xem gói hồ sơ duyệt cho chuyên viên ĐRL');
+      await saveModal.getByLabel(/Lý do thực hiện/).fill('Bổ sung quyền xem tiến độ đợt cho chuyên viên ĐRL');
       await saveModal.getByRole('button', { name: /Xác nhận lưu \(1 cặp\)/ }).click();
       await waitVisible(saveModal.getByText(/Xung đột phiên bản dữ liệu \(412\)/));
       await saveModal.getByRole('button', { name: 'Tải lại bản mới nhất', exact: true }).click();
-      await waitVisible(tab2Panel.getByText('drl.approval.read'));
+      await waitVisible(tab2Panel.getByText('drl.round.read'));
 
       await tab2Panel.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
-      await tab2Panel.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).check();
+      await tab2Panel.getByRole('checkbox', { name: /drl\.round\.read.*cv_ctsv/ }).check();
       await tab2Panel.getByRole('button', { name: 'Lưu ma trận (1)', exact: true }).click();
       const saveModal2 = page.locator('dialog[open]').last();
       await saveModal2.getByLabel(/Lý do thực hiện/).fill('Lưu mẫu quyền chuyên viên ĐRL sau đồng bộ ETag');
@@ -720,6 +741,8 @@ try {
       await openBtn.focus();
       await page.keyboard.press('Enter');
       await waitVisible(page.locator('dialog[open]'));
+      await page.getByLabel('Vai trò', { exact: true }).selectOption('cv_ctsv');
+      await page.getByLabel('Phân hệ áp dụng', { exact: true }).selectOption('DRL');
       const search = page.getByRole('searchbox',{name:'Người nhận quyền'});
       assert.equal(await search.evaluate((el) => el.parentElement.getBoundingClientRect().height), 44);
       await page.keyboard.press('Escape');
@@ -743,9 +766,11 @@ try {
 
       // Switch to Tab 1 at 960x540 (<1440px): SideInspector opens as accessible Overlay Drawer dialog
       await page.getByRole('tab', { name: /1\. Cấp quyền/ }).click();
-      await page.getByRole('button', { name: 'Nguyễn Thị Chuyên Viên', exact: true }).first().click();
+      await page.getByRole('row').filter({ hasText: 'Nguyễn Thị Chuyên Viên' })
+        .getByRole('button', { name: 'Xem quyền', exact: true }).click();
       const overlayInspector = page.locator('aside[role="dialog"][aria-modal="true"]');
       await waitVisible(overlayInspector);
+      await overlayInspector.getByText('Quyền hiệu lực theo phân hệ', { exact: true }).click();
       await waitVisible(overlayInspector.getByText('Quản lý đợt'));
       const drawerOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(drawerOverflow <= 2, `Overlay drawer at 960px must not overflow horizontally, got ${drawerOverflow}px`);
@@ -809,7 +834,7 @@ try {
 
       // Batch #1: edit DRL + EXT_DEMO on same role cv_ctsv -> concurrent external mutation on EXT_DEMO aborts PUT #2 with 0 PUTs + pair-specific 412 detail
       await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
-      await page.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).check();
+      await page.getByRole('checkbox', { name: /drl\.round\.read.*cv_ctsv/ }).check();
       await page.getByRole('checkbox', { name: /ext\.decision\.manage.*cv_ctsv/ }).check();
       await page.getByRole('button', { name: 'Lưu ma trận (2)', exact: true }).click();
       const saveModal = page.locator('dialog[open]').last();
@@ -827,7 +852,7 @@ try {
 
       // Batch #2: partial save (DRL succeeds -> bumps rowversion rv3; EXT_DEMO hits 503 -> Hủy -> reopen modal -> lifted bumpedRoleCodes succeeds with rv3!)
       await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
-      await page.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).uncheck();
+      await page.getByRole('checkbox', { name: /drl\.round\.read.*cv_ctsv/ }).uncheck();
       await page.getByRole('checkbox', { name: /ext\.decision\.manage.*cv_ctsv/ }).check();
       await page.getByRole('button', { name: 'Lưu ma trận (2)', exact: true }).click();
       const saveModal2 = page.locator('dialog[open]').last();
@@ -890,6 +915,7 @@ try {
       await targetRow.click();
       const inspector = page.locator('aside[aria-label*="Chi tiết tài khoản"]');
       await waitVisible(inspector);
+      await showB1Tools(inspector, 'đăng nhập');
       await waitVisible(inspector.getByText('Người dùng CTSV'));
 
       // 1. Lock account -> Inspector displays locked note -> Roles modal STILL shows & revokes DB-assigned role!
@@ -902,6 +928,7 @@ try {
       await waitVisible(inspector.getByText(/tạm ngừng hiệu lực do tài khoản bị khóa/));
 
       // Open Quản lý vai trò on the LOCKED account -> must call GET /phan-quyen?accountId=...
+      await showB1Tools(inspector, 'đăng nhập');
       await inspector.getByRole('button', { name: 'Quản lý vai trò', exact: true }).click();
       const rolesDialog = page.locator('dialog[open]').last();
       await waitVisible(rolesDialog.getByText('Vai trò đang gán (1)'));
@@ -924,6 +951,7 @@ try {
       await rolesDialog.getByRole('button', { name: 'Đóng', exact: true }).click();
 
       // 2. Reset password modal (blank password blocked + valid 204 keeps ETag)
+      await showB1Tools(inspector, 'đăng nhập');
       await inspector.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
       const resetDialog = page.locator('dialog[open]').last();
       await resetDialog.getByLabel('Mật khẩu mới').fill('   ');
@@ -937,6 +965,7 @@ try {
       await waitVisible(page.getByText(/Đã đặt lại mật khẩu cho pending\.p1\.01/));
 
       // 3. AccountProfilesModal: existing link #1 (CB-701) + add link #2 (SV-101) -> remove #1 (stable key preserves SV-101!) -> checkbox reset -> save PATCH
+      await showB1Tools(inspector, 'hồ sơ liên kết');
       await inspector.getByRole('button', { name: 'Hồ sơ nguồn', exact: true }).click();
       const profDialog = page.locator('dialog[open]').last();
       await profDialog.getByRole('button', { name: 'Thêm liên kết hồ sơ', exact: true }).click();
@@ -993,10 +1022,13 @@ try {
       const tab2Panel = page.getByRole('tabpanel', { name: /Ma trận quyền/ });
       await waitVisible(tab2Panel.getByText('drl.record.adjust'));
 
-      // Push /quan-tri/phan-quyen (Tab 1) via Sidebar so Browser Back returns to ?tab=templates via popstate
+      // Open the grants view through the sidebar and the view switch, then verify both history entries.
       const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
       await nav.getByRole('link', { name: 'Phân quyền CTSV', exact: true }).click();
       const tab1Panel = page.getByRole('tabpanel', { name: /Cấp quyền/ });
+      const peopleMode = page.getByRole('button', { name: 'Theo người dùng', exact: true });
+      const grantsMode = page.getByRole('button', { name: 'Theo lượt cấp', exact: true });
+      await grantsMode.click();
       await waitVisible(tab1Panel.getByRole('button', { name: 'Nguyễn Thị Chuyên Viên', exact: true }).first());
       await tab1Panel.getByRole('button', { name: 'Chuyên viên CTSV', exact: true }).first().click();
       const grantInspector = page.locator('aside[aria-label*="Chi tiết và thao tác nhanh"]');
@@ -1005,6 +1037,11 @@ try {
       await page.getByRole('button', { name: 'Cấp quyền mới', exact: true }).click();
       await waitVisible(page.locator('dialog[open]'));
 
+      await page.goBack();
+      await waitVisible(peopleMode);
+      assert.equal(await peopleMode.getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.locator('dialog[open]').count(), 0, 'Switching view through Browser Back must close the modal');
+      assert.equal(await grantInspector.count(), 0, 'Browser Back must clear grant details when returning to the people view');
       await page.goBack();
       await waitVisible(tab2Panel.getByText('drl.record.adjust'));
       assert.equal(await page.locator('dialog[open]').count(), 0, 'Browser Back MUST unmount/close open native <dialog> in hidden tab');
@@ -1024,6 +1061,8 @@ try {
 
       // 2. Cross-tab freshness: keep Tab 1 (with GrantInspector open) & Tab 4 mounted -> toggle kill-switch in Tab 3 -> both refresh on return!
       await page.getByRole('tab', { name: /1\. Cấp quyền/ }).click();
+      await grantsMode.click();
+      await tab1Panel.getByRole('button', { name: 'Chuyên viên CTSV', exact: true }).first().click();
       await waitVisible(grantInspector);
       const grantDetailGetsBefore = recordedRequests.filter(
         (r) => r.method === 'GET' && /\/cap-quyen\/\d+$/.test(r.pathname),
@@ -1093,7 +1132,7 @@ try {
     await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Quản trị hệ thống/ }).click();
     await page.getByRole('checkbox', { name: /ctsv\.sync\.manage.*admin_ctsv/ }).uncheck();
     await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
-    await page.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).check();
+    await page.getByRole('checkbox', { name: /drl\.round\.read.*cv_ctsv/ }).check();
     await page.getByRole('button', { name: 'Lưu ma trận (2)' }).click();
     const modal = page.locator('dialog[open]').last();
     await modal.getByLabel(/Lý do thực hiện/).fill('Kiểm tra thay đổi phiên');
@@ -1119,7 +1158,7 @@ try {
   await runCase('AUTHZ07-B14-preserve-draft-etag', {}, async ({ page, fixtures, login }) => {
     await login('/quan-tri/phan-quyen?tab=templates');
     await page.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
-    await page.getByRole('checkbox', { name: /drl\.approval\.read.*cv_ctsv/ }).check();
+    await page.getByRole('checkbox', { name: /drl\.round\.read.*cv_ctsv/ }).check();
     await page.getByRole('tab', { name: /Tắt \/ Bật khẩn cấp/ }).click();
     const template = fixtures.templates.get('cv_ctsv:DRL');
     template.permissions.find((p) => p.permissionCode === 'drl.round.manage').granted = false;
@@ -1166,17 +1205,18 @@ try {
   });
 
   await runCase('AUTHZ07-B16-refresh-grants-after-edit', {}, async ({ page, fixtures, login }) => {
-    await login('/quan-tri/phan-quyen');
+    await login(grantsView);
     const uuid = fixtures.identities.find((u) => u.userId === '10').accountIds[0];
     for (const name of ['Chuyên Viên Đã Đổi Tên', 'Chuyên Viên Mới']) {
       await page.goto(origin + '/quan-tri/nguoi-dung?tab=system&accountId=' + uuid);
+      await showB1Tools(page.locator('aside[aria-label="Chi tiết tài khoản"]'), 'danh tính ctsv');
       await page.getByRole('button', { name: 'Sửa danh tính' }).click();
       const edit = page.locator('dialog[open]').last();
       await edit.getByLabel('Họ và tên').fill(name);
       await edit.getByLabel(/Lý do cập nhật/).fill('Cập nhật danh tính chuyên viên');
       await edit.getByRole('button', { name: 'Lưu thay đổi' }).click();
       await waitVisible(page.getByText('Đã cập nhật danh tính CTSV.'));
-      await page.goto(origin + '/quan-tri/phan-quyen');
+      await page.goto(origin + grantsView);
       await waitVisible(page.getByRole('button', { name, exact: true }).first());
       await page.getByRole('button', { name: 'Chuyên viên CTSV', exact: true }).first().click();
       await waitVisible(page.locator('aside[aria-label*="Chi tiết và thao tác nhanh"]').getByText(name).first());
@@ -1217,7 +1257,7 @@ try {
   await checkInspectors(runCase, waitVisible);
   await checkGrantModules(runCase, waitVisible);
 
-  const expected = desktopOnly ? 24 : 26;
+  const expected = desktopOnly ? 27 : 28;
   assert.equal(passed, expected);
   console.log(`\nALL ${passed}/${expected} AUTHZ admin browser scenarios PASSED.`);
 } finally {

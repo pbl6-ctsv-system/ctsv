@@ -1,0 +1,31 @@
+.disclosure {
+  border-top: 1px solid var(--ed-border);
+  padding-top: var(--ed-sp-3);
+}
+
+.disclosure > summary {
+  border-radius: var(--ed-r-sm);
+  color: var(--ed-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.disclosure > summary:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.disclosureBody {
+  display: grid;
+  gap: var(--ed-sp-3);
+  margin-top: var(--ed-sp-3);
+}
+
+.permissionSummary {
+  display: block;
+  margin-top: 4px;
+  color: var(--ed-text-3);
+  font-size: var(--ed-text-sm);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}

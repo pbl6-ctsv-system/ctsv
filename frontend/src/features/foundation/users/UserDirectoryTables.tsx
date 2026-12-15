@@ -11,8 +11,11 @@ function Issues({ row }: { row: Row }) {
 }
 
 function profileLabel(row: Row) {
+  if (row.rootAdmin) {
+    return 'Quản trị Auth gốc';
+  }
   if (!row.profileTypes || row.issues?.includes('LINK_CONFLICT')) {
-    return '—';
+    return undefined;
   }
   return row.profileTypes.map((type) => states[type]).join(' · ') || 'Độc lập';
 }
@@ -32,9 +35,7 @@ export function AccountTable({
     <DataTable ariaLabel="Danh sách tài khoản">
       <thead>
         <tr>
-          <th scope="col">Tên đăng nhập</th>
-          <th scope="col">Họ và tên</th>
-          <th scope="col">Hồ sơ liên kết</th>
+          <th scope="col">Người dùng</th>
           <th scope="col">Trạng thái</th>
           <th scope="col">Thao tác</th>
         </tr>
@@ -44,34 +45,38 @@ export function AccountTable({
           const uuid = row.accountId;
           const expanded = !!uuid && accountId === uuid;
           const label = row.allowedActions.includes('completeAccount') ? 'Hoàn tất…' : 'Chi tiết';
+          const name = row.rootAdmin || row.fullName === row.username ? undefined : row.fullName;
+          const profile = profileLabel(row);
           return (
             <tr
               key={uuid ?? row.username}
               className={uuid ? k.tableRowInteractive + (expanded ? ' ' + k.tableRowSelected : '') : undefined}
               onClick={uuid ? () => openDetail(uuid) : undefined}
             >
-              <td data-label="Đăng nhập">
-                {uuid ? (
-                  <button
-                    type="button"
-                    translate="no"
-                    className={k.rowTriggerBtn}
-                    aria-expanded={expanded}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      openDetail(uuid);
-                    }}
-                  >
-                    {row.username}
-                  </button>
-                ) : (
-                  <span translate="no">{row.username || '—'}</span>
-                )}
+              <td data-label="Người dùng">
+                <div className={s.accountPerson}>
+                  {name && <strong>{name}</strong>}
+                  <div className={name ? s.accountMeta : undefined}>
+                    {uuid ? (
+                      <button
+                        type="button"
+                        translate="no"
+                        className={k.rowTriggerBtn}
+                        aria-expanded={expanded}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openDetail(uuid);
+                        }}
+                      >
+                        {row.username}
+                      </button>
+                    ) : (
+                      <span translate="no">{row.username || '—'}</span>
+                    )}
+                    {profile && <span className={s.accountSource}>{profile}</span>}
+                  </div>
+                </div>
               </td>
-              <td data-label="Họ và tên">
-                <strong>{row.rootAdmin ? 'Quản trị Auth gốc' : row.fullName || '—'}</strong>
-              </td>
-              <td data-label="Loại">{profileLabel(row)}</td>
               <td data-label="Trạng thái">
                 <StatusTag tone={tones[row.status]} label={statuses[row.status]} />
                 <Issues row={row} />
@@ -81,9 +86,10 @@ export function AccountTable({
                   <a
                     className={s.link}
                     href={url + '&accountId=' + encodeURIComponent(uuid)}
+                    aria-expanded={expanded}
                     onClick={(event) => {
                       event.stopPropagation();
-                      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                      if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
                         event.preventDefault();
                         openDetail(uuid);
                       }

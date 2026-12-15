@@ -260,8 +260,11 @@
     gap: 0 12px;
   }
 }
+aside.accountInspector {
+  background: var(--ed-surface);
+}
 .inspection,
-.inspection section {
+.accessGroup {
   display: grid;
   align-content: start;
   gap: var(--ed-sp-3);
@@ -269,38 +272,134 @@
   overflow-wrap: anywhere;
   font-size: var(--ed-text-compact);
 }
-.inspection {
-  gap: var(--ed-sp-5);
-}
-.inspection section + section {
-  border-top: 1px solid var(--ed-border-strong);
-  padding-top: var(--ed-sp-4);
-}
-.inspection h3,
-.inspection p {
+.accessGroup h3,
+.accessGroup p {
   margin: 0;
 }
-.inspection h3 {
-  font-size: var(--ed-text-md);
+.accessSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ed-sp-1) var(--ed-sp-2);
+  padding: var(--ed-sp-2) var(--ed-sp-3);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-panel);
+  color: var(--ed-text-1);
 }
-.inspection .facts {
+.accessSummary h3 {
+  font-size: var(--ed-text-compact);
+}
+.accessBranches {
+  display: grid;
+  list-style: none;
+  margin: 0;
   padding: 0;
-  grid-template-columns: auto minmax(0, 1fr);
 }
-.inspection .actions {
+.accessBranch {
+  display: grid;
+  gap: 2px;
+  padding-block: var(--ed-sp-2);
+  border-block-start: 1px solid var(--ed-border);
+}
+.accessBranchHeading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ed-sp-1) var(--ed-sp-2);
+  min-height: 28px;
+}
+.accessBranchHeading h4 {
+  font-size: var(--ed-text-compact);
+  margin: 0;
+}
+.branchStatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--ed-sp-2);
 }
-.inspection .actions:empty {
+.branchState {
+  color: var(--ed-text-3);
+  font-size: var(--ed-text-sm);
+}
+.accessMenu {
+  position: relative;
+  margin-inline-start: auto;
+}
+.accessMenu summary {
+  min-inline-size: 28px;
+  min-block-size: 24px;
+  width: fit-content;
+  margin-inline-start: auto;
+  border-radius: var(--ed-r-sm);
+  list-style: none;
+  text-align: center;
+  cursor: pointer;
+}
+.accessMenu summary:hover,
+.accessMenu[open] summary {
+  background: var(--ed-hover);
+}
+.accessMenu summary:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+.branchCommands {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-2);
+}
+.branchCommands:empty {
   display: none;
 }
-.inspection .link {
-  font-size: var(--ed-text-compact);
+.accessMenu .branchCommands {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(100% + var(--ed-sp-1));
+  inset-inline-end: 0;
+  width: max-content;
+  max-width: min(210px, 55vw);
+  padding: var(--ed-sp-2);
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-surface);
+}
+.profileFacts {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  color: var(--ed-text-2);
 }
 .accountList .search {
   width: min(360px, 100%);
 }
-.accountList td[data-label='Đăng nhập'] button {
+.accountList tbody {
+  background: var(--ed-surface);
+}
+.accountPerson {
+  display: grid;
+  min-width: 0;
+}
+.accountPerson button {
+  font-size: inherit;
   overflow-wrap: anywhere;
   white-space: normal;
   text-align: left;
+}
+.accountMeta,
+.accountSource {
+  color: var(--ed-text-3);
+  font-size: var(--ed-text-compact);
+}
+.accountMeta button {
+  color: inherit;
+  font-weight: 500;
+}
+.accountSource {
+  display: inline-block;
+  margin-inline-start: var(--ed-sp-2);
 }

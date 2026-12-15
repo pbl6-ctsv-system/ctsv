@@ -227,8 +227,17 @@ try {
       assert.ok(!apiCalls.includes('/api/ctsv/toi/thong-bao'), 'Must not fetch notifications at login');
 
       const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
-      for (const groupLabel of ['Cá nhân', 'Lớp', 'Đơn vị', 'Quản lý', 'Quản trị hệ thống']) {
+      for (const groupLabel of ['Cá nhân', 'Lớp', 'Đơn vị', 'Điểm rèn luyện', 'Quản trị hệ thống']) {
         await waitVisible(nav.getByRole('button', { name: groupLabel, exact: true }));
+      }
+      const drlMgmtBtn = nav.getByRole('button', { name: 'Điểm rèn luyện', exact: true });
+      if ((await drlMgmtBtn.getAttribute('aria-expanded')) !== 'true') {
+        await drlMgmtBtn.click();
+      }
+      const drlMgmtPanel = nav.locator('#nav-panel-area-quan-ly-drl');
+      assert.equal(await drlMgmtPanel.getByRole('link', { name: 'Điểm rèn luyện', exact: true }).count(), 0);
+      for (const subLabel of ['Đợt đánh giá ĐRL', 'Kết quả & Thống kê', 'Biểu mẫu tiêu chí', 'Đối soát ký số']) {
+        await waitVisible(drlMgmtPanel.getByRole('link', { name: subLabel, exact: true }));
       }
       if (screenshotDir) {
         await page.screenshot({ path: `${screenshotDir}/authz06-desktop-home.png`, fullPage: false });
@@ -425,7 +434,7 @@ try {
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
       await waitDetached(nav.getByRole('link', { name: 'Đối soát ký số', exact: true }));
-      await waitForUrl(page, /\/quan-ly\/drl$/);
+      await waitForUrl(page, /\/quan-ly\/drl\/dot$/);
       await waitVisible(page.getByText(/Quyền truy cập của bạn vừa được cập nhật/));
       await page.getByRole('button', { name: 'Đóng thông báo', exact: true }).click();
       await waitDetached(page.getByText(/Quyền truy cập của bạn vừa được cập nhật/));

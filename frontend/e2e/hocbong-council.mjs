@@ -50,7 +50,7 @@ try{
  });
  await check('HBRESUME-B01',async({page,table,open})=>{
   await open();
-  async function returnFromHome(){await page.locator('aside').getByRole('link',{name:'Tổng quan',exact:true}).click();const menu=page.getByRole('button',{name:'Quản lý',exact:true});if(await menu.getAttribute('aria-expanded')!=='true')await menu.click();await page.locator('aside').getByRole('link',{name:'Đợt xét KKHT',exact:true}).click();}
+  async function returnFromHome(){await page.locator('aside').getByRole('link',{name:'Tổng quan',exact:true}).click();const menu=page.getByRole('button',{name:'Học bổng',exact:true});if(await menu.getAttribute('aria-expanded')!=='true')await menu.click();await page.locator('aside').getByRole('link',{name:'Đợt xét KKHT',exact:true}).click();}
   await returnFromHome();await expect(table()).toBeVisible();let q=new URL(page.url()).searchParams;assert.equal(q.get('dotXetId'),round.id);assert.equal(q.get('lanXetId'),run.id);assert.equal(q.get('manHinh'),'ket-qua-hoi-dong');
   await page.reload();await expect(table()).toBeVisible();
   await page.getByRole('button',{name:'Quay lại danh sách',exact:true}).click();await expect(page.getByRole('heading',{name:'Danh sách đợt xét',exact:true})).toBeVisible();await returnFromHome();await expect(page.getByRole('heading',{name:'Danh sách đợt xét',exact:true})).toBeVisible();assert.equal(new URL(page.url()).searchParams.get('dotXetId'),null);

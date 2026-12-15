@@ -160,13 +160,13 @@ export function createAdminFixtures(extraSubsystem = null) {
       etag: '"perm-drl-adjust-v1"',
     },
     {
-      permissionCode: 'drl.approval.read',
+      permissionCode: 'drl.round.read',
       moduleCode: 'DRL',
       readOnly: true,
       active: true,
       protected: false,
       supportedScopes: ['TOAN_TRUONG'],
-      etag: '"perm-drl-approval-read-v1"',
+      etag: '"perm-drl-round-read-v1"',
     },
     {
       permissionCode: 'drl.round.approve',
@@ -269,7 +269,7 @@ export function createAdminFixtures(extraSubsystem = null) {
             permissionActive: false,
           },
           {
-            permissionCode: 'drl.approval.read',
+            permissionCode: 'drl.round.read',
             requiredScope: 'TOAN_TRUONG',
             readOnly: true,
             granted: false,
@@ -317,7 +317,7 @@ export function createAdminFixtures(extraSubsystem = null) {
         rev: 1,
         permissions: [
           {
-            permissionCode: 'drl.approval.read',
+            permissionCode: 'drl.round.read',
             requiredScope: 'TOAN_TRUONG',
             readOnly: true,
             granted: true,
@@ -1227,8 +1227,8 @@ export async function registerAdminStubRoutes({
       if (headers['if-match'] !== g.etag) {
         return route.fulfill({ status: 412, json: { errorCode: 'ETAG_MISMATCH' } });
       }
+      g.effectiveTo = g.grantStatus === 'SCHEDULED' ? g.effectiveFrom : new Date().toISOString();
       g.grantStatus = 'ENDED';
-      g.effectiveTo = g.effectiveFrom;
       g.etag = fixtures.nextEtag(`grant-${g.grantId}`);
       return route.fulfill({ headers: { ETag: g.etag }, json: fixtures.toGrantDetail(g) });
     }
@@ -1280,7 +1280,14 @@ export async function registerAdminStubRoutes({
       const kw = (url.searchParams.get('keyword') ?? '').toLowerCase();
       const act = url.searchParams.get('active');
       const pType = url.searchParams.get('profileType');
+      const recipientRole = url.searchParams.get('roleCode');
+      const recipientModule = url.searchParams.get('moduleCode');
+      const recipientId = url.searchParams.get('userId');
       let list = [...fixtures.identities];
+      if (['cv_ctsv', 'pho_truong_phong'].includes(recipientRole) && ['DRL', 'HOC_BONG'].includes(recipientModule)) {
+        list = list.filter((u) => u.userId === '10' && u.active && (!recipientId || u.userId === recipientId))
+          .map((u) => ({ ...u, employmentConfirmationRequired: false }));
+      }
       if (kw) {
         list = list.filter(
           (u) => u.fullName.toLowerCase().includes(kw) || u.email.toLowerCase().includes(kw),

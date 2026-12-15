@@ -7,7 +7,7 @@ import styles from './SideInspector.module.css';
 
 const OVERLAY_MEDIA_QUERY = '(max-width: 1439px)';
 const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]';
 
 function useIsOverlayViewport(): boolean {
   const [isOverlay, setIsOverlay] = useState<boolean>(() =>
@@ -61,6 +61,7 @@ export function SplitWorkspace({
 
 export function SideInspector({
   ariaLabel,
+  className,
   focusKey,
   title,
   subtitle,
@@ -73,6 +74,7 @@ export function SideInspector({
   children,
 }: {
   ariaLabel: string;
+  className?: string;
   focusKey?: string;
   title: string;
   subtitle?: string;
@@ -124,7 +126,7 @@ export function SideInspector({
       if (event.key === 'Tab' && isOverlay && asideRef.current) {
         const focusables = Array.from(
           asideRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-        ).filter((el) => el.offsetParent !== null);
+        ).filter((el) => el.offsetParent !== null && (!el.hasAttribute('tabindex') || el.tabIndex >= 0));
         if (focusables.length === 0) {
           event.preventDefault();
           return;
@@ -155,7 +157,7 @@ export function SideInspector({
       />
       <aside
         ref={asideRef}
-        className={styles.inspector}
+        className={className ? `${styles.inspector} ${className}` : styles.inspector}
         role={isOverlay ? 'dialog' : undefined}
         aria-modal={isOverlay ? true : undefined}
         aria-label={ariaLabel}

@@ -312,6 +312,9 @@ export async function listIdentities(
     keyword?: string;
     active?: string;
     profileType?: string;
+    roleCode?: string;
+    moduleCode?: string;
+    userId?: string;
     page?: number;
     size?: number;
   },

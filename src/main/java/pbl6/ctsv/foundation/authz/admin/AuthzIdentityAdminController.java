@@ -31,6 +31,7 @@ import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ProfileAttachment;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UnactivatedAccountResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UnboundProfileResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UpdateIdentityCommand;
+import pbl6.ctsv.foundation.authz.admin.GrantRecipientRule.PickerScope;
 
 /** REST controller exposing the 6 L1A identity and User Picker endpoints (§5.4). */
 @RestController
@@ -61,15 +62,40 @@ public final class AuthzIdentityAdminController {
             @RequestParam(required = false) String active,
             @RequestParam(required = false) String profileType,
             @RequestParam(required = false) String page,
-            @RequestParam(required = false) String size) {
+            @RequestParam(required = false) String size,
+            @RequestParam(required = false) String roleCode,
+            @RequestParam(required = false) String moduleCode,
+            @RequestParam(required = false) String userId) {
         var actor = ActorSession.from(http.requireContext(request));
-        return support.executeAuthorizedRead(actor, () -> {
-            Boolean parsedActive = http.parseOptionalBooleanParam(active, "active");
-            Integer parsedPage = http.parseOptionalIntParam(page, "page");
-            Integer parsedSize = http.parseOptionalIntParam(size, "size");
-            return identityService.listIdentitiesInAuthorizedReadTx(
-                    actor, keyword, parsedActive, profileType, parsedPage, parsedSize);
+        if (roleCode == null && moduleCode == null && userId == null) {
+            return support.executeAuthorizedRead(actor,
+                    () -> listIdentitiesInReadTx(actor, keyword, active, profileType, page, size, null));
+        }
+
+        support.precheckLiveRolesManage(actor);
+        var module = http.parseOptionalModule(moduleCode, "moduleCode");
+        var rule = GrantRecipientRule.forGrant(roleCode == null ? null : roleCode.trim(), module);
+        if (rule == null) {
+            throw AuthzException.validation("Bộ lọc ứng viên cần vai trò và phân hệ được hỗ trợ.",
+                    List.of(new FieldError("roleCode", "Chọn Chuyên viên CTSV hoặc Phó Trưởng phòng CTSV.", "VALIDATION_ERROR"),
+                            new FieldError("moduleCode", "Chọn ĐRL hoặc Học bổng.", "VALIDATION_ERROR")));
+        }
+        Long targetId = userId == null ? null : http.parsePositiveId(userId, "userId");
+        return support.executeInReadTx(() -> {
+            var source = support.source(GrantRecipientRule.SOURCE_RESOURCES);
+            support.requireLiveRolesManageForRead(actor);
+            return listIdentitiesInReadTx(actor, keyword, active, profileType, page, size,
+                    new PickerScope(rule, source.sourceId(), targetId));
         });
+    }
+
+    private PageResponse<IdentitySummaryResponse> listIdentitiesInReadTx(ActorSession actor, String keyword,
+            String active, String profileType, String page, String size, PickerScope scope) {
+        Boolean parsedActive = http.parseOptionalBooleanParam(active, "active");
+        Integer parsedPage = http.parseOptionalIntParam(page, "page");
+        Integer parsedSize = http.parseOptionalIntParam(size, "size");
+        return identityService.listIdentitiesInAuthorizedReadTx(
+                actor, keyword, parsedActive, profileType, parsedPage, parsedSize, scope);
     }
 
     @GetMapping(AuthzAdminHttp.IDENTITIES_ROUTE + "/{userId}")

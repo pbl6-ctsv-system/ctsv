@@ -107,7 +107,7 @@ class AuthzBootstrapAndDrlSpiIT {
                 long cvGrantId = insertCanonicalGrant(jdbc, cbUnion.userId(), "cv_ctsv", "DRL");
                 insertCanonicalGrant(jdbc, cbUnion.userId(), "pho_truong_phong", "DRL");
                 for (String denied : List.of(
-                        "drl.round.manage", "drl.round.read", "ctsv.files.uploadDocument", "drl.signing.reconcile")) {
+                        "drl.round.manage", "drl.round.read", "drl.signing.reconcile")) {
                     insertDeny(jdbc, cvGrantId, denied, admin.userId());
                 }
 
@@ -207,18 +207,16 @@ class AuthzBootstrapAndDrlSpiIT {
                         .andExpect(jsonPath("$.contextualAreas.DRL.LOP.roleAccess", hasSize(2)))
                         .andExpect(jsonPath("$.contextualAreas.DRL.LOP.navPermissions", contains("drl.class.read", "drl.signing.sign")));
 
-                // 3d) CB Union: cv_ctsv (4 DENY) + pho_truong_phong on DRL -> UNION preserves drl.round.read; platformPermissions=[]
+                // 3d) CB Union: cv_ctsv (3 DENY) + pho_truong_phong on DRL -> UNION preserves drl.round.read; platformPermissions=[]
                 setActiveUser(currentEntry, cbUnion, List.of("ctsv.access"));
                 mvc.perform(get(AuthzBootstrapController.BOOTSTRAP_PATH)
                                 .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.platformPermissions", hasSize(0)))
                         .andExpect(jsonPath("$.managementPermissions.DRL", containsInAnyOrder(
-                                "drl.config.manage",
                                 "drl.record.review",
                                 "drl.record.adjust",
                                 "drl.round.read",
-                                "drl.approval.read",
                                 "drl.round.approve")))
                         .andExpect(jsonPath("$.contextualAreas").isEmpty());
 

@@ -79,12 +79,14 @@ public final class AuthzIdentityAdminService {
             Boolean active,
             String profileType,
             Integer page,
-            Integer size) {
+            Integer size,
+            GrantRecipientRule.PickerScope scope) {
         int pageNum = http.parsePage(page);
         int pageSize = http.parseSize(size);
         String parsedProfileType = AuthzIdentityAdminReadModel.parseOptionalProfileType(profileType);
         String keywordPattern = http.escapeLikePrefix(keyword);
-        return readModel.queryIdentitiesPage(support.visibility(actor), keywordPattern, active, parsedProfileType, pageNum, pageSize);
+        return readModel.queryIdentitiesPage(support.visibility(actor), keywordPattern, active, parsedProfileType,
+                pageNum, pageSize, scope);
     }
 
     public AdminResult<IdentityDetailResponse> getIdentity(ActorSession actor, long userId) {

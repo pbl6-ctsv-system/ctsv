@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import { BASE_ADMIN } from './authz-admin-stub.mjs';
 
 async function openForm(page, login) {
-  await login('/quan-tri/phan-quyen');
+  await login('/quan-tri/phan-quyen?tab=grants&view=grants');
   await page.getByRole('button', { name: 'Cấp quyền mới', exact: true }).click();
   const form = page.locator('dialog[open]');
-  await form.getByRole('button', { name: /Nguyễn Thị Chuyên Viên/ }).click();
   return {
     form,
     role: form.getByLabel('Vai trò', { exact: true }),
@@ -14,11 +13,18 @@ async function openForm(page, login) {
   };
 }
 
+async function openPermissionOptions(form) {
+  const section = form.locator('summary').filter({ hasText: 'Xem quyền và ngoại lệ' });
+  await section.waitFor();
+  if (!await section.evaluate((element) => element.parentElement.open)) await section.click();
+}
+
 export async function checkGrantModules(runCase, waitVisible) {
   await runCase('AUTHZ07-B22-change-grant-module', { extraSubsystem: 'SHCN' },
     async ({ page, login, recordedRequests, fixtures }) => {
       const { form, role, module, submit } = await openForm(page, login);
       await role.selectOption('admin_ctsv');
+      await openPermissionOptions(form);
       await waitVisible(form.getByText('ctsv.roles.manage'));
       assert.equal(await module.inputValue(), 'CTSV');
       assert.equal(await module.isDisabled(), true);
@@ -28,25 +34,16 @@ export async function checkGrantModules(runCase, waitVisible) {
       assert.deepEqual(await module.locator('option').evaluateAll((opts) => opts.map((o) => o.value)), ['', 'DRL', 'SHCN']);
       const reconcile = form.getByRole('checkbox', { name: /drl\.signing\.reconcile/ });
       await module.selectOption('DRL');
+      await form.getByRole('button', { name: /Nguyễn Thị Chuyên Viên/ }).click();
+      await openPermissionOptions(form);
       await reconcile.uncheck();
       const changePerson = form.getByRole('button', { name: 'Đổi người' });
       await changePerson.click();
-      assert.equal(await module.inputValue(), '');
-      assert.equal(await module.isDisabled(), true);
-      assert.equal(await role.isDisabled(), true);
-      await form.getByRole('button', { name: /Trần Văn Chưa Có Hồ Sơ CB/ }).click();
-      assert.equal(await role.inputValue(), '');
-      await role.selectOption('cv_ctsv');
-      assert.equal(await module.inputValue(), '');
-      await module.selectOption('DRL');
-      await waitVisible(reconcile);
-      assert.equal(await reconcile.isChecked(), true);
+      assert.equal(await module.inputValue(), 'DRL');
+      assert.equal(await role.inputValue(), 'cv_ctsv');
       assert.equal(await submit.isDisabled(), true);
-      await changePerson.click();
       await form.getByRole('button', { name: /Nguyễn Thị Chuyên Viên/ }).click();
-      await role.selectOption('cv_ctsv');
-      await module.selectOption('DRL');
-      await reconcile.uncheck();
+      assert.equal(await reconcile.isChecked(), false);
       await form.getByLabel(/Lý do cấp quyền/).fill('Bổ sung quyền cho phân hệ thứ hai');
 
       // A slow response for the previous choice must not replace the current template.
@@ -61,11 +58,13 @@ export async function checkGrantModules(runCase, waitVisible) {
       assert.equal(await submit.isDisabled(), true);
       assert.equal(await reconcile.count(), 0);
       await module.selectOption('DRL');
+      await openPermissionOptions(form);
       await waitVisible(reconcile);
       release.resolve();
       assert.equal(await reconcile.isChecked(), true);
       await reconcile.uncheck();
       await module.selectOption('SHCN');
+      await openPermissionOptions(form);
       await waitVisible(form.getByText('ext.round.manage'));
       assert.equal(await reconcile.count(), 0);
       assert.equal(await form.getByText(/Thời hạn chồng lấn/).count(), 0);
@@ -81,7 +80,6 @@ export async function checkGrantModules(runCase, waitVisible) {
 
   let catalogState = 'failed';
   await runCase('AUTHZ07-B23-missing-catalog-and-empty-template', {
-    viewport: { width: 390, height: 844 },
     hooks: {
       onRequest: ({ pathname }) => {
         if (pathname !== BASE_ADMIN + '/quyen') return null;
@@ -106,6 +104,8 @@ export async function checkGrantModules(runCase, waitVisible) {
     catalogState = 'ready';
     await retry.click();
     await module.selectOption('DRL');
+    await form.getByRole('button', { name: /Nguyễn Thị Chuyên Viên/ }).click();
+    await openPermissionOptions(form);
     await waitVisible(form.getByText('drl.signing.reconcile'));
     const template = fixtures.templates.get('cv_ctsv:DRL');
     for (const item of template.permissions) item.granted = false;
@@ -128,6 +128,7 @@ export async function checkGrantModules(runCase, waitVisible) {
       const { form, role, module, submit } = await openForm(page, login);
       await role.selectOption('cv_ctsv');
       await module.selectOption('DRL');
+      await form.getByRole('button', { name: /Nguyễn Thị Chuyên Viên/ }).click();
       await form.getByLabel(/Lý do cấp quyền/).fill('Cấp ngay sau khi lượt cũ kết thúc');
       async function send() {
         const sent = page.waitForRequest((req) =>
@@ -158,18 +159,20 @@ export async function checkGrantModules(runCase, waitVisible) {
     },
   }, async ({ page, login, recordedRequests }) => {
     await login('/quan-tri/phan-quyen');
-    await waitVisible(page.getByText('Chưa tải được danh mục vai trò cố định'));
-    await page.locator('tbody').getByRole('button', { name: 'Nguyễn Thị Chuyên Viên' }).first().click();
+    await page.getByRole('row').filter({ hasText: 'Nguyễn Thị Chuyên Viên' })
+      .getByRole('button', { name: 'Xem quyền', exact: true }).click();
     await page.getByRole('button', { name: 'Cấp thêm vai trò' }).click();
     const form = page.locator('dialog[open]');
     const role = form.getByLabel('Vai trò', { exact: true });
     assert.equal(await role.isDisabled(), true);
     assert.equal(await form.getByRole('button', { name: 'Xác nhận cấp quyền' }).isDisabled(), true);
     await form.getByLabel(/Lý do cấp quyền/).fill('Bổ sung vai trò cho cán bộ');
+    await waitVisible(form.getByRole('button', { name: 'Tải lại vai trò' }));
     rolesUnavailable = false;
     await form.getByRole('button', { name: 'Tải lại vai trò' }).click();
     await role.selectOption('cv_ctsv');
     await form.getByLabel('Phân hệ áp dụng').selectOption('DRL');
+    await openPermissionOptions(form);
     await waitVisible(form.getByText('drl.signing.reconcile'));
     await waitVisible(form.getByText('Nguyễn Thị Chuyên Viên'));
     assert.equal(await form.getByLabel(/Lý do cấp quyền/).inputValue(), 'Bổ sung vai trò cho cán bộ');

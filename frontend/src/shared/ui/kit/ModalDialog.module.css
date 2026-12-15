@@ -19,6 +19,25 @@
   width: min(820px, calc(100vw - 24px));
 }
 
+.dialogEnd {
+  width: min(500px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  box-shadow: var(--ed-shadow-drawer);
+}
+
+.dialogEnd.dialogLarge {
+  width: min(640px, 100vw);
+}
+
+.dialogEnd .dialogFrame {
+  height: 100%;
+  max-height: none;
+}
+
 .dialog::backdrop {
   background: var(--ed-backdrop);
 }

@@ -1,4 +1,4 @@
-import { ROLES_PATH, USERS_PATH } from '../../../shared/authz/adminPaths.mjs';
+import { USERS_PATH } from '../../../shared/authz/adminPaths.mjs';
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
 import {
@@ -8,7 +8,7 @@ import {
 } from '../../../shared/ui/kit';
 import { AuditTab } from './AuditTab';
 import { listPermissions, listRoles } from './authzAdminApi';
-import { parseAuthzAdminUrl } from './authzAdminModel';
+import { authzAdminTabUrl, parseAuthzAdminUrl, type GrantView } from './authzAdminModel';
 import type {
   AuthzAdminTabId,
   PermissionSummaryResponse,
@@ -70,7 +70,9 @@ export function AuthzAdminPage({
   const [templateCatalogVersion, setTemplateCatalogVersion] = useState(0);
   const [grantDetailVersion, setGrantDetailVersion] = useState(0);
 
-  const catalogNeeded = visitedTabs.grants || visitedTabs.templates || visitedTabs.switches;
+  const [grantCatalogRequested, setGrantCatalogRequested] = useState(false);
+  const requestGrantCatalog = useCallback(() => setGrantCatalogRequested(true), []);
+  const catalogNeeded = grantCatalogRequested || visitedTabs.templates || visitedTabs.switches;
 
   useEffect(() => {
     setActiveTab(parsedQuery.tab);
@@ -84,22 +86,25 @@ export function AuthzAdminPage({
     const controller = new AbortController();
     setRolesLoading(true);
     setRolesError(null);
-    listRoles(client, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setRoles(res);
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setRolesError(err);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setRolesLoading(false);
-        }
-      });
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      void listRoles(client, controller.signal)
+        .then((res) => {
+          if (!controller.signal.aborted) {
+            setRoles(res);
+          }
+        })
+        .catch((err) => {
+          if (!controller.signal.aborted) {
+            setRolesError(err);
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setRolesLoading(false);
+          }
+        });
+    });
     return () => controller.abort();
   }, [client, catalogNeeded, rolesTick]);
 
@@ -110,22 +115,25 @@ export function AuthzAdminPage({
     const controller = new AbortController();
     setPermsLoading(true);
     setPermsError(null);
-    listPermissions(client, {}, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setPermissions(res);
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setPermsError(err);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setPermsLoading(false);
-        }
-      });
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      void listPermissions(client, {}, controller.signal)
+        .then((res) => {
+          if (!controller.signal.aborted) {
+            setPermissions(res);
+          }
+        })
+        .catch((err) => {
+          if (!controller.signal.aborted) {
+            setPermsError(err);
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setPermsLoading(false);
+          }
+        });
+    });
     return () => controller.abort();
   }, [client, catalogNeeded, permsTick]);
 
@@ -181,8 +189,9 @@ export function AuthzAdminPage({
     ],
   );
 
-  const notifyAuditMutated = useCallback(() => {
+  const notifyGrantMutated = useCallback(() => {
     setAuditVersion((v) => v + 1);
+    setGrantDetailVersion((v) => v + 1);
   }, []);
 
   const notifyTemplateMutated = useCallback(() => {
@@ -205,9 +214,12 @@ export function AuthzAdminPage({
       setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
       setHeaderActions(null);
       setInspectorNode(null);
-      onNavigate(`${ROLES_PATH}?tab=${nextTab}`, true);
+      onNavigate(authzAdminTabUrl(nextTab, parsedQuery.targetUserId, {
+        view: parsedQuery.view,
+        returnTo: parsedQuery.returnTo,
+      }), true);
     },
-    [activeTab, onNavigate],
+    [activeTab, onNavigate, parsedQuery.targetUserId, parsedQuery.view, parsedQuery.returnTo],
   );
 
   const showGrantHistory = useCallback((grantId: string) => {
@@ -219,8 +231,17 @@ export function AuthzAdminPage({
     setGrantLink({ grantId });
     selectTab('grants');
   }, [selectTab]);
+  const consumeGrantLink = useCallback(() => setGrantLink(null), []);
 
   const openUsers = useCallback(() => onNavigate(USERS_PATH), [onNavigate]);
+  const clearGrantTarget = useCallback(() => {
+    setGrantLink(null);
+    onNavigate(authzAdminTabUrl('grants', undefined, { view: parsedQuery.view, returnTo: parsedQuery.returnTo }));
+  }, [onNavigate, parsedQuery.view, parsedQuery.returnTo]);
+  const switchGrantView = useCallback((view: GrantView) => {
+    setGrantLink(null);
+    onNavigate(authzAdminTabUrl('grants', parsedQuery.targetUserId, { view, returnTo: parsedQuery.returnTo }));
+  }, [onNavigate, parsedQuery.targetUserId, parsedQuery.returnTo]);
 
   return (
     <SplitWorkspace wide inspector={inspectorNode} inspectorOpen={Boolean(inspectorNode)}>
@@ -248,16 +269,25 @@ export function AuthzAdminPage({
           className={edStyles.tabPanel}
         >
           <GrantsTab
+            key={parsedQuery.targetUserId}
             client={client}
             catalog={sharedCatalog}
+            onRequestCatalog={requestGrantCatalog}
             isActive={activeTab === 'grants'}
+            view={parsedQuery.view ?? 'people'}
+            onViewChange={switchGrantView}
+            linkedUserId={parsedQuery.targetUserId}
+            returnToAccount={canManageUsers ? parsedQuery.returnTo : undefined}
+            onNavigate={onNavigate}
+            onClearLinkedUser={clearGrantTarget}
             grantDetailVersion={grantDetailVersion}
             grantLink={grantLink}
+            onGrantLinkApplied={consumeGrantLink}
             onShowHistory={showGrantHistory}
             onOpenUsers={canManageUsers ? openUsers : undefined}
             onHeaderActionsChange={setHeaderActions}
             onInspectorChange={setInspectorNode}
-            onAuditMutated={notifyAuditMutated}
+            onGrantMutated={notifyGrantMutated}
           />
         </div>
       )}

@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.auth.AuthAdminGuardHook.PreMutationSnapshot;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 import pbl6.ctsv.foundation.authz.AdminProtectionGuard;
 import pbl6.ctsv.foundation.authz.AuthzGrantReader;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
@@ -133,6 +134,7 @@ public final class AuthzGrantAdminService {
         String reason = http.requireReason(cmd.reason());
         var moduleCode = http.requireGrantModule(cmd.moduleCode(), false);
         String trimmedRoleCode = cmd.roleCode() == null ? "" : cmd.roleCode().trim();
+        var recipientRule = GrantRecipientRule.forGrant(trimmedRoleCode, moduleCode);
         if (cmd.effectiveFrom() == null) {
             throw AuthzException.validation(
                     "Thời điểm bắt đầu hiệu lực là bắt buộc.",
@@ -153,10 +155,26 @@ public final class AuthzGrantAdminService {
         fingerprintBody.put("effectiveTo", cmd.effectiveTo());
         fingerprintBody.put("deniedPermissionCodes", normalizedDenied);
         fingerprintBody.put("reason", reason);
+        if (cmd.confirmEmployment()) {
+            fingerprintBody.put("confirmEmployment", true);
+        }
         String payloadHash = http.computeRequestFingerprint(
                 "POST", AuthzAdminHttp.GRANTS_PATH, Map.of(), Map.of(), fingerprintBody);
 
         return support.executeInTx(() -> {
+            // Keep the current staff and unit snapshot verified until the grant commits.
+            VerifiedSourceContext source = null;
+            AuthzException readinessFailure = null;
+            if (recipientRule != null) {
+                try {
+                    source = support.source(GrantRecipientRule.SOURCE_RESOURCES);
+                } catch (AuthzException failure) {
+                    if (failure.status() != 503 || !failure.errorCode().startsWith("SYNC_")) {
+                        throw failure;
+                    }
+                    readinessFailure = failure;
+                }
+            }
             // Check 3-layer live permission BEFORE receipt lookup
             support.requireLiveRolesManage(actor);
             var earlyReplay = support.lookupReceipt(
@@ -164,6 +182,10 @@ public final class AuthzGrantAdminService {
                     GrantDetailResponse.class);
             if (earlyReplay.isPresent()) {
                 return visibleReplay(support.visibility(actor), earlyReplay.get());
+            }
+            // A committed receipt is safe to replay without creating or extending any grant.
+            if (readinessFailure != null) {
+                throw readinessFailure;
             }
 
             var catalog = catalogCache.currentSnapshot();
@@ -213,6 +235,8 @@ public final class AuthzGrantAdminService {
                         "Không thể cấp quyền cho tài khoản CTSV đang bị vô hiệu hóa.");
             }
             adminGuard.requireStaffIdentityIfRequired(role.roleCode(), targetUser.staffId() != null);
+            boolean employmentConfirmed = recipientRule != null
+                    && recipientRule.verifyRecipient(jdbc, source.sourceId(), cmd.userId(), cmd.confirmEmployment());
 
             // Exact 2-bound match on existing ACTIVE/SCHEDULED grant -> reuse as-is, preserving existing DENY
             var exactExisting = readModel.findExactActiveOrScheduledGrant(
@@ -245,6 +269,10 @@ public final class AuthzGrantAdminService {
             var createdRow = readModel.findGrantRow(newGrantId).orElseThrow(AuthzException::unavailable);
             var detail = readModel.toDetail(catalog, createdRow.visibleTo(visibility), normalizedDenied, now, null);
             String location = AuthzAdminHttp.GRANTS_PATH + "/" + newGrantId;
+            var auditSnapshot = AuthzGrantAdminReadModel.grantAuditSnapshot(createdRow, normalizedDenied);
+            if (employmentConfirmed) {
+                auditSnapshot.put("employmentConfirmed", true);
+            }
 
             support.insertAudit(
                     actor.userId(),
@@ -252,7 +280,7 @@ public final class AuthzGrantAdminService {
                     Long.toString(newGrantId),
                     "GRANT_CREATE",
                     null,
-                    AuthzGrantAdminReadModel.grantAuditSnapshot(createdRow, normalizedDenied),
+                    auditSnapshot,
                     reason,
                     idempotencyKey);
             support.storeCompletedReceipt(

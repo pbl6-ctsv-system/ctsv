@@ -26,6 +26,7 @@ import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.PageResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UnactivatedAccountResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UnboundProfileResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.VerifiedProfileLinkResponse;
+import pbl6.ctsv.foundation.authz.admin.GrantRecipientRule.PickerScope;
 
 /** Package-private SQL read model, batch login-binding loader, and bounded picker queries for Group L1A (§5.4). */
 final class AuthzIdentityAdminReadModel {
@@ -46,6 +47,8 @@ final class AuthzIdentityAdminReadModel {
             Long staffId,
             Long studentId) {}
 
+    private record PickerRow(IdentityRow identity, Boolean employmentConfirmationRequired) {}
+
     private final JdbcTemplate jdbc;
     private final AuthIdentityReadPort authReadPort;
     private final AuthzAdminSupport support;
@@ -60,9 +63,19 @@ final class AuthzIdentityAdminReadModel {
     }
 
     PageResponse<IdentitySummaryResponse> queryIdentitiesPage(
-            AuthzAdminSupport.IdentityVisibility visibility, String keywordPattern, Boolean active, String parsedProfileType, int pageNum, int pageSize) {
-        var where = new StringBuilder(" FROM dbo.nguoi_dung u WHERE u.thoi_diem_xoa IS NULL");
+            AuthzAdminSupport.IdentityVisibility visibility, String keywordPattern, Boolean active, String parsedProfileType,
+            int pageNum, int pageSize, PickerScope scope) {
         var args = new ArrayList<Object>();
+        var where = new StringBuilder(scope == null
+                ? " FROM dbo.nguoi_dung u WHERE u.thoi_diem_xoa IS NULL"
+                : scope.rule().eligibleIdentitiesFrom());
+        if (scope != null) {
+            args.add(scope.sourceId());
+            if (scope.userId() != null) {
+                where.append(" AND u.id = ?");
+                args.add(scope.userId());
+            }
+        }
         if (active != null) {
             where.append(active
                     ? " AND u.dang_hoat_dong = 1"
@@ -97,18 +110,23 @@ final class AuthzIdentityAdminReadModel {
         pageArgs.add((long) pageNum * pageSize);
         pageArgs.add(pageSize);
 
+        String confirmationColumn = scope == null ? "" : ", " + scope.rule().confirmationRequiredColumn()
+                + " AS employment_confirmation_required";
         var rows = jdbc.query(
                 """
                 SELECT u.id, u.ho_ten, u.dia_chi_email, u.dang_hoat_dong, u.authz_version,
                        (SELECT MIN(cb.id) FROM dbo.can_bo cb WHERE cb.nguoi_dung_id = u.id) AS staff_id,
                        (SELECT MIN(sv.id) FROM dbo.sinh_vien sv WHERE sv.nguoi_dung_id = u.id AND sv.thoi_diem_xoa IS NULL) AS student_id
-                """ + where + " ORDER BY u.ho_ten, u.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
-                (rs, n) -> mapIdentityRow(rs),
+                """ + confirmationColumn + where + " ORDER BY u.ho_ten, u.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+                (rs, n) -> new PickerRow(mapIdentityRow(rs), scope == null ? null
+                        : rs.getBoolean("employment_confirmation_required")),
                 pageArgs.toArray());
 
-        var accountsByUserId = batchReadVerifiedAccountSubjects(rows.stream().map(IdentityRow::userId).filter(visibility::allows).toList());
+        var accountsByUserId = batchReadVerifiedAccountSubjects(rows.stream().map(PickerRow::identity)
+                .map(IdentityRow::userId).filter(visibility::allows).toList());
         var items = new ArrayList<IdentitySummaryResponse>(rows.size());
-        for (var row : rows) {
+        for (var entry : rows) {
+            var row = entry.identity();
             boolean expanded = visibility.allows(row.userId());
             var accountIds = accountsByUserId.getOrDefault(row.userId(), List.of());
             items.add(new IdentitySummaryResponse(
@@ -119,7 +137,8 @@ final class AuthzIdentityAdminReadModel {
                     row.staffId() == null ? null : Long.toString(row.staffId()),
                     row.studentId() == null ? null : Long.toString(row.studentId()),
                     expanded ? accountIds : null,
-                    expanded ? computeIdentityEtag(row, accountIds) : null));
+                    expanded ? computeIdentityEtag(row, accountIds) : null,
+                    entry.employmentConfirmationRequired()));
         }
         return new PageResponse<>(items, http.toOffsetPage(pageNum, pageSize, total));
     }

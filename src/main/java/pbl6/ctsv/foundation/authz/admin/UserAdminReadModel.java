@@ -811,16 +811,22 @@ final class UserAdminReadModel {
         var result = new HashMap<UUID, List<ProfileSummary>>();
         String keys = http.toCanonicalJson(index.links.keySet().stream().map(VerifiedProfileLink::sourceId)
                 .distinct().toList());
+        // Match the Auth source ID width and deduplicate with SQL equality before joining.
+        // This avoids re-parsing the key array per row while reading each profile table once.
         db.query("""
                 SELECT 'student', p.nguoi_dung_id, h.ma, p.ma_dinh_danh_ben_ngoai, p.mssv, p.ho_ten,
                        IIF(p.dang_hien_dien_nguon=1 AND p.thoi_diem_xoa IS NULL,1,0)
                 FROM dbo.sinh_vien p LEFT JOIN dbo.he_thong_ngoai h ON h.id=p.he_thong_nguon_id
-                WHERE p.nguoi_dung_id IS NOT NULL OR p.ma_dinh_danh_ben_ngoai IN (SELECT value FROM OPENJSON(?))
+                LEFT JOIN (SELECT DISTINCT source_id FROM OPENJSON(?) WITH (source_id nvarchar(128) '$')) k
+                    ON k.source_id=p.ma_dinh_danh_ben_ngoai
+                WHERE p.nguoi_dung_id IS NOT NULL OR k.source_id IS NOT NULL
                 UNION ALL
                 SELECT 'staff', p.nguoi_dung_id, h.ma, p.ma_dinh_danh_ben_ngoai, p.ma_cb, p.ho_ten,
                        p.dang_hien_dien_nguon
                 FROM dbo.can_bo p LEFT JOIN dbo.he_thong_ngoai h ON h.id=p.he_thong_nguon_id
-                WHERE p.nguoi_dung_id IS NOT NULL OR p.ma_dinh_danh_ben_ngoai IN (SELECT value FROM OPENJSON(?))
+                LEFT JOIN (SELECT DISTINCT source_id FROM OPENJSON(?) WITH (source_id nvarchar(128) '$')) k
+                    ON k.source_id=p.ma_dinh_danh_ben_ngoai
+                WHERE p.nguoi_dung_id IS NOT NULL OR k.source_id IS NOT NULL
                 """, r -> {
             var link = new VerifiedProfileLink(r.getString(3), r.getString(1), r.getString(4));
             var owner = r.getObject(2, Long.class);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
@@ -25,6 +25,7 @@ import {
   ToggleAccountStatusModal,
 } from './AuthAccountModals';
 import { AccountRolesModal } from './AuthAccountRolesModal';
+import { AuthProfileLinks } from './AuthLoginControls';
 import {
   normalizeAccountDetail,
   normalizeRbacCatalog,
@@ -38,6 +39,118 @@ import styles from './AuthAdminPage.module.css';
 
 type AccountModalKind = 'profiles' | 'roles' | 'reset' | 'status' | null;
 type RbacTabId = 'roles' | 'functions';
+
+const compactButton = `${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`;
+
+function AuthBranchActions({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  return (
+    <div className={styles.branchActions}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          event.stopPropagation();
+          setOpen(false);
+          trigger.current?.focus();
+        }
+      }}
+    >
+      <button type="button" className={styles.branchMore} ref={trigger} aria-label={label}
+        aria-expanded={open} aria-controls={menuId} onClick={() => setOpen(!open)}>
+        <span aria-hidden="true">⋯</span>
+      </button>
+      <div id={menuId} className={styles.branchMenu} hidden={!open} onClick={() => {
+        setOpen(false);
+        trigger.current?.focus();
+      }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function AuthAccessCheck({ account, canWrite, ownAccount, onAction }: {
+  account: AuthAccountDetail;
+  canWrite: boolean;
+  ownAccount: boolean;
+  onAction: (action: AccountModalKind) => void;
+}) {
+  const branchId = useId();
+  const [expanded, setExpanded] = useState(!account.active);
+  const hasLinks = account.profileLinks.length > 0;
+
+  return (
+    <section className={styles.accessCheck} aria-label="Kiểm tra truy cập">
+      <h3 className={styles.accessHeading}>
+        <button type="button" className={styles.accessToggle} aria-expanded={expanded} aria-controls={branchId}
+          onClick={() => setExpanded(!expanded)}>
+          <Icon name="shield" size={17} />
+          <span>Kiểm tra truy cập</span>
+          <Icon name={expanded ? 'chevron-down' : 'chevron'} size={14} />
+        </button>
+      </h3>
+      <div className={styles.accessResult} role="status">
+        <StatusTag tone={account.active ? 'ok' : 'err'}
+          label={account.active ? 'Đăng nhập đang hoạt động' : 'Đăng nhập đã khóa'} />
+      </div>
+      <ul className={styles.accessBranches} id={branchId} hidden={!expanded}>
+        <li className={styles.accessBranch}>
+          <div className={styles.branchContent}>
+            <h4 className={styles.branchTitle}>Đăng nhập</h4>
+            {!account.active ? (
+              <p className={styles.inspectorEmptyText}>Vai trò tạm ngừng hiệu lực do tài khoản bị khóa.</p>
+            ) : account.roles.length ? (
+              <div className={styles.tagList}>
+                {account.roles.map((role) => (
+                  <StatusTag key={role.id || role.code} tone={role.active ? 'info' : 'muted'} label={role.name} />
+                ))}
+              </div>
+            ) : <p className={styles.inspectorEmptyText}>Chưa gán vai trò đăng nhập.</p>}
+            {!account.active && canWrite && (
+              <button type="button" className={styles.checkLink} onClick={() => onAction('status')}>
+                Mở khóa tài khoản
+              </button>
+            )}
+          </div>
+          {canWrite && (
+            <AuthBranchActions label="Thao tác đăng nhập">
+              <button type="button" className={styles.branchCommand} onClick={() => onAction('roles')}>
+                Quản lý vai trò
+              </button>
+              <button type="button" className={styles.branchCommand} onClick={() => onAction('reset')}>
+                Đặt lại mật khẩu
+              </button>
+              {account.active && !ownAccount && (
+                <button type="button" className={`${styles.branchCommand} ${styles.branchDanger}`}
+                  onClick={() => onAction('status')}>
+                  Khóa tài khoản
+                </button>
+              )}
+            </AuthBranchActions>
+          )}
+        </li>
+        <li className={styles.accessBranch}>
+          <div className={styles.branchContent}>
+            <h4 className={styles.branchTitle}>Hồ sơ nguồn</h4>
+            {hasLinks ? <AuthProfileLinks account={account} />
+              : <p className={styles.inspectorEmptyText}>Chưa liên kết hồ sơ nguồn.</p>}
+          </div>
+          {canWrite && (
+            <AuthBranchActions label="Thao tác hồ sơ liên kết">
+              <button type="button" className={styles.branchCommand} onClick={() => onAction('profiles')}>
+                Hồ sơ nguồn
+              </button>
+            </AuthBranchActions>
+          )}
+        </li>
+      </ul>
+    </section>
+  );
+}
 
 export function AuthRbacCatalogView({ client, embedded = false }: { client: AuthClient; embedded?: boolean }) {
   const tabsBaseId = useId();
@@ -512,14 +625,16 @@ function AuthAccountsView({
     setDetailLoading(true);
     setDetailError(null);
     client
-      .request(`${AUTH_API}/tai-khoan/${selectedAccountId}`, { signal: controller.signal })
+      .request(`${AUTH_API}/tai-khoan/${encodeURIComponent(selectedAccountId)}`, { signal: controller.signal })
       .then(async (res) => {
-        const data = await res.json();
-        const nextEtag = res.headers.get('ETag') ?? '';
+        const normalized = normalizeAccountDetail(await res.json());
+        const nextEtag = res.headers.get('ETag');
+        if (normalized.accountId !== selectedAccountId) {
+          throw new Error('Dữ liệu trả về không khớp với tài khoản đã chọn.');
+        }
         if (!controller.signal.aborted) {
-          const normalized = normalizeAccountDetail(data);
           setDetail(normalized);
-          setEtag(nextEtag);
+          setEtag(nextEtag && !nextEtag.startsWith('W/') ? nextEtag : '');
           setSelectedSummary((prev) =>
             prev && prev.accountId === normalized.accountId
               ? {
@@ -551,12 +666,20 @@ function AuthAccountsView({
   }, []);
 
   const closeInspector = useCallback(() => {
+    setActiveModal(null);
     setSelectedSummary(null);
   }, []);
 
   function handleSelectRow(row: AuthAccountSummary) {
     prefetchedAccountIdRef.current = null;
+    setActiveModal(null);
     setSelectedSummary((prev) => (prev?.accountId === row.accountId ? null : row));
+  }
+
+  function handleRowRoles(row: AuthAccountSummary) {
+    prefetchedAccountIdRef.current = null;
+    setSelectedSummary(row);
+    setActiveModal('roles');
   }
 
   function handleAccountMutated(
@@ -592,12 +715,6 @@ function AuthAccountsView({
       ariaLabel={`Chi tiết tài khoản ${selectedSummary.username}`}
       title={matchedDetail?.username ?? selectedSummary.username}
       subtitle={selectedSummary.accountId}
-      statusBadge={
-        <StatusTag
-          tone={(matchedDetail?.active ?? selectedSummary.active) ? 'ok' : 'err'}
-          label={(matchedDetail?.active ?? selectedSummary.active) ? 'Đang hoạt động' : 'Đã khóa'}
-        />
-      }
       loading={detailLoading}
       error={detailError}
       onRetry={() => {
@@ -606,115 +723,23 @@ function AuthAccountsView({
       }}
       onClose={closeInspector}
       footer={
-        matchedDetail ? (
-          <div className={styles.inspectorFooterStack}>
-            {onActivateCtsv && (
-              <button
-                type="button"
-                className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnFull}`}
-                onClick={() => onActivateCtsv(matchedDetail.accountId)}
-              >
-                Mở trong Quản lý người dùng
-              </button>
-            )}
-            <div className={styles.inspectorActionGrid}>
-              <button
-                type="button"
-                className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                disabled={!etag}
-                onClick={() => setActiveModal('roles')}
-              >
-                Quản lý vai trò
-              </button>
-              <button
-                type="button"
-                className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                disabled={!etag}
-                onClick={() => setActiveModal('profiles')}
-              >
-                Hồ sơ nguồn
-              </button>
-              <button
-                type="button"
-                className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                disabled={!etag}
-                onClick={() => setActiveModal('reset')}
-              >
-                Đặt lại mật khẩu
-              </button>
-              <button
-                type="button"
-                className={`${kitStyles.btn} ${
-                  matchedDetail.active ? kitStyles.btnDangerGhost : kitStyles.btnSecondary
-                } ${kitStyles.btnCompact}`}
-                disabled={!etag}
-                onClick={() => setActiveModal('status')}
-              >
-                {matchedDetail.active ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
-              </button>
-            </div>
-          </div>
-        ) : undefined
+        matchedDetail && onActivateCtsv && (
+          <button type="button" className={compactButton} onClick={() => onActivateCtsv(matchedDetail.accountId)}>
+            Mở trong Quản lý người dùng
+          </button>
+        )
       }
     >
       {matchedDetail && (
         <>
-          <section className={styles.inspectorSection} aria-label="Vai trò hệ thống">
-            <div className={styles.inspectorSectionHead}>
-              <h3 className={styles.inspectorSectionTitle}>
-                Vai trò đăng nhập{matchedDetail.active ? ` (${matchedDetail.roles.length})` : ''}
-              </h3>
-            </div>
-            {!matchedDetail.active ? (
-              <p className={styles.inspectorEmptyText}>
-                Quyền đăng nhập đang tạm ngừng hiệu lực do tài khoản bị khóa. Mở “Quản lý vai trò”
-                để xem hoặc thu hồi vai trò đã gán.
-              </p>
-            ) : matchedDetail.roles.length === 0 ? (
-              <p className={styles.inspectorEmptyText}>Chưa gán vai trò đăng nhập nào.</p>
-            ) : (
-              <div className={styles.tagList}>
-                {matchedDetail.roles.map((r) => (
-                  <StatusTag
-                    key={r.id || r.code}
-                    tone={r.active ? 'info' : 'muted'}
-                    label={r.name}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className={styles.inspectorSection} aria-label="Hồ sơ nguồn đã xác minh">
-            <div className={styles.inspectorSectionHead}>
-              <h3 className={styles.inspectorSectionTitle}>
-                Hồ sơ nguồn đã xác minh ({matchedDetail.profileLinks.length})
-              </h3>
-            </div>
-            {matchedDetail.profileLinks.length === 0 ? (
-              <p className={styles.inspectorEmptyText}>Chưa gắn liên kết hồ sơ nguồn.</p>
-            ) : (
-              <ul className={styles.inspectorProfileList}>
-                {matchedDetail.profileLinks.map((link) => (
-                  <li
-                    key={`${link.sourceSystem}-${link.profileType}-${link.sourceId}`}
-                    className={styles.inspectorProfileRow}
-                  >
-                    <span>{link.profileType === 'staff' ? 'Cán bộ' : 'Sinh viên'}</span>
-                    <span className={styles.monoCell} translate="no">
-                      {link.sourceSystem}:{link.sourceId}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <AuthAccessCheck key={matchedDetail.accountId} account={matchedDetail} canWrite={Boolean(etag)}
+            ownAccount={matchedDetail.accountId === client.accountId()} onAction={setActiveModal} />
 
           {matchedDetail.active && matchedDetail.functions.length > 0 && (
-            <section className={styles.inspectorSection} aria-label="Chức năng hiệu lực">
+            <section className={styles.inspectorSection} aria-label="Chức năng đăng nhập hiệu lực">
               <div className={styles.inspectorSectionHead}>
                 <h3 className={styles.inspectorSectionTitle}>
-                  Chức năng hiệu lực ({matchedDetail.functions.length})
+                  Chức năng đăng nhập hiệu lực
                 </h3>
               </div>
               <div className={styles.tagList}>
@@ -841,12 +866,12 @@ function AuthAccountsView({
             <DataTable ariaLabel="Danh sách tài khoản đăng nhập" busy={loading}>
               <thead>
                 <tr>
-                  <th scope="col">Tên đăng nhập</th>
+                  <th scope="col">Người dùng</th>
                   <th scope="col">Trạng thái</th>
-                  <th scope="col">Mã tài khoản</th>
+                  <th scope="col">Thao tác</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className={styles.accountRows}>
                 {items.map((row) => {
                   const isSelected = selectedSummary?.accountId === row.accountId;
                   return (
@@ -857,18 +882,24 @@ function AuthAccountsView({
                       }`}
                       onClick={() => handleSelectRow(row)}
                     >
-                      <td data-label="Tên đăng nhập">
-                        <button
-                          type="button"
-                          className={styles.nameBtn}
-                          aria-pressed={isSelected}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleSelectRow(row);
-                          }}
-                        >
-                          {row.username}
-                        </button>
+                      <td data-label="Người dùng">
+                        <div className={styles.cellStack}>
+                          <button type="button" className={styles.nameBtn} aria-expanded={isSelected} translate="no"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleSelectRow(row);
+                            }}>
+                            {row.username}
+                          </button>
+                          <button type="button" className={styles.checkLink}
+                            aria-label={`Vai trò đăng nhập · ${row.username}`} aria-haspopup="dialog"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleRowRoles(row);
+                            }}>
+                            Vai trò đăng nhập
+                          </button>
+                        </div>
                       </td>
                       <td data-label="Trạng thái">
                         <StatusTag
@@ -876,10 +907,15 @@ function AuthAccountsView({
                           label={row.active ? 'Đang hoạt động' : 'Đã khóa'}
                         />
                       </td>
-                      <td data-label="Mã tài khoản">
-                        <span className={styles.monoCell} translate="no">
-                          {row.accountId}
-                        </span>
+                      <td data-label="Thao tác">
+                        <button type="button" className={styles.checkLink} aria-expanded={isSelected}
+                          aria-label={`${isSelected ? 'Đóng chi tiết' : 'Kiểm tra'} · ${row.username}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            handleSelectRow(row);
+                          }}>
+                          {isSelected ? 'Đóng chi tiết' : 'Kiểm tra'}
+                        </button>
                       </td>
                     </tr>
                   );
@@ -939,7 +975,7 @@ function AuthAccountsView({
         />
       )}
 
-      {isActive && matchedDetail && activeModal === 'roles' && (
+      {isActive && matchedDetail && etag && activeModal === 'roles' && (
         <AccountRolesModal
           client={client}
           account={matchedDetail}

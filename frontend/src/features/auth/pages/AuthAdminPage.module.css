@@ -50,6 +50,10 @@
   min-width: 0;
 }
 
+.accountRows {
+  background: var(--ed-surface);
+}
+
 .nameBtn {
   padding: 0;
   border: 0;
@@ -59,6 +63,8 @@
   font-size: var(--ed-text-table);
   font-weight: 600;
   text-align: left;
+  align-self: flex-start;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -79,6 +85,170 @@
   font-size: var(--ed-text-xs);
   color: var(--ed-text-3);
   overflow-wrap: anywhere;
+}
+
+.checkLink {
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ed-accent);
+  font: inherit;
+  font-size: var(--ed-text-compact);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.checkLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.accessCheck {
+  background: var(--ed-surface);
+  padding: var(--ed-sp-3) var(--ed-sp-4);
+  border: 1px solid var(--ed-border);
+  border-radius: var(--ed-r-md);
+}
+
+.accessHeading {
+  margin: 0;
+  font-size: var(--ed-text-md);
+}
+
+.accessToggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ed-sp-2);
+  min-height: var(--ed-ctrl-h-sm);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ed-accent);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.accessResult {
+  padding: var(--ed-sp-1) 0 var(--ed-sp-2);
+}
+
+.accessBranches {
+  list-style: none;
+  margin: 0 0 var(--ed-sp-1) var(--ed-sp-2);
+  padding: 0;
+}
+
+.accessBranch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--ed-sp-2);
+  position: relative;
+  padding: var(--ed-sp-2) 0 var(--ed-sp-2) var(--ed-sp-5);
+}
+
+.accessBranch::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  height: calc(var(--ed-sp-2) + 9px);
+  width: var(--ed-sp-3);
+  border-inline-start: 1px solid var(--ed-accent-border);
+  border-block-end: 1px solid var(--ed-accent-border);
+}
+
+.accessBranch:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-inline-start: 1px solid var(--ed-accent-border);
+}
+
+.branchContent {
+  min-width: 0;
+}
+
+.branchTitle {
+  margin: 0 0 var(--ed-sp-1);
+  color: var(--ed-text-1);
+  font-size: var(--ed-text-base);
+  line-height: 1.35;
+}
+
+.branchActions {
+  position: relative;
+}
+
+.branchMore {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ed-r-sm);
+  background: transparent;
+  color: var(--ed-text-2);
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.branchMenu {
+  z-index: 1;
+  position: absolute;
+  inset: calc(100% + 3px) 0 auto auto;
+  min-width: 158px;
+  max-width: 225px;
+  padding: var(--ed-sp-1);
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-surface);
+  box-shadow: var(--ed-shadow-drawer);
+}
+
+.branchCommand {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  padding: var(--ed-sp-1) var(--ed-sp-2);
+  border: 0;
+  border-radius: var(--ed-r-sm);
+  background: transparent;
+  color: var(--ed-text-1);
+  font: inherit;
+  font-size: var(--ed-text-compact);
+  white-space: nowrap;
+  text-align: start;
+  cursor: pointer;
+}
+
+.branchMore:hover,
+.branchMore[aria-expanded='true'],
+.branchCommand:hover {
+  background: var(--ed-accent-soft);
+  color: var(--ed-accent);
+}
+
+.branchDanger,
+.branchDanger:hover {
+  color: var(--ed-danger);
+}
+
+.checkLink:focus-visible,
+.accessToggle:focus-visible,
+.branchMore:focus-visible,
+.branchCommand:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
 }
 
 .cellStack {
@@ -149,28 +319,13 @@
   gap: 6px;
 }
 
-.inspectorProfileRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ed-sp-2);
-  padding: 8px 10px;
-  border-radius: var(--ed-r-sm);
-  background: var(--ed-surface);
-  border: 1px solid var(--ed-border);
+.inspectorProfileList li {
   font-size: var(--ed-text-compact);
 }
 
 .inspectorActionGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--ed-sp-2);
-  width: 100%;
-}
-
-.inspectorFooterStack {
-  display: flex;
-  flex-direction: column;
   gap: var(--ed-sp-2);
   width: 100%;
 }

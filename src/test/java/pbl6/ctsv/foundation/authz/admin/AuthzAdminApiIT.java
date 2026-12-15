@@ -42,6 +42,9 @@ import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.BASE;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.assertCleanBaseline;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createVerifiedUser;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.dbUtcNow;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureCtsvEmployment;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureGrantUnit;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureSource;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertCanonicalGrant;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertDeny;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.isoProblemMapper;
@@ -74,6 +77,7 @@ class AuthzAdminApiIT {
             String suffix = UUID.randomUUID().toString().substring(0, 8);
             var admin = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "modadm-" + suffix, true, false, true);
             var staff = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "modstaff-" + suffix, true, true, true);
+            fixtureCtsvEmployment(jdbc, staff, fixtureGrantUnit(jdbc, fixtureSource(jdbc), "120"), null);
             insertCanonicalGrant(jdbc, admin.userId(), "admin_ctsv", "CTSV");
             ctx.setActor(admin);
 
@@ -154,6 +158,7 @@ class AuthzAdminApiIT {
             long finiteAdminGrantId = insertCanonicalGrant(jdbc, finiteAdmin.userId(), "admin_ctsv", "CTSV", now.plus(3, ChronoUnit.DAYS));
 
             var staffTarget = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "staff3a-" + suffix, true, true, true);
+            fixtureCtsvEmployment(jdbc, staffTarget, fixtureGrantUnit(jdbc, fixtureSource(jdbc), "120"), "CV1204");
             var noStaffTarget = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "nostaff3a-" + suffix, true, false, true);
             var disabledTarget = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "disabled3a-" + suffix, false, true, true);
 
@@ -815,7 +820,7 @@ class AuthzAdminApiIT {
             insertCanonicalGrant(jdbc, admin.userId(), "admin_ctsv", "CTSV");
             var staffTarget = createVerifiedUser(jdbc, ctsvUserRoleId, ctx.issuer(), "staff3bc-" + suffix, true, true, true);
             long cvGrantId = insertCanonicalGrant(jdbc, staffTarget.userId(), "cv_ctsv", "DRL");
-            insertDeny(jdbc, cvGrantId, "drl.config.manage", admin.userId());
+            insertDeny(jdbc, cvGrantId, "drl.round.manage", admin.userId());
             ctx.setActor(admin);
 
             // 1. GET /vai-tro -> exact 8 canonical roles
@@ -877,7 +882,7 @@ class AuthzAdminApiIT {
                             .content("""
                                     {
                                       "permissionCodes": ["drl.round.read", "drl.record.review"],
-                                      "reason": "Tam go drl.config.manage khoi mau cv_ctsv DRL"
+                                      "reason": "Tam go drl.round.manage khoi mau cv_ctsv DRL"
                                     }
                                     """))
                     .andExpect(status().isOk())
@@ -899,7 +904,7 @@ class AuthzAdminApiIT {
                             .header(HttpHeaders.AUTHORIZATION, "Bearer valid-token"))
                     .andExpect(status().isOk())
                     .andExpect(header().string(HttpHeaders.ETAG, not(originalTag)))
-                    .andExpect(jsonPath("$.effectiveBreakdown.inactiveDeniedPermissions", contains("drl.config.manage")))
+                    .andExpect(jsonPath("$.effectiveBreakdown.inactiveDeniedPermissions", contains("drl.round.manage")))
                     .andExpect(jsonPath("$.effectiveBreakdown.templatePermissions", contains("drl.record.review", "drl.round.read")))
                     .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
             ctx.mvc().perform(get(BASE + "/cap-quyen?userId=" + staffTarget.userId())

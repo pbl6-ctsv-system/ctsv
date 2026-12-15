@@ -7,6 +7,7 @@ const origin = process.env.CTSV_FRONTEND_ORIGIN ?? 'http://127.0.0.1:5179';
 const screenshots = process.env.AUTHZ_SCREENSHOT_DIR;
 const path = '/quan-tri/nguoi-dung';
 const users = '/api/ctsv/nen-tang/quan-tri/nguoi-dung';
+const authAccounts = '/api/xac-thuc/tai-khoan/';
 const password = '/api/xac-thuc/toi/mat-khau';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const tag = '"' + 'a'.repeat(43) + '"';
@@ -18,6 +19,12 @@ const btn = (element, name) => element.getByRole('button', { name, exact: typeof
 const show = (el) => el.waitFor({ state: 'visible' });
 const reason = 'Kiểm thử chức năng tài khoản';
 let passed = 0;
+
+async function accessTools(panel, branch) {
+  const menu = panel.getByLabel('Thao tác ' + branch, exact);
+  await show(menu);
+  if (!await menu.evaluate((summary) => summary.parentElement.open)) await menu.click();
+}
 
 async function run(name, fn, { width = 1920, height = 1080, admin = true, authAdmin = admin, extraAccounts = 0 } = {}) {
   if (process.argv[2] === '--desktop' ? width < 960 : process.argv[2] && !name.startsWith(process.argv[2])) {
@@ -316,6 +323,7 @@ async function run(name, fn, { width = 1920, height = 1080, admin = true, authAd
       throw new Error('Unexpected endpoint ' + pathname);
     },
   };
+  const requests = [];
   try {
     await registerAdminStubRoutes({
       page,
@@ -324,10 +332,10 @@ async function run(name, fn, { width = 1920, height = 1080, admin = true, authAd
       isAdmin: admin,
       authAdmin,
       loginFixtures: [row, root],
-      recordedRequests: [],
+      recordedRequests: requests,
     });
     await page.goto(origin + path);
-    await fn({ page, state, dialog: page.locator('dialog[open]').last(), user, accountId, root, row });
+    await fn({ page, state, requests, dialog: page.locator('dialog[open]').last(), user, accountId, root, row });
     assert.deepEqual(errors, []);
     console.log('PASS ' + name);
     passed++;
@@ -336,6 +344,23 @@ async function run(name, fn, { width = 1920, height = 1080, admin = true, authAd
   }
 }
 try {
+  await run('B1 directory keeps account information in three columns', async ({ page, accountId, user }) => {
+    const table = page.getByRole('table', { name: 'Danh sách tài khoản' });
+    await show(table);
+    assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['Người dùng', 'Trạng thái', 'Thao tác']);
+    const account = table.getByRole('row', { name: /canbo\.01/ });
+    const person = account.getByRole('cell').first();
+    await show(person.getByText(user.fullName, exact));
+    await show(person.getByText('Độc lập', exact));
+    const link = account.getByRole('link', { name: 'Chi tiết', exact: true });
+    assert.equal(new URL(await link.getAttribute('href'), origin).searchParams.get('accountId'), accountId);
+    const root = table.getByRole('row', { name: /auth\.root/ });
+    assert.equal(await root.getByText('Độc lập', exact).count(), 0);
+    await show(root.getByText('Quản trị Auth gốc', exact));
+    await link.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForURL((url) => url.searchParams.get('accountId') === accountId);
+  });
   await run('Empty legacy filters keep the selected workspace', async ({ page, state }) => {
     const accounts = page.getByRole('table', { name: 'Danh sách tài khoản' });
     await show(accounts);
@@ -350,6 +375,81 @@ try {
     await show(page.getByText('ctsv.roles.manage'));
     assert.equal(state.received.length, before);
     assert.equal(state.lookups.length, 0);
+  });
+  await run('B1 Access shows the three checks immediately and treats locks separately', async ({ page, row, requests }) => {
+    const panel = inspect(page);
+    const open = () => page.getByRole('button', { name: 'canbo.01', exact: true }).click();
+    row.profiles = [{ profileId: '81', profileType: 'staff', code: '00081',
+      authVerified: true, identityLinked: true, sourcePresent: true }];
+    await open();
+    await show(panel.getByText('Đủ điều kiện vào cổng', exact));
+    for (const name of ['Đăng nhập', 'Danh tính CTSV', 'Hồ sơ liên kết']) {
+      await show(panel.getByRole('heading', { name, exact: true }));
+    }
+    await show(panel.getByText('00081', exact));
+    assert.equal(requests.filter(({ pathname }) => pathname.startsWith(authAccounts)).length, 0);
+    const loginMenu = panel.getByLabel('Thao tác đăng nhập', exact);
+    await loginMenu.press('Enter');
+    await show(btn(panel, 'Đặt lại mật khẩu'));
+    await page.keyboard.press('Escape');
+    assert.ok(await loginMenu.evaluate((element) => document.activeElement === element));
+    assert.equal(await btn(panel, 'Đặt lại mật khẩu').count(), 0);
+    await loginMenu.press('Enter');
+    await btn(panel, 'Khóa đăng nhập').press('Tab');
+    const identityMenu = panel.getByLabel('Thao tác danh tính ctsv', exact);
+    assert.ok(await identityMenu.evaluate((element) => document.activeElement === element));
+    assert.equal(await loginMenu.evaluate((element) => element.parentElement.open), false);
+    await btn(panel, 'Đóng ngăn chi tiết').click();
+
+    Object.assign(row, {
+      status: 'LOCKED',
+      authActive: false,
+      identityActive: false,
+      allowedActions: ['unlockAccount', 'unlockIdentity', 'resetPassword'],
+    });
+    await open();
+    await show(panel.getByText('Đăng nhập và danh tính đều bị khóa', exact));
+    await show(btn(panel, 'Mở khóa đăng nhập'));
+    await show(btn(panel, 'Mở khóa danh tính CTSV'));
+    assert.equal(await btn(panel, 'Hoàn tất').count(), 0);
+  }, { authAdmin: false, width: 960, height: 540 });
+  await run('B1 Access reads Auth once without blocking account checks', async ({ page, requests, accountId }) => {
+    const isAuthDetail = (url) => url.pathname === authAccounts + accountId;
+    const foundationDetail = users + '/tai-khoan/' + accountId;
+    const readOrder = [];
+    page.on('response', (response) => {
+      if (new URL(response.url()).pathname === foundationDetail) readOrder.push('Foundation response');
+    });
+    page.on('request', (request) => {
+      if (isAuthDetail(new URL(request.url()))) readOrder.push('Auth request');
+    });
+    const release = Promise.withResolvers();
+    await page.route(isAuthDetail, async (route) => {
+      await release.promise;
+      await route.fallback();
+    });
+    const panel = inspect(page);
+    try {
+      assert.equal(requests.filter(({ pathname }) => pathname === authAccounts + accountId).length, 0);
+      const started = page.waitForRequest((request) => isAuthDetail(new URL(request.url()))).catch((error) => error);
+      await page.getByRole('button', { name: 'canbo.01', exact: true }).click();
+      await show(panel.getByText('Đủ điều kiện vào cổng', exact));
+      await show(panel.getByRole('heading', { name: 'Hồ sơ liên kết', exact: true }));
+      const request = await started;
+      if (request instanceof Error) throw request;
+      assert.deepEqual(readOrder, ['Foundation response', 'Auth request']);
+      const menu = panel.getByLabel('Thao tác đăng nhập', exact);
+      await menu.click();
+      assert.equal(await btn(panel, 'Quản lý vai trò').count(), 0);
+      release.resolve();
+      await show(btn(panel, 'Quản lý vai trò'));
+      await menu.press('Escape');
+      assert.deepEqual(requests.filter(({ method, pathname }) =>
+        method === 'GET' && (pathname.startsWith(authAccounts) || pathname.startsWith(users + '/tai-khoan/')))
+        .map(({ pathname }) => pathname), [foundationDetail, authAccounts + accountId]);
+    } finally {
+      release.resolve();
+    }
   });
   await run(
     'B directory loads detail on demand and preserves filters',
@@ -370,6 +470,7 @@ try {
       await page.waitForURL((url) => url.searchParams.get('keyword') === 'canbo');
       const w = (await table.boundingBox()).width;
       await table.getByText('canbo.01', exact).click();
+      await accessTools(panel, 'đăng nhập');
       await show(panel.getByText(/Danh tính dùng chung/));
       assert.equal(detailReads().length, 1);
       assert.ok(detailReads()[0].pathname.endsWith(accountId));
@@ -446,6 +547,7 @@ try {
   });
   await run('B role writes refresh the directory before leaving the modal', async ({ page, state, dialog }) => {
     await page.getByRole('button', { name: 'canbo.01', exact: true }).click();
+    await accessTools(inspect(page), 'đăng nhập');
     await btn(inspect(page), 'Quản lý vai trò').click();
     await btn(dialog, 'Thu hồi').click();
     const before = state.reads;
@@ -485,6 +587,7 @@ try {
         await trigger.focus();
         await page.keyboard.press('Enter');
         const panel = inspect(page);
+        await accessTools(panel, 'đăng nhập');
         await show(btn(panel, 'Quản lý vai trò'));
         assert.equal(await panel.getAttribute('role'), width < 1440 ? 'dialog' : null);
         assert.equal(
@@ -496,6 +599,9 @@ try {
         if (screenshots && width < 1440) {
           await page.screenshot({ path: screenshots + '/account-detail-' + width + '.png' });
         }
+        await page.keyboard.press('Escape');
+        await show(panel);
+        assert.equal(await btn(panel, 'Quản lý vai trò').count(), 0);
         await page.keyboard.press('Escape');
         await panel.waitFor({ state: 'detached' });
         assert.equal(await trigger.evaluate((el) => el === document.activeElement), true);
@@ -720,23 +826,27 @@ try {
         .getByRole('link', { name: 'Chi tiết', exact: true });
       await open.click();
       await show(inspect(page).getByText(/Danh tính dùng chung/));
+      await accessTools(inspect(page), 'đăng nhập');
       await btn(inspect(page), 'Khóa đăng nhập').click();
       await dialog.getByLabel(/Lý do/).fill(reason);
       await btn(dialog, 'Khóa đăng nhập').click();
       await btn(dialog, 'Tải lại chi tiết').click();
       assert.equal(state.writes, 1);
+      await accessTools(inspect(page), 'đăng nhập');
       await btn(inspect(page), 'Đặt lại mật khẩu').click();
       await dialog.getByLabel('Mật khẩu mới').fill('00001');
       await dialog.getByLabel(/Lý do/).fill(reason);
       await btn(dialog, 'Đặt lại mật khẩu').click();
       await show(page.getByText('Đặt lại mật khẩu thành công.'));
       assert.equal(state.writes, 2);
+      await accessTools(inspect(page), 'danh tính ctsv');
       await btn(inspect(page), 'Sửa danh tính').click();
       await dialog.getByLabel(/Địa chỉ email/).fill('');
       await dialog.getByLabel(/Lý do cập nhật/).fill(reason);
       await btn(dialog, 'Lưu thay đổi').click();
       await show(page.getByText('Đã cập nhật danh tính CTSV.'));
       assert.equal(user.email, null);
+      await accessTools(inspect(page), 'danh tính ctsv');
       await btn(inspect(page), 'Khóa danh tính CTSV').click();
       await dialog.getByLabel(/Lý do/).fill(reason);
       await btn(dialog, 'Khóa danh tính CTSV').click();
@@ -785,6 +895,7 @@ try {
       .filter({ hasText: 'canbo.01' })
       .getByRole('link', { name: 'Chi tiết', exact: true })
       .click();
+    await accessTools(inspect(page), 'đăng nhập');
     await btn(inspect(page), 'Đặt lại mật khẩu').click();
     await dialog.getByLabel('Mật khẩu mới').fill('00001');
     await dialog.getByLabel(/Lý do/).fill(reason);
@@ -918,11 +1029,11 @@ try {
     },
   );
   if (process.argv[2] === '--desktop') {
-    assert.equal(passed, 24);
+    assert.equal(passed, 27);
   } else if (process.argv[2]) {
     assert.ok(passed > 0);
   } else {
-    assert.equal(passed, 25);
+    assert.equal(passed, 28);
   }
   console.log('ALL ' + passed + ' USER ADMIN scenarios passed (Chrome + HTTP stub).');
 } finally {

@@ -68,19 +68,17 @@ class AuthzRuntimeCoreIT {
                 long cvGrantId = insertCanonicalGrant(jdbc, userId, "cv_ctsv", "DRL", -60, null);
                 insertCanonicalGrant(jdbc, userId, "pho_truong_phong", "DRL", -60, null);
 
-                // DENY 4 permissions on cv_ctsv; drl.round.read remains effective via pho_truong_phong UNION
+                // DENY 3 permissions on cv_ctsv; drl.round.read remains effective via pho_truong_phong UNION
                 for (String perm : new String[]{
-                        "drl.round.manage", "drl.round.read", "ctsv.files.uploadDocument", "drl.signing.reconcile"}) {
+                        "drl.round.manage", "drl.round.read", "drl.signing.reconcile"}) {
                     insertDeny(jdbc, cvGrantId, perm, userId);
                 }
 
                 var resolved = authz.resolveManagementPermissions(userId, SubsystemCode.DRL);
                 assertThat(resolved.permissions()).containsExactlyInAnyOrder(
-                        "drl.config.manage",
                         "drl.record.review",
                         "drl.record.adjust",
                         "drl.round.read",
-                        "drl.approval.read",
                         "drl.round.approve");
                 assertThat(authz.checkManagement(userId, SubsystemCode.DRL, "drl.round.read").allowed()).isTrue();
                 assertThat(authz.checkManagement(userId, SubsystemCode.DRL, "drl.round.manage").reason())
