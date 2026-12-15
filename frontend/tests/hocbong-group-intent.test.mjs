@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {groupIntent,loadGroupIntent,saveGroupIntent,clearGroupIntent} from '../src/features/hocbong/api/group-intent.mjs';
+const value={accountId:'SYN-owner',key:'b0000000-0000-4000-8000-000000000001',command:{name:'Nhóm thực hành',cohortId:'1',facultyId:'2',nationalMajorId:'3',programmeIds:['4','5'],semesterId:'6',openingBalance:'-10.123456789012',catalogRevision:'A'.repeat(43)}};
+function storage(){const m=new Map();return{getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};}
+test('HBUI-N04 exact pending key and decimal command survive reload without tokens or catalogue copies',()=>{const s=storage();saveGroupIntent(s,{...value,token:'excluded',catalogue:[{}]});assert.deepEqual(loadGroupIntent(s,value.accountId),value);clearGroupIntent(s,value.accountId);assert.equal(loadGroupIntent(s,value.accountId),null);});
+test('HBUI-N05 recovery is account-bound and does not adopt another actor command',()=>{const s=storage();saveGroupIntent(s,value);assert.equal(loadGroupIntent(s,'another'),null);assert.throws(()=>groupIntent(value,'another'));});
+test('HBUI-N06 reject damaged or invalid recovery; never invent a new key or amount',()=>{for(const v of [{...value,key:'bad'},{...value,command:{...value.command,programmeIds:['4','4']}},{...value,command:{...value.command,openingBalance:'1e3'}}])assert.throws(()=>saveGroupIntent(storage(),v));const s={getItem:()=>'{bad'};assert.throws(()=>loadGroupIntent(s,value.accountId));});

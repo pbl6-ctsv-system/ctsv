@@ -116,14 +116,15 @@ public final class KiemTraService {
         return new BienNhan(request.toString(),receipt.review().getId().toString(),receipt.command());
     }
     public Trang danhSach(int[] page, String state, HocBongAccess.Actor actor) {
-        reader(actor); return new Trang(repo.danhSach(page,state).stream().map(v -> summary(v.review(),v.runId())).toList(),page[0],page[1],repo.dem(state));
+        reader(actor); return new Trang(repo.danhSach(page,state).stream().map(v -> hienThi(summary(v.review(),v.runId()),v.nhan())).toList(),page[0],page[1],repo.dem(state));
     }
     public View doc(long id, HocBongAccess.Actor actor) {
         reader(actor); var row=repo.doc(id);
         // Resolve immutable run identity first, then refresh the mutable review under its read fence.
         // A confirmation may have committed between the first SELECT and acquiring this fence.
         documentRows.docNhatQuan(revisions.doc(row.getPhienId()).getLanXetId());
-        return view(repo.napLai(row));
+        var value=view(repo.napLai(row));var detail=value.body();
+        return new View(new ChiTiet(hienThi(detail.review(),repo.nhan(row.getDotXetId(),Long.parseLong(detail.review().runId()))),detail.council(),detail.documentVersion(),detail.effectivity()),value.etag());
     }
     public record CanCuPdf(long fileId, String sha256, long versionId) {}
     public CanCuPdf bienBan(long id, HocBongAccess.Actor actor) {
@@ -144,7 +145,10 @@ public final class KiemTraService {
         return summary(v,revisions.doc(v.getPhienId()).getLanXetId());
     }
     private Vong summary(KiemTraKetQua v,long run) {
-        return new Vong(v.getId().toString(),""+v.getDotXetId(),""+run,""+v.getPhienId(),""+v.getTaiLieuId(),""+v.getPhienVanBanId(),v.getTrangThai(),""+v.getNguoiGuiId(),v.getGuiLuc().toInstant().toString(),v.getNguoiKiemTraId()==null?null:v.getNguoiKiemTraId().toString(),v.getKiemTraLuc()==null?null:v.getKiemTraLuc().toInstant().toString(),v.getNoiDungCanSua());
+        return new Vong(v.getId().toString(),""+v.getDotXetId(),""+run,""+v.getPhienId(),""+v.getTaiLieuId(),""+v.getPhienVanBanId(),v.getTrangThai(),""+v.getNguoiGuiId(),v.getGuiLuc().toInstant().toString(),v.getNguoiKiemTraId()==null?null:v.getNguoiKiemTraId().toString(),v.getKiemTraLuc()==null?null:v.getKiemTraLuc().toInstant().toString(),v.getNoiDungCanSua(),null);
+    }
+    private Vong hienThi(Vong v,KiemTraRepository.Nhan n) {
+        return new Vong(v.id(),v.roundId(),v.runId(),v.revisionId(),v.documentId(),v.documentVersionId(),v.state(),v.submittedBy(),v.submittedAt(),v.reviewedBy(),v.reviewedAt(),v.reason(),new NhanHoSo(n.tenDot(),n.soDot(),n.soLanXet()));
     }
     private View view(KiemTraKetQua row) {
         var s=summary(row); var c=council.doc(row.getDotXetId(),Long.parseLong(s.runId()),row.getPhienId()).body();

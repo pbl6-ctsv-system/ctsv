@@ -6,3 +6,9 @@
 .form .nameField{max-width:420px}
 .form .moneyField{max-width:300px}
 .moneyHint{color:var(--color-text-muted);font-size:12px;font-weight:400}
+.fieldError{color:var(--color-error-text);font-size:12px;font-weight:400}.form [aria-invalid=true]{border-color:var(--color-danger)}
+.recovery{padding:12px 14px;background:var(--color-secondary-bg);border:1px solid var(--color-border);border-radius:var(--radius-control)}
+.page>.filters label:first-child{flex-basis:130px}
+.page>.filters label:nth-child(2){flex-basis:200px}
+.page>.filters label:nth-child(3){flex-basis:240px}
+.page>.filters label:last-of-type{flex-basis:260px}

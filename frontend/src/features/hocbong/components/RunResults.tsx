@@ -1,3 +1,4 @@
+import {StudentTableRegion} from './StudentTableRegion';
 import {useEffect,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
@@ -29,23 +30,22 @@ export function RunResults({client,roundId,runId,onForbidden}:{client:AuthClient
  useEffect(()=>()=>detailAbort.current?.abort(),[]);
  function closeDetail(){detailAbort.current?.abort();setChosen(null);setDetail(null);setDetailError('');}
  async function inspect(row:RunResult){detailAbort.current?.abort();const abort=new AbortController();detailAbort.current=abort;setChosen(row.id);setDetail(null);setDetailError('');try{const d=await readResult(client,roundId,runId,row.id,data!.resultHash,abort.signal);if(!abort.signal.aborted)setDetail(d);}catch(e){if(!abort.signal.aborted){if(e instanceof ApiError&&e.status===403)callbacks.current.onForbidden();setDetailError(runMessage(e));}}}
- return <section className={styles.results} aria-label="Kết quả của lần xét"><h4>Kết quả tự động</h4><p className={styles.muted}>Giữ toàn bộ sinh viên trong lần xét. Đây là kết quả tự động, chưa phải quyết định cấp sau Hội đồng. Giá trị HB hiển thị theo VND.</p>
+ return <section className={styles.results} aria-label="Kết quả của lần xét"><div className={styles.resultsHeader}><h4>Kết quả tự động</h4>{knownGroups.length>0&&<Button variant="secondary" className={styles.summaryAction} onClick={()=>setShowTotals(true)}>Xem tổng hợp các nhóm</Button>}</div><p className={styles.muted}>Giữ toàn bộ sinh viên; chưa phải quyết định cấp sau Hội đồng. Giá trị HB theo VND.</p>
   {current?.error&&<><Alert>{current.error}</Alert><Button icon="reload" variant="secondary" onClick={()=>setTick(n=>n+1)}>Tải lại kết quả</Button></>}
   {!current&&<p role="status">Đang đọc kết quả đã hoàn tất…</p>}
   {knownGroups.length>0&&<>
-   <Button variant="secondary" className={styles.summaryAction} onClick={()=>setShowTotals(true)}>Xem tổng hợp các nhóm</Button>
    {showTotals&&<HocBongDialog title="Tổng hợp nhóm của lần xét" onClose={()=>setShowTotals(false)}><div className={styles.groupTotals}>{knownGroups.map(g=><section key={groupKey(g.group)} aria-label={'Tổng hợp '+groupLabel(g.group)}><h5>{groupLabel(g.group)}</h5><p>{g.studentCount} sinh viên · {g.eligibleCount} đủ điều kiện · {g.failedCount} không đạt · {g.notAssessedCount} không xét</p><dl className={styles.facts}><div><dt>Toàn bộ học phí</dt><dd>{exactDecimal(g.totalTuition)} VND</dd></div><div><dt>Ngân sách đã dùng xét</dt><dd>{exactDecimal(g.budget)} VND</dd></div><div><dt>Tổng tiền tự động</dt><dd>{exactDecimal(g.totalAmount)} VND</dd></div></dl></section>)}</div></HocBongDialog>}
    <div className={styles.toolbar}><label className={styles.nameSearch}>Tìm theo tên sinh viên<input type="search" placeholder="Nhập tên sinh viên…" maxLength={100} value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Trạng thái kết quả<select value={status} onChange={e=>{setStatus(e.target.value);setPage(0);}}><option value="">Tất cả sinh viên</option><option value="DAT">Đủ điều kiện</option><option value="KHONG_DAT">Không đạt</option><option value="KHONG_XET">Không xét</option></select></label><label>Nhóm kết quả<select value={group} onChange={e=>{setGroup(e.target.value);setPage(0);}}><option value="">Tất cả nhóm</option>{knownGroups.map(g=><option key={groupKey(g.group)} value={groupKey(g.group)}>{groupLabel(g.group)}</option>)}</select></label></div>
   </>}
   {data&&<>
    <p role="status">{data.totalElements} sinh viên trong danh sách đang xem</p>
-   {data.items.length===0?<p>Không có sinh viên phù hợp bộ lọc.</p>:<div className={`${styles.tableScroll} ${styles.studentTable}`} data-hb-student-table role="region" aria-label="Kết quả sinh viên" tabIndex={0}><table>
+   {data.items.length===0?<p>Không có sinh viên phù hợp bộ lọc.</p>:<StudentTableRegion className={`${styles.tableScroll} ${styles.studentTable}`} label="Kết quả sinh viên"><table>
     <colgroup>{['orderColumn','studentNumberColumn','studentNameColumn','cohortColumn','programmeColumn','facultyColumn','scoreColumn','conductColumn','resultColumn','levelColumn','amountColumn','evidenceColumn'].map(c=><col key={c} className={styles[c]}/>)}</colgroup>
-    <thead><tr>{['Thứ tự','MSSV','Họ tên','Khóa','CTĐT','Khoa','ĐTBHB','ĐRL','Kết quả','HB Loại','Giá trị HB','Căn cứ'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
+    <thead><tr>{['Thứ tự','MSSV','Họ tên','Khóa','CTĐT','Khoa','ĐTBHB','ĐRL','Kết quả','HB Loại','Giá trị HB','Căn cứ'].map(label=><th scope="col" key={label} data-hb-sticky={label==='MSSV'?'id':label==='Họ tên'?'name':label==='Căn cứ'?'actions':undefined}>{label}</th>)}</tr></thead>
     <tbody>{data.items.map(r=>{const g=data.groups.find(g=>groupKey(g.group)===groupKey(r))!.group,p=g.programmes.find(p=>p.id===r.programmeId);return <tr key={r.id}>
-     <td className={styles.order}>{r.displayOrder??'—'}</td><td className={styles.identifier}>{r.studentNumber??'Chưa có MSSV'}</td><td>{r.studentName??'Chưa có họ tên'}</td><td className={styles.identifier}>{g.cohortCode??(g.admissionYear===null?'Chưa có Khóa':String(g.admissionYear))}</td><td>{p?.name??p?.code??'Chưa có CTĐT'}</td><td>{g.facultyName??g.facultyCode??'Chưa có Khoa'}</td>
-     <td className={styles.score}>{text(r.academicAverage)}</td><td className={styles.score}>{text(r.conductScore)}</td><td>{resultStatus(r.status)}{r.reason&&<small>{r.reason}</small>}</td><td className={styles.order}>{r.level??'—'}</td><td className={styles.amount}>{r.automaticAmount===null?'Không tính tiền':exactDecimal(r.automaticAmount)}</td><td><button type="button" className={styles.evidenceAction} aria-label={'Xem căn cứ '+(r.studentNumber??r.studentName??r.id)} onClick={()=>void inspect(r)}>Xem</button></td>
-    </tr>;})}</tbody></table></div>}
+     <td className={styles.order}>{r.displayOrder??'—'}</td><td data-hb-sticky="id" className={styles.identifier}>{r.studentNumber??'Chưa có MSSV'}</td><td data-hb-sticky="name">{r.studentName??'Chưa có họ tên'}</td><td className={styles.identifier}>{g.cohortCode??(g.admissionYear===null?'Chưa có Khóa':String(g.admissionYear))}</td><td>{p?.name??p?.code??'Chưa có CTĐT'}</td><td>{g.facultyName??g.facultyCode??'Chưa có Khoa'}</td>
+     <td className={styles.score}>{text(r.academicAverage)}</td><td className={styles.score}>{text(r.conductScore)}</td><td><span className={styles.resultFlag} data-hb-result={r.status}>{resultStatus(r.status)}</span>{r.reason&&<small>{r.reason}</small>}</td><td className={styles.order}>{r.level??'—'}</td><td className={styles.amount}>{r.automaticAmount===null?'Không tính tiền':exactDecimal(r.automaticAmount)}</td><td data-hb-sticky="actions"><button type="button" className={styles.evidenceAction} aria-label={'Xem căn cứ '+(r.studentNumber??r.studentName??r.id)} onClick={()=>void inspect(r)}>Xem</button></td>
+    </tr>;})}</tbody></table></StudentTableRegion>}
 
 
   </>}

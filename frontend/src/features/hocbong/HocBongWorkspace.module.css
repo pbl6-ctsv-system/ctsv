@@ -1,5 +1,5 @@
 /* Approved DUT tokens (shared/styles/tokens.css), scoped to HB to override the legacy ancestor palette. */
-.workspace{--hb-workspace-background:#f7fafd;--color-primary:#075794;--color-text:#243746;--color-text-muted:#5f7283;--color-surface-muted:#f3f7fc;--color-border:#d7e3ee;--color-control-border:#bacfe1;--color-secondary-bg:#eaf2fa;--color-secondary-text:#245d87;color:var(--color-text);min-width:0}
+.workspace,.viewport{--hb-workspace-background:#f7fafd;--hb-success-text:#2f6b4f;--hb-success-bg:#e8f2ec;--hb-warning-bg:#fff3d9;--color-primary:#075794;--color-text:#243746;--color-text-muted:#5f7283;--color-surface-muted:#f3f7fc;--color-border:#d7e3ee;--color-control-border:#bacfe1;--color-secondary-bg:#eaf2fa;--color-secondary-text:#245d87;color:var(--color-text);min-width:0}
 
 /* Expand only the active HB workspace; other modules retain their shell width. */
 :global(#ctsv-main):has(.workspace){max-width:none}
@@ -14,7 +14,7 @@
 
 /* Match Admin's sizing tokens, scoped to HB content (including native dialogs).
    Keep the existing palette, table scrolling and workflow-specific states. */
-.viewport{font-family:var(--ed-font-sans);font-size:var(--ed-text-base);line-height:1.5}
+.viewport{font-family:var(--ed-font-sans);font-size:var(--ed-text-base);line-height:1.5;background:var(--hb-workspace-background)}
 .canvas{--space-6:var(--ed-sp-4)}
 .viewport .canvas h1{font-size:var(--ed-text-xl);line-height:1.25}
 .viewport .canvas h2,.viewport .canvas h3{font-size:var(--ed-text-md);line-height:1.4}
@@ -25,14 +25,28 @@
 .viewport .canvas textarea{padding:9px 11px;line-height:1.5}
 .viewport .canvas input[data-hb-money-input]{width:26ch;max-width:100%;font-variant-numeric:tabular-nums}
 .viewport .canvas input[type=file]{height:auto;padding:6px 11px}
-.viewport .canvas :is(button:global(.primary),button:global(.secondary),button:global(.danger)){min-height:var(--ed-ctrl-h);height:var(--ed-ctrl-h);padding:0 14px;font-size:var(--ed-text-compact);line-height:1;white-space:normal}
-.viewport .canvas table{font-size:var(--ed-text-table);line-height:1.5}
+.viewport .canvas :is(button:global(.primary),button:global(.secondary),button:global(.danger)){min-height:var(--ed-ctrl-h);height:var(--ed-ctrl-h);padding:0 var(--hb-button-inline-padding,14px);font-size:var(--ed-text-compact);line-height:1;white-space:normal}
+.viewport .canvas table{font-size:var(--ed-text-table);line-height:1.5;background:var(--color-surface)}
 .viewport .canvas table th{font-size:var(--ed-text-xs);padding:11px 12px}
 .viewport .canvas table td{font-size:var(--ed-text-table);padding:12px}
 /* The three student work lists share one compact size; keep other HB tables at Admin size. */
 .viewport .canvas [data-hb-student-table] :is(table,th,td){font-size:12px}
 .viewport .canvas [data-hb-student-table] :is(th,td){padding:10px 8px}
 .viewport .canvas [data-hb-student-table] button{font-size:inherit}
+.viewport .canvas [data-hb-student-table] tbody tr{--hb-row-background:var(--color-surface);background:var(--hb-row-background)}
+.viewport .canvas [data-hb-student-table] tbody tr[aria-selected=true]{--hb-row-background:var(--color-secondary-bg)}
+.viewport .canvas [data-hb-student-table] tbody tr:hover,.viewport .canvas [data-hb-student-table] tbody tr:focus-within{--hb-row-background:var(--color-surface-muted)}
+.viewport .canvas [data-hb-student-table] tbody tr[aria-selected=true]:is(:hover,:focus-within){--hb-row-background:color-mix(in srgb,var(--color-primary) 12%,var(--color-surface))}
+.viewport .canvas [data-hb-check-target]{display:inline-flex;align-items:center;justify-content:flex-start;min-width:28px;min-height:28px;cursor:pointer}
+.viewport .canvas [data-hb-check-target]:has(input:disabled){cursor:default}
+@media(min-width:1100px){
+.viewport .canvas [data-hb-sticky]{position:sticky;z-index:2;background:var(--hb-row-background,var(--color-surface))}
+.viewport .canvas [data-hb-sticky=id]{left:0;min-width:108px}
+.viewport .canvas [data-hb-sticky=name]{left:var(--hb-student-id-width,108px);min-width:160px}
+.viewport .canvas [data-hb-sticky=actions]{right:0}
+.viewport .canvas thead [data-hb-sticky]{z-index:3;background:var(--color-primary);color:var(--color-surface)}
+}
+.viewport .canvas [aria-invalid=true]{border-color:var(--color-danger)}
 @media(max-width:900px){:global([data-content-skin=editorial]) .canvas{padding:var(--ed-sp-5) var(--ed-sp-4) var(--ed-sp-7)}}
 @media(max-width:640px),(pointer:coarse){
  .viewport .canvas :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:var(--ed-text-md);min-height:44px}
