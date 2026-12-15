@@ -1,10 +1,22 @@
 # Công cụ fixture và smoke DEV Học bổng
 
+## Tinh chỉnh UX — 15/12/2026, không migration
+
+Đợt chỉnh bố cục tiếp theo: `node frontend/e2e/hocbong-council.mjs HBUILAYOUT` kiểm nút chính/phụ, giữ exact lần xét trong tab/href, hit area và thao tác đánh dấu, lịch sử quỹ vừa modal, vị trí Thêm nhóm và trạng thái đang tải. API/Auth/storage STUB, chỉ desktop. Nền/panel và nhãn trạng thái dùng palette CTSV hiện có; không thay tiền, quyền hoặc cơ chế lưu.
+
+`MenuDensity.Smoke.ps1 -DesktopOnly -PauseAfterVerification` kiểm chỉ đọc DEV rồi giữ cửa sổ Chrome của agent để xem trực tiếp; Enter trong terminal sẽ logout và đóng các context kiểm thử. Không lưu screenshot/credential/storage state, không migrate hoặc seed. Không dùng cờ pause khi chạy unattended. Smoke bổ sung kiểm bộ chọn phạm vi và bảng lịch sử quỹ bốn cột; vẫn kiểm tài khoản thiếu quyền và ba bảng sinh viên.
+
+`MenuDensity.Smoke.ps1 -DesktopOnly` chỉ kiểm desktop, giữ credentials trong bộ nhớ. Thêm ca form nhóm chưa lưu và đọc API review trên launcher, không gửi nghiệp vụ/seed; report ghi số hồ sơ thực tế (0rows không chứng minh label của hồ sơ có dữ liệu). Các lựa chọn mặc định cũ của runner được giữ cho lượt owner đã yêu cầu mobile, không dùng chúng để tuyên bố mobile đã kiểm trong task này.
+
+Ca browser tập trung: `node frontend/e2e/hocbong-configured-groups-stub.mjs HBUI-B11,HBUI-B12,HBUI-B16,HBUI-B17` cho dirty-close, debounce/giữ row, pending pause/F5/lookup và lỗi cạnh trường; `node frontend/e2e/hocbong-council.mjs HBUI-B13,HBUI-B14` cho sticky summary/columns, error focus, reduced-motion và overview; `CTSV_HB_REVIEW_CASE=HBUI-B15` với `hocbong-review.mjs` cho nhãn hồ sơ của PP không round.read. Chọn origin launcher bằng CTSV_FRONTEND_ORIGIN. Đây là HTTP/Auth STUB, không SQL hoặc Cloudinary REAL.
+
+Modal form giữ phần nhập khi đóng; hộp chỉ xem vẫn đóng ngay. Pending tạo nhóm giữ metadata command/key theo account trong sessionStorage, không token/password/student dataset, không tự replay. Hover/press và modal có hiệu ứng ngắn, respect reduced-motion; bảng/paging không animation. Nhãn API display chỉ đọc; không đổi quyền/tiền/hash/ETag/schema.
+
 ## Menu và kích thước Học bổng — 14/12/2026, không migration
 
 `.\tools\dev\hocbong\MenuDensity.Smoke.ps1` so sánh các trang Học bổng với **Quản lý người dùng/Phân quyền CTSV** trên launcher DEV hiện có, viewport desktop1600 và mobile390 theo yêu cầu owner. Kiểm thứ tự menu, bỏ shortcut Học bổng trùng, URL gốc còn đọc được, tài khoản Sinh viên không có menu/quyền truy cập trực tiếp; chỉ đọc nghiệp vụ, không seed/cấp quyền/migrate. Credentials lấy từ cấu hình launcher trong bộ nhớ, không lưu token/password/storage state; report `target/hb-menu-density-dev.json`. Đây là kiểm responsive trên Chrome, không thay kiểm thiết bị mobile thật. Chạy trong terminal tương tác để giữ context khi lỗi.
 
-`node frontend/e2e/hocbong-configured-groups-stub.mjs` có11ca HTTP/Auth STUB, không DB: giữ các ca lỗi/quyền hiện có, desktop/mobile cho chữ **Xem nhóm**, focus, kích thước/scroll của hộp thoại; thêm backdrop/drag/ESC và chặn đóng khi busy. Chọn đúng ca bằng tham số, ví dụ `NCTDT-B03,NCTDT-B08,NCTDT-B09,NCTDT-B10`. B10 kiểm dấu phân cách tiền, số dư âm/phần lẻ và payload chính xác. Modal dùng cỡ460/600/680px theo nội dung, một Đóng ởfooter khôngicon. Không dùng STUB để kết luận backend/SQL hoặc upload thật đã đạt.
+`node frontend/e2e/hocbong-configured-groups-stub.mjs` có15ca HTTP/Auth STUB, không DB: giữ các ca lỗi/quyền hiện có, desktop/mobile cho chữ **Xem nhóm**, focus, kích thước/scroll của hộp thoại; thêm backdrop/drag/ESC và chặn đóng khi busy. Chọn đúng ca bằng tham số, ví dụ `NCTDT-B03,NCTDT-B08,NCTDT-B09,NCTDT-B10`. B10 kiểm dấu phân cách tiền, số dư âm/phần lẻ và payload chính xác. Modal dùng cỡ460/600/680px theo nội dung, một Đóng ởfooter khôngicon. Không dùng STUB để kết luận backend/SQL hoặc upload thật đã đạt.
 
 Kiểm ô tiền: `node --test frontend/tests/hocbong-money-input.test.mjs`; browser Hội đồng chọn `HBMONEY-B01` trong `hocbong-council.mjs` (origin DEV, API/Auth STUB). Kiểm form quy tắc chọn `HBRULEVIEW` trong `hocbong-rule-layout.mjs`. Smoke DEV còn mở ô điều chỉnh tiền, kiểm định dạng rồi **Hủy**, xác minh không gửi lệnh ghi nghiệp vụ.
 

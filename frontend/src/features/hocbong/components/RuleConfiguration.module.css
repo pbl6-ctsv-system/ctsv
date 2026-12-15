@@ -1,4 +1,4 @@
-.configuration{display:grid;gap:var(--space-3);min-width:0;margin:0;padding:var(--space-4);border:1px solid var(--color-border);border-radius:var(--radius-group)}
+.configuration{display:grid;gap:var(--space-3);min-width:0;margin:0;padding:var(--space-4);border:1px solid var(--color-border);border-radius:var(--radius-group);background:var(--color-surface)}
 .configuration legend{font-weight:600;padding:0 var(--space-2)}
 .configuration h3,.configuration p,.summary p{margin:0;overflow-wrap:anywhere}
 .controls,.facts{display:grid;gap:var(--space-3)}

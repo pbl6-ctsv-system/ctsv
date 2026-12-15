@@ -1,0 +1,2 @@
+export function isReviewDisplay(v){return v!==null&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).every(k=>['roundName','roundNumber','runNumber'].includes(k))&&typeof v.roundName==='string'&&v.roundName.trim().length>0&&v.roundName.length<=512&&Number.isInteger(v.roundNumber)&&v.roundNumber>0&&v.roundNumber<=2147483647&&Number.isInteger(v.runNumber)&&v.runNumber>0&&v.runNumber<=2147483647;}
+export function reviewTitle(review){return isReviewDisplay(review.display)?review.display.roundName+' · Lần xét '+review.display.runNumber:'Hồ sơ gửi kiểm tra';}

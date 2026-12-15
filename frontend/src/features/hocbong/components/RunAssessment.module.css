@@ -1,4 +1,4 @@
-.assessment,.current,.results,.history,.evidence{display:grid;gap:var(--space-4);min-width:0}
+.assessment,.current,.results,.history,.evidence{display:grid;gap:var(--space-3);min-width:0}
 .assessment{border-top:0;padding-top:0}
 .assessment :is(h3,h4,h5,p){margin:0}.assessment h4{font-size:17px}.assessment h5{font-size:15px}
 .muted{color:var(--color-text-muted);max-width:85ch}.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-3)}
@@ -10,13 +10,21 @@
 .assessment progress{width:100%;height:12px;accent-color:var(--color-primary)}.notice{border-left:3px solid var(--color-warning);padding:var(--space-3);background:var(--color-surface-muted)}
 .tableScroll{min-width:0;max-width:100%;overflow-x:auto;border:1px solid var(--color-border);border-radius:var(--radius-group)}
 .tableScroll table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}.tableScroll th,.tableScroll td{padding:12px;vertical-align:top;border-bottom:1px solid var(--color-border)}.tableScroll th{background:var(--color-surface-muted);white-space:nowrap}.tableScroll small{display:block;margin-top:var(--space-1);min-width:130px}.tableScroll tr[aria-selected=true]{background:var(--color-secondary-bg)}
-.groupTotals{display:grid;gap:var(--space-4)}.groupTotals>section{display:grid;gap:var(--space-3);padding:var(--space-3) 0;border-top:1px solid var(--color-border)}.reasons{margin:0;padding-left:22px}.assessment details>summary{cursor:pointer;color:var(--color-primary);margin-bottom:var(--space-3)}
+.groupTotals{display:grid;gap:var(--space-4)}.groupTotals>section{display:grid;gap:var(--space-3);padding:var(--space-3) 0;border-top:1px solid var(--color-border)}.reasons{margin:0;padding-left:22px}.assessment details>summary{cursor:pointer;color:var(--color-primary);padding:4px 0;min-height:28px;box-sizing:border-box}.assessment details[open]>summary{margin-bottom:var(--space-2)}
+.technicalDetails{display:flex;flex-wrap:wrap;gap:4px 24px}.technicalDetails details{min-width:0}.technicalDetails details[open]{flex:1 0 100%}.phase{font-size:13px;color:var(--color-text-muted)}
+.technicalDetails .facts{display:flex;flex-wrap:wrap;gap:6px 24px;padding:0 0 4px 16px}
+.technicalDetails .facts>div{display:flex;align-items:baseline;gap:6px;min-width:0;max-width:100%}
+.technicalDetails .facts dt{font-size:12px}.technicalDetails .facts dt::after{content:':'}
+.technicalDetails .facts dd{margin:0;font-size:13px;font-weight:500;overflow-wrap:anywhere}
+.technicalDetails progress{display:block;width:620px;max-width:calc(100% - 16px);height:8px;margin:8px 0 0 16px}
+.technicalDetails details>p{margin:4px 0 0 16px;font-size:12px}
 .assessment :is(button,select,summary,[tabindex]):focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}
 
 .studentTable{max-height:min(80dvh,960px);overflow:auto;overscroll-behavior:contain}.studentTable th{position:sticky;top:0;z-index:1}
 .studentTable thead th{background:var(--color-primary);color:var(--color-surface)}
 
 .summaryAction{justify-self:start}.order{font-variant-numeric:tabular-nums;white-space:nowrap}
+.resultsHeader{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
 
 .studentTable table{table-layout:fixed;min-width:1460px;font-size:12px;line-height:1.5}
 .studentTable :is(th,td){padding:12px 10px;border-right:1px solid var(--color-border)}
@@ -24,8 +32,9 @@
 .studentTable td{overflow-wrap:anywhere}.studentTable small{min-width:0}
 .orderColumn{width:5%}.studentNumberColumn{width:7%}.studentNameColumn{width:14%}.cohortColumn{width:5%}.programmeColumn{width:18%}.facultyColumn{width:12%}.scoreColumn{width:5.5%}.conductColumn{width:4%}.resultColumn{width:8%}.levelColumn{width:5.5%}.amountColumn{width:8%}.evidenceColumn{width:8%}
 .identifier,.score{font-variant-numeric:tabular-nums;white-space:nowrap}.amount{font-variant-numeric:tabular-nums;white-space:nowrap}
+.resultFlag{font-weight:600}.resultFlag[data-hb-result=DAT]{color:var(--hb-success-text)}.resultFlag[data-hb-result=KHONG_XET]{color:var(--color-warning)}.resultFlag[data-hb-result=KHONG_DAT]{color:var(--color-text-muted)}
 
-.studentTable .evidenceAction{font:inherit;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--color-primary);font-weight:500;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+.studentTable .evidenceAction{font:inherit;min-height:28px;min-width:28px;padding:4px 0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--color-primary);font-weight:500;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
 .studentTable .evidenceAction:hover{background:transparent;filter:none;text-decoration-thickness:2px}
 
 .results .studentTable :is(th,td){font-size:inherit;text-align:left}

@@ -7,9 +7,11 @@ import pbl6.ctsv.hocbong.tailieu.dto.TaiLieuDtos;
 public final class KiemTraDtos {
     public static final String MEDIA_TYPE = "application/vnd.ctsv.hocbong.review-1+json";
     public record Gui(long revisionId, long documentId, long documentVersionId, String documentSha256, String documentEtag) {}
+    public record NhanHoSo(String roundName, int roundNumber, int runNumber) {}
     public record Vong(String id, String roundId, String runId, String revisionId, String documentId,
                        String documentVersionId, String state, String submittedBy, String submittedAt,
-                       String reviewedBy, String reviewedAt, String reason) {}
+                       String reviewedBy, String reviewedAt, String reason,
+                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) NhanHoSo display) {}
     public record HieuLuc(long rowCount, long grantedCount, String totalAmount) {}
     public record ChiTiet(Vong review, HoiDongDtos.Phien council, TaiLieuDtos.Phien documentVersion, HieuLuc effectivity) {}
     public record View(ChiTiet body, String etag) {}
