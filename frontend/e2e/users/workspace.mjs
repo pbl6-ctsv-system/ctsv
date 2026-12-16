@@ -712,6 +712,6 @@ export async function checkUserDialogs({ browser, origin: suiteOrigin }) {
       'lỗi nạp module', await page.locator('vite-error-overlay').count());
     throw error;
   } finally {
-    await browser.close();
+    await context.close();
   }
 }

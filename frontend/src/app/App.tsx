@@ -1,4 +1,4 @@
-import { AUTH_ACCOUNTS_PATH, systemAccountUrl } from '../shared/authz/adminPaths.mjs';
+import { systemAccountUrl } from '../shared/authz/adminPaths.mjs';
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { AuthProvider, useAuth } from './providers/AuthProvider';
 import { AppShell } from './layouts/AppShell';

@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,
     classes={pbl6.ctsv.CtsvApplication.class,AuthHttpIT.TestDataSource.class},
-    properties={"ctsv.auth.enabled=true","ctsv.auth.login-rate-limit-enabled=true","server.address=127.0.0.1","server.forward-headers-strategy=none"})
+    properties={"ctsv.auth.enabled=true","ctsv.auth.login-rate-limit-enabled=false","server.address=127.0.0.1","server.forward-headers-strategy=none"})
 @ActiveProfiles({"local","test"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AuthHttpIT {
@@ -54,6 +54,7 @@ class AuthHttpIT {
     @Autowired ApplicationContext context;
     @Autowired AuthAccess access;
     String adminToken;
+    final Set<UUID> ownedAdmins = new HashSet<>();
 
     @TestConfiguration(proxyBeanMethods=false)
     static class TestDataSource {
@@ -116,32 +117,24 @@ class AuthHttpIT {
     }
 
     @BeforeAll void actor()throws Exception {
-        admin.bootstrap(ADMIN,PASSWORD);
-        String username=jdbc.queryForObject("""
-            SELECT TOP(1) a.TenDangNhap FROM dbo.TaiKhoan a JOIN dbo.TaiKhoan_VaiTro ar ON ar.TaiKhoanID=a.ID
-            JOIN dbo.VaiTro r ON r.ID=ar.VaiTroID WHERE r.MaVaiTro=N'AUTH_ADMIN' ORDER BY a.ThoiDiemTao
-            """,String.class);
-        // Test account from a previous Maven process uses a different password. Generate an isolated test admin.
-        if(!ADMIN.equals(username)){
+        var login=AuthCredentials.username(ADMIN);
+        if(admin.bootstrap(ADMIN,PASSWORD)){
+            // Resolve only this process's unique bootstrap name, never a pre-existing admin.
+            String id=jdbc.queryForObject("SELECT ID FROM dbo.TaiKhoan WHERE TenDangNhapChuanHoa=?",
+                String.class,login.canonical());
+            ownedAdmins.add(UUID.fromString(id));
+        }else{
             UUID id=UUID.randomUUID();
-            var login=AuthCredentials.username(ADMIN);
-            if(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.TaiKhoan WHERE TenDangNhapChuanHoa=?",Integer.class,login.canonical())==0){
-                jdbc.update("INSERT dbo.TaiKhoan(ID,TenDangNhap,TenDangNhapChuanHoa,MatKhauHash) VALUES(?,?,?,?)",
-                    id.toString(),login.display(),login.canonical(),new AuthCredentials().hash(PASSWORD));
-                jdbc.update("INSERT dbo.TaiKhoan_VaiTro SELECT ?,ID FROM dbo.VaiTro WHERE MaVaiTro=N'AUTH_ADMIN'",id.toString());
-            }
+            ownedAdmins.add(id); // Track before writes so a later setup/test failure still retires the fixture.
+            jdbc.update("INSERT dbo.TaiKhoan(ID,TenDangNhap,TenDangNhapChuanHoa,MatKhauHash) VALUES(?,?,?,?)",
+                id.toString(),login.display(),login.canonical(),new AuthCredentials().hash(PASSWORD));
+            jdbc.update("INSERT dbo.TaiKhoan_VaiTro SELECT ?,ID FROM dbo.VaiTro WHERE MaVaiTro=N'AUTH_ADMIN'",id.toString());
         }
         adminToken=login(ADMIN,PASSWORD).json().path("accessToken").asText();
     }
 
-    @BeforeEach void isolateLimiterFixture(){
-        // Each specification case starts with independent limiter state (AU-N14).
-        // Exercise the real limiter; never mock or relax its production thresholds.
-        var limiter=context.getBean(AuthLoginLimiter.class);
-        synchronized(limiter){
-            for(String field:List.of("ips","pairs"))
-                ((Map<?,?>)Objects.requireNonNull(org.springframework.test.util.ReflectionTestUtils.getField(limiter,field))).clear();
-        }
+    @AfterAll void cleanupOwnAdmin()throws Exception {
+        AuthTestDatabase.cleanupOwnedAccounts(ownedAdmins);
     }
 
     record Reply(int status,HttpHeaders headers,String body) {
@@ -481,14 +474,15 @@ class AuthHttpIT {
 
     @ParameterizedTest
     @ValueSource(booleans={true,false})
-    void realHttpLimiterRejectsSixthPairOrThirtyFirstIpAttempt(boolean sameUsername)throws Exception {
+    void defaultHttpLoginDoesNotActivateEitherRateLimitBucket(boolean sameUsername)throws Exception {
         int limit=sameUsername?5:30;
         for(int i=0;i<limit;i++)
             send("POST","/dang-nhap",Map.of("username",sameUsername?"unknown.pair":"unknown.ip."+i,"password",PASSWORD),null,null,null,csrf())
                 .error(401,"AUTHENTICATION_FAILED");
-        var denied=send("POST","/dang-nhap",Map.of("username",sameUsername?"unknown.pair":"unknown.ip.next","password",PASSWORD),null,null,null,csrf());
-        denied.error(429,"AUTH_RATE_LIMITED");
-        assertThat(Long.parseLong(denied.headers.firstValue("Retry-After").orElseThrow())).isBetween(1L,900L);
+        var rejected=send("POST","/dang-nhap",Map.of("username",sameUsername?"unknown.pair":"unknown.ip.next","password",PASSWORD),null,null,null,csrf());
+        // Owner policy keeps both buckets disabled; optional limits remain covered by AuthPolicyTest.
+        rejected.error(401,"AUTHENTICATION_FAILED");
+        assertThat(rejected.headers.firstValue("Retry-After")).isEmpty();
     }
 
     @Test void lostHttpsResponseAfterRotationCommitCannotBeRecoveredByReplayingOldCookie()throws Exception {

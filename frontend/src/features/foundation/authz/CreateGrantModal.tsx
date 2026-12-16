@@ -31,7 +31,7 @@ import type {
   SharedAuthzCatalog,
 } from './authzAdminTypes';
 import styles from './AuthzAdmin.module.css';
-import { GrantComparison, GrantPermissionPreview } from './CreateGrantModal.sections';
+import { GrantComparison, GrantPermissionPreview } from './GrantFormSections';
 
 type RecipientCheck =
   | { key: string; state: 'eligible'; requiresConfirmation: boolean }

@@ -70,6 +70,21 @@ async function login(page, username, password) {
   await visible(page.getByRole('heading', { name: 'Tổng quan', exact: true }));
   return (await checkHttp(snapshot, 200)).json();
 }
+async function checkEmptyProvision(page, data, emptyTitle) {
+  assert.equal(data.counts.NO_ACCOUNT, 0);
+  assert.equal(data.items.length, 0);
+  assert.equal(data.page.number, 0);
+  assert.equal(data.page.hasNext, false);
+  await visible(page.getByRole('heading', { name: emptyTitle, exact: true }));
+  assert.equal(await page.getByRole('table', { name: 'Hồ sơ chưa có tài khoản', exact: true }).count(), 0);
+  const preview = button(page, 'Xem trước tạo tài khoản');
+  await visible(preview);
+  assert.equal(await preview.isDisabled(), true);
+  assert.equal(await button(page, /^Tạo tài khoản/).count(), 0);
+  assert.equal(await page.getByRole('checkbox', { name: /^Chọn/ }).count(), 0);
+  assert.equal(await page.locator('aside[aria-label="Chi tiết tài khoản"]').count(), 0);
+  assert.equal(await page.locator('dialog[open]').count(), 0);
+}
 async function checkDirectory(page) {
   stage = 'live role matrix';
   await page.goto(origin + '/quan-tri/phan-quyen?tab=templates');
@@ -133,10 +148,22 @@ async function checkDirectory(page) {
   stage = 'live student directory';
   const students = response(page, users);
   await page.getByRole('tab', { name: 'Cấp từ hồ sơ' }).click();
-  const studentData = await (await checkHttp(students, 200)).json();
-  assert.ok(studentData.items.length > 0);
-  assert.ok(studentData.items.every((a) => a.status === 'NO_ACCOUNT'));
-  await visible(page.getByRole('table', { name: 'Hồ sơ chưa có tài khoản' }));
+  const studentResponse = await checkHttp(students, 200);
+  const studentQuery = new URL(studentResponse.url()).searchParams;
+  assert.equal(studentQuery.get('tab'), 'student');
+  assert.equal(studentQuery.get('status'), 'NO_ACCOUNT');
+  const studentData = await studentResponse.json();
+  assert.ok(Number.isSafeInteger(studentData.counts.NO_ACCOUNT) && studentData.counts.NO_ACCOUNT >= 0);
+  if (studentData.counts.NO_ACCOUNT === 0) {
+    await checkEmptyProvision(page, studentData, 'Chưa có người dùng trên trang này');
+    assert.deepEqual(reads, ['GET'], 'An empty profile directory must not read account details');
+    console.log('PASS real student empty state (NO_ACCOUNT=0); positive profile path NOT VERIFIED');
+  } else {
+    assert.ok(studentData.items.length > 0);
+    assert.ok(studentData.items.every((a) => a.status === 'NO_ACCOUNT'));
+    await visible(page.getByRole('table', { name: 'Hồ sơ chưa có tài khoản' }));
+    console.log('PASS real student profiles, all NO_ACCOUNT');
+  }
   stage = 'live staff eligibility';
   const staff = response(page, users);
   await button(page, 'Cán bộ').click();
@@ -144,12 +171,26 @@ async function checkDirectory(page) {
   await button(page, 'Bộ lọc khác').click();
   const unknown = response(page, users);
   await page.getByLabel('Tình trạng công tác', exact).selectOption('UNKNOWN');
-  const data = await (await checkHttp(unknown, 200)).json();
-  assert.ok(data.items.length > 0 && data.items.every((r) => r.employmentStatus === 'UNKNOWN' && !r.eligibleForBatch));
-  await visible(page.getByText('Chưa rõ tình trạng', exact).first());
+  const unknownResponse = await checkHttp(unknown, 200);
+  const unknownQuery = new URL(unknownResponse.url()).searchParams;
+  assert.equal(unknownQuery.get('tab'), 'staff');
+  assert.equal(unknownQuery.get('status'), 'NO_ACCOUNT');
+  assert.equal(unknownQuery.get('employmentStatus'), 'UNKNOWN');
+  const data = await unknownResponse.json();
+  assert.ok(Number.isSafeInteger(data.counts.NO_ACCOUNT) && data.counts.NO_ACCOUNT >= 0);
+  if (data.counts.NO_ACCOUNT === 0) {
+    await checkEmptyProvision(page, data, 'Không có người dùng phù hợp');
+    assert.deepEqual(reads, ['GET'], 'An empty UNKNOWN staff filter must not read account details');
+    console.log('PASS real UNKNOWN staff empty state (NO_ACCOUNT=0); positive exclusion path NOT VERIFIED');
+  } else {
+    assert.ok(data.items.length > 0 && data.items.every((r) => r.employmentStatus === 'UNKNOWN' && !r.eligibleForBatch));
+    assert.ok(data.items.every((r) => r.status === 'NO_ACCOUNT'));
+    await visible(page.getByRole('table', { name: 'Hồ sơ chưa có tài khoản' }));
+    await visible(page.getByText('Chưa rõ tình trạng', exact).first());
+    const total = Object.values(data.counts).reduce((a, b) => a + b, 0);
+    console.log('PASS real directory, unknown staff excluded, count=' + total);
+  }
   assert.equal(await page.locator('tbody input[type=checkbox]').count(), 0);
-  const total = Object.values(data.counts).reduce((a, b) => a + b, 0);
-  console.log('PASS real directory, unknown staff excluded, count=' + total);
   await page.keyboard.press('Escape');
   stage = 'live system directory';
   const cachedReadCount = directoryReads.length;

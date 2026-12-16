@@ -14,7 +14,7 @@ import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.dao.DataAccessException;
 import static org.assertj.core.api.Assertions.*;
 
-/** Native SQL probes use private fixture schemas inside the guarded P03 database. */
+/** Native SQL probes use private fixture schemas inside the guarded Auth test database. */
 class AuthDatabaseGuardsIT {
     static DataSource source;
     static KeyPair key;
@@ -30,9 +30,11 @@ class AuthDatabaseGuardsIT {
         final String schema;
         Probe(String schema){super(source);this.schema=schema;}
         String sql(String text){return text.replace("[dbo].","["+schema+"].").replace("dbo.",schema+".");}
+        @Override public int update(String sql){return super.update(sql(sql));}
         @Override public int update(String sql,Object... args){return super.update(sql(sql),args);}
         @Override public <T> T queryForObject(String sql,Class<T> type){return super.queryForObject(sql(sql),type);}
         @Override public <T> T queryForObject(String sql,Class<T> type,Object... args){return super.queryForObject(sql(sql),type,args);}
+        @Override public <T> List<T> query(String sql,RowMapper<T> mapper){return super.query(sql(sql),mapper);}
         @Override public <T> List<T> query(String sql,RowMapper<T> mapper,Object... args){return super.query(sql(sql),mapper,args);}
     }
     static Probe probe()throws Exception {

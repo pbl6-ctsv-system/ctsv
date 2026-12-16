@@ -6,6 +6,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -15,6 +16,8 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -64,8 +67,9 @@ class UserAdminIT {
                 Long.class);
     }
 
-    @Test
-    void schoolDirectoryKeepsCountsAndLastPageAcrossThousandsOfLinkedAccounts() throws Exception {
+    @ParameterizedTest(name = "{0} unlinked source profiles")
+    @ValueSource(ints = {0, 30_000})
+    void schoolDirectoryKeepsCountsAndLastPageAcrossThousandsOfLinkedAccounts(int unlinkedProfiles) throws Exception {
         withSavepointRollback(source, mapper, ctx -> {
             var db = ctx.jdbc();
             var actor = createVerifiedUser(db, role, ctx.issuer(), "scale-admin", true, false, true);
@@ -100,25 +104,59 @@ class UserAdminIT {
                     FROM @sample s JOIN dbo.NhatKyAuth a ON a.TaiKhoanDichID=s.loginId;
                     """, AuthzAdminItSupport.SYNTHETIC_PHC_HASH, role, ctx.issuer(), fixtureSource(db),
                     actor.accountId().toString());
-            int samples = Math.max(1, Integer.getInteger("authz.directory.samples", 1));
-            for (String tab : List.of("accounts", "student")) {
-                for (int i = 0; i <= samples; i++) {
-                    var request = get(USERS).param("tab", tab).param("page", "375").param("size", "20")
+            if (unlinkedProfiles > 0) {
+                db.update("""
+                        INSERT dbo.sinh_vien(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,mssv,ho_ten,
+                                             nguoi_dung_id,dang_hien_dien_nguon,trang_thai_hoc_tap_nguon)
+                        SELECT ?,CONCAT('directory-unlinked-',value),CONCAT('unlinked-scale-',value),
+                               N'Synthetic unlinked profile',NULL,1,'DANG_HOC'
+                        FROM GENERATE_SERIES(1,?)
+                        """, fixtureSource(db), unlinkedProfiles);
+            }
+            int samples = Math.max(20, Integer.getInteger("authz.directory.samples", 20));
+            for (String view : List.of("accounts", "student", "unlinked")) {
+                boolean unclaimedPage = "unlinked".equals(view);
+                String tab = unclaimedPage ? "student" : view;
+                var elapsedMs = new double[samples];
+                for (int i = -3; i < samples; i++) {
+                    var request = get(USERS).param("tab", tab).param("page", unclaimedPage ? "0" : "375").param("size", "20")
                             .header(HttpHeaders.AUTHORIZATION, AUTH);
                     if ("accounts".equals(tab)) {
                         request.param("profileType", "student");
                     }
+                    if (unlinkedProfiles > 0 || unclaimedPage) {
+                        // Exercise the selected status while retaining counters for the complete population.
+                        request.param("status", unclaimedPage ? "NO_ACCOUNT" : "ACTIVE");
+                    }
                     long start = System.nanoTime();
                     var response = ctx.mvc().perform(request);
-                    long elapsed = (System.nanoTime() - start) / 1_000_000;
+                    double elapsed = (System.nanoTime() - start) / 1_000_000.0;
                     response.andExpect(status().isOk()).andExpect(jsonPath("$.counts.ACTIVE").value(7501))
-                            .andExpect(jsonPath("$.page.hasNext").value(false))
-                            .andExpect(jsonPath("$.items.length()").value(1))
-                            .andExpect(jsonPath("$.items[0].username").value("900007501"));
-                    if (i > 0) {
-                        System.out.printf("AUTHZ directory %s sample %d = %d ms%n", tab, i, elapsed);
+                            .andExpect(jsonPath("$.page.hasNext").value(unclaimedPage && unlinkedProfiles > 20))
+                            .andExpect(jsonPath("$.items.length()").value(unclaimedPage ? Math.min(unlinkedProfiles, 20) : 1));
+                    if (unclaimedPage) {
+                        response.andExpect(jsonPath("$.items[*].status", Matchers.everyItem(Matchers.is("NO_ACCOUNT"))))
+                                .andExpect(jsonPath("$.counts.INCOMPLETE").value(0));
+                    } else {
+                        response.andExpect(jsonPath("$.items[0].username").value("900007501"));
+                    }
+                    if (unlinkedProfiles > 0 || unclaimedPage) {
+                        response.andExpect(jsonPath("$.counts.NO_ACCOUNT")
+                                .value("student".equals(tab) ? unlinkedProfiles : 0));
+                    }
+                    if (i >= 0) {
+                        elapsedMs[i] = elapsed;
                     }
                 }
+                Arrays.sort(elapsedMs);
+                double median = (elapsedMs[(samples - 1) / 2] + elapsedMs[samples / 2]) / 2;
+                double p95 = elapsedMs[(int) Math.ceil(samples * 0.95) - 1];
+                System.out.printf("AUTHZ directory %s linked=7501 unlinked=%d samples=%d medianMs=%.2f p95Ms=%.2f%n",
+                        view, unlinkedProfiles, samples, median, p95);
+                assertThat(median).as("%s directory median with %d unlinked profiles", view, unlinkedProfiles)
+                        .isLessThanOrEqualTo(300.0);
+                assertThat(p95).as("%s directory p95 with %d unlinked profiles", view, unlinkedProfiles)
+                        .isLessThanOrEqualTo(800.0);
             }
         });
     }
@@ -626,7 +664,10 @@ class UserAdminIT {
         withSavepointRollback(source, mapper, ctx -> {
             var auth = ctx.auth();
             String name = "bootstrap." + UUID.randomUUID();
-            assertThat(auth.bootstrap(name, "x")).isTrue();
+            if (!auth.bootstrap(name, "x")) {
+                // Bootstrap is intentionally one-time; use our own Auth-only account on repeat runs.
+                auth.installLegacySecret(createAuthAccount(ctx.jdbc(), role, name, true, false), "x");
+            }
             assertThat(ctx.jdbc().queryForObject("SELECT @@OPTIONS & 512", Integer.class)).as("NOCOUNT after bootstrap")
                     .isZero();
             var actor = auth.login(name, "x");
@@ -753,6 +794,10 @@ class UserAdminIT {
                     .andExpect(jsonPath("$.items[0].className").value(Matchers.nullValue()));
             insertVerifiedProfileLink(db, actor.accountId(), id, "DAOTAO", "staff", "ext-cb777");
             insertVerifiedProfileLink(db, actor.accountId(), id, "DAOTAO", "student", "sv-dual");
+            ctx.mvc().perform(get(USERS).param("tab", "student").param("status", "NO_ACCOUNT")
+                            .header(HttpHeaders.AUTHORIZATION, AUTH))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.counts.INCOMPLETE").value(1))
+                    .andExpect(jsonPath("$.counts.NO_ACCOUNT").value(0)).andExpect(jsonPath("$.items").isEmpty());
             for (String term : List.of("000012345", "cb777", "dual-target", "Synthetic student")) {
                 ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", term)
                         .param("profileType", "staff").header(HttpHeaders.AUTHORIZATION, AUTH))

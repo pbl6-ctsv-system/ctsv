@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.BASE;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createAuthAccount;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createVerifiedUser;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.dbUtcNow;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureCtsvEmployment;
@@ -23,6 +24,8 @@ import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureGrantU
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureSource;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertCanonicalGrant;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertDeny;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertUnboundStudent;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertVerifiedProfileLink;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.isoProblemMapper;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.withSavepointRollback;
 
@@ -121,6 +124,50 @@ class AuthzAdminSearchIT {
             insertDeny(db, grant, "ctsv.users.manage", admin.userId());
             ctx.mvc().perform(get(path).param("kind", "classes").param("facultyId", selected)
                             .header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isForbidden());
+        });
+    }
+
+    @Test
+    void profileStatusPagesKeepPendingClaimsAndRejectCollationOnlyMatches() throws Exception {
+        withSavepointRollback(source, mapper, ctx -> {
+            var db = ctx.jdbc();
+            var admin = createVerifiedUser(db, loginRole, ctx.issuer(), "pending-page-admin", true, false, true);
+            insertCanonicalGrant(db, admin.userId(), "admin_ctsv", "CTSV");
+            ctx.setActor(admin);
+            long sis = fixtureSource(db);
+            long pending = insertUnboundStudent(db, sis, "pending-page-exact", "PENDING-PAGE-30", "Synthetic pending");
+            long caseOnly = insertUnboundStudent(db, sis, "pending-page-case", "PENDING-PAGE-10", "Synthetic case");
+            long ordinary = insertUnboundStudent(db, sis, "pending-page-ordinary", "PENDING-PAGE-20", "Synthetic ordinary");
+            var account = createAuthAccount(db, loginRole, "pending-page-exact", true, true);
+            var differentCase = createAuthAccount(db, loginRole, "pending-page-case", true, true);
+            insertVerifiedProfileLink(db, admin.accountId(), account, "DAOTAO", "student", "pending-page-exact");
+            insertVerifiedProfileLink(db, admin.accountId(), differentCase, "DAOTAO", "student", "PENDING-PAGE-CASE");
+            long classId = db.queryForObject("""
+                    SET NOCOUNT ON;
+                    INSERT dbo.lop_sinh_hoat(ma,ten,he_thong_nguon_id,ma_dinh_danh_ben_ngoai,dang_hien_dien_nguon)
+                    VALUES ('PENDING-PAGE',N'Synthetic class',?,'pending-page-class',1);
+                    SELECT CAST(SCOPE_IDENTITY() AS bigint)
+                    """, Long.class, sis);
+            db.update("UPDATE dbo.sinh_vien SET lop_hien_tai_id=? WHERE id IN (?,?,?)", classId, pending, caseOnly, ordinary);
+            for (int page = 0; page < 2; page++) {
+                ctx.mvc().perform(get(AuthzAdminHttp.USERS_PATH).param("tab", "student").param("status", "NO_ACCOUNT")
+                                .param("classId", Long.toString(classId)).param("page", Integer.toString(page))
+                                .param("size", "1").header(HttpHeaders.AUTHORIZATION, AUTH))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.counts.ACTIVE").value(0))
+                        .andExpect(jsonPath("$.counts.INCOMPLETE").value(1))
+                        .andExpect(jsonPath("$.counts.NO_ACCOUNT").value(2))
+                        .andExpect(jsonPath("$.page.hasNext").value(page == 0))
+                        .andExpect(jsonPath("$.items.length()").value(1))
+                        .andExpect(jsonPath("$.items[0].profileId").value(Long.toString(page == 0 ? caseOnly : ordinary)))
+                        .andExpect(jsonPath("$.items[0].status").value("NO_ACCOUNT"));
+            }
+            ctx.mvc().perform(get(AuthzAdminHttp.USERS_PATH).param("tab", "student").param("status", "INCOMPLETE")
+                            .param("classId", Long.toString(classId)).header(HttpHeaders.AUTHORIZATION, AUTH))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.counts.INCOMPLETE").value(1))
+                    .andExpect(jsonPath("$.counts.NO_ACCOUNT").value(2)).andExpect(jsonPath("$.items.length()").value(1))
+                    .andExpect(jsonPath("$.items[0].profileId").value(Long.toString(pending)))
+                    .andExpect(jsonPath("$.items[0].accountId").value(account.toString()))
+                    .andExpect(jsonPath("$.items[0].status").value("INCOMPLETE"));
         });
     }
 

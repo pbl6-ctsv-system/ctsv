@@ -18,12 +18,16 @@ class AuthTransactionIT {
     static AuthCredentials credentials;
     static java.security.KeyPair keys;
     static final String PASSWORD="Synthetic rollback and expiry "+UUID.randomUUID();
+    static final Set<UUID> ownedAccounts = new HashSet<>();
 
     @BeforeAll static void fixtures()throws Exception {
         source=AuthTestDatabase.migrate();
         credentials=new AuthCredentials();
         var generator=KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);keys=generator.generateKeyPair();
+    }
+    @AfterAll static void cleanupOwnAccounts()throws Exception {
+        AuthTestDatabase.cleanupOwnedAccounts(ownedAccounts);
     }
     AuthService service(JdbcTemplate jdbc,Clock clock){
         var jwt=new AuthJwt("issuer","aud","test",(RSAPrivateKey)keys.getPrivate(),
@@ -32,8 +36,10 @@ class AuthTransactionIT {
     }
     String add(AuthService service){
         String user="sql.p03."+UUID.randomUUID();
+        UUID id=UUID.randomUUID();
+        ownedAccounts.add(id); // Track before the transaction so failed cases cannot leak an active operator.
         service.transaction(()->{
-            service.db.create(UUID.randomUUID(),AuthCredentials.username(user),credentials.hash(PASSWORD),service.now());
+            service.db.create(id,AuthCredentials.username(user),credentials.hash(PASSWORD),service.now());
             return null;
         });
         return user;

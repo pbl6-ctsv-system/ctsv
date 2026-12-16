@@ -749,10 +749,11 @@ export async function checkCatalogFilters({ browser, origin: suiteOrigin }) {
   const cell = matrix.getByRole('checkbox', { name: /drl\.round\.read.*cv_ctsv/ });
   await cell.check();
   const guard = [];
-  page.on('dialog', async (dialog) => {
+  const dismissGuard = async (dialog) => {
     guard.push(dialog.type());
     await dialog.dismiss();
-  });
+  };
+  page.on('dialog', dismissGuard);
   await matrix.getByRole('button', { name: 'Hoàn tác', ...exact }).click();
   assert.equal(await cell.isChecked(), true, 'Hủy cảnh báo hoàn tác phải giữ nháp');
   await matrix.getByRole('button', { name: /Lưu ma trận \(1\)/ }).click();
@@ -825,6 +826,45 @@ export async function checkCatalogFilters({ browser, origin: suiteOrigin }) {
   assert.equal(adminRequests().length - requestCountBeforeReload, 2, 'Không tải lặp từng cặp khi đọc lại ma trận sau 412');
   assert.equal(adminRequests().filter((r) => r.method === 'PUT').length, 1);
   console.log('PASS tải lại ma trận sau 412 chỉ dùng hai lượt đọc và không gửi lại lệnh ghi (HTTP STUB)');
+
+  await matrix.getByRole('button', { name: /Chỉnh sửa quyền vai trò Chuyên viên CTSV/ }).click();
+  await cell.check();
+  await matrixSubmit.waitFor();
+  const dirtyUrl = page.url();
+  const writesBeforeLeaving = adminRequests().filter((request) => request.method !== 'GET').length;
+  const leavePrompts = [];
+  page.off('dialog', dismissGuard);
+  const decideLeave = async (prompt) => {
+    leavePrompts.push({ type: prompt.type(), message: prompt.message() });
+    if (leavePrompts.length === 1) await prompt.dismiss();
+    else await prompt.accept();
+  };
+  page.on('dialog', decideLeave);
+  const overview = page.getByRole('navigation', { name: 'Chức năng CTSV', ...exact })
+    .getByRole('link', { name: 'Tổng quan', ...exact });
+  try {
+    await overview.click();
+    await rendered();
+    assert.equal(leavePrompts.length, 1, 'Rời ma trận có nháp sang Tổng quan phải hỏi trước');
+    assert.equal(leavePrompts[0].type, 'confirm');
+    assert.match(leavePrompts[0].message, /thay đổi chưa lưu/i);
+    assert.equal(page.url(), dirtyUrl, 'Hủy rời trang phải giữ nguyên URL ma trận');
+    assert.equal(await cell.isChecked(), true, 'Hủy rời trang phải giữ ô quyền đã sửa');
+    assert.equal(await matrixSubmit.isVisible(), true, 'Nháp chưa lưu vẫn có thể tiếp tục chỉnh sửa');
+
+    await overview.click();
+    await page.getByRole('heading', { name: 'Tổng quan', level: 1, ...exact }).waitFor();
+    assert.equal(leavePrompts.length, 2, 'Chỉ rời ma trận sau lần xác nhận đồng ý');
+    assert.equal(leavePrompts[1].type, 'confirm');
+    assert.match(leavePrompts[1].message, /thay đổi chưa lưu/i);
+    assert.equal(page.url(), new URL('/', origin).href);
+    assert.equal(await matrix.count(), 0, 'Đồng ý bỏ nháp phải rời trang ma trận');
+    assert.equal(adminRequests().filter((request) => request.method !== 'GET').length, writesBeforeLeaving,
+      'Hủy hoặc đồng ý rời trang không tự gửi lệnh lưu ma trận');
+  } finally {
+    page.off('dialog', decideLeave);
+  }
+  console.log('PASS rời ma trận sang Tổng quan: hủy giữ URL và nháp, đồng ý mới rời trang, không tự ghi (HTTP STUB)');
   assert.deepEqual(errors, []);
 }
 
