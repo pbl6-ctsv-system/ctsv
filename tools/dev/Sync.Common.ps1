@@ -5,6 +5,7 @@ function Get-SyncDevResources {
         'units','ethnicities','nationalities','localities','plans','cohorts','national-majors','reference-values',
         'staff','programs','classes','students','class-advisors','class-officers','class-merges',
         'courses','curriculum-items','academic-results','conduct-class-assignments','course-results',
+        'tuition-paid-lines','tuition-due-lines',
         'rooms','room-usage','room-locks','room-lock-details'
     )
 }

@@ -17,7 +17,7 @@ $blocked=$false;try{Get-SyncEndpoint 'https://untrusted.example' units|Out-Null}
 Check $blocked 'Loopback-only dev origin'
 $contract=(Get-Content -Raw -LiteralPath "$PSScriptRoot/../../src/main/resources/contracts/ct26-resources.json"|ConvertFrom-Json)|ForEach-Object{$_.resource}
 $devResources=Get-SyncDevResources
-Check ($devResources.Count -eq 24) 'DEV allow-list exposes all 24 canonical resources'
+Check ($devResources.Count -eq 26) 'DEV allow-list exposes all 26 canonical resources'
 Check (@(Compare-Object -ReferenceObject ($contract|Sort-Object) -DifferenceObject ($devResources|Sort-Object)).Count -eq 0) 'DEV allow-list matches ct26-resources.json exactly'
 $config=Get-Content -Raw -LiteralPath "$PSScriptRoot/Sync.Common.ps1"
 Check ($config.Contains('sis.ct26.service-resources.ctsv=$allowResources')) 'One explicit CT-26 allow-list from Get-SyncDevResources'

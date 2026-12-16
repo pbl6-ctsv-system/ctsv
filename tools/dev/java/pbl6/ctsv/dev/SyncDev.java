@@ -63,7 +63,7 @@ public final class SyncDev {
             var j=new JdbcTemplate(sis);
             require(j.queryForObject("SELECT COUNT(*) FROM sys.databases WHERE database_id=DB_ID() AND snapshot_isolation_state=1",Integer.class)==1,"SNAPSHOT required");
             require(j.queryForObject("SELECT COUNT(*) FROM sys.change_tracking_databases WHERE database_id=DB_ID() AND is_auto_cleanup_on=1",Integer.class)==1,"CT required");
-            require(j.queryForObject("SELECT COUNT(*) FROM sys.change_tracking_tables",Integer.class)>=24,"all 24 SIS tables must be tracked");
+            require(j.queryForObject("SELECT COUNT(*) FROM sys.change_tracking_tables",Integer.class)>=SyncResourceRegistry.TOTAL_RESOURCES,"all SIS source tables must be tracked");
             require(j.queryForObject("SELECT COUNT(*) FROM sys.change_tracking_tables WHERE object_id IN(OBJECT_ID(N'dbo.DonVi'),OBJECT_ID(N'dbo.DanToc'))",Integer.class)==2,"fixture tables must be tracked");
             require(p.getProperty("source.epoch").equals(property(sis,"sis_dev_epoch")),"epoch mismatch");
             if(Set.of("update","insert","delete").contains(args[0])){stage="owned synthetic mutation";fixtures(sis,args[0]);}

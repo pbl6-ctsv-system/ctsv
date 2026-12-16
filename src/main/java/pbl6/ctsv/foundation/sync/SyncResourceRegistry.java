@@ -16,12 +16,16 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Unified 24-resource CT-26 catalog, mapping inventory, DAG registry, and 4-domain taxonomy.
+ * Unified 26-resource CT-26 catalog, mapping inventory, DAG registry, and 4-domain taxonomy.
  * Contains zero subsystem-specific (DRL/HB/SHCN/MGHP) hardcoding.
  */
 public final class SyncResourceRegistry {
 
-    public static final int TOTAL_RESOURCES = 24;
+    public static final int TOTAL_RESOURCES = 26;
+    public static final String TUITION_PAID = "tuition-paid-lines";
+    public static final String TUITION_DUE = "tuition-due-lines";
+    public static final List<String> TUITION_PAIR = List.of(TUITION_PAID, TUITION_DUE);
+    public static boolean isTuition(String resource) { return TUITION_PAIR.contains(resource); }
     // Stored scopes and run history only. Never include retired names in new requests.
     static final String RETIRED_INTERNAL_MAJORS = "internal-majors";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -49,7 +53,12 @@ public final class SyncResourceRegistry {
             String raw,
             String ref) {}
 
-    public record ResourceSpec(String resource, String table, String target, List<Field> fields) {}
+    public record ResourceSpec(String resource, String table, String target, List<Field> fields, String kind) {
+        public ResourceSpec(String resource, String table, String target, List<Field> fields) {
+            this(resource, table, target, fields, null);
+        }
+        public boolean aggregationInput() { return "TUITION_INPUT".equals(kind); }
+    }
 
     public record Entry(
             int dagOrder,
@@ -93,6 +102,8 @@ public final class SyncResourceRegistry {
             new DagSlot("academic-results", Domain.ACADEMIC_RESULTS),
             new DagSlot("conduct-class-assignments", Domain.ACADEMIC_RESULTS),
             new DagSlot("course-results", Domain.ACADEMIC_RESULTS),
+            new DagSlot(TUITION_PAID, Domain.ACADEMIC_RESULTS),
+            new DagSlot(TUITION_DUE, Domain.ACADEMIC_RESULTS),
             new DagSlot("rooms", Domain.FACILITIES),
             new DagSlot("room-usage", Domain.FACILITIES),
             new DagSlot("room-locks", Domain.FACILITIES),
@@ -109,6 +120,7 @@ public final class SyncResourceRegistry {
         Map<String, ResourceSpec> specsByResource = loadMappingSpecs();
         Map<String, ResourceSpec> byTarget = new LinkedHashMap<>(specsByResource.size());
         for (ResourceSpec spec : specsByResource.values()) {
+            if (spec.aggregationInput()) continue;
             if (byTarget.put(spec.target(), spec) != null) {
                 throw new IllegalStateException("Duplicate CT-26 target table: " + spec.target());
             }
@@ -255,6 +267,10 @@ public final class SyncResourceRegistry {
             if (!unique.add(resource)) {
                 throw SyncErrors.validation("Danh sách tài nguyên không được trùng lặp: " + resource);
             }
+        }
+        if (unique.stream().anyMatch(SyncResourceRegistry::isTuition)
+                && !unique.containsAll(TUITION_PAIR)) {
+            throw SyncErrors.validation("Học phí phải nộp và thực nộp phải đồng bộ cùng nhau; chọn cả hai tài nguyên.");
         }
         return sortByDagOrder(unique);
     }

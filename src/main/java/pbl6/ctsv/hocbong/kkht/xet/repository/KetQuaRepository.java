@@ -50,12 +50,12 @@ public final class KetQuaRepository {
  public Set<pbl6.ctsv.hocbong.api.KetQuaXetHoanTatAccess.NhomKey> nhomDaXet(long term,Long current){return new HashSet<>(jdbc.query("""
   SELECT DISTINCT g.cohortId,g.groupId,CASE WHEN r.result_hash COLLATE Latin1_General_100_BIN2=dbo.fn_hb_json_sha256(r.ket_qua_cong_bo_json) COLLATE Latin1_General_100_BIN2 THEN 1 ELSE 0 END valid
   FROM dbo.kkht_lan_xet r CROSS APPLY OPENJSON(r.can_cu_du_lieu,'$.groups') WITH(cohortId bigint,groupId bigint) g
-  WHERE r.hoc_ky_id=? AND r.dot_xet_id<>COALESCE(?,0) AND r.trang_thai='succeeded' AND r.pipeline_version IN('KKHT-GROUPS-FULL-1','KKHT-GROUPS-FULL-2') AND r.published_generation=r.generation
+  WHERE r.hoc_ky_id=? AND r.dot_xet_id<>COALESCE(?,0) AND r.trang_thai='succeeded' AND r.pipeline_version IN('KKHT-GROUPS-FULL-1','KKHT-GROUPS-FULL-2','KKHT-GROUPS-FULL-3') AND r.published_generation=r.generation
   """,(r,n)->{if(r.getInt(3)!=1||r.getLong(1)<1||r.getLong(2)<1)throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");return new pbl6.ctsv.hocbong.api.KetQuaXetHoanTatAccess.NhomKey(r.getLong(1),r.getLong(2));},term,current));}
  public Set<pbl6.ctsv.hocbong.api.KetQuaXetHoanTatAccess.GroupKey> chuongTrinhDaXet(long term,Long current){return new HashSet<>(jdbc.query("""
   SELECT DISTINCT g.nationalMajorId,p.id,CASE WHEN r.result_hash COLLATE Latin1_General_100_BIN2=dbo.fn_hb_json_sha256(r.ket_qua_cong_bo_json) COLLATE Latin1_General_100_BIN2 THEN 1 ELSE 0 END valid
   FROM dbo.kkht_lan_xet r CROSS APPLY OPENJSON(r.can_cu_du_lieu,'$.scopeGroups') WITH(nationalMajorId bigint,programmes nvarchar(max) AS JSON) g
   CROSS APPLY OPENJSON(g.programmes) WITH(id bigint) p
-  WHERE r.hoc_ky_id=? AND r.dot_xet_id<>COALESCE(?,0) AND r.trang_thai='succeeded' AND r.pipeline_version IN('KKHT-GROUPS-FULL-1','KKHT-GROUPS-FULL-2') AND r.published_generation=r.generation
+  WHERE r.hoc_ky_id=? AND r.dot_xet_id<>COALESCE(?,0) AND r.trang_thai='succeeded' AND r.pipeline_version IN('KKHT-GROUPS-FULL-1','KKHT-GROUPS-FULL-2','KKHT-GROUPS-FULL-3') AND r.published_generation=r.generation
   """,(r,n)->{if(r.getInt(3)!=1||r.getLong(1)<1||r.getLong(2)<1)throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");return new pbl6.ctsv.hocbong.api.KetQuaXetHoanTatAccess.GroupKey(r.getLong(1),r.getLong(2));},term,current));}
 }

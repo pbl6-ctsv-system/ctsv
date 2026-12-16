@@ -56,18 +56,18 @@ class SyncRulesAndHttpTest {
     @Test
     void registryCoversAll24ResourcesAcross4DomainsInExactDagOrderAndMatchesFoundationCatalog() {
         List<SyncResourceRegistry.Entry> all = SyncResourceRegistry.all();
-        assertThat(all).hasSize(24);
+        assertThat(all).hasSize(26);
         assertThat(all.stream().map(SyncResourceRegistry.Entry::dagOrder).toList())
                 .containsExactly(
                         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-                        14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24);
+                        14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26);
 
         assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.CATALOG_ORG).count())
                 .isEqualTo(8);
         assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.PROFILES_CLASSES).count())
                 .isEqualTo(7);
         assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.ACADEMIC_RESULTS).count())
-                .isEqualTo(5);
+                .isEqualTo(7);
         assertThat(all.stream().filter(e -> e.domain() == SyncResourceRegistry.Domain.FACILITIES).count())
                 .isEqualTo(4);
 
@@ -110,11 +110,11 @@ class SyncRulesAndHttpTest {
     @Test
     void scopeResolutionTransitiveAncestorsAndTransitiveDescendantsFollowDagRules() {
         List<String> allResolved = SyncResourceRegistry.resolveScope(SyncResourceRegistry.Scope.ALL, List.of());
-        assertThat(allResolved).hasSize(24).doesNotContain("internal-majors");
+        assertThat(allResolved).hasSize(26).doesNotContain("internal-majors");
         assertThat(SyncResourceRegistry.entry("programs").parents()).containsExactly("plans", "national-majors");
         assertThatThrownBy(() -> SyncResourceRegistry.resolveScope(
                 SyncResourceRegistry.Scope.CUSTOM, List.of("internal-majors")))
-                .isInstanceOf(SyncErrors.SyncException.class).hasMessageContaining("24");
+                .isInstanceOf(SyncErrors.SyncException.class).hasMessageContaining("26");
         assertThat(allResolved.getFirst()).isEqualTo("units");
         assertThat(allResolved.getLast()).isEqualTo("room-lock-details");
 

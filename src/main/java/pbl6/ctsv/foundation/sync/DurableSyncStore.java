@@ -63,6 +63,7 @@ public class DurableSyncStore {
         private final String groupLock;
         private BaselineApproval approval;
         private UUID confirmedRun;
+        private final java.util.List<String> companionLocks = new java.util.ArrayList<>();
 
         private Lease(
                 Connection c,
@@ -94,6 +95,21 @@ public class DurableSyncStore {
 
         @Override
         public void close() throws SQLException {
+            // All pair locks live on the same physical SQL session. Do not return a locked session to the pool.
+            try {
+                for (String companion : companionLocks) {
+                    if(connection.isClosed()) break;
+                    try (var s = connection.prepareStatement("DECLARE @r int; EXEC @r=sys.sp_releaseapplock @Resource=?, @LockOwner='Session'; SELECT @r")) {
+                        s.setNString(1, companion);
+                        try(var r=s.executeQuery()) {
+                            if(!r.next() || r.getInt(1)<0) throw new SQLException("Could not release tuition companion lock");
+                        }
+                    }
+                }
+            } catch (SQLException e) {
+                SyncLockProtocol.abortAndCloseOnFailure(connection, e);
+                throw e;
+            }
             SyncLockProtocol.releaseSessionLockAndClose(connection, lock);
         }
     }
@@ -219,6 +235,124 @@ public class DurableSyncStore {
         return state(l).checkpoint();
     }
 
+    /** Companion lease on the SAME connection, so both checkpoints can commit with the totals. */
+    Lease acquireTuitionCompanion(Lease paid) throws SQLException {
+        if (!SyncResourceRegistry.TUITION_PAID.equals(paid.resource)) throw new IllegalArgumentException("Expected paid lease");
+        var c = paid.connection;
+        String resource = SyncResourceRegistry.TUITION_DUE;
+        String lock = SyncLockProtocol.resourceLock(paid.sourceId, resource);
+        UUID owner = UUID.randomUUID();
+        paid.beforeHttp();
+        try (var s = c.prepareStatement("DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=?, @LockMode='Exclusive', @LockOwner='Session', @LockTimeout=0; SELECT @r")) {
+            s.setNString(1, lock);
+            try (var r = s.executeQuery()) {
+                if (!r.next() || r.getInt(1) < 0) throw new IllegalStateException("SYNC_BUSY");
+            }
+        }
+        paid.companionLocks.add(lock);
+        c.setAutoCommit(false);
+        try {
+            if (paid.groupId == null) {
+                SyncLockProtocol.acquireDispatchLock(c, paid.sourceId);
+                if (!SyncLockProtocol.findLiveOverlappingGroups(c, paid.sourceId, SyncResourceRegistry.TUITION_PAIR).isEmpty())
+                    throw SyncErrors.scopeOverlap("Học phí đang thuộc nhóm đồng bộ khác.");
+                SyncLockProtocol.acquireReadGateExclusive(c, paid.sourceId, readGateLockTimeoutMs);
+            } else {
+                SyncLockProtocol.verifyGroupAliveAndRunning(c, paid.sourceId, resource, paid.groupId, paid.groupLock, paid.groupOwner);
+            }
+            try (var s = c.prepareStatement("""
+                    IF NOT EXISTS(SELECT 1 FROM dbo.dong_bo_trang_thai WITH(UPDLOCK,HOLDLOCK)
+                        WHERE he_thong_nguon_id=? AND tai_nguyen=?)
+                        INSERT dbo.dong_bo_trang_thai(he_thong_nguon_id,tai_nguyen) VALUES(?,?);
+                    UPDATE dbo.dong_bo_trang_thai SET the_he=the_he+1,chu_so_huu=? OUTPUT inserted.the_he
+                        WHERE he_thong_nguon_id=? AND tai_nguyen=?;
+                    """)) {
+                s.setLong(1, paid.sourceId); s.setNString(2, resource);
+                s.setLong(3, paid.sourceId); s.setNString(4, resource); s.setObject(5, owner);
+                s.setLong(6, paid.sourceId); s.setNString(7, resource);
+                try (var r = s.executeQuery()) {
+                    if (!r.next()) throw new IllegalStateException("Missing tuition state");
+                    long generation = r.getLong(1);
+                    c.commit();
+                    return new Lease(c, paid.sourceId, resource, lock, owner, generation,
+                            paid.groupId, paid.groupOwner, paid.groupLock);
+                }
+            }
+        } catch (Exception e) { c.rollback(); throw e; }
+        finally { c.setAutoCommit(true); }
+    }
+
+    @FunctionalInterface interface PairWrite { void apply(Connection c) throws Exception; }
+
+    /** No page can expose either half. Runs, diagnostic receipt, totals and both checkpoints share one commit. */
+    Outcome finishTuitionPair(Lease paid, Lease due, UUID paidRun, UUID dueRun,
+                             JsonNode paidHeader, JsonNode dueHeader, long paidCount, long dueCount,
+                             String report, PairWrite write) throws Exception {
+        Connection c = paid.connection;
+        if(c!=due.connection || paid.sourceId!=due.sourceId
+                || !SyncResourceRegistry.TUITION_PAID.equals(paid.resource)
+                || !SyncResourceRegistry.TUITION_DUE.equals(due.resource))
+            throw new IllegalArgumentException("Expected one owned tuition pair session");
+        boolean committing = false;
+        c.setAutoCommit(false);
+        try {
+            fence(paid); fence(due);
+            UUID epoch = UUID.fromString(paidHeader.path("source_epoch").asText());
+            long upper = CtSchema.number(paidHeader.path("to_version"));
+            if(!paidHeader.path("source_epoch").equals(dueHeader.path("source_epoch"))
+                    || !paidHeader.path("to_version").equals(dueHeader.path("to_version")))
+                throw new IllegalStateException("SYNC_NOT_READY");
+            for (var l : List.of(paid, due))
+                SyncReadinessInspector.verifyDagParentsInTransaction(c, l.sourceId, l.resource, epoch);
+            fault("tuition.beforeApply", c);
+            write.apply(c);
+            fault("tuition.afterApply", c);
+            var leases = List.of(paid, due); var runs = List.of(paidRun, dueRun);
+            long[] counts = {paidCount, dueCount};
+            for (int i = 0; i < 2; i++) {
+                var l = leases.get(i); var run = runs.get(i);
+                try (var s = c.prepareStatement("""
+                        UPDATE dbo.dong_bo_luot SET trang_thai='SUCCESS',so_ban_ghi=?,doi_chieu_json=?,
+                            thoi_diem_ket_thuc=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00')
+                        WHERE id=? AND the_he=? AND chu_so_huu=? AND trang_thai='RUNNING'
+                        """)) {
+                    s.setLong(1, counts[i]); s.setNString(2, report); s.setObject(3, run);
+                    s.setLong(4, l.generation); s.setObject(5, l.owner);
+                    if (s.executeUpdate()!=1) throw new IllegalStateException("STALE_WORKER");
+                }
+                try (var s = c.prepareStatement("""
+                        UPDATE dbo.dong_bo_trang_thai SET source_epoch=?,ct_version=?,luot_thanh_cong=?,
+                            dang_ghi_do=0,bootstrap_source_epoch=NULL,
+                            thoi_diem_thanh_cong_cuoi=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'),
+                            ma_loi_cuoi=NULL,chi_tiet_loi_cuoi=NULL,thoi_diem_loi_cuoi=NULL,goi_loi_cuoi_id=NULL
+                        WHERE he_thong_nguon_id=? AND tai_nguyen=? AND the_he=? AND chu_so_huu=?
+                        """)) {
+                    s.setObject(1, epoch); s.setLong(2, upper); s.setObject(3, run);
+                    s.setLong(4, l.sourceId); s.setNString(5, l.resource);
+                    s.setLong(6, l.generation); s.setObject(7, l.owner);
+                    if(s.executeUpdate()!=1) throw new IllegalStateException("STALE_WORKER");
+                }
+                if(l.groupId!=null) new SyncGroupStore().updateItemSucceeded(c,l.groupId,l.resource,run,counts[i]);
+            }
+            new AuditWriter().append(c, null, paid.sourceId, paid.groupId, "SYNC_TUITION_FULL_PAIR",
+                    "dong_bo_luot", paidRun.toString(), null,
+                    java.util.Map.of("paidRun",paidRun.toString(),"dueRun",dueRun.toString(),"reconciliation",report));
+            fence(paid); fence(due);
+            fault("tuition.beforeCommit", c);
+            committing = true;
+            c.commit();
+            fault("tuition.afterCommit", c);
+            return new Outcome(paidRun,true,paidCount,epoch,upper);
+        } catch(Exception e) {
+            if(!c.isClosed()) { c.rollback(); c.setAutoCommit(true); }
+            if(committing) {
+                var p = outcome(paidRun); var d = outcome(dueRun);
+                if(p.complete() && d.complete()) return p;
+            }
+            throw e;
+        } finally { if(!c.isClosed()) c.setAutoCommit(true); }
+    }
+
     public ResourceState state(Lease l) throws SQLException {
         String sql = """
                 SELECT source_epoch, ct_version, dang_ghi_do, bootstrap_source_epoch
@@ -330,6 +464,8 @@ public class DurableSyncStore {
                 }
                 s.executeUpdate();
             }
+            if(groupId!=null && SyncResourceRegistry.isTuition(l.resource))
+                new SyncGroupStore().linkRunToItem(l.connection,groupId,l.resource,run);
             l.connection.commit();
             l.approval = approval;
             l.confirmedRun = approval == null ? null : run;

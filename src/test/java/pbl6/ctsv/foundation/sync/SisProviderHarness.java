@@ -56,6 +56,8 @@ public final class SisProviderHarness {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final List<String> SIS_CLEAR_ORDER = List.of(
+            "HocPhiCanNop",
+            "HocPhiNop",
             "KhoaPhongChiTiet",
             "KhoaPhong",
             "LichSuDungPhong",

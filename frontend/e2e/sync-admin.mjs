@@ -90,7 +90,7 @@ try {
     await openPage(p);
     await button(p,'Xem lại và chạy').click();
     const dialog=p.getByRole('dialog');
-    assert.equal(await dialog.locator('ol li').count(),24);
+    assert.equal(await dialog.locator('ol li').count(),26);
     await dialog.getByText('Ảnh hưởng đến dữ liệu đang sử dụng').waitFor();
     await dialog.getByRole('textbox').fill('  abc ');
     await button(dialog,'Xác nhận chạy').click();
@@ -385,7 +385,7 @@ try {
     await openPage(p);
     await button(p,'Tùy chọn').click();
     await button(p,'Chọn tất cả').click();
-    await p.getByText('Đã chọn 24/24').waitFor();
+    await p.getByText('Đã chọn 26/26').waitFor();
     await button(p,'Bỏ chọn').click();
     assert.ok(await button(p,'Xem lại và chạy').isDisabled());
     await button(p,'Chi tiết Cán bộ').click();

@@ -13,6 +13,9 @@ public final class DuLieuTheoKyValidator {
         public boolean hopLe(){return loi.isEmpty();}
     }
     public KetQua kiemTra(HocVuHocBongTheoKySource.DuLieu data,boolean graduation,boolean requiredCourses,String programType){
+        return kiemTra(data,graduation,requiredCourses,programType,false);
+    }
+    public KetQua kiemTra(HocVuHocBongTheoKySource.DuLieu data,boolean graduation,boolean requiredCourses,String programType,boolean signedPaid){
         if(!Set.of("CN","KS","KHONG_LOC").contains(programType))throw new IllegalArgumentException("Invalid programme filter");
         var errors=new ArrayList<Loi>();var excluded=new ArrayList<Long>();BigDecimal total=BigDecimal.ZERO;
         var members=group(data.thanhVien(),HocVuHocBongTheoKySource.ThanhVien::sinhVienId);
@@ -29,7 +32,7 @@ public final class DuLieuTheoKyValidator {
             var roster=members.getOrDefault(id,List.of());
             var money=fees.getOrDefault(id,List.of());
             if(money.size()!=1)errors.add(new Loi(id,"tuition",money.isEmpty()?"MISSING_TUITION":"AMBIGUOUS_TUITION"));
-            else if(money.getFirst().hocPhiDaNop()==null||money.getFirst().hocPhiDaNop().signum()<0)errors.add(new Loi(id,"tuition","INVALID_VALUE"));
+            else if(money.getFirst().hocPhiDaNop()==null||!signedPaid&&money.getFirst().hocPhiDaNop().signum()<0)errors.add(new Loi(id,"tuition","INVALID_VALUE"));
             else total=total.add(money.getFirst().hocPhiDaNop());
             var records=academic.getOrDefault(id,List.of());
             if(records.size()!=1){errors.add(new Loi(id,"academic",records.isEmpty()?"MISSING_ACADEMIC":"AMBIGUOUS_ACADEMIC"));continue;}

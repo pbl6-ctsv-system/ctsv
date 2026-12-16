@@ -8,7 +8,7 @@ const epoch = 'e804c92b-28e4-44d2-9dc5-48d4f69960cb';
 const domains = {
   CATALOG_ORG: 'units ethnicities nationalities localities plans cohorts national-majors reference-values',
   PROFILES_CLASSES: 'staff programs classes students class-advisors class-officers class-merges',
-  ACADEMIC_RESULTS: 'courses curriculum-items academic-results conduct-class-assignments course-results',
+  ACADEMIC_RESULTS: 'courses curriculum-items academic-results conduct-class-assignments course-results tuition-paid-lines tuition-due-lines',
   FACILITIES: 'rooms room-usage room-locks room-lock-details',
 };
 const dependencies = {
@@ -17,6 +17,7 @@ const dependencies = {
   'class-advisors': 'classes plans staff', 'class-officers': 'classes plans students', 'class-merges': 'plans classes',
   'curriculum-items': 'courses', 'academic-results': 'programs plans students',
   'conduct-class-assignments': 'plans classes students', 'course-results': 'plans courses students',
+  'tuition-paid-lines': 'plans students', 'tuition-due-lines': 'plans students',
 };
 const at = (i) => new Date(Date.UTC(2026,11,12,2,34,i*16)).toISOString();
 export function fixture() {
@@ -36,11 +37,11 @@ export function fixture() {
     };
   });
   const source = { configured:true,active:true,sourceId:'9007199254740993',sourceCode:'SIS',sourceName:'Đào tạo' };
-  const readiness = {totalCount:24,readyCount:22,dirtyCount:1,missingCount:1,runningCount:0,errorCount:2,epochConsistent:true,sourceEpoch:epoch};
+  const readiness = {totalCount:26,readyCount:24,dirtyCount:1,missingCount:1,runningCount:0,errorCount:2,epochConsistent:true,sourceEpoch:epoch};
   const latestGroup = {
     groupId:latest, parentGroupId:null, scope:'ALL', status:'PARTIAL',
     createdAt:at(0),startedAt:at(0),finishedAt:at(25),
-    summary:{total:24,succeeded:22,failed:2,skipped:0,interrupted:0,pending:0,running:0},
+    summary:{total:26,succeeded:24,failed:2,skipped:0,interrupted:0,pending:0,running:0},
   };
   return {source,readiness,resources,latestGroup,activeGroups:[]};
 }
