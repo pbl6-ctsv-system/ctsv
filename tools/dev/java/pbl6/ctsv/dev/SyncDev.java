@@ -41,11 +41,11 @@ public final class SyncDev {
         if(setup){
             stage="SIS approved migrations";
             String location="filesystem:"+p.getProperty("sis.root").replace('\\','/')+"/src/main/resources/db/migration";
-            var flyway=Flyway.configure().dataSource(sis).locations(location).cleanDisabled(true).baselineOnMigrate(false).load();
+            var flyway=Flyway.configure().dataSource(sis).locations(location).cleanDisabled(true).baselineOnMigrate(false).validateOnMigrate(true).load();
             var j=new JdbcTemplate(sis);
             boolean history=j.queryForObject("SELECT COUNT(*) FROM sys.tables WHERE name='flyway_schema_history'",Integer.class)==1;
-            if(history)flyway.validate();
-            else require(j.queryForObject("SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped=0",Integer.class)==0,"nonempty without history");
+            if(!history)require(j.queryForObject("SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped=0",Integer.class)==0,"nonempty without history");
+            // migrate validates applied checksums while allowing pending V9; standalone validate rejects pending scripts.
             flyway.migrate();flyway.validate();require(flyway.info().pending().length==0,"pending migrations");
             stage="persistent source epoch";
             var old=property(sis,"sis_dev_epoch");

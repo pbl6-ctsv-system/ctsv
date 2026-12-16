@@ -156,7 +156,9 @@ class SyncTwoBackendHttpIT {
         // Group 1: ALL (24 resources, full bootstrap) under maxSlots=2; inactive unit 1100002 must link cleanly.
         UUID fullAllGroup = dispatchAndVerifyAll(SyncResourceRegistry.Scope.ALL, null, "ALL full bootstrap");
         assertThat(scalar(ds, "SELECT COUNT(DISTINCT tai_nguyen) FROM dbo.dong_bo_luot WHERE goi_id='"
-                + fullAllGroup + "' AND che_do='full' AND so_ban_ghi>0")).isEqualTo(24);
+                + fullAllGroup + "' AND che_do='full' AND so_ban_ghi>0 AND tai_nguyen NOT IN(N'tuition-paid-lines',N'tuition-due-lines')")).isEqualTo(24);
+        assertThat(scalar(ds, "SELECT COUNT(*) FROM dbo.dong_bo_luot WHERE goi_id='" + fullAllGroup
+                + "' AND trang_thai='SUCCESS'")).isEqualTo(26);
         for (String resource : List.of("units", "classes", "students")) {
             var row = SyntheticFixture.resource(resource).path("rows").get(1);
             if ("units".equals(resource)) {
@@ -562,6 +564,9 @@ class SyncTwoBackendHttpIT {
     /** Guarded SQL/real HTTP acceptance, intentionally NOT executed in the no-DB tuition implementation task. */
     @Test @Order(4)
     void tuitionFullPairMergesOnlyAtConsumerReplaysRollsBackReconcilesMissingAndKeepsNegativeGroups() throws Exception {
+        String cleanup="DELETE dbo.HocPhiNop WHERE KeHoachID IN(9900200,9900210); DELETE dbo.HocPhiCanNop WHERE KeHoachID IN(9900200,9900210); DELETE dbo.KeHoach WHERE ID IN(9900200,9900210);";
+        sourceSql(cleanup);
+        try {
         String student = jdbc.queryForObject("SELECT TOP(1) ma_dinh_danh_ben_ngoai FROM dbo.sinh_vien WHERE he_thong_nguon_id=? AND dang_hien_dien_nguon=1 ORDER BY id",String.class,source);
         String record = jdbc.queryForObject("SELECT ma_ho_so_nguon FROM dbo.sinh_vien WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?",String.class,source,student);
         String rawRecord=record.replace("'","''");
@@ -607,6 +612,9 @@ class SyncTwoBackendHttpIT {
         sync.sync(null,null);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hoc_phi_sinh_vien_ky WHERE id=?",Integer.class,id)).isOne();
         assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.hoc_phi_sinh_vien_ky WHERE id=?",Boolean.class,id)).isFalse();
+        } finally {
+            sourceSql(cleanup);
+        }
     }
 
     private DurableSyncStore.Outcome syncResource(DurableSyncStore backend, String resource, long sourceId, int limit) {

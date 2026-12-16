@@ -1,5 +1,17 @@
 # Công cụ fixture và smoke DEV Học bổng
 
+## HP-SYNC-06/07 — kiểm đọc học phí16/12/2026
+
+`Check-TuitionSync.ps1` chỉ đọc sis_dev/ctsv_dev trên DEV2022, kiểm owner/marker rồi đối chiếu SUM hai nguồn, kỳ21→20, NULL=0, mọi tổng có dấu và hai checkpoint. Không ghi dữ liệu, không in mã/tên SV. Sau đồng bộ dùng:
+
+```powershell
+.\tools\dev\hocbong\Check-TuitionSync.ps1
+```
+
+Kết quả dataset16/12:11.121 nhóm,0 thiếu/0 lệch tiền;3 nhóm due âm vẫn lưu. SQL test kiểm riêng fresh/upgrade/worker/replay/rollback; không lấy bảng số đếm làm bằng chứng đã xét toàn roster. [Contract và giới hạn](../../../docs/shared/tuition-full-pair-sync.md).
+
+Migration phải kiểm trên DB test trước, **owner tự migrate DEV**. Agent không tự dùng dev.ps1 migrate hoặc daotao/dev.ps1 setup để nâng DEV. Trong lượt16/12 agent đã thực hiện sai quy tắc này: CTSV98→103/SIS8→9; có backup/fingerprint, không repair/restore. Bàn giao local ghi rõ hiện trạng; không lấy lượt này làm quyền tiếp tục thao tác DEV.
+
 ## Tinh chỉnh UX — 15/12/2026, không migration
 
 Đợt chỉnh bố cục tiếp theo: `node frontend/e2e/hocbong-council.mjs HBUILAYOUT` kiểm nút chính/phụ, giữ exact lần xét trong tab/href, hit area và thao tác đánh dấu, lịch sử quỹ vừa modal, vị trí Thêm nhóm và trạng thái đang tải. API/Auth/storage STUB, chỉ desktop. Nền/panel và nhãn trạng thái dùng palette CTSV hiện có; không thay tiền, quyền hoặc cơ chế lưu.

@@ -190,9 +190,27 @@ function Get-DevSourceHash([string]$Root) {
     $values=($items|Sort-Object FullName|ForEach-Object{ $_.FullName+'='+(Get-FileHash -LiteralPath $_.FullName).Hash }) -join "`n"
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($values)))
 }
+function Remove-DevStaleMigrationCopies([string]$Root) {
+    $repoRoot=(Resolve-Path -LiteralPath $Root).Path
+    $sourceRoot=Join-Path $repoRoot 'src/main/resources/db/migration'
+    $sourceNames=@(Get-ChildItem -LiteralPath $sourceRoot -File -Filter '*.sql' | Select-Object -ExpandProperty Name)
+    if($sourceNames.Count -eq 0){throw 'Migration source inventory is empty; refusing build-copy cleanup'}
+    $targetRoot=[IO.Path]::GetFullPath((Join-Path $repoRoot 'target/classes/db/migration'))
+    if(-not (Test-Path -LiteralPath $targetRoot -PathType Container)){return}
+    foreach($file in Get-ChildItem -LiteralPath $targetRoot -File -Filter '*.sql'){
+        if($file.Name -in $sourceNames){continue}
+        $resolved=(Resolve-Path -LiteralPath $file.FullName).Path
+        if(-not $resolved.StartsWith($targetRoot+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){
+            throw 'Migration build-copy path escaped target/classes/db/migration'
+        }
+        Remove-Item -LiteralPath $resolved
+        Write-Output "Removed stale migration build copy: $($file.Name)"
+    }
+}
 function Build-DevApplication([string]$Root,[string]$HomePath) {
     Push-Location $Root
     try{
+        Remove-DevStaleMigrationCopies $Root
         & .\mvnw.cmd -o -B -ntp '-Dmaven.test.skip=true' package *> (Join-Path $HomePath 'logs/build.log')
         if($LASTEXITCODE -ne 0){throw "Build failed; see $HomePath/logs/build.log"}
         & .\mvnw.cmd -o -B -ntp dependency:build-classpath "-Dmdep.outputFile=$HomePath/classpath.txt" *> (Join-Path $HomePath 'logs/classpath.log')
