@@ -121,7 +121,7 @@ final class DrlRoundPayload {
         return null;
     }
 
-    private static void fields(JsonNode object, String prefix, Set<String> expected) {
+    static void fields(JsonNode object, String prefix, Set<String> expected) {
         if (object == null || !object.isObject()) {
             if (!prefix.isEmpty()) {
                 throw invalidField("schedule", "Cần gửi đầy đủ lịch đợt.");
@@ -141,7 +141,7 @@ final class DrlRoundPayload {
         }
     }
 
-    private static JsonNode read(HttpServletRequest request) {
+    static JsonNode read(HttpServletRequest request) {
         DrlWebRequests.requireJson(request);
         try {
             byte[] bytes = request.getInputStream().readNBytes(MAX_BYTES + 1);

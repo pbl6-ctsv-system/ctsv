@@ -78,7 +78,7 @@ const endpoint = '/api/ctsv/drl/quan-ly/dot';
 const bigIntMax = 9223372036854775807n;
 const strongTag = /^"[\x21\x23-\x7E\x80-\xFF]*"$/;
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
@@ -86,21 +86,21 @@ export function isRoundId(value: unknown): value is string {
   return typeof value === 'string' && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= bigIntMax;
 }
 
-function checkedId(id: string): string {
+export function checkedId(id: string): string {
   if (!isRoundId(id)) {
     throw new Error('Mã đối tượng không hợp lệ.');
   }
   return id;
 }
 
-function checkedTag(tag: string | null): string {
+export function checkedTag(tag: string | null): string {
   if (tag === null || !strongTag.test(tag)) {
     throw new Error('Thiếu phiên bản hợp lệ. Hãy đọc lại dữ liệu.');
   }
   return tag;
 }
 
-function roundPath(roundId: string) {
+export function roundPath(roundId: string) {
   return endpoint + '/' + checkedId(roundId);
 }
 
@@ -148,11 +148,11 @@ function isSemesterItem(value: unknown): value is SemesterItem {
     (value.semesterName === null || typeof value.semesterName === 'string') && isActions(value.allowedActions);
 }
 
-function isCount(value: unknown): value is number {
+export function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-function collection<T>(value: unknown, page: number, size: number, validateItem: (value: unknown) => value is T,
+export function collection<T>(value: unknown, page: number, size: number, validateItem: (value: unknown) => value is T,
                        roundId?: string): RoundCollection<T> {
   if (!isObject(value) || !isActions(value.allowedActions) ||
       !Array.isArray(value.items) || !value.items.every(validateItem) ||
@@ -165,7 +165,7 @@ function collection<T>(value: unknown, page: number, size: number, validateItem:
   return value as unknown as RoundCollection<T>;
 }
 
-function roundSnapshot(result: ApiJsonResult<unknown>, roundId: string, requiredTag: boolean): Tagged<RoundDetail> {
+export function roundSnapshot(result: ApiJsonResult<unknown>, roundId: string, requiredTag: boolean): Tagged<RoundDetail> {
   const { data, etag } = result;
   if (!isObject(data) || !isRoundItem(data) || data.roundId !== roundId ||
       (data.schedule !== undefined && !isSchedule(data.schedule)) ||

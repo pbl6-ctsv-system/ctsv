@@ -50,6 +50,7 @@ function rejected(error: ApiError): Issue {
 export function RosterReview({ client, round, selection, people, lastCommand, onChange, onBack, onSaved, onForbidden }: Props) {
   const { roundId } = round;
   const required = round.status === 'OPEN';
+  const [showPeople, setShowPeople] = useState(false);
   const { data, error, loading, retry } = useDrlRead(useCallback((signal: AbortSignal) =>
     checkRoster(client, roundId, selection, signal), [client, roundId, selection]));
   const [issue, setIssue] = useState<Issue>();
@@ -150,6 +151,8 @@ export function RosterReview({ client, round, selection, people, lastCommand, on
   }
 
   const locked = !!pending || !!uncertain || !!issue?.blocked;
+  const compact = !required && !showPeople && data && data.classScopes.length > 10 &&
+    !Object.keys(people).length && !Object.keys(issue?.fields ?? {}).length;
   const selectionLabel = selection.mode === 'STUDENTS' ? `${selection.studentIds.length} sinh viên đã chọn`
     : selection.mode === 'CLASSES_IN_FILTER' ? `${selection.evaluationClassIds.length} lớp trong bộ lọc` : 'Toàn bộ kết quả lọc';
   return (
@@ -162,6 +165,7 @@ export function RosterReview({ client, round, selection, people, lastCommand, on
       {data && <>
         <div className={styles.summary}>
           <h2>Dự kiến thêm {data.eligibleCount} sinh viên</h2>
+          <strong>{data.facultyScopes.length} Khoa · {data.classScopes.length} lớp</strong>
           <p>Đã xét {data.consideredCount} sinh viên · Bỏ qua {data.skippedCount}</p>
           <ReasonCounts counts={data.skippedByReason} />
         </div>
@@ -185,7 +189,22 @@ export function RosterReview({ client, round, selection, people, lastCommand, on
             </NoticeBanner>
           )}
         </div>
-        <AssignmentFields client={client} roundId={roundId} check={data} required={required}
+        {compact ? <div className={styles.stack}>
+          <details>
+            <summary>Xem phạm vi theo Khoa</summary>
+            {data.facultyScopes.map(faculty => {
+              const classes = data.classScopes.filter(row => row.facultyId === faculty.facultyId);
+              return <p key={faculty.facultyId}>
+                <strong>{faculty.name || 'Khoa ' + faculty.facultyId} · {classes.length} lớp</strong>
+                {' — '}{classes.map(row => row.name || 'Lớp ' + row.evaluationClassId).join(', ')}
+              </p>;
+            })}
+          </details>
+          <div className={styles.line}>
+            Có thể phân công sau khi thêm sinh viên vào đợt.
+            <button type="button" className={secondary} disabled={locked} onClick={() => setShowPeople(true)}>Phân công ngay</button>
+          </div>
+        </div> : <AssignmentFields client={client} roundId={roundId} check={data} required={required}
           disabled={locked} errors={issue?.fields ?? {}} people={people} onForbidden={onForbidden}
           onChange={(field, person) => {
             onChange(field, person);
@@ -194,7 +213,7 @@ export function RosterReview({ client, round, selection, people, lastCommand, on
               delete fields[field];
               setIssue(Object.keys(fields).length || issue.recheck ? { ...issue, fields } : undefined);
             }
-          }} />
+          }} />}
         {!uncertain && !issue?.blocked && (
           <div className={styles.actions}>
             <span>Hệ thống sẽ xét lại khi lưu. Sinh viên đã thêm không thể xóa khỏi đợt.</span>

@@ -16,7 +16,6 @@ import pbl6.ctsv.drl.round.DrlRoundAccess;
 import pbl6.ctsv.drl.round.DrlRoundChanges;
 import pbl6.ctsv.drl.round.DrlRoundCreate;
 import pbl6.ctsv.drl.round.DrlRoundModels.RoundStatus;
-import pbl6.ctsv.drl.round.DrlRoundModels.View;
 import pbl6.ctsv.drl.round.DrlRoundReader;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 
@@ -26,6 +25,7 @@ import static pbl6.ctsv.drl.web.DrlWebRequests.actor;
 import static pbl6.ctsv.drl.web.DrlWebRequests.headers;
 import static pbl6.ctsv.drl.web.DrlWebRequests.number;
 import static pbl6.ctsv.drl.web.DrlWebRequests.requireQuery;
+import static pbl6.ctsv.drl.web.DrlWebRequests.view;
 
 @RestController
 @RequestMapping(value = DrlRoundController.PATH, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -122,14 +122,6 @@ public final class DrlRoundController {
         requireQuery(request, Set.of());
         return view(changes.patchDeadline(actorId, id(roundId, "roundId"), id(ballotId, "ballotId"),
                 DrlRequestHeaders.requireIfMatch(request), DrlRoundPayload.editDeadline(request)));
-    }
-
-    private static ResponseEntity<byte[]> view(View snapshot) {
-        var result = headers(ResponseEntity.ok()).contentType(MediaType.APPLICATION_JSON);
-        if (snapshot.etag() != null) {
-            result.eTag(snapshot.etag());
-        }
-        return result.body(snapshot.body());
     }
 
     private static int page(HttpServletRequest request) {

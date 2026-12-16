@@ -2,17 +2,13 @@ package pbl6.ctsv.drl.round;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -254,41 +250,14 @@ public final class DrlRoundReader {
             schedule = new WireSchedule(wire(window.selfStartAt()), wire(window.commonSelfDeadline()),
                     wire(window.classStartAt()), wire(window.classDeadline()));
         }
-        byte[] body = serialize(new RoundDetail(item, schedule));
-        String etag = full && !item.allowedActions().isEmpty()
-                ? strongTag("round", row.roundId(), row.version(), body) : null;
-        return new View(body, etag);
+        return View.render(mapper, new RoundDetail(item, schedule), "round", row.roundId(), row.version(),
+                full && !item.allowedActions().isEmpty());
     }
 
     View renderDeadline(DeadlineRow row, Instant now, boolean forPrecondition) {
         DeadlineDetail detail = deadlineDetail(row, now);
-        byte[] body = serialize(detail);
-        String tag = null;
-        if (forPrecondition || !detail.allowedActions().isEmpty()) {
-            tag = strongTag("deadline", row.ballotId(), row.version(), body);
-        }
-        return new View(body, tag);
-    }
-
-    private byte[] serialize(Object value) {
-        try {
-            return mapper.writeValueAsBytes(value);
-        } catch (JsonProcessingException error) {
-            throw new IllegalStateException("Could not render the DRL representation", error);
-        }
-    }
-
-    private static String strongTag(String representation, long id, byte[] version, byte[] body) {
-        if (version == null || version.length != 8) {
-            throw new DataIntegrityViolationException("Missing DRL aggregate rowversion");
-        }
-        var hex = HexFormat.of();
-        try {
-            String digest = hex.formatHex(MessageDigest.getInstance("SHA-256").digest(body));
-            return "\"drl-" + representation + "-" + id + "-v1-" + hex.formatHex(version) + "-" + digest + "\"";
-        } catch (NoSuchAlgorithmException unavailable) {
-            throw new IllegalStateException("SHA-256 is required", unavailable);
-        }
+        return View.render(mapper, detail, "deadline", row.ballotId(), row.version(),
+                forPrecondition || !detail.allowedActions().isEmpty());
     }
 
     private static DeadlineDetail deadlineDetail(DeadlineRow row, Instant now) {
@@ -331,7 +300,7 @@ public final class DrlRoundReader {
         return time == null ? null : time.toInstant();
     }
 
-    private static RoundStatus roundStatus(int status) {
+    public static RoundStatus roundStatus(int status) {
         return switch (status) {
             case 0 -> RoundStatus.DRAFT;
             case 1 -> RoundStatus.OPEN;
@@ -368,7 +337,7 @@ public final class DrlRoundReader {
         return Long.toString(id);
     }
 
-    private static String wire(Instant instant) {
+    public static String wire(Instant instant) {
         return instant == null ? null : WIRE_TIME.format(instant);
     }
 }

@@ -6,6 +6,7 @@ import java.util.Set;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import pbl6.ctsv.drl.round.DrlRoundModels.View;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
 import pbl6.ctsv.foundation.api.FoundationAuthzRequestContext;
@@ -17,6 +18,22 @@ final class DrlWebRequests {
 
     static ResponseEntity.BodyBuilder headers(ResponseEntity.BodyBuilder response) {
         return response.header(HttpHeaders.CACHE_CONTROL, "no-store, private").varyBy(HttpHeaders.AUTHORIZATION);
+    }
+
+    static ResponseEntity<byte[]> view(View snapshot) {
+        var result = headers(ResponseEntity.ok()).contentType(MediaType.APPLICATION_JSON);
+        if (snapshot.etag() != null) {
+            result.eTag(snapshot.etag());
+        }
+        return result.body(snapshot.body());
+    }
+
+    static String keyword(String value) {
+        String trimmed = value == null ? null : value.strip();
+        if (trimmed != null && trimmed.length() > 200) {
+            throw invalidField("keyword", "Từ khóa không được vượt quá 200 đơn vị UTF-16.");
+        }
+        return trimmed;
     }
 
     static long actor(HttpServletRequest request) {

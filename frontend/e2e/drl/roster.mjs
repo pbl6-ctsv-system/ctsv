@@ -182,6 +182,25 @@ function rosterStub(options) {
     switch (request.method() + ' ' + url.pathname.slice(rosterApi.length)) {
       case 'GET ':
         return readList(route, url);
+      case 'GET /tong-hop-lop': {
+        const rows = (options.candidates ?? [first, second]).filter(item =>
+          ['cohortId','curriculumType'].every(key => !query.has(key) || item[key] === query.get(key)));
+        const classes = new Map();
+        const countsByReason = {};
+        for (const row of rows) {
+          const { evaluationClassId, evaluationClassName, facultyId, facultyName, reason } = row;
+          countsByReason[reason] = (countsByReason[reason] ?? 0) + 1;
+          if (!evaluationClassId) continue;
+          const group = classes.get(evaluationClassId) ?? { evaluationClassId, evaluationClassName,
+            facultyId, facultyName, eligibleStudentIds: [], alreadyCount: 0, reviewCount: 0 };
+          if (reason === 'ELIGIBLE') group.eligibleStudentIds.push(row.studentId);
+          else if (reason === 'ALREADY_IN_ROUND') group.alreadyCount++;
+          else group.reviewCount++;
+          classes.set(evaluationClassId, group);
+        }
+        return route.fulfill({ json: { roundId, countsByReason, classes: [...classes.values()],
+          allowedActions: options.readOnlyPreview ? [] : ['create'] } });
+      }
       case 'GET /ung-vien':
         return preview(route, url);
       case 'GET /bo-loc':
@@ -287,6 +306,7 @@ async function openRoster(t, options) {
 async function startSelection(t, options) {
   const state = await openRoster(t, options);
   await button(state.page, 'Thêm sinh viên').click();
+  await radio(state.page, 'Từng sinh viên').check();
   await checkbox(state.page, first.studentName).waitFor();
   return state;
 }
@@ -322,31 +342,21 @@ test('DRL-104 · đợt đã công bố chỉ đọc danh sách đã lưu', asyn
   assert.deepEqual(requests, ['GET ' + rosterApi]);
 });
 
-test('DRL-104 · hủy đổi bộ lọc giữ lựa chọn, đồng ý đổi bộ lọc xóa lựa chọn cũ', async t => {
+test('B2 · giữ sinh viên đã chọn qua bộ lọc, xem lại và hoàn tác bỏ lớp', async t => {
   const { page, checks } = await startSelection(t);
   const picker = page.getByLabel('Hệ đào tạo', { exact: true });
   await checkbox(page, first.studentName).check();
-  const original = page.url();
-  const dialogs = [];
-  page.on('dialog', async dialog => {
-    dialogs.push(dialog.type());
-    if (dialogs.length === 1) {
-      await dialog.dismiss();
-    } else {
-      await dialog.accept();
-    }
-  });
-  await picker.selectOption('KS');
-  assert.deepEqual(dialogs, ['confirm']);
-  assert.equal(page.url(), original);
-  assert.equal(await picker.inputValue(), '');
-  assert.equal(await checkbox(page, first.studentName).isChecked(), true);
+  await picker.selectOption('CN');
+  await page.waitForURL(url => url.searchParams.get('curriculumType') === 'CN');
+  await button(page, 'Xem đã chọn').click();
+  await button(page, 'Bỏ lớp 23T ghép').click();
+  await page.getByText('Chưa chọn sinh viên', { exact: true }).waitFor();
+  await button(page, 'Hoàn tác').click();
+  await button(page, 'Chọn tiếp').click();
+  assert.equal(await picker.inputValue(), 'CN');
   await picker.selectOption('KS');
   await page.waitForURL(url => url.searchParams.get('curriculumType') === 'KS');
-  assert.deepEqual(dialogs, ['confirm', 'confirm']);
-  assert.equal(await checkbox(page, first.studentName).isChecked(), false);
-  await button(page, 'Kiểm tra danh sách').click();
-  await page.getByText('Chọn ít nhất một sinh viên.', { exact: true }).waitFor();
+  assert.equal(await checkbox(page, first.studentName).isChecked(), true);
   assert.equal(checks.length, 0);
 });
 
@@ -356,7 +366,8 @@ test('DRL-104 · quay lại bằng lịch sử từ xác nhận phải rời b�
   const picker = page.getByLabel('Hệ đào tạo', { exact: true });
   await picker.selectOption('KS');
   await page.waitForURL(url => url.searchParams.get('curriculumType') === 'KS');
-  await radio(page, 'Toàn bộ kết quả lọc').check();
+  await button(page, 'Chọn toàn bộ kết quả lọc').click();
+  await button(page, 'Xác nhận chọn').click();
   await review(page);
   const prompt = page.waitForEvent('dialog').then(async dialog => {
     await dialog.accept();
@@ -372,7 +383,8 @@ test('DRL-104 · quay lại bằng lịch sử từ xác nhận phải rời b�
 
 test('DRL-104 · SYNC_IN_PROGRESS rồi kiểm tra lại cùng nội dung phải giữ nguyên khóa', async t => {
   const { page, checks, writes } = await startSelection(t, { syncBusy: true });
-  await radio(page, 'Toàn bộ kết quả lọc').check();
+  await button(page, 'Chọn toàn bộ kết quả lọc').click();
+  await button(page, 'Xác nhận chọn').click();
   await review(page);
   await button(page, 'Xác nhận thêm').click();
   await button(page, 'Kiểm tra lại').click();
@@ -387,7 +399,8 @@ test('DRL-104 · SYNC_IN_PROGRESS rồi kiểm tra lại cùng nội dung phải
 
 test('DRL-104 · sau lỗi đồng bộ, quay lại chọn rồi xác nhận cùng nội dung vẫn giữ khóa', async t => {
   const { page, writes } = await startSelection(t, { syncBusy: true });
-  await radio(page, 'Toàn bộ kết quả lọc').check();
+  await button(page, 'Chọn toàn bộ kết quả lọc').click();
+  await button(page, 'Xác nhận chọn').click();
   await review(page);
   await button(page, 'Xác nhận thêm').click();
   await button(page, 'Kiểm tra lại').waitFor();
@@ -401,7 +414,8 @@ test('DRL-104 · sau lỗi đồng bộ, quay lại chọn rồi xác nhận cù
 
 test('DRL-104 · xung đột nội dung và biên nhận chưa thấy vẫn chặn gửi lại', async t => {
   const { page, writes, receipts } = await startSelection(t, { keyMismatch: true });
-  await radio(page, 'Toàn bộ kết quả lọc').check();
+  await button(page, 'Chọn toàn bộ kết quả lọc').click();
+  await button(page, 'Xác nhận chọn').click();
   await review(page);
   await button(page, 'Xác nhận thêm').click();
   await button(page, 'Tra biên nhận').waitFor();
@@ -416,7 +430,8 @@ test('DRL-104 · biên nhận của nội dung khác không xác nhận lệnh m
   await page.route(url => url.pathname === rosterApi + '/bien-nhan', route => route.fulfill({ json: {
     roundId, committedAt: '2026-12-16T00:00:00Z', consideredCount: 1, addedCount: 1, skippedCount: 0, skippedByReason: {},
   } }));
-  await radio(page, 'Toàn bộ kết quả lọc').check();
+  await button(page, 'Chọn toàn bộ kết quả lọc').click();
+  await button(page, 'Xác nhận chọn').click();
   await review(page);
   await button(page, 'Xác nhận thêm').click();
   await page.getByText(/Mã yêu cầu đã dùng cho nội dung khác/).waitFor();
@@ -432,10 +447,11 @@ test('DRL-104 · biên nhận của nội dung khác không xác nhận lệnh m
 test('DRL-104 · danh sách ứng viên thiếu quyền tạo chỉ hiển thị kết quả', async t => {
   const { page, checks, writes } = await openRoster(t, { readOnlyPreview: true });
   await button(page, 'Thêm sinh viên').click();
+  await radio(page, 'Từng sinh viên').check();
   await page.getByText(first.studentName, { exact: true }).waitFor();
   await page.getByText('Hiện bạn chỉ có thể xem danh sách.', { exact: true }).waitFor();
   assert.equal(await checkbox(page, first.studentName).count(), 0);
-  assert.equal(await radio(page, 'Toàn bộ kết quả lọc').count(), 0);
+  assert.equal(await button(page, 'Chọn toàn bộ kết quả lọc').count(), 0);
   assert.equal(await button(page, 'Kiểm tra danh sách').count(), 0);
   assert.deepEqual(checks, []);
   assert.deepEqual(writes, []);
@@ -443,7 +459,8 @@ test('DRL-104 · danh sách ứng viên thiếu quyền tạo chỉ hiển thị
 
 test('DRL-104 · quay lại chọn phải chờ quyền tạo mới trước khi cho chọn tiếp', async t => {
   const { page, writes } = await startSelection(t);
-  await radio(page, 'Toàn bộ kết quả lọc').check();
+  await button(page, 'Chọn toàn bộ kết quả lọc').click();
+  await button(page, 'Xác nhận chọn').click();
   await review(page);
   const release = Promise.withResolvers();
   const previewUrl = url => url.pathname === rosterApi + '/ung-vien';
@@ -459,7 +476,7 @@ test('DRL-104 · quay lại chọn phải chờ quyền tạo mới trước khi
       button(page, 'Quay lại chọn').click(),
     ]);
     assert.equal(await button(page, 'Kiểm tra danh sách').count(), 0, 'Đã dùng lại quyền tạo của lần đọc trước');
-    assert.equal(await radio(page, 'Toàn bộ kết quả lọc').count(), 0);
+    assert.equal(await button(page, 'Chọn toàn bộ kết quả lọc').count(), 0);
     assert.equal(await checkbox(page, first.studentName).count(), 0);
   } finally {
     release.resolve();
@@ -566,7 +583,8 @@ test('DRL-104 · kết quả thực tế thêm 0 vẫn hiển thị biên nhận
     holdWrite: pending.promise,
     receipt: { addedCount: 0, skippedCount: 2, skippedByReason: { NO_REGISTERED_COURSES: 2 } },
   });
-  await radio(page, 'Toàn bộ kết quả lọc').check();
+  await button(page, 'Chọn toàn bộ kết quả lọc').click();
+  await button(page, 'Xác nhận chọn').click();
   await review(page);
   try {
     await Promise.all([
@@ -587,7 +605,8 @@ test('DRL-104 · kết quả thực tế thêm 0 vẫn hiển thị biên nhận
 
 test('DRL-104 · đang mở chặn thiếu người, giữ người đã nhập và bổ sung lớp mới sau 422', async t => {
   const { page, checks, writes } = await startSelection(t, { status: 'OPEN', changedClass: true });
-  await radio(page, 'Toàn bộ kết quả lọc').check();
+  await button(page, 'Chọn toàn bộ kết quả lọc').click();
+  await button(page, 'Xác nhận chọn').click();
   await review(page);
   const selection = { mode: 'ALL_FILTERED', filter: {} };
   assert.deepEqual(checks, [{ selection }]);
@@ -625,7 +644,8 @@ test('DRL-104 · đang mở chặn thiếu người, giữ người đã nhập 
 
 test('DRL-104 · mất phản hồi, GET có biên nhận, thử đọc danh sách lỗi chỉ gửi GET', async t => {
   const { page, writes, receipts, requests } = await startSelection(t, { lostResponse: true, failRefresh: true });
-  await radio(page, 'Toàn bộ kết quả lọc').check();
+  await button(page, 'Chọn toàn bộ kết quả lọc').click();
+  await button(page, 'Xác nhận chọn').click();
   await review(page);
   await button(page, 'Xác nhận thêm').click();
   await button(page, 'Thử lại').click();
@@ -640,7 +660,8 @@ test('DRL-104 · mất phản hồi, GET có biên nhận, thử đọc danh sá
 
 test('DRL-104 · GET biên nhận 404 phải đợi xác nhận, phát lại đúng khóa và nội dung', async t => {
   const { page, writes, receipts } = await startSelection(t, { lostResponse: true, missReceipt: true });
-  await radio(page, 'Toàn bộ kết quả lọc').check();
+  await button(page, 'Chọn toàn bộ kết quả lọc').click();
+  await button(page, 'Xác nhận chọn').click();
   await review(page);
   await choose(page, 'lớp trưởng 23T ghép', 'Đinh Quỳnh An');
   await button(page, 'Xác nhận thêm').click();
@@ -668,6 +689,7 @@ for (const viewport of [desktop, { width: 960, height: 540 }, { width: 390, heig
     }
     await capture('saved');
     await button(page, 'Thêm sinh viên').click();
+    await radio(page, 'Từng sinh viên').check();
     await checkbox(page, first.studentName).check();
     await checkbox(page, second.studentName).check();
     await capture('preview');
@@ -681,3 +703,110 @@ for (const viewport of [desktop, { width: 960, height: 540 }, { width: 390, heig
     assert.equal(await button(page, 'Chọn lớp trưởng 23T ghép').evaluate(node => node === document.activeElement), true);
   });
 }
+
+test('B2 · tìm trên danh sách đã thêm theo từ khóa ở đầu tập', async t => {
+  const { page } = await openRoster(t);
+  const search = page.getByRole('searchbox', { name: 'Tìm sinh viên đã thêm' });
+  await search.fill('  thu ha  ');
+  const sent = page.waitForRequest(request => new URL(request.url()).searchParams.has('keyword'));
+  await search.press('Enter');
+  const url = new URL((await sent).url());
+  assert.equal(url.pathname, rosterApi);
+  assert.equal(url.searchParams.get('keyword'), 'thu ha');
+  assert.equal(url.searchParams.get('page'), '0');
+  await button(page, 'Xóa bộ lọc').click();
+  assert.equal(await search.inputValue(), '');
+});
+for (const viewport of [desktop, { width: 960, height: 540 }, { width: 390, height: 844 }]) {
+  test('B2 · chọn lớp xuyên trang, kiểm tra toàn bộ và tránh mất phạm vi ' + viewport.width, async t => {
+    const candidates = Array.from({length: 21}, (_,i) => ({
+      ...first, studentId: String(200+i), evaluationClassId:String(42+i), evaluationClassName:'23T'+(i+1),
+      facultyId: i < 12 ? '9' : '10', facultyName: i < 12 ? first.facultyName : 'Điện',
+    }));
+    const {page,checks} = await openRoster(t,{viewport,candidates,
+      check:{facultyScopes:[newFaculty,{...newFaculty,facultyId:'10'}],
+        classScopes:[newClass,{...newClass, evaluationClassId:'54',facultyId:'10'}]}});
+    await button(page, 'Thêm sinh viên').click();
+    await checkbox(page,'lớp 23T1').check();
+    await page.screenshot({path: output + '/classes-' + viewport.width + '.png'});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+    await button(page, 'Trang sau').click();
+    await checkbox(page, 'lớp 23T13').check();
+    await button(page,'Xem đã chọn').click();
+    await button(page,'Bỏ lớp 23T1').waitFor();
+    await button(page,'Bỏ lớp 23T13').waitFor();
+    await page.screenshot({path: output + '/picked-' + viewport.width + '.png'});
+    await review(page);
+    assert.deepEqual(checks,[{selection:{mode:'CLASSES_IN_FILTER', filter:{},evaluationClassIds:['42','54']}}]);
+  });
+}
+
+test('B2 · hoàn tác bỏ chọn phục hồi cả phân công đã nhập, xóa lọc xóa từ khóa', async t => {
+  const { page } = await startSelection(t);
+  await checkbox(page, first.studentName).check();
+  await checkbox(page, second.studentName).check();
+  await review(page);
+  await choose(page, 'lớp trưởng 23T ghép', 'Đinh Quỳnh An');
+  await button(page, 'Quay lại chọn').click();
+  await button(page, 'Xem đã chọn').click();
+  await button(page, 'Bỏ lớp 23T ghép').click();
+  await button(page, 'Hoàn tác').click();
+  await review(page);
+  await page.getByText(/Đinh Quỳnh An/).waitFor();
+  await button(page, 'Quay lại chọn').click();
+  await button(page, 'Chọn tiếp').click();
+  const keyword = page.getByRole('searchbox', { name: 'Tìm sinh viên' });
+  await keyword.fill('Nguyễn');
+  await keyword.press('Enter');
+  await button(page, 'Xóa bộ lọc').click();
+  assert.equal(await keyword.inputValue(), '');
+});
+
+test('B2 · giữ tìm lớp khi đổi Khoa, tránh chọn nhầm toàn bộ Khoa', async t => {
+  const { page } = await openRoster(t, { candidates: [first,
+    { ...second, evaluationClassId:'43', evaluationClassName:'23T2' }] });
+  await button(page, 'Thêm sinh viên').click();
+  const keyword = page.getByRole('searchbox', { name:'Tìm lớp' });
+  await keyword.fill('ghep');
+  await page.getByRole('button',{name:/Công nghệ thông tin.*0 \/ 2/}).click();
+  await page.waitForURL(url => url.searchParams.get('facultyId') === '9');
+  assert.equal(await keyword.inputValue(), 'ghep');
+  assert.equal(await checkbox(page, 'lớp 23T2').count(), 0);
+  await button(page,'Chọn thêm 1 SV theo bộ lọc').click();
+  await button(page,'Xác nhận chọn').click();
+  await button(page, 'Xem đã chọn').click();
+  await button(page, 'Chọn tiếp').click();
+  assert.equal(await keyword.inputValue(), 'ghep');
+});
+
+test('B2 · mở lớp đang chọn chỉ hiện người đã chọn và giữ nguyên bộ lọc khi đóng', async t => {
+  const { page } = await startSelection(t);
+  await checkbox(page, first.studentName).check();
+  await button(page, 'Xem đã chọn').click();
+  await button(page, '23T ghép').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByText(first.studentName, {exact:true}).waitFor();
+  assert.equal(await dialog.getByText(second.studentName, {exact:true}).count(), 0);
+  await dialog.getByRole('button', { name:'Cả lớp', exact:true }).click();
+  await checkbox(page, second.studentName).check();
+  await button(page, 'Xong').click();
+  await page.getByText('2 / 2', {exact:true}).waitFor();
+  await button(page, 'Chọn tiếp').click();
+  assert.equal(await checkbox(page, second.studentName).isChecked(), true);
+});
+
+test('B2 · nhiều lớp nháp có tổng theo Khoa và không bắt cuộn qua từng phân công', async t => {
+  const classes = Array.from({ length: 12 }, (_,index) =>
+    ({ ...newClass, evaluationClassId: String(42+index), name:'Lớp ' + (index+1) }));
+  const candidates = classes.map((row,i) => ({...first, studentId:String(i+100),
+    evaluationClassId:row.evaluationClassId, evaluationClassName:row.name}));
+  const {page} = await openRoster(t,{ candidates, check: {consideredCount:12, eligibleCount:12, classScopes:classes} });
+  await button(page,'Thêm sinh viên').click();
+  await button(page,'Chọn thêm 12 SV theo bộ lọc').click();
+  await button(page,'Xác nhận chọn').click();
+  await review(page);
+  await page.getByText('1 Khoa · 12 lớp', {exact:true}).waitFor();
+  assert.equal(await button(page,'Chọn lớp trưởng Lớp 1').isVisible(), false);
+  await button(page,'Phân công ngay').click();
+  await button(page,'Chọn lớp trưởng Lớp 1').waitFor();
+});

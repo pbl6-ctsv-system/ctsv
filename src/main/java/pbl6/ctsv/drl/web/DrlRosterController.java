@@ -17,13 +17,13 @@ import pbl6.ctsv.drl.roster.DrlRosterQueries;
 import pbl6.ctsv.drl.round.DrlRoundAccess;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 
-import static pbl6.ctsv.drl.web.DrlProblemAdvice.invalidField;
 import static pbl6.ctsv.drl.web.DrlRequestHeaders.requireIdempotencyKey;
 import static pbl6.ctsv.drl.web.DrlRosterPayload.enumValue;
 import static pbl6.ctsv.drl.web.DrlRosterPayload.queryFilter;
 import static pbl6.ctsv.drl.web.DrlRoundPayload.id;
 import static pbl6.ctsv.drl.web.DrlWebRequests.actor;
 import static pbl6.ctsv.drl.web.DrlWebRequests.headers;
+import static pbl6.ctsv.drl.web.DrlWebRequests.keyword;
 import static pbl6.ctsv.drl.web.DrlWebRequests.number;
 import static pbl6.ctsv.drl.web.DrlWebRequests.requireQuery;
 
@@ -33,7 +33,7 @@ import static pbl6.ctsv.drl.web.DrlWebRequests.requireQuery;
 public final class DrlRosterController {
     static final String PATH = DrlRoundController.PATH + "/{roundId}/danh-sach-xet";
     private static final Set<String> PREVIEW_QUERY = Set.of(
-            "page", "size", "facultyId", "evaluationClassId", "cohortId", "curriculumType");
+            "page", "size", "facultyId", "evaluationClassId", "cohortId", "curriculumType", "keyword");
     private static final Set<String> FILTER_QUERY = Set.of(
             "kind", "page", "size", "facultyId", "evaluationClassId", "cohortId", "curriculumType");
 
@@ -51,8 +51,9 @@ public final class DrlRosterController {
     ResponseEntity<DrlRosterQueries.Collection<DrlRosterQueries.Ballot>> list(HttpServletRequest request,
                                                                                @PathVariable String roundId) {
         long actorId = manager(request);
-        requireQuery(request, Set.of("page", "size"));
-        return headers(ResponseEntity.ok()).body(queries.list(actorId, id(roundId, "roundId"), page(request), size(request)));
+        requireQuery(request, Set.of("page", "size", "facultyId", "evaluationClassId", "keyword"));
+        return headers(ResponseEntity.ok()).body(queries.list(actorId, id(roundId, "roundId"), queryFilter(request),
+                keyword(request.getParameter("keyword")), page(request), size(request)));
     }
 
     @GetMapping("/ung-vien")
@@ -61,7 +62,14 @@ public final class DrlRosterController {
         long actorId = manager(request);
         requireQuery(request, PREVIEW_QUERY);
         return headers(ResponseEntity.ok()).body(queries.preview(actorId, id(roundId, "roundId"), queryFilter(request),
-                page(request), size(request)));
+                keyword(request.getParameter("keyword")), page(request), size(request)));
+    }
+
+    @GetMapping("/tong-hop-lop")
+    ResponseEntity<DrlRosterQueries.Summary> summary(HttpServletRequest request, @PathVariable String roundId) {
+        long actorId = manager(request);
+        requireQuery(request, Set.of("cohortId", "curriculumType"));
+        return headers(ResponseEntity.ok()).body(queries.summary(actorId, id(roundId, "roundId"), queryFilter(request)));
     }
 
     @GetMapping("/bo-loc")
@@ -123,13 +131,5 @@ public final class DrlRosterController {
 
     private static int size(HttpServletRequest request) {
         return number(request, "size", 20, 1, 100);
-    }
-
-    private static String keyword(String value) {
-        String trimmed = value == null ? null : value.strip();
-        if (trimmed != null && trimmed.length() > 200) {
-            throw invalidField("keyword", "Từ khóa không được vượt quá 200 đơn vị UTF-16.");
-        }
-        return trimmed;
     }
 }

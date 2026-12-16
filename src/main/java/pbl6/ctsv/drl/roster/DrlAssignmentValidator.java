@@ -32,6 +32,17 @@ public final class DrlAssignmentValidator {
 
     public void requireValid(VerifiedSourceContext source, long semesterId, boolean requireComplete,
                              List<ClassPeople> classes, List<FacultyPerson> faculties) {
+        validate(source, semesterId, requireComplete, classes, faculties, false);
+    }
+
+    /** PUT errors refer to the request fields, without the batch's source-ID prefixes. */
+    public void requireValidEdit(VerifiedSourceContext source, long semesterId,
+                                 List<ClassPeople> classes, List<FacultyPerson> faculties) {
+        validate(source, semesterId, false, classes, faculties, true);
+    }
+
+    private void validate(VerifiedSourceContext source, long semesterId, boolean requireComplete,
+                          List<ClassPeople> classes, List<FacultyPerson> faculties, boolean edit) {
         var leaderIds = classes.stream().map(ClassPeople::leaderStudentId)
                 .filter(java.util.Objects::nonNull).distinct().toList();
         Map<Long, EvaluationClass> leaders = leaderIds.isEmpty() ? Map.of()
@@ -39,16 +50,17 @@ public final class DrlAssignmentValidator {
         var serving = servingStaff(source, classes, faculties);
         var issues = new ArrayList<FieldIssue>();
         for (ClassPeople scope : classes) {
-            String prefix = "classAssignments." + scope.evaluationClassId();
-            check(issues, prefix + ".leaderStudentId", requireComplete, scope.leaderStudentId(),
+            String prefix = edit ? "" : "classAssignments." + scope.evaluationClassId() + ".";
+            check(issues, prefix + "leaderStudentId", requireComplete, scope.leaderStudentId(),
                     id -> belongsToClass(leaders.get(id), scope.evaluationClassId()),
                     "Cần chọn lớp trưởng.", "Lớp trưởng phải thuộc lớp đánh giá của học kỳ.");
-            check(issues, prefix + ".advisorStaffId", requireComplete, scope.advisorStaffId(),
+            check(issues, prefix + "advisorStaffId", requireComplete, scope.advisorStaffId(),
                     id -> employedAt(serving.get(id), scope.facultyId()),
                     "Cần chọn giáo viên chủ nhiệm.", "Giáo viên chủ nhiệm phải đang công tác tại Khoa quản lý.");
         }
         for (FacultyPerson scope : faculties) {
-            check(issues, "facultyAssignments." + scope.facultyId() + ".representativeStaffId",
+            String prefix = edit ? "" : "facultyAssignments." + scope.facultyId() + ".";
+            check(issues, prefix + "representativeStaffId",
                     requireComplete, scope.representativeStaffId(),
                     id -> representsFaculty(serving.get(id), scope.facultyId()),
                     "Cần chọn đại diện Khoa.", "Đại diện phải là Trưởng hoặc Phó trưởng đang công tác tại Khoa.");
@@ -78,15 +90,15 @@ public final class DrlAssignmentValidator {
                 .collect(Collectors.toUnmodifiableMap(Staff::id, Function.identity()));
     }
 
-    private static boolean belongsToClass(EvaluationClass student, long classId) {
+    public static boolean belongsToClass(EvaluationClass student, long classId) {
         return student != null && student.evaluationClass() != null && student.evaluationClass().id() == classId;
     }
 
-    private static boolean employedAt(Staff staff, long facultyId) {
+    public static boolean employedAt(Staff staff, long facultyId) {
         return staff != null && staff.present() && Long.valueOf(facultyId).equals(staff.employingUnitId());
     }
 
-    private static boolean representsFaculty(Staff staff, long facultyId) {
+    public static boolean representsFaculty(Staff staff, long facultyId) {
         return employedAt(staff, facultyId) && (staff.position() == FacultyPosition.TRUONG_KHOA
                 || staff.position() == FacultyPosition.PHO_TRUONG_KHOA);
     }

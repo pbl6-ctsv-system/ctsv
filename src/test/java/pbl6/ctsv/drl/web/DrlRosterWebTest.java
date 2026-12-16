@@ -69,10 +69,10 @@ class DrlRosterWebTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"PERMISSION_DENIED", "PERMISSION_REVOKED_OR_CHANGED", "FEATURE_DISABLED_BY_KILLSWITCH"})
-    void rejectsAllSevenRoutesBeforeReadingRosterSourceOrReceipt(String reason) throws Exception {
+    void rejectsAllRoutesBeforeReadingRosterSourceOrReceipt(String reason) throws Exception {
         var denial = AuthorizationDecision.deny(DenialReason.valueOf(reason));
         when(authz.checkManagement(17, DRL, "drl.round.manage")).thenReturn(denial);
-        for (var request : List.of(get(PATH), get(PATH + "/ung-vien"), get(PATH + "/bo-loc"),
+        for (var request : List.of(get(PATH), get(PATH + "/ung-vien"), get(PATH + "/bo-loc"), get(PATH + "/tong-hop-lop"),
                 post(PATH + "/kiem-tra"), get(PATH + "/lua-chon-phan-cong"), post(PATH), get(PATH + "/bien-nhan"))) {
             mvc.perform(asManager(request))
                     .andExpect(status().isForbidden())
@@ -144,7 +144,7 @@ class DrlRosterWebTest {
     @Test
     void bindsPaginationFiltersAndScopeToTheAuthorizedRound() throws Exception {
         var meta = new DrlRosterQueries.Meta("DRL", "QUAN_LY", "19", Map.of("ELIGIBLE", 7L));
-        when(queries.preview(17, 19, new Filter(9L, null, 10L, "KS"), 1, 5))
+        when(queries.preview(17, 19, new Filter(9L, null, 10L, "KS"), null, 1, 5))
                 .thenReturn(new DrlRosterQueries.Collection<>(List.of(), new Paging(1, 5, 7, 2), List.of("create"), meta));
         mvc.perform(asManager(get(PATH + "/ung-vien").param("facultyId", "9").param("cohortId", "10")
                         .param("curriculumType", "KS").param("page", "1").param("size", "5")))

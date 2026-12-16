@@ -23,6 +23,35 @@
   min-width: 0;
 }
 
+.permalink {
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.permalink:hover {
+  text-decoration: underline;
+  text-underline-offset: var(--ed-sp-1);
+}
+
+.setupBody {
+  min-width: 0;
+}
+
+.setupBody:focus-visible, .permalink:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.continueRow {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.continueRow a {
+  text-decoration: none;
+}
+
 .header h1 {
   margin: 0;
   font-size: var(--ed-text-xl);
@@ -208,6 +237,31 @@
 
 .sectionTitle span {
   font-size: var(--ed-text-compact);
+}
+
+@media (min-width: 720px) {
+  .setupBody .facts, .setupBody .schedule {
+    display: grid;
+    gap: var(--ed-sp-2) var(--ed-sp-6);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .setupBody .facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .setupBody .facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    border-bottom: none;
+  }
+
+  .setupBody .schedule > div {
+    padding-block: var(--ed-sp-4);
+  }
+
+  .setupBody .schedule dd {
+    font-size: var(--ed-text-md);
+  }
 }
 
 @media (max-width: 640px) {

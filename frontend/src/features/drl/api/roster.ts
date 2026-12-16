@@ -50,6 +50,23 @@ export interface RosterPreview extends RosterCollection<RosterCandidate> {
   meta: RosterCollection<RosterCandidate>['meta'] & { countsByReason: Partial<Record<CandidateReason, number>> };
 }
 
+export interface RosterClass {
+  evaluationClassId: string;
+  evaluationClassName: string | null;
+  facultyId: string | null;
+  facultyName: string | null;
+  eligibleStudentIds: string[];
+  alreadyCount: number;
+  reviewCount: number;
+}
+
+export interface RosterOverview {
+  roundId: string;
+  allowedActions: string[];
+  countsByReason: Partial<Record<CandidateReason, number>>;
+  classes: RosterClass[];
+}
+
 function checkedId(id: string) {
   if (!isRoundId(id)) {
     throw new Error('Mã đối tượng không hợp lệ.');
@@ -75,6 +92,10 @@ function isCount(value: unknown): value is number {
 
 function noActions(value: unknown) {
   return Array.isArray(value) && value.length === 0;
+}
+
+function onlyCreate(value: unknown) {
+  return Array.isArray(value) && value.length === 1 && value[0] === 'create';
 }
 
 function isStudent(item: Record<string, unknown>) {
@@ -125,19 +146,30 @@ function collection<T>(
       !isObject(data.page) || data.page.number !== page || data.page.size !== size ||
       !isCount(data.page.totalElements) || data.page.totalPages !== Math.ceil(data.page.totalElements / size) ||
       !Array.isArray(data.items) || data.items.length > size || !data.items.every(isItem) ||
-      !(noActions(data.allowedActions) || (preview && Array.isArray(data.allowedActions) &&
-        data.allowedActions.length === 1 && data.allowedActions[0] === 'create'))) {
+      !(noActions(data.allowedActions) || (preview && onlyCreate(data.allowedActions)))) {
     throw new Error('Dữ liệu danh sách chưa đầy đủ hoặc nằm ngoài phạm vi đang xem.');
   }
   return data as unknown as RosterCollection<T>;
 }
 
+function addKeyword(query: URLSearchParams, keyword = '') {
+  const term = keyword.trim();
+  if (term.length > 200) {
+    throw new Error('Từ khóa tìm kiếm không được vượt quá 200 ký tự.');
+  }
+  if (term) query.set('keyword', term);
+}
+
 export async function listRoster(
   client: AuthClient, roundId: string, page: number, signal: AbortSignal,
+  filter: { facultyId?: string; evaluationClassId?: string; keyword?: string } = {},
 ): Promise<RosterCollection<RosterBallot>> {
-  const query = new URLSearchParams({ page: String(page), size: '20' });
+  const { facultyId, evaluationClassId, keyword } = filter;
+  const query = filteredQuery(page, 20, { facultyId, evaluationClassId });
+  addKeyword(query, keyword);
   const { data } = await apiJson<unknown>(client, rosterPath(roundId) + '?' + query, { signal });
-  return collection(data, roundId, page, 20, isBallot);
+  return collection(data, roundId, page, 20, (item): item is RosterBallot => isBallot(item) &&
+    (!facultyId || item.facultyId === facultyId) && (!evaluationClassId || item.evaluationClassId === evaluationClassId));
 }
 
 function filteredQuery(page: number, size: number, filter: RosterFilter) {
@@ -156,8 +188,10 @@ function filteredQuery(page: number, size: number, filter: RosterFilter) {
 
 export async function listRosterCandidates(
   client: AuthClient, roundId: string, filter: RosterFilter, page: number, signal: AbortSignal,
+  keyword = '',
 ): Promise<RosterPreview> {
   const query = filteredQuery(page, 50, filter);
+  addKeyword(query, keyword);
   const { data } = await apiJson<unknown>(client, rosterPath(roundId) + '/ung-vien?' + query, { signal });
   const preview = collection(data, roundId, page, 50,
     (item): item is RosterCandidate => isCandidate(item, filter), true);
@@ -166,6 +200,56 @@ export async function listRosterCandidates(
     throw new Error('Số lượng ứng viên theo từng nhóm không khớp với danh sách.');
   }
   return preview as RosterPreview;
+}
+
+function isRosterClass(row: unknown): row is RosterClass {
+  return isObject(row) && isRoundId(row.evaluationClassId) && isLabel(row.evaluationClassName) &&
+    nullableId(row.facultyId) && isLabel(row.facultyName) && isCount(row.alreadyCount) && isCount(row.reviewCount) &&
+    Array.isArray(row.eligibleStudentIds) && row.eligibleStudentIds.every(isRoundId) &&
+    (row.facultyId !== null || !row.eligibleStudentIds.length);
+}
+
+function isRosterOverview(data: unknown, roundId: string): data is RosterOverview {
+  if (!isObject(data) || data.roundId !== roundId || !(noActions(data.allowedActions) || onlyCreate(data.allowedActions)) ||
+      !Array.isArray(data.classes) || !isObject(data.countsByReason)) {
+    return false;
+  }
+  const counts = data.countsByReason;
+  let review = 0;
+  for (const [reason, count] of Object.entries(counts)) {
+    if (!candidateReasons.some(key => key === reason) || !isCount(count)) return false;
+    if (reason !== 'ELIGIBLE' && reason !== 'ALREADY_IN_ROUND') review += count;
+  }
+  const classes = new Set<string>();
+  const students = new Set<string>();
+  let already = 0;
+  for (const row of data.classes) {
+    if (!isRosterClass(row) || classes.has(row.evaluationClassId)) return false;
+    classes.add(row.evaluationClassId);
+    for (const id of row.eligibleStudentIds) {
+      if (students.has(id)) return false;
+      students.add(id);
+    }
+    already += row.alreadyCount;
+    review -= row.reviewCount;
+  }
+  // Only non-eligible students can contribute to the totals without a resolved class.
+  const marked = counts.ALREADY_IN_ROUND ?? 0;
+  return students.size === (counts.ELIGIBLE ?? 0) && isCount(marked) && already <= marked && review >= 0;
+}
+
+export async function getRosterOverview(
+  client: AuthClient, roundId: string, filter: RosterFilter, signal: AbortSignal,
+): Promise<RosterOverview> {
+  const query = new URLSearchParams();
+  if (filter.cohortId !== undefined) query.set('cohortId', checkedId(filter.cohortId));
+  if (filter.curriculumType) query.set('curriculumType', filter.curriculumType);
+  const path = rosterPath(roundId) + '/tong-hop-lop' + (query.size ? '?' + query : '');
+  const { data } = await apiJson<unknown>(client, path, { signal });
+  if (!isRosterOverview(data, roundId)) {
+    throw new Error('Dữ liệu tổng hợp lớp không khớp với danh sách xét của đợt.');
+  }
+  return data;
 }
 
 export type FilterKind = 'FACULTY' | 'EVALUATION_CLASS' | 'COHORT';

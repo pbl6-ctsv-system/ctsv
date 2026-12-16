@@ -151,7 +151,7 @@ class DrlRosterQueriesTest {
                         null, null, null, BigDecimal.ONE)), 1, 1, 3,
                 Map.of(missing, 1L, noLoadAndMissing, 1L, noLoadAndResolved, 1L)));
 
-        var result = queries.preview(5, 1, UNFILTERED, 1, 1);
+        var result = queries.preview(5, 1, UNFILTERED, null, 1, 1);
 
         assertThat(result.page().totalElements()).isEqualTo(3);
         assertThat(result.meta().countsByReason()).hasSize(2).containsAllEntriesOf(

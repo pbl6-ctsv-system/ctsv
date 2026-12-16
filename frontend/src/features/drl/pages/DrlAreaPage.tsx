@@ -63,7 +63,8 @@ export function DrlAreaPage({
     const access = activeSubMenu.requiredPermissions.filter(permission => managementPermissions.includes(permission));
     const key = `${client.sessionGeneration()}:${access.join(',')}`;
     return <RoundsPage key={key} client={client} currentUrl={currentUrl}
-      onNavigate={onNavigate} canManage={managementPermissions.includes('drl.round.manage')} />;
+      onNavigate={onNavigate} onRefreshPermissions={onRetryDegraded}
+      canManage={managementPermissions.includes('drl.round.manage')} />;
   }
 
   return (

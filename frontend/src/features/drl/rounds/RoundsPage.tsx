@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode,
+  useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent,
 } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
@@ -13,9 +13,11 @@ import {
 } from '../api/rounds';
 import { primary as PRIMARY, scheduleFields, scheduleKeys, secondary as SECONDARY } from './RoundEditorFields';
 import { CreateRoundEditor, DeadlineEditor, ScheduleEditor } from './RoundEditors';
+import { RoundNav, RouteLink } from './RoundNav';
 import { displayVietnamTime } from './roundTime';
 import { useDrlRead as useRead } from '../useDrlRead';
 import { RosterPage } from '../roster/RosterPage';
+import { AssignmentsPage } from '../assignments/AssignmentsPage';
 import styles from './RoundsPage.module.css';
 
 const PATH = '/quan-ly/drl/dot';
@@ -41,6 +43,7 @@ interface Props {
   currentUrl: string;
   onNavigate: (href: string) => void;
   canManage: boolean;
+  onRefreshPermissions: () => void;
 }
 
 interface Route {
@@ -102,23 +105,6 @@ function href(route: Route): string {
     if (route.ballotId) params.set('ballotId', route.ballotId);
   }
   return params.size ? `${PATH}?${params}` : PATH;
-}
-
-function RouteLink({ to, navigate, children, selected, className }: {
-  to: string; navigate: Props['onNavigate']; children: ReactNode; selected?: boolean; className?: string;
-}) {
-  function follow(event: MouseEvent<HTMLAnchorElement>) {
-    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
-      return;
-    }
-    event.preventDefault();
-    navigate(to);
-  }
-  return (
-    <a href={to} className={className} onClick={follow} aria-current={selected ? 'true' : undefined}>
-      {children}
-    </a>
-  );
 }
 
 function RoundStatusTag({ status }: { status: RoundStatus }) {
@@ -252,14 +238,14 @@ function DeadlineFilters({ route, navigate }: { route: Route; navigate: Props['o
   );
 }
 
-function RoundTable({ items, route, navigate }: {
-  items: RoundItem[]; route: Route; navigate: Props['onNavigate'];
+function RoundTable({ items, route, navigate, preview }: {
+  items: RoundItem[]; route: Route; navigate: Props['onNavigate']; preview: (id: string) => void;
 }) {
   return (
     <DataTable ariaLabel="Danh sách đợt đánh giá">
       <thead>
         <tr><th scope="col">Tên đợt</th><th scope="col">Mã đợt</th>
-          <th scope="col">ID học kỳ</th><th scope="col">Trạng thái</th></tr>
+          <th scope="col">ID học kỳ</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr>
       </thead>
       <tbody>
         {items.map(item => (
@@ -271,6 +257,10 @@ function RoundTable({ items, route, navigate }: {
             <td data-label="Mã đợt"><span translate="no">{item.roundCode}</span></td>
             <td data-label="ID học kỳ"><span translate="no">{item.semesterId}</span></td>
             <td data-label="Trạng thái"><RoundStatusTag status={item.status} /></td>
+            <td data-label="Thao tác">
+              <button type="button" className={kit.rowTriggerBtn} onClick={() => preview(item.roundId)}
+                aria-label={`Xem nhanh ${item.title}`}>Xem nhanh</button>
+            </td>
           </tr>
         ))}
       </tbody>
@@ -330,17 +320,24 @@ function SaveFeedback({ message, loading, failed, onRetry }: {
 export function RoundsPage(props: Props) {
   const route = readRoute(props.currentUrl);
   const params = new URL(props.currentUrl, window.location.origin).searchParams;
-  if (params.get('view') !== 'danh-sach-xet') return <RoundsWorkspace {...props} />;
+  const assignments = params.get('view') === 'phan-cong';
+  if (!assignments && params.get('view') !== 'danh-sach-xet') return <RoundsWorkspace {...props} />;
   const back = href({ ...route, deadlines: false, ballotId: undefined });
   if (!props.canManage || !route.roundId) {
     return (
       <SplitWorkspace>
         <RouteLink to={back} navigate={props.onNavigate} className={styles.backLink}>Danh sách đợt</RouteLink>
         <NoticeBanner tone="warn" title={props.canManage ? 'Đợt không hợp lệ' : 'Không đủ quyền truy cập'}>
-          {props.canManage ? 'Chọn lại đợt cần xem.' : 'Tài khoản chưa có quyền quản lý danh sách xét.'}
+          {props.canManage ? 'Chọn lại đợt cần xem.' : assignments
+            ? 'Tài khoản chưa có quyền phân công.' : 'Tài khoản chưa có quyền quản lý danh sách xét.'}
         </NoticeBanner>
       </SplitWorkspace>
     );
+  }
+  if (assignments) {
+    return <AssignmentsPage key={route.roundId} client={props.client} roundId={route.roundId}
+      back={back} onNavigate={props.onNavigate} onRefreshPermissions={props.onRefreshPermissions}
+      page={route.page} size={route.size} status={route.status} semesterId={route.semesterId} />;
   }
   return <RosterPage key={route.roundId} client={props.client} roundId={route.roundId}
     currentUrl={props.currentUrl} onNavigate={props.onNavigate} back={back} />;
@@ -349,6 +346,9 @@ export function RoundsPage(props: Props) {
 function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
   const route = readRoute(currentUrl);
   const { roundId, ballotId, deadlines, page, size, status, semesterId, ballotPage, classRoundId, studentId } = route;
+  const [preview, setPreview] = useState<string>();
+  const quickId = !roundId && !deadlines ? preview : undefined;
+  const detailId = roundId ?? quickId;
   const [editor, setEditor] = useState<Editor>();
   const [saved, setSaved] = useState<Saved>();
   const [pendingLocation, setPendingLocation] = useState<{ from: string; to: string }>();
@@ -372,6 +372,7 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
   }, [currentUrl, mode]);
   useEffect(() => {
     setEditor(undefined);
+    setPreview(undefined);
   }, [currentUrl]);
   useEffect(() => {
     if (pendingLocation?.from === currentUrl) {
@@ -391,8 +392,8 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
   const roundList = useRead(useCallback(
     signal => listRounds(client, page, size, { status, semesterId }, signal),
     [client, page, size, status, semesterId]), !deadlines, refresh);
-  const selectedRound = useRead(useCallback(signal => getRound(client, roundId ?? '', signal),
-    [client, roundId]), !!roundId && (!deadlines || canManage), refresh);
+  const selectedRound = useRead(useCallback(signal => getRound(client, detailId ?? '', signal),
+    [client, detailId]), !!detailId && (!deadlines || canManage), refresh);
   const deadlineList = useRead(useCallback(
     signal => listDeadlines(client, roundId ?? '', ballotPage, signal, { classRoundId, studentId }),
     [client, roundId, ballotPage, classRoundId, studentId]), deadlines && canManage, refresh);
@@ -447,21 +448,65 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
   const actions = canManage && deadline?.etag
     ? (Object.keys(DEADLINE_ACTIONS) as DeadlineAction[]).filter(action => deadline.data.allowedActions.includes(action)) : [];
   const editingDeadline = mode && mode !== 'schedule' ? mode : undefined;
-  const inspectorOpen = deadlines ? canManage && !!ballotId : !!roundId;
-  const closeInspector = () => onNavigate(href({ ...route,
-    roundId: deadlines ? roundId : undefined, ballotId: undefined }));
+  const inspectorOpen = deadlines ? canManage && !!ballotId : !!quickId;
+  const closeInspector = () => {
+    if (deadlines) onNavigate(href({ ...route, ballotId: undefined }));
+    else setPreview(undefined);
+  };
   const backToRounds = href({ ...route, deadlines: false, ballotId: undefined });
-  const deadlineHref = href({ ...route, deadlines: true, ballotId: undefined });
+  const listHref = href({ ...route, deadlines: false, roundId: undefined, ballotId: undefined });
   const feedback = displaySave ? (
     <SaveFeedback message={saved.message} loading={list.loading || detail.loading}
       failed={!!list.error || !!detail.error} onRetry={reload} />
   ) : null;
 
+  // Keep the round list accessible while a new detail request is pending.
+  if (roundId && !deadlines && (!detail.loading || displaySave)) {
+    return (
+      <SplitWorkspace wide>
+        <section className={styles.workspace} aria-label="Chi tiết đợt đánh giá">
+          <header className={styles.header}>
+            <div>
+              <RouteLink to={listHref} navigate={onNavigate} className={styles.backLink}>
+                <Icon name="chevron-left" size={16} /> Danh sách đợt
+              </RouteLink>
+              <div className={styles.roundContext}>
+                <h1 ref={heading} tabIndex={-1}>
+                  {round ? <RouteLink to={backToRounds} navigate={onNavigate} className={styles.permalink}>
+                    {round.data.title}
+                  </RouteLink> : 'Chi tiết đợt đánh giá'}
+                </h1>
+                {round && <RoundStatusTag status={round.data.status} />}
+              </div>
+            </div>
+            {scheduleEditable && !mode &&
+              <button type="button" className={SECONDARY} onClick={() => openEditor('schedule')}>Chỉnh lịch</button>}
+          </header>
+          {round && canManage && <RoundNav active="setup" back={backToRounds} onNavigate={onNavigate} />}
+          {feedback}
+          {!displaySave && <StatePanel error={detail.error} onRetry={detail.retry} />}
+          <div className={styles.setupBody} ref={inspectorBody} tabIndex={-1}>
+            {round && (mode === 'schedule' && scheduleEditable
+              ? <ScheduleEditor key={roundId} client={client} snapshot={round}
+                  onCancel={() => { cancelEditor('detail'); selectedRound.retry(); }}
+                  onSaved={() => editSaved('Đã lưu lịch đánh giá.')} />
+              : <RoundSummary round={round.data} mayEdit={scheduleEditable} manage={canManage} />)}
+          </div>
+          {round && canManage && !mode && round.data.status === 'DRAFT' &&
+            <div className={styles.continueRow}>
+              <RouteLink to={backToRounds + '&view=danh-sach-xet&chon=1'} navigate={onNavigate} className={PRIMARY}>
+                Chọn sinh viên <Icon name="arrow" size={16} />
+              </RouteLink>
+            </div>}
+        </section>
+      </SplitWorkspace>
+    );
+  }
   return (
     <SplitWorkspace inspectorOpen={inspectorOpen} inspector={
       <SideInspector
-        ariaLabel={deadlines ? 'Chi tiết hạn tự đánh giá' : 'Chi tiết đợt đánh giá'}
-        focusKey={deadlines ? ballotId : roundId}
+        ariaLabel={deadlines ? 'Chi tiết hạn tự đánh giá' : 'Xem nhanh đợt đánh giá'}
+        focusKey={deadlines ? ballotId : quickId}
         title={deadlines ? selectedStudent?.studentName || 'Chi tiết hạn tự đánh giá'
           : round?.data.title ?? 'Chi tiết đợt đánh giá'}
         subtitle={deadlines ? selectedStudent?.studentCode ?? undefined : undefined}
@@ -476,23 +521,16 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
               ))}
             </div>
           )
-          : round && (
-            <div className={styles.actionRow}>
-              {scheduleEditable && <button type="button" className={PRIMARY} onClick={() => openEditor('schedule')}>Chỉnh lịch</button>}
-              {canManage && <RouteLink to={`${backToRounds}&view=danh-sach-xet`} navigate={onNavigate}
-                className={SECONDARY}>Danh sách xét</RouteLink>}
-              {canManage && <RouteLink to={deadlineHref} navigate={onNavigate} className={SECONDARY}>Hạn tự đánh giá</RouteLink>}
-            </div>
+          : round && quickId && (
+            <RouteLink to={href({ ...route, roundId: quickId })} navigate={onNavigate} className={PRIMARY}>
+              Xem chi tiết đợt
+            </RouteLink>
           ))}
       >
         <div className={styles.detailBody} ref={inspectorBody} tabIndex={-1} role="group" aria-label="Nội dung chi tiết">
           {feedback}
           <StatePanel loading={detail.loading} error={detail.error} onRetry={detail.retry} />
-          {!deadlines && round && (mode === 'schedule' && scheduleEditable
-            ? <ScheduleEditor key={roundId} client={client} snapshot={round}
-                onCancel={() => { cancelEditor('detail'); selectedRound.retry(); }}
-                onSaved={() => editSaved('Đã lưu lịch đánh giá.')} />
-            : <RoundSummary round={round.data} mayEdit={scheduleEditable} manage={canManage} />)}
+          {!deadlines && round && <RoundSummary round={round.data} mayEdit={scheduleEditable} manage={canManage} />}
           {deadlines && deadline && (editingDeadline && actions.includes(editingDeadline)
             ? <DeadlineEditor key={ballotId} client={client} snapshot={deadline} mode={editingDeadline}
                 onCancel={() => { cancelEditor('detail'); selectedDeadline.retry(); }}
@@ -505,7 +543,7 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
         <header className={styles.header}>
           <div>
             {deadlines && (
-              <RouteLink to={backToRounds} navigate={onNavigate} className={styles.backLink}>
+              <RouteLink to={listHref} navigate={onNavigate} className={styles.backLink}>
                 <Icon name="chevron-left" size={16} /> Danh sách đợt
               </RouteLink>
             )}
@@ -520,6 +558,8 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
             </button>
           )}
         </header>
+        {deadlines && canManage && round && <RoundNav active="deadlines" back={backToRounds} onNavigate={onNavigate} />}
+        {!deadlines && roundId && <StatePanel loading={detail.loading} />}
         {!inspectorOpen && feedback}
         {deadlines && !canManage ? (
           <NoticeBanner tone="warn" title="Không đủ quyền truy cập">Tài khoản chưa có quyền quản lý hạn tự đánh giá.</NoticeBanner>
@@ -569,7 +609,7 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
               ) : undefined} />
             {roundList.data && roundList.data.items.length > 0 && (
               <div className={styles.tableArea}>
-                <RoundTable items={roundList.data.items} route={route} navigate={onNavigate} />
+                <RoundTable items={roundList.data.items} route={route} navigate={onNavigate} preview={setPreview} />
                 <PaginationBar page={roundList.data.page} pageSizeOptions={PAGE_SIZES}
                   onPageChange={n => onNavigate(href({ ...route, page: n, roundId: undefined }))}
                   onPageSizeChange={n => onNavigate(href({ ...route, page: 0, size: n, roundId: undefined }))} />

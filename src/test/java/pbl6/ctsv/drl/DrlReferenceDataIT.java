@@ -35,6 +35,7 @@ import pbl6.ctsv.drl.reference.DrlReferenceData.EvaluationClassStatus;
 import pbl6.ctsv.foundation.api.AcademicSemesterSource.Semester;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
+import pbl6.ctsv.foundation.api.StaffReferenceSource;
 import pbl6.ctsv.foundation.api.StaffReferenceSource.FacultyPosition;
 import pbl6.ctsv.foundation.api.StaffReferenceSource.Staff;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
@@ -86,6 +87,8 @@ class DrlReferenceDataIT {
     private DrlReferenceData references;
     @Autowired
     private StudentReferenceSource studentReferences;
+    @Autowired
+    private StaffReferenceSource staffReferences;
     private TransactionTemplate tx;
     private long sourceId;
     private VerifiedSourceContext snapshot;
@@ -663,6 +666,30 @@ class DrlReferenceDataIT {
                 assertThat(result.id()).isEqualTo(assigned);
                 assertThat(result.code()).isEqualTo(assignedCode);
             });
+        });
+    }
+
+    @Test
+    void countsCurrentTeachersReturnedByFoundationBeforeCheckingTheManagingFaculty() {
+        inRollback(() -> {
+            long term = semester(key(), true);
+            long faculty = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
+            long other = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
+            long group = catalogClass(key(), "Lớp đánh giá", faculty, "0", true);
+            long retired = staff(faculty, key(), "Đã nghỉ", null, "1", null);
+            long serving = staff(faculty, key(), "Đang công tác", null, null, null);
+            homeroomAssignment(group, term, retired, null);
+            homeroomAssignment(group, term, serving, null);
+
+            assertThat(staffReferences.findAssignedHomeroomTeachers(snapshot, term, Set.of(group)).get(group))
+                    .extracting(Staff::id).containsExactly(serving);
+            assertThat(references.findSuggestedHomeroomTeacher(snapshot, term, group).map(Staff::id)).contains(serving);
+
+            long outside = staff(other, key(), "Khác Khoa", null, null, null);
+            homeroomAssignment(group, term, outside, null);
+            assertThat(staffReferences.findAssignedHomeroomTeachers(snapshot, term, Set.of(group)).get(group))
+                    .extracting(Staff::id).containsExactlyInAnyOrder(serving, outside);
+            assertThat(references.findSuggestedHomeroomTeacher(snapshot, term, group)).isEmpty();
         });
     }
 

@@ -52,6 +52,29 @@ test('saved ballots keep bigint IDs and nullable historical labels, and reject o
 
 const filter = { facultyId: '9', evaluationClassId: '42', cohortId: '12', curriculumType: 'CN' };
 
+test('saved roster filters by attached class and faculty and rejects out-of-scope ballots', async () => {
+  const { listRoster } = await load();
+  const ballot = {
+    ballotId: '15', studentId: '5', studentCode: 'SV5', studentName: 'Hà Minh Tâm',
+    classRoundId: '1', evaluationClassId: '42', evaluationClassName: '23T',
+    facultyId: '9', facultyName: null, allowedActions: [],
+  };
+  const saved = { items: [ballot], page, meta, allowedActions: [] };
+  const client = respond(saved);
+  const scoped = { facultyId: '9', evaluationClassId: '42', keyword: '  Hà & Tâm  ' };
+  assert.deepEqual(await listRoster(client, roundId, 0, signal, scoped), saved);
+  const url = new URL(client.calls[0].url, 'https://example.test');
+  assert.equal(url.pathname, path);
+  assert.deepEqual(Object.fromEntries(url.searchParams), { ...scoped, keyword: 'Hà & Tâm', page: '0', size: '20' });
+  for (const change of [{ facultyId: '8' }, { evaluationClassId: '41' }]) {
+    await assert.rejects(listRoster(client, roundId, 0, signal, { ...scoped, ...change }));
+  }
+  for (const invalid of [{ facultyId: '0' }, { evaluationClassId: 'x' }, { keyword: 'a'.repeat(201) }]) {
+    await assert.rejects(listRoster(client, roundId, 0, signal, invalid));
+  }
+  assert.equal(client.calls.length, 3);
+});
+
 test('preview applies all filters and reconciles counts over all pages, including missing references', async () => {
   const { listRosterCandidates } = await load();
   const candidate = {
@@ -76,6 +99,57 @@ test('preview applies all filters and reconciles counts over all pages, includin
     { items: [{ ...candidate, evaluationClassId: '1' }] }, { items: [{ ...candidate, curriculumType: 'KS' }] },
   ]) {
     await assert.rejects(listRosterCandidates(respond({ ...preview, ...change }), roundId, filter, 1, signal));
+  }
+});
+
+test('candidate search keeps filters, trims keywords and rejects overlong terms before HTTP', async () => {
+  const { listRosterCandidates } = await load();
+  const client = respond({
+    items: [], page: { number: 0, size: 50, totalElements: 0, totalPages: 0 },
+    meta: { ...meta, countsByReason: {} }, allowedActions: [],
+  });
+  await listRosterCandidates(client, roundId, filter, 0, signal, '  Thảo + Dũng  ');
+  const url = new URL(client.calls[0].url, 'https://example.test');
+  assert.deepEqual(Object.fromEntries(url.searchParams), { ...filter, page: '0', size: '50', keyword: 'Thảo + Dũng' });
+  await listRosterCandidates(client, roundId, filter, 0, signal, '   ');
+  assert.equal(new URL(client.calls[1].url, 'https://example.test').searchParams.has('keyword'), false);
+  await assert.rejects(listRosterCandidates(client, roundId, filter, 0, signal, 'a'.repeat(201)));
+  assert.equal(client.calls.length, 2);
+});
+
+test('class overview retains all faculties, counts unresolved students and rejects overlapping selections', async () => {
+  const { getRosterOverview } = await load();
+  const row = {
+    evaluationClassId: '42', evaluationClassName: null, facultyId: '9', facultyName: null,
+    eligibleStudentIds: ['9007199254740992', '9007199254740993'], alreadyCount: 1, reviewCount: 0,
+  };
+  const missing = { ...row, evaluationClassId: '43', eligibleStudentIds: [], facultyId: null, alreadyCount: 0, reviewCount: 1 };
+  const countsByReason = { ELIGIBLE: 2, ALREADY_IN_ROUND: 2, MANAGING_FACULTY_MISSING: 1, EVALUATION_CLASS_MISSING: 1 };
+  const summary = { roundId, allowedActions: ['create'], countsByReason, classes: [row, missing] };
+  const client = respond(summary);
+  assert.deepEqual(await getRosterOverview(client, roundId, filter, signal), summary);
+  const call = client.calls[0];
+  const url = new URL(call.url, 'https://example.test');
+  assert.equal(call.signal, signal);
+  assert.equal(call.method, 'GET');
+  assert.equal(url.pathname, path + '/tong-hop-lop');
+  assert.deepEqual(Object.fromEntries(url.searchParams), { cohortId: '12', curriculumType: 'CN' });
+  const empty = { roundId, allowedActions: [], classes: [], countsByReason: {} };
+  assert.deepEqual(await getRosterOverview(respond(empty), roundId, {}, signal), empty);
+  await assert.rejects(getRosterOverview(client, roundId, { cohortId: '0' }, signal));
+  assert.equal(client.calls.length, 1);
+  for (const change of [
+    { roundId: '7' }, { allowedActions: ['update'] }, { allowedActions: ['create', 'create'] },
+    { classes: [row, { ...missing, evaluationClassId: '42' }] },
+    { classes: [{ ...row, eligibleStudentIds: ['1', '1'] }] },
+    { classes: [{ ...row, eligibleStudentIds: ['1'] }, { ...row, evaluationClassId: '43', eligibleStudentIds: ['1'] }] },
+    { classes: [{ ...row, evaluationClassId: null }] }, { classes: [{ ...row, facultyId: null }] },
+    { classes: [{ ...row, eligibleStudentIds: ['1', 2] }] },
+    { classes: [{ ...row, reviewCount: 3 }] }, { classes: [{ ...row, alreadyCount: 3 }] },
+    { countsByReason: { ...countsByReason, ELIGIBLE: 3 } }, { countsByReason: { ...countsByReason, UNKNOWN: 0 } },
+    { countsByReason: { ...countsByReason, ALREADY_IN_ROUND: -1 } },
+  ]) {
+    await assert.rejects(getRosterOverview(respond({ ...summary, ...change }), roundId, {}, signal));
   }
 });
 

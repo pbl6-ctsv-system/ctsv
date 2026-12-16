@@ -1,0 +1,99 @@
+package pbl6.ctsv.drl.assignment;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Classroom;
+import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Faculty;
+import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Overview;
+import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Position;
+import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Round;
+import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Scope;
+import pbl6.ctsv.drl.assignment.DrlAssignmentReader.Snapshot;
+import pbl6.ctsv.drl.assignment.DrlAssignmentSources.Choice;
+import pbl6.ctsv.drl.assignment.DrlAssignmentSources.Facts;
+import pbl6.ctsv.drl.roster.DrlRosterModels.Role;
+import pbl6.ctsv.drl.round.DrlRoundModels.RoundStatus;
+import pbl6.ctsv.drl.round.DrlRoundReader;
+import pbl6.ctsv.drl.web.DrlProblemAdvice;
+
+final class DrlAssignmentViews {
+    private DrlAssignmentViews() {}
+
+    static Overview overview(Round round, List<Scope> scopes, Facts facts) {
+        var grouped = scopes.stream().collect(Collectors.groupingBy(Scope::facultyRoundId,
+                TreeMap::new, Collectors.toList()));
+        var faculties = grouped.values().stream().map(rows -> faculty(round, rows, facts)).toList();
+        var classes = scopes.stream().filter(row -> row.classRoundId() != null)
+                .sorted(Comparator.comparingLong(Scope::classRoundId))
+                .map(row -> classroom(round, row, facts)).toList();
+        long ballots = classes.stream().mapToLong(Classroom::ballotCount).sum();
+        boolean ready = round.status() == RoundStatus.DRAFT && ballots > 0
+                && faculties.stream().allMatch(row -> complete(row.representative()))
+                && classes.stream().allMatch(row -> complete(row.leader()) && complete(row.advisor()));
+        return new Overview(Long.toString(round.id()), round.status(), ballots, faculties, classes,
+                ready ? List.of("open") : List.of());
+    }
+
+    private static boolean complete(Position position) {
+        return position.assigned() != null && position.issue() == null;
+    }
+
+    static Classroom classroom(Round round, Scope scope, Facts facts) {
+        var rows = List.of(scope);
+        var leader = position(round, facts.leader(scope), Role.LEADER, rows);
+        var advisor = position(round, facts.advisor(scope), Role.ADVISOR, rows);
+        return new Classroom(Long.toString(round.id()), round.status(), scope.classRoundId().toString(),
+                Long.toString(scope.facultyRoundId()), scope.evaluationClassId().toString(),
+                facts.className(scope.evaluationClassId()), scope.ballotCount(), scope.advisorConfirmed(),
+                DrlRoundReader.wire(scope.advisorConfirmedAt()), leader, advisor,
+                leader.allowedActions().isEmpty() ? advisor.allowedActions() : leader.allowedActions());
+    }
+
+    static Faculty faculty(Round round, List<Scope> rows, Facts facts) {
+        Scope scope = rows.getFirst();
+        var representative = position(round, facts.representative(scope), Role.REPRESENTATIVE, rows);
+        return new Faculty(Long.toString(round.id()), round.status(), Long.toString(scope.facultyRoundId()),
+                Long.toString(scope.facultyId()), facts.facultyName(scope.facultyId()), representative,
+                representative.allowedActions());
+    }
+
+    private static Position position(Round round, Choice choice, Role role, List<Scope> rows) {
+        String block = blockedBy(round, role, rows);
+        List<String> actions = List.of();
+        if (!"SCOPE_CHANGED".equals(choice.issue()) && block == null && round.status() != RoundStatus.PUBLISHED) {
+            actions = List.of(round.status() == RoundStatus.DRAFT ? "update" : "reassign");
+        }
+        return new Position(choice.assigned(), choice.suggested(), choice.issue(), block, actions);
+    }
+
+    static void requireUnblocked(Snapshot snapshot, Role role) {
+        String block = blockedBy(snapshot.round(), role, snapshot.rows());
+        if (block != null) {
+            String field = switch (role) {
+                case LEADER -> "leaderStudentId";
+                case ADVISOR -> "advisorStaffId";
+                case REPRESENTATIVE -> "representativeStaffId";
+            };
+            throw DrlProblemAdvice.reassignmentBlocked(field, block);
+        }
+    }
+
+    private static String blockedBy(Round round, Role role, List<Scope> rows) {
+        if (round.status() != RoundStatus.OPEN) {
+            return null;
+        }
+        if (role == Role.REPRESENTATIVE) {
+            if (rows.stream().anyMatch(Scope::facultySigned)) {
+                return "SIGNED";
+            }
+            return rows.stream().anyMatch(Scope::hasSummary) ? "SIGNING_UNVERIFIED" : null;
+        }
+        Scope classroom = rows.getFirst();
+        if (classroom.submitted() || (role == Role.ADVISOR && classroom.advisorConfirmed())) {
+            return "SIGNED";
+        }
+        return classroom.hasDocuments() ? "SIGNING_UNVERIFIED" : null;
+    }
+}

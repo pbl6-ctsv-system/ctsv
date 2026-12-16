@@ -2,9 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { useDirtyGuard } from '../../../shared/hooks/useDirtyGuard';
 import type { AuthClient } from '../../../shared/types/api';
-import { DataTable, NoticeBanner, PaginationBar, StatePanel, StatusTag, kitStyles } from '../../../shared/ui/kit';
+import { DataTable, ModalDialog, NoticeBanner, PaginationBar, StatePanel, StatusTag, kitStyles } from '../../../shared/ui/kit';
 import {
-  listRosterCandidates, listRosterFilters, type FilterKind, type RosterCandidate,
+  getRosterOverview, type RosterClass, listRosterCandidates, listRosterFilters, type FilterKind, type RosterCandidate,
   type RosterFilter, type RosterOption, type RosterReceipt, type RosterSelection,
 } from '../api/roster';
 import { isRoundId, type RoundDetail } from '../api/rounds';
@@ -12,6 +12,10 @@ import { primary, secondary } from '../rounds/RoundEditorFields';
 import { useDrlRead } from '../useDrlRead';
 import { RosterReview, type RosterCommand } from './RosterReview';
 import { reasonLabels, ReasonCounts } from './RosterSummary';
+import { ClassRoster, className, format, initialClassFilters } from './ClassRoster';
+import { SavedRoster } from './SavedRoster';
+import { rosterRequest, type Intent } from './selection';
+import ui from './ClassRoster.module.css';
 import styles from './Roster.module.css';
 
 interface Props {
@@ -28,11 +32,6 @@ const catalogs = [
   ['evaluationClassId', 'EVALUATION_CLASS', 'Lớp đánh giá'],
   ['cohortId', 'COHORT', 'Khóa tuyển sinh'],
 ] as const;
-const modes = {
-  STUDENTS: 'Từng sinh viên', CLASSES_IN_FILTER: 'Theo lớp', ALL_FILTERED: 'Toàn bộ kết quả lọc',
-};
-type Mode = keyof typeof modes;
-
 function readFilter(search: string) {
   const params = new URLSearchParams(search);
   const filter: RosterFilter = {};
@@ -77,28 +76,11 @@ function Catalog({ client, roundId, kind, label, filter, value, onChange, onForb
   );
 }
 
-function Candidates({ rows, selected, mode, toggle, canAdd }: {
-  rows: RosterCandidate[]; selected: Set<string>; mode: Mode; toggle: (id: string) => void; canAdd: boolean;
+function Candidates({ rows, selected, toggle, canAdd }: {
+  rows: RosterCandidate[]; selected: Set<string>; toggle: (id: string) => void; canAdd: boolean;
 }) {
-  const selectableClasses = new Map<string, string>();
-  if (mode === 'CLASSES_IN_FILTER') {
-    for (const row of rows) {
-      if (row.evaluationClassId) {
-        selectableClasses.set(row.evaluationClassId, row.evaluationClassName || row.evaluationClassId);
-      }
-    }
-  }
   return (
     <>
-      {selectableClasses.size > 0 && canAdd && (
-        <fieldset className={styles.classes}>
-          <legend>Lớp trên trang này</legend>
-          {Array.from(selectableClasses, ([id, name]) => (
-            <label key={id}><input type="checkbox" checked={selected.has(id)} onChange={() => toggle(id)}
-              aria-label={`Chọn lớp ${name}`} />{name}</label>
-          ))}
-        </fieldset>
-      )}
       <DataTable ariaLabel="Ứng viên xét điểm rèn luyện">
         <thead><tr>
           <th scope="col">Sinh viên</th><th scope="col">Lớp đào tạo</th>
@@ -108,10 +90,9 @@ function Candidates({ rows, selected, mode, toggle, canAdd }: {
         <tbody>
           {rows.map(row => {
             const eligible = row.reason === 'ELIGIBLE';
-            const chosen = mode === 'ALL_FILTERED' || (mode === 'STUDENTS'
-              ? selected.has(row.studentId) : !!row.evaluationClassId && selected.has(row.evaluationClassId));
+            const chosen = selected.has(row.studentId);
             const name = row.studentName || `Sinh viên ${row.studentId}`;
-            const selectable = canAdd && mode === 'STUDENTS' && eligible;
+            const selectable = canAdd && eligible;
             const Identity = selectable ? 'label' : 'div';
             return (
               <tr key={row.studentId} className={canAdd && chosen && eligible ? kitStyles.tableRowSelected : undefined}>
@@ -138,6 +119,49 @@ function Candidates({ rows, selected, mode, toggle, canAdd }: {
   );
 }
 
+function ClassStudents({ client, roundId, row, selected, canAdd, onForbidden, onClose, toggle }: {
+  client: AuthClient; roundId: string; row: RosterClass; selected: Set<string>; canAdd: boolean;
+  onForbidden: () => void; onClose: () => void; toggle: (id: string) => void;
+}) {
+  const [page, setPage] = useState(0);
+  const [onlyPicked, setOnlyPicked] = useState(true);
+  const { evaluationClassId } = row;
+  const { data, loading, error, retry } = useDrlRead(useCallback((signal: AbortSignal) =>
+    listRosterCandidates(client, roundId, { evaluationClassId }, page, signal),
+    [client, roundId, evaluationClassId, page]));
+  useEffect(() => {
+    if (error instanceof ApiError && error.status === 403) onForbidden();
+  }, [error, onForbidden]);
+  const items = data?.items.filter(item => !onlyPicked || selected.has(item.studentId));
+  const count = row.eligibleStudentIds.filter(id => selected.has(id)).length;
+  return <ModalDialog size="lg" title={className(row) + ' · ' + count + ' SV đang chọn'} onClose={onClose}
+    footer={<button type="button" className={primary} onClick={onClose}>Xong</button>}>
+    <div className={styles.stack}>
+      <div className={ui.tabs}>
+        <button type="button" aria-pressed={onlyPicked} onClick={() => setOnlyPicked(true)}>Đang chọn</button>
+        <button type="button" aria-pressed={!onlyPicked} onClick={() => setOnlyPicked(false)}>Cả lớp</button>
+      </div>
+      <StatePanel loading={loading} error={error} onRetry={retry} empty={items?.length === 0}
+        emptyTitle="Không có sinh viên phù hợp trên trang này" />
+      {data && items && items.length > 0 && <Candidates rows={items} selected={selected} toggle={toggle}
+        canAdd={canAdd && data.allowedActions.includes('create')} />}
+      {data && data.page.totalPages > 1 && <>
+        <p>Phân trang theo toàn bộ sinh viên trong lớp.</p>
+        <PaginationBar page={data.page} onPageChange={setPage} />
+      </>}
+    </div>
+  </ModalDialog>;
+}
+
+type View = 'browse' | 'picked' | 'saved';
+interface Basket {
+  ids: Set<string>;
+  intent: Intent;
+  filter: RosterFilter;
+  rows: RosterClass[];
+}
+const empty: Basket = { ids: new Set(), intent: 'students', filter: {}, rows: [] };
+
 export function RosterPicker({ client, round, listUrl, currentUrl, onNavigate, onSaved }: Props) {
   const { roundId } = round;
   const params = new URL(currentUrl, window.location.origin).searchParams;
@@ -146,65 +170,99 @@ export function RosterPicker({ client, round, listUrl, currentUrl, onNavigate, o
   params.delete('candidatePage');
   const search = params.toString();
   const filter = useMemo(() => readFilter(search), [search]);
-  const [mode, setMode] = useState<Mode>('STUDENTS');
-  const [selected, setSelected] = useState(new Set<string>());
+  const [view, setView] = useState<View>('browse');
+  const [inspected, setInspected] = useState<string>();
+  const [classFilters, setClassFilters] = useState(initialClassFilters);
+  const [pickedFilters, setPickedFilters] = useState(initialClassFilters);
+  const [students, setStudents] = useState(false);
+  const [keyword, setKeyword] = useState('');
+  const [query, setQuery] = useState('');
+  const [savedPage, setSavedPage] = useState(0);
+  const [basket, setBasket] = useState(empty);
+  const [undo, setUndo] = useState<{ basket: Basket; people?: Record<string, RosterOption> }>();
+  const [dialog, setDialog] = useState<'all' | 'clear'>();
   const [review, setReview] = useState<RosterSelection>();
   const [people, setPeople] = useState<Record<string, RosterOption>>({});
   const lastCommand = useRef<RosterCommand | null>(null);
   const [issue, setIssue] = useState('');
   const [denied, setDenied] = useState(false);
   const forbid = useCallback(() => setDenied(true), []);
-  const [pageTarget, setPageTarget] = useState<string>();
-  const dirty = selected.size > 0 || mode === 'ALL_FILTERED' || Object.keys(people).length > 0;
-  useDirtyGuard(dirty && !denied && !review && !pageTarget);
+  const [target, setTarget] = useState<string>();
+  const selected = basket.ids;
+  const dirty = selected.size > 0 || Object.keys(people).length > 0;
+  useDirtyGuard(dirty && !denied && !review && !target);
   useLayoutEffect(() => {
-    if (pageTarget) {
-      onNavigate(pageTarget);
-      setPageTarget(undefined);
+    if (target) {
+      onNavigate(target);
+      setTarget(undefined);
     }
-  }, [pageTarget, onNavigate]);
-  useLayoutEffect(() => { setReview(undefined); }, [currentUrl]);
-  const anchor = useRef<HTMLDivElement>(null);
+  }, [target, onNavigate]);
+  useLayoutEffect(() => { setReview(undefined); setDialog(undefined); setInspected(undefined); }, [currentUrl]);
+  const pending = view === 'picked';
+  const individual = students && view === 'browse';
+  const enabled = !review && !denied && view !== 'saved';
+  const cohortId = pending ? undefined : filter.cohortId;
+  const curriculumType = pending ? undefined : filter.curriculumType;
+  const summary = useDrlRead(useCallback((signal: AbortSignal) =>
+    getRosterOverview(client, roundId, {cohortId, curriculumType}, signal),
+    [client, roundId, cohortId, curriculumType]), enabled);
   const preview = useDrlRead(useCallback((signal: AbortSignal) =>
-    listRosterCandidates(client, roundId, filter, page, signal), [client, roundId, filter, page]), !review && !denied);
+    listRosterCandidates(client, roundId, filter, page, signal, keyword),
+    [client, roundId, filter, page, keyword]), enabled && individual);
   const data = preview.data;
-  const canAdd = !!data?.allowedActions.includes('create');
-  const error = preview.error;
+  const overview = summary.data;
+  const rows = overview?.classes ?? [];
+  const canAdd = !!overview?.allowedActions.includes('create') && (!individual || !!data?.allowedActions.includes('create'));
+  const error = summary.error ?? preview.error;
   const closed = error instanceof ApiError && ['DRL_ROSTER_WINDOW_CLOSED', 'DRL_PUBLISHED_ROSTER_LOCKED'].includes(error.code);
+  const anchor = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!review) anchor.current?.focus();
-  }, [page, review]);
+  }, [page, review, view]);
+
   function applyFilter(next: RosterFilter) {
+    setClassFilters(previous => ({ ...previous, page: 0 }));
     const query = new URLSearchParams();
     for (const [name, value] of Object.entries(next)) {
       if (value) query.set(name, value);
     }
-    onNavigate(listUrl + '&chon=1' + (query.size ? '&' + query : ''));
+    setTarget(listUrl + '&chon=1' + (query.size ? '&' + query : ''));
   }
-  function changePage(nextPage: number) {
-    setIssue('');
-    const query = new URL(currentUrl, window.location.origin);
-    query.searchParams.delete('candidatePage');
-    if (nextPage) query.searchParams.set('candidatePage', String(nextPage));
-    setPageTarget(query.pathname + query.search);
+  function changePage(n: number) {
+    const url = new URL(currentUrl, window.location.origin);
+    url.searchParams.delete('candidatePage');
+    if (n) url.searchParams.set('candidatePage', String(n));
+    setTarget(url.pathname + url.search);
   }
-  function toggle(id: string) {
-    setIssue('');
+  function modify(ids: string[], remove: boolean, all = false) {
+    if (!canAdd) return;
     const next = new Set(selected);
-    if (next.has(id)) next.delete(id);
-    else if (next.size < 10000) next.add(id);
-    else setIssue('Mỗi lượt có thể chọn tối đa 10.000 mục.');
-    setSelected(next);
+    for (const id of ids) {
+      if (remove) next.delete(id);
+      else next.add(id);
+    }
+    setIssue('');
+    setUndo({ basket, people: !next.size ? people : undefined });
+    const intent = (individual || inspected) && !all ? 'students' : all ? 'all' : 'classes';
+    const scope = pending ? {} : filter;
+    setBasket({ ids: next, intent, filter: scope, rows });
+    if (!next.size) setPeople({});
   }
   function check() {
     if (!canAdd) return;
-    if (mode === 'ALL_FILTERED') setReview({ mode, filter });
-    else if (!selected.size) setIssue(mode === 'STUDENTS' ? 'Chọn ít nhất một sinh viên.' : 'Chọn ít nhất một lớp.');
-    else if (mode === 'STUDENTS') setReview({ mode, studentIds: [...selected] });
-    else setReview({ mode, filter, evaluationClassIds: [...selected] });
+    if (!selected.size) return setIssue('Chọn ít nhất một sinh viên.');
+    const selection = rosterRequest(selected, basket.rows, basket.filter, basket.intent) ??
+      (!cohortId && !curriculumType && basket.intent !== 'students'
+        ? rosterRequest(selected, rows, {}, 'classes') : undefined);
+    if (!selection) {
+      setIssue(pending ? 'Lựa chọn riêng lẻ vượt 10.000 sinh viên. Hãy chọn trọn lớp hoặc giảm phạm vi.'
+        : 'Đã chọn trên 10.000 SV. Mở “Xem đã chọn” để kiểm tra trọn lớp hoặc giảm phạm vi.');
+      return;
+    }
+    setReview(selection);
   }
 
-  if (denied || (error instanceof ApiError && error.status === 403)) {
+  if (denied || [summary.error, preview.error].some(e => e instanceof ApiError && e.status === 403)) {
     return <NoticeBanner tone="warn" title="Không đủ quyền truy cập">Bạn không còn quyền thêm sinh viên vào đợt này.</NoticeBanner>;
   }
   if (review) {
@@ -217,67 +275,136 @@ export function RosterPicker({ client, round, listUrl, currentUrl, onNavigate, o
         return next;
       })} />;
   }
-  const eligible = data?.meta.countsByReason.ELIGIBLE ?? 0;
-  const context = mode === 'ALL_FILTERED' ? `${eligible} sinh viên đủ điều kiện trong toàn bộ kết quả lọc`
-    : mode === 'STUDENTS' ? `Đã chọn ${selected.size} sinh viên trên các trang`
-      : `Đã chọn ${selected.size} lớp · Chỉ xét sinh viên thỏa bộ lọc`;
+  const counts = overview?.countsByReason ?? {};
+  const scope = rows.filter(row => (!filter.facultyId || row.facultyId === filter.facultyId) &&
+    (!filter.evaluationClassId || row.evaluationClassId === filter.evaluationClassId));
+  const matching = scope.flatMap(row => row.eligibleStudentIds);
+  const detail = rows.find(row => row.evaluationClassId === inspected);
+  const selectedGroups = (pending ? rows : basket.rows).filter(row => row.eligibleStudentIds.some(id => selected.has(id)));
+  const visibleCount = selectedGroups.reduce((count, row) =>
+    count + row.eligibleStudentIds.filter(id => selected.has(id)).length, 0);
+  const selectedSummary = visibleCount === selected.size && selected.size > 0
+    ? new Set(selectedGroups.map(row => row.facultyId)).size + ' Khoa · ' + selectedGroups.length + ' lớp · ' : '';
+  const cohort = <Catalog key={'COHORT' + search} client={client} roundId={roundId} kind="COHORT"
+    label="Khóa tuyển sinh" filter={filter} value={filter.cohortId} onForbidden={forbid}
+    onChange={value => applyFilter({ ...filter, cohortId: value })} />;
+  const program = <label>Hệ đào tạo
+    <select aria-label="Hệ đào tạo" value={filter.curriculumType ?? ''} onChange={event => {
+      const type = event.currentTarget.value;
+      applyFilter({ ...filter, curriculumType: type === 'CN' || type === 'KS' ? type : undefined });
+    }}>
+      <option value="">Tất cả hệ</option><option value="CN">Cử nhân</option><option value="KS">Kỹ sư</option>
+    </select>
+  </label>;
+  function dock(outside: number) {
+    if (!canAdd) return null;
+    return <div className={ui.dock}>
+      <div aria-live="polite">
+        <div className={styles.line}><strong>Đang chọn {selectedSummary}{format(selected.size)} SV</strong>
+          {undo && <button type="button" className={styles.textButton} onClick={() => {
+            setBasket(undo.basket);
+            if (undo.people) setPeople(undo.people);
+            setUndo(undefined);
+            setIssue('');
+          }}>Hoàn tác</button>}
+        </div>
+        {outside > 0 && <p className={ui.warn}>{format(outside)} SV đang chọn {individual ? 'ngoài trang này' : 'ngoài bộ lọc'}</p>}
+        {issue && <p role="alert" className={styles.error}>{issue}</p>}
+      </div>
+      <div className={styles.line}>
+        {pending && !!selected.size && <button type="button" className={styles.textButton}
+          onClick={() => setDialog('clear')}>Bỏ tất cả</button>}
+        <button type="button" className={secondary} onClick={() => setView(pending ? 'browse' : 'picked')}>
+          {pending ? 'Chọn tiếp' : 'Xem đã chọn'}</button>
+        <button type="button" className={primary} onClick={check}>Kiểm tra danh sách</button>
+      </div>
+    </div>;
+  }
   return (
     <div className={styles.stack} ref={anchor} tabIndex={-1}>
-      <div className={styles.line}>
-        <button type="button" className={secondary} onClick={() => onNavigate(listUrl)}>Về danh sách xét</button>
-        {Object.keys(filter).length > 0 &&
-          <button type="button" className={styles.textButton} onClick={() => applyFilter({})}>Xóa bộ lọc</button>}
+      <div className={ui.switches}>
+        <div className={ui.tabs}>
+          <button type="button" aria-pressed={view === 'browse'} onClick={() => setView('browse')}>Chọn mới</button>
+          <button type="button" aria-pressed={pending} onClick={() => setView('picked')}>Đang chọn ({format(selected.size)})</button>
+          <button type="button" aria-pressed={view === 'saved'} onClick={() => setView('saved')}>Đã thêm</button>
+        </div>
+        {view === 'browse' && !closed && <div className={ui.tabs}>
+          <label><input type="radio" name="display" checked={!students} onChange={() => setStudents(false)} />Theo lớp</label>
+          <label><input type="radio" name="display" checked={students} onChange={() => setStudents(true)} />Từng sinh viên</label>
+        </div>}
       </div>
-      {!closed && <div className={styles.filters}>
-        {catalogs.map(([name, kind, label]) => (
-          <Catalog key={kind + search} client={client} roundId={roundId} kind={kind} label={label}
-            filter={filter} value={filter[name]} onForbidden={forbid} onChange={value => applyFilter({ ...filter, [name]: value })} />
-        ))}
-        <div className={styles.filter}>
-          <label htmlFor="drl-curriculum">Hệ đào tạo</label>
-          <select id="drl-curriculum" value={filter.curriculumType ?? ''} onChange={event => {
-            const type = event.currentTarget.value;
-            applyFilter({ ...filter, curriculumType: type === 'CN' || type === 'KS' ? type : undefined });
-          }}>
-            <option value="">Tất cả</option><option value="CN">Cử nhân</option><option value="KS">Kỹ sư</option>
-          </select>
-        </div>
-      </div>}
-      {closed ? <NoticeBanner tone="warn">Đợt hiện nằm ngoài thời gian cho phép thêm sinh viên.</NoticeBanner>
-        : <StatePanel loading={preview.loading} error={error} onRetry={preview.retry} />}
-      {data && <>
-        {canAdd ? (
-          <fieldset className={styles.modes}>
-            <legend>Cách chọn</legend>
-            {(Object.keys(modes) as Mode[]).map(item => (
-              <label key={item}>
-                <input type="radio" name="selection" checked={mode === item} onChange={() => {
-                  setMode(item);
-                  setSelected(new Set());
-                  setIssue('');
-                }} />{modes[item]}
-              </label>
-            ))}
-          </fieldset>
-        ) : <NoticeBanner tone="warn">Hiện bạn chỉ có thể xem danh sách.</NoticeBanner>}
-        <div className={styles.line}>
-          <strong>{data.page.totalElements} ứng viên</strong>
-          <ReasonCounts counts={data.meta.countsByReason} />
-        </div>
-        {canAdd && <div className={styles.actions}>
-          <div aria-live="polite">{context}
-            {selected.size > 0 && <button type="button" className={styles.textButton}
-              onClick={() => setSelected(new Set())}>Bỏ chọn tất cả</button>}
-            {issue && <p role="alert" className={styles.error}>{issue}</p>}
+      {view === 'saved' ? <SavedRoster client={client} roundId={roundId} page={savedPage} onPage={setSavedPage}
+        onAssignments={() => onNavigate(listUrl.replace('view=danh-sach-xet','view=phan-cong'))} onForbidden={forbid} />
+      : closed ? <NoticeBanner tone="warn">Đợt hiện nằm ngoài thời gian cho phép thêm sinh viên.</NoticeBanner> : <>
+        {view === 'browse' && (Object.keys(filter).length > 0 || individual && (query || keyword)) &&
+          <button type="button" className={styles.textButton} onClick={() => {
+            setQuery(''); setKeyword(''); setClassFilters(initialClassFilters); applyFilter({});
+          }}>Xóa bộ lọc</button>}
+        {individual && <div className={ui.tools}>
+          <form onSubmit={e => { e.preventDefault(); setKeyword(query.trim()); changePage(0); }}>
+            <label>Tìm sinh viên<input type="search" placeholder="MSSV hoặc họ tên · Enter" maxLength={200}
+              value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setKeyword(''); }} /></label>
+          </form>
+          {catalogs.slice(0, 2).map(([name, kind, label]) =>
+            <Catalog key={kind + search} client={client} roundId={roundId} kind={kind} label={label}
+              filter={filter} value={filter[name]} onForbidden={forbid} onChange={value =>
+                applyFilter(name === 'facultyId' ? { ...filter, facultyId: value, evaluationClassId: undefined } : { ...filter, [name]: value })} />)}
+          {cohort}{program}
+        </div>}
+        <StatePanel loading={summary.loading || preview.loading} error={error}
+          onRetry={() => { summary.retry(); preview.retry(); }} />
+        {overview && (!individual || data) && !canAdd && <NoticeBanner tone="warn">Hiện bạn chỉ có thể xem danh sách.</NoticeBanner>}
+        {overview && !individual && <>
+          {!pending && <details><summary>Thống kê theo lý do · {format(Object.values(counts).reduce((a,b) => a+b,0))} SV toàn trường
+            {cohortId || curriculumType ? ' theo khóa và hệ đang lọc' : ''}</summary><ReasonCounts counts={counts} /></details>}
+          <ClassRoster key={view} rows={rows} selected={selected} pending={pending} canAdd={canAdd}
+            filters={pending ? pickedFilters : classFilters} onFilter={pending ? setPickedFilters : setClassFilters}
+            tools={pending ? null : <>{cohort}{program}</>} faculty={filter.facultyId} classId={filter.evaluationClassId}
+            onChange={modify} onOutside={dock}
+            onFaculty={facultyId => applyFilter({ ...filter, facultyId, evaluationClassId: undefined })}
+            onInspect={evaluationClassId => {
+              if (pending) {
+                setInspected(evaluationClassId);
+                return;
+              }
+              setStudents(true); setView('browse'); setKeyword(''); setQuery('');
+              applyFilter({...filter, evaluationClassId});
+            }} />
+          {pending && detail && <ClassStudents client={client} roundId={roundId} row={detail}
+            selected={selected} canAdd={canAdd} onClose={() => setInspected(undefined)} onForbidden={forbid}
+            toggle={id => modify([id], selected.has(id))} />}
+        </>}
+        {data && overview && <>
+          <div className={styles.line}>
+            <strong>{data.page.totalElements} ứng viên</strong><ReasonCounts counts={data.meta.countsByReason} />
           </div>
-          <button type="button" className={primary} onClick={check}>Kiểm tra danh sách</button>
-        </div>}
-        <StatePanel empty={!data.items.length} emptyTitle={page ? 'Trang này trống' : 'Không tìm thấy ứng viên'}
-          emptyAction={page ? <button type="button" className={secondary} onClick={() => changePage(0)}>Về trang đầu</button> : null} />
-        {data.items.length > 0 && <div>
-          <Candidates rows={data.items} mode={mode} selected={selected} toggle={toggle} canAdd={canAdd} />
-          <PaginationBar page={data.page} onPageChange={changePage} />
-        </div>}
+          {canAdd && <div className={ui.bulk}>
+            <button type="button" className={styles.textButton} onClick={() =>
+              modify(data.items.filter(row => row.reason === 'ELIGIBLE').map(row => row.studentId), false)}>
+              Chọn trang này</button>
+            {!keyword && !!matching.length && <button type="button" className={styles.textButton}
+              onClick={() => setDialog('all')}>Chọn toàn bộ kết quả lọc</button>}
+          </div>}
+          <StatePanel empty={!data.items.length} emptyTitle={page ? 'Trang này trống' : 'Không tìm thấy ứng viên'}
+            emptyAction={page ? <button type="button" className={secondary} onClick={() => changePage(0)}>Về trang đầu</button> : null} />
+          {data.items.length > 0 && <div>
+            <Candidates rows={data.items} selected={selected} toggle={id => modify([id], selected.has(id))} canAdd={canAdd} />
+            <PaginationBar page={data.page} onPageChange={changePage} />
+          </div>}
+          {dock(selected.size - data.items.filter(row => selected.has(row.studentId)).length)}
+        </>}
+        {dialog && canAdd && <ModalDialog title={dialog === 'clear' ? 'Bỏ toàn bộ lựa chọn?' : 'Chọn toàn bộ kết quả lọc?'}
+          onClose={() => setDialog(undefined)} footer={<>
+            <button type="button" className={secondary} onClick={() => setDialog(undefined)}>Quay lại</button>
+            <button type="button" className={primary} onClick={() => {
+              if (dialog === 'clear') modify([...selected], true);
+              else modify(matching, false, true);
+              setDialog(undefined);
+            }}>{dialog === 'clear' ? 'Bỏ chọn' : 'Xác nhận chọn'}</button></>}>
+          {dialog === 'clear' ? <p>Bỏ chọn {format(selected.size)} SV trên tất cả các trang. Giữ nguyên danh sách đã thêm.</p>
+            : <p>Chọn {format(matching.length)} SV đủ điều kiện trên tất cả các trang.
+              Tổng sau khi chọn là {format(new Set([...selected,...matching]).size)} SV.</p>}
+        </ModalDialog>}
       </>}
     </div>
   );

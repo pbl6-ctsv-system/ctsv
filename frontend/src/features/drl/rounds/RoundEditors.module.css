@@ -191,7 +191,7 @@ textarea.input {
 }
 
 @media (min-width: 720px) {
-  .create :is(.choices, .schedule) {
+  .create .choices, .editor .schedule {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

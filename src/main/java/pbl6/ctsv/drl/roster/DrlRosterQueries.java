@@ -1,9 +1,9 @@
 package pbl6.ctsv.drl.roster;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiFunction;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -29,11 +30,11 @@ import pbl6.ctsv.drl.roster.DrlRosterWrites.Enrollment;
 import pbl6.ctsv.drl.round.DrlRoundReader.Paging;
 import pbl6.ctsv.drl.web.DrlProblemAdvice;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
-import pbl6.ctsv.foundation.api.StaffReferenceSource.Staff;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.CandidateFilter;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.Classification;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.ManagingUnit;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.StudentIdentity;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.TrainingClass;
 
 /** Read workflows and the common source-selection policy used by the roster write. */
@@ -46,9 +47,7 @@ public final class DrlRosterQueries {
             JOIN dbo.RLKhoaDot AS k ON k.ID = l.KhoaDotID
             """;
     private static final Filter NO_FILTER = new Filter(null, null, null, null);
-    private static final Comparator<Option> OPTION_ORDER = Comparator
-            .comparing(Option::code, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparingLong(option -> Long.parseLong(option.id()));
+    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{M}+");
 
     public record Collection<T>(List<T> items, Paging page, List<String> allowedActions, Meta meta) {}
 
@@ -79,6 +78,32 @@ public final class DrlRosterQueries {
     public record Check(long consideredCount, long eligibleCount, long skippedCount, Map<String, Long> skippedByReason,
                         List<FacultyScope> facultyScopes, List<ClassScope> classScopes) {}
 
+    public record Summary(String roundId, List<String> allowedActions, Map<String, Long> countsByReason,
+                          List<ClassTotals> classes) {}
+
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record ClassTotals(String evaluationClassId, String evaluationClassName, String facultyId, String facultyName,
+                              List<String> eligibleStudentIds, long alreadyCount, long reviewCount) {}
+
+    private static final class ClassCounts {
+        private final Long faculty;
+        private final List<String> eligible = new ArrayList<>();
+        private long already;
+        private long review;
+
+        ClassCounts(Long faculty) {
+            this.faculty = faculty;
+        }
+
+        void count(long student, Reason reason) {
+            switch (reason) {
+                case ELIGIBLE -> eligible.add(id(student));
+                case ALREADY_IN_ROUND -> already++;
+                default -> review++;
+            }
+        }
+    }
+
     enum Reason {
         ALREADY_IN_ROUND, ACADEMIC_NEEDS_VERIFICATION, ACADEMIC_DATA_MISSING, NO_REGISTERED_COURSES,
         MULTIPLE_COMBINED_CLASSES, EVALUATION_CLASS_MISSING, MANAGING_FACULTY_MISSING, ELIGIBLE, UNAVAILABLE_FOR_ROUND
@@ -101,7 +126,7 @@ public final class DrlRosterQueries {
     private final TransactionTemplate reads;
     private final DrlRosterAccess access;
     private final StudentReferenceSource students;
-    private final DrlReferenceData reference;
+    private final DrlPeopleOptions people;
     private final DrlRosterWrites writes;
 
     public DrlRosterQueries(JdbcTemplate jdbc, PlatformTransactionManager transactions, DrlRosterAccess access,
@@ -110,42 +135,96 @@ public final class DrlRosterQueries {
         this.reads = new TransactionTemplate(transactions);
         this.access = access;
         this.students = students;
-        this.reference = reference;
+        this.people = new DrlPeopleOptions(reference);
         this.writes = writes;
     }
 
-    public Collection<Ballot> list(long actor, long roundId, int page, int size) {
+    public Collection<Ballot> list(long actor, long roundId, Filter filter, String keyword, int page, int size) {
         access.requireManage(actor);
         return reads.execute(transaction -> {
             // Appends hold the same round lock, so page membership and count cannot straddle an append.
             access.round(roundId, true);
             access.requireManage(actor);
-            var rows = jdbc.query("SELECT p.ID, p.SinhVienID, l.ID, l.LopID, k.KhoaID " + BALLOT_SCOPE + """
-                    WHERE k.DotID = ?
-                    ORDER BY p.ID OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
-                    """, (row, index) -> new BallotRow(row.getLong(1), row.getLong(2), row.getLong(3),
-                    row.getLong(4), row.getLong(5)), roundId, (long) page * size, size);
-            long total = jdbc.queryForObject("SELECT COUNT_BIG(*) " + BALLOT_SCOPE + " WHERE k.DotID = ?",
-                    Long.class, roundId);
+            String scope = BALLOT_SCOPE + " WHERE k.DotID = ?";
+            var parameters = new ArrayList<Object>();
+            parameters.add(roundId);
+            if (filter.facultyId() != null) {
+                scope += " AND k.KhoaID = ?";
+                parameters.add(filter.facultyId());
+            }
+            if (filter.evaluationClassId() != null) {
+                scope += " AND l.LopID = ?";
+                parameters.add(filter.evaluationClassId());
+            }
+            String search = fold(keyword);
+            long offset = (long) page * size;
+            String query = "SELECT p.ID, p.SinhVienID, l.ID, l.LopID, k.KhoaID " + scope + " ORDER BY p.ID";
+            long total = 0;
+            if (search.isEmpty()) {
+                total = jdbc.queryForObject("SELECT COUNT_BIG(*) " + scope, Long.class, parameters.toArray());
+                query += " OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
+                parameters.add(offset);
+                parameters.add(size);
+            }
+            var rows = jdbc.query(query, (row, index) -> new BallotRow(row.getLong(1), row.getLong(2),
+                    row.getLong(3), row.getLong(4), row.getLong(5)), parameters.toArray());
             var identities = students.studentIdentities(rows.stream().map(BallotRow::studentId)
                     .collect(Collectors.toSet()));
             var classes = students.classIdentities(rows.stream().map(BallotRow::classId).collect(Collectors.toSet()));
-            var faculties = students.unitIdentities(rows.stream().map(BallotRow::facultyId).collect(Collectors.toSet()));
-            var items = rows.stream().map(row -> {
-                var student = identities.get(row.studentId());
-                return new Ballot(id(row.ballotId()), id(row.studentId()), student == null ? null : student.mssv(),
-                        student == null ? null : student.fullName(), id(row.classRoundId()), id(row.classId()),
-                        className(classes.get(row.classId())), id(row.facultyId()), unitName(faculties.get(row.facultyId())),
-                        NO_ACTIONS);
-            }).toList();
-            return collection(roundId, items, page, size, total, NO_ACTIONS, null);
+            // Historical labels come from Foundation by attached IDs. Search before slicing the result.
+            if (!search.isEmpty()) {
+                var matches = rows.stream().filter(row -> matchesStudent(identities.get(row.studentId()), search)
+                        || fold(className(classes.get(row.classId()))).contains(search)).toList();
+                total = matches.size();
+                rows = matches.stream().skip(offset).limit(size).toList();
+            }
+            return collection(roundId, ballots(rows, identities, classes), page, size, total, NO_ACTIONS, null);
         });
     }
 
-    public Collection<Candidate> preview(long actor, long roundId, Filter filter, int page, int size) {
+    private List<Ballot> ballots(List<BallotRow> rows, Map<Long, StudentIdentity> identities,
+                                 Map<Long, TrainingClass> classes) {
+        var faculties = students.unitIdentities(rows.stream().map(BallotRow::facultyId).collect(Collectors.toSet()));
+        return rows.stream().map(row -> {
+            var student = identities.get(row.studentId());
+            return new Ballot(id(row.ballotId()), id(row.studentId()), student == null ? null : student.mssv(),
+                    student == null ? null : student.fullName(), id(row.classRoundId()), id(row.classId()),
+                    className(classes.get(row.classId())), id(row.facultyId()), unitName(faculties.get(row.facultyId())),
+                    NO_ACTIONS);
+        }).toList();
+    }
+
+    private static String fold(String text) {
+        if (text == null) {
+            return "";
+        }
+        String decomposed = Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD);
+        return COMBINING_MARKS.matcher(decomposed).replaceAll("").replace('đ', 'd');
+    }
+
+    private static boolean matchesStudent(StudentIdentity student, String search) {
+        return student != null && (fold(student.mssv()).contains(search) || fold(student.fullName()).contains(search));
+    }
+
+    private CandidateFilter previewFilter(VerifiedSourceContext source, Round round, Filter filter, String keyword) {
+        var marks = marks(round);
+        var scope = candidateFilter(round, filter, null, null, marks);
+        String search = fold(keyword);
+        if (search.isEmpty()) {
+            return scope;
+        }
+        // Narrow IDs inside the same verified snapshot so Foundation counts and pages the filtered set.
+        var ids = students.select(source, scope).stream().map(StudentReferenceSource.Selection::studentId)
+                .collect(Collectors.toCollection(HashSet::new));
+        var identities = students.studentIdentities(ids);
+        ids.removeIf(studentId -> !matchesStudent(identities.get(studentId), search));
+        return candidateFilter(round, filter, null, ids, marks);
+    }
+
+    public Collection<Candidate> preview(long actor, long roundId, Filter filter, String keyword, int page, int size) {
         return withSource(actor, roundId, (source, round) -> {
-            var marks = marks(round);
-            var result = students.preview(source, candidateFilter(round, filter, null, null, marks), page, size);
+            var scope = previewFilter(source, round, filter, keyword);
+            var result = students.preview(source, scope, page, size);
             var counts = new EnumMap<Reason, Long>(Reason.class);
             result.counts().forEach((facts, count) -> counts.merge(reason(facts), count, Long::sum));
             var classIds = new HashSet<Long>();
@@ -169,6 +248,32 @@ public final class DrlRosterQueries {
         });
     }
 
+    public Summary summary(long actor, long roundId, Filter filter) {
+        return withSource(actor, roundId, (source, round) -> {
+            var scope = candidateFilter(round, filter, null, null, marks(round));
+            var reasons = new EnumMap<Reason, Long>(Reason.class);
+            var grouped = new TreeMap<Long, ClassCounts>();
+            var facultyIds = new HashSet<Long>();
+            for (var row : students.select(source, scope)) {
+                var reason = reason(row.classification());
+                reasons.merge(reason, 1L, Long::sum);
+                // Rows without a resolved class contribute to the school totals only.
+                if (row.evaluationClassId() != null) {
+                    addPresent(facultyIds, row.facultyId());
+                    grouped.computeIfAbsent(row.evaluationClassId(), ignored -> new ClassCounts(row.facultyId()))
+                            .count(row.studentId(), reason);
+                }
+            }
+            var classes = students.classIdentities(grouped.keySet());
+            var faculties = students.unitIdentities(facultyIds);
+            var items = new ArrayList<ClassTotals>();
+            grouped.forEach((classId, totals) -> items.add(new ClassTotals(id(classId), className(classes.get(classId)),
+                    id(totals.faculty), unitName(findIdentity(faculties, totals.faculty)), List.copyOf(totals.eligible),
+                    totals.already, totals.review)));
+            return new Summary(id(roundId), CREATE, byReason(reasons), List.copyOf(items));
+        });
+    }
+
     public Collection<Option> filters(long actor, long roundId, FilterKind kind, Filter filter, int page, int size) {
         return withSource(actor, roundId, (source, round) -> {
             var remaining = switch (kind) {
@@ -182,7 +287,8 @@ public final class DrlRosterQueries {
                 case EVALUATION_CLASS -> classOptions(rows);
                 case COHORT -> cohortOptions(source, round.semesterId(), rows);
             };
-            return optionPage(roundId, options, null, page, size);
+            var result = DrlPeopleOptions.optionPage(options, null, page, size);
+            return collection(roundId, result.items(), page, size, result.totalElements(), NO_ACTIONS, null);
         });
     }
 
@@ -230,14 +336,8 @@ public final class DrlRosterQueries {
             if (rows.stream().noneMatch(row -> reason(row.classification()) == Reason.ELIGIBLE)) {
                 throw DrlProblemAdvice.notFound();
             }
-            var options = switch (role) {
-                case LEADER -> reference.findClassRoster(source, round.semesterId(), scopeId).members().stream()
-                        .map(student -> new Option(id(student.studentId()), student.mssv(), student.fullName(), NO_ACTIONS))
-                        .toList();
-                case ADVISOR -> staffOptions(reference.findHomeroomReplacementCandidates(source, scopeId, keyword));
-                case REPRESENTATIVE -> staffOptions(reference.findFacultyRepresentatives(source, scopeId));
-            };
-            return optionPage(roundId, options, role == Role.ADVISOR ? null : keyword, page, size);
+            var result = people.find(source, round.semesterId(), role, scopeId, keyword, page, size);
+            return collection(roundId, result.items(), page, size, result.totalElements(), NO_ACTIONS, null);
         });
     }
 
@@ -376,26 +476,6 @@ public final class DrlRosterQueries {
             }
         }
         return List.copyOf(options.values());
-    }
-
-    private static List<Option> staffOptions(List<Staff> staff) {
-        return staff.stream().map(person -> new Option(id(person.id()), person.code(), person.fullName(), NO_ACTIONS))
-                .toList();
-    }
-
-    private static Collection<Option> optionPage(long roundId, List<Option> options, String keyword, int page, int size) {
-        String needle = keyword == null ? "" : keyword.toLowerCase(Locale.ROOT);
-        var matches = options.stream()
-                .filter(option -> needle.isEmpty() || contains(option.code(), needle) || contains(option.name(), needle))
-                .sorted(OPTION_ORDER)
-                .toList();
-        int start = (int) Math.min((long) page * size, matches.size());
-        int end = (int) Math.min((long) start + size, matches.size());
-        return collection(roundId, List.copyOf(matches.subList(start, end)), page, size, matches.size(), NO_ACTIONS, null);
-    }
-
-    private static boolean contains(String value, String lowerCasePart) {
-        return value != null && value.toLowerCase(Locale.ROOT).contains(lowerCasePart);
     }
 
     private static <T> Collection<T> collection(long roundId, List<T> items, int page, int size, long total,

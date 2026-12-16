@@ -32,16 +32,19 @@ const roles = {
   REPRESENTATIVE: 'Đại diện',
 };
 
-function personLabel(person: RosterOption) {
+export function personLabel(person: RosterOption) {
   if (person.name && person.code) {
     return `${person.name} (${person.code})`;
   }
   return person.name || person.code || `Mã số ${person.id}`;
 }
 
-function AssignmentChooser({ client, roundId, target, onForbidden, onSelect, onClose }:
+export function AssignmentChooser({ client, roundId, target, onForbidden, onSelect, onClose,
+  loadChoices = listAssignmentChoices, onConflict }:
   Pick<AssignmentProps, 'client' | 'roundId' | 'onForbidden'> & {
     target: Target;
+    loadChoices?: typeof listAssignmentChoices;
+    onConflict?: (error: Error) => void;
     onSelect: (person: RosterOption) => void;
     onClose: () => void;
   }) {
@@ -61,14 +64,16 @@ function AssignmentChooser({ client, roundId, target, onForbidden, onSelect, onC
   }, [search, waiting]);
 
   const load = useCallback((signal: AbortSignal) =>
-    listAssignmentChoices(client, roundId, target.role, target.scopeId, keyword, page, signal),
-    [client, roundId, target.role, target.scopeId, keyword, page]);
+    loadChoices(client, roundId, target.role, target.scopeId, keyword, page, signal),
+    [loadChoices, client, roundId, target.role, target.scopeId, keyword, page]);
   const { data, loading, error, retry } = useDrlRead(load, !waiting);
   useEffect(() => {
     if (error instanceof ApiError && error.status === 403) {
       onForbidden();
+    } else if (error instanceof ApiError && (error.status === 409 || error.code.startsWith('SYNC_'))) {
+      onConflict?.(error);
     }
-  }, [error, onForbidden]);
+  }, [error, onForbidden, onConflict]);
 
   return (
     <ModalDialog title={target.title} onClose={onClose}>

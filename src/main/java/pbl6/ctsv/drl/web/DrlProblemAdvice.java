@@ -72,6 +72,17 @@ public final class DrlProblemAdvice {
                 "Trạng thái không hợp lệ", detail, List.of(), null);
     }
 
+    public static Problem reassignmentBlocked(String field, String reason) {
+        String detail = "Không thể thay người ở vị trí này do trạng thái ký hồ sơ.";
+        return new Problem(HttpStatus.CONFLICT, "DRL_REASSIGNMENT_BLOCKED", NO_AUTHZ_ACTION,
+                "Không thể thay người", detail, List.of(new ErrorLocation("FIELD", field, reason, detail)), null);
+    }
+
+    public static Problem emptyRound() {
+        return new Problem(HttpStatus.UNPROCESSABLE_ENTITY, "DRL_ROUND_EMPTY", NO_AUTHZ_ACTION,
+                "Đợt chưa có sinh viên", "Cần thêm ít nhất một sinh viên trước khi mở đợt.", List.of(), null);
+    }
+
     public static Problem noChange() {
         return new Problem(HttpStatus.UNPROCESSABLE_ENTITY, "DRL_NO_CHANGE", NO_AUTHZ_ACTION,
                 "Dữ liệu không thay đổi", "Các giá trị gửi lên trùng với dữ liệu hiện tại.", List.of(), null);
