@@ -1,0 +1,136 @@
+.catalog,
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-4);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--ed-text-1);
+}
+
+.results {
+  gap: var(--ed-sp-3);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-3);
+  flex-wrap: wrap;
+}
+
+.header h1 {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ed-text-md);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.header h1 {
+  font-size: var(--ed-text-xl);
+  letter-spacing: -0.025em;
+}
+
+.search {
+  flex: 1 1 145px;
+  max-width: 320px;
+}
+
+.results .relation {
+  width: min(230px, 27%);
+}
+
+.results .viewAccounts {
+  color: var(--ed-accent);
+}
+
+.results td {
+  overflow-wrap: anywhere;
+}
+
+.results td:first-child {
+  width: 25%;
+}
+
+.results td:last-child {
+  width: 14%;
+}
+
+.results strong {
+  font-weight: 600;
+}
+
+.links {
+  display: grid;
+  gap: var(--ed-sp-2);
+  list-style: none;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.code {
+  display: block;
+  color: var(--ed-text-3);
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-xs);
+  margin-top: var(--ed-sp-1);
+}
+
+.muted {
+  color: var(--ed-text-3);
+  font-size: var(--ed-text-compact);
+}
+
+@media (min-width: 641px) and (max-width: 1060px) {
+  .results :is(th, td) {
+    padding-inline: var(--ed-sp-2);
+    white-space: normal;
+  }
+
+  .results td:first-child {
+    width: 21%;
+  }
+
+  .results td:has(.viewAccounts) {
+    min-width: 108px;
+  }
+}
+
+@media (max-width: 640px) {
+  .results .relation,
+  .search {
+    width: 100%;
+    max-width: none;
+  }
+
+  .results .viewAccounts {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+
+  .results td:first-child,
+  .results td:last-child {
+    width: auto;
+  }
+
+  .results td:first-child,
+  .results td.relationships {
+    align-items: start;
+    flex-direction: column;
+    gap: var(--ed-sp-1);
+    text-align: left;
+  }
+
+  .results td.relationships::before {
+    max-width: none;
+  }
+
+  .links {
+    max-width: 100%;
+  }
+}

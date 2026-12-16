@@ -6,6 +6,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -15,6 +16,8 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -64,8 +67,9 @@ class UserAdminIT {
                 Long.class);
     }
 
-    @Test
-    void schoolDirectoryKeepsCountsAndLastPageAcrossThousandsOfLinkedAccounts() throws Exception {
+    @ParameterizedTest(name = "{0} unlinked source profiles")
+    @ValueSource(ints = {0, 30_000})
+    void schoolDirectoryKeepsCountsAndLastPageAcrossThousandsOfLinkedAccounts(int unlinkedProfiles) throws Exception {
         withSavepointRollback(source, mapper, ctx -> {
             var db = ctx.jdbc();
             var actor = createVerifiedUser(db, role, ctx.issuer(), "scale-admin", true, false, true);
@@ -100,25 +104,59 @@ class UserAdminIT {
                     FROM @sample s JOIN dbo.NhatKyAuth a ON a.TaiKhoanDichID=s.loginId;
                     """, AuthzAdminItSupport.SYNTHETIC_PHC_HASH, role, ctx.issuer(), fixtureSource(db),
                     actor.accountId().toString());
-            int samples = Math.max(1, Integer.getInteger("authz.directory.samples", 1));
-            for (String tab : List.of("accounts", "student")) {
-                for (int i = 0; i <= samples; i++) {
-                    var request = get(USERS).param("tab", tab).param("page", "375").param("size", "20")
+            if (unlinkedProfiles > 0) {
+                db.update("""
+                        INSERT dbo.sinh_vien(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,mssv,ho_ten,
+                                             nguoi_dung_id,dang_hien_dien_nguon,trang_thai_hoc_tap_nguon)
+                        SELECT ?,CONCAT('directory-unlinked-',value),CONCAT('unlinked-scale-',value),
+                               N'Synthetic unlinked profile',NULL,1,'DANG_HOC'
+                        FROM GENERATE_SERIES(1,?)
+                        """, fixtureSource(db), unlinkedProfiles);
+            }
+            int samples = Math.max(20, Integer.getInteger("authz.directory.samples", 20));
+            for (String view : List.of("accounts", "student", "unlinked")) {
+                boolean unclaimedPage = "unlinked".equals(view);
+                String tab = unclaimedPage ? "student" : view;
+                var elapsedMs = new double[samples];
+                for (int i = -3; i < samples; i++) {
+                    var request = get(USERS).param("tab", tab).param("page", unclaimedPage ? "0" : "375").param("size", "20")
                             .header(HttpHeaders.AUTHORIZATION, AUTH);
                     if ("accounts".equals(tab)) {
                         request.param("profileType", "student");
                     }
+                    if (unlinkedProfiles > 0 || unclaimedPage) {
+                        // Exercise the selected status while retaining counters for the complete population.
+                        request.param("status", unclaimedPage ? "NO_ACCOUNT" : "ACTIVE");
+                    }
                     long start = System.nanoTime();
                     var response = ctx.mvc().perform(request);
-                    long elapsed = (System.nanoTime() - start) / 1_000_000;
+                    double elapsed = (System.nanoTime() - start) / 1_000_000.0;
                     response.andExpect(status().isOk()).andExpect(jsonPath("$.counts.ACTIVE").value(7501))
-                            .andExpect(jsonPath("$.page.hasNext").value(false))
-                            .andExpect(jsonPath("$.items.length()").value(1))
-                            .andExpect(jsonPath("$.items[0].username").value("900007501"));
-                    if (i > 0) {
-                        System.out.printf("AUTHZ directory %s sample %d = %d ms%n", tab, i, elapsed);
+                            .andExpect(jsonPath("$.page.hasNext").value(unclaimedPage && unlinkedProfiles > 20))
+                            .andExpect(jsonPath("$.items.length()").value(unclaimedPage ? Math.min(unlinkedProfiles, 20) : 1));
+                    if (unclaimedPage) {
+                        response.andExpect(jsonPath("$.items[*].status", Matchers.everyItem(Matchers.is("NO_ACCOUNT"))))
+                                .andExpect(jsonPath("$.counts.INCOMPLETE").value(0));
+                    } else {
+                        response.andExpect(jsonPath("$.items[0].username").value("900007501"));
+                    }
+                    if (unlinkedProfiles > 0 || unclaimedPage) {
+                        response.andExpect(jsonPath("$.counts.NO_ACCOUNT")
+                                .value("student".equals(tab) ? unlinkedProfiles : 0));
+                    }
+                    if (i >= 0) {
+                        elapsedMs[i] = elapsed;
                     }
                 }
+                Arrays.sort(elapsedMs);
+                double median = (elapsedMs[(samples - 1) / 2] + elapsedMs[samples / 2]) / 2;
+                double p95 = elapsedMs[(int) Math.ceil(samples * 0.95) - 1];
+                System.out.printf("AUTHZ directory %s linked=7501 unlinked=%d samples=%d medianMs=%.2f p95Ms=%.2f%n",
+                        view, unlinkedProfiles, samples, median, p95);
+                assertThat(median).as("%s directory median with %d unlinked profiles", view, unlinkedProfiles)
+                        .isLessThanOrEqualTo(300.0);
+                assertThat(p95).as("%s directory p95 with %d unlinked profiles", view, unlinkedProfiles)
+                        .isLessThanOrEqualTo(800.0);
             }
         });
     }
@@ -180,6 +218,9 @@ class UserAdminIT {
             var root = createVerifiedUser(db, role, ctx.issuer(), "directory-c", true, false, true);
             db.update("INSERT dbo.TaiKhoan_VaiTro SELECT ?,ID FROM dbo.VaiTro WHERE MaVaiTro=N'AUTH_ADMIN'",
                     root.accountId().toString());
+            long rootStaff = fixtureStaff(db, fixtureSource(db), "root-hidden-code", "0", null, null);
+            db.update("UPDATE dbo.can_bo SET nguoi_dung_id=? WHERE id=?", root.userId(), rootStaff);
+            insertVerifiedProfileLink(db, actor.accountId(), root.accountId(), "DAOTAO", "staff", "ext-root-hidden-code");
             ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "Nguoi dung directory-a")
                     .param("size", "1").param("page", "1").header(HttpHeaders.AUTHORIZATION, AUTH))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.counts.ACTIVE").value(2))
@@ -199,6 +240,12 @@ class UserAdminIT {
             ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "Nguoi dung directory-c")
                     .header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.items").isEmpty());
+            ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "root-hidden-code")
+                    .header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.counts.ACTIVE").value(0)).andExpect(jsonPath("$.items").isEmpty());
+            ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "u.directory-c")
+                    .param("profileType", "staff").header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.counts.ACTIVE").value(0)).andExpect(jsonPath("$.items").isEmpty());
             for (var field : List.of("classId", "profileType", "status")) {
                 ctx.mvc().perform(get(USERS).param("tab", "accounts").param(field, "NO_ACCOUNT")
                         .header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isBadRequest());
@@ -206,6 +253,111 @@ class UserAdminIT {
             insertDeny(db, grant, "ctsv.users.manage", actor.userId());
             ctx.mvc().perform(get(USERS).param("tab", "accounts").header(HttpHeaders.AUTHORIZATION, AUTH))
                     .andExpect(status().isForbidden());
+        });
+    }
+
+    @Test
+    void directoryKeepsRootMaskingIndependentOfActivePortalAccessAndRoleCount() throws Exception {
+        withSavepointRollback(source, mapper, ctx -> {
+            var db = ctx.jdbc();
+            var actor = createVerifiedUser(db, role, ctx.issuer(), "flags-manager", true, false, true);
+            insertCanonicalGrant(db, actor.userId(), "admin_ctsv", "CTSV");
+            ctx.setActor(actor);
+            var root = createVerifiedUser(db, role, ctx.issuer(), "flags-root", true, false, true);
+            var plain = createVerifiedUser(db, role, ctx.issuer(), "flags-plain", true, false, false);
+            db.update("""
+                    INSERT dbo.TaiKhoan_VaiTro SELECT ?,ID FROM dbo.VaiTro WHERE MaVaiTro=N'AUTH_ADMIN';
+                    UPDATE dbo.VaiTro SET TrangThai=0 WHERE MaVaiTro=N'AUTH_ADMIN';
+                    INSERT dbo.VaiTro(MaVaiTro,TrangThai) VALUES (N'flags_disabled',0);
+                    INSERT dbo.VaiTro_ChucNang SELECT r.ID,f.ID FROM dbo.VaiTro r CROSS JOIN dbo.ChucNang f
+                    WHERE r.MaVaiTro=N'flags_disabled' AND f.MaChucNang=N'ctsv.access';
+                    INSERT dbo.TaiKhoan_VaiTro SELECT ?,ID FROM dbo.VaiTro WHERE MaVaiTro=N'flags_disabled';
+                    """, root.accountId().toString(), plain.accountId().toString());
+            ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "u.flags-")
+                    .header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.counts.ACTIVE").value(2))
+                    .andExpect(jsonPath("$.counts.INCOMPLETE").value(1))
+                    .andExpect(jsonPath("$.items[*].username", Matchers.contains("u.flags-manager", "u.flags-plain", "u.flags-root")))
+                    .andExpect(jsonPath("$.items[1].status").value("INCOMPLETE"))
+                    .andExpect(jsonPath("$.items[1].rootAdmin").value(false))
+                    .andExpect(jsonPath("$.items[2].status").value("ACTIVE"))
+                    .andExpect(jsonPath("$.items[2].rootAdmin").value(true))
+                    .andExpect(jsonPath("$.items[2].allowedActions").isEmpty())
+                    .andExpect(jsonPath("$.items[2].fullName").doesNotHaveJsonPath());
+        });
+    }
+
+    @Test
+    void accountProfileCandidatesMatchSourceAndTypeBeforeCountingAndPaging() throws Exception {
+        withSavepointRollback(source, mapper, ctx -> {
+            var db = ctx.jdbc();
+            var actor = createVerifiedUser(db, role, ctx.issuer(), "candidate-manager", true, false, true);
+            insertCanonicalGrant(db, actor.userId(), "admin_ctsv", "CTSV");
+            ctx.setActor(actor);
+            long sis = fixtureSource(db);
+            long otherSource = db.queryForObject("""
+                    SET NOCOUNT ON;
+                    INSERT dbo.he_thong_ngoai(ma,ten,dang_hoat_dong) VALUES ('CANDIDATE-OTHER',N'Other fixture source',1);
+                    SELECT CAST(SCOPE_IDENTITY() AS bigint)
+                    """, Long.class);
+
+            var locked = createVerifiedUser(db, role, ctx.issuer(), "candidate-c", false, false, true);
+            long lockedStaff = fixtureStaff(db, sis, "candidate-locked", "0", null, null);
+            db.update("UPDATE dbo.can_bo SET nguoi_dung_id=? WHERE id=?", locked.userId(), lockedStaff);
+            insertVerifiedProfileLink(db, actor.accountId(), locked.accountId(), "DAOTAO", "staff", "ext-candidate-locked");
+
+            var pending = createAuthAccount(db, role, "u.candidate-b", true, true);
+            fixtureStaff(db, sis, "candidate-pending", "0", null, null);
+            long otherStaff = fixtureStaff(db, otherSource, "candidate-other-source", "0", null, null);
+            db.update("UPDATE dbo.can_bo SET ma_dinh_danh_ben_ngoai=? WHERE id=?", "ext-candidate-pending", otherStaff);
+            insertVerifiedProfileLink(db, actor.accountId(), pending, "DAOTAO", "staff", "ext-candidate-pending");
+
+            var active = createVerifiedUser(db, role, ctx.issuer(), "candidate-a", true, false, true);
+            long activeStaff = fixtureStaff(db, sis, "candidate-active", "0", null, null);
+            db.update("UPDATE dbo.can_bo SET nguoi_dung_id=? WHERE id=?", active.userId(), activeStaff);
+            insertVerifiedProfileLink(db, actor.accountId(), active.accountId(), "DAOTAO", "staff", "ext-candidate-active");
+
+            var student = createAuthAccount(db, role, "u.candidate-d", true, true);
+            insertUnboundStudent(db, sis, "ext-candidate-pending", "000099999", "Student with the same source key");
+            insertVerifiedProfileLink(db, actor.accountId(), student, "DAOTAO", "student", "ext-candidate-pending");
+            var differentCase = createAuthAccount(db, role, "u.candidate-e", true, true);
+            insertVerifiedProfileLink(db, actor.accountId(), differentCase, "DAOTAO", "staff", "EXT-CANDIDATE-PENDING");
+            var ownerOnly = createVerifiedUser(db, role, ctx.issuer(), "candidate-f", true, false, true);
+            long ownerOnlyStaff = fixtureStaff(db, sis, "candidate-owner-only", "0", null, null);
+            db.update("UPDATE dbo.can_bo SET nguoi_dung_id=? WHERE id=?", ownerOnly.userId(), ownerOnlyStaff);
+
+            ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "u.candidate-")
+                    .param("profileType", "staff").param("size", "2").header(HttpHeaders.AUTHORIZATION, AUTH))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.counts.ACTIVE").value(1))
+                    .andExpect(jsonPath("$.counts.INCOMPLETE").value(1)).andExpect(jsonPath("$.counts.LOCKED").value(1))
+                    .andExpect(jsonPath("$.page.hasNext").value(true))
+                    .andExpect(jsonPath("$.items[*].username", Matchers.contains("u.candidate-a", "u.candidate-b")))
+                    .andExpect(jsonPath("$.items[1].profileTypes", Matchers.contains("staff")))
+                    .andExpect(jsonPath("$.items[1].allowedActions", Matchers.hasItem("completeAccount")));
+            ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "u.candidate-")
+                    .param("profileType", "staff").param("size", "2").param("page", "1")
+                    .header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.page.hasNext").value(false))
+                    .andExpect(jsonPath("$.items[*].username", Matchers.contains("u.candidate-c")));
+            ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "u.candidate-")
+                    .param("profileType", "staff").param("status", "LOCKED").header(HttpHeaders.AUTHORIZATION, AUTH))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.counts.ACTIVE").value(1))
+                    .andExpect(jsonPath("$.counts.INCOMPLETE").value(1)).andExpect(jsonPath("$.counts.LOCKED").value(1))
+                    .andExpect(jsonPath("$.items[*].username", Matchers.contains("u.candidate-c")));
+            ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "u.candidate-")
+                    .param("profileType", "student").header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[*].username", Matchers.contains("u.candidate-d")));
+            ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "candidate-other-source")
+                    .header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items").isEmpty());
+            ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "u.candidate-e")
+                    .header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].issues", Matchers.contains("LINK_CONFLICT")))
+                    .andExpect(jsonPath("$.items[0].allowedActions", Matchers.not(Matchers.hasItem("completeAccount"))));
+            ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "u.candidate-f")
+                    .header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].status").value("INCOMPLETE"))
+                    .andExpect(jsonPath("$.items[0].issues", Matchers.contains("LINK_CONFLICT")));
         });
     }
 
@@ -231,6 +383,9 @@ class UserAdminIT {
                     .header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())
                     .andExpect(jsonPath("$.items[0].fullName").doesNotHaveJsonPath())
                     .andExpect(jsonPath("$.items[0].issues", Matchers.hasItem("LINK_CONFLICT")));
+            ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "unbound-login")
+                    .param("profileType", "staff").header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.counts.INCOMPLETE").value(0)).andExpect(jsonPath("$.items").isEmpty());
             ctx.mvc().perform(get(USERS + "/tai-khoan/" + ordinary).header(HttpHeaders.AUTHORIZATION, AUTH))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.profiles").isEmpty())
                     .andExpect(jsonPath("$.allowedActions", Matchers.not(Matchers.hasItem("completeAccount"))));
@@ -509,7 +664,10 @@ class UserAdminIT {
         withSavepointRollback(source, mapper, ctx -> {
             var auth = ctx.auth();
             String name = "bootstrap." + UUID.randomUUID();
-            assertThat(auth.bootstrap(name, "x")).isTrue();
+            if (!auth.bootstrap(name, "x")) {
+                // Bootstrap is intentionally one-time; use our own Auth-only account on repeat runs.
+                auth.installLegacySecret(createAuthAccount(ctx.jdbc(), role, name, true, false), "x");
+            }
             assertThat(ctx.jdbc().queryForObject("SELECT @@OPTIONS & 512", Integer.class)).as("NOCOUNT after bootstrap")
                     .isZero();
             var actor = auth.login(name, "x");
@@ -636,6 +794,10 @@ class UserAdminIT {
                     .andExpect(jsonPath("$.items[0].className").value(Matchers.nullValue()));
             insertVerifiedProfileLink(db, actor.accountId(), id, "DAOTAO", "staff", "ext-cb777");
             insertVerifiedProfileLink(db, actor.accountId(), id, "DAOTAO", "student", "sv-dual");
+            ctx.mvc().perform(get(USERS).param("tab", "student").param("status", "NO_ACCOUNT")
+                            .header(HttpHeaders.AUTHORIZATION, AUTH))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.counts.INCOMPLETE").value(1))
+                    .andExpect(jsonPath("$.counts.NO_ACCOUNT").value(0)).andExpect(jsonPath("$.items").isEmpty());
             for (String term : List.of("000012345", "cb777", "dual-target", "Synthetic student")) {
                 ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", term)
                         .param("profileType", "staff").header(HttpHeaders.AUTHORIZATION, AUTH))

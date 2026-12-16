@@ -1,0 +1,38 @@
+.drawer {
+  --ed-border-ctrl: var(--ed-text-3);
+}
+
+.drawer form {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.drawer form :is(input, select, textarea) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.drawer form label:has(input[type='checkbox']) {
+  cursor: pointer;
+}
+
+.drawer form label:has(input:disabled) {
+  cursor: default;
+}
+
+@media (max-width: 700px) {
+  .drawer form :is(input:not([type='checkbox']), select, textarea) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  .drawer dialog :is(button, summary, label:has(input[type='checkbox'])) {
+    min-height: 44px;
+  }
+
+  .drawer dialog button {
+    min-width: 44px;
+    padding-inline: var(--ed-sp-2);
+  }
+}

@@ -23,13 +23,50 @@ final class AuthRepository {
     Account byUsername(String canonical) {
         return one(jdbc.query("SELECT "+ACCOUNT_COLUMNS+" FROM dbo.TaiKhoan WHERE TenDangNhapChuanHoa=?",ACCOUNT,canonical));
     }
-    AuthViews.AccountPage search(String q,int page,int size){
-        String pattern=q==null?null:"%"+escapeLikeLiteral(q)+"%";
-        String where=" WHERE (? IS NULL OR TenDangNhap LIKE ? ESCAPE '~')";
-        long count=jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.TaiKhoan"+where,Long.class,pattern,pattern);
-        var rows=jdbc.query("SELECT ID,TenDangNhap,TrangThai FROM dbo.TaiKhoan"+where+" ORDER BY TenDangNhapChuanHoa,ID OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
-            (r,n)->new AuthViews.AccountSummary(uuid(r,"ID"),r.getString("TenDangNhap"),r.getBoolean("TrangThai")),pattern,pattern,(long)page*size,size);
-        return new AuthViews.AccountPage(rows,page,size,count);
+    AuthViews.AccountPage search(String q, Boolean active, Long roleId, boolean readRoles, int page, int size) {
+        String where = " FROM dbo.TaiKhoan a WHERE 1=1";
+        var args = new ArrayList<Object>();
+        if (q != null) {
+            where += " AND a.TenDangNhap LIKE ? ESCAPE '~'";
+            args.add("%" + escapeLikeLiteral(q) + "%");
+        }
+        if (active != null) {
+            where += " AND a.TrangThai = ?";
+            args.add(active);
+        }
+        if (roleId != null) {
+            where += " AND EXISTS (SELECT 1 FROM dbo.TaiKhoan_VaiTro x WHERE x.TaiKhoanID=a.ID AND x.VaiTroID=?)";
+            args.add(roleId);
+        }
+        long count = jdbc.queryForObject("SELECT COUNT_BIG(*)" + where, Long.class, args.toArray());
+        args.add((long) page * size);
+        args.add(size);
+        var rows = jdbc.query("SELECT a.ID, a.TenDangNhap, a.TrangThai" + where
+                        + " ORDER BY a.TenDangNhapChuanHoa, a.ID OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+                (r, n) -> new AuthViews.AccountSummary(uuid(r, "ID"), r.getString("TenDangNhap"),
+                        r.getBoolean("TrangThai"), readRoles ? new ArrayList<>() : null), args.toArray());
+        var options = readRoles ? loadAssignedRoles(rows) : null;
+        return new AuthViews.AccountPage(rows, page, size, count, options);
+    }
+
+    // Login assignments survive an account lock or a disabled role. Include the full catalog even for an empty page.
+    private List<AuthViews.Role> loadAssignedRoles(List<AuthViews.AccountSummary> accounts) {
+        var assignments = new HashMap<UUID, List<AuthViews.Role>>();
+        for (var account : accounts) assignments.put(account.accountId(), account.assignedRoles());
+        var options = new LinkedHashMap<String, AuthViews.Role>();
+        String ids = accounts.isEmpty() ? "NULL" : String.join(",", Collections.nCopies(accounts.size(), "?"));
+        jdbc.query("""
+                SELECT r.ID, r.MaVaiTro, r.TenVaiTro, r.TrangThai, ar.TaiKhoanID
+                FROM dbo.VaiTro r
+                LEFT JOIN dbo.TaiKhoan_VaiTro ar ON ar.VaiTroID=r.ID AND ar.TaiKhoanID IN (%s)
+                ORDER BY r.ID
+                """.formatted(ids), rs -> {
+                    var item = role(rs, 0);
+                    options.putIfAbsent(item.id(), item);
+                    String accountId = rs.getString("TaiKhoanID");
+                    if (accountId != null) assignments.get(UUID.fromString(accountId)).add(item);
+                }, accounts.stream().map(row -> row.accountId().toString()).toArray());
+        return List.copyOf(options.values());
     }
 
     static String escapeLikeLiteral(String raw) {

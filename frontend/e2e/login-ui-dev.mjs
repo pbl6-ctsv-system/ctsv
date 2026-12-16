@@ -14,13 +14,19 @@ delete process.env.CTSV_DEV_SMOKE_PASSWORDS;
 const username=config.Accounts.student.Username,password=passwords.student;
 assert(typeof password==='string'&&password.length>0,'Synthetic student credential is required');
 const origin='https://127.0.0.1:'+config.FrontendPort;
-const evidence=path.resolve('.local/login-ui-dev');await mkdir(evidence,{recursive:true});
+const evidence=path.resolve(process.env.CTSV_DEV_SMOKE_EVIDENCE??'.local/login-ui-dev');await mkdir(evidence,{recursive:true});
 const report={origin,backend:'https://127.0.0.1:'+config.BackendPort,database:'localhost\\DEV2022 / ctsv_dev',mode:'REAL launcher / Auth / SQL Server; verified TLS; synthetic student; no business writes',cases:[]};
 const safe=value=>String(value).replaceAll(password,'[REDACTED]').replace(/eyJ[A-Za-z0-9_.-]+/g,'[REDACTED_JWT]').replace(/ctsv_refresh=[A-Za-z0-9_-]+/g,'ctsv_refresh=[REDACTED]');
 const browser=await chromium.launch({channel:'chrome',headless:true});
 const context=await browser.newContext({ignoreHTTPSErrors:false,viewport:{width:1280,height:900}});
 const page=await context.newPage();page.setDefaultTimeout(20000);
 const errors=[];page.on('pageerror',error=>errors.push(safe(error.message)));
+await page.route(url=>url.pathname.startsWith('/api/'),async route=>{
+ const request=route.request(),pathname=new URL(request.url()).pathname;
+ const session=request.method()==='POST'&&/^\/api\/xac-thuc\/(dang-nhap|dang-xuat|lam-moi-token)$/.test(pathname);
+ if(!['GET','HEAD','OPTIONS'].includes(request.method())&&!session){errors.push('blocked unexpected business write');await route.abort();return;}
+ await route.continue();
+});
 const network=[];
 page.on('request',request=>{if(new URL(request.url()).pathname.startsWith('/api/'))network.push({method:request.method(),path:new URL(request.url()).pathname});});
 page.on('requestfailed',request=>{if(new URL(request.url()).pathname.startsWith('/api/'))network.push({path:new URL(request.url()).pathname,failure:request.failure()?.errorText});});
@@ -53,9 +59,12 @@ try{
   await fill(password);
   const request=page.waitForRequest(value=>value.url().endsWith('/api/xac-thuc/dang-nhap'));
   const response=page.waitForResponse(value=>value.url().endsWith('/api/xac-thuc/dang-nhap'));
+  const permissions=page.waitForResponse(value=>value.url().endsWith('/api/ctsv/nen-tang/toi/quyen-han'));
   await page.getByLabel('Mật khẩu',{exact:true}).press('Enter');
   assert.equal((await response).status(),200);assert.equal((await request).headers()['x-csrf-protection'],'1');
-  await page.getByRole('heading',{name:'Trang chủ CTSV',exact:true}).waitFor();
+  assert.equal((await permissions).status(),200);
+  await page.getByRole('heading',{name:'Tổng quan',exact:true}).waitFor();
+  await page.getByText('Đang kiểm tra quyền',{exact:true}).waitFor({state:'hidden'});
   await page.getByRole('navigation',{name:'Chức năng CTSV'}).waitFor();
   assert.equal(await page.getByRole('button',{name:/Office 365/}).count(),0);
   assert.equal(await page.getByRole('link',{name:'Quản trị tài khoản',exact:true,includeHidden:true}).count(),0);
@@ -68,13 +77,19 @@ try{
  await check('DEV_LOGIN_04_CONTINUE_EXISTING_SESSION',async()=>{
   await page.reload();await page.getByRole('heading',{name:'Đăng nhập CTSV',exact:true}).waitFor();
   const response=page.waitForResponse(value=>value.url().endsWith('/api/xac-thuc/lam-moi-token'));
+  const permissions=page.waitForResponse(value=>value.url().endsWith('/api/ctsv/nen-tang/toi/quyen-han'));
   await page.getByRole('button',{name:'Tiếp tục đăng nhập',exact:true}).click();assert.equal((await response).status(),200);
-  await page.getByRole('heading',{name:'Trang chủ CTSV',exact:true}).waitFor();
+  assert.equal((await permissions).status(),200);
+  await page.getByRole('heading',{name:'Tổng quan',exact:true}).waitFor();
+  await page.getByText('Đang kiểm tra quyền',{exact:true}).waitFor({state:'hidden'});
  });
  await check('DEV_LOGIN_05_DIRECT_URL_DENIED_AND_LOGOUT',async()=>{
   await page.goto(origin+'/quan-tri/tai-khoan');
   await page.getByRole('button',{name:'Đăng xuất',exact:true}).waitFor();
-  await page.getByRole('alert').filter({hasText:'Bạn không có quyền truy cập trang này.'}).waitFor();
+  const denied=page.getByRole('region',{name:'Không đủ quyền truy cập',exact:true});
+  await denied.getByRole('heading',{name:'Không có quyền truy cập',exact:true}).waitFor();
+  await denied.getByText('Bạn không có quyền truy cập khu vực hoặc chức năng này theo phân công hiện hành.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Đọc danh sách tài khoản',exact:true}).count(),0);
   const request=page.waitForRequest(value=>value.url().endsWith('/api/xac-thuc/dang-xuat'));
   const response=page.waitForResponse(value=>value.url().endsWith('/api/xac-thuc/dang-xuat'));
   await page.getByRole('button',{name:'Đăng xuất',exact:true}).click();assert.equal((await response).status(),204);

@@ -10,6 +10,7 @@
   border-radius: var(--ed-r-lg);
   background: var(--ed-surface);
   color: var(--ed-text-1);
+  font-variant-numeric: tabular-nums;
   box-shadow: var(--ed-shadow-dialog);
   overflow: hidden;
   overscroll-behavior: contain;
@@ -17,6 +18,25 @@
 
 .dialogLarge {
   width: min(820px, calc(100vw - 24px));
+}
+
+.dialogEnd {
+  width: min(500px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  box-shadow: var(--ed-shadow-drawer);
+}
+
+.dialogEnd.dialogLarge {
+  width: min(640px, 100vw);
+}
+
+.dialogEnd .dialogFrame {
+  height: 100%;
+  max-height: none;
 }
 
 .dialog::backdrop {
@@ -41,6 +61,7 @@
 
 .dialogHeader h2 {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--ed-text-md);
   font-weight: 700;
   color: var(--ed-text-1);
@@ -64,4 +85,22 @@
   border-top: 1px solid var(--ed-border);
   background: var(--ed-canvas);
   flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] {
+    animation: revealDialog 160ms var(--ed-ease);
+  }
+
+  .dialogEnd[open] {
+    animation-name: revealDrawer;
+  }
+}
+
+@keyframes revealDialog {
+  from { transform: translateY(var(--ed-sp-2)); }
+}
+
+@keyframes revealDrawer {
+  from { transform: translateX(var(--ed-sp-4)); }
 }

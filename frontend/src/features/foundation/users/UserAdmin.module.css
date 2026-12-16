@@ -1,7 +1,6 @@
 .header,
 .line,
 .selection,
-.actions,
 .check {
   display: flex;
   flex-wrap: wrap;
@@ -13,9 +12,14 @@
   justify-content: space-between;
   padding-bottom: var(--ed-sp-2);
 }
+.stack[hidden] {
+  display: none;
+}
 .header h1 {
   margin: 0;
   font-size: var(--ed-text-xl);
+  font-weight: 700;
+  letter-spacing: -0.025em;
   line-height: 1.25;
   color: var(--ed-text-1);
   text-wrap: balance;
@@ -27,56 +31,13 @@
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: var(--ed-text-base);
+  font-variant-numeric: tabular-nums;
   color: var(--ed-text-1);
   line-height: 1.5;
 }
 .stack p {
   margin: 0;
   text-wrap: pretty;
-}
-.counts {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border-bottom: 1px solid var(--ed-border);
-}
-.counts button {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ed-sp-2);
-  padding: 14px 16px;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ed-text-2);
-  font: inherit;
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-}
-.counts strong {
-  color: var(--ed-text-1);
-  font-size: var(--ed-text-xl);
-  font-variant-numeric: tabular-nums;
-}
-.counts button:hover {
-  background: var(--ed-hover);
-}
-.counts button[aria-pressed='true'] {
-  box-shadow: inset 0 -3px var(--ed-accent);
-  background: var(--ed-accent-soft);
-}
-.counts button[aria-pressed='true'] strong {
-  color: var(--ed-accent);
-}
-.advanced {
-  display: grid;
-  gap: var(--ed-sp-3);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
-  padding: var(--ed-sp-3);
-  background: var(--ed-panel);
-  border-radius: var(--ed-r-md);
 }
 .selection {
   font-size: var(--ed-text-compact);
@@ -150,7 +111,7 @@
   padding: 7px 10px;
   font: inherit;
   border-radius: var(--ed-r-md);
-  border: 1px solid var(--ed-border-ctrl);
+  border: 1px solid var(--ed-text-3);
   color: var(--ed-text-1);
   background-color: var(--ed-surface);
   color-scheme: light;
@@ -178,9 +139,6 @@
   background: var(--ed-panel);
   border-radius: var(--ed-r-md);
 }
-.factRow {
-  display: contents;
-}
 .facts dd {
   margin: 0;
   text-align: right;
@@ -189,12 +147,9 @@
 }
 @media (min-width: 641px) {
   .provisionList table {
-    min-width: 830px;
+    min-width: 0;
   }
-  .stack td[data-label='Mã'] {
-    min-width: 100px;
-  }
-  .stack td[data-label='Họ và tên'] {
+  .stack td[data-label='Hồ sơ'] {
     min-width: 145px;
   }
   .stack td[data-label='Thao tác'] {
@@ -210,11 +165,7 @@
     white-space: normal;
     overflow-wrap: normal;
   }
-  .provisionList td[data-label='Mã'] {
-    min-width: 84px;
-    white-space: nowrap;
-  }
-  .provisionList td[data-label='Họ và tên'] {
+  .provisionList td[data-label='Hồ sơ'] {
     min-width: 96px;
   }
   .provisionList td[data-label='Thao tác'] {
@@ -224,27 +175,12 @@
     white-space: normal;
   }
 }
-.search {
-  width: min(290px, 100%);
-  max-width: 100%;
-}
-@media (max-width: 1000px) {
-  .counts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .counts button {
-    padding: 10px;
-    font-size: var(--ed-text-compact);
-  }
-  .counts strong {
-    font-size: var(--ed-text-md);
-  }
-}
 @media (max-width: 640px), (pointer: coarse) {
   .stack :is(input:not([type='checkbox']), select, textarea) {
     font-size: 16px;
     min-height: 44px;
   }
+  .header button,
   .stack :is(button, a),
   .check {
     min-height: 44px;
@@ -253,54 +189,28 @@
   .stack td {
     max-width: none;
   }
-  .advanced {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .selection {
     gap: 0 12px;
   }
 }
-.inspection,
-.inspection section {
+.accountList tbody {
+  background: var(--ed-surface);
+}
+.accountPerson {
   display: grid;
-  align-content: start;
-  gap: var(--ed-sp-3);
   min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: var(--ed-text-compact);
 }
-.inspection {
-  gap: var(--ed-sp-5);
-}
-.inspection section + section {
-  border-top: 1px solid var(--ed-border-strong);
-  padding-top: var(--ed-sp-4);
-}
-.inspection h3,
-.inspection p {
-  margin: 0;
-}
-.inspection h3 {
-  font-size: var(--ed-text-md);
-}
-.inspection .facts {
-  padding: 0;
-  grid-template-columns: auto minmax(0, 1fr);
-}
-.inspection .actions {
-  gap: var(--ed-sp-2);
-}
-.inspection .actions:empty {
-  display: none;
-}
-.inspection .link {
-  font-size: var(--ed-text-compact);
-}
-.accountList .search {
-  width: min(360px, 100%);
-}
-.accountList td[data-label='Đăng nhập'] button {
+.accountPerson button {
+  font-size: inherit;
   overflow-wrap: anywhere;
   white-space: normal;
   text-align: left;
+}
+.accountMeta {
+  color: var(--ed-text-3);
+  font-size: var(--ed-text-compact);
+}
+.accountMeta button {
+  color: inherit;
+  font-weight: 500;
 }

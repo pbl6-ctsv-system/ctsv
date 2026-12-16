@@ -37,10 +37,12 @@
   max-width: none;
 }
 
-.splitMainInnerPushed {
-  max-width: none;
-  margin: 0;
-  padding: var(--ed-sp-6) var(--ed-sp-7) var(--ed-sp-8);
+@media (min-width: 1440px) {
+  .splitMainInnerPushed {
+    max-width: none;
+    margin: 0;
+    padding: var(--ed-sp-6) var(--ed-sp-7) var(--ed-sp-8);
+  }
 }
 
 .inspectorBackdrop {
@@ -55,6 +57,7 @@
   height: 100%;
   min-height: 0;
   background: var(--ed-panel);
+  font-variant-numeric: tabular-nums;
   border-left: 1px solid var(--ed-border-strong);
   overflow: hidden;
   overscroll-behavior: contain;
@@ -97,7 +100,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
+  max-width: 54%;
 }
 
 .inspectorBody {
@@ -110,6 +113,7 @@
   gap: var(--ed-sp-4);
   font-size: var(--ed-text-compact);
   overscroll-behavior: contain;
+  overflow-wrap: anywhere;
 }
 
 .inspectorFooter {
@@ -169,16 +173,6 @@
 }
 
 @media (max-width: 1439px) {
-  .splitMainInnerPushed {
-    max-width: 1180px;
-    margin: 0 auto;
-    padding: var(--ed-sp-6) var(--ed-sp-7) var(--ed-sp-8);
-  }
-
-  .splitMainInnerWide.splitMainInnerPushed {
-    max-width: 1280px;
-  }
-
   .inspectorBackdrop {
     display: block;
     position: fixed;
@@ -198,6 +192,16 @@
   }
 }
 
+@media (max-width: 1439px) and (prefers-reduced-motion: no-preference) {
+  .inspector {
+    animation: revealInspector 160ms var(--ed-ease);
+  }
+}
+
+@keyframes revealInspector {
+  from { transform: translateX(var(--ed-sp-4)); }
+}
+
 @media (max-width: 900px) {
   .splitRoot {
     height: auto;
@@ -208,8 +212,7 @@
     overflow: visible;
   }
 
-  .splitMainInner,
-  .splitMainInnerPushed {
+  .splitMainInner {
     padding: var(--ed-sp-5) var(--ed-sp-4) var(--ed-sp-7);
   }
 }

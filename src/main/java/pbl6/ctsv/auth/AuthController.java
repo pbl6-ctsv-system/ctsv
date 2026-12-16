@@ -104,9 +104,22 @@ final class AuthController {
     }
     @GetMapping("/tai-khoan") ResponseEntity<AccountPage> accounts(HttpServletRequest request)throws IOException {
         var p=principal(request);noBody(request);
-        for(var entry:request.getParameterMap().entrySet())if(!Set.of("q","page","size").contains(entry.getKey())||entry.getValue().length!=1)throw AuthFailure.invalid();
+        for (var entry : request.getParameterMap().entrySet()) {
+            if (!Set.of("q", "active", "roleId", "page", "size").contains(entry.getKey()) || entry.getValue().length != 1) {
+                throw AuthFailure.invalid();
+            }
+        }
         String q=request.getParameter("q");if(q!=null){q=q.strip();if(q.length()>128)throw AuthFailure.invalid();if(q.isEmpty())q=null;}
-        return response(200).body(admin.search(p,q,pageNumber(request,"page",0,Integer.MAX_VALUE),pageNumber(request,"size",20,100)));
+        Boolean active = switch (request.getParameter("active")) {
+            case null -> null;
+            case "true" -> true;
+            case "false" -> false;
+            default -> throw AuthFailure.invalid();
+        };
+        String role = request.getParameter("roleId");
+        return response(200).body(admin.search(p, q, active, role == null ? null : roleId(role),
+                pageNumber(request, "page", 0, Integer.MAX_VALUE),
+                pageNumber(request, "size", 20, 100)));
     }
     private int pageNumber(HttpServletRequest r,String key,int fallback,int max){
         String raw=r.getParameter(key);if(raw==null)return fallback;
@@ -132,12 +145,14 @@ final class AuthController {
     private ResponseEntity<AccountAdmin> role(String account,String role,HttpServletRequest request,boolean grant) throws IOException {
         var principal=principal(request);
         empty(request);
-        long id;
+        return account(admin.role(principal,uuid(account),roleId(role),header(request,"If-Match"),grant));
+    }
+
+    private static long roleId(String role) {
         try{
             if(!role.matches("[1-9][0-9]{0,18}")) throw AuthFailure.invalid();
-            id=Long.parseLong(role);
+            return Long.parseLong(role);
         }catch(NumberFormatException e){throw AuthFailure.invalid();}
-        return account(admin.role(principal,uuid(account),id,header(request,"If-Match"),grant));
     }
 
     @PutMapping("/tai-khoan/{idTaiKhoan}/trang-thai")

@@ -1,0 +1,275 @@
+.accessLink {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-1) var(--ed-sp-3);
+  padding-bottom: var(--ed-sp-3);
+  border-bottom: 1px solid var(--ed-border);
+  color: var(--ed-text-2);
+  font-weight: 600;
+}
+
+.accessLink a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ed-accent);
+  font-size: var(--ed-text-sm);
+  text-align: start;
+}
+
+.statusBar [role='tablist'] {
+  gap: var(--ed-sp-2);
+  margin-top: 0;
+}
+
+.statusBar [role='tab'] {
+  min-width: 0;
+  min-height: var(--ed-ctrl-h);
+  padding: 4px 1px 8px;
+  font-size: var(--ed-text-compact);
+  white-space: normal;
+}
+
+.statusBar [aria-selected='true'] {
+  color: var(--ed-accent);
+}
+
+.grantPanel {
+  min-width: 0;
+  padding-top: var(--ed-sp-2);
+}
+
+.grantPanel [inert] {
+  color: var(--ed-text-3);
+  cursor: progress;
+}
+
+.roleGroup + .roleGroup,
+.grantList > li + li {
+  border-top: 1px solid var(--ed-border);
+}
+
+.summaryTrigger,
+.grantTrigger {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ed-sp-2);
+  width: 100%;
+  min-height: var(--ed-ctrl-h);
+  padding: var(--ed-sp-3) var(--ed-sp-1);
+  border: 0;
+  border-radius: var(--ed-r-sm);
+  background: transparent;
+  color: var(--ed-text-1);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.summaryTrigger {
+  color: var(--ed-accent);
+  font-weight: 600;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.summaryTrigger::-webkit-details-marker {
+  display: none;
+}
+
+.summaryTrigger:hover,
+.grantTrigger:hover {
+  background: var(--ed-hover);
+}
+
+.summaryTrigger:focus-visible,
+.grantTrigger:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: -2px;
+}
+
+.grantAction {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ed-sp-1);
+  color: var(--ed-accent);
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.permissionSummary[open] .summaryTrigger svg {
+  transform: rotate(90deg);
+}
+
+.summaryBody {
+  display: grid;
+  gap: var(--ed-sp-3);
+  padding: 0 var(--ed-sp-1) var(--ed-sp-3);
+}
+
+.permissions {
+  display: grid;
+  gap: var(--ed-sp-1);
+  margin: 0;
+  padding-inline-start: var(--ed-sp-5);
+  color: var(--ed-text-2);
+  overflow-wrap: anywhere;
+}
+
+.roleGroup {
+  padding: var(--ed-sp-2) 0;
+}
+
+.roleGroup h3 {
+  margin: 0 0 var(--ed-sp-1);
+  padding-inline: var(--ed-sp-1);
+  color: var(--ed-text-1);
+  font-size: var(--ed-text-base);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.summaryBody h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ed-sp-1) var(--ed-sp-2);
+  align-items: baseline;
+  margin: 0 0 var(--ed-sp-1);
+  color: var(--ed-text-2);
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+}
+
+.summaryBody h3 span {
+  color: var(--ed-text-3);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.grantList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.roleGroup .grantTrigger {
+  padding-block: var(--ed-sp-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--ed-sp-1);
+}
+
+.actions button {
+  min-height: var(--ed-ctrl-h);
+  padding: 0 var(--ed-sp-1);
+  border: 0;
+  border-radius: var(--ed-r-sm);
+  background: transparent;
+  color: var(--ed-accent);
+  font: inherit;
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.actions .revoke {
+  color: var(--ed-danger);
+}
+
+.actions button:hover {
+  background: var(--ed-hover);
+  text-decoration: underline;
+}
+
+.actions button:focus-visible,
+.pagination select:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 1px;
+}
+
+.moduleName {
+  color: var(--ed-text-2);
+}
+
+.grantScope {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.grantScope strong {
+  font-weight: 650;
+}
+
+.grantDate {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--ed-sp-1) var(--ed-sp-3);
+  margin-bottom: var(--ed-sp-1);
+  color: var(--ed-text-2);
+  font-size: var(--ed-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.endedStatus {
+  font-weight: 600;
+}
+
+.hint {
+  margin: 0;
+  color: var(--ed-text-3);
+  font-size: var(--ed-text-sm);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.permissionSummary {
+  margin-top: var(--ed-sp-3);
+  border-top: 1px solid var(--ed-border);
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  margin-top: var(--ed-sp-2);
+}
+
+.pagination select {
+  min-height: var(--ed-ctrl-h);
+  padding: 0 var(--ed-sp-2);
+  border: 1px solid var(--ed-text-3);
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-surface);
+  color: var(--ed-text-1);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 700px) {
+  .statusBar [role='tab'],
+  .actions button,
+  .pagination select,
+  .pagination button,
+  .grantTrigger,
+  .summaryTrigger,
+  .accessLink a {
+    min-height: 44px;
+  }
+
+  .pagination select {
+    font-size: 16px;
+  }
+}

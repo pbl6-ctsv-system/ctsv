@@ -1,4 +1,4 @@
-import { legacyAccountId } from '../../../shared/authz/adminPaths.mjs';
+import { ROLES_PATH, USERS_PATH, legacyAccountId } from '../../../shared/authz/adminPaths.mjs';
 import type {
   AuditTargetType,
   AuditEntryResponse,
@@ -92,7 +92,7 @@ export const AUDIT_TARGET_LABELS: Record<AuditTargetType, string> = {
   ACCOUNT: 'Tài khoản đăng nhập',
 };
 
-const AUDIT_ACTION_LABELS: Record<string, string> = {
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
   GRANT_CREATE: 'Cấp quyền mới',
   GRANT_UPDATE: 'Cập nhật thời hạn bản cấp',
   GRANT_REVOKE: 'Thu hồi bản cấp',
@@ -176,11 +176,11 @@ export function scopeLabel(scope: string): string {
 }
 
 export function auditTargetLabel(targetType: string): string {
-  return AUDIT_TARGET_LABELS[targetType as AuditTargetType] ?? targetType;
+  return AUDIT_TARGET_LABELS[targetType as AuditTargetType] ?? 'Đối tượng khác';
 }
 
 export function auditActionLabel(action: string): string {
-  return AUDIT_ACTION_LABELS[action] ?? action;
+  return AUDIT_ACTION_LABELS[action] ?? 'Thay đổi khác';
 }
 
 export function buildQueryString(
@@ -522,22 +522,84 @@ function snapshotFields(raw: string | null): Record<string, unknown> | null {
 const AUDIT_ROLE_NAMES: Record<string, string> = {
   admin_ctsv: 'Quản trị hệ thống', cv_ctsv: 'Chuyên viên CTSV',
   pho_truong_phong: 'Phó Trưởng phòng', pho_hieu_truong: 'Phó Hiệu trưởng',
-  gvcn: 'Giáo viên chủ nhiệm', lop_truong: 'Lớp trưởng', khoa: 'Đại diện khoa', sinh_vien: 'Sinh viên',
+  gvcn: 'Giáo viên chủ nhiệm', lop_truong: 'Lớp trưởng', khoa: 'Đại diện Khoa', sinh_vien: 'Sinh viên',
 };
 
 export function auditSubject(entry: AuditEntryResponse) {
   const fields = snapshotFields(entry.afterSnapshot ?? entry.beforeSnapshot);
+  if (entry.targetType === 'ACCOUNT') {
+    return auditTargetLabel(entry.targetType);
+  }
   if (entry.targetType === 'PERMISSION') {
     return permissionDisplayLabel(entry.targetId);
   }
   if (entry.targetType === 'ROLE') {
-    return AUDIT_ROLE_NAMES[entry.targetId] ?? entry.targetId;
+    return AUDIT_ROLE_NAMES[entry.targetId] ?? 'Vai trò khác';
   }
-  const id = entry.targetType === 'GRANT' ? `Lượt cấp #${entry.targetId}` : auditTargetLabel(entry.targetType);
+  const id = auditTargetLabel(entry.targetType) + (isAuthzUserId(entry.targetId) ? ` #${entry.targetId}` : '');
   if (typeof fields?.roleCode === 'string' && typeof fields.moduleCode === 'string') {
-    return `${AUDIT_ROLE_NAMES[fields.roleCode] ?? fields.roleCode} · ${moduleShortLabel(fields.moduleCode)} · ${id}`;
+    return `${AUDIT_ROLE_NAMES[fields.roleCode] ?? 'Vai trò khác'} · ${moduleShortLabel(fields.moduleCode)} · ${id}`;
   }
-  return entry.targetType === 'GRANT' ? id : `${id} #${entry.targetId}`;
+  return id;
+}
+
+const AUDIT_FIELDS: Record<string, string> = {
+  active: 'Trạng thái', status: 'Trạng thái tài khoản', authActive: 'Đăng nhập', ctsvAccess: 'Quyền vào cổng',
+  staffLinked: 'Hồ sơ cán bộ', studentLinked: 'Hồ sơ sinh viên',
+  effectiveFrom: 'Bắt đầu', effectiveTo: 'Kết thúc', employmentConfirmed: 'Còn công tác',
+};
+
+function auditValue(key: string, value: unknown) {
+  if (value === undefined) return 'Chưa có';
+  if (key === 'status') {
+    if (value === 'NO_ACCOUNT') return 'Chưa có tài khoản';
+    if (value === 'INCOMPLETE') return 'Chờ hoàn tất';
+    if (value === 'ACTIVE') return 'Đang hoạt động';
+    if (value === 'LOCKED') return 'Đã khóa';
+    return 'Chưa xác định';
+  }
+  if (typeof value === 'boolean') {
+    if (key === 'active') return value ? 'Đang bật' : 'Đã tắt';
+    if (key === 'authActive') return value ? 'Đang hoạt động' : 'Đã khóa';
+    if (key === 'ctsvAccess') return value ? 'Đã cấp' : 'Chưa cấp';
+    if (key === 'employmentConfirmed') return value ? 'Đã xác nhận' : 'Chưa xác nhận';
+    return value ? 'Đã gắn' : 'Chưa gắn';
+  }
+  if (value === null && key === 'effectiveTo') return 'Không giới hạn';
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? formatViDateTime(value) : '—';
+}
+
+// Only present known fields. Older entries can contain raw IDs or masked contact details.
+export function auditSnapshotFacts(raw: string | null) {
+  const fields = snapshotFields(raw);
+  const facts: { label: string; value: string }[] = [];
+  if (!fields) return facts;
+  function add(label: string, value: string) {
+    facts.push({ label, value });
+  }
+  if (typeof fields.roleCode === 'string') add('Vai trò', AUDIT_ROLE_NAMES[fields.roleCode] ?? 'Vai trò khác');
+  if (typeof fields.moduleCode === 'string') add('Phân hệ', moduleShortLabel(fields.moduleCode));
+  if (typeof fields.permissionCode === 'string') add('Quyền', permissionDisplayLabel(fields.permissionCode));
+  if (typeof fields.userId === 'string' && isAuthzUserId(fields.userId)) add('Danh tính CTSV', `#${fields.userId}`);
+  if (typeof fields.authzVersion === 'number' && Number.isSafeInteger(fields.authzVersion)) {
+    add('Phiên bản phân quyền', fields.authzVersion.toLocaleString('vi-VN'));
+  }
+  for (const [key, label] of Object.entries(AUDIT_FIELDS)) {
+    if (Object.hasOwn(fields, key)) add(label, auditValue(key, fields[key]));
+  }
+  for (const [key, label] of [['permissionCodes', 'Quyền trong mẫu'], ['deniedPermissionCodes', 'Ngoại lệ chặn']]) {
+    const codes = fields[key];
+    if (Array.isArray(codes)) {
+      const labels = codes.filter((code): code is string => typeof code === 'string').map(permissionDisplayLabel);
+      add(label, labels.join(', ') || 'Không có');
+    }
+  }
+  return facts;
+}
+
+function accountStatusMatchesLogin(fields: Record<string, unknown>) {
+  return (fields.status === 'ACTIVE' && fields.authActive === true) ||
+    (fields.status === 'LOCKED' && fields.authActive === false);
 }
 
 export function auditChanges(before: string | null, after: string | null) {
@@ -547,30 +609,12 @@ export function auditChanges(before: string | null, after: string | null) {
   if (!a || !b) {
     return changes;
   }
-  const fields: Record<string, string> = {
-    active: 'Trạng thái', staffLinked: 'Hồ sơ cán bộ', studentLinked: 'Hồ sơ sinh viên',
-    effectiveFrom: 'Bắt đầu', effectiveTo: 'Kết thúc',
-  };
-  for (const [key, label] of Object.entries(fields)) {
-    if (a[key] === b[key]) {
+  for (const [key, label] of Object.entries(AUDIT_FIELDS)) {
+    if (a[key] === b[key] ||
+        (key === 'authActive' && accountStatusMatchesLogin(a) && accountStatusMatchesLogin(b))) {
       continue;
     }
-    const display = (value: unknown) => {
-      if (value === undefined) {
-        return 'Chưa có';
-      }
-      if (typeof value === 'boolean') {
-        if (key === 'active') {
-          return value ? 'Đang bật' : 'Đã tắt';
-        }
-        return value ? 'Đã gắn' : 'Chưa gắn';
-      }
-      if (value === null && key === 'effectiveTo') {
-        return 'Không giới hạn';
-      }
-      return typeof value === 'string' ? formatViDateTime(value) : '—';
-    };
-    changes.push({ label, before: display(a[key]), after: display(b[key]) });
+    changes.push({ label, before: auditValue(key, a[key]), after: auditValue(key, b[key]) });
   }
   for (const key of ['permissionCodes', 'deniedPermissionCodes']) {
     const codes = (value: unknown) => new Set<string>(
@@ -609,9 +653,53 @@ export function parseAuditSnapshot(
   }
 }
 
+export function isAuthzUserId(value: string): boolean {
+  return /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
+}
+
+export type GrantView = 'people' | 'grants';
+
+function accountReturnPath(value: string | null): string | undefined {
+  if (!value?.startsWith(`${USERS_PATH}?`)) {
+    return;
+  }
+  const parsed = new URL(value, 'https://ctsv.local');
+  const params = parsed.searchParams;
+  const allowed = ['tab', 'page', 'size', 'keyword', 'profileType', 'status', 'accountId'];
+  const accountId = params.get('accountId') ?? '';
+  if (parsed.pathname !== USERS_PATH || parsed.hash || params.get('tab') !== 'accounts' ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(accountId) ||
+      [...params.keys()].some((key) => !allowed.includes(key) || params.getAll(key).length !== 1)) {
+    return;
+  }
+  return `${USERS_PATH}?${params}`;
+}
+
+export function authzAdminTabUrl(
+  tab: AuthzAdminTabId,
+  userId?: string,
+  options?: { view?: GrantView; returnTo?: string },
+): string {
+  const params = new URLSearchParams({ tab });
+  if (userId && isAuthzUserId(userId)) {
+    params.set('userId', userId);
+  }
+  if (options?.view === 'grants') {
+    params.set('view', 'grants');
+  }
+  const returnTo = accountReturnPath(options?.returnTo ?? null);
+  if (returnTo) {
+    params.set('returnTo', returnTo);
+  }
+  return `${ROLES_PATH}?${params}`;
+}
+
 export function parseAuthzAdminUrl(url: string): {
   tab: AuthzAdminTabId;
   activateAccountId: string;
+  targetUserId?: string;
+  view?: GrantView;
+  returnTo?: string;
 } {
   try {
     const parsed = new URL(url, 'https://ctsv.local');
@@ -620,9 +708,15 @@ export function parseAuthzAdminUrl(url: string): {
     if (activateAccountId) {
       return { tab: 'grants', activateAccountId };
     }
+    const targetIds = parsed.searchParams.getAll('userId');
+    const targetUserId = targetIds.length === 1 && isAuthzUserId(targetIds[0]) ? targetIds[0] : undefined;
+    const returnTo = accountReturnPath(parsed.searchParams.get('returnTo'));
     return {
       tab: VALID_TABS.has(rawTab) ? rawTab : 'grants',
       activateAccountId: '',
+      ...(targetUserId ? { targetUserId } : {}),
+      ...(parsed.searchParams.get('view') === 'grants' ? { view: 'grants' } : {}),
+      ...(returnTo ? { returnTo } : {}),
     };
   } catch {
     return { tab: 'grants', activateAccountId: '' };
@@ -793,22 +887,11 @@ export function auditActionTone(
   if (action === 'GRANT_REVOKE' || action === 'GRANT_CANCEL') {
     return 'danger';
   }
-  if (action === 'ROLE_STATUS_UPDATE' || action === 'PERMISSION_STATUS_UPDATE') {
-    if (afterSnapshot) {
-      try {
-        const parsed = JSON.parse(afterSnapshot) as { active?: unknown };
-        if (parsed && typeof parsed === 'object') {
-          if (parsed.active === false) {
-            return 'danger';
-          }
-          if (parsed.active === true) {
-            return 'create';
-          }
-        }
-      } catch {
-        return 'update';
-      }
-    }
+  if (action === 'ROLE_STATUS_UPDATE' || action === 'PERMISSION_STATUS_UPDATE' || action === 'ACCOUNT_STATUS_CHANGED') {
+    const parsed = snapshotFields(afterSnapshot ?? null);
+    const active = action === 'ACCOUNT_STATUS_CHANGED' ? parsed?.authActive : parsed?.active;
+    if (active === false) return 'danger';
+    if (active === true) return 'create';
   }
   return 'update';
 }

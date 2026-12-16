@@ -16,6 +16,7 @@ export interface AuthFunctionItem {
 }
 
 export interface AuthAccountSummary {
+  assignedRoles?: AuthRoleItem[];
   accountId: string;
   username: string;
   active: boolean;

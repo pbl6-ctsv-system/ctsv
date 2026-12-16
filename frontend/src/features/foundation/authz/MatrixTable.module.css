@@ -1,28 +1,30 @@
-/* Tab 2: Editorial 2D Role x Module/Permission Matrix.
-   Strictly --ed-* tokens; zero hardcoded hexes, zero !important, zero WorkspaceSkin hacks. */
-
 .matrixWrap {
   display: flex;
   flex-direction: column;
   gap: var(--ed-sp-3);
   min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .searchBoxMatrix {
-  width: 236px;
+  width: 280px;
   max-width: 100%;
+}
+
+.matrixWrap .matrixSelect {
+  width: 208px;
 }
 
 .collapseToggleBtn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: var(--ed-ctrl-h);
-  padding: 0 10px;
+  min-height: var(--ed-ctrl-h-sm);
+  padding: 0 var(--ed-sp-1);
   border: 0;
   border-radius: var(--ed-r-md);
   background: transparent;
-  color: var(--ed-text-2);
+  color: var(--ed-accent);
   font-family: inherit;
   font-size: var(--ed-text-compact);
   font-weight: 500;
@@ -59,10 +61,11 @@
 .matrixScroll {
   width: 100%;
   max-width: 100%;
-  max-height: clamp(420px, calc(100vh - 245px), 780px);
-  min-height: 240px;
+  max-height: clamp(272px, calc(100dvh - 280px), 780px);
   overflow: auto;
   overscroll-behavior: contain;
+  scroll-padding-block-start: 128px;
+  scroll-padding-inline-start: 276px;
 }
 
 .matrixScroll:focus-visible {
@@ -126,8 +129,6 @@
   text-align: center;
   font-size: var(--ed-text-xs);
   font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   background: var(--ed-table-head);
   color: var(--ed-text-2);
   border-bottom: 1px solid var(--ed-border);
@@ -150,7 +151,7 @@
 
 .matrixRoleColEditing {
   background: var(--ed-selected);
-  box-shadow: inset 0 -2px 0 var(--ed-accent);
+  border-bottom-color: var(--ed-accent);
 }
 
 .matrixRoleColOff {
@@ -174,7 +175,8 @@
   font-weight: 700;
   line-height: 1.25;
   color: var(--ed-text-1);
-  white-space: nowrap;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .matrixLockIcon {
@@ -229,8 +231,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -349,7 +351,7 @@
   align-items: center;
   justify-content: center;
   padding: 2px 8px;
-  border: 1px solid var(--ed-accent-border);
+  border: 1px solid var(--ed-accent);
   border-radius: var(--ed-r-sm);
   background: var(--ed-surface);
   font-family: inherit;
@@ -455,13 +457,8 @@
   background: var(--ed-selected);
 }
 
-.matrixCellMuted {
-  opacity: 0.56;
-}
-
 .matrixNa {
-  color: var(--ed-text-4);
-  opacity: 0.45;
+  color: var(--ed-text-3);
   font-size: var(--ed-text-sm);
   user-select: none;
 }
@@ -485,6 +482,8 @@
 .matrixToggle input {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
   opacity: 0;
   cursor: inherit;
@@ -506,8 +505,7 @@
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  border: 1.5px solid var(--ed-border-ctrl);
-  opacity: 0.55;
+  border: 1.5px solid var(--ed-border-ctrl-hover);
 }
 
 /* View-mode crisp borderless icons */
@@ -557,7 +555,7 @@
   width: 24px;
   height: 24px;
   border-radius: var(--ed-r-sm);
-  border: 1.5px solid var(--ed-ok-dot);
+  border: 1.5px solid var(--ed-ok-text);
   background: var(--ed-ok-bg);
   color: var(--ed-ok-text);
 }
@@ -584,8 +582,8 @@
   outline-offset: 2px;
 }
 
-.matrixToggleInactive {
-  opacity: 0.48;
+.matrixToggleInactive:not(.matrixToggleEditing) .matrixMark {
+  color: var(--ed-text-3);
 }
 
 .matrixDelta {
@@ -595,10 +593,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 13px;
-  height: 13px;
+  width: 15px;
+  height: 15px;
   border-radius: 999px;
-  font-size: 9.5px;
+  font-size: var(--ed-text-xs);
   font-weight: 800;
   line-height: 1;
   color: var(--ed-accent-on);
@@ -613,6 +611,7 @@
 }
 
 .matrixModuleNoteCell {
+  margin: 0;
   padding: 16px;
   text-align: center;
   color: var(--ed-text-3);
@@ -688,34 +687,49 @@
   display: flex;
   flex-direction: column;
   gap: var(--ed-sp-2);
-  max-height: 260px;
-  overflow-y: auto;
 }
 
 .matrixDiffList li {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--ed-border-strong);
-  border-radius: var(--ed-r-md);
-  background: var(--ed-canvas);
+  padding-block: var(--ed-sp-2);
+  border-bottom: 1px solid var(--ed-border);
 }
 
 .matrixDiffTags {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 6px;
 }
 
-@media (max-width: 1120px) {
+.matrixDiffTags [translate="no"] {
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.matrixAdded {
+  color: var(--ed-ok-text);
+}
+
+.matrixRemoved {
+  color: var(--ed-err-text);
+}
+
+@media (max-width: 1230px) {
   .searchBoxMatrix {
-    width: 204px;
+    width: 172px;
+  }
+
+  .matrixWrap .matrixSelect {
+    width: 144px;
   }
 }
 
 @media (max-width: 640px) {
-  .searchBoxMatrix {
+  .searchBoxMatrix,
+  .matrixWrap .matrixSelect {
     width: 100%;
   }
 
@@ -725,18 +739,38 @@
   }
 
   .matrixStickyCol {
-    min-width: 168px;
-    max-width: 204px;
+    min-width: 146px;
+    max-width: 160px;
+    overflow-wrap: anywhere;
   }
 
-  .matrixEditBtn {
-    width: 32px;
-    height: 32px;
+  .matrixScroll {
+    scroll-padding-inline-start: 160px;
+    scroll-padding-block-start: 162px;
   }
 
+  .matrixGroupBtn {
+    flex-wrap: wrap;
+    gap: var(--ed-sp-1);
+    padding: var(--ed-sp-2);
+  }
+
+  .matrixGroupBtn,
+  .collapseToggleBtn,
+  .matrixRatioBtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .matrixPermCell,
+  .matrixCorner {
+    padding-inline: var(--ed-sp-2);
+  }
+
+  .matrixEditBtn,
   .matrixToggle {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
   }
 
   .matrixFooter {

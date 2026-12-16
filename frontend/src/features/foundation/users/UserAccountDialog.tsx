@@ -1,10 +1,10 @@
-import { ROLES_PATH } from '../../../shared/authz/adminPaths.mjs';
-import { useEffect, useId, useRef, useState, type ComponentType, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
+import { useDirtyGuard } from '../../../shared/hooks/useDirtyGuard';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
-import { errorMessage } from '../../../shared/api/error-message';
 import type { AuthClient } from '../../../shared/types/api';
-import { kitStyles as k, ModalDialog, NoticeBanner, SideInspector, StatusTag } from '../../../shared/ui/kit';
+import { SideInspector, StatusTag } from '../../../shared/ui/kit';
 import { EditIdentityModal } from '../authz/EditIdentityModal';
+import { BusinessGrantsLink } from '../authz/BusinessGrants';
 import { getIdentity, updateIdentity } from '../authz/authzAdminApi';
 import { validateIdentityFields, validateReason } from '../authz/authzAdminModel';
 import { account, changeAccount, createAccount, sourceError } from './userAdminApi';
@@ -14,34 +14,24 @@ import {
   retainCreateIdempotencyKey,
   statuses,
   tones,
-  reasonText,
   type IdempotencySlot,
   type Row,
   type Detail,
 } from './userAdminModel';
-import s from './UserAdmin.module.css';
+import { UserAccountForm } from './UserAccountForm';
+import { actions, UserAccountAccess, type Action, type AuthParts } from './UserAccountAccess';
+import accessStyles from './UserAccountAccess.module.css';
 
 export type AuthControls = ComponentType<{
   client: AuthClient;
   accountId: string;
   rootAdmin: boolean;
+  renderParts?: (parts: AuthParts) => ReactNode;
   onCommitted: () => void;
   onWritten: (message: string) => void;
 }>;
 export type AuthCreate = ComponentType<{ client: AuthClient; onClose: () => void; onCreated: () => void }>;
 export type Target = { row: Row } | { id: string };
-const actions = {
-  create: 'Tạo tài khoản',
-  completeAccount: 'Hoàn tất',
-  update: 'Sửa danh tính',
-  lockAccount: 'Khóa đăng nhập',
-  unlockAccount: 'Mở khóa đăng nhập',
-  lockIdentity: 'Khóa danh tính CTSV',
-  unlockIdentity: 'Mở khóa danh tính CTSV',
-  resetPassword: 'Đặt lại mật khẩu',
-};
-type Action = keyof typeof actions;
-const secondary = k.btn + ' ' + k.btnSecondary;
 
 export function UserAccountDialog({
   client,
@@ -49,6 +39,7 @@ export function UserAccountDialog({
   onClose,
   onWritten,
   onNavigate,
+  returnTo,
   refresh,
   reloadTarget,
   passwordError,
@@ -61,6 +52,7 @@ export function UserAccountDialog({
   onClose: () => void;
   onWritten: (message: string) => void;
   onNavigate: (url: string, replace?: boolean) => void;
+  returnTo?: string;
   refresh: () => void;
   reloadTarget: (signal: AbortSignal) => Promise<void>;
   passwordError: (value: string) => string;
@@ -68,12 +60,11 @@ export function UserAccountDialog({
   authCreate?: AuthCreate;
   canManageRoles: boolean;
 }) {
-  const id = useId();
   const row = 'row' in target ? target.row : undefined;
   const uuid = 'id' in target ? target.id : undefined;
   const [authOnly, setAuthOnly] = useState(false);
   const [tick, reload] = useState(0);
-  const [loaded, setLoaded] = useState<{ detail: Detail; etag: string }>();
+  const [loaded, setLoaded] = useState<{ detail: Detail; etag: string; tick: number }>();
   const [identityTag, setIdentityTag] = useState('');
   const [readError, setReadError] = useState<unknown>();
   const [action, setAction] = useState<Action | undefined>(row ? 'create' : undefined);
@@ -107,12 +98,21 @@ export function UserAccountDialog({
   }
   const keySlot = useRef<IdempotencySlot | undefined>(undefined);
   const detail = loaded?.detail;
+  const accountFresh = loaded?.tick === tick;
   const identityChange = action === 'lockIdentity' || action === 'unlockIdentity';
   const create = action === 'create';
   const complete = action === 'completeAccount';
   const needsName = (create && row?.tab === 'system') || (complete && detail?.identityActive === null);
   const canUseSourceName = complete && detail?.profiles?.some((p) => p.authVerified && p.sourcePresent);
   const passwordField = create ? 'initialPassword' : 'newPassword';
+  const dirty = Object.entries(values).some(([name, value]) =>
+    (value ?? '') !== (create && name === 'email' ? row?.suggestedEmail ?? '' : ''));
+  const mayDiscard = useDirtyGuard(!!action && !authOnly && !busy && dirty);
+  function closeForm() {
+    if (busy || !mayDiscard()) return;
+    if (create) onClose();
+    else select();
+  }
   const blocked = error instanceof ApiError && [401, 403, 409, 412].includes(error.status);
 
   useEffect(() => {
@@ -121,7 +121,6 @@ export function UserAccountDialog({
     }
     const abort = new AbortController();
     setReadError(undefined);
-    setLoaded(undefined);
     queueMicrotask(() => {
       if (abort.signal.aborted) {
         return;
@@ -129,7 +128,7 @@ export function UserAccountDialog({
       account(client, uuid, abort.signal)
         .then((data) => {
           if (!abort.signal.aborted) {
-            setLoaded(data);
+            setLoaded({ ...data, tick });
           }
         })
         .catch((err) => {
@@ -178,43 +177,6 @@ export function UserAccountDialog({
     setIdentityTag('');
     setError(undefined);
   }
-  function field(name: string, label: string, type = 'text') {
-    const message = fields[name];
-    const attrs = {
-      id: id + name,
-      name,
-      value: values[name] ?? '',
-      disabled: busy,
-      'aria-invalid': !!message,
-      'aria-describedby': message ? id + name + '-error' : undefined,
-      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-        const value = event.currentTarget.value;
-        setValues((prev) => ({ ...prev, [name]: value }));
-        setFields((prev) => ({ ...prev, [name]: '' }));
-      },
-    };
-    return (
-      <div className={s.field}>
-        <label htmlFor={id + name}>{label}</label>
-        {name === 'reason' ? (
-          <textarea {...attrs} rows={2} />
-        ) : (
-          <input
-            {...attrs}
-            type={type}
-            spellCheck={false}
-            autoComplete={type === 'password' ? 'new-password' : 'off'}
-          />
-        )}
-        {message && (
-          <span role="alert" className={s.problem} id={id + name + '-error'}>
-            {message}
-          </span>
-        )}
-      </div>
-    );
-  }
-
   function validateForm(reason: string, email: string | null, fullName?: string) {
     const problems: Record<string, string> = { reason: validateReason(reason) };
     if (create || needsName) {
@@ -257,7 +219,7 @@ export function UserAccountDialog({
       if (result.idempotencyReplayed) {
         message = 'Tài khoản đã được tạo ở lần gửi trước. Mật khẩu nhập lại không được áp dụng.';
       }
-    } else if (detail && loaded && !detail.rootAdmin && detail.allowedActions.includes(action)) {
+    } else if (detail && loaded && accountFresh && !detail.rootAdmin && detail.allowedActions.includes(action)) {
       if (identityChange && detail.userId) {
         await updateIdentity(client, detail.userId, identityTag, { active: action === 'unlockIdentity', reason });
       } else if (complete) {
@@ -339,7 +301,7 @@ export function UserAccountDialog({
         key={detail.userId}
         client={client}
         userId={detail.userId}
-        allowStatusChange={false}
+        accountId={detail.accountId}
         onClose={() => select()}
         onUpdated={() => finish('Đã cập nhật danh tính CTSV.')}
       />
@@ -380,132 +342,43 @@ export function UserAccountDialog({
       setBusy(false);
     }
   };
-  function buttons(codes: Action[]) {
-    return (
-      <div className={s.actions}>
-        {codes
-          .filter((code) => detail?.allowedActions.includes(code))
-          .map((code) => (
-            <button
-              type="button"
-              key={code}
-              className={
-                k.btn +
-                ' ' +
-                k.btnCompact +
-                ' ' +
-                (code === 'completeAccount'
-                  ? k.btnPrimary
-                  : code.startsWith('lock')
-                    ? k.btnDangerGhost
-                    : k.btnSecondary)
-              }
-              onClick={() => select(code)}
-            >
-              {actions[code]}
-            </button>
-          ))}
-      </div>
+  function renderAccess(parts?: AuthParts) {
+    return detail && (
+      <UserAccountAccess detail={detail} accountFresh={accountFresh} readError={readError}
+        retry={retry} select={select} authEnabled={!!AuthControls} parts={parts} />
     );
   }
+
   const inspector = uuid && (
     <SideInspector
       ariaLabel="Chi tiết tài khoản"
+      className={accessStyles.accountInspector}
       focusKey={uuid}
       title={detail?.fullName || detail?.username || 'Chi tiết tài khoản'}
       subtitle={detail?.fullName ? detail.username : undefined}
-      statusBadge={detail && <StatusTag tone={tones[detail.status]} label={statuses[detail.status]} />}
+      statusBadge={detail && accountFresh && <StatusTag tone={tones[detail.status]} label={statuses[detail.status]} />}
       loading={!detail && !readError}
-      error={sourceError(readError)}
+      error={detail ? undefined : sourceError(readError)}
       onRetry={retry}
       onClose={onClose}
     >
       {detail && (
-        <div className={s.inspection}>
-          {detail.rootAdmin ? (
-            <NoticeBanner tone="info" title="Quản trị Auth gốc" />
-          ) : (
-            <>
-              <section>
-                <h3>Đăng nhập</h3>
-                <dl className={s.facts}>
-                  <dt>Tài khoản</dt>
-                  <dd>{detail.authActive ? 'Đang hoạt động' : 'Đã khóa'}</dd>
-                  <dt>Quyền vào cổng</dt>
-                  <dd>{detail.ctsvAccess ? 'Đã cấp' : 'Chưa cấp'}</dd>
-                </dl>
-                {buttons(['resetPassword', 'lockAccount', 'unlockAccount'])}
-              </section>
-              <section>
-                <h3>Danh tính CTSV</h3>
-                <dl className={s.facts}>
-                  <dt>Trạng thái</dt>
-                  <dd>
-                    {detail.identityActive == null ? 'Chưa tạo' : detail.identityActive ? 'Đang hoạt động' : 'Đã khóa'}
-                  </dd>
-                  {detail.email && (
-                    <>
-                      <dt>Email</dt>
-                      <dd translate="no">{detail.email}</dd>
-                    </>
-                  )}
-                </dl>
-                {(detail.linkedAccountCount ?? 0) > 1 && (
-                  <NoticeBanner
-                    tone="warn"
-                    title={'Danh tính dùng chung cho ' + detail.linkedAccountCount + ' tài khoản.'}
-                  >
-                    Thay đổi danh tính ảnh hưởng tất cả tài khoản liên kết.
-                  </NoticeBanner>
-                )}
-                {detail.profiles?.map((p) => (
-                  <div key={p.profileType + p.profileId} className={s.hint}>
-                    {p.profileType === 'student' ? 'Sinh viên' : 'Cán bộ'}{' '}
-                    <span className={k.mono} translate="no">
-                      {p.code}
-                    </span>
-                    {' · '}
-                    {p.authVerified ? 'Auth đã xác minh' : 'Auth chưa xác minh'}
-                    {' · '}
-                    {p.identityLinked ? 'Đã gắn danh tính' : 'Chưa gắn danh tính'}
-                    {!p.sourcePresent && ' · Không còn ở nguồn'}
-                  </div>
-                ))}
-                {detail.issues?.map((code) => (
-                  <div key={code} className={s.problem}>
-                    {reasonText(code)}
-                  </div>
-                ))}
-
-                {buttons(['completeAccount', 'update', 'lockIdentity', 'unlockIdentity'])}
-                {canManageRoles && detail.userId && (
-                  <a
-                    className={s.link}
-                    href={ROLES_PATH + '?tab=grants'}
-                    onClick={(event) => {
-                      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) {
-                        event.preventDefault();
-                        onNavigate(ROLES_PATH + '?tab=grants');
-                      }
-                    }}
-                  >
-                    Mở Phân quyền CTSV
-                  </a>
-                )}
-              </section>
-            </>
-          )}
-          {AuthControls && (
-            <section>
-              <h3>{detail.rootAdmin ? 'Quản trị đăng nhập Auth' : 'Quyền đăng nhập'}</h3>
-              <AuthControls
-                client={client}
-                accountId={uuid}
-                rootAdmin={detail.rootAdmin}
-                onCommitted={refresh}
-                onWritten={finish}
-              />
-            </section>
+        <div className={accessStyles.inspection}>
+          {AuthControls ? (
+            <AuthControls
+              client={client}
+              accountId={uuid}
+              rootAdmin={detail.rootAdmin}
+              renderParts={renderAccess}
+              onCommitted={() => {
+                refresh();
+                reload((n) => n + 1);
+              }}
+              onWritten={finish}
+            />
+          ) : renderAccess()}
+          {canManageRoles && accountFresh && detail.userId && !detail.rootAdmin && returnTo && (
+            <BusinessGrantsLink userId={detail.userId} returnTo={returnTo} onNavigate={onNavigate} />
           )}
         </div>
       )}
@@ -522,108 +395,21 @@ export function UserAccountDialog({
   return (
     <>
       {inspector}
-      <ModalDialog
-        title={actions[action]}
-        busy={busy}
-        onClose={create ? onClose : () => select()}
-        footer={
-          <>
-            <button type="button" className={secondary} disabled={busy} onClick={create ? onClose : () => select()}>
-              Hủy
-            </button>
-            <button
-              type="submit"
-              form={id}
-              className={k.btn + ' ' + (action.startsWith('lock') ? k.btnDanger : k.btnPrimary)}
-              disabled={busy || blocked || (identityChange && !identityTag)}
-            >
-              {busy ? 'Đang lưu…' : actions[action]}
-            </button>
-          </>
-        }
-      >
-        <div className={s.stack}>
-          {row && row.tab !== 'system' && (
-            <div>
-              <strong>{row.fullName}</strong> ·{' '}
-              <span translate="no" className={k.mono}>
-                {row.code}
-              </span>
-              {row.issues?.map((code) => (
-                <div className={s.problem} key={code}>
-                  {reasonText(code)}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {create && row?.tab === 'system' && (
-            <div>
-              <p>Tạo tài khoản độc lập kèm danh tính CTSV. Với sinh viên hoặc cán bộ, hãy chọn Cấp từ hồ sơ.</p>
-              {AuthCreate && (
-                <button type="button" disabled={busy} className={s.link} onClick={() => setAuthOnly(true)}>
-                  Chỉ tạo đăng nhập Auth
-                </button>
-              )}
-            </div>
-          )}
-          {detail && (
-            <>
-              <div className={s.line}>
-                <strong translate="no">{detail.username}</strong>
-                {detail.fullName}
-              </div>
-              {identityChange && (detail.linkedAccountCount ?? 0) > 1 && (
-                <NoticeBanner
-                  tone="warn"
-                  title={'Thay đổi này ảnh hưởng tới ' + detail.linkedAccountCount + ' tài khoản.'}
-                />
-              )}
-              {complete &&
-                detail.profiles?.map((p) => (
-                  <div key={p.profileType + p.profileId}>
-                    {p.profileType === 'student' ? 'Sinh viên' : 'Cán bộ'} · {p.code} ·{' '}
-                    {p.authVerified ? 'Auth đã xác minh' : 'Auth chưa xác minh'} ·{' '}
-                    {p.identityLinked ? 'Đã gắn' : 'Sẽ gắn'}
-                  </div>
-                ))}
-            </>
-          )}
-          {action && (
-            <form id={id} noValidate className={s.stack} onSubmit={submit}>
-              {complete && <p>Gắn các hồ sơ đã xác minh còn thiếu và cấp quyền vào cổng. Mật khẩu được giữ nguyên.</p>}
-              {action.startsWith('lock') && (
-                <p>
-                  {identityChange
-                    ? 'Ngừng quyền vào CTSV của danh tính này.'
-                    : 'Thu hồi phiên và ngăn đăng nhập của tài khoản này.'}
-                </p>
-              )}
-              {action === 'resetPassword' && <p>Thu hồi các phiên hiện tại của tài khoản này.</p>}
-              {create && row?.tab === 'system' && field('username', 'Tên đăng nhập')}
-              {needsName && field('fullName', 'Họ và tên')}
-              {needsName && canUseSourceName && <p className={s.hint}>Để trống để dùng họ tên từ hồ sơ đã xác minh.</p>}
-              {(create || needsName) && field('email', 'Email (không bắt buộc)', 'email')}
-              {(create || action === 'resetPassword') &&
-                field(passwordField, create ? 'Mật khẩu ban đầu' : 'Mật khẩu mới', 'password')}
-              {field('reason', 'Lý do (5–500 ký tự)')}
-              {error != null && (
-                <NoticeBanner
-                  tone="err"
-                  title={errorMessage(sourceError(reloadError ?? error))}
-                  action={
-                    (blocked || identityChange) && (
-                      <button className={secondary} type="button" disabled={busy} onClick={retry}>
-                        {row ? 'Tải lại danh sách' : 'Tải lại chi tiết'}
-                      </button>
-                    )
-                  }
-                />
-              )}
-            </form>
-          )}
-        </div>
-      </ModalDialog>
+      <UserAccountForm action={action} row={row} detail={detail}
+        values={values} errors={fields} busy={busy} error={reloadError ?? error}
+        blocked={blocked || (!create && !accountFresh) || (identityChange && !identityTag)}
+        retry={blocked || identityChange ? retry : undefined}
+        onClose={closeForm} submit={submit}
+        change={(name, value) => {
+          setValues((prev) => ({ ...prev, [name]: value }));
+          setFields((prev) => ({ ...prev, [name]: '' }));
+        }}
+        authOnly={AuthCreate && create && row?.tab === 'system' ? () => {
+          if (!mayDiscard()) return;
+          setValues({});
+          setAuthOnly(true);
+        } : undefined}
+      />
     </>
   );
 }

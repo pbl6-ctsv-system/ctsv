@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
+import { useDirtyGuard } from '../../../shared/hooks/useDirtyGuard';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { errorMessage } from '../../../shared/api/error-message';
 import { kitStyles as k, ModalDialog, NoticeBanner, StatePanel } from '../../../shared/ui/kit';
+import { ReasonField } from '../authz/AuthzAdminComponents';
 import { validateReason } from '../authz/authzAdminModel';
 import { createBatch, preview, reconcile, sourceError } from './userAdminApi';
 import {
@@ -21,6 +23,7 @@ import {
   type Outcome,
 } from './userAdminModel';
 import s from './UserAdmin.module.css';
+import styles from './UserBatchDialog.module.css';
 
 const secondary = k.btn + ' ' + k.btnSecondary;
 interface Progress {
@@ -65,6 +68,10 @@ export function UserBatchDialog({
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({ password: '', reason: '' });
   const [busy, setBusy] = useState(false);
+  const mayDiscard = useDirtyGuard(!progress && !busy && (!!reason || !!password || mode !== 'PROFILE_CODE'));
+  function closePreview() {
+    if (!busy && mayDiscard()) onClose();
+  }
   const lock = useRef(false);
   const mounted = useRef(true);
 
@@ -108,7 +115,8 @@ export function UserBatchDialog({
     const validation = { reason: validateReason(reason), password: mode === 'SHARED' ? passwordError(password) : '' };
     setErrors(validation);
     if (validation.reason || validation.password) {
-      document.getElementById(id + (validation.password ? '-password' : '-reason'))?.focus();
+      const form = event.currentTarget;
+      requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid=true]')?.focus());
       return;
     }
     const sessionGen = client.sessionGeneration();
@@ -295,10 +303,10 @@ export function UserBatchDialog({
     <ModalDialog
       title="Tạo tài khoản hàng loạt"
       busy={busy}
-      onClose={onClose}
+      onClose={closePreview}
       footer={
         <>
-          <button type="button" className={secondary} onClick={onClose}>
+          <button type="button" className={secondary} onClick={closePreview}>
             Hủy
           </button>
           <button
@@ -312,7 +320,7 @@ export function UserBatchDialog({
         </>
       }
     >
-      <form className={s.stack} id={id} onSubmit={submit} noValidate>
+      <form className={s.stack + ' ' + styles.preview} id={id} onSubmit={submit} noValidate>
         <strong>
           {tab === 'student' ? 'Sinh viên' : 'Cán bộ'} ·{' '}
           {selection && 'filters' in selection ? 'Mọi kết quả phù hợp trên tất cả các trang' : 'Các hồ sơ đã chọn'}
@@ -329,7 +337,7 @@ export function UserBatchDialog({
               setErrors({ reason: '', password: '' });
             }}
           >
-            <option value="PROFILE_CODE">Dùng MSSV hoặc mã cán bộ</option>
+            <option value="PROFILE_CODE">{tab === 'student' ? 'Dùng mã sinh viên' : 'Dùng mã cán bộ'}</option>
             <option value="SHARED">Dùng mật khẩu chung</option>
           </select>
         </div>
@@ -342,7 +350,10 @@ export function UserBatchDialog({
               autoComplete="new-password"
               name="sharedPassword"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setErrors((prev) => ({ ...prev, password: '' }));
+              }}
               aria-invalid={!!errors.password}
               aria-describedby={id + '-password-error'}
             />
@@ -352,11 +363,10 @@ export function UserBatchDialog({
           </div>
         )}
         {summary ? (
-          <dl className={s.facts}>
-            <dt>Tổng hồ sơ</dt>
-            <dd>{formatCount(summary.total)}</dd>
+          <dl className={styles.totals}>
+            <div><dt>Tổng hồ sơ</dt><dd>{formatCount(summary.total)}</dd></div>
             {groupKeys.map((key) => (
-              <div className={s.factRow} key={key}>
+              <div key={key}>
                 <dt>{groups[key]}</dt>
                 <dd>{formatCount(summary.counts[key])}</dd>
               </div>
@@ -370,20 +380,12 @@ export function UserBatchDialog({
             )}
           </>
         )}
-        <div className={s.field}>
-          <label htmlFor={id + '-reason'}>Lý do chung (5–500 ký tự)</label>
-          <textarea
-            id={id + '-reason'}
-            rows={2}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            aria-invalid={!!errors.reason}
-            aria-describedby={id + '-reason-error'}
-          />
-          <span id={id + '-reason-error'} role="alert" className={s.problem}>
-            {errors.reason}
-          </span>
-        </div>
+        <ReasonField label="Lý do chung" value={reason} disabled={busy} error={errors.reason}
+          placeholder="Nhập lý do cấp tài khoản cho lô này"
+          onChange={(value) => {
+            setReason(value);
+            setErrors((prev) => ({ ...prev, reason: '' }));
+          }} />
         <p className={s.hint}>Chỉ tạo tài khoản cho hồ sơ đủ điều kiện. Nhà trường bàn giao mật khẩu ngoài CTSV.</p>
       </form>
     </ModalDialog>

@@ -320,14 +320,14 @@ class AuthzDatabaseGuardsIT {
                     FROM dbo.vai_tro_quyen t
                     JOIN dbo.vai_tro r ON r.id = t.vai_tro_id
                     JOIN dbo.quyen p ON p.id = t.quyen_id
-                    WHERE r.ma = 'cv_ctsv' AND p.ma = 'drl.config.manage'
+                    WHERE r.ma = 'cv_ctsv' AND p.ma = 'drl.round.manage'
                     """);
             rejected("""
                     DELETE c
                     FROM dbo.vai_tro_tran_quyen c
                     JOIN dbo.vai_tro r ON r.id = c.vai_tro_id
                     JOIN dbo.quyen p ON p.id = c.quyen_id
-                    WHERE r.ma = 'cv_ctsv' AND p.ma = 'drl.config.manage'
+                    WHERE r.ma = 'cv_ctsv' AND p.ma = 'drl.round.manage'
                     """, 56066);
         }
     }

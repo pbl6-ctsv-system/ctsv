@@ -159,6 +159,24 @@ final class AuthzAdminItSupport {
                 """, Long.class, source, "ext-" + code, code, retired, unit, ended);
     }
 
+    static long fixtureGrantUnit(JdbcTemplate db, long sourceId, String code) {
+        return db.queryForObject("""
+                SET NOCOUNT ON;
+                INSERT dbo.don_vi(ma,ten,ma_bo_phan_nguon,he_thong_nguon_id,ma_dinh_danh_ben_ngoai,dang_hien_dien_nguon)
+                VALUES (?, N'Synthetic unit', N'100', ?, ?, 1);
+                SELECT CAST(SCOPE_IDENTITY() AS bigint);
+                """, Long.class, code, sourceId, "grant-eligibility-unit-" + code);
+    }
+
+    static void fixtureCtsvEmployment(JdbcTemplate db, SyntheticUser user, long unitId, String position) {
+        long sourceId = fixtureSource(db);
+        db.update("""
+                UPDATE dbo.can_bo SET he_thong_nguon_id=?, ma_dinh_danh_ben_ngoai=?, don_vi_nguon_id=?,
+                                       dang_hien_dien_nguon=1, huu_tri_nguon=N'0', ma_chuc_vu_nguon=?
+                WHERE id=?
+                """, sourceId, "ext-" + user.username(), unitId, position, user.staffId());
+    }
+
     static int count(JdbcTemplate db, String sql, Object... args) {
         Integer value = db.queryForObject(sql, Integer.class, args);
         return value == null ? 0 : value;

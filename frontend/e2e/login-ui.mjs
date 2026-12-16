@@ -44,6 +44,11 @@ async function fixture({login='success',refresh='success',holdLogin,holdRefresh}
   }
   if(url.pathname==='/api/xac-thuc/dang-xuat')return route.fulfill({status:204});
   if(url.pathname==='/api/xac-thuc/toi')return send({accountId:'900001',username:'synthetic.login',functions:[]});
+  if(url.pathname==='/api/ctsv/nen-tang/toi/quyen-han')return send({
+   authzRevision:'c1-u1',identity:{userId:'900001',studentId:'900001',staffId:null},
+   authFunctions:[],platformPermissions:[],managementPermissions:{},
+   contextualAreas:{DRL:{CA_NHAN:{mode:'ACTIVE',roleAccess:[{roleCode:'sinh_vien',mode:'ACTIVE'}],navPermissions:[]}}},degradedModules:[],
+  });
   if(url.pathname==='/api/ctsv/nen-tang/toi/quyen-giao-dien')return send({student:true,mghpSpecialist:false,ctsvRoleAdmin:false});
   if(url.pathname==='/api/shcn/khoa/pham-vi')return send({khoa:[]});
   if(url.pathname==='/api/ctsv/hoc-bong/toi/nhom-chuc-nang')return send({student:true,specialist:false});
@@ -124,7 +129,7 @@ try{
  });
  await check('LOGIN_UI_05_SUCCESS_EXISTING_APP_SHELL_AND_LOGOUT',async()=>{
   const {page,calls,errors}=await fixture();await loginPage(page);await credentials(page);await page.getByLabel('Mật khẩu',{exact:true}).press('Enter');
-  await page.getByRole('heading',{name:'Trang chủ CTSV',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Tổng quan',exact:true}).waitFor();
   assert(await page.getByRole('navigation',{name:'Chức năng CTSV'}).isVisible());
   assert.equal(await page.getByRole('button',{name:/Office 365/}).count(),0);assert.equal(await page.locator('header img').count(),0);
   assert.equal(await page.getByRole('link',{name:'Quản trị tài khoản',exact:true,includeHidden:true}).count(),0);
@@ -134,9 +139,11 @@ try{
  });
  await check('LOGIN_UI_06_MANUAL_RESTORE_AND_DEEP_ROUTE',async()=>{
   const {page,calls}=await fixture();await loginPage(page);await page.getByRole('button',{name:'Tiếp tục đăng nhập',exact:true}).click();
-  await page.getByRole('heading',{name:'Trang chủ CTSV',exact:true}).waitFor();assert.equal(loginCount(calls),0);
+  await page.getByRole('heading',{name:'Tổng quan',exact:true}).waitFor();assert.equal(loginCount(calls),0);
   await page.goto(origin+'/quan-tri/tai-khoan');await page.getByRole('button',{name:'Đăng xuất',exact:true}).waitFor();
-  await page.getByRole('alert').filter({hasText:'Bạn không có quyền truy cập trang này.'}).waitFor();
+  const denied=page.getByRole('region',{name:'Không đủ quyền truy cập',exact:true});
+  await denied.getByRole('heading',{name:'Không có quyền truy cập',exact:true}).waitFor();
+  await denied.getByText('Bạn không có quyền truy cập khu vực hoặc chức năng này theo phân công hiện hành.',{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Đọc danh sách tài khoản',exact:true}).count(),0);
  });
  await check('LOGIN_UI_07_EXPIRED_RESTORE_SHOWS_LOGIN',async()=>{

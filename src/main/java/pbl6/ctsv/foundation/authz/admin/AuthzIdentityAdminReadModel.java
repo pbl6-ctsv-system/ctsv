@@ -2,6 +2,7 @@ package pbl6.ctsv.foundation.authz.admin;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -18,6 +19,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.auth.AuthIdentityReadPort;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.FieldError;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActiveGrantFilter;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActiveGrantSummary;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.HasNextPage;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.HasNextPageResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.IdentityDetailResponse;
@@ -26,6 +29,7 @@ import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.PageResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UnactivatedAccountResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.UnboundProfileResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.VerifiedProfileLinkResponse;
+import pbl6.ctsv.foundation.authz.admin.GrantRecipientRule.PickerScope;
 
 /** Package-private SQL read model, batch login-binding loader, and bounded picker queries for Group L1A (§5.4). */
 final class AuthzIdentityAdminReadModel {
@@ -34,6 +38,12 @@ final class AuthzIdentityAdminReadModel {
     static final String PROFILE_STUDENT = "student";
     private static final int AUTH_BATCH_SIZE = 200;
     private static final int MAX_UNACTIVATED_SCAN_ROWS = 20_000;
+    private static final String ACTIVE_GRANT_FROM = """
+            FROM dbo.phan_quyen_nguoi_dung p
+            JOIN dbo.vai_tro r ON r.id = p.vai_tro_id
+            WHERE p.la_grant_chuan = 1 AND p.don_vi_id IS NULL AND r.cach_gan = N'GAN_TRUC_TIEP'
+              AND p.hieu_luc_tu <= ? AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den > ?)
+            """;
     private static final Pattern UUID_PATTERN =
             Pattern.compile("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}");
 
@@ -45,6 +55,8 @@ final class AuthzIdentityAdminReadModel {
             long authzVersion,
             Long staffId,
             Long studentId) {}
+
+    private record PickerRow(IdentityRow identity, Boolean employmentConfirmationRequired) {}
 
     private final JdbcTemplate jdbc;
     private final AuthIdentityReadPort authReadPort;
@@ -60,9 +72,24 @@ final class AuthzIdentityAdminReadModel {
     }
 
     PageResponse<IdentitySummaryResponse> queryIdentitiesPage(
-            AuthzAdminSupport.IdentityVisibility visibility, String keywordPattern, Boolean active, String parsedProfileType, int pageNum, int pageSize) {
-        var where = new StringBuilder(" FROM dbo.nguoi_dung u WHERE u.thoi_diem_xoa IS NULL");
+            AuthzAdminSupport.IdentityVisibility visibility, String keywordPattern, Boolean active, String parsedProfileType,
+            int pageNum, int pageSize, PickerScope scope, ActiveGrantFilter grants) {
         var args = new ArrayList<Object>();
+        var where = new StringBuilder(scope == null
+                ? " FROM dbo.nguoi_dung u WHERE u.thoi_diem_xoa IS NULL"
+                : scope.rule().eligibleIdentitiesFrom());
+        if (scope != null) {
+            args.add(scope.sourceId());
+            if (scope.userId() != null) {
+                where.append(" AND u.id = ?");
+                args.add(scope.userId());
+            }
+        }
+        // Use one database instant for filtering, paging and displaying all grants for each matching person.
+        var now = scope == null ? support.dbUtcNow() : null;
+        if (grants != null) {
+            appendGrantFilter(where, args, grants, now);
+        }
         if (active != null) {
             where.append(active
                     ? " AND u.dang_hoat_dong = 1"
@@ -97,18 +124,24 @@ final class AuthzIdentityAdminReadModel {
         pageArgs.add((long) pageNum * pageSize);
         pageArgs.add(pageSize);
 
+        String confirmationColumn = scope == null ? "" : ", " + scope.rule().confirmationRequiredColumn()
+                + " AS employment_confirmation_required";
         var rows = jdbc.query(
                 """
                 SELECT u.id, u.ho_ten, u.dia_chi_email, u.dang_hoat_dong, u.authz_version,
                        (SELECT MIN(cb.id) FROM dbo.can_bo cb WHERE cb.nguoi_dung_id = u.id) AS staff_id,
                        (SELECT MIN(sv.id) FROM dbo.sinh_vien sv WHERE sv.nguoi_dung_id = u.id AND sv.thoi_diem_xoa IS NULL) AS student_id
-                """ + where + " ORDER BY u.ho_ten, u.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
-                (rs, n) -> mapIdentityRow(rs),
+                """ + confirmationColumn + where + " ORDER BY u.ho_ten, u.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+                (rs, n) -> new PickerRow(mapIdentityRow(rs), scope == null ? null
+                        : rs.getBoolean("employment_confirmation_required")),
                 pageArgs.toArray());
 
-        var accountsByUserId = batchReadVerifiedAccountSubjects(rows.stream().map(IdentityRow::userId).filter(visibility::allows).toList());
+        var userIds = rows.stream().map(PickerRow::identity).map(IdentityRow::userId).toList();
+        var accountsByUserId = batchReadVerifiedAccountSubjects(userIds.stream().filter(visibility::allows).toList());
+        var activeGrants = scope == null ? batchReadActiveGrants(userIds, now) : null;
         var items = new ArrayList<IdentitySummaryResponse>(rows.size());
-        for (var row : rows) {
+        for (var entry : rows) {
+            var row = entry.identity();
             boolean expanded = visibility.allows(row.userId());
             var accountIds = accountsByUserId.getOrDefault(row.userId(), List.of());
             items.add(new IdentitySummaryResponse(
@@ -119,9 +152,46 @@ final class AuthzIdentityAdminReadModel {
                     row.staffId() == null ? null : Long.toString(row.staffId()),
                     row.studentId() == null ? null : Long.toString(row.studentId()),
                     expanded ? accountIds : null,
-                    expanded ? computeIdentityEtag(row, accountIds) : null));
+                    expanded ? computeIdentityEtag(row, accountIds) : null,
+                    entry.employmentConfirmationRequired(),
+                    activeGrants == null ? null : activeGrants.getOrDefault(row.userId(), List.of())));
         }
         return new PageResponse<>(items, http.toOffsetPage(pageNum, pageSize, total));
+    }
+
+    private void appendGrantFilter(StringBuilder where, List<Object> args, ActiveGrantFilter filter, OffsetDateTime now) {
+        where.append(filter.required() ? " AND EXISTS (" : " AND NOT EXISTS (")
+                .append("SELECT 1 ").append(ACTIVE_GRANT_FROM).append(" AND p.nguoi_dung_id = u.id");
+        args.add(now);
+        args.add(now);
+        if (filter.roleCode() != null) {
+            where.append(" AND r.ma = ?");
+            args.add(filter.roleCode());
+        }
+        if (filter.moduleCode() != null) {
+            where.append(" AND p.ma_phan_he = ?");
+            args.add(filter.moduleCode().name());
+        }
+        where.append(")");
+    }
+
+    private Map<Long, List<ActiveGrantSummary>> batchReadActiveGrants(List<Long> userIds, OffsetDateTime now) {
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+        String placeholders = String.join(",", Collections.nCopies(userIds.size(), "?"));
+        var args = new ArrayList<Object>(userIds.size() + 2);
+        args.add(now);
+        args.add(now);
+        args.addAll(userIds);
+        var grouped = new LinkedHashMap<Long, List<ActiveGrantSummary>>();
+        jdbc.query("SELECT p.nguoi_dung_id, r.ma, r.ten, p.ma_phan_he " + ACTIVE_GRANT_FROM
+                + " AND p.nguoi_dung_id IN (" + placeholders + ") ORDER BY p.nguoi_dung_id, r.ma, p.ma_phan_he",
+                rs -> {
+                    var summary = new ActiveGrantSummary(rs.getString(2), rs.getString(3), rs.getString(4));
+                    grouped.computeIfAbsent(rs.getLong(1), ignored -> new ArrayList<>()).add(summary);
+                }, args.toArray());
+        return grouped;
     }
 
     HasNextPageResponse<UnactivatedAccountResponse> queryUnactivatedAccounts(

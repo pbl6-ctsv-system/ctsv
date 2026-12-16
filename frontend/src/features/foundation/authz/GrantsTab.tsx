@@ -1,112 +1,130 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { errorMessage } from '../../../shared/api/error-message';
-import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { systemAccountUrl } from '../../../shared/authz/adminPaths.mjs';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
-import {
-  DataTable,
-  FilterBar,
-  NoticeBanner,
-  PaginationBar,
-  SearchBox,
-  SegmentedControl,
-  StatePanel,
-  StatusTag,
-  kitStyles,
-  type StatusTagTone,
-} from '../../../shared/ui/kit';
-import { getGrant, listGrants } from './authzAdminApi';
-import { UserPicker } from './AuthzAdminComponents';
-import {
-  GRANT_STATUS_LABELS,
-  displayIdentityName,
-  extractActiveCatalogModules,
-  formatViDateTime,
-  moduleLabel,
-} from './authzAdminModel';
+import { NoticeBanner, SegmentedControl, SideInspector, StatePanel, kitStyles } from '../../../shared/ui/kit';
+import { pageNumber, pageSize, type AdminLocation } from './adminLocation';
+import type { EntityWithEtag } from './authzAdminApi';
+import { displayIdentityName, isAuthzUserId, moduleLabel, type GrantView } from './authzAdminModel';
 import type {
-  GrantDetailResponse,
-  GrantStatus,
-  GrantSummaryResponse,
-  IdentitySummaryResponse,
-  OffsetPage,
-  SharedAuthzCatalog,
+  GrantDetailResponse, GrantStatus, GrantSummaryResponse, IdentitySummaryResponse, SharedAuthzCatalog,
 } from './authzAdminTypes';
 import { CreateGrantModal } from './CreateGrantModal';
 import { GrantDetailModal, type GrantAction } from './GrantDetailModal';
+import { GrantDirectory } from './GrantDirectory';
 import { GrantInspector } from './GrantInspector';
-import { UserInspector, useUserInspection } from './UserInspector';
+import { PeopleDirectory, PeopleTable } from './PeopleDirectory';
+import { UserInspector } from './UserInspector';
+import { useGrantSelection, useGrantTarget } from './useGrantSelection';
+import { useUserInspection } from './useUserInspection';
 import edStyles from './AuthzAdminEditorial.module.css';
 
-function grantStatusTone(status: GrantStatus): StatusTagTone {
-  return status === 'ACTIVE' ? 'ok' : status === 'SCHEDULED' ? 'warn' : 'muted';
+function readId(params: URLSearchParams, name: string) {
+  const values = params.getAll(name);
+  return values.length === 1 && isAuthzUserId(values[0]) ? values[0] : '';
 }
 
+type CreateIntent = { recipient: IdentitySummaryResponse | null; fixed: boolean };
+
 export function GrantsTab({
+  location, peopleLocation, directoryLocation,
   client,
   catalog,
+  onRequestCatalog,
   isActive = true,
+  view,
+  onViewChange,
+  linkedUserId,
+  returnToAccount,
+  onNavigate,
+  onClearLinkedUser,
   grantDetailVersion = 0,
   grantLink,
+  onGrantLinkApplied,
   onShowHistory,
   onOpenUsers,
   onHeaderActionsChange,
   onInspectorChange,
-  onAuditMutated,
+  onGrantMutated,
 }: {
+  location: AdminLocation;
+  peopleLocation?: AdminLocation;
+  directoryLocation?: AdminLocation;
   client: AuthClient;
   catalog: SharedAuthzCatalog;
+  onRequestCatalog: () => void;
   isActive?: boolean;
+  view: GrantView;
+  onViewChange: (view: GrantView) => void;
+  linkedUserId?: string;
+  returnToAccount?: string;
+  onNavigate: (href: string) => void;
+  onClearLinkedUser: () => void;
   grantDetailVersion?: number;
   grantLink: { grantId: string } | null;
+  onGrantLinkApplied: () => void;
   onShowHistory: (grantId: string) => void;
   onOpenUsers?: () => void;
   onHeaderActionsChange?: (node: ReactNode) => void;
   onInspectorChange?: (node: ReactNode) => void;
-  onAuditMutated?: () => void;
+  onGrantMutated: () => void;
 }) {
-  const roleFilterId = useId();
-  const moduleFilterId = useId();
-  const keywordFilterId = useId();
-
-  const { roles, permissions: catalogPermissions, rolesError } = catalog;
-
-  const [filterUser, setFilterUser] = useState<IdentitySummaryResponse | null>(null);
-  const [showUserFilter, setShowUserFilter] = useState(false);
-  const [roleCode, setRoleCode] = useState('');
-  const [moduleCode, setModuleCode] = useState('');
-  const [status, setStatus] = useState('');
-  const [keyword, setKeyword] = useState('');
-  const debouncedKeyword = useDebouncedValue(keyword, 250);
-  const [size, setSize] = useState(20);
-  const [pageNum, setPageNum] = useState(0);
-
-  const [items, setItems] = useState<GrantSummaryResponse[]>([]);
-  const [pageInfo, setPageInfo] = useState<OffsetPage>({
-    number: 0,
-    size: 20,
-    totalElements: 0,
-    totalPages: 1,
-  });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<unknown>(null);
-  const [reloadTick, setReloadTick] = useState(0);
-
-  // On-Demand Right Inspector (default CLOSED; lazy-loads getGrant strictly on row click)
-  const [inspectedGrant, setInspectedGrant] = useState<GrantSummaryResponse | null>(null);
-  const [inspectorDetail, setInspectorDetail] = useState<GrantDetailResponse | null>(null);
-  const [inspectorLoading, setInspectorLoading] = useState(false);
-  const [inspectorError, setInspectorError] = useState<unknown>(null);
-  const [inspectorTick, setInspectorTick] = useState(0);
-  const lastGrantDetailVersionRef = useRef(grantDetailVersion);
-
-  // Write modals (preserve 100% existing ETag / Idempotency-Key / reason logic)
-  const [showCreate, setShowCreate] = useState(false);
-  const [createInitialUser, setCreateInitialUser] = useState<Omit<IdentitySummaryResponse, 'accountIds' | 'etag'> | null>(null);
-  const [detail, setDetail] = useState<{ grantId: string; action: GrantAction } | null>(null);
-  const [effectiveUserId, setEffectiveUserId] = useState<string>('');
-  const [userPage, setUserPage] = useState(0);
-  const inspection = useUserInspection(client, effectiveUserId, userPage, inspectorTick);
+  const byPerson = view === 'people';
+  const { params, update } = location;
+  const filterUserId = linkedUserId || readId(params, 'filterUser');
+  const target = useGrantTarget(client, filterUserId, isActive && !byPerson, grantDetailVersion);
+  const targetUser = target.user;
+  const effectiveUserId = byPerson && linkedUserId ? linkedUserId : readId(params, 'person');
+  const inspectedGrantId = readId(params, 'grantId');
+  const userPage = pageNumber(params.get('userPage'));
+  const userSize = pageSize(params.get('userSize'));
+  const status = params.get('userStatus');
+  const userStatus: GrantStatus = status === 'SCHEDULED' || status === 'ENDED' ? status : 'ACTIVE';
+  const { grant: inspectedGrant, setPreview, detail: inspectorDetail, loading: inspectorLoading,
+    error: inspectorError, retry: retryInspector } = useGrantSelection(client, inspectedGrantId, grantDetailVersion, isActive, effectiveUserId || linkedUserId || '');
+  const [permissionSummaryOpen, setPermissionSummaryOpen] = useState(false);
+  const personOpener = useRef<HTMLButtonElement | null>(null);
+  const returnGrantId = useRef<string | null>(null);
+  const inspection = useUserInspection(client, effectiveUserId, userPage, grantDetailVersion, userStatus, isActive, userSize);
+  const shownPerson = inspection?.data;
+  const userGrantPages = inspection?.grants?.page.totalPages;
+  const independentId = onOpenUsers && !returnToAccount && inspectedGrant && !effectiveUserId
+    && inspectedGrant.userId !== targetUser?.userId ? inspectedGrant.userId : '';
+  const accountTarget = useGrantTarget(client, independentId, isActive, grantDetailVersion);
+  const accountOwner = inspectedGrant && !effectiveUserId
+    ? (independentId ? accountTarget.user : targetUser)
+    : shownPerson;
+  const accountIds = onOpenUsers ? accountOwner?.accountIds : undefined;
+  const accountLink = useMemo(() => {
+    const destinations = returnToAccount ? [returnToAccount] : accountIds?.map(systemAccountUrl) ?? [];
+    if (!destinations.length) return null;
+    return destinations.map((href, index) => (
+      <a key={href} className={kitStyles.rowTriggerBtn} href={href} onClick={(event) => {
+        if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+          event.preventDefault();
+          onNavigate(href);
+        }
+      }}>{returnToAccount ? 'Quay lại tài khoản' : destinations.length > 1 ? 'Tài khoản ' + (index + 1) : 'Xem tài khoản'}</a>
+    ));
+  }, [accountIds, onNavigate, returnToAccount]);
+  const [createIntent, setCreateIntent] = useState<CreateIntent | null>(null);
+  const activeCreate = useRef<CreateIntent | null>(null);
+  const openCreate = useCallback((recipient: IdentitySummaryResponse | null = null, fixed = false) => {
+    onRequestCatalog();
+    const intent = { recipient, fixed };
+    activeCreate.current = intent;
+    setCreateIntent(intent);
+  }, [onRequestCatalog]);
+  const closeCreate = useCallback(() => {
+    activeCreate.current = null;
+    setCreateIntent(null);
+  }, []);
+  useLayoutEffect(() => () => { activeCreate.current = null; }, []);
+  const [detail, setDetail] = useState<{
+    grantId: string;
+    action: GrantAction;
+    initialDetail?: EntityWithEtag<GrantDetailResponse>;
+  } | null>(null);
   const [banner, setBanner] = useState<{
     tone: 'ok' | 'info' | 'warn';
     title: string;
@@ -114,172 +132,83 @@ export function GrantsTab({
     grantId?: string;
   } | null>(null);
 
-
   useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-    listGrants(
-      client,
-      {
-        userId: filterUser?.userId,
-        roleCode: roleCode || undefined,
-        moduleCode: moduleCode || undefined,
-        status: status || undefined,
-        keyword: debouncedKeyword.trim() || undefined,
-        page: pageNum,
-        size,
-      },
-      controller.signal,
-    )
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          if (res.items.length === 0 && pageNum > 0 && res.page.totalPages > 0) {
-            setPageNum(Math.max(0, res.page.totalPages - 1));
-            return;
-          }
-          setItems(res.items);
-          setPageInfo(res.page);
-          setInspectedGrant((prev) => {
-            if (!prev) {
-              return null;
-            }
-            return res.items.find((g) => g.grantId === prev.grantId) ?? prev;
-          });
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setError(err);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
-    return () => controller.abort();
-  }, [client, filterUser, roleCode, moduleCode, status, debouncedKeyword, pageNum, size, reloadTick]);
+    if (isActive && userGrantPages != null && userPage > 0 && userPage >= userGrantPages) {
+      update({ userPage: Math.max(0, userGrantPages - 1) });
+    }
+  }, [isActive, userGrantPages, userPage, update]);
 
-  useEffect(() => {
-    if (!isActive) {
-      setShowCreate(false);
-      setCreateInitialUser(null);
+  const previousScope = useRef(location);
+  useLayoutEffect(() => {
+    // A confirmed history traversal must also discard the dialog tied to the old URL.
+    if (!isActive || previousScope.current !== location) {
+      closeCreate();
       setDetail(null);
-      return;
     }
-    if (grantDetailVersion !== lastGrantDetailVersionRef.current) {
-      lastGrantDetailVersionRef.current = grantDetailVersion;
-      if (inspectedGrant || effectiveUserId) {
-        setInspectorTick((t) => t + 1);
-      }
-    }
-  }, [isActive, grantDetailVersion, inspectedGrant, effectiveUserId]);
-
-  // Lazy-load full grant detail strictly when a row is selected; reset stale detail immediately
-  useEffect(() => {
-    if (!inspectedGrant) {
-      setInspectorDetail(null);
-      setInspectorError(null);
-      setInspectorLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    setInspectorDetail(null);
-    setInspectorLoading(true);
-    setInspectorError(null);
-    getGrant(client, inspectedGrant.grantId, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setInspectorDetail(res.data);
-        }
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setInspectorDetail(null);
-          setInspectorError(err);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setInspectorLoading(false);
-        }
-      });
-    return () => controller.abort();
-  }, [client, inspectedGrant?.grantId, inspectorTick]);
-
-  const directRoles = useMemo(
-    () => roles.filter((r) => r.assignmentType === 'GAN_TRUC_TIEP'),
-    [roles],
-  );
-  const activeCatalogModules = useMemo(
-    () => extractActiveCatalogModules(catalogPermissions),
-    [catalogPermissions],
-  );
-  const filterModuleOptions = useMemo(() => {
-    if (moduleCode && !activeCatalogModules.includes(moduleCode)) {
-      return [...activeCatalogModules, moduleCode];
-    }
-    return activeCatalogModules;
-  }, [activeCatalogModules, moduleCode]);
-
-  const hasActiveFilters = Boolean(
-    filterUser || roleCode || moduleCode || status || keyword.trim(),
-  );
-
-  const reload = useCallback(() => {
-    setReloadTick((t) => t + 1);
-    setInspectorTick((t) => t + 1);
-  }, []);
-
-  const handleGrantMutated = useCallback(() => {
-    reload();
-    onAuditMutated?.();
-  }, [reload, onAuditMutated]);
+    previousScope.current = location;
+  }, [isActive, location, closeCreate]);
+  useLayoutEffect(() => { setPermissionSummaryOpen(false); }, [effectiveUserId]);
 
   const closeInspector = useCallback(() => {
-    setInspectedGrant(null);
-    setEffectiveUserId('');
-  }, []);
+    const opener = personOpener.current;
+    personOpener.current = null;
+    returnGrantId.current = null;
+    update({ person: null, grantId: null, userPage: null, userStatus: null, userSize: null }, true);
+    if (opener) requestAnimationFrame(() => {
+      if (opener.isConnected && !opener.closest('[inert]')) opener.focus();
+    });
+  }, [update]);
 
   useEffect(() => {
-    if (!grantLink) {
+    if (!grantLink || !isActive) return;
+    setDetail({ grantId: grantLink.grantId, action: 'view' });
+    onGrantLinkApplied();
+  }, [grantLink, isActive, onGrantLinkApplied]);
+
+  const showPerson = useCallback((userId: string) => {
+    if (effectiveUserId !== userId) {
+      const trigger = document.activeElement;
+      personOpener.current = trigger instanceof HTMLButtonElement && !trigger.closest('aside') ? trigger : null;
+      returnGrantId.current = null;
+      update({ person: userId, grantId: null, userPage: null, userStatus: null, userSize: null }, true);
+    } else if (inspectedGrantId) update({ grantId: null }, true);
+  }, [effectiveUserId, inspectedGrantId, update]);
+
+  const openPersonGrant = useCallback((grant: GrantSummaryResponse) => {
+    returnGrantId.current = grant.grantId;
+    setPreview(grant);
+    update({ grantId: grant.grantId }, true);
+  }, [setPreview, update]);
+
+  const restoreGrantFocus = useCallback((section: HTMLElement) => {
+    const grantId = returnGrantId.current;
+    if (!grantId) return;
+    returnGrantId.current = null;
+    const trigger = section.querySelector<HTMLButtonElement>(`[data-grant-id="${CSS.escape(grantId)}"]`);
+    const activeTab = section.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    (trigger?.getClientRects().length ? trigger : activeTab)?.focus();
+  }, []);
+
+  function selectGrant(grant: GrantSummaryResponse) {
+    personOpener.current = null;
+    returnGrantId.current = null;
+    setPreview(grant);
+    update({ person: null, userPage: null, userSize: null, userStatus: null,
+      grantId: inspectedGrantId === grant.grantId ? null : grant.grantId }, true);
+  }
+
+  function handleCreatedGrant(created: GrantDetailResponse, intent: CreateIntent) {
+    onGrantMutated();
+    if (activeCreate.current !== intent) {
       return;
     }
-    closeInspector();
-    setDetail({ grantId: grantLink.grantId, action: 'view' });
-  }, [grantLink, closeInspector]);
-
-  function showPerson(userId: string) {
-    setInspectedGrant(null);
-    setUserPage(0);
-    setEffectiveUserId((current) => current === userId ? '' : userId);
-  }
-
-  function handleSelectGrantRow(grant: GrantSummaryResponse) {
-    setEffectiveUserId('');
-    setInspectedGrant((prev) => (prev?.grantId === grant.grantId ? null : grant));
-  }
-
-  function handleClearFilters() {
-    setFilterUser(null);
-    setShowUserFilter(false);
-    setRoleCode('');
-    setModuleCode('');
-    setStatus('');
-    setKeyword('');
-    setPageNum(0);
-  }
-
-  function handleCreatedGrant(created: GrantDetailResponse) {
-    setShowCreate(false);
-    setCreateInitialUser(null);
+    closeCreate();
     if (created.reused) {
       setBanner({
         tone: 'warn',
         title: `Đã dùng lại bản cấp quyền hiện có #${created.grantId} (khớp nguyên 2 mốc thời gian)`,
         detail:
-          'Bản cấp cũ được giữ nguyên trạng cùng các mục bỏ tích (DENY) trước đó. Mở chi tiết nếu cần chỉnh sửa riêng.',
+          'Bản cấp cũ vẫn giữ các ngoại lệ chặn trước đó. Mở chi tiết nếu cần chỉnh sửa riêng.',
         grantId: created.grantId,
       });
     } else {
@@ -289,7 +218,10 @@ export function GrantsTab({
         grantId: created.grantId,
       });
     }
-    handleGrantMutated();
+    if (effectiveUserId === created.userId || byPerson) {
+      update({ person: byPerson && linkedUserId ? null : created.userId, grantId: null,
+        userStatus: created.effectiveBreakdown.grantStatus, userPage: null }, effectiveUserId !== created.userId);
+    }
   }
 
   // Publish Tab 1 header actions to shared AuthzAdminPage shell only while active
@@ -297,43 +229,58 @@ export function GrantsTab({
     if (!isActive) {
       return;
     }
+    if (effectiveUserId || inspectedGrantId || (byPerson && linkedUserId)) {
+      onHeaderActionsChange?.(null);
+      return () => onHeaderActionsChange?.(null);
+    }
     onHeaderActionsChange?.(
       <>
         <button
           type="button"
           className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
-          disabled={directRoles.length === 0}
-          onClick={() => {
-            setCreateInitialUser(filterUser?.active ? filterUser : null);
-            setShowCreate(true);
-          }}
+          disabled={!!linkedUserId && !targetUser?.active}
+          onClick={() => openCreate(byPerson ? null : targetUser?.active ? targetUser : null, !!linkedUserId)}
         >
           <Icon name="plus" size={15} /> Cấp quyền mới
         </button>
       </>,
     );
     return () => onHeaderActionsChange?.(null);
-  }, [isActive, onHeaderActionsChange, directRoles.length, filterUser]);
+  }, [isActive, onHeaderActionsChange, byPerson, effectiveUserId, inspectedGrantId, linkedUserId, targetUser, openCreate]);
 
-  // Publish On-Demand Right Inspector to shared AuthzAdminPage shell only while active
   useLayoutEffect(() => {
-    if (!isActive) {
-      return;
+    if (!isActive) return;
+    if (inspectedGrantId && !inspectedGrant) {
+      onInspectorChange?.(
+        <SideInspector title="Chi tiết lượt cấp" ariaLabel="Chi tiết lượt cấp" focusKey={inspectedGrantId}
+          loading={inspectorLoading} error={inspectorError} onRetry={retryInspector}
+          onClose={() => update({ grantId: null }, true)}>{null}</SideInspector>,
+      );
+      return () => onInspectorChange?.(null);
     }
-    if (effectiveUserId) {
+    if (!inspectedGrant && effectiveUserId) {
       onInspectorChange?.(
         <UserInspector
           key={effectiveUserId}
           inspection={inspection}
-          onPage={setUserPage}
-          onRetry={() => setInspectorTick((t) => t + 1)}
-          userId={effectiveUserId}
-          onClose={closeInspector}
-          onGrant={handleSelectGrantRow}
-          onCreate={(user) => {
-            setCreateInitialUser(user);
-            setShowCreate(true);
+          summaryOpen={permissionSummaryOpen}
+          onSummaryToggle={setPermissionSummaryOpen}
+          onPage={(next) => update({ userPage: next || null })}
+          size={userSize}
+          onSizeChange={(next) => update({ userSize: next, userPage: null })}
+          onShowHistory={onShowHistory}
+          onEditGrant={(grant, action) => setDetail({ grantId: grant.grantId, action })}
+          onStatusChange={(nextStatus) => {
+            if (nextStatus !== userStatus) {
+              update({ userStatus: nextStatus, userPage: null });
+            }
           }}
+          userId={effectiveUserId}
+          onClose={byPerson && linkedUserId ? onClearLinkedUser : closeInspector}
+          onGrant={openPersonGrant}
+          restoreGrantFocus={restoreGrantFocus}
+          returnAction={accountLink}
+          onCreate={(user) => openCreate(user, true)}
         />,
       );
       return () => onInspectorChange?.(null);
@@ -348,16 +295,23 @@ export function GrantsTab({
         client={client}
         onChanged={(title) => {
           setBanner({ tone: 'ok', title });
-          handleGrantMutated();
+          onGrantMutated();
         }}
         grant={inspectedGrant}
-        detail={inspectorDetail}
+        detail={inspectorDetail?.data ?? null}
         loading={inspectorLoading}
         error={inspectorError}
-        onRetry={() => setInspectorTick((t) => t + 1)}
-        onClose={closeInspector}
-        onOpenDetail={(action) => setDetail({ grantId: inspectedGrant.grantId, action })}
+        onRetry={retryInspector}
+        onClose={effectiveUserId === inspectedGrant.userId ? () => update({ grantId: null }, true) : closeInspector}
+        onOpenDetail={(action) => setDetail({
+          grantId: inspectedGrant.grantId,
+          action,
+          initialDetail: !inspectorLoading && !inspectorError && inspectorDetail?.data.grantId === inspectedGrant.grantId
+            ? inspectorDetail : undefined,
+        })}
         onOpenEffective={showPerson}
+        fromPerson={effectiveUserId === inspectedGrant.userId}
+        returnAction={accountLink}
         onShowHistory={onShowHistory}
       />,
     );
@@ -366,37 +320,51 @@ export function GrantsTab({
     isActive,
     onInspectorChange,
     inspectedGrant,
+    inspectedGrantId,
+    update,
+    userSize,
+    retryInspector,
     client,
     effectiveUserId,
     inspection,
+    permissionSummaryOpen,
+    openPersonGrant,
+    restoreGrantFocus,
     onShowHistory,
-    handleGrantMutated,
+    onGrantMutated,
     inspectorDetail,
     inspectorLoading,
     inspectorError,
     closeInspector,
+    onClearLinkedUser,
+    byPerson,
+    linkedUserId,
+    showPerson,
+    userStatus,
+    accountLink,
+    openCreate,
   ]);
+
+  const viewControl = (
+    <div className={edStyles.grantViewBar}>
+        <SegmentedControl<GrantView>
+          ariaLabel="Cách xem tab cấp quyền"
+          options={[
+            { value: 'people', label: 'Theo người dùng' },
+            { value: 'grants', label: 'Theo lượt cấp' },
+          ]}
+          value={view}
+          onChange={(next) => {
+            if (next !== view) onViewChange(next);
+          }}
+        />
+    </div>
+  );
 
   return (
     <>
-      {rolesError != null && (
-        <NoticeBanner
-          tone="err"
-          title="Chưa tải được danh mục vai trò cố định"
-          action={
-            <button
-              type="button"
-              className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-              onClick={catalog.refreshAll}
-            >
-              Thử lại
-            </button>
-          }
-        >
-          <span>{errorMessage(rolesError)}</span>
-        </NoticeBanner>
-      )}
-
+      {byPerson && linkedUserId && viewControl}
+      {!effectiveUserId && !inspectedGrant && accountLink}
       {banner && (
         <NoticeBanner
           tone={banner.tone}
@@ -426,311 +394,47 @@ export function GrantsTab({
         </NoticeBanner>
       )}
 
-      <FilterBar
-        end={
-          <SegmentedControl
-            ariaLabel="Lọc nhanh theo trạng thái hiệu lực"
-            value={status}
-            options={[
-              { value: '', label: 'Tất cả' },
-              { value: 'ACTIVE', label: 'Đang hiệu lực' },
-              { value: 'SCHEDULED', label: 'Hẹn giờ' },
-              { value: 'ENDED', label: 'Đã kết thúc' },
-            ]}
-            onChange={(nextStatus) => {
-              setStatus(nextStatus);
-              setPageNum(0);
-            }}
-          />
-        }
-      >
-        <SearchBox
-          id={keywordFilterId}
-          label="Tìm nhanh cán bộ"
-          value={keyword}
-          placeholder="Tìm theo họ tên…"
-          className={edStyles.searchBoxGrants}
-          onChange={(nextValue) => {
-            setKeyword(nextValue);
-            setPageNum(0);
-          }}
-        />
-
-        <label htmlFor={moduleFilterId} className={kitStyles.srOnly}>
-          Phân hệ
-        </label>
-        <select
-          id={moduleFilterId}
-          className={`${kitStyles.filterSelect}${
-            moduleCode ? ` ${kitStyles.filterSelectActive}` : ''
-          }`}
-          value={moduleCode}
-          onChange={(e) => {
-            setModuleCode(e.currentTarget.value);
-            setPageNum(0);
-          }}
-        >
-          <option value="">Tất cả phân hệ</option>
-          {filterModuleOptions.map((code) => (
-            <option key={code} value={code}>
-              {moduleLabel(code)}
-            </option>
-          ))}
-        </select>
-
-        <label htmlFor={roleFilterId} className={kitStyles.srOnly}>
-          Vai trò cố định
-        </label>
-        <select
-          id={roleFilterId}
-          className={`${kitStyles.filterSelect}${
-            roleCode ? ` ${kitStyles.filterSelectActive}` : ''
-          }`}
-          value={roleCode}
-          onChange={(e) => {
-            setRoleCode(e.currentTarget.value);
-            setPageNum(0);
-          }}
-        >
-          <option value="">Tất cả vai trò</option>
-          {directRoles.map((r) => (
-            <option key={r.roleCode} value={r.roleCode}>
-              {r.name}
-            </option>
-          ))}
-        </select>
-
-        <button
-          type="button"
-          className={`${kitStyles.btn} ${kitStyles.btnSecondary}${
-            showUserFilter || filterUser ? ` ${kitStyles.filterTriggerActive}` : ''
-          }`}
-          aria-expanded={showUserFilter}
-          onClick={() => setShowUserFilter((prev) => !prev)}
-        >
-          <Icon name="users" size={14} />
-          <span>Lọc theo người</span>
-          {filterUser && <span className={kitStyles.filterBadgeCount}>1</span>}
-        </button>
-
-        {hasActiveFilters && (
-          <button
-            type="button"
-            className={kitStyles.filterResetBtn}
-            onClick={handleClearFilters}
-          >
-            <Icon name="close" size={13} />
-            <span>Xóa lọc</span>
-          </button>
-        )}
-      </FilterBar>
-
-      {showUserFilter && (
-        <div className={edStyles.advancedDrawer}>
-          <UserPicker
-            client={client}
-            label="Lọc theo người dùng"
-            reloadTick={reloadTick}
-            compact
-            selected={filterUser}
-            onSelect={(u) => {
-              setFilterUser(u);
-              setPageNum(0);
-            }}
-            onOpenIdentityDirectory={onOpenUsers}
-          />
-          {filterUser && (
-            <div className={edStyles.advancedToggleRow}>
-              <span className={edStyles.filterChipActive}>
-                Đang lọc: {displayIdentityName(filterUser.fullName, filterUser.email, filterUser.userId)}
-              </span>
-              <button
-                type="button"
-                className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                onClick={() => showPerson(filterUser.userId)}
-              >
-                Xem quyền trực tiếp
-              </button>
-            </div>
-          )}
+      {peopleLocation && (
+        <div className={edStyles.directory} hidden={!byPerson || !!linkedUserId}>
+          <PeopleDirectory viewControl={viewControl} client={client} canManageUsers={!!onOpenUsers} isActive={isActive && byPerson && !linkedUserId}
+            catalog={catalog} onRequestCatalog={onRequestCatalog} version={grantDetailVersion}
+            location={peopleLocation} selectedUserId={effectiveUserId} onSelect={showPerson} />
+        </div>
+      )}
+      {byPerson && linkedUserId && shownPerson && (
+        <PeopleTable people={[shownPerson]} selectedUserId={effectiveUserId} onSelect={showPerson} />
+      )}
+      {directoryLocation && (
+        <div className={edStyles.directory} hidden={byPerson}>
+          <StatePanel error={target.error} onRetry={target.retry} />
+          <GrantDirectory viewControl={viewControl} client={client} location={directoryLocation} isActive={isActive && !byPerson}
+            catalog={catalog} onRequestCatalog={onRequestCatalog} version={grantDetailVersion}
+            selectedGrantId={inspectedGrantId} selectedUserId={effectiveUserId}
+            onGrant={selectGrant} onPerson={showPerson} onOpenUsers={onOpenUsers}
+            linked={!!linkedUserId} filterUserId={filterUserId} filterUser={targetUser} onPick={target.select} />
         </div>
       )}
 
-      <StatePanel
-        loading={loading && items.length === 0}
-        error={error}
-        empty={!loading && !error && items.length === 0}
-        emptyTitle={hasActiveFilters ? 'Chưa có bản cấp quyền phù hợp' : 'Chưa có bản cấp quyền nào'}
-        emptyMessage={
-          hasActiveFilters
-            ? 'Không tìm thấy bản cấp quyền cố định toàn trường nào khớp bộ lọc hiện tại.'
-            : 'Hệ thống chưa ghi nhận bản cấp quyền cố định toàn trường nào. Bấm "Cấp quyền mới" để bắt đầu.'
-        }
-        emptyAction={
-          hasActiveFilters ? (
-            <button
-              type="button"
-              className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
-              onClick={handleClearFilters}
-            >
-              Xóa bộ lọc
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
-              disabled={directRoles.length === 0}
-              onClick={() => setShowCreate(true)}
-            >
-              Cấp quyền mới
-            </button>
-          )
-        }
-        onRetry={reload}
-      />
-
-      {!error && items.length > 0 && (
-        <>
-          <DataTable ariaLabel="Danh sách bản cấp quyền cố định toàn trường" busy={loading}>
-            <thead>
-              <tr>
-                <th scope="col">Người dùng</th>
-                <th scope="col">Vai trò &amp; Phân hệ</th>
-                <th scope="col">Thời hạn hiệu lực</th>
-                <th scope="col">Trạng thái</th>
-                <th scope="col" className={kitStyles.textRight}>
-                  Ngoại lệ
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((grant) => {
-                const primaryName = displayIdentityName(
-                  grant.fullName,
-                  grant.email,
-                  grant.userId,
-                );
-                const subEmail =
-                  grant.email && grant.email.trim() !== primaryName
-                    ? grant.email.trim()
-                    : null;
-                const isPerson = effectiveUserId === grant.userId;
-                const isSelected = inspectedGrant?.grantId === grant.grantId;
-
-                return (
-                  <tr
-                    key={grant.grantId}
-                    className={`${kitStyles.tableRowInteractive}${
-                      isSelected || isPerson ? ` ${kitStyles.tableRowSelected}` : ''
-                    }`}
-                    onClick={() => handleSelectGrantRow(grant)}
-                  >
-                    <td data-label="Người dùng">
-                      <div className={edStyles.cellStack}>
-                        <button
-                          type="button"
-                          className={kitStyles.rowTriggerBtn}
-                          aria-expanded={isPerson}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            showPerson(grant.userId);
-                          }}
-                        >
-                          {primaryName}
-                        </button>
-                        {subEmail && (
-                          <span className={edStyles.cellSubMono} translate="no">
-                            {subEmail}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td data-label="Vai trò & Phân hệ">
-                      <div className={edStyles.cellStack}>
-                        <span className={edStyles.cellPrimary}>
-                          <button
-                            type="button"
-                            className={kitStyles.rowTriggerBtn}
-                            aria-expanded={isSelected}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleSelectGrantRow(grant);
-                            }}
-                          >
-                            {grant.roleName}
-                          </button>
-                          <span className={edStyles.moduleChip} translate="no">
-                            {grant.moduleCode}
-                          </span>
-                        </span>
-                        <span className={edStyles.cellSub}>
-                          {moduleLabel(grant.moduleCode)}
-                        </span>
-                      </div>
-                    </td>
-                    <td data-label="Hiệu lực">
-                      <div className={edStyles.cellStack}>
-                        <span className={edStyles.periodCell}>
-                          Từ: {formatViDateTime(grant.effectiveFrom)}
-                        </span>
-                        <span className={`${edStyles.cellSub} ${kitStyles.tabular}`}>
-                          Đến: {formatViDateTime(grant.effectiveTo)}
-                        </span>
-                      </div>
-                    </td>
-                    <td data-label="Trạng thái">
-                      <StatusTag
-                        tone={grantStatusTone(grant.grantStatus)}
-                        label={GRANT_STATUS_LABELS[grant.grantStatus] ?? grant.grantStatus}
-                      />
-                    </td>
-                    <td data-label="Ngoại lệ" className={kitStyles.textRight}>
-                      {grant.deniedCount > 0 ? (
-                        <span className={edStyles.denyCount}>−{grant.deniedCount} quyền</span>
-                      ) : (
-                        <span className={edStyles.defaultCount}>Theo mẫu</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </DataTable>
-
-          <PaginationBar
-            page={pageInfo}
-            disabled={loading}
-            pageSizeOptions={[20, 50, 100]}
-            onPageSizeChange={(nextSize) => {
-              setSize(nextSize);
-              setPageNum(0);
-            }}
-            onPageChange={setPageNum}
-          />
-        </>
-      )}
-
-      {isActive && showCreate && (
+      {isActive && createIntent && (byPerson || !linkedUserId || targetUser?.active) && (
         <CreateGrantModal
           client={client}
           catalog={catalog}
-          initialUser={createInitialUser}
-          onSaved={handleCreatedGrant}
+          initialUser={createIntent.recipient}
+          fixedRecipient={createIntent.fixed ? createIntent.recipient ?? undefined : undefined}
+          onSaved={(created) => handleCreatedGrant(created, createIntent)}
           onOpenIdentityDirectory={onOpenUsers}
-          onClose={() => {
-            setShowCreate(false);
-            setCreateInitialUser(null);
-          }}
+          onClose={closeCreate}
         />
       )}
 
       {isActive && detail && (
         <GrantDetailModal
-          key={detail.grantId}
+          key={`${detail.grantId}/${detail.action}`}
           client={client}
           grantId={detail.grantId}
           action={detail.action}
-          onChanged={handleGrantMutated}
+          initialDetail={detail.initialDetail}
+          onChanged={onGrantMutated}
           onClose={() => setDetail(null)}
         />
       )}

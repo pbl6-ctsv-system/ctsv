@@ -1,14 +1,18 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
+import { useDirtyGuard } from '../../../shared/hooks/useDirtyGuard';
 import type { AuthClient } from '../../../shared/types/api';
-import { Icon } from '../../../shared/ui/Icon';
 import {
   FilterBar,
+  FilterChips,
+  FilterExtras,
   NoticeBanner,
   SearchBox,
   StatePanel,
   kitStyles,
+  type FilterChip,
 } from '../../../shared/ui/kit';
+import type { AdminLocation } from './adminLocation';
 import { moduleShortLabel } from './authzAdminModel';
 import type { SharedAuthzCatalog } from './authzAdminTypes';
 import { MatrixSaveModal } from './MatrixSaveModal';
@@ -20,15 +24,20 @@ import {
 } from './useTemplateMatrix';
 import matrixStyles from './MatrixTable.module.css';
 
+const groupLabels = { GAN_TRUC_TIEP: 'Cấp trực tiếp', SUY_DIEN_DONG: 'Theo phân công' };
+const typeLabels = { READ: 'Chỉ quyền đọc', WRITE: 'Quyền tác nghiệp', CHANGED: 'Đã chỉnh sửa' };
+
 export function TemplatesTab({
   client,
   catalog,
+  location,
   isActive = true,
   catalogMutationVersion = 0,
   onAuditMutated,
 }: {
   client: AuthClient;
   catalog: SharedAuthzCatalog;
+  location: AdminLocation;
   isActive?: boolean;
   catalogMutationVersion?: number;
   onAuditMutated?: () => void;
@@ -41,18 +50,51 @@ export function TemplatesTab({
   const matrix = useTemplateMatrix(
     client,
     catalog,
+    location,
     isActive,
     catalogMutationVersion,
     onAuditMutated,
   );
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const hadDialog = useRef(false);
   const [notice, setNotice] = useState('');
+  const confirmDiscard = useDirtyGuard(matrix.totalChanges > 0, { keepOnPath: true });
+  const catalogUnavailable = matrix.rolesLoading || matrix.rolesError != null;
+  const canSave = !catalogUnavailable && matrix.dirtyPairs.every((pair) => matrix.moduleStatus[pair.moduleCode] === 'loaded');
+  const chips: FilterChip[] = [];
+  const clearRole = () => location.update({ roleCode: null, granted: null });
+  if (matrix.selectedRole) {
+    chips.push({ key: 'roleCode', label: matrix.selectedRole.name, onRemove: clearRole });
+  }
+  if (matrix.grantedFilter) {
+    chips.push({
+      key: 'granted',
+      label: matrix.grantedFilter === 'true' ? 'Đã có trong mẫu' : 'Chưa có trong mẫu',
+      onRemove: () => location.update({ granted: null }),
+    });
+  }
+  if (matrix.normalizedSearch) {
+    chips.push({ key: 'keyword', label: `Từ khóa “${matrix.search.trim()}”`, onRemove: () => matrix.handleSearchChange('') });
+  }
+  if (matrix.moduleFilter !== 'ALL') {
+    chips.push({ key: 'moduleCode', label: moduleShortLabel(matrix.moduleFilter), onRemove: () => matrix.handleModuleFilterChange('ALL') });
+  }
+  if (matrix.roleGroupFilter !== 'ALL') {
+    chips.push({ key: 'roleGroup', label: groupLabels[matrix.roleGroupFilter], onRemove: () => matrix.setRoleGroupFilter('ALL') });
+  }
+  if (matrix.permTypeFilter !== 'ALL') {
+    chips.push({ key: 'permissionType', label: typeLabels[matrix.permTypeFilter], onRemove: () => matrix.handlePermTypeFilterChange('ALL') });
+  }
 
   useEffect(() => {
     if (!isActive) {
       setConfirmOpen(false);
+    } else if (hadDialog.current && !confirmOpen && document.activeElement === document.body) {
+      // The save button disappears after a successful write or an explicit reload.
+      document.getElementById(searchId)?.focus();
     }
-  }, [isActive]);
+    hadDialog.current = confirmOpen;
+  }, [isActive, confirmOpen, searchId]);
 
   function handleReloadAll() {
     setNotice('');
@@ -83,8 +125,7 @@ export function TemplatesTab({
           title={`Vai trò đang tắt khẩn cấp: ${matrix.inactiveRoles.map((r) => r.name).join(', ')}`}
         >
           <span>
-            Vẫn có thể điều chỉnh trước mẫu quyền, nhưng quyền chưa có hiệu lực cho đến khi vai trò
-            được bật lại ở tab Tắt / Bật khẩn cấp.
+            Bạn vẫn có thể sửa mẫu quyền. Thay đổi có hiệu lực khi vai trò được bật lại.
           </span>
         </NoticeBanner>
       )}
@@ -118,42 +159,38 @@ export function TemplatesTab({
         />
       ) : (
         <>
-          <FilterBar
-            end={
-              matrix.moduleFilter === 'ALL' ? (
-                <button
-                  type="button"
-                  className={matrixStyles.collapseToggleBtn}
-                  onClick={matrix.handleToggleAllModules}
-                >
-                  <Icon name={matrix.allExpanded ? 'chevron-down' : 'chevron'} size={14} />
-                  <span>{matrix.allExpanded ? 'Thu gọn' : 'Mở tất cả'}</span>
-                </button>
-              ) : undefined
-            }
-          >
+          <FilterBar>
             <SearchBox
               id={searchId}
               label="Tìm tên quyền hoặc mã quyền"
-              placeholder="Tìm tên quyền hoặc mã quyền…"
+              placeholder="Tên hoặc mã quyền…"
               value={matrix.search}
               className={matrixStyles.searchBoxMatrix}
               onChange={matrix.handleSearchChange}
             />
+            <select
+              aria-label="Lọc theo vai trò"
+              className={`${kitStyles.filterSelect} ${matrixStyles.matrixSelect}${matrix.selectedRole ? ` ${kitStyles.filterSelectActive}` : ''}`}
+              value={matrix.selectedRole?.roleCode ?? ''}
+              onChange={(event) => event.currentTarget.value ? location.update({ roleCode: event.currentTarget.value }) : clearRole()}
+            >
+              <option value="">Tất cả vai trò</option>
+              {matrix.roleOptions.map((role) => <option key={role.roleCode} value={role.roleCode}>{role.name}</option>)}
+            </select>
 
             <label htmlFor={moduleFilterId} className={kitStyles.srOnly}>
               Lọc phân hệ
             </label>
             <select
               id={moduleFilterId}
-              className={`${kitStyles.filterSelect}${
+              className={`${kitStyles.filterSelect} ${matrixStyles.matrixSelect}${
                 matrix.moduleFilter !== 'ALL' ? ` ${kitStyles.filterSelectActive}` : ''
               }`}
               value={matrix.moduleFilter}
               onChange={(e) => matrix.handleModuleFilterChange(e.currentTarget.value)}
             >
-              <option value="ALL">Tất cả phân hệ ({matrix.allModules.length})</option>
-              {matrix.allModules.map((mod) => {
+              <option value="ALL">Tất cả phân hệ</option>
+              {matrix.availableModules.map((mod) => {
                 const st = matrix.moduleStatus[mod] ?? 'idle';
                 const count = matrix.modulePermissions[mod]?.length ?? 0;
                 const dirty = matrix.dirtyByModule[mod] ?? 0;
@@ -176,61 +213,49 @@ export function TemplatesTab({
               })}
             </select>
 
-            <label htmlFor={roleGroupId} className={kitStyles.srOnly}>
-              Lọc nhóm vai trò
-            </label>
-            <select
-              id={roleGroupId}
-              className={`${kitStyles.filterSelect}${
-                matrix.roleGroupFilter !== 'ALL' ? ` ${kitStyles.filterSelectActive}` : ''
-              }`}
-              value={matrix.roleGroupFilter}
-              onChange={(e) =>
-                matrix.setRoleGroupFilter(e.currentTarget.value as RoleGroupFilter)
-              }
-            >
-              <option value="ALL">Tất cả vai trò ({matrix.roles.length})</option>
-              <option value="GAN_TRUC_TIEP">Cấp trực tiếp</option>
-              <option value="SUY_DIEN_DONG">Theo phân công</option>
-            </select>
-
-            <label htmlFor={permTypeId} className={kitStyles.srOnly}>
-              Lọc loại quyền
-            </label>
-            <select
-              id={permTypeId}
-              className={`${kitStyles.filterSelect}${
-                matrix.permTypeFilter !== 'ALL' ? ` ${kitStyles.filterSelectActive}` : ''
-              }`}
-              value={matrix.permTypeFilter}
-              onChange={(e) =>
-                matrix.handlePermTypeFilterChange(e.currentTarget.value as PermTypeFilter)
-              }
-            >
-              <option value="ALL">Tất cả loại quyền</option>
-              <option value="READ">Chỉ quyền đọc</option>
-              <option value="WRITE">Quyền tác nghiệp</option>
-              {matrix.totalChanges > 0 && (
-                <option value="CHANGED">Đã chỉnh sửa ({matrix.totalChanges})</option>
+            <FilterExtras count={Number(matrix.roleGroupFilter !== 'ALL') + Number(matrix.permTypeFilter !== 'ALL') + Number(!!matrix.grantedFilter)}>
+              {matrix.selectedRole && (
+                <select
+                  aria-label="Quyền trong mẫu"
+                  className={kitStyles.filterSelect}
+                  value={matrix.grantedFilter}
+                  onChange={(event) => location.update({ granted: event.currentTarget.value || null })}
+                >
+                  <option value="">Tất cả quyền được phép cấp</option>
+                  <option value="true">Đã có trong mẫu</option>
+                  <option value="false">Chưa có trong mẫu</option>
+                </select>
               )}
-            </select>
-
-            {matrix.hasActiveFilters && (
-              <button
-                type="button"
-                className={kitStyles.filterResetBtn}
-                onClick={matrix.resetFilters}
+              <label htmlFor={roleGroupId} className={kitStyles.srOnly}>Lọc nhóm vai trò</label>
+              <select
+                id={roleGroupId}
+                className={kitStyles.filterSelect}
+                value={matrix.roleGroupFilter}
+                onChange={(e) => matrix.setRoleGroupFilter(e.currentTarget.value as RoleGroupFilter)}
               >
-                <Icon name="close" size={13} />
-                <span>Xóa lọc</span>
-              </button>
-            )}
+                <option value="ALL">Tất cả cách cấp</option>
+                {Object.entries(groupLabels).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+              </select>
+              <label htmlFor={permTypeId} className={kitStyles.srOnly}>Lọc loại quyền</label>
+              <select
+                id={permTypeId}
+                className={kitStyles.filterSelect}
+                value={matrix.permTypeFilter}
+                onChange={(e) => matrix.handlePermTypeFilterChange(e.currentTarget.value as PermTypeFilter)}
+              >
+                <option value="ALL">Tất cả loại quyền</option>
+                <option value="READ">{typeLabels.READ}</option>
+                <option value="WRITE">{typeLabels.WRITE}</option>
+                {matrix.totalChanges > 0 && <option value="CHANGED">{typeLabels.CHANGED} ({matrix.totalChanges})</option>}
+              </select>
+            </FilterExtras>
           </FilterBar>
+          <FilterChips chips={chips} onClear={matrix.resetFilters} />
 
           {matrix.normalizedSearch && matrix.unloadedCount > 0 && (
             <p className={matrixStyles.unloadedHint}>
               Đang lọc trên các phân hệ đã mở (còn {matrix.unloadedCount} phân hệ chưa tải). Bấm{' '}
-              <strong>Mở tất cả</strong> nếu muốn tra cứu toàn bộ {matrix.allModules.length} phân
+              <strong>Mở tất cả</strong> nếu muốn tra cứu toàn bộ {matrix.availableModules.length} phân
               hệ.
             </p>
           )}
@@ -256,11 +281,13 @@ export function TemplatesTab({
               dirtyByRole={matrix.dirtyByRole}
               dirtyPairMap={matrix.dirtyPairMap}
               onToggleRoleEdit={matrix.toggleRoleEdit}
+              allExpanded={matrix.allExpanded}
+              onToggleAllModules={matrix.handleToggleAllModules}
               onToggleModule={matrix.handleToggleModule}
               onRetryModule={(mod) => matrix.ensureModuleRequested(mod, true)}
               onTogglePairAll={matrix.togglePairAll}
               onToggleCell={matrix.toggleCell}
-              onResetFilters={matrix.resetFilters}
+              readOnly={catalogUnavailable}
             />
 
             <footer
@@ -273,7 +300,7 @@ export function TemplatesTab({
                   <span className={matrixStyles.matrixFooterHint}>
                     {matrix.hasEditing
                       ? `Đang chỉnh sửa cột: ${matrix.editingRoleList.map((r) => r.name).join(', ')} · Bấm vào ô quyền hoặc tỷ lệ nhóm để bật/tắt.`
-                      : 'Chế độ xem · Chọn biểu tượng bút ở cột vai trò để bật chỉnh sửa.'}
+                      : 'Chọn biểu tượng bút ở cột vai trò để sửa mẫu quyền.'}
                   </span>
                 ) : (
                   <>
@@ -315,21 +342,21 @@ export function TemplatesTab({
                     <button
                       type="button"
                       className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                      onClick={matrix.revertDrafts}
+                      onClick={() => { if (confirmDiscard()) matrix.revertDrafts(); }}
                     >
                       Hoàn tác
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnCompact}`}
-                    disabled={matrix.totalChanges === 0}
-                    onClick={() => setConfirmOpen(true)}
-                  >
-                    {matrix.totalChanges > 0
-                      ? `Lưu ma trận (${matrix.totalChanges})`
-                      : 'Lưu ma trận'}
-                  </button>
+                  {matrix.totalChanges > 0 && (
+                    <button
+                      type="button"
+                      className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnCompact}`}
+                      disabled={!canSave}
+                      onClick={() => setConfirmOpen(true)}
+                    >
+                      Lưu ma trận ({matrix.totalChanges})
+                    </button>
+                  )}
                 </div>
               )}
             </footer>
@@ -347,7 +374,7 @@ export function TemplatesTab({
             setConfirmOpen(false);
             matrix.finishAllSaved();
             setNotice(
-              `Đã lưu cập nhật ma trận quyền cho ${savedCount} cặp vai trò – phân hệ. Các mục bỏ tích cá nhân (DENY) vẫn được giữ nguyên.`,
+              `Đã lưu cập nhật ma trận quyền cho ${savedCount} cặp vai trò – phân hệ. Các quyền bị từ chối riêng cho từng người vẫn được giữ nguyên.`,
             );
           }}
           onReloadAll={handleReloadAll}

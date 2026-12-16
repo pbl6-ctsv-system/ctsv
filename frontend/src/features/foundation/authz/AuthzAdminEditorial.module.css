@@ -49,30 +49,29 @@
 }
 
 /* Filter controls */
-.searchBoxGrants {
-  width: 248px;
-  max-width: 100%;
-}
 
-.searchBoxAudit {
-  width: 256px;
-  max-width: 100%;
-}
 
 .dateInput {
   min-width: 184px;
   max-width: 100%;
 }
 
-.advancedDrawer {
-  padding: var(--ed-sp-3) var(--ed-sp-4);
-  border: 1px solid var(--ed-border);
-  border-radius: var(--ed-r-md);
-  background: var(--ed-surface);
+.personFilter {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.directory {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: var(--ed-sp-3);
 }
+
+.directory[hidden] {
+  display: none;
+}
+
 
 .advancedToggleRow {
   display: flex;
@@ -90,11 +89,6 @@
   min-width: 0;
 }
 
-.cellPrimary {
-  font-weight: 600;
-  color: var(--ed-text-1);
-  overflow-wrap: anywhere;
-}
 
 .cellSub {
   font-size: var(--ed-text-sm);
@@ -109,18 +103,6 @@
   overflow-wrap: anywhere;
 }
 
-.moduleChip {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--ed-subtle);
-  color: var(--ed-text-2);
-  font-family: var(--ed-font-mono);
-  font-size: var(--ed-text-xs);
-  font-weight: 600;
-  vertical-align: middle;
-}
 
 .periodCell {
   font-size: var(--ed-text-compact);
@@ -176,8 +158,7 @@
 
 .tabPanel .cellStack button,
 .tabPanel td > button,
-.inspectorLinks button,
-.grantList button {
+.inspectorLinks button {
   min-height: 24px;
   color: var(--ed-accent);
   overflow-wrap: anywhere;
@@ -187,11 +168,6 @@
   text-align: center;
 }
 
-.grantList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 
 .changeRow {
   display: grid;
@@ -278,46 +254,17 @@
   gap: var(--ed-sp-2);
 }
 
-.codeBlock {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--ed-r-sm);
-  background: var(--ed-surface);
-  border: 1px solid var(--ed-border);
-  font-family: var(--ed-font-mono);
-  font-size: var(--ed-text-xs);
-  line-height: 1.5;
-  color: var(--ed-text-1);
-  overflow-x: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
 
-.filterChipActive {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
-  border-radius: var(--ed-r-sm);
-  background: var(--ed-accent-soft);
-  border: 1px solid var(--ed-accent-border);
-  color: var(--ed-info-text);
-  font-size: var(--ed-text-sm);
-  font-weight: 600;
-}
 
 @media (max-width: 640px) {
   .tabPanel .cellStack button,
   .tabPanel td > button,
   .inspectorLinks button,
-  .grantList button,
   .denyItem button,
   .technical summary {
     min-height: 44px;
   }
 
-  .searchBoxGrants,
-  .searchBoxAudit,
   .dateInput {
     width: 100%;
     min-width: 0;
@@ -337,5 +284,22 @@
 
   .reasonPreview {
     max-width: none;
+  }
+}
+.grantViewBar {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+.grantViewBar > div {
+  min-height: 36px;
+}
+.grantViewBar button {
+  height: 30px;
+}
+@media (min-width: 641px) and (max-width: 1200px) {
+  .grantViewBar button {
+    padding-inline: var(--ed-sp-2);
   }
 }

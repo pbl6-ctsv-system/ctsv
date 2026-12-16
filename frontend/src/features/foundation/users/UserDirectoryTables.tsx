@@ -11,8 +11,11 @@ function Issues({ row }: { row: Row }) {
 }
 
 function profileLabel(row: Row) {
+  if (row.rootAdmin) {
+    return 'Quản trị Auth gốc';
+  }
   if (!row.profileTypes || row.issues?.includes('LINK_CONFLICT')) {
-    return '—';
+    return undefined;
   }
   return row.profileTypes.map((type) => states[type]).join(' · ') || 'Độc lập';
 }
@@ -22,18 +25,19 @@ export function AccountTable({
   url,
   accountId,
   openDetail,
+  busy,
 }: {
   rows: Row[];
   url: string;
   accountId?: string | null;
   openDetail: (uuid: string) => void;
+  busy: boolean;
 }) {
   return (
-    <DataTable ariaLabel="Danh sách tài khoản">
+    <DataTable ariaLabel="Danh sách tài khoản" busy={busy}>
       <thead>
         <tr>
-          <th scope="col">Tên đăng nhập</th>
-          <th scope="col">Họ và tên</th>
+          <th scope="col">Người dùng</th>
           <th scope="col">Hồ sơ liên kết</th>
           <th scope="col">Trạng thái</th>
           <th scope="col">Thao tác</th>
@@ -44,34 +48,39 @@ export function AccountTable({
           const uuid = row.accountId;
           const expanded = !!uuid && accountId === uuid;
           const label = row.allowedActions.includes('completeAccount') ? 'Hoàn tất…' : 'Chi tiết';
+          const name = row.rootAdmin || row.fullName === row.username ? undefined : row.fullName;
+          const profile = profileLabel(row);
           return (
             <tr
               key={uuid ?? row.username}
               className={uuid ? k.tableRowInteractive + (expanded ? ' ' + k.tableRowSelected : '') : undefined}
-              onClick={uuid ? () => openDetail(uuid) : undefined}
+              onClick={uuid && !busy ? () => openDetail(uuid) : undefined}
             >
-              <td data-label="Đăng nhập">
-                {uuid ? (
-                  <button
-                    type="button"
-                    translate="no"
-                    className={k.rowTriggerBtn}
-                    aria-expanded={expanded}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      openDetail(uuid);
-                    }}
-                  >
-                    {row.username}
-                  </button>
-                ) : (
-                  <span translate="no">{row.username || '—'}</span>
-                )}
+              <td data-label="Người dùng">
+                <div className={s.accountPerson}>
+                  {name && <strong>{name}</strong>}
+                  <div className={name ? s.accountMeta : undefined}>
+                    {uuid ? (
+                      <button
+                        type="button"
+                        translate="no"
+                        disabled={busy}
+                        className={k.rowTriggerBtn}
+                        aria-expanded={expanded}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openDetail(uuid);
+                        }}
+                      >
+                        {row.username}
+                      </button>
+                    ) : (
+                      <span translate="no">{row.username || '—'}</span>
+                    )}
+                  </div>
+                </div>
               </td>
-              <td data-label="Họ và tên">
-                <strong>{row.rootAdmin ? 'Quản trị Auth gốc' : row.fullName || '—'}</strong>
-              </td>
-              <td data-label="Loại">{profileLabel(row)}</td>
+              <td data-label="Hồ sơ liên kết">{profile ?? (row.issues?.includes('LINK_CONFLICT') ? 'Cần đối chiếu' : '—')}</td>
               <td data-label="Trạng thái">
                 <StatusTag tone={tones[row.status]} label={statuses[row.status]} />
                 <Issues row={row} />
@@ -80,10 +89,13 @@ export function AccountTable({
                 {uuid ? (
                   <a
                     className={s.link}
-                    href={url + '&accountId=' + encodeURIComponent(uuid)}
+                    href={busy ? undefined : url + '&accountId=' + encodeURIComponent(uuid)}
+                    aria-disabled={busy || undefined}
+                    aria-expanded={expanded}
                     onClick={(event) => {
                       event.stopPropagation();
-                      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                      if (busy) return;
+                      if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
                         event.preventDefault();
                         openDetail(uuid);
                       }
@@ -123,12 +135,11 @@ export function ProvisionTable({
   const student = tab === 'student';
   const groupLabel = student ? 'Lớp · Khoa · Khóa học' : 'Đơn vị';
   return (
-    <DataTable ariaLabel="Hồ sơ chưa có tài khoản">
+    <DataTable ariaLabel="Hồ sơ chưa có tài khoản" busy={filterPending}>
       <thead>
         <tr>
           <th scope="col">Chọn</th>
-          <th scope="col">{student ? 'MSSV' : 'Mã cán bộ'}</th>
-          <th scope="col">Họ và tên</th>
+          <th scope="col">Hồ sơ</th>
           <th scope="col">{groupLabel}</th>
           <th scope="col">{tabSelect[tab].label}</th>
           <th scope="col">Điều kiện tạo</th>
@@ -153,19 +164,17 @@ export function ProvisionTable({
                       type="checkbox"
                       aria-label={'Chọn ' + code}
                       checked={checked}
-                      disabled={all}
+                      disabled={all || filterPending}
                       onChange={() => onToggle(profileId)}
                     />
                   </label>
                 )}
               </td>
-              <td data-label="Mã">
-                <span className={k.mono} translate="no">
-                  {code || '—'}
-                </span>
-              </td>
-              <td data-label="Họ và tên">
-                <strong>{row.fullName || '—'}</strong>
+              <td data-label="Hồ sơ">
+                <div className={s.accountPerson}>
+                  <strong>{row.fullName || '—'}</strong>
+                  <span className={k.mono} translate="no">{code || '—'}</span>
+                </div>
               </td>
               <td data-label={groupLabel}>{group || '—'}</td>
               <td data-label="Tình trạng">{states[row.studyStatus ?? row.employmentStatus ?? ''] || '—'}</td>

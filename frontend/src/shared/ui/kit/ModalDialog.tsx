@@ -6,6 +6,7 @@ import styles from './ModalDialog.module.css';
 export function ModalDialog({
   title,
   size = 'md',
+  placement = 'center',
   busy = false,
   onClose,
   footer,
@@ -13,6 +14,7 @@ export function ModalDialog({
 }: {
   title: string;
   size?: 'md' | 'lg';
+  placement?: 'center' | 'end';
   busy?: boolean;
   onClose: () => void;
   footer?: ReactNode;
@@ -51,7 +53,7 @@ export function ModalDialog({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className={`${styles.dialog}${size === 'lg' ? ` ${styles.dialogLarge}` : ''}`}
+      className={`${styles.dialog}${size === 'lg' ? ` ${styles.dialogLarge}` : ''}${placement === 'end' ? ` ${styles.dialogEnd}` : ''}`}
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) {

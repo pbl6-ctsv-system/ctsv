@@ -75,8 +75,13 @@ final class AuthAdministration implements AuthDirectoryAccess {
     AccountResult read(AuthAccess.Principal actor,UUID target){
         return auth.transaction(()->result(lockForAdmin(actor,target)));
     }
-    AccountPage search(AuthAccess.Principal actor,String q,int page,int size){
-        return auth.transaction(()->{auth.actor(actor,MANAGE,true);return db.search(q,page,size);});
+    AccountPage search(AuthAccess.Principal actor, String q, Boolean active, Long roleId, int page, int size) {
+        return auth.transaction(() -> {
+            auth.actor(actor, MANAGE, true);
+            boolean readRoles = db.functions(actor.accountId()).stream().anyMatch(f -> "auth.rbac.read".equals(f.code()));
+            if (roleId != null && !readRoles) throw new AuthFailure(403, "FORBIDDEN");
+            return db.search(q, active, roleId, readRoles, page, size);
+        });
     }
     @Override public Set<String> profileSources(AuthAccess.Principal actor){
         return auth.transaction(()->{auth.actor(actor,MANAGE,true);return trustedSources;});

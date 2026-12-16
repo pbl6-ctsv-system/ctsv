@@ -14,6 +14,7 @@ import pbl6.ctsv.auth.AuthIdentityReadPort.VerifiedProfileLink;
 import pbl6.ctsv.foundation.authz.AdminProtectionGuard;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.FieldError;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActiveGrantFilter;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActorSession;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.AdminResult;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.CreateIdentityCommand;
@@ -79,12 +80,15 @@ public final class AuthzIdentityAdminService {
             Boolean active,
             String profileType,
             Integer page,
-            Integer size) {
+            Integer size,
+            GrantRecipientRule.PickerScope scope,
+            ActiveGrantFilter grants) {
         int pageNum = http.parsePage(page);
         int pageSize = http.parseSize(size);
         String parsedProfileType = AuthzIdentityAdminReadModel.parseOptionalProfileType(profileType);
         String keywordPattern = http.escapeLikePrefix(keyword);
-        return readModel.queryIdentitiesPage(support.visibility(actor), keywordPattern, active, parsedProfileType, pageNum, pageSize);
+        return readModel.queryIdentitiesPage(support.visibility(actor), keywordPattern, active, parsedProfileType,
+                pageNum, pageSize, scope, grants);
     }
 
     public AdminResult<IdentityDetailResponse> getIdentity(ActorSession actor, long userId) {

@@ -33,6 +33,8 @@ import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.count;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createLiveAdminServices;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.createVerifiedUser;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.dbUtcNow;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureCtsvEmployment;
+import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureGrantUnit;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureSource;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.fixtureStaff;
 import static pbl6.ctsv.foundation.authz.admin.AuthzAdminItSupport.insertCanonicalGrant;
@@ -73,6 +75,7 @@ class AuthzAdminConcurrencyIT {
         var createdUsers = new ArrayList<Long>();
         var createdAccounts = new ArrayList<UUID>();
         var raceKeys = new ArrayList<UUID>();
+        long ctsvUnit = fixtureGrantUnit(jdbc, fixtureSource(jdbc), "120");
 
         try {
             var admin = createVerifiedUser(jdbc, ctsvUserRoleId, env.auth().issuer(), "race-admin-" + suffix, true, false, true);
@@ -83,6 +86,7 @@ class AuthzAdminConcurrencyIT {
             var target = createVerifiedUser(jdbc, ctsvUserRoleId, env.auth().issuer(), "race-staff-" + suffix, true, true, true);
             createdUsers.add(target.userId());
             createdAccounts.add(target.accountId());
+            fixtureCtsvEmployment(jdbc, target, ctsvUnit, "CV1204");
 
             Instant now = dbUtcNow(jdbc);
             Instant from = now.minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
@@ -155,6 +159,7 @@ class AuthzAdminConcurrencyIT {
             assertThat(raceDeny.deadlockCount()).isZero();
         } finally {
             cleanupRaceRows(jdbc, raceKeys, createdUsers, createdAccounts);
+            jdbc.update("DELETE FROM dbo.don_vi WHERE id=?", ctsvUnit);
         }
 
         assertCleanBaseline(jdbc, catalogVersionBefore);
@@ -403,6 +408,7 @@ class AuthzAdminConcurrencyIT {
         var users = new ArrayList<Long>();
         var accounts = new ArrayList<UUID>();
         var keys = new ArrayList<UUID>();
+        long ctsvUnit = fixtureGrantUnit(db, fixtureSource(db), "120");
 
         try {
             var admin = createVerifiedUser(db, ctsvUserRoleId, env.auth().issuer(), "dl-admin-" + suffix, true, false, true);
@@ -413,6 +419,7 @@ class AuthzAdminConcurrencyIT {
             var target = createVerifiedUser(db, ctsvUserRoleId, env.auth().issuer(), "dl-staff-" + suffix, true, true, true);
             users.add(target.userId());
             accounts.add(target.accountId());
+            fixtureCtsvEmployment(db, target, ctsvUnit, null);
 
             var otherAccount = AuthzAdminItSupport.createAuthAccount(db, ctsvUserRoleId, "dl-other-" + suffix, true, false);
             accounts.add(otherAccount);
@@ -465,6 +472,7 @@ class AuthzAdminConcurrencyIT {
             }
         } finally {
             cleanupRaceRows(db, keys, users, accounts);
+            db.update("DELETE FROM dbo.don_vi WHERE id=?", ctsvUnit);
         }
         assertCleanBaseline(db, null);
     }

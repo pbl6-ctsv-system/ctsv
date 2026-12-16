@@ -1,7 +1,8 @@
+import { AUTH_CATALOG_PATH, USERS_PATH } from '../../../shared/authz/adminPaths.mjs';
+
 export const tabs = [
   { id: 'accounts', label: 'Tài khoản' },
   { id: 'provision', label: 'Cấp từ hồ sơ' },
-  { id: 'login-roles', label: 'Vai trò đăng nhập' },
 ] as const;
 export type ProfileTab = 'student' | 'staff';
 export type Tab = ProfileTab | 'accounts';
@@ -94,6 +95,36 @@ export interface Detail extends AccountOption {
   allowedActions: string[];
   issues?: string[];
 }
+
+export function accountAccess(detail: Detail) {
+  const profilesProtected = detail.rootAdmin || (detail.identityActive != null && !detail.userId);
+  const profilesNeedReview = Boolean(
+    detail.issues?.length || detail.profiles?.some((p) => !p.authVerified || !p.identityLinked || !p.sourcePresent),
+  );
+  if (detail.rootAdmin) {
+    return { label: 'Tài khoản Auth được bảo vệ', tone: 'muted', profilesProtected, profilesNeedReview } as const;
+  }
+  if (detail.authActive === false && detail.identityActive === false) {
+    return { label: 'Đăng nhập và danh tính đều bị khóa', tone: 'err', profilesProtected, profilesNeedReview } as const;
+  }
+  if (detail.authActive === false) {
+    return { label: 'Đăng nhập đã khóa', tone: 'err', profilesProtected, profilesNeedReview } as const;
+  }
+  if (detail.identityActive === false) {
+    return { label: 'Danh tính CTSV đã khóa', tone: 'err', profilesProtected, profilesNeedReview } as const;
+  }
+  if (detail.identityActive === null) {
+    return { label: 'Chưa có danh tính CTSV', tone: 'warn', profilesProtected, profilesNeedReview } as const;
+  }
+  if (detail.ctsvAccess === false) {
+    return { label: 'Chưa có quyền vào cổng', tone: 'warn', profilesProtected, profilesNeedReview } as const;
+  }
+  if (detail.authActive === true && detail.ctsvAccess === true && detail.identityActive === true) {
+    return { label: 'Đủ điều kiện vào cổng', tone: 'ok', profilesProtected, profilesNeedReview } as const;
+  }
+  return { label: 'Chưa xác minh điều kiện vào cổng', tone: 'muted', profilesProtected, profilesNeedReview } as const;
+}
+
 interface Page {
   number: number;
   size: number;
@@ -380,4 +411,16 @@ export function createBatchRecoveryStore<T>() {
       }
     },
   };
+}
+
+export function legacyAuthCatalogUrl(currentUrl: string, canReadCatalog: boolean): string | undefined {
+  const params = new URL(currentUrl, 'https://ctsv.invalid').searchParams;
+  if (params.getAll('tab').length !== 1 || params.get('tab') !== 'login-roles') return;
+  if (!canReadCatalog) return USERS_PATH + '?tab=accounts';
+  const next = new URLSearchParams();
+  for (const key of ['catalogView', 'keyword', 'active', 'linked', 'functionId', 'roleId', 'page', 'size']) {
+    const values = params.getAll(key);
+    if (values.length === 1 && values[0] && values[0].length <= 512) next.set(key, values[0]);
+  }
+  return AUTH_CATALOG_PATH + (next.size ? '?' + next.toString() : '');
 }

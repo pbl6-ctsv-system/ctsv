@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
 import { getRoleTemplate } from './authzAdminApi';
+import type { AdminLocation } from './adminLocation';
 import {
   computeMatrixDirtyPairs,
   extractActiveCatalogModules,
@@ -28,6 +29,7 @@ function sameCodeSet(a: readonly string[], b: readonly string[]): boolean {
 export function useTemplateMatrix(
   client: AuthClient,
   catalog: SharedAuthzCatalog,
+  { params, update }: AdminLocation,
   isActive = true,
   catalogMutationVersion = 0,
   onAuditMutated?: () => void,
@@ -47,40 +49,52 @@ export function useTemplateMatrix(
 
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
   const [requestedModules, setRequestedModules] = useState<Record<string, number>>({});
-  const [reloadEpoch, setReloadEpoch] = useState(0);
 
   const [pairs, setPairs] = useState<Record<string, MatrixPairSnapshot>>({});
   const [moduleStatus, setModuleStatus] = useState<Record<string, ModuleLoadState>>({});
   const [moduleErrors, setModuleErrors] = useState<Record<string, unknown>>({});
 
-  const [moduleFilter, setModuleFilter] = useState<string>('ALL');
-  const [roleGroupFilter, setRoleGroupFilter] = useState<RoleGroupFilter>('ALL');
-  const [permTypeFilter, setPermTypeFilter] = useState<PermTypeFilter>('ALL');
-  const [search, setSearch] = useState('');
+  const search = params.get('keyword') ?? '';
+  const group = params.get('roleGroup');
+  const roleGroupFilter: RoleGroupFilter = group === 'GAN_TRUC_TIEP' || group === 'SUY_DIEN_DONG' ? group : 'ALL';
 
   const [editingRoles, setEditingRoles] = useState<Record<string, boolean>>({});
   const [drafts, setDrafts] = useState<Record<string, { baseline: MatrixPairSnapshot; codes: string[] }>>({});
   const [bumpedRoleCodes, setBumpedRoleCodes] = useState<string[]>([]);
 
-  const moduleControllersRef = useRef<Map<string, AbortController>>(new Map());
-  const fetchedSignatureRef = useRef<Record<string, string>>({});
-  const lastCatalogMutationRef = useRef<number>(catalogMutationVersion);
+  const moduleLoads = useRef(new Map<string, {
+    roles: typeof roles;
+    request: number;
+    controller: AbortController;
+  }>());
 
   useEffect(() => {
-    const controllers = moduleControllersRef.current;
+    const loads = moduleLoads.current;
     return () => {
-      for (const controller of controllers.values()) {
+      for (const { controller } of loads.values()) {
         controller.abort();
       }
-      controllers.clear();
-      fetchedSignatureRef.current = {};
+      loads.clear();
     };
-  }, [client]);
+  }, [client, catalogMutationVersion]);
 
   const allModules = useMemo(
     () => extractActiveCatalogModules(catalogPermissions),
     [catalogPermissions],
   );
+  const moduleParam = params.get('moduleCode');
+  const moduleFilter = moduleParam && allModules.includes(moduleParam) ? moduleParam : 'ALL';
+  const roleOptions = useMemo(() => roles.filter((role) =>
+    (roleGroupFilter === 'ALL' || role.assignmentType === roleGroupFilter) &&
+    (moduleFilter === 'ALL' || (role.supportedModuleCodes.includes(moduleFilter) &&
+      pairs[matrixPairKey(role.roleCode, moduleFilter)]?.permissions.length !== 0)),
+  ), [roles, roleGroupFilter, moduleFilter, pairs]);
+  const selectedRole = roleOptions.find((role) => role.roleCode === params.get('roleCode'));
+  const availableModules = useMemo(() => selectedRole
+    ? allModules.filter((mod) => selectedRole.supportedModuleCodes.includes(mod))
+    : allModules, [selectedRole, allModules]);
+  const granted = selectedRole ? params.get('granted') : null;
+  const grantedFilter = granted === 'true' || granted === 'false' ? granted : '';
 
   // Auto-expand first 2 active catalog modules as soon as shared catalog permissions arrive
   useEffect(() => {
@@ -110,46 +124,24 @@ export function useTemplateMatrix(
     });
   }, [allModules]);
 
-  // If Tab 3 toggled a role/permission while Tab 2 was hidden, refresh loaded templates once Tab 2 becomes active
+  // The roles response primes the template cache. Wait for its replacement after a write or 412.
   useEffect(() => {
-    if (!isActive || catalogMutationVersion === lastCatalogMutationRef.current) {
+    if (!isActive || rolesLoading || rolesError || roles.length === 0) {
       return;
     }
-    lastCatalogMutationRef.current = catalogMutationVersion;
-    setReloadEpoch((e) => e + 1);
-  }, [isActive, catalogMutationVersion]);
-
-  useEffect(() => {
-    if (!rolesLoading && moduleFilter !== 'ALL' && allModules.length > 0 && !allModules.includes(moduleFilter)) {
-      setModuleFilter('ALL');
-    }
-  }, [rolesLoading, moduleFilter, allModules]);
-
-  // Lazy-load role templates ONLY for requested modules (default: first 2 active catalog modules)
-  useEffect(() => {
-    if (roles.length === 0) {
-      return;
-    }
-    const rolesSig = roles
-      .map((r) => `${r.roleCode}:${r.supportedModuleCodes.join(',')}`)
-      .join('|');
-
     for (const [mod, reqVersion] of Object.entries(requestedModules)) {
-      if (!reqVersion || reqVersion <= 0) {
+      if (!reqVersion || !allModules.includes(mod)) {
         continue;
       }
-      const signature = `${reloadEpoch}:${reqVersion}:${rolesSig}`;
-      if (fetchedSignatureRef.current[mod] === signature) {
+      const previous = moduleLoads.current.get(mod);
+      if (previous?.roles === roles && previous.request === reqVersion) {
         continue;
       }
 
-      const existingController = moduleControllersRef.current.get(mod);
-      if (existingController) {
-        existingController.abort();
-      }
+      const force = previous != null && previous.request !== reqVersion;
+      previous?.controller.abort();
       const controller = new AbortController();
-      moduleControllersRef.current.set(mod, controller);
-      fetchedSignatureRef.current[mod] = signature;
+      moduleLoads.current.set(mod, { roles, request: reqVersion, controller });
 
       const targetRoles = roles.filter((r) => r.supportedModuleCodes.includes(mod));
       setModuleStatus((prev) => ({ ...prev, [mod]: 'loading' }));
@@ -164,7 +156,10 @@ export function useTemplateMatrix(
 
       Promise.all(
         targetRoles.map(async (role) => {
-          const res = await getRoleTemplate(client, role.roleCode, mod, controller.signal);
+          const res = await getRoleTemplate(client, role.roleCode, mod, controller.signal, force);
+          if (res.data.roleCode !== role.roleCode || res.data.moduleCode !== mod) {
+            throw new Error('Mẫu quyền trả về không khớp với vai trò và phân hệ đã chọn.');
+          }
           return {
             roleCode: res.data.roleCode,
             moduleCode: res.data.moduleCode,
@@ -178,7 +173,7 @@ export function useTemplateMatrix(
             return;
           }
           setPairs((prev) => {
-            const next = { ...prev };
+            const next = Object.fromEntries(Object.entries(prev).filter(([, pair]) => pair.moduleCode !== mod));
             for (const entry of entries) {
               next[matrixPairKey(entry.roleCode, entry.moduleCode)] = entry;
             }
@@ -190,12 +185,11 @@ export function useTemplateMatrix(
           if (controller.signal.aborted) {
             return;
           }
-          delete fetchedSignatureRef.current[mod];
           setModuleStatus((prev) => ({ ...prev, [mod]: 'error' }));
           setModuleErrors((prev) => ({ ...prev, [mod]: err }));
         });
     }
-  }, [client, roles, requestedModules, reloadEpoch]);
+  }, [client, isActive, roles, rolesLoading, rolesError, allModules, requestedModules]);
 
   const ensureModuleRequested = useCallback((mod: string, forceRetry = false) => {
     setRequestedModules((prev) => {
@@ -207,6 +201,12 @@ export function useTemplateMatrix(
     });
   }, []);
 
+  useEffect(() => {
+    if (moduleFilter === 'ALL') return;
+    setExpandedModules((prev) => ({ ...prev, [moduleFilter]: true }));
+    ensureModuleRequested(moduleFilter);
+  }, [moduleFilter, ensureModuleRequested]);
+
   const retryRoles = useCallback(() => {
     refreshSharedCatalog();
   }, [refreshSharedCatalog]);
@@ -216,7 +216,6 @@ export function useTemplateMatrix(
     setEditingRoles({});
     setBumpedRoleCodes([]);
     refreshSharedCatalog();
-    setReloadEpoch((e) => e + 1);
   }, [refreshSharedCatalog]);
 
   const allowedByPair = useMemo<Readonly<Record<string, ReadonlySet<string>>>>(() => {
@@ -262,12 +261,17 @@ export function useTemplateMatrix(
   }, [roles, drafts, allModules]);
 
   const { dirtyPairs, totalChanges, dirtyByModule, dirtyByRole, dirtyPairMap } = dirtySummary;
+  const permissionType = params.get('permissionType');
+  const permTypeFilter: PermTypeFilter =
+    permissionType === 'READ' || permissionType === 'WRITE' || (permissionType === 'CHANGED' && totalChanges > 0)
+      ? permissionType
+      : 'ALL';
 
   useEffect(() => {
-    if (totalChanges === 0 && permTypeFilter === 'CHANGED') {
-      setPermTypeFilter('ALL');
+    if (isActive && totalChanges === 0 && permissionType === 'CHANGED') {
+      update({ permissionType: null });
     }
-  }, [totalChanges, permTypeFilter]);
+  }, [isActive, totalChanges, permissionType, update]);
 
   const modulePermissions = useMemo(() => {
     const result: Record<string, PermissionRowMeta[]> = {};
@@ -297,20 +301,11 @@ export function useTemplateMatrix(
   }, [allModules, roles, pairs]);
 
   const activeModules = useMemo(
-    () => (moduleFilter === 'ALL' ? allModules : [moduleFilter]),
-    [allModules, moduleFilter],
+    () => (moduleFilter === 'ALL' ? availableModules : [moduleFilter]),
+    [availableModules, moduleFilter],
   );
 
-  const visibleRoles = useMemo(() => {
-    const byGroup = roles.filter(
-      (r) => roleGroupFilter === 'ALL' || r.assignmentType === roleGroupFilter,
-    );
-    if (moduleFilter === 'ALL') {
-      return byGroup;
-    }
-    const supporting = byGroup.filter((r) => r.supportedModuleCodes.includes(moduleFilter));
-    return supporting.length > 0 ? supporting : byGroup;
-  }, [roles, roleGroupFilter, moduleFilter]);
+  const visibleRoles = useMemo(() => selectedRole ? [selectedRole] : roleOptions, [selectedRole, roleOptions]);
 
   const directRoles = useMemo(
     () => visibleRoles.filter((r) => r.assignmentType === 'GAN_TRUC_TIEP'),
@@ -353,11 +348,12 @@ export function useTemplateMatrix(
             return false;
           }
         }
-        return orderedRoles.some((r) =>
-          pairs[matrixPairKey(r.roleCode, mod)]?.permissions.some(
-            (p) => p.permissionCode === meta.code,
-          ),
-        );
+        return orderedRoles.some((role) => {
+          const pair = pairs[matrixPairKey(role.roleCode, mod)];
+          const cell = pair?.permissions.find((item) => item.permissionCode === meta.code);
+          // Keep the row visible while its draft differs from the saved template.
+          return cell && (!grantedFilter || (cell.granted || cell.locked) === (grantedFilter === 'true'));
+        });
       });
     }
     return map;
@@ -366,6 +362,7 @@ export function useTemplateMatrix(
     modulePermissions,
     normalizedSearch,
     permTypeFilter,
+    grantedFilter,
     orderedRoles,
     dirtyPairMap,
     pairs,
@@ -473,15 +470,15 @@ export function useTemplateMatrix(
 
   const handleToggleAllModules = useCallback(() => {
     const nextOpen = !allExpanded;
-    const nextMap: Record<string, boolean> = {};
-    for (const mod of allModules) {
-      nextMap[mod] = nextOpen;
-    }
-    setExpandedModules(nextMap);
+    setExpandedModules((prev) => {
+      const next = { ...prev };
+      for (const mod of activeModules) next[mod] = nextOpen;
+      return next;
+    });
     if (nextOpen) {
       setRequestedModules((prev) => {
         const next = { ...prev };
-        for (const mod of allModules) {
+        for (const mod of activeModules) {
           if (!next[mod]) {
             next[mod] = 1;
           }
@@ -489,11 +486,11 @@ export function useTemplateMatrix(
         return next;
       });
     }
-  }, [allExpanded, allModules]);
+  }, [allExpanded, activeModules]);
 
   const handleSearchChange = useCallback(
     (nextValue: string) => {
-      setSearch(nextValue);
+      update({ keyword: nextValue || null });
       if (nextValue.trim() && !search.trim()) {
         setExpandedModules((prev) => {
           const next = { ...prev };
@@ -506,23 +503,21 @@ export function useTemplateMatrix(
         });
       }
     },
-    [search, allModules, moduleStatus],
+    [search, allModules, moduleStatus, update],
   );
 
-  const handleModuleFilterChange = useCallback(
-    (nextMod: string) => {
-      setModuleFilter(nextMod);
-      if (nextMod !== 'ALL') {
-        setExpandedModules((prev) => ({ ...prev, [nextMod]: true }));
-        ensureModuleRequested(nextMod);
-      }
-    },
-    [ensureModuleRequested],
-  );
+  function handleModuleFilterChange(nextMod: string) {
+    update({ moduleCode: nextMod === 'ALL' ? null : nextMod });
+  }
+
+  function setRoleGroupFilter(nextGroup: RoleGroupFilter) {
+    const clearRole = nextGroup !== 'ALL' && selectedRole?.assignmentType !== nextGroup;
+    update({ roleGroup: nextGroup === 'ALL' ? null : nextGroup, ...(clearRole ? { roleCode: null, granted: null } : {}) });
+  }
 
   const handlePermTypeFilterChange = useCallback(
     (nextType: PermTypeFilter) => {
-      setPermTypeFilter(nextType);
+      update({ permissionType: nextType === 'ALL' ? null : nextType });
       if (nextType === 'CHANGED') {
         setExpandedModules((prev) => {
           const next = { ...prev };
@@ -535,15 +530,12 @@ export function useTemplateMatrix(
         });
       }
     },
-    [dirtyByModule],
+    [dirtyByModule, update],
   );
 
   const resetFilters = useCallback(() => {
-    setModuleFilter('ALL');
-    setRoleGroupFilter('ALL');
-    setPermTypeFilter('ALL');
-    setSearch('');
-  }, []);
+    update({ moduleCode: null, roleCode: null, roleGroup: null, permissionType: null, keyword: null, granted: null });
+  }, [update]);
 
   const clearEditing = useCallback(() => {
     setEditingRoles({});
@@ -575,7 +567,6 @@ export function useTemplateMatrix(
     setBumpedRoleCodes([]);
     refreshRoles();
     onAuditMutated?.();
-    setReloadEpoch((e) => e + 1);
   }, [refreshRoles, onAuditMutated]);
 
   const handleSaveModalClosed = useCallback(() => {
@@ -595,6 +586,7 @@ export function useTemplateMatrix(
   );
   const hasEditing = editingRoleList.length > 0;
   const hasActiveFilters =
+    Boolean(selectedRole) ||
     moduleFilter !== 'ALL' ||
     roleGroupFilter !== 'ALL' ||
     permTypeFilter !== 'ALL' ||
@@ -605,6 +597,10 @@ export function useTemplateMatrix(
     rolesLoading,
     rolesError,
     allModules,
+    availableModules,
+    roleOptions,
+    selectedRole,
+    grantedFilter,
     activeModules,
     directRoles,
     assignedRoles,

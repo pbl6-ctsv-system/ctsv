@@ -71,6 +71,7 @@ final class AuthzGrantAdminReadModel {
             GrantModuleCode parsedModule,
             String parsedStatus,
             String keywordPattern,
+            String parsedProfileType,
             int pageNum,
             int pageSize,
             Instant now,
@@ -88,6 +89,11 @@ final class AuthzGrantAdminReadModel {
         if (userId != null) {
             where.append(" AND p.nguoi_dung_id = ?");
             args.add(userId);
+        }
+        if (AuthzIdentityAdminReadModel.PROFILE_STAFF.equals(parsedProfileType)) {
+            where.append(" AND EXISTS (SELECT 1 FROM dbo.can_bo cb WHERE cb.nguoi_dung_id = u.id)");
+        } else if (AuthzIdentityAdminReadModel.PROFILE_STUDENT.equals(parsedProfileType)) {
+            where.append(" AND EXISTS (SELECT 1 FROM dbo.sinh_vien sv WHERE sv.nguoi_dung_id = u.id AND sv.thoi_diem_xoa IS NULL)");
         }
         if (roleCode != null && !roleCode.isBlank()) {
             where.append(" AND r.ma = ?");
@@ -166,6 +172,22 @@ final class AuthzGrantAdminReadModel {
                     detail.etag()));
         }
         return new PageResponse<>(items, http.toOffsetPage(pageNum, pageSize, total));
+    }
+
+    Map<String, Long> grantCounts(long userId) {
+        return jdbc.queryForObject("""
+                DECLARE @now datetimeoffset(7) = TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00');
+                SELECT COUNT_BIG(CASE WHEN p.hieu_luc_tu <= @now
+                                 AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den > @now) THEN 1 END) AS active_count,
+                       COUNT_BIG(CASE WHEN p.hieu_luc_tu > @now
+                                 AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den > p.hieu_luc_tu) THEN 1 END) AS scheduled_count,
+                       COUNT_BIG(CASE WHEN p.hieu_luc_den <= @now OR p.hieu_luc_den <= p.hieu_luc_tu THEN 1 END) AS ended_count
+                FROM dbo.phan_quyen_nguoi_dung p
+                JOIN dbo.vai_tro r ON r.id = p.vai_tro_id
+                WHERE p.nguoi_dung_id = ? AND p.la_grant_chuan = 1 AND p.don_vi_id IS NULL
+                  AND r.cach_gan = N'GAN_TRUC_TIEP'
+                """, (rs, n) -> Map.of("ACTIVE", rs.getLong("active_count"),
+                        "SCHEDULED", rs.getLong("scheduled_count"), "ENDED", rs.getLong("ended_count")), userId);
     }
 
     Optional<GrantRow> findGrantRow(long grantId) {

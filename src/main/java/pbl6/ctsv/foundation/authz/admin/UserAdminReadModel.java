@@ -58,6 +58,8 @@ final class UserAdminReadModel {
     private record ProfileSummary(String tab, Long owner, String system, boolean present, VerifiedProfileLink link,
             String code, String name) implements LinkedProfile {}
 
+    private record BoundProfileReference(long owner, VerifiedProfileLink link) {}
+
     record Profile(String tab, long id, Long owner, String code, String name, String email, Long source, String system,
             String external, boolean present, String state, Long classId, Long facultyId, Long cohortId, Long unitId,
             String className, String facultyName, String cohortName, String unitName) implements LinkedProfile {
@@ -100,7 +102,7 @@ final class UserAdminReadModel {
 
     HasNextPageResponse<FilterOption> filters(FilterQuery q, long sourceId) {
         String sql = switch (q.kind()) {
-        case "classes" -> "SELECT id,ma,ten FROM dbo.lop_sinh_hoat";
+        case "classes" -> "SELECT id,ma,ten FROM dbo.lop_sinh_hoat l";
         case "units" -> "SELECT id,ma,ten FROM dbo.don_vi";
         case "cohorts" -> "SELECT id,ma,NULL AS ten FROM dbo.khoa_hoc";
         default -> throw invalid("kind");
@@ -108,6 +110,15 @@ final class UserAdminReadModel {
         sql += " WHERE he_thong_nguon_id=? AND dang_hien_dien_nguon=1";
         var args = new ArrayList<Object>();
         args.add(sourceId);
+        if (q.facultyId() != null) {
+            sql += """
+                     AND l.khoa_quan_ly_id=? AND EXISTS (
+                         SELECT 1 FROM dbo.don_vi d WHERE d.id=l.khoa_quan_ly_id
+                         AND d.he_thong_nguon_id=? AND d.dang_hien_dien_nguon=1)
+                    """;
+            args.add(q.facultyId());
+            args.add(sourceId);
+        }
         String pattern = http.escapeLikePrefix(q.keyword());
         if (q.id() != null) {
             sql += " AND id=?";
@@ -399,6 +410,8 @@ final class UserAdminReadModel {
         final Set<Long> unresolved = new HashSet<>();
         final Map<VerifiedProfileLink, Long> linked = new HashMap<>();
         final Set<VerifiedProfileLink> available = new HashSet<>();
+        final Map<VerifiedProfileLink, Long> pendingProfiles = new HashMap<>();
+        final List<BoundProfileReference> boundProfiles = new ArrayList<>();
 
         boolean canComplete(Account account) {
             var owner = owners.get(account.id());
@@ -469,28 +482,46 @@ final class UserAdminReadModel {
                 UNION ALL SELECT 'staff',p.nguoi_dung_id,h.ma,p.ma_dinh_danh_ben_ngoai FROM dbo.can_bo p
                 LEFT JOIN dbo.he_thong_ngoai h ON h.id=p.he_thong_nguon_id WHERE p.nguoi_dung_id IS NOT NULL
                 """, r -> {
-            index.profiled.add(r.getLong(2));
-            if (auth.trusts(r.getString(3))) {
-                index.linked.put(new VerifiedProfileLink(r.getString(3), r.getString(1), r.getString(4)), r.getLong(2));
+            long owner = r.getLong(2);
+            var link = new VerifiedProfileLink(r.getString(3), r.getString(1), r.getString(4));
+            index.profiled.add(owner);
+            index.boundProfiles.add(new BoundProfileReference(owner, link));
+            if (auth.trusts(link.sourceSystem())) {
+                index.linked.put(link, owner);
             }
         });
         // An account may need both a student and a staff link. Check unbound links together
         // so the list never offers completion for an absent second profile.
         if (sourceId != null && !index.linked.keySet().containsAll(index.links.keySet())) {
+            var pending = new HashSet<>(index.links.keySet());
+            pending.removeAll(index.linked.keySet());
             db.query("""
-                    SELECT 'student',h.ma,p.ma_dinh_danh_ben_ngoai
-                    FROM dbo.sinh_vien p JOIN dbo.he_thong_ngoai h ON h.id=p.he_thong_nguon_id
-                    WHERE p.he_thong_nguon_id=? AND p.nguoi_dung_id IS NULL
-                      AND p.dang_hien_dien_nguon=1 AND p.thoi_diem_xoa IS NULL
-                    UNION ALL SELECT 'staff',h.ma,p.ma_dinh_danh_ben_ngoai
-                    FROM dbo.can_bo p JOIN dbo.he_thong_ngoai h ON h.id=p.he_thong_nguon_id
-                    WHERE p.he_thong_nguon_id=? AND p.nguoi_dung_id IS NULL AND p.dang_hien_dien_nguon=1
+                    SELECT p.id,p.profile_type,h.ma,p.source_id,p.external_id,p.present
+                    FROM (
+                        SELECT id,'student' profile_type,he_thong_nguon_id source_id,
+                               ma_dinh_danh_ben_ngoai external_id,
+                               IIF(dang_hien_dien_nguon=1 AND thoi_diem_xoa IS NULL,1,0) present
+                        FROM dbo.sinh_vien WHERE nguoi_dung_id IS NULL
+                        UNION ALL
+                        SELECT id,'staff',he_thong_nguon_id,ma_dinh_danh_ben_ngoai,dang_hien_dien_nguon
+                        FROM dbo.can_bo WHERE nguoi_dung_id IS NULL
+                    ) p
+                    JOIN dbo.he_thong_ngoai h ON h.id=p.source_id
+                    JOIN OPENJSON(?) WITH (sourceSystem nvarchar(128) '$.sourceSystem',
+                                           profileType varchar(16) '$.profileType',
+                                           sourceId nvarchar(128) '$.sourceId') requested
+                      ON requested.sourceSystem=h.ma AND requested.profileType=p.profile_type
+                     AND requested.sourceId=p.external_id
                     """, r -> {
-                var link = new VerifiedProfileLink(r.getString(2), r.getString(1), r.getString(3));
-                if (auth.trusts(link.sourceSystem()) && index.links.containsKey(link)) {
-                    index.available.add(link);
+                var link = new VerifiedProfileLink(r.getString(3), r.getString(2), r.getString(5));
+                // SQL collation can overmatch case or trailing spaces; claims require the exact typed key.
+                if (pending.contains(link)) {
+                    index.pendingProfiles.put(link, r.getLong(1));
+                    if (auth.trusts(link.sourceSystem()) && r.getLong(4) == sourceId && r.getBoolean(6)) {
+                        index.available.add(link);
+                    }
                 }
-            }, sourceId, sourceId);
+            }, http.toCanonicalJson(pending));
         }
     }
 
@@ -712,11 +743,26 @@ final class UserAdminReadModel {
         }, filter.args());
     }
 
+    private void countIndexedClaims(String tab, Directory index, PageCollector page) {
+        for (var profile : index.boundProfiles) {
+            if (tab.equals(profile.link().profileType())) {
+                page.include(claim(profile.owner(), profile.link(), index).status());
+            }
+        }
+        for (var link : index.pendingProfiles.keySet()) {
+            if (tab.equals(link.profileType())) {
+                page.include(claim(null, link, index).status());
+            }
+        }
+    }
+
     private void profilePage(Query q, VerifiedSourceContext source, long actorId, PageCollector page) {
         var index = directory(false, source.sourceId());
         var filter = ProfileFilter.of(q, Set.of());
         boolean students = "student".equals(q.tab());
         boolean needState = q.studyStatus() != null || q.employmentStatus() != null;
+        boolean reuseIndexedCounts = "NO_ACCOUNT".equals(q.status()) && q.keyword() == null
+                && !needState && filter.where().isEmpty();
         String code = students ? "p.mssv" : "p.ma_cb";
         String columns = "SELECT p.id,p.nguoi_dung_id,h.ma,p.ma_dinh_danh_ben_ngoai";
         if (q.keyword() != null) {
@@ -728,18 +774,58 @@ final class UserAdminReadModel {
         }
         // Count across the filtered population, retaining only the current page for hydration.
         var selected = new LinkedHashMap<Long, Claim>();
-        String sql = columns + (students ? " FROM dbo.sinh_vien p" : " FROM dbo.can_bo p")
-                + " LEFT JOIN dbo.he_thong_ngoai h ON h.id=p.he_thong_nguon_id" + filter.where()
-                + " ORDER BY " + code + ",p.id";
-        db.query(sql, rs -> {
-            var link = new VerifiedProfileLink(rs.getString(3), q.tab(), rs.getString(4));
-            var claim = claim(rs.getObject(2, Long.class), link, index);
-            if (claim.matches(q, needState ? profileState(students, rs) : null,
-                    q.keyword() == null ? null : rs.getString("code"),
-                    q.keyword() == null ? null : rs.getString("ho_ten")) && page.include(claim.status())) {
-                selected.put(rs.getLong(1), claim);
+        String population = students ? " FROM dbo.sinh_vien p" : " FROM dbo.can_bo p";
+        String from = population + " LEFT JOIN dbo.he_thong_ngoai h ON h.id=p.he_thong_nguon_id";
+        String scanWhere = filter.where();
+        var scanArgs = new ArrayList<>(Arrays.asList(filter.args()));
+        if (q.status() != null && q.keyword() == null && !needState) {
+            var pending = new HashSet<Long>();
+            index.pendingProfiles.forEach((key, id) -> {
+                if (q.tab().equals(key.profileType())) {
+                    pending.add(id);
+                }
+            });
+            String exceptions = "p.id IN (SELECT CONVERT(bigint,value) FROM OPENJSON(?))";
+            String scopedWhere = filter.where() + (filter.where().isEmpty() ? " WHERE " : " AND ");
+            String unclaimedWhere = scopedWhere + "p.nguoi_dung_id IS NULL"
+                    + (pending.isEmpty() ? "" : " AND NOT (" + exceptions + ")");
+            if (!pending.isEmpty()) {
+                scanArgs.add(pending.toString());
             }
-        }, filter.args());
+            long unclaimed = db.queryForObject("SELECT COUNT_BIG(*)" + population + unclaimedWhere,
+                    Long.class, scanArgs.toArray());
+            page.counts.put("NO_ACCOUNT", unclaimed);
+            scanWhere = scopedWhere + "(p.nguoi_dung_id IS NOT NULL"
+                    + (pending.isEmpty() ? "" : " OR " + exceptions) + ")";
+            if ("NO_ACCOUNT".equals(q.status())) {
+                page.matched = unclaimed;
+                if (unclaimed > 0) {
+                    var pageArgs = new ArrayList<>(scanArgs);
+                    pageArgs.add(page.offset);
+                    pageArgs.add(q.size());
+                    db.query(columns + from + unclaimedWhere + " ORDER BY " + code
+                            + ",p.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY", rs -> {
+                        var link = new VerifiedProfileLink(rs.getString(3), q.tab(), rs.getString(4));
+                        selected.put(rs.getLong(1), claim(rs.getObject(2, Long.class), link, index));
+                    }, pageArgs.toArray());
+                }
+            }
+        }
+        if (reuseIndexedCounts) {
+            // This unscoped NO_ACCOUNT page only needs other states' counts, already indexed in this request.
+            countIndexedClaims(q.tab(), index, page);
+        } else {
+            String sql = columns + from + scanWhere + " ORDER BY " + code + ",p.id";
+            db.query(sql, rs -> {
+                var link = new VerifiedProfileLink(rs.getString(3), q.tab(), rs.getString(4));
+                var claim = claim(rs.getObject(2, Long.class), link, index);
+                if (claim.matches(q, needState ? profileState(students, rs) : null,
+                        q.keyword() == null ? null : rs.getString("code"),
+                        q.keyword() == null ? null : rs.getString("ho_ten")) && page.include(claim.status())) {
+                    selected.put(rs.getLong(1), claim);
+                }
+            }, scanArgs.toArray());
+        }
         if (selected.isEmpty()) {
             return;
         }
@@ -806,26 +892,34 @@ final class UserAdminReadModel {
         }
     }
 
-    // The directory needs only identity, source key, code and name. Do not fetch email or academic joins.
-    private Map<UUID, List<ProfileSummary>> accountProfiles(Directory index) {
+    // Read source codes once per request. Doing the same join per profile doubles the
+    // work on the school directory. The exact (source, type, id) key is still authoritative.
+    private Map<UUID, List<ProfileSummary>> accountProfiles(Directory index, boolean search) {
         var result = new HashMap<UUID, List<ProfileSummary>>();
-        String keys = http.toCanonicalJson(index.links.keySet().stream().map(VerifiedProfileLink::sourceId)
-                .distinct().toList());
+        var sources = new HashMap<Long, String>();
+        db.query("SELECT id,ma FROM dbo.he_thong_ngoai", r -> {
+            sources.put(r.getLong(1), r.getString(2));
+        });
+        // A linked identity supplies its own name. Profile names and codes are searchable,
+        // but only unbound profiles need to supply a display name when there is no keyword.
         db.query("""
-                SELECT 'student', p.nguoi_dung_id, h.ma, p.ma_dinh_danh_ben_ngoai, p.mssv, p.ho_ten,
+                SELECT 'student', p.nguoi_dung_id, p.he_thong_nguon_id, p.ma_dinh_danh_ben_ngoai, %s,
                        IIF(p.dang_hien_dien_nguon=1 AND p.thoi_diem_xoa IS NULL,1,0)
-                FROM dbo.sinh_vien p LEFT JOIN dbo.he_thong_ngoai h ON h.id=p.he_thong_nguon_id
-                WHERE p.nguoi_dung_id IS NOT NULL OR p.ma_dinh_danh_ben_ngoai IN (SELECT value FROM OPENJSON(?))
+                FROM dbo.sinh_vien p
+                WHERE p.nguoi_dung_id IS NOT NULL OR (p.he_thong_nguon_id IS NOT NULL AND p.ma_dinh_danh_ben_ngoai IS NOT NULL)
                 UNION ALL
-                SELECT 'staff', p.nguoi_dung_id, h.ma, p.ma_dinh_danh_ben_ngoai, p.ma_cb, p.ho_ten,
-                       p.dang_hien_dien_nguon
-                FROM dbo.can_bo p LEFT JOIN dbo.he_thong_ngoai h ON h.id=p.he_thong_nguon_id
-                WHERE p.nguoi_dung_id IS NOT NULL OR p.ma_dinh_danh_ben_ngoai IN (SELECT value FROM OPENJSON(?))
-                """, r -> {
-            var link = new VerifiedProfileLink(r.getString(3), r.getString(1), r.getString(4));
+                SELECT 'staff', p.nguoi_dung_id, p.he_thong_nguon_id, p.ma_dinh_danh_ben_ngoai, %s, p.dang_hien_dien_nguon
+                FROM dbo.can_bo p
+                WHERE p.nguoi_dung_id IS NOT NULL OR (p.he_thong_nguon_id IS NOT NULL AND p.ma_dinh_danh_ben_ngoai IS NOT NULL)
+                """.formatted(search ? "p.mssv,p.ho_ten" : "NULL,IIF(p.nguoi_dung_id IS NULL,p.ho_ten,NULL)",
+                        search ? "p.ma_cb,p.ho_ten" : "NULL,IIF(p.nguoi_dung_id IS NULL,p.ho_ten,NULL)"), r -> {
+            var link = new VerifiedProfileLink(sources.get(r.getObject(3, Long.class)), r.getString(1), r.getString(4));
             var owner = r.getObject(2, Long.class);
             var bound = owner == null ? List.<Account>of() : index.bindings.getOrDefault(owner, List.of());
             var verified = auth.trusts(link.sourceSystem()) ? index.links.getOrDefault(link, List.of()) : List.<Account>of();
+            if (verified.isEmpty() && bound.size() != 1) {
+                return;
+            }
             var p = new ProfileSummary(link.profileType(), owner, link.sourceSystem(), r.getBoolean(7), link,
                     r.getString(5), r.getString(6));
             for (var a : verified) {
@@ -834,7 +928,7 @@ final class UserAdminReadModel {
             if (bound.size() == 1 && !verified.contains(bound.getFirst())) {
                 result.computeIfAbsent(bound.getFirst().id(), ignored -> new ArrayList<>()).add(p);
             }
-        }, keys, keys);
+        });
         return result;
     }
 
@@ -842,7 +936,7 @@ final class UserAdminReadModel {
         var index = new Directory();
         indexAccounts(index);
         indexBindings(index);
-        var byLogin = accountProfiles(index);
+        var byLogin = accountProfiles(index, q.keyword() != null);
         for (var a : index.accounts.values()) {
             var u = index.owners.get(a.id());
             var bound = u == null ? List.<Account>of() : index.bindings.getOrDefault(u.id(), List.of());
