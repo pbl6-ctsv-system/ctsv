@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {isRoundCreationBlocked,readRoundSemester,unavailableRoundSemester} from '../src/features/shcn/model/round-list.mjs';
+import * as roundList from '../src/features/shcn/model/round-list.mjs';
 const semester={ma:'2610',coDotDangMo:false};
 test('create guard combines selected semester flag and matching editable rows',()=>{
  assert(!isRoundCreationBlocked(semester,[{maHocKy:'2510',trangThai:'NHAP'}]));
@@ -24,3 +25,19 @@ test('refresh selected semester follows pages and exact code, retaining abort si
 });
 test('aborted lookup does not issue a request',async()=>{const controller=new AbortController();controller.abort();let calls=0;await assert.rejects(readRoundSemester(async()=>{calls++;},'2610',controller.signal),{name:'AbortError'});assert.equal(calls,0);});
 test('missing selected semester is an error rather than an invented unlocked flag',async()=>{await assert.rejects(readRoundSemester(async()=>({items:[],size:25,totalElements:0}),'2610'),/Học kỳ đang chọn/);});
+
+test('CVPP09-FIX01 deputy bootstraps from authorized rounds without reference lookups',async()=>{
+ const calls=[],api={list:async()=>{calls.push('list');return {canPrepare:false,value:{items:[]}};},semesters:async()=>{calls.push('semester');throw {status:403};}};
+ const result=await roundList.readRoundListContext(api,undefined);assert.equal(result.canPrepare,false);assert.equal(result.canUseLookups,false);assert.equal(result.semester,null);assert.deepEqual(calls,['list']);
+});
+test('CVPP09-FIX02 specialist retains the default latest semester',async()=>{
+ const api={list:async()=>({canPrepare:true}),semesters:async()=>({items:[semester],size:25,totalElements:1})};
+ const result=await roundList.readRoundListContext(api,undefined);assert.equal(result.canPrepare,true);assert.equal(result.canUseLookups,true);assert.equal(result.semester.ma,'2610');
+});
+test('CVPP09-FIX03 denied auxiliary lookup does not revoke authorized round access',async()=>{
+ const result=await roundList.readRoundListContext({list:async()=>({canPrepare:true}),semesters:async()=>{throw {status:403};}},undefined);assert.equal(result.canPrepare,true);assert.equal(result.canUseLookups,false);assert.equal(result.semester,null);
+});
+test('CVPP09-FIX04 round denial and lookup outages remain errors',async()=>{
+ const denied={status:403,code:'FORBIDDEN'};await assert.rejects(()=>roundList.readRoundListContext({list:async()=>{throw denied;}},undefined),e=>e===denied);
+ const outage={status:503};await assert.rejects(()=>roundList.readRoundListContext({list:async()=>({canPrepare:true}),semesters:async()=>{throw outage;}},undefined),e=>e===outage);
+});

@@ -1,0 +1,747 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "SHCN-CV-10 publishing API",
+    "version": "1.0.0"
+  },
+  "x-api-catalog": [
+    {"module":"SHCN","resource":"Đợt","operation":"Kiểm tra phát hành","path":"/api/shcn/dot-sinh-hoat/{dotId}/kiem-tra-phat-hanh","method":"GET","permission":"shcn.dot.read|shcn.dot.publish global","auth":"Bearer","request":"none","concurrency":"consistent read","response":"200 KiemTra","source":"SHCN-CV-10 §2,5"},
+    {"module":"SHCN","resource":"Đợt","operation":"Phát hành","path":"/api/shcn/dot-sinh-hoat/{dotId}/phat-hanh","method":"POST","permission":"shcn.dot.publish global","auth":"Bearer","request":"PublishRequest","concurrency":"root lock + rowversion CAS","response":"200 PhatHanh","source":"SHCN-CV-10 §2,7"},
+    {"module":"SHCN","resource":"Thông báo","operation":"Tiến độ","path":"/api/shcn/dot-sinh-hoat/{dotId}/tien-do-thong-bao","method":"GET","permission":"shcn.dot.read|shcn.dot.publish global","auth":"Bearer","request":"maKhoa?,maLop?","concurrency":"consistent read","response":"200 TienDo","source":"SHCN-CV-10 §2,5"}
+  ],
+  "paths": {
+    "/api/shcn/dot-sinh-hoat/{dotId}/kiem-tra-phat-hanh": {
+      "get": {
+        "operationId": "shcnPublishingReadiness",
+        "x-permission": "shcn.dot.read|shcn.dot.publish global",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Global shcn.dot.read or shcn.dot.publish.",
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; Cache-Control: private, no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KiemTra"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/dot-sinh-hoat/{dotId}/phat-hanh": {
+      "post": {
+        "operationId": "shcnPublishRound",
+        "x-permission": "shcn.dot.publish global",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Global shcn.dot.publish; SERIALIZABLE root lock + CAS, all-or-nothing. Repeat returns 409.",
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success; Cache-Control: private, no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhatHanh"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/dot-sinh-hoat/{dotId}/tien-do-thong-bao": {
+      "get": {
+        "operationId": "shcnNotificationProgress",
+        "x-permission": "shcn.dot.read|shcn.dot.publish global",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Global shcn.dot.read or shcn.dot.publish.",
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "maKhoa",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          },
+          {
+            "name": "maLop",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; Cache-Control: private, no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TienDo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail; 409 SHCN_THIEU_TAI_KHOAN_PHAT_HANH includes lopLoi.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "LopLoi": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "maLop",
+          "tenLop",
+          "maKhoa",
+          "thieuTaiKhoanGvcn",
+          "thieuTaiKhoanLopTruong",
+          "trungLopTruong"
+        ],
+        "properties": {
+          "maLop": {
+            "type": "string"
+          },
+          "tenLop": {
+            "type": "string"
+          },
+          "maKhoa": {
+            "type": "string"
+          },
+          "thieuTaiKhoanGvcn": {
+            "type": "boolean"
+          },
+          "thieuTaiKhoanLopTruong": {
+            "type": "boolean"
+          },
+          "trungLopTruong": {
+            "type": "boolean"
+          }
+        }
+      },
+      "KiemTra": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dotId",
+          "version",
+          "trangThai",
+          "duocPhatHanh",
+          "lyDo",
+          "tongSoLop",
+          "soSinhVienChuaCoTaiKhoan",
+          "lopLoi"
+        ],
+        "properties": {
+          "dotId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$"
+          },
+          "trangThai": {
+            "type": "string"
+          },
+          "duocPhatHanh": {
+            "type": "boolean"
+          },
+          "lyDo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tongSoLop": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "soSinhVienChuaCoTaiKhoan": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "lopLoi": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LopLoi"
+            }
+          }
+        }
+      },
+      "PublishRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical Base64 encoding of an 8-byte SQL rowversion, obtained from GET round or readiness."
+          }
+        }
+      },
+      "PhatHanh": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dotId",
+          "trangThai",
+          "ngayPhatHanh",
+          "maThongBaoPhatHanh",
+          "soThongBao",
+          "soNguoiNhan",
+          "soSinhVienChuaCoTaiKhoan"
+        ],
+        "properties": {
+          "dotId": {
+            "type": "string"
+          },
+          "trangThai": {
+            "type": "string",
+            "enum": [
+              "DA_PHAT_HANH"
+            ]
+          },
+          "ngayPhatHanh": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "maThongBaoPhatHanh": {
+            "type": "string"
+          },
+          "soThongBao": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "soNguoiNhan": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "soSinhVienChuaCoTaiKhoan": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "Counts": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tongSoNguoiNhan",
+          "soDaChuyenThanhCong",
+          "soDaDoc"
+        ],
+        "properties": {
+          "tongSoNguoiNhan": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "soDaChuyenThanhCong": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "soDaDoc": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "CountsByGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "nhom",
+          "tongSoNguoiNhan",
+          "soDaChuyenThanhCong",
+          "soDaDoc"
+        ],
+        "properties": {
+          "nhom": {
+            "type": "string",
+            "enum": [
+              "GVCN",
+              "LOP_TRUONG",
+              "SINH_VIEN"
+            ]
+          },
+          "tongSoNguoiNhan": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "soDaChuyenThanhCong": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "soDaDoc": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ClassProgress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "maLop",
+          "tenLop",
+          "maKhoa",
+          "tong",
+          "theoNhom"
+        ],
+        "properties": {
+          "maLop": {
+            "type": "string"
+          },
+          "tenLop": {
+            "type": "string"
+          },
+          "maKhoa": {
+            "type": "string"
+          },
+          "tong": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "theoNhom": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountsByGroup"
+            }
+          }
+        }
+      },
+      "TienDo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dotId",
+          "trangThai",
+          "tong",
+          "theoNhom",
+          "theoLop"
+        ],
+        "properties": {
+          "dotId": {
+            "type": "string"
+          },
+          "trangThai": {
+            "type": "string"
+          },
+          "tong": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "theoNhom": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountsByGroup"
+            }
+          },
+          "theoLop": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassProgress"
+            }
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "traceId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "lopLoi": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LopLoi"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    }
+  }
+}

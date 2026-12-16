@@ -10,3 +10,11 @@ export async function readRoundSemester(load,code,signal){
   if(!result.items.length||(page+1)*result.size>=result.totalElements)throw new Error('Học kỳ đang chọn không còn trong danh mục. Hãy chọn lại học kỳ.');
  }
 }
+// Read-only reviewers need the rounds capability, not the specialist's reference catalog.
+export async function readRoundListContext(api,code,signal){
+ const result=await api.list({},0,signal);
+ if(signal?.aborted)throw new DOMException('Aborted','AbortError');
+ if(result.canPrepare!==true)return {canPrepare:false,canUseLookups:false,semester:null};
+ try{return {canPrepare:true,canUseLookups:true,semester:await readRoundSemester(api.semesters,code,signal)};}
+ catch(error){if(error?.status===403)return {canPrepare:true,canUseLookups:false,semester:null};throw error;}
+}

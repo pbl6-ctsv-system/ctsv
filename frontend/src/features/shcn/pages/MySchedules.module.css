@@ -1,0 +1,10 @@
+.page { min-width: 0; }
+.cell { display: grid; gap: 4px; }
+.cell small { color: var(--color-text-muted); }
+.time { min-width: 100px; white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.filters { align-items: center; justify-content: space-between; }
+.link { color: var(--color-primary); font-weight: 600; text-underline-offset: 3px; white-space: nowrap; }
+.link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.badge { max-width: 230px; }
+.page .badge :global(.ds-badge) > span { white-space: normal; overflow-wrap: anywhere; }

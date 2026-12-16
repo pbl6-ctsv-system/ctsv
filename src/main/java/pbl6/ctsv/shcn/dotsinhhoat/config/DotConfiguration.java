@@ -28,7 +28,7 @@ import pbl6.ctsv.shcn.dotsinhhoat.service.MauService;
 public class DotConfiguration {
     @Bean MauRequests shcnMauRequests(){return new MauRequests();}
     @Bean MauRepository shcnMauRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json){return new MauRepository(em,jdbc,json);}
-    @Bean MauService shcnMauService(DotRepository dots,MauRepository templates,MauRequests validator){return new MauService(dots,templates,validator,Clock.systemUTC());}
+    @Bean MauService shcnMauService(DotRepository dots,MauRepository templates,MauRequests validator,DotReference reference){return new MauService(dots,templates,validator,Clock.systemUTC(),reference);}
     @Bean DotRequests shcnDotRequests(ObjectMapper json){return new DotRequests(json);}
     @Bean DotRepository shcnDotRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json){return new DotRepository(em,jdbc,json);}
     @Bean DotReference shcnDotReference(JdbcTemplate jdbc,AcademicSemesterSource semesters,@Value("${ctsv.shcn.dot.source-code:${ctsv.shcn.phan-cong-khoa.source-code:}}")String source){return new JdbcDotReference(jdbc,semesters,source);}

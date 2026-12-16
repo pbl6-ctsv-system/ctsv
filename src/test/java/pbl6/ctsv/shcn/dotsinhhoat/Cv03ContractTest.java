@@ -31,10 +31,10 @@ class Cv03ContractTest {
         assertThat(projection.members()).singleElement().extracting(SemesterAudienceResolver.Resolved::verification).isEqualTo("DU_CAN_CU_NGUON");
         assertThat(projection.groups().khoaHoc()).isEmpty();
     }
-    @Test void openApiCoversAllThirteenOperationsWithStrictSchemasAndElevenColumnCatalog() throws Exception {
+    @Test void openApiCoversSixteenOperationsIncludingTemplatePdfPreviewWithStrictSchemasAndElevenColumnCatalog() throws Exception {
         var contract=json.readTree(getClass().getResourceAsStream("/shcn/dot-nhap.openapi.json"));int count=0;
         for(var path:contract.path("paths"))for(var op:path){count++;assertThat(op.path("x-permission").asText()).startsWith("shcn.");assertThat(op.path("responses").has("403")).isTrue();}
-        assertThat(count).isEqualTo(13);assertThat(contract.path("x-api-catalog").size()).isEqualTo(count);
+        assertThat(count).isEqualTo(16);assertThat(contract.path("x-api-catalog").size()).isEqualTo(count);
         for(var row:contract.path("x-api-catalog"))assertThat(row.size()).isEqualTo(11);
         for(String name:List.of("DotDTO","DoiTuong","TaoDotRequest","SuaDotRequest","MauDTO","MauInput"))assertThat(contract.path("components").path("schemas").path(name).path("additionalProperties").asBoolean(true)).isFalse();
     }

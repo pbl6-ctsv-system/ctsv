@@ -10,6 +10,10 @@ import {
   probeConsolidatedAccess,
   probeFacultyScope,
   probeRoundAccess,
+  mySchedulesApi,
+  probeClassMinutesAccess,
+  probeFacultyReportAccess,
+  probeRecommendationsAccess,
 } from '../../features/shcn';
 import { readScholarshipGroups } from '../../features/hocbong';
 import styles from '../App.module.css';
@@ -86,18 +90,27 @@ export function LegacyAdapter({
       const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]);
 
       const isShcn = path.startsWith('/shcn');
+      const isMySchedules = path === '/shcn/lich-hop';
+      const isClassMinutes = path === '/shcn/bien-ban-lop';
+      const isFacultyReports = path === '/shcn/bao-cao-khoa';
+      const isRecommendations = path === '/shcn/kien-nghi';
+      const isParticipantPage = isMySchedules || isClassMinutes || isFacultyReports || isRecommendations;
       const isScholarship = path.startsWith('/hoc-bong');
 
-      const [menuRes, shcnFacultyRes, shcnRoundRes, shcnConsRes, scholarshipRes] = await Promise.allSettled([
+      const [menuRes, shcnFacultyRes, shcnRoundRes, shcnConsRes, scholarshipRes, shcnScheduleRes, shcnMinutesRes, shcnReportRes, shcnRecommendationsRes] = await Promise.allSettled([
         !isShcn && !isScholarship
           ? client.request('/api/ctsv/nen-tang/toi/quyen-giao-dien', { signal }).then((r) => r.json())
           : Promise.resolve(null),
-        isShcn ? probeFacultyScope(client, functions, signal) : Promise.resolve(null),
-        isShcn ? probeRoundAccess(client, functions, signal) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
+        isShcn && !isParticipantPage ? probeFacultyScope(client, functions, signal) : Promise.resolve(null),
+        isShcn && !isParticipantPage ? probeRoundAccess(client, functions, signal) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
         path === '/shcn/phan-cong-tong-hop'
           ? probeConsolidatedAccess(client, signal)
           : Promise.resolve({ read: false, error: false, sessionEnded: false }),
         isScholarship ? readScholarshipGroups(client, abort.signal) : Promise.resolve(null),
+        isMySchedules ? mySchedulesApi(client).permissions(signal) : Promise.resolve(null),
+        isClassMinutes ? probeClassMinutesAccess(client, signal) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
+        isFacultyReports ? probeFacultyReportAccess(client, signal) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
+        isRecommendations ? probeRecommendationsAccess(client, signal) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
       ]);
 
       if (cancelled || abort.signal.aborted) {
@@ -117,6 +130,10 @@ export function LegacyAdapter({
         shcnFacultyRes.value.khoa.some((k: { duocDoc: boolean; duocLapNhap: boolean }) => k.duocDoc || k.duocLapNhap);
       const shcnRoundAllowed = shcnRoundRes.status === 'fulfilled' && shcnRoundRes.value.read;
       const shcnConsAllowed = shcnConsRes.status === 'fulfilled' && shcnConsRes.value.read;
+      const shcnScheduleAllowed = shcnScheduleRes.status === 'fulfilled' && shcnScheduleRes.value?.xemLich === true;
+      const shcnMinutesAllowed = shcnMinutesRes.status === 'fulfilled' && shcnMinutesRes.value.read;
+      const shcnReportAllowed = shcnReportRes.status === 'fulfilled' && shcnReportRes.value.read;
+      const shcnRecommendationsAllowed = shcnRecommendationsRes.status === 'fulfilled' && shcnRecommendationsRes.value.read;
 
       const scholarshipVal =
         scholarshipRes.status === 'fulfilled' ? scholarshipRes.value : null;
@@ -129,6 +146,10 @@ export function LegacyAdapter({
         scholarshipRes.reason.status === 403;
 
       const failed =
+        (isRecommendations && (shcnRecommendationsRes.status === 'rejected' || shcnRecommendationsRes.value.error)) ||
+        (isFacultyReports && (shcnReportRes.status === 'rejected' || shcnReportRes.value.error)) ||
+        (isClassMinutes && (shcnMinutesRes.status === 'rejected' || shcnMinutesRes.value.error)) ||
+        (isMySchedules && shcnScheduleRes.status === 'rejected' && shcnScheduleRes.reason?.status !== 403) ||
         (!isShcn && !isScholarship && !validMenu && !menuForbidden) ||
         (isScholarship && scholarshipRes.status === 'rejected' && !scholarshipForbidden) ||
         (isShcn &&
@@ -139,12 +160,16 @@ export function LegacyAdapter({
       setProbe({
         path,
         access:
-          validMenu || shcnFacultyAllowed || shcnRoundAllowed || shcnConsAllowed
+          validMenu || shcnFacultyAllowed || shcnRoundAllowed || shcnConsAllowed || shcnScheduleAllowed || shcnMinutesAllowed || shcnReportAllowed || shcnRecommendationsAllowed
             ? {
                 ...(validMenu ? menuVal : { student: false, mghpSpecialist: false, ctsvRoleAdmin: false }),
                 shcnFacultyRead: shcnFacultyAllowed,
                 shcnRoundRead: shcnRoundAllowed,
                 shcnConsolidatedRead: shcnConsAllowed,
+                shcnMyScheduleRead: shcnScheduleAllowed,
+                shcnClassMinutesRead: shcnMinutesAllowed,
+                shcnFacultyReportRead: shcnReportAllowed,
+                shcnRecommendationsRead: shcnRecommendationsAllowed,
               }
             : null,
         scholarship: scholarshipVal,

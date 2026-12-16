@@ -15,3 +15,5 @@ function bounds(points){
  const xs=points.map(v=>v[0]),ys=points.map(v=>v[1]),x=Math.min(...xs),y=Math.min(...ys);
  return {x,y,width:Math.max(...xs)-x,height:Math.max(...ys)-y};
 }
+export function initialPdfPage(requested,total){return Math.max(1,Math.min(Number.isInteger(requested)?requested:1,total));}
+export function pdfPageIsSelectable(page,maxPage){return Number.isInteger(page)&&page>=1&&(maxPage===undefined||page<=maxPage);}

@@ -2,6 +2,10 @@ import { AUTH_ACCOUNTS_PATH, AUTH_CATALOG_PATH } from '../../shared/authz/adminP
 
 // Integrate an implemented feature here; empty module folders deliberately have no runtime menu.
 export const navigationItems=Object.freeze([
+ {id:'shcn-schedules',label:'Lịch sinh hoạt của tôi',feature:'shcn',view:'my-schedules',path:'/shcn/lich-hop',group:'shcn-schedules',allow:['shcnMyScheduleRead']},
+ {id:'shcn-class-minutes',label:'Biên bản cấp lớp',feature:'shcn',view:'class-minutes',path:'/shcn/bien-ban-lop',group:'shcn-schedules',allow:['shcnClassMinutesRead']},
+ {id:'shcn-faculty-reports',label:'Báo cáo tổng hợp Khoa',feature:'shcn',view:'faculty-reports',path:'/shcn/bao-cao-khoa',group:'shcn-reports',allow:['shcnFacultyReportRead']},
+ {id:'shcn-recommendations',label:'Tiếp nhận & Phân loại kiến nghị',feature:'shcn',view:'recommendations',path:'/shcn/kien-nghi',group:'shcn-reports',allow:['shcnRecommendationsRead']},
  {id:'shcn-rounds',label:'Quản lý đợt SHCN',feature:'shcn',view:'rounds',path:'/shcn/dot-sinh-hoat',group:'shcn-rounds',allow:['shcnRoundRead']},
  {id:'shcn-assignments',label:'Phân công GVCN',feature:'shcn',view:'faculty-assignments',path:'/shcn/phan-cong-gvcn',group:'shcn-assignment',allow:['shcnFacultyRead']},
  {id:'shcn-consolidated-assignments',label:'Tổng hợp phân công GVCN',feature:'shcn',view:'consolidated-assignments',path:'/shcn/phan-cong-tong-hop',group:'shcn-assignment',allow:['shcnConsolidatedRead']},
@@ -34,7 +38,7 @@ export const navigationItems=Object.freeze([
 
 /**
  * @param {{code:string,active:boolean}[]} functions
- * @param {{student?:boolean,mghpSpecialist?:boolean,ctsvRoleAdmin?:boolean,mghpSigning?:boolean,mghpSigningAdmin?:boolean,mghpLeadershipReports?:boolean,shcnFacultyRead?:boolean,shcnRoundRead?:boolean,shcnConsolidatedRead?:boolean}|null} access
+ * @param {{student?:boolean,mghpSpecialist?:boolean,ctsvRoleAdmin?:boolean,mghpSigning?:boolean,mghpSigningAdmin?:boolean,mghpLeadershipReports?:boolean,shcnFacultyRead?:boolean,shcnRoundRead?:boolean,shcnConsolidatedRead?:boolean,shcnMyScheduleRead?:boolean,shcnClassMinutesRead?:boolean,shcnFacultyReportRead?:boolean,shcnRecommendationsRead?:boolean}|null} access
  * @param {{student:boolean,specialist:boolean}|null} [scholarship]
  */
 export function visibleNavigation(functions,access,scholarship=null) {
@@ -53,6 +57,10 @@ export function visibleNavigation(functions,access,scholarship=null) {
  if(access?.shcnRoundRead===true)capabilities.add('shcnRoundRead');
  if(access?.shcnFacultyRead===true)capabilities.add('shcnFacultyRead');
  if(access?.shcnConsolidatedRead===true)capabilities.add('shcnConsolidatedRead');
+ if(access?.shcnMyScheduleRead===true)capabilities.add('shcnMyScheduleRead');
+ if(access?.shcnClassMinutesRead===true)capabilities.add('shcnClassMinutesRead');
+ if(access?.shcnFacultyReportRead===true)capabilities.add('shcnFacultyReportRead');
+ if(access?.shcnRecommendationsRead===true)capabilities.add('shcnRecommendationsRead');
  if(access)capabilities.add('ctsvIdentity');
  if(scholarship?.specialist===true)capabilities.add('hocBongSpecialist');
  return navigationItems.filter(item=>item.allow.some(permission=>capabilities.has(permission)))
@@ -70,6 +78,8 @@ const sections=[
   {id:'reports',label:'Thống kê & báo cáo'},
  ]},
  {id:'shcn',label:'Sinh hoạt chủ nhiệm',kind:'dropdown',groups:[
+  {id:'shcn-schedules',label:'Lịch sinh hoạt'},
+  {id:'shcn-reports',label:'Báo cáo Khoa'},
   {id:'shcn-rounds',label:'Đợt sinh hoạt'},
   {id:'shcn-assignment',label:'Phân công'}
  ]},

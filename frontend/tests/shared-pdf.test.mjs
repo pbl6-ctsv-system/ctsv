@@ -6,6 +6,16 @@ import * as geometry from '../src/shared/ui/pdf/geometry.mjs';
 import * as pdfSource from '../src/shared/ui/pdf/pdf-source.mjs';
 
 const sample=new TextEncoder().encode('%PDF-1.7\nsynthetic bytes');
+test('CVPP09 shared PDF permits browsing the appendix but only selecting notice pages',()=>{
+ assert.equal(geometry.initialPdfPage(2,3),2);assert.equal(geometry.initialPdfPage(9,3),3);
+ assert.equal(geometry.pdfPageIsSelectable(2,2),true);assert.equal(geometry.pdfPageIsSelectable(3,2),false);assert.equal(geometry.pdfPageIsSelectable(3),true);
+});
+test('CVPP09 PDF bytes must match the dossier SHA before preview consent',async()=>{
+ const client={request:async()=>new Response(sample,{headers:{'Content-Type':'application/pdf'}})},signal=new AbortController().signal;
+ const hash=Buffer.from(await crypto.subtle.digest('SHA-256',sample)).toString('hex');
+ assert.deepEqual(await readPdfBytes(client,'42',signal,hash),sample);
+ await assert.rejects(()=>readPdfBytes(client,'42',signal,'0'.repeat(64)),error=>error.code==='FILE_INTEGRITY_FAILED');
+});
 test('file integrity failure explains that verification failed without claiming a valid PDF',()=>{
  assert.match(pdfSource.pdfErrorText({code:'FILE_INTEGRITY_FAILED'}),/toàn vẹn/);
  assert.equal(pdfSource.pdfErrorText({code:'UNAUTHENTICATED'}),undefined);

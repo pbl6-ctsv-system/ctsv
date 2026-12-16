@@ -1,0 +1,21 @@
+// Owner-requested DEV provisioning verification. Real HTTPS/Auth; no SHCN mutation.
+import {chromium,expect} from '@playwright/test';
+import assert from 'node:assert/strict';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+const origin='https://127.0.0.1:5173',round='68';
+const passwords={cv:process.env.SHCN_PUBLISH_CV_PASSWORD,participants:process.env.SHCN_PUBLISH_PARTICIPANT_PASSWORD,teacher:process.env.SHCN_PUBLISH_TEACHER_PASSWORD};
+for(const key of ['SHCN_PUBLISH_CV_PASSWORD','SHCN_PUBLISH_PARTICIPANT_PASSWORD','SHCN_PUBLISH_TEACHER_PASSWORD'])delete process.env[key];
+assert.ok(passwords.cv&&passwords.participants&&passwords.teacher,'Protected DEV credentials required');
+const out=new URL('../../target/shcn-publish-accounts-20261214/browser/',import.meta.url);await mkdir(out,{recursive:true});
+const browser=await chromium.launch({channel:'chrome',headless:true});const contexts=[];let active;
+const report={result:'RUNNING',origin,round,viewport:'1280x800',database:'DEV2022/ctsv_dev',api:'REAL_HTTPS_NO_INTERCEPTION',browser:browser.version(),checks:[],businessWrites:[],pageErrors:[]};
+async function login(name,password,path){const context=await browser.newContext({viewport:{width:1280,height:800},locale:'vi-VN'});contexts.push(context);const page=await context.newPage();active=page;page.setDefaultTimeout(20000);page.on('pageerror',e=>report.pageErrors.push(e.message));page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/shcn/')&&r.method()!=='GET')report.businessWrites.push({path:new URL(r.url()).pathname,method:r.method()});});await page.goto(origin+'/');await page.getByLabel('Tên đăng nhập',{exact:true}).fill(name);await page.getByLabel('Mật khẩu',{exact:true}).fill(password);const pending=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/xac-thuc/dang-nhap');await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();assert.equal((await pending).status(),200);await expect(page.getByRole('heading',{name:'Tổng quan',exact:true})).toBeVisible();await page.goto(origin+path);return page;}
+async function shot(page,name){await page.screenshot({path:fileURLToPath(new URL(name+'.png',out)),fullPage:true});}
+try{
+ const cv=await login('dev.chuyenvien',passwords.cv,'/shcn/dot-sinh-hoat?dotId='+round);
+ await expect(cv.getByRole('heading',{name:'DEV - Chưa ký - Xem giao diện ghép Phụ lục - 12/12/2026',exact:true})).toBeVisible();await cv.getByRole('button',{name:'Phát hành đợt',exact:true}).click();const dialog=cv.getByRole('dialog');await expect(dialog.getByText('3/3 lớp đủ điều kiện phát hành',{exact:true})).toBeVisible();await expect(dialog.getByRole('button',{name:'Xác nhận phát hành',exact:true})).toBeEnabled();await expect(dialog.getByText('Chưa đủ tài khoản để phát hành',{exact:true})).toHaveCount(0);await shot(cv,'01-ready-to-publish');await dialog.getByRole('button',{name:'Để sau',exact:true}).click();report.checks.push('CV opens round 68 with 3/3 eligible classes, no missing accounts and confirmation enabled; does not publish');
+ for(const name of ['dev.loptruong.a2','dev.loptruong.b','dev.shcn.s09','dev.thukykhoa']){const p=await login(name,name==='dev.thukykhoa'?passwords.teacher:passwords.participants,'/shcn/lich-hop?dot='+round);await expect(p.getByRole('heading',{name:'Lịch sinh hoạt của tôi',exact:true})).toBeVisible();await expect(p.getByRole('heading',{name:'Chưa có lịch sinh hoạt phù hợp',exact:true})).toBeVisible();await expect(p.getByRole('alert')).toHaveCount(0);await shot(p,name.replaceAll('.','-'));report.checks.push(name+' can access schedule; unpublished round 68 is correctly hidden');}
+ assert.deepEqual(report.pageErrors,[]);assert.deepEqual(report.businessWrites,[]);report.result='PASS';console.log(JSON.stringify({result:'PASS',checks:report.checks.length,businessWrites:0}));
+}catch(error){report.result='FAIL';report.error=error.message;if(active)await shot(active,'failure');console.error(error.message);process.exitCode=1;}
+finally{await writeFile(new URL('report.json',out),JSON.stringify(report,null,2));for(const context of contexts)await context.close();await browser.close();for(const key of Object.keys(passwords))passwords[key]=undefined;}

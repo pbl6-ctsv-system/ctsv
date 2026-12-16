@@ -66,6 +66,14 @@ public class BienBanLop {
 
     protected BienBanLop() {}
 
+    public static BienBanLop draft(long dot,String faculty,long schedule,long template,String president,
+                                   Integer total,Integer present,Integer absent,String content,String snapshot,OffsetDateTime now) {
+        var row=new BienBanLop();row.maDot=dot;row.maKhoa=faculty;row.maLichHop=schedule;row.maMau=template;
+        row.maSinhVienLopTruong=president;row.tongSoSv=total;row.soSvCoMat=present;row.soSvVangMat=absent;
+        row.noiDung=content;row.thongTinChot=snapshot;row.trangThai="DANG_SOAN";row.ngayTao=now;row.ngayCapNhat=now;
+        return row;
+    }
+
     public Long getId() { return id; }
     public Long getMaDot() { return maDot; }
     public String getMaKhoa() { return maKhoa; }

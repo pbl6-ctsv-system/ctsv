@@ -7,15 +7,17 @@ import pbl6.ctsv.shcn.dotsinhhoat.exception.DotFailure;
 import static pbl6.ctsv.shcn.dotsinhhoat.exception.DotFailure.invalid;
 
 public final class MauRequests {
+ public String previewForm(String value){if(value!=null&&!Set.of("BM_CNL_01","BM_CNL_02").contains(value))throw invalid("bieuMau");return value;}
+ public Input forPersistence(Input input){return input.cauHinhHanhChinh()==null?input:new Input(input.expectedVersion(),input.tenMau(),input.muc(),input.cauHinhHanhChinh().forClassTemplate());}
  public Draft configuration(JsonNode n){
-  shape(n,Set.of("tenMau","muc"),"mauBienBan");
+  shapeOptional(n,Set.of("tenMau","muc"),Set.of("cauHinhHanhChinh"),"mauBienBan");
   var copy=((com.fasterxml.jackson.databind.node.ObjectNode)n).deepCopy();copy.put("expectedVersion","AAAAAAAAAAA=");
-  try{var input=parse(copy);return new Draft(input.tenMau(),input.muc());}
+  try{var input=forPersistence(parse(copy));return new Draft(input.tenMau(),input.muc(),input.cauHinhHanhChinh());}
   catch(DotFailure e){if(e.code().equals("VALIDATION_ERROR")&&!e.errors().isEmpty())throw invalid("mauBienBan."+e.errors().getFirst().field());throw e;}
  }
- public void validate(Draft draft){checkText(draft.tenMau(),"mauBienBan.tenMau",200);validateConfiguration(draft.muc());}
+ public void validate(Draft draft){checkText(draft.tenMau(),"mauBienBan.tenMau",200);validateConfiguration(draft.muc());if(draft.cauHinhHanhChinh()!=null)validateAdministrative(draft.cauHinhHanhChinh());}
  public Input parse(JsonNode n){
-  shape(n,Set.of("expectedVersion","tenMau","muc"),"");String token=text(n.get("expectedVersion"),"expectedVersion",12);byte[] version;
+  shapeOptional(n,Set.of("expectedVersion","tenMau","muc"),Set.of("cauHinhHanhChinh"),"");String token=text(n.get("expectedVersion"),"expectedVersion",12);byte[] version;
   try{version=Base64.getDecoder().decode(token);if(version.length!=8||!Base64.getEncoder().encodeToString(version).equals(token))throw invalid("expectedVersion");}catch(IllegalArgumentException e){throw invalid("expectedVersion");}
   var rows=n.get("muc");if(!rows.isArray()||rows.isEmpty()||rows.size()>100)throw invalid("muc");var items=new ArrayList<Muc>();
   for(int i=0;i<rows.size();i++){
@@ -28,9 +30,22 @@ public final class MauRequests {
    var order=m.get("thuTuHienThi");if(!order.isIntegralNumber()||!order.canConvertToInt())throw invalid(f+".thuTuHienThi");
    items.add(new Muc(key,text(m.get("tieuDe"),f+".tieuDe",250),order.intValue(),text(m.get("loaiMuc"),f+".loaiMuc",32),bool(m.get("batBuoc"),f+".batBuoc"),list,TemplateDictionary.system(key)!=null));
   }
-  var input=new Input(version,text(n.get("tenMau"),"tenMau",200),items);validate(input);return input;
+  var input=new Input(version,text(n.get("tenMau"),"tenMau",200),items,n.has("cauHinhHanhChinh")?administrative(n.get("cauHinhHanhChinh")):null);validate(input);return input;
  }
- public void validate(Input input){if(input.expectedVersion().length!=8)throw invalid("expectedVersion");checkText(input.tenMau(),"tenMau",200);validateConfiguration(input.muc());}
+ public void validate(Input input){if(input.expectedVersion().length!=8)throw invalid("expectedVersion");checkText(input.tenMau(),"tenMau",200);validateConfiguration(input.muc());if(input.cauHinhHanhChinh()!=null)validateAdministrative(input.cauHinhHanhChinh());}
+ public void validateAdministrative(HanhChinh value){if(!Set.of("BM_CNL_01","BM_CNL_02").contains(value.maBieuMau()))throw invalid("cauHinhHanhChinh.maBieuMau");checkText(value.tieuDe(),"cauHinhHanhChinh.tieuDe",250);checkText(value.kinhGui(),"cauHinhHanhChinh.kinhGui",500);checkOptional(value.lanSinhHoat(),"cauHinhHanhChinh.lanSinhHoat",200);checkOptional(value.canCuThongBao(),"canCuThongBao",2000);}
+ private static void checkOptional(String value,String field,int max){if(value==null||value.length()>max)throw invalid(field);if(!value.isBlank())checkText(value,field,max);}
+ public HanhChinh administrative(JsonNode n){
+  shape(n,Set.of("maBieuMau","tieuDe","lanSinhHoat","kinhGui","canCuThongBao"),"cauHinhHanhChinh");
+  String code=text(n.get("maBieuMau"),"cauHinhHanhChinh.maBieuMau",32);if(!Set.of("BM_CNL_01","BM_CNL_02").contains(code))throw invalid("cauHinhHanhChinh.maBieuMau");
+  return new HanhChinh(code,text(n.get("tieuDe"),"cauHinhHanhChinh.tieuDe",250),optionalText(n.get("lanSinhHoat"),"cauHinhHanhChinh.lanSinhHoat",200),text(n.get("kinhGui"),"cauHinhHanhChinh.kinhGui",500),optionalText(n.get("canCuThongBao"),"canCuThongBao",2000));
+ }
+ public HanhChinhPatch administrativePatch(JsonNode n){
+  shape(n,Set.of("expectedVersion","canCuThongBao"),"");String token=text(n.get("expectedVersion"),"expectedVersion",12);
+  try{byte[] bytes=Base64.getDecoder().decode(token);if(bytes.length!=8||!Base64.getEncoder().encodeToString(bytes).equals(token))throw invalid("expectedVersion");return new HanhChinhPatch(bytes,optionalText(n.get("canCuThongBao"),"canCuThongBao",2000));}catch(IllegalArgumentException e){throw invalid("expectedVersion");}
+ }
+ private static String optionalText(JsonNode n,String field,int max){if(n==null||!n.isTextual()||n.textValue().length()>max)throw invalid(field);String value=n.textValue();if(!value.isBlank())checkText(value,field,max);return value;}
+ private static void shapeOptional(JsonNode n,Set<String> required,Set<String> optional,String field){if(n==null||!n.isObject())throw invalid(field.isEmpty()?"body":field);var all=new HashSet<>(required);all.addAll(optional);for(String key:required)if(!n.has(key))throw invalid(key);n.fieldNames().forEachRemaining(key->{if(!all.contains(key))throw invalid(key);});}
  public void validateConfiguration(List<Muc> items){
   if(items.isEmpty()||items.size()>100)throw invalid("muc");var keys=new HashSet<String>();
   for(int i=0;i<items.size();i++){
