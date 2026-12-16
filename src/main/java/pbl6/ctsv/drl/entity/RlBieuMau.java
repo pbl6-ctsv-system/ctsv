@@ -32,6 +32,12 @@ public class RlBieuMau extends DrlEntity {
     @Column(name = "`HuongDanChung`", columnDefinition = "nvarchar(max)")
     private String huongDanChung;
 
+    @Column(name = "`PhienBanGocID`", insertable = false, updatable = false)
+    private Long phienBanGocId;
+
+    @Column(name = "`DaNiemPhong`", nullable = false, insertable = false, updatable = false)
+    private boolean daNiemPhong;
+
     public String getMaBieuMau() {
         return maBieuMau;
     }
@@ -70,6 +76,14 @@ public class RlBieuMau extends DrlEntity {
 
     public void setHuongDanChung(String huongDanChung) {
         this.huongDanChung = huongDanChung;
+    }
+
+    public Long getPhienBanGocId() {
+        return phienBanGocId;
+    }
+
+    public boolean isDaNiemPhong() {
+        return daNiemPhong;
     }
 }
 

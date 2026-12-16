@@ -61,7 +61,7 @@ function readyState(snapshot) {
   return { status: 'ready', snapshot, errorCode: null, refreshErrorCode: null };
 }
 
-test('keeps unreleased DRL entries out of navigation while authorized deep links still resolve', () => {
+test('releases only form management while other authorized DRL deep links still resolve', () => {
   const personalArea = { mode: 'ACTIVE', roleAccess: [], navPermissions: [] };
   const state = readyState({
     authzRevision: 'c5-u1',
@@ -75,7 +75,10 @@ test('keeps unreleased DRL entries out of navigation while authorized deep links
 
   const paths = flattenNavItems(buildNavigationGroups([DRL_MOD, SECOND_MOD], state, null))
     .map((item) => item.path);
-  assert.deepEqual(paths, ['/quan-ly/mghp-v2'], 'retain the existing management fallback for other subsystems');
+  assert.deepEqual(paths, ['/quan-ly/drl/bieu-mau', '/quan-ly/mghp-v2']);
+  const readOnly = readyState({ ...state.snapshot, managementPermissions: { DRL: ['drl.round.read'] } });
+  assert.deepEqual(flattenNavItems(buildNavigationGroups([DRL_MOD], readOnly, null)), []);
+  assert.equal(resolveAppRoute('/quan-ly/drl/bieu-mau', [DRL_MOD], readOnly, null).kind, 'denied');
 
   for (const route of ['/ca-nhan/drl', '/lop/drl', '/don-vi/drl', '/quan-ly/drl', '/quan-ly/drl/bieu-mau']) {
     assert.equal(resolveAppRoute(route, [DRL_MOD], state, null).kind, 'area', route);

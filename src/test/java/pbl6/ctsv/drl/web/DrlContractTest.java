@@ -76,9 +76,18 @@ class DrlContractTest {
             "51716, TR_RLLopDot_HoSo, 409, DRL_DOSSIER_STATE_CONFLICT",
             "51716, TR_RLHopLop_HoSo, 409, DRL_DOSSIER_STATE_CONFLICT",
             "51716, TR_RLPhieu_HoSo, 409, DRL_DOSSIER_STATE_CONFLICT",
-            "51716, TR_RLVanBanKy_HoSo, 409, DRL_DOSSIER_STATE_CONFLICT"
+            "51716, TR_RLVanBanKy_HoSo, 409, DRL_DOSSIER_STATE_CONFLICT",
+            "51725, TR_RLBieuMau_DaGhim, 409, DRL_FORM_IMMUTABLE",
+            "51725, TR_RLNhomTieuChi_DaGhim, 409, DRL_FORM_IMMUTABLE",
+            "51725, TR_RLBieuMauCT_Nhom, 409, DRL_FORM_IMMUTABLE",
+            "51725, TR_RLXepLoai_DaGhim, 409, DRL_FORM_IMMUTABLE",
+            "51725, TR_RLDot_PhienBan, 409, DRL_FORM_IMMUTABLE",
+            "51705, dbo.RL_TaoBieuMau, 400, DRL_GUIDANCE_PARENT_INVALID",
+            "51726, RL_TaoBieuMau, 400, VALIDATION_ERROR",
+            "51727, RL_TaoBieuMau, 409, DRL_FORM_CODE_EXISTS",
+            "51728, RL_TaoBieuMau, 404, RESOURCE_NOT_FOUND"
     })
-    void mapsVerifiedDrlTriggerNamesAndCodes(int sqlCode, String trigger, int httpStatus, String publicCode)
+    void mapsVerifiedDrlTriggerAndProcedureErrors(int sqlCode, String trigger, int httpStatus, String publicCode)
             throws Exception {
         var mvc = mvc(() -> {
             throw DrlProblemAdvice.rejectedWrite(sqlFailure(sqlCode, trigger));
@@ -94,6 +103,9 @@ class DrlContractTest {
             "51701, other.TR_RLDot_PhienBan",
             "51701, TR_RLPhieuDiemCT_Diem",
             "51717, TR_RLPhieuDiemCT_Diem",
+            "51725, RL_TaoBieuMau",
+            "51726, other.RL_TaoBieuMau",
+            "51727, TR_RLBieuMau_DaGhim",
             "547, TR_RLLopDot_PhamVi",
             "51701, ''",
             "51701, NULL"

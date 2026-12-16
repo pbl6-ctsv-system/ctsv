@@ -55,10 +55,11 @@ class DrlPhysicalNamingStrategyTest {
         var strategy = new DrlPhysicalNamingStrategy();
         var boot = new CamelCaseToUnderscoresNamingStrategy();
         var table = Identifier.toIdentifier("`RLKetQuaSV`");
-        var column = Identifier.toIdentifier("`NgayLapHoSo`");
-
         assertThat(strategy.toPhysicalTableName(table, null)).isEqualTo(table);
-        assertThat(strategy.toPhysicalColumnName(column, null)).isEqualTo(column);
+        for (String name : List.of("`NgayLapHoSo`", "`PhienBanGocID`", "`DaNiemPhong`")) {
+            var column = Identifier.toIdentifier(name);
+            assertThat(strategy.toPhysicalColumnName(column, null)).isEqualTo(column);
+        }
 
         for (String name : List.of("RLLopDot", "NgayLapHoSo", "`OtherCamelCase`")) {
             var id = Identifier.toIdentifier(name);

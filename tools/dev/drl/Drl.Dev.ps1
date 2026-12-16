@@ -1,7 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [ValidateSet('Check', 'Apply')][string]$Action = 'Check',
+    [ValidateSet('Check', 'Apply', 'CheckLauncher')][string]$Action = 'Check',
     [ValidatePattern('^[0-9]{1,20}$')][string]$Specialist,
     [ValidatePattern('^[0-9]{1,20}$')][string]$Deputy,
     [switch]$ConfirmSpecialistEmployment,
@@ -30,7 +30,7 @@ function Invoke-DrlRequest($Path, $Token, $Body, $IdempotencyKey, $Session, [swi
         $params.Headers['X-CSRF-Protection'] = '1'
     }
     if ($Body) {
-        $params.Body = ConvertTo-Json -InputObject $Body -Depth 4 -Compress
+        $params.Body = [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $Body -Depth 8 -Compress))
         $params.ContentType = 'application/json'
     }
     if ($IdempotencyKey) { $params.Headers['Idempotency-Key'] = $IdempotencyKey }
@@ -43,21 +43,35 @@ function Invoke-DrlRequest($Path, $Token, $Body, $IdempotencyKey, $Session, [swi
     }
     $parsed = $null
     if ($response.Content -and $response.Headers['Content-Type'] -match 'json') {
-        try { $parsed = $response.Content | ConvertFrom-Json -AsHashtable }
-        catch { $parsed = $null } # Retain a definite HTTP status even if the body cannot be decoded.
+        try {
+            $content = $response.Content
+            if ($content -is [byte[]]) { $content = [Text.Encoding]::UTF8.GetString($content) }
+            $parsed = ConvertFrom-Json -InputObject $content -AsHashtable
+        } catch {
+            $parsed = $null # Retain a definite HTTP status even if the body cannot be decoded.
+        }
     }
     return @{
         Status = [int]$response.StatusCode
         Revision = [string]($response.Headers['X-Authz-Revision'] | Select-Object -First 1)
+        Replayed = [string]($response.Headers['Idempotency-Replayed'] | Select-Object -First 1)
         Body = $parsed
     }
+}
+
+function Get-DrlErrorCode($Body) {
+    if ($Body -is [System.Collections.IDictionary]) {
+        # DRL and AUTHZ return errorCode. Auth still uses code.
+        $code = $Body['errorCode'] ?? $Body['code']
+        if ($code -is [string] -and $code -cmatch '^[A-Z][A-Z0-9_]{0,63}\z') { return $code }
+    }
+    return 'UNKNOWN'
 }
 
 function Get-DrlResponse($Result, [string]$Step) {
     if ($null -eq $Result) { throw "$Step failed (no usable HTTPS response)." }
     if ($Result.Status -ne 200 -or $null -eq $Result.Body) {
-        $code = if ($Result.Body -is [System.Collections.IDictionary]) { $Result.Body['code'] }
-        if ($code -cnotmatch '^[A-Z][A-Z0-9_]{0,63}$') { $code = 'UNKNOWN' }
+        $code = Get-DrlErrorCode $Result.Body
         throw "$Step failed (HTTP $($Result.Status), $code)."
     }
     return $Result.Body
@@ -171,6 +185,7 @@ if ($listeners.Count -ne 1 -or $listeners[0].OwningProcess -ne $state.Backend.Pi
 Invoke-DevDatabase $root $devHome check $config
 $db = Get-Content -LiteralPath (Join-Path $devHome 'db-check-snapshot.json') -Raw | ConvertFrom-Json -AsHashtable
 Write-Output "DEV2022/ctsv_dev profile=dev Flyway=V$($db.flyway[-1].version) owner/marker/checksums verified"
+if ($Action -eq 'CheckLauncher') { return }
 
 $adminSession = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
 $adminToken = $null

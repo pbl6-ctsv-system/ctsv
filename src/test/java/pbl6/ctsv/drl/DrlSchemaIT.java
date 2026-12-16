@@ -28,11 +28,11 @@ class DrlSchemaIT {
                 SELECT name FROM sys.tables WHERE schema_id = SCHEMA_ID('dbo') AND name LIKE 'RL%'
                 """, String.class)).containsExactlyInAnyOrder(
                 "RLBieuMau", "RLNhomTieuChi", "RLBieuMauCT", "RLXepLoai", "RLDot", "RLKhoaDot",
-                "RLLopDot", "RLPhieu", "RLPhieuDiemCT", "RLHopLop", "RLVanBanKy");
+                "RLLopDot", "RLPhieu", "RLPhieuDiemCT", "RLHopLop", "RLVanBanKy", "RLBieuMauBienNhan");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys.columns c JOIN sys.tables t ON t.object_id = c.object_id
-                WHERE t.schema_id = SCHEMA_ID('dbo') AND t.name LIKE 'RL%'
-                """, Integer.class)).isEqualTo(75); // V17's 74 columns + V26 RLLopDot.NgayLapHoSo.
+                WHERE t.schema_id = SCHEMA_ID('dbo') AND t.name LIKE 'RL%' AND t.name <> 'RLBieuMauBienNhan'
+                """, Integer.class)).isEqualTo(77); // 75 baseline columns plus the form's base ID and seal.
         assertThat(jdbc.queryForList("""
                 SELECT name FROM sys.columns WHERE object_id = OBJECT_ID('dbo.RLKetQuaSV', 'V')
                 ORDER BY column_id
@@ -213,24 +213,21 @@ class DrlSchemaIT {
         long term = insert(jdbc, "INSERT dbo.hoc_ky (ma) VALUES (?)", code);
         long unit = insert(jdbc, "INSERT dbo.don_vi (ma) VALUES (?)", code);
         long classroom = insert(jdbc, "INSERT dbo.lop_sinh_hoat (ma, khoa_quan_ly_id) VALUES (?, ?)", code, unit);
-        long form = insert(jdbc, """
-                INSERT dbo.RLBieuMau (MaBieuMau, SoPhienBan, TenBieuMau, DiemToiDa) VALUES (?, 1, N'ĐRL', 100)
-                """, code);
-        long group = insert(jdbc, """
-                INSERT dbo.RLNhomTieuChi (BieuMauID, TenNhom, ThuTu, DiemToiDa) VALUES (?, N'Nhóm I', 1, 90)
-                """, form);
-        String criterionSql = """
-                INSERT dbo.RLBieuMauCT (NhomTieuChiID, MaNoiDung, LoaiDong, NoiDung, ThuTu, DiemToiDa)
-                VALUES (?, ?, 0, N'Tiêu chí chấm', ?, ?)
-                """;
-        long criterion = insert(jdbc, criterionSql, group, "C1", 1, 80);
-        long secondCriterion = insert(jdbc, criterionSql, group, "C2", 2, 40);
-        long guidance = insert(jdbc, """
-                INSERT dbo.RLBieuMauCT (NhomTieuChiID, MaNoiDung, LoaiDong, TieuChiChaID, NoiDung, ThuTu)
-                VALUES (?, 'G1', 1, ?, N'Hướng dẫn', 3)
-                """, group, criterion);
-        jdbc.update("INSERT dbo.RLXepLoai (BieuMauID, DiemToiThieu, TenXepLoai) VALUES (?, 0, N'Kém'), (?, 65, N'Khá')",
-                form, form);
+        long form = DrlFormFixture.call(jdbc, null, """
+                {"formCode":"%s","title":"ĐRL","maxScore":"100","groups":[
+                  {"displayOrder":1,"name":"Nhóm I","maxScore":"90","criteria":[
+                    {"criterionCode":"C1","kind":"SCORING","displayOrder":1,"content":"Tiêu chí chấm","maxScore":"80"},
+                    {"criterionCode":"C2","kind":"SCORING","displayOrder":2,"content":"Tiêu chí chấm","maxScore":"40"},
+                    {"criterionCode":"G1","kind":"GUIDANCE","displayOrder":3,"content":"Hướng dẫn","parentCriterionCode":"C1"}
+                  ]},
+                  {"displayOrder":2,"name":"Nhóm II","maxScore":"10","criteria":[
+                    {"criterionCode":"C3","kind":"SCORING","displayOrder":1,"content":"Tiêu chí chấm","maxScore":"10"}
+                  ]}
+                ],"ratingThresholds":[{"minScore":"0","label":"Kém"},{"minScore":"65","label":"Khá"}]}
+                """.formatted(code)).id();
+        long criterion = DrlFormFixture.criterionId(jdbc, form, 1, "C1");
+        long secondCriterion = DrlFormFixture.criterionId(jdbc, form, 1, "C2");
+        long guidance = DrlFormFixture.criterionId(jdbc, form, 1, "G1");
         long round = insert(jdbc, """
                 INSERT dbo.RLDot (MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV, BatDauLop,
                                   KetThucLop, BatDauKhoa, KetThucKhoa)

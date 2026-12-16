@@ -80,6 +80,8 @@ class DrlPersistenceIT {
     TransactionTemplate tx;
     DrlRepository repo;
     static final OffsetDateTime TIME = OffsetDateTime.parse("2099-05-20T08:09:10.1234567+05:45");
+    private static final String FORM_INSTRUCTIONS = "Hướng dẫn chung ấ ộ đ. ".repeat(500);
+    private static final String CRITERION_CONTENT = "Tiêu chí chấm điểm ấ ộ đ. ".repeat(500);
     static final List<Class<? extends DrlEntity>> TABLES = List.of(
             RlBieuMau.class, RlNhomTieuChi.class, RlBieuMauCt.class, RlXepLoai.class,
             RlDot.class, RlKhoaDot.class, RlLopDot.class, RlPhieu.class,
@@ -157,7 +159,7 @@ class DrlPersistenceIT {
                 .noneMatch(name -> name.startsWith("set"));
     }
 
-    @Test void matchesAll75TableColumnsNineViewColumnsAnd21ScalarForeignKeys() {
+    @Test void matchesAll77TableColumnsNineViewColumnsAnd22ScalarForeignKeys() {
         var types = new ArrayList<Class<?>>(TABLES);
         types.add(RlKetQuaSv.class);
         int columns = 0;
@@ -188,7 +190,11 @@ class DrlPersistenceIT {
                         assertThat(field.getType()).isEqualTo(Short.class);
                         assertThat(field.getAnnotation(JdbcTypeCode.class).value()).isEqualTo(SqlTypes.TINYINT);
                     }
-                    case "bit" -> assertThat(field.getType()).isEqualTo(Boolean.class);
+                    case "bit" -> {
+                        Class<?> expectedType = type == RlBieuMau.class && name.equals("DaNiemPhong")
+                                ? boolean.class : Boolean.class;
+                        assertThat(field.getType()).isEqualTo(expectedType);
+                    }
                     case "decimal" -> {
                         assertThat(field.getType()).isEqualTo(BigDecimal.class);
                         assertThat(mapping.precision()).isEqualTo(((Number) column.get("precision")).intValue()).isEqualTo(5);
@@ -217,14 +223,15 @@ class DrlPersistenceIT {
             assertThat(factory.getMetamodel().entity(type).getAttributes())
                     .noneMatch(jakarta.persistence.metamodel.Attribute::isAssociation);
         }
-        assertThat(columns).isEqualTo(75);
+        assertThat(columns).isEqualTo(77);
         var fks = jdbc.queryForList("""
                 SELECT OBJECT_NAME(f.parent_object_id) AS table_name, c.name AS column_name
                 FROM sys.foreign_key_columns f JOIN sys.columns c
                   ON c.object_id=f.parent_object_id AND c.column_id=f.parent_column_id
                 WHERE OBJECT_NAME(f.parent_object_id) LIKE 'RL%'
+                  AND f.parent_object_id <> OBJECT_ID('dbo.RLBieuMauBienNhan')
                 """);
-        assertThat(fks).hasSize(21);
+        assertThat(fks).hasSize(22);
         for (var fk : fks) {
             var type = TABLES.stream().filter(t -> table(t).equals(fk.get("table_name"))).findFirst().orElseThrow();
             assertThat(fields(type).stream().filter(f -> unquote(f.getAnnotation(Column.class).name())
@@ -235,6 +242,15 @@ class DrlPersistenceIT {
     @Test void roundTripsAllElevenEntitiesEveryColumnAndDossierTimestamp() {
         rollback(f -> {
             assertNullDraft(f);
+            assertThat(f.form().isDaNiemPhong()).isTrue();
+            assertThat(f.form().getPhienBanGocId()).isEqualTo(f.baseFormId());
+            assertThat(f.form().getSoPhienBan()).isEqualTo(2);
+            assertThat(f.form().getHuongDanChung()).isEqualTo(FORM_INSTRUCTIONS);
+            assertThat(f.group().getDiemToiDa()).isEqualByComparingTo("99.99");
+            assertThat(f.criterion().getNoiDung()).isEqualTo(CRITERION_CONTENT);
+            assertThat(f.criterion().getDiemToiDa()).isEqualByComparingTo("80.25");
+            assertThat(f.guidance().getTieuChiChaId()).isEqualTo(f.criterion().getId());
+            assertThat(f.guidance().getDiemToiDa()).isNull();
             completeValues(f);
             var expected = new LinkedHashMap<DrlEntity, Map<String, Object>>();
             for (var entity : f.entities()) expected.put(entity, values(entity));
@@ -261,8 +277,10 @@ class DrlPersistenceIT {
 
     @Test void typedQueriesCoverAllTablesAndStayWithinTheirForeignKeyScope() {
         rollback(f -> {
-            assertThat(repo.formsByCode(f.form().getMaBieuMau())).extracting(DrlEntity::getId).containsExactly(f.form().getId());
-            assertThat(repo.groupsForForm(f.form().getId())).extracting(DrlEntity::getId).containsExactly(f.group().getId());
+            assertThat(repo.formsByCode(f.form().getMaBieuMau())).extracting(DrlEntity::getId)
+                    .containsExactly(f.baseFormId(), f.form().getId());
+            assertThat(repo.groupsForForm(f.form().getId())).extracting(DrlEntity::getId)
+                    .containsExactly(f.group().getId(), f.extraGroup().getId());
             assertThat(repo.criteriaForGroup(f.group().getId())).extracting(DrlEntity::getId)
                     .containsExactly(f.criterion().getId(), f.guidance().getId());
             assertThat(repo.ratingsForForm(f.form().getId())).extracting(RlXepLoai::getDiemToiThieu)
@@ -342,24 +360,31 @@ class DrlPersistenceIT {
 
     @Test void jpaAndJdbcShareRollbackAndManagedDeletesDoNotMergeDetachedGraphs() {
         String code = "D22-" + UUID.randomUUID();
-        tx.executeWithoutResult(status -> {
-            var form = new RlBieuMau();
-            form.setMaBieuMau(code); form.setSoPhienBan(1); form.setTenBieuMau("Có thể xóa"); form.setDiemToiDa(new BigDecimal("100.00"));
-            repo.persist(form);
-            long term = insert("INSERT dbo.hoc_ky(ma) VALUES (?)", code);
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLBieuMau WHERE ID=?", Integer.class, form.getId())).isEqualTo(1);
-            repo.remove(form); repo.flush();
-            assertThat(repo.find(RlBieuMau.class, form.getId())).isEmpty();
+        String countMeetings = "SELECT COUNT(*) FROM dbo.RLHopLop WHERE ID=?";
+        long rolledBackMeeting = tx.execute(status -> {
+            var f = fixture(code);
+            var meeting = f.meeting();
+            long term = f.round().getHocKyId();
+            assertThat(jdbc.queryForObject(countMeetings, Integer.class, meeting.getId())).isEqualTo(1);
+            repo.remove(meeting);
+            repo.flush();
+            assertThat(repo.find(RlHopLop.class, meeting.getId())).isEmpty();
+            assertThat(jdbc.queryForObject(countMeetings, Integer.class, meeting.getId())).isZero();
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hoc_ky WHERE id=?", Integer.class, term)).isEqualTo(1);
-            var other = new RlBieuMau();
-            other.setMaBieuMau(code + "-R"); other.setSoPhienBan(1); other.setTenBieuMau("Rollback"); other.setDiemToiDa(BigDecimal.ZERO);
-            repo.persist(other); repo.flushAndClear();
+            var other = new RlHopLop();
+            other.setLopDotId(f.root().getId());
+            other.setNoiDung("Rollback");
+            repo.persist(other);
+            repo.flushAndClear();
+            assertThat(jdbc.queryForObject(countMeetings, Integer.class, other.getId())).isEqualTo(1);
             assertThatThrownBy(() -> repo.remove(other)).isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> repo.persist(other)).isInstanceOf(IllegalArgumentException.class);
             status.setRollbackOnly();
+            return other.getId();
         });
+        assertThat(jdbc.queryForObject(countMeetings, Integer.class, rolledBackMeeting)).isZero();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hoc_ky WHERE ma=?", Integer.class, code)).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLBieuMau WHERE MaBieuMau IN (?,?)", Integer.class, code, code + "-R")).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLBieuMau WHERE MaBieuMau=?", Integer.class, code)).isZero();
     }
 
     @Test void requiresCallerTransactionAndCannotWriteTheReadModelThroughRepository() {
@@ -416,7 +441,8 @@ class DrlPersistenceIT {
         repo.flush();
     }
 
-    private record Fixture(RlBieuMau form, RlNhomTieuChi group, RlBieuMauCt criterion, RlBieuMauCt guidance,
+    private record Fixture(RlBieuMau form, long baseFormId, RlNhomTieuChi group, RlNhomTieuChi extraGroup,
+                           RlBieuMauCt criterion, RlBieuMauCt guidance,
                            RlDot round, RlKhoaDot faculty, RlLopDot root, RlPhieu ballot, RlPhieuDiemCt score,
                            RlHopLop meeting, List<DrlEntity> entities, long staff, long user) {}
 
@@ -428,7 +454,10 @@ class DrlPersistenceIT {
     }
 
     private Fixture fixture() {
-        String code = "D22-" + UUID.randomUUID();
+        return fixture("D22-" + UUID.randomUUID());
+    }
+
+    private Fixture fixture(String code) {
         long term = insert("INSERT dbo.hoc_ky(ma) VALUES (?)", code);
         long facultyId = insert("INSERT dbo.don_vi(ma) VALUES (?)", code);
         long classroom = insert("INSERT dbo.lop_sinh_hoat(ma,khoa_quan_ly_id) VALUES (?,?)", code, facultyId);
@@ -436,19 +465,29 @@ class DrlPersistenceIT {
         long staff = insert("INSERT dbo.can_bo(ma_cb) VALUES (?)", code);
         long user = insert("INSERT dbo.nguoi_dung(dia_chi_email) VALUES (?)", code + "@example.invalid");
         var entities = new ArrayList<DrlEntity>();
-        var form = new RlBieuMau(); form.setMaBieuMau(code); form.setSoPhienBan(3);
-        form.setTenBieuMau("Biểu mẫu rèn luyện tiếng Việt Đà Nẵng"); form.setDiemToiDa(new BigDecimal("100.00"));
-        form.setHuongDanChung("Hướng dẫn chung ấ ộ đ. ".repeat(500)); add(entities, form);
-        var group = new RlNhomTieuChi(); group.setBieuMauId(form.getId()); group.setTenNhom("Ý thức học tập");
-        group.setThuTu(7); group.setDiemToiDa(new BigDecimal("99.99")); add(entities, group);
-        var criterion = new RlBieuMauCt(); criterion.setNhomTieuChiId(group.getId()); criterion.setMaNoiDung("ĐRL.1");
-        criterion.setLoaiDong((short) 0); criterion.setNoiDung("Tiêu chí chấm điểm ấ ộ đ. ".repeat(500));
-        criterion.setThuTu(3); criterion.setMucLuc("I.1.a"); criterion.setDiemToiDa(new BigDecimal("80.25")); add(entities, criterion);
-        var guidance = new RlBieuMauCt(); guidance.setNhomTieuChiId(group.getId()); guidance.setMaNoiDung("HD.1");
-        guidance.setLoaiDong((short) 1); guidance.setTieuChiChaId(criterion.getId()); guidance.setNoiDung("Hướng dẫn chấm");
-        guidance.setThuTu(4); add(entities, guidance);
-        var low = new RlXepLoai(); low.setBieuMauId(form.getId()); low.setDiemToiThieu(new BigDecimal("0.00")); low.setTenXepLoai("Chưa đạt"); add(entities, low);
-        var rating = new RlXepLoai(); rating.setBieuMauId(form.getId()); rating.setDiemToiThieu(new BigDecimal("20.10")); rating.setTenXepLoai("Đạt yêu cầu"); add(entities, rating);
+        long baseFormId = DrlFormFixture.call(jdbc, null, DrlFormFixture.createPayload(code)).id();
+        long formId = DrlFormFixture.call(jdbc, baseFormId, """
+                {"title":"Biểu mẫu rèn luyện tiếng Việt Đà Nẵng","generalInstructions":"%s","maxScore":"100.00","groups":[
+                  {"displayOrder":7,"name":"Ý thức học tập","maxScore":"99.99","criteria":[
+                    {"criterionCode":"ĐRL.1","kind":"SCORING","displayOrder":3,"content":"%s","outlineLabel":"I.1.a","maxScore":"80.25"},
+                    {"criterionCode":"HD.1","kind":"GUIDANCE","displayOrder":4,"content":"Hướng dẫn chấm","parentCriterionCode":"ĐRL.1"}
+                  ]},
+                  {"displayOrder":8,"name":"Nhóm bổ sung","maxScore":"0.01","criteria":[
+                    {"criterionCode":"ĐRL.2","kind":"SCORING","displayOrder":1,"content":"Tiêu chí bổ sung","maxScore":"0.01"}
+                  ]}
+                ],"ratingThresholds":[{"minScore":"0.00","label":"Chưa đạt"},{"minScore":"20.10","label":"Đạt yêu cầu"}]}
+                """.formatted(FORM_INSTRUCTIONS, CRITERION_CONTENT)).id();
+        var form = repo.find(RlBieuMau.class, formId).orElseThrow();
+        var criterion = loadCriterion(formId, 7, "ĐRL.1");
+        var guidance = loadCriterion(formId, 7, "HD.1");
+        var extraCriterion = loadCriterion(formId, 8, "ĐRL.2");
+        var group = repo.find(RlNhomTieuChi.class, criterion.getNhomTieuChiId()).orElseThrow();
+        var extraGroup = repo.find(RlNhomTieuChi.class, extraCriterion.getNhomTieuChiId()).orElseThrow();
+        entities.addAll(List.of(form, group, extraGroup, criterion, guidance, extraCriterion));
+        var ratingIds = jdbc.queryForList("SELECT ID FROM dbo.RLXepLoai WHERE BieuMauID=?", Long.class, formId);
+        for (long ratingId : ratingIds) {
+            entities.add(repo.find(RlXepLoai.class, ratingId).orElseThrow());
+        }
         var round = new RlDot(); round.setMaDot(code); round.setTenDot("Đợt kiểm chứng SQL thật");
         round.setHocKyId(term); round.setBieuMauId(form.getId());
         round.setBatDauSv(TIME); round.setKetThucSv(TIME.plusDays(1)); round.setBatDauLop(TIME.plusDays(2));
@@ -466,7 +505,13 @@ class DrlPersistenceIT {
             var link = new RlVanBanKy(); link.setLopDotId(root.getId()); link.setLoaiVanBan(type); link.setPhienBanVanBanId(version); add(entities, link);
         }
         repo.flush();
-        return new Fixture(form, group, criterion, guidance, round, faculty, root, ballot, score, meeting, entities, staff, user);
+        return new Fixture(form, baseFormId, group, extraGroup, criterion, guidance,
+                round, faculty, root, ballot, score, meeting, entities, staff, user);
+    }
+
+    private RlBieuMauCt loadCriterion(long formId, int groupOrder, String criterionCode) {
+        long id = DrlFormFixture.criterionId(jdbc, formId, groupOrder, criterionCode);
+        return repo.find(RlBieuMauCt.class, id).orElseThrow();
     }
 
     private void add(List<DrlEntity> entities, DrlEntity entity) { repo.persist(entity); entities.add(entity); }

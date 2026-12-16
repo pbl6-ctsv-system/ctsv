@@ -17,18 +17,14 @@ final class DrlDossierFixture {
         long term = insert(jdbc, "INSERT dbo.hoc_ky (ma) VALUES (?)", code);
         long faculty = insert(jdbc, "INSERT dbo.don_vi (ma) VALUES (?)", code);
         long classroom = insert(jdbc, "INSERT dbo.lop_sinh_hoat (ma, khoa_quan_ly_id) VALUES (?, ?)", code, faculty);
-        long form = insert(jdbc, """
-                INSERT dbo.RLBieuMau (MaBieuMau, SoPhienBan, TenBieuMau, DiemToiDa)
-                VALUES (?, 1, N'Synthetic DRL-02.1', 100)
-                """, code);
-        long group = insert(jdbc, """
-                INSERT dbo.RLNhomTieuChi (BieuMauID,TenNhom,ThuTu,DiemToiDa) VALUES (?,N'Test',1,100)
-                """, form);
-        long criterion = insert(jdbc, """
-                INSERT dbo.RLBieuMauCT (NhomTieuChiID,MaNoiDung,LoaiDong,NoiDung,ThuTu,DiemToiDa)
-                VALUES (?,N'SCORE',0,N'Test score',1,100)
-                """, group);
-        jdbc.update("INSERT dbo.RLXepLoai (BieuMauID, DiemToiThieu, TenXepLoai) VALUES (?, 0, N'Test')", form);
+        long form = DrlFormFixture.call(jdbc, null, """
+                {"formCode":"%s","title":"Synthetic DRL-02.1","maxScore":"100","groups":[
+                  {"displayOrder":1,"name":"Test","maxScore":"100","criteria":[
+                    {"criterionCode":"SCORE","kind":"SCORING","displayOrder":1,"content":"Test score","maxScore":"100"}
+                  ]}
+                ],"ratingThresholds":[{"minScore":"0","label":"Test"}]}
+                """.formatted(code)).id();
+        long criterion = DrlFormFixture.criterionId(jdbc, form, 1, "SCORE");
         long round = insert(jdbc, """
                 INSERT dbo.RLDot (MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV,
                     BatDauLop, KetThucLop, BatDauKhoa, KetThucKhoa)

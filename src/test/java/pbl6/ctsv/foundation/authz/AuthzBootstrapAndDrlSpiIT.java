@@ -52,7 +52,8 @@ class AuthzBootstrapAndDrlSpiIT {
     private static final List<String> MONITORED_TABLES = List.of(
             "RLDot", "RLKhoaDot", "RLLopDot", "RLPhieu",
             "phan_quyen_nguoi_dung_tu_choi", "phan_quyen_nguoi_dung",
-            "can_bo", "sinh_vien", "don_vi", "lop_sinh_hoat", "hoc_ky", "RLBieuMau", "RLXepLoai");
+            "can_bo", "sinh_vien", "don_vi", "lop_sinh_hoat", "hoc_ky",
+            "RLBieuMau", "RLNhomTieuChi", "RLBieuMauCT", "RLXepLoai");
 
     private static final UUID ACCOUNT_ID = UUID.fromString("44444444-4444-4444-8444-444444444444");
     private static final AuthAccess.Principal VALID_PRINCIPAL =
@@ -377,15 +378,15 @@ class AuthzBootstrapAndDrlSpiIT {
     }
 
     private static long createForm(JdbcTemplate jdbc, String code) {
-        long formId = jdbc.queryForObject(
-                """
-                INSERT dbo.RLBieuMau(MaBieuMau, SoPhienBan, TenBieuMau, DiemToiDa)
-                OUTPUT inserted.ID VALUES (?, 1, N'Synthetic AUTHZ-04', 100)
-                """,
-                Long.class,
-                code);
-        jdbc.update("INSERT dbo.RLXepLoai(BieuMauID, DiemToiThieu, TenXepLoai) VALUES (?, 0, N'Kem')", formId);
-        return formId;
+        String payload = """
+                {"formCode":"%s","title":"Synthetic AUTHZ-04","maxScore":"100","groups":[
+                  {"displayOrder":1,"name":"Synthetic group","maxScore":"100","criteria":[
+                    {"criterionCode":"SCORE","kind":"SCORING","displayOrder":1,"content":"Synthetic score","maxScore":"100"}
+                  ]}
+                ],"ratingThresholds":[{"minScore":"0","label":"Kem"}]}
+                """.formatted(code);
+        return jdbc.queryForObject("EXEC dbo.RL_TaoBieuMau @BaseFormVersionID=NULL, @Payload=?",
+                (rs, rowNum) -> rs.getLong("FormVersionId"), payload);
     }
 
     private static long createFaculty(JdbcTemplate jdbc, String code) {

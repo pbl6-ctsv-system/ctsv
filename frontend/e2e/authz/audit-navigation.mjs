@@ -595,6 +595,13 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       if (pathname.startsWith('/api/xac-thuc/tai-khoan') || pathname.startsWith('/api/xac-thuc/quan-tri/')) {
         return route.fulfill({ json: { items: [], page: 0, size: 20, totalElements: 0 } });
       }
+      if (pathname === '/api/ctsv/drl/quan-ly/bieu-mau' && route.request().method() === 'GET'
+          && state.bootstrapBody.managementPermissions?.DRL?.includes('drl.round.manage')) {
+        return route.fulfill({ json: {
+          items: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 },
+          allowedActions: ['create'], meta: { moduleCode: 'DRL', scope: 'QUAN_LY' },
+        } });
+      }
       return route.fulfill({ status: 404, json: { errorCode: 'RESOURCE_NOT_FOUND', authzAction: 'NONE' } });
     });
 
@@ -747,7 +754,10 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
 
       const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
       await waitVisible(nav.getByRole('button', { name: 'Quản trị hệ thống', exact: true }));
-      await assertDrlNavigationHidden(page);
+      await waitVisible(nav.getByRole('button', { name: 'Điểm rèn luyện', exact: true }));
+      const unreleased = page.locator('a[href^="/quan-ly/drl"]:not([href="/quan-ly/drl/bieu-mau"]), '
+        + 'a[href^="/ca-nhan/drl"], a[href^="/lop/drl"], a[href^="/don-vi/drl"]');
+      assert.equal(await unreleased.count(), 0);
       if (screenshotDir) {
         await page.screenshot({ path: `${screenshotDir}/authz06-desktop-home.png`, fullPage: false });
       }
@@ -757,13 +767,12 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
         ['/quan-ly/drl', 'Quản lý Điểm rèn luyện toàn trường'],
         ['/quan-ly/drl/dot', 'Đợt đánh giá ĐRL'],
         ['/quan-ly/drl/ket-qua', 'Kết quả & Thống kê'],
-        ['/quan-ly/drl/bieu-mau', 'Biểu mẫu tiêu chí'],
         ['/quan-ly/drl/doi-soat', 'Đối soát ký số'],
       ]) {
         await page.goto(origin + route);
         await waitVisible(page.getByRole('heading', { name: heading, exact: true }));
         await waitVisible(page.getByRole('heading', { name: 'Chưa mở', exact: true }));
-        await assertDrlNavigationHidden(page);
+        assert.equal(await unreleased.count(), 0);
       }
       assert.equal(await page.locator('main code').count(), 0, 'The status page must not expose raw permission codes');
       if (screenshotDir) {
@@ -819,6 +828,11 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       await waitDetached(notifyDialog);
       await expandBtn.click();
       await waitVisible(collapseBtn);
+      await page.goto(origin + '/quan-ly/drl/bieu-mau');
+      await waitVisible(page.getByRole('heading', { name: 'Biểu mẫu tiêu chí', exact: true }));
+      await waitVisible(page.getByRole('button', { name: 'Tạo biểu mẫu', exact: true }));
+      assert.equal(await unreleased.count(), 0);
+      assert.ok(apiCalls.includes('/api/ctsv/drl/quan-ly/bieu-mau'));
     },
   );
 

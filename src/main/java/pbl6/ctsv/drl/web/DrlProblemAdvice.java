@@ -14,11 +14,13 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
@@ -34,16 +36,64 @@ public final class DrlProblemAdvice {
     /** Translate an exception only at the boundary of a failed DRL write, after transaction rollback. */
     public static Problem rejectedWrite(RuntimeException failure) {
         Objects.requireNonNull(failure, "failure");
-        return findTriggerError(failure)
-                .map(error -> new Problem(error.status, error.name(), NO_AUTHZ_ACTION,
+        return findSqlRejection(failure)
+                .map(error -> new Problem(error.status, error.publicCode, NO_AUTHZ_ACTION,
                         error.title(), error.detail, error.errors(), failure))
-                .orElseGet(() -> new Problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", NO_AUTHZ_ACTION,
-                        "Lỗi hệ thống", "Không thể thực hiện thao tác.", List.of(), failure));
+                .orElseGet(() -> internalError(failure));
+    }
+
+    private static Problem internalError(RuntimeException failure) {
+        return new Problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", NO_AUTHZ_ACTION,
+                "Lỗi hệ thống", "Không thể thực hiện thao tác.", List.of(), failure);
+    }
+
+    @ExceptionHandler({DataAccessException.class, TransactionException.class})
+    ResponseEntity<ProblemDetail> databaseFailure(RuntimeException failure, HttpServletRequest request,
+                                                  HttpServletResponse response) {
+        return handle(internalError(failure), request, response);
     }
 
     public static Problem notFound() {
         return new Problem(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", NO_AUTHZ_ACTION,
                 "Không tìm thấy đối tượng", "Không tìm thấy đối tượng được yêu cầu.", List.of(), null);
+    }
+
+    public static Problem invalidField(String field, String message) {
+        return invalid("FIELD", field, "VALIDATION_ERROR", message);
+    }
+
+    public static Problem invalidRequest(String message) {
+        return invalid("REQUEST", "request", "VALIDATION_ERROR", message);
+    }
+
+    public static Problem invalidParent(String field) {
+        return invalid("FIELD", field, "DRL_GUIDANCE_PARENT_INVALID",
+                "Dòng hướng dẫn phải liên kết với tiêu chí chấm cùng nhóm.");
+    }
+
+    private static Problem invalid(String scope, String field, String code, String message) {
+        return new Problem(HttpStatus.BAD_REQUEST, code, NO_AUTHZ_ACTION, "Dữ liệu không hợp lệ", message,
+                List.of(new ErrorLocation(scope, field, code, message)), null);
+    }
+
+    public static Problem payloadTooLarge() {
+        return new Problem(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", NO_AUTHZ_ACTION,
+                "Dữ liệu quá lớn", "Biểu mẫu không được vượt quá 1 MiB.", List.of(), null);
+    }
+
+    static Problem unsupportedMediaType() {
+        return new Problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", NO_AUTHZ_ACTION,
+                "Định dạng không hỗ trợ", "Cần gửi dữ liệu JSON mã hóa UTF-8.", List.of(), null);
+    }
+
+    public static Problem keyReused() {
+        return new Problem(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", NO_AUTHZ_ACTION,
+                "Khóa yêu cầu đã được sử dụng", "Khóa này đã được dùng cho nội dung khác.", List.of(), null);
+    }
+
+    public static Problem commandInProgress() {
+        return new Problem(HttpStatus.CONFLICT, "IDEMPOTENCY_IN_PROGRESS", NO_AUTHZ_ACTION,
+                "Yêu cầu đang được xử lý", "Vui lòng chờ lệnh trước hoàn tất.", List.of(), null);
     }
 
     public static Problem forbidden(AuthorizationDecision decision) {
@@ -95,7 +145,7 @@ public final class DrlProblemAdvice {
         body.setProperty("timestamp", Instant.now().truncatedTo(ChronoUnit.SECONDS).toString());
         body.setProperty("errors", failure.errors);
         if (failure.status == HttpStatus.INTERNAL_SERVER_ERROR) {
-            LOG.error("DRL write failed traceId={} cause={}", traceId,
+            LOG.error("DRL request failed traceId={} cause={}", traceId,
                     failure.getCause().getClass().getSimpleName());
         }
 
@@ -120,7 +170,7 @@ public final class DrlProblemAdvice {
         }
     }
 
-    private static Optional<TriggerError> findTriggerError(RuntimeException failure) {
+    private static Optional<SqlRejection> findSqlRejection(RuntimeException failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof SQLException sql) {
                 for (SQLException entry = sql; entry != null; entry = entry.getNextException()) {
@@ -128,7 +178,7 @@ public final class DrlProblemAdvice {
                     if (procedure.isEmpty()) {
                         continue;
                     }
-                    var match = TriggerError.from(entry.getErrorCode(), procedure.get());
+                    var match = SqlRejection.from(entry.getErrorCode(), procedure.get());
                     if (match.isPresent()) {
                         return match;
                     }
@@ -152,7 +202,7 @@ public final class DrlProblemAdvice {
             Object name = metadata.getClass().getMethod("getProcedureName").invoke(metadata);
             return name instanceof String procedure ? Optional.of(procedure) : Optional.empty();
         } catch (ReflectiveOperationException failureToReadMetadata) {
-            LOG.warn("DRL SQL Server trigger metadata unavailable ({})",
+            LOG.warn("DRL SQL Server procedure metadata unavailable ({})",
                     failureToReadMetadata.getClass().getSimpleName());
             return Optional.empty();
         }
@@ -178,7 +228,7 @@ public final class DrlProblemAdvice {
 
     private record ErrorLocation(String scope, String field, String code, String message) {}
 
-    private enum TriggerError {
+    private enum SqlRejection {
         DRL_ROUND_CHANGE_FORBIDDEN(51701, HttpStatus.CONFLICT,
                 "Không thể thay đổi đợt ở trạng thái hiện tại.", "TR_RLDot_PhienBan"),
         DRL_ROUND_RATING_SCALE_INVALID(51702, HttpStatus.CONFLICT,
@@ -189,7 +239,7 @@ public final class DrlProblemAdvice {
                 "Không thể sửa phiên bản biểu mẫu đã được bảo vệ.",
                 "TR_RLBieuMau_DaGhim", "TR_RLNhomTieuChi_DaGhim", "TR_RLBieuMauCT_Nhom", "TR_RLXepLoai_DaGhim"),
         DRL_GUIDANCE_PARENT_INVALID(51705, HttpStatus.BAD_REQUEST,
-                "Dòng hướng dẫn phải liên kết với tiêu chí chấm cùng nhóm.", "TR_RLBieuMauCT_Nhom"),
+                "Dòng hướng dẫn phải liên kết với tiêu chí chấm cùng nhóm.", "TR_RLBieuMauCT_Nhom", "RL_TaoBieuMau"),
         DRL_FACULTY_SCOPE_LOCKED(51706, HttpStatus.CONFLICT,
                 "Không thể thay đổi phạm vi của Khoa đã có lớp.", "TR_RLKhoaDot_PhamVi"),
         DRL_CLASS_SCOPE_LOCKED(51707, HttpStatus.CONFLICT,
@@ -213,42 +263,63 @@ public final class DrlProblemAdvice {
                 "Tổng điểm vượt giới hạn của nhóm hoặc phiếu.", "TR_RLPhieuDiemCT_Diem"),
         DRL_DOSSIER_STATE_CONFLICT(51716, HttpStatus.CONFLICT,
                 "Trạng thái hồ sơ không cho phép thao tác này.",
-                "TR_RLLopDot_HoSo", "TR_RLHopLop_HoSo", "TR_RLPhieu_HoSo", "TR_RLVanBanKy_HoSo");
+                "TR_RLLopDot_HoSo", "TR_RLHopLop_HoSo", "TR_RLPhieu_HoSo", "TR_RLVanBanKy_HoSo"),
+        SEALED_FORM_CONFLICT(51725, HttpStatus.CONFLICT, "DRL_FORM_IMMUTABLE",
+                "Thao tác không phù hợp với trạng thái niêm phong của biểu mẫu.", List.of(
+                        "TR_RLBieuMau_DaGhim", "TR_RLNhomTieuChi_DaGhim", "TR_RLBieuMauCT_Nhom", "TR_RLXepLoai_DaGhim",
+                        "TR_RLDot_PhienBan")),
+        INVALID_FORM_TREE(51726, HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                "Cây biểu mẫu không hợp lệ.", List.of("RL_TaoBieuMau")),
+        DRL_FORM_CODE_EXISTS(51727, HttpStatus.CONFLICT,
+                "Mã biểu mẫu đã có phiên bản.", "RL_TaoBieuMau"),
+        FORM_SOURCE_NOT_FOUND(51728, HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND",
+                "Không tìm thấy phiên bản biểu mẫu nguồn.", List.of("RL_TaoBieuMau"));
 
         private final int sqlCode;
         private final HttpStatus status;
+        private final String publicCode;
         private final String detail;
-        private final List<String> triggers;
+        private final List<String> sources;
 
-        TriggerError(int sqlCode, HttpStatus status, String detail, String... triggers) {
+        SqlRejection(int sqlCode, HttpStatus status, String detail, String... sources) {
+            this(sqlCode, status, null, detail, List.of(sources));
+        }
+
+        SqlRejection(int sqlCode, HttpStatus status, String publicCode, String detail, List<String> sources) {
             this.sqlCode = sqlCode;
             this.status = status;
+            this.publicCode = publicCode == null ? name() : publicCode;
             this.detail = detail;
-            this.triggers = List.of(triggers);
+            this.sources = sources;
         }
 
         private String title() {
-            return status == HttpStatus.BAD_REQUEST ? "Dữ liệu không hợp lệ" : "Trạng thái không hợp lệ";
+            return switch (status) {
+                case BAD_REQUEST -> "Dữ liệu không hợp lệ";
+                case NOT_FOUND -> "Không tìm thấy đối tượng";
+                default -> "Trạng thái không hợp lệ";
+            };
         }
 
         private List<ErrorLocation> errors() {
             return switch (this) {
-                case DRL_GUIDANCE_PARENT_INVALID -> List.of(new ErrorLocation("REQUEST", "request", name(), detail));
+                case DRL_GUIDANCE_PARENT_INVALID, INVALID_FORM_TREE ->
+                        List.of(new ErrorLocation("REQUEST", "request", publicCode, detail));
                 case DRL_SCORE_DETAIL_INVALID, DRL_SCORE_TOTAL_EXCEEDED ->
-                        List.of(new ErrorLocation("FIELD", "scores", name(), detail));
+                        List.of(new ErrorLocation("FIELD", "scores", publicCode, detail));
                 default -> List.of();
             };
         }
 
-        private static Optional<TriggerError> from(int code, String procedure) {
+        private static Optional<SqlRejection> from(int code, String procedure) {
             return Arrays.stream(values())
-                    .filter(error -> error.sqlCode == code && error.matchesTrigger(procedure))
+                    .filter(error -> error.sqlCode == code && error.matchesSource(procedure))
                     .findFirst();
         }
 
-        private boolean matchesTrigger(String procedure) {
-            return triggers.stream().anyMatch(trigger ->
-                    trigger.equalsIgnoreCase(procedure) || ("dbo." + trigger).equalsIgnoreCase(procedure));
+        private boolean matchesSource(String procedure) {
+            return sources.stream().anyMatch(source ->
+                    source.equalsIgnoreCase(procedure) || ("dbo." + source).equalsIgnoreCase(procedure));
         }
     }
 }

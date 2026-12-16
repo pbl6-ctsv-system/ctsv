@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MouseEvent } from 'react';
 import { NoticeBanner, SplitWorkspace, StatusTag, kitStyles } from '../../../shared/ui/kit';
 import type { SubsystemAreaPageProps } from '../../../shared/authz/authzTypes';
+import { FormsPage } from '../forms/FormsPage';
 import styles from './DrlAreaPage.module.css';
 
 export type DrlAreaPageProps = SubsystemAreaPageProps;
@@ -13,6 +14,9 @@ const SCOPE_TITLES: Record<DrlAreaPageProps['scope'], string> = {
 };
 
 export function DrlAreaPage({
+  client,
+  currentUrl,
+  managementPermissions,
   scope,
   area,
   activeSubMenu,
@@ -46,6 +50,11 @@ export function DrlAreaPage({
     }
     event.preventDefault();
     onNavigate('/');
+  }
+
+  if (!missing && !degraded && client && scope === 'QUAN_LY'
+      && activeSubMenu?.id === 'drl-config' && managementPermissions.includes('drl.round.manage')) {
+    return <FormsPage key={client.sessionGeneration()} client={client} currentUrl={currentUrl} onNavigate={onNavigate} />;
   }
 
   return (

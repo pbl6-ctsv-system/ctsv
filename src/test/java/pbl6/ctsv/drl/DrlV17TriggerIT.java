@@ -81,7 +81,7 @@ class DrlV17TriggerIT {
     @Test
     void rejectsRoundWithNoZeroRating() {
         rejects(51702, "TR_RLDot_PhienBan", () -> {
-            long form = insertUnpinnedForm();
+            long form = legacyFormWithoutZeroRating();
             long term = insert("INSERT dbo.hoc_ky (ma) VALUES (?)", code());
             var round = newRound(term, form);
             return () -> repo.persist(round);
@@ -132,18 +132,17 @@ class DrlV17TriggerIT {
     @Test
     void rejectsGuidanceWithParentFromDifferentGroup() {
         rejects(51705, "TR_RLBieuMauCT_Nhom", () -> {
-            long form = insertUnpinnedForm();
-            long parentGroup = insertGroup(form, 1, 10);
-            long childGroup = insertGroup(form, 2, 10);
-            long criterion = insertCriterion(parentGroup, 1);
+            long form = createFormWithTwoGroups();
+            long criterion = DrlFormFixture.criterionId(jdbc, form, 1, "SCORE-1");
+            long otherCriterion = DrlFormFixture.criterionId(jdbc, form, 2, "OTHER");
 
             var guidance = new RlBieuMauCt();
-            guidance.setNhomTieuChiId(childGroup);
+            guidance.setNhomTieuChiId(find(RlBieuMauCt.class, otherCriterion).getNhomTieuChiId());
             guidance.setMaNoiDung("GUIDANCE");
             guidance.setLoaiDong((short) 1);
             guidance.setTieuChiChaId(criterion);
             guidance.setNoiDung("Synthetic guidance");
-            guidance.setThuTu(1);
+            guidance.setThuTu(2);
             return () -> repo.persist(guidance);
         });
     }
@@ -258,10 +257,9 @@ class DrlV17TriggerIT {
     @Test
     void rejectsTotalAboveGroupMaximum() {
         rejects(51715, "TR_RLPhieuDiemCT_Diem", () -> {
-            long form = insertUnpinnedForm();
-            long group = insertGroup(form, 1, 6);
-            long firstCriterion = insertCriterion(group, 1);
-            long secondCriterion = insertCriterion(group, 2);
+            long form = createFormWithTwoGroups();
+            long firstCriterion = DrlFormFixture.criterionId(jdbc, form, 1, "SCORE-1");
+            long secondCriterion = DrlFormFixture.criterionId(jdbc, form, 1, "SCORE-2");
             long facultyRound = anotherFacultyRound(pinForm(form));
             long classroom = insert("INSERT dbo.lop_sinh_hoat (ma) VALUES (?)", code());
             long root = insert("INSERT dbo.RLLopDot (KhoaDotID, LopID) VALUES (?, ?)", facultyRound, classroom);
@@ -278,9 +276,9 @@ class DrlV17TriggerIT {
 
     private void rejectForPinnedForm(String trigger, Function<PinnedForm, Runnable> arrange) {
         rejects(51704, trigger, () -> {
-            long form = insertUnpinnedForm();
-            long group = insertGroup(form, 1, 10);
-            long criterion = insertCriterion(group, 1);
+            long form = DrlFormFixture.call(jdbc, null, DrlFormFixture.createPayload(code())).id();
+            long criterion = DrlFormFixture.criterionId(jdbc, form, 3, "ONE");
+            long group = find(RlBieuMauCt.class, criterion).getNhomTieuChiId();
             pinForm(form);
             return arrange.apply(new PinnedForm(form, group, criterion));
         });
@@ -350,30 +348,38 @@ class DrlV17TriggerIT {
     }
 
     private long pinForm(long form) {
-        jdbc.update("INSERT dbo.RLXepLoai (BieuMauID, DiemToiThieu, TenXepLoai) VALUES (?, 0, N'Test')", form);
         long term = insert("INSERT dbo.hoc_ky (ma) VALUES (?)", code());
         return repo.persist(newRound(term, form)).getId();
     }
 
-    private long insertUnpinnedForm() {
-        return insert("""
-                INSERT dbo.RLBieuMau (MaBieuMau, SoPhienBan, TenBieuMau, DiemToiDa)
-                VALUES (?, 1, N'Synthetic V17 form', 100)
-                """, code());
+    private long legacyFormWithoutZeroRating() {
+        // Recreate the legacy state that the migration marks sealed. The owner
+        // can arrange it under the procedure's database user in this rollback-only test.
+        jdbc.execute("EXECUTE AS USER = 'drl_form_executor'");
+        try {
+            long form = insert("""
+                    INSERT dbo.RLBieuMau (MaBieuMau, SoPhienBan, TenBieuMau, DiemToiDa, DaNiemPhong)
+                    VALUES (?, 1, N'Synthetic legacy V17 form', 100, 0)
+                    """, code());
+            jdbc.update("UPDATE dbo.RLBieuMau SET DaNiemPhong=1 WHERE ID=?", form);
+            return form;
+        } finally {
+            jdbc.execute("REVERT");
+        }
     }
 
-    private long insertGroup(long form, int order, int max) {
-        return insert("""
-                INSERT dbo.RLNhomTieuChi (BieuMauID, TenNhom, ThuTu, DiemToiDa)
-                VALUES (?, N'Synthetic V17 group', ?, ?)
-                """, form, order, max);
-    }
-
-    private long insertCriterion(long group, int order) {
-        return insert("""
-                INSERT dbo.RLBieuMauCT (NhomTieuChiID, MaNoiDung, LoaiDong, NoiDung, ThuTu, DiemToiDa)
-                VALUES (?, ?, 0, N'Synthetic V17 criterion', ?, 10)
-                """, group, "SCORE-" + order, order);
+    private long createFormWithTwoGroups() {
+        return DrlFormFixture.call(jdbc, null, """
+                {"formCode":"%s","title":"Synthetic V17 form","maxScore":"10","groups":[
+                  {"displayOrder":1,"name":"First group","maxScore":"6","criteria":[
+                    {"criterionCode":"SCORE-1","kind":"SCORING","displayOrder":1,"content":"First score","maxScore":"6"},
+                    {"criterionCode":"SCORE-2","kind":"SCORING","displayOrder":2,"content":"Second score","maxScore":"6"}
+                  ]},
+                  {"displayOrder":2,"name":"Second group","maxScore":"4","criteria":[
+                    {"criterionCode":"OTHER","kind":"SCORING","displayOrder":1,"content":"Other score","maxScore":"4"}
+                  ]}
+                ],"ratingThresholds":[{"minScore":"0","label":"Test"}]}
+                """.formatted(code())).id();
     }
 
     private RlDot newRound(long term, long form) {

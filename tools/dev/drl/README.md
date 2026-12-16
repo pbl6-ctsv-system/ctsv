@@ -27,8 +27,30 @@ $deputyCredential = Get-Credential -UserName $deputyLogin -Message 'DEV ĐRL · 
 .\tools\dev\drl\Drl.Dev.ps1 -Specialist $specialistLogin -Deputy $deputyLogin -PersonaCredential @($specialistCredential, $deputyCredential)
 ```
 
-Seed ở DRL-101.5 gồm các grant trên. RL2120 v1 thuộc DRL-102. Đợt, danh sách xét và phân công thuộc các task chức năng. Đầu vào nguồn đi qua launcher CTSV với `-EnableSync` và luồng `ALL` 24 tài nguyên từ `sis_dev`. Xem [runbook SYNC](../../../docs/shared/team-handover-p00-p04/06-sis-ctsv-sync-guide.md).
+## Nhập biểu mẫu RL2120 v1
+
+`Export` chạy ngoại tuyến, kiểm SHA-256 của cả bốn CSV theo [manifest](../../../../docs/database/DuLieuMau_DRL/DRL/manifest.md) rồi đọc chính các byte đã kiểm. Kết quả là một dòng JSON dùng được cho POST tạo mới, không chứa ID nguồn. Các ký tự Unicode được escape để bảo toàn tiếng Việt khi chuyển giữa các tiến trình Windows.
+
+```powershell
+$json = .\tools\dev\drl\Drl.Forms.ps1 -Action Export
+```
+
+Chỉ chạy `Check` hoặc `Apply` sau khi đã bàn giao launcher và quyền SQL runtime cho DEV. Runner dùng lại `Drl.Dev.ps1 -Action CheckLauncher` để xác minh tiến trình, bản build và DB. Sau đó runner đăng nhập bằng credential chuyên viên đã duyệt ở trên và kiểm quyền hiệu lực `drl.round.manage` của `cv_ctsv/DRL` qua bootstrap. Luồng này không cấp grant và không cần đăng nhập quản trị.
+
+```powershell
+.\tools\dev\drl\Drl.Forms.ps1 -Action Check -SpecialistCredential $specialistCredential
+.\tools\dev\drl\Drl.Forms.ps1 -Action Apply -SpecialistCredential $specialistCredential
+```
+
+`Check` là mặc định. Khi chưa có mã `RL2120`, `Check` trả `MISSING`, còn `Apply` gửi một POST qua API quản lý biểu mẫu. Nếu đã có v1, cả hai chế độ cùng đối chiếu toàn cây, mã cha sau ánh xạ ID, thứ tự, nội dung, trần, ngưỡng và giá trị null. Khi khớp, runner trả `REUSED` kèm ID gốc. Nếu có mã mà thiếu v1 hoặc dữ liệu lệch, runner dừng để đối soát. Khi mất phản hồi POST hoặc lỗi đọc lại, chạy `Check` trước. Lần chạy `Apply` kế tiếp dùng lại khóa của lệnh nhập RL2120 v1 cho cùng người thực hiện.
+
+Đợt, danh sách xét và phân công thuộc các task chức năng. Đầu vào nguồn đi qua launcher CTSV với `-EnableSync` và luồng `ALL` 24 tài nguyên từ `sis_dev`. Xem [runbook SYNC](../../../docs/shared/team-handover-p00-p04/06-sis-ctsv-sync-guide.md).
+
+## Kiểm thử ngoại tuyến
+
+Các lệnh sau dùng API giả lập. Bộ kiểm biểu mẫu đọc bốn CSV chuẩn và giả lập cả launcher.
 
 ```powershell
 pwsh -NoProfile -NonInteractive -File .\tools\dev\drl\Drl.Dev.Tests.ps1
+pwsh -NoProfile -NonInteractive -File .\tools\dev\drl\Drl.Forms.Tests.ps1
 ```

@@ -6,7 +6,7 @@ import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
 
 /**
- * Exact quoted V17/V26 identifiers only; every other identifier delegates to Boot's default.
+ * Exact quoted DRL identifiers only; every other identifier delegates to Boot's default.
  * Vietnamese collation does not equate all mixed-case digraphs with their lower-case spelling.
  */
 public final class DrlPhysicalNamingStrategy extends CamelCaseToUnderscoresNamingStrategy {
@@ -16,7 +16,7 @@ public final class DrlPhysicalNamingStrategy extends CamelCaseToUnderscoresNamin
             "RLLopDot", "RLPhieu", "RLPhieuDiemCT",
             "RLHopLop", "RLVanBanKy", "RLKetQuaSV");
     private static final Set<String> COLUMNS = Set.of(
-            "ID", "MaBieuMau", "SoPhienBan", "TenBieuMau",
+            "ID", "MaBieuMau", "SoPhienBan", "TenBieuMau", "PhienBanGocID", "DaNiemPhong",
             "DiemToiDa", "HuongDanChung", "BieuMauID", "TenNhom",
             "ThuTu", "NhomTieuChiID", "MaNoiDung", "LoaiDong",
             "TieuChiChaID", "NoiDung", "MucLuc", "DiemToiThieu",
