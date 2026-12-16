@@ -17,15 +17,15 @@ class HocPhiTachSqlIT {
  @BeforeAll void setup()throws Exception{h.setup();}
  @AfterAll void close(){h.close();}
  void fees(HsiDuLieuSqlIT.Fixture f,String due,String paid){
-  h.db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET hoc_phi=?,hoc_phi_da_nop=? WHERE sinh_vien_id=? AND hoc_ky_id=?",due==null?null:new BigDecimal(due),new BigDecimal(paid),f.a(),f.base().source());
+  h.db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET hoc_phi=?,hoc_phi_da_nop=?,phien_ban_anh_xa=CASE WHEN ?<0 THEN N'tuition-full-sum-21-to-20-1' ELSE phien_ban_anh_xa END WHERE sinh_vien_id=? AND hoc_ky_id=?",due==null?null:new BigDecimal(due),new BigDecimal(paid),new BigDecimal(paid),f.a(),f.base().source());
   h.base.fund.save(f,h.base.fund.preview(f));
  }
- @ParameterizedTest @CsvSource({"10000000,6000000,15000000","10000000,0,15000000","0,6000000,0","0.3333333334,6,1"})
+ @ParameterizedTest @CsvSource({"10000000,6000000,15000000","10000000,0,15000000","10000000,-1000000,15000000","0,6000000,0","0.3333333334,6,1"})
  void distinctAmountsSurviveWorkerPublisherAndSelection(String due,String paid,String expected){h.base.fixture(f->{
   h.eligible(f);fees(f,due,paid);long id=h.enqueue(f);h.worker.tinh(h.worker.nhan(id).orElseThrow());
   var row=h.db().jdbc.queryForMap("SELECT hoc_phi,hoc_phi_da_nop,dinh_dang_ket_qua,so_tien_tu_dong,can_cu_tien_json FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=? AND sinh_vien_id=?",id,f.a());
   assertThat((BigDecimal)row.get("hoc_phi")).isEqualByComparingTo(due);assertThat((BigDecimal)row.get("hoc_phi_da_nop")).isEqualByComparingTo(paid);
-  assertThat(row.get("dinh_dang_ket_qua")).isEqualTo(3);assertThat((BigDecimal)row.get("so_tien_tu_dong")).isEqualByComparingTo(expected);
+  assertThat(row.get("dinh_dang_ket_qua")).isEqualTo(4);assertThat((BigDecimal)row.get("so_tien_tu_dong")).isEqualByComparingTo(expected);
   assertThat((String)row.get("can_cu_tien_json")).contains("TUITION_DUE");
   var list=h.read().danhSach(f.round(),id,new int[]{0,20},null,null,null,null);
   assertThat(list.totalElements()).isEqualTo(2);assertThat(new BigDecimal(list.groups().getFirst().totalTuition())).isEqualByComparingTo(new BigDecimal(paid).add(new BigDecimal("200.3")));

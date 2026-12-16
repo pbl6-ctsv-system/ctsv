@@ -33,8 +33,11 @@ final class TuitionFullPairTarget {
         }
         try(var s=c.createStatement()) { s.execute("""
                 CREATE TABLE #tuition_full_pair(student_id bigint NOT NULL,semester_id bigint NOT NULL,
-                    identity_code nvarchar(128) NOT NULL,student_code nvarchar(128) NOT NULL,semester_code nvarchar(4) NOT NULL,
-                    paid decimal(28,10) NOT NULL,due decimal(28,10) NOT NULL,row_hash char(64) NOT NULL,
+                    identity_code nvarchar(128) COLLATE DATABASE_DEFAULT NOT NULL,
+                    student_code nvarchar(128) COLLATE DATABASE_DEFAULT NOT NULL,
+                    semester_code nvarchar(4) COLLATE DATABASE_DEFAULT NOT NULL,
+                    paid decimal(28,10) NOT NULL,due decimal(28,10) NOT NULL,
+                    row_hash char(64) COLLATE DATABASE_DEFAULT NOT NULL,
                     PRIMARY KEY(student_id,semester_id));
                 """); }
         try(var s=c.prepareStatement("INSERT #tuition_full_pair VALUES(?,?,?,?,?,?,?,?)")) {
