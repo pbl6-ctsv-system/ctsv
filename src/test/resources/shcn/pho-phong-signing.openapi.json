@@ -1,0 +1,671 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SHCN Phó phòng ký thông báo",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao/{id}/ho-so-ky": {
+      "get": {
+        "operationId": "shcnThongBao-ho-so-ky",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.thongBaoDot.read",
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HoSoKy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoSoKy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "401": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "403": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "404": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "409": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "503": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          }
+        }
+      }
+    },
+    "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao/{id}/tra-lai": {
+      "post": {
+        "operationId": "shcnThongBao-tra-lai",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.thongBaoDot.approveSign",
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HoSoKy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoSoKy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "401": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "403": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "404": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "409": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "503": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao/{id}/duyet-ky": {
+      "post": {
+        "operationId": "shcnThongBao-duyet-ky",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.thongBaoDot.approveSign",
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "HoSoKy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoSoKy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "401": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "403": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "404": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "409": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "503": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Sign"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao/{id}/doi-soat-ky": {
+      "post": {
+        "operationId": "shcnThongBao-doi-soat-ky",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.thongBaoDot.approveSign",
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "HoSoKy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoSoKy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "401": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "403": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "404": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "409": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          },
+          "503": {
+            "description": "ProblemDetail; code/traceId, private no-store"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Tep": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "size",
+          "sha256",
+          "ready"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Step": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "signerName",
+          "signerEmail",
+          "signedAt",
+          "certificateSerial",
+          "page",
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "signerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signerEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "certificateSerial": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "x": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "y": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "width": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "height": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "Request": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "mode",
+          "errorCode",
+          "step"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "prepared",
+              "queued",
+              "signing",
+              "completed",
+              "failed",
+              "unknown",
+              "cancelled"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "TEST",
+              "PRODUCTION"
+            ]
+          },
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "step": {
+            "$ref": "#/components/schemas/Step"
+          }
+        }
+      },
+      "History": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "hanhDong",
+          "lyDo",
+          "thoiDiem"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "hanhDong": {
+            "type": "string"
+          },
+          "lyDo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "thoiDiem": {
+            "type": "string"
+          }
+        }
+      },
+      "HoSoKy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dotId",
+          "id",
+          "version",
+          "trangThai",
+          "soTrangThongBao",
+          "choPhepKy",
+          "choPhepTraLai",
+          "choPhepDoiSoat",
+          "tepGoc",
+          "tepDaKy",
+          "yeuCauKy",
+          "lichSu"
+        ],
+        "properties": {
+          "dotId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$"
+          },
+          "trangThai": {
+            "type": "string",
+            "enum": [
+              "NHAP",
+              "CHO_PHO_PHONG_DUYET_KY",
+              "BI_TRA_LAI",
+              "DA_DUYET_KY",
+              "DA_THAY_THE"
+            ]
+          },
+          "soTrangThongBao": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "choPhepKy": {
+            "type": "boolean"
+          },
+          "choPhepTraLai": {
+            "type": "boolean"
+          },
+          "choPhepDoiSoat": {
+            "type": "boolean"
+          },
+          "tepGoc": {
+            "$ref": "#/components/schemas/Tep"
+          },
+          "tepDaKy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tep"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "yeuCauKy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Request"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lichSu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/History"
+            }
+          }
+        }
+      },
+      "Sign": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$"
+          },
+          "soTrang": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0
+          },
+          "width": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "height": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "Reason": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "lyDo"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$"
+          },
+          "lyDo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        }
+      }
+    }
+  },
+  "x-api-catalog": [
+    {
+      "Domain": "SHCN",
+      "Function": "Thông báo",
+      "Description": "ho-so-ky",
+      "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao/{id}/ho-so-ky",
+      "Method": "GET",
+      "Authorization": "shcn.thongBaoDot.read",
+      "Header": "Bearer",
+      "RequestParam": "—",
+      "RequestBody": "—",
+      "Response": "200 HoSoKy",
+      "Reference": "SHCN-PP-03"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "Thông báo",
+      "Description": "tra-lai",
+      "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao/{id}/tra-lai",
+      "Method": "POST",
+      "Authorization": "shcn.thongBaoDot.approveSign",
+      "Header": "Bearer; JSON",
+      "RequestParam": "—",
+      "RequestBody": "Reason",
+      "Response": "200 HoSoKy",
+      "Reference": "SHCN-PP-03"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "Thông báo",
+      "Description": "duyet-ky",
+      "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao/{id}/duyet-ky",
+      "Method": "POST",
+      "Authorization": "shcn.thongBaoDot.approveSign",
+      "Header": "Bearer; JSON",
+      "RequestParam": "—",
+      "RequestBody": "Sign",
+      "Response": "202 HoSoKy",
+      "Reference": "SHCN-PP-03"
+    },
+    {
+      "Domain": "SHCN",
+      "Function": "Thông báo",
+      "Description": "doi-soat-ky",
+      "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao/{id}/doi-soat-ky",
+      "Method": "POST",
+      "Authorization": "shcn.thongBaoDot.approveSign",
+      "Header": "Bearer; JSON",
+      "RequestParam": "—",
+      "RequestBody": "Reason",
+      "Response": "202 HoSoKy",
+      "Reference": "SHCN-PP-03"
+    }
+  ]
+}

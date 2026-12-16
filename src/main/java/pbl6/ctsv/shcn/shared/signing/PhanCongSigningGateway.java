@@ -13,6 +13,8 @@ public interface PhanCongSigningGateway {
     Uploaded upload(CaPdfPreflight.Input input, String title, UUID category);
     Receipt sign(UUID documentId, UUID certificateId, String email, String signerName, CaPdfPreflight.Box box);
     byte[] download(UUID documentId);
+    /** Read-only recovery by the known external document; implementations must never sign here. */
+    default CaDutClient.Recovery recover(UUID documentId) { throw new CaFailure("CA_RECONCILIATION_UNAVAILABLE"); }
 
     static PhanCongSigningGateway fromProvider(ObjectProvider<CaDutClient> clients) {
         return new PhanCongSigningGateway() {
@@ -27,6 +29,7 @@ public interface PhanCongSigningGateway {
                 return client().sign(documentId, certificateId, email, signerName, box);
             }
             @Override public byte[] download(UUID documentId) { return client().download(docId(documentId)); }
+            @Override public CaDutClient.Recovery recover(UUID documentId) { return client().recover(documentId); }
             private UUID docId(UUID id) { return id; }
         };
     }

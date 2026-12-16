@@ -61,6 +61,19 @@ public class KienNghi {
 
     protected KienNghi() {}
 
+    public static KienNghi original(long dot,long minutes,String faculty,String proposer,String content,String actor,OffsetDateTime now) {
+        var row=new KienNghi();row.maDot=dot;row.maBienBan=minutes;row.maKhoa=faculty;row.loaiBanGhi="GOC";
+        row.loaiNguoiDeXuat=proposer;row.noiDung=content;row.duocChonGuiCtsv=false;row.trangThaiPhanLoai="CHUA_PHAN_LOAI";
+        row.maNguoiCapNhat=actor;row.ngayTao=now;row.ngayCapNhat=now;return row;
+    }
+    public void reviseDraft(String content,String actor,OffsetDateTime now) { noiDung=content;maNguoiCapNhat=actor;ngayCapNhat=now; }
+
+    public static KienNghi summary(long dot,String content,String units,String actor,OffsetDateTime now) {
+        var row=new KienNghi();row.maDot=dot;row.loaiBanGhi="TONG_HOP";row.noiDung=content;
+        row.dsMaDonViLienQuan=units;row.trangThaiPhanLoai=units==null?"CHUA_PHAN_LOAI":"DA_GAN_DON_VI";
+        row.maNguoiCapNhat=actor;row.ngayTao=now;row.ngayCapNhat=now;return row;
+    }
+
     public Long getId() { return id; }
     public Long getMaDot() { return maDot; }
     public String getLoaiBanGhi() { return loaiBanGhi; }

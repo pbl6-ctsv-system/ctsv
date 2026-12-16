@@ -3,6 +3,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, use
 import { AuthProvider, useAuth } from './providers/AuthProvider';
 import { AppShell } from './layouts/AppShell';
 import { HomePage } from './pages/HomePage';
+import { useShcnNavigation } from '../features/shcn/navigation';
 import {
   activeAuthFunctions,
   buildNavigationGroups,
@@ -287,6 +288,11 @@ function AccountWorkspace({
 }) {
   const { client } = auth;
   const authzState = useAuthzStore(authzStore);
+  const shcnNavigation = useShcnNavigation(
+    client, me.accountId, me.functions,
+    authzState.status === 'ready' && !subsystemModules.some((module) => module.code === 'SHCN'),
+    authzState.snapshot?.authzRevision ?? '',
+  );
   const [hotSyncNotice, setHotSyncNotice] = useState<string>('');
   const lastAuthorizedPathname = useRef<string | null>(null);
   const isAuthorizedRouteRef = useRef<boolean>(true);
@@ -335,8 +341,17 @@ function AccountWorkspace({
 
   const pathname = normalizePathname(url);
   const groups = useMemo(
-    () => buildNavigationGroups(subsystemModules, authzState, me),
-    [authzState, me],
+    () => {
+      const native = buildNavigationGroups(subsystemModules, authzState, me);
+      if (!shcnNavigation.items.length) return native;
+      return [...native, {
+        id: 'legacy-shcn', label: 'Sinh hoạt chủ nhiệm', kind: 'dropdown' as const, icon: 'calendar' as const,
+        items: shcnNavigation.items.map((item) => ({
+          ...item, href: item.path, sectionLabel: 'Sinh hoạt chủ nhiệm', groupLabel: 'Sinh hoạt chủ nhiệm',
+        })),
+      }];
+    },
+    [authzState, me, shcnNavigation.items],
   );
   const route = useMemo(
     () => resolveAppRoute(url, subsystemModules, authzState, me),
@@ -380,8 +395,9 @@ function AccountWorkspace({
 
   const handleRetryAuthz = useCallback(() => {
     setHotSyncNotice('');
+    shcnNavigation.refresh();
     void authzStore.refreshPermissions(client, { trigger: 'manual' });
-  }, [client]);
+  }, [client, shcnNavigation.refresh]);
 
   const isAuthzPending = authzState.status === 'bootstrapping' || authzState.status === 'unauthenticated';
   const isCtsvGatedRoute =
@@ -432,6 +448,7 @@ function AccountWorkspace({
             modules={subsystemModules}
             onNavigate={navigateClearingNotice}
             onRetryAuthz={handleRetryAuthz}
+            loadingAdditionalAreas={shcnNavigation.loading}
           />
         </div>
       );
@@ -607,7 +624,7 @@ function AccountWorkspace({
         await auth.logout();
       }}
       groups={groups}
-      loadingPermissions={isAuthzPending}
+      loadingPermissions={isAuthzPending || shcnNavigation.loading}
       currentPath={url}
       onNavigate={navigateClearingNotice}
       skin={skin}
@@ -618,6 +635,12 @@ function AccountWorkspace({
         </Suspense>
       )}
       {auth.error && <Alert>{auth.error}</Alert>}
+      {shcnNavigation.error && (
+        <Alert>
+          Chưa tải được menu Sinh hoạt chủ nhiệm.{' '}
+          <Button variant="secondary" onClick={shcnNavigation.refresh}>Thử tải lại SHCN</Button>
+        </Alert>
+      )}
       {hotSyncNotice && (
         <div
           role="status"

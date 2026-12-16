@@ -2,6 +2,16 @@
 
 Nguồn: `NGHIEP_VU/UPDATE_UI_QUAN_LY_DOT_SHCN.md`. Đã cập nhật frontend CV-04/CV-07 theo nội dung ngày 10/12, giữ REST CV-03/CV-06 và UI Kit/tokens DUT. Không sửa backend, DB, seed, quyền, dependency, migration hoặc dữ liệu nghiệp vụ.
 
+## Rà soát lại theo yêu cầu owner — 13/12/2026
+
+Owner yêu cầu thực hiện lại cùng tài liệu. Đối chiếu từng mục cho thấy phần triển khai hiện tại đã đáp ứng yêu cầu: mặc định/khóa học kỳ, bộ lọc cùng đáy, xóa nháp có CAS và làm mới cờ học kỳ, bảng đối tượng theo nhóm, header không cắt chữ và bảng lịch gọn đủ tám cột ở 1280px. Giữ bản sửa 403 Phó phòng và PDF mẫu từ các lượt sau. Không phát sinh sửa mã ứng dụng trong lượt rà soát này; SHA-256 của diff tracked trước/sau kiểm tra khớp, không thay backend/API/DB hoặc dữ liệu.
+
+Đã chạy mới từ `ctsv/frontend` cùng lệnh Node/build/Chrome nêu bên dưới: **74/74 Node/TSX SSR PASS**, **8/8 ca Chrome synthetic PASS**, **production build PASS** (cảnh báo chunk lớn hiện hữu). Synthetic bao gồm xóa thành công/mở khóa tạo, CAS, mất phản hồi, lỗi đọc lại danh sách/cờ học kỳ, quyền chỉ đọc, 400 lớp và lỗi đọc lịch còn dữ liệu. Toàn bộ API trong lượt synthetic được intercept; không coi đây là xóa SQL thật.
+
+Chrome DEV thật tại `https://127.0.0.1:5173`, viewport **1280×1000**, không intercept: **3 nhóm Chuyên viên + 2 nhóm phân quyền PASS**. Chuyên viên kiểm học kỳ mặc định, All/khóa tạo, căn bộ lọc, bảng theo nhóm và tám cột lịch đợt **68**. `dev.phophong` đọc danh sách/chi tiết/lịch, không có tạo/xóa/sửa/chạy lịch; `dev.shcn.sinhvien` bị chặn cả API và URL trực tiếp. **0 request ghi SHCN**, giữ dữ liệu đợt 68 và hồ sơ đã ký. Credential/token chỉ trong RAM; browser đã đóng. Đã xem ảnh danh sách, lịch Chuyên viên/Phó phòng và fixture 400 lớp.
+
+Evidence mới: `target/shcn-round-ui-review-20261213/{node-baseline.log,build.log,preservation.json}`, `synthetic/report.json`, `desktop-real/report.json`, `roles-real/report.json` cùng ảnh desktop. Harness REAL cục bộ `smoke-real.ps1/.mjs`, `roles-real.ps1/.mjs`; dùng DEV/DPAPI hiện có. Đã kiểm lại các mục UI trong yêu cầu; không thực hiện xóa hoặc ghi lịch trên DB DEV, không thay thế nghiệm thu G8/UAT hay SQL IT của workflow.
+
 ## Kết quả
 
 - Danh sách mặc định chọn học kỳ đầu tiên theo thứ tự `id:desc` của API lookup hiện có; vẫn tìm/phân trang và chọn **Tất cả học kỳ** ngay trong picker. Đồng bộ label/chiều cao, bốn field và nút Lọc cùng đáy; bỏ hint/nút phụ rớt hàng. Khoa chưa chọn kỳ hiện **Chọn học kỳ trước**.

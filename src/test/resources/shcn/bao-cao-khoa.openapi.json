@@ -1,0 +1,1833 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SHCN-BCK-01 faculty report draft and recommendation selection",
+    "version": "1.2.0",
+    "description": "2026-12-15 owner confirmed explicit maKhoa and version-in-body with 409. No PDF/signing, provisioning, migration or DEV writes."
+  },
+  "paths": {
+    "/api/shcn/dot-sinh-hoat/{dotId}/bao-cao-khoa/tien-do": {
+      "get": {
+        "operationId": "BCK01-PROGRESS",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "x-capability": "shcn.baoCaoKhoa.read",
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "maKhoa",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^\\S+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/dot-sinh-hoat/{dotId}/bao-cao-khoa": {
+      "post": {
+        "operationId": "BCK01-CREATE",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "x-capability": "shcn.baoCaoKhoa.prepare",
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-Protection",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "GET by round and maKhoa; the returned report can be read at this URL."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Create"
+              },
+              "example": {
+                "maKhoa": "CNTT"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "BCK01-GET",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "x-capability": "shcn.baoCaoKhoa.read",
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "maKhoa",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^\\S+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/bao-cao-khoa/{id}": {
+      "put": {
+        "operationId": "BCK01-UPDATE",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "x-capability": "shcn.baoCaoKhoa.prepare",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-Protection",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Update"
+              },
+              "example": {
+                "version": "AAAAAAAAAAA=",
+                "mucIiNoiDung": {
+                  "tinhHinhThucHien": null,
+                  "yKienSvVoiKhoa": null,
+                  "yKienSvVoiTruong": null,
+                  "kienNghiGvcn": null,
+                  "kienNghiKhoaVoiTruong": null,
+                  "ketLuanChung": null
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/bao-cao-khoa/{id}/kien-nghi": {
+      "get": {
+        "operationId": "BCK01-ORIGINALS",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "x-capability": "shcn.baoCaoKhoa.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Originals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "BCK01-SELECT",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "x-capability": "shcn.baoCaoKhoa.prepare",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-Protection",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "1"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Originals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Select"
+              },
+              "example": {
+                "version": "AAAAAAAAAAA=",
+                "items": [
+                  {
+                    "kienNghiId": "501",
+                    "duocChonGuiCtsv": true
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/bao-cao-khoa/{id}/kien-nghi-goc": {
+      "get": {
+        "operationId": "BCK01-ORIGINALS-READ",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "x-capability": "shcn.baoCaoKhoa.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Originals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/bao-cao-khoa/ngu-canh": {
+      "get": {
+        "operationId": "BCK4-CONTEXTS",
+        "security": [
+          {
+            "Bearer": []
+          }
+        ],
+        "x-capability": "shcn.baoCaoKhoa.read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contexts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail; unauthorized object is hidden with 404.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "MucIi": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tinhHinhThucHien",
+          "yKienSvVoiKhoa",
+          "yKienSvVoiTruong",
+          "kienNghiGvcn",
+          "kienNghiKhoaVoiTruong",
+          "ketLuanChung"
+        ],
+        "properties": {
+          "tinhHinhThucHien": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "yKienSvVoiKhoa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "yKienSvVoiTruong": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kienNghiGvcn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kienNghiKhoaVoiTruong": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ketLuanChung": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Create": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "maKhoa"
+        ],
+        "properties": {
+          "maKhoa": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^\\S+$"
+          }
+        }
+      },
+      "Update": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "mucIiNoiDung"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical base64 of exactly 8 SQL Server rowversion bytes."
+          },
+          "mucIiNoiDung": {
+            "$ref": "#/components/schemas/MucIi"
+          }
+        }
+      },
+      "Selection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kienNghiId",
+          "duocChonGuiCtsv"
+        ],
+        "properties": {
+          "kienNghiId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "duocChonGuiCtsv": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Select": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "items"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical base64 of exactly 8 SQL Server rowversion bytes."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Selection"
+            }
+          }
+        }
+      },
+      "Lop": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lichHopId",
+          "bienBanId",
+          "maLop",
+          "tenLop",
+          "trangThaiBienBan"
+        ],
+        "properties": {
+          "lichHopId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "bienBanId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maLop": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^\\S+$"
+          },
+          "tenLop": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trangThaiBienBan": {
+            "enum": [
+              "CHUA_LAP",
+              "DANG_SOAN",
+              "CHO_LOP_TRUONG_KY",
+              "CHO_GVCN_KY",
+              "HOAN_TAT"
+            ]
+          }
+        }
+      },
+      "Progress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dotId",
+          "maKhoa",
+          "tongSoLop",
+          "soLopHoanTat",
+          "tyLeHoanTat",
+          "nhanTienDo",
+          "duDieuKienLapBaoCao",
+          "danhSachLop"
+        ],
+        "properties": {
+          "dotId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "maKhoa": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^\\S+$"
+          },
+          "tongSoLop": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soLopHoanTat": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tyLeHoanTat": {
+            "type": "string",
+            "pattern": "^[0-9]+[.][0-9]{2}$",
+            "description": "Percentage, HALF_UP to 2 decimal places."
+          },
+          "nhanTienDo": {
+            "type": "string"
+          },
+          "duDieuKienLapBaoCao": {
+            "type": "boolean"
+          },
+          "danhSachLop": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Lop"
+            }
+          }
+        }
+      },
+      "Time": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ngayHop",
+          "tietDau",
+          "tietCuoi"
+        ],
+        "properties": {
+          "ngayHop": {
+            "type": "string",
+            "format": "date"
+          },
+          "tietDau": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "tietCuoi": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16
+          }
+        }
+      },
+      "SummaryRow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tt",
+          "bienBanId",
+          "maLop",
+          "tenLop",
+          "tenGiaoVien",
+          "thoiGianSinhHoat",
+          "tongSoSv",
+          "soSvCoMat",
+          "soSvVangMat",
+          "ghiChu",
+          "maHoSoTaiLieu"
+        ],
+        "properties": {
+          "tt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "bienBanId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "maLop": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^\\S+$"
+          },
+          "tenLop": {
+            "type": "string"
+          },
+          "tenGiaoVien": {
+            "type": "string"
+          },
+          "thoiGianSinhHoat": {
+            "$ref": "#/components/schemas/Time"
+          },
+          "tongSoSv": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soSvCoMat": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soSvVangMat": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ghiChu": {
+            "type": "string"
+          },
+          "maHoSoTaiLieu": {
+            "type": "string"
+          }
+        }
+      },
+      "Summary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lanSinhHoat",
+          "canCuThongBao",
+          "tongSoLop",
+          "soLopOffline",
+          "soLopOnline",
+          "tongSoSv",
+          "tongSoSvCoMat",
+          "tongSoSvVangMat",
+          "tyLeThamDu",
+          "danhSachLop"
+        ],
+        "properties": {
+          "lanSinhHoat": {
+            "type": "string"
+          },
+          "canCuThongBao": {
+            "type": "string"
+          },
+          "tongSoLop": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soLopOffline": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soLopOnline": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tongSoSv": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tongSoSvCoMat": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tongSoSvVangMat": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tyLeThamDu": {
+            "type": "string",
+            "pattern": "^[0-9]+[.][0-9]{2}$",
+            "description": "Percentage, HALF_UP to 2 decimal places."
+          },
+          "danhSachLop": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/SummaryRow"
+            }
+          }
+        }
+      },
+      "Detail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "dotId",
+          "maKhoa",
+          "tenKhoa",
+          "tenDot",
+          "maHocKy",
+          "tenHocKy",
+          "namHoc",
+          "maThuKyKhoa",
+          "maTruongKhoa",
+          "mucITongHop",
+          "mucIiNoiDung",
+          "trangThai",
+          "version",
+          "maHoSoTaiLieu",
+          "ngayGuiCtsv",
+          "duocSua"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "dotId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "maKhoa": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^\\S+$"
+          },
+          "tenKhoa": {
+            "type": "string"
+          },
+          "tenDot": {
+            "type": "string"
+          },
+          "maHocKy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^\\S+$"
+          },
+          "tenHocKy": {
+            "type": "string"
+          },
+          "namHoc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maThuKyKhoa": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^\\S+$"
+          },
+          "maTruongKhoa": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mucITongHop": {
+            "$ref": "#/components/schemas/Summary"
+          },
+          "mucIiNoiDung": {
+            "$ref": "#/components/schemas/MucIi"
+          },
+          "trangThai": {
+            "enum": [
+              "DANG_SOAN",
+              "CHO_THU_KY_KHOA_KY",
+              "CHO_TRUONG_KHOA_KY",
+              "HOAN_TAT_DA_GUI_CTSV"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical base64 of exactly 8 SQL Server rowversion bytes."
+          },
+          "maHoSoTaiLieu": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ngayGuiCtsv": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "duocSua": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Original": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kienNghiId",
+          "bienBanId",
+          "maLop",
+          "tenLop",
+          "loaiNguoiDeXuat",
+          "noiDung",
+          "duocChonGuiCtsv"
+        ],
+        "properties": {
+          "kienNghiId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "bienBanId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "maLop": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^\\S+$"
+          },
+          "tenLop": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "loaiNguoiDeXuat": {
+            "enum": [
+              "SINH_VIEN",
+              "GVCN"
+            ]
+          },
+          "noiDung": {
+            "type": "string"
+          },
+          "duocChonGuiCtsv": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Originals": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "baoCaoKhoaId",
+          "version",
+          "items"
+        ],
+        "properties": {
+          "baoCaoKhoaId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$",
+            "description": "Canonical base64 of exactly 8 SQL Server rowversion bytes."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Original"
+            }
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "traceId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "field",
+                "code",
+                "message"
+              ],
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "tienDo": {
+            "$ref": "#/components/schemas/Progress"
+          },
+          "lopChuaHoanTat": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Lop"
+            }
+          }
+        }
+      },
+      "ReportContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dotId",
+          "tenDot",
+          "maKhoa",
+          "tenKhoa"
+        ],
+        "properties": {
+          "dotId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "tenDot": {
+            "type": "string"
+          },
+          "maKhoa": {
+            "type": "string"
+          },
+          "tenKhoa": {
+            "type": "string"
+          }
+        }
+      },
+      "Contexts": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportContext"
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-api-catalog": [
+    {
+      "id": "BCK01-PROGRESS",
+      "method": "GET",
+      "url": "/api/shcn/dot-sinh-hoat/{dotId}/bao-cao-khoa/tien-do",
+      "actor": "faculty secretary/head or specialist",
+      "capability": "shcn.baoCaoKhoa.read",
+      "scope": "faculty scope; specialist completed reports only",
+      "input": "path/query",
+      "output": "Progress",
+      "errors": [
+        "400",
+        "401",
+        "403",
+        "404",
+        "500",
+        "503"
+      ],
+      "concurrency": "serializable read",
+      "owner": "SHCN"
+    },
+    {
+      "id": "BCK01-CREATE",
+      "method": "POST",
+      "url": "/api/shcn/dot-sinh-hoat/{dotId}/bao-cao-khoa",
+      "actor": "faculty secretary",
+      "capability": "shcn.baoCaoKhoa.prepare",
+      "scope": "faculty scope; specialist completed reports only",
+      "input": "Create",
+      "output": "Detail",
+      "errors": [
+        "400",
+        "401",
+        "403",
+        "404",
+        "500",
+        "503",
+        "409",
+        "413",
+        "415"
+      ],
+      "concurrency": "HOLDLOCK and root rowversion CAS",
+      "owner": "SHCN"
+    },
+    {
+      "id": "BCK01-GET",
+      "method": "GET",
+      "url": "/api/shcn/dot-sinh-hoat/{dotId}/bao-cao-khoa",
+      "actor": "faculty secretary/head or specialist",
+      "capability": "shcn.baoCaoKhoa.read",
+      "scope": "faculty scope; specialist completed reports only",
+      "input": "path/query",
+      "output": "Detail",
+      "errors": [
+        "400",
+        "401",
+        "403",
+        "404",
+        "500",
+        "503"
+      ],
+      "concurrency": "serializable read",
+      "owner": "SHCN"
+    },
+    {
+      "id": "BCK01-UPDATE",
+      "method": "PUT",
+      "url": "/api/shcn/bao-cao-khoa/{id}",
+      "actor": "faculty secretary",
+      "capability": "shcn.baoCaoKhoa.prepare",
+      "scope": "faculty scope; specialist completed reports only",
+      "input": "Update",
+      "output": "Detail",
+      "errors": [
+        "400",
+        "401",
+        "403",
+        "404",
+        "500",
+        "503",
+        "409",
+        "413",
+        "415"
+      ],
+      "concurrency": "HOLDLOCK and root rowversion CAS",
+      "owner": "SHCN"
+    },
+    {
+      "id": "BCK01-ORIGINALS",
+      "method": "GET",
+      "url": "/api/shcn/bao-cao-khoa/{id}/kien-nghi",
+      "actor": "faculty secretary/head or specialist",
+      "capability": "shcn.baoCaoKhoa.read",
+      "scope": "faculty scope; specialist completed reports only",
+      "input": "path/query",
+      "output": "Originals",
+      "errors": [
+        "400",
+        "401",
+        "403",
+        "404",
+        "500",
+        "503"
+      ],
+      "concurrency": "serializable read",
+      "owner": "SHCN"
+    },
+    {
+      "id": "BCK01-SELECT",
+      "method": "PATCH",
+      "url": "/api/shcn/bao-cao-khoa/{id}/kien-nghi",
+      "actor": "faculty secretary",
+      "capability": "shcn.baoCaoKhoa.prepare",
+      "scope": "faculty scope; specialist completed reports only",
+      "input": "Select",
+      "output": "Originals",
+      "errors": [
+        "400",
+        "401",
+        "403",
+        "404",
+        "500",
+        "503",
+        "409",
+        "413",
+        "415"
+      ],
+      "concurrency": "HOLDLOCK and root rowversion CAS",
+      "owner": "SHCN"
+    },
+    {
+      "id": "BCK01-ORIGINALS-READ",
+      "method": "GET",
+      "url": "/api/shcn/bao-cao-khoa/{id}/kien-nghi-goc",
+      "actor": "faculty secretary/head or specialist",
+      "capability": "shcn.baoCaoKhoa.read",
+      "scope": "faculty scope; specialist completed reports only",
+      "input": "path/query",
+      "output": "Originals",
+      "errors": [
+        "400",
+        "401",
+        "403",
+        "404",
+        "500",
+        "503"
+      ],
+      "concurrency": "serializable read",
+      "owner": "SHCN"
+    },
+    {
+      "id": "BCK4-CONTEXTS",
+      "method": "GET",
+      "url": "/api/shcn/bao-cao-khoa/ngu-canh",
+      "actor": "faculty secretary/head or specialist",
+      "capability": "shcn.baoCaoKhoa.read",
+      "scope": "published rounds in faculty read scope; global specialist completed reports only",
+      "input": "none",
+      "output": "Contexts",
+      "errors": [
+        "400",
+        "401",
+        "403",
+        "503"
+      ],
+      "concurrency": "serializable read",
+      "owner": "SHCN"
+    }
+  ]
+}

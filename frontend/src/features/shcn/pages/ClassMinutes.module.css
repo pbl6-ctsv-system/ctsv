@@ -1,0 +1,47 @@
+.page, .stack, .pdfLayout, .pdf, .pdfOnly, .signActions { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.page :global(.ds-tabs), .page :global([role="tabpanel"]), .stack > * { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.stack { display: grid; gap: 16px; }
+.filters { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; }
+.filters > div { min-width: 200px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.facts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px 20px; margin: 0; padding: 16px 24px; font-size: 14px; }
+.facts > div { min-width: 0; }
+.facts dt, .muted { color: var(--color-text-muted); }
+.facts dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.people { display: grid; gap: 2px; }
+.formBody { min-width: 0; max-width: 948px; padding: 18px 24px; box-sizing: border-box; }
+.section { padding: 18px 0; border-bottom: 1px solid var(--color-border); }
+.section:first-child { padding-top: 0; }
+.section:last-child { padding-bottom: 0; border-bottom: 0; }
+.section h3 { margin: 0 0 16px; font-size: 18px; }
+.sectionHeading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.sectionHeading h3 { margin: 0; }
+.attendance { display: grid; grid-template-columns: repeat(3,minmax(0,160px)); gap: 12px; }
+.attendance :global(.ds-field) { min-width: 0; }
+.attendance :global(input[aria-invalid="true"]) { border-color: var(--color-error-text); }
+.fields { display: grid; gap: 16px; }
+.readField p { margin: 4px 0 0; }
+.prose { white-space: pre-wrap; overflow-wrap: anywhere; }
+.recommendationItem { min-width: 0; margin-top: 12px; padding: 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface-muted); }
+.recommendationHeader { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-weight: 600; }
+.recommendationHeader > div { display: flex; align-items: center; gap: 12px; }
+.recommendationItem :global(.ds-field > label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.recommendationInput { min-width: 0; max-width: 100%; }
+.recommendationItem textarea.recommendationInput { min-height: 60px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.feedback { scroll-margin-top: 100px; }
+.tabs { min-width: 0; scroll-margin-top: 100px; }
+.emptyPdf { padding: 18px 24px; }
+.fieldError { color: var(--color-error-text); }
+.cell { display: grid; gap: 6px; }
+.cell small { color: var(--color-text-muted); }
+.cell :global(.ds-badge span) { white-space: normal; }
+.pdfLayout { display: grid; grid-template-columns: minmax(0,1fr) 300px; gap: 20px; align-items: start; }
+.pdfOnly, .pdf { min-width: 0; width: 100%; }
+.pdfLayout, .pdfOnly { padding: 20px; }
+.signActions { min-width: 0; }
+.signActions section { box-shadow: none; }
+.signActions .stack { padding: 16px; }
+@media (max-width: 1120px) { .pdfLayout { grid-template-columns: minmax(0,1fr); } }
+@media (max-width: 960px) { .facts { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 640px) { .facts { grid-template-columns: minmax(0,1fr); } .attendance { grid-template-columns: repeat(3,minmax(0,1fr)); } }

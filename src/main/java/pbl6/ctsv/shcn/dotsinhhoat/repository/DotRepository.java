@@ -48,6 +48,9 @@ public class DotRepository {
     public DotSinhHoat create(CauHinh input,long assignment,String actor,OffsetDateTime now){
         tx();var entity=DotSinhHoat.nhap(input,assignment,actor,now);em.persist(entity);em.flush();em.refresh(entity);return entity;
     }
+    public long countInSemester(String semester){
+        tx();return em.createQuery("select count(d) from DotSinhHoat d where d.maHocKy=:semester",Long.class).setParameter("semester",semester).getSingleResult();
+    }
     public DotSinhHoat update(long id,byte[] token,CauHinh input,OffsetDateTime now){
         tx();em.flush();int changed=jdbc.update("""
             UPDATE shcn.shcn_dot_sinh_hoat SET ten_dot=?,tiet_uu_tien_dau=?,tiet_uu_tien_cuoi=?,ngay_cap_nhat=?

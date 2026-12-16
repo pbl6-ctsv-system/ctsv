@@ -24,3 +24,16 @@ test('required checkbox cannot change attendance or either recommendation',()=>{
 
 test('minutes state badges use draft or locked only',()=>{assert.deepEqual(templateState('NHAP'),{label:'Nháp',tone:'neutral'});assert.deepEqual(templateState('DA_KHOA'),{label:'Đã khóa',tone:'history'});});
 test('LINK_HOP remains forbidden even if a stale dictionary advertises it',()=>{const t=template(),f=t.muc[1].cauHinhTruong[0];f.nguonDien='HE_THONG';f.maNguonHeThong='LINK_HOP';f.kieuDuLieu='CHUOI';assert.throws(()=>validateTemplate(t,{...dictionary,nguonHeThong:[...dictionary.nguonHeThong,{ma:'LINK_HOP',kieuDuLieu:'CHUOI'}]}));});
+test('MAUPDF-FE01 unsaved administration is included in the PDF and save payload',()=>{
+ const draft=template();draft.cauHinhHanhChinh={maBieuMau:'BM_CNL_01',tieuDe:'BÁO CÁO THỬ',lanSinhHoat:'4',kinhGui:'Phòng Công tác Sinh viên.',canCuThongBao:'123/TB-ĐHBK'};
+ assert.deepEqual(templateInput(draft,'VERSION').cauHinhHanhChinh,draft.cauHinhHanhChinh);const changed=structuredClone(draft);changed.cauHinhHanhChinh.lanSinhHoat='5';assert.equal(sameTemplate(draft,changed),false);
+});
+test('TWOFORM-FE01 saving legacy faculty selection retains class administration with canonical code',()=>{
+ const draft=template();draft.cauHinhHanhChinh={maBieuMau:'BM_CNL_02',tieuDe:'Tiêu đề riêng',lanSinhHoat:'Lần 1',kinhGui:'Nơi nhận riêng',canCuThongBao:'Số 148/TB-ĐHBK'};
+ const input=templateInput(draft,'V');assert.deepEqual(input.cauHinhHanhChinh,{...draft.cauHinhHanhChinh,maBieuMau:'BM_CNL_01'});assert.equal(draft.cauHinhHanhChinh.maBieuMau,'BM_CNL_02');
+});
+test('CVUI14-MODEL header validation reports the editable field and preserves the hidden reference',()=>{
+ const t=template();t.cauHinhHanhChinh={maBieuMau:'BM_CNL_01',tieuDe:'Báo cáo',lanSinhHoat:'1',kinhGui:'Khoa',canCuThongBao:'Giữ căn cứ cũ'};
+ for(const [key,value] of [['tieuDe',''],['kinhGui','x'.repeat(501)],['lanSinhHoat','x'.repeat(201)],['lanSinhHoat','\ud800']]){const bad=structuredClone(t);bad.cauHinhHanhChinh[key]=value;assert.throws(()=>validateTemplate(bad,dictionary),error=>error.field==='cauHinhHanhChinh.'+key);}
+ validateTemplate(t,dictionary);assert.equal(templateInput(t,'V').cauHinhHanhChinh.canCuThongBao,'Giữ căn cứ cũ');
+});

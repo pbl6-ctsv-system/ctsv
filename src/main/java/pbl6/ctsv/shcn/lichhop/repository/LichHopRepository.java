@@ -53,6 +53,13 @@ public class LichHopRepository {
         r.getString("hinh_thuc"),r.getObject("tu_ngay",LocalDate.class),r.getObject("den_ngay",LocalDate.class),r.getObject("ngay_hop",LocalDate.class),
         r.getObject("tiet_dau")==null?null:r.getInt("tiet_dau"),r.getObject("tiet_cuoi")==null?null:r.getInt("tiet_cuoi"),r.getString("ma_phong"),r.getString("ma_dat_phong"),r.getString("trang_thai_xep_lich"),r.getString("ma_yeu_cau_xep_lich"),r.getString("loi_xep_lich"),r.getBytes("phien_ban_ghi"));
     public List<Row> rows(long round,long source){tx();return jdbc.query(COLUMNS+FROM+" ORDER BY l.id",MAPPER,source,source,source,round);}
+    /** Hydrate only the authorized page selected by the participant portal; recheck publication here. */
+    public List<Row> publishedRows(Collection<Long> ids,long source){
+        tx();if(ids.isEmpty())return List.of();if(ids.size()>100)throw new IllegalArgumentException("Published schedule page exceeds 100 rows");
+        final String payload;try{payload=json.writeValueAsString(ids);}catch(JsonProcessingException e){throw new IllegalStateException(e);}
+        String query=COLUMNS+FROM.replace("WHERE l.ma_dot=?","WHERE EXISTS(SELECT 1 FROM shcn.shcn_dot_sinh_hoat d WITH(HOLDLOCK) WHERE d.id=l.ma_dot AND d.trang_thai='DA_PHAT_HANH')");
+        return jdbc.query(query+" AND EXISTS(SELECT 1 FROM OPENJSON(?) page_ids WHERE TRY_CONVERT(bigint,page_ids.[value])=l.id) ORDER BY l.id",MAPPER,source,source,source,payload);
+    }
     public Row row(long round,long id,long source){tx();var rows=jdbc.query(COLUMNS+FROM+" AND l.id=?",MAPPER,source,source,source,round,id);if(rows.size()!=1)throw new LichHopFailure(404,"NOT_FOUND");return rows.getFirst();}
     public Page page(long round,long source,int priorityFirst,int priorityLast,Query q){
         tx();var sql=new StringBuilder(FROM);var args=new ArrayList<Object>(List.of(source,source,source,round));

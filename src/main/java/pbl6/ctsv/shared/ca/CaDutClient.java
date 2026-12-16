@@ -137,6 +137,30 @@ public final class CaDutClient implements AutoCloseable {
         if(!reply.type.toLowerCase(Locale.ROOT).startsWith("application/pdf"))throw new CaFailure("CA_DOWNLOAD_NOT_PDF",reply.status,false);
         return reply.body.clone();
     }
+    public record SignatureSummary(UUID id,String email,String name,String serial,int page,Instant signedAt,String status) {}
+    public record Recovery(UUID document,String fileHash,String signedHash,List<SignatureSummary> signatures) {
+        public Recovery {signatures=List.copyOf(signatures);}
+    }
+    /** Read-only CA document + summary routes. Summary does not assert a certificate UUID. */
+    public Recovery recover(UUID document) {
+        Objects.requireNonNull(document);
+        var metadata=parse(get(origin.resolve("/api/v1/documents/"+document+"/"),1_000_000));
+        if(!document.equals(uuid(metadata,"id"))||!bool(metadata,"is_signed"))throw new CaFailure("CA_RECONCILIATION_REQUIRED");
+        String fileHash=hash(metadata,"file_hash"),signedHash=hash(metadata,"signed_file_hash");
+        var root=parse(get(origin.resolve("/api/v1/documents/"+document+"/signatures/"),1_000_000));
+        if(!document.equals(uuid(root,"document_id")))throw new CaFailure("CA_RECEIPT_MISMATCH");
+        var items=data(root);
+        if(items==null||!items.isArray()||items.size()>100)throw new CaFailure("CA_SCHEMA_INVALID");
+        if(!root.path("count").isIntegralNumber()||root.path("count").intValue()!=items.size())throw new CaFailure("CA_SCHEMA_INVALID");
+        var result=new ArrayList<SignatureSummary>();
+        for(var item:items){
+            if(!item.path("page_number").isIntegralNumber()||!item.path("page_number").canConvertToInt()||item.path("page_number").intValue()<1)throw new CaFailure("CA_SCHEMA_INVALID");
+            var serial=item.get("signer_cert_serial");
+            if(serial!=null&&!serial.isNull()&&(!serial.isTextual()||serial.textValue().length()>1000))throw new CaFailure("CA_SCHEMA_INVALID");
+            result.add(new SignatureSummary(uuid(item,"id"),email(text(item,"signer_email")),text(item,"signer_name"),serial==null||serial.isNull()?null:serial.textValue(),item.path("page_number").intValue(),instant(item,"signed_at"),text(item,"status")));
+        }
+        return new Recovery(document,fileHash,signedHash,result);
+    }
     private Reply post(String route,byte[] body,String type) {
         // Reauthentication/retry of GET is safe; a POST is dispatched exactly once.
         var reply=exchange("POST",origin.resolve(route),body,type,tokens.access(),1_000_000,true);
