@@ -6,46 +6,20 @@ import pbl6.ctsv.hocbong.kkht.hocky.entity.HocKyHocBong;
 import pbl6.ctsv.hocbong.kkht.hocky.repository.HocKyRepository;
 import pbl6.ctsv.hocbong.kkht.hocky.validation.MaHocKyValidator;
 
-import java.time.Clock;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.*;
 import pbl6.ctsv.foundation.api.AcademicSemesterSource;
 
 /** Caller owns the authenticated transaction. T01 deliberately does not load grades or finance. */
 public class HocKyService {
-    private static final int CANDIDATE_PAGE_SIZE=100;
-    private static final ZoneId VIETNAM=ZoneId.of("Asia/Ho_Chi_Minh");
-    private static final Comparator<HocKyDtos.HocKyNguonDto> DEFAULT_ORDER=
-        Comparator.comparing(HocKyDtos.HocKyNguonDto::startDate).reversed()
-            .thenComparing(HocKyDtos.HocKyNguonDto::academicYear,Comparator.reverseOrder())
-            .thenComparing(HocKyDtos.HocKyNguonDto::semesterOrder,Comparator.reverseOrder())
-            .thenComparing(HocKyDtos.HocKyNguonDto::code)
-            .thenComparingLong(value->Long.parseLong(value.hocKyNguonId()));
     private final HocKyRepository repo;
     private final AcademicSemesterSource source;
 
-    private final Clock clock;
-
-    public HocKyService(HocKyRepository repo,AcademicSemesterSource source,Clock clock) {
-        this.repo=repo; this.source=source;  this.clock=clock;
+    public HocKyService(HocKyRepository repo,AcademicSemesterSource source) {
+        this.repo=repo; this.source=source;
     }
+    /** Compatibility endpoint; never guesses a semester or scans source dates. */
     public HocKyDtos.HocKyMacDinh hocKyMacDinh() {
-        var today=LocalDate.ofInstant(clock.instant(),VIETNAM);
-        HocKyDtos.HocKyNguonDto best=null;
-        for(int page=0;;page++) {
-            var candidates=source.findStartedPage(today,page,CANDIDATE_PAGE_SIZE);
-            if(candidates.items().isEmpty()) break;
-            for(var candidate:sourceDtos(candidates.items())) {
-                // Candidates are date-descending. Finish the whole best-date group, including page boundaries.
-                if(best!=null && candidate.startDate()!=null && candidate.startDate().compareTo(best.startDate())<0)
-                    return new HocKyDtos.HocKyMacDinh(best,null);
-                if(candidate.selectable() && !LocalDate.parse(candidate.startDate()).isAfter(today)
-                        && (best==null || DEFAULT_ORDER.compare(candidate,best)<0)) best=candidate;
-            }
-            if(((long)page+1)*CANDIDATE_PAGE_SIZE>=candidates.totalElements()) break;
-        }
-        return new HocKyDtos.HocKyMacDinh(best,best==null?"NO_ELIGIBLE_SEMESTER":null);
+        return new HocKyDtos.HocKyMacDinh(null,"MANUAL_SELECTION_REQUIRED");
     }
     public HocKyDtos.HocKyNguonDto layHocKyNguon(long id) {
         var value=source.findById(id).orElseThrow(()->new HocBongFailure(404,"NOT_FOUND"));
@@ -79,12 +53,9 @@ public class HocKyService {
         String reason=null;
         if(!value.present()) reason="SOURCE_NOT_PRESENT";
         else if(period!=null&&period.summer()) reason="SUMMER_MERGED_INTO_SEMESTER_2";
-        else if(value.startDate()==null || value.endDate()!=null && value.startDate().isAfter(value.endDate()))
-            reason="SOURCE_DATES_UNVERIFIED";
         else if(period==null) reason="SEMESTER_MAPPING_REQUIRED";
         else if(hocKy!=null && (!period.academicYear().equals(hocKy.getAcademicYear())
-                || period.semesterOrder()!=hocKy.getSemesterOrder()
-                || !value.startDate().equals(hocKy.getStartDate())))
+                || period.semesterOrder()!=hocKy.getSemesterOrder()))
             reason="SEMESTER_MAPPING_CONFLICT";
         return new Assessment(period,hocKy,reason);
     }

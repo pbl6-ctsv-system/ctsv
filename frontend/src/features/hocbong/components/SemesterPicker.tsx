@@ -13,7 +13,7 @@ import {semesterLabel} from './semester-label.mjs';
 const reasons:Record<string,string>={
  SOURCE_NOT_PRESENT:'Học kỳ không còn hiện diện ở nguồn Đào tạo.',
  SUMMER_MERGED_INTO_SEMESTER_2:'Học kỳ hè không tạo đợt riêng; chọn học kỳ 2.',
- SOURCE_DATES_UNVERIFIED:'Chưa có ngày bắt đầu hoặc khoảng ngày học kỳ không hợp lệ.',
+ SOURCE_DATES_UNVERIFIED:'Thông tin học kỳ nguồn chưa hợp lệ.',
  SEMESTER_MAPPING_REQUIRED:'Chưa xác định được năm học hoặc học kỳ học bổng.',
  SEMESTER_MAPPING_CONFLICT:'Thông tin học kỳ đang có mâu thuẫn ánh xạ.',
 };

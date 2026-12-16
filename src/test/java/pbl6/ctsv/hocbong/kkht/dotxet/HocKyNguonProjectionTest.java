@@ -26,7 +26,7 @@ class HocKyNguonProjectionTest {
     final AcademicSemesterSource source=mock(AcademicSemesterSource.class);
     final ObjectMapper json=new ObjectMapper();
     final Clock clock=Clock.fixed(Instant.parse("2026-11-19T00:00:00Z"),ZoneOffset.UTC);
-    final HocKyService hocKy=new HocKyService(hocKyRepo,source,clock);
+    final HocKyService hocKy=new HocKyService(hocKyRepo,source);
     final HocBongAccess.Actor actor=new HocBongAccess.Actor(301L,null,401L);
     final byte[] version={0,0,0,0,0,0,0,1};
     long nextId=500;

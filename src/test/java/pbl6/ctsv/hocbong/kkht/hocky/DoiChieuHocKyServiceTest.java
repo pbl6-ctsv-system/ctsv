@@ -26,6 +26,24 @@ class DoiChieuHocKyServiceTest {
         a.setSourceKind("ctsv_hoc_ky_id");a.setSourceSemesterCode(id);return a;
     }
     @AfterEach void neverRepairsData() { verify(repo, never()).persist(any()); }
+    @Test void nullCalendarDatesDoNotInvalidateAnExactSemesterAlias() {
+        when(repo.cacAnhXa(7)).thenReturn(List.of(alias("21")));
+        when(source.findById(21)).thenReturn(Optional.of(new AcademicSemesterSource.Semester(
+                21,"2610","SYN",null,null,null,null,true,new byte[8])));
+        assertThat(service.doiChieu(7).trangThai()).isEqualTo(DoiChieuHocKyService.TrangThai.KHOP);
+    }
+    @Test void changedCalendarDateDoesNotChangeSemesterIdentity() {
+        when(repo.cacAnhXa(7)).thenReturn(List.of(alias("21")));
+        when(source.findById(21)).thenReturn(Optional.of(new AcademicSemesterSource.Semester(
+                21,"2610","SYN",null,LocalDate.of(2099,1,1),null,null,true,new byte[8])));
+        assertThat(service.doiChieu(7).trangThai()).isEqualTo(DoiChieuHocKyService.TrangThai.KHOP);
+    }
+    @Test void wrongAcademicPeriodIsStillRejectedWithoutRepair() {
+        when(repo.cacAnhXa(7)).thenReturn(List.of(alias("21")));
+        when(source.findById(21)).thenReturn(Optional.of(new AcademicSemesterSource.Semester(
+                21,"2710","SYN",null,null,null,null,true,new byte[8])));
+        assertThat(service.doiChieu(7).trangThai()).isEqualTo(DoiChieuHocKyService.TrangThai.KY_KHONG_KHOP);
+    }
     @Test void keepsDistinctIdentityDomains() {
         when(repo.cacAnhXa(7)).thenReturn(List.of(alias("21")));
         var r=service.doiChieu(7);

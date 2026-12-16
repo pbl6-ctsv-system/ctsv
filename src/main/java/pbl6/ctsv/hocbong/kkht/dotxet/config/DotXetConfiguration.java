@@ -14,7 +14,6 @@ import pbl6.ctsv.hocbong.web.HocBongWebConfiguration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
-import java.time.Clock;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -38,7 +37,7 @@ public class DotXetConfiguration {
 
     @Bean public PhamViRepository phamViRepository(EntityManager em){return new PhamViRepository(em);}
     @Bean public HocKyRepository hocKyRepository(EntityManager em){return new HocKyRepository(em);}
-    @Bean public HocKyService hocKyService(HocKyRepository repository,AcademicSemesterSource source){return new HocKyService(repository,source,Clock.systemUTC());}
+    @Bean public HocKyService hocKyService(HocKyRepository repository,AcademicSemesterSource source){return new HocKyService(repository,source);}
 
     @Bean
     public pbl6.ctsv.hocbong.kkht.xet.service.KetQuaHoanTatService ketQuaXetHoanTatAccess(EntityManager em,JdbcTemplate jdbc,DotXetRepository roots,ObjectMapper json) {

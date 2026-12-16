@@ -45,7 +45,7 @@ export type SourceSemester={
  selectable:boolean;unavailableReason:string|null;
 };
 export type SourceSemesterPage={items:SourceSemester[];page:number;size:number;totalElements:number};
-export type DefaultSemester={semester:SourceSemester|null;reason:'NO_ELIGIBLE_SEMESTER'|null};
+export type DefaultSemester={semester:SourceSemester|null;reason:'NO_ELIGIBLE_SEMESTER'|'MANUAL_SELECTION_REQUIRED'|null};
 export type SourceSemesterFilters={q?:string;page?:number;size?:number};
 export type RoundConfiguration={ruleVersionId:string;applyGraduationEligibility:boolean;programTypeFilter:ProgramTypeFilter};
 export type ConfigurationSelection={ruleVersionId:string|null;applyGraduationEligibility:boolean|null;programTypeFilter:ProgramTypeFilter|null};
