@@ -14,17 +14,18 @@ import org.springframework.web.bind.annotation.RestController;
 import pbl6.ctsv.drl.assignment.DrlAssignmentCommands;
 import pbl6.ctsv.drl.assignment.DrlAssignmentReader;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Role;
-import pbl6.ctsv.drl.round.DrlRoundAccess;
+import pbl6.ctsv.drl.support.DrlAccess;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.enumValue;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.id;
 import static pbl6.ctsv.drl.web.DrlRequestHeaders.requireIfMatch;
-import static pbl6.ctsv.drl.web.DrlRosterPayload.enumValue;
-import static pbl6.ctsv.drl.web.DrlRoundPayload.id;
 import static pbl6.ctsv.drl.web.DrlWebRequests.actor;
 import static pbl6.ctsv.drl.web.DrlWebRequests.headers;
 import static pbl6.ctsv.drl.web.DrlWebRequests.keyword;
-import static pbl6.ctsv.drl.web.DrlWebRequests.number;
+import static pbl6.ctsv.drl.web.DrlWebRequests.page;
 import static pbl6.ctsv.drl.web.DrlWebRequests.requireQuery;
+import static pbl6.ctsv.drl.web.DrlWebRequests.size;
 import static pbl6.ctsv.drl.web.DrlWebRequests.view;
 
 @RestController
@@ -72,7 +73,7 @@ public final class DrlAssignmentController {
         requireQuery(request, Set.of("role", scope, "keyword", "page", "size"));
         return headers(ResponseEntity.ok()).body(reader.options(actorId, id(roundId, "roundId"), role,
                 id(request.getParameter(scope), scope), keyword(request.getParameter("keyword")),
-                number(request, "page", 0, 0, Integer.MAX_VALUE), number(request, "size", 20, 1, 100)));
+                page(request), size(request)));
     }
 
     @PutMapping("/phan-cong/lop/{classRoundId}")
@@ -112,7 +113,7 @@ public final class DrlAssignmentController {
 
     private long manager(HttpServletRequest request) {
         long actorId = actor(request);
-        DrlRoundAccess.requireManage(authz, actorId);
+        DrlAccess.requireManage(authz, actorId);
         return actorId;
     }
 }

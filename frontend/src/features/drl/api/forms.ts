@@ -1,5 +1,8 @@
 import { apiJson } from '../../../shared/api/http';
 import type { AuthClient } from '../../../shared/types/api';
+import {
+  checkedId, isActions, isId, isLabel, isObject, nullableId, pagination, parseCollection, type DrlCollection,
+} from './codec';
 
 export interface FormReceipt {
   formVersionId: string;
@@ -9,17 +12,13 @@ export interface FormReceipt {
 }
 
 export interface FormItem extends FormReceipt {
+  baseFormVersion?: number | null;
   title: string;
   maxScore: string;
   allowedActions: string[];
 }
 
-export interface FormPage {
-  items: FormItem[];
-  page: { number: number; size: number; totalElements: number; totalPages: number };
-  allowedActions: string[];
-  meta: { moduleCode: 'DRL'; scope: 'QUAN_LY' };
-}
+export type FormPage = DrlCollection<FormItem>;
 
 interface Criterion {
   criterionCode: string;
@@ -63,57 +62,65 @@ export interface FormPayload {
 
 const forms = '/api/ctsv/drl/quan-ly/bieu-mau';
 
-export async function listForms(
-  client: AuthClient, formCode: string, page: number, signal: AbortSignal, size = 20,
-): Promise<FormPage> {
-  const query = new URLSearchParams({ page: String(page), size: String(size) });
-  if (formCode.trim()) {
-    query.set('formCode', formCode.trim());
-  }
-  const { data } = await apiJson<FormPage>(client, forms + '?' + query, { signal });
-  if (!Array.isArray(data.allowedActions) || !Array.isArray(data.items) ||
-      data.page?.number !== page || data.page.size !== size ||
-      data.items.some(item => typeof item.maxScore !== 'string')) {
-    throw new Error('Dữ liệu trang biểu mẫu chưa đầy đủ.');
-  }
-  return data;
-}
-
 function versionPath(id: string): string {
-  if (typeof id !== 'string' || !/^[1-9][0-9]{0,18}$/.test(id) || BigInt(id) > 9223372036854775807n) {
-    throw new Error('Mã phiên bản không hợp lệ.');
-  }
-  return forms + '/' + id;
+  return forms + '/' + checkedId(id);
 }
 
-function validGroup(group: FormDetail['groups'][number]): boolean {
-  if (typeof group.maxScore !== 'string' || !Array.isArray(group.criteria)) {
+function validBaseVersion(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 1);
+}
+
+function isFormItem(value: unknown): value is FormItem {
+  return isObject(value) && isId(value.formVersionId) && typeof value.formCode === 'string' &&
+    typeof value.formVersion === 'number' && Number.isInteger(value.formVersion) && value.formVersion >= 1 &&
+    nullableId(value.baseFormVersionId) && validBaseVersion(value.baseFormVersion) &&
+    typeof value.title === 'string' && typeof value.maxScore === 'string' && isActions(value.allowedActions);
+}
+
+function validGroup(group: unknown): boolean {
+  if (!isObject(group) || typeof group.maxScore !== 'string' || !Array.isArray(group.criteria)) {
     return false;
   }
-  const parents = new Set(group.criteria.filter(row => row.kind === 'SCORING').map(row => row.criterionId));
+  const parents = new Set(
+    group.criteria.filter(row => isObject(row) && row.kind === 'SCORING' && typeof row.criterionId === 'string')
+      .map(row => (row as Record<string, unknown>).criterionId as string),
+  );
   return group.criteria.every(row => {
-    if (typeof row.criterionId !== 'string' || typeof row.criterionCode !== 'string' || typeof row.content !== 'string') {
+    if (!isObject(row) || typeof row.criterionId !== 'string' || typeof row.criterionCode !== 'string' ||
+        typeof row.content !== 'string') {
       return false;
     }
     if (row.kind === 'SCORING') {
       return typeof row.maxScore === 'string' && row.parentCriterionId === null;
     }
     return row.kind === 'GUIDANCE' && row.maxScore === null &&
-      row.parentCriterionId !== null && parents.has(row.parentCriterionId);
+      typeof row.parentCriterionId === 'string' && parents.has(row.parentCriterionId);
   });
 }
 
+export async function listForms(
+  client: AuthClient, formCode: string, page: number, signal: AbortSignal, size = 20,
+): Promise<FormPage> {
+  const query = pagination(page, size);
+  if (formCode.trim()) {
+    query.set('formCode', formCode.trim());
+  }
+  const { data } = await apiJson<unknown>(client, forms + '?' + query, { signal });
+  return parseCollection(data, page, size, isFormItem);
+}
+
 export async function getForm(client: AuthClient, id: string, signal: AbortSignal): Promise<FormDetail> {
-  const { data } = await apiJson<FormDetail>(client, versionPath(id), { signal });
-  if (data.formVersionId !== id) {
+  const { data } = await apiJson<unknown>(client, versionPath(id), { signal });
+  if (!isObject(data) || data.formVersionId !== id) {
     throw new Error('Dữ liệu không khớp với phiên bản đã chọn.');
   }
-  if (!Array.isArray(data.allowedActions) || typeof data.maxScore !== 'string' ||
+  if (!isFormItem(data) || !isLabel(data.generalInstructions) ||
       !Array.isArray(data.groups) || !data.groups.every(validGroup) ||
-      !Array.isArray(data.ratingThresholds) || data.ratingThresholds.some(row => typeof row.minScore !== 'string')) {
+      !Array.isArray(data.ratingThresholds) ||
+      data.ratingThresholds.some(row => !isObject(row) || typeof row.minScore !== 'string' || typeof row.label !== 'string')) {
     throw new Error('Dữ liệu biểu mẫu chưa đầy đủ.');
   }
-  return data;
+  return data as unknown as FormDetail;
 }
 
 export async function saveForm(

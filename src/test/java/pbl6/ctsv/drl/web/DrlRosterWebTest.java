@@ -22,7 +22,7 @@ import pbl6.ctsv.drl.roster.DrlRosterModels.Mode;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Role;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Selection;
 import pbl6.ctsv.drl.roster.DrlRosterQueries;
-import pbl6.ctsv.drl.round.DrlRoundReader.Paging;
+import pbl6.ctsv.drl.support.DrlPaging;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
@@ -145,7 +145,7 @@ class DrlRosterWebTest {
     void bindsPaginationFiltersAndScopeToTheAuthorizedRound() throws Exception {
         var meta = new DrlRosterQueries.Meta("DRL", "QUAN_LY", "19", Map.of("ELIGIBLE", 7L));
         when(queries.preview(17, 19, new Filter(9L, null, 10L, "KS"), null, 1, 5))
-                .thenReturn(new DrlRosterQueries.Collection<>(List.of(), new Paging(1, 5, 7, 2), List.of("create"), meta));
+                .thenReturn(new DrlRosterQueries.Collection<>(List.of(), new DrlPaging(1, 5, 7, 2), List.of("create"), meta));
         mvc.perform(asManager(get(PATH + "/ung-vien").param("facultyId", "9").param("cohortId", "10")
                         .param("curriculumType", "KS").param("page", "1").param("size", "5")))
                 .andExpect(status().isOk())
@@ -155,7 +155,7 @@ class DrlRosterWebTest {
                 .andExpect(jsonPath("$.meta.countsByReason.ELIGIBLE").value(7));
 
         var optionList = new DrlRosterQueries.Collection<DrlRosterQueries.Option>(List.of(),
-                new Paging(0, 20, 0, 0), List.of(), new DrlRosterQueries.Meta("DRL", "QUAN_LY", "19", null));
+                new DrlPaging(0, 20, 0, 0), List.of(), new DrlRosterQueries.Meta("DRL", "QUAN_LY", "19", null));
         when(queries.filters(17, 19, FilterKind.FACULTY, new Filter(null, 42L, null, null), 0, 20)).thenReturn(optionList);
         when(queries.choices(17, 19, Role.ADVISOR, 42, "Nguyễn", 0, 20)).thenReturn(optionList);
         mvc.perform(asManager(get(PATH + "/bo-loc").param("kind", "FACULTY").param("evaluationClassId", "42")))

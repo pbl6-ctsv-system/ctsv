@@ -5,6 +5,7 @@ import { useDirtyGuard } from '../../../shared/hooks/useDirtyGuard';
 import type { AuthClient } from '../../../shared/types/api';
 import { ModalDialog, NoticeBanner, SplitWorkspace, kitStyles as kit } from '../../../shared/ui/kit';
 import { saveForm, type FormDetail, type FormPayload, type FormReceipt } from '../api/forms';
+import { extractFieldErrors, formatScore } from '../shared/format';
 import { FormFields } from './FormFields';
 import { deriveForm, newForm, prepareForm, type FormDraft } from './formModel';
 import styles from './FormEditor.module.css';
@@ -26,7 +27,8 @@ const secondary = `${kit.btn} ${kit.btnSecondary}`;
 const primary = `${kit.btn} ${kit.btnPrimary}`;
 
 function rejected(error: ApiError) {
-  const fields: Errors = {};
+  const fields: Errors = error.code === 'VALIDATION_ERROR' || error.code === 'DRL_GUIDANCE_PARENT_INVALID'
+    ? extractFieldErrors(error) : {};
   let message = errorMessage(error);
   if (error.code === 'DRL_FORM_CODE_EXISTS') {
     fields.formCode = 'Mã này đã có biểu mẫu. Chọn mã khác hoặc tạo phiên bản mới từ danh sách.';
@@ -34,9 +36,7 @@ function rejected(error: ApiError) {
     message = 'Biểu mẫu đã niêm phong. Hãy mở lại phiên bản nguồn để tạo phiên bản mới.';
   } else if (error.code === 'VALIDATION_ERROR' || error.code === 'DRL_GUIDANCE_PARENT_INVALID') {
     for (const item of error.fieldErrors) {
-      if (item.scope === 'FIELD' && item.field && item.message) {
-        fields[item.field] = item.message;
-      } else if (item.scope === 'REQUEST' && item.message) {
+      if (item.scope === 'REQUEST' && item.message) {
         message = item.message;
       }
     }
@@ -58,6 +58,7 @@ export function FormEditor({ client, base, onCancel, onSaved }: Props) {
   const [dirty, setDirty] = useState(false);
   const [checking, setChecking] = useState(false);
   const [issues, setIssues] = useState<{ fields: Errors; message: string }>();
+  const [focusTick, setFocusTick] = useState(0);
   const [confirm, setConfirm] = useState<FormPayload>();
   const [uncertain, setUncertain] = useState<Command>();
   const [busy, setBusy] = useState(false);
@@ -69,6 +70,10 @@ export function FormEditor({ client, base, onCancel, onSaved }: Props) {
   const sending = useRef(false);
   const discard = useDirtyGuard(!receipt && (dirty || busy || !!uncertain));
 
+  useLayoutEffect(() => {
+    form.current?.querySelector<HTMLElement>('input:not(:disabled), select:not(:disabled), textarea:not(:disabled)')?.focus();
+  }, []);
+
   // Navigation is safe only once the dirty guard has been released after a 201.
   useEffect(() => {
     if (receipt) {
@@ -77,14 +82,21 @@ export function FormEditor({ client, base, onCancel, onSaved }: Props) {
   }, [receipt, onSaved]);
 
   useEffect(() => {
-    if (issues || uncertain) {
-      const invalid = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-      const target = invalid ?? notice.current;
-      if (target) {
-        reveal(target);
+    if (focusTick > 0 || uncertain) {
+      const invalids = form.current?.querySelectorAll<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]');
+      if (invalids && invalids.length > 0) {
+        for (const node of invalids) {
+          const group = node.closest('details');
+          if (group) {
+            group.open = true;
+          }
+        }
+        reveal(invalids[0]);
+      } else if (notice.current) {
+        reveal(notice.current);
       }
     }
-  }, [issues, uncertain]);
+  }, [focusTick, uncertain]);
 
   useLayoutEffect(() => {
     if (focusAfterAdd.current) {
@@ -96,13 +108,20 @@ export function FormEditor({ client, base, onCancel, onSaved }: Props) {
     }
   }, [draft]);
 
-  function change(mutate: (next: FormDraft) => void, focus = '') {
+  function change(mutate: (next: FormDraft) => void, focus = '', fieldPath?: string) {
     const next = structuredClone(draft);
     mutate(next);
     focusAfterAdd.current = focus;
     setDraft(next);
     setDirty(true);
-    setIssues(undefined);
+    setIssues(previous => {
+      if (!previous) return undefined;
+      if (!fieldPath) return undefined;
+      if (!(fieldPath in previous.fields)) return previous;
+      const remaining = { ...previous.fields };
+      delete remaining[fieldPath];
+      return Object.keys(remaining).length ? { ...previous, fields: remaining } : undefined;
+    });
   }
 
   function check(event: FormEvent) {
@@ -110,10 +129,11 @@ export function FormEditor({ client, base, onCancel, onSaved }: Props) {
     if (busy || blocked || uncertain || receipt || confirm) {
       return;
     }
-    const { body, errors } = prepareForm(draft, !!base);
+    const { body } = prepareForm(draft, !!base);
     if (!body) {
       setChecking(true);
-      setIssues({ fields: errors, message: 'Kiểm tra các trường được đánh dấu.' });
+      setIssues(undefined);
+      setFocusTick(tick => tick + 1);
       return;
     }
     setChecking(false);
@@ -138,6 +158,7 @@ export function FormEditor({ client, base, onCancel, onSaved }: Props) {
       } else {
         setBlocked([401, 403, 404].includes(error.status) || error.code === 'IDEMPOTENCY_KEY_REUSED');
         setIssues(rejected(error));
+        setFocusTick(tick => tick + 1);
       }
     } finally {
       sending.current = false;
@@ -147,7 +168,9 @@ export function FormEditor({ client, base, onCancel, onSaved }: Props) {
   }
 
   const locked = busy || !!receipt || !!uncertain || blocked;
-  const errors = issues?.fields ?? (checking ? prepareForm(draft, !!base).errors : {});
+  const clientErrors = checking ? prepareForm(draft, !!base).errors : {};
+  const errors = { ...clientErrors, ...(issues?.fields ?? {}) };
+  const bannerMessage = issues?.message ?? (Object.keys(clientErrors).length > 0 ? 'Kiểm tra các trường được đánh dấu.' : undefined);
   return (
     <SplitWorkspace>
       <form className={styles.editor} ref={form} noValidate autoComplete="off" onSubmit={check}
@@ -162,7 +185,7 @@ export function FormEditor({ client, base, onCancel, onSaved }: Props) {
           <p>{base ? `Tạo phiên bản mới từ ${base.formCode} phiên bản ${base.formVersion}. Bản gốc được giữ nguyên.`
             : 'Tạo biểu mẫu mới. Phiên bản đầu tiên sẽ được niêm phong sau khi xác nhận.'}</p>
         </header>
-        {(issues || uncertain) && (
+        {(bannerMessage || uncertain) && (
           <div ref={notice} tabIndex={-1}>
             {uncertain ? (
               <NoticeBanner tone="warn" title="Chưa xác định được kết quả tạo biểu mẫu"
@@ -170,7 +193,7 @@ export function FormEditor({ client, base, onCancel, onSaved }: Props) {
                   onClick={() => void submit(uncertain)}>Xác nhận lại</button>}>
                 Hệ thống đã giữ nguyên nội dung. Xác nhận lại để kiểm tra cùng một yêu cầu.
               </NoticeBanner>
-            ) : <NoticeBanner tone="err">{issues?.message}</NoticeBanner>}
+            ) : <NoticeBanner tone="err">{bannerMessage}</NoticeBanner>}
           </div>
         )}
         <fieldset className={styles.fields} disabled={locked}>
@@ -205,7 +228,7 @@ export function FormEditor({ client, base, onCancel, onSaved }: Props) {
             <strong>{confirm.title}</strong>
             <p>{base ? `Kế thừa ${base.formCode} phiên bản ${base.formVersion}` : `Mã ${confirm.formCode} · Phiên bản 1`}</p>
             <p>{confirm.groups.length} nhóm · {confirm.groups.reduce((n, g) => n + g.criteria.length, 0)} dòng
-              {' · '}{confirm.ratingThresholds.length} ngưỡng · Tối đa {confirm.maxScore.replace('.', ',')} điểm</p>
+              {' · '}{confirm.ratingThresholds.length} ngưỡng · Tối đa {formatScore(confirm.maxScore)} điểm</p>
             <p>Sau khi niêm phong, bạn chỉ có thể điều chỉnh bằng cách tạo phiên bản mới.</p>
           </div>
         </ModalDialog>

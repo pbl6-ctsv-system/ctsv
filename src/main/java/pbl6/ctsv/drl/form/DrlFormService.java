@@ -9,10 +9,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlAccess;
+import pbl6.ctsv.drl.support.DrlProblem;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
-
-import static pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode.DRL;
 
 /** School-wide form management. Consumers of pinned versions apply their own scope before using the reader. */
 public final class DrlFormService {
@@ -33,29 +32,29 @@ public final class DrlFormService {
     }
 
     public DrlFormReader.Page list(long actor, int page, int size, String formCode) {
-        requireManagement(actor);
+        DrlAccess.requireManage(access, actor);
         return reader.list(page, size, formCode);
     }
 
     public DrlFormReader.Detail detail(long actor, long id) {
-        requireManagement(actor);
+        DrlAccess.requireManage(access, actor);
         return reader.read(id);
     }
 
     public WriteResult save(long actor, Long baseId, UUID key, byte[] body) {
-        requireManagement(actor);
+        DrlAccess.requireManage(access, actor);
         String payload = DrlFormPayload.normalize(body, baseId != null);
         byte[] fingerprint = fingerprint(baseId, payload);
         var command = new DrlFormCommands.Command(actor, baseId, key);
         try {
             return transaction.execute(status -> {
-                requireManagement(actor);
+                DrlAccess.requireManage(access, actor);
                 commands.lock(command);
                 var original = commands.receipt(command);
                 if (original.isPresent()) {
                     var saved = original.get();
                     if (!MessageDigest.isEqual(fingerprint, saved.fingerprint())) {
-                        throw DrlProblemAdvice.keyReused();
+                        throw DrlProblem.keyReused();
                     }
                     return new WriteResult(saved.receipt(), true);
                 }
@@ -66,14 +65,7 @@ public final class DrlFormService {
                 return new WriteResult(receipt, false);
             });
         } catch (DataAccessException | TransactionException failure) {
-            throw DrlProblemAdvice.rejectedWrite(failure);
-        }
-    }
-
-    private void requireManagement(long actor) {
-        var decision = access.checkManagement(actor, DRL, "drl.round.manage");
-        if (!decision.allowed()) {
-            throw DrlProblemAdvice.forbidden(decision);
+            throw DrlProblem.rejectedWrite(failure);
         }
     }
 

@@ -1,5 +1,8 @@
 import type { AssignmentOverview, AssignmentPosition, ClassScope, FacultyScope } from '../api/assignments';
+import { plainText } from '../shared/format';
 import { scopeKey, scopeName } from './assignmentLabels';
+
+export { plainText };
 
 export interface AssignmentFilters {
   faculty: string;
@@ -9,10 +12,6 @@ export interface AssignmentFilters {
 }
 
 export const initialFilters: AssignmentFilters = { faculty: '', keyword: '', status: '', page: 0 };
-
-export function plainText(value: string) {
-  return value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-}
 
 function personText(position: AssignmentPosition) {
   const person = position.assigned ?? position.suggested;

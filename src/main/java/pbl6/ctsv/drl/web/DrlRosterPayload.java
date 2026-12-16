@@ -1,16 +1,7 @@
 package pbl6.ctsv.drl.web;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.StreamReadConstraints;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectReader;
-import com.fasterxml.jackson.databind.json.JsonMapper;
 import jakarta.servlet.http.HttpServletRequest;
-import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,32 +13,36 @@ import pbl6.ctsv.drl.roster.DrlRosterModels.FacultyAssignment;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Filter;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Mode;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Selection;
+import pbl6.ctsv.drl.support.DrlProblem;
 
-import static pbl6.ctsv.drl.web.DrlProblemAdvice.invalidField;
-import static pbl6.ctsv.drl.web.DrlProblemAdvice.invalidRequest;
-import static pbl6.ctsv.drl.web.DrlRoundPayload.id;
+import static pbl6.ctsv.drl.support.DrlProblem.invalidField;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.absent;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.enumValue;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.id;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.nullableId;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.optionalId;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.readObject;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.requireAllowedFields;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.requireObject;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.text;
 
 final class DrlRosterPayload {
     private static final int MAX_BYTES = 4 * 1024 * 1024;
     private static final int MAX_IDS = 10_000;
     private static final Set<String> FILTER_FIELDS = Set.of(
             "facultyId", "evaluationClassId", "cohortId", "curriculumType");
-    private static final ObjectReader JSON = JsonMapper.builder(JsonFactory.builder()
-                    .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(8).build()).build())
-            .build().reader().with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
-            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private DrlRosterPayload() {}
 
     static Selection check(HttpServletRequest request) {
-        JsonNode input = read(request);
-        fields(input, "", Set.of("selection"));
+        JsonNode input = readObject(request, MAX_BYTES, DrlProblem::rosterPayloadTooLarge);
+        requireAllowedFields(input, "", Set.of("selection"), null);
         return selection(input.get("selection"));
     }
 
     static Command command(HttpServletRequest request) {
-        JsonNode input = read(request);
-        fields(input, "", Set.of("selection", "classAssignments", "facultyAssignments"));
+        JsonNode input = readObject(request, MAX_BYTES, DrlProblem::rosterPayloadTooLarge);
+        requireAllowedFields(input, "", Set.of("selection", "classAssignments", "facultyAssignments"), null);
         return new Command(selection(input.get("selection")), classes(input.get("classAssignments")),
                 faculties(input.get("facultyAssignments")));
     }
@@ -59,32 +54,21 @@ final class DrlRosterPayload {
                 curriculum(request.getParameter("curriculumType"), "curriculumType"));
     }
 
-    static <E extends Enum<E>> E enumValue(Class<E> type, String value, String field) {
-        if (value != null) {
-            try {
-                return Enum.valueOf(type, value);
-            } catch (IllegalArgumentException ignored) {
-                // Report unsupported values without including input in the response.
-            }
-        }
-        throw invalidField(field, "Giá trị lựa chọn không hợp lệ.");
-    }
-
     private static Selection selection(JsonNode node) {
-        requireObject(node, "selection");
+        requireObject(node, "selection", null);
         Mode mode = enumValue(Mode.class, text(node.get("mode")), "selection.mode");
         return switch (mode) {
             case ALL_FILTERED -> {
-                fields(node, "selection", Set.of("mode", "filter"));
+                requireAllowedFields(node, "selection", Set.of("mode", "filter"), null);
                 yield new Selection(mode, filter(node.get("filter")), List.of(), List.of());
             }
             case CLASSES_IN_FILTER -> {
-                fields(node, "selection", Set.of("mode", "filter", "evaluationClassIds"));
+                requireAllowedFields(node, "selection", Set.of("mode", "filter", "evaluationClassIds"), null);
                 yield new Selection(mode, filter(node.get("filter")),
                         ids(node.get("evaluationClassIds"), "selection.evaluationClassIds"), List.of());
             }
             case STUDENTS -> {
-                fields(node, "selection", Set.of("mode", "studentIds"));
+                requireAllowedFields(node, "selection", Set.of("mode", "studentIds"), null);
                 yield new Selection(mode, null, List.of(), ids(node.get("studentIds"), "selection.studentIds"));
             }
         };
@@ -92,7 +76,7 @@ final class DrlRosterPayload {
 
     private static Filter filter(JsonNode node) {
         String field = "selection.filter";
-        fields(node, field, FILTER_FIELDS);
+        requireAllowedFields(node, field, FILTER_FIELDS, null);
         return new Filter(nullableId(node.get("facultyId"), field + ".facultyId"),
                 nullableId(node.get("evaluationClassId"), field + ".evaluationClassId"),
                 nullableId(node.get("cohortId"), field + ".cohortId"),
@@ -116,14 +100,14 @@ final class DrlRosterPayload {
             return Map.of();
         }
         String field = "classAssignments";
-        requireObject(node, field);
+        requireObject(node, field, null);
         var assignments = new HashMap<Long, ClassAssignment>();
         node.fields().forEachRemaining(entry -> {
             long classId = id(entry.getKey(), field);
             String path = field + "." + classId;
             JsonNode value = entry.getValue();
             if (!absent(value)) {
-                fields(value, path, Set.of("leaderStudentId", "advisorStaffId"));
+                requireAllowedFields(value, path, Set.of("leaderStudentId", "advisorStaffId"), null);
                 Long leader = nullableId(value.get("leaderStudentId"), path + ".leaderStudentId");
                 Long advisor = nullableId(value.get("advisorStaffId"), path + ".advisorStaffId");
                 if (leader != null || advisor != null) {
@@ -139,14 +123,14 @@ final class DrlRosterPayload {
             return Map.of();
         }
         String field = "facultyAssignments";
-        requireObject(node, field);
+        requireObject(node, field, null);
         var assignments = new HashMap<Long, FacultyAssignment>();
         node.fields().forEachRemaining(entry -> {
             long facultyId = id(entry.getKey(), field);
             String path = field + "." + facultyId;
             JsonNode value = entry.getValue();
             if (!absent(value)) {
-                fields(value, path, Set.of("representativeStaffId"));
+                requireAllowedFields(value, path, Set.of("representativeStaffId"), null);
                 Long representative = nullableId(value.get("representativeStaffId"), path + ".representativeStaffId");
                 if (representative != null) {
                     assignments.put(facultyId, new FacultyAssignment(representative));
@@ -163,14 +147,6 @@ final class DrlRosterPayload {
         throw invalidField(field, "Hệ đào tạo phải là CN hoặc KS.");
     }
 
-    private static Long optionalId(String value, String field) {
-        return value == null ? null : id(value, field);
-    }
-
-    private static Long nullableId(JsonNode node, String field) {
-        return absent(node) ? null : id(text(node), field);
-    }
-
     private static String nullableText(JsonNode node, String field) {
         if (absent(node)) {
             return null;
@@ -179,49 +155,5 @@ final class DrlRosterPayload {
             throw invalidField(field, "Giá trị phải là chuỗi.");
         }
         return node.textValue();
-    }
-
-    private static String text(JsonNode node) {
-        return node != null && node.isTextual() ? node.textValue() : null;
-    }
-
-    private static boolean absent(JsonNode node) {
-        return node == null || node.isNull();
-    }
-
-    private static void requireObject(JsonNode node, String field) {
-        if (node == null || !node.isObject()) {
-            if (field.isEmpty()) {
-                throw invalidRequest("Cần gửi một đối tượng JSON.");
-            }
-            throw invalidField(field, "Cần gửi một đối tượng JSON.");
-        }
-    }
-
-    private static void fields(JsonNode node, String path, Set<String> expected) {
-        requireObject(node, path);
-        node.fieldNames().forEachRemaining(field -> {
-            if (!expected.contains(field)) {
-                String location = path.isEmpty() ? "request" : path;
-                if (field.matches("[A-Za-z][A-Za-z0-9_]{0,63}")) {
-                    location = path.isEmpty() ? field : path + "." + field;
-                }
-                throw invalidField(location, "Trường không được hỗ trợ.");
-            }
-        });
-    }
-
-    private static JsonNode read(HttpServletRequest request) {
-        DrlWebRequests.requireJson(request);
-        try {
-            byte[] bytes = request.getInputStream().readNBytes(MAX_BYTES + 1);
-            if (bytes.length > MAX_BYTES) {
-                throw DrlProblemAdvice.rosterPayloadTooLarge();
-            }
-            String json = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
-            return JSON.readTree(json);
-        } catch (IOException ignored) {
-            throw invalidRequest("Dữ liệu yêu cầu phải là JSON UTF-8 hợp lệ và không có trường trùng.");
-        }
     }
 }

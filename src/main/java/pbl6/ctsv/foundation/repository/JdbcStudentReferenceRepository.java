@@ -259,6 +259,12 @@ public final class JdbcStudentReferenceRepository implements StudentReferenceSou
                 (row, index) -> new ManagingUnit(row.getLong(1), row.getString(2), row.getString(3)));
     }
 
+    @Override
+    public Map<Long, SemesterIdentity> semesterIdentities(Set<Long> ids) {
+        return identities(ids, "SELECT s.id, s.ma, s.ten FROM dbo.hoc_ky s",
+                (row, index) -> new SemesterIdentity(row.getLong(1), row.getString(2), row.getString(3)));
+    }
+
     private <T> Map<Long, T> identities(Set<Long> ids, String query, RowMapper<T> mapper) {
         ReferenceQueries.requireTransaction();
         String scope = ReferenceQueries.ids(ids);

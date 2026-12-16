@@ -17,13 +17,19 @@ import org.springframework.web.bind.annotation.RestController;
 import pbl6.ctsv.drl.form.DrlFormPayload;
 import pbl6.ctsv.drl.form.DrlFormReader;
 import pbl6.ctsv.drl.form.DrlFormService;
+import pbl6.ctsv.drl.support.DrlAccess;
+import pbl6.ctsv.drl.support.DrlPaging;
+import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 
-import static pbl6.ctsv.drl.web.DrlProblemAdvice.invalidField;
+import static pbl6.ctsv.drl.support.DrlProblem.invalidField;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.id;
 import static pbl6.ctsv.drl.web.DrlWebRequests.actor;
 import static pbl6.ctsv.drl.web.DrlWebRequests.headers;
-import static pbl6.ctsv.drl.web.DrlWebRequests.number;
+import static pbl6.ctsv.drl.web.DrlWebRequests.page;
 import static pbl6.ctsv.drl.web.DrlWebRequests.requireJson;
 import static pbl6.ctsv.drl.web.DrlWebRequests.requireQuery;
+import static pbl6.ctsv.drl.web.DrlWebRequests.size;
 
 @RestController
 @RequestMapping(DrlFormController.PATH)
@@ -34,53 +40,56 @@ public final class DrlFormController {
     private static final List<String> ADJUST = List.of("adjust");
     private static final List<String> CREATE = List.of("create");
 
-    record Paging(int number, int size, long totalElements, long totalPages) {}
     record Meta(String moduleCode, String scope) {}
     record Item(@JsonUnwrapped DrlFormReader.Item form, List<String> allowedActions) {}
     record Detail(@JsonUnwrapped DrlFormReader.Detail form, List<String> allowedActions) {}
-    record Collection(List<Item> items, Paging page, List<String> allowedActions, Meta meta) {}
+    record Collection(List<Item> items, DrlPaging page, List<String> allowedActions, Meta meta) {}
 
     private final DrlFormService service;
+    private final FoundationAuthzPort authz;
 
-    public DrlFormController(DrlFormService service) {
+    public DrlFormController(DrlFormService service, FoundationAuthzPort authz) {
         this.service = service;
+        this.authz = authz;
     }
 
     @GetMapping
     ResponseEntity<Collection> list(HttpServletRequest request) {
-        long actor = actor(request);
+        long actor = manager(request);
         requireQuery(request, Set.of("page", "size", "formCode"));
-        int page = number(request, "page", 0, 0, Integer.MAX_VALUE);
-        int size = number(request, "size", 20, 1, 100);
+        int pageNumber = page(request);
+        int pageSize = size(request);
         String code = request.getParameter("formCode");
         if (code != null) {
             code = DrlFormPayload.trimCode(code);
             if (code.isEmpty() || code.length() > 64) {
-                throw invalidField("formCode", "Mã biểu mẫu phải có từ 1 đến 64 đơn vị UTF-16.");
+                throw invalidField("formCode", "Mã biểu mẫu phải có từ 1 đến 64 ký tự.");
             }
         }
-        var result = service.list(actor, page, size, code);
+        var result = service.list(actor, pageNumber, pageSize, code);
         var items = result.items().stream().map(row -> new Item(row, ADJUST)).toList();
-        var paging = new Paging(page, size, result.totalElements(), Math.ceilDiv(result.totalElements(), size));
+        var paging = DrlPaging.of(pageNumber, pageSize, result.totalElements());
         return headers(ResponseEntity.ok()).body(new Collection(items, paging, CREATE, new Meta("DRL", "QUAN_LY")));
     }
 
     @GetMapping("/{formVersionId}")
     ResponseEntity<Detail> detail(HttpServletRequest request, @PathVariable String formVersionId) {
-        long actor = actor(request);
+        long actor = manager(request);
         requireQuery(request, Set.of());
-        return headers(ResponseEntity.ok()).body(new Detail(service.detail(actor, id(formVersionId)), ADJUST));
+        return headers(ResponseEntity.ok())
+                .body(new Detail(service.detail(actor, id(formVersionId, "formVersionId")), ADJUST));
     }
 
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<DrlFormService.Receipt> create(HttpServletRequest request) throws IOException {
-        return write(request, actor(request), null);
+        return write(request, manager(request), null);
     }
 
     @PostMapping(value = "/{formVersionId}/phien-ban", produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<DrlFormService.Receipt> derive(HttpServletRequest request, @PathVariable String formVersionId)
             throws IOException {
-        return write(request, actor(request), id(formVersionId));
+        long actor = manager(request);
+        return write(request, actor, id(formVersionId, "formVersionId"));
     }
 
     private ResponseEntity<DrlFormService.Receipt> write(HttpServletRequest request, long actor, Long baseId)
@@ -89,7 +98,7 @@ public final class DrlFormController {
         requireQuery(request, Set.of());
         var key = DrlRequestHeaders.requireIdempotencyKey(request);
         if (request.getContentLengthLong() > MAX_BYTES) {
-            throw DrlProblemAdvice.payloadTooLarge();
+            throw DrlProblem.payloadTooLarge();
         }
         byte[] input = request.getInputStream().readNBytes(MAX_BYTES + 1);
         var result = service.save(actor, baseId, key, input);
@@ -98,14 +107,9 @@ public final class DrlFormController {
                 .header("Idempotency-Replayed", Boolean.toString(result.replayed())).body(result.receipt());
     }
 
-    private static long id(String value) {
-        if (value.matches("[1-9][0-9]{0,18}")) {
-            try {
-                return Long.parseLong(value);
-            } catch (NumberFormatException overflow) {
-                throw invalidField("formVersionId", "ID phiên bản vượt miền cho phép.");
-            }
-        }
-        throw invalidField("formVersionId", "ID phiên bản phải là số nguyên dương.");
+    private long manager(HttpServletRequest request) {
+        long actorId = actor(request);
+        DrlAccess.requireManage(authz, actorId);
+        return actorId;
     }
 }

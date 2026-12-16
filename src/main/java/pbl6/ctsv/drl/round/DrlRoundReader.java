@@ -7,34 +7,43 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeFormatterBuilder;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.drl.round.DrlRoundAccess.ReadPermissions;
-import pbl6.ctsv.drl.round.DrlRoundModels.RoundStatus;
 import pbl6.ctsv.drl.round.DrlRoundModels.Schedule;
-import pbl6.ctsv.drl.round.DrlRoundModels.View;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlAccess;
+import pbl6.ctsv.drl.support.DrlPaging;
+import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlSqlSupport;
+import pbl6.ctsv.drl.support.DrlView;
+import pbl6.ctsv.drl.support.DrlWire;
+import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterIdentity;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.StudentIdentity;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.TrainingClass;
+
+import static pbl6.ctsv.drl.support.DrlWire.id;
+import static pbl6.ctsv.drl.support.DrlWire.wire;
 
 /** Read model for the school-wide round and personal-deadline screens. */
 public final class DrlRoundReader {
-    public record Paging(int number, int size, long totalElements, long totalPages) {}
     public record Meta(String moduleCode, String scope, @JsonInclude(JsonInclude.Include.NON_NULL) String roundId) {}
-    public record Collection<T>(List<T> items, Paging page, List<String> allowedActions, Meta meta) {}
+    public record Collection<T>(List<T> items, DrlPaging page, List<String> allowedActions, Meta meta) {}
 
-    public record RoundItem(String roundId, String roundCode, String title, String semesterId, String formVersionId,
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record RoundItem(String roundId, String roundCode, String title, String semesterId,
+                            String semesterCode, String semesterName, String formVersionId,
+                            String formCode, int formVersion, String formTitle,
                             RoundStatus status, List<String> allowedActions) {}
 
     public record WireSchedule(String selfStartAt, String commonSelfDeadline, String classStartAt,
@@ -46,27 +55,31 @@ public final class DrlRoundReader {
     public record SemesterItem(String semesterId, String semesterCode, String semesterName, List<String> allowedActions) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record DeadlineDetail(String roundId, String classRoundId, String ballotId, String studentId,
-                                 boolean selfConfirmed, String classLockedAt, String commonSelfDeadline,
-                                 String classDeadline, String extendedSelfDeadline, String effectiveSelfDeadline,
+    public record DeadlineDetail(String roundId, String classRoundId, String evaluationClassId,
+                                 String evaluationClassName, String ballotId, String studentId,
+                                 String studentCode, String studentName, boolean selfConfirmed,
+                                 String classLockedAt, String commonSelfDeadline, String classDeadline,
+                                 String extendedSelfDeadline, String effectiveSelfDeadline,
                                  List<String> allowedActions) {}
 
-    public record DeadlineItem(@JsonUnwrapped DeadlineDetail deadline, String studentCode, String studentName) {}
-
     record RoundRow(long roundId, String roundCode, String title, long semesterId, long formVersionId,
-                    RoundStatus status, Schedule schedule, byte[] version) {}
+                    String formCode, int formVersion, String formTitle, RoundStatus status,
+                    Schedule schedule, byte[] version) {}
 
-    record DeadlineRow(long roundId, long classRoundId, long ballotId, long studentId,
+    record DeadlineRow(long roundId, long classRoundId, long evaluationClassId, long ballotId, long studentId,
                        boolean selfConfirmed, Instant classLockedAt, Instant dossierCreatedAt, RoundStatus status,
                        Instant commonSelfDeadline, Instant classDeadline, Instant extendedSelfDeadline, byte[] version) {}
 
     private static final List<String> NO_ACTIONS = List.of();
     private static final List<String> UPDATE = List.of("update");
     private static final List<String> CREATE = List.of("create");
-    private static final DateTimeFormatter WIRE_TIME = new DateTimeFormatterBuilder().appendInstant(7).toFormatter();
-    private static final String ROUND_COLUMNS = "d.ID, d.MaDot, d.TenDot, d.HocKyID, d.BieuMauID, d.TrangThai";
+    private static final String ROUND_COLUMNS = """
+            d.ID, d.MaDot, d.TenDot, d.HocKyID, d.BieuMauID,
+            bm.MaBieuMau, bm.SoPhienBan, bm.TenBieuMau, d.TrangThai
+            """;
+    private static final String ROUND_FROM = " FROM dbo.RLDot AS d JOIN dbo.RLBieuMau AS bm ON bm.ID = d.BieuMauID";
     private static final String BALLOT_COLUMNS = """
-            d.ID AS DotID, l.ID AS LopDotID, p.ID AS PhieuID, p.SinhVienID,
+            d.ID AS DotID, l.ID AS LopDotID, l.LopID, p.ID AS PhieuID, p.SinhVienID,
             p.XacNhanSV, l.NgayChotLop, l.NgayLapHoSo, d.TrangThai, d.KetThucSV, d.KetThucLop, p.HanGiaHanSV
             """;
     private static final String BALLOT_JOINS = """
@@ -106,41 +119,47 @@ public final class DrlRoundReader {
         return read.execute(transaction -> {
             ReadPermissions permissions = DrlRoundAccess.readPermissions(authz, actor);
             var params = scopeParameters(permissions);
-            String filter = " FROM dbo.RLDot AS d WHERE 1 = 1" + ROUND_VISIBILITY;
+            String filter = ROUND_FROM + " WHERE 1 = 1" + ROUND_VISIBILITY;
             if (semesterId != null) {
                 filter += " AND d.HocKyID = :semesterId";
                 params.addValue("semesterId", semesterId);
             }
             if (status != null) {
                 filter += " AND d.TrangThai = :status";
-                params.addValue("status", statusValue(status));
+                params.addValue("status", DrlWire.statusValue(status));
             }
             long total = namedJdbc.queryForObject("SELECT COUNT_BIG(*)" + filter, params, Long.class);
             pagination(params, page, size);
-            var items = namedJdbc.query("SELECT " + ROUND_COLUMNS + filter
+            var rows = namedJdbc.query("SELECT " + ROUND_COLUMNS + filter
                             + " ORDER BY d.ID DESC OFFSET :offset ROWS FETCH NEXT :size ROWS ONLY", params,
-                    (row, index) -> roundItem(mapRound(row, null, null), permissions.manage()));
+                    (row, index) -> mapRound(row, null, null));
+            var semesterIds = rows.stream().map(RoundRow::semesterId).collect(Collectors.toSet());
+            var semesters = semesterIds.isEmpty() ? Map.<Long, SemesterIdentity>of()
+                    : safeMap(students.semesterIdentities(semesterIds));
+            var items = rows.stream()
+                    .map(row -> roundItem(row, semesters.get(row.semesterId()), permissions.manage()))
+                    .toList();
             return collection(items, page, size, total, permissions.manage() ? CREATE : NO_ACTIONS, null);
         });
     }
 
     public Collection<SemesterItem> semesters(long actor, int page, int size, String keyword) {
-        DrlRoundAccess.requireManage(authz, actor);
+        DrlAccess.requireManage(authz, actor);
         try {
             return read.execute(transaction -> {
                 var source = sync.acquireVerifiedSnapshotGate(Set.of("plans"));
-                DrlRoundAccess.requireManage(authz, actor);
+                DrlAccess.requireManage(authz, actor);
                 var result = students.findSemesters(source, keyword, page, size);
                 var items = result.items().stream().map(semester -> new SemesterItem(id(semester.id()),
                         semester.code(), semester.name(), NO_ACTIONS)).toList();
                 return collection(items, page, size, result.totalElements(), NO_ACTIONS, null);
             });
         } catch (FoundationSyncReadPort.ReadUnavailable unavailable) {
-            throw DrlProblemAdvice.syncUnavailable(unavailable);
+            throw DrlProblem.syncUnavailable(unavailable);
         }
     }
 
-    public View detail(long actor, long roundId) {
+    public DrlView detail(long actor, long roundId) {
         DrlRoundAccess.readPermissions(authz, actor);
         return read.execute(transaction -> {
             lockRoundForRead(roundId);
@@ -150,19 +169,19 @@ public final class DrlRoundReader {
                 boolean visible = !namedJdbc.queryForList("SELECT d.ID FROM dbo.RLDot AS d WHERE d.ID = :roundId"
                         + ROUND_VISIBILITY, params, Long.class).isEmpty();
                 if (!visible) {
-                    throw DrlProblemAdvice.notFound();
+                    throw DrlProblem.notFound();
                 }
             }
             return renderRound(readRound(roundId), permissions.full(), permissions.manage());
         });
     }
 
-    public Collection<DeadlineItem> deadlines(long actor, long roundId, int page, int size, Long classRoundId,
-                                               Long studentId) {
-        DrlRoundAccess.requireManage(authz, actor);
+    public Collection<DeadlineDetail> deadlines(long actor, long roundId, int page, int size, Long classRoundId,
+                                                Long studentId) {
+        DrlAccess.requireManage(authz, actor);
         return read.execute(transaction -> {
             lockRoundForRead(roundId);
-            DrlRoundAccess.requireManage(authz, actor);
+            DrlAccess.requireManage(authz, actor);
             Instant now = serverTime();
             var params = new MapSqlParameterSource("roundId", roundId);
             String filter = BALLOT_JOINS + " WHERE d.ID = :roundId";
@@ -179,19 +198,26 @@ public final class DrlRoundReader {
             var rows = namedJdbc.query("SELECT " + BALLOT_COLUMNS + filter
                             + " ORDER BY p.ID OFFSET :offset ROWS FETCH NEXT :size ROWS ONLY", params,
                     (row, index) -> mapDeadline(row, null));
+            var classIds = rows.stream().map(DeadlineRow::evaluationClassId).collect(Collectors.toSet());
             var studentIds = rows.stream().map(DeadlineRow::studentId).collect(Collectors.toSet());
-            var identities = students.studentIdentities(studentIds);
-            var items = rows.stream().map(row -> deadlineItem(row, identities.get(row.studentId()), now)).toList();
+            var classes = classIds.isEmpty() ? Map.<Long, TrainingClass>of()
+                    : safeMap(students.classIdentities(classIds));
+            var identities = studentIds.isEmpty() ? Map.<Long, StudentIdentity>of()
+                    : safeMap(students.studentIdentities(studentIds));
+            var items = rows.stream()
+                    .map(row -> deadlineDetail(row, classes.get(row.evaluationClassId()),
+                            identities.get(row.studentId()), now))
+                    .toList();
             return collection(items, page, size, total, NO_ACTIONS, id(roundId));
         });
     }
 
-    public View deadline(long actor, long roundId, long ballotId) {
-        DrlRoundAccess.requireManage(authz, actor);
+    public DrlView deadline(long actor, long roundId, long ballotId) {
+        DrlAccess.requireManage(authz, actor);
         return read.execute(transaction -> {
             lockRoundForRead(roundId);
             lockDeadlineWithinRound(roundId, ballotId);
-            DrlRoundAccess.requireManage(authz, actor);
+            DrlAccess.requireManage(authz, actor);
             return renderDeadline(readDeadline(roundId, ballotId), serverTime(), false);
         });
     }
@@ -204,7 +230,7 @@ public final class DrlRoundReader {
     // could block the updater's promotion to X while the reader waits on its CAS.
     void lockDeadlineWithinRound(long roundId, long ballotId) {
         long classRoundId = jdbc.queryForList("SELECT l.ID " + BALLOT_JOINS + "WHERE d.ID = ? AND p.ID = ?",
-                Long.class, roundId, ballotId).stream().findFirst().orElseThrow(DrlProblemAdvice::notFound);
+                Long.class, roundId, ballotId).stream().findFirst().orElseThrow(DrlProblem::notFound);
         lockExisting("""
                 SELECT ID FROM dbo.RLLopDot WITH (UPDLOCK, HOLDLOCK, INDEX(PK_RLLopDot)) WHERE ID = ?
                 """, classRoundId);
@@ -215,18 +241,19 @@ public final class DrlRoundReader {
 
     private void lockExisting(String sql, Object... parameters) {
         if (jdbc.queryForList(sql, Long.class, parameters).isEmpty()) {
-            throw DrlProblemAdvice.notFound();
+            throw DrlProblem.notFound();
         }
     }
 
     RoundRow readRound(long roundId) {
         return jdbc.query("SELECT " + ROUND_COLUMNS + """
                 , d.BatDauSV, d.KetThucSV, d.BatDauLop, d.KetThucLop, v.PhienBan AS AggregateVersion
-                FROM dbo.RLDot AS d LEFT JOIN dbo.RLDotPhienBan AS v ON v.DotID = d.ID
+                """ + ROUND_FROM + """
+                 LEFT JOIN dbo.RLDotPhienBan AS v ON v.DotID = d.ID
                 WHERE d.ID = ?
                 """, (row, index) -> mapRound(row, new Schedule(instant(row, "BatDauSV"), instant(row, "KetThucSV"),
                 instant(row, "BatDauLop"), instant(row, "KetThucLop")), row.getBytes("AggregateVersion")), roundId)
-                .stream().findFirst().orElseThrow(DrlProblemAdvice::notFound);
+                .stream().findFirst().orElseThrow(DrlProblem::notFound);
     }
 
     DeadlineRow readDeadline(long roundId, long ballotId) {
@@ -234,64 +261,64 @@ public final class DrlRoundReader {
                 LEFT JOIN dbo.RLPhieuPhienBan AS v ON v.PhieuID = p.ID
                 WHERE d.ID = ? AND p.ID = ?
                 """, (row, index) -> mapDeadline(row, row.getBytes("AggregateVersion")), roundId, ballotId)
-                .stream().findFirst().orElseThrow(DrlProblemAdvice::notFound);
+                .stream().findFirst().orElseThrow(DrlProblem::notFound);
     }
 
     Instant serverTime() {
-        return jdbc.queryForObject("SELECT TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00') AS NowUtc",
-                (row, index) -> instant(row, "NowUtc"));
+        return DrlSqlSupport.serverTime(jdbc);
     }
 
-    View renderRound(RoundRow row, boolean full, boolean manage) {
-        RoundItem item = roundItem(row, manage);
+    DrlView renderRound(RoundRow row, boolean full, boolean manage) {
+        SemesterIdentity semester = safeMap(students.semesterIdentities(Set.of(row.semesterId())))
+                .get(row.semesterId());
+        RoundItem item = roundItem(row, semester, manage);
         WireSchedule schedule = null;
         if (full) {
             var window = row.schedule();
             schedule = new WireSchedule(wire(window.selfStartAt()), wire(window.commonSelfDeadline()),
                     wire(window.classStartAt()), wire(window.classDeadline()));
         }
-        return View.render(mapper, new RoundDetail(item, schedule), "round", row.roundId(), row.version(),
+        return DrlView.render(mapper, new RoundDetail(item, schedule), "round", row.roundId(), row.version(),
                 full && !item.allowedActions().isEmpty());
     }
 
-    View renderDeadline(DeadlineRow row, Instant now, boolean forPrecondition) {
-        DeadlineDetail detail = deadlineDetail(row, now);
-        return View.render(mapper, detail, "deadline", row.ballotId(), row.version(),
+    DrlView renderDeadline(DeadlineRow row, Instant now, boolean forPrecondition) {
+        TrainingClass evaluationClass = safeMap(students.classIdentities(Set.of(row.evaluationClassId())))
+                .get(row.evaluationClassId());
+        StudentIdentity identity = safeMap(students.studentIdentities(Set.of(row.studentId())))
+                .get(row.studentId());
+        DeadlineDetail detail = deadlineDetail(row, evaluationClass, identity, now);
+        return DrlView.render(mapper, detail, "deadline", row.ballotId(), row.version(),
                 forPrecondition || !detail.allowedActions().isEmpty());
     }
 
-    private static DeadlineDetail deadlineDetail(DeadlineRow row, Instant now) {
-        return new DeadlineDetail(id(row.roundId()), id(row.classRoundId()), id(row.ballotId()), id(row.studentId()),
-                row.selfConfirmed(), wire(row.classLockedAt()), wire(row.commonSelfDeadline()), wire(row.classDeadline()),
-                wire(row.extendedSelfDeadline()), wire(DrlRoundPolicy.effectiveSelfDeadline(row)),
-                DrlRoundPolicy.deadlineActions(row, now));
+    private static DeadlineDetail deadlineDetail(DeadlineRow row, TrainingClass evaluationClass,
+                                                 StudentIdentity identity, Instant now) {
+        return new DeadlineDetail(id(row.roundId()), id(row.classRoundId()), id(row.evaluationClassId()),
+                evaluationClass == null ? null : evaluationClass.name(), id(row.ballotId()), id(row.studentId()),
+                identity == null ? null : identity.mssv(), identity == null ? null : identity.fullName(),
+                row.selfConfirmed(), wire(row.classLockedAt()), wire(row.commonSelfDeadline()),
+                wire(row.classDeadline()), wire(row.extendedSelfDeadline()),
+                wire(DrlRoundPolicy.effectiveSelfDeadline(row)), DrlRoundPolicy.deadlineActions(row, now));
     }
 
-    private static DeadlineItem deadlineItem(DeadlineRow row, StudentIdentity identity, Instant now) {
-        String code = null;
-        String name = null;
-        if (identity != null) {
-            code = identity.mssv();
-            name = identity.fullName();
-        }
-        return new DeadlineItem(deadlineDetail(row, now), code, name);
-    }
-
-    private static RoundItem roundItem(RoundRow row, boolean manage) {
+    private static RoundItem roundItem(RoundRow row, SemesterIdentity semester, boolean manage) {
         var actions = manage && DrlRoundPolicy.canUpdateSchedule(row.status()) ? UPDATE : NO_ACTIONS;
-        return new RoundItem(id(row.roundId()), row.roundCode(), row.title(), id(row.semesterId()), id(row.formVersionId()),
-                row.status(), actions);
+        return new RoundItem(id(row.roundId()), row.roundCode(), row.title(), id(row.semesterId()),
+                semester == null ? null : semester.code(), semester == null ? null : semester.name(),
+                id(row.formVersionId()), row.formCode(), row.formVersion(), row.formTitle(), row.status(), actions);
     }
 
     private static RoundRow mapRound(ResultSet row, Schedule schedule, byte[] version) throws SQLException {
         return new RoundRow(row.getLong("ID"), row.getString("MaDot"), row.getString("TenDot"), row.getLong("HocKyID"),
-                row.getLong("BieuMauID"), roundStatus(row.getInt("TrangThai")), schedule, version);
+                row.getLong("BieuMauID"), row.getString("MaBieuMau"), row.getInt("SoPhienBan"),
+                row.getString("TenBieuMau"), DrlWire.roundStatus(row.getInt("TrangThai")), schedule, version);
     }
 
     private static DeadlineRow mapDeadline(ResultSet row, byte[] version) throws SQLException {
-        return new DeadlineRow(row.getLong("DotID"), row.getLong("LopDotID"),
+        return new DeadlineRow(row.getLong("DotID"), row.getLong("LopDotID"), row.getLong("LopID"),
                 row.getLong("PhieuID"), row.getLong("SinhVienID"), row.getBoolean("XacNhanSV"),
-                instant(row, "NgayChotLop"), instant(row, "NgayLapHoSo"), roundStatus(row.getInt("TrangThai")),
+                instant(row, "NgayChotLop"), instant(row, "NgayLapHoSo"), DrlWire.roundStatus(row.getInt("TrangThai")),
                 instant(row, "KetThucSV"), instant(row, "KetThucLop"), instant(row, "HanGiaHanSV"), version);
     }
 
@@ -300,21 +327,8 @@ public final class DrlRoundReader {
         return time == null ? null : time.toInstant();
     }
 
-    public static RoundStatus roundStatus(int status) {
-        return switch (status) {
-            case 0 -> RoundStatus.DRAFT;
-            case 1 -> RoundStatus.OPEN;
-            case 2 -> RoundStatus.PUBLISHED;
-            default -> throw new DataIntegrityViolationException("Unexpected DRL round status");
-        };
-    }
-
-    private static int statusValue(RoundStatus status) {
-        return switch (status) {
-            case DRAFT -> 0;
-            case OPEN -> 1;
-            case PUBLISHED -> 2;
-        };
+    private static <K, V> Map<K, V> safeMap(Map<K, V> map) {
+        return map == null ? Map.of() : map;
     }
 
     private static MapSqlParameterSource scopeParameters(ReadPermissions permissions) {
@@ -329,15 +343,7 @@ public final class DrlRoundReader {
 
     private static <T> Collection<T> collection(List<T> items, int page, int size, long total,
                                                  List<String> actions, String roundId) {
-        return new Collection<>(items, new Paging(page, size, total, Math.ceilDiv(total, size)), actions,
+        return new Collection<>(items, DrlPaging.of(page, size, total), actions,
                 new Meta("DRL", "QUAN_LY", roundId));
-    }
-
-    private static String id(long id) {
-        return Long.toString(id);
-    }
-
-    public static String wire(Instant instant) {
-        return instant == null ? null : WIRE_TIME.format(instant);
     }
 }

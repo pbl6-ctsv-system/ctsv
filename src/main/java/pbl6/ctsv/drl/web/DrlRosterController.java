@@ -14,18 +14,19 @@ import pbl6.ctsv.drl.roster.DrlRosterCommands;
 import pbl6.ctsv.drl.roster.DrlRosterModels.FilterKind;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Role;
 import pbl6.ctsv.drl.roster.DrlRosterQueries;
-import pbl6.ctsv.drl.round.DrlRoundAccess;
+import pbl6.ctsv.drl.support.DrlAccess;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.enumValue;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.id;
 import static pbl6.ctsv.drl.web.DrlRequestHeaders.requireIdempotencyKey;
-import static pbl6.ctsv.drl.web.DrlRosterPayload.enumValue;
 import static pbl6.ctsv.drl.web.DrlRosterPayload.queryFilter;
-import static pbl6.ctsv.drl.web.DrlRoundPayload.id;
 import static pbl6.ctsv.drl.web.DrlWebRequests.actor;
 import static pbl6.ctsv.drl.web.DrlWebRequests.headers;
 import static pbl6.ctsv.drl.web.DrlWebRequests.keyword;
-import static pbl6.ctsv.drl.web.DrlWebRequests.number;
+import static pbl6.ctsv.drl.web.DrlWebRequests.page;
 import static pbl6.ctsv.drl.web.DrlWebRequests.requireQuery;
+import static pbl6.ctsv.drl.web.DrlWebRequests.size;
 
 @RestController
 @RequestMapping(value = DrlRosterController.PATH, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -121,15 +122,7 @@ public final class DrlRosterController {
 
     private long manager(HttpServletRequest request) {
         long actorId = actor(request);
-        DrlRoundAccess.requireManage(authz, actorId);
+        DrlAccess.requireManage(authz, actorId);
         return actorId;
-    }
-
-    private static int page(HttpServletRequest request) {
-        return number(request, "page", 0, 0, Integer.MAX_VALUE);
-    }
-
-    private static int size(HttpServletRequest request) {
-        return number(request, "size", 20, 1, 100);
     }
 }

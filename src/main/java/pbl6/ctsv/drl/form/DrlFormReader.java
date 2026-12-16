@@ -8,7 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.jdbc.core.JdbcTemplate;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlProblem;
 
 /** Internal sealed form projections. The calling service authorizes every read, including cache hits. */
 public final class DrlFormReader {
@@ -19,11 +19,11 @@ public final class DrlFormReader {
     }
 
     public record Item(String formVersionId, String formCode, int formVersion, String baseFormVersionId,
-                       String title, String maxScore) {}
+                       Integer baseFormVersion, String title, String maxScore) {}
 
     public record Detail(String formVersionId, String formCode, int formVersion, String baseFormVersionId,
-                         String title, String maxScore, String generalInstructions, List<Group> groups,
-                         List<Rating> ratingThresholds) {
+                         Integer baseFormVersion, String title, String maxScore, String generalInstructions,
+                         List<Group> groups, List<Rating> ratingThresholds) {
         public Detail {
             groups = List.copyOf(groups);
             ratingThresholds = List.copyOf(ratingThresholds);
@@ -56,9 +56,11 @@ public final class DrlFormReader {
         // Keep a count row even when the offset is beyond the last matching version.
         return jdbc.query("""
                 WITH matching AS (
-                    SELECT ID, MaBieuMau, SoPhienBan, PhienBanGocID, TenBieuMau, DiemToiDa
-                    FROM dbo.RLBieuMau
-                    WHERE DaNiemPhong = 1 AND (CAST(? AS nvarchar(64)) IS NULL OR MaBieuMau = ?)
+                    SELECT m.ID, m.MaBieuMau, m.SoPhienBan, m.PhienBanGocID,
+                           base.SoPhienBan AS PhienBanGocSo, m.TenBieuMau, m.DiemToiDa
+                    FROM dbo.RLBieuMau m
+                    LEFT JOIN dbo.RLBieuMau base ON base.ID = m.PhienBanGocID
+                    WHERE m.DaNiemPhong = 1 AND (CAST(? AS nvarchar(64)) IS NULL OR m.MaBieuMau = ?)
                 )
                 SELECT totals.TotalElements, items.*
                 FROM (SELECT COUNT_BIG(*) AS TotalElements FROM matching) AS totals
@@ -86,17 +88,20 @@ public final class DrlFormReader {
 
     private Detail load(long id) {
         var header = jdbc.query("""
-                SELECT ID, MaBieuMau, SoPhienBan, PhienBanGocID, TenBieuMau, DiemToiDa, HuongDanChung
-                FROM dbo.RLBieuMau WHERE ID = ? AND DaNiemPhong = 1
+                SELECT m.ID, m.MaBieuMau, m.SoPhienBan, m.PhienBanGocID,
+                       base.SoPhienBan AS PhienBanGocSo, m.TenBieuMau, m.DiemToiDa, m.HuongDanChung
+                FROM dbo.RLBieuMau m
+                LEFT JOIN dbo.RLBieuMau base ON base.ID = m.PhienBanGocID
+                WHERE m.ID = ? AND m.DaNiemPhong = 1
                 """, (row, index) -> new Header(item(row), row.getString("HuongDanChung")), id)
-                .stream().findFirst().orElseThrow(DrlProblemAdvice::notFound);
+                .stream().findFirst().orElseThrow(DrlProblem::notFound);
         Item item = header.item();
         var groups = groups(id);
         var ratings = jdbc.query("""
                 SELECT DiemToiThieu, TenXepLoai FROM dbo.RLXepLoai WHERE BieuMauID = ? ORDER BY DiemToiThieu
                 """, (row, index) -> new Rating(score(row, "DiemToiThieu"), row.getString("TenXepLoai")), id);
         return new Detail(item.formVersionId(), item.formCode(), item.formVersion(), item.baseFormVersionId(),
-                item.title(), item.maxScore(), header.instructions(), groups, ratings);
+                item.baseFormVersion(), item.title(), item.maxScore(), header.instructions(), groups, ratings);
     }
 
     private List<Group> groups(long id) {
@@ -121,7 +126,8 @@ public final class DrlFormReader {
 
     private static Item item(ResultSet row) throws SQLException {
         return new Item(row.getString("ID"), row.getString("MaBieuMau"), row.getInt("SoPhienBan"),
-                row.getString("PhienBanGocID"), row.getString("TenBieuMau"), score(row, "DiemToiDa"));
+                row.getString("PhienBanGocID"), row.getObject("PhienBanGocSo", Integer.class),
+                row.getString("TenBieuMau"), score(row, "DiemToiDa"));
     }
 
     private static String score(ResultSet row, String column) throws SQLException {

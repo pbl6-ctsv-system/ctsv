@@ -3,12 +3,12 @@ package pbl6.ctsv.drl.form;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import pbl6.ctsv.drl.form.DrlFormService.Receipt;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlSqlSupport;
 import pbl6.ctsv.shared.audit.AuditWriter;
 
 /** All operations join the transaction opened by DrlFormService. */
@@ -29,21 +29,9 @@ final class DrlFormCommands {
     }
 
     void lock(Command command) {
-        // With JDBC implicit transactions, a table read starts the transaction if authorization did not.
         String resource = "drl:form:" + command.actor() + ":" + command.kind() + ":" + command.key();
-        int result = jdbc.queryForObject("""
-                DECLARE @result int;
-                IF @@TRANCOUNT = 0 SELECT @result = COUNT(*) FROM dbo.RLBieuMau WHERE ID = 0;
-                EXEC @result = sys.sp_getapplock @Resource=?, @LockMode='Exclusive',
-                     @LockOwner='Transaction', @LockTimeout=0;
-                SELECT @result;
-                """, Integer.class, resource);
-        if (result == -1) {
-            throw DrlProblemAdvice.commandInProgress();
-        }
-        if (result < 0) {
-            throw new DataAccessResourceFailureException("Could not acquire the form command lock");
-        }
+        DrlSqlSupport.acquireCommandLock(jdbc, DrlSqlSupport.LockProbe.FORM, resource,
+                "Could not acquire the form command lock");
     }
 
     Optional<Saved> receipt(Command command) {
@@ -78,9 +66,9 @@ final class DrlFormCommands {
                 """, (RowCallbackHandler) row -> {
             String path = "groups[" + row.getInt(1) + "].criteria[" + row.getInt(2) + "]";
             if (row.getLong(3) > 1) {
-                throw DrlProblemAdvice.invalidField(path + ".criterionCode", "Mã dòng bị trùng trong nhóm.");
+                throw DrlProblem.invalidField(path + ".criterionCode", "Mã dòng bị trùng trong nhóm.");
             }
-            throw DrlProblemAdvice.invalidParent(path + ".parentCriterionCode");
+            throw DrlProblem.invalidParent(path + ".parentCriterionCode");
         }, payload);
     }
 

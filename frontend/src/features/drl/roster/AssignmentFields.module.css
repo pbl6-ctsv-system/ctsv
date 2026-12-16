@@ -16,15 +16,32 @@
   color: var(--ed-text-2);
 }
 
+.facultyGroup {
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-surface);
+  margin-bottom: var(--ed-sp-3);
+  overflow: hidden;
+}
+
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
   align-items: start;
   gap: var(--ed-sp-3);
-  padding-block: var(--ed-sp-3);
+  padding: var(--ed-sp-3) var(--ed-sp-4);
   border-top: 1px solid var(--ed-border);
   content-visibility: auto;
   contain-intrinsic-block-size: auto 60px;
+}
+
+.facultyRow {
+  border-top: 0;
+  background: var(--ed-table-head);
+}
+
+.classRow {
+  padding-inline-start: var(--ed-sp-5);
 }
 
 .row > strong {
@@ -57,7 +74,7 @@
   line-height: 1.35;
 }
 
-.choose[aria-invalid="true"] {
+.choose[data-invalid="true"] {
   border-color: var(--ed-err-text);
 }
 
@@ -114,7 +131,12 @@
   .row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--ed-sp-2);
+    padding: var(--ed-sp-3);
     contain-intrinsic-block-size: auto 130px;
+  }
+
+  .classRow {
+    padding-inline-start: var(--ed-sp-3);
   }
 }
 

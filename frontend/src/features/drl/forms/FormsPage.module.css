@@ -56,6 +56,28 @@
   margin-bottom: var(--ed-sp-4);
 }
 
+.origin {
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-2);
+}
+
+.originLink {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ed-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.originLink:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
 .tree details {
   border-block: 1px solid var(--ed-border-strong);
 }

@@ -7,8 +7,8 @@ import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Round;
 import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Scope;
-import pbl6.ctsv.drl.round.DrlRoundReader;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlWire;
 
 final class DrlAssignmentStore {
     private static final String SCOPES = """
@@ -37,14 +37,14 @@ final class DrlAssignmentStore {
 
     boolean published(long roundId) {
         return jdbc.query("SELECT TrangThai FROM dbo.RLDot WHERE ID = ?", (row, index) -> row.getInt(1) == 2, roundId)
-                .stream().findFirst().orElseThrow(DrlProblemAdvice::notFound);
+                .stream().findFirst().orElseThrow(DrlProblem::notFound);
     }
 
     Round lockRound(long roundId) {
         return jdbc.query("""
                 SELECT HocKyID, TrangThai FROM dbo.RLDot WITH (HOLDLOCK, INDEX(PK_RLDot)) WHERE ID = ?
-                """, (row, index) -> new Round(roundId, row.getLong(1), DrlRoundReader.roundStatus(row.getInt(2))),
-                roundId).stream().findFirst().orElseThrow(DrlProblemAdvice::notFound);
+                """, (row, index) -> new Round(roundId, row.getLong(1), DrlWire.roundStatus(row.getInt(2))),
+                roundId).stream().findFirst().orElseThrow(DrlProblem::notFound);
     }
 
     List<Scope> scopes(long roundId, Long classRoundId, Long facultyRoundId) {
@@ -57,7 +57,7 @@ final class DrlAssignmentStore {
             return jdbc.query(SCOPES, DrlAssignmentStore::scope, roundId);
         }
         if (rows.isEmpty()) {
-            throw DrlProblemAdvice.notFound();
+            throw DrlProblem.notFound();
         }
         return rows;
     }

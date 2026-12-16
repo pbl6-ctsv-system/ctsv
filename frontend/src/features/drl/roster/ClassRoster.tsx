@@ -2,14 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { DataTable, ModalDialog, PaginationBar, StatePanel, kitStyles } from '../../../shared/ui/kit';
 import type { RosterClass } from '../api/roster';
 import { primary, secondary } from '../rounds/RoundEditorFields';
+import { formatCount, normalizeFacultyName, plainText } from '../shared/format';
 import styles from './Roster.module.css';
 import ui from './ClassRoster.module.css';
 
-export const format = (n: number) => n.toLocaleString('vi-VN');
-const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase().replaceAll('đ', 'd').trim();
+export const format = formatCount;
+const normalize = plainText;
 export const className = (row: RosterClass) => row.evaluationClassName || 'Lớp ' + row.evaluationClassId;
-const facultyName = (row: RosterClass) => row.facultyName || (row.facultyId ? 'Khoa ' + row.facultyId : 'Thiếu Khoa');
+const facultyName = (row: RosterClass) => normalizeFacultyName(row.facultyName, row.facultyId);
 
 export const initialClassFilters = { query: '', status: '', page: 0 };
 
@@ -136,9 +136,9 @@ export function ClassRoster({ rows, selected, pending, faculty, classId, canAdd,
             Chọn thêm {format(newIds.length)} SV theo bộ lọc</button>}
         </div>}
         {visible.length ? <DataTable ariaLabel={pending ? 'Các lớp đang chọn' : 'Lớp đánh giá'}>
-          <thead><tr><th>Lớp đánh giá</th><th>Khoa quản lý</th>
-            {!pending && <><th>Tổng SV</th><th>Cần rà</th><th>Đã thêm</th></>}
-            <th>Đang chọn / Đủ ĐK</th>{pending && canAdd && <th>Thao tác</th>}</tr></thead>
+          <thead><tr><th scope="col">Lớp đánh giá</th><th scope="col">Khoa quản lý</th>
+            {!pending && <><th scope="col">Tổng SV</th><th scope="col">Cần rà</th><th scope="col">Đã thêm</th></>}
+            <th scope="col">Đang chọn / Đủ ĐK</th>{pending && canAdd && <th scope="col">Thao tác</th>}</tr></thead>
           <tbody>{visible.map(row => {
             const { evaluationClassId: id, eligibleStudentIds: eligible, picked } = row;
             const n = picked.length;
@@ -163,7 +163,13 @@ export function ClassRoster({ rows, selected, pending, faculty, classId, canAdd,
                 aria-label={'Bỏ lớp ' + name} onClick={() => onChange(picked, true, false)}>Bỏ lớp</button></td>}
             </tr>;
           })}</tbody>
-        </DataTable> : <StatePanel empty emptyTitle={pending && !selected.size ? 'Chưa chọn sinh viên' : 'Không có lớp phù hợp'} />}
+        </DataTable> : <StatePanel empty emptyTitle={pending && !selected.size ? 'Chưa chọn sinh viên' : 'Không có lớp phù hợp'}
+          emptyAction={(query || status || unit) ? (
+            <button type="button" className={secondary} onClick={() => {
+              onFilter(initialClassFilters);
+              if (unit) choose('');
+            }}>Xóa bộ lọc</button>
+          ) : undefined} />}
         {totalPages > 1 && <PaginationBar page={{number: current, size, totalElements: filtered.length, totalPages}}
           onPageChange={setPage} />}
       </div>

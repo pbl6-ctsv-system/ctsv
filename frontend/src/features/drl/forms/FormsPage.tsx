@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
@@ -7,6 +7,8 @@ import {
   SplitWorkspace, StatePanel, kitStyles as kit,
 } from '../../../shared/ui/kit';
 import { getForm, listForms, type FormDetail, type FormReceipt } from '../api/forms';
+import { formatScore } from '../shared/format';
+import { useDrlRead } from '../shared/useDrlRead';
 import { FormEditor } from './FormEditor';
 import styles from './FormsPage.module.css';
 
@@ -18,7 +20,7 @@ const secondary = `${kit.btn} ${kit.btnSecondary}`;
 interface Props {
   client: AuthClient;
   currentUrl: string;
-  onNavigate: (href: string) => void;
+  onNavigate: (href: string, replace?: boolean) => void;
 }
 
 function formUrl(code: string, page: number, size: number, id?: string) {
@@ -38,56 +40,23 @@ function formUrl(code: string, page: number, size: number, id?: string) {
   return params.size ? path + '?' + params : path;
 }
 
-type Read<T> = (signal: AbortSignal) => Promise<T>;
-
-function useFormRead<T>(load: Read<T> | null) {
-  const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ load: Read<T>; attempt: number; data?: T; error?: Error }>();
-  useEffect(() => {
-    if (!load) {
-      return;
-    }
-    const request = new AbortController();
-    // Skip a mount discarded in the same turn (including a StrictMode remount).
-    queueMicrotask(async () => {
-      if (request.signal.aborted) {
-        return;
-      }
-      try {
-        const data = await load(request.signal);
-        if (!request.signal.aborted) {
-          setResult({ load, attempt, data });
-        }
-      } catch (cause) {
-        if (!request.signal.aborted) {
-          const error = cause instanceof ApiError ? cause : new Error('Chưa đọc được dữ liệu. Vui lòng thử lại.');
-          setResult({ load, attempt, error });
-        }
-      }
-    });
-    return () => request.abort();
-  }, [load, attempt]);
-
-  // Do not display the previous version even for the render before the new effect runs.
-  const current = result?.load === load && result?.attempt === attempt ? result : undefined;
-  return {
-    data: current?.data, error: current?.error, loading: !!load && !current,
-    retry: () => setAttempt(n => n + 1),
-  };
-}
-
-function score(value: string) {
-  return value.replace(/\.00$/, '').replace('.', ',');
-}
-
-function FormTree({ detail }: { detail: FormDetail }) {
+function FormTree({ detail, onOpenBase }: { detail: FormDetail; onOpenBase: (baseId: string) => void }) {
   return (
     <div className={styles.tree}>
       <h3>{detail.title}</h3>
       <div className={styles.total}>
         <span>{detail.groups.length} nhóm tiêu chí</span>
-        <strong>Tối đa {score(detail.maxScore)} điểm</strong>
+        <strong>Tối đa {formatScore(detail.maxScore)} điểm</strong>
       </div>
+      {detail.baseFormVersionId && (
+        <p className={styles.origin}>
+          Kế thừa từ{' '}
+          <button type="button" className={styles.originLink}
+            onClick={() => onOpenBase(detail.baseFormVersionId!)}>
+            {detail.baseFormVersion ? `phiên bản ${detail.baseFormVersion}` : 'phiên bản gốc'}
+          </button>
+        </p>
+      )}
       {detail.generalInstructions && (
         <details>
           <summary>Hướng dẫn chung</summary>
@@ -98,13 +67,13 @@ function FormTree({ detail }: { detail: FormDetail }) {
         const codes = new Map(group.criteria.map(row => [row.criterionId, row.criterionCode]));
         return (
           <details key={group.groupId}>
-            <summary>{group.displayOrder}. {group.name} · {score(group.maxScore)} điểm</summary>
+            <summary>{group.displayOrder}. {group.name} · {formatScore(group.maxScore)} điểm</summary>
             {group.criteria.map(row => (
               <div className={styles.criterion} key={row.criterionId}>
                 <div className={styles.rowMeta}>
                   <span translate="no">{row.criterionCode}</span>
                   {row.kind === 'SCORING' && row.maxScore !== null
-                    ? <strong>{score(row.maxScore)} điểm</strong>
+                    ? <strong>{formatScore(row.maxScore)} điểm</strong>
                     : <span>Hướng dẫn cho <b translate="no">{codes.get(row.parentCriterionId ?? '')}</b></span>}
                 </div>
                 <p>{row.outlineLabel && <b>{row.outlineLabel} </b>}{row.content}</p>
@@ -116,7 +85,7 @@ function FormTree({ detail }: { detail: FormDetail }) {
       <h3>Ngưỡng xếp loại</h3>
       <dl>
         {detail.ratingThresholds.map(t => (
-          <div key={t.minScore}><dt>{t.label}</dt><dd>Từ {score(t.minScore)} điểm</dd></div>
+          <div key={t.minScore}><dt>{t.label}</dt><dd>Từ {formatScore(t.minScore)} điểm</dd></div>
         ))}
       </dl>
     </div>
@@ -135,7 +104,7 @@ function CodeFilter({ code, size, currentUrl, onNavigate }: Omit<Props, 'client'
     setValue(next);
     window.clearTimeout(timer.current);
     if (next.trim() !== code) {
-      timer.current = window.setTimeout(() => onNavigate(formUrl(next.trim(), 0, size)), 300);
+      timer.current = window.setTimeout(() => onNavigate(formUrl(next.trim(), 0, size), true), 300);
     }
   }
 
@@ -143,15 +112,15 @@ function CodeFilter({ code, size, currentUrl, onNavigate }: Omit<Props, 'client'
     <FilterBar>
       <SearchBox label="Mã biểu mẫu" placeholder="Tìm đúng mã biểu mẫu" value={value}
         maxLength={64} spellCheck={false} autoComplete="off" onChange={changeFilter} />
-      {code && <button type="button" className={secondary}
-        onClick={() => onNavigate(formUrl('', 0, size))}>Xóa bộ lọc</button>}
     </FilterBar>
   );
 }
 
-function FormBrowser({ client, currentUrl, onNavigate, onEdit, saved }: Props & {
+function FormBrowser({ client, currentUrl, onNavigate, onEdit, saved, restoreFocus, onFocusRestored }: Props & {
   onEdit: (base: FormDetail | null) => void;
   saved?: FormReceipt;
+  restoreFocus: boolean;
+  onFocusRestored: () => void;
 }) {
   const params = new URL(currentUrl, window.location.origin).searchParams;
   const code = params.get('formCode') ?? '';
@@ -159,20 +128,34 @@ function FormBrowser({ client, currentUrl, onNavigate, onEdit, saved }: Props & 
   const page = Number.isInteger(requestedPage) && requestedPage >= 0 && requestedPage <= 2147483647 ? requestedPage : 0;
   const size = pageSizes.find(n => String(n) === params.get('size')) ?? 20;
   const id = params.get('formVersionId');
-  const list = useFormRead(useCallback((signal: AbortSignal) => listForms(client, code, page, signal, size),
+  const heading = useRef<HTMLHeadingElement>(null);
+  const list = useDrlRead(useCallback((signal: AbortSignal) => listForms(client, code, page, signal, size),
     [client, code, page, size]));
-  const read = useCallback((signal: AbortSignal) => getForm(client, id ?? '', signal), [client, id]);
-  const detail = useFormRead(id ? read : null);
+  const detail = useDrlRead(useCallback((signal: AbortSignal) => getForm(client, id ?? '', signal),
+    [client, id]), !!id);
   const denied = [list.error, detail.error].find(e => e instanceof ApiError && e.status === 403);
   const data = list.data;
   const selected = detail.data;
   const justCreated = saved && saved.formVersionId === id;
   const close = () => onNavigate(formUrl(code, page, size));
-  const title = <h1 className={styles.title}>Biểu mẫu tiêu chí</h1>;
+  const title = <h1 ref={heading} tabIndex={-1} className={styles.title}>Biểu mẫu tiêu chí</h1>;
+
+  useLayoutEffect(() => {
+    if (restoreFocus) {
+      heading.current?.focus();
+      onFocusRestored();
+    }
+  }, [restoreFocus, onFocusRestored]);
 
   if (denied) {
     return <SplitWorkspace>{title}<StatePanel error={denied} /></SplitWorkspace>;
   }
+
+  const emptyAction = page
+    ? <button type="button" className={secondary} onClick={() => onNavigate(formUrl(code, 0, size))}>Về trang đầu</button>
+    : code
+      ? <button type="button" className={secondary} onClick={() => onNavigate(formUrl('', 0, size), true)}>Xóa bộ lọc</button>
+      : undefined;
 
   return (
     <SplitWorkspace inspectorOpen={!!id} inspector={(
@@ -200,7 +183,8 @@ function FormBrowser({ client, currentUrl, onNavigate, onEdit, saved }: Props & 
           <NoticeBanner tone="ok">Đã tạo {saved.formCode} phiên bản {saved.formVersion}.</NoticeBanner>
         )}
         {!justCreated && detail.error && <StatePanel error={detail.error} onRetry={detail.retry} />}
-        {selected && <FormTree key={id} detail={selected} />}
+        {selected && <FormTree key={id} detail={selected}
+          onOpenBase={baseId => onNavigate(formUrl(code, page, size, baseId))} />}
       </SideInspector>
     )}>
       <header className={styles.header}>
@@ -216,8 +200,7 @@ function FormBrowser({ client, currentUrl, onNavigate, onEdit, saved }: Props & 
         empty={data?.items.length === 0}
         emptyTitle={page ? 'Trang này không có phiên bản nào' : code ? 'Không tìm thấy mã biểu mẫu' : 'Chưa có biểu mẫu'}
         emptyMessage={code ? 'Kiểm tra lại mã hoặc xóa bộ lọc để xem tất cả biểu mẫu.' : undefined}
-        emptyAction={page ? <button type="button" className={secondary}
-          onClick={() => onNavigate(formUrl(code, 0, size))}>Về trang đầu</button> : undefined} />
+        emptyAction={emptyAction} />
       {data && data.items.length > 0 && (
         <div className={styles.results}>
           <DataTable ariaLabel="Các phiên bản biểu mẫu">
@@ -251,7 +234,7 @@ function FormBrowser({ client, currentUrl, onNavigate, onEdit, saved }: Props & 
                     </td>
                     <td data-label="Mã biểu mẫu"><span translate="no">{item.formCode}</span></td>
                     <td data-label="Phiên bản">{item.formVersion}</td>
-                    <td data-label="Điểm tối đa">{score(item.maxScore)}</td>
+                    <td data-label="Điểm tối đa">{formatScore(item.maxScore)}</td>
                   </tr>
                 );
               })}
@@ -268,6 +251,8 @@ function FormBrowser({ client, currentUrl, onNavigate, onEdit, saved }: Props & 
 export function FormsPage(props: Props) {
   const [editor, setEditor] = useState<{ url: string; base: FormDetail | null }>();
   const [saved, setSaved] = useState<FormReceipt>();
+  const [restoreFocus, setRestoreFocus] = useState(false);
+  const clearRestore = useCallback(() => setRestoreFocus(false), []);
   useEffect(() => {
     const previous = document.title;
     document.title = 'Biểu mẫu tiêu chí · Điểm rèn luyện';
@@ -278,15 +263,20 @@ export function FormsPage(props: Props) {
   }, [props.currentUrl]);
 
   if (editor?.url === props.currentUrl) {
-    return <FormEditor client={props.client} base={editor.base} onCancel={() => setEditor(undefined)}
+    return <FormEditor client={props.client} base={editor.base}
+      onCancel={() => {
+        setEditor(undefined);
+        setRestoreFocus(true);
+      }}
       onSaved={receipt => {
         setEditor(undefined);
         setSaved(receipt);
         props.onNavigate(formUrl(receipt.formCode, 0, 20, receipt.formVersionId));
       }} />;
   }
-  return <FormBrowser {...props} saved={saved} onEdit={base => {
-    setSaved(undefined);
-    setEditor({ base, url: props.currentUrl });
-  }} />;
+  return <FormBrowser {...props} saved={saved} restoreFocus={restoreFocus} onFocusRestored={clearRestore}
+    onEdit={base => {
+      setSaved(undefined);
+      setEditor({ base, url: props.currentUrl });
+    }} />;
 }

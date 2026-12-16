@@ -6,8 +6,9 @@ import { DataTable, NoticeBanner, PaginationBar, SearchBox, StatePanel } from '.
 import { getAssignments } from '../api/assignments';
 import { listRoster, type RosterBallot, type RosterReceipt } from '../api/roster';
 import { primary, secondary } from '../rounds/RoundEditorFields';
-import { displayVietnamTime } from '../rounds/roundTime';
-import { useDrlRead } from '../useDrlRead';
+import { formatCount, normalizeFacultyName } from '../shared/format';
+import { displayVietnamTime } from '../shared/roundTime';
+import { useDrlRead } from '../shared/useDrlRead';
 import { ReasonCounts } from './RosterSummary';
 import common from './Roster.module.css';
 import styles from './SavedRoster.module.css';
@@ -41,7 +42,7 @@ function SavedTable({ items }: { items: RosterBallot[] }) {
             <td data-label="Sinh viên"><strong>{row.studentName || `Sinh viên ${row.studentId}`}</strong></td>
             <td data-label="Mã sinh viên"><span translate="no">{row.studentCode || '—'}</span></td>
             <td data-label="Lớp đánh giá">{row.evaluationClassName || 'Chưa có tên lớp'}</td>
-            <td data-label="Khoa quản lý">{row.facultyName || 'Chưa có tên Khoa'}</td>
+            <td data-label="Khoa quản lý">{row.facultyName || row.facultyId ? normalizeFacultyName(row.facultyName, row.facultyId) : 'Chưa có tên Khoa'}</td>
           </tr>
         ))}
       </tbody>
@@ -90,7 +91,7 @@ export function SavedRoster({ client, roundId, page, onPage, receipt, onAssignme
           action={<button type="button" className={primary} onClick={onAssignments}>
             Tiếp tục phân công <Icon name="arrow" size={16} />
           </button>}>
-          <time dateTime={receipt.committedAt}>{displayVietnamTime(receipt.committedAt)} (giờ Việt Nam)</time>
+          <time dateTime={receipt.committedAt}>{displayVietnamTime(receipt.committedAt)} · Giờ Việt Nam</time>
           <ReasonCounts counts={receipt.skippedByReason} />
           {roster.error && <p>Đã ghi nhận kết quả. Hãy tải lại danh sách.</p>}
         </NoticeBanner>
@@ -118,7 +119,7 @@ export function SavedRoster({ client, roundId, page, onPage, receipt, onAssignme
               apply({ keyword, facultyId: event.currentTarget.value || undefined })}>
               <option value="">Tất cả Khoa</option>
               {faculties.map(row => <option value={row.facultyId} key={row.facultyRoundId}>
-                {row.name || `Khoa ${row.facultyId}`}
+                {normalizeFacultyName(row.name, row.facultyId)}
               </option>)}
             </select>
           </label>
@@ -134,17 +135,21 @@ export function SavedRoster({ client, roundId, page, onPage, receipt, onAssignme
         </div>}
       </>}
       {data && <div className={styles.count} role="status">
-        <strong>{data.page.totalElements.toLocaleString('vi-VN')} sinh viên</strong>
+        <strong>{formatCount(data.page.totalElements)} sinh viên</strong>
         {filtered ? ' khớp bộ lọc' : ' trong đợt'}
         {keyword && <> · “{keyword}”</>}
-        {!expanded && faculty && <> · {faculty.name || `Khoa ${faculty.facultyId}`}</>}
+        {!expanded && faculty && <> · {normalizeFacultyName(faculty.name, faculty.facultyId)}</>}
         {!expanded && group && <> · {group.name || `Lớp ${group.evaluationClassId}`}</>}
       </div>}
       <StatePanel loading={roster.loading} error={roster.error} onRetry={roster.retry}
         empty={data?.items.length === 0}
         emptyTitle={page ? 'Trang này chưa có sinh viên' : filtered
           ? 'Không có sinh viên khớp bộ lọc' : 'Chưa có sinh viên trong danh sách xét'}
-        emptyAction={page ? <button type="button" className={secondary} onClick={() => onPage(0)}>Về trang đầu</button> : null} />
+        emptyAction={page
+          ? <button type="button" className={secondary} onClick={() => onPage(0)}>Về trang đầu</button>
+          : filtered
+            ? <button type="button" className={secondary} onClick={clear}>Xóa bộ lọc</button>
+            : null} />
       {data && data.items.length > 0 && <div>
         <SavedTable items={data.items} />
         <PaginationBar page={data.page} onPageChange={onPage} />

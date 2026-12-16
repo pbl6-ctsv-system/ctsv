@@ -9,7 +9,8 @@ import {
 } from '../api/roster';
 import { isRoundId, type RoundDetail } from '../api/rounds';
 import { primary, secondary } from '../rounds/RoundEditorFields';
-import { useDrlRead } from '../useDrlRead';
+import { normalizeFacultyName } from '../shared/format';
+import { useDrlRead } from '../shared/useDrlRead';
 import { RosterReview, type RosterCommand } from './RosterReview';
 import { reasonLabels, ReasonCounts } from './RosterSummary';
 import { ClassRoster, className, format, initialClassFilters } from './ClassRoster';
@@ -23,7 +24,7 @@ interface Props {
   round: RoundDetail;
   listUrl: string;
   currentUrl: string;
-  onNavigate: (href: string) => void;
+  onNavigate: (href: string, replace?: boolean) => void;
   onSaved: (receipt: RosterReceipt) => void;
 }
 
@@ -106,7 +107,7 @@ function Candidates({ rows, selected, toggle, canAdd }: {
                 </td>
                 <td data-label="Lớp đào tạo">{row.trainingClassName || '—'}</td>
                 <td data-label="Lớp đánh giá">{row.evaluationClassName || '—'}</td>
-                <td data-label="Khoa quản lý">{row.facultyName || '—'}</td>
+                <td data-label="Khoa quản lý">{row.facultyName || row.facultyId ? normalizeFacultyName(row.facultyName, row.facultyId) : '—'}</td>
                 <td data-label="Hệ đào tạo">{row.curriculumType === 'CN' ? 'Cử nhân' : row.curriculumType === 'KS' ? 'Kỹ sư' : '—'}</td>
                 <td data-label="Kết quả xét"><StatusTag label={reasonLabels[row.reason]}
                   tone={eligible ? 'ok' : row.reason === 'ALREADY_IN_ROUND' ? 'muted' : 'warn'} /></td>
@@ -187,13 +188,13 @@ export function RosterPicker({ client, round, listUrl, currentUrl, onNavigate, o
   const [issue, setIssue] = useState('');
   const [denied, setDenied] = useState(false);
   const forbid = useCallback(() => setDenied(true), []);
-  const [target, setTarget] = useState<string>();
+  const [target, setTarget] = useState<{ href: string; replace?: boolean }>();
   const selected = basket.ids;
   const dirty = selected.size > 0 || Object.keys(people).length > 0;
   useDirtyGuard(dirty && !denied && !review && !target);
   useLayoutEffect(() => {
     if (target) {
-      onNavigate(target);
+      onNavigate(target.href, target.replace);
       setTarget(undefined);
     }
   }, [target, onNavigate]);
@@ -226,13 +227,13 @@ export function RosterPicker({ client, round, listUrl, currentUrl, onNavigate, o
     for (const [name, value] of Object.entries(next)) {
       if (value) query.set(name, value);
     }
-    setTarget(listUrl + '&chon=1' + (query.size ? '&' + query : ''));
+    setTarget({ href: listUrl + '&chon=1' + (query.size ? '&' + query : ''), replace: true });
   }
   function changePage(n: number) {
     const url = new URL(currentUrl, window.location.origin);
     url.searchParams.delete('candidatePage');
     if (n) url.searchParams.set('candidatePage', String(n));
-    setTarget(url.pathname + url.search);
+    setTarget({ href: url.pathname + url.search });
   }
   function modify(ids: string[], remove: boolean, all = false) {
     if (!canAdd) return;
@@ -341,9 +342,10 @@ export function RosterPicker({ client, round, listUrl, currentUrl, onNavigate, o
             setQuery(''); setKeyword(''); setClassFilters(initialClassFilters); applyFilter({});
           }}>Xóa bộ lọc</button>}
         {individual && <div className={ui.tools}>
-          <form onSubmit={e => { e.preventDefault(); setKeyword(query.trim()); changePage(0); }}>
-            <label>Tìm sinh viên<input type="search" placeholder="MSSV hoặc họ tên · Enter" maxLength={200}
+          <form className={styles.searchForm} onSubmit={e => { e.preventDefault(); setKeyword(query.trim()); changePage(0); }}>
+            <label>Tìm sinh viên<input type="search" placeholder="MSSV hoặc họ tên" maxLength={200}
               value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setKeyword(''); }} /></label>
+            <button type="submit" className={secondary}>Tìm</button>
           </form>
           {catalogs.slice(0, 2).map(([name, kind, label]) =>
             <Catalog key={kind + search} client={client} roundId={roundId} kind={kind} label={label}

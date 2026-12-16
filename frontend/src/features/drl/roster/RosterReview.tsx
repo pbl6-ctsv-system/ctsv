@@ -9,7 +9,8 @@ import {
 } from '../api/roster';
 import type { RoundDetail } from '../api/rounds';
 import { primary, secondary } from '../rounds/RoundEditorFields';
-import { useDrlRead } from '../useDrlRead';
+import { extractFieldErrors, normalizeFacultyName } from '../shared/format';
+import { useDrlRead } from '../shared/useDrlRead';
 import { AssignmentFields } from './AssignmentFields';
 import { ReasonCounts } from './RosterSummary';
 import { prepareRoster } from './selection';
@@ -34,10 +35,7 @@ const pendingCodes = ['IDEMPOTENCY_IN_PROGRESS', 'DRL_ROSTER_BUSY', 'IDEMPOTENCY
 const closedCodes = ['DRL_PUBLISHED_ROSTER_LOCKED', 'DRL_ROSTER_WINDOW_CLOSED', 'DRL_SEMESTER_NOT_PRESENT'];
 
 function rejected(error: ApiError): Issue {
-  const fields: Record<string, string> = {};
-  for (const item of error.fieldErrors) {
-    if (item.scope === 'FIELD' && item.field && item.message) fields[item.field] = item.message;
-  }
+  const fields = extractFieldErrors(error);
   if (error.code.startsWith('SYNC_')) {
     return { message: 'Dữ liệu đào tạo chưa sẵn sàng. Hãy kiểm tra lại sau khi đồng bộ.', fields, recheck: true };
   }
@@ -75,7 +73,7 @@ export function RosterReview({ client, round, selection, people, lastCommand, on
   }, [uncertain]);
   useLayoutEffect(() => {
     if (pending || (!issue && !uncertain)) return;
-    const invalid = section.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)');
+    const invalid = section.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled), [data-invalid="true"]:not(:disabled)');
     (invalid ?? notice.current)?.focus();
   }, [issue, uncertain, pending]);
 
@@ -195,7 +193,7 @@ export function RosterReview({ client, round, selection, people, lastCommand, on
             {data.facultyScopes.map(faculty => {
               const classes = data.classScopes.filter(row => row.facultyId === faculty.facultyId);
               return <p key={faculty.facultyId}>
-                <strong>{faculty.name || 'Khoa ' + faculty.facultyId} · {classes.length} lớp</strong>
+                <strong>{normalizeFacultyName(faculty.name, faculty.facultyId)} · {classes.length} lớp</strong>
                 {' — '}{classes.map(row => row.name || 'Lớp ' + row.evaluationClassId).join(', ')}
               </p>;
             })}

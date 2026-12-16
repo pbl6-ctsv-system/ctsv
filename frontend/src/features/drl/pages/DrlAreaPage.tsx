@@ -1,9 +1,11 @@
-import { useEffect, useRef, type MouseEvent } from 'react';
-import { NoticeBanner, SplitWorkspace, StatusTag, kitStyles } from '../../../shared/ui/kit';
+import { Suspense, lazy, useEffect, useRef, type MouseEvent } from 'react';
+import { NoticeBanner, SplitWorkspace, StatePanel, StatusTag, kitStyles } from '../../../shared/ui/kit';
 import type { SubsystemAreaPageProps } from '../../../shared/authz/authzTypes';
-import { FormsPage } from '../forms/FormsPage';
-import { RoundsPage } from '../rounds/RoundsPage';
+import { DrlChunkErrorBoundary } from '../shared/DrlChunkErrorBoundary';
 import styles from './DrlAreaPage.module.css';
+
+const FormsPage = lazy(() => import('../forms/FormsPage').then(module => ({ default: module.FormsPage })));
+const RoundsPage = lazy(() => import('../rounds/RoundsPage').then(module => ({ default: module.RoundsPage })));
 
 export type DrlAreaPageProps = SubsystemAreaPageProps;
 
@@ -13,6 +15,12 @@ const SCOPE_TITLES: Record<DrlAreaPageProps['scope'], string> = {
   DON_VI: 'Quản lý Điểm rèn luyện cấp Khoa',
   QUAN_LY: 'Quản lý Điểm rèn luyện toàn trường',
 };
+
+const lazyFallback = (
+  <SplitWorkspace>
+    <StatePanel loading />
+  </SplitWorkspace>
+);
 
 export function DrlAreaPage({
   client,
@@ -55,16 +63,28 @@ export function DrlAreaPage({
 
   if (!missing && !degraded && client && scope === 'QUAN_LY'
       && activeSubMenu?.id === 'drl-config' && managementPermissions.includes('drl.round.manage')) {
-    return <FormsPage key={client.sessionGeneration()} client={client} currentUrl={currentUrl} onNavigate={onNavigate} />;
+    return (
+      <DrlChunkErrorBoundary resetKey={currentUrl}>
+        <Suspense fallback={lazyFallback}>
+          <FormsPage key={client.sessionGeneration()} client={client} currentUrl={currentUrl} onNavigate={onNavigate} />
+        </Suspense>
+      </DrlChunkErrorBoundary>
+    );
   }
 
   if (!missing && !degraded && client && scope === 'QUAN_LY' && activeSubMenu?.id === 'drl-rounds'
       && activeSubMenu.requiredPermissions.some(permission => managementPermissions.includes(permission))) {
     const access = activeSubMenu.requiredPermissions.filter(permission => managementPermissions.includes(permission));
     const key = `${client.sessionGeneration()}:${access.join(',')}`;
-    return <RoundsPage key={key} client={client} currentUrl={currentUrl}
-      onNavigate={onNavigate} onRefreshPermissions={onRetryDegraded}
-      canManage={managementPermissions.includes('drl.round.manage')} />;
+    return (
+      <DrlChunkErrorBoundary resetKey={currentUrl}>
+        <Suspense fallback={lazyFallback}>
+          <RoundsPage key={key} client={client} currentUrl={currentUrl}
+            onNavigate={onNavigate} onRefreshPermissions={onRetryDegraded}
+            canManage={managementPermissions.includes('drl.round.manage')} />
+        </Suspense>
+      </DrlChunkErrorBoundary>
+    );
   }
 
   return (

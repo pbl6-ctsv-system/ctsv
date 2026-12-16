@@ -3,6 +3,7 @@ import type { AuthClient } from '../../../shared/types/api';
 import { StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
 import { listForms } from '../api/forms';
 import { listSemesters, type Schedule } from '../api/rounds';
+import { needsSubMinuteStep } from '../shared/roundTime';
 import styles from './RoundEditors.module.css';
 
 export const primary = `${kit.btn} ${kit.btnPrimary}`;
@@ -67,7 +68,8 @@ export function ScheduleFields({ draft, issues, onChange }: {
     <fieldset className={styles.schedule}>
       <legend>Lịch đánh giá <span className={styles.hint}>(giờ Việt Nam)</span></legend>
       {scheduleKeys.map(field => (
-        <InputField key={field} label={scheduleFields[field]} type="datetime-local" step="0.001"
+        <InputField key={field} label={scheduleFields[field]} type="datetime-local"
+          step={needsSubMinuteStep(draft[field]) ? '0.001' : undefined}
           name={`schedule.${field}`} value={draft[field]} issue={issues[`schedule.${field}`]}
           onChange={event => onChange(field, event.target.value)} required />
       ))}

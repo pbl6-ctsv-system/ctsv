@@ -1,11 +1,12 @@
 import { apiJson, type ApiJsonResult } from '../../../shared/api/http';
 import type { AuthClient } from '../../../shared/types/api';
-import { isRoundUtcTime } from '../rounds/roundTime';
-import type { AssignmentRole, RosterCollection, RosterOption } from './roster';
+import { isRoundUtcTime } from '../shared/roundTime';
 import {
-  checkedId, checkedTag, collection, isCount, isObject, isRoundId, roundPath, roundSnapshot,
-  type RoundDetail, type RoundStatus, type Tagged,
-} from './rounds';
+  checkedId, checkedKeyword, checkedTag, isCount, isId, isLabel, isObject,
+  pagination, parseCollection, roundPath,
+} from './codec';
+import type { AssignmentRole, RosterCollection, RosterOption } from './roster';
+import { roundSnapshot, type RoundDetail, type RoundStatus, type Tagged } from './rounds';
 
 export type Person = RosterOption;
 export type ScopeRef = { kind: 'class' | 'faculty'; id: string };
@@ -50,17 +51,13 @@ export interface AssignmentOverview {
   allowedActions: string[];
 }
 
-function label(value: unknown) {
-  return value === null || typeof value === 'string';
-}
-
 function actions(value: unknown, allowed?: string) {
   return Array.isArray(value) && (value.length === 0 ||
     (allowed !== undefined && value.length === 1 && value[0] === allowed));
 }
 
 function isPerson(value: unknown): value is Person {
-  return isObject(value) && isRoundId(value.id) && label(value.code) && label(value.name) &&
+  return isObject(value) && isId(value.id) && isLabel(value.code) && isLabel(value.name) &&
     actions(value.allowedActions);
 }
 
@@ -91,11 +88,11 @@ function isPosition(value: unknown, status: RoundStatus): value is AssignmentPos
 
 function isScope(value: unknown, roundId: string): value is Scope & Record<string, unknown> {
   return isObject(value) && value.roundId === roundId && isStatus(value.status) &&
-    isRoundId(value.facultyRoundId) && label(value.name);
+    isId(value.facultyRoundId) && isLabel(value.name);
 }
 
 function isClass(value: unknown, roundId: string): value is ClassScope {
-  return isScope(value, roundId) && isRoundId(value.classRoundId) && isRoundId(value.evaluationClassId) &&
+  return isScope(value, roundId) && isId(value.classRoundId) && isId(value.evaluationClassId) &&
     isCount(value.ballotCount) && typeof value.advisorConfirmed === 'boolean' &&
     (value.advisorConfirmedAt === null || isRoundUtcTime(value.advisorConfirmedAt)) &&
     isPosition(value.leader, value.status) && isPosition(value.advisor, value.status) &&
@@ -103,7 +100,7 @@ function isClass(value: unknown, roundId: string): value is ClassScope {
 }
 
 function isFaculty(value: unknown, roundId: string): value is FacultyScope {
-  return isScope(value, roundId) && isRoundId(value.facultyId) && !('classRoundId' in value) &&
+  return isScope(value, roundId) && isId(value.facultyId) && !('classRoundId' in value) &&
     isPosition(value.representative, value.status) &&
     actions(value.allowedActions, value.representative.allowedActions[0]);
 }
@@ -174,22 +171,19 @@ export async function listPeople(
   client: AuthClient, roundId: string, role: AssignmentRole, scopeId: string, keyword: string,
   page: number, signal: AbortSignal,
 ): Promise<RosterCollection<Person>> {
-  const term = keyword.trim();
-  if (term.length > 200) {
-    throw new Error('Từ khóa tìm người không được vượt quá 200 ký tự.');
-  }
+  const term = checkedKeyword(keyword, 'Từ khóa tìm người không được vượt quá 200 ký tự.');
   const scope = role === 'REPRESENTATIVE' ? 'facultyRoundId' : 'classRoundId';
   const otherScope = role === 'REPRESENTATIVE' ? 'classRoundId' : 'facultyRoundId';
-  const query = new URLSearchParams({ role, [scope]: checkedId(scopeId), page: String(page), size: '20' });
+  const query = pagination(page, 20);
+  query.set('role', role);
+  query.set(scope, checkedId(scopeId));
   if (term) {
     query.set('keyword', term);
   }
   const { data, status } = await apiJson<unknown>(client, roundPath(roundId) + '/phan-cong/lua-chon?' + query, { signal });
-  const result = collection(data, page, 20, isPerson, roundId);
+  const result = parseCollection(data, page, 20, isPerson, roundId, list => list.length === 0);
   const meta: Record<string, unknown> = result.meta;
-  if (status !== 200 || meta.role !== role || meta[scope] !== scopeId || otherScope in meta ||
-      result.allowedActions.length || result.items.length > 20 ||
-      result.page.totalPages !== Math.ceil(result.page.totalElements / 20)) {
+  if (status !== 200 || meta.role !== role || meta[scope] !== scopeId || otherScope in meta) {
     throw new Error('Danh sách người phụ trách không khớp với vị trí đang chọn.');
   }
   return result as RosterCollection<Person>;

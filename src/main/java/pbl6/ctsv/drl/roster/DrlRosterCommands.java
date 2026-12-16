@@ -16,7 +16,6 @@ import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -30,7 +29,8 @@ import pbl6.ctsv.drl.roster.DrlRosterModels.Command;
 import pbl6.ctsv.drl.roster.DrlRosterWrites.Enrollment;
 import pbl6.ctsv.drl.roster.DrlRosterWrites.NewClass;
 import pbl6.ctsv.drl.roster.DrlRosterWrites.NewFaculty;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlSqlSupport;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 import pbl6.ctsv.shared.audit.AuditWriter;
 
@@ -95,7 +95,7 @@ public final class DrlRosterCommands {
                         .orElseGet(() -> append(actor, round, key, command, digest, source));
             });
         } catch (DataAccessException | TransactionException failure) {
-            throw DrlProblemAdvice.rejectedWrite(failure);
+            throw DrlProblem.rejectedWrite(failure);
         }
     }
 
@@ -105,7 +105,7 @@ public final class DrlRosterCommands {
             access.round(roundId, false);
             access.requireManage(actor);
             return findReceipt(actor, roundId, key).map(StoredReceipt::body)
-                    .orElseThrow(DrlProblemAdvice::notFound);
+                    .orElseThrow(DrlProblem::notFound);
         });
     }
 
@@ -184,7 +184,7 @@ public final class DrlRosterCommands {
             throw scopeChanged();
         }
         if (current.locked()) {
-            throw DrlProblemAdvice.roundConflict("DRL_CLASS_RESULT_LOCKED", "Danh sách xét của lớp đã được khóa.");
+            throw DrlProblem.roundConflict("DRL_CLASS_RESULT_LOCKED", "Danh sách xét của lớp đã được khóa.");
         }
     }
 
@@ -192,8 +192,8 @@ public final class DrlRosterCommands {
         return requested != null && !Objects.equals(requested, stored);
     }
 
-    private static DrlProblemAdvice.Problem scopeChanged() {
-        return DrlProblemAdvice.roundConflict("DRL_ROSTER_SCOPE_CHANGED",
+    private static DrlProblem scopeChanged() {
+        return DrlProblem.roundConflict("DRL_ROSTER_SCOPE_CHANGED",
                 "Phạm vi lớp, Khoa hoặc phân công đã thay đổi. Hãy kiểm tra lại danh sách.");
     }
 
@@ -204,26 +204,14 @@ public final class DrlRosterCommands {
 
     private void lockCommand(long actor, long roundId, UUID key) {
         String resource = "drl:roster:add:" + actor + ":" + roundId + ":" + key;
-        // JDBC starts an implicit SQL Server transaction at the first table read.
-        int result = jdbc.queryForObject("""
-                DECLARE @result int;
-                IF @@TRANCOUNT = 0 SELECT @result = COUNT(*) FROM dbo.RLDanhSachXetBienNhan WHERE NguoiDungID = 0;
-                EXEC @result = sys.sp_getapplock @Resource = ?, @LockMode = 'Exclusive',
-                    @LockOwner = 'Transaction', @LockTimeout = 0;
-                SELECT @result;
-                """, Integer.class, resource);
-        if (result == -1) {
-            throw DrlProblemAdvice.commandInProgress();
-        }
-        if (result < 0) {
-            throw new DataAccessResourceFailureException("Could not lock the DRL roster command");
-        }
+        DrlSqlSupport.acquireCommandLock(jdbc, DrlSqlSupport.LockProbe.ROSTER_RECEIPT, resource,
+                "Could not lock the DRL roster command");
     }
 
     private Optional<Saved> replay(long actor, long roundId, UUID key, byte[] digest) {
         return findReceipt(actor, roundId, key).map(receipt -> {
             if (!MessageDigest.isEqual(digest, receipt.fingerprint())) {
-                throw DrlProblemAdvice.keyReused();
+                throw DrlProblem.keyReused();
             }
             return new Saved(receipt.body(), true);
         });

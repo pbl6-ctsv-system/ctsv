@@ -1,6 +1,6 @@
-import { registerHooks } from 'node:module';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
 import * as model from '../src/features/drl/forms/formModel.ts';
 
 test('a blank form starts with one scoring row and threshold zero without sharing changes', () => {
@@ -8,9 +8,16 @@ test('a blank form starts with one scoring row and threshold zero without sharin
   assert.equal(draft.groups.length, 1);
   assert.equal(draft.groups[0].criteria.length, 1);
   assert.equal(draft.groups[0].criteria[0].kind, 'SCORING');
-  assert.deepEqual(draft.ratingThresholds, [{ minScore: '0', label: '' }]);
+  assert.equal(typeof draft.groups[0].key, 'string');
+  assert.equal(typeof draft.groups[0].criteria[0].key, 'string');
+  assert.equal(draft.ratingThresholds.length, 1);
+  assert.equal(draft.ratingThresholds[0].minScore, '0');
+  assert.equal(draft.ratingThresholds[0].label, '');
+  assert.equal(typeof draft.ratingThresholds[0].key, 'string');
   draft.groups[0].criteria[0].content = 'Chuyên cần';
-  assert.equal(model.newForm().groups[0].criteria[0].content, '');
+  const second = model.newForm();
+  assert.equal(second.groups[0].criteria[0].content, '');
+  assert.notEqual(second.groups[0].key, draft.groups[0].key);
 });
 
 
@@ -27,7 +34,7 @@ test('adding a group starts its row order at one independently of appended sibli
 
 const detail = {
   formVersionId: '9007199254740993', formCode: 'RL', title: 'Bản thử', formVersion: 2,
-  baseFormVersionId: '1', maxScore: '7.25', allowedActions: ['adjust'], generalInstructions: null,
+  baseFormVersionId: '1', baseFormVersion: 1, maxScore: '7.25', allowedActions: ['adjust'], generalInstructions: null,
   groups: [{
     groupId: '3', name: 'Học tập', displayOrder: 10, maxScore: '7.25',
     criteria: [
@@ -45,7 +52,9 @@ test('deriving resolves parent IDs losslessly, including a later parent, and det
   assert.equal(draft.formCode, 'RL');
   assert.equal(draft.generalInstructions, '');
   assert.equal(draft.groups[0].displayOrder, '10');
-  assert.deepEqual(draft.groups[0].criteria[0], {
+  const { key: rowKey, ...rowFields } = draft.groups[0].criteria[0];
+  assert.ok(rowKey.startsWith('row-'));
+  assert.deepEqual(rowFields, {
     criterionCode: 'G', kind: 'GUIDANCE', displayOrder: '2', content: '  Giải thích\nđiểm  ',
     outlineLabel: '', maxScore: '', parentCriterionCode: 'A',
   });
@@ -153,11 +162,7 @@ test('rating thresholds require numeric uniqueness and zero, can equal the cap a
 });
 
 // Vite resolves extensionless TypeScript imports. Node's native test loader needs the suffix.
-const resolver = registerHooks({
-  resolve(specifier, context, next) {
-    return next(specifier === '../../../shared/api/http' ? specifier + '.ts' : specifier, context);
-  },
-});
+const resolver = registerTsExtensionHook();
 const api = await import('../src/features/drl/api/forms.ts');
 resolver.deregister();
 

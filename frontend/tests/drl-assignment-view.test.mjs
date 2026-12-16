@@ -1,13 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerHooks } from 'node:module';
+import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
 
-const resolver = registerHooks({
-  resolve(specifier, context, next) {
-    const local = ['./assignmentLabels', '../../../shared/api/error-message'];
-    return next(local.includes(specifier) ? specifier + '.ts' : specifier, context);
-  },
-});
+const resolver = registerTsExtensionHook();
 const assignments = await import('../src/features/drl/assignments/assignmentView.ts');
 const { scopeName } = await import('../src/features/drl/assignments/assignmentLabels.ts');
 resolver.deregister();

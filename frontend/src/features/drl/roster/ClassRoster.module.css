@@ -5,6 +5,7 @@
   align-items: start;
 }
 .rail, .work { display: grid; gap: var(--ed-sp-3); min-width: 0; }
+.work { padding-bottom: var(--ed-sp-4); }
 .work > * { min-width: 0; }
 .rail {
   border-inline-end: 1px solid var(--ed-border);
@@ -105,9 +106,11 @@
   position: sticky;
   z-index: 3;
   bottom: 0;
-  padding-block: var(--ed-sp-3);
+  margin-top: var(--ed-sp-2);
+  padding-block: var(--ed-sp-3) calc(var(--ed-sp-3) + env(safe-area-inset-bottom));
   background: var(--ed-canvas);
   border-top: 1px solid var(--ed-border-strong);
+  box-shadow: 0 -2px 8px color-mix(in srgb, var(--ed-border-strong) 45%, transparent);
 }
 .dock strong { color: var(--ed-accent); }
 .dock p { font-size: var(--ed-text-sm); }
@@ -123,15 +126,15 @@
 }
 @media (max-width: 640px) {
   .layout, .work { gap: var(--ed-sp-2); }
-  .bulk { padding-inline: 0; gap: 2px; }
-  .bulk label, .bulk button { font-size: var(--ed-text-sm); }
+  .bulk { padding-inline: var(--ed-sp-2); gap: var(--ed-sp-1) var(--ed-sp-2); }
+  .bulk label, .bulk button { font-size: var(--ed-text-sm); min-height: 44px; }
   .tools[data-expanded=true] > :first-child { flex-basis: 60%; }
   .tools > *, .tools > :first-child { flex-basis: 43%; }
   .tools select, .tools input { min-height: 44px; font-size: 16px; }
   .switches, .dock { gap: var(--ed-sp-1); }
   .tabs { flex: 1 0 100%; flex-wrap: nowrap; }
-  .tabs label, .tabs button { text-align: center; padding-inline: 5px; flex: auto; min-height: 40px; }
-  .dock { padding-block: var(--ed-sp-1); background: var(--ed-surface); border-bottom: 1px solid var(--ed-border); }
+  .tabs label, .tabs button { text-align: center; padding-inline: 5px; flex: auto; min-height: 44px; }
+  .dock { padding-block: var(--ed-sp-2) calc(var(--ed-sp-2) + env(safe-area-inset-bottom)); background: var(--ed-surface); border-bottom: 1px solid var(--ed-border); }
   .dock > div { width: 100%; justify-content: space-between; }
   .dock button { font-size: var(--ed-text-compact); }
 }

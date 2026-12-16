@@ -1,6 +1,10 @@
 import { apiJson, type ApiJsonResult } from '../../../shared/api/http';
 import type { AuthClient } from '../../../shared/types/api';
-import { isRoundUtcTime } from '../rounds/roundTime';
+import { isRoundUtcTime } from '../shared/roundTime';
+import {
+  checkedId, checkedTag, isActions, isCount, isId, isLabel, isObject, pagination, parseCollection,
+  ROUNDS_ENDPOINT, roundPath, type DrlCollection,
+} from './codec';
 
 export type RoundStatus = 'DRAFT' | 'OPEN' | 'PUBLISHED';
 
@@ -16,7 +20,12 @@ export interface RoundItem {
   roundCode: string;
   title: string;
   semesterId: string;
+  semesterCode?: string | null;
+  semesterName?: string | null;
   formVersionId: string;
+  formCode?: string;
+  formVersion?: number;
+  formTitle?: string;
   status: RoundStatus;
   allowedActions: string[];
 }
@@ -28,8 +37,12 @@ export interface RoundDetail extends RoundItem {
 export interface DeadlineDetail {
   roundId: string;
   classRoundId: string;
+  evaluationClassId?: string;
+  evaluationClassName?: string | null;
   ballotId: string;
   studentId: string;
+  studentCode?: string | null;
+  studentName?: string | null;
   selfConfirmed: boolean;
   classLockedAt: string | null;
   commonSelfDeadline: string;
@@ -39,11 +52,6 @@ export interface DeadlineDetail {
   allowedActions: string[];
 }
 
-export interface DeadlineItem extends DeadlineDetail {
-  studentCode: string | null;
-  studentName: string | null;
-}
-
 export interface SemesterItem {
   semesterId: string;
   semesterCode: string;
@@ -51,12 +59,7 @@ export interface SemesterItem {
   allowedActions: string[];
 }
 
-export interface RoundCollection<T> {
-  items: T[];
-  page: { number: number; size: number; totalElements: number; totalPages: number };
-  allowedActions: string[];
-  meta: { moduleCode: 'DRL'; scope: 'QUAN_LY'; roundId?: string };
-}
+export type RoundCollection<T> = DrlCollection<T>;
 
 export interface Tagged<T> {
   data: T;
@@ -74,51 +77,24 @@ export interface CreateRoundInput {
 type RoundFilters = { semesterId?: string; status?: RoundStatus };
 type DeadlineFilters = { classRoundId?: string; studentId?: string };
 
-const endpoint = '/api/ctsv/drl/quan-ly/dot';
-const bigIntMax = 9223372036854775807n;
-const strongTag = /^"[\x21\x23-\x7E\x80-\xFF]*"$/;
-
-export function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-export function isRoundId(value: unknown): value is string {
-  return typeof value === 'string' && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= bigIntMax;
-}
-
-export function checkedId(id: string): string {
-  if (!isRoundId(id)) {
-    throw new Error('Mã đối tượng không hợp lệ.');
-  }
-  return id;
-}
-
-export function checkedTag(tag: string | null): string {
-  if (tag === null || !strongTag.test(tag)) {
-    throw new Error('Thiếu phiên bản hợp lệ. Hãy đọc lại dữ liệu.');
-  }
-  return tag;
-}
-
-export function roundPath(roundId: string) {
-  return endpoint + '/' + checkedId(roundId);
-}
+export { isId as isRoundId };
 
 function deadlinePath(roundId: string, ballotId: string) {
   return roundPath(roundId) + '/phieu/' + checkedId(ballotId) + '/han-tu-danh-gia';
 }
 
-function pagination(page: number, size: number) {
-  return new URLSearchParams({ page: String(page), size: String(size) });
-}
-
-function isActions(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every(action => typeof action === 'string');
+function optionalLabel(value: unknown): boolean {
+  return value === undefined || isLabel(value);
 }
 
 function isRoundItem(value: unknown): value is RoundItem {
-  return isObject(value) && isRoundId(value.roundId) && isRoundId(value.semesterId) &&
-    isRoundId(value.formVersionId) && typeof value.roundCode === 'string' && typeof value.title === 'string' &&
+  return isObject(value) && isId(value.roundId) && isId(value.semesterId) &&
+    optionalLabel(value.semesterCode) && optionalLabel(value.semesterName) &&
+    isId(value.formVersionId) &&
+    (value.formCode === undefined || typeof value.formCode === 'string') &&
+    (value.formVersion === undefined || (typeof value.formVersion === 'number' && Number.isInteger(value.formVersion) && value.formVersion >= 1)) &&
+    (value.formTitle === undefined || typeof value.formTitle === 'string') &&
+    typeof value.roundCode === 'string' && typeof value.title === 'string' &&
     (value.status === 'DRAFT' || value.status === 'OPEN' || value.status === 'PUBLISHED') &&
     isActions(value.allowedActions);
 }
@@ -129,40 +105,21 @@ function isSchedule(value: unknown): value is Schedule {
 }
 
 function isDeadlineDetail(value: unknown): value is DeadlineDetail {
-  return isObject(value) && isRoundId(value.roundId) && isRoundId(value.classRoundId) &&
-    isRoundId(value.ballotId) && isRoundId(value.studentId) && typeof value.selfConfirmed === 'boolean' &&
+  return isObject(value) && isId(value.roundId) && isId(value.classRoundId) &&
+    (value.evaluationClassId === undefined || isId(value.evaluationClassId)) &&
+    optionalLabel(value.evaluationClassName) &&
+    isId(value.ballotId) && isId(value.studentId) &&
+    optionalLabel(value.studentCode) && optionalLabel(value.studentName) &&
+    typeof value.selfConfirmed === 'boolean' &&
     (value.classLockedAt === null || isRoundUtcTime(value.classLockedAt)) &&
     (value.extendedSelfDeadline === null || isRoundUtcTime(value.extendedSelfDeadline)) &&
     isRoundUtcTime(value.commonSelfDeadline) && isRoundUtcTime(value.classDeadline) &&
     isRoundUtcTime(value.effectiveSelfDeadline) && isActions(value.allowedActions);
 }
 
-function isDeadlineItem(value: unknown): value is DeadlineItem {
-  return isObject(value) && isDeadlineDetail(value) &&
-    (value.studentCode === null || typeof value.studentCode === 'string') &&
-    (value.studentName === null || typeof value.studentName === 'string');
-}
-
 function isSemesterItem(value: unknown): value is SemesterItem {
-  return isObject(value) && isRoundId(value.semesterId) && typeof value.semesterCode === 'string' &&
-    (value.semesterName === null || typeof value.semesterName === 'string') && isActions(value.allowedActions);
-}
-
-export function isCount(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-}
-
-export function collection<T>(value: unknown, page: number, size: number, validateItem: (value: unknown) => value is T,
-                       roundId?: string): RoundCollection<T> {
-  if (!isObject(value) || !isActions(value.allowedActions) ||
-      !Array.isArray(value.items) || !value.items.every(validateItem) ||
-      !isObject(value.page) || value.page.number !== page || value.page.size !== size ||
-      !isCount(value.page.totalElements) || !isCount(value.page.totalPages) ||
-      !isObject(value.meta) || value.meta.moduleCode !== 'DRL' || value.meta.scope !== 'QUAN_LY' ||
-      value.meta.roundId !== roundId) {
-    throw new Error('Dữ liệu danh sách chưa đầy đủ hoặc nằm ngoài phạm vi đang xem.');
-  }
-  return value as unknown as RoundCollection<T>;
+  return isObject(value) && isId(value.semesterId) && typeof value.semesterCode === 'string' &&
+    isLabel(value.semesterName) && isActions(value.allowedActions);
 }
 
 export function roundSnapshot(result: ApiJsonResult<unknown>, roundId: string, requiredTag: boolean): Tagged<RoundDetail> {
@@ -198,8 +155,8 @@ export async function listRounds(
   if (filters.status) {
     query.set('status', filters.status);
   }
-  const { data } = await apiJson<unknown>(client, endpoint + '?' + query, { signal });
-  return collection(data, page, size, (value): value is RoundItem => isRoundItem(value) &&
+  const { data } = await apiJson<unknown>(client, ROUNDS_ENDPOINT + '?' + query, { signal });
+  return parseCollection(data, page, size, (value): value is RoundItem => isRoundItem(value) &&
     (!filters.semesterId || value.semesterId === filters.semesterId) &&
     (!filters.status || value.status === filters.status));
 }
@@ -212,8 +169,8 @@ export async function listSemesters(
   if (keyword.trim()) {
     query.set('keyword', keyword.trim());
   }
-  const { data } = await apiJson<unknown>(client, endpoint + '/hoc-ky?' + query, { signal });
-  return collection(data, page, size, isSemesterItem);
+  const { data } = await apiJson<unknown>(client, ROUNDS_ENDPOINT + '/hoc-ky?' + query, { signal });
+  return parseCollection(data, page, size, isSemesterItem);
 }
 
 export async function getRound(client: AuthClient, roundId: string, signal: AbortSignal): Promise<Tagged<RoundDetail>> {
@@ -224,10 +181,10 @@ export async function getRound(client: AuthClient, roundId: string, signal: Abor
 export async function createRound(client: AuthClient, key: string, input: CreateRoundInput): Promise<{ roundId: string }> {
   checkedId(input.semesterId);
   checkedId(input.formVersionId);
-  const { data, status, location } = await apiJson<unknown>(client, endpoint, {
+  const { data, status, location } = await apiJson<unknown>(client, ROUNDS_ENDPOINT, {
     method: 'POST', idempotencyKey: key, body: input,
   });
-  if (status !== 201 || !isObject(data) || !isRoundId(data.roundId) || location !== roundPath(data.roundId)) {
+  if (status !== 201 || !isObject(data) || !isId(data.roundId) || location !== roundPath(data.roundId)) {
     throw new Error('Chưa xác minh được biên nhận tạo đợt.');
   }
   return { roundId: data.roundId };
@@ -235,7 +192,7 @@ export async function createRound(client: AuthClient, key: string, input: Create
 
 export async function listDeadlines(
   client: AuthClient, roundId: string, page: number, signal: AbortSignal, filters: DeadlineFilters = {},
-): Promise<RoundCollection<DeadlineItem>> {
+): Promise<RoundCollection<DeadlineDetail>> {
   const size = 20;
   const query = pagination(page, size);
   if (filters.classRoundId) {
@@ -245,7 +202,7 @@ export async function listDeadlines(
     query.set('studentId', checkedId(filters.studentId));
   }
   const { data } = await apiJson<unknown>(client, roundPath(roundId) + '/han-tu-danh-gia?' + query, { signal });
-  return collection(data, page, size, (value): value is DeadlineItem => isDeadlineItem(value) &&
+  return parseCollection(data, page, size, (value): value is DeadlineDetail => isDeadlineDetail(value) &&
     value.roundId === roundId && (!filters.classRoundId || value.classRoundId === filters.classRoundId) &&
     (!filters.studentId || value.studentId === filters.studentId), roundId);
 }

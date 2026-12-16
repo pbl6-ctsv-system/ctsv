@@ -15,16 +15,20 @@ import org.springframework.web.bind.annotation.RestController;
 import pbl6.ctsv.drl.round.DrlRoundAccess;
 import pbl6.ctsv.drl.round.DrlRoundChanges;
 import pbl6.ctsv.drl.round.DrlRoundCreate;
-import pbl6.ctsv.drl.round.DrlRoundModels.RoundStatus;
 import pbl6.ctsv.drl.round.DrlRoundReader;
+import pbl6.ctsv.drl.support.DrlAccess;
+import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 
-import static pbl6.ctsv.drl.web.DrlProblemAdvice.invalidField;
-import static pbl6.ctsv.drl.web.DrlRoundPayload.id;
+import static pbl6.ctsv.drl.support.DrlProblem.invalidField;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.id;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.optionalId;
 import static pbl6.ctsv.drl.web.DrlWebRequests.actor;
 import static pbl6.ctsv.drl.web.DrlWebRequests.headers;
-import static pbl6.ctsv.drl.web.DrlWebRequests.number;
+import static pbl6.ctsv.drl.web.DrlWebRequests.keyword;
+import static pbl6.ctsv.drl.web.DrlWebRequests.page;
 import static pbl6.ctsv.drl.web.DrlWebRequests.requireQuery;
+import static pbl6.ctsv.drl.web.DrlWebRequests.size;
 import static pbl6.ctsv.drl.web.DrlWebRequests.view;
 
 @RestController
@@ -51,36 +55,31 @@ public final class DrlRoundController {
     @GetMapping
     ResponseEntity<DrlRoundReader.Collection<?>> list(HttpServletRequest request) {
         long actorId = actor(request);
+        DrlRoundAccess.readPermissions(authz, actorId);
         requireQuery(request, Set.of("page", "size", "semesterId", "status"));
         return headers(ResponseEntity.ok()).body(reader.list(actorId, page(request), size(request),
-                optionalId(request, "semesterId"), status(request.getParameter("status"))));
+                optionalId(request.getParameter("semesterId"), "semesterId"), status(request.getParameter("status"))));
     }
 
     @GetMapping("/hoc-ky")
     ResponseEntity<DrlRoundReader.Collection<?>> semesters(HttpServletRequest request) {
-        long actorId = actor(request);
+        long actorId = manager(request);
         requireQuery(request, Set.of("page", "size", "keyword"));
-        String keyword = request.getParameter("keyword");
-        if (keyword != null) {
-            keyword = keyword.strip();
-            if (keyword.length() > 200) {
-                throw invalidField("keyword", "Từ khóa không được vượt quá 200 đơn vị UTF-16.");
-            }
-        }
-        return headers(ResponseEntity.ok()).body(reader.semesters(actorId, page(request), size(request), keyword));
+        return headers(ResponseEntity.ok()).body(reader.semesters(actorId, page(request), size(request),
+                keyword(request.getParameter("keyword"))));
     }
 
     @GetMapping("/{roundId}")
     ResponseEntity<byte[]> detail(HttpServletRequest request, @PathVariable String roundId) {
         long actorId = actor(request);
+        DrlRoundAccess.readPermissions(authz, actorId);
         requireQuery(request, Set.of());
         return view(reader.detail(actorId, id(roundId, "roundId")));
     }
 
     @PostMapping
     ResponseEntity<Receipt> create(HttpServletRequest request) {
-        long actorId = actor(request);
-        DrlRoundAccess.requireManage(authz, actorId);
+        long actorId = manager(request);
         requireQuery(request, Set.of());
         var key = DrlRequestHeaders.requireIdempotencyKey(request);
         var saved = commands.create(actorId, key, DrlRoundPayload.create(request));
@@ -91,8 +90,7 @@ public final class DrlRoundController {
 
     @PatchMapping("/{roundId}/lich")
     ResponseEntity<byte[]> patchSchedule(HttpServletRequest request, @PathVariable String roundId) {
-        long actorId = actor(request);
-        DrlRoundAccess.requireManage(authz, actorId);
+        long actorId = manager(request);
         requireQuery(request, Set.of());
         return view(changes.patchSchedule(actorId, id(roundId, "roundId"), DrlRequestHeaders.requireIfMatch(request),
                 DrlRoundPayload.editSchedule(request)));
@@ -100,16 +98,17 @@ public final class DrlRoundController {
 
     @GetMapping("/{roundId}/han-tu-danh-gia")
     ResponseEntity<DrlRoundReader.Collection<?>> deadlines(HttpServletRequest request, @PathVariable String roundId) {
-        long actorId = actor(request);
+        long actorId = manager(request);
         requireQuery(request, Set.of("page", "size", "classRoundId", "studentId"));
         return headers(ResponseEntity.ok()).body(reader.deadlines(actorId, id(roundId, "roundId"),
-                page(request), size(request), optionalId(request, "classRoundId"), optionalId(request, "studentId")));
+                page(request), size(request), optionalId(request.getParameter("classRoundId"), "classRoundId"),
+                optionalId(request.getParameter("studentId"), "studentId")));
     }
 
     @GetMapping("/{roundId}/phieu/{ballotId}/han-tu-danh-gia")
     ResponseEntity<byte[]> deadline(HttpServletRequest request, @PathVariable String roundId,
                                     @PathVariable String ballotId) {
-        long actorId = actor(request);
+        long actorId = manager(request);
         requireQuery(request, Set.of());
         return view(reader.deadline(actorId, id(roundId, "roundId"), id(ballotId, "ballotId")));
     }
@@ -117,27 +116,16 @@ public final class DrlRoundController {
     @PatchMapping("/{roundId}/phieu/{ballotId}/han-tu-danh-gia")
     ResponseEntity<byte[]> patchDeadline(HttpServletRequest request, @PathVariable String roundId,
                                          @PathVariable String ballotId) {
-        long actorId = actor(request);
-        DrlRoundAccess.requireManage(authz, actorId);
+        long actorId = manager(request);
         requireQuery(request, Set.of());
         return view(changes.patchDeadline(actorId, id(roundId, "roundId"), id(ballotId, "ballotId"),
                 DrlRequestHeaders.requireIfMatch(request), DrlRoundPayload.editDeadline(request)));
     }
 
-    private static int page(HttpServletRequest request) {
-        return number(request, "page", 0, 0, Integer.MAX_VALUE);
-    }
-
-    private static int size(HttpServletRequest request) {
-        return number(request, "size", 20, 1, 100);
-    }
-
-    private static Long optionalId(HttpServletRequest request, String name) {
-        String value = request.getParameter(name);
-        if (value == null) {
-            return null;
-        }
-        return id(value, name);
+    private long manager(HttpServletRequest request) {
+        long actorId = actor(request);
+        DrlAccess.requireManage(authz, actorId);
+        return actorId;
     }
 
     private static RoundStatus status(String value) {

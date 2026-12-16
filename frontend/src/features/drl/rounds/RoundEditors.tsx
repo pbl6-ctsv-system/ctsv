@@ -12,7 +12,10 @@ import {
   InputField, ReasonField, RoundChoice, ScheduleFields, primary, scheduleFields, scheduleKeys, secondary,
   type Choice, type FieldIssues,
 } from './RoundEditorFields';
-import { displayVietnamTime, fromVietnamInput, makeSchedule, RoundTimeError, toVietnamInput } from './roundTime';
+import { extractFieldErrors } from '../shared/format';
+import {
+  displayVietnamTime, fromVietnamInput, makeSchedule, needsSubMinuteStep, RoundTimeError, toVietnamInput,
+} from '../shared/roundTime';
 import styles from './RoundEditors.module.css';
 
 type Issue = { message: string; fields: FieldIssues };
@@ -22,19 +25,14 @@ type DeadlineAction = 'grantDeadline' | 'updateDeadline' | 'revokeDeadline';
 
 const blankSchedule: Schedule = { selfStartAt: '', commonSelfDeadline: '', classStartAt: '', classDeadline: '' };
 const invalid = 'Kiểm tra các trường được đánh dấu.';
-const reasonIssue = 'Nhập lý do từ 5 đến 500 đơn vị UTF-16.';
+const reasonIssue = 'Nhập lý do từ 5 đến 500 ký tự.';
 const syncCodes = new Set(['SYNC_IN_PROGRESS', 'SYNC_BASELINE_REQUIRED', 'SYNC_DATA_INCONSISTENT', 'SYNC_EPOCH_MISMATCH']);
 
 function rejected(error: unknown): Issue {
   if (!(error instanceof ApiError)) {
     return { message: 'Chưa thể hoàn tất yêu cầu. Vui lòng thử lại.', fields: {} };
   }
-  const fields: FieldIssues = {};
-  for (const item of error.fieldErrors) {
-    if (item.scope === 'FIELD' && item.field && item.message) {
-      fields[item.field] = item.message;
-    }
-  }
+  const fields: FieldIssues = extractFieldErrors(error);
   if (error.code === 'DRL_ROUND_CODE_EXISTS') {
     fields.roundCode = 'Mã đợt đã tồn tại. Hãy chọn mã khác.';
     return { message: invalid, fields };
@@ -317,6 +315,15 @@ function usePatch<T, Body>({
     focusIssue();
   }
 
+  function clearField(field: string) {
+    setIssue(previous => {
+      if (!previous?.fields[field]) return previous;
+      const otherFields = { ...previous.fields };
+      delete otherFields[field];
+      return Object.keys(otherFields).length ? { ...previous, fields: otherFields } : undefined;
+    });
+  }
+
   async function reload() {
     if (busy.current || state !== 'reload') return;
     busy.current = true;
@@ -379,7 +386,7 @@ function usePatch<T, Body>({
   }
 
   const ready = state === 'ready' && canWrite(baseline) && !saved;
-  return { accept, baseline, discard, latest, issue, showIssue, pending, form, notice, reload, ready, save, state };
+  return { accept, baseline, clearField, discard, latest, issue, showIssue, pending, form, notice, reload, ready, save, state };
 }
 
 function PatchFeedback({ issue, state, pending, review, able, blockedReason, onReload, onAccept, notice }: {
@@ -480,8 +487,13 @@ export function ScheduleEditor({ client, snapshot, onCancel, onSaved }: CommonPr
         <ScheduleFields draft={draft} issues={issue?.fields ?? {}} onChange={(field, value) => {
           setDraft(previous => ({ ...previous, [field]: value }));
           setDirty(true);
+          editor.clearField(`schedule.${field}`);
         }} />
-        <ReasonField value={reason} issue={issue?.fields.reason} onChange={value => { setReason(value); setDirty(true); }} />
+        <ReasonField value={reason} issue={issue?.fields.reason} onChange={value => {
+          setReason(value);
+          setDirty(true);
+          editor.clearField('reason');
+        }} />
       </fieldset>
       <EditorActions onCancel={() => { if (editor.discard()) onCancel(); }} pending={editor.pending}
         canSubmit={editor.ready} button="Lưu lịch" />
@@ -548,11 +560,20 @@ export function DeadlineEditor({ client, snapshot, mode, onCancel, onSaved }: Co
       <DeadlineReadout detail={baseline.data} />
       <fieldset className={styles.fields} disabled={editor.pending || !editor.ready}>
         {revoke ? <p>Hủy hạn riêng sẽ áp dụng lại hạn chung cho phiếu này.</p> : (
-          <InputField label="Hạn tự đánh giá riêng" type="datetime-local" step="0.001"
+          <InputField label="Hạn tự đánh giá riêng" type="datetime-local"
+            step={needsSubMinuteStep(localDeadline) ? '0.001' : undefined}
             name="extendedSelfDeadline" value={localDeadline} issue={issue?.fields.extendedSelfDeadline}
-            onChange={event => { setLocalDeadline(event.target.value); setDirty(true); }} required />
+            onChange={event => {
+              setLocalDeadline(event.target.value);
+              setDirty(true);
+              editor.clearField('extendedSelfDeadline');
+            }} required />
         )}
-        <ReasonField value={reason} issue={issue?.fields.reason} onChange={value => { setReason(value); setDirty(true); }} />
+        <ReasonField value={reason} issue={issue?.fields.reason} onChange={value => {
+          setReason(value);
+          setDirty(true);
+          editor.clearField('reason');
+        }} />
       </fieldset>
       <EditorActions onCancel={() => { if (editor.discard()) onCancel(); }} pending={editor.pending}
         canSubmit={editor.ready} button={revoke ? 'Xác nhận hủy hạn' : 'Lưu hạn'} />

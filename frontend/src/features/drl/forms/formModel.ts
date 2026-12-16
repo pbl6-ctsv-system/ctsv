@@ -1,15 +1,24 @@
 import type { FormDetail, FormPayload } from '../api/forms';
 
+let keyCounter = 0;
+
+function nextKey(prefix: string): string {
+  keyCounter += 1;
+  return `${prefix}-${keyCounter}`;
+}
+
 export interface FormDraft {
   formCode: string;
   title: string;
   maxScore: string;
   generalInstructions: string;
   groups: {
+    key: string;
     name: string;
     displayOrder: string;
     maxScore: string;
     criteria: {
+      key: string;
       criterionCode: string;
       kind: 'SCORING' | 'GUIDANCE';
       displayOrder: string;
@@ -19,25 +28,30 @@ export interface FormDraft {
       parentCriterionCode: string;
     }[];
   }[];
-  ratingThresholds: { minScore: string; label: string }[];
+  ratingThresholds: { key: string; minScore: string; label: string }[];
 }
 
 export function emptyRow(displayOrder: string): FormDraft['groups'][number]['criteria'][number] {
   return {
+    key: nextKey('row'),
     criterionCode: '', kind: 'SCORING', displayOrder, content: '',
     outlineLabel: '', maxScore: '', parentCriterionCode: '',
   };
 }
 
 export function emptyGroup(displayOrder: string): FormDraft['groups'][number] {
-  return { name: '', displayOrder, maxScore: '', criteria: [emptyRow('1')] };
+  return { key: nextKey('group'), name: '', displayOrder, maxScore: '', criteria: [emptyRow('1')] };
+}
+
+export function emptyRating(minScore = '', label = ''): FormDraft['ratingThresholds'][number] {
+  return { key: nextKey('rating'), minScore, label };
 }
 
 export function newForm(): FormDraft {
   return {
     formCode: '', title: '', maxScore: '', generalInstructions: '',
     groups: [emptyGroup('1')],
-    ratingThresholds: [{ minScore: '0', label: '' }],
+    ratingThresholds: [emptyRating('0', '')],
   };
 }
 
@@ -50,10 +64,12 @@ export function deriveForm(detail: FormDetail): FormDraft {
     groups: detail.groups.map(group => {
       const codes = new Map(group.criteria.map(row => [row.criterionId, row.criterionCode]));
       return {
+        key: nextKey('group'),
         name: group.name,
         displayOrder: String(group.displayOrder),
         maxScore: group.maxScore,
         criteria: group.criteria.map(row => ({
+          key: nextKey('row'),
           criterionCode: row.criterionCode,
           kind: row.kind,
           displayOrder: String(row.displayOrder),
@@ -64,7 +80,7 @@ export function deriveForm(detail: FormDetail): FormDraft {
         })),
       };
     }),
-    ratingThresholds: detail.ratingThresholds.map(rating => ({ ...rating })),
+    ratingThresholds: detail.ratingThresholds.map(rating => emptyRating(rating.minScore, rating.label)),
   };
 }
 

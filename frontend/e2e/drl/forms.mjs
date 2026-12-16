@@ -2,34 +2,28 @@
 // Chrome and Vite are real. Auth, bootstrap and every API request run against in-memory fixtures.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
-import { before, after, test } from 'node:test';
-import { chromium } from 'playwright-core';
-import { createServer } from 'vite';
-import { loginToOverview } from '../admin-browser.mjs';
+import { after, before, test } from 'node:test';
+import {
+  DESKTOP, MOBILE, VIEWPORTS, assertCleanViewport, assertNoA11yViolations, button,
+  collection, openDrlSession, problem, startDrlBrowser,
+} from './drl-browser.mjs';
 
 const path = '/quan-ly/drl/bieu-mau';
 const api = '/api/ctsv/drl/quan-ly/bieu-mau';
 const output = '../target/drl-102-ui';
-const desktop = { width: 1920, height: 1080 };
-let server, origin, browser, reference;
+let harness, origin, browser, reference;
 
 before(async () => {
-  await mkdir(output, { recursive: true });
   reference = JSON.parse(execFileSync('pwsh', [
     '-NoProfile', '-NonInteractive', '-File', '../tools/dev/drl/Drl.Forms.ps1', '-Action', 'Export',
   ], { encoding: 'utf8' }));
   assert.equal(reference.groups.flatMap(group => group.criteria).length, 52);
-  // No Vite config, so no proxy to an installed backend even if a route is missed.
-  server = await createServer({ configFile: false, cacheDir: output + '/vite', server: { host: '127.0.0.1', port: 0, hmr: false } });
-  await server.listen();
-  origin = 'http://127.0.0.1:' + server.httpServer.address().port;
-  browser = await chromium.launch({ channel: 'chrome' });
+  harness = await startDrlBrowser(output);
+  ({ origin, browser } = harness);
 });
 
 after(async () => {
-  await browser?.close();
-  await server?.close();
+  await harness?.close();
 });
 
 // Keep the IDs outside JS's safe integer range to catch any conversion to Number.
@@ -37,7 +31,6 @@ const originalId = '9007199254740993';
 const nextId = '9007199254740995';
 const secondId = '9007199254740997';
 const inspect = page => page.locator('aside[aria-label="Chi tiết biểu mẫu"]');
-const button = (page, name) => page.getByRole('button', { name, exact: true });
 const view = (page, code = 'RL2120', version = 1) =>
   page.getByRole('link', { name: new RegExp(`^Xem ${code} phiên bản ${version}(?: · |$)`) });
 const field = (page, name) => page.locator(`[name="${name}"]`);
@@ -54,17 +47,11 @@ function detail(payload, receipt, allowed) {
   return { ...payload, ...receipt, groups, allowedActions: allowed ? ['adjust'] : [] };
 }
 
-function problem(route, status, errorCode, errors = []) {
-  return route.fulfill({
-    status, contentType: 'application/problem+json', headers: { 'Cache-Control': 'no-store, private' },
-    json: { type: 'about:blank', title: 'Lỗi', status, detail: 'Không thể hoàn tất yêu cầu.',
-      instance: new URL(route.request().url()).pathname, errorCode, authzAction: 'NONE',
-      traceId: 'tr-drl-test', timestamp: '2026-12-16T00:00:00Z', errors },
-  });
-}
-
 function formsApi(options) {
-  const initial = { formVersionId: originalId, formCode: 'RL2120', formVersion: 1, baseFormVersionId: null };
+  const initial = {
+    formVersionId: originalId, formCode: 'RL2120', formVersion: 1,
+    baseFormVersionId: null, baseFormVersion: null,
+  };
   const forms = [detail(reference, initial, !options.readOnly)];
   if (options.legacy) forms[0].groups = [];
   if (options.paged) {
@@ -83,16 +70,9 @@ function formsApi(options) {
     const request = route.request();
     if (request.method() === 'GET' && url.pathname === api) {
       const code = url.searchParams.get('formCode');
-      const number = Number(url.searchParams.get('page'));
-      const size = Number(url.searchParams.get('size') ?? 20);
-      const filtered = forms.filter(form => !code || form.formCode === code);
-      const items = filtered.slice(number * size, (number + 1) * size)
+      const filtered = forms.filter(form => !code || form.formCode === code)
         .map(({ groups, generalInstructions, ratingThresholds, ...item }) => item);
-      return route.fulfill({ json: {
-        items, allowedActions: options.readOnly ? [] : ['create'],
-        page: { number, size, totalElements: filtered.length, totalPages: Math.ceil(filtered.length / size) },
-        meta: { moduleCode: 'DRL', scope: 'QUAN_LY' },
-      } });
+      return route.fulfill({ json: collection(url, filtered, options.readOnly ? [] : ['create']) });
     }
     if (request.method() === 'GET') {
       const found = forms.find(item => url.pathname === api + '/' + item.formVersionId);
@@ -107,7 +87,9 @@ function formsApi(options) {
       return route.fulfill({ json: found });
     }
     const derive = url.pathname === api + '/' + originalId + '/phien-ban';
-    if (request.method() !== 'POST' || !(derive || url.pathname === api)) return problem(route, 404, 'RESOURCE_NOT_FOUND');
+    if (request.method() !== 'POST' || !(derive || url.pathname === api)) {
+      return problem(route, 404, 'RESOURCE_NOT_FOUND');
+    }
     const headers = request.headers();
     const body = request.postDataJSON();
     posts.push({ path: url.pathname, key: headers['idempotency-key'], ifMatch: headers['if-match'], body });
@@ -115,63 +97,51 @@ function formsApi(options) {
     if (options.inProgress && posts.length === 1) return problem(route, 409, 'IDEMPOTENCY_IN_PROGRESS');
     if (options.holdPost && posts.length === 1) await options.holdPost;
     if (options.validation && posts.length === 1) {
-      return problem(route, 400, 'VALIDATION_ERROR', [{
+      return problem(route, 400, 'VALIDATION_ERROR', 'Không thể hoàn tất yêu cầu.', [{
         field: options.validation, message: 'Nội dung tiêu chí cần điều chỉnh.', scope: 'FIELD', code: 'VALIDATION_ERROR',
       }]);
     }
     const replay = Boolean(receipt);
     if (!replay) {
-      receipt = { formVersionId: nextId, formCode: derive ? 'RL2120' : body.formCode,
-        formVersion: derive ? 2 : 1, baseFormVersionId: derive ? originalId : null };
-      forms.unshift(detail(body, receipt, true));
+      receipt = {
+        formVersionId: nextId, formCode: derive ? 'RL2120' : body.formCode,
+        formVersion: derive ? 2 : 1, baseFormVersionId: derive ? originalId : null,
+      };
+      forms.unshift(detail(body, { ...receipt, baseFormVersion: derive ? 1 : null }, true));
       if (options.dropResponse) return route.abort('connectionreset');
     }
-    return route.fulfill({ status: 201, json: receipt,
-      headers: { Location: api + '/' + nextId, 'Idempotency-Replayed': String(replay) } });
+    return route.fulfill({
+      status: 201,
+      json: receipt,
+      headers: { Location: api + '/' + nextId, 'Idempotency-Replayed': String(replay) },
+    });
   }
   return { respond, posts };
 }
 
-async function session(t, { manage = true, viewport = desktop, ...options } = {}) {
-  const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
-  const page = await context.newPage();
-  const errors = [];
+async function session(t, { manage = true, viewport = DESKTOP, ...options } = {}) {
   const calls = [];
   const { respond, posts } = formsApi(options);
-  t.after(async () => {
-    if (!t.passed) {
-      await page.screenshot({ path: output + '/failure.png' });
-    }
-    await context.close();
-    assert.deepEqual(errors, []);
+  const profile = {
+    username: manage ? 'cv.demo' : 'cb.demo',
+    accountId: manage ? '301' : '302',
+    displayName: 'Cán bộ thử nghiệm',
+    functions: [],
+  };
+  const { page } = await openDrlSession(t, {
+    browser,
+    origin,
+    output,
+    viewport,
+    profile,
+    permissions: manage ? ['drl.round.read', 'drl.round.manage'] : ['drl.round.read'],
+    login: true,
+    handleApi(route, url) {
+      calls.push(url.pathname);
+      if (url.pathname.startsWith(api)) return respond(route, url);
+      return false;
+    },
   });
-  page.setDefaultTimeout(8000);
-  page.on('pageerror', error => errors.push(error.message));
-  const profile = { username: manage ? 'cv.demo' : 'cb.demo', accountId: manage ? '301' : '302',
-    displayName: 'Cán bộ thử nghiệm', functions: [] };
-  await context.route('**/*', async route => {
-    const url = new URL(route.request().url());
-    if (url.origin !== origin) return route.abort();
-    if (!url.pathname.startsWith('/api/')) return route.continue();
-    switch (url.pathname) {
-      case '/api/xac-thuc/dang-nhap':
-      case '/api/xac-thuc/lam-moi-token':
-        return route.fulfill({ json: { accessToken: 'synthetic', expiresIn: 900, accountId: profile.accountId } });
-      case '/api/xac-thuc/toi':
-        return route.fulfill({ json: profile });
-      case '/api/ctsv/nen-tang/toi/quyen-han':
-        return route.fulfill({ headers: { 'X-Authz-Revision': 'c3-u1' }, json: {
-          authzRevision: 'c3-u1', identity: { userId: profile.accountId, studentId: null, staffId: '501' },
-          authFunctions: ['ctsv.access'], platformPermissions: [], contextualAreas: {}, degradedModules: [],
-          managementPermissions: { DRL: manage ? ['drl.round.read', 'drl.round.manage'] : ['drl.round.read'] },
-        } });
-    }
-    calls.push(url.pathname);
-    if (url.pathname.startsWith(api)) return respond(route, url);
-    errors.push('Unexpected API request ' + url.pathname);
-    return problem(route, 404, 'RESOURCE_NOT_FOUND');
-  });
-  await loginToOverview(page, origin, profile);
   return { page, calls, posts };
 }
 
@@ -198,17 +168,29 @@ test('DRL-102 · lọc mã giữ focus khi nhập chậm và bỏ lọc hiển t
   const { page } = await session(t, { second: true });
   await page.goto(origin + path);
   await view(page, 'RL2999').waitFor();
+  const initialHistory = await page.evaluate(() => history.length);
   const search = page.getByRole('searchbox', { name: 'Mã biểu mẫu' });
   await search.fill('RL21');
   await page.getByRole('heading', { name: 'Không tìm thấy mã biểu mẫu' }).waitFor();
+  assert.equal(await button(page, 'Xóa bộ lọc').count(), 1);
   assert.equal(await search.evaluate(input => input === document.activeElement), true);
+  assert.equal(await page.evaluate(() => history.length), initialHistory);
   await page.keyboard.type('20');
   await view(page).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('formCode'), 'RL2120');
   assert.equal(await view(page, 'RL2999').count(), 0);
+  assert.equal(await page.evaluate(() => history.length), initialHistory);
+  await button(page, 'Xóa mã biểu mẫu').click();
+  await view(page, 'RL2999').waitFor();
+  assert.equal(new URL(page.url()).searchParams.has('formCode'), false);
+  assert.equal(await page.evaluate(() => history.length), initialHistory);
+  // Empty-state "Xóa bộ lọc" button also clears the filter cleanly with replace: true.
+  await search.fill('NOPE');
+  await page.getByRole('heading', { name: 'Không tìm thấy mã biểu mẫu' }).waitFor();
   await button(page, 'Xóa bộ lọc').click();
   await view(page, 'RL2999').waitFor();
   assert.equal(new URL(page.url()).searchParams.has('formCode'), false);
+  assert.equal(await page.evaluate(() => history.length), initialHistory);
 });
 
 test('DRL-102 · phân trang phía máy chủ và giữ trang khi quay lại chi tiết', async t => {
@@ -236,10 +218,7 @@ test('DRL-102 · phân trang phía máy chủ và giữ trang khi quay lại chi
 
 async function capture(page, state) {
   const { width, height } = page.viewportSize();
-  await page.evaluate(() => document.fonts.ready);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  await page.screenshot({ path: `${output}/forms-${state}-${width}x${height}.png` });
-  assert.equal(overflow, 0, state + ' must not overflow the viewport');
+  await assertCleanViewport(page, `forms-${state}-${width}x${height}`, `${output}/forms-${state}-${width}x${height}.png`);
 }
 
 test('DRL-102 · không hiện nút tạo hoặc kế thừa khi thiếu allowedActions', async t => {
@@ -251,22 +230,27 @@ test('DRL-102 · không hiện nút tạo hoặc kế thừa khi thiếu allowed
   assert.equal(await button(page, 'Tạo phiên bản mới').count(), 0);
 });
 
-for (const viewport of [desktop, { width: 960, height: 540 }, { width: 390, height: 844 }]) {
+for (const viewport of VIEWPORTS) {
   test(`DRL-102 · danh sách, chi tiết, bàn phím và kế thừa ${viewport.width}×${viewport.height}`, async t => {
     const { page } = await session(t, { viewport, second: true });
+    const checkA11y = viewport === DESKTOP || viewport === MOBILE;
+    const size = `${viewport.width}x${viewport.height}`;
     await page.goto(origin + path);
     await view(page).waitFor();
     await capture(page, 'list');
+    if (checkA11y) await assertNoA11yViolations(page, `forms-list-${size}`);
     await view(page).focus();
     await page.keyboard.press('Enter');
     await inspect(page).getByText(reference.title, { exact: true }).waitFor();
     await button(inspect(page), 'Tạo phiên bản mới').waitFor();
     await capture(page, 'detail');
+    if (checkA11y) await assertNoA11yViolations(page, `forms-detail-${size}`);
     const group = inspect(page).locator('details').filter({ hasText: reference.groups[0].name }).first();
     await group.locator('summary').click();
     const firstCode = reference.groups[0].criteria[0].criterionCode;
     await group.getByText('Hướng dẫn cho ' + firstCode, { exact: true }).first().waitFor();
     await capture(page, 'criteria');
+    if (viewport === DESKTOP) await assertNoA11yViolations(page, `forms-criteria-${size}`);
     await page.keyboard.press('Escape');
     await inspect(page).waitFor({ state: 'detached' });
     if (viewport.width < 1440) {
@@ -278,12 +262,14 @@ for (const viewport of [desktop, { width: 960, height: 540 }, { width: 390, heig
     await title.waitFor();
     assert.equal(await title.inputValue(), reference.title);
     await capture(page, 'editor');
+    if (viewport === DESKTOP) await assertNoA11yViolations(page, `forms-editor-${size}`);
     const submitBounds = await button(page, 'Kiểm tra và tạo').boundingBox();
     assert.ok(submitBounds.y >= 0 && submitBounds.y + submitBounds.height <= viewport.height,
       'Long forms keep the action visible before scrolling');
     await button(page, 'Kiểm tra và tạo').click();
     await button(page.getByRole('dialog'), 'Xác nhận tạo').waitFor();
     await capture(page, 'confirm');
+    if (viewport === DESKTOP) await assertNoA11yViolations(page, `forms-confirm-${size}`);
   });
 }
 
@@ -385,18 +371,27 @@ test('DRL-102 · thêm và bỏ nhóm, dòng, ngưỡng giữ đúng liên kết
   assert.deepEqual(ratingThresholds, [{ minScore: '0', label: 'Cần cải thiện' }, { minScore: '5', label: 'Đạt' }]);
 });
 
-test('DRL-102 · giữ các ô lỗi còn lại và cảnh báo trước khi bỏ dữ liệu', async t => {
+test('DRL-102 · giữ các ô lỗi còn lại, không cướp focus khi gõ và cảnh báo trước khi bỏ dữ liệu', async t => {
   const { page, posts } = await session(t);
   await page.goto(origin + path);
   await button(page, 'Tạo biểu mẫu').click();
   await button(page, 'Kiểm tra và tạo').click();
+  const code = field(page, 'formCode');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'formCode');
   assert.equal(await field(page, 'title').getAttribute('aria-invalid'), 'true');
-  await field(page, 'formCode').fill('RL1030');
+  // Type sequentially to verify editing one invalid field never hijacks focus to the next invalid field.
+  await code.pressSequentially('RL1030');
+  assert.equal(await code.evaluate(input => input === document.activeElement), true);
+  assert.equal(await code.inputValue(), 'RL1030');
   assert.equal(await field(page, 'title').getAttribute('aria-invalid'), 'true');
-  assert.equal(await field(page, 'formCode').getAttribute('aria-invalid'), null);
+  assert.equal(await code.getAttribute('aria-invalid'), null);
+  // Cross-field client validation clears immediately when fixing a sibling field.
+  await field(page, 'maxScore').fill('10');
+  await field(page, 'groups[0].maxScore').fill('10');
+  assert.equal(await field(page, 'maxScore').getAttribute('aria-invalid'), null);
   page.once('dialog', dialog => dialog.dismiss());
   await button(page, 'Quay lại').click();
-  assert.equal(await field(page, 'formCode').inputValue(), 'RL1030');
+  assert.equal(await code.inputValue(), 'RL1030');
   assert.equal(posts.length, 0);
 });
 
@@ -436,7 +431,11 @@ test('DRL-102 · bản cũ thiếu nhóm hiển thị đúng lỗi và đưa foc
   await button(page, 'Kiểm tra và tạo').click();
   const error = page.getByText('Thêm ít nhất một nhóm tiêu chí.', { exact: true });
   assert.equal(await error.count(), 1);
+  assert.equal(await error.getAttribute('role'), 'alert');
+  assert.equal(await error.getAttribute('data-invalid'), 'true');
+  assert.equal(await error.getAttribute('aria-invalid'), null);
   assert.equal(await error.evaluate(element => element === document.activeElement), true);
+  await assertNoA11yViolations(page, 'forms-legacy-missing-groups');
   await button(page, 'Thêm nhóm').click();
   assert.equal(await field(page, 'groups[0].name').isVisible(), true);
   assert.equal(posts.length, 0);
@@ -519,6 +518,7 @@ test('DRL-102 · lỗi ở nhóm khác mở đúng dòng và giữ cây, lỗi �
   assert.equal(await field(page, 'title').inputValue(), title);
   assert.equal(posts.length, 1);
   await capture(page, 'field-error');
+  await assertNoA11yViolations(page, 'forms-field-error');
   const correction = 'Tham gia bảo hiểm y tế theo quy định của nhà trường.';
   await target.fill(correction);
   await submit(page);
@@ -536,6 +536,13 @@ test('DRL-102 · lỗi ở nhóm khác mở đúng dòng và giữ cây, lỗi �
   await view(page, 'RL2120', 2).waitFor();
   assert.equal(posts.length, 2);
   assert.equal(calls.filter(url => url === api + '/' + nextId).length, 2);
+  // Derived version shows "Kế thừa từ phiên bản 1" and clicking navigates back to the base version.
+  await inspect(page).getByText('Kế thừa từ phiên bản 1').waitFor();
+  await button(inspect(page), 'phiên bản 1').click();
+  await inspect(page).getByText(reference.title, { exact: true }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('formVersionId'), originalId);
+  await view(page, 'RL2120', 2).click();
+  await inspect(page).getByText(title, { exact: true }).waitFor();
   await view(page).click();
   await inspect(page).getByText(reference.title, { exact: true }).waitFor();
 });
@@ -543,7 +550,7 @@ test('DRL-102 · lỗi ở nhóm khác mở đúng dòng và giữ cây, lỗi �
 test('DRL-102 · tạo mới mất phản hồi cần xác nhận lại cùng khóa và cùng cây', async t => {
   const hold = Promise.withResolvers();
   const { page, posts } = await session(t, {
-    viewport: { width: 390, height: 844 }, dropResponse: true, holdPost: hold.promise,
+    viewport: MOBILE, dropResponse: true, holdPost: hold.promise,
   });
   await page.goto(origin + path);
   await button(page, 'Tạo biểu mẫu').click();

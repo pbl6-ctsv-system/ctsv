@@ -1,17 +1,16 @@
 // From ctsv/frontend: node --test e2e/drl/rounds.mjs
 // Chrome and Vite are real. All HTTP API responses use isolated fixtures.
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
-import { before, after, test } from 'node:test';
-import { chromium } from 'playwright-core';
-import { createServer } from 'vite';
-import { loginToOverview } from '../admin-browser.mjs';
+import { after, before, test } from 'node:test';
+import {
+  DEFAULT_PROFILE, DESKTOP, MOBILE, VIEWPORTS, assertCleanViewport, assertNoA11yViolations,
+  button, collection, openDrlSession, problem, startDrlBrowser,
+} from './drl-browser.mjs';
 
 const path = '/quan-ly/drl/dot';
 const api = '/api/ctsv/drl/quan-ly/dot';
 const formsApi = '/api/ctsv/drl/quan-ly/bieu-mau';
 const output = '../target/drl-103-ui';
-const desktop = { width: 1920, height: 1080 };
 const roundId = '9007199254740993';
 const roundCode = 'DRL-2520-A';
 const secondId = '9007199254740995';
@@ -20,7 +19,14 @@ const ballotId = '9007199254740999';
 const formVersionId = '9007199254741001';
 const studentId = '9007199254741003';
 const semesterId = '2520';
-const profile = { username: 'cv.demo', accountId: '301', displayName: 'Cán bộ thử nghiệm', functions: [] };
+const previousSemesterId = '2510';
+const formCode = 'RL2120';
+const formTitle = 'Mẫu điểm rèn luyện chuẩn';
+const studentName = 'Nguyễn Minh An';
+const semesters = [
+  { semesterId, semesterCode: '2520', semesterName: 'Học kỳ II · 2025–2026', allowedActions: [] },
+  { semesterId: previousSemesterId, semesterCode: '2510', semesterName: 'Học kỳ I · 2025–2026', allowedActions: [] },
+];
 const schedule = {
   selfStartAt: '2099-01-30T17:00:00.1234567Z',
   commonSelfDeadline: '2099-02-01T01:00:00.0000001Z',
@@ -28,16 +34,17 @@ const schedule = {
   classDeadline: '2099-02-02T17:00:00.1234567Z',
 };
 const detail = {
-  roundId, roundCode, title: 'Đánh giá học kỳ II', semesterId, formVersionId,
+  roundId, roundCode, title: 'Đánh giá học kỳ II',
+  semesterId, semesterCode: '2520', semesterName: 'Học kỳ II · 2025–2026',
+  formVersionId, formCode, formVersion: 1, formTitle,
   status: 'OPEN', allowedActions: ['update'], schedule,
 };
 const second = {
   ...detail, roundId: secondId, roundCode: 'DRL-2520-B', title: 'Đánh giá bổ sung',
+  semesterId: previousSemesterId, semesterCode: '2510', semesterName: 'Học kỳ I · 2025–2026',
   status: 'PUBLISHED', allowedActions: [],
 };
-const studentName = 'Nguyễn Minh An';
-const formCode = 'RL2120';
-let server, origin, browser;
+let harness, origin, browser;
 
 function readyGate() {
   let release;
@@ -46,22 +53,14 @@ function readyGate() {
 }
 
 before(async () => {
-  await mkdir(output, { recursive: true });
-  server = await createServer({
-    configFile: false, cacheDir: output + '/vite',
-    server: { host: '127.0.0.1', port: 0, hmr: false },
-  });
-  await server.listen();
-  origin = 'http://127.0.0.1:' + server.httpServer.address().port;
-  browser = await chromium.launch({ channel: 'chrome' });
+  harness = await startDrlBrowser(output);
+  ({ origin, browser } = harness);
 });
 
 after(async () => {
-  await browser?.close();
-  await server?.close();
+  await harness?.close();
 });
 
-const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const input = (scope, name) => scope.locator(`[name="${name}"]`);
 const roundLink = (page, name = detail.title) => page.getByRole('link', { name, exact: true });
 const selectedRound = id => path + '?roundId=' + id;
@@ -69,25 +68,44 @@ const roundTag = revision => '"round-' + revision + '"';
 const deadlineTag = revision => '"deadline-' + revision + '"';
 const deadlineUrl = api + '/' + roundId + '/phieu/' + ballotId + '/han-tu-danh-gia';
 
-function problem(route, status, errorCode, detail = 'Không thể hoàn tất yêu cầu.', authzAction = 'NONE') {
-  return route.fulfill({ status, contentType: 'application/problem+json', json: {
-    type: 'about:blank', title: 'Lỗi', status, detail, errorCode, errors: [], authzAction,
-    traceId: 'tr-drl-synthetic', timestamp: '2026-12-16T00:00:00Z',
-  } });
-}
-
-function collection(url, items, actions = [], roundId) {
-  const number = Number(url.searchParams.get('page') ?? '0');
-  const size = Number(url.searchParams.get('size') ?? '20');
+function assignmentsOverview(targetRound) {
+  const status = targetRound.status;
+  const actions = status === 'PUBLISHED' ? [] : [status === 'DRAFT' ? 'update' : 'reassign'];
+  const person = (id, code, name) => ({ id, code, name, allowedActions: [] });
+  const pos = assigned => ({ assigned, suggested: null, issue: null, blockedBy: null, allowedActions: actions });
   return {
-    items: items.slice(number * size, (number + 1) * size), allowedActions: actions,
-    page: { number, size, totalElements: items.length, totalPages: Math.ceil(items.length / size) },
-    meta: { moduleCode: 'DRL', scope: 'QUAN_LY', ...(roundId ? { roundId } : {}) },
+    roundId: targetRound.roundId,
+    status,
+    ballotCount: 2,
+    facultyScopes: [{
+      roundId: targetRound.roundId, status, facultyRoundId: '31', facultyId: '9',
+      name: 'Công nghệ thông tin', representative: pos(person('803', 'TK104', 'Trần Anh Tú')),
+      allowedActions: actions,
+    }],
+    classScopes: [
+      {
+        roundId: targetRound.roundId, status, facultyRoundId: '31', classRoundId: '21',
+        evaluationClassId: '42', name: '23T ghép', ballotCount: 1,
+        advisorConfirmed: false, advisorConfirmedAt: null,
+        leader: pos(person('801', '102230001', 'Đinh Quỳnh An')),
+        advisor: pos(person('802', 'GV201', 'Đào Văn Hùng')),
+        allowedActions: actions,
+      },
+      {
+        roundId: targetRound.roundId, status, facultyRoundId: '31', classRoundId: '22',
+        evaluationClassId: '43', name: '23T2', ballotCount: 1,
+        advisorConfirmed: false, advisorConfirmedAt: null,
+        leader: pos(person('804', '102230002', 'Hồ Quốc Thắng')),
+        advisor: pos(person('805', 'GV202', 'Lý Ngọc Mai')),
+        allowedActions: actions,
+      },
+    ],
+    allowedActions: status === 'DRAFT' ? ['open'] : [],
   };
 }
 
 function testApi(grants, options) {
-  let rounds = [structuredClone(detail), structuredClone(second)];
+  let rounds = options.rounds ? structuredClone(options.rounds) : [structuredClone(detail), structuredClone(second)];
   const writes = [];
   let firstCreate = null;
   let conflict = options.scheduleConflict;
@@ -99,15 +117,17 @@ function testApi(grants, options) {
   let extension = null;
   let lockedAt = null;
 
-  function deadline(attachName) {
+  function deadline() {
     const window = rounds.find(row => row.roundId === roundId).schedule;
     return {
-      roundId, ballotId, studentId, classRoundId: '21', selfConfirmed: false, classLockedAt: lockedAt,
+      roundId, ballotId, studentId, classRoundId: '21',
+      evaluationClassId: '42', evaluationClassName: '23T ghép',
+      studentCode: '103012345', studentName,
+      selfConfirmed: false, classLockedAt: lockedAt,
       commonSelfDeadline: window.commonSelfDeadline, classDeadline: window.classDeadline,
       extendedSelfDeadline: extension, effectiveSelfDeadline: extension ?? window.commonSelfDeadline,
       allowedActions: lockedAt === null && grants().includes('drl.round.manage')
         ? (extension === null ? ['grantDeadline'] : ['updateDeadline', 'revokeDeadline']) : [],
-      ...(attachName ? { studentCode: '103012345', studentName } : {}),
     };
   }
 
@@ -126,14 +146,23 @@ function testApi(grants, options) {
       const semester = url.searchParams.get('semesterId');
       const rows = rounds.filter(round => (!status || round.status === status) &&
         (!semester || round.semesterId === semester));
-      const items = rows.map(({ schedule, ...round }) => ({
+      const items = rows.map(({ schedule: _s, ...round }) => ({
         ...round, allowedActions: manage ? round.allowedActions : [],
       }));
+      if (options.listPageOverride) {
+        return route.fulfill({
+          json: {
+            items,
+            allowedActions: manage ? ['create'] : [],
+            page: options.listPageOverride,
+            meta: { moduleCode: 'DRL', scope: 'QUAN_LY' },
+          },
+        });
+      }
       return route.fulfill({ json: collection(url, items, manage ? ['create'] : []) });
     }
     if (method === 'GET' && pathName === api + '/hoc-ky') {
       if (!manage) return problem(route, 403, 'PERMISSION_DENIED');
-      const semesters = [{ semesterId, semesterCode: '2520', semesterName: 'Học kỳ II · 2025–2026', allowedActions: [] }];
       const keyword = url.searchParams.get('keyword');
       const matches = semesters.filter(row => !keyword || row.semesterCode.includes(keyword));
       return route.fulfill({ json: collection(url, matches) });
@@ -141,24 +170,35 @@ function testApi(grants, options) {
     if (method === 'GET' && pathName === formsApi) {
       if (!manage) return problem(route, 403, 'PERMISSION_DENIED');
       const forms = [{
-        formVersionId, formCode, title: 'Mẫu điểm rèn luyện chuẩn', maxScore: '100.00',
-        formVersion: 1, baseFormVersionId: null, allowedActions: ['adjust'],
+        formVersionId, formCode, title: formTitle, maxScore: '100.00',
+        formVersion: 1, baseFormVersionId: null, baseFormVersion: null, allowedActions: ['adjust'],
       }];
       const code = url.searchParams.get('formCode');
       return route.fulfill({ json: collection(url, forms.filter(row => !code || row.formCode === code), ['create']) });
     }
+    if (method === 'GET' && pathName === api + '/' + roundId + '/phan-cong') {
+      if (!manage) return problem(route, 403, 'PERMISSION_DENIED');
+      const target = rounds.find(row => row.roundId === roundId);
+      if (!target) return problem(route, 404, 'RESOURCE_NOT_FOUND');
+      return route.fulfill({ headers: { ETag: '"overview-1"' }, json: assignmentsOverview(target) });
+    }
     if (method === 'GET' && pathName === api + '/' + roundId + '/han-tu-danh-gia') {
       if (!manage) return problem(route, 403, 'PERMISSION_DENIED');
-      const row = deadline(true);
+      const row = deadline();
       const ballot = url.searchParams.get('studentId');
       const classroom = url.searchParams.get('classRoundId');
-      return route.fulfill({ json: collection(url,
-        (!ballot || ballot === row.studentId) && (!classroom || classroom === row.classRoundId) ? [row] : [],
-        [], roundId) });
+      return route.fulfill({
+        json: collection(
+          url,
+          (!ballot || ballot === row.studentId) && (!classroom || classroom === row.classRoundId) ? [row] : [],
+          [],
+          { roundId },
+        ),
+      });
     }
     if (method === 'GET' && pathName === deadlineUrl) {
       if (!manage) return problem(route, 403, 'PERMISSION_DENIED');
-      return route.fulfill({ headers: lockedAt ? {} : { ETag: deadlineTag(deadlineVersion) }, json: deadline(false) });
+      return route.fulfill({ headers: lockedAt ? {} : { ETag: deadlineTag(deadlineVersion) }, json: deadline() });
     }
     const id = pathName.slice(api.length + 1);
     const row = rounds.find(round => round.roundId === id);
@@ -171,11 +211,11 @@ function testApi(grants, options) {
         options.roundRequested?.release();
         await options.holdRound.promise;
       }
-      const { schedule, ...meta } = row;
+      const { schedule: rowSchedule, ...meta } = row;
       const writable = manage && row.status !== 'PUBLISHED';
       return route.fulfill({
         headers: writable ? { ETag: roundTag(roundVersion) } : {},
-        json: { ...meta, ...(full ? { schedule } : {}), allowedActions: writable ? ['update'] : [] },
+        json: { ...meta, ...(full ? { schedule: rowSchedule } : {}), allowedActions: writable ? ['update'] : [] },
       });
     }
     if (!manage) return problem(route, 403, 'PERMISSION_DENIED');
@@ -189,17 +229,23 @@ function testApi(grants, options) {
       const replayed = firstCreate !== null;
       if (!firstCreate) {
         firstCreate = { key, body };
+        const sem = semesters.find(item => item.semesterId === body.semesterId);
         rounds = [{
-          roundId: createdId, roundCode: body.roundCode, title: body.title, semesterId: body.semesterId,
-          formVersionId: body.formVersionId, status: 'DRAFT', allowedActions: ['update'], schedule: body.schedule,
+          roundId: createdId, roundCode: body.roundCode, title: body.title,
+          semesterId: body.semesterId, semesterCode: sem?.semesterCode ?? null, semesterName: sem?.semesterName ?? null,
+          formVersionId: body.formVersionId, formCode, formVersion: 1, formTitle,
+          status: 'DRAFT', allowedActions: ['update'], schedule: body.schedule,
         }, ...rounds];
       }
       if (dropped) {
         dropped = false;
         return route.abort('connectionreset');
       }
-      return route.fulfill({ status: 201, json: { roundId: createdId },
-        headers: { Location: api + '/' + createdId, 'Idempotency-Replayed': String(replayed) } });
+      return route.fulfill({
+        status: 201,
+        json: { roundId: createdId },
+        headers: { Location: api + '/' + createdId, 'Idempotency-Replayed': String(replayed) },
+      });
     }
     if (method === 'PATCH' && pathName === api + '/' + roundId + '/lich') {
       const body = request.postDataJSON();
@@ -209,7 +255,7 @@ function testApi(grants, options) {
       if (options.revokeWrite) {
         options.revokeWrite();
         return problem(route, 403, 'PERMISSION_REVOKED_OR_CHANGED',
-          'Bạn không còn quyền chỉnh lịch đợt này.', 'RELOAD_CAPABILITIES');
+          'Bạn không còn quyền chỉnh lịch đợt này.', { authzAction: 'RELOAD_CAPABILITIES' });
       }
       if (conflict) {
         conflict = false;
@@ -232,75 +278,56 @@ function testApi(grants, options) {
       }
       if (tag !== deadlineTag(deadlineVersion)) return problem(route, 412, 'ETAG_MISMATCH');
       extension = body.extendedSelfDeadline;
-      return route.fulfill({ headers: { ETag: deadlineTag(++deadlineVersion) }, json: deadline(false) });
+      return route.fulfill({ headers: { ETag: deadlineTag(++deadlineVersion) }, json: deadline() });
     }
-    return problem(route, 404, 'RESOURCE_NOT_FOUND');
+    return false;
   }
 
   return { respond, writes };
 }
 
-async function session(t, { viewport = desktop, permissions = ['drl.round.manage', 'drl.round.read'], ...options } = {}) {
-  const context = await browser.newContext({ viewport, serviceWorkers: 'block', timezoneId: 'America/Los_Angeles' });
-  const page = await context.newPage();
-  const errors = [];
+async function session(t, {
+  viewport = DESKTOP,
+  permissions = ['drl.round.manage', 'drl.round.read'],
+  login = true,
+  ...options
+} = {}) {
   const calls = [];
   let activePermissions = permissions;
   let revision = 'c3-u1';
-  let bootstraps = 0;
   const { respond, writes } = testApi(() => activePermissions, {
-    ...options, revokeWrite: options.revokeToAuxiliary ? () => {
+    ...options,
+    revokeWrite: options.revokeToAuxiliary ? () => {
       activePermissions = ['drl.record.review'];
       revision = 'c3-u2';
     } : undefined,
   });
-  t.after(async () => {
-    if (!t.passed) {
-      const slug = t.name.normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^A-Za-z0-9]+/g, '-');
-      await page.screenshot({ path: output + '/failure-' + slug + '.png' }).catch(() => {});
-    }
-    await context.close();
-    assert.deepEqual(errors, []);
-  });
-  page.setDefaultTimeout(6000);
-  page.on('pageerror', error => errors.push(error.message));
-  await context.route('**/*', async route => {
-    const url = new URL(route.request().url());
-    if (url.origin !== origin) return route.abort();
-    if (!url.pathname.startsWith('/api/')) return route.continue();
-    switch (url.pathname) {
-      case '/api/xac-thuc/dang-nhap':
-      case '/api/xac-thuc/lam-moi-token':
-        return route.fulfill({ json: { accessToken: 'synthetic', expiresIn: 900, accountId: profile.accountId } });
-      case '/api/xac-thuc/toi':
-        return route.fulfill({ json: profile });
-      case '/api/ctsv/nen-tang/toi/quyen-han':
-        bootstraps++;
-        return route.fulfill({ headers: { 'X-Authz-Revision': revision }, json: {
-          authzRevision: revision, identity: { userId: profile.accountId, studentId: null, staffId: '501' },
-          authFunctions: ['ctsv.access'], platformPermissions: [], contextualAreas: {}, degradedModules: [],
-          managementPermissions: { DRL: activePermissions },
-        } });
-    }
-    calls.push({ path: url.pathname, search: url.search, method: route.request().method() });
-    try {
-      return await respond(route, url);
-    } catch (error) {
-      // The real UI aborts reads on navigation. The stub should stop with that request.
-      if (!/Target page|Route is already handled|Request is already handled|Invalid InterceptionId/i.test(error.message)) {
-        throw error;
+  const { page, bootstrapCount } = await openDrlSession(t, {
+    browser,
+    origin,
+    output,
+    viewport,
+    timezoneId: 'America/Los_Angeles',
+    timeout: 6000,
+    profile: DEFAULT_PROFILE,
+    permissions: () => activePermissions,
+    authzRevision: () => revision,
+    login,
+    async handleApi(route, url) {
+      calls.push({ path: url.pathname, search: url.search, method: route.request().method() });
+      try {
+        return await respond(route, url);
+      } finally {
+        if (url.pathname === api + '/' + roundId && route.request().method() === 'GET') {
+          options.roundSettled?.release();
+        }
       }
-    } finally {
-      if (url.pathname === api + '/' + roundId && route.request().method() === 'GET') {
-        options.roundSettled?.release();
-      }
-    }
+    },
   });
-  await loginToOverview(page, origin, profile);
-  return { page, calls, writes, bootstrapCount: () => bootstraps };
+  return { page, calls, writes, bootstrapCount };
 }
 
-test('DRL-103 · chuyên viên mở danh sách đợt từ menu', async t => {
+test('DRL-103 · chuyên viên mở danh sách đợt từ menu và lọc theo học kỳ', async t => {
   const { page, calls } = await session(t);
   const nav = page.getByRole('navigation', { name: 'Chức năng CTSV' });
   const toggle = button(nav, 'Điểm rèn luyện');
@@ -308,7 +335,67 @@ test('DRL-103 · chuyên viên mở danh sách đợt từ menu', async t => {
   await nav.locator(`a[href="${path}"]`).click();
   await page.getByRole('heading', { name: 'Đợt đánh giá ĐRL', exact: true }).waitFor();
   await page.getByText(roundCode, { exact: true }).waitFor();
+  await page.getByRole('cell', { name: '2520 · Học kỳ II · 2025–2026', exact: true }).waitFor();
   assert.ok(calls.some(call => call.path === api));
+  assert.ok(calls.some(call => call.path === api + '/hoc-ky'));
+
+  // Semester filter uses options from GET /hoc-ky and updates URL with replace: true.
+  const semesterSelect = page.getByRole('combobox', { name: 'Học kỳ', exact: true });
+  await semesterSelect.locator(`option[value="${previousSemesterId}"]`).waitFor({ state: 'attached' });
+  const historyBefore = await page.evaluate(() => history.length);
+  await semesterSelect.selectOption(semesterId);
+  await page.waitForURL(url => url.searchParams.get('semesterId') === semesterId);
+  await roundLink(page, detail.title).waitFor();
+  assert.equal(await roundLink(page, second.title).count(), 0);
+  assert.equal(await page.evaluate(() => history.length), historyBefore);
+
+  await semesterSelect.selectOption(previousSemesterId);
+  await page.waitForURL(url => url.searchParams.get('semesterId') === previousSemesterId);
+  await roundLink(page, second.title).waitFor();
+  assert.equal(await roundLink(page, detail.title).count(), 0);
+
+  await page.getByRole('link', { name: 'Xóa bộ lọc', exact: true }).click();
+  await roundLink(page, detail.title).waitFor();
+  await roundLink(page, second.title).waitFor();
+  assert.equal(new URL(page.url()).searchParams.has('semesterId'), false);
+});
+
+test('DRL-103 · xem nhanh hoặc mở trang đợt giữ đúng ID, trạng thái và trang danh sách', async t => {
+  const draftRound = {
+    roundId: '9007199254740997', semesterId, semesterCode: '2520', semesterName: 'Học kỳ II · 2025–2026',
+    formVersionId: '31', formCode, formVersion: 1, formTitle,
+    roundCode: 'RL-2520', title: 'Đánh giá kỳ II', status: 'DRAFT', allowedActions: ['update'], schedule,
+  };
+  const { page } = await session(t, {
+    login: false,
+    rounds: [draftRound],
+    listPageOverride: { number: 1, size: 20, totalElements: 21, totalPages: 2 },
+  });
+  const list = path + '?status=DRAFT&page=1';
+  const detailHref = list + '&roundId=9007199254740997';
+  await page.goto(origin + list);
+  const title = roundLink(page, draftRound.title);
+  await title.click();
+  const panel = page.getByLabel('Chi tiết đợt đánh giá', { exact: true });
+  await button(panel, 'Chỉnh lịch').waitFor();
+  assert.equal(await page.getByRole('table', { name: 'Danh sách đợt đánh giá' }).count(), 0);
+  await panel.getByText('2520 · Học kỳ II · 2025–2026', { exact: true }).waitFor();
+  await panel.getByText(`${formCode} · Phiên bản 1 · ${formTitle}`, { exact: true }).waitFor();
+  const nav = panel.getByRole('navigation', { name: 'Công việc của đợt' });
+  for (const [name, suffix] of [['Cấu hình', ''], ['Danh sách xét', '&view=danh-sach-xet'],
+    ['Phân công', '&view=phan-cong'], ['Hạn tự đánh giá', '&view=han']]) {
+    const link = nav.getByRole('link', { name, exact: true });
+    assert.equal(await link.getAttribute('href'), detailHref + suffix);
+    assert.equal(await link.getAttribute('aria-current'), suffix ? null : 'page');
+  }
+  await panel.getByRole('link', { name: 'Danh sách đợt' }).click();
+  await title.waitFor();
+  assert.equal(page.url(), origin + list);
+  await page.getByRole('button', { name: /Xem nhanh/ }).click();
+  const quickPanel = page.getByLabel('Xem nhanh đợt đánh giá', { exact: true });
+  await quickPanel.getByText(draftRound.title, { exact: true }).waitFor();
+  assert.equal(page.url(), origin + list);
+  await assertNoA11yViolations(page, 'rounds-quick-preview');
 });
 
 async function openRound(page, id = roundId, title = detail.title) {
@@ -328,6 +415,7 @@ test('DRL-103 · tạo đợt xác nhận lại với cùng key và dữ liệu 
   const { page, writes } = await session(t, { dropCreateResponse: true });
   await page.goto(origin + path);
   await button(page, 'Tạo đợt').click();
+  await assertNoA11yViolations(page, 'rounds-create-editor');
   await button(page, 'Kiểm tra và tạo').click();
   const code = page.getByLabel('Mã đợt', { exact: true });
   const titleField = page.getByLabel('Tên đợt', { exact: true });
@@ -370,7 +458,10 @@ test('DRL-103 · lịch xung đột giữ draft, đọc phiên bản mới rồi
   const { page, writes, calls } = await session(t, { scheduleConflict: true, failFirstConflictRead: true });
   const panel = await openRound(page);
   const firstTime = panel.locator(`time[datetime="${schedule.selfStartAt}"]`);
-  assert.match(await firstTime.innerText(), /00:00:00.*31\/0?1\/2099/);
+  const firstTimeText = await firstTime.innerText();
+  // displayVietnamTime(value, precise=false) renders in Vietnam timezone and omits ":00" seconds.
+  assert.match(firstTimeText, /00:00\b.*31\/0?1\/2099/);
+  assert.doesNotMatch(firstTimeText, /00:00:00/);
   await button(panel, 'Chỉnh lịch').click();
   const classEnd = input(page, 'schedule.classDeadline');
   const reason = page.getByLabel('Lý do', { exact: true });
@@ -415,7 +506,7 @@ test('DRL-103 · lịch xung đột giữ draft, đọc phiên bản mới rồi
 
 test('DRL-103 · trên mobile lỗi đọc lại sau lưu có nút thử lại trong ngăn và không gửi PATCH lại', async t => {
   const { page, writes, calls } = await session(t, {
-    viewport: { width: 390, height: 844 }, failListAfterPatch: true,
+    viewport: MOBILE, failListAfterPatch: true,
   });
   const panel = await openRound(page);
   await button(panel, 'Chỉnh lịch').click();
@@ -431,14 +522,33 @@ test('DRL-103 · trên mobile lỗi đọc lại sau lưu có nút thử lại t
   assert.equal(writes.length, 1);
 });
 
-test('DRL-103 · cấp, sửa và hủy hạn cá nhân với ETag của đúng phiếu', async t => {
-  const { page, writes } = await session(t);
+test('DRL-103 · lọc lớp và cấp, sửa, hủy hạn cá nhân với ETag của đúng phiếu', async t => {
+  const { page, writes, calls } = await session(t);
   const panel = await openRound(page);
   await panel.getByRole('link', { name: 'Hạn tự đánh giá', exact: true }).click();
+  await page.getByRole('link', { name: studentName, exact: true }).waitFor();
+  await page.getByRole('cell', { name: '23T ghép', exact: true }).waitFor();
+  assert.ok(calls.some(call => call.path === api + '/' + roundId + '/phan-cong'));
+
+  // Class <select> filter populated from GET /phan-cong.
+  const classFilter = page.getByRole('combobox', { name: 'Lớp đánh giá', exact: true });
+  await classFilter.locator('option[value="21"]').waitFor({ state: 'attached' });
+  await classFilter.locator('option[value="22"]').waitFor({ state: 'attached' });
+  await assertNoA11yViolations(page, 'rounds-deadlines-list');
+
+  await classFilter.selectOption('22');
+  await page.getByRole('heading', { name: 'Không tìm thấy phiếu', exact: true }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('classRoundId'), '22');
+
+  await classFilter.selectOption('21');
+  await page.getByRole('link', { name: studentName, exact: true }).waitFor();
   await page.getByRole('link', { name: studentName, exact: true }).click();
   const ballot = page.getByLabel('Chi tiết hạn tự đánh giá', { exact: true });
+  await ballot.getByText('23T ghép', { exact: true }).waitFor();
+  await assertNoA11yViolations(page, 'rounds-deadline-detail');
 
   await button(ballot, 'Cấp hạn').click();
+  await assertNoA11yViolations(page, 'rounds-deadline-editor');
   await input(page, 'extendedSelfDeadline').fill('2099-02-02T08:00');
   await page.getByLabel('Lý do', { exact: true }).fill('Sinh viên bổ sung minh chứng');
   await button(page, 'Lưu hạn').click();
@@ -536,23 +646,23 @@ test('DRL-103 · phản hồi chậm của đợt cũ không đè lên đợt v�
   assert.equal(await button(panel, 'Chỉnh lịch').count(), 0);
 });
 
-for (const viewport of [desktop, { width: 960, height: 540 }, { width: 390, height: 844 }]) {
+for (const viewport of VIEWPORTS) {
   test(`DRL-103 · giao diện ${viewport.width} × ${viewport.height} không tràn ngang`, async t => {
     const { page } = await session(t, { viewport });
+    const size = viewport.width + 'x' + viewport.height;
+    const checkA11y = viewport === DESKTOP || viewport === MOBILE;
     await page.goto(origin + path);
     await roundLink(page).waitFor();
-    const width = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    assert.equal(await width(), 0);
-    const size = viewport.width + 'x' + viewport.height;
-    await page.screenshot({ path: output + '/round-list-' + size + '.png' });
+    await assertCleanViewport(page, 'round-list-' + size, output + '/round-list-' + size + '.png');
+    if (checkA11y) await assertNoA11yViolations(page, 'rounds-list-' + size);
     await roundLink(page).click();
     const panel = page.getByLabel('Chi tiết đợt đánh giá', { exact: true });
     await button(panel, 'Chỉnh lịch').waitFor();
-    assert.equal(await width(), 0);
-    await page.screenshot({ path: output + '/round-detail-' + size + '.png' });
+    await assertCleanViewport(page, 'round-detail-' + size, output + '/round-detail-' + size + '.png');
+    if (checkA11y) await assertNoA11yViolations(page, 'rounds-detail-' + size);
     await button(panel, 'Chỉnh lịch').click();
     await input(page, 'schedule.classDeadline').waitFor();
-    assert.equal(await width(), 0);
-    await page.screenshot({ path: output + '/round-schedule-' + size + '.png' });
+    await assertCleanViewport(page, 'round-schedule-' + size, output + '/round-schedule-' + size + '.png');
+    if (viewport === DESKTOP) await assertNoA11yViolations(page, 'rounds-schedule-' + size);
   });
 }

@@ -14,7 +14,7 @@ import pbl6.ctsv.drl.form.DrlFormReader.Criterion;
 import pbl6.ctsv.drl.form.DrlFormReader.Detail;
 import pbl6.ctsv.drl.form.DrlFormReader.Group;
 import pbl6.ctsv.drl.form.DrlFormReader.Rating;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlProblem;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -36,11 +36,11 @@ class DrlFormReaderTest {
     void aMissingOrFailedLoadDoesNotPoisonTheNextRead() {
         var calls = new AtomicInteger();
         var cache = new DrlFormCache(id -> switch (calls.incrementAndGet()) {
-            case 1 -> throw DrlProblemAdvice.notFound();
+            case 1 -> throw DrlProblem.notFound();
             case 2 -> throw new IllegalStateException("load failed");
             default -> version(id);
         });
-        assertThatThrownBy(() -> cache.read(8)).isInstanceOf(DrlProblemAdvice.Problem.class);
+        assertThatThrownBy(() -> cache.read(8)).isInstanceOf(DrlProblem.class);
         assertThatThrownBy(() -> cache.read(8)).isInstanceOf(IllegalStateException.class);
         assertThat(cache.read(8)).isEqualTo(version(8));
         assertThat(cache.read(8)).isEqualTo(version(8));
@@ -102,7 +102,7 @@ class DrlFormReaderTest {
         var criteria = new ArrayList<>(List.of(new Criterion("7", "A", "SCORING", 3, "A", null, "0.00", null)));
         var groups = new ArrayList<>(List.of(new Group("6", 1, "Group", "0.00", criteria)));
         var ratings = new ArrayList<>(List.of(new Rating("0.00", "Zero")));
-        var detail = new Detail("1", "F", 1, null, "Form", "0.00", null, groups, ratings);
+        var detail = new Detail("1", "F", 1, null, null, "Form", "0.00", null, groups, ratings);
         criteria.clear();
         groups.clear();
         ratings.clear();
@@ -116,6 +116,6 @@ class DrlFormReaderTest {
     }
 
     private static Detail version(long id) {
-        return new Detail(Long.toString(id), "F", 1, null, "Form", "10.00", null, List.of(), List.of());
+        return new Detail(Long.toString(id), "F", 1, null, null, "Form", "10.00", null, List.of(), List.of());
     }
 }

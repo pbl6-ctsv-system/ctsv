@@ -1,23 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '../../../shared/ui/Icon';
-import { ModalDialog, NoticeBanner, SideInspector, SplitWorkspace, StatePanel, StatusTag } from '../../../shared/ui/kit';
+import { ModalDialog, NoticeBanner, SideInspector, SplitWorkspace, StatePanel } from '../../../shared/ui/kit';
 import type { AssignmentOverview } from '../api/assignments';
-import { initialFilters } from './assignmentView';
-import { displayVietnamTime } from '../rounds/roundTime';
-import { RoundNav } from '../rounds/RoundNav';
 import { primary, secondary } from '../rounds/RoundEditorFields';
-import { AssignmentEditor } from './AssignmentEditor';
+import { RoundNav } from '../rounds/RoundNav';
+import { formatCount } from '../shared/format';
+import { RoundStatusTag } from '../shared/roundStatus';
+import { displayVietnamTime } from '../shared/roundTime';
+import { AssignmentEditor, isDraftWritable } from './AssignmentEditor';
 import { AssignmentList, CurrentAssignment } from './AssignmentList';
 import { assignmentError, scopeName } from './assignmentLabels';
+import { initialFilters } from './assignmentView';
 import { useAssignments, type AssignmentContext } from './useAssignments';
 import styles from './Assignments.module.css';
 
 interface Props extends AssignmentContext {
   back: string;
-  onNavigate: (href: string) => void;
+  listHref?: string;
+  onNavigate: (href: string, replace?: boolean) => void;
 }
 
-const statuses = { DRAFT: 'Đã lập', OPEN: 'Đang mở', PUBLISHED: 'Đã công bố' };
 const noFields = {};
 
 function OpeningIssues({ data, fields }: { data: AssignmentOverview; fields: Record<string, string> }) {
@@ -41,10 +43,15 @@ export function AssignmentsPage(props: Props) {
   const { overview, detail, feedback, selected, dirty, busy, draft, key } = state;
   const [filters, setFilters] = useState(initialFilters);
   const [confirm, setConfirm] = useState(false);
+  const editorFormId = useId();
+  const pageRef = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const notice = useRef<HTMLDivElement>(null);
+  const lastSelectedKey = useRef('');
   const snapshot = overview.data;
   const round = snapshot?.round;
+  const roundsListUrl = props.listHref ?? props.back;
+
   useEffect(() => {
     const previous = document.title;
     document.title = 'Phân công · Điểm rèn luyện';
@@ -54,12 +61,24 @@ export function AssignmentsPage(props: Props) {
   useEffect(() => {
     if (feedback?.reload || overview.error) notice.current?.focus();
   }, [feedback, overview.error]);
+  useLayoutEffect(() => {
+    if (key) {
+      lastSelectedKey.current = key;
+      return;
+    }
+    if (lastSelectedKey.current && snapshot) {
+      const priorKey = lastSelectedKey.current;
+      lastSelectedKey.current = '';
+      const trigger = pageRef.current?.querySelector<HTMLButtonElement>(`[data-scope-trigger="${priorKey}"]`);
+      (trigger ?? heading.current)?.focus();
+    }
+  }, [key, snapshot]);
 
-  const back = <a className={styles.back} href={props.back} onClick={event => {
+  const back = <a className={styles.back} href={roundsListUrl} onClick={event => {
     if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
-    props.onNavigate(props.back);
-  }}><Icon name="chevron-left" size={16} /> Chi tiết đợt</a>;
+    props.onNavigate(roundsListUrl);
+  }}><Icon name="chevron-left" size={16} /> Danh sách đợt</a>;
 
   if (state.blocked) return <SplitWorkspace>
     {back}
@@ -78,8 +97,28 @@ export function AssignmentsPage(props: Props) {
         </NoticeBanner>}
   </div>;
 
+  const editorBusy = busy || overview.loading || detail.loading;
+  const editorDirty = dirty.includes(key);
+  const editorWritable = !!draft && !detail.error && isDraftWritable(draft, state.locked);
+  const editorOpen = draft?.original.data.status === 'OPEN';
+  const inspectorFooter = (draft && !detail.error && (editorDirty || editorWritable)) ? (
+    <div className={styles.footerActions}>
+      {editorWritable && (
+        <button type="submit" form={editorFormId} className={primary} disabled={editorBusy}>
+          {editorBusy ? 'Đang lưu…' : editorOpen ? 'Lưu thay đổi' : 'Lưu phân công'}
+        </button>
+      )}
+      {editorDirty && (
+        <button type="button" className={secondary} disabled={editorBusy} onClick={state.discard}>
+          Bỏ thay đổi
+        </button>
+      )}
+    </div>
+  ) : undefined;
+
   return <SplitWorkspace wide="full" inspectorOpen={!!selected} inspector={selected &&
-    <SideInspector title={scopeName(selected)} ariaLabel="Chi tiết phân công" focusKey={key} onClose={() => state.select()}>
+    <SideInspector title={scopeName(selected)} ariaLabel="Chi tiết phân công" focusKey={key}
+      onClose={() => state.select()} footer={inspectorFooter}>
       <div className={styles.inspector}>
         {noticePanel}
         <StatePanel loading={detail.loading || overview.loading} />
@@ -89,21 +128,22 @@ export function AssignmentsPage(props: Props) {
           <CurrentAssignment row={detail.data.data} />
           <p>Bản nhập bên dưới dùng dữ liệu cũ. Bỏ thay đổi rồi chọn lại nếu cần sửa.</p>
         </div>}
-        {draft && !detail.error && <AssignmentEditor key={key} draft={draft} client={props.client}
-          dirty={dirty.includes(key)} busy={busy || overview.loading || detail.loading}
+        {draft && !detail.error && <AssignmentEditor key={key} formId={editorFormId} hideActions
+          draft={draft} client={props.client}
+          dirty={editorDirty} busy={editorBusy}
           locked={state.locked} fields={feedback?.fields ?? noFields} onChange={state.change}
           onSave={state.write} onForbidden={state.onForbidden} onConflict={state.onConflict} onDiscard={state.discard} />}
       </div>
     </SideInspector>
   }>
-    <div className={styles.page}>
+    <div className={styles.page} ref={pageRef}>
       <header className={styles.header}>
         <div>
           {back}
           <h1 tabIndex={-1} ref={heading}>Phân công</h1>
           {round && <div className={styles.context}>
             <span translate="no">{round.roundCode}</span><span>{round.title}</span>
-            <StatusTag label={statuses[round.status]} tone={round.status === 'OPEN' ? 'info' : 'muted'} />
+            <RoundStatusTag status={round.status} />
           </div>}
         </div>
         {state.canOpen && <button type="button" className={primary} aria-haspopup="dialog"
@@ -117,7 +157,7 @@ export function AssignmentsPage(props: Props) {
       <StatePanel loading={overview.loading} />
       {snapshot && <>
         {dirty.length > 0 && <NoticeBanner tone="info">
-          Còn {dirty.length.toLocaleString('vi-VN')} bản nhập chưa lưu. Hãy lưu hoặc bỏ thay đổi
+          Còn {formatCount(dirty.length)} bản nhập chưa lưu. Hãy lưu hoặc bỏ thay đổi
           {round?.status === 'DRAFT' ? ' trước khi mở đợt.' : ' trước khi rời trang.'}
         </NoticeBanner>}
         <AssignmentList overview={snapshot.data} filters={filters} onFilter={setFilters} selected={key}
@@ -133,13 +173,13 @@ export function AssignmentsPage(props: Props) {
         </>}>
         <strong>{snapshot.round.title} · {snapshot.round.roundCode}</strong>
         <div className={styles.checklist}>
-          <div>Toàn đợt <b>{snapshot.data.ballotCount.toLocaleString('vi-VN')} sinh viên</b></div>
+          <div>Toàn đợt <b>{formatCount(snapshot.data.ballotCount)} sinh viên</b></div>
           <div>Đại diện Khoa <b>{snapshot.data.facultyScopes.length} Khoa</b></div>
           <div>Đủ lớp trưởng và giáo viên chủ nhiệm <b>{snapshot.data.classScopes.length} lớp</b></div>
           {snapshot.round.schedule && <>
             <div>Bắt đầu tự đánh giá <b>{displayVietnamTime(snapshot.round.schedule.selfStartAt)}</b></div>
             <div>Hạn tự đánh giá chung <b>{displayVietnamTime(snapshot.round.schedule.commonSelfDeadline)}</b></div>
-            <span className={styles.muted}>Giờ Việt Nam (UTC+7)</span>
+            <span className={styles.muted}>Giờ Việt Nam</span>
           </>}
         </div>
         <p>Phân công sẽ có hiệu lực. Sinh viên tự đánh giá theo lịch đã lập.

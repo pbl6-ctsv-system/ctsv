@@ -1,23 +1,23 @@
 // From ctsv/frontend: node --test e2e/drl/roster.mjs
 // Real Chrome and Vite, synthetic data and isolated HTTP API stubs.
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
-import { chromium } from 'playwright-core';
-import { createServer } from 'vite';
-import { loginToOverview } from '../admin-browser.mjs';
+import {
+  DEFAULT_PROFILE, DESKTOP, MOBILE, VIEWPORTS, assertCleanViewport, assertNoA11yViolations,
+  button, collection as makeCollection, openDrlSession, problem, startDrlBrowser,
+} from './drl-browser.mjs';
 
 const output = '../target/drl-104-roster-ui';
-const desktop = { width: 1920, height: 1080 };
-const profile = { username: 'cv.demo', accountId: '301', displayName: 'Cán bộ thử nghiệm', functions: [] };
 const roundId = '9007199254740993';
 const path = '/quan-ly/drl/dot?roundId=' + roundId;
 const roundsApi = '/api/ctsv/drl/quan-ly/dot';
 const roundApi = roundsApi + '/' + roundId;
 const rosterApi = roundApi + '/danh-sach-xet';
 const round = {
-  roundId, roundCode: 'DRL-2520-A', title: 'Đánh giá học kỳ II', semesterId: '2520',
-  formVersionId: '9007199254741001', status: 'DRAFT', allowedActions: ['update'],
+  roundId, roundCode: 'DRL-2520-A', title: 'Đánh giá học kỳ II',
+  semesterId: '2520', semesterCode: '2520', semesterName: 'Học kỳ II · 2025–2026',
+  formVersionId: '9007199254741001', formCode: 'RL2120', formVersion: 1, formTitle: 'Mẫu điểm rèn luyện chuẩn',
+  status: 'DRAFT', allowedActions: ['update'],
 };
 const schedule = {
   selfStartAt: '2026-01-01T00:00:00Z', commonSelfDeadline: '2099-02-01T00:00:00Z',
@@ -53,43 +53,22 @@ const people = {
   'LEADER-43': [option('804', '102230888', 'Hồ Quốc Thắng')],
   'ADVISOR-43': [option('805', 'GV202', 'Lý Ngọc Mai')],
 };
-const button = (page, name) => page.getByRole('button', { name, exact: true });
 const checkbox = (page, name) => page.getByRole('checkbox', { name: 'Chọn ' + name, exact: true });
 const radio = (page, name) => page.getByRole('radio', { name, exact: true });
 const keyPattern = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/;
-let browser, server, origin;
+let harness, browser, origin;
 
 before(async () => {
-  await mkdir(output, { recursive: true });
-  server = await createServer({
-    configFile: false, cacheDir: output + '/vite',
-    server: { host: '127.0.0.1', port: 5194, hmr: false },
-  });
-  await server.listen();
-  origin = 'http://127.0.0.1:' + server.httpServer.address().port;
-  browser = await chromium.launch({ channel: 'chrome' });
+  harness = await startDrlBrowser(output);
+  ({ browser, origin } = harness);
 });
 
 after(async () => {
-  await browser?.close();
-  await server?.close();
+  await harness?.close();
 });
 
 function collection(url, items, allowedActions = []) {
-  const number = Number(url.searchParams.get('page') ?? 0);
-  const size = Number(url.searchParams.get('size') ?? 20);
-  return {
-    items: items.slice(number * size, (number + 1) * size), allowedActions,
-    page: { number, size, totalElements: items.length, totalPages: Math.ceil(items.length / size) },
-    meta: { moduleCode: 'DRL', scope: 'QUAN_LY', ...(url.pathname.startsWith(rosterApi) ? { roundId } : {}) },
-  };
-}
-
-function problem(route, status, errorCode, detail, errors = []) {
-  return route.fulfill({ status, contentType: 'application/problem+json', json: {
-    type: 'about:blank', title: 'Lỗi', status, detail, errorCode, errors, authzAction: 'NONE',
-    traceId: 'tr-drl-synthetic', timestamp: '2026-12-16T00:00:00Z',
-  } });
+  return makeCollection(url, items, allowedActions, url.pathname.startsWith(rosterApi) ? { roundId } : {});
 }
 
 function rosterStub(options) {
@@ -184,22 +163,28 @@ function rosterStub(options) {
         return readList(route, url);
       case 'GET /tong-hop-lop': {
         const rows = (options.candidates ?? [first, second]).filter(item =>
-          ['cohortId','curriculumType'].every(key => !query.has(key) || item[key] === query.get(key)));
+          ['cohortId', 'curriculumType'].every(key => !query.has(key) || item[key] === query.get(key)));
         const classes = new Map();
         const countsByReason = {};
         for (const row of rows) {
           const { evaluationClassId, evaluationClassName, facultyId, facultyName, reason } = row;
           countsByReason[reason] = (countsByReason[reason] ?? 0) + 1;
           if (!evaluationClassId) continue;
-          const group = classes.get(evaluationClassId) ?? { evaluationClassId, evaluationClassName,
-            facultyId, facultyName, eligibleStudentIds: [], alreadyCount: 0, reviewCount: 0 };
+          const group = classes.get(evaluationClassId) ?? {
+            evaluationClassId, evaluationClassName,
+            facultyId, facultyName, eligibleStudentIds: [], alreadyCount: 0, reviewCount: 0,
+          };
           if (reason === 'ELIGIBLE') group.eligibleStudentIds.push(row.studentId);
           else if (reason === 'ALREADY_IN_ROUND') group.alreadyCount++;
           else group.reviewCount++;
           classes.set(evaluationClassId, group);
         }
-        return route.fulfill({ json: { roundId, countsByReason, classes: [...classes.values()],
-          allowedActions: options.readOnlyPreview ? [] : ['create'] } });
+        return route.fulfill({
+          json: {
+            roundId, countsByReason, classes: [...classes.values()],
+            allowedActions: options.readOnlyPreview ? [] : ['create'],
+          },
+        });
       }
       case 'GET /ung-vien':
         return preview(route, url);
@@ -226,61 +211,39 @@ function rosterStub(options) {
   return { respond, writes, checks, receipts, previews };
 }
 
-async function session(t, { viewport = desktop, manage = true, status = 'DRAFT', ...options } = {}) {
-  const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
-  const page = await context.newPage();
-  const errors = [];
-  page.setDefaultTimeout(6000);
-  page.on('pageerror', error => errors.push(error.message));
-  t.after(async () => {
-    if (!t.passed) {
-      await page.screenshot({ path: output + '/failure-' + t.name.replace(/[^a-z0-9]+/gi, '-') + '.png' });
-    }
-    await context.close();
-    assert.deepEqual(errors, []);
-  });
+async function session(t, { viewport = DESKTOP, manage = true, status = 'DRAFT', ...options } = {}) {
   const data = { ...round, status, allowedActions: manage && status !== 'PUBLISHED' ? ['update'] : [] };
   const api = rosterStub(options);
   const requests = [];
-  await context.route('**/*', async route => {
-    const url = new URL(route.request().url());
-    if (url.origin !== origin) {
-      return route.abort();
-    }
-    if (!url.pathname.startsWith('/api/')) {
-      return route.continue();
-    }
-    if (url.pathname.startsWith(rosterApi)) {
-      requests.push(route.request().method() + ' ' + url.pathname);
-      if (!manage) {
-        return problem(route, 403, 'PERMISSION_DENIED', 'Bạn không có quyền.');
+  const { page } = await openDrlSession(t, {
+    browser,
+    origin,
+    output,
+    viewport,
+    timeout: 6000,
+    profile: DEFAULT_PROFILE,
+    permissions: manage ? ['drl.round.manage', 'drl.round.read'] : ['drl.round.read'],
+    login: Boolean(options.login),
+    handleApi(route, url) {
+      if (url.pathname.startsWith(rosterApi)) {
+        requests.push(route.request().method() + ' ' + url.pathname);
+        if (!manage) {
+          return problem(route, 403, 'PERMISSION_DENIED', 'Bạn không có quyền.');
+        }
+        return api.respond(route, url);
       }
-      return api.respond(route, url);
-    }
-    switch (url.pathname) {
-      case '/api/xac-thuc/dang-nhap':
-      case '/api/xac-thuc/lam-moi-token':
-        return route.fulfill({ json: { accessToken: 'synthetic', expiresIn: 900, accountId: profile.accountId } });
-      case '/api/xac-thuc/toi':
-        return route.fulfill({ json: profile });
-      case '/api/ctsv/nen-tang/toi/quyen-han':
-        return route.fulfill({ headers: { 'X-Authz-Revision': 'c3-u1' }, json: {
-          authzRevision: 'c3-u1', identity: { userId: profile.accountId, studentId: null, staffId: '501' },
-          authFunctions: ['ctsv.access'], platformPermissions: [], contextualAreas: {}, degradedModules: [],
-          managementPermissions: { DRL: manage ? ['drl.round.manage', 'drl.round.read'] : ['drl.round.read'] },
-        } });
-      case roundsApi:
+      if (url.pathname === roundsApi) {
         return route.fulfill({ json: collection(url, [data], manage ? ['create'] : []) });
-      case roundApi:
-        return route.fulfill({ headers: data.allowedActions.length ? { ETag: '"round-1"' } : {}, json: { ...data, schedule } });
-      default:
-        errors.push(url.pathname);
-        return route.fulfill({ status: 404 });
-    }
+      }
+      if (url.pathname === roundApi) {
+        return route.fulfill({
+          headers: data.allowedActions.length ? { ETag: '"round-1"' } : {},
+          json: { ...data, schedule },
+        });
+      }
+      return false;
+    },
   });
-  if (options.login) {
-    await loginToOverview(page, origin, profile);
-  }
   await page.goto(origin + path);
   const panel = page.getByLabel('Chi tiết đợt đánh giá', { exact: true });
   await panel.getByText(round.title, { exact: true }).waitFor();
@@ -362,10 +325,13 @@ test('B2 · giữ sinh viên đã chọn qua bộ lọc, xem lại và hoàn tá
 
 test('DRL-104 · quay lại bằng lịch sử từ xác nhận phải rời bộ lọc cũ', async t => {
   const { page, writes } = await startSelection(t);
-  const original = page.url();
+  const savedListUrl = origin + path + '&view=danh-sach-xet';
+  const historyBefore = await page.evaluate(() => history.length);
   const picker = page.getByLabel('Hệ đào tạo', { exact: true });
   await picker.selectOption('KS');
   await page.waitForURL(url => url.searchParams.get('curriculumType') === 'KS');
+  // Filter updates use replace: true so browser history is not polluted by filter clicks.
+  assert.equal(await page.evaluate(() => history.length), historyBefore);
   await button(page, 'Chọn toàn bộ kết quả lọc').click();
   await button(page, 'Xác nhận chọn').click();
   await review(page);
@@ -374,10 +340,15 @@ test('DRL-104 · quay lại bằng lịch sử từ xác nhận phải rời b�
     assert.equal(dialog.type(), 'confirm');
   });
   await Promise.all([prompt, page.goBack()]);
-  await page.waitForURL(original);
+  await page.waitForURL(savedListUrl);
+  await button(page, 'Thêm sinh viên').waitFor();
+  assert.equal(new URL(page.url()).searchParams.has('curriculumType'), false);
+  assert.equal(await button(page, 'Xác nhận thêm').count(), 0);
+  // Re-entering selection starts cleanly without leaking the previous filter.
+  await button(page, 'Thêm sinh viên').click();
+  await radio(page, 'Từng sinh viên').check();
   await picker.waitFor();
   assert.equal(await picker.inputValue(), '');
-  assert.equal(await button(page, 'Xác nhận thêm').count(), 0);
   assert.deepEqual(writes, []);
 });
 
@@ -612,11 +583,17 @@ test('DRL-104 · đang mở chặn thiếu người, giữ người đã nhập 
   assert.deepEqual(checks, [{ selection }]);
   const confirm = button(page, 'Xác nhận thêm');
   await confirm.click();
-  for (const field of ['đại diện Công nghệ thông tin', 'lớp trưởng 23T ghép', 'giáo viên chủ nhiệm 23T ghép']) {
-    assert.equal(await button(page, 'Chọn ' + field).getAttribute('aria-invalid'), 'true');
+  for (const field of ['đại diện Khoa Công nghệ thông tin', 'lớp trưởng 23T ghép', 'giáo viên chủ nhiệm 23T ghép']) {
+    const control = button(page, 'Chọn ' + field);
+    assert.equal(await control.getAttribute('data-invalid'), 'true');
+    assert.equal(await control.getAttribute('aria-invalid'), null);
+    const describedBy = await control.getAttribute('aria-describedby');
+    assert.ok(describedBy, 'Invalid assignment trigger must reference its alert message');
+    assert.equal(await page.locator(`[id="${describedBy}"]`).getAttribute('role'), 'alert');
   }
+  await assertNoA11yViolations(page, 'roster-review-validation-errors');
   assert.equal(writes.length, 0);
-  await choose(page, 'đại diện Công nghệ thông tin', 'Trần Anh Tú');
+  await choose(page, 'đại diện Khoa Công nghệ thông tin', 'Trần Anh Tú');
   await choose(page, 'lớp trưởng 23T ghép', 'Đinh Quỳnh An');
   await choose(page, 'giáo viên chủ nhiệm 23T ghép', 'Đào Văn Hùng');
   await confirm.click();
@@ -638,8 +615,10 @@ test('DRL-104 · đang mở chặn thiếu người, giữ người đã nhập 
   const facultyAssignments = { 9: { representativeStaffId: '803' } };
   const original = { 42: { leaderStudentId: '801', advisorStaffId: '802' } };
   assert.deepEqual(writes[0].body, { selection, facultyAssignments, classAssignments: original });
-  assert.deepEqual(writes[1].body, { selection, facultyAssignments,
-    classAssignments: { ...original, 43: { leaderStudentId: '804', advisorStaffId: '805' } } });
+  assert.deepEqual(writes[1].body, {
+    selection, facultyAssignments,
+    classAssignments: { ...original, 43: { leaderStudentId: '804', advisorStaffId: '805' } },
+  });
 });
 
 test('DRL-104 · mất phản hồi, GET có biên nhận, thử đọc danh sách lỗi chỉ gửi GET', async t => {
@@ -670,34 +649,39 @@ test('DRL-104 · GET biên nhận 404 phải đợi xác nhận, phát lại đ�
   assert.equal(writes.length, 1);
   assert.match(writes[0].key, keyPattern);
   assert.deepEqual(receipts, [writes[0].key]);
-  assert.deepEqual(writes[0].body, { selection: { mode: 'ALL_FILTERED', filter: {} },
-    classAssignments: { 42: { leaderStudentId: '801' } } });
+  assert.deepEqual(writes[0].body, {
+    selection: { mode: 'ALL_FILTERED', filter: {} },
+    classAssignments: { 42: { leaderStudentId: '801' } },
+  });
   await retry.click();
   await page.getByText(second.studentName, { exact: true }).waitFor();
   assert.equal(writes.length, 2);
   assert.deepEqual(writes[1], writes[0]);
 });
 
-for (const viewport of [desktop, { width: 960, height: 540 }, { width: 390, height: 844 }]) {
+for (const viewport of VIEWPORTS) {
   const size = viewport.width + 'x' + viewport.height;
   test('DRL-104 · danh sách, chọn, phân công và hộp chọn người không tràn ngang ' + size, async t => {
     const { page } = await openRoster(t, { viewport });
+    const checkA11y = viewport === DESKTOP || viewport === MOBILE;
     async function capture(view) {
-      await page.evaluate(() => document.fonts.ready);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, view);
-      await page.screenshot({ path: output + '/' + view + '-' + size + '.png' });
+      await assertCleanViewport(page, `roster-${view}-${size}`, output + '/' + view + '-' + size + '.png');
     }
     await capture('saved');
+    if (checkA11y) await assertNoA11yViolations(page, `roster-saved-${size}`);
     await button(page, 'Thêm sinh viên').click();
     await radio(page, 'Từng sinh viên').check();
     await checkbox(page, first.studentName).check();
     await checkbox(page, second.studentName).check();
     await capture('preview');
+    if (viewport === DESKTOP) await assertNoA11yViolations(page, `roster-preview-${size}`);
     await review(page);
     await capture('review');
+    if (checkA11y) await assertNoA11yViolations(page, `roster-review-${size}`);
     await button(page, 'Chọn lớp trưởng 23T ghép').click();
     await page.getByRole('dialog').getByRole('button', { name: /Đinh Quỳnh An/ }).waitFor();
     await capture('chooser');
+    if (viewport === DESKTOP) await assertNoA11yViolations(page, `roster-chooser-${size}`);
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     assert.equal(await button(page, 'Chọn lớp trưởng 23T ghép').evaluate(node => node === document.activeElement), true);
@@ -717,27 +701,34 @@ test('B2 · tìm trên danh sách đã thêm theo từ khóa ở đầu tập', 
   await button(page, 'Xóa bộ lọc').click();
   assert.equal(await search.inputValue(), '');
 });
-for (const viewport of [desktop, { width: 960, height: 540 }, { width: 390, height: 844 }]) {
+
+for (const viewport of VIEWPORTS) {
+  const size = viewport.width + 'x' + viewport.height;
   test('B2 · chọn lớp xuyên trang, kiểm tra toàn bộ và tránh mất phạm vi ' + viewport.width, async t => {
-    const candidates = Array.from({length: 21}, (_,i) => ({
-      ...first, studentId: String(200+i), evaluationClassId:String(42+i), evaluationClassName:'23T'+(i+1),
+    const candidates = Array.from({ length: 21 }, (_, i) => ({
+      ...first, studentId: String(200 + i), evaluationClassId: String(42 + i), evaluationClassName: '23T' + (i + 1),
       facultyId: i < 12 ? '9' : '10', facultyName: i < 12 ? first.facultyName : 'Điện',
     }));
-    const {page,checks} = await openRoster(t,{viewport,candidates,
-      check:{facultyScopes:[newFaculty,{...newFaculty,facultyId:'10'}],
-        classScopes:[newClass,{...newClass, evaluationClassId:'54',facultyId:'10'}]}});
+    const { page, checks } = await openRoster(t, {
+      viewport, candidates,
+      check: {
+        facultyScopes: [newFaculty, { ...newFaculty, facultyId: '10', name: 'Điện' }],
+        classScopes: [newClass, { ...newClass, evaluationClassId: '54', facultyId: '10' }],
+      },
+    });
     await button(page, 'Thêm sinh viên').click();
-    await checkbox(page,'lớp 23T1').check();
-    await page.screenshot({path: output + '/classes-' + viewport.width + '.png'});
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);
+    await checkbox(page, 'lớp 23T1').check();
+    await assertCleanViewport(page, `roster-classes-${size}`, output + '/classes-' + viewport.width + '.png');
+    if (viewport === DESKTOP) await assertNoA11yViolations(page, `roster-classes-${size}`);
     await button(page, 'Trang sau').click();
     await checkbox(page, 'lớp 23T13').check();
-    await button(page,'Xem đã chọn').click();
-    await button(page,'Bỏ lớp 23T1').waitFor();
-    await button(page,'Bỏ lớp 23T13').waitFor();
-    await page.screenshot({path: output + '/picked-' + viewport.width + '.png'});
+    await button(page, 'Xem đã chọn').click();
+    await button(page, 'Bỏ lớp 23T1').waitFor();
+    await button(page, 'Bỏ lớp 23T13').waitFor();
+    await assertCleanViewport(page, `roster-picked-${size}`, output + '/picked-' + viewport.width + '.png');
+    if (viewport === DESKTOP) await assertNoA11yViolations(page, `roster-picked-${size}`);
     await review(page);
-    assert.deepEqual(checks,[{selection:{mode:'CLASSES_IN_FILTER', filter:{},evaluationClassIds:['42','54']}}]);
+    assert.deepEqual(checks, [{ selection: { mode: 'CLASSES_IN_FILTER', filter: {}, evaluationClassIds: ['42', '54'] } }]);
   });
 }
 
@@ -763,17 +754,18 @@ test('B2 · hoàn tác bỏ chọn phục hồi cả phân công đã nhập, x�
 });
 
 test('B2 · giữ tìm lớp khi đổi Khoa, tránh chọn nhầm toàn bộ Khoa', async t => {
-  const { page } = await openRoster(t, { candidates: [first,
-    { ...second, evaluationClassId:'43', evaluationClassName:'23T2' }] });
+  const { page } = await openRoster(t, {
+    candidates: [first, { ...second, evaluationClassId: '43', evaluationClassName: '23T2' }],
+  });
   await button(page, 'Thêm sinh viên').click();
-  const keyword = page.getByRole('searchbox', { name:'Tìm lớp' });
+  const keyword = page.getByRole('searchbox', { name: 'Tìm lớp' });
   await keyword.fill('ghep');
-  await page.getByRole('button',{name:/Công nghệ thông tin.*0 \/ 2/}).click();
+  await page.getByRole('button', { name: /Công nghệ thông tin.*0 \/ 2/ }).click();
   await page.waitForURL(url => url.searchParams.get('facultyId') === '9');
   assert.equal(await keyword.inputValue(), 'ghep');
   assert.equal(await checkbox(page, 'lớp 23T2').count(), 0);
-  await button(page,'Chọn thêm 1 SV theo bộ lọc').click();
-  await button(page,'Xác nhận chọn').click();
+  await button(page, 'Chọn thêm 1 SV theo bộ lọc').click();
+  await button(page, 'Xác nhận chọn').click();
   await button(page, 'Xem đã chọn').click();
   await button(page, 'Chọn tiếp').click();
   assert.equal(await keyword.inputValue(), 'ghep');
@@ -785,28 +777,32 @@ test('B2 · mở lớp đang chọn chỉ hiện người đã chọn và giữ 
   await button(page, 'Xem đã chọn').click();
   await button(page, '23T ghép').click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByText(first.studentName, {exact:true}).waitFor();
-  assert.equal(await dialog.getByText(second.studentName, {exact:true}).count(), 0);
-  await dialog.getByRole('button', { name:'Cả lớp', exact:true }).click();
+  await dialog.getByText(first.studentName, { exact: true }).waitFor();
+  assert.equal(await dialog.getByText(second.studentName, { exact: true }).count(), 0);
+  await dialog.getByRole('button', { name: 'Cả lớp', exact: true }).click();
   await checkbox(page, second.studentName).check();
   await button(page, 'Xong').click();
-  await page.getByText('2 / 2', {exact:true}).waitFor();
+  await page.getByText('2 / 2', { exact: true }).waitFor();
   await button(page, 'Chọn tiếp').click();
   assert.equal(await checkbox(page, second.studentName).isChecked(), true);
 });
 
 test('B2 · nhiều lớp nháp có tổng theo Khoa và không bắt cuộn qua từng phân công', async t => {
-  const classes = Array.from({ length: 12 }, (_,index) =>
-    ({ ...newClass, evaluationClassId: String(42+index), name:'Lớp ' + (index+1) }));
-  const candidates = classes.map((row,i) => ({...first, studentId:String(i+100),
-    evaluationClassId:row.evaluationClassId, evaluationClassName:row.name}));
-  const {page} = await openRoster(t,{ candidates, check: {consideredCount:12, eligibleCount:12, classScopes:classes} });
-  await button(page,'Thêm sinh viên').click();
-  await button(page,'Chọn thêm 12 SV theo bộ lọc').click();
-  await button(page,'Xác nhận chọn').click();
+  const classes = Array.from({ length: 12 }, (_, index) =>
+    ({ ...newClass, evaluationClassId: String(42 + index), name: 'Lớp ' + (index + 1) }));
+  const candidates = classes.map((row, i) => ({
+    ...first, studentId: String(i + 100),
+    evaluationClassId: row.evaluationClassId, evaluationClassName: row.name,
+  }));
+  const { page } = await openRoster(t, {
+    candidates, check: { consideredCount: 12, eligibleCount: 12, classScopes: classes },
+  });
+  await button(page, 'Thêm sinh viên').click();
+  await button(page, 'Chọn thêm 12 SV theo bộ lọc').click();
+  await button(page, 'Xác nhận chọn').click();
   await review(page);
-  await page.getByText('1 Khoa · 12 lớp', {exact:true}).waitFor();
-  assert.equal(await button(page,'Chọn lớp trưởng Lớp 1').isVisible(), false);
-  await button(page,'Phân công ngay').click();
-  await button(page,'Chọn lớp trưởng Lớp 1').waitFor();
+  await page.getByText('1 Khoa · 12 lớp', { exact: true }).waitFor();
+  assert.equal(await button(page, 'Chọn lớp trưởng Lớp 1').isVisible(), false);
+  await button(page, 'Phân công ngay').click();
+  await button(page, 'Chọn lớp trưởng Lớp 1').waitFor();
 });

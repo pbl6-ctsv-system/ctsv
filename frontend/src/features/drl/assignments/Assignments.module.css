@@ -17,7 +17,7 @@
   line-height: 1.25;
 }
 
-.header, .context, .summary, .back, .action {
+.header, .context, .summary, .back, .action, .footerActions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -241,7 +241,7 @@
 @container (max-width: 420px) {
   .progress progress { display: none; }
   .scope > span:empty { display: none; }
-  .scope .link { min-height: 36px; }
+  .scope .link { min-height: 44px; }
 }
 
 @media (max-height: 650px) {

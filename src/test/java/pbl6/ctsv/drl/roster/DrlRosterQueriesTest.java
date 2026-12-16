@@ -24,7 +24,7 @@ import pbl6.ctsv.drl.roster.DrlRosterWrites.Enrollment;
 import pbl6.ctsv.drl.roster.DrlRosterWrites.ExistingScopes;
 import pbl6.ctsv.drl.roster.DrlRosterWrites.StoredClass;
 import pbl6.ctsv.drl.roster.DrlRosterWrites.StoredFaculty;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlProblem;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus;
@@ -195,7 +195,7 @@ class DrlRosterQueriesTest {
         when(students.select(SOURCE, applied)).thenReturn(List.of(new Selection(5, 15L, 8L, ineligible)));
 
         assertThatThrownBy(() -> queries.choices(5, 1, Role.ADVISOR, 15, null, 0, 20))
-                .isInstanceOf(DrlProblemAdvice.Problem.class);
+                .isInstanceOf(DrlProblem.class);
         verifyNoInteractions(reference);
     }
 

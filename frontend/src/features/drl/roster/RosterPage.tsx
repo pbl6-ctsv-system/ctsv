@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
-import { NoticeBanner, SplitWorkspace, StatePanel, StatusTag } from '../../../shared/ui/kit';
+import { NoticeBanner, SplitWorkspace, StatePanel } from '../../../shared/ui/kit';
 import { type RosterReceipt } from '../api/roster';
 import { getRound } from '../api/rounds';
 import { primary } from '../rounds/RoundEditorFields';
-import { displayVietnamTime } from '../rounds/roundTime';
-import { useDrlRead } from '../useDrlRead';
 import { RoundNav } from '../rounds/RoundNav';
-import { SavedRoster } from './SavedRoster';
+import { RoundStatusTag } from '../shared/roundStatus';
+import { displayVietnamTime } from '../shared/roundTime';
+import { useDrlRead } from '../shared/useDrlRead';
 import { RosterPicker } from './RosterPicker';
 import { ReasonCounts } from './RosterSummary';
+import { SavedRoster } from './SavedRoster';
 import styles from './Roster.module.css';
 
 interface Props {
@@ -18,14 +19,14 @@ interface Props {
   roundId: string;
   currentUrl: string;
   back: string;
-  onNavigate: (href: string) => void;
+  listHref?: string;
+  onNavigate: (href: string, replace?: boolean) => void;
 }
 
-const status = { DRAFT: 'Đã lập', OPEN: 'Đang mở', PUBLISHED: 'Đã công bố' };
-
-export function RosterPage({ client, roundId, currentUrl, back, onNavigate }: Props) {
+export function RosterPage({ client, roundId, currentUrl, back, listHref, onNavigate }: Props) {
   const params = new URL(currentUrl, window.location.origin).searchParams;
   const listUrl = `${back}&view=danh-sach-xet`;
+  const roundsListUrl = listHref ?? back;
   const [refresh, setRefresh] = useState(0);
   const [receipt, setReceipt] = useState<RosterReceipt>();
   const [returning, setReturning] = useState(false);
@@ -55,7 +56,7 @@ export function RosterPage({ client, roundId, currentUrl, back, onNavigate }: Pr
   function follow(event: MouseEvent<HTMLAnchorElement>) {
     if (event.button === 0 && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) {
       event.preventDefault();
-      onNavigate(back);
+      onNavigate(roundsListUrl);
     }
   }
 
@@ -73,13 +74,14 @@ export function RosterPage({ client, roundId, currentUrl, back, onNavigate }: Pr
       <div className={styles.page}>
         <header className={styles.header}>
           <div>
-            <a className={styles.back} href={back} onClick={follow}>
-              <Icon name="chevron-left" size={16} /> Chi tiết đợt
+            <a className={styles.back} href={roundsListUrl} onClick={follow}>
+              <Icon name="chevron-left" size={16} /> Danh sách đợt
             </a>
             <h1 tabIndex={-1} ref={heading}>{picking ? 'Thêm sinh viên' : 'Danh sách xét'}</h1>
             {round && <div className={styles.line}>
+              <span translate="no">{round.roundCode}</span>
               <span>{round.title}</span>
-              <StatusTag tone={round.status === 'OPEN' ? 'info' : 'muted'} label={status[round.status]} />
+              <RoundStatusTag status={round.status} />
             </div>}
           </div>
           {!picking && round && round.status !== 'PUBLISHED' && (
@@ -93,7 +95,7 @@ export function RosterPage({ client, roundId, currentUrl, back, onNavigate }: Pr
         {detail.error && receipt && (
           <NoticeBanner tone="warn"
             title={`Đã thêm ${receipt.addedCount} sinh viên · Bỏ qua ${receipt.skippedCount}`}>
-            <time dateTime={receipt.committedAt}>{displayVietnamTime(receipt.committedAt)} (giờ Việt Nam)</time>
+            <time dateTime={receipt.committedAt}>{displayVietnamTime(receipt.committedAt)} · Giờ Việt Nam</time>
             <ReasonCounts counts={receipt.skippedByReason} />
             <p>Đã ghi nhận kết quả. Hãy tải lại danh sách.</p>
           </NoticeBanner>

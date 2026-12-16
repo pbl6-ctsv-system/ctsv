@@ -14,7 +14,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataAccessException;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -22,7 +21,9 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.drl.round.DrlRoundModels.CreateInput;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlAccess;
+import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlSqlSupport;
 import pbl6.ctsv.foundation.api.AcademicSemesterSource;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
@@ -56,7 +57,7 @@ public final class DrlRoundCreate {
     }
 
     public Saved create(long actor, UUID key, CreateInput input) {
-        DrlRoundAccess.requireManage(access, actor);
+        DrlAccess.requireManage(access, actor);
         byte[] fingerprint = fingerprint(input);
         try {
             var original = transaction.execute(status -> lockAndReplay(actor, key, fingerprint));
@@ -70,45 +71,34 @@ public final class DrlRoundCreate {
                     return replay.get();
                 }
                 // The semester lock serializes attempts with different keys for the same semester.
-                semesters.findById(input.semesterId()).orElseThrow(DrlProblemAdvice::notFound);
-                DrlRoundAccess.requireManage(access, actor);
+                semesters.findById(input.semesterId()).orElseThrow(DrlProblem::notFound);
+                DrlAccess.requireManage(access, actor);
                 switch (students.semesterStatus(source, input.semesterId())) {
-                    case NOT_FOUND -> throw DrlProblemAdvice.notFound();
-                    case ABSENT_FROM_SOURCE -> throw DrlProblemAdvice.roundConflict(
+                    case NOT_FOUND -> throw DrlProblem.notFound();
+                    case ABSENT_FROM_SOURCE -> throw DrlProblem.roundConflict(
                             "DRL_SEMESTER_NOT_PRESENT", "Học kỳ không còn hiện diện ở nguồn đã bàn giao.");
                     case PRESENT -> requireSealedForm(input.formVersionId());
                 }
                 return insertRound(actor, key, input, fingerprint);
             });
         } catch (FoundationSyncReadPort.ReadUnavailable failure) {
-            throw DrlProblemAdvice.syncUnavailable(failure);
+            throw DrlProblem.syncUnavailable(failure);
         } catch (DataAccessException | TransactionException failure) {
             throw rejectedCreate(failure);
         }
     }
 
     private Optional<Saved> lockAndReplay(long actor, UUID key, byte[] fingerprint) {
-        int result = jdbc.queryForObject("""
-                DECLARE @result int;
-                IF @@TRANCOUNT = 0 SELECT @result = COUNT(*) FROM dbo.RLDotBienNhan WHERE NguoiDungID = 0;
-                EXEC @result = sys.sp_getapplock @Resource=?, @LockMode='Exclusive',
-                     @LockOwner='Transaction', @LockTimeout=0;
-                SELECT @result;
-                """, Integer.class, "drl:round:create:" + actor + ":" + key);
-        if (result == -1) {
-            throw DrlProblemAdvice.commandInProgress();
-        }
-        if (result < 0) {
-            throw new DataAccessResourceFailureException("Could not acquire the create round command lock");
-        }
-        DrlRoundAccess.requireManage(access, actor);
+        DrlSqlSupport.acquireCommandLock(jdbc, DrlSqlSupport.LockProbe.ROUND_RECEIPT,
+                "drl:round:create:" + actor + ":" + key, "Could not acquire the create round command lock");
+        DrlAccess.requireManage(access, actor);
         return jdbc.query("""
                 SELECT DotID, MaBamYeuCau FROM dbo.RLDotBienNhan
                 WHERE NguoiDungID = ? AND MaChongTrung = CONVERT(uniqueidentifier, ?)
                 """, (row, index) -> new Receipt(row.getString(1), row.getBytes(2)), actor, key.toString())
                 .stream().findFirst().map(receipt -> {
                     if (!MessageDigest.isEqual(fingerprint, receipt.fingerprint())) {
-                        throw DrlProblemAdvice.keyReused();
+                        throw DrlProblem.keyReused();
                     }
                     return new Saved(receipt.roundId(), true);
                 });
@@ -118,9 +108,9 @@ public final class DrlRoundCreate {
         boolean sealed = jdbc.query("""
                 SELECT DaNiemPhong FROM dbo.RLBieuMau WITH (HOLDLOCK) WHERE ID = ?
                 """, (row, index) -> row.getBoolean(1), formVersionId)
-                .stream().findFirst().orElseThrow(DrlProblemAdvice::notFound);
+                .stream().findFirst().orElseThrow(DrlProblem::notFound);
         if (!sealed) {
-            throw DrlProblemAdvice.roundConflict("DRL_FORM_IMMUTABLE", "Cần chọn phiên bản biểu mẫu đã niêm phong.");
+            throw DrlProblem.roundConflict("DRL_FORM_IMMUTABLE", "Cần chọn phiên bản biểu mẫu đã niêm phong.");
         }
     }
 
@@ -170,7 +160,7 @@ public final class DrlRoundCreate {
     }
 
     /** SQL Server exposes trigger metadata, but reports violated unique keys by name in the error. */
-    private static DrlProblemAdvice.Problem rejectedCreate(RuntimeException failure) {
+    private static DrlProblem rejectedCreate(RuntimeException failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof SQLException sql) {
                 for (SQLException error = sql; error != null; error = error.getNextException()) {
@@ -179,15 +169,15 @@ public final class DrlRoundCreate {
                         continue;
                     }
                     if (error.getErrorCode() == 2627 && message.contains("'UQ_RLDot_Ma'")) {
-                        return DrlProblemAdvice.roundConflict("DRL_ROUND_CODE_EXISTS", "Mã đợt đã tồn tại.");
+                        return DrlProblem.roundConflict("DRL_ROUND_CODE_EXISTS", "Mã đợt đã tồn tại.");
                     }
                     if (error.getErrorCode() == 2601 && message.contains("'UQ_RLDot_ChuaCongBo'")) {
-                        return DrlProblemAdvice.roundConflict(
+                        return DrlProblem.roundConflict(
                                 "DRL_UNPUBLISHED_ROUND_EXISTS", "Học kỳ còn đợt ĐRL chưa công bố.");
                     }
                 }
             }
         }
-        return DrlProblemAdvice.rejectedWrite(failure);
+        return DrlProblem.rejectedWrite(failure);
     }
 }

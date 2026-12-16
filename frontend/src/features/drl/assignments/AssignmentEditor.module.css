@@ -39,7 +39,7 @@
 }
 
 .field > .actions { margin-top: var(--ed-sp-1); }
-.actions [aria-invalid='true'] { border-color: var(--ed-err-text); }
+.actions [data-invalid='true'] { border-color: var(--ed-err-text); }
 
 @media (max-width: 640px), (pointer: coarse) {
   .actions button {

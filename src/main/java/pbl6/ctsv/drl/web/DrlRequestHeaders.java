@@ -5,6 +5,8 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
+import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlView;
 
 /** HTTP preconditions for DRL commands. The application service owns snapshot and replay ordering. */
 public final class DrlRequestHeaders {
@@ -16,34 +18,31 @@ public final class DrlRequestHeaders {
     private DrlRequestHeaders() {}
 
     public static String requireIfMatch(HttpServletRequest request) {
-        String value = singleValue(request, HttpHeaders.IF_MATCH, DrlProblemAdvice::invalidIfMatch);
+        String value = singleValue(request, HttpHeaders.IF_MATCH, DrlProblem::invalidIfMatch);
         if (value == null) {
-            throw DrlProblemAdvice.missingIfMatch();
+            throw DrlProblem.missingIfMatch();
         }
         var matcher = STRONG_ETAG.matcher(value);
         if (!matcher.matches()) {
-            throw DrlProblemAdvice.invalidIfMatch();
+            throw DrlProblem.invalidIfMatch();
         }
         return matcher.group(1);
     }
 
     /** Compare only after the command's scope, current permissions and any replay have been resolved. */
     public static void requireCurrentTag(String suppliedTag, String currentTag) {
-        if (!suppliedTag.equals(currentTag)) {
-            throw DrlProblemAdvice.staleIfMatch();
-        }
+        DrlView.requireCurrentTag(suppliedTag, currentTag);
     }
 
     public static UUID requireIdempotencyKey(HttpServletRequest request) {
-        String value = singleValue(request, IDEMPOTENCY_KEY, DrlProblemAdvice::invalidIdempotencyKey);
+        String value = singleValue(request, IDEMPOTENCY_KEY, DrlProblem::invalidIdempotencyKey);
         if (value == null || !UUID_V4.matcher(value).matches()) {
-            throw DrlProblemAdvice.invalidIdempotencyKey();
+            throw DrlProblem.invalidIdempotencyKey();
         }
         return UUID.fromString(value);
     }
 
-    private static String singleValue(HttpServletRequest request, String header,
-                                      Supplier<DrlProblemAdvice.Problem> invalid) {
+    private static String singleValue(HttpServletRequest request, String header, Supplier<DrlProblem> invalid) {
         var values = request.getHeaders(header);
         if (values == null || !values.hasMoreElements()) {
             return null;

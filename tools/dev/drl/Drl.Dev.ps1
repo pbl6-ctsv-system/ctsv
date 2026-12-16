@@ -2,8 +2,8 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Check', 'Apply', 'CheckLauncher')][string]$Action = 'Check',
-    [ValidatePattern('^[0-9]{1,20}$')][string]$Specialist,
-    [ValidatePattern('^[0-9]{1,20}$')][string]$Deputy,
+    [ValidatePattern('^[0-9]{1,20}\z')][string]$Specialist,
+    [ValidatePattern('^[0-9]{1,20}\z')][string]$Deputy,
     [switch]$ConfirmSpecialistEmployment,
     [PSCredential[]]$PersonaCredential = @()
 )
@@ -88,8 +88,8 @@ function Open-DrlSession([PSCredential]$Credential, $Session) {
 function Get-DrlBootstrap($Token) {
     $response = Invoke-DrlRequest $bootstrapPath $Token
     $body = Get-DrlResponse $response 'Foundation bootstrap'
-    if ($body.identity.userId -cnotmatch '^[1-9][0-9]*$' -or $body.authzRevision -cne $response.Revision -or
-        $response.Revision -cnotmatch '^c[0-9]+-u[0-9]+$' -or 'DRL' -cin $body['degradedModules']) {
+    if ($body.identity.userId -cnotmatch '^[1-9][0-9]*\z' -or $body.authzRevision -cne $response.Revision -or
+        $response.Revision -cnotmatch '^c[0-9]+-u[0-9]+\z' -or 'DRL' -cin $body['degradedModules']) {
         throw 'Foundation bootstrap did not return a healthy DRL authorization snapshot.'
     }
     return $body
@@ -103,7 +103,7 @@ function Get-DrlPersona([string]$Username, [string]$RoleCode, $AdminToken, [bool
     $picker = "$adminPath/nguoi-dung?keyword=$Username&roleCode=$RoleCode&moduleCode=DRL&size=100"
     $directory = Get-DrlResponse (Invoke-DrlRequest $picker $AdminToken) 'AUTHZ recipient picker'
     $eligible = @($directory.items | Where-Object { $match[0].accountId -cin $_['accountIds'] })
-    if ($eligible.Count -ne 1 -or $eligible[0].userId -cnotmatch '^[1-9][0-9]*$' -or -not $eligible[0].staffId) {
+    if ($eligible.Count -ne 1 -or $eligible[0].userId -cnotmatch '^[1-9][0-9]*\z' -or -not $eligible[0].staffId) {
         throw "DEV login $Username has no unique eligible CTSV staff identity for $RoleCode/DRL."
     }
     return @{
@@ -166,11 +166,19 @@ $config = Read-DevConfig $devHome
 if ($config.Root -ne $root) { throw 'DEV checkout root mismatch.' }
 $backendOrigin = (Assert-DevLoopbackHttpsOrigin "https://127.0.0.1:$($config.BackendPort)").GetLeftPart('Authority')
 $frontendOrigin = (Assert-DevLoopbackHttpsOrigin "https://127.0.0.1:$($config.FrontendPort)").GetLeftPart('Authority')
-$state = Get-Content -LiteralPath (Join-Path $devHome 'processes.json') -Raw | ConvertFrom-Json -AsHashtable
-if (-not $state.Backend -or -not (Test-DevProcessIdentity $state.Backend (Get-DevProcess $state.Backend.Pid))) {
+$processesPath = Join-Path $devHome 'processes.json'
+if (-not (Test-Path -LiteralPath $processesPath)) {
     throw 'Start this checkout with .\dev.ps1 start before running the DRL runner.'
 }
-if ((Get-Content -LiteralPath (Join-Path $devHome 'build-source.sha256') -Raw).Trim() -ne (Get-DevSourceHash $root)) {
+$state = Get-Content -LiteralPath $processesPath -Raw | ConvertFrom-Json -AsHashtable
+if (-not $state -or -not $state['Backend'] -or -not (Test-DevProcessIdentity $state['Backend'] (Get-DevProcess $state['Backend'].Pid))) {
+    throw 'Start this checkout with .\dev.ps1 start before running the DRL runner.'
+}
+$buildHashPath = Join-Path $devHome 'build-source.sha256'
+if (-not (Test-Path -LiteralPath $buildHashPath)) {
+    throw 'DEV build metadata is missing or stale. Run .\dev.ps1 build and restart the launcher.'
+}
+if (([string](Get-Content -LiteralPath $buildHashPath -Raw)).Trim() -ne (Get-DevSourceHash $root)) {
     throw 'DEV build is stale. Restart the launcher after .\dev.ps1 build.'
 }
 $sqlPort = Set-DevRuntimePaths $devHome $config
@@ -183,7 +191,14 @@ if ($listeners.Count -ne 1 -or $listeners[0].OwningProcess -ne $state.Backend.Pi
     throw 'Launcher listener, profile or datasource does not match DEV2022/ctsv_dev.'
 }
 Invoke-DevDatabase $root $devHome check $config
-$db = Get-Content -LiteralPath (Join-Path $devHome 'db-check-snapshot.json') -Raw | ConvertFrom-Json -AsHashtable
+$dbSnapshotPath = Join-Path $devHome 'db-check-snapshot.json'
+if (-not (Test-Path -LiteralPath $dbSnapshotPath)) {
+    throw 'DEV database check snapshot is missing. Run .\dev.ps1 status or check logs/db-check.log.'
+}
+$db = Get-Content -LiteralPath $dbSnapshotPath -Raw | ConvertFrom-Json -AsHashtable
+if (-not $db -or -not $db['flyway'] -or @($db['flyway']).Count -eq 0) {
+    throw 'DEV database check snapshot contains no Flyway migration records.'
+}
 Write-Output "DEV2022/ctsv_dev profile=dev Flyway=V$($db.flyway[-1].version) owner/marker/checksums verified"
 if ($Action -eq 'CheckLauncher') { return }
 

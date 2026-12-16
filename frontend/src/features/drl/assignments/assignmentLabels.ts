@@ -1,13 +1,13 @@
 import type { AssignmentPosition, ClassScope, FacultyScope, ScopeRef } from '../api/assignments';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { errorMessage } from '../../../shared/api/error-message';
+import { normalizeFacultyName } from '../shared/format';
 
 export type Scope = ClassScope | FacultyScope;
 
 export function scopeName(row: Scope) {
   if ('classRoundId' in row) return 'Lớp ' + (row.name || row.evaluationClassId);
-  const name = row.name?.trim().replace(/^k\.\s+/i, 'Khoa ');
-  return name && /^khoa\s/i.test(name) ? name : 'Khoa ' + (name || row.facultyId);
+  return normalizeFacultyName(row.name, row.facultyId);
 }
 
 export function scopeRef(row: Scope): ScopeRef {

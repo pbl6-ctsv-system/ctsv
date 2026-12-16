@@ -1,54 +1,42 @@
 // From ctsv/frontend: node --test e2e/drl/assignments.mjs
 // Real Chrome, isolated HTTP stubs and synthetic data.
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
-import { chromium } from 'playwright-core';
-import { createServer } from 'vite';
-import { loginToOverview } from '../admin-browser.mjs';
+import {
+  AUTHZ_API, DEFAULT_PROFILE, DESKTOP, MOBILE, VIEWPORTS, assertCleanViewport,
+  assertNoA11yViolations, button, collection as makeCollection, openDrlSession, problem,
+  startDrlBrowser,
+} from './drl-browser.mjs';
 
 const output = '../target/drl-105-assignments-ui';
-const profile = { username: 'cv.demo', accountId: '301', displayName: 'Cán bộ thử nghiệm', functions: [] };
 const roundId = '9007199254740993';
 const path = '/quan-ly/drl/dot?roundId=' + roundId;
 const roundsApi = '/api/ctsv/drl/quan-ly/dot';
 const roundApi = roundsApi + '/' + roundId;
 const assignments = roundApi + '/phan-cong';
-const authzApi = '/api/ctsv/nen-tang/toi/quyen-han';
 const round = {
-  roundId, roundCode: 'DRL-2520-A', title: 'Đánh giá học kỳ II', semesterId: '2520',
-  formVersionId: '9007199254741001', status: 'DRAFT', allowedActions: ['update'],
+  roundId, roundCode: 'DRL-2520-A', title: 'Đánh giá học kỳ II',
+  semesterId: '2520', semesterCode: '2520', semesterName: 'Học kỳ II · 2025–2026',
+  formVersionId: '9007199254741001', formCode: 'RL2120', formVersion: 1, formTitle: 'Mẫu điểm rèn luyện chuẩn',
+  status: 'DRAFT', allowedActions: ['update'],
 };
 const schedule = {
   selfStartAt: '2026-01-01T00:00:00Z', commonSelfDeadline: '2099-02-01T00:00:00Z',
   classStartAt: '2099-02-01T00:00:00Z', classDeadline: '2099-02-05T00:00:00Z',
 };
-const desktop = { width: 1920, height: 1080 };
-const button = (page, name) => page.getByRole('button', { name, exact: true });
-let browser, server, origin;
+let harness, browser, origin;
 
 before(async () => {
-  await mkdir(output, { recursive: true });
-  server = await createServer({
-    configFile: false, cacheDir: output + '/vite',
-    server: { host: '127.0.0.1', port: 5196, hmr: false },
-  });
-  await server.listen();
-  origin = 'http://127.0.0.1:' + server.httpServer.address().port;
-  browser = await chromium.launch({ channel: 'chrome' });
+  harness = await startDrlBrowser(output);
+  ({ browser, origin } = harness);
 });
 
 after(async () => {
-  await browser?.close();
-  await server?.close();
+  await harness?.close();
 });
 
 function collection(url, items, meta = {}) {
-  const size = Number(url.searchParams.get('size') ?? 20);
-  return {
-    items, allowedActions: [], meta: { moduleCode: 'DRL', scope: 'QUAN_LY', ...meta },
-    page: { number: 0, size, totalElements: items.length, totalPages: items.length ? 1 : 0 },
-  };
+  return makeCollection(url, items, [], meta);
 }
 
 const classApi = assignments + '/lop/71';
@@ -58,13 +46,6 @@ const leader = person('801', '102200381', 'Trần Ngọc Anh');
 const advisor = person('802', 'GV201', 'Đào Văn Hùng');
 const representative = person('803', 'TK104', 'Trần Anh Tú');
 const replacement = person('804', 'GV202', 'Vũ Hoàng Mai');
-
-function problem(route, status, errorCode, detail, errors = []) {
-  return route.fulfill({ status, contentType: 'application/problem+json', json: {
-    type: 'about:blank', title: 'Lỗi', status, detail, errorCode, errors, authzAction: 'NONE',
-    traceId: 'tr-drl-synthetic', timestamp: '2026-12-16T00:00:00Z',
-  } });
-}
 
 function assignmentStub(data, options, writes) {
   const ready = options.ready || data.status !== 'DRAFT';
@@ -119,8 +100,10 @@ function assignmentStub(data, options, writes) {
       return tagged(snapshot(), 'overview');
     }
     if (endpoint === assignments + '/lua-chon') {
-      if (options.signing) return problem(route, 409, 'DRL_REASSIGNMENT_BLOCKED', 'Không thể thay người.',
-        [{ scope: 'FIELD', field: 'advisorStaffId', code: 'SIGNING_PENDING', message: 'Không thể thay người.' }]);
+      if (options.signing) {
+        return problem(route, 409, 'DRL_REASSIGNMENT_BLOCKED', 'Không thể thay người.',
+          [{ scope: 'FIELD', field: 'advisorStaffId', code: 'SIGNING_PENDING', message: 'Không thể thay người.' }]);
+      }
       if (options.revoked) return problem(route, 403, 'PERMISSION_DENIED', 'Không đủ quyền.');
       const q = url.searchParams;
       const choices = q.get('role') === 'ADVISOR' && q.get('classRoundId') === '71' ? [replacement] : [];
@@ -134,8 +117,10 @@ function assignmentStub(data, options, writes) {
     writes.push({ method: request.method(), endpoint, tag: request.headers()['if-match'], body });
     if (options.stale) return problem(route, 412, 'ETAG_MISMATCH', 'Dữ liệu đã thay đổi.');
     if (endpoint === roundApi + '/mo') {
-      if (options.invalidLeader) return problem(route, 422, 'DRL_ROSTER_ASSIGNMENT_INVALID', 'Phân công chưa hợp lệ.',
-        [{ scope: 'FIELD', field: 'classAssignments.62.leaderStudentId', code: 'INVALID', message: 'Sinh viên đã chuyển lớp.' }]);
+      if (options.invalidLeader) {
+        return problem(route, 422, 'DRL_ROSTER_ASSIGNMENT_INVALID', 'Phân công chưa hợp lệ.',
+          [{ scope: 'FIELD', field: 'classAssignments.62.leaderStudentId', code: 'INVALID', message: 'Sinh viên đã chuyển lớp.' }]);
+      }
       data.status = 'OPEN';
       if (options.lostResponse) return route.abort('connectionreset');
       return tagged({ ...data, schedule }, 'schedule');
@@ -151,53 +136,37 @@ function assignmentStub(data, options, writes) {
   };
 }
 
-async function session(t, { viewport = desktop, manage = true, login = false, ...options } = {}) {
-  const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
-  const page = await context.newPage();
-  page.setDefaultTimeout(7000);
-  const errors = [], reads = [], writes = [];
+async function session(t, { viewport = DESKTOP, manage = true, login = false, ...options } = {}) {
+  const reads = [], writes = [];
   const data = { ...round, status: options.status ?? 'DRAFT' };
   if (!manage || data.status === 'PUBLISHED') data.allowedActions = [];
   const respond = assignmentStub(data, options, writes);
-  page.on('pageerror', error => errors.push(error.message));
-  t.after(async () => {
-    if (!t.passed) {
-      await page.screenshot({ path: output + '/failure-' + t.name.replace(/[^a-z0-9]+/gi, '-') + '.png' });
-    }
-    await context.close();
-    assert.deepEqual(errors, []);
-  });
-  await context.route('**/*', route => {
-    const url = new URL(route.request().url());
-    if (url.origin !== origin) return route.abort();
-    if (!url.pathname.startsWith('/api/')) return route.continue();
-    if (route.request().method() === 'GET') reads.push(url.pathname);
-    if ([assignments, assignments + '/lua-chon', classApi, facultyApi, roundApi + '/mo'].includes(url.pathname)) {
-      if (!manage) return problem(route, 403, 'PERMISSION_DENIED', 'Không đủ quyền.');
-      return respond(route, url);
-    }
-    switch (url.pathname) {
-      case '/api/xac-thuc/dang-nhap':
-      case '/api/xac-thuc/lam-moi-token':
-        return route.fulfill({ json: { accessToken: 'synthetic', expiresIn: 900, accountId: profile.accountId } });
-      case '/api/xac-thuc/toi':
-        return route.fulfill({ json: profile });
-      case authzApi:
-        return route.fulfill({ headers: { 'X-Authz-Revision': 'c3-u1' }, json: {
-          authzRevision: 'c3-u1', identity: { userId: profile.accountId, studentId: null, staffId: '501' },
-          authFunctions: ['ctsv.access'], platformPermissions: [], contextualAreas: {}, degradedModules: [],
-          managementPermissions: { DRL: manage ? ['drl.round.manage', 'drl.round.read'] : ['drl.round.read'] },
-        } });
-      case roundsApi:
+  const { page } = await openDrlSession(t, {
+    browser,
+    origin,
+    output,
+    viewport,
+    timeout: 7000,
+    profile: DEFAULT_PROFILE,
+    permissions: manage ? ['drl.round.manage', 'drl.round.read'] : ['drl.round.read'],
+    login,
+    onApiRequest(route, url) {
+      if (route.request().method() === 'GET') reads.push(url.pathname);
+    },
+    handleApi(route, url) {
+      if ([assignments, assignments + '/lua-chon', classApi, facultyApi, roundApi + '/mo'].includes(url.pathname)) {
+        if (!manage) return problem(route, 403, 'PERMISSION_DENIED', 'Không đủ quyền.');
+        return respond(route, url);
+      }
+      if (url.pathname === roundsApi) {
         return route.fulfill({ json: collection(url, [data]) });
-      case roundApi:
+      }
+      if (url.pathname === roundApi) {
         return route.fulfill({ headers: { ETag: '"schedule"' }, json: { ...data, schedule } });
-      default:
-        errors.push(url.pathname);
-        return route.fulfill({ status: 404 });
-    }
+      }
+      return false;
+    },
   });
-  if (login) await loginToOverview(page, origin, profile);
   await page.goto(origin + path);
   const panel = page.getByLabel('Chi tiết đợt đánh giá', { exact: true });
   await panel.getByText(round.title, { exact: true }).waitFor();
@@ -237,7 +206,7 @@ test('B2 · chuyển trang, lọc Khoa, tìm lớp và quay lại bản nhập c
   const nav = page.getByRole('navigation', { name: 'Công việc của đợt' });
   assert.equal(await nav.getByRole('link', { name: 'Phân công' }).getAttribute('aria-current', { timeout: 1500 }), 'page');
   assert.equal(await page.getByRole('button', { name: /^Phân công lớp/ }).count(), 10);
-  await page.screenshot({ path: output + '/b2-overview.png' });
+  await assertCleanViewport(page, 'assignments-b2-overview', output + '/b2-overview.png');
   await editClass(page);
   await chooseAdvisor(page);
   await closeInspector(page);
@@ -316,17 +285,18 @@ test('DRL-105 · giữ lựa chọn khi lưu Khoa, dùng đúng phiên bản l�
   reads.length = 0;
   await save(page).click();
   await open.waitFor();
-  for (const url of [classApi, assignments, roundsApi, roundApi, authzApi]) {
+  for (const url of [classApi, assignments, roundsApi, roundApi, AUTHZ_API]) {
     assert.ok(reads.includes(url), 'Cần đọc lại sau khi lưu lớp ' + url);
   }
   await open.click();
   await page.getByRole('dialog', { name: 'Xác nhận mở đợt' }).waitFor();
+  await assertNoA11yViolations(page, 'assignments-confirm-open');
   assert.equal(writes.length, 2);
   reads.length = 0;
   await button(page, 'Xác nhận mở').click();
   await button(page, 'Thay người lớp 20KT').waitFor();
   assert.equal(await open.count(), 0);
-  for (const url of [assignments, roundsApi, roundApi, authzApi]) {
+  for (const url of [assignments, roundsApi, roundApi, AUTHZ_API]) {
     assert.ok(reads.includes(url), 'Cần đọc lại sau khi mở ' + url);
   }
   assert.deepEqual(writes, [
@@ -440,36 +410,57 @@ test('DRL-105 · lớp trưởng đã ký, chỉ thay giáo viên chủ nhiệm 
   const submit = button(page, 'Lưu thay đổi');
   await submit.click();
   await page.getByText(/Nhập lý do từ 5 đến 500/).waitFor();
+  assert.equal(await reason.getAttribute('aria-invalid'), 'true');
+  await assertNoA11yViolations(page, 'assignments-reassign-editor');
   assert.equal(writes.length, 0);
   await reason.fill('  Thay đổi công tác  ');
   await submit.click();
   await button(page, 'Đóng ngăn chi tiết').waitFor({ state: 'hidden' });
   await page.getByText(/Vũ Hoàng Mai/).first().waitFor();
-  assert.deepEqual(writes, [{ method: 'PUT', endpoint: classApi, tag: '"class-0"',
-    body: { leaderStudentId: '801', advisorStaffId: '804', reason: 'Thay đổi công tác' } }]);
+  assert.deepEqual(writes, [{
+    method: 'PUT', endpoint: classApi, tag: '"class-0"',
+    body: { leaderStudentId: '801', advisorStaffId: '804', reason: 'Thay đổi công tác' },
+  }]);
 });
 
-for (const viewport of [desktop, { width: 960, height: 540 }, { width: 390, height: 844 }]) {
+for (const viewport of VIEWPORTS) {
   const size = viewport.width + 'x' + viewport.height;
   test('DRL-105 · phân công, chọn người và trả tiêu điểm không tràn ngang ' + size, async t => {
     const { page } = await enter(t, { viewport });
+    const checkA11y = viewport === DESKTOP || viewport === MOBILE;
     async function capture(view) {
-      await page.evaluate(() => document.fonts.ready);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, view);
-      await page.screenshot({ path: output + '/' + view + '-' + size + '.png' });
+      await assertCleanViewport(page, `assignments-${view}-${size}`, output + '/' + view + '-' + size + '.png');
     }
     await capture('overview');
+    if (checkA11y) await assertNoA11yViolations(page, `assignments-overview-${size}`);
     await editClass(page);
     const choose = button(page, 'Chọn giáo viên chủ nhiệm');
     await choose.waitFor();
+    // Save button lives in sticky SideInspector.footer linked via form={editorFormId}.
+    const saveBtn = save(page);
+    const formId = await saveBtn.getAttribute('form');
+    assert.ok(formId, 'Save button in SideInspector.footer must bind via form attribute');
+    assert.equal(await page.locator(`form[id="${formId}"]`).count(), 1);
+    const saveBox = await saveBtn.boundingBox();
+    assert.ok(saveBox && saveBox.y >= 0 && saveBox.y + saveBox.height <= viewport.height,
+      'Sticky footer save button must remain visible inside the viewport');
     await capture('editor');
+    if (checkA11y) await assertNoA11yViolations(page, `assignments-editor-${size}`);
     await choose.click();
     await button(page, 'Chọn Vũ Hoàng Mai (GV202)').waitFor();
     await capture('chooser');
+    if (viewport === DESKTOP) await assertNoA11yViolations(page, `assignments-chooser-${size}`);
     await page.keyboard.press('Escape');
     await page.getByLabel('Tìm theo tên hoặc mã', { exact: true }).waitFor({ state: 'hidden' });
     assert.equal(await choose.evaluate(node => node === document.activeElement), true);
+    // Closing the inspector restores focus to the edited scope trigger button.
+    await closeInspector(page);
+    await button(page, 'Đóng ngăn chi tiết').waitFor({ state: 'hidden' });
+    assert.equal(await button(page, 'Phân công lớp 20KT').evaluate(node => node === document.activeElement), true);
+    // Reopen and save: inspector closes cleanly and updated list renders.
+    await editClass(page);
     await save(page).click();
     await button(page, 'Đóng ngăn chi tiết').waitFor({ state: 'hidden' });
+    await button(page, 'Phân công lớp 20KT').waitFor();
   });
 }

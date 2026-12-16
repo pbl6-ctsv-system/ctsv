@@ -3,7 +3,7 @@ package pbl6.ctsv.drl.assignment;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.List;
-import pbl6.ctsv.drl.round.DrlRoundModels.RoundStatus;
+import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 
 final class DrlAssignmentModels {
     private DrlAssignmentModels() {}

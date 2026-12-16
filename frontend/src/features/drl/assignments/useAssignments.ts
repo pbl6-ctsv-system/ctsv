@@ -6,7 +6,8 @@ import {
   getAssignment, getAssignments, openRound, saveClassAssignment, saveFacultyAssignment,
 } from '../api/assignments';
 import { getRound, listRounds, type RoundStatus } from '../api/rounds';
-import { useDrlRead } from '../useDrlRead';
+import { extractFieldErrors } from '../shared/format';
+import { useDrlRead } from '../shared/useDrlRead';
 import { initialDraft, type Draft } from './AssignmentEditor';
 import { assignmentError, scopeKey, scopeName, scopeRef, type Scope } from './assignmentLabels';
 
@@ -38,10 +39,7 @@ function failure(error: unknown): Feedback {
   if (error.status === 412 || error.status === 428 || error.code === 'INVALID_PRECONDITION_HEADER') {
     return { message: 'Dữ liệu đã thay đổi. Tải lại để đối chiếu với bản đang nhập.', reload: true };
   }
-  const fields: Record<string, string> = {};
-  for (const item of error.fieldErrors) {
-    if (item.scope === 'FIELD' && item.field && item.message) fields[item.field] = item.message;
-  }
+  const fields = extractFieldErrors(error);
   return { message: assignmentError(error), fields, reload: error.status === 409 || error.status === 404 };
 }
 

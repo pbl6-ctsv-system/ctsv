@@ -310,8 +310,9 @@ function buildDegradedGroup(
   const degradedSet = new Set<SubsystemCode>(snapshot.degradedModules);
   const items: NavLinkItem[] = [];
   for (const mod of modules) {
-    // With an explicit release list, a missing area cannot establish access to a released scope.
-    if (!degradedSet.has(mod.code) || mod.releasedNavigation) {
+    // With an explicit release list, only surface degraded CA_NHAN entry once CA_NHAN is released.
+    if (!degradedSet.has(mod.code)
+      || (mod.releasedNavigation && !mod.releasedNavigation.dynamicScopes.includes('CA_NHAN'))) {
       continue;
     }
     const path = '/ca-nhan/' + mod.slug;

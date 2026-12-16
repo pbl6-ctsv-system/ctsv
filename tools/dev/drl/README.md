@@ -1,14 +1,15 @@
 # ĐRL · Chuẩn bị DEV
 
-Chạy từ gốc `ctsv/` bằng PowerShell 7, với tài khoản Windows sở hữu môi trường DEV của checkout. Launcher phải đang chạy bản build hiện tại trên `DEV2022/ctsv_dev`. Runner dùng bộ kiểm DB của launcher để xác minh owner, marker, phiên bản và checksum Flyway. HTTPS dùng chứng thư DEV đã tin cậy của máy.
+Chạy từ gốc `ctsv/` bằng PowerShell 7, với tài khoản Windows sở hữu môi trường DEV của checkout. Launcher phải đang chạy bản build hiện tại trên `DEV2022/ctsv_dev`. Runner dùng bộ kiểm DB của launcher để xác minh owner, marker, checksum và chuỗi migration Flyway ĐRL hợp nhất (`V104–V106`). HTTPS dùng chứng thư DEV đã tin cậy của máy.
 
 ```powershell
 .\dev.ps1 status
 .\dev.ps1 start
+.\tools\dev\drl\Drl.Dev.ps1 -Action CheckLauncher
 .\tools\dev\drl\Drl.Dev.ps1
 ```
 
-`Check` mặc định kiểm đăng nhập `dev.admin` và gọi bootstrap Foundation thật. Truyền tên đăng nhập DEV đã duyệt để kiểm ứng viên, grant và quyền nghiệp vụ hiệu lực qua AUTHZ. Runner dùng cấu hình `dev.admin` đã mã hóa của launcher. Nếu thiếu grant quản trị, chạy `tools/dev/authz/Bootstrap-AuthzDev.ps1 -Action status` để kiểm bàn giao AUTHZ-08.
+`CheckLauncher` chỉ xác minh tiến trình launcher, bản build hiện tại và kết quả kiểm DB trên `DEV2022/ctsv_dev` mà không đăng nhập hay gọi API. `Check` mặc định kiểm thêm đăng nhập `dev.admin` và gọi bootstrap Foundation thật. Truyền tên đăng nhập DEV đã duyệt để kiểm ứng viên, grant và quyền nghiệp vụ hiệu lực qua AUTHZ. Runner dùng cấu hình `dev.admin` đã mã hóa của launcher. Nếu thiếu grant quản trị, chạy `tools/dev/authz/Bootstrap-AuthzDev.ps1 -Action status` để kiểm bàn giao AUTHZ-08.
 
 ```powershell
 $specialistLogin = Read-Host 'Tên đăng nhập DEV của chuyên viên CTSV đã duyệt'
@@ -48,7 +49,7 @@ Chỉ chạy `Check` hoặc `Apply` sau khi đã bàn giao launcher và quyền 
 
 ## Kiểm thử ngoại tuyến
 
-Các lệnh sau dùng API giả lập. Bộ kiểm biểu mẫu đọc bốn CSV chuẩn và giả lập cả launcher.
+Các lệnh sau chạy hoàn toàn ngoại tuyến bằng API/launcher giả lập (không cần khởi chạy `dev.ps1` hay kết nối `DEV2022/ctsv_dev`). Bộ kiểm biểu mẫu đọc bốn CSV chuẩn và giả lập cả launcher cùng HTTPS.
 
 ```powershell
 pwsh -NoProfile -NonInteractive -File .\tools\dev\drl\Drl.Dev.Tests.ps1

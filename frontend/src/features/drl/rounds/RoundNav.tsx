@@ -8,17 +8,17 @@ const sections = [
   ['deadlines', 'Hạn tự đánh giá', '&view=han'],
 ] as const;
 
-type Navigate = (href: string) => void;
+type Navigate = (href: string, replace?: boolean) => void;
 
-export function RouteLink({ to, navigate, children, selected, className }: {
-  to: string; navigate: Navigate; children: ReactNode; selected?: boolean; className?: string;
+export function RouteLink({ to, navigate, replace = false, children, selected, className }: {
+  to: string; navigate: Navigate; replace?: boolean; children: ReactNode; selected?: boolean; className?: string;
 }) {
   function follow(event: MouseEvent<HTMLAnchorElement>) {
-    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
       return;
     }
     event.preventDefault();
-    navigate(to);
+    navigate(to, replace);
   }
   return (
     <a href={to} className={className} onClick={follow} aria-current={selected ? 'page' : undefined}>

@@ -14,9 +14,9 @@ import pbl6.ctsv.drl.assignment.DrlAssignmentReader.Snapshot;
 import pbl6.ctsv.drl.assignment.DrlAssignmentSources.Choice;
 import pbl6.ctsv.drl.assignment.DrlAssignmentSources.Facts;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Role;
-import pbl6.ctsv.drl.round.DrlRoundModels.RoundStatus;
-import pbl6.ctsv.drl.round.DrlRoundReader;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlWire;
+import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 
 final class DrlAssignmentViews {
     private DrlAssignmentViews() {}
@@ -47,7 +47,7 @@ final class DrlAssignmentViews {
         return new Classroom(Long.toString(round.id()), round.status(), scope.classRoundId().toString(),
                 Long.toString(scope.facultyRoundId()), scope.evaluationClassId().toString(),
                 facts.className(scope.evaluationClassId()), scope.ballotCount(), scope.advisorConfirmed(),
-                DrlRoundReader.wire(scope.advisorConfirmedAt()), leader, advisor,
+                DrlWire.wire(scope.advisorConfirmedAt()), leader, advisor,
                 leader.allowedActions().isEmpty() ? advisor.allowedActions() : leader.allowedActions());
     }
 
@@ -76,7 +76,7 @@ final class DrlAssignmentViews {
                 case ADVISOR -> "advisorStaffId";
                 case REPRESENTATIVE -> "representativeStaffId";
             };
-            throw DrlProblemAdvice.reassignmentBlocked(field, block);
+            throw DrlProblem.reassignmentBlocked(field, block);
         }
     }
 

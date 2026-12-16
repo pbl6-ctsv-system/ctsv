@@ -18,11 +18,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.regex.Pattern;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlProblem;
 
-import static pbl6.ctsv.drl.web.DrlProblemAdvice.invalidField;
-import static pbl6.ctsv.drl.web.DrlProblemAdvice.invalidParent;
-import static pbl6.ctsv.drl.web.DrlProblemAdvice.invalidRequest;
+import static pbl6.ctsv.drl.support.DrlProblem.invalidField;
+import static pbl6.ctsv.drl.support.DrlProblem.invalidParent;
+import static pbl6.ctsv.drl.support.DrlProblem.invalidRequest;
 
 /** One validated representation for both the command fingerprint and RL_TaoBieuMau. */
 public final class DrlFormPayload {
@@ -47,7 +47,7 @@ public final class DrlFormPayload {
 
     public static String normalize(byte[] utf8, boolean derived) {
         if (utf8.length > 1_048_576) {
-            throw DrlProblemAdvice.payloadTooLarge();
+            throw DrlProblem.payloadTooLarge();
         }
         try {
             String input = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(utf8)).toString();
@@ -203,7 +203,7 @@ public final class DrlFormPayload {
             throw invalidParent(field(path, name));
         }
         if (trimmed.isEmpty() || trimmed.length() > 64) {
-            throw invalidField(field(path, name), "Mã phải có từ 1 đến 64 đơn vị UTF-16 sau khi bỏ khoảng trắng hai đầu.");
+            throw invalidField(field(path, name), "Mã phải có từ 1 đến 64 ký tự sau khi bỏ khoảng trắng hai đầu.");
         }
         object.put(name, trimmed);
     }
@@ -229,7 +229,7 @@ public final class DrlFormPayload {
         return path.isEmpty() ? name : path + "." + name;
     }
 
-    private static DrlProblemAdvice.Problem malformedJson(JsonStreamContext context) {
+    private static DrlProblem malformedJson(JsonStreamContext context) {
         String path = "";
         for (var current = context; !current.inRoot(); current = current.getParent()) {
             if (current.inArray()) {

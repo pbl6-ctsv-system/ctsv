@@ -105,16 +105,14 @@ label.identity { min-height: 32px; cursor: pointer; }
 .stack > div:empty { display: none; }
 .page td { overflow-wrap: anywhere; }
 .stack summary { cursor: pointer; }
+.searchForm { display: flex; align-items: end; gap: var(--ed-sp-2); flex: 1.8 1 240px; }
+.searchForm label { flex: 1 1 auto; }
+.searchForm button { flex: none; }
 
 @media (max-width: 900px) {
   .page:has(.stack) {
-    max-height: calc(100dvh - 85px);
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    padding-inline: 2px;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
   }
-  .page:has(.stack) > * { flex: none; }
 }
 @media (max-height: 650px), (max-width: 640px) {
   .page, .stack { gap: var(--ed-sp-2); }
@@ -125,7 +123,8 @@ label.identity { min-height: 32px; cursor: pointer; }
 
 @media (max-width: 640px) {
   .filter select { min-height: 44px; font-size: var(--ed-text-md); }
-  .page button, .back { min-height: 44px; }
+  .page button, .back, .stack summary { min-height: 44px; }
+  .stack summary { display: flex; align-items: center; }
   .actions button:not(.textButton), .header > button { width: 100%; }
   .identity { text-align: left; }
   label.identity { min-height: 44px; }

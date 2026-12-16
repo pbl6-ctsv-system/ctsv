@@ -2,14 +2,13 @@ package pbl6.ctsv.drl.assignment;
 
 import java.util.Objects;
 import java.util.Optional;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Round;
 import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Scope;
-import pbl6.ctsv.drl.round.DrlRoundModels.RoundStatus;
-import pbl6.ctsv.drl.round.DrlRoundReader;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlSqlSupport;
+import pbl6.ctsv.drl.support.DrlWire;
+import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 import pbl6.ctsv.shared.audit.AuditWriter;
 
 /** Locks, companion CAS, domain writes and audit within the caller's transaction. */
@@ -70,6 +69,7 @@ final class DrlAssignmentWrites {
             SELECT @found;
             """;
 
+    private static final String WRITE_FAILURE = "Locked assignment root was unavailable for update";
     private final JdbcTemplate jdbc;
     private final AuditWriter audit = new AuditWriter();
 
@@ -80,7 +80,7 @@ final class DrlAssignmentWrites {
     Optional<Round> lock(long roundId, Long classRoundId, Long facultyRoundId) {
         boolean opening = classRoundId == null && facultyRoundId == null;
         var round = jdbc.query(opening ? LOCK_FOR_OPEN : LOCK_FOR_ASSIGNMENT,
-                (row, index) -> new Round(roundId, row.getLong(1), DrlRoundReader.roundStatus(row.getInt(2))),
+                (row, index) -> new Round(roundId, row.getLong(1), DrlWire.roundStatus(row.getInt(2))),
                 roundId).stream().findFirst();
         if (round.isEmpty()) {
             return Optional.empty();
@@ -94,12 +94,12 @@ final class DrlAssignmentWrites {
 
     void saveClass(long actor, Round round, Scope before, Long leaderId, Long advisorId, String reason, byte[] version) {
         long id = before.classRoundId();
-        requireCas(jdbc.update("""
+        DrlSqlSupport.requireCas(jdbc.update("""
                 UPDATE dbo.RLLopDotPhienBan SET LanGhi = LanGhi + 1 WHERE LopDotID = ? AND PhienBan = ?
                 """, id, version));
-        requireWrite(jdbc.update("""
+        DrlSqlSupport.requireWrite(jdbc.update("""
                 UPDATE dbo.RLLopDot SET LopTruongID = ?, GVCNID = ? WHERE ID = ? AND KhoaDotID = ?
-                """, leaderId, advisorId, id, before.facultyRoundId()));
+                """, leaderId, advisorId, id, before.facultyRoundId()), WRITE_FAILURE);
         long auditId = appendAudit(actor, action(round), "RLLopDot", id, reason);
         auditReference(auditId, "LopTruongID", before.leaderStudentId(), leaderId);
         auditReference(auditId, "GVCNID", before.advisorStaffId(), advisorId);
@@ -107,23 +107,23 @@ final class DrlAssignmentWrites {
 
     void saveFaculty(long actor, Round round, Scope before, Long representativeId, String reason, byte[] version) {
         long id = before.facultyRoundId();
-        requireCas(jdbc.update("""
+        DrlSqlSupport.requireCas(jdbc.update("""
                 UPDATE dbo.RLKhoaDotPhienBan SET LanGhi = LanGhi + 1 WHERE KhoaDotID = ? AND PhienBan = ?
                 """, id, version));
-        requireWrite(jdbc.update("""
+        DrlSqlSupport.requireWrite(jdbc.update("""
                 UPDATE dbo.RLKhoaDot SET DaiDienKhoaID = ? WHERE ID = ? AND DotID = ?
-                """, representativeId, id, round.id()));
+                """, representativeId, id, round.id()), WRITE_FAILURE);
         long auditId = appendAudit(actor, action(round), "RLKhoaDot", id, reason);
         auditReference(auditId, "DaiDienKhoaID", before.representativeStaffId(), representativeId);
     }
 
     void open(long actor, long roundId, byte[] version) {
-        requireCas(jdbc.update("""
+        DrlSqlSupport.requireCas(jdbc.update("""
                 UPDATE dbo.RLDotPhienBan SET LanGhi = LanGhi + 1 WHERE DotID = ? AND PhienBan = ?
                 """, roundId, version));
-        requireWrite(jdbc.update("""
+        DrlSqlSupport.requireWrite(jdbc.update("""
                 UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ? AND TrangThai = 0
-                """, roundId));
+                """, roundId), WRITE_FAILURE);
         appendAudit(actor, "RL_MO_DOT", "RLDot", roundId, null);
     }
 
@@ -147,17 +147,5 @@ final class DrlAssignmentWrites {
                 VALUES (?, ?, N'tham_chieu', ?, ?, ?, ?)
                 """, auditId, field, before == null ? "null" : "co_gia_tri", after == null ? "null" : "co_gia_tri",
                 Objects.toString(before, null), Objects.toString(after, null));
-    }
-
-    private static void requireCas(int changed) {
-        if (changed != 1) {
-            throw DrlProblemAdvice.staleIfMatch();
-        }
-    }
-
-    private static void requireWrite(int changed) {
-        if (changed != 1) {
-            throw new DataAccessResourceFailureException("Locked assignment root was unavailable for update");
-        }
     }
 }

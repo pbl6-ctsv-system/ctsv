@@ -5,6 +5,7 @@ import com.microsoft.sqlserver.jdbc.SQLServerException;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
@@ -13,9 +14,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.context.TestComponent;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.util.TestPropertyValues;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -24,21 +30,31 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import pbl6.ctsv.drl.authz.DrlAccessPolicy;
 import pbl6.ctsv.drl.authz.DrlAccessPolicy.Assignment;
 import pbl6.ctsv.drl.authz.DrlAccessPolicy.RoundState;
+import pbl6.ctsv.drl.support.DrlProblem;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 import pbl6.ctsv.foundation.api.FoundationAuthzRequestContext;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicScope;
+import pbl6.ctsv.foundation.authz.AuthzWebAdvice;
+import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
+import pbl6.ctsv.foundation.authz.PermissionCatalogCache;
+import pbl6.ctsv.hocbong.web.HocBongErrors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -96,7 +112,7 @@ class DrlContractTest {
     void mapsVerifiedDrlTriggerAndProcedureErrors(int sqlCode, String trigger, int httpStatus, String publicCode)
             throws Exception {
         var mvc = mvc(() -> {
-            throw DrlProblemAdvice.rejectedWrite(sqlFailure(sqlCode, trigger));
+            throw DrlProblem.rejectedWrite(sqlFailure(sqlCode, trigger));
         });
 
         assertProblem(mvc, "quan-ly", httpStatus, publicCode, "NONE");
@@ -119,7 +135,7 @@ class DrlContractTest {
     }, nullValues = "NULL")
     void rejectsUnverifiedAndFutureSqlErrorsWithoutLeakingDriverDetails(int sqlCode, String trigger) throws Exception {
         var mvc = mvc(() -> {
-            throw DrlProblemAdvice.rejectedWrite(sqlFailure(sqlCode, trigger));
+            throw DrlProblem.rejectedWrite(sqlFailure(sqlCode, trigger));
         });
 
         assertProblem(mvc, "quan-ly", 500, "INTERNAL_ERROR", "NONE")
@@ -131,7 +147,7 @@ class DrlContractTest {
         var batch = new SQLException(DRIVER_DETAIL);
         batch.setNextException(driverFailure(51703, "TR_RLDot_PhienBan"));
         var mvc = mvc(() -> {
-            throw DrlProblemAdvice.rejectedWrite(new DataIntegrityViolationException(DRIVER_DETAIL, batch));
+            throw DrlProblem.rejectedWrite(new DataIntegrityViolationException(DRIVER_DETAIL, batch));
         });
 
         assertProblem(mvc, "quan-ly", 409, "DRL_PUBLICATION_NOT_READY", "NONE");
@@ -143,7 +159,7 @@ class DrlContractTest {
             "51715, TR_RLPhieuDiemCT_Diem, FIELD, scores"})
     void reportsOnlySafeFallbackLocations(int sqlCode, String trigger, String scope, String field) throws Exception {
         var mvc = mvc(() -> {
-            throw DrlProblemAdvice.rejectedWrite(sqlFailure(sqlCode, trigger));
+            throw DrlProblem.rejectedWrite(sqlFailure(sqlCode, trigger));
         });
 
         mvc.perform(post(PATH, "lop"))
@@ -162,7 +178,7 @@ class DrlContractTest {
             "FEATURE_DISABLED_BY_KILLSWITCH, RELOAD_CAPABILITIES"})
     void preservesFoundationDenialSemantics(DenialReason reason, String action) throws Exception {
         var mvc = mvc(() -> {
-            throw DrlProblemAdvice.forbidden(AuthorizationDecision.deny(reason));
+            throw DrlProblem.forbidden(AuthorizationDecision.deny(reason));
         });
 
         assertProblem(mvc, "don-vi", 403, reason.name(), action)
@@ -172,7 +188,7 @@ class DrlContractTest {
     @Test
     void concealsAnUnreachableObjectAndPreservesExistingVaryHeader() throws Exception {
         var mvc = mvc(() -> {
-            throw DrlProblemAdvice.notFound();
+            throw DrlProblem.notFound();
         });
 
         assertProblem(mvc, "ca-nhan", 404, "RESOURCE_NOT_FOUND", "NONE")
@@ -220,6 +236,113 @@ class DrlContractTest {
                         .requestAttr(FoundationAuthzRequestContext.IDENTITY_ATTRIBUTE, new UserIdentity(901, 101L, 201L)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.errorCode").value("RESOURCE_NOT_FOUND"));
+    }
+
+    @Test
+    void handlesReadUnavailableRuntimeIoNotAcceptableAndMethodNotAllowedAsProblemDetail() throws Exception {
+        assertThatThrownBy(() -> DrlProblem.forbidden(null))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        var unavailableMvc = mvc(() -> {
+            throw new ReadUnavailable("SYNC_IN_PROGRESS", DRIVER_DETAIL);
+        });
+        assertProblem(unavailableMvc, "quan-ly", 503, "SYNC_IN_PROGRESS", "NONE")
+                .andExpect(jsonPath("$.errors", hasSize(0)));
+
+        var runtimeMvc = mvc(() -> {
+            throw new IllegalStateException(DRIVER_DETAIL);
+        });
+        assertProblem(runtimeMvc, "quan-ly", 500, "INTERNAL_ERROR", "NONE")
+                .andExpect(jsonPath("$.errors", hasSize(0)));
+
+        try (var app = new AnnotationConfigWebApplicationContext()) {
+            app.setServletContext(new MockServletContext());
+            TestPropertyValues.of("ctsv.foundation.enabled=true", "ctsv.auth.enabled=true").applyTo(app);
+            app.register(CoexistenceWebConfig.class);
+            app.refresh();
+            var sharedMvc = MockMvcBuilders.webAppContextSetup(app).build();
+
+            sharedMvc.perform(post(PATH, "quan-ly"))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store, private"))
+                    .andExpect(jsonPath("$.errorCode").value("INTERNAL_ERROR"))
+                    .andExpect(content().string(not(containsString(DRIVER_DETAIL))));
+
+            sharedMvc.perform(get(PATH, "quan-ly").accept(MediaType.APPLICATION_XML))
+                    .andExpect(status().isNotAcceptable())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store, private"))
+                    .andExpect(header().string(HttpHeaders.VARY, containsString(HttpHeaders.AUTHORIZATION)))
+                    .andExpect(jsonPath("$.errorCode").value("NOT_ACCEPTABLE"));
+
+            sharedMvc.perform(delete(PATH, "quan-ly"))
+                    .andExpect(status().isMethodNotAllowed())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store, private"))
+                    .andExpect(header().string(HttpHeaders.VARY, containsString(HttpHeaders.AUTHORIZATION)))
+                    .andExpect(header().exists(HttpHeaders.ALLOW))
+                    .andExpect(jsonPath("$.errorCode").value("METHOD_NOT_ALLOWED"));
+
+            // Foundation AuthzException (503 DEPENDENCY_UNAVAILABLE) must pass through to AuthzWebAdvice.
+            sharedMvc.perform(get(PATH + "/authz-down", "quan-ly"))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store, private"))
+                    .andExpect(jsonPath("$.errorCode").value("DEPENDENCY_UNAVAILABLE"));
+
+            // Teammate HocBong 405 must still be handled by HocBongErrors.MethodErrors without DRL shadowing.
+            sharedMvc.perform(delete("/api/ctsv/hoc-bong/contract-probe"))
+                    .andExpect(status().isMethodNotAllowed())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(header().exists(HttpHeaders.ALLOW))
+                    .andExpect(jsonPath("$.errorCode").value("METHOD_NOT_ALLOWED"))
+                    .andExpect(jsonPath("$.title").value("Method Not Allowed"));
+
+            // Non-DRL 406 must not be intercepted by DRL's path-scoped resolver.
+            sharedMvc.perform(get("/api/ctsv/hoc-bong/contract-probe").accept(MediaType.APPLICATION_XML))
+                    .andExpect(status().isNotAcceptable())
+                    .andExpect(content().string(""));
+        }
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    @EnableWebMvc
+    @Import({DrlProblemAdvice.class, DrlPathErrorResolver.class, HocBongErrors.MethodErrors.class,
+            IoEndpoint.class, HocBongProbeEndpoint.class})
+    static class CoexistenceWebConfig {
+        @Bean
+        AuthzWebAdvice authzWebAdvice() {
+            return new AuthzWebAdvice((PermissionCatalogCache) null);
+        }
+    }
+
+    @RestController
+    @TestComponent
+    static final class IoEndpoint {
+        @PostMapping(value = PATH, produces = MediaType.APPLICATION_JSON_VALUE)
+        Map<String, String> failIo() throws IOException {
+            throw new IOException(DRIVER_DETAIL);
+        }
+
+        @GetMapping(value = PATH, produces = MediaType.APPLICATION_JSON_VALUE)
+        Map<String, String> jsonOnly() {
+            return Map.of("ok", "true");
+        }
+
+        @GetMapping(value = PATH + "/authz-down", produces = MediaType.APPLICATION_JSON_VALUE)
+        Map<String, String> authzUnavailable() {
+            throw AuthzException.unavailable();
+        }
+    }
+
+    @RestController
+    @TestComponent
+    static final class HocBongProbeEndpoint {
+        @GetMapping(value = "/api/ctsv/hoc-bong/contract-probe", produces = MediaType.APPLICATION_JSON_VALUE)
+        Map<String, String> read() {
+            return Map.of("module", "hocbong");
+        }
     }
 
     private static ResultActions assertProblem(MockMvc mvc, String scope, int httpStatus, String code, String authzAction)
@@ -294,7 +417,7 @@ class DrlContractTest {
         @GetMapping(PATH + "/{id}")
         Item read(@PathVariable String scope, @PathVariable long id, HttpServletRequest request) {
             if (!visible(requireDynamicScope(scope), id, request)) {
-                throw DrlProblemAdvice.notFound();
+                throw DrlProblem.notFound();
             }
             return item(id);
         }
@@ -312,7 +435,7 @@ class DrlContractTest {
             return Stream.of(DynamicScope.values())
                     .filter(scope -> scope.urlSlug().equals(slug))
                     .findFirst()
-                    .orElseThrow(DrlProblemAdvice::notFound);
+                    .orElseThrow(DrlProblem::notFound);
         }
 
         private boolean visible(DynamicScope scope, long id, HttpServletRequest request) {

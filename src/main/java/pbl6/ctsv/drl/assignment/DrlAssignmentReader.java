@@ -13,22 +13,22 @@ import pbl6.ctsv.drl.reference.DrlReferenceData;
 import pbl6.ctsv.drl.roster.DrlPeopleOptions;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Role;
 import pbl6.ctsv.drl.roster.DrlRosterQueries.Option;
-import pbl6.ctsv.drl.round.DrlRoundAccess;
-import pbl6.ctsv.drl.round.DrlRoundModels.RoundStatus;
-import pbl6.ctsv.drl.round.DrlRoundModels.View;
-import pbl6.ctsv.drl.round.DrlRoundReader.Paging;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlAccess;
+import pbl6.ctsv.drl.support.DrlPaging;
+import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlView;
+import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
 
 public final class DrlAssignmentReader {
-    public record Options(List<Option> items, Paging page, List<String> allowedActions,
+    public record Options(List<Option> items, DrlPaging page, List<String> allowedActions,
                           Map<String, String> meta) {}
 
     record Snapshot(Round round, List<Scope> rows, VerifiedSourceContext source) {}
-    record Representation(View view, byte[] version, Facts facts) {}
+    record Representation(DrlView view, byte[] version, Facts facts) {}
 
     private final DrlAssignmentStore store;
     private final TransactionTemplate read;
@@ -53,7 +53,7 @@ public final class DrlAssignmentReader {
         this.people = new DrlPeopleOptions(references);
     }
 
-    public View view(long actor, long roundId, Long classRoundId, Long facultyRoundId) {
+    public DrlView view(long actor, long roundId, Long classRoundId, Long facultyRoundId) {
         return read(actor, roundId, classRoundId, facultyRoundId,
                 snapshot -> render(snapshot, classRoundId, facultyRoundId, false).view());
     }
@@ -66,15 +66,15 @@ public final class DrlAssignmentReader {
         boolean tagged = forPrecondition || draft || (round.status() == RoundStatus.OPEN && detail);
         byte[] version = tagged ? store.version(round.id(), classRoundId, facultyRoundId) : null;
         var facts = sources.load(snapshot.source(), round.semesterId(), draft, rows);
-        View view;
+        DrlView view;
         if (classRoundId != null) {
             var item = DrlAssignmentViews.classroom(round, rows.getFirst(), facts);
-            view = View.render(mapper, item, "assignment-class", classRoundId, version, tagged);
+            view = DrlView.render(mapper, item, "assignment-class", classRoundId, version, tagged);
         } else if (facultyRoundId != null) {
             var item = DrlAssignmentViews.faculty(round, rows, facts);
-            view = View.render(mapper, item, "assignment-faculty", facultyRoundId, version, tagged);
+            view = DrlView.render(mapper, item, "assignment-faculty", facultyRoundId, version, tagged);
         } else {
-            view = View.render(mapper, DrlAssignmentViews.overview(round, rows, facts),
+            view = DrlView.render(mapper, DrlAssignmentViews.overview(round, rows, facts),
                     "assignments", round.id(), version, tagged);
         }
         return new Representation(view, version, facts);
@@ -90,16 +90,16 @@ public final class DrlAssignmentReader {
             long total = result.totalElements();
             var meta = Map.of("moduleCode", "DRL", "scope", "QUAN_LY", "roundId", Long.toString(roundId),
                     "role", role.name(), faculty ? "facultyRoundId" : "classRoundId", Long.toString(scopeId));
-            return new Options(result.items(), new Paging(page, size, total, Math.ceilDiv(total, size)), List.of(), meta);
+            return new Options(result.items(), DrlPaging.of(page, size, total), List.of(), meta);
         });
     }
 
     private void requireSelectable(Snapshot snapshot, Role role) {
         if (snapshot.round().status() == RoundStatus.PUBLISHED) {
-            throw DrlProblemAdvice.roundConflict("DRL_PUBLISHED_ROSTER_LOCKED", "Đợt đã công bố.");
+            throw DrlProblem.roundConflict("DRL_PUBLISHED_ROSTER_LOCKED", "Đợt đã công bố.");
         }
         if (role != Role.REPRESENTATIVE && !sources.matchesFaculty(snapshot.source(), snapshot.rows().getFirst())) {
-            throw DrlProblemAdvice.roundConflict("DRL_ROSTER_SCOPE_CHANGED", "Khoa quản lý lớp không còn khớp.");
+            throw DrlProblem.roundConflict("DRL_ROSTER_SCOPE_CHANGED", "Khoa quản lý lớp không còn khớp.");
         }
         DrlAssignmentViews.requireUnblocked(snapshot, role);
     }
@@ -111,24 +111,25 @@ public final class DrlAssignmentReader {
         }
         if (source == null || students.semesterStatus(source, round.semesterId())
                 != StudentReferenceSource.SemesterStatus.PRESENT) {
-            throw DrlProblemAdvice.roundConflict("DRL_SEMESTER_NOT_PRESENT",
+            throw DrlProblem.roundConflict("DRL_SEMESTER_NOT_PRESENT",
                     "Học kỳ của đợt không còn hiện diện ở nguồn đã bàn giao.");
         }
         return new Snapshot(round, rows, source);
     }
 
     private <T> T read(long actor, long roundId, Long classRoundId, Long facultyRoundId, Function<Snapshot, T> query) {
+        DrlAccess.requireManage(authz, actor);
         // Publication is terminal. Decide whether the first operation in the transaction needs the live gate.
         boolean historical = store.published(roundId);
         try {
             return read.execute(tx -> {
                 var source = historical ? null : references.openSnapshot();
                 Round round = store.lockRound(roundId);
-                DrlRoundAccess.requireManage(authz, actor);
+                DrlAccess.requireManage(authz, actor);
                 return query.apply(snapshot(round, classRoundId, facultyRoundId, source));
             });
         } catch (ReadUnavailable unavailable) {
-            throw DrlProblemAdvice.syncUnavailable(unavailable);
+            throw DrlProblem.syncUnavailable(unavailable);
         }
     }
 }

@@ -10,8 +10,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import pbl6.ctsv.drl.reference.DrlReferenceData;
 import pbl6.ctsv.drl.reference.DrlReferenceData.EvaluationClass;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
-import pbl6.ctsv.drl.web.DrlProblemAdvice.FieldIssue;
+import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlProblem.FieldIssue;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 import pbl6.ctsv.foundation.api.StaffReferenceSource;
 import pbl6.ctsv.foundation.api.StaffReferenceSource.FacultyPosition;
@@ -66,7 +66,7 @@ public final class DrlAssignmentValidator {
                     "Cần chọn đại diện Khoa.", "Đại diện phải là Trưởng hoặc Phó trưởng đang công tác tại Khoa.");
         }
         if (!issues.isEmpty()) {
-            throw DrlProblemAdvice.invalidRosterAssignments(issues);
+            throw DrlProblem.invalidRosterAssignments(issues);
         }
     }
 

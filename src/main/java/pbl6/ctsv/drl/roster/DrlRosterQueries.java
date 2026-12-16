@@ -27,8 +27,10 @@ import pbl6.ctsv.drl.roster.DrlRosterModels.Mode;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Role;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Selection;
 import pbl6.ctsv.drl.roster.DrlRosterWrites.Enrollment;
-import pbl6.ctsv.drl.round.DrlRoundReader.Paging;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlPaging;
+import pbl6.ctsv.drl.support.DrlProblem;
+
+import static pbl6.ctsv.drl.support.DrlWire.id;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.CandidateFilter;
@@ -49,7 +51,7 @@ public final class DrlRosterQueries {
     private static final Filter NO_FILTER = new Filter(null, null, null, null);
     private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{M}+");
 
-    public record Collection<T>(List<T> items, Paging page, List<String> allowedActions, Meta meta) {}
+    public record Collection<T>(List<T> items, DrlPaging page, List<String> allowedActions, Meta meta) {}
 
     public record Meta(String moduleCode, String scope, String roundId,
                        @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Long> countsByReason) {}
@@ -315,7 +317,7 @@ public final class DrlRosterQueries {
                 long facultyId = entry.getValue();
                 var stored = existing.classes().get(classId);
                 if (stored != null && stored.facultyId() != facultyId) {
-                    throw DrlProblemAdvice.roundConflict("DRL_ROSTER_SCOPE_CHANGED",
+                    throw DrlProblem.roundConflict("DRL_ROSTER_SCOPE_CHANGED",
                             "Khoa quản lý lớp đã thay đổi. Hãy kiểm tra lại phạm vi danh sách xét.");
                 }
                 return new ClassScope(id(classId), className(classIdentities.get(classId)), id(facultyId),
@@ -334,7 +336,7 @@ public final class DrlRosterQueries {
                     : new Filter(null, scopeId, null, null);
             var rows = students.select(source, candidateFilter(round, filter, null, null, marks(round)));
             if (rows.stream().noneMatch(row -> reason(row.classification()) == Reason.ELIGIBLE)) {
-                throw DrlProblemAdvice.notFound();
+                throw DrlProblem.notFound();
             }
             var result = people.find(source, round.semesterId(), role, scopeId, keyword, page, size);
             return collection(roundId, result.items(), page, size, result.totalElements(), NO_ACTIONS, null);
@@ -480,7 +482,7 @@ public final class DrlRosterQueries {
 
     private static <T> Collection<T> collection(long roundId, List<T> items, int page, int size, long total,
                                                  List<String> actions, Map<String, Long> counts) {
-        return new Collection<>(items, new Paging(page, size, total, total / size + (total % size == 0 ? 0 : 1)),
+        return new Collection<>(items, DrlPaging.of(page, size, total),
                 actions, new Meta("DRL", "QUAN_LY", id(roundId), counts));
     }
 
@@ -506,13 +508,5 @@ public final class DrlRosterQueries {
 
     private static String unitName(ManagingUnit value) {
         return value == null ? null : value.name();
-    }
-
-    private static String id(long value) {
-        return Long.toString(value);
-    }
-
-    private static String id(Long value) {
-        return value == null ? null : id(value.longValue());
     }
 }

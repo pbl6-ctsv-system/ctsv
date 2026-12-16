@@ -28,6 +28,8 @@ interface Props {
   busy: boolean;
   locked: boolean;
   fields: Record<string, string>;
+  formId?: string;
+  hideActions?: boolean;
   onChange: (next: Draft) => void;
   onSave: (next: Draft) => void;
   onDiscard: () => void;
@@ -67,14 +69,18 @@ export function initialDraft(original: Snapshot): Draft {
   return draft;
 }
 
-export function AssignmentEditor({ client, draft, dirty, busy, locked, fields, onChange, onSave, onDiscard,
-  onForbidden, onConflict }: Props) {
+export function isDraftWritable(draft: Draft, locked: boolean): boolean {
+  return !locked && positions(draft.original.data).some(({ position }) => canChoose(draft.original, position));
+}
+
+export function AssignmentEditor({ client, draft, dirty, busy, locked, fields, formId, hideActions = false,
+  onChange, onSave, onDiscard, onForbidden, onConflict }: Props) {
   const { original, reason } = draft;
   const row = original.data;
   const scopeId = 'classRoundId' in row ? row.classRoundId : row.facultyRoundId;
   const open = row.status === 'OPEN';
   const entries = positions(row);
-  const writable = !locked && entries.some(({ position }) => canChoose(original, position));
+  const writable = isDraftWritable(draft, locked);
   const [target, setTarget] = useState<PositionField>();
   const [issues, setIssues] = useState<Record<string, string>>({});
   const form = useRef<HTMLFormElement>(null);
@@ -83,7 +89,9 @@ export function AssignmentEditor({ client, draft, dirty, busy, locked, fields, o
 
   useEffect(() => {
     if (!busy && (Object.keys(fields).length || Object.keys(issues).length)) {
-      form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled), [role="alert"]')?.focus();
+      form.current?.querySelector<HTMLElement>(
+        '[aria-invalid="true"]:not(:disabled), [data-invalid="true"]:not(:disabled), [role="alert"]',
+      )?.focus();
     }
   }, [fields, issues, busy]);
 
@@ -113,7 +121,7 @@ export function AssignmentEditor({ client, draft, dirty, busy, locked, fields, o
 
   return (
     <>
-      <form className={styles.editor} ref={form} noValidate onSubmit={submit}>
+      <form id={formId} className={styles.editor} ref={form} noValidate onSubmit={submit}>
         {entries.map(entry => {
           const { field, label, position } = entry;
           const selected = draft[field];
@@ -133,12 +141,12 @@ export function AssignmentEditor({ client, draft, dirty, busy, locked, fields, o
                   selected ? 'Đã chọn · Chưa lưu' : 'Để trống · Chưa lưu'}</span>}
                 {note && <span className={styles.note}>{note}</span>}
                 {!selected && !note && !changed && <span>Chưa phân công</span>}
-                {error && <span className={controls.error}>{error}</span>}
+                {error && <span className={controls.error} role="alert">{error}</span>}
               </div>
               {writable && canChoose(original, position) && (
                 <div className={styles.actions}>
                   <button type="button" name={field} className={secondary} disabled={busy}
-                    aria-haspopup="dialog" aria-describedby={valueId} aria-invalid={!!error}
+                    aria-haspopup="dialog" aria-describedby={valueId} data-invalid={error ? 'true' : undefined}
                     onClick={() => setTarget(entry)}>Chọn {label}</button>
                   {!open && selected && <button type="button" className={secondary} disabled={busy}
                     aria-label={`Bỏ chọn ${label}`} onClick={() => change({ ...draft, [field]: null })}>Bỏ chọn</button>}
@@ -165,7 +173,7 @@ export function AssignmentEditor({ client, draft, dirty, busy, locked, fields, o
           </div>
         )}
         {issues.form && <span className={controls.error} role="alert" tabIndex={-1}>{issues.form}</span>}
-        {(dirty || writable) && <div className={styles.actions}>
+        {!hideActions && (dirty || writable) && <div className={styles.actions}>
           {writable && <button type="submit" className={primary} disabled={busy}>
             {busy ? 'Đang lưu…' : open ? 'Lưu thay đổi' : 'Lưu phân công'}
           </button>}

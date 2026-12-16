@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $runner = Join-Path $PSScriptRoot 'Drl.Forms.ps1'
@@ -58,6 +58,7 @@ $seed = $export | ConvertFrom-Json -AsHashtable
 $seed.formVersionId = '1000'
 $seed.formVersion = 1
 $seed.baseFormVersionId = $null
+$seed.baseFormVersion = $null
 foreach ($group in $seed.groups) {
     $group.groupId = [string](2000 + $group.displayOrder)
     $ids = @{}
@@ -84,11 +85,27 @@ function Invoke-TestDb($RootPath, $HomePath, $Mode, $Config) {
 }
 function Get-NetTCPConnection { @{ OwningProcess = $fixture.listener } }
 function Select-String { $true }
+function Test-Path {
+    param(
+        [Parameter(Position = 0)][string]$Path,
+        [string]$LiteralPath,
+        [Microsoft.PowerShell.Commands.TestPathType]$PathType = 'Any'
+    )
+    $target = if ($PSBoundParameters.ContainsKey('LiteralPath')) { $LiteralPath } else { $Path }
+    if ($target -and (Split-Path $target -Parent) -eq $root) {
+        switch (Split-Path $target -Leaf) {
+            'processes.json' { return $fixture.hasProcesses }
+            'build-source.sha256' { return $fixture.hasBuildHash }
+            'db-check-snapshot.json' { return $fixture.hasDbSnapshot }
+        }
+    }
+    Microsoft.PowerShell.Management\Test-Path @PSBoundParameters
+}
 function Get-Content($LiteralPath) {
     switch (Split-Path $LiteralPath -Leaf) {
         'processes.json' { ConvertTo-Json @{ Backend = Get-TestProcess } }
         'build-source.sha256' { 'fixture' }
-        'db-check-snapshot.json' { '{"flyway":[{"version":"101"}]}' }
+        'db-check-snapshot.json' { '{"flyway":[{"version":"106"}]}' }
         default { throw 'No DEV files may be read.' }
     }
 }
@@ -103,6 +120,7 @@ $fixture = @{
     checks = 0; logins = 0; posts = 0; listener = 123; present = $false; authorized = $true; latest = 1
     losePost = $false; badReceipt = $false; detail = $seed; missingFirst = $false; replayed = 'false'
     denyLookup = $false; postError = $null; problemBytes = $false
+    hasProcesses = $true; hasBuildHash = $true; hasDbSnapshot = $true
 }
 function Invoke-WebRequest($Uri, $Method, $Body, $Headers, $Token, $MaximumRedirection, $NoProxy) {
     if ($Uri -cnotlike 'https://127.0.0.1:8443/api/*' -or $MaximumRedirection -ne 0 -or -not $NoProxy) {
@@ -156,7 +174,7 @@ function Invoke-WebRequest($Uri, $Method, $Body, $Headers, $Token, $MaximumRedir
             $items = @()
             if ($total -gt 0) {
                 $items = @(@{ formCode = 'RL2120'; formVersion = if ($fixture.missingFirst) { 2 } else { $total - $number }
-                    formVersionId = [string](999 + $total - $number); baseFormVersionId = $null })
+                    formVersionId = [string](999 + $total - $number); baseFormVersionId = $null; baseFormVersion = $null })
             }
             @{ items = $items; page = @{ number = $number; size = 1; totalElements = $total; totalPages = $total } }
         }
@@ -174,8 +192,8 @@ function Invoke-TestForm([string]$Mode) {
     & $runner -Action $Mode -SpecialistCredential $credential | Select-Object -Last 1
 }
 Test-Case 'CheckLauncher checks the database only and does not authenticate' {
-    $null = & (Join-Path $PSScriptRoot 'Drl.Dev.ps1') -Action CheckLauncher
-    Assert-True ($fixture.checks -eq 1 -and $fixture.logins -eq 0)
+    $launcherLine = & (Join-Path $PSScriptRoot 'Drl.Dev.ps1') -Action CheckLauncher | Select-Object -Last 1
+    Assert-True ($launcherLine -match 'Flyway=V106' -and $fixture.checks -eq 1 -and $fixture.logins -eq 0)
 }
 Test-Case 'Refuse to send credentials to an unrelated listener' {
     $fixture.listener = 999
@@ -273,5 +291,23 @@ foreach ($problem in @(
         Assert-Rejected { Invoke-TestForm Apply } "HTTP 409, $($problem.expected)\)"
         Assert-True ($fixture.posts -eq $postsBefore + 1)
     }
+}
+Test-Case 'CheckLauncher reports a clear error when processes.json is missing' {
+    $fixture.hasProcesses = $false
+    try {
+        Assert-Rejected { & (Join-Path $PSScriptRoot 'Drl.Dev.ps1') -Action CheckLauncher } 'dev\.ps1 start'
+    } finally { $fixture.hasProcesses = $true }
+}
+Test-Case 'CheckLauncher reports a clear error when build-source.sha256 is missing' {
+    $fixture.hasBuildHash = $false
+    try {
+        Assert-Rejected { & (Join-Path $PSScriptRoot 'Drl.Dev.ps1') -Action CheckLauncher } 'DEV build metadata is missing'
+    } finally { $fixture.hasBuildHash = $true }
+}
+Test-Case 'CheckLauncher reports a clear error when db-check-snapshot.json is missing' {
+    $fixture.hasDbSnapshot = $false
+    try {
+        Assert-Rejected { & (Join-Path $PSScriptRoot 'Drl.Dev.ps1') -Action CheckLauncher } 'database check snapshot is missing'
+    } finally { $fixture.hasDbSnapshot = $true }
 }
 Write-Output "RL2120 runner: $script:passed passed, 0 failed, 0 skipped (real CSV, launcher and HTTPS STUB)."

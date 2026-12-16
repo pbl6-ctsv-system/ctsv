@@ -1,14 +1,8 @@
-import { registerHooks } from 'node:module';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
 
-// Vite resolves TypeScript imports without extensions in application code.
-const resolver = registerHooks({
-  resolve(specifier, context, next) {
-    const modules = ['../../../shared/api/http', '../rounds/roundTime'];
-    return next(modules.includes(specifier) ? specifier + '.ts' : specifier, context);
-  },
-});
+const resolver = registerTsExtensionHook();
 
 async function load(module) {
   return import(module);
@@ -27,22 +21,28 @@ const schedule = {
 };
 
 const initialRound = {
-  roundId, roundCode: 'RL-1', title: 'Đợt chính', semesterId: '2', formVersionId: '3',
+  roundId, roundCode: 'RL-1', title: 'Đợt chính', semesterId: '2',
+  semesterCode: 'HK261', semesterName: 'Học kỳ 1 năm 2026-2027',
+  formVersionId: '3', formCode: 'RL2120', formVersion: 1, formTitle: 'Mẫu chuẩn',
   status: 'DRAFT', allowedActions: ['update'], schedule,
 };
 
 const ballot = {
-  roundId, classRoundId: '8', ballotId, studentId: '5', selfConfirmed: false, classLockedAt: null,
+  roundId, classRoundId: '8', evaluationClassId: '42', evaluationClassName: '22T_DT1',
+  ballotId, studentId: '5', studentCode: '102220001', studentName: 'Nguyễn Văn A',
+  selfConfirmed: false, classLockedAt: null,
   commonSelfDeadline: schedule.commonSelfDeadline, classDeadline: schedule.classDeadline,
   extendedSelfDeadline: null, effectiveSelfDeadline: schedule.commonSelfDeadline,
   allowedActions: ['grantDeadline'],
 };
 
 test('untouched local times preserve all seven fractional digits across the Vietnam day boundary', async () => {
-  const { toVietnamInput, makeSchedule } = await load('../src/features/drl/rounds/roundTime.ts');
+  const { toVietnamInput, makeSchedule, needsSubMinuteStep } = await load('../src/features/drl/shared/roundTime.ts');
   const fields = Object.fromEntries(Object.entries(schedule).map(([field, value]) => [field, toVietnamInput(value)]));
   assert.equal(fields.selfStartAt, '2026-12-17T01:20:51.123');
   assert.equal(fields.commonSelfDeadline, '2026-12-20T00:00');
+  assert.equal(needsSubMinuteStep(fields.selfStartAt), true);
+  assert.equal(needsSubMinuteStep(fields.commonSelfDeadline), false);
   fields.classDeadline = '2026-12-30T08:15';
   assert.deepEqual(makeSchedule(fields, schedule), {
     ...schedule, classDeadline: '2026-12-30T01:15:00.000Z',
@@ -50,9 +50,10 @@ test('untouched local times preserve all seven fractional digits across the Viet
 });
 
 test('local input rejects normalized impossible dates and compares schedule boundaries at 100 ns', async () => {
-  const { fromVietnamInput, makeSchedule } = await load('../src/features/drl/rounds/roundTime.ts');
+  const { fromVietnamInput, makeSchedule, isRoundUtcTime } = await load('../src/features/drl/shared/roundTime.ts');
   assert.equal(fromVietnamInput('2027-02-29T12:00'), null);
   assert.equal(fromVietnamInput('2028-02-29T12:00:00.0123456'), '2028-02-29T05:00:00.0123456Z');
+  assert.equal(isRoundUtcTime('2026-12-16T11:00:00.123456700Z'), true);
 
   const local = {
     selfStartAt: '2026-12-30T00:00:00.0000001',
@@ -68,10 +69,12 @@ test('local input rejects normalized impossible dates and compares schedule boun
 });
 
 test('a precise conflict readout distinguishes two timestamps with the same millisecond', async () => {
-  const { displayVietnamTime } = await load('../src/features/drl/rounds/roundTime.ts');
+  const { displayVietnamTime } = await load('../src/features/drl/shared/roundTime.ts');
   const earlier = '2026-12-19T17:00:00.123456Z';
   const later = '2026-12-19T17:00:00.1234561Z';
   assert.equal(displayVietnamTime(earlier), displayVietnamTime(later));
+  assert.doesNotMatch(displayVietnamTime(earlier), /00:00:00/);
+  assert.match(displayVietnamTime('2026-12-16T18:20:51Z'), /01:20:51/);
   assert.match(displayVietnamTime(earlier, true), /00:00:00,123456\b/);
   assert.match(displayVietnamTime(later, true), /00:00:00,1234561\b/);
 });

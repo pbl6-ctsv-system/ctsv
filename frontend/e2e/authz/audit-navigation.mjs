@@ -6,16 +6,21 @@ import AxeBuilder from "@axe-core/playwright";
 import { createAdminCaseRunner, waitVisible, confirmDiscard, screenshotDir } from '../admin-browser.mjs';
 import { loginToOverview } from '../admin-browser.mjs';
 
+const shcnNavigationStub = {
+  onRequest: ({ pathname }) =>
+    pathname === '/api/shcn/lich-cua-toi/quyen' ? { json: { xemLich: false } } : null,
+};
+
 export async function checkAuditCommands({ browser, origin, t }) {
   const runCase = createAdminCaseRunner(browser, origin, t);
-  await runCase('AUTHZ07-B01-forbidden-direct-url', { isAdmin: false }, async ({ page, recordedRequests, login }) => {
+  await runCase('AUTHZ07-B01-forbidden-direct-url', { isAdmin: false, hooks: shcnNavigationStub }, async ({ page, recordedRequests, login }) => {
     await login('/quan-tri/phan-quyen');
     await waitVisible(page.getByRole('heading', { name: 'Không có quyền truy cập', exact: true }));
     const adminCalls = recordedRequests.filter((r) => r.pathname.startsWith(BASE_ADMIN));
     assert.equal(adminCalls.length, 0, 'Non-admin must not call AUTHZ admin APIs');
   });
 
-  await runCase('AUTHZ07-B07-tab4-audit-filters-90d-and-diff', {}, async ({ page, recordedRequests, login }) => {
+  await runCase('AUTHZ07-B07-tab4-audit-filters-90d-and-diff', { hooks: shcnNavigationStub }, async ({ page, recordedRequests, login }) => {
     await page.clock.setFixedTime(new Date('2026-12-12T03:00:00Z'));
     await login('/quan-tri/phan-quyen?tab=audit');
     await waitVisible(page.getByText('Kích hoạt danh tính chuyên viên ĐRL'));
@@ -89,7 +94,7 @@ export async function checkAuditCommands({ browser, origin, t }) {
 
   await runCase(
     'AUTHZ07-B08-wcag-focus-return-and-mobile-390',
-    { viewport: { width: 390, height: 844 } },
+    { viewport: { width: 390, height: 844 }, hooks: shcnNavigationStub },
     async ({ page, login }) => {
       await login('/quan-tri/phan-quyen');
       await waitVisible(page.getByRole('heading', { name: 'Phân quyền CTSV', exact: true }));
@@ -118,7 +123,7 @@ export async function checkAuditCommands({ browser, origin, t }) {
 
   await runCase(
     'AUTHZ07-B09-wcag-zoom-200-layout',
-    { viewport: { width: 960, height: 540 } },
+    { viewport: { width: 960, height: 540 }, hooks: shcnNavigationStub },
     async ({ page, login }) => {
       await login('/quan-tri/phan-quyen?tab=templates');
       await waitVisible(page.getByRole('region', { name: 'Bảng ma trận quyền theo vai trò' }));
@@ -145,7 +150,7 @@ export async function checkAuditCommands({ browser, origin, t }) {
 
   await runCase(
     'AUTHZ07-B12-keepalive-popstate-dialog-inspector-and-cross-tab-freshness',
-    {},
+    { hooks: shcnNavigationStub },
     async ({ page, recordedRequests, login }) => {
       // 1. Browser Back with the grant inspector and its edit dialog open must dismiss both.
       await login('/quan-tri/phan-quyen?tab=templates');
@@ -285,6 +290,7 @@ export async function checkAuditFilters({ browser, origin: suiteOrigin }) {
   const exact = { exact: true };
 
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, serviceWorkers: 'block' });
+  try {
   const page = await context.newPage();
   page.setDefaultTimeout(7000);
   const pageErrors = [];
@@ -306,7 +312,7 @@ export async function checkAuditFilters({ browser, origin: suiteOrigin }) {
   };
   fixtures.audits.push(account);
   const requests = [];
-  const profile = await registerAdminStubRoutes({ page, fixtures, hooks: {}, isAdmin: true, recordedRequests: requests });
+  const profile = await registerAdminStubRoutes({ page, fixtures, hooks: shcnNavigationStub, isAdmin: true, recordedRequests: requests });
   const reads = [];
   const hold = Promise.withResolvers();
   const searched = Promise.withResolvers();
@@ -491,6 +497,9 @@ export async function checkAuditFilters({ browser, origin: suiteOrigin }) {
   assert.equal(await panel.count(), 0);
   assert.deepEqual(pageErrors, []);
   console.log('PASS Nhật ký · dịch trạng thái, ẩn UUID, kết quả rỗng, 403 xóa dữ liệu cũ (HTTP STUB).');
+  } finally {
+    await context.close();
+  }
 }
 
 export async function checkNavigation({ browser, origin: suiteOrigin }) {
@@ -582,6 +591,9 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       if (pathname === '/api/xac-thuc/toi') {
         return route.fulfill({ json: state.authProfile });
       }
+      if (pathname === '/api/shcn/lich-cua-toi/quyen') {
+        return route.fulfill({ json: { xemLich: false } });
+      }
       if (pathname === '/api/ctsv/nen-tang/toi/quyen-han') {
         return route.fulfill({
           status: state.bootstrapStatus,
@@ -600,6 +612,22 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
         return route.fulfill({ json: {
           items: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 },
           allowedActions: ['create'], meta: { moduleCode: 'DRL', scope: 'QUAN_LY' },
+        } });
+      }
+      if (pathname === '/api/ctsv/drl/quan-ly/dot' && route.request().method() === 'GET'
+          && ['drl.round.read', 'drl.round.manage', 'drl.record.review', 'drl.record.adjust', 'drl.round.approve']
+            .some((perm) => state.bootstrapBody.managementPermissions?.DRL?.includes(perm))) {
+        const canManage = Boolean(state.bootstrapBody.managementPermissions?.DRL?.includes('drl.round.manage'));
+        return route.fulfill({ json: {
+          items: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 },
+          allowedActions: canManage ? ['create'] : [], meta: { moduleCode: 'DRL', scope: 'QUAN_LY' },
+        } });
+      }
+      if (pathname === '/api/ctsv/drl/quan-ly/dot/hoc-ky' && route.request().method() === 'GET'
+          && state.bootstrapBody.managementPermissions?.DRL?.includes('drl.round.manage')) {
+        return route.fulfill({ json: {
+          items: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 },
+          allowedActions: [], meta: { moduleCode: 'DRL', scope: 'QUAN_LY' },
         } });
       }
       return route.fulfill({ status: 404, json: { errorCode: 'RESOURCE_NOT_FOUND', authzAction: 'NONE' } });
@@ -755,8 +783,10 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
       await waitVisible(nav.getByRole('button', { name: 'Quản trị hệ thống', exact: true }));
       await waitVisible(nav.getByRole('button', { name: 'Điểm rèn luyện', exact: true }));
-      const unreleased = page.locator('a[href^="/quan-ly/drl"]:not([href="/quan-ly/drl/bieu-mau"]), '
-        + 'a[href^="/ca-nhan/drl"], a[href^="/lop/drl"], a[href^="/don-vi/drl"]');
+      const unreleased = page.locator(
+        'a[href^="/quan-ly/drl"]:not([href="/quan-ly/drl/bieu-mau"]):not([href="/quan-ly/drl/dot"]), '
+        + 'a[href^="/ca-nhan/drl"], a[href^="/lop/drl"], a[href^="/don-vi/drl"]',
+      );
       assert.equal(await unreleased.count(), 0);
       if (screenshotDir) {
         await page.screenshot({ path: `${screenshotDir}/authz06-desktop-home.png`, fullPage: false });
@@ -765,7 +795,6 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
         ['/lop/drl', 'Quản lý Điểm rèn luyện cấp Lớp'],
         ['/don-vi/drl', 'Quản lý Điểm rèn luyện cấp Khoa'],
         ['/quan-ly/drl', 'Quản lý Điểm rèn luyện toàn trường'],
-        ['/quan-ly/drl/dot', 'Đợt đánh giá ĐRL'],
         ['/quan-ly/drl/ket-qua', 'Kết quả & Thống kê'],
         ['/quan-ly/drl/doi-soat', 'Đối soát ký số'],
       ]) {
@@ -819,10 +848,11 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       );
       await notifyBtn.click();
       await waitVisible(notifyDialog);
+      const collapsedOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       assert.equal(
-        await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1),
-        false,
-        'Collapsed popover must not overflow horizontally',
+        collapsedOverflow,
+        0,
+        `Collapsed popover must not overflow horizontally, got ${collapsedOverflow}px`,
       );
       await page.keyboard.press('Escape');
       await waitDetached(notifyDialog);
@@ -833,6 +863,11 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       await waitVisible(page.getByRole('button', { name: 'Tạo biểu mẫu', exact: true }));
       assert.equal(await unreleased.count(), 0);
       assert.ok(apiCalls.includes('/api/ctsv/drl/quan-ly/bieu-mau'));
+      await page.goto(origin + '/quan-ly/drl/dot');
+      await waitVisible(page.getByRole('heading', { name: 'Đợt đánh giá ĐRL', exact: true }));
+      await waitVisible(page.getByRole('button', { name: 'Tạo đợt', exact: true }));
+      assert.equal(await unreleased.count(), 0);
+      assert.ok(apiCalls.includes('/api/ctsv/drl/quan-ly/dot'));
     },
   );
 
@@ -968,6 +1003,7 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       await waitVisible(page.getByRole('heading', { name: 'Chưa mở', exact: true }));
 
       // Admin unticks drl.signing.reconcile mid-session -> visibilitychange hot-syncs WITHOUT logout
+      // With /quan-ly/drl/dot released and drl.round.read retained, fallback lands on the surviving sibling /quan-ly/drl/dot.
       state.bootstrapBody = baseSnapshot({
         authzRevision: 'c4-u2',
         managementPermissions: {
@@ -976,9 +1012,17 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       });
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
-      await page.waitForURL((url) => url.pathname === '/' && !url.search);
-      await waitVisible(page.getByRole('heading', { name: 'Tổng quan', exact: true }));
-      await assertDrlNavigationHidden(page);
+      await page.waitForURL((url) => url.pathname === '/quan-ly/drl/dot' && !url.search);
+      await waitVisible(page.getByRole('heading', { name: 'Đợt đánh giá ĐRL', exact: true }));
+      assert.equal(await page.getByRole('button', { name: 'Tạo đợt', exact: true }).count(), 0);
+      assert.equal(
+        await page.locator(
+          'a[href^="/quan-ly/drl"]:not([href="/quan-ly/drl/dot"]), '
+          + 'a[href^="/ca-nhan/drl"], a[href^="/lop/drl"], a[href^="/don-vi/drl"]',
+        ).count(),
+        0,
+      );
+      assert.ok(apiCalls.includes('/api/ctsv/drl/quan-ly/dot'));
       await waitVisible(page.getByText(/Quyền truy cập của bạn vừa được cập nhật/));
       await page.getByRole('button', { name: 'Đóng thông báo', exact: true }).click();
       await waitDetached(page.getByText(/Quyền truy cập của bạn vừa được cập nhật/));
@@ -1021,8 +1065,8 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       await page.getByRole('button', { name: 'Thông báo', exact: true }).click();
       const mobileNotify = page.getByRole('dialog', { name: 'Thông báo', exact: true });
       await waitVisible(mobileNotify);
-      const popoverOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-      assert.equal(popoverOverflow, false, 'Mobile 390px popover must not overflow horizontally');
+      const popoverOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      assert.equal(popoverOverflow, 0, `Mobile 390px popover must not overflow horizontally, got ${popoverOverflow}px`);
       await page.keyboard.press('Escape');
       await waitDetached(mobileNotify);
       await page.keyboard.press('Escape');

@@ -102,7 +102,7 @@ export interface SubsystemAreaPageProps {
   readonly subPath: string;
   readonly currentUrl: string;
   readonly degraded: boolean;
-  readonly onNavigate: (href: string) => void;
+  readonly onNavigate: (href: string, replace?: boolean) => void;
   readonly onRetryDegraded: () => void;
 }
 

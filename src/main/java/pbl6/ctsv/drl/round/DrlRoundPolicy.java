@@ -3,7 +3,7 @@ package pbl6.ctsv.drl.round;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import pbl6.ctsv.drl.round.DrlRoundModels.RoundStatus;
+import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 import pbl6.ctsv.drl.round.DrlRoundModels.Schedule;
 import pbl6.ctsv.drl.round.DrlRoundReader.DeadlineRow;
 

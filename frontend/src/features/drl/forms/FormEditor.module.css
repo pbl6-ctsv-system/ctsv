@@ -135,14 +135,20 @@
 }
 
 .row {
-  position: relative;
   margin-bottom: var(--ed-sp-4);
   padding-top: var(--ed-sp-2);
   border-top: 1px solid var(--ed-border-strong);
 }
 
-.row legend {
-  padding: 0 var(--ed-sp-3) 0 0;
+.rowHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  margin-bottom: var(--ed-sp-2);
+}
+
+.rowTitle {
   color: var(--ed-accent);
   font-size: var(--ed-text-compact);
   font-weight: 600;
@@ -167,13 +173,6 @@
 .remove:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-.row > .remove {
-  position: absolute;
-  right: 0;
-  top: -1.75rem;
-  background: var(--ed-canvas);
 }
 
 .rating {
@@ -217,7 +216,7 @@
 
 @media (max-width: 900px) {
   .editor {
-    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
 
   .actions {
@@ -245,9 +244,5 @@
 
   .rating .remove {
     justify-self: start;
-  }
-
-  .row > .remove {
-    top: -2rem;
   }
 }

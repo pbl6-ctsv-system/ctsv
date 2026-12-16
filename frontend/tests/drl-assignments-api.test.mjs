@@ -1,13 +1,8 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
 import test, { after } from 'node:test';
+import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
 
-const resolver = registerHooks({
-  resolve(specifier, context, next) {
-    const modules = ['../../../shared/api/http', './rounds', '../rounds/roundTime'];
-    return next(modules.includes(specifier) ? specifier + '.ts' : specifier, context);
-  },
-});
+const resolver = registerTsExtensionHook();
 after(() => resolver.deregister());
 
 const load = () => import('../src/features/drl/api/assignments.ts');

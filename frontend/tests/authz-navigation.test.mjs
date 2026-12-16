@@ -123,6 +123,20 @@ test('lists a released DRL destination only when the current snapshot also allow
     .map((item) => item.path);
   assert.deepEqual(degradedPaths, ['/ca-nhan/mghp-v2'], 'release alone cannot advertise a degraded scope');
   assert.equal(resolveAppRoute('/don-vi/drl', [released], degraded, null).degraded, true);
+
+  // FE-5: once CA_NHAN is in releasedNavigation.dynamicScopes, degraded CA_NHAN entry IS surfaced.
+  const releasedWithPersonal = {
+    ...DRL_MOD,
+    releasedNavigation: { dynamicScopes: ['CA_NHAN', 'DON_VI'], managementSubMenuIds: ['drl-config'] },
+  };
+  const degradedWithPersonalPaths = flattenNavItems(
+    buildNavigationGroups([releasedWithPersonal, SECOND_MOD], degraded, null),
+  ).map((item) => item.path);
+  assert.deepEqual(
+    degradedWithPersonalPaths,
+    ['/ca-nhan/drl', '/ca-nhan/mghp-v2'],
+    'degraded CA_NHAN must surface once CA_NHAN is in releasedNavigation.dynamicScopes',
+  );
 });
 
 test('builds 5 generic area groups, supports 2nd subsystem without core changes, and applies HISTORY_ONLY badge & query', () => {

@@ -112,11 +112,17 @@ public interface StudentReferenceSource {
     /** The current training-class FK is display data only. Keep the attached class and unit separate. */
     record StudentIdentity(long id, String mssv, String fullName, Long trainingClassId) {}
 
+    record SemesterIdentity(long id, String code, String name) {}
+
     Map<Long, StudentIdentity> studentIdentities(Set<Long> studentIds);
 
     Map<Long, TrainingClass> classIdentities(Set<Long> classIds);
 
     Map<Long, ManagingUnit> unitIdentities(Set<Long> unitIds);
+
+    default Map<Long, SemesterIdentity> semesterIdentities(Set<Long> semesterIds) {
+        return Map.of();
+    }
 
     /** Searches by a literal code fragment, with zero-based pages and sizes from 1 to 100. */
     CohortPage findCohorts(VerifiedSourceContext context, String query, int page, int size);

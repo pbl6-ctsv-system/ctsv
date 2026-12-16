@@ -2,12 +2,13 @@ import { useRef, useState } from 'react';
 import { PaginationBar, StatePanel, StatusTag } from '../../../shared/ui/kit';
 import type { AssignmentOverview, AssignmentPosition } from '../api/assignments';
 import { secondary } from '../rounds/RoundEditorFields';
-import { displayVietnamTime } from '../rounds/roundTime';
+import { formatCount } from '../shared/format';
+import { displayVietnamTime } from '../shared/roundTime';
 import { positionNote, scopeKey, scopeName, type Scope } from './assignmentLabels';
 import { assignmentView, initialFilters, plainText, type AssignmentFilters } from './assignmentView';
 import styles from './Assignments.module.css';
 
-const count = new Intl.NumberFormat('vi-VN');
+const count = { format: formatCount };
 
 function Person({ position }: { position: AssignmentPosition }) {
   const person = position.assigned ?? position.suggested;
@@ -69,6 +70,7 @@ export function AssignmentList({ overview, selected, dirty, disabled, onEdit, fi
       <div className={styles.action}>
         {unsaved && <span className={styles.warning}>Chưa lưu</span>}
         <button type="button" className={secondary} aria-label={verb + ' ' + name}
+          data-scope-trigger={key}
           disabled={disabled} aria-expanded={key === selected} onClick={() => onEdit(row)}>
           {verb}
         </button>

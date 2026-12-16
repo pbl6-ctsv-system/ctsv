@@ -17,13 +17,12 @@ import pbl6.ctsv.drl.roster.DrlAssignmentValidator;
 import pbl6.ctsv.drl.roster.DrlAssignmentValidator.ClassPeople;
 import pbl6.ctsv.drl.roster.DrlAssignmentValidator.FacultyPerson;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Role;
-import pbl6.ctsv.drl.round.DrlRoundAccess;
-import pbl6.ctsv.drl.round.DrlRoundModels.RoundStatus;
-import pbl6.ctsv.drl.round.DrlRoundModels.View;
 import pbl6.ctsv.drl.round.DrlRoundReader;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
-import pbl6.ctsv.drl.web.DrlProblemAdvice.FieldIssue;
-import pbl6.ctsv.drl.web.DrlRequestHeaders;
+import pbl6.ctsv.drl.support.DrlAccess;
+import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlProblem.FieldIssue;
+import pbl6.ctsv.drl.support.DrlView;
+import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
 
@@ -56,67 +55,67 @@ public final class DrlAssignmentCommands {
         this.roles = roles;
     }
 
-    public View saveClass(long actor, long roundId, long classRoundId, String tag,
-                          Long leaderId, Long advisorId, String reason) {
+    public DrlView saveClass(long actor, long roundId, long classRoundId, String tag,
+                             Long leaderId, Long advisorId, String reason) {
         return execute(actor, roundId, classRoundId, null, tag, locked -> {
             Snapshot snapshot = locked.snapshot();
             Scope before = snapshot.rows().getFirst();
             requireCurrentFaculty(locked, before);
             String explanation = editReason(snapshot, reason);
             validateClass(snapshot, before, leaderId, advisorId);
-            DrlRoundAccess.requireManage(authz, actor);
+            DrlAccess.requireManage(authz, actor);
             writes.saveClass(actor, snapshot.round(), before, leaderId, advisorId, explanation, locked.current().version());
             return afterEdit(snapshot, classRoundId, null);
         });
     }
 
-    public View saveFaculty(long actor, long roundId, long facultyRoundId, String tag,
-                            Long representativeId, String reason) {
+    public DrlView saveFaculty(long actor, long roundId, long facultyRoundId, String tag,
+                               Long representativeId, String reason) {
         return execute(actor, roundId, null, facultyRoundId, tag, locked -> {
             Snapshot snapshot = locked.snapshot();
             Scope before = snapshot.rows().getFirst();
             String explanation = editReason(snapshot, reason);
             validateFaculty(snapshot, before, representativeId);
-            DrlRoundAccess.requireManage(authz, actor);
+            DrlAccess.requireManage(authz, actor);
             writes.saveFaculty(actor, snapshot.round(), before, representativeId, explanation, locked.current().version());
             return afterEdit(snapshot, null, facultyRoundId);
         });
     }
 
-    public View open(long actor, long roundId, String tag) {
+    public DrlView open(long actor, long roundId, String tag) {
         return execute(actor, roundId, null, null, tag, locked -> {
             validateOpening(locked);
-            DrlRoundAccess.requireManage(authz, actor);
+            DrlAccess.requireManage(authz, actor);
             writes.open(actor, roundId, locked.current().version());
             roles.invalidateAfterCommit();
             return rounds.detail(actor, roundId);
         });
     }
 
-    private View execute(long actor, long roundId, Long classRoundId, Long facultyRoundId, String tag,
-                         Function<Locked, View> action) {
-        DrlRoundAccess.requireManage(authz, actor);
+    private DrlView execute(long actor, long roundId, Long classRoundId, Long facultyRoundId, String tag,
+                            Function<Locked, DrlView> action) {
+        DrlAccess.requireManage(authz, actor);
         try {
             boolean historical = store.published(roundId);
             return transaction.execute(tx -> {
                 var source = historical ? null : references.openSnapshot();
                 var locked = writes.lock(roundId, classRoundId, facultyRoundId);
                 // A grant can expire while waiting. Do not reveal whether the requested path exists first.
-                DrlRoundAccess.requireManage(authz, actor);
-                var round = locked.orElseThrow(DrlProblemAdvice::notFound);
+                DrlAccess.requireManage(authz, actor);
+                var round = locked.orElseThrow(DrlProblem::notFound);
                 var snapshot = reader.snapshot(round, classRoundId, facultyRoundId, source);
                 var current = reader.render(snapshot, classRoundId, facultyRoundId, true);
-                DrlRequestHeaders.requireCurrentTag(tag, current.view().etag());
+                DrlView.requireCurrentTag(tag, current.view().etag());
                 return action.apply(new Locked(snapshot, current));
             });
         } catch (ReadUnavailable unavailable) {
-            throw DrlProblemAdvice.syncUnavailable(unavailable);
+            throw DrlProblem.syncUnavailable(unavailable);
         } catch (DataAccessException | TransactionException failure) {
-            throw DrlProblemAdvice.rejectedWrite(failure);
+            throw DrlProblem.rejectedWrite(failure);
         }
     }
 
-    private View afterEdit(Snapshot before, Long classRoundId, Long facultyRoundId) {
+    private DrlView afterEdit(Snapshot before, Long classRoundId, Long facultyRoundId) {
         var after = reader.snapshot(before.round(), classRoundId, facultyRoundId, before.source());
         return reader.render(after, classRoundId, facultyRoundId, false).view();
     }
@@ -124,10 +123,10 @@ public final class DrlAssignmentCommands {
     private void validateOpening(Locked locked) {
         var snapshot = locked.snapshot();
         if (snapshot.round().status() != RoundStatus.DRAFT) {
-            throw DrlProblemAdvice.roundConflict("DRL_ROUND_CHANGE_FORBIDDEN", "Chỉ có thể mở đợt đã lập.");
+            throw DrlProblem.roundConflict("DRL_ROUND_CHANGE_FORBIDDEN", "Chỉ có thể mở đợt đã lập.");
         }
         if (snapshot.rows().stream().noneMatch(row -> row.ballotCount() > 0)) {
-            throw DrlProblemAdvice.emptyRound();
+            throw DrlProblem.emptyRound();
         }
         var classes = new ArrayList<ClassPeople>();
         var faculties = new ArrayList<FacultyPerson>();
@@ -162,7 +161,7 @@ public final class DrlAssignmentCommands {
                 open && !leaderChanged ? null : leaderId, open && !advisorChanged ? null : advisorId);
         validator.requireValidEdit(snapshot.source(), snapshot.round().semesterId(), List.of(proposed), List.of());
         if (!leaderChanged && !advisorChanged) {
-            throw DrlProblemAdvice.noChange();
+            throw DrlProblem.noChange();
         }
     }
 
@@ -171,40 +170,40 @@ public final class DrlAssignmentCommands {
         if (snapshot.round().status() == RoundStatus.OPEN) {
             requirePerson(representativeId, "representativeStaffId");
             if (!changed) {
-                throw DrlProblemAdvice.noChange();
+                throw DrlProblem.noChange();
             }
             DrlAssignmentViews.requireUnblocked(snapshot, Role.REPRESENTATIVE);
         }
         var proposed = new FacultyPerson(before.facultyId(), representativeId);
         validator.requireValidEdit(snapshot.source(), snapshot.round().semesterId(), List.of(), List.of(proposed));
         if (!changed) {
-            throw DrlProblemAdvice.noChange();
+            throw DrlProblem.noChange();
         }
     }
 
     private static void requirePerson(Long id, String field) {
         if (id == null) {
-            throw DrlProblemAdvice.invalidRosterAssignments(
+            throw DrlProblem.invalidRosterAssignments(
                     List.of(new FieldIssue(field, true, "Không thể bỏ trống phân công khi đợt đang mở.")));
         }
     }
 
     private static void requireCurrentFaculty(Locked locked, Scope row) {
         if (locked.current().facts().scopeChanged(row.evaluationClassId())) {
-            throw DrlProblemAdvice.roundConflict("DRL_ROSTER_SCOPE_CHANGED", "Khoa quản lý lớp không còn khớp.");
+            throw DrlProblem.roundConflict("DRL_ROSTER_SCOPE_CHANGED", "Khoa quản lý lớp không còn khớp.");
         }
     }
 
     private static String editReason(Snapshot snapshot, String reason) {
         if (snapshot.round().status() == RoundStatus.PUBLISHED) {
-            throw DrlProblemAdvice.roundConflict("DRL_PUBLISHED_ROSTER_LOCKED", "Đợt đã công bố.");
+            throw DrlProblem.roundConflict("DRL_PUBLISHED_ROSTER_LOCKED", "Đợt đã công bố.");
         }
         String value = reason == null ? "" : reason.strip();
         if (snapshot.round().status() == RoundStatus.DRAFT && value.isEmpty()) {
             return null;
         }
         if (value.length() < 5 || value.length() > 500) {
-            throw DrlProblemAdvice.invalidField("reason", "Lý do cần từ 5 đến 500 đơn vị UTF-16.");
+            throw DrlProblem.invalidField("reason", "Lý do cần từ 5 đến 500 ký tự.");
         }
         return value;
     }

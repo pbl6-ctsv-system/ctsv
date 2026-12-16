@@ -3,7 +3,8 @@ import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { AuthClient } from '../../../shared/types/api';
 import { ModalDialog, PaginationBar, SearchBox, StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
 import { listAssignmentChoices, type AssignmentRole, type RosterCheck, type RosterOption } from '../api/roster';
-import { useDrlRead } from '../useDrlRead';
+import { normalizeFacultyName } from '../shared/format';
+import { useDrlRead } from '../shared/useDrlRead';
 import styles from './AssignmentFields.module.css';
 
 interface AssignmentProps {
@@ -131,7 +132,7 @@ export function AssignmentFields({ client, roundId, check, people, onChange, err
       <div className={styles.field}>
         <div className={styles.actions}>
           <button type="button" className={`${secondary} ${styles.choose}`} disabled={disabled}
-            name={path} aria-label={title} aria-haspopup="dialog" aria-invalid={Boolean(error)}
+            name={path} aria-label={title} aria-haspopup="dialog" data-invalid={error ? 'true' : undefined}
             aria-describedby={description || undefined}
             onClick={() => setTarget({ role, scopeId, field: path, title })}>
             Chọn {label.toLowerCase()}
@@ -141,7 +142,7 @@ export function AssignmentFields({ client, roundId, check, people, onChange, err
             onClick={() => onChange(path, undefined)}>Bỏ chọn</button>}
         </div>
         {selected && <span id={valueId} translate="no">{personLabel(selected)}</span>}
-        {error && <span id={errorId} className={styles.error}>{error}</span>}
+        {error && <span id={errorId} className={styles.error} role="alert">{error}</span>}
       </div>
     );
   }
@@ -154,26 +155,30 @@ export function AssignmentFields({ client, roundId, check, people, onChange, err
       {hasNewScopes && <p>{required
         ? 'Cần phân công đủ người cho từng lớp và khoa mới.'
         : 'Có thể bổ sung phân công trước khi mở đợt.'}</p>}
-      {check.facultyScopes.map(row => {
-        const name = row.name || `Khoa ${row.facultyId}`;
+      {check.facultyScopes.map(faculty => {
+        const facultyLabel = normalizeFacultyName(faculty.name, faculty.facultyId);
+        const childClasses = check.classScopes.filter(row => row.facultyId === faculty.facultyId);
         return (
-          <div key={row.facultyId} className={styles.row}>
-            <strong>{name}</strong>
-            {field('REPRESENTATIVE', row.facultyId, name, `facultyAssignments.${row.facultyId}.representativeStaffId`,
-              row.facultyRoundId, row.representativeStaffId)}
-          </div>
-        );
-      })}
-      {check.classScopes.map(row => {
-        const name = row.name || `Lớp ${row.evaluationClassId}`;
-        const prefix = `classAssignments.${row.evaluationClassId}`;
-        return (
-          <div key={row.evaluationClassId} className={styles.row}>
-            <strong>{name}</strong>
-            {field('LEADER', row.evaluationClassId, name, `${prefix}.leaderStudentId`,
-              row.classRoundId, row.leaderStudentId)}
-            {field('ADVISOR', row.evaluationClassId, name, `${prefix}.advisorStaffId`,
-              row.classRoundId, row.advisorStaffId)}
+          <div key={faculty.facultyId} className={styles.facultyGroup}>
+            <div className={`${styles.row} ${styles.facultyRow}`}>
+              <strong>{facultyLabel}</strong>
+              {field('REPRESENTATIVE', faculty.facultyId, facultyLabel,
+                `facultyAssignments.${faculty.facultyId}.representativeStaffId`,
+                faculty.facultyRoundId, faculty.representativeStaffId)}
+            </div>
+            {childClasses.map(row => {
+              const name = row.name || `Lớp ${row.evaluationClassId}`;
+              const prefix = `classAssignments.${row.evaluationClassId}`;
+              return (
+                <div key={row.evaluationClassId} className={`${styles.row} ${styles.classRow}`}>
+                  <strong>{name}</strong>
+                  {field('LEADER', row.evaluationClassId, name, `${prefix}.leaderStudentId`,
+                    row.classRoundId, row.leaderStudentId)}
+                  {field('ADVISOR', row.evaluationClassId, name, `${prefix}.advisorStaffId`,
+                    row.classRoundId, row.advisorStaffId)}
+                </div>
+              );
+            })}
           </div>
         );
       })}

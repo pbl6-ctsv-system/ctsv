@@ -5,10 +5,10 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.util.Set;
 
-import static pbl6.ctsv.drl.web.DrlProblemAdvice.invalidField;
-import static pbl6.ctsv.drl.web.DrlProblemAdvice.invalidRequest;
-import static pbl6.ctsv.drl.web.DrlRoundPayload.fields;
-import static pbl6.ctsv.drl.web.DrlRoundPayload.id;
+import static pbl6.ctsv.drl.support.DrlProblem.invalidField;
+import static pbl6.ctsv.drl.support.DrlProblem.invalidRequest;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.id;
+import static pbl6.ctsv.drl.web.DrlJsonPayloads.requireAllowedFields;
 import static pbl6.ctsv.drl.web.DrlRoundPayload.read;
 
 final class DrlAssignmentPayload {
@@ -19,13 +19,13 @@ final class DrlAssignmentPayload {
 
     static Classroom classroom(HttpServletRequest request) {
         JsonNode body = read(request);
-        fields(body, "", Set.of("leaderStudentId", "advisorStaffId", "reason"));
+        requireAllowedFields(body, "", Set.of("leaderStudentId", "advisorStaffId", "reason"), null);
         return new Classroom(person(body, "leaderStudentId"), person(body, "advisorStaffId"), reason(body));
     }
 
     static Faculty faculty(HttpServletRequest request) {
         JsonNode body = read(request);
-        fields(body, "", Set.of("representativeStaffId", "reason"));
+        requireAllowedFields(body, "", Set.of("representativeStaffId", "reason"), null);
         return new Faculty(person(body, "representativeStaffId"), reason(body));
     }
 

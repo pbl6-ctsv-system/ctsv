@@ -1,7 +1,10 @@
 import { apiJson } from '../../../shared/api/http';
 import type { AuthClient } from '../../../shared/types/api';
-import { isRoundUtcTime } from '../rounds/roundTime';
-import { isRoundId, type RoundCollection } from './rounds';
+import { isRoundUtcTime } from '../shared/roundTime';
+import {
+  checkedId, checkedKeyword, isCount, isId, isLabel, isObject, nullableId, pagination,
+  parseCollection, roundPath, type DrlCollection,
+} from './codec';
 
 interface StudentItem {
   studentId: string;
@@ -19,7 +22,7 @@ export interface RosterBallot extends StudentItem {
   facultyId: string;
 }
 
-export interface RosterCollection<T> extends RoundCollection<T> {
+export interface RosterCollection<T> extends DrlCollection<T> {
   meta: { moduleCode: 'DRL'; scope: 'QUAN_LY'; roundId: string };
 }
 
@@ -67,27 +70,8 @@ export interface RosterOverview {
   classes: RosterClass[];
 }
 
-function checkedId(id: string) {
-  if (!isRoundId(id)) {
-    throw new Error('Mã đối tượng không hợp lệ.');
-  }
-  return id;
-}
-
 function rosterPath(roundId: string) {
-  return '/api/ctsv/drl/quan-ly/dot/' + checkedId(roundId) + '/danh-sach-xet';
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isLabel(value: unknown) {
-  return value === null || typeof value === 'string';
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+  return roundPath(roundId) + '/danh-sach-xet';
 }
 
 function noActions(value: unknown) {
@@ -99,17 +83,13 @@ function onlyCreate(value: unknown) {
 }
 
 function isStudent(item: Record<string, unknown>) {
-  return isRoundId(item.studentId) && isLabel(item.studentCode) && isLabel(item.studentName) &&
+  return isId(item.studentId) && isLabel(item.studentCode) && isLabel(item.studentName) &&
     isLabel(item.evaluationClassName) && isLabel(item.facultyName) && noActions(item.allowedActions);
 }
 
 function isBallot(value: unknown): value is RosterBallot {
-  return isObject(value) && isStudent(value) && isRoundId(value.ballotId) && isRoundId(value.classRoundId) &&
-    isRoundId(value.evaluationClassId) && isRoundId(value.facultyId);
-}
-
-function nullableId(value: unknown) {
-  return value === null || isRoundId(value);
+  return isObject(value) && isStudent(value) && isId(value.ballotId) && isId(value.classRoundId) &&
+    isId(value.evaluationClassId) && isId(value.facultyId);
 }
 
 function isCandidate(value: unknown, filter: RosterFilter): value is RosterCandidate {
@@ -137,26 +117,16 @@ function matchesCounts(value: unknown, total: number, reasons: readonly string[]
   return sum === total;
 }
 
-function collection<T>(
+function rosterCollection<T>(
   data: unknown, roundId: string, page: number, size: number, isItem: (item: unknown) => item is T,
   preview = false,
 ): RosterCollection<T> {
-  if (!isObject(data) || !isObject(data.meta) || data.meta.moduleCode !== 'DRL' ||
-      data.meta.scope !== 'QUAN_LY' || data.meta.roundId !== roundId ||
-      !isObject(data.page) || data.page.number !== page || data.page.size !== size ||
-      !isCount(data.page.totalElements) || data.page.totalPages !== Math.ceil(data.page.totalElements / size) ||
-      !Array.isArray(data.items) || data.items.length > size || !data.items.every(isItem) ||
-      !(noActions(data.allowedActions) || (preview && onlyCreate(data.allowedActions)))) {
-    throw new Error('Dữ liệu danh sách chưa đầy đủ hoặc nằm ngoài phạm vi đang xem.');
-  }
-  return data as unknown as RosterCollection<T>;
+  return parseCollection(data, page, size, isItem, roundId,
+    actions => noActions(actions) || (preview && onlyCreate(actions))) as RosterCollection<T>;
 }
 
 function addKeyword(query: URLSearchParams, keyword = '') {
-  const term = keyword.trim();
-  if (term.length > 200) {
-    throw new Error('Từ khóa tìm kiếm không được vượt quá 200 ký tự.');
-  }
+  const term = checkedKeyword(keyword);
   if (term) query.set('keyword', term);
 }
 
@@ -168,12 +138,12 @@ export async function listRoster(
   const query = filteredQuery(page, 20, { facultyId, evaluationClassId });
   addKeyword(query, keyword);
   const { data } = await apiJson<unknown>(client, rosterPath(roundId) + '?' + query, { signal });
-  return collection(data, roundId, page, 20, (item): item is RosterBallot => isBallot(item) &&
+  return rosterCollection(data, roundId, page, 20, (item): item is RosterBallot => isBallot(item) &&
     (!facultyId || item.facultyId === facultyId) && (!evaluationClassId || item.evaluationClassId === evaluationClassId));
 }
 
 function filteredQuery(page: number, size: number, filter: RosterFilter) {
-  const query = new URLSearchParams({ page: String(page), size: String(size) });
+  const query = pagination(page, size);
   for (const key of ['facultyId', 'evaluationClassId', 'cohortId'] as const) {
     const id = filter[key];
     if (id !== undefined) {
@@ -193,7 +163,7 @@ export async function listRosterCandidates(
   const query = filteredQuery(page, 50, filter);
   addKeyword(query, keyword);
   const { data } = await apiJson<unknown>(client, rosterPath(roundId) + '/ung-vien?' + query, { signal });
-  const preview = collection(data, roundId, page, 50,
+  const preview = rosterCollection(data, roundId, page, 50,
     (item): item is RosterCandidate => isCandidate(item, filter), true);
   if (!('countsByReason' in preview.meta) ||
       !matchesCounts(preview.meta.countsByReason, preview.page.totalElements, candidateReasons)) {
@@ -203,9 +173,9 @@ export async function listRosterCandidates(
 }
 
 function isRosterClass(row: unknown): row is RosterClass {
-  return isObject(row) && isRoundId(row.evaluationClassId) && isLabel(row.evaluationClassName) &&
+  return isObject(row) && isId(row.evaluationClassId) && isLabel(row.evaluationClassName) &&
     nullableId(row.facultyId) && isLabel(row.facultyName) && isCount(row.alreadyCount) && isCount(row.reviewCount) &&
-    Array.isArray(row.eligibleStudentIds) && row.eligibleStudentIds.every(isRoundId) &&
+    Array.isArray(row.eligibleStudentIds) && row.eligibleStudentIds.every(isId) &&
     (row.facultyId !== null || !row.eligibleStudentIds.length);
 }
 
@@ -263,7 +233,7 @@ export interface RosterOption {
 }
 
 function isOption(value: unknown): value is RosterOption {
-  return isObject(value) && isRoundId(value.id) && isLabel(value.code) &&
+  return isObject(value) && isId(value.id) && isLabel(value.code) &&
     isLabel(value.name) && noActions(value.allowedActions);
 }
 
@@ -273,23 +243,22 @@ export async function listRosterFilters(
   const query = filteredQuery(page, 20, filter);
   query.set('kind', kind);
   const { data } = await apiJson<unknown>(client, rosterPath(roundId) + '/bo-loc?' + query, { signal });
-  return collection(data, roundId, page, 20, isOption);
+  return rosterCollection(data, roundId, page, 20, isOption);
 }
 
 export async function listAssignmentChoices(
   client: AuthClient, roundId: string, role: AssignmentRole, scopeId: string, keyword: string,
   page: number, signal: AbortSignal,
 ): Promise<RosterCollection<RosterOption>> {
-  const query = new URLSearchParams({ page: String(page), size: '20', role, scopeId: checkedId(scopeId) });
-  const term = keyword.trim();
-  if (term.length > 200) {
-    throw new Error('Từ khóa tìm người không được vượt quá 200 ký tự.');
-  }
+  const query = pagination(page, 20);
+  query.set('role', role);
+  query.set('scopeId', checkedId(scopeId));
+  const term = checkedKeyword(keyword, 'Từ khóa tìm người không được vượt quá 200 ký tự.');
   if (term) {
     query.set('keyword', term);
   }
   const { data } = await apiJson<unknown>(client, rosterPath(roundId) + '/lua-chon-phan-cong?' + query, { signal });
-  return collection(data, roundId, page, 20, isOption);
+  return rosterCollection(data, roundId, page, 20, isOption);
 }
 
 export type RosterSelection =
@@ -341,7 +310,7 @@ function validateSelection(selection: RosterSelection) {
     return;
   }
   const ids = selection.mode === 'STUDENTS' ? selection.studentIds : selection.evaluationClassIds;
-  if (ids.length < 1 || ids.length > 10000 || !ids.every(isRoundId)) {
+  if (ids.length < 1 || ids.length > 10000 || !ids.every(isId)) {
     throw new Error('Hãy chọn từ 1 đến 10.000 mã hợp lệ.');
   }
 }
@@ -353,12 +322,12 @@ function validTotals(data: Record<string, unknown>, accepted: unknown) {
 }
 
 function isFacultyScope(item: unknown): item is FacultyScope {
-  return isObject(item) && isRoundId(item.facultyId) && isLabel(item.name) &&
+  return isObject(item) && isId(item.facultyId) && isLabel(item.name) &&
     nullableId(item.facultyRoundId) && nullableId(item.representativeStaffId);
 }
 
 function isClassScope(item: unknown): item is ClassScope {
-  return isObject(item) && isRoundId(item.evaluationClassId) && isLabel(item.name) && isRoundId(item.facultyId) &&
+  return isObject(item) && isId(item.evaluationClassId) && isLabel(item.name) && isId(item.facultyId) &&
     nullableId(item.classRoundId) && nullableId(item.leaderStudentId) && nullableId(item.advisorStaffId);
 }
 
@@ -430,9 +399,7 @@ function checkedKey(key: string) {
 }
 
 function receiptOf(data: unknown, roundId: string): RosterReceipt {
-  // Instant.toString() may pad a SQL timestamp to nine fractional digits.
-  if (!isObject(data) || data.roundId !== roundId || typeof data.committedAt !== 'string' ||
-      !isRoundUtcTime(data.committedAt.replace(/(\.\d{7})\d{1,2}Z$/, '$1Z')) ||
+  if (!isObject(data) || data.roundId !== roundId || !isRoundUtcTime(data.committedAt) ||
       !validTotals(data, data.addedCount)) {
     throw new Error('Chưa xác minh được biên nhận thêm sinh viên của đợt này.');
   }

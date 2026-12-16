@@ -8,7 +8,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.drl.support.DrlProblem;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,19 +48,19 @@ class DrlFormPayloadTest {
     void takesTheCodeOnlyFromThePathForADerivedVersion() {
         String derived = FORM.replace("\"formCode\":\"RL1\",", "");
         assertThat(DrlFormPayload.normalize(derived.getBytes(StandardCharsets.UTF_8), true)).doesNotContain("formCode");
-        assertThatThrownBy(() -> normalize(derived)).isInstanceOf(DrlProblemAdvice.Problem.class);
+        assertThatThrownBy(() -> normalize(derived)).isInstanceOf(DrlProblem.class);
         assertThatThrownBy(() -> DrlFormPayload.normalize(FORM.getBytes(StandardCharsets.UTF_8), true))
-                .isInstanceOf(DrlProblemAdvice.Problem.class);
+                .isInstanceOf(DrlProblem.class);
     }
 
     @Test
     void measuresTheRequestLimitInUtf8BytesAndRejectsMalformedText() {
         String padded = FORM + " ".repeat(1_048_576 - FORM.getBytes(StandardCharsets.UTF_8).length);
         assertThat(normalize(padded)).isEqualTo(normalize(FORM));
-        assertThatThrownBy(() -> normalize(padded + " ")).isInstanceOf(DrlProblemAdvice.Problem.class);
+        assertThatThrownBy(() -> normalize(padded + " ")).isInstanceOf(DrlProblem.class);
         byte[] broken = FORM.getBytes(StandardCharsets.UTF_8);
         broken[FORM.indexOf("RL1")] = (byte) 0xff;
-        assertThatThrownBy(() -> DrlFormPayload.normalize(broken, false)).isInstanceOf(DrlProblemAdvice.Problem.class);
+        assertThatThrownBy(() -> DrlFormPayload.normalize(broken, false)).isInstanceOf(DrlProblem.class);
     }
 
     @Test
@@ -77,13 +77,13 @@ class DrlFormPayloadTest {
                 .replace("\"8.5\"", "\"999.99\"");
         assertThat(normalize(atLimit)).contains("\"maxScore\":\"0\"", "\"minScore\":\"999.99\"");
         assertThatThrownBy(() -> normalize(atLimit.replace("🟢".repeat(32), "🟢".repeat(32) + "A")))
-                .isInstanceOf(DrlProblemAdvice.Problem.class);
+                .isInstanceOf(DrlProblem.class);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"", "null", "[]", "{}", "{\"formCode\":", "true", "1", "  "})
     void requiresOneCompleteFormObject(String invalid) {
-        assertThatThrownBy(() -> normalize(invalid)).isInstanceOf(DrlProblemAdvice.Problem.class);
+        assertThatThrownBy(() -> normalize(invalid)).isInstanceOf(DrlProblem.class);
     }
 
     @ParameterizedTest
@@ -91,7 +91,7 @@ class DrlFormPayloadTest {
             "\"1e0\"", "\".2\"", "\"1.\"", "\"1000\"", "\"7.250\"", "\"０.５\""})
     void rejectsWronglyTypedOrInexactScores(String invalid) {
         assertThatThrownBy(() -> normalize(FORM.replace("\"7.25\"", invalid)))
-                .isInstanceOf(DrlProblemAdvice.Problem.class);
+                .isInstanceOf(DrlProblem.class);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -99,7 +99,7 @@ class DrlFormPayloadTest {
     void rejectsMalformedTree(String description, String literal, String replacement) {
         String invalid = FORM.replace(literal, replacement);
         assertThat(invalid).as(description).isNotEqualTo(FORM);
-        assertThatThrownBy(() -> normalize(invalid)).isInstanceOf(DrlProblemAdvice.Problem.class);
+        assertThatThrownBy(() -> normalize(invalid)).isInstanceOf(DrlProblem.class);
     }
 
     private static Stream<Arguments> invalidTrees() {
