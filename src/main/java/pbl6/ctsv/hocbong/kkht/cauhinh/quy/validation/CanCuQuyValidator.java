@@ -12,6 +12,9 @@ public final class CanCuQuyValidator {
     public record KetQua(List<Dong> rows, BigDecimal total) { public KetQua { rows = List.copyOf(rows); } }
 
     public KetQua kiemTra(DuLieu data, Set<Long> programmes) {
+        return kiemTra(data,programmes,true);
+    }
+    public KetQua kiemTra(DuLieu data, Set<Long> programmes, boolean signedPaid) {
         if (data == null) throw invalid();
         var programmeIds = new HashSet<Long>();
         for (var p : data.chuongTrinh()) if (!programmeIds.add(p.id())) throw invalid();
@@ -36,7 +39,7 @@ public final class CanCuQuyValidator {
         for (var fee : data.hocPhi()) {
             if (!students.containsKey(fee.sinhVienId()) || !feeIds.add(fee.id())
                     || fees.put(fee.sinhVienId(), fee) != null || fee.hocPhiDaNop() == null
-                    || fee.hocPhiDaNop().signum() < 0) throw invalid();
+                    || !signedPaid && fee.hocPhiDaNop().signum() < 0) throw invalid();
             try { fee.hocPhiDaNop().setScale(10, RoundingMode.UNNECESSARY); }
             catch (ArithmeticException e) { throw invalid(); }
         }

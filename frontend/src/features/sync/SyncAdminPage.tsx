@@ -8,7 +8,7 @@ import { SyncCommandDialog } from './SyncCommandDialog';
 import { SyncGroupProgress } from './SyncGroupProgress';
 import type { Group, Scope } from './syncAdminTypes';
 import { bindPopup, restore, discard, type Ticket } from './syncPendingCommand';
-import { clockTime, locationOf, overlap, preview, syncUrl, type Intent } from './syncAdminModel';
+import { clockTime, locationOf, overlap, preview, singleResources, syncUrl, type Intent } from './syncAdminModel';
 import { AccessFailure, emptyFilter, groupDetail, overview, pollGroup, pollOverview, useHistory, useRead } from './useSyncAdmin';
 import { SyncResourceTable } from './SyncResourceTable';
 import css from './SyncAdmin.module.css';
@@ -114,7 +114,7 @@ function Workspace({ client, accountId, currentUrl, onNavigate }: Props) {
   const locked = ticket === undefined || (!ticket && (!enabled || !!error || awaitingScope));
   const single = (resource: string) => {
     close();
-    setIntent({ scope: 'CUSTOM', selected: [resource] });
+    setIntent({ scope: 'CUSTOM', selected: singleResources(resource) });
   };
   const conflict = !ticket && overlap(range);
   return <SplitWorkspace inspectorOpen={!!panel} inspector={panel &&

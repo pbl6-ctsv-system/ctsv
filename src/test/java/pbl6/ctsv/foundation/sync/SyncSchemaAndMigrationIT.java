@@ -333,7 +333,7 @@ class SyncSchemaAndMigrationIT {
                 Integer.class)).isZero();
 
         List<String> activeTables = new ArrayList<>();
-        SyncResourceRegistry.all().forEach(r -> activeTables.add(r.targetTable()));
+        SyncResourceRegistry.all().stream().filter(r -> !r.spec().aggregationInput()).forEach(r -> activeTables.add(r.targetTable()));
         assertThat(activeTables).hasSize(24).doesNotContain("nganh_noi_bo");
         var v84Tables = new ArrayList<>(activeTables);
         v84Tables.add("nganh_noi_bo");

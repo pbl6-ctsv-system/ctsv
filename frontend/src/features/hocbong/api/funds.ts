@@ -8,14 +8,14 @@ const revision=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{42}
 const nullableId=(v:unknown)=>v===null||id(v);
 function money(v:unknown,whole=25,scale=12):v is string{return typeof v==='string'&&new RegExp(`^-?(0|[1-9][0-9]{0,${whole-1}})(\\.[0-9]{1,${scale}})?$`).test(v);}
 function units(value:string){const negative=value.startsWith('-'),[w,f='']=value.replace(/^-/,'').split('.');return BigInt(w+f.padEnd(12,'0'))*(negative?-1n:1n);}
-function amounts(r:Record<string,unknown>){return money(r.totalTuition,25,10)&&!r.totalTuition.startsWith('-')&&money(r.openingBalance)&&money(r.generatedFund)&&money(r.budget,26)
+function amounts(r:Record<string,unknown>){return money(r.totalTuition,25,10)&&money(r.openingBalance)&&money(r.generatedFund)&&money(r.budget,26)
  &&units(r.generatedFund)===units(r.totalTuition)*8n/100n&&units(r.budget)===units(r.openingBalance)+units(r.generatedFund);}
 function sameGroup(v:unknown,g:Group):v is Group{return isGroup(v)&&groupKey(v)===groupKey(g)&&v.cohortId===g.cohortId&&v.membershipRevision===g.membershipRevision&&v.currentMembershipRevision===g.currentMembershipRevision&&v.groupName===g.groupName&&v.facultyId===g.facultyId&&v.nationalMajorId===g.nationalMajorId&&v.programmes.length===g.programmes.length&&v.programmes.every(p=>g.programmes.some(x=>x.id===p.id));}
 function endpoint(round:GroupedRound,g?:Group){if(!id(round.id)||!id(round.semester.id)||g&&(!id(g.cohortId)||!id(g.groupId)||!round.scope.groups.some(x=>groupKey(x)===groupKey(g))))throw invalid();return '/api/ctsv/hoc-bong/kkht/dot-xet/'+round.id+'/quy'+(g?'/'+g.cohortId+'/'+g.groupId:'');}
 function version(value:unknown,r:GroupedRound,g:Group,root:string|null):value is FundVersion{
  const v=record(value),b=record(v?.basis);return !!v&&id(v.id)&&integer(v.version,1,2147483647)&&nullableId(v.previousVersionId)&&(v.version===1?v.previousVersionId===null:id(v.previousVersionId))
   &&integer(v.studentCount,0,2147483647)&&amounts(v)&&revision(v.sourceRevision)&&id(v.createdBy)&&typeof v.createdAt==='string'&&/^\d{4}-\d\d-\d\dT/.test(v.createdAt)&&Number.isFinite(Date.parse(v.createdAt))
-  &&!!b&&isGroup(b.group)&&b.group.groupId===g.groupId&&b.membershipRevision===b.group.membershipRevision&&b.formatVersion===1&&b.semesterId===r.semester.id&&b.cohortId===g.cohortId&&b.groupId===g.groupId&&id(b.openingBalanceRootId)&&(root===null||b.openingBalanceRootId===root)
+  &&!!b&&isGroup(b.group)&&b.group.groupId===g.groupId&&b.membershipRevision===b.group.membershipRevision&&(b.formatVersion===2||b.formatVersion===1&&!String(v.totalTuition).startsWith('-'))&&b.semesterId===r.semester.id&&b.cohortId===g.cohortId&&b.groupId===g.groupId&&id(b.openingBalanceRootId)&&(root===null||b.openingBalanceRootId===root)
   &&b.openingBalance===v.openingBalance&&nullableText(b.openingBalanceBasis)&&b.rate==='0.08'&&b.rounding==='NONE'&&b.financialRevision===v.sourceRevision&&Array.isArray(b.programmeIds)
   &&b.programmeIds.length>0&&b.programmeIds.length<=2000&&new Set(b.programmeIds).size===b.programmeIds.length&&b.programmeIds.every(p=>id(p));
 }

@@ -12,11 +12,15 @@ const labels: Record<string, string> = {
   students: 'Sinh viên', 'class-advisors': 'Cố vấn lớp', 'class-officers': 'Phân công lớp',
   'class-merges': 'Ghép lớp sinh hoạt', courses: 'Học phần', 'curriculum-items': 'Khung chương trình',
   'academic-results': 'Học vụ', 'conduct-class-assignments': 'Phân lớp rèn luyện', 'course-results': 'Điểm kỳ học',
+  'tuition-paid-lines': 'Học phí thực nộp', 'tuition-due-lines': 'Học phí phải nộp',
   rooms: 'Phòng học', 'room-usage': 'Lịch sử dụng phòng', 'room-locks': 'Khóa phòng',
   'room-lock-details': 'Chi tiết khóa phòng',
 };
 export const nameOf = (slug: string) => slug === 'internal-majors'
   ? 'Ngành nội bộ (đã ngừng đồng bộ)' : labels[slug] ?? slug;
+export const isTuition = (resource: string) => ['tuition-paid-lines', 'tuition-due-lines'].includes(resource);
+export const singleResources = (resource: string) => isTuition(resource)
+  ? ['tuition-paid-lines', 'tuition-due-lines'] : [resource];
 export const statusLabels: Record<ResourceStatus, string> = {
   SOURCE_UNOPENED: 'Nguồn chưa mở', UNINITIALIZED: 'Chưa khởi tạo', RUNNING: 'Đang chạy',
   READY: 'Sẵn sàng', TRANSIENT_ERROR: 'Lỗi tạm thời', ACTION_REQUIRED: 'Cần xử lý',
@@ -141,8 +145,12 @@ export function command(rows: Resource[], intent: Intent, raw: string): Command 
     return { path: '/goi', body: { scope, reason } };
   }
   const resources = preview(rows, intent).map(r => r.resource);
-  if (!resources.length || resources.length > 24 || resources.length !== intent.selected.length) {
-    throw new Error('Chọn từ 1 đến 24 tài nguyên khác nhau.');
+  if (!resources.length || resources.length > 26 || resources.length !== intent.selected.length) {
+    throw new Error('Chọn từ 1 đến 26 tài nguyên khác nhau.');
+  }
+  if (resources.some(r => r === 'tuition-paid-lines' || r === 'tuition-due-lines') &&
+      !['tuition-paid-lines', 'tuition-due-lines'].every(r => resources.includes(r))) {
+    throw new Error('Chọn cả Học phí thực nộp và Học phí phải nộp để đồng bộ cùng nhau.');
   }
   return { path: '/goi', body: { scope, resources, reason } };
 }

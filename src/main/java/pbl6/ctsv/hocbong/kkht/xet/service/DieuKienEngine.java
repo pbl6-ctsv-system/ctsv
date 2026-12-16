@@ -10,7 +10,10 @@ public final class DieuKienEngine {
     public record HocPhan(long id,BigDecimal diem,String hocLaiNguon) {}
     public record DauVao(long sinhVienId,long chuongTrinhId,BigDecimal diemTrungBinh,BigDecimal diemRenLuyen,
                          Boolean duDieuKienTotNghiep,String loaiChuongTrinh,BigDecimal hocPhi,List<HocPhan> hocPhan,
-                         BigDecimal hocPhiPhaiNop,boolean tachHocPhi) {
+                         BigDecimal hocPhiPhaiNop,boolean tachHocPhi,boolean thucNopCoDau) {
+        public DauVao(long student,long programme,BigDecimal average,BigDecimal conduct,Boolean graduation,String type,BigDecimal paid,List<HocPhan> courses,BigDecimal due,boolean split){
+            this(student,programme,average,conduct,graduation,type,paid,courses,due,split,false);
+        }
         public DauVao(long student,long programme,BigDecimal average,BigDecimal conduct,Boolean graduation,String type,BigDecimal paid,List<HocPhan> courses){
             this(student,programme,average,conduct,graduation,type,paid,courses,null,false);
         }
@@ -31,7 +34,8 @@ public final class DieuKienEngine {
         var seen=new HashSet<String>();
         for(var c:conditions){String type=c.path("type").asText();if(!TYPES.contains(type)||!seen.add(type))throw unsupported();}
         if(graduation&&!seen.contains("GRADUATION_ELIGIBLE")||!filter.equals("KHONG_LOC")&&!seen.contains("PROGRAM_TYPE"))throw unsupported();
-        if(input.sinhVienId()<1||input.chuongTrinhId()<1||input.hocPhi()==null||input.hocPhi().signum()<0)throw invalid();
+        if(input.sinhVienId()<1||input.chuongTrinhId()<1||input.hocPhi()==null
+                ||input.hocPhi().signum()<0&&!(input.tachHocPhi()&&input.thucNopCoDau()))throw invalid();
         if(input.diemTrungBinh()==null)return new KetQua(input,"KHONG_XET","Không xét: chưa có điểm trung bình học bổng",List.of());
         range(input.diemTrungBinh(),10);var checks=new ArrayList<KiemTra>();
         for(var c:conditions){

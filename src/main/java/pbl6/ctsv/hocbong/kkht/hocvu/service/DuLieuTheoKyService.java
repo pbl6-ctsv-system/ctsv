@@ -35,7 +35,7 @@ public final class DuLieuTheoKyService {
         // Configured-group catalogue above checks the direct national-major path and membership.
         for(var programme:data.chuongTrinh())if(!seen.add(programme.id())||!selected.containsKey(programme.id()))throw changed();
         if(!seen.equals(selected.keySet()))throw changed();
-        var checked=new DuLieuTheoKyValidator().kiemTra(data,r.applyGraduationEligibility(),rule.dieuKien().contains("COURSE_FINAL_GRADE_MIN"),r.programTypeFilter());
+        var checked=new DuLieuTheoKyValidator().kiemTra(data,r.applyGraduationEligibility(),rule.dieuKien().contains("COURSE_FINAL_GRADE_MIN"),r.programTypeFilter(),true);
         var errors=checked.loi().stream().sorted(Comparator.comparing((DuLieuTheoKyValidator.Loi e)->e.sinhVienId()==null?0L:e.sinhVienId()).thenComparing(DuLieuTheoKyValidator.Loi::truong).thenComparing(DuLieuTheoKyValidator.Loi::ma)).toList();
         var academics=data.hocVu().stream().collect(java.util.stream.Collectors.groupingBy(h->h.hocVu().sinhVienId()));
         var tuitions=data.hocPhi().stream().collect(java.util.stream.Collectors.groupingBy(HocVuHocBongTheoKySource.HocPhi::sinhVienId));

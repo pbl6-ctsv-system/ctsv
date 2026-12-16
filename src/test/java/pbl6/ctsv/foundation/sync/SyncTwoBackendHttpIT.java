@@ -91,7 +91,8 @@ class SyncTwoBackendHttpIT {
     }
 
     static Stream<String> catalogResources() {
-        return SyncResourceRegistry.all().stream().map(SyncResourceRegistry.Entry::resource);
+        return SyncResourceRegistry.all().stream().filter(e -> !e.spec().aggregationInput())
+                .map(SyncResourceRegistry.Entry::resource);
     }
 
     @BeforeAll
@@ -317,7 +318,7 @@ class SyncTwoBackendHttpIT {
     @Order(4)
     void measureActualThousandRowExportWithoutClaimingFullScaleCapacity() throws Exception {
         assertThat(timeline).hasSize(24);
-        assertThat(SisProviderHarness.providerScalar("SELECT COUNT(*) FROM sys.change_tracking_tables")).isEqualTo(24);
+        assertThat(SisProviderHarness.providerScalar("SELECT COUNT(*) FROM sys.change_tracking_tables")).isEqualTo(26);
         sourceSql("""
                 SET IDENTITY_INSERT dbo.LichSuDungPhong ON;
                 WITH n AS (
@@ -527,7 +528,7 @@ class SyncTwoBackendHttpIT {
         var props = new SyncOrchestratorProperties(true, "SYNTHETIC", provider.uri, provider.key,
                 SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, null, 5000, 1, 120000);
         var inspector = new SyncReadinessInspector();
-        int expectedItems = scope == SyncResourceRegistry.Scope.ALL ? 24 : resources.size();
+        int expectedItems = scope == SyncResourceRegistry.Scope.ALL ? SyncResourceRegistry.TOTAL_RESOURCES : resources.size();
         try (var worker = new SyncGroupOrchestrator(ds, new DataSourceTransactionManager(ds),
                 SyncDedicatedDataSource.wrapExternal(ds), props, new SyncReconciler(), inspector)) {
             var group = worker.dispatch(new SyncGroupOrchestrator.DispatchCommand(
@@ -556,6 +557,56 @@ class SyncTwoBackendHttpIT {
             }
             return group.groupId();
         }
+    }
+
+    /** Guarded SQL/real HTTP acceptance, intentionally NOT executed in the no-DB tuition implementation task. */
+    @Test @Order(4)
+    void tuitionFullPairMergesOnlyAtConsumerReplaysRollsBackReconcilesMissingAndKeepsNegativeGroups() throws Exception {
+        String student = jdbc.queryForObject("SELECT TOP(1) ma_dinh_danh_ben_ngoai FROM dbo.sinh_vien WHERE he_thong_nguon_id=? AND dang_hien_dien_nguon=1 ORDER BY id",String.class,source);
+        String record = jdbc.queryForObject("SELECT ma_ho_so_nguon FROM dbo.sinh_vien WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?",String.class,source,student);
+        String rawRecord=record.replace("'","''");
+        sourceSql("SET IDENTITY_INSERT dbo.KeHoach ON; INSERT dbo.KeHoach(ID,MaKH,TenKH) VALUES(9900200,N'9920',N'SYN tuition'),(9900210,N'9921',N'SYN summer'); SET IDENTITY_INSERT dbo.KeHoach OFF;");
+        syncResource(store,"plans",source,500);
+        sourceSql("INSERT dbo.HocPhiNop(ID,HoSoSVID,KeHoachID,MaHS,IDCode,HocPhiNop) VALUES"
+                +"(9900001,"+student+",9900200,N'"+rawRecord+"',N'9920',10),"
+                +"(9900002,"+student+",9900210,N'"+rawRecord+"',N'9921',4);");
+        sourceSql("INSERT dbo.HocPhiCanNop(IDGoc,HoSoSVID,KeHoachID,MaHS,IDCode,Dot,SoTien,TepNguon) VALUES"
+                +"(1,"+student+",9900200,N'"+rawRecord+"',N'9920',1,20,N'SYN'),"
+                +"(1,"+student+",9900210,N'"+rawRecord+"',N'9921',1,5,N'SYN');");
+        var sync=new TuitionFullPairSync(store,provider.uri,provider.key,source);
+        sync.sync(null,null);
+        long id=localId(jdbc,"hoc_phi_sinh_vien_ky",source,"tuition:"+student+":9920");
+        assertThat(jdbc.queryForObject("SELECT hoc_phi_da_nop FROM dbo.hoc_phi_sinh_vien_ky WHERE id=?",BigDecimal.class,id)).isEqualByComparingTo("14");
+        assertThat(jdbc.queryForObject("SELECT hoc_phi FROM dbo.hoc_phi_sinh_vien_ky WHERE id=?",BigDecimal.class,id)).isEqualByComparingTo("25");
+        String timestamp=jdbc.queryForObject("SELECT CONVERT(varchar(64),thoi_diem_dong_bo,127) FROM dbo.hoc_phi_sinh_vien_ky WHERE id=?",String.class,id);
+        sync.sync(null,null);
+        assertThat(jdbc.queryForObject("SELECT CONVERT(varchar(64),thoi_diem_dong_bo,127) FROM dbo.hoc_phi_sinh_vien_ky WHERE id=?",String.class,id)).isEqualTo(timestamp);
+        long checkpoint=jdbc.queryForObject("SELECT ct_version FROM dbo.dong_bo_trang_thai WHERE he_thong_nguon_id=? AND tai_nguyen=?",Long.class,source,SyncResourceRegistry.TUITION_PAID);
+        sourceSql("UPDATE dbo.HocPhiNop SET HocPhiNop=7 WHERE ID=9900002");
+        var broken=new DurableSyncStore(ds,SyncTargetTestDatabase.DATABASE_NAME,INSTANCE){
+            @Override protected void fault(String point,Connection c)throws Exception{
+                if(point.equals("tuition.afterApply"))throw new SQLException("Synthetic pair rollback");
+            }
+        };
+        assertThatThrownBy(()->new TuitionFullPairSync(broken,provider.uri,provider.key,source).sync(null,null)).isInstanceOf(RuntimeException.class);
+        assertThat(jdbc.queryForObject("SELECT hoc_phi_da_nop FROM dbo.hoc_phi_sinh_vien_ky WHERE id=?",BigDecimal.class,id)).isEqualByComparingTo("14");
+        for(String resource:SyncResourceRegistry.TUITION_PAIR)
+            assertThat(jdbc.queryForObject("SELECT ct_version FROM dbo.dong_bo_trang_thai WHERE he_thong_nguon_id=? AND tai_nguyen=?",Long.class,source,resource)).isEqualTo(checkpoint);
+        sync.sync(null,null);
+        assertThat(jdbc.queryForObject("SELECT hoc_phi_da_nop FROM dbo.hoc_phi_sinh_vien_ky WHERE id=?",BigDecimal.class,id)).isEqualByComparingTo("17");
+        sourceSql("DELETE dbo.HocPhiNop WHERE ID IN(9900001,9900002)");
+        sync.sync(null,null);
+        assertThat(jdbc.queryForObject("SELECT hoc_phi_da_nop FROM dbo.hoc_phi_sinh_vien_ky WHERE id=?",BigDecimal.class,id)).isZero();
+        sourceSql("UPDATE dbo.HocPhiCanNop SET SoTien=-6 WHERE HoSoSVID="+student+" AND IDCode=N'9920'");
+        sync.sync(null,null);
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.hoc_phi_sinh_vien_ky WHERE id=?",Boolean.class,id)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT hoc_phi FROM dbo.hoc_phi_sinh_vien_ky WHERE id=?",BigDecimal.class,id)).isEqualByComparingTo("-1");
+        assertThat(jdbc.queryForObject("SELECT JSON_VALUE(l.doi_chieu_json,'$.negativeDueGroupCount') FROM dbo.dong_bo_trang_thai s JOIN dbo.dong_bo_luot l ON l.id=s.luot_thanh_cong WHERE s.he_thong_nguon_id=? AND s.tai_nguyen=?",String.class,source,SyncResourceRegistry.TUITION_PAID)).isEqualTo("1");
+        assertThat(SisProviderHarness.providerScalar("SELECT COUNT(*) FROM dbo.HocPhiCanNop WHERE IDCode=N'9921'")).isEqualTo(1);
+        sourceSql("DELETE dbo.HocPhiCanNop WHERE HoSoSVID="+student+" AND IDCode IN(N'9920',N'9921')");
+        sync.sync(null,null);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hoc_phi_sinh_vien_ky WHERE id=?",Integer.class,id)).isOne();
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.hoc_phi_sinh_vien_ky WHERE id=?",Boolean.class,id)).isFalse();
     }
 
     private DurableSyncStore.Outcome syncResource(DurableSyncStore backend, String resource, long sourceId, int limit) {

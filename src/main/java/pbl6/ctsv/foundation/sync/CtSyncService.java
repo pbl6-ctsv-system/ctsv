@@ -16,6 +16,13 @@ public final class CtSyncService {
     private final long source;
     private final long maxRows;
     private final int pageSize;
+    private TuitionFullPairSync tuition;
+
+    static CtSyncService tuition(DurableSyncStore store, java.net.URI base, String key, long source) {
+        var service=new CtSyncService(store,null,null,source,0,0);
+        service.tuition=new TuitionFullPairSync(store,base,key,source);
+        return service;
+    }
 
     public CtSyncService(
             DurableSyncStore store,
@@ -106,6 +113,10 @@ public final class CtSyncService {
 
     private DurableSyncStore.Outcome syncInternal(
             UUID groupId, Consumer<UUID> onRunStarted, BaselineApproval approval) {
+        if(tuition!=null) {
+            if(approval!=null) throw new IllegalArgumentException("Units approval cannot authorize tuition reconciliation");
+            return tuition.sync(groupId,onRunStarted);
+        }
         boolean inGroup = groupId != null;
         try (var lease = inGroup
                 ? store.acquireInGroup(source, target.resource(), groupId)

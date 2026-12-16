@@ -47,9 +47,9 @@ class SyncContractAndSchemaTest {
     // ---- Catalog, contract lockstep, and retired-field rejection ----
 
     @Test
-    void catalogExposesAll24Ct26ResourcesIncludingUnits() {
+    void catalogExposesAll26Ct26ResourcesIncludingUnits() {
         var resources = SyncResourceRegistry.all();
-        assertThat(resources).hasSize(24);
+        assertThat(resources).hasSize(26);
         assertThat(resources.stream().map(SyncResourceRegistry.Entry::resource).toList())
                 .doesNotHaveDuplicates()
                 .contains("staff", "class-advisors", "class-officers", "students", "units")
@@ -167,7 +167,7 @@ class SyncContractAndSchemaTest {
             assertThat(entry.maxBytes()).isEqualTo(profile.required("maxBytes").asLong());
             assertThat(entry.deadlineSeconds()).isEqualTo(profile.required("deadlineSeconds").asLong());
         }
-        assertThat(ct26Names).hasSize(24).contains("units", "staff", "class-advisors");
+        assertThat(ct26Names).hasSize(26).contains("units", "staff", "class-advisors");
 
         for (var entry : SyncResourceRegistry.all()) {
             var resource = entry.spec();
@@ -219,9 +219,9 @@ class SyncContractAndSchemaTest {
     @Test
     void contractBytesArePinnedAcrossRepositories() throws Exception {
         var expected = Map.of(
-                "ct26-resources.json", "99e9fc84a19e9b203ac249a5badd2160a7f8b7e2e4fc640b219df7db8b1ed3b4",
-                "foundation-resources.json", "1eee6098d8dac2079f864c072e50440fbf34acff6a02a02607f2b37cbfcb4bff",
-                "sis-ct26.schema.json", "03f09a70ed92fd17082561a6ba25f8fd9d775c44d210a083f600d3784ac6980f");
+                "ct26-resources.json", "0738cd9b04f5f91b2d5cff3f372aa074237346d735cb8c2e9918d7b78548ac55",
+                "foundation-resources.json", "3d394f433a8063a5af03780d947d34d7e2573782655090d42e84dd0defdf130f",
+                "sis-ct26.schema.json", "605ffec3fcf9059d920fcc4fe188e5bfd7d1415334ba09e676f55b9df8627567");
         var utf8 = StandardCharsets.UTF_8;
         for (var entry : expected.entrySet()) {
             try (var in = getClass().getResourceAsStream("/contracts/" + entry.getKey())) {
@@ -265,7 +265,7 @@ class SyncContractAndSchemaTest {
         for (String resource : SyncTestSupport.wireResources()) {
             validators.put(resource, new CtSchema(resource));
         }
-        assertThat(validators).hasSize(24);
+        assertThat(validators).hasSize(26);
         for (var entry : validators.entrySet()) {
             var data = SyncTestSupport.wireFixture(entry.getKey());
             entry.getValue().validate(SyncTestSupport.wirePage(data));

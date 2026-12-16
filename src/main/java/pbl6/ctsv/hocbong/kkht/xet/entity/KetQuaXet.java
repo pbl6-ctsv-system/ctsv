@@ -53,7 +53,7 @@ public class KetQuaXet {
  public BigDecimal getSoTienTuDong(){return soTienTuDong;} public String getPhanLoaiJson(){return phanLoaiJson;} public String getCanCuTienJson(){return canCuTienJson;}
  public KetQuaXet(long run,long gen,long term,long cohort,long major,long fund,TienHocBong.KetQua amount,String sourceBasis,String classificationTrace,String moneyBasis){
   this(run,gen,term,cohort,major,fund,amount.phanLoai().dieuKien(),sourceBasis);
-  var classification=amount.phanLoai();dinhDangKetQua=amount.phanLoai().dieuKien().dauVao().tachHocPhi()?3:2;ketQuaDieuKien=classification.dieuKien().trangThai();trangThai=classification.trangThai();lyDo=classification.lyDo();
+  var classification=amount.phanLoai();dinhDangKetQua=classification.dieuKien().dauVao().thucNopCoDau()?4:classification.dieuKien().dauVao().tachHocPhi()?3:2;ketQuaDieuKien=classification.dieuKien().trangThai();trangThai=classification.trangThai();lyDo=classification.lyDo();
   loaiHocBong=classification.loai();heSoHocPhi=classification.heSo();soTienChuaLamTron=TienHocBong.canonical(amount.chuaLamTron());soTienTuDong=amount.tuDong();phanLoaiJson=classificationTrace;canCuTienJson=moneyBasis;
  }
 }

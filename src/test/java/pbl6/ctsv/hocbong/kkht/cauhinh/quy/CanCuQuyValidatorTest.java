@@ -26,7 +26,16 @@ class CanCuQuyValidatorTest {
     }
     @Test void missingDuplicateOrNegativeTuitionIsNeverZeroSummedOrChosenLatest(){
         for(var f:List.of(List.of(fees().getFirst()),List.of(fees().getFirst(),fees().getFirst(),fees().getLast()),List.of(new HocPhi(40,7,new BigDecimal("-1"),null),fees().getLast())))
-            assertThatThrownBy(()->validator.kiemTra(data(f),Set.of(10L,11L))).hasMessage("FUND_SOURCE_INVALID");
+            assertThatThrownBy(()->validator.kiemTra(data(f),Set.of(10L,11L),false)).hasMessage("FUND_SOURCE_INVALID");
+    }
+    @Test void signedPaidContributesExactlyToTheNewFundWithoutFilteringStudents(){
+        var checked=validator.kiemTra(data(List.of(new HocPhi(40,7,new BigDecimal("-100.125"),null),
+                new HocPhi(41,8,new BigDecimal("50"),null))),Set.of(10L,11L));
+        assertThat(checked.rows()).hasSize(2);
+        assertThat(checked.total()).isEqualByComparingTo("-50.125");
+        var fund=TinhTienQuy.tinh(checked.total(),BigDecimal.ZERO);
+        assertThat(fund.generated()).isEqualByComparingTo("-4.010");
+        assertThat(fund.budget()).isEqualByComparingTo("-4.010");
     }
     @Test void zeroTuitionIsRealData(){var result=validator.kiemTra(data(List.of(new HocPhi(40,7,BigDecimal.ZERO,null),fees().getLast())),Set.of(10L,11L));assertThat(result.total()).isEqualByComparingTo("20000000");}
     @Test void historicalProgrammeMustBelongToTheWholeSelectedGroup(){assertThatThrownBy(()->validator.kiemTra(data(fees()),Set.of(10L))).hasMessage("FUND_SOURCE_INVALID");}

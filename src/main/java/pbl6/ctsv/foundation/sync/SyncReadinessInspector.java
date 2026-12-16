@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * All 24 resources share the same fenced checkpoint and error state.
+ * All 26 resources share the same fenced checkpoint and error state.
  * Designed to avoid touching non-intersecting rows so non-overlapping syncs never block Read Path 1 under {@code RCSI=0}.
  */
 public final class SyncReadinessInspector {
@@ -144,7 +144,7 @@ public final class SyncReadinessInspector {
         }
     }
 
-    /** Inspects the requested subset (or all 24) resources in exact DAG order. */
+    /** Inspects the requested subset (or all 26) resources in exact DAG order. */
     public Map<String, ResourceSnapshot> inspectResources(
             Connection conn,
             long sourceId,

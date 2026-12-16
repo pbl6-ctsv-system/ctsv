@@ -82,7 +82,7 @@ final class SyncAdminDtos {
 
     record Run(UUID runId, UUID groupId, String resource, String mode, String status,
                long processedRows, Instant startedAt, Instant finishedAt, String errorCode, String errorDetail,
-               List<String> allowedActions) {}
+               List<String> allowedActions, com.fasterxml.jackson.databind.JsonNode reconciliation) {}
 
     record History(List<Run> items, OffsetPage page, List<String> allowedActions, Map<String, String> meta) {}
 

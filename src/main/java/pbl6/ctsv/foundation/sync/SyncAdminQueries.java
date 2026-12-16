@@ -52,7 +52,8 @@ final class SyncAdminQueries {
             WITH runs AS (
                 SELECT l.id run_id, l.goi_id group_id, l.tai_nguyen resource,
                        l.che_do run_mode, l.trang_thai run_status, l.so_ban_ghi processed,
-                       l.thoi_diem_tao started, l.thoi_diem_ket_thuc finished, l.ma_loi error_code
+                       l.thoi_diem_tao started, l.thoi_diem_ket_thuc finished, l.ma_loi error_code,
+                       l.doi_chieu_json reconciliation
                 FROM dbo.dong_bo_luot l
                 WHERE l.he_thong_nguon_id=:source AND l.tai_nguyen IN (:bindings)
             )
@@ -229,7 +230,14 @@ final class SyncAdminQueries {
         return new Run(uuid(rs, "run_id"), uuid(rs, "group_id"),
                 rs.getString("resource"), rs.getString("run_mode"), rs.getString("run_status"), rs.getLong("processed"),
                 utc(rs.getObject("started", OffsetDateTime.class)), utc(rs.getObject("finished", OffsetDateTime.class)),
-                code, code == null ? null : SyncErrors.defaultDetail(code), List.of());
+                code, code == null ? null : SyncErrors.defaultDetail(code), List.of(), reconciliation(rs));
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode reconciliation(ResultSet rs) throws SQLException {
+        String raw=rs.getString("reconciliation");
+        if(raw==null) return null;
+        try { return new com.fasterxml.jackson.databind.ObjectMapper().readTree(raw); }
+        catch(java.io.IOException e) { throw new SQLException("Invalid stored tuition reconciliation",e); }
     }
 
     private static UUID uuid(ResultSet rs, String column) throws SQLException {
