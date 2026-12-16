@@ -525,6 +525,22 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
     await page.waitForFunction((src) => new RegExp(src).test(window.location.href), pattern.source, { timeout: 8000 });
   }
 
+  async function assertDrlNavigationHidden(page) {
+    const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
+    assert.equal(await nav.getByRole('button', { name: 'Điểm rèn luyện', exact: true }).count(), 0);
+    const drlLinks = page.locator([
+      'a[href^="/ca-nhan/drl"]', 'a[href^="/lop/drl"]',
+      'a[href^="/don-vi/drl"]', 'a[href^="/quan-ly/drl"]',
+    ].join(','));
+    assert.equal(await drlLinks.count(), 0, 'Unreleased DRL routes must not appear in the sidebar or quick access');
+  }
+
+  async function assertNoHorizontalOverflow(page) {
+    const overflow = await page.evaluate(() =>
+      document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.equal(overflow, 0, 'The screen must not overflow horizontally');
+  }
+
   async function runCase(name, options, fn) {
     const viewport = options.viewport ?? { width: 1920, height: 1080 };
     const context = await browser.newContext({ viewport });
@@ -629,25 +645,33 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       assert.ok(!apiCalls.includes('/api/ctsv/toi/thong-bao'), 'Must not auto-fetch notifications at login');
       assert.equal(apiCalls.filter((p) => p === '/api/ctsv/nen-tang/toi/quyen-han').length, 1);
 
-      const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
-      await nav.getByRole('link', { name: 'Điểm rèn luyện', exact: true }).click();
-      await waitForUrl(page, /\/ca-nhan\/drl\?roundLifecycle=ACTIVE$/);
+      await waitVisible(page.getByText('Đã kết nối', { exact: true }).first());
+      await assertDrlNavigationHidden(page);
+      await waitVisible(page.getByText('Chưa có chức năng để truy cập', { exact: true }));
+      await waitVisible(page.getByText('Các chức năng sẵn sàng và phù hợp với quyền của bạn sẽ hiển thị tại đây.', { exact: true }));
+      assert.equal(await page.getByText('Chưa có khu vực được cấp quyền', { exact: true }).count(), 0);
+      await page.goto(origin + '/ca-nhan/drl?roundLifecycle=ACTIVE');
       await waitVisible(page.getByRole('heading', { name: 'Điểm rèn luyện của tôi', exact: true }));
+      await waitVisible(page.getByRole('heading', { name: 'Chưa mở', exact: true }));
       assert.equal(
         await page.locator('main#ctsv-main').getAttribute('data-content-skin'),
         'editorial',
         'DrlAreaPage must render under isolated editorial skin',
       );
-      assert.equal(await page.getByRole('tab', { name: 'Đang mở', exact: true }).getAttribute('aria-selected'), 'true');
-      await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
-      await waitForUrl(page, /\/ca-nhan\/drl\?roundLifecycle=HISTORY$/);
+      assert.equal(await page.locator('main').getByRole('tab').count(), 0);
+      assert.ok(!apiCalls.some((p) => p.startsWith('/api/ctsv/drl/')));
+      await assertNoHorizontalOverflow(page);
+      if (screenshotDir) {
+        await page.screenshot({ path: join(screenshotDir, 'drl101-personal-1920x1080.png') });
+      }
     },
   );
 
-  // 2. HISTORY_ONLY badge "Chỉ xem lịch sử" + read-only banner + no ACTIVE tab
+  // 2. HISTORY_ONLY direct access keeps the unreleased state even when the URL asks for ACTIVE.
   await runCase(
-    'AUTHZ06-B02-history-only-badge-and-readonly-banner',
+    'AUTHZ06-B02-history-only-direct-route-960',
     {
+      viewport: { width: 960, height: 540 },
       state: {
         bootstrapBody: baseSnapshot({
           contextualAreas: {
@@ -662,19 +686,23 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
         }),
       },
     },
-    async ({ page, login }) => {
+    async ({ page, apiCalls, login }) => {
       await login();
-      const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
-      const historyLink = nav.getByRole('link', { name: /Điểm rèn luyện.*Chỉ xem lịch sử/ });
-      await waitVisible(historyLink);
-      await historyLink.click();
-      await waitForUrl(page, /\/ca-nhan\/drl\?roundLifecycle=HISTORY$/);
-      await waitVisible(page.getByText('Chế độ lịch sử · Chỉ đọc', { exact: true }));
-      assert.equal(await page.getByRole('tab', { name: 'Đang mở', exact: true }).count(), 0);
+      await page.goto(origin + '/ca-nhan/drl?roundLifecycle=ACTIVE');
+      await waitVisible(page.getByRole('heading', { name: 'Chưa mở', exact: true }));
+      await waitVisible(page.locator('main').getByText('Chỉ xem lịch sử', { exact: true }));
+      await assertDrlNavigationHidden(page);
+      assert.equal(await page.locator('main').getByRole('tab').count(), 0);
+      assert.equal(await page.locator('main').getByRole('button').count(), 0);
+      assert.ok(!apiCalls.some((p) => p.startsWith('/api/ctsv/drl/')));
+      await assertNoHorizontalOverflow(page);
+      if (screenshotDir) {
+        await page.screenshot({ path: join(screenshotDir, 'drl101-history-960x540.png') });
+      }
     },
   );
 
-  // 3. Multi-role user (all 5 groups, dual-mode LOP, sidebar collapse, notification popover, no topStrip/footer)
+  // 3. Multi-role user keeps authorized direct routes, sees no unreleased menu, and retains shell controls.
   await runCase(
     'AUTHZ06-B03-multi-role-all-areas-and-shell-controls',
     {
@@ -718,31 +746,34 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       assert.ok(!apiCalls.includes('/api/ctsv/toi/thong-bao'), 'Must not fetch notifications at login');
 
       const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
-      for (const groupLabel of ['Cá nhân', 'Lớp', 'Đơn vị', 'Điểm rèn luyện', 'Quản trị hệ thống']) {
-        await waitVisible(nav.getByRole('button', { name: groupLabel, exact: true }));
-      }
-      const drlMgmtBtn = nav.getByRole('button', { name: 'Điểm rèn luyện', exact: true });
-      if ((await drlMgmtBtn.getAttribute('aria-expanded')) !== 'true') {
-        await drlMgmtBtn.click();
-      }
-      const drlMgmtPanel = nav.locator('#nav-panel-area-quan-ly-drl');
-      assert.equal(await drlMgmtPanel.getByRole('link', { name: 'Điểm rèn luyện', exact: true }).count(), 0);
-      for (const subLabel of ['Đợt đánh giá ĐRL', 'Kết quả & Thống kê', 'Biểu mẫu tiêu chí', 'Đối soát ký số']) {
-        await waitVisible(drlMgmtPanel.getByRole('link', { name: subLabel, exact: true }));
-      }
+      await waitVisible(nav.getByRole('button', { name: 'Quản trị hệ thống', exact: true }));
+      await assertDrlNavigationHidden(page);
       if (screenshotDir) {
         await page.screenshot({ path: `${screenshotDir}/authz06-desktop-home.png`, fullPage: false });
       }
-      const lopBtn = nav.getByRole('button', { name: 'Lớp', exact: true });
-      if ((await lopBtn.getAttribute('aria-expanded')) !== 'true') {
-        await lopBtn.click();
+      for (const [route, heading] of [
+        ['/lop/drl', 'Quản lý Điểm rèn luyện cấp Lớp'],
+        ['/don-vi/drl', 'Quản lý Điểm rèn luyện cấp Khoa'],
+        ['/quan-ly/drl', 'Quản lý Điểm rèn luyện toàn trường'],
+        ['/quan-ly/drl/dot', 'Đợt đánh giá ĐRL'],
+        ['/quan-ly/drl/ket-qua', 'Kết quả & Thống kê'],
+        ['/quan-ly/drl/bieu-mau', 'Biểu mẫu tiêu chí'],
+        ['/quan-ly/drl/doi-soat', 'Đối soát ký số'],
+      ]) {
+        await page.goto(origin + route);
+        await waitVisible(page.getByRole('heading', { name: heading, exact: true }));
+        await waitVisible(page.getByRole('heading', { name: 'Chưa mở', exact: true }));
+        await assertDrlNavigationHidden(page);
       }
-      await nav.locator('#nav-panel-area-lop').getByRole('link', { name: 'Điểm rèn luyện', exact: true }).click();
-      await waitVisible(page.getByText('Giảng viên chủ nhiệm · Đang mở', { exact: true }));
-      await waitVisible(page.getByText('Lớp trưởng · Chỉ xem lịch sử', { exact: true }));
+      assert.equal(await page.locator('main code').count(), 0, 'The status page must not expose raw permission codes');
       if (screenshotDir) {
-        await page.screenshot({ path: `${screenshotDir}/authz06-desktop-drl-lop.png`, fullPage: false });
+        await page.screenshot({ path: join(screenshotDir, 'drl101-management-1920x1080.png') });
       }
+      for (const route of ['/lop/drl/khong-ton-tai', '/quan-ly/drl/khong-ton-tai', '/quan-ly/drl/dot/1']) {
+        await page.goto(origin + route);
+        await waitVisible(page.getByRole('heading', { name: 'Không tìm thấy trang', exact: true }));
+      }
+      assert.ok(!apiCalls.some((p) => p.startsWith('/api/ctsv/drl/')));
 
       // Open/close notification bell popover via click + Esc (focus returns to bell button, 0 backend probe)
       const notifyBtn = page.getByRole('button', { name: 'Thông báo', exact: true });
@@ -810,7 +841,8 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       const before = apiCalls.length;
       await page.goto(origin + '/quan-ly/drl');
       await waitVisible(page.getByRole('heading', { name: 'Không có quyền truy cập', exact: true }));
-      assert.ok(!apiCalls.slice(before).some((p) => p.includes('/quan-ly/drl')));
+      assert.equal(await page.getByRole('heading', { name: 'Chưa mở', exact: true }).count(), 0);
+      assert.ok(!apiCalls.slice(before).some((p) => p.startsWith('/api/ctsv/drl/')));
     },
   );
 
@@ -826,7 +858,7 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       await login();
       const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
       assert.equal(await nav.getByRole('button', { name: 'Cá nhân', exact: true }).count(), 0);
-      await waitVisible(page.getByText('Chưa có khu vực được cấp quyền', { exact: true }));
+      await waitVisible(page.getByText('Chưa có chức năng để truy cập', { exact: true }));
     },
   );
 
@@ -877,6 +909,9 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       await waitVisible(page.getByText('Phân hệ Điểm rèn luyện tạm thời gián đoạn', { exact: true }));
       const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
       await waitVisible(nav.getByRole('link', { name: 'Phân quyền CTSV', exact: true }));
+      await assertDrlNavigationHidden(page);
+      await page.goto(origin + '/ca-nhan/drl');
+      await waitVisible(page.getByText('Phân hệ Điểm rèn luyện tạm thời gián đoạn', { exact: true }));
 
       state.bootstrapBody = baseSnapshot({
         authzRevision: 'c4-u1',
@@ -890,7 +925,10 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       });
       await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
       await waitDetached(page.getByText('Phân hệ Điểm rèn luyện tạm thời gián đoạn', { exact: true }));
-      await waitVisible(nav.getByRole('button', { name: 'Cá nhân', exact: true }));
+      await waitVisible(page.getByRole('heading', { name: 'Chưa mở', exact: true }));
+      await page.waitForFunction(() => document.activeElement?.matches('main h2')
+        && document.activeElement.textContent.trim() === 'Chưa mở');
+      await assertDrlNavigationHidden(page);
     },
   );
 
@@ -910,10 +948,10 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
     async ({ page, state, apiCalls, login }) => {
       await login();
       const loginsBefore = apiCalls.filter((p) => p === '/api/xac-thuc/dang-nhap').length;
-      const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
-      await nav.getByRole('link', { name: 'Đối soát ký số', exact: true }).click();
+      await page.goto(origin + '/quan-ly/drl/doi-soat');
       await waitForUrl(page, /\/quan-ly\/drl\/doi-soat$/);
       await waitVisible(page.getByRole('heading', { name: 'Đối soát ký số', exact: true }));
+      await waitVisible(page.getByRole('heading', { name: 'Chưa mở', exact: true }));
 
       // Admin unticks drl.signing.reconcile mid-session -> visibilitychange hot-syncs WITHOUT logout
       state.bootstrapBody = baseSnapshot({
@@ -924,8 +962,9 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       });
       await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
-      await waitDetached(nav.getByRole('link', { name: 'Đối soát ký số', exact: true }));
-      await waitForUrl(page, /\/quan-ly\/drl\/dot$/);
+      await page.waitForURL((url) => url.pathname === '/' && !url.search);
+      await waitVisible(page.getByRole('heading', { name: 'Tổng quan', exact: true }));
+      await assertDrlNavigationHidden(page);
       await waitVisible(page.getByText(/Quyền truy cập của bạn vừa được cập nhật/));
       await page.getByRole('button', { name: 'Đóng thông báo', exact: true }).click();
       await waitDetached(page.getByText(/Quyền truy cập của bạn vừa được cập nhật/));
@@ -950,14 +989,17 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
     },
     async ({ page, login }) => {
       await login();
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-      assert.equal(overflow, false, 'Mobile 390px must not overflow horizontally');
+      await page.goto(origin + '/ca-nhan/drl?roundLifecycle=HISTORY');
+      await waitVisible(page.getByRole('heading', { name: 'Chưa mở', exact: true }));
+      await assertNoHorizontalOverflow(page);
+      if (screenshotDir) {
+        await page.screenshot({ path: join(screenshotDir, 'drl101-history-390x844.png') });
+      }
 
       const toggle = page.getByRole('button', { name: 'Mở menu', exact: true });
       await waitVisible(toggle);
       await toggle.click();
-      const nav = page.getByRole('navigation', { name: 'Chức năng CTSV', exact: true });
-      await waitVisible(nav.getByRole('link', { name: /Điểm rèn luyện.*Chỉ xem lịch sử/ }));
+      await assertDrlNavigationHidden(page);
       if (screenshotDir) {
         await page.screenshot({ path: `${screenshotDir}/authz06-mobile-drawer.png`, fullPage: false });
       }
@@ -971,6 +1013,10 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
       await waitDetached(mobileNotify);
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => document.activeElement?.id === 'navigation-toggle', null, { timeout: 5000 });
+      await page.getByRole('link', { name: 'Về tổng quan', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      await waitVisible(page.getByRole('heading', { name: 'Tổng quan', exact: true }));
+      await page.waitForURL((url) => url.pathname === '/' && !url.search);
     },
   );
 

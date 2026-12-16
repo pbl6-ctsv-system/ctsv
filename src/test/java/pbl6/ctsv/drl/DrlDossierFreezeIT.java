@@ -1,5 +1,6 @@
 package pbl6.ctsv.drl;
 
+import com.microsoft.sqlserver.jdbc.SQLServerException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
@@ -87,7 +89,13 @@ class DrlDossierFreezeIT {
         withFixture((jdbc, data) -> {
             pair(jdbc, data.root());
             complete(jdbc, data.root());
-            rejects(51716, () -> jdbc.update("UPDATE dbo.RLLopDot SET NgayLapHoSo=" + expression + " WHERE ID=?", data.root()));
+            var failure = catchThrowable(() ->
+                    jdbc.update("UPDATE dbo.RLLopDot SET NgayLapHoSo=" + expression + " WHERE ID=?", data.root()));
+            assertThat(sqlError(failure)).isEqualTo(51716);
+            assertThat(NestedExceptionUtils.getMostSpecificCause(failure))
+                    .isInstanceOfSatisfying(SQLServerException.class, sql ->
+                            assertThat(sql.getSQLServerError().getProcedureName())
+                                    .isIn("TR_RLLopDot_HoSo", "dbo.TR_RLLopDot_HoSo"));
         });
     }
 
