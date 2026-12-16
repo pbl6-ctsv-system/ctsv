@@ -38,8 +38,7 @@ public class DoiChieuHocKyService {
         if (term == null || !term.present()) return new KetQua(hocKyHocBongId, canonical, TrangThai.THIEU_KY_NGUON, ids);
         var period = MaHocKyValidator.period(term.code()).orElse(null);
         boolean matches = period != null && !period.summer() && period.academicYear().equals(legacy.getAcademicYear())
-                && period.semesterOrder() == legacy.getSemesterOrder() && term.startDate() != null
-                && term.startDate().equals(legacy.getStartDate());
+                && period.semesterOrder() == legacy.getSemesterOrder();
         return new KetQua(hocKyHocBongId, canonical, matches ? TrangThai.KHOP : TrangThai.KY_KHONG_KHOP, ids);
     }
 }

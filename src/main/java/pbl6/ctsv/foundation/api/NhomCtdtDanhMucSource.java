@@ -5,10 +5,11 @@ import java.util.List;
 /** Configuration metadata only. Caller owns the transaction; no student/academic/financial scan. */
 public interface NhomCtdtDanhMucSource {
  record KhoaHoc(long id,String code,String year) {}
+ record Khoa(long id,String code,String name) {}
  record Nganh(long id,String code,String name,Long facultyId,String facultyCode,String facultyName,boolean present) {}
  record ChuongTrinh(long id,String code,String name,Long nationalMajorId,String year,String type,Long startSemesterId,String startSemesterCode,boolean startPresent) {}
- record DanhMuc(String revision,List<KhoaHoc> cohorts,List<Nganh> majors,List<ChuongTrinh> programmes) {
-  public DanhMuc{cohorts=List.copyOf(cohorts);majors=List.copyOf(majors);programmes=List.copyOf(programmes);}
+ record DanhMuc(String revision,List<KhoaHoc> cohorts,List<Khoa> faculties,List<Nganh> majors,List<ChuongTrinh> programmes) {
+  public DanhMuc{cohorts=List.copyOf(cohorts);faculties=List.copyOf(faculties);majors=List.copyOf(majors);programmes=List.copyOf(programmes);}
  }
  DanhMuc doc();
 }

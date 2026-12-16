@@ -56,3 +56,13 @@ test('HB-T024-006: both reads forward caller cancellation and retain a deadline'
  }
  assert.equal(deadlines.length,2);
 });
+
+test('manual selection reason and selectable NULL dates use the existing source identity',async()=>{
+ const result=await api.readDefaultSemester(fixture({semester:null,reason:'MANUAL_SELECTION_REQUIRED'}).client);
+ assert.deepEqual(result,{semester:null,reason:'MANUAL_SELECTION_REQUIRED'});
+ const value={...source,startDate:null,endDate:null};
+ assert.deepEqual(await api.readSourceSemester(fixture(value).client,value.sourceSemesterId),value);
+ for(const reason of [['MANUAL_SELECTION_REQUIRED'],{},123]){
+  await assert.rejects(()=>api.readDefaultSemester(fixture({semester:null,reason}).client));
+ }
+});

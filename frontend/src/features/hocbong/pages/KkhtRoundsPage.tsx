@@ -6,7 +6,7 @@ import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
 import {HocBongButton as Button} from '../components/HocBongButton';
 import {Alert} from '../../../shared/ui/Alert';
-import {defaultSemester,listGroupedRounds,readGroupedRound,readSemester} from '../api/grouped-rounds';
+import {listGroupedRounds,readGroupedRound,readSemester} from '../api/grouped-rounds';
 import {groupedLocation,roundScreenSearch,roundScreens,rememberedRoundSearch,rememberRoundSearch,forgetRoundSearch} from '../api/grouped-navigation.mjs';
 import type {Page,Summary,Semester,RoundView} from '../types/grouped-round';
 import {semesterLabel} from '../components/semester-label.mjs';
@@ -45,7 +45,7 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
  useEffect(()=>{if(!loc.error&&new URLSearchParams(window.location.search).has('hocKyNguonId'))setLoc(navigate(loc.semesterId,loc.roundId,true));},[loc]);
  useEffect(()=>{const back=()=>{readback.current?.abort();setMode('read');setNotice('');setPage(0);setLoc(location());};window.addEventListener('popstate',back);return()=>{window.removeEventListener('popstate',back);readback.current?.abort();};},[]);
  useEffect(()=>{if(!loc.roundId||forbidden||loc.error||mode!=='read')return;const abort=new AbortController();setDetail({key:detailKey,data:null,error:'',loading:true});void readGroupedRound(client,loc.roundId,abort.signal).then(data=>{if(!abort.signal.aborted)setDetail({key:detailKey,data,error:'',loading:false});}).catch(e=>{if(!abort.signal.aborted){if(e instanceof ApiError&&e.status===403)onForbidden();setDetail({key:detailKey,data:null,error:errorMessage(e),loading:false});}});return()=>abort.abort();},[client,loc.roundId,loc.error,forbidden,mode,detailKey,onForbidden]);
- useEffect(()=>{if(forbidden||requestedSemester===undefined||loc.error)return;const abort=new AbortController();setSemester({key:semesterKey,data:null,error:'',loading:true});void (requestedSemester===null?defaultSemester(client,abort.signal):readSemester(client,requestedSemester,abort.signal)).then(data=>{if(!abort.signal.aborted){setSemester({key:semesterKey,data,error:'',loading:false});if(data&&loc.semesterId===null){setSemester({key:JSON.stringify([data.id,sourceRevision]),data,error:'',loading:false});setLoc(navigate(data.id,loc.roundId,true));}}}).catch(e=>{if(!abort.signal.aborted){if(e instanceof ApiError&&e.status===403)onForbidden();setSemester({key:semesterKey,data:null,error:errorMessage(e),loading:false});}});return()=>abort.abort();},[client,requestedSemester,sourceRevision,semesterKey,forbidden,loc.error,loc.semesterId,loc.roundId,onForbidden]);
+ useEffect(()=>{if(forbidden||requestedSemester===undefined||loc.error)return;if(requestedSemester===null){setSemester({key:semesterKey,data:null,error:'',loading:false});return;}const abort=new AbortController();setSemester({key:semesterKey,data:null,error:'',loading:true});void readSemester(client,requestedSemester,abort.signal).then(data=>{if(!abort.signal.aborted){setSemester({key:semesterKey,data,error:'',loading:false});if(data&&loc.semesterId===null){setSemester({key:JSON.stringify([data.id,sourceRevision]),data,error:'',loading:false});setLoc(navigate(data.id,loc.roundId,true));}}}).catch(e=>{if(!abort.signal.aborted){if(e instanceof ApiError&&e.status===403)onForbidden();setSemester({key:semesterKey,data:null,error:errorMessage(e),loading:false});}});return()=>abort.abort();},[client,requestedSemester,sourceRevision,semesterKey,forbidden,loc.error,loc.semesterId,loc.roundId,onForbidden]);
  useEffect(()=>{if(forbidden||!source||loc.roundId||loc.error||mode!=='read')return;const abort=new AbortController();setList({key:listKey,data:null,error:'',loading:true});void listGroupedRounds(client,source.id,{page},abort.signal).then(data=>{if(!abort.signal.aborted)setList({key:listKey,data,error:'',loading:false});}).catch(e=>{if(!abort.signal.aborted){if(e instanceof ApiError&&e.status===403)onForbidden();setList({key:listKey,data:null,error:errorMessage(e),loading:false});}});return()=>abort.abort();},[client,source?.id,page,revision,listKey,loc.roundId,loc.error,mode,forbidden,onForbidden]);
  useEffect(()=>{if(round&&mode==='read'&&!mismatch)heading.current?.focus();},[round?.id,mode,mismatch,loc.screen]);
  const choose=useCallback((s:Semester|null)=>{if(!s)return;readback.current?.abort();setMode('read');setNotice('');setPage(0);setSourceRevision(n=>n+1);setLoc(navigate(s.id,null));},[]);
@@ -69,7 +69,7 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
   {forbidden?<Alert>Bạn không có quyền truy cập các đợt xét KKHT. Vui lòng kiểm tra lại quyền hoặc đăng nhập lại.</Alert>:<>
    {mode==='read'&&loc.roundId&&!loc.error&&(sourceLoading||currentSemester?.error||source&&!source.selectable)&&<section className={styles.content} aria-label="Học kỳ đang xét">
     {sourceLoading&&<p role="status">Đang xác định học kỳ xét…</p>}{(loc.error||currentSemester?.error)&&<Alert>{loc.error||currentSemester?.error}</Alert>}
-    {currentSemester&&!currentSemester.loading&&!currentSemester.error&&!source&&<p>Chưa có học kỳ phù hợp. Hãy chọn từ danh sách.</p>}
+    {currentSemester&&!currentSemester.loading&&!currentSemester.error&&!source&&<p>Chọn học kỳ để xem hoặc tạo đợt xét.</p>}
     {source&&!source.selectable&&<Alert>{sourceReason(source)}</Alert>}
     {source&&<p>Học kỳ đang xét: {semesterLabel(source)}</p>}
    </section>}
@@ -94,7 +94,7 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
       <Button variant="secondary" className={styles.reloadButton} aria-label="Làm mới danh sách" title="Làm mới danh sách" disabled={sourceLoading||!!loc.error} onClick={()=>{setRevision(n=>n+1);setSourceRevision(n=>n+1);}}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2.3 6.7"/></svg></Button>
      </div>
      {sourceLoading&&<p role="status">Đang xác định học kỳ xét…</p>}{(loc.error||currentSemester?.error)&&<Alert>{loc.error||currentSemester?.error}</Alert>}
-     {currentSemester&&!currentSemester.loading&&!currentSemester.error&&!source&&<p>Chưa có học kỳ phù hợp. Hãy chọn từ danh sách.</p>}
+     {currentSemester&&!currentSemester.loading&&!currentSemester.error&&!source&&<p>Chọn học kỳ để xem hoặc tạo đợt xét.</p>}
      {source&&!source.selectable&&<Alert>{sourceReason(source)}</Alert>}
      {source&&loading&&<p role="status">Đang tải danh sách đợt xét…</p>}{currentList?.error&&<Alert>{currentList.error}</Alert>}
      {data&&<><p role="status">{data.totalElements} đợt xét</p>{data.items.length===0?<p>Không có đợt xét phù hợp trong học kỳ đã chọn.</p>:<div className={styles.tableScroll} role="region" aria-label="Danh sách đợt xét KKHT" tabIndex={0}>

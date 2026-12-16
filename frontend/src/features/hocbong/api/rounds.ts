@@ -61,7 +61,7 @@ function sourceSemester(value:unknown):value is SourceSemester{
   ||!nullableText(v.startDate)||!nullableText(v.endDate)
   ||!(v.scholarshipSemesterId===null||id(v.scholarshipSemesterId))||typeof v.selectable!=='boolean')return false;
  return v.selectable
-  ?typeof v.academicYear==='string'&&integer(v.semesterOrder,1,2)&&typeof v.startDate==='string'&&v.unavailableReason===null
+  ?typeof v.academicYear==='string'&&integer(v.semesterOrder,1,2)&&v.unavailableReason===null
   :typeof v.unavailableReason==='string'&&v.unavailableReason.length>0;
 }
 
@@ -82,7 +82,7 @@ export async function listSourceSemesters(client:AuthClient,filters:SourceSemest
 export async function readDefaultSemester(client:AuthClient,signal?:AbortSignal):Promise<DefaultSemester>{
  const response=await client.request(BASE+'/hoc-ky-nguon/mac-dinh',{signal:requestSignal(signal)});
  const body=record(await response.json());
- if(!body||(body.semester===null?body.reason!=='NO_ELIGIBLE_SEMESTER'
+ if(!body||(body.semester===null?(body.reason!=='NO_ELIGIBLE_SEMESTER'&&body.reason!=='MANUAL_SELECTION_REQUIRED')
   :!sourceSemester(body.semester)||!body.semester.selectable||body.reason!==null))throw invalid();
  return{semester:body.semester as SourceSemester|null,reason:body.reason as DefaultSemester['reason']};
 }

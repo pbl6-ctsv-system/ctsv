@@ -33,7 +33,7 @@ public final class NhomCtdtService {
    }
   });
   choices.sort(Comparator.comparingLong(p->Long.parseLong(p.programme().id())));
-  return new Nguon(c.revision(),c.data().cohorts().stream().map(k->new KhoaHoc(""+k.id(),k.code(),k.year())).toList(),c.data().majors().stream().map(n->new Nganh(""+n.id(),n.code(),n.name(),n.facultyId()==null?null:""+n.facultyId(),n.facultyCode(),n.facultyName(),n.present())).toList(),choices);
+  return new Nguon(c.revision(),c.data().cohorts().stream().map(k->new KhoaHoc(""+k.id(),k.code(),k.year())).toList(),c.data().faculties().stream().map(k->new Khoa(""+k.id(),k.code(),k.name())).toList(),c.data().majors().stream().map(n->new Nganh(""+n.id(),n.code(),n.name(),n.facultyId()==null?null:""+n.facultyId(),n.facultyCode(),n.facultyName(),n.present())).toList(),choices);
  }
  public Trang danhSach(Long cohort,Long faculty,Long major,String query,int[] page){var c=context();String q=query==null?null:query.toLowerCase(Locale.ROOT);var rows=c.rows().stream().filter(r->!r.isDaXoa()).map(r->detail(r,c)).filter(r->cohort==null||r.cohortId().equals(""+cohort)).filter(r->faculty==null||Objects.equals(r.facultyId(),""+faculty)).filter(r->major==null||r.nationalMajorId().equals(""+major)).filter(r->q==null||r.name().toLowerCase(Locale.ROOT).contains(q)).toList();int start=Math.min(rows.size(),page[0]*page[1]);return new Trang(rows.subList(start,Math.min(rows.size(),start+page[1])),page[0],page[1],rows.size());}
  public record DanhMuc(String revision,List<ChiTiet> groups){}
