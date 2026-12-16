@@ -45,8 +45,8 @@
 }
 
 .searchGrow {
-  flex: 1 1 280px;
-  max-width: 380px;
+  flex: 1 1 220px;
+  max-width: 360px;
   min-width: 0;
 }
 
@@ -56,6 +56,7 @@
 
 .nameBtn {
   padding: 0;
+  min-height: 32px;
   border: 0;
   background: transparent;
   color: var(--ed-text-1);
@@ -89,7 +90,7 @@
 
 .checkLink {
   align-self: flex-start;
-  min-height: 24px;
+  min-height: 32px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -107,10 +108,7 @@
 }
 
 .accessCheck {
-  background: var(--ed-surface);
-  padding: var(--ed-sp-3) var(--ed-sp-4);
-  border: 1px solid var(--ed-border);
-  border-radius: var(--ed-r-md);
+  padding-block: var(--ed-sp-2);
 }
 
 .accessHeading {
@@ -251,29 +249,8 @@
   outline-offset: 2px;
 }
 
-.cellStack {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
 
-.cellPrimary {
-  font-weight: 600;
-  color: var(--ed-text-1);
-}
 
-.rbacChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: var(--ed-r-sm);
-  border: 1px solid var(--ed-border);
-  background: var(--ed-subtle);
-  font-size: var(--ed-text-sm);
-  color: var(--ed-text-1);
-}
 
 .tagList {
   display: flex;
@@ -290,12 +267,6 @@
   border-top: 1px solid var(--ed-border);
 }
 
-.inspectorSectionHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ed-sp-2);
-}
 
 .inspectorSectionTitle {
   margin: 0;
@@ -330,214 +301,20 @@
   width: 100%;
 }
 
-/* Modal form layouts */
-.formStack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ed-sp-4);
-}
-
-.formSection {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ed-sp-3);
-  padding-top: var(--ed-sp-4);
-  border-top: 1px solid var(--ed-border);
-}
-
-.formSectionHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ed-sp-2);
-}
-
-.formSectionTitle {
-  margin: 0;
-  font-size: var(--ed-text-compact);
-  font-weight: 700;
-  color: var(--ed-text-1);
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.field label {
-  font-size: var(--ed-text-sm);
-  font-weight: 600;
-  color: var(--ed-text-2);
-}
-
-.field input:not([type='checkbox']),
-.field select,
-.field textarea {
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.field textarea {
-  min-height: 92px;
-  resize: vertical;
-}
-
-.fieldHint {
-  font-size: var(--ed-text-sm);
-  color: var(--ed-text-3);
-}
-
-.fieldError {
-  font-size: var(--ed-text-sm);
-  font-weight: 600;
-  color: var(--ed-err-text);
-}
-
-.inlineCheck {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: var(--ed-text-compact);
-  font-weight: 500;
-  color: var(--ed-text-1);
-  cursor: pointer;
-}
-
-.inlineCheck input[type='checkbox'] {
-  width: 17px;
-  height: 17px;
-  margin: 2px 0 0;
-  flex-shrink: 0;
-  accent-color: var(--ed-accent);
-}
-
-/* Verified profile link editor */
-.linkList {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ed-sp-3);
-}
-
-.linkItem {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ed-sp-2);
-  padding: 12px 14px;
-  border: 1px solid var(--ed-border-strong);
-  border-radius: var(--ed-r-md);
-  background: var(--ed-panel);
-}
-
-.linkItemHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ed-sp-2);
-}
-
-.linkItemTitle {
-  font-size: var(--ed-text-sm);
-  font-weight: 700;
-  color: var(--ed-text-2);
-}
-
-.linkRowGrid {
-  display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
-  gap: var(--ed-sp-3);
-  align-items: start;
-}
-
-.sourceSearchRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ed-sp-2);
-  margin-top: 6px;
-}
-
-.sourceSearchInput {
-  flex: 1 1 180px;
-  min-width: 0;
-}
-
-.sourcePaging {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ed-sp-2);
-  margin-top: 4px;
-  font-size: var(--ed-text-xs);
-  color: var(--ed-text-3);
-  font-variant-numeric: tabular-nums;
-}
-
-.sourcePagingBtns {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-/* Roles management modal */
-.roleList {
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid var(--ed-border);
-  border-bottom: 1px solid var(--ed-border);
-}
-
-.roleRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ed-sp-2);
-  padding: 10px 4px;
-  border-bottom: 1px solid var(--ed-border);
-}
-
-.roleRow:last-child {
-  border-bottom: 0;
-}
-
-.roleGrantRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--ed-sp-2);
-}
-
-.roleGrantSelect {
-  flex: 1 1 220px;
-  min-width: 0;
-}
-
-.confirmBox {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ed-sp-2);
-  padding: 12px 14px;
-  border-radius: var(--ed-r-md);
-  background: var(--ed-warn-bg);
-  border: 1px solid var(--ed-warn-border);
-  color: var(--ed-warn-text);
-  font-size: var(--ed-text-compact);
-}
-
-.confirmBoxActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ed-sp-2);
-  justify-content: flex-end;
-}
-
 @media (max-width: 640px) {
   .searchGrow {
     width: 100%;
     max-width: none;
+    flex: none;
+  }
+
+  .nameBtn,
+  .checkLink,
+  .accessToggle,
+  .branchMore,
+  .branchCommand {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .headerActions {
@@ -548,18 +325,39 @@
     flex: 1 1 auto;
   }
 
-  .linkRowGrid {
-    grid-template-columns: 1fr;
-  }
 
   .inspectorActionGrid {
     grid-template-columns: 1fr;
   }
 
-  .field input:not([type='checkbox']),
-  .field select,
-  .field textarea {
-    font-size: var(--ed-text-md);
-    min-height: 44px;
+}
+.directoryFilters {
+  display: grid;
+  gap: var(--ed-sp-3);
+  min-width: 0;
+}
+.directoryFilters > div > div {
+  flex-wrap: nowrap;
+}
+.directoryFilters select {
+  flex: 0 1 auto;
+}
+.rowActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ed-sp-1) var(--ed-sp-3);
+}
+.roleNames {
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-2);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .directoryFilters > div > div {
+    flex-wrap: wrap;
+  }
+  .directoryFilters select {
+    flex: 1 1 auto;
   }
 }

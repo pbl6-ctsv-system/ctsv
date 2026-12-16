@@ -708,6 +708,9 @@ test('errorMessage translates AUTHZ and §6.2 error codes cleanly into Vietnames
   assert.match(errorMessage(new ApiError(409, 'LAST_ADMIN_PROTECTED')), /quản trị/i);
   for (const code of [
     'PROTECTED_ROLE_LOCKED',
+    'GRANT_RECIPIENT_INELIGIBLE',
+    'EMPLOYMENT_CONFIRMATION_REQUIRED',
+    'UNRECOGNIZED_AUTHZ_FAILURE',
     'GRANT_ALREADY_ENDED',
     'GRANT_ALREADY_ACTIVE',
     'IDEMPOTENCY_IN_PROGRESS',

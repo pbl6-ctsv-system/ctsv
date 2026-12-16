@@ -100,7 +100,7 @@ final class UserAdminReadModel {
 
     HasNextPageResponse<FilterOption> filters(FilterQuery q, long sourceId) {
         String sql = switch (q.kind()) {
-        case "classes" -> "SELECT id,ma,ten FROM dbo.lop_sinh_hoat";
+        case "classes" -> "SELECT id,ma,ten FROM dbo.lop_sinh_hoat l";
         case "units" -> "SELECT id,ma,ten FROM dbo.don_vi";
         case "cohorts" -> "SELECT id,ma,NULL AS ten FROM dbo.khoa_hoc";
         default -> throw invalid("kind");
@@ -108,6 +108,15 @@ final class UserAdminReadModel {
         sql += " WHERE he_thong_nguon_id=? AND dang_hien_dien_nguon=1";
         var args = new ArrayList<Object>();
         args.add(sourceId);
+        if (q.facultyId() != null) {
+            sql += """
+                     AND l.khoa_quan_ly_id=? AND EXISTS (
+                         SELECT 1 FROM dbo.don_vi d WHERE d.id=l.khoa_quan_ly_id
+                         AND d.he_thong_nguon_id=? AND d.dang_hien_dien_nguon=1)
+                    """;
+            args.add(q.facultyId());
+            args.add(sourceId);
+        }
         String pattern = http.escapeLikePrefix(q.keyword());
         if (q.id() != null) {
             sql += " AND id=?";
@@ -806,32 +815,34 @@ final class UserAdminReadModel {
         }
     }
 
-    // The directory needs only identity, source key, code and name. Do not fetch email or academic joins.
-    private Map<UUID, List<ProfileSummary>> accountProfiles(Directory index) {
+    // Read source codes once per request. Doing the same join per profile doubles the
+    // work on the school directory. The exact (source, type, id) key is still authoritative.
+    private Map<UUID, List<ProfileSummary>> accountProfiles(Directory index, boolean search) {
         var result = new HashMap<UUID, List<ProfileSummary>>();
-        String keys = http.toCanonicalJson(index.links.keySet().stream().map(VerifiedProfileLink::sourceId)
-                .distinct().toList());
-        // Match the Auth source ID width and deduplicate with SQL equality before joining.
-        // This avoids re-parsing the key array per row while reading each profile table once.
+        var sources = new HashMap<Long, String>();
+        db.query("SELECT id,ma FROM dbo.he_thong_ngoai", r -> {
+            sources.put(r.getLong(1), r.getString(2));
+        });
+        // A linked identity supplies its own name. Profile names and codes are searchable,
+        // but only unbound profiles need to supply a display name when there is no keyword.
         db.query("""
-                SELECT 'student', p.nguoi_dung_id, h.ma, p.ma_dinh_danh_ben_ngoai, p.mssv, p.ho_ten,
+                SELECT 'student', p.nguoi_dung_id, p.he_thong_nguon_id, p.ma_dinh_danh_ben_ngoai, %s,
                        IIF(p.dang_hien_dien_nguon=1 AND p.thoi_diem_xoa IS NULL,1,0)
-                FROM dbo.sinh_vien p LEFT JOIN dbo.he_thong_ngoai h ON h.id=p.he_thong_nguon_id
-                LEFT JOIN (SELECT DISTINCT source_id FROM OPENJSON(?) WITH (source_id nvarchar(128) '$')) k
-                    ON k.source_id=p.ma_dinh_danh_ben_ngoai
-                WHERE p.nguoi_dung_id IS NOT NULL OR k.source_id IS NOT NULL
+                FROM dbo.sinh_vien p
+                WHERE p.nguoi_dung_id IS NOT NULL OR (p.he_thong_nguon_id IS NOT NULL AND p.ma_dinh_danh_ben_ngoai IS NOT NULL)
                 UNION ALL
-                SELECT 'staff', p.nguoi_dung_id, h.ma, p.ma_dinh_danh_ben_ngoai, p.ma_cb, p.ho_ten,
-                       p.dang_hien_dien_nguon
-                FROM dbo.can_bo p LEFT JOIN dbo.he_thong_ngoai h ON h.id=p.he_thong_nguon_id
-                LEFT JOIN (SELECT DISTINCT source_id FROM OPENJSON(?) WITH (source_id nvarchar(128) '$')) k
-                    ON k.source_id=p.ma_dinh_danh_ben_ngoai
-                WHERE p.nguoi_dung_id IS NOT NULL OR k.source_id IS NOT NULL
-                """, r -> {
-            var link = new VerifiedProfileLink(r.getString(3), r.getString(1), r.getString(4));
+                SELECT 'staff', p.nguoi_dung_id, p.he_thong_nguon_id, p.ma_dinh_danh_ben_ngoai, %s, p.dang_hien_dien_nguon
+                FROM dbo.can_bo p
+                WHERE p.nguoi_dung_id IS NOT NULL OR (p.he_thong_nguon_id IS NOT NULL AND p.ma_dinh_danh_ben_ngoai IS NOT NULL)
+                """.formatted(search ? "p.mssv,p.ho_ten" : "NULL,IIF(p.nguoi_dung_id IS NULL,p.ho_ten,NULL)",
+                        search ? "p.ma_cb,p.ho_ten" : "NULL,IIF(p.nguoi_dung_id IS NULL,p.ho_ten,NULL)"), r -> {
+            var link = new VerifiedProfileLink(sources.get(r.getObject(3, Long.class)), r.getString(1), r.getString(4));
             var owner = r.getObject(2, Long.class);
             var bound = owner == null ? List.<Account>of() : index.bindings.getOrDefault(owner, List.of());
             var verified = auth.trusts(link.sourceSystem()) ? index.links.getOrDefault(link, List.of()) : List.<Account>of();
+            if (verified.isEmpty() && bound.size() != 1) {
+                return;
+            }
             var p = new ProfileSummary(link.profileType(), owner, link.sourceSystem(), r.getBoolean(7), link,
                     r.getString(5), r.getString(6));
             for (var a : verified) {
@@ -840,7 +851,7 @@ final class UserAdminReadModel {
             if (bound.size() == 1 && !verified.contains(bound.getFirst())) {
                 result.computeIfAbsent(bound.getFirst().id(), ignored -> new ArrayList<>()).add(p);
             }
-        }, keys, keys);
+        });
         return result;
     }
 
@@ -848,7 +859,7 @@ final class UserAdminReadModel {
         var index = new Directory();
         indexAccounts(index);
         indexBindings(index);
-        var byLogin = accountProfiles(index);
+        var byLogin = accountProfiles(index, q.keyword() != null);
         for (var a : index.accounts.values()) {
             var u = index.owners.get(a.id());
             var bound = u == null ? List.<Account>of() : index.bindings.getOrDefault(u.id(), List.of());

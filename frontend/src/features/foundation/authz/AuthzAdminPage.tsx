@@ -1,5 +1,5 @@
 import { USERS_PATH } from '../../../shared/authz/adminPaths.mjs';
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
 import {
   EditorialTabs,
@@ -7,8 +7,9 @@ import {
   type EditorialTabItem,
 } from '../../../shared/ui/kit';
 import { AuditTab } from './AuditTab';
-import { listPermissions, listRoles } from './authzAdminApi';
-import { authzAdminTabUrl, parseAuthzAdminUrl, type GrantView } from './authzAdminModel';
+import { invalidateCatalog, listPermissions, listRoles } from './authzAdminApi';
+import type { GrantView } from './authzAdminModel';
+import { useAdminLocations } from './adminLocation';
 import type {
   AuthzAdminTabId,
   PermissionSummaryResponse,
@@ -30,6 +31,7 @@ const ADMIN_TABS: readonly EditorialTabItem<AuthzAdminTabId>[] = [
 export interface AuthzAdminPageProps {
   client: AuthClient;
   canManageUsers: boolean;
+  authzRevision: string;
   currentUrl: string;
   onNavigate: (href: string, replace?: boolean) => void;
 }
@@ -37,18 +39,14 @@ export interface AuthzAdminPageProps {
 export function AuthzAdminPage({
   client,
   canManageUsers,
+  authzRevision,
   currentUrl,
   onNavigate,
 }: AuthzAdminPageProps) {
   const baseId = useId();
-  const parsedQuery = useMemo(() => parseAuthzAdminUrl(currentUrl), [currentUrl]);
-  const [activeTab, setActiveTab] = useState<AuthzAdminTabId>(parsedQuery.tab);
-  const [visitedTabs, setVisitedTabs] = useState<Record<AuthzAdminTabId, boolean>>(() => ({
-    grants: parsedQuery.tab === 'grants',
-    templates: parsedQuery.tab === 'templates',
-    switches: parsedQuery.tab === 'switches',
-    audit: parsedQuery.tab === 'audit',
-  }));
+  const { parsed: parsedQuery, openTab, locations } = useAdminLocations(currentUrl, onNavigate);
+  const activeTab = parsedQuery.tab;
+  const grantsLocation = parsedQuery.view === 'grants' ? locations.grants : locations.people;
   const [headerActions, setHeaderActions] = useState<ReactNode>(null);
   const [inspectorNode, setInspectorNode] = useState<ReactNode>(null);
 
@@ -64,7 +62,6 @@ export function AuthzAdminPage({
   const [permsTick, setPermsTick] = useState(0);
 
   // Cross-tab freshness versions: incremented ONLY after mutations so read-only tab switching stays 0-call
-  const [auditTarget, setAuditTarget] = useState({ grantId: '', visit: 0 });
   const [grantLink, setGrantLink] = useState<{ grantId: string } | null>(null);
   const [auditVersion, setAuditVersion] = useState(0);
   const [templateCatalogVersion, setTemplateCatalogVersion] = useState(0);
@@ -72,15 +69,27 @@ export function AuthzAdminPage({
 
   const [grantCatalogRequested, setGrantCatalogRequested] = useState(false);
   const requestGrantCatalog = useCallback(() => setGrantCatalogRequested(true), []);
-  const catalogNeeded = grantCatalogRequested || visitedTabs.templates || visitedTabs.switches;
+  const catalogNeeded = grantCatalogRequested || Boolean(locations.templates || locations.switches);
+  const roleFiltersNeeded = Boolean((locations.people || locations.grants) && !parsedQuery.targetUserId);
+  const rolesNeeded = catalogNeeded || roleFiltersNeeded;
+  const catalogVersion = authzRevision.split('-')[0];
+  const lastCatalog = useRef(catalogVersion);
+
+  useLayoutEffect(() => {
+    if (catalogVersion === lastCatalog.current) return;
+    lastCatalog.current = catalogVersion;
+    invalidateCatalog(client);
+    setRolesLoading(true);
+    setPermsLoading(true);
+    setRolesTick((v) => v + 1);
+    setPermsTick((v) => v + 1);
+    setTemplateCatalogVersion((v) => v + 1);
+    setGrantDetailVersion((v) => v + 1);
+    setAuditVersion((v) => v + 1);
+  }, [catalogVersion, client]);
 
   useEffect(() => {
-    setActiveTab(parsedQuery.tab);
-    setVisitedTabs((prev) => (prev[parsedQuery.tab] ? prev : { ...prev, [parsedQuery.tab]: true }));
-  }, [parsedQuery.tab]);
-
-  useEffect(() => {
-    if (!catalogNeeded) {
+    if (!rolesNeeded) {
       return;
     }
     const controller = new AbortController();
@@ -96,6 +105,7 @@ export function AuthzAdminPage({
         })
         .catch((err) => {
           if (!controller.signal.aborted) {
+            if (err?.status === 401 || err?.status === 403) setRoles([]);
             setRolesError(err);
           }
         })
@@ -106,7 +116,7 @@ export function AuthzAdminPage({
         });
     });
     return () => controller.abort();
-  }, [client, catalogNeeded, rolesTick]);
+  }, [client, rolesNeeded, rolesTick]);
 
   useEffect(() => {
     if (!catalogNeeded) {
@@ -125,6 +135,7 @@ export function AuthzAdminPage({
         })
         .catch((err) => {
           if (!controller.signal.aborted) {
+            if (err?.status === 401 || err?.status === 403) setPermissions([]);
             setPermsError(err);
           }
         })
@@ -138,17 +149,24 @@ export function AuthzAdminPage({
   }, [client, catalogNeeded, permsTick]);
 
   const refreshRoles = useCallback(() => {
+    invalidateCatalog(client);
+    setRolesLoading(true);
     setRolesTick((t) => t + 1);
-  }, []);
+  }, [client]);
 
   const refreshPermissions = useCallback(() => {
+    invalidateCatalog(client);
+    setPermsLoading(true);
     setPermsTick((t) => t + 1);
-  }, []);
+  }, [client]);
 
   const refreshAll = useCallback(() => {
+    invalidateCatalog(client);
+    setRolesLoading(true);
+    setPermsLoading(true);
     setRolesTick((t) => t + 1);
     setPermsTick((t) => t + 1);
-  }, []);
+  }, [client]);
 
   const patchRole = useCallback((updated: RoleSummaryResponse) => {
     setRoles((prev) => prev.map((r) => (r.roleCode === updated.roleCode ? updated : r)));
@@ -205,46 +223,34 @@ export function AuthzAdminPage({
     setAuditVersion((v) => v + 1);
   }, []);
 
-  const selectTab = useCallback(
-    (nextTab: AuthzAdminTabId) => {
-      if (nextTab === activeTab) {
-        return;
-      }
-      setActiveTab(nextTab);
-      setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
-      setHeaderActions(null);
-      setInspectorNode(null);
-      onNavigate(authzAdminTabUrl(nextTab, parsedQuery.targetUserId, {
-        view: parsedQuery.view,
-        returnTo: parsedQuery.returnTo,
-      }), true);
-    },
-    [activeTab, onNavigate, parsedQuery.targetUserId, parsedQuery.view, parsedQuery.returnTo],
-  );
+  const selectTab = useCallback((next: AuthzAdminTabId) => {
+    if (next !== activeTab) openTab(next);
+  }, [activeTab, openTab]);
 
   const showGrantHistory = useCallback((grantId: string) => {
-    setAuditTarget((prev) => ({ grantId, visit: prev.visit + 1 }));
-    selectTab('audit');
-  }, [selectTab]);
+    openTab('audit', undefined, {
+      targetType: 'GRANT', targetId: grantId, auditId: null, action: null, keyword: null,
+      actorUserId: null, page: null, from: null, to: null, range: null,
+    });
+  }, [openTab]);
 
   const showCurrentGrant = useCallback((grantId: string) => {
     setGrantLink({ grantId });
     selectTab('grants');
   }, [selectTab]);
   const consumeGrantLink = useCallback(() => setGrantLink(null), []);
-
   const openUsers = useCallback(() => onNavigate(USERS_PATH), [onNavigate]);
   const clearGrantTarget = useCallback(() => {
     setGrantLink(null);
-    onNavigate(authzAdminTabUrl('grants', undefined, { view: parsedQuery.view, returnTo: parsedQuery.returnTo }));
-  }, [onNavigate, parsedQuery.view, parsedQuery.returnTo]);
+    grantsLocation?.update({ userId: null, person: null, grantId: null, userPage: null, userStatus: null, userSize: null }, true);
+  }, [grantsLocation]);
   const switchGrantView = useCallback((view: GrantView) => {
     setGrantLink(null);
-    onNavigate(authzAdminTabUrl('grants', parsedQuery.targetUserId, { view, returnTo: parsedQuery.returnTo }));
-  }, [onNavigate, parsedQuery.targetUserId, parsedQuery.returnTo]);
+    openTab('grants', view);
+  }, [openTab]);
 
   return (
-    <SplitWorkspace wide inspector={inspectorNode} inspectorOpen={Boolean(inspectorNode)}>
+    <SplitWorkspace wide={activeTab === 'templates'} inspector={inspectorNode} inspectorOpen={Boolean(inspectorNode)}>
       <header className={edStyles.pageHeader}>
         <div className={edStyles.pageTitleRow}>
           <h1 className={edStyles.pageTitle}>Phân quyền CTSV</h1>
@@ -260,7 +266,7 @@ export function AuthzAdminPage({
         onSelect={selectTab}
       />
 
-      {visitedTabs.grants && (
+      {grantsLocation && (
         <div
           id={`${baseId}-panel-grants`}
           role="tabpanel"
@@ -269,7 +275,9 @@ export function AuthzAdminPage({
           className={edStyles.tabPanel}
         >
           <GrantsTab
-            key={parsedQuery.targetUserId}
+            location={grantsLocation}
+            peopleLocation={locations.people}
+            directoryLocation={locations.grants}
             client={client}
             catalog={sharedCatalog}
             onRequestCatalog={requestGrantCatalog}
@@ -292,7 +300,7 @@ export function AuthzAdminPage({
         </div>
       )}
 
-      {visitedTabs.templates && (
+      {locations.templates && (
         <div
           id={`${baseId}-panel-templates`}
           role="tabpanel"
@@ -301,6 +309,7 @@ export function AuthzAdminPage({
           className={edStyles.tabPanel}
         >
           <TemplatesTab
+            location={locations.templates}
             client={client}
             catalog={sharedCatalog}
             isActive={activeTab === 'templates'}
@@ -310,7 +319,7 @@ export function AuthzAdminPage({
         </div>
       )}
 
-      {visitedTabs.switches && (
+      {locations.switches && (
         <div
           id={`${baseId}-panel-switches`}
           role="tabpanel"
@@ -319,6 +328,7 @@ export function AuthzAdminPage({
           className={edStyles.tabPanel}
         >
           <KillSwitchTab
+            location={locations.switches}
             client={client}
             catalog={sharedCatalog}
             isActive={activeTab === 'switches'}
@@ -328,7 +338,7 @@ export function AuthzAdminPage({
         </div>
       )}
 
-      {visitedTabs.audit && (
+      {locations.audit && (
         <div
           id={`${baseId}-panel-audit`}
           role="tabpanel"
@@ -337,9 +347,9 @@ export function AuthzAdminPage({
           className={edStyles.tabPanel}
         >
           <AuditTab
-            key={auditTarget.visit}
+            location={locations.audit}
+            onNavigate={onNavigate}
             canManageUsers={canManageUsers}
-            initialGrantId={auditTarget.grantId}
             onShowGrant={showCurrentGrant}
             client={client}
             isActive={activeTab === 'audit'}

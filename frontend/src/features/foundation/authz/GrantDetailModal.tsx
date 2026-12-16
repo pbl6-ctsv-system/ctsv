@@ -2,17 +2,18 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { AuthClient } from '../../../shared/types/api';
-import { Button } from '../../../shared/ui/Button';
+import { StatusTag, kitStyles } from '../../../shared/ui/kit';
 import { Icon } from '../../../shared/ui/Icon';
 import {
   getGrant,
   getRoleTemplate,
+  revokeGrant,
   updateGrant,
   updateGrantDeniedPermissions,
   type EntityWithEtag,
 } from './authzAdminApi';
 import { GrantStatusBadge, InlineBanner, ReasonField, StatePanel } from './AuthzAdminComponents';
-import { GrantActionDrawer } from './GrantActionDrawer';
+import { GrantActionDrawer, useGrantForm } from './GrantActionDrawer';
 import {
   buildUpdateGrantPayload,
   displayIdentityName,
@@ -32,7 +33,7 @@ import type { GrantDetailResponse, RoleTemplateResponse } from './authzAdminType
 import styles from './AuthzAdmin.module.css';
 import editorStyles from './GrantEditDrawer.module.css';
 
-export type GrantAction = 'view' | 'dates' | 'permissions';
+export type GrantAction = 'view' | 'dates' | 'permissions' | 'revoke';
 
 type GrantSnapshot = EntityWithEtag<GrantDetailResponse>;
 type DateDraft = { from?: string; to?: { value: string; unlimited: boolean } };
@@ -93,7 +94,9 @@ export function GrantDetailModal({
   const isScheduled = grantStatus === 'SCHEDULED';
   const isEditingDates = action === 'dates' && !isEnded;
   const isEditingPermissions = action === 'permissions' && !isEnded;
-  const readOnly = action === 'view' || isEnded;
+  const isRevoking = action === 'revoke' && !isEnded && !saved;
+  const cancelSchedule = isScheduled || (saved && detail?.effectiveFrom === detail?.effectiveTo);
+  const readOnly = action === 'view' || isEnded || (action === 'revoke' && saved);
   const roleCode = detail?.roleCode;
   const moduleCode = detail?.moduleCode;
   const hasConflict = submitError instanceof ApiError && (submitError.status === 409 || submitError.status === 412);
@@ -142,7 +145,7 @@ export function GrantDetailModal({
       if (controller.signal.aborted) {
         return;
       }
-      void getRoleTemplate(client, roleCode, moduleCode, controller.signal)
+      void getRoleTemplate(client, roleCode, moduleCode, controller.signal, templateReload > 0)
         .then(({ data }) => {
           if (controller.signal.aborted) {
             return;
@@ -206,7 +209,11 @@ export function GrantDetailModal({
     reason,
   }) : null;
   const canSave = !busy && !loading && !loadError && !hasConflict && !startNeedsReview && !templateChanged
-    && (isEditingDates || (isEditingPermissions && !!currentTemplate && permissionChanges.length > 0));
+    && (isRevoking || isEditingDates || (isEditingPermissions && !!currentTemplate));
+  const changedDates = (dates.from !== undefined && dates.from !== currentFrom)
+    || (dates.to !== undefined && (unlimited !== !detail?.effectiveTo || (!unlimited && to !== currentTo)));
+  const dirty = Boolean(reason || changedDates || permissionEdits.size);
+  const { formRef, close, focusInvalidField } = useGrantForm(dirty, busy, onClose);
 
   function reloadTemplate() {
     setTemplate(undefined);
@@ -227,6 +234,7 @@ export function GrantDetailModal({
 
   function changePermission(code: string, deny: boolean) {
     setSaved(false);
+    setFieldErrors((old) => ({ ...old, body: undefined }));
     setPermissionEdits((previous) => {
       const next = new Map(previous);
       if (deny === currentDenied.has(code)) {
@@ -248,6 +256,9 @@ export function GrantDetailModal({
     if (reasonError) {
       errors.reason = reasonError;
     }
+    if (isEditingPermissions && !permissionChanges.length) {
+      errors.body = 'Chưa có thay đổi quyền nào để lưu.';
+    }
     if (isEditingDates) {
       Object.assign(errors, validateGrantWindow({ effectiveFromLocal: from, effectiveToLocal: to, unlimited }));
       if (!updateWindow && !errors.effectiveFrom && !errors.effectiveTo) {
@@ -256,6 +267,7 @@ export function GrantDetailModal({
     }
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
+      focusInvalidField();
       return;
     }
     inFlight.current = true;
@@ -263,9 +275,16 @@ export function GrantDetailModal({
     setSubmitError(null);
     setSaved(false);
     try {
-      const updated = isEditingDates && updateWindow
-        ? await updateGrant(client, grantId, snapshot.etag, updateWindow)
-        : await updateGrantDeniedPermissions(client, grantId, snapshot.etag, [...denied].sort(), reason);
+      let updated: GrantSnapshot;
+      if (isRevoking) {
+        updated = await revokeGrant(client, grantId, snapshot.etag, reason);
+      } else if (isEditingDates && updateWindow) {
+        updated = await updateGrant(client, grantId, snapshot.etag, updateWindow);
+      } else if (isEditingPermissions) {
+        updated = await updateGrantDeniedPermissions(client, grantId, snapshot.etag, [...denied].sort(), reason);
+      } else {
+        return;
+      }
       onChanged(updated);
       if (!isGrantSnapshot(updated, grantId)) {
         reloadDetail();
@@ -279,6 +298,7 @@ export function GrantDetailModal({
     } catch (error: unknown) {
       setFieldErrors(extractFieldErrorMap(error));
       setSubmitError(error);
+      focusInvalidField();
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -291,48 +311,56 @@ export function GrantDetailModal({
     setFieldErrors((old) => ({ ...old, effectiveTo: undefined, body: undefined }));
   }
 
+  const revokeLabel = cancelSchedule ? 'Hủy lịch cấp' : 'Thu hồi quyền';
   const title = action === 'dates' ? 'Điều chỉnh thời hạn'
-    : action === 'permissions' ? 'Điều chỉnh quyền' : 'Chi tiết bản cấp #' + grantId;
+    : action === 'permissions' ? 'Điều chỉnh quyền'
+    : action === 'revoke' ? `Xác nhận ${revokeLabel.toLocaleLowerCase('vi')}`
+    : 'Chi tiết bản cấp #' + grantId;
+  const successMessage = action !== 'revoke' ? 'Đã lưu thay đổi bản cấp quyền thành công.'
+    : cancelSchedule ? 'Đã hủy lịch cấp.' : 'Đã thu hồi lượt cấp.';
+  const secondaryButton = `${kitStyles.btn} ${kitStyles.btnSecondary}`;
 
   return (
     <GrantActionDrawer
       title={title}
       busy={busy}
-      onClose={onClose}
+      onClose={close}
       footer={(
         <>
-          <Button variant="secondary" disabled={busy || loading} onClick={reloadDetail}>
-            <Icon name="refresh" size={14} /> Tải lại
-          </Button>
-          <Button variant="secondary" disabled={busy} onClick={onClose}>Đóng</Button>
-          {(isEditingDates || isEditingPermissions) && (
-            <Button type="submit" form={formId} variant="primary" disabled={!canSave}>
-              {busy ? 'Đang lưu…' : isEditingDates ? 'Lưu thời hạn' : 'Lưu điều chỉnh'}
-            </Button>
+          {action !== 'revoke' && (
+            <button type="button" className={secondaryButton} disabled={busy || loading} onClick={reloadDetail}>
+              <Icon name="refresh" size={14} /> Tải lại
+            </button>
+          )}
+          <button type="button" className={secondaryButton} disabled={busy} onClick={close}>Đóng</button>
+          {(isEditingDates || isEditingPermissions || isRevoking) && (
+            <button type="submit" form={formId} className={`${kitStyles.btn} ${isRevoking ? kitStyles.btnDanger : kitStyles.btnPrimary}`} disabled={!canSave}>
+              {busy ? 'Đang lưu…' : isRevoking ? revokeLabel : isEditingDates ? 'Lưu thời hạn' : 'Lưu điều chỉnh'}
+            </button>
           )}
         </>
       )}
     >
       {(loading || loadError != null) && <StatePanel loading={loading} error={loadError} onRetry={reloadDetail} />}
       {detail && breakdown && (
-        <form id={formId} className={styles.formStack} onSubmit={save} noValidate>
+        <form id={formId} ref={formRef} className={styles.formStack} onSubmit={save} noValidate>
           <div className={styles.toolbar}>
             <div className={styles.cellStack}>
               <strong className={styles.cellPrimary}>{displayIdentityName(detail.fullName, detail.email, detail.userId)}</strong>
               <span className={styles.cellSub}>{detail.roleName} · {moduleLabel(detail.moduleCode)}</span>
-              {detail.email && <span className={styles.cellSub}>{detail.email}</span>}
+              {detail.email && <span className={styles.cellSub} translate="no">{detail.email}</span>}
             </div>
             <GrantStatusBadge status={grantStatus} />
           </div>
 
           {(saved || submitError != null) && (
-            <div ref={resultFeedback}>
-              {saved ? <InlineBanner tone="success" title="Đã lưu thay đổi bản cấp quyền thành công." /> : (
+            <div ref={resultFeedback} tabIndex={-1} data-form-message>
+              {saved ? <InlineBanner tone="success" title={successMessage} /> : (
                 <InlineBanner
                   tone="danger"
                   title={isEtagConflict ? 'Xung đột phiên bản dữ liệu (412)' : hasConflict ? 'Không thể lưu do xung đột (409)' : 'Không thể lưu thay đổi'}
                   action={hasConflict && !loading
-                    ? <Button variant="secondary" onClick={reloadDetail}>Tải lại bản mới nhất</Button>
+                    ? <button type="button" className={secondaryButton} onClick={reloadDetail}>Tải lại bản mới nhất</button>
                     : undefined}
                 >
                   <p>{extractConflictDetail(submitError) || errorMessage(submitError)}</p>
@@ -341,8 +369,15 @@ export function GrantDetailModal({
               )}
             </div>
           )}
-          {fieldErrors.body && <InlineBanner tone="info" title={fieldErrors.body} />}
-          {isEnded && (
+          {fieldErrors.body && <div tabIndex={-1} data-form-message><InlineBanner tone="info" title={fieldErrors.body} /></div>}
+          {isRevoking && (
+            <InlineBanner tone="warning" title={isScheduled ? 'Lịch cấp sẽ bị hủy' : 'Lượt cấp sẽ kết thúc ngay'}>
+              {isScheduled
+                ? `Người dùng sẽ không nhận quyền theo lịch bắt đầu lúc ${formatViDateTime(detail.effectiveFrom)}.`
+                : 'Người dùng sẽ mất các quyền chỉ được cấp qua lượt này.'} Các lượt cấp khác được giữ nguyên.
+            </InlineBanner>
+          )}
+          {isEnded && !saved && (
             <InlineBanner tone="info" title="Lượt cấp đã kết thúc · Chỉ đọc toàn phần">
               Lượt cấp đã kết thúc không thể mở lại. Hãy tạo lượt cấp mới.
             </InlineBanner>
@@ -359,10 +394,10 @@ export function GrantDetailModal({
               </ul>
             </details>
           )}
-          {isScheduled && <InlineBanner tone="warning" title="Chưa tới thời gian hiệu lực">Tài khoản chưa nhận quyền từ lượt cấp này.</InlineBanner>}
+          {isScheduled && !isRevoking && <InlineBanner tone="warning" title="Chưa tới thời gian hiệu lực">Tài khoản chưa nhận quyền từ lượt cấp này.</InlineBanner>}
           {startNeedsReview && (
             <InlineBanner tone="warning" title="Lượt cấp đã bắt đầu hiệu lực" action={
-              <Button variant="secondary" onClick={() => setDates((old) => ({ to: old.to }))}>Bỏ mốc bắt đầu đã nhập</Button>
+              <button type="button" className={secondaryButton} onClick={() => setDates((old) => ({ to: old.to }))}>Bỏ mốc bắt đầu đã nhập</button>
             }>
               <p>Mốc bắt đầu đã nhập · {dates.from ? formatViDateTime(toUtcIso(dates.from)) : 'Chưa chọn'}</p>
               <p>Xác nhận bỏ mốc này để có thể lưu thời điểm kết thúc.</p>
@@ -400,7 +435,9 @@ export function GrantDetailModal({
                 )}
                 <div className={styles.filterField}>
                   <label htmlFor={toId}>Kết thúc hiệu lực</label>
-                  <input id={toId} type="datetime-local" value={to} disabled={unlimited}
+                  <input id={toId} type={unlimited ? 'text' : 'datetime-local'}
+                    placeholder={unlimited ? 'Chưa đặt thời điểm kết thúc' : undefined}
+                    value={unlimited ? '' : to} disabled={unlimited}
                     aria-invalid={Boolean(fieldErrors.effectiveTo)}
                     aria-describedby={fieldErrors.effectiveTo ? toErrorId : undefined}
                     onChange={(event) => editEnd(event.currentTarget.value, false)} />
@@ -414,7 +451,7 @@ export function GrantDetailModal({
             </fieldset>
           )}
 
-          {readOnly && (
+          {readOnly && action !== 'revoke' && (
             <section className={styles.formStack} aria-label="Phân rã hiệu lực quyền">
               {[
                 { label: isScheduled ? 'Quyền dự kiến' : 'Quyền đang hiệu lực', codes: isScheduled ? breakdown.projectedPermissions : breakdown.effectivePermissions },
@@ -437,7 +474,7 @@ export function GrantDetailModal({
               <p className={editorStyles.description}>Bỏ chọn để chặn trong lượt này. Người dùng vẫn có quyền nếu được cấp từ lượt khác. Quyền đang tắt toàn hệ thống vẫn bị chặn.</p>
               {templateChanged && (
                 <InlineBanner tone="warning" title="Mẫu quyền đã thay đổi"
-                  action={<Button variant="secondary" disabled={loading} onClick={reloadDetail}>Tải lại bản mới nhất</Button>}>
+                  action={<button type="button" className={secondaryButton} disabled={loading} onClick={reloadDetail}>Tải lại bản mới nhất</button>}>
                   Tải lại lượt cấp và mẫu quyền để tiếp tục đối chiếu. Lý do và các quyền đã chọn được giữ để kiểm tra lại.
                 </InlineBanner>
               )}
@@ -467,8 +504,8 @@ export function GrantDetailModal({
                               </span>
                             </label>
                             <span className={styles.pillRow}>
-                              {permission.locked && <span className={styles.badgeInline + ' ' + styles.badgeProtected}><Icon name="lock" size={12} /> Bảo vệ</span>}
-                              {disabledBySwitch && <span className={styles.badgeInline + ' ' + styles.badgeDanger}>Tắt khẩn cấp</span>}
+                              {permission.locked && <StatusTag tone="prot" label="Bảo vệ" />}
+                              {disabledBySwitch && <StatusTag tone="err" label="Tắt khẩn cấp" />}
                             </span>
                           </div>
                         );
@@ -483,7 +520,10 @@ export function GrantDetailModal({
                         {inactiveDenied.map((code) => (
                           <label key={code} className={editorStyles.permissionRow + ' ' + styles.permCheckLabel}>
                             <input type="checkbox" checked={denied.has(code)} onChange={(event) => changePermission(code, event.currentTarget.checked)} />
-                            <span className={styles.cellStack}><span className={styles.mono} translate="no">{code}</span><span className={styles.cellSub}>Giữ chặn riêng</span></span>
+                            <span className={styles.cellStack}>
+                              <span className={styles.cellPrimary}>Giữ chặn riêng</span>
+                              <span className={styles.mono} translate="no">{code}</span>
+                            </span>
                           </label>
                         ))}
                       </div>
@@ -504,8 +544,9 @@ export function GrantDetailModal({
 
           {!readOnly && (
             <ReasonField label="Lý do thực hiện" value={reason} error={fieldErrors.reason} disabled={busy}
-              placeholder={isEditingDates ? 'Ví dụ: Gia hạn theo quyết định phân công.' : 'Ví dụ: Cập nhật theo nhiệm vụ được giao.'}
+              placeholder={isRevoking ? 'Ví dụ: Đã bàn giao công việc cho cán bộ khác.' : isEditingDates ? 'Ví dụ: Gia hạn theo quyết định phân công.' : 'Ví dụ: Cập nhật theo nhiệm vụ được giao.'}
               onChange={(value) => {
+                setSaved(false);
                 setReason(value);
                 setFieldErrors((old) => ({ ...old, reason: undefined }));
               }} />

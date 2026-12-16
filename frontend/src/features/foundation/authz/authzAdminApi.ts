@@ -1,10 +1,12 @@
 import { ROLES_API } from '../../../shared/authz/adminPaths.mjs';
-import { apiJson, type ApiJsonResult } from '../../../shared/api/http';
+import type { ApiJsonResult } from '../../../shared/api/http';
 import type { AuthClient } from '../../../shared/types/api';
 import { buildQueryString, isStrongEtag } from './authzAdminModel';
+import { adminJson, catalogFor, invalidateCatalog } from './authzCatalogCache';
 import type {
   AuditEntryResponse,
   CreateGrantPayload,
+  EntityWithEtag,
   GrantDetailResponse,
   GrantSummaryResponse,
   IdentityDetailResponse,
@@ -29,12 +31,8 @@ function roleTemplateUrl(roleCode: string, moduleCode: string) {
   return `${ROLE_CATALOG_API}/${encodeURIComponent(roleCode)}/phan-he/${encodeURIComponent(moduleCode)}/quyen`;
 }
 
-export interface EntityWithEtag<T> {
-  data: T;
-  etag: string;
-  status: number;
-  idempotencyReplayed: boolean | null;
-}
+export { invalidateCatalog };
+export type { EntityWithEtag };
 
 function toEntityWithEtag<T extends { etag: string }>(res: ApiJsonResult<T>): EntityWithEtag<T> {
   const etag = isStrongEtag(res.etag) ? res.etag : res.data.etag;
@@ -64,6 +62,7 @@ export async function listGrants(
     roleCode?: string;
     moduleCode?: string;
     status?: string;
+    profileType?: string;
     keyword?: string;
     page?: number;
     size?: number;
@@ -71,7 +70,7 @@ export async function listGrants(
   signal?: AbortSignal,
 ): Promise<PageResponse<GrantSummaryResponse>> {
   const qs = buildQueryString(filters);
-  const res = await apiJson<PageResponse<GrantSummaryResponse>>(
+  const res = await adminJson<PageResponse<GrantSummaryResponse>>(
     client,
     `${GRANTS_API}${qs}`,
     { signal },
@@ -84,7 +83,7 @@ export async function createGrant(
   payload: CreateGrantPayload,
   idempotencyKey: string,
 ): Promise<EntityWithEtag<GrantDetailResponse>> {
-  const res = await apiJson<GrantDetailResponse>(client, GRANTS_API, {
+  const res = await adminJson<GrantDetailResponse>(client, GRANTS_API, {
     method: 'POST',
     body: payload,
     idempotencyKey,
@@ -97,7 +96,7 @@ export async function getGrant(
   grantId: string,
   signal?: AbortSignal,
 ): Promise<EntityWithEtag<GrantDetailResponse>> {
-  const res = await apiJson<GrantDetailResponse>(
+  const res = await adminJson<GrantDetailResponse>(
     client,
     `${GRANTS_API}/${encodeURIComponent(grantId)}`,
     { signal },
@@ -111,7 +110,7 @@ export async function updateGrant(
   ifMatch: string,
   payload: UpdateGrantPayload,
 ): Promise<EntityWithEtag<GrantDetailResponse>> {
-  const res = await apiJson<GrantDetailResponse>(
+  const res = await adminJson<GrantDetailResponse>(
     client,
     `${GRANTS_API}/${encodeURIComponent(grantId)}`,
     {
@@ -129,7 +128,7 @@ export async function revokeGrant(
   ifMatch: string,
   reason: string,
 ): Promise<EntityWithEtag<GrantDetailResponse>> {
-  const res = await apiJson<GrantDetailResponse>(
+  const res = await adminJson<GrantDetailResponse>(
     client,
     `${GRANTS_API}/${encodeURIComponent(grantId)}/thu-hoi`,
     {
@@ -148,7 +147,7 @@ export async function updateGrantDeniedPermissions(
   deniedPermissionCodes: string[],
   reason: string,
 ): Promise<EntityWithEtag<GrantDetailResponse>> {
-  const res = await apiJson<GrantDetailResponse>(
+  const res = await adminJson<GrantDetailResponse>(
     client,
     `${GRANTS_API}/${encodeURIComponent(grantId)}/ngoai-le-chan`,
     {
@@ -165,7 +164,7 @@ export async function getUserEffectivePermissions(
   userId: string,
   signal?: AbortSignal,
 ): Promise<UserEffectivePermissionsResponse> {
-  const res = await apiJson<UserEffectivePermissionsResponse>(
+  const res = await adminJson<UserEffectivePermissionsResponse>(
     client,
     `${IDENTITIES_API}/${encodeURIComponent(userId)}/hieu-luc`,
     { signal },
@@ -181,7 +180,20 @@ export async function listRoles(
   client: AuthClient,
   signal?: AbortSignal,
 ): Promise<RoleSummaryResponse[]> {
-  const res = await apiJson<RoleSummaryResponse[]>(client, ROLE_CATALOG_API, { signal });
+  signal?.throwIfAborted();
+  invalidateCatalog(client);
+  const res = await adminJson<RoleSummaryResponse[]>(client, ROLE_CATALOG_API + '?includeTemplates=true', { signal });
+  if (res.catalog) {
+    for (const role of res.data) {
+      for (const data of role.templates ?? []) {
+        if (role.roleCode !== data.roleCode || !role.supportedModuleCodes.includes(data.moduleCode)
+          || !isStrongEtag(data.etag) || !Array.isArray(data.permissions)) continue;
+        res.catalog.templates.set(roleTemplateUrl(data.roleCode, data.moduleCode), {
+          data, etag: data.etag, status: 200, idempotencyReplayed: null,
+        });
+      }
+    }
+  }
   return res.data;
 }
 
@@ -190,13 +202,28 @@ export async function getRoleTemplate(
   roleCode: string,
   moduleCode: string,
   signal?: AbortSignal,
+  force = false,
 ): Promise<EntityWithEtag<RoleTemplateResponse>> {
-  const res = await apiJson<RoleTemplateResponse>(
-    client,
-    roleTemplateUrl(roleCode, moduleCode),
-    { signal },
-  );
-  return toEntityWithEtag(res);
+  signal?.throwIfAborted();
+  const url = roleTemplateUrl(roleCode, moduleCode);
+  const catalog = catalogFor(client);
+  const cached = catalog.templates.get(url);
+  if (cached && !force) return cached;
+
+  catalog.templates.delete(url);
+  const ticket = Symbol();
+  catalog.pending.set(url, ticket);
+  try {
+    const res = await adminJson<RoleTemplateResponse>(client, url, { signal });
+    const result = toEntityWithEtag(res);
+    if (catalog.pending.get(url) === ticket && res.data.roleCode === roleCode
+      && res.data.moduleCode === moduleCode && isStrongEtag(result.etag) && Array.isArray(res.data.permissions)) {
+      res.catalog?.templates.set(url, result);
+    }
+    return result;
+  } finally {
+    if (catalog.pending.get(url) === ticket) catalog.pending.delete(url);
+  }
 }
 
 export async function updateRoleTemplate(
@@ -207,7 +234,7 @@ export async function updateRoleTemplate(
   permissionCodes: string[],
   reason: string,
 ): Promise<EntityWithEtag<RoleTemplateResponse>> {
-  const res = await apiJson<RoleTemplateResponse>(
+  const res = await adminJson<RoleTemplateResponse>(
     client,
     roleTemplateUrl(roleCode, moduleCode),
     {
@@ -234,7 +261,7 @@ export async function listPermissions(
   signal?: AbortSignal,
 ): Promise<PermissionSummaryResponse[]> {
   const qs = buildQueryString(filters);
-  const res = await apiJson<PermissionSummaryResponse[]>(
+  const res = await adminJson<PermissionSummaryResponse[]>(
     client,
     `${PERMISSIONS_API}${qs}`,
     { signal },
@@ -249,7 +276,7 @@ export async function updateRoleStatus(
   active: boolean,
   reason: string,
 ): Promise<EntityWithEtag<RoleSummaryResponse>> {
-  const res = await apiJson<RoleSummaryResponse>(
+  const res = await adminJson<RoleSummaryResponse>(
     client,
     `${ROLE_CATALOG_API}/${encodeURIComponent(roleCode)}/trang-thai`,
     {
@@ -268,7 +295,7 @@ export async function updatePermissionStatus(
   active: boolean,
   reason: string,
 ): Promise<EntityWithEtag<PermissionSummaryResponse>> {
-  const res = await apiJson<PermissionSummaryResponse>(
+  const res = await adminJson<PermissionSummaryResponse>(
     client,
     `${PERMISSIONS_API}/${encodeURIComponent(permissionCode)}/trang-thai`,
     {
@@ -283,6 +310,8 @@ export async function updatePermissionStatus(
 export async function listAuditLogs(
   client: AuthClient,
   filters: {
+    action?: string;
+    keyword?: string;
     actorUserId?: string;
     targetType?: string;
     targetId?: string;
@@ -294,7 +323,7 @@ export async function listAuditLogs(
   signal?: AbortSignal,
 ): Promise<PageResponse<AuditEntryResponse>> {
   const qs = buildQueryString(filters);
-  const res = await apiJson<PageResponse<AuditEntryResponse>>(
+  const res = await adminJson<PageResponse<AuditEntryResponse>>(
     client,
     `${ROLES_API}/nhat-ky${qs}`,
     { signal },
@@ -312,6 +341,9 @@ export async function listIdentities(
     keyword?: string;
     active?: string;
     profileType?: string;
+    grantRoleCode?: string;
+    grantModuleCode?: string;
+    hasActiveGrant?: boolean;
     roleCode?: string;
     moduleCode?: string;
     userId?: string;
@@ -321,7 +353,7 @@ export async function listIdentities(
   signal?: AbortSignal,
 ): Promise<PageResponse<IdentitySummaryResponse>> {
   const qs = buildQueryString(filters);
-  const res = await apiJson<PageResponse<IdentitySummaryResponse>>(
+  const res = await adminJson<PageResponse<IdentitySummaryResponse>>(
     client,
     `${IDENTITIES_API}${qs}`,
     { signal },
@@ -334,7 +366,7 @@ export async function getIdentity(
   userId: string,
   signal?: AbortSignal,
 ): Promise<EntityWithEtag<IdentityDetailResponse>> {
-  const res = await apiJson<IdentityDetailResponse>(
+  const res = await adminJson<IdentityDetailResponse>(
     client,
     `${IDENTITIES_API}/${encodeURIComponent(userId)}`,
     { signal },
@@ -354,7 +386,7 @@ export async function listUnboundProfiles(
   signal?: AbortSignal,
 ): Promise<PageResponse<UnboundProfileResponse>> {
   const qs = buildQueryString(params);
-  const res = await apiJson<PageResponse<UnboundProfileResponse>>(
+  const res = await adminJson<PageResponse<UnboundProfileResponse>>(
     client,
     `${ROLES_API}/ho-so-chua-gan${qs}`,
     { signal },
@@ -368,7 +400,7 @@ export async function updateIdentity(
   ifMatch: string,
   payload: UpdateIdentityPayload,
 ): Promise<EntityWithEtag<IdentityDetailResponse>> {
-  const res = await apiJson<IdentityDetailResponse>(
+  const res = await adminJson<IdentityDetailResponse>(
     client,
     `${IDENTITIES_API}/${encodeURIComponent(userId)}`,
     {

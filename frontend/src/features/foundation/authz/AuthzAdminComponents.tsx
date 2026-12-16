@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { errorMessage } from '../../../shared/api/error-message';
 import { useDebouncedValue } from '../../../shared/hooks/useDebouncedValue';
+import { useDirtyGuard } from '../../../shared/hooks/useDirtyGuard';
 import type { AuthClient } from '../../../shared/types/api';
 import {
   ModalDialog,
@@ -142,6 +143,17 @@ export function ReasonField({
         </span>
       </div>
       <textarea
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.defaultPrevented
+            || event.repeat || event.nativeEvent.isComposing) return;
+          const form = event.currentTarget.form;
+          if (!form) return;
+          const submit = Array.from(form.elements).find((element) =>
+            element instanceof HTMLButtonElement && element.type === 'submit');
+          if (!(submit instanceof HTMLButtonElement) || submit.disabled) return;
+          event.preventDefault();
+          form.requestSubmit(submit);
+        }}
         id={textareaId}
         rows={3}
         maxLength={MAX_REASON_LENGTH}
@@ -184,18 +196,29 @@ export function ConfirmReasonDialog({
   const [busy, setBusy] = useState(false);
   const inFlightRef = useRef(false);
   const formId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  const confirmDiscard = useDirtyGuard(reason.length > 0);
+  function dismiss() {
+    if (!inFlightRef.current && confirmDiscard()) onClose();
+  }
+
+  useEffect(() => {
+    if (reasonError && !busy) formRef.current?.querySelector('textarea')?.focus();
+  }, [reasonError, busy]);
+
   const isEtagConflict =
     submitError instanceof ApiError &&
     (submitError.status === 412 || submitError.code === 'ETAG_MISMATCH');
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (inFlightRef.current) {
+    if (inFlightRef.current || isEtagConflict) {
       return;
     }
     const validation = validateReason(reason);
     if (validation) {
       setReasonError(validation);
+      formRef.current?.querySelector('textarea')?.focus();
       return;
     }
     inFlightRef.current = true;
@@ -225,24 +248,24 @@ export function ConfirmReasonDialog({
     <AdminDialog
       title={title}
       busy={busy}
-      onClose={onClose}
+      onClose={dismiss}
       footer={
         <>
           <button
             type="button"
             className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
             disabled={busy}
-            onClick={onClose}
+            onClick={dismiss}
           >
             Hủy
           </button>
-          <button type="submit" form={formId} className={confirmBtnClass} disabled={busy}>
+          <button type="submit" form={formId} className={confirmBtnClass} disabled={busy || isEtagConflict}>
             {busy ? 'Đang xử lý…' : confirmLabel}
           </button>
         </>
       }
     >
-      <form id={formId} className={styles.modalStack} noValidate onSubmit={handleSubmit}>
+      <form ref={formRef} id={formId} className={styles.modalStack} noValidate onSubmit={handleSubmit}>
         <InlineBanner tone={confirmVariant === 'danger' ? 'warning' : 'info'}>
           {description}
         </InlineBanner>
@@ -266,6 +289,7 @@ export function ConfirmReasonDialog({
             }
           >
             <span>{extractConflictDetail(submitError) || errorMessage(submitError)}</span>
+            {isEtagConflict && onReloadConflict && <span> Tải lại sẽ bỏ lý do vừa nhập.</span>}
           </InlineBanner>
         )}
         <ReasonField
@@ -320,7 +344,9 @@ export function UserPicker({
   const inputId = useId();
   const errorId = useId();
   const [keyword, setKeyword] = useState('');
-  const debouncedKeyword = useDebouncedValue(keyword, 250);
+  const term = keyword.trim();
+  const debouncedKeyword = useDebouncedValue(term, 300);
+  const [retry, setRetry] = useState(0);
   const [expanded, setExpanded] = useState(!compact);
   const [page, setPage] = useState(0);
   const [items, setItems] = useState<IdentitySummaryResponse[]>([]);
@@ -332,10 +358,11 @@ export function UserPicker({
   });
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<unknown>(null);
+  const pending = loading || term !== debouncedKeyword;
   const showResults = !compact || expanded || keyword.trim().length > 0;
 
   useEffect(() => {
-    if (!showResults || selected) {
+    if (!showResults || selected || term !== debouncedKeyword) {
       return;
     }
     const controller = new AbortController();
@@ -374,7 +401,7 @@ export function UserPicker({
         });
     });
     return () => controller.abort();
-  }, [client, debouncedKeyword, activeOnly, profileType, grantRoleCode, grantModuleCode, page, showResults, selected, reloadTick]);
+  }, [client, term, debouncedKeyword, retry, activeOnly, profileType, grantRoleCode, grantModuleCode, page, showResults, selected, reloadTick]);
 
   return (
     <div className={styles.filterField}>
@@ -464,18 +491,20 @@ export function UserPicker({
                 </button>
               )}
             </div>
-            {showResults && loading && (
+            {showResults && pending && items.length === 0 && (
               <span role="status" aria-busy="true" className={styles.fieldHint}>
                 Đang tra cứu danh bạ người dùng CTSV…
               </span>
             )}
-            {showResults && loadError != null && (
+            {showResults && !pending && loadError != null && (
               <span role="alert" className={styles.fieldError}>
                 {errorMessage(loadError)}
+                <button type="button" className={kitStyles.rowTriggerBtn}
+                  onClick={() => setRetry((value) => value + 1)}>Thử lại</button>
               </span>
             )}
-            {showResults && !loading && !loadError && items.length > 0 && (
-              <ul className={styles.pickerFlatList} aria-label="Kết quả danh bạ người dùng">
+            {showResults && !loadError && items.length > 0 && (
+              <ul className={styles.pickerFlatList} aria-label="Kết quả danh bạ người dùng" aria-busy={pending}>
                 {items.map((item) => {
                   const primaryName = displayIdentityName(item.fullName, item.email, item.userId);
                   const subEmail =
@@ -485,7 +514,7 @@ export function UserPicker({
                       <button
                         type="button"
                         className={styles.pickerFlatOption}
-                        disabled={disabled || (activeOnly && !item.active)}
+                        disabled={disabled || pending || (activeOnly && !item.active)}
                         onClick={() => {
                           onSelect(item);
                           if (compact) {
@@ -511,7 +540,7 @@ export function UserPicker({
                 })}
               </ul>
             )}
-            {showResults && !loading && !loadError && items.length === 0 && (
+            {showResults && !pending && !loadError && items.length === 0 && (
               <div className={styles.inlineSummaryRow}>
                 <span className={styles.fieldHint}>
                   {grantRoleCode
@@ -533,7 +562,7 @@ export function UserPicker({
               <PaginationBar
                 page={pageInfo}
                 onPageChange={setPage}
-                disabled={disabled || loading}
+                disabled={disabled || pending}
               />
             )}
           </>

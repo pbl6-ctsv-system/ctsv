@@ -2,7 +2,8 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { errorMessage } from '../../../shared/api/error-message';
 import type { AuthClient } from '../../../shared/types/api';
-import { Button } from '../../../shared/ui/Button';
+import { useDirtyGuard } from '../../../shared/hooks/useDirtyGuard';
+import { kitStyles } from '../../../shared/ui/kit';
 import { getRoleTemplate, updateRoleTemplate } from './authzAdminApi';
 import { AdminDialog, InlineBanner, ReasonField } from './AuthzAdminComponents';
 import {
@@ -42,6 +43,16 @@ export function MatrixSaveModal({
   const [submitError, setSubmitError] = useState<unknown>(null);
   const [savedLabels, setSavedLabels] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const confirmDiscard = useDirtyGuard(reason.length > 0);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  function dismiss() {
+    if (!inFlightRef.current && confirmDiscard()) onClose();
+  }
+
+  useLayoutEffect(() => {
+    if (reasonError && !busy) formRef.current?.querySelector('textarea')?.focus();
+  }, [reasonError, busy]);
 
   // Track roleCodes whose dbo.vai_tro.rowversion was bumped earlier (including prior partial modal saves!)
   const savedRolesRef = useRef<Set<string>>(new Set(bumpedRoleCodes));
@@ -60,12 +71,13 @@ export function MatrixSaveModal({
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (inFlightRef.current || dirtyPairs.length === 0) {
+    if (inFlightRef.current || isEtagConflict || dirtyPairs.length === 0) {
       return;
     }
     const validation = validateReason(reason);
     if (validation) {
       setReasonError(validation);
+      formRef.current?.querySelector('textarea')?.focus();
       return;
     }
 
@@ -96,7 +108,7 @@ export function MatrixSaveModal({
         // Re-fetch this pair and verify its baseline permissions are STILL identical before PUT;
         // if another admin edited it concurrently, stop with 412 naming the conflicted pair!
         if (savedRolesRef.current.has(item.role.roleCode)) {
-          const fresh = await getRoleTemplate(client, item.role.roleCode, item.moduleCode);
+          const fresh = await getRoleTemplate(client, item.role.roleCode, item.moduleCode, undefined, true);
           if (!isCurrent()) {
             return;
           }
@@ -157,28 +169,28 @@ export function MatrixSaveModal({
       title="Xác nhận lưu ma trận quyền vai trò"
       size="lg"
       busy={busy}
-      onClose={onClose}
+      onClose={dismiss}
       footer={
         <>
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
+          <button type="button" className={`${kitStyles.btn} ${kitStyles.btnSecondary}`} disabled={busy} onClick={dismiss}>
             Hủy
-          </Button>
-          <Button
+          </button>
+          <button
             type="submit"
             form={formId}
-            variant="primary"
-            disabled={busy || dirtyPairs.length === 0}
+            className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
+            disabled={busy || isEtagConflict || dirtyPairs.length === 0}
           >
             {busy ? 'Đang lưu ma trận…' : `Xác nhận lưu (${dirtyPairs.length} cặp)`}
-          </Button>
+          </button>
         </>
       }
     >
-      <form id={formId} className={styles.formStack} noValidate onSubmit={handleSubmit}>
+      <form ref={formRef} id={formId} className={styles.modalStack} noValidate onSubmit={handleSubmit}>
         <InlineBanner tone="info">
           <span>
-            Thay đổi áp dụng tức thì cho mọi tài khoản giữ các vai trò bên dưới. Mẫu quyền của các
-            phân hệ khác và các mục bỏ tích cá nhân (DENY) vẫn được giữ nguyên.
+            Thay đổi áp dụng cho mọi tài khoản có vai trò dưới đây. Các quyền bị từ chối riêng
+            cho từng người và mẫu quyền của những phân hệ khác vẫn được giữ nguyên.
           </span>
         </InlineBanner>
 
@@ -194,20 +206,21 @@ export function MatrixSaveModal({
             title={isEtagConflict ? 'Xung đột phiên bản dữ liệu (412)' : 'Không thể lưu ma trận quyền'}
             action={
               isEtagConflict ? (
-                <Button
-                  variant="secondary"
-                  className={styles.compactBtn}
+                <button
+                  type="button"
+                  className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
                   onClick={() => {
                     onReloadAll();
                     onClose();
                   }}
                 >
                   Tải lại bản mới nhất
-                </Button>
+                </button>
               ) : undefined
             }
           >
             <span>{submitErrorText}</span>
+            {isEtagConflict && <span> Tải lại sẽ bỏ các thay đổi chưa lưu.</span>}
           </InlineBanner>
         )}
 
@@ -218,17 +231,16 @@ export function MatrixSaveModal({
           <ul className={matrixStyles.matrixDiffList}>
             {dirtyPairs.map((item) => (
               <li key={item.key}>
-                <strong>{item.role.name}</strong> ({item.role.roleCode}) ·{' '}
-                <span>{moduleShortLabel(item.moduleCode)}</span>
+                <strong>{item.role.name} · {moduleShortLabel(item.moduleCode)}</strong>
                 <div className={matrixStyles.matrixDiffTags}>
                   {item.added.map((code) => (
-                    <span key={`add-${code}`} className={`${styles.badgeInline} ${styles.badgeCreate}`}>
-                      + {permissionDisplayLabel(code)} ({code})
+                    <span key={`add-${code}`} className={matrixStyles.matrixAdded}>
+                      + {permissionDisplayLabel(code)} <span translate="no">({code})</span>
                     </span>
                   ))}
                   {item.removed.map((code) => (
-                    <span key={`rem-${code}`} className={`${styles.badgeInline} ${styles.badgeDanger}`}>
-                      − {permissionDisplayLabel(code)} ({code})
+                    <span key={`rem-${code}`} className={matrixStyles.matrixRemoved}>
+                      − {permissionDisplayLabel(code)} <span translate="no">({code})</span>
                     </span>
                   ))}
                 </div>

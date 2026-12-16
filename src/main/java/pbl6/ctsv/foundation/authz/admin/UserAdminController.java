@@ -133,14 +133,17 @@ public final class UserAdminController {
             throw invalid("kind");
         }
         var id = id(params, "id");
-        var allowed = id == null ? Set.of("kind", "keyword", "page", "size") : Set.of("kind", "id");
+        var allowed = new HashSet<>(id == null ? Set.of("kind", "keyword", "page", "size") : Set.of("kind", "id"));
+        if ("classes".equals(kind)) {
+            allowed.add("facultyId");
+        }
         if (!allowed.containsAll(params.keySet())) {
             throw invalid("query");
         }
         String keyword = keyword(params);
         int page = http.parsePage(http.parseOptionalIntParam(params.get("page"), "page"));
         int size = http.parseSize(http.parseOptionalIntParam(params.get("size"), "size"));
-        return service.filters(actor, new FilterQuery(kind, id, keyword, page, size));
+        return service.filters(actor, new FilterQuery(kind, id, id(params, "facultyId"), keyword, page, size));
     }
 
     Query query(String tab, Map<String, String> filters, int page, int size) {

@@ -29,6 +29,8 @@ const messages: Record<string, string> = {
   PROTECTED_PERMISSION_LOCKED: 'Quyền được bảo vệ hệ thống không thể tắt hoặc bỏ tích.',
   PROTECTED_ROLE_LOCKED: 'Vai trò được bảo vệ hệ thống không thể tắt hoặc sửa trái quy định.',
   TARGET_ACCOUNT_DISABLED: 'Tài khoản đích hiện đang bị khóa hoặc chưa có quyền vào CTSV.',
+  GRANT_RECIPIENT_INELIGIBLE: 'Hồ sơ hiện tại không đủ điều kiện nhận vai trò này.',
+  EMPLOYMENT_CONFIRMATION_REQUIRED: 'Hãy xác nhận cán bộ vẫn đang công tác trước khi cấp quyền.',
   STAFF_IDENTITY_REQUIRED: 'Vai trò này yêu cầu tài khoản đã gắn hồ sơ cán bộ.',
   SCOPE_CEILING_VIOLATION: 'Quyền chọn nằm ngoài phạm vi trần quyền của vai trò.',
   BUSINESS_STATE_CONFLICT: 'Trạng thái dữ liệu hiện tại không cho phép thực hiện thao tác này.',
@@ -42,7 +44,8 @@ const messages: Record<string, string> = {
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    return messages[error.code] ?? 'Yêu cầu thất bại (' + error.code + ').';
+    if (Object.hasOwn(messages, error.code)) return messages[error.code];
+    return error.status === 403 ? messages.FORBIDDEN : 'Không thể hoàn tất yêu cầu. Vui lòng kiểm tra lại thông tin.';
   }
   if (error instanceof Error) {
     return error.message;

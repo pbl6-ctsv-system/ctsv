@@ -5,7 +5,8 @@ import { errorMessage } from '../../../shared/api/error-message';
 import { ModalDialog, kitStyles } from '../../../shared/ui/kit';
 import { changePassword } from '../api/auth-api';
 import { newPasswordError } from './account-model.mjs';
-import styles from './AuthAdminPage.module.css';
+import { useDraftClose } from './AuthFormSupport';
+import styles from './AuthAccountForms.module.css';
 
 const fields = [
   ['currentPassword', 'Mật khẩu hiện tại'],
@@ -16,7 +17,9 @@ const fields = [
 export function ChangePasswordModal({ client, onClose }: { client: AuthClient; onClose: () => void }) {
   const id = useId();
   const lock = useRef(false);
+  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
+  const close = useDraftClose(dirty && !busy, onClose);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -49,8 +52,10 @@ export function ChangePasswordModal({ client, onClose }: { client: AuthClient; o
     } catch (error) {
       if (error instanceof ApiError && error.code === 'CURRENT_PASSWORD_INVALID') {
         setErrors({ currentPassword: 'Mật khẩu hiện tại chưa đúng.' });
+        requestAnimationFrame(() => form.querySelector<HTMLInputElement>('input[name="currentPassword"]')?.focus());
       } else if (error instanceof ApiError && error.code === 'PASSWORD_INVALID') {
         setErrors({ newPassword: 'Mật khẩu mới không hợp lệ.' });
+        requestAnimationFrame(() => form.querySelector<HTMLInputElement>('input[name="newPassword"]')?.focus());
       } else {
         setErrors({ request: errorMessage(error) });
       }
@@ -63,14 +68,15 @@ export function ChangePasswordModal({ client, onClose }: { client: AuthClient; o
     <ModalDialog
       title="Đổi mật khẩu"
       busy={busy}
-      onClose={onClose}
+      onClose={close}
       footer={
         <button className={kitStyles.btn + ' ' + kitStyles.btnPrimary} type="submit" form={id} disabled={busy}>
           {busy ? 'Đang đổi…' : 'Đổi mật khẩu'}
         </button>
       }
     >
-      <form id={id} className={styles.formStack} noValidate onSubmit={submit}>
+      <form id={id} className={styles.formStack} noValidate onSubmit={submit}
+        onInput={(event) => setDirty(Array.from(event.currentTarget.querySelectorAll('input')).some((node) => node.value !== ''))}>
         <p>Sau khi đổi mật khẩu, bạn cần đăng nhập lại trên các thiết bị.</p>
         {errors.request && (
           <p role="alert" className={styles.fieldError}>

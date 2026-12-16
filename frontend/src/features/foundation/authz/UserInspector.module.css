@@ -1,12 +1,7 @@
-aside.panel {
-  width: min(450px, 94vw);
-  background: var(--ed-surface);
-}
-
 .accessLink {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--ed-sp-1) var(--ed-sp-3);
   padding-bottom: var(--ed-sp-3);
@@ -16,12 +11,15 @@ aside.panel {
 }
 
 .accessLink a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ed-accent);
   font-size: var(--ed-text-sm);
   text-align: start;
 }
 
 .statusBar [role='tablist'] {
-  gap: clamp(8px, 1.2vw, 20px);
+  gap: var(--ed-sp-2);
   margin-top: 0;
 }
 
@@ -40,6 +38,11 @@ aside.panel {
 .grantPanel {
   min-width: 0;
   padding-top: var(--ed-sp-2);
+}
+
+.grantPanel [inert] {
+  color: var(--ed-text-3);
+  cursor: progress;
 }
 
 .roleGroup + .roleGroup,
@@ -154,7 +157,42 @@ aside.panel {
 
 .roleGroup .grantTrigger {
   padding-block: var(--ed-sp-2);
-  padding-inline-start: var(--ed-sp-3);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--ed-sp-1);
+}
+
+.actions button {
+  min-height: var(--ed-ctrl-h);
+  padding: 0 var(--ed-sp-1);
+  border: 0;
+  border-radius: var(--ed-r-sm);
+  background: transparent;
+  color: var(--ed-accent);
+  font: inherit;
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.actions .revoke {
+  color: var(--ed-danger);
+}
+
+.actions button:hover {
+  background: var(--ed-hover);
+  text-decoration: underline;
+}
+
+.actions button:focus-visible,
+.pagination select:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 1px;
 }
 
 .moduleName {
@@ -203,7 +241,35 @@ aside.panel {
 
 .pagination {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--ed-sp-2);
   margin-top: var(--ed-sp-2);
+}
+
+.pagination select {
+  min-height: var(--ed-ctrl-h);
+  padding: 0 var(--ed-sp-2);
+  border: 1px solid var(--ed-text-3);
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-surface);
+  color: var(--ed-text-1);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 700px) {
+  .statusBar [role='tab'],
+  .actions button,
+  .pagination select,
+  .pagination button,
+  .grantTrigger,
+  .summaryTrigger,
+  .accessLink a {
+    min-height: 44px;
+  }
+
+  .pagination select {
+    font-size: 16px;
+  }
 }

@@ -8,6 +8,8 @@ import {
   completeProfiles,
   createBatchRecoveryStore,
   parseDirectory,
+  legacyAuthCatalogUrl,
+  tabs,
   payloadSelection,
   pendingPairs,
   resolveCreateIdempotencyKey,
@@ -243,4 +245,14 @@ test('batch recovery store isolates pending recovery by sessionGeneration and pr
   assert.deepEqual(store.get('actor-1', 3), sample3);
   store.clear('actor-1', 3);
   assert.equal(store.get('actor-1', 3), undefined);
+});
+
+test('User directory has only account and provisioning tasks, legacy role links preserve catalog filters', () => {
+  assert.deepEqual(tabs.map((tab) => tab.id), ['accounts', 'provision']);
+  assert.equal(legacyAuthCatalogUrl(path + '?tab=login-roles&catalogView=functions&keyword=ctsv&active=true&size=50&accountId=secret&returnTo=https://outside.invalid', true),
+    '/quan-tri/danh-muc-quyen?catalogView=functions&keyword=ctsv&active=true&size=50');
+  assert.equal(legacyAuthCatalogUrl(path + '?tab=login-roles&roleId=2&roleId=3', true),
+    '/quan-tri/danh-muc-quyen');
+  assert.equal(legacyAuthCatalogUrl(path + '?tab=login-roles', false), path + '?tab=accounts');
+  assert.equal(legacyAuthCatalogUrl(path + '?tab=accounts', true), undefined);
 });

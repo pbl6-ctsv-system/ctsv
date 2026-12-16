@@ -7,6 +7,7 @@ export { StatusTag, type StatusTagTone } from './StatusTag';
 export { DataTable, PaginationBar, buildPageRange, type OffsetPageInfo, type PageRangeItem } from './DataTable';
 export { SideInspector, SplitWorkspace } from './SideInspector';
 export { ModalDialog } from './ModalDialog';
+export { FilterChips, FilterExtras, type FilterChip } from './FilterExtras';
 export { NoticeBanner, StatePanel, type NoticeTone } from './StatePanel';
 export {
   EditorialTabs,

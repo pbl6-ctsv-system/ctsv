@@ -6,6 +6,13 @@ export type ProfileType = 'staff' | 'student';
 
 export type AuthzAdminTabId = 'grants' | 'templates' | 'switches' | 'audit';
 
+export interface EntityWithEtag<T> {
+  data: T;
+  etag: string;
+  status: number;
+  idempotencyReplayed: boolean | null;
+}
+
 export interface OffsetPage {
   number: number;
   size: number;
@@ -67,6 +74,8 @@ export interface UserEffectivePermissionsResponse {
   studentId: string | null;
   platformPermissions: string[];
   managementPermissions: Record<string, string[]>;
+  grantCounts?: Partial<Record<GrantStatus, number>>;
+  accountIds?: string[];
 }
 
 export interface RoleSummaryResponse {
@@ -77,6 +86,7 @@ export interface RoleSummaryResponse {
   active: boolean;
   protected: boolean;
   supportedModuleCodes: string[];
+  templates?: RoleTemplateResponse[];
   permissionCount: number;
   etag: string;
 }
@@ -127,6 +137,7 @@ export interface ProfileAttachmentPayload {
 }
 
 export interface IdentitySummaryResponse {
+  activeGrants?: { roleCode: string; roleName: string; moduleCode: string }[];
   userId: string;
   fullName: string | null;
   email?: string | null;

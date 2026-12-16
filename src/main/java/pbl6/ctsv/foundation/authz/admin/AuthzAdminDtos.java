@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.UUID;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzRequestContext;
+import pbl6.ctsv.foundation.authz.PermissionResolver.GrantModuleCode;
 
 /** Request and response DTOs for the 14 AUTHZ 3A/3B/3C admin APIs and 6 L1A identity APIs. */
 public final class AuthzAdminDtos {
@@ -102,6 +103,8 @@ public final class AuthzAdminDtos {
             @JsonInclude(JsonInclude.Include.NON_NULL) Boolean reused,
             EffectiveBreakdownResponse effectiveBreakdown) {}
 
+    record ActiveGrantFilter(String roleCode, GrantModuleCode moduleCode, boolean required) {}
+
     public record UserEffectivePermissionsResponse(
             String userId,
             String fullName,
@@ -110,7 +113,9 @@ public final class AuthzAdminDtos {
             String staffId,
             String studentId,
             Set<String> platformPermissions,
-            Map<SubsystemCode, Set<String>> managementPermissions) {}
+            Map<SubsystemCode, Set<String>> managementPermissions,
+            Map<String, Long> grantCounts,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<String> accountIds) {}
 
     // -------------------------------------------------------------------------
     // Group 3B & 3C — Role Templates, Permissions, Kill-switch, Audit
@@ -125,7 +130,8 @@ public final class AuthzAdminDtos {
             @JsonProperty("protected") boolean protectedRole,
             List<String> supportedModuleCodes,
             int permissionCount,
-            String etag) {}
+            String etag,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<RoleTemplateResponse> templates) {}
 
     public record RoleCeilingPermissionResponse(
             String permissionCode,
@@ -149,6 +155,9 @@ public final class AuthzAdminDtos {
             @JsonProperty("protected") boolean protectedPermission,
             List<String> supportedScopes,
             String etag) {}
+
+    record AuditQuery(Long actorUserId, String targetType, String targetId, String action, String keyword,
+                      Instant from, Instant to, Integer page, Integer size) {}
 
     public record AuditEntryResponse(
             String id,
@@ -187,6 +196,8 @@ public final class AuthzAdminDtos {
             List<ProfileAttachment> profiles,
             String reason) {}
 
+    public record ActiveGrantSummary(String roleCode, String roleName, String moduleCode) {}
+
     public record IdentitySummaryResponse(
             String userId,
             String fullName,
@@ -196,7 +207,8 @@ public final class AuthzAdminDtos {
             String studentId,
             @JsonInclude(JsonInclude.Include.NON_NULL) List<String> accountIds,
             @JsonInclude(JsonInclude.Include.NON_NULL) String etag,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean employmentConfirmationRequired) {}
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean employmentConfirmationRequired,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<ActiveGrantSummary> activeGrants) {}
 
     public record IdentityDetailResponse(
             String userId,

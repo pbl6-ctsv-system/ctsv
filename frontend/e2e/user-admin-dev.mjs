@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { chromium } from 'playwright-core';
 
 const origin = 'https://127.0.0.1:5173';
+const createSynthetic = process.argv[2] === '--create-synthetic';
 const adminPassword = process.env.CTSV_DEV_PASSWORD;
 delete process.env.CTSV_DEV_PASSWORD;
 if (!adminPassword) {
@@ -16,6 +17,12 @@ const secret = () => randomBytes(8).toString('base64url');
 const exact = { exact: true };
 const button = (scope, name) => scope.getByRole('button', { name, exact: typeof name === 'string' });
 const visible = (locator) => locator.waitFor({ state: 'visible' });
+async function loginAction(scope, name) {
+  const action = button(scope, name);
+  if (!await action.isVisible()) await scope.getByLabel('Thao tác đăng nhập', exact).click();
+  await visible(action);
+  return action;
+}
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 let stage = 'launcher login';
 const failures = [];
@@ -27,6 +34,17 @@ async function openPage() {
     if (new URL(request.url()).pathname === users + '/hang-loat') {
       failures.push('unexpected batch');
     }
+  });
+  if (!createSynthetic) await page.route((url) => url.pathname.startsWith('/api/'), async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const session = request.method() === 'POST' && /^\/api\/xac-thuc\/(dang-nhap|dang-xuat|lam-moi-token)$/.test(path);
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method()) && !session) {
+      failures.push('unexpected business write');
+      await route.abort();
+      return;
+    }
+    await route.continue();
   });
   await page.goto(origin);
   return page;
@@ -68,7 +86,9 @@ async function checkDirectory(page) {
   stage = 'account directory and lazy detail';
   const inspector = page.locator('aside[aria-label="Chi tiết tài khoản"]');
   const reads = [];
+  const directoryReads = [];
   page.on('request', (r) => {
+    if (new URL(r.url()).pathname === users && r.method() === 'GET') directoryReads.push('GET');
     if (new URL(r.url()).pathname.startsWith(accounts + '/')) {
       reads.push(r.method());
     }
@@ -76,30 +96,40 @@ async function checkDirectory(page) {
   const initial = response(page, users);
   await page.goto(origin + '/quan-tri/nguoi-dung?tab=student&page=0&size=20');
   const list = await checkHttp(initial, 200);
+  stage = 'legacy profile URL opens account directory';
   assert.equal(new URL(list.url()).searchParams.get('tab'), 'accounts');
   const directory = await list.json();
   assert.ok(directory.items.length > 0);
   assert.equal(new Set(directory.items.map((item) => item.accountId)).size, directory.items.length);
   const table = page.getByRole('table', { name: 'Danh sách tài khoản' });
   await visible(table);
+  stage = 'directory exposes exactly two tabs';
+  const tabs = page.getByRole('tablist', { name: 'Quản lý người dùng', exact: true });
+  assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['Tài khoản', 'Cấp từ hồ sơ']);
+  stage = 'directory has no eager inspector reads';
   assert.equal(await inspector.count(), 0);
   assert.deepEqual(reads, []);
   const width = (await table.boundingBox()).width;
-  const own = directory.items.find((a) => a.username === 'dev.admin');
+  stage = 'root account targeted lookup';
+  const rootSearch = response(page, users);
+  await page.getByLabel('Tìm người dùng', exact).fill('dev.admin');
+  const rootDirectory = await (await checkHttp(rootSearch, 200)).json();
+  const own = rootDirectory.items.find((a) => a.username === 'dev.admin');
+  stage = 'root account capabilities protected';
   assert.ok(own && own.rootAdmin && own.allowedActions.length === 0);
   const read = response(page, accounts + '/' + own.accountId);
   await table.getByRole('button', { name: 'dev.admin', exact: true }).click();
   await checkHttp(read, 200);
   await visible(inspector.getByText('Quản trị Auth gốc', exact));
-  await visible(button(inspector, 'Quản lý vai trò'));
+  await loginAction(inspector, 'Quản lý vai trò');
+  stage = 'inspector split workspace width';
   assert.ok((await table.boundingBox()).width < width);
   assert.deepEqual(reads, ['GET']);
+  stage = 'inspector close restores workspace width';
   await button(inspector, 'Đóng ngăn chi tiết').click();
   await inspector.waitFor({ state: 'detached' });
   assert.equal((await table.boundingBox()).width, width);
-  await page.getByRole('tab', { name: 'Vai trò đăng nhập', exact: true }).click();
-  await visible(page.getByRole('tab', { name: /Vai trò hệ thống/ }));
-  console.log('PASS real unified directory, on-demand inspector, Auth controls and catalog');
+  console.log('PASS real two-tab directory, on-demand inspector and Auth controls');
   stage = 'live student directory';
   const students = response(page, users);
   await page.getByRole('tab', { name: 'Cấp từ hồ sơ' }).click();
@@ -109,8 +139,9 @@ async function checkDirectory(page) {
   await visible(page.getByRole('table', { name: 'Hồ sơ chưa có tài khoản' }));
   stage = 'live staff eligibility';
   const staff = response(page, users);
-  await page.getByLabel('Loại hồ sơ', exact).selectOption('staff');
+  await button(page, 'Cán bộ').click();
   await checkHttp(staff, 200);
+  await button(page, 'Bộ lọc khác').click();
   const unknown = response(page, users);
   await page.getByLabel('Tình trạng công tác', exact).selectOption('UNKNOWN');
   const data = await (await checkHttp(unknown, 200)).json();
@@ -119,13 +150,28 @@ async function checkDirectory(page) {
   assert.equal(await page.locator('tbody input[type=checkbox]').count(), 0);
   const total = Object.values(data.counts).reduce((a, b) => a + b, 0);
   console.log('PASS real directory, unknown staff excluded, count=' + total);
+  await page.keyboard.press('Escape');
   stage = 'live system directory';
-  const system = response(page, users);
+  const cachedReadCount = directoryReads.length;
   await page.getByRole('tab', { name: 'Tài khoản', exact: true }).click();
-  const rows = await (await checkHttp(system, 200)).json();
-  assert.ok(rows.items.some((r) => r.rootAdmin && !r.allowedActions.length));
   await visible(page.getByRole('table', { name: 'Danh sách tài khoản' }).getByText('Quản trị Auth gốc', exact).first());
-  console.log('PASS root account protected');
+  await page.waitForTimeout(500);
+  assert.equal(directoryReads.length, cachedReadCount);
+  assert.ok(rootDirectory.items.some((r) => r.rootAdmin && !r.allowedActions.length));
+  console.log('PASS cached account return, zero GET and root account protected');
+  stage = 'legacy catalog route';
+  await page.goto(origin + '/quan-tri/nguoi-dung?tab=login-roles&catalogView=functions');
+  await page.waitForURL((url) => url.pathname === '/quan-tri/danh-muc-quyen' && url.searchParams.get('catalogView') === 'functions');
+  await visible(page.getByRole('heading', { name: 'Danh mục quyền Auth', exact: true }));
+  await visible(page.getByRole('tab', { name: /Chức năng Auth/, selected: true }));
+  assert.equal(await page.getByRole('tablist', { name: 'Quản lý người dùng', exact: true }).count(), 0);
+  console.log('PASS legacy catalog redirect preserves function view');
+  stage = 'standalone Auth catalog';
+  await page.goto(origin + '/quan-tri/danh-muc-quyen');
+  await visible(page.getByRole('table', { name: 'Danh sách vai trò đăng nhập', exact: true }));
+  console.log('PASS standalone Auth catalog');
+  await page.goto(origin + '/quan-tri/nguoi-dung');
+  await visible(table);
 }
 async function exerciseAccount(admin) {
   const username = 'authz09.smoke.' + randomUUID().slice(0, 12);
@@ -162,7 +208,7 @@ async function exerciseAccount(admin) {
   }
   async function change(label, endpoint, status, password) {
     await detail();
-    await button(panel, label).click();
+    await (await loginAction(panel, label)).click();
     if (password) {
       await dialog.getByLabel('Mật khẩu mới', exact).fill(password);
     }
@@ -212,7 +258,7 @@ try {
   const snapshot = await login(admin, 'dev.admin', adminPassword);
   assert.ok(snapshot.platformPermissions.includes('ctsv.users.manage'));
   await checkDirectory(admin);
-  if (process.argv[2] === '--create-synthetic') {
+  if (createSynthetic) {
     await exerciseAccount(admin);
   }
   assert.deepEqual(failures, []);

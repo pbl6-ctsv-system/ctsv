@@ -41,11 +41,13 @@ export function MatrixTable({
   dirtyByRole,
   dirtyPairMap,
   onToggleRoleEdit,
+  allExpanded,
+  onToggleAllModules,
   onToggleModule,
   onRetryModule,
   onTogglePairAll,
   onToggleCell,
-  onResetFilters,
+  readOnly,
 }: {
   activeModules: readonly string[];
   directRoles: readonly RoleSummaryResponse[];
@@ -63,16 +65,17 @@ export function MatrixTable({
   dirtyByRole: Readonly<Record<string, { added: number; removed: number }>>;
   dirtyPairMap: ReadonlyMap<string, MatrixDirtyPair>;
   onToggleRoleEdit: (roleCode: string) => void;
+  allExpanded: boolean;
+  onToggleAllModules: () => void;
   onToggleModule: (mod: string) => void;
   onRetryModule: (mod: string) => void;
   onTogglePairAll: (roleCode: string, mod: string) => void;
   onToggleCell: (roleCode: string, mod: string, permissionCode: string) => void;
-  onResetFilters: () => void;
+  readOnly: boolean;
 }) {
   const orderedRoles = [...directRoles, ...assignedRoles];
   const groupBoundaryRoleCode =
     directRoles.length > 0 && assignedRoles.length > 0 ? assignedRoles[0].roleCode : null;
-  const hasEditing = Object.keys(editingRoles).length > 0;
   const visiblePermissionCount = activeModules.reduce(
     (sum, mod) => sum + (filteredModuleRows[mod]?.length ?? 0),
     0,
@@ -80,6 +83,10 @@ export function MatrixTable({
   const anyActiveLoading = activeModules.some(
     (mod) => (moduleStatus[mod] ?? 'idle') === 'loading',
   );
+
+  if (orderedRoles.length === 0) {
+    return <p role="status" className={matrixStyles.matrixModuleNoteCell}>Không có vai trò phù hợp với phân hệ và nhóm đã chọn.</p>;
+  }
 
   return (
     <div
@@ -100,6 +107,16 @@ export function MatrixTable({
               <span>
                 {visiblePermissionCount} quyền đang hiện · {orderedRoles.length} vai trò
               </span>
+              {moduleFilter === 'ALL' && (
+                <button
+                  type="button"
+                  className={matrixStyles.collapseToggleBtn}
+                  onClick={onToggleAllModules}
+                >
+                  <Icon name={allExpanded ? 'chevron-down' : 'chevron'} size={14} />
+                  {allExpanded ? 'Thu gọn' : 'Mở tất cả'}
+                </button>
+              )}
             </th>
             {directRoles.length > 0 && (
               <th
@@ -151,11 +168,7 @@ export function MatrixTable({
                   <div className={matrixStyles.matrixRoleHeadInner}>
                     <span
                       className={matrixStyles.matrixRoleName}
-                      title={
-                        role.protected
-                          ? `${role.name} (${role.roleCode}) · Có quyền lõi được bảo vệ`
-                          : `${role.name} (${role.roleCode})`
-                      }
+                      title={role.name}
                     >
                       <span>{COMPACT_ROLE_NAME[role.roleCode] ?? role.name}</span>
                       {role.protected && (
@@ -193,6 +206,7 @@ export function MatrixTable({
                             isEditing ? ` ${matrixStyles.matrixEditBtnActive}` : ''
                           }`}
                           aria-pressed={isEditing}
+                          disabled={readOnly}
                           aria-label={
                             isEditing
                               ? `Xong chỉnh sửa quyền vai trò ${role.name} (${role.roleCode})`
@@ -273,13 +287,7 @@ export function MatrixTable({
                     const isBoundary = role.roleCode === groupBoundaryRoleCode;
                     const cellClass = `${matrixStyles.matrixGroupCell}${
                       isBoundary ? ` ${matrixStyles.matrixGroupDivider}` : ''
-                    }${
-                      isEditing
-                        ? ` ${matrixStyles.matrixCellEditing}`
-                        : hasEditing
-                          ? ` ${matrixStyles.matrixCellMuted}`
-                          : ''
-                    }`;
+                    }${isEditing ? ` ${matrixStyles.matrixCellEditing}` : ''}`;
 
                     if (!role.supportedModuleCodes.includes(mod)) {
                       return (
@@ -328,6 +336,7 @@ export function MatrixTable({
                             }`}
                             aria-label={`Bật hoặc tắt tất cả quyền của ${role.name} trên ${moduleShortLabel(mod)}: ${enabled}/${total}`}
                             title={`Bấm để bật/tắt toàn bộ quyền mở khóa của ${role.name} trên ${moduleShortLabel(mod)}`}
+                            disabled={readOnly || status !== 'loaded'}
                             onClick={() => onTogglePairAll(role.roleCode, mod)}
                           >
                             {enabled}/{total}
@@ -435,13 +444,7 @@ export function MatrixTable({
                           const isBoundary = role.roleCode === groupBoundaryRoleCode;
                           const tdClass = `${matrixStyles.matrixCell}${
                             isBoundary ? ` ${matrixStyles.matrixGroupDivider}` : ''
-                          }${
-                            isEditing
-                              ? ` ${matrixStyles.matrixCellEditing}`
-                              : hasEditing
-                                ? ` ${matrixStyles.matrixCellMuted}`
-                                : ''
-                          }`;
+                          }${isEditing ? ` ${matrixStyles.matrixCellEditing}` : ''}`;
 
                           if (!cell) {
                             return (
@@ -491,7 +494,7 @@ export function MatrixTable({
                                 <input
                                   type="checkbox"
                                   checked={isChecked}
-                                  disabled={!isEditing || cell.locked}
+                                  disabled={readOnly || status !== 'loaded' || !isEditing || cell.locked}
                                   aria-label={ariaLabel}
                                   onChange={() => onToggleCell(role.roleCode, mod, meta.code)}
                                 />
@@ -542,14 +545,7 @@ export function MatrixTable({
                   colSpan={orderedRoles.length + 1}
                   className={matrixStyles.matrixModuleNoteCell}
                 >
-                  Không có mã quyền nào khớp bộ lọc hiện tại trên các phân hệ đã tải.{' '}
-                  <button
-                    type="button"
-                    className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${kitStyles.btnCompact}`}
-                    onClick={onResetFilters}
-                  >
-                    Đặt lại bộ lọc
-                  </button>
+                  Không có mã quyền nào khớp bộ lọc hiện tại trên các phân hệ đã tải.
                 </td>
               </tr>
             )}

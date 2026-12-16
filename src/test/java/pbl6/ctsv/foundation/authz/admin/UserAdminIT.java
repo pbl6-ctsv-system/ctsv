@@ -219,6 +219,37 @@ class UserAdminIT {
     }
 
     @Test
+    void directoryKeepsRootMaskingIndependentOfActivePortalAccessAndRoleCount() throws Exception {
+        withSavepointRollback(source, mapper, ctx -> {
+            var db = ctx.jdbc();
+            var actor = createVerifiedUser(db, role, ctx.issuer(), "flags-manager", true, false, true);
+            insertCanonicalGrant(db, actor.userId(), "admin_ctsv", "CTSV");
+            ctx.setActor(actor);
+            var root = createVerifiedUser(db, role, ctx.issuer(), "flags-root", true, false, true);
+            var plain = createVerifiedUser(db, role, ctx.issuer(), "flags-plain", true, false, false);
+            db.update("""
+                    INSERT dbo.TaiKhoan_VaiTro SELECT ?,ID FROM dbo.VaiTro WHERE MaVaiTro=N'AUTH_ADMIN';
+                    UPDATE dbo.VaiTro SET TrangThai=0 WHERE MaVaiTro=N'AUTH_ADMIN';
+                    INSERT dbo.VaiTro(MaVaiTro,TrangThai) VALUES (N'flags_disabled',0);
+                    INSERT dbo.VaiTro_ChucNang SELECT r.ID,f.ID FROM dbo.VaiTro r CROSS JOIN dbo.ChucNang f
+                    WHERE r.MaVaiTro=N'flags_disabled' AND f.MaChucNang=N'ctsv.access';
+                    INSERT dbo.TaiKhoan_VaiTro SELECT ?,ID FROM dbo.VaiTro WHERE MaVaiTro=N'flags_disabled';
+                    """, root.accountId().toString(), plain.accountId().toString());
+            ctx.mvc().perform(get(USERS).param("tab", "accounts").param("keyword", "u.flags-")
+                    .header(HttpHeaders.AUTHORIZATION, AUTH)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.counts.ACTIVE").value(2))
+                    .andExpect(jsonPath("$.counts.INCOMPLETE").value(1))
+                    .andExpect(jsonPath("$.items[*].username", Matchers.contains("u.flags-manager", "u.flags-plain", "u.flags-root")))
+                    .andExpect(jsonPath("$.items[1].status").value("INCOMPLETE"))
+                    .andExpect(jsonPath("$.items[1].rootAdmin").value(false))
+                    .andExpect(jsonPath("$.items[2].status").value("ACTIVE"))
+                    .andExpect(jsonPath("$.items[2].rootAdmin").value(true))
+                    .andExpect(jsonPath("$.items[2].allowedActions").isEmpty())
+                    .andExpect(jsonPath("$.items[2].fullName").doesNotHaveJsonPath());
+        });
+    }
+
+    @Test
     void accountProfileCandidatesMatchSourceAndTypeBeforeCountingAndPaging() throws Exception {
         withSavepointRollback(source, mapper, ctx -> {
             var db = ctx.jdbc();

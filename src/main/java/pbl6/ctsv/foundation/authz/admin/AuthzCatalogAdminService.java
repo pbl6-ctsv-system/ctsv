@@ -26,6 +26,7 @@ import pbl6.ctsv.foundation.authz.PermissionResolver.GrantModuleCode;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActorSession;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.AdminResult;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.AuditEntryResponse;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.AuditQuery;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.PageResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.PermissionSummaryResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.RoleCeilingPermissionResponse;
@@ -41,6 +42,10 @@ public final class AuthzCatalogAdminService {
             Set.of("TOAN_TRUONG", "DON_VI", "LOP", "CA_NHAN");
     private static final Set<String> VALID_AUDIT_TARGET_TYPES =
             Set.of("GRANT", "ROLE_TEMPLATE", "ROLE", "PERMISSION", "IDENTITY", "ACCOUNT");
+    private static final Set<String> VALID_AUDIT_ACTIONS = Set.of(
+            "GRANT_CREATE", "GRANT_UPDATE", "GRANT_REVOKE", "GRANT_CANCEL", "GRANT_DENY_UPDATE",
+            "ROLE_TEMPLATE_UPDATE", "ROLE_STATUS_UPDATE", "PERMISSION_STATUS_UPDATE",
+            "IDENTITY_CREATE", "IDENTITY_UPDATE", "ACCOUNT_STATUS_CHANGED", "PASSWORD_RESET");
 
     private record RoleRow(
             long id,
@@ -61,6 +66,8 @@ public final class AuthzCatalogAdminService {
             boolean protectedPermission,
             boolean active,
             byte[] rowversion) {}
+
+    private record TemplateKey(long roleId, String moduleCode) {}
 
     private record CeilingRow(
             long permissionId,
@@ -85,10 +92,10 @@ public final class AuthzCatalogAdminService {
     }
 
     public List<RoleSummaryResponse> listRoles(ActorSession actor) {
-        return support.executeAuthorizedRead(actor, this::listRolesInAuthorizedReadTx);
+        return support.executeAuthorizedRead(actor, () -> listRolesInAuthorizedReadTx(false));
     }
 
-    List<RoleSummaryResponse> listRolesInAuthorizedReadTx() {
+    List<RoleSummaryResponse> listRolesInAuthorizedReadTx(boolean includeTemplates) {
         var rows = jdbc.query(
                 """
                 SELECT r.id, r.ma, r.ten, r.cach_gan, r.pham_vi_mac_dinh,
@@ -99,7 +106,8 @@ public final class AuthzCatalogAdminService {
                 ORDER BY r.id
                 """,
                 (rs, n) -> mapRoleRow(rs));
-        return rows.stream().map(this::toRoleSummary).toList();
+        var entries = includeTemplates ? readAllCeilingAndTemplateEntries() : null;
+        return rows.stream().map(row -> toRoleSummary(row, entries)).toList();
     }
 
     public AdminResult<RoleTemplateResponse> getRoleTemplate(
@@ -322,7 +330,7 @@ public final class AuthzCatalogAdminService {
             catalogCache.scheduleReloadAfterCommit();
 
             var refreshed = findRole(role.roleCode()).orElseThrow(AuthzException::unavailable);
-            var summary = toRoleSummary(refreshed);
+            var summary = toRoleSummary(refreshed, null);
             return AdminResult.ok(summary, summary.etag());
         });
     }
@@ -381,23 +389,25 @@ public final class AuthzCatalogAdminService {
         });
     }
 
-    PageResponse<AuditEntryResponse> listAuditLogsInAuthorizedReadTx(
-            ActorSession actor, Long filterActorUserId,
-            String targetType,
-            String targetId,
-            Instant from,
-            Instant to,
-            Integer page,
-            Integer size) {
-        int pageNum = http.parsePage(page);
-        int pageSize = http.parseSize(size);
-        String parsedTargetType = parseOptionalTargetType(targetType);
-        String parsedTargetId = targetId == null || targetId.isBlank() ? null : targetId.trim();
+    PageResponse<AuditEntryResponse> listAuditLogsInAuthorizedReadTx(ActorSession actor, AuditQuery query) {
+        int pageNum = http.parsePage(query.page());
+        int pageSize = http.parseSize(query.size());
+        String parsedTargetType = parseOptionalTargetType(query.targetType());
+        String action = query.action() == null || query.action().isBlank() ? null : query.action().trim();
+        if (action != null && !VALID_AUDIT_ACTIONS.contains(action)) {
+            throw AuthzException.validation("Thao tác nhật ký không hợp lệ.",
+                    List.of(new FieldError("action", "Chọn một thao tác trong danh sách.", "VALIDATION_ERROR")));
+        }
+        if (query.keyword() != null && query.keyword().length() > 512) {
+            throw AuthzException.validation("Từ khóa tìm nhật ký quá dài.",
+                    List.of(new FieldError("keyword", "Từ khóa có tối đa 512 ký tự.", "VALIDATION_ERROR")));
+        }
+        String keyword = http.escapeLikePrefix(query.keyword());
 
         Instant now = support.dbUtcNow().toInstant();
-        var window = http.resolveAuditWindow(from, to, now);
+        var window = http.resolveAuditWindow(query.from(), query.to(), now);
 
-        var where = new StringBuilder(" FROM dbo.nhat_ky_phan_quyen WHERE created_at >= ? AND created_at <= ?");
+        var where = new StringBuilder(" FROM dbo.nhat_ky_phan_quyen log WHERE created_at >= ? AND created_at <= ?");
         var args = new ArrayList<Object>();
         args.add(AuthzAdminSupport.toUtcOffset(window.from()));
         args.add(AuthzAdminSupport.toUtcOffset(window.to()));
@@ -411,17 +421,30 @@ public final class AuthzCatalogAdminService {
                 args.add(http.toCanonicalJson(roots.stream().map(UUID::toString).toList()));
             }
         }
-        if (filterActorUserId != null) {
+        if (query.actorUserId() != null) {
             where.append(" AND actor_user_id = ?");
-            args.add(filterActorUserId);
+            args.add(query.actorUserId());
         }
         if (parsedTargetType != null) {
             where.append(" AND target_type = ?");
             args.add(parsedTargetType);
         }
-        if (parsedTargetId != null) {
+        if (query.targetId() != null && !query.targetId().isBlank()) {
             where.append(" AND target_id = ?");
-            args.add(parsedTargetId);
+            args.add(query.targetId().trim());
+        }
+        if (action != null) {
+            where.append(" AND action = ?");
+            args.add(action);
+        }
+        // Only projected fields are searchable. Never match unredacted historical snapshots.
+        if (keyword != null) {
+            where.append("""
+                     AND (reason LIKE ? ESCAPE '~' OR target_id LIKE ? ESCAPE '~' OR action LIKE ? ESCAPE '~'
+                          OR EXISTS (SELECT 1 FROM dbo.nguoi_dung actor WHERE actor.id = log.actor_user_id
+                                     AND actor.thoi_diem_xoa IS NULL AND actor.ho_ten LIKE ? ESCAPE '~'))
+                    """);
+            args.addAll(Collections.nCopies(4, "%" + keyword));
         }
 
         Long totalObj = jdbc.queryForObject("SELECT COUNT_BIG(*)" + where, Long.class, args.toArray());
@@ -497,7 +520,11 @@ public final class AuthzCatalogAdminService {
     }
 
     private RoleTemplateResponse buildRoleTemplateResponse(RoleRow role, GrantModuleCode moduleCode) {
-        var entries = readCeilingAndTemplateEntries(role.id(), moduleCode);
+        return buildRoleTemplateResponse(role, moduleCode, readCeilingAndTemplateEntries(role.id(), moduleCode));
+    }
+
+    private RoleTemplateResponse buildRoleTemplateResponse(
+            RoleRow role, GrantModuleCode moduleCode, List<CeilingRow> entries) {
         String etag = computeRoleTemplateEtag(role, moduleCode, entries);
         var dtos = entries.stream()
                 .map(e -> new RoleCeilingPermissionResponse(
@@ -511,36 +538,39 @@ public final class AuthzCatalogAdminService {
         return new RoleTemplateResponse(role.roleCode(), moduleCode.name(), etag, dtos);
     }
 
+    private static final String CEILING_AND_TEMPLATE_SQL = """
+            SELECT c.vai_tro_id, c.ma_phan_he_ap_dung, q.id AS perm_id, q.ma AS perm_code,
+                   c.pham_vi_yeu_cau, q.chi_doc, c.la_bat_buoc, q.dang_hoat_dong AS perm_active,
+                   CASE WHEN t.quyen_id IS NOT NULL THEN 1 ELSE 0 END AS granted
+            FROM dbo.vai_tro_tran_quyen c
+            JOIN dbo.quyen q ON q.id = c.quyen_id
+            LEFT JOIN dbo.vai_tro_quyen t
+              ON t.vai_tro_id = c.vai_tro_id
+             AND t.quyen_id = c.quyen_id
+             AND t.ma_phan_he_ap_dung = c.ma_phan_he_ap_dung
+            """;
+
     private List<CeilingRow> readCeilingAndTemplateEntries(long roleId, GrantModuleCode moduleCode) {
-        return jdbc.query(
-                """
-                SELECT q.id AS perm_id,
-                       q.ma AS perm_code,
-                       c.pham_vi_yeu_cau,
-                       q.chi_doc,
-                       c.la_bat_buoc,
-                       q.dang_hoat_dong AS perm_active,
-                       CASE WHEN t.quyen_id IS NOT NULL THEN 1 ELSE 0 END AS granted
-                FROM dbo.vai_tro_tran_quyen c
-                JOIN dbo.quyen q ON q.id = c.quyen_id
-                LEFT JOIN dbo.vai_tro_quyen t
-                  ON t.vai_tro_id = c.vai_tro_id
-                 AND t.quyen_id = c.quyen_id
-                 AND t.ma_phan_he_ap_dung = c.ma_phan_he_ap_dung
+        return jdbc.query(CEILING_AND_TEMPLATE_SQL + """
                 WHERE c.vai_tro_id = ?
                   AND c.ma_phan_he_ap_dung = ?
                 ORDER BY q.ma
-                """,
-                (rs, n) -> new CeilingRow(
-                        rs.getLong("perm_id"),
-                        rs.getString("perm_code"),
-                        rs.getString("pham_vi_yeu_cau"),
-                        rs.getBoolean("chi_doc"),
-                        rs.getBoolean("la_bat_buoc"),
-                        rs.getBoolean("perm_active"),
-                        rs.getInt("granted") == 1),
-                roleId,
-                moduleCode.name());
+                """, (rs, n) -> mapCeilingRow(rs), roleId, moduleCode.name());
+    }
+
+    private Map<TemplateKey, List<CeilingRow>> readAllCeilingAndTemplateEntries() {
+        var entries = new LinkedHashMap<TemplateKey, List<CeilingRow>>();
+        jdbc.query(CEILING_AND_TEMPLATE_SQL + " ORDER BY c.vai_tro_id, c.ma_phan_he_ap_dung, q.ma", rs -> {
+            var key = new TemplateKey(rs.getLong("vai_tro_id"), rs.getString("ma_phan_he_ap_dung"));
+            entries.computeIfAbsent(key, ignored -> new ArrayList<>()).add(mapCeilingRow(rs));
+        });
+        return entries;
+    }
+
+    private CeilingRow mapCeilingRow(ResultSet rs) throws SQLException {
+        return new CeilingRow(rs.getLong("perm_id"), rs.getString("perm_code"), rs.getString("pham_vi_yeu_cau"),
+                rs.getBoolean("chi_doc"), rs.getBoolean("la_bat_buoc"), rs.getBoolean("perm_active"),
+                rs.getInt("granted") == 1);
     }
 
     private Optional<RoleRow> findRole(String roleCode) {
@@ -594,10 +624,14 @@ public final class AuthzCatalogAdminService {
                 permissionId);
     }
 
-    private RoleSummaryResponse toRoleSummary(RoleRow row) {
+    private RoleSummaryResponse toRoleSummary(RoleRow row, Map<TemplateKey, List<CeilingRow>> entries) {
         var supportedModules = PermissionResolver.ADMIN_ROLE_CODE.equals(row.roleCode())
                 ? List.of("CTSV")
                 : SUBSYSTEM_MODULE_CODES;
+        var templates = entries == null ? null : supportedModules.stream()
+                .map(module -> buildRoleTemplateResponse(row, GrantModuleCode.valueOf(module),
+                        entries.getOrDefault(new TemplateKey(row.id(), module), List.of())))
+                .toList();
         return new RoleSummaryResponse(
                 row.roleCode(),
                 row.name(),
@@ -607,7 +641,8 @@ public final class AuthzCatalogAdminService {
                 row.protectedRole(),
                 supportedModules,
                 row.permissionCount(),
-                computeRoleEtag(row));
+                computeRoleEtag(row),
+                templates);
     }
 
     private PermissionSummaryResponse toPermissionSummary(PermissionRow row, List<String> supportedScopes) {

@@ -1,0 +1,107 @@
+.filters {
+  min-width: 0;
+}
+
+.filters > div {
+  flex-wrap: nowrap;
+}
+
+.filters > div > div:first-child {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  width: auto;
+}
+
+.filters select {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 260px;
+}
+
+.search {
+  flex: 0 1 220px;
+  width: 220px;
+  min-width: 120px;
+}
+
+.options {
+  display: contents;
+}
+
+.options > button {
+  flex-shrink: 0;
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
+  gap: 0;
+  font-size: 0;
+}
+
+.options > button > span {
+  font-size: var(--ed-text-xs);
+}
+
+@media (min-width: 641px) and (max-width: 1200px) {
+  .filters > div > div:first-child {
+    gap: var(--ed-sp-1);
+  }
+
+  .filters > div {
+    gap: var(--ed-sp-2);
+  }
+
+  .search {
+    min-width: 100px;
+  }
+
+  .filters select {
+    font-size: var(--ed-text-sm);
+    padding-inline: var(--ed-sp-1);
+  }
+}
+
+.grantedRoles {
+  display: grid;
+  gap: var(--ed-sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.grantedRoles li {
+  display: grid;
+  gap: 2px;
+}
+
+.peopleTable {
+  min-width: 0;
+}
+
+.peopleTable th {
+  white-space: normal;
+}
+
+.peopleTable td {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .filters > div {
+    flex-wrap: wrap;
+  }
+  .options > button {
+    width: 44px;
+    min-height: 44px;
+  }
+  .filters > div > div:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .search {
+    width: 100%;
+    min-width: 0;
+  }
+}

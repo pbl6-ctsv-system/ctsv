@@ -77,11 +77,11 @@ export function GrantInspector({
       ariaLabel={`Chi tiết và thao tác nhanh cho ${shownName}`}
       focusKey={grant.grantId}
       title={shownName}
-      subtitle={`Lượt cấp #${grant.grantId} · ${grant.moduleCode}`}
+      subtitle={`Lượt cấp #${grant.grantId} · ${moduleLabel(grant.moduleCode)}`}
       statusBadge={
         <StatusTag
           tone={grantStatusTone(shownStatus)}
-          label={GRANT_STATUS_LABELS[shownStatus] ?? shownStatus}
+          label={GRANT_STATUS_LABELS[shownStatus] ?? 'Chưa rõ trạng thái'}
         />
       }
       loading={loading}
@@ -90,18 +90,18 @@ export function GrantInspector({
       onClose={onClose}
       footer={activeDetail && !loading && !error && (
         shownStatus === 'ENDED' ? (
-          <button type="button" className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnFull}`}
+          <button type="button" data-grant-action="view" className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnFull}`}
             onClick={() => onOpenDetail('view')}>
             Xem chi tiết
           </button>
         ) : (
           <>
-            <button type="button" className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnFull}`}
+            <button type="button" data-grant-action="permissions" className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnFull}`}
               onClick={() => onOpenDetail('permissions')}>
               Điều chỉnh quyền
             </button>
             <div className={edStyles.inspectorActionGrid}>
-              <button type="button" className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
+              <button type="button" data-grant-action="dates" className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
                 onClick={() => onOpenDetail('dates')}>
                 {shownStatus === 'SCHEDULED' ? 'Đổi lịch cấp' : 'Gia hạn'}
               </button>

@@ -1,35 +1,32 @@
 import { USERS_PATH, legacyAccountId, systemAccountUrl } from '../../../shared/authz/adminPaths.mjs';
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
 import {
   EditorialTabs,
-  FilterBar,
+  SegmentedControl,
   kitStyles as k,
   NoticeBanner,
   PaginationBar,
-  SearchBox,
   SplitWorkspace,
   StatePanel,
 } from '../../../shared/ui/kit';
 import { UserAccountDialog, type AuthControls, type AuthCreate } from './UserAccountDialog';
 import { AccountTable, ProvisionTable } from './UserDirectoryTables';
 import { pendingBatch, UserBatchDialog } from './UserBatchDialog';
-import { directory, isSourceError, lookup, sourceError, type Lookup } from './userAdminApi';
+import { directory, isSourceError, sourceError } from './userAdminApi';
+import { UserDirectoryFilters } from './UserDirectoryFilters';
+import { useUserDirectory } from './useUserDirectory';
 import {
   directoryAccountId,
   directoryUrl,
   formatCount,
-  idFilters,
   parseDirectory,
+  legacyAuthCatalogUrl,
   payloadSelection,
-  states,
-  statuses,
   tabs,
-  tabFields,
-  tabSelect,
-  type Directory,
   type Query,
+  type Status,
   type ProfileTab,
   type Row,
   type Selection,
@@ -40,126 +37,12 @@ const secondary = k.btn + ' ' + k.btnSecondary;
 const primary = k.btn + ' ' + k.btnPrimary;
 type Batch = { scope?: string; tab: ProfileTab; selection?: Selection; previous?: ReturnType<typeof pendingBatch> };
 
-function LookupFilter({
-  client,
-  field,
-  value,
-  apply,
-}: {
-  client: AuthClient;
-  field: string;
-  value?: string;
-  apply: (value: string) => void;
-}) {
-  const id = useId();
-  const [term, setTerm] = useState('');
-  const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<Lookup>();
-  const [response, setResponse] = useState<{ items: Lookup[]; hasNext: boolean }>();
-  const [failed, setFailed] = useState(false);
-  const chosen = value && selected?.id === value ? selected : undefined;
-  const options = chosen ? [chosen] : response?.items ?? [];
-  const hasNext = response?.hasNext ?? false;
-  const loading = !chosen && !response && !failed;
-  const [tick, retry] = useState(0);
-  const label = idFilters[field];
-  useEffect(() => {
-    if (chosen) {
-      return;
-    }
-    const controller = new AbortController();
-    const { signal } = controller;
-    setFailed(false);
-    setResponse(undefined);
-    const timer = setTimeout(
-      () => {
-        lookup(client, field, term, page, signal, value)
-          .then((data) => {
-            if (!signal.aborted) {
-              setResponse({ items: data.items, hasNext: data.page.hasNext });
-            }
-          })
-          .catch(() => {
-            if (!signal.aborted) {
-              setFailed(true);
-            }
-          });
-      },
-      term && !value ? 300 : 0,
-    );
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [client, field, term, page, value, tick, chosen]);
-  return (
-    <div className={s.field}>
-      {!value && (
-        <SearchBox
-          label={'Tìm ' + label.toLowerCase()}
-          maxLength={512}
-          value={term}
-          placeholder={'Tìm ' + label.toLowerCase() + '…'}
-          onChange={(v) => {
-            setPage(0);
-            setTerm(v);
-          }}
-        />
-      )}
-      <label className={k.srOnly} htmlFor={id}>
-        {label}
-      </label>
-      <select
-        id={id}
-        value={value ?? ''}
-        disabled={loading || failed || (!!value && !options.length)}
-        onChange={(e) => {
-          setSelected(options.find((item) => item.id === e.target.value));
-          apply(e.target.value);
-        }}
-      >
-        <option value="">{loading ? 'Đang tải…' : 'Tất cả ' + label.toLowerCase()}</option>
-        {value && !options.length && <option value={value}>{loading ? 'Đang tải…' : 'Chưa xác minh được lựa chọn'}</option>}
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {[...new Set([o.code, o.name].filter(Boolean))].join(' · ') || label + ' #' + o.id}
-          </option>
-        ))}
-      </select>
-      {!loading && !failed && !options.length && (
-        <span role="status">Không tìm thấy {label.toLowerCase()}{value ? ' đã chọn.' : ' phù hợp.'}</span>
-      )}
-      {failed && (
-        <button className={secondary} type="button" onClick={() => retry((n) => n + 1)}>
-          Thử tải lại {label.toLowerCase()}
-        </button>
-      )}
-      {!value && (page > 0 || hasNext) && (
-        <div className={s.line}>
-          <button type="button" className={secondary} disabled={!page} onClick={() => setPage(page - 1)}>
-            Trước
-          </button>
-          <span>Trang {page + 1}</span>
-          <button
-            type="button"
-            className={secondary}
-            disabled={!hasNext}
-            onClick={() => setPage(page + 1)}
-          >
-            Sau
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function UserAdminPage({
   client,
   actorId,
   authControls,
   authCreate,
-  catalog,
+  canReadAuthCatalog,
   canManageRoles,
   currentUrl,
   onNavigate,
@@ -169,7 +52,7 @@ export function UserAdminPage({
   actorId: string;
   authControls?: AuthControls;
   authCreate?: AuthCreate;
-  catalog: ReactNode;
+  canReadAuthCatalog: boolean;
   canManageRoles: boolean;
   currentUrl: string;
   onNavigate: (url: string, replace?: boolean) => void;
@@ -180,35 +63,32 @@ export function UserAdminPage({
   const { tab, filters } = q;
   const isStudent = tab === 'student';
   const accounts = tab === 'accounts';
-  const select = tabSelect[tab];
   const url = USERS_PATH + '?' + directoryUrl(q);
   const params = new URL(currentUrl, window.location.origin).searchParams;
   const legacy = legacyAccountId(params);
-  const showCatalog = !!catalog && params.get('tab') === 'login-roles';
-  const activeTab = showCatalog ? 'login-roles' : accounts ? 'accounts' : 'provision';
-  const accountId = !showCatalog && accounts ? legacy || directoryAccountId(params) : undefined;
+  const catalogRedirect = legacyAuthCatalogUrl(currentUrl, canReadAuthCatalog);
+  const redirecting = Boolean(catalogRedirect);
+  useEffect(() => { if (catalogRedirect) onNavigate(catalogRedirect, true); }, [catalogRedirect, onNavigate]);
+  const activeTab = accounts ? 'accounts' : 'provision';
+  const accountId = !redirecting && accounts ? legacy || directoryAccountId(params) : undefined;
   const [keyword, setKeyword] = useState(filters.keyword ?? '');
-  const [expandedField, setExpandedField] = useState('');
-  const openFields = tabFields[tab].filter((field) => field === expandedField || filters[field]);
   const [selected, setSelected] = useState<string[]>([]);
   const [all, setAll] = useState(false);
-  const [tick, reload] = useState(0);
-  const [response, setResponse] = useState<{ key: string; data?: Directory; error?: unknown }>();
   const [notice, setNotice] = useState('');
   const [target, setTarget] = useState<{ url: string; row: Row }>();
   const [batch, setBatch] = useState<Batch>();
-  const key = (showCatalog ? 'catalog' : url) + '#' + tick;
-  const data = response?.key === key ? response.data : undefined;
-  const error = response?.key === key ? response.error : undefined;
   const scope = JSON.stringify([tab, filters]);
   const pending = pendingBatch(actorId, client.sessionGeneration());
   const filterPending = keyword.trim() !== (filters.keyword ?? '');
-  const validTarget = !showCatalog && target && !accountId && target.url === url && !filterPending;
-  const validBatch = !showCatalog && batch && (batch.previous || (scope === batch.scope && !filterPending));
+  const { data, error, busy, remembered, reload, save } =
+    useUserDirectory(client, q, redirecting, filterPending);
+  const blocked = busy || !!error;
+  const validTarget = !redirecting && target && !accountId && target.url === url && !filterPending;
+  const validBatch = !redirecting && batch && (batch.previous || (scope === batch.scope && !filterPending));
   const visibleFilters = Object.keys(filters).some((field) => accounts || field !== 'status');
   const total = data
     ? filters.status
-      ? data.counts[filters.status as keyof Directory['counts']]
+      ? data.counts[filters.status as Status]
       : Object.values(data.counts).reduce((a, b) => a + b, 0)
     : 0;
 
@@ -216,26 +96,28 @@ export function UserAdminPage({
     setSelected([]);
     setAll(false);
   }
-  function navigate(next: Query, replace = false) {
+  function navigate(next: Query, replace = true) {
     onNavigate(USERS_PATH + '?' + directoryUrl(next), replace);
   }
-  function filter(field: string, value: string, replace = false) {
+  function selectDirectory(next: 'accounts' | 'provision' | ProfileTab) {
+    setNotice('');
+    navigate(remembered(next), false);
+  }
+  function filter(changes: Record<string, string>) {
     const next = { ...filters };
-    if (value) {
-      next[field] = value;
-    } else {
-      delete next[field];
+    for (const [field, value] of Object.entries({ keyword: keyword.trim(), ...changes })) {
+      if (value) next[field] = value;
+      else delete next[field];
     }
-    navigate({ ...q, page: 0, filters: next }, replace);
+    navigate({ ...q, page: 0, filters: next });
   }
   function clear() {
     setKeyword('');
-    setExpandedField('');
     navigate({ ...q, filters: {}, page: 0 });
   }
   function refresh() {
     clearSelection();
-    reload((n) => n + 1);
+    reload();
   }
   function closeAccount() {
     setTarget(undefined);
@@ -253,7 +135,7 @@ export function UserAdminPage({
     if (signal.aborted || !target) {
       return;
     }
-    setResponse({ key, data: next });
+    save(next);
     clearSelection();
     if (accounts) {
       return;
@@ -290,54 +172,36 @@ export function UserAdminPage({
   }, [target, validTarget]);
   useEffect(() => {
     clearSelection();
-    setExpandedField('');
   }, [scope]);
   useEffect(() => {
     setKeyword(filters.keyword ?? '');
   }, [filters.keyword, tab]);
   useEffect(() => {
-    if (keyword.trim() === (filters.keyword ?? '') || showCatalog) {
+    if (keyword.trim() === (filters.keyword ?? '') || redirecting) {
       return;
     }
-    const timer = setTimeout(() => filter('keyword', keyword.trim(), true), 300);
+    const timer = setTimeout(() => filter({ keyword: keyword.trim() }), 300);
     return () => clearTimeout(timer);
-  }, [keyword, url, showCatalog]);
+  }, [keyword, url, redirecting]);
   useEffect(() => {
-    if (showCatalog) {
-      return;
+    if (!redirecting && !blocked && data && q.page > 0 && data.items.length === 0 && total > 0) {
+      const lastPage = Math.max(0, Math.ceil(total / q.size) - 1);
+      if (lastPage < q.page) navigate({ ...q, page: lastPage });
     }
-    const controller = new AbortController();
-    queueMicrotask(() => {
-      if (controller.signal.aborted) {
-        return;
-      }
-      directory(client, q, controller.signal)
-        .then((result) => {
-          if (!controller.signal.aborted) {
-            setResponse({ key, data: result });
-          }
-        })
-        .catch((err) => {
-          if (!controller.signal.aborted) {
-            setResponse({ key, error: err });
-          }
-        });
-    });
-    return () => controller.abort();
-  }, [client, key]);
+  }, [redirecting, blocked, data, q, total]);
 
   const eligible =
     data?.items.filter((row) => row.eligibleForBatch && !row.rootAdmin && row.profileId).map((row) => row.profileId!) ??
     [];
   const wholePage = eligible.length > 0 && eligible.every((p) => selected.includes(p));
   function openDetail(uuid: string) {
-    if (filterPending) {
+    if (blocked) {
       return;
     }
     if (uuid === accountId) {
       closeAccount();
     } else {
-      onNavigate(url + '&accountId=' + encodeURIComponent(uuid), !!accountId);
+      onNavigate(url + '&accountId=' + encodeURIComponent(uuid));
     }
   }
   function toggleProfile(id: string) {
@@ -361,13 +225,12 @@ export function UserAdminPage({
         canManageRoles={canManageRoles}
       />
     ) : null;
-  const allAccounts = data ? data.counts.ACTIVE + data.counts.INCOMPLETE + data.counts.LOCKED : 0;
   const selectionTitle = all ? 'Tất cả ' + formatCount(total) + ' kết quả' : 'Đã chọn ' + formatCount(selected.length);
   return (
     <SplitWorkspace wide="full" inspectorOpen={!!accountId && !legacy} inspector={panel}>
       <header className={s.header}>
         <h1>Quản lý người dùng</h1>
-        {!showCatalog &&
+        {!redirecting &&
           (accounts ? (
             <button
               className={primary}
@@ -384,7 +247,7 @@ export function UserAdminPage({
             <button
               type="button"
               className={primary}
-              disabled={filterPending || !data || (!selected.length && !all) || !!pending}
+              disabled={blocked || !data || (!selected.length && !all) || !!pending}
               onClick={() => setBatch({ scope, tab, selection: payloadSelection(q, selected, all) })}
             >
               <Icon name="users" size={16} /> Xem trước tạo tài khoản
@@ -394,243 +257,136 @@ export function UserAdminPage({
       <EditorialTabs<(typeof tabs)[number]['id']>
         baseId={id}
         ariaLabel="Quản lý người dùng"
-        tabs={catalog ? tabs : tabs.filter((t) => t.id !== 'login-roles')}
+        tabs={tabs}
         activeTab={activeTab}
         onSelect={(next) => {
           if (next === activeTab) {
             return;
           }
           setNotice('');
-          setKeyword('');
-          if (next === 'login-roles') {
-            onNavigate(USERS_PATH + '?tab=login-roles');
-          } else {
-            navigate({ tab: next === 'accounts' ? 'accounts' : 'student', filters: {}, page: 0, size: q.size });
-          }
+          selectDirectory(next);
         }}
       />
-      <section
-        role="tabpanel"
-        id={id + '-panel-' + activeTab}
-        aria-labelledby={id + '-tab-' + activeTab}
-        className={s.stack + (showCatalog ? '' : ' ' + (accounts ? s.accountList : s.provisionList))}
-      >
-        {showCatalog ? (
-          catalog
-        ) : (
-          <>
-            {pending && !batch && (
-              <NoticeBanner
-                tone="warn"
-                title="Lô trước có kết quả chưa rõ."
-                action={
-                  <button
-                    type="button"
-                    className={secondary}
-                    onClick={() => setBatch({ tab: pending.tab, previous: pending })}
-                  >
-                    Đối chiếu lô trước
-                  </button>
-                }
-              />
-            )}
-            {notice && (
-              <NoticeBanner
-                tone={error ? 'warn' : 'ok'}
-                title={error ? notice + ' Chưa tải lại được danh sách.' : notice}
-              />
-            )}
-            {accounts && filters.profileType !== 'system' && isSourceError(error) && (
-              <button type="button" className={s.link} onClick={() => filter('profileType', 'system')}>
-                Xem tài khoản độc lập
-              </button>
-            )}
-            {accounts ? (
-              <div className={s.counts} aria-label="Lọc theo trạng thái">
-                {(['', 'ACTIVE', 'INCOMPLETE', 'LOCKED'] as const).map((status) => (
-                  <button
-                    type="button"
-                    key={status}
-                    aria-pressed={(filters.status ?? '') === status}
-                    onClick={() => filter('status', status)}
-                  >
-                    <span>{status ? statuses[status] : 'Tất cả'}</span>
-                    <strong>{data ? formatCount(status ? data.counts[status] : allAccounts) : '—'}</strong>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className={s.hint}>
-                Hồ sơ chưa có tài khoản. Chọn từng hồ sơ hoặc lọc theo {isStudent ? 'lớp, khoa, khóa học' : 'đơn vị'} để
-                tạo hàng loạt.
-              </p>
-            )}
-            <FilterBar
-              end={
-                visibleFilters && (
-                  <button className={secondary} type="button" onClick={clear}>
-                    Xóa bộ lọc
-                  </button>
-                )
-              }
-            >
-              <SearchBox
-                className={s.search}
-                label="Tìm người dùng"
-                value={keyword}
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={512}
-                placeholder={accounts ? 'Tên đăng nhập, họ tên hoặc mã hồ sơ…' : 'Mã hoặc họ tên…'}
-                onChange={setKeyword}
-              />
-              {!accounts && (
-                <select
-                  className={k.filterSelect}
-                  aria-label="Loại hồ sơ"
-                  value={tab}
-                  onChange={(event) => {
-                    setNotice('');
-                    navigate({
-                      tab: event.target.value === 'staff' ? 'staff' : 'student',
-                      filters: {},
-                      page: 0,
-                      size: q.size,
-                    });
-                  }}
-                >
-                  <option value="student">Sinh viên</option>
-                  <option value="staff">Cán bộ</option>
-                </select>
-              )}
-              <label className={k.srOnly} htmlFor={id + '-state'}>
-                {select.label}
-              </label>
-              <select
-                id={id + '-state'}
-                className={k.filterSelect}
-                value={filters[select.key] ?? ''}
-                onChange={(e) => filter(select.key, e.target.value)}
-              >
-                <option value="">{select.label}</option>
-                {select.values.map((value) => (
-                  <option key={value} value={value}>
-                    {states[value]}
-                  </option>
-                ))}
-              </select>
-              {tabFields[tab].map((field) => (
+      {!redirecting && (
+        <section role="tabpanel" id={id + '-panel-' + activeTab}
+          aria-labelledby={id + '-tab-' + activeTab}
+          className={s.stack + ' ' + (accounts ? s.accountList : s.provisionList)}>
+          {pending && !batch && (
+            <NoticeBanner
+              tone="warn"
+              title="Lô trước có kết quả chưa rõ."
+              action={
                 <button
-                  key={field}
-                  className={secondary}
                   type="button"
-                  aria-expanded={openFields.includes(field)}
+                  className={secondary}
+                  onClick={() => setBatch({ tab: pending.tab, previous: pending })}
+                >
+                  Đối chiếu lô trước
+                </button>
+              }
+            />
+          )}
+          {notice && (
+            <NoticeBanner
+              tone={error ? 'warn' : 'ok'}
+              title={error ? notice + ' Chưa tải lại được danh sách.' : notice}
+            />
+          )}
+          {accounts && filters.profileType !== 'system' && isSourceError(error) && (
+            <button type="button" className={s.link} onClick={() => filter({ profileType: 'system' })}>
+              Xem tài khoản độc lập
+            </button>
+          )}
+          <UserDirectoryFilters client={client} query={q} keyword={keyword}
+            firstRow={blocked ? undefined : data?.items[0]} counts={data?.counts}
+            end={!accounts && (
+              <>
+                <span className={s.hint}>
+                  {isStudent ? 'Sinh viên' : 'Cán bộ'} chưa có tài khoản
+                </span>
+                <SegmentedControl<ProfileTab> ariaLabel="Loại hồ sơ" value={tab}
+                  options={[{ value: 'student', label: 'Sinh viên' }, { value: 'staff', label: 'Cán bộ' }]}
+                  onChange={(next) => { if (next !== tab) selectDirectory(next); }} />
+              </>
+            )}
+            onKeywordChange={setKeyword} onApply={filter} onClear={clear} />
+          {data && !accounts && total > 0 && (
+            <div className={s.selection}>
+              <label className={s.check}>
+                <input
+                  type="checkbox"
+                  checked={all || wholePage}
+                  disabled={blocked || all || !eligible.length}
+                  onChange={() =>
+                    setSelected((old) =>
+                      wholePage ? old.filter((i) => !eligible.includes(i)) : [...new Set([...old, ...eligible])],
+                    )
+                  }
+                />
+                Chọn hồ sơ đủ điều kiện trên trang
+              </label>
+              <span className={s.hint}>{selectionTitle}</span>
+              {!all && (
+                <button
+                  type="button"
+                  className={s.link}
+                  disabled={blocked}
                   onClick={() => {
-                    if (filters[field]) {
-                      filter(field, '');
-                    } else {
-                      setExpandedField(expandedField === field ? '' : field);
-                    }
+                    setAll(true);
+                    setSelected([]);
                   }}
                 >
-                  {filters[field] ? 'Bỏ lọc ' + idFilters[field].toLowerCase() : idFilters[field]}
+                  Chọn mọi kết quả phù hợp ({formatCount(total)})
                 </button>
-              ))}
-            </FilterBar>
-            {openFields.length > 0 && (
-              <div className={s.advanced}>
-                {openFields.map((field) => (
-                  <LookupFilter
-                    key={field}
-                    client={client}
-                    field={field}
-                    value={filters[field]}
-                    apply={(value) => filter(field, value)}
-                  />
-                ))}
-              </div>
-            )}
-            {data && !accounts && total > 0 && (
-              <div className={s.selection}>
-                <label className={s.check}>
-                  <input
-                    type="checkbox"
-                    checked={all || wholePage}
-                    disabled={filterPending || all || !eligible.length}
-                    onChange={() =>
-                      setSelected((old) =>
-                        wholePage ? old.filter((i) => !eligible.includes(i)) : [...new Set([...old, ...eligible])],
-                      )
-                    }
-                  />
-                  Chọn hồ sơ đủ điều kiện trên trang
-                </label>
-                <span className={s.hint}>{selectionTitle}</span>
-                {!all && (
-                  <button
-                    type="button"
-                    className={s.link}
-                    disabled={filterPending}
-                    onClick={() => {
-                      setAll(true);
-                      setSelected([]);
-                    }}
-                  >
-                    Chọn mọi kết quả phù hợp ({formatCount(total)})
-                  </button>
-                )}
-                {(selected.length > 0 || all) && (
-                  <button type="button" className={s.link} onClick={clearSelection}>
-                    Bỏ chọn
-                  </button>
-                )}
-              </div>
-            )}
-            {data?.items.length ? (
-              <>
-                {accounts ? (
-                  <AccountTable rows={data.items} url={url} accountId={accountId} openDetail={openDetail} />
-                ) : (
-                  <ProvisionTable
-                    rows={data.items}
-                    tab={tab}
-                    all={all}
-                    selected={selected}
-                    filterPending={filterPending}
-                    onToggle={toggleProfile}
-                    onCreate={(row) => setTarget({ url, row })}
-                  />
-                )}
-                <PaginationBar
-                  page={{ ...data.page, totalElements: total, totalPages: Math.ceil(total / q.size) }}
-                  pageSizeOptions={[20, 50, 100]}
-                  onPageSizeChange={(size) => navigate({ ...q, size, page: 0 })}
-                  onPageChange={(page) => navigate({ ...q, page })}
+              )}
+              {(selected.length > 0 || all) && (
+                <button type="button" className={s.link} onClick={clearSelection}>
+                  Bỏ chọn
+                </button>
+              )}
+            </div>
+          )}
+          {data?.items.length && error != null ? <StatePanel error={sourceError(error)} onRetry={refresh} /> : null}
+          {data?.items.length ? (
+            <>
+              {accounts ? (
+                <AccountTable busy={blocked} rows={data.items} url={url} accountId={accountId} openDetail={openDetail} />
+              ) : (
+                <ProvisionTable
+                  rows={data.items}
+                  tab={tab}
+                  all={all}
+                  selected={selected}
+                  filterPending={blocked}
+                  onToggle={toggleProfile}
+                  onCreate={(row) => setTarget({ url, row })}
                 />
-              </>
-            ) : (
-              <StatePanel
-                loading={!data && !error}
-                empty={!!data}
-                error={sourceError(error)}
-                onRetry={refresh}
-                emptyTitle={visibleFilters ? 'Không có người dùng phù hợp' : 'Chưa có người dùng trên trang này'}
-                emptyAction={
-                  q.page > 0 ? (
-                    <button type="button" className={secondary} onClick={() => navigate({ ...q, page: 0 })}>
-                      Về trang đầu
-                    </button>
-                  ) : visibleFilters ? (
-                    <button className={secondary} type="button" onClick={clear}>
-                      Xóa bộ lọc
-                    </button>
-                  ) : undefined
-                }
+              )}
+              <PaginationBar disabled={blocked}
+                page={{ ...data.page, totalElements: total, totalPages: Math.ceil(total / q.size) }}
+                pageSizeOptions={[20, 50, 100]}
+                onPageSizeChange={(size) => navigate({ ...q, size, page: 0 })}
+                onPageChange={(page) => navigate({ ...q, page })}
               />
-            )}
-          </>
-        )}
-      </section>
+            </>
+          ) : (
+            <StatePanel
+              loading={busy}
+              empty={!busy && !!data && !error}
+              error={sourceError(error)}
+              onRetry={refresh}
+              emptyTitle={visibleFilters ? 'Không có người dùng phù hợp' : 'Chưa có người dùng trên trang này'}
+              emptyAction={
+                q.page > 0 ? (
+                  <button type="button" className={secondary} onClick={() => navigate({ ...q, page: 0 })}>
+                    Về trang đầu
+                  </button>
+                ) : undefined
+              }
+            />
+          )}
+        </section>
+      )}
       {!accountId && panel}
       {batch && validBatch && (
         <UserBatchDialog

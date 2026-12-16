@@ -1,0 +1,25 @@
+.form {
+  gap: var(--ed-sp-3);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ed-sp-3) var(--ed-sp-4);
+}
+
+.fields > :only-child {
+  grid-column: 1 / -1;
+}
+
+.form textarea {
+  min-height: 64px;
+  height: 64px;
+  resize: vertical;
+}
+
+@media (max-width: 640px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -45,3 +45,7 @@
   padding: 10px 0;
   border-bottom: 1px solid var(--ed-border);
 }
+
+label.permissionRow {
+  justify-content: flex-start;
+}

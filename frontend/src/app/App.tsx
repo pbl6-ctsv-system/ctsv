@@ -1,4 +1,4 @@
-import { AUTH_ACCOUNTS_PATH, AUTH_CATALOG_PATH, systemAccountUrl } from '../shared/authz/adminPaths.mjs';
+import { AUTH_ACCOUNTS_PATH, systemAccountUrl } from '../shared/authz/adminPaths.mjs';
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { AuthProvider, useAuth } from './providers/AuthProvider';
 import { AppShell } from './layouts/AppShell';
@@ -16,7 +16,8 @@ import { createAuthzStore, useAuthzStore } from '../shared/authz/authzStore';
 import { ApiError } from '../shared/auth/auth-client.mjs';
 import { setDefaultAuthzHooks } from '../shared/api/http';
 import { errorMessage } from '../shared/api/error-message';
-import { AuthLoginControls, AuthRbacCatalogView, CreateAccountModal, LoginLayout, LoginPage, newPasswordError } from '../features/auth';
+import { allowNavigation } from '../shared/hooks/useDirtyGuard';
+import { AuthLoginControls, CreateAccountModal, LoginLayout, LoginPage, newPasswordError } from '../features/auth';
 import { Alert } from '../shared/ui/Alert';
 import { Button } from '../shared/ui/Button';
 import { FeedbackProvider } from '../shared/ui/Feedback';
@@ -181,9 +182,25 @@ function Workspace() {
   const [url, setUrl] = useState<string>(() => readBrowserUrl());
   const [restoring, setRestoring] = useState<boolean>(() => normalizePathname(window.location.pathname) !== '/');
   const attemptedRestore = useRef(false);
+  const accepted = useRef({ href: url, index: Number(window.history.state?.ctsvEntry ?? 0) });
 
   useEffect(() => {
-    const onPopState = () => setUrl(readBrowserUrl());
+    if (window.history.state?.ctsvEntry == null) {
+      window.history.replaceState({ ...window.history.state, ctsvEntry: 0 }, '');
+    }
+    const onPopState = (event: PopStateEvent) => {
+      const href = readBrowserUrl();
+      const index = event.state?.ctsvEntry;
+      const last = accepted.current;
+      if (!allowNavigation(last.href, href)) {
+        // Traversal already changed the address. Restore its entry without remounting the form.
+        if (Number.isInteger(index) && last.index !== index) window.history.go(last.index - index);
+        else window.history.pushState({ ctsvEntry: last.index }, '', last.href);
+        return;
+      }
+      accepted.current = { href, index: Number.isInteger(index) ? index : 0 };
+      setUrl(href);
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
@@ -213,7 +230,9 @@ function Workspace() {
     const normalized = normalizePathname(targetUrl.pathname) + targetUrl.search;
     const current = readBrowserUrl();
     if (current !== normalized) {
-      window.history[replace ? 'replaceState' : 'pushState'](null, '', normalized);
+      const index = accepted.current.index + (replace ? 0 : 1);
+      window.history[replace ? 'replaceState' : 'pushState']({ ctsvEntry: index }, '', normalized);
+      accepted.current = { href: normalized, index };
     }
     setUrl(normalized);
   }, []);
@@ -385,6 +404,7 @@ function AccountWorkspace({
 
   const navigateClearingNotice = useCallback(
     (href: string, replace = false) => {
+      if (!allowNavigation(readBrowserUrl(), href)) return;
       setHotSyncNotice('');
       onNavigate(href, replace);
     },
@@ -430,9 +450,10 @@ function AccountWorkspace({
               <AuthAdminPage
                 client={client}
                 view={route.view}
-                onSwitchView={canManageAuth && authFunctions.has('auth.rbac.read')
-                  ? (next) => navigateClearingNotice(next === 'auth' ? AUTH_ACCOUNTS_PATH : AUTH_CATALOG_PATH)
-                  : undefined}
+                currentUrl={url}
+                onNavigate={navigateClearingNotice}
+                key={client.sessionGeneration() + '/' + String(authFunctions.has('auth.rbac.read'))}
+                canSwitchView={canManageAuth && authFunctions.has('auth.rbac.read')}
                 onActivateCtsv={
                   canManageUsers
                     ? (accountId) => navigateClearingNotice(systemAccountUrl(accountId))
@@ -519,7 +540,7 @@ function AccountWorkspace({
                 passwordError={newPasswordError}
                 authControls={canManageAuth ? AuthLoginControls : undefined}
                 authCreate={canManageAuth ? CreateAccountModal : undefined}
-                catalog={authFunctions.has('auth.rbac.read') ? <AuthRbacCatalogView client={client} embedded /> : null}
+                canReadAuthCatalog={authFunctions.has('auth.rbac.read')}
                 canManageRoles={canManageRoles}
                 currentUrl={url}
                 onNavigate={navigateClearingNotice}
@@ -534,7 +555,8 @@ function AccountWorkspace({
             <ChunkErrorBoundary resetKey={pathname} onBackHome={goHome}>
               <AuthzAdminPage
                 client={client}
-                key={String(canManageUsers)}
+                authzRevision={authzState.snapshot?.authzRevision ?? ''}
+                key={client.sessionGeneration() + '/' + String(canManageUsers)}
                 canManageUsers={canManageUsers}
                 currentUrl={url}
                 onNavigate={navigateClearingNotice}

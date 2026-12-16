@@ -4,23 +4,17 @@
   width: 100%;
   overflow-x: auto;
   min-width: 0;
-  transition: opacity 120ms ease;
 }
 
 .tableWrapBusy {
-  opacity: 0.62;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tableWrap {
-    transition: none;
-  }
+  cursor: progress;
 }
 
 .table {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--ed-text-table);
+  font-variant-numeric: tabular-nums;
 }
 
 .table th {
@@ -63,10 +57,12 @@
 }
 
 .tableRowSelected td:first-child {
-  box-shadow: inset 3px 0 0 var(--ed-accent);
+  background: linear-gradient(var(--ed-accent), var(--ed-accent)) left / 3px 100% no-repeat;
 }
 
 .rowTriggerBtn {
+  min-height: 24px;
+  max-width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
@@ -180,7 +176,7 @@
 }
 
 .pageStepBtn {
-  border-color: var(--ed-border-strong);
+  border-color: var(--ed-border-ctrl);
   background: var(--ed-surface);
 }
 
@@ -203,7 +199,7 @@
 
 .pageNumBtnActive {
   background: var(--ed-accent-soft);
-  border-color: var(--ed-accent-border);
+  border-color: var(--ed-accent);
   color: var(--ed-info-text);
   font-weight: 700;
   cursor: default;
@@ -220,7 +216,7 @@
   justify-content: center;
   width: 24px;
   height: 32px;
-  color: var(--ed-text-4);
+  color: var(--ed-text-3);
   font-size: var(--ed-text-sm);
   user-select: none;
 }
@@ -235,6 +231,15 @@
 }
 
 @media (max-width: 640px) {
+  .rowTriggerBtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .tableResponsive {
+    table-layout: fixed;
+  }
+
   .tableResponsive thead {
     position: absolute;
     width: 1px;
@@ -265,17 +270,23 @@
   .tableResponsive tr.tableRowSelected {
     background: var(--ed-selected);
     border-color: var(--ed-accent);
-    box-shadow: inset 3px 0 0 var(--ed-accent);
+    border-left-width: 3px;
+    padding-left: 12px;
   }
 
   .tableResponsive td {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 12px;
     padding: 0;
     border-bottom: 0;
     text-align: right;
+    overflow-wrap: anywhere;
+  }
+
+  .tableResponsive td > :where(div, span) {
+    min-width: 0;
   }
 
   .tableResponsive td[data-label]::before {
@@ -285,10 +296,11 @@
     color: var(--ed-text-3);
     text-align: left;
     flex-shrink: 0;
+    max-width: 42%;
   }
 
   .tableResponsive td:first-child {
-    box-shadow: none;
+    background: none;
     text-align: left;
     padding-bottom: 6px;
     border-bottom: 1px solid var(--ed-border);
@@ -330,12 +342,5 @@
   .pageStepBtn {
     min-width: 44px;
     height: 44px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pageStepBtn,
-  .pageNumBtn {
-    transition: none;
   }
 }

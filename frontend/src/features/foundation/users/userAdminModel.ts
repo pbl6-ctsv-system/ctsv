@@ -1,7 +1,8 @@
+import { AUTH_CATALOG_PATH, USERS_PATH } from '../../../shared/authz/adminPaths.mjs';
+
 export const tabs = [
   { id: 'accounts', label: 'Tài khoản' },
   { id: 'provision', label: 'Cấp từ hồ sơ' },
-  { id: 'login-roles', label: 'Vai trò đăng nhập' },
 ] as const;
 export type ProfileTab = 'student' | 'staff';
 export type Tab = ProfileTab | 'accounts';
@@ -410,4 +411,16 @@ export function createBatchRecoveryStore<T>() {
       }
     },
   };
+}
+
+export function legacyAuthCatalogUrl(currentUrl: string, canReadCatalog: boolean): string | undefined {
+  const params = new URL(currentUrl, 'https://ctsv.invalid').searchParams;
+  if (params.getAll('tab').length !== 1 || params.get('tab') !== 'login-roles') return;
+  if (!canReadCatalog) return USERS_PATH + '?tab=accounts';
+  const next = new URLSearchParams();
+  for (const key of ['catalogView', 'keyword', 'active', 'linked', 'functionId', 'roleId', 'page', 'size']) {
+    const values = params.getAll(key);
+    if (values.length === 1 && values[0] && values[0].length <= 512) next.set(key, values[0]);
+  }
+  return AUTH_CATALOG_PATH + (next.size ? '?' + next.toString() : '');
 }

@@ -64,7 +64,7 @@ public final class UserAdminService {
 
     HasNextPageResponse<FilterOption> filters(ActorSession actor, FilterQuery q) {
         return support.executeInReadTx(() -> {
-            var context = support.source(Set.of(q.kind()));
+            var context = support.source(q.facultyId() == null ? Set.of(q.kind()) : Set.of("classes", "units"));
             support.requireLiveUsersManage(actor);
             return users.filters(q, context.sourceId());
         });

@@ -1,0 +1,215 @@
+.formStack,
+.formSection,
+.linkList,
+.linkItem,
+.field,
+.confirmBox {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--ed-sp-3);
+}
+
+.formStack {
+  gap: var(--ed-sp-4);
+  font: 400 var(--ed-text-base)/1.5 var(--ed-font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--ed-text-1);
+  overflow-wrap: anywhere;
+}
+
+.formStack p,
+.formStack h3 {
+  margin: 0;
+}
+
+.formSection {
+  padding-block-start: var(--ed-sp-4);
+  border-block-start: 1px solid var(--ed-border);
+}
+
+.formSectionHead,
+.linkItemHead,
+.roleRow,
+.sourcePaging,
+.roleGrantRow,
+.confirmBoxActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+}
+
+.formSectionTitle {
+  font-size: var(--ed-text-base);
+}
+
+.field {
+  gap: var(--ed-sp-1);
+}
+
+.field label,
+.linkItemTitle {
+  color: var(--ed-text-2);
+  font-weight: 600;
+  font-size: var(--ed-text-compact);
+}
+
+.field :is(input:not([type='checkbox']), select, textarea) {
+  font: inherit;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--ed-ctrl-h);
+  padding-inline: var(--ed-sp-3);
+  border: 1px solid var(--ed-border-ctrl);
+  border-radius: var(--ed-r-md);
+  color: var(--ed-text-1);
+  background: var(--ed-surface);
+  box-sizing: border-box;
+}
+
+.field :is(input, select, textarea)[aria-invalid='true'] {
+  border-color: var(--ed-danger);
+}
+
+.field textarea {
+  min-height: 92px;
+  padding-block: var(--ed-sp-2);
+  resize: vertical;
+}
+
+.formStack :is(button, input, summary, label, select, textarea) {
+  touch-action: manipulation;
+}
+
+.formStack :is(button, input, summary, select, textarea):focus-visible,
+.formStack [tabindex='-1']:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.fieldHint,
+.sourcePaging,
+.fieldError {
+  font-size: var(--ed-text-compact);
+  color: var(--ed-text-3);
+}
+
+.fieldError {
+  color: var(--ed-err-text);
+  font-weight: 600;
+}
+
+.inlineCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ed-sp-2);
+  cursor: pointer;
+}
+
+.inlineCheck input {
+  margin: 0;
+  flex: none;
+  width: var(--ed-sp-4);
+  height: var(--ed-sp-4);
+  accent-color: var(--ed-accent);
+}
+
+.linkItem {
+  gap: var(--ed-sp-2);
+}
+
+.linkItem + .linkItem {
+  border-block-start: 1px solid var(--ed-border);
+  padding-block-start: var(--ed-sp-3);
+}
+
+.linkRowGrid,
+.credentials {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr);
+  gap: var(--ed-sp-3);
+  align-items: start;
+}
+
+.credentials {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.searchSummary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--ed-accent);
+  font-weight: 600;
+  font-size: var(--ed-text-compact);
+  line-height: var(--ed-ctrl-h-sm);
+}
+
+.sourcePaging {
+  margin-block-start: var(--ed-sp-1);
+}
+
+.sourcePagingBtns {
+  display: inline-flex;
+  gap: var(--ed-sp-1);
+}
+
+.roleRow {
+  padding-block: var(--ed-sp-2);
+  border-block-end: 1px solid var(--ed-border);
+}
+
+.roleRow:last-child {
+  border-block-end: 0;
+}
+
+.roleName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-2);
+  font-weight: 600;
+}
+
+.roleGrantRow {
+  align-items: end;
+}
+
+.roleGrantSelect {
+  flex: 1 1 210px;
+}
+
+.confirmBox {
+  color: var(--ed-warn-text);
+  background: var(--ed-warn-bg);
+  padding: var(--ed-sp-3) var(--ed-sp-4);
+  border-radius: var(--ed-r-md);
+}
+
+.confirmBoxActions {
+  justify-content: end;
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .linkRowGrid,
+  .credentials {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .field :is(input:not([type='checkbox']), select, textarea) {
+    font-size: var(--ed-text-md);
+    min-height: 44px;
+  }
+
+  .searchSummary {
+    line-height: 44px;
+  }
+
+  .formStack button,
+  .inlineCheck {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}

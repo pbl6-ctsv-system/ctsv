@@ -4,6 +4,7 @@ import { Icon } from '../../../shared/ui/Icon';
 import { displayIdentityName, formatViDateTime, moduleShortLabel, permissionDisplayLabel, sortModuleCodes } from './authzAdminModel';
 import type { GrantStatus, GrantSummaryResponse, UserEffectivePermissionsResponse } from './authzAdminTypes';
 import type { useUserInspection } from './useUserInspection';
+import type { GrantAction } from './GrantDetailModal';
 import styles from './UserInspector.module.css';
 
 const grantStatuses = [
@@ -18,7 +19,33 @@ const emptyGrantMessages: Record<GrantStatus, string> = {
   ENDED: 'Chưa có lượt cấp đã kết thúc',
 };
 
-function GrantRow({ grant, onGrant }: {
+type GrantShortcuts = {
+  onEditGrant?: (grant: GrantSummaryResponse, action: Exclude<GrantAction, 'view'>) => void;
+  onShowHistory: (grantId: string) => void;
+};
+
+function GrantActions({ grant, onEditGrant, onShowHistory }: GrantShortcuts & { grant: GrantSummaryResponse }) {
+  const scheduled = grant.grantStatus === 'SCHEDULED';
+  const reference = `lượt cấp #${grant.grantId}`;
+  return (
+    <div className={styles.actions}>
+      {onEditGrant && grant.grantStatus !== 'ENDED' && (
+        <>
+          <button type="button" data-grant-action={`permissions-${grant.grantId}`} aria-label={`Sửa quyền trong ${reference}`}
+            onClick={() => onEditGrant(grant, 'permissions')}>Sửa quyền</button>
+          <button type="button" data-grant-action={`dates-${grant.grantId}`} aria-label={`${scheduled ? 'Đổi lịch' : 'Gia hạn'} ${reference}`}
+            onClick={() => onEditGrant(grant, 'dates')}>{scheduled ? 'Đổi lịch' : 'Gia hạn'}</button>
+          <button type="button" data-grant-action={`revoke-${grant.grantId}`} className={styles.revoke} aria-label={`${scheduled ? 'Hủy lịch' : 'Thu hồi'} ${reference}`}
+            onClick={() => onEditGrant(grant, 'revoke')}>{scheduled ? 'Hủy lịch' : 'Thu hồi'}</button>
+        </>
+      )}
+      <button type="button" aria-label={`Nhật ký ${reference}`}
+        onClick={() => onShowHistory(grant.grantId)}>Nhật ký</button>
+    </div>
+  );
+}
+
+function GrantRow({ grant, onGrant, ...actions }: GrantShortcuts & {
   grant: GrantSummaryResponse;
   onGrant: (grant: GrantSummaryResponse) => void;
 }) {
@@ -33,7 +60,6 @@ function GrantRow({ grant, onGrant }: {
   return (
     <li>
       <button className={styles.grantTrigger} type="button" data-grant-id={grant.grantId}
-        aria-label={[grant.roleName, module, statusLabel, timing, 'Xem lượt cấp'].filter(Boolean).join(' · ')}
         onClick={() => onGrant(grant)}>
         <span className={styles.grantScope}>
           <span className={styles.grantDate}>
@@ -43,13 +69,15 @@ function GrantRow({ grant, onGrant }: {
           <strong>{grant.roleName}</strong>
           <span className={styles.hint}>{module}</span>
         </span>
+        <span className={kitStyles.srOnly}>Xem lượt cấp</span>
         <span className={styles.grantAction} aria-hidden="true"><Icon name="chevron" size={15} /></span>
       </button>
+      <GrantActions grant={grant} {...actions} />
     </li>
   );
 }
 
-function ActiveGrants({ items, onGrant }: {
+function ActiveGrants({ items, onGrant, ...actions }: GrantShortcuts & {
   items: readonly GrantSummaryResponse[];
   onGrant: (grant: GrantSummaryResponse) => void;
 }) {
@@ -71,16 +99,17 @@ function ActiveGrants({ items, onGrant }: {
           return (
             <li key={grant.grantId}>
               <button className={styles.grantTrigger} type="button" data-grant-id={grant.grantId}
-                aria-label={`${role.name} · ${module} · ${timing} · Xem quyền`}
                 onClick={() => onGrant(grant)}>
+                <span className={kitStyles.srOnly}>{role.name} · </span>
                 <span className={styles.grantScope}>
                   <span className={styles.moduleName}>{module}</span>
                   <span className={styles.hint}>{timing}</span>
                 </span>
-                <span className={styles.grantAction} aria-hidden="true">
+                <span className={styles.grantAction}>
                   Xem quyền <Icon name="chevron" size={14} />
                 </span>
               </button>
+              <GrantActions grant={grant} {...actions} />
             </li>
           );
         })}
@@ -122,13 +151,15 @@ function EffectivePermissionSummary({ data, open, onToggle }: {
 
 export function UserInspector({
   userId, inspection, summaryOpen, onSummaryToggle, onPage, onStatusChange, onClose, onGrant, onCreate, restoreGrantFocus,
-  canCreate = true, returnAction,
-}: {
+  canCreate = true, returnAction, onEditGrant, onShowHistory, size, onSizeChange,
+}: Required<GrantShortcuts> & {
   userId: string;
   inspection: ReturnType<typeof useUserInspection>;
   summaryOpen: boolean;
   onSummaryToggle: (open: boolean) => void;
   onPage: (page: number) => void;
+  size: number;
+  onSizeChange: (size: number) => void;
   onStatusChange: (status: GrantStatus) => void;
   onClose: () => void;
   onGrant: (grant: GrantSummaryResponse) => void;
@@ -147,10 +178,11 @@ export function UserInspector({
     return () => cancelAnimationFrame(frame);
   }, [restoreGrantFocus]);
   const {
-    data, grants, tabTotals, identityError, grantsError, grantsLoading, page = 0, status = 'ACTIVE',
+    data, grants, tabTotals, identityError, identityLoading, grantsError, grantsLoading, page = 0, status = 'ACTIVE',
   } = inspection ?? {};
   const activeTab = status === 'ACTIVE';
   const totalPages = grants?.page.totalPages ?? 0;
+  const actions = { onGrant, onShowHistory, onEditGrant: data?.active ? onEditGrant : undefined };
   const tabs = grantStatuses.map((tab) => ({ ...tab, count: tabTotals?.[tab.id] }));
   const title = data ? displayIdentityName(data.fullName, data.email, userId) : 'Quyền trực tiếp';
   const subtitle = [
@@ -161,23 +193,22 @@ export function UserInspector({
   return (
     <SideInspector
       ariaLabel="Quyền trực tiếp của người dùng"
-      className={styles.panel}
       focusKey={userId}
       title={title}
       subtitle={subtitle || (data?.fullName ? `Danh tính #${userId}` : undefined)}
-      statusBadge={data && <StatusTag tone={data.active ? 'ok' : 'err'}
-        label={data.active ? 'Danh tính hoạt động' : 'Danh tính đã khóa'} />}
       onClose={onClose}
       footer={canCreate && data?.active && (
-        <button type="button" className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnFull}`}
+        <button type="button" data-grant-action="create" disabled={identityLoading}
+          className={`${kitStyles.btn} ${kitStyles.btnPrimary} ${kitStyles.btnFull}`}
           onClick={() => onCreate(data)}>
           Cấp thêm vai trò
         </button>
       )}
     >
-      {returnAction && (
+      {(data || returnAction) && (
         <div className={styles.accessLink}>
-          <span>Kiểm tra truy cập</span>
+          {data && <StatusTag tone={data.active ? 'ok' : 'err'}
+            label={data.active ? 'Danh tính hoạt động' : 'Danh tính đã khóa'} />}
           {returnAction}
         </div>
       )}
@@ -194,25 +225,33 @@ export function UserInspector({
           <EditorialTabs<GrantStatus> baseId={tabsId} ariaLabel="Trạng thái lượt cấp"
             tabs={tabs} activeTab={status} onSelect={onStatusChange} />
         </div>
-        <div className={styles.grantPanel} role="tabpanel" id={`${tabsId}-panel-${status}`}
+        <div className={styles.grantPanel} role="tabpanel" id={`${tabsId}-panel-${status}`} aria-busy={grantsLoading}
           aria-labelledby={`${tabsId}-tab-${status}`}>
           <StatePanel
-            loading={!inspection || grantsLoading}
+            loading={!inspection || (grantsLoading && !grants)}
             error={grantsError}
-            empty={grants?.items.length === 0}
+            empty={!grantsLoading && grants?.items.length === 0}
             emptyTitle={page > 0 ? 'Không còn lượt cấp trên trang này' : emptyGrantMessages[status]}
             onRetry={inspection?.retryGrants}
           />
-          {activeTab && !!grants?.items.length && <ActiveGrants items={grants.items} onGrant={onGrant} />}
-          {!activeTab && !!grants?.items.length && (
-            <ul className={styles.grantList}>
-              {grants.items.map((grant) => <GrantRow key={grant.grantId} grant={grant} onGrant={onGrant} />)}
-            </ul>
+          {grantsLoading && grants && <span role="status" className={kitStyles.srOnly}>Đang tải lượt cấp…</span>}
+          {!!grants?.items.length && (
+            <div inert={grantsLoading || (identityLoading && !!data)}>
+              {activeTab ? <ActiveGrants items={grants.items} {...actions} /> : (
+                <ul className={styles.grantList}>
+                  {grants.items.map((grant) => <GrantRow key={grant.grantId} grant={grant} {...actions} />)}
+                </ul>
+              )}
+            </div>
           )}
-          {(page > 0 || totalPages > 1) && (
+          {(page > 0 || totalPages > 1 || size > 20) && (
             <div className={styles.pagination}>
-              <button className={kitStyles.btn} type="button" disabled={!page} onClick={() => onPage(page - 1)}>Trang trước</button>
-              <button className={kitStyles.btn} type="button" disabled={page + 1 >= totalPages} onClick={() => onPage(page + 1)}>Trang sau</button>
+              <button className={kitStyles.btn} type="button" disabled={grantsLoading || !page} onClick={() => onPage(page - 1)}>Trang trước</button>
+              <select aria-label="Số lượt cấp mỗi trang" value={size} disabled={grantsLoading}
+                onChange={(event) => onSizeChange(Number(event.currentTarget.value))}>
+                {[20, 50, 100].map((value) => <option value={value} key={value}>{value}</option>)}
+              </select>
+              <button className={kitStyles.btn} type="button" disabled={grantsLoading || page + 1 >= totalPages} onClick={() => onPage(page + 1)}>Trang sau</button>
             </div>
           )}
           {activeTab && data && (

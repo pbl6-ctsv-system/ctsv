@@ -50,9 +50,13 @@ export async function lookup(
   page: number,
   signal: AbortSignal,
   id?: string,
+  facultyId?: string,
 ) {
   const kind = key === 'classId' ? 'classes' : key === 'cohortId' ? 'cohorts' : 'units';
   const params = new URLSearchParams({ kind });
+  if (kind === 'classes' && facultyId) {
+    params.set('facultyId', facultyId);
+  }
   if (id) {
     params.set('id', id);
   } else {

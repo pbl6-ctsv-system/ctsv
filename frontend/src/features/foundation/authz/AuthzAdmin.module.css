@@ -60,42 +60,10 @@
   align-items: center;
 }
 
-.badgeInline {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  width: fit-content;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: var(--ed-r-sm);
-  font-size: var(--ed-text-xs);
-  font-weight: 600;
-  white-space: nowrap;
-}
 
-.badgeEnded {
-  background: var(--ed-muted-bg);
-  color: var(--ed-muted-text);
-  border: 1px solid var(--ed-muted-border);
-}
 
-.badgeDanger {
-  background: var(--ed-err-bg);
-  color: var(--ed-err-text);
-  border: 1px solid var(--ed-err-border);
-}
 
-.badgeProtected {
-  background: var(--ed-prot-bg);
-  color: var(--ed-prot-text);
-  border: 1px solid var(--ed-prot-border);
-}
 
-.badgeCreate {
-  background: var(--ed-ok-bg);
-  color: var(--ed-ok-text);
-  border: 1px solid var(--ed-ok-border);
-}
 
 .formStack {
   display: flex;
@@ -139,29 +107,8 @@
   flex-shrink: 0;
 }
 
-.permList {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 340px;
-  overflow-y: auto;
-  padding: 2px;
-}
 
-.permRow {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--ed-sp-3);
-  padding: 10px 12px;
-  border: 1px solid var(--ed-border-strong);
-  border-radius: var(--ed-r-md);
-  background: var(--ed-surface);
-}
 
-.permRowMuted {
-  background: var(--ed-panel);
-}
 
 .permCheckLabel {
   display: flex;
@@ -189,11 +136,6 @@
   font-size: var(--ed-text-sm);
 }
 
-.compactBtn {
-  height: var(--ed-ctrl-h-sm);
-  padding: 0 11px;
-  font-size: var(--ed-text-sm);
-}
 
 /* Flat Editorial modal sections & hairline lists (zero card-in-card) */
 .modalStack {

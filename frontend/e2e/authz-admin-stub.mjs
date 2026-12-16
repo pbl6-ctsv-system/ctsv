@@ -601,6 +601,15 @@ export function createAdminFixtures(extraSubsystem = null) {
   };
 }
 
+function offsetPage(list, params) {
+  const number = Number(params.get('page') ?? 0);
+  const size = Number(params.get('size') ?? 20);
+  return {
+    items: list.slice(number * size, (number + 1) * size),
+    page: { number, size, totalElements: list.length, totalPages: Math.ceil(list.length / size) },
+  };
+}
+
 export async function registerAdminStubRoutes({
   page,
   fixtures,
@@ -949,14 +958,24 @@ export async function registerAdminStubRoutes({
 
     if (pathname === '/api/xac-thuc/tai-khoan' && method === 'GET') {
       const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      const active = url.searchParams.get('active');
+      const roleId = url.searchParams.get('roleId');
+      const showRoles = bootstrapBody.authFunctions.includes('auth.rbac.read');
+      if (roleId && !showRoles) return route.fulfill({ status: 403, json: { code: 'FORBIDDEN' } });
       const allAccounts = Array.from(authAccounts.values())
-        .map((a) => ({ accountId: a.accountId, username: a.username, active: a.active }))
+        .filter((a) => active == null || a.active === (active === 'true'))
+        .filter((a) => !roleId || a.roleIds.includes(roleId))
+        .map((a) => ({
+          accountId: a.accountId, username: a.username, active: a.active,
+          ...(showRoles && { assignedRoles: stubAuthRoles.filter((role) => a.roleIds.includes(role.id)) }),
+        }))
         .filter((a) => !q || a.username.toLowerCase().includes(q));
       const p = Number(url.searchParams.get('page') ?? 0);
       const s = Number(url.searchParams.get('size') ?? 20);
       return route.fulfill({
         json: {
           items: allAccounts.slice(p * s, p * s + s),
+          ...(showRoles && { roleOptions: stubAuthRoles }),
           page: p,
           size: s,
           totalElements: allAccounts.length,
@@ -986,7 +1005,20 @@ export async function registerAdminStubRoutes({
     const sub = pathname.slice(BASE_ADMIN.length);
 
     if (sub === '/vai-tro' && method === 'GET') {
-      return route.fulfill({ json: fixtures.roles });
+      if (url.searchParams.get('includeTemplates') !== 'true') return route.fulfill({ json: fixtures.roles });
+      const roles = fixtures.roles.map((role) => ({
+        ...role,
+        // Other pairs exercise the on-demand fallback for newly registered modules.
+        templates: role.supportedModuleCodes.filter((m) => ['DRL', 'CTSV'].includes(m)).map((moduleCode) => {
+          const template = fixtures.templates.get(role.roleCode + ':' + moduleCode);
+          return {
+            roleCode: role.roleCode, moduleCode,
+            permissions: template?.permissions ?? [],
+            etag: fixtures.opaqueTemplateEtag(role.roleCode, moduleCode, template?.rev ?? 1),
+          };
+        }),
+      }));
+      return route.fulfill({ json: roles });
     }
     const tplMatch = sub.match(/^\/vai-tro\/([^/]+)\/phan-he\/([^/]+)\/quyen$/);
     if (tplMatch) {
@@ -1081,9 +1113,18 @@ export async function registerAdminStubRoutes({
       const targetId = url.searchParams.get('targetId');
       if (targetId) list = list.filter((a) => a.targetId === targetId);
       if (targetType) list = list.filter((a) => a.targetType === targetType);
-      return route.fulfill({
-        json: { items: list, page: { number: 0, size: 20, totalElements: list.length, totalPages: 1 } },
-      });
+      const action = url.searchParams.get('action');
+      const keyword = url.searchParams.get('keyword')?.toLocaleLowerCase('vi-VN');
+      const actor = url.searchParams.get('actorUserId');
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      if (actor) list = list.filter((a) => a.actorUserId === actor);
+      if (action) list = list.filter((a) => a.action === action);
+      if (from) list = list.filter((a) => Date.parse(a.createdAt) >= Date.parse(from));
+      if (to) list = list.filter((a) => Date.parse(a.createdAt) < Date.parse(to));
+      if (keyword) list = list.filter((a) => [a.actorDisplayName, a.action, a.reason, a.targetId, a.targetType]
+        .some((v) => v?.toLocaleLowerCase('vi-VN').includes(keyword)));
+      return route.fulfill({ json: offsetPage(list, url.searchParams) });
     }
 
     if (sub === '/cap-quyen' && method === 'GET') {
@@ -1098,6 +1139,13 @@ export async function registerAdminStubRoutes({
       if (roleCode) list = list.filter((g) => g.roleCode === roleCode);
       if (moduleCode) list = list.filter((g) => g.moduleCode === moduleCode);
       if (status) list = list.filter((g) => g.grantStatus === status);
+      const profileType = url.searchParams.get('profileType');
+      if (profileType) list = list.filter((grant) => {
+        const identity = fixtures.identities.find((person) => person.userId === grant.userId);
+        return profileType === 'staff' ? identity?.staffId != null : identity?.studentId != null;
+      });
+      const keyword = url.searchParams.get('keyword')?.toLocaleLowerCase('vi-VN');
+      if (keyword) list = list.filter((g) => g.fullName?.toLocaleLowerCase('vi-VN').includes(keyword));
       return route.fulfill({
         json: {
           items: list.slice(number * size, (number + 1) * size).map(fixtures.toGrantSummary),
@@ -1236,8 +1284,16 @@ export async function registerAdminStubRoutes({
     const effMatch = sub.match(/^\/nguoi-dung\/([^/]+)\/hieu-luc$/);
     if (effMatch && method === 'GET') {
       const u = fixtures.identities.find((x) => x.userId === effMatch[1]);
+      if (!u) return route.fulfill({ status: 404, json: { errorCode: 'RESOURCE_NOT_FOUND' } });
+      const grantCounts = { ACTIVE: 0, SCHEDULED: 0, ENDED: 0 };
+      for (const grant of fixtures.grants) {
+        if (grant.userId === u.userId) grantCounts[grant.grantStatus]++;
+      }
       return route.fulfill({
         json: {
+          grantCounts,
+          ...(bootstrapBody.platformPermissions.includes('ctsv.users.manage') && u.userId !== '1'
+            ? { accountIds: u.accountIds } : {}),
           userId: u.userId,
           fullName: u.fullName,
           email: u.email,
@@ -1290,16 +1346,28 @@ export async function registerAdminStubRoutes({
       }
       if (kw) {
         list = list.filter(
-          (u) => u.fullName.toLowerCase().includes(kw) || u.email.toLowerCase().includes(kw),
+          (u) => u.fullName?.toLowerCase().includes(kw) || u.email?.toLowerCase().includes(kw),
         );
       }
       if (act === 'true') list = list.filter((u) => u.active);
       if (act === 'false') list = list.filter((u) => !u.active);
       if (pType === 'staff') list = list.filter((u) => u.staffId !== null);
       if (pType === 'student') list = list.filter((u) => u.studentId !== null);
-      return route.fulfill({
-        json: { items: list, page: { number: 0, size: 10, totalElements: list.length, totalPages: 1 } },
-      });
+      const role = url.searchParams.get('grantRoleCode');
+      const module = url.searchParams.get('grantModuleCode');
+      const granted = url.searchParams.get('hasActiveGrant');
+      if (role || module || granted) {
+        list = list.filter((u) => fixtures.grants.some((g) => g.userId === u.userId && g.grantStatus === 'ACTIVE'
+          && (!role || g.roleCode === role) && (!module || g.moduleCode === module)) === (granted !== 'false'));
+      }
+      if (!recipientRole && !recipientModule) {
+        list = list.map((user) => ({
+          ...user,
+          activeGrants: fixtures.grants.filter((g) => g.userId === user.userId && g.grantStatus === 'ACTIVE')
+            .map(({ roleCode, roleName, moduleCode }) => ({ roleCode, roleName, moduleCode })),
+        }));
+      }
+      return route.fulfill({ json: offsetPage(list, url.searchParams) });
     }
 
     if (sub === '/nguoi-dung' && method === 'POST') {

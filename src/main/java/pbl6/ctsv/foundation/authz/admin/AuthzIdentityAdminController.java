@@ -21,6 +21,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.FieldError;
+import pbl6.ctsv.foundation.authz.PermissionResolver;
+import pbl6.ctsv.foundation.authz.PermissionResolver.GrantModuleCode;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActiveGrantFilter;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActorSession;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.CreateIdentityCommand;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.HasNextPageResponse;
@@ -44,6 +47,8 @@ public final class AuthzIdentityAdminController {
     private static final Set<String> UPDATE_IDENTITY_FIELDS =
             Set.of("fullName", "email", "active", "profiles", "reason");
     private static final Set<String> PROFILE_ATTACHMENT_FIELDS = Set.of("profileType", "profileId");
+    private static final Set<String> DIRECT_ROLES = Set.of(
+            PermissionResolver.ADMIN_ROLE_CODE, "pho_hieu_truong", "pho_truong_phong", "cv_ctsv");
 
     private final AuthzIdentityAdminService identityService;
     private final AuthzAdminSupport support;
@@ -65,14 +70,22 @@ public final class AuthzIdentityAdminController {
             @RequestParam(required = false) String size,
             @RequestParam(required = false) String roleCode,
             @RequestParam(required = false) String moduleCode,
-            @RequestParam(required = false) String userId) {
+            @RequestParam(required = false) String userId,
+            @RequestParam(required = false) String grantRoleCode,
+            @RequestParam(required = false) String grantModuleCode,
+            @RequestParam(required = false) String hasActiveGrant) {
         var actor = ActorSession.from(http.requireContext(request));
         if (roleCode == null && moduleCode == null && userId == null) {
             return support.executeAuthorizedRead(actor,
-                    () -> listIdentitiesInReadTx(actor, keyword, active, profileType, page, size, null));
+                    () -> listIdentitiesInReadTx(actor, keyword, active, profileType, page, size, null,
+                            parseActiveGrantFilter(grantRoleCode, grantModuleCode, hasActiveGrant)));
         }
 
         support.precheckLiveRolesManage(actor);
+        if (grantRoleCode != null || grantModuleCode != null || hasActiveGrant != null) {
+            throw AuthzException.validation("Không kết hợp bộ lọc lượt cấp với bộ lọc ứng viên.",
+                    List.of(new FieldError("roleCode", "Chỉ dùng một nhóm bộ lọc.", "VALIDATION_ERROR")));
+        }
         var module = http.parseOptionalModule(moduleCode, "moduleCode");
         var rule = GrantRecipientRule.forGrant(roleCode == null ? null : roleCode.trim(), module);
         if (rule == null) {
@@ -85,17 +98,36 @@ public final class AuthzIdentityAdminController {
             var source = support.source(GrantRecipientRule.SOURCE_RESOURCES);
             support.requireLiveRolesManageForRead(actor);
             return listIdentitiesInReadTx(actor, keyword, active, profileType, page, size,
-                    new PickerScope(rule, source.sourceId(), targetId));
+                    new PickerScope(rule, source.sourceId(), targetId), null);
         });
     }
 
+    private ActiveGrantFilter parseActiveGrantFilter(String roleCode, String moduleCode, String hasActiveGrant) {
+        String role = roleCode == null || roleCode.isBlank() ? null : roleCode.trim();
+        var module = http.parseOptionalModule(moduleCode, "grantModuleCode");
+        var required = http.parseOptionalBooleanParam(hasActiveGrant, "hasActiveGrant");
+        if (role == null && module == null && required == null) {
+            return null;
+        }
+        if (role != null && !DIRECT_ROLES.contains(role)) {
+            throw AuthzException.validation("Vai trò không thể được cấp trực tiếp.",
+                    List.of(new FieldError("grantRoleCode", "Chọn vai trò gán trực tiếp.", "VALIDATION_ERROR")));
+        }
+        if (role != null && module != null
+                && PermissionResolver.ADMIN_ROLE_CODE.equals(role) != (module == GrantModuleCode.CTSV)) {
+            throw AuthzException.validation("Vai trò và phân hệ không tương thích.",
+                    List.of(new FieldError("grantModuleCode", "Chọn phân hệ phù hợp với vai trò.", "VALIDATION_ERROR")));
+        }
+        return new ActiveGrantFilter(role, module, !Boolean.FALSE.equals(required));
+    }
+
     private PageResponse<IdentitySummaryResponse> listIdentitiesInReadTx(ActorSession actor, String keyword,
-            String active, String profileType, String page, String size, PickerScope scope) {
+            String active, String profileType, String page, String size, PickerScope scope, ActiveGrantFilter grants) {
         Boolean parsedActive = http.parseOptionalBooleanParam(active, "active");
         Integer parsedPage = http.parseOptionalIntParam(page, "page");
         Integer parsedSize = http.parseOptionalIntParam(size, "size");
         return identityService.listIdentitiesInAuthorizedReadTx(
-                actor, keyword, parsedActive, profileType, parsedPage, parsedSize, scope);
+                actor, keyword, parsedActive, profileType, parsedPage, parsedSize, scope, grants);
     }
 
     @GetMapping(AuthzAdminHttp.IDENTITIES_ROUTE + "/{userId}")

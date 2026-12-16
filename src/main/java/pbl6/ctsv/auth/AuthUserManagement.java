@@ -3,6 +3,7 @@ package pbl6.ctsv.auth;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,15 +61,23 @@ final class AuthUserManagement implements AuthUserManagementPort {
         }
     }
 
+    // MaVaiTro is unique. Even a disabled AUTH_ADMIN role protects its accounts. Portal
+    // access, in contrast, requires both an active role and an active function.
     private static final String ACCOUNT_COLUMNS = """
             SELECT a.ID, a.TenDangNhap, a.TenDangNhapChuanHoa, a.TrangThai, a.PhienBanToken, a.PhienBan,
-                   CASE WHEN EXISTS(SELECT 1 FROM dbo.TaiKhoan_VaiTro t JOIN dbo.VaiTro r ON r.ID=t.VaiTroID
-                       WHERE t.TaiKhoanID=a.ID AND r.MaVaiTro=N'AUTH_ADMIN') THEN 1 ELSE 0 END root_admin,
-                   CASE WHEN EXISTS(SELECT 1 FROM dbo.TaiKhoan_VaiTro t JOIN dbo.VaiTro r ON r.ID=t.VaiTroID AND r.TrangThai=1
-                       JOIN dbo.VaiTro_ChucNang rf ON rf.VaiTroID=r.ID JOIN dbo.ChucNang f ON f.ID=rf.ChucNangID
-                       WHERE t.TaiKhoanID=a.ID AND f.TrangThai=1 AND f.MaChucNang=N'ctsv.access') THEN 1 ELSE 0 END access_flag
+                   IIF(a.ID IN (SELECT t.TaiKhoanID FROM dbo.TaiKhoan_VaiTro t WHERE t.VaiTroID=(
+                       SELECT ID FROM dbo.VaiTro WHERE MaVaiTro=N'AUTH_ADMIN')),1,0) root_admin,
+                   IIF(a.ID IN (SELECT t.TaiKhoanID FROM dbo.TaiKhoan_VaiTro t WHERE t.VaiTroID IN (
+                       SELECT r.ID FROM dbo.VaiTro r JOIN dbo.VaiTro_ChucNang rf ON rf.VaiTroID=r.ID
+                       JOIN dbo.ChucNang f ON f.ID=rf.ChucNangID
+                       WHERE r.TrangThai=1 AND f.TrangThai=1 AND f.MaChucNang=N'ctsv.access')),1,0) access_flag
             FROM dbo.TaiKhoan a
             """;
+
+    private static final Comparator<VerifiedProfileLink> LINK_ORDER = Comparator
+            .comparing(VerifiedProfileLink::profileType)
+            .thenComparing(VerifiedProfileLink::sourceSystem)
+            .thenComparing(VerifiedProfileLink::sourceId);
 
     public List<Account> directory() {
         return read(null);
@@ -117,12 +126,18 @@ final class AuthUserManagement implements AuthUserManagementPort {
             db.jdbc.query("""
                     SELECT TaiKhoanID,HeThongNguon,LoaiHoSo,DinhDanhNguon FROM dbo.LienKetHoSo
                     WHERE KetThucLuc IS NULL AND XacMinhLuc IS NOT NULL
-                    """ + linkFilter + " ORDER BY TaiKhoanID,LoaiHoSo,HeThongNguon,DinhDanhNguon", rs -> {
+                    """ + linkFilter, rs -> {
                 var associated = links.get(UUID.fromString(rs.getString(1)));
                 if (associated != null) {
                     associated.add(new VerifiedProfileLink(rs.getString(2), rs.getString(3), rs.getString(4)));
                 }
             }, params);
+            // Only multi-profile accounts need ordering for a stable detail ETag.
+            links.values().forEach(associated -> {
+                if (associated.size() > 1) {
+                    associated.sort(LINK_ORDER);
+                }
+            });
         }
         return rows;
     }

@@ -46,7 +46,7 @@
 .btnSecondary {
   background: var(--ed-surface);
   color: var(--ed-text-2);
-  border-color: var(--ed-border-strong);
+  border-color: var(--ed-border-ctrl);
   font-weight: 500;
 }
 
@@ -68,12 +68,12 @@
 .btnDangerGhost {
   background: var(--ed-surface);
   color: var(--ed-danger);
-  border-color: var(--ed-danger-border);
+  border-color: var(--ed-danger);
 }
 
 .btnDangerGhost:hover:not(:disabled) {
   background: var(--ed-danger-hover-bg);
-  border-color: var(--ed-danger-border-hover);
+  border-color: var(--ed-danger-hover);
 }
 
 .btnCompact {
@@ -136,22 +136,17 @@
 
 @media (max-width: 640px) {
   .btn {
+    min-width: 44px;
+    max-width: 100%;
     min-height: 44px;
-  }
-
-  .btnCompact {
-    min-height: 44px;
+    height: auto;
+    padding-block: 8px;
+    line-height: 1.35;
+    white-space: normal;
   }
 
   .iconCloseBtn {
     width: 44px;
     height: 44px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .btn,
-  .iconCloseBtn {
-    transition: none;
   }
 }

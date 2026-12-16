@@ -17,7 +17,7 @@ final class UserAdminDtos {
     static final Set<String> TABS = Set.of("student", "staff", "system");
     static final List<String> STATUSES = List.of("ACTIVE", "LOCKED", "INCOMPLETE", "NO_ACCOUNT");
 
-    record FilterQuery(String kind, Long id, String keyword, int page, int size) {}
+    record FilterQuery(String kind, Long id, Long facultyId, String keyword, int page, int size) {}
 
     record FilterOption(String id, String code, String name) {}
 

@@ -2,15 +2,14 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../../../shared/api/error-message';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { AuthClient } from '../../../shared/types/api';
-import { StatusTag, kitStyles } from '../../../shared/ui/kit';
-import { createGrant, getRoleTemplate, listGrants, listIdentities } from './authzAdminApi';
+import { kitStyles } from '../../../shared/ui/kit';
+import { createGrant, getRoleTemplate, listIdentities } from './authzAdminApi';
 import {
   InlineBanner,
   ReasonField,
-  StatePanel,
   UserPicker,
 } from './AuthzAdminComponents';
-import { GrantActionDrawer } from './GrantActionDrawer';
+import { GrantActionDrawer, useGrantForm } from './GrantActionDrawer';
 import {
   buildCreateGrantDeniedCodes,
   createIdempotencyKey,
@@ -19,9 +18,6 @@ import {
   extractFieldErrorMap,
   filterRoleModuleOptions,
   moduleLabel,
-  formatViDateTime,
-  permissionDisplayLabel,
-  scopeLabel,
   toLocalDateTimeInput,
   toUtcIso,
   validateGrantWindow,
@@ -30,28 +26,17 @@ import {
 import type {
   CreateGrantPayload,
   GrantDetailResponse,
-  GrantSummaryResponse,
   IdentitySummaryResponse,
   RoleTemplateResponse,
   SharedAuthzCatalog,
 } from './authzAdminTypes';
 import styles from './AuthzAdmin.module.css';
-import drawerStyles from './CreateGrantModal.module.css';
+import { GrantComparison, GrantPermissionPreview } from './CreateGrantModal.sections';
 
 type RecipientCheck =
   | { key: string; state: 'eligible'; requiresConfirmation: boolean }
   | { key: string; state: 'ineligible' }
   | { key: string; state: 'error'; error: unknown };
-
-const comparisonStatuses = ['ACTIVE', 'SCHEDULED'] as const;
-const comparisonPageSize = 10;
-
-type GrantComparison = {
-  key: string;
-  grants?: GrantSummaryResponse[];
-  more?: boolean;
-  error?: unknown;
-};
 
 export function CreateGrantModal({
   client,
@@ -80,6 +65,7 @@ export function CreateGrantModal({
   const fromErrorId = useId();
   const toId = useId();
   const toErrorId = useId();
+  const employmentErrorId = useId();
 
   const { roles, rolesLoading, rolesError, refreshRoles, permissions, permsLoading, permsError, refreshPermissions } = catalog;
   const directRoles = useMemo(
@@ -121,9 +107,7 @@ export function CreateGrantModal({
     : recipientKey && recipientCheck?.key === recipientKey ? recipientCheck : null;
   const requiresConfirmation = currentRecipientCheck?.state === 'eligible' && currentRecipientCheck.requiresConfirmation;
   const confirmedEmployment = requiresConfirmation && confirmedRecipientKey === recipientKey;
-  const recipientBlocked = usesStaffEligibility && (
-    currentRecipientCheck?.state !== 'eligible' || (requiresConfirmation && !confirmedEmployment)
-  );
+  const recipientBlocked = usesStaffEligibility && !!recipientId && currentRecipientCheck?.state !== 'eligible';
   let modulePlaceholder = 'Chọn phân hệ';
   if (!selectedRole) {
     modulePlaceholder = 'Chọn vai trò trước';
@@ -149,13 +133,7 @@ export function CreateGrantModal({
   const [templateError, setTemplateError] = useState<unknown>(null);
   const [templateReloadTick, setTemplateReloadTick] = useState<number>(0);
 
-  const [comparisonOpen, setComparisonOpen] = useState(false);
-  const [comparisonTick, setComparisonTick] = useState(0);
-  const [comparison, setComparison] = useState<GrantComparison | null>(null);
-  const comparisonKey = recipientId && isModuleSupported
-    ? `${recipientId}/${selectedRoleCode}/${moduleCode}/${comparisonTick}`
-    : '';
-  const currentComparison = comparison?.key === comparisonKey ? comparison : null;
+  const [comparisonVersion, setComparisonVersion] = useState(0);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<unknown>(null);
@@ -166,7 +144,9 @@ export function CreateGrantModal({
       ? 'Cần xác nhận cán bộ hiện còn công tác trước khi cấp quyền.'
       : extractConflictDetail(submitError) || errorMessage(submitError);
   const [busy, setBusy] = useState<boolean>(false);
-  const formRef = useRef<HTMLFormElement>(null);
+  const dirty = Boolean(roleCode || chosenModule || reason || !immediate || !unlimited
+    || uncheckedCodes.size || confirmedEmployment || (!fixedRecipient && pickedUser?.userId !== initialUser?.userId));
+  const { formRef, close, focusInvalidField } = useGrantForm(dirty, busy, onClose);
   useEffect(() => {
     if (submitError) {
       formRef.current?.scrollIntoView({ block: 'start' });
@@ -207,40 +187,6 @@ export function CreateGrantModal({
   }, [client, selectedRoleCode, moduleCode, recipientId, recipientKey, hasPickerProof]);
 
   useEffect(() => {
-    if (!comparisonOpen || !comparisonKey || !recipientId || comparison?.key === comparisonKey) {
-      return;
-    }
-    const controller = new AbortController();
-    Promise.all(comparisonStatuses.map((status) => listGrants(client, {
-      userId: recipientId, roleCode: selectedRoleCode, moduleCode, status, page: 0, size: comparisonPageSize,
-    }, controller.signal)))
-      .then((pages) => {
-        if (!controller.signal.aborted) {
-          const grants = new Map<string, GrantSummaryResponse>();
-          for (const { items } of pages) {
-            for (const grant of items) {
-              if (grant.userId === recipientId && grant.roleCode === selectedRoleCode &&
-                  grant.moduleCode === moduleCode && grant.grantStatus !== 'ENDED') {
-                grants.set(grant.grantId, grant);
-              }
-            }
-          }
-          setComparison({
-            key: comparisonKey,
-            grants: [...grants.values()],
-            more: pages.some(({ page }) => page.totalPages > 1),
-          });
-        }
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) {
-          setComparison({ key: comparisonKey, error });
-        }
-      });
-    return () => controller.abort();
-  }, [client, comparison?.key, comparisonKey, comparisonOpen, moduleCode, recipientId, selectedRoleCode]);
-
-  useEffect(() => {
     setUncheckedCodes(new Set());
   }, [selectedRoleCode, moduleCode]);
 
@@ -251,7 +197,7 @@ export function CreateGrantModal({
       return;
     }
     const controller = new AbortController();
-    getRoleTemplate(client, selectedRoleCode, moduleCode, controller.signal)
+    getRoleTemplate(client, selectedRoleCode, moduleCode, controller.signal, templateReloadTick > 0)
       .then((res) => {
         if (!controller.signal.aborted) {
           if (res.data.roleCode !== selectedRoleCode || res.data.moduleCode !== moduleCode) {
@@ -272,15 +218,6 @@ export function CreateGrantModal({
     return () => controller.abort();
   }, [client, selectedRoleCode, moduleCode, isModuleSupported, templateReloadTick]);
 
-  const activeTemplatePerms = useMemo(
-    () => (template?.permissions ?? []).filter((p) => p.granted || p.locked),
-    [template],
-  );
-  const nonTemplateCeilingPerms = useMemo(
-    () => (template?.permissions ?? []).filter((p) => !p.granted && !p.locked),
-    [template],
-  );
-
   function togglePermission(code: string, checked: boolean) {
     setUncheckedCodes((prev) => {
       const next = new Set(prev);
@@ -295,17 +232,20 @@ export function CreateGrantModal({
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (inFlightRef.current || missingStaffWarning || recipientBlocked || !templateReady) {
+    if (inFlightRef.current || blocked) {
       return;
     }
     const nextErrors: Record<string, string> = {};
-    if (!selectedUser) {
+    if (!selectedUser?.active && isModuleSupported) {
       nextErrors.userId = 'Vui lòng chọn tài khoản CTSV đang hoạt động từ danh bạ.';
+    }
+    if (requiresConfirmation && !confirmedEmployment) {
+      nextErrors.confirmEmployment = 'Xác nhận cán bộ còn công tác trước khi cấp quyền.';
     }
     if (!selectedRole) {
       nextErrors.roleCode = 'Vui lòng chọn vai trò.';
     }
-    if (!moduleCode) {
+    if (selectedRole && !moduleCode) {
       nextErrors.moduleCode = 'Vui lòng chọn phân hệ áp dụng.';
     }
     Object.assign(
@@ -321,7 +261,8 @@ export function CreateGrantModal({
     }
 
     setFieldErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0 || !selectedUser || !selectedRole || !template) {
+    if (Object.keys(nextErrors).length > 0 || !selectedUser?.active || !selectedRole || !template || !templateReady) {
+      focusInvalidField();
       return;
     }
 
@@ -363,8 +304,7 @@ export function CreateGrantModal({
           intentRef.current = null;
         }
         if (err.code === 'GRANT_TIME_OVERLAP') {
-          setComparisonOpen(true);
-          setComparisonTick((tick) => tick + 1);
+          setComparisonVersion((version) => version + 1);
         }
         if (err.code === 'BUSINESS_STATE_CONFLICT') {
           setTemplate(null);
@@ -374,6 +314,7 @@ export function CreateGrantModal({
       const serverFields = extractFieldErrorMap(err);
       if (Object.keys(serverFields).length > 0) {
         setFieldErrors((prev) => ({ ...prev, ...serverFields }));
+        focusInvalidField();
       }
     } finally {
       inFlightRef.current = false;
@@ -383,17 +324,9 @@ export function CreateGrantModal({
 
   const requiresStaff = selectedRole && !isAdminRole;
   const missingStaffWarning = Boolean(selectedUser && requiresStaff && !selectedUser.staffId);
-  const deniedCount = activeTemplatePerms.filter((p) => !p.locked && uncheckedCodes.has(p.permissionCode)).length;
-  const templateReady = activeTemplatePerms.length > 0;
-  const disabledCount = activeTemplatePerms.filter((p) =>
-    !uncheckedCodes.has(p.permissionCode) && (!p.permissionActive || !selectedRole?.active)).length;
-  const start = immediate ? Date.now() : Date.parse(effectiveFromLocal);
-  const end = unlimited ? Infinity : Date.parse(effectiveToLocal);
-  const overlap = currentComparison?.grants?.find((grant) =>
-    grant.roleCode === selectedRoleCode && grant.moduleCode === moduleCode &&
-    start < (grant.effectiveTo ? Date.parse(grant.effectiveTo) : Infinity) && end > Date.parse(grant.effectiveFrom));
-  const exact = overlap && Date.parse(overlap.effectiveFrom) === start &&
-    (overlap.effectiveTo ? Date.parse(overlap.effectiveTo) : Infinity) === end;
+  const templateReady = !!template?.permissions.some((p) => p.granted || p.locked);
+  const blocked = busy || !directRoles.length || missingStaffWarning || recipientBlocked
+    || Boolean(selectedRole && !roleModuleOptions.length) || (isModuleSupported && !templateReady);
 
   const recipientSection = (
     <section className={fixedRecipient ? styles.modalSectionFirst : styles.modalSection} aria-label="Người nhận quyền">
@@ -414,7 +347,7 @@ export function CreateGrantModal({
             setPickedUser(user);
             setConfirmedRecipientKey('');
             setRecipientCheck(null);
-            setComparisonOpen(false);
+            setComparisonVersion(0);
             setPickerProof(recipientScope && user?.active && typeof user.employmentConfirmationRequired === 'boolean'
               ? {
                 key: `${recipientScope}/${user.userId}/${recipientCheckTick}`,
@@ -456,6 +389,8 @@ export function CreateGrantModal({
       {requiresConfirmation && (
         <label className={styles.inlineCheck}>
           <input type="checkbox" checked={confirmedEmployment} disabled={busy}
+            aria-invalid={Boolean(fieldErrors.confirmEmployment)}
+            aria-describedby={fieldErrors.confirmEmployment ? employmentErrorId : undefined}
             onChange={(event) => {
               setConfirmedRecipientKey(event.currentTarget.checked ? recipientKey : '');
               setFieldErrors((prev) => ({ ...prev, confirmEmployment: '' }));
@@ -463,8 +398,8 @@ export function CreateGrantModal({
           Tôi xác nhận cán bộ này hiện còn công tác tại Phòng Công tác sinh viên.
         </label>
       )}
-      {fieldErrors.confirmEmployment && (
-        <span role="alert" className={styles.fieldError}>{fieldErrors.confirmEmployment}</span>
+      {requiresConfirmation && fieldErrors.confirmEmployment && (
+        <span id={employmentErrorId} role="alert" className={styles.fieldError}>{fieldErrors.confirmEmployment}</span>
       )}
 
       {missingStaffWarning && !usesStaffEligibility && (
@@ -481,14 +416,14 @@ export function CreateGrantModal({
     <GrantActionDrawer
       title="Cấp quyền mới"
       busy={busy}
-      onClose={onClose}
+      onClose={close}
       footer={
         <>
           <button
             type="button"
             className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
             disabled={busy}
-            onClick={onClose}
+            onClick={close}
           >
             Hủy
           </button>
@@ -496,7 +431,7 @@ export function CreateGrantModal({
             type="submit"
             form={formId}
             className={`${kitStyles.btn} ${kitStyles.btnPrimary}`}
-            disabled={busy || !templateReady || missingStaffWarning || recipientBlocked}
+            disabled={blocked}
           >
             {busy ? 'Đang cấp quyền…' : 'Xác nhận cấp quyền'}
           </button>
@@ -532,8 +467,9 @@ export function CreateGrantModal({
                 onChange={(e) => {
                   setRoleCode(e.currentTarget.value);
                   setChosenModule('');
+                  setTemplateReloadTick(0);
                   recheckRecipient();
-                  setComparisonOpen(false);
+                  setComparisonVersion(0);
                   setFieldErrors((prev) => ({ ...prev, roleCode: '', moduleCode: '', userId: '', confirmEmployment: '' }));
                   setSubmitError(null);
                 }}
@@ -566,8 +502,9 @@ export function CreateGrantModal({
                 }
                 onChange={(e) => {
                   setChosenModule(e.currentTarget.value);
+                  setTemplateReloadTick(0);
                   recheckRecipient();
-                  setComparisonOpen(false);
+                  setComparisonVersion(0);
                   setFieldErrors((prev) => ({ ...prev, moduleCode: '', userId: '', confirmEmployment: '' }));
                   setSubmitError(null);
                 }}
@@ -641,8 +578,9 @@ export function CreateGrantModal({
               <label htmlFor={toId}>Kết thúc hiệu lực</label>
               <input
                 id={toId}
-                type="datetime-local"
-                value={effectiveToLocal}
+                type={unlimited ? 'text' : 'datetime-local'}
+                placeholder={unlimited ? 'Chưa đặt thời điểm kết thúc' : undefined}
+                value={unlimited ? '' : effectiveToLocal}
                 disabled={busy || unlimited}
                 aria-invalid={Boolean(fieldErrors.effectiveTo)}
                 aria-describedby={fieldErrors.effectiveTo ? toErrorId : undefined}
@@ -687,132 +625,20 @@ export function CreateGrantModal({
           />
         </section>
 
-        {comparisonKey && (
-          <details className={drawerStyles.disclosure} open={comparisonOpen}
-            onToggle={(event) => setComparisonOpen(event.currentTarget.open)}>
-            <summary>Đối chiếu thời hạn</summary>
-            <div className={drawerStyles.disclosureBody}>
-              {!currentComparison ? <StatePanel loading /> : currentComparison.error != null ? (
-                <StatePanel error={currentComparison.error}
-                  onRetry={() => setComparisonTick((tick) => tick + 1)} />
-              ) : currentComparison.grants?.length ? (
-                <>
-                  {overlap && (
-                    <InlineBanner tone={exact ? 'info' : 'warning'}
-                      title={exact ? 'Trùng cả hai mốc. Hệ thống sẽ giữ nguyên lượt cấp và ngoại lệ cũ.' : 'Thời hạn chồng lấn với lượt cấp cùng vai trò.'}>
-                      <span>#{overlap.grantId} · {formatViDateTime(overlap.effectiveFrom)} – {formatViDateTime(overlap.effectiveTo)}</span>
-                    </InlineBanner>
-                  )}
-                  <ul className={styles.codeList}>
-                    {currentComparison.grants.map((grant) => (
-                      <li key={grant.grantId}>
-                        {grant.grantStatus === 'ACTIVE' ? 'Đang hiệu lực' : 'Sắp tới'} ·{' '}
-                        {formatViDateTime(grant.effectiveFrom)} – {formatViDateTime(grant.effectiveTo)}
-                      </li>
-                    ))}
-                  </ul>
-                  {currentComparison.more && (
-                    <span className={styles.fieldHint}>
-                      Hiện {comparisonPageSize} lượt gần nhất mỗi trạng thái. Hệ thống kiểm tra toàn bộ lượt cấp khi xác nhận.
-                    </span>
-                  )}
-                </>
-              ) : (
-                <span className={styles.fieldHint}>Chưa có lượt đang hiệu lực hoặc sắp tới cho vai trò và phân hệ này.</span>
-              )}
-            </div>
-          </details>
+        {recipientId && isModuleSupported && (
+          <GrantComparison key={`${recipientId}/${selectedRoleCode}/${moduleCode}/${comparisonVersion}`}
+            client={client} recipientId={recipientId} selectedRoleCode={selectedRoleCode} moduleCode={moduleCode}
+            start={immediate ? Date.now() : Date.parse(effectiveFromLocal)}
+            end={unlimited ? Infinity : Date.parse(effectiveToLocal)}
+            initiallyOpen={comparisonVersion > 0} />
         )}
 
         {selectedRole && isModuleSupported && (
-          <details className={drawerStyles.disclosure} open={permissionsOpen}
-            onToggle={(event) => setPermissionsOpen(event.currentTarget.open)}>
-            <summary>
-              <span>Xem quyền và ngoại lệ</span>
-              {templateReady && <span className={drawerStyles.permissionSummary} aria-live="polite">
-                Đã chọn {activeTemplatePerms.length - deniedCount}/{activeTemplatePerms.length}
-                {disabledCount > 0 && ` · ${disabledCount} đang tắt toàn hệ thống`}
-                {deniedCount > 0 && ` · ${deniedCount} bỏ chọn riêng`}
-              </span>}
-              {!template && !templateError && (
-                <span className={drawerStyles.permissionSummary} role="status">Đang tải mẫu quyền…</span>
-              )}
-            </summary>
-            <section className={drawerStyles.disclosureBody} aria-label="Quyền áp dụng">
-              {!template ? (
-                <StatePanel
-                  loading={!templateError}
-                  error={templateError}
-                  onRetry={() => setTemplateReloadTick((t) => t + 1)}
-                />
-              ) : !templateReady ? (
-                <InlineBanner tone="warning" title="Chưa có quyền áp dụng">
-                  {template.permissions.length
-                    ? 'Mẫu chưa bật quyền nào. Kiểm tra ma trận quyền của vai trò này trước khi cấp.'
-                    : 'Vai trò này chưa có mẫu trong phân hệ đã chọn. Hãy chọn vai trò hoặc phân hệ khác.'}
-                </InlineBanner>
-              ) : (
-                <div className={styles.flatPermList}>
-                  {activeTemplatePerms.map((perm) => {
-                    const isChecked = perm.locked || !uncheckedCodes.has(perm.permissionCode);
-                    const permLabel = permissionDisplayLabel(perm.permissionCode);
-                    return (
-                      <div
-                        key={perm.permissionCode}
-                        className={`${styles.flatPermRow}${
-                          perm.locked ? ` ${styles.flatPermRowLocked}` : ''
-                        }`}
-                      >
-                        <label className={styles.flatPermCheck}>
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            disabled={busy || perm.locked}
-                            onChange={(e) =>
-                              togglePermission(perm.permissionCode, e.currentTarget.checked)
-                            }
-                          />
-                          <span className={styles.cellStack}>
-                            <span className={styles.cellPrimary}>{permLabel}</span>
-                            <span className={styles.cellSub}>
-                              <span className={styles.mono} translate="no">
-                                {perm.permissionCode}
-                              </span>{' '}
-                              · {scopeLabel(perm.requiredScope)} ·{' '}
-                              {perm.readOnly ? 'Chỉ đọc' : 'Có thao tác ghi'}
-                            </span>
-                          </span>
-                        </label>
-                        <span className={styles.pillRow}>
-                          {perm.locked && <StatusTag tone="prot" label="Bảo vệ" />}
-                          {(!perm.permissionActive || !selectedRole.active) && <StatusTag tone="err" label="Đang tắt khẩn cấp" />}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              {nonTemplateCeilingPerms.length > 0 && (
-                <details>
-                  <summary className={styles.detailsLink}>
-                    {nonTemplateCeilingPerms.length} quyền chưa bật trong mẫu hiện hành (không tạo ngoại
-                    lệ chặn)
-                  </summary>
-                  <ul className={styles.codeList}>
-                    {nonTemplateCeilingPerms.map((p) => (
-                      <li key={p.permissionCode}>
-                        {permissionDisplayLabel(p.permissionCode)} (
-                        <span className={styles.mono} translate="no">
-                          {p.permissionCode}
-                        </span>
-                        )
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </section>
-          </details>
+          <GrantPermissionPreview
+            roleActive={selectedRole.active} template={template} templateError={templateError}
+            busy={busy} uncheckedCodes={uncheckedCodes} togglePermission={togglePermission}
+            permissionsOpen={permissionsOpen} setPermissionsOpen={setPermissionsOpen}
+            onRetry={() => setTemplateReloadTick((tick) => tick + 1)} />
         )}
       </form>
     </GrantActionDrawer>

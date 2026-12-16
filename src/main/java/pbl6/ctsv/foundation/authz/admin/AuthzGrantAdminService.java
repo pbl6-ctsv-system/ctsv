@@ -78,16 +78,18 @@ public final class AuthzGrantAdminService {
             String moduleCode,
             String status,
             String keyword,
+            String profileType,
             Integer page,
             Integer size) {
         int pageNum = http.parsePage(page);
         int pageSize = http.parseSize(size);
         GrantModuleCode parsedModule = http.parseOptionalModule(moduleCode, "moduleCode");
         String parsedStatus = AuthzGrantAdminReadModel.parseOptionalStatus(status);
+        String parsedProfileType = AuthzIdentityAdminReadModel.parseOptionalProfileType(profileType);
         String keywordPattern = http.escapeLikePrefix(keyword);
         Instant now = support.dbUtcNow().toInstant();
         return readModel.queryGrantsPage(
-                userId, roleCode, parsedModule, parsedStatus, keywordPattern, pageNum, pageSize,
+                userId, roleCode, parsedModule, parsedStatus, keywordPattern, parsedProfileType, pageNum, pageSize,
                 now, catalogCache.currentSnapshot(), support.visibility(actor));
     }
 
@@ -549,27 +551,19 @@ public final class AuthzGrantAdminService {
     UserEffectivePermissionsResponse getUserEffectivePermissionsInAuthorizedReadTx(ActorSession actor, long targetUserId) {
         var target = readModel.findTargetUser(targetUserId)
                 .orElseThrow(() -> AuthzAdminHttp.notFound("Không tìm thấy người dùng."));
-        if (!target.active()) {
-            return new UserEffectivePermissionsResponse(
-                    Long.toString(target.userId()),
-                    target.fullName(),
-                    support.visibility(actor).allows(targetUserId) ? target.email() : null,
-                    false,
-                    target.staffId() == null ? null : Long.toString(target.staffId()),
-                    target.studentId() == null ? null : Long.toString(target.studentId()),
-                    Set.of(),
-                    Map.of());
-        }
-        var projection = authzService.resolveDirectBootstrap(targetUserId);
+        boolean expanded = support.visibility(actor).allows(targetUserId);
+        var projection = target.active() ? authzService.resolveDirectBootstrap(targetUserId) : null;
         return new UserEffectivePermissionsResponse(
                 Long.toString(target.userId()),
                 target.fullName(),
-                support.visibility(actor).allows(targetUserId) ? target.email() : null,
+                expanded ? target.email() : null,
                 target.active(),
                 target.staffId() == null ? null : Long.toString(target.staffId()),
                 target.studentId() == null ? null : Long.toString(target.studentId()),
-                projection.platformPermissions(),
-                projection.managementPermissions());
+                projection == null ? Set.of() : projection.platformPermissions(),
+                projection == null ? Map.of() : projection.managementPermissions(),
+                readModel.grantCounts(targetUserId),
+                expanded ? support.findVerifiedAccountSubjects(targetUserId) : null);
     }
 
     /** Unified preview -> lock (with admin applock if needed) -> live 3-layer re-check -> strong If-Match verification. */

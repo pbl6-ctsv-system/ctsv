@@ -2,15 +2,11 @@
 
 .tabList {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ed-sp-7);
   margin-top: var(--ed-sp-1);
-  border-bottom: 0;
-  box-shadow: inset 0 -1px 0 var(--ed-border);
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
+  border-bottom: 1px solid var(--ed-border);
 }
 
 .tabBtn {
@@ -49,7 +45,8 @@
 .tabCount {
   font-family: var(--ed-font-mono);
   font-size: var(--ed-text-xs);
-  color: var(--ed-text-4);
+  color: var(--ed-text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .filterRow {
@@ -61,6 +58,7 @@
 }
 
 .filterControls {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -143,7 +141,7 @@
 }
 
 .searchBox .searchBoxInput::placeholder {
-  color: var(--ed-text-4);
+  color: var(--ed-text-3);
 }
 
 .searchClearBtn {
@@ -172,6 +170,8 @@
 }
 
 .filterControls .filterSelect {
+  min-width: 0;
+  max-width: 100%;
   height: var(--ed-ctrl-h);
   padding: 0 11px;
   border: 1px solid var(--ed-border-ctrl);
@@ -190,14 +190,14 @@
 
 .filterControls .filterSelectActive {
   background-color: var(--ed-accent-soft);
-  border-color: var(--ed-accent-border);
+  border-color: var(--ed-accent);
   color: var(--ed-info-text);
   font-weight: 600;
 }
 
 .filterTriggerActive {
   background: var(--ed-accent-soft);
-  border-color: var(--ed-accent-border);
+  border-color: var(--ed-accent);
   color: var(--ed-info-text);
   font-weight: 600;
 }
@@ -258,7 +258,7 @@
   padding: 3px;
   border-radius: var(--ed-r-md);
   background: var(--ed-subtle);
-  border: 1px solid var(--ed-border);
+  border: 1px solid var(--ed-border-ctrl-hover);
 }
 
 .segmentedBtn {
@@ -289,24 +289,44 @@
 
 .segmentedBtnActive {
   background: var(--ed-surface);
-  border-color: var(--ed-border-strong);
+  border-color: var(--ed-border-ctrl-hover);
   color: var(--ed-text-1);
   font-weight: 600;
 }
 
 @media (max-width: 1024px) {
   .tabList {
-    gap: var(--ed-sp-5);
+    gap: var(--ed-sp-1) var(--ed-sp-3);
+  }
+
+  .tabBtn {
+    font-size: var(--ed-text-compact);
   }
 }
 
 @media (max-width: 640px) {
   .tabList {
-    gap: var(--ed-sp-4);
+    align-items: stretch;
+    gap: var(--ed-sp-1) var(--ed-sp-2);
+  }
+
+  .tabBtn {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    justify-content: center;
+    padding: 6px 2px;
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  .tabList:has(> :nth-child(4)) .tabBtn {
+    flex-basis: calc(50% - var(--ed-sp-1));
   }
 
   .filterControls {
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
   }
 
@@ -316,7 +336,8 @@
 
   .searchBox {
     width: 100%;
-    height: 44px;
+    height: 46px;
+    padding-right: 1px;
   }
 
   .searchBox .searchBoxInput {
@@ -324,8 +345,12 @@
   }
 
   .searchClearBtn {
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .filterResetBtn {
+    min-height: 44px;
   }
 
   .filterControls .filterSelect {
@@ -341,20 +366,11 @@
   .segmented {
     width: 100%;
     height: auto;
-    overflow-x: auto;
-    overflow-y: hidden;
-    justify-content: flex-start;
+    flex-wrap: wrap;
   }
 
   .segmentedBtn {
-    flex: 1 0 auto;
-    min-height: 40px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tabBtn,
-  .segmentedBtn {
-    transition: none;
+    flex: 1 1 auto;
+    min-height: 44px;
   }
 }

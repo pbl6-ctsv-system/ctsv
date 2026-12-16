@@ -3,6 +3,7 @@ import type { AuthClient } from '../../../shared/types/api';
 import { kitStyles as k, StatePanel, StatusTag } from '../../../shared/ui/kit';
 import { AUTH_API } from '../api/auth-api';
 import { AccountProfilesModal, ResetPasswordModal, ToggleAccountStatusModal } from './AuthAccountModals';
+import { authEtag } from './AuthFormSupport';
 import { AccountRolesModal } from './AuthAccountRolesModal';
 import { normalizeAccountDetail, type AuthAccountDetail } from './authAdminModel';
 import styles from './AuthAdminPage.module.css';
@@ -65,8 +66,8 @@ export function AuthLoginControls({
         .request(AUTH_API + '/tai-khoan/' + encodeURIComponent(accountId), { signal })
         .then(async (response) => {
           const account = normalizeAccountDetail(await response.json());
-          const etag = response.headers.get('ETag');
-          if (account.accountId !== accountId || !etag || etag.startsWith('W/')) {
+          const etag = authEtag(response.headers.get('ETag'));
+          if (account.accountId !== accountId || !etag) {
             throw new Error('Không thể xác minh phiên bản đăng nhập.');
           }
           if (!signal.aborted) {
@@ -124,7 +125,10 @@ export function AuthLoginControls({
     });
   }
   const { account, etag } = loaded;
-  const props = { client, account, etag, onReloadAccount: retry, onClose: close };
+  function onReloadAccount(account: AuthAccountDetail, etag: string) {
+    if (account.accountId === accountId && authEtag(etag)) setLoaded({ account, etag });
+  }
+  const props = { client, account, etag, onReloadAccount, onClose: close };
   const loginFacts = (
     <>
       {rootAdmin && <p>Đăng nhập · {account.active ? 'Đang hoạt động' : 'Đã khóa'}</p>}

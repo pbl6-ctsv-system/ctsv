@@ -17,7 +17,10 @@ class AuthP1DirectorySecurityTest {
    when(auth.actor(p,"auth.accounts.manage",true)).thenThrow(new AuthFailure(status,status==401?"TOKEN_REVOKED":"FORBIDDEN"));
    var admin=new AuthAdministration(auth,Set.of("SIS"),new ObjectMapper());
    assertThatThrownBy(()->admin.profileSources(p)).isInstanceOf(AuthFailure.class);
-   assertThatThrownBy(()->admin.search(p,"dev",0,20)).isInstanceOf(AuthFailure.class);
+   for (Boolean active : Arrays.asList(null, Boolean.FALSE, Boolean.TRUE)) {
+    assertThatThrownBy(() -> admin.search(p, "dev", active, null, 0, 20))
+        .isInstanceOfSatisfying(AuthFailure.class, error -> assertThat(error.status()).isEqualTo(status));
+   }
   }
  }
 }

@@ -21,6 +21,7 @@ import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.FieldError;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.ActorSession;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.AuditEntryResponse;
+import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.AuditQuery;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.CreateGrantCommand;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.GrantDetailResponse;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminDtos.GrantSummaryResponse;
@@ -75,6 +76,7 @@ public final class AuthzAdminController {
             @RequestParam(required = false) String moduleCode,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String profileType,
             @RequestParam(required = false) String page,
             @RequestParam(required = false) String size) {
         var actor = ActorSession.from(http.requireContext(request));
@@ -83,7 +85,7 @@ public final class AuthzAdminController {
             Integer parsedPage = http.parseOptionalIntParam(page, "page");
             Integer parsedSize = http.parseOptionalIntParam(size, "size");
             return grantService.listGrantsInAuthorizedReadTx(
-                    actor, parsedUserId, roleCode, moduleCode, status, keyword, parsedPage, parsedSize);
+                    actor, parsedUserId, roleCode, moduleCode, status, keyword, profileType, parsedPage, parsedSize);
         });
     }
 
@@ -207,8 +209,11 @@ public final class AuthzAdminController {
     // -------------------------------------------------------------------------
 
     @GetMapping("/vai-tro")
-    public List<RoleSummaryResponse> listRoles(HttpServletRequest request) {
-        return catalogService.listRoles(ActorSession.from(http.requireContext(request)));
+    public List<RoleSummaryResponse> listRoles(HttpServletRequest request,
+            @RequestParam(required = false) String includeTemplates) {
+        var actor = ActorSession.from(http.requireContext(request));
+        return support.executeAuthorizedRead(actor, () -> catalogService.listRolesInAuthorizedReadTx(
+                Boolean.TRUE.equals(http.parseOptionalBooleanParam(includeTemplates, "includeTemplates"))));
     }
 
     @GetMapping(ROLE_TEMPLATE_ROUTE)
@@ -300,6 +305,8 @@ public final class AuthzAdminController {
             @RequestParam(required = false) String actorUserId,
             @RequestParam(required = false) String targetType,
             @RequestParam(required = false) String targetId,
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
             @RequestParam(required = false) String page,
@@ -313,8 +320,9 @@ public final class AuthzAdminController {
             Instant parsedTo = to == null || to.isBlank() ? null : http.parseInstant(to, "to");
             Integer parsedPage = http.parseOptionalIntParam(page, "page");
             Integer parsedSize = http.parseOptionalIntParam(size, "size");
-            return catalogService.listAuditLogsInAuthorizedReadTx(
-                    actor, parsedActor, targetType, targetId, parsedFrom, parsedTo, parsedPage, parsedSize);
+            var query = new AuditQuery(parsedActor, targetType, targetId, action, keyword,
+                    parsedFrom, parsedTo, parsedPage, parsedSize);
+            return catalogService.listAuditLogsInAuthorizedReadTx(actor, query);
         });
     }
 }
