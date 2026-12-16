@@ -1,0 +1,374 @@
+package pbl6.ctsv.drl.round;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import pbl6.ctsv.drl.round.DrlRoundAccess.ReadPermissions;
+import pbl6.ctsv.drl.round.DrlRoundModels.RoundStatus;
+import pbl6.ctsv.drl.round.DrlRoundModels.Schedule;
+import pbl6.ctsv.drl.round.DrlRoundModels.View;
+import pbl6.ctsv.drl.web.DrlProblemAdvice;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
+import pbl6.ctsv.foundation.api.StudentReferenceSource;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.StudentIdentity;
+
+/** Read model for the school-wide round and personal-deadline screens. */
+public final class DrlRoundReader {
+    public record Paging(int number, int size, long totalElements, long totalPages) {}
+    public record Meta(String moduleCode, String scope, @JsonInclude(JsonInclude.Include.NON_NULL) String roundId) {}
+    public record Collection<T>(List<T> items, Paging page, List<String> allowedActions, Meta meta) {}
+
+    public record RoundItem(String roundId, String roundCode, String title, String semesterId, String formVersionId,
+                            RoundStatus status, List<String> allowedActions) {}
+
+    public record WireSchedule(String selfStartAt, String commonSelfDeadline, String classStartAt,
+                               String classDeadline) {}
+
+    public record RoundDetail(@JsonUnwrapped RoundItem round,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) WireSchedule schedule) {}
+
+    public record SemesterItem(String semesterId, String semesterCode, String semesterName, List<String> allowedActions) {}
+
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record DeadlineDetail(String roundId, String classRoundId, String ballotId, String studentId,
+                                 boolean selfConfirmed, String classLockedAt, String commonSelfDeadline,
+                                 String classDeadline, String extendedSelfDeadline, String effectiveSelfDeadline,
+                                 List<String> allowedActions) {}
+
+    public record DeadlineItem(@JsonUnwrapped DeadlineDetail deadline, String studentCode, String studentName) {}
+
+    record RoundRow(long roundId, String roundCode, String title, long semesterId, long formVersionId,
+                    RoundStatus status, Schedule schedule, byte[] version) {}
+
+    record DeadlineRow(long roundId, long classRoundId, long ballotId, long studentId,
+                       boolean selfConfirmed, Instant classLockedAt, Instant dossierCreatedAt, RoundStatus status,
+                       Instant commonSelfDeadline, Instant classDeadline, Instant extendedSelfDeadline, byte[] version) {}
+
+    private static final List<String> NO_ACTIONS = List.of();
+    private static final List<String> UPDATE = List.of("update");
+    private static final List<String> CREATE = List.of("create");
+    private static final DateTimeFormatter WIRE_TIME = new DateTimeFormatterBuilder().appendInstant(7).toFormatter();
+    private static final String ROUND_COLUMNS = "d.ID, d.MaDot, d.TenDot, d.HocKyID, d.BieuMauID, d.TrangThai";
+    private static final String BALLOT_COLUMNS = """
+            d.ID AS DotID, l.ID AS LopDotID, p.ID AS PhieuID, p.SinhVienID,
+            p.XacNhanSV, l.NgayChotLop, l.NgayLapHoSo, d.TrangThai, d.KetThucSV, d.KetThucLop, p.HanGiaHanSV
+            """;
+    private static final String BALLOT_JOINS = """
+            FROM dbo.RLPhieu AS p
+            JOIN dbo.RLLopDot AS l ON l.ID = p.LopDotID
+            JOIN dbo.RLKhoaDot AS k ON k.ID = l.KhoaDotID
+            JOIN dbo.RLDot AS d ON d.ID = k.DotID
+            """;
+    private static final String ROUND_VISIBILITY = """
+              AND (:full = 1 OR EXISTS (
+                  SELECT 1 FROM dbo.RLKhoaDot AS k JOIN dbo.RLLopDot AS l ON l.KhoaDotID = k.ID
+                  WHERE k.DotID = d.ID
+                    AND ((:review = 1 AND l.NgayKhoaKy IS NOT NULL) OR (:approve = 1 AND l.NgayXNCTSV IS NOT NULL))
+              ))
+            """;
+
+    private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate namedJdbc;
+    private final TransactionTemplate read;
+    private final FoundationAuthzPort authz;
+    private final FoundationSyncReadPort sync;
+    private final StudentReferenceSource students;
+    private final ObjectMapper mapper;
+
+    public DrlRoundReader(JdbcTemplate jdbc, PlatformTransactionManager transactions, FoundationAuthzPort authz,
+                          FoundationSyncReadPort sync, StudentReferenceSource students, ObjectMapper mapper) {
+        this.jdbc = jdbc;
+        this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
+        this.read = new TransactionTemplate(transactions);
+        this.authz = authz;
+        this.sync = sync;
+        this.students = students;
+        this.mapper = mapper;
+    }
+
+    public Collection<RoundItem> list(long actor, int page, int size, Long semesterId, RoundStatus status) {
+        return read.execute(transaction -> {
+            ReadPermissions permissions = DrlRoundAccess.readPermissions(authz, actor);
+            var params = scopeParameters(permissions);
+            String filter = " FROM dbo.RLDot AS d WHERE 1 = 1" + ROUND_VISIBILITY;
+            if (semesterId != null) {
+                filter += " AND d.HocKyID = :semesterId";
+                params.addValue("semesterId", semesterId);
+            }
+            if (status != null) {
+                filter += " AND d.TrangThai = :status";
+                params.addValue("status", statusValue(status));
+            }
+            long total = namedJdbc.queryForObject("SELECT COUNT_BIG(*)" + filter, params, Long.class);
+            pagination(params, page, size);
+            var items = namedJdbc.query("SELECT " + ROUND_COLUMNS + filter
+                            + " ORDER BY d.ID DESC OFFSET :offset ROWS FETCH NEXT :size ROWS ONLY", params,
+                    (row, index) -> roundItem(mapRound(row, null, null), permissions.manage()));
+            return collection(items, page, size, total, permissions.manage() ? CREATE : NO_ACTIONS, null);
+        });
+    }
+
+    public Collection<SemesterItem> semesters(long actor, int page, int size, String keyword) {
+        DrlRoundAccess.requireManage(authz, actor);
+        try {
+            return read.execute(transaction -> {
+                var source = sync.acquireVerifiedSnapshotGate(Set.of("plans"));
+                DrlRoundAccess.requireManage(authz, actor);
+                var result = students.findSemesters(source, keyword, page, size);
+                var items = result.items().stream().map(semester -> new SemesterItem(id(semester.id()),
+                        semester.code(), semester.name(), NO_ACTIONS)).toList();
+                return collection(items, page, size, result.totalElements(), NO_ACTIONS, null);
+            });
+        } catch (FoundationSyncReadPort.ReadUnavailable unavailable) {
+            throw DrlProblemAdvice.syncUnavailable(unavailable);
+        }
+    }
+
+    public View detail(long actor, long roundId) {
+        DrlRoundAccess.readPermissions(authz, actor);
+        return read.execute(transaction -> {
+            lockRoundForRead(roundId);
+            ReadPermissions permissions = DrlRoundAccess.readPermissions(authz, actor);
+            if (!permissions.full()) {
+                var params = scopeParameters(permissions).addValue("roundId", roundId);
+                boolean visible = !namedJdbc.queryForList("SELECT d.ID FROM dbo.RLDot AS d WHERE d.ID = :roundId"
+                        + ROUND_VISIBILITY, params, Long.class).isEmpty();
+                if (!visible) {
+                    throw DrlProblemAdvice.notFound();
+                }
+            }
+            return renderRound(readRound(roundId), permissions.full(), permissions.manage());
+        });
+    }
+
+    public Collection<DeadlineItem> deadlines(long actor, long roundId, int page, int size, Long classRoundId,
+                                               Long studentId) {
+        DrlRoundAccess.requireManage(authz, actor);
+        return read.execute(transaction -> {
+            lockRoundForRead(roundId);
+            DrlRoundAccess.requireManage(authz, actor);
+            Instant now = serverTime();
+            var params = new MapSqlParameterSource("roundId", roundId);
+            String filter = BALLOT_JOINS + " WHERE d.ID = :roundId";
+            if (classRoundId != null) {
+                filter += " AND l.ID = :classRoundId";
+                params.addValue("classRoundId", classRoundId);
+            }
+            if (studentId != null) {
+                filter += " AND p.SinhVienID = :studentId";
+                params.addValue("studentId", studentId);
+            }
+            long total = namedJdbc.queryForObject("SELECT COUNT_BIG(*) " + filter, params, Long.class);
+            pagination(params, page, size);
+            var rows = namedJdbc.query("SELECT " + BALLOT_COLUMNS + filter
+                            + " ORDER BY p.ID OFFSET :offset ROWS FETCH NEXT :size ROWS ONLY", params,
+                    (row, index) -> mapDeadline(row, null));
+            var studentIds = rows.stream().map(DeadlineRow::studentId).collect(Collectors.toSet());
+            var identities = students.studentIdentities(studentIds);
+            var items = rows.stream().map(row -> deadlineItem(row, identities.get(row.studentId()), now)).toList();
+            return collection(items, page, size, total, NO_ACTIONS, id(roundId));
+        });
+    }
+
+    public View deadline(long actor, long roundId, long ballotId) {
+        DrlRoundAccess.requireManage(authz, actor);
+        return read.execute(transaction -> {
+            lockRoundForRead(roundId);
+            lockDeadlineWithinRound(roundId, ballotId);
+            DrlRoundAccess.requireManage(authz, actor);
+            return renderDeadline(readDeadline(roundId, ballotId), serverTime(), false);
+        });
+    }
+
+    void lockRoundForRead(long roundId) {
+        lockExisting("SELECT ID FROM dbo.RLDot WITH (HOLDLOCK, INDEX(PK_RLDot)) WHERE ID = ?", roundId);
+    }
+
+    // Both paths take U before CAS or reading the companion. A shared domain lock
+    // could block the updater's promotion to X while the reader waits on its CAS.
+    void lockDeadlineWithinRound(long roundId, long ballotId) {
+        long classRoundId = jdbc.queryForList("SELECT l.ID " + BALLOT_JOINS + "WHERE d.ID = ? AND p.ID = ?",
+                Long.class, roundId, ballotId).stream().findFirst().orElseThrow(DrlProblemAdvice::notFound);
+        lockExisting("""
+                SELECT ID FROM dbo.RLLopDot WITH (UPDLOCK, HOLDLOCK, INDEX(PK_RLLopDot)) WHERE ID = ?
+                """, classRoundId);
+        lockExisting("""
+                SELECT ID FROM dbo.RLPhieu WITH (UPDLOCK, HOLDLOCK, INDEX(PK_RLPhieu)) WHERE ID = ? AND LopDotID = ?
+                """, ballotId, classRoundId);
+    }
+
+    private void lockExisting(String sql, Object... parameters) {
+        if (jdbc.queryForList(sql, Long.class, parameters).isEmpty()) {
+            throw DrlProblemAdvice.notFound();
+        }
+    }
+
+    RoundRow readRound(long roundId) {
+        return jdbc.query("SELECT " + ROUND_COLUMNS + """
+                , d.BatDauSV, d.KetThucSV, d.BatDauLop, d.KetThucLop, v.PhienBan AS AggregateVersion
+                FROM dbo.RLDot AS d LEFT JOIN dbo.RLDotPhienBan AS v ON v.DotID = d.ID
+                WHERE d.ID = ?
+                """, (row, index) -> mapRound(row, new Schedule(instant(row, "BatDauSV"), instant(row, "KetThucSV"),
+                instant(row, "BatDauLop"), instant(row, "KetThucLop")), row.getBytes("AggregateVersion")), roundId)
+                .stream().findFirst().orElseThrow(DrlProblemAdvice::notFound);
+    }
+
+    DeadlineRow readDeadline(long roundId, long ballotId) {
+        return jdbc.query("SELECT " + BALLOT_COLUMNS + ", v.PhienBan AS AggregateVersion " + BALLOT_JOINS + """
+                LEFT JOIN dbo.RLPhieuPhienBan AS v ON v.PhieuID = p.ID
+                WHERE d.ID = ? AND p.ID = ?
+                """, (row, index) -> mapDeadline(row, row.getBytes("AggregateVersion")), roundId, ballotId)
+                .stream().findFirst().orElseThrow(DrlProblemAdvice::notFound);
+    }
+
+    Instant serverTime() {
+        return jdbc.queryForObject("SELECT TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00') AS NowUtc",
+                (row, index) -> instant(row, "NowUtc"));
+    }
+
+    View renderRound(RoundRow row, boolean full, boolean manage) {
+        RoundItem item = roundItem(row, manage);
+        WireSchedule schedule = null;
+        if (full) {
+            var window = row.schedule();
+            schedule = new WireSchedule(wire(window.selfStartAt()), wire(window.commonSelfDeadline()),
+                    wire(window.classStartAt()), wire(window.classDeadline()));
+        }
+        byte[] body = serialize(new RoundDetail(item, schedule));
+        String etag = full && !item.allowedActions().isEmpty()
+                ? strongTag("round", row.roundId(), row.version(), body) : null;
+        return new View(body, etag);
+    }
+
+    View renderDeadline(DeadlineRow row, Instant now, boolean forPrecondition) {
+        DeadlineDetail detail = deadlineDetail(row, now);
+        byte[] body = serialize(detail);
+        String tag = null;
+        if (forPrecondition || !detail.allowedActions().isEmpty()) {
+            tag = strongTag("deadline", row.ballotId(), row.version(), body);
+        }
+        return new View(body, tag);
+    }
+
+    private byte[] serialize(Object value) {
+        try {
+            return mapper.writeValueAsBytes(value);
+        } catch (JsonProcessingException error) {
+            throw new IllegalStateException("Could not render the DRL representation", error);
+        }
+    }
+
+    private static String strongTag(String representation, long id, byte[] version, byte[] body) {
+        if (version == null || version.length != 8) {
+            throw new DataIntegrityViolationException("Missing DRL aggregate rowversion");
+        }
+        var hex = HexFormat.of();
+        try {
+            String digest = hex.formatHex(MessageDigest.getInstance("SHA-256").digest(body));
+            return "\"drl-" + representation + "-" + id + "-v1-" + hex.formatHex(version) + "-" + digest + "\"";
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException("SHA-256 is required", unavailable);
+        }
+    }
+
+    private static DeadlineDetail deadlineDetail(DeadlineRow row, Instant now) {
+        return new DeadlineDetail(id(row.roundId()), id(row.classRoundId()), id(row.ballotId()), id(row.studentId()),
+                row.selfConfirmed(), wire(row.classLockedAt()), wire(row.commonSelfDeadline()), wire(row.classDeadline()),
+                wire(row.extendedSelfDeadline()), wire(DrlRoundPolicy.effectiveSelfDeadline(row)),
+                DrlRoundPolicy.deadlineActions(row, now));
+    }
+
+    private static DeadlineItem deadlineItem(DeadlineRow row, StudentIdentity identity, Instant now) {
+        String code = null;
+        String name = null;
+        if (identity != null) {
+            code = identity.mssv();
+            name = identity.fullName();
+        }
+        return new DeadlineItem(deadlineDetail(row, now), code, name);
+    }
+
+    private static RoundItem roundItem(RoundRow row, boolean manage) {
+        var actions = manage && DrlRoundPolicy.canUpdateSchedule(row.status()) ? UPDATE : NO_ACTIONS;
+        return new RoundItem(id(row.roundId()), row.roundCode(), row.title(), id(row.semesterId()), id(row.formVersionId()),
+                row.status(), actions);
+    }
+
+    private static RoundRow mapRound(ResultSet row, Schedule schedule, byte[] version) throws SQLException {
+        return new RoundRow(row.getLong("ID"), row.getString("MaDot"), row.getString("TenDot"), row.getLong("HocKyID"),
+                row.getLong("BieuMauID"), roundStatus(row.getInt("TrangThai")), schedule, version);
+    }
+
+    private static DeadlineRow mapDeadline(ResultSet row, byte[] version) throws SQLException {
+        return new DeadlineRow(row.getLong("DotID"), row.getLong("LopDotID"),
+                row.getLong("PhieuID"), row.getLong("SinhVienID"), row.getBoolean("XacNhanSV"),
+                instant(row, "NgayChotLop"), instant(row, "NgayLapHoSo"), roundStatus(row.getInt("TrangThai")),
+                instant(row, "KetThucSV"), instant(row, "KetThucLop"), instant(row, "HanGiaHanSV"), version);
+    }
+
+    private static Instant instant(ResultSet row, String name) throws SQLException {
+        OffsetDateTime time = row.getObject(name, OffsetDateTime.class);
+        return time == null ? null : time.toInstant();
+    }
+
+    private static RoundStatus roundStatus(int status) {
+        return switch (status) {
+            case 0 -> RoundStatus.DRAFT;
+            case 1 -> RoundStatus.OPEN;
+            case 2 -> RoundStatus.PUBLISHED;
+            default -> throw new DataIntegrityViolationException("Unexpected DRL round status");
+        };
+    }
+
+    private static int statusValue(RoundStatus status) {
+        return switch (status) {
+            case DRAFT -> 0;
+            case OPEN -> 1;
+            case PUBLISHED -> 2;
+        };
+    }
+
+    private static MapSqlParameterSource scopeParameters(ReadPermissions permissions) {
+        return new MapSqlParameterSource("full", permissions.full())
+                .addValue("review", permissions.review())
+                .addValue("approve", permissions.approve());
+    }
+
+    private static void pagination(MapSqlParameterSource params, int page, int size) {
+        params.addValue("offset", (long) page * size).addValue("size", size);
+    }
+
+    private static <T> Collection<T> collection(List<T> items, int page, int size, long total,
+                                                 List<String> actions, String roundId) {
+        return new Collection<>(items, new Paging(page, size, total, Math.ceilDiv(total, size)), actions,
+                new Meta("DRL", "QUAN_LY", roundId));
+    }
+
+    private static String id(long id) {
+        return Long.toString(id);
+    }
+
+    private static String wire(Instant instant) {
+        return instant == null ? null : WIRE_TIME.format(instant);
+    }
+}

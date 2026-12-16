@@ -13,6 +13,10 @@ final class DrlDossierFixture {
     private DrlDossierFixture() {}
 
     static ClassData create(JdbcTemplate jdbc) {
+        return create(jdbc, "100");
+    }
+
+    static ClassData create(JdbcTemplate jdbc, String criterionMaximum) {
         String code = "D02-" + UUID.randomUUID();
         long term = insert(jdbc, "INSERT dbo.hoc_ky (ma) VALUES (?)", code);
         long faculty = insert(jdbc, "INSERT dbo.don_vi (ma) VALUES (?)", code);
@@ -20,10 +24,10 @@ final class DrlDossierFixture {
         long form = DrlFormFixture.call(jdbc, null, """
                 {"formCode":"%s","title":"Synthetic DRL-02.1","maxScore":"100","groups":[
                   {"displayOrder":1,"name":"Test","maxScore":"100","criteria":[
-                    {"criterionCode":"SCORE","kind":"SCORING","displayOrder":1,"content":"Test score","maxScore":"100"}
+                    {"criterionCode":"SCORE","kind":"SCORING","displayOrder":1,"content":"Test score","maxScore":"%s"}
                   ]}
                 ],"ratingThresholds":[{"minScore":"0","label":"Test"}]}
-                """.formatted(code)).id();
+                """.formatted(code, criterionMaximum)).id();
         long criterion = DrlFormFixture.criterionId(jdbc, form, 1, "SCORE");
         long round = insert(jdbc, """
                 INSERT dbo.RLDot (MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV,
@@ -77,6 +81,21 @@ final class DrlDossierFixture {
     static void pair(JdbcTemplate jdbc, long root) {
         original(jdbc, root, 1);
         original(jdbc, root, 2);
+    }
+
+    static void closeClass(JdbcTemplate jdbc, long root) {
+        jdbc.update("""
+                UPDATE p SET TongDiemLopChot = CASE WHEN p.XacNhanSV = 1 THEN totals.Score ELSE 0 END,
+                    NguonDiemLopChot = CASE WHEN p.XacNhanSV = 1 THEN N'LT_CHAM' ELSE N'KHONG_TU_DANH_GIA' END
+                FROM dbo.RLPhieu AS p
+                OUTER APPLY (SELECT SUM(s.DiemLop) FROM dbo.RLPhieuDiemCT AS s WHERE s.PhieuID = p.ID) AS totals(Score)
+                WHERE p.LopDotID = ?
+                """, root);
+        jdbc.update("""
+                INSERT dbo.nhat_ky_thao_tac (su_kien_id, hanh_dong, loai_doi_tuong, doi_tuong_id)
+                VALUES (NEWID(), N'RL_CHOT_LOP', N'RLLopDot', CONVERT(nvarchar(128), ?))
+                """, root);
+        jdbc.update("UPDATE dbo.RLLopDot SET NgayChotLop = SYSDATETIMEOFFSET() WHERE ID = ?", root);
     }
 
     static void complete(JdbcTemplate jdbc, long root) {

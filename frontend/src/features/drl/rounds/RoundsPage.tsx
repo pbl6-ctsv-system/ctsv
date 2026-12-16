@@ -1,0 +1,595 @@
+import {
+  useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode,
+} from 'react';
+import type { AuthClient } from '../../../shared/types/api';
+import { Icon } from '../../../shared/ui/Icon';
+import {
+  DataTable, FilterBar, NoticeBanner, PaginationBar, SideInspector, SplitWorkspace, StatePanel,
+  StatusTag, kitStyles as kit, type StatusTagTone,
+} from '../../../shared/ui/kit';
+import {
+  getDeadline, getRound, isRoundId, listDeadlines, listRounds,
+  type DeadlineDetail, type DeadlineItem, type RoundDetail, type RoundItem, type RoundStatus,
+} from '../api/rounds';
+import { primary as PRIMARY, scheduleFields, scheduleKeys, secondary as SECONDARY } from './RoundEditorFields';
+import { CreateRoundEditor, DeadlineEditor, ScheduleEditor } from './RoundEditors';
+import { displayVietnamTime } from './roundTime';
+import styles from './RoundsPage.module.css';
+
+const PATH = '/quan-ly/drl/dot';
+const PAGE_SIZES = [20, 50, 100];
+
+const ROUND_STATUS: Record<RoundStatus, { label: string; tone: StatusTagTone }> = {
+  DRAFT: { label: 'Đã lập', tone: 'muted' },
+  OPEN: { label: 'Đang mở', tone: 'info' },
+  PUBLISHED: { label: 'Đã công bố', tone: 'ok' },
+};
+const DEADLINE_ACTIONS = {
+  grantDeadline: 'Cấp hạn',
+  updateDeadline: 'Sửa hạn',
+  revokeDeadline: 'Hủy hạn',
+};
+
+type DeadlineAction = keyof typeof DEADLINE_ACTIONS;
+type Editor = { location: string; kind: 'create' | 'schedule' | DeadlineAction };
+type Saved = { location: string; message: string };
+type Read<T> = (signal: AbortSignal) => Promise<T>;
+
+interface Props {
+  client: AuthClient;
+  currentUrl: string;
+  onNavigate: (href: string) => void;
+  canManage: boolean;
+}
+
+function useRead<T>(load: Read<T>, enabled: boolean, refresh: number) {
+  const [retryCount, setRetryCount] = useState(0);
+  const [result, setResult] = useState<{
+    load: Read<T>; refresh: number; retryCount: number; data?: T; error?: Error;
+  }>();
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    const request = new AbortController();
+    queueMicrotask(async () => {
+      if (request.signal.aborted) {
+        return;
+      }
+      try {
+        const data = await load(request.signal);
+        if (!request.signal.aborted) {
+          setResult({ load, refresh, retryCount, data });
+        }
+      } catch (cause) {
+        if (!request.signal.aborted) {
+          const error = cause instanceof Error ? cause : new Error('Chưa đọc được dữ liệu. Vui lòng thử lại.');
+          setResult({ load, refresh, retryCount, error });
+        }
+      }
+    });
+    return () => request.abort();
+  }, [load, enabled, refresh, retryCount]);
+  const current = enabled && result?.load === load && result.refresh === refresh && result.retryCount === retryCount
+    ? result : undefined;
+  return { data: current?.data, error: current?.error, loading: enabled && !current,
+    retry: () => setRetryCount(count => count + 1) };
+}
+
+interface Route {
+  roundId?: string;
+  ballotId?: string;
+  deadlines: boolean;
+  page: number;
+  size: number;
+  ballotPage: number;
+  status?: RoundStatus;
+  semesterId?: string;
+  classRoundId?: string;
+  studentId?: string;
+}
+
+function pageNumber(value: string | null): number {
+  if (!value || !/^[0-9]{1,10}$/.test(value)) {
+    return 0;
+  }
+  const page = Number(value);
+  return page <= 2147483647 ? page : 0;
+}
+
+function queryId(params: URLSearchParams, name: string): string | undefined {
+  const value = params.get(name);
+  return isRoundId(value) ? value : undefined;
+}
+
+function readRoute(currentUrl: string): Route {
+  const params = new URL(currentUrl, window.location.origin).searchParams;
+  const roundId = queryId(params, 'roundId');
+  const deadlines = !!roundId && (params.get('view') === 'han' || params.has('ballotId'));
+  const status = params.get('status');
+  return {
+    roundId, deadlines,
+    ballotId: deadlines ? queryId(params, 'ballotId') : undefined,
+    page: pageNumber(params.get('page')),
+    size: PAGE_SIZES.find(size => String(size) === params.get('size')) ?? 20,
+    ballotPage: pageNumber(params.get('ballotPage')),
+    status: status === 'DRAFT' || status === 'OPEN' || status === 'PUBLISHED' ? status : undefined,
+    semesterId: queryId(params, 'semesterId'),
+    classRoundId: queryId(params, 'classRoundId'),
+    studentId: queryId(params, 'studentId'),
+  };
+}
+
+function href(route: Route): string {
+  const params = new URLSearchParams();
+  if (route.status) params.set('status', route.status);
+  if (route.semesterId) params.set('semesterId', route.semesterId);
+  if (route.page) params.set('page', String(route.page));
+  if (route.size !== 20) params.set('size', String(route.size));
+  if (route.roundId) params.set('roundId', route.roundId);
+  if (route.deadlines && route.roundId) {
+    params.set('view', 'han');
+    if (route.ballotPage) params.set('ballotPage', String(route.ballotPage));
+    if (route.classRoundId) params.set('classRoundId', route.classRoundId);
+    if (route.studentId) params.set('studentId', route.studentId);
+    if (route.ballotId) params.set('ballotId', route.ballotId);
+  }
+  return params.size ? `${PATH}?${params}` : PATH;
+}
+
+function RouteLink({ to, navigate, children, selected, className }: {
+  to: string; navigate: Props['onNavigate']; children: ReactNode; selected?: boolean; className?: string;
+}) {
+  function follow(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
+      return;
+    }
+    event.preventDefault();
+    navigate(to);
+  }
+  return (
+    <a href={to} className={className} onClick={follow} aria-current={selected ? 'true' : undefined}>
+      {children}
+    </a>
+  );
+}
+
+function RoundStatusTag({ status }: { status: RoundStatus }) {
+  return <StatusTag {...ROUND_STATUS[status]} />;
+}
+
+function VietnamTime({ value }: { value: string | null }) {
+  return value
+    ? <time dateTime={value}>{displayVietnamTime(value)}</time>
+    : <span className={styles.secondaryText}>Chưa cấp</span>;
+}
+
+function RoundSummary({ round, mayEdit, manage }: { round: RoundDetail; mayEdit: boolean; manage: boolean }) {
+  return (
+    <div className={styles.inspectorContent}>
+      <dl className={styles.facts}>
+        <div><dt>Mã đợt</dt><dd translate="no">{round.roundCode}</dd></div>
+        <div><dt>ID học kỳ</dt><dd translate="no">{round.semesterId}</dd></div>
+        <div><dt>ID phiên bản biểu mẫu</dt><dd translate="no">{round.formVersionId}</dd></div>
+      </dl>
+      {round.schedule ? (
+        <section aria-label="Lịch đánh giá">
+          <div className={styles.sectionTitle}>
+            <h3>Lịch đánh giá</h3>
+            <span>Giờ Việt Nam</span>
+          </div>
+          <dl className={styles.schedule}>
+            {scheduleKeys.map(name => (
+              <div key={name}>
+                <dt>{scheduleFields[name]}</dt><dd><VietnamTime value={round.schedule?.[name] ?? null} /></dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : (
+        <p className={styles.secondaryText}>Quyền hiện tại cho phép xem thông tin đợt.</p>
+      )}
+      {round.status === 'PUBLISHED' && <p className={styles.secondaryText}>Đợt đã công bố nên lịch đánh giá đã khóa.</p>}
+      {round.schedule && round.status !== 'PUBLISHED' && !mayEdit &&
+        <p className={styles.secondaryText}>{manage ? 'Lịch đánh giá hiện đang khóa chỉnh sửa.' : 'Bạn có quyền xem lịch đánh giá.'}</p>}
+    </div>
+  );
+}
+
+function DeadlineSummary({ deadline, round, mayEdit }: {
+  deadline: DeadlineDetail; round?: RoundDetail; mayEdit: boolean;
+}) {
+  let blocked = 'Không còn thao tác đổi hạn cho phiếu ở thời điểm hiện tại.';
+  if (round?.status === 'PUBLISHED') {
+    blocked = 'Đợt đã công bố nên hạn tự đánh giá đã khóa.';
+  } else if (deadline.classLockedAt) {
+    blocked = 'Lớp đã chốt điểm nên hạn tự đánh giá đã khóa.';
+  } else if (deadline.selfConfirmed) {
+    blocked = 'Sinh viên đã xác nhận tự đánh giá nên hạn đã khóa.';
+  }
+  return (
+    <div className={styles.inspectorContent}>
+      <StatusTag tone={deadline.selfConfirmed ? 'ok' : 'muted'}
+        label={deadline.selfConfirmed ? 'Đã xác nhận' : 'Chưa xác nhận'} />
+      <dl className={styles.facts}>
+        <div><dt>ID lớp–đợt</dt><dd translate="no">{deadline.classRoundId}</dd></div>
+        <div><dt>ID sinh viên</dt><dd translate="no">{deadline.studentId}</dd></div>
+      </dl>
+      <section aria-label="Mốc hạn tự đánh giá">
+        <div className={styles.sectionTitle}><h3>Mốc thời gian</h3><span>Giờ Việt Nam</span></div>
+        <dl className={styles.schedule}>
+          <div><dt>Hạn hiệu lực</dt><dd><strong><VietnamTime value={deadline.effectiveSelfDeadline} /></strong></dd></div>
+          <div><dt>Hạn tự đánh giá chung</dt><dd><VietnamTime value={deadline.commonSelfDeadline} /></dd></div>
+          <div><dt>Hạn riêng</dt><dd><VietnamTime value={deadline.extendedSelfDeadline} /></dd></div>
+          <div><dt>Hạn chấm cấp lớp</dt><dd><VietnamTime value={deadline.classDeadline} /></dd></div>
+        </dl>
+      </section>
+      {!mayEdit && <p className={styles.secondaryText}>{blocked}</p>}
+    </div>
+  );
+}
+
+function DeadlineFilters({ route, navigate }: { route: Route; navigate: Props['onNavigate'] }) {
+  const [classId, setClassId] = useState(route.classRoundId ?? '');
+  const [studentId, setStudentId] = useState(route.studentId ?? '');
+  const [issue, setIssue] = useState<'class' | 'student'>();
+  const classInput = useRef<HTMLInputElement>(null);
+  const studentInput = useRef<HTMLInputElement>(null);
+  const filtered = route.classRoundId || route.studentId;
+
+  function filter(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const classroom = classId.trim();
+    const student = studentId.trim();
+    if (classroom && !isRoundId(classroom)) {
+      setIssue('class');
+      classInput.current?.focus();
+      return;
+    }
+    if (student && !isRoundId(student)) {
+      setIssue('student');
+      studentInput.current?.focus();
+      return;
+    }
+    setIssue(undefined);
+    navigate(href({ ...route, classRoundId: classroom || undefined, studentId: student || undefined,
+      ballotPage: 0, ballotId: undefined }));
+  }
+
+  return (
+    <form className={styles.filters} onSubmit={filter} aria-label="Lọc phiếu theo ID">
+      <label htmlFor="drl-deadline-class">
+        ID lớp–đợt
+        <input id="drl-deadline-class" ref={classInput} inputMode="numeric" name="classRoundId" maxLength={19}
+          autoComplete="off" value={classId} aria-invalid={issue === 'class' || undefined}
+          aria-describedby={issue === 'class' ? 'drl-deadline-filter-error' : 'drl-deadline-filter-help'}
+          onChange={event => { setClassId(event.currentTarget.value); setIssue(undefined); }} />
+      </label>
+      <label htmlFor="drl-deadline-student">
+        ID sinh viên
+        <input id="drl-deadline-student" ref={studentInput} inputMode="numeric" name="studentId" maxLength={19}
+          autoComplete="off" value={studentId} aria-invalid={issue === 'student' || undefined}
+          aria-describedby={issue === 'student' ? 'drl-deadline-filter-error' : 'drl-deadline-filter-help'}
+          onChange={event => { setStudentId(event.currentTarget.value); setIssue(undefined); }} />
+      </label>
+      <button type="submit" className={SECONDARY}>Lọc phiếu</button>
+      {filtered && (
+        <RouteLink to={href({ ...route, classRoundId: undefined, studentId: undefined, ballotPage: 0, ballotId: undefined })}
+          navigate={navigate} className={SECONDARY}>Xóa bộ lọc</RouteLink>
+      )}
+      <p id="drl-deadline-filter-help">Xem ID trong chi tiết hạn tự đánh giá của phiếu.</p>
+      {issue && <p id="drl-deadline-filter-error" className={styles.filterError} role="alert">
+        Nhập ID {issue === 'class' ? 'lớp–đợt' : 'sinh viên'} là số nguyên dương hợp lệ.
+      </p>}
+    </form>
+  );
+}
+
+function RoundTable({ items, route, navigate }: {
+  items: RoundItem[]; route: Route; navigate: Props['onNavigate'];
+}) {
+  return (
+    <DataTable ariaLabel="Danh sách đợt đánh giá">
+      <thead>
+        <tr><th scope="col">Tên đợt</th><th scope="col">Mã đợt</th>
+          <th scope="col">ID học kỳ</th><th scope="col">Trạng thái</th></tr>
+      </thead>
+      <tbody>
+        {items.map(item => (
+          <tr key={item.roundId} className={item.roundId === route.roundId ? kit.tableRowSelected : undefined}>
+            <td data-label="Tên đợt">
+              <RouteLink to={href({ ...route, roundId: item.roundId })} navigate={navigate}
+                selected={item.roundId === route.roundId} className={kit.rowTriggerBtn}>{item.title}</RouteLink>
+            </td>
+            <td data-label="Mã đợt"><span translate="no">{item.roundCode}</span></td>
+            <td data-label="ID học kỳ"><span translate="no">{item.semesterId}</span></td>
+            <td data-label="Trạng thái"><RoundStatusTag status={item.status} /></td>
+          </tr>
+        ))}
+      </tbody>
+    </DataTable>
+  );
+}
+
+function DeadlineTable({ items, route, navigate }: {
+  items: DeadlineItem[]; route: Route; navigate: Props['onNavigate'];
+}) {
+  return (
+    <DataTable ariaLabel="Danh sách hạn tự đánh giá">
+      <thead>
+        <tr><th scope="col">Sinh viên</th><th scope="col">Hạn hiệu lực (giờ Việt Nam)</th>
+          <th scope="col">Xác nhận tự đánh giá</th></tr>
+      </thead>
+      <tbody>
+        {items.map(item => {
+          const selected = item.ballotId === route.ballotId;
+          return (
+            <tr key={item.ballotId} className={selected ? kit.tableRowSelected : undefined}>
+              <td data-label="Sinh viên">
+                <div className={styles.student}>
+                  <RouteLink to={href({ ...route, ballotId: item.ballotId })} navigate={navigate}
+                    selected={selected} className={kit.rowTriggerBtn}>
+                    {item.studentName || `Sinh viên ${item.studentId}`}
+                  </RouteLink>
+                  {item.studentCode && <span translate="no">{item.studentCode}</span>}
+                </div>
+              </td>
+              <td data-label="Hạn hiệu lực"><VietnamTime value={item.effectiveSelfDeadline} /></td>
+              <td data-label="Xác nhận tự đánh giá">
+                <StatusTag tone={item.selfConfirmed ? 'ok' : 'muted'}
+                  label={item.selfConfirmed ? 'Đã xác nhận' : 'Chưa xác nhận'} />
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </DataTable>
+  );
+}
+
+function SaveFeedback({ message, loading, failed, onRetry }: {
+  message: string; loading: boolean; failed: boolean; onRetry: () => void;
+}) {
+  if (failed) {
+    return (
+      <NoticeBanner tone="warn" action={<button type="button" className={SECONDARY} onClick={onRetry}>Tải lại</button>}>
+        {message} Chưa tải được dữ liệu mới.
+      </NoticeBanner>
+    );
+  }
+  return <NoticeBanner tone={loading ? 'info' : 'ok'}>{message}{loading ? ' Đang tải dữ liệu mới…' : ''}</NoticeBanner>;
+}
+
+export function RoundsPage({ client, currentUrl, onNavigate, canManage }: Props) {
+  const route = readRoute(currentUrl);
+  const { roundId, ballotId, deadlines, page, size, status, semesterId, ballotPage, classRoundId, studentId } = route;
+  const [editor, setEditor] = useState<Editor>();
+  const [saved, setSaved] = useState<Saved>();
+  const [pendingLocation, setPendingLocation] = useState<{ from: string; to: string }>();
+  const [refresh, setRefresh] = useState(0);
+  const activeLocation = useRef(currentUrl);
+  const focusAfterEditor = useRef<{ location: string; target: 'create' | 'detail' }>(null);
+  const createButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const inspectorBody = useRef<HTMLDivElement>(null);
+  const reload = () => setRefresh(generation => generation + 1);
+  const mode = canManage && editor?.location === currentUrl ? editor.kind : undefined;
+
+  useLayoutEffect(() => {
+    activeLocation.current = currentUrl;
+    const focus = focusAfterEditor.current;
+    if (!mode && focus?.location === currentUrl) {
+      focusAfterEditor.current = null;
+      const target = focus.target === 'create' ? createButton.current : inspectorBody.current;
+      (target ?? heading.current)?.focus();
+    }
+  }, [currentUrl, mode]);
+  useEffect(() => {
+    setEditor(undefined);
+  }, [currentUrl]);
+  useEffect(() => {
+    if (pendingLocation?.from === currentUrl) {
+      // Navigate after unmounting the successful form and releasing its dirty guard.
+      onNavigate(pendingLocation.to);
+    }
+    if (pendingLocation) {
+      setPendingLocation(undefined);
+    }
+  }, [currentUrl, onNavigate, pendingLocation]);
+  useEffect(() => {
+    const previous = document.title;
+    document.title = deadlines ? 'Hạn tự đánh giá · Điểm rèn luyện' : 'Đợt đánh giá ĐRL';
+    return () => { document.title = previous; };
+  }, [deadlines]);
+
+  const roundList = useRead(useCallback(
+    signal => listRounds(client, page, size, { status, semesterId }, signal),
+    [client, page, size, status, semesterId]), !deadlines, refresh);
+  const selectedRound = useRead(useCallback(signal => getRound(client, roundId ?? '', signal),
+    [client, roundId]), !!roundId && (!deadlines || canManage), refresh);
+  const deadlineList = useRead(useCallback(
+    signal => listDeadlines(client, roundId ?? '', ballotPage, signal, { classRoundId, studentId }),
+    [client, roundId, ballotPage, classRoundId, studentId]), deadlines && canManage, refresh);
+  const selectedDeadline = useRead(useCallback(signal => getDeadline(client, roundId ?? '', ballotId ?? '', signal),
+    [client, roundId, ballotId]), !!ballotId && canManage, refresh);
+
+  function openEditor(kind: Editor['kind']) {
+    setSaved(undefined);
+    setEditor({ location: currentUrl, kind });
+  }
+
+  function editSaved(message: string) {
+    if (activeLocation.current !== currentUrl) {
+      return;
+    }
+    cancelEditor('detail');
+    setSaved({ location: currentUrl, message });
+    reload();
+  }
+
+  function cancelEditor(target: 'create' | 'detail') {
+    focusAfterEditor.current = { location: currentUrl, target };
+    setEditor(undefined);
+  }
+
+  if (mode === 'create') {
+    return (
+      <SplitWorkspace>
+        <CreateRoundEditor client={client} onCancel={() => cancelEditor('create')} onSaved={id => {
+          if (activeLocation.current !== currentUrl) {
+            return;
+          }
+          const to = href({ ...route, roundId: id, ballotId: undefined, deadlines: false,
+            page: 0, status: undefined, semesterId: undefined });
+          focusAfterEditor.current = { location: to, target: 'detail' };
+          setSaved({ location: to, message: 'Đã tạo đợt đánh giá.' });
+          setEditor(undefined);
+          setPendingLocation({ from: currentUrl, to });
+          reload();
+        }} />
+      </SplitWorkspace>
+    );
+  }
+
+  const round = selectedRound.data;
+  const deadline = selectedDeadline.data;
+  const list = deadlines ? deadlineList : roundList;
+  const detail = deadlines ? selectedDeadline : selectedRound;
+  const displaySave = saved?.location === currentUrl;
+  const selectedStudent = deadlineList.data?.items.find(item => item.ballotId === ballotId);
+  const scheduleEditable = canManage && !!round?.etag && round.data.allowedActions.includes('update');
+  const actions = canManage && deadline?.etag
+    ? (Object.keys(DEADLINE_ACTIONS) as DeadlineAction[]).filter(action => deadline.data.allowedActions.includes(action)) : [];
+  const editingDeadline = mode && mode !== 'schedule' ? mode : undefined;
+  const inspectorOpen = deadlines ? canManage && !!ballotId : !!roundId;
+  const closeInspector = () => onNavigate(href({ ...route,
+    roundId: deadlines ? roundId : undefined, ballotId: undefined }));
+  const backToRounds = href({ ...route, deadlines: false, ballotId: undefined });
+  const deadlineHref = href({ ...route, deadlines: true, ballotId: undefined });
+  const feedback = displaySave ? (
+    <SaveFeedback message={saved.message} loading={list.loading || detail.loading}
+      failed={!!list.error || !!detail.error} onRetry={reload} />
+  ) : null;
+
+  return (
+    <SplitWorkspace inspectorOpen={inspectorOpen} inspector={
+      <SideInspector
+        ariaLabel={deadlines ? 'Chi tiết hạn tự đánh giá' : 'Chi tiết đợt đánh giá'}
+        focusKey={deadlines ? ballotId : roundId}
+        title={deadlines ? selectedStudent?.studentName || 'Chi tiết hạn tự đánh giá'
+          : round?.data.title ?? 'Chi tiết đợt đánh giá'}
+        subtitle={deadlines ? selectedStudent?.studentCode ?? undefined : undefined}
+        statusBadge={!deadlines && round ? <RoundStatusTag status={round.data.status} /> : undefined}
+        onClose={closeInspector}
+        footer={!mode && !detail.loading && !detail.error && (deadlines
+          ? actions.length > 0 && (
+            <div className={styles.actionRow}>
+              {actions.map(action => (
+                <button key={action} type="button" className={action === 'revokeDeadline' ? SECONDARY : PRIMARY}
+                  onClick={() => openEditor(action)}>{DEADLINE_ACTIONS[action]}</button>
+              ))}
+            </div>
+          )
+          : round && (
+            <div className={styles.actionRow}>
+              {scheduleEditable && <button type="button" className={PRIMARY} onClick={() => openEditor('schedule')}>Chỉnh lịch</button>}
+              {canManage && <RouteLink to={deadlineHref} navigate={onNavigate} className={SECONDARY}>Hạn tự đánh giá</RouteLink>}
+            </div>
+          ))}
+      >
+        <div className={styles.detailBody} ref={inspectorBody} tabIndex={-1} role="group" aria-label="Nội dung chi tiết">
+          {feedback}
+          <StatePanel loading={detail.loading} error={detail.error} onRetry={detail.retry} />
+          {!deadlines && round && (mode === 'schedule' && scheduleEditable
+            ? <ScheduleEditor key={roundId} client={client} snapshot={round}
+                onCancel={() => { cancelEditor('detail'); selectedRound.retry(); }}
+                onSaved={() => editSaved('Đã lưu lịch đánh giá.')} />
+            : <RoundSummary round={round.data} mayEdit={scheduleEditable} manage={canManage} />)}
+          {deadlines && deadline && (editingDeadline && actions.includes(editingDeadline)
+            ? <DeadlineEditor key={ballotId} client={client} snapshot={deadline} mode={editingDeadline}
+                onCancel={() => { cancelEditor('detail'); selectedDeadline.retry(); }}
+                onSaved={() => editSaved('Đã lưu thay đổi hạn tự đánh giá.')} />
+            : <DeadlineSummary deadline={deadline.data} round={round?.data} mayEdit={actions.length > 0} />)}
+        </div>
+      </SideInspector>
+    }>
+      <div className={styles.workspace}>
+        <header className={styles.header}>
+          <div>
+            {deadlines && (
+              <RouteLink to={backToRounds} navigate={onNavigate} className={styles.backLink}>
+                <Icon name="chevron-left" size={16} /> Danh sách đợt
+              </RouteLink>
+            )}
+            <h1 ref={heading} tabIndex={-1}>{deadlines ? 'Hạn tự đánh giá' : 'Đợt đánh giá ĐRL'}</h1>
+            {deadlines && round && (
+              <div className={styles.roundContext}><span>{round.data.title}</span><RoundStatusTag status={round.data.status} /></div>
+            )}
+          </div>
+          {!deadlines && canManage && roundList.data?.allowedActions.includes('create') && (
+            <button type="button" className={PRIMARY} ref={createButton} onClick={() => openEditor('create')}>
+              <Icon name="plus" size={16} /> Tạo đợt
+            </button>
+          )}
+        </header>
+        {!inspectorOpen && feedback}
+        {deadlines && !canManage ? (
+          <NoticeBanner tone="warn" title="Không đủ quyền truy cập">Tài khoản chưa có quyền quản lý hạn tự đánh giá.</NoticeBanner>
+        ) : deadlines ? (
+          <>
+            <DeadlineFilters key={`${roundId}.${classRoundId ?? ''}.${studentId ?? ''}`} route={route} navigate={onNavigate} />
+            <StatePanel loading={deadlineList.loading} error={deadlineList.error} onRetry={deadlineList.retry}
+              empty={deadlineList.data?.items.length === 0}
+              emptyTitle={classRoundId || studentId ? 'Không tìm thấy phiếu' : 'Chưa có phiếu trong đợt'}
+              emptyAction={ballotPage ? (
+                <RouteLink to={href({ ...route, ballotPage: 0, ballotId: undefined })}
+                  navigate={onNavigate} className={SECONDARY}>Về trang đầu</RouteLink>
+              ) : undefined} />
+            {deadlineList.data && deadlineList.data.items.length > 0 && (
+              <div className={styles.tableArea}>
+                <DeadlineTable items={deadlineList.data.items} route={route} navigate={onNavigate} />
+                <PaginationBar page={deadlineList.data.page}
+                  onPageChange={n => onNavigate(href({ ...route, ballotPage: n, ballotId: undefined }))} />
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <FilterBar>
+              <label className={styles.statusFilter} htmlFor="drl-round-status">
+                <span>Trạng thái</span>
+                <select id="drl-round-status" value={status ?? ''}
+                  onChange={event => onNavigate(href({ ...route, page: 0, roundId: undefined,
+                    status: (event.currentTarget.value || undefined) as RoundStatus | undefined }))}>
+                  <option value="">Tất cả trạng thái</option>
+                  {(Object.keys(ROUND_STATUS) as RoundStatus[]).map(key => (
+                    <option key={key} value={key}>{ROUND_STATUS[key].label}</option>
+                  ))}
+                </select>
+              </label>
+              {(status || semesterId) && (
+                <RouteLink to={href({ ...route, status: undefined, semesterId: undefined, page: 0, roundId: undefined })}
+                  navigate={onNavigate} className={SECONDARY}>Xóa bộ lọc</RouteLink>
+              )}
+            </FilterBar>
+            <StatePanel loading={roundList.loading} error={roundList.error} onRetry={roundList.retry}
+              empty={roundList.data?.items.length === 0}
+              emptyTitle={status || semesterId ? 'Không tìm thấy đợt' : 'Chưa có đợt đánh giá'}
+              emptyAction={page && !status && !semesterId ? (
+                <RouteLink to={href({ ...route, page: 0, roundId: undefined })}
+                  navigate={onNavigate} className={SECONDARY}>Về trang đầu</RouteLink>
+              ) : undefined} />
+            {roundList.data && roundList.data.items.length > 0 && (
+              <div className={styles.tableArea}>
+                <RoundTable items={roundList.data.items} route={route} navigate={onNavigate} />
+                <PaginationBar page={roundList.data.page} pageSizeOptions={PAGE_SIZES}
+                  onPageChange={n => onNavigate(href({ ...route, page: n, roundId: undefined }))}
+                  onPageSizeChange={n => onNavigate(href({ ...route, page: 0, size: n, roundId: undefined }))} />
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </SplitWorkspace>
+  );
+}

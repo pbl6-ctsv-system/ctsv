@@ -69,6 +69,32 @@ class DrlPhysicalNamingStrategyTest {
     }
 
     @Test
+    void preservesExactScheduleAndCompanionIdentifiers() {
+        var strategy = new DrlPhysicalNamingStrategy();
+        for (String name : List.of("RLDotPhienBan", "RLKhoaDotPhienBan", "RLLopDotPhienBan",
+                "RLPhieuPhienBan", "RLHopLopPhienBan")) {
+            var id = Identifier.toIdentifier("`" + name + "`");
+            assertThat(strategy.toPhysicalTableName(id, null)).as(name).isEqualTo(id);
+        }
+        for (String name : List.of("NgayChotLop", "XacNhanGVCN", "NgayXNGVCN", "NgayKhoaKy",
+                "HanGiaHanSV", "TongDiemLopChot", "NguonDiemLopChot", "HopLopID", "LanGhi", "PhienBan")) {
+            var id = Identifier.toIdentifier("`" + name + "`");
+            assertThat(strategy.toPhysicalColumnName(id, null)).as(name).isEqualTo(id);
+        }
+    }
+
+    @Test
+    void preservesExactResultRevisionIdentifiers() {
+        var strategy = new DrlPhysicalNamingStrategy();
+        var table = Identifier.toIdentifier("`RLDotPhienBanKetQua`");
+        assertThat(strategy.toPhysicalTableName(table, null)).isEqualTo(table);
+        for (String name : List.of("PhienBanKetQua", "PhienBanKetQuaCongBo")) {
+            var id = Identifier.toIdentifier("`" + name + "`");
+            assertThat(strategy.toPhysicalColumnName(id, null)).isEqualTo(id);
+        }
+    }
+
+    @Test
     void leavesExistingNonDrlMappingNamesUnchanged() throws ClassNotFoundException {
         var strategy = new DrlPhysicalNamingStrategy();
         var boot = new CamelCaseToUnderscoresNamingStrategy();

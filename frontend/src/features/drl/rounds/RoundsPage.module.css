@@ -1,0 +1,233 @@
+.workspace, .inspectorContent, .detailBody {
+  display: grid;
+  min-width: 0;
+  gap: var(--ed-sp-4);
+  color: var(--ed-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.header, .roundContext, .actionRow, .sectionTitle, .statusFilter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ed-sp-2);
+}
+
+.header {
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: var(--ed-sp-3);
+}
+
+.header > div {
+  min-width: 0;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: var(--ed-text-xl);
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  color: var(--ed-text-1);
+}
+
+.header button, .actionRow a {
+  text-decoration: none;
+}
+
+.roundContext {
+  margin-top: var(--ed-sp-2);
+  overflow-wrap: anywhere;
+}
+
+.secondaryText, .sectionTitle span, .student span {
+  color: var(--ed-text-3);
+}
+
+.backLink {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ed-sp-1);
+  color: var(--ed-accent);
+  text-decoration: none;
+  font-size: var(--ed-text-compact);
+  font-weight: 600;
+}
+
+.backLink:hover {
+  text-decoration: underline;
+}
+
+.backLink:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.header h1:focus-visible, .detailBody:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.statusFilter {
+  font-size: var(--ed-text-compact);
+  font-weight: 600;
+}
+
+.statusFilter select, .filters input {
+  min-height: var(--ed-ctrl-h);
+  padding-inline: var(--ed-sp-2);
+  border: 1px solid var(--ed-border-ctrl);
+  border-radius: var(--ed-r-md);
+  background: var(--ed-surface);
+  color: var(--ed-text-1);
+  color-scheme: light;
+  font: inherit;
+  font-weight: 400;
+}
+
+.statusFilter select {
+  min-width: 10rem;
+}
+
+.statusFilter select:hover, .filters input:hover {
+  border-color: var(--ed-border-ctrl-hover);
+}
+
+.statusFilter select:focus-visible, .filters input:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--ed-sp-2);
+}
+
+.filters label {
+  display: grid;
+  gap: var(--ed-sp-1);
+  min-width: 0;
+  font-size: var(--ed-text-compact);
+  font-weight: 600;
+}
+
+.filters input {
+  width: 11rem;
+  max-width: 100%;
+}
+
+.filters a {
+  text-decoration: none;
+}
+
+.filters p {
+  margin: 0;
+  flex-basis: 100%;
+  color: var(--ed-text-3);
+  font-size: var(--ed-text-compact);
+}
+
+.filters .filterError {
+  color: var(--ed-err-text);
+}
+
+.tableArea {
+  min-width: 0;
+}
+
+.tableArea a {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  text-decoration: none;
+}
+
+.workspace [translate='no'], .inspectorContent [translate='no'] {
+  font-family: var(--ed-font-mono);
+  font-size: var(--ed-text-compact);
+}
+
+.workspace :is(th, td), .inspectorContent {
+  overflow-wrap: anywhere;
+}
+
+.student {
+  display: grid;
+  gap: var(--ed-sp-1);
+  min-width: 0;
+}
+
+.student span {
+  font-size: var(--ed-text-compact);
+}
+
+.facts, .schedule, .inspectorContent p {
+  margin: 0;
+}
+
+.facts > div, .schedule > div {
+  display: grid;
+  gap: var(--ed-sp-1) var(--ed-sp-3);
+  padding-block: var(--ed-sp-2);
+  border-bottom: 1px solid var(--ed-border);
+}
+
+.facts > div {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+}
+
+.facts dt, .schedule dt {
+  color: var(--ed-text-3);
+  font-size: var(--ed-text-compact);
+}
+
+.facts dd, .schedule dd {
+  margin: 0;
+  color: var(--ed-text-1);
+  font-weight: 600;
+}
+
+.sectionTitle {
+  justify-content: space-between;
+  gap: var(--ed-sp-1) var(--ed-sp-2);
+  border-bottom: 1px solid var(--ed-border-strong);
+  padding-bottom: var(--ed-sp-2);
+}
+
+.sectionTitle h3 {
+  margin: 0;
+  color: var(--ed-text-1);
+  font-size: var(--ed-text-md);
+}
+
+.sectionTitle span {
+  font-size: var(--ed-text-compact);
+}
+
+@media (max-width: 640px) {
+  .backLink, .tableArea a {
+    min-height: 44px;
+  }
+
+  .statusFilter {
+    display: grid;
+    flex: 1 0 100%;
+  }
+
+  .statusFilter select, .filters input {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    font-size: var(--ed-text-md);
+  }
+
+  .filters label {
+    flex-basis: 100%;
+  }
+}

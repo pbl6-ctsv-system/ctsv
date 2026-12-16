@@ -3,10 +3,12 @@ package pbl6.ctsv.drl.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import org.hibernate.annotations.DynamicInsert;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.Nationalized;
 import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.TimeZoneStorageType;
 import org.hibernate.type.SqlTypes;
@@ -43,6 +45,17 @@ public class RlPhieu extends DrlEntity {
 
     @Column(name = "`KhongDanhGia`", nullable = false, columnDefinition = "bit")
     private Boolean khongDanhGia = false;
+
+    @TimeZoneStorage(TimeZoneStorageType.NATIVE)
+    @Column(name = "`HanGiaHanSV`", columnDefinition = "datetimeoffset(7)")
+    private OffsetDateTime hanGiaHanSv;
+
+    @Column(name = "`TongDiemLopChot`", precision = 5, scale = 2)
+    private BigDecimal tongDiemLopChot;
+
+    @Nationalized
+    @Column(name = "`NguonDiemLopChot`", length = 32)
+    private String nguonDiemLopChot;
 
     public Long getLopDotId() {
         return lopDotId;
@@ -106,6 +119,30 @@ public class RlPhieu extends DrlEntity {
 
     public void setKhongDanhGia(Boolean khongDanhGia) {
         this.khongDanhGia = khongDanhGia;
+    }
+
+    public OffsetDateTime getHanGiaHanSv() {
+        return hanGiaHanSv;
+    }
+
+    public void setHanGiaHanSv(OffsetDateTime hanGiaHanSv) {
+        this.hanGiaHanSv = hanGiaHanSv;
+    }
+
+    public BigDecimal getTongDiemLopChot() {
+        return tongDiemLopChot;
+    }
+
+    public void setTongDiemLopChot(BigDecimal tongDiemLopChot) {
+        this.tongDiemLopChot = tongDiemLopChot;
+    }
+
+    public String getNguonDiemLopChot() {
+        return nguonDiemLopChot;
+    }
+
+    public void setNguonDiemLopChot(String nguonDiemLopChot) {
+        this.nguonDiemLopChot = nguonDiemLopChot;
     }
 }
 

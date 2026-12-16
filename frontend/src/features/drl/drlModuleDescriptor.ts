@@ -9,13 +9,13 @@ export const drlModuleDescriptor: SubsystemModuleDescriptor = {
   slug: 'drl',
   label: 'Điểm rèn luyện',
   description: 'Tổ chức đợt, đánh giá điểm rèn luyện, lập hồ sơ PDF và ký số',
-  releasedNavigation: { dynamicScopes: [], managementSubMenuIds: ['drl-config'] },
+  releasedNavigation: { dynamicScopes: [], managementSubMenuIds: ['drl-rounds', 'drl-config'] },
   managementSubMenus: [
     {
       id: 'drl-rounds',
       slug: 'dot',
       label: 'Đợt đánh giá ĐRL',
-      description: 'Quản lý danh sách đợt, tiến độ, hồ sơ lớp, điều chỉnh và công bố theo quyền',
+      description: 'Tra cứu đợt, lập đợt và quản lý lịch, hạn tự đánh giá theo quyền',
       requiredPermissions: [
         'drl.round.read',
         'drl.round.manage',

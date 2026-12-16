@@ -14,7 +14,9 @@ public final class DrlPhysicalNamingStrategy extends CamelCaseToUnderscoresNamin
             "RLBieuMau", "RLNhomTieuChi", "RLBieuMauCT",
             "RLXepLoai", "RLDot", "RLKhoaDot",
             "RLLopDot", "RLPhieu", "RLPhieuDiemCT",
-            "RLHopLop", "RLVanBanKy", "RLKetQuaSV");
+            "RLHopLop", "RLVanBanKy", "RLKetQuaSV",
+            "RLDotPhienBan", "RLKhoaDotPhienBan", "RLLopDotPhienBan",
+            "RLPhieuPhienBan", "RLHopLopPhienBan", "RLDotPhienBanKetQua");
     private static final Set<String> COLUMNS = Set.of(
             "ID", "MaBieuMau", "SoPhienBan", "TenBieuMau", "PhienBanGocID", "DaNiemPhong",
             "DiemToiDa", "HuongDanChung", "BieuMauID", "TenNhom",
@@ -31,7 +33,9 @@ public final class DrlPhysicalNamingStrategy extends CamelCaseToUnderscoresNamin
             "BieuMauCTID", "DiemCN", "DiemLop", "BatDauHop",
             "KetThucHop", "DiaDiem", "KienNghi", "LoaiVanBan",
             "PhienBanVanBanID", "TongDiemCN", "TongDiemLop", "XepLoai",
-            "DaCongBo");
+            "DaCongBo", "NgayChotLop", "XacNhanGVCN", "NgayXNGVCN", "NgayKhoaKy",
+            "HanGiaHanSV", "TongDiemLopChot", "NguonDiemLopChot", "HopLopID", "LanGhi", "PhienBan",
+            "PhienBanKetQua", "PhienBanKetQuaCongBo");
 
     @Override
     public Identifier toPhysicalTableName(Identifier name, JdbcEnvironment environment) {

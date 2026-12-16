@@ -2,6 +2,7 @@ import { useEffect, useRef, type MouseEvent } from 'react';
 import { NoticeBanner, SplitWorkspace, StatusTag, kitStyles } from '../../../shared/ui/kit';
 import type { SubsystemAreaPageProps } from '../../../shared/authz/authzTypes';
 import { FormsPage } from '../forms/FormsPage';
+import { RoundsPage } from '../rounds/RoundsPage';
 import styles from './DrlAreaPage.module.css';
 
 export type DrlAreaPageProps = SubsystemAreaPageProps;
@@ -55,6 +56,14 @@ export function DrlAreaPage({
   if (!missing && !degraded && client && scope === 'QUAN_LY'
       && activeSubMenu?.id === 'drl-config' && managementPermissions.includes('drl.round.manage')) {
     return <FormsPage key={client.sessionGeneration()} client={client} currentUrl={currentUrl} onNavigate={onNavigate} />;
+  }
+
+  if (!missing && !degraded && client && scope === 'QUAN_LY' && activeSubMenu?.id === 'drl-rounds'
+      && activeSubMenu.requiredPermissions.some(permission => managementPermissions.includes(permission))) {
+    const access = activeSubMenu.requiredPermissions.filter(permission => managementPermissions.includes(permission));
+    const key = `${client.sessionGeneration()}:${access.join(',')}`;
+    return <RoundsPage key={key} client={client} currentUrl={currentUrl}
+      onNavigate={onNavigate} canManage={managementPermissions.includes('drl.round.manage')} />;
   }
 
   return (

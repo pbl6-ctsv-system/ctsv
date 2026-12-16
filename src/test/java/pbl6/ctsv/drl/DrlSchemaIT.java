@@ -28,11 +28,14 @@ class DrlSchemaIT {
                 SELECT name FROM sys.tables WHERE schema_id = SCHEMA_ID('dbo') AND name LIKE 'RL%'
                 """, String.class)).containsExactlyInAnyOrder(
                 "RLBieuMau", "RLNhomTieuChi", "RLBieuMauCT", "RLXepLoai", "RLDot", "RLKhoaDot",
-                "RLLopDot", "RLPhieu", "RLPhieuDiemCT", "RLHopLop", "RLVanBanKy", "RLBieuMauBienNhan");
+                "RLLopDot", "RLPhieu", "RLPhieuDiemCT", "RLHopLop", "RLVanBanKy", "RLBieuMauBienNhan",
+                "RLDotPhienBan", "RLKhoaDotPhienBan", "RLLopDotPhienBan", "RLPhieuPhienBan", "RLHopLopPhienBan",
+                "RLDotPhienBanKetQua", "RLDotBienNhan");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys.columns c JOIN sys.tables t ON t.object_id = c.object_id
-                WHERE t.schema_id = SCHEMA_ID('dbo') AND t.name LIKE 'RL%' AND t.name <> 'RLBieuMauBienNhan'
-                """, Integer.class)).isEqualTo(77); // 75 baseline columns plus the form's base ID and seal.
+                WHERE t.schema_id = SCHEMA_ID('dbo') AND t.name LIKE 'RL%'
+                    AND t.name NOT IN ('RLBieuMauBienNhan', 'RLDotBienNhan')
+                """, Integer.class)).isEqualTo(102);
         assertThat(jdbc.queryForList("""
                 SELECT name FROM sys.columns WHERE object_id = OBJECT_ID('dbo.RLKetQuaSV', 'V')
                 ORDER BY column_id
@@ -84,20 +87,30 @@ class DrlSchemaIT {
             assertThat(result(jdbc, b.first())).isEqualTo(
                     new Result(new BigDecimal("64.75"), new BigDecimal("65.25"), "Khá", false));
             assertThat(result(jdbc, b.second()).classScore()).isNull();
+            jdbc.update("UPDATE dbo.RLPhieu SET XacNhanSV = 1, NgayXNSV = SYSDATETIMEOFFSET() WHERE ID = ?", b.second());
             jdbc.update("""
-                    INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemLop) VALUES (?, ?, 0)
-                    """, b.second(), b.criterion());
+                    INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemLop)
+                    VALUES (?, ?, 0), (?, ?, 0), (?, ?, 0)
+                    """, b.second(), b.criterion(), b.second(), b.secondCriterion(), b.second(), b.thirdCriterion());
+            jdbc.update("""
+                    INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemLop) VALUES (?, ?, 0), (?, ?, 0)
+                    """, b.first(), b.secondCriterion(), b.first(), b.thirdCriterion());
             saveClassScore(jdbc, b.second());
             assertThat(result(jdbc, b.second()).rating()).isEqualTo("Kém");
 
             long officer = insert(jdbc, "INSERT dbo.nguoi_dung (dia_chi_email) VALUES (?)",
                     UUID.randomUUID() + "@example.test");
-            jdbc.update("UPDATE dbo.RLLopDot SET NgayGuiKhoa = SYSDATETIMEOFFSET() WHERE ID = ?", b.roundClass());
+            DrlDossierFixture.closeClass(jdbc, b.roundClass());
+            DrlDossierFixture.pair(jdbc, b.roundClass());
+            DrlDossierFixture.complete(jdbc, b.roundClass());
+            jdbc.update("UPDATE dbo.RLLopDot SET NgayGuiKhoa = SYSDATETIMEOFFSET(), NgayKhoaKy = SYSDATETIMEOFFSET() WHERE ID = ?",
+                    b.roundClass());
             jdbc.update("UPDATE dbo.RLKhoaDot SET NgayGuiCTSV = SYSDATETIMEOFFSET() WHERE ID = ?", b.facultyRound());
             jdbc.update("""
                     UPDATE dbo.RLLopDot SET NguoiXNCTSVID = ?, NgayXNCTSV = SYSDATETIMEOFFSET() WHERE ID = ?
                     """, officer, b.roundClass());
-            jdbc.update("UPDATE dbo.RLDot SET TrangThai = 2 WHERE ID = ?", b.round());
+            jdbc.update("INSERT dbo.RLDotPhienBanKetQua (DotID) VALUES (?)", b.round());
+            jdbc.update("UPDATE dbo.RLDot SET TrangThai = 2, PhienBanKetQuaCongBo = 0 WHERE ID = ?", b.round());
             assertThat(result(jdbc, b.first()).published()).isTrue();
             assertThat(result(jdbc, b.second())).isEqualTo(
                     new Result(new BigDecimal("0.00"), new BigDecimal("0.00"), "Kém", true));
@@ -107,7 +120,7 @@ class DrlSchemaIT {
     @Test
     void rejectsPublicationBeforeCtsvConfirmsTheClass() throws Exception {
         withBallots((jdbc, b) -> assertThatThrownBy(() ->
-                jdbc.update("UPDATE dbo.RLDot SET TrangThai = 2 WHERE ID = ?", b.round()))
+                jdbc.update("UPDATE dbo.RLDot SET TrangThai = 2, PhienBanKetQuaCongBo = 0 WHERE ID = ?", b.round()))
                 .isInstanceOf(DataAccessException.class).hasStackTraceContaining("CTSV confirmation"));
     }
 
@@ -144,6 +157,8 @@ class DrlSchemaIT {
     @Test
     void classClosureLocksTheSavedScores() throws Exception {
         withBallots((jdbc, b) -> {
+            jdbc.update("UPDATE dbo.RLPhieu SET XacNhanSV = 1, NgayXNSV = SYSDATETIMEOFFSET() WHERE ID IN (?, ?)",
+                    b.first(), b.second());
             jdbc.update("""
                     INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemLop) VALUES (?, ?, 70), (?, ?, 60)
                     """, b.first(), b.criterion(), b.second(), b.criterion());
@@ -227,6 +242,7 @@ class DrlSchemaIT {
                 """.formatted(code)).id();
         long criterion = DrlFormFixture.criterionId(jdbc, form, 1, "C1");
         long secondCriterion = DrlFormFixture.criterionId(jdbc, form, 1, "C2");
+        long thirdCriterion = DrlFormFixture.criterionId(jdbc, form, 2, "C3");
         long guidance = DrlFormFixture.criterionId(jdbc, form, 1, "G1");
         long round = insert(jdbc, """
                 INSERT dbo.RLDot (MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV, BatDauLop,
@@ -240,7 +256,7 @@ class DrlSchemaIT {
         long first = createBallot(jdbc, code + "-1", classroom, roundClass);
         long second = createBallot(jdbc, code + "-2", classroom, roundClass);
         jdbc.update("UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ?", round);
-        return new Ballots(round, facultyRound, roundClass, first, second, criterion, secondCriterion, guidance);
+        return new Ballots(round, facultyRound, roundClass, first, second, criterion, secondCriterion, thirdCriterion, guidance);
     }
 
     private static long createBallot(JdbcTemplate jdbc, String studentCode, long classroom, long roundClass) {
@@ -254,7 +270,7 @@ class DrlSchemaIT {
     }
 
     private record Ballots(long round, long facultyRound, long roundClass, long first, long second,
-                           long criterion, long secondCriterion, long guidance) {}
+                           long criterion, long secondCriterion, long thirdCriterion, long guidance) {}
 
     private record Result(BigDecimal individual, BigDecimal classScore, String rating, boolean published) {}
 }

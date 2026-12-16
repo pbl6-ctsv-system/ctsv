@@ -54,14 +54,19 @@ class DrlContextualScopeIT {
                 assertAssignedRoles(contributor, leader, advisor, facultyRepresentative, ACTIVE);
                 assertThat(contributor.findDynamicRoles(outsider)).isEmpty();
 
+                DrlDossierFixture.closeClass(jdbc, assigned.root());
+                DrlDossierFixture.pair(jdbc, assigned.root());
+                DrlDossierFixture.complete(jdbc, assigned.root());
                 jdbc.update("""
                         UPDATE dbo.RLLopDot
-                        SET NgayGuiKhoa = SYSDATETIMEOFFSET(), NguoiXNCTSVID = ?, NgayXNCTSV = SYSDATETIMEOFFSET()
+                        SET NgayGuiKhoa = SYSDATETIMEOFFSET(), NgayKhoaKy = SYSDATETIMEOFFSET(),
+                            NguoiXNCTSVID = ?, NgayXNCTSV = SYSDATETIMEOFFSET()
                         WHERE ID = ?
                         """, advisor.userId(), assigned.root());
                 jdbc.update("UPDATE dbo.RLKhoaDot SET NgayGuiCTSV = SYSDATETIMEOFFSET() WHERE ID = ?",
                         assigned.facultyRound());
-                jdbc.update("UPDATE dbo.RLDot SET TrangThai = 2 WHERE ID = ?", assigned.round());
+                jdbc.update("INSERT dbo.RLDotPhienBanKetQua (DotID) VALUES (?)", assigned.round());
+                jdbc.update("UPDATE dbo.RLDot SET TrangThai = 2, PhienBanKetQuaCongBo = 0 WHERE ID = ?", assigned.round());
                 contributor.invalidate();
                 assertAssignedRoles(contributor, leader, advisor, facultyRepresentative, HISTORY_ONLY);
                 assertThat(contributor.findDynamicRoles(outsider)).isEmpty();

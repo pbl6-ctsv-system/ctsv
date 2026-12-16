@@ -4,11 +4,9 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,11 +17,13 @@ import org.springframework.web.bind.annotation.RestController;
 import pbl6.ctsv.drl.form.DrlFormPayload;
 import pbl6.ctsv.drl.form.DrlFormReader;
 import pbl6.ctsv.drl.form.DrlFormService;
-import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
-import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
-import pbl6.ctsv.foundation.api.FoundationAuthzRequestContext;
 
 import static pbl6.ctsv.drl.web.DrlProblemAdvice.invalidField;
+import static pbl6.ctsv.drl.web.DrlWebRequests.actor;
+import static pbl6.ctsv.drl.web.DrlWebRequests.headers;
+import static pbl6.ctsv.drl.web.DrlWebRequests.number;
+import static pbl6.ctsv.drl.web.DrlWebRequests.requireJson;
+import static pbl6.ctsv.drl.web.DrlWebRequests.requireQuery;
 
 @RestController
 @RequestMapping(DrlFormController.PATH)
@@ -98,36 +98,6 @@ public final class DrlFormController {
                 .header("Idempotency-Replayed", Boolean.toString(result.replayed())).body(result.receipt());
     }
 
-    private static ResponseEntity.BodyBuilder headers(ResponseEntity.BodyBuilder response) {
-        return response.header(HttpHeaders.CACHE_CONTROL, "no-store, private").varyBy(HttpHeaders.AUTHORIZATION);
-    }
-
-    private static long actor(HttpServletRequest request) {
-        return FoundationAuthzRequestContext.currentIdentity(request)
-                .orElseThrow(() -> DrlProblemAdvice.forbidden(AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED)))
-                .userId();
-    }
-
-    private static void requireJson(HttpServletRequest request) {
-        try {
-            var type = MediaType.parseMediaType(request.getContentType());
-            if (!"application".equals(type.getType()) || !"json".equals(type.getSubtype())
-                    || (type.getCharset() != null && !StandardCharsets.UTF_8.equals(type.getCharset()))) {
-                throw DrlProblemAdvice.unsupportedMediaType();
-            }
-        } catch (IllegalArgumentException invalid) {
-            throw DrlProblemAdvice.unsupportedMediaType();
-        }
-    }
-
-    private static void requireQuery(HttpServletRequest request, Set<String> allowed) {
-        request.getParameterMap().forEach((name, values) -> {
-            if (!allowed.contains(name) || values.length != 1) {
-                throw invalidField("query", "Tham số truy vấn không hợp lệ hoặc bị lặp.");
-            }
-        });
-    }
-
     private static long id(String value) {
         if (value.matches("[1-9][0-9]{0,18}")) {
             try {
@@ -137,19 +107,5 @@ public final class DrlFormController {
             }
         }
         throw invalidField("formVersionId", "ID phiên bản phải là số nguyên dương.");
-    }
-
-    private static int number(HttpServletRequest request, String name, int fallback, int min, int max) {
-        String value = request.getParameter(name);
-        if (value == null) {
-            return fallback;
-        }
-        if (value.matches("[0-9]{1,10}")) {
-            long number = Long.parseLong(value);
-            if (number >= min && number <= max) {
-                return (int) number;
-            }
-        }
-        throw invalidField(name, "Tham số phân trang không hợp lệ.");
     }
 }

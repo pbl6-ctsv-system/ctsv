@@ -74,7 +74,10 @@ class DrlV17TriggerIT {
     void rejectsSkippingFromDraftToPublished() {
         rejectForOpenDossier(51701, "TR_RLDot_PhienBan", data -> {
             var round = find(RlDot.class, data.round());
-            return () -> round.setTrangThai((short) 2);
+            return () -> {
+                round.setPhienBanKetQuaCongBo(0L);
+                round.setTrangThai((short) 2);
+            };
         });
     }
 
@@ -93,7 +96,10 @@ class DrlV17TriggerIT {
         rejectForOpenDossier(51703, "TR_RLDot_PhienBan", data -> {
             var round = find(RlDot.class, data.round());
             round.setTrangThai((short) 1);
-            return () -> round.setTrangThai((short) 2);
+            return () -> {
+                round.setPhienBanKetQuaCongBo(0L);
+                round.setTrangThai((short) 2);
+            };
         });
     }
 
@@ -191,13 +197,16 @@ class DrlV17TriggerIT {
         rejectForOpenDossier(51709, "TR_RLLopDot_PhamVi", data -> {
             publish(data);
             var root = find(RlLopDot.class, data.root());
-            return () -> root.setNgayGuiKhoa(TIME.plusDays(1));
+            long advisor = insert("INSERT dbo.can_bo (ma_cb) VALUES (?)", code());
+            return () -> root.setGvcnId(advisor);
         });
     }
 
     @Test
     void rejectsDeletingPublishedBallot() {
-        rejectForOpenDossier(51709, "TR_RLPhieu_PhamVi", data -> {
+        // A newly published ballot is also frozen by V26. Either AFTER guard can run first.
+        rejects(Map.of(51709, "TR_RLPhieu_PhamVi", 51716, "TR_RLPhieu_HoSo"), () -> {
+            var data = DrlDossierFixture.create(jdbc);
             publish(data);
             var ballot = find(RlPhieu.class, data.first());
             return () -> repo.remove(ballot);
@@ -293,6 +302,10 @@ class DrlV17TriggerIT {
     }
 
     private void rejects(int code, String trigger, Supplier<Runnable> arrange) {
+        rejects(Map.of(code, trigger), arrange);
+    }
+
+    private void rejects(Map<Integer, String> guards, Supplier<Runnable> arrange) {
         tx.executeWithoutResult(status -> {
             status.setRollbackOnly();
             Runnable mutation = arrange.get();
@@ -303,14 +316,15 @@ class DrlV17TriggerIT {
                 mutation.run();
                 repo.flush();
             });
-            assertThat(error).as("repository mutation rejected by %s", trigger).isNotNull();
+            assertThat(error).as("repository mutation rejected by %s", guards.values()).isNotNull();
             Throwable cause = error;
             while (cause != null && !(cause instanceof SQLServerException)) {
                 cause = cause.getCause();
             }
-            assertThat(cause).as("SQL Server exception for %s", trigger).isInstanceOf(SQLServerException.class);
+            assertThat(cause).as("SQL Server exception for %s", guards.values()).isInstanceOf(SQLServerException.class);
             var sql = (SQLServerException) cause;
-            assertThat(sql.getErrorCode()).as(sql.getMessage()).isEqualTo(code);
+            assertThat(guards).as(sql.getMessage()).containsKey(sql.getErrorCode());
+            String trigger = guards.get(sql.getErrorCode());
             var serverError = sql.getSQLServerError();
             assertThat(serverError.getProcedureName()).isIn(trigger, "dbo." + trigger);
             assertThat(serverError.getErrorMessage()).isNotBlank();
@@ -320,6 +334,9 @@ class DrlV17TriggerIT {
     }
 
     private void publish(DrlDossierFixture.ClassData data) {
+        DrlDossierFixture.closeClass(jdbc, data.root());
+        DrlDossierFixture.pair(jdbc, data.root());
+        DrlDossierFixture.complete(jdbc, data.root());
         var round = find(RlDot.class, data.round());
         var faculty = find(RlKhoaDot.class, data.facultyRound());
         var root = find(RlLopDot.class, data.root());
@@ -331,6 +348,8 @@ class DrlV17TriggerIT {
         root.setNgayXnCtsv(TIME);
         round.setTrangThai((short) 1);
         repo.flush();
+        jdbc.update("INSERT dbo.RLDotPhienBanKetQua (DotID) VALUES (?)", data.round());
+        round.setPhienBanKetQuaCongBo(0L);
         round.setTrangThai((short) 2);
         repo.flush();
     }

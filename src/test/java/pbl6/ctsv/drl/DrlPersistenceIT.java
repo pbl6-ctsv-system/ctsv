@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
@@ -49,17 +50,24 @@ import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.drl.config.DrlConfiguration;
 import pbl6.ctsv.drl.config.DrlPhysicalNamingStrategy;
+import pbl6.ctsv.drl.entity.DrlAggregateVersion;
 import pbl6.ctsv.drl.entity.DrlEntity;
 import pbl6.ctsv.drl.entity.RlBieuMau;
 import pbl6.ctsv.drl.entity.RlBieuMauCt;
 import pbl6.ctsv.drl.entity.RlDot;
+import pbl6.ctsv.drl.entity.RlDotPhienBan;
+import pbl6.ctsv.drl.entity.RlDotPhienBanKetQua;
 import pbl6.ctsv.drl.entity.RlHopLop;
+import pbl6.ctsv.drl.entity.RlHopLopPhienBan;
 import pbl6.ctsv.drl.entity.RlKetQuaSv;
 import pbl6.ctsv.drl.entity.RlKhoaDot;
+import pbl6.ctsv.drl.entity.RlKhoaDotPhienBan;
 import pbl6.ctsv.drl.entity.RlLopDot;
+import pbl6.ctsv.drl.entity.RlLopDotPhienBan;
 import pbl6.ctsv.drl.entity.RlNhomTieuChi;
 import pbl6.ctsv.drl.entity.RlPhieu;
 import pbl6.ctsv.drl.entity.RlPhieuDiemCt;
+import pbl6.ctsv.drl.entity.RlPhieuPhienBan;
 import pbl6.ctsv.drl.entity.RlVanBanKy;
 import pbl6.ctsv.drl.entity.RlXepLoai;
 import pbl6.ctsv.drl.repository.DrlRepository;
@@ -80,12 +88,16 @@ class DrlPersistenceIT {
     TransactionTemplate tx;
     DrlRepository repo;
     static final OffsetDateTime TIME = OffsetDateTime.parse("2099-05-20T08:09:10.1234567+05:45");
+    private static final OffsetDateTime HISTORICAL_START = TIME.minusYears(100);
     private static final String FORM_INSTRUCTIONS = "Hướng dẫn chung ấ ộ đ. ".repeat(500);
     private static final String CRITERION_CONTENT = "Tiêu chí chấm điểm ấ ộ đ. ".repeat(500);
     static final List<Class<? extends DrlEntity>> TABLES = List.of(
             RlBieuMau.class, RlNhomTieuChi.class, RlBieuMauCt.class, RlXepLoai.class,
             RlDot.class, RlKhoaDot.class, RlLopDot.class, RlPhieu.class,
             RlPhieuDiemCt.class, RlHopLop.class, RlVanBanKy.class);
+    private static final List<Class<? extends DrlAggregateVersion>> COMPANIONS = List.of(
+            RlDotPhienBan.class, RlKhoaDotPhienBan.class, RlLopDotPhienBan.class,
+            RlPhieuPhienBan.class, RlHopLopPhienBan.class);
 
     @BeforeAll void validateRealSchema() throws Exception {
         var ds = DrlTestDatabase.migrateFresh();
@@ -145,8 +157,10 @@ class DrlPersistenceIT {
                 jdbc.queryForObject("SELECT DB_NAME()", String.class), actual.size(), moduleCounts);
     }
 
-    @Test void registersElevenTablesAndReadOnlyView() {
+    @Test void registersBusinessTablesCompanionsResultRevisionAndReadOnlyView() {
         var expected = new ArrayList<Class<?>>(TABLES);
+        expected.addAll(COMPANIONS);
+        expected.add(RlDotPhienBanKetQua.class);
         expected.add(RlKetQuaSv.class);
         var drlEntities = factory.getMetamodel().getEntities().stream()
                 .<Class<?>>map(entity -> entity.getJavaType())
@@ -159,8 +173,10 @@ class DrlPersistenceIT {
                 .noneMatch(name -> name.startsWith("set"));
     }
 
-    @Test void matchesAll77TableColumnsNineViewColumnsAnd22ScalarForeignKeys() {
+    @Test void matchesAll102TableColumnsNineViewColumnsAnd28ScalarForeignKeys() {
         var types = new ArrayList<Class<?>>(TABLES);
+        types.addAll(COMPANIONS);
+        types.add(RlDotPhienBanKetQua.class);
         types.add(RlKetQuaSv.class);
         int columns = 0;
         for (var type : types) {
@@ -212,31 +228,90 @@ class DrlPersistenceIT {
                         assertThat(field.getAnnotation(TimeZoneStorage.class).value()).isEqualTo(TimeZoneStorageType.NATIVE);
                         assertThat(mapping.columnDefinition()).isEqualTo("datetimeoffset(7)");
                     }
+                    case "timestamp", "rowversion" -> {
+                        assertThat(field.getType()).isEqualTo(byte[].class);
+                        assertThat(mapping.length()).isEqualTo(8);
+                        assertThat(((Number) column.get("max_length")).intValue()).isEqualTo(8);
+                        assertThat(mapping.insertable()).isFalse();
+                        assertThat(mapping.updatable()).isFalse();
+                    }
                     default -> throw new AssertionError("Unexpected SQL type: " + column);
                 }
                 if (Boolean.TRUE.equals(column.get("is_identity"))) {
                     assertThat(field.getAnnotation(GeneratedValue.class).strategy()).isEqualTo(GenerationType.IDENTITY);
                     assertThat(column.get("seed_value")).isEqualTo(1L);
                     assertThat(column.get("increment_value")).isEqualTo(1L);
+                } else if ((COMPANIONS.contains(type) || type == RlDotPhienBanKetQua.class)
+                        && field.isAnnotationPresent(Id.class)) {
+                    assertThat(field.getAnnotation(GeneratedValue.class)).isNull();
                 }
             }
             assertThat(factory.getMetamodel().entity(type).getAttributes())
                     .noneMatch(jakarta.persistence.metamodel.Attribute::isAssociation);
         }
-        assertThat(columns).isEqualTo(77);
+        assertThat(columns).isEqualTo(102);
         var fks = jdbc.queryForList("""
                 SELECT OBJECT_NAME(f.parent_object_id) AS table_name, c.name AS column_name
                 FROM sys.foreign_key_columns f JOIN sys.columns c
                   ON c.object_id=f.parent_object_id AND c.column_id=f.parent_column_id
                 WHERE OBJECT_NAME(f.parent_object_id) LIKE 'RL%'
-                  AND f.parent_object_id <> OBJECT_ID('dbo.RLBieuMauBienNhan')
+                  AND f.parent_object_id NOT IN (OBJECT_ID('dbo.RLBieuMauBienNhan'), OBJECT_ID('dbo.RLDotBienNhan'))
                 """);
-        assertThat(fks).hasSize(22);
+        assertThat(fks).hasSize(28);
         for (var fk : fks) {
-            var type = TABLES.stream().filter(t -> table(t).equals(fk.get("table_name"))).findFirst().orElseThrow();
+            var type = types.stream().filter(t -> table(t).equals(fk.get("table_name"))).findFirst().orElseThrow();
             assertThat(fields(type).stream().filter(f -> unquote(f.getAnnotation(Column.class).name())
                     .equals(fk.get("column_name"))).findFirst().orElseThrow().getType()).isEqualTo(Long.class);
         }
+    }
+
+    @Test void readsGeneratedVersionsForAssignedKeysFromTheLiveDatabase() {
+        rollback(f -> {
+            assertCompanion(RlDotPhienBan.class, f.round().getId());
+            assertCompanion(RlKhoaDotPhienBan.class, f.faculty().getId());
+            assertCompanion(RlLopDotPhienBan.class, f.root().getId());
+            assertCompanion(RlPhieuPhienBan.class, f.ballot().getId());
+            assertCompanion(RlHopLopPhienBan.class, f.meeting().getId());
+        });
+    }
+
+    @Test void persistsResultRevisionZeroUsingTheAssignedRoundId() {
+        rollback(f -> {
+            long roundId = f.round().getId();
+            em.persist(new RlDotPhienBanKetQua(roundId));
+            em.flush();
+            em.clear();
+            assertThat(em.find(RlDotPhienBanKetQua.class, roundId).getPhienBanKetQua()).isZero();
+            assertThat(em.find(RlDot.class, roundId).getPhienBanKetQuaCongBo()).isNull();
+        });
+    }
+
+    private void assertCompanion(Class<? extends DrlAggregateVersion> type, long id) {
+        var companion = em.find(type, id);
+        var idColumn = fields(type).stream().filter(field -> field.isAnnotationPresent(Id.class))
+                .findFirst().orElseThrow().getAnnotation(Column.class).name();
+        var raw = jdbc.queryForMap("SELECT LanGhi, PhienBan FROM dbo." + table(type)
+                + " WHERE " + unquote(idColumn) + "=?", id);
+        assertThat(companion.getLanGhi()).isEqualTo(raw.get("LanGhi"));
+        assertThat(companion.getPhienBan()).hasSize(8).containsExactly((byte[]) raw.get("PhienBan"));
+    }
+
+    @Test void roundTripsOptionalLegacyDatesAndPersonalDeadlineWithSqlPrecision() {
+        rollback(f -> {
+            f.round().setBatDauKhoa(null);
+            f.round().setKetThucKhoa(null);
+            var deadline = TIME.plusDays(2).plusNanos(100);
+            f.ballot().setHanGiaHanSv(deadline);
+            repo.flushAndClear();
+            var round = repo.find(RlDot.class, f.round().getId()).orElseThrow();
+            assertThat(round.getBatDauKhoa()).isNull();
+            assertThat(round.getKetThucKhoa()).isNull();
+            var ballot = repo.find(RlPhieu.class, f.ballot().getId()).orElseThrow();
+            assertThat(ballot.getHanGiaHanSv()).isEqualTo(deadline);
+            OffsetDateTime storedDeadline = jdbc.queryForObject("SELECT HanGiaHanSV FROM dbo.RLPhieu WHERE ID=?",
+                    (row, n) -> row.getObject(1, OffsetDateTime.class), ballot.getId());
+            assertThat(storedDeadline).isEqualTo(deadline);
+        });
     }
 
     @Test void roundTripsAllElevenEntitiesEveryColumnAndDossierTimestamp() {
@@ -271,7 +346,8 @@ class DrlPersistenceIT {
                     assertThat(actual).as(table(entity.getClass()) + "." + column).isEqualTo(entry.getValue().get(field.getName()));
                 }
             }
-            assertThat(repo.find(RlLopDot.class, f.root().getId()).orElseThrow().getNgayLapHoSo()).isEqualTo(TIME.plusDays(8));
+            assertThat(repo.find(RlLopDot.class, f.root().getId()).orElseThrow().getNgayLapHoSo())
+                    .isEqualTo(HISTORICAL_START.plusDays(8));
         });
     }
 
@@ -327,6 +403,8 @@ class DrlPersistenceIT {
             assertThat(confirmed.getDaCongBo()).isFalse();
             f.round().setTrangThai((short) 1);
             repo.flush();
+            em.persist(new RlDotPhienBanKetQua(f.round().getId()));
+            f.round().setPhienBanKetQuaCongBo(0L);
             f.round().setTrangThai((short) 2);
             assertThat(repo.resultForBallot(f.ballot().getId()).orElseThrow().getDaCongBo()).isTrue();
             assertThat(repo.resultsForClass(f.root().getId())).hasSize(1);
@@ -345,10 +423,10 @@ class DrlPersistenceIT {
             String originalLocation = jdbc.queryForObject(meetingLocationSql, String.class, meetingId);
             String updatedLocation = "Ghi sau khi lấy khóa lớp";
             f.meeting().setDiaDiem(updatedLocation);
-            jdbc.update("UPDATE dbo.RLLopDot SET NgayGuiKhoa=? WHERE ID=?", TIME, f.root().getId());
-            assertThat(f.root().getNgayGuiKhoa()).isNull();
+            jdbc.update("UPDATE dbo.RLLopDot SET GVCNID=? WHERE ID=?", f.staff(), f.root().getId());
+            assertThat(f.root().getGvcnId()).isNull();
             assertThat(repo.lockLopDot(f.root().getId()).orElseThrow()).isSameAs(f.root());
-            assertThat(f.root().getNgayGuiKhoa()).isEqualTo(TIME);
+            assertThat(f.root().getGvcnId()).isEqualTo(f.staff());
             assertThat(jdbc.queryForObject(meetingLocationSql, String.class, meetingId))
                     .as("the meeting update must stay pending until an explicit flush")
                     .isEqualTo(originalLocation);
@@ -419,30 +497,66 @@ class DrlPersistenceIT {
         assertThat(ballot.getXacNhanSv()).isFalse();
         assertThat(ballot.getXacNhanLop()).isFalse();
         assertThat(ballot.getKhongDanhGia()).isFalse();
+        assertThat(ballot.getHanGiaHanSv()).isNull();
+        assertThat(ballot.getTongDiemLopChot()).isNull();
+        assertThat(ballot.getNguonDiemLopChot()).isNull();
+        assertThat(f.root().getNgayChotLop()).isNull();
+        assertThat(f.root().getXacNhanGvcn()).isFalse();
+        assertThat(f.root().getNgayXnGvcn()).isNull();
+        assertThat(f.root().getNgayKhoaKy()).isNull();
         assertThat(repo.find(RlPhieuDiemCt.class, f.score().getId()).orElseThrow().getDiemCn()).isNull();
         assertThat(repo.find(RlPhieuDiemCt.class, f.score().getId()).orElseThrow().getDiemLop()).isNull();
         assertThat(repo.find(RlHopLop.class, f.meeting().getId()).orElseThrow().getNoiDung()).isNull();
     }
 
     private void completeValues(Fixture f) {
-        f.score().setDiemCn(new BigDecimal("12.34")); f.score().setDiemLop(new BigDecimal("23.45"));
-        repo.flush(); // scores precede individual confirmation
-        f.ballot().setXacNhanSv(true); f.ballot().setNgayXnSv(TIME.plusDays(1));
-        f.ballot().setXacNhanLop(true); f.ballot().setNgayXnLop(TIME.plusDays(2));
-        f.ballot().setThamDuHop((short) 2); f.ballot().setKhongDanhGia(true);
-        f.faculty().setDaiDienKhoaId(f.staff()); f.faculty().setNgayGuiCtsv(TIME.plusDays(5));
+        // The draft fixture starts in the future so the result remains NULL until confirmation.
+        var pastStart = HISTORICAL_START;
+        f.round().setBatDauSv(pastStart);
+        f.round().setKetThucSv(pastStart.plusDays(1));
+        f.round().setBatDauLop(pastStart.plusDays(2));
+        f.round().setKetThucLop(pastStart.plusDays(4));
+        f.score().setDiemCn(new BigDecimal("12.34"));
+        repo.flush();
+        f.ballot().setXacNhanSv(true); f.ballot().setNgayXnSv(pastStart.plusDays(1));
+        repo.flush(); // the class score follows individual confirmation
+
+        f.score().setDiemLop(new BigDecimal("23.45"));
+        var extraScore = new RlPhieuDiemCt();
+        extraScore.setPhieuId(f.ballot().getId());
+        extraScore.setBieuMauCtId(f.extraCriterion().getId());
+        extraScore.setDiemLop(new BigDecimal("0.00"));
+        add(f.entities(), extraScore);
+        f.ballot().setXacNhanLop(true); f.ballot().setNgayXnLop(pastStart.plusDays(2));
+        f.ballot().setThamDuHop((short) 2);
+        f.ballot().setTongDiemLopChot(new BigDecimal("23.45"));
+        f.ballot().setNguonDiemLopChot("LT_CHAM");
+        f.faculty().setDaiDienKhoaId(f.staff());
         f.root().setLopTruongId(f.ballot().getSinhVienId()); f.root().setGvcnId(f.staff());
-        f.root().setNgayGuiKhoa(TIME.plusDays(4)); f.root().setNguoiXnCtsvId(f.user()); f.root().setNgayXnCtsv(TIME.plusDays(6));
-        f.meeting().setBatDauHop(TIME.plusDays(2)); f.meeting().setKetThucHop(TIME.plusDays(2).plusHours(1));
+        f.meeting().setBatDauHop(pastStart.plusDays(2)); f.meeting().setKetThucHop(pastStart.plusDays(2).plusHours(1));
         f.meeting().setDiaDiem("Phòng Đào tạo – Đà Nẵng"); f.meeting().setNoiDung("Nội dung họp\n" + "Tiếng Việt ấ ộ đ. ".repeat(500));
         f.meeting().setKienNghi("Kiến nghị: hỗ trợ sinh viên\n" + "Đề nghị xác nhận. ".repeat(500));
-        repo.flush(); // meeting and roster are complete before the V26 freeze transition
-        f.root().setNgayLapHoSo(TIME.plusDays(8));
+        repo.flush();
+        jdbc.update("""
+                INSERT dbo.nhat_ky_thao_tac(su_kien_id, hanh_dong, loai_doi_tuong, doi_tuong_id)
+                VALUES (NEWID(), N'RL_CHOT_LOP', N'RLLopDot', CONVERT(nvarchar(128), ?))
+                """, f.root().getId());
+        f.root().setNgayChotLop(pastStart.plusDays(3));
+        repo.flush();
+        f.root().setNgayLapHoSo(pastStart.plusDays(8));
+        repo.flush();
+        f.root().setXacNhanGvcn(true);
+        f.root().setNgayXnGvcn(pastStart.plusDays(9));
+        f.root().setNgayGuiKhoa(pastStart.plusDays(9));
+        f.root().setNgayKhoaKy(pastStart.plusDays(10));
+        f.faculty().setNgayGuiCtsv(pastStart.plusDays(10));
+        f.root().setNguoiXnCtsvId(f.user());
+        f.root().setNgayXnCtsv(pastStart.plusDays(11));
         repo.flush();
     }
 
     private record Fixture(RlBieuMau form, long baseFormId, RlNhomTieuChi group, RlNhomTieuChi extraGroup,
-                           RlBieuMauCt criterion, RlBieuMauCt guidance,
+                           RlBieuMauCt criterion, RlBieuMauCt guidance, RlBieuMauCt extraCriterion,
                            RlDot round, RlKhoaDot faculty, RlLopDot root, RlPhieu ballot, RlPhieuDiemCt score,
                            RlHopLop meeting, List<DrlEntity> entities, long staff, long user) {}
 
@@ -505,7 +619,7 @@ class DrlPersistenceIT {
             var link = new RlVanBanKy(); link.setLopDotId(root.getId()); link.setLoaiVanBan(type); link.setPhienBanVanBanId(version); add(entities, link);
         }
         repo.flush();
-        return new Fixture(form, baseFormId, group, extraGroup, criterion, guidance,
+        return new Fixture(form, baseFormId, group, extraGroup, criterion, guidance, extraCriterion,
                 round, faculty, root, ballot, score, meeting, entities, staff, user);
     }
 

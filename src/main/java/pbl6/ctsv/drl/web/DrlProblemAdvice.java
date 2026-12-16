@@ -24,6 +24,7 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
 
 @RestControllerAdvice(basePackages = "pbl6.ctsv.drl")
 public final class DrlProblemAdvice {
@@ -66,6 +67,21 @@ public final class DrlProblemAdvice {
         return invalid("REQUEST", "request", "VALIDATION_ERROR", message);
     }
 
+    public static Problem roundConflict(String code, String detail) {
+        return new Problem(HttpStatus.CONFLICT, code, NO_AUTHZ_ACTION,
+                "Trạng thái không hợp lệ", detail, List.of(), null);
+    }
+
+    public static Problem noChange() {
+        return new Problem(HttpStatus.UNPROCESSABLE_ENTITY, "DRL_NO_CHANGE", NO_AUTHZ_ACTION,
+                "Dữ liệu không thay đổi", "Các giá trị gửi lên trùng với dữ liệu hiện tại.", List.of(), null);
+    }
+
+    public static Problem syncUnavailable(ReadUnavailable failure) {
+        return new Problem(HttpStatus.SERVICE_UNAVAILABLE, failure.errorCode(), NO_AUTHZ_ACTION,
+                "Dữ liệu đồng bộ chưa sẵn sàng", "Vui lòng thử lại khi dữ liệu nguồn sẵn sàng.", List.of(), failure);
+    }
+
     public static Problem invalidParent(String field) {
         return invalid("FIELD", field, "DRL_GUIDANCE_PARENT_INVALID",
                 "Dòng hướng dẫn phải liên kết với tiêu chí chấm cùng nhóm.");
@@ -84,6 +100,11 @@ public final class DrlProblemAdvice {
     static Problem unsupportedMediaType() {
         return new Problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", NO_AUTHZ_ACTION,
                 "Định dạng không hỗ trợ", "Cần gửi dữ liệu JSON mã hóa UTF-8.", List.of(), null);
+    }
+
+    static Problem roundPayloadTooLarge() {
+        return new Problem(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", NO_AUTHZ_ACTION,
+                "Dữ liệu quá lớn", "Yêu cầu không được vượt quá 16 KiB.", List.of(), null);
     }
 
     public static Problem keyReused() {
@@ -118,7 +139,7 @@ public final class DrlProblemAdvice {
         return invalidHeader("If-Match", "INVALID_PRECONDITION_HEADER", "If-Match phải có đúng một strong ETag.");
     }
 
-    static Problem staleIfMatch() {
+    public static Problem staleIfMatch() {
         return new Problem(HttpStatus.PRECONDITION_FAILED, "ETAG_MISMATCH", NO_AUTHZ_ACTION,
                 "Phiên bản không khớp", "Hãy tải lại đối tượng trước khi thực hiện thao tác.", List.of(), null);
     }
@@ -264,6 +285,14 @@ public final class DrlProblemAdvice {
         DRL_DOSSIER_STATE_CONFLICT(51716, HttpStatus.CONFLICT,
                 "Trạng thái hồ sơ không cho phép thao tác này.",
                 "TR_RLLopDot_HoSo", "TR_RLHopLop_HoSo", "TR_RLPhieu_HoSo", "TR_RLVanBanKy_HoSo"),
+        DRL_STUDENT_NOT_CONFIRMED(51717, HttpStatus.CONFLICT,
+                "Sinh viên chưa xác nhận tự đánh giá.", "TR_RLPhieuDiemCT_Diem"),
+        DRL_CLASS_RESULT_LOCKED(51718, HttpStatus.CONFLICT,
+                "Mốc lớp hoặc dữ liệu đã chốt không cho phép thao tác.",
+                "TR_RLLopDot_ChotLop", "TR_RLPhieu_HanVaChotLop"),
+        DRL_PERSONAL_DEADLINE_CONFLICT(51719, HttpStatus.CONFLICT,
+                "Lịch chung hoặc hạn cá nhân không cho phép thao tác.",
+                "TR_RLDot_BaoVeLich", "TR_RLLopDot_ChotLop", "TR_RLPhieu_HanVaChotLop"),
         SEALED_FORM_CONFLICT(51725, HttpStatus.CONFLICT, "DRL_FORM_IMMUTABLE",
                 "Thao tác không phù hợp với trạng thái niêm phong của biểu mẫu.", List.of(
                         "TR_RLBieuMau_DaGhim", "TR_RLNhomTieuChi_DaGhim", "TR_RLBieuMauCT_Nhom", "TR_RLXepLoai_DaGhim",

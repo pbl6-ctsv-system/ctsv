@@ -119,8 +119,8 @@ class AuthzBootstrapAndDrlSpiIT {
                 long classBId = createClass(jdbc, prefix + "-lopB", facultyId);
 
                 // Phase 1: Only KHOI_TAO (TrangThai = 0) round exists -> contextualAreas must be completely empty
-                long initRoundId = createRound(jdbc, prefix + "-init", formId);
-                long initKhoaDotId = insertKhoaDot(jdbc, initRoundId, facultyId, initOnlyStaff.staffId(), false);
+                long initRoundId = createRound(jdbc, prefix + "-init", formId, 2099);
+                long initKhoaDotId = insertKhoaDot(jdbc, initRoundId, facultyId, initOnlyStaff.staffId());
                 insertLopDot(jdbc, initKhoaDotId, classAId, svMulti.studentId(), initOnlyStaff.staffId(), null);
 
                 setActiveUser(currentEntry, svMulti, List.of("ctsv.access"));
@@ -138,12 +138,14 @@ class AuthzBootstrapAndDrlSpiIT {
                         .andExpect(jsonPath("$.contextualAreas").isEmpty());
 
                 // Phase 2: Publish a historical round (0 -> 1 -> 2) where cbMulti=KHOA, svMulti=LOP_TRUONG, svAndGvcn=LOP_TRUONG
-                long histRoundId = createRound(jdbc, prefix + "-hist", formId);
+                long histRoundId = createRound(jdbc, prefix + "-hist", formId, 2025);
                 jdbc.update("UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ?", histRoundId);
-                long histKhoaDotId = insertKhoaDot(jdbc, histRoundId, facultyId, cbMulti.staffId(), true);
+                long histKhoaDotId = insertKhoaDot(jdbc, histRoundId, facultyId, cbMulti.staffId());
                 insertLopDot(jdbc, histKhoaDotId, classAId, svMulti.studentId(), null, admin.userId());
                 insertLopDot(jdbc, histKhoaDotId, classBId, svAndGvcn.studentId(), null, admin.userId());
-                jdbc.update("UPDATE dbo.RLDot SET TrangThai = 2 WHERE ID = ?", histRoundId);
+                jdbc.update("UPDATE dbo.RLKhoaDot SET NgayGuiCTSV = SYSUTCDATETIME() WHERE ID = ?", histKhoaDotId);
+                jdbc.update("INSERT dbo.RLDotPhienBanKetQua (DotID) VALUES (?)", histRoundId);
+                jdbc.update("UPDATE dbo.RLDot SET TrangThai = 2, PhienBanKetQuaCongBo = 0 WHERE ID = ?", histRoundId);
 
                 // Invalidate RLDot cache (as DRL-116 will do after commit) -> now only published round exists
                 drlContributor.invalidate();
@@ -164,9 +166,9 @@ class AuthzBootstrapAndDrlSpiIT {
                         .andExpect(jsonPath("$.degradedModules").doesNotExist());
 
                 // Phase 3: Open an active round (0 -> 1) where cbMulti=GVCN(ACTIVE) and svAndGvcn=GVCN(ACTIVE)
-                long openRoundId = createRound(jdbc, prefix + "-open", formId);
+                long openRoundId = createRound(jdbc, prefix + "-open", formId, 2099);
                 jdbc.update("UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ?", openRoundId);
-                long openKhoaDotId = insertKhoaDot(jdbc, openRoundId, facultyId, null, false);
+                long openKhoaDotId = insertKhoaDot(jdbc, openRoundId, facultyId, null);
                 insertLopDot(jdbc, openKhoaDotId, classAId, null, cbMulti.staffId(), null);
                 insertLopDot(jdbc, openKhoaDotId, classBId, null, svAndGvcn.staffId(), null);
 
@@ -401,56 +403,84 @@ class AuthzBootstrapAndDrlSpiIT {
                 facultyId);
     }
 
-    private static long createRound(JdbcTemplate jdbc, String code, long formId) {
+    private static long createRound(JdbcTemplate jdbc, String code, long formId, int scheduleYear) {
         long semesterId = jdbc.queryForObject("INSERT dbo.hoc_ky(ma) OUTPUT inserted.id VALUES (?)", Long.class, code);
         jdbc.update(
                 """
                 INSERT dbo.RLDot(MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV,
                                  BatDauLop, KetThucLop, BatDauKhoa, KetThucKhoa)
-                VALUES (?, N'Synthetic AUTHZ-04', ?, ?,
-                        '2099-01-01T00:00:00Z', '2099-02-01T00:00:00Z',
-                        '2099-02-01T00:00:00Z', '2099-03-01T00:00:00Z',
-                        '2099-03-01T00:00:00Z', '2099-04-01T00:00:00Z')
+                SELECT ?, N'Synthetic AUTHZ-04', ?, ?,
+                       SelfStart, DATEADD(month, 1, SelfStart), DATEADD(month, 1, SelfStart),
+                       DATEADD(month, 2, SelfStart), DATEADD(month, 2, SelfStart), DATEADD(month, 3, SelfStart)
+                FROM (VALUES (CAST(DATEFROMPARTS(?, 1, 1) AS datetimeoffset(7)))) AS schedule(SelfStart)
                 """,
                 code,
                 semesterId,
-                formId);
+                formId,
+                scheduleYear);
         return jdbc.queryForObject("SELECT ID FROM dbo.RLDot WHERE MaDot = ?", Long.class, code);
     }
 
-    private static long insertKhoaDot(
-            JdbcTemplate jdbc, long roundId, long facultyId, Long facultyRepId, boolean submittedToCtsv) {
+    private static long insertKhoaDot(JdbcTemplate jdbc, long roundId, long facultyId, Long facultyRepId) {
         return jdbc.queryForObject(
                 """
                 SET NOCOUNT ON;
-                INSERT dbo.RLKhoaDot(DotID, KhoaID, DaiDienKhoaID, NgayGuiCTSV)
-                VALUES (?, ?, ?, CASE WHEN ? = 1 THEN TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00') ELSE NULL END);
+                INSERT dbo.RLKhoaDot(DotID, KhoaID, DaiDienKhoaID) VALUES (?, ?, ?);
                 SELECT CAST(SCOPE_IDENTITY() AS bigint);
                 """,
                 Long.class,
                 roundId,
                 facultyId,
-                facultyRepId,
-                submittedToCtsv ? 1 : 0);
+                facultyRepId);
     }
 
     private static void insertLopDot(
             JdbcTemplate jdbc, long khoaDotId, long classId, Long studentMonitorId, Long gvcnId, Long confirmedByUserId) {
-        jdbc.update(
+        long classRoundId = jdbc.queryForObject(
                 """
-                INSERT dbo.RLLopDot(KhoaDotID, LopID, LopTruongID, GVCNID, NgayGuiKhoa, NguoiXNCTSVID, NgayXNCTSV)
-                VALUES (?, ?, ?, ?,
-                        CASE WHEN ? IS NOT NULL THEN TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00') ELSE NULL END,
-                        ?,
-                        CASE WHEN ? IS NOT NULL THEN TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00') ELSE NULL END)
+                SET NOCOUNT ON;
+                INSERT dbo.RLLopDot(KhoaDotID, LopID, LopTruongID, GVCNID) VALUES (?, ?, ?, ?);
+                SELECT CAST(SCOPE_IDENTITY() AS bigint);
                 """,
+                Long.class,
                 khoaDotId,
                 classId,
                 studentMonitorId,
-                gvcnId,
-                confirmedByUserId,
-                confirmedByUserId,
-                confirmedByUserId);
+                gvcnId);
+        if (confirmedByUserId != null) {
+            completeHistoricalDossier(jdbc, classRoundId, confirmedByUserId);
+        }
+    }
+
+    private static void completeHistoricalDossier(JdbcTemplate jdbc, long classRoundId, long confirmedByUserId) {
+        // This lifecycle fixture has no ballots, so class closure needs only the audit event and marker.
+        jdbc.update("""
+                INSERT dbo.nhat_ky_thao_tac (su_kien_id, loai_doi_tuong, doi_tuong_id, hanh_dong)
+                VALUES (NEWID(), N'RLLopDot', CONVERT(nvarchar(128), ?), N'RL_CHOT_LOP');
+                """, classRoundId);
+        jdbc.update("UPDATE dbo.RLLopDot SET NgayChotLop = SYSUTCDATETIME() WHERE ID = ?", classRoundId);
+
+        // Synthetic metadata for the two stored originals required by the dossier guard.
+        for (int documentType : List.of(1, 2)) {
+            jdbc.update("""
+                    INSERT dbo.van_ban (ma_van_ban) VALUES (NEWID());
+                    DECLARE @documentId bigint = SCOPE_IDENTITY();
+                    INSERT dbo.tep_dinh_kem (ten_tep, kieu_noi_dung, trang_thai_luu_tru, sha256)
+                    VALUES (N'synthetic-authz-drl.pdf', N'application/pdf', N'available', REPLICATE('a', 64));
+                    DECLARE @fileId bigint = SCOPE_IDENTITY();
+                    INSERT dbo.phien_ban_van_ban (van_ban_id, so_phien_ban, tep_goc_id, sha256_tap_du_lieu, thoi_diem_chot)
+                    VALUES (@documentId, 1, @fileId, REPLICATE('a', 64), SYSUTCDATETIME());
+                    INSERT dbo.RLVanBanKy (LopDotID, LoaiVanBan, PhienBanVanBanID)
+                    VALUES (?, ?, SCOPE_IDENTITY());
+                    """, classRoundId, documentType);
+        }
+
+        jdbc.update("UPDATE dbo.RLLopDot SET NgayLapHoSo = SYSUTCDATETIME() WHERE ID = ?", classRoundId);
+        jdbc.update("UPDATE dbo.RLLopDot SET NgayGuiKhoa = SYSUTCDATETIME() WHERE ID = ?", classRoundId);
+        jdbc.update("UPDATE dbo.RLLopDot SET NgayKhoaKy = SYSUTCDATETIME() WHERE ID = ?", classRoundId);
+        jdbc.update("""
+                UPDATE dbo.RLLopDot SET NguoiXNCTSVID = ?, NgayXNCTSV = SYSUTCDATETIME() WHERE ID = ?
+                """, confirmedByUserId, classRoundId);
     }
 
     private static Map<String, Long> rowCounts(JdbcTemplate sql) {
