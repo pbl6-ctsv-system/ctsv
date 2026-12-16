@@ -31,8 +31,20 @@ public class RlKetQuaSv {
     @Nationalized
     @Column(name = "`XepLoai`", length = 64)
     private String xepLoai;
-    @Column(name = "`DaCongBo`", columnDefinition = "bit")
+    @Column(name = "`DaCongBo`", nullable = false, columnDefinition = "bit")
     private Boolean daCongBo;
+    @Column(name = "`TongDiemLopChot`", precision = 5, scale = 2)
+    private BigDecimal tongDiemLopChot;
+    @Nationalized
+    @Column(name = "`NguonDiemLopChot`", length = 32)
+    private String nguonDiemLopChot;
+    @Column(name = "`TongDiemCTSV`", precision = 5, scale = 2)
+    private BigDecimal tongDiemCtsv;
+    @Column(name = "`DiemCuoi`", precision = 5, scale = 2)
+    private BigDecimal diemCuoi;
+    @Nationalized
+    @Column(name = "`XepLoaiLop`", length = 64)
+    private String xepLoaiLop;
 
     protected RlKetQuaSv() {}
 
@@ -45,5 +57,10 @@ public class RlKetQuaSv {
     public BigDecimal getTongDiemLop() { return tongDiemLop; }
     public String getXepLoai() { return xepLoai; }
     public Boolean getDaCongBo() { return daCongBo; }
+    public BigDecimal getTongDiemLopChot() { return tongDiemLopChot; }
+    public String getNguonDiemLopChot() { return nguonDiemLopChot; }
+    public BigDecimal getTongDiemCtsv() { return tongDiemCtsv; }
+    public BigDecimal getDiemCuoi() { return diemCuoi; }
+    public String getXepLoaiLop() { return xepLoaiLop; }
 }
 

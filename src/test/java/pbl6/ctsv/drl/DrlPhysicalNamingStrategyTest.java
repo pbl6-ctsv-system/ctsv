@@ -95,6 +95,20 @@ class DrlPhysicalNamingStrategyTest {
     }
 
     @Test
+    void preservesExactAdjustmentLedgerAndResultIdentifiers() {
+        var strategy = new DrlPhysicalNamingStrategy();
+        var table = Identifier.toIdentifier("`RLDieuChinhDiem`");
+        assertThat(strategy.toPhysicalTableName(table, null)).isEqualTo(table);
+        for (String name : List.of("LanDieuChinh", "TongDiemTruoc", "TongDiemSau",
+                "XepLoaiTruocID", "XepLoaiSauID", "LyDo", "TepToTrinhID", "NguoiDieuChinhID",
+                "ThoiDiemDieuChinh", "PhienBanKetQuaSau", "MaChongTrung", "MaBamYeuCau",
+                "TongDiemLopChot", "NguonDiemLopChot", "TongDiemCTSV", "DiemCuoi", "XepLoaiLop")) {
+            var id = Identifier.toIdentifier("`" + name + "`");
+            assertThat(strategy.toPhysicalColumnName(id, null)).as(name).isEqualTo(id);
+        }
+    }
+
+    @Test
     void leavesExistingNonDrlMappingNamesUnchanged() throws ClassNotFoundException {
         var strategy = new DrlPhysicalNamingStrategy();
         var boot = new CamelCaseToUnderscoresNamingStrategy();

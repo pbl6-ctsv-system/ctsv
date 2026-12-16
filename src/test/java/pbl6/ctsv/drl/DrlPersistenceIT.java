@@ -11,6 +11,7 @@ import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -54,6 +55,7 @@ import pbl6.ctsv.drl.entity.DrlAggregateVersion;
 import pbl6.ctsv.drl.entity.DrlEntity;
 import pbl6.ctsv.drl.entity.RlBieuMau;
 import pbl6.ctsv.drl.entity.RlBieuMauCt;
+import pbl6.ctsv.drl.entity.RlDieuChinhDiem;
 import pbl6.ctsv.drl.entity.RlDot;
 import pbl6.ctsv.drl.entity.RlDotPhienBan;
 import pbl6.ctsv.drl.entity.RlDotPhienBanKetQua;
@@ -157,32 +159,36 @@ class DrlPersistenceIT {
                 jdbc.queryForObject("SELECT DB_NAME()", String.class), actual.size(), moduleCounts);
     }
 
-    @Test void registersBusinessTablesCompanionsResultRevisionAndReadOnlyView() {
+    @Test void registersBusinessTablesCompanionsRevisionAndReadModels() {
         var expected = new ArrayList<Class<?>>(TABLES);
         expected.addAll(COMPANIONS);
         expected.add(RlDotPhienBanKetQua.class);
+        expected.add(RlDieuChinhDiem.class);
         expected.add(RlKetQuaSv.class);
         var drlEntities = factory.getMetamodel().getEntities().stream()
                 .<Class<?>>map(entity -> entity.getJavaType())
                 .filter(type -> type.getPackageName().startsWith("pbl6.ctsv.drl."))
                 .toList();
         assertThat(drlEntities).containsExactlyInAnyOrderElementsOf(expected);
-        assertThat(RlKetQuaSv.class).hasAnnotation(Immutable.class);
-        assertThat(DrlEntity.class.isAssignableFrom(RlKetQuaSv.class)).isFalse();
-        assertThat(Arrays.stream(RlKetQuaSv.class.getMethods()).map(java.lang.reflect.Method::getName))
-                .noneMatch(name -> name.startsWith("set"));
+        for (var readModel : List.of(RlKetQuaSv.class, RlDieuChinhDiem.class)) {
+            assertThat(readModel).hasAnnotation(Immutable.class);
+            assertThat(DrlEntity.class.isAssignableFrom(readModel)).isFalse();
+            assertThat(Arrays.stream(readModel.getMethods()).map(java.lang.reflect.Method::getName))
+                    .noneMatch(name -> name.startsWith("set"));
+        }
     }
 
-    @Test void matchesAll102TableColumnsNineViewColumnsAnd28ScalarForeignKeys() {
+    @Test void matchesAll116TableColumnsFourteenViewColumnsAnd33ScalarForeignKeys() {
         var types = new ArrayList<Class<?>>(TABLES);
         types.addAll(COMPANIONS);
         types.add(RlDotPhienBanKetQua.class);
+        types.add(RlDieuChinhDiem.class);
         types.add(RlKetQuaSv.class);
         int columns = 0;
         for (var type : types) {
             String table = table(type);
             var metadata = jdbc.queryForList("""
-                    SELECT c.name, t.name AS sql_type, c.is_nullable, c.max_length, c.precision, c.scale,
+                    SELECT c.name, t.name AS sql_type, c.is_nullable, c.max_length, c.precision, c.scale, c.collation_name,
                            c.is_identity, CONVERT(bigint, i.seed_value) AS seed_value,
                            CONVERT(bigint, i.increment_value) AS increment_value
                     FROM sys.columns c JOIN sys.types t ON t.user_type_id=c.user_type_id
@@ -191,7 +197,7 @@ class DrlPersistenceIT {
                     """, "dbo." + table);
             var fields = fields(type);
             assertThat(fields).as(table).hasSize(metadata.size());
-            if (type == RlKetQuaSv.class) assertThat(fields).hasSize(9);
+            if (type == RlKetQuaSv.class) assertThat(fields).hasSize(14);
             else columns += fields.size();
             for (var column : metadata) {
                 String name = (String) column.get("name");
@@ -223,6 +229,18 @@ class DrlPersistenceIT {
                         if (length == -1) assertThat(mapping.columnDefinition()).isEqualTo("nvarchar(max)");
                         else assertThat(mapping.length()).isEqualTo(length / 2);
                     }
+                    case "char" -> {
+                        assertThat(field.getType()).isEqualTo(String.class);
+                        assertThat(field.getAnnotation(JdbcTypeCode.class).value()).isEqualTo(SqlTypes.CHAR);
+                        assertThat(mapping.length()).isEqualTo(((Number) column.get("max_length")).intValue()).isEqualTo(64);
+                        assertThat(mapping.columnDefinition()).isEqualTo("char(64)");
+                        assertThat(column.get("collation_name")).isEqualTo("Latin1_General_100_BIN2");
+                    }
+                    case "uniqueidentifier" -> {
+                        assertThat(field.getType()).isEqualTo(UUID.class);
+                        assertThat(field.getAnnotation(JdbcTypeCode.class).value()).isEqualTo(SqlTypes.UUID);
+                        assertThat(mapping.columnDefinition()).isEqualTo("uniqueidentifier");
+                    }
                     case "datetimeoffset" -> {
                         assertThat(field.getType()).isEqualTo(OffsetDateTime.class);
                         assertThat(field.getAnnotation(TimeZoneStorage.class).value()).isEqualTo(TimeZoneStorageType.NATIVE);
@@ -249,15 +267,16 @@ class DrlPersistenceIT {
             assertThat(factory.getMetamodel().entity(type).getAttributes())
                     .noneMatch(jakarta.persistence.metamodel.Attribute::isAssociation);
         }
-        assertThat(columns).isEqualTo(102);
+        assertThat(columns).isEqualTo(116);
         var fks = jdbc.queryForList("""
                 SELECT OBJECT_NAME(f.parent_object_id) AS table_name, c.name AS column_name
                 FROM sys.foreign_key_columns f JOIN sys.columns c
                   ON c.object_id=f.parent_object_id AND c.column_id=f.parent_column_id
                 WHERE OBJECT_NAME(f.parent_object_id) LIKE 'RL%'
-                  AND f.parent_object_id NOT IN (OBJECT_ID('dbo.RLBieuMauBienNhan'), OBJECT_ID('dbo.RLDotBienNhan'))
+                  AND f.parent_object_id NOT IN (OBJECT_ID('dbo.RLBieuMauBienNhan'), OBJECT_ID('dbo.RLDotBienNhan'),
+                                                 OBJECT_ID('dbo.RLDanhSachXetBienNhan'))
                 """);
-        assertThat(fks).hasSize(28);
+        assertThat(fks).hasSize(33);
         for (var fk : fks) {
             var type = types.stream().filter(t -> table(t).equals(fk.get("table_name"))).findFirst().orElseThrow();
             assertThat(fields(type).stream().filter(f -> unquote(f.getAnnotation(Column.class).name())
@@ -382,7 +401,7 @@ class DrlPersistenceIT {
         });
     }
 
-    @Test void viewReadsAllNineColumnsAndRecomputesAfterFlushWithoutStaleManagedResults() {
+    @Test void viewReadsAllFourteenColumnsAndRecomputesAfterFlushWithoutStaleManagedResults() {
         rollback(f -> {
             var draft = repo.resultForBallot(f.ballot().getId()).orElseThrow();
             assertThat(draft.getPhieuId()).isEqualTo(f.ballot().getId());
@@ -392,6 +411,11 @@ class DrlPersistenceIT {
             assertThat(draft.getHocKyId()).isEqualTo(f.round().getHocKyId());
             assertThat(draft.getTongDiemCn()).isNull();
             assertThat(draft.getTongDiemLop()).isNull();
+            assertThat(draft.getTongDiemLopChot()).isNull();
+            assertThat(draft.getNguonDiemLopChot()).isNull();
+            assertThat(draft.getTongDiemCtsv()).isNull();
+            assertThat(draft.getDiemCuoi()).isNull();
+            assertThat(draft.getXepLoaiLop()).isNull();
             assertThat(draft.getXepLoai()).isNull();
             assertThat(draft.getDaCongBo()).isFalse();
             assertThat(em.contains(draft)).isFalse();
@@ -399,6 +423,11 @@ class DrlPersistenceIT {
             var confirmed = repo.resultForBallot(f.ballot().getId()).orElseThrow();
             assertThat(confirmed.getTongDiemCn()).isEqualByComparingTo("12.34");
             assertThat(confirmed.getTongDiemLop()).isEqualByComparingTo("23.45");
+            assertThat(confirmed.getTongDiemLopChot()).isEqualByComparingTo("23.45");
+            assertThat(confirmed.getNguonDiemLopChot()).isEqualTo("LT_CHAM");
+            assertThat(confirmed.getTongDiemCtsv()).isNull();
+            assertThat(confirmed.getDiemCuoi()).isEqualByComparingTo("23.45");
+            assertThat(confirmed.getXepLoaiLop()).isEqualTo("Đạt yêu cầu");
             assertThat(confirmed.getXepLoai()).isEqualTo("Đạt yêu cầu");
             assertThat(confirmed.getDaCongBo()).isFalse();
             f.round().setTrangThai((short) 1);
@@ -413,6 +442,54 @@ class DrlPersistenceIT {
             assertThat(repo.resultsForClass(-1)).isEmpty();
             assertThat(repo.resultsForRound(-1)).isEmpty();
             assertThat(draft.getTongDiemCn()).isNull(); // detached snapshot is stable
+        });
+    }
+
+    @Test void readsTypedLedgerEntryWithoutChangingTheFrozenClassResult() {
+        rollback(f -> {
+            completeValues(f);
+            long beforeRating = jdbc.queryForObject("SELECT ID FROM dbo.RLXepLoai WHERE BieuMauID=? AND DiemToiThieu=20.10",
+                    Long.class, f.form().getId());
+            long afterRating = jdbc.queryForObject("SELECT ID FROM dbo.RLXepLoai WHERE BieuMauID=? AND DiemToiThieu=0",
+                    Long.class, f.form().getId());
+            long file = insert("""
+                    INSERT dbo.tep_dinh_kem(ten_tep,kieu_noi_dung,trang_thai_luu_tru,sha256)
+                    VALUES (N'adjustment-fixture.pdf',N'application/pdf',N'available',?)
+                    """, DrlDossierFixture.HASH);
+            var recordedAt = HISTORICAL_START.plusDays(12).withOffsetSameInstant(ZoneOffset.UTC);
+            var requestKey = UUID.randomUUID();
+            jdbc.update("INSERT dbo.RLDotPhienBanKetQua (DotID,PhienBanKetQua) VALUES (?,1)", f.round().getId());
+            long adjustmentId = insert("""
+                    INSERT dbo.RLDieuChinhDiem
+                        (PhieuID,LanDieuChinh,TongDiemTruoc,TongDiemSau,XepLoaiTruocID,XepLoaiSauID,LyDo,
+                         TepToTrinhID,NguoiDieuChinhID,ThoiDiemDieuChinh,PhienBanKetQuaSau,MaChongTrung,MaBamYeuCau)
+                    VALUES (?,1,23.45,0.00,?,?,N'Điều chỉnh tổng điểm',?,?,CONVERT(datetimeoffset(7),?),
+                            1,CONVERT(uniqueidentifier,?),?)
+                    """, f.ballot().getId(), beforeRating, afterRating, file, f.user(), recordedAt.toString(),
+                    requestKey.toString(), DrlDossierFixture.HASH);
+
+            var adjustment = em.find(RlDieuChinhDiem.class, adjustmentId);
+            assertThat(adjustment.getId()).isEqualTo(adjustmentId);
+            assertThat(adjustment.getPhieuId()).isEqualTo(f.ballot().getId());
+            assertThat(adjustment.getLanDieuChinh()).isOne();
+            assertThat(adjustment.getTongDiemTruoc()).isEqualByComparingTo("23.45");
+            assertThat(adjustment.getTongDiemSau()).isEqualByComparingTo("0.00");
+            assertThat(adjustment.getXepLoaiTruocId()).isEqualTo(beforeRating);
+            assertThat(adjustment.getXepLoaiSauId()).isEqualTo(afterRating);
+            assertThat(adjustment.getLyDo()).isEqualTo("Điều chỉnh tổng điểm");
+            assertThat(adjustment.getTepToTrinhId()).isEqualTo(file);
+            assertThat(adjustment.getNguoiDieuChinhId()).isEqualTo(f.user());
+            assertThat(adjustment.getThoiDiemDieuChinh()).isEqualTo(recordedAt);
+            assertThat(adjustment.getPhienBanKetQuaSau()).isOne();
+            assertThat(adjustment.getMaChongTrung()).isEqualTo(requestKey);
+            assertThat(adjustment.getMaBamYeuCau()).isEqualTo(DrlDossierFixture.HASH);
+
+            var result = repo.resultForBallot(f.ballot().getId()).orElseThrow();
+            assertThat(result.getTongDiemLop()).isEqualByComparingTo("23.45");
+            assertThat(result.getXepLoaiLop()).isEqualTo("Đạt yêu cầu");
+            assertThat(result.getTongDiemCtsv()).isEqualByComparingTo("0.00");
+            assertThat(result.getDiemCuoi()).isEqualByComparingTo("0.00");
+            assertThat(result.getXepLoai()).isEqualTo("Chưa đạt");
         });
     }
 

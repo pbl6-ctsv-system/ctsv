@@ -30,17 +30,18 @@ class DrlSchemaIT {
                 "RLBieuMau", "RLNhomTieuChi", "RLBieuMauCT", "RLXepLoai", "RLDot", "RLKhoaDot",
                 "RLLopDot", "RLPhieu", "RLPhieuDiemCT", "RLHopLop", "RLVanBanKy", "RLBieuMauBienNhan",
                 "RLDotPhienBan", "RLKhoaDotPhienBan", "RLLopDotPhienBan", "RLPhieuPhienBan", "RLHopLopPhienBan",
-                "RLDotPhienBanKetQua", "RLDotBienNhan");
+                "RLDotPhienBanKetQua", "RLDotBienNhan", "RLDanhSachXetBienNhan", "RLDieuChinhDiem");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys.columns c JOIN sys.tables t ON t.object_id = c.object_id
                 WHERE t.schema_id = SCHEMA_ID('dbo') AND t.name LIKE 'RL%'
-                    AND t.name NOT IN ('RLBieuMauBienNhan', 'RLDotBienNhan')
-                """, Integer.class)).isEqualTo(102);
+                    AND t.name NOT IN ('RLBieuMauBienNhan', 'RLDotBienNhan', 'RLDanhSachXetBienNhan')
+                """, Integer.class)).isEqualTo(116);
         assertThat(jdbc.queryForList("""
                 SELECT name FROM sys.columns WHERE object_id = OBJECT_ID('dbo.RLKetQuaSV', 'V')
                 ORDER BY column_id
                 """, String.class)).containsExactly("PhieuID", "SinhVienID", "LopDotID", "DotID",
-                "HocKyID", "TongDiemCN", "TongDiemLop", "XepLoai", "DaCongBo");
+                "HocKyID", "TongDiemCN", "TongDiemLop", "XepLoai", "DaCongBo",
+                "TongDiemLopChot", "NguonDiemLopChot", "TongDiemCTSV", "DiemCuoi", "XepLoaiLop");
         var flyway = DrlTestDatabase.flyway(fresh);
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(flyway.migrate().migrationsExecuted).isZero();

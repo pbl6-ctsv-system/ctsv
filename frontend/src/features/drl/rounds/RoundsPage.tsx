@@ -14,6 +14,8 @@ import {
 import { primary as PRIMARY, scheduleFields, scheduleKeys, secondary as SECONDARY } from './RoundEditorFields';
 import { CreateRoundEditor, DeadlineEditor, ScheduleEditor } from './RoundEditors';
 import { displayVietnamTime } from './roundTime';
+import { useDrlRead as useRead } from '../useDrlRead';
+import { RosterPage } from '../roster/RosterPage';
 import styles from './RoundsPage.module.css';
 
 const PATH = '/quan-ly/drl/dot';
@@ -33,47 +35,12 @@ const DEADLINE_ACTIONS = {
 type DeadlineAction = keyof typeof DEADLINE_ACTIONS;
 type Editor = { location: string; kind: 'create' | 'schedule' | DeadlineAction };
 type Saved = { location: string; message: string };
-type Read<T> = (signal: AbortSignal) => Promise<T>;
 
 interface Props {
   client: AuthClient;
   currentUrl: string;
   onNavigate: (href: string) => void;
   canManage: boolean;
-}
-
-function useRead<T>(load: Read<T>, enabled: boolean, refresh: number) {
-  const [retryCount, setRetryCount] = useState(0);
-  const [result, setResult] = useState<{
-    load: Read<T>; refresh: number; retryCount: number; data?: T; error?: Error;
-  }>();
-  useEffect(() => {
-    if (!enabled) {
-      return;
-    }
-    const request = new AbortController();
-    queueMicrotask(async () => {
-      if (request.signal.aborted) {
-        return;
-      }
-      try {
-        const data = await load(request.signal);
-        if (!request.signal.aborted) {
-          setResult({ load, refresh, retryCount, data });
-        }
-      } catch (cause) {
-        if (!request.signal.aborted) {
-          const error = cause instanceof Error ? cause : new Error('Chưa đọc được dữ liệu. Vui lòng thử lại.');
-          setResult({ load, refresh, retryCount, error });
-        }
-      }
-    });
-    return () => request.abort();
-  }, [load, enabled, refresh, retryCount]);
-  const current = enabled && result?.load === load && result.refresh === refresh && result.retryCount === retryCount
-    ? result : undefined;
-  return { data: current?.data, error: current?.error, loading: enabled && !current,
-    retry: () => setRetryCount(count => count + 1) };
 }
 
 interface Route {
@@ -360,7 +327,26 @@ function SaveFeedback({ message, loading, failed, onRetry }: {
   return <NoticeBanner tone={loading ? 'info' : 'ok'}>{message}{loading ? ' Đang tải dữ liệu mới…' : ''}</NoticeBanner>;
 }
 
-export function RoundsPage({ client, currentUrl, onNavigate, canManage }: Props) {
+export function RoundsPage(props: Props) {
+  const route = readRoute(props.currentUrl);
+  const params = new URL(props.currentUrl, window.location.origin).searchParams;
+  if (params.get('view') !== 'danh-sach-xet') return <RoundsWorkspace {...props} />;
+  const back = href({ ...route, deadlines: false, ballotId: undefined });
+  if (!props.canManage || !route.roundId) {
+    return (
+      <SplitWorkspace>
+        <RouteLink to={back} navigate={props.onNavigate} className={styles.backLink}>Danh sách đợt</RouteLink>
+        <NoticeBanner tone="warn" title={props.canManage ? 'Đợt không hợp lệ' : 'Không đủ quyền truy cập'}>
+          {props.canManage ? 'Chọn lại đợt cần xem.' : 'Tài khoản chưa có quyền quản lý danh sách xét.'}
+        </NoticeBanner>
+      </SplitWorkspace>
+    );
+  }
+  return <RosterPage key={route.roundId} client={props.client} roundId={route.roundId}
+    currentUrl={props.currentUrl} onNavigate={props.onNavigate} back={back} />;
+}
+
+function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
   const route = readRoute(currentUrl);
   const { roundId, ballotId, deadlines, page, size, status, semesterId, ballotPage, classRoundId, studentId } = route;
   const [editor, setEditor] = useState<Editor>();
@@ -493,6 +479,8 @@ export function RoundsPage({ client, currentUrl, onNavigate, canManage }: Props)
           : round && (
             <div className={styles.actionRow}>
               {scheduleEditable && <button type="button" className={PRIMARY} onClick={() => openEditor('schedule')}>Chỉnh lịch</button>}
+              {canManage && <RouteLink to={`${backToRounds}&view=danh-sach-xet`} navigate={onNavigate}
+                className={SECONDARY}>Danh sách xét</RouteLink>}
               {canManage && <RouteLink to={deadlineHref} navigate={onNavigate} className={SECONDARY}>Hạn tự đánh giá</RouteLink>}
             </div>
           ))}

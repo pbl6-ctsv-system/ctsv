@@ -107,6 +107,23 @@ public final class DrlProblemAdvice {
                 "Dữ liệu quá lớn", "Yêu cầu không được vượt quá 16 KiB.", List.of(), null);
     }
 
+    static Problem rosterPayloadTooLarge() {
+        return new Problem(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", NO_AUTHZ_ACTION,
+                "Dữ liệu quá lớn", "Yêu cầu danh sách xét không được vượt quá 4 MiB.", List.of(), null);
+    }
+
+    public static Problem invalidRosterAssignments(List<FieldIssue> issues) {
+        String code = issues.stream().anyMatch(FieldIssue::missing)
+                ? "DRL_ROSTER_ASSIGNMENT_REQUIRED" : "DRL_ROSTER_ASSIGNMENT_INVALID";
+        return new Problem(HttpStatus.UNPROCESSABLE_ENTITY, code, NO_AUTHZ_ACTION,
+                "Phân công chưa hợp lệ", "Kiểm tra phân công cho lớp hoặc Khoa được nêu.",
+                issues.stream().map(issue -> new ErrorLocation("FIELD", issue.field(),
+                        issue.missing() ? "DRL_ROSTER_ASSIGNMENT_REQUIRED" : "DRL_ROSTER_ASSIGNMENT_INVALID",
+                        issue.message())).toList(), null);
+    }
+
+    public record FieldIssue(String field, boolean missing, String message) {}
+
     public static Problem keyReused() {
         return new Problem(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", NO_AUTHZ_ACTION,
                 "Khóa yêu cầu đã được sử dụng", "Khóa này đã được dùng cho nội dung khác.", List.of(), null);

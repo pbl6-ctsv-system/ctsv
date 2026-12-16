@@ -13,7 +13,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.ComponentScan.Filter;
-import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,7 +24,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
-import pbl6.ctsv.drl.web.DrlRoundController;
+import pbl6.ctsv.drl.web.DrlFormController;
+import pbl6.ctsv.drl.web.DrlProblemAdvice;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
@@ -53,9 +54,8 @@ class DrlFormWebTest {
 
     @TestConfiguration(proxyBeanMethods = false)
     @EnableWebMvc
-    @ComponentScan(basePackages = {"pbl6.ctsv.drl.form", "pbl6.ctsv.drl.web"},
-            excludeFilters = {@Filter(TestComponent.class),
-                    @Filter(type = FilterType.ASSIGNABLE_TYPE, classes = DrlRoundController.class)})
+    @ComponentScan(basePackages = "pbl6.ctsv.drl.form", excludeFilters = @Filter(TestComponent.class))
+    @Import({DrlFormController.class, DrlProblemAdvice.class})
     static class WebConfig {}
 
     static AnnotationConfigWebApplicationContext webContext(DataSource data, FoundationAuthzPort port) {

@@ -16,7 +16,7 @@ public final class DrlPhysicalNamingStrategy extends CamelCaseToUnderscoresNamin
             "RLLopDot", "RLPhieu", "RLPhieuDiemCT",
             "RLHopLop", "RLVanBanKy", "RLKetQuaSV",
             "RLDotPhienBan", "RLKhoaDotPhienBan", "RLLopDotPhienBan",
-            "RLPhieuPhienBan", "RLHopLopPhienBan", "RLDotPhienBanKetQua");
+            "RLPhieuPhienBan", "RLHopLopPhienBan", "RLDotPhienBanKetQua", "RLDieuChinhDiem");
     private static final Set<String> COLUMNS = Set.of(
             "ID", "MaBieuMau", "SoPhienBan", "TenBieuMau", "PhienBanGocID", "DaNiemPhong",
             "DiemToiDa", "HuongDanChung", "BieuMauID", "TenNhom",
@@ -35,7 +35,10 @@ public final class DrlPhysicalNamingStrategy extends CamelCaseToUnderscoresNamin
             "PhienBanVanBanID", "TongDiemCN", "TongDiemLop", "XepLoai",
             "DaCongBo", "NgayChotLop", "XacNhanGVCN", "NgayXNGVCN", "NgayKhoaKy",
             "HanGiaHanSV", "TongDiemLopChot", "NguonDiemLopChot", "HopLopID", "LanGhi", "PhienBan",
-            "PhienBanKetQua", "PhienBanKetQuaCongBo");
+            "PhienBanKetQua", "PhienBanKetQuaCongBo", "LanDieuChinh", "TongDiemTruoc", "TongDiemSau",
+            "XepLoaiTruocID", "XepLoaiSauID", "LyDo", "TepToTrinhID", "NguoiDieuChinhID",
+            "ThoiDiemDieuChinh", "PhienBanKetQuaSau", "MaChongTrung", "MaBamYeuCau",
+            "TongDiemCTSV", "DiemCuoi", "XepLoaiLop");
 
     @Override
     public Identifier toPhysicalTableName(Identifier name, JdbcEnvironment environment) {
