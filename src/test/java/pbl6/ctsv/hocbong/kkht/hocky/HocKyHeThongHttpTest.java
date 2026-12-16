@@ -42,7 +42,7 @@ class HocKyHeThongHttpTest {
             assertThat(definition.getIsolationLevel()).isEqualTo(TransactionDefinition.ISOLATION_SERIALIZABLE);
             return new SimpleTransactionStatus();
         });
-        var service = new HocKyHeThongService(source, Clock.fixed(Instant.parse("2026-12-02T03:00:00Z"), ZoneOffset.UTC));
+        var service = new HocKyHeThongService(source);
         mvc = MockMvcBuilders.standaloneSetup(new HocKyHeThongController(auth,
                         new HocBongAccess(tx, identities, roles,pbl6.ctsv.hocbong.access.HocBongAuthzFixture.fromMockedGrant(roles)), service))
                 .setControllerAdvice(new HocBongErrors(), new HocBongErrors.MethodErrors()).build();
@@ -63,9 +63,9 @@ class HocKyHeThongHttpTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
     }
     @Test void defaultLiteralRouteDoesNotBecomeAnId() throws Exception {
-        when(source.findStartedPage(any(), eq(0), eq(100))).thenReturn(new AcademicSemesterSource.Page(List.of(), 0, 100, 0));
         mvc.perform(get(base + "/mac-dinh").header("Authorization", "Bearer cv"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.reason").value("NO_ELIGIBLE_SEMESTER"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reason").value("MANUAL_SELECTION_REQUIRED"));
+        verifyNoInteractions(source);
     }
     @Test void missingAuthAndForbiddenPrecedeBusinessValidation() throws Exception {
         mvc.perform(get(base + "/invalid")).andExpect(status().isUnauthorized());

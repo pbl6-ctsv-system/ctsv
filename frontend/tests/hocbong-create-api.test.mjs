@@ -28,7 +28,7 @@ test('HB-T022-01: source NULL/unavailable rows remain explicit instead of being 
  const summer={...source,sourceSemesterId:'22',code:'2521',name:null,scholarshipSemesterId:'501',selectable:false,unavailableReason:'SUMMER_MERGED_INTO_SEMESTER_2'};
  const missing={...source,sourceSemesterId:'23',code:'unmapped',name:null,academicYear:null,semesterOrder:null,startDate:null,endDate:null,selectable:false,unavailableReason:'SEMESTER_MAPPING_REQUIRED'};
  assert.deepEqual((await listSourceSemesters(fixture(sourcePage([source,summer,missing])).client)).items,[source,summer,missing]);
- for(const item of [{...source,selectable:'true'},{...source,startDate:null},{...summer,unavailableReason:null},{...source,sourceSemesterId:123}]){
+ for(const item of [{...source,selectable:'true'},{...source,startDate:123},{...summer,unavailableReason:null},{...source,sourceSemesterId:123}]){
   await assert.rejects(()=>listSourceSemesters(fixture(sourcePage([item])).client));
  }
 });
@@ -117,4 +117,11 @@ test('HB-T022-07: source-filtered list keeps paging and rejects removed round-nu
  await assert.rejects(()=>listRounds(client,{sourceSemesterId:source.sourceSemesterId,number:3}));
  await assert.rejects(()=>listRounds(client,{semesterId:'501',sourceSemesterId:source.sourceSemesterId}));
  assert.equal(calls.length,1);
+});
+
+// Owner15/12: date metadata is optional for manual scholarship-semester choice.
+test('manual semester accepts NULL dates with a valid identity and code',async()=>{
+ const f=fixture(sourcePage([{...source,startDate:null,endDate:null}]));
+ const result=await listSourceSemesters(f.client,{});
+ assert.equal(result.items[0].selectable,true);assert.equal(result.items[0].startDate,null);
 });

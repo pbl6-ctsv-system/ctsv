@@ -82,3 +82,17 @@ test('HB-LIST-API12 list is semester/paging only and rejects removed options bef
  assert.equal(q.get('semesterId'),semester.id);assert.equal(q.get('page'),'1');assert.equal(q.get('size'),'20');assert(!q.has('number'));
  await assert.rejects(()=>api.listGroupedRounds(f.client,semester.id,{number:1}));assert.equal(f.calls.length,1);
 });
+
+test('manual default returns no chosen semester and keeps NULL date metadata',async()=>{
+ const f=fixture({semester:null,reason:'MANUAL_SELECTION_REQUIRED'});
+ assert.equal(await api.defaultSemester(f.client),null);
+ const nullDates={...semester,startDate:null,endDate:null};
+ const read=await api.readSemester(fixture(nullDates).client,semester.id);
+ assert.equal(read.selectable,true);assert.equal(read.startDate,null);
+});
+
+test('manual-default reason stays a string whitelist',async()=>{
+ for(const reason of [['MANUAL_SELECTION_REQUIRED'],{},123,null,'unknown']){
+  await assert.rejects(()=>api.defaultSemester(fixture({semester:null,reason}).client));
+ }
+});

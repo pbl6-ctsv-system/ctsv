@@ -19,7 +19,7 @@ async function check(name,fn){if(process.argv[2]&&!process.argv[2].split(',').so
   s.calls.push({p,m,body,query:Object.fromEntries(u.searchParams),tag:request.headers()['if-match'],key:request.headers()['idempotency-key']});if(s.denied)return send({code:'FORBIDDEN'},403);if(s.readonly&&m!=='GET')return send({errorCode:'PERMISSION_REVOKED_OR_CHANGED',authzAction:'RELOAD_CAPABILITIES'},403);
 
   if(p===api+'/kkht/pham-vi-nguon')return send({catalogRevision:round.scope.catalogRevision,items:[{group,selectable:true,unavailableReason:null}],page:0,size:100,totalElements:1});
-  if(p===api+'/kkht/nhom-ctdt/nguon')return send({catalogRevision:round.scope.catalogRevision,cohorts:[{id:group.cohortId,code:group.cohortCode,year:String(group.admissionYear)}],majors:[{id:group.nationalMajorId,code:group.nationalMajorCode,name:group.nationalMajorName,facultyId:group.facultyId,facultyCode:group.facultyCode,facultyName:group.facultyName,present:true}],programmes:[]});
+  if(p===api+'/kkht/nhom-ctdt/nguon')return send({catalogRevision:round.scope.catalogRevision,cohorts:[{id:group.cohortId,code:group.cohortCode,year:String(group.admissionYear)}],faculties:[{id:group.facultyId,code:group.facultyCode,name:group.facultyName},{id:'999',code:'F-EMPTY',name:'Khoa chưa có ngành'}],majors:[{id:group.nationalMajorId,code:group.nationalMajorCode,name:group.nationalMajorName,facultyId:group.facultyId,facultyCode:group.facultyCode,facultyName:group.facultyName,present:true}],programmes:[]});
   if(p===root+'/quy')return send({roundEtag:tag,semesterId:semester.id,groups:[{group,fund:{...fund,current:fundVersion},fundEtag:fundTag}]});
   if(p===root+'/quy/'+group.cohortId+'/'+group.groupId+'/phien')return send({items:[fundVersion],page:0,size:20,totalElements:1});
   if(p===api+'/hoc-ky/'+semester.id)return send(semester);if(p===root)return send(round);if(p===root+'/ngu-canh-chay-xet')return send({...runContext,latestRunId:run.id});if(p===root+'/lan-xet')return send({items:[run],page:0,size:20,totalElements:1});if(p===base)return send(run);
@@ -84,6 +84,17 @@ try{
   const a=await add.boundingBox(),g=await groupSelect.boundingBox(),c=await cohort.boundingBox();assert(Math.abs(a.y-g.y)<2&&a.x>=g.x+g.width&&a.x-g.x-g.width<=20);assert(c.width<g.width);
   await expect(add).toBeDisabled();await page.getByRole('button',{name:'Quay lại chi tiết',exact:true}).click();await nav.getByRole('link',{name:'Kết quả Hội đồng',exact:true}).click();
   assert.equal(new URL(page.url()).searchParams.get('lanXetId'),run.id);assert.equal(s.calls.filter(c=>c.m==='PUT').length,0);
+ });
+
+ await check('HBUILAYOUT-B08-independent-faculty-scope-options',async({page,s,open})=>{
+  await open();await page.getByRole('navigation',{name:'Các phần của đợt xét',exact:true}).getByRole('link',{name:'Phạm vi và cấu hình',exact:true}).click();
+  await page.getByRole('button',{name:'Sửa phạm vi và cấu hình',exact:true}).click();
+  const cohort=page.getByRole('combobox',{name:'Khóa',exact:true}),faculty=page.getByRole('combobox',{name:'Khoa',exact:true}),major=page.getByRole('combobox',{name:'Ngành',exact:true}),groups=page.getByRole('combobox',{name:'Nhóm CTĐT',exact:true});
+  await cohort.selectOption(group.cohortId);await expect(faculty).toContainText('Khoa chưa có ngành');await faculty.selectOption('999');
+  await expect(major.locator('option')).toHaveCount(1);await expect(page.getByText('Chưa có Ngành liên kết với Khoa đã chọn trong dữ liệu nguồn.',{exact:true})).toBeVisible();
+  await faculty.selectOption(group.facultyId);await major.selectOption(group.nationalMajorId);await expect(groups).toContainText(group.groupName);await groups.selectOption(group.groupId);
+  await faculty.selectOption('999');await expect(major).toHaveValue('');await expect(groups).toHaveValue('');await expect(groups).toBeDisabled();
+  await cohort.selectOption('');await expect(faculty).toHaveValue('');await expect(faculty).toBeDisabled();assert.equal(s.calls.filter(c=>c.m==='PUT').length,0);
  });
 
  await check('HBUILAYOUT-B07-compact-expanded-run-metadata',async({page,s,panel,open})=>{

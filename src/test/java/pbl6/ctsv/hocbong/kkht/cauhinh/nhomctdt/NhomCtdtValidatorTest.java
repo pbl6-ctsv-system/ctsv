@@ -7,7 +7,7 @@ import pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.validation.NhomCtdtValidator;
 import static org.assertj.core.api.Assertions.*;
 
 class NhomCtdtValidatorTest {
- DanhMuc data(){return new DanhMuc("A".repeat(43),List.of(new KhoaHoc(1,"K24","2024")),List.of(new Nganh(2,"QG","Ngành",3L,"K","Khoa",true)),
+ DanhMuc data(){return new DanhMuc("A".repeat(43),List.of(new KhoaHoc(1,"K24","2024")),List.of(new Khoa(3,"K","Khoa")),List.of(new Nganh(2,"QG","Ngành",3L,"K","Khoa",true)),
   List.of(new ChuongTrinh(4,"CN","CN",2L,"2024","CN",5L,"2410",true),new ChuongTrinh(6,"KS","KS",2L,"2024","KS",5L,"2410",true),new ChuongTrinh(7,"OTHER","OTHER",2L,"2025","CN",8L,"2510",true)));}
  @Test void subsetUsesDirectNationalMajorAndCohortYear(){assertThat(NhomCtdtValidator.chon(data(),1,3,2,List.of(4L))).extracting(ChuongTrinh::id).containsExactly(4L);}
  @Test void orderingIsCanonicalButDuplicateAndCrossYearCannotPass(){assertThat(NhomCtdtValidator.chon(data(),1,3,2,List.of(6L,4L))).extracting(ChuongTrinh::id).containsExactly(4L,6L);
