@@ -55,12 +55,18 @@ public class KiemTraRepository {
         if (count != 1) throw new HocBongFailure(412, "VERSION_CONFLICT");
         return doc(row.getId());
     }
-    public record VongDoc(KiemTraKetQua review, long runId) {}
+    public record Nhan(String tenDot, int soDot, int soLanXet) {}
+    public record VongDoc(KiemTraKetQua review, long runId, Nhan nhan) {}
     public List<VongDoc> danhSach(int[] page, String state) {
         tx();
-        var q = em.createQuery("select v,h.lanXetId from KiemTraKetQua v,PhienKetQuaHoiDong h where v.phienId=h.id" + (state == null ? "" : " and v.trangThai=:state") + " order by v.id desc", Object[].class);
+        var q = em.createQuery("select v,h.lanXetId,d.name,d.number,l.lanChay from KiemTraKetQua v,PhienKetQuaHoiDong h,DotXet d,LanXet l where v.phienId=h.id and d.id=v.dotXetId and l.id=h.lanXetId and l.dotXetId=d.id" + (state == null ? "" : " and v.trangThai=:state") + " order by v.id desc", Object[].class);
         if (state != null) q.setParameter("state", state);
-        return q.setFirstResult(Math.multiplyExact(page[0], page[1])).setMaxResults(page[1]).getResultStream().map(r -> new VongDoc((KiemTraKetQua)r[0],(Long)r[1])).toList();
+        return q.setFirstResult(Math.multiplyExact(page[0], page[1])).setMaxResults(page[1]).getResultStream().map(r -> new VongDoc((KiemTraKetQua)r[0],(Long)r[1],new Nhan((String)r[2],(Integer)r[3],(Integer)r[4]))).toList();
+    }
+    public Nhan nhan(long round,long run) {
+        tx(); var row=em.createQuery("select d.name,d.number,l.lanChay from DotXet d,LanXet l where d.id=:round and l.id=:run and l.dotXetId=d.id",Object[].class)
+                .setParameter("round",round).setParameter("run",run).getSingleResult();
+        return new Nhan((String)row[0],(Integer)row[1],(Integer)row[2]);
     }
     public long dem(String state) {
         tx(); var q = em.createQuery("select count(r) from KiemTraKetQua r" + (state == null ? "" : " where trangThai=:state"), Long.class);

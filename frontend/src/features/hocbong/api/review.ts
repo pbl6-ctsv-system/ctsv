@@ -1,3 +1,4 @@
+import {isReviewDisplay} from './review-label.mjs';
 import type {AuthClient} from '../../../shared/types/api';
 import type {Page} from '../types/grouped-round';
 import type {CouncilRow} from '../types/council';
@@ -11,7 +12,7 @@ export const REVIEW_MEDIA='application/vnd.ctsv.hocbong.review-1+json';
 const BASE='/api/ctsv/hoc-bong/kkht',headers={Accept:REVIEW_MEDIA};
 const date=(x:unknown)=>typeof x==='string'&&Number.isFinite(Date.parse(x));
 export const reviewState=(x:unknown)=>['submitted','changes_requested','confirmed'].includes(String(x));
-function review(x:unknown):x is Review {const v=record(x);return !!v&&['id','roundId','runId','revisionId','documentId','documentVersionId','submittedBy'].every(k=>id(v[k]))&&reviewState(v.state)&&date(v.submittedAt)&&(v.state==='submitted'?v.reviewedBy===null&&v.reviewedAt===null&&v.reason===null:id(v.reviewedBy)&&date(v.reviewedAt)&&(v.state==='confirmed'?v.reason===null:typeof v.reason==='string'&&!!v.reason.trim()));}
+function review(x:unknown):x is Review {const v=record(x);return !!v&&['id','roundId','runId','revisionId','documentId','documentVersionId','submittedBy'].every(k=>id(v[k]))&&reviewState(v.state)&&(v.display==null||isReviewDisplay(v.display))&&date(v.submittedAt)&&(v.state==='submitted'?v.reviewedBy===null&&v.reviewedAt===null&&v.reason===null:id(v.reviewedBy)&&date(v.reviewedAt)&&(v.state==='confirmed'?v.reason===null:typeof v.reason==='string'&&!!v.reason.trim()));}
 function root(idValue:string){if(!id(idValue))throw invalid();return BASE+'/kiem-tra/'+idValue;}
 function contextPath(round:string,run:string){if(!id(round)||!id(run))throw invalid();return BASE+`/dot-xet/${round}/lan-xet/${run}/hoi-dong/kiem-tra`;}
 function page<T>(x:unknown,p:number,check:(v:unknown)=>boolean):Page<T>{const v=record(x);if(!v||v.page!==p||v.size!==20||!integer(v.totalElements,0,Number.MAX_SAFE_INTEGER)||!Array.isArray(v.items)||v.items.length!==Math.min(20,Math.max(0,v.totalElements-p*20))||!v.items.every(check))throw invalid();return v as Page<T>;}

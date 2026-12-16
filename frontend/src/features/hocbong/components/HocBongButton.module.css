@@ -1,3 +1,9 @@
 .button{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:max-content;max-width:100%;justify-self:start;flex:0 1 auto}
 .button svg{flex:none}
+.button:global(.secondary){background:var(--color-surface);color:var(--color-secondary-text);border:1px solid var(--color-control-border)}
+.button:global(.secondary):hover:not(:disabled){background:var(--color-secondary-bg);border-color:var(--color-primary)}
+.button:global(.danger){background:var(--color-danger);border-color:var(--color-danger);color:var(--color-surface)}
+.button:disabled{cursor:default}
 .label{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.button:active:not(:disabled){filter:brightness(.96)}
+@media(prefers-reduced-motion:no-preference){.button{transition:background-color 120ms ease,border-color 120ms ease,color 120ms ease}}

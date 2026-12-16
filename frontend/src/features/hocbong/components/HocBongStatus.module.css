@@ -1,0 +1,7 @@
+.status{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:3px 8px;border-radius:var(--radius-control);font-size:12px;font-weight:600;line-height:1.5;vertical-align:middle}
+.status svg{flex:none}.status>span{min-width:0;overflow-wrap:anywhere}
+.status[data-hb-tone=success]{color:var(--hb-success-text);background:var(--hb-success-bg)}
+.status[data-hb-tone=warning]{color:var(--color-warning);background:var(--hb-warning-bg)}
+.status[data-hb-tone=danger]{color:var(--color-error-text);background:var(--color-error-bg)}
+.status[data-hb-tone=info]{color:var(--color-secondary-text);background:var(--color-secondary-bg)}
+.status[data-hb-tone=neutral]{color:var(--color-text-muted);background:var(--color-surface-muted)}

@@ -68,7 +68,7 @@ class KiemTraHttpTest {
         mvc.perform(request).andExpect(status().is(status));verifyNoInteractions(service,pdf);
     }
     View view(String state) {
-        return new View(new ChiTiet(new Vong("8","1","2","3","4","5",state,"11","2026-12-13T00:00:00Z",state.equals("submitted")?null:"12",null,null),null,null,new HieuLuc(0,0,"0")),"\"review-tag\"");
+        return new View(new ChiTiet(new Vong("8","1","2","3","4","5",state,"11","2026-12-13T00:00:00Z",state.equals("submitted")?null:"12",null,null,null),null,null,new HieuLuc(0,0,"0")),"\"review-tag\"");
     }
     @Test void cvSubmitsTypedExactReferencesWithWorkflowTagAndDurableKey() throws Exception {
         when(service.gui(eq(1L),eq(2L),any(),eq(UUID.fromString(key)),eq("\"context\""),any())).thenReturn(new DaGui(view("submitted"),false));
@@ -96,5 +96,13 @@ class KiemTraHttpTest {
     @Test void ppCannotUseConfirmationKeyToInjectAnActorOrMoney() throws Exception {
         mvc.perform(post(base+"/kiem-tra/8/xac-nhan").header("Authorization","Bearer pp").accept(KiemTraDtos.MEDIA_TYPE).contentType("application/json").content("{\"finalAmount\":\"0\",\"actorId\":\"11\"}"))
                 .andExpect(status().isBadRequest());verifyNoInteractions(service);
+    }
+    @Test void ppReadsLabelsButCommandsKeepExistingWireAndEtag() throws Exception {
+        var before=view("submitted");var v=before.body().review();
+        var labeled=new Vong(v.id(),v.roundId(),v.runId(),v.revisionId(),v.documentId(),v.documentVersionId(),v.state(),v.submittedBy(),v.submittedAt(),v.reviewedBy(),v.reviewedAt(),v.reason(),new NhanHoSo("2025/2026 - Học kỳ 1 - Đợt 2",2,3));
+        when(service.doc(eq(8L),any())).thenReturn(new View(new ChiTiet(labeled,null,null,new HieuLuc(0,0,"0")),before.etag()));
+        mvc.perform(get(base+"/kiem-tra/8").header("Authorization","Bearer pp").accept(KiemTraDtos.MEDIA_TYPE)).andExpect(status().isOk()).andExpect(header().string("ETag",before.etag())).andExpect(jsonPath("$.review.display.runNumber").value(3)).andExpect(jsonPath("$.review.display.roundName").value("2025/2026 - Học kỳ 1 - Đợt 2"));
+        when(service.gui(eq(1L),eq(2L),any(),any(),any(),any())).thenReturn(new DaGui(before,false));
+        mvc.perform(post(base+"/dot-xet/1/lan-xet/2/hoi-dong/kiem-tra").header("Authorization","Bearer cv").header("Idempotency-Key",key).header("If-Match","\"context\"").accept(KiemTraDtos.MEDIA_TYPE).contentType("application/json").content(submit)).andExpect(status().isCreated()).andExpect(jsonPath("$.review.display").doesNotExist());
     }
 }

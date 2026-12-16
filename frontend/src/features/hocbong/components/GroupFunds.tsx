@@ -1,3 +1,4 @@
+import {HocBongStatus} from './HocBongStatus';
 import {useHocBongAction} from '../access/HocBongPermissions';
 import {useEffect,useRef,useState} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
@@ -103,7 +104,7 @@ export function GroupFunds({client,round,etag,onReload,onForbidden,onBusy,onObse
      <th scope="row">{groupLabel(entry.group)}<small className={styles.muted}>Toàn bộ {entry.group.programmes.length} CTĐT</small></th>
      <td className={`${styles.amount} ${styles.budget}`}>{entry.fund.current?money(entry.fund.current.budget):'Chưa xác nhận quỹ'}</td>
      <td className={styles.amount}><span>{money(entry.fund.sourceOpeningBalance)}</span>{entry.fund.sourceOpeningBalance===null&&<small className={styles.missing}>Cần bổ sung số dư tại nguồn trước khi xem trước hoặc xác nhận.</small>}</td>
-     <td>{entry.fund.current?<><span>Phiên {entry.fund.current.version}</span><small className={styles.muted}>{instant(entry.fund.current.createdAt)}</small></>:'Chưa có phiên'}</td>
+     <td>{entry.fund.current?<><HocBongStatus tone="success">Phiên {entry.fund.current.version}</HocBongStatus><small className={styles.muted}>{instant(entry.fund.current.createdAt)}</small></>:'Chưa có phiên'}</td>
      <td><div className={styles.rowActions}>{editable&&<Button variant="secondary" disabled={writeLocked||busy||phase==='unknown'||contextBlocked||entry.fund.sourceOpeningBalance===null} aria-label={`Xem trước quỹ ${groupLabel(entry.group)}`} onClick={event=>{opener.current=event.currentTarget;void preview(entry);}}>Xem trước quỹ</Button>}<Button icon="history" variant="secondary" disabled={busy||phase==='unknown'} aria-label={`Lịch sử quỹ ${groupLabel(entry.group)}`} onClick={event=>{opener.current=event.currentTarget;void loadHistory(entry);}}>Lịch sử quỹ</Button></div></td>
     </tr>)}
    </tbody></table></div>
