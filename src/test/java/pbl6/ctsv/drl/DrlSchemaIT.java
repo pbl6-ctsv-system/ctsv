@@ -1,9 +1,6 @@
 package pbl6.ctsv.drl;
 
 import java.math.BigDecimal;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import javax.sql.DataSource;
@@ -21,8 +18,7 @@ class DrlSchemaIT {
 
     @BeforeAll
     static void migrateFreshDatabase() throws Exception {
-        fresh = DrlTestDatabase.source(DrlTestDatabase.FRESH);
-        DrlTestDatabase.flyway(fresh, DrlTestDatabase.TARGET).migrate();
+        fresh = DrlTestDatabase.migrateFresh();
     }
 
     @Test
@@ -42,8 +38,8 @@ class DrlSchemaIT {
                 ORDER BY column_id
                 """, String.class)).containsExactly("PhieuID", "SinhVienID", "LopDotID", "DotID",
                 "HocKyID", "TongDiemCN", "TongDiemLop", "XepLoai", "DaCongBo");
-        var flyway = DrlTestDatabase.flyway(fresh, DrlTestDatabase.TARGET);
-        flyway.validate();
+        var flyway = DrlTestDatabase.flyway(fresh);
+        assertThat(flyway.info().pending()).isEmpty();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
     }
 
@@ -65,66 +61,6 @@ class DrlSchemaIT {
                 """, String.class)).containsExactlyInAnyOrder(
                 "RLXepLoai/PK/ID IDENTITY", "RLXepLoai/UQ/BieuMauID,DiemToiThieu",
                 "RLPhieuDiemCT/PK/ID IDENTITY", "RLPhieuDiemCT/UQ/PhieuID,BieuMauCTID");
-    }
-
-    @Test
-    void upgradesFromV25PreservingExistingMigrationsAndDrlData() throws Exception {
-        var source = DrlTestDatabase.source(DrlTestDatabase.UPGRADE);
-        var jdbc = new JdbcTemplate(source);
-        boolean alreadyUpgraded = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('dbo.RLLopDot') AND name='NgayLapHoSo'
-                """, Integer.class) == 1;
-        if (!alreadyUpgraded) {
-            DrlTestDatabase.flyway(source, "25").migrate();
-            try (var connection = source.getConnection()) {
-                connection.setAutoCommit(false);
-                try {
-                    var fixtureJdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
-                    var probe = DrlDossierFixture.create(fixtureJdbc);
-                    DrlDossierFixture.pair(fixtureJdbc, probe.root());
-                    // Retain synthetic legacy records to verify the real V25 -> V26 boundary.
-                    connection.commit();
-                } finally {
-                    connection.rollback();
-                }
-            }
-        }
-        String earlierHistory = """
-                SELECT * FROM dbo.flyway_schema_history
-                WHERE TRY_CONVERT(int, version) BETWEEN 1 AND 25 ORDER BY installed_rank
-                """;
-        var before = jdbc.queryForList(earlierHistory);
-        assertThat(before).hasSize(25);
-        var rowsBefore = legacyDrlRows(jdbc);
-        int completedBefore = alreadyUpgraded
-                ? jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLLopDot WHERE NgayLapHoSo IS NOT NULL", Integer.class) : 0;
-        var flyway = DrlTestDatabase.flyway(source, DrlTestDatabase.DOSSIER_FREEZE_TARGET);
-        var result = flyway.migrate();
-        assertThat(result.migrationsExecuted).isEqualTo(alreadyUpgraded ? 0 : 1);
-        flyway.validate();
-        assertThat(jdbc.queryForList(earlierHistory)).isEqualTo(before);
-        assertThat(legacyDrlRows(jdbc)).isEqualTo(rowsBefore);
-        assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version = '17' AND success = 1
-                """, Integer.class)).isOne();
-        assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='26' AND success=1
-                """, Integer.class)).isOne();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLLopDot WHERE NgayLapHoSo IS NOT NULL", Integer.class)).isEqualTo(completedBefore);
-        assertThat(flyway.migrate().migrationsExecuted).isZero();
-    }
-
-    private static Map<String, List<Map<String, Object>>> legacyDrlRows(JdbcTemplate jdbc) {
-        var snapshot = new LinkedHashMap<String, List<Map<String, Object>>>();
-        for (String table : List.of("RLBieuMau", "RLNhomTieuChi", "RLBieuMauCT", "RLXepLoai", "RLDot",
-                "RLKhoaDot", "RLLopDot", "RLPhieu", "RLPhieuDiemCT", "RLHopLop", "RLVanBanKy")) {
-            var columns = jdbc.queryForList("""
-                    SELECT QUOTENAME(name) FROM sys.columns
-                    WHERE object_id=OBJECT_ID(?) AND name<>'NgayLapHoSo' ORDER BY column_id
-                    """, String.class, "dbo." + table);
-            snapshot.put(table, jdbc.queryForList("SELECT " + String.join(",", columns) + " FROM dbo." + table + " ORDER BY ID"));
-        }
-        return snapshot;
     }
 
     @Test

@@ -72,20 +72,8 @@ public final class DrlReferenceData {
         return gate.acquireVerifiedSnapshotGate(REQUIRED_RESOURCES);
     }
 
-    public AcademicSemesterSource.Page findSemesters(VerifiedSourceContext context, String query, int page, int size) {
-        return students.findSemesters(context, query, page, size);
-    }
-
     public Optional<AcademicSemesterSource.Semester> findSemester(long semesterId) {
         return semesters.findById(semesterId);
-    }
-
-    public StudentReferenceSource.CohortPage findCohorts(VerifiedSourceContext context, String query, int page, int size) {
-        return students.findCohorts(context, query, page, size);
-    }
-
-    public StudentReferenceSource.ClassPage findClasses(VerifiedSourceContext context, String query, int page, int size) {
-        return students.findClasses(context, query, page, size);
     }
 
     /** The caller supplies the class IDs that belong to the current evaluation scope. */

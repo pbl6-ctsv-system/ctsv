@@ -86,8 +86,7 @@ class DrlPersistenceIT {
             RlPhieuDiemCt.class, RlHopLop.class, RlVanBanKy.class);
 
     @BeforeAll void validateRealSchema() throws Exception {
-        var ds = DrlTestDatabase.source(DrlTestDatabase.FRESH);
-        DrlTestDatabase.flyway(ds, DrlTestDatabase.TARGET).validate();
+        var ds = DrlTestDatabase.migrateFresh();
         var application = new AnnotationConfigApplicationContext();
         context = application;
         TestPropertyValues.of("spring.jpa.hibernate.ddl-auto=validate", "spring.jpa.open-in-view=false")
@@ -141,7 +140,7 @@ class DrlPersistenceIT {
         assertThat(context.getBean(org.hibernate.boot.model.naming.PhysicalNamingStrategy.class))
                 .isInstanceOf(DrlPhysicalNamingStrategy.class);
         System.out.printf("CTSV schema validated on %s: %d entities %s%n",
-                DrlTestDatabase.FRESH, actual.size(), moduleCounts);
+                jdbc.queryForObject("SELECT DB_NAME()", String.class), actual.size(), moduleCounts);
     }
 
     @Test void registersElevenTablesAndReadOnlyView() {
@@ -321,15 +320,22 @@ class DrlPersistenceIT {
         });
     }
 
-    @Test void nativeClassLockFlushesPendingChangesAndRefreshesCachedRoot() {
+    @Test void nativeClassLockRefreshesCachedRootWithoutFlushingPendingWrites() {
         rollback(f -> {
-            f.meeting().setDiaDiem("Đã flush trước khóa");
+            String meetingLocationSql = "SELECT DiaDiem FROM dbo.RLHopLop WHERE ID=?";
+            long meetingId = f.meeting().getId();
+            String originalLocation = jdbc.queryForObject(meetingLocationSql, String.class, meetingId);
+            String updatedLocation = "Ghi sau khi lấy khóa lớp";
+            f.meeting().setDiaDiem(updatedLocation);
             jdbc.update("UPDATE dbo.RLLopDot SET NgayGuiKhoa=? WHERE ID=?", TIME, f.root().getId());
             assertThat(f.root().getNgayGuiKhoa()).isNull();
             assertThat(repo.lockLopDot(f.root().getId()).orElseThrow()).isSameAs(f.root());
             assertThat(f.root().getNgayGuiKhoa()).isEqualTo(TIME);
-            assertThat(jdbc.queryForObject("SELECT DiaDiem FROM dbo.RLHopLop WHERE ID=?", String.class, f.meeting().getId()))
-                    .isEqualTo("Đã flush trước khóa");
+            assertThat(jdbc.queryForObject(meetingLocationSql, String.class, meetingId))
+                    .as("the meeting update must stay pending until an explicit flush")
+                    .isEqualTo(originalLocation);
+            repo.flush();
+            assertThat(jdbc.queryForObject(meetingLocationSql, String.class, meetingId)).isEqualTo(updatedLocation);
             assertThat(repo.lockLopDot(-1)).isEmpty();
         });
     }

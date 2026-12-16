@@ -1,45 +1,49 @@
 package pbl6.ctsv.drl;
 
-import jakarta.persistence.EntityManagerFactory;
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.LongStream;
 import javax.sql.DataSource;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.springframework.boot.autoconfigure.AutoConfigurationPackages;
-import org.springframework.boot.test.util.TestPropertyValues;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.jpa.JpaTransactionManager;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+import pbl6.ctsv.CtsvApplication;
+import pbl6.ctsv.auth.AuthAccess;
+import pbl6.ctsv.auth.AuthDirectoryAccess;
 import pbl6.ctsv.drl.reference.DrlReferenceData;
 import pbl6.ctsv.drl.reference.DrlReferenceData.EvaluationClass;
 import pbl6.ctsv.drl.reference.DrlReferenceData.EvaluationClassStatus;
 import pbl6.ctsv.foundation.api.AcademicSemesterSource.Semester;
+import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 import pbl6.ctsv.foundation.api.StaffReferenceSource.FacultyPosition;
-import pbl6.ctsv.foundation.sync.SyncReadFixture;
 import pbl6.ctsv.foundation.api.StaffReferenceSource.Staff;
+import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoad;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.ClassSummary;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.Cohort;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.ManagingUnit;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.TrainingClass;
-import pbl6.ctsv.foundation.sync.SyncTargetTestDatabase;
-import pbl6.ctsv.foundation.repository.FoundationRepository;
-import pbl6.ctsv.foundation.repository.JdbcStaffReferenceRepository;
-import pbl6.ctsv.foundation.repository.JdbcStudentReferenceRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -51,51 +55,108 @@ import static pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus
 import static pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus.MULTIPLE;
 
 /** SQL IT for DRL-02.5 using rollback fixtures and production read ports. */
+@SpringBootTest(classes = CtsvApplication.class, webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        properties = {
+                "spring.config.location=classpath:/application.properties",
+                "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration",
+                "spring.flyway.enabled=false",
+                "ctsv.foundation.enabled=true",
+                "ctsv.auth.enabled=false",
+                "ctsv.auth.origins[0]=https://ctsv.test",
+                "ctsv.sync.enabled=false",
+                "foundation.resources.enabled=false"
+        })
+@ActiveProfiles("drl-reference-data-it")
+@Import(DrlReferenceDataIT.ReaderTestDependencies.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DrlReferenceDataIT {
     private static final long UNKNOWN_ID = Long.MAX_VALUE;
     private static final BigDecimal POSITIVE = new BigDecimal("1.1250000001");
+    private static final String SOURCE_CODE = "DRL-REF-" + UUID.randomUUID();
+    private static final Set<String> DRL_READ_RESOURCES = Set.of(
+            "units", "ethnicities", "nationalities", "localities", "plans", "cohorts", "national-majors",
+            "staff", "programs", "classes", "students", "class-advisors", "class-officers", "academic-results",
+            "conduct-class-assignments");
 
-    private AnnotationConfigApplicationContext context;
+    @Autowired
     private JdbcTemplate jdbc;
-    private TransactionTemplate tx;
+    @Autowired
+    private JpaTransactionManager transactionManager;
+    @Autowired
     private DrlReferenceData references;
+    @Autowired
+    private StudentReferenceSource studentReferences;
+    private TransactionTemplate tx;
     private long sourceId;
     private VerifiedSourceContext snapshot;
 
-    @BeforeAll
-    void connectToVerifiedSchema() throws Exception {
-        var source = SyncTargetTestDatabase.dataSource();
-        var flyway = SyncTargetTestDatabase.migrateTo(null);
-        flyway.validate();
-        assertThat(flyway.info().pending()).isEmpty();
-        assertThat(Integer.parseInt(flyway.info().current().getVersion().getVersion())).isGreaterThanOrEqualTo(86);
-
-        context = new AnnotationConfigApplicationContext();
-        TestPropertyValues.of("spring.jpa.hibernate.ddl-auto=validate", "spring.jpa.open-in-view=false")
-                .applyTo(context);
-        AutoConfigurationPackages.register(context, "pbl6.ctsv");
-        context.registerBean(DataSource.class, () -> source);
-        context.register(DrlPersistenceIT.SqlConfiguration.class);
-        context.refresh();
-
-        jdbc = context.getBean(JdbcTemplate.class);
-        tx = new TransactionTemplate(context.getBean(JpaTransactionManager.class));
-        var em = SharedEntityManagerCreator.createSharedEntityManager(context.getBean(EntityManagerFactory.class));
-        assertThat(DrlReferenceData.REQUIRED_RESOURCES).hasSize(15)
-                .contains("national-majors", "programs").doesNotContain("internal-majors");
-        var fixture = SyncReadFixture.create(jdbc, DrlReferenceData.REQUIRED_RESOURCES);
-        sourceId = fixture.sourceId();
-        references = new DrlReferenceData(
-                new FoundationRepository(em, jdbc), new JdbcStudentReferenceRepository(jdbc),
-                new JdbcStaffReferenceRepository(jdbc), fixture.port(jdbc));
+    @DynamicPropertySource
+    static void configureSource(DynamicPropertyRegistry registry) {
+        registry.add("ctsv.sync.authoritative-source-code", () -> SOURCE_CODE);
     }
 
-    @AfterAll
-    void closeContext() {
-        if (context != null) {
-            context.close();
+    @BeforeAll
+    void useCallerTransactions() {
+        tx = new TransactionTemplate(transactionManager);
+        assertThat(DrlReferenceData.REQUIRED_RESOURCES).containsExactlyInAnyOrderElementsOf(DRL_READ_RESOURCES);
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class ReaderTestDependencies {
+        @Bean
+        DataSource dataSource() throws SQLException {
+            return DrlTestDatabase.migrateFresh();
         }
+
+        @Bean
+        AuthAccess unusedAuthAccess() {
+            return new AuthAccess() {
+                @Override
+                public Principal verifyAccessToken(String token) {
+                    throw new AssertionError("Reference data must not authenticate a request");
+                }
+
+                @Override
+                public State requireCtsvAccess(Principal principal, UUID mappedAccountId) {
+                    throw new AssertionError("Reference data must not authenticate a request");
+                }
+            };
+        }
+
+        @Bean
+        AuthDirectoryAccess unusedAuthDirectoryAccess() {
+            return actor -> {
+                throw new AssertionError("Reference data must not call the authentication directory");
+            };
+        }
+    }
+
+    @Test
+    void opensTheRealSourceGateAndRollsBackTheSourceAndItsCheckpoints() {
+        inRollback(() -> {
+            assertThat(snapshot.sourceId()).isEqualTo(sourceId);
+            assertThat(snapshot.asOf()).isNotNull();
+        });
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.he_thong_ngoai WHERE ma = ?",
+                Integer.class, SOURCE_CODE)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.dong_bo_trang_thai WHERE he_thong_nguon_id = ?",
+                Integer.class, sourceId)).isZero();
+    }
+
+    @Test
+    void rejectsTheSourceWhenARequiredCheckpointIsMissing() {
+        tx.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            var incompleteResources = new HashSet<>(DRL_READ_RESOURCES);
+            incompleteResources.remove("class-officers");
+            insertCheckpoints(insertSource(), UUID.randomUUID(), incompleteResources);
+
+            assertThatThrownBy(references::openSnapshot).isInstanceOfSatisfying(ReadUnavailable.class, failure -> {
+                assertThat(failure.errorCode()).isEqualTo("SYNC_BASELINE_REQUIRED");
+                assertThat(failure.httpStatus()).isEqualTo(503);
+            });
+        });
     }
 
     @Test
@@ -110,13 +171,13 @@ class DrlReferenceDataIT {
             long absent = semester(key + "-B", false);
             semester(key(), true);
 
-            var first = references.findSemesters(snapshot, key, 0, 1);
+            var first = studentReferences.findSemesters(snapshot, key, 0, 1);
             assertThat(first.page()).isZero();
             assertThat(first.size()).isEqualTo(1);
             assertThat(first.totalElements()).isEqualTo(1);
             assertThat(first.items()).extracting(Semester::id).containsExactly(active);
 
-            var second = references.findSemesters(snapshot, key, 1, 1);
+            var second = studentReferences.findSemesters(snapshot, key, 1, 1);
             assertThat(second.page()).isEqualTo(1);
             assertThat(second.size()).isEqualTo(1);
             assertThat(second.totalElements()).isEqualTo(1);
@@ -194,13 +255,13 @@ class DrlReferenceDataIT {
             long unassigned = student(key(), trainingClass, null, null, null, true);
             var expected = new Cohort(studentCohort, search + "-A", "2097", true);
 
-            var first = references.findCohorts(snapshot, search, 0, 1);
+            var first = studentReferences.findCohorts(snapshot, search, 0, 1);
             assertThat(first.page()).isZero();
             assertThat(first.size()).isEqualTo(1);
             assertThat(first.totalElements()).isEqualTo(1);
             assertThat(first.items()).containsExactly(expected);
 
-            var second = references.findCohorts(snapshot, search, 1, 1);
+            var second = studentReferences.findCohorts(snapshot, search, 1, 1);
             assertThat(second.page()).isEqualTo(1);
             assertThat(second.size()).isEqualTo(1);
             assertThat(second.totalElements()).isEqualTo(1);
@@ -224,18 +285,18 @@ class DrlReferenceDataIT {
             long unlinkedClass = catalogClass(search + "-B", "Lớp thiếu Khoa", null, null, false);
             catalogClass(key(), "Lớp ngoài tìm kiếm", managingUnit, "0", true);
 
-            var first = references.findClasses(snapshot, search, 0, 1);
+            var first = studentReferences.findClasses(snapshot, search, 0, 1);
             assertThat(first.page()).isZero();
             assertThat(first.size()).isEqualTo(1);
             assertThat(first.totalElements()).isEqualTo(1);
             assertThat(first.items()).containsExactly(new ClassSummary(linkedClass, search + "-A",
                     "Lớp có Khoa", true, new ManagingUnit(managingUnit, unitCode, "Khoa quản lý synthetic"), "0"));
 
-            var second = references.findClasses(snapshot, search, 1, 1);
+            var second = studentReferences.findClasses(snapshot, search, 1, 1);
             assertThat(second.page()).isEqualTo(1);
             assertThat(second.totalElements()).isEqualTo(1);
             assertThat(second.items()).isEmpty();
-            var pastEnd = references.findClasses(snapshot, search, 2, 1);
+            var pastEnd = studentReferences.findClasses(snapshot, search, 2, 1);
             assertThat(pastEnd.items()).isEmpty();
             assertThat(pastEnd.totalElements()).isEqualTo(1);
         });
@@ -251,7 +312,7 @@ class DrlReferenceDataIT {
             long missingFlag = catalogClass(code + "-C", name + " C", null, null, true);
             catalogClass(code + "-D", name.replace("%", "X") + " D", null, "1", true);
 
-            var page = references.findClasses(snapshot, name, 0, 10);
+            var page = studentReferences.findClasses(snapshot, name, 0, 10);
             assertThat(page.totalElements()).isEqualTo(3);
             assertThat(page.items()).extracting(ClassSummary::id).containsExactly(combined, ordinary, missingFlag);
             assertThat(page.items()).extracting(ClassSummary::sourceCombinedClassFlag).containsExactly("1", "0", null);
@@ -732,9 +793,32 @@ class DrlReferenceDataIT {
     private void inRollback(Runnable test) {
         tx.executeWithoutResult(status -> {
             status.setRollbackOnly();
+            sourceId = insertSource();
+            UUID epoch = UUID.randomUUID();
+            insertCheckpoints(sourceId, epoch, DRL_READ_RESOURCES);
+
+            // Fixture writes are setup. The gate is the first reader operation in this transaction.
             snapshot = references.openSnapshot();
+            assertThat(snapshot.sourceEpoch()).isEqualTo(epoch);
             test.run();
         });
+    }
+
+    private long insertSource() {
+        return insert("""
+                INSERT dbo.he_thong_ngoai(ma, ten, loai_he_thong, che_do_ket_noi, dang_hoat_dong)
+                VALUES (?, N'DRL Synthetic Reference Source', N'SIS', N'API', 1)
+                """, SOURCE_CODE);
+    }
+
+    private void insertCheckpoints(long fixtureSourceId, UUID epoch, Set<String> resources) {
+        for (String resource : resources) {
+            jdbc.update("""
+                    INSERT dbo.dong_bo_trang_thai(he_thong_nguon_id, tai_nguyen, source_epoch,
+                                                  ct_version, thoi_diem_thanh_cong_cuoi)
+                    VALUES (?, ?, ?, 0, SYSUTCDATETIME())
+                    """, fixtureSourceId, resource, epoch);
+        }
     }
 
     private long semester(String code, boolean present) {

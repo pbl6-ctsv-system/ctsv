@@ -43,8 +43,7 @@ class DrlV17TriggerIT {
 
     @BeforeAll
     void openValidatedRepository() throws Exception {
-        var source = DrlTestDatabase.source(DrlTestDatabase.FRESH);
-        DrlTestDatabase.flyway(source, DrlTestDatabase.TARGET).validate();
+        var source = DrlTestDatabase.migrateFresh();
 
         factoryBean = new LocalContainerEntityManagerFactoryBean();
         factoryBean.setDataSource(source);

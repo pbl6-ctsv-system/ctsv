@@ -27,8 +27,7 @@ class DrlDossierFreezeIT {
 
     @BeforeAll
     static void migrate() throws Exception {
-        source = DrlTestDatabase.source(DrlTestDatabase.FRESH);
-        DrlTestDatabase.flyway(source, DrlTestDatabase.TARGET).migrate();
+        source = DrlTestDatabase.migrateFresh();
     }
 
     @Test
