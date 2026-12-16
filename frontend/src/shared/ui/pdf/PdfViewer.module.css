@@ -16,6 +16,7 @@
 .paper{position:relative;margin:0 auto;max-width:none;line-height:0}
 .paper canvas{display:block;max-width:none;background:var(--color-surface)}
 .paper canvas[hidden]{display:none}
+.continuousPages{display:grid;gap:16px;min-width:0}.continuousPages .paper{min-height:100px}
 .overlay{position:absolute;left:0;top:0;cursor:crosshair}
 .signatureRect{stroke:var(--color-primary);stroke-width:2;fill:var(--color-primary);fill-opacity:.12;stroke-dasharray:6 3;cursor:move}
 .signatureText{fill:var(--color-primary);font:13px var(--font-family,sans-serif);pointer-events:none}

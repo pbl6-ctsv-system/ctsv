@@ -9,4 +9,11 @@ export type PdfViewerProps={
  selectable?:boolean;
  selection?:PdfGeometry|null;
  onSelectionChange?:(value:PdfGeometry|null)=>void;
+ initialPage?:number;
+ maxSelectionPage?:number;
+ onPageChange?:(page:number)=>void;
+ expectedSha256?:string;
+ onReady?:()=>void;
+ continuous?:boolean;
+ compact?:boolean;
 };

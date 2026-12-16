@@ -9,7 +9,7 @@ test('filter finds names without accents, preserves current errors even with a r
   staff.status = 'TRANSIENT_ERROR';
   staff.lastError = {errorCode:'EXPORT_EXPIRED'};
   assert.deepEqual(model.filterResources(resources,'CAN BO','attention'),[staff]);
-  assert.equal(model.filterResources(resources,'','READY').length,21);
+  assert.equal(model.filterResources(resources,'','READY').length,23);
   assert.equal(model.filterResources(resources,'','attention').length,3);
 });
 test('switching tabs preserves explicit group. Unknown tabs and malformed identifiers never become paths',()=>{
@@ -22,17 +22,17 @@ test('switching tabs preserves explicit group. Unknown tabs and malformed identi
 test('commands use DAG order and validate trimmed reasons including NUL, limits and empty selection',()=>{
   const { resources }=fixture();
   assert.deepEqual(resources.find(r=>r.resource==='programs').parents,['plans','national-majors']);
-  assert.deepEqual([...new Set(resources.map(r=>r.domain))].map(d=>resources.filter(r=>r.domain===d).length),[8,7,5,4]);
+  assert.deepEqual([...new Set(resources.map(r=>r.domain))].map(d=>resources.filter(r=>r.domain===d).length),[8,7,7,4]);
   const make=(reason,selected=['staff','units'])=>model.command(resources,{scope:'CUSTOM',selected},reason);
   assert.deepEqual(make(' 12345 '),{path:'/goi',body:{scope:'CUSTOM',resources:['units','staff'],reason:'12345'}});
   for(const v of [' 1234 ','bad\0reason','x'.repeat(501)]) assert.throws(()=>make(v));
   assert.equal(make('x'.repeat(500)).body.reason.length,500);
   for(const invalid of [[],['staff','staff'],['bad']]) assert.throws(()=>make('hello',invalid));
   assert.deepEqual(model.command(resources,{scope:'ALL'},'abcde').body,{scope:'ALL',reason:'abcde'});
-  assert.equal(make('abcde',resources.map(r=>r.resource)).body.resources.length,24);
+  assert.equal(make('abcde',resources.map(r=>r.resource)).body.resources.length,26);
   assert.throws(()=>make('abcde',['internal-majors']));
   const extra=[...resources,{...resources[0],resource:'extra'}];
-  assert.throws(()=>model.command(extra,{scope:'CUSTOM',selected:extra.map(r=>r.resource)},'abcde'),/24/);
+  assert.throws(()=>model.command(extra,{scope:'CUSTOM',selected:extra.map(r=>r.resource)},'abcde'),/26/);
 });
 test('retry sends only the reason and retains failed parent, not successful items in preview',()=>{
   const { resources }=fixture();
@@ -67,4 +67,12 @@ test('labels show Vietnamese time and month regardless of browser timezone',()=>
   assert.equal(model.time('2026-12-12T22:05:44Z',true),'05:05:44 · 13/12');
   assert.equal(model.clockTime('2026-12-12T22:05:44Z'),'05:05');
   assert.equal(model.clockTime(null),'—');
+});
+
+test('tuition inputs must be selected together and preserve raw source resource identities',()=>{
+ const {resources}=fixture();
+ assert.deepEqual(model.singleResources('tuition-due-lines'),['tuition-paid-lines','tuition-due-lines']);
+ assert.deepEqual(model.singleResources('units'),['units']);
+ assert.throws(()=>model.command(resources,{scope:'CUSTOM',selected:['tuition-paid-lines']},'Sync tuition'),/Chọn cả/);
+ assert.deepEqual(model.command(resources,{scope:'CUSTOM',selected:['tuition-due-lines','tuition-paid-lines']},'Sync tuition').body.resources,['tuition-paid-lines','tuition-due-lines']);
 });

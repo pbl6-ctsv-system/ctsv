@@ -101,7 +101,7 @@ public final class QuyService {
         return new Preparation(semester,g,roundTag,root,actual,checked,money,source,preview,encode(basis));
     }
     private LinkedHashMap<String,Object> canCu(long semester,Nhom g,NhomQuy root,TinhTienQuy.KetQua money,Set<Long> programmes){
-        var basis=new LinkedHashMap<String,Object>();basis.put("formatVersion",1);basis.put("semesterId",""+semester);basis.put("cohortId",g.cohortId());basis.put("groupId",g.groupId());basis.put("membershipRevision",g.membershipRevision());basis.put("group",g);
+        var basis=new LinkedHashMap<String,Object>();basis.put("formatVersion",2);basis.put("semesterId",""+semester);basis.put("cohortId",g.cohortId());basis.put("groupId",g.groupId());basis.put("membershipRevision",g.membershipRevision());basis.put("group",g);
         basis.put("programmeIds",programmes.stream().sorted().map(String::valueOf).toList());basis.put("openingBalanceRootId",root.getId().toString());basis.put("openingBalance",tien(money.opening()));
         basis.put("openingBalanceBasis",root.getCanCuSoDu());basis.put("rate","0.08");basis.put("rounding","NONE");return basis;
     }

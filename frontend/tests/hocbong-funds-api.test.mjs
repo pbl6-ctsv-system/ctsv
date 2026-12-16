@@ -50,3 +50,11 @@ test('HB036-A12 historical programme basis is not replaced by the current saved 
  const old={...version,basis:{...version.basis,programmeIds:['499']}},x=f(old,'"history"');
  assert.deepEqual((await api.readFundVersion(x.client,round,group,fund.rootId,old.id)).basis.programmeIds,['499']);
 });
+
+test('signed paid fund basis2 preserves exact negative totals while legacy basis1 stays nonnegative',async()=>{
+ const p={...preview,totalTuition:'-50.125',openingBalance:'0',generatedFund:'-4.01',budget:'-4.01'};
+ assert.equal((await api.previewFund(f(p).client,round,group,roundTag)).generatedFund,'-4.01');
+ const v={...version,totalTuition:p.totalTuition,openingBalance:'0',generatedFund:p.generatedFund,budget:p.budget,basis:{...version.basis,formatVersion:2,openingBalance:'0'}};
+ assert.equal((await api.readFundVersion(f(v).client,round,group,fund.rootId,v.id)).totalTuition,p.totalTuition);
+ await assert.rejects(()=>api.readFundVersion(f({...v,basis:{...v.basis,formatVersion:1}}).client,round,group,fund.rootId,v.id));
+});

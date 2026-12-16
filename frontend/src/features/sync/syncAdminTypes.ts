@@ -70,6 +70,12 @@ export interface Run extends Result {
   status: RunStatus;
   mode: Mode;
   startedAt: string;
+  reconciliation?: {
+    totalGroups: number; publishedGroups: number; negativeDueGroupCount: number;
+    paidOnlyGroups: number; dueOnlyGroups: number;
+    negativeDueGroups: { studentSourceId: string; semesterCode: string; due: string }[];
+    negativeDueDetailsTruncated: boolean;
+  } | null;
 }
 export interface History {
   items: Run[];

@@ -91,7 +91,7 @@ class HoanTatLanXetSqlIT {
    if(row.getSinhVienId()==f.a())try{
     var original=new KiemTraKetQua(db().json);var basis=db().json.readTree(row.getCanCuJson());
     var courses=db().json.convertValue(basis.path("courses"),new com.fasterxml.jackson.core.type.TypeReference<List<DieuKienEngine.HocPhan>>(){});
-    var input=new DieuKienEngine.DauVao(row.getSinhVienId(),row.getChuongTrinhId(),new java.math.BigDecimal("8"),new java.math.BigDecimal("80"),true,"CN",row.getHocPhi(),courses);
+    var input=new DieuKienEngine.DauVao(row.getSinhVienId(),row.getChuongTrinhId(),new java.math.BigDecimal("8"),new java.math.BigDecimal("80"),true,"CN",row.getHocPhi(),courses,row.getHocPhiPhaiNop(),true,true);
     var gate=new DieuKienEngine(db().json).danhGia(base.repo.doc(id).getCauHinhJson(),true,"KHONG_LOC",input);var amount=TienHocBong.tinh(new PhanLoaiEngine(db().json).danhGia(base.repo.doc(id).getCauHinhJson(),gate));
     super.them(new pbl6.ctsv.hocbong.kkht.xet.entity.KetQuaXet(id,claim.generation(),row.getHocKyId(),row.getKhoaHocId(),row.getNhomCtdtId(),row.getPhienQuyId(),amount,row.getCanCuJson(),db().json.writeValueAsString(amount.phanLoai().doiChieu()),db().json.writeValueAsString(amount.canCu())),gate.dieuKien());return;
    }catch(Exception e){throw new IllegalStateException(e);}super.them(row,checks);

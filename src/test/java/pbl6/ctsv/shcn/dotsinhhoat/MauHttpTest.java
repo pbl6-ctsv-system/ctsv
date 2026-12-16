@@ -16,7 +16,7 @@ import pbl6.ctsv.shcn.dotsinhhoat.validation.*;
 class MauHttpTest {
  final DotServiceTest f=new DotServiceTest();final AuthAccess auth=mock(AuthAccess.class);final ObjectMapper json=new ObjectMapper();final MauRepository repo=mock(MauRepository.class);MockMvc mvc;
  final String url="/api/shcn/dot-sinh-hoat/7/mau-bien-ban";
- @BeforeEach void setup(){f.setup();when(auth.verifyAccessToken("fixture")).thenReturn(f.principal);when(f.repository.find(7,false)).thenReturn(f.root());when(f.repository.find(7,true)).thenReturn(f.root());mvc=MockMvcBuilders.standaloneSetup(new MauController(auth,f.service,new MauService(f.repository,repo,new MauRequests(),f.clock),new DotRequests(json),new MauRequests())).setControllerAdvice(new DotErrors()).build();}
+ @BeforeEach void setup(){f.setup();when(auth.verifyAccessToken("fixture")).thenReturn(f.principal);when(f.repository.find(7,false)).thenReturn(f.root());when(f.repository.find(7,true)).thenReturn(f.root());mvc=MockMvcBuilders.standaloneSetup(new MauController(auth,f.service,new MauService(f.repository,repo,new MauRequests(),f.clock,f.reference),new DotRequests(json),new MauRequests())).setControllerAdvice(new DotErrors()).build();}
  String body(){var n=json.createObjectNode().put("expectedVersion","AAAAAAAAAAE=").put("tenMau","Biên bản SHCN");var a=n.putArray("muc");for(var m:TemplateDictionary.defaults()){var item=(ObjectNode)json.valueToTree(m);item.remove("laMucHeThong");a.add(item);}return n.toString();}
  @Test void emptyDtoIs200WithDictionaryAndNoSideEffects()throws Exception{mvc.perform(get(url).header("Authorization","Bearer fixture")).andExpect(status().isOk()).andExpect(header().string("Cache-Control","private, no-store")).andExpect(jsonPath("$.daCoMau").value(false)).andExpect(jsonPath("$.id").isEmpty()).andExpect(jsonPath("$.dotVersion").value("AAAAAAAAAAE=")).andExpect(jsonPath("$.danhMuc.mucHeThong.length()").value(3));verify(repo,never()).save(anyLong(),any(),any(),any());}
  @Test void noTokenDoesNotReachIdentityOrRepository()throws Exception{mvc.perform(get(url)).andExpect(status().isUnauthorized());verifyNoInteractions(repo);}
@@ -33,7 +33,7 @@ class MauHttpTest {
  @Test void corsAllowsTemplatePutOnlyFromConfiguredOrigin()throws Exception{
   var environment=new org.springframework.mock.env.MockEnvironment().withProperty("ctsv.auth.origins[0]","https://fixture.invalid");
   var registration=(org.springframework.boot.web.servlet.FilterRegistrationBean<?>)org.springframework.test.util.ReflectionTestUtils.invokeMethod(new pbl6.ctsv.shcn.dotsinhhoat.config.DotConfiguration(),"shcnDotCors",environment);
-  var filtered=MockMvcBuilders.standaloneSetup(new MauController(auth,f.service,new MauService(f.repository,repo,new MauRequests(),f.clock),new DotRequests(json),new MauRequests())).addFilters(registration.getFilter()).build();
+  var filtered=MockMvcBuilders.standaloneSetup(new MauController(auth,f.service,new MauService(f.repository,repo,new MauRequests(),f.clock,f.reference),new DotRequests(json),new MauRequests())).addFilters(registration.getFilter()).build();
   filtered.perform(options(url).header("Origin","https://fixture.invalid").header("Access-Control-Request-Method","PUT").header("Access-Control-Request-Headers","authorization,content-type,x-csrf-protection")).andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Methods",org.hamcrest.Matchers.containsString("PUT")));
   filtered.perform(options(url).header("Origin","https://untrusted.invalid").header("Access-Control-Request-Method","PUT")).andExpect(status().isForbidden());
  }

@@ -14,7 +14,7 @@ import pbl6.ctsv.shcn.dotsinhhoat.validation.*;
 import pbl6.ctsv.shcn.dotsinhhoat.exception.DotFailure;
 class RoundTemplateSaveTest {
  final DotServiceTest f=new DotServiceTest();final MauRepository templates=mock(MauRepository.class);
- final MauService mau=new MauService(f.repository,templates,new MauRequests(),f.clock);
+ final MauService mau=new MauService(f.repository,templates,new MauRequests(),f.clock,f.reference);
  final DotService service=new DotService(f.manager,f.access,f.reference,f.repository,f.clock,mau);
  CauHinh combined(){var c=f.input;return new CauHinh(c.maHocKy(),c.tenDot(),11,12,c.doiTuongApDung(),new Draft("Mẫu chung",TemplateDictionary.defaults()));}
  @BeforeEach void setup(){f.setup();when(f.repository.find(7,false)).thenReturn(f.root());when(f.repository.find(7,true)).thenReturn(f.root());when(f.repository.create(any(),anyLong(),any(),any())).thenReturn(f.root());when(f.repository.update(anyLong(),any(),any(),any())).thenReturn(f.root());}

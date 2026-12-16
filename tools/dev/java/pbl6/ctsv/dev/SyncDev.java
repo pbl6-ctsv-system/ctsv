@@ -41,11 +41,11 @@ public final class SyncDev {
         if(setup){
             stage="SIS approved migrations";
             String location="filesystem:"+p.getProperty("sis.root").replace('\\','/')+"/src/main/resources/db/migration";
-            var flyway=Flyway.configure().dataSource(sis).locations(location).cleanDisabled(true).baselineOnMigrate(false).load();
+            var flyway=Flyway.configure().dataSource(sis).locations(location).cleanDisabled(true).baselineOnMigrate(false).validateOnMigrate(true).load();
             var j=new JdbcTemplate(sis);
             boolean history=j.queryForObject("SELECT COUNT(*) FROM sys.tables WHERE name='flyway_schema_history'",Integer.class)==1;
-            if(history)flyway.validate();
-            else require(j.queryForObject("SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped=0",Integer.class)==0,"nonempty without history");
+            if(!history)require(j.queryForObject("SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped=0",Integer.class)==0,"nonempty without history");
+            // migrate validates applied checksums while allowing pending V9; standalone validate rejects pending scripts.
             flyway.migrate();flyway.validate();require(flyway.info().pending().length==0,"pending migrations");
             stage="persistent source epoch";
             var old=property(sis,"sis_dev_epoch");
@@ -63,7 +63,7 @@ public final class SyncDev {
             var j=new JdbcTemplate(sis);
             require(j.queryForObject("SELECT COUNT(*) FROM sys.databases WHERE database_id=DB_ID() AND snapshot_isolation_state=1",Integer.class)==1,"SNAPSHOT required");
             require(j.queryForObject("SELECT COUNT(*) FROM sys.change_tracking_databases WHERE database_id=DB_ID() AND is_auto_cleanup_on=1",Integer.class)==1,"CT required");
-            require(j.queryForObject("SELECT COUNT(*) FROM sys.change_tracking_tables",Integer.class)>=24,"all 24 SIS tables must be tracked");
+            require(j.queryForObject("SELECT COUNT(*) FROM sys.change_tracking_tables",Integer.class)>=SyncResourceRegistry.TOTAL_RESOURCES,"all SIS source tables must be tracked");
             require(j.queryForObject("SELECT COUNT(*) FROM sys.change_tracking_tables WHERE object_id IN(OBJECT_ID(N'dbo.DonVi'),OBJECT_ID(N'dbo.DanToc'))",Integer.class)==2,"fixture tables must be tracked");
             require(p.getProperty("source.epoch").equals(property(sis,"sis_dev_epoch")),"epoch mismatch");
             if(Set.of("update","insert","delete").contains(args[0])){stage="owned synthetic mutation";fixtures(sis,args[0]);}

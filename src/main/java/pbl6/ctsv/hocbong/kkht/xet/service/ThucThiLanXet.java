@@ -47,7 +47,7 @@ public final class ThucThiLanXet {
  public boolean nhip(QuyenSoHuu c){return Boolean.TRUE.equals(tx.execute(s->repo.nhip(c.id(),c.generation(),c.owner(),c.policy().leaseSeconds())));}
  public void tinh(QuyenSoHuu claim){
   // No transaction or Entity/proxy is retained during CPU work. Facts are loaded one page at a time.
-  var context=tx.execute(s->chuanBi(claim));var reader=new DuLieuLanXetReader(source,json,HoanTatLanXetService.VERSION.equals(context.pipeline()));int processed=0;
+  var context=tx.execute(s->chuanBi(claim));var reader=new DuLieuLanXetReader(source,json,HoanTatLanXetService.tachHocPhi(context.pipeline()),HoanTatLanXetService.VERSION.equals(context.pipeline()));int processed=0;
   for(var expected:context.pages()){
    if(Thread.currentThread().isInterrupted())throw new HocBongFailure(409,"RUN_FENCE_LOST");
    var data=tx.execute(s->{var current=chuanBi(claim);
@@ -75,7 +75,7 @@ public final class ThucThiLanXet {
   var ids=new ArrayList<Long>();b.path("programmeIds").forEach(p->ids.add(Long.valueOf(p.asText())));
   final List<DuLieuLanXetReader.TrangDaDung> pages;
   try{pages=json.convertValue(b.path("pages"),new com.fasterxml.jackson.core.type.TypeReference<List<DuLieuLanXetReader.TrangDaDung>>(){});}catch(IllegalArgumentException e){throw new HocBongFailure(503,"ENGINE_VERSION_UNAVAILABLE");}
-  if(pages.isEmpty()||pages.stream().mapToInt(p->p.studentIds().size()).sum()!=run.getTotal()||!new DuLieuLanXetReader(source,json,HoanTatLanXetService.VERSION.equals(run.getPipelineVersion())).revision(run.getHocKyId(),ids,pages).equals(run.getSourceRevision()))throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
+  if(pages.isEmpty()||pages.stream().mapToInt(p->p.studentIds().size()).sum()!=run.getTotal()||!new DuLieuLanXetReader(source,json,HoanTatLanXetService.tachHocPhi(run.getPipelineVersion()),HoanTatLanXetService.VERSION.equals(run.getPipelineVersion())).revision(run.getHocKyId(),ids,pages).equals(run.getSourceRevision()))throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");
   var policyTypes=tree(run.getCauHinhJson()).path("conditions");boolean courses=false;for(var c:policyTypes)if(c.path("type").asText().equals("COURSE_FINAL_GRADE_MIN"))courses=true;
   return new NguCanhDaNhan(run.getHocKyId(),run.getCauHinhJson(),run.getSourceRevision(),run.getPipelineVersion(),b,ids,pages,r.applyGraduationEligibility(),r.programTypeFilter(),courses,run.getTotal());
  }
@@ -91,7 +91,7 @@ public final class ThucThiLanXet {
     var hp=grades.getOrDefault(student.id(),List.of()).stream().sorted(Comparator.comparingLong(HocVuHocBongSource.DiemHocPhan::id)).toList();
     // NULL average deliberately does not parse/require unused conduct or course values.
     var input=new DieuKienEngine.DauVao(student.id(),a.chuongTrinhId(),a.diemTrungBinhHocBong(),a.diemTrungBinhHocBong()==null?null:new BigDecimal(a.diemRenLuyenNguon()),
-      h.duDieuKienTotNghiep(),p.loaiChuongTrinh(),f.hocPhiDaNop(),a.diemTrungBinhHocBong()==null?List.of():hp.stream().map(c->new DieuKienEngine.HocPhan(c.id(),c.diemNguon(),c.hocLaiNguon())).toList(),HoanTatLanXetService.VERSION.equals(context.pipeline())?f.hocPhi():null,HoanTatLanXetService.VERSION.equals(context.pipeline()));
+      h.duDieuKienTotNghiep(),p.loaiChuongTrinh(),f.hocPhiDaNop(),a.diemTrungBinhHocBong()==null?List.of():hp.stream().map(c->new DieuKienEngine.HocPhan(c.id(),c.diemNguon(),c.hocLaiNguon())).toList(),HoanTatLanXetService.tachHocPhi(context.pipeline())?f.hocPhi():null,HoanTatLanXetService.tachHocPhi(context.pipeline()),HoanTatLanXetService.VERSION.equals(context.pipeline()));
     var evaluated=engine.danhGia(context.policy(),context.graduation(),context.filter(),input);
     var classified=classifier.danhGia(context.policy(),evaluated);var amount=TienHocBong.tinh(classified);
     var group=java.util.stream.StreamSupport.stream(context.basis().path("groups").spliterator(),false).filter(g->{for(var id:g.path("programmeIds"))if(id.asText().equals(""+a.chuongTrinhId()))return true;return false;}).findFirst().orElseThrow(()->new HocBongFailure(409,"RESULT_INTEGRITY_FAILED"));

@@ -22,6 +22,7 @@ export interface HomePageProps {
   modules: readonly SubsystemModuleDescriptor[];
   onNavigate: (href: string) => void;
   onRetryAuthz: () => void;
+  loadingAdditionalAreas?: boolean;
 }
 
 export function HomePage({
@@ -31,6 +32,7 @@ export function HomePage({
   modules,
   onNavigate,
   onRetryAuthz,
+  loadingAdditionalAreas = false,
 }: HomePageProps) {
   const areaGroups = groups.filter((group) => group.id !== 'home');
   const degradedModules =
@@ -50,7 +52,7 @@ export function HomePage({
     onNavigate(href);
   }
 
-  const isLoading = authzState.status === 'bootstrapping' || authzState.status === 'unauthenticated';
+  const isLoading = loadingAdditionalAreas || authzState.status === 'bootstrapping' || authzState.status === 'unauthenticated';
 
   const statusBadge: { tone: StatusTagTone; label: string } =
     authzState.status === 'ready'

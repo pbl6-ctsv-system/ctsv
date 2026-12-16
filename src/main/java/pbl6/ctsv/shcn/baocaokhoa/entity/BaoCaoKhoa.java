@@ -51,6 +51,14 @@ public class BaoCaoKhoa {
 
     protected BaoCaoKhoa() {}
 
+    public static BaoCaoKhoa draft(long dot,String faculty,String secretary,String summary,String content,OffsetDateTime now) {
+        var row=new BaoCaoKhoa();
+        row.maDot=dot; row.maKhoa=faculty; row.maThuKyKhoa=secretary;
+        row.mucITongHop=summary; row.mucIiNoiDung=content; row.trangThai="DANG_SOAN";
+        row.ngayTao=now; row.ngayCapNhat=now;
+        return row;
+    }
+
     public Long getId() { return id; }
     public Long getMaDot() { return maDot; }
     public String getMaKhoa() { return maKhoa; }

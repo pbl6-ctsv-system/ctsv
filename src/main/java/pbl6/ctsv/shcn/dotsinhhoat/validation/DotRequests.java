@@ -18,8 +18,9 @@ public final class DotRequests {
     public static final Set<String> STATES=Set.of("NHAP","CHO_PHO_PHONG_DUYET_KY","BI_TRA_LAI","DA_DUYET_KY","DA_PHAT_HANH");
     private final ObjectMapper json;
     public DotRequests(ObjectMapper json){this.json=json.copy().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);}
-    public JsonNode body(HttpServletRequest r){
-        if(r.getQueryString()!=null)throw invalid("query");
+    public JsonNode body(HttpServletRequest r){return body(r,new String[0]);}
+    public JsonNode body(HttpServletRequest r,String...allowed){
+        if(allowed.length==0&&r.getQueryString()!=null)throw invalid("query");query(r,allowed);
         try{var media=r.getContentType()==null?null:MediaType.parseMediaType(r.getContentType());
             if(media==null||!MediaType.APPLICATION_JSON.includes(media)||media.getCharset()!=null&&!StandardCharsets.UTF_8.equals(media.getCharset()))throw new DotFailure(415,"UNSUPPORTED_MEDIA_TYPE");
         }catch(IllegalArgumentException e){throw new DotFailure(415,"UNSUPPORTED_MEDIA_TYPE");}
@@ -28,9 +29,10 @@ public final class DotRequests {
         catch(java.io.IOException e){throw invalid("body");}
     }
     public void get(HttpServletRequest r,String...allowed){
-        var keys=Set.of(allowed);for(var k:r.getParameterMap().keySet())if(!keys.contains(k)||r.getParameterValues(k).length!=1)throw invalid(k);
+        query(r,allowed);
         try{if(r.getInputStream().read()!=-1)throw invalid("body");}catch(java.io.IOException e){throw invalid("body");}
     }
+    private static void query(HttpServletRequest r,String...allowed){var keys=Set.of(allowed);for(var k:r.getParameterMap().keySet())if(!keys.contains(k)||r.getParameterValues(k).length!=1)throw invalid(k);}
     public CauHinh create(JsonNode n){
         allowed(n,CONFIG);String ky=code(text(n.get("maHocKy"),"maHocKy",32),"maHocKy");
         int a=n.has("tietUuTienDau")?period(n.get("tietUuTienDau"),"tietUuTienDau"):11,b=n.has("tietUuTienCuoi")?period(n.get("tietUuTienCuoi"),"tietUuTienCuoi"):12;

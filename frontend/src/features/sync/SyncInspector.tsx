@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import type { AuthClient } from '../../shared/types/api';
 import { SideInspector, NoticeBanner, StatusTag, kitStyles as kit } from '../../shared/ui/kit';
 import type { Group, Resource, Run } from './syncAdminTypes';
-import { canRetry, duration, explanation, isBusy, modeName, nameOf, number, outcomes, statusLabels, time, tone } from './syncAdminModel';
+import { canRetry, duration, explanation, isBusy, isTuition, modeName, nameOf, number, outcomes, statusLabels, time, tone } from './syncAdminModel';
 import { groupDetail, useRead } from './useSyncAdmin';
 import css from './SyncAdmin.module.css';
 
@@ -88,7 +88,7 @@ function ResourceDetail({ row, rows, locked, replay, resource, single, viewHisto
     <p>{rows.filter(r => r.parents.includes(row.resource)).map(r => nameOf(r.resource)).join(', ') || 'Không có'}</p>
     <button className={css.link} onClick={() => viewHistory(row.resource)}>Xem lịch sử</button>
     <button disabled={locked || (!replay && isBusy(row))}
-      className={kit.btn + ' ' + kit.btnSecondary} onClick={() => single(row.resource)}>Chạy riêng</button>
+      className={kit.btn + ' ' + kit.btnSecondary} onClick={() => single(row.resource)}>{isTuition(row.resource) ? 'Đồng bộ cả hai khoản học phí' : 'Chạy riêng'}</button>
   </>;
 }
 
@@ -101,6 +101,15 @@ function RunDetail({ run }: { run: Run }) {
       <dt>Thời lượng</dt><dd>{duration(run.startedAt, run.finishedAt)}</dd>
       <dt>Chế độ</dt><dd>{modeName(run.mode)}</dd>
       <dt>Bản ghi</dt><dd>{number(run.processedRows)}</dd>
+      {run.reconciliation && <>
+        <dt>Học phí đã lưu</dt><dd>{number(run.reconciliation.publishedGroups)} nhóm sinh viên/kỳ (kỳ 21 cộng vào kỳ 20)</dd>
+        <dt>Khoản thiếu</dt><dd>Tính bằng 0: {number(run.reconciliation.paidOnlyGroups)} nhóm chỉ có thực nộp, {number(run.reconciliation.dueOnlyGroups)} nhóm chỉ có phải nộp</dd>
+        <dt>Phải nộp âm đã lưu</dt><dd>{number(run.reconciliation.negativeDueGroupCount)} nhóm, giữ nguyên số tiền âm
+          {run.reconciliation.negativeDueGroupCount > 0 && <ul>{run.reconciliation.negativeDueGroups.map(g =>
+            <li key={g.studentSourceId + ':' + g.semesterCode}>Mã hồ sơ nguồn {g.studentSourceId}, kỳ {g.semesterCode}: {g.due}</li>)}</ul>}
+          {run.reconciliation.negativeDueDetailsTruncated && <span>Chi tiết hiển thị tối đa 100 nhóm; tất cả nhóm vẫn được đồng bộ và lưu.</span>}
+        </dd>
+      </>}
       <dt>Mã lượt</dt><dd>{run.runId}</dd>
       <dt>Mã nhóm</dt><dd>{run.groupId ?? '—'}</dd>
     </dl>

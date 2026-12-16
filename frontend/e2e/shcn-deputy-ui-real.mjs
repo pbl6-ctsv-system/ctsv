@@ -1,0 +1,66 @@
+// Focused desktop DEV smoke: real Auth/HTTPS/SQL, transient PDF preview only; no business writes.
+import {chromium,expect as baseExpect} from '@playwright/test';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import assert from 'node:assert/strict';
+const expect=baseExpect.configure({timeout:45000}),origin='https://127.0.0.1:5173';
+const out=new URL('../../target/shcn-deputy-ui-20261213/real-final/',import.meta.url),directory=fileURLToPath(out);
+await mkdir(out,{recursive:true});
+const passwords={cv:process.env.SHCN_MAU_CV,pp:process.env.SHCN_MAU_PP,sv:process.env.SHCN_MAU_SV};
+delete process.env.SHCN_MAU_CV;delete process.env.SHCN_MAU_PP;delete process.env.SHCN_MAU_SV;
+assert.ok(Object.values(passwords).every(Boolean),'Existing protected DEV credentials required');
+const browser=await chromium.launch({channel:'chrome',headless:true}),sessions={};
+const report={origin,viewport:'1280x1100',services:'REAL_AUTH_HTTPS_SQL_PDFBOX',apiInterception:false,businessWrites:[],checks:[],stage:0,result:'RUNNING'};
+let active,original,signedOriginal;
+const base='/api/shcn/dot-sinh-hoat/68',pdfPath=base+'/mau-bien-ban/xem-truoc-pdf';
+const save=()=>writeFile(new URL('browser-report.json',out),JSON.stringify(report,null,2));
+async function login(role,username){
+ const context=await browser.newContext({viewport:{width:1280,height:1100},locale:'vi-VN'}),page=await context.newPage();page.setDefaultTimeout(30000);active=page;
+ page.on('request',r=>{const path=new URL(r.url()).pathname;if(path.startsWith('/api/shcn/')&&['PUT','PATCH','DELETE','POST'].includes(r.method())&&!path.endsWith('/mau-bien-ban/xem-truoc-pdf'))report.businessWrites.push({path,method:r.method()});});
+ await page.goto(origin);await page.getByLabel('Tên đăng nhập',{exact:true}).fill(username);await page.getByLabel('Mật khẩu',{exact:true}).fill(passwords[role]);
+ const wait=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/xac-thuc/dang-nhap'&&r.request().method()==='POST');await page.getByRole('button',{name:'Đăng nhập',exact:true}).click();
+ const response=await wait;assert.equal(response.status(),200);const token=(await response.json()).accessToken;await expect(page.getByRole('button',{name:'Đăng xuất',exact:true})).toBeVisible();
+ const session={context,page,async request(path,body){return page.evaluate(async({path,body,token})=>{const r=await fetch(path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,type:r.headers.get('content-type'),body:r.headers.get('content-type')?.includes('json')?await r.json():null};},{path,body,token});}};
+ sessions[role]=session;return session;
+}
+const waitPdf=(page,method)=>page.waitForResponse(r=>new URL(r.url()).pathname===pdfPath&&r.request().method()===method);
+// Chrome's native PDF plugin paints after the iframe has become visible.
+async function waitPdfPaint(page){await page.getByTitle('Xem trước PDF mẫu biên bản',{exact:true}).last().scrollIntoViewIfNeeded();await page.waitForTimeout(1800);}
+async function capture(response,file){assert.equal(response.status(),200);assert.match(response.headers()['content-type'],/application\/pdf/);assert.match(response.headers()['cache-control'],/no-store/);const bytes=await response.body();assert.ok(bytes.subarray(0,5).equals(Buffer.from('%PDF-')));await writeFile(new URL(file,out),bytes);}
+
+const classEdit=page=>page.getByRole('button',{name:'Chỉnh các mục biên bản lớp',exact:true}),tab=(page,name)=>page.getByRole('tab',{name,exact:true});
+
+const tabs=page=>page.getByRole('tablist',{name:'Chi tiết đợt SHCN'}).getByRole('tab');
+async function shot(page,file){assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'1280px page overflows');await page.screenshot({path:directory+file,fullPage:true});}
+const steps=[
+ async()=>{
+  const pp=await login('pp','dev.phophong'),{page}=pp;original={root:await pp.request(base),template:await pp.request(base+'/mau-bien-ban')};assert.equal(original.root.status,200);assert.equal(original.template.status,200);report.testRoundState=original.root.body.trangThai;await page.goto(origin+'/shcn/dot-sinh-hoat');await expect(page.getByText('Theo dõi cấu hình đợt, biểu mẫu và duyệt ký Thông báo SHCN.',{exact:true})).toBeVisible();const table=page.getByRole('table',{name:'Danh sách đợt SHCN',exact:true});await expect(table.getByRole('columnheader')).toHaveCount(5);await expect(page.getByRole('columnheader',{name:'Phân công BGH',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Tạo đợt SHCN',exact:true})).toHaveCount(0);await expect(page.getByRole('link',{name:'Quản lý đợt SHCN',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'Tổng hợp phân công GVCN',exact:true})).toBeVisible();
+  assert.equal((await pp.request(base+'/lich-hop/xuat-excel')).status,403);assert.equal((await pp.request('/api/shcn/dot-sinh-hoat/invalid/lich-hop/xuat-excel?unexpected=1')).status,403);await shot(page,'01-deputy-list.png');report.checks.push('Deputy list has five columns, review subtitle and unchanged sidebar; Excel API returns 403 before parsing');
+ },
+ async()=>{
+  const {page}=sessions.pp;active=page;const row=page.getByRole('row').filter({has:page.getByText(original.root.body.tenDot,{exact:true})});await row.getByRole('button',{name:'Mở đợt',exact:true}).click();await expect(tabs(page)).toHaveCount(3);await expect(tab(page,original.root.body.trangThai==='NHAP'?'Cấu hình & Đối tượng':'Thông báo & Trình ký')).toHaveAttribute('aria-selected','true');await tab(page,'Cấu hình & Đối tượng').click();await expect(page.getByText('Trạng thái lịch',{exact:true})).toBeVisible();await expect(page.getByRole('textbox',{name:'Lần sinh hoạt',exact:true})).toHaveCount(0);await shot(page,'02-deputy-configuration.png');
+  const first=waitPdf(page,'GET');await tab(page,'Mẫu biên bản').click();await capture(await first,'01-class.pdf');const panel=page.locator('section[aria-label="Mẫu biên bản"]');await expect(panel.locator('dl')).toBeVisible();await expect(panel.locator('form,input,select,textarea')).toHaveCount(0);await expect(classEdit(page)).toHaveCount(0);await expect(panel.locator('dl > div').filter({has:page.getByText('Tên mẫu & Trạng thái',{exact:true})}).locator('dd')).toContainText(original.template.body.tenMau);const second=waitPdf(page,'GET');await page.getByRole('button',{name:'Báo cáo Khoa (BM_CNL_02)',exact:true}).click();await capture(await second,'02-faculty.pdf');await waitPdfPaint(page);await shot(page,'03-deputy-faculty-template.png');const third=waitPdf(page,'GET');await page.getByRole('button',{name:'Biên bản lớp (BM_CNL_01)',exact:true}).click();await third;await waitPdfPaint(page);await shot(page,'04-deputy-class-template.png');report.checks.push('Three tabs and correct lifecycle default; readonly template summary and both actual PDF forms work at 1280px');
+ },
+ async()=>{
+  const pp=sessions.pp,{page}=pp;await tab(page,'Thông báo & Trình ký').click();await expect(page.getByRole('button',{name:'Xuất Excel lịch họp',exact:true})).toHaveCount(0);await expect(page.getByLabel('Chọn PDF Thông báo',{exact:true})).toHaveCount(0);
+  if(original.root.body.trangThai==='NHAP'){await expect(page.getByText('Đợt đang được Chuyên viên chuẩn bị, chưa trình duyệt ký.',{exact:true})).toBeVisible();}
+  else{const listing=await pp.request(base+'/thong-bao');assert.equal(listing.status,200);const current=listing.body.hienHanh;assert.ok(current);original.dossierRoute=base+'/thong-bao/'+current.id+'/ho-so-ky';original.dossier=await pp.request(original.dossierRoute);assert.equal(original.dossier.status,200);const doc=original.dossier.body;await expect(page.locator('canvas[data-rendered-file="'+doc.tepGoc.id+'"]')).toBeVisible();if(doc.choPhepKy)await expect(page.getByRole('button',{name:'Duyệt & ký số',exact:true})).toBeDisabled();if(doc.choPhepTraLai)await expect(page.getByRole('button',{name:'Trả lại kèm lý do',exact:true})).toBeVisible();}
+  await shot(page,'05-deputy-current-notice.png');report.checks.push('Current notice PDF and permitted review actions are present, without Excel or upload; no review command is sent');
+ },
+ async()=>{
+  const pp=sessions.pp,{page}=pp;const signedBase='/api/shcn/dot-sinh-hoat/3';signedOriginal={root:await pp.request(signedBase),dossier:await pp.request(signedBase+'/thong-bao/38/ho-so-ky')};assert.equal(signedOriginal.root.body.trangThai,'DA_DUYET_KY');assert.equal(signedOriginal.dossier.status,200);await page.goto(origin+'/shcn/dot-sinh-hoat?dotId=3');await expect(tabs(page)).toHaveCount(3);await expect(tab(page,'Thông báo & Trình ký')).toHaveAttribute('aria-selected','true');const signedId=signedOriginal.dossier.body.tepDaKy.id,sourceId=signedOriginal.dossier.body.tepGoc.id;await expect(page.locator('canvas[data-rendered-file="'+signedId+'"]')).toBeVisible();await expect(page.getByRole('button',{name:'Xuất Excel lịch họp',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Xem PDF gốc',exact:true}).click();await expect(page.locator('canvas[data-rendered-file="'+sourceId+'"]')).toBeVisible();await page.getByRole('button',{name:'Xem PDF đã ký',exact:true}).click();await expect(page.locator('canvas[data-rendered-file="'+signedId+'"]')).toBeVisible();await shot(page,'06-deputy-signed-notice.png');report.checks.push('Signed round defaults to notice; original and signed managed PDF bytes still render, with no Excel button');
+ },
+ async()=>{
+  const cv=await login('cv','dev.chuyenvien'),{page}=cv;active=page;await page.goto(origin+'/shcn/dot-sinh-hoat?dotId=68');await expect(tabs(page)).toHaveCount(4);await tab(page,'Mẫu biên bản').click();await expect(page.locator('section[aria-label="Mẫu biên bản"] dl')).toHaveCount(0);
+  if(['NHAP','BI_TRA_LAI'].includes(original.root.body.trangThai)){await expect(classEdit(page)).toBeVisible();await classEdit(page).click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('dialog').getByRole('button',{name:'Hủy',exact:true}).click();}else await expect(classEdit(page)).toHaveCount(0);
+  await tab(page,'Thông báo & Trình ký').click();await expect(page.getByText('Tải PDF & ghép Phụ lục lịch',{exact:true})).toBeVisible();const excel=page.waitForResponse(r=>new URL(r.url()).pathname===base+'/lich-hop/xuat-excel');await page.getByRole('button',{name:'Xuất Excel lịch họp',exact:true}).click();const response=await excel;assert.equal(response.status(),200);assert.match(response.headers()['content-type'],/spreadsheetml.sheet/);assert.match(response.headers()['content-disposition'],/lich-hop-shcn-dot-68.xlsx/);const bytes=await response.body();assert.equal(bytes.subarray(0,2).toString(),'PK');await writeFile(new URL('cv-excel.xlsx',out),bytes);await shot(page,'07-specialist-notice.png');report.checks.push('Specialist retains four tabs, preparation area and actual XLSX download; editor obeys current round state');
+ },
+ async()=>{
+  const sv=await login('sv','dev.shcn.sinhvien'),{page}=sv;active=page;assert.equal((await sv.request(base)).status,403);assert.equal((await sv.request(base+'/lich-hop/xuat-excel')).status,403);await page.goto(origin+'/shcn/dot-sinh-hoat?dotId=68');await expect(page.getByText('Bạn không có quyền truy cập trang này.',{exact:true})).toBeVisible();report.checks.push('Student remains denied on direct management route, round API and export API');
+  assert.deepEqual(report.businessWrites,[]);assert.deepEqual(await sessions.pp.request(base),original.root);assert.deepEqual(await sessions.pp.request(base+'/mau-bien-ban'),original.template);if(original.dossier)assert.deepEqual(await sessions.pp.request(original.dossierRoute),original.dossier);assert.deepEqual(await sessions.pp.request('/api/shcn/dot-sinh-hoat/3'),signedOriginal.root);assert.deepEqual(await sessions.pp.request('/api/shcn/dot-sinh-hoat/3/thong-bao/38/ho-so-ky'),signedOriginal.dossier);report.checks.push('No business writes; round, template and pending/signed dossiers are unchanged');
+ }
+];
+async function run(){while(report.stage<steps.length){await steps[report.stage]();report.stage++;await save();}report.result='PASS';await save();console.log(JSON.stringify({result:'PASS',checks:report.checks.length,businessWrites:0}));}
+try{await run();}catch(error){report.result='FAIL';report.error=error.message;await active?.screenshot({path:directory+'failure.png',fullPage:true}).catch(()=>{});await writeFile(new URL('failure-dom.txt',out),await active?.locator('body').innerText().catch(()=>'')??'');await save();console.log('FAIL stage '+report.stage+': '+error.message);console.log('Context retained; resume.mjs or finish.flag controls continuation.');while(!existsSync(new URL('finish.flag',out))){const command=new URL('resume.mjs',out);if(existsSync(command)){try{await(await import(command.href+'?t='+Date.now())).default({sessions,active,report,run,save,expect});break;}catch(e){console.log('RESUME FAIL '+e.message);break;}}await new Promise(r=>setTimeout(r,500));}if(report.result!=='PASS')process.exitCode=1;}
+finally{for(const value of Object.values(sessions))await value.context.close();await browser.close();Object.keys(passwords).forEach(k=>passwords[k]=undefined);}

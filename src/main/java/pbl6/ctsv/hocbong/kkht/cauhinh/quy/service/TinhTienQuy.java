@@ -12,7 +12,6 @@ public final class TinhTienQuy {
         if (opening == null) throw new HocBongFailure(409, "FUND_BALANCE_MISSING");
         try {
             var t = mien(total, 35, 10);
-            if (t.signum() < 0) throw new ArithmeticException();
             var o = mien(opening, 37, 12);
             var g = mien(t.multiply(new BigDecimal("0.08")), 37, 12);
             return new KetQua(t, o, g, mien(o.add(g), 38, 12));

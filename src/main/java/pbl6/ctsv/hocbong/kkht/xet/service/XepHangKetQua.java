@@ -6,6 +6,7 @@ import pbl6.ctsv.hocbong.exception.HocBongFailure;
 
 /** Sorts small output projections, never retains course/source records or allocates awards. */
 public final class XepHangKetQua {
+ private final boolean signedPaid;
  public record Dong(long id,long studentId,long cohortId,long groupId,String status,String level,
   BigDecimal average,BigDecimal conduct,BigDecimal tuition,BigDecimal amount) {}
  public record QuyDaDung(String rootId,String versionId,String cohortId,String groupId,String etag,
@@ -20,7 +21,7 @@ public final class XepHangKetQua {
  public Manifest lap(List<Dong> rows,List<QuyDaDung> funds,String hash){
   var ids=new HashSet<Long>();var students=new HashSet<Long>();var groups=new TreeMap<String,List<Dong>>();
   for(var r:rows){
-   if(r.id()<1||r.studentId()<1||!ids.add(r.id())||!students.add(r.studentId())||!Set.of("DAT","KHONG_DAT","KHONG_XET").contains(r.status())||r.tuition()==null||r.tuition().signum()<0)throw invalid();
+   if(r.id()<1||r.studentId()<1||!ids.add(r.id())||!students.add(r.studentId())||!Set.of("DAT","KHONG_DAT","KHONG_XET").contains(r.status())||r.tuition()==null||!signedPaid&&r.tuition().signum()<0)throw invalid();
    if(r.status().equals("DAT")&&(r.level()==null||!Set.of("A","B","C").contains(r.level())||r.average()==null||r.conduct()==null||r.amount()==null||r.amount().signum()<0))throw invalid();
    if(!r.status().equals("DAT")&&(r.level()!=null||r.amount()!=null))throw invalid();
    groups.computeIfAbsent(key(r.cohortId(),r.groupId()),k->new ArrayList<>()).add(r);
@@ -39,6 +40,7 @@ public final class XepHangKetQua {
  }
  private static String key(long cohort,long major){return cohort+":"+major;}
  private static HocBongFailure invalid(){return new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");}
- private XepHangKetQua() {}
- public static XepHangKetQua tao(){return new XepHangKetQua();}
+ private XepHangKetQua(boolean signedPaid) {this.signedPaid=signedPaid;}
+ public static XepHangKetQua tao(){return new XepHangKetQua(false);}
+ public static XepHangKetQua tao(boolean signedPaid){return new XepHangKetQua(signedPaid);}
 }

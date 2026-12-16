@@ -10,7 +10,9 @@ import static org.assertj.core.api.Assertions.*;
 /** Guarded upgrade on the existing HB test DB. No fixtures, data edits, history repair or reset. */
 class HocPhiTachUpgradeSqlIT {
  @Test void additiveMigrationPreservesExistingDataAndFlywayPrefix()throws Exception{
-  var ds=ScholarshipTestDatabase.source();var jdbc=new JdbcTemplate(ds);
+  var ds=Boolean.getBoolean("hocbong.nctdt07.test.enabled")
+      ? Nctdt07TestDatabase.source(Nctdt07TestDatabase.Target.FRESH) : ScholarshipTestDatabase.source();
+  var jdbc=new JdbcTemplate(ds);
   var history=jdbc.queryForList("SELECT installed_rank,version,description,type,script,checksum,installed_by,installed_on,execution_time,success FROM dbo.flyway_schema_history ORDER BY installed_rank");
   var tables=List.of("hoc_phi_sinh_vien_ky","kkht_ket_qua_xet","kkht_lan_xet","kkht_lua_chon_xuat","hb_ban_xuat","nguoi_dung","auth_account","hb_nhat_ky");
   var before=new HashMap<String,String>();

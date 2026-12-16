@@ -30,7 +30,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Neutral 24-resource DAG sync group orchestrator (100% subsystem-agnostic across DRL, HB, SHCN, MGHP).
+ * Neutral 26-resource DAG sync group orchestrator (100% subsystem-agnostic across DRL, HB, SHCN, MGHP).
  *
  * <p>Implements strict Tier 0 -&gt; Tier 1 -&gt; Tier 2 -&gt; Tier 3 locking, 0 ms startup/shutdown windows via
  * {@link SyncLockProtocol.GroupLease}, transitive {@code PARENT_FAILED} skipping, dirty-ancestor retry pull-in,
@@ -207,6 +207,10 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
                 throw SyncErrors.sourceNotOpen("Cấu hình kết nối nguồn Đào tạo chưa được bật.");
             }
             SyncResourceRegistry.Entry entry = SyncResourceRegistry.entry(resource);
+            if(SyncResourceRegistry.isTuition(resource)) {
+                var outcome=new TuitionFullPairSync(store,baseUrl,serviceKey,sourceId).sync(groupId,onRunStarted);
+                return new ResourceExecutionResult(outcome.run(),outcome.processed());
+            }
             try (var client = new CtHttpClient(baseUrl, resource, serviceKey, entry.defaultLimit())) {
                 var service = new CtSyncService(
                         store, client, new JdbcFoundationTarget(resource),
@@ -426,6 +430,7 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
                 }
             }
         }
+        if(combined.stream().anyMatch(SyncResourceRegistry::isTuition)) combined.addAll(SyncResourceRegistry.TUITION_PAIR);
         return SyncResourceRegistry.sortByDagOrder(combined);
     }
 
@@ -443,6 +448,8 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
 
         try {
             for (String resource : orderedResources) {
+                if(SyncResourceRegistry.TUITION_DUE.equals(resource)) continue;
+                List<String> unit=SyncResourceRegistry.isTuition(resource)?SyncResourceRegistry.TUITION_PAIR:List.of(resource);
                 if (Thread.currentThread().isInterrupted() || shuttingDown.get()) {
                     interruptedByShutdown = true;
                     break;
@@ -450,11 +457,12 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
                 String failedAncestor = blockedByFailedAncestor.get(resource);
                 if (failedAncestor != null) {
                     String skipDetail = "Bỏ qua do tài nguyên cha '" + failedAncestor + "' trong cùng nhóm thất bại.";
-                    inFencedItemTx(lease, c -> groupStore.updateItemSkipped(c, groupId, resource, "PARENT_FAILED", skipDetail));
+                    inFencedItemTx(lease, c -> { for(String member:unit)
+                        groupStore.updateItemSkipped(c,groupId,member,"PARENT_FAILED",skipDetail); });
                     continue;
                 }
 
-                inFencedItemTx(lease, c -> groupStore.updateItemRunning(c, groupId, resource));
+                inFencedItemTx(lease, c -> { for(String member:unit) groupStore.updateItemRunning(c,groupId,member); });
                 AtomicReference<UUID> startedRun = new AtomicReference<>();
                 try {
                     ResourceExecutionResult execResult = resourceRunner.run(
@@ -488,6 +496,8 @@ public final class SyncGroupOrchestrator implements AutoCloseable {
                     inFencedItemTx(lease, c -> groupStore.updateItemFailedOrInterrupted(
                             c, groupId, resource, targetStatus,
                             startedRun.get(), classified.code(), classified.detail()));
+                    if(unit.size()==2) inFencedItemTx(lease,c->groupStore.updateItemFailedOrInterrupted(
+                            c,groupId,SyncResourceRegistry.TUITION_DUE,targetStatus,null,classified.code(),classified.detail()));
 
                     if (itemInterrupted) {
                         interruptedByShutdown = true;

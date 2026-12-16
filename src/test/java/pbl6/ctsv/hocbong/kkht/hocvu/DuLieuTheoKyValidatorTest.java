@@ -22,6 +22,13 @@ class DuLieuTheoKyValidatorTest {
         assertThat(result.hopLe()).isTrue();assertThat(result.khongXet()).containsExactly(7L);
         assertThat(result.tongHocPhi()).isEqualByComparingTo("12000000.1234567890");
     }
+    @Test void signedPaidIsAcceptedOnlyByTheNewValidationLane(){
+        var d=data(null,null,roster(),fees("-12.125"));
+        assertThat(validator.kiemTra(d,false,false,"CN").hopLe()).isFalse();
+        var signed=validator.kiemTra(d,false,false,"CN",true);
+        assertThat(signed.hopLe()).isTrue();
+        assertThat(signed.tongHocPhi()).isEqualByComparingTo("-12.125");
+    }
     @Test void graduationIsRequiredOnlyWhenEnabledAndAverageExists(){
         var data=data(BigDecimal.TEN,null,roster(),fees("0"));
         assertThat(validator.kiemTra(data,true,false,"KHONG_LOC").loi()).contains(new DuLieuTheoKyValidator.Loi(7L,"graduationEligible","MISSING_VALUE"));
@@ -33,7 +40,10 @@ class DuLieuTheoKyValidatorTest {
     }
     @Test void legacyProgressSlotCannotAddMembersToAcademicScope(){
         var result=validator.kiemTra(data(null,null,List.of(new ThanhVien(99,999,10,null)),fees("12")),true,true,"CN");
-        assertThat(result.hopLe()).isTrue();assertThat(result.khongXet()).containsExactly(7L);
+        // Current source already fails closed on orphan references; keep the guard and correct this stale expectation.
+        assertThat(result.hopLe()).isFalse();
+        assertThat(result.loi()).containsExactly(new DuLieuTheoKyValidator.Loi(999L,"student","MISSING_STUDENT"));
+        assertThat(result.khongXet()).containsExactly(7L);
         assertThat(result.tongHocPhi()).isEqualByComparingTo("12");
     }
     @Test void missingOrDuplicateMoneyDoesNotBecomeZeroOrSum(){

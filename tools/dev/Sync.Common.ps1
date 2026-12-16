@@ -5,6 +5,7 @@ function Get-SyncDevResources {
         'units','ethnicities','nationalities','localities','plans','cohorts','national-majors','reference-values',
         'staff','programs','classes','students','class-advisors','class-officers','class-merges',
         'courses','curriculum-items','academic-results','conduct-class-assignments','course-results',
+        'tuition-paid-lines','tuition-due-lines',
         'rooms','room-usage','room-locks','room-lock-details'
     )
 }
@@ -20,6 +21,7 @@ function Get-SyncEndpoint([string]$Base,[string]$Resource){
 function Build-SyncTools([string]$Root,[string]$SisRoot,[string]$HomePath,[string]$SyncHome){
     Push-Location $SisRoot
     try{
+        Remove-DevStaleMigrationCopies $SisRoot
         & .\mvnw.cmd -o -B -ntp '-Dmaven.test.skip=true' package *> (Join-Path $SyncHome 'logs/sis-build.log')
         if($LASTEXITCODE -ne 0){throw "SIS build failed: $SyncHome/logs/sis-build.log. Prepare Maven cache online per guide."}
         Get-DevSourceHash $SisRoot|Set-Content (Join-Path $SyncHome 'sis-source.sha256')

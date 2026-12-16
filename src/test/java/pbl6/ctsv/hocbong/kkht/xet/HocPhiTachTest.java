@@ -24,6 +24,20 @@ class HocPhiTachTest {
   assertThat(result.canCu().tuition()).isEqualTo(decimal(due).stripTrailingZeros().toPlainString());
  }
  @Test void legacyStillUsesPaid(){var r=amount("9","90","6000000","10000000","DAT",false);assertThat(r.tuDong()).isEqualByComparingTo("9000000");assertThat(r.canCu().formula()).isEqualTo("ACTUAL_PAID_TUITION");}
+ @Test void signedPaidIsVersionedAndNeverBecomesTheScholarshipBasis()throws Exception{
+  var policy=json.readTree(PhanLoaiEngineTest.policy());((com.fasterxml.jackson.databind.node.ObjectNode)policy).putArray("conditions");
+  var input=new DieuKienEngine.DauVao(1,2,new BigDecimal("9"),new BigDecimal("90"),null,"CN",new BigDecimal("-20"),List.of(),new BigDecimal("100"),true,true);
+  var gate=new DieuKienEngine(json).danhGia(policy.toString(),false,"KHONG_LOC",input);
+  var result=TienHocBong.tinh(new PhanLoaiEngine(json).danhGia(policy.toString(),gate));
+  assertThat(result.tuDong()).isEqualByComparingTo("150");
+  var entity=new pbl6.ctsv.hocbong.kkht.xet.entity.KetQuaXet(1,1,1,1,1,1,result,"{}","[]","{}");
+  assertThat(entity.getDinhDangKetQua()).isEqualTo(4);
+  assertThat(entity.getHocPhi()).isEqualByComparingTo("-20");
+  var old=new DieuKienEngine.DauVao(1,2,new BigDecimal("9"),new BigDecimal("90"),null,"CN",new BigDecimal("-20"),List.of(),new BigDecimal("100"),true);
+  assertThatThrownBy(()->new DieuKienEngine(json).danhGia(policy.toString(),false,"KHONG_LOC",old)).hasMessage("PREPARED_DATA_NOT_READY");
+  assertThat(HoanTatLanXetService.hoTroPhien(HoanTatLanXetService.SPLIT_VERSION)).isTrue();
+  assertThat(BamDuLieuXet.dauVao(json,input)).isNotEqualTo(BamDuLieuXet.dauVao(json,old));
+ }
  @Test void missingDueCannotFallback(){assertThatThrownBy(()->amount("9","90","6000000",null,"DAT",true)).hasMessage("PREPARED_DATA_NOT_READY");}
  @Test void unusedDueIsNotRequired(){for(String status:List.of("KHONG_XET","KHONG_DAT"))assertThat(amount(null,null,"6000000",null,status,true).tuDong()).isNull();}
  @Test void bothAmountsBindNewUsedValuesButLegacyHashIgnoresDue(){

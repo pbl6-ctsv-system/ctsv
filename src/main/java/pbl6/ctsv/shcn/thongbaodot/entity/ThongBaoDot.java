@@ -51,6 +51,11 @@ public class ThongBaoDot {
 
     protected ThongBaoDot() {}
 
+    public static ThongBaoDot draft(long dot,int version,String document,String account,OffsetDateTime now) {
+        var row=new ThongBaoDot();row.maDot=dot;row.phienBan=version;row.trangThai="NHAP";
+        row.maHoSoTaiLieu=document;row.maNguoiTao=account;row.ngayTao=now;row.ngayCapNhat=now;return row;
+    }
+
     public Long getId() { return id; }
     public Long getMaDot() { return maDot; }
     public Integer getPhienBan() { return phienBan; }

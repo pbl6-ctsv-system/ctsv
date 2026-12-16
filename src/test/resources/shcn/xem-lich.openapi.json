@@ -1,0 +1,522 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SHCN-LICH-01 participant schedules",
+    "version": "1.1.0",
+    "description": "Owner 2026-12-16: a pure specialist has bienBanLop=false while report/recommendation permissions remain independent."
+  },
+  "x-api-catalog": [
+    {
+      "module": "SHCN",
+      "resource": "Lịch của tôi",
+      "operation": "Danh sách",
+      "url": "/api/shcn/lich-cua-toi",
+      "method": "GET",
+      "capability": "studentId or shcn.lichHop.readOwn; Rule 9",
+      "auth": "Bearer",
+      "request": "maHocKy?,dotId?,cheDo?,page?,size?",
+      "concurrency": "read SERIALIZABLE",
+      "response": "200 Page",
+      "source": "SHCN-LICH-01 §2,5,6"
+    },
+    {
+      "module": "SHCN",
+      "resource": "Quyền menu",
+      "operation": "Probe",
+      "url": "/api/shcn/lich-cua-toi/quyen",
+      "method": "GET",
+      "capability": "Foundation identity; current capability/scope flags",
+      "auth": "Bearer",
+      "request": "none",
+      "concurrency": "read SERIALIZABLE",
+      "response": "200 Quyen",
+      "source": "SHCN-LICH-01 §2,6"
+    }
+  ],
+  "paths": {
+    "/api/shcn/lich-cua-toi": {
+      "get": {
+        "operationId": "shcnMySchedules",
+        "x-permission": "Foundation studentId or shcn.lichHop.readOwn; row scope Rule 9",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "maHocKy",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          },
+          {
+            "name": "dotId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          },
+          {
+            "name": "cheDo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "TAT_CA",
+              "enum": [
+                "TAT_CA",
+                "DANG_PHU_TRACH",
+                "LICH_SU_DA_PHU_TRACH",
+                "HO_SO_BAN_GIAO"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success; Cache-Control: private, no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/lich-cua-toi/quyen": {
+      "get": {
+        "operationId": "shcnMySchedulePermissions",
+        "x-permission": "Foundation authenticated identity; flags may all be false",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success; Cache-Control: private, no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quyen"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Item": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lichHopId",
+          "dotId",
+          "tenDot",
+          "maHocKy",
+          "tenHocKy",
+          "namHoc",
+          "maLop",
+          "tenLop",
+          "maKhoa",
+          "tenKhoa",
+          "maGiaoVien",
+          "tenGiaoVien",
+          "tenMauBienBan",
+          "trangThaiDot",
+          "hinhThuc",
+          "ngayHop",
+          "tietDau",
+          "tietCuoi",
+          "maPhong",
+          "phongHienThi",
+          "laLopTruong",
+          "loaiHienThiGvcn",
+          "cheDoBanGiao",
+          "duocKyBienBan",
+          "bienBanId",
+          "trangThaiBienBan"
+        ],
+        "properties": {
+          "lichHopId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "dotId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "tenDot": {
+            "type": "string"
+          },
+          "maHocKy": {
+            "type": "string"
+          },
+          "tenHocKy": {
+            "type": "string"
+          },
+          "namHoc": {
+            "type": "string"
+          },
+          "maLop": {
+            "type": "string"
+          },
+          "tenLop": {
+            "type": "string"
+          },
+          "maKhoa": {
+            "type": "string"
+          },
+          "tenKhoa": {
+            "type": "string"
+          },
+          "maGiaoVien": {
+            "type": "string"
+          },
+          "tenGiaoVien": {
+            "type": "string"
+          },
+          "tenMauBienBan": {
+            "type": "string"
+          },
+          "trangThaiDot": {
+            "type": "string",
+            "const": "DA_PHAT_HANH"
+          },
+          "hinhThuc": {
+            "type": "string",
+            "enum": [
+              "ONLINE",
+              "OFFLINE"
+            ]
+          },
+          "ngayHop": {
+            "type": "string",
+            "format": "date"
+          },
+          "tietDau": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tietCuoi": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maPhong": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phongHienThi": {
+            "type": "string"
+          },
+          "laLopTruong": {
+            "type": "boolean"
+          },
+          "loaiHienThiGvcn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "DANG_PHU_TRACH",
+              "LICH_SU_DA_PHU_TRACH",
+              "HO_SO_BAN_GIAO",
+              null
+            ]
+          },
+          "cheDoBanGiao": {
+            "type": "boolean"
+          },
+          "duocKyBienBan": {
+            "type": "boolean"
+          },
+          "bienBanId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "trangThaiBienBan": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "thongBao"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "thongBao": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Quyen": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "xemLich",
+          "bienBanLop",
+          "baoCaoKhoa",
+          "kienNghi",
+          "vaiTro"
+        ],
+        "properties": {
+          "xemLich": {
+            "type": "boolean"
+          },
+          "bienBanLop": {
+            "type": "boolean"
+          },
+          "baoCaoKhoa": {
+            "type": "boolean"
+          },
+          "kienNghi": {
+            "type": "boolean"
+          },
+          "vaiTro": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "SINH_VIEN",
+              "LOP_TRUONG",
+              "GVCN",
+              null
+            ]
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance",
+          "code",
+          "traceId"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "field",
+                "code",
+                "message"
+              ],
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

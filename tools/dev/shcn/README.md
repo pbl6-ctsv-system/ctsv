@@ -1,5 +1,47 @@
 # SHCN DEV seed — v1.5.0 (Pha 2, V81)
 
+## Sửa phạm vi Trưởng khoa về một Khoa — owner 16/12/2026
+
+`seed-faculty-report-test.ps1` **1.1.0** thay cấu hình A+B của 1.0.0: action `single-faculty` hết hạn đúng scope A owned, giữ duy nhất B cho `dev.truongkhoa`, bảo toàn lịch sử/password/báo cáo/PDF. Đã chạy thật và lặp no-op, audit `SHCN_DEV_HEAD_SINGLE_FACULTY`, ledger lưu grant bị hết hạn. Các action `plan/status/smoke/seed` không tự thêm lại A hoặc nâng ledger cũ.
+
+```powershell
+pwsh -NoProfile -File ./tools/dev/shcn/seed-faculty-report-test.ps1 -Action single-faculty
+pwsh -NoProfile -File ./tools/dev/shcn/seed-faculty-report-test.ps1 -Action smoke
+pwsh -NoProfile -File ./tools/dev/shcn/smoke-faculty-report-pair.ps1 -Scenario head-recovery
+```
+
+Owner yêu cầu **giữ trigger V80 và sửa code**: [đề xuất V100 đã rút](pending-migrations/README.md), file SQL bị loại bỏ. Code chuẩn bị toàn bộ kiến nghị khi còn nháp trước enqueue ký Thư ký; hoàn tất/đối soát giữ lựa chọn đã khóa. Phiên 10035 có biên nhận/PDF bước 2 và ba cờ GOC false, không tự thêm chúng sau ký hoặc tự phục hồi dữ liệu. Smoke `head-recovery` chỉ đọc, không bấm đối soát/ký; smoke `pair` cũ đòi trạng thái sẵn sàng ký bước 2 và không phù hợp phiên lỗi hiện tại. [Chi tiết, kiểm thử và giới hạn](../../../docs/shcn/head-signing-recovery-20261216.md). Phần giữ A+B dưới đây là lịch sử đã được owner sửa.
+
+## Thư ký và Trưởng khoa cùng Khoa B — owner 16/12/2026
+
+`seed-faculty-report-test.ps1` v1.0.0 dùng lại tài khoản owned `dev.thukykhoa` và `dev.truongkhoa`, bổ sung scope Khoa B cho Trưởng khoa, giữ scope A và toàn bộ mật khẩu/dữ liệu báo cáo. Guard DEV2022/ctsv_dev/owner/marker/ledger; transaction/applock/audit và ledger riêng chặn takeover hoặc cấp lại quyền đã thu hồi. Lặp seed no-op; 16 nhóm SHCN/Flyway/mật khẩu không đổi.
+
+```powershell
+pwsh -NoProfile -File ./tools/dev/shcn/seed-faculty-report-test.ps1 -Action plan
+pwsh -NoProfile -File ./tools/dev/shcn/seed-faculty-report-test.ps1 -Action seed
+pwsh -NoProfile -File ./tools/dev/shcn/seed-faculty-report-test.ps1 -Action status
+pwsh -NoProfile -File ./tools/dev/shcn/seed-faculty-report-test.ps1 -Action smoke
+pwsh -NoProfile -File ./tools/dev/shcn/smoke-faculty-report-pair.ps1
+```
+
+DEV thật đã kiểm đăng nhập bằng credential local hiện có, tiến độ **1/1**, báo cáo **8 / đợt 68 / DEV-SHCN-KHOA-B** đang **CHO_TRUONG_KHOA_KY**, 3 kiến nghị. Chrome desktop thật xác nhận head có thể chọn vùng/mở xác nhận ký bước 2; không gửi lệnh ký. Chuyên viên không có menu biên bản lớp, direct URL/API/hồ sơ/PDF bị chặn. [URL, tài khoản, bằng chứng và giới hạn](../../../docs/shcn/plans/2026-12-16-specialist-minutes-faculty-seed.md). Mô tả scope head chỉ có A ở bảng Pha 1 dưới đây là lịch sử trước bổ sung này.
+
+## Đủ tài khoản phát hành đợt 68 — owner 14/12/2026
+
+`seed-publish-accounts.ps1` v1.0.0 bổ sung đúng 7 tài khoản cho hồ sơ synthetic S03–S09 còn thiếu trong đợt xem trước đã duyệt ký; S08 làm Lớp trưởng A2, S05 làm Lớp trưởng B. Giữ Lớp trưởng A1 hiện có. Tài khoản cán bộ B `dev.thukykhoa` nhận thêm vai trò GVCN đúng Khoa B, giữ vai trò Thư ký khoa. Không lấy hồ sơ SV thôi học S10 hoặc thay đổi lớp nguồn.
+
+```powershell
+pwsh -NoProfile -File ./tools/dev/shcn/seed-publish-accounts.ps1 -Action plan
+pwsh -NoProfile -File ./tools/dev/shcn/seed-publish-accounts.ps1 -Action seed
+pwsh -NoProfile -File ./tools/dev/shcn/seed-publish-accounts.ps1 -Action smoke
+# Chỉ xem tại máy owner, không đưa output mật khẩu vào log/Git:
+pwsh -NoProfile -File ./tools/dev/shcn/seed-publish-accounts.ps1 -Action credentials
+```
+
+Guard đúng DEV2022/ctsv_dev, owner/marker/V81, ledger nguồn/đợt, lớp theo học kỳ và ownership từng tài khoản. Auth dùng API có ETag; Foundation legacy link/grant dùng transaction/applock/audit như gói Pha 2 hiện có. Ledger theo tài khoản chặn nhận nhầm tài khoản có sẵn, reset mật khẩu hoặc cấp lại quyền đã thu hồi. Credential sinh ngẫu nhiên, lưu DPAPI ngoài Git. Không tự phát hành/trình/ký/migrate.
+
+Đã kiểm HTTPS thật và Chrome desktop: 3/3 lớp đủ điều kiện, 0 SV thiếu tài khoản. [Bàn giao tài khoản, bản sửa lỗi đọc lịch và bằng chứng](../../../docs/shcn/publish-accounts-seed-20261214.md).
+
 ## P2-02 — tài khoản người tham gia và ký hai bước
 
 Gói bổ sung `Phase2.Package.ps1`, ba danh tính synthetic và hai email CA TEST chính thức. Migration V81 chỉ đăng ký catalog; không tạo tài khoản. Giữ toàn bộ ledger Pha 1 và quyền đã thu hồi.
@@ -269,3 +311,18 @@ pwsh -File .\tools\dev\shcn\seed-specialist-access.ps1 smoke
 Chạy `grant` khi owner giao provisioning; chạy lại không nhân đôi quyền. Không tự khôi phục scope/role đã bị admin thu hồi sau provisioning. Role Auth được gán qua API có If-Match/audit/token revocation, scope SHCN toàn cục được ghi có audit và guard đúng DEV. Không gán quyền MGHP thay SHCN, không tạo account/password hoặc nới quyền backend. Credential giữ DPAPI cục bộ, không nằm trong source/evidence.
 
 Sau cấp quyền, đăng xuất/đăng nhập lại; vào **Sinh hoạt chủ nhiệm → Quản lý đợt SHCN**. `smoke` đăng nhập một lần để kiểm API thật, không tạo đợt. Không lặp nhiều lần login: backend giới hạn5lần/15phút theo account/IP. Chi tiết dữ liệu/hạn chế và bằng chứng ở `docs/shcn/dev-readiness.md`; học kỳ rỗng phải được báo là thiếu reference, không coi tạo đợt đã nghiệm thu đầy đủ.
+## Đợt chưa ký để thử ghép Phụ lục — 12/12/2026
+
+`seed-notice-preview.ps1 -Action plan|seed|status` là công cụ riêng, không chạy cùng launcher/start và không thuộc provisioning tài khoản. Mặc định chỉ lập kế hoạch. Chỉ dùng `seed` khi owner yêu cầu; kiểm đúng DEV, backup/verify, tạo nháp và xếp lịch qua API, ghi ledger/audit; không thay dữ liệu ký cũ, upload/trình/ký hoặc cấp quyền. Chạy lại giữ ID cũ và không reset dữ liệu đã được sử dụng. [Dữ liệu đã tạo và PDF để thử](../../../docs/shcn/notice-preview-seed-20261212.md).
+
+## GVCN đã ký để thử báo cáo Khoa — 15/12/2026
+
+`complete-faculty-report-fixture.ps1` v1.0.0 hoàn tất đúng bước GVCN của biên bản synthetic lớp B trong đợt đã có. Mặc định `plan` chỉ đọc. `complete` dùng API ký hiện hành, chỉ nhận hồ sơ TEST đã có chữ ký Lớp trưởng; không cập nhật trạng thái bằng SQL, cấp quyền, chạy migration hoặc tạo báo cáo Khoa. Guard đúng checkout/DEV2022/ctsv_dev, owner/marker, lớp/khoa/GVCN đã chốt; ghi intent trước POST để ngăn phát lại sau timeout. Khi đã hoàn tất, chạy lại chỉ đọc trạng thái. Đối soát dùng consent đã có, không gửi lệnh ký mới.
+
+```powershell
+pwsh -File .\tools\dev\shcn\complete-faculty-report-fixture.ps1 -Action plan -RoundId 68
+pwsh -File .\tools\dev\shcn\complete-faculty-report-fixture.ps1 -Action complete -RoundId 68
+pwsh -File .\tools\dev\shcn\complete-faculty-report-fixture.ps1 -Action status -RoundId 68 -VerifyPdf
+```
+
+Đã chạy theo yêu cầu owner: biên bản **12**, lịch **48**, đợt **68**, `DEV-SHCN-LOP-B` / `DEV-SHCN-KHOA-B` hiện **HOAN_TAT**, cả hai bước ký **completed**, PDF cuối **32** ready; tiến độ **1/1**, đủ điều kiện lập báo cáo. Account `dev.thukykhoa` giữ các role/scope hiện có. Vào `/shcn/bao-cao-khoa`, chọn **DEV - Chưa ký - Xem giao diện ghép Phụ lục - 12/12/2026**, rồi tự khởi tạo báo cáo. [Bằng chứng và giới hạn](../../../docs/shcn/faculty-report-fixture-20261215.md).

@@ -52,6 +52,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
 
     JdbcFoundationTarget(SyncResourceRegistry.ResourceSpec spec, String mappingVersion) {
         this.spec = Objects.requireNonNull(spec, "spec");
+        if (spec.aggregationInput()) throw new IllegalArgumentException("Tuition inputs require full-pair aggregation");
         this.mappingVersion = Objects.requireNonNull(mappingVersion, "mappingVersion");
         validateSpecIdentifiers(spec);
         this.comparedColumns = buildComparedColumns(spec);

@@ -2,10 +2,10 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SHCN rounds, audiences and minutes templates",
-    "version": "2.1.0"
+    "version": "2.5.0"
   },
   "x-design-status": "APPROVED_IMPLEMENTATION_PENDING_SQL_DEV",
-  "x-task-id": "SHCN-CV-03,SHCN-CV-04,SHCN-P2-01",
+  "x-task-id": "SHCN-CV-03,SHCN-CV-04,SHCN-P2-01,SHCN-CV-08",
   "security": [
     {
       "ctsvBearer": []
@@ -728,6 +728,16 @@
               }
             }
           },
+          "412": {
+            "description": "Stale If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "413": {
             "description": "Problem; never automatically replay writes",
             "content": {
@@ -748,6 +758,16 @@
               }
             }
           },
+          "428": {
+            "description": "Missing If-Match",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Problem; never automatically replay writes",
             "content": {
@@ -760,26 +780,6 @@
           },
           "503": {
             "description": "Problem; never automatically replay writes",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "412": {
-            "description": "Stale If-Match",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "428": {
-            "description": "Missing If-Match",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2048,6 +2048,361 @@
           }
         }
       }
+    },
+    "/api/shcn/dot-sinh-hoat/{dotId}/mau-bien-ban/hanh-chinh": {
+      "patch": {
+        "operationId": "SHCN_CV08_ADMIN",
+        "summary": "Update notice reference before publication, including approved round",
+        "x-permission": "shcn.dot.prepare",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dotId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HanhChinhPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current template and new root version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MauDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "CAS/state conflict"
+          }
+        }
+      }
+    },
+    "/api/shcn/dot-sinh-hoat/{dotId}/mau-bien-ban/xem-truoc-pdf": {
+      "get": {
+        "operationId": "SHCN_MAU_PREVIEW_1",
+        "summary": "Render saved blank minutes template PDF",
+        "x-permission": "shcn.dot.read",
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "bieuMau",
+            "in": "query",
+            "required": false,
+            "description": "Preview form only; takes precedence over legacy administrative code. Missing query uses legacy code, otherwise BM_CNL_01. Never saves selection.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BM_CNL_01",
+                "BM_CNL_02"
+              ],
+              "default": "BM_CNL_01"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transient blank-form PDF. Two signers per form; default BM_CNL_02 spans two pages, ten table rows and six standard subsections. Content-Disposition identifies selected form.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "SHCN_MAU_PREVIEW_2",
+        "summary": "Render unsaved blank minutes template PDF without persisting",
+        "x-permission": "shcn.dot.prepare",
+        "parameters": [
+          {
+            "name": "dotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "name": "bieuMau",
+            "in": "query",
+            "required": false,
+            "description": "Preview form only; takes precedence over legacy administrative code. Missing query uses legacy code, otherwise BM_CNL_01. Never saves selection.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BM_CNL_01",
+                "BM_CNL_02"
+              ],
+              "default": "BM_CNL_01"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Transient blank-form PDF. Two signers per form; default BM_CNL_02 spans two pages, ten table rows and six standard subsections. Content-Disposition identifies selected form.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem; never automatically replay writes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MauInput"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2395,6 +2750,9 @@
             },
             "minItems": 3,
             "maxItems": 100
+          },
+          "cauHinhHanhChinh": {
+            "$ref": "#/components/schemas/HanhChinh"
           }
         },
         "required": [
@@ -2421,6 +2779,9 @@
           },
           "expectedVersion": {
             "$ref": "#/components/schemas/VersionToken"
+          },
+          "cauHinhHanhChinh": {
+            "$ref": "#/components/schemas/HanhChinh"
           }
         },
         "required": [
@@ -2501,6 +2862,9 @@
           },
           "danhMuc": {
             "$ref": "#/components/schemas/DanhMuc"
+          },
+          "cauHinhHanhChinh": {
+            "$ref": "#/components/schemas/HanhChinh"
           }
         },
         "required": [
@@ -2512,7 +2876,8 @@
           "tenMau",
           "trangThai",
           "muc",
-          "danhMuc"
+          "danhMuc",
+          "cauHinhHanhChinh"
         ]
       },
       "TaoDotRequest": {
@@ -3281,6 +3646,63 @@
           "code",
           "traceId"
         ]
+      },
+      "HanhChinh": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "maBieuMau": {
+            "type": "string",
+            "enum": [
+              "BM_CNL_01",
+              "BM_CNL_02"
+            ],
+            "description": "Legacy-compatible input code. Persistence canonicalizes to BM_CNL_01; every round also uses BM_CNL_02, which inherits iteration/reference only. Preview selection is a query parameter."
+          },
+          "tieuDe": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "lanSinhHoat": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "kinhGui": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "canCuThongBao": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "maBieuMau",
+          "tieuDe",
+          "lanSinhHoat",
+          "kinhGui",
+          "canCuThongBao"
+        ]
+      },
+      "HanhChinhPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expectedVersion": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9+/]{11}=$"
+          },
+          "canCuThongBao": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "canCuThongBao"
+        ]
       }
     }
   },
@@ -3453,9 +3875,49 @@
       "None",
       "DanhMuc",
       "TASKS_SHCN_PHA1.md SHCN-CV-03/CV-04"
+    ],
+    [
+      "SHCN",
+      "Mẫu biên bản",
+      "Bổ sung căn cứ Thông báo trước phát hành",
+      "/api/shcn/dot-sinh-hoat/{dotId}/mau-bien-ban/hanh-chinh",
+      "PATCH",
+      "shcn.dot.prepare",
+      "Bearer; Content-Type: application/json",
+      "—",
+      "HanhChinhPatch",
+      "MauDTO",
+      "TASKS_SHCN_PHA2.md SHCN-CV-08"
+    ],
+    [
+      "SHCN",
+      "Mẫu biên bản",
+      "PDF mẫu đã lưu",
+      "/api/shcn/dot-sinh-hoat/{dotId}/mau-bien-ban/xem-truoc-pdf",
+      "GET",
+      "shcn.dot.read",
+      "Bearer; private,no-store",
+      "bieuMau? = BM_CNL_01 | BM_CNL_02",
+      "None",
+      "200 application/pdf",
+      "Owner 13/12/2026; minutes-template-preview-api.md"
+    ],
+    [
+      "SHCN",
+      "Mẫu biên bản",
+      "PDF mẫu đang chỉnh, không lưu",
+      "/api/shcn/dot-sinh-hoat/{dotId}/mau-bien-ban/xem-truoc-pdf",
+      "POST",
+      "shcn.dot.prepare",
+      "Bearer; private,no-store",
+      "bieuMau? = BM_CNL_01 | BM_CNL_02",
+      "MauInput",
+      "200 application/pdf",
+      "Owner 13/12/2026; minutes-template-preview-api.md"
     ]
   ],
   "x-decisions": [
+    "Owner 14/12/2026: POST assigns blank/omitted lanSinhHoat to max(1, semester round count including the new root) in the same SERIALIZABLE transaction; explicit value is preserved. PUT never renumbers existing rounds.",
     "Supersedes draft-round v1; all owned consumers updated. V78 is file-only, V1–V77 immutable.",
     "Auth plus active Foundation SHCN global scope required; prepare implies read.",
     "Source code is ctsv.shcn.dot.source-code, falling back to existing SHCN source configuration.",

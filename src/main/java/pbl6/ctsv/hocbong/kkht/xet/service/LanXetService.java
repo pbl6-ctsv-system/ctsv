@@ -74,10 +74,10 @@ public final class LanXetService {
   policy.kiemTraLuaChon(Long.parseLong(r.ruleVersionId()),r.applyGraduationEligibility(),r.programTypeFilter());
   var saved=funds.danhSach(id);
   var ids=r.scope().groups().stream().flatMap(g->g.programmes().stream()).map(p->Long.valueOf(p.id())).sorted().toList();
-  var rule=policy.chup(Long.parseLong(r.ruleVersionId()));var manifest=new DuLieuLanXetReader(facts,json,HoanTatLanXetService.VERSION.equals(pipelines.getFirst().phienBan())).lap(Long.parseLong(r.semester().id()),ids,r.applyGraduationEligibility(),rule.dieuKien().contains("COURSE_FINAL_GRADE_MIN"),r.programTypeFilter());
+  var rule=policy.chup(Long.parseLong(r.ruleVersionId()));var manifest=new DuLieuLanXetReader(facts,json,HoanTatLanXetService.tachHocPhi(pipelines.getFirst().phienBan()),HoanTatLanXetService.VERSION.equals(pipelines.getFirst().phienBan())).lap(Long.parseLong(r.semester().id()),ids,r.applyGraduationEligibility(),rule.dieuKien().contains("COURSE_FINAL_GRADE_MIN"),r.programTypeFilter());
   funds.kiemTraNguonChoLanXet(id,manifest.financial());
   if(overlaps(r,new HashSet<>(manifest.studentIds())))throw new HocBongFailure(409,"SCOPE_GROUP_UNAVAILABLE");
-  var basis=new LinkedHashMap<String,Object>();basis.put("formatVersion",1);if(HoanTatLanXetService.VERSION.equals(pipelines.getFirst().phienBan()))basis.put("amountCalculation","TUITION_DUE");basis.put("applyGraduationEligibility",r.applyGraduationEligibility());basis.put("programTypeFilter",r.programTypeFilter());
+  var basis=new LinkedHashMap<String,Object>();basis.put("formatVersion",1);if(HoanTatLanXetService.tachHocPhi(pipelines.getFirst().phienBan()))basis.put("amountCalculation","TUITION_DUE");basis.put("applyGraduationEligibility",r.applyGraduationEligibility());basis.put("programTypeFilter",r.programTypeFilter());
   basis.put("programmeIds",ids.stream().map(String::valueOf).toList());basis.put("studentIds",manifest.studentIds().stream().map(String::valueOf).toList());basis.put("pages",manifest.pages());
   basis.put("groups",saved.groups().stream().map(g->Map.of("cohortId",g.group().cohortId(),"groupId",g.group().groupId(),"membershipRevision",g.group().membershipRevision(),"programmeIds",g.group().programmes().stream().map(p->p.id()).sorted().toList(),"fundVersionId",g.fund().current().id())).toList());
   basis.put("funds",saved.groups().stream().map(XepHangKetQua.QuyDaDung::tu).toList());

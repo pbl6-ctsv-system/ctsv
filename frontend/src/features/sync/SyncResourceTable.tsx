@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Icon } from '../../shared/ui/Icon';
 import { DataTable, FilterBar, SearchBox, StatusTag, kitStyles as kit } from '../../shared/ui/kit';
-import { domains, failedBeforeRun, filterResources, isBusy, modeName, nameOf, needsAttention, number, statusLabels, time, tone } from './syncAdminModel';
+import { domains, failedBeforeRun, filterResources, isBusy, isTuition, modeName, nameOf, needsAttention, number, statusLabels, time, tone } from './syncAdminModel';
 import type { Domain, Resource, Group } from './syncAdminTypes';
 import css from './SyncAdmin.module.css';
 
@@ -97,7 +97,7 @@ export function SyncResourceTable({ rows, onSelect, current, onRun, disabled, se
                 <td className={css.numeric} data-label="Hiện diện">{number(r.presentCount)}</td>
                 <td className={css.numeric} data-label="Vắng">{number(r.absentCount)}</td>
                 <td className={css.actions}>
-                  <button aria-label={'Chạy riêng ' + label} disabled={disabled || (!replay && isBusy(r))}
+                  <button aria-label={(isTuition(r.resource) ? 'Đồng bộ cả hai khoản học phí từ ' : 'Chạy riêng ') + label} disabled={disabled || (!replay && isBusy(r))}
                     onClick={e => { e.stopPropagation(); onRun(r); }}>
                     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
                       <path d="M4 2.5v11L14 8Z" fill="none" stroke="currentColor" strokeLinejoin="round"/>

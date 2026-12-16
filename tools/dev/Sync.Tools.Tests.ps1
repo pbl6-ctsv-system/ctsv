@@ -17,9 +17,33 @@ $blocked=$false;try{Get-SyncEndpoint 'https://untrusted.example' units|Out-Null}
 Check $blocked 'Loopback-only dev origin'
 $contract=(Get-Content -Raw -LiteralPath "$PSScriptRoot/../../src/main/resources/contracts/ct26-resources.json"|ConvertFrom-Json)|ForEach-Object{$_.resource}
 $devResources=Get-SyncDevResources
-Check ($devResources.Count -eq 24) 'DEV allow-list exposes all 24 canonical resources'
+Check ($devResources.Count -eq 26) 'DEV allow-list exposes all 26 canonical resources'
 Check (@(Compare-Object -ReferenceObject ($contract|Sort-Object) -DifferenceObject ($devResources|Sort-Object)).Count -eq 0) 'DEV allow-list matches ct26-resources.json exactly'
 $config=Get-Content -Raw -LiteralPath "$PSScriptRoot/Sync.Common.ps1"
 Check ($config.Contains('sis.ct26.service-resources.ctsv=$allowResources')) 'One explicit CT-26 allow-list from Get-SyncDevResources'
 Check ($config -notmatch 'sis\.units\.|slice-a\.enabled') 'No other exporter'
+$migrationProbe=Join-Path ([IO.Path]::GetTempPath()) ('ctsv-sync-migration-'+[guid]::NewGuid().ToString('N'))
+try{
+    $sourceProbe=Join-Path $migrationProbe 'src/main/resources/db/migration'
+    $targetProbe=Join-Path $migrationProbe 'target/classes/db/migration'
+    [void](New-Item -ItemType Directory -Path $sourceProbe,$targetProbe -Force)
+    [IO.File]::WriteAllText((Join-Path $sourceProbe 'V99__current.sql'),'SOURCE')
+    [IO.File]::WriteAllText((Join-Path $targetProbe 'V99__current.sql'),'CURRENT BUILD')
+    [IO.File]::WriteAllText((Join-Path $targetProbe 'V99__old_name.sql'),'STALE BUILD')
+    [IO.File]::WriteAllText((Join-Path $targetProbe 'notes.txt'),'KEEP')
+    Remove-DevStaleMigrationCopies $migrationProbe | Out-Null
+    Check (-not (Test-Path -LiteralPath (Join-Path $targetProbe 'V99__old_name.sql'))) 'Remove renamed migration build copy before packaging'
+    Check (([IO.File]::ReadAllText((Join-Path $sourceProbe 'V99__current.sql')) -eq 'SOURCE') -and
+        ([IO.File]::ReadAllText((Join-Path $targetProbe 'V99__current.sql')) -eq 'CURRENT BUILD') -and
+        (Test-Path -LiteralPath (Join-Path $targetProbe 'notes.txt'))) 'Preserve source, current build copies and non-SQL files'
+    Remove-Item -LiteralPath (Join-Path $sourceProbe 'V99__current.sql')
+    $blocked=$false;try{Remove-DevStaleMigrationCopies $migrationProbe}catch{$blocked=$true}
+    Check ($blocked -and (Test-Path -LiteralPath (Join-Path $targetProbe 'V99__current.sql'))) 'Empty source inventory cannot delete build migrations'
+}finally{
+    if(Test-Path -LiteralPath $migrationProbe){
+        $resolvedProbe=(Resolve-Path -LiteralPath $migrationProbe).Path
+        if($resolvedProbe -ne [IO.Path]::GetFullPath($migrationProbe)){throw 'Unexpected migration probe cleanup path'}
+        Remove-Item -LiteralPath $resolvedProbe -Recurse
+    }
+}
 Write-Output "Sync tools checks: $passed PASS"

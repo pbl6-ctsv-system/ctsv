@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {loadShcnNavigation,hasShcnNavigation} from '../src/features/shcn/model/navigation.mjs';
+import {visibleNavigation} from '../src/app/navigation/modules.mjs';
+
+const signal=()=>new AbortController().signal;
+const functions=(...codes)=>codes.map(code=>({code,active:true}));
+const noProbe=()=>assert.fail('Unrelated users must not issue SHCN requests');
+const probes=overrides=>({rounds:noProbe,faculty:noProbe,consolidated:noProbe,...overrides});
+
+test('SHCN-SHELL-01 deputy with an empty new AUTHZ snapshot retains server-confirmed round menu',async()=>{
+ let calls=0;const result=await loadShcnNavigation(functions('shcn.dot.read'),probes({rounds:async()=>{calls++;return {read:true,error:false,sessionEnded:false};}}),signal());
+ assert.deepEqual(result.items.map(i=>i.path),['/shcn/dot-sinh-hoat']);assert.equal(calls,1);assert.equal(result.error,false);
+});
+test('SHCN-SHELL-02 IAM permission alone does not expose a denied or removed business scope',async()=>{
+ const result=await loadShcnNavigation(functions('shcn.dot.read'),probes({rounds:async()=>({read:false,error:false,sessionEnded:false})}),signal());assert.deepEqual(result.items,[]);assert.equal(result.error,false);
+});
+test('SHCN-SHELL-03 all existing SHCN pages require their own successful backend read',async()=>{
+ const result=await loadShcnNavigation(functions('shcn.dot.prepare','shcn.phanCongKhoa.read','shcn.phanCongTongHop.confirm'),probes({rounds:async()=>({read:true}),faculty:async()=>({khoa:[{duocDoc:true,duocLapNhap:false}]}),consolidated:async()=>({read:true})}),signal());
+ assert.deepEqual(result.items.map(i=>i.path),visibleNavigation([],{shcnRoundRead:true,shcnFacultyRead:true,shcnConsolidatedRead:true}).filter(i=>i.feature==='shcn').map(i=>i.path));
+});
+test('SHCN-SHELL-04 unrelated and inactive profiles make zero legacy requests',async()=>{
+ for(const f of [[],functions('auth.accounts.manage','ctsv.access'),functions('drl.round.read'),functions('shcn.lichHop.readOwn'),[{code:'shcn.dot.read',active:false}]]){
+  assert.equal(hasShcnNavigation(f),false);assert.deepEqual((await loadShcnNavigation(f,probes({}),signal())).items,[]);
+ }
+ assert.equal(hasShcnNavigation(functions('shcn.dot.read')),true);
+});
+test('SHCN-SHELL-05 unrelated failed lookup cannot remove a confirmed round menu',async()=>{
+ const result=await loadShcnNavigation(functions('shcn.dot.read','shcn.phanCongKhoa.read'),probes({rounds:async()=>({read:true}),faculty:async()=>{throw Object.assign(new Error('unavailable'),{status:503});}}),signal());
+ assert.deepEqual(result.items.map(i=>i.path),['/shcn/dot-sinh-hoat']);assert.equal(result.error,true);
+});
+test('SHCN-SHELL-06 a normal 403 is a denied scope, not a transport failure',async()=>{
+ const result=await loadShcnNavigation(functions('shcn.phanCongKhoa.read'),probes({faculty:async()=>{throw Object.assign(new Error('denied'),{status:403});}}),signal());assert.deepEqual(result.items,[]);assert.equal(result.error,false);
+});
+test('SHCN-SHELL-07 a session failure clears all module menu entries',async()=>{
+ const result=await loadShcnNavigation(functions('shcn.dot.read','shcn.phanCongTongHop.read'),probes({rounds:async()=>({read:true}),consolidated:async()=>({read:false,error:true,sessionEnded:true})}),signal());assert.equal(result.sessionEnded,true);assert.deepEqual(result.items,[]);
+});
+test('SHCN-SHELL-08 abandoned account requests do not produce a navigation result',async()=>{
+ const controller=new AbortController();controller.abort();await assert.rejects(()=>loadShcnNavigation(functions('shcn.dot.read'),probes({}),controller.signal),e=>e.name==='AbortError');
+});
+test('SHCN-SHELL-09 faculty menu accepts draft ownership but not an empty or malformed scope',async()=>{
+ for(const scope of [{khoa:[]},{},{khoa:[{duocDoc:false,duocLapNhap:false}]}])assert.deepEqual((await loadShcnNavigation(functions('shcn.phanCongKhoa.prepare'),probes({faculty:async()=>scope}),signal())).items,[]);
+ const result=await loadShcnNavigation(functions('shcn.phanCongKhoa.prepare'),probes({faculty:async()=>({khoa:[{duocDoc:false,duocLapNhap:true}]})}),signal());assert.deepEqual(result.items.map(i=>i.path),['/shcn/phan-cong-gvcn']);
+});
+test('BCK4 pure head legacy class-read code cannot expose the class minutes sidebar entry',async()=>{
+ const result=await loadShcnNavigation(functions('shcn.bienBanLop.read','shcn.baoCaoKhoa.read','shcn.phanCongKhoa.read'),probes({classMinutes:async()=>({read:false}),facultyReports:async()=>({read:true}),faculty:async()=>({khoa:[{duocDoc:true}]})}),signal());
+ assert.deepEqual(result.items.map(i=>i.path),['/shcn/bao-cao-khoa','/shcn/phan-cong-gvcn']);assert.equal(result.error,false);
+});

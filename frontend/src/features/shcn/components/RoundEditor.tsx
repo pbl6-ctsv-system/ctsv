@@ -1,4 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
+import type {AuthClient} from '../../../shared/types/api';
+import {RoundNoticePanel} from './RoundNoticePanel';
+import {RoundPublicationPanel} from './RoundPublicationPanel';
 import type {RoundsApi} from '../api/rounds';
 import type {SchedulesApi} from '../api/schedules';
 import type {SchedulePage} from '../types/schedules';
@@ -8,17 +11,20 @@ import {AsyncChoice} from './AsyncChoice';
 import {RoundAudiences} from './RoundAudiences';
 import {isRoundCreationBlocked,unavailableRoundSemester} from '../model/round-list.mjs';
 import {MinutesTemplatePanel} from './MinutesTemplatePanel';
+
 import {RoundSchedulePanel} from './RoundSchedulePanel';
 import {Button,Badge,Banner,Card,Input,Tabs,Table} from '../ui';
 import {formatTime} from './Controls';
 import styles from '../pages/Rounds.module.css';
 export {semesterLabel} from '../model/round.mjs';
 
-export function RoundEditor({api,scheduleApi,initial,canPrepare,back,saved,blocked}:{api:RoundsApi;scheduleApi?:SchedulesApi;initial:Round|null;canPrepare:boolean;back:()=>void;saved:(r:RoundResult<Round>)=>void;blocked:()=>void}){
- const [base,setBase]=useState(initial),[draft,setDraft]=useState<RoundInput>(()=>roundEditorInput(initial)),[editing,setEditing]=useState(!initial),[tab,setTab]=useState('configuration');
+export function RoundEditor({api,scheduleApi,client,initial,canPrepare,back,saved,blocked}:{api:RoundsApi;scheduleApi?:SchedulesApi;client?:AuthClient;initial:Round|null;canPrepare:boolean;back:()=>void;saved:(r:RoundResult<Round>)=>void;blocked:()=>void}){
+ const [base,setBase]=useState(initial),[draft,setDraft]=useState<RoundInput>(()=>roundEditorInput(initial)),[editing,setEditing]=useState(!initial),[tab,setTab]=useState(!canPrepare&&client&&initial&&['CHO_PHO_PHONG_DUYET_KY','BI_TRA_LAI','DA_DUYET_KY','DA_PHAT_HANH'].includes(initial.trangThai)?'notice':'configuration');
  const [semester,setSemester]=useState<Semester|null>(null),[audienceReady,setAudienceReady]=useState(false),[classCount,setClassCount]=useState<number|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[uncertain,setUncertain]=useState(false),[remote,setRemote]=useState<RoundResult<Round>|null>(null),[matches,setMatches]=useState<RoundPage|null>(null),[groupSummary,setGroupSummary]=useState<RoundGroups|null>(null);
  const errorRef=useRef<HTMLDivElement>(null),submitting=useRef(false),alive=useRef(true);
  const [scheduleLocked,setScheduleLocked]=useState(false),[scheduleRootLoading,setScheduleRootLoading]=useState(false),[scheduleRootError,setScheduleRootError]=useState('');
+ useEffect(()=>{if(tab==='schedule'&&(!canPrepare||!scheduleApi)){setTab(client?'notice':'configuration');setScheduleLocked(false);}},[tab,canPrepare,scheduleApi,client]);
+ useEffect(()=>{if(!scheduleLocked)setError(current=>current==='Lưu hoặc bỏ thay đổi đang nhập trước khi chuyển màn hình.'?'':current);},[scheduleLocked]);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{if(error){errorRef.current?.scrollIntoView({block:'nearest'});errorRef.current?.focus();}},[error]);
  const dirty=!sameRound(draft,roundEditorInput(base));const writable=canPrepare&&!scheduleLocked&&!scheduleRootLoading&&!scheduleRootError&&(!base||roundWritable(base));
@@ -26,22 +32,23 @@ export function RoundEditor({api,scheduleApi,initial,canPrepare,back,saved,block
  const loadSemesters=useCallback((q:string,p:number,s:AbortSignal)=>api.semesters(q,p,s),[api]);
  const lookupFailure=useCallback((e:unknown)=>setError(roundError(e)),[]);
  useEffect(()=>{
-  setGroupSummary(null);if(!base||editing)return;const controller=new AbortController();
+  setGroupSummary(null);if(!base||editing||!canPrepare)return;const controller=new AbortController();
   void api.groups(base.maHocKy,controller.signal).then(value=>{if(!controller.signal.aborted)setGroupSummary(value);}).catch(()=>{});
   return()=>controller.abort();
- },[api,base?.maHocKy,editing]);
+ },[api,base?.maHocKy,editing,canPrepare]);
  const scheduleSnapshot=useCallback((page:SchedulePage)=>setBase(current=>current&&current.id===page.dotId?{...current,trangThai:page.trangThaiDot,trangThaiXepLichTongHop:page.trangThaiXepLichTongHop,tongSoLop:page.thongKe.tongSoLop,soLopDaXepLich:page.thongKe.soLopDaXepLich,soLopLoiXepLich:page.thongKe.soLopLoiXepLich}:current),[]);
  const scheduleAccepted=useCallback(()=>setBase(current=>current?{...current,trangThaiXepLichTongHop:'DANG_XEP_LICH'}:current),[]);
- async function refreshScheduleRound(signal?:AbortSignal){
+ const refreshScheduleRound=useCallback(async(signal?:AbortSignal)=>{
   if(!base)return;setScheduleRootLoading(true);setScheduleRootError('');
   try{const result=await api.detail(base.id,signal);if(alive.current&&!signal?.aborted){setBase(result.value);if(!editing&&!dirty)setDraft(roundEditorInput(result.value));saved(result);}return result;}
   catch(failure){if(alive.current&&!signal?.aborted)setScheduleRootError(roundError(failure));throw failure;}
   finally{if(alive.current&&!signal?.aborted)setScheduleRootLoading(false);}
- }
+ },[api,base?.id,editing,dirty,saved]);
+ function mayLeave(){const allowed=window.dispatchEvent(new Event('shcn-leave',{cancelable:true}));if(!allowed)setError('Lưu hoặc bỏ thay đổi đang nhập trước khi chuyển màn hình.');return allowed;}
  function changeTab(next:string){
   if(next===tab)return;if(dirty){setError('Lưu hoặc bỏ thay đổi cấu hình trước khi chuyển tab.');return;}
-  if(!window.dispatchEvent(new Event('shcn-leave',{cancelable:true})))return;
-  if(editing)setEditing(false);setTab(next);
+  if(!mayLeave())return;
+  setError('');if(editing)setEditing(false);setTab(next);
   if(tab==='schedule'&&base)void refreshScheduleRound().catch(()=>{});
  }
  function change<K extends keyof RoundInput>(key:K,value:RoundInput[K]){setDraft(d=>({...d,[key]:value}));setNotice('');}
@@ -79,19 +86,20 @@ export function RoundEditor({api,scheduleApi,initial,canPrepare,back,saved,block
   <footer className={styles.footer}><Button disabled={busy} onClick={()=>{if(dirty&&!window.confirm('Bỏ thay đổi chưa lưu?'))return;if(base){setDraft(roundEditorInput(base));setEditing(false);}else back();}}>Bỏ thay đổi</Button><Button variant="primary" type="submit" disabled={busy||uncertain||!writable||!audienceReady||!!base&&!dirty||!base&&(!eligibility?.phanCongHieuLuc||eligibility.coDotDangMo)}>{busy?'Đang lưu…':base?'Lưu thay đổi':'Lưu nháp'}</Button></footer>
  </form>:base?<>
   <Card className={styles.roundCard} title="Cấu hình & Đối tượng" action={writable?<Button icon="pencil" onClick={()=>setEditing(true)}>Sửa thông tin</Button>:undefined}>
-   <dl className={styles.pinned}><div><dt>Tiết ưu tiên</dt><dd>{base.tietUuTienDau} – {base.tietUuTienCuoi}</dd></div><div><dt>Lớp đã đồng bộ</dt><dd>{base.tongSoLop} lớp</dd></div><div><dt>Tiến độ xếp lịch</dt><dd>{base.soLopDaXepLich}/{base.tongSoLop} lớp · {base.soLopLoiXepLich} lỗi</dd></div></dl>
+   <dl className={styles.pinned}><div><dt>Tiết ưu tiên</dt><dd>{base.tietUuTienDau} – {base.tietUuTienCuoi}</dd></div><div><dt>Lớp đã đồng bộ</dt><dd>{base.tongSoLop} lớp</dd></div><div><dt>{canPrepare?'Tiến độ xếp lịch':'Trạng thái lịch'}</dt><dd>{base.soLopDaXepLich}/{base.tongSoLop} lớp{canPrepare?' · '+base.soLopLoiXepLich+' lỗi':' đã xếp lịch'}</dd></div></dl>
    <Table caption="Đối tượng áp dụng" rowKey={g=>g.loaiDoiTuong+':'+g.maDoiTuong} rows={base.doiTuongApDung} columns={[{key:'group',label:'Đối tượng',render:g=>{const item=g.loaiDoiTuong==='KHOA_HOC'?groupSummary?.khoaHoc.find(k=>k.ma===g.maDoiTuong):groupSummary?.lopTreTienDo.find(k=>k.ma===g.maDoiTuong);return item?.ten??(g.loaiDoiTuong==='KHOA_HOC'?'Khóa ':'Lớp trễ tiến độ · ')+g.maDoiTuong;}},{key:'count',label:'Số lớp',numeric:true,render:g=>base.doiTuongApDung.length===1?base.tongSoLop:g.loaiDoiTuong==='LOP'?1:'—'},{key:'from',label:'Từ ngày',render:g=>roundDate(g.tuNgay)},{key:'until',label:'Đến ngày',render:g=>roundDate(g.denNgay)},{key:'mode',label:'Hình thức',render:g=>g.hinhThuc==='ONLINE'?'Trực tuyến / Ms Teams':'Trực tiếp (Offline)'}]}/>
   </Card>
  </>:null;
  return <div className={'shcn-dut page-stack '+styles.roundPage}><header className={styles.roundHeader}>
-  <Button variant="ghost" icon="arrow-left" disabled={busy} onClick={()=>{if(window.dispatchEvent(new Event('shcn-leave',{cancelable:true})))back();}}>Danh sách đợt</Button>
+  <Button variant="ghost" icon="arrow-left" disabled={busy} onClick={()=>{if(mayLeave())back();}}>Danh sách đợt</Button>
   <div className="page-heading"><div><p className="eyebrow">ĐỢT SHCN{base?' · '+base.maHocKy:''}</p><h1>{base?base.tenDot:'Tạo đợt SHCN'}</h1></div><Badge tone={base?roundTone(base.trangThai):'neutral'}>{base?roundStates[base.trangThai as keyof typeof roundStates]:'Chưa lưu'}</Badge></div>
  </header>
  {error&&<div ref={errorRef} tabIndex={-1}><Banner tone="danger" title="Chưa thể hoàn tất">{error}</Banner></div>}{notice&&<Banner tone="success" title={notice}/>}
+ {base&&client&&<RoundPublicationPanel client={client} round={base} locked={editing||dirty||busy||uncertain||scheduleLocked||scheduleRootLoading||!!scheduleRootError} onRefresh={refreshScheduleRound}/>}
  {(scheduleRootLoading||scheduleRootError)&&<Banner tone="warning" title={scheduleRootLoading?'Đang đọc lại thông tin đợt':'Chưa đọc lại được thông tin đợt'} action={scheduleRootError?<Button onClick={()=>void refreshScheduleRound().catch(()=>{})}>Đọc lại thông tin đợt</Button>:undefined}>{scheduleRootError||'Đợi thông tin mới trước khi chỉnh sửa cấu hình.'}</Banner>}
- {scheduleLocked&&<Banner tone="warning" title="Tạm khóa chỉnh sửa đợt">Hoàn tất hoặc đối chiếu thao tác ở tab Xếp lịch &amp; Xếp phòng trước khi sửa cấu hình.</Banner>}
- {base&&!writable&&tab!=='schedule'&&<Banner tone={base.trangThaiXepLichTongHop==='DANG_XEP_LICH'?'warning':'history'} title="Chế độ chỉ đọc">{base.trangThaiXepLichTongHop==='DANG_XEP_LICH'?'Đợt đang chạy xếp lịch. Đợi hoàn tất rồi đọc lại đợt.':canPrepare?'Trạng thái hiện tại không cho phép chỉnh sửa.':'Bạn có quyền xem đợt và mẫu biên bản.'}</Banner>}
+ {canPrepare&&scheduleLocked&&tab!=='notice'&&<Banner tone="warning" title="Tạm khóa chỉnh sửa đợt">Hoàn tất hoặc đối chiếu thao tác ở tab Xếp lịch &amp; Xếp phòng trước khi sửa cấu hình.</Banner>}
+ {base&&!writable&&(base.trangThai!=='DA_PHAT_HANH'||!client)&&tab==='configuration'&&<Banner tone={base.trangThaiXepLichTongHop==='DANG_XEP_LICH'?'warning':'history'} title="Chế độ chỉ đọc">{base.trangThaiXepLichTongHop==='DANG_XEP_LICH'?'Đợt đang chạy xếp lịch. Đợi hoàn tất rồi đọc lại đợt.':canPrepare?'Trạng thái hiện tại không cho phép chỉnh sửa.':'Bạn có quyền xem đợt và mẫu biên bản.'}</Banner>}
  {uncertain&&<Card title="Đối chiếu kết quả lưu"><p>Đọc bản mới trước khi gửi thêm thay đổi.</p><Button disabled={busy} onClick={()=>void readServer()}>{base?'Đọc bản mới':'Đối chiếu danh sách'}</Button>{remote&&<><p>{sameRound(remote.value,draft)?'Nội dung đã khớp bản đang nhập.':'Nội dung hệ thống khác bản đang nhập.'} · {remote.value.tenDot}</p><Button disabled={busy} onClick={()=>{if(window.confirm('Dùng bản hệ thống và bỏ nội dung đang nhập?'))accept(remote);}}>Dùng bản hệ thống</Button></>}{matches&&<><p>{matches.totalElements} đợt trong học kỳ.</p>{matches.items.map(r=><p key={r.id}>{r.tenDot} · {roundStates[r.trangThai as keyof typeof roundStates]}</p>)}<Button disabled={isRoundCreationBlocked(null,matches.items)} onClick={()=>setUncertain(false)}>Đã đối chiếu, tiếp tục tạo</Button></>}</Card>}
- {base?<Tabs label="Chi tiết đợt SHCN" value={tab} onChange={changeTab} items={[{id:'configuration',label:'Cấu hình & Đối tượng',content:configuration},{id:'template',label:'Mẫu biên bản',content:<MinutesTemplatePanel api={api} round={base} canPrepare={writable&&!editing} updated={accept}/>},...(scheduleApi?[{id:'schedule',label:'Xếp lịch & Xếp phòng',content:<RoundSchedulePanel api={scheduleApi} round={base} active={tab==='schedule'} configurationDirty={editing||dirty||uncertain||busy} loadFaculties={api.faculties} onSnapshot={scheduleSnapshot} refreshRound={refreshScheduleRound} onLock={setScheduleLocked} onAccepted={scheduleAccepted}/>}]:[]) ]}/>:configuration}
+ {base?<Tabs label="Chi tiết đợt SHCN" value={tab} onChange={changeTab} items={[{id:'configuration',label:'Cấu hình & Đối tượng',content:configuration},{id:'template',label:'Mẫu biên bản',content:<MinutesTemplatePanel active={tab==='template'} api={api} round={base} canPrepare={canPrepare} writeBlocked={editing||scheduleLocked||scheduleRootLoading||!!scheduleRootError||base.trangThaiXepLichTongHop==='DANG_XEP_LICH'} updated={accept}/>},...(canPrepare&&scheduleApi?[{id:'schedule',label:'Xếp lịch & Xếp phòng',content:<RoundSchedulePanel api={scheduleApi} round={base} active={tab==='schedule'} configurationDirty={editing||dirty||uncertain||busy} loadFaculties={api.faculties} onSnapshot={scheduleSnapshot} refreshRound={refreshScheduleRound} onLock={setScheduleLocked} onAccepted={scheduleAccepted}/>}]:[]),...(client?[{id:'notice',label:'Thông báo & Trình ký',content:tab==='notice'?<RoundNoticePanel client={client} round={base} onRefresh={refreshScheduleRound} onLock={setScheduleLocked}/>:null}]:[]) ]}/>:configuration}
  </div>;
 }
