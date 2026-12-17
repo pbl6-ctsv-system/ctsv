@@ -61,7 +61,7 @@ try {
     assert.ok(s.requests.includes('/tong-quan'));
     await p.getByText('Cố vấn lớp',{exact:true}).first().waitFor();
     await button(p,'Mở tất cả').click();
-    assert.equal(await p.getByRole('button',{name:/^Chạy riêng /}).count(),24);
+    assert.equal(await p.getByRole('button',{name:/^Chạy riêng /}).count(),25);
     assert.equal(await p.getByText('Ngành nội bộ',{exact:true}).count(),0);
     assert.equal(await p.getByRole('tab').count(),2);
   });
@@ -79,7 +79,7 @@ try {
     await p.getByText('Cập nhật dữ liệu học kỳ').waitFor();
     await p.keyboard.press('Escape');
     await button(p,'Xóa bộ lọc').click();
-    await p.getByText('26 lượt',{exact:true}).waitFor();
+    await p.getByText('29 lượt',{exact:true}).waitFor();
     await button(p,'Trang sau').click();
     await p.getByRole('tab',{name:/Tài nguyên/}).click();
     await p.getByRole('tab',{name:/Lịch sử/}).click();
@@ -90,7 +90,7 @@ try {
     await openPage(p);
     await button(p,'Xem lại và chạy').click();
     const dialog=p.getByRole('dialog');
-    assert.equal(await dialog.locator('ol li').count(),26);
+    assert.equal(await dialog.locator('ol li').count(),27);
     await dialog.getByText('Ảnh hưởng đến dữ liệu đang sử dụng').waitFor();
     await dialog.getByRole('textbox').fill('  abc ');
     await button(dialog,'Xác nhận chạy').click();
@@ -263,7 +263,7 @@ try {
       await snap('run');
       await p.keyboard.press('Escape');
       await button(p,'Xóa bộ lọc').click();
-      await p.getByText('26 lượt',{exact:true}).waitFor();
+      await p.getByText('29 lượt',{exact:true}).waitFor();
       if(width===390) await p.getByRole('tablist').evaluate(el=>el.scrollIntoView({block:'start'}));
       await snap('history');
       const historyTab=p.getByRole('tab',{name:/Lịch sử/});
@@ -365,7 +365,7 @@ try {
     await p.getByRole('searchbox',{name:'Tìm mã nhóm'}).fill(crypto.randomUUID());
     await p.getByText('Không có lượt phù hợp').waitFor();
     await button(p,'Xóa bộ lọc').click();
-    await p.getByText('26 lượt',{exact:true}).waitFor();
+    await p.getByText('29 lượt',{exact:true}).waitFor();
     assert.equal(s.posts.length,0);
   });
   await scenario('invalid receipt',async(p,s)=>{
@@ -385,7 +385,7 @@ try {
     await openPage(p);
     await button(p,'Tùy chọn').click();
     await button(p,'Chọn tất cả').click();
-    await p.getByText('Đã chọn 26/26').waitFor();
+    await p.getByText('Đã chọn 27/27').waitFor();
     await button(p,'Bỏ chọn').click();
     assert.ok(await button(p,'Xem lại và chạy').isDisabled());
     await button(p,'Chi tiết Cán bộ').click();
@@ -625,7 +625,7 @@ try {
   await scenario('terminal on first detail refreshes history',async(p,s)=>{
     await openPage(p);
     await p.getByRole('tab',{name:/Lịch sử/}).click();
-    await p.getByText('26 lượt',{exact:true}).waitFor();
+    await p.getByText('29 lượt',{exact:true}).waitFor();
     await button(p,'Tùy chọn').click();
     await p.getByLabel('Chọn Cán bộ',{exact:true}).check();
     await p.getByRole('tab',{name:/Lịch sử/}).click();
@@ -641,7 +641,7 @@ try {
       return true;
     };
     await button(dialog,'Xác nhận chạy').click();
-    await p.getByText('27 lượt',{exact:true}).waitFor();
+    await p.getByText('30 lượt',{exact:true}).waitFor();
     const row=p.getByRole('row').filter({hasText:'Cán bộ'}).first();
     await row.getByText('Đang chạy').waitFor();
     s.finish(s.data.latestGroup);
@@ -658,7 +658,7 @@ try {
       await p.getByRole('status').getByText(name,{exact:true}).waitFor();
     }
     await p.getByRole('tab',{name:/Lịch sử/}).click();
-    await p.getByText('28 lượt',{exact:true}).waitFor();
+    await p.getByText('31 lượt',{exact:true}).waitFor();
     await button(p,'Chi tiết lượt Cán bộ').first().click();
     await p.locator('aside').getByText('Đang chạy',{exact:true}).waitFor();
     s.finish(s.data.activeGroups[0]);

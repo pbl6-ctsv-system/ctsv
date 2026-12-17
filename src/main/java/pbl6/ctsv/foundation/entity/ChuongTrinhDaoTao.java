@@ -2,8 +2,8 @@ package pbl6.ctsv.foundation.entity;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
-
 import java.time.OffsetDateTime;
+import pbl6.ctsv.foundation.units.entity.DonVi;
 
 import org.hibernate.annotations.DynamicInsert;
 import org.hibernate.annotations.DynamicUpdate;
@@ -32,6 +32,9 @@ public class ChuongTrinhDaoTao {
 
     @Column(name="nganh_quoc_gia_id", nullable=true)
     private Long nganhQuocGiaId;
+
+    @Column(name="khoa_quan_ly_id", nullable=true)
+    private Long khoaQuanLyId;
 
     @Nationalized
     @Column(name="cap_dao_tao_so_nguon", nullable=true, length=512)
@@ -87,6 +90,10 @@ public class ChuongTrinhDaoTao {
     @Nationalized
     @Column(name="nganh_quoc_gia_id_goc_nguon", nullable=true, length=512)
     private String nganhQuocGiaIdGocNguon;
+
+    @Nationalized
+    @Column(name="khoa_quan_ly_id_goc_nguon", nullable=true, length=512)
+    private String khoaQuanLyIdGocNguon;
 
     @Nationalized
     @Column(name="hoc_ky_bat_dau_id_goc_nguon", nullable=true, length=512)
@@ -148,6 +155,10 @@ public class ChuongTrinhDaoTao {
     private NganhQuocGia nganhQuocGia;
 
     @ManyToOne(fetch=FetchType.LAZY)
+    @JoinColumn(name="khoa_quan_ly_id", insertable=false, updatable=false)
+    private DonVi khoaQuanLy;
+
+    @ManyToOne(fetch=FetchType.LAZY)
     @JoinColumn(name="hoc_ky_bat_dau_id", insertable=false, updatable=false)
     private HocKy hocKyBatDau;
 
@@ -168,6 +179,8 @@ public class ChuongTrinhDaoTao {
     public void setTen(String value) { this.ten = value; }
     public Long getNganhQuocGiaId() { return nganhQuocGiaId; }
     public void setNganhQuocGiaId(Long value) { this.nganhQuocGiaId = value; }
+    public Long getKhoaQuanLyId() { return khoaQuanLyId; }
+    public void setKhoaQuanLyId(Long value) { this.khoaQuanLyId = value; }
     public String getCapDaoTaoSoNguon() { return capDaoTaoSoNguon; }
     public void setCapDaoTaoSoNguon(String value) { this.capDaoTaoSoNguon = value; }
     public BigDecimal getSoTinChi() { return soTinChi; }
@@ -198,6 +211,8 @@ public class ChuongTrinhDaoTao {
     public void setThoiDiemCapNhat(OffsetDateTime value) { this.thoiDiemCapNhat = value; }
     public String getNganhQuocGiaIdGocNguon() { return nganhQuocGiaIdGocNguon; }
     public void setNganhQuocGiaIdGocNguon(String value) { this.nganhQuocGiaIdGocNguon = value; }
+    public String getKhoaQuanLyIdGocNguon() { return khoaQuanLyIdGocNguon; }
+    public void setKhoaQuanLyIdGocNguon(String value) { this.khoaQuanLyIdGocNguon = value; }
     public String getHocKyBatDauIdGocNguon() { return hocKyBatDauIdGocNguon; }
     public void setHocKyBatDauIdGocNguon(String value) { this.hocKyBatDauIdGocNguon = value; }
     public String getHocKyKetThucIdGocNguon() { return hocKyKetThucIdGocNguon; }
@@ -227,6 +242,7 @@ public class ChuongTrinhDaoTao {
     public Boolean getDangHienDienNguon() { return dangHienDienNguon; }
     public void setDangHienDienNguon(Boolean value) { this.dangHienDienNguon = value; }
     public NganhQuocGia getNganhQuocGia() { return nganhQuocGia; }
+    public DonVi getKhoaQuanLy() { return khoaQuanLy; }
     public HocKy getHocKyBatDau() { return hocKyBatDau; }
     public HocKy getHocKyKetThuc() { return hocKyKetThuc; }
     public HeThongNgoai getHeThongNguon() { return heThongNguon; }

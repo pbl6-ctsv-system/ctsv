@@ -30,7 +30,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Neutral 26-resource DAG sync group orchestrator (100% subsystem-agnostic across DRL, HB, SHCN, MGHP).
+ * Neutral 27-resource DAG sync group orchestrator (100% subsystem-agnostic across DRL, HB, SHCN, MGHP).
  *
  * <p>Implements strict Tier 0 -&gt; Tier 1 -&gt; Tier 2 -&gt; Tier 3 locking, 0 ms startup/shutdown windows via
  * {@link SyncLockProtocol.GroupLease}, transitive {@code PARENT_FAILED} skipping, dirty-ancestor retry pull-in,

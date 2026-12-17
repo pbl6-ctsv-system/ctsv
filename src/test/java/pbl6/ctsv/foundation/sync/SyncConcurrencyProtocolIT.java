@@ -834,7 +834,7 @@ class SyncConcurrencyProtocolIT {
     @ParameterizedTest(name = "While {0} applies a page the other transaction must wait")
     @ValueSource(strings = {"programs", "national-majors"})
     void parentAndChildCannotCrossInsideAPage(String first) throws Exception {
-        var fixture = SyncReadFixture.create(new JdbcTemplate(ds), Set.of("plans"));
+        var fixture = SyncReadFixture.create(new JdbcTemplate(ds), Set.of("units", "plans"));
         long source = fixture.sourceId();
         var epoch = fixture.epoch();
         var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE, 5000);

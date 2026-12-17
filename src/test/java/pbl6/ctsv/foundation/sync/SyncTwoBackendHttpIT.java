@@ -153,13 +153,13 @@ class SyncTwoBackendHttpIT {
     void sequentialAllAndCustomFullAndIncrementalGroupsWithoutRestartOrTtlWait() throws Exception {
         long initialPid = provider.process.pid();
 
-        // Group 1: ALL (24 resources, full bootstrap) under maxSlots=2; inactive unit 1100002 must link cleanly.
+        // Group 1: ALL (27 resources, full bootstrap) under maxSlots=2; inactive unit 1100002 must link cleanly.
         UUID fullAllGroup = dispatchAndVerifyAll(SyncResourceRegistry.Scope.ALL, null, "ALL full bootstrap");
         assertThat(scalar(ds, "SELECT COUNT(DISTINCT tai_nguyen) FROM dbo.dong_bo_luot WHERE goi_id='"
-                + fullAllGroup + "' AND che_do='full' AND so_ban_ghi>0 AND tai_nguyen NOT IN(N'tuition-paid-lines',N'tuition-due-lines')")).isEqualTo(24);
+                + fullAllGroup + "' AND che_do='full' AND so_ban_ghi>0 AND tai_nguyen NOT IN(N'tuition-paid-lines',N'tuition-due-lines')")).isEqualTo(25);
         assertThat(scalar(ds, "SELECT COUNT(*) FROM dbo.dong_bo_luot WHERE goi_id='" + fullAllGroup
-                + "' AND trang_thai='SUCCESS'")).isEqualTo(26);
-        for (String resource : List.of("units", "classes", "students")) {
+                + "' AND trang_thai='SUCCESS'")).isEqualTo(27);
+        for (String resource : List.of("units", "programs", "classes", "students")) {
             var row = SyntheticFixture.resource(resource).path("rows").get(1);
             if ("units".equals(resource)) {
                 assertThat(row.path("ID").asLong()).isEqualTo(1100002L);
@@ -222,10 +222,10 @@ class SyncTwoBackendHttpIT {
         SyntheticFixture.write(SyntheticFixture.resource("ethnicities"),
                 SyntheticFixture.resource("ethnicities").path("rows").get(0));
 
-        // Immediately run a second ALL (24 resources, incremental) — still same Provider PID, maxSlots=2 never exhausted!
+        // Immediately run a second ALL (27 resources, incremental) — still same Provider PID, maxSlots=2 never exhausted!
         UUID incrementalAllGroup = dispatchAndVerifyAll(SyncResourceRegistry.Scope.ALL, null, "ALL incremental follow-up");
         assertThat(scalar(ds, "SELECT COUNT(DISTINCT tai_nguyen) FROM dbo.dong_bo_luot WHERE goi_id='"
-                + incrementalAllGroup + "' AND che_do='incremental' AND trang_thai='SUCCESS'")).isEqualTo(24);
+                + incrementalAllGroup + "' AND che_do='incremental' AND trang_thai='SUCCESS'")).isEqualTo(25);
         assertThat(provider.process.pid()).as("Provider must never restart across sequential ALL/CUSTOM runs")
                 .isEqualTo(initialPid);
     }
@@ -319,8 +319,8 @@ class SyncTwoBackendHttpIT {
     @Test
     @Order(4)
     void measureActualThousandRowExportWithoutClaimingFullScaleCapacity() throws Exception {
-        assertThat(timeline).hasSize(24);
-        assertThat(SisProviderHarness.providerScalar("SELECT COUNT(*) FROM sys.change_tracking_tables")).isEqualTo(26);
+        assertThat(timeline).hasSize(25);
+        assertThat(SisProviderHarness.providerScalar("SELECT COUNT(*) FROM sys.change_tracking_tables")).isEqualTo(27);
         sourceSql("""
                 SET IDENTITY_INSERT dbo.LichSuDungPhong ON;
                 WITH n AS (

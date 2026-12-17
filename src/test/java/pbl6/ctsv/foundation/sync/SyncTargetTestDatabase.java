@@ -236,6 +236,18 @@ public final class SyncTargetTestDatabase {
                 WHERE schema_id >= 5 AND schema_id < 16384
                   AND name NOT IN (N'dbo', N'guest', N'INFORMATION_SCHEMA', N'sys')
                 """);
+        executeAll(connection, """
+                SELECT N'DROP USER ' + QUOTENAME(name)
+                FROM sys.database_principals
+                WHERE type = 'S' AND authentication_type = 0
+                  AND name NOT IN (N'dbo', N'guest', N'INFORMATION_SCHEMA', N'sys')
+                """);
+        executeAll(connection, """
+                SELECT N'DROP ROLE ' + QUOTENAME(name)
+                FROM sys.database_principals
+                WHERE type = 'R' AND is_fixed_role = 0 AND principal_id > 0
+                  AND name <> N'public'
+                """);
     }
 
     private static void executeAll(Connection connection, String query) throws SQLException {

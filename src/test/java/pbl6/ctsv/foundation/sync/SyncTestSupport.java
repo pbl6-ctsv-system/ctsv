@@ -428,6 +428,7 @@ final class SyncTestSupport {
         m.put("education_level_code", null);
         m.put("new_name", null);
         m.put("curriculum_type", null);
+        m.put("management_unit_source_id", null);
         return m;
     }
 

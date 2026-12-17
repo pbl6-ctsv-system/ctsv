@@ -1,3 +1,13 @@
+## Current delta — Foundation SYNC V10 alignment / V107 (17/12/2026)
+
+`V107__foundation_program_unit_and_course_sections.sql` aligns Foundation schema with `daotao` Flyway `V10` (`27` canonical CT-26 resources; `V1–V106` unchanged):
+
+- `foundation.entity.ChuongTrinhDaoTao` (`dbo.chuong_trinh_dao_tao`): adds nullable `khoa_quan_ly_id` (`FK → dbo.don_vi(id)`, `ix_chuong_trinh_dao_tao_khoa_quan_ly_id`), raw provenance `khoa_quan_ly_id_goc_nguon nvarchar(512) NULL`, and read-only LAZY `@ManyToOne` `khoaQuanLy`. `programs` mapping version bumps to `ct26-programs-management-unit-1` and adds `units` as a direct DAG parent.
+- `foundation.entity.LopHocPhan` (`@Entity(name = "FoundationLopHocPhan")`, `dbo.lop_hoc_phan`): maps CT-26 resource #27 (`course-sections` ← `DaoTao dbo.LopHocPhan`) with distinct JPA entity name to avoid colliding with `shcn.lichhop.entity.LopHocPhan`. Scalar FK writes + read-only LAZY `@ManyToOne` relations (`heThongNguon`, `hocKy`, `canBo`, `hocPhan`), no cascade; `ma_lop_hoc_phan varchar(128)` non-blank CHECK, `ngay_cap_nhat_nguon datetimeoffset(7)`, standard Foundation sync columns (`ma_dinh_danh_ben_ngoai`, `dang_hien_dien_nguon NOT NULL DEFAULT 1`, `sha256_ban_ghi_nguon varchar(64)`).
+- Extends `dbo.dong_bo_goi.ck_dong_bo_goi_tong_so_muc` and `dbo.dong_bo_goi_muc.ck_dong_bo_goi_muc_thu_tu` bounds from `<= 26` to `<= 27`.
+
+---
+
 ## Học bổng T08.4/5 + NCTDT-06 / V97 (13/12/2026)
 
 `kkht.kiemtra.entity.KiemTraKetQua` maps new `hb_kiem_tra_ket_qua`: each submitted dossier references an exact sealed Council revision and frozen business PDF/version, sender/time and actor-bound intent receipt. A submitted row can receive one terminal PP conclusion (`changes_requested` or `confirmed`), reason/time/receipt protected by SQL rowversion CAS. All authorized PP may process submitted dossiers; there is no individual assignment column, account grant or global PP round.read grant. History is retained without a two-version limit.

@@ -24,6 +24,8 @@ import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.foundation.entity.CanBo;
+import pbl6.ctsv.foundation.entity.ChuongTrinhDaoTao;
+import pbl6.ctsv.foundation.entity.LopHocPhan;
 import pbl6.ctsv.foundation.entity.PhanCongCoVanLop;
 import pbl6.ctsv.foundation.repository.NhomCtdtDanhMucRepository;
 import pbl6.ctsv.foundation.sync.SyncContractAndSchemaTest.CourseMapping;
@@ -333,7 +335,9 @@ class SyncSchemaAndMigrationIT {
                 Integer.class)).isZero();
 
         List<String> activeTables = new ArrayList<>();
-        SyncResourceRegistry.all().stream().filter(r -> !r.spec().aggregationInput()).forEach(r -> activeTables.add(r.targetTable()));
+        SyncResourceRegistry.all().stream()
+                .filter(r -> !r.spec().aggregationInput() && !r.targetTable().equals("lop_hoc_phan"))
+                .forEach(r -> activeTables.add(r.targetTable()));
         assertThat(activeTables).hasSize(24).doesNotContain("nganh_noi_bo");
         var v84Tables = new ArrayList<>(activeTables);
         v84Tables.add("nganh_noi_bo");
@@ -505,10 +509,51 @@ class SyncSchemaAndMigrationIT {
                 .extracting(p -> p.code(), p -> p.nationalMajorId())
                 .containsExactlyInAnyOrder(tuple("CT-UP", national), tuple("CT-NULL", null));
 
-        // Stage 6: V93 -> latest + Hibernate ddl-auto=validate & JPA entity round-trip.
+        // Stage 6: V93 -> latest (V107) + V107 schema/constraint checks + Hibernate ddl-auto=validate & JPA entity round-trip.
         SyncTargetTestDatabase.migrateTo(null).validate();
         assertThat(jdbc.queryForObject("SELECT ct_version FROM dbo.dong_bo_trang_thai WHERE luot_thanh_cong = ?",
                 Long.class, oldRun)).isEqualTo(12L);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys.columns
+                WHERE object_id = OBJECT_ID(N'dbo.chuong_trinh_dao_tao')
+                  AND name IN (N'khoa_quan_ly_id', N'khoa_quan_ly_id_goc_nguon')
+                  AND is_nullable = 1
+                """, Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys.columns
+                WHERE object_id = OBJECT_ID(N'dbo.lop_hoc_phan')
+                  AND ((name = N'ma_dinh_danh_ben_ngoai' AND is_nullable = 0)
+                    OR (name = N'dang_hien_dien_nguon' AND is_nullable = 0)
+                    OR (name = N'ma_lop_hoc_phan' AND is_nullable = 0)
+                    OR (name = N'ngay_cap_nhat_nguon' AND is_nullable = 0))
+                """, Integer.class)).isEqualTo(4);
+        UUID v107Group = UUID.randomUUID();
+        jdbc.update("""
+                INSERT dbo.dong_bo_goi(id, he_thong_nguon_id, pham_vi, tai_nguyen_yeu_cau_json, trang_thai, chu_so_huu, tong_so_muc)
+                VALUES (?, ?, N'ALL', N'["course-sections"]', N'RUNNING', NEWID(), 27)
+                """, v107Group, v85SourceId);
+        jdbc.update("""
+                INSERT dbo.dong_bo_goi_muc(goi_id, tai_nguyen, thu_tu, trang_thai)
+                VALUES (?, N'course-sections', 27, N'PENDING')
+                """, v107Group);
+        SyncTargetTestDatabase.assertRootSqlError(() -> jdbc.update("""
+                INSERT dbo.dong_bo_goi(id, he_thong_nguon_id, pham_vi, tai_nguyen_yeu_cau_json, trang_thai, chu_so_huu, tong_so_muc)
+                VALUES (?, ?, N'ALL', N'["course-sections"]', N'RUNNING', NEWID(), 28)
+                """, UUID.randomUUID(), v85SourceId), 547);
+        SyncTargetTestDatabase.assertRootSqlError(() -> jdbc.update("""
+                INSERT dbo.dong_bo_goi_muc(goi_id, tai_nguyen, thu_tu, trang_thai)
+                VALUES (?, N'units', 28, N'PENDING')
+                """, v107Group), 547);
+        jdbc.update("DELETE dbo.dong_bo_goi_muc WHERE goi_id = ?; DELETE dbo.dong_bo_goi WHERE id = ?", v107Group, v107Group);
+        long v107PlanId = jdbc.queryForObject(
+                "INSERT dbo.hoc_ky(ma, he_thong_nguon_id, ma_dinh_danh_ben_ngoai) OUTPUT INSERTED.id VALUES (N'HK-V107', ?, N'V107-P1')",
+                Long.class, v85SourceId);
+        for (String badCode : List.of("", "   ", "\t  \r\n  ", "SHORT10CHR")) {
+            SyncTargetTestDatabase.assertRootSqlError(() -> jdbc.update("""
+                    INSERT dbo.lop_hoc_phan(he_thong_nguon_id, ma_dinh_danh_ben_ngoai, ma_lop_hoc_phan, hoc_ky_id, ngay_cap_nhat_nguon)
+                    VALUES (?, N'V107-BAD', ?, ?, TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00'))
+                    """, v85SourceId, badCode, v107PlanId), 547);
+        }
         assertHibernateValidateAndEntityRoundTrip(ds, unitLegacyOne, legacyStaff1, legacyAdvisorId);
     }
 
@@ -521,12 +566,15 @@ class SyncSchemaAndMigrationIT {
                 var jdbc = new JdbcTemplate(new SingleConnectionDataSource(c, true));
                 long source = jdbc.queryForObject("INSERT dbo.he_thong_ngoai(ma) OUTPUT INSERTED.id VALUES(?)",
                         Long.class, "SYN-NCTDT07-SYNC-" + UUID.randomUUID());
+                long unit = jdbc.queryForObject(
+                        "INSERT dbo.don_vi(ma,ten,he_thong_nguon_id,ma_dinh_danh_ben_ngoai) OUTPUT INSERTED.id VALUES(?,N'Khoa CNTT',?,N'9000')",
+                        Long.class, "SYN-UNIT-" + UUID.randomUUID(), source);
                 long national = jdbc.queryForObject(
                         "INSERT dbo.nganh_quoc_gia(ma,he_thong_nguon_id,ma_dinh_danh_ben_ngoai) OUTPUT INSERTED.id VALUES(?,?,N'9001')",
                         Long.class, "SYN-NCTDT07-" + UUID.randomUUID(), source);
                 UUID epoch = UUID.randomUUID();
                 UUID owner = UUID.randomUUID();
-                for (String resource : List.of("national-majors", "programs")) {
+                for (String resource : List.of("units", "national-majors", "programs")) {
                     jdbc.update("""
                             INSERT dbo.dong_bo_trang_thai(he_thong_nguon_id,tai_nguyen,the_he,chu_so_huu,source_epoch,ct_version,dang_ghi_do)
                             VALUES(?,?,1,?,?,10,0)
@@ -542,6 +590,7 @@ class SyncSchemaAndMigrationIT {
                         .put("code", "SYN-DIRECT")
                         .put("name", "CTĐT liên kết trực tiếp")
                         .put("national_major_source_id", "9001")
+                        .put("management_unit_source_id", "9000")
                         .put("internal_major_source_id", "999999");
                 var item = SyncTestSupport.upsertItem(9002L, null, data);
                 var page = SyncTestSupport.fullPage(epoch, UUID.randomUUID(), 10L, null, item);
@@ -557,8 +606,12 @@ class SyncSchemaAndMigrationIT {
                 assertThat(local).isNotEqualTo(9002L);
                 assertThat(jdbc.queryForObject("SELECT nganh_quoc_gia_id FROM dbo.chuong_trinh_dao_tao WHERE id=?",
                         Long.class, local)).isEqualTo(national);
+                assertThat(jdbc.queryForObject("SELECT khoa_quan_ly_id FROM dbo.chuong_trinh_dao_tao WHERE id=?",
+                        Long.class, local)).isEqualTo(unit);
+                assertThat(jdbc.queryForObject("SELECT khoa_quan_ly_id_goc_nguon FROM dbo.chuong_trinh_dao_tao WHERE id=?",
+                        String.class, local)).isEqualTo("9000");
                 assertThat(jdbc.queryForObject("SELECT phien_ban_anh_xa FROM dbo.chuong_trinh_dao_tao WHERE id=?",
-                        String.class, local)).isEqualTo("ct26-programs-national-major-1");
+                        String.class, local)).isEqualTo("ct26-programs-management-unit-1");
                 assertThat(jdbc.queryForObject("SELECT OBJECT_ID(N'dbo.nganh_noi_bo',N'U')", Integer.class)).isNull();
                 assertThat(new JdbcFoundationTarget("programs").apply(c, source, item)).isEqualTo(local);
             } finally {
@@ -795,6 +848,8 @@ class SyncSchemaAndMigrationIT {
             assertThat(emf.getMetamodel().entity(DonVi.class)).isNotNull();
             assertThat(emf.getMetamodel().entity(CanBo.class)).isNotNull();
             assertThat(emf.getMetamodel().entity(PhanCongCoVanLop.class)).isNotNull();
+            assertThat(emf.getMetamodel().entity(ChuongTrinhDaoTao.class)).isNotNull();
+            assertThat(emf.getMetamodel().entity(LopHocPhan.class)).isNotNull();
             try (var em = emf.createEntityManager()) {
                 DonVi unit = em.find(DonVi.class, unitId);
                 assertThat(unit).isNotNull();

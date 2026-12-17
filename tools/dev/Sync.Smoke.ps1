@@ -49,7 +49,7 @@ try{
     Assert (($afterRestart.checkpoints|ConvertTo-Json -Compress) -eq ($second.checkpoints|ConvertTo-Json -Compress)) 'E: repeated setup preserves checkpoints'
     Assert (($afterRestart.fixture|ConvertTo-Json -Compress) -eq ($second.fixture|ConvertTo-Json -Compress)) 'E: repeated setup preserves fixture IDs/revision'
     Assert ($second.registryCount -eq 1) 'E: one source registry only'
-    Assert ($second.migrations.Count -eq 8 -and @($second.migrations|Where-Object {-not $_.success}).Count -eq 0) 'SIS V1-V8 migration successful'
+    Assert ($second.migrations.Count -eq 10 -and @($second.migrations|Where-Object {-not $_.success}).Count -eq 0) 'SIS V1-V10 migration successful'
     Assert ($second.options[0].snapshot_state -eq 'ON' -and $second.tracking[0].retention_period -eq 90) 'SNAPSHOT ON / CT retention 90 days'
     @{date=(Get-Date).ToUniversalTime().ToString('o');transport='REAL HTTPS + SQL Server';databases=@('sis_dev','ctsv_dev');checks=$checks.ToArray();before=$initial;after=$second}|ConvertTo-Json -Depth 15|Set-Content (Join-Path $syncHome 'smoke-manifest.json')
     Write-Output "Sync real smoke: $($checks.Count) PASS; private sync/smoke-manifest.json. Provider stopped; regular dev launcher unchanged."

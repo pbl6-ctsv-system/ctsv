@@ -47,19 +47,40 @@ class SyncContractAndSchemaTest {
     // ---- Catalog, contract lockstep, and retired-field rejection ----
 
     @Test
-    void catalogExposesAll26Ct26ResourcesIncludingUnits() {
+    void catalogExposesAll27Ct26ResourcesIncludingUnitsAndCourseSections() {
         var resources = SyncResourceRegistry.all();
-        assertThat(resources).hasSize(26);
+        assertThat(resources).hasSize(27);
         assertThat(resources.stream().map(SyncResourceRegistry.Entry::resource).toList())
                 .doesNotHaveDuplicates()
-                .contains("staff", "class-advisors", "class-officers", "students", "units")
+                .contains("staff", "class-advisors", "class-officers", "students", "units", "course-sections")
                 .doesNotContain("internal-majors");
         assertThat(SyncResourceRegistry.spec("programs").fields())
                 .extracting(SyncResourceRegistry.Field::json)
-                .contains("national_major_source_id")
+                .contains("national_major_source_id", "management_unit_source_id")
                 .doesNotContain("internal_major_source_id");
+        var programUnit = SyncResourceRegistry.spec("programs").fields().stream()
+                .filter(f -> f.json().equals("management_unit_source_id"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(programUnit.parent()).isEqualTo("don_vi");
+        assertThat(programUnit.target()).isEqualTo("khoa_quan_ly_id");
+        assertThat(programUnit.raw()).isEqualTo("khoa_quan_ly_id_goc_nguon");
+        assertThat(programUnit.nullable()).isTrue();
         assertThat(SyncResourceRegistry.spec("programs").fields())
                 .noneMatch(field -> field.target().contains("nganh_noi_bo"));
+
+        var sections = SyncResourceRegistry.spec("course-sections");
+        assertThat(sections.table()).isEqualTo("LopHocPhan");
+        assertThat(sections.target()).isEqualTo("lop_hoc_phan");
+        assertThat(sections.fields()).extracting(SyncResourceRegistry.Field::target).containsExactly(
+                "ma_dinh_danh_ben_ngoai", "ma_lop_hoc_phan", "ten_lop_hoc_phan",
+                "hoc_ky_id", "can_bo_id", "hoc_phan_id", "ngay_cap_nhat_nguon");
+        assertThat(sections.fields().stream().filter(f -> f.parent() != null)
+                .map(f -> f.json() + "->" + f.parent() + ":" + f.target() + ":" + f.raw()).toList())
+                .containsExactly(
+                        "plan_source_id->hoc_ky:hoc_ky_id:hoc_ky_id_goc_nguon",
+                        "staff_source_id->can_bo:can_bo_id:can_bo_id_goc_nguon",
+                        "course_source_id->hoc_phan:hoc_phan_id:hoc_phan_id_goc_nguon");
 
         var units = SyncResourceRegistry.spec("units");
         assertThat(units.table()).isEqualTo("DonVi");
@@ -140,7 +161,7 @@ class SyncContractAndSchemaTest {
         assertThat(positionCode.localType()).isEqualTo("nvarchar(64)");
         assertThat(positionCode.nullable()).isFalse();
 
-        assertThat(List.of("staff", "class-advisors", "class-officers")).allSatisfy(name ->
+        assertThat(List.of("staff", "class-advisors", "class-officers", "course-sections")).allSatisfy(name ->
                 assertThat(new JdbcFoundationTarget(name).resource()).isEqualTo(name));
     }
 
@@ -167,7 +188,7 @@ class SyncContractAndSchemaTest {
             assertThat(entry.maxBytes()).isEqualTo(profile.required("maxBytes").asLong());
             assertThat(entry.deadlineSeconds()).isEqualTo(profile.required("deadlineSeconds").asLong());
         }
-        assertThat(ct26Names).hasSize(26).contains("units", "staff", "class-advisors");
+        assertThat(ct26Names).hasSize(27).contains("units", "staff", "class-advisors", "course-sections");
 
         for (var entry : SyncResourceRegistry.all()) {
             var resource = entry.spec();
@@ -219,9 +240,9 @@ class SyncContractAndSchemaTest {
     @Test
     void contractBytesArePinnedAcrossRepositories() throws Exception {
         var expected = Map.of(
-                "ct26-resources.json", "0738cd9b04f5f91b2d5cff3f372aa074237346d735cb8c2e9918d7b78548ac55",
-                "foundation-resources.json", "3d394f433a8063a5af03780d947d34d7e2573782655090d42e84dd0defdf130f",
-                "sis-ct26.schema.json", "605ffec3fcf9059d920fcc4fe188e5bfd7d1415334ba09e676f55b9df8627567");
+                "ct26-resources.json", "94b0b7c2fc7febb3f39e7fc901613132e923383e2ce5dcb3327b9347d5c826c7",
+                "foundation-resources.json", "dcf7ac93faa8d4d9ccfe2a5ada8dab0a9107f3e8ccfc504089ec846e7460eebc",
+                "sis-ct26.schema.json", "742e883637c786f8493d7234dc9545b3f24086ca9b701b9319f6a226f361a1c6");
         var utf8 = StandardCharsets.UTF_8;
         for (var entry : expected.entrySet()) {
             try (var in = getClass().getResourceAsStream("/contracts/" + entry.getKey())) {
@@ -257,6 +278,18 @@ class SyncContractAndSchemaTest {
             assertThatThrownBy(() -> schema.validate(SyncTestSupport.wirePage(bad)))
                     .isInstanceOf(IllegalArgumentException.class);
         }
+
+        var secSchema = new CtSchema("course-sections");
+        var secData = SyncTestSupport.wireFixture("course-sections");
+        secSchema.validate(SyncTestSupport.wirePage(secData));
+        for (var badSec : List.of(
+                secData.deepCopy().put("course_class_code", "1234567890"),
+                secData.deepCopy().put("course_class_code", "           "),
+                secData.deepCopy().putNull("course_class_code"),
+                secData.deepCopy().put("updated_at", "2026-11-12T01:02:03+07:00"))) {
+            assertThatThrownBy(() -> secSchema.validate(SyncTestSupport.wirePage(badSec)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test
@@ -265,7 +298,7 @@ class SyncContractAndSchemaTest {
         for (String resource : SyncTestSupport.wireResources()) {
             validators.put(resource, new CtSchema(resource));
         }
-        assertThat(validators).hasSize(26);
+        assertThat(validators).hasSize(27);
         for (var entry : validators.entrySet()) {
             var data = SyncTestSupport.wireFixture(entry.getKey());
             entry.getValue().validate(SyncTestSupport.wirePage(data));
@@ -540,8 +573,8 @@ class SyncContractAndSchemaTest {
                 when(rs.getObject(3)).thenReturn("CNTT");
                 when(rs.getObject(4)).thenReturn(10L);
                 when(rs.getObject(5)).thenReturn("80001");
-                when(rs.getObject(23)).thenReturn(Boolean.TRUE);
-                when(rs.getObject(24)).thenReturn("normalized");
+                when(rs.getObject(25)).thenReturn(Boolean.TRUE);
+                when(rs.getObject(26)).thenReturn("normalized");
             } else if (sql.contains("FROM dbo.dong_bo_luot")) {
                 when(rs.next()).thenReturn(true, false);
                 when(rs.getString(1)).thenReturn("11111111-1111-4111-8111-111111111111");

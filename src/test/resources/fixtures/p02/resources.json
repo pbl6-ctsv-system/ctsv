@@ -270,7 +270,8 @@
           "InUse": "SYNTHETIC-1",
           "CapDT": "P02-programs-1",
           "TenNganhMoi": "SYNTHETIC-1",
-          "LoaiCTDT": "SYNTHETIC-1"
+          "LoaiCTDT": "SYNTHETIC-1",
+          "KhoaQLID": 1100001
         },
         {
           "ID": 1100802,
@@ -289,7 +290,8 @@
           "InUse": "SYNTHETIC-2",
           "CapDT": "P02-programs-2",
           "TenNganhMoi": "SYNTHETIC-2",
-          "LoaiCTDT": "SYNTHETIC-2"
+          "LoaiCTDT": "SYNTHETIC-2",
+          "KhoaQLID": 1100002
         },
         {
           "ID": 1100803,
@@ -308,7 +310,8 @@
           "InUse": "SYNTHETIC-3",
           "CapDT": "P02-programs-3",
           "TenNganhMoi": "SYNTHETIC-3",
-          "LoaiCTDT": "SYNTHETIC-3"
+          "LoaiCTDT": "SYNTHETIC-3",
+          "KhoaQLID": 1100003
         },
         {
           "ID": 1100809,
@@ -327,7 +330,8 @@
           "InUse": "SYNTHETIC-4",
           "CapDT": "P02-programs-4",
           "TenNganhMoi": "SYNTHETIC-4",
-          "LoaiCTDT": "SYNTHETIC-4"
+          "LoaiCTDT": "SYNTHETIC-4",
+          "KhoaQLID": 1100001
         }
       ]
     },
@@ -836,6 +840,50 @@
           "CapDT": "SYNTHETIC-4",
           "HPao": "SYNTHETIC-4",
           "DATN": "SYNTHETIC-4"
+        }
+      ]
+    },
+    {
+      "resource": "course-sections",
+      "table": "LopHocPhan",
+      "key": "ID",
+      "identity": true,
+      "rows": [
+        {
+          "ID": 1102901,
+          "MaLopHP": "P02-course-section-1",
+          "TenLopHP": "SYNTHETIC-1",
+          "KeHoachID": 1100401,
+          "HoSoCanBoID": 1102701,
+          "HocPhanID": 1101401,
+          "NgayCapNhat": "2026-11-12T00:00:00Z"
+        },
+        {
+          "ID": 1102902,
+          "MaLopHP": "P02-course-section-2",
+          "TenLopHP": "SYNTHETIC-2",
+          "KeHoachID": 1100402,
+          "HoSoCanBoID": 1102702,
+          "HocPhanID": 1101402,
+          "NgayCapNhat": "2026-11-12T00:00:00Z"
+        },
+        {
+          "ID": 1102903,
+          "MaLopHP": "P02-course-section-3",
+          "TenLopHP": "SYNTHETIC-3",
+          "KeHoachID": 1100403,
+          "HoSoCanBoID": null,
+          "HocPhanID": 1101403,
+          "NgayCapNhat": "2026-11-12T00:00:00Z"
+        },
+        {
+          "ID": 1102909,
+          "MaLopHP": "P02-course-section-4",
+          "TenLopHP": "SYNTHETIC-4",
+          "KeHoachID": 1100401,
+          "HoSoCanBoID": 1102701,
+          "HocPhanID": 1101402,
+          "NgayCapNhat": "2026-11-12T00:00:00Z"
         }
       ]
     },
