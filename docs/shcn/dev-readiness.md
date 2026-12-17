@@ -1,5 +1,13 @@
 # SHCN Pha 1 — bàn giao backend và frontend
 
+## Tối giản phân loại kiến nghị — 16/12/2026
+
+Đã triển khai **Đơn vị xử lý** chỉnh ngay tại dòng bằng bộ chọn nhiều có tìm kiếm, Áp dụng/Hủy, portal/bàn phím; thanh chọn hàng loạt ở trên bảng và bộ lọc đơn vị một lựa chọn gọn. Sau ghi đọc lại backend; lỗi giữ draft và có đối chiếu, chặn gửi lặp, giữ capability/gốc đã gộp. **55/55 frontend test PASS**, build PASS; **7 nhóm smoke thao tác + 6 nhóm read-only PASS** trên DEMO **10069** bằng `dev.chuyenvien`. Gán/gỡ thật và phục hồi đủ 38 DTO; lỗi 400/409/500/503/403/thiếu manage dùng interception cục bộ. Đã xem ảnh desktop và dropdown ở mép/cuộn bảng. Không đổi backend/API/DB/quyền, không reset/reseed/migrate/CA. Gộp/tách DEV mới kiểm dialog/validation, chưa submit; SQL IT chưa có DB test riêng. [File thay đổi, lệnh, ảnh và giới hạn](recommendations-inline-ui-20261216.md).
+
+## Seed DEMO kiến nghị cho Chuyên viên — 16/12/2026
+
+Đã seed đợt **10069**, tên **DEV DEMO - Tổng hợp kiến nghị - 16/12/2026 (mô phỏng)**. Dùng **`dev.chuyenvien`**, [mở đợt](https://127.0.0.1:5173/shcn/kien-nghi?dotId=10069) → tab **Tổng hợp & Phân loại kiến nghị**. Có **2/2 Khoa, 3 lớp, 36 GOC + 2 tổng hợp = 38 dòng**: 24 chưa phân loại, 8 GOC đã gán, 4 GOC trong 2 nhóm gộp; 4 đơn vị xử lý DEMO, đủ phân trang/lọc/gán nhiều/gộp/sửa/tách/Excel. API thật đã assign/merge dữ liệu mẫu; **6 nhóm Chrome desktop + tải/kiểm hai XLSX PASS**, browser không ghi dữ liệu. Seed lặp no-op, **23 nhóm cũ không đổi**, head/TK bị chặn403 ở inbox. Giữ đợt68/báo cáo8/chữ ký cũ, không migrate hoặc cấp quyền lại. Báo cáo mới là mô phỏng **không ký CA/không có PDF ký mới**. [Lệnh seed, ca thử, bằng chứng và giới hạn](kien-nghi-demo-20261216.md).
+
 ## Ảnh chữ ký Trưởng khoa trên CA TEST bị thiếu — 16/12/2026
 
 Sau thao tác của owner, báo cáo **8** hiện completed/đã gửi CTSV, PDF cuối **35** có đủ **2 chữ ký CMS toàn vẹn**. Appearance Thư ký có ảnh, Trưởng khoa chỉ có tên/thời gian. Kiểm mẫu CA TEST thật: ảnh mặc định `officer.e@dut.udn.vn` tải **200**; ảnh của `staff.c@dut.udn.vn` trả **404**. Cần sửa asset ảnh mẫu mặc định trên CA cho lần ký tiếp theo; lượt này chỉ đọc, không sửa CA hoặc ký lại. [Bằng chứng và phạm vi](signature-appearance-20261216.md). Các mô tả phiên 10035 failed bên dưới là trạng thái quan sát trước khi owner hoàn tất đối soát.

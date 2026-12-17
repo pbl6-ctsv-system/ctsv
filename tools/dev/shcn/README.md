@@ -1,5 +1,9 @@
 # SHCN DEV seed — v1.5.0 (Pha 2, V81)
 
+## Seed DEMO tổng hợp kiến nghị — owner 16/12/2026
+
+`seed-kien-nghi-demo.ps1` v1.0.0 đã tạo đợt **10069** riêng cho `dev.chuyenvien`: 36 GOC/3 lớp/2 Khoa, 4 đơn vị xử lý DEMO, 8 dòng đã gán và 2 nhóm đã gộp (38 dòng inbox). Dùng `plan|seed|status|smoke`; browser `smoke-kien-nghi-demo.ps1`. Guard/ledger/audit/transaction, READY chạy lại no-op, không reset thay đổi người dùng. Bảo vệ 23 nhóm cũ, không đổi báo cáo8 hoặc hồ sơ CA. Trạng thái đã nộp là mô phỏng cho phân loại; không tạo PDF/chữ ký giả. [URL, lệnh, ca thử và bằng chứng](../../../docs/shcn/kien-nghi-demo-20261216.md).
+
 ## Sửa phạm vi Trưởng khoa về một Khoa — owner 16/12/2026
 
 `seed-faculty-report-test.ps1` **1.1.0** thay cấu hình A+B của 1.0.0: action `single-faculty` hết hạn đúng scope A owned, giữ duy nhất B cho `dev.truongkhoa`, bảo toàn lịch sử/password/báo cáo/PDF. Đã chạy thật và lặp no-op, audit `SHCN_DEV_HEAD_SINGLE_FACULTY`, ledger lưu grant bị hết hạn. Các action `plan/status/smoke/seed` không tự thêm lại A hoặc nâng ledger cũ.

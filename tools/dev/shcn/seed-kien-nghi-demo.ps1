@@ -72,7 +72,10 @@ try{
  $catalog=Ledger 'shcn_dev_catalog_v1';if(-not $catalog){throw 'Existing owned synthetic SHCN catalog required'}
  $saved=Ledger $knMarker
  if($saved -and ($saved.Package -cne $knPackage -or $saved.Version -cne $knVersion -or $saved.Source -ne $catalog.Source)){throw 'Unexpected package/version/source; no implicit upgrade'}
- if($saved){$knRound=[long]$saved.Round;if([int](Scalar 'SELECT COUNT(*) value FROM shcn.shcn_dot_sinh_hoat WHERE id=@p0 AND ten_dot=@p1 AND ma_nguoi_tao=@p2' @($knRound,$knTitle,[string]$saved.Actor)) -ne 1){throw 'Owned demo round changed or missing; no overwrite'}}
+ if($saved){
+  $knRound=[long]$saved.Round;if($saved.State -cnotin @('BASE_READY','READY') -or [int](Scalar 'SELECT COUNT(*) value FROM shcn.shcn_dot_sinh_hoat WHERE id=@p0 AND ten_dot=@p1 AND ma_nguoi_tao=@p2' @($knRound,$knTitle,[string]$saved.Actor)) -ne 1){throw 'Owned demo round/stage changed or missing; no overwrite'}
+  foreach($unit in $knUnits){if([int](Scalar 'SELECT COUNT(*) value FROM dbo.don_vi WHERE id=@p0 AND ma=@p1 AND he_thong_nguon_id=@p2 AND ma_dinh_danh_ben_ngoai=@p3 AND dang_hien_dien_nguon=1' @($saved.Units[$unit.Code],$unit.Code,$catalog.Source,($knPackage+':'+$unit.Code))) -ne 1){throw 'Owned demo unit changed, removed or inactive; no takeover/reactivation'}}
+ }
  $before=Protected;$created=$false;$now=[DateTimeOffset]::UtcNow
  $sourceSchedules=@(Rows 'SELECT * FROM shcn.shcn_lich_hop_lop WHERE ma_dot=68 ORDER BY ma_khoa,ma_lop')
  if($sourceSchedules.Count -ne 3 -or @($sourceSchedules.ma_khoa|Sort-Object -Unique).Count -ne 2){throw 'Three owned donor schedules / two faculties required'}
@@ -150,6 +153,8 @@ try{
   if($bytes.Length -lt 1000 -or $bytes[0] -ne 80 -or $bytes[1] -ne 75){throw 'Expected XLSX ZIP bytes'}
   New-Item -ItemType Directory -Path $knOut -Force|Out-Null;[IO.File]::WriteAllBytes((Join-Path $knOut 'demo-export.xlsx'),$bytes)
   $smoke=@{ReceivedFaculties=$progress.Body.soKhoaDaGui;TotalItems=$list.Body.totalElements;UnitCount=$units.Body.items.Count;ExcelBytes=$bytes.Length};$knToken=$null
+  foreach($denied in @('dev.thukykhoa','dev.truongkhoa')){$knToken=Login $denied $knCfg.Accounts.admin.Password;$r=Api GET "/api/shcn/dot-sinh-hoat/$knRound/kien-nghi?page=0&size=1" $knToken;Expect $r 403 "Non-specialist $denied denied";$knToken=$null}
+  $smoke.DeniedAccounts=@('dev.thukykhoa','dev.truongkhoa')
  }
  Unchanged $before
  $counts=if($saved){@(Rows 'SELECT loai_ban_ghi,trang_thai_phan_loai,COUNT(*) count FROM shcn.shcn_kien_nghi WHERE ma_dot=@p0 GROUP BY loai_ban_ghi,trang_thai_phan_loai ORDER BY loai_ban_ghi,trang_thai_phan_loai' @($knRound))}else{@()}

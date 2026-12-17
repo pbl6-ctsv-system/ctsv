@@ -18,3 +18,9 @@ export function recommendationError(error){
  return 'Chưa hoàn tất thao tác. Kiểm tra dữ liệu mới nhất trước khi thử lại.';
 }
 export function recommendationSnapshot(rows){return JSON.stringify(rows.map(r=>[r.id,r.noiDung,r.trangThaiPhanLoai,r.dsMaDonVi,r.maKienNghiTongHop]));}
+export function inlineAssignmentBody(row,codes,units,access,snapshot){
+ if(!row||!canAssign([row],access))throw Object.assign(new Error('Bạn không còn quyền gán đơn vị cho kiến nghị này.'),{status:403});
+ if(snapshot&&snapshot!==recommendationSnapshot([row]))throw Object.assign(new Error('Kiến nghị đã thay đổi. Đọc lại để đối chiếu trước khi áp dụng.'),{status:409});
+ if(!Array.isArray(codes)||codes.length>10||new Set(codes).size!==codes.length||codes.some(code=>!units.some(unit=>unit.ma===code)))throw Object.assign(new Error('Chọn tối đa 10 đơn vị hợp lệ từ danh mục.'),{status:400});
+ return {kienNghiIds:[row.id],dsMaDonVi:[...codes]};
+}
