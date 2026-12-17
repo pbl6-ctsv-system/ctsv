@@ -95,7 +95,7 @@ function Invoke-ShcnSisDemoReset([string]$Mode){
         if($done){Write-Output $done;return}
         Assert-Target
         $projections=@((Get-Content -LiteralPath (Join-Path $root 'src/main/resources/contracts/foundation-resources.json') -Raw|ConvertFrom-Json).target|Sort-Object -Unique)
-        if($projections.Count -ne 25){throw 'Expected current 26-resource/25-target contract.'}
+        if($projections.Count -ne 26){throw 'Expected current 27-resource/26-target contract.'}
         foreach($table in $projections){Assert-DemoIdentifier $table}
         $shcn=@((Rows "SELECT name FROM sys.tables WHERE schema_id=SCHEMA_ID(N'shcn') ORDER BY name").name)
         if($shcn.Count -ne 14){throw 'Unexpected SHCN schema inventory.'}

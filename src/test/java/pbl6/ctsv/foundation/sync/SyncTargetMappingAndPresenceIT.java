@@ -78,6 +78,7 @@ class SyncTargetMappingAndPresenceIT {
         long source = insertActiveSource(jdbc, "MAP-MISS-" + shortId());
 
         var parent = emptyData("national-majors").put("code", "NQG-" + shortId()).put("name", "Giả lập");
+        applyFull(store, source, "units", DEFAULT_EPOCH, 1);
         applyFull(store, source, "national-majors", DEFAULT_EPOCH, 1, upsertItem(80001, null, parent));
         long parentId = localId(jdbc, "nganh_quoc_gia", source, "80001");
         applyFull(store, source, "plans", DEFAULT_EPOCH, 1);
@@ -106,6 +107,7 @@ class SyncTargetMappingAndPresenceIT {
         var parent = emptyData("national-majors").put("code", "OLD-MAJOR-" + shortId());
         applyFull(store, source, "national-majors", DEFAULT_EPOCH, 1, upsertItem(88001, null, parent));
         long parentId = localId(jdbc, "nganh_quoc_gia", source, "88001");
+        applyFull(store, source, "units", DEFAULT_EPOCH, 2);
         applyFull(store, source, "national-majors", DEFAULT_EPOCH, 2);
         applyFull(store, source, "plans", DEFAULT_EPOCH, 2);
         var program = emptyData("programs").put("code", "NEW-PROGRAM-" + shortId()).put("national_major_source_id", "88001");
@@ -727,6 +729,111 @@ class SyncTargetMappingAndPresenceIT {
                 .isFalse();
         assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.phan_cong_lop WHERE id=?", Boolean.class, officerLocal))
                 .isFalse();
+    }
+
+    @Test
+    void programsManagementUnitAndCourseSectionsSyncMapParentsPresenceAndVarchar() throws Exception {
+        var jdbc = new JdbcTemplate(ds);
+        var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE);
+        String tag = shortId();
+        long source = insertActiveSource(jdbc, "V107-MAP-" + tag);
+        UUID epoch = UUID.randomUUID();
+
+        applyFull(store, source, "units", epoch, 10L,
+                upsertItem(9101L, null, unitData("DV-" + tag, "Khoa CNTT", "102", true)));
+        applyFull(store, source, "plans", epoch, 10L,
+                upsertItem(9201L, null, emptyData("plans").put("code", "HK-" + tag).put("name", "HK1")));
+        applyFull(store, source, "national-majors", epoch, 10L,
+                upsertItem(9301L, null, emptyData("national-majors").put("code", "NQG-" + tag).put("name", "CNTT")));
+        applyFull(store, source, "staff", epoch, 10L,
+                upsertItem(9401L, null, emptyData("staff").put("staff_code", "CB-" + tag)
+                        .put("unit_source_id", "9101").put("full_name", "Giảng viên A")));
+        applyFull(store, source, "courses", epoch, 10L,
+                upsertItem(9501L, null, emptyData("courses").put("course_code", "HP-" + tag).put("course_name", "PBL6")));
+
+        long unitId = localId(jdbc, "don_vi", source, "9101");
+        long planId = localId(jdbc, "hoc_ky", source, "9201");
+        long staffId = localId(jdbc, "can_bo", source, "9401");
+        long courseId = localId(jdbc, "hoc_phan", source, "9501");
+
+        // programs: management_unit_source_id mapped, then cleared to NULL
+        var prog = emptyData("programs").put("code", "CT-" + tag).put("name", "CNTT")
+                .put("national_major_source_id", "9301").put("management_unit_source_id", "9101");
+        applyFull(store, source, "programs", epoch, 10L, upsertItem(9601L, null, prog));
+        long progId = localId(jdbc, "chuong_trinh_dao_tao", source, "9601");
+        assertThat(jdbc.queryForObject("SELECT khoa_quan_ly_id FROM dbo.chuong_trinh_dao_tao WHERE id=?",
+                Long.class, progId)).isEqualTo(unitId);
+        assertThat(jdbc.queryForObject("SELECT phien_ban_anh_xa FROM dbo.chuong_trinh_dao_tao WHERE id=?",
+                String.class, progId)).isEqualTo("ct26-programs-management-unit-1");
+        applyIncremental(store, source, "programs", epoch, 10L, 11L,
+                upsertItem(9601L, 11L, prog.deepCopy().putNull("management_unit_source_id")));
+        assertThat(jdbc.queryForObject("SELECT khoa_quan_ly_id FROM dbo.chuong_trinh_dao_tao WHERE id=?",
+                Long.class, progId)).isNull();
+        assertThat(jdbc.queryForObject("SELECT khoa_quan_ly_id_goc_nguon FROM dbo.chuong_trinh_dao_tao WHERE id=?",
+                String.class, progId)).isNull();
+
+        // course-sections: full (with staff + null staff), update, delete, re-upsert, and varchar guard
+        var sec1 = emptyData("course-sections")
+                .put("course_class_code", "10200012510." + tag)
+                .put("course_class_name", "Lập trình mạng")
+                .put("plan_source_id", "9201")
+                .put("staff_source_id", "9401")
+                .put("course_source_id", "9501")
+                .put("updated_at", "2026-11-12T00:00:00Z");
+        var sec2 = sec1.deepCopy()
+                .put("course_class_code", "10200022510." + tag)
+                .putNull("staff_source_id")
+                .putNull("course_source_id");
+        applyFull(store, source, "course-sections", epoch, 10L,
+                upsertItem(9701L, null, sec1),
+                upsertItem(9702L, null, sec2));
+
+        long sec1Id = localId(jdbc, "lop_hoc_phan", source, "9701");
+        long sec2Id = localId(jdbc, "lop_hoc_phan", source, "9702");
+        assertThat(jdbc.queryForObject("SELECT hoc_ky_id FROM dbo.lop_hoc_phan WHERE id=?", Long.class, sec1Id))
+                .isEqualTo(planId);
+        assertThat(jdbc.queryForObject("SELECT can_bo_id FROM dbo.lop_hoc_phan WHERE id=?", Long.class, sec1Id))
+                .isEqualTo(staffId);
+        assertThat(jdbc.queryForObject("SELECT hoc_phan_id FROM dbo.lop_hoc_phan WHERE id=?", Long.class, sec1Id))
+                .isEqualTo(courseId);
+        assertThat(jdbc.queryForObject("SELECT can_bo_id FROM dbo.lop_hoc_phan WHERE id=?", Long.class, sec2Id))
+                .isNull();
+        assertThat(jdbc.queryForObject("SELECT hoc_phan_id FROM dbo.lop_hoc_phan WHERE id=?", Long.class, sec2Id))
+                .isNull();
+
+        // Unchanged replay preserves thoi_diem_dong_bo
+        OffsetDateTime sentinel = backdateSyncTimestamps(jdbc, "lop_hoc_phan", sec1Id);
+        applyIncremental(store, source, "course-sections", epoch, 10L, 11L, upsertItem(9701L, 11L, sec1));
+        assertTimestampsEqual(jdbc, "lop_hoc_phan", sec1Id, sentinel);
+
+        // Delete -> presence 0 -> re-upsert -> presence 1 keeping same local id
+        applyIncremental(store, source, "course-sections", epoch, 11L, 12L, deleteItem(9701L, 12L));
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.lop_hoc_phan WHERE id=?",
+                Boolean.class, sec1Id)).isFalse();
+        applyIncremental(store, source, "course-sections", epoch, 12L, 13L,
+                upsertItem(9701L, 13L, sec1.deepCopy().put("course_class_name", "Lập trình mạng (mới)")));
+        assertThat(localId(jdbc, "lop_hoc_phan", source, "9701")).isEqualTo(sec1Id);
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.lop_hoc_phan WHERE id=?",
+                Boolean.class, sec1Id)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT ten_lop_hoc_phan FROM dbo.lop_hoc_phan WHERE id=?",
+                String.class, sec1Id)).isEqualTo("Lập trình mạng (mới)");
+
+        // Varchar lossless guard rejects non-ASCII emoji in ma_lop_hoc_phan
+        assertThatThrownBy(() -> applyIncremental(store, source, "course-sections", epoch, 13L, 14L,
+                upsertItem(9703L, 14L, sec1.deepCopy().put("course_class_code", "10200032510.😀"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.lop_hoc_phan WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=N'9703'",
+                Integer.class, source)).isZero();
+
+        // Unmapped FK parents reject with FK_MAPPING_REQUIRED without writing partial rows
+        assertThatThrownBy(() -> applyIncremental(store, source, "programs", epoch, 11L, 12L,
+                upsertItem(9602L, 12L, prog.deepCopy().put("code", "CT-BAD-U-" + tag).put("management_unit_source_id", "999999"))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("FK_MAPPING_REQUIRED: management_unit_source_id");
+        assertThatThrownBy(() -> applyIncremental(store, source, "course-sections", epoch, 13L, 14L,
+                upsertItem(9704L, 14L, sec1.deepCopy().put("course_class_code", "10200042510." + tag).put("course_source_id", "999999"))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("FK_MAPPING_REQUIRED: course_source_id");
     }
 
     // ---- Helpers ----

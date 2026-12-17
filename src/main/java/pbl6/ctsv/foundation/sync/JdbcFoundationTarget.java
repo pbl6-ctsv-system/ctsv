@@ -26,7 +26,7 @@ import java.util.UUID;
 public final class JdbcFoundationTarget implements SyncTarget {
 
     private static final String DEFAULT_CT26_MAPPING_VERSION = "ct26-0.1.0";
-    private static final String PROGRAMS_MAPPING_VERSION = "ct26-programs-national-major-1";
+    private static final String PROGRAMS_MAPPING_VERSION = "ct26-programs-management-unit-1";
     private static final String TUITION_MAPPING_VERSION = "hocphi-4cot-1";
     private static final Set<String> RESOLVED_TEXT_REFS = Set.of("semester_code", "student_record_code");
 

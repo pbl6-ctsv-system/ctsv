@@ -20,7 +20,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * Unified opt-in Spring wiring for the 26-resource SYNC orchestrator ({@code ctsv.sync.enabled=true})
+ * Unified opt-in Spring wiring for the 27-resource SYNC orchestrator ({@code ctsv.sync.enabled=true})
  * and break-glass single-resource baseline runner ({@code foundation.resources.enabled=true}).
  * Registers ZERO schedulers and NEVER exposes a second {@code @Bean DataSource}.
  */

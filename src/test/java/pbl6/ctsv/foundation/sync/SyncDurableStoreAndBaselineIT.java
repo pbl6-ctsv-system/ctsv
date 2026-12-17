@@ -281,6 +281,7 @@ class SyncDurableStoreAndBaselineIT {
         UUID epoch1 = UUID.randomUUID();
         UUID epoch2 = UUID.randomUUID();
 
+        applyFull(dagStore, sourceId, "units", epoch1, 10L);
         applyFull(dagStore, sourceId, "plans", epoch1, 10L,
                 upsertItem(61001L, null, emptyData("plans").put("code", "HK-08B2-" + tag)));
         var emptyProgramsE1 = JSON.readTree(ctPage(epoch1, 10L, null));

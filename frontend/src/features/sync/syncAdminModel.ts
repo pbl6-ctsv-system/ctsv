@@ -10,12 +10,13 @@ const labels: Record<string, string> = {
   plans: 'Học kỳ', cohorts: 'Khóa học', 'national-majors': 'Ngành quốc gia',
   'reference-values': 'Tiêu thức', staff: 'Cán bộ', programs: 'Chương trình đào tạo', classes: 'Lớp sinh hoạt',
   students: 'Sinh viên', 'class-advisors': 'Cố vấn lớp', 'class-officers': 'Phân công lớp',
-  'class-merges': 'Ghép lớp sinh hoạt', courses: 'Học phần', 'curriculum-items': 'Khung chương trình',
+  'class-merges': 'Ghép lớp sinh hoạt', courses: 'Học phần', 'course-sections': 'Lớp học phần', 'curriculum-items': 'Khung chương trình',
   'academic-results': 'Học vụ', 'conduct-class-assignments': 'Phân lớp rèn luyện', 'course-results': 'Điểm kỳ học',
   'tuition-paid-lines': 'Học phí thực nộp', 'tuition-due-lines': 'Học phí phải nộp',
   rooms: 'Phòng học', 'room-usage': 'Lịch sử dụng phòng', 'room-locks': 'Khóa phòng',
   'room-lock-details': 'Chi tiết khóa phòng',
 };
+const MAX_RESOURCES = Object.keys(labels).length;
 export const nameOf = (slug: string) => slug === 'internal-majors'
   ? 'Ngành nội bộ (đã ngừng đồng bộ)' : labels[slug] ?? slug;
 export const isTuition = (resource: string) => ['tuition-paid-lines', 'tuition-due-lines'].includes(resource);
@@ -145,8 +146,8 @@ export function command(rows: Resource[], intent: Intent, raw: string): Command 
     return { path: '/goi', body: { scope, reason } };
   }
   const resources = preview(rows, intent).map(r => r.resource);
-  if (!resources.length || resources.length > 26 || resources.length !== intent.selected.length) {
-    throw new Error('Chọn từ 1 đến 26 tài nguyên khác nhau.');
+  if (!resources.length || resources.length > MAX_RESOURCES || resources.length !== intent.selected.length) {
+    throw new Error(`Chọn từ 1 đến ${MAX_RESOURCES} tài nguyên khác nhau.`);
   }
   if (resources.some(r => r === 'tuition-paid-lines' || r === 'tuition-due-lines') &&
       !['tuition-paid-lines', 'tuition-due-lines'].every(r => resources.includes(r))) {

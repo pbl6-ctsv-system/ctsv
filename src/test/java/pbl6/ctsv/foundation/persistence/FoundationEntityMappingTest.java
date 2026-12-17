@@ -36,7 +36,7 @@ class FoundationEntityMappingTest {
         try (var in = getClass().getResourceAsStream("/contracts/foundation-resources.json")) {
             for (var resource : new ObjectMapper().readTree(in)) tables.add(resource.path("target").asText());
         }
-        assertThat(tables).hasSize(24).contains("phan_cong_lop").doesNotContain("diem_mien", "tien_do_sinh_vien");
+        assertThat(tables).hasSize(26).contains("phan_cong_lop", "lop_hoc_phan").doesNotContain("diem_mien", "tien_do_sinh_vien");
         for (String table : tables) {
             String name = Arrays.stream(table.split("_")).map(s -> Character.toUpperCase(s.charAt(0)) + s.substring(1)).reduce("", String::concat);
             String pkg = table.equals("don_vi") ? "pbl6.ctsv.foundation.units.entity." : "pbl6.ctsv.foundation.entity.";
@@ -88,6 +88,17 @@ class FoundationEntityMappingTest {
                 .isEqualTo("don_vi_nguon_id");
         assertThat(Arrays.stream(staff.getDeclaredFields()).map(java.lang.reflect.Field::getName).toList())
                 .doesNotContain("canBoBenNgoaiId", "laGiangVien", "maGv", "hocHam", "soDienThoai");
+
+        Class<?> program = Class.forName("pbl6.ctsv.foundation.entity.ChuongTrinhDaoTao");
+        assertThat(program.getDeclaredField("khoaQuanLy").getAnnotation(JoinColumn.class).name())
+                .isEqualTo("khoa_quan_ly_id");
+
+        Class<?> courseSection = Class.forName("pbl6.ctsv.foundation.entity.LopHocPhan");
+        assertThat(courseSection.getAnnotation(Entity.class).name()).isEqualTo("FoundationLopHocPhan");
+        assertThat(courseSection.getDeclaredField("maLopHocPhan").getAnnotation(Column.class).nullable()).isFalse();
+        assertThat(courseSection.getDeclaredField("hocKy").getAnnotation(JoinColumn.class).name()).isEqualTo("hoc_ky_id");
+        assertThat(courseSection.getDeclaredField("canBo").getAnnotation(JoinColumn.class).name()).isEqualTo("can_bo_id");
+        assertThat(courseSection.getDeclaredField("hocPhan").getAnnotation(JoinColumn.class).name()).isEqualTo("hoc_phan_id");
 
         Class<?> advisor = Class.forName("pbl6.ctsv.foundation.entity.PhanCongCoVanLop");
         assertThat(advisor.getDeclaredField("dangHienDienNguon").getAnnotation(Column.class).nullable()).isFalse();

@@ -765,9 +765,10 @@ class SyncOrchestrationLifecycleIT {
 
         jdbc.update("""
                 INSERT dbo.dong_bo_trang_thai(he_thong_nguon_id, tai_nguyen, source_epoch, ct_version, dang_ghi_do, thoi_diem_thanh_cong_cuoi)
-                VALUES (?, N'plans', ?, 10, 0, SYSUTCDATETIME()),
+                VALUES (?, N'units', ?, 10, 0, SYSUTCDATETIME()),
+                       (?, N'plans', ?, 10, 0, SYSUTCDATETIME()),
                        (?, N'national-majors', ?, 10, 0, SYSUTCDATETIME())
-                """, sourceId, epoch1, sourceId, epoch2);
+                """, sourceId, epoch1, sourceId, epoch1, sourceId, epoch2);
 
         UUID origGroupId = UUID.randomUUID();
         jdbc.update("""
@@ -806,7 +807,7 @@ class SyncOrchestrationLifecycleIT {
     void emptyChildExportThroughServiceAndOrchestratorWritesParentMissingAuditAndBlocksRetryUntilParentClean()
             throws Exception {
         var jdbc = new JdbcTemplate(ds);
-        var fixture = SyncReadFixture.create(jdbc, Set.of("plans", "national-majors"));
+        var fixture = SyncReadFixture.create(jdbc, Set.of("units", "plans", "national-majors"));
         long sourceId = fixture.sourceId();
         UUID epoch = fixture.epoch();
 

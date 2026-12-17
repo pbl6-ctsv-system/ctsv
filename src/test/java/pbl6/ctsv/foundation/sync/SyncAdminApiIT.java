@@ -92,7 +92,7 @@ class SyncAdminApiIT {
                 """, source.sourceId());
         var overview = f.mvc(source.code(), null).perform(get(PATH + "/tong-quan").header("Authorization", AUTH))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.readiness.dirtyCount").value(1))
-                .andExpect(jsonPath("$.readiness.missingCount").value(21))
+                .andExpect(jsonPath("$.readiness.missingCount").value(24))
                 .andExpect(jsonPath("$.readiness.errorCount").value(1))
                 .andExpect(jsonPath("$.readiness.epochConsistent").value(false))
                 .andExpect(jsonPath("$.readiness.sourceEpoch").doesNotExist())
@@ -249,8 +249,8 @@ class SyncAdminApiIT {
                 .andExpect(header().string("Vary", "Authorization"))
                 .andExpect(jsonPath("$.source.configured").value(false))
                 .andExpect(jsonPath("$.source.sourceId").value(Long.toString(source.sourceId())))
-                .andExpect(jsonPath("$.readiness.totalCount").value(24))
-                .andExpect(jsonPath("$.resources.length()").value(24))
+                .andExpect(jsonPath("$.readiness.totalCount").value(27))
+                .andExpect(jsonPath("$.resources.length()").value(27))
                 .andExpect(jsonPath("$.resources[0].resource").value("units"))
                 .andExpect(jsonPath("$.resources[0].checkpoint.sourceEpoch").value(source.epoch().toString()))
                 .andExpect(jsonPath("$.resources[13].resource").value("class-officers"));
@@ -466,7 +466,7 @@ class SyncAdminApiIT {
 
         @Test
         void mixedHistoryKeepsTheOriginalParentDiagnosticButOnlyRetriesCurrentItems() throws Exception {
-            var source = f.source("plans", "national-majors");
+            var source = f.source("units", "plans", "national-majors");
             UUID groupId = UUID.randomUUID();
             f.jdbc.update("""
                     INSERT dbo.dong_bo_goi(id,he_thong_nguon_id,pham_vi,tai_nguyen_yeu_cau_json,trang_thai,
@@ -531,10 +531,10 @@ class SyncAdminApiIT {
                 var mvc = f.mvc(source.code(), worker);
                 UUID key = UUID.randomUUID();
                 var accepted = mvc.perform(submit("", key, ALL)).andExpect(status().isAccepted())
-                        .andExpect(jsonPath("$.items.length()").value(24)).andReturn().getResponse();
+                        .andExpect(jsonPath("$.items.length()").value(27)).andReturn().getResponse();
                 mvc.perform(get(accepted.getHeader("Location")).header("Authorization", AUTH))
                         .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INTERRUPTED"))
-                        .andExpect(jsonPath("$.summary.skipped").value(24))
+                        .andExpect(jsonPath("$.summary.skipped").value(27))
                         .andExpect(jsonPath("$.summary.interrupted").value(0))
                         .andExpect(jsonPath("$.items[0].errorCode").value("INTERRUPTED"))
                         .andExpect(jsonPath("$.retryable").value(true));
@@ -553,7 +553,7 @@ class SyncAdminApiIT {
 
         @Test
         void retriesOnlyUnfinishedBranchesAndAuditsBothGroupsWithoutRawDiagnostics() throws Exception {
-            var source = f.source("plans");
+            var source = f.source("units", "plans");
             var first = new AtomicBoolean(true);
             try (var worker = f.worker(source.code(), (s, r, g, c) -> {
                 if ("national-majors".equals(r) && first.getAndSet(false)) {

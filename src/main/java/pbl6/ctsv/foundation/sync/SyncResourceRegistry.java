@@ -16,12 +16,12 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Unified 26-resource CT-26 catalog, mapping inventory, DAG registry, and 4-domain taxonomy.
+ * Unified 27-resource CT-26 catalog, mapping inventory, DAG registry, and 4-domain taxonomy.
  * Contains zero subsystem-specific (DRL/HB/SHCN/MGHP) hardcoding.
  */
 public final class SyncResourceRegistry {
 
-    public static final int TOTAL_RESOURCES = 26;
+    public static final int TOTAL_RESOURCES = 27;
     public static final String TUITION_PAID = "tuition-paid-lines";
     public static final String TUITION_DUE = "tuition-due-lines";
     public static final List<String> TUITION_PAIR = List.of(TUITION_PAID, TUITION_DUE);
@@ -98,6 +98,7 @@ public final class SyncResourceRegistry {
             new DagSlot("class-officers", Domain.PROFILES_CLASSES),
             new DagSlot("class-merges", Domain.PROFILES_CLASSES),
             new DagSlot("courses", Domain.ACADEMIC_RESULTS),
+            new DagSlot("course-sections", Domain.ACADEMIC_RESULTS),
             new DagSlot("curriculum-items", Domain.ACADEMIC_RESULTS),
             new DagSlot("academic-results", Domain.ACADEMIC_RESULTS),
             new DagSlot("conduct-class-assignments", Domain.ACADEMIC_RESULTS),
