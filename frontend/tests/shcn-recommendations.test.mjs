@@ -8,11 +8,13 @@ import ts from 'typescript';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {unitGroups,canAssign,canMerge,exportQuery,recommendationError,selectionRows} from '../src/features/shcn/model/recommendations.mjs';
+import * as recommendationModel from '../src/features/shcn/model/recommendations.mjs';
 import {resolveRoute,visibleNavigation} from '../src/app/navigation/modules.mjs';
 import {loadShcnNavigation} from '../src/features/shcn/model/navigation.mjs';
 
 const units=[{ma:'105',ten:'K. Điện',nhom:'KHOA'},{ma:'115',ten:'P. Đào tạo và BĐCL',nhom:'PHONG_BAN'},{ma:'119',ten:'Trung tâm Học liệu',nhom:'PHONG_BAN'}];
 const access={read:true,canManage:true,canExport:true};
+const unitActions={units,activeAssignmentId:null,onOpenAssignment(){},onCloseAssignment(){},onAssign:async()=>{},onReadAssignment:async()=>null};
 const original=(id='1',patch={})=>({id,dotId:'7',loaiBanGhi:'GOC',noiDung:'Mở thêm phòng tự học',trangThaiPhanLoai:'CHUA_PHAN_LOAI',maKienNghiTongHop:null,dsMaDonVi:[],dsDonViLienQuan:[],nguon:[{kienNghiId:id,maKhoa:'CNTT',tenKhoa:'Công nghệ thông tin',maLop:'26T1',tenLop:'26T1',loaiNguoiDeXuat:'SINH_VIEN',noiDung:'Nguyên văn lớp '+id}],...patch});
 const summary=()=>original('9',{loaiBanGhi:'TONG_HOP',nguon:[...original().nguon,...original('2').nguon]});
 test('KN02-01 accent-insensitive unit search keeps exact catalog codes and DUT groups',()=>{
@@ -53,9 +55,9 @@ test('KN02-06 inbox exposes only completed report PDFs, concrete progress and re
  assert.match(html,/1\/2 khoa đã gửi báo cáo/);assert.match(html,/Xem \/ Tải PDF/);assert.equal((html.match(/Xem \/ Tải PDF/g)??[]).length,1);assert.match(html,/Chưa gửi/);
 });
 test('KN02-07 table keeps source text read-only and summary provenance expandable',()=>{
- const {RecommendationsTable}=load('components/RecommendationsTable.tsx');const html=render(RecommendationsTable,{rows:[original(),summary()],selected:[],access,onSelect(){},onEdit(){},onUnmerge(){},busy:false});
+ const {RecommendationsTable}=load('components/RecommendationsTable.tsx');const html=render(RecommendationsTable,{rows:[original(),summary()],selected:[],access,onSelect(){},onEdit(){},onUnmerge(){},busy:false,...unitActions});
  assert.match(html,/Đã gộp từ 2 kiến nghị/);assert.match(html,/Nguyên văn lớp 1/);assert.match(html,/<details/);assert.match(html,/Tách gộp/);assert.doesNotMatch(html,/<textarea/);
- const read=render(RecommendationsTable,{rows:[summary()],selected:[],access:{read:true,canManage:false,canExport:false},onSelect(){},onEdit(){},onUnmerge(){},busy:false});assert.doesNotMatch(read,/Tách gộp|Sửa tổng hợp|type="checkbox"/);
+ const read=render(RecommendationsTable,{rows:[summary()],selected:[],access:{read:true,canManage:false,canExport:false},onSelect(){},onEdit(){},onUnmerge(){},busy:false,...unitActions});assert.doesNotMatch(read,/Tách gộp|Sửa tổng hợp|type="checkbox"/);
 });
 test('KN02-08 API uses backend contract, CSRF, exact payload and Blob Excel',async()=>{
  const {recommendationsApi}=load('api/recommendations.ts'),calls=[];
@@ -63,4 +65,43 @@ test('KN02-08 API uses backend contract, CSRF, exact payload and Blob Excel',asy
  const api=recommendationsApi(client);await api.assign('7',['1','2'],['115','105']);await api.merge('7',['1','2'],'Tổng hợp',[]);await api.edit('7','9','Nội dung sửa');await api.unmerge('7','9');await api.export('7',{maDonVi:'105',maKhoa:'CNTT'});
  assert.equal(calls[0].options.method,'PUT');assert.deepEqual(JSON.parse(calls[0].options.body),{kienNghiIds:['1','2'],dsMaDonVi:['115','105']});assert.equal(calls[0].options.headers['X-CSRF-Protection'],'1');assert.equal(calls[4].url,'/api/shcn/dot-sinh-hoat/7/kien-nghi/xuat-excel?maDonVi=105');
  assert.deepEqual(JSON.parse(calls[3].options.body),{});
+});
+
+test('KN-UI-01 single-row assignment preserves exact codes and empty removal, rejects stale/forbidden/invalid choices',()=>{
+ const {inlineAssignmentBody}=recommendationModel;
+ const row=original(),snapshot=JSON.stringify([[row.id,row.noiDung,row.trangThaiPhanLoai,row.dsMaDonVi,row.maKienNghiTongHop]]);
+ assert.deepEqual(inlineAssignmentBody(row,['115','105'],units,access,snapshot),{kienNghiIds:['1'],dsMaDonVi:['115','105']});
+ assert.deepEqual(inlineAssignmentBody(row,[],units,access,snapshot),{kienNghiIds:['1'],dsMaDonVi:[]});
+ for(const codes of [['free-text'],['115','115'],Array.from({length:11},(_,i)=>String(i))])assert.throws(()=>inlineAssignmentBody(row,codes,units,access,snapshot),e=>e.status===400);
+ assert.throws(()=>inlineAssignmentBody(row,[],units,{...access,canManage:false},snapshot),e=>e.status===403);
+ assert.throws(()=>inlineAssignmentBody({...row,trangThaiPhanLoai:'DA_GOP'},[],units,access,snapshot),e=>e.status===403);
+ assert.throws(()=>inlineAssignmentBody({...row,dsMaDonVi:['115']},['105'],units,access,snapshot),e=>e.status===409);
+ assert.equal(inlineAssignmentBody(summary(),['115'],units,access).kienNghiIds[0],'9');
+});
+
+test('KN-UI-02 processing unit cell is editable without selecting a checkbox and frozen originals stay readonly',()=>{
+ const {RecommendationsTable}=load('components/RecommendationsTable.tsx');
+ const props={rows:[original(),summary(),original('3',{trangThaiPhanLoai:'DA_GOP',maKienNghiTongHop:'9'})],selected:[],access,busy:false,onSelect(){},onEdit(){},onUnmerge(){},onOpenAssignment(){},onCloseAssignment(){},onAssign:async()=>{},onReadAssignment:async()=>null,units,activeAssignmentId:null};
+ const html=render(RecommendationsTable,props);assert.match(html,/>Đơn vị xử lý</);assert.equal((html.match(/aria-label="Chọn đơn vị cho kiến nghị/g)??[]).length,2);assert.match(html,/Chọn đơn vị…/);
+ const read=render(RecommendationsTable,{...props,access:{...access,canManage:false}});assert.doesNotMatch(read,/Chọn đơn vị cho kiến nghị|aria-haspopup="dialog"/);
+});
+
+test('KN-UI-03 inline editor exposes draft multi-select, explicit apply/cancel and local recoverable error',()=>{
+ const {UnitAssignmentEditor}=load('components/RecommendationUnitCell.tsx');
+ const html=render(UnitAssignmentEditor,{units,codes:['115','105'],onChange(){},onApply(){},onCancel(){},onRead(){},busy:false,changed:true,stale:false,error:'Chưa lưu được; giữ nguyên lựa chọn.',blocked:true});
+ assert.match(html,/Bỏ P\. Đào tạo/);assert.match(html,/Bỏ K\. Điện/);assert.match(html,/Áp dụng/);assert.match(html,/>Hủy</);assert.match(html,/Chưa lưu được; giữ nguyên lựa chọn/);assert.match(html,/Tải lại để đối chiếu/);
+ assert.doesNotMatch(html,/type="submit"/);
+});
+
+test('KN-UI-04 unit filter has one searchable selection trigger, separate from the multi-assignment picker',()=>{
+ const {ProcessingUnitFilter}=load('components/ProcessingUnitFilter.tsx');
+ const html=render(ProcessingUnitFilter,{units,value:'115',onChange(){}});assert.match(html,/Đơn vị xử lý/);assert.match(html,/P\. Đào tạo và BĐCL/);assert.match(html,/aria-haspopup="dialog"/);assert.doesNotMatch(html,/<select|Tìm đơn vị để lọc/);
+});
+
+test('KN-UI-05 failed readback keeps cancel/reconcile enabled while preventing another write',()=>{
+ const {UnitAssignmentEditor}=load('components/RecommendationUnitCell.tsx');
+ const html=render(UnitAssignmentEditor,{units,codes:['115'],onChange(){},onApply(){},onCancel(){},onRead(){},busy:false,changed:true,stale:false,error:'Yêu cầu đã được tiếp nhận nhưng chưa đọc lại được kết quả.',blocked:true});
+ const buttons=[...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].map(([,attrs,body])=>({attrs,text:body.replace(/<[^>]+>/g,'')}));
+ for(const text of ['Hủy','Tải lại để đối chiếu'])assert.doesNotMatch(buttons.find(button=>button.text===text).attrs,/disabled/);
+ assert.match(buttons.find(button=>button.text==='Áp dụng').attrs,/disabled/);assert.match(html,/Bỏ P\. Đào tạo/);
 });
