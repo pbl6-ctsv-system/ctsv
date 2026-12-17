@@ -1,0 +1,50 @@
+.editor, .field {
+  display: grid;
+  min-width: 0;
+  gap: var(--ed-sp-1);
+}
+
+.editor {
+  gap: var(--ed-sp-4);
+  overflow-wrap: anywhere;
+  color: var(--ed-text-1);
+  font-size: var(--ed-text-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.editor > * + .field, .editor > .actions {
+  padding-top: var(--ed-sp-4);
+  border-top: 1px solid var(--ed-border-strong);
+}
+
+.editor h3, .editor label {
+  margin: 0;
+  font-size: var(--ed-text-compact);
+  font-weight: 600;
+  color: var(--ed-text-2);
+}
+
+.hint, .note {
+  font-size: var(--ed-text-compact);
+  line-height: 1.5;
+  color: var(--ed-text-3);
+}
+
+.note { color: var(--ed-warn-text); }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ed-sp-2);
+}
+
+.field > .actions { margin-top: var(--ed-sp-1); }
+.actions [data-invalid='true'] { border-color: var(--ed-err-text); }
+
+@media (max-width: 640px), (pointer: coarse) {
+  .actions button {
+    height: auto;
+    min-height: 44px;
+    white-space: normal;
+  }
+}

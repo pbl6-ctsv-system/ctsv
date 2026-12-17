@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AuthzL2ExecutionPlanIT {
     private static final List<String> FIXTURE_TABLES = List.of(
             "RLDot", "RLKhoaDot", "RLLopDot", "can_bo", "sinh_vien", "don_vi",
-            "lop_sinh_hoat", "hoc_ky", "RLBieuMau", "RLXepLoai");
+            "lop_sinh_hoat", "hoc_ky", "RLBieuMau", "RLNhomTieuChi", "RLBieuMauCT", "RLXepLoai");
 
     private record AssignmentFixture(long staffId, long studentId, long roundId) {}
 
@@ -91,11 +91,15 @@ class AuthzL2ExecutionPlanIT {
                 "INSERT dbo.sinh_vien(mssv) OUTPUT inserted.id VALUES (?)", Long.class, prefix + "-target");
         long otherStudentId = sql.queryForObject(
                 "INSERT dbo.sinh_vien(mssv) OUTPUT inserted.id VALUES (?)", Long.class, prefix + "-other");
-        long formId = sql.queryForObject("""
-                INSERT dbo.RLBieuMau(MaBieuMau, SoPhienBan, TenBieuMau, DiemToiDa)
-                OUTPUT inserted.ID VALUES (?, 1, N'Synthetic', 100)
-                """, Long.class, prefix);
-        sql.update("INSERT dbo.RLXepLoai(BieuMauID, DiemToiThieu, TenXepLoai) VALUES (?, 0, N'Synthetic')", formId);
+        String formPayload = """
+                {"formCode":"%s","title":"Synthetic","maxScore":"100","groups":[
+                  {"displayOrder":1,"name":"Synthetic group","maxScore":"100","criteria":[
+                    {"criterionCode":"SCORE","kind":"SCORING","displayOrder":1,"content":"Synthetic score","maxScore":"100"}
+                  ]}
+                ],"ratingThresholds":[{"minScore":"0","label":"Synthetic"}]}
+                """.formatted(prefix);
+        long formId = sql.queryForObject("EXEC dbo.RL_TaoBieuMau @BaseFormVersionID=NULL, @Payload=?",
+                (rs, rowNum) -> rs.getLong("FormVersionId"), formPayload);
         long semesterId = sql.queryForObject(
                 "INSERT dbo.hoc_ky(ma) OUTPUT inserted.id VALUES (?)", Long.class, prefix);
         sql.update("""

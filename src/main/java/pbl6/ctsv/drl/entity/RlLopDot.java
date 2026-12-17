@@ -42,6 +42,21 @@ public class RlLopDot extends DrlEntity {
     @Column(name = "`NgayLapHoSo`", columnDefinition = "datetimeoffset(7)")
     private OffsetDateTime ngayLapHoSo;
 
+    @TimeZoneStorage(TimeZoneStorageType.NATIVE)
+    @Column(name = "`NgayChotLop`", columnDefinition = "datetimeoffset(7)")
+    private OffsetDateTime ngayChotLop;
+
+    @Column(name = "`XacNhanGVCN`", nullable = false, columnDefinition = "bit")
+    private Boolean xacNhanGvcn = false;
+
+    @TimeZoneStorage(TimeZoneStorageType.NATIVE)
+    @Column(name = "`NgayXNGVCN`", columnDefinition = "datetimeoffset(7)")
+    private OffsetDateTime ngayXnGvcn;
+
+    @TimeZoneStorage(TimeZoneStorageType.NATIVE)
+    @Column(name = "`NgayKhoaKy`", columnDefinition = "datetimeoffset(7)")
+    private OffsetDateTime ngayKhoaKy;
+
     public Long getKhoaDotId() {
         return khoaDotId;
     }
@@ -104,6 +119,38 @@ public class RlLopDot extends DrlEntity {
 
     public void setNgayLapHoSo(OffsetDateTime ngayLapHoSo) {
         this.ngayLapHoSo = ngayLapHoSo;
+    }
+
+    public OffsetDateTime getNgayChotLop() {
+        return ngayChotLop;
+    }
+
+    public void setNgayChotLop(OffsetDateTime ngayChotLop) {
+        this.ngayChotLop = ngayChotLop;
+    }
+
+    public Boolean getXacNhanGvcn() {
+        return xacNhanGvcn;
+    }
+
+    public void setXacNhanGvcn(Boolean xacNhanGvcn) {
+        this.xacNhanGvcn = xacNhanGvcn;
+    }
+
+    public OffsetDateTime getNgayXnGvcn() {
+        return ngayXnGvcn;
+    }
+
+    public void setNgayXnGvcn(OffsetDateTime ngayXnGvcn) {
+        this.ngayXnGvcn = ngayXnGvcn;
+    }
+
+    public OffsetDateTime getNgayKhoaKy() {
+        return ngayKhoaKy;
+    }
+
+    public void setNgayKhoaKy(OffsetDateTime ngayKhoaKy) {
+        this.ngayKhoaKy = ngayKhoaKy;
     }
 }
 

@@ -258,10 +258,10 @@ export function HomePage({
           <StatePanel
             loading={isLoading}
             empty={!isLoading}
-            emptyTitle="Chưa có khu vực được cấp quyền"
+            emptyTitle="Chưa có chức năng để truy cập"
             emptyMessage={
               authzState.status === 'ready'
-                ? 'Quyền truy cập sẽ tự động hiển thị tại đây ngay khi bạn có phân công hoặc đợt hoạt động.'
+                ? 'Các chức năng sẵn sàng và phù hợp với quyền của bạn sẽ hiển thị tại đây.'
                 : 'Vui lòng kiểm tra trạng thái kích hoạt tài khoản hoặc thử tải lại quyền.'
             }
           />

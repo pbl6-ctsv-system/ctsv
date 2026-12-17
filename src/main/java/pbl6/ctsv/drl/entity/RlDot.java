@@ -49,16 +49,19 @@ public class RlDot extends DrlEntity {
     private OffsetDateTime ketThucLop;
 
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
-    @Column(name = "`BatDauKhoa`", nullable = false, columnDefinition = "datetimeoffset(7)")
+    @Column(name = "`BatDauKhoa`", columnDefinition = "datetimeoffset(7)")
     private OffsetDateTime batDauKhoa;
 
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
-    @Column(name = "`KetThucKhoa`", nullable = false, columnDefinition = "datetimeoffset(7)")
+    @Column(name = "`KetThucKhoa`", columnDefinition = "datetimeoffset(7)")
     private OffsetDateTime ketThucKhoa;
 
     @JdbcTypeCode(SqlTypes.TINYINT)
     @Column(name = "`TrangThai`", nullable = false, columnDefinition = "tinyint")
     private Short trangThai = (short) 0;
+
+    @Column(name = "`PhienBanKetQuaCongBo`")
+    private Long phienBanKetQuaCongBo;
 
     public String getMaDot() {
         return maDot;
@@ -146,6 +149,14 @@ public class RlDot extends DrlEntity {
 
     public void setTrangThai(Short trangThai) {
         this.trangThai = trangThai;
+    }
+
+    public Long getPhienBanKetQuaCongBo() {
+        return phienBanKetQuaCongBo;
+    }
+
+    public void setPhienBanKetQuaCongBo(Long phienBanKetQuaCongBo) {
+        this.phienBanKetQuaCongBo = phienBanKetQuaCongBo;
     }
 }
 

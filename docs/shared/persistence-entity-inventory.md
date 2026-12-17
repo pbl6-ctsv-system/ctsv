@@ -365,13 +365,13 @@ Attempt/receipt/artifact/certificate observation dùng JDBC chuyên biệt trong
 
 Không thêm Entity/table. MghpDotXet và MghpLichSuLichTrinh thêm nguoi_chot_online_id bigint FK NguoiDung, thoi_diem_chot_online datetimeoffset(7), sha256_nguon_chot_online varchar(64). Tất cả nullable cho lịch sử cũ. Root tuple đủ3/không có3, bất biến sau chốt; history append-only hiện có tiếp tục bảo vệ. Migration hiện hành V31 giữ nguyên SQL/checksum của V26 MGHP cũ để nhường V26–V30 cho main; không chạy lại SQL đã áp dụng. Entity/JPA validation và CAS rowversion hiện hành giữ nguyên. Plan/evidence lịch sử: [stage handoff](../mghp/stage-handoff-20261125.md).
 
-## ĐRL — DRL-02.3
+## ĐRL — Lô M1–M3 (`V104`–`V106`)
 
-Module ĐRL sở hữu 11 bảng ghi trong schema `dbo`, ánh xạ tại `pbl6.ctsv.drl.entity`. [V17](../../src/main/resources/db/migration/V17__drl_schema.sql) tạo các bảng và view. [V26](../../src/main/resources/db/migration/V26__drl_dossier_freeze.sql) bổ sung `dbo.RLLopDot.NgayLapHoSo` kiểu `datetimeoffset(7) NULL`, ánh xạ thành `OffsetDateTime` với `@TimeZoneStorage(NATIVE)`. 11 bảng có tổng cộng 75 cột và dùng PK `ID bigint IDENTITY(1,1)` qua `DrlEntity`.
+Module ĐRL ánh xạ 11 bảng nghiệp vụ dùng PK `ID bigint IDENTITY(1,1)` qua `DrlEntity`, 5 bảng companion, bảng revision kết quả và bảng lịch sử điều chỉnh trong schema `dbo` tại `pbl6.ctsv.drl.entity`. [V17](../../src/main/resources/db/migration/V17__drl_schema.sql) tạo các bảng nghiệp vụ ban đầu và view. [V26](../../src/main/resources/db/migration/V26__drl_dossier_freeze.sql) bổ sung `dbo.RLLopDot.NgayLapHoSo` kiểu `datetimeoffset(7) NULL`, ánh xạ thành `OffsetDateTime` với `@TimeZoneStorage(NATIVE)`. [V104](../../src/main/resources/db/migration/V104__drl_m1_sealed_forms.sql) bổ sung `PhienBanGocID` và `DaNiemPhong` cho `RLBieuMau`, hai field chỉ đọc qua JPA.
 
 | Entity | Bảng `dbo` | FK giữ ID scalar `Long` → bảng/cột đích |
 |---|---|---|
-| `RlBieuMau` | `RLBieuMau` | — |
+| `RlBieuMau` | `RLBieuMau` | `PhienBanGocID` → `RLBieuMau.ID` (NULL) |
 | `RlNhomTieuChi` | `RLNhomTieuChi` | `BieuMauID` → `RLBieuMau.ID` |
 | `RlBieuMauCt` | `RLBieuMauCT` | `NhomTieuChiID` → `RLNhomTieuChi.ID`, `TieuChiChaID` → `RLBieuMauCT.ID` (NULL) |
 | `RlXepLoai` | `RLXepLoai` | `BieuMauID` → `RLBieuMau.ID` |
@@ -383,12 +383,24 @@ Module ĐRL sở hữu 11 bảng ghi trong schema `dbo`, ánh xạ tại `pbl6.c
 | `RlHopLop` | `RLHopLop` | `LopDotID` → `RLLopDot.ID` |
 | `RlVanBanKy` | `RLVanBanKy` | `LopDotID` → `RLLopDot.ID`, `PhienBanVanBanID` → `phien_ban_van_ban.id` |
 
-Cả 21 FK đều giữ ID scalar, không dùng association hay cascade, kể cả các FK tới Foundation và bảng văn bản dùng chung. Giữ Entity và proxy trong nội bộ ĐRL. API và trao đổi xuyên module dùng DTO hoặc projection qua public boundary.
+22 FK của 11 bảng nghiệp vụ giữ ID scalar, kể cả FK tới Foundation và bảng văn bản dùng chung. Giữ Entity và proxy trong nội bộ ĐRL. API và trao đổi xuyên module dùng DTO hoặc projection qua public boundary. Biên nhận lệnh `RLBieuMauBienNhan` ([V104](../../src/main/resources/db/migration/V104__drl_m1_sealed_forms.sql)) thuộc đường JDBC của biểu mẫu, có FK tới `nguoi_dung.id` và `RLBieuMau.ID`.
 
-Read-model `RlKetQuaSv` ánh xạ view `dbo.RLKetQuaSV` bằng `@Immutable`, dùng `PhieuID` làm `@Id` và chỉ có truy vấn đọc. View có 9 cột gồm `PhieuID`, `SinhVienID`, `LopDotID`, `DotID`, `HocKyID`, `TongDiemCN`, `TongDiemLop`, `XepLoai` và `DaCongBo`. Các ID trong view là cột chiếu, nằm ngoài 21 FK của bảng ghi.
+[V105](../../src/main/resources/db/migration/V105__drl_m2_round_schedule_and_versions.sql) (`DRL-M2`) cho phép cặp mốc Khoa lịch sử trên `RlDot` cùng `NULL`; bổ sung `NgayChotLop`, `NgayXNGVCN`, `NgayKhoaKy` kiểu `OffsetDateTime` và `XacNhanGVCN` kiểu `Boolean` cho `RlLopDot`; bổ sung `HanGiaHanSV` kiểu `OffsetDateTime`, `TongDiemLopChot` kiểu `BigDecimal` và `NguonDiemLopChot` kiểu `String` (`nvarchar(32)`) cho `RlPhieu`; bổ sung bảng JDBC `RLDotBienNhan` (PK actor + UUID, fingerprint `binary(32)`, unique `DotID`, FK tới `nguoi_dung.id` và `RLDot.ID`); đồng thời bổ sung 5 bảng phiên bản với tổng cộng 15 cột. Mỗi entity companion kế thừa `DrlAggregateVersion`, đọc `LanGhi bigint` và `PhienBan rowversion` (`byte[]` 8 byte). Trigger và SQL CAS quản lý hai cột này. Mỗi khóa dưới đây là PK assigned-ID đồng thời là FK scalar `Long` có `ON DELETE CASCADE` ở DB cho bản ghi phiên bản.
 
-- `DrlRepository` phục vụ truy cập dữ liệu nội bộ qua `EntityManager`, dùng `JdbcTemplate` để khóa dòng lớp–đợt trong transaction chung của CTSV, và cung cấp truy vấn đọc kết quả từ view. Application service sở hữu transaction và kiểm quyền.
-- `DrlConfiguration` đăng ký `DrlPhysicalNamingStrategy`. Strategy giữ nguyên tên PascalCase đã quote của ĐRL trong các danh sách `TABLES` và `COLUMNS` và dùng quy tắc mặc định cho các tên khác. Nếu V27 trở đi bổ sung bảng, view hoặc cột PascalCase cho ĐRL, cập nhật danh sách tương ứng cùng annotation mapping và kiểm lại Hibernate validate.
+| Entity / bảng `dbo` | PK/FK → bảng gốc |
+|---|---|
+| `RlDotPhienBan` / `RLDotPhienBan` | `DotID` → `RLDot.ID` |
+| `RlKhoaDotPhienBan` / `RLKhoaDotPhienBan` | `KhoaDotID` → `RLKhoaDot.ID` |
+| `RlLopDotPhienBan` / `RLLopDotPhienBan` | `LopDotID` → `RLLopDot.ID` |
+| `RlPhieuPhienBan` / `RLPhieuPhienBan` | `PhieuID` → `RLPhieu.ID` |
+| `RlHopLopPhienBan` / `RLHopLopPhienBan` | `HopLopID` → `RLHopLop.ID` |
+
+[V106](../../src/main/resources/db/migration/V106__drl_m3_result_revision_and_history.sql) (`DRL-M3`) bổ sung `RlDotPhienBanKetQua` (`DotID bigint` là PK assigned-ID đồng thời là FK scalar tới `RLDot.ID`, `PhienBanKetQua bigint NOT NULL` bắt đầu từ `0` cùng giao dịch lập đợt) và `RlDot.PhienBanKetQuaCongBo` (`Long` nullable, chỉ có giá trị khi công bố ngoại trừ đợt legacy); ánh xạ `RlDieuChinhDiem` vào bảng lịch sử `RLDieuChinhDiem` dạng `@Immutable` với PK identity `ID` và 5 FK scalar `Long` (`PhieuID` → `RLPhieu.ID`, `XepLoaiTruocID`/`XepLoaiSauID` → `RLXepLoai.ID`, `TepToTrinhID` → `tep_dinh_kem.id`, `NguoiDieuChinhID` → `nguoi_dung.id`, dùng `UUID` cho `MaChongTrung`, `String` cho hash `char(64)` và `OffsetDateTime` native cho `ThoiDiemDieuChinh`); bổ sung bảng JDBC `RLDanhSachXetBienNhan` (PK actor + đợt + loại lệnh + UUID, FK tới `nguoi_dung.id` và `RLDot.ID`, lưu fingerprint `binary(32)`, body biên nhận JSON và tập ID sinh viên đã xác định). Tổng mapping ĐRL gồm **18 bảng JPA, 116 cột bảng và 33 FK scalar** (cùng 1 view `@Immutable` 14 cột).
+
+Read-model `RlKetQuaSv` ánh xạ view `dbo.RLKetQuaSV` bằng `@Immutable`, dùng `PhieuID` làm `@Id`. View giữ 9 cột ban đầu `PhieuID`, `SinhVienID`, `LopDotID`, `DotID`, `HocKyID`, `TongDiemCN`, `TongDiemLop`, `XepLoai`, `DaCongBo` và thêm 5 cột `TongDiemLopChot`, `NguonDiemLopChot`, `TongDiemCTSV`, `DiemCuoi`, `XepLoaiLop`. View là projection 14 cột dùng cho truy vấn đọc.
+
+- Các application service ĐRL (`form/`, `round/`, `roster/`, `assignment/`) truy cập DB trực tiếp qua `JdbcTemplate` trong transaction ứng dụng theo chuẩn `Q5`; 19 `@Entity` giữ đồng bộ mapping với Hibernate `ddl-auto=validate`, còn `DrlRepository` hiện chỉ giữ cho bộ SQL IT nền (`DrlPersistenceIT`, `DrlV17TriggerIT`, `DrlAggregateVersionIT`).
+- `DrlConfiguration` đăng ký `DrlPhysicalNamingStrategy`. Strategy giữ nguyên tên PascalCase đã quote của ĐRL trong các danh sách `TABLES` và `COLUMNS` và dùng quy tắc mặc định cho các tên khác. Nếu bổ sung bảng, view hoặc cột PascalCase cho ĐRL, cập nhật danh sách tương ứng cùng annotation mapping và kiểm lại Hibernate validate.
 
 **Phạm vi Hibernate validate đã ghi nhận ở DRL-02.2**
 

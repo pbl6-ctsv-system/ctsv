@@ -84,6 +84,11 @@ export interface SubsystemModuleDescriptor {
   /** Optional opt-in (`true`) to also show a root menu shortcut inside the subsystem dropdown; direct-route guards are unchanged. */
   readonly showManagementRoot?: boolean;
   readonly managementSubMenus: readonly ManagementSubMenuSpec[];
+  /** Optional allowlist for navigation entries. It does not change direct-route authorization. */
+  readonly releasedNavigation?: {
+    readonly dynamicScopes: readonly DynamicScope[];
+    readonly managementSubMenuIds: readonly string[];
+  };
 }
 
 export interface SubsystemAreaPageProps {
@@ -97,7 +102,7 @@ export interface SubsystemAreaPageProps {
   readonly subPath: string;
   readonly currentUrl: string;
   readonly degraded: boolean;
-  readonly onNavigate: (href: string) => void;
+  readonly onNavigate: (href: string, replace?: boolean) => void;
   readonly onRetryDegraded: () => void;
 }
 

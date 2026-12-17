@@ -10,6 +10,14 @@ import {
 } from '../src/app/navigation/area-model.ts';
 import { drlModuleDescriptor as DRL_MOD } from '../src/features/drl/drlModuleDescriptor.ts';
 
+const RELEASED_DRL_MOD = {
+  ...DRL_MOD,
+  releasedNavigation: {
+    dynamicScopes: ['CA_NHAN', 'LOP', 'DON_VI'],
+    managementSubMenuIds: DRL_MOD.managementSubMenus.map((menu) => menu.id),
+  },
+};
+
 const SECOND_MOD = {
   code: 'MGHP',
   slug: 'mghp-v2',
@@ -32,7 +40,7 @@ test('renders each management subsystem as its own top-level dropdown without a 
     degradedModules: [],
   };
   const state = readyState(snapshot);
-  const groups = buildNavigationGroups([DRL_MOD, withExplicitRoot], state, null);
+  const groups = buildNavigationGroups([RELEASED_DRL_MOD, withExplicitRoot], state, null);
   const links = flattenNavItems(groups);
 
   assert.equal(groups.find((g) => g.id === 'area-quan-ly-drl')?.label, 'Điểm rèn luyện');
@@ -52,6 +60,84 @@ test('renders each management subsystem as its own top-level dropdown without a 
 function readyState(snapshot) {
   return { status: 'ready', snapshot, errorCode: null, refreshErrorCode: null };
 }
+
+test('releases round and form management while other authorized DRL deep links still resolve', () => {
+  const personalArea = { mode: 'ACTIVE', roleAccess: [], navPermissions: [] };
+  const state = readyState({
+    authzRevision: 'c5-u1',
+    identity: { userId: '10', studentId: '20', staffId: '30' },
+    authFunctions: ['ctsv.access'],
+    platformPermissions: [],
+    managementPermissions: { DRL: ['drl.round.manage'], MGHP: ['mghp.other.permission'] },
+    contextualAreas: { DRL: { CA_NHAN: personalArea, LOP: personalArea, DON_VI: personalArea } },
+    degradedModules: ['DRL'],
+  });
+
+  const paths = flattenNavItems(buildNavigationGroups([DRL_MOD, SECOND_MOD], state, null))
+    .map((item) => item.path);
+  assert.deepEqual(paths, ['/quan-ly/drl/dot', '/quan-ly/drl/bieu-mau', '/quan-ly/mghp-v2']);
+  const readOnly = readyState({ ...state.snapshot, managementPermissions: { DRL: ['drl.round.read'] } });
+  assert.deepEqual(flattenNavItems(buildNavigationGroups([DRL_MOD], readOnly, null)).map(item => item.path),
+    ['/quan-ly/drl/dot']);
+  assert.equal(resolveAppRoute('/quan-ly/drl/bieu-mau', [DRL_MOD], readOnly, null).kind, 'denied');
+
+  for (const route of ['/ca-nhan/drl', '/lop/drl', '/don-vi/drl', '/quan-ly/drl', '/quan-ly/drl/bieu-mau']) {
+    assert.equal(resolveAppRoute(route, [DRL_MOD], state, null).kind, 'area', route);
+  }
+  assert.equal(resolveAppRoute('/quan-ly/drl/doi-soat', [DRL_MOD], state, null).kind, 'denied');
+});
+
+test('lists a released DRL destination only when the current snapshot also allows it', () => {
+  const released = {
+    ...DRL_MOD,
+    releasedNavigation: { dynamicScopes: ['DON_VI'], managementSubMenuIds: ['drl-config'] },
+  };
+  const state = readyState({
+    authzRevision: 'c5-u1',
+    identity: { userId: '10', studentId: '20', staffId: '30' },
+    authFunctions: ['ctsv.access'],
+    platformPermissions: [],
+    managementPermissions: { DRL: ['drl.round.manage'] },
+    contextualAreas: { DRL: {
+      CA_NHAN: { mode: 'ACTIVE', roleAccess: [], navPermissions: [] },
+      DON_VI: { mode: 'HISTORY_ONLY', roleAccess: [], navPermissions: [] },
+    } },
+    degradedModules: [],
+  });
+
+  const links = flattenNavItems(buildNavigationGroups([released], state, null)).map((item) => item.href);
+  assert.deepEqual(links, ['/don-vi/drl?roundLifecycle=HISTORY', '/quan-ly/drl/bieu-mau']);
+
+  const revoked = readyState({ ...state.snapshot, managementPermissions: { DRL: ['drl.round.read'] } });
+  const afterDenial = flattenNavItems(buildNavigationGroups([released], revoked, null)).map((item) => item.path);
+  assert.deepEqual(afterDenial, ['/don-vi/drl'], 'never substitute an unpublished management root');
+  assert.equal(resolveAppRoute('/quan-ly/drl/bieu-mau', [released], revoked, null).kind, 'denied');
+
+  const degraded = readyState({
+    ...state.snapshot,
+    managementPermissions: {},
+    contextualAreas: {},
+    degradedModules: ['DRL', 'MGHP'],
+  });
+  const degradedPaths = flattenNavItems(buildNavigationGroups([released, SECOND_MOD], degraded, null))
+    .map((item) => item.path);
+  assert.deepEqual(degradedPaths, ['/ca-nhan/mghp-v2'], 'release alone cannot advertise a degraded scope');
+  assert.equal(resolveAppRoute('/don-vi/drl', [released], degraded, null).degraded, true);
+
+  // FE-5: once CA_NHAN is in releasedNavigation.dynamicScopes, degraded CA_NHAN entry IS surfaced.
+  const releasedWithPersonal = {
+    ...DRL_MOD,
+    releasedNavigation: { dynamicScopes: ['CA_NHAN', 'DON_VI'], managementSubMenuIds: ['drl-config'] },
+  };
+  const degradedWithPersonalPaths = flattenNavItems(
+    buildNavigationGroups([releasedWithPersonal, SECOND_MOD], degraded, null),
+  ).map((item) => item.path);
+  assert.deepEqual(
+    degradedWithPersonalPaths,
+    ['/ca-nhan/drl', '/ca-nhan/mghp-v2'],
+    'degraded CA_NHAN must surface once CA_NHAN is in releasedNavigation.dynamicScopes',
+  );
+});
 
 test('builds 5 generic area groups, supports 2nd subsystem without core changes, and applies HISTORY_ONLY badge & query', () => {
   const snapshot = {
@@ -89,7 +175,7 @@ test('builds 5 generic area groups, supports 2nd subsystem without core changes,
     functions: [{ code: 'auth.accounts.manage', active: true }],
   };
 
-  const groups = buildNavigationGroups([DRL_MOD, SECOND_MOD], readyState(snapshot), authProfile);
+  const groups = buildNavigationGroups([RELEASED_DRL_MOD, SECOND_MOD], readyState(snapshot), authProfile);
   assert.deepEqual(
     groups.map((g) => g.id),
     ['home', 'area-ca-nhan', 'area-lop', 'area-don-vi', 'area-quan-ly-drl', 'area-quan-ly-mghp-v2', 'platform-admin'],
@@ -146,7 +232,7 @@ test('DENY removes static sub-menus on Sidebar and blocks direct URL to denied s
   };
   const state = readyState(snapshot);
 
-  const groups = buildNavigationGroups([DRL_MOD], state, null);
+  const groups = buildNavigationGroups([RELEASED_DRL_MOD], state, null);
   const paths = flattenNavItems(groups).map((i) => i.path);
   assert.ok(paths.includes('/quan-tri/phan-quyen'));
   assert.ok(!paths.includes('/quan-tri/dong-bo'), 'Unticked ctsv.sync.manage must hide /quan-tri/dong-bo');
@@ -308,7 +394,7 @@ test('ignores inactive auth functions, honors any-of requiredPermissions, and pr
   };
 
   const state = readyState(snapshot);
-  const groups = buildNavigationGroups([DRL_MOD], state, inactiveAuth);
+  const groups = buildNavigationGroups([RELEASED_DRL_MOD], state, inactiveAuth);
   const paths = flattenNavItems(groups).map((i) => i.path);
   assert.ok(!paths.includes('/quan-tri/tai-khoan'), 'active:false must NOT grant Auth admin menu');
   assert.ok(!paths.includes('/quan-tri/danh-muc-quyen'), 'active:false must NOT grant Auth RBAC menu');

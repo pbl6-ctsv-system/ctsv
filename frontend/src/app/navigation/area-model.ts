@@ -148,7 +148,7 @@ function buildDynamicAreaGroups(
     const items: NavLinkItem[] = [];
     for (const mod of modules) {
       const area = snapshot.contextualAreas[mod.code]?.[cfg.scope];
-      if (!area) {
+      if (!area || (mod.releasedNavigation && !mod.releasedNavigation.dynamicScopes.includes(cfg.scope))) {
         continue;
       }
       const path = '/' + cfg.slug + '/' + mod.slug;
@@ -187,7 +187,10 @@ function buildManagementGroups(
     const rootPath = '/quan-ly/' + mod.slug;
     const items: NavLinkItem[] = [];
     for (const sub of mod.managementSubMenus) {
-      if (!sub.requiredPermissions.some((code) => permSet.has(code))) {
+      if (
+        (mod.releasedNavigation && !mod.releasedNavigation.managementSubMenuIds.includes(sub.id)) ||
+        !sub.requiredPermissions.some((code) => permSet.has(code))
+      ) {
         continue;
       }
       const subPath = rootPath + '/' + sub.slug;
@@ -202,7 +205,7 @@ function buildManagementGroups(
         subsystem: mod.code,
       });
     }
-    if (items.length === 0 || mod.showManagementRoot === true) {
+    if (mod.showManagementRoot === true || (!mod.releasedNavigation && items.length === 0)) {
       items.unshift({
         id: 'area-quan-ly-' + mod.slug + '-root',
         label: mod.label,
@@ -213,6 +216,9 @@ function buildManagementGroups(
         description: mod.description,
         subsystem: mod.code,
       });
+    }
+    if (items.length === 0) {
+      continue;
     }
     groups.push({
       id: 'area-quan-ly-' + mod.slug,
@@ -304,7 +310,9 @@ function buildDegradedGroup(
   const degradedSet = new Set<SubsystemCode>(snapshot.degradedModules);
   const items: NavLinkItem[] = [];
   for (const mod of modules) {
-    if (!degradedSet.has(mod.code)) {
+    // With an explicit release list, only surface degraded CA_NHAN entry once CA_NHAN is released.
+    if (!degradedSet.has(mod.code)
+      || (mod.releasedNavigation && !mod.releasedNavigation.dynamicScopes.includes('CA_NHAN'))) {
       continue;
     }
     const path = '/ca-nhan/' + mod.slug;

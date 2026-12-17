@@ -1,0 +1,213 @@
+package pbl6.ctsv.drl.round;
+
+import org.junit.jupiter.api.Tag;
+import pbl6.ctsv.drl.fixture.DrlDossierFixture;
+import pbl6.ctsv.drl.fixture.DrlTestDatabase;
+import com.microsoft.sqlserver.jdbc.SQLServerException;
+import java.util.function.BiConsumer;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+
+@Tag("drl-sql")
+class DrlRoundScheduleIT {
+    private static DataSource source;
+
+    @BeforeAll
+    static void migrate() throws Exception {
+        source = DrlTestDatabase.migrateFresh();
+    }
+
+    @Test
+    void classScoreRequiresSelfConfirmationButDraftDoesNot() throws Exception {
+        withClass((jdbc, data) -> {
+            assertThat(jdbc.update("""
+                    INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemCN, DiemLop)
+                    VALUES (?, ?, 0, NULL)
+                    """, data.first(), data.criterion())).isOne();
+            rejects(51717, () -> jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemLop = 0 WHERE PhieuID = ?", data.first()));
+        });
+    }
+
+    @Test
+    void halfUpRoundsTheCellCeilingToOneDecimal() throws Exception {
+        withClass("10.05", (jdbc, data) -> {
+            assertThat(jdbc.update("""
+                    INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemCN) VALUES (?, ?, 10.10)
+                    """, data.first(), data.criterion())).isOne();
+            rejects(51714, () -> jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemCN = 10.11 WHERE PhieuID = ?", data.first()));
+        });
+    }
+
+    @Test
+    void classScoreAtTheRoundedCeilingCanBeSavedAgain() throws Exception {
+        withClass("10.05", (jdbc, data) -> {
+            jdbc.update("UPDATE dbo.RLPhieu SET XacNhanSV = 1, NgayXNSV = SYSUTCDATETIME() WHERE ID = ?", data.first());
+            assertThat(jdbc.update("""
+                    INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemLop) VALUES (?, ?, 10.10)
+                    """, data.first(), data.criterion())).isOne();
+            assertThat(jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemLop = 10.10 WHERE PhieuID = ?", data.first())).isOne();
+            rejects(51714, () -> jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemLop = 10.11 WHERE PhieuID = ?", data.first()));
+        });
+    }
+
+    @Test
+    void cannotShortenClassDeadlineAfterClassScoringStarts() throws Exception {
+        withClass((jdbc, data) -> rejects(51719, () -> jdbc.update("""
+                UPDATE dbo.RLDot SET KetThucLop = DATEADD(hour, -1, KetThucLop) WHERE ID = ?
+                """, data.round())));
+    }
+
+    @Test
+    void newRoundCanOmitBothLegacyFacultyDates() throws Exception {
+        withClass((jdbc, data) -> {
+            long term = DrlDossierFixture.insert(jdbc, "INSERT dbo.hoc_ky (ma) VALUES (CONVERT(nvarchar(36), NEWID()))");
+            long round = DrlDossierFixture.insert(jdbc, """
+                    INSERT dbo.RLDot (MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV, BatDauLop, KetThucLop)
+                    SELECT CONVERT(nvarchar(36), NEWID()), TenDot, ?, BieuMauID, BatDauSV, KetThucSV, BatDauLop, KetThucLop
+                    FROM dbo.RLDot WHERE ID = ?
+                    """, term, data.round());
+            rejects(547, () -> jdbc.update("""
+                    UPDATE dbo.RLDot SET BatDauKhoa = KetThucLop WHERE ID = ?
+                    """, round));
+        });
+    }
+
+    @Test
+    void canGrantThroughTheClassDeadlineThenShortenOrRevoke() throws Exception {
+        withClass((jdbc, data) -> {
+            assertThat(jdbc.update("""
+                    UPDATE dbo.RLPhieu SET HanGiaHanSV = (SELECT KetThucLop FROM dbo.RLDot WHERE ID = ?)
+                    WHERE ID = ?
+                    """, data.round(), data.first())).isOne();
+            assertThat(jdbc.update("UPDATE dbo.RLPhieu SET HanGiaHanSV = DATEADD(hour, -1, HanGiaHanSV) WHERE ID = ?",
+                    data.first())).isOne();
+            assertThat(jdbc.update("UPDATE dbo.RLPhieu SET HanGiaHanSV = NULL WHERE ID = ?", data.first())).isOne();
+            assertThat(jdbc.queryForObject("SELECT HanGiaHanSV FROM dbo.RLPhieu WHERE ID = ?", Object.class,
+                    data.first())).isNull();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SYSDATETIMEOFFSET()", "DATEADD(second, 1, KetThucLop)"})
+    void rejectsDeadlinesAtTheCurrentTimeOrAfterClassDeadline(String expression) throws Exception {
+        withClass((jdbc, data) -> rejects(51719, () -> jdbc.update("""
+                UPDATE dbo.RLPhieu SET HanGiaHanSV = (SELECT %s FROM dbo.RLDot WHERE ID = ?) WHERE ID = ?
+                """.formatted(expression), data.round(), data.first())));
+    }
+
+    @Test
+    void activePersonalDeadlineBlocksClassClosure() throws Exception {
+        withClass((jdbc, data) -> {
+            jdbc.update("UPDATE dbo.RLPhieu SET HanGiaHanSV = DATEADD(hour, 1, SYSUTCDATETIME()) WHERE ID = ?", data.first());
+            rejects(51719, () -> DrlDossierFixture.closeClass(jdbc, data.root()));
+        });
+    }
+
+    @Test
+    void closedClassRejectsAnyBallotColumnExceptAttendance() throws Exception {
+        withClass((jdbc, data) -> {
+            DrlDossierFixture.closeClass(jdbc, data.root());
+            assertThat(jdbc.update("UPDATE dbo.RLPhieu SET ThamDuHop = NULL WHERE ID = ?", data.first())).isOne();
+            rejects(51718, () -> jdbc.update("""
+                    UPDATE dbo.RLPhieu SET ThamDuHop = 1, HanGiaHanSV = HanGiaHanSV WHERE ID = ?
+                    """, data.first()));
+        });
+    }
+
+    @Test
+    void classClosureRejectsAnUnderstatedSnapshotEvenWithAllScoresAndAnAudit() throws Exception {
+        withClass((jdbc, data) -> {
+            jdbc.update("UPDATE dbo.RLPhieu SET XacNhanSV = 1, NgayXNSV = SYSUTCDATETIME() WHERE ID = ?", data.first());
+            jdbc.update("INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemLop) VALUES (?, ?, 10)",
+                    data.first(), data.criterion());
+            jdbc.update("""
+                    UPDATE dbo.RLPhieu SET XacNhanLop = 1, NgayXNLop = SYSUTCDATETIME(),
+                        TongDiemLopChot = 0, NguonDiemLopChot = N'LT_CHAM' WHERE ID = ?
+                    """, data.first());
+            jdbc.update("""
+                    UPDATE dbo.RLPhieu SET TongDiemLopChot = 0, NguonDiemLopChot = N'KHONG_TU_DANH_GIA' WHERE ID = ?
+                    """, data.second());
+            jdbc.update("""
+                    INSERT dbo.nhat_ky_thao_tac (su_kien_id, hanh_dong, loai_doi_tuong, doi_tuong_id)
+                    VALUES (NEWID(), N'RL_CHOT_LOP', N'RLLopDot', CONVERT(nvarchar(128), ?))
+                    """, data.root());
+            rejects(51718, () -> jdbc.update("UPDATE dbo.RLLopDot SET NgayChotLop = SYSUTCDATETIME() WHERE ID = ?", data.root()));
+        });
+    }
+
+    @Test
+    void dossierCannotCompleteBeforeClassClosure() throws Exception {
+        withClass((jdbc, data) -> {
+            DrlDossierFixture.pair(jdbc, data.root());
+            rejects(51718, () -> DrlDossierFixture.complete(jdbc, data.root()));
+        });
+    }
+
+    @Test
+    void facultyConfirmationRequiresACompletedDossier() throws Exception {
+        withClass((jdbc, data) -> rejects(51718, () -> jdbc.update("""
+                UPDATE dbo.RLLopDot SET XacNhanGVCN = 1, NgayXNGVCN = SYSUTCDATETIME() WHERE ID = ?
+                """, data.root())));
+    }
+
+    @Test
+    void classMilestonesCannotBeClearedOnceRecorded() throws Exception {
+        withClass((jdbc, data) -> {
+            DrlDossierFixture.closeClass(jdbc, data.root());
+            DrlDossierFixture.pair(jdbc, data.root());
+            DrlDossierFixture.complete(jdbc, data.root());
+            jdbc.update("""
+                    UPDATE dbo.RLLopDot SET XacNhanGVCN = 1, NgayXNGVCN = SYSUTCDATETIME(),
+                        NgayGuiKhoa = SYSUTCDATETIME(), NgayKhoaKy = SYSUTCDATETIME() WHERE ID = ?
+                    """, data.root());
+            rejects(51718, () -> jdbc.update("UPDATE dbo.RLLopDot SET NgayKhoaKy = NULL WHERE ID = ?", data.root()));
+        });
+    }
+
+    @Test
+    void classClosureAuditIsUniqueWithoutAffectingOtherAuditEvents() throws Exception {
+        withClass((jdbc, data) -> {
+            DrlDossierFixture.closeClass(jdbc, data.root());
+            String audit = """
+                    INSERT dbo.nhat_ky_thao_tac (su_kien_id, hanh_dong, loai_doi_tuong, doi_tuong_id)
+                    VALUES (NEWID(), ?, ?, CONVERT(nvarchar(128), ?))
+                    """;
+            assertThat(jdbc.update(audit, "RL_CHOT_LOP", "DifferentObjectType", data.root())).isOne();
+            assertThat(jdbc.update(audit, "OTHER_EVENT", "RLLopDot", data.root())).isOne();
+            rejects(2601, () -> jdbc.update(audit, "RL_CHOT_LOP", "RLLopDot", data.root()));
+        });
+    }
+
+    private static void withClass(BiConsumer<JdbcTemplate, DrlDossierFixture.ClassData> scenario) throws Exception {
+        withClass("100", scenario);
+    }
+
+    private static void withClass(String criterionMaximum,
+                                  BiConsumer<JdbcTemplate, DrlDossierFixture.ClassData> scenario) throws Exception {
+        try (var connection = source.getConnection()) {
+            connection.setAutoCommit(false);
+            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            try {
+                scenario.accept(jdbc, DrlDossierFixture.create(jdbc, criterionMaximum));
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
+    private static void rejects(int errorCode, Runnable write) {
+        Throwable failure = catchThrowable(write::run);
+        assertThat(failure).as("SQL Server error %s", errorCode).isNotNull();
+        assertThat(NestedExceptionUtils.getMostSpecificCause(failure))
+                .isInstanceOfSatisfying(SQLServerException.class, sql -> assertThat(sql.getErrorCode()).isEqualTo(errorCode));
+    }
+}

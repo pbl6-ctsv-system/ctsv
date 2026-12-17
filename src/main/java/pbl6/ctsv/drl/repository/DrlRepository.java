@@ -72,18 +72,26 @@ public final class DrlRepository {
         em.flush();
     }
 
-    /** Use after caller-owned bulk SQL when affected managed objects may be stale. */
+    /**
+     * Flushes pending writes and detaches managed entities. For bulk SQL, flush before the write
+     * and clear or refresh after it.
+     */
     public void flushAndClear() {
         flush();
         em.clear();
     }
 
-    /** Serialize writes on a class-round; refresh any root already in the persistence context. */
+    /**
+     * Acquires the class-round lock before changes are flushed and refreshes the cached root.
+     * The caller locks parent rows first, calls before mutating the root, then reloads child state needed for the write.
+     */
     public Optional<RlLopDot> lockLopDot(long id) {
-        flush();
+        transaction();
         var ids = jdbc.query("SELECT ID FROM dbo.RLLopDot WITH (UPDLOCK, HOLDLOCK) WHERE ID = ?",
                 (row, index) -> row.getLong(1), id);
-        if (ids.isEmpty()) return Optional.empty();
+        if (ids.isEmpty()) {
+            return Optional.empty();
+        }
         var root = em.find(RlLopDot.class, id);
         em.refresh(root);
         return Optional.of(root);
