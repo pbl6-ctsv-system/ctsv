@@ -46,12 +46,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Unit tests for 24-resource DAG registry, error classification, lock abort, HTTP client, admin validation, and read guards. */
+/** Unit tests for 27-resource DAG registry, error classification, lock abort, HTTP client, admin validation, and read guards. */
 class SyncRulesAndHttpTest {
 
     private final AuthzAdminHttp adminHttp = new AuthzAdminHttp(new ObjectMapper());
 
-    // ---- Neutral 24-resource DAG registry, error classification, and lock safety ----
+    // ---- Neutral 27-resource DAG registry, error classification, and lock safety ----
 
     @Test
     void registryCoversAll27ResourcesAcross4DomainsInExactDagOrderAndMatchesFoundationCatalog() {

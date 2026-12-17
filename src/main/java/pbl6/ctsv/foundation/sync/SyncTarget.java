@@ -3,6 +3,8 @@ package pbl6.ctsv.foundation.sync;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /** Resource-owned mapper resolving local FKs and preserving local columns and history. */
@@ -24,6 +26,19 @@ public interface SyncTarget {
     default Applied applyChangeWithVerifiedParents(Connection connection, long source, JsonNode change)
             throws SQLException {
         return applyChange(connection, source, change);
+    }
+
+    /**
+     * Applies a page slice in {@code source_id} order after direct DAG parents were verified in the current transaction.
+     * Returned list aligns 1:1 with {@code items} (entries may be {@code null} for unknown {@code delete} items).
+     */
+    default List<Applied> applyBatchWithVerifiedParents(
+            Connection connection, long source, List<JsonNode> items) throws SQLException {
+        var results = new ArrayList<Applied>(items.size());
+        for (JsonNode item : items) {
+            results.add(applyChangeWithVerifiedParents(connection, source, item));
+        }
+        return results;
     }
 
     /** Callers such as the tuition adapter need the local key only. */

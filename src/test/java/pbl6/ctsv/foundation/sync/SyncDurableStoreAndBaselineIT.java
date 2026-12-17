@@ -867,4 +867,106 @@ class SyncDurableStoreAndBaselineIT {
             throw ex.getTargetException();
         }
     }
+
+    @Test
+    void ctSyncServiceAndReconcilerPurgeTemporaryStagingRowsOnSuccessFailureAndInterruption() throws Exception {
+        long source = insertActiveSource(jdbc, "P02-CLEAN-" + UUID.randomUUID());
+        UUID export1 = UUID.randomUUID();
+        UUID export2 = UUID.randomUUID();
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/dao-tao/dan-toc", exchange -> {
+            String method = exchange.getRequestMethod();
+            String path = exchange.getRequestURI().getPath();
+            String query = exchange.getRequestURI().getQuery();
+            if ("POST".equals(method) && path.endsWith("/complete")) {
+                SyncTestSupport.sendJson(exchange, 200, "{\"export_id\":\"" + export1 + "\",\"status\":\"completed\",\"released\":true}");
+            } else if (query != null && query.contains("cursor=c2")) {
+                SyncTestSupport.sendJson(exchange, 200, fullPage(export1, 10, null, ethnicityChange(2, "Kinh")).toString());
+            } else {
+                SyncTestSupport.sendJson(exchange, 200, fullPage(export1, 10, "c2", ethnicityChange(1, "Tay")).toString());
+            }
+        });
+        server.start();
+        try (var client = SyncTestSupport.fastCtClient(
+                java.net.URI.create("http://127.0.0.1:" + server.getAddress().getPort()), "ethnicities", 1)) {
+            var service = new CtSyncService(store, client, new JdbcFoundationTarget("ethnicities"), source, 1, 100);
+            var okOutcome = service.sync();
+            assertThat(okOutcome.complete()).isTrue();
+            assertThat(scalar(ds, "SELECT COUNT(*) FROM dbo.dong_bo_trang_tam WHERE luot_id='" + okOutcome.run() + "'")).isZero();
+            assertThat(scalar(ds, "SELECT COUNT(*) FROM dbo.dong_bo_da_thay WHERE luot_id='" + okOutcome.run() + "'")).isZero();
+        } finally {
+            server.stop(0);
+        }
+
+        // Verify failed run (including with Thread interrupt flag set), beginRun old-generation sweep, and SyncReconciler purge staging rows
+        long sourceFail = insertActiveSource(jdbc, "P02-CLEAN-FAIL-" + UUID.randomUUID());
+        var failServer = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        failServer.createContext("/api/dao-tao/dan-toc", exchange -> {
+            String method = exchange.getRequestMethod();
+            String path = exchange.getRequestURI().getPath();
+            String query = exchange.getRequestURI().getQuery();
+            if ("POST".equals(method) && path.endsWith("/complete")) {
+                SyncTestSupport.sendJson(exchange, 200, "{\"export_id\":\"" + export2 + "\",\"status\":\"completed\",\"released\":true}");
+            } else if (query != null && query.contains("cursor=bad")) {
+                var tooLong = SyncTestSupport.JSON.createObjectNode()
+                        .put("source_id", 2).put("operation", "upsert");
+                tooLong.putObject("data").put("source_id", 2).put("code", "DT".repeat(80)).put("name", "Quá dài");
+                var page2 = SyncTestSupport.JSON.createObjectNode()
+                        .put("mode", "full").put("source_epoch", SyncTestSupport.DEFAULT_EPOCH.toString()).put("export_id", export2.toString())
+                        .putNull("from_version").put("to_version", 20).put("as_of", "2026-11-12T00:00:00Z").putNull("next_cursor");
+                page2.putArray("items").add(tooLong);
+                SyncTestSupport.sendJson(exchange, 200, page2.toString());
+            } else {
+                SyncTestSupport.sendJson(exchange, 200, fullPage(export2, 20, "bad", ethnicityChange(1, "Tay")).toString());
+            }
+        });
+        failServer.start();
+        try (var client = SyncTestSupport.fastCtClient(
+                java.net.URI.create("http://127.0.0.1:" + failServer.getAddress().getPort()), "ethnicities", 1)) {
+            var service = new CtSyncService(store, client, new JdbcFoundationTarget("ethnicities"), sourceFail, 1, 100);
+            assertThatThrownBy(service::sync).isInstanceOf(RuntimeException.class);
+            assertThat(scalar(ds, "SELECT COUNT(*) FROM dbo.dong_bo_trang_tam t JOIN dbo.dong_bo_luot l ON l.id=t.luot_id WHERE l.he_thong_nguon_id=" + sourceFail)).isZero();
+            assertThat(scalar(ds, "SELECT COUNT(*) FROM dbo.dong_bo_da_thay d JOIN dbo.dong_bo_luot l ON l.id=d.luot_id WHERE l.he_thong_nguon_id=" + sourceFail)).isZero();
+        } finally {
+            failServer.stop(0);
+        }
+
+        // Verify beginRun() sweeps staging rows from interrupted prior-generation runs even without SyncReconciler
+        long sourceGenSweep = insertActiveSource(jdbc, "P02-CLEAN-GEN-" + UUID.randomUUID());
+        UUID orphanGen1;
+        try (var lease1 = store.acquire(sourceGenSweep, "ethnicities")) {
+            var p1 = fullPage(UUID.randomUUID(), 10, "c2", ethnicityChange(1, "Tay"));
+            orphanGen1 = store.beginRun(lease1, p1);
+            assertThat(store.page(lease1, orphanGen1, 1, null, p1, new ProjectionTarget()).complete()).isFalse();
+        }
+        try (var lease2 = store.acquire(sourceGenSweep, "ethnicities")) {
+            var pNext = fullPage(UUID.randomUUID(), 15, null, ethnicityChange(1, "Tay"));
+            UUID gen2Run = store.beginRun(lease2, pNext);
+            assertThat(scalar(ds, "SELECT COUNT(*) FROM dbo.dong_bo_trang_tam WHERE luot_id='" + orphanGen1 + "'")).isZero();
+            assertThat(scalar(ds, "SELECT COUNT(*) FROM dbo.dong_bo_da_thay WHERE luot_id='" + orphanGen1 + "'")).isZero();
+            assertThat(store.page(lease2, gen2Run, 1, null, pNext, new ProjectionTarget()).complete()).isTrue();
+            Thread.currentThread().interrupt();
+            try {
+                store.cleanupOwned(lease2, gen2Run);
+                assertThat(Thread.currentThread().isInterrupted()).isTrue();
+            } finally {
+                Thread.interrupted();
+            }
+            assertThat(scalar(ds, "SELECT COUNT(*) FROM dbo.dong_bo_trang_tam WHERE luot_id='" + gen2Run + "'")).isZero();
+        }
+
+        long sourceCrash = insertActiveSource(jdbc, "P02-CLEAN-CRASH-" + UUID.randomUUID());
+        UUID crashedRun;
+        try (var lease = store.acquire(sourceCrash, "ethnicities")) {
+            var p1 = fullPage(UUID.randomUUID(), 10, "c2", ethnicityChange(1, "Tay"));
+            crashedRun = store.beginRun(lease, p1);
+            assertThat(store.page(lease, crashedRun, 1, null, p1, new ProjectionTarget()).complete()).isFalse();
+            assertThat(scalar(ds, "SELECT COUNT(*) FROM dbo.dong_bo_trang_tam WHERE luot_id='" + crashedRun + "'")).isEqualTo(1);
+            assertThat(scalar(ds, "SELECT COUNT(*) FROM dbo.dong_bo_da_thay WHERE luot_id='" + crashedRun + "'")).isEqualTo(1);
+        }
+        var summary = new SyncReconciler().reconcileStandalone(ds, sourceCrash, "TEST");
+        assertThat(summary.runsInterrupted()).isEqualTo(1);
+        assertThat(scalar(ds, "SELECT COUNT(*) FROM dbo.dong_bo_trang_tam WHERE luot_id='" + crashedRun + "'")).isZero();
+        assertThat(scalar(ds, "SELECT COUNT(*) FROM dbo.dong_bo_da_thay WHERE luot_id='" + crashedRun + "'")).isZero();
+    }
 }

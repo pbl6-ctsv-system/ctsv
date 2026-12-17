@@ -44,7 +44,7 @@ import static pbl6.ctsv.foundation.sync.SyncTestSupport.insertActiveSource;
 
 /**
  * Unified guarded provider test database ({@code sis_sync_test}), child DaoTao Spring Boot process,
- * synthetic 24-resource writer, CSV loader, and real 2-backend trace harness.
+ * synthetic 27-resource writer, CSV loader, and real 2-backend trace harness.
  */
 public final class SisProviderHarness {
 
@@ -426,7 +426,7 @@ public final class SisProviderHarness {
         }
     }
 
-    // ---- Synthetic 24-resource fixture writer against sis_sync_test ----
+    // ---- Synthetic 25-direct-resource + tuition fixture writer against sis_sync_test ----
 
     static final class SyntheticFixture {
         static final List<JsonNode> RESOURCES = load();

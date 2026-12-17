@@ -9,7 +9,7 @@ import org.hibernate.annotations.Nationalized;
 import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.TimeZoneStorageType;
 
-/** Foundation paid tuition source. No HB version or Excel provenance. */
+/** Foundation semester tuition aggregate (paid and due). No HB version or Excel provenance. */
 @Entity(name="FoundationHocPhiSinhVienKy")
 @Table(name="hoc_phi_sinh_vien_ky",schema="dbo")
 @DynamicInsert @DynamicUpdate

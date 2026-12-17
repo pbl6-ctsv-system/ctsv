@@ -32,15 +32,21 @@ public final class JdbcFoundationTarget implements SyncTarget {
 
     private final SyncResourceRegistry.ResourceSpec spec;
     private final String mappingVersion;
+    private final boolean hasTextRefResolution;
     private final List<String> comparedColumns;
     private final Set<String> datetimeOffsetColumns;
     private final List<String> writeColumns;
     private final String selectExistingSql;
+    private final String selectExistingBatchSql;
     private final String updateSql;
     private final String insertSql;
+    private final String batchInsertSql;
+    private final String selectInsertedIdsSql;
     private final String markAbsentSql;
 
     private record ExistingRow(long id, Map<String, Object> values) {}
+    private record PendingInsert(int index, String sourceId, Map<String, Object> values, boolean present) {}
+    private record PendingUpdate(long localId, Map<String, Object> values) {}
 
     public JdbcFoundationTarget(String resource) {
         this(SyncResourceRegistry.spec(resource));
@@ -55,6 +61,8 @@ public final class JdbcFoundationTarget implements SyncTarget {
         if (spec.aggregationInput()) throw new IllegalArgumentException("Tuition inputs require full-pair aggregation");
         this.mappingVersion = Objects.requireNonNull(mappingVersion, "mappingVersion");
         validateSpecIdentifiers(spec);
+        this.hasTextRefResolution = spec.fields().stream()
+                .anyMatch(f -> f.ref() != null && RESOLVED_TEXT_REFS.contains(f.ref()));
         this.comparedColumns = buildComparedColumns(spec);
         this.datetimeOffsetColumns = spec.fields().stream()
                 .filter(f -> f.localType() != null && f.localType().startsWith("datetimeoffset"))
@@ -62,8 +70,14 @@ public final class JdbcFoundationTarget implements SyncTarget {
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
         this.writeColumns = buildWriteColumns(comparedColumns);
         this.selectExistingSql = buildSelectExistingSql(spec.target(), comparedColumns);
+        this.selectExistingBatchSql = buildSelectExistingBatchSql(spec.target(), comparedColumns);
         this.updateSql = buildUpdateSql(spec.target(), writeColumns);
-        this.insertSql = buildInsertSql(spec.target(), writeColumns);
+        this.insertSql = buildInsertSql(spec.target(), writeColumns, true);
+        this.batchInsertSql = buildInsertSql(spec.target(), writeColumns, false);
+        this.selectInsertedIdsSql = "SELECT [ma_dinh_danh_ben_ngoai],id FROM dbo.[" + spec.target()
+                + "] WHERE he_thong_nguon_id=? AND he_thong_nguon_id IS NOT NULL"
+                + " AND [ma_dinh_danh_ben_ngoai] IS NOT NULL"
+                + " AND [ma_dinh_danh_ben_ngoai] IN (SELECT [id] FROM OPENJSON(?) WITH ([id] nvarchar(128) '$'))";
         this.markAbsentSql = buildMarkAbsentSql(spec.target());
     }
 
@@ -130,6 +144,149 @@ public final class JdbcFoundationTarget implements SyncTarget {
     @Override
     public Applied applyChangeWithVerifiedParents(Connection c, long source, JsonNode item) throws SQLException {
         return applyChangeInternal(c, source, item, true);
+    }
+
+    @Override
+    public List<Applied> applyBatchWithVerifiedParents(Connection c, long source, List<JsonNode> items)
+            throws SQLException {
+        if (items.isEmpty()) {
+            return List.of();
+        }
+        if (hasTextRefResolution) {
+            return SyncTarget.super.applyBatchWithVerifiedParents(c, source, items);
+        }
+        var sourceIds = new ArrayList<String>(items.size());
+        var seenInBatch = new java.util.HashSet<String>(items.size() * 2);
+        for (JsonNode item : items) {
+            String sid = Long.toString(CtSchema.number(item.path("source_id")));
+            if (!seenInBatch.add(sid)) {
+                return SyncTarget.super.applyBatchWithVerifiedParents(c, source, items);
+            }
+            sourceIds.add(sid);
+        }
+
+        Map<String, ExistingRow> existingBySourceId = findExistingRowsBatch(c, source, sourceIds);
+        Map<String, Map<String, Long>> parentIds = findParentIdsBatch(c, source, items);
+
+        var results = new ArrayList<Applied>(Collections.nCopies(items.size(), null));
+        var toDelete = new ArrayList<String>();
+        var toInsert = new ArrayList<PendingInsert>();
+        var toUpdate = new ArrayList<PendingUpdate>();
+
+        for (int i = 0; i < items.size(); i++) {
+            JsonNode item = items.get(i);
+            String sourceId = sourceIds.get(i);
+            ExistingRow existing = existingBySourceId.get(sourceId);
+            if ("delete".equals(item.path("operation").asText())) {
+                if (existing != null) {
+                    toDelete.add(sourceId);
+                    results.set(i, new Applied(existing.id(), false));
+                }
+                continue;
+            }
+            Map<String, Object> incoming = buildIncomingValues(c, source, sourceId, item.path("data"), true, parentIds);
+            boolean present = (Boolean) incoming.get("dang_hien_dien_nguon");
+            if (existing == null) {
+                toInsert.add(new PendingInsert(i, sourceId, incoming, present));
+            } else {
+                if (hasEffectiveChange(existing.values(), incoming)) {
+                    toUpdate.add(new PendingUpdate(existing.id(), incoming));
+                }
+                results.set(i, new Applied(existing.id(), present));
+            }
+        }
+
+        if (!toDelete.isEmpty()) {
+            try (PreparedStatement s = c.prepareStatement(markAbsentSql)) {
+                for (String delId : toDelete) {
+                    s.setLong(1, source);
+                    s.setString(2, delId);
+                    s.addBatch();
+                }
+                s.executeBatch();
+            }
+        }
+        if (!toUpdate.isEmpty()) {
+            for (int start = 0; start < toUpdate.size(); start += 500) {
+                executeUpdateChunk(c, toUpdate.subList(start, Math.min(start + 500, toUpdate.size())));
+            }
+        }
+        if (!toInsert.isEmpty()) {
+            var insertedSourceIds = new ArrayList<String>(toInsert.size());
+            for (PendingInsert ins : toInsert) {
+                insertedSourceIds.add(ins.sourceId());
+            }
+            for (int start = 0; start < toInsert.size(); start += 500) {
+                executeInsertChunk(c, source, toInsert.subList(start, Math.min(start + 500, toInsert.size())));
+            }
+            var insertedIds = new java.util.HashMap<String, Long>(toInsert.size() * 2);
+            try (PreparedStatement s = c.prepareStatement(selectInsertedIdsSql)) {
+                s.setLong(1, source);
+                s.setNString(2, toJsonStringArray(insertedSourceIds));
+                try (ResultSet r = s.executeQuery()) {
+                    while (r.next()) {
+                        insertedIds.put(r.getString(1), r.getLong(2));
+                    }
+                }
+            }
+            for (PendingInsert ins : toInsert) {
+                Long localId = insertedIds.get(ins.sourceId());
+                if (localId == null) {
+                    throw new SQLException("Missing inserted Foundation identity");
+                }
+                results.set(ins.index(), new Applied(localId, ins.present()));
+            }
+        }
+        return results;
+    }
+
+    private void executeUpdateChunk(Connection c, List<PendingUpdate> chunk) throws SQLException {
+        try (PreparedStatement s = c.prepareStatement(updateSql)) {
+            for (PendingUpdate upd : chunk) {
+                int idx = 1;
+                for (String column : writeColumns) {
+                    s.setObject(idx++, upd.values().get(column));
+                }
+                s.setLong(idx, upd.localId());
+                s.addBatch();
+            }
+            verifyUpdateCounts(s.executeBatch());
+        } catch (java.sql.BatchUpdateException batchFailure) {
+            PendingUpdate failed = chunk.get(firstFailedIndex(batchFailure.getUpdateCounts(), chunk.size()));
+            updateRow(c, failed.localId(), failed.values());
+            throw batchFailure;
+        }
+    }
+
+    private void executeInsertChunk(Connection c, long source, List<PendingInsert> chunk) throws SQLException {
+        try (PreparedStatement s = c.prepareStatement(batchInsertSql)) {
+            for (PendingInsert ins : chunk) {
+                int idx = 1;
+                for (String column : writeColumns) {
+                    s.setObject(idx++, ins.values().get(column));
+                }
+                s.setLong(idx++, source);
+                s.setString(idx, ins.sourceId());
+                s.addBatch();
+            }
+            s.executeBatch();
+        } catch (java.sql.BatchUpdateException batchFailure) {
+            PendingInsert failed = chunk.get(firstFailedIndex(batchFailure.getUpdateCounts(), chunk.size()));
+            insertRow(c, source, failed.sourceId(), failed.values());
+            throw batchFailure;
+        }
+    }
+
+    private static int firstFailedIndex(int[] counts, int size) {
+        if (counts == null) {
+            return 0;
+        }
+        for (int i = 0; i < counts.length && i < size; i++) {
+            if (counts[i] == java.sql.Statement.EXECUTE_FAILED) {
+                return i;
+            }
+        }
+        return counts.length < size ? counts.length : 0;
     }
 
     private Applied applyChangeInternal(
@@ -203,6 +360,16 @@ public final class JdbcFoundationTarget implements SyncTarget {
     private Map<String, Object> buildIncomingValues(
             Connection c, long source, String sourceId, JsonNode data, boolean parentsVerifiedInTx)
             throws SQLException {
+        return buildIncomingValues(c, source, sourceId, data, parentsVerifiedInTx, null);
+    }
+
+    private Map<String, Object> buildIncomingValues(
+            Connection c,
+            long source,
+            String sourceId,
+            JsonNode data,
+            boolean parentsVerifiedInTx,
+            Map<String, Map<String, Long>> parentIdCache) throws SQLException {
         var values = new LinkedHashMap<String, Object>(writeColumns.size());
         var canonical = JsonNodeFactory.instance.objectNode();
         boolean needsReference = false;
@@ -219,7 +386,7 @@ public final class JdbcFoundationTarget implements SyncTarget {
                 throw new IllegalArgumentException("Null required source field: " + field.json());
             }
             canonical.set(field.json(), node);
-            Object resolved = resolveFieldValue(c, source, field, node, parentsVerifiedInTx);
+            Object resolved = resolveFieldValue(c, source, field, node, parentsVerifiedInTx, parentIdCache);
             if (!node.isNull() && field.ref() != null && !RESOLVED_TEXT_REFS.contains(field.ref())) {
                 needsReference = true;
             }
@@ -242,7 +409,8 @@ public final class JdbcFoundationTarget implements SyncTarget {
             long source,
             SyncResourceRegistry.Field field,
             JsonNode node,
-            boolean parentsVerifiedInTx) throws SQLException {
+            boolean parentsVerifiedInTx,
+            Map<String, Map<String, Long>> parentIdCache) throws SQLException {
         if (node.isNull()) {
             return null;
         }
@@ -250,7 +418,13 @@ public final class JdbcFoundationTarget implements SyncTarget {
             if (!parentsVerifiedInTx) {
                 requireSameEpoch(c, source, field.parent());
             }
-            Long parentId = resolveParentId(c, source, field, node);
+            Long parentId;
+            if (parentIdCache != null) {
+                String key = Long.toString(CtSchema.number(node));
+                parentId = parentIdCache.getOrDefault(field.parent(), Map.of()).get(key);
+            } else {
+                parentId = resolveParentId(c, source, field, node);
+            }
             if (parentId == null) {
                 throw new IllegalStateException("FK_MAPPING_REQUIRED: " + field.json());
             }
@@ -376,7 +550,113 @@ public final class JdbcFoundationTarget implements SyncTarget {
         }
     }
 
+    private Map<String, ExistingRow> findExistingRowsBatch(Connection c, long source, List<String> sourceIds)
+            throws SQLException {
+        var result = new java.util.HashMap<String, ExistingRow>(sourceIds.size() * 2);
+        try (PreparedStatement s = c.prepareStatement(selectExistingBatchSql)) {
+            s.setLong(1, source);
+            s.setNString(2, toJsonStringArray(sourceIds));
+            try (ResultSet r = s.executeQuery()) {
+                while (r.next()) {
+                    String extId = r.getString(1);
+                    long id = r.getLong(2);
+                    var existing = new LinkedHashMap<String, Object>(comparedColumns.size());
+                    for (int i = 0; i < comparedColumns.size(); i++) {
+                        String column = comparedColumns.get(i);
+                        existing.put(column, datetimeOffsetColumns.contains(column)
+                                ? r.getObject(i + 3, OffsetDateTime.class) : r.getObject(i + 3));
+                    }
+                    if (result.put(extId, new ExistingRow(id, existing)) != null) {
+                        throw new IllegalStateException("AMBIGUOUS_SOURCE_MAPPING");
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    private Map<String, Map<String, Long>> findParentIdsBatch(
+            Connection c, long source, List<JsonNode> items) throws SQLException {
+        var needed = new LinkedHashMap<String, Set<String>>();
+        for (JsonNode item : items) {
+            if ("delete".equals(item.path("operation").asText())) {
+                continue;
+            }
+            JsonNode data = item.path("data");
+            for (var field : spec.fields()) {
+                if (field.parent() == null || "source_id".equals(field.json())) {
+                    continue;
+                }
+                JsonNode node = data.get(field.json());
+                if (node != null && !node.isNull()) {
+                    try {
+                        needed.computeIfAbsent(field.parent(), k -> new java.util.LinkedHashSet<>())
+                                .add(Long.toString(CtSchema.number(node)));
+                    } catch (RuntimeException ignored) {
+                        // Defer malformed field failure to canonical per-row validation in buildIncomingValues.
+                    }
+                }
+            }
+        }
+        if (needed.isEmpty()) {
+            return Map.of();
+        }
+        var resolved = new LinkedHashMap<String, Map<String, Long>>(needed.size());
+        for (var entry : needed.entrySet()) {
+            String parentTable = entry.getKey();
+            String sql = "SELECT [ma_dinh_danh_ben_ngoai],id FROM dbo.[" + parentTable
+                    + "] WHERE he_thong_nguon_id=? AND he_thong_nguon_id IS NOT NULL"
+                    + " AND [ma_dinh_danh_ben_ngoai] IS NOT NULL"
+                    + " AND [ma_dinh_danh_ben_ngoai] IN (SELECT [id] FROM OPENJSON(?) WITH ([id] nvarchar(128) '$'))";
+            var map = new java.util.HashMap<String, Long>(entry.getValue().size() * 2);
+            try (PreparedStatement s = c.prepareStatement(sql)) {
+                s.setLong(1, source);
+                s.setNString(2, toJsonStringArray(entry.getValue()));
+                try (ResultSet r = s.executeQuery()) {
+                    while (r.next()) {
+                        String extId = r.getString(1);
+                        long id = r.getLong(2);
+                        if (map.put(extId, id) != null) {
+                            throw new IllegalStateException("AMBIGUOUS_SOURCE_MAPPING");
+                        }
+                    }
+                }
+            }
+            resolved.put(parentTable, map);
+        }
+        return resolved;
+    }
+
+    private static void verifyUpdateCounts(int[] counts) throws SQLException {
+        for (int count : counts) {
+            if (count == 0) {
+                throw new SQLException("Foundation identity changed");
+            }
+        }
+    }
+
+    private static String toJsonStringArray(java.util.Collection<String> values) {
+        var array = JsonNodeFactory.instance.arrayNode();
+        for (String value : values) {
+            array.add(value);
+        }
+        return array.toString();
+    }
+
+    static boolean isPrintableAscii(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch < 0x20 || ch > 0x7E) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static void verifyVarcharRoundTrip(Connection c, String type, String value) throws SQLException {
+        if (isPrintableAscii(value)) {
+            return;
+        }
         try (PreparedStatement s = c.prepareStatement("SELECT CONVERT(nvarchar(max),CONVERT(" + type + ",?))")) {
             s.setNString(1, value);
             try (ResultSet r = s.executeQuery()) {
@@ -543,21 +823,30 @@ public final class JdbcFoundationTarget implements SyncTarget {
                 + "] WITH(UPDLOCK,HOLDLOCK) WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=?";
     }
 
+    private static String buildSelectExistingBatchSql(String target, List<String> comparedColumns) {
+        String selectCols = String.join(",", comparedColumns.stream().map(col -> "[" + col + "]").toList());
+        return "SELECT [ma_dinh_danh_ben_ngoai],id," + selectCols + " FROM dbo.[" + target
+                + "] WITH(UPDLOCK,HOLDLOCK) WHERE he_thong_nguon_id=? AND he_thong_nguon_id IS NOT NULL"
+                + " AND [ma_dinh_danh_ben_ngoai] IS NOT NULL"
+                + " AND [ma_dinh_danh_ben_ngoai] IN (SELECT [id] FROM OPENJSON(?) WITH ([id] nvarchar(128) '$'))";
+    }
+
     private static String buildUpdateSql(String target, List<String> writeColumns) {
         String assignments = String.join(",", writeColumns.stream().map(col -> "[" + col + "]=?").toList());
         return "UPDATE dbo.[" + target + "] SET " + assignments
                 + ",thoi_diem_dong_bo=SYSUTCDATETIME(),thoi_diem_cap_nhat=SYSUTCDATETIME() WHERE id=?";
     }
 
-    private static String buildInsertSql(String target, List<String> writeColumns) {
+    private static String buildInsertSql(String target, List<String> writeColumns, boolean outputInsertedId) {
         var allCols = new ArrayList<>(writeColumns);
         allCols.add("he_thong_nguon_id");
         allCols.add("ma_dinh_danh_ben_ngoai");
         String columnSql = String.join(",", allCols.stream().map(col -> "[" + col + "]").toList());
         String placeholders = String.join(",", Collections.nCopies(allCols.size(), "?"));
         return "INSERT dbo.[" + target + "] (" + columnSql
-                + ",thoi_diem_tao,thoi_diem_cap_nhat,thoi_diem_dong_bo) OUTPUT INSERTED.id VALUES ("
-                + placeholders + ",SYSUTCDATETIME(),SYSUTCDATETIME(),SYSUTCDATETIME())";
+                + ",thoi_diem_tao,thoi_diem_cap_nhat,thoi_diem_dong_bo)"
+                + (outputInsertedId ? " OUTPUT INSERTED.id" : "")
+                + " VALUES (" + placeholders + ",SYSUTCDATETIME(),SYSUTCDATETIME(),SYSUTCDATETIME())";
     }
 
     private static String buildMarkAbsentSql(String target) {

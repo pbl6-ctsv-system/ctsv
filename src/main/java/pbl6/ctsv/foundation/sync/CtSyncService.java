@@ -177,6 +177,7 @@ public final class CtSyncService {
                         count = checkBounds(page, count);
                         var result = store.page(lease, run, ++pageNo, usedCursor, page, target);
                         if (result.complete()) {
+                            cleanupBestEffort(lease, run);
                             if (multiPage && activeExportId != null && activeEpoch != null) {
                                 // Never call lease.beforeHttp() here: checkpoint is already durably committed.
                                 client.completeBestEffort(activeExportId, activeEpoch);
@@ -200,6 +201,7 @@ public final class CtSyncService {
                     try {
                         if (run != null) {
                             store.fail(lease, run, groupId, classified.code(), classified.detail());
+                            cleanupBestEffort(lease, run);
                         } else {
                             store.recordPreRunFailure(lease, groupId, classified, attemptedMode,
                                     firstPageAttempts.incrementAndGet(), willRetryExpired || willRetryFull);
@@ -235,6 +237,14 @@ public final class CtSyncService {
             throw new IllegalStateException("Bounded recovery exhausted");
         } catch (SQLException e) {
             throw new IllegalStateException("Target database unavailable", e);
+        }
+    }
+
+    private void cleanupBestEffort(DurableSyncStore.Lease lease, UUID run) {
+        try {
+            store.cleanupOwned(lease, run);
+        } catch (Exception ignored) {
+            // Terminal checkpoint/failure is already durable; leftover staging rows are inert.
         }
     }
 }

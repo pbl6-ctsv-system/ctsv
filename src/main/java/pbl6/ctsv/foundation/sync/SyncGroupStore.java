@@ -369,6 +369,7 @@ final class SyncGroupStore {
                     DurableSyncStore.recordErrorColumnsInTransaction(
                             txConn, sourceId, resource, groupId,
                             "INTERRUPTED", SyncErrors.defaultDetail("INTERRUPTED"));
+                    SyncStagingBatchWriter.purgeRunStaging(txConn, runId);
                 }
             }
         } else if (runId == null) {

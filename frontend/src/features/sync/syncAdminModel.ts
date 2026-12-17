@@ -1,5 +1,5 @@
 import { SYNC_PATH } from '../../shared/authz/adminPaths.mjs';
-import type { Domain, Group, Resource, ResourceStatus, Mode } from './syncAdminTypes';
+import type { Domain, Group, Overview, Resource, ResourceStatus, Mode } from './syncAdminTypes';
 
 export const domains: Record<Domain, string> = {
   CATALOG_ORG: 'Danh mục & Tổ chức', PROFILES_CLASSES: 'Hồ sơ & Lớp học',
@@ -22,6 +22,10 @@ export const nameOf = (slug: string) => slug === 'internal-majors'
 export const isTuition = (resource: string) => ['tuition-paid-lines', 'tuition-due-lines'].includes(resource);
 export const singleResources = (resource: string) => isTuition(resource)
   ? ['tuition-paid-lines', 'tuition-due-lines'] : [resource];
+export function toggleSelection(selected: string[], resource: string, checked: boolean) {
+  const targets = singleResources(resource);
+  return checked ? [...new Set([...selected, ...targets])] : selected.filter(id => !targets.includes(id));
+}
 export const statusLabels: Record<ResourceStatus, string> = {
   SOURCE_UNOPENED: 'Nguồn chưa mở', UNINITIALIZED: 'Chưa khởi tạo', RUNNING: 'Đang chạy',
   READY: 'Sẵn sàng', TRANSIENT_ERROR: 'Lỗi tạm thời', ACTION_REQUIRED: 'Cần xử lý',
@@ -168,9 +172,24 @@ export function duration(start: string, end: string | null) {
 }
 const messages: Record<string, string> = {
   EXPORT_EXPIRED: 'Phiên xuất hết hạn. Hãy chạy lại để nhận phiên mới.',
+  EXPORT_CAPACITY_EXCEEDED: 'Nguồn Đào tạo tạm hết chỗ chứa phiên xuất. Hãy chờ ít phút rồi chạy lại.',
+  EXPORT_LIMIT_EXCEEDED: 'Số bản ghi vượt hạn mức xuất cấu hình. Kiểm tra dữ liệu nguồn và hạn mức hợp đồng.',
   FULL_SYNC_REQUIRED: 'Cần đồng bộ toàn bộ dữ liệu của tài nguyên. Kiểm tra nguồn trước khi chạy lại.',
   SOURCE_UNAVAILABLE: 'Kiểm tra kết nối với Đào tạo rồi chạy lại phần chưa đạt.',
+  SYNC_NOT_READY: 'Nguồn Đào tạo tạm thời chưa sẵn sàng hoặc đang biến động giữa hai tập dữ liệu. Hãy thử chạy lại.',
+  SOURCE_EPOCH_CHANGED: 'Phiên bản gốc của nguồn Đào tạo đã đổi. Cần kiểm tra nguồn và xác nhận lại baseline.',
+  SOURCE_LINEAGE_INVALID: 'Mốc phiên bản nguồn không khớp với dữ liệu đã lưu. Kiểm tra lại trạng thái nguồn Đào tạo.',
   BASELINE_CONFIRMATION_REQUIRED: 'Cần xác nhận dữ liệu nền theo quy trình vận hành trước khi tiếp tục.',
+  BASELINE_CONFIRMATION_SCOPE_CHANGED: 'Phạm vi dữ liệu nền đã đổi so với bản xem trước. Hãy tạo bản xem trước mới trước khi xác nhận.',
+  NORMALIZATION_FAILED: 'Dữ liệu nguồn không khớp quy tắc chuẩn hóa hoặc trùng khóa. Kiểm tra dữ liệu tại Đào tạo.',
+  PARENT_MISSING: 'Thiếu dữ liệu cha cùng phiên nguồn để gắn liên kết. Hãy đồng bộ tài nguyên cha trước.',
+  PARENT_FAILED: 'Mục này bị bỏ qua do tài nguyên cha trong cùng nhóm chưa thành công. Hãy xử lý mục cha rồi chạy lại.',
+  INTERRUPTED: 'Lượt đồng bộ bị ngắt giữa chừng. Hãy dùng chức năng Chạy lại để hoàn tất.',
+  STALE_WORKER: 'Tiến trình xử lý cũ đã mất quyền sở hữu. Hãy kiểm tra tiến độ nhóm hoặc chạy lại nếu cần.',
+  SYNC_BUSY: 'Tài nguyên đang có lượt đồng bộ khác hoạt động. Hãy chờ lượt hiện tại kết thúc.',
+  INVALID_SERVICE_KEY: 'Khóa xác thực kết nối nguồn Đào tạo không hợp lệ. Kiểm tra cấu hình dịch vụ.',
+  SERVICE_FORBIDDEN: 'Nguồn Đào tạo từ chối quyền truy cập tài nguyên này. Kiểm tra danh mục cấp phép.',
+  INVALID_REQUEST: 'Tham số gọi nguồn Đào tạo không hợp lệ. Kiểm tra cấu hình kết nối.',
   SYNC_SCOPE_OVERLAP: 'Có tài nguyên đang đồng bộ. Hãy chờ hoặc chọn phạm vi khác.',
   SYNC_PARENT_NOT_READY: 'Tài nguyên cha chưa sẵn sàng. Kiểm tra phiên nguồn và bổ sung các mục còn thiếu.',
   SYNC_GROUP_NOT_RETRYABLE: 'Nhóm này chưa thể chạy lại. Hãy cập nhật tiến độ.',
@@ -184,6 +203,17 @@ const messages: Record<string, string> = {
   IDEMPOTENCY_KEY_REUSED: 'Khóa đã dùng cho nội dung khác. Hãy kiểm tra lịch sử.',
   VALIDATION_ERROR: 'Yêu cầu chưa hợp lệ. Kiểm tra lại phạm vi và lý do.',
 };
+export function pollOverview(data: Overview, groupId = '', trackedFailed = false) {
+  if (trackedFailed) {
+    return data.activeGroups.length || data.readiness.runningCount > 0 ? 10000 : 0;
+  }
+  const watched = groupId || data.activeGroups[0]?.groupId || data.latestGroup?.groupId || '';
+  const otherGroup = data.activeGroups.some(group => group.groupId !== watched);
+  const otherRunning = Array.isArray(data.resources)
+    ? data.resources.some(r => r.status === 'RUNNING' && r.activeGroupId !== watched)
+    : !data.activeGroups.length && data.readiness.runningCount > 0;
+  return otherGroup || otherRunning ? 10000 : 0;
+}
 export function explanation(code?: string | null) {
   return code ? messages[code] ?? 'Kiểm tra trạng thái nguồn và lịch sử trước khi thử lại.' : '';
 }

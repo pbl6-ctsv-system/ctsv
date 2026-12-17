@@ -54,7 +54,7 @@ function Invoke-ShcnSisDemoReset([string]$Mode){
     function Assert-Target {
         $m=@(Rows "SELECT DB_NAME() dbname,CONVERT(nvarchar(128),SERVERPROPERTY('InstanceName')) instance_name,CASE WHEN SUSER_SNAME(owner_sid)=SUSER_SNAME() THEN 1 ELSE 0 END owned,compatibility_level,collation_name,(SELECT CONVERT(nvarchar(128),value) FROM sys.extended_properties WHERE class=0 AND name=N'ctsv_dev_owner') marker FROM sys.databases WHERE database_id=DB_ID()")[0]
         if($m.dbname -cne 'ctsv_dev' -or $m.instance_name -cne 'DEV2022' -or $m.owned -ne 1 -or $m.compatibility_level -ne 160 -or $m.collation_name -cne 'Vietnamese_100_CI_AS_SC' -or $m.marker -cne 'ctsv-local-dev-v1'){throw 'Exact DEV target/owner/marker mismatch.'}
-        if([int](Scalar "SELECT COUNT(*) n FROM dbo.flyway_schema_history WHERE success=0") -ne 0 -or [int](Scalar "SELECT COUNT(*) n FROM dbo.flyway_schema_history WHERE version='103' AND success=1") -ne 1){throw 'Clean applied V103 required.'}
+        if([int](Scalar "SELECT COUNT(*) n FROM dbo.flyway_schema_history WHERE success=0") -ne 0 -or [int](Scalar "SELECT COUNT(*) n FROM dbo.flyway_schema_history WHERE version='107' AND success=1") -ne 1){throw 'Clean applied V107 required.'}
         if([int](Scalar "SELECT COUNT(*) n FROM dbo.he_thong_ngoai WHERE id=1 AND ma=N'DEV-SIS-SYNC' AND loai_he_thong=N'SIS' AND dang_hoat_dong=1") -ne 1){throw 'Reviewed source ID/code mismatch.'}
         if([long](Scalar 'SELECT COUNT_BIG(*) n FROM dbo.dong_bo_trang_thai') -ne 0){throw 'A sync state already exists; do not reset a synchronized database.'}
     }

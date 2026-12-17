@@ -38,14 +38,19 @@ final class SyncAdminQueries {
     record SourceRow(Long id, String name, boolean active) {}
     private record Totals(long present, long absent) {}
 
-    // Only the pinned registry supplies table names and slugs. No request data enters SQL text.
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
+            new com.fasterxml.jackson.databind.ObjectMapper();
+
+    // Only the pinned registry supplies table names. Shared target tables (e.g. hoc_phi_sinh_vien_ky) are scanned once.
     private static final String COUNTS = SyncResourceRegistry.all().stream()
-            .map(entry -> """
-                    SELECT N'%s' AS resource,
+            .map(SyncResourceRegistry.Entry::targetTable)
+            .distinct()
+            .map(table -> """
+                    SELECT N'%s' AS target_table,
                        COUNT_BIG(CASE WHEN dang_hien_dien_nguon=1 THEN 1 END) AS present_count,
                        COUNT_BIG(CASE WHEN dang_hien_dien_nguon=0 THEN 1 END) AS absent_count
                     FROM dbo.[%s] WHERE he_thong_nguon_id=:source
-                    """.formatted(entry.resource(), entry.targetTable()))
+                    """.formatted(table, table))
             .collect(Collectors.joining(" UNION ALL "));
 
     private static final String RUNS = """
@@ -132,7 +137,7 @@ final class SyncAdminQueries {
         }
         var resources = SyncResourceRegistry.all().stream().map(entry -> {
             var key = entry.resource();
-            return resource(entry, row.active(), states.get(key), counts.getOrDefault(key, new Totals(0, 0)), modes.get(key));
+            return resource(entry, row.active(), states.get(key), counts.getOrDefault(entry.targetTable(), new Totals(0, 0)), modes.get(key));
         }).toList();
         var summaries = id == null ? List.<GroupSummary>of() : groupSummaries(id);
         var active = summaries.stream().filter(group -> "RUNNING".equals(group.status())).toList();
@@ -236,7 +241,7 @@ final class SyncAdminQueries {
     private static com.fasterxml.jackson.databind.JsonNode reconciliation(ResultSet rs) throws SQLException {
         String raw=rs.getString("reconciliation");
         if(raw==null) return null;
-        try { return new com.fasterxml.jackson.databind.ObjectMapper().readTree(raw); }
+        try { return JSON.readTree(raw); }
         catch(java.io.IOException e) { throw new SQLException("Invalid stored tuition reconciliation",e); }
     }
 
