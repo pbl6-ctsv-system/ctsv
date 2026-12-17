@@ -6,7 +6,7 @@ import { SyncRunHistory } from './SyncRunHistory';
 import { SyncInspector, type Panel } from './SyncInspector';
 import { SyncCommandDialog } from './SyncCommandDialog';
 import { SyncGroupProgress } from './SyncGroupProgress';
-import type { Group, Scope } from './syncAdminTypes';
+import type { Group, Overview, Scope } from './syncAdminTypes';
 import { bindPopup, restore, discard, type Ticket } from './syncPendingCommand';
 import { clockTime, locationOf, overlap, preview, singleResources, syncUrl, type Intent } from './syncAdminModel';
 import { AccessFailure, emptyFilter, groupDetail, overview, pollGroup, pollOverview, useHistory, useRead } from './useSyncAdmin';
@@ -29,9 +29,11 @@ function Workspace({ client, accountId, currentUrl, onNavigate }: Props) {
   const { tab, groupId } = locationOf(currentUrl);
   const [version, setVersion] = useState(0);
   const [completed, setCompleted] = useState(0);
+  const [groupFailed, setGroupFailed] = useState(false);
   const refresh = () => setVersion(v => v + 1);
   const load = useCallback((signal: AbortSignal) => overview(client, signal), [client]);
-  const { data, error, at, version: overviewVersion } = useRead('overview', load, version + completed, pollOverview);
+  const pollOverviewForUrl = useCallback((value: Overview) => pollOverview(value, groupId, groupFailed), [groupId, groupFailed]);
+  const { data, error, at, version: overviewVersion } = useRead('overview', load, version + completed, pollOverviewForUrl);
   const [filter, setFilter] = useState(emptyFilter);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [historyRevision, setHistoryRevision] = useState(0);
@@ -47,6 +49,10 @@ function Workspace({ client, accountId, currentUrl, onNavigate }: Props) {
   const readGroup = useCallback((signal: AbortSignal) => groupDetail(client, watched, signal), [client, watched]);
   const tracked = useRead(watched, readGroup, version, pollGroup);
   const running = useRef('');
+  const syncedCompletion = useRef(-1);
+  useEffect(() => {
+    setGroupFailed(tracked.error != null);
+  }, [tracked.error]);
   useEffect(() => {
     if (!data) return;
     const ids = data.activeGroups.map(group => group.groupId);
@@ -56,13 +62,16 @@ function Workspace({ client, accountId, currentUrl, onNavigate }: Props) {
     previousActive.current = ids;
   }, [data, watched]);
   useEffect(() => {
-    if (!tracked.data) return;
+    if (!tracked.data || tracked.data.groupId !== watched) return;
     if (tracked.data.status === 'RUNNING') running.current = watched;
-    else if (running.current === watched) {
+    else if (running.current === watched ||
+      (overviewVersion === version + completed && syncedCompletion.current !== overviewVersion &&
+        data?.activeGroups.some(group => group.groupId === watched))) {
       running.current = '';
+      syncedCompletion.current = overviewVersion ?? -1;
       setCompleted(n => n + 1);
     }
-  }, [tracked.data, watched]);
+  }, [tracked.data, watched, overviewVersion, version, completed, data]);
   const close = () => setPanel(null);
   const viewGroup = (id: string) => setPanel({ groupId: id });
   const follow = (id: string) => {

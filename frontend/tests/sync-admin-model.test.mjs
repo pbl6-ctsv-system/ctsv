@@ -78,3 +78,31 @@ test('tuition inputs must be selected together and preserve raw source resource 
  assert.throws(()=>model.command(resources,{scope:'CUSTOM',selected:['tuition-paid-lines']},'Sync tuition'),/Chọn cả/);
  assert.deepEqual(model.command(resources,{scope:'CUSTOM',selected:['tuition-due-lines','tuition-paid-lines']},'Sync tuition').body.resources,['tuition-paid-lines','tuition-due-lines']);
 });
+
+test('explanation covers all public item error codes and toggleSelection pairs tuition inputs cleanly', async()=>{
+  const fallback='Kiểm tra trạng thái nguồn và lịch sử trước khi thử lại.';
+  for (const code of [
+    'PARENT_MISSING','PARENT_FAILED','EXPORT_CAPACITY_EXCEEDED','SOURCE_EPOCH_CHANGED',
+    'SOURCE_LINEAGE_INVALID','NORMALIZATION_FAILED','INTERRUPTED','EXPORT_LIMIT_EXCEEDED',
+    'SYNC_NOT_READY','STALE_WORKER','SYNC_BUSY','INVALID_SERVICE_KEY','SERVICE_FORBIDDEN',
+    'BASELINE_CONFIRMATION_SCOPE_CHANGED','INVALID_REQUEST',
+  ]) {
+    const msg=model.explanation(code);
+    assert.ok(msg.length>10,code);
+    assert.notEqual(msg,fallback,code+' should not fall back to generic explanation');
+  }
+  assert.deepEqual(model.toggleSelection(['units'],'tuition-paid-lines',true),['units','tuition-paid-lines','tuition-due-lines']);
+  assert.deepEqual(model.toggleSelection(['units','tuition-paid-lines'],'tuition-due-lines',true),['units','tuition-paid-lines','tuition-due-lines']);
+  assert.deepEqual(model.toggleSelection(['units','tuition-paid-lines','tuition-due-lines'],'tuition-paid-lines',false),['units']);
+  assert.deepEqual(model.toggleSelection(['units'],'staff',true),['units','staff']);
+  assert.deepEqual(model.toggleSelection(['units','staff'],'units',false),['staff']);
+
+  const base={activeGroups:[{groupId:'g1'}],latestGroup:{groupId:'g1'},readiness:{runningCount:1},
+    resources:[{resource:'staff',status:'RUNNING',activeGroupId:'g1'}]};
+  assert.equal(model.pollOverview(base,'g1'),0);
+  assert.equal(model.pollOverview(base,''),0);
+  assert.equal(model.pollOverview(base,'g1',true),10000);
+  assert.equal(model.pollOverview({...base,resources:[...base.resources,{resource:'units',status:'RUNNING',activeGroupId:null}]},'g1'),10000);
+  assert.equal(model.pollOverview({...base,activeGroups:[{groupId:'g1'},{groupId:'g2'}]},'g1'),10000);
+  assert.equal(model.pollOverview({activeGroups:[],latestGroup:null,readiness:{runningCount:1}},''),10000);
+});

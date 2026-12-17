@@ -196,6 +196,7 @@ public final class SyncReconciler {
                             stateStmt.setLong(5, generation);
                             stateStmt.executeUpdate();
                         }
+                        SyncStagingBatchWriter.purgeRunStaging(txConn, run.id());
                         reconciled++;
                     }
                 }

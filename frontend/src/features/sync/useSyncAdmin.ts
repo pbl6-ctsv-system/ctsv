@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { SYNC_API } from '../../shared/authz/adminPaths.mjs';
 import { apiJson } from '../../shared/api/http';
 import type { AuthClient } from '../../shared/types/api';
-import { isId, type Command } from './syncAdminModel';
+import { isId, pollOverview, type Command } from './syncAdminModel';
 import type { Overview, Group, History } from './syncAdminTypes';
 
 const GROUPS_API = SYNC_API + '/goi/';
@@ -47,7 +47,7 @@ interface Load<T> {
   at?: Date;
 }
 
-export const pollOverview = (data: Overview) => data.activeGroups.length || data.readiness.runningCount ? 10000 : 0;
+export { pollOverview };
 export const pollGroup = (data: Group) => data.status === 'RUNNING' ? 3000 : 0;
 
 // Arm one timer after completion. Ignore late responses even when the transport ignores abort.

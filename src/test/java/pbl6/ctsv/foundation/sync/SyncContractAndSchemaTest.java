@@ -254,7 +254,7 @@ class SyncContractAndSchemaTest {
         }
     }
 
-    // ---- Wire schema validation across all 24 resources ----
+    // ---- Wire schema validation across all 27 resources ----
 
     @Test
     void unitsRequireBooleanPresenceUtcTimestampsAndUtf16ColumnLimits() throws Exception {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Icon } from '../../shared/ui/Icon';
 import { DataTable, FilterBar, SearchBox, StatusTag, kitStyles as kit } from '../../shared/ui/kit';
-import { domains, failedBeforeRun, filterResources, isBusy, isTuition, modeName, nameOf, needsAttention, number, statusLabels, time, tone } from './syncAdminModel';
+import { domains, failedBeforeRun, filterResources, isBusy, isTuition, modeName, nameOf, needsAttention, number, statusLabels, time, toggleSelection, tone } from './syncAdminModel';
 import type { Domain, Resource, Group } from './syncAdminTypes';
 import css from './SyncAdmin.module.css';
 
@@ -83,8 +83,7 @@ export function SyncResourceTable({ rows, onSelect, current, onRun, disabled, se
                 onClick={() => onSelect(r)}>
                 <td><div className={css.resourceName}>{selected && <label onClick={e => e.stopPropagation()}><input aria-label={'Chọn ' + label} type="checkbox" checked={selected.includes(r.resource)}
                   disabled={!replay && isBusy(r) && !selected.includes(r.resource)}
-                  onClick={e => e.stopPropagation()} onChange={e => change(e.target.checked ? [...selected, r.resource]
-                    : selected.filter(id => id !== r.resource))} /></label>}<button className={kit.rowTriggerBtn}>{label}</button></div></td>
+                  onClick={e => e.stopPropagation()} onChange={e => change(toggleSelection(selected, r.resource, e.target.checked))} /></label>}<button className={kit.rowTriggerBtn}>{label}</button></div></td>
                 <td><StatusTag label={statusLabels[r.status]} tone={tone(r.status)} />
                   {r.dirty && <small className={css.error}>Ghi dở</small>}
                   {beforeRun && <small className={css.warn}>Lỗi trước khi tạo lượt</small>}

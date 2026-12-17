@@ -476,6 +476,78 @@ class CtSyncCompletionTest {
         }
     }
 
+    @Test
+    void terminalRunsCleanUpStagingTablesBestEffortAfterSuccessAndFailure() throws Exception {
+        UUID exportId = UUID.randomUUID();
+        UUID successRun = UUID.randomUUID();
+        UUID failedRun = UUID.randomUUID();
+        var events = new CopyOnWriteArrayList<String>();
+        var failMode = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/dao-tao/dan-toc", exchange -> {
+            String method = exchange.getRequestMethod();
+            String path = exchange.getRequestURI().getPath();
+            String query = exchange.getRequestURI().getQuery();
+            if ("POST".equals(method) && path.endsWith("/complete")) {
+                events.add("COMPLETE");
+                SyncTestSupport.sendJson(exchange, 200, completeJson(exportId, "completed", true));
+            } else if (query != null && query.contains("cursor=c2")) {
+                SyncTestSupport.sendJson(exchange, 200, SyncTestSupport.fullPage(EPOCH, exportId, 5, null,
+                        SyncTestSupport.ethnicityChange(2, "DT2")).toString());
+            } else {
+                SyncTestSupport.sendJson(exchange, 200, SyncTestSupport.fullPage(EPOCH, exportId, 5, "c2",
+                        SyncTestSupport.ethnicityChange(1, "DT1")).toString());
+            }
+        });
+        server.start();
+
+        try (var client = SyncTestSupport.fastCtClient(URI.create("http://127.0.0.1:" + server.getAddress().getPort()), "ethnicities", 1)) {
+            DurableSyncStore store = mock(DurableSyncStore.class);
+            DurableSyncStore.Lease lease = mock(DurableSyncStore.Lease.class);
+            SyncTarget target = mockTarget("ethnicities", false);
+            when(store.acquire(1L, "ethnicities")).thenReturn(lease);
+            when(store.state(lease)).thenReturn(new DurableSyncStore.ResourceState(null, false, null, null));
+            when(store.beginRun(eq(lease), any(JsonNode.class))).thenReturn(successRun, failedRun);
+            when(store.page(eq(lease), any(UUID.class), anyInt(), any(), any(JsonNode.class), eq(target)))
+                    .thenAnswer(inv -> {
+                        UUID run = inv.getArgument(1);
+                        int pageNo = inv.getArgument(2);
+                        if (failMode.get() && pageNo == 2) {
+                            throw new IllegalStateException("Simulated page 2 failure");
+                        }
+                        events.add("COMMIT_" + pageNo);
+                        return new DurableSyncStore.Outcome(run, pageNo == 2, pageNo, EPOCH, 5L);
+                    });
+            doAnswer(inv -> {
+                events.add("CLEANUP_" + inv.getArgument(1));
+                throw new SQLException("Simulated post-commit cleanup glitch");
+            }).when(store).cleanupOwned(eq(lease), eq(successRun));
+            doAnswer(inv -> {
+                events.add("STORE_FAIL");
+                return null;
+            }).when(store).fail(eq(lease), eq(failedRun), isNull(), anyString(), anyString());
+            doAnswer(inv -> {
+                events.add("CLEANUP_" + inv.getArgument(1));
+                return null;
+            }).when(store).cleanupOwned(eq(lease), eq(failedRun));
+
+            var service = new CtSyncService(store, client, target, 1L, 1, 1000);
+            var outcome = service.sync();
+            assertThat(outcome.complete()).isTrue();
+            assertThat(events).containsExactly("COMMIT_1", "COMMIT_2", "CLEANUP_" + successRun, "COMPLETE");
+
+            events.clear();
+            failMode.set(true);
+            assertThatThrownBy(service::sync)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Simulated page 2 failure");
+            assertThat(events).containsExactly("COMMIT_1", "STORE_FAIL", "CLEANUP_" + failedRun, "COMPLETE");
+        } finally {
+            server.stop(0);
+        }
+    }
+
     @FunctionalInterface
     private interface PageCallback {
         DurableSyncStore.Outcome onPage(int pageNo);

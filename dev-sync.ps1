@@ -83,6 +83,9 @@ try{
         $running=$false;if(Test-Path $stateFile){$saved=Get-Content $stateFile -Raw|ConvertFrom-Json -AsHashtable;$running=Test-DevProcessIdentity $saved (Get-DevProcess $saved.Pid)}
         Write-Output "SIS Provider owned process RUNNING=$running"
     }
+    if($Action -eq 'sync'){
+        Write-Warning 'Demo CLI: chi dong bo 2/27 tai nguyen (units, ethnicities). De dong bo du 27 tai nguyen, chay .\dev.ps1 start -EnableSync va kich hoat ALL tai /quan-tri/dong-bo.'
+    }
     Invoke-SyncTool $root $devHome $syncHome $Action $Resource $Mode
 }catch{Write-Error $_.Exception.Message;exit 1}
 finally{if($locked){$mutex.ReleaseMutex()};$mutex.Dispose()}

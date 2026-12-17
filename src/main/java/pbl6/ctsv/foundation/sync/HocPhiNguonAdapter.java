@@ -7,7 +7,11 @@ import java.math.BigDecimal;
 import java.util.Set;
 import java.util.List;
 
-/** Four-column tuition source boundary. This is not an Excel or HTTP endpoint. */
+/**
+ * Legacy four-column tuition adapter retained for historical HSI test compatibility only.
+ * Production CT-26 synchronization uses {@link TuitionFullPairSync} ({@code V100+}).
+ */
+@Deprecated
 public final class HocPhiNguonAdapter {
     private HocPhiNguonAdapter() {}
     /** Destination adapter only. No upstream URL/CT26 wire is implied by this factory. */

@@ -9,6 +9,9 @@ const origin = process.env.CTSV_FRONTEND_ORIGIN ?? 'http://127.0.0.1:5198';
 const screen = '/quan-tri/dong-bo';
 const browser = await chromium.launch({channel:'chrome'});
 let count=0;
+const shcnStub = {
+  onRequest: ({ pathname }) => pathname === '/api/shcn/lich-cua-toi/quyen' ? { json: { xemLich: false } } : null,
+};
 async function scenario(name, test, width=1920, height=1080, admin=true) {
   if (process.argv[2] && !name.includes(process.argv[2])) return;
   const context=await browser.newContext({viewport:{width,height},timezoneId:'Asia/Ho_Chi_Minh'});
@@ -17,7 +20,7 @@ async function scenario(name, test, width=1920, height=1080, admin=true) {
   const errors=[];
   page.on('pageerror', e=>errors.push(e.message));
   page.setDefaultTimeout(4500);
-  const profile=await registerAdminStubRoutes({page,fixtures:createAdminFixtures(),isAdmin:admin,hooks:{},recordedRequests:[]});
+  const profile=await registerAdminStubRoutes({page,fixtures:createAdminFixtures(),isAdmin:admin,hooks:shcnStub,recordedRequests:[]});
   await install(page,state);
   try {
     await page.goto(origin);
@@ -388,6 +391,13 @@ try {
     await p.getByText('Đã chọn 27/27').waitFor();
     await button(p,'Bỏ chọn').click();
     assert.ok(await button(p,'Xem lại và chạy').isDisabled());
+    await button(p,'Mở tất cả').click();
+    await p.getByLabel('Chọn Học phí thực nộp',{exact:true}).check();
+    assert.ok(await p.getByLabel('Chọn Học phí phải nộp',{exact:true}).isChecked());
+    await p.getByText('Đã chọn 2/27').waitFor();
+    await p.getByLabel('Chọn Học phí phải nộp',{exact:true}).uncheck();
+    assert.equal(await p.getByLabel('Chọn Học phí thực nộp',{exact:true}).isChecked(),false);
+    assert.ok(await button(p,'Xem lại và chạy').isDisabled());
     await button(p,'Chi tiết Cán bộ').click();
     await button(p.locator('aside'),'Đơn vị').click();
     await p.locator('aside').getByText('Đơn vị',{exact:true}).waitFor();
@@ -544,7 +554,7 @@ try {
     await p.evaluate(()=>{window.open('about:blank','_blank');});
     const child=await opened;
     child.setDefaultTimeout(4500);
-    await registerAdminStubRoutes({page:child,fixtures:createAdminFixtures(),isAdmin:true,hooks:{},recordedRequests:[]});
+    await registerAdminStubRoutes({page:child,fixtures:createAdminFixtures(),isAdmin:true,hooks:shcnStub,recordedRequests:[]});
     await install(child,{data:fixture(),requests:[],posts:[]});
     await child.goto(reload?origin:origin+screen);
     const login=child.getByLabel('Tên đăng nhập',{exact:true});

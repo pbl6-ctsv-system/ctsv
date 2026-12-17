@@ -15,4 +15,6 @@ foreach($name in @('dbo.table','x]; DELETE FROM dbo.TaiKhoan;--','', 'a b')){$bl
 $tokens=$null;$errors=$null
 [void][Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Reset-SisDemo.ps1'),[ref]$tokens,[ref]$errors)
 Check ($errors.Count -eq 0) 'Maintenance script must parse without executing DEV operations.'
+$scriptBody=Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Reset-SisDemo.ps1')
+Check ($scriptBody.Contains("version='107'") -and $scriptBody.Contains('Clean applied V107 required.')) 'Maintenance guard requires latest V107 sync target schema.'
 Write-Output "SHCN SIS transition checks: $checks PASS (offline; no SQL)."

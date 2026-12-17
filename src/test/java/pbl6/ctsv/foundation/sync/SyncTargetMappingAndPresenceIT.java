@@ -537,14 +537,14 @@ class SyncTargetMappingAndPresenceIT {
                 .isEqualTo(LocalDate.of(2004, 5, 16));
 
         // D. HocPhiNguonAdapter.dichDongBo() transitions.
-        cleanupSyntheticSemesterCode(jdbc, "2520");
+        cleanupSyntheticSemesterCode(jdbc, "9820");
         try {
             applyFull(store, sourceId, "plans", epoch, 10L,
-                    upsertItem(6201L, null, emptyData("plans").put("code", "2520").put("name", "HK2")));
+                    upsertItem(6201L, null, emptyData("plans").put("code", "9820").put("name", "HK2")));
 
             SyncTarget tuitionTarget = HocPhiNguonAdapter.dichDongBo();
             ObjectNode tuitionItem = HocPhiNguonAdapter.chuanHoa(JSON.createObjectNode()
-                    .put("ID", "6401").put("MaHS", "HS-" + tag).put("IDCode", "2520").put("SoTien", "7800000.50"));
+                    .put("ID", "6401").put("MaHS", "HS-" + tag).put("IDCode", "9820").put("SoTien", "7800000.50"));
             Long tuitionLocal;
             try (Connection c = ds.getConnection()) {
                 c.setAutoCommit(false);
@@ -556,7 +556,7 @@ class SyncTargetMappingAndPresenceIT {
 
             sentinel = backdateSyncTimestamps(jdbc, "hoc_phi_sinh_vien_ky", tuitionLocal);
             ObjectNode sameTuitionDifferentScale = HocPhiNguonAdapter.chuanHoa(JSON.createObjectNode()
-                    .put("ID", "6401").put("MaHS", "HS-" + tag).put("IDCode", "2520").put("SoTien", "7800000.5000000000"));
+                    .put("ID", "6401").put("MaHS", "HS-" + tag).put("IDCode", "9820").put("SoTien", "7800000.5000000000"));
             try (Connection c = ds.getConnection()) {
                 c.setAutoCommit(false);
                 assertThat(tuitionTarget.apply(c, sourceId, sameTuitionDifferentScale)).isEqualTo(tuitionLocal);
@@ -586,7 +586,7 @@ class SyncTargetMappingAndPresenceIT {
             }
             assertThat(readSyncTimestamp(jdbc, "hoc_phi_sinh_vien_ky", tuitionLocal).isAfter(sentinel)).isTrue();
         } finally {
-            cleanupSyntheticSemesterCode(jdbc, "2520");
+            cleanupSyntheticSemesterCode(jdbc, "9820");
         }
     }
 
@@ -834,6 +834,125 @@ class SyncTargetMappingAndPresenceIT {
                 upsertItem(9704L, 14L, sec1.deepCopy().put("course_class_code", "10200042510." + tag).put("course_source_id", "999999"))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("FK_MAPPING_REQUIRED: course_source_id");
+    }
+
+    @Test
+    void pageBatchingBoundsSqlStatementsAcrossParentsAndVarcharWhilePreservingTimestampsAndErrors() throws Exception {
+        var jdbc = new JdbcTemplate(ds);
+        var store = new DurableSyncStore(ds, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE);
+        long source = insertActiveSource(jdbc, "BATCH-" + UUID.randomUUID());
+        UUID epoch = UUID.randomUUID();
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+
+        applyFull(store, source, "units", epoch, 10L,
+                upsertItem(8101L, null, unitData("KB-" + tag, "Khoa CNTT", "102", true)));
+        applyFull(store, source, "plans", epoch, 10L,
+                upsertItem(8201L, null, emptyData("plans").put("code", "HK1-" + tag).put("name", "HK1")),
+                upsertItem(8202L, null, emptyData("plans").put("code", "HK2-" + tag).put("name", "HK2")));
+        applyFull(store, source, "staff", epoch, 10L,
+                upsertItem(8401L, null, emptyData("staff").put("staff_code", "CBB-" + tag).put("unit_source_id", "8101").put("full_name", "GV 1")));
+        applyFull(store, source, "courses", epoch, 10L,
+                upsertItem(8501L, null, emptyData("courses").put("course_code", "HPB1-" + tag).put("course_name", "Môn 1")),
+                upsertItem(8502L, null, emptyData("courses").put("course_code", "HPB2-" + tag).put("course_name", "Môn 2")));
+
+        var preparedCount = new java.util.concurrent.atomic.AtomicInteger();
+        ClassLoader cl = SyncTargetMappingAndPresenceIT.class.getClassLoader();
+        DataSource countingDs = (DataSource) java.lang.reflect.Proxy.newProxyInstance(cl, new Class<?>[]{DataSource.class}, (p, m, a) -> {
+            Object res = m.invoke(ds, a);
+            if (!"getConnection".equals(m.getName()) || !(res instanceof Connection realConn)) {
+                return res;
+            }
+            return java.lang.reflect.Proxy.newProxyInstance(cl, new Class<?>[]{Connection.class}, (cp, cm, ca) -> {
+                if ("prepareStatement".equals(cm.getName())) {
+                    preparedCount.incrementAndGet();
+                }
+                try {
+                    return cm.invoke(realConn, ca);
+                } catch (java.lang.reflect.InvocationTargetException ite) {
+                    throw ite.getTargetException();
+                }
+            });
+        });
+        var countingStore = new DurableSyncStore(countingDs, SyncTargetTestDatabase.DATABASE_NAME, INSTANCE);
+        var target = new JdbcFoundationTarget("course-sections");
+
+        ObjectNode fullPage = JSON.createObjectNode()
+                .put("mode", "full").put("source_epoch", epoch.toString()).put("export_id", UUID.randomUUID().toString())
+                .putNull("from_version").put("to_version", "10").put("as_of", "2026-11-12T00:00:00Z").putNull("next_cursor");
+        var items = fullPage.putArray("items");
+        for (int i = 1; i <= 40; i++) {
+            var data = emptyData("course-sections")
+                    .put("course_class_code", "22.2520.102." + String.format("%03d", i) + "." + tag)
+                    .put("course_class_name", "Lớp HP " + i)
+                    .put("plan_source_id", (i % 2 == 0) ? "8201" : "8202")
+                    .put("staff_source_id", (i % 3 == 0) ? null : "8401")
+                    .put("course_source_id", (i % 2 == 0) ? "8501" : "8502")
+                    .put("updated_at", "2026-11-12T00:00:00Z");
+            items.add(upsertItem(10_000L + i, null, data));
+        }
+
+        try (var lease = countingStore.acquire(source, "course-sections")) {
+            UUID run = countingStore.beginRun(lease, fullPage);
+            preparedCount.set(0);
+            assertThat(countingStore.page(lease, run, 1, null, fullPage, target).complete()).isTrue();
+            assertThat(preparedCount.get())
+                    .as("40-row FULL page with 3 FKs + 1 varchar must execute O(1) bounded SQL statements, not O(N)")
+                    .isLessThanOrEqualTo(25);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.lop_hoc_phan WHERE he_thong_nguon_id=?", Integer.class, source))
+                .isEqualTo(40);
+
+        long unchangedId = localId(jdbc, "lop_hoc_phan", source, "10001");
+        long changedId = localId(jdbc, "lop_hoc_phan", source, "10002");
+        long deletedId = localId(jdbc, "lop_hoc_phan", source, "10003");
+        OffsetDateTime sentinel = backdateSyncTimestamps(jdbc, "lop_hoc_phan", unchangedId);
+
+        ObjectNode deltaPage = JSON.createObjectNode()
+                .put("mode", "incremental").put("source_epoch", epoch.toString()).put("export_id", UUID.randomUUID().toString())
+                .put("from_version", "10").put("to_version", "11").put("as_of", "2026-11-12T00:00:00Z").putNull("next_cursor");
+        var deltaItems = deltaPage.putArray("items");
+        deltaItems.add(upsertItem(10_001L, 11L, (ObjectNode) items.get(0).path("data").deepCopy()));
+        deltaItems.add(upsertItem(10_002L, 11L, ((ObjectNode) items.get(1).path("data").deepCopy()).put("course_class_name", "Đã đổi tên")));
+        deltaItems.add(deleteItem(10_003L, 11L));
+
+        try (var lease = countingStore.acquire(source, "course-sections")) {
+            UUID run = countingStore.beginRun(lease, deltaPage);
+            preparedCount.set(0);
+            assertThat(countingStore.page(lease, run, 1, null, deltaPage, target).complete()).isTrue();
+            assertThat(preparedCount.get()).isLessThanOrEqualTo(25);
+        }
+        assertTimestampsEqual(jdbc, "lop_hoc_phan", unchangedId, sentinel);
+        assertThat(jdbc.queryForObject("SELECT ten_lop_hoc_phan FROM dbo.lop_hoc_phan WHERE id=?", String.class, changedId))
+                .isEqualTo("Đã đổi tên");
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.lop_hoc_phan WHERE id=?", Boolean.class, deletedId))
+                .isFalse();
+
+        // Batch duplicate business key on hoc_ky.ma (uq_hoc_ky_ma) surfaces underlying SQLServerException (2601/2627) and rolls back whole page
+        var plansTarget = new JdbcFoundationTarget("plans");
+        ObjectNode dupPage = deltaPage.deepCopy().put("export_id", UUID.randomUUID().toString()).put("from_version", "10").put("to_version", "11");
+        dupPage.putArray("items")
+                .add(upsertItem(8291L, 11L, emptyData("plans").put("code", "HKN-" + tag).put("name", "HK mới")))
+                .add(upsertItem(8292L, 11L, emptyData("plans").put("code", "HK1-" + tag).put("name", "Trùng mã HK1")));
+        try (var lease = store.acquire(source, "plans")) {
+            UUID run = store.beginRun(lease, dupPage);
+            assertThatThrownBy(() -> store.page(lease, run, 1, null, dupPage, plansTarget))
+                    .isInstanceOfSatisfying(SQLException.class, ex -> {
+                        assertThat(ex.getCause()).isInstanceOf(com.microsoft.sqlserver.jdbc.SQLServerException.class);
+                        assertThat(ex.getErrorCode()).isIn(2601, 2627);
+                    });
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hoc_ky WHERE he_thong_nguon_id=? AND ma_dinh_danh_ben_ngoai=N'8291'", Integer.class, source)).isZero();
+
+        // Mutation guard: FULL absence -> FULL re-appearance with identical payload & hash restores dong_bo_hien_dien.dang_hien_dien 0 -> 1 -> 0
+        var reappearItem = upsertItem(10_001L, null, (ObjectNode) items.get(0).path("data").deepCopy());
+        applyFull(store, source, "course-sections", epoch, 13L);
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien FROM dbo.dong_bo_hien_dien WHERE he_thong_nguon_id=? AND tai_nguyen=N'course-sections' AND source_id=10001", Boolean.class, source)).isFalse();
+        applyFull(store, source, "course-sections", epoch, 14L, reappearItem);
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.lop_hoc_phan WHERE id=?", Boolean.class, unchangedId)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien FROM dbo.dong_bo_hien_dien WHERE he_thong_nguon_id=? AND tai_nguyen=N'course-sections' AND source_id=10001", Boolean.class, source)).isTrue();
+        applyFull(store, source, "course-sections", epoch, 15L);
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien_nguon FROM dbo.lop_hoc_phan WHERE id=?", Boolean.class, unchangedId)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT dang_hien_dien FROM dbo.dong_bo_hien_dien WHERE he_thong_nguon_id=? AND tai_nguyen=N'course-sections' AND source_id=10001", Boolean.class, source)).isFalse();
     }
 
     // ---- Helpers ----

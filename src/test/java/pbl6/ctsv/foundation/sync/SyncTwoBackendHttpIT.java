@@ -53,9 +53,9 @@ import static pbl6.ctsv.foundation.sync.SyncTestSupport.scalar;
 /**
  * Consolidated two-backend real HTTP + SQL Server ITs (real Daotao child process on sis_sync_test
  * + CTSV sync orchestrator/store on ctsv_sync_test):
- * - HTTP security/query/body contract across all 24 endpoints
- * - Sequential ALL (24) + CUSTOM full/incremental runs without restarting Provider or waiting for TTL (SYNC-10.1 §7.4.1)
- * - End-to-end 24-resource full/delta/delete/replay mapping & presence
+ * - HTTP security/query/body contract across all 27 endpoints
+ * - Sequential ALL (27) + CUSTOM full/incremental runs without restarting Provider or waiting for TTL (SYNC-10.1 §7.4.1)
+ * - End-to-end 25-direct-resource + full-pair tuition full/delta/delete/replay mapping & presence
  * - Bounded 1,000-row export measurement
  * - Real CT retention FULL_SYNC_REQUIRED recovery, final rollback safety, and unchanged-row thoi_diem_dong_bo
  *   preservation for MGHP STALE avoidance (SYNC-10.1 §7.4.3)
@@ -124,7 +124,7 @@ class SyncTwoBackendHttpIT {
         }
     }
 
-    // ---- 1. HTTP security, query bounds, and body rejection across all 24 endpoints ----
+    // ---- 1. HTTP security, query bounds, and body rejection across all 27 endpoints ----
 
     @Order(1)
     @ParameterizedTest(name = "{index}: HTTP security/query/body contract")
@@ -146,7 +146,7 @@ class SyncTwoBackendHttpIT {
         }
     }
 
-    // ---- 2. SYNC-10.1 §7.4.1: Sequential ALL (24) + CUSTOM full/incremental without restart or TTL wait ----
+    // ---- 2. SYNC-10.1 §7.4.1: Sequential ALL (27) + CUSTOM full/incremental without restart or TTL wait ----
 
     @Test
     @Order(2)
@@ -230,12 +230,12 @@ class SyncTwoBackendHttpIT {
                 .isEqualTo(initialPid);
     }
 
-    // ---- 3. Per-resource end-to-end full/delta/delete/replay mapping across all 24 production resources ----
+    // ---- 3. Per-resource end-to-end full/delta/delete/replay mapping across all 25 direct resources ----
 
     @Order(3)
     @ParameterizedTest(name = "{0}: full/delta/delete/replay SQL mapping")
     @MethodSource("catalogResources")
-    void productionSliceEndToEndForAll24Resources(String resource) throws Exception {
+    void productionSliceEndToEndForAll25DirectResources(String resource) throws Exception {
         long started = System.nanoTime();
         var spec = SyncResourceRegistry.spec(resource);
         var fixture = SyntheticFixture.resource(resource);
@@ -561,7 +561,7 @@ class SyncTwoBackendHttpIT {
         }
     }
 
-    /** Guarded SQL/real HTTP acceptance, intentionally NOT executed in the no-DB tuition implementation task. */
+    /** End-to-end SQL + real HTTP full-pair tuition aggregation, replay, rollback, missing-row absence, and signed balance retention. */
     @Test @Order(4)
     void tuitionFullPairMergesOnlyAtConsumerReplaysRollsBackReconcilesMissingAndKeepsNegativeGroups() throws Exception {
         String cleanup="DELETE dbo.HocPhiNop WHERE KeHoachID IN(9900200,9900210); DELETE dbo.HocPhiCanNop WHERE KeHoachID IN(9900200,9900210); DELETE dbo.KeHoach WHERE ID IN(9900200,9900210);";

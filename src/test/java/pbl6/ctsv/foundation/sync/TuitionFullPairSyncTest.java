@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Orchestration boundary only: HTTP/store doubles; SQL transaction behavior is a separate, not-run gate. */
+/** Unit tests for TuitionFullPairSync orchestration boundary using HTTP/store doubles (real SQL/HTTP covered in SyncTwoBackendHttpIT). */
 class TuitionFullPairSyncTest {
     final DurableSyncStore store=mock(DurableSyncStore.class);
     final Connection connection=mock(Connection.class);
