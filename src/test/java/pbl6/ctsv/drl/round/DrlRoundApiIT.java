@@ -138,6 +138,23 @@ class DrlRoundApiIT {
     }
 
     @Test
+    void pointsToTheSubmittedFormWhenTheRoundTriggerRejectsItsRatingScale() throws Exception {
+        var source = fixtures.execute(status -> new Source(
+                insert(jdbc, "INSERT dbo.hoc_ky(ma) VALUES (?)", code()),
+                DrlFormFixture.legacyFormWithoutZeroRating(jdbc)));
+        when(STUDENTS.semesterStatus(SNAPSHOT, source.semester())).thenReturn(PRESENT);
+        String code = code();
+
+        create(actor(MANAGE), UUID.randomUUID(), createBody(source, code, futureSchedule()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("DRL_ROUND_RATING_SCALE_INVALID"))
+                .andExpect(jsonPath("$.errors", hasSize(1)))
+                .andExpect(jsonPath("$.errors[0].scope").value("FIELD"))
+                .andExpect(jsonPath("$.errors[0].field").value("formVersionId"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLDot WHERE MaDot=?", Integer.class, code)).isZero();
+    }
+
+    @Test
     void createsOneRoundWithRevisionZeroAndReplaysTheSameReceipt() throws Exception {
         long manager = actor(MANAGE);
         var source = seedSource();
@@ -351,6 +368,38 @@ class DrlRoundApiIT {
                 new DeadlineAudit("CAP_HAN_SV", REASON, "thoi_diem", "null", "co_gia_tri", null, classEnd),
                 new DeadlineAudit("SUA_HAN_SV", REASON, "thoi_diem", "co_gia_tri", "co_gia_tri", classEnd, shorter),
                 new DeadlineAudit("HUY_HAN_SV", REASON, "thoi_diem", "co_gia_tri", "null", shorter, null));
+    }
+
+    @Test
+    void reviewAndAdjustmentSeeMetadataAtFacultySignatureButApprovalWaitsForCtsv() throws Exception {
+        var data = roster();
+        long reader = actor("drl.round.read");
+        long adjuster = actor("drl.record.adjust");
+        long approver = actor("drl.round.approve");
+        String path = PATH + "/" + data.round();
+        String semester = jdbc.queryForObject("SELECT HocKyID FROM dbo.RLDot WHERE ID=?", String.class, data.round());
+
+        mvc.perform(as(reader, get(path))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedule").exists()).andExpect(jsonPath("$.allowedActions", hasSize(0)))
+                .andExpect(header().doesNotExist(HttpHeaders.ETAG));
+        mvc.perform(as(adjuster, get(path))).andExpect(status().isNotFound());
+
+        fixtures.executeWithoutResult(status -> signByFaculty(data.round(), data.root()));
+        for (long actor : List.of(adjuster, actor("drl.record.review"))) {
+            mvc.perform(as(actor, get(path))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.schedule").doesNotHaveJsonPath())
+                    .andExpect(jsonPath("$.allowedActions", hasSize(0)))
+                    .andExpect(header().doesNotExist(HttpHeaders.ETAG));
+        }
+        mvc.perform(as(approver, get(path))).andExpect(status().isNotFound());
+        mvc.perform(as(approver, get(PATH).param("semesterId", semester))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(0)).andExpect(jsonPath("$.items", hasSize(0)));
+
+        confirmByCtsv(actor(MANAGE), data.root());
+        mvc.perform(as(approver, get(path))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedule").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.allowedActions", hasSize(0)))
+                .andExpect(header().doesNotExist(HttpHeaders.ETAG));
     }
 
     @Test
@@ -613,15 +662,21 @@ class DrlRoundApiIT {
         });
     }
 
-    private static void publishFixture(long round, long manager, long root, long faculty) {
+    private static void signByFaculty(long round, long root) {
         jdbc.update("UPDATE dbo.RLDot SET TrangThai=1 WHERE ID=?", round);
         DrlDossierFixture.closeClass(jdbc, root);
         DrlDossierFixture.pair(jdbc, root);
         DrlDossierFixture.complete(jdbc, root);
-        jdbc.update("""
-                UPDATE dbo.RLLopDot SET NgayGuiKhoa=SYSUTCDATETIME(),NgayKhoaKy=SYSUTCDATETIME(),
-                       NguoiXNCTSVID=?,NgayXNCTSV=SYSUTCDATETIME() WHERE ID=?
-                """, manager, root);
+        jdbc.update("UPDATE dbo.RLLopDot SET NgayGuiKhoa=SYSUTCDATETIME(),NgayKhoaKy=SYSUTCDATETIME() WHERE ID=?", root);
+    }
+
+    private static void confirmByCtsv(long manager, long root) {
+        jdbc.update("UPDATE dbo.RLLopDot SET NguoiXNCTSVID=?,NgayXNCTSV=SYSUTCDATETIME() WHERE ID=?", manager, root);
+    }
+
+    private static void publishFixture(long round, long manager, long root, long faculty) {
+        signByFaculty(round, root);
+        confirmByCtsv(manager, root);
         jdbc.update("UPDATE dbo.RLKhoaDot SET NgayGuiCTSV=SYSUTCDATETIME() WHERE ID=?", faculty);
         jdbc.update("UPDATE dbo.RLDot SET TrangThai=2,PhienBanKetQuaCongBo=0 WHERE ID=?", round);
     }

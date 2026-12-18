@@ -87,6 +87,27 @@ test('releases round and form management while other authorized DRL deep links s
   assert.equal(resolveAppRoute('/quan-ly/drl/doi-soat', [DRL_MOD], state, null).kind, 'denied');
 });
 
+test('a CA_NHAN-only student can open personal DRL but not class, unit or management URLs', () => {
+  const state = readyState({
+    authzRevision: 'c3-u1',
+    identity: { userId: '101', studentId: '501', staffId: null },
+    authFunctions: ['ctsv.access'],
+    platformPermissions: [],
+    managementPermissions: {},
+    contextualAreas: { DRL: {
+      CA_NHAN: { mode: 'ACTIVE', roleAccess: [{ roleCode: 'sinh_vien', mode: 'ACTIVE' }], navPermissions: ['drl.self.read'] },
+    } },
+    degradedModules: [],
+  });
+
+  assert.equal(resolveAppRoute('/ca-nhan/drl', [DRL_MOD], state, null).kind, 'area');
+  for (const path of ['/lop/drl', '/don-vi/drl', '/quan-ly/drl']) {
+    const route = resolveAppRoute(path, [DRL_MOD], state, null);
+    assert.equal(route.kind, 'denied', path);
+    assert.equal(route.reason, 'area_forbidden', path);
+  }
+});
+
 test('lists a released DRL destination only when the current snapshot also allows it', () => {
   const released = {
     ...DRL_MOD,

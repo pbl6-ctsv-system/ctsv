@@ -9,7 +9,9 @@ Chạy các lệnh từ gốc repo CTSV bằng PowerShell 7. Bạn có thể [xu
 .\tools\dev\drl\Drl.Dev.ps1
 ```
 
-`CheckLauncher` chỉ xác minh tiến trình launcher, bản build hiện tại và kết quả kiểm DB trên `DEV2022/ctsv_dev` mà không đăng nhập hay gọi API. `Check` mặc định kiểm thêm đăng nhập `dev.admin` và gọi bootstrap Foundation thật. Truyền tên đăng nhập DEV đã duyệt để kiểm ứng viên, grant và quyền nghiệp vụ hiệu lực qua AUTHZ. Runner dùng cấu hình `dev.admin` đã mã hóa của launcher. Nếu thiếu grant quản trị, chạy `tools/dev/authz/Bootstrap-AuthzDev.ps1 -Action status` để kiểm bàn giao AUTHZ-08.
+`CheckLauncher` chỉ kiểm tiến trình, bản build và DB trên `DEV2022/ctsv_dev`, không đăng nhập hay gọi API. `Check` mặc định dùng cấu hình mã hóa của launcher để đăng nhập `dev.admin` và kiểm `ctsv.roles.manage` qua bootstrap Foundation. Nếu thiếu grant quản trị, chạy `tools/dev/authz/Bootstrap-AuthzDev.ps1 -Action status` để kiểm bàn giao AUTHZ-08.
+
+Khi chọn `-Specialist` hoặc `-Deputy`, `dev.admin` cần thêm `auth.accounts.manage` để tra tài khoản Auth và `ctsv.users.manage` để đối chiếu `accountIds` trong bộ chọn người nhận của AUTHZ. Thiếu một trong hai quyền, runner dừng trước khi tra cứu.
 
 ```powershell
 $specialistLogin = Read-Host 'Tên đăng nhập DEV của chuyên viên CTSV đã duyệt'
@@ -20,7 +22,7 @@ $deputyLogin = Read-Host 'Tên đăng nhập DEV của Phó Trưởng phòng đ�
 
 `Apply` cấp tối đa một grant `cv_ctsv/DRL` và một grant `pho_truong_phong/DRL` qua API quản trị. AUTHZ xác nhận danh tính cán bộ đủ điều kiện từ nguồn SYNC. Nếu bộ chọn yêu cầu xác nhận chuyên viên còn công tác, xác minh với người phụ trách rồi dùng `-ConfirmSpecialistEmployment`. Chạy lại cùng lệnh sẽ dùng grant vô thời hạn đang hiệu lực và giữ `DENY`. Grant có lịch hoặc thời hạn còn hiệu lực cần rà thủ công. Sau POST, runner đọc lại grant. Nếu lần cấp thứ hai gặp lỗi, lần chạy sau sẽ dùng lại grant thứ nhất khi có.
 
-Kiểm bootstrap của từng cán bộ bằng credential nhập tại máy. Chế độ này hữu ích khi cần đối chiếu quyền hiệu lực từ API quản trị với quyền người dùng nhận khi đăng nhập.
+`Check` chỉ đọc grant. `MISSING` nghĩa là cán bộ chưa có grant đang hiệu lực cho vai trò ĐRL đã chọn. Trên dòng `REAL AUTHZ`, `user-effective` tổng hợp quyền quản lý ĐRL hiệu lực của cán bộ qua API quản trị, có thể đến từ vai trò khác. Dùng `-PersonaCredential` để đăng nhập từng cán bộ và đối chiếu với bootstrap của chính họ trên dòng `REAL Foundation bootstrap`.
 
 ```powershell
 $specialistCredential = Get-Credential -UserName $specialistLogin -Message 'DEV ĐRL · Chuyên viên CTSV'

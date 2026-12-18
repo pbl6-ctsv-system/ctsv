@@ -95,6 +95,21 @@ function Get-DrlBootstrap($Token) {
     return $body
 }
 
+function Get-DrlAdminBootstrap($Token, [string]$Specialist, [string]$Deputy) {
+    $body = Get-DrlBootstrap $Token
+    if ('ctsv.roles.manage' -cnotin $body['platformPermissions']) {
+        throw 'dev.admin requires ctsv.roles.manage. Bootstrap AUTHZ-08 first.'
+    }
+    if (-not $Specialist -and -not $Deputy) { return $body }
+    if ('ctsv.users.manage' -cnotin $body['platformPermissions']) {
+        throw 'dev.admin requires ctsv.users.manage to match accountIds in the AUTHZ recipient picker.'
+    }
+    if ('auth.accounts.manage' -cnotin $body['authFunctions']) {
+        throw 'dev.admin requires auth.accounts.manage to look up Auth accounts.'
+    }
+    return $body
+}
+
 function Get-DrlPersona([string]$Username, [string]$RoleCode, $AdminToken, [bool]$ConfirmEmployment) {
     $accounts = Get-DrlResponse (Invoke-DrlRequest "$authPath/tai-khoan?q=$Username&active=true&size=100" $AdminToken) 'Auth account lookup'
     $match = @($accounts.items | Where-Object username -CEQ $Username)
@@ -209,8 +224,7 @@ try {
     try {
         $adminToken = Open-DrlSession ([PSCredential]::new($config.Accounts.admin.Username, $password)) $adminSession
     } finally { $password.Dispose() }
-    $adminBootstrap = Get-DrlBootstrap $adminToken
-    if ('ctsv.roles.manage' -cnotin $adminBootstrap.platformPermissions) { throw 'Bootstrap AUTHZ-08 for dev.admin first.' }
+    $adminBootstrap = Get-DrlAdminBootstrap $adminToken $Specialist $Deputy
     $adminDrl = @($adminBootstrap.managementPermissions['DRL'] | Where-Object { $_ })
     Write-Output "REAL Foundation bootstrap admin revision=$($adminBootstrap.authzRevision) DRL-management=$($adminDrl.Count)"
 

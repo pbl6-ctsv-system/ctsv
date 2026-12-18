@@ -178,6 +178,6 @@ public final class DrlRoundCreate {
                 }
             }
         }
-        return DrlProblem.rejectedWrite(failure);
+        return DrlProblem.rejectedRoundCreate(failure);
     }
 }
