@@ -1,5 +1,5 @@
 import {id,integer,nullableText,record} from './validation.mjs';
-export const GROUP_MEDIA='application/vnd.ctsv.hocbong.configured-groups-1+json';
+export const GROUP_MEDIA='application/vnd.ctsv.hocbong.configured-groups-2+json';
 /** @param {{groupId:string}} group */
 export const groupKey=group=>group.groupId;
 /** @param {unknown} value @returns {value is import('../types/grouped-round').Group} */

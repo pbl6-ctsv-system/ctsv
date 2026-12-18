@@ -39,6 +39,24 @@ class HoiDongSqlIT {
  DaLuu save(TaiLieuSqlIT.Context c,Lenh cmd){return service.luu(c.round(),c.run(),cmd,UUID.randomUUID(),service.nguCanh(c.round(),c.run()).councilEtag(),c.actor());}
  long id(DaLuu saved){return Long.parseLong(saved.view().body().id());}
  List<Long> ids(TaiLieuSqlIT.Context c){return h().read().danhSach(c.round(),c.run(),new int[]{0,200},"DAT",null,null,null).items().stream().map(v->Long.valueOf(v.id())).toList();}
+ @Test void HPKX_nullAutomaticCanBeNotGrantedOrExplicitlyAdjustedWithReason(){data.fixture(f->{
+  h().db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET hoc_phi=-1,phien_ban_anh_xa=N'tuition-full-sum-21-to-20-1' WHERE sinh_vien_id=? AND hoc_ky_id=?",f.a(),f.base().source());
+ },c->{
+  var no=save(c,command(c,null,"none",List.of(),null,List.of(),false));
+  var stored=service.danhSach(c.round(),c.run(),id(no),new int[]{0,20},null,null,null);assertThat(stored.items()).singleElement().satisfies(r->{assertThat(r.autoResult().automaticAmount()).isNull();assertThat(r.finalAmount()).isEqualTo("0");});
+  assertThatThrownBy(()->service.xemTruoc(c.round(),c.run(),all(c,id(no)),c.actor())).hasMessage("COUNCIL_AMOUNT_REQUIRED");
+  long result=ids(c).getFirst();var fixed=save(c,command(c,id(no),"all",List.of(),null,List.of(new ThayDoi(result,new BigDecimal("123"),"Theo biên bản",true)),false));
+  assertThat(fixed.view().body().totalAmount()).isEqualTo("123");
+  assertThat(service.danhSach(c.round(),c.run(),id(fixed),new int[]{0,20},null,null,null).items()).singleElement().satisfies(r->{assertThat(r.autoResult().automaticAmount()).isNull();assertThat(r.finalAmount()).isEqualTo("123");assertThat(r.reason()).isEqualTo("Theo biên bản");});
+ });}
+ @Test void academicWarningSurvivesCouncilProjectionWithoutChangingFinalDecision(){data.fixture(f->{
+  // The shared fixture normalizes existing grades after this hook; zero rows stays genuinely missing.
+  h().db().jdbc.update("DELETE dbo.diem_ky_hoc WHERE sinh_vien_id=? AND hoc_ky_id=?",f.a(),f.base().source());
+ },c->{
+  var saved=save(c,command(c,null,"none",List.of(),null,List.of(),false));
+  var page=service.danhSach(c.round(),c.run(),id(saved),new int[]{0,20},null,null,null);
+  assertThat(page.items()).singleElement().satisfies(row->{assertThat(row.autoResult().needsReview()).isTrue();assertThat(row.autoResult().reviewReasons()).contains("MISSING_COURSE_GRADES");assertThat(row.autoResult().status()).isEqualTo("DAT");assertThat(row.decision()).isEqualTo("KHONG_CAP");assertThat(row.finalAmount()).isEqualTo("0");});
+ });}
  void hundred(HsiDuLieuSqlIT.Fixture f){long course=h().db().jdbc.queryForObject("SELECT TOP(1) hoc_phan_id FROM dbo.diem_ky_hoc WHERE sinh_vien_id=? AND hoc_ky_id=?",Long.class,f.a(),f.base().source());
   for(int n=0;n<99;n++){long student=h().db().insert("INSERT dbo.sinh_vien(mssv,ho_ten,chuong_trinh_hien_tai_id) OUTPUT INSERTED.id VALUES(?,N'SYN T082 Nguyễn Văn Test',?)","SYN-T082-"+UUID.randomUUID(),f.group().a());h().db().jdbc.update("INSERT dbo.du_lieu_hoc_vu_dong_bo(sinh_vien_id,hoc_ky_id,chuong_trinh_dao_tao_id,diem_tb_hoc_bong,diem_ren_luyen_nguon,du_dieu_kien_tot_nghiep) VALUES(?,?,?,9.1,N'90',1)",student,f.base().source(),f.group().a());h().db().jdbc.update("INSERT dbo.diem_ky_hoc(he_thong_nguon_id,ma_dinh_danh_ben_ngoai,hoc_ky_id,sinh_vien_id,hoc_phan_id,diem_nguon,co_hoc_lai_nguon) VALUES(?,?,?,?,?,6,N'0')",f.external(),"SYN-T082-"+UUID.randomUUID(),f.base().source(),student,course);h().base.fund.hsi.fee(f.external(),student,f.base().source(),"10");}
   h().base.fund.save(f,h().base.fund.preview(f));

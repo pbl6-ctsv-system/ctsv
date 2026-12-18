@@ -90,15 +90,43 @@ class QuyNhomSqlIT {
         assertThatThrownBy(()->service.phien(f.round(),f.group().cohort(),f.group().groupId(),Long.MAX_VALUE)).hasMessage("NOT_FOUND");
     });}
     @Test void existingVersionFromAnotherFundCannotBeReadUnderThisGroup(){fixture(f->{
-        long otherTerm=db().insert("INSERT dbo.hoc_ky(ma,ten,ngay_bat_dau) OUTPUT INSERTED.id VALUES('8820',?,'2089-01-01')","SYN-NCTDT-FOREIGN-"+UUID.randomUUID());
+        boolean retainedTarget=Boolean.getBoolean("hocbong.fund.exclusions.test.enabled");String otherCode=retainedTarget?"8920":"8820";
+        assertThat(db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hoc_ky WHERE ma=?",Integer.class,otherCode)).isZero();
+        long otherTerm=db().insert("INSERT dbo.hoc_ky(ma,ten,ngay_bat_dau) OUTPUT INSERTED.id VALUES(?,?,?)",otherCode,"SYN-NCTDT-FOREIGN-"+UUID.randomUUID(),retainedTarget?"2090-01-01":"2089-01-01");
         db().jdbc.update("INSERT dbo.kkht_nhom_quy(hoc_ky_id,khoa_hoc_id,nhom_ctdt_id,so_du_ky_truoc) VALUES(?,?,?,0)",otherTerm,f.group().cohort(),f.group().groupId());
         var foreign=repo.khoa(otherTerm,f.group().cohort(),f.group().groupId(),true);
         var version=new PhienQuy(foreign,null,0,TinhTienQuy.tinh(BigDecimal.ZERO,BigDecimal.ZERO),"a".repeat(43),"{}",f.base().actor().userId(),OffsetDateTime.now(ZoneOffset.UTC),UUID.randomUUID());repo.them(version);
         assertThat(db().jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.kkht_phien_quy WHERE id=?",Long.class,version.getId())).isEqualTo(1);
         assertThatThrownBy(()->service.phien(f.round(),f.group().cohort(),f.group().groupId(),version.getId())).hasMessage("NOT_FOUND");
     });}
-    @Test void missingFeeForNullAverageBlocksRatherThanPublishingPartialFund(){fixture(f->{db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET dang_hien_dien_nguon=0 WHERE sinh_vien_id=? AND hoc_ky_id=?",f.b(),f.base().source());
-        long versions=count("kkht_phien_quy");assertThatThrownBy(()->preview(f)).hasMessage("FUND_SOURCE_INVALID");assertThat(count("kkht_phien_quy")).isEqualTo(versions);
+    @Test void missingFeeIsSkippedInPreviewAndPersistedOnlyOnConfirmation(){fixture(f->{db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET dang_hien_dien_nguon=0 WHERE sinh_vien_id=? AND hoc_ky_id=?",f.b(),f.base().source());
+        long versions=count("kkht_phien_quy"),audits=count("hb_nhat_ky");var p=preview(f);
+        assertThat(p.studentCount()).isEqualTo(1);assertThat(p.totalTuition()).isEqualTo("123.123456789");
+        assertThat(p.excludedStudents()).singleElement().satisfies(s->{assertThat(s.studentId()).isEqualTo(""+f.b());assertThat(s.reasons()).containsExactly("MISSING_TUITION");});
+        assertThat(count("kkht_phien_quy")).isEqualTo(versions);assertThat(count("hb_nhat_ky")).isEqualTo(audits);
+        var saved=save(f,p);var basis=saved.fund().current().basis();assertThat(basis.path("financialPolicy").asText()).isEqualTo("VALID_STUDENTS_ONLY_V1");
+        assertThat(basis.path("excludedStudents").get(0).path("studentId").asText()).isEqualTo(""+f.b());assertThat(count("kkht_phien_quy")).isEqualTo(versions+1);
+        assertThat(save(f,preview(f)).changed()).isFalse();
+        db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET dang_hien_dien_nguon=1 WHERE sinh_vien_id=? AND hoc_ky_id=?",f.b(),f.base().source());
+        assertThat(service.phien(f.round(),f.group().cohort(),f.group().groupId(),Long.parseLong(saved.fund().current().id())).body().basis()).isEqualTo(basis);
+        var next=save(f,preview(f));assertThat(next.fund().current().basis().path("excludedStudents")).isEmpty();assertThat(next.fund().current().studentCount()).isEqualTo(2);
+    });}
+    @Test void duplicateAcademicAndAbsentStudentAreSkippedWithoutChangingSource(){fixture(f->{
+        db().jdbc.update("INSERT dbo.du_lieu_hoc_vu_dong_bo(sinh_vien_id,hoc_ky_id,chuong_trinh_dao_tao_id) VALUES(?,?,?)",f.a(),f.base().source(),f.group().a());
+        db().jdbc.update("UPDATE dbo.sinh_vien SET dang_hien_dien_nguon=0 WHERE id=?",f.b());
+        var p=preview(f);assertThat(p.studentCount()).isZero();assertThat(p.totalTuition()).isEqualTo("0");assertThat(p.budget()).isEqualTo(p.openingBalance());
+        assertThat(p.excludedStudents()).hasSize(2);assertThat(p.excludedStudents()).filteredOn(s->s.studentId().equals(""+f.a())).singleElement().satisfies(s->assertThat(s.reasons()).contains("AMBIGUOUS_ACADEMIC"));
+        assertThat(p.excludedStudents()).filteredOn(s->s.studentId().equals(""+f.b())).singleElement().satisfies(s->assertThat(s.reasons()).contains("SOURCE_NOT_PRESENT"));
+        var saved=save(f,p);assertThat(saved.fund().current().basis().path("excludedStudents")).hasSize(2);
+        assertThat(db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.du_lieu_hoc_vu_dong_bo WHERE sinh_vien_id=? AND hoc_ky_id=?",Integer.class,f.a(),f.base().source())).isEqualTo(2);
+    });}
+    @Test void sameMoneyButChangedExclusionReasonStalesThePreviewAndCreatesAnotherAuditedVersion(){fixture(f->{
+        db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET dang_hien_dien_nguon=0 WHERE sinh_vien_id=? AND hoc_ky_id=?",f.b(),f.base().source());
+        var first=save(f,preview(f));var stale=preview(f);
+        db().jdbc.update("UPDATE dbo.sinh_vien SET dang_hien_dien_nguon=0 WHERE id=?",f.b());
+        assertThatThrownBy(()->save(f,stale)).hasMessage("FUND_SOURCE_CHANGED");var second=save(f,preview(f));
+        assertThat(second.fund().current().totalTuition()).isEqualTo(first.fund().current().totalTuition());assertThat(second.changed()).isTrue();
+        assertThat(second.fund().current().version()).isEqualTo(2);assertThat(second.fund().current().basis().path("excludedStudents").get(0).path("reasons").toString()).contains("SOURCE_NOT_PRESENT");
     });}
     @Test void staleRoundAndMissingFundPreconditionsAreEnforced(){fixture(f->{var p=preview(f);
         assertThatThrownBy(()->service.luu(f.round(),f.group().cohort(),f.group().groupId(),f.tag(),null,p.previewRevision(),f.base().actor())).hasMessage("PRECONDITION_REQUIRED");

@@ -10,6 +10,8 @@ export function fundBasisDescription(value){
  if(!source.startsWith('{')&&!source.startsWith('[')&&!source.startsWith('"'))return source;
  try{
   const parsed=JSON.parse(source),note=typeof parsed==='string'?parsed:parsed&&!Array.isArray(parsed)?parsed.note:null;
+  if(parsed?.kind==='OPENING_BALANCE_EDIT')return 'Số dư được cập nhật trong chức năng quản lý số dư đầu kỳ.';
+  if(parsed?.kind==='GROUP_CREATION')return 'Số dư được nhập khi tạo nhóm CTĐT.';
   if(typeof note!=='string'||!note.trim())return unsupported;
   return(parsed?.kind==='SYNTHETIC'?'Dữ liệu mô phỏng. ':'')+note.trim();
  }catch{return unsupported;}

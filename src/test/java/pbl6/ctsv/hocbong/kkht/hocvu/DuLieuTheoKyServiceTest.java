@@ -39,8 +39,8 @@ public class DuLieuTheoKyServiceTest {
         assertThat(value.canUseData()).isTrue();assertThat(value.studentCount()).isEqualTo(1);assertThat(value.notAssessedCount()).isEqualTo(1);
         assertThat(value.tuitionTotal()).isEqualTo("12000000.123456789");assertThat(value.students()).singleElement().satisfies(s->{assertThat(s.academicAverage()).isNull();assertThat(s.notAssessedReason()).isEqualTo(DuLieuTheoKyService.KHONG_XET);assertThat(s.groupId()).isEqualTo("4");});
     }
-    @Test void missingTuitionIsADiagnosticAndNeverAPartialZeroTotal(){when(source.doc(21,List.of(10L,11L))).thenReturn(data(false,null));
-        var value=service.doc(7,"\"tag\"",new int[]{0,20},null);assertThat(value.canUseData()).isFalse();assertThat(value.tuitionTotal()).isNull();assertThat(value.errors()).anySatisfy(e->{assertThat(e.field()).isEqualTo("tuition");assertThat(e.code()).isEqualTo("MISSING_TUITION");});}
+    @Test void missingTuitionDoesNotBlockReadinessAndContributesZeroWithoutInventingARow(){when(source.doc(21,List.of(10L,11L))).thenReturn(data(false,null));
+        var value=service.doc(7,"\"tag\"",new int[]{0,20},null);assertThat(value.canUseData()).isTrue();assertThat(value.tuitionTotal()).isEqualTo("0");assertThat(value.errors()).isEmpty();assertThat(value.students()).singleElement().satisfies(s->assertThat(s.tuition()).isNull());}
     @Test void enabledConditionalFactsBlockButDoNotSilentlyRemoveStudentOrTheirTuition(){when(source.doc(21,List.of(10L,11L))).thenReturn(data(true,BigDecimal.TEN));
         var value=service.doc(7,"\"tag\"",new int[]{0,20},null);assertThat(value.canUseData()).isFalse();assertThat(value.errors()).extracting(e->e.field()).contains("graduationEligible","conductScore","courses");assertThat(value.students()).hasSize(1);assertThat(value.tuitionTotal()).isEqualTo("12000000.123456789");}
     @Test void staleContextPrecedesCatalogueAndFacts(){when(contexts.yeuCauHienHanh(7,"\"old\"")).thenThrow(new HocBongFailure(412,"VERSION_CONFLICT"));assertThatThrownBy(()->service.doc(7,"\"old\"",new int[]{0,20},null)).hasMessage("VERSION_CONFLICT");verifyNoInteractions(source,catalogue);}

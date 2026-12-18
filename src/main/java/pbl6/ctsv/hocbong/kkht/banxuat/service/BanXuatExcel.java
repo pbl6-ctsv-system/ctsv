@@ -3,6 +3,7 @@ package pbl6.ctsv.hocbong.kkht.banxuat.service;
 import com.fasterxml.jackson.databind.*;
 import java.io.*;
 import java.math.BigDecimal;
+import pbl6.ctsv.hocbong.kkht.xet.service.TongTienHocBong;
 import java.nio.file.*;
 import java.util.*;
 import java.util.function.Function;
@@ -50,18 +51,18 @@ public final class BanXuatExcel {
     for(int i=0;i<group.eligibleResultIds().size();i++){long id=group.eligibleResultIds().get(i);if(groups.put(id,group)!=null)throw invalid();ranks.put(id,i+1);}
    }
    var ids=context.selection().resultIds().stream().map(Long::valueOf).toList();
-   var totals=new HashMap<String,BigDecimal>();var counts=new HashMap<String,Integer>();int index=1;
+   var totals=new HashMap<String,BigDecimal>();var unknownGroups=new HashSet<String>();var counts=new HashMap<String,Integer>();int index=1;
    for(int first=0;first<ids.size();first+=200){
     var batch=ids.subList(first,Math.min(first+200,ids.size()));var rows=reader.apply(batch);
     if(!rows.stream().map(KetQuaRepository.Dong::id).toList().equals(batch))throw invalid();
     for(var value:rows){
-     var group=groups.get(value.id());if(group==null||!"DAT".equals(value.status())||value.amount()==null||value.level()==null||value.cohortId()!=Long.parseLong(group.fund().cohortId())||value.groupId()!=Long.parseLong(group.fund().groupId()))throw invalid();
+     var group=groups.get(value.id());if(group==null||!"DAT".equals(value.status())||value.amount()==null&&value.format()<5||value.level()==null||value.cohortId()!=Long.parseLong(group.fund().cohortId())||value.groupId()!=Long.parseLong(group.fund().groupId()))throw invalid();
      var labels=group.fund().group();var programme=labels.programmes().stream().filter(p->p.id().equals(""+value.programmeId())).findFirst().orElseThrow(BanXuatExcel::invalid);
      JsonNode source;try{source=JSON.readTree(value.sourceBasis());}catch(Exception e){throw invalid();}
      if(source==null||!source.isObject())throw invalid();
      var row=students.createRow(index++);Object[] cells={ranks.get(value.id()),text(source,"studentNumber"),text(source,"studentName"),labels.cohortCode(),programme.name(),labels.facultyName(),value.average(),value.conduct(),"Đủ điều kiện",value.level(),value.amount()};
      for(int i=0;i<cells.length;i++)cell(row,i,cells[i],decimal);
-     String key=group.fund().cohortId()+":"+group.fund().groupId();counts.merge(key,1,Integer::sum);totals.merge(key,value.amount(),BigDecimal::add);
+     String key=group.fund().cohortId()+":"+group.fund().groupId();counts.merge(key,1,Integer::sum);if(value.amount()==null)unknownGroups.add(key);else totals.merge(key,value.amount(),BigDecimal::add);
     }
    }
    students.setAutoFilter(new CellRangeAddress(0,Math.max(0,index-1),0,10));
@@ -72,14 +73,14 @@ public final class BanXuatExcel {
    for(var summary:context.selection().groups()){
     String key=summary.cohortId()+":"+summary.groupId();if(!seen.add(key))throw invalid();
     var g=context.manifest().groups().stream().filter(n->n.fund().cohortId().equals(summary.cohortId())&&n.fund().groupId().equals(summary.groupId())).findFirst().orElseThrow(BanXuatExcel::invalid);
-    var amount=totals.getOrDefault(key,BigDecimal.ZERO);var budget=new BigDecimal(g.fund().budget());
+    var amount=unknownGroups.contains(key)?null:totals.getOrDefault(key,BigDecimal.ZERO);var budget=new BigDecimal(g.fund().budget());
     if(!Objects.equals(summary.group(),g.fund().group())||!g.fund().versionId().equals(summary.fundVersionId())||summary.selectedCount()!=counts.getOrDefault(key,0)||summary.studentCount()!=g.studentCount()||summary.eligibleCount()!=g.eligibleCount()||summary.failedCount()!=g.failedCount()||summary.notAssessedCount()!=g.notAssessedCount()
-      ||amount.compareTo(new BigDecimal(summary.totalAmount()))!=0||budget.compareTo(new BigDecimal(summary.budget()))!=0||budget.subtract(amount).compareTo(new BigDecimal(summary.remaining()))!=0||new BigDecimal(summary.totalTuition()).compareTo(new BigDecimal(g.fund().totalTuition()))!=0)throw invalid();
-    total=total.add(amount);var labels=g.fund().group();var row=funds.createRow(groupRow++);
-    Object[] values={labels.cohortCode(),labels.facultyName(),labels.groupName(),String.join("; ",labels.programmes().stream().map(p->p.name()).toList()),summary.studentCount(),summary.eligibleCount(),summary.failedCount(),summary.notAssessedCount(),summary.selectedCount(),new BigDecimal(summary.totalTuition()),budget,amount,new BigDecimal(summary.remaining())};
+      ||!TongTienHocBong.bang(amount,summary.totalAmount())||budget.compareTo(new BigDecimal(summary.budget()))!=0||!TongTienHocBong.bang(TongTienHocBong.conLai(g.fund().budget(),amount),summary.remaining())||new BigDecimal(summary.totalTuition()).compareTo(new BigDecimal(g.fund().totalTuition()))!=0)throw invalid();
+    total=total==null||amount==null?null:total.add(amount);var labels=g.fund().group();var row=funds.createRow(groupRow++);
+    Object[] values={labels.cohortCode(),labels.facultyName(),labels.groupName(),String.join("; ",labels.programmes().stream().map(p->p.name()).toList()),summary.studentCount(),summary.eligibleCount(),summary.failedCount(),summary.notAssessedCount(),summary.selectedCount(),new BigDecimal(summary.totalTuition()),budget,amount,TongTienHocBong.doc(summary.remaining())};
     for(int i=0;i<values.length;i++)cell(row,i,values[i],decimal);
    }
-   if(seen.size()!=context.manifest().groups().size()||total.compareTo(new BigDecimal(context.selection().totalAmount()))!=0||ids.size()!=context.selection().selectedCount())throw invalid();
+   if(seen.size()!=context.manifest().groups().size()||!TongTienHocBong.bang(total,context.selection().totalAmount())||ids.size()!=context.selection().selectedCount())throw invalid();
    funds.setAutoFilter(new CellRangeAddress(0,Math.max(0,groupRow-1),0,12));
    try(var output=Files.newOutputStream(path)){book.write(output);}
     }finally{if(!book.dispose())throw new IOException("Cannot remove temporary workbook data");}

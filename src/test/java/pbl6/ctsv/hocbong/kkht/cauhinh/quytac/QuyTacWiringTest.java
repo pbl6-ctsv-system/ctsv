@@ -23,11 +23,17 @@ class QuyTacWiringTest {
             context.registerBean(ObjectMapper.class,()->new ObjectMapper());context.registerBean(PlatformTransactionManager.class,()->mock(PlatformTransactionManager.class));
             context.registerBean(AcademicSemesterSource.class,()->mock(AcademicSemesterSource.class));context.registerBean(ScholarshipScopeSource.class,()->mock(ScholarshipScopeSource.class));
             context.registerBean(FoundationAccess.class,()->mock(FoundationAccess.class));context.registerBean(FoundationRoleAccess.class,()->mock(FoundationRoleAccess.class));
-            context.register(QuyTacConfiguration.class,Class.forName("pbl6.ctsv.hocbong.kkht.dotxet.config.DotXetConfiguration"));context.refresh();
-            assertThat(context.getBeansOfType(QuyTacApDungAccess.class)).hasSize(1);assertThat(context.getBean("dauVaoDotXetService")).isNotNull();
-            assertThat(context.getBeansOfType(pbl6.ctsv.hocbong.api.NguCanhChuanBiDotXetAccess.class)).hasSize(1);
-            assertThat(context.getBean("chuanBiDotXetService"))
-                .isSameAs(context.getBean(pbl6.ctsv.hocbong.api.NguCanhChuanBiDotXetAccess.class));
+            context.registerBean(FoundationAuthzPort.class,()->mock(FoundationAuthzPort.class));
+            context.registerBean(pbl6.ctsv.auth.AuthAccess.class,()->mock(pbl6.ctsv.auth.AuthAccess.class));
+            context.registerBean(pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.service.NhomCtdtService.class,()->mock(pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.service.NhomCtdtService.class));
+            context.register(QuyTacConfiguration.class,DotXetConfiguration.class,pbl6.ctsv.hocbong.kkht.dotxet.config.DotXetNhomConfiguration.class);context.refresh();
+            assertThat(context.getBeansOfType(QuyTacApDungAccess.class)).hasSize(1);
+            var rounds=context.getBeansOfType(pbl6.ctsv.hocbong.kkht.dotxet.service.DotXetNhomService.class);
+            assertThat(rounds).hasSize(1);
+            assertThat(org.springframework.test.util.ReflectionTestUtils.getField(rounds.values().iterator().next(),"policy"))
+                .isSameAs(context.getBean(QuyTacApDungAccess.class));
+            assertThat(context.containsBean("dauVaoDotXetService")).isFalse();
+            assertThat(context.containsBean("chuanBiDotXetService")).isFalse();
         }
     }
 }

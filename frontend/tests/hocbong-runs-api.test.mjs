@@ -31,7 +31,7 @@ test('HB053-A04 strict progress/terminal invariants and pagination',async()=>{
  const f=fake({items:[run],page:0,size:20,totalElements:1});assert.equal((await api.listRuns(f.client,round.id,0)).totalElements,1);await assert.rejects(()=>api.listRuns(f.client,round.id,-1));
 });
 test('HB053-A05 exact results keep NULL/money strings and reject mixed generations/hash/rows',async()=>{
- const f=fake(results);assert.deepEqual(await api.listResults(f.client,round.id,run.id,{}),results);assert.equal(f.calls[0].options.headers.Accept,'application/vnd.ctsv.hocbong.configured-groups-1+json');
+ const f=fake(results);assert.deepEqual(await api.listResults(f.client,round.id,run.id,{}),results);assert.equal(f.calls[0].options.headers.Accept,'application/vnd.ctsv.hocbong.configured-groups-2+json');
  for(const b of [{...results,runId:'22'},{...results,items:[results.items[0],results.items[0]]},{...results,items:[{...results.items[0],automaticAmount:12000000},results.items[1]]},{...results,items:[{...results.items[1],automaticAmount:'0'},results.items[0]]}])await assert.rejects(()=>api.listResults(fake(b).client,round.id,run.id,{}));
  await assert.rejects(()=>api.listResults(fake(results,200,'"wrong"').client,round.id,run.id,{}));
 });

@@ -17,15 +17,15 @@ public final class ChuanBiNhomHttp {
     public ChuanBiNhomHttp(AuthAccess auth,HocBongAccess access,ChuanBiNhomService contexts,DuLieuTheoKyService facts){this.auth=auth;this.access=access;this.contexts=contexts;this.facts=facts;}
     public ResponseEntity<?> context(String id,HttpServletRequest request){
         var view=access.execute(HocBongHttp.caller(request,auth),pbl6.ctsv.hocbong.access.QuyenHocBong.READ,a->{contract(request);HocBongHttp.getQuery(request);return contexts.doc(HocBongRequestValidator.id("idDotXet",id));});
-        return response().eTag(view.etag()).body(view.body());
+        return response(request).eTag(view.etag()).body(view.body());
     }
     public ResponseEntity<?> check(String id,HttpServletRequest request){
         var value=access.docDuLieu(auth,HocBongHttp.caller(request,auth).principal(),()->{contract(request);var query=HocBongHttp.getQuery(request,"page","size","notAssessed");
             String filter=HocBongHttp.parameter(query,"notAssessed");if(filter!=null&&!SetValues.BOOLEANS.contains(filter))throw HocBongFailure.invalid("notAssessed");
             return facts.doc(HocBongRequestValidator.id("idDotXet",id),HocBongHttp.ifMatch(request),HocBongRequestValidator.page(HocBongHttp.parameter(query,"page"),HocBongHttp.parameter(query,"size")),filter==null?null:Boolean.valueOf(filter));});
-        return response().body(value);
+        return response(request).body(value);
     }
-    private static void contract(HttpServletRequest request){var values=Collections.list(request.getHeaders(HttpHeaders.ACCEPT));if(values.size()!=1||!DotXetNhomDtos.MEDIA_TYPE.equals(values.getFirst()))throw HocBongFailure.invalid("Accept");}
-    private static ResponseEntity.BodyBuilder response(){return ResponseEntity.ok().contentType(MediaType.parseMediaType(DotXetNhomDtos.MEDIA_TYPE)).cacheControl(CacheControl.noStore()).varyBy(HttpHeaders.ACCEPT);}
+    private static void contract(HttpServletRequest request){pbl6.ctsv.hocbong.web.ConfiguredGroupMedia.require(request);}
+    private static ResponseEntity.BodyBuilder response(HttpServletRequest request){return ResponseEntity.ok().contentType(pbl6.ctsv.hocbong.web.ConfiguredGroupMedia.responseType(request)).cacheControl(CacheControl.noStore()).varyBy(HttpHeaders.ACCEPT);}
     private static final class SetValues{static final java.util.Set<String> BOOLEANS=java.util.Set.of("true","false");}
 }

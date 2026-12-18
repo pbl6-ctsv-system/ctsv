@@ -81,6 +81,12 @@ class DotXetNhomHttpTest {
             .andExpect(status().isCreated()).andExpect(header().string("Location",base+"/1001")).andExpect(header().string("Idempotency-Replayed","false"));
         verify(writer).tao(argThat(c->c.semesterId()==21&&c.scope().groups().getFirst().groupId()==20&&c.scope().groups().getFirst().membershipRevision()==1),eq(key),any());
     }
+    @Test void legacyMediaReaderIsStillNegotiatedWithoutChangingHistoricalLabels()throws Exception{
+        when(writer.doc(1001)).thenReturn(view());
+        mvc.perform(get(base+"/1001").header("Authorization","Bearer cv").accept(DotXetNhomDtos.LEGACY_MEDIA_TYPE))
+            .andExpect(status().isOk()).andExpect(content().contentType(DotXetNhomDtos.LEGACY_MEDIA_TYPE))
+            .andExpect(jsonPath("$.scope.groups[0].nationalMajorId").value("10"));
+    }
     @Test void replayReturns200WithoutLosingTheCurrentEtag()throws Exception{
         when(writer.tao(any(),eq(key),any())).thenReturn(new DotXetNhomDtos.Created(view(),true));
         mvc.perform(post(base).header("Authorization","Bearer cv").accept(media).contentType("application/json").header("Idempotency-Key",key).content(body()))
@@ -98,7 +104,7 @@ class DotXetNhomHttpTest {
     }
     @Test void catalogueForEditChecksRoundPeriodBeforeReadingOwnerAwareGroups()throws Exception{
         when(scopes.catalog(eq(21L),eq(1L),eq(100L),eq(20L),isNull(),any(),eq(1001L))).thenReturn(new PhamViNhomDtos.Catalog("A".repeat(43),List.of(),0,20,0));
-        mvc.perform(get("/api/ctsv/hoc-bong/kkht/pham-vi-nguon?semesterId=21&roundId=1001&cohortId=1&facultyId=100&nationalMajorId=20").header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk());
+        mvc.perform(get("/api/ctsv/hoc-bong/kkht/pham-vi-nguon?semesterId=21&roundId=1001&cohortId=1&facultyId=100&programmeId=20").header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk());
         var order=inOrder(writer,scopes);order.verify(writer).yeuCauCungKy(1001,21);order.verify(scopes).catalog(eq(21L),eq(1L),eq(100L),eq(20L),isNull(),any(),eq(1001L));
     }
     @Test void programmeSubsetCannotReachWriter()throws Exception{

@@ -26,6 +26,17 @@ class BanXuatSqlIT {
  XacNhan command(String selection){return new XacNhan(UUID.randomUUID(),Long.parseLong(selection),BanXuatExcel.VERSION);}
  ChiTiet confirm(HsiDuLieuSqlIT.Fixture f,long run,KetQuaDtos.DaLuu s){return exports.xacNhan(f.round(),run,command(s.id()),"\""+s.resultHash()+"\"",f.base().actor()).body();}
  byte[] workbook(HsiDuLieuSqlIT.Fixture f,long run,ChiTiet e){var c=exports.chuanBi(f.round(),run,Long.parseLong(e.id()));try(var file=new BanXuatExcel().tao(c,ids->exports.trang(f.round(),run,c,ids));var out=new ByteArrayOutputStream()){file.saoChep(out);return out.toByteArray();}catch(IOException failure){throw new AssertionError(failure);}}
+ @Test void HPKX_eligibleMissingMoneyExportsBlankCellsAndKeepsSelectionReplay(){h.base.fixture(f->{
+  h.db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET hoc_phi=0 WHERE sinh_vien_id=? AND hoc_ky_id=?",f.a(),f.base().source());
+  long run=publish(f);var all=h.read().danhSach(f.round(),run,new int[]{0,20},"DAT",null,null,null);var s=selection(f,run,all.items().stream().map(r->Long.valueOf(r.id())).toList());
+  assertThat(s.selectedCount()).isEqualTo(1);assertThat(s.totalAmount()).isNull();var c=command(s.id());var first=exports.xacNhan(f.round(),run,c,"\""+s.resultHash()+"\"",f.base().actor());
+  assertThat(exports.xacNhan(f.round(),run,c,"\"stale\"",f.base().actor()).body()).isEqualTo(first.body());
+  try(var book=WorkbookFactory.create(new ByteArrayInputStream(workbook(f,run,first.body())))){
+   assertThat(book.getSheet("Danh sách").getRow(1).getCell(0).getNumericCellValue()).isEqualTo(1);
+   assertThat(book.getSheet("Danh sách").getRow(1).getCell(10).getCellType()).isEqualTo(org.apache.poi.ss.usermodel.CellType.BLANK);
+   for(int column:List.of(11,12))assertThat(book.getSheet("Quỹ nhóm").getRow(1).getCell(column).getCellType()).isEqualTo(org.apache.poi.ss.usermodel.CellType.BLANK);
+  }catch(IOException e){throw new AssertionError(e);}
+ });}
  @Test void hundredEligibleTwentyAndTwentyFiveRemainExactWithNoCopiedPayload(){h.base.fixture(f->{
   h.eligible(f);h.db().jdbc.update("UPDATE dbo.sinh_vien SET ho_ten=N'SYN T091a frozen' WHERE id=?",f.a());long course=h.db().jdbc.queryForObject("SELECT TOP(1) hoc_phan_id FROM dbo.diem_ky_hoc WHERE sinh_vien_id=? AND hoc_ky_id=?",Long.class,f.a(),f.base().source());
   for(int n=0;n<99;n++){

@@ -40,12 +40,12 @@ class KetQuaHttpTest {
  }
  @Test void missingWritePreconditionAndUnpublishedResultsAreExplicit()throws Exception{
   mvc.perform(post(base+"/lua-chon-xuat").header("Authorization","Bearer cv").accept(media).contentType("application/json").content(body())).andExpect(status().isPreconditionRequired());
-  when(service.danhSach(eq(7L),eq(8L),any(),any(),any(),any(),any())).thenThrow(new HocBongFailure(409,"RESULT_NOT_AVAILABLE"));mvc.perform(get(base+"/ket-qua").header("Authorization","Bearer cv").accept(media)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RESULT_NOT_AVAILABLE"));
+  when(service.danhSach(eq(7L),eq(8L),any(),any(),any(),any(),any(),anyBoolean())).thenThrow(new HocBongFailure(409,"RESULT_NOT_AVAILABLE"));mvc.perform(get(base+"/ket-qua").header("Authorization","Bearer cv").accept(media)).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RESULT_NOT_AVAILABLE"));
  }
  @Test void resultPageAndPreviewKeepExactHashNoStoreAndTwoHundredLimit()throws Exception{
-  when(service.danhSach(eq(7L),eq(8L),any(),any(),any(),any(),any())).thenReturn(new Trang("8",revision,List.of(),List.of(),0,200,0));
+  when(service.danhSach(eq(7L),eq(8L),any(),any(),any(),any(),any(),anyBoolean())).thenReturn(new Trang("8",revision,List.of(),List.of(),0,200,0));
   mvc.perform(get(base+"/ket-qua?size=200").header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk()).andExpect(header().string("ETag","\""+revision+"\"")).andExpect(header().string("Cache-Control","no-store")).andExpect(header().string("Vary","Accept"));
-  for(String query:List.of("size=201","page=1&page=2","cohortId=1","status=dat","programId=3","internalMajorId=2"))mvc.perform(get(base+"/ket-qua?"+query).header("Authorization","Bearer cv").accept(media)).andExpect(status().isBadRequest());
+  for(String query:List.of("size=201","page=1&page=2","cohortId=1","status=dat","programId=3","internalMajorId=2","needsReview=1","needsReview=true&needsReview=false"))mvc.perform(get(base+"/ket-qua?"+query).header("Authorization","Bearer cv").accept(media)).andExpect(status().isBadRequest());
   when(service.xemTruoc(eq(7L),eq(8L),any())).thenReturn(new XemTruoc("8",revision,List.of("9"),List.of(),1,"123.456789"));
   mvc.perform(post(base+"/lua-chon-xuat/xem-truoc").header("Authorization","Bearer cv").accept(media).contentType("application/json").content(body().replace("\"requestId\":\""+key+"\",",""))).andExpect(status().isOk()).andExpect(jsonPath("$.totalAmount").value("123.456789"));
  }
@@ -54,9 +54,15 @@ class KetQuaHttpTest {
   for(boolean replay:List.of(false,true)){when(service.luu(eq(7L),eq(8L),any(),eq(key),any(),any())).thenReturn(new KetQuaLuu(row,replay));mvc.perform(post(base+"/lua-chon-xuat").header("Authorization","Bearer cv").header("If-Match","\""+revision+"\"").accept(media).contentType("application/json").content(body())).andExpect(status().is(replay?200:201)).andExpect(header().string("Location",base+"/lua-chon-xuat/10")).andExpect(jsonPath("$.resultIds[0]").value("9"));}
  }
  @Test void nameSearchIsAValidatedReadFilterAndDoesNotChangeTheResultTag()throws Exception{
-  when(service.danhSach(eq(7L),eq(8L),any(),any(),any(),any(),any())).thenReturn(new Trang("8",revision,List.of(),List.of(),0,20,0));
+  when(service.danhSach(eq(7L),eq(8L),any(),any(),any(),any(),any(),anyBoolean())).thenReturn(new Trang("8",revision,List.of(),List.of(),0,20,0));
   mvc.perform(get(base+"/ket-qua").param("q","  Nguyễn Tiến  ").param("status","DAT").param("cohortId","1").param("groupId","2").header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk()).andExpect(header().string("ETag","\""+revision+"\"")).andExpect(header().string("Cache-Control","no-store"));
-  verify(service).danhSach(eq(7L),eq(8L),any(),eq("DAT"),eq(1L),eq(2L),eq("Nguyễn Tiến"));
+  verify(service).danhSach(eq(7L),eq(8L),any(),eq("DAT"),eq(1L),eq(2L),eq("Nguyễn Tiến"),eq(false));
+ }
+
+ @Test void reviewFilterCombinesWithExistingStatusWithoutChangingHash()throws Exception{
+  when(service.danhSach(eq(7L),eq(8L),any(),eq("KHONG_DAT"),isNull(),isNull(),isNull(),eq(true))).thenReturn(new Trang("8",revision,List.of(),List.of(),0,20,0));
+  mvc.perform(get(base+"/ket-qua?status=KHONG_DAT&needsReview=true").header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk()).andExpect(header().string("ETag","\""+revision+"\""));
+  verify(service).danhSach(eq(7L),eq(8L),any(),eq("KHONG_DAT"),isNull(),isNull(),isNull(),eq(true));
  }
 
  @Test void invalidSearchAndDuplicateQueryCannotReachServiceAndRightsStillComeFirst()throws Exception{

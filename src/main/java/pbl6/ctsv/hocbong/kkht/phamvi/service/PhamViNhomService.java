@@ -25,17 +25,17 @@ public final class PhamViNhomService {
  public PhamViNhomService(NhomCtdtService config,HocKyHeThongService hocKy,KetQuaXetHoanTatAccess completed,ObjectMapper json,PhamViRepository repo){this.config=config;this.hocKy=hocKy;this.completed=completed;this.json=json;this.repo=repo;}
  public DanhMuc khaDung(long period,Long currentRound){
   var term=hocKy.doc(period);if(!term.selectable())throw new HocBongFailure(409,term.unavailableReason());
-  var taken=new HashSet<Long>();completed.cacNhomDaXetHocKyFoundationNgoaiDot(period,currentRound).forEach(k->taken.add(k.programId()));var data=config.danhMuc();
+  var taken=completed.cacChuongTrinhDaXetHocKyFoundationNgoaiDot(period,currentRound);var data=config.danhMuc();
   var items=data.groups().stream().filter(g->!g.deleted()).map(g->{var value=group(g,g.membershipRevision());String reason=null;
    if(!g.sourceAvailable()||g.programmes().isEmpty()||g.admissionYear()==null||g.facultyId()==null||g.programmes().stream().anyMatch(p->p.startSemesterCode()==null||p.startSemesterCode().compareTo(term.code())>0))reason="SCOPE_SOURCE_UNAVAILABLE";
    else if(g.programmes().stream().anyMatch(p->taken.contains(Long.parseLong(p.id()))))reason="SCOPE_GROUP_UNAVAILABLE";
    return new LuaChon(value,reason==null,reason);}).toList();
-  return new DanhMuc(hash(List.of("hocbong:configured-scope-catalogue:1",data.revision(),term.code(),items)),items);
+  return new DanhMuc(hash(List.of("hocbong:configured-scope-catalogue:2",data.revision(),term.code(),items)),items);
  }
- public Catalog catalog(long period,Long cohort,Long faculty,Long major,String query,int[] page,Long currentRound){
+ public Catalog catalog(long period,Long cohort,Long faculty,Long programmeId,String query,int[] page,Long currentRound){
   var data=khaDung(period,currentRound);String q=query==null?null:query.toLowerCase(Locale.ROOT);
   var values=data.items().stream().filter(i->cohort==null||i.group().cohortId().equals(""+cohort)).filter(i->faculty==null||Objects.equals(i.group().facultyId(),""+faculty))
-   .filter(i->major==null||i.group().nationalMajorId().equals(""+major)).filter(i->q==null||match(i.group().groupName(),q)||match(i.group().cohortCode(),q)||match(i.group().nationalMajorName(),q)).toList();
+   .filter(i->programmeId==null||i.group().programmes().stream().anyMatch(p->p.id().equals(""+programmeId))).filter(i->q==null||match(i.group().groupName(),q)||match(i.group().cohortCode(),q)||match(i.group().facultyName(),q)||i.group().programmes().stream().anyMatch(p->match(p.code(),q)||match(p.name(),q))).toList();
   int first=Math.min(values.size(),page[0]*page[1]);return new Catalog(data.revision(),values.subList(first,Math.min(values.size(),first+page[1])),page[0],page[1],values.size());
  }
  public DaChon xacDinh(long period,String revision,Selection selection,Long currentRound){
@@ -52,7 +52,7 @@ public final class PhamViNhomService {
   var header=new PhienPhamViDotXet();header.setDotXetId(round);header.setRevision(revision);header.setMode("groups");header.setCatalogRevision(selected.revision());header.setMembershipRevision(fingerprint(selected.groups()));header.setCreatedBy(actor.userId());header.setCreatedAt(now);repo.persist(header);
   for(var g:selected.groups()){
    var row=new NhomPhamVi();row.setPhamViId(header.getId());row.setGroupId(Long.valueOf(g.groupId()));row.setGroupName(g.groupName());row.setMembershipRevision(g.membershipRevision());
-   row.setCohortId(Long.valueOf(g.cohortId()));row.setCohortCode(g.cohortCode());row.setNationalMajorId(Long.valueOf(g.nationalMajorId()));row.setFacultyId(Long.valueOf(g.facultyId()));row.setFacultyCode(g.facultyCode());row.setFacultyName(g.facultyName());row.setNationalMajorCode(g.nationalMajorCode());row.setNationalMajorName(g.nationalMajorName());row.setAdmissionYear(g.admissionYear());
+   row.setCohortId(Long.valueOf(g.cohortId()));row.setCohortCode(g.cohortCode());row.setNationalMajorId(g.nationalMajorId()==null?null:Long.valueOf(g.nationalMajorId()));row.setFacultyId(Long.valueOf(g.facultyId()));row.setFacultyCode(g.facultyCode());row.setFacultyName(g.facultyName());row.setNationalMajorCode(g.nationalMajorCode());row.setNationalMajorName(g.nationalMajorName());row.setAdmissionYear(g.admissionYear());
    try{row.setProgrammesJson(json.writeValueAsString(g.programmes()));}catch(java.io.IOException e){throw new IllegalStateException(e);}repo.persist(row);
   }return header.getId();
  }

@@ -9,6 +9,7 @@ public final class BamDuLieuXet {
   var values=new ArrayList<Object>(Arrays.asList("hocbong:used-values:1",input.sinhVienId(),input.chuongTrinhId(),TienHocBong.canonical(input.diemTrungBinh()),TienHocBong.canonical(input.diemRenLuyen()),input.duDieuKienTotNghiep(),input.loaiChuongTrinh(),TienHocBong.canonical(input.hocPhi()),input.hocPhan().stream().sorted(Comparator.comparingLong(DieuKienEngine.HocPhan::id)).map(c->Arrays.asList(c.id(),TienHocBong.canonical(c.diem()),c.hocLaiNguon())).toList()));
   if(input.tachHocPhi()){values.set(0,"hocbong:used-values:2");values.add(TienHocBong.canonical(input.hocPhiPhaiNop()));}
   if(input.thucNopCoDau())values.set(0,"hocbong:used-values:3");
+  if(input.hocPhiTuyChon())values.set(0,"hocbong:used-values:4");
   return hash(json,values);
  }
  private BamDuLieuXet() {}
