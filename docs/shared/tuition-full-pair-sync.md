@@ -1,8 +1,8 @@
-# Đồng bộ học phí toàn bộ từ Đào tạo — 16/12/2026
+# Đồng bộ học phí toàn bộ từ Đào tạo — source cập nhật17/12/2026
 
-Trạng thái HP-SYNC-06/07 ngày16/12/2026: đã kiểm SQL Server, hai backend thật và đối chiếu dữ liệu DEV; xem kết quả và giới hạn dưới đây. Owner đã chốt tổng hợp tại CTSV ngay khi đồng bộ. Không thêm bảng tổng hợp tại Đào tạo.
+Baseline remote17/12: Đào tạo origin/main ac303fe/sourceV10; CTSV origin/main cadde80/sourceV107. Owner chốt tổng hợp hai bảng tại CTSV khi đồng bộ, không thêm bảng tổng nguồn. Các kết quả SQL/DEV16/12 phía dưới thuộc sourceV9/V103 và dataset cũ; lượt cập nhật tài liệu17/12 không kết nối DB, chạy seed/migration/test hoặc xác minh lại các số đó.
 
-**Quy tắc vận hành đã có:** agent kiểm migration trên DB test; **owner tự chạy migrate trên DEV**. `ctsv/dev.ps1 migrate` và `daotao/dev.ps1 setup` đều ghi schema DEV, không phải lệnh build thuần. Lượt này agent đã thực hiện các bước DEV không đúng quy tắc đó: CTSV98→103, Đào tạo8→9, seed và một lượt ALL. Hiện trạng được ghi lại để owner kiểm soát; không coi đây là quyền tiếp tục migrate DEV, không tự rollback/repair history. Sau nhắc lại của owner, chỉ đọc DEV và tiếp tục kiểm DB test/tài liệu/stage.
+**Quy tắc vận hành đã có:** agent kiểm migration trên DB test; **owner tự chạy migrate trên DEV**. `ctsv/dev.ps1 migrate` và `daotao/dev.ps1 setup` đều ghi schema DEV, không phải lệnh build thuần. Lượt16/12 agent đã thực hiện các bước DEV không đúng quy tắc đó: CTSV98→103, Đào tạo8→9, seed và một lượt ALL. Hiện trạng được ghi lại để owner kiểm soát; không coi đây là quyền tiếp tục migrate DEV, không tự rollback/repair history. Sau nhắc lại của owner đã dừng ghi DEV. Lượt17/12 chỉ sửa tài liệu, không kết nối DB hoặc cấp thêm quyền vận hành.
 
 ## Contract nguồn và mapping
 
@@ -19,7 +19,7 @@ NULL ở từng dòng của cả paid_amount và due_amount đều được tín
 
 ## Đơn vị đồng bộ và transaction
 
-Hai resource là `kind=TUITION_INPUT`, cùng target tổng, không phải hai mapper trực tiếp. Registry giữ kiểm unique target cho 24 resource trực tiếp; JdbcFoundationTarget từ chối input học phí. ALL gồm 26 resource. CUSTOM phải chọn đủ cặp; standalone chọn một tên trong cặp sẽ chạy cả cặp, không công bố riêng một cột. Retry bao gồm cả cặp khi một phía cần phục hồi. DAG phụ thuộc plans/students và các ancestor của chúng; quyền quản trị SYNC, service key và allowlist hiện hành giữ nguyên.
+Hai resource là `kind=TUITION_INPUT`, cùng target tổng, không phải hai mapper trực tiếp. Registry giữ kiểm unique target cho25 resource trực tiếp, đã gồm Lớp học phần; JdbcFoundationTarget từ chối input học phí. ALL hiện gồm27 loại dữ liệu:25 trực tiếp cộng hai đầu vào học phí. CUSTOM phải chọn đủ cặp; standalone chọn một tên trong cặp sẽ chạy cả cặp, không công bố riêng một cột. Retry bao gồm cả cặp khi một phía cần phục hồi. DAG phụ thuộc plans/students và các ancestor của chúng; quyền quản trị SYNC, service key và allowlist hiện hành giữ nguyên.
 
 Mỗi lượt luôn yêu cầu full export cả hai nguồn, kể cả khi đã có checkpoint. HTTP ở ngoài SQL transaction. CTSV dùng map tổng hợp có giới hạn bởi 250.000 dòng/128MiB/120 giây mỗi export, trang tối đa 500; không lưu mirror chi tiết lâu dài. Metadata mỗi trang, thứ tự source_id, cursor, mode, giới hạn, schema phải đúng. Tổng được tính lại từ đầu mỗi lượt, không cộng vào số đã lưu.
 
@@ -43,15 +43,19 @@ Lượt xét mới dùng `KKHT-GROUPS-FULL-3`, result format4, used-values3, run
 
 CTSV V100 thêm lineage/báo cáo và cho phép signed due/paid ở mapping mới. SQL IT phát hiện cần GO giữa ADD cột và CHECK; đã sửa trước lần áp V100 thành công đầu tiên. V101 mở result4/fund basis2 cùng guard/trigger phiên mới. Sau khi áp, checksum V100/V101 được giữ nguyên, không repair/backfill.
 
-V102 mở giới hạn tổng mục của nhóm từ25 lên26. V103 mở giới hạn thứ tự mục từ25 lên26. Việc tách thành hai bản vá phát sinh vì agent đã áp V102 lên DEV quá sớm trước khi kiểm hết CHECK liên quan; không sửa V102 đã áp để che lịch sử. Cả hai CHECK vẫn có cận1..26 và WITH CHECK; không xóa ràng buộc hoặc nới vô hạn. Writer bảng tạm học phí dùng COLLATE DATABASE_DEFAULT để tương thích tempdb Latin và DB Vietnamese.
+V102 mở giới hạn tổng mục của nhóm từ25 lên26. V103 mở giới hạn thứ tự mục từ25 lên26. Việc tách thành hai bản vá phát sinh vì agent đã áp V102 lên DEV quá sớm trước khi kiểm hết CHECK liên quan; không sửa V102 đã áp để che lịch sử. Đó là cận của V102/V103 ở mốc16/12. V107 nay mở cả hai CHECK lên1..27 cùng WITH CHECK để thêm Lớp học phần; không sửa checksum các migration cũ. Writer bảng tạm học phí dùng COLLATE DATABASE_DEFAULT để tương thích tempdb Latin và DB Vietnamese.
 
-SQL bổ sung từ CSV và roster seed thực tế chỉ giữ MaHS có trong seed nền, thêm metadata kỳ raw2521 khi cần, giữ raw NULL/kỳ và khóa import. File riêng `.local/seed_sis_dev_tuition.sql` + manifest bị ignore; seed nền giữ nguyên. Không cần Python. Patch kiểm sis_dev/DEV2022/owner marker/V9, preflight FK/identity/conflict và append trong một transaction. Bảng tạm SQL riêng đã thêm COLLATE DATABASE_DEFAULT; manifest SQL SHA256 được tính lại. Runner seed đã sửa trường hợp chỉ có một batch. Các lượt lỗi đều rollback; lượt thành công lưu22.439 dòng paid và19.123 dòng due, roster vẫn7.354 SV. Chưa chạy lặp seed trên DEV sau khi owner nhắc lại giới hạn thao tác.
+Nguồn Khoa CTĐT đã có tại V10/V107: Nganh.KhoaQLID → management_unit_source_id → chuong_trinh_dao_tao.khoa_quan_ly_id (FK don_vi.id). V10/V107 còn thêm LopHocPhan/lop_hoc_phan. Việc đổi mọi bộ lọc HB sang Khóa/Khoa/CTĐT hoặc nhóm CTĐT thuộc NCTDT-08 tại CTSV, đang PLANNED; không coi cột nguồn là consumer HB đã đổi.
 
-Thứ tự vận hành: agent kiểm fresh/upgrade trên DB test có guard và bàn giao → owner kiểm/bảo toàn DEV, tự chạy migration → seed append theo phạm vi riêng đã giao → provider mở đủ cặp → SYNC full pair → đối chiếu tiền/lịch sử. Không reset checkpoint, ForceReplace seed, repair checksum hoặc tự nhận dữ liệu legacy để ép thành công. Build dọn riêng bản sao SQL trong target/classes/db/migration không còn ở source; không xóa migration nguồn hoặc log test. Setup SIS dùng migrate với validateOnMigrate=true để cho phép V9 pending đồng thời vẫn kiểm checksum đã áp; standalone validate sau migrate.
+**Seed hiện hành:** runner Đào tạo yêu cầu V10/SNAPSHOT/27 bảng CT, mặc định .local/seed_sis_dev_27_tables.sql; -SqlFile cho phép file khác. File tổng ngoài Git và chưa có trong checkout đã đọc17/12; ghi chú452.247 dòng chưa được xác minh. ForceReplace chỉ đặt session context sis_seed_allow_replace=1, nội dung SQL quyết định việc thay dữ liệu; runner mới không còn guard riêng cấm ForceReplace khi đã có học phí. Phân biệt full seed với append, không hướng dẫn chạy hai cách nối tiếp hoặc dùng cờ để né lỗi. [Runbook Đào tạo hiện hành](../../../daotao/tools/dev/README.md).
 
-V99 thật đã nhận bằng fetch/fast-forward origin/main: CTSV e974feb trên hocbong/feature, Đào tạo f381d03 trên feature/tuition-source-sync. Không tự tạo commit/push; bản vá mới được stage để owner review.
+**Dataset/patch lịch sử16/12:** .local/seed_sis_dev_tuition.sql + manifest bổ sung đúng roster seed nền7.354 SV, giữ raw/kỳ/import keys; kiểm V9 thành công trong history (không yêu cầu maxversion=9), FK/identity/conflict và append trong transaction. Đã lưu22.439 paid +19.123 due, seed nền giữ nguyên; không cần Python. Đây không là mặc định seed mới, chưa chứng minh chạy lặp hoặc tương thích mọi bộ seed tổng V10. Append tùy chọn phải đối chiếu file/roster/schema, không ForceReplace.
 
-## Kết quả HP-SYNC-06/07 và giới hạn
+Thứ tự vận hành: agent kiểm phần bị tác động trên DB test có guard và bàn giao → owner kiểm/bảo toàn DEV, tự migrate tới source yêu cầu → chọn đúng seed tổng hoặc patch append theo file/dataset cụ thể nếu cần → provider mở đủ27 loại → SYNC full pair → đối chiếu tiền/lịch sử. Không reset checkpoint, repair checksum hoặc tự nhận dữ liệu legacy để ép thành công; ForceReplace chỉ dành trường hợp owner chủ đích thay dữ liệu đã kiểm SQL, không phải bước append/migrate mặc định. Build dọn riêng bản sao SQL trong target/classes/db/migration không còn ở source; không xóa migration nguồn hoặc log test. Setup SIS dùng migrate với validateOnMigrate=true để cho phép migration pending đồng thời vẫn kiểm checksum đã áp; standalone validate sau migrate.
+
+Mốc16/12 đã nhận V99 và bàn giao bản vá qua hai nhánh feature. Các thay đổi này nay đã vào main; baseline source hiện tại là cadde80/ac303fe như đầu tài liệu. Lượt17/12 chỉ hiệu chỉnh tài liệu, không tự commit/push.
+
+## Kết quả lịch sử HP-SYNC-06/07 ngày16/12 và giới hạn hiện hành
 
 - CTSV320 unit/MockMvc/HTTP loopback; Đào tạo137 unit/catalog; frontend22 Node và build TS/Vite;19 guard tool checks. Đây là các tầng riêng, không cộng lặp/rerun thành ca mới.
 - SQL nguồn35 ca fresh/upgrade/DDL/CT/schema. SQL CTSV13 ca schema/upgrade/Hibernate;55 ca hai backend HTTP+SQL bao gồm ALL26, full-pair, kỳ21→20, signed/NULL, replay/rollback/absence;36 ca HB worker/publisher/selection/upgrade và integrity gồm paid âm. 13 ca schema chạy sau sửa V100; fresh đến V103 được kiểm trong bộ55, upgrade/current schema V103 còn được kiểm trong bộ36.
@@ -60,3 +64,5 @@ V99 thật đã nhận bằng fetch/fast-forward origin/main: CTSV e974feb trên
 - Đối chiếu đọc tất cả11.121 nhóm SV/kỳ: thiếu parent/target và lệch tiền đều0; paid-only1.234, due-only186, due âm3 nhóm đều lưu. Hai checkpoint cùng epoch/ct_version2; raw20/21 còn riêng tại SIS.25 bảng HB giữ nguyên SHA256 toàn bộ dữ liệu có thứ tự PK qua nâng DEV và SYNC.
 - Hai DB DEV có COPY_ONLY backup + VERIFYONLY trước nâng; metadata backup và fingerprint ở target riêng, không Git. Không tự restore. Kiểm lại dữ liệu bằng `tools/dev/hocbong/Check-TuitionSync.ps1` chỉ đọc, in số đếm chứ không mã SV/tên/số tiền cá nhân.
 - Không triển khai HPKX; FULL-3 hiện vẫn là baseline signed-paid, không được hiểu là điều kiện Không xét theo học phí đã có. Chuỗi xét toàn roster thật/Excel cuối/Hội đồng/ký/công bố và owner UX không được tuyên bố đã nghiệm thu. UI browser cho report học phí chưa chạy trong lượt này; API/SQL thật và Node/build không thay kết quả đó.
+
+Phần còn thiếu: browser báo cáo học phí, chạy lặp seed phù hợp khi có SQL thực và kiểm tác động V10/V107 trên đúng baseline. Các test mới của remote chưa được chạy lại trong lượt tài liệu; DB/runtime/seed tổng mới NOT VERIFIED. DATN chỉ đang map phan_loai_tot_nghiep_nguon, chưa cấp du_dieu_kien_tot_nghiep.

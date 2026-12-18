@@ -44,6 +44,11 @@ class HocBongSqlFixture {
     FoundationAccess identities=mock(FoundationAccess.class);
     FoundationRoleAccess roles=mock(FoundationRoleAccess.class);
     DataSource database()throws Exception{
+        if(Boolean.getBoolean("hocbong.fund.exclusions.test.enabled")){
+            var target=Nctdt07TestDatabase.source(Nctdt07TestDatabase.Target.UPGRADE);
+            org.flywaydb.core.Flyway.configure().dataSource(target).cleanDisabled(true).load().validate();return target;
+        }
+        if(Boolean.getBoolean("hocbong.nctdt08.test.enabled"))return Nctdt08TestDatabase.migrate();
         if(Boolean.getBoolean("hocbong.nctdt07.test.enabled"))return Nctdt07TestDatabase.migrate(Nctdt07TestDatabase.Target.FRESH,null);
         return Boolean.getBoolean("hocbong.hbaz.rollback.test.enabled")
             ? HbazRollbackDatabase.migrate() : ScholarshipTestDatabase.migrate();
@@ -87,8 +92,24 @@ class HocBongSqlFixture {
     record Fixture(long source,long rule,HocBongAccess.Actor actor,UUID key){}
     void fixture(Consumer<Fixture> work){tx.executeWithoutResult(s->{s.setRollbackOnly();work.accept(seed());});}
     long insert(String sql,Object... args){return jdbc.queryForObject(sql,Long.class,args);}
-    String semesterCode(){return "8810";}
-    Long bootstrapRule(){return null;}
+    // The preserved upgrade DB contains committed NCTDT-07 history at8810. Use a separate,
+    // verified-unused synthetic period for this opt-in; retain the zero-row guard below.
+    String semesterCode(){return Boolean.getBoolean("hocbong.fund.exclusions.test.enabled")?"8910":"8810";}
+    Long bootstrapRule(){
+        if(!Boolean.getBoolean("hocbong.fund.exclusions.test.enabled"))return null;
+        // Reuse only the immutable, owned SYN rule referenced by the preserved upgrade fixture.
+        String owned=jdbc.queryForObject("SELECT CONVERT(nvarchar(max),value) FROM sys.extended_properties WHERE class=0 AND name=N'hoc_bong_nctdt07_upgrade_fixture'",String.class);
+        try{
+            long id=json.readValue(owned,HsiDuLieuSqlIT.Fixture.class).base().rule();
+            assertThat(jdbc.queryForObject("SELECT can_cu FROM dbo.kkht_phien_ban_quy_tac WHERE id=?",String.class,id)).startsWith("SYN-HB-T037-");
+            try(var in=getClass().getResourceAsStream("/fixtures/hocbong/rules/bootstrap-v2.json")){
+                var expected=json.readTree(in);
+                assertThat(json.readTree(jdbc.queryForObject("SELECT dieu_kien_json FROM dbo.kkht_phien_ban_quy_tac WHERE id=?",String.class,id))).isEqualTo(expected.get("conditions"));
+                assertThat(json.readTree(jdbc.queryForObject("SELECT muc_abc_json FROM dbo.kkht_phien_ban_quy_tac WHERE id=?",String.class,id))).isEqualTo(expected.get("levels"));
+            }
+            return id;
+        }catch(java.io.IOException e){throw new IllegalStateException("Verified upgrade SYN bootstrap required; never replace it",e);}
+    }
     Fixture seed(){
         permissionGranted.set(true);
         assertThat(jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hoc_ky WHERE ma=?",Long.class,semesterCode())).isZero();
@@ -96,7 +117,7 @@ class HocBongSqlFixture {
         String marker="SYN-HB-T037-"+UUID.randomUUID();
         long actor=insert("INSERT dbo.nguoi_dung(dia_chi_email,dang_hoat_dong) OUTPUT INSERTED.id VALUES(?,1)",marker+"@example.invalid");
         long role=jdbc.queryForObject("SELECT id FROM dbo.vai_tro WHERE ma=N'hoc_bong_chuyen_vien'",Long.class);
-        long term=insert("INSERT dbo.hoc_ky(ma,ten,ngay_bat_dau) OUTPUT INSERTED.id VALUES(?,?,'2088-09-01')",semesterCode(),marker);
+        long term=insert("INSERT dbo.hoc_ky(ma,ten,ngay_bat_dau) OUTPUT INSERTED.id VALUES(?,?,?)",semesterCode(),marker,"20"+semesterCode().substring(0,2)+"-09-01");
         long major=insert("INSERT dbo.nganh_quoc_gia(ma,ten) OUTPUT INSERTED.id VALUES(?,N'SYN ngành T037')",marker);
         long program=insert("INSERT dbo.chuong_trinh_dao_tao(ma,ten,nganh_quoc_gia_id,hoc_ky_bat_dau_id,loai_ctdt_nguon) OUTPUT INSERTED.id VALUES(?,N'SYN CTĐT T037',?,?,N'CN')",marker,major,term);
         jdbc.update("INSERT dbo.sinh_vien(mssv,chuong_trinh_hien_tai_id) VALUES(?,?)",marker,program);

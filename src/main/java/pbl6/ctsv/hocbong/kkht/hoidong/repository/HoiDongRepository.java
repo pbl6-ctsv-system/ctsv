@@ -13,6 +13,7 @@ import pbl6.ctsv.hocbong.kkht.xet.service.TienHocBong;
 
 /** JPA writes; SQL Server locking/seal and bounded JSON/search projections stay within this repository. */
 public class HoiDongRepository {
+ private static final com.fasterxml.jackson.databind.ObjectMapper WARNING_JSON=new com.fasterxml.jackson.databind.ObjectMapper();
  private final EntityManager em;private final JdbcTemplate jdbc;
  public HoiDongRepository(EntityManager em,JdbcTemplate jdbc){this.em=em;this.jdbc=jdbc;}
  private void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Council use case requires caller transaction");}
@@ -37,9 +38,14 @@ public class HoiDongRepository {
   if(decision!=null){filter+=" AND c.quyet_dinh=?";args.add(decision);}if(group!=null){filter+=" AND k.nhom_ctdt_id=?";args.add(group);}
   if(query!=null){filter+=" AND REPLACE(REPLACE(JSON_VALUE(k.can_cu_json,'$.studentName'),N'Đ',N'D'),N'đ',N'd') COLLATE Latin1_General_100_CI_AI LIKE ? ESCAPE '\\'";args.add("%"+query.replace("\\","\\\\").replace("%","\\%").replace("_","\\_").replace("[","\\[")+"%");}
   long count=jdbc.queryForObject("SELECT COUNT_BIG(*)"+filter,Long.class,args.toArray());args.add(Math.multiplyExact(page[0],page[1]));args.add(page[1]);
-  var items=jdbc.query("SELECT c.ket_qua_kkht_id,c.sinh_vien_id,c.hoc_ky_id,c.quyet_dinh,c.muc_hb_cuoi,c.ly_do,k.chuong_trinh_id,k.khoa_hoc_id,k.nhom_ctdt_id,k.diem_tb_hoc_bong,k.diem_ren_luyen,k.hoc_phi_da_nop,k.loai_hoc_bong,k.he_so_hoc_phi,k.so_tien_tu_dong,JSON_VALUE(k.can_cu_json,'$.studentNumber') student_number,JSON_VALUE(k.can_cu_json,'$.studentName') student_name,TRY_CONVERT(int,JSON_VALUE(seq.value,'$.rank')) display_order,k.ly_do automatic_reason"+filter+" ORDER BY CONVERT(int,seq.[key]) OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(r,n)->{
-   String id=""+r.getLong(1),student=""+r.getLong(2);var auto=new KetQuaDtos.SinhVien(id,student,r.getString("student_number"),r.getString("student_name"),""+r.getLong(7),""+r.getLong(8),""+r.getLong(9),"DAT",r.getString("automatic_reason"),TienHocBong.canonical(r.getBigDecimal(10)),TienHocBong.canonical(r.getBigDecimal(11)),TienHocBong.canonical(r.getBigDecimal(12)),r.getString(13),TienHocBong.canonical(r.getBigDecimal(14)),TienHocBong.canonical(r.getBigDecimal(15)),r.getInt("display_order"));
+  var items=jdbc.query("SELECT c.ket_qua_kkht_id,c.sinh_vien_id,c.hoc_ky_id,c.quyet_dinh,c.muc_hb_cuoi,c.ly_do,k.chuong_trinh_id,k.khoa_hoc_id,k.nhom_ctdt_id,k.diem_tb_hoc_bong,k.diem_ren_luyen,k.hoc_phi_da_nop,k.loai_hoc_bong,k.he_so_hoc_phi,k.so_tien_tu_dong,JSON_VALUE(k.can_cu_json,'$.studentNumber') student_number,JSON_VALUE(k.can_cu_json,'$.studentName') student_name,TRY_CONVERT(int,JSON_VALUE(seq.value,'$.rank')) display_order,k.ly_do automatic_reason,JSON_QUERY(k.can_cu_json,'$.academic.issues') review_reasons"+filter+" ORDER BY CONVERT(int,seq.[key]) OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(r,n)->{
+   String id=""+r.getLong(1),student=""+r.getLong(2);var review=reviewReasons(r.getString("review_reasons"));var auto=new KetQuaDtos.SinhVien(id,student,r.getString("student_number"),r.getString("student_name"),""+r.getLong(7),""+r.getLong(8),""+r.getLong(9),"DAT",r.getString("automatic_reason"),TienHocBong.canonical(r.getBigDecimal(10)),TienHocBong.canonical(r.getBigDecimal(11)),TienHocBong.canonical(r.getBigDecimal(12)),r.getString(13),TienHocBong.canonical(r.getBigDecimal(14)),TienHocBong.canonical(r.getBigDecimal(15)),r.getInt("display_order"),!review.isEmpty(),review);
    return new SinhVien(id,student,""+r.getLong(3),r.getString(4),TienHocBong.canonical(r.getBigDecimal(5)),r.getString(6),auto);
   },args.toArray());return new Trang<>(items,page[0],page[1],count);
  }
+ private static List<String> reviewReasons(String value){try{
+  if(value==null)return List.of();var rows=WARNING_JSON.readValue(value,new com.fasterxml.jackson.core.type.TypeReference<List<String>>(){});
+  rows.forEach(pbl6.ctsv.hocbong.kkht.xet.service.HocVuXet::lyDo);return List.copyOf(rows);
+ }catch(Exception e){throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");}}
+
 }

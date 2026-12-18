@@ -1,4 +1,46 @@
+## Số dư đầu kỳ theo nhóm/kỳ — owner18/12/2026
+
+Chức năng mới tại **Học bổng → Cấu hình nhóm CTĐT → Xem nhóm → Quản lý số dư đầu kỳ**. Chọn kỳ để thêm/sửa; có danh sách kỳ đã nhập. Không tự mặc định thiếu thành0 hoặc chuyển số dư kỳ khác. Khóa theo nhóm/kỳ khi đã gửi PP hoặc confirmed; PP trả sửa mở lại. Thay số dư cần xác nhận quỹ và chạy xét mới trước đầu ra tiếp theo. [Quy tắc/API và tác động](../../../docs/shared/hoc-bong-opening-balances.md).
+
+V111 chỉ thêm trigger vòng đời số dư trên bảng hiện có, không thêm cột/bảng, không sửa V1..110. Chỉ được kiểm trên TEST trong task; DEV do owner tự migrate/build/restart. Không chạy fixture/reset hoặc nhập số dư thật bằng SQL theo các hướng dẫn legacy bên dưới. Các đoạn nói chưa có API/UI số dư là lịch sử trước delta này. `node frontend/e2e/hocbong-opening-balances-stub.mjs` kiểm React/API-client STUB qua Vite5188, không backend/DB.
+
+---
+
 # Công cụ fixture và smoke DEV Học bổng
+
+## Cảnh báo dữ liệu xét KKHT — owner18/12/2026
+
+FULL5/result6 tại CTSV dùng V110 và [quy tắc cảnh báo](../../../docs/shared/hoc-bong-assessment-warnings.md). Không thêm bảng/cột; giữ V1–V109 và lịch sử. Thiếu/trùng học vụ, điểm chính thiếu/sai miền, hồ sơ absent hoặc CTĐT kỳ thiếu/không khớp chuyển Không xét riêng SV. Thiếu/NULL điểm môn vẫn xét phần biết được và hiển thị cảnh báo. Bộ lọc Không xét và Cần xem xét không đổi quỹ/tập chọn/hạng.
+
+Test migration opt-in `hocbong.academic.warnings.test.enabled=true` cùng guard `hocbong.nctdt07.test.enabled=true` chỉ chọn DB `ctsv_hocbong_nctdt07_upgrade_test`/DEV2022, marker/owner/options thật. `AcademicWarningsMigrationSqlIT` kiểm upgrade109→110 có backup COPY_ONLY/CHECKSUM + VERIFYONLY, bảo toàn25bảngHB/history109. Test nghiệp vụ `AcademicWarningsSqlIT` và bộ worker/quỹ/xuất/Hội đồng dùng thêm `hocbong.fund.exclusions.test.enabled=true`, fixture synthetic rollback. Không dùng các cờ này với DEV, không clean/reset/repair hoặc tạo DB.
+
+DEV do owner tự `stop` → `migrate` (launcher build backend rồi migrate các phiên pending) → `start` → `status`; agent không chạy các lệnh này trong task. Kết quả cũ giữ nguyên, quy tắc cảnh báo áp dụng cho lần xét mới sau khi triển khai. Không lấy hướng dẫn này làm bằng chứng runtime; kết quả/giới hạn từng lượt ghi trong bàn giao.
+
+---
+
+## HPKX owner18/12 — source V109, chỉ TEST trong lượt triển khai
+
+Mục này ghi riêng lượt HPKX/V109. Với TEST đã lên V110, dùng `AcademicWarningsMigrationSqlIT` ở mục mới nhất để hậu kiểm; không chạy bài upgrade chỉ nhận đích109 để suy kết quả hiện tại hoặc hạ migration.
+
+[Quy tắc hiện hành](../../../docs/shared/hoc-bong-tuition-assessment.md): thiếu học phí vẫn xét/xếp hạng; due thiếu/NULL/≤0 để tiền NULL, paid cộng có dấu và NULL/thiếu dòng góp0. NCTDT-08 đã cóV108, HPKX dùngV109; các mốc PLANNED17/12 bên dưới là lịch sử. Đào tạo/seed/SYNC không đổi.
+
+`HpkxMigrationSqlIT` chỉ nhận opt-in `hocbong.hpkx.test.enabled=true` cùng `hocbong.nctdt07.test.enabled=true`, guard đúng `ctsv_hocbong_nctdt07_upgrade_test`/DEV2022/owner/marker trước backup/VERIFYONLY và migrate109. Không tạo/reset/repair DB. Các fixture worker/quỹ/Excel/Council tái dùng opt-in `hocbong.fund.exclusions.test.enabled=true` để chọn đúng DB TEST hiện hành và kỳ synthetic8910, chỉ validate schema rồi rollback nghiệp vụ. Không dùng bộ IT migrate-latest cũ trên TEST schema thiếuV108.
+
+Paid trong bảng nguồn hiện NOT NULL; SYNC đã chuẩn hóa raw NULL thành0. Kiểm NULL phòng vệ qua public-port/unit; SQL dùng0 hoặc thiếu dòng đúng schema, signed fixture dùng mapping `tuition-full-sum-21-to-20-1`. Không ALTER/nới bảng nguồn để dựng fixture NULL. DEV vẫn do owner tự migrate/rebuild/restart sau review; không tự gọi dev.ps1 migrate hoặc seed DEV.
+
+## HPKX owner18/12 — source V109, chỉ TEST trong lượt triển khai
+
+[Quy tắc hiện hành](../../../docs/shared/hoc-bong-tuition-assessment.md): thiếu học phí vẫn xét/xếp hạng; due thiếu/NULL/≤0 để tiền NULL, paid cộng có dấu và NULL/thiếu dòng góp0. NCTDT-08 đã cóV108, HPKX dùngV109; các mốc PLANNED17/12 bên dưới là lịch sử. Đào tạo/seed/SYNC không đổi.
+
+`HpkxMigrationSqlIT` chỉ nhận opt-in `hocbong.hpkx.test.enabled=true` cùng `hocbong.nctdt07.test.enabled=true`, guard đúng `ctsv_hocbong_nctdt07_upgrade_test`/DEV2022/owner/marker trước backup/VERIFYONLY và migrate109. Không tạo/reset/repair DB. Các fixture worker/quỹ/Excel/Council tái dùng opt-in `hocbong.fund.exclusions.test.enabled=true` để chọn đúng DB TEST hiện hành và kỳ synthetic8910, chỉ validate schema rồi rollback nghiệp vụ. Không dùng bộ IT migrate-latest cũ trên TEST schema thiếuV108.
+
+Paid trong bảng nguồn hiện NOT NULL; SYNC đã chuẩn hóa raw NULL thành0. Kiểm NULL phòng vệ qua public-port/unit; SQL dùng0 hoặc thiếu dòng đúng schema, signed fixture dùng mapping `tuition-full-sum-21-to-20-1`. Không ALTER/nới bảng nguồn để dựng fixture NULL. DEV vẫn do owner tự migrate/rebuild/restart sau review; không tự gọi dev.ps1 migrate hoặc seed DEV.
+
+## Baseline source17/12 — chưa chạy DB/test trong lượt tài liệu
+
+CTSV origin/main cadde80/sourceV107, Đào tạo ac303fe/V10; ALL nay27 loại dữ liệu. [Runbook seed Đào tạo](../../../../daotao/tools/dev/README.md) là hướng dẫn hiện hành: runner yêu cầuV10/27 bảng CT, mặc định seed_sis_dev_27_tables.sql; file riêng chưa có trong checkout17/12. Không lấy số liệu/bộ seed16/12 phía dưới làm hiện trạng mới hoặc dùng setup/migrate như lệnh build.
+
+NCTDT-08 tại CTSV đang PLANNED trước HPKX: mọi bộ lọc phạm vi Khóa/Khoa/CTĐT hoặc nhóm, bỏ Ngành quốc gia; chưa đổi tool/API/UI trong lượt này. Công cụ Check-TuitionSync vẫn chỉ đọc, cần đích/schema/seed sẵn sàng; không tự nâng DEV hoặc nạp seed để chạy smoke. Bằng chứng mới cho V10/V107, browser báo cáo học phí và lặp seed còn thiếu.
 
 ## HP-SYNC-06/07 — kiểm đọc học phí16/12/2026
 

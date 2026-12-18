@@ -99,7 +99,7 @@ public final class TaiLieuService implements TaiLieuHocBongAccess,TepHocBongRefe
   var groups=scopes.cacNhomPhamVi(scopeId);
   return switch(selected.kind()){
    case "round"->null;
-   case "national-major"->{if(groups.stream().noneMatch(g->g.getNationalMajorId().equals(number(selected.nationalMajorId()))))throw HocBongFailure.invalid("scope");yield null;}
+   case "national-major"->{if(groups.stream().noneMatch(g->Objects.equals(g.getNationalMajorId(),number(selected.nationalMajorId()))))throw HocBongFailure.invalid("scope");yield null;}
    case "group","programme"->{var group=groups.stream().filter(g->g.getGroupId().equals(number(selected.groupId()))).findFirst().orElseThrow(()->HocBongFailure.invalid("scope"));
     if(selected.kind().equals("programme"))try{boolean found=false;for(var p:json.readTree(group.getProgrammesJson()))if(p.path("id").asText().equals(selected.programmeId()))found=true;if(!found)throw HocBongFailure.invalid("scope");}catch(com.fasterxml.jackson.core.JsonProcessingException e){throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");}
     yield group.getId();}

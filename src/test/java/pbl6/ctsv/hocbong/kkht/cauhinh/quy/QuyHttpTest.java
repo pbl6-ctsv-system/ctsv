@@ -61,7 +61,7 @@ class QuyHttpTest {
     @Test void previewAndPutPassDistinctRoundAndFundTokens()throws Exception{
         mvc.perform(post(group+"/xem-truoc").header("Authorization","Bearer cv").accept(media).contentType("application/json").content("{\"roundEtag\":\"\\\"round\\\"\"}")).andExpect(status().isOk());
         verify(service).xemTruoc(7,8,9,"\"round\"");
-        when(service.luu(eq(7L),eq(8L),eq(9L),eq("\"round\""),eq("\"fund\""),eq("a".repeat(43)),any())).thenReturn(new DaLuu(new Quy("1","21","8","9","-1",null),"\"fund\"",false));
+        when(service.luu(eq(7L),eq(8L),eq(9L),eq("\"round\""),eq("\"fund\""),eq("a".repeat(43)),any())).thenReturn(new DaLuu(new Quy("1","21","8","9","-1",null,true),"\"fund\"",false));
         mvc.perform(put(group).header("Authorization","Bearer cv").header("If-Match","\"fund\"").accept(media).contentType("application/json")
             .content("{\"roundEtag\":\"\\\"round\\\"\",\"previewRevision\":\""+"a".repeat(43)+"\"}"))
             .andExpect(status().isOk()).andExpect(header().string("ETag","\"fund\"")).andExpect(jsonPath("$.changed").value(false)).andExpect(jsonPath("$.fund.sourceOpeningBalance").value("-1"));
@@ -90,7 +90,7 @@ class QuyHttpTest {
     @Test void groupMetadataRetainsNullableProgrammeTypeAndLabels()throws Exception{
         var programme=new pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViNhomDtos.ChuongTrinh("10",null,"SYN",null,"21","8810");
         var group=new pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViNhomDtos.Nhom("8",null,2088,"3",null,null,"4",null,null,"9","SYN Group",1,1,false,false,List.of(programme));
-        when(service.danhSach(7)).thenReturn(new DanhSach("\"round\"","21",List.of(new ChiTietNhom(group,new Quy("1","21","8","9","0",null),"\"fund\""))));
+        when(service.danhSach(7)).thenReturn(new DanhSach("\"round\"","21",List.of(new ChiTietNhom(group,new Quy("1","21","8","9","0",null,true),"\"fund\""))));
         mvc.perform(get(base).header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk())
             .andExpect(jsonPath("$.groups[0].group.programmes[0].programType").value(org.hamcrest.Matchers.nullValue()))
             .andExpect(jsonPath("$.groups[0].group.programmes[0].code").value(org.hamcrest.Matchers.nullValue()));

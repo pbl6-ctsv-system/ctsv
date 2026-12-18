@@ -1,6 +1,9 @@
 package pbl6.ctsv.hocbong.kkht.dotxet;
 import java.util.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import pbl6.ctsv.foundation.api.*;
 import pbl6.ctsv.hocbong.api.*;
@@ -25,6 +28,43 @@ class HoanTatLanXetSqlIT {
  ThucThiLanXet worker(List<HoanTatQuyTrinh> pipelines,LanXetRepository repo){return worker(pipelines,repo,db().authz);}
  ThucThiLanXet worker(List<HoanTatQuyTrinh> pipelines,LanXetRepository repo,FoundationAuthzPort port){return new ThucThiLanXet(db().context.getBean(PlatformTransactionManager.class),repo,db().context.getBean(DotXetRepository.class),base.fund.hsi.groups.writer,service,db().context.getBean(QuyTacApDungAccess.class),base.fund.service,base.auth,db().identities,port,base.fund.wiring.getBean(HocVuHocBongTheoKySource.class),db().json,base.fund.wiring.getBean(NhatKyHocBongWriter.class),pipelines);}
  @AfterAll void close(){base.close();}
+ @Test void HPKX_missingTuitionStillAssessedRankedAndSelectedWithUnknownMoney(){base.fixture(f->{
+  eligible(f);db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET dang_hien_dien_nguon=0 WHERE sinh_vien_id=? AND hoc_ky_id=?",f.a(),f.base().source());
+  base.fund.save(f,base.fund.preview(f));long id=enqueue(f);worker.tinh(worker.nhan(id).orElseThrow());
+  var page=read().danhSach(f.round(),id,new int[]{0,20},"DAT",null,null,null);
+  assertThat(page.items()).singleElement().satisfies(r->{assertThat(r.studentId()).isEqualTo(""+f.a());assertThat(r.level()).isEqualTo("A");assertThat(r.displayOrder()).isEqualTo(1);assertThat(r.automaticAmount()).isNull();});
+  assertThat(page.groups().getFirst().studentCount()).isEqualTo(2);assertThat(page.groups().getFirst().totalAmount()).isNull();
+  var selected=read().xemTruoc(f.round(),id,new pbl6.ctsv.hocbong.kkht.xet.dto.KetQuaDtos.LuaChon(page.resultHash(),"all",List.of()));
+  assertThat(selected.selectedCount()).isEqualTo(1);assertThat(selected.totalAmount()).isNull();assertThat(selected.groups().getFirst().remaining()).isNull();
+  var detail=read().doc(f.round(),id,Long.parseLong(page.items().getFirst().id()));assertThat(detail.sourceBasis().path("tuition").path("issues").toString()).contains("MISSING_TUITION");
+ });}
+ // Source paid is NOT NULL: HP-SYNC already normalizes NULL to0. Defensive NULL is tested at the public-port/unit boundary.
+ @ParameterizedTest @CsvSource({"-2,NULL","-2,-1","-2,0","-2,10","0,NULL","0,-1","0,0","0,10","20,NULL","20,-1","20,0","20,10","20,-999999999999999999.9999999999"})
+ void HPKX_paidDueMatrixKeepsEligibilitySignedFundAndUnknownAmount(String paid,String due){base.fixture(f->{
+  eligible(f);db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET hoc_phi_da_nop=?,hoc_phi=?,phien_ban_anh_xa=N'tuition-full-sum-21-to-20-1' WHERE sinh_vien_id=? AND hoc_ky_id=?",new java.math.BigDecimal(paid),due.equals("NULL")?null:new java.math.BigDecimal(due),f.a(),f.base().source());
+  var preview=base.fund.preview(f);var expectedPaid=db().jdbc.queryForObject("SELECT SUM(hoc_phi_da_nop) FROM dbo.hoc_phi_sinh_vien_ky WHERE hoc_ky_id=? AND dang_hien_dien_nguon=1",java.math.BigDecimal.class,f.base().source());
+  assertThat(new java.math.BigDecimal(preview.totalTuition())).isEqualByComparingTo(expectedPaid);base.fund.save(f,preview);
+  long id=enqueue(f);worker.tinh(worker.nhan(id).orElseThrow());var rows=read().danhSach(f.round(),id,new int[]{0,20},"DAT",null,null,null);
+  assertThat(rows.items()).singleElement().satisfies(r->{assertThat(r.studentId()).isEqualTo(""+f.a());assertThat(r.level()).isEqualTo("A");assertThat(r.displayOrder()).isEqualTo(1);assertThat(r.automaticAmount()).isEqualTo(due.equals("10")?"15":null);assertThat(r.tuition()).isEqualTo(paid.equals("NULL")?"0":paid);});
+  assertThat(db().jdbc.queryForObject("SELECT dinh_dang_ket_qua FROM dbo.kkht_ket_qua_xet WHERE lan_xet_id=? AND sinh_vien_id=?",Integer.class,id,f.a())).isEqualTo(6);
+ });}
+ @Test void HPKX_rawDueNullToZeroChangeAfterStagingStillStalesWithSameContribution(){base.fixture(f->{
+  eligible(f);db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET hoc_phi=NULL WHERE sinh_vien_id=? AND hoc_ky_id=?",f.a(),f.base().source());base.fund.save(f,base.fund.preview(f));long id=enqueue(f);var c=stage(f,id);
+  db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET hoc_phi=0 WHERE sinh_vien_id=? AND hoc_ky_id=?",f.a(),f.base().source());
+  assertThatThrownBy(()->full.hoanTat(id,c.generation(),c.owner())).hasMessage("PREPARED_DATA_CHANGED");assertThat(base.repo.doc(id).getCompletedAt()).isNull();
+ });}
+ @ParameterizedTest @ValueSource(strings={"KKHT-GROUPS-FULL-1","KKHT-GROUPS-FULL-2","KKHT-GROUPS-FULL-3"})
+ void HPKX_acceptedLegacyVersionsKeepTheirOriginalAmountAndManifest(String version){base.fixture(f->{
+  eligible(f);db().jdbc.update("UPDATE dbo.hoc_phi_sinh_vien_ky SET hoc_phi=0 WHERE sinh_vien_id=? AND hoc_ky_id=?",f.a(),f.base().source());
+  var legacy=new HoanTatQuyTrinh(){public String phienBan(){return version;}public void hoanTat(long run,long generation,UUID owner){full.hoanTat(run,generation,owner);}};
+  var receiver=base.service(List.of(legacy),base.fund.wiring.getBean(NhatKyHocBongWriter.class));var context=receiver.nguCanh(f.round());
+  long id=Long.parseLong(receiver.gui(f.round(),context.roundEtag(),new Lenh(UUID.randomUUID(),context.contextRevision(),context.fundRevision()),f.base().actor(),base.principal).body().id());
+  var executor=worker(List.of(legacy));executor.tinh(executor.nhan(id).orElseThrow());
+  var row=results.trang(id,base.repo.doc(id).getPublishedGeneration(),0).stream().filter(r->r.studentId()==f.a()).findFirst().orElseThrow();
+  assertThat(row.format()).isEqualTo(version.endsWith("1")?2:version.endsWith("2")?3:4);
+  assertThat(row.amount()).isNotNull();if(!version.endsWith("1"))assertThat(row.amount()).isZero();
+  try{assertThat(db().json.readTree(base.repo.doc(id).getKetQuaCongBoJson()).path("formatVersion").asInt()).isEqualTo(1);}catch(Exception e){throw new AssertionError(e);}
+ });}
  long enqueue(HsiDuLieuSqlIT.Fixture f){var c=service.nguCanh(f.round());assertThat(c.canStart()).isTrue();return Long.parseLong(service.gui(f.round(),c.roundEtag(),new Lenh(UUID.randomUUID(),c.contextRevision(),c.fundRevision()),f.base().actor(),base.principal).body().id());}
  KetQuaXetHoanTatAccess proofs(){return db().context.getBean(KetQuaXetHoanTatAccess.class);}
  KetQuaService read(){return new KetQuaService(base.repo,results,new LuaChonXuatRepository(db().em),db().context.getBean(DotXetRepository.class),db().context.getBean(QuyTacApDungAccess.class),(KetQuaHoanTatService)proofs(),db().json,base.fund.wiring.getBean(NhatKyHocBongWriter.class));}
@@ -90,10 +130,11 @@ class HoanTatLanXetSqlIT {
   var badWriter=new LanXetRepository(db().em,db().jdbc){@Override public void them(pbl6.ctsv.hocbong.kkht.xet.entity.KetQuaXet row,List<DieuKienEngine.KiemTra> checks){
    if(row.getSinhVienId()==f.a())try{
     var original=new KiemTraKetQua(db().json);var basis=db().json.readTree(row.getCanCuJson());
+    ((com.fasterxml.jackson.databind.node.ObjectNode)basis.path("academic").path("academicRows").get(0)).put("academicAverage","8").put("conductRaw","80");
     var courses=db().json.convertValue(basis.path("courses"),new com.fasterxml.jackson.core.type.TypeReference<List<DieuKienEngine.HocPhan>>(){});
-    var input=new DieuKienEngine.DauVao(row.getSinhVienId(),row.getChuongTrinhId(),new java.math.BigDecimal("8"),new java.math.BigDecimal("80"),true,"CN",row.getHocPhi(),courses,row.getHocPhiPhaiNop(),true,true);
+    var input=new DieuKienEngine.DauVao(row.getSinhVienId(),row.getChuongTrinhId(),new java.math.BigDecimal("8"),new java.math.BigDecimal("80"),true,"CN",row.getHocPhi(),courses,row.getHocPhiPhaiNop(),true,true,true);
     var gate=new DieuKienEngine(db().json).danhGia(base.repo.doc(id).getCauHinhJson(),true,"KHONG_LOC",input);var amount=TienHocBong.tinh(new PhanLoaiEngine(db().json).danhGia(base.repo.doc(id).getCauHinhJson(),gate));
-    super.them(new pbl6.ctsv.hocbong.kkht.xet.entity.KetQuaXet(id,claim.generation(),row.getHocKyId(),row.getKhoaHocId(),row.getNhomCtdtId(),row.getPhienQuyId(),amount,row.getCanCuJson(),db().json.writeValueAsString(amount.phanLoai().doiChieu()),db().json.writeValueAsString(amount.canCu())),gate.dieuKien());return;
+    super.them(new pbl6.ctsv.hocbong.kkht.xet.entity.KetQuaXet(id,claim.generation(),row.getHocKyId(),row.getKhoaHocId(),row.getNhomCtdtId(),row.getPhienQuyId(),amount,db().json.writeValueAsString(basis),db().json.writeValueAsString(amount.phanLoai().doiChieu()),db().json.writeValueAsString(amount.canCu()),true),gate.dieuKien());return;
    }catch(Exception e){throw new IllegalStateException(e);}super.them(row,checks);
   }};
   var stop=new HoanTatQuyTrinh(){public String phienBan(){return HoanTatLanXetService.VERSION;}public void hoanTat(long id,long gen,UUID owner){throw new HocBongFailure(503,"SYN_STAGE_ONLY");}};
@@ -102,6 +143,7 @@ class HoanTatLanXetSqlIT {
   assertThatThrownBy(()->full.hoanTat(id,claim.generation(),claim.owner())).hasMessage("RESULT_INTEGRITY_FAILED");assertThat(base.repo.doc(id).getCompletedAt()).isNull();
  });}
  @Test void emptySourceGroupCanCompleteWithoutInventedStudentsOrMoney(){base.fixture(f->{
+  db().jdbc.update("UPDATE dbo.sinh_vien SET chuong_trinh_hien_tai_id=NULL WHERE id IN(?,?)",f.a(),f.b());
   db().jdbc.update("UPDATE dbo.du_lieu_hoc_vu_dong_bo SET dang_hien_dien_nguon=0 WHERE hoc_ky_id=?",f.base().source());base.fund.save(f,base.fund.preview(f));long id=enqueue(f);worker.tinh(worker.nhan(id).orElseThrow());
   var view=read().danhSach(f.round(),id,new int[]{0,20},null,null,null,null);assertThat(view.totalElements()).isZero();assertThat(view.groups()).singleElement().satisfies(g->{assertThat(g.studentCount()).isZero();assertThat(g.totalAmount()).isEqualTo("0");});assertThat(proofs().lanHoanTatMoiNhat(f.round())).isPresent();
  });}
@@ -109,8 +151,16 @@ class HoanTatLanXetSqlIT {
   String text=db().json.writeValueAsString(Map.of("reason","Không xét: chưa có điểm trung bình học bổng","name","Nguyễn Tiến"));
   assertThat(db().jdbc.queryForObject("SELECT dbo.fn_hb_json_sha256(?)",String.class,text)).isEqualTo(HoanTatLanXetService.hash(db().json,db().json.readTree(text)));
  }
+ @Test void completedProgrammeAvailabilityNeedsNoNationalMajorAndFacultyDriftInvalidatesProof(){base.fixture(f->{
+  long id=enqueue(f);worker.tinh(worker.nhan(id).orElseThrow());
+  assertThat(proofs().cacChuongTrinhDaXetHocKyFoundationNgoaiDot(f.base().source(),null)).contains(f.group().a(),f.group().b());
+  assertThat(proofs().cacChuongTrinhDaXetHocKyFoundationNgoaiDot(f.base().source(),f.round())).doesNotContain(f.group().a(),f.group().b());
+  assertThat(proofs().lanHoanTatMoiNhat(f.round())).isPresent();
+  String hash=base.repo.doc(id).getResultHash();db().jdbc.update("UPDATE dbo.chuong_trinh_dao_tao SET khoa_quan_ly_id=NULL WHERE id=?",f.group().a());
+  assertThat(proofs().lanHoanTatMoiNhat(f.round())).isEmpty();assertThat(base.repo.doc(id).getResultHash()).isEqualTo(hash);
+ });}
  @Test void catalogueReassignmentCannotSilentlyChangeAnAcceptedCompleteGroup(){base.fixture(f->{long id=enqueue(f);var c=stage(f,id);
-  db().jdbc.update("UPDATE dbo.chuong_trinh_dao_tao SET nganh_quoc_gia_id=NULL WHERE id=?",f.group().a());
+  db().jdbc.update("UPDATE dbo.chuong_trinh_dao_tao SET khoa_quan_ly_id=NULL WHERE id=?",f.group().a());
   assertThatThrownBy(()->full.hoanTat(id,c.generation(),c.owner())).hasMessage("PREPARED_DATA_CHANGED");assertThat(base.repo.doc(id).getCompletedAt()).isNull();
  });}
  @Test void sqlRejectsTerminalInsertInsteadOfBypassingUpdatePublicationGuard(){base.fixture(f->{long id=enqueue(f);
@@ -192,11 +242,11 @@ class HoanTatLanXetSqlIT {
   assertThat(view.get().path("allowedActions").toString()).doesNotContain("export.confirm","selection.confirm").contains("export.replay");assertThat(base.repo.doc(id).getResultHash()).isEqualTo(hash);
  });}
 
- @Test void changedMembershipBeforeClaimStalesWithoutWritingAnyStudentResult(){base.fixture(f->{long id=enqueue(f);var groups=base.fund.hsi.groups;var current=groups.configured.doc(f.group().groupId());groups.configured.sua(f.group().groupId(),new pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.validation.NhomCtdtValidator.Sua(List.of(f.group().a()),groups.configured.nguon(f.group().cohort(),f.group().faculty(),f.group().national(),f.group().groupId()).catalogRevision()),current.etag(),f.base().actor());assertThat(worker.nhan(id)).isEmpty();assertThat(base.repo.doc(id).getTrangThai()).isEqualTo("stale");assertThat(base.repo.doc(id).getAttempt()).isZero();assertThat(results.dem(id,0)).isZero();});}
- @Test void changedThenRestoredMembersStillRequireAFreshFundVersion(){base.fixture(f->{var groups=base.fund.hsi.groups;long group=f.group().groupId();var v=groups.configured.doc(group);v=groups.configured.sua(group,new pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.validation.NhomCtdtValidator.Sua(List.of(f.group().a()),groups.configured.nguon(f.group().cohort(),f.group().faculty(),f.group().national(),group).catalogRevision()),v.etag(),f.base().actor());groups.configured.sua(group,new pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.validation.NhomCtdtValidator.Sua(List.of(f.group().a(),f.group().b()),groups.configured.nguon(f.group().cohort(),f.group().faculty(),f.group().national(),group).catalogRevision()),v.etag(),f.base().actor());var round=groups.writer.doc(f.round());groups.writer.capNhat(f.round(),new pbl6.ctsv.hocbong.kkht.dotxet.validation.DauVaoNhomValidator.Sua(groups.scope.khaDung(f.base().source(),f.round()).revision(),new pbl6.ctsv.hocbong.kkht.phamvi.validation.PhamViNhomValidator.Selection(List.of(new pbl6.ctsv.hocbong.kkht.phamvi.validation.PhamViNhomValidator.Key(group,3))),f.base().rule(),true,"KHONG_LOC"),round.etag(),f.base().actor());var ctx=service.nguCanh(f.round());assertThat(ctx.canStart()).isFalse();assertThat(ctx.blockingReasons()).contains("FUND_DATA_NOT_READY");});}
+ @Test void changedMembershipBeforeClaimStalesWithoutWritingAnyStudentResult(){base.fixture(f->{long id=enqueue(f);var groups=base.fund.hsi.groups;var current=groups.configured.doc(f.group().groupId());groups.configured.sua(f.group().groupId(),new pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.validation.NhomCtdtValidator.Sua(List.of(f.group().a()),groups.configured.nguon(f.group().cohort(),f.group().faculty(),null,f.group().groupId()).catalogRevision()),current.etag(),f.base().actor());assertThat(worker.nhan(id)).isEmpty();assertThat(base.repo.doc(id).getTrangThai()).isEqualTo("stale");assertThat(base.repo.doc(id).getAttempt()).isZero();assertThat(results.dem(id,0)).isZero();});}
+ @Test void changedThenRestoredMembersStillRequireAFreshFundVersion(){base.fixture(f->{var groups=base.fund.hsi.groups;long group=f.group().groupId();var v=groups.configured.doc(group);v=groups.configured.sua(group,new pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.validation.NhomCtdtValidator.Sua(List.of(f.group().a()),groups.configured.nguon(f.group().cohort(),f.group().faculty(),null,group).catalogRevision()),v.etag(),f.base().actor());groups.configured.sua(group,new pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.validation.NhomCtdtValidator.Sua(List.of(f.group().a(),f.group().b()),groups.configured.nguon(f.group().cohort(),f.group().faculty(),null,group).catalogRevision()),v.etag(),f.base().actor());var round=groups.writer.doc(f.round());groups.writer.capNhat(f.round(),new pbl6.ctsv.hocbong.kkht.dotxet.validation.DauVaoNhomValidator.Sua(groups.scope.khaDung(f.base().source(),f.round()).revision(),new pbl6.ctsv.hocbong.kkht.phamvi.validation.PhamViNhomValidator.Selection(List.of(new pbl6.ctsv.hocbong.kkht.phamvi.validation.PhamViNhomValidator.Key(group,3))),f.base().rule(),true,"KHONG_LOC"),round.etag(),f.base().actor());var ctx=service.nguCanh(f.round());assertThat(ctx.canStart()).isFalse();assertThat(ctx.blockingReasons()).contains("FUND_DATA_NOT_READY");});}
  @Test void completedStudentCannotMoveToAnotherGroupAndBeAwardedAgainInTheSameSemester(){base.fixture(f->{eligible(f);long first=enqueue(f);worker.tinh(worker.nhan(first).orElseThrow());assertThat(base.repo.sinhVienDaXet(f.base().source(),f.round(),Set.of(f.a()))).isFalse();
-  var groups=base.fund.hsi.groups;String marker="SYN-NCTDT-TRANSFER-"+UUID.randomUUID();long c=db().insert("INSERT dbo.chuong_trinh_dao_tao(ma,ten,nganh_quoc_gia_id,bat_dau_nguon,hoc_ky_bat_dau_id,loai_ctdt_nguon) OUTPUT INSERTED.id VALUES(?,N'SYN Third CTDT',?,'2088',?,'CN')",marker,f.group().national(),f.base().source());
-  var made=groups.configured.tao(new pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.validation.NhomCtdtValidator.Tao("SYN Group C",f.group().cohort(),f.group().faculty(),f.group().national(),List.of(c),f.base().source(),java.math.BigDecimal.ZERO,groups.configured.nguon(f.group().cohort(),f.group().faculty(),f.group().national(),null).catalogRevision()),UUID.randomUUID(),f.base().actor());long group=Long.parseLong(made.view().body().id());
+  var groups=base.fund.hsi.groups;String marker="SYN-NCTDT-TRANSFER-"+UUID.randomUUID();long c=db().insert("INSERT dbo.chuong_trinh_dao_tao(ma,ten,nganh_quoc_gia_id,khoa_quan_ly_id,bat_dau_nguon,hoc_ky_bat_dau_id,loai_ctdt_nguon) OUTPUT INSERTED.id VALUES(?,N'SYN Third CTDT',?,?,?,?, 'CN')",marker,f.group().national(),f.group().faculty(),"20"+db().jdbc.queryForObject("SELECT LEFT(ma,2) FROM dbo.hoc_ky WHERE id=?",String.class,f.base().source()),f.base().source());
+  var made=groups.configured.tao(new pbl6.ctsv.hocbong.kkht.cauhinh.nhomctdt.validation.NhomCtdtValidator.Tao("SYN Group C",f.group().cohort(),f.group().faculty(),List.of(c),f.base().source(),java.math.BigDecimal.ZERO,groups.configured.nguon(f.group().cohort(),f.group().faculty(),null,null).catalogRevision()),UUID.randomUUID(),f.base().actor());long group=Long.parseLong(made.view().body().id());
   db().jdbc.update("UPDATE dbo.du_lieu_hoc_vu_dong_bo SET chuong_trinh_dao_tao_id=? WHERE sinh_vien_id=? AND hoc_ky_id=?",c,f.a(),f.base().source());
   var second=groups.writer.tao(new pbl6.ctsv.hocbong.kkht.dotxet.validation.DauVaoNhomValidator.Tao(f.base().source(),groups.scope.khaDung(f.base().source(),null).revision(),new pbl6.ctsv.hocbong.kkht.phamvi.validation.PhamViNhomValidator.Selection(List.of(new pbl6.ctsv.hocbong.kkht.phamvi.validation.PhamViNhomValidator.Key(group,1))),f.base().rule(),true,"KHONG_LOC"),UUID.randomUUID(),f.base().actor()).view();long round=Long.parseLong(second.body().id());
   var p=base.fund.service.xemTruoc(round,f.group().cohort(),group,second.etag());base.fund.service.luu(round,f.group().cohort(),group,second.etag(),p.fundEtag(),p.previewRevision(),f.base().actor());var context=service.nguCanh(round);

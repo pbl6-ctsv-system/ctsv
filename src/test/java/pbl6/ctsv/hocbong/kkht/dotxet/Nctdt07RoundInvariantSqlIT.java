@@ -69,16 +69,16 @@ class Nctdt07RoundInvariantSqlIT {
   assertThatThrownBy(()->h.db.tx.executeWithoutResult(status->{var f=h.db.seed();var g=h.group(f);broken.tao(h.command(f,g),f.key(),f.actor());})).hasMessage("SYN audit failure");
   before.forEach((t,n)->assertThat(h.count(t)).as(t).isEqualTo(n));
  }
- @Test void scopeOrderKeepsV92NationalMajorOrderWhenGroupIdsAreReversed(){h.db.fixture(f->{
+ @Test void newFacultyGroupsUseStableGroupIdOrderWithoutInventedNationalMajor(){h.db.fixture(f->{
   var base=h.group(f);long low=h.db.insert("INSERT dbo.nganh_quoc_gia(ma,ten,don_vi_id) OUTPUT INSERTED.id VALUES(?,N'SYN low',?)","SYN-low-"+UUID.randomUUID(),base.faculty());
   long high=h.db.insert("INSERT dbo.nganh_quoc_gia(ma,ten,don_vi_id) OUTPUT INSERTED.id VALUES(?,N'SYN high',?)","SYN-high-"+UUID.randomUUID(),base.faculty());
   long first=group(f,base,high),second=group(f,base,low);assertThat(first).isLessThan(second);
   var selected=new Selection(List.of(new Key(first,1),new Key(second,1)));var command=new Tao(f.source(),h.scope.khaDung(f.source(),null).revision(),selected,f.rule(),false,"KHONG_LOC");
-  var view=h.writer.tao(command,f.key(),f.actor()).view();assertThat(h.body(view).scope().groups()).extracting(g->g.groupId()).containsExactly(""+second,""+first);
+  var view=h.writer.tao(command,f.key(),f.actor()).view();assertThat(h.body(view).scope().groups()).extracting(g->g.groupId()).containsExactly(""+first,""+second);
   h.db.em.flush();h.db.em.clear();assertThat(h.writer.doc(Long.parseLong(view.body().id()))).isEqualTo(view);
  });}
  long group(HocBongSqlFixture.Fixture f,NhomPhamViSqlIT.Group base,long national){
-  long programme=h.db.insert("INSERT dbo.chuong_trinh_dao_tao(ma,ten,nganh_quoc_gia_id,bat_dau_nguon,hoc_ky_bat_dau_id,loai_ctdt_nguon) OUTPUT INSERTED.id VALUES(?,N'SYN extra',?,'2088',?,'CN')","SYN-extra-"+UUID.randomUUID(),national,f.source());
-  var result=h.configured.tao(new NhomCtdtValidator.Tao("SYN extra "+national,base.cohort(),base.faculty(),national,List.of(programme),f.source(),BigDecimal.ZERO,h.configured.nguon(base.cohort(),base.faculty(),national,null).catalogRevision()),UUID.randomUUID(),f.actor());return Long.parseLong(result.view().body().id());
+  long programme=h.db.insert("INSERT dbo.chuong_trinh_dao_tao(ma,ten,nganh_quoc_gia_id,khoa_quan_ly_id,bat_dau_nguon,hoc_ky_bat_dau_id,loai_ctdt_nguon) OUTPUT INSERTED.id VALUES(?,N'SYN extra',?,?,'2088',?,'CN')","SYN-extra-"+UUID.randomUUID(),national,base.faculty(),f.source());
+  var result=h.configured.tao(new NhomCtdtValidator.Tao("SYN extra "+national,base.cohort(),base.faculty(),List.of(programme),f.source(),BigDecimal.ZERO,h.configured.nguon(base.cohort(),base.faculty(),null,null).catalogRevision()),UUID.randomUUID(),f.actor());return Long.parseLong(result.view().body().id());
  }
 }

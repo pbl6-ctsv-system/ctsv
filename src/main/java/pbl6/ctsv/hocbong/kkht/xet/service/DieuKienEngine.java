@@ -10,7 +10,10 @@ public final class DieuKienEngine {
     public record HocPhan(long id,BigDecimal diem,String hocLaiNguon) {}
     public record DauVao(long sinhVienId,long chuongTrinhId,BigDecimal diemTrungBinh,BigDecimal diemRenLuyen,
                          Boolean duDieuKienTotNghiep,String loaiChuongTrinh,BigDecimal hocPhi,List<HocPhan> hocPhan,
-                         BigDecimal hocPhiPhaiNop,boolean tachHocPhi,boolean thucNopCoDau) {
+                         BigDecimal hocPhiPhaiNop,boolean tachHocPhi,boolean thucNopCoDau,boolean hocPhiTuyChon) {
+        public DauVao(long student,long programme,BigDecimal average,BigDecimal conduct,Boolean graduation,String type,BigDecimal paid,List<HocPhan> courses,BigDecimal due,boolean split,boolean signedPaid){
+            this(student,programme,average,conduct,graduation,type,paid,courses,due,split,signedPaid,false);
+        }
         public DauVao(long student,long programme,BigDecimal average,BigDecimal conduct,Boolean graduation,String type,BigDecimal paid,List<HocPhan> courses,BigDecimal due,boolean split){
             this(student,programme,average,conduct,graduation,type,paid,courses,due,split,false);
         }
@@ -26,7 +29,13 @@ public final class DieuKienEngine {
     private static final Set<String> TYPES=Set.of("ACADEMIC_AVERAGE_MIN","CONDUCT_SCORE_MIN","COURSE_FINAL_GRADE_MIN","GRADUATION_ELIGIBLE","PROGRAM_TYPE");
     private final ObjectMapper json;
     public DieuKienEngine(ObjectMapper json){this.json=json;}
+    public KetQua danhGiaCoCanhBao(String policy,boolean graduation,String filter,DauVao input){
+        return danhGia(policy,graduation,filter,input,true);
+    }
     public KetQua danhGia(String policy,boolean graduation,String filter,DauVao input){
+        return danhGia(policy,graduation,filter,input,false);
+    }
+    private KetQua danhGia(String policy,boolean graduation,String filter,DauVao input,boolean optionalCourses){
         if(!Set.of("CN","KS","KHONG_LOC").contains(filter))throw invalid();
         final com.fasterxml.jackson.databind.JsonNode conditions;
         try{conditions=json.readTree(policy).path("conditions");}catch(Exception e){throw unsupported();}
@@ -44,9 +53,11 @@ public final class DieuKienEngine {
                 case "ACADEMIC_AVERAGE_MIN" -> {threshold=minimum(c,10);actual=number(input.diemTrungBinh());passed=input.diemTrungBinh().compareTo(new BigDecimal(threshold))>=0;}
                 case "CONDUCT_SCORE_MIN" -> {range(input.diemRenLuyen(),100);threshold=minimum(c,100);actual=number(input.diemRenLuyen());passed=input.diemRenLuyen().compareTo(new BigDecimal(threshold))>=0;}
                 case "COURSE_FINAL_GRADE_MIN" -> {
-                    threshold=minimum(c,10);if(input.hocPhan().isEmpty())throw invalid();var ids=new HashSet<Long>();
-                    for(var p:input.hocPhan()){range(p.diem(),10);if(p.id()<1||!ids.add(p.id()))throw invalid();}
-                    var min=input.hocPhan().stream().map(HocPhan::diem).min(BigDecimal::compareTo).orElseThrow();actual=number(min);passed=min.compareTo(new BigDecimal(threshold))>=0;
+                    threshold=minimum(c,10);if(input.hocPhan().isEmpty()&&!optionalCourses)throw invalid();var ids=new HashSet<Long>();
+                    for(var p:input.hocPhan()){if(p.diem()!=null||!optionalCourses)range(p.diem(),10);if(p.id()<1||!ids.add(p.id()))throw invalid();}
+                    var min=input.hocPhan().stream().map(HocPhan::diem).filter(Objects::nonNull).min(BigDecimal::compareTo).orElse(null);
+                    actual=min==null?null:number(min);passed=min==null||min.compareTo(new BigDecimal(threshold))>=0;
+                    if(optionalCourses&&passed&&(input.hocPhan().isEmpty()||input.hocPhan().stream().anyMatch(p->p.diem()==null))){checks.add(new KiemTra(type,actual,threshold,"CANH_BAO"));continue;}
                 }
                 case "GRADUATION_ELIGIBLE" -> {applies=graduation;if(applies&&input.duDieuKienTotNghiep()==null)throw invalid();actual=applies?input.duDieuKienTotNghiep().toString():null;threshold=applies?"true":null;passed=!applies||input.duDieuKienTotNghiep();}
                 case "PROGRAM_TYPE" -> {applies=!filter.equals("KHONG_LOC");if(applies&&!Set.of("CN","KS").contains(Objects.toString(input.loaiChuongTrinh(),"")))throw invalid();actual=applies?input.loaiChuongTrinh():null;threshold=applies?filter:null;passed=!applies||filter.equals(actual);}

@@ -11,8 +11,11 @@ public final class HocBongActionPolicy {
   boolean read=permissions.contains(QuyenHocBong.READ),manage=permissions.contains(QuyenHocBong.MANAGE),config=permissions.contains(QuyenHocBong.CONFIG);
   if(read)actions.add("round.read");
   if(path.contains("/kkht/nhom-ctdt")&&config){
-   if(value.has("items")||value.has("catalogRevision"))actions.add("group.create");
-   if(value.path("editable").asBoolean()){actions.add("group.members.update");actions.add("group.delete");}
+   if(!path.contains("/so-du")){
+    if(value.has("items")||value.has("catalogRevision"))actions.add("group.create");
+    if(value.has("id")&&!value.path("deleted").asBoolean())actions.add("group.balance.manage");
+    if(value.path("editable").asBoolean()){actions.add("group.members.update");actions.add("group.delete");}
+   }else if(value.path("editable").asBoolean())actions.add("group.balance.update");
   }
   if(path.endsWith("/kkht/dot-xet")&&value.has("items")&&manage)actions.add("round.create");
   if(path.contains("/phien-quy-tac")){

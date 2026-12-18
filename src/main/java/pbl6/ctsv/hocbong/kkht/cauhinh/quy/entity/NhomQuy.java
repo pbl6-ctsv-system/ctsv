@@ -6,7 +6,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.Nationalized;
 import org.hibernate.type.SqlTypes;
 
-/** Owner-loaded source balance and shared fund identity. The application only publishes its pointer by SQL CAS. */
+/** Per-semester configured opening balance, guarded by lifecycle/CAS; fund versions stay append-only. */
 @Entity @Table(name="kkht_nhom_quy",schema="dbo")
 public class NhomQuy {
     @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;

@@ -32,6 +32,7 @@ public final class KetQuaHoanTatService implements KetQuaXetHoanTatAccess {
  private static boolean complete(LanXet r){return HoanTatLanXetService.hoTroPhien(r.getPipelineVersion())&&"succeeded".equals(r.getTrangThai())&&r.getPublishedGeneration()!=null&&r.getPublishedGeneration()==r.getGeneration()&&r.getCompletedAt()!=null&&r.getKetQuaCongBoJson()!=null&&r.getResultHash()!=null;}
  @Override public Set<NhomKey> cacNhomKhoaNganhDaXetNgoaiDot(long term,Long current){roots.khoaGhi();return Set.copyOf(results.nhomDaXet(term,current));}
  @Override public Set<GroupKey> cacNhomDaXet(long legacyTerm){return Set.of();}
+ @Override public Set<Long> cacChuongTrinhDaXetHocKyFoundationNgoaiDot(long term,Long current){roots.khoaGhi();return Set.copyOf(results.chuongTrinhDaXetIds(term,current));}
  @Override public Set<GroupKey> cacNhomDaXetHocKyFoundation(long term){return cacNhomDaXetHocKyFoundationNgoaiDot(term,null);}
  @Override public Set<GroupKey> cacNhomDaXetHocKyFoundationNgoaiDot(long term,Long current){roots.khoaGhi();return Set.copyOf(results.chuongTrinhDaXet(term,current));}
  private com.fasterxml.jackson.databind.JsonNode tree(String text){try{return json.readTree(text);}catch(Exception e){throw new HocBongFailure(409,"RESULT_INTEGRITY_FAILED");}}

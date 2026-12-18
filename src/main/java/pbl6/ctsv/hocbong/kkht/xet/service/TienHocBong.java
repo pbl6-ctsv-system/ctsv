@@ -10,7 +10,9 @@ public final class TienHocBong {
  public static KetQua tinh(PhanLoaiEngine.KetQua classification){
   if(!classification.trangThai().equals("DAT"))return new KetQua(classification,null,null,null);
   var input=classification.dieuKien().dauVao();var fee=input.tachHocPhi()?input.hocPhiPhaiNop():input.hocPhi();var factor=classification.heSo();
-  if(classification.loai()==null||!Set.of("A","B","C").contains(classification.loai())||fee==null||fee.signum()<0||factor==null||factor.signum()<=0)throw invalid();
+  if(classification.loai()==null||!Set.of("A","B","C").contains(classification.loai())||factor==null||factor.signum()<=0)throw invalid();
+  if(input.hocPhiTuyChon()&&(fee==null||fee.signum()<=0))return new KetQua(classification,null,null,new CanCu("TUITION_DUE",canonical(fee),canonical(factor),null,null,"HALF_UP",0,"AMOUNT_UNAVAILABLE"));
+  if(fee==null||fee.signum()<0)throw invalid();
   try{if(fee.setScale(10,RoundingMode.UNNECESSARY).precision()>28||factor.setScale(4,RoundingMode.UNNECESSARY).precision()>19)throw invalid();}catch(ArithmeticException e){throw invalid();}
   var raw=fee.multiply(factor);var rounded=raw.setScale(0,RoundingMode.HALF_UP);
   return new KetQua(classification,raw,rounded,new CanCu(input.tachHocPhi()?"TUITION_DUE":"ACTUAL_PAID_TUITION",canonical(fee),canonical(factor),canonical(raw),canonical(rounded),"HALF_UP",0,"FINAL_AMOUNT"));

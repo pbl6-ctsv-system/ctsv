@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as api from '../src/features/hocbong/api/opening-balances.ts';
+import {preparationSummary} from '../src/features/hocbong/api/preparation.mjs';
+import {fundBasisDescription} from '../src/features/hocbong/api/data-presentation.mjs';
+import {round} from './fixtures/hocbong-grouped.mjs';
+import {list,version} from './fixtures/hocbong-funds.mjs';
+const balance={groupId:'7',semesterId:'9007199254740993',semesterCode:'2510',semesterName:'SYN học kỳ',amount:'-0.123456789012',editable:true,lockReason:null,etag:'"v1"'};
+const fake=(body,etag='"v1"')=>{const calls=[];return{calls,client:{request:async(path,options)=>{calls.push({path,options});return Response.json(body,{headers:{ETag:etag}});}}};};
+test('opening balance read preserves exact money and bigint, requires matching body/header tag',async()=>{assert.deepEqual(await api.readOpeningBalance(fake(balance).client,'7',balance.semesterId),balance);await assert.rejects(()=>api.readOpeningBalance(fake(balance,'"wrong"').client,'7',balance.semesterId));});
+test('missing balance is null, never default zero',async()=>{assert.equal((await api.readOpeningBalance(fake({...balance,amount:null}).client,'7',balance.semesterId)).amount,null);assert.equal(api.balanceAmount(null),false);});
+test('absolute put sends only amount and If-Match once',async()=>{const f=fake(balance);await api.saveOpeningBalance(f.client,'7',balance,'-0.123456789012');assert.equal(f.calls.length,1);assert.deepEqual(JSON.parse(f.calls[0].options.body),{amount:'-0.123456789012'});assert.equal(f.calls[0].options.headers['If-Match'],'"v1"');assert.equal(f.calls[0].options.method,'PUT');});
+test('no automatic retry on lost ACK',async()=>{let calls=0;await assert.rejects(()=>api.saveOpeningBalance({request:async()=>{calls++;throw Error('lost');}},'7',balance,'0'));assert.equal(calls,1);});
+test('reject malformed or mismatched balance resource and noncanonical money',async()=>{for(const amount of ['1e2','00','1.1234567890123','10000000000000000000000000',1,null]){assert.equal(api.balanceAmount(amount),false);}for(const b of [{...balance,groupId:'8'},{...balance,amount:1},{...balance,editable:false},{...balance,semesterId:9007199254740993}])await assert.rejects(()=>api.readOpeningBalance(fake(b).client,'7',balance.semesterId));});
+test('list rejects duplicate semester and retains per-period lock reasons',async()=>{const locked={...balance,editable:false,lockReason:'ROUND_REVIEW_IN_PROGRESS'};assert.deepEqual(await api.listOpeningBalances(fake({items:[locked]}).client,'7'),[locked]);await assert.rejects(()=>api.listOpeningBalances(fake({items:[balance,balance]}).client,'7'));});
+test('same numerical opening but revised basis makes preparation changed',()=>{const meta={...list,groups:list.groups.map(g=>({...g,fund:{...g.fund,current:version,needsConfirmation:true}}))};assert.equal(preparationSummary(round,meta.roundEtag,{status:'current',value:meta}).funds.changedCount,1);});
+test('saved fund opening basis describes the creation or edit without exposing raw technical JSON',()=>{assert.match(fundBasisDescription('{"kind":"OPENING_BALANCE_EDIT","actorId":"81"}'),/quản lý số dư đầu kỳ/);assert.match(fundBasisDescription('{"kind":"GROUP_CREATION"}'),/tạo nhóm CTĐT/);});
