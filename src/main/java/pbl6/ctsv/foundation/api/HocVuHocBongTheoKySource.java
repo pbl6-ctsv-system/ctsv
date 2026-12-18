@@ -4,8 +4,8 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /** Historical period source. Authorized caller owns the local transaction; no network or HB writes.
- * A present academic record for a selected programme establishes period membership.
- * Students without one cannot be identified from current enrolment. For selected students,
+ * The legacy doc/page1/page2 methods use present academic records to establish period membership.
+ * They do not infer membership from current enrolment. For selected students,
  * all current period facts are retained for validation, including ambiguous or missing values. */
 public interface HocVuHocBongTheoKySource {
     record ThanhVien(long id,long sinhVienId,long chuongTrinhId,HocVuHocBongSource.NguonBanGhi nguon){}
@@ -38,5 +38,11 @@ public interface HocVuHocBongTheoKySource {
     /** HPTS page2: revision binds both tuition amounts; never falls back to page1. */
     default Trang docTrangHocPhiTach(long hocKyId,List<Long> chuongTrinhIds,long afterStudentId,int limit){
         throw new UnsupportedOperationException("Split tuition paging is unavailable");
+    }
+    /** Assessment page3: includes current-programme fallback for missing/invalid academic membership.
+     * thanhVien contains one explicit routing programme per candidate, not a repaired academic value.
+     * Legacy period/fund readers and their revisions remain unchanged. */
+    default Trang docTrangCanhBao(long hocKyId,List<Long> chuongTrinhIds,long afterStudentId,int limit){
+        throw new UnsupportedOperationException("Academic-warning paging is unavailable");
     }
 }

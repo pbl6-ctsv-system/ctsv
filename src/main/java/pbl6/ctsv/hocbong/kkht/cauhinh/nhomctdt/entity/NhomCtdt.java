@@ -12,7 +12,8 @@ public class NhomCtdt {
  @Id @GeneratedValue(strategy=GenerationType.IDENTITY) private Long id;
  @Nationalized @Column(name="ten",nullable=false,length=256) private String ten;
  @Column(name="khoa_hoc_id",nullable=false) private long khoaHocId;
- @Column(name="nganh_quoc_gia_id",nullable=false) private long nganhQuocGiaId;
+ @Column(name="nganh_quoc_gia_id",nullable=true) private Long nganhQuocGiaId;
+ @Column(name="don_vi_id",nullable=true) private Long facultyId;
  @Column(name="phien_thanh_vien",nullable=false) private int phienThanhVien=1;
  @Column(name="da_xoa",nullable=false) private boolean daXoa;
  @Column(name="khoa_thanh_vien_luc",columnDefinition="datetimeoffset(7)") private OffsetDateTime khoaThanhVienLuc;
@@ -23,6 +24,6 @@ public class NhomCtdt {
  @Column(name="request_hash",nullable=false,length=43) private String requestHash;
  @JdbcTypeCode(SqlTypes.BINARY) @Column(name="phien_ban_ky_thuat",nullable=false,length=8,columnDefinition="rowversion",insertable=false,updatable=false) private byte[] phienBan;
  protected NhomCtdt(){}
- public NhomCtdt(String name,long cohort,long major,long actor,UUID request,String hash,OffsetDateTime now){ten=name;khoaHocId=cohort;nganhQuocGiaId=major;nguoiTaoId=actor;requestId=request;requestHash=hash;taoLuc=now;suaLuc=now;}
- public Long getId(){return id;}public String getTen(){return ten;}public long getKhoaHocId(){return khoaHocId;}public long getNganhQuocGiaId(){return nganhQuocGiaId;}public int getPhienThanhVien(){return phienThanhVien;}public boolean isDaXoa(){return daXoa;}public OffsetDateTime getKhoaThanhVienLuc(){return khoaThanhVienLuc;}public long getNguoiTaoId(){return nguoiTaoId;}public OffsetDateTime getTaoLuc(){return taoLuc;}public OffsetDateTime getSuaLuc(){return suaLuc;}public UUID getRequestId(){return requestId;}public String getRequestHash(){return requestHash;}public byte[] getPhienBan(){return phienBan==null?null:phienBan.clone();}
+ public NhomCtdt(String name,long cohort,long faculty,long actor,UUID request,String hash,OffsetDateTime now){ten=name;khoaHocId=cohort;facultyId=faculty;nguoiTaoId=actor;requestId=request;requestHash=hash;taoLuc=now;suaLuc=now;}
+ public Long getId(){return id;}public String getTen(){return ten;}public long getKhoaHocId(){return khoaHocId;}public Long getNganhQuocGiaId(){return nganhQuocGiaId;}public Long getFacultyId(){return facultyId;}public int getPhienThanhVien(){return phienThanhVien;}public boolean isDaXoa(){return daXoa;}public OffsetDateTime getKhoaThanhVienLuc(){return khoaThanhVienLuc;}public long getNguoiTaoId(){return nguoiTaoId;}public OffsetDateTime getTaoLuc(){return taoLuc;}public OffsetDateTime getSuaLuc(){return suaLuc;}public UUID getRequestId(){return requestId;}public String getRequestHash(){return requestHash;}public byte[] getPhienBan(){return phienBan==null?null:phienBan.clone();}
 }

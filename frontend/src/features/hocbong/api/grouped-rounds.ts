@@ -33,7 +33,7 @@ export async function defaultSemester(client:AuthClient,signal?:AbortSignal):Pro
  const r=await client.request(BASE+'/hoc-ky/mac-dinh',{signal:requestSignal(signal)}),b=record(await r.json());
  if(!b||(b.semester===null?(b.reason!=='NO_ELIGIBLE_SEMESTER'&&b.reason!=='MANUAL_SELECTION_REQUIRED'):!semester(b.semester)||!b.semester.selectable||b.reason!==null))throw invalid();return b.semester as Semester|null;
 }
-function available(g:Group){return id(g.facultyId)&&id(g.nationalMajorId)&&g.admissionYear!==null&&g.programmes.length>0&&g.programmes.every(p=>id(p.startSemesterId)&&typeof p.startSemesterCode==='string');}
+function available(g:Group){return id(g.facultyId)&&g.admissionYear!==null&&g.programmes.length>0&&g.programmes.every(p=>id(p.startSemesterId)&&typeof p.startSemesterCode==='string');}
 function scope(v:unknown):v is GroupScope{
  const r=record(v);return !!r&&!('formatVersion' in r)&&id(r.id)&&integer(r.revision,1,2147483647)&&r.mode==='groups'&&revision(r.catalogRevision)&&revision(r.membershipRevision)
   &&Array.isArray(r.groups)&&r.groups.length>0&&r.groups.length<=2000&&r.groups.every(group)&&unique((r.groups as Group[]).map(groupKey));

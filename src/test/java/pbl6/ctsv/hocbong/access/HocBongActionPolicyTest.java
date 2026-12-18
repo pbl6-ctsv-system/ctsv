@@ -4,6 +4,16 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 class HocBongActionPolicyTest {
+ @Test void lockedMembershipStillAllowsBalanceManagementButReadOnlyNeverDoes()throws Exception{
+  String path="/api/ctsv/hoc-bong/quan-ly/kkht/nhom-ctdt/7";var group=new ObjectMapper().readTree("{\"id\":\"7\",\"deleted\":false,\"editable\":false}");
+  assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.CONFIG),path,group,HocBongActionPolicy.State.NONE)).containsExactly("group.balance.manage");
+  assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.READ),path,group,HocBongActionPolicy.State.NONE)).doesNotContain("group.balance.manage");
+ }
+ @Test void balanceUpdateActionFollowsPeriodLockAndNeverAdvertisesMembershipWrites()throws Exception{
+  String path="/kkht/nhom-ctdt/7/so-du/5";var value=new ObjectMapper().readTree("{\"editable\":true}");
+  assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.CONFIG),path,value,HocBongActionPolicy.State.NONE)).containsExactly("group.balance.update");
+  assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.CONFIG),path,new ObjectMapper().readTree("{\"editable\":false}"),HocBongActionPolicy.State.NONE)).isEmpty();
+ }
  final ObjectMapper json=new ObjectMapper();final String root="/api/ctsv/hoc-bong/quan-ly/kkht/dot-xet/7";
  @Test void readonlyCannotAdvertiseWritesEvenWhenDomainIsMutable()throws Exception{assertThat(HocBongActionPolicy.actions(Set.of(QuyenHocBong.READ),root+"/ngu-canh-chay-xet",json.readTree("{\"canStart\":true}"),new HocBongActionPolicy.State(true,true))).containsExactly("round.read");}
  @Test void runActionRequiresReadinessAndPermissionAndMutableRoot()throws Exception{

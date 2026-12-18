@@ -15,6 +15,10 @@ public interface KetQuaXetHoanTatAccess {
         throw new pbl6.ctsv.hocbong.exception.HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
     }
     public record GroupKey(long nationalMajorId,long programId) {}
+    /** Configured-group availability depends on programme identity, including groups without a national major. */
+    default Set<Long> cacChuongTrinhDaXetHocKyFoundationNgoaiDot(long period,Long currentRound){
+        throw new pbl6.ctsv.hocbong.exception.HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
+    }
     public record Proof(long dotXetId,long runId,long phienPhamViId,int inputRevision,OffsetDateTime completedAt) {
         public boolean matches(long dotXet,long phamVi,int revision) {
             return dotXetId==dotXet&&phienPhamViId==phamVi&&runId>0&&revision>0&&inputRevision==revision&&completedAt!=null;

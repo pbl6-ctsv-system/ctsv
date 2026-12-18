@@ -5,7 +5,7 @@ import {group,round} from './fixtures/hocbong-grouped.mjs';
 import {fundTag,roundTag,rev,fund,list,preview,version} from './fixtures/hocbong-funds.mjs';
 const f=(body,tag='"fund-v2"')=>{const calls=[];return{calls,client:{request:async(path,options)=>{calls.push({path,options});return Response.json(body,{headers:{ETag:tag}});}}};};
 test('HB036-A01 metadata preserves bigint domains, missing balance and exact decimals',async()=>{
- const x=f(list);assert.deepEqual(await api.listFunds(x.client,round),list);assert.equal(x.calls[0].options.headers.Accept,'application/vnd.ctsv.hocbong.configured-groups-1+json');
+ const x=f(list);assert.deepEqual(await api.listFunds(x.client,round),list);assert.equal(x.calls[0].options.headers.Accept,'application/vnd.ctsv.hocbong.configured-groups-2+json');
  const missing={...list,groups:[{...list.groups[0],fund:{...fund,rootId:null,sourceOpeningBalance:null}}]};assert.equal((await api.listFunds(f(missing).client,round)).groups[0].fund.sourceOpeningBalance,null);
 });
 test('HB036-A02 list rejects another semester, missing/duplicate/wrong groups',async()=>{

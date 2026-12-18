@@ -25,17 +25,17 @@ public final class DuLieuTheoKyService {
         var available=catalogue.khaDung(semester,round);var selected=new TreeMap<Long,Nhom>();
         for(var group:context.phamVi().groups()){
             var current=available.items().stream().filter(i->i.group().cohortId().equals(group.cohortId())&&i.group().groupId().equals(group.groupId())).findFirst();
-            if(current.isEmpty()||!current.get().selectable()||!current.get().group().nationalMajorId().equals(group.nationalMajorId())
+            if(current.isEmpty()||!current.get().selectable()||!Objects.equals(current.get().group().nationalMajorId(),group.nationalMajorId())
                 ||!Objects.equals(current.get().group().facultyId(),group.facultyId())||!ids(current.get().group()).equals(ids(group)))throw changed();
             for(var programme:group.programmes())if(selected.put(Long.parseLong(programme.id()),group)!=null)throw changed();
         }
         var rule=policy.chup(Long.parseLong(r.ruleVersionId()));var data=source.doc(semester,List.copyOf(selected.keySet()));
         if(data==null||data.hocKyId()!=semester||!revision(data.phienDuLieu()))throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");
         var seen=new HashSet<Long>();
-        // Configured-group catalogue above checks the direct national-major path and membership.
+        // Configured-group catalogue checks direct programme faculties and complete membership.
         for(var programme:data.chuongTrinh())if(!seen.add(programme.id())||!selected.containsKey(programme.id()))throw changed();
         if(!seen.equals(selected.keySet()))throw changed();
-        var checked=new DuLieuTheoKyValidator().kiemTra(data,r.applyGraduationEligibility(),rule.dieuKien().contains("COURSE_FINAL_GRADE_MIN"),r.programTypeFilter(),true);
+        var checked=new DuLieuTheoKyValidator().kiemTra(data,r.applyGraduationEligibility(),rule.dieuKien().contains("COURSE_FINAL_GRADE_MIN"),r.programTypeFilter(),true,true);
         var errors=checked.loi().stream().sorted(Comparator.comparing((DuLieuTheoKyValidator.Loi e)->e.sinhVienId()==null?0L:e.sinhVienId()).thenComparing(DuLieuTheoKyValidator.Loi::truong).thenComparing(DuLieuTheoKyValidator.Loi::ma)).toList();
         var academics=data.hocVu().stream().collect(java.util.stream.Collectors.groupingBy(h->h.hocVu().sinhVienId()));
         var tuitions=data.hocPhi().stream().collect(java.util.stream.Collectors.groupingBy(HocVuHocBongTheoKySource.HocPhi::sinhVienId));

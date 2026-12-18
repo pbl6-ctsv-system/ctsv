@@ -4,7 +4,10 @@ import java.time.OffsetDateTime;
 import com.fasterxml.jackson.databind.JsonNode;
 import pbl6.ctsv.hocbong.kkht.xet.service.DieuKienEngine;
 public final class KetQuaDtos {
- public record SinhVien(String id,String studentId,String studentNumber,String studentName,String programmeId,String cohortId,String groupId,String status,String reason,String academicAverage,String conductScore,String tuition,String level,String multiplier,String automaticAmount,Integer displayOrder) {}
+ public record SinhVien(String id,String studentId,String studentNumber,String studentName,String programmeId,String cohortId,String groupId,String status,String reason,String academicAverage,String conductScore,String tuition,String level,String multiplier,String automaticAmount,Integer displayOrder,boolean needsReview,List<String> reviewReasons) {
+  public SinhVien(String id,String studentId,String studentNumber,String studentName,String programmeId,String cohortId,String groupId,String status,String reason,String academicAverage,String conductScore,String tuition,String level,String multiplier,String automaticAmount,Integer displayOrder){this(id,studentId,studentNumber,studentName,programmeId,cohortId,groupId,status,reason,academicAverage,conductScore,tuition,level,multiplier,automaticAmount,displayOrder,false,List.of());}
+  public SinhVien{reviewReasons=List.copyOf(reviewReasons);}
+ }
  public record TongHopNhom(pbl6.ctsv.hocbong.kkht.phamvi.dto.PhamViNhomDtos.Nhom group,String cohortId,String groupId,String fundVersionId,int studentCount,int eligibleCount,int failedCount,int notAssessedCount,int selectedCount,String totalTuition,String budget,String totalAmount,String remaining) {}
  public record Trang(String runId,String resultHash,List<TongHopNhom> groups,List<SinhVien> items,int page,int size,long totalElements) {}
  public record ChiTiet(String resultHash,SinhVien result,List<DieuKienEngine.KiemTra> conditions,JsonNode classification,JsonNode amountBasis,JsonNode sourceBasis) {}

@@ -1,3 +1,4 @@
+import {FUND_POLICY,isFundExclusions,sameFundExclusions} from './fund-exclusions.mjs';
 import type {AuthClient} from '../../../shared/types/api';
 import type {Group,GroupedRound} from '../types/grouped-round';
 import type {Fund,FundVersion,FundPreview,FundList,FundSaved,FundHistory} from '../types/fund';
@@ -17,10 +18,11 @@ function version(value:unknown,r:GroupedRound,g:Group,root:string|null):value is
   &&integer(v.studentCount,0,2147483647)&&amounts(v)&&revision(v.sourceRevision)&&id(v.createdBy)&&typeof v.createdAt==='string'&&/^\d{4}-\d\d-\d\dT/.test(v.createdAt)&&Number.isFinite(Date.parse(v.createdAt))
   &&!!b&&isGroup(b.group)&&b.group.groupId===g.groupId&&b.membershipRevision===b.group.membershipRevision&&(b.formatVersion===2||b.formatVersion===1&&!String(v.totalTuition).startsWith('-'))&&b.semesterId===r.semester.id&&b.cohortId===g.cohortId&&b.groupId===g.groupId&&id(b.openingBalanceRootId)&&(root===null||b.openingBalanceRootId===root)
   &&b.openingBalance===v.openingBalance&&nullableText(b.openingBalanceBasis)&&b.rate==='0.08'&&b.rounding==='NONE'&&b.financialRevision===v.sourceRevision&&Array.isArray(b.programmeIds)
-  &&b.programmeIds.length>0&&b.programmeIds.length<=2000&&new Set(b.programmeIds).size===b.programmeIds.length&&b.programmeIds.every(p=>id(p));
+  &&b.programmeIds.length>0&&b.programmeIds.length<=2000&&new Set(b.programmeIds).size===b.programmeIds.length&&b.programmeIds.every(p=>id(p))
+  &&(b.financialPolicy===undefined?b.excludedStudents===undefined:b.financialPolicy===FUND_POLICY&&b.formatVersion===2&&isFundExclusions(b.excludedStudents));
 }
 function fund(value:unknown,r:GroupedRound,g:Group):value is Fund{
- const v=record(value);return !!v&&nullableId(v.rootId)&&v.semesterId===r.semester.id&&v.cohortId===g.cohortId&&v.groupId===g.groupId
+ const v=record(value);return !!v&&(v.needsConfirmation===undefined||typeof v.needsConfirmation==='boolean')&&nullableId(v.rootId)&&v.semesterId===r.semester.id&&v.cohortId===g.cohortId&&v.groupId===g.groupId
   &&(v.sourceOpeningBalance===null||money(v.sourceOpeningBalance))&&(v.current===null||id(v.rootId)&&version(v.current,r,g,v.rootId))&&(v.rootId!==null||v.current===null&&v.sourceOpeningBalance===null);
 }
 export async function listFunds(client:AuthClient,r:GroupedRound,signal?:AbortSignal):Promise<FundList>{
@@ -32,12 +34,13 @@ export async function listFunds(client:AuthClient,r:GroupedRound,signal?:AbortSi
 }
 export async function previewFund(client:AuthClient,r:GroupedRound,g:Group,roundTag:string,signal?:AbortSignal):Promise<FundPreview>{
  if(!tag(roundTag))throw invalid();const res=await client.request(endpoint(r,g)+'/xem-truoc',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({roundEtag:roundTag}),signal:requestSignal(signal)}),b=record(await res.json());
- if(res.status!==200||!b||!sameGroup(b.group,g)||!tag(b.fundEtag)||b.roundEtag!==roundTag||!revision(b.previewRevision)||!integer(b.studentCount,0,2147483647)||!amounts(b)||!nullableId(b.currentVersionId))throw invalid();return b as FundPreview;
+ if(res.status!==200||!b||!sameGroup(b.group,g)||!tag(b.fundEtag)||b.roundEtag!==roundTag||!revision(b.previewRevision)||!integer(b.studentCount,0,2147483647)||!amounts(b)||!nullableId(b.currentVersionId)||b.excludedStudents!==undefined&&!isFundExclusions(b.excludedStudents))throw invalid();return b as FundPreview;
 }
 export async function confirmFund(client:AuthClient,r:GroupedRound,g:Group,quote:FundPreview):Promise<FundSaved>{
  if(!sameGroup(quote.group,g)||!tag(quote.roundEtag)||!tag(quote.fundEtag)||!revision(quote.previewRevision)||!amounts(quote))throw invalid();
  const res=await client.request(endpoint(r,g),{method:'PUT',headers:{...headers,'Content-Type':'application/json','If-Match':quote.fundEtag},body:JSON.stringify({roundEtag:quote.roundEtag,previewRevision:quote.previewRevision}),signal:requestSignal()}),b=record(await res.json());
  if(res.status!==200||!b||typeof b.changed!=='boolean'||!tag(b.fundEtag)||res.headers.get('ETag')!==b.fundEtag||!fund(b.fund,r,g)||!b.fund.current)throw invalid();const v=b.fund.current;
+ if(quote.excludedStudents!==undefined&&(v.basis.financialPolicy!==FUND_POLICY||!isFundExclusions(v.basis.excludedStudents)||!sameFundExclusions(quote.excludedStudents,v.basis.excludedStudents)))throw invalid();
  if(v.studentCount!==quote.studentCount||['totalTuition','openingBalance','generatedFund','budget'].some(k=>String(v[k as keyof FundVersion])!==String(quote[k as keyof FundPreview]))
   ||b.fund.sourceOpeningBalance!==quote.openingBalance||(b.changed?(b.fundEtag===quote.fundEtag||v.id===quote.currentVersionId||v.previousVersionId!==quote.currentVersionId):(b.fundEtag!==quote.fundEtag||v.id!==quote.currentVersionId)))throw invalid();return b as FundSaved;
 }

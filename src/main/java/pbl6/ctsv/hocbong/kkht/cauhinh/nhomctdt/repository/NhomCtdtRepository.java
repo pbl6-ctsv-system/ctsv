@@ -22,8 +22,8 @@ public class NhomCtdtRepository {
  public List<ThanhVienNhomCtdt> thanhVien(){return em.createQuery("from ThanhVienNhomCtdt order by chuongTrinhId",ThanhVienNhomCtdt.class).getResultList();}
  public List<Long> thanhVien(long group){return em.createQuery("select t.chuongTrinhId from ThanhVienNhomCtdt t where nhomId=:id order by chuongTrinhId",Long.class).setParameter("id",group).getResultList();}
  public void them(NhomCtdt row,List<Long> members,long term,BigDecimal opening,String basis){em.persist(row);em.flush();for(long programme:members)em.persist(new ThanhVienNhomCtdt(row.getId(),programme));em.persist(new NhomQuy(term,row.getKhoaHocId(),row.getId(),opening,basis));em.flush();em.refresh(row);}
- public void sua(NhomCtdt old,List<Long> members,boolean deleted,OffsetDateTime now){
-  em.flush();int changed=jdbc.update("UPDATE dbo.hb_nhom_ctdt SET phien_thanh_vien=phien_thanh_vien+1,da_xoa=?,sua_luc=? WHERE id=? AND phien_ban_ky_thuat=? AND da_xoa=0 AND khoa_thanh_vien_luc IS NULL AND phien_thanh_vien<2147483647",deleted,now,old.getId(),old.getPhienBan());
+ public void sua(NhomCtdt old,List<Long> members,boolean deleted,Long faculty,OffsetDateTime now){
+  em.flush();int changed=jdbc.update("UPDATE dbo.hb_nhom_ctdt SET don_vi_id=COALESCE(don_vi_id,?),phien_thanh_vien=phien_thanh_vien+1,da_xoa=?,sua_luc=? WHERE id=? AND phien_ban_ky_thuat=? AND da_xoa=0 AND khoa_thanh_vien_luc IS NULL AND phien_thanh_vien<2147483647 AND (? IS NULL OR don_vi_id IS NULL OR don_vi_id=?)",faculty,deleted,now,old.getId(),old.getPhienBan(),faculty,faculty);
   if(changed!=1)throw new HocBongFailure(409,"GROUP_MEMBERSHIP_LOCKED");
   jdbc.update("DELETE FROM dbo.hb_nhom_ctdt_thanh_vien WHERE nhom_ctdt_id=?",old.getId());em.clear();for(long id:members)em.persist(new ThanhVienNhomCtdt(old.getId(),id));em.flush();em.clear();
  }

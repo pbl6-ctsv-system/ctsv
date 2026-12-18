@@ -16,6 +16,9 @@ public final class DuLieuTheoKyValidator {
         return kiemTra(data,graduation,requiredCourses,programType,false);
     }
     public KetQua kiemTra(HocVuHocBongTheoKySource.DuLieu data,boolean graduation,boolean requiredCourses,String programType,boolean signedPaid){
+        return kiemTra(data,graduation,requiredCourses,programType,signedPaid,false);
+    }
+    public KetQua kiemTra(HocVuHocBongTheoKySource.DuLieu data,boolean graduation,boolean requiredCourses,String programType,boolean signedPaid,boolean optionalTuition){
         if(!Set.of("CN","KS","KHONG_LOC").contains(programType))throw new IllegalArgumentException("Invalid programme filter");
         var errors=new ArrayList<Loi>();var excluded=new ArrayList<Long>();BigDecimal total=BigDecimal.ZERO;
         var members=group(data.thanhVien(),HocVuHocBongTheoKySource.ThanhVien::sinhVienId);
@@ -31,9 +34,12 @@ public final class DuLieuTheoKyValidator {
             if(!student.hienDien())errors.add(new Loi(id,"student","SOURCE_NOT_PRESENT"));
             var roster=members.getOrDefault(id,List.of());
             var money=fees.getOrDefault(id,List.of());
-            if(money.size()!=1)errors.add(new Loi(id,"tuition",money.isEmpty()?"MISSING_TUITION":"AMBIGUOUS_TUITION"));
-            else if(money.getFirst().hocPhiDaNop()==null||!signedPaid&&money.getFirst().hocPhiDaNop().signum()<0)errors.add(new Loi(id,"tuition","INVALID_VALUE"));
-            else total=total.add(money.getFirst().hocPhiDaNop());
+            if(money.size()>1||money.isEmpty()&&!optionalTuition)errors.add(new Loi(id,"tuition",money.isEmpty()?"MISSING_TUITION":"AMBIGUOUS_TUITION"));
+            else if(!money.isEmpty()){
+                var paid=money.getFirst().hocPhiDaNop();
+                if(paid==null&&!optionalTuition||paid!=null&&!signedPaid&&paid.signum()<0)errors.add(new Loi(id,"tuition","INVALID_VALUE"));
+                else if(paid!=null)total=total.add(paid);
+            }
             var records=academic.getOrDefault(id,List.of());
             if(records.size()!=1){errors.add(new Loi(id,"academic",records.isEmpty()?"MISSING_ACADEMIC":"AMBIGUOUS_ACADEMIC"));continue;}
             var record=records.getFirst();var h=record.hocVu();

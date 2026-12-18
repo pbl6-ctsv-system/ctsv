@@ -109,7 +109,7 @@ class KiemTraSqlIT {
             assertThat(id(second)).isNotEqualTo(id(sent));service.ketLuan(id(second),"confirmed",null,UUID.randomUUID(),second.view().etag(),c.pp());
             assertThat(service.doc(id(sent),c.otherPp()).body().review().state()).isEqualTo("changes_requested");
             assertThat(service.doc(id(sent),c.pp()).body().documentVersion().id()).isEqualTo(sent.view().body().documentVersion().id());
-            assertThat(service.danhSach(new int[]{0,20},null,c.pp()).items()).hasSize(2);
+            assertThat(service.danhSach(new int[]{0,20},null,c.pp()).items().stream().filter(v->v.roundId().equals(""+c.round())).map(Vong::id)).containsExactlyInAnyOrder(""+id(sent),""+id(second));
         });
     }
     @Test void sendAndTerminalReplayKeepSingleAuditAndActorScopedReceipts() {
@@ -154,11 +154,12 @@ class KiemTraSqlIT {
         });
     }
     @Test void confirmationAuditFailureRollsBackEffectivityGroupAndReview() {
+        var frozenBefore=db().jdbc.queryForList("SELECT id FROM dbo.hb_nhom_ctdt WHERE khoa_thanh_vien_luc IS NOT NULL ORDER BY id",Long.class);
         long reviews=data.data.count("hb_kiem_tra_ket_qua"),rows=data.data.count("hb_ket_qua_cuoi"),audits=data.data.count("hb_nhat_ky");
         var broken=mock(NhatKyHocBongWriter.class);doThrow(new IllegalStateException("SYN T0845 audit failure")).when(broken).ghi(any());
         assertThatThrownBy(() -> fixture(true,c -> {var sent=send(c);service(broken).ketLuan(id(sent),"confirmed",null,UUID.randomUUID(),sent.view().etag(),c.pp());})).hasMessage("SYN T0845 audit failure");
         assertThat(data.data.count("hb_kiem_tra_ket_qua")).isEqualTo(reviews);assertThat(data.data.count("hb_ket_qua_cuoi")).isEqualTo(rows);assertThat(data.data.count("hb_nhat_ky")).isEqualTo(audits);
-        assertThat(db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hb_nhom_ctdt WHERE khoa_thanh_vien_luc IS NOT NULL",Integer.class)).isZero();
+        assertThat(db().jdbc.queryForList("SELECT id FROM dbo.hb_nhom_ctdt WHERE khoa_thanh_vien_luc IS NOT NULL ORDER BY id",Long.class)).isEqualTo(frozenBefore);
     }
     @Test void officialTotalPreservesSumOfValidAmountsBeyondSqlDecimalPrecision() {
         fixture(f -> {

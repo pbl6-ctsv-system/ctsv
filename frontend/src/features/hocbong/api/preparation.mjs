@@ -19,7 +19,7 @@ export function preparationSummary(round,etag,funds){
   if(v)fund.storedCount++;
   if(f.sourceOpeningBalance===null)fund.missingBalanceCount++;
   else if(!v)fund.unconfirmedCount++;
-  else if(v.basis.membershipRevision!==group.membershipRevision||units(f.sourceOpeningBalance)!==units(v.openingBalance)||v.basis.programmeIds.length!==group.programmes.length||v.basis.programmeIds.some(id=>!group.programmes.some(p=>p.id===id)))fund.changedCount++;
+  else if(f.needsConfirmation===true||v.basis.membershipRevision!==group.membershipRevision||units(f.sourceOpeningBalance)!==units(v.openingBalance)||v.basis.programmeIds.length!==group.programmes.length||v.basis.programmeIds.some(id=>!group.programmes.some(p=>p.id===id)))fund.changedCount++;
  }
  fund.status=fund.missingBalanceCount?'missing':fund.unconfirmedCount?'unconfirmed':fund.changedCount?'changed':'stored';
  return{funds:fund};

@@ -37,6 +37,9 @@
 .viewport .canvas [data-hb-student-table] tbody tr[aria-selected=true]{--hb-row-background:var(--color-secondary-bg)}
 .viewport .canvas [data-hb-student-table] tbody tr:hover,.viewport .canvas [data-hb-student-table] tbody tr:focus-within{--hb-row-background:var(--color-surface-muted)}
 .viewport .canvas [data-hb-student-table] tbody tr[aria-selected=true]:is(:hover,:focus-within){--hb-row-background:color-mix(in srgb,var(--color-primary) 12%,var(--color-surface))}
+.viewport .canvas [data-hb-student-table] tbody tr[data-hb-needs-review=true]{--hb-row-background:var(--hb-warning-bg)}
+.viewport .canvas [data-hb-student-table] tbody tr[data-hb-needs-review=true]:is(:hover,:focus-within){--hb-row-background:color-mix(in srgb,var(--color-warning) 6%,var(--hb-warning-bg))}
+.viewport .canvas [data-hb-student-table] tbody tr[data-hb-needs-review=true][aria-selected=true]{--hb-row-background:color-mix(in srgb,var(--color-primary) 8%,var(--hb-warning-bg))}
 .viewport .canvas [data-hb-check-target]{display:inline-flex;align-items:center;justify-content:flex-start;min-width:28px;min-height:28px;cursor:pointer}
 .viewport .canvas [data-hb-check-target]:has(input:disabled){cursor:default}
 @media(min-width:1100px){
