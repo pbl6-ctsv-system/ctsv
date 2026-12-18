@@ -2,14 +2,26 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Export', 'Check', 'Apply')][string]$Action = 'Check',
-    [PSCredential]$SpecialistCredential
+    [PSCredential]$SpecialistCredential,
+    [ValidateNotNullOrEmpty()][string]$SourceCsvDirectory
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-function Get-DrlReferenceForm([string]$Directory) {
-    # Pin the four digests in DuLieuMau_DRL/DRL/manifest.md. Only decode the exact buffers verified here.
+function Read-DrlVerifiedBytes([string]$Path, [string]$Digest, [string]$Format) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $stream = [IO.MemoryStream]::new($bytes, $false)
+    try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+    finally { $stream.Dispose() }
+    if ($hash -ne $Digest) { throw "RL2120 $Format SHA-256 mismatch for $([IO.Path]::GetFileName($Path))." }
+    return ,$bytes
+}
+
+function Get-DrlCsvForm([string]$Directory) {
+    if (-not (Test-Path -LiteralPath $Directory -PathType Container)) { throw 'RL2120 CSV source directory not found.' }
+    $Directory = (Resolve-Path -LiteralPath $Directory).ProviderPath
+    # Pin all four original exports before decoding any CSV.
     $digests = @{
         RLBieuMau = '35d082ab4e3d85e7d37748c386cd4d1a4439bc1df7902e7b3dbe230d8440cafe'
         RLNhomTieuChi = '702201274a396a4803c1c49b492b3003c4627db7c2309f4e7a39a19ec90ae892'
@@ -18,12 +30,7 @@ function Get-DrlReferenceForm([string]$Directory) {
     }
     $data = @{}
     foreach ($name in $digests.Keys) {
-        $bytes = [IO.File]::ReadAllBytes((Join-Path $Directory "$name.csv"))
-        $stream = [IO.MemoryStream]::new($bytes, $false)
-        try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
-        finally { $stream.Dispose() }
-        if ($hash -ne $digests[$name]) { throw "RL2120 SHA-256 mismatch for $name.csv." }
-        $data[$name] = $bytes
+        $data[$name] = Read-DrlVerifiedBytes (Join-Path $Directory "$name.csv") $digests[$name] 'CSV'
     }
     foreach ($name in $digests.Keys) {
         $csv = [Text.Encoding]::UTF8.GetString($data[$name]).TrimStart([char]0xFEFF)
@@ -68,7 +75,7 @@ function Get-DrlReferenceForm([string]$Directory) {
 
 function Assert-DrlFormFields($Actual, $Expected, [string[]]$Names) {
     foreach ($name in $Names) {
-        if (-not $Actual.Contains($name) -or -not [object]::Equals($Actual[$name], $Expected[$name])) {
+        if (-not $Actual.Contains($name) -or -not [object]::Equals($Actual[$name], $Expected.$name)) {
             throw "RL2120 v1 mismatch at $name."
         }
     }
@@ -172,8 +179,16 @@ function Invoke-DrlReferenceSeed($Token, $Form, [switch]$Apply) {
     return "RL2120 v1 $outcome formVersionId=$id"
 }
 
-$source = Join-Path $PSScriptRoot '../../../../docs/database/DuLieuMau_DRL/DRL'
-$reference = Get-DrlReferenceForm $source
+$template = Join-Path $PSScriptRoot 'templates/RL2120-v1.json'
+$bytes = Read-DrlVerifiedBytes $template '227a3b3ffe89d72d5f5af3ddb04e0458bdc93dbb75159c971259016fc47e81a7' 'JSON'
+# Preserve object property order even on PowerShell 7.0–7.2.
+$reference = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+if ($PSBoundParameters.ContainsKey('SourceCsvDirectory')) {
+    $fromCsv = Get-DrlCsvForm $SourceCsvDirectory
+    if ((ConvertTo-Json $fromCsv -Depth 8 -Compress) -cne (ConvertTo-Json $reference -Depth 8 -Compress)) {
+        throw 'RL2120 CSV content differs from the bundled template.'
+    }
+}
 if ($Action -eq 'Export') {
     # A redirected pwsh process can inherit an OEM code page on Windows.
     ConvertTo-Json -InputObject $reference -Depth 8 -Compress -EscapeHandling EscapeNonAscii

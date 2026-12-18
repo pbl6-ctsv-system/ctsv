@@ -3,6 +3,7 @@ package pbl6.ctsv.drl.sync;
 import org.junit.jupiter.api.Tag;
 import pbl6.ctsv.drl.fixture.DrlJpaSqlConfiguration;
 import jakarta.persistence.EntityManagerFactory;
+import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackages;
 import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -48,9 +50,10 @@ class DrlSourceTraceIT {
     private StaffReferenceSource staff;
 
     @BeforeAll
-    void synchronizeAndConnect() throws Exception {
+    void synchronizeAndConnect(@TempDir Path temp) throws Exception {
         assertThat(DrlReferenceData.REQUIRED_RESOURCES).hasSize(15);
-        trace = SisProviderHarness.synchronize(DrlReferenceData.REQUIRED_RESOURCES);
+        Path csvDir = DrlTraceFixtures.prepare(temp);
+        trace = SisProviderHarness.synchronize(DrlReferenceData.REQUIRED_RESOURCES, csvDir);
         assertThat(trace.jdbc().queryForObject("""
                 SELECT COUNT(*) FROM dbo.can_bo WHERE he_thong_nguon_id = ? AND dang_hien_dien_nguon = 1
                 """, Integer.class, trace.sourceId())).isEqualTo(223);

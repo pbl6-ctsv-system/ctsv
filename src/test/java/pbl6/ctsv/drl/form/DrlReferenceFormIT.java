@@ -40,7 +40,7 @@ import static pbl6.ctsv.drl.fixture.DrlDossierFixture.insert;
 import static pbl6.ctsv.drl.fixture.DrlFormWebFixture.PATH;
 import static pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode.DRL;
 
-/** Real CSV export, Foundation permission resolution and SQL Server. Only the request identity is supplied. */
+/** Verified template export, Foundation permission resolution and SQL Server. Only the request identity is supplied. */
 @SpringBootTest(classes = CtsvApplication.class, webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "spring.config.location=classpath:/application.properties",
         "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration",
@@ -58,7 +58,7 @@ class DrlReferenceFormIT {
     @Autowired ObjectMapper json;
 
     @Test
-    void roundTripsVerifiedCsvAndRejectsReplayAfterAnExplicitManagementDeny() throws Exception {
+    void roundTripsVerifiedTemplateAndRejectsReplayAfterAnExplicitManagementDeny() throws Exception {
         byte[] payload = exportReference();
         var service = new DrlFormService(access, jdbc, transactions, new DrlFormReader(jdbc));
         String key = UUID.randomUUID().toString();
@@ -66,7 +66,7 @@ class DrlReferenceFormIT {
         String id;
         var tx = transactions.getTransaction(new DefaultTransactionDefinition());
         try {
-            actor = insert(jdbc, "INSERT dbo.nguoi_dung(ho_ten, dang_hoat_dong) VALUES (N'DRL102 CSV',1)");
+            actor = insert(jdbc, "INSERT dbo.nguoi_dung(ho_ten, dang_hoat_dong) VALUES (N'DRL102 JSON',1)");
             long staff = insert(jdbc, "INSERT dbo.can_bo(ma_cb, nguoi_dung_id) VALUES (?,?)",
                     UUID.randomUUID().toString(), actor);
             var mvc = MockMvcBuilders.standaloneSetup(new DrlFormController(service, access))
