@@ -19,6 +19,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.regex.Pattern;
 import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlWire;
 
 import static pbl6.ctsv.drl.support.DrlProblem.invalidField;
 import static pbl6.ctsv.drl.support.DrlProblem.invalidParent;
@@ -189,7 +190,7 @@ public final class DrlFormPayload {
             return null;
         }
         String content = value.textValue();
-        if (content == null || content.length() > maxLength || (required && trimCode(content).isEmpty())
+        if (content == null || content.length() > maxLength || (required && DrlWire.trimText(content).isEmpty())
                 || content.codePoints().anyMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE)) {
             throw invalidField(field(path, name), "Nội dung không hợp lệ hoặc vượt quá độ dài cho phép.");
         }
@@ -198,7 +199,7 @@ public final class DrlFormPayload {
 
     private static void code(ObjectNode object, String name, String path) {
         String value = text(object, name, path, Integer.MAX_VALUE, false);
-        String trimmed = value == null ? "" : trimCode(value);
+        String trimmed = value == null ? "" : DrlWire.trimText(value);
         if (trimmed.isEmpty() && name.equals("parentCriterionCode")) {
             throw invalidParent(field(path, name));
         }
@@ -206,23 +207,6 @@ public final class DrlFormPayload {
             throw invalidField(field(path, name), "Mã phải có từ 1 đến 64 ký tự sau khi bỏ khoảng trắng hai đầu.");
         }
         object.put(name, trimmed);
-    }
-
-    public static String trimCode(String value) {
-        int start = 0;
-        int end = value.length();
-        while (start < end && whitespace(value.charAt(start))) {
-            start++;
-        }
-        while (end > start && whitespace(value.charAt(end - 1))) {
-            end--;
-        }
-        return value.substring(start, end);
-    }
-
-    // Unicode White_Space, matching the trim set in RL_TaoBieuMau.
-    private static boolean whitespace(char c) {
-        return Character.isSpaceChar(c) || c == '\u0085' || (c >= '\t' && c <= '\r');
     }
 
     private static String field(String path, String name) {

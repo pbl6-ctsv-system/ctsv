@@ -457,7 +457,7 @@ class DrlDossierFreezeIT {
     }
 
     private static ClassData createInOpenRound(JdbcTemplate jdbc) {
-        ClassData data = create(jdbc);
+        ClassData data = createWithRevision(jdbc);
         jdbc.update("UPDATE dbo.RLDot SET TrangThai=1 WHERE ID=?", data.round());
         return data;
     }

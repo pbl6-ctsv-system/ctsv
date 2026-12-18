@@ -95,18 +95,18 @@ class DrlSchemaIT {
         withBallots((jdbc, b) -> {
             assertThat(result(jdbc, b.first())).isEqualTo(new Result(null, null, null, false));
             jdbc.update("""
-                    INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemCN) VALUES (?, ?, 64.75)
+                    INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemCN) VALUES (?, ?, 64.7)
                     """, b.first(), b.criterion());
             assertThat(result(jdbc, b.first()).individual()).isNull();
             jdbc.update("UPDATE dbo.RLPhieu SET XacNhanSV = 1, NgayXNSV = SYSDATETIMEOFFSET() WHERE ID = ?", b.first());
-            assertThat(result(jdbc, b.first()).individual()).isEqualByComparingTo("64.75");
+            assertThat(result(jdbc, b.first()).individual()).isEqualByComparingTo("64.7");
 
             startClassScoring(jdbc, b.round());
             assertThat(result(jdbc, b.second()).individual()).isEqualByComparingTo("0");
-            jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemLop = 65.25 WHERE PhieuID = ?", b.first());
+            jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemLop = 65.2 WHERE PhieuID = ?", b.first());
             saveClassScore(jdbc, b.first());
             assertThat(result(jdbc, b.first())).isEqualTo(
-                    new Result(new BigDecimal("64.75"), new BigDecimal("65.25"), "Khá", false));
+                    new Result(new BigDecimal("64.70"), new BigDecimal("65.20"), "Khá", false));
             assertThat(result(jdbc, b.second()).classScore()).isNull();
             jdbc.update("UPDATE dbo.RLPhieu SET XacNhanSV = 1, NgayXNSV = SYSDATETIMEOFFSET() WHERE ID = ?", b.second());
             jdbc.update("""

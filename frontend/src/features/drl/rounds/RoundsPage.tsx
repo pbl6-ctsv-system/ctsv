@@ -2,6 +2,7 @@ import {
   Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent,
 } from 'react';
 import type { AuthClient } from '../../../shared/types/api';
+import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { Icon } from '../../../shared/ui/Icon';
 import {
   DataTable, NoticeBanner, PaginationBar, SideInspector, SplitWorkspace, StatePanel,
@@ -201,19 +202,31 @@ function DeadlineSummary({ deadline, round, mayEdit }: {
   );
 }
 
+function ReadNotice({ name, request }: { name: string; request: ReturnType<typeof useRead> }) {
+  const { error, loading, retry } = request;
+  if (loading) return <span role="status">Đang tải {name}…</span>;
+  if (!error) return null;
+  if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+    return <StatePanel error={error} />;
+  }
+  return (
+    <NoticeBanner tone="err" action={
+      <button type="button" className={SECONDARY} onClick={retry}>Tải lại {name}</button>
+    }>
+      Chưa tải được {name}.
+    </NoticeBanner>
+  );
+}
+
 function DeadlineFilters({ route, classes, navigate }: {
-  route: Route; classes: ClassScope[]; navigate: Props['onNavigate'];
+  route: Route; classes?: ClassScope[]; navigate: Props['onNavigate'];
 }) {
-  const [classId, setClassId] = useState(route.classRoundId ?? '');
+  const classId = route.classRoundId ?? '';
   const [studentId, setStudentId] = useState(route.studentId ?? '');
   const [issue, setIssue] = useState<'student'>();
   const studentInput = useRef<HTMLInputElement>(null);
   const filtered = route.classRoundId || route.studentId;
-  const hasSelectedClass = !classId || classes.some(row => row.classRoundId === classId);
-
-  useEffect(() => {
-    setClassId(route.classRoundId ?? '');
-  }, [route.classRoundId]);
+  const hasSelectedClass = !classId || classes?.some(row => row.classRoundId === classId);
 
   useEffect(() => {
     setStudentId(route.studentId ?? '');
@@ -221,7 +234,6 @@ function DeadlineFilters({ route, classes, navigate }: {
 
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const classroom = classId.trim();
     const student = studentId.trim();
     if (student && !isRoundId(student)) {
       setIssue('student');
@@ -229,7 +241,7 @@ function DeadlineFilters({ route, classes, navigate }: {
       return;
     }
     setIssue(undefined);
-    navigate(href({ ...route, classRoundId: classroom || undefined, studentId: student || undefined,
+    navigate(href({ ...route, studentId: student || undefined,
       ballotPage: 0, ballotId: undefined }), true);
   }
 
@@ -237,15 +249,12 @@ function DeadlineFilters({ route, classes, navigate }: {
     <form className={styles.filters} onSubmit={filter} aria-label="Lọc phiếu hạn tự đánh giá">
       <label htmlFor="drl-deadline-class">
         Lớp đánh giá
-        <select id="drl-deadline-class" name="classRoundId" value={classId}
-          onChange={event => {
-            const nextClass = event.currentTarget.value;
-            setClassId(nextClass);
-            navigate(href({ ...route, classRoundId: nextClass || undefined, ballotPage: 0, ballotId: undefined }), true);
-          }}>
+        <select id="drl-deadline-class" name="classRoundId" value={classId} disabled={!classes}
+          onChange={event => navigate(href({ ...route, classRoundId: event.currentTarget.value || undefined,
+            ballotPage: 0, ballotId: undefined }), true)}>
           <option value="">Tất cả lớp</option>
           {!hasSelectedClass && <option value={classId}>Lớp–đợt #{classId}</option>}
-          {classes.map(row => (
+          {classes?.map(row => (
             <option key={row.classRoundId} value={row.classRoundId}>
               {row.name || `Lớp ${row.evaluationClassId}`} ({row.ballotCount} SV)
             </option>
@@ -572,7 +581,7 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
           {!displaySave && <StatePanel error={detail.error} onRetry={detail.retry} />}
           <div className={styles.setupBody} ref={inspectorBody} tabIndex={-1}>
             {round && (mode === 'schedule' && scheduleEditable
-              ? <ScheduleEditor key={roundId} client={client} snapshot={round}
+              ? <ScheduleEditor key={roundId} client={client} snapshot={round} onReadback={roundList.retry}
                   onCancel={() => { cancelEditor('detail'); selectedRound.retry(); }}
                   onSaved={() => editSaved('Đã lưu lịch đánh giá.')} />
               : <RoundSummary round={round.data} mayEdit={scheduleEditable} manage={canManage} />)}
@@ -621,6 +630,7 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
           {!deadlines && round && <RoundSummary round={round.data} mayEdit={scheduleEditable} manage={canManage} />}
           {deadlines && deadline && (editingDeadline && actions.includes(editingDeadline)
             ? <DeadlineEditor key={ballotId} client={client} snapshot={deadline} mode={editingDeadline}
+                onReadback={deadlineList.retry}
                 onCancel={() => { cancelEditor('detail'); selectedDeadline.retry(); }}
                 onSaved={() => editSaved('Đã lưu thay đổi hạn tự đánh giá.')} />
             : <DeadlineSummary deadline={deadline.data} round={round?.data} mayEdit={actions.length > 0} />)}
@@ -657,8 +667,10 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
           <NoticeBanner tone="warn" title="Không đủ quyền truy cập">Tài khoản chưa có quyền quản lý hạn tự đánh giá.</NoticeBanner>
         ) : deadlines ? (
           <>
+            <ReadNotice name="thông tin đợt" request={selectedRound} />
+            <ReadNotice name="lớp" request={deadlineClasses} />
             <DeadlineFilters key={roundId} route={route}
-              classes={deadlineClasses.data?.data.classScopes ?? []} navigate={onNavigate} />
+              classes={deadlineClasses.data?.data.classScopes} navigate={onNavigate} />
             <StatePanel loading={deadlineList.loading} error={deadlineList.error} onRetry={deadlineList.retry}
               empty={deadlineList.data?.items.length === 0}
               emptyTitle={classRoundId || studentId ? 'Không tìm thấy phiếu' : 'Chưa có phiếu trong đợt'}
@@ -679,6 +691,7 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
           </>
         ) : (
           <>
+            <ReadNotice name="học kỳ" request={semesterList} />
             <div className={styles.filters}>
               <label className={styles.statusFilter} htmlFor="drl-round-status">
                 <span>Trạng thái</span>

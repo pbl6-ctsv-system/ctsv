@@ -414,12 +414,12 @@ class DrlPersistenceIT {
             assertThat(em.contains(draft)).isFalse();
             completeValues(f);
             var confirmed = repo.resultForBallot(f.ballot().getId()).orElseThrow();
-            assertThat(confirmed.getTongDiemCn()).isEqualByComparingTo("12.34");
-            assertThat(confirmed.getTongDiemLop()).isEqualByComparingTo("23.45");
-            assertThat(confirmed.getTongDiemLopChot()).isEqualByComparingTo("23.45");
+            assertThat(confirmed.getTongDiemCn()).isEqualByComparingTo("12.3");
+            assertThat(confirmed.getTongDiemLop()).isEqualByComparingTo("23.4");
+            assertThat(confirmed.getTongDiemLopChot()).isEqualByComparingTo("23.4");
             assertThat(confirmed.getNguonDiemLopChot()).isEqualTo("LT_CHAM");
             assertThat(confirmed.getTongDiemCtsv()).isNull();
-            assertThat(confirmed.getDiemCuoi()).isEqualByComparingTo("23.45");
+            assertThat(confirmed.getDiemCuoi()).isEqualByComparingTo("23.4");
             assertThat(confirmed.getXepLoaiLop()).isEqualTo("Đạt yêu cầu");
             assertThat(confirmed.getXepLoai()).isEqualTo("Đạt yêu cầu");
             assertThat(confirmed.getDaCongBo()).isFalse();
@@ -456,7 +456,7 @@ class DrlPersistenceIT {
                     INSERT dbo.RLDieuChinhDiem
                         (PhieuID,LanDieuChinh,TongDiemTruoc,TongDiemSau,XepLoaiTruocID,XepLoaiSauID,LyDo,
                          TepToTrinhID,NguoiDieuChinhID,ThoiDiemDieuChinh,PhienBanKetQuaSau,MaChongTrung,MaBamYeuCau)
-                    VALUES (?,1,23.45,0.00,?,?,N'Điều chỉnh tổng điểm',?,?,CONVERT(datetimeoffset(7),?),
+                    VALUES (?,1,23.4,0.00,?,?,N'Điều chỉnh tổng điểm',?,?,CONVERT(datetimeoffset(7),?),
                             1,CONVERT(uniqueidentifier,?),?)
                     """, f.ballot().getId(), beforeRating, afterRating, file, f.user(), recordedAt.toString(),
                     requestKey.toString(), DrlDossierFixture.HASH);
@@ -465,7 +465,7 @@ class DrlPersistenceIT {
             assertThat(adjustment.getId()).isEqualTo(adjustmentId);
             assertThat(adjustment.getPhieuId()).isEqualTo(f.ballot().getId());
             assertThat(adjustment.getLanDieuChinh()).isOne();
-            assertThat(adjustment.getTongDiemTruoc()).isEqualByComparingTo("23.45");
+            assertThat(adjustment.getTongDiemTruoc()).isEqualByComparingTo("23.4");
             assertThat(adjustment.getTongDiemSau()).isEqualByComparingTo("0.00");
             assertThat(adjustment.getXepLoaiTruocId()).isEqualTo(beforeRating);
             assertThat(adjustment.getXepLoaiSauId()).isEqualTo(afterRating);
@@ -478,7 +478,7 @@ class DrlPersistenceIT {
             assertThat(adjustment.getMaBamYeuCau()).isEqualTo(DrlDossierFixture.HASH);
 
             var result = repo.resultForBallot(f.ballot().getId()).orElseThrow();
-            assertThat(result.getTongDiemLop()).isEqualByComparingTo("23.45");
+            assertThat(result.getTongDiemLop()).isEqualByComparingTo("23.4");
             assertThat(result.getXepLoaiLop()).isEqualTo("Đạt yêu cầu");
             assertThat(result.getTongDiemCtsv()).isEqualByComparingTo("0.00");
             assertThat(result.getDiemCuoi()).isEqualByComparingTo("0.00");
@@ -586,12 +586,12 @@ class DrlPersistenceIT {
         f.round().setKetThucSv(pastStart.plusDays(1));
         f.round().setBatDauLop(pastStart.plusDays(2));
         f.round().setKetThucLop(pastStart.plusDays(4));
-        f.score().setDiemCn(new BigDecimal("12.34"));
+        f.score().setDiemCn(new BigDecimal("12.30"));
         repo.flush();
         f.ballot().setXacNhanSv(true); f.ballot().setNgayXnSv(pastStart.plusDays(1));
         repo.flush(); // the class score follows individual confirmation
 
-        f.score().setDiemLop(new BigDecimal("23.45"));
+        f.score().setDiemLop(new BigDecimal("23.40"));
         var extraScore = new RlPhieuDiemCt();
         extraScore.setPhieuId(f.ballot().getId());
         extraScore.setBieuMauCtId(f.extraCriterion().getId());
@@ -599,7 +599,7 @@ class DrlPersistenceIT {
         add(f.entities(), extraScore);
         f.ballot().setXacNhanLop(true); f.ballot().setNgayXnLop(pastStart.plusDays(2));
         f.ballot().setThamDuHop((short) 2);
-        f.ballot().setTongDiemLopChot(new BigDecimal("23.45"));
+        f.ballot().setTongDiemLopChot(new BigDecimal("23.40"));
         f.ballot().setNguonDiemLopChot("LT_CHAM");
         f.faculty().setDaiDienKhoaId(f.staff());
         f.root().setLopTruongId(f.ballot().getSinhVienId()); f.root().setGvcnId(f.staff());

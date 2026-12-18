@@ -27,6 +27,11 @@ const blankSchedule: Schedule = { selfStartAt: '', commonSelfDeadline: '', class
 const invalid = 'Kiểm tra các trường được đánh dấu.';
 const reasonIssue = 'Nhập lý do từ 5 đến 500 ký tự.';
 const syncCodes = new Set(['SYNC_IN_PROGRESS', 'SYNC_BASELINE_REQUIRED', 'SYNC_DATA_INCONSISTENT', 'SYNC_EPOCH_MISMATCH']);
+const semesterErrors: Record<string, string> = {
+  DRL_UNPUBLISHED_ROUND_EXISTS: 'Học kỳ này còn đợt chưa công bố.',
+  DRL_SEMESTER_NOT_PRESENT: 'Học kỳ đã vắng khỏi nguồn hiện hành.',
+  DRL_SEMESTER_NOT_ELIGIBLE: 'Chỉ lập đợt cho học kỳ I hoặc học kỳ II.',
+};
 
 function rejected(error: unknown): Issue {
   if (!(error instanceof ApiError)) {
@@ -37,9 +42,8 @@ function rejected(error: unknown): Issue {
     fields.roundCode = 'Mã đợt đã tồn tại. Hãy chọn mã khác.';
     return { message: invalid, fields };
   }
-  if (['DRL_UNPUBLISHED_ROUND_EXISTS', 'DRL_SEMESTER_NOT_PRESENT'].includes(error.code)) {
-    fields.semesterId = error.code === 'DRL_UNPUBLISHED_ROUND_EXISTS'
-      ? 'Học kỳ này còn đợt chưa công bố.' : 'Học kỳ đã vắng khỏi nguồn hiện hành.';
+  if (Object.hasOwn(semesterErrors, error.code)) {
+    fields.semesterId = semesterErrors[error.code];
     return { message: invalid, fields };
   }
   if (syncCodes.has(error.code)) {
@@ -178,7 +182,8 @@ export function CreateRoundEditor({ client, onCancel, onSaved }: CommonProps & {
     } catch (error) {
       if (!active.current) return;
       if (!(error instanceof ApiError) || (error.status >= 500 && !syncCodes.has(error.code))
-          || error.status === 408 || error.code === 'IDEMPOTENCY_IN_PROGRESS') {
+          || error.status === 408 || error.code === 'IDEMPOTENCY_IN_PROGRESS'
+          || (error.status === 409 && error.code === 'REQUEST_FAILED')) {
         setUncertain(command);
       } else {
         setBlocked([401, 403].includes(error.status) || error.code === 'IDEMPOTENCY_KEY_REUSED');
@@ -277,13 +282,14 @@ function EditorActions({ onCancel, pending, canSubmit, button }: {
 type PatchState = 'ready' | 'reload' | 'review' | 'blocked';
 
 function usePatch<T, Body>({
-  snapshot, read, write, canWrite, onSaved, dirty,
+  snapshot, read, write, canWrite, onSaved, onReadback, dirty,
 }: {
   snapshot: Tagged<T>;
   read: (signal: AbortSignal) => Promise<Tagged<T>>;
   write: (tag: string, body: Body) => Promise<Tagged<T>>;
   canWrite: (detail: Tagged<T>) => boolean;
   onSaved: (saved: Tagged<T>) => void;
+  onReadback: () => void;
   dirty: boolean;
 }) {
   const [baseline, setBaseline] = useState(snapshot);
@@ -336,6 +342,7 @@ function usePatch<T, Body>({
       if (active.current && !request.signal.aborted) {
         setLatest(result);
         setState('review');
+        onReadback();
       }
     } catch (error) {
       if (!active.current || request.signal.aborted) return;
@@ -375,7 +382,8 @@ function usePatch<T, Body>({
         if ([401, 403, 404].includes(error.status)) {
           setState('blocked');
         } else if ([412, 428].includes(error.status)
-            || ['INVALID_PRECONDITION_HEADER', 'DRL_ROUND_CHANGE_FORBIDDEN', 'DRL_CLASS_RESULT_LOCKED'].includes(error.code)) {
+            || ['INVALID_PRECONDITION_HEADER', 'DRL_ROUND_CHANGE_FORBIDDEN', 'DRL_CLASS_RESULT_LOCKED',
+              'DRL_PERSONAL_DEADLINE_CONFLICT'].includes(error.code)) {
           setState('reload');
         }
       }
@@ -432,8 +440,9 @@ function ScheduleReadout({ schedule }: { schedule?: Schedule }) {
   );
 }
 
-export function ScheduleEditor({ client, snapshot, onCancel, onSaved }: CommonProps & {
+export function ScheduleEditor({ client, snapshot, onCancel, onSaved, onReadback }: CommonProps & {
   snapshot: Tagged<RoundDetail>;
+  onReadback: () => void;
   onSaved: (detail: Tagged<RoundDetail>) => void;
 }) {
   const [draft, setDraft] = useState(() => snapshot.data.schedule
@@ -444,7 +453,7 @@ export function ScheduleEditor({ client, snapshot, onCancel, onSaved }: CommonPr
   const canWrite = (detail: Tagged<RoundDetail>) =>
     !!detail.etag && !!detail.data.schedule && detail.data.allowedActions.includes('update');
   const editor = usePatch({
-    snapshot, dirty, onSaved, canWrite, read: signal => getRound(client, id, signal),
+    snapshot, dirty, onSaved, onReadback, canWrite, read: signal => getRound(client, id, signal),
     write: (tag, body: { schedule: Schedule; reason: string }) => patchSchedule(client, id, tag, body),
   });
   const { issue, latest, baseline } = editor;
@@ -501,8 +510,9 @@ export function ScheduleEditor({ client, snapshot, onCancel, onSaved }: CommonPr
   );
 }
 
-export function DeadlineEditor({ client, snapshot, mode, onCancel, onSaved }: CommonProps & {
+export function DeadlineEditor({ client, snapshot, mode, onCancel, onSaved, onReadback }: CommonProps & {
   snapshot: Tagged<DeadlineDetail>;
+  onReadback: () => void;
   mode: DeadlineAction;
   onSaved: (detail: Tagged<DeadlineDetail>) => void;
 }) {
@@ -518,7 +528,7 @@ export function DeadlineEditor({ client, snapshot, mode, onCancel, onSaved }: Co
   };
   const { roundId, ballotId } = snapshot.data;
   const editor = usePatch({
-    snapshot, dirty, onSaved, canWrite, read: signal => getDeadline(client, roundId, ballotId, signal),
+    snapshot, dirty, onSaved, onReadback, canWrite, read: signal => getDeadline(client, roundId, ballotId, signal),
     write: (tag, body: { extendedSelfDeadline: string | null; reason: string }) =>
       patchDeadline(client, roundId, ballotId, tag, body),
   });

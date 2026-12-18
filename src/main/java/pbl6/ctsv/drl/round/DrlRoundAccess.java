@@ -21,6 +21,12 @@ public final class DrlRoundAccess {
 
     private DrlRoundAccess() {}
 
+    static void requireUnchanged(FoundationAuthzPort access, long actor, ReadPermissions before) {
+        if (!before.equals(readPermissions(access, actor))) {
+            throw DrlProblem.forbidden(AuthorizationDecision.deny(DenialReason.PERMISSION_REVOKED_OR_CHANGED));
+        }
+    }
+
     public static ReadPermissions readPermissions(FoundationAuthzPort access, long actor) {
         var grants = access.resolveManagementPermissions(actor, DRL);
         boolean manage = grants.has(MANAGE);

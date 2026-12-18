@@ -11,6 +11,7 @@ import pbl6.ctsv.drl.round.DrlRoundModels.DeadlineInput;
 import pbl6.ctsv.drl.round.DrlRoundModels.Schedule;
 import pbl6.ctsv.drl.round.DrlRoundModels.ScheduleInput;
 import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlWire;
 
 import static pbl6.ctsv.drl.support.DrlProblem.invalidField;
 import static pbl6.ctsv.drl.web.DrlJsonPayloads.id;
@@ -94,7 +95,7 @@ final class DrlRoundPayload {
     private static String string(JsonNode object, String field, int min, int max) {
         String value = text(object.get(field));
         if (value != null) {
-            value = value.strip();
+            value = DrlWire.trimText(value);
             if (value.length() >= min && value.length() <= max) {
                 return value;
             }

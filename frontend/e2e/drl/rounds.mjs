@@ -116,6 +116,7 @@ function testApi(grants, options) {
   let deadlineVersion = 1;
   let extension = null;
   let lockedAt = null;
+  const failedReads = new Set(options.failOnce ?? []);
 
   function deadline() {
     const window = rounds.find(row => row.roundId === roundId).schedule;
@@ -137,6 +138,9 @@ function testApi(grants, options) {
     const pathName = url.pathname;
     const request = route.request();
     const method = request.method();
+    if (method === 'GET' && failedReads.delete(pathName)) {
+      return problem(route, 503, 'DEPENDENCY_UNAVAILABLE');
+    }
     if (method === 'GET' && pathName === api) {
       if (options.failListAfterPatch && roundVersion > 1 && !listReadFailed) {
         listReadFailed = true;
@@ -223,6 +227,7 @@ function testApi(grants, options) {
       const body = request.postDataJSON();
       const key = request.headers()['idempotency-key'];
       writes.push({ method, path: pathName, key, body });
+      if (options.rejectSemester) return problem(route, 409, 'DRL_SEMESTER_NOT_ELIGIBLE');
       if (firstCreate && (firstCreate.key !== key || JSON.stringify(firstCreate.body) !== JSON.stringify(body))) {
         return problem(route, 409, 'IDEMPOTENCY_KEY_REUSED');
       }
@@ -241,6 +246,9 @@ function testApi(grants, options) {
         dropped = false;
         return route.abort('connectionreset');
       }
+      if (options.dropCreateResponse && writes.length === 2) {
+        return route.fulfill({ status: 409, contentType: 'application/problem+json', body: '{"errorCode":' });
+      }
       return route.fulfill({
         status: 201,
         json: { roundId: createdId },
@@ -252,6 +260,9 @@ function testApi(grants, options) {
       const tag = request.headers()['if-match'];
       const entry = rounds.find(round => round.roundId === roundId);
       writes.push({ method, path: pathName, tag, body });
+      if (options.scheduleCutsDeadline) {
+        return problem(route, 409, 'DRL_PERSONAL_DEADLINE_CONFLICT', 'Lịch mới cắt hạn riêng đang hiệu lực.');
+      }
       if (options.revokeWrite) {
         options.revokeWrite();
         return problem(route, 403, 'PERMISSION_REVOKED_OR_CHANGED',
@@ -273,6 +284,7 @@ function testApi(grants, options) {
       const tag = request.headers()['if-match'];
       writes.push({ method, path: pathName, tag, body });
       if (options.closeClassOnDeadlineWrite && lockedAt === null) {
+        extension = '2099-02-01T12:00:00Z';
         lockedAt = '2099-02-02T01:00:00.1234567Z';
         return problem(route, 412, 'ETAG_MISMATCH');
       }
@@ -411,7 +423,31 @@ async function chooseOption(page, label, choice) {
   await picker.selectOption(choice);
 }
 
-test('DRL-103 · tạo đợt xác nhận lại với cùng key và dữ liệu khi mất phản hồi', async t => {
+async function submitNewRound(page, title) {
+  await page.getByLabel('Tên đợt', { exact: true }).fill(title);
+  await chooseOption(page, 'Học kỳ', semesterId);
+  await chooseOption(page, 'Biểu mẫu tiêu chí', formVersionId);
+  await input(page, 'schedule.selfStartAt').fill('2099-01-31T00:00');
+  await input(page, 'schedule.commonSelfDeadline').fill('2099-02-01T08:00');
+  await input(page, 'schedule.classStartAt').fill('2099-02-01T08:00');
+  await input(page, 'schedule.classDeadline').fill('2099-02-03T00:00');
+  await button(page, 'Kiểm tra và tạo').click();
+  await button(page, 'Xác nhận tạo').click();
+}
+
+test('DRL-103 · học kỳ không hợp lệ khi lưu, giữ dữ liệu và cho chọn lại', async t => {
+  const { page, writes } = await session(t, { rejectSemester: true });
+  await page.goto(origin + path);
+  await button(page, 'Tạo đợt').click();
+  await page.getByLabel('Mã đợt', { exact: true }).fill('DRL-TEST');
+  await submitNewRound(page, 'Đánh giá học kỳ mới');
+  await page.getByText('Chỉ lập đợt cho học kỳ I hoặc học kỳ II.').waitFor();
+  assert.equal(await input(page, 'roundCode').inputValue(), 'DRL-TEST');
+  await chooseOption(page, 'Học kỳ', previousSemesterId);
+  assert.equal(writes.length, 1);
+});
+
+test('DRL-103 · tạo đợt xác nhận lại với cùng key và dữ liệu khi mất phản hồi và lỗi 409 bị cắt', async t => {
   const { page, writes } = await session(t, { dropCreateResponse: true });
   await page.goto(origin + path);
   await button(page, 'Tạo đợt').click();
@@ -427,15 +463,7 @@ test('DRL-103 · tạo đợt xác nhận lại với cùng key và dữ liệu 
   assert.equal(await code.evaluate(control => control === document.activeElement), true);
   assert.equal(await titleField.getAttribute('aria-invalid'), 'true');
   const title = 'Đánh giá học kỳ mới';
-  await titleField.fill(title);
-  await chooseOption(page, 'Học kỳ', semesterId);
-  await chooseOption(page, 'Biểu mẫu tiêu chí', formVersionId);
-  await input(page, 'schedule.selfStartAt').fill('2099-01-31T00:00');
-  await input(page, 'schedule.commonSelfDeadline').fill('2099-02-01T08:00');
-  await input(page, 'schedule.classStartAt').fill('2099-02-01T08:00');
-  await input(page, 'schedule.classDeadline').fill('2099-02-03T00:00');
-  await button(page, 'Kiểm tra và tạo').click();
-  await button(page, 'Xác nhận tạo').click();
+  await submitNewRound(page, title);
 
   const retry = button(page, 'Xác nhận lại');
   await retry.waitFor();
@@ -447,11 +475,34 @@ test('DRL-103 · tạo đợt xác nhận lại với cùng key và dữ liệu 
   assert.equal(Date.parse(writes[0].body.schedule.selfStartAt), Date.parse('2099-01-30T17:00:00Z'));
   assert.equal(writes[0].body.schedule.commonSelfDeadline, writes[0].body.schedule.classStartAt);
 
+  await Promise.all([
+    page.waitForResponse(response => response.url().endsWith(api) && response.status() === 409),
+    retry.click(),
+  ]);
+  await retry.waitFor();
+  assert.equal(writes.length, 2);
+  assert.deepEqual(writes[1], writes[0]);
   await retry.click();
   await page.waitForURL(url => url.searchParams.get('roundId') === createdId);
   await roundLink(page, title).waitFor();
-  assert.equal(writes.length, 2);
-  assert.deepEqual(writes[1], writes[0]);
+  assert.equal(writes.length, 3);
+  assert.deepEqual(writes[2], writes[0]);
+});
+
+test('DRL-103 · lịch cắt hạn riêng trả 409 cho đọc lại và giữ lý do', async t => {
+  const { page, writes } = await session(t, { scheduleCutsDeadline: true });
+  const panel = await openRound(page);
+  await button(panel, 'Chỉnh lịch').click();
+  await input(panel, 'schedule.classDeadline').fill('2099-02-02T09:30');
+  const reason = page.getByLabel('Lý do', { exact: true });
+  await reason.fill('Đổi lịch theo kế hoạch mới');
+  await button(panel, 'Lưu lịch').click();
+  await panel.getByText('Lịch mới cắt hạn riêng đang hiệu lực.').waitFor();
+  await button(panel, 'Đọc lại dữ liệu').click();
+  await button(panel, 'Dùng phiên bản mới').click();
+  assert.equal(await reason.inputValue(), 'Đổi lịch theo kế hoạch mới');
+  assert.equal(await input(panel, 'schedule.classDeadline').inputValue(), '2099-02-02T09:30');
+  assert.equal(writes.length, 1);
 });
 
 test('DRL-103 · lịch xung đột giữ draft, đọc phiên bản mới rồi mới cho gửi lại', async t => {
@@ -522,6 +573,24 @@ test('DRL-103 · trên mobile lỗi đọc lại sau lưu có nút thử lại t
   assert.equal(writes.length, 1);
 });
 
+test('DRL-103 · lỗi bộ lọc và thông tin đợt cho tải lại riêng, giữ danh sách', async t => {
+  const { page, calls } = await session(t, { failOnce: [api + '/hoc-ky', api + '/' + roundId,
+    api + '/' + roundId + '/phan-cong'] });
+  await page.goto(origin + path);
+  await roundLink(page).waitFor();
+  await button(page, 'Tải lại học kỳ').click();
+  await page.getByRole('combobox', { name: 'Học kỳ', exact: true }).waitFor();
+  await page.goto(origin + selectedRound(roundId) + '&view=han');
+  await page.getByRole('link', { name: studentName, exact: true }).waitFor();
+  const readCount = () => calls.filter(call => call.path.endsWith('/han-tu-danh-gia')).length;
+  const before = readCount();
+  await button(page, 'Tải lại thông tin đợt').click();
+  await page.getByText(detail.title, { exact: true }).waitFor();
+  await button(page, 'Tải lại lớp').click();
+  await page.locator('select[name=classRoundId] option[value="21"]').waitFor({ state: 'attached' });
+  assert.equal(readCount(), before);
+});
+
 test('DRL-103 · lọc lớp và cấp, sửa, hủy hạn cá nhân với ETag của đúng phiếu', async t => {
   const { page, writes, calls } = await session(t);
   const panel = await openRound(page);
@@ -551,6 +620,11 @@ test('DRL-103 · lọc lớp và cấp, sửa, hủy hạn cá nhân với ETag 
   await assertNoA11yViolations(page, 'rounds-deadline-editor');
   await input(page, 'extendedSelfDeadline').fill('2099-02-02T08:00');
   await page.getByLabel('Lý do', { exact: true }).fill('Sinh viên bổ sung minh chứng');
+  page.once('dialog', dialog => dialog.dismiss());
+  await classFilter.selectOption('22');
+  assert.equal(new URL(page.url()).searchParams.get('classRoundId'), '21');
+  assert.equal(await classFilter.inputValue(), '21');
+  assert.equal(await input(page, 'extendedSelfDeadline').inputValue(), '2099-02-02T08:00');
   await button(page, 'Lưu hạn').click();
   await button(ballot, 'Sửa hạn').click();
   await input(page, 'extendedSelfDeadline').fill('2099-02-02T07:30');
@@ -605,6 +679,10 @@ test('DRL-103 · đọc lại hạn sau xung đột giữ bản nhập và nêu 
   assert.equal(await input(page, 'extendedSelfDeadline').inputValue(), '2099-02-02T08:00');
   assert.equal(await button(page, 'Lưu hạn').count(), 0);
   assert.equal(await button(page, 'Dùng phiên bản mới').count(), 0);
+  page.once('dialog', dialog => dialog.accept());
+  await button(ballot, 'Quay lại').click();
+  await ballot.getByText('Lớp đã chốt điểm nên hạn tự đánh giá đã khóa.', { exact: true }).waitFor();
+  await page.getByRole('row').getByText('Hạn riêng', { exact: true }).waitFor();
   assert.equal(writes.length, 1);
 });
 

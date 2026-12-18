@@ -7,11 +7,13 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -128,18 +130,17 @@ public final class DrlRoundReader {
                 filter += " AND d.TrangThai = :status";
                 params.addValue("status", DrlWire.statusValue(status));
             }
-            long total = namedJdbc.queryForObject("SELECT COUNT_BIG(*)" + filter, params, Long.class);
-            pagination(params, page, size);
-            var rows = namedJdbc.query("SELECT " + ROUND_COLUMNS + filter
-                            + " ORDER BY d.ID DESC OFFSET :offset ROWS FETCH NEXT :size ROWS ONLY", params,
+            var result = readPage(ROUND_COLUMNS, filter, "d.ID DESC", params, page, size,
                     (row, index) -> mapRound(row, null, null));
+            var rows = result.rows();
             var semesterIds = rows.stream().map(RoundRow::semesterId).collect(Collectors.toSet());
             var semesters = semesterIds.isEmpty() ? Map.<Long, SemesterIdentity>of()
                     : safeMap(students.semesterIdentities(semesterIds));
+            DrlRoundAccess.requireUnchanged(authz, actor, permissions);
             var items = rows.stream()
                     .map(row -> roundItem(row, semesters.get(row.semesterId()), permissions.manage()))
                     .toList();
-            return collection(items, page, size, total, permissions.manage() ? CREATE : NO_ACTIONS, null);
+            return collection(items, page, size, result.total(), permissions.manage() ? CREATE : NO_ACTIONS, null);
         });
     }
 
@@ -149,10 +150,29 @@ public final class DrlRoundReader {
             return read.execute(transaction -> {
                 var source = sync.acquireVerifiedSnapshotGate(Set.of("plans"));
                 DrlAccess.requireManage(authz, actor);
-                var result = students.findSemesters(source, keyword, page, size);
-                var items = result.items().stream().map(semester -> new SemesterItem(id(semester.id()),
-                        semester.code(), semester.name(), NO_ACTIONS)).toList();
-                return collection(items, page, size, result.totalElements(), NO_ACTIONS, null);
+                // Foundation pages the small academic calendar including summer terms.
+                // Count and page eligible terms under the same plans gate.
+                int batchSize = 100;
+                long offset = (long) page * size;
+                long total = 0;
+                var items = new ArrayList<SemesterItem>();
+                for (int batch = 0; ; batch++) {
+                    var result = students.findSemesters(source, keyword, batch, batchSize);
+                    for (var term : result.items()) {
+                        if (!DrlRoundPolicy.isMainSemester(term.code())) {
+                            continue;
+                        }
+                        if (total >= offset && items.size() < size) {
+                            items.add(new SemesterItem(id(term.id()), term.code(), term.name(), NO_ACTIONS));
+                        }
+                        total++;
+                    }
+                    if ((batch + 1L) * batchSize >= result.totalElements()) {
+                        break;
+                    }
+                }
+                DrlAccess.requireManage(authz, actor);
+                return collection(items, page, size, total, NO_ACTIONS, null);
             });
         } catch (FoundationSyncReadPort.ReadUnavailable unavailable) {
             throw DrlProblem.syncUnavailable(unavailable);
@@ -172,7 +192,9 @@ public final class DrlRoundReader {
                     throw DrlProblem.notFound();
                 }
             }
-            return renderRound(readRound(roundId), permissions.full(), permissions.manage());
+            var view = renderRound(readRound(roundId), permissions.full(), permissions.manage());
+            DrlRoundAccess.requireUnchanged(authz, actor, permissions);
+            return view;
         });
     }
 
@@ -182,7 +204,6 @@ public final class DrlRoundReader {
         return read.execute(transaction -> {
             lockRoundForRead(roundId);
             DrlAccess.requireManage(authz, actor);
-            Instant now = serverTime();
             var params = new MapSqlParameterSource("roundId", roundId);
             String filter = BALLOT_JOINS + " WHERE d.ID = :roundId";
             if (classRoundId != null) {
@@ -193,50 +214,55 @@ public final class DrlRoundReader {
                 filter += " AND p.SinhVienID = :studentId";
                 params.addValue("studentId", studentId);
             }
-            long total = namedJdbc.queryForObject("SELECT COUNT_BIG(*) " + filter, params, Long.class);
-            pagination(params, page, size);
-            var rows = namedJdbc.query("SELECT " + BALLOT_COLUMNS + filter
-                            + " ORDER BY p.ID OFFSET :offset ROWS FETCH NEXT :size ROWS ONLY", params,
+            var result = readPage(BALLOT_COLUMNS, filter, "p.ID", params, page, size,
                     (row, index) -> mapDeadline(row, null));
+            var rows = result.rows();
             var classIds = rows.stream().map(DeadlineRow::evaluationClassId).collect(Collectors.toSet());
             var studentIds = rows.stream().map(DeadlineRow::studentId).collect(Collectors.toSet());
             var classes = classIds.isEmpty() ? Map.<Long, TrainingClass>of()
                     : safeMap(students.classIdentities(classIds));
             var identities = studentIds.isEmpty() ? Map.<Long, StudentIdentity>of()
                     : safeMap(students.studentIdentities(studentIds));
+            DrlAccess.requireManage(authz, actor);
+            Instant now = serverTime();
             var items = rows.stream()
                     .map(row -> deadlineDetail(row, classes.get(row.evaluationClassId()),
                             identities.get(row.studentId()), now))
                     .toList();
-            return collection(items, page, size, total, NO_ACTIONS, id(roundId));
+            return collection(items, page, size, result.total(), NO_ACTIONS, id(roundId));
         });
     }
 
     public DrlView deadline(long actor, long roundId, long ballotId) {
         DrlAccess.requireManage(authz, actor);
         return read.execute(transaction -> {
-            lockRoundForRead(roundId);
-            lockDeadlineWithinRound(roundId, ballotId);
+            lockManagedDeadline(actor, roundId, ballotId);
+            var view = renderDeadline(readDeadline(roundId, ballotId), false);
             DrlAccess.requireManage(authz, actor);
-            return renderDeadline(readDeadline(roundId, ballotId), serverTime(), false);
+            return view;
         });
     }
 
-    void lockRoundForRead(long roundId) {
+    private void lockRoundForRead(long roundId) {
         lockExisting("SELECT ID FROM dbo.RLDot WITH (HOLDLOCK, INDEX(PK_RLDot)) WHERE ID = ?", roundId);
     }
 
     // Both paths take U before CAS or reading the companion. A shared domain lock
     // could block the updater's promotion to X while the reader waits on its CAS.
-    void lockDeadlineWithinRound(long roundId, long ballotId) {
-        long classRoundId = jdbc.queryForList("SELECT l.ID " + BALLOT_JOINS + "WHERE d.ID = ? AND p.ID = ?",
-                Long.class, roundId, ballotId).stream().findFirst().orElseThrow(DrlProblem::notFound);
+    void lockManagedDeadline(long actor, long roundId, long ballotId) {
+        lockRoundForRead(roundId);
+        var scope = jdbc.queryForList("SELECT l.ID " + BALLOT_JOINS + "WHERE d.ID = ? AND p.ID = ?",
+                Long.class, roundId, ballotId);
+        // A revoked caller must not learn whether the ballot belongs to this round.
+        DrlAccess.requireManage(authz, actor);
+        long classRoundId = scope.stream().findFirst().orElseThrow(DrlProblem::notFound);
         lockExisting("""
                 SELECT ID FROM dbo.RLLopDot WITH (UPDLOCK, HOLDLOCK, INDEX(PK_RLLopDot)) WHERE ID = ?
                 """, classRoundId);
         lockExisting("""
                 SELECT ID FROM dbo.RLPhieu WITH (UPDLOCK, HOLDLOCK, INDEX(PK_RLPhieu)) WHERE ID = ? AND LopDotID = ?
                 """, ballotId, classRoundId);
+        DrlAccess.requireManage(authz, actor);
     }
 
     private void lockExisting(String sql, Object... parameters) {
@@ -282,12 +308,12 @@ public final class DrlRoundReader {
                 full && !item.allowedActions().isEmpty());
     }
 
-    DrlView renderDeadline(DeadlineRow row, Instant now, boolean forPrecondition) {
+    DrlView renderDeadline(DeadlineRow row, boolean forPrecondition) {
         TrainingClass evaluationClass = safeMap(students.classIdentities(Set.of(row.evaluationClassId())))
                 .get(row.evaluationClassId());
         StudentIdentity identity = safeMap(students.studentIdentities(Set.of(row.studentId())))
                 .get(row.studentId());
-        DeadlineDetail detail = deadlineDetail(row, evaluationClass, identity, now);
+        DeadlineDetail detail = deadlineDetail(row, evaluationClass, identity, serverTime());
         return DrlView.render(mapper, detail, "deadline", row.ballotId(), row.version(),
                 forPrecondition || !detail.allowedActions().isEmpty());
     }
@@ -337,8 +363,34 @@ public final class DrlRoundReader {
                 .addValue("approve", permissions.approve());
     }
 
-    private static void pagination(MapSqlParameterSource params, int page, int size) {
-        params.addValue("offset", (long) page * size).addValue("size", size);
+    private record PageRows<T>(List<T> rows, long total) {}
+
+    // Use one result set so a concurrent insert cannot split the count from the page.
+    // Beyond the last page only row 1 carries the total. It is never mapped as an item.
+    private <T> PageRows<T> readPage(String columns, String filter, String order, MapSqlParameterSource params,
+                                      int page, int size, RowMapper<T> mapper) {
+        long offset = (long) page * size;
+        params.addValue("offset", offset).addValue("endRow", offset + size);
+        String sql = """
+                WITH ranked AS (
+                    SELECT %s, ROW_NUMBER() OVER (ORDER BY %s) AS rn, COUNT_BIG(*) OVER () AS total
+                    %s
+                )
+                SELECT * FROM ranked
+                WHERE rn BETWEEN :offset + 1 AND :endRow OR (rn = 1 AND total <= :offset)
+                ORDER BY rn
+                """.formatted(columns, order, filter);
+        return namedJdbc.query(sql, params, rs -> {
+            var rows = new ArrayList<T>();
+            long total = 0;
+            while (rs.next()) {
+                total = rs.getLong("total");
+                if (total > offset) {
+                    rows.add(mapper.mapRow(rs, rows.size()));
+                }
+            }
+            return new PageRows<>(rows, total);
+        });
     }
 
     private static <T> Collection<T> collection(List<T> items, int page, int size, long total,

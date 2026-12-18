@@ -11,6 +11,10 @@ import pbl6.ctsv.drl.round.DrlRoundReader.DeadlineRow;
 final class DrlRoundPolicy {
     private DrlRoundPolicy() {}
 
+    static boolean isMainSemester(String code) {
+        return code != null && code.matches("[0-9]{2}[12]0");
+    }
+
     static boolean canUpdateSchedule(RoundStatus status) {
         return status != RoundStatus.PUBLISHED;
     }
