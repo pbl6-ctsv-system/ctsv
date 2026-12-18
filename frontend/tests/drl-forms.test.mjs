@@ -1,32 +1,44 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
-import * as model from '../src/features/drl/forms/formModel.ts';
+
+// Vite resolves extensionless TypeScript imports. Node's native test loader needs the suffix.
+const resolver = registerTsExtensionHook();
+const model = await import('../src/features/drl/forms/formModel.ts');
+const api = await import('../src/features/drl/api/forms.ts');
+resolver.deregister();
 
 test('a blank form starts with one scoring row and threshold zero without sharing changes', () => {
   const draft = model.newForm();
+  assert.match(draft.formCode, /^RL-[0-9A-F]{12}$/);
+  assert.equal(draft.groups[0].criteria[0].criterionCode, 'D001');
   assert.equal(draft.groups.length, 1);
   assert.equal(draft.groups[0].criteria.length, 1);
   assert.equal(draft.groups[0].criteria[0].kind, 'SCORING');
   assert.equal(typeof draft.groups[0].key, 'string');
   assert.equal(typeof draft.groups[0].criteria[0].key, 'string');
   assert.equal(draft.ratingThresholds.length, 1);
-  assert.equal(draft.ratingThresholds[0].minScore, '0');
+  assert.equal(draft.ratingThresholds[0].minScore, '0,0');
   assert.equal(draft.ratingThresholds[0].label, '');
   assert.equal(typeof draft.ratingThresholds[0].key, 'string');
   draft.groups[0].criteria[0].content = 'Chuyên cần';
   const second = model.newForm();
+  assert.notEqual(second.formCode, draft.formCode);
   assert.equal(second.groups[0].criteria[0].content, '');
   assert.notEqual(second.groups[0].key, draft.groups[0].key);
 });
 
 
 test('adding a group starts its row order at one independently of appended siblings', () => {
+  const siblingOrders = [{ displayOrder: '1' }, { displayOrder: '18' }];
+  assert.equal(model.nextOrder(siblingOrders), '19');
+  assert.equal(model.nextOrder([...siblingOrders, { displayOrder: '2147483647' }]), '2');
   const group = model.emptyGroup('7');
   assert.equal(group.displayOrder, '7');
   assert.equal(group.criteria.length, 1);
   assert.equal(group.criteria[0].displayOrder, '1');
-  const row = model.emptyRow('4');
+  const row = model.emptyRow('4', [{ criterionCode: 'd004' }, { criterionCode: 'D005' }]);
+  assert.equal(row.criterionCode, 'D006');
   assert.equal(row.displayOrder, '4');
   assert.equal(row.kind, 'SCORING');
   assert.equal(row.parentCriterionCode, '');
@@ -34,17 +46,17 @@ test('adding a group starts its row order at one independently of appended sibli
 
 const detail = {
   formVersionId: '9007199254740993', formCode: 'RL', title: 'Bản thử', formVersion: 2,
-  baseFormVersionId: '1', baseFormVersion: 1, maxScore: '7.25', allowedActions: ['adjust'], generalInstructions: null,
+  baseFormVersionId: '1', baseFormVersion: 1, maxScore: '7.2', allowedActions: ['adjust'], generalInstructions: null,
   groups: [{
-    groupId: '3', name: 'Học tập', displayOrder: 10, maxScore: '7.25',
+    groupId: '3', name: 'Học tập', displayOrder: 10, maxScore: '7.2',
     criteria: [
       { criterionCode: 'G', criterionId: '9007199254740992', kind: 'GUIDANCE', displayOrder: 2,
         content: '  Giải thích\nđiểm  ', outlineLabel: null, maxScore: null, parentCriterionId: '9007199254740993' },
       { criterionCode: 'A', criterionId: '9007199254740993', kind: 'SCORING', displayOrder: 4,
-        content: 'Chuyên cần', outlineLabel: 'a)', maxScore: '7.25', parentCriterionId: null },
+        content: 'Chuyên cần', outlineLabel: 'a)', maxScore: '7.2', parentCriterionId: null },
     ],
   }],
-  ratingThresholds: [{ minScore: '0.00', label: 'Đạt' }],
+  ratingThresholds: [{ minScore: '0.0', label: 'Đạt' }],
 };
 
 test('deriving resolves parent IDs losslessly, including a later parent, and detaches the original tree', () => {
@@ -66,24 +78,24 @@ test('deriving resolves parent IDs losslessly, including a later parent, and det
 
 test('preparing a derivative preserves content and order but emits no IDs, versions or source code', () => {
   const draft = model.deriveForm(detail);
-  draft.groups[0].criteria[1].maxScore = '7,25';
+  draft.groups[0].criteria[1].maxScore = '7,2';
   draft.groups[0].criteria[1].criterionCode = ' A ';
   const { body, errors } = model.prepareForm(draft, true);
   assert.deepEqual(errors, {});
   assert.deepEqual(body, {
-    title: 'Bản thử', maxScore: '7.25', generalInstructions: null,
+    title: 'Bản thử', maxScore: '7.2', generalInstructions: null,
     groups: [{
-      name: 'Học tập', maxScore: '7.25', displayOrder: 10,
+      name: 'Học tập', maxScore: '7.2', displayOrder: 10,
       criteria: [
         { criterionCode: 'G', kind: 'GUIDANCE', displayOrder: 2, content: '  Giải thích\nđiểm  ',
           outlineLabel: null, maxScore: null, parentCriterionCode: 'A' },
         { criterionCode: 'A', kind: 'SCORING', displayOrder: 4, content: 'Chuyên cần',
-          outlineLabel: 'a)', maxScore: '7.25', parentCriterionCode: null },
+          outlineLabel: 'a)', maxScore: '7.2', parentCriterionCode: null },
       ],
     }],
-    ratingThresholds: [{ minScore: '0.00', label: 'Đạt' }],
+    ratingThresholds: [{ minScore: '0.0', label: 'Đạt' }],
   });
-  assert.equal(draft.groups[0].criteria[1].maxScore, '7,25');
+  assert.equal(draft.groups[0].criteria[1].maxScore, '7,2');
   draft.formCode = '  RL\u0085';
   assert.deepEqual(model.prepareForm(draft, false).body, { formCode: 'RL', ...body });
 });
@@ -114,7 +126,7 @@ test('required fields and length limits point at the original row, including UTF
 test('groups and rows keep independent positive integer order and local parent codes', () => {
   const draft = model.deriveForm(detail);
   draft.groups.push(structuredClone(draft.groups[0]));
-  draft.maxScore = '14.50';
+  draft.maxScore = '14.4';
   expectInvalid(draft, 'groups[1].displayOrder');
   draft.groups[1].displayOrder = '12';
   assert.deepEqual(model.prepareForm(draft, false).errors, {});
@@ -131,17 +143,54 @@ test('groups and rows keep independent positive integer order and local parent c
   expectInvalid(draft, 'groups[1].criteria');
 });
 
-test('hundredths add exactly across groups, each scoring cap fits, and row totals may exceed their group', () => {
+test('extra decimal places are rejected at each score field without changing the input', () => {
+  for (const score of ['2.30', '2.35', '2,30', '2,35', '2.301']) {
+    const draft = model.deriveForm(detail);
+    draft.maxScore = score;
+    draft.groups[0].maxScore = score;
+    draft.groups[0].criteria[1].maxScore = score;
+    draft.ratingThresholds.push(model.emptyRating(score, 'Tốt'));
+    const before = structuredClone(draft);
+    const { body, errors } = model.prepareForm(draft, false);
+    assert.deepEqual(Object.keys(errors), [
+      'maxScore', 'groups[0].maxScore', 'groups[0].criteria[1].maxScore', 'ratingThresholds[1].minScore',
+    ], score);
+    assert.equal(body, undefined);
+    assert.deepEqual(draft, before);
+  }
+});
+
+test('direct submit normalizes both separators and whole scores in range without relying on blur', () => {
   const draft = model.deriveForm(detail);
-  draft.maxScore = '0,30';
-  draft.groups[0].maxScore = '0.10';
-  draft.groups[0].criteria[1].maxScore = '0.10';
+  draft.maxScore = '999,9';
+  draft.groups[0].maxScore = '999.9';
+  draft.groups[0].criteria[1].maxScore = '2';
+  draft.ratingThresholds[0].minScore = '0';
+  draft.ratingThresholds.push(model.emptyRating('2,3', 'Tốt'));
+  const { body, errors } = model.prepareForm(draft, false);
+  assert.deepEqual(errors, {});
+  assert.equal(body.maxScore, '999.9');
+  assert.equal(body.groups[0].maxScore, '999.9');
+  assert.equal(body.groups[0].criteria[1].maxScore, '2.0');
+  assert.deepEqual(body.ratingThresholds.map(row => row.minScore), ['0.0', '2.3']);
+  for (const score of ['1000', '999.99', '2.', '.3', '2,3.4', '+2', ' 2', '2 ']) {
+    draft.groups[0].criteria[1].maxScore = score;
+    expectInvalid(draft, 'groups[0].criteria[1].maxScore');
+  }
+});
+
+test('tenths add exactly across groups, each scoring cap fits, and row totals may exceed their group', () => {
+  const draft = model.deriveForm(detail);
+  draft.maxScore = '0,3';
+  draft.groups[0].maxScore = '0.1';
+  draft.groups[0].criteria[1].maxScore = '0.1';
   draft.groups[0].criteria.push({ ...draft.groups[0].criteria[1], criterionCode: 'B', displayOrder: '5' });
-  draft.groups.push({ ...structuredClone(draft.groups[0]), displayOrder: '11', maxScore: '0.20' });
+  draft.groups.push({ ...structuredClone(draft.groups[0]), displayOrder: '11', maxScore: '0.2' });
   assert.deepEqual(model.prepareForm(draft, true).errors, {});
-  draft.maxScore = '0.31';
+  draft.maxScore = '0.4';
   expectInvalid(draft, 'maxScore');
-  for (const score of ['-1', '0.001', '0.11', '1e-2', '']) {
+  draft.maxScore = '0.3';
+  for (const score of ['-1', '0.001', '0.2', '1e-2', '']) {
     draft.groups[0].criteria[1].maxScore = score;
     expectInvalid(draft, 'groups[0].criteria[1].maxScore');
   }
@@ -149,22 +198,29 @@ test('hundredths add exactly across groups, each scoring cap fits, and row total
   expectInvalid(draft, 'groups[1].maxScore');
 });
 
+test('a malformed zero threshold points to its field before checking for missing zero or duplicates', () => {
+  const draft = model.deriveForm(detail);
+  draft.ratingThresholds[0].minScore = '0.00';
+  const invalid = model.prepareForm(draft, true);
+  assert.equal(invalid.body, undefined);
+  assert.deepEqual(Object.keys(invalid.errors), ['ratingThresholds[0].minScore']);
+  draft.ratingThresholds.push(model.emptyRating('0,00', 'Tốt'));
+  const { errors } = model.prepareForm(draft, true);
+  assert.deepEqual(Object.keys(errors), ['ratingThresholds[0].minScore', 'ratingThresholds[1].minScore']);
+  assert.equal(errors['ratingThresholds[1].minScore'], errors['ratingThresholds[0].minScore']);
+});
+
 test('rating thresholds require numeric uniqueness and zero, can equal the cap and keep their indexes', () => {
   const draft = model.deriveForm(detail);
-  draft.ratingThresholds.unshift({ minScore: '7,25', label: 'Tốt' });
-  assert.equal(model.prepareForm(draft, true).body.ratingThresholds[0].minScore, '7.25');
-  draft.ratingThresholds[0].minScore = '7.26';
+  draft.ratingThresholds.unshift({ minScore: '7,2', label: 'Tốt' });
+  assert.equal(model.prepareForm(draft, true).body.ratingThresholds[0].minScore, '7.2');
+  draft.ratingThresholds[0].minScore = '7.3';
   expectInvalid(draft, 'ratingThresholds[0].minScore');
   draft.ratingThresholds[0].minScore = '0';
   expectInvalid(draft, 'ratingThresholds[1].minScore');
   draft.ratingThresholds = [{ minScore: '1', label: 'Đạt' }];
   expectInvalid(draft, 'ratingThresholds');
 });
-
-// Vite resolves extensionless TypeScript imports. Node's native test loader needs the suffix.
-const resolver = registerTsExtensionHook();
-const api = await import('../src/features/drl/api/forms.ts');
-resolver.deregister();
 
 const path = '/api/ctsv/drl/quan-ly/bieu-mau';
 

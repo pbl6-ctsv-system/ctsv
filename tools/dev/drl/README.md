@@ -61,7 +61,7 @@ pwsh -NoProfile -NonInteractive -File .\tools\dev\drl\Drl.Forms.Tests.ps1
 
 ## Đối chiếu dữ liệu tùy chọn
 
-Khi có bộ CSV gốc của RL2120 v1, truyền thư mục chứa bốn tệp bằng `-SourceCsvDirectory`. Runner kiểm tra SHA-256 từng tệp, dựng lại toàn bộ biểu mẫu và so với JSON trong repo. Nếu thiếu tệp hoặc nội dung khác nhau, lệnh dừng trước khi kết nối DEV.
+Khi có bộ CSV gốc của RL2120 v1, truyền thư mục chứa bốn tệp bằng `-SourceCsvDirectory`. Sau khi kiểm tra SHA-256 của cả bốn tệp, runner bỏ chữ số 0 cuối ở trần và ngưỡng (ví dụ `6.00` thành `"6.0"`) rồi so toàn bộ biểu mẫu với JSON trong repo. Dòng hướng dẫn giữ `maxScore` là `null`. Runner không làm tròn điểm và dừng trước khi kết nối DEV nếu thiếu tệp, chữ số hàng phần trăm khác 0 hoặc nội dung không khớp.
 
 ```powershell
 .\tools\dev\drl\Drl.Forms.Tests.ps1 -SourceCsvDirectory '.\.local\RL2120'

@@ -18,7 +18,7 @@ class DrlFormPayloadTest {
             {"formCode":"RL1","title":"  Điểm\\ncuối kỳ  ","maxScore":"10","groups":[
               {"name":"I","displayOrder":2,"maxScore":"10","criteria":[
                 {"criterionCode":"HD","displayOrder":3,"kind":"GUIDANCE","content":"Hướng dẫn","parentCriterionCode":"A"},
-                {"criterionCode":"A","displayOrder":9,"kind":"SCORING","content":"Điểm","maxScore":"7.25"},
+                {"criterionCode":"A","displayOrder":9,"kind":"SCORING","content":"Điểm","maxScore":"7.2"},
                 {"criterionCode":"B","displayOrder":1,"kind":"SCORING","content":"Bổ sung","maxScore":"5"}
               ]}
             ],"ratingThresholds":[{"label":"Tốt","minScore":"8.5"},{"label":"Kém","minScore":"0"}]}
@@ -28,17 +28,17 @@ class DrlFormPayloadTest {
     void canonicalizesKeyOrderNullsDecimalsAndCodesWithoutSortingArraysOrTrimmingContent() throws Exception {
         String equivalent = FORM
                 .replace("\"formCode\":\"RL1\"", "\"generalInstructions\":null,\"formCode\":\"\u00a0RL1\u3000\"")
-                .replace("\"10\"", "\"010.00\"")
+                .replace("\"10\"", "\"010.0\"")
                 .replace("\"A\"", "\"\u0085A\u2007\"")
                 .replace("\"kind\":\"GUIDANCE\"", "\"maxScore\":null,\"kind\":\"GUIDANCE\"")
                 .replace("\"kind\":\"SCORING\"", "\"parentCriterionCode\":null,\"kind\":\"SCORING\",\"outlineLabel\":null")
-                .replace("\"label\":\"Kém\",\"minScore\":\"0\"", "\"minScore\":\"0.00\",\"label\":\"Kém\"");
+                .replace("\"label\":\"Kém\",\"minScore\":\"0\"", "\"minScore\":\"0.0\",\"label\":\"Kém\"");
         String canonical = normalize(FORM);
         assertThat(normalize(equivalent)).isEqualTo(canonical);
         var tree = new ObjectMapper().readTree(canonical);
         assertThat(tree.get("title").textValue()).isEqualTo("  Điểm\ncuối kỳ  ");
         assertThat(tree.at("/groups/0/criteria/0/parentCriterionCode").textValue()).isEqualTo("A");
-        assertThat(tree.at("/groups/0/criteria/1/maxScore").textValue()).isEqualTo("7.25");
+        assertThat(tree.at("/groups/0/criteria/1/maxScore").textValue()).isEqualTo("7.2");
         assertThat(tree.at("/groups/0/criteria/2/displayOrder").intValue()).isEqualTo(1);
         assertThat(tree.at("/ratingThresholds/0/minScore").textValue()).isEqualTo("8.5");
         assertThat(normalize(FORM.replace("Tốt", "Khá"))).isNotEqualTo(canonical);
@@ -65,7 +65,7 @@ class DrlFormPayloadTest {
 
     @Test
     void allowsACriterionToReachTheGroupMaximumEvenWhenTheOtherCriteriaAddMore() throws Exception {
-        String normalized = normalize(FORM.replace("\"7.25\"", "\"10.00\""));
+        String normalized = normalize(FORM.replace("\"7.2\"", "\"10.0\""));
         assertThat(new ObjectMapper().readTree(normalized).at("/groups/0/criteria/1/maxScore").textValue())
                 .isEqualTo("10");
     }
@@ -73,9 +73,9 @@ class DrlFormPayloadTest {
     @Test
     void acceptsTheUtf16AndDecimalBoundariesWithoutRoundingConfiguredScores() {
         String atLimit = FORM.replace("RL1", "🟢".repeat(32))
-                .replace("\"10\"", "\"999.99\"").replace("\"7.25\"", "\"0.00\"")
-                .replace("\"8.5\"", "\"999.99\"");
-        assertThat(normalize(atLimit)).contains("\"maxScore\":\"0\"", "\"minScore\":\"999.99\"");
+                .replace("\"10\"", "\"999.9\"").replace("\"7.2\"", "\"0.0\"")
+                .replace("\"8.5\"", "\"999.9\"");
+        assertThat(normalize(atLimit)).contains("\"maxScore\":\"0\"", "\"minScore\":\"999.9\"");
         assertThatThrownBy(() -> normalize(atLimit.replace("🟢".repeat(32), "🟢".repeat(32) + "A")))
                 .isInstanceOf(DrlProblem.class);
     }
@@ -87,10 +87,10 @@ class DrlFormPayloadTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"7.25", "null", "true", "{}", "\"\"", "\"-0\"", "\"+2\"", "\" 1\"", "\"7,1\"",
-            "\"1e0\"", "\".2\"", "\"1.\"", "\"1000\"", "\"7.250\"", "\"０.５\""})
+    @ValueSource(strings = {"7.2", "null", "true", "{}", "\"\"", "\"-0\"", "\"+2\"", "\" 1\"", "\"7,1\"",
+            "\"1e0\"", "\".2\"", "\"1.\"", "\"1000\"", "\"7.20\"", "\"7.25\"", "\"7.250\"", "\"０.５\""})
     void rejectsWronglyTypedOrInexactScores(String invalid) {
-        assertThatThrownBy(() -> normalize(FORM.replace("\"7.25\"", invalid)))
+        assertThatThrownBy(() -> normalize(FORM.replace("\"7.2\"", invalid)))
                 .isInstanceOf(DrlProblem.class);
     }
 
@@ -104,6 +104,10 @@ class DrlFormPayloadTest {
 
     private static Stream<Arguments> invalidTrees() {
         return Stream.of(
+                Arguments.of("form and group exceed range", "\"10\"", "\"1000\""),
+                Arguments.of("form maximum in hundredths", "\"maxScore\":\"10\",\"groups\"", "\"maxScore\":\"10.00\",\"groups\""),
+                Arguments.of("group maximum in hundredths", "\"maxScore\":\"10\",\"criteria\"", "\"maxScore\":\"10.00\",\"criteria\""),
+                Arguments.of("threshold in hundredths", "\"8.5\"", "\"8.15\""),
                 Arguments.of("second JSON document", "}]}\n", "}]} {}\n"),
                 Arguments.of("actor injection", "\"title\":", "\"actor\":7,\"title\":"),
                 Arguments.of("group ID", "\"name\":\"I\"", "\"groupId\":\"1\",\"name\":\"I\""),
@@ -120,14 +124,14 @@ class DrlFormPayloadTest {
                 Arguments.of("oversized order", "\"displayOrder\":3", "\"displayOrder\":2147483648"),
                 Arguments.of("duplicate order", "\"displayOrder\":3", "\"displayOrder\":9"),
                 Arguments.of("invalid kind", "SCORING", "SCORING "),
-                Arguments.of("score above group", "\"7.25\"", "\"10.01\""),
+                Arguments.of("score above group", "\"7.2\"", "\"10.1\""),
                 Arguments.of("guidance with score", "\"parentCriterionCode\":", "\"maxScore\":\"0\",\"parentCriterionCode\":"),
                 Arguments.of("absent parent", ",\"parentCriterionCode\":\"A\"", ""),
                 Arguments.of("blank parent", "\"parentCriterionCode\":\"A\"", "\"parentCriterionCode\":\"  \""),
                 Arguments.of("oversized parent", "\"parentCriterionCode\":\"A\"", "\"parentCriterionCode\":\"" + "A".repeat(65) + "\""),
-                Arguments.of("scoring with parent", "\"maxScore\":\"7.25\"", "\"maxScore\":\"7.25\",\"parentCriterionCode\":\"A\""),
-                Arguments.of("repeated threshold", "\"8.5\"", "\"0.00\""),
-                Arguments.of("threshold above form", "\"8.5\"", "\"10.01\""),
+                Arguments.of("scoring with parent", "\"maxScore\":\"7.2\"", "\"maxScore\":\"7.2\",\"parentCriterionCode\":\"A\""),
+                Arguments.of("repeated threshold", "\"8.5\"", "\"0.0\""),
+                Arguments.of("threshold above form", "\"8.5\"", "\"10.1\""),
                 Arguments.of("missing zero threshold", "\"minScore\":\"0\"", "\"minScore\":\"1\""),
                 Arguments.of("blank rating label", "Kém", "\\n"));
     }

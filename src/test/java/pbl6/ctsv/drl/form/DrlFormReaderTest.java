@@ -99,10 +99,10 @@ class DrlFormReaderTest {
 
     @Test
     void callersCannotMutateCachedGroupsCriteriaOrThresholds() {
-        var criteria = new ArrayList<>(List.of(new Criterion("7", "A", "SCORING", 3, "A", null, "0.00", null)));
-        var groups = new ArrayList<>(List.of(new Group("6", 1, "Group", "0.00", criteria)));
-        var ratings = new ArrayList<>(List.of(new Rating("0.00", "Zero")));
-        var detail = new Detail("1", "F", 1, null, null, "Form", "0.00", null, groups, ratings);
+        var criteria = new ArrayList<>(List.of(new Criterion("7", "A", "SCORING", 3, "A", null, "0.0", null)));
+        var groups = new ArrayList<>(List.of(new Group("6", 1, "Group", "0.0", criteria)));
+        var ratings = new ArrayList<>(List.of(new Rating("0.0", "Zero")));
+        var detail = new Detail("1", "F", 1, null, null, "Form", "0.0", null, groups, ratings);
         criteria.clear();
         groups.clear();
         ratings.clear();
@@ -116,6 +116,6 @@ class DrlFormReaderTest {
     }
 
     private static Detail version(long id) {
-        return new Detail(Long.toString(id), "F", 1, null, null, "Form", "10.00", null, List.of(), List.of());
+        return new Detail(Long.toString(id), "F", 1, null, null, "Form", "10.0", null, List.of(), List.of());
     }
 }

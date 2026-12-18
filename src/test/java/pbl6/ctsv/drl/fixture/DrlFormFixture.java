@@ -1,5 +1,6 @@
 package pbl6.ctsv.drl.fixture;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -13,22 +14,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 public final class DrlFormFixture {
     private static final String TREE = """
             "title":"Mẫu điểm rèn luyện tổng hợp",
-            "maxScore":"10",
-            "generalInstructions":"Hướng dẫn chung",
+            "maxScore":"10","generalInstructions":"Hướng dẫn chung",
             "groups":[{
-              "displayOrder":3,"name":"Nhóm tiêu chí","maxScore":"10",
-              "criteria":[
+              "displayOrder":3,"name":"Nhóm tiêu chí","maxScore":"10","criteria":[
                 {"criterionCode":"NOTE","kind":"GUIDANCE","displayOrder":4,"content":"Dòng hướng dẫn",
                  "maxScore":null,"parentCriterionCode":"ZERO"},
                 {"criterionCode":"ZERO","kind":"SCORING","displayOrder":8,"content":"Tiêu chí 0 điểm",
                  "maxScore":"0"},
                 {"criterionCode":"ONE","kind":"SCORING","displayOrder":5,"content":"Tiêu chí chính",
-                 "outlineLabel":"I.1","maxScore":"7.25"},
+                 "outlineLabel":"I.1","maxScore":"7.2"},
                 {"criterionCode":"TWO","kind":"SCORING","displayOrder":6,"content":"Tiêu chí tiếp theo",
                  "maxScore":"5"}
               ]
             }],
-            "ratingThresholds":[{"minScore":"0","label":"Kém"},{"minScore":"8.15","label":"Tốt"}]
+            "ratingThresholds":[{"minScore":"0","label":"Kém"},{"minScore":"8.1","label":"Tốt"}]
             """;
 
     private DrlFormFixture() {}
@@ -38,13 +37,36 @@ public final class DrlFormFixture {
     }
 
     public static long legacyFormWithoutZeroRating(JdbcTemplate jdbc) {
-        // Reproduce a pre-V104 form inside the fixture transaction. New forms require a zero threshold.
+        return legacyForm(jdbc, BigDecimal.valueOf(100), null);
+    }
+
+    public static long legacyFormWithCeiling(JdbcTemplate jdbc, String criterionMaximum) {
+        // Keep the form and group caps high to isolate the original criterion ceiling.
+        return legacyForm(jdbc, new BigDecimal("999.99"), new BigDecimal(criterionMaximum));
+    }
+
+    // Reproduce pre-migration data inside a fixture transaction without relaxing the creation procedure.
+    private static long legacyForm(JdbcTemplate jdbc, BigDecimal maximum, BigDecimal criterionMaximum) {
         jdbc.execute("EXECUTE AS USER = 'drl_form_executor'");
         try {
             long form = DrlDossierFixture.insert(jdbc, """
                     INSERT dbo.RLBieuMau (MaBieuMau, SoPhienBan, TenBieuMau, DiemToiDa, DaNiemPhong)
-                    VALUES (?, 1, N'Synthetic legacy V17 form', 100, 0)
-                    """, newCode());
+                    VALUES (?, 1, N'Synthetic legacy form', ?, 0)
+                    """, newCode(), maximum);
+            if (criterionMaximum != null) {
+                long group = DrlDossierFixture.insert(jdbc, """
+                        INSERT dbo.RLNhomTieuChi (BieuMauID, TenNhom, ThuTu, DiemToiDa)
+                        VALUES (?, N'Test', 1, ?)
+                        """, form, maximum);
+                jdbc.update("""
+                        INSERT dbo.RLBieuMauCT (NhomTieuChiID, MaNoiDung, LoaiDong, NoiDung, ThuTu, DiemToiDa)
+                        VALUES (?, N'SCORE', 0, N'Test score', 1, ?)
+                        """, group, criterionMaximum);
+                jdbc.update("""
+                        INSERT dbo.RLXepLoai (BieuMauID, DiemToiThieu, TenXepLoai)
+                        VALUES (?, 0, N'Test'), (?, ?, N'Legacy')
+                        """, form, form, criterionMaximum);
+            }
             jdbc.update("UPDATE dbo.RLBieuMau SET DaNiemPhong=1 WHERE ID=?", form);
             return form;
         } finally {

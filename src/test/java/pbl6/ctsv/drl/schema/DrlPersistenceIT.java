@@ -333,9 +333,9 @@ class DrlPersistenceIT {
             assertThat(f.form().getPhienBanGocId()).isEqualTo(f.baseFormId());
             assertThat(f.form().getSoPhienBan()).isEqualTo(2);
             assertThat(f.form().getHuongDanChung()).isEqualTo(FORM_INSTRUCTIONS);
-            assertThat(f.group().getDiemToiDa()).isEqualByComparingTo("99.99");
+            assertThat(f.group().getDiemToiDa()).isEqualByComparingTo("99.9");
             assertThat(f.criterion().getNoiDung()).isEqualTo(CRITERION_CONTENT);
-            assertThat(f.criterion().getDiemToiDa()).isEqualByComparingTo("80.25");
+            assertThat(f.criterion().getDiemToiDa()).isEqualByComparingTo("80.2");
             assertThat(f.guidance().getTieuChiChaId()).isEqualTo(f.criterion().getId());
             assertThat(f.guidance().getDiemToiDa()).isNull();
             completeValues(f);
@@ -651,15 +651,15 @@ class DrlPersistenceIT {
         var entities = new ArrayList<DrlEntity>();
         long baseFormId = DrlFormFixture.call(jdbc, null, DrlFormFixture.createPayload(code)).id();
         long formId = DrlFormFixture.call(jdbc, baseFormId, """
-                {"title":"Biểu mẫu rèn luyện tiếng Việt Đà Nẵng","generalInstructions":"%s","maxScore":"100.00","groups":[
-                  {"displayOrder":7,"name":"Ý thức học tập","maxScore":"99.99","criteria":[
-                    {"criterionCode":"ĐRL.1","kind":"SCORING","displayOrder":3,"content":"%s","outlineLabel":"I.1.a","maxScore":"80.25"},
+                {"title":"Biểu mẫu rèn luyện tiếng Việt Đà Nẵng","generalInstructions":"%s","maxScore":"100.0","groups":[
+                  {"displayOrder":7,"name":"Ý thức học tập","maxScore":"99.9","criteria":[
+                    {"criterionCode":"ĐRL.1","kind":"SCORING","displayOrder":3,"content":"%s","outlineLabel":"I.1.a","maxScore":"80.2"},
                     {"criterionCode":"HD.1","kind":"GUIDANCE","displayOrder":4,"content":"Hướng dẫn chấm","parentCriterionCode":"ĐRL.1"}
                   ]},
-                  {"displayOrder":8,"name":"Nhóm bổ sung","maxScore":"0.01","criteria":[
-                    {"criterionCode":"ĐRL.2","kind":"SCORING","displayOrder":1,"content":"Tiêu chí bổ sung","maxScore":"0.01"}
+                  {"displayOrder":8,"name":"Nhóm bổ sung","maxScore":"0.1","criteria":[
+                    {"criterionCode":"ĐRL.2","kind":"SCORING","displayOrder":1,"content":"Tiêu chí bổ sung","maxScore":"0.1"}
                   ]}
-                ],"ratingThresholds":[{"minScore":"0.00","label":"Chưa đạt"},{"minScore":"20.10","label":"Đạt yêu cầu"}]}
+                ],"ratingThresholds":[{"minScore":"0.0","label":"Chưa đạt"},{"minScore":"20.1","label":"Đạt yêu cầu"}]}
                 """.formatted(FORM_INSTRUCTIONS, CRITERION_CONTENT)).id();
         var form = repo.find(RlBieuMau.class, formId).orElseThrow();
         var criterion = loadCriterion(formId, 7, "ĐRL.1");

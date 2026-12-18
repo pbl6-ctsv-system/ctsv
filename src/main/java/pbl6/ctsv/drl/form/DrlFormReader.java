@@ -132,7 +132,12 @@ public final class DrlFormReader {
 
     private static String score(ResultSet row, String column) throws SQLException {
         BigDecimal value = row.getBigDecimal(column);
-        return value == null ? null : value.setScale(2).toPlainString();
+        if (value == null) {
+            return null;
+        }
+        // Preserve any significant hundredths in a previously sealed form.
+        int scale = Math.max(1, value.stripTrailingZeros().scale());
+        return value.setScale(scale).toPlainString();
     }
 
     private record Header(Item item, String instructions) {}

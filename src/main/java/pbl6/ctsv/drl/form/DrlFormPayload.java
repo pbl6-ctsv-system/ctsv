@@ -34,7 +34,7 @@ public final class DrlFormPayload {
             "outlineLabel", "maxScore", "parentCriterionCode");
     private static final Set<String> RATING = Set.of("minScore", "label");
     private static final Pattern FIELD_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]{0,63}");
-    private static final Pattern SCORE = Pattern.compile("0*([0-9]{1,3}(?:\\.[0-9]{1,2})?)");
+    private static final Pattern SCORE = Pattern.compile("0*([0-9]{1,3}(?:\\.[0-9])?)");
     private static final JsonMapper JSON = JsonMapper.builder(JsonFactory.builder()
                     .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(8).build())
                     .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -177,7 +177,7 @@ public final class DrlFormPayload {
         var value = object.path(name);
         var match = SCORE.matcher(value.isTextual() ? value.textValue() : "");
         if (!match.matches()) {
-            throw invalidField(field(path, name), "Điểm phải là chuỗi từ 0 đến 999.99 với tối đa hai chữ số lẻ.");
+            throw invalidField(field(path, name), "Điểm phải là chuỗi từ 0 đến 999.9 với tối đa một chữ số lẻ.");
         }
         var number = new BigDecimal(match.group(1)).stripTrailingZeros();
         object.put(name, number.toPlainString());

@@ -8,7 +8,7 @@
   color: var(--ed-text-1);
 }
 
-.header, .rowMeta, .total, .tree dl div {
+.header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -36,33 +36,44 @@
   text-decoration: none;
 }
 
-.results [translate="no"], .rowMeta [translate="no"] {
+.results [translate="no"] {
   font-family: var(--ed-font-mono);
   font-size: var(--ed-text-compact);
 }
 
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ed-sp-5);
+}
+
 .tree {
-  color: var(--ed-text-2);
+  color: var(--ed-text-1);
   line-height: 1.55;
   overflow-wrap: anywhere;
-}
-
-.tree h3 {
-  margin: 0 0 var(--ed-sp-2);
-  color: var(--ed-text-1);
-  font-size: var(--ed-text-base);
-}
-
-.tree details + h3 {
-  margin-top: var(--ed-sp-5);
+  font-variant-numeric: tabular-nums;
 }
 
 .total {
-  margin-bottom: var(--ed-sp-4);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ed-sp-1) var(--ed-sp-5);
+  margin-top: var(--ed-sp-2);
+  color: var(--ed-text-2);
 }
 
-.origin {
-  font-size: var(--ed-text-compact);
+.total strong, .criteria td:last-child {
+  color: var(--ed-accent);
+}
+
+.tree p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.tree .origin, .tree .instructions {
+  margin-top: var(--ed-sp-2);
   color: var(--ed-text-2);
 }
 
@@ -83,52 +94,147 @@
   outline-offset: 2px;
 }
 
-.tree details {
-  border-block: 1px solid var(--ed-border-strong);
+.criteria {
+  width: 100%;
+  table-layout: fixed;
+  margin-top: var(--ed-sp-4);
+  border: 1px solid var(--color-border);
+  border-spacing: 0;
+  border-radius: var(--ed-r-md);
+  overflow: hidden;
+  background: var(--ed-surface);
+  text-align: left;
 }
 
-.tree details + details {
-  border-top: 0;
+.criteria :is(th, td) {
+  padding: 10px 14px;
+  vertical-align: top;
+  text-align: inherit;
+  font-weight: 500;
 }
 
-.tree summary {
-  padding: var(--ed-sp-3) var(--ed-sp-1);
-  cursor: pointer;
-  color: var(--ed-text-1);
+.criteria thead th {
+  background: var(--ed-accent);
+  color: var(--ed-surface);
   font-weight: 600;
 }
 
-.tree summary:hover, .tree summary::marker {
-  color: var(--ed-accent);
+.criteria th:first-child {
+  width: 4rem;
+  text-align: center;
 }
 
-.tree summary:focus-visible {
-  outline: 2px solid var(--ed-accent);
-  outline-offset: 2px;
+.criteria :is(th, td):last-child {
+  width: 8rem;
+  text-align: right;
+  font-weight: 600;
 }
 
-.tree p {
-  margin: var(--ed-sp-1) 0 var(--ed-sp-3);
+.criteria tbody :is(th, td) {
+  border-top: 1px solid var(--color-border);
+}
+
+.criteria td:not(:last-child, [colspan]) {
   white-space: pre-wrap;
 }
 
-.criterion {
-  padding-top: var(--ed-sp-2);
-  border-top: 1px solid var(--ed-border);
+.group {
+  color: var(--ed-accent);
+  background: var(--color-secondary-bg);
 }
 
-.rowMeta {
-  font-size: var(--ed-text-sm);
+.group td:first-child {
+  padding: 0;
+}
+
+.group button, .criteria summary {
+  display: flex;
+  align-items: center;
+  gap: var(--ed-sp-2);
+  cursor: pointer;
+}
+
+.group button {
+  width: 100%;
+  padding: 10px 14px;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+.criteria summary {
+  justify-content: space-between;
+  min-height: 24px;
+}
+
+.criteria summary::-webkit-details-marker {
+  display: none;
+}
+
+.criteria svg {
+  flex-shrink: 0;
   color: var(--ed-accent);
 }
 
-.tree dl, .tree dd {
-  margin: 0;
+.criteria details:not([open]) svg {
+  transform: rotate(-90deg);
 }
 
-.tree dl div {
-  padding-block: var(--ed-sp-2);
-  border-bottom: 1px solid var(--ed-border);
+.criteria :is(button, summary):focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: -2px;
+}
+
+.criteria ul {
+  margin: var(--ed-sp-2) 0 0;
+  padding-left: var(--ed-sp-5);
+  color: var(--ed-text-2);
+  font-size: var(--ed-text-compact);
+  font-weight: 400;
+}
+
+.criteria li::marker {
+  color: var(--ed-accent);
+}
+
+.criteria li + li {
+  margin-top: var(--ed-sp-1);
+}
+
+.ratingTitle {
+  font-size: var(--ed-text-base);
+  margin: var(--ed-sp-4) 0 var(--ed-sp-2);
+}
+
+.ratings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--ed-r-md);
+  overflow: hidden;
+  background: var(--color-border);
+}
+
+.ratings div {
+  flex: 1 1 6.25rem;
+  padding: var(--ed-sp-2) var(--ed-sp-1);
+  background: var(--ed-surface);
+  text-align: center;
+}
+
+.ratings dt {
+  font-weight: 600;
+  color: var(--ed-accent);
+}
+
+.ratings dd {
+  margin: 0;
+  font-size: var(--ed-text-compact);
 }
 
 @media (min-width: 641px) {
@@ -142,7 +248,29 @@
 }
 
 @media (max-width: 640px) {
-  .results a, .tree summary {
+  .total {
+    column-gap: var(--ed-sp-3);
+    font-size: var(--ed-text-compact);
+  }
+
+  .ratings div {
+    flex-basis: 30%;
+  }
+
+  .criteria :is(th, td), .group button {
+    padding: 10px 6px;
+    font-size: var(--ed-text-compact);
+  }
+
+  .criteria th:first-child {
+    width: 2.5rem;
+  }
+
+  .criteria :is(th, td):last-child {
+    width: 5.5rem;
+  }
+
+  .results a, .detail button, .criteria summary {
     min-height: 44px;
   }
 }

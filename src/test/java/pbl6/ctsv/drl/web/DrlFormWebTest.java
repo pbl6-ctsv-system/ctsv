@@ -137,7 +137,10 @@ class DrlFormWebTest {
     @Test
     void reportsOriginalArrayPathWithoutTrustingClientIds() throws Exception {
         String valid = DrlFormFixture.createPayload("FORM");
-        mvc.perform(as(17, write(PATH).content(valid.replace("\"7.25\"", "7.25"))))
+        mvc.perform(as(17, write(PATH + "/1/phien-ban").content(DrlFormFixture.derivePayload().replace("8.1", "8.15"))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors[0].field").value("ratingThresholds[1].minScore"));
+        mvc.perform(as(17, write(PATH).content(valid.replace("\"7.2\"", "7.2"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("groups[0].criteria[2].maxScore"));
         mvc.perform(as(17, write(PATH).content(valid.replace("\"title\":", "\"actorUserId\":\"17\",\"title\":"))))

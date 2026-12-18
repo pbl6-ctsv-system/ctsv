@@ -7,7 +7,7 @@ export function formatCount(value: number): string {
 }
 
 export function formatScore(value: string): string {
-  return value.replace(/\.00$/, '').replace('.', ',');
+  return value.replace('.', ',');
 }
 
 export function plainText(value: string): string {

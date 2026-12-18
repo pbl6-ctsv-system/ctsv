@@ -1,8 +1,6 @@
 package pbl6.ctsv.drl.form;
 
 import org.junit.jupiter.api.Tag;
-import pbl6.ctsv.drl.fixture.DrlDossierFixture;
-import pbl6.ctsv.drl.fixture.DrlFormFixture;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
 import com.microsoft.sqlserver.jdbc.SQLServerException;
 import java.math.BigDecimal;
@@ -75,9 +73,9 @@ class DrlFormSealIT {
                     .containsEntry("ParentScore", new BigDecimal("0.00")).containsEntry("GuidanceScore", null);
             assertThat(guidance.get("GuidanceGroup")).isEqualTo(guidance.get("ParentGroup"));
             assertThat(jdbc.queryForObject("SELECT DiemToiDa FROM dbo.RLBieuMauCT WHERE ID=?", BigDecimal.class,
-                    criterionId(jdbc, version.id(), 3, "ONE"))).isEqualTo(new BigDecimal("7.25"));
+                    criterionId(jdbc, version.id(), 3, "ONE"))).isEqualTo(new BigDecimal("7.20"));
             assertThat(jdbc.queryForList("SELECT DiemToiThieu FROM dbo.RLXepLoai WHERE BieuMauID=? ORDER BY DiemToiThieu",
-                    BigDecimal.class, version.id())).containsExactly(new BigDecimal("0.00"), new BigDecimal("8.15"));
+                    BigDecimal.class, version.id())).containsExactly(new BigDecimal("0.00"), new BigDecimal("8.10"));
         });
     }
 
@@ -218,16 +216,24 @@ class DrlFormSealIT {
                 Arguments.of("reject a whitespace-only title while preserving valid multiline text",
                         "Mẫu điểm rèn luyện tổng hợp", "\\t\\n", 51726),
                 Arguments.of("reject a padded criterion kind", "\"SCORING\"", "\"SCORING \"", 51726),
-                Arguments.of("reject excess decimal precision before SQL rounding", "\"7.25\"", "\"7.251\"", 51726),
-                Arguments.of("reject a score sent as a JSON number", "\"7.25\"", "7.25", 51726),
-                Arguments.of("reject a scoring line beyond the group ceiling", "\"7.25\"", "\"10.01\"", 51726),
+                Arguments.of("reject a form maximum with a redundant second decimal",
+                        "\"10\",\"generalInstructions\"", "\"10.00\",\"generalInstructions\"", 51726),
+                Arguments.of("reject a group maximum with a redundant second decimal",
+                        "\"10\",\"criteria\"", "\"10.00\",\"criteria\"", 51726),
+                Arguments.of("reject out-of-range form and group ceilings", "\"10\"", "\"1000\"", 51726),
+                Arguments.of("reject trailing hundredths", "\"7.2\"", "\"2.30\"", 51726),
+                Arguments.of("reject a criterion in hundredths", "\"7.2\"", "\"2.35\"", 51726),
+                Arguments.of("reject a threshold in hundredths", "\"8.1\"", "\"8.15\"", 51726),
+                Arguments.of("reject excess decimal precision before SQL rounding", "\"7.2\"", "\"7.251\"", 51726),
+                Arguments.of("reject a score sent as a JSON number", "\"7.2\"", "7.2", 51726),
+                Arguments.of("reject a scoring line beyond the group ceiling", "\"7.2\"", "\"10.1\"", 51726),
                 Arguments.of("reject group ceilings whose total differs from the form ceiling",
-                        "\"name\":\"Nhóm tiêu chí\",\"maxScore\":\"10\"", "\"name\":\"Nhóm tiêu chí\",\"maxScore\":\"9\"", 51726),
+                        "\"10\",\"criteria\"", "\"9\",\"criteria\"", 51726),
                 Arguments.of("reject a duplicate criterion code under the database collation", "\"TWO\"", "\"one\"", 51726),
                 Arguments.of("reject duplicate criterion display order in a group", "\"displayOrder\":6", "\"displayOrder\":5", 51726),
-                Arguments.of("reject duplicate thresholds with different decimal spelling", "\"8.15\"", "\"0.00\"", 51726),
-                Arguments.of("reject a rating scale without a zero threshold", "\"minScore\":\"0\"", "\"minScore\":\"0.01\"", 51726),
-                Arguments.of("reject a threshold beyond the form ceiling", "\"8.15\"", "\"10.01\"", 51726),
+                Arguments.of("reject duplicate thresholds with different decimal spelling", "\"8.1\"", "\"0.0\"", 51726),
+                Arguments.of("reject a rating scale without a zero threshold", "\"minScore\":\"0\"", "\"minScore\":\"0.1\"", 51726),
+                Arguments.of("reject a threshold beyond the form ceiling", "\"8.1\"", "\"10.1\"", 51726),
                 Arguments.of("reject case-variant JSON property keys under binary collation",
                         "\"title\":", "\"Title\":", 51726),
                 Arguments.of("reject guidance whose parent is another guidance line", "\"parentCriterionCode\":\"ZERO\"",

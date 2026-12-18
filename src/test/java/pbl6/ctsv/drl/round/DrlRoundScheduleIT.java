@@ -42,7 +42,7 @@ class DrlRoundScheduleIT {
     @ParameterizedTest
     @ValueSource(strings = {"2.31", "2.35", "2.4"})
     void individualScoresRequireTenthsWithinTheOriginalCeiling(String invalid) throws Exception {
-        withClass("2.35", (jdbc, data) -> {
+        withLegacyCeiling("2.35", (jdbc, data) -> {
             assertThat(jdbc.update("""
                     INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemCN) VALUES (?, ?, 2.3)
                     """, data.first(), data.criterion())).isOne();
@@ -54,7 +54,7 @@ class DrlRoundScheduleIT {
     @ParameterizedTest
     @ValueSource(strings = {"2.31", "2.35", "2.4"})
     void classScoresRequireTenthsWithinTheOriginalCeiling(String invalid) throws Exception {
-        withClass("2.35", (jdbc, data) -> {
+        withLegacyCeiling("2.35", (jdbc, data) -> {
             jdbc.update("UPDATE dbo.RLPhieu SET XacNhanSV = 1, NgayXNSV = SYSUTCDATETIME() WHERE ID = ?", data.first());
             assertThat(jdbc.update("""
                     INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemLop) VALUES (?, ?, 2.3)
@@ -66,7 +66,7 @@ class DrlRoundScheduleIT {
 
     @Test
     void oneInvalidCellRejectsTheWholeBatch() throws Exception {
-        withClass("2.35", (jdbc, data) -> rejects(51714, () -> jdbc.update("""
+        withLegacyCeiling("2.35", (jdbc, data) -> rejects(51714, () -> jdbc.update("""
                 INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemCN) VALUES (?, ?, 0), (?, ?, 2.31)
                 """, data.first(), data.criterion(), data.second(), data.criterion())));
     }
@@ -74,7 +74,7 @@ class DrlRoundScheduleIT {
     @ParameterizedTest
     @ValueSource(strings = {"999.95", "999.99"})
     void highestRepresentableTenthFitsBothColumns(String maximum) throws Exception {
-        withClass(maximum, (jdbc, data) -> {
+        withLegacyCeiling(maximum, (jdbc, data) -> {
             assertThat(jdbc.update("""
                     INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemCN) VALUES (?, ?, 999.9)
                     """, data.first(), data.criterion())).isOne();
@@ -247,12 +247,12 @@ class DrlRoundScheduleIT {
     }
 
     private static void withClass(BiConsumer<JdbcTemplate, DrlDossierFixture.ClassData> scenario) throws Exception {
-        withClass("100", scenario);
+        withClass(DrlDossierFixture::create, scenario);
     }
 
-    private static void withClass(String criterionMaximum,
-                                  BiConsumer<JdbcTemplate, DrlDossierFixture.ClassData> scenario) throws Exception {
-        withClass(jdbc -> DrlDossierFixture.create(jdbc, criterionMaximum), scenario);
+    private static void withLegacyCeiling(String maximum,
+                                          BiConsumer<JdbcTemplate, DrlDossierFixture.ClassData> scenario) throws Exception {
+        withClass(jdbc -> DrlDossierFixture.createWithLegacyCeiling(jdbc, maximum), scenario);
     }
 
     private static void withClass(Function<JdbcTemplate, DrlDossierFixture.ClassData> fixture,

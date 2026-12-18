@@ -174,7 +174,7 @@ function testApi(grants, options) {
     if (method === 'GET' && pathName === formsApi) {
       if (!manage) return problem(route, 403, 'PERMISSION_DENIED');
       const forms = [{
-        formVersionId, formCode, title: formTitle, maxScore: '100.00',
+        formVersionId, formCode, title: formTitle, maxScore: '100.0',
         formVersion: 1, baseFormVersionId: null, baseFormVersion: null, allowedActions: ['adjust'],
       }];
       const code = url.searchParams.get('formCode');

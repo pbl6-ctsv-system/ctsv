@@ -18,6 +18,14 @@ function Read-DrlVerifiedBytes([string]$Path, [string]$Digest, [string]$Format) 
     return ,$bytes
 }
 
+function ConvertFrom-DrlCsvScore([string]$Score) {
+    # The original CSVs use two decimal places. Only a trailing zero may be removed.
+    if ($Score -cnotmatch '^([0-9]+\.[0-9])0\z') {
+        throw 'RL2120 CSV score cannot be converted exactly to one decimal place.'
+    }
+    return $Matches[1]
+}
+
 function Get-DrlCsvForm([string]$Directory) {
     if (-not (Test-Path -LiteralPath $Directory -PathType Container)) { throw 'RL2120 CSV source directory not found.' }
     $Directory = (Resolve-Path -LiteralPath $Directory).ProviderPath
@@ -49,24 +57,27 @@ function Get-DrlCsvForm([string]$Directory) {
                 displayOrder = [long]$row.ThuTu
                 content = $row.NoiDung
                 outlineLabel = if ($row.MucLuc) { $row.MucLuc }
-                maxScore = if ($row.DiemToiDa) { $row.DiemToiDa }
+                maxScore = if ($row.DiemToiDa) { ConvertFrom-DrlCsvScore $row.DiemToiDa }
                 parentCriterionCode = if ($row.TieuChiChaID) { $codeById[$row.TieuChiChaID] }
             }
         }
         [ordered]@{
             displayOrder = [long]$group.ThuTu
             name = $group.TenNhom
-            maxScore = $group.DiemToiDa
+            maxScore = ConvertFrom-DrlCsvScore $group.DiemToiDa
             criteria = @($criteria)
         }
     }
     $ratings = foreach ($rating in $data.RLXepLoai) {
-        [ordered]@{ minScore = $rating.DiemToiThieu; label = $rating.TenXepLoai }
+        [ordered]@{
+            minScore = ConvertFrom-DrlCsvScore $rating.DiemToiThieu
+            label = $rating.TenXepLoai
+        }
     }
     return [ordered]@{
         formCode = $form.MaBieuMau
         title = $form.TenBieuMau
-        maxScore = $form.DiemToiDa
+        maxScore = ConvertFrom-DrlCsvScore $form.DiemToiDa
         generalInstructions = $form.HuongDanChung
         groups = @($groups)
         ratingThresholds = @($ratings)
@@ -180,7 +191,7 @@ function Invoke-DrlReferenceSeed($Token, $Form, [switch]$Apply) {
 }
 
 $template = Join-Path $PSScriptRoot 'templates/RL2120-v1.json'
-$bytes = Read-DrlVerifiedBytes $template '227a3b3ffe89d72d5f5af3ddb04e0458bdc93dbb75159c971259016fc47e81a7' 'JSON'
+$bytes = Read-DrlVerifiedBytes $template '4dd15d2f0e38bf93baabe99509f49242427cba50855ff3a4958f563a0c9d6434' 'JSON'
 # Preserve object property order even on PowerShell 7.0–7.2.
 $reference = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
 if ($PSBoundParameters.ContainsKey('SourceCsvDirectory')) {

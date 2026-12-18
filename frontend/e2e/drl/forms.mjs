@@ -30,7 +30,8 @@ after(async () => {
 const originalId = '9007199254740993';
 const nextId = '9007199254740995';
 const secondId = '9007199254740997';
-const inspect = page => page.locator('aside[aria-label="Chi tiết biểu mẫu"]');
+const formPage = page => page.getByRole('region', { name: 'Chi tiết biểu mẫu' });
+const back = page => button(formPage(page), 'Quay lại');
 const view = (page, code = 'RL2120', version = 1) =>
   page.getByRole('link', { name: new RegExp(`^Xem ${code} phiên bản ${version}(?: · |$)`) });
 const field = (page, name) => page.locator(`[name="${name}"]`);
@@ -54,6 +55,9 @@ function formsApi(options) {
   };
   const forms = [detail(reference, initial, !options.readOnly)];
   if (options.legacy) forms[0].groups = [];
+  if (options.legacyScore) {
+    forms[0].groups[0].criteria[0].maxScore = '7.25';
+  }
   if (options.paged) {
     for (let n = 1; n <= 20; n++) {
       forms.push({ ...forms[0], formVersionId: String(n), formCode: 'RL' + (3000 + n) });
@@ -69,6 +73,7 @@ function formsApi(options) {
   async function respond(route, url) {
     const request = route.request();
     if (request.method() === 'GET' && url.pathname === api) {
+      if (options.listDelay?.pending) await options.listDelay.pending;
       const code = url.searchParams.get('formCode');
       const filtered = forms.filter(form => !code || form.formCode === code)
         .map(({ groups, generalInstructions, ratingThresholds, ...item }) => item);
@@ -93,6 +98,7 @@ function formsApi(options) {
     const headers = request.headers();
     const body = request.postDataJSON();
     posts.push({ path: url.pathname, key: headers['idempotency-key'], ifMatch: headers['if-match'], body });
+    if (options.conflictingCode && posts.length === 1) return problem(route, 409, 'DRL_FORM_CODE_EXISTS');
     if (options.postDenied) return problem(route, 403, 'PERMISSION_DENIED');
     if (options.inProgress && posts.length === 1) return problem(route, 409, 'IDEMPOTENCY_IN_PROGRESS');
     if (options.inProgress && posts.length === 2) {
@@ -197,16 +203,24 @@ test('DRL-102 · lọc mã giữ focus khi nhập chậm và bỏ lọc hiển t
 });
 
 test('DRL-102 · phân trang phía máy chủ và giữ trang khi quay lại chi tiết', async t => {
-  const { page } = await session(t, { paged: true });
+  const listDelay = {};
+  const { page, calls } = await session(t, { paged: true, listDelay });
   await page.goto(origin + path);
   await view(page).waitFor();
   assert.equal(await view(page, 'RL3020').count(), 0);
   await button(page, 'Trang sau').click();
   await view(page, 'RL3020').click();
-  await inspect(page).getByText(reference.title, { exact: true }).waitFor();
+  await formPage(page).getByText(reference.title, { exact: true }).waitFor();
+  assert.equal(await page.getByRole('table', { name: 'Các phiên bản biểu mẫu' }).count(), 0);
   assert.equal(new URL(page.url()).searchParams.get('page'), '1');
+  const listReads = calls.filter(url => url === api).length;
+  await page.reload();
+  await formPage(page).getByText(reference.title, { exact: true }).waitFor();
+  assert.equal(calls.filter(url => url === api).length, listReads);
+  await back(page).click();
+  await view(page, 'RL3020').click();
   await page.goBack();
-  await inspect(page).waitFor({ state: 'detached' });
+  await formPage(page).waitFor({ state: 'detached' });
   await view(page, 'RL3020').waitFor();
   const size = page.getByRole('combobox', { name: 'Số dòng mỗi trang' });
   assert.equal(await size.count(), 1);
@@ -214,7 +228,19 @@ test('DRL-102 · phân trang phía máy chủ và giữ trang khi quay lại chi
   await view(page).waitFor();
   await view(page, 'RL3020').waitFor();
   await page.reload();
+  assert.equal(await size.inputValue(), '50');
+  await view(page, 'RL3020').click();
+  const pending = Promise.withResolvers();
+  listDelay.pending = pending.promise;
+  const filter = page.getByRole('searchbox', { name: 'Mã biểu mẫu' });
+  try {
+    await back(page).click();
+    await filter.focus();
+  } finally {
+    pending.resolve();
+  }
   await view(page, 'RL3020').waitFor();
+  assert.ok(await filter.evaluate(el => el === document.activeElement));
   assert.equal(await size.inputValue(), '50');
   assert.equal(new URL(page.url()).searchParams.has('page'), false);
 });
@@ -228,7 +254,7 @@ test('DRL-102 · không hiện nút tạo hoặc kế thừa khi thiếu allowed
   const { page } = await session(t, { readOnly: true });
   await page.goto(origin + path);
   await view(page).click();
-  await inspect(page).getByText(reference.title, { exact: true }).waitFor();
+  await formPage(page).getByText(reference.title, { exact: true }).waitFor();
   assert.equal(await button(page, 'Tạo biểu mẫu').count(), 0);
   assert.equal(await button(page, 'Tạo phiên bản mới').count(), 0);
 });
@@ -242,33 +268,91 @@ for (const viewport of VIEWPORTS) {
     await view(page).waitFor();
     await capture(page, 'list');
     if (checkA11y) await assertNoA11yViolations(page, `forms-list-${size}`);
+    if (viewport.width === 960) {
+      await button(page, 'Tạo biểu mẫu').click();
+      await capture(page, 'create');
+      await button(page, 'Quay lại').click();
+    }
     await view(page).focus();
     await page.keyboard.press('Enter');
-    await inspect(page).getByText(reference.title, { exact: true }).waitFor();
-    await button(inspect(page), 'Tạo phiên bản mới').waitFor();
-    await capture(page, 'detail');
-    if (checkA11y) await assertNoA11yViolations(page, `forms-detail-${size}`);
-    const group = inspect(page).locator('details').filter({ hasText: reference.groups[0].name }).first();
-    await group.locator('summary').click();
-    const firstCode = reference.groups[0].criteria[0].criterionCode;
-    await group.getByText('Hướng dẫn cho ' + firstCode, { exact: true }).first().waitFor();
-    await capture(page, 'criteria');
-    if (viewport === DESKTOP) await assertNoA11yViolations(page, `forms-criteria-${size}`);
-    await page.keyboard.press('Escape');
-    await inspect(page).waitFor({ state: 'detached' });
-    if (viewport.width < 1440) {
-      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.startsWith('Xem RL2120 phiên bản 1 · '));
+    await formPage(page).getByText(reference.title, { exact: true }).waitFor();
+    await button(formPage(page), 'Tạo phiên bản mới').waitFor();
+    assert.equal(await view(page).count(), 0);
+    const thresholds = formPage(page).locator('dl');
+    assert.ok(await thresholds.isVisible());
+    assert.deepEqual(await thresholds.locator('dt').allTextContents(), reference.ratingThresholds.map(t => t.label));
+    const table = formPage(page).getByRole('table', { name: 'Tiêu chí đánh giá' });
+    assert.equal(await table.count(), 1);
+    const positions = await formPage(page).locator('h1, dl, table').evaluateAll(els => els.map(el => el.tagName));
+    assert.deepEqual(positions, ['H1', 'DL', 'TABLE']);
+    const groups = table.locator('tbody');
+    assert.equal(await groups.count(), reference.groups.length);
+    for (const [index, group] of reference.groups.entries()) {
+      const section = groups.nth(index);
+      const criteria = group.criteria.filter(row => row.kind === 'SCORING');
+      assert.deepEqual(await section.getByRole('rowheader').allTextContents(),
+        criteria.map(row => row.outlineLabel + '.'));
+      assert.deepEqual(await section.locator('li').allTextContents(),
+        group.criteria.filter(row => row.kind === 'GUIDANCE').map(row => row.content));
     }
+    const [first, note] = reference.groups[0].criteria;
+    assert.equal(await table.getByText(first.criterionCode, { exact: false }).count(), 0);
+    const firstRow = groups.first().getByRole('row').nth(1);
+    const firstNote = firstRow.getByText(note.content, { exact: true });
+    assert.ok(await firstNote.isVisible());
+    await firstRow.locator('summary').click();
+    assert.ok(await firstNote.isHidden());
+    assert.ok(await firstRow.getByText(first.content, { exact: true }).isVisible());
+    await firstRow.locator('summary').click();
+    const toggle = groups.first().getByRole('button', { name: 'Nhóm 1. ' + reference.groups[0].name });
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(await groups.first().getByRole('row').count(), 1);
+    assert.ok(await groups.nth(1).getByRole('row').nth(1).isVisible());
+    await toggle.click();
+    assert.ok(await firstNote.isVisible());
+    await back(page).scrollIntoViewIfNeeded();
+    const bounds = await back(page).boundingBox();
+    assert.ok(bounds.y >= 0 && bounds.y < viewport.height / 2);
+    await capture(page, 'criteria');
+    if (checkA11y) await assertNoA11yViolations(page, `forms-criteria-${size}`);
+    await back(page).click();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.startsWith('Xem RL2120 phiên bản 1 · '));
     await view(page).click();
-    await button(inspect(page), 'Tạo phiên bản mới').click();
+    await button(formPage(page), 'Tạo phiên bản mới').click();
     const title = field(page, 'title');
     await title.waitFor();
     assert.equal(await title.inputValue(), reference.title);
+    assert.equal(await page.getByRole('heading', { name: 'Tạo phiên bản mới', exact: true }).count(), 1);
+    assert.equal(await field(page, 'formCode').count(), 0);
+    const headings = await page.locator('form h2').allTextContents();
+    assert.deepEqual(headings, ['Thông tin chung', 'Ngưỡng xếp loại', 'Nhóm tiêu chí']);
     await capture(page, 'editor');
-    if (viewport === DESKTOP) await assertNoA11yViolations(page, `forms-editor-${size}`);
+    assert.equal(await page.locator('form [name$=".criterionCode"], form select').count(), 0);
+    const firstCriterion = page.getByRole('group', { name: 'Tiêu chí 1', exact: true }).first();
+    assert.equal(await firstCriterion.locator('textarea').count(), 3);
+    assert.equal(await firstCriterion.getByLabel('Hướng dẫn 1', { exact: true }).inputValue(), note.content);
+    assert.equal(await firstCriterion.locator('[name$=".maxScore"]').count(), 1);
+    const firstGroup = page.locator('form details').first();
+    await firstGroup.locator('summary').evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await capture(page, 'group');
+    await firstGroup.locator('summary').click();
+    assert.ok(await field(page, 'groups[0].name').isHidden());
+    await firstGroup.locator('summary').click();
+    assert.equal(await field(page, 'groups[0].name').inputValue(), reference.groups[0].name);
+    await button(page, 'Thêm tiêu chí').first().evaluate(el => el.scrollIntoView({ block: 'center' }));
+    for (const name of ['Quay lại', 'Kiểm tra và tạo']) {
+      const target = await button(page, name).evaluate(el => {
+        const b = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+        return { clickable: el.contains(hit), y: b.y, x: b.x, cover: hit?.tagName };
+      });
+      assert.ok(target.clickable, name + ' ' + JSON.stringify(target));
+    }
     const submitBounds = await button(page, 'Kiểm tra và tạo').boundingBox();
     assert.ok(submitBounds.y >= 0 && submitBounds.y + submitBounds.height <= viewport.height,
-      'Long forms keep the action visible before scrolling');
+      `Keep the submit button visible after scrolling: ${JSON.stringify(submitBounds)}`);
+    if (checkA11y) await assertNoA11yViolations(page, `forms-editor-${size}`);
     await button(page, 'Kiểm tra và tạo').click();
     await button(page.getByRole('dialog'), 'Xác nhận tạo').waitFor();
     await capture(page, 'confirm');
@@ -284,14 +368,15 @@ test('DRL-102 · phản hồi chậm của mẫu cũ không thay nội dung mẫ
   let first;
   try {
     [first] = await Promise.all([page.waitForRequest(old), view(page).click()]);
+    await back(page).click();
     await view(page, 'RL2999').click();
-    await inspect(page).getByText('Phiếu đánh giá bổ sung', { exact: true }).waitFor();
+    await formPage(page).getByText('Phiếu đánh giá bổ sung', { exact: true }).waitFor();
   } finally {
     slow.resolve();
   }
   const response = await first.response();
   if (response) await response.finished();
-  await button(inspect(page), 'Tạo phiên bản mới').click();
+  await button(formPage(page), 'Tạo phiên bản mới').click();
   assert.equal(await field(page, 'title').inputValue(), 'Phiếu đánh giá bổ sung');
 });
 
@@ -318,33 +403,101 @@ async function removeLast(page, name) {
   await Promise.all([waiting, button(page, name).last().click()]);
 }
 
-test('DRL-102 · thêm và bỏ nhóm, dòng, ngưỡng giữ đúng liên kết hướng dẫn khi gửi', async t => {
+test('DRL-102 · báo lỗi ngay khi rời ô điểm, giữ nguyên chuỗi sai và chỉ gửi sau khi sửa', async t => {
   const { page, posts } = await session(t);
   await page.goto(origin + path);
+  await view(page).click();
+  await button(formPage(page), 'Tạo phiên bản mới').click();
+  const threshold = field(page, 'ratingThresholds[1].minScore');
+  await threshold.fill('2.30');
+  await threshold.press('Tab');
+  assert.equal(await threshold.inputValue(), '2.30');
+  assert.equal(await threshold.getAttribute('aria-invalid'), 'true');
+  assert.equal(await field(page, 'maxScore').getAttribute('aria-invalid'), null);
+  assert.equal(posts.length, 0);
+  await threshold.fill('2,3');
+  const zero = field(page, 'ratingThresholds[0].minScore');
+  await zero.fill('0.00');
+  await zero.press('Enter');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'ratingThresholds[0].minScore'
+    && document.activeElement.getAttribute('aria-invalid') === 'true');
+  assert.equal(await zero.inputValue(), '0.00');
+  assert.equal(await page.getByText('Cần có ngưỡng xếp loại 0.', { exact: true }).count(), 0);
+  assert.equal(posts.length, 0);
+  await zero.fill('0');
+  await threshold.press('Enter');
+  await button(page.getByRole('dialog'), 'Xác nhận tạo').click();
+  await formPage(page).getByText(/Đã tạo RL2120 phiên bản 2/).waitFor();
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].body.ratingThresholds[1].minScore, '2.3');
+  await formPage(page).getByText('Từ 2,3 điểm', { exact: true }).waitFor();
+});
+
+test('DRL-102 · giữ trần cũ khi kế thừa, chỉ định dạng điểm hợp lệ và chặn gửi trực tiếp khi dư chữ số', async t => {
+  const { page, posts } = await session(t, { legacyScore: true });
+  await page.goto(origin + path);
+  await view(page).click();
+  await formPage(page).getByText('Tối đa 100,0 điểm', { exact: true }).waitFor();
+  await formPage(page).getByText('Từ 0,0 điểm', { exact: true }).waitFor();
+  await formPage(page).getByText('7,25 điểm', { exact: true }).waitFor();
+  await button(formPage(page), 'Tạo phiên bản mới').click();
+  const cap = field(page, 'groups[0].criteria[0].maxScore');
+  await button(page, 'Kiểm tra và tạo').click();
+  assert.equal(await cap.inputValue(), '7,25');
+  assert.equal(await cap.getAttribute('aria-invalid'), 'true');
+  assert.equal(await cap.evaluate(input => input === document.activeElement), true);
+  assert.equal(posts.length, 0);
+  await cap.fill('2');
+  await cap.press('Tab');
+  assert.equal(await cap.inputValue(), '2,0');
+  assert.equal(await cap.getAttribute('aria-invalid'), null);
+  await cap.fill('2.35');
+  await cap.press('Tab');
+  assert.equal(await cap.inputValue(), '2.35');
+  assert.equal(await cap.getAttribute('aria-invalid'), 'true');
+  await cap.fill('2,30');
+  await cap.press('Enter');
+  assert.equal(await cap.inputValue(), '2,30');
+  assert.equal(await cap.getAttribute('aria-invalid'), 'true');
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(posts.length, 0);
+  await cap.fill('2.3');
+  await cap.press('Tab');
+  assert.equal(await cap.inputValue(), '2,3');
+  await submit(page);
+  await formPage(page).getByText(/Đã tạo RL2120 phiên bản 2/).waitFor();
+  assert.equal(posts.length, 1);
+  assertPost(posts[0], api + '/' + originalId + '/phien-ban');
+  assert.equal(posts[0].body.groups[0].criteria[0].maxScore, '2.3');
+});
+
+test('DRL-102 · thêm và bỏ nhóm, dòng, ngưỡng giữ liên kết và cấp lại mã khi trùng', async t => {
+  const { page, posts } = await session(t, { conflictingCode: true });
+  await page.goto(origin + path);
   await button(page, 'Tạo biểu mẫu').click();
+  assert.equal(await page.getByRole('heading', { name: 'Tạo biểu mẫu tiêu chí', exact: true }).count(), 1);
+  assert.equal(await field(page, 'formCode').count(), 0);
+  assert.equal(await page.getByText('Mã dòng', { exact: true }).count(), 0);
+  await capture(page, 'create');
   const title = 'Đánh giá học tập và hoạt động xã hội';
   await fillFields(page, {
-    formCode: 'RL3002', title, maxScore: '10',
+    title, maxScore: '10',
     'groups[0].name': 'Học tập', 'groups[0].maxScore': '8',
-    'groups[0].criteria[0].criterionCode': 'HT01',
     'groups[0].criteria[0].maxScore': '8',
     'groups[0].criteria[0].content': 'Tham gia học tập.',
     'ratingThresholds[0].label': 'Cần cải thiện',
   });
-  await button(page, 'Thêm dòng').click();
-  await field(page, 'groups[0].criteria[1].kind').selectOption('GUIDANCE');
+  await button(page, 'Hướng dẫn').click();
   await fillFields(page, {
-    'groups[0].criteria[1].criterionCode': 'HD01',
     'groups[0].criteria[1].content': 'Tham gia đầy đủ các buổi thực hành.',
   });
-  await field(page, 'groups[0].criteria[1].parentCriterionCode').selectOption('HT01');
-  await button(page, 'Thêm dòng').click();
+  assert.equal(await field(page, 'groups[0].criteria[1].parentCriterionCode').count(), 0);
+  await button(page, 'Thêm tiêu chí').click();
   await field(page, 'groups[0].criteria[2].content').fill('Tiêu chí thêm nhầm');
-  await removeLast(page, 'Bỏ dòng');
+  await removeLast(page, 'Bỏ tiêu chí');
   await button(page, 'Thêm nhóm').click();
   await fillFields(page, {
     'groups[1].name': 'Hoạt động xã hội', 'groups[1].maxScore': '2',
-    'groups[1].criteria[0].criterionCode': 'XH01',
     'groups[1].criteria[0].maxScore': '2',
     'groups[1].criteria[0].content': 'Tham gia hoạt động cộng đồng.',
   });
@@ -352,7 +505,7 @@ test('DRL-102 · thêm và bỏ nhóm, dòng, ngưỡng giữ đúng liên kết
   await field(page, 'groups[2].name').fill('Nhóm thêm nhầm');
   await removeLast(page, 'Bỏ nhóm');
   await button(page, 'Thêm ngưỡng').click();
-  await fillFields(page, { 'ratingThresholds[1].label': 'Đạt', 'ratingThresholds[1].minScore': '0.00' });
+  await fillFields(page, { 'ratingThresholds[1].label': 'Đạt', 'ratingThresholds[1].minScore': '0.0' });
   await button(page, 'Thêm ngưỡng').click();
   await field(page, 'ratingThresholds[2].label').fill('Ngưỡng thêm nhầm');
   await removeLast(page, 'Bỏ ngưỡng');
@@ -363,15 +516,21 @@ test('DRL-102 · thêm và bỏ nhóm, dòng, ngưỡng giữ đúng liên kết
   assert.equal(posts.length, 0);
   await duplicate.fill('5');
   await submit(page);
-  await inspect(page).getByText(title, { exact: true }).waitFor();
+  await page.getByText(/đã cấp mã khác/).waitFor();
   assert.equal(posts.length, 1);
-  const { groups, ratingThresholds } = posts[0].body;
-  assert.deepEqual(groups.map(group => group.criteria.map(c => c.criterionCode)), [['HT01', 'HD01'], ['XH01']]);
+  await submit(page);
+  await formPage(page).getByText(title, { exact: true }).waitFor();
+  assert.equal(posts.length, 2);
+  assert.notEqual(posts[0].key, posts[1].key);
+  assert.notEqual(posts[0].body.formCode, posts[1].body.formCode);
+  assert.deepEqual(posts[1].body, { ...posts[0].body, formCode: posts[1].body.formCode });
+  const { groups, ratingThresholds } = posts[1].body;
+  assert.deepEqual(groups.map(group => group.criteria.map(c => c.criterionCode)), [['D001', 'D002'], ['D001']]);
   const guidance = groups[0].criteria[1];
   assert.equal(guidance.kind, 'GUIDANCE');
-  assert.equal(guidance.parentCriterionCode, 'HT01');
+  assert.equal(guidance.parentCriterionCode, 'D001');
   assert.equal(guidance.maxScore, null);
-  assert.deepEqual(ratingThresholds, [{ minScore: '0', label: 'Cần cải thiện' }, { minScore: '5', label: 'Đạt' }]);
+  assert.deepEqual(ratingThresholds, [{ minScore: '0.0', label: 'Cần cải thiện' }, { minScore: '5.0', label: 'Đạt' }]);
 });
 
 test('DRL-102 · giữ các ô lỗi còn lại, không cướp focus khi gõ và cảnh báo trước khi bỏ dữ liệu', async t => {
@@ -379,22 +538,21 @@ test('DRL-102 · giữ các ô lỗi còn lại, không cướp focus khi gõ v�
   await page.goto(origin + path);
   await button(page, 'Tạo biểu mẫu').click();
   await button(page, 'Kiểm tra và tạo').click();
-  const code = field(page, 'formCode');
-  await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'formCode');
-  assert.equal(await field(page, 'title').getAttribute('aria-invalid'), 'true');
-  // Type sequentially to verify editing one invalid field never hijacks focus to the next invalid field.
-  await code.pressSequentially('RL1030');
-  assert.equal(await code.evaluate(input => input === document.activeElement), true);
-  assert.equal(await code.inputValue(), 'RL1030');
-  assert.equal(await field(page, 'title').getAttribute('aria-invalid'), 'true');
-  assert.equal(await code.getAttribute('aria-invalid'), null);
+  const title = field(page, 'title');
+  await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'title');
+  assert.equal(await title.getAttribute('aria-invalid'), 'true');
+  await title.pressSequentially('PBL6');
+  assert.equal(await title.evaluate(input => input === document.activeElement), true);
+  assert.equal(await title.inputValue(), 'PBL6');
+  assert.equal(await field(page, 'maxScore').getAttribute('aria-invalid'), 'true');
+  assert.equal(await title.getAttribute('aria-invalid'), null);
   // Cross-field client validation clears immediately when fixing a sibling field.
   await field(page, 'maxScore').fill('10');
   await field(page, 'groups[0].maxScore').fill('10');
   assert.equal(await field(page, 'maxScore').getAttribute('aria-invalid'), null);
   page.once('dialog', dialog => dialog.dismiss());
   await button(page, 'Quay lại').click();
-  assert.equal(await code.inputValue(), 'RL1030');
+  assert.equal(await title.inputValue(), 'PBL6');
   assert.equal(posts.length, 0);
 });
 
@@ -402,7 +560,7 @@ test('DRL-102 · khóa gửi khi quyền ghi bị thu hồi trong lúc nhập', 
   const { page, posts } = await session(t, { postDenied: true });
   await page.goto(origin + path);
   await view(page).click();
-  await button(inspect(page), 'Tạo phiên bản mới').click();
+  await button(formPage(page), 'Tạo phiên bản mới').click();
   await submit(page);
   await page.getByRole('alert').filter({ hasText: /không có quyền/i }).waitFor();
   assert.equal(await field(page, 'title').isDisabled(), true);
@@ -415,7 +573,7 @@ test('DRL-102 · 409 đang xử lý chỉ gửi lại theo yêu cầu với cùn
   const { page, posts } = await session(t, { inProgress: true });
   await page.goto(origin + path);
   await view(page).click();
-  await button(inspect(page), 'Tạo phiên bản mới').click();
+  await button(formPage(page), 'Tạo phiên bản mới').click();
   await submit(page);
   for (const attempt of [1, 2]) {
     await button(page, 'Xác nhận lại').waitFor();
@@ -423,7 +581,7 @@ test('DRL-102 · 409 đang xử lý chỉ gửi lại theo yêu cầu với cùn
     assert.equal(await field(page, 'title').isDisabled(), true);
     await button(page, 'Xác nhận lại').click();
   }
-  await view(page, 'RL2120', 2).waitFor();
+  await formPage(page).getByText(/Đã tạo RL2120 phiên bản 2/).waitFor();
   assert.equal(posts.length, 3);
   assertPost(posts[0], api + '/' + originalId + '/phien-ban');
   assert.deepEqual(posts[1], posts[0]);
@@ -434,7 +592,7 @@ test('DRL-102 · bản cũ thiếu nhóm hiển thị đúng lỗi và đưa foc
   const { page, posts } = await session(t, { legacy: true });
   await page.goto(origin + path);
   await view(page).click();
-  await button(inspect(page), 'Tạo phiên bản mới').click();
+  await button(formPage(page), 'Tạo phiên bản mới').click();
   await button(page, 'Kiểm tra và tạo').click();
   const error = page.getByText('Thêm ít nhất một nhóm tiêu chí.', { exact: true });
   assert.equal(await error.count(), 1);
@@ -455,27 +613,107 @@ test('DRL-102 · chờ lọc không thay trang khi đã chọn một phiên bả
   const search = page.getByRole('searchbox', { name: 'Mã biểu mẫu' });
   await search.fill('RL2');
   await view(page).click();
-  await inspect(page).getByText(reference.title, { exact: true }).waitFor();
+  await formPage(page).getByText(reference.title, { exact: true }).waitFor();
   // The outstanding 300 ms filter must never close a newer selection.
   await page.waitForTimeout(450);
   assert.equal(new URL(page.url()).searchParams.get('formVersionId'), originalId);
-  assert.equal(await view(page).getAttribute('aria-label'), 'Xem RL2120 phiên bản 1 · ' + reference.title);
   await page.keyboard.press('Escape');
+  assert.equal(await view(page).getAttribute('aria-label'), 'Xem RL2120 phiên bản 1 · ' + reference.title);
   assert.equal(await search.inputValue(), '');
 });
 
-test('DRL-102 · không nối hướng dẫn sang dòng khác vô tình dùng lại mã cũ', async t => {
+test('DRL-102 · thêm hướng dẫn đúng tiêu chí và chỉ bỏ các hướng dẫn đi kèm khi đã xác nhận', async t => {
   const { page, posts } = await session(t);
   await page.goto(origin + path);
   await view(page).click();
-  await button(inspect(page), 'Tạo phiên bản mới').click();
-  const parent = field(page, 'groups[0].criteria[1].parentCriterionCode');
-  const original = await parent.inputValue();
-  assert.ok(original);
-  await field(page, 'groups[0].criteria[0].criterionCode').fill('NEW');
-  await field(page, 'groups[0].criteria[2].kind').selectOption('SCORING');
-  await field(page, 'groups[0].criteria[2].criterionCode').fill(original);
-  assert.notEqual(await parent.inputValue(), original);
+  await button(formPage(page), 'Tạo phiên bản mới').click();
+  const first = page.getByRole('group', { name: 'Tiêu chí 1', exact: true }).first();
+  const second = page.getByRole('group', { name: 'Tiêu chí 2', exact: true }).first();
+  const note = 'Hướng dẫn thêm cho tiêu chí thứ hai';
+  await button(second, 'Hướng dẫn').click();
+  const added = second.locator('textarea').last();
+  assert.ok(await added.evaluate(el => el === document.activeElement));
+  await added.fill(note);
+  page.once('dialog', dialog => dialog.dismiss());
+  await button(first, 'Bỏ tiêu chí').click();
+  assert.equal(await first.locator('textarea').count(), 3);
+  const confirm = page.waitForEvent('dialog').then(async dialog => {
+    const message = dialog.message();
+    await dialog.accept();
+    assert.match(message, /2 hướng dẫn/);
+  });
+  await Promise.all([confirm, button(first, 'Bỏ tiêu chí').click()]);
+  assert.equal(await first.locator('textarea').last().inputValue(), note);
+  assert.equal(posts.length, 0);
+  await submit(page);
+  await formPage(page).getByText(note, { exact: true }).waitFor();
+  const original = reference.groups[0].criteria;
+  const rows = posts[0].body.groups[0].criteria;
+  assert.deepEqual(rows.slice(0, -1), original.slice(3));
+  assert.equal(rows.at(-1).parentCriterionCode, original[3].criterionCode);
+  assert.equal(rows.at(-1).maxScore, null);
+});
+
+test('DRL-102 · đánh số liên tục khi xóa rồi thêm tiêu chí, giữ nguyên dữ liệu kế thừa', async t => {
+  const { page, posts } = await session(t);
+  await page.goto(origin + path);
+  await view(page).click();
+  await button(formPage(page), 'Tạo phiên bản mới').click();
+  const group = page.locator('form details').first();
+  const count = reference.groups.flatMap(g => g.criteria).filter(row => row.kind === 'SCORING').length;
+  const expected = Array.from({ length: count }, (_, i) => String(i + 1));
+  page.once('dialog', dialog => dialog.accept());
+  await button(group.getByRole('group').first(), 'Bỏ tiêu chí').click();
+  assert.deepEqual(await page.locator('form details fieldset legend').allTextContents(),
+    expected.slice(0, -1).map(number => 'Tiêu chí ' + number));
+  await button(group, 'Thêm tiêu chí').click();
+  const added = group.getByRole('group').last();
+  const content = 'Tiêu chí mới sau khi bỏ tiêu chí đầu tiên';
+  await added.locator('textarea').fill(content);
+  await added.getByLabel('Điểm tối đa', { exact: true }).fill('1');
+  assert.deepEqual(await page.locator('form details fieldset legend').allTextContents(),
+    expected.map(number => 'Tiêu chí ' + number));
+  await submit(page);
+  await formPage(page).getByText(content, { exact: true }).waitFor();
+  assert.equal(posts.length, 1);
+  assert.deepEqual(posts[0].body.groups[0].criteria.slice(0, -1), reference.groups[0].criteria.slice(3));
+  assert.deepEqual(posts[0].body.groups.slice(1), reference.groups.slice(1));
+  const headers = formPage(page).getByRole('rowheader');
+  assert.deepEqual(await headers.allTextContents(), expected.map(number => number + '.'));
+  await page.reload();
+  await formPage(page).getByText(content, { exact: true }).waitFor();
+  assert.deepEqual(await headers.allTextContents(), expected.map(number => number + '.'));
+});
+
+test('DRL-102 · bỏ hướng dẫn trống không hỏi, hướng dẫn có nội dung vẫn cần xác nhận', async t => {
+  const { page, posts } = await session(t);
+  await page.goto(origin + path);
+  await view(page).click();
+  await button(formPage(page), 'Tạo phiên bản mới').click();
+  const criterion = page.getByRole('group', { name: 'Tiêu chí 1', exact: true }).first();
+  let dialogs = 0;
+  let accept = false;
+  page.on('dialog', async dialog => {
+    dialogs++;
+    await (accept ? dialog.accept() : dialog.dismiss());
+  });
+  for (const text of ['', '  \n  ']) {
+    await button(criterion, 'Hướng dẫn').click();
+    await criterion.locator('textarea').last().fill(text);
+    await button(criterion, 'Bỏ hướng dẫn').last().click();
+    assert.equal(dialogs, 0);
+    assert.equal(await criterion.locator('textarea').count(), 3);
+  }
+  await button(criterion, 'Hướng dẫn').click();
+  const note = criterion.locator('textarea').last();
+  await note.fill('Giữ hướng dẫn đã nhập khi hủy xóa');
+  await button(criterion, 'Bỏ hướng dẫn').last().click();
+  assert.equal(dialogs, 1);
+  assert.equal(await note.inputValue(), 'Giữ hướng dẫn đã nhập khi hủy xóa');
+  accept = true;
+  await button(criterion, 'Bỏ hướng dẫn').last().click();
+  assert.equal(dialogs, 2);
+  assert.equal(await criterion.locator('textarea').count(), 3);
   assert.equal(posts.length, 0);
 });
 
@@ -483,11 +721,10 @@ test('DRL-102 · đọc lại trả 404 sau khi có biên nhận vẫn cho thử
   const { page, posts, calls } = await session(t, { failRead: 404 });
   await page.goto(origin + path);
   await view(page).click();
-  await button(inspect(page), 'Tạo phiên bản mới').click();
+  await button(formPage(page), 'Tạo phiên bản mới').click();
   await submit(page);
-  await view(page, 'RL2120', 2).waitFor();
-  await button(inspect(page), 'Thử lại').click();
-  await inspect(page).getByText(reference.title, { exact: true }).waitFor();
+  await button(formPage(page), 'Thử lại').click();
+  await formPage(page).getByText(reference.title, { exact: true }).waitFor();
   assert.equal(posts.length, 1);
   assert.equal(calls.filter(url => url === api + '/' + nextId).length, 2);
 });
@@ -496,15 +733,16 @@ test('DRL-102 · lỗi đọc danh sách sau khi tạo chỉ thử lại GET dan
   const { page, posts, calls } = await session(t);
   await page.goto(origin + path);
   await view(page).click();
-  await button(inspect(page), 'Tạo phiên bản mới').click();
+  await button(formPage(page), 'Tạo phiên bản mới').click();
   await page.route(url => url.pathname === api && url.searchParams.get('formCode') === 'RL2120',
     route => problem(route, 500, 'INTERNAL_ERROR'), { times: 1 });
   await submit(page);
-  await inspect(page).getByText(reference.title, { exact: true }).waitFor();
-  assert.equal(await inspect(page).getByText(/Đã tạo RL2120/).count(), 0);
-  await button(inspect(page), 'Thử lại').click();
+  await formPage(page).getByText(reference.title, { exact: true }).waitFor();
+  await formPage(page).getByText(/Đã tạo RL2120 phiên bản 2/).waitFor();
+  assert.equal(calls.filter(url => url === api).length, 1);
+  await back(page).click();
+  await button(page, 'Thử lại').click();
   await view(page, 'RL2120', 2).waitFor();
-  await inspect(page).getByText(/Đã tạo RL2120 phiên bản 2/).waitFor();
   assert.equal(posts.length, 1);
   assert.equal(calls.filter(url => url === api + '/' + nextId).length, 1);
 });
@@ -514,7 +752,7 @@ test('DRL-102 · lỗi ở nhóm khác mở đúng dòng và giữ cây, lỗi �
   const { page, posts, calls } = await session(t, { validation, failRead: true });
   await page.goto(origin + path);
   await view(page).click();
-  await button(inspect(page), 'Tạo phiên bản mới').click();
+  await button(formPage(page), 'Tạo phiên bản mới').click();
   const title = 'Đánh giá kết quả rèn luyện đợt bổ sung';
   await field(page, 'title').fill(title);
   await submit(page);
@@ -539,19 +777,19 @@ test('DRL-102 · lỗi ở nhóm khác mở đúng dòng và giữ cây, lỗi �
   assert.deepEqual(posts[1].body, { ...copy, title });
   assert.equal(calls.filter(url => url === api + '/' + nextId).length, 1);
   await retry.click();
-  await inspect(page).getByText(title, { exact: true }).waitFor();
-  await view(page, 'RL2120', 2).waitFor();
+  await formPage(page).getByText(title, { exact: true }).waitFor();
+  await formPage(page).getByText(/Đã tạo RL2120 phiên bản 2/).waitFor();
   assert.equal(posts.length, 2);
   assert.equal(calls.filter(url => url === api + '/' + nextId).length, 2);
   // Derived version shows "Kế thừa từ phiên bản 1" and clicking navigates back to the base version.
-  await inspect(page).getByText('Kế thừa từ phiên bản 1').waitFor();
-  await button(inspect(page), 'phiên bản 1').click();
-  await inspect(page).getByText(reference.title, { exact: true }).waitFor();
+  await formPage(page).getByText('Kế thừa từ phiên bản 1').waitFor();
+  await button(formPage(page), 'phiên bản 1').click();
+  await formPage(page).getByText(reference.title, { exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('formVersionId'), originalId);
-  await view(page, 'RL2120', 2).click();
-  await inspect(page).getByText(title, { exact: true }).waitFor();
-  await view(page).click();
-  await inspect(page).getByText(reference.title, { exact: true }).waitFor();
+  await page.goBack();
+  await formPage(page).getByText(title, { exact: true }).waitFor();
+  await page.goForward();
+  await formPage(page).getByText(reference.title, { exact: true }).waitFor();
 });
 
 test('DRL-102 · tạo mới mất phản hồi cần xác nhận lại cùng khóa và cùng cây', async t => {
@@ -561,12 +799,12 @@ test('DRL-102 · tạo mới mất phản hồi cần xác nhận lại cùng kh
   });
   await page.goto(origin + path);
   await button(page, 'Tạo biểu mẫu').click();
+  await capture(page, 'create');
   const title = 'Phiếu đánh giá thực hành';
   const fields = {
-    formCode: 'RL3001', title, maxScore: '9,25',
-    'groups[0].name': 'Tham gia học tập', 'groups[0].maxScore': '9,25',
-    'groups[0].criteria[0].criterionCode': 'HT01',
-    'groups[0].criteria[0].maxScore': '9,25',
+    title, maxScore: '9,2',
+    'groups[0].name': 'Tham gia học tập', 'groups[0].maxScore': '9,2',
+    'groups[0].criteria[0].maxScore': '9,2',
     'groups[0].criteria[0].content': 'Đi học đúng giờ.',
     'ratingThresholds[0].label': 'Đạt',
   };
@@ -586,13 +824,13 @@ test('DRL-102 · tạo mới mất phản hồi cần xác nhận lại cùng kh
   assert.equal(await field(page, 'title').isDisabled(), true);
   assert.equal(posts.length, 1);
   assertPost(posts[0], api);
-  assert.equal(posts[0].body.maxScore, '9.25');
-  assert.equal(posts[0].body.formCode, 'RL3001');
+  assert.equal(posts[0].body.maxScore, '9.2');
+  assert.match(posts[0].body.formCode, /^RL-[0-9A-F]{12}$/);
   assert.equal(posts[0].body.groups[0].criteria[0].content, 'Đi học đúng giờ.');
   await button(page, 'Xác nhận lại').click();
-  await inspect(page).getByText(title, { exact: true }).waitFor();
+  await formPage(page).getByText(title, { exact: true }).waitFor();
   await page.keyboard.press('Escape');
-  await view(page, 'RL3001').waitFor();
+  await view(page, posts[0].body.formCode).waitFor();
   assert.equal(posts.length, 2);
   assert.deepEqual(posts[1], posts[0]);
 });
