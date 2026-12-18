@@ -225,4 +225,45 @@ foreach ($paramName in @('Specialist', 'Deputy')) {
 }
 Write-Pass 'reject trailing newlines across parameter and API regex anchors'
 
+& {
+    $snapshot = @{
+        identity = @{ userId = '101' }; authzRevision = 'c1-u2'
+        platformPermissions = @('ctsv.roles.manage')
+        authFunctions = @('ctsv.access')
+    }
+    function Invoke-DrlRequest($Path, $Token) {
+        Assert-Equal $Path $bootstrapPath
+        return @{ Status = 200; Revision = 'c1-u2'; Body = $snapshot }
+    }
+    function Assert-MissingPermission([string]$Permission, [scriptblock]$Run) {
+        try {
+            $null = & $Run
+        } catch {
+            if (-not $_.Exception.Message.Contains($Permission)) { throw }
+            return
+        }
+        throw "Admin bootstrap accepted a missing $Permission."
+    }
+
+    Assert-Equal (Get-DrlAdminBootstrap $admin).identity.userId '101'
+    Write-Pass 'admin Check without a selected persona needs no account lookup rights'
+
+    $snapshot.platformPermissions += 'ctsv.users.manage'
+    Assert-MissingPermission 'auth.accounts.manage' { Get-DrlAdminBootstrap $admin -Deputy '67890' }
+    Write-Pass 'require auth.accounts.manage for a selected persona'
+
+    $snapshot.authFunctions += 'auth.accounts.manage'
+    Assert-Equal (Get-DrlAdminBootstrap $admin -Specialist '12345' -Deputy '67890').identity.userId '101'
+    Write-Pass 'allow both personas without auth.rbac.read'
+
+    $snapshot.platformPermissions = @('ctsv.roles.manage')
+    Assert-MissingPermission 'ctsv.users.manage' { Get-DrlAdminBootstrap $admin -Specialist '12345' }
+    Write-Pass 'require ctsv.users.manage for matching persona accountIds'
+
+    $snapshot.platformPermissions = @('ctsv.users.manage')
+    Assert-MissingPermission 'ctsv.roles.manage' { Get-DrlAdminBootstrap $admin }
+    Assert-MissingPermission 'ctsv.roles.manage' { Get-DrlAdminBootstrap $admin -Deputy '67890' }
+    Write-Pass 'require ctsv.roles.manage with or without a selected persona'
+}
+
 Write-Output "DRL DEV runner: $script:passed passed, 0 failed, 0 skipped (AUTHZ API STUB)."

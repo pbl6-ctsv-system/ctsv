@@ -30,6 +30,23 @@ public final class DrlWire {
         };
     }
 
+    public static String trimText(String value) {
+        int start = 0;
+        int end = value.length();
+        while (start < end && whitespace(value.charAt(start))) {
+            start++;
+        }
+        while (end > start && whitespace(value.charAt(end - 1))) {
+            end--;
+        }
+        return value.substring(start, end);
+    }
+
+    // Unicode White_Space, matching the trim set in RL_TaoBieuMau.
+    private static boolean whitespace(char c) {
+        return Character.isSpaceChar(c) || c == '\u0085' || (c >= '\t' && c <= '\r');
+    }
+
     public static String wire(Instant instant) {
         return instant == null ? null : WIRE_TIME.format(instant);
     }

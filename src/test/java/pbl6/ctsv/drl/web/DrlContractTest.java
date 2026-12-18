@@ -36,11 +36,13 @@ import pbl6.ctsv.drl.authz.DrlAccessPolicy;
 import pbl6.ctsv.drl.authz.DrlAccessPolicy.Assignment;
 import pbl6.ctsv.drl.authz.DrlAccessPolicy.RoundState;
 import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 import pbl6.ctsv.foundation.api.FoundationAuthzRequestContext;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
+import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicScope;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
@@ -53,6 +55,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -61,6 +64,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode.DRL;
 
 class DrlContractTest {
 
@@ -116,6 +120,21 @@ class DrlContractTest {
         });
 
         assertProblem(mvc, "quan-ly", httpStatus, publicCode, "NONE");
+    }
+
+    @Test
+    void onlyRoundCreationCanLocateAnInvalidRatingScaleOnTheSubmittedForm() throws Exception {
+        var otherWrite = mvc(() -> {
+            throw DrlProblem.rejectedWrite(sqlFailure(51702, "TR_RLDot_PhienBan"));
+        });
+        assertProblem(otherWrite, "quan-ly", 409, "DRL_ROUND_RATING_SCALE_INVALID", "NONE")
+                .andExpect(jsonPath("$.errors", hasSize(0)));
+
+        var otherConflict = mvc(() -> {
+            throw DrlProblem.rejectedRoundCreate(sqlFailure(51701, "TR_RLDot_PhienBan"));
+        });
+        assertProblem(otherConflict, "quan-ly", 409, "DRL_ROUND_CHANGE_FORBIDDEN", "NONE")
+                .andExpect(jsonPath("$.errors", hasSize(0)));
     }
 
     @ParameterizedTest
@@ -201,9 +220,7 @@ class DrlContractTest {
     @CsvSource({"ca-nhan, CA_NHAN, 101,", "lop, LOP, 111,", "don-vi, DON_VI,, 301"})
     void filtersCollectionsAndConcealsCrossScopeDetail(String slug, String expectedScope, Long studentId, Long staffId)
             throws Exception {
-        var mvc = MockMvcBuilders.standaloneSetup(new ScopeFixture())
-                .setControllerAdvice(new DrlProblemAdvice())
-                .build();
+        var mvc = scopeMvc(dynamicReadPermissions());
         var identity = new UserIdentity(901, studentId, staffId);
         String identityKey = FoundationAuthzRequestContext.IDENTITY_ATTRIBUTE;
 
@@ -227,10 +244,70 @@ class DrlContractTest {
     }
 
     @Test
-    void anUnknownDynamicSlugDoesNotResolveAnObject() throws Exception {
-        var mvc = MockMvcBuilders.standaloneSetup(new ScopeFixture())
+    void assignmentAloneDoesNotGrantReadAccessToClassDetailOrCollection() throws Exception {
+        var authz = dynamicReadPermissions();
+        when(authz.checkDynamic(DynamicRoleCode.LOP_TRUONG, DRL, "drl.class.read"))
+                .thenReturn(AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED));
+        var mvc = scopeMvc(authz);
+        String identityKey = FoundationAuthzRequestContext.IDENTITY_ATTRIBUTE;
+        var leader = new UserIdentity(901, 111L, null);
+
+        mvc.perform(get(PATH + "/{id}", "lop", 9007199254740993L).requestAttr(identityKey, leader))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("PERMISSION_DENIED"))
+                .andExpect(jsonPath("$.authzAction").value("NONE"));
+
+        mvc.perform(get(PATH, "lop").queryParam("id", "9007199254740993").requestAttr(identityKey, leader))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("PERMISSION_DENIED"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"LOP_TRUONG, 111,", "GVCN,, 201"})
+    void eitherActiveClassRoleSufficesOnlyForTheAssignedClass(DynamicRoleCode inactive, Long student, Long staff)
+            throws Exception {
+        var authz = dynamicReadPermissions();
+        when(authz.checkDynamic(inactive, DRL, "drl.class.read"))
+                .thenReturn(AuthorizationDecision.deny(DenialReason.FEATURE_DISABLED_BY_KILLSWITCH));
+        var mvc = scopeMvc(authz);
+        var bothRoles = new UserIdentity(901, 111L, 201L);
+        String identityKey = FoundationAuthzRequestContext.IDENTITY_ATTRIBUTE;
+
+        mvc.perform(get(PATH + "/{id}", "lop", 9007199254740994L).requestAttr(identityKey, bothRoles))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("RESOURCE_NOT_FOUND"));
+        verifyNoInteractions(authz);
+
+        mvc.perform(get(PATH + "/{id}", "lop", 9007199254740993L)
+                        .requestAttr(identityKey, new UserIdentity(902, student, staff)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("FEATURE_DISABLED_BY_KILLSWITCH"))
+                .andExpect(jsonPath("$.authzAction").value("RELOAD_CAPABILITIES"));
+
+        mvc.perform(get(PATH + "/{id}", "lop", 9007199254740993L).requestAttr(identityKey, bothRoles))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value("9007199254740993"));
+    }
+
+    private static MockMvc scopeMvc(FoundationAuthzPort authz) {
+        return MockMvcBuilders.standaloneSetup(new ScopeFixture(authz))
                 .setControllerAdvice(new DrlProblemAdvice())
                 .build();
+    }
+
+    private static FoundationAuthzPort dynamicReadPermissions() {
+        var authz = mock(FoundationAuthzPort.class);
+        var allow = AuthorizationDecision.allow();
+        when(authz.checkDynamic(DynamicRoleCode.SINH_VIEN, DRL, "drl.self.read")).thenReturn(allow);
+        when(authz.checkDynamic(DynamicRoleCode.LOP_TRUONG, DRL, "drl.class.read")).thenReturn(allow);
+        when(authz.checkDynamic(DynamicRoleCode.GVCN, DRL, "drl.class.read")).thenReturn(allow);
+        when(authz.checkDynamic(DynamicRoleCode.KHOA, DRL, "drl.unit.read")).thenReturn(allow);
+        return authz;
+    }
+
+    @Test
+    void anUnknownDynamicSlugDoesNotResolveAnObject() throws Exception {
+        var mvc = scopeMvc(dynamicReadPermissions());
 
         mvc.perform(get(PATH + "/{id}", "unknown", 9007199254740993L)
                         .requestAttr(FoundationAuthzRequestContext.IDENTITY_ATTRIBUTE, new UserIdentity(901, 101L, 201L)))
@@ -410,9 +487,14 @@ class DrlContractTest {
     @RestController
     @TestComponent
     static final class ScopeFixture {
+        private final FoundationAuthzPort authz;
         private final Map<Long, Assignment> objects = Map.of(
                 9007199254740993L, new Assignment(RoundState.OPEN, 101L, 111L, 201L, 301L),
                 9007199254740994L, new Assignment(RoundState.OPEN, 102L, 112L, 202L, 302L));
+
+        ScopeFixture(FoundationAuthzPort authz) {
+            this.authz = authz;
+        }
 
         @GetMapping(PATH + "/{id}")
         Item read(@PathVariable String scope, @PathVariable long id, HttpServletRequest request) {
@@ -440,8 +522,26 @@ class DrlContractTest {
 
         private boolean visible(DynamicScope scope, long id, HttpServletRequest request) {
             var object = objects.get(id);
-            return object != null && DrlAccessPolicy.resolve(
-                    FoundationAuthzRequestContext.requireIdentity(request), scope, object).visible();
+            if (object == null) {
+                return false;
+            }
+            var access = DrlAccessPolicy.resolve(FoundationAuthzRequestContext.requireIdentity(request), scope, object);
+            if (!access.visible()) {
+                return false;
+            }
+            String permission = switch (scope) {
+                case CA_NHAN -> "drl.self.read";
+                case LOP -> "drl.class.read";
+                case DON_VI -> "drl.unit.read";
+            };
+            AuthorizationDecision decision = null;
+            for (var role : access.roles()) {
+                decision = authz.checkDynamic(role, DRL, permission);
+                if (decision.allowed()) {
+                    return true;
+                }
+            }
+            throw DrlProblem.forbidden(decision);
         }
 
         private static Item item(long id) {

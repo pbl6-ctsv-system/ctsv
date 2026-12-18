@@ -98,6 +98,7 @@ public final class JdbcStudentReferenceRepository implements StudentReferenceSou
                   CASE WHEN b.n > 1 THEN 'MULTIPLE_COMBINED'
                        WHEN b.combined_id IS NULL AND l.id IS NULL THEN 'NO_TRAINING_CLASS'
                        ELSE 'RESOLVED' END AS placement,
+                  CASE WHEN b.n = 1 THEN 1 WHEN b.n IS NULL AND l.id IS NOT NULL THEN 0 END AS is_combined,
                   CASE WHEN mark.id IS NULL THEN 0 ELSE 1 END AS marked
             """ + PROFILE + """
                 LEFT JOIN combined b ON b.sinh_vien_id = s.id
@@ -105,6 +106,7 @@ public final class JdbcStudentReferenceRepository implements StudentReferenceSou
                 WHERE s.he_thong_nguon_id = :source AND s.dang_hien_dien_nguon = 1
                   AND NOT EXISTS (SELECT 1 FROM OPENJSON(:excluded) WITH (id bigint '$') x WHERE x.id = s.id)
                   AND (:allStudents = 1 OR s.id IN (SELECT id FROM OPENJSON(:students) WITH (id bigint '$')))
+                  AND (:trainingMode IS NULL OR l.hinh_thuc_dao_tao_nguon = :trainingMode)
                   AND (:cohort IS NULL OR k.id = :cohort)
                   AND (:curriculum IS NULL OR c.loai_ctdt_nguon = :curriculum)
             ), candidates AS (
@@ -116,7 +118,9 @@ public final class JdbcStudentReferenceRepository implements StudentReferenceSou
                   AND e.he_thong_nguon_id = :source AND e.dang_hien_dien_nguon = 1
                 LEFT JOIN dbo.don_vi u ON u.id = e.khoa_quan_ly_id
                   AND u.he_thong_nguon_id = :source AND u.dang_hien_dien_nguon = 1
-                WHERE (:faculty IS NULL OR u.id = :faculty)
+                  AND (:unitGroup IS NULL OR TRIM(u.ma_bo_phan_nguon) = :unitGroup)
+                WHERE (:combined IS NULL OR r.is_combined = :combined)
+                  AND (:faculty IS NULL OR u.id = :faculty)
                   AND (:allClasses = 1 OR r.evaluation_id IN (SELECT id FROM OPENJSON(:classes) WITH (id bigint '$')))
             )
             """;
@@ -129,8 +133,10 @@ public final class JdbcStudentReferenceRepository implements StudentReferenceSou
             SELECT s.id AS student_id, s.mssv, s.ho_ten, s.nguoi_dung_id,
                    original.id AS training_id, original.ma AS training_code, original.ten AS training_name,
                    ou.id AS training_unit_id, ou.ma AS training_unit_code, ou.ten AS training_unit_name,
+                   TRIM(ou.ma_bo_phan_nguon) AS training_unit_group,
                    combined.id AS combined_id, combined.ma AS combined_code, combined.ten AS combined_name,
-                   cu.id AS combined_unit_id, cu.ma AS combined_unit_code, cu.ten AS combined_unit_name
+                   cu.id AS combined_unit_id, cu.ma AS combined_unit_code, cu.ten AS combined_unit_name,
+                   TRIM(cu.ma_bo_phan_nguon) AS combined_unit_group
             FROM dbo.sinh_vien s
             LEFT JOIN dbo.lop_sinh_hoat original ON original.id = s.lop_hien_tai_id
               AND original.he_thong_nguon_id = :source AND original.dang_hien_dien_nguon = 1
@@ -219,6 +225,9 @@ public final class JdbcStudentReferenceRepository implements StudentReferenceSou
         params.put("cohort", filter.cohortId());
         params.put("curriculum", filter.curriculumType());
         params.put("faculty", filter.facultyId());
+        params.put("trainingMode", filter.criteria().trainingMode());
+        params.put("unitGroup", filter.criteria().managingUnitGroup());
+        params.put("combined", filter.criteria().combined());
         params.put("allStudents", filter.studentIds() == null);
         params.put("students", filter.studentIds() == null ? "[]" : ReferenceQueries.ids(filter.studentIds()));
         params.put("allClasses", filter.classIds() == null);
@@ -319,7 +328,7 @@ public final class JdbcStudentReferenceRepository implements StudentReferenceSou
                 params, Long.class);
         var items = jdbc.query("""
                 SELECT l.id, l.ma, l.ten, l.dang_hien_dien_nguon, l.lop_ghep_nguon,
-                       u.id AS unit_id, u.ma AS unit_code, u.ten AS unit_name
+                       u.id AS unit_id, u.ma AS unit_code, u.ten AS unit_name, TRIM(u.ma_bo_phan_nguon) AS unit_group
                 FROM dbo.lop_sinh_hoat l
                 LEFT JOIN dbo.don_vi u ON u.id = l.khoa_quan_ly_id
                   AND u.he_thong_nguon_id = :source AND u.dang_hien_dien_nguon = 1
@@ -336,7 +345,7 @@ public final class JdbcStudentReferenceRepository implements StudentReferenceSou
             return List.of();
         }
         var units = jdbc.query("""
-                SELECT u.id AS unit_id, u.ma AS unit_code, u.ten AS unit_name
+                SELECT u.id AS unit_id, u.ma AS unit_code, u.ten AS unit_name, TRIM(u.ma_bo_phan_nguon) AS unit_group
                 FROM dbo.don_vi u
                 WHERE u.he_thong_nguon_id = :source AND u.dang_hien_dien_nguon = 1 AND u.id IN (
                     SELECT l.khoa_quan_ly_id
@@ -472,7 +481,8 @@ public final class JdbcStudentReferenceRepository implements StudentReferenceSou
     private static ManagingUnit managingUnit(ResultSet row, String prefix) throws SQLException {
         Long unitId = row.getObject(prefix + "unit_id", Long.class);
         return unitId == null ? null
-                : new ManagingUnit(unitId, row.getString(prefix + "unit_code"), row.getString(prefix + "unit_name"));
+                : new ManagingUnit(unitId, row.getString(prefix + "unit_code"), row.getString(prefix + "unit_name"),
+                        row.getString(prefix + "unit_group"));
     }
 
     private static Map<String, Object> pageParameters(String query, int page, int size, String catalog) {

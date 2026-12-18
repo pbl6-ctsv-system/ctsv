@@ -151,7 +151,7 @@ class DrlAggregateVersionIT {
         try (var setup = source.getConnection()) {
             setup.setAutoCommit(false);
             var jdbc = jdbc(setup);
-            data = DrlDossierFixture.create(jdbc);
+            data = DrlDossierFixture.createWithRevision(jdbc);
             jdbc.update("UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ?", data.round());
             setup.commit();
         }
@@ -360,7 +360,7 @@ class DrlAggregateVersionIT {
         try (var setup = source.getConnection()) {
             setup.setAutoCommit(false);
             var jdbc = jdbc(setup);
-            var first = DrlDossierFixture.create(jdbc);
+            var first = DrlDossierFixture.createWithRevision(jdbc);
             String code = "V103-" + UUID.randomUUID();
             long faculty = DrlDossierFixture.insert(jdbc, "INSERT dbo.don_vi (ma) VALUES (?)", code);
             long secondFaculty = DrlDossierFixture.insert(jdbc, "INSERT dbo.RLKhoaDot (DotID, KhoaID) VALUES (?, ?)",

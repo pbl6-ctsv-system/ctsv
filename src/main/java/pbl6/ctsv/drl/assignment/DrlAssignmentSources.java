@@ -66,8 +66,7 @@ final class DrlAssignmentSources {
                 return historicalOrChanged(assigned);
             }
             if (id == null) {
-                var teachers = current.suggestedAdvisors().getOrDefault(scope.evaluationClassId(), List.of());
-                var teacher = teachers.size() == 1 ? teachers.getFirst() : null;
+                var teacher = current.suggestedAdvisors().get(scope.evaluationClassId());
                 var serving = teacher == null ? null : current.serving().get(teacher.id());
                 boolean eligible = DrlAssignmentValidator.employedAt(teacher, scope.facultyId())
                         && DrlAssignmentValidator.employedAt(serving, scope.facultyId());
@@ -116,7 +115,7 @@ final class DrlAssignmentSources {
 
     private record Current(Set<Long> changedClasses, Map<Long, EvaluationClass> leaders,
                            Map<Long, Staff> serving, Map<Long, Long> suggestedLeaders,
-                           Map<Long, List<Staff>> suggestedAdvisors, Map<Long, List<Staff>> deans) {}
+                           Map<Long, Staff> suggestedAdvisors, Map<Long, List<Staff>> deans) {}
 
     private final DrlReferenceData references;
     private final StudentReferenceSource students;
@@ -164,7 +163,7 @@ final class DrlAssignmentSources {
                 .filter(s -> s.present() && s.position() == FacultyPosition.TRUONG_KHOA && s.employingUnitId() != null)
                 .collect(Collectors.groupingBy(Staff::employingUnitId));
         var suggestedLeaders = references.findSuggestedClassLeaders(source, semesterId, classIds);
-        var advisors = staff.findAssignedHomeroomTeachers(source, semesterId, classIds);
+        var advisors = references.findUniqueHomeroomTeachers(source, semesterId, classIds);
         return new Current(Set.copyOf(changed), leaders, serving, suggestedLeaders, advisors, deans);
     }
 
@@ -173,10 +172,15 @@ final class DrlAssignmentSources {
         return Long.valueOf(scope.facultyId()).equals(units.get(scope.evaluationClassId()));
     }
 
+    private static boolean isFaculty(ManagingUnit unit) {
+        return unit != null && DrlReferenceData.FACULTY_GROUP.equals(unit.groupCode());
+    }
+
     private Map<Long, Long> currentUnits(VerifiedSourceContext source, Set<Long> classIds) {
         if (classIds.size() == 1) {
-            var units = references.findManagingFaculties(source, List.copyOf(classIds));
-            return units.size() == 1 ? Map.of(classIds.iterator().next(), units.getFirst().id()) : Map.of();
+            var units = students.findManagingUnitsForClasses(source, List.copyOf(classIds));
+            return units.size() == 1 && isFaculty(units.getFirst())
+                    ? Map.of(classIds.iterator().next(), units.getFirst().id()) : Map.of();
         }
         // The multi-class unit lookup returns distinct units, losing the class-to-unit association.
         Map<Long, Long> result = new HashMap<>();
@@ -184,7 +188,7 @@ final class DrlAssignmentSources {
         for (int page = 0; !pending.isEmpty(); page++) {
             var batch = students.findClasses(source, null, page, CLASS_PAGE_SIZE);
             for (var item : batch.items()) {
-                if (pending.remove(item.id()) && item.present() && item.managingUnit() != null) {
+                if (pending.remove(item.id()) && item.present() && isFaculty(item.managingUnit())) {
                     result.put(item.id(), item.managingUnit().id());
                 }
             }

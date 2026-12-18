@@ -152,8 +152,9 @@ export function FormEditor({ client, base, onCancel, onSaved }: Props) {
       const saved = await saveForm(client, base?.formVersionId ?? null, command.key, command.body);
       setReceipt(saved);
     } catch (error) {
+      // A truncated 409 may still mean the original request is in progress.
       if (!(error instanceof ApiError) || error.status >= 500 || error.status === 408
-          || error.code === 'IDEMPOTENCY_IN_PROGRESS') {
+          || error.code === 'IDEMPOTENCY_IN_PROGRESS' || (error.status === 409 && error.code === 'REQUEST_FAILED')) {
         setUncertain(command);
       } else {
         setBlocked([401, 403, 404].includes(error.status) || error.code === 'IDEMPOTENCY_KEY_REUSED');

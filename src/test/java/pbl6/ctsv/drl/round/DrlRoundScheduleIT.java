@@ -4,7 +4,9 @@ import org.junit.jupiter.api.Tag;
 import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
 import com.microsoft.sqlserver.jdbc.SQLServerException;
+import java.math.BigDecimal;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -37,33 +39,90 @@ class DrlRoundScheduleIT {
         });
     }
 
-    @Test
-    void halfUpRoundsTheCellCeilingToOneDecimal() throws Exception {
-        withClass("10.05", (jdbc, data) -> {
+    @ParameterizedTest
+    @ValueSource(strings = {"2.31", "2.35", "2.4"})
+    void individualScoresRequireTenthsWithinTheOriginalCeiling(String invalid) throws Exception {
+        withClass("2.35", (jdbc, data) -> {
             assertThat(jdbc.update("""
-                    INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemCN) VALUES (?, ?, 10.10)
+                    INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemCN) VALUES (?, ?, 2.3)
                     """, data.first(), data.criterion())).isOne();
-            rejects(51714, () -> jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemCN = 10.11 WHERE PhieuID = ?", data.first()));
+            rejects(51714, () -> jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemCN = ? WHERE PhieuID = ?",
+                    new BigDecimal(invalid), data.first()));
         });
     }
 
-    @Test
-    void classScoreAtTheRoundedCeilingCanBeSavedAgain() throws Exception {
-        withClass("10.05", (jdbc, data) -> {
+    @ParameterizedTest
+    @ValueSource(strings = {"2.31", "2.35", "2.4"})
+    void classScoresRequireTenthsWithinTheOriginalCeiling(String invalid) throws Exception {
+        withClass("2.35", (jdbc, data) -> {
             jdbc.update("UPDATE dbo.RLPhieu SET XacNhanSV = 1, NgayXNSV = SYSUTCDATETIME() WHERE ID = ?", data.first());
             assertThat(jdbc.update("""
-                    INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemLop) VALUES (?, ?, 10.10)
+                    INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemLop) VALUES (?, ?, 2.3)
                     """, data.first(), data.criterion())).isOne();
-            assertThat(jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemLop = 10.10 WHERE PhieuID = ?", data.first())).isOne();
-            rejects(51714, () -> jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemLop = 10.11 WHERE PhieuID = ?", data.first()));
+            rejects(51714, () -> jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemLop = ? WHERE PhieuID = ?",
+                    new BigDecimal(invalid), data.first()));
         });
     }
 
     @Test
-    void cannotShortenClassDeadlineAfterClassScoringStarts() throws Exception {
-        withClass((jdbc, data) -> rejects(51719, () -> jdbc.update("""
-                UPDATE dbo.RLDot SET KetThucLop = DATEADD(hour, -1, KetThucLop) WHERE ID = ?
-                """, data.round())));
+    void oneInvalidCellRejectsTheWholeBatch() throws Exception {
+        withClass("2.35", (jdbc, data) -> rejects(51714, () -> jdbc.update("""
+                INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemCN) VALUES (?, ?, 0), (?, ?, 2.31)
+                """, data.first(), data.criterion(), data.second(), data.criterion())));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"999.95", "999.99"})
+    void highestRepresentableTenthFitsBothColumns(String maximum) throws Exception {
+        withClass(maximum, (jdbc, data) -> {
+            assertThat(jdbc.update("""
+                    INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemCN) VALUES (?, ?, 999.9)
+                    """, data.first(), data.criterion())).isOne();
+            jdbc.update("UPDATE dbo.RLPhieu SET XacNhanSV = 1, NgayXNSV = SYSUTCDATETIME() WHERE ID = ?", data.first());
+            assertThat(jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemLop = 999.9 WHERE PhieuID = ?",
+                    data.first())).isOne();
+            rejects(51714, () -> jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemLop = 999.99 WHERE PhieuID = ?",
+                    data.first()));
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BatDauSV = DATEADD(hour, 1, BatDauSV)", "KetThucSV = DATEADD(hour, 1, KetThucSV)",
+            "BatDauLop = DATEADD(hour, 1, BatDauLop)", "KetThucLop = DATEADD(hour, -1, KetThucLop)"})
+    void onlyClassDeadlineExtensionsAreAllowedOnceClassScoringStarts(String change) throws Exception {
+        withClass((jdbc, data) -> rejects(51719, () -> jdbc.update(
+                "UPDATE dbo.RLDot SET " + change + " WHERE ID = ?", data.round())));
+    }
+
+    @Test
+    void extensionMustBeStrictlyAfterAFutureCommonDeadline() throws Exception {
+        withClass(DrlDossierFixture::createDuringSelfAssessment, (jdbc, data) -> {
+            String grant = """
+                    UPDATE dbo.RLPhieu SET HanGiaHanSV = (
+                        SELECT DATEADD(nanosecond, ?, KetThucSV) FROM dbo.RLDot WHERE ID = ?
+                    ) WHERE ID = ?
+                    """;
+            assertThat(jdbc.update(grant, 100, data.round(), data.first())).isOne();
+            rejects(51719, () -> jdbc.update(grant, 0, data.round(), data.first()));
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"KetThucLop = DATEADD(nanosecond, -100, KetThucLop)",
+            "BatDauSV = DATEADD(hour, -1, KetThucSV)"})
+    void beforeClassScoringAnActiveExtensionMustKeepItsWindow(String change) throws Exception {
+        withClass(DrlDossierFixture::createDuringSelfAssessment, (jdbc, data) -> {
+            jdbc.update("""
+                    UPDATE dbo.RLPhieu SET HanGiaHanSV = (
+                        SELECT DATEADD(hour, -1, KetThucLop) FROM dbo.RLDot WHERE ID = ?
+                    ) WHERE ID = ?
+                    """, data.round(), data.first());
+            assertThat(jdbc.update("""
+                    UPDATE dbo.RLDot SET KetThucLop = (SELECT HanGiaHanSV FROM dbo.RLPhieu WHERE ID = ?)
+                    WHERE ID = ?
+                    """, data.first(), data.round())).isOne();
+            rejects(51719, () -> jdbc.update("UPDATE dbo.RLDot SET " + change + " WHERE ID = ?", data.round()));
+        });
     }
 
     @Test
@@ -193,11 +252,16 @@ class DrlRoundScheduleIT {
 
     private static void withClass(String criterionMaximum,
                                   BiConsumer<JdbcTemplate, DrlDossierFixture.ClassData> scenario) throws Exception {
+        withClass(jdbc -> DrlDossierFixture.create(jdbc, criterionMaximum), scenario);
+    }
+
+    private static void withClass(Function<JdbcTemplate, DrlDossierFixture.ClassData> fixture,
+                                  BiConsumer<JdbcTemplate, DrlDossierFixture.ClassData> scenario) throws Exception {
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             try {
-                scenario.accept(jdbc, DrlDossierFixture.create(jdbc, criterionMaximum));
+                scenario.accept(jdbc, fixture.apply(jdbc));
             } finally {
                 connection.rollback();
             }

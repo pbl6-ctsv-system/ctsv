@@ -1,3 +1,8 @@
+.management {
+  display: contents;
+  --ed-canvas: #f7fafd;
+}
+
 .page {
   display: grid;
   gap: var(--ed-sp-4);

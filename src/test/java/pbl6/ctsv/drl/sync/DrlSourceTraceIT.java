@@ -2,7 +2,7 @@ package pbl6.ctsv.drl.sync;
 
 import org.junit.jupiter.api.Tag;
 import pbl6.ctsv.drl.fixture.DrlJpaSqlConfiguration;
-import jakarta.persistence.EntityManagerFactory;
+import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -13,11 +13,11 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackages;
 import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.orm.jpa.JpaTransactionManager;
-import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.drl.reference.DrlReferenceData;
 import pbl6.ctsv.drl.reference.DrlReferenceData.EvaluationClass;
@@ -48,9 +48,10 @@ class DrlSourceTraceIT {
     private StaffReferenceSource staff;
 
     @BeforeAll
-    void synchronizeAndConnect() throws Exception {
+    void synchronizeAndConnect(@TempDir Path temp) throws Exception {
         assertThat(DrlReferenceData.REQUIRED_RESOURCES).hasSize(15);
-        trace = SisProviderHarness.synchronize(DrlReferenceData.REQUIRED_RESOURCES);
+        Path csvDir = DrlTraceFixtures.prepare(temp);
+        trace = SisProviderHarness.synchronize(DrlReferenceData.REQUIRED_RESOURCES, csvDir);
         assertThat(trace.jdbc().queryForObject("""
                 SELECT COUNT(*) FROM dbo.can_bo WHERE he_thong_nguon_id = ? AND dang_hien_dien_nguon = 1
                 """, Integer.class, trace.sourceId())).isEqualTo(223);
@@ -60,10 +61,9 @@ class DrlSourceTraceIT {
         context.register(DrlJpaSqlConfiguration.class);
         context.refresh();
         tx = new TransactionTemplate(context.getBean(JpaTransactionManager.class));
-        var em = SharedEntityManagerCreator.createSharedEntityManager(context.getBean(EntityManagerFactory.class));
         students = trace.students();
         staff = trace.staff();
-        references = new DrlReferenceData(trace.semesters(em), students, staff, trace.port());
+        references = new DrlReferenceData(students, staff, trace.port());
     }
 
     @AfterAll
@@ -188,21 +188,23 @@ class DrlSourceTraceIT {
     }
 
     @Test
-    void assignedTeacherIsAFactWhileSameFacultyIsADrlRule() {
+    void sourceTeacherCanBelongToAnotherUnitForTheAssignedClassAndSemester() {
         read(snapshot -> {
             long semester = term(1);
             var assigned = staff.findAssignedHomeroomTeachers(snapshot, semester,
                     Set.of(group(26), group(62), group(91)));
             assertThat(assigned.get(group(91)).stream().map(Staff::id).toList()).containsExactly(employee(211));
             assertThat(assigned.get(group(91)).getFirst().employingUnitId()).isEqualTo(trace.local("units", 21));
-            assertThat(references.findManagingFaculties(snapshot, List.of(group(91))).getFirst().id())
+            assertThat(students.findManagingUnitsForClasses(snapshot, List.of(group(91))).getFirst().id())
                     .isEqualTo(trace.local("units", 2));
-            assertThat(references.findSuggestedHomeroomTeacher(snapshot, semester, group(91))).isEmpty();
+            var unique = references.findUniqueHomeroomTeachers(snapshot, semester,
+                    Set.of(group(26), group(62), group(91), group(156)));
+            assertThat(unique.get(group(91)).id()).isEqualTo(employee(211));
             // An inactive unit and a missing HoSoGVCNID (despite a current advisor) cannot supply a teacher.
             assertThat(assigned).doesNotContainKeys(group(26), group(62));
-            assertThat(references.findSuggestedHomeroomTeacher(snapshot, semester, group(62))).isEmpty();
+            assertThat(unique).doesNotContainKeys(group(26), group(62));
             // CVHT_GV 128 has two distinct staff IDs: advisor 129, homeroom teacher 117.
-            var teacher = references.findSuggestedHomeroomTeacher(snapshot, semester, group(156)).orElseThrow();
+            var teacher = unique.get(group(156));
             assertThat(teacher.id()).isEqualTo(employee(117));
             assertThat(teacher.position()).isEqualTo(FacultyPosition.NONE);
         });
@@ -216,7 +218,8 @@ class DrlSourceTraceIT {
             assertThat(replacements.stream().map(Staff::employingUnitId).distinct().toList()).containsExactly(faculty);
             assertThat(replacements.stream().map(Staff::id).toList()).hasSize(31).contains(employee(4))
                     .doesNotContain(employee(212), employee(223), employee(211));
-            assertThat(references.findDeans(snapshot, faculty).stream().map(Staff::id).toList())
+            assertThat(staff.findServingStaff(snapshot, Set.of(faculty), Set.of(FacultyPosition.TRUONG_KHOA)))
+                    .extracting(Staff::id)
                     .containsExactly(employee(10));
             assertThat(references.findFacultyRepresentatives(snapshot, faculty).stream().map(Staff::id).toList())
                     .containsExactlyInAnyOrder(employee(10), employee(22));

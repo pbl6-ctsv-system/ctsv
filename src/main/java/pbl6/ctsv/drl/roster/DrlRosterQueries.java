@@ -408,7 +408,12 @@ public final class DrlRosterQueries {
             case POSITIVE -> switch (facts.placement()) {
                 case MULTIPLE_COMBINED -> Reason.MULTIPLE_COMBINED_CLASSES;
                 case NO_TRAINING_CLASS -> Reason.EVALUATION_CLASS_MISSING;
-                case RESOLVED -> facts.missingFaculty() ? Reason.MANAGING_FACULTY_MISSING : Reason.ELIGIBLE;
+                case RESOLVED -> {
+                    if (facts.missingTrainingClass()) {
+                        yield Reason.EVALUATION_CLASS_MISSING;
+                    }
+                    yield facts.missingFaculty() ? Reason.MANAGING_FACULTY_MISSING : Reason.ELIGIBLE;
+                }
             };
         };
     }
@@ -447,7 +452,8 @@ public final class DrlRosterQueries {
             classScope = classes == null || classes.contains(fromFilter) ? Set.of(fromFilter) : Set.of();
         }
         return new CandidateFilter(round.semesterId(), filter.cohortId(), filter.curriculumType(), filter.facultyId(),
-                classScope, explicit, marks.attached(), marks.published());
+                classScope, explicit, marks.attached(), marks.published(),
+                new StudentReferenceSource.ClassCriteria("HT1", DrlReferenceData.FACULTY_GROUP, null));
     }
 
     private List<Option> facultyOptions(List<StudentReferenceSource.Selection> rows) {

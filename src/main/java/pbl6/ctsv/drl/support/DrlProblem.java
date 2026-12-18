@@ -59,11 +59,24 @@ public final class DrlProblem extends RuntimeException {
 
     /** Translate an exception only at the boundary of a failed DRL write, after transaction rollback. */
     public static DrlProblem rejectedWrite(RuntimeException failure) {
+        return rejectedWrite(failure, false);
+    }
+
+    public static DrlProblem rejectedRoundCreate(RuntimeException failure) {
+        return rejectedWrite(failure, true);
+    }
+
+    private static DrlProblem rejectedWrite(RuntimeException failure, boolean creatingRound) {
         Objects.requireNonNull(failure, "failure");
-        return findSqlRejection(failure)
-                .map(error -> new DrlProblem(error.status, error.publicCode, NO_AUTHZ_ACTION,
-                        error.title(), error.detail, error.errors(), failure))
-                .orElseGet(() -> internalError(failure));
+        var error = findSqlRejection(failure).orElse(null);
+        if (error == null) {
+            return internalError(failure);
+        }
+        var locations = creatingRound && error == SqlRejection.DRL_ROUND_RATING_SCALE_INVALID
+                ? List.of(new ErrorLocation("FIELD", "formVersionId", error.publicCode, error.detail))
+                : error.errors();
+        return new DrlProblem(error.status, error.publicCode, NO_AUTHZ_ACTION,
+                error.title(), error.detail, locations, failure);
     }
 
     public static DrlProblem internalError(Throwable failure) {

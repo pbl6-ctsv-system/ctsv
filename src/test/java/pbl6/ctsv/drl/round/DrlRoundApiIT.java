@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterAll;
@@ -56,6 +57,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -135,6 +137,23 @@ class DrlRoundApiIT {
         if (web != null) {
             web.close();
         }
+    }
+
+    @Test
+    void pointsToTheSubmittedFormWhenTheRoundTriggerRejectsItsRatingScale() throws Exception {
+        var source = fixtures.execute(status -> new Source(
+                insert(jdbc, "INSERT dbo.hoc_ky(ma) VALUES (?)", code()),
+                DrlFormFixture.legacyFormWithoutZeroRating(jdbc)));
+        when(STUDENTS.semesterStatus(SNAPSHOT, source.semester())).thenReturn(PRESENT);
+        String code = code();
+
+        create(actor(MANAGE), UUID.randomUUID(), createBody(source, code, futureSchedule()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("DRL_ROUND_RATING_SCALE_INVALID"))
+                .andExpect(jsonPath("$.errors", hasSize(1)))
+                .andExpect(jsonPath("$.errors[0].scope").value("FIELD"))
+                .andExpect(jsonPath("$.errors[0].field").value("formVersionId"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLDot WHERE MaDot=?", Integer.class, code)).isZero();
     }
 
     @Test
@@ -354,6 +373,38 @@ class DrlRoundApiIT {
     }
 
     @Test
+    void reviewAndAdjustmentSeeMetadataAtFacultySignatureButApprovalWaitsForCtsv() throws Exception {
+        var data = roster();
+        long reader = actor("drl.round.read");
+        long adjuster = actor("drl.record.adjust");
+        long approver = actor("drl.round.approve");
+        String path = PATH + "/" + data.round();
+        String semester = jdbc.queryForObject("SELECT HocKyID FROM dbo.RLDot WHERE ID=?", String.class, data.round());
+
+        mvc.perform(as(reader, get(path))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedule").exists()).andExpect(jsonPath("$.allowedActions", hasSize(0)))
+                .andExpect(header().doesNotExist(HttpHeaders.ETAG));
+        mvc.perform(as(adjuster, get(path))).andExpect(status().isNotFound());
+
+        fixtures.executeWithoutResult(status -> signByFaculty(data.round(), data.root()));
+        for (long actor : List.of(adjuster, actor("drl.record.review"))) {
+            mvc.perform(as(actor, get(path))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.schedule").doesNotHaveJsonPath())
+                    .andExpect(jsonPath("$.allowedActions", hasSize(0)))
+                    .andExpect(header().doesNotExist(HttpHeaders.ETAG));
+        }
+        mvc.perform(as(approver, get(path))).andExpect(status().isNotFound());
+        mvc.perform(as(approver, get(PATH).param("semesterId", semester))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(0)).andExpect(jsonPath("$.items", hasSize(0)));
+
+        confirmByCtsv(actor(MANAGE), data.root());
+        mvc.perform(as(approver, get(path))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.schedule").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.allowedActions", hasSize(0)))
+                .andExpect(header().doesNotExist(HttpHeaders.ETAG));
+    }
+
+    @Test
     void rejectsCrossRoundBallotIdsAndMasksSchedulesForAuxiliaryReaders() throws Exception {
         long manager = actor(MANAGE);
         long reviewer = actor("drl.record.review");
@@ -384,7 +435,20 @@ class DrlRoundApiIT {
     }
 
     @Test
-    void listsOnlyTheRequestedBallotAndUsesVerifiedSemesterSource() throws Exception {
+    void deadlineTotalCoversOnlyMatchingBallotsEvenPastTheLastPage() throws Exception {
+        long manager = actor(MANAGE);
+        var data = roster();
+        String path = PATH + "/" + data.round() + "/han-tu-danh-gia";
+        mvc.perform(as(manager, get(path).param("page", "1").param("size", "1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.items[0].ballotId").value(Long.toString(data.second())));
+        mvc.perform(as(manager, get(path).param("page", "2").param("size", "1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.items").isEmpty());
+    }
+
+    @Test
+    void listsOnlyTheRequestedBallot() throws Exception {
         long manager = actor(MANAGE);
         var roster = roster();
         long studentId = jdbc.queryForObject("SELECT SinhVienID FROM dbo.RLPhieu WHERE ID=?", Long.class, roster.first());
@@ -412,15 +476,75 @@ class DrlRoundApiIT {
                 .andExpect(jsonPath("$.studentName").value("Họ tên giả lập"));
         verify(STUDENTS, times(2)).studentIdentities(Set.of(studentId));
         verify(STUDENTS, times(2)).classIdentities(Set.of(classId));
+    }
 
-        var semester = new AcademicSemesterSource.Semester(seedSource().semester(), "2099", "Học kỳ giả lập",
-                null, null, null, null, true, null);
-        when(STUDENTS.findSemesters(SNAPSHOT, "2099", 0, 20))
-                .thenReturn(new AcademicSemesterSource.Page(List.of(semester), 0, 20, 1));
-        mvc.perform(as(manager, get(PATH + "/hoc-ky").param("keyword", "2099")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].semesterId").value(Long.toString(semester.id())))
-                .andExpect(jsonPath("$.items[0].semesterCode").value("2099"))
+    @Test
+    void onlyMainSemestersCountTowardsPagesEvenWhenSummerPrecedesTheRequestedRow() throws Exception {
+        var rows = List.of(term(1, "2410"), term(2, "2420"), term(3, "2421"), term(4, "2510"), term(5, "x210"));
+        when(STUDENTS.findSemesters(eq(SNAPSHOT), eq("học kỳ"), anyInt(), anyInt())).thenAnswer(call -> {
+                    int page = call.getArgument(2);
+                    int size = call.getArgument(3);
+                    return new AcademicSemesterSource.Page(rows.stream().skip((long) page * size).limit(size).toList(),
+                            page, size, rows.size());
+                });
+        mvc.perform(as(actor(MANAGE), get(PATH + "/hoc-ky").param("keyword", "học kỳ").param("page", "1").param("size", "2")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.items", hasSize(1))).andExpect(jsonPath("$.items[0].semesterId").value("4"))
+                .andExpect(jsonPath("$.items[0].semesterCode").value("2510"))
                 .andExpect(jsonPath("$.items[0].allowedActions", hasSize(0)));
+    }
+
+    @Test
+    void semesterSearchAndCreationRequireTheGrantAfterReadingTheSource() throws Exception {
+        long manager = actor(MANAGE);
+        var source = seedSource();
+        var revoked = new AtomicBoolean();
+        when(ACCESS.checkManagement(manager, DRL, MANAGE)).thenAnswer(call -> revoked.get()
+                ? AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED) : AuthorizationDecision.allow());
+        when(STUDENTS.findSemesters(eq(SNAPSHOT), eq("2510"), anyInt(), anyInt())).thenAnswer(call -> {
+            revoked.set(true);
+            return new AcademicSemesterSource.Page(List.of(term(1, "2510")), 0, 100, 1);
+        });
+        mvc.perform(as(manager, get(PATH + "/hoc-ky").param("keyword", "2510"))).andExpect(status().isForbidden());
+        revoked.set(false);
+        when(STUDENTS.semesterStatus(SNAPSHOT, source.semester())).thenAnswer(call -> {
+            revoked.set(true);
+            return PRESENT;
+        });
+        create(manager, UUID.randomUUID(), createBody(source, code(), futureSchedule())).andExpect(status().isForbidden());
+        assertThat(auditActions(manager)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLDot WHERE HocKyID=?", Integer.class, source.semester())).isZero();
+    }
+
+    @Test
+    void creatingByIdCannotBypassTheSemesterFilter() throws Exception {
+        long manager = actor(MANAGE);
+        var source = seedSource();
+        for (String code : List.of("2521", "2511", "DEV-2026-1")) {
+            doReturn(Optional.of(term(source.semester(), code))).when(SEMESTERS).findById(source.semester());
+            create(manager, UUID.randomUUID(), createBody(source, code(), futureSchedule()))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.errorCode").value("DRL_SEMESTER_NOT_ELIGIBLE"));
+        }
+        assertThat(auditActions(manager)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLDot WHERE HocKyID=?", Integer.class, source.semester())).isZero();
+    }
+
+    @Test
+    void nonBreakingSpacesCannotStandInForRoundFieldsOrAnAuditReason() throws Exception {
+        long manager = actor(MANAGE);
+        String empty = "\u00a0\u202f\u2007\u00a0\u202f";
+        ObjectNode body = (ObjectNode) JSON.readTree(createBody(seedSource(), code(), futureSchedule()));
+        for (String field : List.of("roundCode", "title")) {
+            create(manager, UUID.randomUUID(), body.deepCopy().put(field, empty).toString())
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value(field));
+        }
+        var data = roster();
+        var original = deadline(manager, data);
+        var end = Instant.parse(original.data().path("classDeadline").asText());
+        change(manager, deadlinePath(data.round(), data.first()), original.tag(), deadlineBody(end).replace(REASON, empty))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("reason"));
+        assertThat(deadline(manager, data)).isEqualTo(original);
+        assertThat(auditActions(manager)).isEmpty();
     }
 
     @Test
@@ -449,11 +573,14 @@ class DrlRoundApiIT {
                 .andExpect(jsonPath("$.errorCode").value("PAYLOAD_TOO_LARGE"));
     }
 
+    private static AcademicSemesterSource.Semester term(long id, String code) {
+        return new AcademicSemesterSource.Semester(id, code, "Học kỳ giả lập", null, null, null, null, true, null);
+    }
+
     private static Optional<AcademicSemesterSource.Semester> lockedSemester(long semester) {
         // The stub models the public source port's locking contract in the transaction under test.
-        return jdbc.query("SELECT id, ma FROM dbo.hoc_ky WITH (UPDLOCK,HOLDLOCK) WHERE id=?",
-                (rs, row) -> new AcademicSemesterSource.Semester(rs.getLong(1), rs.getString(2), "Học kỳ giả lập",
-                        null, null, null, null, true, null), semester).stream().findFirst();
+        return jdbc.query("SELECT id FROM dbo.hoc_ky WITH (UPDLOCK,HOLDLOCK) WHERE id=?",
+                (rs, row) -> term(rs.getLong(1), "2520"), semester).stream().findFirst();
     }
 
     private static long actor(String permission) {
@@ -480,7 +607,7 @@ class DrlRoundApiIT {
     }
 
     private static DrlDossierFixture.ClassData roster() {
-        return fixtures.execute(status -> DrlDossierFixture.create(jdbc));
+        return fixtures.execute(status -> DrlDossierFixture.createWithRevision(jdbc));
     }
 
     private static String code() {
@@ -607,21 +734,24 @@ class DrlRoundApiIT {
     }
 
     private static void markPublished(long manager, DrlDossierFixture.ClassData roster) {
-        fixtures.executeWithoutResult(status -> {
-            jdbc.update("INSERT dbo.RLDotPhienBanKetQua(DotID) VALUES (?)", roster.round());
-            publishFixture(roster.round(), manager, roster.root(), roster.facultyRound());
-        });
+        fixtures.executeWithoutResult(status -> publishFixture(roster.round(), manager, roster.root(), roster.facultyRound()));
     }
 
-    private static void publishFixture(long round, long manager, long root, long faculty) {
+    private static void signByFaculty(long round, long root) {
         jdbc.update("UPDATE dbo.RLDot SET TrangThai=1 WHERE ID=?", round);
         DrlDossierFixture.closeClass(jdbc, root);
         DrlDossierFixture.pair(jdbc, root);
         DrlDossierFixture.complete(jdbc, root);
-        jdbc.update("""
-                UPDATE dbo.RLLopDot SET NgayGuiKhoa=SYSUTCDATETIME(),NgayKhoaKy=SYSUTCDATETIME(),
-                       NguoiXNCTSVID=?,NgayXNCTSV=SYSUTCDATETIME() WHERE ID=?
-                """, manager, root);
+        jdbc.update("UPDATE dbo.RLLopDot SET NgayGuiKhoa=SYSUTCDATETIME(),NgayKhoaKy=SYSUTCDATETIME() WHERE ID=?", root);
+    }
+
+    private static void confirmByCtsv(long manager, long root) {
+        jdbc.update("UPDATE dbo.RLLopDot SET NguoiXNCTSVID=?,NgayXNCTSV=SYSUTCDATETIME() WHERE ID=?", manager, root);
+    }
+
+    private static void publishFixture(long round, long manager, long root, long faculty) {
+        signByFaculty(round, root);
+        confirmByCtsv(manager, root);
         jdbc.update("UPDATE dbo.RLKhoaDot SET NgayGuiCTSV=SYSUTCDATETIME() WHERE ID=?", faculty);
         jdbc.update("UPDATE dbo.RLDot SET TrangThai=2,PhienBanKetQuaCongBo=0 WHERE ID=?", round);
     }

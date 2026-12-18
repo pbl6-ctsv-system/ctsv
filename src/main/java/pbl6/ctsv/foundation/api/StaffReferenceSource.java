@@ -9,8 +9,14 @@ import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 public interface StaffReferenceSource {
     enum FacultyPosition { TRUONG_KHOA, PHO_TRUONG_KHOA, NONE }
 
+    /** Unit group comes from the current employing unit. Historical reads carry no eligibility facts. */
     record Staff(long id, String code, String fullName, Long userId, Long employingUnitId,
-                 FacultyPosition position, boolean present) {}
+                 FacultyPosition position, boolean present, String unitGroupCode) {
+        public Staff(long id, String code, String fullName, Long userId, Long employingUnitId,
+                     FacultyPosition position, boolean present) {
+            this(id, code, fullName, userId, employingUnitId, position, present, null);
+        }
+    }
 
     /** Display by attached PK, including retired and source-absent staff. */
     Map<Long, Staff> staffIdentities(Set<Long> staffIds);
@@ -19,7 +25,7 @@ public interface StaffReferenceSource {
 
     List<Staff> findStaffByClassManagingUnit(VerifiedSourceContext context, long classId, String query);
 
-    /** Distinct current homeroom assignments grouped by class. No inference of teaching eligibility. */
+    /** Distinct serving homeroom teachers assigned for this semester, regardless of employing unit. */
     Map<Long, List<Staff>> findAssignedHomeroomTeachers(
             VerifiedSourceContext context, long semesterId, Set<Long> classIds);
 }

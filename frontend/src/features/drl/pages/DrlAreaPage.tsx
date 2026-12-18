@@ -66,7 +66,9 @@ export function DrlAreaPage({
     return (
       <DrlChunkErrorBoundary resetKey={currentUrl}>
         <Suspense fallback={lazyFallback}>
-          <FormsPage key={client.sessionGeneration()} client={client} currentUrl={currentUrl} onNavigate={onNavigate} />
+          <div className={styles.management}>
+            <FormsPage key={client.sessionGeneration()} client={client} currentUrl={currentUrl} onNavigate={onNavigate} />
+          </div>
         </Suspense>
       </DrlChunkErrorBoundary>
     );
@@ -79,9 +81,11 @@ export function DrlAreaPage({
     return (
       <DrlChunkErrorBoundary resetKey={currentUrl}>
         <Suspense fallback={lazyFallback}>
-          <RoundsPage key={key} client={client} currentUrl={currentUrl}
-            onNavigate={onNavigate} onRefreshPermissions={onRetryDegraded}
-            canManage={managementPermissions.includes('drl.round.manage')} />
+          <div className={styles.management}>
+            <RoundsPage key={key} client={client} currentUrl={currentUrl}
+              onNavigate={onNavigate} onRefreshPermissions={onRetryDegraded}
+              canManage={managementPermissions.includes('drl.round.manage')} />
+          </div>
         </Suspense>
       </DrlChunkErrorBoundary>
     );

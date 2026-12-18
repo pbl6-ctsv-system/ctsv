@@ -37,6 +37,21 @@ public final class DrlFormFixture {
         return "DRL102-IT-" + UUID.randomUUID();
     }
 
+    public static long legacyFormWithoutZeroRating(JdbcTemplate jdbc) {
+        // Reproduce a pre-V104 form inside the fixture transaction. New forms require a zero threshold.
+        jdbc.execute("EXECUTE AS USER = 'drl_form_executor'");
+        try {
+            long form = DrlDossierFixture.insert(jdbc, """
+                    INSERT dbo.RLBieuMau (MaBieuMau, SoPhienBan, TenBieuMau, DiemToiDa, DaNiemPhong)
+                    VALUES (?, 1, N'Synthetic legacy V17 form', 100, 0)
+                    """, newCode());
+            jdbc.update("UPDATE dbo.RLBieuMau SET DaNiemPhong=1 WHERE ID=?", form);
+            return form;
+        } finally {
+            jdbc.execute("REVERT");
+        }
+    }
+
     public static String createPayload(String code) {
         return "{\"formCode\":\"" + code + "\"," + TREE + "}";
     }

@@ -71,15 +71,24 @@ public final class DrlRoundCreate {
                     return replay.get();
                 }
                 // The semester lock serializes attempts with different keys for the same semester.
-                semesters.findById(input.semesterId()).orElseThrow(DrlProblem::notFound);
+                var semester = semesters.findById(input.semesterId());
                 DrlAccess.requireManage(access, actor);
+                var term = semester.orElseThrow(DrlProblem::notFound);
                 switch (students.semesterStatus(source, input.semesterId())) {
                     case NOT_FOUND -> throw DrlProblem.notFound();
                     case ABSENT_FROM_SOURCE -> throw DrlProblem.roundConflict(
                             "DRL_SEMESTER_NOT_PRESENT", "Học kỳ không còn hiện diện ở nguồn đã bàn giao.");
-                    case PRESENT -> requireSealedForm(input.formVersionId());
+                    case PRESENT -> {
+                        if (!DrlRoundPolicy.isMainSemester(term.code())) {
+                            throw DrlProblem.roundConflict("DRL_SEMESTER_NOT_ELIGIBLE",
+                                    "Chỉ lập đợt đánh giá cho học kỳ I hoặc học kỳ II.");
+                        }
+                        requireSealedForm(input.formVersionId());
+                    }
                 }
-                return insertRound(actor, key, input, fingerprint);
+                var saved = insertRound(actor, key, input, fingerprint);
+                DrlAccess.requireManage(access, actor);
+                return saved;
             });
         } catch (FoundationSyncReadPort.ReadUnavailable failure) {
             throw DrlProblem.syncUnavailable(failure);
@@ -178,6 +187,6 @@ public final class DrlRoundCreate {
                 }
             }
         }
-        return DrlProblem.rejectedWrite(failure);
+        return DrlProblem.rejectedRoundCreate(failure);
     }
 }

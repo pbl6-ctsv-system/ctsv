@@ -78,16 +78,19 @@ function isFormItem(value: unknown): value is FormItem {
 }
 
 function validGroup(group: unknown): boolean {
-  if (!isObject(group) || typeof group.maxScore !== 'string' || !Array.isArray(group.criteria)) {
+  if (!isObject(group) || !isId(group.groupId) || typeof group.name !== 'string' ||
+      !Number.isInteger(group.displayOrder) || typeof group.maxScore !== 'string' || !Array.isArray(group.criteria)) {
     return false;
   }
-  const parents = new Set(
-    group.criteria.filter(row => isObject(row) && row.kind === 'SCORING' && typeof row.criterionId === 'string')
-      .map(row => (row as Record<string, unknown>).criterionId as string),
-  );
+  const parents = new Set<string>();
+  for (const row of group.criteria) {
+    if (isObject(row) && row.kind === 'SCORING' && typeof row.criterionId === 'string') {
+      parents.add(row.criterionId);
+    }
+  }
   return group.criteria.every(row => {
-    if (!isObject(row) || typeof row.criterionId !== 'string' || typeof row.criterionCode !== 'string' ||
-        typeof row.content !== 'string') {
+    if (!isObject(row) || !isId(row.criterionId) || typeof row.criterionCode !== 'string' ||
+        !Number.isInteger(row.displayOrder) || typeof row.content !== 'string' || !isLabel(row.outlineLabel)) {
       return false;
     }
     if (row.kind === 'SCORING') {

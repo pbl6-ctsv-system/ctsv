@@ -17,6 +17,36 @@ import static org.assertj.core.api.Assertions.tuple;
 @Tag("drl-sql")
 class DrlReferenceStaffAndLeadersIT extends DrlReferenceSqlFixture {
     @Test
+    void checksEmploymentForEveryCurrentReadButKeepsHistoricalStaff() {
+        inRollback(() -> {
+            long unit = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma, ma_bo_phan_nguon) VALUES (?, ?, '199')",
+                    sourceId, key());
+            long term = semester(key(), true);
+            long group = catalogClass(key(), "Lớp", unit, "0", true);
+            long active = staff(unit, key(), "Active", "CV1209", " 0 ", "101");
+            long expired = staff(unit, key(), "Expired", "CV1209", "0", "101");
+            long retired = staff(unit, key(), "Retired", "CV1209", " 1 ", "101");
+            long unknown = staff(unit, key(), "Unknown", "CV1209", "2", "101");
+            long archived = staff(unit, key(), "Archived", "CV1209", null, " 990 ");
+            jdbc.update("UPDATE dbo.can_bo SET het_hieu_luc_nguon = ' 0 ' WHERE id = ?", active);
+            jdbc.update("UPDATE dbo.can_bo SET het_hieu_luc_nguon = ' 1 ' WHERE id = ?", expired);
+            for (long id : List.of(active, expired, retired, unknown, archived)) {
+                homeroomAssignment(group, term, id, null);
+            }
+
+            assertThat(staffReferences.findServingStaff(snapshot, Set.of(unit), Set.of(FacultyPosition.TRUONG_KHOA)))
+                    .extracting(Staff::id).containsExactly(active);
+            assertThat(staffReferences.findStaffByClassManagingUnit(snapshot, group, null))
+                    .extracting(Staff::id).containsExactly(active);
+            var teachers = staffReferences.findAssignedHomeroomTeachers(snapshot, term, Set.of(group)).get(group);
+            assertThat(teachers).extracting(Staff::id).containsExactly(active);
+            assertThat(staffReferences.staffIdentities(Set.of(expired, retired, unknown, archived)))
+                    .containsOnlyKeys(expired, retired, unknown, archived);
+            assertThat(teachers).extracting(Staff::unitGroupCode).containsExactly("199");
+        });
+    }
+
+    @Test
     void readsServingDeansAndFacultyRepresentativesFromCurrentUnit() {
         inRollback(() -> {
             long faculty = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
@@ -29,7 +59,7 @@ class DrlReferenceStaffAndLeadersIT extends DrlReferenceSqlFixture {
             staff(otherFaculty, key(), "Trưởng khoa khác", "CV1209", "0", null);
             staff(null, key(), "Thiếu đơn vị công tác", "CV1209", null, null);
 
-            assertThat(references.findDeans(snapshot, faculty)).singleElement().satisfies(result -> {
+            assertThat(staffReferences.findServingStaff(snapshot, Set.of(faculty), Set.of(FacultyPosition.TRUONG_KHOA))).singleElement().satisfies(result -> {
                 assertThat(result.id()).isEqualTo(dean);
                 assertThat(result.employingUnitId()).isEqualTo(faculty);
                 assertThat(result.position()).isEqualTo(FacultyPosition.TRUONG_KHOA);
@@ -80,10 +110,11 @@ class DrlReferenceStaffAndLeadersIT extends DrlReferenceSqlFixture {
             homeroomAssignment(evaluationClass, otherSemester, adviser, null);
             homeroomAssignment(otherClass, semester, adviser, null);
 
-            assertThat(references.findSuggestedHomeroomTeacher(snapshot, semester, evaluationClass)).hasValueSatisfying(result -> {
-                assertThat(result.id()).isEqualTo(assigned);
-                assertThat(result.code()).isEqualTo(assignedCode);
-            });
+            assertThat(references.findUniqueHomeroomTeachers(snapshot, semester, Set.of(evaluationClass)))
+                    .hasEntrySatisfying(evaluationClass, result -> {
+                        assertThat(result.id()).isEqualTo(assigned);
+                        assertThat(result.code()).isEqualTo(assignedCode);
+                    });
         });
     }
 
@@ -101,36 +132,40 @@ class DrlReferenceStaffAndLeadersIT extends DrlReferenceSqlFixture {
 
             assertThat(staffReferences.findAssignedHomeroomTeachers(snapshot, term, Set.of(group)).get(group))
                     .extracting(Staff::id).containsExactly(serving);
-            assertThat(references.findSuggestedHomeroomTeacher(snapshot, term, group).map(Staff::id)).contains(serving);
+            assertThat(references.findUniqueHomeroomTeachers(snapshot, term, Set.of(group)).get(group).id()).isEqualTo(serving);
 
             long outside = staff(other, key(), "Khác Khoa", null, null, null);
             homeroomAssignment(group, term, outside, null);
             assertThat(staffReferences.findAssignedHomeroomTeachers(snapshot, term, Set.of(group)).get(group))
                     .extracting(Staff::id).containsExactlyInAnyOrder(serving, outside);
-            assertThat(references.findSuggestedHomeroomTeacher(snapshot, term, group)).isEmpty();
+            assertThat(references.findUniqueHomeroomTeachers(snapshot, term, Set.of(group))).isEmpty();
         });
     }
 
     @Test
-    void rejectsAnAssignedTeacherFromAnotherFaculty() {
+    void keepsAnAssignedTeacherFromAnotherUnitForTheExactClassAndTerm() {
         inRollback(() -> {
             long term = semester(key(), true);
             long faculty = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
             long other = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
             long group = catalogClass(key(), "Lớp ghép", faculty, "1", true);
-            homeroomAssignment(group, term, staff(other, key(), "Cán bộ khác Khoa", null, null, null), null);
-            assertThat(references.findSuggestedHomeroomTeacher(snapshot, term, group)).isEmpty();
+            long teacher = staff(other, key(), "Cán bộ khác Khoa", null, null, null);
+            homeroomAssignment(group, term, teacher, null);
+            assertThat(references.findUniqueHomeroomTeachers(snapshot, term, Set.of(group)).get(group).id()).isEqualTo(teacher);
         });
     }
 
     @Test
-    void rejectsAnAssignedTeacherWhenTheClassHasNoManagingFaculty() {
+    void reportsMissingClassManagementSeparatelyFromTheAssignedTeacher() {
         inRollback(() -> {
             long term = semester(key(), true);
             long unit = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
             long group = catalogClass(key(), "Lớp chưa có Khoa", null, "0", true);
-            homeroomAssignment(group, term, staff(unit, key(), "GVCN nguồn", null, null, null), null);
-            assertThat(references.findSuggestedHomeroomTeacher(snapshot, term, group)).isEmpty();
+            long teacher = staff(unit, key(), "GVCN nguồn", null, null, null);
+            homeroomAssignment(group, term, teacher, null);
+            assertThat(studentReferences.findManagingUnitsForClasses(snapshot, List.of(group))).isEmpty();
+            assertThat(references.findUniqueHomeroomTeachers(snapshot, term, Set.of(group)).get(group).id())
+                    .isEqualTo(teacher);
         });
     }
 
@@ -143,17 +178,17 @@ class DrlReferenceStaffAndLeadersIT extends DrlReferenceSqlFixture {
             long first = staff(faculty, key(), "Cán bộ thứ nhất", null, null, null);
             long second = staff(insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key()), key(), "Cán bộ thứ hai", null, null, null);
 
-            assertThat(references.findSuggestedHomeroomTeacher(snapshot, semester, evaluationClass)).isEmpty();
+            assertThat(references.findUniqueHomeroomTeachers(snapshot, semester, Set.of(evaluationClass))).isEmpty();
             homeroomAssignment(evaluationClass, semester, null, first);
-            assertThat(references.findSuggestedHomeroomTeacher(snapshot, semester, evaluationClass)).isEmpty();
+            assertThat(references.findUniqueHomeroomTeachers(snapshot, semester, Set.of(evaluationClass))).isEmpty();
             jdbc.update("""
                     INSERT dbo.phan_cong_co_van_lop(he_thong_nguon_id, lop_id, hoc_ky_id, can_bo_chu_nhiem_id_goc_nguon)
                     VALUES (?, ?, ?, ?)
                     """, sourceId, evaluationClass, semester, key());
-            assertThat(references.findSuggestedHomeroomTeacher(snapshot, semester, evaluationClass)).isEmpty();
+            assertThat(references.findUniqueHomeroomTeachers(snapshot, semester, Set.of(evaluationClass))).isEmpty();
             homeroomAssignment(evaluationClass, semester, first, null);
             homeroomAssignment(evaluationClass, semester, second, null);
-            assertThat(references.findSuggestedHomeroomTeacher(snapshot, semester, evaluationClass)).isEmpty();
+            assertThat(references.findUniqueHomeroomTeachers(snapshot, semester, Set.of(evaluationClass))).isEmpty();
         });
     }
 
@@ -178,13 +213,11 @@ class DrlReferenceStaffAndLeadersIT extends DrlReferenceSqlFixture {
             assertThat(references.findClassRoster(snapshot, semester, trainingClass).members())
                     .extracting(EvaluationClass::studentId, EvaluationClass::userId)
                     .containsExactlyInAnyOrder(tuple(linkedStudent, studentUser), tuple(unlinkedStudent, null));
-            assertThat(references.findStaff(linkedStaff)).hasValueSatisfying(result -> {
-                assertThat(result.id()).isEqualTo(linkedStaff);
-                assertThat(result.userId()).isEqualTo(staffUser).isNotEqualTo(linkedStaff);
-            });
-            assertThat(references.findStaff(unlinkedStaff)).hasValueSatisfying(result ->
-                    assertThat(result.userId()).isNull());
-            assertThat(references.findStaff(UNKNOWN_ID)).isEmpty();
+            var identities = staffReferences.staffIdentities(Set.of(linkedStaff, unlinkedStaff, UNKNOWN_ID));
+            assertThat(identities).containsOnlyKeys(linkedStaff, unlinkedStaff);
+            assertThat(identities.get(linkedStaff).id()).isEqualTo(linkedStaff);
+            assertThat(identities.get(linkedStaff).userId()).isEqualTo(staffUser).isNotEqualTo(linkedStaff);
+            assertThat(identities.get(unlinkedStaff).userId()).isNull();
         });
     }
 

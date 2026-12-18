@@ -1,2 +1,3 @@
 /mvnw text eol=lf
 *.cmd text eol=crlf
+/tools/dev/drl/templates/RL2120-v1.json text eol=lf

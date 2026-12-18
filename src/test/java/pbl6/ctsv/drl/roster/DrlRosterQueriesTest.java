@@ -48,6 +48,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class DrlRosterQueriesTest {
+    private static final StudentReferenceSource.ClassCriteria DRL_CLASSES =
+            new StudentReferenceSource.ClassCriteria("HT1", "199", null);
     private static final Round ROUND = new Round(1, 9, 0, Instant.EPOCH, Instant.EPOCH, Instant.EPOCH);
     private static final VerifiedSourceContext SOURCE = new VerifiedSourceContext(1, UUID.randomUUID(), null);
     private static final Filter UNFILTERED = new Filter(null, null, null, null);
@@ -77,10 +79,10 @@ class DrlRosterQueriesTest {
             "POSITIVE, MULTIPLE_COMBINED, true, false, false, MULTIPLE_COMBINED_CLASSES",
             "POSITIVE, NO_TRAINING_CLASS, true, false, false, EVALUATION_CLASS_MISSING",
             "POSITIVE, RESOLVED, false, true, false, MANAGING_FACULTY_MISSING",
-            "POSITIVE, RESOLVED, true, false, false, ELIGIBLE",
+            "POSITIVE, RESOLVED, true, false, false, EVALUATION_CLASS_MISSING",
             "POSITIVE, RESOLVED, false, false, false, ELIGIBLE"
     })
-    void choosesOneReasonByPriorityAndAcceptsAResolvedCombinedClassWithoutOriginalClass(
+    void choosesOneReasonByPriorityAndRequiresAnOriginalClassEvenForCombinedStudents(
             AcademicLoadStatus academic, ClassStatus placement, boolean missingTraining, boolean missingFaculty,
             boolean marked, String expected) {
         var facts = new Classification(academic, placement, missingTraining, missingFaculty, marked);
@@ -95,7 +97,8 @@ class DrlRosterQueriesTest {
         var sameFacultyCohortAndProgram = new Filter(8L, 3L, 10L, "KS");
         var selection = new DrlRosterModels.Selection(Mode.CLASSES_IN_FILTER, sameFacultyCohortAndProgram,
                 List.of(2L, 3L, 4L), List.of());
-        var intersection = new CandidateFilter(9, 10L, "KS", 8L, Set.of(3L), null, Set.of(), Set.of());
+        var intersection = new CandidateFilter(9, 10L, "KS", 8L, Set.of(3L), null, Set.of(), Set.of(),
+                DRL_CLASSES);
         when(students.select(SOURCE, intersection)).thenReturn(List.of(
                 new Selection(12, 3L, 8L, new Classification(AcademicLoadStatus.POSITIVE,
                         ClassStatus.RESOLVED, false, false, false))));
@@ -121,7 +124,8 @@ class DrlRosterQueriesTest {
         var students = mock(StudentReferenceSource.class);
         var queries = queries(sql, students);
         var explicit = new DrlRosterModels.Selection(Mode.STUDENTS, null, List.of(), List.of(40L, 30L, 20L, 10L, 10L));
-        var expected = new CandidateFilter(9, null, null, null, null, Set.of(10L, 40L), Set.of(), Set.of());
+        var expected = new CandidateFilter(9, null, null, null, null, Set.of(10L, 40L), Set.of(), Set.of(),
+                DRL_CLASSES);
         when(students.select(SOURCE, expected)).thenReturn(List.of(
                 new Selection(10, 3L, 8L, new Classification(AcademicLoadStatus.POSITIVE,
                         ClassStatus.RESOLVED, false, false, false))));
@@ -139,7 +143,8 @@ class DrlRosterQueriesTest {
     void previewIncludesMissingReferencesAndCountsTheEntireFilteredScope() {
         var students = mock(StudentReferenceSource.class);
         var queries = queries(mock(JdbcTemplate.class), students);
-        var applied = new CandidateFilter(9, null, null, null, null, null, Set.of(), Set.of());
+        var applied = new CandidateFilter(9, null, null, null, null, null, Set.of(), Set.of(),
+                DRL_CLASSES);
         var missing = new Classification(AcademicLoadStatus.POSITIVE, ClassStatus.NO_TRAINING_CLASS,
                 true, false, false);
         var noLoadAndMissing = new Classification(AcademicLoadStatus.NULL, ClassStatus.NO_TRAINING_CLASS,
@@ -168,7 +173,8 @@ class DrlRosterQueriesTest {
         var students = mock(StudentReferenceSource.class);
         var writes = mock(DrlRosterWrites.class);
         var queries = queries(mock(JdbcTemplate.class), students, mock(DrlReferenceData.class), writes);
-        var applied = new CandidateFilter(9, null, null, null, null, null, Set.of(), Set.of());
+        var applied = new CandidateFilter(9, null, null, null, null, null, Set.of(), Set.of(),
+                DRL_CLASSES);
         var eligible = new Classification(AcademicLoadStatus.POSITIVE, ClassStatus.RESOLVED, false, false, false);
         when(students.select(SOURCE, applied)).thenReturn(List.of(
                 new Selection(5, 3L, 8L, eligible), new Selection(6, 3L, 8L, eligible)));
@@ -190,7 +196,8 @@ class DrlRosterQueriesTest {
         var students = mock(StudentReferenceSource.class);
         var reference = mock(DrlReferenceData.class);
         var queries = queries(mock(JdbcTemplate.class), students, reference, mock(DrlRosterWrites.class));
-        var applied = new CandidateFilter(9, null, null, null, Set.of(15L), null, Set.of(), Set.of());
+        var applied = new CandidateFilter(9, null, null, null, Set.of(15L), null, Set.of(), Set.of(),
+                DRL_CLASSES);
         var ineligible = new Classification(AcademicLoadStatus.ZERO, ClassStatus.RESOLVED, false, false, false);
         when(students.select(SOURCE, applied)).thenReturn(List.of(new Selection(5, 15L, 8L, ineligible)));
 

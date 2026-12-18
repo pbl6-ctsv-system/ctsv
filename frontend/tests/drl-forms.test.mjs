@@ -271,9 +271,19 @@ test('partial read responses reject into the retry path before showing actions o
   await assert.rejects(api.listForms(response({ items: [] }), '', 0, signal));
   const partial = { ...detail, groups: [{ ...detail.groups[0], criteria: null }] };
   await assert.rejects(api.getForm(response(partial), detail.formVersionId, signal));
-  const missingScore = structuredClone(detail);
-  delete missingScore.groups[0].criteria[1].maxScore;
-  await assert.rejects(api.getForm(response(missingScore), detail.formVersionId, signal));
+  for (const key of ['name', 'groupId', 'displayOrder']) {
+    const incomplete = structuredClone(detail);
+    delete incomplete.groups[0][key];
+    await assert.rejects(api.getForm(response(incomplete), detail.formVersionId, signal), 'missing group.' + key);
+  }
+  for (const key of ['maxScore', 'outlineLabel', 'displayOrder']) {
+    const incomplete = structuredClone(detail);
+    delete incomplete.groups[0].criteria[1][key];
+    await assert.rejects(api.getForm(response(incomplete), detail.formVersionId, signal), 'missing criterion.' + key);
+  }
+  const invalidId = structuredClone(detail);
+  invalidId.groups[0].criteria[0].criterionId = '0';
+  await assert.rejects(api.getForm(response(invalidId), detail.formVersionId, signal));
   const missingParent = structuredClone(detail);
   missingParent.groups[0].criteria[0].parentCriterionId = '1000';
   await assert.rejects(api.getForm(response(missingParent), detail.formVersionId, signal));

@@ -89,7 +89,7 @@ class DrlV17TriggerIT {
     @Test
     void rejectsRoundWithNoZeroRating() {
         rejects(51702, "TR_RLDot_PhienBan", () -> {
-            long form = legacyFormWithoutZeroRating();
+            long form = DrlFormFixture.legacyFormWithoutZeroRating(jdbc);
             long term = insert("INSERT dbo.hoc_ky (ma) VALUES (?)", code());
             var round = newRound(term, form);
             return () -> repo.persist(round);
@@ -374,22 +374,6 @@ class DrlV17TriggerIT {
     private long pinForm(long form) {
         long term = insert("INSERT dbo.hoc_ky (ma) VALUES (?)", code());
         return repo.persist(newRound(term, form)).getId();
-    }
-
-    private long legacyFormWithoutZeroRating() {
-        // Recreate the legacy state that the migration marks sealed. The owner
-        // can arrange it under the procedure's database user in this rollback-only test.
-        jdbc.execute("EXECUTE AS USER = 'drl_form_executor'");
-        try {
-            long form = insert("""
-                    INSERT dbo.RLBieuMau (MaBieuMau, SoPhienBan, TenBieuMau, DiemToiDa, DaNiemPhong)
-                    VALUES (?, 1, N'Synthetic legacy V17 form', 100, 0)
-                    """, code());
-            jdbc.update("UPDATE dbo.RLBieuMau SET DaNiemPhong=1 WHERE ID=?", form);
-            return form;
-        } finally {
-            jdbc.execute("REVERT");
-        }
     }
 
     private long createFormWithTwoGroups() {

@@ -52,7 +52,6 @@ public final class SisProviderHarness {
     private static final String EXPECTED_INSTANCE = "DEV2022";
     private static final String OWNER_MARKER = "ctsv-sync-test-v1";
     private static final String TRACE_CODE = "SYNC09-SYNTHETIC";
-    private static final Path SAMPLE_DIR = Path.of("..", "docs", "database", "DuLieuMau_DRL", "DaoTao");
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final List<String> SIS_CLEAR_ORDER = List.of(
@@ -184,14 +183,15 @@ public final class SisProviderHarness {
         }
     }
 
-    public static Trace synchronize(Set<String> resources) throws Exception {
+    public static Trace synchronize(Set<String> resources, Path csvDir) throws Exception {
+        ProviderProcess.classesDirectory();
         var ds = SyncTargetTestDatabase.dataSource();
-        replaceCsvFixtures(resources);
+        replaceCsvFixtures(resources, csvDir);
         try {
             return runTraceGroup(ds, resources);
         } finally {
             // No follow-up test should inherit thousands of SIS rows or a reference to an inactive parent.
-            replaceCsvFixtures(Set.of());
+            replaceCsvFixtures(Set.of(), csvDir);
         }
     }
 
@@ -265,10 +265,10 @@ public final class SisProviderHarness {
                 .containsExactlyInAnyOrderElementsOf(resources);
     }
 
-    private static void replaceCsvFixtures(Set<String> resources) throws Exception {
+    private static void replaceCsvFixtures(Set<String> resources, Path csvDir) throws Exception {
         var ordered = SyncResourceRegistry.sortByDagOrder(resources);
         for (String name : ordered) {
-            assertThat(Files.isRegularFile(csvPath(SyncResourceRegistry.spec(name)))).as(name).isTrue();
+            assertThat(Files.isRegularFile(csvDir.resolve(SyncResourceRegistry.spec(name).table() + ".csv"))).as(name).isTrue();
         }
         try (var connection = openProvider()) {
             connection.setAutoCommit(false);
@@ -279,7 +279,7 @@ public final class SisProviderHarness {
                     }
                 }
                 for (String name : ordered) {
-                    insertCsvResource(connection, SyncResourceRegistry.spec(name));
+                    insertCsvResource(connection, SyncResourceRegistry.spec(name), csvDir);
                 }
                 connection.commit();
             } catch (Exception | AssertionError failure) {
@@ -289,14 +289,11 @@ public final class SisProviderHarness {
         }
     }
 
-    private static Path csvPath(SyncResourceRegistry.ResourceSpec spec) {
-        return SAMPLE_DIR.resolve(spec.table() + ".csv");
-    }
-
-    private static void insertCsvResource(Connection connection, SyncResourceRegistry.ResourceSpec spec) throws Exception {
+    private static void insertCsvResource(Connection connection, SyncResourceRegistry.ResourceSpec spec,
+                                          Path csvDir) throws Exception {
         var fields = spec.fields();
         String table = "dbo.[" + spec.table() + "]";
-        try (var reader = Files.newBufferedReader(csvPath(spec));
+        try (var reader = Files.newBufferedReader(csvDir.resolve(spec.table() + ".csv"));
              var statement = connection.createStatement()) {
             var header = Arrays.asList(reader.readLine().replace("\uFEFF", "").split(",", -1));
             var headerSet = Set.copyOf(header);
@@ -365,10 +362,19 @@ public final class SisProviderHarness {
             this.maxSlots = maxSlots;
         }
 
+        static Path classesDirectory() {
+            String configured = System.getProperty("sync.daotao.classes");
+            Path dir = configured == null ? Path.of("..", "daotao", "target", "classes") : Path.of(configured);
+            if (!Files.isRegularFile(dir.resolve("pbl6/daotao/DaotaoApplication.class"))) {
+                throw new IllegalStateException("Compile DaoTao and set -Dsync.daotao.classes=<path to target/classes>");
+            }
+            return dir.toAbsolutePath().normalize();
+        }
+
         void start() throws Exception {
             close();
             Files.createDirectories(OUT);
-            String cp = Path.of("..", "daotao", "target", "classes").toAbsolutePath()
+            String cp = classesDirectory()
                     + File.pathSeparator
                     + System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
             Path log = OUT.resolve("provider-" + UUID.randomUUID() + ".log");

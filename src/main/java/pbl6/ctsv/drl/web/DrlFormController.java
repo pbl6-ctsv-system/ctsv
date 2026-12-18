@@ -14,12 +14,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import pbl6.ctsv.drl.form.DrlFormPayload;
 import pbl6.ctsv.drl.form.DrlFormReader;
 import pbl6.ctsv.drl.form.DrlFormService;
 import pbl6.ctsv.drl.support.DrlAccess;
 import pbl6.ctsv.drl.support.DrlPaging;
 import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlWire;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 
 import static pbl6.ctsv.drl.support.DrlProblem.invalidField;
@@ -61,7 +61,7 @@ public final class DrlFormController {
         int pageSize = size(request);
         String code = request.getParameter("formCode");
         if (code != null) {
-            code = DrlFormPayload.trimCode(code);
+            code = DrlWire.trimText(code);
             if (code.isEmpty() || code.length() > 64) {
                 throw invalidField("formCode", "Mã biểu mẫu phải có từ 1 đến 64 ký tự.");
             }

@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Scope;
 import pbl6.ctsv.drl.reference.DrlReferenceData;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
@@ -31,13 +33,13 @@ import static org.mockito.Mockito.when;
 
 class DrlAssignmentSourcesTest {
     private static final VerifiedSourceContext SOURCE = new VerifiedSourceContext(1, UUID.randomUUID(), null);
-    private static final ManagingUnit UNIT = new ManagingUnit(3, "KT", "Kiến trúc");
+    private static final ManagingUnit UNIT = new ManagingUnit(3, "KT", "Kiến trúc", "199");
     private static final ClassReference TRAINING = new ClassReference(22, "21KT", "21KT", UNIT);
     private static final ClassReference COMBINED = new ClassReference(21, "23KT", "23KT", UNIT);
     private static final Staff DEAN = staff(50, 3, FacultyPosition.TRUONG_KHOA);
     private final StudentReferenceSource students = mock(StudentReferenceSource.class);
     private final StaffReferenceSource staff = mock(StaffReferenceSource.class);
-    private final DrlReferenceData references = new DrlReferenceData(null, students, staff, null);
+    private final DrlReferenceData references = new DrlReferenceData(students, staff, null);
     private final DrlAssignmentSources sources = new DrlAssignmentSources(references, students, staff);
 
     @Test
@@ -67,6 +69,15 @@ class DrlAssignmentSourcesTest {
         assertThat(facts.representative(combined).suggested().id()).isEqualTo("50");
         assertThat(facts.leader(training).suggested()).isNull();
         assertThat(facts.advisor(training).suggested()).isNull();
+    }
+
+    @Test
+    void treatsAnUnclassifiedManagingUnitAsChangedEvenWhenTheIdMatches() {
+        Scope row = scope(21, null, null, null);
+        var unit = new ManagingUnit(row.facultyId(), "A", "Đơn vị chưa phân nhóm");
+        when(students.findManagingUnitsForClasses(SOURCE, List.of(21L))).thenReturn(List.of(unit));
+
+        assertThat(sources.matchesFaculty(SOURCE, row)).isFalse();
     }
 
     @Test
@@ -121,11 +132,12 @@ class DrlAssignmentSourcesTest {
         }
     }
 
-    @Test
-    void resolvesFacultiesByClassAcrossPagesAndSuppressesOnlyTheChangedClass() {
+    @ParameterizedTest
+    @CsvSource({"7,199", "3,120"})
+    void resolvesFacultiesByClassAcrossPagesAndSuppressesOnlyTheChangedClass(long unitId, String group) {
         Scope changed = scope(21, null, 50L, null);
         Scope stable = scope(22, null, null, null);
-        var moved = new ClassSummary(21, "23KT", "23KT", true, new ManagingUnit(7, "CK", "Cơ khí"), "1");
+        var moved = new ClassSummary(21, "23KT", "23KT", true, new ManagingUnit(unitId, "CK", "Cơ khí", group), "1");
         var kept = new ClassSummary(22, "21KT", "21KT", true, UNIT, "0");
         var first = new ArrayList<ClassSummary>();
         first.add(moved);

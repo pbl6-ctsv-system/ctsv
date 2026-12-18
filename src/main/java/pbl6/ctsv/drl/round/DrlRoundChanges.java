@@ -64,7 +64,9 @@ public final class DrlRoundChanges {
         if (!DrlRoundPolicy.canUpdateSchedule(row.status())) {
             throw roundPublished();
         }
-        DrlView.requireCurrentTag(suppliedTag, reader.renderRound(row, true, true).etag());
+        var current = reader.renderRound(row, true, true);
+        DrlAccess.requireManage(access, actor);
+        DrlView.requireCurrentTag(suppliedTag, current.etag());
 
         validateSchedule(row, input.schedule(), reader.serverTime());
         DrlSqlSupport.requireCas(jdbc.update("""
@@ -72,19 +74,20 @@ public final class DrlRoundChanges {
                 """, roundId, row.version()));
         writeSchedule(roundId, input.schedule());
         auditSchedule(actor, roundId, input.reason(), row.schedule(), input.schedule());
-        return reader.renderRound(reader.readRound(roundId), true, true);
+        var saved = reader.renderRound(reader.readRound(roundId), true, true);
+        DrlAccess.requireManage(access, actor);
+        return saved;
     }
 
     private DrlView changeDeadline(long actor, long roundId, long ballotId, String suppliedTag, DeadlineInput input) {
-        reader.lockRoundForRead(roundId);
-        reader.lockDeadlineWithinRound(roundId, ballotId);
-        DrlAccess.requireManage(access, actor);
+        reader.lockManagedDeadline(actor, roundId, ballotId);
         var row = reader.readDeadline(roundId, ballotId);
-        var now = reader.serverTime();
-        DrlView.requireCurrentTag(suppliedTag, reader.renderDeadline(row, now, true).etag());
+        var current = reader.renderDeadline(row, true);
+        DrlAccess.requireManage(access, actor);
+        DrlView.requireCurrentTag(suppliedTag, current.etag());
 
         var proposed = input.extendedSelfDeadline();
-        validateDeadline(row, proposed, now);
+        validateDeadline(row, proposed, reader.serverTime());
         DrlSqlSupport.requireCas(jdbc.update("""
                 UPDATE dbo.RLPhieuPhienBan SET LanGhi = LanGhi + 1 WHERE PhieuID = ? AND PhienBan = ?
                 """, ballotId, row.version()));
@@ -92,7 +95,9 @@ public final class DrlRoundChanges {
                 UPDATE dbo.RLPhieu SET HanGiaHanSV = CONVERT(datetimeoffset(7), ?) WHERE ID = ?
                 """, DrlWire.wire(proposed), ballotId), WRITE_FAILURE);
         auditDeadline(actor, ballotId, input.reason(), row.extendedSelfDeadline(), proposed);
-        return reader.renderDeadline(reader.readDeadline(roundId, ballotId), reader.serverTime(), true);
+        var saved = reader.renderDeadline(reader.readDeadline(roundId, ballotId), true);
+        DrlAccess.requireManage(access, actor);
+        return saved;
     }
 
     private void lockRoundForSchedule(long roundId) {

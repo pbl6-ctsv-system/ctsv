@@ -11,16 +11,21 @@ import java.util.UUID;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import pbl6.ctsv.drl.fixture.DrlReferenceSqlFixture;
 import pbl6.ctsv.drl.reference.DrlReferenceData.EvaluationClass;
 import pbl6.ctsv.drl.reference.DrlReferenceData.EvaluationClassStatus;
+import pbl6.ctsv.foundation.api.AcademicSemesterSource;
 import pbl6.ctsv.foundation.api.AcademicSemesterSource.Semester;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoad;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.CandidateFilter;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.ClassCriteria;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.ClassSummary;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.Cohort;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.ManagingUnit;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.Selection;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.TrainingClass;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,6 +40,71 @@ import static pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterStatus.PRE
 /** SQL IT for DRL student, semester, cohort, class and academic-load reference reads. */
 @Tag("drl-sql")
 class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
+    @Autowired
+    private AcademicSemesterSource semesters;
+
+    @Test
+    void scopesByOriginalTrainingModeAndResolvedManagingUnitBeforeCountingOrSelecting() {
+        inRollback(() -> {
+            long term = semester(key(), true);
+            long faculty = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma, ma_bo_phan_nguon) VALUES (?, ?, '199')",
+                    sourceId, key());
+            long office = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma, ma_bo_phan_nguon) VALUES (?, ?, '120')",
+                    sourceId, key());
+            long regular = catalogClass(key(), "Chính quy", faculty, "0", true);
+            long unknownMode = catalogClass(key(), "Chưa có hệ", faculty, "0", true);
+            long other = catalogClass(key(), "Liên thông", faculty, "0", true);
+            long wrongUnit = catalogClass(key(), "Phòng quản lý", office, "0", true);
+            long combined = catalogClass(key(), "Lớp ghép", faculty, "1", true);
+            jdbc.update("UPDATE dbo.lop_sinh_hoat SET hinh_thuc_dao_tao_nguon = 'HT1' WHERE id IN (?, ?)",
+                    regular, wrongUnit);
+            jdbc.update("UPDATE dbo.lop_sinh_hoat SET hinh_thuc_dao_tao_nguon = 'HT2' WHERE id = ?", other);
+            long main = student(key(), regular, null, null, null, true);
+            long moved = student(key(), wrongUnit, null, null, null, true);
+            long invalid = student(key(), wrongUnit, null, null, null, true);
+            long excluded = student(key(), other, null, null, null, true);
+            long missing = student();
+            long unknown = student(key(), unknownMode, null, null, null, true);
+            for (long id : List.of(main, moved, invalid, excluded, missing, unknown)) {
+                load(id, term, POSITIVE, true);
+            }
+            for (long id : List.of(moved, excluded, missing, unknown)) {
+                assignment(sourceId, term, id, combined, true);
+            }
+
+            assertThat(studentReferences.findManagingUnitsForClasses(snapshot, List.of(combined)))
+                    .extracting(ManagingUnit::groupCode).containsExactly("199");
+            var all = new CandidateFilter(term, null, null, null, null, null, Set.of(), Set.of());
+            assertThat(studentReferences.select(snapshot, all)).hasSize(6);
+            var scope = new CandidateFilter(term, null, null, null, null, null, Set.of(), Set.of(),
+                    new ClassCriteria("HT1", "199", null));
+            var page = studentReferences.preview(snapshot, scope, 0, 1);
+            assertThat(page.totalElements()).isEqualTo(3);
+            assertThat(page.items()).singleElement().satisfies(row -> assertThat(row.selection().studentId()).isEqualTo(main));
+            assertThat(studentReferences.select(snapshot, scope))
+                    .extracting(Selection::studentId, Selection::evaluationClassId, Selection::facultyId)
+                    .containsExactly(tuple(main, regular, faculty), tuple(moved, combined, faculty),
+                            tuple(invalid, wrongUnit, null));
+            var explicit = new CandidateFilter(term, null, null, null, null, Set.of(excluded, missing, unknown),
+                    Set.of(), Set.of(), scope.criteria());
+            assertThat(studentReferences.select(snapshot, explicit)).isEmpty();
+            var merged = new CandidateFilter(term, null, null, faculty, null, null, Set.of(), Set.of(),
+                    new ClassCriteria("HT1", "199", true));
+            assertThat(studentReferences.select(snapshot, merged)).extracting(Selection::studentId).containsExactly(moved);
+            var ordinary = new CandidateFilter(term, null, null, faculty, null, null, Set.of(), Set.of(),
+                    new ClassCriteria("HT1", "199", false));
+            assertThat(studentReferences.select(snapshot, ordinary)).extracting(Selection::studentId).containsExactly(main);
+            long second = catalogClass(key(), "Lớp ghép khác", faculty, "1", true);
+            assignment(sourceId, term, moved, second, true);
+            var byClass = new CandidateFilter(term, null, null, faculty, Set.of(combined), null, Set.of(), Set.of(),
+                    merged.criteria());
+            assertThat(studentReferences.select(snapshot, byClass)).isEmpty();
+            assertThat(studentReferences.select(snapshot, merged)).isEmpty();
+            assertThat(studentReferences.select(snapshot, scope).get(1).classification().placement())
+                    .isEqualTo(StudentReferenceSource.ClassStatus.MULTIPLE_COMBINED);
+        });
+    }
+
     @Test
     void opensTheRealSourceGateAndRollsBackTheSourceAndItsCheckpoints() {
         inRollback(() -> {
@@ -87,7 +157,7 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             assertThat(second.totalElements()).isEqualTo(1);
             assertThat(second.items()).isEmpty();
 
-            var found = references.findSemester(active).orElseThrow();
+            var found = semesters.findById(active).orElseThrow();
             assertThat(found.code()).isEqualTo(key + "-A");
             assertThat(found.name()).isEqualTo("Học kỳ kiểm thử");
             assertThat(found.sourceAcademicYear()).isEqualTo("2098-2099");
@@ -95,8 +165,8 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             assertThat(found.endDate()).isEqualTo(LocalDate.of(2098, 12, 20));
             assertThat(found.milestoneVerificationStatus()).isEqualTo("CHUA_XAC_MINH");
             assertThat(found.present()).isTrue();
-            assertThat(references.findSemester(absent).orElseThrow().present()).isFalse();
-            assertThat(references.findSemester(UNKNOWN_ID)).isEmpty();
+            assertThat(semesters.findById(absent).orElseThrow().present()).isFalse();
+            assertThat(semesters.findById(UNKNOWN_ID)).isEmpty();
         });
     }
 
@@ -245,7 +315,7 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             catalogClass(key(), "Lớp ngoài phạm vi", outsideUnit, "0", true);
 
             var classes = List.of(secondClass, firstClass, anotherFirstClass, firstClass, unlinkedClass, UNKNOWN_ID);
-            assertThat(references.findManagingFaculties(snapshot, classes)).containsExactly(
+            assertThat(studentReferences.findManagingUnitsForClasses(snapshot, classes)).containsExactly(
                     new ManagingUnit(firstUnit, firstCode, name), new ManagingUnit(secondUnit, secondCode, name));
         });
     }
@@ -256,12 +326,12 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             long unit = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma) VALUES (?, ?)", sourceId, key());
             long trainingClass = catalogClass(key(), "Lớp có Khoa", unit, "0", true);
 
-            assertThat(references.findManagingFaculties(snapshot, List.of())).isEmpty();
-            assertThatThrownBy(() -> references.findManagingFaculties(snapshot, null))
+            assertThat(studentReferences.findManagingUnitsForClasses(snapshot, List.of())).isEmpty();
+            assertThatThrownBy(() -> studentReferences.findManagingUnitsForClasses(snapshot, null))
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> references.findManagingFaculties(snapshot, Collections.singletonList(null)))
+            assertThatThrownBy(() -> studentReferences.findManagingUnitsForClasses(snapshot, Collections.singletonList(null)))
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> references.findManagingFaculties(snapshot, List.of(trainingClass, 0L)))
+            assertThatThrownBy(() -> studentReferences.findManagingUnitsForClasses(snapshot, List.of(trainingClass, 0L)))
                     .isInstanceOf(IllegalArgumentException.class);
         });
     }
@@ -276,7 +346,7 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             var classes = new ArrayList<>(LongStream.range(UNKNOWN_ID - 2_100, UNKNOWN_ID).boxed().toList());
             classes.add(trainingClass);
 
-            assertThat(references.findManagingFaculties(snapshot, classes)).containsExactly(new ManagingUnit(unit, code, name));
+            assertThat(studentReferences.findManagingUnitsForClasses(snapshot, classes)).containsExactly(new ManagingUnit(unit, code, name));
         });
     }
 

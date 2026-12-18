@@ -93,6 +93,7 @@
 }
 
 .search {
+  composes: search from '../shared/Lists.module.css';
   width: 100%;
   margin-bottom: var(--ed-sp-3);
 }

@@ -280,7 +280,7 @@ class DrlAssignmentReadApiIT {
         long sibling = insert(jdbc, "INSERT dbo.lop_sinh_hoat(ma,khoa_quan_ly_id) VALUES (?,?)",
                 code(), original.faculty());
         long other = insert(jdbc, "INSERT dbo.RLLopDot(KhoaDotID,LopID) VALUES (?,?)", facultyRound, sibling);
-        var unit = new ManagingUnit(original.faculty(), "K", "Khoa synthetic");
+        var unit = new ManagingUnit(original.faculty(), "K", "Khoa synthetic", "199");
         when(STUDENTS.findClasses(SNAPSHOT, null, 0, 100)).thenReturn(new ClassPage(List.of(
                 new ClassSummary(original.id(), "A", "A", true, unit, "0"),
                 new ClassSummary(sibling, "B", "B", true, unit, "0")), 0, 100, 2));

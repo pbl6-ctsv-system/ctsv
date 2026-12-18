@@ -887,11 +887,12 @@ export async function checkNavigation({ browser, origin: suiteOrigin }) {
     },
     async ({ page, apiCalls, login }) => {
       await login();
-      const before = apiCalls.length;
-      await page.goto(origin + '/quan-ly/drl');
-      await waitVisible(page.getByRole('heading', { name: 'Không có quyền truy cập', exact: true }));
-      assert.equal(await page.getByRole('heading', { name: 'Chưa mở', exact: true }).count(), 0);
-      assert.ok(!apiCalls.slice(before).some((p) => p.startsWith('/api/ctsv/drl/')));
+      for (const path of ['/lop/drl', '/don-vi/drl', '/quan-ly/drl']) {
+        await page.goto(origin + path);
+        await waitVisible(page.getByRole('heading', { name: 'Không có quyền truy cập', exact: true }));
+        assert.equal(await page.getByRole('heading', { name: 'Chưa mở', exact: true }).count(), 0, path);
+        assert.deepEqual(apiCalls.filter((p) => p.startsWith('/api/ctsv/drl/')), [], path);
+      }
     },
   );
 

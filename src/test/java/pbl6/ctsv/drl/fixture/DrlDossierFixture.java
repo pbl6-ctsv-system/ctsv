@@ -1,5 +1,6 @@
 package pbl6.ctsv.drl.fixture;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -16,26 +17,42 @@ public final class DrlDossierFixture {
         return create(jdbc, "100");
     }
 
+    /** Use in transactions that persist the fixture, matching the initial revision of a new round. */
+    public static ClassData createWithRevision(JdbcTemplate jdbc) {
+        ClassData data = create(jdbc);
+        jdbc.update("INSERT dbo.RLDotPhienBanKetQua (DotID) VALUES (?)", data.round());
+        return data;
+    }
+
     public static ClassData create(JdbcTemplate jdbc, String criterionMaximum) {
+        return create(jdbc, criterionMaximum, -24, 0);
+    }
+
+    public static ClassData createDuringSelfAssessment(JdbcTemplate jdbc) {
+        return create(jdbc, "100", 4, 8);
+    }
+
+    private static ClassData create(JdbcTemplate jdbc, String criterionMaximum, int selfDeadlineHours, int classStartHours) {
         String code = "D02-" + UUID.randomUUID();
         long term = insert(jdbc, "INSERT dbo.hoc_ky (ma) VALUES (?)", code);
         long faculty = insert(jdbc, "INSERT dbo.don_vi (ma) VALUES (?)", code);
         long classroom = insert(jdbc, "INSERT dbo.lop_sinh_hoat (ma, khoa_quan_ly_id) VALUES (?, ?)", code, faculty);
+        BigDecimal maximum = new BigDecimal(criterionMaximum).max(BigDecimal.valueOf(100));
         long form = DrlFormFixture.call(jdbc, null, """
-                {"formCode":"%s","title":"Synthetic DRL-02.1","maxScore":"100","groups":[
-                  {"displayOrder":1,"name":"Test","maxScore":"100","criteria":[
+                {"formCode":"%s","title":"Synthetic DRL-02.1","maxScore":"%s","groups":[
+                  {"displayOrder":1,"name":"Test","maxScore":"%s","criteria":[
                     {"criterionCode":"SCORE","kind":"SCORING","displayOrder":1,"content":"Test score","maxScore":"%s"}
                   ]}
                 ],"ratingThresholds":[{"minScore":"0","label":"Test"}]}
-                """.formatted(code, criterionMaximum)).id();
+                """.formatted(code, maximum, maximum, criterionMaximum)).id();
         long criterion = DrlFormFixture.criterionId(jdbc, form, 1, "SCORE");
         long round = insert(jdbc, """
                 INSERT dbo.RLDot (MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV,
                     BatDauLop, KetThucLop, BatDauKhoa, KetThucKhoa)
-                SELECT ?, N'Synthetic DRL-02.1', ?, ?, DATEADD(day,-2,t), DATEADD(day,-1,t),
-                    t, DATEADD(day,1,t), t, DATEADD(day,2,t)
+                SELECT ?, N'Synthetic DRL-02.1', ?, ?, DATEADD(day,-2,t), DATEADD(hour,?,t),
+                    DATEADD(hour,?,t), DATEADD(day,1,t), t, DATEADD(day,2,t)
                 FROM (VALUES (SYSDATETIMEOFFSET())) AS schedule(t)
-                """, code, term, form);
+                """, code, term, form, selfDeadlineHours, classStartHours);
         long facultyRound = insert(jdbc, "INSERT dbo.RLKhoaDot (DotID, KhoaID) VALUES (?, ?)", round, faculty);
         long root = insert(jdbc, "INSERT dbo.RLLopDot (KhoaDotID, LopID) VALUES (?, ?)", facultyRound, classroom);
         long firstStudent = student(jdbc, classroom);

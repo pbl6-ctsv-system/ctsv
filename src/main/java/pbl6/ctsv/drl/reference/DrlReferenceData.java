@@ -2,27 +2,26 @@ package pbl6.ctsv.drl.reference;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
-import pbl6.ctsv.foundation.api.AcademicSemesterSource;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 import pbl6.ctsv.foundation.api.StaffReferenceSource;
 import pbl6.ctsv.foundation.api.StaffReferenceSource.FacultyPosition;
-import pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterStatus;
 import pbl6.ctsv.foundation.api.StaffReferenceSource.Staff;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.ClassReference;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterStatus;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.StudentClassFacts;
 
 /** Foundation facts used by DRL in the caller's local transaction. */
 @Service
 @ConditionalOnProperty(name = "ctsv.foundation.enabled", havingValue = "true")
 public final class DrlReferenceData {
+    public static final String FACULTY_GROUP = "199";
     public static final Set<String> REQUIRED_RESOURCES = Set.of(
             "units", "ethnicities", "nationalities", "localities", "plans", "cohorts", "national-majors",
             "staff", "programs", "classes", "students", "class-advisors", "class-officers", "academic-results",
@@ -54,14 +53,11 @@ public final class DrlReferenceData {
         }
     }
 
-    private final AcademicSemesterSource semesters;
     private final StudentReferenceSource students;
     private final StaffReferenceSource staff;
     private final FoundationSyncReadPort gate;
 
-    public DrlReferenceData(AcademicSemesterSource semesters, StudentReferenceSource students,
-                            StaffReferenceSource staff, FoundationSyncReadPort gate) {
-        this.semesters = semesters;
+    public DrlReferenceData(StudentReferenceSource students, StaffReferenceSource staff, FoundationSyncReadPort gate) {
         this.students = students;
         this.staff = staff;
         this.gate = gate;
@@ -70,19 +66,6 @@ public final class DrlReferenceData {
     /** Call first in the business transaction, before reading or writing any data. */
     public VerifiedSourceContext openSnapshot() {
         return gate.acquireVerifiedSnapshotGate(REQUIRED_RESOURCES);
-    }
-
-    public Optional<AcademicSemesterSource.Semester> findSemester(long semesterId) {
-        return semesters.findById(semesterId);
-    }
-
-    /** The caller supplies the class IDs that belong to the current evaluation scope. */
-    public List<StudentReferenceSource.ManagingUnit> findManagingFaculties(VerifiedSourceContext context, List<Long> classIds) {
-        return students.findManagingUnitsForClasses(context, classIds);
-    }
-
-    public List<Staff> findDeans(VerifiedSourceContext context, long facultyId) {
-        return staff.findServingStaff(context, Set.of(facultyId), Set.of(FacultyPosition.TRUONG_KHOA));
     }
 
     public List<Staff> findFacultyRepresentatives(VerifiedSourceContext context, long facultyId) {
@@ -94,18 +77,12 @@ public final class DrlReferenceData {
         return staff.findStaffByClassManagingUnit(context, evaluationClassId, query);
     }
 
-    public Optional<Staff> findSuggestedHomeroomTeacher(VerifiedSourceContext context, long semesterId, long evaluationClassId) {
-        var teachers = staff.findAssignedHomeroomTeachers(context, semesterId, Set.of(evaluationClassId))
-                .getOrDefault(evaluationClassId, List.of());
-        if (teachers.size() != 1) {
-            return Optional.empty();
-        }
-        var teacher = teachers.getFirst();
-        var faculties = findManagingFaculties(context, List.of(evaluationClassId));
-        if (faculties.size() != 1 || !Long.valueOf(faculties.getFirst().id()).equals(teacher.employingUnitId())) {
-            return Optional.empty();
-        }
-        return Optional.of(teacher);
+    /** Resolve source assignments before any unit-specific lookup. The caller checks the class scope. */
+    public Map<Long, Staff> findUniqueHomeroomTeachers(VerifiedSourceContext context, long semesterId,
+                                                       Set<Long> classIds) {
+        return staff.findAssignedHomeroomTeachers(context, semesterId, classIds).entrySet().stream()
+                .filter(entry -> entry.getValue().size() == 1)
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().getFirst()));
     }
 
     /** Only an unambiguous assignment to the student's resolved evaluation class can be suggested. */
@@ -121,10 +98,6 @@ public final class DrlReferenceData {
                 .filter(row -> row.evaluationClass() != null)
                 .filter(row -> List.of(row.studentId()).equals(assignments.get(row.evaluationClass().id())))
                 .collect(Collectors.toUnmodifiableMap(row -> row.evaluationClass().id(), EvaluationClass::studentId));
-    }
-
-    public Optional<Staff> findStaff(long staffId) {
-        return Optional.ofNullable(staff.staffIdentities(Set.of(staffId)).get(staffId));
     }
 
     public StudentBatch findStudents(VerifiedSourceContext context, long semesterId, List<Long> studentIds) {

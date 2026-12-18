@@ -1,4 +1,6 @@
 ﻿#requires -Version 7.0
+param([ValidateNotNullOrEmpty()][string]$SourceCsvDirectory)
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $runner = Join-Path $PSScriptRoot 'Drl.Forms.ps1'
@@ -43,13 +45,30 @@ Test-Case 'Export builds a single deterministic UTF-8 form with no database IDs'
     Assert-True (($form.ratingThresholds.minScore -join ',') -ceq '0.00,35.00,50.00,65.00,80.00,90.00')
 }
 
-foreach ($length in 254, 408, 9186, 153) {
-    Test-Case "Reject changed bytes before parsing CSV ($length bytes)" {
-        function Get-FileHash($InputStream, $Algorithm) {
-            if ($InputStream.Length -eq $length) { $null = $InputStream.ReadByte() }
-            Microsoft.PowerShell.Utility\Get-FileHash -InputStream $InputStream -Algorithm $Algorithm
+Test-Case 'Reject changed JSON bytes before parsing or contacting the launcher' {
+    function Get-FileHash($InputStream, $Algorithm) {
+        $null = $InputStream.ReadByte()
+        Microsoft.PowerShell.Utility\Get-FileHash -InputStream $InputStream -Algorithm $Algorithm
+    }
+    Assert-Rejected { & $runner -Action Export } 'JSON SHA-256 mismatch'
+}
+
+Test-Case 'An explicit missing CSV source never falls back to the template' {
+    Assert-Rejected { & $runner -Action Export -SourceCsvDirectory (Join-Path $PSScriptRoot 'absent') } 'CSV source'
+}
+
+if ($PSBoundParameters.ContainsKey('SourceCsvDirectory')) {
+    Test-Case 'Verified CSV export matches the complete bundled JSON' {
+        Assert-True ((& $runner -Action Export -SourceCsvDirectory $SourceCsvDirectory) -ceq (& $runner -Action Export))
+    }
+    foreach ($length in 254, 408, 9186, 153) {
+        Test-Case "Reject changed bytes before parsing CSV ($length bytes)" {
+            function Get-FileHash($InputStream, $Algorithm) {
+                if ($InputStream.Length -eq $length) { $null = $InputStream.ReadByte() }
+                Microsoft.PowerShell.Utility\Get-FileHash -InputStream $InputStream -Algorithm $Algorithm
+            }
+            Assert-Rejected { & $runner -Action Export -SourceCsvDirectory $SourceCsvDirectory } 'CSV SHA-256 mismatch'
         }
-        Assert-Rejected { & $runner -Action Export } 'SHA-256 mismatch'
     }
 }
 
@@ -310,4 +329,4 @@ Test-Case 'CheckLauncher reports a clear error when db-check-snapshot.json is mi
         Assert-Rejected { & (Join-Path $PSScriptRoot 'Drl.Dev.ps1') -Action CheckLauncher } 'database check snapshot is missing'
     } finally { $fixture.hasDbSnapshot = $true }
 }
-Write-Output "RL2120 runner: $script:passed passed, 0 failed, 0 skipped (real CSV, launcher and HTTPS STUB)."
+Write-Output "RL2120 runner: $script:passed passed, 0 failed, 0 skipped (bundled JSON, launcher and HTTPS STUB)."

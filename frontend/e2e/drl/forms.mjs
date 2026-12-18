@@ -95,6 +95,9 @@ function formsApi(options) {
     posts.push({ path: url.pathname, key: headers['idempotency-key'], ifMatch: headers['if-match'], body });
     if (options.postDenied) return problem(route, 403, 'PERMISSION_DENIED');
     if (options.inProgress && posts.length === 1) return problem(route, 409, 'IDEMPOTENCY_IN_PROGRESS');
+    if (options.inProgress && posts.length === 2) {
+      return route.fulfill({ status: 409, contentType: 'application/problem+json', body: '{"errorCode":"IDEMPOTENCY_IN_' });
+    }
     if (options.holdPost && posts.length === 1) await options.holdPost;
     if (options.validation && posts.length === 1) {
       return problem(route, 400, 'VALIDATION_ERROR', 'Không thể hoàn tất yêu cầu.', [{
@@ -408,19 +411,23 @@ test('DRL-102 · khóa gửi khi quyền ghi bị thu hồi trong lúc nhập', 
   assert.equal(posts.length, 1);
 });
 
-test('DRL-102 · 409 đang xử lý chỉ gửi lại theo yêu cầu với cùng dữ liệu và khóa', async t => {
+test('DRL-102 · 409 đang xử lý chỉ gửi lại theo yêu cầu với cùng dữ liệu và khóa kể cả khi mất nội dung lỗi', async t => {
   const { page, posts } = await session(t, { inProgress: true });
   await page.goto(origin + path);
   await view(page).click();
   await button(inspect(page), 'Tạo phiên bản mới').click();
   await submit(page);
-  await button(page, 'Xác nhận lại').waitFor();
-  assert.equal(posts.length, 1);
-  assert.equal(await field(page, 'title').isDisabled(), true);
-  await button(page, 'Xác nhận lại').click();
+  for (const attempt of [1, 2]) {
+    await button(page, 'Xác nhận lại').waitFor();
+    assert.equal(posts.length, attempt);
+    assert.equal(await field(page, 'title').isDisabled(), true);
+    await button(page, 'Xác nhận lại').click();
+  }
   await view(page, 'RL2120', 2).waitFor();
-  assert.equal(posts.length, 2);
+  assert.equal(posts.length, 3);
+  assertPost(posts[0], api + '/' + originalId + '/phien-ban');
   assert.deepEqual(posts[1], posts[0]);
+  assert.deepEqual(posts[2], posts[0]);
 });
 
 test('DRL-102 · bản cũ thiếu nhóm hiển thị đúng lỗi và đưa focus đến nơi bổ sung', async t => {

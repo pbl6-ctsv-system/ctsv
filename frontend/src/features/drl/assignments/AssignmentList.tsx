@@ -109,24 +109,28 @@ export function AssignmentList({ overview, selected, dirty, disabled, onEdit, fi
       </aside>
       <div className={styles.results} ref={anchor}>
         <div className={styles.filters}>
-          <select className={styles.facultySelect} aria-label="Khoa quản lý" value={filters.faculty}
-            onChange={event => change({ faculty: event.target.value })}>
-            <option value="">Tất cả Khoa</option>
-            {faculties.map(({ faculty, ready, total }) => (
-              <option key={faculty.facultyRoundId} value={faculty.facultyRoundId}>
-                {scopeName(faculty)} · {historical ? total + ' lớp' : ready + '/' + total + ' lớp đủ người'}
-              </option>
-            ))}
-          </select>
-          {!historical && <select aria-label="Trạng thái phân công" value={filters.status}
-            onChange={event => change({ status: event.target.value })}>
-            <option value="">Mọi trạng thái</option>
-            <option value="pending">Cần xử lý</option>
-            <option value="ready">Đã đủ người</option>
-            <option value="draft">Có bản nhập chưa lưu</option>
-          </select>}
-          <input type="search" aria-label="Tìm lớp hoặc người phụ trách" placeholder="Tìm lớp hoặc người phụ trách"
-            value={filters.keyword} onChange={event => change({ keyword: event.target.value })} />
+          <label className={styles.facultySelect}>Khoa quản lý
+            <select value={filters.faculty} onChange={event => change({ faculty: event.target.value })}>
+              <option value="">Tất cả Khoa</option>
+              {faculties.map(({ faculty, ready, total }) => (
+                <option key={faculty.facultyRoundId} value={faculty.facultyRoundId}>
+                  {scopeName(faculty)} · {historical ? total + ' lớp' : ready + '/' + total + ' lớp đủ người'}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!historical && <label>Trạng thái phân công
+            <select value={filters.status} onChange={event => change({ status: event.target.value })}>
+              <option value="">Mọi trạng thái</option>
+              <option value="pending">Cần xử lý</option>
+              <option value="ready">Đã đủ người</option>
+              <option value="draft">Có bản nhập chưa lưu</option>
+            </select>
+          </label>}
+          <label>Tìm lớp hoặc người phụ trách
+            <input type="search" placeholder="Tên lớp, họ tên hoặc mã"
+              value={filters.keyword} onChange={event => change({ keyword: event.target.value })} />
+          </label>
           {filtered && <button type="button" className={styles.link} onClick={reset}>Xóa lọc</button>}
         </div>
         <div className={styles.scope}>
@@ -149,7 +153,7 @@ export function AssignmentList({ overview, selected, dirty, disabled, onEdit, fi
               {action(faculty)}
             </div>
             <div className={styles.headings} aria-hidden="true">
-              <span>Lớp đánh giá</span><span>Lớp trưởng</span><span>Giáo viên chủ nhiệm</span>
+              <span>Lớp đánh giá</span><span>Lớp trưởng</span><span>Giáo viên chủ nhiệm</span><span>Thao tác</span>
             </div>
             <ul className={styles.classes}>
               {classes.map(row => (
