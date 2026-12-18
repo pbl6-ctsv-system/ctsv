@@ -60,6 +60,8 @@ public final class DrlFormService {
                 }
                 commands.validateReferences(payload);
                 Receipt receipt = commands.create(baseId, payload);
+                // The procedure may have waited for another writer to release the form code.
+                DrlAccess.requireManage(access, actor);
                 commands.audit(command, receipt);
                 commands.record(command, fingerprint, receipt);
                 return new WriteResult(receipt, false);

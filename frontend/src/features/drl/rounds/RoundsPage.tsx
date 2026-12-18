@@ -4,7 +4,7 @@ import {
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
 import {
-  DataTable, FilterBar, NoticeBanner, PaginationBar, SideInspector, SplitWorkspace, StatePanel,
+  DataTable, NoticeBanner, PaginationBar, SideInspector, SplitWorkspace, StatePanel,
   StatusTag, kitStyles as kit,
 } from '../../../shared/ui/kit';
 import { getAssignments, type ClassScope } from '../api/assignments';
@@ -591,7 +591,7 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
   const deadlineTitle = deadline?.data.studentName || selectedStudent?.studentName || 'Chi tiết hạn tự đánh giá';
   const deadlineSubtitle = deadline?.data.studentCode || selectedStudent?.studentCode || undefined;
   return (
-    <SplitWorkspace inspectorOpen={inspectorOpen} inspector={
+    <SplitWorkspace wide="full" inspectorOpen={inspectorOpen} inspector={
       <SideInspector
         ariaLabel={deadlines ? 'Chi tiết hạn tự đánh giá' : 'Xem nhanh đợt đánh giá'}
         focusKey={deadlines ? ballotId : quickId}
@@ -679,7 +679,7 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
           </>
         ) : (
           <>
-            <FilterBar>
+            <div className={styles.filters}>
               <label className={styles.statusFilter} htmlFor="drl-round-status">
                 <span>Trạng thái</span>
                 <select id="drl-round-status" value={status ?? ''}
@@ -713,7 +713,7 @@ function RoundsWorkspace({ client, currentUrl, onNavigate, canManage }: Props) {
                 <RouteLink to={href({ ...route, status: undefined, semesterId: undefined, page: 0, roundId: undefined })}
                   navigate={onNavigate} replace className={`${SECONDARY} ${styles.buttonLink}`}>Xóa bộ lọc</RouteLink>
               )}
-            </FilterBar>
+            </div>
             <StatePanel loading={roundList.loading} error={roundList.error} onRetry={roundList.retry}
               empty={roundList.data?.items.length === 0}
               emptyTitle={status || semesterId ? 'Không tìm thấy đợt' : 'Chưa có đợt đánh giá'}

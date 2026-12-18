@@ -16,8 +16,13 @@
   gap: var(--ed-sp-2);
 }
 
+.search {
+  composes: search from '../shared/Lists.module.css';
+  width: 300px;
+}
+
 .results {
-  min-width: 0;
+  composes: tables from '../shared/Lists.module.css';
   font-variant-numeric: tabular-nums;
 }
 

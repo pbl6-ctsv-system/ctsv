@@ -9,9 +9,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
@@ -21,12 +25,15 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
@@ -154,6 +161,14 @@ class DrlFormApiIT {
                 .andExpect(jsonPath("$.baseFormVersion").value(1));
         mvc.perform(as(actor, get(PATH))).andExpect(status().isOk()).andExpect(jsonPath("$.page.size").value(20));
 
+        when(ACCESS.checkManagement(actor, DRL, "drl.round.manage"))
+                .thenAnswer(call -> TransactionSynchronizationManager.isActualTransactionActive()
+                        ? AuthorizationDecision.deny(DenialReason.PERMISSION_REVOKED_OR_CHANGED)
+                        : AuthorizationDecision.allow());
+        write(actor, PATH, key, body).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("PERMISSION_REVOKED_OR_CHANGED"))
+                .andExpect(header().doesNotExist("Location"));
+
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLBieuMauBienNhan WHERE NguoiDungID=?",
                 Integer.class, actor)).isEqualTo(2);
         assertThat(jdbc.queryForList("""
@@ -184,6 +199,44 @@ class DrlFormApiIT {
         } finally {
             transactions.rollback(otherTx);
         }
+    }
+
+    @Test
+    @Timeout(30)
+    void rollsBackDerivationWhenManagementIsRevokedWhileWaitingForTheFormCode() throws Exception {
+        String code = newCode();
+        var tx = new TransactionTemplate(transactions);
+        var base = tx.execute(status -> DrlFormFixture.call(jdbc, null, createPayload(code)));
+        String path = PATH + "/" + base.id() + "/phien-ban";
+        long actor = actor();
+        var revoked = new AtomicBoolean();
+        when(ACCESS.checkManagement(actor, DRL, "drl.round.manage"))
+                .thenAnswer(call -> revoked.get()
+                        ? AuthorizationDecision.deny(DenialReason.PERMISSION_REVOKED_OR_CHANGED)
+                        : AuthorizationDecision.allow());
+
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var waiting = tx.execute(status -> {
+                DrlFormFixture.call(jdbc, base.id(), derivePayload());
+                var response = worker.submit(() -> write(actor, path, UUID.randomUUID(), derivePayload()));
+                // Query from the lock holder. The competing HTTP transaction must actually be waiting.
+                await().pollInSameThread().atMost(5, TimeUnit.SECONDS).until(() -> jdbc.queryForObject("""
+                        SELECT COUNT(*) FROM sys.dm_exec_requests
+                        WHERE blocking_session_id = @@SPID AND database_id = DB_ID() AND wait_type LIKE 'LCK_M_%'
+                        """, Integer.class) > 0);
+                revoked.set(true);
+                return response;
+            });
+            waiting.get(5, TimeUnit.SECONDS).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.errorCode").value("PERMISSION_REVOKED_OR_CHANGED"))
+                    .andExpect(header().doesNotExist("Location"));
+        }
+        assertThat(jdbc.queryForList("SELECT SoPhienBan FROM dbo.RLBieuMau WHERE MaBieuMau=? ORDER BY SoPhienBan",
+                Integer.class, code)).containsExactly(1, 2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLBieuMauBienNhan WHERE NguoiDungID=?",
+                Integer.class, actor)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nhat_ky_thao_tac WHERE nguoi_dung_id=?",
+                Integer.class, actor)).isZero();
     }
 
     @Test

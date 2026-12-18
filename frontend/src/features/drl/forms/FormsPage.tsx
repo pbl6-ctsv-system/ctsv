@@ -3,7 +3,7 @@ import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
 import {
-  DataTable, FilterBar, NoticeBanner, PaginationBar, SearchBox, SideInspector,
+  DataTable, NoticeBanner, PaginationBar, SearchBox, SideInspector,
   SplitWorkspace, StatePanel, kitStyles as kit,
 } from '../../../shared/ui/kit';
 import { getForm, listForms, type FormDetail, type FormReceipt } from '../api/forms';
@@ -109,10 +109,8 @@ function CodeFilter({ code, size, currentUrl, onNavigate }: Omit<Props, 'client'
   }
 
   return (
-    <FilterBar>
-      <SearchBox label="Mã biểu mẫu" placeholder="Tìm đúng mã biểu mẫu" value={value}
-        maxLength={64} spellCheck={false} autoComplete="off" onChange={changeFilter} />
-    </FilterBar>
+    <SearchBox className={styles.search} label="Mã biểu mẫu" placeholder="Tìm đúng mã biểu mẫu" value={value}
+      maxLength={64} spellCheck={false} autoComplete="off" onChange={changeFilter} />
   );
 }
 
@@ -158,7 +156,7 @@ function FormBrowser({ client, currentUrl, onNavigate, onEdit, saved, restoreFoc
       : undefined;
 
   return (
-    <SplitWorkspace inspectorOpen={!!id} inspector={(
+    <SplitWorkspace wide="full" inspectorOpen={!!id} inspector={(
       <SideInspector ariaLabel="Chi tiết biểu mẫu" focusKey={id ?? undefined}
         title={selected ? `${selected.formCode} · Phiên bản ${selected.formVersion}` : 'Chi tiết biểu mẫu'}
         loading={detail.loading} onClose={close}

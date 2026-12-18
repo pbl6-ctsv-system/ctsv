@@ -7,6 +7,7 @@
   overflow-wrap: anywhere;
 }
 
+.page { composes: tables from '../shared/Lists.module.css'; }
 .page > *, .stack > * { min-width: 0; }
 .page :is(h1, h2, p, fieldset, ul) { margin: 0; }
 .page h1 {
@@ -66,21 +67,6 @@ label.identity { min-height: 32px; cursor: pointer; }
   font-weight: 600;
 }
 
-.filter select {
-  min-width: 0;
-  width: 100%;
-  border-radius: var(--ed-r-md);
-  border: 1px solid var(--ed-border-ctrl);
-  padding-inline: var(--ed-sp-2);
-  background: var(--ed-surface);
-  color: var(--ed-text-1);
-  color-scheme: light;
-  font: inherit;
-  font-size: var(--ed-text-compact);
-  min-height: var(--ed-ctrl-h);
-}
-
-.filter select:hover { border-color: var(--ed-border-ctrl-hover); }
 .stack input[type='checkbox'] {
   flex-shrink: 0;
   width: 18px;
@@ -122,7 +108,6 @@ label.identity { min-height: 32px; cursor: pointer; }
 }
 
 @media (max-width: 640px) {
-  .filter select { min-height: 44px; font-size: var(--ed-text-md); }
   .page button, .back, .stack summary { min-height: 44px; }
   .stack summary { display: flex; align-items: center; }
   .actions button:not(.textButton), .header > button { width: 100%; }

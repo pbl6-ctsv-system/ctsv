@@ -35,7 +35,7 @@
 .rail button b { white-space: nowrap; font-size: var(--ed-text-sm); }
 .rail button:hover, .tabs button:hover { background: var(--ed-panel); }
 .rail [aria-pressed=true] { color: var(--ed-accent); background: var(--ed-accent-soft); box-shadow: inset 3px 0 var(--ed-accent); }
-.tools, .bulk, .scope, .progress, .switches, .tabs, .dock, .bulk label {
+.bulk, .scope, .progress, .switches, .tabs, .dock, .bulk label {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -43,14 +43,11 @@
   min-width: 0;
   font-size: var(--ed-text-compact);
 }
-.tools { align-items: end; gap: var(--ed-sp-3); }
+.tools { composes: controls from '../shared/Lists.module.css'; }
 .tools > * { min-width: 0; flex: 1 1 145px; }
 .tools > :first-child { flex: 1.6 1 200px; }
-.tools label { display: grid; gap: var(--ed-sp-1); font-weight: 600; }
 .tools label.small, .tools button.expand { display: none; }
-.work table td { padding-block: var(--ed-sp-1); }
-.work table th { padding-block: var(--ed-sp-2); }
-.tools select, .tools input, .rail input {
+.rail input {
   padding-inline: var(--ed-sp-2);
   border: 1px solid var(--ed-border-ctrl);
   border-radius: var(--ed-r-md);
@@ -130,7 +127,6 @@
   .bulk label, .bulk button { font-size: var(--ed-text-sm); min-height: 44px; }
   .tools[data-expanded=true] > :first-child { flex-basis: 60%; }
   .tools > *, .tools > :first-child { flex-basis: 43%; }
-  .tools select, .tools input { min-height: 44px; font-size: 16px; }
   .switches, .dock { gap: var(--ed-sp-1); }
   .tabs { flex: 1 0 100%; flex-wrap: nowrap; }
   .tabs label, .tabs button { text-align: center; padding-inline: 5px; flex: auto; min-height: 44px; }
