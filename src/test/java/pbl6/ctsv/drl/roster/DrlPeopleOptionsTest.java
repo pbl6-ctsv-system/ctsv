@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import pbl6.ctsv.drl.reference.DrlReferenceData;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Role;
 import pbl6.ctsv.drl.roster.DrlRosterQueries.Option;
-import pbl6.ctsv.foundation.api.AcademicSemesterSource;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 import pbl6.ctsv.foundation.api.StaffReferenceSource;
@@ -27,7 +26,7 @@ class DrlPeopleOptionsTest {
     private final StudentReferenceSource students = mock(StudentReferenceSource.class);
     private final StaffReferenceSource staff = mock(StaffReferenceSource.class);
     private final DrlPeopleOptions options = new DrlPeopleOptions(new DrlReferenceData(
-            mock(AcademicSemesterSource.class), students, staff, mock(FoundationSyncReadPort.class)));
+            students, staff, mock(FoundationSyncReadPort.class)));
 
     @Test
     void advisorQueryUsesEvaluationClassAndIncludesStaffWithoutAPositionInNumericTieOrder() {

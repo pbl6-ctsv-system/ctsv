@@ -43,13 +43,19 @@ public final class DrlTestDatabase {
                             SUSER_SNAME(owner_sid), ORIGINAL_LOGIN()
                      FROM sys.databases WHERE database_id = DB_ID()
                      """)) {
-            if (!result.next() || !DATABASE_NAME.equals(result.getString(1))
-                    || !"DEV2022".equalsIgnoreCase(result.getString(2))
-                    || result.getString(3) == null || !result.getString(3).equalsIgnoreCase(result.getString(4))) {
-                throw new IllegalStateException("DRL test database, instance or owner mismatch");
+            if (!result.next()) {
+                throw new IllegalStateException("DRL test database metadata unavailable");
             }
+            requireTestDatabase(result.getString(1), result.getString(2), result.getString(3), result.getString(4));
         }
         return ds;
+    }
+
+    public static void requireTestDatabase(String database, String instance, String owner, String login) {
+        if (!DATABASE_NAME.equals(database) || !"DEV2022".equalsIgnoreCase(instance)
+                || owner == null || !owner.equalsIgnoreCase(login)) {
+            throw new IllegalStateException("DRL test database, instance or owner mismatch");
+        }
     }
 
     public static Flyway flyway(DataSource source) {

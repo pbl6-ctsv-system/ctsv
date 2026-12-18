@@ -269,7 +269,7 @@ public final class DrlManagementWebFixture {
         when(STAFF.staffIdentities(anySet())).thenReturn(Map.of(classroom.advisor(), staff.getFirst(),
                 classroom.representative(), staff.getLast()));
         when(STUDENTS.findManagingUnitsForClasses(SNAPSHOT, List.of(classroom.id())))
-                .thenReturn(List.of(new ManagingUnit(classroom.faculty(), "K", "Khoa synthetic")));
+                .thenReturn(List.of(new ManagingUnit(classroom.faculty(), "K", "Khoa synthetic", "199")));
         when(STUDENTS.findAssignedClassLeaders(SNAPSHOT, fixture.semester(), Set.of(classroom.id())))
                 .thenReturn(Map.of(classroom.id(), List.of(fixture.leader())));
         when(STAFF.findAssignedHomeroomTeachers(SNAPSHOT, fixture.semester(), Set.of(classroom.id())))

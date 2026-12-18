@@ -19,7 +19,11 @@ public interface StudentReferenceSource {
     record TrainingClass(long id, String code, String name) {}
 
     /** Unit linked by the class's managing-unit FK. */
-    record ManagingUnit(long id, String code, String name) {}
+    record ManagingUnit(long id, String code, String name, String groupCode) {
+        public ManagingUnit(long id, String code, String name) {
+            this(id, code, name, null);
+        }
+    }
 
     record ClassReference(long id, String code, String name, ManagingUnit managingUnit) {}
 
@@ -60,11 +64,24 @@ public interface StudentReferenceSource {
 
     enum SemesterStatus { PRESENT, ABSENT_FROM_SOURCE, NOT_FOUND }
 
+    /** Original training mode, evaluation unit group and placement type. Each null leaves that criterion open. */
+    record ClassCriteria(String trainingMode, String managingUnitGroup, Boolean combined) {}
+
     /** Null class/student scope means unrestricted. An explicit empty scope selects nothing. */
     record CandidateFilter(long semesterId, Long cohortId, String curriculumType, Long facultyId,
                            Set<Long> classIds, Set<Long> studentIds,
-                           Set<Long> markedStudentIds, Set<Long> excludedStudentIds) {
+                           Set<Long> markedStudentIds, Set<Long> excludedStudentIds, ClassCriteria criteria) {
+        public CandidateFilter(long semesterId, Long cohortId, String curriculumType, Long facultyId,
+                               Set<Long> classIds, Set<Long> studentIds,
+                               Set<Long> markedStudentIds, Set<Long> excludedStudentIds) {
+            this(semesterId, cohortId, curriculumType, facultyId, classIds, studentIds,
+                    markedStudentIds, excludedStudentIds, new ClassCriteria(null, null, null));
+        }
+
         public CandidateFilter {
+            if (criteria == null) {
+                throw new IllegalArgumentException("Expected class criteria");
+            }
             if (semesterId <= 0 || (cohortId != null && cohortId <= 0) || (facultyId != null && facultyId <= 0)) {
                 throw new IllegalArgumentException("Expected positive CTSV IDs");
             }

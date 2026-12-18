@@ -129,7 +129,7 @@ class DrlAssignmentApiIT {
                 INSERT dbo.RLLopDot(KhoaDotID,LopID,LopTruongID,GVCNID) VALUES (?,?,?,?)
                 """, faculty, other.id(), fixture.otherLeader(), other.advisor());
         when(STUDENTS.findManagingUnitsForClasses(SNAPSHOT, List.of(other.id())))
-                .thenReturn(List.of(new ManagingUnit(other.faculty(), "K2", "Khoa khác")));
+                .thenReturn(List.of(new ManagingUnit(other.faculty(), "K2", "Khoa khác", "199")));
         String firstClass = base + "/lop/" + ids.classRound();
         String firstFaculty = base + "/khoa/" + ids.facultyRound();
         String otherClass = base + "/lop/" + classroom;

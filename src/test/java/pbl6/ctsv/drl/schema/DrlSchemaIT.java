@@ -1,20 +1,22 @@
 package pbl6.ctsv.drl.schema;
 
-import org.junit.jupiter.api.Tag;
-import pbl6.ctsv.drl.fixture.DrlDossierFixture;
-import pbl6.ctsv.drl.fixture.DrlFormFixture;
-import pbl6.ctsv.drl.fixture.DrlTestDatabase;
 import com.microsoft.sqlserver.jdbc.SQLServerException;
 import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import pbl6.ctsv.drl.fixture.DrlDossierFixture;
+import pbl6.ctsv.drl.fixture.DrlFormFixture;
+import pbl6.ctsv.drl.fixture.DrlTestDatabase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,6 +29,19 @@ class DrlSchemaIT {
     @BeforeAll
     static void migrateFreshDatabase() throws Exception {
         fresh = DrlTestDatabase.migrateFresh();
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "ctsv_dev,            DEV2022, owner, owner",
+            "ctsv_drl_fresh_test, OTHER,   owner, owner",
+            "ctsv_drl_fresh_test, DEV2022, owner, other",
+            "ctsv_drl_fresh_test, DEV2022, NULL,  owner",
+            "ctsv_drl_fresh_test, DEV2022, owner, NULL"
+    })
+    void rejectsUnsafeDatabaseMetadata(String database, String instance, String owner, String login) {
+        assertThatThrownBy(() -> DrlTestDatabase.requireTestDatabase(database, instance, owner, login))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -86,10 +101,7 @@ class DrlSchemaIT {
             jdbc.update("UPDATE dbo.RLPhieu SET XacNhanSV = 1, NgayXNSV = SYSDATETIMEOFFSET() WHERE ID = ?", b.first());
             assertThat(result(jdbc, b.first()).individual()).isEqualByComparingTo("64.75");
 
-            jdbc.update("""
-                    UPDATE dbo.RLDot SET KetThucSV = DATEADD(minute, -1, SYSDATETIMEOFFSET()),
-                        BatDauLop = SYSDATETIMEOFFSET() WHERE ID = ?
-                    """, b.round());
+            startClassScoring(jdbc, b.round());
             assertThat(result(jdbc, b.second()).individual()).isEqualByComparingTo("0");
             jdbc.update("UPDATE dbo.RLPhieuDiemCT SET DiemLop = 65.25 WHERE PhieuID = ?", b.first());
             saveClassScore(jdbc, b.first());
@@ -107,19 +119,7 @@ class DrlSchemaIT {
             saveClassScore(jdbc, b.second());
             assertThat(result(jdbc, b.second()).rating()).isEqualTo("Kém");
 
-            long officer = insert(jdbc, "INSERT dbo.nguoi_dung (dia_chi_email) VALUES (?)",
-                    UUID.randomUUID() + "@example.test");
-            DrlDossierFixture.closeClass(jdbc, b.roundClass());
-            DrlDossierFixture.pair(jdbc, b.roundClass());
-            DrlDossierFixture.complete(jdbc, b.roundClass());
-            jdbc.update("UPDATE dbo.RLLopDot SET NgayGuiKhoa = SYSDATETIMEOFFSET(), NgayKhoaKy = SYSDATETIMEOFFSET() WHERE ID = ?",
-                    b.roundClass());
-            jdbc.update("UPDATE dbo.RLKhoaDot SET NgayGuiCTSV = SYSDATETIMEOFFSET() WHERE ID = ?", b.facultyRound());
-            jdbc.update("""
-                    UPDATE dbo.RLLopDot SET NguoiXNCTSVID = ?, NgayXNCTSV = SYSDATETIMEOFFSET() WHERE ID = ?
-                    """, officer, b.roundClass());
-            jdbc.update("INSERT dbo.RLDotPhienBanKetQua (DotID) VALUES (?)", b.round());
-            jdbc.update("UPDATE dbo.RLDot SET TrangThai = 2, PhienBanKetQuaCongBo = 0 WHERE ID = ?", b.round());
+            publishRound(jdbc, b);
             assertThat(result(jdbc, b.first()).published()).isTrue();
             assertThat(result(jdbc, b.second())).isEqualTo(
                     new Result(new BigDecimal("0.00"), new BigDecimal("0.00"), "Kém", true));
@@ -157,6 +157,36 @@ class DrlSchemaIT {
             assertSqlError(51711, "already has a ballot", () -> jdbc.update("""
                     INSERT dbo.RLPhieu (LopDotID, SinhVienID) SELECT ?, SinhVienID FROM dbo.RLPhieu WHERE ID = ?
                     """, otherRoundClass, b.first()));
+        });
+    }
+
+    @Test
+    void rejectsTheSameStudentInAnotherRoundOfTheSemesterAfterPublication() throws Exception {
+        withBallots((jdbc, b) -> {
+            startClassScoring(jdbc, b.round());
+            publishRound(jdbc, b);
+            assertThat(result(jdbc, b.first()).published()).isTrue();
+
+            long nextRound = insert(jdbc, """
+                    INSERT dbo.RLDot (MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV, BatDauLop, KetThucLop)
+                    SELECT ?, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV, BatDauLop, KetThucLop
+                    FROM dbo.RLDot WHERE ID = ?
+                    """, UUID.randomUUID().toString(), b.round());
+            long nextFacultyRound = insert(jdbc, """
+                    INSERT dbo.RLKhoaDot (DotID, KhoaID) SELECT ?, KhoaID FROM dbo.RLKhoaDot WHERE ID = ?
+                    """, nextRound, b.facultyRound());
+            long classroom = jdbc.queryForObject("SELECT LopID FROM dbo.RLLopDot WHERE ID = ?",
+                    Long.class, b.roundClass());
+            long nextRoundClass = insert(jdbc, "INSERT dbo.RLLopDot (KhoaDotID, LopID) VALUES (?, ?)",
+                    nextFacultyRound, classroom);
+            long otherBallot = createBallot(jdbc, UUID.randomUUID().toString(), classroom, nextRoundClass);
+            assertThat(jdbc.queryForObject("SELECT DotID FROM dbo.RLKetQuaSV WHERE PhieuID = ?",
+                    Long.class, otherBallot))
+                    .isEqualTo(nextRound);
+
+            assertSqlError(51711, "already has a ballot", () -> jdbc.update("""
+                    INSERT dbo.RLPhieu (LopDotID, SinhVienID) SELECT ?, SinhVienID FROM dbo.RLPhieu WHERE ID = ?
+                    """, nextRoundClass, b.first()));
         });
     }
 
@@ -212,6 +242,30 @@ class DrlSchemaIT {
             assertThat(sql.getErrorCode()).isEqualTo(expectedCode);
             assertThat(sql.getMessage()).contains(expectedMessage);
         });
+    }
+
+    private static void startClassScoring(JdbcTemplate jdbc, long round) {
+        jdbc.update("""
+                UPDATE dbo.RLDot SET KetThucSV = DATEADD(minute, -1, SYSDATETIMEOFFSET()),
+                    BatDauLop = SYSDATETIMEOFFSET() WHERE ID = ?
+                """, round);
+    }
+
+    private static void publishRound(JdbcTemplate jdbc, Ballots b) {
+        long officer = insert(jdbc, "INSERT dbo.nguoi_dung (dia_chi_email) VALUES (?)",
+                UUID.randomUUID() + "@example.test");
+        DrlDossierFixture.closeClass(jdbc, b.roundClass());
+        DrlDossierFixture.pair(jdbc, b.roundClass());
+        DrlDossierFixture.complete(jdbc, b.roundClass());
+        jdbc.update("""
+                UPDATE dbo.RLLopDot SET NgayGuiKhoa = SYSDATETIMEOFFSET(), NgayKhoaKy = SYSDATETIMEOFFSET() WHERE ID = ?
+                """, b.roundClass());
+        jdbc.update("UPDATE dbo.RLKhoaDot SET NgayGuiCTSV = SYSDATETIMEOFFSET() WHERE ID = ?", b.facultyRound());
+        jdbc.update("""
+                UPDATE dbo.RLLopDot SET NguoiXNCTSVID = ?, NgayXNCTSV = SYSDATETIMEOFFSET() WHERE ID = ?
+                """, officer, b.roundClass());
+        jdbc.update("INSERT dbo.RLDotPhienBanKetQua (DotID) VALUES (?)", b.round());
+        jdbc.update("UPDATE dbo.RLDot SET TrangThai = 2, PhienBanKetQuaCongBo = 0 WHERE ID = ?", b.round());
     }
 
     private static void saveClassScore(JdbcTemplate jdbc, long ballot) {

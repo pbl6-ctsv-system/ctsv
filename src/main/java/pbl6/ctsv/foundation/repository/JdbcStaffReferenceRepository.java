@@ -19,18 +19,20 @@ import static pbl6.ctsv.foundation.sync.JdbcFoundationSyncReadPort.requireSource
 public final class JdbcStaffReferenceRepository implements StaffReferenceSource {
     private static final String STAFF_FIELDS = """
             c.id, c.ma_cb, c.ho_ten, c.nguoi_dung_id, c.don_vi_nguon_id, %s AS dang_hien_dien_nguon,
+            %s AS unit_group_code,
             CASE c.ma_chuc_vu_nguon COLLATE Latin1_General_100_BIN2
                 WHEN N'CV1209' THEN 'TRUONG_KHOA'
                 WHEN N'CV1210' THEN 'PHO_TRUONG_KHOA'
                 ELSE 'NONE' END AS faculty_position
             FROM dbo.can_bo c
             """;
-    private static final String STAFF = STAFF_FIELDS.formatted("CAST(1 AS bit)");
-    private static final String HISTORICAL = STAFF_FIELDS.formatted("c.dang_hien_dien_nguon");
+    private static final String STAFF = STAFF_FIELDS.formatted("CAST(1 AS bit)", "TRIM(u.ma_bo_phan_nguon)");
+    private static final String HISTORICAL = STAFF_FIELDS.formatted("c.dang_hien_dien_nguon", "NULL");
     private static final String SERVING = """
             WHERE c.he_thong_nguon_id = :source AND c.dang_hien_dien_nguon = 1
-              AND (c.huu_tri_nguon IS NULL OR c.huu_tri_nguon <> N'1')
-              AND (c.ma_bo_phan_nguon IS NULL OR c.ma_bo_phan_nguon <> N'990')
+              AND COALESCE(TRIM(c.huu_tri_nguon), N'') IN (N'', N'0')
+              AND COALESCE(TRIM(c.het_hieu_luc_nguon), N'') IN (N'', N'0')
+              AND COALESCE(TRIM(c.ma_bo_phan_nguon), N'') <> N'990'
             """;
     private static final String CURRENT_UNIT = """
             JOIN dbo.don_vi u ON u.id = c.don_vi_nguon_id
@@ -128,6 +130,7 @@ public final class JdbcStaffReferenceRepository implements StaffReferenceSource 
     private static Staff staff(ResultSet row) throws SQLException {
         return new Staff(row.getLong("id"), row.getString("ma_cb"), row.getString("ho_ten"),
                 row.getObject("nguoi_dung_id", Long.class), row.getObject("don_vi_nguon_id", Long.class),
-                FacultyPosition.valueOf(row.getString("faculty_position")), row.getBoolean("dang_hien_dien_nguon"));
+                FacultyPosition.valueOf(row.getString("faculty_position")), row.getBoolean("dang_hien_dien_nguon"),
+                row.getString("unit_group_code"));
     }
 }
