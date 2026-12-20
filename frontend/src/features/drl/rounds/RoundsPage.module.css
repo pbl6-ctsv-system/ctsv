@@ -1,250 +1,142 @@
-.workspace, .inspectorContent, .detailBody {
-  display: grid;
-  min-width: 0;
-  gap: var(--ed-sp-4);
-  color: var(--ed-text-2);
-  font-variant-numeric: tabular-nums;
-}
+/* Rounds workspace specific styles.
+   Shared chrome, filters, tables & forms come from DrlChrome.module.css and DrlForm.module.css. */
 
-.header, .roundContext, .actionRow, .sectionTitle {
+.workspace,
+.listPage {
+  box-sizing: border-box;
+  position: relative;
+  flex: 1;
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--ed-sp-2);
+  flex-direction: column;
+  gap: var(--ed-sp-4);
+  width: 100%;
+  max-width: 1300px;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  padding: var(--ed-sp-8) var(--ed-sp-8) var(--ed-sp-5);
+  margin-inline: auto;
+  background: var(--ed-surface);
+  overflow: auto;
 }
 
-.header {
-  justify-content: space-between;
-  align-items: flex-end;
+.workspaceTop {
+  display: flex;
+  flex-direction: column;
   gap: var(--ed-sp-3);
 }
 
-.header > div {
-  min-width: 0;
-}
-
-.permalink {
-  color: inherit;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-.permalink:hover {
-  text-decoration: underline;
-  text-underline-offset: var(--ed-sp-1);
-}
-
-.setupBody {
-  min-width: 0;
-}
-
-.setupBody:focus-visible, .permalink:focus-visible {
-  outline: 2px solid var(--ed-accent);
-  outline-offset: 2px;
-}
-
-.continueRow {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.continueRow a, .buttonLink {
-  text-decoration: none;
-}
-
-.tagRow, .deadlineCell {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--ed-sp-2);
-}
-
-.header h1 {
-  margin: 0;
-  font-size: var(--ed-text-xl);
-  line-height: 1.25;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  text-wrap: balance;
-  color: var(--ed-text-1);
-}
-
-.header button, .actionRow a {
-  text-decoration: none;
-}
-
-.roundContext {
-  margin-top: var(--ed-sp-2);
-  overflow-wrap: anywhere;
-}
-
-.secondaryText, .sectionTitle span, .student span {
-  color: var(--ed-text-3);
-}
-
-.backLink {
-  min-height: 32px;
+.back,
+.milestone {
   display: inline-flex;
-  align-items: center;
   gap: var(--ed-sp-1);
+  align-items: center;
+  align-self: flex-start;
+  color: var(--ed-text-2);
+  font-size: var(--ed-text-compact);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  min-height: 26px;
+}
+
+.back:hover {
   color: var(--ed-accent);
-  text-decoration: none;
-  font-size: var(--ed-text-compact);
-  font-weight: 600;
-}
-
-.backLink:hover {
   text-decoration: underline;
 }
 
-.backLink:focus-visible {
+.back:focus-visible {
   outline: 2px solid var(--ed-accent);
   outline-offset: 2px;
 }
 
-.header h1:focus-visible, .detailBody:focus-visible {
-  outline: 2px solid var(--ed-accent);
-  outline-offset: 2px;
-}
-
-.filters {
-  composes: controls from '../shared/Lists.module.css';
-}
-
-.statusFilter {
-  width: 220px;
-  max-width: 100%;
-}
-
-.statusFilter:nth-child(2) {
-  width: 260px;
-}
-
-.filters input {
-  width: 11rem;
-  max-width: 100%;
-}
-
-.filters a {
-  text-decoration: none;
-}
-
-.filters p {
-  margin: 0;
-  flex-basis: 100%;
-  color: var(--ed-text-3);
-  font-size: var(--ed-text-compact);
-}
-
-.filters .filterError {
-  color: var(--ed-err-text);
-}
-
-.tableArea {
-  composes: tables from '../shared/Lists.module.css';
-}
-
-.tableArea a {
-  display: inline-flex;
+.workspaceTitleRow {
+  display: flex;
   align-items: center;
-  max-width: 100%;
-  text-decoration: none;
-}
-
-.workspace [translate='no'], .inspectorContent [translate='no'] {
-  font-family: var(--ed-font-mono);
-  font-size: var(--ed-text-compact);
-}
-
-.workspace :is(th, td), .inspectorContent {
+  gap: var(--ed-sp-3);
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.student {
-  display: grid;
-  gap: var(--ed-sp-1);
+.workspaceTitleRow h1 {
   min-width: 0;
 }
 
-.student span {
-  font-size: var(--ed-text-compact);
+.workspaceTitleRow > :last-child {
+  flex: none;
 }
 
-.facts, .schedule, .inspectorContent p {
-  margin: 0;
+.tabPanel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
 }
 
-.facts > div, .schedule > div {
-  display: grid;
-  gap: var(--ed-sp-1) var(--ed-sp-3);
-  padding-block: var(--ed-sp-2);
-  border-bottom: 1px solid var(--ed-border);
-}
-
-.facts > div {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-}
-
-.facts dt, .schedule dt {
-  color: var(--ed-text-3);
-  font-size: var(--ed-text-compact);
-}
-
-.facts dd, .schedule dd {
-  margin: 0;
-  color: var(--ed-text-1);
-  font-weight: 600;
-}
-
-.sectionTitle {
+.issue {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--ed-sp-1) var(--ed-sp-2);
-  border-bottom: 1px solid var(--ed-border-strong);
-  padding-bottom: var(--ed-sp-2);
+  gap: var(--ed-sp-3);
+  padding-block: var(--ed-sp-3);
 }
 
-.sectionTitle h3 {
-  margin: 0;
-  color: var(--ed-text-1);
-  font-size: var(--ed-text-md);
+.issue + .issue {
+  border-top: 1px solid var(--ed-border);
 }
 
-.sectionTitle span {
+.issue p {
+  margin: var(--ed-sp-1) 0 0;
   font-size: var(--ed-text-compact);
+  color: var(--ed-text-2);
 }
 
-@media (min-width: 720px) {
-  .setupBody .facts, .setupBody .schedule {
-    display: grid;
-    gap: var(--ed-sp-2) var(--ed-sp-6);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.issue button {
+  color: var(--ed-accent);
+}
 
-  .setupBody .facts {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .setupBody .facts > div {
-    grid-template-columns: minmax(0, 1fr);
-    border-bottom: none;
-  }
-
-  .setupBody .schedule > div {
-    padding-block: var(--ed-sp-4);
-  }
-
-  .setupBody .schedule dd {
-    font-size: var(--ed-text-md);
+@media (max-width: 1439px) {
+  .workspace,
+  .listPage {
+    padding: var(--ed-sp-5) var(--ed-sp-6) var(--ed-sp-4);
   }
 }
 
+@media (max-width: 1000px), (max-height: 650px) {
+  .workspace,
+  .listPage {
+    padding: var(--ed-sp-3) var(--ed-sp-4);
+    gap: var(--ed-sp-3);
+  }
+
+  .workspaceTop {
+    gap: var(--ed-sp-2);
+  }
+
+  .workspaceTitleRow h1 {
+    font-size: var(--ed-sp-5);
+  }
+}
+
+@media (max-width: 900px) {
+  /* The collapsed AppShell bar occupies 64px. Keep the roster footer in view. */
+  .workspace {
+    max-height: calc(100dvh - 64px);
+  }
+}
+
+@media (max-height: 650px), (max-width: 640px) {
+  .workspace .tabPanel:not([hidden]),
+  .listPage > section {
+    flex-basis: auto;
+    min-height: min-content;
+  }
+}
+
+/* Mobile responsive adaptations */
 @media (max-width: 640px) {
-  .backLink, .tableArea a {
-    min-height: 44px;
-  }
-
-  .filters label {
-    flex-basis: 100%;
+  .tabPanel {
+    margin-top: 0;
   }
 }

@@ -7,13 +7,14 @@ import {
   SplitWorkspace, StatePanel, kitStyles as kit,
 } from '../../../shared/ui/kit';
 import { getForm, listForms, type FormDetail, type FormReceipt } from '../api/forms';
+import { DRL_PAGE_SIZES, isPlainClick, useDocumentTitle } from '../shared/drlUi';
 import { formatScore } from '../shared/format';
 import { useDrlRead } from '../shared/useDrlRead';
 import { FormEditor } from './FormEditor';
+import drl from '../shared/DrlChrome.module.css';
 import styles from './FormsPage.module.css';
 
 const path = '/quan-ly/drl/bieu-mau';
-const pageSizes = [20, 50, 100];
 const primary = `${kit.btn} ${kit.btnPrimary}`;
 const secondary = `${kit.btn} ${kit.btnSecondary}`;
 
@@ -40,7 +41,9 @@ function formUrl(code: string, page: number, size: number, id?: string) {
   return params.size ? path + '?' + params : path;
 }
 
-function CriteriaGroup({ group, firstNumber }: { group: FormDetail['groups'][number]; firstNumber: number }) {
+function CriteriaGroup({ group, groupNumber, firstNumber }: {
+  group: FormDetail['groups'][number]; groupNumber: number; firstNumber: number;
+}) {
   const [expanded, setExpanded] = useState(true);
   const notes = new Map<string, typeof group.criteria>();
   for (const row of group.criteria) {
@@ -57,7 +60,7 @@ function CriteriaGroup({ group, firstNumber }: { group: FormDetail['groups'][num
         <td colSpan={2}>
           <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
             <Icon name={expanded ? 'chevron-down' : 'chevron'} size={16} />
-            Nhóm {group.displayOrder}. {group.name}
+            Nhóm {groupNumber}. {group.name}
           </button>
         </td>
         <td>{formatScore(group.maxScore)} điểm</td>
@@ -91,7 +94,7 @@ function FormTree({ detail, onOpenBase }: { detail: FormDetail; onOpenBase: (bas
   let nextNumber = 1;
   return (
     <div className={styles.tree}>
-      <h1 className={styles.title}>{detail.title}</h1>
+      <h1 className={drl.pageTitle}>{detail.title}</h1>
       <div className={styles.total}>
         <span>
           {!detail.title.startsWith(`[${detail.formCode}]`) && <b translate="no">{detail.formCode} · </b>}
@@ -113,23 +116,25 @@ function FormTree({ detail, onOpenBase }: { detail: FormDetail; onOpenBase: (bas
       {detail.ratingThresholds.length > 0 && (
         <>
           <h2 className={styles.ratingTitle}>Ngưỡng xếp loại</h2>
-          <dl className={styles.ratings}>
+          <dl className={`${drl.factStrip} ${drl.factStripCompact}`}>
             {detail.ratingThresholds.map(t => (
               <div key={t.minScore}><dt>{t.label}</dt><dd>Từ {formatScore(t.minScore)} điểm</dd></div>
             ))}
           </dl>
         </>
       )}
-      <table className={styles.criteria} aria-label="Tiêu chí đánh giá">
-        <thead>
-          <tr><th scope="col">STT</th><th scope="col">Nội dung tiêu chí</th><th scope="col">Điểm tối đa</th></tr>
-        </thead>
-        {detail.groups.map(group => {
-          const firstNumber = nextNumber;
-          nextNumber += group.criteria.filter(row => row.kind === 'SCORING').length;
-          return <CriteriaGroup key={group.groupId} group={group} firstNumber={firstNumber} />;
-        })}
-      </table>
+      <div className={`${drl.tableFrame} ${styles.criteriaFrame}`}>
+        <table className={styles.criteria} aria-label="Tiêu chí đánh giá">
+          <thead>
+            <tr><th scope="col">STT</th><th scope="col">Nội dung tiêu chí</th><th scope="col">Điểm tối đa</th></tr>
+          </thead>
+          {detail.groups.map((group, groupIndex) => {
+            const firstNumber = nextNumber;
+            nextNumber += group.criteria.filter(row => row.kind === 'SCORING').length;
+            return <CriteriaGroup key={group.groupId} group={group} groupNumber={groupIndex + 1} firstNumber={firstNumber} />;
+          })}
+        </table>
+      </div>
     </div>
   );
 }
@@ -151,8 +156,18 @@ function CodeFilter({ code, size, currentUrl, onNavigate }: Omit<Props, 'client'
   }
 
   return (
-    <SearchBox className={styles.search} label="Mã biểu mẫu" placeholder="Tìm đúng mã biểu mẫu" value={value}
-      maxLength={64} spellCheck={false} autoComplete="off" onChange={changeFilter} />
+    <div className={`${drl.filterItem} ${styles.search}`}>
+      <span className={drl.filterLabel} aria-hidden="true">Mã biểu mẫu</span>
+      <SearchBox
+        label="Mã biểu mẫu"
+        placeholder="Tìm đúng mã biểu mẫu"
+        value={value}
+        maxLength={64}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={changeFilter}
+      />
+    </div>
   );
 }
 
@@ -166,7 +181,7 @@ function FormBrowser({ client, currentUrl, onNavigate, onEdit, saved, restoreFoc
   const code = params.get('formCode') ?? '';
   const requestedPage = Number(params.get('page'));
   const page = Number.isInteger(requestedPage) && requestedPage >= 0 && requestedPage <= 2147483647 ? requestedPage : 0;
-  const size = pageSizes.find(n => String(n) === params.get('size')) ?? 20;
+  const size = DRL_PAGE_SIZES.find(n => String(n) === params.get('size')) ?? 20;
   const id = params.get('formVersionId');
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useDrlRead(useCallback((signal: AbortSignal) => listForms(client, code, page, signal, size),
@@ -179,7 +194,7 @@ function FormBrowser({ client, currentUrl, onNavigate, onEdit, saved, restoreFoc
   const selected = detail.data;
   const justCreated = saved && saved.formVersionId === id;
   const close = () => onNavigate(formUrl(code, page, size));
-  const title = <h1 ref={heading} tabIndex={-1} className={styles.title}>Biểu mẫu tiêu chí</h1>;
+  const title = <h1 ref={heading} tabIndex={-1} className={drl.pageTitle}>Biểu mẫu tiêu chí</h1>;
 
   useLayoutEffect(() => {
     if (id) {
@@ -209,7 +224,7 @@ function FormBrowser({ client, currentUrl, onNavigate, onEdit, saved, restoreFoc
               close();
             }
           }}>
-          <header className={styles.header}>
+          <header className={drl.pageHeader}>
             <button ref={back} type="button" className={secondary} onClick={close}>
               <Icon name="chevron-left" size={16} />Quay lại
             </button>
@@ -243,7 +258,7 @@ function FormBrowser({ client, currentUrl, onNavigate, onEdit, saved, restoreFoc
 
   return (
     <SplitWorkspace wide="full">
-      <header className={styles.header}>
+      <header className={drl.pageHeader}>
         {title}
         {data?.allowedActions.includes('create') && (
           <button type="button" className={primary} onClick={() => onEdit(null)}>
@@ -258,43 +273,45 @@ function FormBrowser({ client, currentUrl, onNavigate, onEdit, saved, restoreFoc
         emptyMessage={code ? 'Kiểm tra lại mã hoặc xóa bộ lọc để xem tất cả biểu mẫu.' : undefined}
         emptyAction={emptyAction} />
       {data && data.items.length > 0 && (
-        <div className={styles.results}>
-          <DataTable ariaLabel="Các phiên bản biểu mẫu">
-            <thead>
-              <tr><th scope="col">Tên biểu mẫu</th><th scope="col">Mã biểu mẫu</th>
-                <th scope="col">Phiên bản</th><th scope="col">Điểm tối đa</th></tr>
-            </thead>
-            <tbody>
-              {data.items.map(item => {
-                const url = formUrl(code, page, size, item.formVersionId);
-                return (
-                  <tr key={item.formVersionId} className={kit.tableRowInteractive}
-                    onClick={event => {
-                      if (!(event.target as Element).closest('a') && !window.getSelection()?.toString()) {
-                        onNavigate(url);
-                      }
-                    }}>
-                    <td data-label="Tên biểu mẫu">
-                      <a id={'drl-form-' + item.formVersionId} href={url} className={kit.rowTriggerBtn}
-                        aria-label={`Xem ${item.formCode} phiên bản ${item.formVersion} · ${item.title}`}
-                        onClick={event => {
-                          if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button !== 0) {
-                            return;
-                          }
-                          event.preventDefault();
+        <div>
+          <div className={`${drl.tableFrame} ${styles.results}`}>
+            <DataTable ariaLabel="Các phiên bản biểu mẫu">
+              <thead>
+                <tr><th scope="col">Tên biểu mẫu</th><th scope="col">Mã biểu mẫu</th>
+                  <th scope="col">Phiên bản</th><th scope="col">Điểm tối đa</th></tr>
+              </thead>
+              <tbody>
+                {data.items.map(item => {
+                  const url = formUrl(code, page, size, item.formVersionId);
+                  return (
+                    <tr key={item.formVersionId} className={kit.tableRowInteractive}
+                      onClick={event => {
+                        if (!(event.target as Element).closest('a') && !window.getSelection()?.toString()) {
                           onNavigate(url);
-                        }}>{item.title}</a>
-                    </td>
-                    <td data-label="Mã biểu mẫu"><span translate="no">{item.formCode}</span></td>
-                    <td data-label="Phiên bản">{item.formVersion}</td>
-                    <td data-label="Điểm tối đa">{formatScore(item.maxScore)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </DataTable>
+                        }
+                      }}>
+                      <td data-label="Tên biểu mẫu">
+                        <a id={'drl-form-' + item.formVersionId} href={url} className={drl.tableLink}
+                          aria-label={`Xem ${item.formCode} phiên bản ${item.formVersion} · ${item.title}`}
+                          onClick={event => {
+                            if (!isPlainClick(event)) {
+                              return;
+                            }
+                            event.preventDefault();
+                            onNavigate(url);
+                          }}>{item.title}</a>
+                      </td>
+                      <td data-label="Mã biểu mẫu"><span className={kit.mono} translate="no">{item.formCode}</span></td>
+                      <td data-label="Phiên bản" className={kit.textRight}>{item.formVersion}</td>
+                      <td data-label="Điểm tối đa" className={kit.textRight}>{formatScore(item.maxScore)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </DataTable>
+          </div>
           <PaginationBar page={data.page} onPageChange={n => onNavigate(formUrl(code, n, size))}
-            pageSizeOptions={pageSizes} onPageSizeChange={n => onNavigate(formUrl(code, 0, n))} />
+            pageSizeOptions={DRL_PAGE_SIZES} onPageSizeChange={n => onNavigate(formUrl(code, 0, n))} />
         </div>
       )}
     </SplitWorkspace>
@@ -306,11 +323,7 @@ export function FormsPage(props: Props) {
   const [saved, setSaved] = useState<FormReceipt>();
   const [restoreFocus, setRestoreFocus] = useState(false);
   const clearRestore = useCallback(() => setRestoreFocus(false), []);
-  useEffect(() => {
-    const previous = document.title;
-    document.title = 'Biểu mẫu tiêu chí · Điểm rèn luyện';
-    return () => { document.title = previous; };
-  }, []);
+  useDocumentTitle('Biểu mẫu tiêu chí · Điểm rèn luyện');
   useEffect(() => {
     setEditor(undefined);
   }, [props.currentUrl]);

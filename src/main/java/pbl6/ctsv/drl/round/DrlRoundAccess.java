@@ -42,6 +42,7 @@ public final class DrlRoundAccess {
             AuthorizationDecision decision = access.checkManagement(actor, DRL, permission);
             if (decision.reason() == DenialReason.PERMISSION_REVOKED_OR_CHANGED) {
                 reason = DenialReason.PERMISSION_REVOKED_OR_CHANGED;
+                break;
             } else if (decision.reason() == DenialReason.FEATURE_DISABLED_BY_KILLSWITCH
                     && reason == DenialReason.PERMISSION_DENIED) {
                 reason = DenialReason.FEATURE_DISABLED_BY_KILLSWITCH;

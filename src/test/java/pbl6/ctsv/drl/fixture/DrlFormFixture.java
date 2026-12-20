@@ -7,7 +7,6 @@ import java.sql.Types;
 import java.util.UUID;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -80,10 +79,6 @@ public final class DrlFormFixture {
 
     public static String derivePayload() {
         return "{" + TREE + "}";
-    }
-
-    public static JdbcTemplate jdbc(Connection connection) {
-        return new JdbcTemplate(new SingleConnectionDataSource(connection, true));
     }
 
     public static void begin(Connection connection) throws SQLException {

@@ -7,13 +7,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import pbl6.ctsv.drl.roster.DrlRosterCommands.Edit;
+import pbl6.ctsv.drl.roster.DrlRosterModels.AdvisorScope;
 import pbl6.ctsv.drl.roster.DrlRosterModels.ClassAssignment;
+import pbl6.ctsv.drl.roster.DrlRosterModels.ClassType;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Command;
 import pbl6.ctsv.drl.roster.DrlRosterModels.FacultyAssignment;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Filter;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Mode;
+import pbl6.ctsv.drl.roster.DrlRosterModels.Role;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Selection;
 import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlWire;
+import pbl6.ctsv.foundation.api.StudentReferenceSource;
 
 import static pbl6.ctsv.drl.support.DrlProblem.invalidField;
 import static pbl6.ctsv.drl.web.DrlJsonPayloads.absent;
@@ -28,30 +34,74 @@ import static pbl6.ctsv.drl.web.DrlJsonPayloads.text;
 
 final class DrlRosterPayload {
     private static final int MAX_BYTES = 4 * 1024 * 1024;
-    private static final int MAX_IDS = 10_000;
+    private static final int MAX_CLASS_IDS = 10_000;
+    private static final int MAX_STUDENT_IDS = 20_000;
     private static final Set<String> FILTER_FIELDS = Set.of(
-            "facultyId", "evaluationClassId", "cohortId", "curriculumType");
+            "facultyId", "evaluationClassId", "cohortId", "curriculumType", "classType");
 
     private DrlRosterPayload() {}
 
-    static Selection check(HttpServletRequest request) {
-        JsonNode input = readObject(request, MAX_BYTES, DrlProblem::rosterPayloadTooLarge);
+    static JsonNode read(HttpServletRequest request) {
+        return readObject(request, MAX_BYTES, DrlRosterPayload::tooLarge);
+    }
+
+    static Selection check(JsonNode input) {
         requireAllowedFields(input, "", Set.of("selection"), null);
         return selection(input.get("selection"));
     }
 
+    static Edit edit(JsonNode input) {
+        requireAllowedFields(input, "", Set.of("addStudentIds", "removeBallotIds", "reason"), null);
+        List<Long> added = editIds(input, "addStudentIds");
+        List<Long> removed = editIds(input, "removeBallotIds");
+        if (added.isEmpty() && removed.isEmpty()) {
+            throw DrlProblem.noChange();
+        }
+        String reason = nullableText(input.get("reason"), "reason");
+        if (reason != null) {
+            reason = DrlWire.trimText(reason);
+            if (reason.length() < 5 || reason.length() > 500) {
+                throw invalidField("reason", "Nhập lý do từ 5 đến 500 ký tự.");
+            }
+        }
+        return new Edit(added, removed, reason);
+    }
+
+    private static List<Long> editIds(JsonNode input, String field) {
+        JsonNode node = input.get(field);
+        return node != null && node.isArray() && node.isEmpty()
+                ? List.of() : ids(node, field, MAX_STUDENT_IDS);
+    }
+
     static Command command(HttpServletRequest request) {
-        JsonNode input = readObject(request, MAX_BYTES, DrlProblem::rosterPayloadTooLarge);
+        JsonNode input = read(request);
         requireAllowedFields(input, "", Set.of("selection", "classAssignments", "facultyAssignments"), null);
         return new Command(selection(input.get("selection")), classes(input.get("classAssignments")),
                 faculties(input.get("facultyAssignments")));
     }
 
+    private static DrlProblem tooLarge() {
+        return DrlProblem.payloadTooLarge("Yêu cầu danh sách xét không được vượt quá 4 MiB.");
+    }
+
     static Filter queryFilter(HttpServletRequest request) {
+        String classType = request.getParameter("classType");
         return new Filter(optionalId(request.getParameter("facultyId"), "facultyId"),
                 optionalId(request.getParameter("evaluationClassId"), "evaluationClassId"),
                 optionalId(request.getParameter("cohortId"), "cohortId"),
-                curriculum(request.getParameter("curriculumType"), "curriculumType"));
+                curriculum(request.getParameter("curriculumType"), "curriculumType"),
+                classType == null ? null : enumValue(ClassType.class, classType, "classType"));
+    }
+
+    static AdvisorScope advisorScope(HttpServletRequest request, Role role) {
+        String value = request.getParameter("advisorScope");
+        if (value == null) {
+            return AdvisorScope.MANAGING_FACULTY;
+        }
+        if (role != Role.ADVISOR) {
+            throw invalidField("advisorScope", "Chỉ chọn phạm vi tìm kiếm khi phân công giáo viên chủ nhiệm.");
+        }
+        return enumValue(AdvisorScope.class, value, "advisorScope");
     }
 
     private static Selection selection(JsonNode node) {
@@ -65,11 +115,12 @@ final class DrlRosterPayload {
             case CLASSES_IN_FILTER -> {
                 requireAllowedFields(node, "selection", Set.of("mode", "filter", "evaluationClassIds"), null);
                 yield new Selection(mode, filter(node.get("filter")),
-                        ids(node.get("evaluationClassIds"), "selection.evaluationClassIds"), List.of());
+                        ids(node.get("evaluationClassIds"), "selection.evaluationClassIds", MAX_CLASS_IDS), List.of());
             }
             case STUDENTS -> {
                 requireAllowedFields(node, "selection", Set.of("mode", "studentIds"), null);
-                yield new Selection(mode, null, List.of(), ids(node.get("studentIds"), "selection.studentIds"));
+                yield new Selection(mode, null, List.of(),
+                        ids(node.get("studentIds"), "selection.studentIds", MAX_STUDENT_IDS));
             }
         };
     }
@@ -81,12 +132,14 @@ final class DrlRosterPayload {
                 nullableId(node.get("evaluationClassId"), field + ".evaluationClassId"),
                 nullableId(node.get("cohortId"), field + ".cohortId"),
                 curriculum(nullableText(node.get("curriculumType"), field + ".curriculumType"),
-                        field + ".curriculumType"));
+                        field + ".curriculumType"),
+                absent(node.get("classType")) ? null
+                        : enumValue(ClassType.class, text(node.get("classType")), field + ".classType"));
     }
 
-    private static List<Long> ids(JsonNode node, String field) {
-        if (node == null || !node.isArray() || node.isEmpty() || node.size() > MAX_IDS) {
-            throw invalidField(field, "Cần danh sách từ 1 đến 10.000 ID.");
+    private static List<Long> ids(JsonNode node, String field, int limit) {
+        if (node == null || !node.isArray() || node.isEmpty() || node.size() > limit) {
+            throw invalidField(field, "Cần danh sách từ 1 đến " + limit + " ID.");
         }
         var result = new ArrayList<Long>(node.size());
         for (int index = 0; index < node.size(); index++) {
@@ -102,7 +155,7 @@ final class DrlRosterPayload {
         String field = "classAssignments";
         requireObject(node, field, null);
         var assignments = new HashMap<Long, ClassAssignment>();
-        node.fields().forEachRemaining(entry -> {
+        for (var entry : node.properties()) {
             long classId = id(entry.getKey(), field);
             String path = field + "." + classId;
             JsonNode value = entry.getValue();
@@ -114,7 +167,7 @@ final class DrlRosterPayload {
                     assignments.put(classId, new ClassAssignment(leader, advisor));
                 }
             }
-        });
+        }
         return assignments;
     }
 
@@ -125,7 +178,7 @@ final class DrlRosterPayload {
         String field = "facultyAssignments";
         requireObject(node, field, null);
         var assignments = new HashMap<Long, FacultyAssignment>();
-        node.fields().forEachRemaining(entry -> {
+        for (var entry : node.properties()) {
             long facultyId = id(entry.getKey(), field);
             String path = field + "." + facultyId;
             JsonNode value = entry.getValue();
@@ -136,15 +189,16 @@ final class DrlRosterPayload {
                     assignments.put(facultyId, new FacultyAssignment(representative));
                 }
             }
-        });
+        }
         return assignments;
     }
 
     private static String curriculum(String value, String field) {
-        if (value == null || "CN".equals(value) || "KS".equals(value)) {
+        if (value == null || "CN".equals(value) || "KS".equals(value)
+                || StudentReferenceSource.CURRICULUM_UNSPECIFIED.equals(value)) {
             return value;
         }
-        throw invalidField(field, "Hệ đào tạo phải là CN hoặc KS.");
+        throw invalidField(field, "Hệ đào tạo phải là CN, KS hoặc UNSPECIFIED.");
     }
 
     private static String nullableText(JsonNode node, String field) {

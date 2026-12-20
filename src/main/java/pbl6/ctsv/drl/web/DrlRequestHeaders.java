@@ -6,7 +6,6 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
 import pbl6.ctsv.drl.support.DrlProblem;
-import pbl6.ctsv.drl.support.DrlView;
 
 /** HTTP preconditions for DRL commands. The application service owns snapshot and replay ordering. */
 public final class DrlRequestHeaders {
@@ -27,11 +26,6 @@ public final class DrlRequestHeaders {
             throw DrlProblem.invalidIfMatch();
         }
         return matcher.group(1);
-    }
-
-    /** Compare only after the command's scope, current permissions and any replay have been resolved. */
-    public static void requireCurrentTag(String suppliedTag, String currentTag) {
-        DrlView.requireCurrentTag(suppliedTag, currentTag);
     }
 
     public static UUID requireIdempotencyKey(HttpServletRequest request) {

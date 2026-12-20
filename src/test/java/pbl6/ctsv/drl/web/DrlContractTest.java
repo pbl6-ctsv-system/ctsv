@@ -34,8 +34,10 @@ import org.springframework.web.context.support.AnnotationConfigWebApplicationCon
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import pbl6.ctsv.drl.authz.DrlAccessPolicy;
 import pbl6.ctsv.drl.authz.DrlAccessPolicy.Assignment;
-import pbl6.ctsv.drl.authz.DrlAccessPolicy.RoundState;
+import pbl6.ctsv.drl.support.DrlAccess;
 import pbl6.ctsv.drl.support.DrlProblem;
+import pbl6.ctsv.drl.support.DrlProblem.ErrorLocation;
+import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
@@ -124,6 +126,15 @@ class DrlContractTest {
 
     @Test
     void onlyRoundCreationCanLocateAnInvalidRatingScaleOnTheSubmittedForm() throws Exception {
+        var roundCreate = mvc(() -> {
+            throw DrlProblem.rejectedRoundCreate(sqlFailure(51702, "TR_RLDot_PhienBan"));
+        });
+        assertProblem(roundCreate, "quan-ly", 409, "DRL_ROUND_RATING_SCALE_INVALID", "NONE")
+                .andExpect(jsonPath("$.errors", hasSize(1)))
+                .andExpect(jsonPath("$.errors[0].scope").value("FIELD"))
+                .andExpect(jsonPath("$.errors[0].field").value("formVersionId"))
+                .andExpect(jsonPath("$.errors[0].code").value("DRL_ROUND_RATING_SCALE_INVALID"));
+
         var otherWrite = mvc(() -> {
             throw DrlProblem.rejectedWrite(sqlFailure(51702, "TR_RLDot_PhienBan"));
         });
@@ -175,7 +186,8 @@ class DrlContractTest {
     @ParameterizedTest
     @CsvSource({"51705, TR_RLBieuMauCT_Nhom, REQUEST, request",
             "51714, TR_RLPhieuDiemCT_Diem, FIELD, scores",
-            "51715, TR_RLPhieuDiemCT_Diem, FIELD, scores"})
+            "51715, TR_RLPhieuDiemCT_Diem, FIELD, scores",
+            "51726, RL_TaoBieuMau, REQUEST, request"})
     void reportsOnlySafeFallbackLocations(int sqlCode, String trigger, String scope, String field) throws Exception {
         var mvc = mvc(() -> {
             throw DrlProblem.rejectedWrite(sqlFailure(sqlCode, trigger));
@@ -289,6 +301,77 @@ class DrlContractTest {
                 .andExpect(jsonPath("$.id").value("9007199254740993"));
     }
 
+    @ParameterizedTest
+    @CsvSource({"ca-nhan, CA_NHAN, 101,", "lop, LOP, 111,", "don-vi, DON_VI,, 301"})
+    void hidesDraftRoundAcrossAllDynamicScopesAndAllowsPublishedReadOnly(
+            String slug, String expectedScope, Long studentId, Long staffId) throws Exception {
+        var authz = dynamicReadPermissions();
+        var mvc = scopeMvc(authz);
+        var identity = new UserIdentity(901, studentId, staffId);
+        String identityKey = FoundationAuthzRequestContext.IDENTITY_ATTRIBUTE;
+
+        mvc.perform(get(PATH + "/{id}", slug, 9007199254740995L).requestAttr(identityKey, identity))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("RESOURCE_NOT_FOUND"));
+        mvc.perform(get(PATH, slug).requestAttr(identityKey, identity).queryParam("id", "9007199254740995"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(0)))
+                .andExpect(jsonPath("$.page.totalElements").value(0))
+                .andExpect(jsonPath("$.meta.scope").value(expectedScope));
+        verifyNoInteractions(authz);
+
+        mvc.perform(get(PATH + "/{id}", slug, 9007199254740996L).requestAttr(identityKey, identity))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value("9007199254740996"))
+                .andExpect(jsonPath("$.allowedActions", hasSize(0)));
+    }
+
+    @Test
+    void managementGuardEnforcesAllowAndDenialDecisions() {
+        var authz = mock(FoundationAuthzPort.class);
+        when(authz.checkManagement(17L, DRL, DrlAccess.MANAGE)).thenReturn(AuthorizationDecision.allow());
+        DrlAccess.requireManage(authz, 17L);
+
+        for (var reason : List.of(DenialReason.PERMISSION_DENIED, DenialReason.PERMISSION_REVOKED_OR_CHANGED,
+                DenialReason.FEATURE_DISABLED_BY_KILLSWITCH)) {
+            var denial = AuthorizationDecision.deny(reason);
+            when(authz.checkManagement(18L, DRL, DrlAccess.MANAGE)).thenReturn(denial);
+            assertThatThrownBy(() -> DrlAccess.requireManage(authz, 18L))
+                    .isInstanceOf(DrlProblem.class)
+                    .satisfies(error -> {
+                        var problem = (DrlProblem) error;
+                        assertThat(problem.status().value()).isEqualTo(403);
+                        assertThat(problem.errorCode()).isEqualTo(denial.errorCode());
+                        assertThat(problem.authzAction()).isEqualTo(denial.authzAction());
+                    });
+        }
+    }
+
+    @Test
+    void genericProblemFactoriesPreserveStatusCodeTitleAndLocations() throws Exception {
+        var conflictMvc = mvc(() -> {
+            throw DrlProblem.conflict("DRL_SAMPLE_CONFLICT", "Xung đột nghiệp vụ", "Không thể thực hiện.",
+                    List.of(new ErrorLocation("FIELD", "sample", "DRL_SAMPLE_CONFLICT", "Chi tiết.")));
+        });
+        assertProblem(conflictMvc, "quan-ly", 409, "DRL_SAMPLE_CONFLICT", "NONE")
+                .andExpect(jsonPath("$.title").value("Xung đột nghiệp vụ"))
+                .andExpect(jsonPath("$.errors", hasSize(1)))
+                .andExpect(jsonPath("$.errors[0].field").value("sample"));
+
+        var unprocessableMvc = mvc(() -> {
+            throw DrlProblem.unprocessable("DRL_SAMPLE_UNPROCESSABLE", "Chưa đủ điều kiện", "Thiếu dữ liệu.");
+        });
+        assertProblem(unprocessableMvc, "quan-ly", 422, "DRL_SAMPLE_UNPROCESSABLE", "NONE")
+                .andExpect(jsonPath("$.title").value("Chưa đủ điều kiện"))
+                .andExpect(jsonPath("$.errors", hasSize(0)));
+
+        var tooLargeMvc = mvc(() -> {
+            throw DrlProblem.payloadTooLarge("Giới hạn 32 KiB.");
+        });
+        assertProblem(tooLargeMvc, "quan-ly", 413, "PAYLOAD_TOO_LARGE", "NONE")
+                .andExpect(jsonPath("$.detail").value("Giới hạn 32 KiB."));
+    }
+
     private static MockMvc scopeMvc(FoundationAuthzPort authz) {
         return MockMvcBuilders.standaloneSetup(new ScopeFixture(authz))
                 .setControllerAdvice(new DrlProblemAdvice())
@@ -319,6 +402,8 @@ class DrlContractTest {
     void handlesReadUnavailableRuntimeIoNotAcceptableAndMethodNotAllowedAsProblemDetail() throws Exception {
         assertThatThrownBy(() -> DrlProblem.forbidden(null))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> DrlProblem.forbidden(AuthorizationDecision.allow()))
+                .isInstanceOf(IllegalArgumentException.class);
 
         var unavailableMvc = mvc(() -> {
             throw new ReadUnavailable("SYNC_IN_PROGRESS", DRIVER_DETAIL);
@@ -339,10 +424,21 @@ class DrlContractTest {
             app.refresh();
             var sharedMvc = MockMvcBuilders.webAppContextSetup(app).build();
 
-            sharedMvc.perform(post(PATH, "quan-ly"))
+            var authzContext = new AuthzWebAdvice.AuthzRequestContext(
+                    null, new UserIdentity(901L, null, 42L), List.of(), 7L, 12L);
+            String authzAttr = AuthzWebAdvice.AuthzRequestContext.REQUEST_ATTRIBUTE;
+
+            sharedMvc.perform(get(PATH, "quan-ly").requestAttr(authzAttr, authzContext))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store, private"))
+                    .andExpect(header().string(HttpHeaders.VARY, containsString(HttpHeaders.AUTHORIZATION)))
+                    .andExpect(header().string(AuthzWebAdvice.HEADER_REVISION, "c7-u12"));
+
+            sharedMvc.perform(post(PATH, "quan-ly").requestAttr(authzAttr, authzContext))
                     .andExpect(status().isInternalServerError())
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store, private"))
+                    .andExpect(header().string(AuthzWebAdvice.HEADER_REVISION, "c7-u12"))
                     .andExpect(jsonPath("$.errorCode").value("INTERNAL_ERROR"))
                     .andExpect(content().string(not(containsString(DRIVER_DETAIL))));
 
@@ -351,7 +447,8 @@ class DrlContractTest {
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store, private"))
                     .andExpect(header().string(HttpHeaders.VARY, containsString(HttpHeaders.AUTHORIZATION)))
-                    .andExpect(jsonPath("$.errorCode").value("NOT_ACCEPTABLE"));
+                    .andExpect(jsonPath("$.errorCode").value("NOT_ACCEPTABLE"))
+                    .andExpect(jsonPath("$.code").doesNotExist());
 
             sharedMvc.perform(delete(PATH, "quan-ly"))
                     .andExpect(status().isMethodNotAllowed())
@@ -359,13 +456,15 @@ class DrlContractTest {
                     .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store, private"))
                     .andExpect(header().string(HttpHeaders.VARY, containsString(HttpHeaders.AUTHORIZATION)))
                     .andExpect(header().exists(HttpHeaders.ALLOW))
-                    .andExpect(jsonPath("$.errorCode").value("METHOD_NOT_ALLOWED"));
+                    .andExpect(jsonPath("$.errorCode").value("METHOD_NOT_ALLOWED"))
+                    .andExpect(jsonPath("$.code").doesNotExist());
 
             // Foundation AuthzException (503 DEPENDENCY_UNAVAILABLE) must pass through to AuthzWebAdvice.
-            sharedMvc.perform(get(PATH + "/authz-down", "quan-ly"))
+            sharedMvc.perform(get(PATH + "/authz-down", "quan-ly").requestAttr(authzAttr, authzContext))
                     .andExpect(status().isServiceUnavailable())
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store, private"))
+                    .andExpect(header().string(AuthzWebAdvice.HEADER_REVISION, "c7-u12"))
                     .andExpect(jsonPath("$.errorCode").value("DEPENDENCY_UNAVAILABLE"));
 
             // Teammate HocBong 405 must still be handled by HocBongErrors.MethodErrors without DRL shadowing.
@@ -489,8 +588,10 @@ class DrlContractTest {
     static final class ScopeFixture {
         private final FoundationAuthzPort authz;
         private final Map<Long, Assignment> objects = Map.of(
-                9007199254740993L, new Assignment(RoundState.OPEN, 101L, 111L, 201L, 301L),
-                9007199254740994L, new Assignment(RoundState.OPEN, 102L, 112L, 202L, 302L));
+                9007199254740993L, new Assignment(RoundStatus.OPEN, 101L, 111L, 201L, 301L),
+                9007199254740994L, new Assignment(RoundStatus.OPEN, 102L, 112L, 202L, 302L),
+                9007199254740995L, new Assignment(RoundStatus.DRAFT, 101L, 111L, 201L, 301L),
+                9007199254740996L, new Assignment(RoundStatus.PUBLISHED, 101L, 111L, 201L, 301L));
 
         ScopeFixture(FoundationAuthzPort authz) {
             this.authz = authz;

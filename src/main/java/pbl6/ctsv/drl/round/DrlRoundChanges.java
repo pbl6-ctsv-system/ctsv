@@ -18,10 +18,11 @@ import pbl6.ctsv.drl.support.DrlProblem;
 import pbl6.ctsv.drl.support.DrlSqlSupport;
 import pbl6.ctsv.drl.support.DrlView;
 import pbl6.ctsv.drl.support.DrlWire;
+import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.shared.audit.AuditWriter;
 
-/** Changes a round's schedule or a single ballot deadline and records the change in the same transaction. */
+/** Writes pinned-round settings, unused-draft removal and personal deadlines with atomic audit. */
 public final class DrlRoundChanges {
     private static final String WRITE_FAILURE = "Locked DRL root was unavailable for update";
 
@@ -57,23 +58,46 @@ public final class DrlRoundChanges {
         }
     }
 
-    private DrlView changeSchedule(long actor, long roundId, String suppliedTag, ScheduleInput input) {
-        lockRoundForSchedule(roundId);
+    public void deleteDraft(long actor, long roundId, String suppliedTag, String reason) {
         DrlAccess.requireManage(access, actor);
-        var row = reader.readRound(roundId);
-        if (!DrlRoundPolicy.canUpdateSchedule(row.status())) {
-            throw roundPublished();
+        try {
+            transaction.executeWithoutResult(status -> {
+                var row = lockForChange(actor, roundId, suppliedTag);
+                if (!reader.canDelete(row)) {
+                    throw DrlProblem.conflict("DRL_ROUND_DELETE_FORBIDDEN",
+                            "Chỉ xóa đợt đã lập chưa từng có sinh viên và chưa phát sinh dữ liệu liên quan.");
+                }
+                requireVersion(row);
+                // The creation receipt and any zero-add receipts are durable history, even after deletion.
+                DrlSqlSupport.requireWrite(jdbc.update("""
+                        DELETE FROM dbo.RLDotPhienBanKetQua WHERE DotID = ? AND PhienBanKetQua = 0
+                        """, roundId), WRITE_FAILURE);
+                DrlSqlSupport.requireWrite(jdbc.update("""
+                        DELETE FROM dbo.RLDot WHERE ID = ? AND TrangThai = 0 AND DaTungCoSinhVien = 0
+                        """, roundId), WRITE_FAILURE);
+                auditDeletion(actor, row, reason);
+                DrlAccess.requireManage(access, actor);
+            });
+        } catch (DataAccessException | TransactionException failure) {
+            throw DrlProblem.rejectedWrite(failure);
         }
-        var current = reader.renderRound(row, true, true);
-        DrlAccess.requireManage(access, actor);
-        DrlView.requireCurrentTag(suppliedTag, current.etag());
+    }
 
-        validateSchedule(row, input.schedule(), reader.serverTime());
-        DrlSqlSupport.requireCas(jdbc.update("""
-                UPDATE dbo.RLDotPhienBan SET LanGhi = LanGhi + 1 WHERE DotID = ? AND PhienBan = ?
-                """, roundId, row.version()));
-        writeSchedule(roundId, input.schedule());
-        auditSchedule(actor, roundId, input.reason(), row.schedule(), input.schedule());
+    private DrlView changeSchedule(long actor, long roundId, String suppliedTag, ScheduleInput input) {
+        var row = lockForChange(actor, roundId, suppliedTag);
+        if (input.title() != null && row.status() != RoundStatus.DRAFT) {
+            throw DrlProblem.conflict("DRL_ROUND_CHANGE_FORBIDDEN", "Chỉ được sửa thông tin trước khi mở đợt.");
+        }
+        boolean rename = input.title() != null && !row.title().equals(input.title());
+        if (!rename && row.schedule().equals(input.schedule())) {
+            throw DrlProblem.noChange();
+        }
+        if (row.status() == RoundStatus.OPEN) {
+            validateSchedule(row, input.schedule(), reader.serverTime());
+        }
+        requireVersion(row);
+        writeSchedule(roundId, input);
+        auditSchedule(actor, row, input, rename);
         var saved = reader.renderRound(reader.readRound(roundId), true, true);
         DrlAccess.requireManage(access, actor);
         return saved;
@@ -82,6 +106,7 @@ public final class DrlRoundChanges {
     private DrlView changeDeadline(long actor, long roundId, long ballotId, String suppliedTag, DeadlineInput input) {
         reader.lockManagedDeadline(actor, roundId, ballotId);
         var row = reader.readDeadline(roundId, ballotId);
+        requireOpenForDeadline(row);
         var current = reader.renderDeadline(row, true);
         DrlAccess.requireManage(access, actor);
         DrlView.requireCurrentTag(suppliedTag, current.etag());
@@ -95,24 +120,37 @@ public final class DrlRoundChanges {
                 UPDATE dbo.RLPhieu SET HanGiaHanSV = CONVERT(datetimeoffset(7), ?) WHERE ID = ?
                 """, DrlWire.wire(proposed), ballotId), WRITE_FAILURE);
         auditDeadline(actor, ballotId, input.reason(), row.extendedSelfDeadline(), proposed);
-        var saved = reader.renderDeadline(reader.readDeadline(roundId, ballotId), true);
+        var saved = reader.renderDeadline(reader.readDeadline(roundId, ballotId), false);
         DrlAccess.requireManage(access, actor);
         return saved;
     }
 
-    private void lockRoundForSchedule(long roundId) {
-        if (jdbc.queryForList("""
+    private RoundRow lockForChange(long actor, long roundId, String suppliedTag) {
+        var ids = jdbc.queryForList("""
                 SELECT ID FROM dbo.RLDot WITH (XLOCK, HOLDLOCK, ROWLOCK, INDEX(PK_RLDot)) WHERE ID = ?
-                """, Long.class, roundId).isEmpty()) {
+                """, Long.class, roundId);
+        DrlAccess.requireManage(access, actor);
+        if (ids.isEmpty()) {
             throw DrlProblem.notFound();
         }
+        var row = reader.readRound(roundId);
+        if (!DrlRoundPolicy.canUpdateSchedule(row.status())) {
+            throw roundPublished();
+        }
+        var current = reader.renderRound(row, true, true);
+        DrlAccess.requireManage(access, actor);
+        DrlView.requireCurrentTag(suppliedTag, current.etag());
+        return row;
+    }
+
+    private void requireVersion(RoundRow row) {
+        DrlSqlSupport.requireCas(jdbc.update("""
+                UPDATE dbo.RLDotPhienBan SET LanGhi = LanGhi + 1 WHERE DotID = ? AND PhienBan = ?
+                """, row.roundId(), row.version()));
     }
 
     private void validateSchedule(RoundRow row, Schedule proposed, Instant now) {
         var current = row.schedule();
-        if (current.equals(proposed)) {
-            throw DrlProblem.noChange();
-        }
         if (DrlRoundPolicy.changesLockedSchedule(current, proposed, now)) {
             throw deadlineConflict("Khung chấm cấp lớp đã bắt đầu. Chỉ có thể kéo dài hạn chấm của lớp.");
         }
@@ -121,20 +159,27 @@ public final class DrlRoundChanges {
         }
     }
 
-    private void writeSchedule(long roundId, Schedule proposed) {
+    private void writeSchedule(long roundId, ScheduleInput input) {
+        Schedule proposed = input.schedule();
         DrlSqlSupport.requireWrite(jdbc.update("""
                 UPDATE dbo.RLDot
-                SET BatDauSV = CONVERT(datetimeoffset(7), ?),
+                SET TenDot = COALESCE(?, TenDot),
+                    BatDauSV = CONVERT(datetimeoffset(7), ?),
                     KetThucSV = CONVERT(datetimeoffset(7), ?),
                     BatDauLop = CONVERT(datetimeoffset(7), ?),
                     KetThucLop = CONVERT(datetimeoffset(7), ?)
                 WHERE ID = ?
-                """, DrlWire.wire(proposed.selfStartAt()), DrlWire.wire(proposed.commonSelfDeadline()),
+                """, input.title(), DrlWire.wire(proposed.selfStartAt()), DrlWire.wire(proposed.commonSelfDeadline()),
                 DrlWire.wire(proposed.classStartAt()), DrlWire.wire(proposed.classDeadline()), roundId), WRITE_FAILURE);
     }
 
     private static void validateDeadline(DeadlineRow row, Instant proposed, Instant now) {
-        requireDeadlineScope(row);
+        if (DrlRoundPolicy.isClassLocked(row)) {
+            throw DrlProblem.conflict("DRL_CLASS_RESULT_LOCKED", "Lớp đã chốt hoặc đã lập hồ sơ.");
+        }
+        if (row.selfConfirmed()) {
+            throw deadlineConflict("Sinh viên đã xác nhận điểm tự đánh giá.");
+        }
         if (Objects.equals(row.extendedSelfDeadline(), proposed)) {
             throw DrlProblem.noChange();
         }
@@ -143,20 +188,19 @@ public final class DrlRoundChanges {
         }
     }
 
-    private static void requireDeadlineScope(DeadlineRow row) {
-        if (!DrlRoundPolicy.canUpdateSchedule(row.status())) {
+    private static void requireOpenForDeadline(DeadlineRow row) {
+        if (row.status() == RoundStatus.DRAFT) {
+            throw DrlProblem.conflict("DRL_ROUND_CHANGE_FORBIDDEN",
+                    "Chỉ quản lý hạn gia hạn cá nhân khi đợt đang mở.");
+        }
+        if (row.status() == RoundStatus.PUBLISHED) {
             throw roundPublished();
-        }
-        if (DrlRoundPolicy.isClassLocked(row)) {
-            throw DrlProblem.roundConflict("DRL_CLASS_RESULT_LOCKED", "Lớp đã chốt hoặc đã lập hồ sơ.");
-        }
-        if (row.selfConfirmed()) {
-            throw deadlineConflict("Sinh viên đã xác nhận điểm tự đánh giá.");
         }
     }
 
     private boolean cutsPersonalDeadline(long roundId, Schedule current, Schedule proposed, Instant now) {
         if (current.selfStartAt().equals(proposed.selfStartAt())
+                && current.commonSelfDeadline().equals(proposed.commonSelfDeadline())
                 && current.classDeadline().equals(proposed.classDeadline())) {
             return false;
         }
@@ -170,12 +214,41 @@ public final class DrlRoundChanges {
                   AND p.HanGiaHanSV > CONVERT(datetimeoffset(7), ?)
                   AND (? = 1 OR p.HanGiaHanSV <= CONVERT(datetimeoffset(7), ?)
                              OR p.HanGiaHanSV > CONVERT(datetimeoffset(7), ?))
-                """, Long.class, roundId, DrlWire.wire(now), interrupts ? 1 : 0, DrlWire.wire(proposed.selfStartAt()),
-                DrlWire.wire(proposed.classDeadline())).isEmpty();
+                """, Long.class, roundId, DrlWire.wire(now), interrupts ? 1 : 0,
+                DrlWire.wire(proposed.commonSelfDeadline()), DrlWire.wire(proposed.classDeadline())).isEmpty();
     }
 
-    private void auditSchedule(long actor, long roundId, String reason, Schedule before, Schedule after) {
-        long auditId = appendAudit(actor, "RL_SUA_LICH", "RLDot", roundId, reason);
+    private void auditDeletion(long actor, RoundRow row, String reason) {
+        long auditId = appendAudit(actor, "RL_XOA_DOT", "RLDot", row.roundId(), reason);
+        var s = row.schedule();
+        jdbc.update("""
+                INSERT dbo.chi_tiet_nhat_ky_thao_tac
+                    (nhat_ky_id, ten_truong, kieu_gia_tri, trang_thai_gia_tri_cu, trang_thai_gia_tri_moi, chuoi_cu)
+                SELECT ?, columnName, N'chuoi', N'co_gia_tri', N'khong_ton_tai', oldValue
+                FROM (VALUES (N'MaDot', ?), (N'TenDot', ?), (N'HocKyID', ?), (N'BieuMauID', ?),
+                             (N'TrangThai', N'0'), (N'BatDauSV', ?), (N'KetThucSV', ?),
+                             (N'BatDauLop', ?), (N'KetThucLop', ?)) AS previous(columnName, oldValue)
+                """, auditId, row.roundCode(), row.title(), Long.toString(row.semesterId()),
+                Long.toString(row.formVersionId()), DrlWire.wire(s.selfStartAt()), DrlWire.wire(s.commonSelfDeadline()),
+                DrlWire.wire(s.classStartAt()), DrlWire.wire(s.classDeadline()));
+    }
+
+    private void auditSchedule(long actor, RoundRow row, ScheduleInput input, boolean rename) {
+        var before = row.schedule();
+        var after = input.schedule();
+        String action = input.title() == null ? "RL_SUA_LICH" : "RL_SUA_DOT";
+        long auditId = appendAudit(actor, action, "RLDot", row.roundId(), input.reason());
+        if (rename) {
+            jdbc.update("""
+                    INSERT dbo.chi_tiet_nhat_ky_thao_tac
+                        (nhat_ky_id, ten_truong, kieu_gia_tri, trang_thai_gia_tri_cu, trang_thai_gia_tri_moi,
+                         chuoi_cu, chuoi_moi)
+                    VALUES (?, N'TenDot', N'chuoi', N'co_gia_tri', N'co_gia_tri', ?, ?)
+                    """, auditId, row.title(), input.title());
+        }
+        if (before.equals(after)) {
+            return;
+        }
         auditTime(auditId, "BatDauSV", before.selfStartAt(), after.selfStartAt());
         auditTime(auditId, "KetThucSV", before.commonSelfDeadline(), after.commonSelfDeadline());
         auditTime(auditId, "BatDauLop", before.classStartAt(), after.classStartAt());
@@ -215,10 +288,10 @@ public final class DrlRoundChanges {
     }
 
     private static DrlProblem roundPublished() {
-        return DrlProblem.roundConflict("DRL_ROUND_CHANGE_FORBIDDEN", "Đợt đã công bố.");
+        return DrlProblem.conflict("DRL_ROUND_CHANGE_FORBIDDEN", "Đợt đã công bố.");
     }
 
     private static DrlProblem deadlineConflict(String detail) {
-        return DrlProblem.roundConflict("DRL_PERSONAL_DEADLINE_CONFLICT", detail);
+        return DrlProblem.conflict("DRL_PERSONAL_DEADLINE_CONFLICT", detail);
     }
 }

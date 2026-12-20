@@ -1,8 +1,6 @@
 package pbl6.ctsv.drl.form;
 
 import org.junit.jupiter.api.Tag;
-import pbl6.ctsv.drl.fixture.DrlDossierFixture;
-import pbl6.ctsv.drl.fixture.DrlFormFixture;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
@@ -21,8 +19,6 @@ import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import pbl6.ctsv.drl.form.DrlFormReader;
-import pbl6.ctsv.drl.form.DrlFormService;
 import pbl6.ctsv.drl.support.DrlProblem;
 import pbl6.ctsv.drl.web.DrlFormController;
 import pbl6.ctsv.drl.web.DrlProblemAdvice;

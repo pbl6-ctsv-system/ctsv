@@ -63,6 +63,13 @@ public class RlDot extends DrlEntity {
     @Column(name = "`PhienBanKetQuaCongBo`")
     private Long phienBanKetQuaCongBo;
 
+    @Column(name = "`DaTungCoSinhVien`", nullable = false, insertable = false, updatable = false)
+    private Boolean daTungCoSinhVien;
+
+    public Boolean getDaTungCoSinhVien() {
+        return daTungCoSinhVien;
+    }
+
     public String getMaDot() {
         return maDot;
     }

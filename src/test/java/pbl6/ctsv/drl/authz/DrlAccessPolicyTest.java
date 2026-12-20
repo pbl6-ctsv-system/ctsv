@@ -2,10 +2,11 @@ package pbl6.ctsv.drl.authz;
 
 import org.junit.jupiter.api.Test;
 import pbl6.ctsv.drl.authz.DrlAccessPolicy.Assignment;
-import pbl6.ctsv.drl.authz.DrlAccessPolicy.RoundState;
+import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.GVCN;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.KHOA;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.LOP_TRUONG;
@@ -17,7 +18,7 @@ import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.Dynami
 class DrlAccessPolicyTest {
     @Test
     void onlyTheBallotOwnerIsVisibleInPersonalScope() {
-        var ballot = new Assignment(RoundState.OPEN, 21L, 22L, 31L, 32L);
+        var ballot = new Assignment(RoundStatus.OPEN, 21L, 22L, 31L, 32L);
 
         var owner = DrlAccessPolicy.resolve(new UserIdentity(11, 21L, null), CA_NHAN, ballot);
         assertThat(owner.roles()).containsExactly(SINH_VIEN);
@@ -32,8 +33,8 @@ class DrlAccessPolicyTest {
     @Test
     void classScopeKeepsBothAssignedRolesAndRejectsAnotherClass() {
         var caller = new UserIdentity(12, 22L, 31L);
-        var assignedClass = new Assignment(RoundState.OPEN, 21L, 22L, 31L, 32L);
-        var otherClass = new Assignment(RoundState.OPEN, 22L, 23L, 33L, 32L);
+        var assignedClass = new Assignment(RoundStatus.OPEN, 21L, 22L, 31L, 32L);
+        var otherClass = new Assignment(RoundStatus.OPEN, 22L, 23L, 33L, 32L);
 
         assertThat(DrlAccessPolicy.resolve(caller, LOP, assignedClass).roles())
                 .containsExactlyInAnyOrder(LOP_TRUONG, GVCN);
@@ -43,8 +44,8 @@ class DrlAccessPolicyTest {
     @Test
     void facultyScopeRequiresTheRepresentativeOfThatFacultyRound() {
         var representative = new UserIdentity(12, null, 32L);
-        var assignedFaculty = new Assignment(RoundState.OPEN, 21L, 22L, 31L, 32L);
-        var otherFaculty = new Assignment(RoundState.OPEN, 21L, 22L, 32L, 33L);
+        var assignedFaculty = new Assignment(RoundStatus.OPEN, 21L, 22L, 31L, 32L);
+        var otherFaculty = new Assignment(RoundStatus.OPEN, 21L, 22L, 32L, 33L);
 
         assertThat(DrlAccessPolicy.resolve(representative, DON_VI, assignedFaculty).roles()).containsExactly(KHOA);
         assertThat(DrlAccessPolicy.resolve(representative, DON_VI, otherFaculty).visible()).isFalse();
@@ -53,7 +54,7 @@ class DrlAccessPolicyTest {
     @Test
     void anUnassignedRoleNeverMatchesAnAbsentIdentity() {
         var identity = new UserIdentity(12, null, null);
-        var vacant = new Assignment(RoundState.OPEN, null, null, null, null);
+        var vacant = new Assignment(RoundStatus.OPEN, null, null, null, null);
 
         assertThat(DrlAccessPolicy.resolve(identity, CA_NHAN, vacant).visible()).isFalse();
         assertThat(DrlAccessPolicy.resolve(identity, LOP, vacant).visible()).isFalse();
@@ -61,23 +62,38 @@ class DrlAccessPolicyTest {
     }
 
     @Test
-    void initialRoundRemainsHiddenEvenWithMatchingAssignments() {
+    void draftRoundRemainsHiddenEvenWithMatchingAssignments() {
         var identity = new UserIdentity(12, 21L, 32L);
-        var initial = new Assignment(RoundState.INITIAL, 21L, 21L, 32L, 32L);
+        var draft = new Assignment(RoundStatus.DRAFT, 21L, 21L, 32L, 32L);
 
-        assertThat(DrlAccessPolicy.resolve(identity, CA_NHAN, initial).visible()).isFalse();
-        assertThat(DrlAccessPolicy.resolve(identity, LOP, initial).visible()).isFalse();
-        assertThat(DrlAccessPolicy.resolve(identity, DON_VI, initial).visible()).isFalse();
+        assertThat(DrlAccessPolicy.resolve(identity, CA_NHAN, draft).visible()).isFalse();
+        assertThat(DrlAccessPolicy.resolve(identity, LOP, draft).visible()).isFalse();
+        assertThat(DrlAccessPolicy.resolve(identity, DON_VI, draft).visible()).isFalse();
     }
 
     @Test
     void publishedClassIsVisibleButDoesNotPermitMutation() {
         var leader = new UserIdentity(12, 22L, null);
-        var published = new Assignment(RoundState.PUBLISHED, 21L, 22L, 31L, 32L);
+        var published = new Assignment(RoundStatus.PUBLISHED, 21L, 22L, 31L, 32L);
 
         var history = DrlAccessPolicy.resolve(leader, LOP, published);
         assertThat(history.roles()).containsExactly(LOP_TRUONG);
         assertThat(history.visible()).isTrue();
         assertThat(history.permitsMutation()).isFalse();
+    }
+
+    @Test
+    void rejectsNullInputs() {
+        var identity = new UserIdentity(12, 21L, 32L);
+        var assignment = new Assignment(RoundStatus.OPEN, 21L, 22L, 31L, 32L);
+
+        assertThatThrownBy(() -> DrlAccessPolicy.resolve(null, CA_NHAN, assignment))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> DrlAccessPolicy.resolve(identity, null, assignment))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> DrlAccessPolicy.resolve(identity, CA_NHAN, null))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new Assignment(null, 21L, 22L, 31L, 32L))
+                .isInstanceOf(NullPointerException.class);
     }
 }

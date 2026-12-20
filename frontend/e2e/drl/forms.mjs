@@ -93,7 +93,7 @@ function formsApi(options) {
     }
     const derive = url.pathname === api + '/' + originalId + '/phien-ban';
     if (request.method() !== 'POST' || !(derive || url.pathname === api)) {
-      return problem(route, 404, 'RESOURCE_NOT_FOUND');
+      return false;
     }
     const headers = request.headers();
     const body = request.postDataJSON();

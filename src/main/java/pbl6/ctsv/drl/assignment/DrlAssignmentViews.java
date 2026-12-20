@@ -6,6 +6,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Classroom;
 import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Faculty;
+import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Opening;
 import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Overview;
 import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Position;
 import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Round;
@@ -21,7 +22,7 @@ import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 final class DrlAssignmentViews {
     private DrlAssignmentViews() {}
 
-    static Overview overview(Round round, List<Scope> scopes, Facts facts) {
+    static Overview overview(Round round, List<Scope> scopes, Facts facts, Opening opening) {
         var grouped = scopes.stream().collect(Collectors.groupingBy(Scope::facultyRoundId,
                 TreeMap::new, Collectors.toList()));
         var faculties = grouped.values().stream().map(rows -> faculty(round, rows, facts)).toList();
@@ -29,11 +30,11 @@ final class DrlAssignmentViews {
                 .sorted(Comparator.comparingLong(Scope::classRoundId))
                 .map(row -> classroom(round, row, facts)).toList();
         long ballots = classes.stream().mapToLong(Classroom::ballotCount).sum();
-        boolean ready = round.status() == RoundStatus.DRAFT && ballots > 0
+        boolean ready = opening != null && !opening.expired() && ballots > 0
                 && faculties.stream().allMatch(row -> complete(row.representative()))
                 && classes.stream().allMatch(row -> complete(row.leader()) && complete(row.advisor()));
         return new Overview(Long.toString(round.id()), round.status(), ballots, faculties, classes,
-                ready ? List.of("open") : List.of());
+                ready ? List.of("open") : List.of(), opening);
     }
 
     private static boolean complete(Position position) {
@@ -46,7 +47,8 @@ final class DrlAssignmentViews {
         var advisor = position(round, facts.advisor(scope), Role.ADVISOR, rows);
         return new Classroom(Long.toString(round.id()), round.status(), scope.classRoundId().toString(),
                 Long.toString(scope.facultyRoundId()), scope.evaluationClassId().toString(),
-                facts.className(scope.evaluationClassId()), scope.ballotCount(), scope.advisorConfirmed(),
+                facts.className(scope.evaluationClassId()), scope.ballotCount(), scope.hasCombinedStudents(),
+                scope.advisorConfirmed(),
                 DrlWire.wire(scope.advisorConfirmedAt()), leader, advisor,
                 leader.allowedActions().isEmpty() ? advisor.allowedActions() : leader.allowedActions());
     }
@@ -65,7 +67,7 @@ final class DrlAssignmentViews {
         if (!"SCOPE_CHANGED".equals(choice.issue()) && block == null && round.status() != RoundStatus.PUBLISHED) {
             actions = List.of(round.status() == RoundStatus.DRAFT ? "update" : "reassign");
         }
-        return new Position(choice.assigned(), choice.suggested(), choice.issue(), block, actions);
+        return new Position(choice.assigned(), choice.issue(), block, actions);
     }
 
     static void requireUnblocked(Snapshot snapshot, Role role) {
@@ -85,7 +87,7 @@ final class DrlAssignmentViews {
             return null;
         }
         if (role == Role.REPRESENTATIVE) {
-            if (rows.stream().anyMatch(Scope::facultySigned)) {
+            if (rows.stream().anyMatch(row -> row.facultySigned() || row.facultySubmitted())) {
                 return "SIGNED";
             }
             return rows.stream().anyMatch(Scope::hasSummary) ? "SIGNING_UNVERIFIED" : null;

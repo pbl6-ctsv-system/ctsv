@@ -13,4 +13,10 @@ public class RlKhoaDotPhienBan extends DrlAggregateVersion {
     @Id
     @Column(name = "`KhoaDotID`", nullable = false)
     private Long khoaDotId;
+
+    protected RlKhoaDotPhienBan() {}
+
+    public Long getKhoaDotId() {
+        return khoaDotId;
+    }
 }

@@ -1,12 +1,12 @@
 package pbl6.ctsv.drl.form;
 
 import org.junit.jupiter.api.Tag;
+import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
 import com.microsoft.sqlserver.jdbc.SQLServerException;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -33,8 +33,8 @@ import static pbl6.ctsv.drl.fixture.DrlFormFixture.call;
 import static pbl6.ctsv.drl.fixture.DrlFormFixture.createPayload;
 import static pbl6.ctsv.drl.fixture.DrlFormFixture.criterionId;
 import static pbl6.ctsv.drl.fixture.DrlFormFixture.derivePayload;
-import static pbl6.ctsv.drl.fixture.DrlFormFixture.jdbc;
 import static pbl6.ctsv.drl.fixture.DrlFormFixture.newCode;
+import static pbl6.ctsv.drl.fixture.DrlSqlTestSupport.jdbc;
 
 @Tag("drl-sql")
 class DrlFormSealIT {
@@ -176,7 +176,7 @@ class DrlFormSealIT {
                     }
                 });
 
-                awaitSqlBlock(waitingSession.get(5, TimeUnit.SECONDS), ownerSession);
+                DrlSqlTestSupport.awaitSqlBlock(source, waitingSession.get(5, TimeUnit.SECONDS), ownerSession);
                 assertThat(waiting.isDone()).isFalse();
                 owner.commit();
                 var second = waiting.get(5, TimeUnit.SECONDS);
@@ -188,6 +188,44 @@ class DrlFormSealIT {
                 assertThat(new JdbcTemplate(source).queryForList("""
                         SELECT SoPhienBan FROM dbo.RLBieuMau WHERE MaBieuMau=? AND DaNiemPhong=1 ORDER BY SoPhienBan
                         """, Integer.class, base.code())).containsExactly(1, 2, 3);
+            } finally {
+                owner.rollback();
+            }
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    void concurrentCreatesForSameNewCodeWaitAndRejectDuplicateWith51727() throws Exception {
+        String code = newCode();
+        try (var owner = source.getConnection(); var executor = Executors.newSingleThreadExecutor()) {
+            begin(owner);
+            try {
+                var first = call(owner, null, createPayload(code));
+                int ownerSession = sessionId(owner);
+                var waitingSession = new CompletableFuture<Integer>();
+                var waiting = executor.submit(() -> {
+                    try (var contender = source.getConnection()) {
+                        begin(contender);
+                        try {
+                            waitingSession.complete(sessionId(contender));
+                            var failure = assertSqlError(51727, () -> call(contender, null, createPayload(code)));
+                            assertThat(failure.getSQLServerError().getProcedureName())
+                                    .isIn("RL_TaoBieuMau", "dbo.RL_TaoBieuMau");
+                            return failure.getErrorCode();
+                        } finally {
+                            contender.rollback();
+                        }
+                    }
+                });
+
+                DrlSqlTestSupport.awaitSqlBlock(source, waitingSession.get(5, TimeUnit.SECONDS), ownerSession);
+                assertThat(waiting.isDone()).isFalse();
+                owner.commit();
+                assertThat(waiting.get(5, TimeUnit.SECONDS)).isEqualTo(51727);
+                assertThat(first.version()).isEqualTo(1);
+                assertThat(new JdbcTemplate(source).queryForObject(
+                        "SELECT COUNT(*) FROM dbo.RLBieuMau WHERE MaBieuMau=?", Integer.class, code)).isEqualTo(1);
             } finally {
                 owner.rollback();
             }
@@ -440,23 +478,6 @@ class DrlFormSealIT {
 
     private static int sessionId(Connection connection) {
         return jdbc(connection).queryForObject("SELECT @@SPID", Integer.class);
-    }
-
-    private static void awaitSqlBlock(int waiter, int owner) throws Exception {
-        try (var connection = source.getConnection()) {
-            var observer = jdbc(connection);
-            long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-            while (System.nanoTime() < deadline) {
-                if (observer.queryForObject("""
-                        SELECT COUNT(*) FROM sys.dm_exec_requests
-                        WHERE session_id=? AND blocking_session_id=? AND wait_type LIKE 'LCK_M_%'
-                        """, Integer.class, waiter, owner) == 1) {
-                    return;
-                }
-                Thread.sleep(25);
-            }
-        }
-        throw new AssertionError("Expected the concurrent derivation to wait for the first transaction");
     }
 
     private static SQLServerException assertSqlError(int errorCode, SqlAction action) {

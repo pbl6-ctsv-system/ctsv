@@ -1,0 +1,60 @@
+/* Canonical DRL form layout, field validation & summary boxes.
+   Strictly uses editorial --ed-* tokens. */
+
+.formStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-4);
+  min-width: 0;
+}
+
+.formActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ed-sp-2);
+  flex-wrap: wrap;
+  padding-top: var(--ed-sp-4);
+  border-top: 1px solid var(--ed-border);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-1);
+  min-width: 0;
+}
+
+.field > label,
+.fieldLabel {
+  font-size: var(--ed-text-compact);
+  font-weight: 600;
+  color: var(--ed-text-2);
+}
+
+.requiredMark {
+  color: var(--ed-danger);
+}
+
+.fieldError {
+  margin: 0;
+  font-size: var(--ed-text-sm);
+  color: var(--ed-err-text);
+}
+
+.fieldInvalid {
+  border-color: var(--ed-danger);
+}
+
+.bannerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ed-sp-2);
+}
+
+@media (max-width: 640px) {
+  .field :is(input:not([type="checkbox"]):not([type="radio"]), select) {
+    min-height: 44px;
+    height: auto;
+  }
+}

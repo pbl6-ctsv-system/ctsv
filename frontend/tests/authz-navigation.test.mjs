@@ -81,7 +81,7 @@ test('releases round and form management while other authorized DRL deep links s
     ['/quan-ly/drl/dot']);
   assert.equal(resolveAppRoute('/quan-ly/drl/bieu-mau', [DRL_MOD], readOnly, null).kind, 'denied');
 
-  for (const route of ['/ca-nhan/drl', '/lop/drl', '/don-vi/drl', '/quan-ly/drl', '/quan-ly/drl/bieu-mau']) {
+  for (const route of ['/ca-nhan/drl', '/lop/drl', '/don-vi/drl', '/quan-ly/drl', '/quan-ly/drl/dot', '/quan-ly/drl/bieu-mau']) {
     assert.equal(resolveAppRoute(route, [DRL_MOD], state, null).kind, 'area', route);
   }
   assert.equal(resolveAppRoute('/quan-ly/drl/doi-soat', [DRL_MOD], state, null).kind, 'denied');

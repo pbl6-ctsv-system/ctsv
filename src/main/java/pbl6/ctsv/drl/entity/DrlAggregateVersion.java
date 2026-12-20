@@ -16,11 +16,13 @@ public abstract class DrlAggregateVersion {
             length = 8, columnDefinition = "rowversion")
     private byte[] phienBan;
 
+    protected DrlAggregateVersion() {}
+
     public Long getLanGhi() {
         return lanGhi;
     }
 
     public byte[] getPhienBan() {
-        return phienBan.clone();
+        return phienBan == null ? null : phienBan.clone();
     }
 }

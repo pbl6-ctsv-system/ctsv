@@ -99,7 +99,7 @@ class DrlSourceTraceIT {
     void distinguishesCohortProgramAndAcademicFactsWithoutInferringMissingValues() {
         read(snapshot -> {
             var ids = List.of(student(1), student(10), student(1226), student(7340));
-            var facts = references.findStudents(snapshot, term(1), ids).students();
+            var facts = students.findStudents(snapshot, term(1), ids);
             var first = facts.get(student(1));
             assertThat(first.cohort().id()).isEqualTo(trace.local("cohorts", 1));
             assertThat(first.cohort().admissionYear()).isEqualTo("2020");
@@ -111,7 +111,7 @@ class DrlSourceTraceIT {
             assertThat(facts.get(student(1226)).program().curriculumType()).isNull();
             assertThat(facts.get(student(7340)).cohort()).isNull();
 
-            var second = references.findStudents(snapshot, term(2), List.of(student(7347), student(7350))).students();
+            var second = students.findStudents(snapshot, term(2), List.of(student(7347), student(7350)));
             assertThat(second.get(student(7347)).academicLoad().status()).isEqualTo(AcademicLoadStatus.ZERO);
             assertThat(second.get(student(7350)).academicLoad().status()).isEqualTo(AcademicLoadStatus.MULTIPLE);
             assertThat(second.get(student(7350)).academicLoad().registeredCourseLoad()).isNull();
@@ -175,15 +175,16 @@ class DrlSourceTraceIT {
     @Test
     void leadersRequireOneLtForTheActualEvaluationClassAndTerm() {
         read(snapshot -> {
-            var suggestions = references.findSuggestedClassLeaders(snapshot, term(1),
+            var suggestions = references.findSuggestedClassLeaderDetails(snapshot, term(1),
                     Set.of(group(2), group(11), group(122)));
-            assertThat(suggestions).containsExactlyInAnyOrderEntriesOf(
-                    Map.of(group(2), student(10), group(122), student(1786)));
+            assertThat(suggestions).containsOnlyKeys(group(2), group(122));
+            assertThat(suggestions.get(group(2)).studentId()).isEqualTo(student(10));
+            assertThat(suggestions.get(group(122)).studentId()).isEqualTo(student(1786));
             var ambiguous = Set.of(group(212), group(2));
             var assignments = students.findAssignedClassLeaders(snapshot, term(2), ambiguous);
             assertThat(assignments.getOrDefault(group(212), List.of())).isEmpty();
             assertThat(assignments.get(group(2))).containsExactlyInAnyOrder(student(4), student(5));
-            assertThat(references.findSuggestedClassLeaders(snapshot, term(2), ambiguous)).isEmpty();
+            assertThat(references.findSuggestedClassLeaderDetails(snapshot, term(2), ambiguous)).isEmpty();
         });
     }
 
@@ -197,14 +198,15 @@ class DrlSourceTraceIT {
             assertThat(assigned.get(group(91)).getFirst().employingUnitId()).isEqualTo(trace.local("units", 21));
             assertThat(students.findManagingUnitsForClasses(snapshot, List.of(group(91))).getFirst().id())
                     .isEqualTo(trace.local("units", 2));
-            var unique = references.findUniqueHomeroomTeachers(snapshot, semester,
+            var people = references.assignmentStaff(snapshot, semester,
                     Set.of(group(26), group(62), group(91), group(156)));
-            assertThat(unique.get(group(91)).id()).isEqualTo(employee(211));
+            assertThat(people.uniqueAdvisor(group(91)).id()).isEqualTo(employee(211));
             // An inactive unit and a missing HoSoGVCNID (despite a current advisor) cannot supply a teacher.
             assertThat(assigned).doesNotContainKeys(group(26), group(62));
-            assertThat(unique).doesNotContainKeys(group(26), group(62));
+            assertThat(people.uniqueAdvisor(group(26))).isNull();
+            assertThat(people.uniqueAdvisor(group(62))).isNull();
             // CVHT_GV 128 has two distinct staff IDs: advisor 129, homeroom teacher 117.
-            var teacher = unique.get(group(156));
+            var teacher = people.uniqueAdvisor(group(156));
             assertThat(teacher.id()).isEqualTo(employee(117));
             assertThat(teacher.position()).isEqualTo(FacultyPosition.NONE);
         });

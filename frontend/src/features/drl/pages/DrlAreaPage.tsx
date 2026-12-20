@@ -82,9 +82,14 @@ export function DrlAreaPage({
       <DrlChunkErrorBoundary resetKey={currentUrl}>
         <Suspense fallback={lazyFallback}>
           <div className={styles.management}>
-            <RoundsPage key={key} client={client} currentUrl={currentUrl}
-              onNavigate={onNavigate} onRefreshPermissions={onRetryDegraded}
-              canManage={managementPermissions.includes('drl.round.manage')} />
+            <RoundsPage
+              key={key}
+              client={client}
+              currentUrl={currentUrl}
+              canManage={managementPermissions.includes('drl.round.manage')}
+              onNavigate={onNavigate}
+              onRefreshAuthz={onRetryDegraded}
+            />
           </div>
         </Suspense>
       </DrlChunkErrorBoundary>
@@ -108,7 +113,7 @@ export function DrlAreaPage({
             action={(
               <button
                 type="button"
-                className={`${kitStyles.btn} ${kitStyles.btnSecondary} ${styles.retryButton}`}
+                className={`${kitStyles.btn} ${kitStyles.btnSecondary}`}
                 onClick={retry}
               >
                 Thử lại

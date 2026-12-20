@@ -1,6 +1,5 @@
 package pbl6.ctsv.drl.schema;
 
-import com.microsoft.sqlserver.jdbc.SQLServerException;
 import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -10,17 +9,16 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
-import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlFormFixture;
+import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowable;
+import static pbl6.ctsv.drl.fixture.DrlDossierFixture.insert;
+import static pbl6.ctsv.drl.fixture.DrlSqlTestSupport.assertSqlError;
 
 @Tag("drl-sql")
 class DrlSchemaIT {
@@ -58,7 +56,7 @@ class DrlSchemaIT {
                 SELECT COUNT(*) FROM sys.columns c JOIN sys.tables t ON t.object_id = c.object_id
                 WHERE t.schema_id = SCHEMA_ID('dbo') AND t.name LIKE 'RL%'
                     AND t.name NOT IN ('RLBieuMauBienNhan', 'RLDotBienNhan', 'RLDanhSachXetBienNhan')
-                """, Integer.class)).isEqualTo(116);
+                """, Integer.class)).isEqualTo(122);
         assertThat(jdbc.queryForList("""
                 SELECT name FROM sys.columns WHERE object_id = OBJECT_ID('dbo.RLKetQuaSV', 'V')
                 ORDER BY column_id
@@ -161,6 +159,47 @@ class DrlSchemaIT {
     }
 
     @Test
+    void emptyDraftDeletionPreservesBothCreationAndZeroAddReceipts() throws Exception {
+        withBallots((jdbc, b) -> {
+            long actor = insert(jdbc, "INSERT dbo.nguoi_dung (dia_chi_email) VALUES (?)",
+                    UUID.randomUUID() + "@example.test");
+            long term = insert(jdbc, "INSERT dbo.hoc_ky (ma) VALUES (?)", UUID.randomUUID().toString());
+            long empty = insert(jdbc, """
+                    INSERT dbo.RLDot (MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV, BatDauLop, KetThucLop)
+                    SELECT ?, TenDot, ?, BieuMauID, BatDauSV, KetThucSV, BatDauLop, KetThucLop
+                    FROM dbo.RLDot WHERE ID = ?
+                    """, UUID.randomUUID().toString(), term, b.round());
+            jdbc.update("""
+                    INSERT dbo.RLDotBienNhan (NguoiDungID, DotID, MaChongTrung, MaBamYeuCau)
+                    VALUES (?, ?, NEWID(), ?)
+                    """, actor, empty, new byte[32]);
+            jdbc.update("""
+                    INSERT dbo.RLDanhSachXetBienNhan (NguoiDungID, DotID, ThaoTac, MaChongTrung,
+                                                       MaBamYeuCau, PhanHoi, SinhVienDaXacDinh)
+                    VALUES (?, ?, 'ADD_STUDENTS', NEWID(), ?, N'{"addedCount":0}', N'[]')
+                    """, actor, empty, new byte[32]);
+            assertThat(jdbc.update("DELETE FROM dbo.RLDot WHERE ID = ?", empty)).isOne();
+            assertThat(jdbc.queryForObject("""
+                    SELECT b.PhanHoi FROM dbo.RLDotBienNhan a
+                    JOIN dbo.RLDanhSachXetBienNhan b ON b.DotID = a.DotID WHERE a.DotID = ?
+                    """, String.class, empty)).isEqualTo("{\"addedCount\":0}");
+        });
+    }
+
+    @Test
+    void rejectsReusingPublishedTitleWithCaseOrSpacingDifferences() throws Exception {
+        withBallots((jdbc, b) -> {
+            startClassScoring(jdbc, b.round());
+            publishRound(jdbc, b);
+            assertSqlError(51729, () -> jdbc.update("""
+                    INSERT dbo.RLDot (MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV, BatDauLop, KetThucLop)
+                    SELECT ?, N'  đỢt   đrl ', HocKyID, BieuMauID, BatDauSV, KetThucSV, BatDauLop, KetThucLop
+                    FROM dbo.RLDot WHERE ID = ?
+                    """, UUID.randomUUID().toString(), b.round()));
+        });
+    }
+
+    @Test
     void rejectsTheSameStudentInAnotherRoundOfTheSemesterAfterPublication() throws Exception {
         withBallots((jdbc, b) -> {
             startClassScoring(jdbc, b.round());
@@ -169,7 +208,7 @@ class DrlSchemaIT {
 
             long nextRound = insert(jdbc, """
                     INSERT dbo.RLDot (MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV, BatDauLop, KetThucLop)
-                    SELECT ?, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV, BatDauLop, KetThucLop
+                    SELECT ?, N'Đợt bổ sung', HocKyID, BieuMauID, BatDauSV, KetThucSV, BatDauLop, KetThucLop
                     FROM dbo.RLDot WHERE ID = ?
                     """, UUID.randomUUID().toString(), b.round());
             long nextFacultyRound = insert(jdbc, """
@@ -235,15 +274,6 @@ class DrlSchemaIT {
                 """, ballot, criterion, score));
     }
 
-    private static void assertSqlError(int expectedCode, String expectedMessage, Runnable mutation) {
-        Throwable failure = catchThrowable(mutation::run);
-        assertThat(failure).isInstanceOf(DataAccessException.class);
-        assertThat(NestedExceptionUtils.getMostSpecificCause(failure)).isInstanceOfSatisfying(SQLServerException.class, sql -> {
-            assertThat(sql.getErrorCode()).isEqualTo(expectedCode);
-            assertThat(sql.getMessage()).contains(expectedMessage);
-        });
-    }
-
     private static void startClassScoring(JdbcTemplate jdbc, long round) {
         jdbc.update("""
                 UPDATE dbo.RLDot SET KetThucSV = DATEADD(minute, -1, SYSDATETIMEOFFSET()),
@@ -254,18 +284,8 @@ class DrlSchemaIT {
     private static void publishRound(JdbcTemplate jdbc, Ballots b) {
         long officer = insert(jdbc, "INSERT dbo.nguoi_dung (dia_chi_email) VALUES (?)",
                 UUID.randomUUID() + "@example.test");
-        DrlDossierFixture.closeClass(jdbc, b.roundClass());
-        DrlDossierFixture.pair(jdbc, b.roundClass());
-        DrlDossierFixture.complete(jdbc, b.roundClass());
-        jdbc.update("""
-                UPDATE dbo.RLLopDot SET NgayGuiKhoa = SYSDATETIMEOFFSET(), NgayKhoaKy = SYSDATETIMEOFFSET() WHERE ID = ?
-                """, b.roundClass());
-        jdbc.update("UPDATE dbo.RLKhoaDot SET NgayGuiCTSV = SYSDATETIMEOFFSET() WHERE ID = ?", b.facultyRound());
-        jdbc.update("""
-                UPDATE dbo.RLLopDot SET NguoiXNCTSVID = ?, NgayXNCTSV = SYSDATETIMEOFFSET() WHERE ID = ?
-                """, officer, b.roundClass());
         jdbc.update("INSERT dbo.RLDotPhienBanKetQua (DotID) VALUES (?)", b.round());
-        jdbc.update("UPDATE dbo.RLDot SET TrangThai = 2, PhienBanKetQuaCongBo = 0 WHERE ID = ?", b.round());
+        DrlSqlTestSupport.publishDossier(jdbc, b.round(), b.facultyRound(), b.roundClass(), officer);
     }
 
     private static void saveClassScore(JdbcTemplate jdbc, long ballot) {
@@ -280,15 +300,7 @@ class DrlSchemaIT {
     }
 
     private static void withBallots(BiConsumer<JdbcTemplate, Ballots> scenario) throws Exception {
-        try (var connection = fresh.getConnection()) {
-            connection.setAutoCommit(false);
-            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
-            try {
-                scenario.accept(jdbc, createBallots(jdbc));
-            } finally {
-                connection.rollback();
-            }
-        }
+        DrlSqlTestSupport.inRollback(fresh, (connection, jdbc) -> scenario.accept(jdbc, createBallots(jdbc)));
     }
 
     private static Ballots createBallots(JdbcTemplate jdbc) {
@@ -330,11 +342,6 @@ class DrlSchemaIT {
     private static long createBallot(JdbcTemplate jdbc, String studentCode, long classroom, long roundClass) {
         long student = insert(jdbc, "INSERT dbo.sinh_vien (mssv, lop_hien_tai_id) VALUES (?, ?)", studentCode, classroom);
         return insert(jdbc, "INSERT dbo.RLPhieu (LopDotID, SinhVienID) VALUES (?, ?)", roundClass, student);
-    }
-
-    private static long insert(JdbcTemplate jdbc, String sql, Object... args) {
-        return jdbc.queryForObject("SET NOCOUNT ON; " + sql + "; SELECT CONVERT(bigint, SCOPE_IDENTITY())",
-                Long.class, args);
     }
 
     private record Ballots(long round, long facultyRound, long roundClass, long first, long second,

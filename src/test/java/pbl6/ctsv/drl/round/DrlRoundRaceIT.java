@@ -1,7 +1,6 @@
 package pbl6.ctsv.drl.round;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
@@ -25,6 +24,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture;
+import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.EffectivePermissionView;
@@ -32,6 +32,7 @@ import pbl6.ctsv.foundation.api.FoundationAuthzPort.EffectivePermissionView;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -74,7 +75,11 @@ class DrlRoundRaceIT {
         actor = DrlManagementWebFixture.manager();
         when(ACCESS.checkManagement(actor, DRL, MANAGE)).thenAnswer(call -> revoked.get()
                 ? AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED) : AuthorizationDecision.allow());
-        data = fixtures.execute(tx -> DrlDossierFixture.createWithRevision(jdbc));
+        data = fixtures.execute(tx -> {
+            var created = DrlDossierFixture.createWithRevision(jdbc);
+            jdbc.update("UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ?", created.round());
+            return created;
+        });
         round = "/api/ctsv/drl/quan-ly/dot/" + data.round();
         deadline = round + "/phieu/" + data.first() + "/han-tu-danh-gia";
         var initial = read(deadline);
@@ -199,6 +204,30 @@ class DrlRoundRaceIT {
     }
 
     @Test
+    void deletingAfterWaitingForTheFirstStudentSeesANewVersionAndKeepsTheRoster() throws Exception {
+        var draft = DrlManagementWebFixture.seed(false, DrlManagementWebFixture.OpenWindow.BEFORE);
+        String path = DrlRoundTestSupport.PATH + "/" + draft.round();
+        String original = read(path).getHeader(HttpHeaders.ETAG);
+        var result = race(() -> {
+            jdbc.queryForObject("""
+                    SELECT ID FROM dbo.RLDot WITH (XLOCK, HOLDLOCK, INDEX(PK_RLDot)) WHERE ID=?
+                    """, Long.class, draft.round());
+            long faculty = DrlDossierFixture.insert(jdbc,
+                    "INSERT dbo.RLKhoaDot (DotID,KhoaID) VALUES (?,?)", draft.round(), draft.classroom().faculty());
+            long classroom = DrlDossierFixture.insert(jdbc,
+                    "INSERT dbo.RLLopDot (KhoaDotID,LopID) VALUES (?,?)", faculty, draft.classroom().id());
+            return jdbc.update("INSERT dbo.RLPhieu (LopDotID,SinhVienID) VALUES (?,?)", classroom, draft.first());
+        }, () -> mvc.perform(as(actor, delete(path).header(HttpHeaders.IF_MATCH, original)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Chọn nhầm học kỳ\"}"))), false);
+        expectStale(result);
+        var current = JSON.readTree(read(path).getContentAsByteArray());
+        assertThat(current.path("scope").path("studentCount").asInt()).isOne();
+        assertThat(current.path("hasEverHadStudents").asBoolean()).isTrue();
+        assertThat(current.path("allowedActions").toString()).doesNotContain("\"delete\"");
+        assertAudits(0);
+    }
+
+    @Test
     void changingOneScoreInvalidatesAnOtherwiseIdenticalDeadline() throws Exception {
         var before = read(deadline);
         jdbc.update("INSERT dbo.RLPhieuDiemCT (PhieuID,BieuMauCTID,DiemCN) VALUES (?,?,1.0)", data.first(), data.criterion());
@@ -243,7 +272,7 @@ class DrlRoundRaceIT {
             try {
                 winner.call();
                 waiting = worker.submit(contender);
-                awaitLock(waiting);
+                DrlSqlTestSupport.awaitBlockedOnCurrentSession(jdbc, waiting);
                 revoked.set(revoke);
                 manager.commit(tx);
             } finally {
@@ -251,20 +280,5 @@ class DrlRoundRaceIT {
             }
             return waiting.get(10, TimeUnit.SECONDS);
         }
-    }
-
-    private static void awaitLock(Future<ResultActions> waiting) throws Exception {
-        long end = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (System.nanoTime() < end) {
-            if (waiting.isDone()) {
-                throw new AssertionError("Request returned before commit: HTTP " + waiting.get().andReturn().getResponse().getStatus());
-            }
-            if (jdbc.queryForObject("""
-                    SELECT COUNT(*) FROM sys.dm_exec_requests
-                    WHERE blocking_session_id=@@SPID AND wait_type LIKE 'LCK_M_%' AND database_id=DB_ID()
-                    """, Integer.class) > 0) return;
-            Thread.sleep(20);
-        }
-        throw new AssertionError("No SQL session waited for this transaction");
     }
 }

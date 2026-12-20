@@ -130,17 +130,22 @@ export async function saveForm(
   client: AuthClient, baseId: string | null, key: string, body: FormPayload,
 ): Promise<FormReceipt> {
   const path = baseId === null ? forms : versionPath(baseId) + '/phien-ban';
-  const { data, status, location } = await apiJson<FormReceipt>(client, path, {
+  const { data, status, location, idempotencyReplayed } = await apiJson<unknown>(client, path, {
     method: 'POST', idempotencyKey: key, body,
   });
-  const expected = versionPath(data.formVersionId);
-  const matchesSource = baseId === null
-    ? data.formVersion === 1 && data.formCode === body.formCode
-    : data.formVersion > 1 && data.formVersionId !== baseId;
-  if (status !== 201 || !Number.isInteger(data.formVersion) || !matchesSource ||
-      data.baseFormVersionId !== baseId || typeof data.formCode !== 'string' || !data.formCode.trim() ||
-      (location && location !== expected)) {
+  if (status !== 201 || idempotencyReplayed === null || !isObject(data) || !isId(data.formVersionId)) {
     throw new Error('Chưa xác minh được biên nhận tạo biểu mẫu.');
   }
-  return data;
+  const expected = versionPath(data.formVersionId);
+  const version = data.formVersion;
+  const code = data.formCode;
+  const matchesSource = baseId === null
+    ? version === 1 && code === body.formCode
+    : typeof version === 'number' && version > 1 && data.formVersionId !== baseId;
+  if (!Number.isInteger(version) || !matchesSource ||
+      data.baseFormVersionId !== baseId || typeof code !== 'string' || !code.trim() ||
+      location !== expected) {
+    throw new Error('Chưa xác minh được biên nhận tạo biểu mẫu.');
+  }
+  return data as unknown as FormReceipt;
 }

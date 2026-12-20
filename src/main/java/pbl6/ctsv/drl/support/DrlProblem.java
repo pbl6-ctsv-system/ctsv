@@ -29,12 +29,12 @@ public final class DrlProblem extends RuntimeException {
 
     private DrlProblem(HttpStatus status, String errorCode, String authzAction, String title, String detail,
                        List<ErrorLocation> errors, Throwable cause) {
-        super(detail, cause);
-        this.status = status;
-        this.errorCode = errorCode;
-        this.authzAction = authzAction;
-        this.title = title;
-        this.errors = List.copyOf(errors);
+        super(Objects.requireNonNull(detail, "detail"), cause);
+        this.status = Objects.requireNonNull(status, "status");
+        this.errorCode = Objects.requireNonNull(errorCode, "errorCode");
+        this.authzAction = Objects.requireNonNull(authzAction, "authzAction");
+        this.title = Objects.requireNonNull(title, "title");
+        this.errors = errors == null ? List.of() : List.copyOf(errors);
     }
 
     public HttpStatus status() {
@@ -97,25 +97,36 @@ public final class DrlProblem extends RuntimeException {
         return invalid("REQUEST", "request", "VALIDATION_ERROR", message);
     }
 
-    public static DrlProblem roundConflict(String code, String detail) {
-        return new DrlProblem(HttpStatus.CONFLICT, code, NO_AUTHZ_ACTION,
-                "Trạng thái không hợp lệ", detail, List.of(), null);
+    public static DrlProblem conflict(String code, String detail) {
+        return conflict(code, "Trạng thái không hợp lệ", detail, List.of());
+    }
+
+    public static DrlProblem conflict(String code, String title, String detail, List<ErrorLocation> errors) {
+        return new DrlProblem(HttpStatus.CONFLICT, code, NO_AUTHZ_ACTION, title, detail, errors, null);
+    }
+
+    public static DrlProblem unprocessable(String code, String title, String detail) {
+        return unprocessable(code, title, detail, List.of());
+    }
+
+    public static DrlProblem unprocessable(String code, String title, String detail, List<ErrorLocation> errors) {
+        return new DrlProblem(HttpStatus.UNPROCESSABLE_ENTITY, code, NO_AUTHZ_ACTION, title, detail, errors, null);
     }
 
     public static DrlProblem reassignmentBlocked(String field, String reason) {
         String detail = "Không thể thay người ở vị trí này do trạng thái ký hồ sơ.";
-        return new DrlProblem(HttpStatus.CONFLICT, "DRL_REASSIGNMENT_BLOCKED", NO_AUTHZ_ACTION,
-                "Không thể thay người", detail, List.of(new ErrorLocation("FIELD", field, reason, detail)), null);
+        return conflict("DRL_REASSIGNMENT_BLOCKED", "Không thể thay người", detail,
+                List.of(new ErrorLocation("FIELD", field, reason, detail)));
     }
 
     public static DrlProblem emptyRound() {
-        return new DrlProblem(HttpStatus.UNPROCESSABLE_ENTITY, "DRL_ROUND_EMPTY", NO_AUTHZ_ACTION,
-                "Đợt chưa có sinh viên", "Cần thêm ít nhất một sinh viên trước khi mở đợt.", List.of(), null);
+        return unprocessable("DRL_ROUND_EMPTY", "Đợt chưa có sinh viên",
+                "Cần thêm ít nhất một sinh viên trước khi mở đợt.");
     }
 
     public static DrlProblem noChange() {
-        return new DrlProblem(HttpStatus.UNPROCESSABLE_ENTITY, "DRL_NO_CHANGE", NO_AUTHZ_ACTION,
-                "Dữ liệu không thay đổi", "Các giá trị gửi lên trùng với dữ liệu hiện tại.", List.of(), null);
+        return unprocessable("DRL_NO_CHANGE", "Dữ liệu không thay đổi",
+                "Các giá trị gửi lên trùng với dữ liệu hiện tại.");
     }
 
     public static DrlProblem syncUnavailable(ReadUnavailable failure) {
@@ -129,24 +140,14 @@ public final class DrlProblem extends RuntimeException {
                 "Dòng hướng dẫn phải liên kết với tiêu chí chấm cùng nhóm.");
     }
 
-    public static DrlProblem payloadTooLarge() {
+    public static DrlProblem payloadTooLarge(String detail) {
         return new DrlProblem(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", NO_AUTHZ_ACTION,
-                "Dữ liệu quá lớn", "Biểu mẫu không được vượt quá 1 MiB.", List.of(), null);
+                "Dữ liệu quá lớn", detail, List.of(), null);
     }
 
     public static DrlProblem unsupportedMediaType() {
         return new DrlProblem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", NO_AUTHZ_ACTION,
                 "Định dạng không hỗ trợ", "Cần gửi dữ liệu JSON mã hóa UTF-8.", List.of(), null);
-    }
-
-    public static DrlProblem roundPayloadTooLarge() {
-        return new DrlProblem(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", NO_AUTHZ_ACTION,
-                "Dữ liệu quá lớn", "Yêu cầu không được vượt quá 16 KiB.", List.of(), null);
-    }
-
-    public static DrlProblem rosterPayloadTooLarge() {
-        return new DrlProblem(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", NO_AUTHZ_ACTION,
-                "Dữ liệu quá lớn", "Yêu cầu danh sách xét không được vượt quá 4 MiB.", List.of(), null);
     }
 
     public static DrlProblem notAcceptable() {
@@ -162,21 +163,20 @@ public final class DrlProblem extends RuntimeException {
     public static DrlProblem invalidRosterAssignments(List<FieldIssue> issues) {
         String code = issues.stream().anyMatch(FieldIssue::missing)
                 ? "DRL_ROSTER_ASSIGNMENT_REQUIRED" : "DRL_ROSTER_ASSIGNMENT_INVALID";
-        return new DrlProblem(HttpStatus.UNPROCESSABLE_ENTITY, code, NO_AUTHZ_ACTION,
-                "Phân công chưa hợp lệ", "Kiểm tra phân công cho lớp hoặc Khoa được nêu.",
+        return unprocessable(code, "Phân công chưa hợp lệ", "Kiểm tra phân công cho lớp hoặc Khoa được nêu.",
                 issues.stream().map(issue -> new ErrorLocation("FIELD", issue.field(),
                         issue.missing() ? "DRL_ROSTER_ASSIGNMENT_REQUIRED" : "DRL_ROSTER_ASSIGNMENT_INVALID",
-                        issue.message())).toList(), null);
+                        issue.message())).toList());
     }
 
     public static DrlProblem keyReused() {
-        return new DrlProblem(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED", NO_AUTHZ_ACTION,
-                "Khóa yêu cầu đã được sử dụng", "Khóa này đã được dùng cho nội dung khác.", List.of(), null);
+        return conflict("IDEMPOTENCY_KEY_REUSED", "Khóa yêu cầu đã được sử dụng",
+                "Khóa này đã được dùng cho nội dung khác.", List.of());
     }
 
     public static DrlProblem commandInProgress() {
-        return new DrlProblem(HttpStatus.CONFLICT, "IDEMPOTENCY_IN_PROGRESS", NO_AUTHZ_ACTION,
-                "Yêu cầu đang được xử lý", "Vui lòng chờ lệnh trước hoàn tất.", List.of(), null);
+        return conflict("IDEMPOTENCY_IN_PROGRESS", "Yêu cầu đang được xử lý",
+                "Vui lòng chờ lệnh trước hoàn tất.", List.of());
     }
 
     public static DrlProblem forbidden(AuthorizationDecision decision) {
@@ -311,7 +311,11 @@ public final class DrlProblem extends RuntimeException {
         DRL_FORM_CODE_EXISTS(51727, HttpStatus.CONFLICT,
                 "Mã biểu mẫu đã có phiên bản.", "RL_TaoBieuMau"),
         FORM_SOURCE_NOT_FOUND(51728, HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND",
-                "Không tìm thấy phiên bản biểu mẫu nguồn.", List.of("RL_TaoBieuMau"));
+                "Không tìm thấy phiên bản biểu mẫu nguồn.", List.of("RL_TaoBieuMau")),
+        DRL_ROUND_TITLE_EXISTS(51729, HttpStatus.CONFLICT,
+                "Tên đợt đã dùng trong học kỳ này.", "TR_RLDot_TenHocKy"),
+        DRL_ROUND_DELETE_FORBIDDEN(51730, HttpStatus.CONFLICT,
+                "Đợt đã mở hoặc đã có dữ liệu nghiệp vụ nên không thể xóa.", "TR_RLDot_BaoVeXoa");
 
         private final int sqlCode;
         private final HttpStatus status;
@@ -341,6 +345,8 @@ public final class DrlProblem extends RuntimeException {
 
         private List<ErrorLocation> errors() {
             return switch (this) {
+                case DRL_ROUND_TITLE_EXISTS ->
+                        List.of(new ErrorLocation("FIELD", "title", publicCode, detail));
                 case DRL_GUIDANCE_PARENT_INVALID, INVALID_FORM_TREE ->
                         List.of(new ErrorLocation("REQUEST", "request", publicCode, detail));
                 case DRL_SCORE_DETAIL_INVALID, DRL_SCORE_TOTAL_EXCEEDED ->

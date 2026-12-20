@@ -13,4 +13,10 @@ public class RlHopLopPhienBan extends DrlAggregateVersion {
     @Id
     @Column(name = "`HopLopID`", nullable = false)
     private Long hopLopId;
+
+    protected RlHopLopPhienBan() {}
+
+    public Long getHopLopId() {
+        return hopLopId;
+    }
 }

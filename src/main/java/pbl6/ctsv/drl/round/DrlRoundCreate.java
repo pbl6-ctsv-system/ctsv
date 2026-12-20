@@ -76,11 +76,11 @@ public final class DrlRoundCreate {
                 var term = semester.orElseThrow(DrlProblem::notFound);
                 switch (students.semesterStatus(source, input.semesterId())) {
                     case NOT_FOUND -> throw DrlProblem.notFound();
-                    case ABSENT_FROM_SOURCE -> throw DrlProblem.roundConflict(
+                    case ABSENT_FROM_SOURCE -> throw DrlProblem.conflict(
                             "DRL_SEMESTER_NOT_PRESENT", "Học kỳ không còn hiện diện ở nguồn đã bàn giao.");
                     case PRESENT -> {
                         if (!DrlRoundPolicy.isMainSemester(term.code())) {
-                            throw DrlProblem.roundConflict("DRL_SEMESTER_NOT_ELIGIBLE",
+                            throw DrlProblem.conflict("DRL_SEMESTER_NOT_ELIGIBLE",
                                     "Chỉ lập đợt đánh giá cho học kỳ I hoặc học kỳ II.");
                         }
                         requireSealedForm(input.formVersionId());
@@ -119,23 +119,28 @@ public final class DrlRoundCreate {
                 """, (row, index) -> row.getBoolean(1), formVersionId)
                 .stream().findFirst().orElseThrow(DrlProblem::notFound);
         if (!sealed) {
-            throw DrlProblem.roundConflict("DRL_FORM_IMMUTABLE", "Cần chọn phiên bản biểu mẫu đã niêm phong.");
+            throw DrlProblem.conflict("DRL_FORM_IMMUTABLE", "Cần chọn phiên bản biểu mẫu đã niêm phong.");
         }
     }
 
     private Saved insertRound(long actor, UUID key, CreateInput input, byte[] fingerprint) {
         var schedule = input.schedule();
+        // Replays are resolved before this time-sensitive check and before allocating the internal code.
+        if (!schedule.selfStartAt().isAfter(DrlSqlSupport.serverTime(jdbc))) {
+            throw DrlProblem.invalidField("schedule.selfStartAt", "Thời điểm bắt đầu phải sau giờ hiện tại.");
+        }
+        String code = input.roundCode() == null ? "DRL-" + UUID.randomUUID() : input.roundCode();
         long roundId = jdbc.queryForObject("""
                 INSERT dbo.RLDot (MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV, BatDauLop, KetThucLop)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?);
                 SELECT CONVERT(bigint, SCOPE_IDENTITY());
-                """, Long.class, input.roundCode(), input.title(), input.semesterId(), input.formVersionId(),
+                """, Long.class, code, input.title(), input.semesterId(), input.formVersionId(),
                 schedule.selfStartAt().atOffset(ZoneOffset.UTC), schedule.commonSelfDeadline().atOffset(ZoneOffset.UTC),
                 schedule.classStartAt().atOffset(ZoneOffset.UTC), schedule.classDeadline().atOffset(ZoneOffset.UTC));
         jdbc.update("INSERT dbo.RLDotPhienBanKetQua (DotID, PhienBanKetQua) VALUES (?, 0)", roundId);
         String id = Long.toString(roundId);
         var details = Map.of(
-                "MaDot", input.roundCode(), "TenDot", input.title(),
+                "MaDot", code, "TenDot", input.title(),
                 "HocKyID", Long.toString(input.semesterId()), "BieuMauID", Long.toString(input.formVersionId()),
                 "BatDauSV", schedule.selfStartAt().toString(), "KetThucSV", schedule.commonSelfDeadline().toString(),
                 "BatDauLop", schedule.classStartAt().toString(), "KetThucLop", schedule.classDeadline().toString());
@@ -153,7 +158,7 @@ public final class DrlRoundCreate {
         var bytes = new ByteArrayOutputStream();
         try (var canonical = new DataOutputStream(bytes)) {
             // Length-prefixed text and fixed-width numbers keep distinct field boundaries from colliding.
-            canonical.writeUTF(input.roundCode());
+            canonical.writeUTF(input.roundCode() == null ? "" : input.roundCode());
             canonical.writeUTF(input.title());
             canonical.writeLong(input.semesterId());
             canonical.writeLong(input.formVersionId());
@@ -178,10 +183,10 @@ public final class DrlRoundCreate {
                         continue;
                     }
                     if (error.getErrorCode() == 2627 && message.contains("'UQ_RLDot_Ma'")) {
-                        return DrlProblem.roundConflict("DRL_ROUND_CODE_EXISTS", "Mã đợt đã tồn tại.");
+                        return DrlProblem.conflict("DRL_ROUND_CODE_EXISTS", "Mã đợt đã tồn tại.");
                     }
                     if (error.getErrorCode() == 2601 && message.contains("'UQ_RLDot_ChuaCongBo'")) {
-                        return DrlProblem.roundConflict(
+                        return DrlProblem.conflict(
                                 "DRL_UNPUBLISHED_ROUND_EXISTS", "Học kỳ còn đợt ĐRL chưa công bố.");
                     }
                 }

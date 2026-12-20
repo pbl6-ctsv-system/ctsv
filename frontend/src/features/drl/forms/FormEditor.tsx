@@ -6,7 +6,7 @@ import type { AuthClient } from '../../../shared/types/api';
 import { Icon } from '../../../shared/ui/Icon';
 import { ModalDialog, NoticeBanner, kitStyles as kit } from '../../../shared/ui/kit';
 import { saveForm, type FormDetail, type FormPayload, type FormReceipt } from '../api/forms';
-import { extractFieldErrors, formatScore } from '../shared/format';
+import { extractFieldErrors, formatScore, requestErrorMessage } from '../shared/format';
 import { FormFields } from './FormFields';
 import { deriveForm, newForm, newFormCode, prepareForm, type FormDraft } from './formModel';
 import styles from './FormEditor.module.css';
@@ -27,19 +27,33 @@ type Errors = Record<string, string>;
 const secondary = `${kit.btn} ${kit.btnSecondary}`;
 const primary = `${kit.btn} ${kit.btnPrimary}`;
 
+const visibleField = /^(title|maxScore|generalInstructions|groups|groups\[\d+\]\.(name|maxScore|criteria)|groups\[\d+\]\.criteria\[\d+\]\.(content|maxScore)|ratingThresholds|ratingThresholds\[\d+\]\.(minScore|label))$/;
+
 function rejected(error: ApiError) {
-  const fields: Errors = error.code === 'VALIDATION_ERROR' || error.code === 'DRL_GUIDANCE_PARENT_INVALID'
+  const allFields: Errors = error.code === 'VALIDATION_ERROR' || error.code === 'DRL_GUIDANCE_PARENT_INVALID'
     ? extractFieldErrors(error) : {};
+  const fields: Errors = {};
+  const unmapped: string[] = [];
+  for (const [path, detail] of Object.entries(allFields)) {
+    if (visibleField.test(path)) {
+      fields[path] = detail;
+    } else {
+      unmapped.push(detail);
+    }
+  }
   let message = errorMessage(error);
   if (error.code === 'DRL_FORM_CODE_EXISTS') {
     message = 'Mã biểu mẫu bị trùng. Hệ thống đã cấp mã khác và giữ nguyên nội dung. Vui lòng xác nhận lại.';
   } else if (error.code === 'DRL_FORM_IMMUTABLE') {
     message = 'Biểu mẫu đã niêm phong. Hãy mở lại phiên bản nguồn để tạo phiên bản mới.';
-  } else if (error.code === 'VALIDATION_ERROR' || error.code === 'DRL_GUIDANCE_PARENT_INVALID') {
-    for (const item of error.fieldErrors) {
-      if (item.scope === 'REQUEST' && item.message) {
-        message = item.message;
-      }
+  } else if (error.code === 'DRL_GUIDANCE_PARENT_INVALID') {
+    message = unmapped[0] ?? 'Dòng hướng dẫn phải liên kết với tiêu chí chấm cùng nhóm.';
+  } else if (error.code === 'VALIDATION_ERROR') {
+    const requestMsg = requestErrorMessage(error);
+    if (requestMsg) {
+      message = requestMsg;
+    } else if (Object.keys(fields).length === 0 && unmapped[0]) {
+      message = unmapped[0];
     }
   }
   return { fields, message };
@@ -69,7 +83,7 @@ export function FormEditor({ client, base, onCancel, onSaved }: Props) {
   const notice = useRef<HTMLDivElement>(null);
   const focusAfterAdd = useRef('');
   const sending = useRef(false);
-  const discard = useDirtyGuard(!receipt && (dirty || busy || !!uncertain));
+  const discard = useDirtyGuard(!receipt && !blocked && (dirty || busy || !!uncertain));
 
   useLayoutEffect(() => {
     const first = form.current?.querySelector<HTMLInputElement>('input:not(:disabled)');

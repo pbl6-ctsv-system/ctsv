@@ -23,6 +23,10 @@ public class RlDotPhienBanKetQua {
         this.phienBanKetQua = 0L;
     }
 
+    public Long getDotId() {
+        return dotId;
+    }
+
     public Long getPhienBanKetQua() {
         return phienBanKetQua;
     }

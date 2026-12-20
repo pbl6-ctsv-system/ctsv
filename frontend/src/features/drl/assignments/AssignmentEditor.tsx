@@ -1,194 +1,226 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { AuthClient } from '../../../shared/types/api';
+import { Icon } from '../../../shared/ui/Icon';
+import { SideInspector, StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
 import {
-  listPeople, type AssignmentPosition, type ClassScope, type FacultyScope, type Person,
+  getAssignmentClass, getAssignmentFaculty, listAssignmentOptions, saveClassAssignment, saveFacultyAssignment,
+  type AssignmentClassroom, type AssignmentFaculty, type AssignmentPerson, type TaggedAssignmentClassroom,
+  type TaggedAssignmentFaculty,
 } from '../api/assignments';
-import type { AssignmentRole } from '../api/roster';
-import type { Tagged } from '../api/rounds';
-import { AssignmentChooser, personLabel } from '../roster/AssignmentFields';
-import { primary, secondary } from '../rounds/RoundEditorFields';
-import controls from '../rounds/RoundEditors.module.css';
-import { positionNote } from './assignmentLabels';
-import styles from './AssignmentEditor.module.css';
+import type { AdvisorScope, AssignmentRole, RosterOption } from '../api/roster';
+import type { RoundStatus } from '../api/rounds';
+import { AssignmentOptionsPager } from '../shared/AssignmentPicker';
+import { assignmentErrorMessage, parseAssignmentWriteError } from '../shared/assignmentErrors';
+import { useDebouncedPageSearch } from '../shared/drlUi';
+import { useDrlRead } from '../shared/useDrlRead';
+import { canAssign } from './assignmentView';
+import styles from './Assignments.module.css';
 
-type Snapshot = Tagged<ClassScope | FacultyScope>;
+export const roleNames = { LEADER: 'Lớp trưởng', ADVISOR: 'GVCN', REPRESENTATIVE: 'Đại diện Khoa' };
 
-export interface Draft {
-  original: Snapshot;
-  leaderStudentId: Person | null;
-  advisorStaffId: Person | null;
-  representativeStaffId: Person | null;
-  reason: string;
+export interface EditTarget {
+  key: string;
+  role: AssignmentRole;
+  scopeId: string;
+  scopeName: string;
+  department: string;
+  before: AssignmentPerson | null;
+  status: RoundStatus;
 }
 
 interface Props {
   client: AuthClient;
-  draft: Draft;
-  dirty: boolean;
-  busy: boolean;
-  locked: boolean;
-  fields: Record<string, string>;
-  formId?: string;
-  hideActions?: boolean;
-  onChange: (next: Draft) => void;
-  onSave: (next: Draft) => void;
-  onDiscard: () => void;
-  onForbidden: () => void;
-  onConflict: (error: Error) => void;
+  roundId: string;
+  target: EditTarget;
+  active: boolean;
+  onDirtyChange: (dirty: boolean) => void;
+  onBusyChange: (busy: boolean) => void;
+  onUpdated: (saved: AssignmentClassroom | AssignmentFaculty) => void;
+  onForbidden: (error: Error) => void;
+  onClose: () => void;
+  onReload: () => void;
 }
 
-interface PositionField {
-  field: 'leaderStudentId' | 'advisorStaffId' | 'representativeStaffId';
-  label: string;
-  role: AssignmentRole;
-  position: AssignmentPosition;
+function nameOf(person: AssignmentPerson) {
+  return person.name || person.code || 'Chưa có tên';
 }
 
-function positions(row: ClassScope | FacultyScope): PositionField[] {
-  if ('classRoundId' in row) {
-    return [
-      { field: 'leaderStudentId', role: 'LEADER', label: 'lớp trưởng', position: row.leader },
-      { field: 'advisorStaffId', role: 'ADVISOR', label: 'giáo viên chủ nhiệm', position: row.advisor },
-    ];
-  }
-  return [{ field: 'representativeStaffId', role: 'REPRESENTATIVE', label: 'đại diện Khoa', position: row.representative }];
-}
+export function AssignmentEditor({
+  client, roundId, target, active, onDirtyChange, onBusyChange, onUpdated, onForbidden, onClose, onReload,
+}: Props) {
+  const uid = useId();
+  const { role, scopeId, scopeName, department, before, status } = target;
+  const title = (before ? 'Thay đổi ' : 'Phân công ') + roleNames[role];
+  const open = status === 'OPEN';
+  const placeholder = role === 'LEADER' ? 'Tìm theo MSSV, họ tên' : 'Tìm theo mã cán bộ, họ tên';
+  const [advisorScope, setAdvisorScope] = useState<AdvisorScope>('MANAGING_FACULTY');
+  const [pick, setPick] = useState<RosterOption>();
+  const [reason, setReason] = useState('');
+  const [failure, setFailure] = useState<{ message: string; reload: boolean }>();
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const mounted = useRef(true);
+  const input = useRef<HTMLInputElement>(null);
+  const search = useDebouncedPageSearch();
+  const { debouncedKeyword: keyword, page, setPage } = search;
+  const loadingSearch = keyword !== search.keyword.trim();
 
-function canChoose({ data, etag }: Snapshot, position: AssignmentPosition) {
-  const action = data.status === 'DRAFT' ? 'update' : 'reassign';
-  return !!etag && data.status !== 'PUBLISHED' && data.allowedActions.includes(action) &&
-    position.allowedActions.includes(action);
-}
+  const load = useCallback((signal: AbortSignal) => role === 'REPRESENTATIVE'
+    ? getAssignmentFaculty(client, roundId, scopeId, signal)
+    : getAssignmentClass(client, roundId, scopeId, signal), [client, role, roundId, scopeId]);
+  const query = useDrlRead<TaggedAssignmentClassroom | TaggedAssignmentFaculty>(load);
+  const row = query.data?.detail;
+  const etag = query.data?.etag;
+  const position = row && ('representative' in row ? row.representative : role === 'LEADER' ? row.leader : row.advisor);
+  const stale = !!row && (!position || !etag || row.status !== status || !canAssign(row.status, position)
+    || position.assigned?.id !== before?.id);
+  const loadOptions = useCallback((signal: AbortSignal) => {
+    const options = { page, size: 20, keyword };
+    return listAssignmentOptions(client, roundId, role === 'REPRESENTATIVE'
+      ? { ...options, role, facultyRoundId: scopeId }
+      : role === 'ADVISOR' ? { ...options, role, classRoundId: scopeId, advisorScope }
+      : { ...options, role, classRoundId: scopeId }, signal);
+  }, [client, roundId, role, scopeId, keyword, advisorScope, page]);
+  const choices = useDrlRead(loadOptions, active && !stale && !query.error && !loadingSearch);
+  const denied = [query.error, choices.error].find(error => error instanceof ApiError && error.status === 403);
 
-export function initialDraft(original: Snapshot): Draft {
-  const draft: Draft = { original, leaderStudentId: null, advisorStaffId: null, representativeStaffId: null, reason: '' };
-  for (const { field, position } of positions(original.data)) {
-    const prefill = original.data.status === 'DRAFT' && canChoose(original, position);
-    draft[field] = position.assigned ?? (prefill ? position.suggested : null);
-  }
-  return draft;
-}
-
-export function isDraftWritable(draft: Draft, locked: boolean): boolean {
-  return !locked && positions(draft.original.data).some(({ position }) => canChoose(draft.original, position));
-}
-
-export function AssignmentEditor({ client, draft, dirty, busy, locked, fields, formId, hideActions = false,
-  onChange, onSave, onDiscard, onForbidden, onConflict }: Props) {
-  const { original, reason } = draft;
-  const row = original.data;
-  const scopeId = 'classRoundId' in row ? row.classRoundId : row.facultyRoundId;
-  const open = row.status === 'OPEN';
-  const entries = positions(row);
-  const writable = isDraftWritable(draft, locked);
-  const [target, setTarget] = useState<PositionField>();
-  const [issues, setIssues] = useState<Record<string, string>>({});
-  const form = useRef<HTMLFormElement>(null);
-  const id = useId();
-  const reasonError = issues.reason || fields.reason;
-
+  useLayoutEffect(() => {
+    if (denied) onForbidden(denied);
+  }, [denied, onForbidden]);
   useEffect(() => {
-    if (!busy && (Object.keys(fields).length || Object.keys(issues).length)) {
-      form.current?.querySelector<HTMLElement>(
-        '[aria-invalid="true"]:not(:disabled), [data-invalid="true"]:not(:disabled), [role="alert"]',
-      )?.focus();
-    }
-  }, [fields, issues, busy]);
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useEffect(() => {
+    if (active && row) input.current?.focus({ preventScroll: true });
+  }, [active, row]);
 
-  function change(next: Draft) {
-    setIssues({});
-    onChange(next);
+  function select(person?: RosterOption) {
+    setPick(person);
+    onDirtyChange(!!person || !!reason.trim());
+    if (!failure?.reload) setFailure(undefined);
   }
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!writable || busy) return;
-    const errors: Record<string, string> = {};
-    if (!entries.some(({ field, position }) => draft[field]?.id !== position.assigned?.id)) {
-      errors.form = open ? 'Chọn người mới trước khi lưu.' : 'Phân công chưa thay đổi.';
+  async function save() {
+    if (!row || !etag || !pick || pick.id === before?.id || stale || sending.current || failure?.reload) return;
+    if (open && reason.trim().length < 5) {
+      setFailure({ message: 'Nhập lý do thay đổi từ 5 đến 500 ký tự.', reload: false });
+      return;
     }
-    if (open) {
-      for (const { field, label } of entries) {
-        if (!draft[field]) errors[field] = `Cần chọn ${label} khi đợt đang mở.`;
+    sending.current = true;
+    setBusy(true);
+    onBusyChange(true);
+    setFailure(undefined);
+    try {
+      // The peer role must come from the same version as If-Match, even when it is no longer eligible.
+      const saved = 'representative' in row
+        ? await saveFacultyAssignment(client, roundId, row.facultyRoundId, etag, {
+          representativeStaffId: pick.id, reason,
+        })
+        : await saveClassAssignment(client, roundId, row.classRoundId, etag, {
+          leaderStudentId: role === 'LEADER' ? pick.id : row.leader.assigned?.id ?? null,
+          advisorStaffId: role === 'ADVISOR' ? pick.id : row.advisor.assigned?.id ?? null,
+          reason,
+        });
+      if (mounted.current) onUpdated(saved.detail);
+    } catch (error) {
+      if (mounted.current) {
+        if (error instanceof ApiError && error.status === 403) {
+          onForbidden(error);
+          return;
+        }
+        const parsed = parseAssignmentWriteError(error);
+        setFailure({ message: parsed.message, reload: parsed.reloadSuggested || !parsed.code });
       }
-      if (reason.trim().length < 5 || reason.trim().length > 500) {
-        errors.reason = 'Nhập lý do từ 5 đến 500 ký tự, không tính khoảng trắng ở hai đầu.';
+    } finally {
+      sending.current = false;
+      if (mounted.current) {
+        setBusy(false);
+        onBusyChange(false);
       }
     }
-    setIssues(errors);
-    if (!Object.keys(errors).length) onSave({ ...draft, reason: reason.trim() });
   }
 
+  if (!active || denied) return null;
+  const needsReload = stale || failure?.reload;
+  const disabled = !pick || !row || busy || !!needsReload || (open && !reason.trim());
   return (
-    <>
-      <form id={formId} className={styles.editor} ref={form} noValidate onSubmit={submit}>
-        {entries.map(entry => {
-          const { field, label, position } = entry;
-          const selected = draft[field];
-          const changed = selected?.id !== position.assigned?.id;
-          const suggestion = !!selected && selected.id === position.suggested?.id;
-          const note = !changed && positionNote(position);
-          const error = issues[field] || fields[field];
-          const valueId = `${id}-${field}`;
-          return (
-            <div className={styles.field} key={field}>
-              <h3>{label.charAt(0).toUpperCase() + label.slice(1)}</h3>
-              <div id={valueId} className={styles.field}>
-                {changed && position.assigned &&
-                  <span className={styles.hint}>Đã lưu · <span translate="no">{personLabel(position.assigned)}</span></span>}
-                {selected && <span translate="no">{personLabel(selected)}</span>}
-                {changed && <span className={styles.note}>{suggestion ? 'Gợi ý · Chưa lưu' :
-                  selected ? 'Đã chọn · Chưa lưu' : 'Để trống · Chưa lưu'}</span>}
-                {note && <span className={styles.note}>{note}</span>}
-                {!selected && !note && !changed && <span>Chưa phân công</span>}
-                {error && <span className={controls.error} role="alert">{error}</span>}
-              </div>
-              {writable && canChoose(original, position) && (
-                <div className={styles.actions}>
-                  <button type="button" name={field} className={secondary} disabled={busy}
-                    aria-haspopup="dialog" aria-describedby={valueId} data-invalid={error ? 'true' : undefined}
-                    onClick={() => setTarget(entry)}>Chọn {label}</button>
-                  {!open && selected && <button type="button" className={secondary} disabled={busy}
-                    aria-label={`Bỏ chọn ${label}`} onClick={() => change({ ...draft, [field]: null })}>Bỏ chọn</button>}
-                </div>
-              )}
-            </div>
-          );
-        })}
-        {open && (writable || reason) && (
-          <div className={styles.field}>
-            <label htmlFor={id}>Lý do thay người</label>
-            <textarea id={id} rows={3} name="reason" className={controls.input} value={reason}
-              required disabled={busy} readOnly={!writable} aria-invalid={!!reasonError} aria-describedby={id + '-hint'}
-              onChange={event => change({ ...draft, reason: event.currentTarget.value })}
-              onKeyDown={event => {
-                if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-                  event.preventDefault();
-                  form.current?.requestSubmit();
-                }
-              }} />
-            <span id={id + '-hint'} className={reasonError ? controls.error : styles.hint}>
-              {reasonError || 'Từ 5 đến 500 ký tự. Lịch sử và chữ ký cũ được giữ nguyên.'}
-            </span>
+    <SideInspector ariaLabel={title} title={title} focusKey={target.key} loading={query.loading}
+      error={query.error} onRetry={query.retry} onClose={() => { if (!sending.current) onClose(); }}
+      className={styles.editor}
+      footer={row && <>
+        {pick && <div className={styles.picked} role="status">Đã chọn · {nameOf(pick)}</div>}
+        {open && !stale && <label className={styles.reason}>
+          Lý do thay đổi *
+          <textarea value={reason} rows={2} placeholder="Nhập lý do" required maxLength={500}
+            disabled={busy || needsReload} onChange={event => {
+              const value = event.target.value;
+              setReason(value);
+              onDirtyChange(!!pick || !!value.trim());
+              setFailure(undefined);
+            }} />
+        </label>}
+        {failure && <p className={styles.error} role="alert">{failure.message}</p>}
+        <div className={styles.actions}>
+          <button type="button" className={`${kit.btn} ${kit.btnSecondary}`} disabled={busy} onClick={onClose}>Hủy</button>
+          {needsReload ? (
+            <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} onClick={onReload}>Tải lại phân công</button>
+          ) : (
+            <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} disabled={disabled} onClick={() => void save()}>
+              {busy ? 'Đang lưu…' : before ? 'Lưu thay đổi' : 'Phân công'}
+            </button>
+          )}
+        </div>
+      </>}>
+      <div className={styles.context}>
+        <div><strong>{scopeName}</strong>{department && ' · ' + department}</div>
+        {before && <div>Hiện tại · <strong>{nameOf(before)}</strong></div>}
+        {stale ? <p role="alert" className={styles.error}>Vị trí đã thay đổi hoặc bị khóa. Hãy tải lại phân công.</p> : <>
+          {role === 'ADVISOR' && (
+            <select aria-label="Phạm vi tìm GVCN" value={advisorScope} disabled={busy || needsReload}
+              onChange={event => {
+                setPage(0);
+                setAdvisorScope(event.target.value === 'ALL_FACULTIES' ? 'ALL_FACULTIES' : 'MANAGING_FACULTY');
+                select();
+              }}>
+              <option value="MANAGING_FACULTY">Khoa quản lý và GVCN nguồn</option>
+              <option value="ALL_FACULTIES">Tất cả Khoa và GVCN nguồn</option>
+            </select>
+          )}
+          <div className={styles.search}>
+            <Icon name="search" size={16} />
+            <input type="search" autoComplete="off" aria-label={placeholder} placeholder={placeholder} ref={input}
+              disabled={busy || needsReload} maxLength={200} value={search.keyword}
+              onChange={event => search.setKeyword(event.target.value)} />
           </div>
-        )}
-        {issues.form && <span className={controls.error} role="alert" tabIndex={-1}>{issues.form}</span>}
-        {!hideActions && (dirty || writable) && <div className={styles.actions}>
-          {writable && <button type="submit" className={primary} disabled={busy}>
-            {busy ? 'Đang lưu…' : open ? 'Lưu thay đổi' : 'Lưu phân công'}
-          </button>}
-          {dirty && <button type="button" className={secondary} disabled={busy} onClick={onDiscard}>Bỏ thay đổi</button>}
-        </div>}
-      </form>
-      {target && writable && !busy && canChoose(original, target.position) && (
-        <AssignmentChooser client={client} roundId={row.roundId} loadChoices={listPeople}
-          onConflict={error => { setTarget(undefined); onConflict(error); }}
-          target={{ ...target, title: `Chọn ${target.label}`, scopeId }} onForbidden={onForbidden}
-          onClose={() => setTarget(undefined)} onSelect={person => {
-            change({ ...draft, [target.field]: person });
-            setTarget(undefined);
-          }} />
-      )}
-    </>
+        </>}
+      </div>
+      {!stale && (choices.loading || loadingSearch ? <div role="status">Đang tải danh sách…</div>
+        : choices.error ? <StatePanel error={new Error(assignmentErrorMessage(choices.error))} onRetry={choices.retry} />
+        : !choices.data?.items.length ? <p role="status">Không tìm thấy người phù hợp.</p> : (
+          <div role="radiogroup" aria-label={`Danh sách ${roleNames[role]}`} className={styles.options}>
+            {choices.data.items.map(option => {
+              const incumbent = before?.id === option.id;
+              const selected = (pick?.id ?? before?.id) === option.id;
+              return (
+                <label className={styles.choice} key={option.id}>
+                  <input type="radio" name={uid} value={option.id} checked={selected}
+                    disabled={busy || incumbent || needsReload} onChange={() => select(option)} />
+                  <span>
+                    <strong>{option.name || 'Chưa có tên'}</strong>
+                    {incumbent && <small className={styles.current}>Đang phụ trách</small>}
+                    <small>{[option.code, option.description, option.sourceAssigned && 'Theo phân công Đào tạo'].filter(Boolean).join(' · ')}</small>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        ))}
+      {!stale && choices.data && <AssignmentOptionsPager page={choices.data.page} onPage={next => {
+        input.current?.focus({ preventScroll: true });
+        setPage(next);
+      }} />}
+    </SideInspector>
   );
 }

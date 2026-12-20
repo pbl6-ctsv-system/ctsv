@@ -1,13 +1,17 @@
 package pbl6.ctsv.drl.support;
 
+import java.text.Normalizer;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
 
 /** Shared wire status, timestamp and bigint-string formatting helpers for DRL. */
 public final class DrlWire {
     private static final DateTimeFormatter WIRE_TIME = new DateTimeFormatterBuilder().appendInstant(7).toFormatter();
+    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{M}+");
 
     public enum RoundStatus { DRAFT, OPEN, PUBLISHED }
 
@@ -57,5 +61,13 @@ public final class DrlWire {
 
     public static String id(Long value) {
         return value == null ? null : Long.toString(value);
+    }
+
+    public static String fold(String text) {
+        if (text == null) {
+            return "";
+        }
+        String decomposed = Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD);
+        return COMBINING_MARKS.matcher(decomposed).replaceAll("").replace('đ', 'd');
     }
 }

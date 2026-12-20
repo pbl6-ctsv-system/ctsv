@@ -2,6 +2,7 @@ package pbl6.ctsv.drl.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
+import java.text.Normalizer;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.Set;
@@ -20,7 +21,8 @@ import static pbl6.ctsv.drl.web.DrlJsonPayloads.requireAllowedFields;
 import static pbl6.ctsv.drl.web.DrlJsonPayloads.text;
 
 final class DrlRoundPayload {
-    static final int MAX_BYTES = 16_384;
+    private static final int MAX_BYTES = 16_384;
+    private static final Pattern SPACING = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
     private static final Set<String> SCHEDULE_FIELDS = Set.of(
             "selfStartAt", "commonSelfDeadline", "classStartAt", "classDeadline");
     private static final Pattern UTC_TIME = Pattern.compile(
@@ -32,16 +34,35 @@ final class DrlRoundPayload {
     static CreateInput create(HttpServletRequest request) {
         JsonNode body = read(request);
         requireAllowedFields(body, "", Set.of("roundCode", "title", "semesterId", "formVersionId", "schedule"), null);
-        return new CreateInput(string(body, "roundCode", 1, 64), string(body, "title", 1, 512),
+        String code = body.has("roundCode") ? string(body, "roundCode", 1, 64) : null;
+        return new CreateInput(code, title(body),
                 id(text(body.get("semesterId")), "semesterId"),
                 id(text(body.get("formVersionId")), "formVersionId"),
                 schedule(body.get("schedule")));
     }
 
+    private static String title(JsonNode body) {
+        String title = Normalizer.normalize(string(body, "title", 1, 512), Normalizer.Form.NFC);
+        return SPACING.matcher(title).replaceAll(" ");
+    }
+
+    static ScheduleInput editDraft(HttpServletRequest request) {
+        JsonNode body = read(request);
+        requireAllowedFields(body, "", Set.of("title", "schedule", "reason"), null);
+        String reason = body.hasNonNull("reason") ? string(body, "reason", 5, 500) : null;
+        return new ScheduleInput(schedule(body.get("schedule")), reason, title(body));
+    }
+
+    static String deletionReason(HttpServletRequest request) {
+        JsonNode body = read(request);
+        requireAllowedFields(body, "", Set.of("reason"), null);
+        return string(body, "reason", 5, 500);
+    }
+
     static ScheduleInput editSchedule(HttpServletRequest request) {
         JsonNode body = read(request);
         requireAllowedFields(body, "", Set.of("schedule", "reason"), null);
-        return new ScheduleInput(schedule(body.get("schedule")), string(body, "reason", 5, 500));
+        return new ScheduleInput(schedule(body.get("schedule")), string(body, "reason", 5, 500), null);
     }
 
     static DeadlineInput editDeadline(HttpServletRequest request) {
@@ -56,7 +77,7 @@ final class DrlRoundPayload {
     }
 
     static JsonNode read(HttpServletRequest request) {
-        return readObject(request, MAX_BYTES, DrlProblem::roundPayloadTooLarge);
+        return readObject(request, MAX_BYTES, () -> DrlProblem.payloadTooLarge("Yêu cầu không được vượt quá 16 KiB."));
     }
 
     private static Schedule schedule(JsonNode node) {

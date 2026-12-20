@@ -31,7 +31,7 @@ import pbl6.ctsv.drl.entity.RlLopDot;
 import pbl6.ctsv.drl.entity.RlNhomTieuChi;
 import pbl6.ctsv.drl.entity.RlPhieu;
 import pbl6.ctsv.drl.entity.RlPhieuDiemCt;
-import pbl6.ctsv.drl.repository.DrlRepository;
+import pbl6.ctsv.drl.fixture.DrlRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;

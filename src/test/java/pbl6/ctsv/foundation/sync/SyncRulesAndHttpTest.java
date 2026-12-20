@@ -474,8 +474,14 @@ class SyncRulesAndHttpTest {
 
     @Test
     void candidateFilterRejectsUnsupportedTypesAndNonPositiveIds() {
-        assertThatIllegalArgumentException().isThrownBy(() ->
-                new CandidateFilter(1, null, "HEDT", null, null, null, Set.of(), Set.of()));
+        for (String valid : List.of("CN", "KS", "UNSPECIFIED")) {
+            assertThatCode(() -> new CandidateFilter(1, null, valid, null, null, null, Set.of(), Set.of()))
+                    .doesNotThrowAnyException();
+        }
+        for (String invalid : List.of("HEDT", "cn", "CN ", " KS", "")) {
+            assertThatIllegalArgumentException().isThrownBy(() ->
+                    new CandidateFilter(1, null, invalid, null, null, null, Set.of(), Set.of()));
+        }
         assertThatIllegalArgumentException().isThrownBy(() ->
                 new CandidateFilter(0, null, null, null, null, null, Set.of(), Set.of()));
     }

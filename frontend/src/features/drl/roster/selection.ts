@@ -1,69 +1,210 @@
-import type { RosterCheck, RosterClass, RosterFilter, RosterInput, RosterOption, RosterSelection } from '../api/roster';
+import type { RosterEdit, RosterGroup } from '../api/roster';
 
-export type Intent = 'students' | 'classes' | 'all';
-
-// Only use a group command when it represents the entire selection, including other pages.
-export function rosterRequest(
-  ids: ReadonlySet<string>, classes: RosterClass[], filter: RosterFilter, intent: Intent,
-): RosterSelection | undefined {
-  if (!ids.size) return undefined;
-  if (intent !== 'students') {
-    const matching = classes.filter(row =>
-      (!filter.facultyId || row.facultyId === filter.facultyId) &&
-      (!filter.evaluationClassId || row.evaluationClassId === filter.evaluationClassId));
-    const whole = classes.filter(row =>
-      row.eligibleStudentIds.length && row.eligibleStudentIds.every(id => ids.has(id)));
-    const covered = whole.reduce((n, row) => n + row.eligibleStudentIds.length, 0);
-    if (covered === ids.size) {
-      const inScope = whole.every(row => matching.includes(row));
-      if (intent === 'all' && inScope && matching.every(row => row.eligibleStudentIds.every(id => ids.has(id)))) {
-        return { mode: 'ALL_FILTERED', filter };
-      }
-      if (whole.length <= 10000) {
-        const groupFilter = { ...filter };
-        if (!inScope) {
-          delete groupFilter.facultyId;
-          delete groupFilter.evaluationClassId;
-        }
-        return { mode: 'CLASSES_IN_FILTER', filter: groupFilter, evaluationClassIds: whole.map(row => row.evaluationClassId) };
-      }
-    }
+/** A filter determines which students a click targets, never which choices survive that click. */
+export function pickStudents(
+  current: ReadonlySet<string>,
+  studentIds: Iterable<string>,
+  select: boolean,
+  locked?: ReadonlyMap<string, string>,
+): Set<string> {
+  const next = new Set(current);
+  for (const id of studentIds) {
+    if (select) next.add(id);
+    else if (!locked?.has(id)) next.delete(id);
   }
-  return ids.size <= 10000 ? { mode: 'STUDENTS', studentIds: [...ids] } : undefined;
+  return next;
 }
 
-export function prepareRoster(
-  selection: RosterSelection, check: RosterCheck, people: Record<string, RosterOption>, required: boolean,
-) {
-  const input: RosterInput = { selection };
-  const errors: Record<string, string> = {};
+export function selectionDelta(
+  saved: ReadonlyMap<string, string>,
+  picked: ReadonlySet<string>,
+): RosterEdit {
+  const addStudentIds = [...picked].filter(id => !saved.has(id));
+  const removeBallotIds: string[] = [];
+  for (const [id, ballotId] of saved) {
+    if (!picked.has(id)) removeBallotIds.push(ballotId);
+  }
+  return { addStudentIds, removeBallotIds };
+}
 
-  for (const { facultyId, facultyRoundId } of check.facultyScopes) {
-    if (facultyRoundId !== null) continue;
-    const field = `facultyAssignments.${facultyId}.representativeStaffId`;
-    const id = people[field]?.id;
-    if (id) {
-      input.facultyAssignments ??= {};
-      input.facultyAssignments[facultyId] = { representativeStaffId: id };
-    } else if (required) {
-      errors[field] = 'Chọn đại diện Khoa.';
+/** The attachment recorded in the round prevails over today's candidate placement. */
+export function buildRoster(savedGroups: RosterGroup[], candidates: RosterGroup[]) {
+  const saved = new Map<string, string>();
+  const students = new Map<string, RosterGroup>();
+  const groups = [...savedGroups];
+  for (const group of savedGroups) {
+    group.studentIds.forEach((id, index) => {
+      saved.set(id, group.ballotIds[index]);
+      students.set(id, group);
+    });
+  }
+  for (const group of candidates) {
+    const studentIds = group.studentIds.filter(id => !saved.has(id));
+    if (!studentIds.length) continue;
+    for (const id of studentIds) students.set(id, group);
+    groups.push({ ...group, studentIds });
+  }
+  const savedScope = {
+    studentCount: saved.size,
+    classCount: new Set(savedGroups.map(g => g.evaluationClassId)).size,
+    facultyCount: new Set(savedGroups.map(g => g.facultyId)).size,
+  };
+  return { groups, saved, students, savedScope };
+}
+
+export type Roster = ReturnType<typeof buildRoster>;
+
+export function selectedScope(roster: Roster, picked: ReadonlySet<string>, additionsOnly: boolean) {
+  const classes = new Set<string>();
+  const faculties = new Set<string>();
+  let count = 0;
+  for (const group of roster.groups) {
+    if (additionsOnly && group.ballotIds.length) continue;
+    let included = false;
+    for (const id of group.studentIds) {
+      if (picked.has(id)) {
+        count++;
+        included = true;
+      }
+    }
+    if (included) {
+      classes.add(group.evaluationClassId);
+      faculties.add(group.facultyId);
     }
   }
-  for (const { evaluationClassId, classRoundId } of check.classScopes) {
-    if (classRoundId !== null) continue;
-    const leader = `classAssignments.${evaluationClassId}.leaderStudentId`;
-    const advisor = `classAssignments.${evaluationClassId}.advisorStaffId`;
-    const leaderStudentId = people[leader]?.id;
-    const advisorStaffId = people[advisor]?.id;
-    if (leaderStudentId || advisorStaffId) {
-      input.classAssignments ??= {};
-      input.classAssignments[evaluationClassId] = {
-        ...(leaderStudentId && { leaderStudentId }),
-        ...(advisorStaffId && { advisorStaffId }),
-      };
-    }
-    if (required && !leaderStudentId) errors[leader] = 'Chọn lớp trưởng.';
-    if (required && !advisorStaffId) errors[advisor] = 'Chọn giáo viên chủ nhiệm.';
+  return { count, classes: classes.size, faculties: faculties.size };
+}
+
+export const FILTERS = ['Loại lớp', 'Khoa', 'Khóa', 'Hệ đào tạo', 'Lớp đánh giá'];
+export const CURRICULA = { CN: 'Cử nhân', KS: 'Kỹ sư', UNSPECIFIED: 'Chưa xác định hệ' };
+const collator = new Intl.Collator('vi', { numeric: true });
+export type Filters = ReadonlySet<string>[];
+
+export function emptyFilters(): Filters {
+  return FILTERS.map(() => new Set<string>());
+}
+
+export function changeFilter(filters: Filters, index: number, value?: string): Filters {
+  const next = filters.slice(0, index);
+  const chosen = new Set(index === 0 || !value ? [] : filters[index]);
+  if (value) {
+    if (chosen.has(value)) chosen.delete(value);
+    else chosen.add(value);
   }
-  return { input, errors };
+  next.push(chosen);
+  while (next.length < FILTERS.length) next.push(new Set());
+  return next;
+}
+
+export interface ClassRow {
+  id: string;
+  name: string;
+  facultyId: string;
+  facultyName: string;
+  type: string;
+  ids: string[];
+}
+
+function typeName(kind: RosterGroup['classType']) {
+  if (!kind) return 'Chưa xác định';
+  return kind === 'REGULAR' ? 'Lớp chính' : 'Lớp ghép';
+}
+
+/** Each group contains students with the same class, placement, cohort and curriculum. */
+export function filterRoster(groups: RosterGroup[], filters: Filters) {
+  const choices = FILTERS.map(() => new Map<string, string>());
+  const classes = new Map<string, ClassRow>();
+  const sizes = new Map<string, number>();
+  for (const group of groups) {
+    const { evaluationClassId: id, facultyId, classType, cohortId, curriculumType } = group;
+    sizes.set(id, (sizes.get(id) ?? 0) + group.studentIds.length);
+    const name = group.evaluationClassName || 'Lớp chưa xác định';
+    const facultyName = group.facultyName || 'Khoa chưa xác định';
+    const type = typeName(classType);
+    const values = [classType ?? '?', facultyId, cohortId ?? '?', curriculumType, id];
+    const labels = [type, facultyName, group.cohortCode || 'Chưa xác định khóa', CURRICULA[curriculumType], name];
+    const match = values.every((value, index) => {
+      choices[index].set(value, labels[index]);
+      return !filters[index].size || filters[index].has(value);
+    });
+    if (!match) continue;
+
+    let row = classes.get(id);
+    if (!row) {
+      row = { id, name, facultyId, facultyName, type, ids: [] };
+      classes.set(id, row);
+    }
+    if (row.type !== type) row.type = 'Nhiều loại';
+    row.ids.push(...group.studentIds);
+  }
+  const options = choices.map((list, index) => [...list].sort(([a, labelA], [b, labelB]) => {
+    if (index === 3) return collator.compare(a, b);
+    return index === 2 ? collator.compare(labelB, labelA) : collator.compare(labelA, labelB);
+  }));
+  const rows = [...classes.values()].sort((a, b) =>
+    collator.compare(a.facultyName, b.facultyName) || collator.compare(a.type, b.type) || collator.compare(a.name, b.name));
+  return { rows, options, sizes };
+}
+
+export type Stage = 'all' | 'complete' | 'partial' | 'none';
+export type Counts = { count: number; selected: number; locked: number };
+export interface FacultyRow extends Counts {
+  id: string;
+  name: string;
+  classes: (ClassRow & Counts)[];
+}
+
+export function groupRoster(
+  rows: ClassRow[],
+  picked: ReadonlySet<string> | null,
+  stage: Stage,
+  frozen?: ReadonlyMap<string, string>,
+) {
+  const totals = { count: 0, selected: 0, locked: 0, classCount: 0 };
+  const faculties = new Map<string, FacultyRow>();
+  for (const row of rows) {
+    const count = row.ids.length;
+    let selected = 0;
+    let locked = 0;
+    if (picked) {
+      for (const id of row.ids) {
+        if (picked.has(id)) selected++;
+        if (frozen?.has(id)) locked++;
+      }
+    }
+    const status = !selected ? 'none' : selected === count ? 'complete' : 'partial';
+    if (stage !== 'all' && status !== stage) continue;
+    let faculty = faculties.get(row.facultyId);
+    if (!faculty) {
+      faculty = { id: row.facultyId, name: row.facultyName, classes: [], count: 0, selected: 0, locked: 0 };
+      faculties.set(row.facultyId, faculty);
+    }
+    faculty.classes.push({ ...row, count, selected, locked });
+    totals.classCount++;
+    for (const target of [totals, faculty]) {
+      target.count += count;
+      target.selected += selected;
+      target.locked += locked;
+    }
+  }
+  return { ...totals, faculties: [...faculties.values()] };
+}
+
+export function* visibleIds(faculties: FacultyRow[]) {
+  for (const faculty of faculties) {
+    for (const row of faculty.classes) yield* row.ids;
+  }
+}
+
+/** Apply only the previous explicit changes, never a replacement ballot or a newly attached student. */
+export function reapplyEdit(latest: ReturnType<typeof buildRoster>, edit: RosterEdit) {
+  const removed = new Set(edit.removeBallotIds);
+  const next = new Set<string>();
+  for (const [id, ballotId] of latest.saved) {
+    if (!removed.has(ballotId)) next.add(id);
+  }
+  for (const id of edit.addStudentIds) {
+    if (latest.students.has(id)) next.add(id);
+  }
+  return next;
 }

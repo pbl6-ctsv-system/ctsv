@@ -8,7 +8,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
-import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.AccessMode;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRolePresence;
@@ -20,6 +19,8 @@ import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.Access
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.GVCN;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.KHOA;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.LOP_TRUONG;
+import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.SINH_VIEN;
+import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicScope.CA_NHAN;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicScope.DON_VI;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicScope.LOP;
 
@@ -49,7 +50,8 @@ class DrlContextualScopeIT {
                         facultyRepresentative.staffId(), assigned.facultyRound());
                 jdbc.update("UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ?", unrelated.round());
 
-                assertThat(contributor.findDynamicRoles(leader)).noneMatch(role -> role.scope() == LOP);
+                assertThat(contributor.findDynamicRoles(leader))
+                        .containsExactly(new DynamicRolePresence(CA_NHAN, SINH_VIEN, ACTIVE));
                 assertThat(contributor.findDynamicRoles(advisor)).isEmpty();
                 assertThat(contributor.findDynamicRoles(facultyRepresentative)).isEmpty();
 
@@ -82,9 +84,9 @@ class DrlContextualScopeIT {
 
     private static void assertAssignedRoles(DrlContextualRoleContributor contributor, UserIdentity leader,
                                             UserIdentity advisor, UserIdentity facultyRepresentative, AccessMode mode) {
-        assertThat(contributor.findDynamicRoles(leader))
-                .filteredOn(role -> role.scope() == LOP)
-                .containsExactly(new DynamicRolePresence(LOP, LOP_TRUONG, mode));
+        assertThat(contributor.findDynamicRoles(leader)).containsExactlyInAnyOrder(
+                new DynamicRolePresence(CA_NHAN, SINH_VIEN, ACTIVE),
+                new DynamicRolePresence(LOP, LOP_TRUONG, mode));
         assertThat(contributor.findDynamicRoles(advisor)).containsExactly(new DynamicRolePresence(LOP, GVCN, mode));
         assertThat(contributor.findDynamicRoles(facultyRepresentative))
                 .containsExactly(new DynamicRolePresence(DON_VI, KHOA, mode));

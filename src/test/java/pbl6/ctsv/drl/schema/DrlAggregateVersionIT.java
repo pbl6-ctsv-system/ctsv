@@ -5,7 +5,6 @@ import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
@@ -24,9 +22,12 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.drl.config.DrlPhysicalNamingStrategy;
 import pbl6.ctsv.drl.entity.RlPhieu;
-import pbl6.ctsv.drl.repository.DrlRepository;
+import pbl6.ctsv.drl.fixture.DrlRepository;
+import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static pbl6.ctsv.drl.fixture.DrlSqlTestSupport.awaitSqlBlock;
+import static pbl6.ctsv.drl.fixture.DrlSqlTestSupport.jdbc;
 
 @Tag("drl-sql")
 class DrlAggregateVersionIT {
@@ -338,20 +339,6 @@ class DrlAggregateVersionIT {
         jdbc.queryForObject("SELECT ID FROM dbo.RLPhieu WITH (UPDLOCK, HOLDLOCK, INDEX(PK_RLPhieu)) WHERE ID = ?", Long.class, ballot);
     }
 
-    private static void awaitSqlBlock(JdbcTemplate observer, int waiter, int owner) throws InterruptedException {
-        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (System.nanoTime() < deadline) {
-            if (observer.queryForObject("""
-                    SELECT COUNT(*) FROM sys.dm_exec_requests
-                    WHERE session_id = ? AND blocking_session_id = ? AND wait_type LIKE 'LCK_M_%'
-                    """, Integer.class, waiter, owner) == 1) {
-                return;
-            }
-            Thread.sleep(25);
-        }
-        throw new AssertionError("Expected the second deadline editor to wait on the first editor's class lock");
-    }
-
     private record FacultyPair(DrlDossierFixture.ClassData first, long secondFaculty, long secondClass,
                                long secondMeeting, long advisor) {}
 
@@ -396,20 +383,9 @@ class DrlAggregateVersionIT {
         return jdbc.queryForObject("SELECT PhienBan FROM dbo.RLHopLopPhienBan WHERE HopLopID = ?", byte[].class, id);
     }
 
-    private static JdbcTemplate jdbc(Connection connection) {
-        return new JdbcTemplate(new SingleConnectionDataSource(connection, true));
-    }
-
-    private static void withClass(Scenario scenario) throws SQLException {
-        try (var connection = source.getConnection()) {
-            connection.setAutoCommit(false);
-            var jdbc = jdbc(connection);
-            try {
-                scenario.run(jdbc, DrlDossierFixture.create(jdbc), connection);
-            } finally {
-                connection.rollback();
-            }
-        }
+    private static void withClass(Scenario scenario) throws Exception {
+        DrlSqlTestSupport.inRollback(source, (connection, jdbc) ->
+                scenario.run(jdbc, DrlDossierFixture.create(jdbc), connection));
     }
 
     @FunctionalInterface

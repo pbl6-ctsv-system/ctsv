@@ -69,7 +69,7 @@
 
 .header {
   flex-shrink: 0;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--ed-border);
 }
 
 .actions {
@@ -78,7 +78,7 @@
 
 .panel, .group {
   min-width: 0;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--ed-border-strong);
   border-radius: var(--ed-r-md);
   background: var(--ed-surface);
 }
@@ -194,7 +194,7 @@
 
 .remove:hover, .groupActions .remove {
   color: var(--ed-danger);
-  background: var(--color-surface-muted);
+  background: var(--ed-danger-hover-bg);
 }
 
 .group {
@@ -230,7 +230,7 @@
 
 .group:not([open]) summary {
   color: var(--ed-accent);
-  background: var(--color-secondary-bg);
+  background: var(--ed-accent-soft);
 }
 
 .group:not([open]) summary svg {
@@ -257,11 +257,11 @@
 }
 
 .groupInfo {
-  background: var(--color-surface-muted);
+  background: var(--ed-panel);
 }
 
 .criterion, .groupActions {
-  border-top: 1px solid var(--color-border);
+  border-top: 1px solid var(--ed-border);
 }
 
 .criterion {
@@ -288,7 +288,7 @@
   padding: var(--ed-sp-2) 0 var(--ed-sp-3) var(--ed-sp-4);
   gap: var(--ed-sp-2);
   border-left: 3px solid var(--ed-border-ctrl);
-  background: var(--color-surface-muted);
+  background: var(--ed-panel);
 }
 
 .note + .note {
@@ -327,7 +327,7 @@
   }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 640px) {
   .content, .header, .panel, .criterion, .groupInfo, .groupActions {
     padding: var(--ed-sp-3);
   }

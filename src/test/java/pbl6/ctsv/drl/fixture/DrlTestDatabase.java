@@ -11,15 +11,19 @@ import org.springframework.jdbc.datasource.SimpleDriverDataSource;
 /** Guarded SQL Server database for the DRL integration tests on DEV2022. */
 public final class DrlTestDatabase {
     private static final String DATABASE_NAME = "ctsv_drl_fresh_test";
+    private static DataSource migrated;
 
     private DrlTestDatabase() {}
 
-    public static DataSource migrateFresh() throws SQLException {
-        var source = source();
-        var flyway = flyway(source);
-        flyway.migrate();
-        flyway.validate();
-        return source;
+    public static synchronized DataSource migrateFresh() throws SQLException {
+        if (migrated == null) {
+            var source = source();
+            var flyway = flyway(source);
+            flyway.migrate();
+            flyway.validate();
+            migrated = source;
+        }
+        return migrated;
     }
 
     private static DataSource source() throws SQLException {

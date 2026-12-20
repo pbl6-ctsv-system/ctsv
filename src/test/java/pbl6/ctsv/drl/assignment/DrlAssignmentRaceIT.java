@@ -1,9 +1,9 @@
 package pbl6.ctsv.drl.assignment;
 
 import org.junit.jupiter.api.Tag;
-import pbl6.ctsv.drl.fixture.DrlFormWebFixture;
+import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture;
-import java.time.Duration;
+import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -22,8 +22,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture.Fixture;
+import pbl6.ctsv.drl.fixture.DrlManagementWebFixture.OpenWindow;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.ManagingUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -36,6 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static pbl6.ctsv.drl.fixture.DrlFormWebFixture.as;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.ACCESS;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.ASSIGNMENTS;
+import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.SNAPSHOT;
+import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.STUDENTS;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.assignmentFixture;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.assignmentTag;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.fixtures;
@@ -171,12 +175,14 @@ class DrlAssignmentRaceIT {
     }
 
     @Test
-    void waitingRosterAdditionRechecksTheSelfWindowAfterEarlyOpening() throws Exception {
-        DrlManagementWebFixture.candidateSource(fixture, List.of(DrlManagementWebFixture.eligible(fixture.second(), fixture.classroom())));
+    void waitingRosterAdditionRechecksOpenAssignmentRequirementAfterConcurrentOpening() throws Exception {
+        DrlManagementWebFixture.candidateSource(fixture, List.of(
+                DrlManagementWebFixture.eligible(fixture.second(), fixture.otherClassroom())));
         var request = DrlManagementWebFixture.command(DrlManagementWebFixture.students(fixture.second()));
 
         race(() -> open(first), () -> DrlManagementWebFixture.submit(second, fixture.round(), UUID.randomUUID(), request))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.errorCode").value("DRL_ROSTER_WINDOW_CLOSED"));
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.errorCode").value("DRL_ROSTER_ASSIGNMENT_REQUIRED"));
 
         assertRoundAndOpenAudits(1, 1);
         assertThat(jdbc.queryForList("""
@@ -185,6 +191,95 @@ class DrlAssignmentRaceIT {
                 """, Long.class, fixture.round())).containsExactly(fixture.first());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLDanhSachXetBienNhan WHERE DotID=?",
                 Integer.class, fixture.round())).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentEditsOnDifferentClassesAndFacultyInSameRoundSerializeCleanlyWithIndependentTags() throws Exception {
+        var ids = scopeIds(fixture.round());
+        long firstClassId = Long.parseLong(ids.classRound());
+        long firstFacultyId = Long.parseLong(ids.facultyRound());
+        var other = fixture.otherClassroom();
+        long otherFaculty = DrlDossierFixture.insert(jdbc, """
+                INSERT dbo.RLKhoaDot(DotID,KhoaID,DaiDienKhoaID) VALUES (?,?,?)
+                """, fixture.round(), other.faculty(), other.representative());
+        long otherClass = DrlDossierFixture.insert(jdbc, """
+                INSERT dbo.RLLopDot(KhoaDotID,LopID,LopTruongID,GVCNID) VALUES (?,?,?,?)
+                """, otherFaculty, other.id(), fixture.otherLeader(), other.advisor());
+        when(STUDENTS.findManagingUnitsForClasses(SNAPSHOT, List.of(other.id())))
+                .thenReturn(List.of(new ManagingUnit(other.faculty(), "K2", "Khoa khác", "199")));
+        String firstPath = ASSIGNMENTS.formatted(fixture.round()) + "/lop/" + firstClassId;
+        String otherPath = ASSIGNMENTS.formatted(fixture.round()) + "/lop/" + otherClass;
+        String facultyPath = ASSIGNMENTS.formatted(fixture.round()) + "/khoa/" + firstFacultyId;
+        String firstTag = assignmentTag(first, firstPath);
+        String otherTag = assignmentTag(second, otherPath);
+
+        race(() -> changeAdvisor(first, firstPath, firstTag),
+                () -> mvc.perform(as(second, put(otherPath).header(HttpHeaders.IF_MATCH, otherTag)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"leaderStudentId\":\"%d\",\"advisorStaffId\":null}"
+                                .formatted(fixture.otherLeader())))))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT GVCNID FROM dbo.RLLopDot WHERE ID=?", Long.class, firstClassId))
+                .isEqualTo(fixture.classroom().representative());
+        assertThat(jdbc.queryForObject("SELECT GVCNID FROM dbo.RLLopDot WHERE ID=?", Long.class, otherClass)).isNull();
+
+        String facultyTag = assignmentTag(first, facultyPath);
+        String nextClassTag = assignmentTag(second, firstPath);
+        race(() -> clearRepresentative(first, facultyPath, facultyTag),
+                () -> mvc.perform(as(second, put(firstPath).header(HttpHeaders.IF_MATCH, nextClassTag)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"leaderStudentId\":\"%d\",\"advisorStaffId\":\"%d\"}"
+                                .formatted(fixture.leader(), fixture.classroom().advisor())))))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT GVCNID FROM dbo.RLLopDot WHERE ID=?", Long.class, firstClassId))
+                .isEqualTo(fixture.classroom().advisor());
+        assertThat(jdbc.queryForObject("SELECT DaiDienKhoaID FROM dbo.RLKhoaDot WHERE ID=?", Long.class,
+                firstFacultyId)).isNull();
+    }
+
+    @Test
+    void concurrentDossierCreationBlocksWaitingOpenClassReassignment() throws Exception {
+        var afterWindow = assignmentFixture(first, true, OpenWindow.ACTIVE);
+        var ids = scopeIds(afterWindow.round());
+        long classRoundId = Long.parseLong(ids.classRound());
+        String base = ASSIGNMENTS.formatted(afterWindow.round());
+        String path = base + "/lop/" + ids.classRound();
+        mvc.perform(as(first, post("/api/ctsv/drl/quan-ly/dot/" + afterWindow.round() + "/mo")
+                .header(HttpHeaders.IF_MATCH, assignmentTag(first, base)))).andExpect(status().isOk());
+        jdbc.update("UPDATE dbo.RLDot SET KetThucSV=SYSDATETIMEOFFSET(), BatDauLop=SYSDATETIMEOFFSET() WHERE ID=?",
+                afterWindow.round());
+        String openTag = assignmentTag(second, path);
+        String body = """
+                {"leaderStudentId":"%d","advisorStaffId":"%d","reason":"Thay GVCN khi lập hồ sơ"}
+                """.formatted(afterWindow.leader(), afterWindow.classroom().representative());
+
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var manager = fixtures.getTransactionManager();
+            var tx = manager.getTransaction(new DefaultTransactionDefinition());
+            Future<ResultActions> waiting;
+            try {
+                DrlDossierFixture.closeClass(jdbc, classRoundId);
+                DrlDossierFixture.pair(jdbc, classRoundId);
+                waiting = worker.submit(() -> mvc.perform(as(second, put(path).header(HttpHeaders.IF_MATCH, openTag)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))));
+                DrlSqlTestSupport.awaitBlockedOnCurrentSession(jdbc, waiting);
+                manager.commit(tx);
+            } finally {
+                if (!tx.isCompleted()) {
+                    manager.rollback(tx);
+                }
+            }
+            expectStale(waiting.get(10, TimeUnit.SECONDS));
+        }
+
+        mvc.perform(as(second, put(path).header(HttpHeaders.IF_MATCH, assignmentTag(second, path))
+                        .contentType(MediaType.APPLICATION_JSON).content(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("DRL_REASSIGNMENT_BLOCKED"))
+                .andExpect(jsonPath("$.errors[0].field").value("advisorStaffId"))
+                .andExpect(jsonPath("$.errors[0].code").value("SIGNING_UNVERIFIED"));
+        assertThat(jdbc.queryForObject("SELECT GVCNID FROM dbo.RLLopDot WHERE ID=?", Long.class, classRoundId))
+                .isEqualTo(afterWindow.classroom().advisor());
     }
 
     private String classroomPath() {
@@ -247,7 +342,7 @@ class DrlAssignmentRaceIT {
             try {
                 winner.call().andExpect(status().isOk());
                 waiting = worker.submit(contender);
-                awaitBlockedRequest(waiting);
+                DrlSqlTestSupport.awaitBlockedOnCurrentSession(jdbc, waiting);
                 whileBlocked.run();
                 manager.commit(tx);
             } finally {
@@ -257,23 +352,5 @@ class DrlAssignmentRaceIT {
             }
             return waiting.get(10, TimeUnit.SECONDS);
         }
-    }
-
-    private static void awaitBlockedRequest(Future<ResultActions> waiting) throws Exception {
-        long deadline = System.nanoTime() + Duration.ofSeconds(4).toNanos();
-        while (System.nanoTime() < deadline) {
-            if (waiting.isDone()) {
-                int status = waiting.get().andReturn().getResponse().getStatus();
-                throw new AssertionError("Contender returned HTTP " + status + " before the winner committed");
-            }
-            if (jdbc.queryForObject("""
-                    SELECT COUNT(*) FROM sys.dm_exec_requests
-                    WHERE blocking_session_id = @@SPID AND wait_type LIKE 'LCK_M_%' AND database_id = DB_ID()
-                    """, Integer.class) > 0) {
-                return;
-            }
-            Thread.sleep(20);
-        }
-        throw new AssertionError("No competing SQL session waited for the winning transaction");
     }
 }

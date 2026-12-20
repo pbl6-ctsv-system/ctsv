@@ -3,19 +3,19 @@ package pbl6.ctsv.drl.authz;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
+import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicScope;
 
 /** Checks DRL object scope before the caller resolves effective permissions and the action's business rules. */
 public final class DrlAccessPolicy {
-    public enum RoundState { INITIAL, OPEN, PUBLISHED }
 
     /** Facts loaded from the requested object and its class, faculty and round on the server. */
-    public record Assignment(RoundState roundState, Long ownerStudentId, Long classLeaderStudentId,
+    public record Assignment(RoundStatus roundStatus, Long ownerStudentId, Long classLeaderStudentId,
                              Long advisorStaffId, Long facultyRepresentativeStaffId) {
         public Assignment {
-            Objects.requireNonNull(roundState, "roundState");
+            Objects.requireNonNull(roundStatus, "roundStatus");
         }
     }
 
@@ -23,9 +23,9 @@ public final class DrlAccessPolicy {
         private final Set<DynamicRoleCode> roles;
         private final boolean permitsMutation;
 
-        private ScopeAccess(Set<DynamicRoleCode> roles, RoundState roundState) {
+        private ScopeAccess(Set<DynamicRoleCode> roles, RoundStatus roundStatus) {
             this.roles = Set.copyOf(roles);
-            this.permitsMutation = !roles.isEmpty() && roundState == RoundState.OPEN;
+            this.permitsMutation = !roles.isEmpty() && roundStatus == RoundStatus.OPEN;
         }
 
         public Set<DynamicRoleCode> roles() {
@@ -47,9 +47,10 @@ public final class DrlAccessPolicy {
     public static ScopeAccess resolve(UserIdentity identity, DynamicScope scope, Assignment assignment) {
         Objects.requireNonNull(identity, "identity");
         Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(assignment, "assignment");
         var roles = EnumSet.noneOf(DynamicRoleCode.class);
-        if (assignment.roundState() == RoundState.INITIAL) {
-            return new ScopeAccess(roles, assignment.roundState());
+        if (assignment.roundStatus() == RoundStatus.DRAFT) {
+            return new ScopeAccess(roles, assignment.roundStatus());
         }
 
         switch (scope) {
@@ -63,7 +64,7 @@ public final class DrlAccessPolicy {
             case DON_VI -> addMatchingRole(roles, identity.staffId(), assignment.facultyRepresentativeStaffId(),
                     DynamicRoleCode.KHOA);
         }
-        return new ScopeAccess(roles, assignment.roundState());
+        return new ScopeAccess(roles, assignment.roundStatus());
     }
 
     private static void addMatchingRole(Set<DynamicRoleCode> roles, Long callerId, Long assignedId,

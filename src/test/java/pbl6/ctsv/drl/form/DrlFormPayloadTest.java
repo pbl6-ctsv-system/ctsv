@@ -102,6 +102,24 @@ class DrlFormPayloadTest {
         assertThatThrownBy(() -> normalize(invalid)).isInstanceOf(DrlProblem.class);
     }
 
+    @Test
+    void reportsGuidanceParentErrorCodeWhenParentIsAbsentOrBlank() {
+        for (String invalid : new String[] {
+                FORM.replace(",\"parentCriterionCode\":\"A\"", ""),
+                FORM.replace("\"parentCriterionCode\":\"A\"", "\"parentCriterionCode\":null"),
+                FORM.replace("\"parentCriterionCode\":\"A\"", "\"parentCriterionCode\":\"  \"")}) {
+            assertThatThrownBy(() -> normalize(invalid))
+                    .isInstanceOf(DrlProblem.class)
+                    .satisfies(error -> {
+                        var problem = (DrlProblem) error;
+                        assertThat(problem.errorCode()).isEqualTo("DRL_GUIDANCE_PARENT_INVALID");
+                        assertThat(problem.errors()).singleElement()
+                                .extracting(DrlProblem.ErrorLocation::field)
+                                .isEqualTo("groups[0].criteria[0].parentCriterionCode");
+                    });
+        }
+    }
+
     private static Stream<Arguments> invalidTrees() {
         return Stream.of(
                 Arguments.of("form and group exceed range", "\"10\"", "\"1000\""),

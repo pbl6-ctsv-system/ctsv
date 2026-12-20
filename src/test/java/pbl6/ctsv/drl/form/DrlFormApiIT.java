@@ -322,6 +322,21 @@ class DrlFormApiIT {
                     "\"parentCriterionCode\":\"NOTE\"")).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("DRL_GUIDANCE_PARENT_INVALID"))
                     .andExpect(jsonPath("$.errors[0].field").value("groups[0].criteria[0].parentCriterionCode"));
+            String crossGroupBody = """
+                    {"formCode":"%s","title":"Mẫu 2 nhóm","maxScore":"10","groups":[
+                      {"displayOrder":1,"name":"Nhóm 1","maxScore":"5","criteria":[
+                        {"criterionCode":"G1_SCORE","kind":"SCORING","displayOrder":1,"content":"Điểm 1","maxScore":"5"}
+                      ]},
+                      {"displayOrder":2,"name":"Nhóm 2","maxScore":"5","criteria":[
+                        {"criterionCode":"G2_SCORE","kind":"SCORING","displayOrder":1,"content":"Điểm 2","maxScore":"5"},
+                        {"criterionCode":"G2_NOTE","kind":"GUIDANCE","displayOrder":2,"content":"Hướng dẫn sai nhóm",
+                         "maxScore":null,"parentCriterionCode":"G1_SCORE"}
+                      ]}
+                    ],"ratingThresholds":[{"minScore":"0","label":"Đạt"}]}
+                    """.formatted(newCode());
+            write(actor, PATH, UUID.randomUUID(), crossGroupBody).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("DRL_GUIDANCE_PARENT_INVALID"))
+                    .andExpect(jsonPath("$.errors[0].field").value("groups[1].criteria[1].parentCriterionCode"));
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLBieuMauBienNhan WHERE NguoiDungID=?",
                     Integer.class, actor)).isZero();
             created(write(actor, PATH, UUID.randomUUID(), body.replace("\"parentCriterionCode\":\"ZERO\"",

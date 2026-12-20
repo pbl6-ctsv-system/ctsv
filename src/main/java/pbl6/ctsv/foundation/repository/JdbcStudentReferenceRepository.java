@@ -106,9 +106,18 @@ public final class JdbcStudentReferenceRepository implements StudentReferenceSou
                 WHERE s.he_thong_nguon_id = :source AND s.dang_hien_dien_nguon = 1
                   AND NOT EXISTS (SELECT 1 FROM OPENJSON(:excluded) WITH (id bigint '$') x WHERE x.id = s.id)
                   AND (:allStudents = 1 OR s.id IN (SELECT id FROM OPENJSON(:students) WITH (id bigint '$')))
-                  AND (:trainingMode IS NULL OR l.hinh_thuc_dao_tao_nguon = :trainingMode)
+                  AND (:trainingMode IS NULL OR (l.hinh_thuc_dao_tao_nguon = :trainingMode
+                    AND CONVERT(varbinary(1024), l.hinh_thuc_dao_tao_nguon)
+                        = CONVERT(varbinary(1024), CAST(:trainingMode AS nvarchar(512)))))
                   AND (:cohort IS NULL OR k.id = :cohort)
-                  AND (:curriculum IS NULL OR c.loai_ctdt_nguon = :curriculum)
+                  AND (:curriculum IS NULL
+                    OR (:curriculum = N'UNSPECIFIED'
+                        AND (c.id IS NULL OR c.loai_ctdt_nguon IS NULL
+                            OR CONVERT(varbinary(1024), c.loai_ctdt_nguon)
+                                NOT IN (CONVERT(varbinary(1024), N'CN'), CONVERT(varbinary(1024), N'KS'))))
+                    OR (:curriculum <> N'UNSPECIFIED' AND c.loai_ctdt_nguon = :curriculum
+                        AND CONVERT(varbinary(1024), c.loai_ctdt_nguon)
+                            = CONVERT(varbinary(1024), CAST(:curriculum AS nvarchar(512)))))
             ), candidates AS (
                 SELECT r.*, u.id AS faculty_id,
                        CASE WHEN r.class_id IS NULL THEN 1 ELSE 0 END AS missing_training,
@@ -122,6 +131,10 @@ public final class JdbcStudentReferenceRepository implements StudentReferenceSou
                 WHERE (:combined IS NULL OR r.is_combined = :combined)
                   AND (:faculty IS NULL OR u.id = :faculty)
                   AND (:allClasses = 1 OR r.evaluation_id IN (SELECT id FROM OPENJSON(:classes) WITH (id bigint '$')))
+                  AND (:eligibleOnly = 0
+                       OR r.marked = 1
+                       OR (r.academic_status = 'POSITIVE' AND r.placement = 'RESOLVED'
+                           AND r.class_id IS NOT NULL AND u.id IS NOT NULL))
             )
             """;
 
@@ -228,6 +241,7 @@ public final class JdbcStudentReferenceRepository implements StudentReferenceSou
         params.put("trainingMode", filter.criteria().trainingMode());
         params.put("unitGroup", filter.criteria().managingUnitGroup());
         params.put("combined", filter.criteria().combined());
+        params.put("eligibleOnly", filter.criteria().eligibleOnly());
         params.put("allStudents", filter.studentIds() == null);
         params.put("students", filter.studentIds() == null ? "[]" : ReferenceQueries.ids(filter.studentIds()));
         params.put("allClasses", filter.classIds() == null);
@@ -420,6 +434,7 @@ public final class JdbcStudentReferenceRepository implements StudentReferenceSou
                   AND s.he_thong_nguon_id = :source AND s.dang_hien_dien_nguon = 1
                 WHERE p.he_thong_nguon_id = :source AND p.dang_hien_dien_nguon = 1
                   AND p.hoc_ky_id = :semester AND p.ma_chuc_vu_nguon = N'LT'
+                  AND CONVERT(varbinary(128), p.ma_chuc_vu_nguon) = CONVERT(varbinary(128), N'LT')
                 ORDER BY p.lop_id, p.sinh_vien_id
                 OPTION (RECOMPILE)
                 """, Map.of("source", source, "semester", semesterId, "ids", ids),

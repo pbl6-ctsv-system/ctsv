@@ -69,7 +69,7 @@ import pbl6.ctsv.drl.entity.RlPhieuDiemCt;
 import pbl6.ctsv.drl.entity.RlPhieuPhienBan;
 import pbl6.ctsv.drl.entity.RlVanBanKy;
 import pbl6.ctsv.drl.entity.RlXepLoai;
-import pbl6.ctsv.drl.repository.DrlRepository;
+import pbl6.ctsv.drl.fixture.DrlRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -113,17 +113,8 @@ class DrlPersistenceIT {
         jdbc = application.getBean(JdbcTemplate.class);
         em = SharedEntityManagerCreator.createSharedEntityManager(factory);
         tx = new TransactionTemplate(application.getBean(JpaTransactionManager.class));
-        assertThat(application.getBeanNamesForType(DrlRepository.class))
-                .withFailMessage("DRL repository missing; EntityManagers=%s, JdbcTemplates=%s, conditions=%s",
-                        Arrays.toString(application.getBeanNamesForType(EntityManager.class)),
-                        Arrays.toString(application.getBeanNamesForType(JdbcTemplate.class)),
-                        org.springframework.boot.autoconfigure.condition.ConditionEvaluationReport.get(application.getBeanFactory())
-                                .getConditionAndOutcomesBySource().entrySet().stream()
-                                .filter(entry -> entry.getKey().contains("drl.config"))
-                                .flatMap(entry -> java.util.stream.StreamSupport.stream(entry.getValue().spliterator(), false)
-                                        .map(outcome -> entry.getKey() + ": " + outcome.getOutcome().getMessage())).toList())
-                .hasSize(1);
-        repo = application.getBean(DrlRepository.class);
+        assertThat(application.getBeanNamesForType(DrlRepository.class)).isEmpty();
+        repo = new DrlRepository(em, jdbc);
     }
 
 
@@ -171,7 +162,7 @@ class DrlPersistenceIT {
         }
     }
 
-    @Test void matchesAll116TableColumnsFourteenViewColumnsAnd33ScalarForeignKeys() {
+    @Test void matchesAll122TableColumnsFourteenViewColumnsAnd33ScalarForeignKeys() {
         var types = new ArrayList<Class<?>>(TABLES);
         types.addAll(COMPANIONS);
         types.add(RlDotPhienBanKetQua.class);
@@ -198,6 +189,11 @@ class DrlPersistenceIT {
                         .findFirst().orElseThrow(() -> new AssertionError(table + "." + name));
                 var mapping = field.getAnnotation(Column.class);
                 assertThat(mapping.nullable()).as(table + "." + name).isEqualTo(column.get("is_nullable"));
+                if (name.equals("DaTungCoSinhVien") || type == RlPhieu.class && List.of(
+                        "LoaiLopGhep", "KhoaHocID", "MaKhoaHoc", "HeDaoTao", "LopDaoTaoID").contains(name)) {
+                    assertThat(mapping.insertable()).isFalse();
+                    assertThat(mapping.updatable()).isFalse();
+                }
                 switch ((String) column.get("sql_type")) {
                     case "bigint" -> assertThat(field.getType()).isEqualTo(Long.class);
                     case "int" -> assertThat(field.getType()).isEqualTo(Integer.class);
@@ -260,7 +256,7 @@ class DrlPersistenceIT {
             assertThat(factory.getMetamodel().entity(type).getAttributes())
                     .noneMatch(jakarta.persistence.metamodel.Attribute::isAssociation);
         }
-        assertThat(columns).isEqualTo(116);
+        assertThat(columns).isEqualTo(122);
         var fks = jdbc.queryForList("""
                 SELECT OBJECT_NAME(f.parent_object_id) AS table_name, c.name AS column_name
                 FROM sys.foreign_key_columns f JOIN sys.columns c
@@ -279,11 +275,15 @@ class DrlPersistenceIT {
 
     @Test void readsGeneratedVersionsForAssignedKeysFromTheLiveDatabase() {
         rollback(f -> {
-            assertCompanion(RlDotPhienBan.class, f.round().getId());
-            assertCompanion(RlKhoaDotPhienBan.class, f.faculty().getId());
-            assertCompanion(RlLopDotPhienBan.class, f.root().getId());
-            assertCompanion(RlPhieuPhienBan.class, f.ballot().getId());
-            assertCompanion(RlHopLopPhienBan.class, f.meeting().getId());
+            assertThat(assertCompanion(RlDotPhienBan.class, f.round().getId()).getDotId()).isEqualTo(f.round().getId());
+            assertThat(assertCompanion(RlKhoaDotPhienBan.class, f.faculty().getId()).getKhoaDotId())
+                    .isEqualTo(f.faculty().getId());
+            assertThat(assertCompanion(RlLopDotPhienBan.class, f.root().getId()).getLopDotId())
+                    .isEqualTo(f.root().getId());
+            assertThat(assertCompanion(RlPhieuPhienBan.class, f.ballot().getId()).getPhieuId())
+                    .isEqualTo(f.ballot().getId());
+            assertThat(assertCompanion(RlHopLopPhienBan.class, f.meeting().getId()).getHopLopId())
+                    .isEqualTo(f.meeting().getId());
         });
     }
 
@@ -293,12 +293,14 @@ class DrlPersistenceIT {
             em.persist(new RlDotPhienBanKetQua(roundId));
             em.flush();
             em.clear();
-            assertThat(em.find(RlDotPhienBanKetQua.class, roundId).getPhienBanKetQua()).isZero();
+            var revision = em.find(RlDotPhienBanKetQua.class, roundId);
+            assertThat(revision.getDotId()).isEqualTo(roundId);
+            assertThat(revision.getPhienBanKetQua()).isZero();
             assertThat(em.find(RlDot.class, roundId).getPhienBanKetQuaCongBo()).isNull();
         });
     }
 
-    private void assertCompanion(Class<? extends DrlAggregateVersion> type, long id) {
+    private <T extends DrlAggregateVersion> T assertCompanion(Class<T> type, long id) {
         var companion = em.find(type, id);
         var idColumn = fields(type).stream().filter(field -> field.isAnnotationPresent(Id.class))
                 .findFirst().orElseThrow().getAnnotation(Column.class).name();
@@ -306,6 +308,7 @@ class DrlPersistenceIT {
                 + " WHERE " + unquote(idColumn) + "=?", id);
         assertThat(companion.getLanGhi()).isEqualTo(raw.get("LanGhi"));
         assertThat(companion.getPhienBan()).hasSize(8).containsExactly((byte[]) raw.get("PhienBan"));
+        return companion;
     }
 
     @Test void roundTripsOptionalLegacyDatesAndPersonalDeadlineWithSqlPrecision() {
@@ -338,6 +341,7 @@ class DrlPersistenceIT {
             assertThat(f.criterion().getDiemToiDa()).isEqualByComparingTo("80.2");
             assertThat(f.guidance().getTieuChiChaId()).isEqualTo(f.criterion().getId());
             assertThat(f.guidance().getDiemToiDa()).isNull();
+            assertThat(f.round().getDaTungCoSinhVien()).isTrue();
             completeValues(f);
             var expected = new LinkedHashMap<DrlEntity, Map<String, Object>>();
             for (var entity : f.entities()) expected.put(entity, values(entity));
@@ -563,6 +567,11 @@ class DrlPersistenceIT {
         for (var entity : f.entities()) repo.refresh(entity);
         assertThat(repo.find(RlLopDot.class, f.root().getId()).orElseThrow().getNgayLapHoSo()).isNull();
         var ballot = repo.find(RlPhieu.class, f.ballot().getId()).orElseThrow();
+        assertThat(ballot.getLoaiLopGhep()).isNull();
+        assertThat(ballot.getKhoaHocId()).isNull();
+        assertThat(ballot.getMaKhoaHoc()).isNull();
+        assertThat(ballot.getHeDaoTao()).isNull();
+        assertThat(ballot.getLopDaoTaoId()).isNull();
         assertThat(ballot.getThamDuHop()).isNull();
         assertThat(ballot.getXacNhanSv()).isFalse();
         assertThat(ballot.getXacNhanLop()).isFalse();

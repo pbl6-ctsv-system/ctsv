@@ -43,19 +43,19 @@ public final class DrlProblemAdvice {
     @ExceptionHandler(DrlProblem.class)
     ResponseEntity<ProblemDetail> handle(DrlProblem failure, HttpServletRequest request,
                                          HttpServletResponse response) {
-        return respond(failure, request, response, HttpHeaders.EMPTY);
+        return respond(failure, request, response);
     }
 
     @ExceptionHandler(ReadUnavailable.class)
     ResponseEntity<ProblemDetail> syncUnavailable(ReadUnavailable failure, HttpServletRequest request,
                                                   HttpServletResponse response) {
-        return respond(DrlProblem.syncUnavailable(failure), request, response, HttpHeaders.EMPTY);
+        return respond(DrlProblem.syncUnavailable(failure), request, response);
     }
 
     @ExceptionHandler({DataAccessException.class, TransactionException.class})
     ResponseEntity<ProblemDetail> databaseFailure(RuntimeException failure, HttpServletRequest request,
                                                   HttpServletResponse response) {
-        return respond(DrlProblem.internalError(failure), request, response, HttpHeaders.EMPTY);
+        return respond(DrlProblem.internalError(failure), request, response);
     }
 
     @ExceptionHandler({IOException.class, RuntimeException.class})
@@ -64,11 +64,11 @@ public final class DrlProblemAdvice {
         if (failure instanceof AsyncRequestNotUsableException) {
             throw failure;
         }
-        return respond(DrlProblem.internalError(failure), request, response, HttpHeaders.EMPTY);
+        return respond(DrlProblem.internalError(failure), request, response);
     }
 
     private static ResponseEntity<ProblemDetail> respond(DrlProblem failure, HttpServletRequest request,
-                                                         HttpServletResponse response, HttpHeaders extraHeaders) {
+                                                         HttpServletResponse response) {
         var fields = buildFields(failure, request);
         var body = ProblemDetail.forStatusAndDetail(failure.status(), failure.getMessage());
         body.setType(URI.create((String) fields.get("type")));
@@ -82,7 +82,6 @@ public final class DrlProblemAdvice {
 
         ensureVaryAuthorization(response);
         return ResponseEntity.status(failure.status())
-                .headers(extraHeaders)
                 .header(HttpHeaders.CACHE_CONTROL, "no-store, private")
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(body);

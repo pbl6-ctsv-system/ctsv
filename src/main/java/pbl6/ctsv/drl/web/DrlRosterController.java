@@ -6,25 +6,31 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import pbl6.ctsv.drl.roster.DrlRosterCommands;
+import pbl6.ctsv.drl.roster.DrlRosterIndex;
+import pbl6.ctsv.drl.roster.DrlRosterModels.Collection;
 import pbl6.ctsv.drl.roster.DrlRosterModels.FilterKind;
+import pbl6.ctsv.drl.roster.DrlRosterModels.Option;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Role;
 import pbl6.ctsv.drl.roster.DrlRosterQueries;
-import pbl6.ctsv.drl.support.DrlAccess;
+import pbl6.ctsv.drl.roster.DrlSavedRosterReader;
+import pbl6.ctsv.drl.support.DrlProblem;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 
 import static pbl6.ctsv.drl.web.DrlJsonPayloads.enumValue;
 import static pbl6.ctsv.drl.web.DrlJsonPayloads.id;
 import static pbl6.ctsv.drl.web.DrlRequestHeaders.requireIdempotencyKey;
+import static pbl6.ctsv.drl.web.DrlRequestHeaders.requireIfMatch;
 import static pbl6.ctsv.drl.web.DrlRosterPayload.queryFilter;
-import static pbl6.ctsv.drl.web.DrlWebRequests.actor;
 import static pbl6.ctsv.drl.web.DrlWebRequests.headers;
 import static pbl6.ctsv.drl.web.DrlWebRequests.keyword;
 import static pbl6.ctsv.drl.web.DrlWebRequests.page;
+import static pbl6.ctsv.drl.web.DrlWebRequests.requireManager;
 import static pbl6.ctsv.drl.web.DrlWebRequests.requireQuery;
 import static pbl6.ctsv.drl.web.DrlWebRequests.size;
 
@@ -34,49 +40,69 @@ import static pbl6.ctsv.drl.web.DrlWebRequests.size;
 public final class DrlRosterController {
     static final String PATH = DrlRoundController.PATH + "/{roundId}/danh-sach-xet";
     private static final Set<String> PREVIEW_QUERY = Set.of(
-            "page", "size", "facultyId", "evaluationClassId", "cohortId", "curriculumType", "keyword");
+            "page", "size", "facultyId", "evaluationClassId", "cohortId", "curriculumType", "classType", "keyword");
     private static final Set<String> FILTER_QUERY = Set.of(
-            "kind", "page", "size", "facultyId", "evaluationClassId", "cohortId", "curriculumType");
+            "kind", "page", "size", "facultyId", "evaluationClassId", "cohortId", "curriculumType", "classType");
 
+    private final DrlSavedRosterReader savedRoster;
     private final DrlRosterQueries queries;
     private final DrlRosterCommands commands;
     private final FoundationAuthzPort authz;
 
-    public DrlRosterController(DrlRosterQueries queries, DrlRosterCommands commands, FoundationAuthzPort authz) {
+    public DrlRosterController(DrlSavedRosterReader savedRoster, DrlRosterQueries queries,
+                               DrlRosterCommands commands, FoundationAuthzPort authz) {
+        this.savedRoster = savedRoster;
         this.queries = queries;
         this.commands = commands;
         this.authz = authz;
     }
 
     @GetMapping
-    ResponseEntity<DrlRosterQueries.Collection<DrlRosterQueries.Ballot>> list(HttpServletRequest request,
-                                                                               @PathVariable String roundId) {
-        long actorId = manager(request);
-        requireQuery(request, Set.of("page", "size", "facultyId", "evaluationClassId", "keyword"));
-        return headers(ResponseEntity.ok()).body(queries.list(actorId, id(roundId, "roundId"), queryFilter(request),
-                keyword(request.getParameter("keyword")), page(request), size(request)));
+    ResponseEntity<Collection<DrlSavedRosterReader.Ballot>> list(HttpServletRequest request,
+                                                                 @PathVariable String roundId) {
+        long actorId = requireManager(request, authz);
+        requireQuery(request, Set.of("page", "size", "facultyId", "evaluationClassId", "keyword", "studentOnly"));
+        String studentOnly = request.getParameter("studentOnly");
+        if (studentOnly != null && !"true".equals(studentOnly) && !"false".equals(studentOnly)) {
+            throw DrlProblem.invalidField("studentOnly", "Giá trị phải là true hoặc false.");
+        }
+        return headers(ResponseEntity.ok()).body(savedRoster.list(actorId, id(roundId, "roundId"), queryFilter(request),
+                keyword(request.getParameter("keyword")), "true".equals(studentOnly), page(request), size(request)));
     }
 
     @GetMapping("/ung-vien")
-    ResponseEntity<DrlRosterQueries.Collection<DrlRosterQueries.Candidate>> preview(HttpServletRequest request,
-                                                                                    @PathVariable String roundId) {
-        long actorId = manager(request);
+    ResponseEntity<Collection<DrlRosterQueries.Candidate>> preview(HttpServletRequest request,
+                                                                   @PathVariable String roundId) {
+        long actorId = requireManager(request, authz);
         requireQuery(request, PREVIEW_QUERY);
         return headers(ResponseEntity.ok()).body(queries.preview(actorId, id(roundId, "roundId"), queryFilter(request),
                 keyword(request.getParameter("keyword")), page(request), size(request)));
     }
 
+    @GetMapping("/tong-hop")
+    ResponseEntity<byte[]> savedSummary(HttpServletRequest request, @PathVariable String roundId) {
+        long actorId = requireManager(request, authz);
+        requireQuery(request, Set.of());
+        return DrlWebRequests.view(savedRoster.summary(actorId, id(roundId, "roundId")));
+    }
+
+    @GetMapping(value = "/tong-hop-lop", params = "compact=true")
+    ResponseEntity<DrlRosterIndex> compact(HttpServletRequest request, @PathVariable String roundId) {
+        long actorId = requireManager(request, authz);
+        requireQuery(request, Set.of("compact"));
+        return headers(ResponseEntity.ok()).body(queries.compact(actorId, id(roundId, "roundId")));
+    }
+
     @GetMapping("/tong-hop-lop")
     ResponseEntity<DrlRosterQueries.Summary> summary(HttpServletRequest request, @PathVariable String roundId) {
-        long actorId = manager(request);
-        requireQuery(request, Set.of("cohortId", "curriculumType"));
+        long actorId = requireManager(request, authz);
+        requireQuery(request, Set.of("cohortId", "curriculumType", "classType"));
         return headers(ResponseEntity.ok()).body(queries.summary(actorId, id(roundId, "roundId"), queryFilter(request)));
     }
 
     @GetMapping("/bo-loc")
-    ResponseEntity<DrlRosterQueries.Collection<DrlRosterQueries.Option>> filters(HttpServletRequest request,
-                                                                                @PathVariable String roundId) {
-        long actorId = manager(request);
+    ResponseEntity<Collection<Option>> filters(HttpServletRequest request, @PathVariable String roundId) {
+        long actorId = requireManager(request, authz);
         requireQuery(request, FILTER_QUERY);
         FilterKind kind = enumValue(FilterKind.class, request.getParameter("kind"), "kind");
         return headers(ResponseEntity.ok()).body(queries.filters(actorId, id(roundId, "roundId"), kind,
@@ -84,27 +110,32 @@ public final class DrlRosterController {
     }
 
     @PostMapping("/kiem-tra")
-    ResponseEntity<DrlRosterQueries.Check> check(HttpServletRequest request, @PathVariable String roundId) {
-        long actorId = manager(request);
+    ResponseEntity<?> check(HttpServletRequest request, @PathVariable String roundId) {
+        long actorId = requireManager(request, authz);
         requireQuery(request, Set.of());
-        return headers(ResponseEntity.ok()).body(queries.check(actorId, id(roundId, "roundId"),
-                DrlRosterPayload.check(request)));
+        long round = id(roundId, "roundId");
+        var body = DrlRosterPayload.read(request);
+        if (body.has("addStudentIds") || body.has("removeBallotIds")) {
+            return DrlWebRequests.view(commands.previewEdit(actorId, round, requireIfMatch(request),
+                    DrlRosterPayload.edit(body)));
+        }
+        return headers(ResponseEntity.ok()).body(queries.check(actorId, round, DrlRosterPayload.check(body)));
     }
 
     @GetMapping("/lua-chon-phan-cong")
-    ResponseEntity<DrlRosterQueries.Collection<DrlRosterQueries.Option>> choices(HttpServletRequest request,
-                                                                                @PathVariable String roundId) {
-        long actorId = manager(request);
-        requireQuery(request, Set.of("role", "scopeId", "keyword", "page", "size"));
+    ResponseEntity<Collection<Option>> choices(HttpServletRequest request, @PathVariable String roundId) {
+        long actorId = requireManager(request, authz);
+        requireQuery(request, Set.of("role", "scopeId", "advisorScope", "keyword", "page", "size"));
         Role role = enumValue(Role.class, request.getParameter("role"), "role");
         long scopeId = id(request.getParameter("scopeId"), "scopeId");
         return headers(ResponseEntity.ok()).body(queries.choices(actorId, id(roundId, "roundId"), role, scopeId,
-                keyword(request.getParameter("keyword")), page(request), size(request)));
+                DrlRosterPayload.advisorScope(request, role), keyword(request.getParameter("keyword")),
+                page(request), size(request)));
     }
 
     @PostMapping
     ResponseEntity<String> add(HttpServletRequest request, @PathVariable String roundId) {
-        long actorId = manager(request);
+        long actorId = requireManager(request, authz);
         requireQuery(request, Set.of());
         var saved = commands.add(actorId, id(roundId, "roundId"), requireIdempotencyKey(request),
                 DrlRosterPayload.command(request));
@@ -112,17 +143,27 @@ public final class DrlRosterController {
                 .header("Idempotency-Replayed", Boolean.toString(saved.replayed())).body(saved.body());
     }
 
-    @GetMapping("/bien-nhan")
-    ResponseEntity<String> receipt(HttpServletRequest request, @PathVariable String roundId) {
-        long actorId = manager(request);
+    @PatchMapping
+    ResponseEntity<String> edit(HttpServletRequest request, @PathVariable String roundId) {
+        long actorId = requireManager(request, authz);
         requireQuery(request, Set.of());
+        var saved = commands.edit(actorId, id(roundId, "roundId"), requireIdempotencyKey(request),
+                requireIfMatch(request), DrlRosterPayload.edit(DrlRosterPayload.read(request)));
         return headers(ResponseEntity.ok()).contentType(MediaType.APPLICATION_JSON)
-                .body(commands.receipt(actorId, id(roundId, "roundId"), requireIdempotencyKey(request)));
+                .header("Idempotency-Replayed", Boolean.toString(saved.replayed())).body(saved.body());
     }
 
-    private long manager(HttpServletRequest request) {
-        long actorId = actor(request);
-        DrlAccess.requireManage(authz, actorId);
-        return actorId;
+    @GetMapping("/bien-nhan")
+    ResponseEntity<String> receipt(HttpServletRequest request, @PathVariable String roundId) {
+        long actorId = requireManager(request, authz);
+        requireQuery(request, Set.of("operation"));
+        long round = id(roundId, "roundId");
+        var key = requireIdempotencyKey(request);
+        String operation = request.getParameter("operation");
+        String body = operation == null ? commands.receipt(actorId, round, key)
+                : commands.receipt(actorId, round, key,
+                        enumValue(DrlRosterCommands.Operation.class, operation, "operation"));
+        return headers(ResponseEntity.ok()).contentType(MediaType.APPLICATION_JSON)
+                .body(body);
     }
 }

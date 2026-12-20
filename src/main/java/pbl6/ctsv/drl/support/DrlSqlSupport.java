@@ -27,13 +27,14 @@ public final class DrlSqlSupport {
      * The zero-row probe ensures an implicit JDBC transaction is active before {@code sp_getapplock}.
      */
     public static void acquireCommandLock(JdbcTemplate jdbc, LockProbe probe, String resource, String failureDetail) {
-        Integer result = jdbc.queryForObject(
-                "DECLARE @result int;\n"
-                        + "IF @@TRANCOUNT = 0 SELECT @result = COUNT(*) FROM " + probe.fromClause + ";\n"
-                        + "EXEC @result = sys.sp_getapplock @Resource = ?, @LockMode = 'Exclusive',\n"
-                        + "     @LockOwner = 'Transaction', @LockTimeout = 0;\n"
-                        + "SELECT @result;\n",
-                Integer.class, resource);
+        String sql = """
+                DECLARE @result int;
+                IF @@TRANCOUNT = 0 SELECT @result = COUNT(*) FROM %s;
+                EXEC @result = sys.sp_getapplock @Resource = ?, @LockMode = 'Exclusive',
+                     @LockOwner = 'Transaction', @LockTimeout = 0;
+                SELECT @result;
+                """.formatted(probe.fromClause);
+        Integer result = jdbc.queryForObject(sql, Integer.class, resource);
         if (result != null && result == -1) {
             throw DrlProblem.commandInProgress();
         }

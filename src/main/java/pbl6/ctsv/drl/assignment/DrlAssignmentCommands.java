@@ -22,6 +22,7 @@ import pbl6.ctsv.drl.support.DrlAccess;
 import pbl6.ctsv.drl.support.DrlProblem;
 import pbl6.ctsv.drl.support.DrlProblem.FieldIssue;
 import pbl6.ctsv.drl.support.DrlView;
+import pbl6.ctsv.drl.support.DrlWire;
 import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
@@ -62,10 +63,10 @@ public final class DrlAssignmentCommands {
             Scope before = snapshot.rows().getFirst();
             requireCurrentFaculty(locked, before);
             String explanation = editReason(snapshot, reason);
-            validateClass(snapshot, before, leaderId, advisorId);
+            validateClass(locked, before, leaderId, advisorId);
             DrlAccess.requireManage(authz, actor);
             writes.saveClass(actor, snapshot.round(), before, leaderId, advisorId, explanation, locked.current().version());
-            return afterEdit(snapshot, classRoundId, null);
+            return afterEdit(locked, classRoundId, null);
         });
     }
 
@@ -75,10 +76,10 @@ public final class DrlAssignmentCommands {
             Snapshot snapshot = locked.snapshot();
             Scope before = snapshot.rows().getFirst();
             String explanation = editReason(snapshot, reason);
-            validateFaculty(snapshot, before, representativeId);
+            validateFaculty(locked, before, representativeId);
             DrlAccess.requireManage(authz, actor);
             writes.saveFaculty(actor, snapshot.round(), before, representativeId, explanation, locked.current().version());
-            return afterEdit(snapshot, null, facultyRoundId);
+            return afterEdit(locked, null, facultyRoundId);
         });
     }
 
@@ -115,15 +116,17 @@ public final class DrlAssignmentCommands {
         }
     }
 
-    private DrlView afterEdit(Snapshot before, Long classRoundId, Long facultyRoundId) {
+    private DrlView afterEdit(Locked locked, Long classRoundId, Long facultyRoundId) {
+        var before = locked.snapshot();
         var after = reader.snapshot(before.round(), classRoundId, facultyRoundId, before.source());
-        return reader.render(after, classRoundId, facultyRoundId, false).view();
+        return reader.render(after, classRoundId, facultyRoundId, false, locked.current().facts().serving()).view();
     }
 
     private void validateOpening(Locked locked) {
         var snapshot = locked.snapshot();
+        // Defense-in-depth: GET omits ETag outside DRAFT, so stale callers normally fail at If-Match (412).
         if (snapshot.round().status() != RoundStatus.DRAFT) {
-            throw DrlProblem.roundConflict("DRL_ROUND_CHANGE_FORBIDDEN", "Chỉ có thể mở đợt đã lập.");
+            throw DrlProblem.conflict("DRL_ROUND_CHANGE_FORBIDDEN", "Chỉ có thể mở đợt đã lập.");
         }
         if (snapshot.rows().stream().noneMatch(row -> row.ballotCount() > 0)) {
             throw DrlProblem.emptyRound();
@@ -134,21 +137,30 @@ public final class DrlAssignmentCommands {
             faculties.add(new FacultyPerson(row.facultyId(), row.representativeStaffId()));
             if (row.classRoundId() != null) {
                 requireCurrentFaculty(locked, row);
-                classes.add(new ClassPeople(row.evaluationClassId(), row.facultyId(), row.leaderStudentId(),
-                        row.advisorStaffId()));
+                classes.add(new ClassPeople(row.evaluationClassId(), row.leaderStudentId(), row.advisorStaffId()));
             }
         }
+        var facts = locked.current().facts();
         validator.requireValid(snapshot.source(), snapshot.round().semesterId(), true,
-                classes, faculties.stream().distinct().toList());
+                classes, faculties.stream().distinct().toList(), facts.serving(), facts.leaders());
     }
 
-    private void validateClass(Snapshot snapshot, Scope before, Long leaderId, Long advisorId) {
+    private void validateClass(Locked locked, Scope before, Long leaderId, Long advisorId) {
+        var snapshot = locked.snapshot();
         boolean leaderChanged = !Objects.equals(leaderId, before.leaderStudentId());
         boolean advisorChanged = !Objects.equals(advisorId, before.advisorStaffId());
         boolean open = snapshot.round().status() == RoundStatus.OPEN;
         if (open) {
-            requirePerson(leaderId, "leaderStudentId");
-            requirePerson(advisorId, "advisorStaffId");
+            var missing = new ArrayList<FieldIssue>(2);
+            if (leaderId == null) {
+                missing.add(new FieldIssue("leaderStudentId", true, "Không thể bỏ trống phân công khi đợt đang mở."));
+            }
+            if (advisorId == null) {
+                missing.add(new FieldIssue("advisorStaffId", true, "Không thể bỏ trống phân công khi đợt đang mở."));
+            }
+            if (!missing.isEmpty()) {
+                throw DrlProblem.invalidRosterAssignments(missing);
+            }
             if (leaderChanged) {
                 DrlAssignmentViews.requireUnblocked(snapshot, Role.LEADER);
             }
@@ -156,18 +168,22 @@ public final class DrlAssignmentCommands {
                 DrlAssignmentViews.requireUnblocked(snapshot, Role.ADVISOR);
             }
         }
-        // An unchanged incumbent may have left the class or faculty since the round opened.
-        var proposed = new ClassPeople(before.evaluationClassId(), before.facultyId(),
-                open && !leaderChanged ? null : leaderId, open && !advisorChanged ? null : advisorId);
-        validator.requireValidEdit(snapshot.source(), snapshot.round().semesterId(), List.of(proposed), List.of());
+        // Correct each position independently. Opening still validates every saved assignment.
+        var proposed = new ClassPeople(before.evaluationClassId(),
+                leaderChanged ? leaderId : null, advisorChanged ? advisorId : null);
+        var facts = locked.current().facts();
+        validator.requireValidEdit(snapshot.source(), snapshot.round().semesterId(), List.of(proposed), List.of(),
+                facts.serving(), facts.leaders());
         if (!leaderChanged && !advisorChanged) {
             throw DrlProblem.noChange();
         }
     }
 
-    private void validateFaculty(Snapshot snapshot, Scope before, Long representativeId) {
+    private void validateFaculty(Locked locked, Scope before, Long representativeId) {
+        var snapshot = locked.snapshot();
         boolean changed = !Objects.equals(representativeId, before.representativeStaffId());
-        if (snapshot.round().status() == RoundStatus.OPEN) {
+        boolean open = snapshot.round().status() == RoundStatus.OPEN;
+        if (open) {
             requirePerson(representativeId, "representativeStaffId");
             if (!changed) {
                 throw DrlProblem.noChange();
@@ -175,7 +191,8 @@ public final class DrlAssignmentCommands {
             DrlAssignmentViews.requireUnblocked(snapshot, Role.REPRESENTATIVE);
         }
         var proposed = new FacultyPerson(before.facultyId(), representativeId);
-        validator.requireValidEdit(snapshot.source(), snapshot.round().semesterId(), List.of(), List.of(proposed));
+        validator.requireValidEdit(snapshot.source(), snapshot.round().semesterId(), List.of(), List.of(proposed),
+                locked.current().facts().serving(), null);
         if (!changed) {
             throw DrlProblem.noChange();
         }
@@ -190,15 +207,16 @@ public final class DrlAssignmentCommands {
 
     private static void requireCurrentFaculty(Locked locked, Scope row) {
         if (locked.current().facts().scopeChanged(row.evaluationClassId())) {
-            throw DrlProblem.roundConflict("DRL_ROSTER_SCOPE_CHANGED", "Khoa quản lý lớp không còn khớp.");
+            throw DrlProblem.conflict("DRL_ROSTER_SCOPE_CHANGED", "Khoa quản lý lớp không còn khớp.");
         }
     }
 
     private static String editReason(Snapshot snapshot, String reason) {
+        // Defense-in-depth: GET omits ETag on PUBLISHED, so stale callers normally fail at If-Match (412).
         if (snapshot.round().status() == RoundStatus.PUBLISHED) {
-            throw DrlProblem.roundConflict("DRL_PUBLISHED_ROSTER_LOCKED", "Đợt đã công bố.");
+            throw DrlProblem.conflict("DRL_PUBLISHED_ROSTER_LOCKED", "Đợt đã công bố.");
         }
-        String value = reason == null ? "" : reason.strip();
+        String value = reason == null ? "" : DrlWire.trimText(reason);
         if (snapshot.round().status() == RoundStatus.DRAFT && value.isEmpty()) {
             return null;
         }

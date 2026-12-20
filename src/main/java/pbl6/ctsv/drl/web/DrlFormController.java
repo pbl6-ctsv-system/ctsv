@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import pbl6.ctsv.drl.form.DrlFormReader;
 import pbl6.ctsv.drl.form.DrlFormService;
-import pbl6.ctsv.drl.support.DrlAccess;
 import pbl6.ctsv.drl.support.DrlPaging;
 import pbl6.ctsv.drl.support.DrlProblem;
 import pbl6.ctsv.drl.support.DrlWire;
@@ -24,15 +23,15 @@ import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 
 import static pbl6.ctsv.drl.support.DrlProblem.invalidField;
 import static pbl6.ctsv.drl.web.DrlJsonPayloads.id;
-import static pbl6.ctsv.drl.web.DrlWebRequests.actor;
 import static pbl6.ctsv.drl.web.DrlWebRequests.headers;
 import static pbl6.ctsv.drl.web.DrlWebRequests.page;
 import static pbl6.ctsv.drl.web.DrlWebRequests.requireJson;
+import static pbl6.ctsv.drl.web.DrlWebRequests.requireManager;
 import static pbl6.ctsv.drl.web.DrlWebRequests.requireQuery;
 import static pbl6.ctsv.drl.web.DrlWebRequests.size;
 
 @RestController
-@RequestMapping(DrlFormController.PATH)
+@RequestMapping(value = DrlFormController.PATH, produces = MediaType.APPLICATION_JSON_VALUE)
 @ConditionalOnProperty(name = {"ctsv.auth.enabled", "ctsv.foundation.enabled"}, havingValue = "true")
 public final class DrlFormController {
     static final String PATH = "/api/ctsv/drl/quan-ly/bieu-mau";
@@ -55,7 +54,7 @@ public final class DrlFormController {
 
     @GetMapping
     ResponseEntity<Collection> list(HttpServletRequest request) {
-        long actor = manager(request);
+        long actor = requireManager(request, authz);
         requireQuery(request, Set.of("page", "size", "formCode"));
         int pageNumber = page(request);
         int pageSize = size(request);
@@ -74,21 +73,21 @@ public final class DrlFormController {
 
     @GetMapping("/{formVersionId}")
     ResponseEntity<Detail> detail(HttpServletRequest request, @PathVariable String formVersionId) {
-        long actor = manager(request);
+        long actor = requireManager(request, authz);
         requireQuery(request, Set.of());
         return headers(ResponseEntity.ok())
                 .body(new Detail(service.detail(actor, id(formVersionId, "formVersionId")), ADJUST));
     }
 
-    @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping
     ResponseEntity<DrlFormService.Receipt> create(HttpServletRequest request) throws IOException {
-        return write(request, manager(request), null);
+        return write(request, requireManager(request, authz), null);
     }
 
-    @PostMapping(value = "/{formVersionId}/phien-ban", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping("/{formVersionId}/phien-ban")
     ResponseEntity<DrlFormService.Receipt> derive(HttpServletRequest request, @PathVariable String formVersionId)
             throws IOException {
-        long actor = manager(request);
+        long actor = requireManager(request, authz);
         return write(request, actor, id(formVersionId, "formVersionId"));
     }
 
@@ -98,18 +97,12 @@ public final class DrlFormController {
         requireQuery(request, Set.of());
         var key = DrlRequestHeaders.requireIdempotencyKey(request);
         if (request.getContentLengthLong() > MAX_BYTES) {
-            throw DrlProblem.payloadTooLarge();
+            throw DrlProblem.payloadTooLarge("Biểu mẫu không được vượt quá 1 MiB.");
         }
         byte[] input = request.getInputStream().readNBytes(MAX_BYTES + 1);
         var result = service.save(actor, baseId, key, input);
         var location = URI.create(PATH + "/" + result.receipt().formVersionId());
         return headers(ResponseEntity.created(location))
                 .header("Idempotency-Replayed", Boolean.toString(result.replayed())).body(result.receipt());
-    }
-
-    private long manager(HttpServletRequest request) {
-        long actorId = actor(request);
-        DrlAccess.requireManage(authz, actorId);
-        return actorId;
     }
 }

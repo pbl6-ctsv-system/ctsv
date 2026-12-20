@@ -1,6 +1,8 @@
 package pbl6.ctsv.drl.web;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -10,7 +12,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
+import pbl6.ctsv.drl.support.DrlView;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -85,14 +89,45 @@ class DrlRequestHeadersTest {
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"));
     }
 
+    @Test
+    void rendersAndVerifiesAStrongAggregateEtagRoundTrip() throws Exception {
+        var mapper = new ObjectMapper();
+        var current = DrlView.render(mapper, Map.of("id", "12"), "round", 12L,
+                new byte[] {0, 0, 0, 0, 0, 0, 0, 4}, true);
+        var updated = DrlView.render(mapper, Map.of("id", "12"), "round", 12L,
+                new byte[] {0, 0, 0, 0, 0, 0, 0, 5}, true);
+        assertThat(current.etag()).startsWith("\"drl-round-12-v1-").endsWith("\"");
+        assertThat(updated.etag()).isNotEqualTo(current.etag());
+
+        var roundTripMvc = MockMvcBuilders.standaloneSetup(new HeaderContractFixture(current.etag()))
+                .setControllerAdvice(new DrlProblemAdvice())
+                .build();
+        roundTripMvc.perform(post(PATH).header(HttpHeaders.IF_MATCH, current.etag()).header("Idempotency-Key", KEY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.idempotencyKey").value(KEY));
+        roundTripMvc.perform(post(PATH).header(HttpHeaders.IF_MATCH, updated.etag()).header("Idempotency-Key", KEY))
+                .andExpect(status().isPreconditionFailed())
+                .andExpect(jsonPath("$.errorCode").value("ETAG_MISMATCH"));
+    }
+
     @TestComponent
     @RestController
     static class HeaderContractFixture {
+        private final String expectedTag;
+
+        HeaderContractFixture() {
+            this(CURRENT);
+        }
+
+        HeaderContractFixture(String expectedTag) {
+            this.expectedTag = expectedTag;
+        }
+
         @PostMapping(PATH)
         Accepted command(HttpServletRequest request) {
             var supplied = DrlRequestHeaders.requireIfMatch(request);
             var key = DrlRequestHeaders.requireIdempotencyKey(request);
-            DrlRequestHeaders.requireCurrentTag(supplied, CURRENT);
+            DrlView.requireCurrentTag(supplied, expectedTag);
             return new Accepted(key.toString());
         }
     }

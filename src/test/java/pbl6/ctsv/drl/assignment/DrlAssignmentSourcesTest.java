@@ -1,7 +1,6 @@
 package pbl6.ctsv.drl.assignment;
 
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,8 +24,13 @@ import pbl6.ctsv.foundation.api.StudentReferenceSource.StudentIdentity;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.TrainingClass;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -43,7 +47,7 @@ class DrlAssignmentSourcesTest {
     private final DrlAssignmentSources sources = new DrlAssignmentSources(references, students, staff);
 
     @Test
-    void suggestsOneLeaderByResolvedClassAndOneServingAdvisorPerClassInTheSameBatch() {
+    void vacanciesDoNotLoadDefaultLeadersOrCandidateIdentities() {
         Scope combined = scope(21, null, null, null);
         Scope training = scope(22, null, null, null);
         var classes = Set.of(21L, 22L);
@@ -60,15 +64,18 @@ class DrlAssignmentSourcesTest {
                 Map.of(21L, List.of(DEAN), 22L, List.of(DEAN, deputy)));
         serving(DEAN, deputy);
 
-        var facts = sources.load(SOURCE, 9, true, List.of(combined, training));
+        var facts = sources.load(SOURCE, 9, List.of(combined, training));
 
-        assertThat(facts.leader(combined).suggested().id()).isEqualTo("71");
-        assertThat(facts.leader(combined).assigned()).isNull();
-        assertThat(facts.leader(combined).issue()).isEqualTo("MISSING");
-        assertThat(facts.advisor(combined).suggested().id()).isEqualTo("50");
-        assertThat(facts.representative(combined).suggested().id()).isEqualTo("50");
-        assertThat(facts.leader(training).suggested()).isNull();
-        assertThat(facts.advisor(training).suggested()).isNull();
+        for (var row : List.of(combined, training)) {
+            for (var choice : List.of(facts.leader(row), facts.advisor(row), facts.representative(row))) {
+                assertThat(choice.assigned()).isNull();
+                assertThat(choice.issue()).isEqualTo("MISSING");
+            }
+        }
+        verify(students, never()).findAssignedClassLeaders(eq(SOURCE), anyLong(), anySet());
+        verify(students, never()).findClassFacts(eq(SOURCE), anyLong(), anyList());
+        verify(students, never()).studentIdentities(anySet());
+        verify(staff, never()).staffIdentities(anySet());
     }
 
     @Test
@@ -81,35 +88,22 @@ class DrlAssignmentSourcesTest {
     }
 
     @Test
-    void countsTeachersBeforeNarrowingTheListToTheManagingFaculty() {
-        Scope row = scope(21, null, null, null);
-        var outside = staff(101, 7, FacultyPosition.NONE);
-        when(students.findManagingUnitsForClasses(SOURCE, List.of(21L))).thenReturn(List.of(UNIT));
-        when(staff.findAssignedHomeroomTeachers(SOURCE, 9, Set.of(21L)))
-                .thenReturn(Map.of(21L, List.of(DEAN)))
-                .thenReturn(Map.of(21L, List.of(DEAN, outside)));
-        serving(DEAN);
-
-        assertThat(sources.load(SOURCE, 9, true, List.of(row)).advisor(row).suggested().id()).isEqualTo("50");
-        assertThat(sources.load(SOURCE, 9, true, List.of(row)).advisor(row).suggested()).isNull();
-    }
-
-    @Test
-    void refusesToSuggestAnAdvisorNoLongerServingEvenWhenTheSourceStillListsTheAssignment() {
-        Scope row = scope(21, null, null, null);
+    void preservesTheIdentityOfAnAdvisorNoLongerServingButInvalidatesTheAssignment() {
+        Scope row = scope(21, null, 101L, null);
         var formerAdvisor = staff(101, 3, FacultyPosition.NONE);
         when(students.findManagingUnitsForClasses(SOURCE, List.of(21L))).thenReturn(List.of(UNIT));
-        when(staff.findAssignedHomeroomTeachers(SOURCE, 9, Set.of(21L)))
-                .thenReturn(Map.of(21L, List.of(formerAdvisor)));
+        when(staff.staffIdentities(Set.of(101L))).thenReturn(Map.of(101L, formerAdvisor));
+        when(staff.findAssignedHomeroomTeachers(SOURCE, 9, Set.of(21L))).thenReturn(Map.of());
         serving(DEAN);
 
-        var facts = sources.load(SOURCE, 9, true, List.of(row));
+        var advisor = sources.load(SOURCE, 9, List.of(row)).advisor(row);
 
-        assertThat(facts.advisor(row).suggested()).isNull();
+        assertThat(advisor.assigned().code()).isEqualTo("CB101");
+        assertThat(advisor.issue()).isEqualTo("INVALID");
     }
 
     @Test
-    void keepsSavedPeopleVisibleWhenTheyLeaveTheClassOrFacultyAndNeverSubstitutesSuggestions() {
+    void keepsSavedPeopleVisibleWhenTheyLeaveTheClassOrFaculty() {
         Scope row = scope(21, 71L, 54L, 55L);
         when(students.findManagingUnitsForClasses(SOURCE, List.of(21L))).thenReturn(List.of(UNIT));
         when(students.semesterStatus(SOURCE, 9)).thenReturn(StudentReferenceSource.SemesterStatus.PRESENT);
@@ -120,7 +114,7 @@ class DrlAssignmentSourcesTest {
         when(staff.findAssignedHomeroomTeachers(SOURCE, 9, Set.of(21L))).thenReturn(Map.of(21L, List.of(DEAN)));
         serving(DEAN);
 
-        var facts = sources.load(SOURCE, 9, true, List.of(row));
+        var facts = sources.load(SOURCE, 9, List.of(row));
 
         assertThat(facts.leader(row).assigned().name()).isEqualTo("Mai");
         assertThat(facts.advisor(row).assigned().id()).isEqualTo("54");
@@ -128,7 +122,6 @@ class DrlAssignmentSourcesTest {
         assertThat(facts.representative(row).assigned().name()).isNull();
         for (var choice : List.of(facts.leader(row), facts.advisor(row), facts.representative(row))) {
             assertThat(choice.issue()).isEqualTo("INVALID");
-            assertThat(choice.suggested()).isNull();
         }
     }
 
@@ -150,31 +143,29 @@ class DrlAssignmentSourcesTest {
                 .thenReturn(Map.of(21L, List.of(DEAN), 22L, List.of(DEAN)));
         serving(DEAN, staff(52, 3, FacultyPosition.TRUONG_KHOA));
 
-        var facts = sources.load(SOURCE, 9, true, List.of(changed, stable));
+        var facts = sources.load(SOURCE, 9, List.of(changed, stable));
 
         assertThat(facts.leader(changed).issue()).isEqualTo("SCOPE_CHANGED");
         assertThat(facts.advisor(changed).issue()).isEqualTo("SCOPE_CHANGED");
         assertThat(facts.advisor(changed).assigned().id()).isEqualTo("50");
-        assertThat(facts.advisor(stable).suggested().id()).isEqualTo("50");
-        assertThat(facts.representative(stable).suggested()).isNull();
+        assertThat(facts.advisor(stable).issue()).isEqualTo("MISSING");
+        assertThat(facts.representative(stable).issue()).isEqualTo("MISSING");
     }
 
     @Test
-    void leavesAClassBlankForAMismatchedLeaderOrAdvisorAndDoesNotPromoteADeputy() {
-        Scope row = scope(21, null, null, null);
+    void losingTheSourceAssignmentOnlyInvalidatesTheTeacherOutsideFacultyUnits() {
+        var row = scope(21, null, 51L, null);
+        var office = new Staff(51, "CB51", "An", null, 8L, FacultyPosition.NONE, true, "120");
         when(students.findManagingUnitsForClasses(SOURCE, List.of(21L))).thenReturn(List.of(UNIT));
-        when(students.findAssignedClassLeaders(SOURCE, 9, Set.of(21L))).thenReturn(Map.of(21L, List.of(71L)));
-        when(students.findClassFacts(SOURCE, 9, List.of(71L))).thenReturn(
-                List.of(new StudentClassFacts(71, "SV71", "Mai", null, TRAINING, List.of())));
         when(staff.findAssignedHomeroomTeachers(SOURCE, 9, Set.of(21L)))
-                .thenReturn(Map.of(21L, List.of(staff(51, 9, FacultyPosition.NONE))));
-        serving(staff(52, 3, FacultyPosition.PHO_TRUONG_KHOA));
+                .thenReturn(Map.of(21L, List.of(office))).thenReturn(Map.of());
 
-        var facts = sources.load(SOURCE, 9, true, List.of(row));
-
-        assertThat(facts.leader(row).suggested()).isNull();
-        assertThat(facts.advisor(row).suggested()).isNull();
-        assertThat(facts.representative(row).suggested()).isNull();
+        assertThat(sources.load(SOURCE, 9, List.of(row)).advisor(row).issue()).isNull();
+        var lost = sources.load(SOURCE, 9, List.of(row)).advisor(row);
+        assertThat(lost.issue()).isEqualTo("INVALID");
+        assertThat(lost.assigned().id()).isEqualTo("51");
+        serving(staff(51, 9, FacultyPosition.NONE));
+        assertThat(sources.load(SOURCE, 9, List.of(row)).advisor(row).issue()).isNull();
     }
 
     @Test
@@ -185,7 +176,7 @@ class DrlAssignmentSourcesTest {
         when(students.unitIdentities(Set.of(3L))).thenReturn(Map.of(3L, UNIT));
         when(staff.staffIdentities(Set.of(50L))).thenReturn(Map.of(50L, DEAN));
 
-        var facts = sources.load(null, 9, false, List.of(row));
+        var facts = sources.load(null, 9, List.of(row));
 
         assertThat(facts.className(21)).isEqualTo("Lớp ghép");
         assertThat(facts.facultyName(3)).isEqualTo("Kiến trúc");
@@ -201,17 +192,83 @@ class DrlAssignmentSourcesTest {
         verifyNoMoreInteractions(students, staff);
     }
 
+    @Test
+    void facultyOnlyLoadSkipsAllClassLeaderAndAdvisorQueries() {
+        Scope first = scope(21, 71L, 51L, 50L);
+        Scope second = scope(22, 72L, 52L, 50L);
+        when(students.unitIdentities(Set.of(3L))).thenReturn(Map.of(3L, UNIT));
+        when(staff.staffIdentities(Set.of(50L))).thenReturn(Map.of(50L, DEAN));
+        serving(DEAN);
+
+        var facts = sources.loadFaculty(SOURCE, 9, List.of(first, second));
+
+        assertThat(facts.facultyName(3)).isEqualTo("Kiến trúc");
+        assertThat(facts.representative(first).assigned().id()).isEqualTo("50");
+        assertThat(facts.representative(first).issue()).isNull();
+        verify(students).unitIdentities(Set.of(3L));
+        verify(staff).findServingStaffByUnitGroup(SOURCE, "199");
+        verify(staff).staffIdentities(Set.of(50L));
+        verifyNoMoreInteractions(students, staff);
+    }
+
+    @Test
+    void validatesSavedLeaderAgainstTheResolvedClassWithoutLoadingSourceAssignments() {
+        Scope saved = scope(21, 71L, 50L, 50L);
+        when(students.findManagingUnitsForClasses(SOURCE, List.of(21L))).thenReturn(List.of(UNIT));
+        when(students.semesterStatus(SOURCE, 9)).thenReturn(StudentReferenceSource.SemesterStatus.PRESENT);
+        when(students.findClassFacts(SOURCE, 9, List.of(71L))).thenReturn(
+                List.of(new StudentClassFacts(71, "SV71", "Mai", null, TRAINING, List.of(COMBINED))));
+        when(staff.findAssignedHomeroomTeachers(SOURCE, 9, Set.of(21L))).thenReturn(Map.of());
+        serving(DEAN);
+
+        var facts = sources.load(SOURCE, 9, List.of(saved));
+
+        assertThat(facts.leader(saved).issue()).isNull();
+        verify(students, never()).findAssignedClassLeaders(eq(SOURCE), anyLong(), anySet());
+        verify(students, never()).findClasses(eq(SOURCE), eq(null), anyInt(), anyInt());
+    }
+
+    @Test
+    void classOnlyLoadSkipsUnitIdentitiesAndRepresentativeStaffIdentityAndCanReuseServingStaff() {
+        Scope row = scope(21, 71L, 51L, 50L);
+        Staff advisor = staff(51, 3, FacultyPosition.NONE);
+        when(students.findManagingUnitsForClasses(SOURCE, List.of(21L))).thenReturn(List.of(UNIT));
+        when(students.semesterStatus(SOURCE, 9)).thenReturn(StudentReferenceSource.SemesterStatus.PRESENT);
+        when(students.findClassFacts(SOURCE, 9, List.of(71L))).thenReturn(
+                List.of(new StudentClassFacts(71, "SV71", "Mai", null, TRAINING, List.of(COMBINED))));
+        when(students.classIdentities(Set.of(21L))).thenReturn(Map.of(21L, new TrainingClass(21, "23KT", "Lớp ghép")));
+        when(students.studentIdentities(Set.of(71L))).thenReturn(Map.of(71L, new StudentIdentity(71, "SV71", "Mai", 22L)));
+        when(staff.staffIdentities(Set.of(51L))).thenReturn(Map.of(51L, advisor));
+        when(staff.findAssignedHomeroomTeachers(SOURCE, 9, Set.of(21L))).thenReturn(Map.of(21L, List.of(advisor)));
+        serving(DEAN, advisor);
+
+        var facts = sources.loadClass(SOURCE, 9, row);
+
+        assertThat(facts.className(21)).isEqualTo("Lớp ghép");
+        assertThat(facts.leader(row).assigned().name()).isEqualTo("Mai");
+        assertThat(facts.advisor(row).assigned().id()).isEqualTo("51");
+        assertThat(facts.serving().canAdvise(21, 51)).isTrue();
+        assertThat(facts.leaders()).containsKey(71L);
+        verify(students, never()).unitIdentities(anySet());
+        verify(staff).staffIdentities(Set.of(51L));
+
+        var reloaded = sources.loadClass(SOURCE, 9, row, facts.serving());
+        assertThat(reloaded.advisor(row).issue()).isNull();
+        verify(staff).findServingStaffByUnitGroup(SOURCE, "199");
+        verify(staff).findAssignedHomeroomTeachers(SOURCE, 9, Set.of(21L));
+    }
+
     private void serving(Staff... people) {
-        when(staff.findServingStaff(SOURCE, Set.of(3L), EnumSet.allOf(FacultyPosition.class)))
+        when(staff.findServingStaffByUnitGroup(SOURCE, "199"))
                 .thenReturn(List.of(people));
     }
 
     private static Staff staff(long id, long faculty, FacultyPosition position) {
-        return new Staff(id, "CB" + id, "Cán bộ " + id, null, faculty, position, true);
+        return new Staff(id, "CB" + id, "Cán bộ " + id, null, faculty, position, true, "199");
     }
 
     private static Scope scope(long classId, Long leader, Long advisor, Long representative) {
-        return new Scope(1, 3, representative, classId + 100, classId, leader, advisor, 10, false,
-                null, false, false, false, false);
+        return new Scope(1, 3, representative, classId + 100, classId, leader, advisor, 10, false, false,
+                null, false, false, false, false, false);
     }
 }

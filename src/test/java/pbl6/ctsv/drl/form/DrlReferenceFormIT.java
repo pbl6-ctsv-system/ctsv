@@ -1,9 +1,7 @@
 package pbl6.ctsv.drl.form;
 
 import org.junit.jupiter.api.Tag;
-import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlFormFixture;
-import pbl6.ctsv.drl.fixture.DrlFormWebFixture;
 import pbl6.ctsv.drl.fixture.DrlReferenceSqlFixture;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,8 +20,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 import pbl6.ctsv.CtsvApplication;
-import pbl6.ctsv.drl.form.DrlFormReader;
-import pbl6.ctsv.drl.form.DrlFormService;
 import pbl6.ctsv.drl.web.DrlFormController;
 import pbl6.ctsv.drl.web.DrlProblemAdvice;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;

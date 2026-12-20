@@ -1,6 +1,6 @@
 # ĐRL · Chuẩn bị DEV
 
-Chạy các lệnh từ gốc repo CTSV bằng PowerShell 7. Bạn có thể [xuất biểu mẫu](#nhập-biểu-mẫu-rl2120-v1) và [chạy kiểm thử ngoại tuyến](#kiểm-thử-ngoại-tuyến) ngay sau khi clone. Để kiểm tra hoặc thay đổi DEV, dùng tài khoản Windows sở hữu môi trường và khởi động launcher trên `DEV2022/ctsv_dev`. Runner dùng bộ kiểm DB của launcher để xác minh owner, marker, checksum và chuỗi migration Flyway ĐRL hợp nhất (`V104–V106`). HTTPS dùng chứng thư DEV đã tin cậy của máy.
+Chạy các lệnh từ gốc repo CTSV bằng PowerShell 7. Bạn có thể [xuất biểu mẫu](#nhập-biểu-mẫu-rl2120-v1) và [chạy kiểm thử ngoại tuyến](#kiểm-thử-ngoại-tuyến) ngay sau khi clone. Để kiểm tra hoặc thay đổi DEV, dùng tài khoản Windows sở hữu môi trường và khởi động launcher trên `DEV2022/ctsv_dev`. Runner dùng bộ kiểm DB của launcher để xác minh owner, marker, checksum và chuỗi migration Flyway ĐRL hợp nhất (`V99, V104–V106, V112–V115`). HTTPS dùng chứng thư DEV đã tin cậy của máy.
 
 ```powershell
 .\dev.ps1 status
@@ -38,7 +38,7 @@ $deputyCredential = Get-Credential -UserName $deputyLogin -Message 'DEV ĐRL · 
 $json = .\tools\dev\drl\Drl.Forms.ps1 -Action Export
 ```
 
-Chỉ chạy `Check` hoặc `Apply` sau khi đã bàn giao launcher và quyền SQL runtime cho DEV. Runner dùng lại `Drl.Dev.ps1 -Action CheckLauncher` để xác minh tiến trình, bản build và DB. Sau đó runner đăng nhập bằng credential chuyên viên đã duyệt ở trên và kiểm quyền hiệu lực `drl.round.manage` của `cv_ctsv/DRL` qua bootstrap. Luồng này không cấp grant và không cần đăng nhập quản trị.
+Chỉ chạy `Check` hoặc `Apply` sau khi đã bàn giao launcher và quyền truy cập DEV trên `DEV2022/ctsv_dev`. Runner dùng lại `Drl.Dev.ps1 -Action CheckLauncher` để xác minh tiến trình, bản build và DB. Sau đó runner đăng nhập bằng credential chuyên viên đã duyệt ở trên và kiểm quyền hiệu lực `drl.round.manage` của `cv_ctsv/DRL` qua bootstrap. Luồng này không cấp grant và không cần đăng nhập quản trị.
 
 ```powershell
 .\tools\dev\drl\Drl.Forms.ps1 -Action Check -SpecialistCredential $specialistCredential

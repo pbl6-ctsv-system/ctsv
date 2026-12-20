@@ -3,14 +3,14 @@ import { ApiError } from '../../../shared/auth/auth-client.mjs';
 
 type Read<T> = (signal: AbortSignal) => Promise<T>;
 
-function normalizeReadError(cause: unknown): Error {
+export function normalizeNetworkError(cause: unknown, fallback = 'Chưa đọc được dữ liệu. Vui lòng thử lại.'): Error {
   if (cause instanceof ApiError) {
     return cause;
   }
   if (cause instanceof TypeError || cause instanceof DOMException) {
     return new Error('Không thể kết nối với máy chủ. Hãy kiểm tra kết nối và tải lại.');
   }
-  return cause instanceof Error ? cause : new Error('Chưa đọc được dữ liệu. Vui lòng thử lại.');
+  return cause instanceof Error ? cause : new Error(fallback);
 }
 
 export function useDrlRead<T>(load: Read<T>, enabled = true, refresh = 0) {
@@ -35,7 +35,7 @@ export function useDrlRead<T>(load: Read<T>, enabled = true, refresh = 0) {
         }
       } catch (cause) {
         if (!request.signal.aborted) {
-          setResult({ load, refresh, retryCount, error: normalizeReadError(cause) });
+          setResult({ load, refresh, retryCount, error: normalizeNetworkError(cause) });
         }
       }
     });

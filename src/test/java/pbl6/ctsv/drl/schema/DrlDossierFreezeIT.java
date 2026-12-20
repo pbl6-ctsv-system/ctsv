@@ -1,12 +1,8 @@
 package pbl6.ctsv.drl.schema;
 
 import org.junit.jupiter.api.Tag;
-import pbl6.ctsv.drl.fixture.DrlDossierFixture;
+import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
-import com.microsoft.sqlserver.jdbc.SQLServerException;
-import java.sql.Connection;
-import java.sql.SQLException;
-import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
@@ -18,13 +14,12 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.core.NestedExceptionUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
 import static pbl6.ctsv.drl.fixture.DrlDossierFixture.*;
+import static pbl6.ctsv.drl.fixture.DrlSqlTestSupport.assertSqlError;
+import static pbl6.ctsv.drl.fixture.DrlSqlTestSupport.jdbc;
 
 /** D14-01/02: real SQL Server constraints and locks, not PDF/storage/CA acceptance. */
 @Tag("drl-sql")
@@ -96,13 +91,10 @@ class DrlDossierFreezeIT {
             closeClass(jdbc, data.root());
             pair(jdbc, data.root());
             complete(jdbc, data.root());
-            var failure = catchThrowable(() ->
+            var sql = assertSqlError(51716, () ->
                     jdbc.update("UPDATE dbo.RLLopDot SET NgayLapHoSo=" + expression + " WHERE ID=?", data.root()));
-            assertThat(sqlError(failure)).isEqualTo(51716);
-            assertThat(NestedExceptionUtils.getMostSpecificCause(failure))
-                    .isInstanceOfSatisfying(SQLServerException.class, sql ->
-                            assertThat(sql.getSQLServerError().getProcedureName())
-                                    .isIn("TR_RLLopDot_HoSo", "dbo.TR_RLLopDot_HoSo"));
+            assertThat(sql.getSQLServerError().getProcedureName())
+                    .isIn("TR_RLLopDot_HoSo", "dbo.TR_RLLopDot_HoSo");
         });
     }
 
@@ -309,22 +301,21 @@ class DrlDossierFreezeIT {
                         try {
                             var jdbc = jdbc(child);
                             waitingSession.complete(jdbc.queryForObject("SELECT @@SPID", Integer.class));
-                            Throwable failure = catchThrowable(() -> {
+                            return assertSqlError(51716, () -> {
                                 switch (kind) {
                                     case "meeting" -> jdbc.update("UPDATE dbo.RLHopLop SET NoiDung=N'late' WHERE ID=?", data.meeting());
                                     case "attendance" -> jdbc.update("UPDATE dbo.RLPhieu SET ThamDuHop=2 WHERE ID=?", data.first());
                                     case "document" -> jdbc.update("DELETE dbo.RLVanBanKy WHERE LopDotID=?", data.root());
                                     default -> throw new AssertionError(kind);
                                 }
-                            });
-                            return sqlError(failure);
+                            }).getErrorCode();
                         } finally {
                             child.rollback();
                         }
                     }
                 });
                 int session = waitingSession.get(5, TimeUnit.SECONDS);
-                awaitSqlBlock(session, owner);
+                DrlSqlTestSupport.awaitSqlBlock(source, session, owner);
                 assertThat(write.isDone()).isFalse();
                 completion.commit();
                 assertThat(write.get(5, TimeUnit.SECONDS)).isEqualTo(51716);
@@ -370,7 +361,7 @@ class DrlDossierFreezeIT {
                         }
                     }
                 });
-                awaitSqlBlock(waitingSession.get(5, TimeUnit.SECONDS), owner);
+                DrlSqlTestSupport.awaitSqlBlock(source, waitingSession.get(5, TimeUnit.SECONDS), owner);
                 assertThat(completion.isDone()).isFalse();
                 meeting.rollback();
                 assertThat(completion.get(5, TimeUnit.SECONDS)).isTrue();
@@ -422,7 +413,7 @@ class DrlDossierFreezeIT {
                         }
                     }
                 });
-                awaitSqlBlock(waitingSession.get(5, TimeUnit.SECONDS), owner);
+                DrlSqlTestSupport.awaitSqlBlock(source, waitingSession.get(5, TimeUnit.SECONDS), owner);
                 rejects(1222, () -> ordered.update("UPDATE dbo.RLPhieu SET ThamDuHop = 2 WHERE ID = ?", data.first()));
                 attendance.rollback();
                 assertThat(edit.get(5, TimeUnit.SECONDS)).isOne();
@@ -437,25 +428,6 @@ class DrlDossierFreezeIT {
         }
     }
 
-    private static void awaitSqlBlock(int waiter, int owner) throws Exception {
-        try (var connection = source.getConnection()) {
-            var observer = jdbc(connection);
-            long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-            while (System.nanoTime() < deadline) {
-                if (observer.queryForObject("""
-                        SELECT COUNT(*) FROM sys.dm_exec_requests
-                        WHERE session_id=? AND blocking_session_id=? AND wait_type LIKE 'LCK_M_%'
-                        """, Integer.class, waiter, owner) == 1) return;
-                Thread.sleep(25);
-            }
-        }
-        throw new AssertionError("Expected SQL session " + waiter + " to wait on transaction " + owner);
-    }
-
-    private static JdbcTemplate jdbc(Connection connection) {
-        return new JdbcTemplate(new SingleConnectionDataSource(connection, true));
-    }
-
     private static ClassData createInOpenRound(JdbcTemplate jdbc) {
         ClassData data = createWithRevision(jdbc);
         jdbc.update("UPDATE dbo.RLDot SET TrangThai=1 WHERE ID=?", data.round());
@@ -463,29 +435,11 @@ class DrlDossierFreezeIT {
     }
 
     private static void withFixture(Scenario scenario) throws Exception {
-        try (var connection = source.getConnection()) {
-            connection.setAutoCommit(false);
-            try {
-                var jdbc = jdbc(connection);
-                scenario.run(jdbc, createInOpenRound(jdbc));
-            } finally {
-                // A socket timeout closes the connection. Preserve that original
-                // test failure instead of replacing it with a rollback error.
-                if (!connection.isClosed()) connection.rollback();
-            }
-        }
+        DrlSqlTestSupport.inRollback(source, (connection, jdbc) -> scenario.run(jdbc, createInOpenRound(jdbc)));
     }
 
     private static void rejects(int error, Runnable operation) {
-        assertThat(sqlError(catchThrowable(operation::run))).isEqualTo(error);
-    }
-
-    private static int sqlError(Throwable failure) {
-        assertThat(failure).as("SQL operation must fail").isNotNull();
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof SQLException sql) return sql.getErrorCode();
-        }
-        throw new AssertionError("Expected a SQL Server error", failure);
+        assertSqlError(error, operation);
     }
 
     @FunctionalInterface

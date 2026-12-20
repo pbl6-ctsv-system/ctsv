@@ -2,8 +2,8 @@ package pbl6.ctsv.drl.round;
 
 import org.junit.jupiter.api.Tag;
 import pbl6.ctsv.drl.fixture.DrlDossierFixture;
+import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
-import com.microsoft.sqlserver.jdbc.SQLServerException;
 import java.math.BigDecimal;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -12,12 +12,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.core.NestedExceptionUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
 
 @Tag("drl-sql")
 class DrlRoundScheduleIT {
@@ -87,11 +84,46 @@ class DrlRoundScheduleIT {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"BatDauSV = DATEADD(hour, 1, BatDauSV)", "KetThucSV = DATEADD(hour, 1, KetThucSV)",
-            "BatDauLop = DATEADD(hour, 1, BatDauLop)", "KetThucLop = DATEADD(hour, -1, KetThucLop)"})
+    @ValueSource(strings = {"BatDauSV = DATEADD(hour, 1, BatDauSV)", "BatDauSV = DATEADD(hour, -1, BatDauSV)",
+            "KetThucSV = DATEADD(hour, 1, KetThucSV)", "KetThucSV = DATEADD(hour, -1, KetThucSV)",
+            "BatDauLop = DATEADD(hour, 1, BatDauLop)", "BatDauLop = DATEADD(hour, -1, BatDauLop)",
+            "KetThucLop = DATEADD(hour, -1, KetThucLop)"})
     void onlyClassDeadlineExtensionsAreAllowedOnceClassScoringStarts(String change) throws Exception {
-        withClass((jdbc, data) -> rejects(51719, () -> jdbc.update(
-                "UPDATE dbo.RLDot SET " + change + " WHERE ID = ?", data.round())));
+        withClass((jdbc, data) -> {
+            jdbc.update("UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ?", data.round());
+            rejects(51719, () -> jdbc.update("UPDATE dbo.RLDot SET " + change + " WHERE ID = ?", data.round()));
+        });
+    }
+
+    @Test
+    void draftCanRescheduleAllMilestonesAfterOriginalClassStart() throws Exception {
+        withClass((jdbc, data) -> {
+            assertThat(jdbc.update("""
+                    UPDATE dbo.RLDot SET BatDauSV = DATEADD(day, 1, t), KetThucSV = DATEADD(day, 2, t),
+                                         BatDauLop = DATEADD(day, 2, t), KetThucLop = DATEADD(day, 3, t)
+                    FROM (VALUES (SYSDATETIMEOFFSET())) AS schedule(t)
+                    WHERE ID = ? AND TrangThai = 0 AND BatDauLop <= t
+                    """, data.round())).isOne();
+        });
+    }
+
+    @Test
+    void removingLastBallotDoesNotReenableDeletingTheRound() throws Exception {
+        withClass((jdbc, data) -> {
+            jdbc.update("DELETE FROM dbo.RLHopLop WHERE LopDotID = ?", data.root());
+            jdbc.update("DELETE FROM dbo.RLPhieu WHERE LopDotID = ?", data.root());
+            jdbc.update("DELETE FROM dbo.RLLopDot WHERE ID = ?", data.root());
+            jdbc.update("DELETE FROM dbo.RLKhoaDot WHERE ID = ?", data.facultyRound());
+            rejects(51730, () -> jdbc.update("DELETE FROM dbo.RLDot WHERE ID = ?", data.round()));
+        });
+    }
+
+    @Test
+    void openedRosterCannotLoseAnUnscoredStudent() throws Exception {
+        withClass((jdbc, data) -> {
+            jdbc.update("UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ?", data.round());
+            rejects(51730, () -> jdbc.update("DELETE FROM dbo.RLPhieu WHERE ID = ?", data.second()));
+        });
     }
 
     @Test
@@ -219,7 +251,19 @@ class DrlRoundScheduleIT {
     }
 
     @Test
-    void classMilestonesCannotBeClearedOnceRecorded() throws Exception {
+    void classMilestonesCannotBeClearedOrBypassedOutOfOrder() throws Exception {
+        withClass((jdbc, data) -> {
+            DrlDossierFixture.closeClass(jdbc, data.root());
+            rejects(51718, () -> jdbc.update("UPDATE dbo.RLLopDot SET NgayGuiKhoa = SYSUTCDATETIME() WHERE ID = ?",
+                    data.root()));
+        });
+        withClass((jdbc, data) -> {
+            DrlDossierFixture.closeClass(jdbc, data.root());
+            DrlDossierFixture.pair(jdbc, data.root());
+            DrlDossierFixture.complete(jdbc, data.root());
+            rejects(51718, () -> jdbc.update("UPDATE dbo.RLLopDot SET NgayKhoaKy = SYSUTCDATETIME() WHERE ID = ?",
+                    data.root()));
+        });
         withClass((jdbc, data) -> {
             DrlDossierFixture.closeClass(jdbc, data.root());
             DrlDossierFixture.pair(jdbc, data.root());
@@ -229,6 +273,15 @@ class DrlRoundScheduleIT {
                         NgayGuiKhoa = SYSUTCDATETIME(), NgayKhoaKy = SYSUTCDATETIME() WHERE ID = ?
                     """, data.root());
             rejects(51718, () -> jdbc.update("UPDATE dbo.RLLopDot SET NgayKhoaKy = NULL WHERE ID = ?", data.root()));
+        });
+        withClass((jdbc, data) -> {
+            DrlDossierFixture.closeClass(jdbc, data.root());
+            DrlDossierFixture.pair(jdbc, data.root());
+            DrlDossierFixture.complete(jdbc, data.root());
+            jdbc.update("UPDATE dbo.RLLopDot SET XacNhanGVCN = 1, NgayXNGVCN = SYSUTCDATETIME() WHERE ID = ?",
+                    data.root());
+            rejects(51718, () -> jdbc.update("UPDATE dbo.RLLopDot SET XacNhanGVCN = 0, NgayXNGVCN = NULL WHERE ID = ?",
+                    data.root()));
         });
     }
 
@@ -257,21 +310,10 @@ class DrlRoundScheduleIT {
 
     private static void withClass(Function<JdbcTemplate, DrlDossierFixture.ClassData> fixture,
                                   BiConsumer<JdbcTemplate, DrlDossierFixture.ClassData> scenario) throws Exception {
-        try (var connection = source.getConnection()) {
-            connection.setAutoCommit(false);
-            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
-            try {
-                scenario.accept(jdbc, fixture.apply(jdbc));
-            } finally {
-                connection.rollback();
-            }
-        }
+        DrlSqlTestSupport.inRollback(source, (connection, jdbc) -> scenario.accept(jdbc, fixture.apply(jdbc)));
     }
 
     private static void rejects(int errorCode, Runnable write) {
-        Throwable failure = catchThrowable(write::run);
-        assertThat(failure).as("SQL Server error %s", errorCode).isNotNull();
-        assertThat(NestedExceptionUtils.getMostSpecificCause(failure))
-                .isInstanceOfSatisfying(SQLServerException.class, sql -> assertThat(sql.getErrorCode()).isEqualTo(errorCode));
+        DrlSqlTestSupport.assertSqlError(errorCode, write);
     }
 }

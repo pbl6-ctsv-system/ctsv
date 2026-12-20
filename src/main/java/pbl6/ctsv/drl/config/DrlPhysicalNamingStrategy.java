@@ -23,6 +23,7 @@ public final class DrlPhysicalNamingStrategy extends CamelCaseToUnderscoresNamin
             "ThuTu", "NhomTieuChiID", "MaNoiDung", "LoaiDong",
             "TieuChiChaID", "NoiDung", "MucLuc", "DiemToiThieu",
             "TenXepLoai", "MaDot", "TenDot", "HocKyID",
+            "DaTungCoSinhVien", "LoaiLopGhep", "KhoaHocID", "MaKhoaHoc", "HeDaoTao", "LopDaoTaoID",
             "BatDauSV", "KetThucSV", "BatDauLop", "KetThucLop",
             "BatDauKhoa", "KetThucKhoa", "TrangThai", "DotID",
             "KhoaID", "DaiDienKhoaID", "NgayGuiCTSV", "KhoaDotID",
@@ -42,13 +43,17 @@ public final class DrlPhysicalNamingStrategy extends CamelCaseToUnderscoresNamin
 
     @Override
     public Identifier toPhysicalTableName(Identifier name, JdbcEnvironment environment) {
-        if (exact(name, TABLES)) return name;
+        if (exact(name, TABLES)) {
+            return name;
+        }
         return super.toPhysicalTableName(name, environment);
     }
 
     @Override
     public Identifier toPhysicalColumnName(Identifier name, JdbcEnvironment environment) {
-        if (exact(name, COLUMNS)) return name;
+        if (exact(name, COLUMNS)) {
+            return name;
+        }
         return super.toPhysicalColumnName(name, environment);
     }
 

@@ -13,4 +13,10 @@ public class RlDotPhienBan extends DrlAggregateVersion {
     @Id
     @Column(name = "`DotID`", nullable = false)
     private Long dotId;
+
+    protected RlDotPhienBan() {}
+
+    public Long getDotId() {
+        return dotId;
+    }
 }

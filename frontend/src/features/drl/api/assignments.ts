@@ -1,243 +1,423 @@
-import { apiJson, type ApiJsonResult } from '../../../shared/api/http';
+import { apiJson } from '../../../shared/api/http';
 import type { AuthClient } from '../../../shared/types/api';
-import { isRoundUtcTime } from '../shared/roundTime';
+import { isUtcTimestamp } from '../shared/roundTime';
 import {
-  checkedId, checkedKeyword, checkedTag, isCount, isId, isLabel, isObject,
-  pagination, parseCollection, roundPath,
+  checkedId,
+  checkedKeyword,
+  checkedTag,
+  isActions,
+  isCount,
+  isId,
+  isLabel,
+  isObject,
+  pagination,
+  parseCollection,
+  roundPath,
 } from './codec';
-import type { AssignmentRole, RosterCollection, RosterOption } from './roster';
-import { roundSnapshot, type RoundDetail, type RoundStatus, type Tagged } from './rounds';
+import {
+  isRosterOption,
+  type AdvisorScope,
+  type OptionPage,
+} from './roster';
+import {
+  isRoundStatus,
+  isSchedule,
+  parseRoundDetail,
+  type RoundSchedule,
+  type RoundStatus,
+  type TaggedRound,
+} from './rounds';
 
-export type Person = RosterOption;
-export type ScopeRef = { kind: 'class' | 'faculty'; id: string };
+export type AssignmentIssue = 'MISSING' | 'INVALID' | 'SCOPE_CHANGED';
+export type AssignmentBlockReason = 'SIGNED' | 'SIGNING_UNVERIFIED';
 
-export interface AssignmentPosition {
-  assigned: Person | null;
-  suggested: Person | null;
-  issue: 'MISSING' | 'INVALID' | 'SCOPE_CHANGED' | null;
-  blockedBy: 'SIGNED' | 'SIGNING_PENDING' | 'SIGNING_UNVERIFIED' | null;
-  allowedActions: string[];
-}
-
-interface Scope {
-  roundId: string;
-  status: RoundStatus;
-  facultyRoundId: string;
+export interface AssignmentPerson {
+  id: string;
+  code: string | null;
   name: string | null;
   allowedActions: string[];
 }
 
-export interface ClassScope extends Scope {
+export interface AssignmentPosition {
+  assigned: AssignmentPerson | null;
+  issue: AssignmentIssue | null;
+  blockedBy: AssignmentBlockReason | null;
+  allowedActions: string[];
+}
+
+export interface AssignmentFaculty {
+  roundId: string;
+  status: RoundStatus;
+  facultyRoundId: string;
+  facultyId: string;
+  name: string | null;
+  representative: AssignmentPosition;
+  allowedActions: string[];
+}
+
+export interface AssignmentClassroom {
+  roundId: string;
+  status: RoundStatus;
   classRoundId: string;
+  facultyRoundId: string;
   evaluationClassId: string;
+  hasCombinedStudents?: boolean;
+  name: string | null;
   ballotCount: number;
   advisorConfirmed: boolean;
   advisorConfirmedAt: string | null;
   leader: AssignmentPosition;
   advisor: AssignmentPosition;
+  allowedActions: string[];
 }
 
-export interface FacultyScope extends Scope {
-  facultyId: string;
-  representative: AssignmentPosition;
+export interface AssignmentOpening {
+  title: string;
+  semesterCode: string | null;
+  semesterName: string | null;
+  formCode: string;
+  formVersion: number;
+  schedule: RoundSchedule;
+  started: boolean;
+  expired: boolean;
 }
 
 export interface AssignmentOverview {
   roundId: string;
   status: RoundStatus;
   ballotCount: number;
-  facultyScopes: FacultyScope[];
-  classScopes: ClassScope[];
+  facultyScopes: AssignmentFaculty[];
+  classScopes: AssignmentClassroom[];
+  opening?: AssignmentOpening | null;
   allowedActions: string[];
 }
 
-function actions(value: unknown, allowed?: string) {
-  return Array.isArray(value) && (value.length === 0 ||
-    (allowed !== undefined && value.length === 1 && value[0] === allowed));
+export interface TaggedAssignmentOverview {
+  detail: AssignmentOverview;
+  etag: string | null;
 }
 
-function isPerson(value: unknown): value is Person {
-  return isObject(value) && isId(value.id) && isLabel(value.code) && isLabel(value.name) &&
-    actions(value.allowedActions);
+export interface TaggedAssignmentClassroom {
+  detail: AssignmentClassroom;
+  etag: string | null;
 }
 
-function isStatus(value: unknown): value is RoundStatus {
-  return value === 'DRAFT' || value === 'OPEN' || value === 'PUBLISHED';
+export interface TaggedAssignmentFaculty {
+  detail: AssignmentFaculty;
+  etag: string | null;
 }
 
-function isPosition(value: unknown, status: RoundStatus): value is AssignmentPosition {
-  if (!isObject(value) || (value.assigned !== null && !isPerson(value.assigned)) ||
-      (value.suggested !== null && !(status === 'DRAFT' && value.assigned === null &&
-        value.issue === 'MISSING' && isPerson(value.suggested)))) {
-    return false;
-  }
-  const { issue, blockedBy, allowedActions } = value;
-  if (status === 'PUBLISHED') {
-    return issue === null && blockedBy === null && actions(allowedActions);
-  }
-  if (blockedBy !== null && !(status === 'OPEN' &&
-      (blockedBy === 'SIGNED' || blockedBy === 'SIGNING_PENDING' || blockedBy === 'SIGNING_UNVERIFIED'))) {
-    return false;
-  }
-  if (issue === 'SCOPE_CHANGED') {
-    return actions(allowedActions);
-  }
-  return (value.assigned === null ? issue === 'MISSING' : issue === null || issue === 'INVALID') &&
-    actions(allowedActions, blockedBy ? undefined : status === 'DRAFT' ? 'update' : 'reassign');
+export interface SaveClassAssignmentPayload {
+  leaderStudentId: string | null;
+  advisorStaffId: string | null;
+  reason?: string | null;
 }
 
-function isScope(value: unknown, roundId: string): value is Scope & Record<string, unknown> {
-  return isObject(value) && value.roundId === roundId && isStatus(value.status) &&
-    isId(value.facultyRoundId) && isLabel(value.name);
+export interface SaveFacultyAssignmentPayload {
+  representativeStaffId: string | null;
+  reason?: string | null;
 }
 
-function isClass(value: unknown, roundId: string): value is ClassScope {
-  return isScope(value, roundId) && isId(value.classRoundId) && isId(value.evaluationClassId) &&
-    isCount(value.ballotCount) && typeof value.advisorConfirmed === 'boolean' &&
-    (value.advisorConfirmedAt === null || isRoundUtcTime(value.advisorConfirmedAt)) &&
-    isPosition(value.leader, value.status) && isPosition(value.advisor, value.status) &&
-    actions(value.allowedActions, value.leader.allowedActions[0] ?? value.advisor.allowedActions[0]);
-}
-
-function isFaculty(value: unknown, roundId: string): value is FacultyScope {
-  return isScope(value, roundId) && isId(value.facultyId) && !('classRoundId' in value) &&
-    isPosition(value.representative, value.status) &&
-    actions(value.allowedActions, value.representative.allowedActions[0]);
-}
-
-function isOverview(value: unknown, roundId: string): value is AssignmentOverview {
-  if (!isObject(value) || value.roundId !== roundId || !isStatus(value.status) || !isCount(value.ballotCount) ||
-      !Array.isArray(value.facultyScopes) || !Array.isArray(value.classScopes)) {
-    return false;
-  }
-  const faculties = new Set<string>();
-  let lastFaculty = 0n;
-  let lastClass = 0n;
-  let ballots = 0;
-  let ready = value.status === 'DRAFT' && value.ballotCount > 0;
-  for (const row of value.facultyScopes) {
-    if (!isFaculty(row, roundId) || row.status !== value.status || BigInt(row.facultyRoundId) <= lastFaculty) {
-      return false;
+export type AssignmentOptionsQuery =
+  | {
+      role: 'REPRESENTATIVE';
+      facultyRoundId: string;
+      keyword?: string;
+      page: number;
+      size: number;
     }
-    lastFaculty = BigInt(row.facultyRoundId);
-    faculties.add(row.facultyRoundId);
-    ready &&= row.representative.issue === null;
-  }
-  for (const row of value.classScopes) {
-    if (!isClass(row, roundId) || row.status !== value.status || BigInt(row.classRoundId) <= lastClass ||
-        !faculties.has(row.facultyRoundId)) {
-      return false;
+  | {
+      role: 'LEADER';
+      classRoundId: string;
+      keyword?: string;
+      page: number;
+      size: number;
     }
-    lastClass = BigInt(row.classRoundId);
-    ballots += row.ballotCount;
-    ready &&= row.leader.issue === null && row.advisor.issue === null;
+  | {
+      role: 'ADVISOR';
+      classRoundId: string;
+      advisorScope?: AdvisorScope;
+      keyword?: string;
+      page: number;
+      size: number;
+    };
+
+const ADVISOR_SCOPES = new Set<string>(['MANAGING_FACULTY', 'ALL_FACULTIES']);
+const ISSUES = new Set<string>(['MISSING', 'INVALID', 'SCOPE_CHANGED']);
+const BLOCK_REASONS = new Set<string>(['SIGNED', 'SIGNING_UNVERIFIED']);
+
+function assignmentPath(roundId: string): string {
+  return `${roundPath(roundId)}/phan-cong`;
+}
+
+function isAssignmentPerson(value: unknown): value is AssignmentPerson {
+  return isObject(value)
+    && isId(value.id)
+    && isLabel(value.code)
+    && isLabel(value.name)
+    && isActions(value.allowedActions);
+}
+
+function isAssignmentPosition(value: unknown): value is AssignmentPosition {
+  return isObject(value)
+    && (value.assigned === null || isAssignmentPerson(value.assigned))
+    && (value.issue === null || (typeof value.issue === 'string' && ISSUES.has(value.issue)))
+    && (value.blockedBy === null || (typeof value.blockedBy === 'string' && BLOCK_REASONS.has(value.blockedBy)))
+    && isActions(value.allowedActions);
+}
+
+function isAssignmentFaculty(value: unknown, expectedRoundId?: string): value is AssignmentFaculty {
+  return isObject(value)
+    && isId(value.roundId)
+    && (expectedRoundId === undefined || value.roundId === expectedRoundId)
+    && isRoundStatus(value.status)
+    && isId(value.facultyRoundId)
+    && isId(value.facultyId)
+    && isLabel(value.name)
+    && isAssignmentPosition(value.representative)
+    && isActions(value.allowedActions);
+}
+
+function isAssignmentClassroom(value: unknown, expectedRoundId?: string): value is AssignmentClassroom {
+  return isObject(value)
+    && isId(value.roundId)
+    && (expectedRoundId === undefined || value.roundId === expectedRoundId)
+    && isRoundStatus(value.status)
+    && isId(value.classRoundId)
+    && isId(value.facultyRoundId)
+    && isId(value.evaluationClassId)
+    && (value.hasCombinedStudents === undefined || typeof value.hasCombinedStudents === 'boolean')
+    && isLabel(value.name)
+    && isCount(value.ballotCount)
+    && typeof value.advisorConfirmed === 'boolean'
+    && (value.advisorConfirmedAt === null || isUtcTimestamp(value.advisorConfirmedAt))
+    && isAssignmentPosition(value.leader)
+    && isAssignmentPosition(value.advisor)
+    && isActions(value.allowedActions);
+}
+
+function isOpening(value: unknown): value is AssignmentOpening {
+  return isObject(value)
+    && typeof value.title === 'string'
+    && isLabel(value.semesterCode)
+    && isLabel(value.semesterName)
+    && typeof value.formCode === 'string'
+    && isCount(value.formVersion) && value.formVersion > 0
+    && isSchedule(value.schedule)
+    && typeof value.started === 'boolean'
+    && typeof value.expired === 'boolean';
+}
+
+function isAssignmentOverview(value: unknown, expectedRoundId: string): value is AssignmentOverview {
+  return isObject(value)
+    && value.roundId === expectedRoundId
+    && isRoundStatus(value.status)
+    && isCount(value.ballotCount)
+    && Array.isArray(value.facultyScopes)
+    && value.facultyScopes.every(item => isAssignmentFaculty(item, expectedRoundId))
+    && Array.isArray(value.classScopes)
+    && value.classScopes.every(item => isAssignmentClassroom(item, expectedRoundId))
+    && isActions(value.allowedActions)
+    && (value.status === 'DRAFT'
+      ? isOpening(value.opening) && !(value.opening.expired && value.allowedActions.includes('open'))
+      : value.opening == null && !value.allowedActions.includes('open'));
+}
+
+function parseAssignmentClassroom(
+  data: unknown,
+  expectedRoundId: string,
+  expectedClassRoundId: string,
+  etag: string | null,
+): TaggedAssignmentClassroom {
+  if (!isAssignmentClassroom(data, expectedRoundId) || data.classRoundId !== expectedClassRoundId) {
+    throw new Error('Dữ liệu phân công lớp không khớp với lớp đã chọn.');
   }
-  return ballots === value.ballotCount && actions(value.allowedActions, ready ? 'open' : undefined);
+  const requiresTag = data.status !== 'PUBLISHED';
+  return {
+    detail: data,
+    etag: requiresTag ? checkedTag(etag) : (etag === null ? null : checkedTag(etag)),
+  };
 }
 
-export async function getAssignments(
-  client: AuthClient, roundId: string, signal: AbortSignal,
-): Promise<Tagged<AssignmentOverview>> {
-  const { data, etag, status } = await apiJson<unknown>(client, roundPath(roundId) + '/phan-cong', { signal });
-  if (status !== 200 || !isOverview(data, roundId)) {
-    throw new Error('Dữ liệu phân công chưa đầy đủ hoặc không khớp với đợt đang xem.');
+function parseAssignmentFaculty(
+  data: unknown,
+  expectedRoundId: string,
+  expectedFacultyRoundId: string,
+  etag: string | null,
+): TaggedAssignmentFaculty {
+  if (!isAssignmentFaculty(data, expectedRoundId) || data.facultyRoundId !== expectedFacultyRoundId) {
+    throw new Error('Dữ liệu phân công Khoa không khớp với Khoa đã chọn.');
   }
-  return { data, etag: data.status === 'DRAFT' ? checkedTag(etag) : null };
+  const requiresTag = data.status !== 'PUBLISHED';
+  return {
+    detail: data,
+    etag: requiresTag ? checkedTag(etag) : (etag === null ? null : checkedTag(etag)),
+  };
 }
 
-function scopePath(roundId: string, ref: ScopeRef) {
-  return roundPath(roundId) + '/phan-cong/' + (ref.kind === 'class' ? 'lop/' : 'khoa/') + checkedId(ref.id);
-}
-
-function scopeSnapshot(
-  { data, status, etag }: ApiJsonResult<unknown>, roundId: string, ref: ScopeRef,
-): Tagged<ClassScope | FacultyScope> {
-  if (status !== 200 || !(
-    (ref.kind === 'class' && isClass(data, roundId) && data.classRoundId === ref.id) ||
-    (ref.kind === 'faculty' && isFaculty(data, roundId) && data.facultyRoundId === ref.id)
-  )) {
-    throw new Error('Dữ liệu phân công không khớp với phạm vi đang xem.');
+function normalizeOptionalId(value: string | null): string | null {
+  if (value === null) {
+    return null;
   }
-  return { data, etag: data.status === 'PUBLISHED' ? null : checkedTag(etag) };
+  return checkedId(value);
 }
 
-export async function getAssignment(
-  client: AuthClient, roundId: string, ref: ScopeRef, signal: AbortSignal,
-): Promise<Tagged<ClassScope | FacultyScope>> {
-  return scopeSnapshot(await apiJson<unknown>(client, scopePath(roundId, ref), { signal }), roundId, ref);
+function normalizeReason(reason: string | null | undefined): string | null {
+  if (reason === undefined || reason === null) {
+    return null;
+  }
+  const trimmed = reason.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
-export async function listPeople(
-  client: AuthClient, roundId: string, role: AssignmentRole, scopeId: string, keyword: string,
-  page: number, signal: AbortSignal,
-): Promise<RosterCollection<Person>> {
-  const term = checkedKeyword(keyword, 'Từ khóa tìm người không được vượt quá 200 ký tự.');
-  const scope = role === 'REPRESENTATIVE' ? 'facultyRoundId' : 'classRoundId';
-  const otherScope = role === 'REPRESENTATIVE' ? 'classRoundId' : 'facultyRoundId';
-  const query = pagination(page, 20);
-  query.set('role', role);
-  query.set(scope, checkedId(scopeId));
+export async function getAssignmentOverview(
+  client: AuthClient,
+  roundId: string,
+  signal: AbortSignal,
+): Promise<TaggedAssignmentOverview> {
+  const id = checkedId(roundId);
+  const { data, etag } = await apiJson<unknown>(client, assignmentPath(id), { signal });
+  if (!isAssignmentOverview(data, id)) {
+    throw new Error('Dữ liệu tổng quan phân công không hợp lệ.');
+  }
+  const requiresTag = data.status === 'DRAFT' && data.allowedActions.includes('open');
+  return {
+    detail: data,
+    etag: requiresTag
+      ? checkedTag(etag)
+      : (etag === null ? null : checkedTag(etag)),
+  };
+}
+
+export async function getAssignmentClass(
+  client: AuthClient,
+  roundId: string,
+  classRoundId: string,
+  signal: AbortSignal,
+): Promise<TaggedAssignmentClassroom> {
+  const rId = checkedId(roundId);
+  const cId = checkedId(classRoundId);
+  const { data, etag } = await apiJson<unknown>(client, `${assignmentPath(rId)}/lop/${cId}`, { signal });
+  return parseAssignmentClassroom(data, rId, cId, etag);
+}
+
+export async function getAssignmentFaculty(
+  client: AuthClient,
+  roundId: string,
+  facultyRoundId: string,
+  signal: AbortSignal,
+): Promise<TaggedAssignmentFaculty> {
+  const rId = checkedId(roundId);
+  const fId = checkedId(facultyRoundId);
+  const { data, etag } = await apiJson<unknown>(client, `${assignmentPath(rId)}/khoa/${fId}`, { signal });
+  return parseAssignmentFaculty(data, rId, fId, etag);
+}
+
+export async function listAssignmentOptions(
+  client: AuthClient,
+  roundId: string,
+  query: AssignmentOptionsQuery,
+  signal: AbortSignal,
+): Promise<OptionPage> {
+  const rId = checkedId(roundId);
+  const params = pagination(query.page, query.size);
+
+  let scopeParam: 'facultyRoundId' | 'classRoundId';
+  let scopeId: string;
+  if (query.role === 'REPRESENTATIVE') {
+    scopeParam = 'facultyRoundId';
+    scopeId = checkedId(query.facultyRoundId);
+    params.set('role', query.role);
+    params.set('facultyRoundId', scopeId);
+  } else if (query.role === 'LEADER') {
+    scopeParam = 'classRoundId';
+    scopeId = checkedId(query.classRoundId);
+    params.set('role', query.role);
+    params.set('classRoundId', scopeId);
+  } else if (query.role === 'ADVISOR') {
+    scopeParam = 'classRoundId';
+    scopeId = checkedId(query.classRoundId);
+    params.set('role', query.role);
+    params.set('classRoundId', scopeId);
+    if (query.advisorScope !== undefined) {
+      if (!ADVISOR_SCOPES.has(query.advisorScope)) {
+        throw new Error('Phạm vi tìm kiếm GVCN không hợp lệ.');
+      }
+      params.set('advisorScope', query.advisorScope);
+    }
+  } else {
+    throw new Error('Vai trò phân công không hợp lệ.');
+  }
+
+  const term = checkedKeyword(query.keyword);
   if (term) {
-    query.set('keyword', term);
+    params.set('keyword', term);
   }
-  const { data, status } = await apiJson<unknown>(client, roundPath(roundId) + '/phan-cong/lua-chon?' + query, { signal });
-  const result = parseCollection(data, page, 20, isPerson, roundId, list => list.length === 0);
-  const meta: Record<string, unknown> = result.meta;
-  if (status !== 200 || meta.role !== role || meta[scope] !== scopeId || otherScope in meta) {
-    throw new Error('Danh sách người phụ trách không khớp với vị trí đang chọn.');
-  }
-  return result as RosterCollection<Person>;
-}
 
-function personId(id: string | null) {
-  return id === null ? null : checkedId(id);
-}
-
-async function saveScope(client: AuthClient, roundId: string, ref: ScopeRef, tag: string, body: unknown) {
-  const result = await apiJson<unknown>(client, scopePath(roundId, ref), {
-    method: 'PUT', ifMatch: checkedTag(tag), body,
-  });
-  const saved = scopeSnapshot(result, roundId, ref);
-  if (!saved.etag || saved.etag === tag) {
-    throw new Error('Chưa xác minh được phiên bản phân công sau khi lưu.');
+  const { data } = await apiJson<unknown>(client, `${assignmentPath(rId)}/lua-chon?${params}`, { signal });
+  const parsed = parseCollection(data, query.page, query.size, isRosterOption, rId);
+  const rawMeta = (data as { meta: Record<string, unknown> }).meta;
+  if (rawMeta.role !== query.role || rawMeta[scopeParam] !== scopeId) {
+    throw new Error('Dữ liệu lựa chọn phân công không khớp phạm vi đang chọn.');
   }
-  return saved;
+  return parsed;
 }
 
 export async function saveClassAssignment(
-  client: AuthClient, roundId: string, id: string, tag: string,
-  input: { leaderStudentId: string | null; advisorStaffId: string | null; reason?: string },
-): Promise<Tagged<ClassScope>> {
-  const { data, etag } = await saveScope(client, roundId, { kind: 'class', id }, tag, {
-    leaderStudentId: personId(input.leaderStudentId), advisorStaffId: personId(input.advisorStaffId), reason: input.reason,
+  client: AuthClient,
+  roundId: string,
+  classRoundId: string,
+  ifMatch: string,
+  body: SaveClassAssignmentPayload,
+): Promise<TaggedAssignmentClassroom> {
+  const rId = checkedId(roundId);
+  const cId = checkedId(classRoundId);
+  const tag = checkedTag(ifMatch);
+  const payload = {
+    leaderStudentId: normalizeOptionalId(body.leaderStudentId),
+    advisorStaffId: normalizeOptionalId(body.advisorStaffId),
+    reason: normalizeReason(body.reason),
+  };
+  const { data, etag } = await apiJson<unknown>(client, `${assignmentPath(rId)}/lop/${cId}`, {
+    method: 'PUT',
+    ifMatch: tag,
+    body: payload,
   });
-  if (!('classRoundId' in data) || (data.leader.assigned?.id ?? null) !== input.leaderStudentId ||
-      (data.advisor.assigned?.id ?? null) !== input.advisorStaffId) {
-    throw new Error('Chưa xác minh được người phụ trách lớp sau khi lưu.');
-  }
-  return { data, etag };
+  return parseAssignmentClassroom(data, rId, cId, etag);
 }
 
 export async function saveFacultyAssignment(
-  client: AuthClient, roundId: string, id: string, tag: string,
-  input: { representativeStaffId: string | null; reason?: string },
-): Promise<Tagged<FacultyScope>> {
-  const { data, etag } = await saveScope(client, roundId, { kind: 'faculty', id }, tag, {
-    representativeStaffId: personId(input.representativeStaffId), reason: input.reason,
+  client: AuthClient,
+  roundId: string,
+  facultyRoundId: string,
+  ifMatch: string,
+  body: SaveFacultyAssignmentPayload,
+): Promise<TaggedAssignmentFaculty> {
+  const rId = checkedId(roundId);
+  const fId = checkedId(facultyRoundId);
+  const tag = checkedTag(ifMatch);
+  const payload = {
+    representativeStaffId: normalizeOptionalId(body.representativeStaffId),
+    reason: normalizeReason(body.reason),
+  };
+  const { data, etag } = await apiJson<unknown>(client, `${assignmentPath(rId)}/khoa/${fId}`, {
+    method: 'PUT',
+    ifMatch: tag,
+    body: payload,
   });
-  if (!('representative' in data) || (data.representative.assigned?.id ?? null) !== input.representativeStaffId) {
-    throw new Error('Chưa xác minh được đại diện Khoa sau khi lưu.');
-  }
-  return { data, etag };
+  return parseAssignmentFaculty(data, rId, fId, etag);
 }
 
-export async function openRound(client: AuthClient, roundId: string, tag: string): Promise<Tagged<RoundDetail>> {
-  const result = await apiJson<unknown>(client, roundPath(roundId) + '/mo', {
-    method: 'POST', ifMatch: checkedTag(tag),
+export async function openRound(
+  client: AuthClient,
+  roundId: string,
+  ifMatch: string,
+): Promise<TaggedRound> {
+  const id = checkedId(roundId);
+  const tag = checkedTag(ifMatch);
+  const { data, etag } = await apiJson<unknown>(client, `${roundPath(id)}/mo`, {
+    method: 'POST',
+    ifMatch: tag,
   });
-  const opened = roundSnapshot(result, roundId, true);
-  if (result.status !== 200 || opened.data.status !== 'OPEN') {
-    throw new Error('Chưa xác minh được kết quả mở đợt.');
-  }
-  return opened;
+  return parseRoundDetail(data, id, etag);
 }

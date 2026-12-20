@@ -7,12 +7,12 @@ import { createServer } from 'vite';
 import { loginToOverview } from '../admin-browser.mjs';
 
 export const DESKTOP = { width: 1920, height: 1080 };
-export const TABLET = { width: 960, height: 540 };
+const TABLET = { width: 960, height: 540 };
 export const MOBILE = { width: 390, height: 844 };
 export const VIEWPORTS = [DESKTOP, TABLET, MOBILE];
 
-export const AUTHZ_API = '/api/ctsv/nen-tang/toi/quyen-han';
-export const DEFAULT_PROFILE = {
+const AUTHZ_API = '/api/ctsv/nen-tang/toi/quyen-han';
+const DEFAULT_PROFILE = {
   username: 'cv.demo',
   accountId: '301',
   displayName: 'Cán bộ thử nghiệm',
@@ -24,7 +24,7 @@ const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 const EXPECTED_API_CONSOLE_ERROR =
   /^Failed to load resource: (?:the server responded with a status of (?:4\d\d|5\d\d)\b|net::ERR_CONNECTION_RESET\b)/;
 
-export function asciiSlug(name) {
+function asciiSlug(name) {
   return name.normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'test';
 }
 
@@ -89,23 +89,15 @@ export async function openDrlSession(t, {
   origin,
   output,
   viewport = DESKTOP,
-  timezoneId,
-  timeout = 8000,
   profile = DEFAULT_PROFILE,
-  staffId = '501',
   permissions = ['drl.round.read', 'drl.round.manage'],
-  authzRevision = 'c3-u1',
   login = false,
-  onBootstrap,
-  onApiRequest,
   handleApi,
 }) {
-  const contextOptions = { viewport, serviceWorkers: 'block', ...(timezoneId ? { timezoneId } : {}) };
-  const context = await browser.newContext(contextOptions);
+  const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
   const page = await context.newPage();
-  page.setDefaultTimeout(timeout);
+  page.setDefaultTimeout(8000);
   const errors = [];
-  let bootstraps = 0;
 
   page.on('pageerror', error => errors.push(`pageerror: ${error.message}`));
   page.on('console', msg => {
@@ -133,14 +125,10 @@ export async function openDrlSession(t, {
     assert.deepEqual(errors, []);
   });
 
-  const getPermissions = typeof permissions === 'function' ? permissions : () => permissions;
-  const getRevision = typeof authzRevision === 'function' ? authzRevision : () => authzRevision;
-
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
     if (!url.pathname.startsWith('/api/')) return route.continue();
-    onApiRequest?.(route, url);
     switch (url.pathname) {
       case '/api/xac-thuc/dang-nhap':
       case '/api/xac-thuc/lam-moi-token':
@@ -150,19 +138,17 @@ export async function openDrlSession(t, {
       case '/api/shcn/lich-cua-toi/quyen':
         return route.fulfill({ json: { xemLich: false } });
       case AUTHZ_API: {
-        bootstraps++;
-        onBootstrap?.();
-        const rev = getRevision();
+        const rev = 'c3-u1';
         return route.fulfill({
           headers: { 'X-Authz-Revision': rev },
           json: {
             authzRevision: rev,
-            identity: { userId: profile.accountId, studentId: null, staffId },
+            identity: { userId: profile.accountId, studentId: null, staffId: '501' },
             authFunctions: ['ctsv.access'],
             platformPermissions: [],
             contextualAreas: {},
             degradedModules: [],
-            managementPermissions: { DRL: getPermissions() },
+            managementPermissions: { DRL: permissions },
           },
         });
       }
@@ -184,7 +170,7 @@ export async function openDrlSession(t, {
   if (login) {
     await loginToOverview(page, origin, profile);
   }
-  return { page, context, errors, bootstrapCount: () => bootstraps };
+  return { page };
 }
 
 export async function assertCleanViewport(page, label, screenshotPath) {

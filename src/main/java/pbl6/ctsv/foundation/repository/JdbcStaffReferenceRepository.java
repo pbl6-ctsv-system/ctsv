@@ -20,9 +20,9 @@ public final class JdbcStaffReferenceRepository implements StaffReferenceSource 
     private static final String STAFF_FIELDS = """
             c.id, c.ma_cb, c.ho_ten, c.nguoi_dung_id, c.don_vi_nguon_id, %s AS dang_hien_dien_nguon,
             %s AS unit_group_code,
-            CASE c.ma_chuc_vu_nguon COLLATE Latin1_General_100_BIN2
-                WHEN N'CV1209' THEN 'TRUONG_KHOA'
-                WHEN N'CV1210' THEN 'PHO_TRUONG_KHOA'
+            CASE CONVERT(varbinary(1024), c.ma_chuc_vu_nguon)
+                WHEN CONVERT(varbinary(1024), N'CV1209') THEN 'TRUONG_KHOA'
+                WHEN CONVERT(varbinary(1024), N'CV1210') THEN 'PHO_TRUONG_KHOA'
                 ELSE 'NONE' END AS faculty_position
             FROM dbo.can_bo c
             """;
@@ -81,6 +81,20 @@ public final class JdbcStaffReferenceRepository implements StaffReferenceSource 
                 OPTION (RECOMPILE)
                 """;
         return List.copyOf(jdbc.query(sql, parameters, (row, index) -> staff(row)));
+    }
+
+    @Override
+    public List<Staff> findServingStaffByUnitGroup(VerifiedSourceContext context, String groupCode) {
+        long source = requireSource(context, "staff", "units");
+        if (groupCode == null || groupCode.isBlank()) {
+            throw new IllegalArgumentException("Expected unit group code");
+        }
+        String sql = "SELECT " + STAFF + CURRENT_UNIT + SERVING + """
+                AND TRIM(u.ma_bo_phan_nguon) = :groupCode
+                ORDER BY c.ma_cb, c.id
+                """;
+        return List.copyOf(jdbc.query(sql, Map.of("source", source, "groupCode", groupCode.strip()),
+                (row, index) -> staff(row)));
     }
 
     @Override

@@ -11,7 +11,7 @@ public final class DrlRoundModels {
     public record CreateInput(String roundCode, String title, long semesterId, long formVersionId,
                               Schedule schedule) {}
 
-    public record ScheduleInput(Schedule schedule, String reason) {}
+    public record ScheduleInput(Schedule schedule, String reason, String title) {}
 
     public record DeadlineInput(Instant extendedSelfDeadline, String reason) {}
 }

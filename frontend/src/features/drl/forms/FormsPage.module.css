@@ -1,44 +1,10 @@
-.title {
-  margin: 0;
-  font-size: var(--ed-text-xl);
-  line-height: 1.25;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  text-wrap: balance;
-  color: var(--ed-text-1);
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--ed-sp-2);
-}
-
 .search {
-  composes: search from '../shared/Lists.module.css';
   width: 300px;
-}
-
-.results {
-  composes: tables from '../shared/Lists.module.css';
-  font-variant-numeric: tabular-nums;
+  max-width: 100%;
 }
 
 .results td {
   overflow-wrap: anywhere;
-}
-
-.results a {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-}
-
-.results [translate="no"] {
-  font-family: var(--ed-font-mono);
-  font-size: var(--ed-text-compact);
 }
 
 .detail {
@@ -63,7 +29,8 @@
   color: var(--ed-text-2);
 }
 
-.total strong, .criteria td:last-child {
+.total strong,
+.criteria td:last-child {
   color: var(--ed-accent);
 }
 
@@ -72,7 +39,8 @@
   white-space: pre-wrap;
 }
 
-.tree .origin, .tree .instructions {
+.tree .origin,
+.tree .instructions {
   margin-top: var(--ed-sp-2);
   color: var(--ed-text-2);
 }
@@ -94,44 +62,35 @@
   outline-offset: 2px;
 }
 
-.criteria {
-  width: 100%;
-  table-layout: fixed;
+.criteriaFrame {
   margin-top: var(--ed-sp-4);
-  border: 1px solid var(--color-border);
-  border-spacing: 0;
-  border-radius: var(--ed-r-md);
-  overflow: hidden;
-  background: var(--ed-surface);
-  text-align: left;
+  overflow-x: auto;
 }
 
-.criteria :is(th, td) {
-  padding: 10px 14px;
+.criteria {
+  table-layout: fixed;
+}
+
+.criteria tbody :is(th, td) {
   vertical-align: top;
-  text-align: inherit;
   font-weight: 500;
-}
-
-.criteria thead th {
-  background: var(--ed-accent);
-  color: var(--ed-surface);
-  font-weight: 600;
 }
 
 .criteria th:first-child {
   width: 4rem;
+}
+
+.criteria tbody th:first-child {
   text-align: center;
 }
 
 .criteria :is(th, td):last-child {
   width: 8rem;
-  text-align: right;
-  font-weight: 600;
 }
 
-.criteria tbody :is(th, td) {
-  border-top: 1px solid var(--color-border);
+.criteria tbody td:last-child {
+  text-align: right;
+  font-weight: 600;
 }
 
 .criteria td:not(:last-child, [colspan]) {
@@ -140,14 +99,15 @@
 
 .group {
   color: var(--ed-accent);
-  background: var(--color-secondary-bg);
+  background: var(--ed-accent-soft);
 }
 
 .group td:first-child {
   padding: 0;
 }
 
-.group button, .criteria summary {
+.group button,
+.criteria summary {
   display: flex;
   align-items: center;
   gap: var(--ed-sp-2);
@@ -156,7 +116,7 @@
 
 .group button {
   width: 100%;
-  padding: 10px 14px;
+  padding: 10px 12px;
   font: inherit;
   font-weight: 700;
   text-align: left;
@@ -209,55 +169,30 @@
   margin: var(--ed-sp-4) 0 var(--ed-sp-2);
 }
 
-.ratings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1px;
-  margin: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--ed-r-md);
-  overflow: hidden;
-  background: var(--color-border);
-}
-
-.ratings div {
-  flex: 1 1 6.25rem;
-  padding: var(--ed-sp-2) var(--ed-sp-1);
-  background: var(--ed-surface);
-  text-align: center;
-}
-
-.ratings dt {
-  font-weight: 600;
-  color: var(--ed-accent);
-}
-
-.ratings dd {
-  margin: 0;
-  font-size: var(--ed-text-compact);
-}
-
 @media (min-width: 641px) {
   .results table th:first-child {
     width: 46%;
   }
-
-  .results table :is(td, th):last-child {
-    text-align: right;
-  }
 }
 
 @media (max-width: 640px) {
+  .results {
+    border: 0;
+  }
+
+  .search {
+    width: 100%;
+    max-width: none;
+  }
+
   .total {
     column-gap: var(--ed-sp-3);
     font-size: var(--ed-text-compact);
   }
 
-  .ratings div {
-    flex-basis: 30%;
-  }
-
-  .criteria :is(th, td), .group button {
+  .criteria thead th,
+  .criteria :is(th, td),
+  .group button {
     padding: 10px 6px;
     font-size: var(--ed-text-compact);
   }
@@ -270,7 +205,12 @@
     width: 5.5rem;
   }
 
-  .results a, .detail button, .criteria summary {
+  .criteria tbody :is(th, td) {
+    border-top: 1px solid var(--ed-border);
+  }
+
+  .detail button,
+  .criteria summary {
     min-height: 44px;
   }
 }

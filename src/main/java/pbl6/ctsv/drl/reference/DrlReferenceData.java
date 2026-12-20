@@ -29,12 +29,6 @@ public final class DrlReferenceData {
 
     public enum EvaluationClassStatus { RESOLVED, NO_TRAINING_CLASS, NEEDS_VERIFICATION }
 
-    public record StudentBatch(SemesterStatus semesterStatus, Map<Long, StudentReferenceSource.Student> students) {
-        public StudentBatch {
-            students = Map.copyOf(students);
-        }
-    }
-
     public record EvaluationClass(long studentId, String mssv, String fullName, Long userId,
                                   ClassReference trainingClass, ClassReference evaluationClass,
                                   EvaluationClassStatus status) {}
@@ -70,23 +64,75 @@ public final class DrlReferenceData {
 
     public List<Staff> findFacultyRepresentatives(VerifiedSourceContext context, long facultyId) {
         return staff.findServingStaff(context, Set.of(facultyId),
-                Set.of(FacultyPosition.TRUONG_KHOA, FacultyPosition.PHO_TRUONG_KHOA));
+                        Set.of(FacultyPosition.TRUONG_KHOA, FacultyPosition.PHO_TRUONG_KHOA)).stream()
+                .filter(person -> FACULTY_GROUP.equals(person.unitGroupCode()))
+                .toList();
+    }
+
+    public List<Staff> findFacultyStaff(VerifiedSourceContext context) {
+        return staff.findServingStaffByUnitGroup(context, FACULTY_GROUP);
+    }
+
+    public record AssignmentStaff(Map<Long, Staff> facultyMembers, Map<Long, List<Staff>> assigned) {
+        public static final AssignmentStaff EMPTY = new AssignmentStaff(Map.of(), Map.of());
+
+        public AssignmentStaff {
+            facultyMembers = Map.copyOf(facultyMembers);
+            assigned = assigned.entrySet().stream()
+                    .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> List.copyOf(entry.getValue())));
+        }
+
+        public boolean canAdvise(long classId, long staffId) {
+            return facultyMembers.containsKey(staffId) || assigned.getOrDefault(classId, List.of()).stream()
+                    .anyMatch(person -> person.id() == staffId);
+        }
+
+        public Staff uniqueAdvisor(long classId) {
+            var teachers = assigned.getOrDefault(classId, List.of());
+            return teachers.size() == 1 ? teachers.getFirst() : null;
+        }
+
+        public Staff uniqueDean(long facultyId) {
+            Staff found = null;
+            for (Staff person : facultyMembers.values()) {
+                if (person.present() && person.position() == FacultyPosition.TRUONG_KHOA
+                        && Long.valueOf(facultyId).equals(person.employingUnitId())) {
+                    if (found != null) {
+                        return null;
+                    }
+                    found = person;
+                }
+            }
+            return found;
+        }
+    }
+
+    /** Resolve once per command or overview. A source-only assignment never extends to another class. */
+    public AssignmentStaff assignmentStaff(VerifiedSourceContext context, long semesterId, Set<Long> classIds) {
+        var members = findFacultyStaff(context).stream()
+                .collect(Collectors.toUnmodifiableMap(Staff::id, Function.identity()));
+        var assigned = classIds.isEmpty() ? Map.<Long, List<Staff>>of()
+                : staff.findAssignedHomeroomTeachers(context, semesterId, classIds);
+        return new AssignmentStaff(members, assigned);
+    }
+
+    public List<Staff> findAssignedAdvisors(VerifiedSourceContext context, long semesterId, long classId) {
+        return staff.findAssignedHomeroomTeachers(context, semesterId, Set.of(classId))
+                .getOrDefault(classId, List.of());
     }
 
     public List<Staff> findHomeroomReplacementCandidates(VerifiedSourceContext context, long evaluationClassId, String query) {
-        return staff.findStaffByClassManagingUnit(context, evaluationClassId, query);
-    }
-
-    /** Resolve source assignments before any unit-specific lookup. The caller checks the class scope. */
-    public Map<Long, Staff> findUniqueHomeroomTeachers(VerifiedSourceContext context, long semesterId,
-                                                       Set<Long> classIds) {
-        return staff.findAssignedHomeroomTeachers(context, semesterId, classIds).entrySet().stream()
-                .filter(entry -> entry.getValue().size() == 1)
-                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().getFirst()));
+        return staff.findStaffByClassManagingUnit(context, evaluationClassId, query).stream()
+                .filter(person -> FACULTY_GROUP.equals(person.unitGroupCode()))
+                .toList();
     }
 
     /** Only an unambiguous assignment to the student's resolved evaluation class can be suggested. */
-    public Map<Long, Long> findSuggestedClassLeaders(VerifiedSourceContext context, long semesterId, Set<Long> classIds) {
+    public Map<Long, EvaluationClass> findSuggestedClassLeaderDetails(VerifiedSourceContext context, long semesterId,
+                                                                      Set<Long> classIds) {
+        if (classIds.isEmpty()) {
+            return Map.of();
+        }
         var assignments = students.findAssignedClassLeaders(context, semesterId, classIds);
         var unique = assignments.values().stream().filter(ids -> ids.size() == 1)
                 .map(List::getFirst).distinct().toList();
@@ -97,14 +143,7 @@ public final class DrlReferenceData {
                 .map(DrlReferenceData::resolveEvaluationClass)
                 .filter(row -> row.evaluationClass() != null)
                 .filter(row -> List.of(row.studentId()).equals(assignments.get(row.evaluationClass().id())))
-                .collect(Collectors.toUnmodifiableMap(row -> row.evaluationClass().id(), EvaluationClass::studentId));
-    }
-
-    public StudentBatch findStudents(VerifiedSourceContext context, long semesterId, List<Long> studentIds) {
-        StudentReferenceSource.validateStudentIds(studentIds);
-        var status = students.semesterStatus(context, semesterId);
-        return new StudentBatch(status,
-                status == SemesterStatus.PRESENT ? students.findStudents(context, semesterId, studentIds) : Map.of());
+                .collect(Collectors.toUnmodifiableMap(row -> row.evaluationClass().id(), Function.identity()));
     }
 
     /** Resolves each student's evaluation class using Foundation data for a delivered semester. */

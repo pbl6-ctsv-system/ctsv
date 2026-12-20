@@ -26,8 +26,13 @@
   white-space: nowrap;
 }
 
-.tabBtn:hover {
+.tabBtn:hover:not(:disabled) {
   color: var(--ed-text-1);
+}
+
+.tabBtn:disabled {
+  color: var(--ed-text-4);
+  cursor: not-allowed;
 }
 
 .tabBtn:focus-visible {

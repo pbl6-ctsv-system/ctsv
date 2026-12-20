@@ -91,10 +91,10 @@ import static pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterStatus.PRE
 
 /** Shared real-SQL / MockMvc web harness for DRL roster and assignment IT suites. */
 public final class DrlManagementWebFixture {
-    public static final String PATH = "/api/ctsv/drl/quan-ly/dot/%d/danh-sach-xet";
+    private static final String PATH = "/api/ctsv/drl/quan-ly/dot/%d/danh-sach-xet";
     public static final String ASSIGNMENTS = "/api/ctsv/drl/quan-ly/dot/%d/phan-cong";
     public static final String MANAGE = "drl.round.manage";
-    public static final String KEY_HEADER = "Idempotency-Key";
+    private static final String KEY_HEADER = "Idempotency-Key";
     public static final String REPLAYED = "Idempotency-Replayed";
     public static final String AUDIT = "RL_THEM_DANH_SACH_XET";
     public static final ObjectMapper JSON = new ObjectMapper();
@@ -102,7 +102,7 @@ public final class DrlManagementWebFixture {
     public static final FoundationSyncReadPort SYNC = mock(FoundationSyncReadPort.class);
     public static final StudentReferenceSource STUDENTS = mock(StudentReferenceSource.class);
     public static final StaffReferenceSource STAFF = mock(StaffReferenceSource.class);
-    private static final AcademicSemesterSource SEMESTERS = mock(AcademicSemesterSource.class);
+    public static final AcademicSemesterSource SEMESTERS = mock(AcademicSemesterSource.class);
     public static final FoundationSyncReadPort.VerifiedSourceContext SNAPSHOT =
             new FoundationSyncReadPort.VerifiedSourceContext(1L, UUID.randomUUID(), null);
     public static JdbcTemplate jdbc;
@@ -118,17 +118,20 @@ public final class DrlManagementWebFixture {
     @Import({DrlRosterConfiguration.class, DrlRosterController.class, DrlProblemAdvice.class,
             DrlPathErrorResolver.class, DrlReferenceData.class,
             DrlAssignmentConfiguration.class, DrlAssignmentController.class, DrlRoundController.class})
-    public static class WebConfig {}
+    private static class WebConfig {}
 
-    public static void start() throws Exception {
+    public static synchronized void start() throws Exception {
+        if (web != null && web.isActive()) {
+            return;
+        }
         var database = DrlTestDatabase.migrateFresh();
         jdbc = new JdbcTemplate(database);
         var transactions = new JdbcTransactionManager(database);
         fixtures = new TransactionTemplate(transactions);
-        web = new AnnotationConfigWebApplicationContext();
-        web.setServletContext(new MockServletContext());
-        TestPropertyValues.of("ctsv.foundation.enabled=true", "ctsv.auth.enabled=true").applyTo(web);
-        web.addBeanFactoryPostProcessor(factory -> {
+        var context = new AnnotationConfigWebApplicationContext();
+        context.setServletContext(new MockServletContext());
+        TestPropertyValues.of("ctsv.foundation.enabled=true", "ctsv.auth.enabled=true").applyTo(context);
+        context.addBeanFactoryPostProcessor(factory -> {
             factory.registerSingleton("objectMapper", JSON);
             factory.registerSingleton("jdbcTemplate", jdbc);
             factory.registerSingleton("transactionManager", transactions);
@@ -140,22 +143,25 @@ public final class DrlManagementWebFixture {
             factory.registerSingleton("drlContextualRoleContributor",
                     new DrlContextualRoleContributor(database, Clock.systemUTC()));
         });
-        web.register(WebConfig.class);
-        web.refresh();
-        mvc = MockMvcBuilders.webAppContextSetup(web).build();
+        context.register(WebConfig.class);
+        context.refresh();
+        web = context;
+        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+        Runtime.getRuntime().addShutdownHook(new Thread(context::close, "drl-management-web-fixture-shutdown"));
     }
 
     public static void resetSourceAndPermissions() {
-        reset(ACCESS, SYNC, STUDENTS, STAFF);
+        reset(ACCESS, SYNC, STUDENTS, STAFF, SEMESTERS);
+        if (web != null && web.isActive()) {
+            web.getBean(DrlContextualRoleContributor.class).invalidate();
+        }
         when(ACCESS.checkManagement(anyLong(), eq(DRL), anyString()))
                 .thenReturn(AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED));
         when(SYNC.acquireVerifiedSnapshotGate(DrlReferenceData.REQUIRED_RESOURCES)).thenReturn(SNAPSHOT);
     }
 
     public static void stop() {
-        if (web != null) {
-            web.close();
-        }
+        // Keep the shared Spring web context warm across IT classes; closed by the JVM shutdown hook.
     }
 
     public static String assignmentTag(long actor, String path) throws Exception {
@@ -280,6 +286,15 @@ public final class DrlManagementWebFixture {
         }
         submit(actor, fixture.round(), UUID.randomUUID(), request).andExpect(status().isOk())
                 .andExpect(jsonPath("$.addedCount").value(1));
+        if (!assigned) {
+            fixtures.executeWithoutResult(status -> {
+                jdbc.update("UPDATE dbo.RLKhoaDot SET DaiDienKhoaID=NULL WHERE DotID=?", fixture.round());
+                jdbc.update("""
+                        UPDATE l SET l.LopTruongID=NULL, l.GVCNID=NULL
+                        FROM dbo.RLLopDot l JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID WHERE k.DotID=?
+                        """, fixture.round());
+            });
+        }
         return fixture;
     }
 
@@ -287,7 +302,7 @@ public final class DrlManagementWebFixture {
         return fixtures.execute(status -> {
             long semester = insert(jdbc, "INSERT dbo.hoc_ky(ma) VALUES (?)", code());
             long form = DrlFormFixture.call(jdbc, null, DrlFormFixture.createPayload(code())).id();
-            long round = insertRound(semester, form, window);
+            long round = insertRound(semester, form, window, "DRL104 API synthetic");
             if (open) {
                 jdbc.update("UPDATE dbo.RLDot SET TrangThai=1 WHERE ID=?", round);
             }
@@ -299,12 +314,16 @@ public final class DrlManagementWebFixture {
     }
 
     public static long insertRound(long semester, long form, OpenWindow window) {
+        return insertRound(semester, form, window, "DRL104 API synthetic " + code());
+    }
+
+    private static long insertRound(long semester, long form, OpenWindow window, String title) {
         long round = insert(jdbc, """
                 INSERT dbo.RLDot(MaDot,TenDot,HocKyID,BieuMauID,BatDauSV,KetThucSV,BatDauLop,KetThucLop)
-                SELECT ?,N'DRL104 API synthetic',?,?,DATEADD(hour, ?, t),DATEADD(hour, ?, t),
+                SELECT ?,?,?,?,DATEADD(hour, ?, t),DATEADD(hour, ?, t),
                        DATEADD(hour, ?, t),DATEADD(hour, ?, t)
                 FROM (VALUES (SYSDATETIMEOFFSET())) AS now(t)
-                """, code(), semester, form, window.startsInHours, window.endsInHours,
+                """, code(), title, semester, form, window.startsInHours, window.endsInHours,
                 window.endsInHours, window.endsInHours + 1);
         jdbc.update("INSERT dbo.RLDotPhienBanKetQua(DotID) VALUES (?)", round);
         return round;
@@ -315,16 +334,7 @@ public final class DrlManagementWebFixture {
             long round = fixture.round();
             long facultyRound = jdbc.queryForObject("SELECT ID FROM dbo.RLKhoaDot WHERE DotID=?", Long.class, round);
             long classRound = jdbc.queryForObject("SELECT ID FROM dbo.RLLopDot WHERE KhoaDotID=?", Long.class, facultyRound);
-            jdbc.update("UPDATE dbo.RLDot SET TrangThai=1 WHERE ID=?", round);
-            DrlDossierFixture.closeClass(jdbc, classRound);
-            DrlDossierFixture.pair(jdbc, classRound);
-            DrlDossierFixture.complete(jdbc, classRound);
-            jdbc.update("""
-                    UPDATE dbo.RLLopDot SET NgayGuiKhoa=SYSUTCDATETIME(),NgayKhoaKy=SYSUTCDATETIME(),
-                           NguoiXNCTSVID=?,NgayXNCTSV=SYSUTCDATETIME() WHERE ID=?
-                    """, actor, classRound);
-            jdbc.update("UPDATE dbo.RLKhoaDot SET NgayGuiCTSV=SYSUTCDATETIME() WHERE ID=?", facultyRound);
-            jdbc.update("UPDATE dbo.RLDot SET TrangThai=2,PhienBanKetQuaCongBo=0 WHERE ID=?", round);
+            DrlSqlTestSupport.publishDossier(jdbc, round, facultyRound, classRound, actor);
             return jdbc.queryForObject("SELECT BieuMauID FROM dbo.RLDot WHERE ID=?", Long.class, round);
         });
     }
@@ -395,18 +405,33 @@ public final class DrlManagementWebFixture {
                         || !filter.classIds().contains(selection.evaluationClassId()))
                     || filter.facultyId() != null && !filter.facultyId().equals(selection.facultyId())
                     || filter.cohortId() != null && !filter.cohortId().equals(row.cohortId())
-                    || filter.curriculumType() != null && !filter.curriculumType().equals(row.curriculumType())) {
+                    || !matchesCurriculum(filter.curriculumType(), row.curriculumType())) {
                 continue;
             }
             var facts = selection.classification();
             var marked = new Classification(facts.academic(), facts.placement(), facts.missingTrainingClass(),
                     facts.missingFaculty(), filter.markedStudentIds().contains(selection.studentId()));
+            if (filter.criteria().eligibleOnly() && !marked.marked()
+                    && !(marked.academic() == POSITIVE && marked.placement() == ClassStatus.RESOLVED
+                        && !marked.missingTrainingClass() && !marked.missingFaculty())) {
+                continue;
+            }
             result.add(new Candidate(new Selection(selection.studentId(), selection.evaluationClassId(), selection.facultyId(),
                     marked), row.mssv(), row.fullName(), row.trainingClassId(), row.cohortId(), row.curriculumType(),
                     row.registeredCourseLoad()));
         }
         result.sort(Comparator.comparingLong(row -> row.selection().studentId()));
         return result;
+    }
+
+    private static boolean matchesCurriculum(String expected, String actual) {
+        if (expected == null) {
+            return true;
+        }
+        if (StudentReferenceSource.CURRICULUM_UNSPECIFIED.equals(expected)) {
+            return !"CN".equals(actual) && !"KS".equals(actual);
+        }
+        return expected.equals(actual);
     }
 
     private static CandidatePage page(List<Candidate> rows, int page, int size) {
@@ -420,9 +445,9 @@ public final class DrlManagementWebFixture {
     }
 
     public static List<Staff> staffFor(Classroom classroom) {
-        return List.of(new Staff(classroom.advisor(), "CB-A", "GVCN synthetic", null, classroom.faculty(), NONE, true),
+        return List.of(new Staff(classroom.advisor(), "CB-A", "GVCN synthetic", null, classroom.faculty(), NONE, true, "199"),
                 new Staff(classroom.representative(), "CB-K", "Trưởng khoa synthetic", null, classroom.faculty(),
-                        TRUONG_KHOA, true));
+                        TRUONG_KHOA, true, "199"));
     }
 
     public static StudentClassFacts leaderFacts(long leader, Classroom classroom) {
@@ -449,6 +474,7 @@ public final class DrlManagementWebFixture {
                 .thenReturn(staffFor(main));
         when(STAFF.findStaffByClassManagingUnit(eq(SNAPSHOT), eq(other.id()), nullable(String.class)))
                 .thenReturn(staffFor(other));
+        when(STAFF.findServingStaffByUnitGroup(SNAPSHOT, "199")).thenReturn(List.copyOf(staff));
         when(STAFF.findServingStaff(eq(SNAPSHOT), anySet(), anySet()))
                 .thenAnswer(invocation -> {
                     Set<Long> faculties = invocation.getArgument(1);

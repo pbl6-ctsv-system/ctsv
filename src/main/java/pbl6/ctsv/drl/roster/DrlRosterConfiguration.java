@@ -1,16 +1,13 @@
 package pbl6.ctsv.drl.roster;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
-import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
 import pbl6.ctsv.drl.reference.DrlReferenceData;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
-import pbl6.ctsv.foundation.api.StaffReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
 
 @Configuration(proxyBeanMethods = false)
@@ -28,22 +25,39 @@ public class DrlRosterConfiguration {
     }
 
     @Bean
-    DrlAssignmentValidator drlAssignmentValidator(DrlReferenceData references, StaffReferenceSource staff) {
-        return new DrlAssignmentValidator(references, staff);
+    DrlAssignmentValidator drlAssignmentValidator(DrlReferenceData references) {
+        return new DrlAssignmentValidator(references);
     }
 
     @Bean
-    DrlRosterQueries drlRosterQueries(JdbcTemplate jdbc, PlatformTransactionManager transactions,
+    DrlPeopleOptions drlPeopleOptions(DrlReferenceData references, StudentReferenceSource students, JdbcTemplate jdbc) {
+        return new DrlPeopleOptions(references, students, jdbc);
+    }
+
+    @Bean
+    DrlSavedRosterReader drlSavedRosterReader(JdbcTemplate jdbc, PlatformTransactionManager transactions,
+                                              DrlRosterAccess access, StudentReferenceSource students, ObjectMapper json) {
+        return new DrlSavedRosterReader(jdbc, transactions, access, students, json);
+    }
+
+    @Bean
+    DrlRosterSelection drlRosterSelection(JdbcTemplate jdbc, StudentReferenceSource students) {
+        return new DrlRosterSelection(jdbc, students);
+    }
+
+    @Bean
+    DrlRosterQueries drlRosterQueries(DrlRosterSelection selectionPolicy, PlatformTransactionManager transactions,
                                       DrlRosterAccess access, StudentReferenceSource students,
-                                      DrlReferenceData references, DrlRosterWrites writes) {
-        return new DrlRosterQueries(jdbc, transactions, access, students, references, writes);
+                                      DrlPeopleOptions people, DrlRosterWrites writes, DrlReferenceData references) {
+        return new DrlRosterQueries(selectionPolicy, transactions, access, students, people, writes, references);
     }
 
     @Bean
     DrlRosterCommands drlRosterCommands(JdbcTemplate jdbc, PlatformTransactionManager transactions,
-                                        DrlRosterAccess access, DrlRosterQueries queries, DrlRosterWrites writes,
-                                        DrlAssignmentValidator validator, ObjectMapper json,
-                                        ObjectProvider<DrlContextualRoleContributor> contextualRoles) {
-        return new DrlRosterCommands(jdbc, transactions, access, queries, writes, validator, json, contextualRoles);
+                                        DrlRosterAccess access, DrlRosterSelection selectionPolicy, DrlRosterWrites writes,
+                                        DrlAssignmentValidator validator, DrlReferenceData references,
+                                        ObjectMapper json, DrlSavedRosterReader savedRoster) {
+        return new DrlRosterCommands(jdbc, transactions, access, selectionPolicy, writes, validator,
+                references, json, savedRoster);
     }
 }

@@ -14,16 +14,15 @@ import org.springframework.web.bind.annotation.RestController;
 import pbl6.ctsv.drl.assignment.DrlAssignmentCommands;
 import pbl6.ctsv.drl.assignment.DrlAssignmentReader;
 import pbl6.ctsv.drl.roster.DrlRosterModels.Role;
-import pbl6.ctsv.drl.support.DrlAccess;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 
 import static pbl6.ctsv.drl.web.DrlJsonPayloads.enumValue;
 import static pbl6.ctsv.drl.web.DrlJsonPayloads.id;
 import static pbl6.ctsv.drl.web.DrlRequestHeaders.requireIfMatch;
-import static pbl6.ctsv.drl.web.DrlWebRequests.actor;
 import static pbl6.ctsv.drl.web.DrlWebRequests.headers;
 import static pbl6.ctsv.drl.web.DrlWebRequests.keyword;
 import static pbl6.ctsv.drl.web.DrlWebRequests.page;
+import static pbl6.ctsv.drl.web.DrlWebRequests.requireManager;
 import static pbl6.ctsv.drl.web.DrlWebRequests.requireQuery;
 import static pbl6.ctsv.drl.web.DrlWebRequests.size;
 import static pbl6.ctsv.drl.web.DrlWebRequests.view;
@@ -44,7 +43,7 @@ public final class DrlAssignmentController {
 
     @GetMapping("/phan-cong")
     ResponseEntity<byte[]> overview(HttpServletRequest request, @PathVariable String roundId) {
-        long actorId = manager(request);
+        long actorId = requireManager(request, authz);
         requireQuery(request, Set.of());
         return view(reader.view(actorId, id(roundId, "roundId"), null, null));
     }
@@ -52,7 +51,7 @@ public final class DrlAssignmentController {
     @GetMapping("/phan-cong/lop/{classRoundId}")
     ResponseEntity<byte[]> classroom(HttpServletRequest request, @PathVariable String roundId,
                                      @PathVariable String classRoundId) {
-        long actorId = manager(request);
+        long actorId = requireManager(request, authz);
         requireQuery(request, Set.of());
         return view(reader.view(actorId, id(roundId, "roundId"), id(classRoundId, "classRoundId"), null));
     }
@@ -60,26 +59,27 @@ public final class DrlAssignmentController {
     @GetMapping("/phan-cong/khoa/{facultyRoundId}")
     ResponseEntity<byte[]> faculty(HttpServletRequest request, @PathVariable String roundId,
                                    @PathVariable String facultyRoundId) {
-        long actorId = manager(request);
+        long actorId = requireManager(request, authz);
         requireQuery(request, Set.of());
         return view(reader.view(actorId, id(roundId, "roundId"), null, id(facultyRoundId, "facultyRoundId")));
     }
 
     @GetMapping("/phan-cong/lua-chon")
     ResponseEntity<DrlAssignmentReader.Options> options(HttpServletRequest request, @PathVariable String roundId) {
-        long actorId = manager(request);
+        long actorId = requireManager(request, authz);
         Role role = enumValue(Role.class, request.getParameter("role"), "role");
         String scope = role == Role.REPRESENTATIVE ? "facultyRoundId" : "classRoundId";
-        requireQuery(request, Set.of("role", scope, "keyword", "page", "size"));
+        requireQuery(request, Set.of("role", scope, "keyword", "page", "size", "advisorScope"));
         return headers(ResponseEntity.ok()).body(reader.options(actorId, id(roundId, "roundId"), role,
-                id(request.getParameter(scope), scope), keyword(request.getParameter("keyword")),
+                id(request.getParameter(scope), scope), DrlRosterPayload.advisorScope(request, role),
+                keyword(request.getParameter("keyword")),
                 page(request), size(request)));
     }
 
     @PutMapping("/phan-cong/lop/{classRoundId}")
     ResponseEntity<byte[]> saveClass(HttpServletRequest request, @PathVariable String roundId,
                                      @PathVariable String classRoundId) {
-        long actorId = manager(request);
+        long actorId = requireManager(request, authz);
         requireQuery(request, Set.of());
         long round = id(roundId, "roundId");
         long classroom = id(classRoundId, "classRoundId");
@@ -92,7 +92,7 @@ public final class DrlAssignmentController {
     @PutMapping("/phan-cong/khoa/{facultyRoundId}")
     ResponseEntity<byte[]> saveFaculty(HttpServletRequest request, @PathVariable String roundId,
                                        @PathVariable String facultyRoundId) {
-        long actorId = manager(request);
+        long actorId = requireManager(request, authz);
         requireQuery(request, Set.of());
         long round = id(roundId, "roundId");
         long faculty = id(facultyRoundId, "facultyRoundId");
@@ -103,17 +103,11 @@ public final class DrlAssignmentController {
 
     @PostMapping("/mo")
     ResponseEntity<byte[]> open(HttpServletRequest request, @PathVariable String roundId) {
-        long actorId = manager(request);
+        long actorId = requireManager(request, authz);
+        requireQuery(request, Set.of());
         long round = id(roundId, "roundId");
         String tag = requireIfMatch(request);
         DrlAssignmentPayload.requireNoBody(request);
-        requireQuery(request, Set.of());
         return view(commands.open(actorId, round, tag));
-    }
-
-    private long manager(HttpServletRequest request) {
-        long actorId = actor(request);
-        DrlAccess.requireManage(authz, actorId);
-        return actorId;
     }
 }

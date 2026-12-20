@@ -3,22 +3,28 @@ package pbl6.ctsv.drl.schema;
 import org.junit.jupiter.api.Tag;
 import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlFormFixture;
+import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
-import com.microsoft.sqlserver.jdbc.SQLServerException;
+import java.io.StringReader;
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import javax.sql.DataSource;
+import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.core.NestedExceptionUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+import org.xml.sax.InputSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
 import static pbl6.ctsv.drl.fixture.DrlDossierFixture.insert;
 
 @Tag("drl-sql")
@@ -199,8 +205,8 @@ class DrlM3SchemaIT {
                     JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
                     WHERE i.object_id = OBJECT_ID(N'dbo.RLDanhSachXetBienNhan') AND i.is_primary_key = 1
                     """, String.class)).containsExactlyInAnyOrder("NguoiDungID", "DotID", "ThaoTac", "MaChongTrung");
-            rejectsSql(() -> writeReceipt(jdbc, firstActor, firstRound.round(), key,
-                    ZERO_RECEIPT.formatted(firstRound.round()), "[]"), 2627);
+            DrlSqlTestSupport.assertSqlError(2627, () -> writeReceipt(jdbc, firstActor, firstRound.round(), key,
+                    ZERO_RECEIPT.formatted(firstRound.round()), "[]"));
         });
     }
 
@@ -210,8 +216,244 @@ class DrlM3SchemaIT {
         rolledBack((connection, jdbc) -> {
             var data = DrlDossierFixture.create(jdbc);
             long actor = actor(jdbc);
-            rejectsSql(() -> writeReceipt(jdbc, actor, data.round(), UUID.randomUUID().toString(), body, studentIds), 547);
+            DrlSqlTestSupport.assertSqlError(547, () -> writeReceipt(jdbc, actor, data.round(),
+                    UUID.randomUUID().toString(), body, studentIds));
         });
+    }
+
+    @Test
+    void emptyAdjustmentLedgerAndM3CoveringIndexesMatchContractInSysIndexes() throws Exception {
+        rolledBack((connection, jdbc) -> {
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLDieuChinhDiem", Integer.class)).isZero();
+            var data = scoredRound(jdbc);
+            var viewRow = result(jdbc, data.first());
+            assertThat(viewRow.officeTotal()).isNull();
+            assertThat(viewRow.finalTotal()).isEqualByComparingTo(viewRow.classTotal());
+            assertThat(viewRow.finalRating()).isEqualTo(viewRow.classRating());
+
+            assertIndexColumns(jdbc, "dbo.RLPhieu", "IX_RLPhieu_SinhVien", false,
+                    List.of("SinhVienID", "LopDotID"),
+                    List.of("XacNhanSV", "XacNhanLop", "KhongDanhGia", "HanGiaHanSV",
+                            "TongDiemLopChot", "NguonDiemLopChot"));
+            assertIndexColumns(jdbc, "dbo.RLPhieu", "IX_RLPhieu_LopDot_ID", false,
+                    List.of("LopDotID", "ID"),
+                    List.of("SinhVienID", "XacNhanSV", "XacNhanLop", "KhongDanhGia", "HanGiaHanSV",
+                            "TongDiemLopChot", "NguonDiemLopChot"));
+            assertIndexColumns(jdbc, "dbo.RLDieuChinhDiem", "UX_RLDieuChinhDiem_Phieu_Lan", true,
+                    List.of("PhieuID", "LanDieuChinh"), List.of("TongDiemSau"));
+            assertThat(jdbc.queryForObject("""
+                    SELECT ic.is_descending_key
+                    FROM sys.indexes i
+                    JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+                    JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                    WHERE i.object_id = OBJECT_ID(N'dbo.RLDieuChinhDiem')
+                      AND i.name = N'UX_RLDieuChinhDiem_Phieu_Lan' AND c.name = N'LanDieuChinh'
+                    """, Boolean.class)).isTrue();
+            assertIndexColumns(jdbc, "dbo.RLDieuChinhDiem", "IX_RLDieuChinhDiem_TepToTrinh", false,
+                    List.of("TepToTrinhID"), List.of());
+        });
+    }
+
+    @Test
+    void actualExecutionPlansSeekCoveringIndexesWithZeroKeyLookupOnAllFourReadPathsAndResultView() throws Exception {
+        rolledBack((connection, jdbc) -> {
+            var seeded = seedForActualPlan(jdbc);
+            jdbc.execute("UPDATE STATISTICS dbo.RLPhieu WITH FULLSCAN");
+            jdbc.execute("UPDATE STATISTICS dbo.RLLopDot WITH FULLSCAN");
+            jdbc.execute("UPDATE STATISTICS dbo.RLKhoaDot WITH FULLSCAN");
+
+            // 1. Personal read path (SinhVienID -> IX_RLPhieu_SinhVien)
+            String personalPlan = captureActualPlan(connection, """
+                    SELECT ID, LopDotID, XacNhanSV, XacNhanLop, KhongDanhGia, HanGiaHanSV,
+                           TongDiemLopChot, NguonDiemLopChot
+                    FROM dbo.RLPhieu WHERE SinhVienID = ?
+                    """, seeded.studentId());
+            assertBallotCoveringSeek(personalPlan, "[IX_RLPhieu_SinhVien]");
+
+            // 2. Class read path (LopDotID -> IX_RLPhieu_LopDot_ID)
+            String classPlan = captureActualPlan(connection, """
+                    SELECT ID, SinhVienID, XacNhanSV, XacNhanLop, KhongDanhGia, HanGiaHanSV,
+                           TongDiemLopChot, NguonDiemLopChot
+                    FROM dbo.RLPhieu WHERE LopDotID = ? ORDER BY ID
+                    """, seeded.classRoundId());
+            assertBallotCoveringSeek(classPlan, "[IX_RLPhieu_LopDot_ID]");
+
+            // 3. Faculty read path (KhoaDotID -> RLLopDot -> IX_RLPhieu_LopDot_ID)
+            String facultyPlan = captureActualPlan(connection, """
+                    SELECT p.ID, p.LopDotID, p.SinhVienID, p.XacNhanSV, p.XacNhanLop, p.KhongDanhGia,
+                           p.HanGiaHanSV, p.TongDiemLopChot, p.NguonDiemLopChot
+                    FROM dbo.RLLopDot l
+                    JOIN dbo.RLPhieu p ON p.LopDotID = l.ID
+                    WHERE l.KhoaDotID = ?
+                    """, seeded.facultyRoundId());
+            assertBallotCoveringSeek(facultyPlan, "[IX_RLPhieu_LopDot_ID]");
+
+            // 4. Management read path (DotID -> RLKhoaDot -> RLLopDot -> IX_RLPhieu_LopDot_ID)
+            String managementPlan = captureActualPlan(connection, """
+                    SELECT p.ID, p.LopDotID, p.SinhVienID, p.XacNhanSV, p.XacNhanLop, p.KhongDanhGia,
+                           p.HanGiaHanSV, p.TongDiemLopChot, p.NguonDiemLopChot
+                    FROM dbo.RLKhoaDot k
+                    JOIN dbo.RLLopDot l ON l.KhoaDotID = k.ID
+                    JOIN dbo.RLPhieu p ON p.LopDotID = l.ID
+                    WHERE k.DotID = ?
+                    """, seeded.roundId());
+            assertBallotCoveringSeek(managementPlan, "[IX_RLPhieu_LopDot_ID]");
+
+            // 5. dbo.RLKetQuaSV view on personal and class read paths
+            String viewPersonalPlan = captureActualPlan(connection, """
+                    SELECT PhieuID, TongDiemCN, TongDiemLop, DiemCuoi, XepLoai
+                    FROM dbo.RLKetQuaSV WHERE SinhVienID = ?
+                    """, seeded.studentId());
+            assertBallotCoveringSeek(viewPersonalPlan, "[IX_RLPhieu_SinhVien]");
+
+            String viewClassPlan = captureActualPlan(connection, """
+                    SELECT PhieuID, SinhVienID, TongDiemCN, TongDiemLop, DiemCuoi, XepLoai
+                    FROM dbo.RLKetQuaSV WHERE LopDotID = ?
+                    """, seeded.classRoundId());
+            assertBallotCoveringSeek(viewClassPlan, "[IX_RLPhieu_LopDot_ID]");
+        });
+    }
+
+    private static void assertIndexColumns(JdbcTemplate jdbc, String table, String indexName, boolean unique,
+                                           List<String> expectedKeys, List<String> expectedIncludes) {
+        Boolean isUnique = jdbc.queryForObject(
+                "SELECT is_unique FROM sys.indexes WHERE object_id = OBJECT_ID(?) AND name = ?",
+                Boolean.class, table, indexName);
+        assertThat(isUnique).as("Index %s on %s", indexName, table).isEqualTo(unique);
+        List<String> keys = jdbc.queryForList("""
+                SELECT c.name
+                FROM sys.indexes i
+                JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+                JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                WHERE i.object_id = OBJECT_ID(?) AND i.name = ? AND ic.is_included_column = 0
+                ORDER BY ic.key_ordinal
+                """, String.class, table, indexName);
+        List<String> includes = jdbc.queryForList("""
+                SELECT c.name
+                FROM sys.indexes i
+                JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+                JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                WHERE i.object_id = OBJECT_ID(?) AND i.name = ? AND ic.is_included_column = 1
+                """, String.class, table, indexName);
+        assertThat(keys).containsExactlyElementsOf(expectedKeys);
+        assertThat(includes).containsExactlyInAnyOrderElementsOf(expectedIncludes);
+    }
+
+    private static PlanSeed seedForActualPlan(JdbcTemplate jdbc) {
+        String prefix = "M3P-" + UUID.randomUUID().toString().substring(0, 8);
+        long form = DrlFormFixture.call(jdbc, null, """
+                {"formCode":"%s","title":"Synthetic M3 Plan","maxScore":"100","groups":[
+                  {"displayOrder":1,"name":"Test","maxScore":"100","criteria":[
+                    {"criterionCode":"SCORE","kind":"SCORING","displayOrder":1,"content":"Test score","maxScore":"100"}
+                  ]}
+                ],"ratingThresholds":[{"minScore":"0","label":"Chưa đạt"},{"minScore":"60","label":"Đạt"}]}
+                """.formatted(prefix)).id();
+        long targetRound = 0;
+        long targetFacultyRound = 0;
+        long targetClassRound = 0;
+        long targetStudent = 0;
+        // Create 6 rounds x 4 classes x 20 students = 480 ballots so SQL Server's cost optimizer chooses Index Seek.
+        for (int r = 0; r < 6; r++) {
+            String roundCode = prefix + "-R" + r;
+            long term = insert(jdbc, "INSERT dbo.hoc_ky (ma) VALUES (?)", roundCode);
+            long round = insert(jdbc, """
+                    INSERT dbo.RLDot (MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV, BatDauLop, KetThucLop)
+                    SELECT ?, N'Synthetic M3 Plan', ?, ?, DATEADD(day, -3, t), DATEADD(day, -2, t), DATEADD(day, -1, t),
+                        DATEADD(day, 1, t) FROM (VALUES (SYSDATETIMEOFFSET())) AS schedule(t)
+                    """, roundCode, term, form);
+            for (int f = 0; f < 2; f++) {
+                long faculty = insert(jdbc, "INSERT dbo.don_vi (ma) VALUES (?)", roundCode + "-F" + f);
+                long facultyRound = insert(jdbc, "INSERT dbo.RLKhoaDot (DotID, KhoaID) VALUES (?, ?)", round, faculty);
+                for (int c = 0; c < 2; c++) {
+                    long classroom = insert(jdbc, "INSERT dbo.lop_sinh_hoat (ma, khoa_quan_ly_id) VALUES (?, ?)",
+                            roundCode + "-F" + f + "C" + c, faculty);
+                    long classRound = insert(jdbc, "INSERT dbo.RLLopDot (KhoaDotID, LopID) VALUES (?, ?)",
+                            facultyRound, classroom);
+                    jdbc.update("""
+                            ;WITH nums AS (
+                                SELECT TOP (20) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n
+                                FROM sys.all_columns
+                            )
+                            INSERT dbo.sinh_vien (mssv, lop_hien_tai_id)
+                            SELECT CONCAT(?, '-', n), ? FROM nums
+                            """, roundCode + "-F" + f + "C" + c, classroom);
+                    jdbc.update("""
+                            INSERT dbo.RLPhieu (LopDotID, SinhVienID)
+                            SELECT ?, id FROM dbo.sinh_vien WHERE lop_hien_tai_id = ?
+                            """, classRound, classroom);
+                    if (r == 0 && f == 0 && c == 0) {
+                        targetRound = round;
+                        targetFacultyRound = facultyRound;
+                        targetClassRound = classRound;
+                        targetStudent = jdbc.queryForObject(
+                                "SELECT TOP (1) SinhVienID FROM dbo.RLPhieu WHERE LopDotID = ? ORDER BY ID",
+                                Long.class, classRound);
+                    }
+                }
+            }
+        }
+        return new PlanSeed(targetRound, targetFacultyRound, targetClassRound, targetStudent);
+    }
+
+    private static String captureActualPlan(Connection connection, String sql, long param) throws Exception {
+        try (Statement toggle = connection.createStatement()) {
+            toggle.execute("SET STATISTICS XML ON");
+        }
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setLong(1, param);
+            boolean hasResult = ps.execute();
+            String xml = null;
+            while (hasResult || ps.getUpdateCount() != -1) {
+                if (hasResult) {
+                    try (var rs = ps.getResultSet()) {
+                        while (rs.next()) {
+                            String candidate = rs.getString(1);
+                            if (candidate != null && candidate.contains("<ShowPlanXML")) {
+                                xml = candidate;
+                            }
+                        }
+                    }
+                }
+                hasResult = ps.getMoreResults();
+            }
+            assertThat(xml).as("Actual ShowPlanXML for query: %s", sql).isNotBlank();
+            return xml;
+        } finally {
+            try (Statement toggle = connection.createStatement()) {
+                toggle.execute("SET STATISTICS XML OFF");
+            }
+        }
+    }
+
+    private static void assertBallotCoveringSeek(String showPlanXml, String expectedIndex) throws Exception {
+        var factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        var document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(showPlanXml)));
+        NodeList relOps = document.getElementsByTagNameNS("*", "RelOp");
+        List<String> ballotOps = new ArrayList<>();
+        for (int i = 0; i < relOps.getLength(); i++) {
+            Element relOp = (Element) relOps.item(i);
+            NodeList indexScans = relOp.getElementsByTagNameNS("*", "IndexScan");
+            for (int j = 0; j < indexScans.getLength(); j++) {
+                Element scan = (Element) indexScans.item(j);
+                if (scan.getParentNode() != relOp) {
+                    continue;
+                }
+                NodeList objects = scan.getElementsByTagNameNS("*", "Object");
+                for (int k = 0; k < objects.getLength(); k++) {
+                    Element obj = (Element) objects.item(k);
+                    if ("[RLPhieu]".equals(obj.getAttribute("Table"))) {
+                        String lookup = scan.getAttribute("Lookup");
+                        assertThat(lookup).as("Key Lookup on RLPhieu in plan: %s", showPlanXml)
+                                .isNotIn("1", "true");
+                        ballotOps.add(relOp.getAttribute("PhysicalOp") + ":" + obj.getAttribute("Index"));
+                    }
+                }
+            }
+        }
+        assertThat(ballotOps).as("RLPhieu operators in plan: %s", showPlanXml)
+                .isNotEmpty()
+                .allMatch(op -> op.equals("Index Seek:" + expectedIndex));
     }
 
     private static ScoredRound scoredRound(JdbcTemplate jdbc) {
@@ -329,33 +571,14 @@ class DrlM3SchemaIT {
                 """, actor, round, key, new byte[32], body, studentIds);
     }
 
-    private static void rejectsSql(Runnable mutation, int code) {
-        Throwable failure = catchThrowable(mutation::run);
-        assertThat(failure).as("SQL Server should reject the write").isNotNull();
-        assertThat(NestedExceptionUtils.getMostSpecificCause(failure)).isInstanceOfSatisfying(SQLServerException.class,
-                sql -> assertThat(sql.getErrorCode()).isEqualTo(code));
+    private static void rolledBack(DrlSqlTestSupport.SqlTransaction scenario) throws Exception {
+        DrlSqlTestSupport.inRollback(source, scenario);
     }
 
-    private static void rolledBack(Scenario scenario) throws Exception {
-        try (var connection = source.getConnection()) {
-            connection.setAutoCommit(false);
-            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
-            try {
-                scenario.run(connection, jdbc);
-            } finally {
-                connection.rollback();
-            }
-        }
-    }
-
+    private record PlanSeed(long roundId, long facultyRoundId, long classRoundId, long studentId) {}
     private record ScoredRound(long round, long form, long classRound, long first, long second) {}
     private record BallotVersion(long count, byte[] token) {}
     private record Result(BigDecimal selfTotal, BigDecimal classTotal, BigDecimal classSnapshot, String classSource,
                           BigDecimal officeTotal, BigDecimal finalTotal, String classRating, String finalRating,
                           boolean published) {}
-
-    @FunctionalInterface
-    private interface Scenario {
-        void run(Connection connection, JdbcTemplate jdbc) throws Exception;
-    }
 }

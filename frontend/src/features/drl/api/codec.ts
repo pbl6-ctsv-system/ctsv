@@ -9,7 +9,12 @@ export interface DrlCollection<T> {
   items: T[];
   page: DrlPageMeta;
   allowedActions: string[];
-  meta: { moduleCode: 'DRL'; scope: 'QUAN_LY'; roundId?: string };
+  meta: {
+    moduleCode: 'DRL';
+    scope: 'QUAN_LY';
+    roundId?: string;
+    countsByReason?: Record<string, number>;
+  };
 }
 
 export const ROUNDS_ENDPOINT = '/api/ctsv/drl/quan-ly/dot';
@@ -41,6 +46,13 @@ export function isLabel(value: unknown): value is string | null {
 
 export function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+export function isCountMap(value: unknown): value is Record<string, number> {
+  if (!isObject(value)) {
+    return false;
+  }
+  return Object.values(value).every(isCount);
 }
 
 export function isActions(value: unknown): value is string[] {
@@ -76,15 +88,14 @@ export function parseCollection<T>(
   size: number,
   validateItem: (item: unknown) => item is T,
   roundId?: string,
-  checkActions?: (actions: string[]) => boolean,
 ): DrlCollection<T> {
   if (!isObject(value) || !isActions(value.allowedActions) ||
-      (checkActions && !checkActions(value.allowedActions)) ||
       !Array.isArray(value.items) || value.items.length > size || !value.items.every(validateItem) ||
       !isObject(value.page) || value.page.number !== page || value.page.size !== size ||
       !isCount(value.page.totalElements) || value.page.totalPages !== Math.ceil(value.page.totalElements / size) ||
       !isObject(value.meta) || value.meta.moduleCode !== 'DRL' || value.meta.scope !== 'QUAN_LY' ||
-      value.meta.roundId !== roundId) {
+      value.meta.roundId !== roundId ||
+      (value.meta.countsByReason !== undefined && !isCountMap(value.meta.countsByReason))) {
     throw new Error('Dữ liệu danh sách chưa đầy đủ hoặc nằm ngoài phạm vi đang xem.');
   }
   return value as unknown as DrlCollection<T>;

@@ -109,12 +109,32 @@ class DrlFormWebTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/0", "/-1", "/1.0", "/9223372036854775808", "?page=-1", "?size=0", "?size=101",
-            "?page=1&size=2&size=3", "?page=2147483648", "?cursor=1", "?formCode=", "?actorId=2"})
+            "?page=1&size=2&size=3", "?page=2147483648", "?cursor=1", "?formCode=", "?actorId=2", "/1?page=0"})
     void rejectsInvalidPathAndQueryBeforeQueryingSql(String suffix) throws Exception {
         mvc.perform(as(17, get(PATH + suffix)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.errors[0].scope").value("FIELD"));
+        verifyNoInteractions(DATA);
+    }
+
+    @Test
+    void rejectsBlankOrOverlongFormCodeUnexpectedWriteQueryAndMalformedKey() throws Exception {
+        for (String formCode : new String[] {"  \t\u00a0", "A".repeat(65)}) {
+            mvc.perform(as(17, get(PATH).param("formCode", formCode)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                    .andExpect(jsonPath("$.errors[0].field").value("formCode"));
+        }
+        mvc.perform(as(17, write(PATH).param("extra", "1").content("{}")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors[0].field").value("query"));
+        mvc.perform(as(17, post(PATH).contentType(MediaType.APPLICATION_JSON)
+                        .header("Idempotency-Key", "NOT-A-UUID-V4").content("{}")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors[0].field").value("Idempotency-Key"));
         verifyNoInteractions(DATA);
     }
 

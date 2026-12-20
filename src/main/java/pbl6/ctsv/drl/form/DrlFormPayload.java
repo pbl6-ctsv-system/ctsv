@@ -48,7 +48,7 @@ public final class DrlFormPayload {
 
     public static String normalize(byte[] utf8, boolean derived) {
         if (utf8.length > 1_048_576) {
-            throw DrlProblem.payloadTooLarge();
+            throw DrlProblem.payloadTooLarge("Biểu mẫu không được vượt quá 1 MiB.");
         }
         try {
             String input = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(utf8)).toString();

@@ -1,6 +1,7 @@
 package pbl6.ctsv.drl.sync;
 
 import java.math.BigDecimal;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -8,10 +9,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import pbl6.ctsv.drl.fixture.DrlReferenceSqlFixture;
 import pbl6.ctsv.drl.reference.DrlReferenceData.EvaluationClass;
 import pbl6.ctsv.drl.reference.DrlReferenceData.EvaluationClassStatus;
@@ -33,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus.MISSING;
 import static pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus.MULTIPLE;
+import static pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus.NEGATIVE;
 import static pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterStatus.ABSENT_FROM_SOURCE;
 import static pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterStatus.NOT_FOUND;
 import static pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterStatus.PRESENT;
@@ -102,6 +107,40 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             assertThat(studentReferences.select(snapshot, merged)).isEmpty();
             assertThat(studentReferences.select(snapshot, scope).get(1).classification().placement())
                     .isEqualTo(StudentReferenceSource.ClassStatus.MULTIPLE_COMBINED);
+        });
+    }
+
+    @Test
+    void syncBlocksRosterReadsAndCannotStartWhileTheRosterSnapshotIsHeld() {
+        tx.executeWithoutResult(reader -> {
+            reader.setRollbackOnly();
+            long source = insertSource();
+            insertCheckpoints(source, UUID.randomUUID(), DRL_READ_RESOURCES);
+            String gate = "ctsv:sync:read-gate:" + source;
+            String acquire = """
+                    IF @@TRANCOUNT = 0 BEGIN TRANSACTION;
+                    DECLARE @result int;
+                    EXEC @result = sys.sp_getapplock @Resource = ?, @LockMode = 'Exclusive',
+                         @LockOwner = 'Transaction', @LockTimeout = 0;
+                    SELECT @result
+                    """;
+            // Hold the real SYNC writer lock on a separate connection before the first DRL read.
+            try (var connection = jdbc.getDataSource().getConnection()) {
+                connection.setAutoCommit(false);
+                var writer = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+                try {
+                    assertThat(writer.queryForObject(acquire, Integer.class, gate)).isNotNegative();
+                    assertThatThrownBy(references::openSnapshot).isInstanceOfSatisfying(ReadUnavailable.class,
+                            failure -> assertThat(failure.errorCode()).isEqualTo("SYNC_IN_PROGRESS"));
+                    connection.rollback();
+                    assertThat(references.openSnapshot().sourceId()).isEqualTo(source);
+                    assertThat(writer.queryForObject(acquire, Integer.class, gate)).isEqualTo(-1);
+                } finally {
+                    connection.rollback();
+                }
+            } catch (SQLException failure) {
+                throw new AssertionError(failure);
+            }
         });
     }
 
@@ -179,17 +218,12 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             load(student, absent, POSITIVE, true);
             var ids = List.of(student);
 
-            var found = references.findStudents(snapshot, current, ids);
-            assertThat(found.semesterStatus()).isEqualTo(PRESENT);
-            assertThat(found.students().get(student).academicLoad()).isEqualTo(new AcademicLoad(MISSING, null));
+            assertThat(studentReferences.semesterStatus(snapshot, current)).isEqualTo(PRESENT);
+            assertThat(studentReferences.findStudents(snapshot, current, ids).get(student).academicLoad())
+                    .isEqualTo(new AcademicLoad(MISSING, null));
 
-            var deleted = references.findStudents(snapshot, absent, ids);
-            assertThat(deleted.semesterStatus()).isEqualTo(ABSENT_FROM_SOURCE);
-            assertThat(deleted.students()).isEmpty();
-
-            var missing = references.findStudents(snapshot, UNKNOWN_ID, ids);
-            assertThat(missing.semesterStatus()).isEqualTo(NOT_FOUND);
-            assertThat(missing.students()).isEmpty();
+            assertThat(studentReferences.semesterStatus(snapshot, absent)).isEqualTo(ABSENT_FROM_SOURCE);
+            assertThat(studentReferences.semesterStatus(snapshot, UNKNOWN_ID)).isEqualTo(NOT_FOUND);
         });
     }
 
@@ -203,7 +237,7 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             long withClass = student("001234", trainingClass, null, null, null, true);
             long withoutClass = student(key(), null, null, null, null, false);
 
-            var students = references.findStudents(snapshot, semester, List.of(withClass, withoutClass, UNKNOWN_ID)).students();
+            var students = studentReferences.findStudents(snapshot, semester, List.of(withClass, withoutClass, UNKNOWN_ID));
             assertThat(students).containsOnlyKeys(withClass);
             var found = students.get(withClass);
             assertThat(found.id()).isEqualTo(withClass);
@@ -241,7 +275,7 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             assertThat(second.totalElements()).isEqualTo(1);
             assertThat(second.items()).isEmpty();
 
-            var students = references.findStudents(snapshot, semester, List.of(assigned, unassigned)).students();
+            var students = studentReferences.findStudents(snapshot, semester, List.of(assigned, unassigned));
             assertThat(students.get(assigned).trainingClass().id()).isEqualTo(trainingClass);
             assertThat(students.get(assigned).cohort()).isEqualTo(expected);
             assertThat(students.get(unassigned).cohort()).isNull();
@@ -256,7 +290,7 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             long managingUnit = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma, ten) VALUES (?, ?, ?)", sourceId,
                     unitCode, "Khoa quản lý synthetic");
             long linkedClass = catalogClass(search + "-A", "Lớp có Khoa", managingUnit, "0", true);
-            long unlinkedClass = catalogClass(search + "-B", "Lớp thiếu Khoa", null, null, false);
+            catalogClass(search + "-B", "Lớp thiếu Khoa", null, null, false);
             catalogClass(key(), "Lớp ngoài tìm kiếm", managingUnit, "0", true);
 
             var first = studentReferences.findClasses(snapshot, search, 0, 1);
@@ -465,7 +499,7 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             load(missingProgram, semester, POSITIVE, true);
             load(missingType, semester, POSITIVE, true);
 
-            var students = references.findStudents(snapshot, semester, List.of(bachelor, engineer, missingProgram, missingType)).students();
+            var students = studentReferences.findStudents(snapshot, semester, List.of(bachelor, engineer, missingProgram, missingType));
             assertThat(students.get(bachelor).program().id()).isEqualTo(bachelorProgram);
             assertThat(students.get(bachelor).program().code()).isEqualTo(bachelorCode);
             assertThat(students.get(bachelor).program().name()).isEqualTo("Cử nhân synthetic");
@@ -498,7 +532,7 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             load(missing, otherSemester, POSITIVE, true);
             load(differentStudent, semester, POSITIVE, true);
 
-            var students = references.findStudents(snapshot, semester, List.of(positive, zero, nullValue, missing)).students();
+            var students = studentReferences.findStudents(snapshot, semester, List.of(positive, zero, nullValue, missing));
             assertThat(students).containsOnlyKeys(positive, zero, nullValue, missing);
             assertThat(students.get(positive).academicLoad()).isEqualTo(presentLoad(POSITIVE));
             assertThat(students.get(zero).academicLoad()).isEqualTo(presentLoad(BigDecimal.ZERO));
@@ -520,7 +554,7 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             load(conflicting, semester, BigDecimal.ZERO, true);
             load(unaffected, semester, POSITIVE, true);
 
-            var students = references.findStudents(snapshot, semester, List.of(repeated, conflicting, unaffected)).students();
+            var students = studentReferences.findStudents(snapshot, semester, List.of(repeated, conflicting, unaffected));
             var unresolved = new AcademicLoad(MULTIPLE, null);
             assertThat(students.get(repeated).academicLoad()).isEqualTo(unresolved);
             assertThat(students.get(conflicting).academicLoad()).isEqualTo(unresolved);
@@ -538,7 +572,7 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             load(hasCurrent, semester, BigDecimal.ZERO, false);
             load(onlyDeleted, semester, POSITIVE, false);
 
-            var students = references.findStudents(snapshot, semester, List.of(hasCurrent, onlyDeleted)).students();
+            var students = studentReferences.findStudents(snapshot, semester, List.of(hasCurrent, onlyDeleted));
             assertThat(students.get(hasCurrent).academicLoad()).isEqualTo(presentLoad(POSITIVE));
             assertThat(students.get(onlyDeleted).academicLoad()).isEqualTo(new AcademicLoad(MISSING, null));
         });
@@ -551,18 +585,18 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             long semester = semester(semesterCode, true);
             long first = student();
             long second = student();
-            var singleton = references.findStudents(snapshot, semester, List.of(first));
-            var group = references.findStudents(snapshot, semester, List.of(second, first));
-            assertThat(singleton.students()).containsOnlyKeys(first);
-            assertThat(group.students()).containsOnlyKeys(first, second);
-            assertThat(group.students().get(first)).isEqualTo(singleton.students().get(first));
-            assertThat(references.findStudents(snapshot, semester, List.of()).students()).isEmpty();
+            var singleton = studentReferences.findStudents(snapshot, semester, List.of(first));
+            var group = studentReferences.findStudents(snapshot, semester, List.of(second, first));
+            assertThat(singleton).containsOnlyKeys(first);
+            assertThat(group).containsOnlyKeys(first, second);
+            assertThat(group.get(first)).isEqualTo(singleton.get(first));
+            assertThat(studentReferences.findStudents(snapshot, semester, List.of())).isEmpty();
             var scope = new ArrayList<>(LongStream.rangeClosed(1, 2500).map(i -> Long.MAX_VALUE - i).boxed().toList());
             scope.add(first);
-            assertThat(references.findStudents(snapshot, semester, scope).students()).containsOnlyKeys(first);
-            assertThat(references.findStudents(snapshot, semester, Collections.nCopies(2500, first)).students())
+            assertThat(studentReferences.findStudents(snapshot, semester, scope)).containsOnlyKeys(first);
+            assertThat(studentReferences.findStudents(snapshot, semester, Collections.nCopies(2500, first)))
                     .containsOnlyKeys(first);
-            assertThatThrownBy(() -> references.findStudents(snapshot, semester, List.of(-1L)))
+            assertThatThrownBy(() -> studentReferences.findStudents(snapshot, semester, List.of(-1L)))
                     .isInstanceOf(IllegalArgumentException.class);
         });
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hoc_ky WHERE ma = ?", Integer.class, semesterCode))
@@ -588,6 +622,195 @@ class DrlReferenceStudentRosterIT extends DrlReferenceSqlFixture {
             assertThat(identities.get(absentId)).isEqualTo(
                     new StudentReferenceSource.SemesterIdentity(absentId, absentCode, "Học kỳ lịch sử"));
             assertThat(studentReferences.semesterIdentities(Set.of())).isEmpty();
+        });
+    }
+
+    @Test
+    void matchesTrainingModeVerbatimWithoutTrimOrCaseFolding() {
+        inRollback(() -> {
+            long term = semester(key(), true);
+            long faculty = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma, ma_bo_phan_nguon) VALUES (?, ?, '199')",
+                    sourceId, key());
+            long exactClass = catalogClass(key(), "Chính quy chuẩn", faculty, "0", true);
+            long lowerClass = catalogClass(key(), "Chữ thường", faculty, "0", true);
+            long trailingSpaceClass = catalogClass(key(), "Khoảng trắng cuối", faculty, "0", true);
+            long leadingSpaceClass = catalogClass(key(), "Khoảng trắng đầu", faculty, "0", true);
+            jdbc.update("UPDATE dbo.lop_sinh_hoat SET hinh_thuc_dao_tao_nguon = N'HT1' WHERE id = ?", exactClass);
+            jdbc.update("UPDATE dbo.lop_sinh_hoat SET hinh_thuc_dao_tao_nguon = N'ht1' WHERE id = ?", lowerClass);
+            jdbc.update("UPDATE dbo.lop_sinh_hoat SET hinh_thuc_dao_tao_nguon = N'HT1 ' WHERE id = ?", trailingSpaceClass);
+            jdbc.update("UPDATE dbo.lop_sinh_hoat SET hinh_thuc_dao_tao_nguon = N' HT1' WHERE id = ?", leadingSpaceClass);
+            long exact = student(key(), exactClass, null, null, null, true);
+            long lower = student(key(), lowerClass, null, null, null, true);
+            long trailing = student(key(), trailingSpaceClass, null, null, null, true);
+            long leading = student(key(), leadingSpaceClass, null, null, null, true);
+            for (long id : List.of(exact, lower, trailing, leading)) {
+                load(id, term, POSITIVE, true);
+            }
+
+            var scope = new CandidateFilter(term, null, null, null, null, Set.of(exact, lower, trailing, leading),
+                    Set.of(), Set.of(), new ClassCriteria("HT1", "199", null));
+            assertThat(studentReferences.select(snapshot, scope))
+                    .extracting(Selection::studentId)
+                    .containsExactly(exact);
+            assertThat(studentReferences.preview(snapshot, scope, 0, 10).totalElements()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void filtersStudentsWithUnspecifiedCurriculumType() {
+        inRollback(() -> {
+            long term = semester(key(), true);
+            long faculty = insert("INSERT dbo.don_vi(he_thong_nguon_id, ma, ma_bo_phan_nguon) VALUES (?, ?, '199')",
+                    sourceId, key());
+            long cls = catalogClass(key(), "Lớp chính quy", faculty, "0", true);
+            jdbc.update("UPDATE dbo.lop_sinh_hoat SET hinh_thuc_dao_tao_nguon = N'HT1' WHERE id = ?", cls);
+            long cnProg = program(key(), "Cử nhân", "CN");
+            long ksProg = program(key(), "Kỹ sư", "KS");
+            long lowerCnProg = program(key(), "Chữ thường CN", "cn");
+            long trailingCnProg = program(key(), "Khoảng trắng cuối CN", "CN ");
+            long trailingKsProg = program(key(), "Khoảng trắng cuối KS", "KS ");
+            long tabProg = program(key(), "Ký tự tab", "\t");
+            long otherProg = program(key(), "Loại khác", "KSTN");
+            long nullProg = program(key(), "Thiếu loại", null);
+            long blankProg = program(key(), "Trống loại", "   ");
+            long cnStudent = student(key(), cls, null, cnProg, null, true);
+            long ksStudent = student(key(), cls, null, ksProg, null, true);
+            long lowerCnStudent = student(key(), cls, null, lowerCnProg, null, true);
+            long trailingCnStudent = student(key(), cls, null, trailingCnProg, null, true);
+            long trailingKsStudent = student(key(), cls, null, trailingKsProg, null, true);
+            long tabStudent = student(key(), cls, null, tabProg, null, true);
+            long otherStudent = student(key(), cls, null, otherProg, null, true);
+            long nullTypeStudent = student(key(), cls, null, nullProg, null, true);
+            long blankTypeStudent = student(key(), cls, null, blankProg, null, true);
+            long noProgramStudent = student(key(), cls, null, null, null, true);
+            var allIds = Set.of(cnStudent, ksStudent, lowerCnStudent, trailingCnStudent, trailingKsStudent,
+                    tabStudent, otherStudent, nullTypeStudent, blankTypeStudent, noProgramStudent);
+            for (long id : allIds) {
+                load(id, term, POSITIVE, true);
+            }
+            var criteria = new ClassCriteria("HT1", "199", null);
+
+            var all = new CandidateFilter(term, null, null, null, null, allIds, Set.of(), Set.of(), criteria);
+            assertThat(studentReferences.select(snapshot, all))
+                    .extracting(Selection::studentId)
+                    .containsExactlyInAnyOrderElementsOf(allIds);
+
+            var unspecified = new CandidateFilter(term, null, StudentReferenceSource.CURRICULUM_UNSPECIFIED,
+                    null, null, allIds, Set.of(), Set.of(), criteria);
+            assertThat(studentReferences.select(snapshot, unspecified))
+                    .extracting(Selection::studentId)
+                    .containsExactlyInAnyOrder(lowerCnStudent, trailingCnStudent, trailingKsStudent,
+                            tabStudent, otherStudent, nullTypeStudent, blankTypeStudent, noProgramStudent);
+            assertThat(studentReferences.preview(snapshot, unspecified, 0, 10).totalElements()).isEqualTo(8);
+
+            var cn = new CandidateFilter(term, null, "CN", null, null, allIds, Set.of(), Set.of(), criteria);
+            assertThat(studentReferences.select(snapshot, cn))
+                    .extracting(Selection::studentId)
+                    .containsExactly(cnStudent);
+
+            var ks = new CandidateFilter(term, null, "KS", null, null, allIds, Set.of(), Set.of(), criteria);
+            assertThat(studentReferences.select(snapshot, ks))
+                    .extracting(Selection::studentId)
+                    .containsExactly(ksStudent);
+        });
+    }
+
+    @Test
+    void classifiesNegativeAcademicLoadAndInactiveManagingFacultyInCandidateSelection() {
+        inRollback(() -> {
+            long term = semester(key(), true);
+            long activeFaculty = insert(
+                    "INSERT dbo.don_vi(he_thong_nguon_id, ma, ma_bo_phan_nguon, dang_hien_dien_nguon) VALUES (?, ?, '199', 1)",
+                    sourceId, key());
+            long inactiveFaculty = insert(
+                    "INSERT dbo.don_vi(he_thong_nguon_id, ma, ma_bo_phan_nguon, dang_hien_dien_nguon) VALUES (?, ?, '199', 0)",
+                    sourceId, key());
+            long activeClass = catalogClass(key(), "Lớp Khoa hoạt động", activeFaculty, "0", true);
+            long inactiveFacultyClass = catalogClass(key(), "Lớp Khoa đã ẩn nguồn", inactiveFaculty, "0", true);
+            jdbc.update("UPDATE dbo.lop_sinh_hoat SET hinh_thuc_dao_tao_nguon = N'HT1' WHERE id IN (?, ?)",
+                    activeClass, inactiveFacultyClass);
+
+            long negativeLoadStudent = student(key(), activeClass, null, null, null, true);
+            long inactiveFacultyStudent = student(key(), inactiveFacultyClass, null, null, null, true);
+            load(negativeLoadStudent, term, new BigDecimal("-2.5000000000"), true);
+            load(inactiveFacultyStudent, term, POSITIVE, true);
+
+            var filter = new CandidateFilter(term, null, null, null, null,
+                    Set.of(negativeLoadStudent, inactiveFacultyStudent), Set.of(), Set.of(),
+                    new ClassCriteria("HT1", "199", null));
+            var selected = studentReferences.select(snapshot, filter);
+            assertThat(selected).hasSize(2);
+            var byId = selected.stream().collect(Collectors.toMap(Selection::studentId, s -> s));
+
+            assertThat(byId.get(negativeLoadStudent).classification().academic()).isEqualTo(NEGATIVE);
+            assertThat(byId.get(negativeLoadStudent).facultyId()).isEqualTo(activeFaculty);
+            assertThat(byId.get(negativeLoadStudent).classification().missingFaculty()).isFalse();
+
+            assertThat(byId.get(inactiveFacultyStudent).facultyId()).isNull();
+            assertThat(byId.get(inactiveFacultyStudent).classification().missingFaculty()).isTrue();
+            assertThat(byId.get(inactiveFacultyStudent).classification().academic())
+                    .isEqualTo(StudentReferenceSource.AcademicLoadStatus.POSITIVE);
+        });
+    }
+
+    @Test
+    void eligibleOnlyExcludesIneligibleCandidatesWhileRetainingMarkedStudents() {
+        inRollback(() -> {
+            long term = semester(key(), true);
+            long activeFaculty = insert(
+                    "INSERT dbo.don_vi(he_thong_nguon_id, ma, ma_bo_phan_nguon, dang_hien_dien_nguon) VALUES (?, ?, '199', 1)",
+                    sourceId, key());
+            long inactiveFaculty = insert(
+                    "INSERT dbo.don_vi(he_thong_nguon_id, ma, ma_bo_phan_nguon, dang_hien_dien_nguon) VALUES (?, ?, '199', 0)",
+                    sourceId, key());
+            long activeClass = catalogClass(key(), "Lớp chính quy đạt chuẩn", activeFaculty, "0", true);
+            long inactiveClass = catalogClass(key(), "Lớp Khoa đã ẩn", inactiveFaculty, "0", true);
+            long combinedA = catalogClass(key(), "Lớp ghép A", activeFaculty, "1", true);
+            long combinedB = catalogClass(key(), "Lớp ghép B", activeFaculty, "1", true);
+            jdbc.update("UPDATE dbo.lop_sinh_hoat SET hinh_thuc_dao_tao_nguon = N'HT1' WHERE id IN (?, ?)",
+                    activeClass, inactiveClass);
+
+            long eligible = student(key(), activeClass, null, null, null, true);
+            long markedZero = student(key(), activeClass, null, null, null, true);
+            long markedInactiveFaculty = student(key(), inactiveClass, null, null, null, true);
+            long zero = student(key(), activeClass, null, null, null, true);
+            long negative = student(key(), activeClass, null, null, null, true);
+            long nullLoad = student(key(), activeClass, null, null, null, true);
+            long missingLoad = student(key(), activeClass, null, null, null, true);
+            long duplicateLoad = student(key(), activeClass, null, null, null, true);
+            long multiCombined = student(key(), activeClass, null, null, null, true);
+            long inactiveFacultyOnly = student(key(), inactiveClass, null, null, null, true);
+
+            load(eligible, term, POSITIVE, true);
+            load(markedZero, term, BigDecimal.ZERO, true);
+            load(markedInactiveFaculty, term, POSITIVE, true);
+            load(zero, term, BigDecimal.ZERO, true);
+            load(negative, term, new BigDecimal("-1.0000000000"), true);
+            load(nullLoad, term, null, true);
+            load(duplicateLoad, term, POSITIVE, true);
+            load(duplicateLoad, term, POSITIVE, true);
+            load(multiCombined, term, POSITIVE, true);
+            assignment(sourceId, term, multiCombined, combinedA, true);
+            assignment(sourceId, term, multiCombined, combinedB, true);
+            load(inactiveFacultyOnly, term, POSITIVE, true);
+
+            var allIds = Set.of(eligible, markedZero, markedInactiveFaculty, zero, negative, nullLoad,
+                    missingLoad, duplicateLoad, multiCombined, inactiveFacultyOnly);
+            var marked = Set.of(markedZero, markedInactiveFaculty);
+
+            var full = new CandidateFilter(term, null, null, null, null, allIds, marked, Set.of(),
+                    new ClassCriteria("HT1", "199", null, false));
+            assertThat(studentReferences.select(snapshot, full)).hasSize(10);
+
+            var eligibleOnly = new CandidateFilter(term, null, null, null, null, allIds, marked, Set.of(),
+                    new ClassCriteria("HT1", "199", null, true));
+            assertThat(studentReferences.select(snapshot, eligibleOnly))
+                    .extracting(Selection::studentId)
+                    .containsExactlyInAnyOrder(eligible, markedZero, markedInactiveFaculty);
+            var page = studentReferences.preview(snapshot, eligibleOnly, 0, 10);
+            assertThat(page.totalElements()).isEqualTo(3);
+            assertThat(page.items()).extracting(row -> row.selection().studentId())
+                    .containsExactlyInAnyOrder(eligible, markedZero, markedInactiveFaculty);
         });
     }
 }

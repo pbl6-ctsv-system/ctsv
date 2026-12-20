@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Round;
 import pbl6.ctsv.drl.assignment.DrlAssignmentModels.Scope;
+import pbl6.ctsv.drl.support.DrlProblem;
 import pbl6.ctsv.drl.support.DrlSqlSupport;
 import pbl6.ctsv.drl.support.DrlWire;
 import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
@@ -121,9 +122,15 @@ final class DrlAssignmentWrites {
         DrlSqlSupport.requireCas(jdbc.update("""
                 UPDATE dbo.RLDotPhienBan SET LanGhi = LanGhi + 1 WHERE DotID = ? AND PhienBan = ?
                 """, roundId, version));
-        DrlSqlSupport.requireWrite(jdbc.update("""
-                UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ? AND TrangThai = 0
-                """, roundId), WRITE_FAILURE);
+        // Even an up-to-date preview can expire while validating all classes under the exclusive round lock.
+        int changed = jdbc.update("""
+                UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ? AND TrangThai = 0 AND SYSUTCDATETIME() < KetThucSV
+                """, roundId);
+        if (changed == 0) {
+            throw DrlProblem.conflict("DRL_ROUND_SELF_DEADLINE_PASSED",
+                    "Đã hết thời gian tự đánh giá. Hãy điều chỉnh lịch trước khi mở đợt.");
+        }
+        DrlSqlSupport.requireWrite(changed, WRITE_FAILURE);
         appendAudit(actor, "RL_MO_DOT", "RLDot", roundId, null);
     }
 

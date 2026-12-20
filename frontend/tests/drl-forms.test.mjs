@@ -312,12 +312,22 @@ test('do not navigate on a missing or inconsistent receipt after a successful HT
     accepted({ ...derived, formCode: '' }),
     accepted({ ...derived, baseFormVersionId: '42' }),
     accepted(derived, true, path + '/54'),
+    Response.json(derived, { status: 201, headers: { 'Idempotency-Replayed': 'false' } }),
+    Response.json(derived, { status: 201, headers: { Location: path + '/53' } }),
+    Response.json(derived, { status: 201, headers: { Location: path + '/53', 'Idempotency-Replayed': 'yes' } }),
+    Response.json(null, { status: 201, headers: { Location: path + '/53', 'Idempotency-Replayed': 'false' } }),
   ]) {
-    await assert.rejects(api.saveForm({ request: async () => response }, '41', key, body));
+    await assert.rejects(
+      api.saveForm({ request: async () => response }, '41', key, body),
+      { name: 'Error', message: 'Chưa xác minh được biên nhận tạo biểu mẫu.' },
+    );
   }
   const createBody = model.prepareForm(draft, false).body;
   for (const receipt of [{ ...created, formCode: 'ZZ' }, { ...created, formVersion: 2 }]) {
-    await assert.rejects(api.saveForm({ request: async () => accepted(receipt) }, null, key, createBody));
+    await assert.rejects(
+      api.saveForm({ request: async () => accepted(receipt) }, null, key, createBody),
+      { name: 'Error', message: 'Chưa xác minh được biên nhận tạo biểu mẫu.' },
+    );
   }
 });
 

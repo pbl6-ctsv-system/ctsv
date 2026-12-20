@@ -13,4 +13,10 @@ public class RlPhieuPhienBan extends DrlAggregateVersion {
     @Id
     @Column(name = "`PhieuID`", nullable = false)
     private Long phieuId;
+
+    protected RlPhieuPhienBan() {}
+
+    public Long getPhieuId() {
+        return phieuId;
+    }
 }

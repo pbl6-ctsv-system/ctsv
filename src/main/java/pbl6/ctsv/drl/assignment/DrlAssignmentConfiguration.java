@@ -9,6 +9,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
 import pbl6.ctsv.drl.reference.DrlReferenceData;
 import pbl6.ctsv.drl.roster.DrlAssignmentValidator;
+import pbl6.ctsv.drl.roster.DrlPeopleOptions;
 import pbl6.ctsv.drl.round.DrlRoundReader;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.StaffReferenceSource;
@@ -26,9 +27,9 @@ public class DrlAssignmentConfiguration {
     DrlAssignmentReader drlAssignmentReader(DrlAssignmentStore store, PlatformTransactionManager transactions,
                                             FoundationAuthzPort authz, DrlReferenceData references,
                                             StudentReferenceSource students, StaffReferenceSource staff,
-                                            ObjectMapper mapper) {
+                                            DrlPeopleOptions people, ObjectMapper mapper) {
         return new DrlAssignmentReader(store, transactions, authz, references,
-                students, new DrlAssignmentSources(references, students, staff), mapper);
+                students, new DrlAssignmentSources(references, students, staff), people, mapper);
     }
 
     @Bean
