@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.hibernate.annotations.Immutable;
@@ -48,28 +49,22 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.drl.config.DrlPhysicalNamingStrategy;
-import pbl6.ctsv.drl.entity.DrlAggregateVersion;
 import pbl6.ctsv.drl.entity.DrlEntity;
 import pbl6.ctsv.drl.entity.RlBieuMau;
 import pbl6.ctsv.drl.entity.RlBieuMauCt;
 import pbl6.ctsv.drl.entity.RlDieuChinhDiem;
 import pbl6.ctsv.drl.entity.RlDot;
-import pbl6.ctsv.drl.entity.RlDotPhienBan;
 import pbl6.ctsv.drl.entity.RlDotPhienBanKetQua;
 import pbl6.ctsv.drl.entity.RlHopLop;
-import pbl6.ctsv.drl.entity.RlHopLopPhienBan;
 import pbl6.ctsv.drl.entity.RlKetQuaSv;
 import pbl6.ctsv.drl.entity.RlKhoaDot;
-import pbl6.ctsv.drl.entity.RlKhoaDotPhienBan;
 import pbl6.ctsv.drl.entity.RlLopDot;
-import pbl6.ctsv.drl.entity.RlLopDotPhienBan;
 import pbl6.ctsv.drl.entity.RlNhomTieuChi;
 import pbl6.ctsv.drl.entity.RlPhieu;
 import pbl6.ctsv.drl.entity.RlPhieuDiemCt;
-import pbl6.ctsv.drl.entity.RlPhieuPhienBan;
 import pbl6.ctsv.drl.entity.RlVanBanKy;
 import pbl6.ctsv.drl.entity.RlXepLoai;
-import pbl6.ctsv.drl.repository.DrlRepository;
+import pbl6.ctsv.drl.fixture.DrlRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -95,9 +90,6 @@ class DrlPersistenceIT {
             RlBieuMau.class, RlNhomTieuChi.class, RlBieuMauCt.class, RlXepLoai.class,
             RlDot.class, RlKhoaDot.class, RlLopDot.class, RlPhieu.class,
             RlPhieuDiemCt.class, RlHopLop.class, RlVanBanKy.class);
-    private static final List<Class<? extends DrlAggregateVersion>> COMPANIONS = List.of(
-            RlDotPhienBan.class, RlKhoaDotPhienBan.class, RlLopDotPhienBan.class,
-            RlPhieuPhienBan.class, RlHopLopPhienBan.class);
 
     @BeforeAll void validateRealSchema() throws Exception {
         var ds = DrlTestDatabase.migrateFresh();
@@ -113,17 +105,8 @@ class DrlPersistenceIT {
         jdbc = application.getBean(JdbcTemplate.class);
         em = SharedEntityManagerCreator.createSharedEntityManager(factory);
         tx = new TransactionTemplate(application.getBean(JpaTransactionManager.class));
-        assertThat(application.getBeanNamesForType(DrlRepository.class))
-                .withFailMessage("DRL repository missing; EntityManagers=%s, JdbcTemplates=%s, conditions=%s",
-                        Arrays.toString(application.getBeanNamesForType(EntityManager.class)),
-                        Arrays.toString(application.getBeanNamesForType(JdbcTemplate.class)),
-                        org.springframework.boot.autoconfigure.condition.ConditionEvaluationReport.get(application.getBeanFactory())
-                                .getConditionAndOutcomesBySource().entrySet().stream()
-                                .filter(entry -> entry.getKey().contains("drl.config"))
-                                .flatMap(entry -> java.util.stream.StreamSupport.stream(entry.getValue().spliterator(), false)
-                                        .map(outcome -> entry.getKey() + ": " + outcome.getOutcome().getMessage())).toList())
-                .hasSize(1);
-        repo = application.getBean(DrlRepository.class);
+        assertThat(application.getBeanNamesForType(DrlRepository.class)).isEmpty();
+        repo = new DrlRepository(em, jdbc);
     }
 
 
@@ -152,9 +135,8 @@ class DrlPersistenceIT {
                 jdbc.queryForObject("SELECT DB_NAME()", String.class), actual.size(), moduleCounts);
     }
 
-    @Test void registersBusinessTablesCompanionsRevisionAndReadModels() {
+    @Test void registersOnlyBusinessTablesResultRevisionAndReadModels() {
         var expected = new ArrayList<Class<?>>(TABLES);
-        expected.addAll(COMPANIONS);
         expected.add(RlDotPhienBanKetQua.class);
         expected.add(RlDieuChinhDiem.class);
         expected.add(RlKetQuaSv.class);
@@ -171,9 +153,8 @@ class DrlPersistenceIT {
         }
     }
 
-    @Test void matchesAll116TableColumnsFourteenViewColumnsAnd33ScalarForeignKeys() {
+    @Test void matchesAll110TableColumnsFourteenViewColumnsAnd29ScalarForeignKeys() {
         var types = new ArrayList<Class<?>>(TABLES);
-        types.addAll(COMPANIONS);
         types.add(RlDotPhienBanKetQua.class);
         types.add(RlDieuChinhDiem.class);
         types.add(RlKetQuaSv.class);
@@ -198,6 +179,15 @@ class DrlPersistenceIT {
                         .findFirst().orElseThrow(() -> new AssertionError(table + "." + name));
                 var mapping = field.getAnnotation(Column.class);
                 assertThat(mapping.nullable()).as(table + "." + name).isEqualTo(column.get("is_nullable"));
+                if (type == RlPhieu.class && name.equals("HocKyID")) {
+                    assertThat(mapping.insertable()).isTrue();
+                    assertThat(mapping.updatable()).isFalse();
+                }
+                if (type == RlPhieu.class && List.of(
+                        "LoaiLopGhep", "KhoaHocID", "MaKhoaHoc", "HeDaoTao", "LopDaoTaoID").contains(name)) {
+                    assertThat(mapping.insertable()).isFalse();
+                    assertThat(mapping.updatable()).isFalse();
+                }
                 switch ((String) column.get("sql_type")) {
                     case "bigint" -> assertThat(field.getType()).isEqualTo(Long.class);
                     case "int" -> assertThat(field.getType()).isEqualTo(Integer.class);
@@ -252,7 +242,7 @@ class DrlPersistenceIT {
                     assertThat(field.getAnnotation(GeneratedValue.class).strategy()).isEqualTo(GenerationType.IDENTITY);
                     assertThat(column.get("seed_value")).isEqualTo(1L);
                     assertThat(column.get("increment_value")).isEqualTo(1L);
-                } else if ((COMPANIONS.contains(type) || type == RlDotPhienBanKetQua.class)
+                } else if (type == RlDotPhienBanKetQua.class
                         && field.isAnnotationPresent(Id.class)) {
                     assertThat(field.getAnnotation(GeneratedValue.class)).isNull();
                 }
@@ -260,7 +250,7 @@ class DrlPersistenceIT {
             assertThat(factory.getMetamodel().entity(type).getAttributes())
                     .noneMatch(jakarta.persistence.metamodel.Attribute::isAssociation);
         }
-        assertThat(columns).isEqualTo(116);
+        assertThat(columns).isEqualTo(110);
         var fks = jdbc.queryForList("""
                 SELECT OBJECT_NAME(f.parent_object_id) AS table_name, c.name AS column_name
                 FROM sys.foreign_key_columns f JOIN sys.columns c
@@ -269,7 +259,7 @@ class DrlPersistenceIT {
                   AND f.parent_object_id NOT IN (OBJECT_ID('dbo.RLBieuMauBienNhan'), OBJECT_ID('dbo.RLDotBienNhan'),
                                                  OBJECT_ID('dbo.RLDanhSachXetBienNhan'))
                 """);
-        assertThat(fks).hasSize(33);
+        assertThat(fks).hasSize(29);
         for (var fk : fks) {
             var type = types.stream().filter(t -> table(t).equals(fk.get("table_name"))).findFirst().orElseThrow();
             assertThat(fields(type).stream().filter(f -> unquote(f.getAnnotation(Column.class).name())
@@ -277,13 +267,15 @@ class DrlPersistenceIT {
         }
     }
 
-    @Test void readsGeneratedVersionsForAssignedKeysFromTheLiveDatabase() {
+    @Test void readsDirectRowversionsFromSqlServerWithoutExposingManagedArrays() {
         rollback(f -> {
-            assertCompanion(RlDotPhienBan.class, f.round().getId());
-            assertCompanion(RlKhoaDotPhienBan.class, f.faculty().getId());
-            assertCompanion(RlLopDotPhienBan.class, f.root().getId());
-            assertCompanion(RlPhieuPhienBan.class, f.ballot().getId());
-            assertCompanion(RlHopLopPhienBan.class, f.meeting().getId());
+            repo.flushAndClear();
+            var round = em.find(RlDot.class, f.round().getId());
+            var faculty = em.find(RlKhoaDot.class, f.faculty().getId());
+            var root = em.find(RlLopDot.class, f.root().getId());
+            assertRowversion(round, round::getPhienBan);
+            assertRowversion(faculty, faculty::getPhienBan);
+            assertRowversion(root, root::getPhienBan);
         });
     }
 
@@ -293,19 +285,20 @@ class DrlPersistenceIT {
             em.persist(new RlDotPhienBanKetQua(roundId));
             em.flush();
             em.clear();
-            assertThat(em.find(RlDotPhienBanKetQua.class, roundId).getPhienBanKetQua()).isZero();
+            var revision = em.find(RlDotPhienBanKetQua.class, roundId);
+            assertThat(revision.getDotId()).isEqualTo(roundId);
+            assertThat(revision.getPhienBanKetQua()).isZero();
             assertThat(em.find(RlDot.class, roundId).getPhienBanKetQuaCongBo()).isNull();
         });
     }
 
-    private void assertCompanion(Class<? extends DrlAggregateVersion> type, long id) {
-        var companion = em.find(type, id);
-        var idColumn = fields(type).stream().filter(field -> field.isAnnotationPresent(Id.class))
-                .findFirst().orElseThrow().getAnnotation(Column.class).name();
-        var raw = jdbc.queryForMap("SELECT LanGhi, PhienBan FROM dbo." + table(type)
-                + " WHERE " + unquote(idColumn) + "=?", id);
-        assertThat(companion.getLanGhi()).isEqualTo(raw.get("LanGhi"));
-        assertThat(companion.getPhienBan()).hasSize(8).containsExactly((byte[]) raw.get("PhienBan"));
+    private void assertRowversion(DrlEntity entity, Supplier<byte[]> getter) {
+        byte[] stored = jdbc.queryForObject("SELECT PhienBan FROM dbo." + table(entity.getClass())
+                + " WHERE ID=?", byte[].class, entity.getId());
+        byte[] copy = getter.get();
+        assertThat(copy).hasSize(8).containsExactly(stored);
+        copy[0] ^= 1;
+        assertThat(getter.get()).containsExactly(stored);
     }
 
     @Test void roundTripsOptionalLegacyDatesAndPersonalDeadlineWithSqlPrecision() {
@@ -326,16 +319,16 @@ class DrlPersistenceIT {
         });
     }
 
-    @Test void roundTripsAllElevenEntitiesEveryColumnAndDossierTimestamp() {
+    @Test void roundTripsAllElevenEntitiesBusinessColumnsAndDossierTimestamp() {
         rollback(f -> {
             assertNullDraft(f);
             assertThat(f.form().isDaNiemPhong()).isTrue();
             assertThat(f.form().getPhienBanGocId()).isEqualTo(f.baseFormId());
             assertThat(f.form().getSoPhienBan()).isEqualTo(2);
             assertThat(f.form().getHuongDanChung()).isEqualTo(FORM_INSTRUCTIONS);
-            assertThat(f.group().getDiemToiDa()).isEqualByComparingTo("99.99");
+            assertThat(f.group().getDiemToiDa()).isEqualByComparingTo("99.9");
             assertThat(f.criterion().getNoiDung()).isEqualTo(CRITERION_CONTENT);
-            assertThat(f.criterion().getDiemToiDa()).isEqualByComparingTo("80.25");
+            assertThat(f.criterion().getDiemToiDa()).isEqualByComparingTo("80.2");
             assertThat(f.guidance().getTieuChiChaId()).isEqualTo(f.criterion().getId());
             assertThat(f.guidance().getDiemToiDa()).isNull();
             completeValues(f);
@@ -350,6 +343,7 @@ class DrlPersistenceIT {
                 var raw = jdbc.queryForMap("SELECT * FROM dbo." + table(entity.getClass()) + " WHERE ID=?", entity.getId());
                 for (var field : fields(entity.getClass())) {
                     String column = unquote(field.getAnnotation(Column.class).name());
+                    if (column.equals("PhienBan")) continue;
                     Object actual = raw.get(column);
                     if (actual instanceof microsoft.sql.DateTimeOffset) {
                         actual = jdbc.queryForObject("SELECT [" + column + "] FROM dbo." + table(entity.getClass()) + " WHERE ID=?",
@@ -563,6 +557,12 @@ class DrlPersistenceIT {
         for (var entity : f.entities()) repo.refresh(entity);
         assertThat(repo.find(RlLopDot.class, f.root().getId()).orElseThrow().getNgayLapHoSo()).isNull();
         var ballot = repo.find(RlPhieu.class, f.ballot().getId()).orElseThrow();
+        assertThat(ballot.getHocKyId()).isEqualTo(f.round().getHocKyId());
+        assertThat(ballot.getLoaiLopGhep()).isNull();
+        assertThat(ballot.getKhoaHocId()).isNull();
+        assertThat(ballot.getMaKhoaHoc()).isNull();
+        assertThat(ballot.getHeDaoTao()).isNull();
+        assertThat(ballot.getLopDaoTaoId()).isNull();
         assertThat(ballot.getThamDuHop()).isNull();
         assertThat(ballot.getXacNhanSv()).isFalse();
         assertThat(ballot.getXacNhanLop()).isFalse();
@@ -651,15 +651,15 @@ class DrlPersistenceIT {
         var entities = new ArrayList<DrlEntity>();
         long baseFormId = DrlFormFixture.call(jdbc, null, DrlFormFixture.createPayload(code)).id();
         long formId = DrlFormFixture.call(jdbc, baseFormId, """
-                {"title":"Biểu mẫu rèn luyện tiếng Việt Đà Nẵng","generalInstructions":"%s","maxScore":"100.00","groups":[
-                  {"displayOrder":7,"name":"Ý thức học tập","maxScore":"99.99","criteria":[
-                    {"criterionCode":"ĐRL.1","kind":"SCORING","displayOrder":3,"content":"%s","outlineLabel":"I.1.a","maxScore":"80.25"},
+                {"title":"Biểu mẫu rèn luyện tiếng Việt Đà Nẵng","generalInstructions":"%s","maxScore":"100.0","groups":[
+                  {"displayOrder":7,"name":"Ý thức học tập","maxScore":"99.9","criteria":[
+                    {"criterionCode":"ĐRL.1","kind":"SCORING","displayOrder":3,"content":"%s","outlineLabel":"I.1.a","maxScore":"80.2"},
                     {"criterionCode":"HD.1","kind":"GUIDANCE","displayOrder":4,"content":"Hướng dẫn chấm","parentCriterionCode":"ĐRL.1"}
                   ]},
-                  {"displayOrder":8,"name":"Nhóm bổ sung","maxScore":"0.01","criteria":[
-                    {"criterionCode":"ĐRL.2","kind":"SCORING","displayOrder":1,"content":"Tiêu chí bổ sung","maxScore":"0.01"}
+                  {"displayOrder":8,"name":"Nhóm bổ sung","maxScore":"0.1","criteria":[
+                    {"criterionCode":"ĐRL.2","kind":"SCORING","displayOrder":1,"content":"Tiêu chí bổ sung","maxScore":"0.1"}
                   ]}
-                ],"ratingThresholds":[{"minScore":"0.00","label":"Chưa đạt"},{"minScore":"20.10","label":"Đạt yêu cầu"}]}
+                ],"ratingThresholds":[{"minScore":"0.0","label":"Chưa đạt"},{"minScore":"20.1","label":"Đạt yêu cầu"}]}
                 """.formatted(FORM_INSTRUCTIONS, CRITERION_CONTENT)).id();
         var form = repo.find(RlBieuMau.class, formId).orElseThrow();
         var criterion = loadCriterion(formId, 7, "ĐRL.1");
@@ -678,7 +678,11 @@ class DrlPersistenceIT {
         round.setKetThucLop(TIME.plusDays(3)); round.setBatDauKhoa(TIME.plusDays(4)); round.setKetThucKhoa(TIME.plusDays(5)); add(entities, round);
         var faculty = new RlKhoaDot(); faculty.setDotId(round.getId()); faculty.setKhoaId(facultyId); add(entities, faculty);
         var root = new RlLopDot(); root.setKhoaDotId(faculty.getId()); root.setLopId(classroom); add(entities, root);
-        var ballot = new RlPhieu(); ballot.setLopDotId(root.getId()); ballot.setSinhVienId(student); add(entities, ballot);
+        var ballot = new RlPhieu();
+        ballot.setLopDotId(root.getId());
+        ballot.setSinhVienId(student);
+        ballot.setHocKyId(term);
+        add(entities, ballot);
         var score = new RlPhieuDiemCt(); score.setPhieuId(ballot.getId()); score.setBieuMauCtId(criterion.getId()); add(entities, score);
         var meeting = new RlHopLop(); meeting.setLopDotId(root.getId()); add(entities, meeting);
         for (short type = 1; type <= 2; type++) {
@@ -712,7 +716,12 @@ class DrlPersistenceIT {
     private static Map<String, Object> values(DrlEntity entity) {
         var values = new LinkedHashMap<String, Object>();
         try {
-            for (var field : fields(entity.getClass())) { field.setAccessible(true); values.put(field.getName(), field.get(entity)); }
+            for (var field : fields(entity.getClass())) {
+                // SQL Server regenerates rowversion on update. It is checked separately after reload.
+                if (unquote(field.getAnnotation(Column.class).name()).equals("PhienBan")) continue;
+                field.setAccessible(true);
+                values.put(field.getName(), field.get(entity));
+            }
         } catch (IllegalAccessException error) { throw new AssertionError(error); }
         return values;
     }

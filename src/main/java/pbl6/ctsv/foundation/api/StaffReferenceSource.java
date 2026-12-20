@@ -23,6 +23,9 @@ public interface StaffReferenceSource {
 
     List<Staff> findServingStaff(VerifiedSourceContext context, Set<Long> unitIds, Set<FacultyPosition> positions);
 
+    /** Matches the current employing unit's group, independently of the staff member's original department. */
+    List<Staff> findServingStaffByUnitGroup(VerifiedSourceContext context, String groupCode);
+
     List<Staff> findStaffByClassManagingUnit(VerifiedSourceContext context, long classId, String query);
 
     /** Distinct serving homeroom teachers assigned for this semester, regardless of employing unit. */

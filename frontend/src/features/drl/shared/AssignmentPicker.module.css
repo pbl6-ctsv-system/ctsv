@@ -1,0 +1,185 @@
+/* Shared inline searchable person picker.
+   Reuses canonical field styles from DrlForm.module.css and strictly uses --ed-* tokens. */
+
+.fieldTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  flex-wrap: wrap;
+  min-height: 26px;
+}
+
+.scopeToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ed-sp-1);
+  font-size: var(--ed-text-xs);
+}
+
+.scopeToggleBtn {
+  min-height: 24px;
+  padding: 2px var(--ed-sp-2);
+  border: 1px solid var(--ed-border-ctrl);
+  border-radius: var(--ed-r-sm);
+  color: var(--ed-text-2);
+  font: inherit;
+  font-size: var(--ed-text-xs);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.scopeToggleBtn:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+}
+
+.pickerBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-1);
+  min-width: 0;
+}
+
+.pickerSelected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  padding: 6px var(--ed-sp-3);
+  border: 1px solid var(--ed-accent);
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-accent-soft);
+  font-size: var(--ed-text-compact);
+  min-height: var(--ed-ctrl-h);
+}
+
+.pickerSelectedInvalid {
+  border-color: var(--ed-danger);
+  background: var(--ed-err-bg);
+}
+
+.pickerSelectedText {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-1) var(--ed-sp-2);
+  min-width: 0;
+  color: var(--ed-text-1);
+  font-weight: 500;
+}
+
+.pickerChange {
+  flex-shrink: 0;
+}
+
+.pickerInputRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ed-sp-1);
+}
+
+.pickerInput {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pickerDropdown {
+  display: flex;
+  flex-direction: column;
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-surface);
+}
+
+.pickerOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ed-sp-2);
+  width: 100%;
+  padding: 7px var(--ed-sp-3);
+  border: 0;
+  border-bottom: 1px solid var(--ed-border);
+  background: var(--ed-surface);
+  color: var(--ed-text-1);
+  font: inherit;
+  font-size: var(--ed-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pickerOption:last-child {
+  border-bottom: 0;
+}
+
+.pickerOption:hover {
+  background: var(--ed-hover);
+}
+
+.pickerOption:focus-visible {
+  background: var(--ed-accent-soft);
+  outline: 2px solid var(--ed-accent);
+  outline-offset: -2px;
+}
+
+.pickerStatus {
+  padding: var(--ed-sp-2) var(--ed-sp-3);
+  border: 1px solid var(--ed-border);
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-surface);
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-3);
+}
+
+.pickerErrorRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ed-sp-2);
+  padding: var(--ed-sp-2) var(--ed-sp-3);
+  border: 1px solid var(--ed-err-border);
+  border-radius: var(--ed-r-sm);
+  background: var(--ed-err-bg);
+  font-size: var(--ed-text-sm);
+  color: var(--ed-err-text);
+}
+
+.pickerMeta, .pickerDescription {
+  display: block;
+  overflow-wrap: anywhere;
+  margin: 0;
+  font-size: var(--ed-text-sm);
+  color: var(--ed-text-2);
+}
+
+.pickerMeta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ed-sp-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pickerMeta button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .scopeToggleBtn {
+    min-height: 44px;
+    height: auto;
+  }
+
+  .pickerOption {
+    min-height: 44px;
+  }
+
+  .pickerSelected {
+    flex-wrap: wrap;
+  }
+}

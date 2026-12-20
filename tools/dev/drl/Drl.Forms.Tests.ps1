@@ -33,16 +33,22 @@ Test-Case 'Export builds a single deterministic UTF-8 form with no database IDs'
     Assert-True ($json -cnotmatch '[^\x00-\x7f]')
     Assert-True ($json -notmatch '"[a-zA-Z]*Id"\s*:|"formVersion"\s*:')
     $form = $json | ConvertFrom-Json -AsHashtable
-    Assert-True ($form.formCode -ceq 'RL2120' -and $form.maxScore -ceq '100.00')
+    Assert-True ($form.formCode -ceq 'RL2120' -and $form.maxScore -ceq '100.0')
     Assert-True ($form.generalInstructions.StartsWith('Các nhóm I–IV'))
-    Assert-True (($form.groups.maxScore -join ',') -ceq '20.00,25.00,20.00,25.00,10.00')
+    Assert-True (($form.groups.maxScore -join ',') -ceq '20.0,25.0,20.0,25.0,10.0')
     $rows = $form.groups.criteria
     Assert-True ($rows.Count -eq 52 -and @($rows | Where-Object kind -CEQ 'SCORING').Count -eq 16)
-    Assert-True (@($rows | Where-Object kind -CEQ 'GUIDANCE').Count -eq 36)
+    $caps = ($rows | Where-Object kind -CEQ 'SCORING').maxScore
+    Assert-True (($caps -join ',') -ceq '6.0,3.0,5.0,3.0,3.0,5.0,15.0,5.0,10.0,10.0,10.0,10.0,5.0,4.0,3.0,3.0')
+    $guidance = @($rows | Where-Object kind -CEQ 'GUIDANCE')
+    Assert-True ($guidance.Count -eq 36)
+    foreach ($row in $guidance) {
+        Assert-True ($row.Contains('maxScore') -and $null -eq $row.maxScore)
+    }
     Assert-True ($rows[0].criterionCode -ceq '21CH010' -and $rows[0].outlineLabel -ceq '1')
     Assert-True ($rows[1].parentCriterionCode -ceq '21CH010' -and $null -eq $rows[1].maxScore)
     Assert-True ($null -eq $rows[1].outlineLabel -and $rows[-1].displayOrder -eq 52)
-    Assert-True (($form.ratingThresholds.minScore -join ',') -ceq '0.00,35.00,50.00,65.00,80.00,90.00')
+    Assert-True (($form.ratingThresholds.minScore -join ',') -ceq '0.0,35.0,50.0,65.0,80.0,90.0')
 }
 
 Test-Case 'Reject changed JSON bytes before parsing or contacting the launcher' {
@@ -58,6 +64,17 @@ Test-Case 'An explicit missing CSV source never falls back to the template' {
 }
 
 if ($PSBoundParameters.ContainsKey('SourceCsvDirectory')) {
+    Test-Case 'Reject inexact CSV scores instead of rounding to match the template' {
+        function ConvertFrom-Csv {
+            $input | Microsoft.PowerShell.Utility\ConvertFrom-Csv | ForEach-Object {
+                if ($_.PSObject.Properties['MaBieuMau']) {
+                    $_.DiemToiDa = '100.01'
+                }
+                $_
+            }
+        }
+        Assert-Rejected { & $runner -Action Export -SourceCsvDirectory $SourceCsvDirectory } 'CSV score'
+    }
     Test-Case 'Verified CSV export matches the complete bundled JSON' {
         Assert-True ((& $runner -Action Export -SourceCsvDirectory $SourceCsvDirectory) -ceq (& $runner -Action Export))
     }
@@ -263,9 +280,10 @@ $changes = [ordered]@{
     'incorrect parent' = { $fixture.detail.groups[0].criteria[1].parentCriterionId = '3004' }
     'unknown parent' = { $fixture.detail.groups[0].criteria[1].parentCriterionId = '3050' }
     'duplicate IDs' = { $fixture.detail.groups[4].criteria[0].criterionId = '3001' }
-    'wrong cap' = { $fixture.detail.groups[1].maxScore = '24.00' }
+    'wrong cap' = { $fixture.detail.groups[1].maxScore = '24.0' }
+    'two decimal places in a cap' = { $fixture.detail.groups[0].criteria[0].maxScore = '6.00' }
     'missing row' = { $fixture.detail.groups[4].criteria = @($fixture.detail.groups[4].criteria[0]) }
-    'wrong threshold' = { $fixture.detail.ratingThresholds[5].minScore = '89.00' }
+    'wrong threshold' = { $fixture.detail.ratingThresholds[5].minScore = '89.0' }
 }
 foreach ($change in $changes.Keys) {
     Test-Case "Stop on $change without POST" {

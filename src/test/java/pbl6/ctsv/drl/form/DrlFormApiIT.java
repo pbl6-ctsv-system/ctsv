@@ -1,12 +1,13 @@
 package pbl6.ctsv.drl.form;
 
 import org.junit.jupiter.api.Tag;
-import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlFormFixture;
 import pbl6.ctsv.drl.fixture.DrlFormWebFixture;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
+import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -108,7 +109,7 @@ class DrlFormApiIT {
         assertThat(created.path("baseFormVersionId").isNull()).isTrue();
         assertThat(created.path("formCode").textValue()).isEqualTo(code);
         assertThat(created.path("formVersion").asInt()).isOne();
-        var normalized = JSON.readTree(body.replace("\"7.25\"", "\"07.25\"").replace("\"10\"", "\"10.00\""));
+        var normalized = JSON.readTree(body.replace("\"7.2\"", "\"07.2\"").replace("\"10\"", "\"10.0\""));
         var reordered = JSON.createObjectNode();
         normalized.properties().stream().toList().reversed().forEach(e -> reordered.set(e.getKey(), e.getValue()));
         String replay = reordered.toString().replace("\"maxScore\":null,", "");
@@ -117,18 +118,19 @@ class DrlFormApiIT {
         var detail = mvc.perform(as(actor, get(PATH + "/" + id))).andExpect(status().isOk())
                 .andExpect(header().doesNotExist("ETag")).andExpect(header().string("Cache-Control", "no-store, private"))
                 .andExpect(header().string("Vary", "Authorization"))
-                .andExpect(jsonPath("$.formVersionId").value(id)).andExpect(jsonPath("$.maxScore").value("10.00"))
+                .andExpect(jsonPath("$.formVersionId").value(id)).andExpect(jsonPath("$.maxScore").value("10.0"))
                 .andExpect(jsonPath("$.baseFormVersion").value(nullValue()))
                 .andExpect(jsonPath("$.allowedActions").value(contains("adjust")))
+                .andExpect(jsonPath("$.groups[0].maxScore").value("10.0"))
                 .andExpect(jsonPath("$.groups[0].criteria[0].maxScore").value(nullValue()))
-                .andExpect(jsonPath("$.groups[0].criteria[1].maxScore").value("7.25"))
-                .andExpect(jsonPath("$.groups[0].criteria[3].maxScore").value("0.00"))
-                .andExpect(jsonPath("$.ratingThresholds[1].minScore").value("8.15"));
+                .andExpect(jsonPath("$.groups[0].criteria[1].maxScore").value("7.2"))
+                .andExpect(jsonPath("$.groups[0].criteria[3].maxScore").value("0.0"))
+                .andExpect(jsonPath("$.ratingThresholds[1].minScore").value("8.1"));
         JsonNode rows = json(detail).path("groups").get(0).path("criteria");
         assertThat(rows.get(0).get("parentCriterionId")).isEqualTo(rows.get(3).get("criterionId"));
         assertThat(rows.get(3).get("criterionId").isTextual()).isTrue();
 
-        write(actor, PATH, key, body.replace("7.25", "7.26")).andExpect(status().isConflict())
+        write(actor, PATH, key, body.replace("7.2", "7.3")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("IDEMPOTENCY_KEY_REUSED"));
         write(actor, PATH, UUID.randomUUID(), body).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("DRL_FORM_CODE_EXISTS"));
@@ -145,6 +147,7 @@ class DrlFormApiIT {
 
         mvc.perform(as(actor, get(PATH).param("formCode", code.toLowerCase(Locale.ROOT)).param("size", "1")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].maxScore").value("10.0"))
                 .andExpect(jsonPath("$.items[0].formVersionId").value(newId))
                 .andExpect(jsonPath("$.items[0].baseFormVersionId").value(id))
                 .andExpect(jsonPath("$.items[0].baseFormVersion").value(1))
@@ -203,6 +206,47 @@ class DrlFormApiIT {
 
     @Test
     @Timeout(30)
+    void replayDoesNotReturnAReceiptWhenManagementIsRevokedWaitingForTheReceipt() throws Exception {
+        long actor = actor();
+        UUID key = UUID.randomUUID();
+        String body = createPayload(newCode());
+        created(write(actor, PATH, key, body), false);
+        var revoked = new AtomicBoolean();
+        when(ACCESS.checkManagement(actor, DRL, "drl.round.manage"))
+                .thenAnswer(call -> revoked.get()
+                        ? AuthorizationDecision.deny(DenialReason.PERMISSION_REVOKED_OR_CHANGED)
+                        : AuthorizationDecision.allow());
+
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var tx = transactions.getTransaction(new DefaultTransactionDefinition());
+            try {
+                // A matching app lock fails fast. Hold the committed receipt itself to exercise a real SQL wait.
+                jdbc.queryForObject("""
+                        SELECT BieuMauID FROM dbo.RLBieuMauBienNhan WITH (XLOCK, HOLDLOCK)
+                        WHERE NguoiDungID = ? AND MaChongTrung = ?
+                        """, Long.class, actor, key.toString());
+                var waiting = worker.submit(() -> write(actor, PATH, key, body));
+                DrlSqlTestSupport.awaitBlockedOnCurrentSession(jdbc, waiting);
+                revoked.set(true);
+                transactions.commit(tx);
+                waiting.get(5, TimeUnit.SECONDS).andExpect(status().isForbidden())
+                        .andExpect(jsonPath("$.errorCode").value("PERMISSION_REVOKED_OR_CHANGED"))
+                        .andExpect(header().doesNotExist("Location"))
+                        .andExpect(jsonPath("$.formVersionId").doesNotExist());
+            } finally {
+                if (!tx.isCompleted()) {
+                    transactions.rollback(tx);
+                }
+            }
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLBieuMauBienNhan WHERE NguoiDungID=?",
+                Integer.class, actor)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nhat_ky_thao_tac WHERE nguoi_dung_id=?",
+                Integer.class, actor)).isOne();
+    }
+
+    @Test
+    @Timeout(30)
     void rollsBackDerivationWhenManagementIsRevokedWhileWaitingForTheFormCode() throws Exception {
         String code = newCode();
         var tx = new TransactionTemplate(transactions);
@@ -240,6 +284,53 @@ class DrlFormApiIT {
     }
 
     @Test
+    void enforcesScorePrecisionAndRangeEvenWhenFormAndGroupTotalsMatch() throws Exception {
+        var tx = transactions.getTransaction(new DefaultTransactionDefinition());
+        try {
+            long actor = actor();
+            String body = createPayload(newCode());
+            write(actor, PATH, UUID.randomUUID(), body.replace("\"10\"", "\"1000\""))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("maxScore"));
+            for (String invalid : List.of("2.30", "2.35")) {
+                write(actor, PATH, UUID.randomUUID(), body.replace("7.2", invalid))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.errors[0].field").value("groups[0].criteria[2].maxScore"));
+            }
+            String valid = body.replace("\"10\"", "\"999.9\"").replace("7.2", "2.3");
+            String id = created(write(actor, PATH, UUID.randomUUID(), valid), false).get("formVersionId").textValue();
+            mvc.perform(as(actor, get(PATH + "/" + id))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.maxScore").value("999.9"))
+                    .andExpect(jsonPath("$.groups[0].maxScore").value("999.9"))
+                    .andExpect(jsonPath("$.groups[0].criteria[1].maxScore").value("2.3"));
+        } finally {
+            transactions.rollback(tx);
+        }
+    }
+
+    @Test
+    void readsLegacyHundredthsExactlyButRejectsThemInADerivedForm() throws Exception {
+        var tx = transactions.getTransaction(new DefaultTransactionDefinition());
+        try {
+            long actor = actor();
+            long id = DrlFormFixture.legacyFormWithCeiling(jdbc, "7.25");
+            mvc.perform(as(actor, get(PATH + "/" + id))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.maxScore").value("999.99"))
+                    .andExpect(jsonPath("$.groups[0].maxScore").value("999.99"))
+                    .andExpect(jsonPath("$.groups[0].criteria[0].maxScore").value("7.25"))
+                    .andExpect(jsonPath("$.ratingThresholds[1].minScore").value("7.25"));
+
+            write(actor, PATH + "/" + id + "/phien-ban", UUID.randomUUID(), derivePayload().replace("7.2", "7.25"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0].field").value("groups[0].criteria[2].maxScore"));
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLBieuMau WHERE PhienBanGocID=?",
+                    Integer.class, id)).isZero();
+        } finally {
+            transactions.rollback(tx);
+        }
+    }
+
+    @Test
     void neverPublishesARolledBackFormAndDoesNotCacheListOrMissingIds() throws Exception {
         String id;
         long actor;
@@ -273,6 +364,21 @@ class DrlFormApiIT {
                     "\"parentCriterionCode\":\"NOTE\"")).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("DRL_GUIDANCE_PARENT_INVALID"))
                     .andExpect(jsonPath("$.errors[0].field").value("groups[0].criteria[0].parentCriterionCode"));
+            String crossGroupBody = """
+                    {"formCode":"%s","title":"Mẫu 2 nhóm","maxScore":"10","groups":[
+                      {"displayOrder":1,"name":"Nhóm 1","maxScore":"5","criteria":[
+                        {"criterionCode":"G1_SCORE","kind":"SCORING","displayOrder":1,"content":"Điểm 1","maxScore":"5"}
+                      ]},
+                      {"displayOrder":2,"name":"Nhóm 2","maxScore":"5","criteria":[
+                        {"criterionCode":"G2_SCORE","kind":"SCORING","displayOrder":1,"content":"Điểm 2","maxScore":"5"},
+                        {"criterionCode":"G2_NOTE","kind":"GUIDANCE","displayOrder":2,"content":"Hướng dẫn sai nhóm",
+                         "maxScore":null,"parentCriterionCode":"G1_SCORE"}
+                      ]}
+                    ],"ratingThresholds":[{"minScore":"0","label":"Đạt"}]}
+                    """.formatted(newCode());
+            write(actor, PATH, UUID.randomUUID(), crossGroupBody).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("DRL_GUIDANCE_PARENT_INVALID"))
+                    .andExpect(jsonPath("$.errors[0].field").value("groups[1].criteria[1].parentCriterionCode"));
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLBieuMauBienNhan WHERE NguoiDungID=?",
                     Integer.class, actor)).isZero();
             created(write(actor, PATH, UUID.randomUUID(), body.replace("\"parentCriterionCode\":\"ZERO\"",

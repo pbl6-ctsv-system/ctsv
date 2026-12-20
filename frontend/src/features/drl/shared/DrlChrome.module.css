@@ -1,0 +1,236 @@
+/* Canonical DRL workspace chrome, flat bars, filter controls & blue-header ledger tables.
+   Strictly uses editorial --ed-* tokens and flat surface hierarchy. */
+
+/* Page chrome */
+.pageHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ed-sp-2);
+}
+
+.pageTitle {
+  margin: 0;
+  font-size: var(--ed-text-xl);
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  color: var(--ed-text-1);
+}
+
+/* Segmented white fact strip with crisp 1px dividers and DUT-blue labels */
+.factStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  margin: 0;
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-md);
+  overflow: hidden;
+  background: var(--ed-border-strong);
+}
+
+.factStrip > div {
+  flex: 1 1 11rem;
+  min-width: 0;
+  padding: var(--ed-sp-3) var(--ed-sp-4);
+  background: var(--ed-surface);
+}
+
+.factStrip dt {
+  font-size: var(--ed-text-sm);
+  font-weight: 600;
+  color: var(--ed-accent);
+}
+
+.factStrip dd {
+  margin: 2px 0 0;
+  font-size: var(--ed-text-compact);
+  font-weight: 500;
+  color: var(--ed-text-1);
+  overflow-wrap: anywhere;
+}
+
+.factStripCompact > div {
+  flex: 1 1 6.25rem;
+  padding: var(--ed-sp-2) var(--ed-sp-1);
+  text-align: center;
+}
+
+.factStripCompact dt {
+  font-size: var(--ed-text-base);
+}
+
+.factStripCompact dd {
+  margin: 0;
+  font-weight: 400;
+}
+
+/* Unified filter bar with visible labels above controls */
+.filterItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ed-sp-1);
+  min-width: 0;
+}
+
+.filterLabel {
+  font-size: var(--ed-text-compact);
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--ed-text-1);
+}
+
+.selectActive {
+  border-color: var(--ed-accent);
+  background-color: var(--ed-accent-soft);
+  color: var(--ed-accent);
+  font-weight: 600;
+}
+
+/* White segmented filters, including groups rendered inside a drawer or dialog. */
+.segmentedFilters > [role="group"] {
+  background: var(--ed-surface);
+}
+
+.segmentedFilters > [role="group"] > button {
+  background: var(--ed-surface);
+  font-weight: 600;
+}
+
+.segmentedFilters > [role="group"] > button:hover:where(:not(:disabled)) {
+  border-color: var(--ed-border-ctrl-hover);
+  color: var(--ed-accent);
+}
+
+.segmentedFilters > [role="group"] > button[aria-pressed="true"] {
+  border-color: var(--ed-accent);
+  color: var(--ed-accent);
+}
+
+.segmentedFilters > [role="group"] > button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* DRL-only table skin; keep the shared kit and other modules unchanged. */
+.tableFrame {
+  --ed-drl-table-head: #2a74bd;
+  --ed-drl-table-head-text: var(--ed-accent-on);
+  --ed-drl-table-head-divider: color-mix(in srgb, var(--ed-drl-table-head-text) 65%, transparent);
+  min-width: 0;
+  border: 1px solid var(--ed-border-strong);
+  border-radius: var(--ed-r-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.tableFrame table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--ed-surface);
+  color: var(--ed-text-1);
+  font-size: var(--ed-text-table);
+  line-height: 1.5;
+  text-align: left;
+}
+
+.tableFrame thead th {
+  padding: 10px 12px;
+  border: 0;
+  color: var(--ed-drl-table-head-text);
+  background: var(--ed-drl-table-head);
+  font-size: var(--ed-text-xs);
+  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.tableFrame thead th + th {
+  border-inline-start: 1px solid var(--ed-drl-table-head-divider);
+}
+
+.tableFrame thead th:first-child {
+  border-start-start-radius: var(--ed-r-sm);
+}
+
+.tableFrame thead th:last-child {
+  border-start-end-radius: var(--ed-r-sm);
+}
+
+.tableFrame thead :is(button, a, input):focus-visible {
+  outline: 2px solid var(--ed-drl-table-head-text);
+  outline-offset: 2px;
+}
+
+@media (min-width: 641px) {
+  .tableFrame tbody :is(th, td) {
+    border: 0;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--ed-border);
+    vertical-align: middle;
+  }
+
+  .tableFrame tbody :is(th, td):where(:not(:last-child)) {
+    border-inline-end: 1px solid var(--ed-border);
+  }
+
+  .tableFrame tbody:last-child tr:last-child > :is(th, td) {
+    border-bottom: 0;
+  }
+
+  .tableFrame tbody tr:where(:hover, :focus-within):not(:has([aria-current="true"], :checked)) {
+    background-color: var(--ed-hover);
+  }
+
+  .tableFrame tbody tr:has(:checked) > :is(th, td) {
+    background: var(--ed-selected);
+  }
+}
+
+.tableLink {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ed-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.tableLink:hover:not(:disabled) {
+  text-decoration-thickness: 2px;
+}
+
+.tableLink:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: 2px;
+  border-radius: var(--ed-r-sm);
+}
+
+@media (max-width: 640px) {
+  .filterItem {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .tableLink {
+    min-height: 44px;
+    height: auto;
+  }
+
+  .factStripCompact > div {
+    flex-basis: 30%;
+  }
+}

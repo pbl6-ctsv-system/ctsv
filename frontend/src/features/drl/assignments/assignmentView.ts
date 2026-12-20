@@ -1,69 +1,35 @@
-import type { AssignmentOverview, AssignmentPosition, ClassScope, FacultyScope } from '../api/assignments';
-import { plainText } from '../shared/format';
-import { scopeKey, scopeName } from './assignmentLabels';
+import type { AssignmentClassroom, AssignmentFaculty, AssignmentOverview, AssignmentPosition } from '../api/assignments';
+import type { RoundStatus } from '../api/rounds';
 
-export { plainText };
-
-export interface AssignmentFilters {
-  faculty: string;
-  keyword: string;
-  status: string;
-  page: number;
+export function canAssign(status: RoundStatus, position: AssignmentPosition): boolean {
+  return status !== 'PUBLISHED' && !position.blockedBy && position.issue !== 'SCOPE_CHANGED'
+    && position.allowedActions.includes(status === 'DRAFT' ? 'update' : 'reassign');
 }
 
-export const initialFilters: AssignmentFilters = { faculty: '', keyword: '', status: '', page: 0 };
-
-function personText(position: AssignmentPosition) {
-  const person = position.assigned ?? position.suggested;
-  return person ? [person.name, person.code].join(' ') : '';
+function needsAttention(position: AssignmentPosition) {
+  return !position.assigned || !!position.issue;
 }
 
-function complete(faculty: FacultyScope, row: ClassScope) {
-  return !faculty.representative.issue && !row.leader.issue && !row.advisor.issue;
+export function countAssignmentIssues(data: AssignmentOverview) {
+  if (data.status === 'PUBLISHED') return 0;
+  let count = 0;
+  for (const faculty of data.facultyScopes) count += Number(needsAttention(faculty.representative));
+  for (const row of data.classScopes) count += Number(needsAttention(row.leader)) + Number(needsAttention(row.advisor));
+  return count;
 }
 
-export function assignmentView(overview: AssignmentOverview, dirty: string[], filters: AssignmentFilters) {
-  const byFaculty = new Map<string, ClassScope[]>();
-  for (const row of overview.classScopes) {
-    const list = byFaculty.get(row.facultyRoundId) ?? [];
-    list.push(row);
-    byFaculty.set(row.facultyRoundId, list);
+export function groupAssignments(data: AssignmentOverview, onlyIssues: boolean, facultyId: string, classId: string) {
+  const groups = new Map<string, { faculty: AssignmentFaculty; classes: AssignmentClassroom[] }>();
+  const selectedClass = classId && data.classScopes.find(row => row.classRoundId === classId);
+  for (const faculty of data.facultyScopes) {
+    if (facultyId && faculty.facultyRoundId !== facultyId) continue;
+    if (classId && (!selectedClass || selectedClass.facultyRoundId !== faculty.facultyRoundId)) continue;
+    groups.set(faculty.facultyRoundId, { faculty, classes: [] });
   }
-  const faculties = overview.facultyScopes.map(faculty => {
-    const classes = byFaculty.get(faculty.facultyRoundId) ?? [];
-    const ready = classes.filter(row => complete(faculty, row)).length;
-    return { faculty, classes, ready, total: classes.length };
-  });
-  const remaining = overview.facultyScopes.filter(row => row.representative.issue).length +
-    overview.classScopes.reduce((n, row) => n + Number(!!row.leader.issue) + Number(!!row.advisor.issue), 0);
-  const keyword = plainText(filters.keyword);
-  const drafts = new Set(dirty);
-  let totalElements = 0;
-  let students = 0;
-  const filtered = [];
-  for (const group of faculties) {
-    const { faculty } = group;
-    if (filters.faculty && filters.faculty !== faculty.facultyRoundId) continue;
-    const matchFaculty = !keyword || plainText(scopeName(faculty) + ' ' + personText(faculty.representative)).includes(keyword);
-    const draft = drafts.has(scopeKey(faculty));
-    const classes = group.classes.filter(row => {
-      if (filters.status === 'draft' && !draft && !drafts.has(scopeKey(row))) return false;
-      if (filters.status === 'ready' && !complete(faculty, row)) return false;
-      if (filters.status === 'pending' && complete(faculty, row)) return false;
-      return matchFaculty || plainText([scopeName(row), personText(row.leader), personText(row.advisor)].join(' ')).includes(keyword);
-    });
-    if (!classes.length) continue;
-    filtered.push({ ...group, classes, offset: totalElements });
-    totalElements += classes.length;
-    students += classes.reduce((n, row) => n + row.ballotCount, 0);
+  for (const row of data.classScopes) {
+    if (classId && row.classRoundId !== classId) continue;
+    if (onlyIssues && !needsAttention(row.leader) && !needsAttention(row.advisor)) continue;
+    groups.get(row.facultyRoundId)?.classes.push(row);
   }
-
-  const size = 10;
-  const totalPages = Math.ceil(totalElements / size);
-  const number = Math.min(filters.page, Math.max(0, totalPages - 1));
-  const start = number * size;
-  const groups = filtered.filter(group => group.offset < start + size && group.offset + group.classes.length > start)
-    .map(group => ({ ...group, classes: group.classes.slice(Math.max(0, start - group.offset), start + size - group.offset) }));
-  return { faculties, groups, remaining, students, facultyCount: filtered.length,
-    page: { number, size, totalPages, totalElements } };
+  return [...groups.values()].filter(row => row.classes.length || (onlyIssues && needsAttention(row.faculty.representative)));
 }

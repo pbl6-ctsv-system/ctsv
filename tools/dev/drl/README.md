@@ -1,6 +1,6 @@
 # ĐRL · Chuẩn bị DEV
 
-Chạy các lệnh từ gốc repo CTSV bằng PowerShell 7. Bạn có thể [xuất biểu mẫu](#nhập-biểu-mẫu-rl2120-v1) và [chạy kiểm thử ngoại tuyến](#kiểm-thử-ngoại-tuyến) ngay sau khi clone. Để kiểm tra hoặc thay đổi DEV, dùng tài khoản Windows sở hữu môi trường và khởi động launcher trên `DEV2022/ctsv_dev`. Runner dùng bộ kiểm DB của launcher để xác minh owner, marker, checksum và chuỗi migration Flyway ĐRL hợp nhất (`V104–V106`). HTTPS dùng chứng thư DEV đã tin cậy của máy.
+Chạy các lệnh từ gốc repo CTSV bằng PowerShell 7. Bạn có thể [xuất biểu mẫu](#nhập-biểu-mẫu-rl2120-v1) và [chạy kiểm thử ngoại tuyến](#kiểm-thử-ngoại-tuyến) ngay sau khi clone. Để kiểm tra hoặc thay đổi DEV, dùng tài khoản Windows sở hữu môi trường và khởi động launcher trên `DEV2022/ctsv_dev`. Runner dùng bộ kiểm DB của launcher để xác minh owner, marker, checksum và chuỗi migration Flyway. `CheckLauncher` hiển thị phiên bản cuối trong kết quả kiểm DB. HTTPS dùng chứng thư DEV đã tin cậy của máy.
 
 ```powershell
 .\dev.ps1 status
@@ -38,7 +38,7 @@ $deputyCredential = Get-Credential -UserName $deputyLogin -Message 'DEV ĐRL · 
 $json = .\tools\dev\drl\Drl.Forms.ps1 -Action Export
 ```
 
-Chỉ chạy `Check` hoặc `Apply` sau khi đã bàn giao launcher và quyền SQL runtime cho DEV. Runner dùng lại `Drl.Dev.ps1 -Action CheckLauncher` để xác minh tiến trình, bản build và DB. Sau đó runner đăng nhập bằng credential chuyên viên đã duyệt ở trên và kiểm quyền hiệu lực `drl.round.manage` của `cv_ctsv/DRL` qua bootstrap. Luồng này không cấp grant và không cần đăng nhập quản trị.
+Chỉ chạy `Check` hoặc `Apply` sau khi đã bàn giao launcher và quyền truy cập DEV trên `DEV2022/ctsv_dev`. Runner dùng lại `Drl.Dev.ps1 -Action CheckLauncher` để xác minh tiến trình, bản build và DB. Sau đó runner đăng nhập bằng credential chuyên viên đã duyệt ở trên và kiểm quyền hiệu lực `drl.round.manage` của `cv_ctsv/DRL` qua bootstrap. Luồng này không cấp grant và không cần đăng nhập quản trị.
 
 ```powershell
 .\tools\dev\drl\Drl.Forms.ps1 -Action Check -SpecialistCredential $specialistCredential
@@ -61,7 +61,7 @@ pwsh -NoProfile -NonInteractive -File .\tools\dev\drl\Drl.Forms.Tests.ps1
 
 ## Đối chiếu dữ liệu tùy chọn
 
-Khi có bộ CSV gốc của RL2120 v1, truyền thư mục chứa bốn tệp bằng `-SourceCsvDirectory`. Runner kiểm tra SHA-256 từng tệp, dựng lại toàn bộ biểu mẫu và so với JSON trong repo. Nếu thiếu tệp hoặc nội dung khác nhau, lệnh dừng trước khi kết nối DEV.
+Khi có bộ CSV gốc của RL2120 v1, truyền thư mục chứa bốn tệp bằng `-SourceCsvDirectory`. Sau khi kiểm tra SHA-256 của cả bốn tệp, runner bỏ chữ số 0 cuối ở trần và ngưỡng (ví dụ `6.00` thành `"6.0"`) rồi so toàn bộ biểu mẫu với JSON trong repo. Dòng hướng dẫn giữ `maxScore` là `null`. Runner không làm tròn điểm và dừng trước khi kết nối DEV nếu thiếu tệp, chữ số hàng phần trăm khác 0 hoặc nội dung không khớp.
 
 ```powershell
 .\tools\dev\drl\Drl.Forms.Tests.ps1 -SourceCsvDirectory '.\.local\RL2120'

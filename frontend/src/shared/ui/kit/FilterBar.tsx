@@ -7,6 +7,8 @@ export interface EditorialTabItem<T extends string = string> {
   readonly id: T;
   readonly label: string;
   readonly count?: number | null;
+  readonly disabled?: boolean;
+  readonly title?: string;
 }
 
 export interface SegmentedOption<T extends string = string> {
@@ -33,18 +35,28 @@ export function EditorialTabs<T extends string>({
     tabRefs.current[activeTab]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [activeTab]);
 
+  function findEnabledIndex(start: number, step: 1 | -1): number | null {
+    for (let offset = 0; offset < tabs.length; offset++) {
+      const candidate = (start + step * offset + tabs.length) % tabs.length;
+      if (!tabs[candidate].disabled) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
   function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
     let nextIndex: number | null = null;
     if (event.key === 'ArrowRight') {
-      nextIndex = (index + 1) % tabs.length;
+      nextIndex = findEnabledIndex(index + 1, 1);
     } else if (event.key === 'ArrowLeft') {
-      nextIndex = (index - 1 + tabs.length) % tabs.length;
+      nextIndex = findEnabledIndex(index - 1, -1);
     } else if (event.key === 'Home') {
-      nextIndex = 0;
+      nextIndex = findEnabledIndex(0, 1);
     } else if (event.key === 'End') {
-      nextIndex = tabs.length - 1;
+      nextIndex = findEnabledIndex(tabs.length - 1, -1);
     }
-    if (nextIndex !== null) {
+    if (nextIndex !== null && nextIndex !== index) {
       event.preventDefault();
       const target = tabs[nextIndex].id;
       onSelect(target);
@@ -68,11 +80,18 @@ export function EditorialTabs<T extends string>({
             aria-selected={isSelected}
             aria-controls={isSelected ? `${baseId}-panel-${tab.id}` : undefined}
             tabIndex={isSelected ? 0 : -1}
+            disabled={tab.disabled}
+            title={tab.title}
             className={`${styles.tabBtn}${isSelected ? ` ${styles.tabBtnActive}` : ''}`}
-            onClick={() => onSelect(tab.id)}
+            onClick={() => {
+              if (!tab.disabled) {
+                onSelect(tab.id);
+              }
+            }}
             onKeyDown={(e) => handleKeyDown(e, index)}
           >
             <span>{tab.label}</span>
+            {tab.disabled && <Icon name="lock" size={13} />}
             {tab.count != null && <span className={styles.tabCount}>{tab.count}</span>}
           </button>
         );

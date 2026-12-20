@@ -6,8 +6,10 @@ import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import org.hibernate.annotations.DynamicInsert;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.TimeZoneStorageType;
+import org.hibernate.type.SqlTypes;
 
 /** Internal DRL mapping for dbo.RLKhoaDot; all foreign keys are scalar CTSV identities. */
 @Entity
@@ -23,6 +25,11 @@ public class RlKhoaDot extends DrlEntity {
 
     @Column(name = "`DaiDienKhoaID`")
     private Long daiDienKhoaId;
+
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "`PhienBan`", nullable = false, insertable = false, updatable = false,
+            length = 8, columnDefinition = "rowversion")
+    private byte[] phienBan;
 
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
     @Column(name = "`NgayGuiCTSV`", columnDefinition = "datetimeoffset(7)")
@@ -46,6 +53,10 @@ public class RlKhoaDot extends DrlEntity {
 
     public Long getDaiDienKhoaId() {
         return daiDienKhoaId;
+    }
+
+    public byte[] getPhienBan() {
+        return phienBan == null ? null : phienBan.clone();
     }
 
     public void setDaiDienKhoaId(Long daiDienKhoaId) {

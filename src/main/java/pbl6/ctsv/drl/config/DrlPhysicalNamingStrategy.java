@@ -15,14 +15,14 @@ public final class DrlPhysicalNamingStrategy extends CamelCaseToUnderscoresNamin
             "RLXepLoai", "RLDot", "RLKhoaDot",
             "RLLopDot", "RLPhieu", "RLPhieuDiemCT",
             "RLHopLop", "RLVanBanKy", "RLKetQuaSV",
-            "RLDotPhienBan", "RLKhoaDotPhienBan", "RLLopDotPhienBan",
-            "RLPhieuPhienBan", "RLHopLopPhienBan", "RLDotPhienBanKetQua", "RLDieuChinhDiem");
+            "RLDotPhienBanKetQua", "RLDieuChinhDiem");
     private static final Set<String> COLUMNS = Set.of(
             "ID", "MaBieuMau", "SoPhienBan", "TenBieuMau", "PhienBanGocID", "DaNiemPhong",
             "DiemToiDa", "HuongDanChung", "BieuMauID", "TenNhom",
             "ThuTu", "NhomTieuChiID", "MaNoiDung", "LoaiDong",
             "TieuChiChaID", "NoiDung", "MucLuc", "DiemToiThieu",
             "TenXepLoai", "MaDot", "TenDot", "HocKyID",
+            "LoaiLopGhep", "KhoaHocID", "MaKhoaHoc", "HeDaoTao", "LopDaoTaoID",
             "BatDauSV", "KetThucSV", "BatDauLop", "KetThucLop",
             "BatDauKhoa", "KetThucKhoa", "TrangThai", "DotID",
             "KhoaID", "DaiDienKhoaID", "NgayGuiCTSV", "KhoaDotID",
@@ -34,7 +34,7 @@ public final class DrlPhysicalNamingStrategy extends CamelCaseToUnderscoresNamin
             "KetThucHop", "DiaDiem", "KienNghi", "LoaiVanBan",
             "PhienBanVanBanID", "TongDiemCN", "TongDiemLop", "XepLoai",
             "DaCongBo", "NgayChotLop", "XacNhanGVCN", "NgayXNGVCN", "NgayKhoaKy",
-            "HanGiaHanSV", "TongDiemLopChot", "NguonDiemLopChot", "HopLopID", "LanGhi", "PhienBan",
+            "HanGiaHanSV", "TongDiemLopChot", "NguonDiemLopChot", "HopLopID", "PhienBan",
             "PhienBanKetQua", "PhienBanKetQuaCongBo", "LanDieuChinh", "TongDiemTruoc", "TongDiemSau",
             "XepLoaiTruocID", "XepLoaiSauID", "LyDo", "TepToTrinhID", "NguoiDieuChinhID",
             "ThoiDiemDieuChinh", "PhienBanKetQuaSau", "MaChongTrung", "MaBamYeuCau",
@@ -42,13 +42,17 @@ public final class DrlPhysicalNamingStrategy extends CamelCaseToUnderscoresNamin
 
     @Override
     public Identifier toPhysicalTableName(Identifier name, JdbcEnvironment environment) {
-        if (exact(name, TABLES)) return name;
+        if (exact(name, TABLES)) {
+            return name;
+        }
         return super.toPhysicalTableName(name, environment);
     }
 
     @Override
     public Identifier toPhysicalColumnName(Identifier name, JdbcEnvironment environment) {
-        if (exact(name, COLUMNS)) return name;
+        if (exact(name, COLUMNS)) {
+            return name;
+        }
         return super.toPhysicalColumnName(name, environment);
     }
 

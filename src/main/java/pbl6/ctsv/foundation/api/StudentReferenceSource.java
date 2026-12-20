@@ -8,6 +8,8 @@ import pbl6.ctsv.foundation.api.FoundationSyncReadPort.VerifiedSourceContext;
 
 /** Read-only Foundation projections using CTSV IDs and the caller's local transaction. */
 public interface StudentReferenceSource {
+    String CURRICULUM_UNSPECIFIED = "UNSPECIFIED";
+
     record Cohort(long id, String code, String admissionYear, boolean present) {}
 
     record CohortPage(List<Cohort> items, int page, int size, long totalElements) {
@@ -64,8 +66,12 @@ public interface StudentReferenceSource {
 
     enum SemesterStatus { PRESENT, ABSENT_FROM_SOURCE, NOT_FOUND }
 
-    /** Original training mode, evaluation unit group and placement type. Each null leaves that criterion open. */
-    record ClassCriteria(String trainingMode, String managingUnitGroup, Boolean combined) {}
+    /** Original training mode, evaluation unit group, placement type and eligibility gate. */
+    record ClassCriteria(String trainingMode, String managingUnitGroup, Boolean combined, boolean eligibleOnly) {
+        public ClassCriteria(String trainingMode, String managingUnitGroup, Boolean combined) {
+            this(trainingMode, managingUnitGroup, combined, false);
+        }
+    }
 
     /** Null class/student scope means unrestricted. An explicit empty scope selects nothing. */
     record CandidateFilter(long semesterId, Long cohortId, String curriculumType, Long facultyId,
@@ -85,7 +91,7 @@ public interface StudentReferenceSource {
             if (semesterId <= 0 || (cohortId != null && cohortId <= 0) || (facultyId != null && facultyId <= 0)) {
                 throw new IllegalArgumentException("Expected positive CTSV IDs");
             }
-            if (curriculumType != null && !Set.of("CN", "KS").contains(curriculumType)) {
+            if (curriculumType != null && !Set.of("CN", "KS", CURRICULUM_UNSPECIFIED).contains(curriculumType)) {
                 throw new IllegalArgumentException("Unknown curriculum type");
             }
             classIds = classIds == null ? null : checkedIds(classIds);

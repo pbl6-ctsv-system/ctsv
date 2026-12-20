@@ -1,7 +1,6 @@
 package pbl6.ctsv.drl.assignment;
 
 import java.util.List;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -9,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture;
-import pbl6.ctsv.drl.fixture.DrlManagementWebFixture.Classroom;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture.OpenWindow;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.ClassPage;
@@ -18,6 +16,7 @@ import pbl6.ctsv.foundation.api.StudentReferenceSource.ManagingUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.when;
@@ -43,7 +42,6 @@ import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.publish;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.requireGateFailure;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.scopeIds;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.seed;
-import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.storedLeaders;
 
 /** Read-side, ETag, scope-drift and signing-block ITs for DRL round assignments. */
 @Tag("drl-sql")
@@ -56,11 +54,6 @@ class DrlAssignmentReadApiIT {
     @BeforeEach
     void resetSourceAndPermissions() {
         DrlManagementWebFixture.resetSourceAndPermissions();
-    }
-
-    @AfterAll
-    static void stop() {
-        DrlManagementWebFixture.stop();
     }
 
     @Test
@@ -80,21 +73,52 @@ class DrlAssignmentReadApiIT {
     }
 
     @Test
-    void draftSuggestionsDoNotReplaceSavedAssignmentsOrCountAsReadyToOpen() throws Exception {
+    void assignmentClassMarksCombinedStudentsFromAttachedBallotsOnly() throws Exception {
+        long actor = manager();
+        var fixture = assignmentFixture(actor, true);
+        String base = ASSIGNMENTS.formatted(fixture.round());
+        String classRound = scopeIds(fixture.round()).classRound();
+        mvc.perform(as(actor, get(base))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.classScopes[0].hasCombinedStudents").value(false));
+        jdbc.update("UPDATE dbo.RLPhieu SET LoaiLopGhep=1 WHERE LopDotID=?", Long.parseLong(classRound));
+        mvc.perform(as(actor, get(base + "/lop/" + classRound))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasCombinedStudents").value(true));
+    }
+
+    @Test
+    void draftOverviewShowsSavedNamesWithoutAnotherAssignmentStep() throws Exception {
+        long actor = manager();
+        var fixture = assignmentFixture(actor, true);
+        mvc.perform(as(actor, get(ASSIGNMENTS.formatted(fixture.round()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.classScopes[0].leader.assigned.name").value("Sinh viên synthetic"))
+                .andExpect(jsonPath("$.classScopes[0].advisor.assigned.name").value("GVCN synthetic"))
+                .andExpect(jsonPath("$.facultyScopes[0].representative.assigned.name").value("Trưởng khoa synthetic"))
+                .andExpect(jsonPath("$.allowedActions", contains("open")))
+                .andExpect(jsonPath("$.classScopes[0].leader.suggested").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.classScopes[0].advisor.suggested").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.facultyScopes[0].representative.suggested").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void readingAnExistingDraftKeepsAllVacanciesEmptyEvenWhenSourceDefaultsAreAvailable() throws Exception {
         long actor = manager();
         var fixture = assignmentFixture(actor, false);
-        Classroom classroom = fixture.classroom();
         mvc.perform(as(actor, get(ASSIGNMENTS.formatted(fixture.round()))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ballotCount").value(1))
                 .andExpect(jsonPath("$.allowedActions", hasSize(0)))
-                .andExpect(jsonPath("$.classScopes[0].leader.suggested.id").value(Long.toString(fixture.leader())))
                 .andExpect(jsonPath("$.classScopes[0].leader.issue").value("MISSING"))
-                .andExpect(jsonPath("$.classScopes[0].advisor.suggested.id").value(Long.toString(classroom.advisor())))
-                .andExpect(jsonPath("$.facultyScopes[0].representative.suggested.id")
-                        .value(Long.toString(classroom.representative())))
+                .andExpect(jsonPath("$.classScopes[0].advisor.issue").value("MISSING"))
+                .andExpect(jsonPath("$.facultyScopes[0].representative.issue").value("MISSING"))
+                .andExpect(jsonPath("$.classScopes[0].leader.suggested").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.classScopes[0].advisor.suggested").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.facultyScopes[0].representative.suggested").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.classScopes[0].allowedActions", contains("update")));
-        assertThat(storedLeaders(fixture.round())).containsExactly((Long) null);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM dbo.RLLopDot l JOIN dbo.RLKhoaDot k ON k.ID = l.KhoaDotID
+                WHERE k.DotID = ? AND l.LopTruongID IS NULL AND l.GVCNID IS NULL AND k.DaiDienKhoaID IS NULL
+                """, Integer.class, fixture.round())).isOne();
     }
 
     @Test
@@ -109,16 +133,19 @@ class DrlAssignmentReadApiIT {
         mvc.perform(as(actor, get(options).param("role", "LEADER").param("classRoundId", ids.classRound())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.meta.classRoundId").value(ids.classRound()))
+                .andExpect(jsonPath("$.items[0].description").value("Ngoài danh sách xét"))
                 .andExpect(jsonPath("$.items[*].id", contains(Long.toString(fixture.leader()))));
         mvc.perform(as(actor, get(options).param("role", "ADVISOR").param("classRoundId", ids.classRound())
                         .param("page", "1").param("size", "1")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.meta.role").value("ADVISOR"))
+                .andExpect(jsonPath("$.items[0].description").value("Khoa synthetic"))
                 .andExpect(jsonPath("$.page.totalElements").value(2))
                 .andExpect(jsonPath("$.items[*].id", contains(Long.toString(fixture.classroom().representative()))));
         mvc.perform(as(actor, get(options).param("role", "REPRESENTATIVE").param("facultyRoundId", ids.facultyRound())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.meta.facultyRoundId").value(ids.facultyRound()))
+                .andExpect(jsonPath("$.items[0].description").value("Trưởng khoa"))
                 .andExpect(jsonPath("$.items[*].id", contains(Long.toString(fixture.classroom().representative()))));
     }
 
@@ -170,7 +197,7 @@ class DrlAssignmentReadApiIT {
         String base = ASSIGNMENTS.formatted(fixture.round());
         String classroom = base + "/lop/" + ids.classRound();
         String faculty = base + "/khoa/" + ids.facultyRound();
-        String versionSql = "SELECT PhienBan FROM dbo.RLDotPhienBan WHERE DotID=?";
+        String versionSql = "SELECT PhienBan FROM dbo.RLDot WHERE ID=?";
         byte[] initialVersion = jdbc.queryForObject(versionSql, byte[].class, fixture.round());
         String overviewTag = assignmentTag(actor, base);
         String classTag = assignmentTag(actor, classroom);
@@ -185,7 +212,7 @@ class DrlAssignmentReadApiIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.allowedActions", contains("open")))
                 .andExpect(jsonPath("$.classScopes[0].advisor.assigned.id").value(Long.toString(dean)))
-                .andExpect(jsonPath("$.classScopes[0].advisor.suggested").value(nullValue()))
+                .andExpect(jsonPath("$.classScopes[0].advisor.suggested").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.facultyScopes[0].representative.assigned.id").value(Long.toString(dean)));
         assertThat(assignmentTag(actor, base)).isNotEqualTo(overviewTag);
         assertThat(assignmentTag(actor, classroom)).isNotEqualTo(classTag);
@@ -307,5 +334,56 @@ class DrlAssignmentReadApiIT {
                         .param("facultyRoundId", ids.facultyRound())))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.errors[0].code").value("SIGNED"))
                 .andExpect(jsonPath("$.errors[0].field").value("representativeStaffId"));
+    }
+
+    @Test
+    void advisorLookupSeparatesManagingFacultyFromAllFacultiesAndRejectsInvalidScope() throws Exception {
+        long actor = manager();
+        var fixture = assignmentFixture(actor, false);
+        var ids = scopeIds(fixture.round());
+        String options = ASSIGNMENTS.formatted(fixture.round()) + "/lua-chon";
+        mvc.perform(as(actor, get(options).param("role", "ADVISOR").param("classRoundId", ids.classRound())
+                        .param("advisorScope", "MANAGING_FACULTY")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(2))
+                .andExpect(jsonPath("$.items[*].id", containsInAnyOrder(
+                        Long.toString(fixture.classroom().advisor()),
+                        Long.toString(fixture.classroom().representative()))));
+        mvc.perform(as(actor, get(options).param("role", "ADVISOR").param("classRoundId", ids.classRound())
+                        .param("advisorScope", "ALL_FACULTIES")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(4))
+                .andExpect(jsonPath("$.items[*].id", containsInAnyOrder(
+                        Long.toString(fixture.classroom().advisor()),
+                        Long.toString(fixture.classroom().representative()),
+                        Long.toString(fixture.otherClassroom().advisor()),
+                        Long.toString(fixture.otherClassroom().representative()))));
+        mvc.perform(as(actor, get(options).param("role", "ADVISOR").param("classRoundId", ids.classRound())
+                        .param("advisorScope", "INVALID_SCOPE")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("advisorScope"));
+    }
+
+    @Test
+    void zeroClassFacultyRendersCleanlyAndBlocksRepresentativeWhenSubmittedToCtsv() throws Exception {
+        long actor = manager();
+        var fixture = seed(false, OpenWindow.AFTER);
+        candidateSource(fixture, List.of());
+        long facultyRound = insert(jdbc, "INSERT dbo.RLKhoaDot(DotID,KhoaID,DaiDienKhoaID) VALUES (?,?,?)",
+                fixture.round(), fixture.classroom().faculty(), fixture.classroom().representative());
+        String base = ASSIGNMENTS.formatted(fixture.round());
+        mvc.perform(as(actor, get(base)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ballotCount").value(0))
+                .andExpect(jsonPath("$.facultyScopes", hasSize(1)))
+                .andExpect(jsonPath("$.facultyScopes[0].facultyRoundId").value(Long.toString(facultyRound)))
+                .andExpect(jsonPath("$.classScopes", hasSize(0)))
+                .andExpect(jsonPath("$.allowedActions", hasSize(0)));
+        jdbc.update("UPDATE dbo.RLDot SET TrangThai=1 WHERE ID=?", fixture.round());
+        jdbc.update("UPDATE dbo.RLKhoaDot SET NgayGuiCTSV=SYSUTCDATETIME() WHERE ID=?", facultyRound);
+        mvc.perform(as(actor, get(base + "/khoa/" + facultyRound)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.representative.blockedBy").value("SIGNED"))
+                .andExpect(jsonPath("$.allowedActions", hasSize(0)));
     }
 }

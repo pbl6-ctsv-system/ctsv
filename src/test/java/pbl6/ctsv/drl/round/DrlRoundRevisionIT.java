@@ -2,18 +2,15 @@ package pbl6.ctsv.drl.round;
 
 import org.junit.jupiter.api.Tag;
 import pbl6.ctsv.drl.fixture.DrlDossierFixture;
+import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
-import com.microsoft.sqlserver.jdbc.SQLServerException;
 import java.util.function.BiConsumer;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.NestedExceptionUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.catchThrowable;
 
 @Tag("drl-sql")
 class DrlRoundRevisionIT {
@@ -61,28 +58,15 @@ class DrlRoundRevisionIT {
     }
 
     private static byte[] aggregateVersion(JdbcTemplate jdbc, long round) {
-        return jdbc.queryForObject("SELECT PhienBan FROM dbo.RLDotPhienBan WHERE DotID = ?", byte[].class, round);
+        return jdbc.queryForObject("SELECT PhienBan FROM dbo.RLDot WHERE ID = ?", byte[].class, round);
     }
 
     private static void withRound(BiConsumer<JdbcTemplate, Long> scenario) throws Exception {
-        try (var connection = source.getConnection()) {
-            connection.setAutoCommit(false);
-            var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
-            try {
-                var data = DrlDossierFixture.create(jdbc);
-                scenario.accept(jdbc, data.round());
-            } finally {
-                connection.rollback();
-            }
-        }
+        DrlSqlTestSupport.inRollback(source, (connection, jdbc) ->
+                scenario.accept(jdbc, DrlDossierFixture.create(jdbc).round()));
     }
 
     private static void rejectsCheck(Runnable mutation, String constraint) {
-        Throwable failure = catchThrowable(mutation::run);
-        assertThat(failure).as("SQL Server should enforce %s", constraint).isNotNull();
-        assertThat(NestedExceptionUtils.getMostSpecificCause(failure)).isInstanceOfSatisfying(SQLServerException.class, sql -> {
-            assertThat(sql.getErrorCode()).isEqualTo(547);
-            assertThat(sql.getMessage()).contains(constraint);
-        });
+        DrlSqlTestSupport.assertSqlError(547, constraint, mutation);
     }
 }

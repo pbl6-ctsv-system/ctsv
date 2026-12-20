@@ -31,7 +31,7 @@ import pbl6.ctsv.drl.entity.RlLopDot;
 import pbl6.ctsv.drl.entity.RlNhomTieuChi;
 import pbl6.ctsv.drl.entity.RlPhieu;
 import pbl6.ctsv.drl.entity.RlPhieuDiemCt;
-import pbl6.ctsv.drl.repository.DrlRepository;
+import pbl6.ctsv.drl.fixture.DrlRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -141,9 +141,10 @@ class DrlV17TriggerIT {
     }
 
     @Test
-    void rejectsGuidanceWithParentFromDifferentGroup() {
-        rejects(51705, "TR_RLBieuMauCT_Nhom", () -> {
+    void pinnedFormRemainsImmutableEvenWhenGuidanceHasAnInvalidParent() {
+        rejects(51725, "TR_RLBieuMauCT_Nhom", () -> {
             long form = createFormWithTwoGroups();
+            pinForm(form);
             long criterion = DrlFormFixture.criterionId(jdbc, form, 1, "SCORE-1");
             long otherCriterion = DrlFormFixture.criterionId(jdbc, form, 2, "OTHER");
 
@@ -231,10 +232,11 @@ class DrlV17TriggerIT {
 
     @Test
     void rejectsSecondBallotForSameStudentAndSemester() {
-        rejectForOpenDossier(51711, "TR_RLPhieu_PhamVi", data -> {
+        rejectForOpenDossier(2627, "UQ_RLPhieu_HocKy_SinhVien", data -> {
             var duplicate = new RlPhieu();
             duplicate.setLopDotId(DrlDossierFixture.anotherRoot(jdbc, data));
             duplicate.setSinhVienId(find(RlPhieu.class, data.first()).getSinhVienId());
+            duplicate.setHocKyId(data.term());
             return () -> repo.persist(duplicate);
         });
     }
@@ -274,11 +276,13 @@ class DrlV17TriggerIT {
             long form = createFormWithTwoGroups();
             long firstCriterion = DrlFormFixture.criterionId(jdbc, form, 1, "SCORE-1");
             long secondCriterion = DrlFormFixture.criterionId(jdbc, form, 1, "SCORE-2");
-            long facultyRound = anotherFacultyRound(pinForm(form));
+            long round = pinForm(form);
+            long facultyRound = anotherFacultyRound(round);
             long classroom = insert("INSERT dbo.lop_sinh_hoat (ma) VALUES (?)", code());
             long root = insert("INSERT dbo.RLLopDot (KhoaDotID, LopID) VALUES (?, ?)", facultyRound, classroom);
             long student = insert("INSERT dbo.sinh_vien (mssv, lop_hien_tai_id) VALUES (?, ?)", code(), classroom);
-            long ballot = insert("INSERT dbo.RLPhieu (LopDotID, SinhVienID) VALUES (?, ?)", root, student);
+            long ballot = insert("INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID) VALUES (?, ?, ?)",
+                    root, student, find(RlDot.class, round).getHocKyId());
             repo.persist(score(ballot, firstCriterion, 4));
 
             var secondScore = score(ballot, secondCriterion, 4);
@@ -289,7 +293,7 @@ class DrlV17TriggerIT {
     private record PinnedForm(long form, long group, long criterion) {}
 
     private void rejectForPinnedForm(String trigger, Function<PinnedForm, Runnable> arrange) {
-        rejects(51704, trigger, () -> {
+        rejects(51725, trigger, () -> {
             long form = DrlFormFixture.call(jdbc, null, DrlFormFixture.createPayload(code())).id();
             long criterion = DrlFormFixture.criterionId(jdbc, form, 3, "ONE");
             long group = find(RlBieuMauCt.class, criterion).getNhomTieuChiId();
@@ -329,9 +333,13 @@ class DrlV17TriggerIT {
             assertThat(cause).as("SQL Server exception for %s", guards.values()).isInstanceOf(SQLServerException.class);
             var sql = (SQLServerException) cause;
             assertThat(guards).as(sql.getMessage()).containsKey(sql.getErrorCode());
-            String trigger = guards.get(sql.getErrorCode());
+            String guard = guards.get(sql.getErrorCode());
             var serverError = sql.getSQLServerError();
-            assertThat(serverError.getProcedureName()).isIn(trigger, "dbo." + trigger);
+            if (sql.getErrorCode() == 2627) {
+                assertThat(serverError.getErrorMessage()).contains(guard);
+            } else {
+                assertThat(serverError.getProcedureName()).isIn(guard, "dbo." + guard);
+            }
             assertThat(serverError.getErrorMessage()).isNotBlank();
             System.out.printf("DRL_TRIGGER %d %s | %s%n",
                     sql.getErrorCode(), serverError.getProcedureName(), serverError.getErrorMessage());

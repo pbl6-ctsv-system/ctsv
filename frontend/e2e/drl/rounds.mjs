@@ -1,746 +1,488 @@
 // From ctsv/frontend: node --test e2e/drl/rounds.mjs
-// Chrome and Vite are real. All HTTP API responses use isolated fixtures.
+// Real Chrome and Vite. Only HTTP responses are simulated.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import {
-  DEFAULT_PROFILE, DESKTOP, MOBILE, VIEWPORTS, assertCleanViewport, assertNoA11yViolations,
+  MOBILE, VIEWPORTS, assertCleanViewport, assertNoA11yViolations,
   button, collection, openDrlSession, problem, startDrlBrowser,
 } from './drl-browser.mjs';
+import {
+  DRAFT_ROUND_ID, OPEN_ROUND_ID, PUBLISHED_ROUND_ID, createSampleRounds, makeRoundDetail,
+} from './round-fixtures.mjs';
 
 const path = '/quan-ly/drl/dot';
-const api = '/api/ctsv/drl/quan-ly/dot';
-const formsApi = '/api/ctsv/drl/quan-ly/bieu-mau';
+const base = '/api/ctsv/drl/quan-ly/dot';
 const output = '../target/drl-103-ui';
-const roundId = '9007199254740993';
-const roundCode = 'DRL-2520-A';
-const secondId = '9007199254740995';
-const createdId = '9007199254740997';
-const ballotId = '9007199254740999';
-const formVersionId = '9007199254741001';
-const studentId = '9007199254741003';
-const semesterId = '2520';
-const previousSemesterId = '2510';
-const formCode = 'RL2120';
-const formTitle = 'Mẫu điểm rèn luyện chuẩn';
-const studentName = 'Nguyễn Minh An';
-const semesters = [
-  { semesterId, semesterCode: '2520', semesterName: 'Học kỳ II · 2025–2026', allowedActions: [] },
-  { semesterId: previousSemesterId, semesterCode: '2510', semesterName: 'Học kỳ I · 2025–2026', allowedActions: [] },
-];
-const schedule = {
-  selfStartAt: '2099-01-30T17:00:00.1234567Z',
-  commonSelfDeadline: '2099-02-01T01:00:00.0000001Z',
-  classStartAt: '2099-02-01T01:00:00.0000001Z',
-  classDeadline: '2099-02-02T17:00:00.1234567Z',
-};
-const detail = {
-  roundId, roundCode, title: 'Đánh giá học kỳ II',
-  semesterId, semesterCode: '2520', semesterName: 'Học kỳ II · 2025–2026',
-  formVersionId, formCode, formVersion: 1, formTitle,
-  status: 'OPEN', allowedActions: ['update'], schedule,
-};
-const second = {
-  ...detail, roundId: secondId, roundCode: 'DRL-2520-B', title: 'Đánh giá bổ sung',
-  semesterId: previousSemesterId, semesterCode: '2510', semesterName: 'Học kỳ I · 2025–2026',
-  status: 'PUBLISHED', allowedActions: [],
-};
-let harness, origin, browser;
+const fields = ['selfStartAt', 'commonSelfDeadline', 'classStartAt', 'classDeadline'];
+const dates = ['01/04/2099 08:00', '10/04/2099 23:59', '11/04/2099 08:00', '20/04/2099 23:59'];
+let harness;
+before(async () => { harness = await startDrlBrowser(output); });
+after(async () => { await harness?.close(); });
 
-function readyGate() {
-  let release;
-  const promise = new Promise(resolve => { release = resolve; });
-  return { promise, release };
-}
-
-before(async () => {
-  harness = await startDrlBrowser(output);
-  ({ origin, browser } = harness);
-});
-
-after(async () => {
-  await harness?.close();
-});
-
-const input = (scope, name) => scope.locator(`[name="${name}"]`);
-const roundLink = (page, name = detail.title) => page.getByRole('link', { name, exact: true });
-const selectedRound = id => path + '?roundId=' + id;
-const roundTag = revision => '"round-' + revision + '"';
-const deadlineTag = revision => '"deadline-' + revision + '"';
-const deadlineUrl = api + '/' + roundId + '/phieu/' + ballotId + '/han-tu-danh-gia';
-
-function assignmentsOverview(targetRound) {
-  const status = targetRound.status;
-  const actions = status === 'PUBLISHED' ? [] : [status === 'DRAFT' ? 'update' : 'reassign'];
-  const person = (id, code, name) => ({ id, code, name, allowedActions: [] });
-  const pos = assigned => ({ assigned, suggested: null, issue: null, blockedBy: null, allowedActions: actions });
-  return {
-    roundId: targetRound.roundId,
-    status,
-    ballotCount: 2,
-    facultyScopes: [{
-      roundId: targetRound.roundId, status, facultyRoundId: '31', facultyId: '9',
-      name: 'Công nghệ thông tin', representative: pos(person('803', 'TK104', 'Trần Anh Tú')),
-      allowedActions: actions,
-    }],
-    classScopes: [
-      {
-        roundId: targetRound.roundId, status, facultyRoundId: '31', classRoundId: '21',
-        evaluationClassId: '42', name: '23T ghép', ballotCount: 1,
-        advisorConfirmed: false, advisorConfirmedAt: null,
-        leader: pos(person('801', '102230001', 'Đinh Quỳnh An')),
-        advisor: pos(person('802', 'GV201', 'Đào Văn Hùng')),
-        allowedActions: actions,
-      },
-      {
-        roundId: targetRound.roundId, status, facultyRoundId: '31', classRoundId: '22',
-        evaluationClassId: '43', name: '23T2', ballotCount: 1,
-        advisorConfirmed: false, advisorConfirmedAt: null,
-        leader: pos(person('804', '102230002', 'Hồ Quốc Thắng')),
-        advisor: pos(person('805', 'GV202', 'Lý Ngọc Mai')),
-        allowedActions: actions,
-      },
-    ],
-    allowedActions: status === 'DRAFT' ? ['open'] : [],
-  };
-}
-
-function testApi(grants, options) {
-  let rounds = options.rounds ? structuredClone(options.rounds) : [structuredClone(detail), structuredClone(second)];
-  const writes = [];
-  let firstCreate = null;
-  let conflict = options.scheduleConflict;
-  let failedReadback = false;
-  let listReadFailed = false;
-  let dropped = options.dropCreateResponse;
-  let roundVersion = 1;
-  let deadlineVersion = 1;
-  let extension = null;
-  let lockedAt = null;
-  const failedReads = new Set(options.failOnce ?? []);
-
-  function deadline() {
-    const window = rounds.find(row => row.roundId === roundId).schedule;
-    return {
-      roundId, ballotId, studentId, classRoundId: '21',
-      evaluationClassId: '42', evaluationClassName: '23T ghép',
-      studentCode: '103012345', studentName,
-      selfConfirmed: false, classLockedAt: lockedAt,
-      commonSelfDeadline: window.commonSelfDeadline, classDeadline: window.classDeadline,
-      extendedSelfDeadline: extension, effectiveSelfDeadline: extension ?? window.commonSelfDeadline,
-      allowedActions: lockedAt === null && grants().includes('drl.round.manage')
-        ? (extension === null ? ['grantDeadline'] : ['updateDeadline', 'revokeDeadline']) : [],
-    };
+function scenario() {
+  const rounds = createSampleRounds();
+  const empty = { studentCount: 0, classCount: 0, facultyCount: 0, missingCount: 0 };
+  for (const entry of rounds.values()) {
+    const draft = entry.detail.status === 'DRAFT';
+    entry.detail.scope = draft ? empty : { studentCount: 14000, classCount: 396, facultyCount: 9, missingCount: 0 };
+    if (draft) entry.detail.allowedActions = ['update', 'delete'];
   }
-
-  async function respond(route, url) {
-    const manage = grants().includes('drl.round.manage');
-    const full = manage || grants().includes('drl.round.read');
-    const pathName = url.pathname;
+  const terms = [
+    { semesterId: '2610', semesterCode: '2610', semesterName: 'Học kỳ I năm học 2026–2027', allowedActions: [] },
+    { semesterId: '2520', semesterCode: '2520', semesterName: 'Học kỳ II năm học 2025–2026', allowedActions: [] },
+    { semesterId: '2510', semesterCode: '2510', semesterName: 'Học kỳ I năm học 2025–2026', allowedActions: [] },
+  ];
+  const form = {
+    formVersionId: '41', formCode: 'RL2120', formVersion: 1, baseFormVersionId: null, baseFormVersion: null,
+    title: 'Biểu mẫu ĐRL chuẩn RL2120', maxScore: '100.0', allowedActions: ['adjust'],
+  };
+  const writes = [];
+  const reads = [];
+  const state = { rounds, writes, reads, failCreate: false, stale: false, permission: 'drl.round.manage' };
+  const publishedOrOccupied = semesterId => [...rounds.values()].some(entry =>
+    entry.detail.semesterId === semesterId && entry.detail.status !== 'PUBLISHED');
+  const view = detail => {
+    const result = { ...detail };
+    if (state.permission !== 'drl.round.manage') {
+      result.allowedActions = [];
+      delete result.scope;
+      delete result.scheduleTag;
+      if (state.permission !== 'drl.round.read') delete result.schedule;
+    }
+    return result;
+  };
+  state.handleApi = async (route, url) => {
+    const { pathname, searchParams } = url;
     const request = route.request();
     const method = request.method();
-    if (method === 'GET' && failedReads.delete(pathName)) {
-      return problem(route, 503, 'DEPENDENCY_UNAVAILABLE');
+    const { 'idempotency-key': key, 'if-match': tag } = request.headers();
+    const body = method !== 'GET' ? request.postDataJSON() : null;
+    if (method !== 'GET') writes.push({ method, pathname, body, key, tag });
+    if (pathname === '/api/ctsv/drl/quan-ly/bieu-mau' && method === 'GET') {
+      return route.fulfill({ json: collection(url, [form], ['create']) });
     }
-    if (method === 'GET' && pathName === api) {
-      if (options.failListAfterPatch && roundVersion > 1 && !listReadFailed) {
-        listReadFailed = true;
+    if (pathname === base + '/hoc-ky' && method === 'GET') {
+      const entries = terms.map(term => ({ ...term, occupied: publishedOrOccupied(term.semesterId) }));
+      return route.fulfill({ json: collection(url, entries) });
+    }
+    if (pathname === base && method === 'GET') {
+      if (state.failNextList) {
+        state.failNextList = false;
         return problem(route, 503, 'DEPENDENCY_UNAVAILABLE', 'Tạm thời chưa đọc được danh sách đợt.');
       }
-      const status = url.searchParams.get('status');
-      const semester = url.searchParams.get('semesterId');
-      const rows = rounds.filter(round => (!status || round.status === status) &&
-        (!semester || round.semesterId === semester));
-      const items = rows.map(({ schedule: _s, ...round }) => ({
-        ...round, allowedActions: manage ? round.allowedActions : [],
-      }));
-      if (options.listPageOverride) {
-        return route.fulfill({
-          json: {
-            items,
-            allowedActions: manage ? ['create'] : [],
-            page: options.listPageOverride,
-            meta: { moduleCode: 'DRL', scope: 'QUAN_LY' },
-          },
-        });
+      const status = searchParams.get('status');
+      const half = searchParams.get('semesterHalf');
+      const year = searchParams.get('academicYear');
+      const items = [...rounds.values()].map(({ detail: { scheduleTag, ...item } }) => view(item))
+        .filter(row => (!status || row.status === status) && (!half || row.semesterCode[2] === half)
+          && (!year || String(2000 + Number(row.semesterCode.slice(0, 2))) === year));
+      return route.fulfill({ json: collection(url, items, state.permission === 'drl.round.manage' ? ['create'] : [],
+        { academicYears: [2025] }) });
+    }
+    if (pathname === base && method === 'POST') {
+      if (state.failCreate) {
+        state.failCreate = false;
+        return problem(route, 500, 'INTERNAL_ERROR');
       }
-      return route.fulfill({ json: collection(url, items, manage ? ['create'] : []) });
-    }
-    if (method === 'GET' && pathName === api + '/hoc-ky') {
-      if (!manage) return problem(route, 403, 'PERMISSION_DENIED');
-      const keyword = url.searchParams.get('keyword');
-      const matches = semesters.filter(row => !keyword || row.semesterCode.includes(keyword));
-      return route.fulfill({ json: collection(url, matches) });
-    }
-    if (method === 'GET' && pathName === formsApi) {
-      if (!manage) return problem(route, 403, 'PERMISSION_DENIED');
-      const forms = [{
-        formVersionId, formCode, title: formTitle, maxScore: '100.00',
-        formVersion: 1, baseFormVersionId: null, baseFormVersion: null, allowedActions: ['adjust'],
-      }];
-      const code = url.searchParams.get('formCode');
-      return route.fulfill({ json: collection(url, forms.filter(row => !code || row.formCode === code), ['create']) });
-    }
-    if (method === 'GET' && pathName === api + '/' + roundId + '/phan-cong') {
-      if (!manage) return problem(route, 403, 'PERMISSION_DENIED');
-      const target = rounds.find(row => row.roundId === roundId);
-      if (!target) return problem(route, 404, 'RESOURCE_NOT_FOUND');
-      return route.fulfill({ headers: { ETag: '"overview-1"' }, json: assignmentsOverview(target) });
-    }
-    if (method === 'GET' && pathName === api + '/' + roundId + '/han-tu-danh-gia') {
-      if (!manage) return problem(route, 403, 'PERMISSION_DENIED');
-      const row = deadline();
-      const ballot = url.searchParams.get('studentId');
-      const classroom = url.searchParams.get('classRoundId');
+      const roundId = '9007199254740999';
+      rounds.set(roundId, {
+        etag: '"created-tag"',
+        detail: makeRoundDetail({ ...body, roundId, roundCode: 'AUTO-2610', status: 'DRAFT',
+          allowedActions: ['update', 'delete'], scope: empty }),
+      });
       return route.fulfill({
-        json: collection(
-          url,
-          (!ballot || ballot === row.studentId) && (!classroom || classroom === row.classRoundId) ? [row] : [],
-          [],
-          { roundId },
-        ),
+        status: 201, headers: { Location: base + '/' + roundId, 'Idempotency-Replayed': 'false' },
+        json: { roundId },
       });
     }
-    if (method === 'GET' && pathName === deadlineUrl) {
-      if (!manage) return problem(route, 403, 'PERMISSION_DENIED');
-      return route.fulfill({ headers: lockedAt ? {} : { ETag: deadlineTag(deadlineVersion) }, json: deadline() });
+    if (!pathname.startsWith(base + '/')) return false;
+    const [id, subpath, group] = pathname.slice(base.length + 1).split('/');
+    const entry = rounds.get(id);
+    if (!entry) return problem(route, 404, 'RESOURCE_NOT_FOUND');
+    if (method === 'GET' && subpath === 'danh-sach-xet' && ['tong-hop', 'tong-hop-lop'].includes(group)) {
+      return route.fulfill({ json: { roundId: id, groups: [] } });
     }
-    const id = pathName.slice(api.length + 1);
-    const row = rounds.find(round => round.roundId === id);
-    if (method === 'GET' && row) {
-      if (id === roundId && options.failFirstConflictRead && roundVersion === 2 && !failedReadback) {
-        failedReadback = true;
-        return problem(route, 503, 'DEPENDENCY_UNAVAILABLE', 'Tạm thời chưa đọc được lịch hiện hành.');
+    if (method === 'GET' && !subpath) {
+      if (state.failNextDetail) {
+        state.failNextDetail = false;
+        return problem(route, 503, 'DEPENDENCY_UNAVAILABLE');
       }
-      if (id === roundId && options.holdRound) {
-        options.roundRequested?.release();
-        await options.holdRound.promise;
-      }
-      const { schedule: rowSchedule, ...meta } = row;
-      const writable = manage && row.status !== 'PUBLISHED';
-      return route.fulfill({
-        headers: writable ? { ETag: roundTag(roundVersion) } : {},
-        json: { ...meta, ...(full ? { schedule: rowSchedule } : {}), allowedActions: writable ? ['update'] : [] },
-      });
+      const headers = state.permission === 'drl.round.manage' && entry.etag ? { ETag: entry.etag } : {};
+      return route.fulfill({ headers, json: view(entry.detail) });
     }
-    if (!manage) return problem(route, 403, 'PERMISSION_DENIED');
-    if (method === 'POST' && pathName === api) {
-      const body = request.postDataJSON();
-      const key = request.headers()['idempotency-key'];
-      writes.push({ method, path: pathName, key, body });
-      if (options.rejectSemester) return problem(route, 409, 'DRL_SEMESTER_NOT_ELIGIBLE');
-      if (firstCreate && (firstCreate.key !== key || JSON.stringify(firstCreate.body) !== JSON.stringify(body))) {
-        return problem(route, 409, 'IDEMPOTENCY_KEY_REUSED');
-      }
-      const replayed = firstCreate !== null;
-      if (!firstCreate) {
-        firstCreate = { key, body };
-        const sem = semesters.find(item => item.semesterId === body.semesterId);
-        rounds = [{
-          roundId: createdId, roundCode: body.roundCode, title: body.title,
-          semesterId: body.semesterId, semesterCode: sem?.semesterCode ?? null, semesterName: sem?.semesterName ?? null,
-          formVersionId: body.formVersionId, formCode, formVersion: 1, formTitle,
-          status: 'DRAFT', allowedActions: ['update'], schedule: body.schedule,
-        }, ...rounds];
-      }
-      if (dropped) {
-        dropped = false;
-        return route.abort('connectionreset');
-      }
-      if (options.dropCreateResponse && writes.length === 2) {
-        return route.fulfill({ status: 409, contentType: 'application/problem+json', body: '{"errorCode":' });
-      }
-      return route.fulfill({
-        status: 201,
-        json: { roundId: createdId },
-        headers: { Location: api + '/' + createdId, 'Idempotency-Replayed': String(replayed) },
-      });
+    if (method === 'DELETE' && !subpath && tag === entry.etag && entry.detail.allowedActions.includes('delete')) {
+      rounds.delete(id);
+      return route.fulfill({ status: 204 });
     }
-    if (method === 'PATCH' && pathName === api + '/' + roundId + '/lich') {
-      const body = request.postDataJSON();
-      const tag = request.headers()['if-match'];
-      const entry = rounds.find(round => round.roundId === roundId);
-      writes.push({ method, path: pathName, tag, body });
-      if (options.scheduleCutsDeadline) {
-        return problem(route, 409, 'DRL_PERSONAL_DEADLINE_CONFLICT', 'Lịch mới cắt hạn riêng đang hiệu lực.');
-      }
-      if (options.revokeWrite) {
-        options.revokeWrite();
+    if (method === 'PATCH' && (entry.detail.status === 'DRAFT' ? !subpath : subpath === 'lich')) {
+      if (state.revokeOnWrite) {
+        state.permission = 'drl.record.review';
         return problem(route, 403, 'PERMISSION_REVOKED_OR_CHANGED',
           'Bạn không còn quyền chỉnh lịch đợt này.', { authzAction: 'RELOAD_CAPABILITIES' });
       }
-      if (conflict) {
-        conflict = false;
-        entry.schedule.classDeadline = '2099-02-02T17:00:00.1234568Z';
-        roundVersion++;
-      }
-      if (tag !== roundTag(roundVersion)) {
-        return problem(route, 412, 'ETAG_MISMATCH', 'Hãy tải lại đối tượng trước khi thực hiện thao tác.');
-      }
-      entry.schedule = body.schedule;
-      return route.fulfill({ headers: { ETag: roundTag(++roundVersion) }, json: entry });
-    }
-    if (method === 'PATCH' && pathName === deadlineUrl) {
-      const body = request.postDataJSON();
-      const tag = request.headers()['if-match'];
-      writes.push({ method, path: pathName, tag, body });
-      if (options.closeClassOnDeadlineWrite && lockedAt === null) {
-        extension = '2099-02-01T12:00:00Z';
-        lockedAt = '2099-02-02T01:00:00.1234567Z';
+      if (state.stale || tag !== entry.detail.scheduleTag) {
+        state.stale = false;
+        entry.etag = '"newer-version"';
+        entry.detail.scheduleTag = '"newer-schedule"';
         return problem(route, 412, 'ETAG_MISMATCH');
       }
-      if (tag !== deadlineTag(deadlineVersion)) return problem(route, 412, 'ETAG_MISMATCH');
-      extension = body.extendedSelfDeadline;
-      return route.fulfill({ headers: { ETag: deadlineTag(++deadlineVersion) }, json: deadline() });
+      if (body.title !== undefined) entry.detail.title = body.title;
+      entry.detail.schedule = body.schedule;
+      entry.detail.scheduleTag = '"updated-schedule-' + writes.length + '"';
+      entry.etag = '"updated-' + writes.length + '"';
+      return route.fulfill({ headers: { ETag: entry.etag }, json: entry.detail });
     }
     return false;
-  }
-
-  return { respond, writes };
-}
-
-async function session(t, {
-  viewport = DESKTOP,
-  permissions = ['drl.round.manage', 'drl.round.read'],
-  login = true,
-  ...options
-} = {}) {
-  const calls = [];
-  let activePermissions = permissions;
-  let revision = 'c3-u1';
-  const { respond, writes } = testApi(() => activePermissions, {
-    ...options,
-    revokeWrite: options.revokeToAuxiliary ? () => {
-      activePermissions = ['drl.record.review'];
-      revision = 'c3-u2';
-    } : undefined,
-  });
-  const { page, bootstrapCount } = await openDrlSession(t, {
-    browser,
-    origin,
-    output,
-    viewport,
-    timezoneId: 'America/Los_Angeles',
-    timeout: 6000,
-    profile: DEFAULT_PROFILE,
-    permissions: () => activePermissions,
-    authzRevision: () => revision,
-    login,
-    async handleApi(route, url) {
-      calls.push({ path: url.pathname, search: url.search, method: route.request().method() });
-      try {
-        return await respond(route, url);
-      } finally {
-        if (url.pathname === api + '/' + roundId && route.request().method() === 'GET') {
-          options.roundSettled?.release();
-        }
-      }
-    },
-  });
-  return { page, calls, writes, bootstrapCount };
-}
-
-test('DRL-103 · chuyên viên mở danh sách đợt từ menu và lọc theo học kỳ', async t => {
-  const { page, calls } = await session(t);
-  const nav = page.getByRole('navigation', { name: 'Chức năng CTSV' });
-  const toggle = button(nav, 'Điểm rèn luyện');
-  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
-  await nav.locator(`a[href="${path}"]`).click();
-  await page.getByRole('heading', { name: 'Đợt đánh giá ĐRL', exact: true }).waitFor();
-  await page.getByText(roundCode, { exact: true }).waitFor();
-  await page.getByRole('cell', { name: '2520 · Học kỳ II · 2025–2026', exact: true }).waitFor();
-  assert.ok(calls.some(call => call.path === api));
-  assert.ok(calls.some(call => call.path === api + '/hoc-ky'));
-
-  // Semester filter uses options from GET /hoc-ky and updates URL with replace: true.
-  const semesterSelect = page.getByRole('combobox', { name: 'Học kỳ', exact: true });
-  await semesterSelect.locator(`option[value="${previousSemesterId}"]`).waitFor({ state: 'attached' });
-  const historyBefore = await page.evaluate(() => history.length);
-  await semesterSelect.selectOption(semesterId);
-  await page.waitForURL(url => url.searchParams.get('semesterId') === semesterId);
-  await roundLink(page, detail.title).waitFor();
-  assert.equal(await roundLink(page, second.title).count(), 0);
-  assert.equal(await page.evaluate(() => history.length), historyBefore);
-
-  await semesterSelect.selectOption(previousSemesterId);
-  await page.waitForURL(url => url.searchParams.get('semesterId') === previousSemesterId);
-  await roundLink(page, second.title).waitFor();
-  assert.equal(await roundLink(page, detail.title).count(), 0);
-
-  await page.getByRole('link', { name: 'Xóa bộ lọc', exact: true }).click();
-  await roundLink(page, detail.title).waitFor();
-  await roundLink(page, second.title).waitFor();
-  assert.equal(new URL(page.url()).searchParams.has('semesterId'), false);
-});
-
-test('DRL-103 · xem nhanh hoặc mở trang đợt giữ đúng ID, trạng thái và trang danh sách', async t => {
-  const draftRound = {
-    roundId: '9007199254740997', semesterId, semesterCode: '2520', semesterName: 'Học kỳ II · 2025–2026',
-    formVersionId: '31', formCode, formVersion: 1, formTitle,
-    roundCode: 'RL-2520', title: 'Đánh giá kỳ II', status: 'DRAFT', allowedActions: ['update'], schedule,
   };
-  const { page } = await session(t, {
-    login: false,
-    rounds: [draftRound],
-    listPageOverride: { number: 1, size: 20, totalElements: 21, totalPages: 2 },
+  return state;
+}
+
+async function session(t, state, query = '', viewport) {
+  const { page } = await openDrlSession(t, { ...harness, output, viewport, login: true,
+    permissions: [state.permission], handleApi: state.handleApi });
+  // Count completed reads. StrictMode may abort the first mount while Vite is running.
+  page.on('requestfinished', request => {
+    const url = new URL(request.url());
+    if (request.method() === 'GET' && url.pathname.startsWith('/api/ctsv/drl/')) state.reads.push(url);
   });
-  const list = path + '?status=DRAFT&page=1';
-  const detailHref = list + '&roundId=9007199254740997';
-  await page.goto(origin + list);
-  const title = roundLink(page, draftRound.title);
-  await title.click();
-  const panel = page.getByLabel('Chi tiết đợt đánh giá', { exact: true });
-  await button(panel, 'Chỉnh lịch').waitFor();
-  assert.equal(await page.getByRole('table', { name: 'Danh sách đợt đánh giá' }).count(), 0);
-  await panel.getByText('2520 · Học kỳ II · 2025–2026', { exact: true }).waitFor();
-  await panel.getByText(`${formCode} · Phiên bản 1 · ${formTitle}`, { exact: true }).waitFor();
-  const nav = panel.getByRole('navigation', { name: 'Công việc của đợt' });
-  for (const [name, suffix] of [['Cấu hình', ''], ['Danh sách xét', '&view=danh-sach-xet'],
-    ['Phân công', '&view=phan-cong'], ['Hạn tự đánh giá', '&view=han']]) {
-    const link = nav.getByRole('link', { name, exact: true });
-    assert.equal(await link.getAttribute('href'), detailHref + suffix);
-    assert.equal(await link.getAttribute('aria-current'), suffix ? null : 'page');
-  }
-  await panel.getByRole('link', { name: 'Danh sách đợt' }).click();
-  await title.waitFor();
-  assert.equal(page.url(), origin + list);
-  await page.getByRole('button', { name: /Xem nhanh/ }).click();
-  const quickPanel = page.getByLabel('Xem nhanh đợt đánh giá', { exact: true });
-  await quickPanel.getByText(draftRound.title, { exact: true }).waitFor();
-  assert.equal(page.url(), origin + list);
-  await assertNoA11yViolations(page, 'rounds-quick-preview');
-});
-
-async function openRound(page, id = roundId, title = detail.title) {
-  await page.goto(origin + selectedRound(id));
-  const panel = page.getByLabel('Chi tiết đợt đánh giá', { exact: true });
-  await panel.getByText(title, { exact: true }).waitFor();
-  return panel;
+  await page.goto(harness.origin + path + query);
+  return page;
 }
 
-async function chooseOption(page, label, choice) {
-  const picker = page.getByLabel(label, { exact: true });
-  await picker.locator(`option[value="${choice}"]`).waitFor({ state: 'attached' });
-  await picker.selectOption(choice);
+const entry = (target, key) => target.locator('[name="schedule.' + key + '"]');
+async function setSchedule(target) {
+  for (const [i, key] of fields.entries()) await entry(target, key).fill(dates[i]);
 }
 
-async function submitNewRound(page, title) {
-  await page.getByLabel('Tên đợt', { exact: true }).fill(title);
-  await chooseOption(page, 'Học kỳ', semesterId);
-  await chooseOption(page, 'Biểu mẫu tiêu chí', formVersionId);
-  await input(page, 'schedule.selfStartAt').fill('2099-01-31T00:00');
-  await input(page, 'schedule.commonSelfDeadline').fill('2099-02-01T08:00');
-  await input(page, 'schedule.classStartAt').fill('2099-02-01T08:00');
-  await input(page, 'schedule.classDeadline').fill('2099-02-03T00:00');
-  await button(page, 'Kiểm tra và tạo').click();
-  await button(page, 'Xác nhận tạo').click();
+function createDialog(page) {
+  return page.getByRole('dialog', { name: 'Tạo đợt đánh giá' });
 }
 
-test('DRL-103 · học kỳ không hợp lệ khi lưu, giữ dữ liệu và cho chọn lại', async t => {
-  const { page, writes } = await session(t, { rejectSemester: true });
-  await page.goto(origin + path);
-  await button(page, 'Tạo đợt').click();
-  await page.getByLabel('Mã đợt', { exact: true }).fill('DRL-TEST');
-  await submitNewRound(page, 'Đánh giá học kỳ mới');
-  await page.getByText('Chỉ lập đợt cho học kỳ I hoặc học kỳ II.').waitFor();
-  assert.equal(await input(page, 'roundCode').inputValue(), 'DRL-TEST');
-  await chooseOption(page, 'Học kỳ', previousSemesterId);
-  assert.equal(writes.length, 1);
-});
+async function snapshot(page, label, width) {
+  const name = label + '-' + width;
+  await assertCleanViewport(page, name, output + '/' + name + '.png');
+  await assertNoA11yViolations(page, name);
+}
 
-test('DRL-103 · tạo đợt xác nhận lại với cùng key và dữ liệu khi mất phản hồi và lỗi 409 bị cắt', async t => {
-  const { page, writes } = await session(t, { dropCreateResponse: true });
-  await page.goto(origin + path);
-  await button(page, 'Tạo đợt').click();
-  await assertNoA11yViolations(page, 'rounds-create-editor');
-  await button(page, 'Kiểm tra và tạo').click();
-  const code = page.getByLabel('Mã đợt', { exact: true });
-  const titleField = page.getByLabel('Tên đợt', { exact: true });
-  await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'roundCode');
-  assert.equal(await code.getAttribute('aria-invalid'), 'true');
-  assert.equal(await titleField.getAttribute('aria-invalid'), 'true');
-  await code.pressSequentially('DRL-2520-NEW');
-  assert.equal(await code.inputValue(), 'DRL-2520-NEW');
-  assert.equal(await code.evaluate(control => control === document.activeElement), true);
-  assert.equal(await titleField.getAttribute('aria-invalid'), 'true');
-  const title = 'Đánh giá học kỳ mới';
-  await submitNewRound(page, title);
-
-  const retry = button(page, 'Xác nhận lại');
-  await retry.waitFor();
-  assert.equal(writes.length, 1);
-  assert.equal(await page.getByLabel('Tên đợt', { exact: true }).inputValue(), title);
-  assert.match(writes[0].key, /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/);
-  assert.equal(writes[0].body.formVersionId, formVersionId);
-  assert.equal(writes[0].body.semesterId, semesterId);
-  assert.equal(Date.parse(writes[0].body.schedule.selfStartAt), Date.parse('2099-01-30T17:00:00Z'));
-  assert.equal(writes[0].body.schedule.commonSelfDeadline, writes[0].body.schedule.classStartAt);
-
-  await Promise.all([
-    page.waitForResponse(response => response.url().endsWith(api) && response.status() === 409),
-    retry.click(),
-  ]);
-  await retry.waitFor();
-  assert.equal(writes.length, 2);
-  assert.deepEqual(writes[1], writes[0]);
-  await retry.click();
-  await page.waitForURL(url => url.searchParams.get('roundId') === createdId);
-  await roundLink(page, title).waitFor();
-  assert.equal(writes.length, 3);
-  assert.deepEqual(writes[2], writes[0]);
-});
-
-test('DRL-103 · lịch cắt hạn riêng trả 409 cho đọc lại và giữ lý do', async t => {
-  const { page, writes } = await session(t, { scheduleCutsDeadline: true });
-  const panel = await openRound(page);
-  await button(panel, 'Chỉnh lịch').click();
-  await input(panel, 'schedule.classDeadline').fill('2099-02-02T09:30');
-  const reason = page.getByLabel('Lý do', { exact: true });
-  await reason.fill('Đổi lịch theo kế hoạch mới');
-  await button(panel, 'Lưu lịch').click();
-  await panel.getByText('Lịch mới cắt hạn riêng đang hiệu lực.').waitFor();
-  await button(panel, 'Đọc lại dữ liệu').click();
-  await button(panel, 'Dùng phiên bản mới').click();
-  assert.equal(await reason.inputValue(), 'Đổi lịch theo kế hoạch mới');
-  assert.equal(await input(panel, 'schedule.classDeadline').inputValue(), '2099-02-02T09:30');
-  assert.equal(writes.length, 1);
-});
-
-test('DRL-103 · lịch xung đột giữ draft, đọc phiên bản mới rồi mới cho gửi lại', async t => {
-  const { page, writes, calls } = await session(t, { scheduleConflict: true, failFirstConflictRead: true });
-  const panel = await openRound(page);
-  const firstTime = panel.locator(`time[datetime="${schedule.selfStartAt}"]`);
-  const firstTimeText = await firstTime.innerText();
-  // displayVietnamTime(value, precise=false) renders in Vietnam timezone and omits ":00" seconds.
-  assert.match(firstTimeText, /00:00\b.*31\/0?1\/2099/);
-  assert.doesNotMatch(firstTimeText, /00:00:00/);
-  await button(panel, 'Chỉnh lịch').click();
-  const classEnd = input(page, 'schedule.classDeadline');
-  const reason = page.getByLabel('Lý do', { exact: true });
-  const proposedEnd = '2099-02-06T09:15';
-  await classEnd.fill(proposedEnd);
-  await reason.fill('Điều chỉnh theo kế hoạch học kỳ');
-  await button(page, 'Lưu lịch').click();
-  const reload = button(page, 'Đọc lại dữ liệu');
-  await reload.waitFor();
-  assert.equal(writes.length, 1);
-  assert.equal(writes[0].tag, roundTag(1));
-  assert.equal(await classEnd.inputValue(), proposedEnd);
-  assert.equal(await reason.inputValue(), 'Điều chỉnh theo kế hoạch học kỳ');
-  assert.equal(writes[0].body.schedule.selfStartAt, schedule.selfStartAt);
-  assert.equal(writes[0].body.schedule.commonSelfDeadline, schedule.commonSelfDeadline);
-  assert.equal(writes[0].body.schedule.classStartAt, schedule.classStartAt);
-  assert.equal(Date.parse(writes[0].body.schedule.classDeadline), Date.parse('2099-02-06T02:15:00Z'));
-  const detailsReads = () => calls.filter(call => call.path === api + '/' + roundId && call.method === 'GET');
-  const beforeReload = detailsReads().length;
-  await Promise.all([
-    page.waitForResponse(response => response.url().endsWith(api + '/' + roundId) && response.status() === 503),
-    reload.click(),
-  ]);
-  assert.equal(writes.length, 1);
-  assert.equal(await classEnd.inputValue(), proposedEnd);
-  await reload.click();
-  const accept = button(page, 'Dùng phiên bản mới');
-  await accept.waitFor();
-  await page.getByText(/1234568/).waitFor();
-  assert.ok(detailsReads().length > beforeReload);
-  assert.equal(writes.length, 1);
-  assert.equal(await classEnd.inputValue(), proposedEnd);
-  await accept.click();
-  assert.equal(writes.length, 1);
-  assert.equal(await reason.inputValue(), 'Điều chỉnh theo kế hoạch học kỳ');
-  await button(page, 'Lưu lịch').click();
-  await button(panel, 'Chỉnh lịch').waitFor();
-  assert.equal(writes.length, 2);
-  assert.equal(writes[1].tag, roundTag(2));
-  assert.deepEqual(writes[1].body, writes[0].body);
-});
-
-test('DRL-103 · trên mobile lỗi đọc lại sau lưu có nút thử lại trong ngăn và không gửi PATCH lại', async t => {
-  const { page, writes, calls } = await session(t, {
-    viewport: MOBILE, failListAfterPatch: true,
+for (const viewport of VIEWPORTS) {
+  test(`DRL-103 · danh sách, tạo đợt và lịch ở ${viewport.width}×${viewport.height}`, async t => {
+    const state = scenario();
+    const page = await session(t, state, '', viewport);
+    const link = page.getByRole('link', { name: state.rounds.get(OPEN_ROUND_ID).detail.title });
+    await link.waitFor();
+    assert.equal(await page.locator('table[aria-label="Các đợt đánh giá"] thead th').count(), 7);
+    assert.deepEqual(state.reads.map(url => url.pathname), [base], 'one collection, no per-round reads');
+    await snapshot(page, 'list', viewport.width);
+    await button(page, 'Tạo đợt').click();
+    const modal = createDialog(page);
+    await modal.waitFor();
+    await modal.locator('[name="semesterId"] option[value="2610"]').waitFor({ state: 'attached' });
+    assert.equal(await modal.locator('[name="roundCode"]').count(), 0);
+    assert.equal(await modal.locator('[name="semesterId"] option[value="2520"]').isDisabled(), true);
+    assert.deepEqual(await modal.locator('input[name^="schedule."]').evaluateAll(entries => entries.map(el => el.value)), ['', '', '', '']);
+    await snapshot(page, 'create', viewport.width);
+    await button(modal, 'Hủy').click();
+    await link.click();
+    await page.getByRole('heading', { level: 1, name: state.rounds.get(OPEN_ROUND_ID).detail.title }).waitFor();
+    assert.deepEqual(await page.getByRole('tab').allTextContents(), ['Thông tin & Lịch', 'Danh sách xét', 'Phân công']);
+    await snapshot(page, 'workspace', viewport.width);
+    assert.equal(state.reads.some(url => /han-tu-danh-gia|phan-cong|danh-sach-xet/.test(url.pathname)), false);
   });
-  const panel = await openRound(page);
-  await button(panel, 'Chỉnh lịch').click();
-  await input(page, 'schedule.classDeadline').fill('2099-02-09T09:30');
-  await page.getByLabel('Lý do', { exact: true }).fill('Cập nhật lịch vào buổi sáng');
-  await button(page, 'Lưu lịch').click();
-  await panel.getByText('Đã lưu lịch đánh giá. Chưa tải được dữ liệu mới.', { exact: true }).waitFor();
-  const listReads = () => calls.filter(call => call.path === api && call.method === 'GET').length;
+}
+
+test('DRL-103 · chọn ngày và giờ trên điện thoại, hủy chỉ đóng lịch và giữ dữ liệu đã chọn', async t => {
+  const state = scenario();
+  const page = await session(t, state, '?mode=new', { width: 390, height: 844 });
+  const modal = createDialog(page);
+  const start = entry(modal, 'selfStartAt');
+  await start.fill('01/04/2099 08:00');
+  const trigger = button(modal, 'Chọn lịch · Bắt đầu tự đánh giá');
+  await trigger.click();
+  const picker = page.getByRole('dialog', { name: 'Chọn ngày và giờ' });
+  await button(picker, 'Tháng sau').click();
+  assert.equal(await button(picker, 'Chọn').isDisabled(), true);
+  await button(picker, 'Ngày 5 tháng 5 năm 2099').click();
+  await picker.getByRole('combobox', { name: 'Giờ' }).selectOption('14');
+  await picker.getByRole('combobox', { name: 'Phút' }).selectOption('35');
+  await snapshot(page, 'calendar', 390);
+  await button(picker, 'Chọn').click();
+  assert.equal(await start.inputValue(), '05/05/2099 14:35');
+  await trigger.click();
+  await button(picker, 'Ngày 8 tháng 5 năm 2099').click();
+  await page.keyboard.press('Escape');
+  await picker.waitFor({ state: 'hidden' });
+  assert.equal(await start.inputValue(), '05/05/2099 14:35');
+  assert.equal(state.writes.length, 0);
+});
+
+test('DRL-103 · năm học, kỳ và trạng thái lọc trên máy chủ và giữ nguyên khi trở về', async t => {
+  const state = scenario();
+  const page = await session(t, state);
+  await page.getByRole('combobox', { name: 'Năm học' }).selectOption('2025');
+  await page.getByRole('combobox', { name: 'Học kỳ' }).selectOption('1');
+  await page.getByRole('combobox', { name: 'Trạng thái' }).selectOption('DRAFT');
+  const title = state.rounds.get(DRAFT_ROUND_ID).detail.title;
+  await page.getByRole('link', { name: title }).click();
+  await page.getByRole('link', { name: 'Đợt đánh giá', exact: true }).click();
+  await page.getByRole('link', { name: title }).waitFor();
+  assert.equal(await page.locator('tbody tr').count(), 1);
+  const query = state.reads.at(-1).searchParams;
+  assert.deepEqual([query.get('academicYear'), query.get('semesterHalf'), query.get('status')], ['2025', '1', 'DRAFT']);
+  await button(page, 'Xóa lọc').click();
+  await page.getByRole('link', { name: state.rounds.get(PUBLISHED_ROUND_ID).detail.title }).waitFor();
+});
+
+test('DRL-103 · kiểm tra tên trước khi tạo, dùng lại khóa sau 500, chuyển đến Danh sách xét', async t => {
+  const state = scenario();
+  state.failCreate = true;
+  const page = await session(t, state, '?mode=new');
+  const modal = createDialog(page);
+  await modal.locator('select[name="semesterId"]').selectOption('2610');
+  await modal.locator('select[name="formVersionId"]').selectOption('41');
+  await setSchedule(modal);
+  await button(modal, 'Tạo đợt').click();
+  assert.equal(state.writes.length, 0);
+  const title = 'Đợt kiểm thử lập mới';
+  await modal.locator('input[name="title"]').fill(title);
+  await button(modal, 'Tạo đợt').click();
+  await button(modal, 'Gửi lại cùng yêu cầu').waitFor();
+  assert.equal(state.writes.length, 1);
+  await button(modal, 'Gửi lại cùng yêu cầu').click();
+  await page.getByRole('heading', { name: title, level: 1 }).waitFor();
+  assert.equal(await page.getByRole('tab', { name: 'Danh sách xét' }).getAttribute('aria-selected'), 'true');
+  assert.equal(state.writes.length, 2);
+  assert.deepEqual(state.writes[0], state.writes[1]);
+  assert.ok(state.writes[0].key);
+  assert.equal('roundCode' in state.writes[0].body, false);
+  assert.equal(state.writes[0].body.schedule.selfStartAt, '2099-04-01T01:00:00.0000000Z');
+});
+
+test('DRL-103 · nháp và bốn mốc quá hạn vẫn sửa được, giữ khi đổi tab và cảnh báo khi thoát', async t => {
+  const state = scenario();
+  const page = await session(t, state, '?roundId=' + DRAFT_ROUND_ID);
+  const title = page.locator('input[name="title"]');
+  await title.fill('Đợt bổ sung đã sửa');
+  await setSchedule(page);
+  await page.getByRole('tab', { name: 'Phân công' }).click();
+  await page.getByRole('tab', { name: /Thông tin & Lịch/ }).click();
+  assert.equal(await title.inputValue(), 'Đợt bổ sung đã sửa');
+  await page.getByRole('link', { name: 'Đợt đánh giá', exact: true }).click();
+  await button(page, 'Tiếp tục chỉnh sửa').click();
+  assert.equal(state.writes.length, 0);
+  await button(page, 'Lưu thay đổi').click();
+  await page.getByRole('heading', { name: 'Đợt bổ sung đã sửa' }).waitFor();
+  assert.equal(state.writes.length, 1);
+  const update = state.writes[0];
+  assert.equal(update.pathname, base + '/' + DRAFT_ROUND_ID);
+  assert.equal(update.tag, `"schedule-${DRAFT_ROUND_ID}"`);
+  assert.equal(update.body.title, 'Đợt bổ sung đã sửa');
+  assert.deepEqual(Object.keys(update.body).sort(), ['schedule', 'title']);
+  assert.equal(update.body.schedule.classStartAt, '2099-04-11T01:00:00.0000000Z');
+});
+
+test('DRL-103 · xóa đợt trống cần lý do và ETag, tạo lại giữ học kỳ, mẫu và lịch', async t => {
+  const state = scenario();
+  const { detail, etag } = state.rounds.get(DRAFT_ROUND_ID);
+  const page = await session(t, state, '?roundId=' + DRAFT_ROUND_ID);
+  await button(page, 'Xóa đợt').click();
+  const modal = page.getByRole('dialog', { name: /Xóa đợt đã lập/ });
+  const submit = button(modal, 'Xóa đợt');
+  await submit.waitFor();
+  if (await submit.isEnabled()) await submit.click();
+  assert.equal(state.writes.length, 0);
+  await modal.locator('[name="reason"]').fill('Đợt thử nghiệm đã kết thúc');
+  await submit.click();
+  await button(page, 'Tạo lại từ dữ liệu cũ').click();
+  assert.equal(state.writes.length, 1);
+  assert.equal(state.writes[0].method, 'DELETE');
+  assert.equal(state.writes[0].tag, etag);
+  assert.equal(state.writes[0].body.reason, 'Đợt thử nghiệm đã kết thúc');
+  const create = createDialog(page);
+  await create.locator('option[value="2510"]').waitFor({ state: 'attached' });
+  assert.equal(await create.locator('[name="title"]').inputValue(), detail.title);
+  assert.equal(await create.locator('[name="semesterId"]').inputValue(), '2510');
+  assert.equal(await create.locator('[name="formVersionId"]').inputValue(), '41');
+  assert.equal(await entry(create, 'selfStartAt').inputValue(), '01/01/2020 07:00');
+});
+
+test('DRL-103 · sửa lịch đang mở bảo toàn 100 ns, cần lý do, giữ nhập liệu khi gặp 412', async t => {
+  const state = scenario();
+  state.stale = true;
+  const page = await session(t, state, '?roundId=' + OPEN_ROUND_ID + '&tab=gia-han');
+  await entry(page, 'classDeadline').fill('25/03/2099 23:59');
+  await button(page, 'Lưu thay đổi').click();
+  const modal = page.getByRole('dialog', { name: 'Xác nhận điều chỉnh lịch' });
+  await modal.locator('[name="reason"]').fill('Kéo dài hạn chấm lớp do nghỉ lễ');
+  await button(modal, 'Xác nhận thay đổi').click();
+  await button(page, 'Tải lại').waitFor();
+  assert.equal(state.writes.length, 1);
+  assert.equal(state.writes[0].body.schedule.selfStartAt, '2099-03-01T17:00:00.1234567Z');
+  assert.equal(state.writes[0].body.reason, 'Kéo dài hạn chấm lớp do nghỉ lễ');
+  assert.equal(state.writes[0].tag, `"schedule-${OPEN_ROUND_ID}"`);
+  assert.equal(await entry(page, 'classDeadline').inputValue(), '25/03/2099 23:59');
+  state.failNextDetail = true;
+  await button(page, 'Tải lại').click();
+  await page.getByText(/Chưa cập nhật được thông tin đợt/).waitFor();
+  assert.equal(await entry(page, 'classDeadline').inputValue(), '25/03/2099 23:59');
+  assert.equal(await button(page, 'Tải lại').count(), 1);
+  assert.equal(await button(page, 'Lưu thay đổi').isDisabled(), true);
+  await button(page, 'Tải lại').click();
+  await page.waitForFunction(() => document.querySelector('[name="schedule.classDeadline"]')?.value === '20/03/2099 23:59');
+  assert.equal(state.writes.length, 1);
+  await entry(page, 'classDeadline').fill('25/03/2099 23:59');
+  await button(page, 'Lưu thay đổi').click();
+  await modal.locator('[name="reason"]').fill('Kéo dài hạn sau khi tải lại');
+  await button(modal, 'Xác nhận thay đổi').click();
+  await page.getByText('Đã lưu thông tin và lịch.').waitFor();
+  assert.equal(state.writes.length, 2);
+  assert.equal(state.writes[1].tag, '"newer-schedule"');
+  assert.equal(state.writes[1].body.schedule.selfStartAt, '2099-03-01T17:00:00.1234567Z');
+});
+
+async function extendClassDeadline(page) {
+  await entry(page, 'classDeadline').fill('25/03/2099 23:59');
+  await button(page, 'Lưu thay đổi').click();
+  const modal = page.getByRole('dialog', { name: 'Xác nhận điều chỉnh lịch' });
+  await modal.locator('[name="reason"]').fill('Kéo dài thời gian đánh giá cấp lớp');
+  await button(modal, 'Xác nhận thay đổi').click();
+}
+
+test('DRL-103 · trên mobile lỗi đọc lại danh sách sau lưu chỉ gửi lại GET, không gửi PATCH lại', async t => {
+  const state = scenario();
+  const page = await session(t, state, '?roundId=' + OPEN_ROUND_ID, MOBILE);
+  const title = state.rounds.get(OPEN_ROUND_ID).detail.title;
+  const listReads = () => state.reads.filter(url => url.pathname === base).length;
+  await extendClassDeadline(page);
+  await page.getByText('Đã lưu thông tin và lịch.', { exact: true }).waitFor();
+  assert.equal(await entry(page, 'classDeadline').inputValue(), '25/03/2099 23:59');
+  assert.equal(listReads(), 0, 'PATCH returns the saved detail, so the list is loaded only on return');
+  state.failNextList = true;
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === base && response.status() === 503),
+    page.getByRole('link', { name: 'Đợt đánh giá', exact: true }).click(),
+  ]);
+  await page.getByRole('heading', { name: 'Không thể tải dữ liệu' }).waitFor();
   const before = listReads();
-  await button(panel, 'Tải lại').click();
-  await panel.getByText('Đã lưu lịch đánh giá.', { exact: true }).waitFor();
-  assert.ok(listReads() > before);
-  assert.equal(writes.length, 1);
-});
-
-test('DRL-103 · lỗi bộ lọc và thông tin đợt cho tải lại riêng, giữ danh sách', async t => {
-  const { page, calls } = await session(t, { failOnce: [api + '/hoc-ky', api + '/' + roundId,
-    api + '/' + roundId + '/phan-cong'] });
-  await page.goto(origin + path);
-  await roundLink(page).waitFor();
-  await button(page, 'Tải lại học kỳ').click();
-  await page.getByRole('combobox', { name: 'Học kỳ', exact: true }).waitFor();
-  await page.goto(origin + selectedRound(roundId) + '&view=han');
-  await page.getByRole('link', { name: studentName, exact: true }).waitFor();
-  const readCount = () => calls.filter(call => call.path.endsWith('/han-tu-danh-gia')).length;
-  const before = readCount();
-  await button(page, 'Tải lại thông tin đợt').click();
-  await page.getByText(detail.title, { exact: true }).waitFor();
-  await button(page, 'Tải lại lớp').click();
-  await page.locator('select[name=classRoundId] option[value="21"]').waitFor({ state: 'attached' });
-  assert.equal(readCount(), before);
-});
-
-test('DRL-103 · lọc lớp và cấp, sửa, hủy hạn cá nhân với ETag của đúng phiếu', async t => {
-  const { page, writes, calls } = await session(t);
-  const panel = await openRound(page);
-  await panel.getByRole('link', { name: 'Hạn tự đánh giá', exact: true }).click();
-  await page.getByRole('link', { name: studentName, exact: true }).waitFor();
-  await page.getByRole('cell', { name: '23T ghép', exact: true }).waitFor();
-  assert.ok(calls.some(call => call.path === api + '/' + roundId + '/phan-cong'));
-
-  // Class <select> filter populated from GET /phan-cong.
-  const classFilter = page.getByRole('combobox', { name: 'Lớp đánh giá', exact: true });
-  await classFilter.locator('option[value="21"]').waitFor({ state: 'attached' });
-  await classFilter.locator('option[value="22"]').waitFor({ state: 'attached' });
-  await assertNoA11yViolations(page, 'rounds-deadlines-list');
-
-  await classFilter.selectOption('22');
-  await page.getByRole('heading', { name: 'Không tìm thấy phiếu', exact: true }).waitFor();
-  assert.equal(new URL(page.url()).searchParams.get('classRoundId'), '22');
-
-  await classFilter.selectOption('21');
-  await page.getByRole('link', { name: studentName, exact: true }).waitFor();
-  await page.getByRole('link', { name: studentName, exact: true }).click();
-  const ballot = page.getByLabel('Chi tiết hạn tự đánh giá', { exact: true });
-  await ballot.getByText('23T ghép', { exact: true }).waitFor();
-  await assertNoA11yViolations(page, 'rounds-deadline-detail');
-
-  await button(ballot, 'Cấp hạn').click();
-  await assertNoA11yViolations(page, 'rounds-deadline-editor');
-  await input(page, 'extendedSelfDeadline').fill('2099-02-02T08:00');
-  await page.getByLabel('Lý do', { exact: true }).fill('Sinh viên bổ sung minh chứng');
-  page.once('dialog', dialog => dialog.dismiss());
-  await classFilter.selectOption('22');
-  assert.equal(new URL(page.url()).searchParams.get('classRoundId'), '21');
-  assert.equal(await classFilter.inputValue(), '21');
-  assert.equal(await input(page, 'extendedSelfDeadline').inputValue(), '2099-02-02T08:00');
-  await button(page, 'Lưu hạn').click();
-  await button(ballot, 'Sửa hạn').click();
-  await input(page, 'extendedSelfDeadline').fill('2099-02-02T07:30');
-  await page.getByLabel('Lý do', { exact: true }).fill('Cập nhật giờ nhận minh chứng');
-  await button(page, 'Lưu hạn').click();
-  await button(ballot, 'Hủy hạn').click();
-  await page.getByLabel('Lý do', { exact: true }).fill('Đã hoàn tất trước hạn chung');
-  await button(page, 'Xác nhận hủy hạn').click();
-  await button(ballot, 'Cấp hạn').waitFor();
-
-  assert.deepEqual(writes.map(write => [write.path, write.tag]), [
-    [deadlineUrl, deadlineTag(1)], [deadlineUrl, deadlineTag(2)], [deadlineUrl, deadlineTag(3)],
-  ]);
-  assert.equal(Date.parse(writes[0].body.extendedSelfDeadline), Date.parse('2099-02-02T01:00:00Z'));
-  assert.equal(Date.parse(writes[1].body.extendedSelfDeadline), Date.parse('2099-02-02T00:30:00Z'));
-  assert.deepEqual(writes[2].body, { extendedSelfDeadline: null, reason: 'Đã hoàn tất trước hạn chung' });
-});
-
-test('DRL-103 · quyền đọc phụ trợ chỉ xem metadata, URL trái quyền bị chặn', async t => {
-  const allowed = await session(t, { permissions: ['drl.record.review'] });
-  const panel = await openRound(allowed.page);
-  assert.equal(await button(allowed.page, 'Tạo đợt').count(), 0);
-  assert.equal(await button(panel, 'Chỉnh lịch').count(), 0);
-  assert.equal(await panel.getByRole('link', { name: 'Hạn tự đánh giá', exact: true }).count(), 0);
-  assert.equal(await panel.getByRole('heading', { name: 'Lịch đánh giá', exact: true }).count(), 0);
-  assert.equal(allowed.writes.length, 0);
-
-  const denied = await session(t, { permissions: ['drl.signing.reconcile'] });
-  assert.equal(await denied.page.locator(`a[href="${path}"]`).count(), 0);
-  await denied.page.goto(origin + selectedRound(roundId));
-  await denied.page.getByRole('heading', { name: 'Không có quyền truy cập' }).waitFor();
-  assert.equal(denied.calls.filter(call => call.path.startsWith(api)).length, 0);
-});
-
-test('DRL-103 · đọc lại hạn sau xung đột giữ bản nhập và nêu lý do lớp đã chốt', async t => {
-  const { page, writes, calls } = await session(t, { closeClassOnDeadlineWrite: true });
-  const panel = await openRound(page);
-  await panel.getByRole('link', { name: 'Hạn tự đánh giá', exact: true }).click();
-  await page.getByRole('link', { name: studentName, exact: true }).click();
-  const ballot = page.getByLabel('Chi tiết hạn tự đánh giá', { exact: true });
-  await button(ballot, 'Cấp hạn').click();
-  await input(page, 'extendedSelfDeadline').fill('2099-02-02T08:00');
-  const reason = page.getByLabel('Lý do', { exact: true });
-  await reason.fill('Sinh viên bổ sung minh chứng');
-  await button(page, 'Lưu hạn').click();
-  const reads = () => calls.filter(call => call.method === 'GET' && call.path === deadlineUrl).length;
-  const before = reads();
-  await button(ballot, 'Đọc lại dữ liệu').click();
-  await ballot.getByText('Lớp đã chốt điểm. Hạn cá nhân chỉ cho phép xem.', { exact: true }).waitFor();
-  assert.ok(reads() > before);
-  assert.equal(await reason.inputValue(), 'Sinh viên bổ sung minh chứng');
-  assert.equal(await input(page, 'extendedSelfDeadline').inputValue(), '2099-02-02T08:00');
-  assert.equal(await button(page, 'Lưu hạn').count(), 0);
-  assert.equal(await button(page, 'Dùng phiên bản mới').count(), 0);
-  page.once('dialog', dialog => dialog.accept());
-  await button(ballot, 'Quay lại').click();
-  await ballot.getByText('Lớp đã chốt điểm nên hạn tự đánh giá đã khóa.', { exact: true }).waitFor();
-  await page.getByRole('row').getByText('Hạn riêng', { exact: true }).waitFor();
-  assert.equal(writes.length, 1);
+  await button(page, 'Thử lại').click();
+  const row = page.locator('tr').filter({ has: page.getByRole('link', { name: title }) });
+  await row.getByText('25/03/2099 23:59', { exact: true }).waitFor();
+  assert.equal(listReads(), before + 1);
+  assert.deepEqual(state.writes.map(w => [w.method, w.pathname]), [['PATCH', base + '/' + OPEN_ROUND_ID + '/lich']]);
 });
 
 test('DRL-103 · thu quyền khi lưu đổi giao diện sang quyền đọc phụ trợ trên cùng URL', async t => {
-  const { page, writes, bootstrapCount } = await session(t, { revokeToAuxiliary: true });
-  const panel = await openRound(page);
-  const before = bootstrapCount();
-  await button(panel, 'Chỉnh lịch').click();
-  await input(page, 'schedule.classDeadline').fill('2099-02-08T09:30');
-  await page.getByLabel('Lý do', { exact: true }).fill('Cập nhật hạn chấm sau rà soát');
-  await button(page, 'Lưu lịch').click();
-  await panel.getByText('Quyền hiện tại cho phép xem thông tin đợt.', { exact: true }).waitFor();
-  assert.equal(new URL(page.url()).searchParams.get('roundId'), roundId);
-  assert.equal(writes.length, 1);
-  assert.ok(bootstrapCount() > before);
-  assert.equal(await panel.locator('time').count(), 0);
+  const state = scenario();
+  state.revokeOnWrite = true;
+  const page = await session(t, state, '?roundId=' + OPEN_ROUND_ID);
+  const title = state.rounds.get(OPEN_ROUND_ID).detail.title;
+  const originalUrl = page.url();
+  const detailUrl = base + '/' + OPEN_ROUND_ID;
+  await entry(page, 'classDeadline').waitFor();
+  const detailReads = () => state.reads.filter(url => url.pathname === detailUrl).length;
+  const before = detailReads();
+  let refreshes = 0;
+  await page.route('**/api/ctsv/nen-tang/toi/quyen-han', route => {
+    refreshes++;
+    return route.fulfill({
+      headers: { 'X-Authz-Revision': 'c3-u2' },
+      json: {
+        authzRevision: 'c3-u2', identity: { userId: '301', studentId: null, staffId: '501' },
+        authFunctions: ['ctsv.access'], platformPermissions: [], contextualAreas: {}, degradedModules: [],
+        managementPermissions: { DRL: [state.permission] },
+      },
+    });
+  });
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === detailUrl + '/lich' && response.status() === 403),
+    extendClassDeadline(page),
+  ]);
+  await entry(page, 'classDeadline').waitFor({ state: 'detached' });
+  await page.getByRole('heading', { level: 1, name: title }).waitFor();
+  assert.equal(page.url(), originalUrl);
+  assert.ok(refreshes > 0);
+  assert.ok(detailReads() > before, 'reload round under the reduced permissions');
+  assert.deepEqual(await page.getByRole('tab').allTextContents(), ['Thông tin & Lịch']);
+  assert.equal(await page.locator('time, [name^="schedule."], input:read-write, textarea:read-write').count(), 0);
   assert.equal(await button(page, 'Tạo đợt').count(), 0);
-  assert.equal(await button(panel, 'Chỉnh lịch').count(), 0);
-  assert.equal(await panel.getByRole('link', { name: 'Hạn tự đánh giá', exact: true }).count(), 0);
+  assert.equal(await button(page, 'Lưu thay đổi').count(), 0);
+  assert.equal(await page.getByRole('link', { name: 'Xem biểu mẫu' }).count(), 0);
+  assert.deepEqual(state.writes.map(w => [w.method, w.pathname]), [['PATCH', detailUrl + '/lich']]);
 });
 
-test('DRL-103 · phản hồi chậm của đợt cũ không đè lên đợt vừa chọn', { timeout: 15000 }, async t => {
-  const holdRound = readyGate();
-  const roundRequested = readyGate();
-  const roundSettled = readyGate();
-  t.after(holdRound.release);
-  const { page } = await session(t, { holdRound, roundRequested, roundSettled });
-  await page.goto(origin + path);
-  await roundLink(page).click();
-  await roundRequested.promise;
-  await roundLink(page, second.title).click();
-  const panel = page.getByLabel('Chi tiết đợt đánh giá', { exact: true });
-  await panel.getByText(second.title, { exact: true }).waitFor();
-  holdRound.release();
-  await roundSettled.promise;
+test('DRL-103 · phản hồi chậm của đợt cũ không đè lên đợt vừa chọn', { timeout: 30000 }, async t => {
+  const state = scenario();
+  const requested = Promise.withResolvers();
+  const held = Promise.withResolvers();
+  const settled = Promise.withResolvers();
+  t.after(() => held.resolve());
+  const respond = state.handleApi;
+  state.handleApi = async (route, url) => {
+    if (url.pathname !== base + '/' + OPEN_ROUND_ID || route.request().method() !== 'GET') return respond(route, url);
+    requested.resolve();
+    await held.promise;
+    try {
+      return await respond(route, url);
+    } finally {
+      settled.resolve();
+    }
+  };
+  const page = await session(t, state);
+  const first = state.rounds.get(OPEN_ROUND_ID).detail.title;
+  const second = state.rounds.get(PUBLISHED_ROUND_ID).detail.title;
+  await page.getByRole('link', { name: first }).click();
+  await requested.promise;
+  await page.getByRole('link', { name: 'Đợt đánh giá', exact: true }).click();
+  await page.getByRole('link', { name: second }).click();
+  await page.getByRole('heading', { level: 1, name: second }).waitFor();
+  held.resolve();
+  await settled.promise;
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  assert.equal(new URL(page.url()).searchParams.get('roundId'), secondId);
-  assert.equal(await panel.getByText(detail.title, { exact: true }).count(), 0);
-  assert.equal(await button(panel, 'Chỉnh lịch').count(), 0);
+  assert.equal(new URL(page.url()).searchParams.get('roundId'), PUBLISHED_ROUND_ID);
+  assert.equal(await page.getByRole('heading', { level: 1, name: first }).count(), 0);
+  assert.equal(await page.locator('input[name="title"]').inputValue(), second);
+  assert.equal(await entry(page, 'classDeadline').inputValue(), '20/12/2025 23:59');
+  assert.equal(await button(page, 'Lưu thay đổi').count(), 0);
+  assert.equal(state.writes.length, 0);
 });
 
-for (const viewport of VIEWPORTS) {
-  test(`DRL-103 · giao diện ${viewport.width} × ${viewport.height} không tràn ngang`, async t => {
-    const { page } = await session(t, { viewport });
-    const size = viewport.width + 'x' + viewport.height;
-    const checkA11y = viewport === DESKTOP || viewport === MOBILE;
-    await page.goto(origin + path);
-    await roundLink(page).waitFor();
-    await assertCleanViewport(page, 'round-list-' + size, output + '/round-list-' + size + '.png');
-    if (checkA11y) await assertNoA11yViolations(page, 'rounds-list-' + size);
-    await roundLink(page).click();
-    const panel = page.getByLabel('Chi tiết đợt đánh giá', { exact: true });
-    await button(panel, 'Chỉnh lịch').waitFor();
-    await assertCleanViewport(page, 'round-detail-' + size, output + '/round-detail-' + size + '.png');
-    if (checkA11y) await assertNoA11yViolations(page, 'rounds-detail-' + size);
-    await button(panel, 'Chỉnh lịch').click();
-    await input(page, 'schedule.classDeadline').waitFor();
-    await assertCleanViewport(page, 'round-schedule-' + size, output + '/round-schedule-' + size + '.png');
-    if (viewport === DESKTOP) await assertNoA11yViolations(page, 'rounds-schedule-' + size);
+test('DRL-103 · sau khi lớp bắt đầu chỉ mở hạn cuối và giữ 3 mốc trước', async t => {
+  const state = scenario();
+  const round = state.rounds.get(OPEN_ROUND_ID).detail;
+  round.schedule = state.rounds.get(DRAFT_ROUND_ID).detail.schedule;
+  const page = await session(t, state, '?roundId=' + OPEN_ROUND_ID);
+  await entry(page, 'classDeadline').waitFor();
+  assert.deepEqual(await page.locator('[name^="schedule."]').evaluateAll(inputs => inputs.map(e => e.disabled || e.readOnly)),
+    [true, true, true, false]);
+  assert.equal(await button(page, 'Xóa đợt').count(), 0);
+});
+
+test('DRL-103 · quản lý xem biểu mẫu đã ghim của đợt công bố và không thể sửa lịch', async t => {
+  const state = scenario();
+  const page = await session(t, state, '?roundId=' + PUBLISHED_ROUND_ID);
+  const link = page.getByRole('link', { name: 'Xem biểu mẫu' });
+  assert.equal(await link.getAttribute('href'), '/quan-ly/drl/bieu-mau?formVersionId=41');
+  assert.equal(await page.locator('input:read-write, textarea:read-write').count(), 0);
+  assert.equal(await button(page, 'Lưu thay đổi').count(), 0);
+  assert.equal(await button(page, 'Xóa đợt').count(), 0);
+  assert.equal(state.writes.length, 0);
+});
+
+for (const permission of ['drl.round.read', 'drl.record.review']) {
+  test(`DRL-103 · liên kết trực tiếp chỉ hiển thị phạm vi của ${permission}`, async t => {
+    const state = scenario();
+    state.permission = permission;
+    const page = await session(t, state, '?mode=new');
+    const title = state.rounds.get(OPEN_ROUND_ID).detail.title;
+    await page.getByRole('link', { name: title }).waitFor();
+    assert.equal(await button(page, 'Tạo đợt').count(), 0);
+    assert.equal(await page.getByRole('dialog').count(), 0);
+    await page.goto(harness.origin + path + '?roundId=' + OPEN_ROUND_ID + '&tab=phan-cong');
+    await page.getByRole('heading', { name: title }).waitFor();
+    assert.deepEqual(await page.getByRole('tab').allTextContents(), ['Thông tin & Lịch']);
+    assert.equal(await page.locator('input:read-write, textarea:read-write').count(), 0);
+    assert.equal(await page.getByRole('link', { name: 'Xem biểu mẫu' }).count(), 0);
+    assert.equal(await button(page, 'Kiểm tra và mở đợt').count(), 0);
+    assert.equal(state.reads.some(url => /han-tu-danh-gia|phan-cong|danh-sach-xet/.test(url.pathname)), false);
+    if (permission === 'drl.record.review') assert.equal(await page.getByText(/2099/).count(), 0);
   });
 }

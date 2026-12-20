@@ -1,15 +1,12 @@
 package pbl6.ctsv.drl.form;
 
-import org.junit.jupiter.api.Tag;
-import pbl6.ctsv.drl.fixture.DrlDossierFixture;
-import pbl6.ctsv.drl.fixture.DrlFormFixture;
-import pbl6.ctsv.drl.fixture.DrlTestDatabase;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,15 +18,16 @@ import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
-import pbl6.ctsv.drl.form.DrlFormReader;
-import pbl6.ctsv.drl.form.DrlFormService;
-import pbl6.ctsv.drl.support.DrlProblem;
-import pbl6.ctsv.drl.web.DrlFormController;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
-import pbl6.ctsv.foundation.api.FoundationAuthzPort;
+import pbl6.ctsv.drl.controller.DrlFormController;
+import pbl6.ctsv.drl.exception.DrlProblem;
+import pbl6.ctsv.drl.exception.DrlProblemAdvice;
+import pbl6.ctsv.drl.fixture.DrlTestDatabase;
+import pbl6.ctsv.drl.repository.form.DrlFormRepository;
+import pbl6.ctsv.drl.service.form.DrlFormService;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzRequestContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -129,7 +127,7 @@ class DrlFormAtomicityIT {
     }
 
     private static DrlFormService serviceFor(FoundationAuthzPort port) {
-        return new DrlFormService(port, jdbc, transactions, new DrlFormReader(jdbc));
+        return new DrlFormService(port, new DrlFormRepository(jdbc), transactions);
     }
 
     private static long createActor() {

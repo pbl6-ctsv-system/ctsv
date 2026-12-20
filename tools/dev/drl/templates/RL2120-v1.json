@@ -1,13 +1,13 @@
 {
   "formCode": "RL2120",
   "title": "[RL2120] PHIẾU ĐÁNH GIÁ KẾT QUẢ RÈN LUYỆN CỦA SINH VIÊN",
-  "maxScore": "100.00",
+  "maxScore": "100.0",
   "generalInstructions": "Các nhóm I–IV tối đa 90 điểm. Chỉ chấm nhóm V khi đủ điều kiện chức trách.",
   "groups": [
     {
       "displayOrder": 1,
       "name": "Ý thức tham gia học tập",
-      "maxScore": "20.00",
+      "maxScore": "20.0",
       "criteria": [
         {
           "criterionCode": "21CH010",
@@ -15,7 +15,7 @@
           "displayOrder": 1,
           "content": "Đi học đầy đủ, đúng giờ, nghiêm túc trong giờ học.",
           "outlineLabel": "1",
-          "maxScore": "6.00",
+          "maxScore": "6.0",
           "parentCriterionCode": null
         },
         {
@@ -42,7 +42,7 @@
           "displayOrder": 4,
           "content": "Có ý thức, trách nhiệm, tinh thần hỗ trợ nhau khi tham gia các nhóm chuyên đề, nhóm làm bài tập lớn, nhóm học thuật… được nhóm trưởng và các thành viên trong nhóm xác nhận.",
           "outlineLabel": "2",
-          "maxScore": "3.00",
+          "maxScore": "3.0",
           "parentCriterionCode": null
         },
         {
@@ -69,7 +69,7 @@
           "displayOrder": 7,
           "content": "Có tinh thần cố gắng, phấn đấu trong học tập.",
           "outlineLabel": "3",
-          "maxScore": "5.00",
+          "maxScore": "5.0",
           "parentCriterionCode": null
         },
         {
@@ -114,7 +114,7 @@
           "displayOrder": 12,
           "content": "Tham gia một trong các CLB học thuật, nhóm NCKH, nhóm khởi nghiệp đổi mới sáng tạo do Trường/ Khoa/ Đoàn TN hoặc HSV quản lý : Có xác nhận hợp lệ của các đơn vị, tổ chức, cá nhân quản lý. (Quyết định thành lập kèm danh sách thành viên)",
           "outlineLabel": "4",
-          "maxScore": "3.00",
+          "maxScore": "3.0",
           "parentCriterionCode": null
         },
         {
@@ -123,7 +123,7 @@
           "displayOrder": 13,
           "content": "Tham gia và đạt thành tích trong NCKH hoặc kỳ thi Olympic môn học: có xác nhận hợp lệ của phòng KHCN&HTQT/Bộ môn/Khoa hoặc Giảng viên hướng dẫn đối với NCKH; có xác nhận hợp lệ của phòng CTSV đối với các môn thi Olympic.",
           "outlineLabel": "5",
-          "maxScore": "3.00",
+          "maxScore": "3.0",
           "parentCriterionCode": null
         },
         {
@@ -149,7 +149,7 @@
     {
       "displayOrder": 2,
       "name": "Ý thức chấp hành nội quy, quy chế, quy định",
-      "maxScore": "25.00",
+      "maxScore": "25.0",
       "criteria": [
         {
           "criterionCode": "21CH060",
@@ -157,7 +157,7 @@
           "displayOrder": 16,
           "content": "Có ý thức chấp hành, thực hiện các chủ trương, định hướng, phong trào hoạt động do Bộ Giáo dục và Đào tạo, Đại học Đà Nẵng, Nhà trường, các cơ quan của Đảng, của Nhà nước, địa phương nơi cư trú, các tổ chức chính trị xã hội hợp pháp phát động.",
           "outlineLabel": "6",
-          "maxScore": "5.00",
+          "maxScore": "5.0",
           "parentCriterionCode": null
         },
         {
@@ -166,7 +166,7 @@
           "displayOrder": 17,
           "content": "Không vi phạm quy chế, quy định, nội quy của Trường, Khoa, Lớp.",
           "outlineLabel": "7",
-          "maxScore": "15.00",
+          "maxScore": "15.0",
           "parentCriterionCode": null
         },
         {
@@ -238,7 +238,7 @@
           "displayOrder": 25,
           "content": "Tích cực tham gia các hoạt động giáo dục chính trị, tư tưởng, kỹ năng mềm, hướng dẫn về nội quy, quy chế của trường do Trường, Khoa và các tổ chức đoàn thể (Đoàn TN, Hội SV) tổ chức",
           "outlineLabel": "8",
-          "maxScore": "5.00",
+          "maxScore": "5.0",
           "parentCriterionCode": null
         },
         {
@@ -264,7 +264,7 @@
     {
       "displayOrder": 3,
       "name": "Ý thức tham gia các hoạt động chính trị, xã hội, phong trào",
-      "maxScore": "20.00",
+      "maxScore": "20.0",
       "criteria": [
         {
           "criterionCode": "21CH090",
@@ -272,7 +272,7 @@
           "displayOrder": 28,
           "content": "Tham gia tích cực các hoạt động văn hóa, văn nghệ, thể thao của Trường, Khoa, Lớp và các tổ chức đoàn thể (Đoàn TN, Hội Sinh viên)",
           "outlineLabel": "9",
-          "maxScore": "10.00",
+          "maxScore": "10.0",
           "parentCriterionCode": null
         },
         {
@@ -326,7 +326,7 @@
           "displayOrder": 34,
           "content": "Tích cực tham gia các hoạt động tuyên truyền, giáo dục chính trị, phòng chống tội phạm và các tệ nạn xã hội, an toàn giao thông, an ninh mạng, phòng chống dịch bệnh trong và ngoài Trường do Trường, Khoa, tổ chức đoàn thể (Đoàn TN, Hội SV) tổ chức",
           "outlineLabel": "10",
-          "maxScore": "10.00",
+          "maxScore": "10.0",
           "parentCriterionCode": null
         },
         {
@@ -370,7 +370,7 @@
     {
       "displayOrder": 4,
       "name": "Ý thức công dân trong quan hệ cộng đồng",
-      "maxScore": "25.00",
+      "maxScore": "25.0",
       "criteria": [
         {
           "criterionCode": "21CH110",
@@ -378,7 +378,7 @@
           "displayOrder": 39,
           "content": "Có ý thức chấp hành chủ trương đường lối của Đảng, chính sách pháp luật của Nhà nước",
           "outlineLabel": "11",
-          "maxScore": "10.00",
+          "maxScore": "10.0",
           "parentCriterionCode": null
         },
         {
@@ -423,7 +423,7 @@
           "displayOrder": 44,
           "content": "Tích cực tham gia các hoạt động phục vụ cộng đồng, công ích, tình nguyện, công tác xã hội trong và ngoài  Nhà trường. Căn cứ kết quả đánh giá hoạt động phục vụ cộng đồng của sinh viên trong học kỳ cụ thể như sau:",
           "outlineLabel": "12",
-          "maxScore": "10.00",
+          "maxScore": "10.0",
           "parentCriterionCode": null
         },
         {
@@ -468,7 +468,7 @@
           "displayOrder": 49,
           "content": "Tham gia với vai trò thành viên ban tổ chức các hoạt động của Lớp sinh viên, Khoa, Trường; tham gia cộng tác viên trong các hoạt động cho Nhà trường (có xác nhận hợp lệ của đơn vị tổ chức các hoạt động).",
           "outlineLabel": "13",
-          "maxScore": "5.00",
+          "maxScore": "5.0",
           "parentCriterionCode": null
         }
       ]
@@ -476,7 +476,7 @@
     {
       "displayOrder": 5,
       "name": "Ý thức và kết quả khi tham gia công tác cán bộ lớp, đoàn thể",
-      "maxScore": "10.00",
+      "maxScore": "10.0",
       "criteria": [
         {
           "criterionCode": "21CH140",
@@ -484,7 +484,7 @@
           "displayOrder": 50,
           "content": "Là thành viên Ban Cán sự lớp, Ban Chấp hành Đoàn, Hội Sinh viên và BCN Câu lạc bộ hoàn thành tốt nhiệm vụ được tập thể bình chọn công nhận (kết quả khảo sát công nhận đạt trên 90%) và Giảng viên chủ nhiệm xác nhận đồng ý đối với Ban Cán sự lớp; Bí thư Liên chi xác nhận đồng ý đối với thành viên BCH chi đoàn và BCH Liên chi; Chủ tịch Hội Sinh viên xác nhận đồng ý đối với thành viên BCH Hội Sinh viên; Chủ nhiệm Câu lạc bộ xác nhận đồng ý đối với thành viên ban chủ nhiệm Câu lạc bộ.",
           "outlineLabel": "14",
-          "maxScore": "4.00",
+          "maxScore": "4.0",
           "parentCriterionCode": null
         },
         {
@@ -493,7 +493,7 @@
           "displayOrder": 51,
           "content": "Là thành viên Ban Cán sự lớp, Ban Chấp hành Đoàn, Hội Sinh viên và BCN Câu lạc bộ  hoàn thành xuất sắc nhiệm vụ  và được khen thưởng các cấp (có minh chứng hợp lệ là quyết định khen thưởng, giấy khen…)",
           "outlineLabel": "15",
-          "maxScore": "3.00",
+          "maxScore": "3.0",
           "parentCriterionCode": null
         },
         {
@@ -502,7 +502,7 @@
           "displayOrder": 52,
           "content": "Là thành viên Ban Cán sự lớp, Ban Chấp hành Đoàn, Hội Sinh viên và BCN Câu lạc bộ được khen thưởng từ cấp Trường trở lên do đạt các thành tích xuất sắc trong học tập, rèn luyện và hoạt động phong trào (có minh chứng hợp lệ là quyết định khen thưởng, giấy khen…)",
           "outlineLabel": "16",
-          "maxScore": "3.00",
+          "maxScore": "3.0",
           "parentCriterionCode": null
         }
       ]
@@ -510,27 +510,27 @@
   ],
   "ratingThresholds": [
     {
-      "minScore": "0.00",
+      "minScore": "0.0",
       "label": "Kém"
     },
     {
-      "minScore": "35.00",
+      "minScore": "35.0",
       "label": "Yếu"
     },
     {
-      "minScore": "50.00",
+      "minScore": "50.0",
       "label": "Trung bình"
     },
     {
-      "minScore": "65.00",
+      "minScore": "65.0",
       "label": "Khá"
     },
     {
-      "minScore": "80.00",
+      "minScore": "80.0",
       "label": "Tốt"
     },
     {
-      "minScore": "90.00",
+      "minScore": "90.0",
       "label": "Xuất sắc"
     }
   ]

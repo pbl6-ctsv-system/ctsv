@@ -1,15 +1,14 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Icon } from '../../../shared/ui/Icon';
 import { kitStyles as kit } from '../../../shared/ui/kit';
-import { emptyGroup, emptyRating, emptyRow, type FormDraft } from './formModel';
+import { formatScore } from '../shared/format';
+import { emptyGroup, emptyRating, emptyRow, formScoreError, nextOrder, normalizeFormScore, type FormDraft } from './formModel';
 import styles from './FormEditor.module.css';
 
 type Group = FormDraft['groups'][number];
 type Criterion = Group['criteria'][number];
-type CriterionField = Exclude<keyof Criterion, 'key'>;
 type Errors = Record<string, string>;
-type Option = { value: string; label: string };
 const addButton = `${kit.btn} ${kit.btnSecondary}`;
-const kinds = [{ value: 'SCORING', label: 'Dòng chấm' }, { value: 'GUIDANCE', label: 'Hướng dẫn' }];
 
 interface FieldProps {
   path: string;
@@ -17,29 +16,39 @@ interface FieldProps {
   value: string;
   onChange: (text: string) => void;
   errors: Errors;
-  mode?: 'code' | 'decimal' | 'numeric' | 'multi';
-  options?: Option[];
+  mode?: 'decimal' | 'multi';
   optional?: boolean;
 }
 
-function Field({ path, label, value, onChange, errors, mode, options, optional }: FieldProps) {
+function Field({ path, label, value, onChange, errors, mode, optional }: FieldProps) {
   const id = 'drl-' + path;
-  const error = errors[path];
+  const [checkScore, setCheckScore] = useState(false);
+  const score = mode === 'decimal' ? normalizeFormScore(value) : undefined;
+  const error = errors[path] ?? (checkScore && score === '' ? formScoreError : undefined);
+
+  function formatOnBlur() {
+    if (!score) {
+      setCheckScore(true);
+      return;
+    }
+    const formatted = formatScore(score);
+    if (formatted !== value) {
+      onChange(formatted);
+    }
+  }
+
   const control = {
     name: path, id, value, required: !optional,
     'aria-invalid': error ? true : undefined,
     'aria-describedby': error ? id + '-error' : undefined,
   };
   let input: ReactNode;
-  if (options) {
-    input = <select {...control} onChange={e => onChange(e.target.value)}>
-      {options.map(({ value, label }, i) => <option value={value} key={i}>{label}</option>)}
-    </select>;
-  } else if (mode === 'multi') {
+  if (mode === 'multi') {
     input = <textarea {...control} rows={2} onChange={e => onChange(e.target.value)} />;
   } else {
-    input = <input {...control} type="text" spellCheck={mode === 'code' ? false : undefined}
-      inputMode={mode === 'code' ? 'text' : mode} onChange={e => onChange(e.target.value)} />;
+    input = <input {...control} type="text"
+      inputMode={mode} onChange={e => onChange(e.target.value)}
+      onBlur={mode === 'decimal' ? formatOnBlur : undefined} />;
   }
   return (
     <div className={styles.field}>
@@ -50,49 +59,65 @@ function Field({ path, label, value, onChange, errors, mode, options, optional }
   );
 }
 
-function Remove({ title, filled, onRemove }: { title: string; filled: boolean; onRemove: () => void }) {
+function Remove({ title, filled, onRemove, compact, message }: {
+  title: string; filled: boolean; onRemove: () => void; compact?: boolean; message?: string;
+}) {
   return (
-    <button type="button" className={styles.remove} onClick={() => {
-      if (!filled || window.confirm(`${title} và nội dung đã nhập?`)) {
+    <button type="button" className={styles.remove} title={title} aria-label={title} onClick={() => {
+      if (!filled || window.confirm(message ?? `${title} và nội dung đã nhập?`)) {
         onRemove();
       }
-    }}>{title}</button>
+    }}>{compact ? <Icon name="close" size={16} /> : title}</button>
   );
 }
 
-function nextOrder(rows: { displayOrder: string }[]) {
-  return String(rows.reduce((n, row) => Math.max(n, Number(row.displayOrder) || 0), 0) + 1);
-}
-
-function clearParent(group: Group, index: number) {
-  const parent = group.criteria[index];
-  if (parent.kind !== 'SCORING' || !parent.criterionCode) {
-    return;
-  }
-  for (const row of group.criteria) {
-    if (row.parentCriterionCode === parent.criterionCode) {
-      row.parentCriterionCode = '';
-    }
-  }
-}
-
 function rowFilled(row: Criterion): boolean {
-  return !!(row.criterionCode || row.content || row.maxScore || row.outlineLabel || row.parentCriterionCode);
+  return !!(row.content.trim() || row.maxScore);
 }
 
 function groupFilled(group: Group): boolean {
   return !!(group.name.trim() || group.maxScore.trim() || group.criteria.length > 1 || group.criteria.some(rowFilled));
 }
 
-function GroupFields({ group, index, errors, change }: {
-  group: Group; index: number; errors: Errors;
+function GroupFields({ group, index, firstNumber, errors, change, onRemove }: {
+  onRemove?: () => void;
+  group: Group; index: number; firstNumber: number; errors: Errors;
   change: (mutate: (group: Group) => void, focus?: string, fieldPath?: string) => void;
 }) {
   const path = `groups[${index}]`;
-  const parents = [{ value: '', label: 'Chọn dòng chấm' }, ...group.criteria
-    .filter(row => row.kind === 'SCORING' && row.criterionCode.trim())
-    .map(row => ({ value: row.criterionCode, label: row.criterionCode }))];
-  const groupField = (key: 'name' | 'displayOrder' | 'maxScore') => {
+  // Keep payload indices for field errors, even when a note follows a different criterion in the source.
+  const criteria: number[] = [];
+  const notes = new Map<string, number[]>();
+  group.criteria.forEach((row, i) => {
+    if (row.kind === 'SCORING') {
+      criteria.push(i);
+    } else {
+      const children = notes.get(row.parentCriterionCode) ?? [];
+      children.push(i);
+      notes.set(row.parentCriterionCode, children);
+    }
+  });
+
+  function addRow(parent?: Criterion) {
+    change(next => {
+      const row = emptyRow(nextOrder(next.criteria), next.criteria);
+      if (parent) {
+        row.kind = 'GUIDANCE';
+        row.parentCriterionCode = parent.criterionCode;
+      }
+      next.criteria.push(row);
+    }, `${path}.criteria[${group.criteria.length}].content`);
+  }
+
+  function rowField(i: number, key: 'content' | 'maxScore') {
+    const fieldPath = `${path}.criteria[${i}].${key}`;
+    return {
+      path: fieldPath, value: group.criteria[i][key], errors,
+      onChange: (text: string) => change(next => { next.criteria[i][key] = text; }, '', fieldPath),
+    };
+  }
+
+  const groupField = (key: 'name' | 'maxScore') => {
     const fieldPath = path + '.' + key;
     return {
       path: fieldPath, value: group[key], errors,
@@ -102,7 +127,6 @@ function GroupFields({ group, index, errors, change }: {
   return (
     <>
       <div className={styles.groupInfo}>
-        <Field {...groupField('displayOrder')} label="Thứ tự nhóm" mode="numeric" />
         <Field {...groupField('name')} label="Tên nhóm" />
         <Field {...groupField('maxScore')} label="Điểm tối đa của nhóm" mode="decimal" />
       </div>
@@ -111,126 +135,132 @@ function GroupFields({ group, index, errors, change }: {
           {errors[path + '.criteria']}
         </p>
       )}
-      {group.criteria.map((row, i) => {
-        const field = (key: CriterionField) => {
-          const fieldPath = `${path}.criteria[${i}].${key}`;
-          return {
-            path: fieldPath, value: row[key], errors,
-            onChange: (text: string) => change(next => {
-              if (key === 'kind' || key === 'criterionCode') {
-                clearParent(next, i);
-              }
-              if (key === 'kind') {
-                next.criteria[i].kind = text === 'SCORING' ? 'SCORING' : 'GUIDANCE';
-                next.criteria[i].parentCriterionCode = '';
-              } else {
-                next.criteria[i][key] = text;
-              }
-            }, '', fieldPath),
-          };
-        };
+      {criteria.map((i, position) => {
+        const row = group.criteria[i];
+        const children = notes.get(row.criterionCode) ?? [];
+        const label = `Tiêu chí ${firstNumber + position}`;
         return (
-          <fieldset key={row.key} className={styles.row}>
-            <legend className={kit.srOnly}>Dòng {i + 1}</legend>
-            <div className={styles.rowHeader}>
-              <span className={styles.rowTitle} aria-hidden="true">Dòng {i + 1}</span>
-              {group.criteria.length > 1 && (
-                <Remove title="Bỏ dòng" filled={rowFilled(row)}
+          <fieldset className={styles.criterion} key={row.key}>
+            <legend className={kit.srOnly}>{label}</legend>
+            <div className={styles.scoring}>
+              <Field {...rowField(i, 'content')} label={label} mode="multi" />
+              <Field {...rowField(i, 'maxScore')} label="Điểm tối đa" mode="decimal" />
+              <button type="button" className={addButton} onClick={() => addRow(row)}>
+                <Icon name="plus" size={16} />Hướng dẫn
+              </button>
+              {criteria.length > 1 && (
+                <Remove title="Bỏ tiêu chí" compact filled={rowFilled(row) || children.length > 0}
+                  message={children.length ? `Bỏ tiêu chí này và ${children.length} hướng dẫn đi kèm?` : undefined}
                   onRemove={() => change(next => {
-                    clearParent(next, i);
-                    next.criteria.splice(i, 1);
+                    next.criteria = next.criteria.filter(item => item.criterionCode !== row.criterionCode
+                      && item.parentCriterionCode !== row.criterionCode);
                   })} />
               )}
             </div>
-            <div className={styles.rowFields}>
-              <Field {...field('displayOrder')} label="Thứ tự" mode="numeric" />
-              <Field {...field('criterionCode')} label="Mã dòng" mode="code" />
-              <Field {...field('kind')} label="Loại dòng" options={kinds} />
-              {row.kind === 'SCORING'
-                ? <Field {...field('maxScore')} label="Điểm tối đa" mode="decimal" />
-                : <Field {...field('parentCriterionCode')} label="Dòng chấm" options={parents} />}
-              <Field {...field('outlineLabel')} label="Ký hiệu" optional />
-            </div>
-            <Field {...field('content')} label="Nội dung" mode="multi" />
+            {children.map((child, n) => (
+              <div className={styles.note} key={group.criteria[child].key}>
+                <Field {...rowField(child, 'content')} label={`Hướng dẫn ${n + 1}`} mode="multi" />
+                <Remove title="Bỏ hướng dẫn" compact filled={rowFilled(group.criteria[child])}
+                  onRemove={() => change(next => { next.criteria.splice(child, 1); })} />
+              </div>
+            ))}
           </fieldset>
         );
       })}
-      <button type="button" className={addButton}
-        onClick={() => change(next => { next.criteria.push(emptyRow(nextOrder(next.criteria))); },
-          `${path}.criteria[${group.criteria.length}].criterionCode`)}>Thêm dòng</button>
+      <div className={styles.groupActions}>
+        <button type="button" className={addButton} onClick={() => addRow()}>
+          <Icon name="plus" size={16} />Thêm tiêu chí
+        </button>
+        {onRemove && <Remove title="Bỏ nhóm" filled={groupFilled(group)} onRemove={onRemove} />}
+      </div>
     </>
   );
 }
 
-export function FormFields({ draft, derive, errors, update }: {
-  draft: FormDraft; derive: boolean; errors: Errors;
+export function FormFields({ draft, errors, update }: {
+  draft: FormDraft; errors: Errors;
   update: (mutate: (next: FormDraft) => void, focus?: string, fieldPath?: string) => void;
 }) {
-  const general = (key: 'title' | 'formCode' | 'maxScore' | 'generalInstructions') => ({
+  const general = (key: 'title' | 'maxScore' | 'generalInstructions') => ({
     path: key, value: draft[key], errors,
     onChange: (value: string) => update(next => { next[key] = value; }, '', key),
   });
+  let nextNumber = 1;
   return (
     <>
-      <div className={styles.general}>
-        {derive
-          ? <div className={styles.fixedCode}>Mã biểu mẫu<strong translate="no">{draft.formCode}</strong></div>
-          : <Field {...general('formCode')} label="Mã biểu mẫu" mode="code" />}
-        <Field {...general('title')} label="Tên biểu mẫu" />
-        <Field {...general('maxScore')} label="Điểm tối đa" mode="decimal" />
-      </div>
-      <Field {...general('generalInstructions')} label="Hướng dẫn chung" mode="multi" optional />
-      <section>
-        <h2>Nhóm tiêu chí</h2>
-        <p>Tổng điểm tối đa của các nhóm phải bằng điểm tối đa của biểu mẫu.</p>
-        {errors.groups && <p className={styles.error} tabIndex={-1} data-invalid="true" role="alert">{errors.groups}</p>}
-        {draft.groups.map((group, i) => (
-          <details className={styles.group} key={group.key} open={i === 0}>
-            <summary>Nhóm {i + 1}{group.name && ' · ' + group.name}
-              <span>{group.criteria.length} dòng</span>
-            </summary>
-            <GroupFields group={group} index={i} errors={errors}
-              change={(change, focus, fieldPath) => update(next => change(next.groups[i]), focus, fieldPath)} />
-            {draft.groups.length > 1 && (
-              <Remove title="Bỏ nhóm" filled={groupFilled(group)}
-                onRemove={() => update(next => { next.groups.splice(i, 1); })} />
-            )}
-          </details>
-        ))}
-        <button type="button" className={addButton}
-          onClick={() => update(next => { next.groups.push(emptyGroup(nextOrder(next.groups))); },
-            `groups[${draft.groups.length}].name`)}>Thêm nhóm</button>
+      <section className={styles.panel}>
+        <h2>Thông tin chung</h2>
+        <div className={styles.general}>
+          <Field {...general('title')} label="Tên biểu mẫu" />
+          <Field {...general('maxScore')} label="Điểm tối đa" mode="decimal" />
+        </div>
+        <Field {...general('generalInstructions')} label="Hướng dẫn chung" mode="multi" optional />
       </section>
-      <section>
-        <h2>Ngưỡng xếp loại</h2>
-        <p>Mỗi mức bắt đầu từ một ngưỡng điểm riêng, bao gồm ngưỡng 0.</p>
+      <section className={styles.panel}>
+        <div className={styles.sectionTitle}>
+          <div>
+            <h2>Ngưỡng xếp loại</h2>
+            <p>Mỗi mức có một điểm bắt đầu riêng. Cần có một mức từ 0 điểm.</p>
+          </div>
+          <button type="button" className={addButton}
+            onClick={() => update(next => { next.ratingThresholds.push(emptyRating()); },
+              `ratingThresholds[${draft.ratingThresholds.length}].minScore`)}><Icon name="plus" size={16} />Thêm ngưỡng</button>
+        </div>
         {errors.ratingThresholds && (
           <p className={styles.error} tabIndex={-1} data-invalid="true" role="alert">
             {errors.ratingThresholds}
           </p>
         )}
-        {draft.ratingThresholds.map((rating, i) => {
-          const field = (key: 'label' | 'minScore') => {
-            const fieldPath = `ratingThresholds[${i}].${key}`;
-            return {
-              path: fieldPath, value: rating[key], errors,
-              onChange: (text: string) => update(next => { next.ratingThresholds[i][key] = text; }, '', fieldPath),
+        <div className={styles.ratings}>
+          {draft.ratingThresholds.map((rating, i) => {
+            const field = (key: 'label' | 'minScore') => {
+              const fieldPath = `ratingThresholds[${i}].${key}`;
+              return {
+                path: fieldPath, value: rating[key], errors,
+                onChange: (text: string) => update(next => { next.ratingThresholds[i][key] = text; }, '', fieldPath),
+              };
             };
-          };
+            return (
+              <div key={rating.key} className={styles.rating}>
+                <Field {...field('minScore')} label="Từ điểm" mode="decimal" />
+                <Field {...field('label')} label="Xếp loại" />
+                {draft.ratingThresholds.length > 1 && (
+                  <Remove title="Bỏ ngưỡng" compact filled={!!(rating.minScore || rating.label)}
+                    onRemove={() => update(next => { next.ratingThresholds.splice(i, 1); })} />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+      <section>
+        <div className={styles.sectionTitle}>
+          <div>
+            <h2>Nhóm tiêu chí</h2>
+            <p>Tổng điểm tối đa của các nhóm phải bằng điểm tối đa của biểu mẫu.</p>
+          </div>
+          <button type="button" className={addButton}
+            onClick={() => update(next => { next.groups.push(emptyGroup(nextOrder(next.groups))); },
+              `groups[${draft.groups.length}].name`)}><Icon name="plus" size={16} />Thêm nhóm</button>
+        </div>
+        {errors.groups && <p className={styles.error} tabIndex={-1} data-invalid="true" role="alert">{errors.groups}</p>}
+        {draft.groups.map((group, i) => {
+          const count = group.criteria.filter(row => row.kind === 'SCORING').length;
+          const firstNumber = nextNumber;
+          nextNumber += count;
           return (
-            <div key={rating.key} className={styles.rating}>
-              <Field {...field('minScore')} label="Từ điểm" mode="decimal" />
-              <Field {...field('label')} label="Xếp loại" />
-              {draft.ratingThresholds.length > 1 && (
-                <Remove title="Bỏ ngưỡng" filled={!!(rating.minScore || rating.label)}
-                  onRemove={() => update(next => { next.ratingThresholds.splice(i, 1); })} />
-              )}
-            </div>
+            <details className={styles.group} key={group.key} open={i === 0}>
+              <summary>
+                <Icon name="chevron-down" size={16} />
+                <span>Nhóm {i + 1}{group.name && ' · ' + group.name}</span>
+                <span>{count} tiêu chí</span>
+              </summary>
+              <GroupFields group={group} index={i} firstNumber={firstNumber} errors={errors}
+                onRemove={draft.groups.length > 1 ? () => update(next => { next.groups.splice(i, 1); }) : undefined}
+                change={(change, focus, fieldPath) => update(next => change(next.groups[i]), focus, fieldPath)} />
+            </details>
           );
         })}
-        <button type="button" className={addButton}
-          onClick={() => update(next => { next.ratingThresholds.push(emptyRating()); },
-            `ratingThresholds[${draft.ratingThresholds.length}].minScore`)}>Thêm ngưỡng</button>
       </section>
     </>
   );

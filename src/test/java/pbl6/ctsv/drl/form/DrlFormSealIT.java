@@ -1,14 +1,12 @@
 package pbl6.ctsv.drl.form;
 
 import org.junit.jupiter.api.Tag;
-import pbl6.ctsv.drl.fixture.DrlDossierFixture;
-import pbl6.ctsv.drl.fixture.DrlFormFixture;
+import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
 import com.microsoft.sqlserver.jdbc.SQLServerException;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -35,8 +33,8 @@ import static pbl6.ctsv.drl.fixture.DrlFormFixture.call;
 import static pbl6.ctsv.drl.fixture.DrlFormFixture.createPayload;
 import static pbl6.ctsv.drl.fixture.DrlFormFixture.criterionId;
 import static pbl6.ctsv.drl.fixture.DrlFormFixture.derivePayload;
-import static pbl6.ctsv.drl.fixture.DrlFormFixture.jdbc;
 import static pbl6.ctsv.drl.fixture.DrlFormFixture.newCode;
+import static pbl6.ctsv.drl.fixture.DrlSqlTestSupport.jdbc;
 
 @Tag("drl-sql")
 class DrlFormSealIT {
@@ -75,9 +73,9 @@ class DrlFormSealIT {
                     .containsEntry("ParentScore", new BigDecimal("0.00")).containsEntry("GuidanceScore", null);
             assertThat(guidance.get("GuidanceGroup")).isEqualTo(guidance.get("ParentGroup"));
             assertThat(jdbc.queryForObject("SELECT DiemToiDa FROM dbo.RLBieuMauCT WHERE ID=?", BigDecimal.class,
-                    criterionId(jdbc, version.id(), 3, "ONE"))).isEqualTo(new BigDecimal("7.25"));
+                    criterionId(jdbc, version.id(), 3, "ONE"))).isEqualTo(new BigDecimal("7.20"));
             assertThat(jdbc.queryForList("SELECT DiemToiThieu FROM dbo.RLXepLoai WHERE BieuMauID=? ORDER BY DiemToiThieu",
-                    BigDecimal.class, version.id())).containsExactly(new BigDecimal("0.00"), new BigDecimal("8.15"));
+                    BigDecimal.class, version.id())).containsExactly(new BigDecimal("0.00"), new BigDecimal("8.10"));
         });
     }
 
@@ -178,7 +176,7 @@ class DrlFormSealIT {
                     }
                 });
 
-                awaitSqlBlock(waitingSession.get(5, TimeUnit.SECONDS), ownerSession);
+                DrlSqlTestSupport.awaitSqlBlock(source, waitingSession.get(5, TimeUnit.SECONDS), ownerSession);
                 assertThat(waiting.isDone()).isFalse();
                 owner.commit();
                 var second = waiting.get(5, TimeUnit.SECONDS);
@@ -190,6 +188,44 @@ class DrlFormSealIT {
                 assertThat(new JdbcTemplate(source).queryForList("""
                         SELECT SoPhienBan FROM dbo.RLBieuMau WHERE MaBieuMau=? AND DaNiemPhong=1 ORDER BY SoPhienBan
                         """, Integer.class, base.code())).containsExactly(1, 2, 3);
+            } finally {
+                owner.rollback();
+            }
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    void concurrentCreatesForSameNewCodeWaitAndRejectDuplicateWith51727() throws Exception {
+        String code = newCode();
+        try (var owner = source.getConnection(); var executor = Executors.newSingleThreadExecutor()) {
+            begin(owner);
+            try {
+                var first = call(owner, null, createPayload(code));
+                int ownerSession = sessionId(owner);
+                var waitingSession = new CompletableFuture<Integer>();
+                var waiting = executor.submit(() -> {
+                    try (var contender = source.getConnection()) {
+                        begin(contender);
+                        try {
+                            waitingSession.complete(sessionId(contender));
+                            var failure = assertSqlError(51727, () -> call(contender, null, createPayload(code)));
+                            assertThat(failure.getSQLServerError().getProcedureName())
+                                    .isIn("RL_TaoBieuMau", "dbo.RL_TaoBieuMau");
+                            return failure.getErrorCode();
+                        } finally {
+                            contender.rollback();
+                        }
+                    }
+                });
+
+                DrlSqlTestSupport.awaitSqlBlock(source, waitingSession.get(5, TimeUnit.SECONDS), ownerSession);
+                assertThat(waiting.isDone()).isFalse();
+                owner.commit();
+                assertThat(waiting.get(5, TimeUnit.SECONDS)).isEqualTo(51727);
+                assertThat(first.version()).isEqualTo(1);
+                assertThat(new JdbcTemplate(source).queryForObject(
+                        "SELECT COUNT(*) FROM dbo.RLBieuMau WHERE MaBieuMau=?", Integer.class, code)).isEqualTo(1);
             } finally {
                 owner.rollback();
             }
@@ -218,16 +254,24 @@ class DrlFormSealIT {
                 Arguments.of("reject a whitespace-only title while preserving valid multiline text",
                         "Mẫu điểm rèn luyện tổng hợp", "\\t\\n", 51726),
                 Arguments.of("reject a padded criterion kind", "\"SCORING\"", "\"SCORING \"", 51726),
-                Arguments.of("reject excess decimal precision before SQL rounding", "\"7.25\"", "\"7.251\"", 51726),
-                Arguments.of("reject a score sent as a JSON number", "\"7.25\"", "7.25", 51726),
-                Arguments.of("reject a scoring line beyond the group ceiling", "\"7.25\"", "\"10.01\"", 51726),
+                Arguments.of("reject a form maximum with a redundant second decimal",
+                        "\"10\",\"generalInstructions\"", "\"10.00\",\"generalInstructions\"", 51726),
+                Arguments.of("reject a group maximum with a redundant second decimal",
+                        "\"10\",\"criteria\"", "\"10.00\",\"criteria\"", 51726),
+                Arguments.of("reject out-of-range form and group ceilings", "\"10\"", "\"1000\"", 51726),
+                Arguments.of("reject trailing hundredths", "\"7.2\"", "\"2.30\"", 51726),
+                Arguments.of("reject a criterion in hundredths", "\"7.2\"", "\"2.35\"", 51726),
+                Arguments.of("reject a threshold in hundredths", "\"8.1\"", "\"8.15\"", 51726),
+                Arguments.of("reject excess decimal precision before SQL rounding", "\"7.2\"", "\"7.251\"", 51726),
+                Arguments.of("reject a score sent as a JSON number", "\"7.2\"", "7.2", 51726),
+                Arguments.of("reject a scoring line beyond the group ceiling", "\"7.2\"", "\"10.1\"", 51726),
                 Arguments.of("reject group ceilings whose total differs from the form ceiling",
-                        "\"name\":\"Nhóm tiêu chí\",\"maxScore\":\"10\"", "\"name\":\"Nhóm tiêu chí\",\"maxScore\":\"9\"", 51726),
+                        "\"10\",\"criteria\"", "\"9\",\"criteria\"", 51726),
                 Arguments.of("reject a duplicate criterion code under the database collation", "\"TWO\"", "\"one\"", 51726),
                 Arguments.of("reject duplicate criterion display order in a group", "\"displayOrder\":6", "\"displayOrder\":5", 51726),
-                Arguments.of("reject duplicate thresholds with different decimal spelling", "\"8.15\"", "\"0.00\"", 51726),
-                Arguments.of("reject a rating scale without a zero threshold", "\"minScore\":\"0\"", "\"minScore\":\"0.01\"", 51726),
-                Arguments.of("reject a threshold beyond the form ceiling", "\"8.15\"", "\"10.01\"", 51726),
+                Arguments.of("reject duplicate thresholds with different decimal spelling", "\"8.1\"", "\"0.0\"", 51726),
+                Arguments.of("reject a rating scale without a zero threshold", "\"minScore\":\"0\"", "\"minScore\":\"0.1\"", 51726),
+                Arguments.of("reject a threshold beyond the form ceiling", "\"8.1\"", "\"10.1\"", 51726),
                 Arguments.of("reject case-variant JSON property keys under binary collation",
                         "\"title\":", "\"Title\":", 51726),
                 Arguments.of("reject guidance whose parent is another guidance line", "\"parentCriterionCode\":\"ZERO\"",
@@ -319,6 +363,21 @@ class DrlFormSealIT {
             long child = sealedIsDestination ? draft.criterionId() : sealedStandaloneScore;
             assertSqlError(51725, () -> executeUpdate(connection,
                     "UPDATE dbo.RLBieuMauCT SET NhomTieuChiID=? WHERE ID=?", destination, child));
+        });
+    }
+
+    @Test
+    void unsealedGuidanceRequiresAScoringParentInItsOwnGroup() throws Exception {
+        rollbackTransaction(connection -> {
+            var draft = stageUnsealedForGuardTest(connection);
+            long otherGroup = insert(jdbc(connection), """
+                    INSERT dbo.RLNhomTieuChi(BieuMauID,TenNhom,ThuTu,DiemToiDa)
+                    VALUES (?,N'Nhóm khác',1,0)
+                    """, draft.id());
+            assertSqlError(51705, () -> executeUpdate(connection, """
+                    INSERT dbo.RLBieuMauCT(NhomTieuChiID,MaNoiDung,LoaiDong,TieuChiChaID,NoiDung,ThuTu)
+                    VALUES (?,N'NOTE',1,?,N'Hướng dẫn',1)
+                    """, otherGroup, draft.criterionId()));
         });
     }
 
@@ -434,23 +493,6 @@ class DrlFormSealIT {
 
     private static int sessionId(Connection connection) {
         return jdbc(connection).queryForObject("SELECT @@SPID", Integer.class);
-    }
-
-    private static void awaitSqlBlock(int waiter, int owner) throws Exception {
-        try (var connection = source.getConnection()) {
-            var observer = jdbc(connection);
-            long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-            while (System.nanoTime() < deadline) {
-                if (observer.queryForObject("""
-                        SELECT COUNT(*) FROM sys.dm_exec_requests
-                        WHERE session_id=? AND blocking_session_id=? AND wait_type LIKE 'LCK_M_%'
-                        """, Integer.class, waiter, owner) == 1) {
-                    return;
-                }
-                Thread.sleep(25);
-            }
-        }
-        throw new AssertionError("Expected the concurrent derivation to wait for the first transaction");
     }
 
     private static SQLServerException assertSqlError(int errorCode, SqlAction action) {

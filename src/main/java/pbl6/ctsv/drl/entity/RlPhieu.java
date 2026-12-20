@@ -22,8 +22,29 @@ public class RlPhieu extends DrlEntity {
     @Column(name = "`LopDotID`", nullable = false)
     private Long lopDotId;
 
+    @Column(name = "`HocKyID`", nullable = false, updatable = false)
+    private Long hocKyId;
+
     @Column(name = "`SinhVienID`", nullable = false)
     private Long sinhVienId;
+
+    // Captured by the roster write. Legacy ballots can have an incomplete snapshot.
+    @Column(name = "`LoaiLopGhep`", insertable = false, updatable = false)
+    private Boolean loaiLopGhep;
+
+    @Column(name = "`KhoaHocID`", insertable = false, updatable = false)
+    private Long khoaHocId;
+
+    @Nationalized
+    @Column(name = "`MaKhoaHoc`", length = 128, insertable = false, updatable = false)
+    private String maKhoaHoc;
+
+    @Nationalized
+    @Column(name = "`HeDaoTao`", length = 16, insertable = false, updatable = false)
+    private String heDaoTao;
+
+    @Column(name = "`LopDaoTaoID`", insertable = false, updatable = false)
+    private Long lopDaoTaoId;
 
     @Column(name = "`XacNhanSV`", nullable = false, columnDefinition = "bit")
     private Boolean xacNhanSv = false;
@@ -65,12 +86,40 @@ public class RlPhieu extends DrlEntity {
         this.lopDotId = lopDotId;
     }
 
+    public Long getHocKyId() {
+        return hocKyId;
+    }
+
+    public void setHocKyId(Long hocKyId) {
+        this.hocKyId = hocKyId;
+    }
+
     public Long getSinhVienId() {
         return sinhVienId;
     }
 
     public void setSinhVienId(Long sinhVienId) {
         this.sinhVienId = sinhVienId;
+    }
+
+    public Boolean getLoaiLopGhep() {
+        return loaiLopGhep;
+    }
+
+    public Long getKhoaHocId() {
+        return khoaHocId;
+    }
+
+    public String getMaKhoaHoc() {
+        return maKhoaHoc;
+    }
+
+    public String getHeDaoTao() {
+        return heDaoTao;
+    }
+
+    public Long getLopDaoTaoId() {
+        return lopDaoTaoId;
     }
 
     public Boolean getXacNhanSv() {

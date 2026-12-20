@@ -1,6 +1,5 @@
 package pbl6.ctsv.drl.fixture;
 
-import java.math.BigDecimal;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -8,13 +7,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class DrlDossierFixture {
     public static final String HASH = "a".repeat(64);
 
-    public record ClassData(long round, long facultyRound, long root, long first, long second, long meeting, long spareStudent, long criterion) {}
+    public record ClassData(long round, long facultyRound, long root, long first, long second, long meeting,
+                            long spareStudent, long criterion, long term) {}
     public record Original(long link, long version, long document, Long file) {}
 
     private DrlDossierFixture() {}
 
     public static ClassData create(JdbcTemplate jdbc) {
-        return create(jdbc, "100");
+        return create(jdbc, standardForm(jdbc), -24, 0);
     }
 
     /** Use in transactions that persist the fixture, matching the initial revision of a new round. */
@@ -24,27 +24,29 @@ public final class DrlDossierFixture {
         return data;
     }
 
-    public static ClassData create(JdbcTemplate jdbc, String criterionMaximum) {
-        return create(jdbc, criterionMaximum, -24, 0);
+    public static ClassData createWithLegacyCeiling(JdbcTemplate jdbc, String maximum) {
+        return create(jdbc, DrlFormFixture.legacyFormWithCeiling(jdbc, maximum), -24, 0);
     }
 
     public static ClassData createDuringSelfAssessment(JdbcTemplate jdbc) {
-        return create(jdbc, "100", 4, 8);
+        return create(jdbc, standardForm(jdbc), 4, 8);
     }
 
-    private static ClassData create(JdbcTemplate jdbc, String criterionMaximum, int selfDeadlineHours, int classStartHours) {
+    private static long standardForm(JdbcTemplate jdbc) {
+        return DrlFormFixture.call(jdbc, null, """
+                {"formCode":"%s","title":"Synthetic DRL-02.1","maxScore":"100","groups":[
+                  {"displayOrder":1,"name":"Test","maxScore":"100","criteria":[
+                    {"criterionCode":"SCORE","kind":"SCORING","displayOrder":1,"content":"Test score","maxScore":"100"}
+                  ]}
+                ],"ratingThresholds":[{"minScore":"0","label":"Test"}]}
+                """.formatted(DrlFormFixture.newCode())).id();
+    }
+
+    private static ClassData create(JdbcTemplate jdbc, long form, int selfDeadlineHours, int classStartHours) {
         String code = "D02-" + UUID.randomUUID();
         long term = insert(jdbc, "INSERT dbo.hoc_ky (ma) VALUES (?)", code);
         long faculty = insert(jdbc, "INSERT dbo.don_vi (ma) VALUES (?)", code);
         long classroom = insert(jdbc, "INSERT dbo.lop_sinh_hoat (ma, khoa_quan_ly_id) VALUES (?, ?)", code, faculty);
-        BigDecimal maximum = new BigDecimal(criterionMaximum).max(BigDecimal.valueOf(100));
-        long form = DrlFormFixture.call(jdbc, null, """
-                {"formCode":"%s","title":"Synthetic DRL-02.1","maxScore":"%s","groups":[
-                  {"displayOrder":1,"name":"Test","maxScore":"%s","criteria":[
-                    {"criterionCode":"SCORE","kind":"SCORING","displayOrder":1,"content":"Test score","maxScore":"%s"}
-                  ]}
-                ],"ratingThresholds":[{"minScore":"0","label":"Test"}]}
-                """.formatted(code, maximum, maximum, criterionMaximum)).id();
         long criterion = DrlFormFixture.criterionId(jdbc, form, 1, "SCORE");
         long round = insert(jdbc, """
                 INSERT dbo.RLDot (MaDot, TenDot, HocKyID, BieuMauID, BatDauSV, KetThucSV,
@@ -58,10 +60,11 @@ public final class DrlDossierFixture {
         long firstStudent = student(jdbc, classroom);
         long secondStudent = student(jdbc, classroom);
         long spareStudent = student(jdbc, classroom);
-        long first = insert(jdbc, "INSERT dbo.RLPhieu (LopDotID, SinhVienID, ThamDuHop) VALUES (?, ?, 1)", root, firstStudent);
-        long second = insert(jdbc, "INSERT dbo.RLPhieu (LopDotID, SinhVienID, ThamDuHop) VALUES (?, ?, 0)", root, secondStudent);
+        String ballot = "INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID, ThamDuHop) VALUES (?, ?, ?, ?)";
+        long first = insert(jdbc, ballot, root, firstStudent, term, 1);
+        long second = insert(jdbc, ballot, root, secondStudent, term, 0);
         long meeting = insert(jdbc, "INSERT dbo.RLHopLop (LopDotID, NoiDung) VALUES (?, N'Before completion')", root);
-        return new ClassData(round, facultyRound, root, first, second, meeting, spareStudent, criterion);
+        return new ClassData(round, facultyRound, root, first, second, meeting, spareStudent, criterion, term);
     }
 
     public static long anotherRoot(JdbcTemplate jdbc, ClassData data) {

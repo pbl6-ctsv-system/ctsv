@@ -1,30 +1,38 @@
 package pbl6.ctsv.drl.assignment;
 
-import org.junit.jupiter.api.Tag;
-import pbl6.ctsv.drl.fixture.DrlDossierFixture;
-import pbl6.ctsv.drl.fixture.DrlFormWebFixture;
-import pbl6.ctsv.drl.fixture.DrlManagementWebFixture;
-import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
+import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
+import pbl6.ctsv.drl.exception.DrlProblem;
+import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture.Fixture;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture.OpenWindow;
-import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
+import pbl6.ctsv.drl.fixture.DrlManagementWebFixture;
+import pbl6.ctsv.drl.repository.assignment.DrlAssignmentRepository;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 import pbl6.ctsv.foundation.api.StaffReferenceSource.FacultyPosition;
 import pbl6.ctsv.foundation.api.StaffReferenceSource.Staff;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.ManagingUnit;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterIdentity;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRolePresence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -55,6 +63,9 @@ import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.web;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.AccessMode.ACTIVE;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.GVCN;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.KHOA;
+import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.LOP_TRUONG;
+import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode.SINH_VIEN;
+import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicScope.CA_NHAN;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicScope.DON_VI;
 import static pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicScope.LOP;
 
@@ -72,9 +83,81 @@ class DrlAssignmentApiIT {
         DrlManagementWebFixture.resetSourceAndPermissions();
     }
 
-    @AfterAll
-    static void stop() {
-        DrlManagementWebFixture.stop();
+    @Test
+    void openingWriteRequiresAReviewedStartWarningWhenTheWindowHasJustStarted() throws Exception {
+        long actor = manager();
+        long round = assignmentFixture(actor, true, OpenWindow.ACTIVE).round();
+        var store = new DrlAssignmentRepository(jdbc);
+        // Simulate a preview taken just before BatDauSV with the same round version.
+        fixtures.executeWithoutResult(tx -> {
+            var version = store.version(round, null, null);
+            assertThatThrownBy(() -> store.open(actor, round, version, false))
+                    .isInstanceOfSatisfying(DrlProblem.class, ex -> assertThat(ex.errorCode()).isEqualTo("ETAG_MISMATCH"));
+        });
+        assertThat(jdbc.queryForObject("SELECT TrangThai FROM dbo.RLDot WHERE ID=?", Integer.class, round)).isZero();
+        assertThat(actions(actor)).isEmpty();
+    }
+
+    @Test
+    void expiredDraftRefusesOpeningEvenWithTheCurrentTagAndCompletePeople() throws Exception {
+        long actor = manager();
+        var fixture = assignmentFixture(actor, true, OpenWindow.AFTER);
+        String base = ASSIGNMENTS.formatted(fixture.round());
+        String tag = assignmentTag(actor, base);
+        open(actor, fixture.round(), tag).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("DRL_ROUND_SELF_DEADLINE_PASSED"));
+        mvc.perform(as(actor, get(base))).andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ETAG, tag))
+                .andExpect(jsonPath("$.opening.expired").value(true))
+                .andExpect(jsonPath("$.allowedActions").isEmpty())
+                .andExpect(jsonPath("$.status").value("DRAFT"));
+        assertThat(actions(actor)).isEmpty();
+    }
+
+    @Test
+    void openingSummaryBindsThePinnedFormAndActiveScheduleToTheOverviewTag() throws Exception {
+        long actor = manager();
+        var fixture = assignmentFixture(actor, true, OpenWindow.ACTIVE);
+        String base = ASSIGNMENTS.formatted(fixture.round());
+        when(STUDENTS.semesterIdentities(Set.of(fixture.semester()))).thenReturn(Map.of(fixture.semester(),
+                new SemesterIdentity(fixture.semester(), "2520", "Học kỳ II")));
+        var ready = mvc.perform(as(actor, get(base))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.opening.title").value("DRL104 API synthetic"))
+                .andExpect(jsonPath("$.opening.semesterCode").value("2520"))
+                .andExpect(jsonPath("$.opening.semesterName").value("Học kỳ II"))
+                .andExpect(jsonPath("$.opening.formCode").isNotEmpty())
+                .andExpect(jsonPath("$.opening.formVersion").value(1))
+                .andExpect(jsonPath("$.opening.schedule.selfStartAt").isNotEmpty())
+                .andExpect(jsonPath("$.opening.schedule.commonSelfDeadline").isNotEmpty())
+                .andExpect(jsonPath("$.opening.schedule.classStartAt").isNotEmpty())
+                .andExpect(jsonPath("$.opening.schedule.classDeadline").isNotEmpty())
+                .andExpect(jsonPath("$.opening.started").value(true))
+                .andExpect(jsonPath("$.opening.expired").value(false))
+                .andExpect(jsonPath("$.allowedActions[0]").value("open"))
+                .andReturn().getResponse();
+        open(actor, fixture.round(), ready.getHeader(HttpHeaders.ETAG)).andExpect(status().isOk());
+        mvc.perform(as(actor, get(base))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.opening").doesNotExist());
+    }
+
+    @Test
+    void draftCanCorrectAnAdvisorWhileTheUnchangedLeaderIsInvalidButCannotOpen() throws Exception {
+        long actor = manager();
+        var fixture = assignmentFixture(actor, true);
+        String base = ASSIGNMENTS.formatted(fixture.round());
+        String classroom = base + "/lop/" + scopeIds(fixture.round()).classRound();
+        when(STUDENTS.findClassFacts(SNAPSHOT, fixture.semester(), List.of(fixture.leader())))
+                .thenReturn(List.of(leaderFacts(fixture.leader(), fixture.otherClassroom())));
+        long newAdvisor = fixture.classroom().representative();
+        String body = """
+                {"leaderStudentId":"%d","advisorStaffId":"%d"}
+                """.formatted(fixture.leader(), newAdvisor);
+        save(actor, classroom, assignmentTag(actor, classroom), body).andExpect(status().isOk())
+                .andExpect(jsonPath("$.leader.issue").value("INVALID"))
+                .andExpect(jsonPath("$.advisor.assigned.id").value(Long.toString(newAdvisor)));
+        open(actor, fixture.round(), assignmentTag(actor, base)).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.errorCode").value("DRL_ROSTER_ASSIGNMENT_INVALID"));
+        assertThat(actions(actor)).containsExactly("RL_PHAN_CONG");
     }
 
     @Test
@@ -88,17 +171,26 @@ class DrlAssignmentApiIT {
         String initial = assignmentTag(actor, base);
         String classTag = assignmentTag(actor, classroom);
         String facultyTag = assignmentTag(actor, faculty);
+        clearInvocations(STAFF, STUDENTS);
         var saved = save(actor, classroom, classTag, classroomBody(fixture)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.leader.assigned.id").value(Long.toString(fixture.leader())))
                 .andReturn().getResponse();
+        verify(STAFF, times(1)).findServingStaffByUnitGroup(SNAPSHOT, "199");
+        verify(STUDENTS, never()).unitIdentities(anySet());
         assertThat(saved.getHeader(HttpHeaders.ETAG)).isNotEqualTo(classTag).isEqualTo(assignmentTag(actor, classroom));
-        save(actor, faculty, facultyTag, facultyBody(fixture)).andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.ETAG, assignmentTag(actor, faculty)))
+        clearInvocations(STAFF);
+        var savedFaculty = save(actor, faculty, facultyTag, facultyBody(fixture)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.representative.assigned.id")
-                        .value(Long.toString(fixture.classroom().representative())));
+                        .value(Long.toString(fixture.classroom().representative())))
+                .andReturn().getResponse();
+        verify(STAFF, times(1)).findServingStaffByUnitGroup(SNAPSHOT, "199");
+        assertThat(savedFaculty.getHeader(HttpHeaders.ETAG)).isEqualTo(assignmentTag(actor, faculty));
         open(actor, fixture.round(), initial).andExpect(status().isPreconditionFailed());
-        var opened = open(actor, fixture.round(), assignmentTag(actor, base)).andExpect(status().isOk())
+        String readyTag = assignmentTag(actor, base);
+        clearInvocations(STAFF);
+        var opened = open(actor, fixture.round(), readyTag).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("OPEN")).andReturn().getResponse();
+        verify(STAFF, times(1)).findServingStaffByUnitGroup(SNAPSHOT, "199");
         var detail = mvc.perform(as(actor, get(ROUND.formatted(fixture.round())))).andExpect(status().isOk())
                 .andExpect(header().exists(HttpHeaders.ETAG)).andReturn().getResponse();
         assertThat(opened.getContentAsByteArray()).isEqualTo(detail.getContentAsByteArray());
@@ -188,7 +280,7 @@ class DrlAssignmentApiIT {
     }
 
     @Test
-    void openClassRejectsReplacementPeopleFromAnotherClassOrFacultyBeforeWritingEitherField() throws Exception {
+    void openClassRejectsAnIneligibleAdvisorOrLeaderButAcceptsATeacherFromAnotherFaculty() throws Exception {
         long actor = manager();
         var fixture = assignmentFixture(actor, true);
         String base = ASSIGNMENTS.formatted(fixture.round());
@@ -198,7 +290,7 @@ class DrlAssignmentApiIT {
         String body = """
                 {"leaderStudentId":"%d","advisorStaffId":"%d","reason":"Điều chỉnh phân công"}
                 """;
-        save(actor, path, tag, body.formatted(fixture.leader(), fixture.otherClassroom().advisor()))
+        save(actor, path, tag, body.formatted(fixture.leader(), Long.MAX_VALUE))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.errorCode").value("DRL_ROSTER_ASSIGNMENT_INVALID"))
                 .andExpect(jsonPath("$.errors[0].field").value("advisorStaffId"));
@@ -208,10 +300,48 @@ class DrlAssignmentApiIT {
                 .andExpect(jsonPath("$.errors[0].field").value("leaderStudentId"));
         assertThat(assignmentTag(actor, path)).isEqualTo(tag);
         assertThat(actions(actor)).containsExactly("RL_MO_DOT");
+        long otherAdvisor = fixture.otherClassroom().advisor();
+        save(actor, path, tag, body.formatted(fixture.leader(), otherAdvisor)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.advisor.assigned.id").value(Long.toString(otherAdvisor)))
+                .andExpect(jsonPath("$.advisor.issue").isEmpty());
+        assertThat(jdbc.queryForObject("SELECT GVCNID FROM dbo.RLLopDot WHERE ID=?", Long.class,
+                Long.parseLong(scopeIds(fixture.round()).classRound()))).isEqualTo(otherAdvisor);
     }
 
     @Test
-    void openRequiresActualBallotsAndSavedPeopleEvenWhenEverySuggestionIsPresent() throws Exception {
+    void allowsAServingNonFacultyTeacherOnlyWhileAssignedToTheClassAndSemester() throws Exception {
+        long actor = manager();
+        var fixture = assignmentFixture(actor, true);
+        var main = fixture.classroom();
+        var office = new Staff(fixture.otherClassroom().advisor(), "OFF", "Minh", null,
+                fixture.otherClassroom().faculty(), FacultyPosition.NONE, true, "120");
+        when(STAFF.findServingStaffByUnitGroup(SNAPSHOT, "199")).thenReturn(staffFor(main));
+        String base = ASSIGNMENTS.formatted(fixture.round());
+        String classRound = scopeIds(fixture.round()).classRound();
+        String path = base + "/lop/" + classRound;
+        String input = """
+                {"leaderStudentId":"%d","advisorStaffId":"%d"}
+                """.formatted(fixture.leader(), office.id());
+        save(actor, path, assignmentTag(actor, path), input).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.errorCode").value("DRL_ROSTER_ASSIGNMENT_INVALID"));
+
+        when(STAFF.findAssignedHomeroomTeachers(SNAPSHOT, fixture.semester(), Set.of(main.id())))
+                .thenReturn(Map.of(main.id(), List.of(office)));
+        for (String scope : List.of("MANAGING_FACULTY", "ALL_FACULTIES")) {
+            mvc.perform(as(actor, get(base + "/lua-chon").param("classRoundId", classRound)
+                    .param("role", "ADVISOR").param("advisorScope", scope).param("keyword", "OFF")))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.page.totalElements").value(1))
+                    .andExpect(jsonPath("$.items[0].sourceAssigned").value(true))
+                    .andExpect(jsonPath("$.items[0].id").value(Long.toString(office.id())));
+        }
+        save(actor, path, assignmentTag(actor, path), input).andExpect(status().isOk())
+                .andExpect(jsonPath("$.advisor.assigned.id").value(Long.toString(office.id())))
+                .andExpect(jsonPath("$.advisor.assigned.sourceAssigned").doesNotExist());
+        open(actor, fixture.round(), assignmentTag(actor, base)).andExpect(status().isOk());
+    }
+
+    @Test
+    void openRequiresActualBallotsAndSavedPeopleEvenWhenSourceDefaultsAreAvailable() throws Exception {
         long actor = manager();
         var empty = seed(false, OpenWindow.ACTIVE);
         candidateSource(empty, List.of());
@@ -279,7 +409,7 @@ class DrlAssignmentApiIT {
                 {"leaderStudentId":null,"advisorStaffId":"%d"}
                 """.formatted(fixture.classroom().advisor())).andExpect(status().isOk())
                 .andExpect(jsonPath("$.leader.issue").value("MISSING"))
-                .andExpect(jsonPath("$.leader.suggested.id").value(Long.toString(fixture.leader())));
+                .andExpect(jsonPath("$.leader.suggested").doesNotHaveJsonPath());
         assertThat(changes(actor, "RLLopDot", ids.classRound())).containsExactly(
                 new Change("LopTruongID", Long.toString(fixture.leader()), null, null));
         assertThat(actions(actor)).containsExactly("RL_PHAN_CONG");
@@ -313,12 +443,14 @@ class DrlAssignmentApiIT {
     @Test
     void refusesToReplaceAnAdvisorAfterDocumentsAppearAndChecksTheOldTagFirst() throws Exception {
         long actor = manager();
-        var fixture = assignmentFixture(actor, true, OpenWindow.AFTER);
+        var fixture = assignmentFixture(actor, true, OpenWindow.ACTIVE);
         var ids = scopeIds(fixture.round());
         long classId = Long.parseLong(ids.classRound());
         String base = ASSIGNMENTS.formatted(fixture.round());
         String classroom = base + "/lop/" + ids.classRound();
         open(actor, fixture.round(), assignmentTag(actor, base)).andExpect(status().isOk());
+        jdbc.update("UPDATE dbo.RLDot SET KetThucSV=SYSDATETIMEOFFSET(), BatDauLop=SYSDATETIMEOFFSET() WHERE ID=?",
+                fixture.round());
         String old = assignmentTag(actor, classroom);
         String body = """
                 {"leaderStudentId":"%d","advisorStaffId":"%d","reason":"Thay giáo viên"}
@@ -355,7 +487,7 @@ class DrlAssignmentApiIT {
     }
 
     @Test
-    void failureToRecordTheActorRollsBackBothTheDataAndCompanionVersions() throws Exception {
+    void failureToRecordTheActorRollsBackBothTheDataAndRowversions() throws Exception {
         long actor = manager();
         var fixture = assignmentFixture(actor, true);
         String base = ASSIGNMENTS.formatted(fixture.round());
@@ -370,6 +502,8 @@ class DrlAssignmentApiIT {
         assertThat(assignmentTag(actor, classroom)).isEqualTo(classTag);
         open(missingActor, fixture.round(), overviewTag).andExpect(status().isInternalServerError());
         assertThat(assignmentTag(actor, base)).isEqualTo(overviewTag);
+        assertThat(web.getBean(DrlContextualRoleContributor.class)
+                .findDynamicRoles(staffIdentity(fixture.classroom().advisor()))).isEmpty();
         assertThat(actions(missingActor)).isEmpty();
     }
 
@@ -383,7 +517,7 @@ class DrlAssignmentApiIT {
         var classroom = fixture.classroom();
         var deputy = new Staff(classroom.advisor(), "CB-A", "GVCN synthetic", null, classroom.faculty(),
                 FacultyPosition.PHO_TRUONG_KHOA, true);
-        when(STAFF.findServingStaff(SNAPSHOT, Set.of(classroom.faculty()), EnumSet.allOf(FacultyPosition.class)))
+        when(STAFF.findServingStaffByUnitGroup(SNAPSHOT, "199"))
                 .thenReturn(List.of(deputy, staffFor(classroom).getLast()));
         open(actor, fixture.round(), assignmentTag(actor, base)).andExpect(status().isOk());
         String before = assignmentTag(actor, faculty);
@@ -432,6 +566,130 @@ class DrlAssignmentApiIT {
         save(actor, faculty, draft, facultyBody(fixture)).andExpect(status().isPreconditionFailed());
         open(actor, fixture.round(), overview).andExpect(status().isPreconditionFailed());
         assertThat(actions(actor)).isEmpty();
+    }
+
+    @Test
+    void replacingLeaderInOpenRoundSwitchesDynamicRolesAndPreservesIneligibleAdvisor() throws Exception {
+        long actor = manager();
+        var fixture = assignmentFixture(actor, true);
+        var ids = scopeIds(fixture.round());
+        String base = ASSIGNMENTS.formatted(fixture.round());
+        String classroom = base + "/lop/" + ids.classRound();
+        var oldLeader = studentIdentity(fixture.leader());
+        var newLeader = studentIdentity(fixture.first());
+        var roles = web.getBean(DrlContextualRoleContributor.class);
+        open(actor, fixture.round(), assignmentTag(actor, base)).andExpect(status().isOk());
+        assertThat(roles.findDynamicRoles(oldLeader)).containsExactlyInAnyOrder(
+                new DynamicRolePresence(CA_NHAN, SINH_VIEN, ACTIVE),
+                new DynamicRolePresence(LOP, LOP_TRUONG, ACTIVE));
+        assertThat(roles.findDynamicRoles(newLeader)).containsExactly(new DynamicRolePresence(CA_NHAN, SINH_VIEN, ACTIVE));
+
+        when(STAFF.findServingStaffByUnitGroup(SNAPSHOT, "199")).thenReturn(List.of());
+        when(STAFF.findAssignedHomeroomTeachers(SNAPSHOT, fixture.semester(), Set.of(fixture.classroom().id())))
+                .thenReturn(Map.of());
+        when(STUDENTS.findClassFacts(SNAPSHOT, fixture.semester(), List.of(fixture.first())))
+                .thenReturn(List.of(leaderFacts(fixture.first(), fixture.classroom())));
+        String body = """
+                {"leaderStudentId":"%d","advisorStaffId":"%d","reason":"  \u00A0Thay lớp trưởng\u00A0 "}
+                """.formatted(fixture.first(), fixture.classroom().advisor());
+        save(actor, classroom, assignmentTag(actor, classroom), body).andExpect(status().isOk())
+                .andExpect(jsonPath("$.leader.assigned.id").value(Long.toString(fixture.first())))
+                .andExpect(jsonPath("$.leader.issue").isEmpty())
+                .andExpect(jsonPath("$.advisor.assigned.id").value(Long.toString(fixture.classroom().advisor())))
+                .andExpect(jsonPath("$.advisor.issue").value("INVALID"));
+        assertThat(roles.findDynamicRoles(oldLeader)).containsExactly(
+                new DynamicRolePresence(CA_NHAN, SINH_VIEN, ACTIVE));
+        assertThat(roles.findDynamicRoles(newLeader)).containsExactlyInAnyOrder(
+                new DynamicRolePresence(CA_NHAN, SINH_VIEN, ACTIVE),
+                new DynamicRolePresence(LOP, LOP_TRUONG, ACTIVE));
+        assertThat(changes(actor, "RLLopDot", ids.classRound())).containsExactly(
+                new Change("LopTruongID", Long.toString(fixture.leader()),
+                        Long.toString(fixture.first()), "Thay lớp trưởng"));
+    }
+
+    @Test
+    void draftReasonBoundariesAndOpenClearingBothFieldsReportCompleteValidationErrors() throws Exception {
+        long actor = manager();
+        var fixture = assignmentFixture(actor, true);
+        var ids = scopeIds(fixture.round());
+        String base = ASSIGNMENTS.formatted(fixture.round());
+        String classroom = base + "/lop/" + ids.classRound();
+        String faculty = base + "/khoa/" + ids.facultyRound();
+
+        save(actor, faculty, assignmentTag(actor, faculty), """
+                {"representativeStaffId":null,"reason":"abcd"}
+                """).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("reason"));
+        save(actor, faculty, assignmentTag(actor, faculty), """
+                {"representativeStaffId":null,"reason":" \u00A0 "}
+                """).andExpect(status().isOk());
+        save(actor, faculty, assignmentTag(actor, faculty), """
+                {"representativeStaffId":"%d","reason":"Điều chỉnh nháp"}
+                """.formatted(fixture.classroom().representative())).andExpect(status().isOk());
+        assertThat(changes(actor, "RLKhoaDot", ids.facultyRound())).containsExactlyInAnyOrder(
+                new Change("DaiDienKhoaID", Long.toString(fixture.classroom().representative()), null, null),
+                new Change("DaiDienKhoaID", null, Long.toString(fixture.classroom().representative()), "Điều chỉnh nháp"));
+
+        open(actor, fixture.round(), assignmentTag(actor, base)).andExpect(status().isOk());
+        save(actor, classroom, assignmentTag(actor, classroom), """
+                {"leaderStudentId":null,"advisorStaffId":null,"reason":"Bỏ trống hai vị trí"}
+                """).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.errorCode").value("DRL_ROSTER_ASSIGNMENT_REQUIRED"))
+                .andExpect(jsonPath("$.errors[*].field", containsInAnyOrder("leaderStudentId", "advisorStaffId")));
+    }
+
+    @Test
+    void unchangedDraftRepresentativeIsNotRevalidatedAfterLeavingService() throws Exception {
+        long actor = manager();
+        var fixture = assignmentFixture(actor, true);
+        String faculty = ASSIGNMENTS.formatted(fixture.round()) + "/khoa/" + scopeIds(fixture.round()).facultyRound();
+        when(STAFF.findServingStaffByUnitGroup(SNAPSHOT, "199")).thenReturn(List.of());
+        String tag = assignmentTag(actor, faculty);
+        save(actor, faculty, tag, facultyBody(fixture))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.errorCode").value("DRL_NO_CHANGE"));
+        assertThat(assignmentTag(actor, faculty)).isEqualTo(tag);
+        assertThat(actions(actor)).isEmpty();
+    }
+
+    @Test
+    void facultyAndOpenClassNoOpEditsReturnNoChangeWithoutAdvancingTagsOrAudits() throws Exception {
+        long actor = manager();
+        var fixture = assignmentFixture(actor, true);
+        var ids = scopeIds(fixture.round());
+        String base = ASSIGNMENTS.formatted(fixture.round());
+        String classroom = base + "/lop/" + ids.classRound();
+        String faculty = base + "/khoa/" + ids.facultyRound();
+
+        String draftFacultyTag = assignmentTag(actor, faculty);
+        save(actor, faculty, draftFacultyTag, facultyBody(fixture))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.errorCode").value("DRL_NO_CHANGE"));
+        assertThat(assignmentTag(actor, faculty)).isEqualTo(draftFacultyTag);
+        assertThat(actions(actor)).isEmpty();
+
+        open(actor, fixture.round(), assignmentTag(actor, base)).andExpect(status().isOk());
+        String openFacultyTag = assignmentTag(actor, faculty);
+        String openClassTag = assignmentTag(actor, classroom);
+        save(actor, faculty, openFacultyTag, """
+                {"representativeStaffId":"%d","reason":"Không đổi đại diện"}
+                """.formatted(fixture.classroom().representative()))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.errorCode").value("DRL_NO_CHANGE"));
+        save(actor, classroom, openClassTag, """
+                {"leaderStudentId":"%d","advisorStaffId":"%d","reason":"Không đổi lớp"}
+                """.formatted(fixture.leader(), fixture.classroom().advisor()))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.errorCode").value("DRL_NO_CHANGE"));
+        assertThat(assignmentTag(actor, faculty)).isEqualTo(openFacultyTag);
+        assertThat(assignmentTag(actor, classroom)).isEqualTo(openClassTag);
+        assertThat(actions(actor)).containsExactly("RL_MO_DOT");
+    }
+
+    private static UserIdentity studentIdentity(long student) {
+        long user = DrlDossierFixture.insert(jdbc, "INSERT dbo.nguoi_dung(ho_ten) VALUES (N'DRL-105 synthetic sv')");
+        jdbc.update("UPDATE dbo.sinh_vien SET nguoi_dung_id=? WHERE id=?", user, student);
+        return new UserIdentity(user, student, null);
     }
 
     private static UserIdentity staffIdentity(long staff) {

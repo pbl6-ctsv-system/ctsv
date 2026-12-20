@@ -35,9 +35,8 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
 import pbl6.ctsv.CtsvApplication;
-import pbl6.ctsv.drl.config.DrlConfiguration;
-import pbl6.ctsv.drl.config.DrlPhysicalNamingStrategy;
-import pbl6.ctsv.drl.repository.DrlRepository;
+import pbl6.ctsv.drl.entity.RlDot;
+import pbl6.ctsv.drl.fixture.DrlRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -69,15 +68,24 @@ class DrlPhysicalNamingStrategyTest {
     }
 
     @Test
-    void preservesExactScheduleAndCompanionIdentifiers() {
+    void preservesExactScheduleAndDirectVersionIdentifiers() {
         var strategy = new DrlPhysicalNamingStrategy();
-        for (String name : List.of("RLDotPhienBan", "RLKhoaDotPhienBan", "RLLopDotPhienBan",
-                "RLPhieuPhienBan", "RLHopLopPhienBan")) {
+        for (String name : List.of("RLDot", "RLKhoaDot", "RLLopDot")) {
             var id = Identifier.toIdentifier("`" + name + "`");
             assertThat(strategy.toPhysicalTableName(id, null)).as(name).isEqualTo(id);
         }
         for (String name : List.of("NgayChotLop", "XacNhanGVCN", "NgayXNGVCN", "NgayKhoaKy",
-                "HanGiaHanSV", "TongDiemLopChot", "NguonDiemLopChot", "HopLopID", "LanGhi", "PhienBan")) {
+                "HanGiaHanSV", "TongDiemLopChot", "NguonDiemLopChot", "HopLopID", "PhienBan")) {
+            var id = Identifier.toIdentifier("`" + name + "`");
+            assertThat(strategy.toPhysicalColumnName(id, null)).as(name).isEqualTo(id);
+        }
+    }
+
+    @Test
+    void preservesRosterSnapshotIdentifiers() {
+        var strategy = new DrlPhysicalNamingStrategy();
+        for (String name : List.of("LoaiLopGhep", "KhoaHocID",
+                "MaKhoaHoc", "HeDaoTao", "LopDaoTaoID")) {
             var id = Identifier.toIdentifier("`" + name + "`");
             assertThat(strategy.toPhysicalColumnName(id, null)).as(name).isEqualTo(id);
         }
@@ -164,21 +172,26 @@ class DrlPhysicalNamingStrategyTest {
     }
 
     @Test
-    void wiresRepositoryAfterBootJdbcWhenTheSharedFactoryExists() {
+    void doesNotRegisterLegacyDrlRepositoryBeanWhenSharedJpaAndJdbcExist() {
         var factory = mock(EntityManagerFactory.class);
         var jdbcAutoConfiguration = configuration
                 .withConfiguration(AutoConfigurations.of(JdbcTemplateAutoConfiguration.class))
-                .withBean(DataSource.class, () -> mock(DataSource.class));
+                .withBean(DataSource.class, () -> mock(DataSource.class))
+                .withBean(EntityManagerFactory.class, () -> factory);
 
-        configuration.withBean(EntityManagerFactory.class, () -> factory)
-                .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(DrlRepository.class));
-        jdbcAutoConfiguration.run(context -> assertThat(context).hasSingleBean(JdbcTemplate.class)
-                .doesNotHaveBean(DrlRepository.class));
-        jdbcAutoConfiguration.withBean(EntityManagerFactory.class, () -> factory)
-                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(DrlRepository.class)
-                        .doesNotHaveBean(EntityManager.class));
+        jdbcAutoConfiguration.run(context -> assertThat(context)
+                .hasNotFailed()
+                .hasSingleBean(JdbcTemplate.class)
+                .doesNotHaveBean(DrlRepository.class)
+                .doesNotHaveBean(EntityManager.class));
 
         verify(factory, never()).createEntityManager();
+    }
+
+    @Test
+    void directVersionGetterReturnsNullSafelyBeforeSqlRowversionLoad() {
+        var blank = new RlDot();
+        assertThat(blank.getPhienBan()).isNull();
     }
 
     @Nested

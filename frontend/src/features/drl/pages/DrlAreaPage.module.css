@@ -1,6 +1,6 @@
 .management {
   display: contents;
-  --ed-canvas: #f7fafd;
+  --ed-canvas: var(--ed-surface);
 }
 
 .page {
@@ -64,8 +64,7 @@
 }
 
 @media (max-width: 640px), (pointer: coarse) {
-  .backLink,
-  .page .retryButton {
+  .backLink {
     min-width: 44px;
     min-height: 44px;
   }
