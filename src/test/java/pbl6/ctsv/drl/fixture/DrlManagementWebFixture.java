@@ -19,7 +19,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.util.TestPropertyValues;
-import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -33,16 +32,18 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
-import pbl6.ctsv.drl.assignment.DrlAssignmentConfiguration;
 import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
+import pbl6.ctsv.drl.config.DrlAssignmentConfiguration;
+import pbl6.ctsv.drl.config.DrlFormConfiguration;
+import pbl6.ctsv.drl.config.DrlRosterConfiguration;
+import pbl6.ctsv.drl.config.DrlRoundConfiguration;
+import pbl6.ctsv.drl.controller.DrlAssignmentController;
+import pbl6.ctsv.drl.controller.DrlFormController;
+import pbl6.ctsv.drl.controller.DrlRosterController;
+import pbl6.ctsv.drl.controller.DrlRoundController;
+import pbl6.ctsv.drl.exception.DrlPathErrorResolver;
+import pbl6.ctsv.drl.exception.DrlProblemAdvice;
 import pbl6.ctsv.drl.reference.DrlReferenceData;
-import pbl6.ctsv.drl.roster.DrlRosterConfiguration;
-import pbl6.ctsv.drl.round.DrlRoundCreate;
-import pbl6.ctsv.drl.web.DrlAssignmentController;
-import pbl6.ctsv.drl.web.DrlPathErrorResolver;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
-import pbl6.ctsv.drl.web.DrlRosterController;
-import pbl6.ctsv.drl.web.DrlRoundController;
 import pbl6.ctsv.foundation.api.AcademicSemesterSource;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
@@ -109,14 +110,14 @@ public final class DrlManagementWebFixture {
     public static TransactionTemplate fixtures;
     public static AnnotationConfigWebApplicationContext web;
     public static MockMvc mvc;
+    private static long sealedFormId;
 
     private DrlManagementWebFixture() {}
 
     @TestConfiguration(proxyBeanMethods = false)
     @EnableWebMvc
-    @ComponentScan(basePackageClasses = DrlRoundCreate.class)
-    @Import({DrlRosterConfiguration.class, DrlRosterController.class, DrlProblemAdvice.class,
-            DrlPathErrorResolver.class, DrlReferenceData.class,
+    @Import({DrlRoundConfiguration.class, DrlRosterConfiguration.class, DrlRosterController.class, DrlProblemAdvice.class,
+            DrlPathErrorResolver.class, DrlReferenceData.class, DrlFormConfiguration.class, DrlFormController.class,
             DrlAssignmentConfiguration.class, DrlAssignmentController.class, DrlRoundController.class})
     private static class WebConfig {}
 
@@ -128,6 +129,8 @@ public final class DrlManagementWebFixture {
         jdbc = new JdbcTemplate(database);
         var transactions = new JdbcTransactionManager(database);
         fixtures = new TransactionTemplate(transactions);
+        // Only the immutable template is shared. Each test owns its semester, round and receipts.
+        sealedFormId = fixtures.execute(tx -> DrlFormFixture.call(jdbc, null, DrlFormFixture.createPayload(code())).id());
         var context = new AnnotationConfigWebApplicationContext();
         context.setServletContext(new MockServletContext());
         TestPropertyValues.of("ctsv.foundation.enabled=true", "ctsv.auth.enabled=true").applyTo(context);
@@ -158,10 +161,6 @@ public final class DrlManagementWebFixture {
         when(ACCESS.checkManagement(anyLong(), eq(DRL), anyString()))
                 .thenReturn(AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED));
         when(SYNC.acquireVerifiedSnapshotGate(DrlReferenceData.REQUIRED_RESOURCES)).thenReturn(SNAPSHOT);
-    }
-
-    public static void stop() {
-        // Keep the shared Spring web context warm across IT classes; closed by the JVM shutdown hook.
     }
 
     public static String assignmentTag(long actor, String path) throws Exception {
@@ -266,10 +265,8 @@ public final class DrlManagementWebFixture {
         return assignmentFixture(actor, assigned, OpenWindow.BEFORE);
     }
 
-    public static Fixture assignmentFixture(long actor, boolean assigned, OpenWindow window) throws Exception {
-        var fixture = seed(false, window);
+    public static void assignmentSource(Fixture fixture) {
         Classroom classroom = fixture.classroom();
-        candidateSource(fixture, List.of(eligible(fixture.first(), classroom)));
         assignable(fixture);
         var staff = staffFor(classroom);
         when(STAFF.staffIdentities(anySet())).thenReturn(Map.of(classroom.advisor(), staff.getFirst(),
@@ -280,6 +277,13 @@ public final class DrlManagementWebFixture {
                 .thenReturn(Map.of(classroom.id(), List.of(fixture.leader())));
         when(STAFF.findAssignedHomeroomTeachers(SNAPSHOT, fixture.semester(), Set.of(classroom.id())))
                 .thenReturn(Map.of(classroom.id(), List.of(staff.getFirst())));
+    }
+
+    public static Fixture assignmentFixture(long actor, boolean assigned, OpenWindow window) throws Exception {
+        var fixture = seed(false, window);
+        Classroom classroom = fixture.classroom();
+        candidateSource(fixture, List.of(eligible(fixture.first(), classroom)));
+        assignmentSource(fixture);
         var request = command(students(fixture.first()));
         if (assigned) {
             assign(request, classroom, fixture.leader());
@@ -298,19 +302,26 @@ public final class DrlManagementWebFixture {
         return fixture;
     }
 
+    public static long sealedFormId() {
+        return sealedFormId;
+    }
+
     public static Fixture seed(boolean open, OpenWindow window) {
         return fixtures.execute(status -> {
             long semester = insert(jdbc, "INSERT dbo.hoc_ky(ma) VALUES (?)", code());
-            long form = DrlFormFixture.call(jdbc, null, DrlFormFixture.createPayload(code())).id();
-            long round = insertRound(semester, form, window, "DRL104 API synthetic");
+            long round = insertRound(semester, sealedFormId, window, "DRL104 API synthetic");
             if (open) {
                 jdbc.update("UPDATE dbo.RLDot SET TrangThai=1 WHERE ID=?", round);
             }
-            Classroom classroom = classroom();
-            Classroom other = classroom();
-            return new Fixture(round, semester, classroom, other, createStudent(classroom), createStudent(other),
-                    createStudent(classroom), createStudent(other));
+            return seedStudents(round, semester);
         });
+    }
+
+    public static Fixture seedStudents(long round, long semester) {
+        Classroom classroom = classroom();
+        Classroom other = classroom();
+        return new Fixture(round, semester, classroom, other, createStudent(classroom), createStudent(other),
+                createStudent(classroom), createStudent(other));
     }
 
     public static long insertRound(long semester, long form, OpenWindow window) {

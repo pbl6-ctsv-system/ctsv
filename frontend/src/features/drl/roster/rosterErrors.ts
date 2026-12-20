@@ -10,9 +10,8 @@ const ROSTER_MESSAGES: Record<string, string> = {
   DRL_ROSTER_WINDOW_CLOSED: 'Đã qua hạn tự đánh giá chung của đợt — không thể bổ sung thêm sinh viên.',
   DRL_SEMESTER_NOT_PRESENT: 'Học kỳ của đợt không còn hiện diện trong dữ liệu đồng bộ hiện hành.',
   DRL_ROSTER_BUSY: 'Một yêu cầu lưu danh sách khác đang được xử lý. Hãy kiểm tra biên nhận hoặc thử lại.',
-  DRL_ROSTER_SCOPE_CHANGED: 'Phạm vi Khoa, lớp hoặc phân công vừa thay đổi. Hãy kiểm tra lại trước khi lưu.',
-  ETAG_MISMATCH: 'Danh sách xét hoặc phân công vừa thay đổi. Hãy tải lại danh sách và kiểm tra trước khi lưu.',
-  DRL_CLASS_RESULT_LOCKED: 'Một hoặc nhiều lớp trong lựa chọn đã chốt điểm hoặc lập hồ sơ, không thể bổ sung thêm sinh viên.',
+  DRL_ROSTER_SCOPE_CHANGED: 'Danh sách xét hoặc phân công vừa thay đổi. Hãy kiểm tra lại trước khi lưu.',
+  DRL_CLASS_RESULT_LOCKED: 'Có lớp đã khóa nên không thể điều chỉnh danh sách xét.',
   DRL_STUDENT_BALLOT_EXISTS_IN_SEMESTER: 'Có sinh viên đã tồn tại phiếu ĐRL ở một đợt khác trong cùng học kỳ.',
   DRL_ROSTER_ASSIGNMENT_REQUIRED: 'Đợt đang mở bắt buộc phân công đủ Lớp trưởng, GVCN và Đại diện Khoa cho các phạm vi mới.',
   DRL_ROSTER_ASSIGNMENT_INVALID: 'Thông tin phân công không hợp lệ hoặc người được chọn không thuộc phạm vi tương ứng.',
@@ -27,7 +26,6 @@ export interface ParsedRosterError {
   message: string;
   fields: Record<string, string>;
   uncertain: boolean;
-  stale: boolean;
   scopeChanged: boolean;
   windowClosed: boolean;
 }
@@ -39,6 +37,7 @@ export function isRosterWindowClosedError(error: unknown): boolean {
 
 export function rosterErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.code === 'DRL_CLASS_RESULT_LOCKED' && error.detail?.trim()) return error.detail.trim();
     if (error.code === 'VALIDATION_ERROR') {
       const requestMsg = requestErrorMessage(error);
       if (requestMsg) {
@@ -60,7 +59,6 @@ export function parseRosterWriteError(error: unknown, allowUncertain = true): Pa
       message: normalizeNetworkError(error, 'Mất kết nối với máy chủ — chưa rõ yêu cầu đã lưu hay chưa.').message,
       fields: {},
       uncertain: allowUncertain,
-      stale: false,
       scopeChanged: false,
       windowClosed: false,
     };
@@ -80,7 +78,6 @@ export function parseRosterWriteError(error: unknown, allowUncertain = true): Pa
     message: rosterErrorMessage(error),
     fields,
     uncertain,
-    stale: error.status === 412,
     scopeChanged: error.code === 'DRL_ROSTER_SCOPE_CHANGED',
     windowClosed: isRosterWindowClosedError(error),
   };

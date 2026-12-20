@@ -18,8 +18,8 @@ interface Props {
   client: AuthClient;
   round: RoundDetail;
   active: boolean;
+  overlay: boolean;
   roster: Roster;
-  baseTag?: string | null;
   editing: boolean;
   canEdit: boolean;
   previous?: RosterEdit;
@@ -45,7 +45,7 @@ const students = (n: number) => `${number.format(n)} SV`;
 const scope = (n: number, c: number, f: number) => `${students(n)} · ${c} lớp · ${f} Khoa`;
 
 export function CandidateSelectionSection({
-  client, round, active, roster, baseTag, editing, canEdit, previous, blockedReason,
+  client, round, active, overlay, roster, editing, canEdit, previous, blockedReason,
   onStartEdit, onCancel, onWindowClosed, onReviewChange, onDirtyChange, onBusyChange,
   onInspectorOpenChange, onCommitted, onReload, onReloadRound,
 }: Props) {
@@ -57,8 +57,7 @@ export function CandidateSelectionSection({
   const [expanded, setExpanded] = useState(new Set<string>());
   const priorExpanded = useRef(new Set<string>());
   const [panel, setPanel] = useState<string>();
-  const [overlay, setOverlay] = useState(() => window.matchMedia('(max-width: 1439px)').matches);
-  const [review, setReview] = useState<{ edit?: RosterEdit; selection?: RosterSelection }>();
+  const [review, setReview] = useState<RosterEdit | RosterSelection>();
   const reviewSession = useRef<RosterReviewSession>({});
   const [picked, setPicked] = useState<Set<string>>(() => editing
     ? previous ? reapplyEdit(roster, previous) : new Set(roster.saved.keys()) : new Set());
@@ -87,12 +86,6 @@ export function CandidateSelectionSection({
   useEffect(() => {
     if (!active) setPanel(undefined);
   }, [active]);
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 1439px)');
-    const sync = () => setOverlay(media.matches);
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
 
   const changeSelection = useCallback((ids: Iterable<string>, select: boolean) => {
     // Consume a faculty's single-use iterator once, outside React's replayable state updater.
@@ -119,9 +112,7 @@ export function CandidateSelectionSection({
     if (reviewSession.current.scope !== scope) reviewSession.current = { scope };
     setPanel(undefined);
     onReviewChange(true);
-    setReview(adjusting
-      ? { edit: delta }
-      : { selection: { mode: 'STUDENTS', studentIds: delta.addStudentIds } });
+    setReview(adjusting ? delta : { mode: 'STUDENTS', studentIds: delta.addStudentIds });
   }
 
   const reset = <>
@@ -196,8 +187,8 @@ export function CandidateSelectionSection({
       {active && current && <ClassStudents key={current.id} client={client} round={round} row={current}
         roster={roster} total={filtered.sizes.get(current.id) ?? 0} picked={editing ? picked : undefined}
         onChoose={changeSelection} onClose={close} />}
-      {review && active && <RosterConfirmDialog client={client} round={round} {...review} baseTag={baseTag} session={reviewSession}
-        savedScope={roster.savedScope} onLeavePending={onReloadRound} onReloadRound={onReloadRound}
+      {review && active && <RosterConfirmDialog client={client} round={round} review={review} session={reviewSession}
+        savedScope={roster.savedScope} onReloadRound={onReloadRound}
         onClose={() => { setReview(undefined); onReviewChange(false); }} onCommitted={onCommitted} onBusyChange={onBusyChange}
         onWindowClosed={onWindowClosed} onReload={() => onReload(selectionDelta(roster.saved, picked))} />}
     </div>

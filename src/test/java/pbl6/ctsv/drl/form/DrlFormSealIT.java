@@ -367,6 +367,21 @@ class DrlFormSealIT {
     }
 
     @Test
+    void unsealedGuidanceRequiresAScoringParentInItsOwnGroup() throws Exception {
+        rollbackTransaction(connection -> {
+            var draft = stageUnsealedForGuardTest(connection);
+            long otherGroup = insert(jdbc(connection), """
+                    INSERT dbo.RLNhomTieuChi(BieuMauID,TenNhom,ThuTu,DiemToiDa)
+                    VALUES (?,N'Nhóm khác',1,0)
+                    """, draft.id());
+            assertSqlError(51705, () -> executeUpdate(connection, """
+                    INSERT dbo.RLBieuMauCT(NhomTieuChiID,MaNoiDung,LoaiDong,TieuChiChaID,NoiDung,ThuTu)
+                    VALUES (?,N'NOTE',1,?,N'Hướng dẫn',1)
+                    """, otherGroup, draft.criterionId()));
+        });
+    }
+
+    @Test
     void roundCannotPinACompleteButUnsealedForm() throws Exception {
         rollbackTransaction(connection -> {
             var draft = stageUnsealedForGuardTest(connection);

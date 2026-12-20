@@ -108,12 +108,13 @@ class DrlRoundScheduleIT {
     }
 
     @Test
-    void removingLastBallotDoesNotReenableDeletingTheRound() throws Exception {
+    void anOpenRoundCannotBeDeletedEvenIfItsRosterIsEmpty() throws Exception {
         withClass((jdbc, data) -> {
             jdbc.update("DELETE FROM dbo.RLHopLop WHERE LopDotID = ?", data.root());
             jdbc.update("DELETE FROM dbo.RLPhieu WHERE LopDotID = ?", data.root());
             jdbc.update("DELETE FROM dbo.RLLopDot WHERE ID = ?", data.root());
             jdbc.update("DELETE FROM dbo.RLKhoaDot WHERE ID = ?", data.facultyRound());
+            jdbc.update("UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ?", data.round());
             rejects(51730, () -> jdbc.update("DELETE FROM dbo.RLDot WHERE ID = ?", data.round()));
         });
     }

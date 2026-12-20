@@ -69,10 +69,7 @@
   font-weight: 500;
 }
 
-.pickerSelectedActions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ed-sp-1);
+.pickerChange {
   flex-shrink: 0;
 }
 

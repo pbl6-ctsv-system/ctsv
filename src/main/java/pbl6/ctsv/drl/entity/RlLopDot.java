@@ -6,8 +6,10 @@ import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import org.hibernate.annotations.DynamicInsert;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.TimeZoneStorage;
 import org.hibernate.annotations.TimeZoneStorageType;
+import org.hibernate.type.SqlTypes;
 
 /** Internal DRL mapping for dbo.RLLopDot; all foreign keys are scalar CTSV identities. */
 @Entity
@@ -26,6 +28,11 @@ public class RlLopDot extends DrlEntity {
 
     @Column(name = "`GVCNID`")
     private Long gvcnId;
+
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "`PhienBan`", nullable = false, insertable = false, updatable = false,
+            length = 8, columnDefinition = "rowversion")
+    private byte[] phienBan;
 
     @TimeZoneStorage(TimeZoneStorageType.NATIVE)
     @Column(name = "`NgayGuiKhoa`", columnDefinition = "datetimeoffset(7)")
@@ -83,6 +90,10 @@ public class RlLopDot extends DrlEntity {
 
     public Long getGvcnId() {
         return gvcnId;
+    }
+
+    public byte[] getPhienBan() {
+        return phienBan == null ? null : phienBan.clone();
     }
 
     public void setGvcnId(Long gvcnId) {

@@ -2,7 +2,7 @@ package pbl6.ctsv.drl.authz;
 
 import org.junit.jupiter.api.Test;
 import pbl6.ctsv.drl.authz.DrlAccessPolicy.Assignment;
-import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
+import pbl6.ctsv.drl.dto.DrlWire.RoundStatus;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 
 import static org.assertj.core.api.Assertions.assertThat;

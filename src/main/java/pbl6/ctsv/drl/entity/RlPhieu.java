@@ -22,6 +22,9 @@ public class RlPhieu extends DrlEntity {
     @Column(name = "`LopDotID`", nullable = false)
     private Long lopDotId;
 
+    @Column(name = "`HocKyID`", nullable = false, updatable = false)
+    private Long hocKyId;
+
     @Column(name = "`SinhVienID`", nullable = false)
     private Long sinhVienId;
 
@@ -81,6 +84,14 @@ public class RlPhieu extends DrlEntity {
 
     public void setLopDotId(Long lopDotId) {
         this.lopDotId = lopDotId;
+    }
+
+    public Long getHocKyId() {
+        return hocKyId;
+    }
+
+    public void setHocKyId(Long hocKyId) {
+        this.hocKyId = hocKyId;
     }
 
     public Long getSinhVienId() {

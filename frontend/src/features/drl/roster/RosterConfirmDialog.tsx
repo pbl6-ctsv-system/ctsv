@@ -20,7 +20,6 @@ type SavedScope = Pick<RoundScope, 'studentCount' | 'classCount' | 'facultyCount
 export interface RosterReviewSession {
   scope?: string;
   request?: { key: string; details: string };
-  reason?: string;
   choices?: Record<string, RosterOption | undefined>;
   advisorScopes?: Record<string, AdvisorScope>;
 }
@@ -30,21 +29,18 @@ interface Props {
   round: RoundDetail;
   savedScope: SavedScope;
   session: RefObject<RosterReviewSession>;
-  selection?: RosterSelection;
-  edit?: RosterEdit;
-  baseTag?: string | null;
+  review: RosterEdit | RosterSelection;
   onClose: () => void;
-  onLeavePending: () => void;
   onReloadRound: () => void;
   onCommitted: (receipt: RosterReceipt, replayed: boolean) => void;
-  onWindowClosed?: () => void;
-  onBusyChange?: (busy: boolean) => void;
-  onReload?: () => void;
+  onWindowClosed: () => void;
+  onBusyChange: (busy: boolean) => void;
+  onReload: () => void;
 }
 
 type Command =
   | { key: string; payload: CommitRosterPayload }
-  | { key: string; edit: RosterEdit; tag: string };
+  | { key: string; edit: RosterEdit; changeToken: string };
 
 interface Vacancy {
   role: AssignmentRole;
@@ -87,16 +83,18 @@ function NewScope({ classes, faculties }: { classes: number; faculties: number }
   </> : null;
 }
 
-function EditSummary({ data, current }: { data: RosterEditCheck; current: SavedScope }) {
+function EditSummary({ data, current, edit }: { data: RosterEditCheck; current: SavedScope; edit: RosterEdit }) {
   const { removedClasses, removedFaculties, studentCount } = data;
+  const skipped = edit.addStudentIds.length - data.addedCount;
   return <>
     <dl className={styles.facts}>
       <dt>Bổ sung</dt><dd>+{format(data.addedCount)} sinh viên</dd>
       <dt>Loại khỏi đợt</dt><dd>−{format(data.removedCount)} sinh viên</dd>
-      <NewScope classes={data.classCount + removedClasses.length - current.classCount}
-        faculties={data.facultyCount + removedFaculties.length - current.facultyCount} />
+      {data.addedCount > 0 && !data.removedCount && current.studentCount + data.addedCount === studentCount &&
+        <NewScope classes={data.classCount - current.classCount} faculties={data.facultyCount - current.facultyCount} />}
       <dt>Sau khi lưu</dt><dd>{scope(studentCount, data.classCount, data.facultyCount)}</dd>
     </dl>
+    {skipped > 0 && <NoticeBanner tone="info">Bỏ qua {format(skipped)} sinh viên đã có trong đợt.</NoticeBanner>}
     {!studentCount ? (
       <NoticeBanner tone="warn">Toàn bộ sinh viên và phân công sẽ được gỡ. Đợt, biểu mẫu và lịch được giữ nguyên.</NoticeBanner>
     ) : removedClasses.length > 0 && <>
@@ -137,7 +135,7 @@ function AdditionSummary({ data, open, current }: { data: RosterCheck; open: boo
 }
 
 export function RosterConfirmDialog({
-  client, round, savedScope, session, selection, edit, baseTag, onClose, onLeavePending, onReloadRound,
+  client, round, savedScope, session, review, onClose, onReloadRound,
   onCommitted, onWindowClosed, onBusyChange, onReload,
 }: Props) {
   const formId = useId();
@@ -146,7 +144,6 @@ export function RosterConfirmDialog({
   const mounted = useRef(true);
   const receiptRequest = useRef<AbortController | null>(null);
   const open = round.status === 'OPEN';
-  const [reason, setReason] = useState(() => session.current.reason ?? '');
   const [choices, setChoices] = useState<Record<string, RosterOption | undefined>>(() => session.current.choices ?? {});
   const [advisorScopes, setAdvisorScopes] = useState<Record<string, AdvisorScope>>(() => session.current.advisorScopes ?? {});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -156,24 +153,21 @@ export function RosterConfirmDialog({
   const recoveryFocus = useRef<HTMLButtonElement>(null);
   const [canRetry, setCanRetry] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [stale, setStale] = useState(false);
-  const [closed, setClosed] = useState(false);
-  const [roundConflict, setRoundConflict] = useState(false);
+  const [conflict, setConflict] = useState<'scope' | 'round' | 'closed'>();
   const [expanded, setExpanded] = useState(false);
-  const load = useCallback(async (signal: AbortSignal) => {
-    if (edit && baseTag) return checkRosterEdit(client, round.roundId, edit, baseTag, signal);
-    if (!edit && selection) return checkSelection(client, round.roundId, selection, signal);
-    throw new Error('Hãy tải lại danh sách trước khi điều chỉnh.');
-  }, [client, round.roundId, selection, edit, baseTag]);
+  const edit = 'mode' in review ? undefined : review;
+  const load = useCallback(async (signal: AbortSignal) => 'mode' in review
+    ? checkSelection(client, round.roundId, review, signal)
+    : checkRosterEdit(client, round.roundId, review, signal), [client, round.roundId, review]);
   const preview = useDrlRead(load);
   const checked = preview.data && 'eligibleCount' in preview.data ? preview.data : undefined;
   const reviewed = preview.data && 'removedCount' in preview.data ? preview.data : undefined;
   const empty = reviewed?.studentCount === 0;
   const positions = useMemo(() => open && checked ? openPositions(checked) : [], [open, checked]);
   const readFailure = preview.error && parseRosterWriteError(preview.error, false);
-  const changed = stale || readFailure?.stale || Boolean(edit && (!baseTag || readFailure?.scopeChanged));
-  const roundChanged = roundConflict || readFailure?.code === 'DRL_ROUND_CHANGE_FORBIDDEN';
-  const unavailable = closed || readFailure?.windowClosed || roundChanged;
+  const changed = conflict === 'scope' || (edit && readFailure?.scopeChanged);
+  const roundChanged = conflict === 'round' || readFailure?.code === 'DRL_ROUND_CHANGE_FORBIDDEN';
+  const unavailable = conflict === 'closed' || readFailure?.windowClosed || roundChanged;
   const locked = busy || !!pending || unavailable || !!changed;
   const canSave = !locked && (reviewed || checked?.eligibleCount);
   const selected = (v: Vacancy) => Object.hasOwn(choices, v.field) ? choices[v.field] : v.suggested;
@@ -190,7 +184,7 @@ export function RosterConfirmDialog({
   }, []);
 
   useEffect(() => {
-    if (readFailure?.windowClosed) onWindowClosed?.();
+    if (readFailure?.windowClosed) onWindowClosed();
   }, [readFailure?.windowClosed, onWindowClosed]);
 
   useEffect(() => {
@@ -204,16 +198,16 @@ export function RosterConfirmDialog({
   function markBusy(value: boolean) {
     sending.current = value;
     setBusy(value);
-    onBusyChange?.(value);
+    onBusyChange(value);
   }
 
   function close() {
-    session.current = { ...session.current, reason, choices, advisorScopes };
+    session.current = { ...session.current, choices, advisorScopes };
     onClose();
   }
 
   function requestKey(details: string) {
-    // The parent scopes this attempt to the operation and the exact selection. If-Match may change on review.
+    // The reviewed impact can change without changing the command's identity.
     const prior = session.current.request;
     if (prior?.details === details) return prior.key;
     const key = crypto.randomUUID();
@@ -229,7 +223,7 @@ export function RosterConfirmDialog({
     let result: CommitRosterResult;
     try {
       result = 'edit' in command
-        ? await commitRosterEdit(client, round.roundId, command.key, command.edit, command.tag)
+        ? await commitRosterEdit(client, round.roundId, command.key, command.edit, command.changeToken)
         : await commitRoster(client, round.roundId, command.key, command.payload);
     } catch (error) {
       if (!mounted.current) return;
@@ -240,12 +234,12 @@ export function RosterConfirmDialog({
       if (parsed.uncertain) return;
       setErrors(parsed.fields);
       if (parsed.windowClosed) {
-        setClosed(true);
-        onWindowClosed?.();
+        setConflict('closed');
+        onWindowClosed();
       } else if (parsed.code === 'DRL_ROUND_CHANGE_FORBIDDEN') {
-        setRoundConflict(true);
-      } else if (parsed.stale || (edit && parsed.scopeChanged)) {
-        setStale(true);
+        setConflict('round');
+      } else if (edit && parsed.scopeChanged) {
+        setConflict('scope');
       } else if (parsed.scopeChanged || parsed.code === 'DRL_ROSTER_ASSIGNMENT_REQUIRED'
         || Object.keys(parsed.fields).some(key => /^(class|faculty)Assignments\./.test(key)
           && !positions.some(p => p.field === key))) {
@@ -288,15 +282,10 @@ export function RosterConfirmDialog({
     event.preventDefault();
     if (!canSave || sending.current) return;
     if (reviewed && edit) {
-      if (empty && reason.trim().length < 5) {
-        setErrors({ reason: 'Nhập lý do từ 5 đến 500 ký tự.' });
-        return;
-      }
-      const body = empty ? { ...edit, reason: reason.trim() } : edit;
-      void send({ key: requestKey(body.reason ?? ''), tag: reviewed.etag, edit: body });
+      void send({ key: requestKey(edit.reason ?? ''), changeToken: reviewed.changeToken, edit });
       return;
     }
-    if (!selection || !checked) return;
+    if (!('mode' in review) || !checked) return;
     const fields: Record<string, string> = {};
     const facultyAssignments: Record<string, FacultyAssignmentInput> = {};
     const classAssignments: Record<string, ClassAssignmentInput> = {};
@@ -318,11 +307,11 @@ export function RosterConfirmDialog({
       return;
     }
     const details = JSON.stringify(positions.map(p => `${p.field}:${selected(p)?.id}`).sort());
-    void send({ key: requestKey(details), payload: { selection, classAssignments, facultyAssignments } });
+    void send({ key: requestKey(details), payload: { selection: review, classAssignments, facultyAssignments } });
   }
 
   function renderPosition(p: Vacancy) {
-    return <AssignmentPicker key={p.field} label={p.label} fieldName={p.field} role={p.role} required
+    return <AssignmentPicker key={p.field} label={p.label} fieldName={p.field} role={p.role}
       locked={locked} value={selected(p) ?? undefined} error={errors[p.field]} formatError={rosterErrorMessage}
       advisorScope={p.role === 'ADVISOR' ? advisorScopes[p.field] ?? 'MANAGING_FACULTY' : undefined}
       onAdvisorScopeChange={scope => setAdvisorScopes(prev => ({ ...prev, [p.field]: scope }))}
@@ -342,7 +331,7 @@ export function RosterConfirmDialog({
     footer={pending ? leaving ? <>
       <button ref={recoveryFocus} type="button" className={`${kit.btn} ${kit.btnSecondary}`}
         onClick={() => setLeaving(false)}>Ở lại</button>
-      <button type="button" className={`${kit.btn} ${kit.btnDanger}`} onClick={onLeavePending}>
+      <button type="button" className={`${kit.btn} ${kit.btnDanger}`} onClick={onReloadRound}>
         Đã hiểu, tải lại danh sách
       </button>
     </> : (
@@ -352,7 +341,7 @@ export function RosterConfirmDialog({
       <button className={`${kit.btn} ${kit.btnSecondary}`} type="button" disabled={busy} onClick={close}>Quay lại</button>
       {roundChanged ? (
         <button className={`${kit.btn} ${kit.btnPrimary}`} type="button" onClick={onReloadRound}>Tải lại đợt</button>
-      ) : changed && onReload ? (
+      ) : changed ? (
         <button className={`${kit.btn} ${kit.btnPrimary}`} type="button" onClick={onReload}>Tải lại danh sách</button>
       ) : !unavailable && (
         <button className={`${kit.btn} ${empty ? kit.btnDanger : kit.btnPrimary}`} form={formId} type="submit" disabled={!canSave}>
@@ -375,17 +364,7 @@ export function RosterConfirmDialog({
       {preview.loading && <StatePanel loading />}
       {preview.error && <StatePanel error={toStatePanelError(preview.error, rosterErrorMessage)}
         onRetry={changed || unavailable ? undefined : preview.retry} />}
-      {reviewed && <EditSummary data={reviewed} current={savedScope} />}
-      {empty && <div className={formStyles.field}>
-        <label htmlFor={formId + '-reason'}>Lý do bắt buộc</label>
-        <textarea id={formId + '-reason'} rows={3} name="reason" required maxLength={500} disabled={locked}
-          aria-invalid={!!errors.reason} aria-describedby={errors.reason ? formId + '-error' : undefined}
-          value={reason} onChange={event => {
-            setReason(event.target.value);
-            setErrors(prev => omitErrorField(prev, 'reason'));
-          }} />
-        {errors.reason && <p role="alert" id={formId + '-error'} className={formStyles.fieldError}>{errors.reason}</p>}
-      </div>}
+      {reviewed && edit && <EditSummary data={reviewed} current={savedScope} edit={edit} />}
       {checked && <AdditionSummary data={checked} open={open} current={savedScope} />}
       {positions.length > 0 && <section className={styles.positions}>
         <h3>Phân công mới{missing > 0 && ` · Chọn người cho ${missing} vị trí`}</h3>

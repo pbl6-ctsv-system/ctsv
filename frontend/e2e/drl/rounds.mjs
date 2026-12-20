@@ -25,7 +25,6 @@ function scenario() {
   for (const entry of rounds.values()) {
     const draft = entry.detail.status === 'DRAFT';
     entry.detail.scope = draft ? empty : { studentCount: 14000, classCount: 396, facultyCount: 9, missingCount: 0 };
-    entry.detail.hasEverHadStudents = !draft;
     if (draft) entry.detail.allowedActions = ['update', 'delete'];
   }
   const terms = [
@@ -47,7 +46,7 @@ function scenario() {
     if (state.permission !== 'drl.round.manage') {
       result.allowedActions = [];
       delete result.scope;
-      delete result.hasEverHadStudents;
+      delete result.scheduleTag;
       if (state.permission !== 'drl.round.read') delete result.schedule;
     }
     return result;
@@ -74,7 +73,7 @@ function scenario() {
       const status = searchParams.get('status');
       const half = searchParams.get('semesterHalf');
       const year = searchParams.get('academicYear');
-      const items = [...rounds.values()].map(({ detail }) => view(detail))
+      const items = [...rounds.values()].map(({ detail: { scheduleTag, ...item } }) => view(item))
         .filter(row => (!status || row.status === status) && (!half || row.semesterCode[2] === half)
           && (!year || String(2000 + Number(row.semesterCode.slice(0, 2))) === year));
       return route.fulfill({ json: collection(url, items, state.permission === 'drl.round.manage' ? ['create'] : [],
@@ -89,7 +88,7 @@ function scenario() {
       rounds.set(roundId, {
         etag: '"created-tag"',
         detail: makeRoundDetail({ ...body, roundId, roundCode: 'AUTO-2610', status: 'DRAFT',
-          allowedActions: ['update', 'delete'], hasEverHadStudents: false, scope: empty }),
+          allowedActions: ['update', 'delete'], scope: empty }),
       });
       return route.fulfill({
         status: 201, headers: { Location: base + '/' + roundId, 'Idempotency-Replayed': 'false' },
@@ -101,9 +100,13 @@ function scenario() {
     const entry = rounds.get(id);
     if (!entry) return problem(route, 404, 'RESOURCE_NOT_FOUND');
     if (method === 'GET' && subpath === 'danh-sach-xet' && ['tong-hop', 'tong-hop-lop'].includes(group)) {
-      return route.fulfill({ headers: { ETag: '"saved-roster"' }, json: { roundId: id, groups: [] } });
+      return route.fulfill({ json: { roundId: id, groups: [] } });
     }
     if (method === 'GET' && !subpath) {
+      if (state.failNextDetail) {
+        state.failNextDetail = false;
+        return problem(route, 503, 'DEPENDENCY_UNAVAILABLE');
+      }
       const headers = state.permission === 'drl.round.manage' && entry.etag ? { ETag: entry.etag } : {};
       return route.fulfill({ headers, json: view(entry.detail) });
     }
@@ -117,13 +120,15 @@ function scenario() {
         return problem(route, 403, 'PERMISSION_REVOKED_OR_CHANGED',
           'Bạn không còn quyền chỉnh lịch đợt này.', { authzAction: 'RELOAD_CAPABILITIES' });
       }
-      if (state.stale || tag !== entry.etag) {
+      if (state.stale || tag !== entry.detail.scheduleTag) {
         state.stale = false;
         entry.etag = '"newer-version"';
+        entry.detail.scheduleTag = '"newer-schedule"';
         return problem(route, 412, 'ETAG_MISMATCH');
       }
       if (body.title !== undefined) entry.detail.title = body.title;
       entry.detail.schedule = body.schedule;
+      entry.detail.scheduleTag = '"updated-schedule-' + writes.length + '"';
       entry.etag = '"updated-' + writes.length + '"';
       return route.fulfill({ headers: { ETag: entry.etag }, json: entry.detail });
     }
@@ -269,6 +274,7 @@ test('DRL-103 · nháp và bốn mốc quá hạn vẫn sửa được, giữ kh
   assert.equal(state.writes.length, 1);
   const update = state.writes[0];
   assert.equal(update.pathname, base + '/' + DRAFT_ROUND_ID);
+  assert.equal(update.tag, `"schedule-${DRAFT_ROUND_ID}"`);
   assert.equal(update.body.title, 'Đợt bổ sung đã sửa');
   assert.deepEqual(Object.keys(update.body).sort(), ['schedule', 'title']);
   assert.equal(update.body.schedule.classStartAt, '2099-04-11T01:00:00.0000000Z');
@@ -312,7 +318,14 @@ test('DRL-103 · sửa lịch đang mở bảo toàn 100 ns, cần lý do, giữ
   assert.equal(state.writes.length, 1);
   assert.equal(state.writes[0].body.schedule.selfStartAt, '2099-03-01T17:00:00.1234567Z');
   assert.equal(state.writes[0].body.reason, 'Kéo dài hạn chấm lớp do nghỉ lễ');
+  assert.equal(state.writes[0].tag, `"schedule-${OPEN_ROUND_ID}"`);
   assert.equal(await entry(page, 'classDeadline').inputValue(), '25/03/2099 23:59');
+  state.failNextDetail = true;
+  await button(page, 'Tải lại').click();
+  await page.getByText(/Chưa cập nhật được thông tin đợt/).waitFor();
+  assert.equal(await entry(page, 'classDeadline').inputValue(), '25/03/2099 23:59');
+  assert.equal(await button(page, 'Tải lại').count(), 1);
+  assert.equal(await button(page, 'Lưu thay đổi').isDisabled(), true);
   await button(page, 'Tải lại').click();
   await page.waitForFunction(() => document.querySelector('[name="schedule.classDeadline"]')?.value === '20/03/2099 23:59');
   assert.equal(state.writes.length, 1);
@@ -322,7 +335,7 @@ test('DRL-103 · sửa lịch đang mở bảo toàn 100 ns, cần lý do, giữ
   await button(modal, 'Xác nhận thay đổi').click();
   await page.getByText('Đã lưu thông tin và lịch.').waitFor();
   assert.equal(state.writes.length, 2);
-  assert.equal(state.writes[1].tag, '"newer-version"');
+  assert.equal(state.writes[1].tag, '"newer-schedule"');
   assert.equal(state.writes[1].body.schedule.selfStartAt, '2099-03-01T17:00:00.1234567Z');
 });
 

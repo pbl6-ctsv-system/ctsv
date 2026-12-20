@@ -9,7 +9,6 @@ import {
   isActions,
   isCount,
   isId,
-  isLabel,
   isObject,
   pagination,
   parseCollection,
@@ -51,7 +50,7 @@ export interface RoundItem {
 }
 
 export interface RoundDetail extends RoundItem {
-  hasEverHadStudents?: boolean;
+  scheduleTag?: string;
 }
 
 export interface TaggedRound {
@@ -98,11 +97,6 @@ export interface DeadlineItem {
   allowedActions: string[];
 }
 
-export interface TaggedDeadline {
-  detail: DeadlineItem;
-  etag: string | null;
-}
-
 export type RoundPage = DrlCollection<RoundItem> & { meta: { academicYears?: number[] } };
 export type SemesterPage = DrlCollection<SemesterOption>;
 export type DeadlinePage = DrlCollection<DeadlineItem>;
@@ -121,87 +115,36 @@ export function isSchedule(value: unknown): value is RoundSchedule {
     && isUtcTimestamp(value.classDeadline);
 }
 
-function isRoundItem(value: unknown): value is RoundItem {
-  return isObject(value)
-    && isId(value.roundId)
-    && typeof value.roundCode === 'string'
-    && value.roundCode.trim().length > 0
+function isRoundItem(value: RoundItem) {
+  return isId(value?.roundId)
     && typeof value.title === 'string'
     && isId(value.semesterId)
-    && isLabel(value.semesterCode)
-    && isLabel(value.semesterName)
     && isId(value.formVersionId)
-    && typeof value.formCode === 'string'
-    && Number.isInteger(value.formVersion)
-    && (value.formVersion as number) > 0
-    && typeof value.formTitle === 'string'
     && isRoundStatus(value.status)
-    && (value.scope === undefined || (isObject(value.scope)
-      && isCount(value.scope.studentCount) && isCount(value.scope.classCount)
+    && (value.scope === undefined || (isCount(value.scope?.studentCount) && isCount(value.scope.classCount)
       && isCount(value.scope.facultyCount) && isCount(value.scope.missingCount)))
     && (value.schedule === undefined || isSchedule(value.schedule))
-    && (value.hasEverHadStudents === undefined || typeof value.hasEverHadStudents === 'boolean')
     && isActions(value.allowedActions);
 }
 
-function isSemesterOption(value: unknown): value is SemesterOption {
-  return isObject(value)
-    && isId(value.semesterId)
-    && typeof value.semesterCode === 'string'
-    && value.semesterCode.trim().length > 0
-    && isLabel(value.semesterName)
-    && (value.occupied === undefined || typeof value.occupied === 'boolean')
-    && isActions(value.allowedActions);
+function isDeadlineItem(value: DeadlineItem) {
+  return isId(value?.roundId) && isId(value.classRoundId) && isId(value.ballotId)
+    && isId(value.studentId) && isActions(value.allowedActions);
 }
 
-function isNullableTimestamp(value: unknown): value is string | null {
-  return value === null || isUtcTimestamp(value);
-}
-
-function isDeadlineItem(value: unknown): value is DeadlineItem {
-  return isObject(value)
-    && isId(value.roundId)
-    && isId(value.classRoundId)
-    && isId(value.evaluationClassId)
-    && isLabel(value.evaluationClassName)
-    && isId(value.ballotId)
-    && isId(value.studentId)
-    && isLabel(value.studentCode)
-    && isLabel(value.studentName)
-    && typeof value.selfConfirmed === 'boolean'
-    && isNullableTimestamp(value.classLockedAt)
-    && isUtcTimestamp(value.commonSelfDeadline)
-    && isUtcTimestamp(value.classDeadline)
-    && isNullableTimestamp(value.extendedSelfDeadline)
-    && isUtcTimestamp(value.effectiveSelfDeadline)
-    && isActions(value.allowedActions);
-}
-
-export function parseRoundDetail(data: unknown, expectedId: string, etag: string | null): TaggedRound {
-  if (!isObject(data) || !isRoundItem(data) || data.roundId !== expectedId) {
+export function parseRoundDetail(data: RoundDetail, expectedId: string, etag: string | null): TaggedRound {
+  if (!isRoundItem(data) || data.roundId !== expectedId) {
     throw new Error('Dữ liệu đợt đánh giá không khớp với đợt đã chọn.');
   }
-  const detail: RoundDetail = data;
-  const requiresTag = detail.schedule !== undefined && detail.allowedActions.length > 0;
-  return {
-    detail,
-    etag: requiresTag ? checkedTag(etag) : etag,
-  };
+  if (data.allowedActions.includes('update')) checkedTag(data.scheduleTag ?? null);
+  return { detail: data, etag: data.allowedActions.length ? checkedTag(etag) : etag };
 }
 
-function parseDeadlineDetail(
-  data: unknown,
-  expectedRoundId: string,
-  expectedBallotId: string,
-  etag: string | null,
-): TaggedDeadline {
+function parseDeadlineDetail(data: DeadlineItem, expectedRoundId: string, expectedBallotId: string): DeadlineItem {
   if (!isDeadlineItem(data) || data.roundId !== expectedRoundId || data.ballotId !== expectedBallotId) {
     throw new Error('Dữ liệu hạn tự đánh giá không khớp với phiếu đã chọn.');
   }
-  return {
-    detail: data,
-    etag: data.allowedActions.length > 0 ? checkedTag(etag) : etag,
-  };
+  return data;
 }
 
 export async function listRounds(
@@ -221,7 +164,7 @@ export async function listRounds(
   }
   if (options.academicYear) query.set('academicYear', String(options.academicYear));
   if (options.semesterHalf) query.set('semesterHalf', String(options.semesterHalf));
-  const { data } = await apiJson<unknown>(client, ROUNDS_ENDPOINT + '?' + query, { signal });
+  const { data } = await apiJson<RoundPage>(client, ROUNDS_ENDPOINT + '?' + query, { signal });
   const page: RoundPage = parseCollection(data, options.page, options.size, isRoundItem);
   const years = page.meta.academicYears;
   if (years !== undefined && (!Array.isArray(years) || !years.every(Number.isSafeInteger))) {
@@ -242,8 +185,9 @@ export async function listSemesters(
   if (term) {
     query.set('keyword', term);
   }
-  const { data } = await apiJson<unknown>(client, ROUNDS_ENDPOINT + '/hoc-ky?' + query, { signal });
-  return parseCollection(data, page, size, isSemesterOption);
+  const { data } = await apiJson<SemesterPage>(client, ROUNDS_ENDPOINT + '/hoc-ky?' + query, { signal });
+  return parseCollection(data, page, size, term => isId(term?.semesterId)
+    && (term.occupied === undefined || typeof term.occupied === 'boolean'));
 }
 
 export async function getRound(
@@ -252,7 +196,7 @@ export async function getRound(
   signal: AbortSignal,
 ): Promise<TaggedRound> {
   const id = checkedId(roundId);
-  const { data, etag } = await apiJson<unknown>(client, roundPath(id), { signal });
+  const { data, etag } = await apiJson<RoundDetail>(client, roundPath(id), { signal });
   return parseRoundDetail(data, id, etag);
 }
 
@@ -261,16 +205,12 @@ export async function createRound(
   idempotencyKey: string,
   body: CreateRoundPayload,
 ): Promise<CreateRoundReceipt> {
-  const { data, status, location, idempotencyReplayed } = await apiJson<unknown>(client, ROUNDS_ENDPOINT, {
+  const { data, status, location, idempotencyReplayed } = await apiJson<{ roundId: string }>(client, ROUNDS_ENDPOINT, {
     method: 'POST',
     idempotencyKey,
     body,
   });
-  if (status !== 201 || idempotencyReplayed === null || !isObject(data) || !isId(data.roundId)) {
-    throw new Error('Chưa xác minh được biên nhận lập đợt đánh giá.');
-  }
-  const expectedLocation = roundPath(data.roundId);
-  if (location !== expectedLocation) {
+  if (status !== 201 || idempotencyReplayed === null || !isId(data?.roundId) || location !== roundPath(data.roundId)) {
     throw new Error('Chưa xác minh được biên nhận lập đợt đánh giá.');
   }
   return { roundId: data.roundId, replayed: idempotencyReplayed };
@@ -278,14 +218,13 @@ export async function createRound(
 
 export async function editDraftRound(
   client: AuthClient,
-  roundId: string,
-  ifMatch: string,
+  round: RoundDetail,
   body: { title: string; schedule: RoundSchedule },
 ): Promise<TaggedRound> {
-  const { data, etag } = await apiJson<unknown>(client, roundPath(roundId), {
-    method: 'PATCH', ifMatch: checkedTag(ifMatch), body,
+  const { data, etag } = await apiJson<RoundDetail>(client, roundPath(round.roundId), {
+    method: 'PATCH', ifMatch: checkedTag(round.scheduleTag ?? null), body,
   });
-  return parseRoundDetail(data, roundId, etag);
+  return parseRoundDetail(data, round.roundId, etag);
 }
 
 export async function deleteDraftRound(
@@ -302,18 +241,13 @@ export async function deleteDraftRound(
 
 export async function patchRoundSchedule(
   client: AuthClient,
-  roundId: string,
-  ifMatch: string,
+  round: RoundDetail,
   body: { schedule: RoundSchedule; reason: string },
 ): Promise<TaggedRound> {
-  const id = checkedId(roundId);
-  const tag = checkedTag(ifMatch);
-  const { data, etag } = await apiJson<unknown>(client, roundPath(id) + '/lich', {
-    method: 'PATCH',
-    ifMatch: tag,
-    body,
+  const { data, etag } = await apiJson<RoundDetail>(client, roundPath(round.roundId) + '/lich', {
+    method: 'PATCH', ifMatch: checkedTag(round.scheduleTag ?? null), body,
   });
-  return parseRoundDetail(data, id, etag);
+  return parseRoundDetail(data, round.roundId, etag);
 }
 
 export async function listDeadlines(
@@ -330,7 +264,7 @@ export async function listDeadlines(
   if (options.studentId) {
     query.set('studentId', checkedId(options.studentId));
   }
-  const { data } = await apiJson<unknown>(client, roundPath(id) + '/han-tu-danh-gia?' + query, { signal });
+  const { data } = await apiJson<DeadlinePage>(client, roundPath(id) + '/han-tu-danh-gia?' + query, { signal });
   const parsed = parseCollection(data, options.page, options.size, isDeadlineItem, id);
   for (const item of parsed.items) {
     if (item.roundId !== id) {
@@ -351,27 +285,24 @@ export async function getDeadline(
   roundId: string,
   ballotId: string,
   signal: AbortSignal,
-): Promise<TaggedDeadline> {
+): Promise<DeadlineItem> {
   const rId = checkedId(roundId);
   const bId = checkedId(ballotId);
-  const { data, etag } = await apiJson<unknown>(client, `${roundPath(rId)}/phieu/${bId}/han-tu-danh-gia`, { signal });
-  return parseDeadlineDetail(data, rId, bId, etag);
+  const { data } = await apiJson<DeadlineItem>(client, `${roundPath(rId)}/phieu/${bId}/han-tu-danh-gia`, { signal });
+  return parseDeadlineDetail(data, rId, bId);
 }
 
 export async function patchDeadline(
   client: AuthClient,
   roundId: string,
   ballotId: string,
-  ifMatch: string,
   body: { extendedSelfDeadline: string | null; reason: string },
-): Promise<TaggedDeadline> {
+): Promise<DeadlineItem> {
   const rId = checkedId(roundId);
   const bId = checkedId(ballotId);
-  const tag = checkedTag(ifMatch);
-  const { data, etag } = await apiJson<unknown>(client, `${roundPath(rId)}/phieu/${bId}/han-tu-danh-gia`, {
+  const { data } = await apiJson<DeadlineItem>(client, `${roundPath(rId)}/phieu/${bId}/han-tu-danh-gia`, {
     method: 'PATCH',
-    ifMatch: tag,
     body,
   });
-  return parseDeadlineDetail(data, rId, bId, etag);
+  return parseDeadlineDetail(data, rId, bId);
 }

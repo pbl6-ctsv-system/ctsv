@@ -1,7 +1,7 @@
 import { apiJson } from '../../../shared/api/http';
 import type { AuthClient } from '../../../shared/types/api';
 import {
-  checkedId, isActions, isId, isLabel, isObject, nullableId, pagination, parseCollection, type DrlCollection,
+  checkedId, isActions, isId, isLabel, pagination, parseCollection, type DrlCollection,
 } from './codec';
 
 export interface FormReceipt {
@@ -66,39 +66,21 @@ function versionPath(id: string): string {
   return forms + '/' + checkedId(id);
 }
 
-function validBaseVersion(value: unknown): boolean {
-  return value === undefined || value === null || (typeof value === 'number' && Number.isInteger(value) && value >= 1);
+function isFormItem(item: FormItem): boolean {
+  return isId(item?.formVersionId) && isActions(item.allowedActions) && typeof item.title === 'string'
+    && typeof item.formCode === 'string' && typeof item.maxScore === 'string';
 }
 
-function isFormItem(value: unknown): value is FormItem {
-  return isObject(value) && isId(value.formVersionId) && typeof value.formCode === 'string' &&
-    typeof value.formVersion === 'number' && Number.isInteger(value.formVersion) && value.formVersion >= 1 &&
-    nullableId(value.baseFormVersionId) && validBaseVersion(value.baseFormVersion) &&
-    typeof value.title === 'string' && typeof value.maxScore === 'string' && isActions(value.allowedActions);
-}
-
-function validGroup(group: unknown): boolean {
-  if (!isObject(group) || !isId(group.groupId) || typeof group.name !== 'string' ||
-      !Number.isInteger(group.displayOrder) || typeof group.maxScore !== 'string' || !Array.isArray(group.criteria)) {
-    return false;
-  }
-  const parents = new Set<string>();
-  for (const row of group.criteria) {
-    if (isObject(row) && row.kind === 'SCORING' && typeof row.criterionId === 'string') {
-      parents.add(row.criterionId);
-    }
-  }
-  return group.criteria.every(row => {
-    if (!isObject(row) || !isId(row.criterionId) || typeof row.criterionCode !== 'string' ||
-        !Number.isInteger(row.displayOrder) || typeof row.content !== 'string' || !isLabel(row.outlineLabel)) {
-      return false;
-    }
-    if (row.kind === 'SCORING') {
-      return typeof row.maxScore === 'string' && row.parentCriterionId === null;
-    }
-    return row.kind === 'GUIDANCE' && row.maxScore === null &&
-      typeof row.parentCriterionId === 'string' && parents.has(row.parentCriterionId);
-  });
+// An orphaned note would disappear in the criteria table or inherit the wrong parent.
+function validGroup(group: FormDetail['groups'][number]): boolean {
+  if (!isId(group?.groupId) || typeof group.name !== 'string' || !Number.isInteger(group.displayOrder)
+      || typeof group.maxScore !== 'string' || !Array.isArray(group.criteria)) return false;
+  const parents = new Set(group.criteria.filter(row => row?.kind === 'SCORING').map(row => row.criterionId));
+  return group.criteria.every(row => isId(row?.criterionId) && Number.isInteger(row.displayOrder)
+    && typeof row.criterionCode === 'string' && typeof row.content === 'string'
+    && isLabel(row.outlineLabel) && (row.kind === 'SCORING'
+      ? typeof row.maxScore === 'string' && row.parentCriterionId === null
+      : row.kind === 'GUIDANCE' && row.maxScore === null && !!row.parentCriterionId && parents.has(row.parentCriterionId)));
 }
 
 export async function listForms(
@@ -108,32 +90,32 @@ export async function listForms(
   if (formCode.trim()) {
     query.set('formCode', formCode.trim());
   }
-  const { data } = await apiJson<unknown>(client, forms + '?' + query, { signal });
+  const { data } = await apiJson<FormPage>(client, forms + '?' + query, { signal });
   return parseCollection(data, page, size, isFormItem);
 }
 
 export async function getForm(client: AuthClient, id: string, signal: AbortSignal): Promise<FormDetail> {
-  const { data } = await apiJson<unknown>(client, versionPath(id), { signal });
-  if (!isObject(data) || data.formVersionId !== id) {
+  const { data } = await apiJson<FormDetail>(client, versionPath(id), { signal });
+  if (data?.formVersionId !== id) {
     throw new Error('Dữ liệu không khớp với phiên bản đã chọn.');
   }
   if (!isFormItem(data) || !isLabel(data.generalInstructions) ||
       !Array.isArray(data.groups) || !data.groups.every(validGroup) ||
       !Array.isArray(data.ratingThresholds) ||
-      data.ratingThresholds.some(row => !isObject(row) || typeof row.minScore !== 'string' || typeof row.label !== 'string')) {
+      data.ratingThresholds.some(row => typeof row?.minScore !== 'string' || typeof row.label !== 'string')) {
     throw new Error('Dữ liệu biểu mẫu chưa đầy đủ.');
   }
-  return data as unknown as FormDetail;
+  return data;
 }
 
 export async function saveForm(
   client: AuthClient, baseId: string | null, key: string, body: FormPayload,
 ): Promise<FormReceipt> {
   const path = baseId === null ? forms : versionPath(baseId) + '/phien-ban';
-  const { data, status, location, idempotencyReplayed } = await apiJson<unknown>(client, path, {
+  const { data, status, location, idempotencyReplayed } = await apiJson<FormReceipt>(client, path, {
     method: 'POST', idempotencyKey: key, body,
   });
-  if (status !== 201 || idempotencyReplayed === null || !isObject(data) || !isId(data.formVersionId)) {
+  if (status !== 201 || idempotencyReplayed === null || !isId(data?.formVersionId)) {
     throw new Error('Chưa xác minh được biên nhận tạo biểu mẫu.');
   }
   const expected = versionPath(data.formVersionId);
@@ -147,5 +129,5 @@ export async function saveForm(
       location !== expected) {
     throw new Error('Chưa xác minh được biên nhận tạo biểu mẫu.');
   }
-  return data as unknown as FormReceipt;
+  return data;
 }

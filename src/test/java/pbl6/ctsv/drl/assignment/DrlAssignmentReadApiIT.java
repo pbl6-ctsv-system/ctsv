@@ -1,7 +1,6 @@
 package pbl6.ctsv.drl.assignment;
 
 import java.util.List;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -55,11 +54,6 @@ class DrlAssignmentReadApiIT {
     @BeforeEach
     void resetSourceAndPermissions() {
         DrlManagementWebFixture.resetSourceAndPermissions();
-    }
-
-    @AfterAll
-    static void stop() {
-        DrlManagementWebFixture.stop();
     }
 
     @Test
@@ -203,7 +197,7 @@ class DrlAssignmentReadApiIT {
         String base = ASSIGNMENTS.formatted(fixture.round());
         String classroom = base + "/lop/" + ids.classRound();
         String faculty = base + "/khoa/" + ids.facultyRound();
-        String versionSql = "SELECT PhienBan FROM dbo.RLDotPhienBan WHERE DotID=?";
+        String versionSql = "SELECT PhienBan FROM dbo.RLDot WHERE ID=?";
         byte[] initialVersion = jdbc.queryForObject(versionSql, byte[].class, fixture.round());
         String overviewTag = assignmentTag(actor, base);
         String classTag = assignmentTag(actor, classroom);

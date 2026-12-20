@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
-import { errorMessage } from '../../../shared/api/error-message';
-import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { Icon } from '../../../shared/ui/Icon';
 import { StatusTag, kitStyles as kit } from '../../../shared/ui/kit';
 import type { AdvisorScope, AssignmentRole, OptionPage, RosterOption } from '../api/roster';
 import { useDebouncedPageSearch } from './drlUi';
-import { normalizeNetworkError, useDrlRead } from './useDrlRead';
+import { useDrlRead } from './useDrlRead';
 import formStyles from './DrlForm.module.css';
 import drl from './DrlChrome.module.css';
 import styles from './AssignmentPicker.module.css';
@@ -21,24 +19,15 @@ export interface AssignmentPickerProps {
   role: AssignmentRole;
   label: string;
   fieldName: string;
-  required: boolean;
   locked: boolean;
   value?: RosterOption;
   error?: string;
   advisorScope?: AdvisorScope;
   onAdvisorScopeChange?: (scope: AdvisorScope) => void;
   loadOptions: (params: AssignmentPickerLoadParams, signal: AbortSignal) => Promise<OptionPage>;
-  loadKey?: string;
-  formatError?: (error: unknown) => string;
-  allowClear?: boolean;
+  loadKey: string;
+  formatError: (error: unknown) => string;
   onSelect: (option: RosterOption | undefined) => void;
-}
-
-function defaultFormatError(error: unknown): string {
-  if (error instanceof ApiError) {
-    return errorMessage(error);
-  }
-  return normalizeNetworkError(error, 'Không thể tải danh sách lựa chọn. Vui lòng thử lại.').message;
 }
 
 export function AssignmentOptionsPager({
@@ -77,7 +66,6 @@ export function AssignmentPicker({
   role,
   label,
   fieldName,
-  required,
   locked,
   value,
   error,
@@ -86,7 +74,6 @@ export function AssignmentPicker({
   loadOptions,
   loadKey,
   formatError,
-  allowClear = false,
   onSelect,
 }: AssignmentPickerProps) {
   const uid = useId();
@@ -104,7 +91,6 @@ export function AssignmentPicker({
 
   const [open, setOpen] = useState(false);
   const { keyword: query, setKeyword: setQuery, debouncedKeyword: debouncedQuery, page, setPage } = useDebouncedPageSearch();
-  const effectiveLoadKey = loadKey ?? fieldName;
 
   const loadChoices = useCallback(
     (signal: AbortSignal) => loadOptionsRef.current(
@@ -116,13 +102,13 @@ export function AssignmentPicker({
       },
       signal,
     ),
-    [role, advisorScope, debouncedQuery, effectiveLoadKey, page],
+    [role, advisorScope, debouncedQuery, loadKey, page],
   );
 
   const searching = query.trim() !== debouncedQuery;
   const choices = useDrlRead(loadChoices, open && !locked && !value && !searching);
   const options = choices.data?.items ?? [];
-  const fetchError = choices.error ? (formatError ?? defaultFormatError)(choices.error) : undefined;
+  const fetchError = choices.error ? formatError(choices.error) : undefined;
 
   useEffect(() => {
     if (restoreFocusRef.current === 'change' && value) {
@@ -231,12 +217,12 @@ export function AssignmentPicker({
         {value ? (
           <span className={formStyles.fieldLabel}>
             {label}
-            {required && <span className={formStyles.requiredMark} aria-hidden="true"> *</span>}
+            <span className={formStyles.requiredMark} aria-hidden="true"> *</span>
           </span>
         ) : (
           <label htmlFor={inputId} className={formStyles.fieldLabel}>
             {label}
-            {required && <span className={formStyles.requiredMark} aria-hidden="true"> *</span>}
+            <span className={formStyles.requiredMark} aria-hidden="true"> *</span>
           </label>
         )}
         {role === 'ADVISOR' && advisorScope && onAdvisorScopeChange && (
@@ -284,44 +270,25 @@ export function AssignmentPicker({
                 <StatusTag tone="info" label="Theo phân công Đào tạo" />
               )}
             </span>
-            <div className={styles.pickerSelectedActions}>
-              <button
-                ref={changeBtnRef}
-                name={fieldName}
-                type="button"
-                className={`${kit.btn} ${kit.btnSecondary} ${kit.btnCompact}`}
-                disabled={locked}
-                aria-label={`Đổi ${label}`}
-                aria-invalid={Boolean(error) || undefined}
-                aria-describedby={error ? errorId : undefined}
-                onClick={() => {
-                  restoreFocusRef.current = 'input';
-                  onSelect(undefined);
-                  setPage(0);
-                  setQuery('');
-                  setOpen(true);
-                }}
-              >
-                Đổi
-              </button>
-              {allowClear && (
-                <button
-                  type="button"
-                  className={`${kit.btn} ${kit.btnSecondary} ${kit.btnCompact}`}
-                  disabled={locked}
-                  aria-label={`Bỏ chọn ${label}`}
-                  onClick={() => {
-                    restoreFocusRef.current = 'input';
-                    onSelect(undefined);
-                    setPage(0);
-                    setQuery('');
-                    setOpen(false);
-                  }}
-                >
-                  Bỏ chọn
-                </button>
-              )}
-            </div>
+            <button
+              ref={changeBtnRef}
+              name={fieldName}
+              type="button"
+              className={`${kit.btn} ${kit.btnSecondary} ${kit.btnCompact} ${styles.pickerChange}`}
+              disabled={locked}
+              aria-label={`Đổi ${label}`}
+              aria-invalid={Boolean(error) || undefined}
+              aria-describedby={error ? errorId : undefined}
+              onClick={() => {
+                restoreFocusRef.current = 'input';
+                onSelect(undefined);
+                setPage(0);
+                setQuery('');
+                setOpen(true);
+              }}
+            >
+              Đổi
+            </button>
           </div>
         ) : (
           <>

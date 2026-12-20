@@ -11,7 +11,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -83,11 +82,6 @@ class DrlRosterConcurrencyAndReceiptIT {
     @BeforeEach
     void resetSourceAndPermissions() {
         DrlManagementWebFixture.resetSourceAndPermissions();
-    }
-
-    @AfterAll
-    static void stop() {
-        DrlManagementWebFixture.stop();
     }
 
     @Test
@@ -229,7 +223,7 @@ class DrlRosterConcurrencyAndReceiptIT {
     }
 
     @Test
-    void secondTransactionWaitsDeterministicallyOnRoundLockAndV17ProtectsCrossRoundDuplicate() throws Exception {
+    void secondTransactionWaitsOnRoundLockAndSemesterConstraintRejectsCrossRoundDuplicate() throws Exception {
         var fixture = seed(false, OpenWindow.AFTER);
         long actor = manager();
         candidateSource(fixture, List.of(eligible(fixture.first(), fixture.classroom())));
@@ -267,8 +261,9 @@ class DrlRosterConcurrencyAndReceiptIT {
                 "INSERT dbo.RLLopDot(KhoaDotID, LopID) VALUES (?, ?)",
                 facultyRound, fixture.classroom().id());
         DrlSqlTestSupport.inRollback(jdbc.getDataSource(), (connection, txJdbc) ->
-                DrlSqlTestSupport.assertSqlError(51711, () -> txJdbc.update(
-                        "INSERT dbo.RLPhieu (LopDotID, SinhVienID) VALUES (?, ?)", classRound, fixture.first())));
+                DrlSqlTestSupport.assertSqlError(2627, "UQ_RLPhieu_HocKy_SinhVien", () -> txJdbc.update(
+                        "INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID) VALUES (?, ?, ?)",
+                        classRound, fixture.first(), fixture.semester())));
     }
 
     @Test

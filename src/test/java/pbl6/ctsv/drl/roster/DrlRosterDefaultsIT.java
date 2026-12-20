@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -63,11 +62,6 @@ class DrlRosterDefaultsIT {
     @BeforeEach
     void resetSourceAndPermissions() {
         DrlManagementWebFixture.resetSourceAndPermissions();
-    }
-
-    @AfterAll
-    static void stop() {
-        DrlManagementWebFixture.stop();
     }
 
     @Test

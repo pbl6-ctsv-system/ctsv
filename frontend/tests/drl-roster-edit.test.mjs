@@ -9,6 +9,7 @@ resolver.deregister();
 
 const base = '/api/ctsv/drl/quan-ly/dot/19/danh-sach-xet';
 const signal = new AbortController().signal;
+const changeToken = '0123456789abcdef'.repeat(4);
 const group = {
   evaluationClassId: '105', evaluationClassName: '22T2',
   facultyId: '10', facultyName: 'Khoa CNTT', classType: 'COMBINED',
@@ -20,7 +21,7 @@ test('roster reads saved IDs and corresponding ballots independently from eligib
   const client = {
     async request(path) {
       if (path === `${base}/tong-hop`) {
-        return Response.json({ roundId: '19', groups: [group] }, { headers: { ETag: '"saved"' } });
+        return Response.json({ roundId: '19', groups: [group] });
       }
       assert.equal(path, `${base}/tong-hop-lop?compact=true`);
       return Response.json({
@@ -29,7 +30,7 @@ test('roster reads saved IDs and corresponding ballots independently from eligib
     },
   };
   const saved = await api.getSavedRosterSummary(client, '19', signal);
-  assert.equal(saved.etag, '"saved"');
+  assert.deepEqual(saved, { roundId: '19', groups: [group] });
   assert.equal(saved.groups[0].studentIds[0], '9007199254740993');
   assert.deepEqual(saved.groups[0].ballotIds, ['701']);
   const candidates = await api.getCandidateRosterSummary(client, '19', signal);
@@ -70,7 +71,7 @@ test('saved row can show confirmation, original class and cohort, without accept
   assert.equal(url.searchParams.get('studentOnly'), 'true');
 });
 
-test('edit uses the saved version at preview and the reviewed version at commit, then checks the edit receipt', async () => {
+test('clear roster sends only IDs to preview and confirms its impact without a reason or If-Match', async () => {
   const calls = [];
   const edit = { addStudentIds: [], removeBallotIds: ['701'] };
   const key = '337b8e85-3915-4a48-8d2c-a2d885f6f744';
@@ -81,7 +82,8 @@ test('edit uses the saved version at preview and the reviewed version at commit,
         return Response.json({
           addedCount: 0, removedCount: 1, studentCount: 0, facultyCount: 0, classCount: 0,
           removedClasses: [{ id: '105', name: '22T2' }], removedFaculties: [{ id: '10', name: 'CNTT' }],
-        }, { headers: { ETag: '"reviewed"' } });
+          changeToken,
+        });
       }
       return Response.json({
         roundId: '19', committedAt: '2026-12-19T03:00:00Z', consideredCount: 1,
@@ -89,34 +91,35 @@ test('edit uses the saved version at preview and the reviewed version at commit,
       }, { headers: { 'Idempotency-Replayed': 'false' } });
     },
   };
-  const checked = await api.checkRosterEdit(client, '19', edit, '"saved"', signal);
+  const checked = await api.checkRosterEdit(client, '19', edit, signal);
   assert.equal(checked.studentCount, 0);
   assert.equal(checked.removedClasses[0].name, '22T2');
-  assert.equal(calls[0].headers['If-Match'], '"saved"');
+  assert.equal(calls[0].headers['If-Match'], undefined);
   assert.deepEqual(calls[0].body, edit);
-  const command = { ...edit, reason: 'Chọn nhầm Khoa' };
-  const { receipt } = await api.commitRosterEdit(client, '19', key, command, checked.etag);
+  const { receipt } = await api.commitRosterEdit(client, '19', key, edit, checked.changeToken);
   assert.equal(calls[1].path, base);
   assert.equal(calls[1].method, 'PATCH');
-  assert.equal(calls[1].headers['If-Match'], '"reviewed"');
+  assert.equal(calls[1].headers['If-Match'], undefined);
   assert.equal(calls[1].headers['Idempotency-Key'], key);
-  assert.deepEqual(calls[1].body, command);
+  assert.deepEqual(calls[1].body, { ...edit, changeToken });
   assert.equal(receipt.removedCount, 1);
   const replay = await api.getRosterReceipt(client, '19', key, signal, 'EDIT_DRAFT');
   assert.equal(calls[2].path, `${base}/bien-nhan?operation=EDIT_DRAFT`);
   assert.equal(calls[2].headers['Idempotency-Key'], key);
   assert.deepEqual(replay, receipt);
-  await assert.rejects(api.commitRosterEdit(client, '19', key, command, 'W/"reviewed"'));
+  await assert.rejects(api.commitRosterEdit(client, '19', key, edit, 'W/"reviewed"'));
   assert.equal(calls.length, 3);
 });
 
-test('a changed version is a known conflict, never a lost reply to replay', async () => {
+test('a changed impact is a known conflict, never a lost reply to replay', async () => {
   const { ApiError } = await import('../src/shared/auth/auth-client.mjs');
-  const error = errors.parseRosterWriteError(new ApiError(412, 'ETAG_MISMATCH', []));
+  const error = errors.parseRosterWriteError(new ApiError(409, 'DRL_ROSTER_SCOPE_CHANGED', []));
   assert.equal(error.uncertain, false);
-  assert.equal(error.stale, true);
-  assert.equal(errors.parseRosterWriteError(new ApiError(409, 'DRL_ROSTER_SCOPE_CHANGED', [])).stale, false);
-  assert.match(error.message, /danh sách xét/i);
+  assert.equal(error.scopeChanged, true);
+  assert.match(error.message, /kiểm tra lại/i);
+  const detail = 'Không thể gỡ Khoa vì có lớp đã phát sinh nghiệp vụ.';
+  const failure = new ApiError(409, 'DRL_CLASS_RESULT_LOCKED', [], { detail });
+  assert.equal(errors.rosterErrorMessage(failure), detail);
 });
 
 test('legacy receipt accepts only seven-digit SQL precision padded to nine UTC digits by Instant', async () => {
@@ -143,13 +146,42 @@ test('an edit rejected after the round opened asks the operator to refresh the r
   assert.match(conflict.message, /bỏ.*chưa lưu/i);
 });
 
+test('edit skips students already attached and counts them alongside actual additions and removals', async () => {
+  const edit = { addStudentIds: ['81', '82'], removeBallotIds: ['701'], reason: '  Sai lớp  ' };
+  const key = '337b8e85-3915-4a48-8d2c-a2d885f6f744';
+  const receipt = {
+    roundId: '19', committedAt: '2026-12-19T03:00:00Z', consideredCount: 3,
+    addedCount: 1, removedCount: 1, skippedCount: 1, skippedByReason: { ALREADY_IN_ROUND: 1 }, firstSave: false,
+  };
+  const client = { request: async (path, init) => {
+    const body = JSON.parse(init.body);
+    if (path === base + '/kiem-tra') {
+      assert.deepEqual(body, { addStudentIds: ['81', '82'], removeBallotIds: ['701'] });
+      return Response.json({ addedCount: 1, removedCount: 1, studentCount: 4, classCount: 2, facultyCount: 1,
+        removedClasses: [], removedFaculties: [], changeToken });
+    }
+    assert.deepEqual(body, { ...edit, reason: 'Sai lớp', changeToken });
+    return Response.json(receipt, { headers: { 'Idempotency-Replayed': 'false' } });
+  } };
+  const preview = await api.checkRosterEdit(client, '19', edit, signal);
+  assert.equal(preview.addedCount, 1);
+  const saved = await api.commitRosterEdit(client, '19', key, edit, preview.changeToken);
+  assert.deepEqual(saved.receipt, receipt);
+  for (const invalid of [{ consideredCount: 2 }, { skippedByReason: { UNAVAILABLE_FOR_ROUND: 1 } }]) {
+    await assert.rejects(api.getRosterReceipt({ request: async () => Response.json({ ...receipt, ...invalid }) },
+      '19', key, signal, 'EDIT_DRAFT'), /Biên nhận/);
+  }
+});
+
 test('a partial or mismatched edit preview cannot authorize an unreviewed removal', async () => {
   const edit = { addStudentIds: ['81'], removeBallotIds: ['701'] };
-  const client = { request: async () => Response.json({
-    addedCount: 0, removedCount: 1, studentCount: 0, classCount: 0, facultyCount: 0,
-    removedClasses: [], removedFaculties: [],
-  }, { headers: { ETag: '"reviewed"' } }) };
-  await assert.rejects(api.checkRosterEdit(client, '19', edit, '"saved"', signal), /thay đổi|không hợp lệ/);
+  for (const invalid of [{ addedCount: 2 }, { removedCount: 0 }, { changeToken: undefined }, { changeToken: 'a'.repeat(63) }]) {
+    const client = { request: async () => Response.json({
+      addedCount: 1, removedCount: 1, studentCount: 1, classCount: 1, facultyCount: 1,
+      removedClasses: [], removedFaculties: [], changeToken, ...invalid,
+    }) };
+    await assert.rejects(api.checkRosterEdit(client, '19', edit, signal), /thay đổi|không hợp lệ/);
+  }
 });
 
 test('empty edits, over-limit selections and too-short reasons never leave the browser', async () => {
@@ -160,7 +192,7 @@ test('empty edits, over-limit selections and too-short reasons never leave the b
     { addStudentIds: [], removeBallotIds: Array.from({ length: 20_001 }, (_, i) => String(i + 1)) },
     { addStudentIds: [], removeBallotIds: ['701'], reason: ' a  ' },
   ]) {
-    await assert.rejects(api.checkRosterEdit(client, '19', edit, '"saved"', signal));
+    await assert.rejects(api.checkRosterEdit(client, '19', edit, signal));
   }
   assert.equal(calls, 0);
 });

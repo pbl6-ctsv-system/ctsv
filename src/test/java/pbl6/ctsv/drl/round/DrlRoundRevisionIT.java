@@ -58,7 +58,7 @@ class DrlRoundRevisionIT {
     }
 
     private static byte[] aggregateVersion(JdbcTemplate jdbc, long round) {
-        return jdbc.queryForObject("SELECT PhienBan FROM dbo.RLDotPhienBan WHERE DotID = ?", byte[].class, round);
+        return jdbc.queryForObject("SELECT PhienBan FROM dbo.RLDot WHERE ID = ?", byte[].class, round);
     }
 
     private static void withRound(BiConsumer<JdbcTemplate, Long> scenario) throws Exception {

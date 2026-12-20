@@ -114,7 +114,7 @@ class DrlM3SchemaIT {
     }
 
     @Test
-    void multiBallotLedgerAppendKeepsFrozenBallotsAndRollsBackCompanionsAndRevision() throws Exception {
+    void multiBallotLedgerAppendKeepsFrozenBallotsAndRollsBackRevision() throws Exception {
         rolledBack((connection, jdbc) -> {
             var data = scoredRound(jdbc);
             DrlDossierFixture.closeClass(jdbc, data.classRound());
@@ -127,8 +127,6 @@ class DrlM3SchemaIT {
             jdbc.update("INSERT dbo.RLDotPhienBanKetQua (DotID) VALUES (?)", data.round());
             var firstRoot = ballotHash(jdbc, data.first());
             var secondRoot = ballotHash(jdbc, data.second());
-            var firstCompanion = companion(jdbc, data.first());
-            var secondCompanion = companion(jdbc, data.second());
             var savepoint = connection.setSavepoint();
             // Model the future caller's revision write in the same transaction as the append.
             jdbc.update("UPDATE dbo.RLDotPhienBanKetQua SET PhienBanKetQua = 3 WHERE DotID = ?", data.round());
@@ -147,16 +145,12 @@ class DrlM3SchemaIT {
                     data.second(), rating, rating, file, actor)).isEqualTo(3);
             assertThat(ballotHash(jdbc, data.first())).isEqualTo(firstRoot);
             assertThat(ballotHash(jdbc, data.second())).isEqualTo(secondRoot);
-            assertAdvanced(jdbc, data.first(), firstCompanion);
-            assertAdvanced(jdbc, data.second(), secondCompanion);
             assertThat(ledgerCount(jdbc, data)).isEqualTo(3);
             assertThat(revision(jdbc, data.round())).isEqualTo(3);
 
             connection.rollback(savepoint);
             assertThat(ledgerCount(jdbc, data)).isZero();
             assertThat(revision(jdbc, data.round())).isZero();
-            assertRestored(jdbc, data.first(), firstCompanion);
-            assertRestored(jdbc, data.second(), secondCompanion);
         });
     }
 
@@ -378,9 +372,9 @@ class DrlM3SchemaIT {
                             SELECT CONCAT(?, '-', n), ? FROM nums
                             """, roundCode + "-F" + f + "C" + c, classroom);
                     jdbc.update("""
-                            INSERT dbo.RLPhieu (LopDotID, SinhVienID)
-                            SELECT ?, id FROM dbo.sinh_vien WHERE lop_hien_tai_id = ?
-                            """, classRound, classroom);
+                            INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID)
+                            SELECT ?, id, ? FROM dbo.sinh_vien WHERE lop_hien_tai_id = ?
+                            """, classRound, term, classroom);
                     if (r == 0 && f == 0 && c == 0) {
                         targetRound = round;
                         targetFacultyRound = facultyRound;
@@ -475,8 +469,8 @@ class DrlM3SchemaIT {
                 """, code, term, form);
         long facultyRound = insert(jdbc, "INSERT dbo.RLKhoaDot (DotID, KhoaID) VALUES (?, ?)", round, faculty);
         long classRound = insert(jdbc, "INSERT dbo.RLLopDot (KhoaDotID, LopID) VALUES (?, ?)", facultyRound, classroom);
-        long first = ballot(jdbc, classroom, classRound);
-        long second = ballot(jdbc, classroom, classRound);
+        long first = ballot(jdbc, classroom, classRound, term);
+        long second = ballot(jdbc, classroom, classRound, term);
         long criterion = DrlFormFixture.criterionId(jdbc, form, 1, "SCORE");
         jdbc.update("UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ?", round);
         jdbc.update("INSERT dbo.RLPhieuDiemCT (PhieuID, BieuMauCTID, DiemCN) VALUES (?, ?, 82)", first, criterion);
@@ -486,10 +480,11 @@ class DrlM3SchemaIT {
         return new ScoredRound(round, form, classRound, first, second);
     }
 
-    private static long ballot(JdbcTemplate jdbc, long classroom, long classRound) {
+    private static long ballot(JdbcTemplate jdbc, long classroom, long classRound, long term) {
         long student = insert(jdbc, "INSERT dbo.sinh_vien (mssv, lop_hien_tai_id) VALUES (?, ?)",
                 "M3-" + UUID.randomUUID(), classroom);
-        return insert(jdbc, "INSERT dbo.RLPhieu (LopDotID, SinhVienID) VALUES (?, ?)", classRound, student);
+        return insert(jdbc, "INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID) VALUES (?, ?, ?)",
+                classRound, student, term);
     }
 
     private static long actor(JdbcTemplate jdbc) {
@@ -537,23 +532,6 @@ class DrlM3SchemaIT {
                 """, byte[].class, ballot);
     }
 
-    private static BallotVersion companion(JdbcTemplate jdbc, long ballot) {
-        return jdbc.queryForObject("SELECT LanGhi, PhienBan FROM dbo.RLPhieuPhienBan WHERE PhieuID = ?",
-                (row, i) -> new BallotVersion(row.getLong(1), row.getBytes(2)), ballot);
-    }
-
-    private static void assertAdvanced(JdbcTemplate jdbc, long ballot, BallotVersion before) {
-        var after = companion(jdbc, ballot);
-        assertThat(after.count()).isEqualTo(before.count() + 1);
-        assertThat(after.token()).isNotEqualTo(before.token());
-    }
-
-    private static void assertRestored(JdbcTemplate jdbc, long ballot, BallotVersion before) {
-        var restored = companion(jdbc, ballot);
-        assertThat(restored.count()).isEqualTo(before.count());
-        assertThat(restored.token()).isEqualTo(before.token());
-    }
-
     private static int ledgerCount(JdbcTemplate jdbc, ScoredRound data) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLDieuChinhDiem WHERE PhieuID IN (?, ?)", Integer.class,
                 data.first(), data.second());
@@ -577,7 +555,6 @@ class DrlM3SchemaIT {
 
     private record PlanSeed(long roundId, long facultyRoundId, long classRoundId, long studentId) {}
     private record ScoredRound(long round, long form, long classRound, long first, long second) {}
-    private record BallotVersion(long count, byte[] token) {}
     private record Result(BigDecimal selfTotal, BigDecimal classTotal, BigDecimal classSnapshot, String classSource,
                           BigDecimal officeTotal, BigDecimal finalTotal, String classRating, String finalRating,
                           boolean published) {}

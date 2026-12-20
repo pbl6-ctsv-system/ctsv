@@ -57,11 +57,12 @@ export function AssignmentEditor({
   const [advisorScope, setAdvisorScope] = useState<AdvisorScope>('MANAGING_FACULTY');
   const [pick, setPick] = useState<RosterOption>();
   const [reason, setReason] = useState('');
-  const [failure, setFailure] = useState<{ message: string; reload: boolean }>();
+  const [failure, setFailure] = useState<{ message: string; reload: boolean; reason?: boolean }>();
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const mounted = useRef(true);
   const input = useRef<HTMLInputElement>(null);
+  const reasonInput = useRef<HTMLTextAreaElement>(null);
   const search = useDebouncedPageSearch();
   const { debouncedKeyword: keyword, page, setPage } = search;
   const loadingSearch = keyword !== search.keyword.trim();
@@ -95,6 +96,9 @@ export function AssignmentEditor({
   useEffect(() => {
     if (active && row) input.current?.focus({ preventScroll: true });
   }, [active, row]);
+  useLayoutEffect(() => {
+    if (failure?.reason && !busy) reasonInput.current?.focus();
+  }, [failure, busy]);
 
   function select(person?: RosterOption) {
     setPick(person);
@@ -105,7 +109,7 @@ export function AssignmentEditor({
   async function save() {
     if (!row || !etag || !pick || pick.id === before?.id || stale || sending.current || failure?.reload) return;
     if (open && reason.trim().length < 5) {
-      setFailure({ message: 'Nhập lý do thay đổi từ 5 đến 500 ký tự.', reload: false });
+      setFailure({ message: 'Nhập lý do thay đổi từ 5 đến 500 ký tự.', reload: false, reason: true });
       return;
     }
     sending.current = true;
@@ -131,7 +135,9 @@ export function AssignmentEditor({
           return;
         }
         const parsed = parseAssignmentWriteError(error);
-        setFailure({ message: parsed.message, reload: parsed.reloadSuggested || !parsed.code });
+        const reasonError = open && parsed.fields.reason;
+        setFailure({ message: reasonError || parsed.message, reason: !!reasonError,
+          reload: parsed.reloadSuggested || !parsed.code });
       }
     } finally {
       sending.current = false;
@@ -153,7 +159,8 @@ export function AssignmentEditor({
         {pick && <div className={styles.picked} role="status">Đã chọn · {nameOf(pick)}</div>}
         {open && !stale && <label className={styles.reason}>
           Lý do thay đổi *
-          <textarea value={reason} rows={2} placeholder="Nhập lý do" required maxLength={500}
+          <textarea ref={reasonInput} value={reason} rows={2} placeholder="Nhập lý do" required maxLength={500}
+            aria-invalid={failure?.reason} aria-describedby={failure?.reason ? uid + '-error' : undefined}
             disabled={busy || needsReload} onChange={event => {
               const value = event.target.value;
               setReason(value);
@@ -161,7 +168,7 @@ export function AssignmentEditor({
               setFailure(undefined);
             }} />
         </label>}
-        {failure && <p className={styles.error} role="alert">{failure.message}</p>}
+        {failure && <p id={uid + '-error'} className={styles.error} role="alert">{failure.message}</p>}
         <div className={styles.actions}>
           <button type="button" className={`${kit.btn} ${kit.btnSecondary}`} disabled={busy} onClick={onClose}>Hủy</button>
           {needsReload ? (

@@ -1,21 +1,22 @@
 package pbl6.ctsv.drl.assignment;
 
-import org.junit.jupiter.api.Tag;
-import pbl6.ctsv.drl.fixture.DrlDossierFixture;
-import pbl6.ctsv.drl.fixture.DrlManagementWebFixture;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
+import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
+import pbl6.ctsv.drl.exception.DrlProblem;
+import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture.Fixture;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture.OpenWindow;
-import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
+import pbl6.ctsv.drl.fixture.DrlManagementWebFixture;
+import pbl6.ctsv.drl.repository.assignment.DrlAssignmentRepository;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 import pbl6.ctsv.foundation.api.StaffReferenceSource.FacultyPosition;
 import pbl6.ctsv.foundation.api.StaffReferenceSource.Staff;
@@ -24,6 +25,7 @@ import pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterIdentity;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRolePresence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -81,9 +83,19 @@ class DrlAssignmentApiIT {
         DrlManagementWebFixture.resetSourceAndPermissions();
     }
 
-    @AfterAll
-    static void stop() {
-        DrlManagementWebFixture.stop();
+    @Test
+    void openingWriteRequiresAReviewedStartWarningWhenTheWindowHasJustStarted() throws Exception {
+        long actor = manager();
+        long round = assignmentFixture(actor, true, OpenWindow.ACTIVE).round();
+        var store = new DrlAssignmentRepository(jdbc);
+        // Simulate a preview taken just before BatDauSV with the same round version.
+        fixtures.executeWithoutResult(tx -> {
+            var version = store.version(round, null, null);
+            assertThatThrownBy(() -> store.open(actor, round, version, false))
+                    .isInstanceOfSatisfying(DrlProblem.class, ex -> assertThat(ex.errorCode()).isEqualTo("ETAG_MISMATCH"));
+        });
+        assertThat(jdbc.queryForObject("SELECT TrangThai FROM dbo.RLDot WHERE ID=?", Integer.class, round)).isZero();
+        assertThat(actions(actor)).isEmpty();
     }
 
     @Test
@@ -475,7 +487,7 @@ class DrlAssignmentApiIT {
     }
 
     @Test
-    void failureToRecordTheActorRollsBackBothTheDataAndCompanionVersions() throws Exception {
+    void failureToRecordTheActorRollsBackBothTheDataAndRowversions() throws Exception {
         long actor = manager();
         var fixture = assignmentFixture(actor, true);
         String base = ASSIGNMENTS.formatted(fixture.round());
@@ -624,6 +636,20 @@ class DrlAssignmentApiIT {
                 """).andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.errorCode").value("DRL_ROSTER_ASSIGNMENT_REQUIRED"))
                 .andExpect(jsonPath("$.errors[*].field", containsInAnyOrder("leaderStudentId", "advisorStaffId")));
+    }
+
+    @Test
+    void unchangedDraftRepresentativeIsNotRevalidatedAfterLeavingService() throws Exception {
+        long actor = manager();
+        var fixture = assignmentFixture(actor, true);
+        String faculty = ASSIGNMENTS.formatted(fixture.round()) + "/khoa/" + scopeIds(fixture.round()).facultyRound();
+        when(STAFF.findServingStaffByUnitGroup(SNAPSHOT, "199")).thenReturn(List.of());
+        String tag = assignmentTag(actor, faculty);
+        save(actor, faculty, tag, facultyBody(fixture))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.errorCode").value("DRL_NO_CHANGE"));
+        assertThat(assignmentTag(actor, faculty)).isEqualTo(tag);
+        assertThat(actions(actor)).isEmpty();
     }
 
     @Test

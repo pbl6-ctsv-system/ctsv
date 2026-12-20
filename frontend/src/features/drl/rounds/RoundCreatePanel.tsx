@@ -83,7 +83,7 @@ export function RoundCreatePanel({ client, prefill, onCancel, onCreated }: Props
       setCreated(await createRound(client, command.key, command.body));
       setPending(undefined);
     } catch (cause) {
-      const parsed = parseRoundWriteError(cause, ROUND_FIELDS, true);
+      const parsed = parseRoundWriteError(cause, ROUND_FIELDS);
       setPending(parsed.uncertain ? command : undefined);
       setFailure(parsed.message);
       invalid(parsed.fields);

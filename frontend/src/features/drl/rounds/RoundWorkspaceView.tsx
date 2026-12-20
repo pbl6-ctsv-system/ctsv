@@ -314,6 +314,8 @@ export function RoundWorkspaceView({
         + (replayed ? ' Đã đối chiếu biên nhận.' : '') });
     selectionDirty(false);
     setRosterRevision(n => n + 1);
+    // A receipt confirms the change, but only a fresh read can supply totals and a deletion tag.
+    setTagged({ detail: { ...detail, scope: undefined }, etag: null });
     clearOverview();
     void reload();
     if (detail.status === 'OPEN') onRefreshAuthz?.();
@@ -380,7 +382,7 @@ export function RoundWorkspaceView({
         {notice && <NoticeBanner tone={notice.tone} action={
           <button type="button" className={`${kit.btn} ${kit.btnCompact}`} onClick={() => setNotice(undefined)}>Đóng</button>
         }>{notice.text}</NoticeBanner>}
-        {readError && <NoticeBanner tone="err" action={<button className={kit.btn} onClick={reload}>Tải lại</button>}>
+        {readError && tab !== 'lich' && <NoticeBanner tone="err" action={<button type="button" className={kit.btn} onClick={reload}>Tải lại</button>}>
           Chưa cập nhật được thông tin đợt. Hãy tải lại trước khi tiếp tục.
         </NoticeBanner>}
         <EditorialTabs baseId={id} ariaLabel="Quản lý đợt đánh giá" activeTab={tab} tabs={tabs}
@@ -388,7 +390,7 @@ export function RoundWorkspaceView({
       </div>
 
       {panel('lich', (tab === 'lich' || dirty.lich) && (
-        <SchedulePanel client={client} tagged={tagged} canManage={canManage}
+        <SchedulePanel client={client} tagged={tagged} canManage={canManage} refreshFailed={!!readError}
           canDelete={!dirty['danh-sach-xet'] && !dirty['phan-cong']}
           onDirtyChange={scheduleDirty} onBusyChange={setBusy}
           onSaved={result => {
@@ -400,7 +402,7 @@ export function RoundWorkspaceView({
           onDeleted={onDeleted} onReload={reload} />
       ))}
       {canManage && panel('danh-sach-xet', (tab === 'danh-sach-xet' || rosterVisited) && (
-        <RosterTab client={client} round={detail} active={tab === 'danh-sach-xet'} refreshTick={rosterRevision}
+        <RosterTab overlay={overlay} client={client} round={detail} active={tab === 'danh-sach-xet'} refreshTick={rosterRevision}
           beginEdit={beginEdit} onDirtyChange={selectionDirty} onBusyChange={setBusy}
           blockedReason={dirty['phan-cong'] ? 'Hãy lưu hoặc hủy phân công đang chỉnh sửa trước khi lưu danh sách.' : undefined}
           onInspectorOpenChange={setInspection} onReloadRound={() => void reloadRosterRound()} onCommitted={rosterSaved} />
@@ -411,7 +413,7 @@ export function RoundWorkspaceView({
           emptyAction={!readonly ? <button className={`${kit.btn} ${kit.btnPrimary}`} onClick={() => go('danh-sach-xet')}>
             {dirty['danh-sach-xet'] ? 'Xem lựa chọn' : 'Chọn sinh viên'}</button> : undefined} />
       ) : assignmentError ? <StatePanel error={assignmentError} onRetry={loadOverview} /> : overview ? (
-        <AssignmentsTab client={client} overview={overview} active={tab === 'phan-cong'} focusIssues={focusIssues}
+        <AssignmentsTab overlay={overlay} client={client} overview={overview} active={tab === 'phan-cong'} focusIssues={focusIssues}
           onDirtyChange={assignmentDirty} onBusyChange={setBusy} onInspectorOpenChange={setInspection}
           onUpdated={assignmentSaved} onReload={loadOverview} onForbidden={denyWorkspace} />
       ) : tab === 'phan-cong' && <StatePanel loading />)}

@@ -63,11 +63,13 @@ public class RlDot extends DrlEntity {
     @Column(name = "`PhienBanKetQuaCongBo`")
     private Long phienBanKetQuaCongBo;
 
-    @Column(name = "`DaTungCoSinhVien`", nullable = false, insertable = false, updatable = false)
-    private Boolean daTungCoSinhVien;
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "`PhienBan`", nullable = false, insertable = false, updatable = false,
+            length = 8, columnDefinition = "rowversion")
+    private byte[] phienBan;
 
-    public Boolean getDaTungCoSinhVien() {
-        return daTungCoSinhVien;
+    public byte[] getPhienBan() {
+        return phienBan == null ? null : phienBan.clone();
     }
 
     public String getMaDot() {

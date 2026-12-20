@@ -337,12 +337,14 @@ test('partial read responses reject into the retry path before showing actions o
   await assert.rejects(api.listForms(response({ items: [] }), '', 0, signal));
   const partial = { ...detail, groups: [{ ...detail.groups[0], criteria: null }] };
   await assert.rejects(api.getForm(response(partial), detail.formVersionId, signal));
+  await assert.rejects(api.getForm(response({ ...detail, title: undefined }), detail.formVersionId, signal));
+  await assert.rejects(api.getForm(response({ ...detail, ratingThresholds: [{ minScore: '0.0' }] }), detail.formVersionId, signal));
   for (const key of ['name', 'groupId', 'displayOrder']) {
     const incomplete = structuredClone(detail);
     delete incomplete.groups[0][key];
     await assert.rejects(api.getForm(response(incomplete), detail.formVersionId, signal), 'missing group.' + key);
   }
-  for (const key of ['maxScore', 'outlineLabel', 'displayOrder']) {
+  for (const key of ['maxScore', 'outlineLabel', 'displayOrder', 'criterionCode', 'content']) {
     const incomplete = structuredClone(detail);
     delete incomplete.groups[0].criteria[1][key];
     await assert.rejects(api.getForm(response(incomplete), detail.formVersionId, signal), 'missing criterion.' + key);

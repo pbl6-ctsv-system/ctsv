@@ -85,11 +85,13 @@ export function rosterScenario({
   previewDrift = false, splitClass = false, openingAt,
 } = {}) {
   const roundId = { DRAFT: DRAFT_ROUND_ID, OPEN: OPEN_ROUND_ID, PUBLISHED: PUBLISHED_ROUND_ID }[status];
-  const root = '/api/ctsv/drl/quan-ly/dot/' + roundId;
+  const rounds = '/api/ctsv/drl/quan-ly/dot';
+  const root = rounds + '/' + roundId;
   let groups = fullSchool ? school() : [...small];
   if (splitClass) groups.push({ ...group(1, 'KS'), studentIds: ['10005'] });
   const attached = new Set(initial);
-  let ever = attached.size > 0;
+  let changeToken = 'a'.repeat(64);
+  let deleted = false;
   let extraClass = false;
   let schedule;
   const receipts = new Map();
@@ -99,8 +101,12 @@ export function rosterScenario({
 
   function details() {
     const data = makeRoundDetail({ roundId, status,
-      scope: { ...scope(rosterIndex(groups, attached, true)), missingCount: 0 }, hasEverHadStudents: ever });
-    if (schedule) data.schedule = schedule;
+      scope: { ...scope(rosterIndex(groups, attached, true)), missingCount: 0 } });
+    if (status === 'DRAFT' && attached.size === 0) data.allowedActions.push('delete');
+    if (schedule) {
+      data.schedule = schedule;
+      data.scheduleTag = '"extended-schedule"';
+    }
     if (expired) data.schedule = {
       selfStartAt: '2024-01-01T00:00:00Z', commonSelfDeadline: '2024-02-01T00:00:00Z',
       classStartAt: '2024-02-01T00:00:00Z', classDeadline: '2024-03-01T00:00:00Z',
@@ -114,10 +120,25 @@ export function rosterScenario({
     const headers = req.headers();
     const key = headers['idempotency-key'];
     const etag = headers['if-match'];
-    if (url.pathname === root && method === 'GET') {
-      return route.fulfill({ headers: status === 'PUBLISHED' ? {} : { ETag: '"round"' }, json: details() });
+    if (deleted && url.pathname === rounds && method === 'GET') {
+      return route.fulfill({ json: collection(url, [], ['create'], { academicYears: [] }) });
+    }
+    if (url.pathname === root && method === 'GET' && !deleted) {
+      if (failures[0] === 'DETAIL_UNAVAILABLE') {
+        failures.shift();
+        return problem(route, 503, 'DEPENDENCY_UNAVAILABLE');
+      }
+      const tag = attached.size ? '"round"' : '"round-empty"';
+      return route.fulfill({ headers: status === 'PUBLISHED' ? {} : { ETag: tag }, json: details() });
+    }
+    if (url.pathname === root && method === 'DELETE' && !deleted && status === 'DRAFT' && !attached.size) {
+      writes.push({ method, etag, body: req.postDataJSON() });
+      if (etag !== '"round-empty"') return problem(route, 412, 'ETAG_MISMATCH');
+      deleted = true;
+      return route.fulfill({ status: 204 });
     }
     if (url.pathname === root + '/lich' && method === 'PATCH' && status === 'OPEN') {
+      if (etag !== details().scheduleTag) return problem(route, 412, 'ETAG_MISMATCH');
       schedule = req.postDataJSON().schedule;
       return route.fulfill({ headers: { ETag: '"extended"' }, json: details() });
     }
@@ -137,8 +158,7 @@ export function rosterScenario({
         return receipt ? route.fulfill({ json: receipt }) : problem(route, 404, 'RESOURCE_NOT_FOUND');
       }
       if (path === '/tong-hop') {
-        return route.fulfill({ headers: status === 'DRAFT' ? { ETag: '"saved"' } : {},
-          json: { roundId, groups: rosterIndex(groups, attached, true) } });
+        return route.fulfill({ json: { roundId, groups: rosterIndex(groups, attached, true) } });
       }
       if (path === '/tong-hop-lop' && request.query.compact === 'true' && status !== 'PUBLISHED' && !expired) {
         return route.fulfill({ json: { roundId, groups: rosterIndex(groups, attached, false) } });
@@ -175,9 +195,13 @@ export function rosterScenario({
         const next = new Set([...attached, ...add]);
         for (const id of remove) next.delete(id);
         const after = rosterIndex(groups, next, true);
-        return route.fulfill({ headers: { ETag: '"reviewed"' }, json: {
+        const removedClasses = removedScopes(before, after, 'evaluationClassId', 'evaluationClassName');
+        // A legacy class with no ballots can be removed with its faculty.
+        if (!next.size) removedClasses.push({ id: '998', name: 'Lớp cũ trống' });
+        return route.fulfill({ json: {
+          changeToken,
           addedCount: add.length, removedCount: remove.length, ...scope(after),
-          removedClasses: removedScopes(before, after, 'evaluationClassId', 'evaluationClassName'),
+          removedClasses,
           removedFaculties: removedScopes(before, after, 'facultyId', 'facultyName'),
         } });
       }
@@ -212,13 +236,15 @@ export function rosterScenario({
       status = 'OPEN';
       return problem(route, 409, 'DRL_ROUND_CHANGE_FORBIDDEN');
     }
-    const failure = failures.shift();
+    const failure = failures[0] === 'DETAIL_UNAVAILABLE' ? undefined : failures.shift();
     if (failure === 503) return problem(route, 503, 'SYNC_IN_PROGRESS');
     if (failure === 'KEY_REUSED') return problem(route, 409, 'IDEMPOTENCY_KEY_REUSED');
     if (failure === 'WINDOW_CLOSED') return problem(route, 409, 'DRL_ROSTER_WINDOW_CLOSED');
     if (failure === 408) return problem(route, 408, 'REQUEST_FAILED');
-    if (failure === 412) return problem(route, 412, 'ETAG_MISMATCH');
-    if (failure === 409) return problem(route, 409, 'DRL_ROSTER_SCOPE_CHANGED');
+    if (failure === 409) {
+      changeToken = 'b'.repeat(64);
+      return problem(route, 409, 'DRL_ROSTER_SCOPE_CHANGED');
+    }
     if (failure === 422) {
       extraClass = true;
       groups = groups.map(g => g.studentIds.includes('10005')
@@ -228,12 +254,11 @@ export function rosterScenario({
         { scope: 'FIELD', field: 'classAssignments.803.advisorStaffId', code: 'REQUIRED', message: 'Thiếu GVCN cho lớp 22T_DT2.' },
       ]);
     }
-    const receipt = { roundId, committedAt: '2026-12-19T03:00:00Z', firstSave: !ever && add.length > 0,
+    const receipt = { roundId, committedAt: '2026-12-19T03:00:00Z', firstSave: attached.size === 0 && add.length > 0,
       consideredCount: add.length + remove.length, addedCount: add.length, skippedCount: 0, skippedByReason: {},
       removedCount: remove.length };
     for (const id of add) attached.add(id);
     for (const id of remove) attached.delete(id);
-    ever ||= add.length > 0;
     receipts.set(key, receipt);
     if (failure === 500) return problem(route, 500, 'INTERNAL_ERROR', 'Mất phản hồi sau khi lưu.');
     return route.fulfill({ headers: { 'Idempotency-Replayed': 'false' }, json: receipt });

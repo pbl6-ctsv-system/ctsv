@@ -188,7 +188,7 @@ test('DRAFT preview detects unavailable students and restores only compatible ch
   await button(dialog, 'Xác nhận lưu').click();
   await button(page, 'Điều chỉnh danh sách').waitFor();
   assert.equal(writes.length, 1);
-  assert.deepEqual(writes[0].body, { addStudentIds: ['10002', '10004'], removeBallotIds: [] });
+  assert.deepEqual(writes[0].body, { addStudentIds: ['10002', '10004'], removeBallotIds: [], changeToken: 'a'.repeat(64) });
 });
 
 test('DRAFT edits send only changes, warn on orphan scopes and verify the exact receipt after a lost response', async t => {
@@ -201,7 +201,8 @@ test('DRAFT edits send only changes, warn on orphan scopes and verify the exact 
   await dialog.getByText('Phạm vi bị gỡ').waitFor();
   await dialog.getByText(/22T_GHEP1/).waitFor();
   const preview = requests.find(r => r.path === '/kiem-tra');
-  assert.equal(preview.etag, '"saved"');
+  assert.equal(preview.etag, undefined);
+  assert.deepEqual(Object.keys(preview.body).sort(), ['addStudentIds', 'removeBallotIds']);
   assert.deepEqual(preview.body.removeBallotIds, ['910004']);
   assert.deepEqual([...preview.body.addStudentIds].sort(), ['10002', '10003']);
   failures.push(500);
@@ -209,9 +210,9 @@ test('DRAFT edits send only changes, warn on orphan scopes and verify the exact 
   const verify = button(dialog, 'Kiểm tra biên nhận');
   await verify.waitFor();
   assert.equal(writes.length, 1);
-  assert.equal(writes[0].etag, '"reviewed"');
+  assert.equal(writes[0].etag, undefined);
   assert.equal(writes[0].method, 'PATCH');
-  assert.deepEqual(writes[0].body, preview.body);
+  assert.deepEqual(writes[0].body, { ...preview.body, changeToken: 'a'.repeat(64) });
   assert.equal(await button(dialog, 'Thử lại cùng yêu cầu').isDisabled(), true);
   await verify.click();
   await button(page, 'Điều chỉnh danh sách').waitFor();
@@ -264,21 +265,18 @@ test('after an unresolved first save, an explicit reload refreshes the round and
 const syncWarning = dialog => dialog.getByText(/Dữ liệu học vụ đang được đồng bộ/);
 const uuidV4 = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/;
 
-test('SYNC_IN_PROGRESS preserves the reason and reuses the identical reviewed PATCH on explicit retry', async t => {
+test('SYNC_IN_PROGRESS reuses the identical reviewed PATCH on explicit retry and reopening', async t => {
   const { page, writes, requests, failures } = await visit(t, { initial: ['10001'] });
   await button(page, 'Điều chỉnh danh sách').click();
   await button(page, 'Bỏ chọn tất cả').click();
   await button(page, 'Lưu thay đổi').click();
   const dialog = dialogOf(page, 'Làm trống danh sách xét?');
-  const reason = dialog.getByRole('textbox', { name: /Lý do/ });
   const clear = button(dialog, 'Làm trống danh sách');
-  const note = 'Cần lập lại danh sách đúng phạm vi';
-  await reason.fill(note);
   failures.push(503, 503);
   await clear.click();
   await syncWarning(dialog).waitFor();
-  assert.equal(await reason.inputValue(), note);
   assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].body, { addStudentIds: [], removeBallotIds: ['910001'], changeToken: 'a'.repeat(64) });
   assert.match(writes[0].key, uuidV4);
   assert.equal(writes[0].method, 'PATCH');
   await clear.click();
@@ -286,7 +284,6 @@ test('SYNC_IN_PROGRESS preserves the reason and reuses the identical reviewed PA
   assert.equal(writes.length, 2);
   assert.deepEqual(writes[1], writes[0]);
   await button(page, 'Lưu thay đổi').click();
-  assert.equal(await reason.inputValue(), note);
   await clear.click();
   await allStudents(page).waitFor();
   assert.equal(writes.length, 3);
@@ -338,34 +335,54 @@ test('IDEMPOTENCY_KEY_REUSED discards a conflicting key, never accepting an unre
   assert.equal(requests.some(r => r.path === '/bien-nhan'), false);
 });
 
-test('clearing DRAFT requires a reason and never resubmits after a stale edit', async t => {
+test('clearing DRAFT rechecks the impact after 409 and enables deletion with the fresh round ETag', async t => {
   const { page, writes, failures } = await visit(t, { initial: ['10001', '10004'] });
   await button(page, 'Điều chỉnh danh sách').click();
   await button(page, 'Bỏ chọn tất cả').click();
   await button(page, 'Lưu thay đổi').click();
   const dialog = dialogOf(page, 'Làm trống danh sách xét?');
-  const reason = dialog.getByRole('textbox', { name: /Lý do/ });
-  await reason.waitFor();
   const clear = button(dialog, 'Làm trống danh sách');
-  if (await clear.isEnabled()) await clear.click();
+  await clear.waitFor();
+  await dialog.getByText(/Toàn bộ sinh viên và phân công sẽ được gỡ/).waitFor();
+  assert.equal(await dialog.getByText('Phạm vi mới').count(), 0);
+  assert.equal(await dialog.getByRole('textbox', { name: /Lý do/ }).count(), 0);
+  await screenshot(page, 'confirm-clear');
   assert.equal(writes.length, 0);
-  await reason.fill('Chọn nhầm danh sách ban đầu');
-  failures.push(412);
+  failures.push(409);
   await clear.click();
   await dialog.getByText(/Danh sách xét hoặc phân công vừa thay đổi/).waitFor();
   assert.equal(writes.length, 1);
-  assert.equal(writes[0].body.reason, 'Chọn nhầm danh sách ban đầu');
+  assert.equal(writes[0].body.reason, undefined);
+  assert.equal(writes[0].body.changeToken, 'a'.repeat(64));
   assert.deepEqual([...writes[0].body.removeBallotIds].sort(), ['910001', '910004']);
   assert.equal(await button(dialog, 'Thử lại cùng yêu cầu').count(), 0);
+  await button(dialog, 'Tải lại danh sách').click();
+  await page.getByText(/Các thay đổi còn phù hợp đã được giữ lại/).waitFor();
+  await button(page, 'Lưu thay đổi').click();
+  await clear.waitFor();
+  assert.equal(writes.length, 1);
+  await clear.click();
+  await allStudents(page).waitFor();
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1].body.changeToken, 'b'.repeat(64));
+  assert.deepEqual(writes[1].body.removeBallotIds, writes[0].body.removeBallotIds);
+  await page.getByRole('tab', { name: 'Thông tin & Lịch' }).click();
+  await button(page, 'Xóa đợt').click();
+  const deletion = page.getByRole('dialog', { name: /Xóa đợt đã lập/ });
+  await deletion.locator('[name="reason"]').fill('Chọn nhầm học kỳ');
+  await button(deletion, 'Xóa đợt').click();
+  await button(page, 'Tạo lại từ dữ liệu cũ').waitFor();
+  await button(page, 'Tạo đợt').waitFor();
+  assert.equal(writes.length, 3);
+  assert.deepEqual(writes[2], { method: 'DELETE', etag: '"round-empty"', body: { reason: 'Chọn nhầm học kỳ' } });
 });
 
-test('DRAFT clear and re-add stays on roster, retry after a missing receipt keeps exactly the same command', async t => {
+test('DRAFT clear and re-add returns to assignments, retry after a missing receipt keeps the same command', async t => {
   const { page, requests, writes, failures } = await visit(t, { initial: ['10001'] });
   await button(page, 'Điều chỉnh danh sách').click();
   await button(page, 'Bỏ chọn tất cả').click();
   await button(page, 'Lưu thay đổi').click();
   const dialog = dialogOf(page, 'Làm trống danh sách xét?');
-  await dialog.getByRole('textbox', { name: /Lý do/ }).fill('Chọn lại sinh viên theo Khoa');
   failures.push(408);
   await button(dialog, 'Làm trống danh sách').click();
   const retry = button(dialog, 'Thử lại cùng yêu cầu');
@@ -386,11 +403,16 @@ test('DRAFT clear and re-add stays on roster, retry after a missing receipt keep
   assert.deepEqual(writes[0], writes[1]);
   await student(page, /Chọn Khoa Điện tử Viễn thông/).check();
   await save(page).click();
+  failures.push('DETAIL_UNAVAILABLE');
   await button(dialogOf(page, 'Xác nhận lưu danh sách xét'), 'Xác nhận lưu').click();
-  await button(page, 'Điều chỉnh danh sách').waitFor();
+  await page.getByRole('tab', { name: /Phân công/, selected: true }).waitFor();
+  await page.getByText(/Chưa cập nhật được thông tin đợt/).waitFor();
+  assert.equal(await page.getByText('Chưa có danh sách xét', { exact: true }).count(), 0);
+  await button(page, 'Tải lại').click();
+  await page.getByRole('table', { name: 'Phân công' }).waitFor();
   assert.equal(writes.length, 3);
   assert.deepEqual(writes[2].body.selection.studentIds, ['10004']);
-  assert.equal(requests.some(r => r.path === '/phan-cong'), false);
+  assert.equal(requests.filter(r => r.path === '/phan-cong').length, 1);
 });
 
 async function openSupplement(t, suggestions = false) {
@@ -476,7 +498,7 @@ test('OPEN missing assignments, keyboard Escape, changed scope, validation drift
 
   failures.push(409, 422, 500);
   await submit.click();
-  await dialog.getByText(/Phạm vi Khoa.*vừa thay đổi/).waitFor();
+  await dialog.getByText(/Danh sách xét hoặc phân công vừa thay đổi/).waitFor();
   await dialog.getByText(/Lê Thành Long/).waitFor();
   await dialog.getByText(/Nguyễn Hải Nam/).waitFor();
   await submit.click();

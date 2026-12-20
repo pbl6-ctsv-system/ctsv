@@ -11,7 +11,7 @@ resolver.deregister();
 
 const BASE = '/api/ctsv/drl/quan-ly/dot';
 const TAG = '"drl-round-9007199254740993-v1-0000000000000001-aaaa"';
-const BALLOT_TAG = '"drl-deadline-9007199254740995-v1-0000000000000002-bbbb"';
+const SCHEDULE_TAG = '"drl-schedule-9007199254740993-v1-0000000000000001"';
 const KEY = 'f33fcd78-f6ac-4752-b8d8-8575ede20999';
 
 const SAMPLE_SCHEDULE = {
@@ -35,6 +35,7 @@ const SAMPLE_ROUND = {
   status: 'OPEN',
   allowedActions: ['update'],
   schedule: SAMPLE_SCHEDULE,
+  scheduleTag: SCHEDULE_TAG,
 };
 
 const SAMPLE_DEADLINE = {
@@ -109,6 +110,12 @@ test('getRound preserves bigint IDs, accepts auxiliary metadata without schedule
   const loaded = await api.getRound(okClient, '9007199254740993', signal);
   assert.equal(loaded.detail.roundId, '9007199254740993');
   assert.equal(loaded.etag, TAG);
+  assert.equal(loaded.detail.scheduleTag, SCHEDULE_TAG);
+  for (const scheduleTag of [undefined, 'W/"weak"']) {
+    await assert.rejects(api.getRound({
+      request: async () => Response.json({ ...SAMPLE_ROUND, scheduleTag }, { headers: { ETag: TAG } }),
+    }, SAMPLE_ROUND.roundId, signal), /phiên bản/);
+  }
 
   // Writable detail missing ETag must reject
   await assert.rejects(
@@ -119,6 +126,7 @@ test('getRound preserves bigint IDs, accepts auxiliary metadata without schedule
   // Auxiliary read-only detail (no schedule, no allowedActions, no ETag) succeeds
   const auxRound = { ...SAMPLE_ROUND, allowedActions: [] };
   delete auxRound.schedule;
+  delete auxRound.scheduleTag;
   const aux = await api.getRound({ request: async () => Response.json(auxRound) }, '9007199254740993', signal);
   assert.equal(aux.detail.schedule, undefined);
   assert.equal(aux.etag, null);
@@ -169,21 +177,21 @@ test('createRound verifies 201, exact Location, Idempotency-Replayed, and valid 
   }
 });
 
-test('patchDeadline sends null when revoking, enforces If-Match, and rejects cross-round or mismatched ballot responses', async () => {
+test('personal deadlines need no ETag, send null on revocation and reject mixed round or ballot identities', async () => {
   const requests = [];
   const client = {
     request: async (url, options) => {
       requests.push({ url, options });
-      return Response.json(SAMPLE_DEADLINE, { headers: { ETag: BALLOT_TAG } });
+      return Response.json(SAMPLE_DEADLINE);
     },
   };
-  const revoked = await api.patchDeadline(client, '9007199254740993', '9007199254740995', BALLOT_TAG, {
+  const revoked = await api.patchDeadline(client, '9007199254740993', '9007199254740995', {
     extendedSelfDeadline: null,
     reason: 'Hủy gia hạn theo yêu cầu',
   });
-  assert.equal(revoked.detail.extendedSelfDeadline, null);
+  assert.equal(revoked.extendedSelfDeadline, null);
   assert.equal(requests[0].options.method, 'PATCH');
-  assert.equal(requests[0].options.headers['If-Match'], BALLOT_TAG);
+  assert.equal(requests[0].options.headers['If-Match'], undefined);
   assert.deepEqual(JSON.parse(requests[0].options.body), {
     extendedSelfDeadline: null,
     reason: 'Hủy gia hạn theo yêu cầu',
@@ -191,35 +199,25 @@ test('patchDeadline sends null when revoking, enforces If-Match, and rejects cro
 
   await assert.rejects(
     api.patchDeadline(
-      { request: async () => Response.json({ ...SAMPLE_DEADLINE, ballotId: '999' }, { headers: { ETag: BALLOT_TAG } }) },
+      { request: async () => Response.json({ ...SAMPLE_DEADLINE, ballotId: '999' }) },
       '9007199254740993',
       '9007199254740995',
-      BALLOT_TAG,
       { extendedSelfDeadline: null, reason: 'Hủy gia hạn theo yêu cầu' },
     ),
     { name: 'Error', message: 'Dữ liệu hạn tự đánh giá không khớp với phiếu đã chọn.' },
   );
 
-  // Missing ETag when writable actions remain must fail closed on both GET and PATCH
   const signal = new AbortController().signal;
+  assert.deepEqual(await api.getDeadline(client, SAMPLE_DEADLINE.roundId, SAMPLE_DEADLINE.ballotId, signal), SAMPLE_DEADLINE);
+  assert.equal(requests[1].options.headers['If-Match'], undefined);
   await assert.rejects(
     api.getDeadline(
-      { request: async () => Response.json(SAMPLE_DEADLINE) },
+      { request: async () => Response.json({ ...SAMPLE_DEADLINE, roundId: '999' }) },
       '9007199254740993',
       '9007199254740995',
       signal,
     ),
-    { name: 'Error', message: 'Thiếu phiên bản hợp lệ. Hãy đọc lại dữ liệu.' },
-  );
-  await assert.rejects(
-    api.patchDeadline(
-      { request: async () => Response.json(SAMPLE_DEADLINE) },
-      '9007199254740993',
-      '9007199254740995',
-      BALLOT_TAG,
-      { extendedSelfDeadline: '2026-10-15T16:59:00.0000000Z', reason: 'Gia hạn thêm thời gian' },
-    ),
-    { name: 'Error', message: 'Thiếu phiên bản hợp lệ. Hãy đọc lại dữ liệu.' },
+    { name: 'Error', message: 'Dữ liệu hạn tự đánh giá không khớp với phiếu đã chọn.' },
   );
 });
 
@@ -251,6 +249,14 @@ test('listDeadlines verifies collection scope and filter invariants on every ret
   );
 });
 
+test('an unanswered schedule write requires reconciliation before the manager may write again', () => {
+  for (const error of [new TypeError('Failed to fetch'), new ApiError(504, 'REQUEST_FAILED')]) {
+    const parsed = errs.parseRoundWriteError(error, new Set(['reason']));
+    assert.equal(parsed.uncertain, true);
+    assert.equal(parsed.stale, false);
+  }
+});
+
 test('roundErrors classifies 412 stale, SYNC_* non-uncertain, network errors, and multi-cause DRL details cleanly', () => {
   const fields = new Set(['reason']);
   const stale = errs.parseRoundWriteError(
@@ -273,20 +279,19 @@ test('roundErrors classifies 412 stale, SYNC_* non-uncertain, network errors, an
   const uncertain = errs.parseRoundWriteError(
     new ApiError(409, 'IDEMPOTENCY_IN_PROGRESS', [], { detail: 'raw busy' }),
     fields,
-    true,
   );
   assert.equal(uncertain.uncertain, true);
   assert.match(uncertain.message, /mã giao dịch đang được xử lý/i);
 
   // All 4 503 SYNC_* gate codes reject before DB write -> never uncertain, always specific Vietnamese copy
   for (const code of ['SYNC_IN_PROGRESS', 'SYNC_BASELINE_REQUIRED', 'SYNC_DATA_INCONSISTENT', 'SYNC_EPOCH_MISMATCH']) {
-    const syncErr = errs.parseRoundWriteError(new ApiError(503, code, [], { detail: 'gate' }), fields, true);
+    const syncErr = errs.parseRoundWriteError(new ApiError(503, code, [], { detail: 'gate' }), fields);
     assert.equal(syncErr.uncertain, false, `${code} must not lock form as uncertain`);
     assert.match(syncErr.message, /đồng bộ/i);
   }
 
   // Raw browser network/timeout failures must normalize to Vietnamese without leaking English
-  const netErr = errs.parseRoundWriteError(new TypeError('Failed to fetch'), fields, true);
+  const netErr = errs.parseRoundWriteError(new TypeError('Failed to fetch'), fields);
   assert.equal(netErr.uncertain, true);
   assert.equal(netErr.message.includes('Failed to fetch'), false);
   assert.match(netErr.message, /kết nối/i);
@@ -333,27 +338,42 @@ test('listRounds sends year and half before paging and rejects impossible manage
   await assert.rejects(list(), /Dữ liệu danh sách/);
 });
 
-test('manager edits only the title and four timestamps atomically then deletes the unused draft using its updated tag', async () => {
+test('editing a draft sends the schedule tag while deleting the emptied draft requires the latest detail ETag', async () => {
   const requests = [];
   const title = 'Đợt mới';
   const body = { title, schedule: SAMPLE_SCHEDULE };
   const client = { request: async (url, { method, body: raw, headers }) => {
     requests.push([url, method, headers['If-Match'], JSON.parse(raw)]);
     return method === 'DELETE' ? new Response(null, { status: 204 })
-      : Response.json({ ...SAMPLE_ROUND, status: 'DRAFT', title, hasEverHadStudents: false, allowedActions: ['update', 'delete'] },
+      : Response.json({ ...SAMPLE_ROUND, status: 'DRAFT', title, scheduleTag: '"schedule-2"', allowedActions: ['update', 'delete'] },
         { headers: { ETag: '"v2"' } });
   } };
   const round = SAMPLE_ROUND.roundId;
-  const result = await api.editDraftRound(client, round, TAG, body);
+  const result = await api.editDraftRound(client, { ...SAMPLE_ROUND, status: 'DRAFT' }, body);
   assert.equal(result.detail.title, title);
-  assert.equal(result.detail.hasEverHadStudents, false);
+  assert.equal(result.detail.scheduleTag, '"schedule-2"');
+  assert.ok(result.detail.allowedActions.includes('delete'));
   const reason = 'Nhầm biểu mẫu';
   await api.deleteDraftRound(client, round, result.etag, reason);
   await assert.rejects(api.deleteDraftRound(client, round, 'W/"v2"', reason), /phiên bản/);
   assert.deepEqual(requests, [
-    [BASE + '/' + round, 'PATCH', TAG, body],
+    [BASE + '/' + round, 'PATCH', SCHEDULE_TAG, body],
     [BASE + '/' + round, 'DELETE', '"v2"', { reason }],
   ]);
+});
+
+test('changing an open schedule sends its own quoted tag, never the whole round ETag', async () => {
+  const payload = { schedule: SAMPLE_SCHEDULE, reason: 'Điều chỉnh kế hoạch' };
+  const client = { request: async (url, { method, body, headers }) => {
+    assert.equal(url, BASE + '/' + SAMPLE_ROUND.roundId + '/lich');
+    assert.equal(method, 'PATCH');
+    assert.equal(headers['If-Match'], SCHEDULE_TAG);
+    assert.deepEqual(JSON.parse(body), payload);
+    return Response.json({ ...SAMPLE_ROUND, scheduleTag: '"schedule-2"' }, { headers: { ETag: '"v2"' } });
+  } };
+  const result = await api.patchRoundSchedule(client, SAMPLE_ROUND, payload);
+  assert.equal(result.detail.scheduleTag, '"schedule-2"');
+  assert.equal(result.etag, '"v2"');
 });
 
 test('title and deletion conflicts explain the corrective action without requesting a technical round code', () => {
@@ -361,6 +381,7 @@ test('title and deletion conflicts explain the corrective action without request
   assert.match(titleError.fields.title, /Tên đợt.+học kỳ/);
   const deleteError = errs.parseRoundWriteError(new ApiError(409, 'DRL_ROUND_DELETE_FORBIDDEN'), new Set());
   assert.match(deleteError.message, /không thể xóa/i);
+  assert.match(deleteError.message, /danh sách xét.*trống/i);
 });
 
 test('draft shortcuts prioritize a missing list, missing assignments, expired schedule and only then opening checks', async () => {

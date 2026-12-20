@@ -35,7 +35,7 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ContextConfiguration;
 import pbl6.ctsv.CtsvApplication;
-import pbl6.ctsv.drl.entity.RlDotPhienBan;
+import pbl6.ctsv.drl.entity.RlDot;
 import pbl6.ctsv.drl.fixture.DrlRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,24 +68,23 @@ class DrlPhysicalNamingStrategyTest {
     }
 
     @Test
-    void preservesExactScheduleAndCompanionIdentifiers() {
+    void preservesExactScheduleAndDirectVersionIdentifiers() {
         var strategy = new DrlPhysicalNamingStrategy();
-        for (String name : List.of("RLDotPhienBan", "RLKhoaDotPhienBan", "RLLopDotPhienBan",
-                "RLPhieuPhienBan", "RLHopLopPhienBan")) {
+        for (String name : List.of("RLDot", "RLKhoaDot", "RLLopDot")) {
             var id = Identifier.toIdentifier("`" + name + "`");
             assertThat(strategy.toPhysicalTableName(id, null)).as(name).isEqualTo(id);
         }
         for (String name : List.of("NgayChotLop", "XacNhanGVCN", "NgayXNGVCN", "NgayKhoaKy",
-                "HanGiaHanSV", "TongDiemLopChot", "NguonDiemLopChot", "HopLopID", "LanGhi", "PhienBan")) {
+                "HanGiaHanSV", "TongDiemLopChot", "NguonDiemLopChot", "HopLopID", "PhienBan")) {
             var id = Identifier.toIdentifier("`" + name + "`");
             assertThat(strategy.toPhysicalColumnName(id, null)).as(name).isEqualTo(id);
         }
     }
 
     @Test
-    void preservesRoundAndRosterSnapshotIdentifiers() {
+    void preservesRosterSnapshotIdentifiers() {
         var strategy = new DrlPhysicalNamingStrategy();
-        for (String name : List.of("DaTungCoSinhVien", "LoaiLopGhep", "KhoaHocID",
+        for (String name : List.of("LoaiLopGhep", "KhoaHocID",
                 "MaKhoaHoc", "HeDaoTao", "LopDaoTaoID")) {
             var id = Identifier.toIdentifier("`" + name + "`");
             assertThat(strategy.toPhysicalColumnName(id, null)).as(name).isEqualTo(id);
@@ -190,8 +189,8 @@ class DrlPhysicalNamingStrategyTest {
     }
 
     @Test
-    void companionVersionGetterReturnsNullSafelyBeforeSqlRowversionLoad() {
-        var blank = new RlDotPhienBan() {};
+    void directVersionGetterReturnsNullSafelyBeforeSqlRowversionLoad() {
+        var blank = new RlDot();
         assertThat(blank.getPhienBan()).isNull();
     }
 

@@ -14,6 +14,7 @@ interface Props {
   client: AuthClient;
   overview: AssignmentOverview;
   active: boolean;
+  overlay: boolean;
   focusIssues: number;
   onDirtyChange: (dirty: boolean) => void;
   onBusyChange: (busy: boolean) => void;
@@ -29,7 +30,7 @@ function facultyName(row: AssignmentFaculty) {
 }
 
 export function AssignmentsTab({
-  client, overview, active, focusIssues, onDirtyChange, onBusyChange, onInspectorOpenChange, onUpdated, onForbidden, onReload,
+  client, overview, active, overlay, focusIssues, onDirtyChange, onBusyChange, onInspectorOpenChange, onUpdated, onForbidden, onReload,
 }: Props) {
   const count = countAssignmentIssues(overview);
   const [exceptions, setExceptions] = useState(overview.status === 'DRAFT' && Boolean(count));
@@ -42,19 +43,12 @@ export function AssignmentsTab({
   const [busy, setBusy] = useState(false);
   const [switchWarning, setSwitchWarning] = useState(false);
   const grid = useRef<HTMLDivElement>(null);
-  const [overlay, setOverlay] = useState(() => window.matchMedia('(max-width: 1439px)').matches);
   const visible = active && !!target;
   const groups = useMemo(() => groupAssignments(overview, onlyIssues, faculty, classroom),
     [overview, onlyIssues, faculty, classroom]);
   const options = useMemo(() => overview.classScopes.filter(c => !faculty || c.facultyRoundId === faculty),
     [overview.classScopes, faculty]);
 
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 1439px)');
-    const resize = () => setOverlay(media.matches);
-    media.addEventListener('change', resize);
-    return () => media.removeEventListener('change', resize);
-  }, []);
   useEffect(() => {
     onInspectorOpenChange(visible);
     return () => onInspectorOpenChange(false);

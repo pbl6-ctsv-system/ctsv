@@ -11,7 +11,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,13 +21,14 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture.Fixture;
-import pbl6.ctsv.drl.fixture.DrlManagementWebFixture.OpenWindow;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
 import pbl6.ctsv.foundation.api.StudentReferenceSource.ManagingUnit;
+import pbl6.ctsv.foundation.api.StudentReferenceSource.SemesterStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -63,11 +63,6 @@ class DrlAssignmentRaceIT {
         DrlManagementWebFixture.start();
     }
 
-    @AfterAll
-    static void stop() {
-        DrlManagementWebFixture.stop();
-    }
-
     @BeforeEach
     void assignedDraftBeforeTheSelfWindow() throws Exception {
         DrlManagementWebFixture.resetSourceAndPermissions();
@@ -82,6 +77,46 @@ class DrlAssignmentRaceIT {
     void twoOpenRequestsWithOneTagCommitOneTransitionAndOneAudit() throws Exception {
         expectStale(race(() -> open(first), () -> open(second)));
         assertRoundAndOpenAudits(1, 1);
+    }
+
+    @Test
+    void assignmentReadDoesNotReturnDataOrTagIfAccessIsRevokedDuringSourceLookup() throws Exception {
+        var revoked = new AtomicBoolean();
+        when(ACCESS.checkManagement(second, DRL, "drl.round.manage")).thenAnswer(call -> revoked.get()
+                ? AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED) : AuthorizationDecision.allow());
+        when(STUDENTS.semesterStatus(SNAPSHOT, fixture.semester())).thenAnswer(call -> {
+            revoked.set(true);
+            return SemesterStatus.PRESENT;
+        });
+
+        mvc.perform(as(second, get(ASSIGNMENTS.formatted(fixture.round()))))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.errorCode").value("PERMISSION_DENIED"))
+                .andExpect(header().doesNotExist(HttpHeaders.ETAG)).andExpect(jsonPath("$.classScopes").doesNotExist());
+    }
+
+    @Test
+    void revokingAccessAfterAssignmentWriteRollsBackTheChangeAndAudit() throws Exception {
+        String path = classroomPath();
+        String tag = assignmentTag(second, path);
+        long classId = Long.parseLong(scopeIds(fixture.round()).classRound());
+        var revoked = new AtomicBoolean();
+        when(STUDENTS.semesterStatus(SNAPSHOT, fixture.semester())).thenAnswer(call -> {
+            long advisor = jdbc.queryForObject("SELECT GVCNID FROM dbo.RLLopDot WHERE ID=?", Long.class, classId);
+            if (advisor == fixture.classroom().representative()) {
+                revoked.set(true);
+            }
+            return SemesterStatus.PRESENT;
+        });
+        when(ACCESS.checkManagement(second, DRL, "drl.round.manage")).thenAnswer(call -> revoked.get()
+                ? AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED) : AuthorizationDecision.allow());
+
+        changeAdvisor(second, path, tag).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("PERMISSION_DENIED"))
+                .andExpect(header().doesNotExist(HttpHeaders.ETAG));
+        assertThat(revoked.get()).isTrue();
+        assertStoredAdvisor(fixture.classroom().advisor());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nhat_ky_thao_tac WHERE nguoi_dung_id=?",
+                Integer.class, second)).isZero();
     }
 
     @Test
@@ -150,7 +185,7 @@ class DrlAssignmentRaceIT {
     void waitingOpenChecksTheChangedClassEvenWhenTheRoundVersionIsStable() throws Exception {
         String path = classroomPath();
         String tag = assignmentTag(first, path);
-        String versionSql = "SELECT PhienBan FROM dbo.RLDotPhienBan WHERE DotID=?";
+        String versionSql = "SELECT PhienBan FROM dbo.RLDot WHERE ID=?";
         byte[] before = jdbc.queryForObject(versionSql, byte[].class, fixture.round());
 
         expectStale(race(() -> changeAdvisor(first, path, tag), () -> open(second)));
@@ -162,7 +197,7 @@ class DrlAssignmentRaceIT {
 
     @Test
     void waitingOpenChecksTheChangedScheduleVersionEvenWhenAssignmentsStayTheSame() throws Exception {
-        String scheduleTag = assignmentTag(first, round);
+        String scheduleTag = scheduleTag();
         String schedule = """
                 {"reason":"Điều chỉnh lịch đợt nháp","schedule":{
                     "selfStartAt":"2099-01-01T00:00:00Z","commonSelfDeadline":"2099-01-02T00:00:00Z",
@@ -171,7 +206,12 @@ class DrlAssignmentRaceIT {
         expectStale(race(() -> mvc.perform(as(first, patch(round + "/lich").header(HttpHeaders.IF_MATCH, scheduleTag)
                 .contentType(MediaType.APPLICATION_JSON).content(schedule))), () -> open(second)));
         assertRoundAndOpenAudits(0, 0);
-        assertThat(assignmentTag(first, round)).isNotEqualTo(scheduleTag);
+        assertThat(scheduleTag()).isNotEqualTo(scheduleTag);
+    }
+
+    private String scheduleTag() throws Exception {
+        return DrlManagementWebFixture.body(mvc.perform(as(first, get(round))).andExpect(status().isOk()))
+                .required("scheduleTag").asText();
     }
 
     @Test
@@ -239,19 +279,19 @@ class DrlAssignmentRaceIT {
 
     @Test
     void concurrentDossierCreationBlocksWaitingOpenClassReassignment() throws Exception {
-        var afterWindow = assignmentFixture(first, true, OpenWindow.ACTIVE);
-        var ids = scopeIds(afterWindow.round());
+        var ids = scopeIds(fixture.round());
         long classRoundId = Long.parseLong(ids.classRound());
-        String base = ASSIGNMENTS.formatted(afterWindow.round());
-        String path = base + "/lop/" + ids.classRound();
-        mvc.perform(as(first, post("/api/ctsv/drl/quan-ly/dot/" + afterWindow.round() + "/mo")
-                .header(HttpHeaders.IF_MATCH, assignmentTag(first, base)))).andExpect(status().isOk());
-        jdbc.update("UPDATE dbo.RLDot SET KetThucSV=SYSDATETIMEOFFSET(), BatDauLop=SYSDATETIMEOFFSET() WHERE ID=?",
-                afterWindow.round());
+        String path = ASSIGNMENTS.formatted(fixture.round()) + "/lop/" + ids.classRound();
+        open(first).andExpect(status().isOk());
+        jdbc.update("""
+                UPDATE dbo.RLDot SET BatDauSV=DATEADD(hour,-1,SYSDATETIMEOFFSET()),
+                    KetThucSV=SYSDATETIMEOFFSET(), BatDauLop=SYSDATETIMEOFFSET()
+                WHERE ID=?
+                """, fixture.round());
         String openTag = assignmentTag(second, path);
         String body = """
                 {"leaderStudentId":"%d","advisorStaffId":"%d","reason":"Thay GVCN khi lập hồ sơ"}
-                """.formatted(afterWindow.leader(), afterWindow.classroom().representative());
+                """.formatted(fixture.leader(), fixture.classroom().representative());
 
         try (var worker = Executors.newSingleThreadExecutor()) {
             var manager = fixtures.getTransactionManager();
@@ -279,7 +319,7 @@ class DrlAssignmentRaceIT {
                 .andExpect(jsonPath("$.errors[0].field").value("advisorStaffId"))
                 .andExpect(jsonPath("$.errors[0].code").value("SIGNING_UNVERIFIED"));
         assertThat(jdbc.queryForObject("SELECT GVCNID FROM dbo.RLLopDot WHERE ID=?", Long.class, classRoundId))
-                .isEqualTo(afterWindow.classroom().advisor());
+                .isEqualTo(fixture.classroom().advisor());
     }
 
     private String classroomPath() {

@@ -1,12 +1,12 @@
 package pbl6.ctsv.drl.roster;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -35,6 +36,7 @@ import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.SNAPSHOT;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.STAFF;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.STUDENTS;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.add;
+import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.allow;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.assign;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.assignable;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.body;
@@ -68,9 +70,22 @@ class DrlRosterEditIT {
         DrlManagementWebFixture.resetSourceAndPermissions();
     }
 
-    @AfterAll
-    static void stop() {
-        DrlManagementWebFixture.stop();
+    @Test
+    void previewAndEditSkipExistingStudentsWithoutRequiringTheWholeRosterTag() throws Exception {
+        long actor = manager();
+        var f = seed(false, OpenWindow.ACTIVE);
+        candidateSource(f, List.of(eligible(f.first(), f.classroom()), eligible(f.second(), f.classroom())));
+        add(actor, f.round(), UUID.randomUUID(), students(f.first())).andExpect(status().isOk());
+        String change = """
+                {"addStudentIds":["%d","%d"],"removeBallotIds":[]}""".formatted(f.first(), f.second());
+        String reviewed = token(preview(actor, f.round(), change)
+                .andExpect(jsonPath("$.addedCount").value(1)).andExpect(jsonPath("$.studentCount").value(2)));
+        edit(actor, f.round(), change, reviewed, UUID.randomUUID()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.addedCount").value(1))
+                .andExpect(jsonPath("$.consideredCount").value(2))
+                .andExpect(jsonPath("$.skippedCount").value(1))
+                .andExpect(jsonPath("$.skippedByReason.ALREADY_IN_ROUND").value(1));
+        assertThat(ballotStudents(f.round())).containsExactly(f.first(), f.second());
     }
 
     @Test
@@ -86,30 +101,29 @@ class DrlRosterEditIT {
         var change = """
                 {"addStudentIds":["%d"],"removeBallotIds":["%d"]}
                 """.formatted(fixture.second(), ballot(fixture.first()));
-        String tag = preview(actor, round, change)
-                .andExpect(status().isOk())
+        String token = token(preview(actor, round, change)
                 .andExpect(jsonPath("$.removedClasses[0].id").value(Long.toString(fixture.classroom().id())))
                 .andExpect(jsonPath("$.removedFaculties[0].id").value(Long.toString(fixture.classroom().faculty())))
-                .andExpect(jsonPath("$.studentCount").value(1))
-                .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+                .andExpect(jsonPath("$.studentCount").value(1)));
         assertThat(ballotStudents(round)).containsExactly(fixture.first());
         UUID key = UUID.randomUUID();
-        edit(actor, round, change, tag, key).andExpect(status().isOk())
+        edit(actor, round, change, token, key).andExpect(status().isOk())
                 .andExpect(header().string(REPLAYED, "false"))
                 .andExpect(jsonPath("$.addedCount").value(1))
                 .andExpect(jsonPath("$.removedCount").value(1))
                 .andExpect(jsonPath("$.committedAt", matchesPattern(SQL_TIMESTAMP)))
                 .andExpect(jsonPath("$.firstSave").value(false));
-        edit(actor, round, change, tag, key).andExpect(status().isOk())
+        edit(actor, round, change, token, key).andExpect(status().isOk())
+                .andExpect(header().string(REPLAYED, "true"));
+        // Like the former If-Match header, a preview token guards execution, not receipt lookup.
+        edit(actor, round, change, "0".repeat(64), key).andExpect(status().isOk())
                 .andExpect(header().string(REPLAYED, "true"));
         mvc.perform(as(actor, get(path(round) + "/bien-nhan").param("operation", "EDIT_DRAFT")
                         .header("Idempotency-Key", key.toString())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.removedCount").value(1));
         assertThat(ballotStudents(round)).containsExactly(fixture.second());
         assertThat(counts(round)).isEqualTo(new DrlRosterTestSupport.Counts(1, 1, 1, 2, 1));
-        assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM dbo.nhat_ky_thao_tac WHERE hanh_dong=N'RL_SUA_DANH_SACH_XET'
-                AND doi_tuong_id=?""", Integer.class, Long.toString(round))).isEqualTo(1);
+        assertThat(editAuditCount(round)).isEqualTo(1);
     }
 
     @Test
@@ -126,58 +140,94 @@ class DrlRosterEditIT {
         var initial = command(students(fixture.first()));
         assign(initial, existing, fixture.first());
         submit(actor, round, UUID.randomUUID(), initial).andExpect(status().isOk());
-        var savedAssignments = jdbc.queryForMap("""
-                SELECT l.ID,l.LopTruongID,l.GVCNID,k.ID AS FacultyRoundID,k.DaiDienKhoaID
-                FROM dbo.RLLopDot l JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID
-                WHERE k.DotID=? AND l.LopID=?
-                """, round, existing.id());
-        when(STUDENTS.findAssignedClassLeaders(SNAPSHOT, fixture.semester(), Set.of(added.id())))
-                .thenReturn(Map.of(added.id(), List.of(fixture.otherLeader())));
-        when(STAFF.findAssignedHomeroomTeachers(SNAPSHOT, fixture.semester(), Set.of(added.id())))
-                .thenReturn(Map.of(added.id(), List.of(staffFor(added).getFirst())));
+        var savedAssignments = assignments(round, existing.id());
+        uniqueDefaultsForOtherClass(fixture);
 
         String change = addition(fixture.second());
-        String tag = preview(actor, round, change).andExpect(status().isOk())
-                .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+        String token = token(preview(actor, round, change));
         assertThat(counts(round)).isEqualTo(new DrlRosterTestSupport.Counts(1, 1, 1, 1, 1));
         UUID key = UUID.randomUUID();
-        var original = edit(actor, round, change, tag, key).andExpect(status().isOk())
+        var original = edit(actor, round, change, token, key).andExpect(status().isOk())
                 .andExpect(header().string(REPLAYED, "false"))
                 .andExpect(jsonPath("$.addedCount").value(1))
                 .andExpect(jsonPath("$.removedCount").value(0))
                 .andExpect(jsonPath("$.firstSave").value(false)).andReturn().getResponse();
-        var newAssignments = jdbc.queryForMap("""
-                SELECT l.LopTruongID,l.GVCNID,k.DaiDienKhoaID
-                FROM dbo.RLLopDot l JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID
-                WHERE k.DotID=? AND l.LopID=?
-                """, round, added.id());
+        var newAssignments = assignments(round, added.id());
         assertThat(newAssignments).containsEntry("LopTruongID", fixture.otherLeader())
                 .containsEntry("GVCNID", added.advisor()).containsEntry("DaiDienKhoaID", added.representative());
 
         requireGateFailure("SYNC_DATA_INCONSISTENT");
-        var replayed = edit(actor, round, change, tag, key).andExpect(status().isOk())
+        var replayed = edit(actor, round, change, token, key).andExpect(status().isOk())
                 .andExpect(header().string(REPLAYED, "true"));
         assertThat(body(replayed)).isEqualTo(body(original));
-        assertThat(jdbc.queryForMap("""
-                SELECT l.ID,l.LopTruongID,l.GVCNID,k.ID AS FacultyRoundID,k.DaiDienKhoaID
-                FROM dbo.RLLopDot l JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID
-                WHERE k.DotID=? AND l.LopID=?
-                """, round, existing.id())).isEqualTo(savedAssignments);
+        assertThat(assignments(round, existing.id())).isEqualTo(savedAssignments);
         assertThat(ballotStudents(round)).containsExactly(fixture.first(), fixture.second());
         assertThat(counts(round)).isEqualTo(new DrlRosterTestSupport.Counts(2, 2, 2, 2, 1));
-        assertThat(jdbc.queryForObject("""
+        assertThat(editAuditCount(round)).isEqualTo(1);
+    }
+
+    private static int editAuditCount(long round) {
+        return jdbc.queryForObject("""
                 SELECT COUNT(*) FROM dbo.nhat_ky_thao_tac WHERE hanh_dong=N'RL_SUA_DANH_SACH_XET'
                 AND doi_tuong_id=?
-                """, Integer.class, Long.toString(round))).isEqualTo(1);
+                """, Integer.class, Long.toString(round));
     }
 
     @Test
-    void previewWaitsForAnAppendThenRejectsTheOldRosterTag() throws Exception {
+    void auditFailureRollsBackRemovedAssignmentsAndNewDraftDefaultsTogether() throws Exception {
+        long actor = manager();
+        var f = DrlManagementWebFixture.assignmentFixture(actor, true);
+        long round = f.round();
+        var added = f.otherClassroom();
+        candidateSource(f, List.of(eligible(f.first(), f.classroom()), eligible(f.second(), added)));
+        uniqueDefaultsForOtherClass(f);
+        long originalBallot = ballot(f.first());
+        var originalAssignments = assignments(round, f.classroom().id());
+        String change = """
+                {"addStudentIds":["%d"],"removeBallotIds":["%d"]}""".formatted(f.second(), originalBallot);
+        long missingActor = Long.MAX_VALUE;
+        allow(missingActor);
+        String reviewed = token(preview(missingActor, round, change));
+        UUID key = UUID.randomUUID();
+
+        var failed = edit(missingActor, round, change, reviewed, key)
+                .andExpect(status().isInternalServerError()).andReturn();
+        assertThat(failed.getResolvedException()).hasStackTraceContaining("fk_nhat_ky_thao_tac_nguoi_dung_id");
+        assertThat(counts(round)).isEqualTo(new DrlRosterTestSupport.Counts(1, 1, 1, 1, 1));
+        assertThat(ballot(f.first())).isEqualTo(originalBallot);
+        assertThat(assignments(round, f.classroom().id())).isEqualTo(originalAssignments);
+        assertThat(editAuditCount(round)).isZero();
+
+        edit(actor, round, change, reviewed, key).andExpect(status().isOk())
+                .andExpect(jsonPath("$.addedCount").value(1)).andExpect(jsonPath("$.removedCount").value(1));
+        assertThat(ballotStudents(round)).containsExactly(f.second());
+        assertThat(assignments(round, added.id())).containsEntry("LopTruongID", f.otherLeader())
+                .containsEntry("GVCNID", added.advisor()).containsEntry("DaiDienKhoaID", added.representative());
+    }
+
+    private static void uniqueDefaultsForOtherClass(DrlManagementWebFixture.Fixture fixture) {
+        var added = fixture.otherClassroom();
+        when(STUDENTS.findAssignedClassLeaders(SNAPSHOT, fixture.semester(), Set.of(added.id())))
+                .thenReturn(Map.of(added.id(), List.of(fixture.otherLeader())));
+        when(STAFF.findAssignedHomeroomTeachers(SNAPSHOT, fixture.semester(), Set.of(added.id())))
+                .thenReturn(Map.of(added.id(), List.of(staffFor(added).getFirst())));
+    }
+
+    private static Map<String, Object> assignments(long round, long classroom) {
+        return jdbc.queryForMap("""
+                SELECT l.ID,l.LopTruongID,l.GVCNID,k.ID AS FacultyRoundID,k.KhoaID,k.DaiDienKhoaID
+                FROM dbo.RLLopDot l JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID
+                WHERE k.DotID=? AND l.LopID=?
+                """, round, classroom);
+    }
+
+    @Test
+    void previewWaitsForAnAppendAndRejectsOnlyTheSupersededRemovalImpact() throws Exception {
         long actor = manager();
         var f = DrlManagementWebFixture.assignmentFixture(actor, true);
         long round = f.round();
         String change = clear(f.first());
-        String base = summaryTag(actor, round);
+        String before = token(preview(actor, round, change).andExpect(jsonPath("$.studentCount").value(0)));
         try (var worker = Executors.newSingleThreadExecutor();
              var connection = jdbc.getDataSource().getConnection()) {
             connection.setAutoCommit(false);
@@ -185,17 +235,35 @@ class DrlRosterEditIT {
             writer.queryForObject("""
                     SELECT ID FROM dbo.RLDot WITH (UPDLOCK, HOLDLOCK, ROWLOCK, INDEX(PK_RLDot)) WHERE ID=?
                     """, Long.class, round);
-            var waiting = worker.submit(() -> preview(actor, round, change, base));
+            var waiting = worker.submit(() -> preview(actor, round, change));
             DrlSqlTestSupport.awaitBlockedOnCurrentSession(writer, waiting);
             writer.update("""
-                    INSERT dbo.RLPhieu (LopDotID, SinhVienID)
-                    SELECT l.ID, ? FROM dbo.RLLopDot l JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID
+                    INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID)
+                    SELECT l.ID, ?, ? FROM dbo.RLLopDot l JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID
                     WHERE k.DotID=?
-                    """, f.second(), round);
+                    """, f.second(), f.semester(), round);
             connection.commit();
-            waiting.get(10, TimeUnit.SECONDS).andExpect(status().isPreconditionFailed())
-                    .andExpect(jsonPath("$.errorCode").value("ETAG_MISMATCH"));
+            String after = token(waiting.get(10, TimeUnit.SECONDS)
+                    .andExpect(jsonPath("$.studentCount").value(1))
+                    .andExpect(jsonPath("$.removedClasses").isEmpty()));
+            assertThat(after).isNotEqualTo(before);
+            edit(actor, round, change, before, UUID.randomUUID()).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.errorCode").value("DRL_ROSTER_SCOPE_CHANGED"));
+            assertThat(ballotStudents(round)).containsExactly(f.first(), f.second());
         }
+    }
+
+    @Test
+    void independentAppendChangesTotalsWithoutInvalidatingTheReviewedAddition() throws Exception {
+        long actor = manager();
+        var f = seed(false, OpenWindow.ACTIVE);
+        candidateSource(f, List.of(eligible(f.first(), f.classroom()), eligible(f.second(), f.otherClassroom())));
+        String change = addition(f.first());
+        String reviewed = token(preview(actor, f.round(), change).andExpect(jsonPath("$.studentCount").value(1)));
+        add(actor, f.round(), UUID.randomUUID(), students(f.second())).andExpect(status().isOk());
+        edit(actor, f.round(), change, reviewed, UUID.randomUUID()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.firstSave").value(false));
+        assertThat(ballotStudents(f.round())).containsExactly(f.second(), f.first());
     }
 
     @Test
@@ -214,14 +282,36 @@ class DrlRosterEditIT {
         candidateSource(f, List.of(eligible(f.first(), f.classroom()), eligible(f.second(), f.classroom())));
         add(actor, f.round(), UUID.randomUUID(), students(f.first())).andExpect(status().isOk());
         String change = addition(f.second());
-        String tag = preview(actor, f.round(), change).andExpect(status().isOk())
-                .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+        String token = token(preview(actor, f.round(), change));
         addMeeting(f.round());
         assertAll(
                 () -> expectLocked(preview(actor, f.round(), change)),
-                () -> expectLocked(edit(actor, f.round(), change, tag, UUID.randomUUID())),
+                () -> expectLocked(edit(actor, f.round(), change, token, UUID.randomUUID())),
                 () -> expectLocked(add(actor, f.round(), UUID.randomUUID(), students(f.second()))),
                 () -> assertThat(ballotStudents(f.round())).containsExactly(f.first()));
+    }
+
+    @Test
+    void movingANewStudentToAnotherClassAndFacultyRequiresReviewEvenWhenTotalsMatch() throws Exception {
+        long actor = manager();
+        var f = seed(false, OpenWindow.ACTIVE);
+        var source = candidateSource(f, List.of(eligible(f.second(), f.classroom())));
+        String change = addition(f.second());
+        String reviewed = token(preview(actor, f.round(), change).andExpect(jsonPath("$.addedCount").value(1)));
+        var moved = f.otherClassroom();
+        source.set(List.of(eligible(f.second(), moved)));
+        UUID key = UUID.randomUUID();
+
+        edit(actor, f.round(), change, reviewed, key).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("DRL_ROSTER_SCOPE_CHANGED"));
+        assertThat(counts(f.round())).isEqualTo(DrlRosterTestSupport.Counts.EMPTY);
+        assertThat(editAuditCount(f.round())).isZero();
+
+        String current = token(preview(actor, f.round(), change).andExpect(jsonPath("$.addedCount").value(1)));
+        edit(actor, f.round(), change, current, key).andExpect(status().isOk())
+                .andExpect(header().string(REPLAYED, "false")).andExpect(jsonPath("$.addedCount").value(1));
+        assertThat(ballotStudents(f.round())).containsExactly(f.second());
+        assertThat(assignments(f.round(), moved.id())).containsEntry("KhoaID", moved.faculty());
     }
 
     @Test
@@ -231,15 +321,14 @@ class DrlRosterEditIT {
         var source = candidateSource(f, List.of(eligible(f.first(), f.classroom()), eligible(f.second(), f.classroom())));
         add(actor, f.round(), UUID.randomUUID(), students(f.first())).andExpect(status().isOk());
         String change = addition(f.second());
-        String tag = preview(actor, f.round(), change).andExpect(status().isOk())
-                .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+        String token = token(preview(actor, f.round(), change));
         var moved = new Classroom(f.classroom().id(), f.otherClassroom().faculty(),
                 f.otherClassroom().advisor(), f.otherClassroom().representative());
         source.set(List.of(eligible(f.first(), moved), eligible(f.second(), moved)));
         assertAll(
                 () -> preview(actor, f.round(), change).andExpect(status().isConflict())
                         .andExpect(jsonPath("$.errorCode").value("DRL_ROSTER_SCOPE_CHANGED")),
-                () -> edit(actor, f.round(), change, tag, UUID.randomUUID()).andExpect(status().isConflict())
+                () -> edit(actor, f.round(), change, token, UUID.randomUUID()).andExpect(status().isConflict())
                         .andExpect(jsonPath("$.errorCode").value("DRL_ROSTER_SCOPE_CHANGED")),
                 () -> assertThat(ballotStudents(f.round())).containsExactly(f.first()));
     }
@@ -262,27 +351,71 @@ class DrlRosterEditIT {
     }
 
     @Test
-    void clearingRequiresReasonAndCannotDeleteAnAssignmentChangedAfterPreview() throws Exception {
+    void clearingTheLastFacultyIncludesItsLegacyEmptyClassesInTheReview() throws Exception {
+        long actor = manager();
+        var f = DrlManagementWebFixture.assignmentFixture(actor, true);
+        String change = clear(f.first());
+        String initial = token(preview(actor, f.round(), change));
+        jdbc.update("""
+                INSERT dbo.RLLopDot(KhoaDotID,LopID,GVCNID)
+                SELECT ID,?,? FROM dbo.RLKhoaDot WHERE DotID=?
+                """, f.otherClassroom().id(), f.classroom().advisor(), f.round());
+        String reviewed = token(preview(actor, f.round(), change)
+                .andExpect(jsonPath("$.removedClasses.length()").value(2)));
+        assertThat(reviewed).isNotEqualTo(initial);
+        edit(actor, f.round(), change, initial, UUID.randomUUID()).andExpect(status().isConflict());
+        edit(actor, f.round(), change, reviewed, UUID.randomUUID()).andExpect(status().isOk());
+        assertThat(counts(f.round())).isEqualTo(new DrlRosterTestSupport.Counts(0, 0, 0, 2, 1));
+    }
+
+    @Test
+    void deletingAClearedDraftKeepsBothRosterReceiptsWithoutRecreatingTheScope() throws Exception {
+        long actor = manager();
+        var f = seed(false, OpenWindow.ACTIVE);
+        long round = f.round();
+        candidateSource(f, List.of(eligible(f.first(), f.classroom())));
+        var addKey = UUID.randomUUID();
+        var editKey = UUID.randomUUID();
+        var added = body(add(actor, round, addKey, students(f.first())).andExpect(status().isOk()));
+        String change = clear(f.first());
+        String reviewed = token(preview(actor, round, change));
+        var removed = body(edit(actor, round, change, reviewed, editKey).andExpect(status().isOk()));
+
+        String detail = "/api/ctsv/drl/quan-ly/dot/" + round;
+        String tag = DrlManagementWebFixture.assignmentTag(actor, detail);
+        mvc.perform(as(actor, delete(detail).header(HttpHeaders.IF_MATCH, tag)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Chọn nhầm học kỳ\"}")))
+                .andExpect(status().isNoContent());
+        requireGateFailure("SYNC_DATA_INCONSISTENT");
+        assertThat(body(add(actor, round, addKey, students(f.first())).andExpect(status().isOk())
+                .andExpect(header().string(REPLAYED, "true")))).isEqualTo(added);
+        assertThat(body(edit(actor, round, change, reviewed, editKey).andExpect(status().isOk())
+                .andExpect(header().string(REPLAYED, "true")))).isEqualTo(removed);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLDot WHERE ID=?", Integer.class, round)).isZero();
+    }
+
+    @Test
+    void clearingWithoutReasonRequiresReviewOfChangedAssignmentsAndRefillingIsAFirstSave() throws Exception {
         long actor = manager();
         var f = DrlManagementWebFixture.assignmentFixture(actor, true);
         long round = f.round();
         String change = clear(f.first());
-        String withReason = change.replace("}", ",\"reason\":\"Chọn lại danh sách\"}");
-        String tag = preview(actor, round, change).andExpect(status().isOk())
-                .andExpect(jsonPath("$.studentCount").value(0)).andReturn().getResponse().getHeader(HttpHeaders.ETAG);
-        edit(actor, round, change, tag, UUID.randomUUID()).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("reason"));
+        String reviewed = token(preview(actor, round, change).andExpect(jsonPath("$.studentCount").value(0)));
         jdbc.update("""
                 UPDATE l SET LopTruongID=NULL FROM dbo.RLLopDot l
                 JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID WHERE k.DotID=?""", round);
-        edit(actor, round, withReason, tag, UUID.randomUUID()).andExpect(status().isPreconditionFailed());
+        edit(actor, round, change, reviewed, UUID.randomUUID()).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("DRL_ROSTER_SCOPE_CHANGED"));
         assertThat(counts(round)).isEqualTo(new DrlRosterTestSupport.Counts(1, 1, 1, 1, 1));
-        String current = preview(actor, round, change).andExpect(status().isOk())
-                .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
-        edit(actor, round, withReason, current, UUID.randomUUID()).andExpect(status().isOk());
+        String current = token(preview(actor, round, change));
+        edit(actor, round, change, current, UUID.randomUUID()).andExpect(status().isOk());
         assertThat(counts(round)).isEqualTo(new DrlRosterTestSupport.Counts(0, 0, 0, 2, 1));
-        add(actor, round, UUID.randomUUID(), students(f.first())).andExpect(status().isOk())
-                .andExpect(jsonPath("$.firstSave").value(false));
+        var key = UUID.randomUUID();
+        var refill = add(actor, round, key, students(f.first())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.firstSave").value(true));
+        var replay = add(actor, round, key, students(f.first())).andExpect(status().isOk())
+                .andExpect(header().string(REPLAYED, "true"));
+        assertThat(body(replay)).isEqualTo(body(refill));
     }
 
     private static long ballot(long student) {
@@ -294,22 +427,20 @@ class DrlRosterEditIT {
                 {"addStudentIds":[],"removeBallotIds":["%d"]}""".formatted(ballot(student));
     }
 
-    private static String summaryTag(long actor, long round) throws Exception {
-        return mvc.perform(as(actor, get(path(round) + "/tong-hop"))).andExpect(status().isOk())
-                .andExpect(header().exists(HttpHeaders.ETAG)).andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+    private static String token(ResultActions reviewed) throws Exception {
+        return body(reviewed.andExpect(status().isOk()).andExpect(header().doesNotExist(HttpHeaders.ETAG))
+                .andExpect(jsonPath("$.changeToken", matchesPattern("[0-9a-f]{64}")))).required("changeToken").asText();
     }
 
     private static ResultActions preview(long actor, long round, String change) throws Exception {
-        return preview(actor, round, change, summaryTag(actor, round));
-    }
-
-    private static ResultActions preview(long actor, long round, String change, String tag) throws Exception {
         return mvc.perform(as(actor, post(path(round) + "/kiem-tra").contentType(MediaType.APPLICATION_JSON)
-                .header(HttpHeaders.IF_MATCH, tag).content(change)));
+                .content(change)));
     }
 
-    private static ResultActions edit(long actor, long round, String change, String tag, UUID key) throws Exception {
+    private static ResultActions edit(long actor, long round, String change, String token, UUID key) throws Exception {
+        var payload = DrlManagementWebFixture.JSON.readValue(change, ObjectNode.class);
+        payload.put("changeToken", token);
         return mvc.perform(as(actor, patch(path(round)).contentType(MediaType.APPLICATION_JSON)
-                .header("Idempotency-Key", key.toString()).header(HttpHeaders.IF_MATCH, tag).content(change)));
+                .header("Idempotency-Key", key.toString()).content(payload.toString())));
     }
 }

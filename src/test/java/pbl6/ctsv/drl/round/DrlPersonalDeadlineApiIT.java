@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -45,6 +44,7 @@ import static pbl6.ctsv.drl.round.DrlRoundTestSupport.UTC;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.actor;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.auditActions;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.change;
+import static pbl6.ctsv.drl.round.DrlRoundTestSupport.changeDeadline;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.code;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.create;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.createBody;
@@ -60,7 +60,7 @@ import static pbl6.ctsv.drl.round.DrlRoundTestSupport.roster;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.round;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.scheduleBody;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.seedSource;
-import static pbl6.ctsv.drl.round.DrlRoundTestSupport.tagged;
+import static pbl6.ctsv.drl.round.DrlRoundTestSupport.deadlineResponse;
 
 /** Real SQL Server and MockMvc IT for personal self-assessment deadlines, bounds, audit trail, and isolation. */
 @Tag("drl-sql")
@@ -75,58 +75,68 @@ class DrlPersonalDeadlineApiIT {
         DrlRoundTestSupport.resetDefaults();
     }
 
-    @AfterAll
-    static void stop() {
-        DrlManagementWebFixture.stop();
+    @Test
+    void acceptsDeadlineWithoutPreconditionAndDoesNotIssueABallotTag() throws Exception {
+        long manager = managerActor();
+        var data = openRoster();
+        String path = deadlinePath(data.round(), data.first());
+        mvc.perform(as(manager, patch(path).contentType(MediaType.APPLICATION_JSON)
+                        .content(deadlineBody(Instant.now().truncatedTo(ChronoUnit.SECONDS).plus(1, ChronoUnit.HOURS)))))
+                .andExpect(status().isOk()).andExpect(header().doesNotExist(HttpHeaders.ETAG));
+        mvc.perform(as(manager, get(path))).andExpect(status().isOk())
+                .andExpect(header().doesNotExist(HttpHeaders.ETAG))
+                .andExpect(jsonPath("$.extendedSelfDeadline").isString());
+        assertThat(auditActions(manager)).containsExactly("CAP_HAN_SV");
     }
 
     @Test
-    void personalDeadlineSurvivesScheduleHashChangesAndUsesStrictC5Bounds() throws Exception {
+    void personalDeadlineUsesTheLatestScheduleAndStrictC5Bounds() throws Exception {
         long manager = managerActor();
         var roster = openRoster();
         String path = deadlinePath(roster.round(), roster.first());
         var initial = deadline(manager, roster);
-        assertThat(initial.data().path("extendedSelfDeadline").isNull()).isTrue();
-        assertThat(initial.data().path("effectiveSelfDeadline")).isEqualTo(initial.data().path("commonSelfDeadline"));
-        assertThat(initial.data().path("allowedActions").get(0).asText()).isEqualTo("grantDeadline");
+        assertThat(initial.path("extendedSelfDeadline").isNull()).isTrue();
+        assertThat(initial.path("effectiveSelfDeadline")).isEqualTo(initial.path("commonSelfDeadline"));
+        assertThat(initial.path("allowedActions").get(0).asText()).isEqualTo("grantDeadline");
 
         var oldRound = round(manager, roster.round());
         var schedule = ((ObjectNode) oldRound.data().path("schedule")).deepCopy();
         var classEnd = Instant.parse(schedule.path("classDeadline").asText()).plus(1, ChronoUnit.DAYS);
         schedule.put("classDeadline", UTC.format(classEnd));
-        change(manager, PATH + "/" + roster.round() + "/lich", oldRound.tag(),
+        change(manager, PATH + "/" + roster.round() + "/lich", oldRound.scheduleTag(),
                 scheduleBody(schedule)).andExpect(status().isOk());
         var afterSchedule = deadline(manager, roster);
-        assertThat(afterSchedule.token()).isEqualTo(initial.token());
-        assertThat(afterSchedule.tag()).isNotEqualTo(initial.tag());
-        change(manager, path, initial.tag(), deadlineBody(classEnd)).andExpect(status().isPreconditionFailed());
-        for (Instant invalid : List.of(Instant.parse(afterSchedule.data().path("commonSelfDeadline").asText()),
+        assertThat(Instant.parse(afterSchedule.path("classDeadline").asText())).isEqualTo(classEnd);
+        for (Instant invalid : List.of(Instant.parse(afterSchedule.path("commonSelfDeadline").asText()),
                 classEnd.plusNanos(100))) {
-            change(manager, path, afterSchedule.tag(), deadlineBody(invalid)).andExpect(status().isConflict())
+            changeDeadline(manager, path, deadlineBody(invalid)).andExpect(status().isConflict())
                     .andExpect(jsonPath("$.errorCode").value("DRL_PERSONAL_DEADLINE_CONFLICT"));
         }
-        var granted = tagged(change(manager, path, afterSchedule.tag(), deadlineBody(classEnd)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.allowedActions").value(contains("updateDeadline", "revokeDeadline"))),
-                "deadline", roster.first());
-        assertThat(Instant.parse(granted.data().path("effectiveSelfDeadline").asText())).isEqualTo(classEnd);
+        var granted = deadlineResponse(changeDeadline(manager, path, deadlineBody(classEnd))
+                .andExpect(jsonPath("$.allowedActions").value(contains("updateDeadline", "revokeDeadline"))));
+        assertThat(Instant.parse(granted.path("effectiveSelfDeadline").asText())).isEqualTo(classEnd);
 
         Instant shorter = classEnd.minus(1, ChronoUnit.HOURS);
-        var revised = tagged(change(manager, path, granted.tag(), deadlineBody(shorter)).andExpect(status().isOk()),
-                "deadline", roster.first());
-        assertThat(Instant.parse(revised.data().path("effectiveSelfDeadline").asText())).isEqualTo(shorter);
-        var revoked = tagged(change(manager, path, revised.tag(), deadlineBody(null)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.extendedSelfDeadline").value(nullValue())), "deadline", roster.first());
-        assertThat(revoked.data().path("effectiveSelfDeadline")).isEqualTo(revoked.data().path("commonSelfDeadline"));
+        var revised = deadlineResponse(changeDeadline(manager, path, deadlineBody(shorter)));
+        assertThat(Instant.parse(revised.path("effectiveSelfDeadline").asText())).isEqualTo(shorter);
+        var revoked = deadlineResponse(changeDeadline(manager, path, deadlineBody(null))
+                .andExpect(jsonPath("$.extendedSelfDeadline").value(nullValue())));
+        assertThat(revoked.path("effectiveSelfDeadline")).isEqualTo(revoked.path("commonSelfDeadline"));
         assertThat(deadline(manager, roster)).isEqualTo(revoked);
         assertThat(auditActions(manager)).containsExactly("RL_SUA_LICH", "CAP_HAN_SV", "SUA_HAN_SV", "HUY_HAN_SV");
-        assertThat(deadlineAudit(manager, roster.first())).containsExactly(
+        assertThat(deadlineAudit(manager, roster.first(), "HanGiaHanSV")).containsExactly(
                 new DeadlineAudit("CAP_HAN_SV", REASON, "thoi_diem", "null", "co_gia_tri", null, classEnd),
                 new DeadlineAudit("SUA_HAN_SV", REASON, "thoi_diem", "co_gia_tri", "co_gia_tri", classEnd, shorter),
                 new DeadlineAudit("HUY_HAN_SV", REASON, "thoi_diem", "co_gia_tri", "null", shorter, null));
+        var common = Instant.parse(afterSchedule.path("commonSelfDeadline").asText());
+        assertThat(deadlineAudit(manager, roster.first(), "HanHieuLucSV")).containsExactly(
+                new DeadlineAudit("CAP_HAN_SV", REASON, "thoi_diem", "co_gia_tri", "co_gia_tri", common, classEnd),
+                new DeadlineAudit("SUA_HAN_SV", REASON, "thoi_diem", "co_gia_tri", "co_gia_tri", classEnd, shorter),
+                new DeadlineAudit("HUY_HAN_SV", REASON, "thoi_diem", "co_gia_tri", "co_gia_tri", shorter, common));
     }
 
     @Test
-    void draftAndPublishedRoundsForbidPersonalDeadlineChangesBeforeIfMatch() throws Exception {
+    void draftAndPublishedRoundsForbidPersonalDeadlineChanges() throws Exception {
         long manager = managerActor();
         var draft = roster();
         String draftPath = deadlinePath(draft.round(), draft.first());
@@ -137,7 +147,7 @@ class DrlPersonalDeadlineApiIT {
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist(HttpHeaders.ETAG))
                 .andExpect(jsonPath("$.allowedActions", hasSize(0)));
-        change(manager, draftPath, "\"drl-deadline-stale\"",
+        changeDeadline(manager, draftPath,
                 deadlineBody(Instant.now().truncatedTo(ChronoUnit.SECONDS).plus(2, ChronoUnit.HOURS)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("DRL_ROUND_CHANGE_FORBIDDEN"));
@@ -147,7 +157,7 @@ class DrlPersonalDeadlineApiIT {
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist(HttpHeaders.ETAG))
                 .andExpect(jsonPath("$.allowedActions", hasSize(0)));
-        change(manager, draftPath, "\"drl-deadline-stale\"",
+        changeDeadline(manager, draftPath,
                 deadlineBody(Instant.now().truncatedTo(ChronoUnit.SECONDS).plus(2, ChronoUnit.HOURS)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("DRL_ROUND_CHANGE_FORBIDDEN"));
@@ -160,7 +170,7 @@ class DrlPersonalDeadlineApiIT {
         var data = openRoster();
         var initial = deadline(manager, data);
         String path = deadlinePath(data.round(), data.first());
-        change(manager, path, initial.tag(), deadlineBody(null))
+        changeDeadline(manager, path, deadlineBody(null))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.errorCode").value("DRL_NO_CHANGE"));
 
@@ -169,10 +179,10 @@ class DrlPersonalDeadlineApiIT {
         mvc.perform(as(manager, get(path))).andExpect(status().isOk())
                 .andExpect(header().doesNotExist(HttpHeaders.ETAG))
                 .andExpect(jsonPath("$.allowedActions", hasSize(0)));
-        change(manager, path, initial.tag(),
-                deadlineBody(Instant.parse(initial.data().path("classDeadline").asText())))
-                .andExpect(status().isPreconditionFailed())
-                .andExpect(jsonPath("$.errorCode").value("ETAG_MISMATCH"));
+        changeDeadline(manager, path,
+                deadlineBody(Instant.parse(initial.path("classDeadline").asText())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("DRL_PERSONAL_DEADLINE_CONFLICT"));
 
         var locked = openRoster();
         var lockedInitial = deadline(manager, locked);
@@ -180,18 +190,19 @@ class DrlPersonalDeadlineApiIT {
         mvc.perform(as(manager, get(deadlinePath(locked.round(), locked.first())))).andExpect(status().isOk())
                 .andExpect(header().doesNotExist(HttpHeaders.ETAG))
                 .andExpect(jsonPath("$.allowedActions", hasSize(0)));
-        change(manager, deadlinePath(locked.round(), locked.first()), lockedInitial.tag(),
-                deadlineBody(Instant.parse(lockedInitial.data().path("classDeadline").asText())))
-                .andExpect(status().isPreconditionFailed());
+        changeDeadline(manager, deadlinePath(locked.round(), locked.first()),
+                deadlineBody(Instant.parse(lockedInitial.path("classDeadline").asText())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("DRL_CLASS_RESULT_LOCKED"));
+        assertThat(auditActions(manager)).isEmpty();
     }
 
     @Test
-    void personalDeadlineEnforcesNowLowerBoundAndDropsEtagWhenRevokingAfterClassDeadline() throws Exception {
+    void personalDeadlineEnforcesNowLowerBoundAndAllowsRevokingAfterClassDeadline() throws Exception {
         long manager = managerActor();
         var active = openRoster();
-        var activeInitial = deadline(manager, active);
         Instant pastNowButAfterCommon = Instant.now().minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
-        change(manager, deadlinePath(active.round(), active.first()), activeInitial.tag(),
+        changeDeadline(manager, deadlinePath(active.round(), active.first()),
                 deadlineBody(pastNowButAfterCommon))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("DRL_PERSONAL_DEADLINE_CONFLICT"));
@@ -215,10 +226,11 @@ class DrlPersonalDeadlineApiIT {
             long st1 = insert(jdbc, "INSERT dbo.sinh_vien (mssv, lop_hien_tai_id) VALUES (?, ?)", "S1-" + UUID.randomUUID(), classroom);
             long st2 = insert(jdbc, "INSERT dbo.sinh_vien (mssv, lop_hien_tai_id) VALUES (?, ?)", "S2-" + UUID.randomUUID(), classroom);
             long withExt = insert(jdbc, """
-                    INSERT dbo.RLPhieu (LopDotID, SinhVienID, HanGiaHanSV)
-                    SELECT ?, ?, DATEADD(millisecond, -100, KetThucLop) FROM dbo.RLDot WHERE ID = ?
+                    INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID, HanGiaHanSV)
+                    SELECT ?, ?, HocKyID, DATEADD(millisecond, -100, KetThucLop) FROM dbo.RLDot WHERE ID = ?
                     """, classRound, st1, round);
-            long withoutExt = insert(jdbc, "INSERT dbo.RLPhieu (LopDotID, SinhVienID) VALUES (?, ?)", classRound, st2);
+            long withoutExt = insert(jdbc, "INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID) VALUES (?, ?, ?)",
+                    classRound, st2, term);
             return new long[]{round, withExt, withoutExt};
         });
         Thread.sleep(900);
@@ -230,10 +242,10 @@ class DrlPersonalDeadlineApiIT {
                 .andExpect(header().doesNotExist(HttpHeaders.ETAG))
                 .andExpect(jsonPath("$.allowedActions", hasSize(0)));
 
-        var revocable = tagged(mvc.perform(as(manager, get(withExtPath))).andExpect(status().isOk())
-                .andExpect(jsonPath("$.allowedActions", contains("revokeDeadline"))), "deadline", ids[1]);
+        deadlineResponse(mvc.perform(as(manager, get(withExtPath)))
+                .andExpect(jsonPath("$.allowedActions", contains("revokeDeadline"))));
 
-        change(manager, withExtPath, revocable.tag(), deadlineBody(null))
+        changeDeadline(manager, withExtPath, deadlineBody(null))
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist(HttpHeaders.ETAG))
                 .andExpect(jsonPath("$.extendedSelfDeadline").value(nullValue()))
@@ -246,10 +258,9 @@ class DrlPersonalDeadlineApiIT {
         long reviewer = actor("drl.record.review");
         var first = openRoster();
         var other = openRoster();
-        var old = deadline(manager, first);
         String crossRound = deadlinePath(other.round(), first.first());
         mvc.perform(as(manager, get(crossRound))).andExpect(status().isNotFound());
-        change(manager, crossRound, old.tag(), deadlineBody(Instant.now().truncatedTo(ChronoUnit.MILLIS).plus(1, ChronoUnit.HOURS)))
+        changeDeadline(manager, crossRound, deadlineBody(Instant.now().truncatedTo(ChronoUnit.MILLIS).plus(1, ChronoUnit.HOURS)))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.errorCode").value("RESOURCE_NOT_FOUND"));
         mvc.perform(as(reviewer, get(deadlinePath(first.round(), first.first())))).andExpect(status().isForbidden());
         mvc.perform(as(reviewer, patch(PATH + "/" + first.round() + "/lich")
@@ -325,8 +336,8 @@ class DrlPersonalDeadlineApiIT {
         }
         var data = openRoster();
         var original = deadline(manager, data);
-        var end = Instant.parse(original.data().path("classDeadline").asText());
-        change(manager, deadlinePath(data.round(), data.first()), original.tag(), deadlineBody(end).replace(REASON, empty))
+        var end = Instant.parse(original.path("classDeadline").asText());
+        changeDeadline(manager, deadlinePath(data.round(), data.first()), deadlineBody(end).replace(REASON, empty))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("reason"));
         assertThat(deadline(manager, data)).isEqualTo(original);
         assertThat(auditActions(manager)).isEmpty();

@@ -7,7 +7,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class DrlDossierFixture {
     public static final String HASH = "a".repeat(64);
 
-    public record ClassData(long round, long facultyRound, long root, long first, long second, long meeting, long spareStudent, long criterion) {}
+    public record ClassData(long round, long facultyRound, long root, long first, long second, long meeting,
+                            long spareStudent, long criterion, long term) {}
     public record Original(long link, long version, long document, Long file) {}
 
     private DrlDossierFixture() {}
@@ -59,10 +60,11 @@ public final class DrlDossierFixture {
         long firstStudent = student(jdbc, classroom);
         long secondStudent = student(jdbc, classroom);
         long spareStudent = student(jdbc, classroom);
-        long first = insert(jdbc, "INSERT dbo.RLPhieu (LopDotID, SinhVienID, ThamDuHop) VALUES (?, ?, 1)", root, firstStudent);
-        long second = insert(jdbc, "INSERT dbo.RLPhieu (LopDotID, SinhVienID, ThamDuHop) VALUES (?, ?, 0)", root, secondStudent);
+        String ballot = "INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID, ThamDuHop) VALUES (?, ?, ?, ?)";
+        long first = insert(jdbc, ballot, root, firstStudent, term, 1);
+        long second = insert(jdbc, ballot, root, secondStudent, term, 0);
         long meeting = insert(jdbc, "INSERT dbo.RLHopLop (LopDotID, NoiDung) VALUES (?, N'Before completion')", root);
-        return new ClassData(round, facultyRound, root, first, second, meeting, spareStudent, criterion);
+        return new ClassData(round, facultyRound, root, first, second, meeting, spareStudent, criterion, term);
     }
 
     public static long anotherRoot(JdbcTemplate jdbc, ClassData data) {

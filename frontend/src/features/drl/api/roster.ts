@@ -5,7 +5,6 @@ import { isUtcTimestamp } from '../shared/roundTime';
 import {
   checkedId,
   checkedKeyword,
-  checkedTag,
   isActions,
   isCount,
   isCountMap,
@@ -26,8 +25,6 @@ export type AssignmentRole = 'LEADER' | 'ADVISOR' | 'REPRESENTATIVE';
 export type AdvisorScope = 'MANAGING_FACULTY' | 'ALL_FACULTIES';
 
 export type CandidateReason = 'ELIGIBLE' | 'ALREADY_IN_ROUND';
-
-export type SkippedReason = 'ALREADY_IN_ROUND' | 'UNAVAILABLE_FOR_ROUND';
 
 export interface RosterFilter {
   classType?: ClassType | null;
@@ -76,7 +73,6 @@ export interface RosterGroup {
 export interface RosterIndex {
   roundId: string;
   groups: RosterGroup[];
-  etag: string | null;
 }
 
 export interface CandidateItem {
@@ -175,7 +171,7 @@ interface RemovedScope {
 }
 
 export interface RosterEditCheck {
-  etag: string;
+  changeToken: string;
   addedCount: number;
   removedCount: number;
   studentCount: number;
@@ -204,8 +200,6 @@ export interface CommitRosterResult {
 export type BallotPage = DrlCollection<BallotItem>;
 export type CandidatePage = DrlCollection<CandidateItem>;
 export type OptionPage = DrlCollection<RosterOption>;
-
-const CANDIDATE_REASONS = new Set<string>(['ELIGIBLE', 'ALREADY_IN_ROUND']);
 
 const CLASS_TYPES = new Set<string>(['REGULAR', 'COMBINED']);
 const CURRICULUM_TYPES = new Set<string>(['CN', 'KS', 'UNSPECIFIED']);
@@ -292,41 +286,14 @@ function serializeSelection(selection: RosterSelection): Record<string, unknown>
   };
 }
 
-function isBallotItem(value: unknown): value is BallotItem {
-  return isObject(value)
-    && isId(value.ballotId)
-    && isId(value.studentId)
-    && isLabel(value.studentCode)
-    && isLabel(value.studentName)
-    && isId(value.classRoundId)
-    && isId(value.evaluationClassId)
-    && isLabel(value.evaluationClassName)
-    && isId(value.facultyId)
-    && isLabel(value.facultyName)
-    && (value.trainingClassName === undefined || isLabel(value.trainingClassName))
-    && (value.confirmed == null || typeof value.confirmed === 'boolean')
-    && (value.cohortCode === undefined || isLabel(value.cohortCode))
-    && (value.curriculumType == null || (typeof value.curriculumType === 'string' && CURRICULUM_TYPES.has(value.curriculumType)))
-    && (value.classType == null || (typeof value.classType === 'string' && CLASS_TYPES.has(value.classType)))
-    && isActions(value.allowedActions);
+function isBallotItem(value: BallotItem) {
+  return isId(value?.ballotId) && isId(value.studentId) && isId(value.evaluationClassId)
+    && (value.confirmed == null || typeof value.confirmed === 'boolean');
 }
 
-function isCandidateItem(value: unknown): value is CandidateItem {
-  return isObject(value)
-    && isId(value.studentId)
-    && isLabel(value.studentCode)
-    && isLabel(value.studentName)
-    && nullableId(value.trainingClassId)
-    && isLabel(value.trainingClassName)
-    && nullableId(value.evaluationClassId)
-    && isLabel(value.evaluationClassName)
-    && nullableId(value.facultyId)
-    && isLabel(value.facultyName)
-    && nullableId(value.cohortId)
-    && isLabel(value.curriculumType)
-    && typeof value.reason === 'string'
-    && CANDIDATE_REASONS.has(value.reason)
-    && isActions(value.allowedActions);
+function isCandidateItem(value: CandidateItem) {
+  return isId(value?.studentId) && nullableId(value.evaluationClassId)
+    && (value.reason === 'ELIGIBLE' || value.reason === 'ALREADY_IN_ROUND');
 }
 
 export function isRosterOption(value: unknown): value is RosterOption {
@@ -339,36 +306,15 @@ export function isRosterOption(value: unknown): value is RosterOption {
     && (value.sourceAssigned === undefined || typeof value.sourceAssigned === 'boolean');
 }
 
-function isClassTotals(value: unknown): value is ClassTotals {
-  return isObject(value)
-    && isId(value.evaluationClassId)
-    && isLabel(value.evaluationClassName)
-    && nullableId(value.facultyId)
-    && isLabel(value.facultyName)
-    && Array.isArray(value.eligibleStudentIds)
-    && value.eligibleStudentIds.every(isId)
-    && isCount(value.alreadyCount);
+function isFacultyScope(value: FacultyScope) {
+  return isId(value?.facultyId) && nullableId(value.facultyRoundId)
+    && (value.suggestedRepresentative == null || isRosterOption(value.suggestedRepresentative));
 }
 
-function isFacultyScope(value: unknown): value is FacultyScope {
-  return isObject(value)
-    && isId(value.facultyId)
-    && isLabel(value.name)
-    && nullableId(value.facultyRoundId)
-    && (value.suggestedRepresentative == null || isRosterOption(value.suggestedRepresentative))
-    && nullableId(value.representativeStaffId);
-}
-
-function isClassScope(value: unknown): value is ClassScope {
-  return isObject(value)
-    && isId(value.evaluationClassId)
-    && isLabel(value.name)
-    && isId(value.facultyId)
-    && nullableId(value.classRoundId)
+function isClassScope(value: ClassScope) {
+  return isId(value?.evaluationClassId) && isId(value.facultyId) && nullableId(value.classRoundId)
     && (value.suggestedLeader == null || isRosterOption(value.suggestedLeader))
-    && (value.suggestedAdvisor == null || isRosterOption(value.suggestedAdvisor))
-    && nullableId(value.leaderStudentId)
-    && nullableId(value.advisorStaffId);
+    && (value.suggestedAdvisor == null || isRosterOption(value.suggestedAdvisor));
 }
 
 function isReceiptTimestamp(value: unknown): value is string {
@@ -376,7 +322,7 @@ function isReceiptTimestamp(value: unknown): value is string {
   return typeof value === 'string' && isUtcTimestamp(value.replace(/(\.\d{7})00Z$/, '$1Z'));
 }
 
-function parseReceipt(value: unknown, expectedRoundId: string, edit = false): RosterReceipt {
+function parseReceipt(value: RosterReceipt, expectedRoundId: string, edit = false): RosterReceipt {
   if (!isObject(value)
     || value.roundId !== expectedRoundId
     || !isReceiptTimestamp(value.committedAt)
@@ -385,10 +331,13 @@ function parseReceipt(value: unknown, expectedRoundId: string, edit = false): Ro
     || (value.firstSave !== undefined && typeof value.firstSave !== 'boolean')
     || ((edit || value.removedCount !== undefined) && !isCount(value.removedCount))
     || !isCount(value.skippedCount)
-    || !isCountMap(value.skippedByReason)) {
+    || !isCountMap(value.skippedByReason)
+    || (edit && (value.consideredCount !== value.addedCount + (value.removedCount ?? 0) + value.skippedCount
+      || (value.skippedByReason.ALREADY_IN_ROUND ?? 0) !== value.skippedCount
+      || Object.keys(value.skippedByReason).some(reason => reason !== 'ALREADY_IN_ROUND')))) {
     throw new Error('Biên nhận danh sách xét không hợp lệ.');
   }
-  return value as unknown as RosterReceipt;
+  return value;
 }
 
 export async function listSavedRoster(
@@ -412,25 +361,21 @@ export async function listSavedRoster(
       query.set('studentOnly', 'true');
     }
   }
-  const { data } = await apiJson<unknown>(client, `${rosterPath(id)}?${query}`, { signal });
+  const { data } = await apiJson<BallotPage>(client, `${rosterPath(id)}?${query}`, { signal });
   return parseCollection(data, options.page, options.size, isBallotItem, id);
 }
 
-function isGroup(group: unknown, saved: boolean): group is RosterGroup {
-  return isObject(group)
-    && isId(group.evaluationClassId) && isLabel(group.evaluationClassName)
-    && isId(group.facultyId) && isLabel(group.facultyName)
-    && (group.classType === null || (typeof group.classType === 'string' && CLASS_TYPES.has(group.classType)))
-    && nullableId(group.cohortId) && isLabel(group.cohortCode)
-    && typeof group.curriculumType === 'string' && CURRICULUM_TYPES.has(group.curriculumType)
-    && Array.isArray(group.studentIds) && group.studentIds.every(isId)
-    && Array.isArray(group.ballotIds) && group.ballotIds.every(isId)
+function isGroup(group: RosterGroup, saved: boolean) {
+  return isId(group?.evaluationClassId) && isId(group.facultyId) && nullableId(group.cohortId)
+    && (group.classType === null || CLASS_TYPES.has(group.classType))
+    && CURRICULUM_TYPES.has(group.curriculumType)
+    && Array.isArray(group.studentIds) && Array.isArray(group.ballotIds)
     && group.ballotIds.length === (saved ? group.studentIds.length : 0);
 }
 
 async function readIndex(client: AuthClient, roundId: string, saved: boolean, signal: AbortSignal): Promise<RosterIndex> {
   const path = saved ? 'tong-hop' : 'tong-hop-lop?compact=true';
-  const { data, etag } = await apiJson<unknown>(client, `${rosterPath(roundId)}/${path}`, { signal });
+  const { data } = await apiJson<RosterIndex>(client, `${rosterPath(roundId)}/${path}`, { signal });
   const invalid = 'Dữ liệu tổng hợp danh sách xét không hợp lệ.';
   if (!isObject(data) || data.roundId !== roundId || !Array.isArray(data.groups)) {
     throw new Error(invalid);
@@ -443,15 +388,15 @@ async function readIndex(client: AuthClient, roundId: string, saved: boolean, si
       throw new Error(invalid);
     }
     for (const id of group.studentIds) {
-      if (students.has(id)) throw new Error(invalid);
+      if (!isId(id) || students.has(id)) throw new Error(invalid);
       students.add(id);
     }
     for (const id of group.ballotIds) {
-      if (ballots.has(id)) throw new Error(invalid);
+      if (!isId(id) || ballots.has(id)) throw new Error(invalid);
       ballots.add(id);
     }
   }
-  return { roundId, groups: data.groups, etag: etag === null ? null : checkedTag(etag) };
+  return data;
 }
 
 export function getSavedRosterSummary(client: AuthClient, roundId: string, signal: AbortSignal) {
@@ -475,7 +420,7 @@ export async function previewCandidates(
   if (term) {
     query.set('keyword', term);
   }
-  const { data } = await apiJson<unknown>(client, `${rosterPath(id)}/ung-vien?${query}`, { signal });
+  const { data } = await apiJson<CandidatePage>(client, `${rosterPath(id)}/ung-vien?${query}`, { signal });
   return parseCollection(data, options.page, options.size, isCandidateItem, id);
 }
 
@@ -489,16 +434,11 @@ export async function getClassSummary(
   const query = new URLSearchParams();
   appendFilterParams(query, filter, false);
   const suffix = query.size > 0 ? `?${query}` : '';
-  const { data } = await apiJson<unknown>(client, `${rosterPath(id)}/tong-hop-lop${suffix}`, { signal });
-  if (!isObject(data)
-    || data.roundId !== id
-    || !isActions(data.allowedActions)
-    || !isCountMap(data.countsByReason)
-    || !Array.isArray(data.classes)
-    || !data.classes.every(isClassTotals)) {
+  const { data } = await apiJson<RosterSummary>(client, `${rosterPath(id)}/tong-hop-lop${suffix}`, { signal });
+  if (data?.roundId !== id || !Array.isArray(data.classes)) {
     throw new Error('Dữ liệu tổng hợp lớp đánh giá không hợp lệ.');
   }
-  return data as unknown as RosterSummary;
+  return data;
 }
 
 export async function listFilterOptions(
@@ -512,7 +452,7 @@ export async function listFilterOptions(
   const query = pagination(options.page, options.size);
   query.set('kind', kind);
   appendFilterParams(query, options.filter, true);
-  const { data } = await apiJson<unknown>(client, `${rosterPath(id)}/bo-loc?${query}`, { signal });
+  const { data } = await apiJson<OptionPage>(client, `${rosterPath(id)}/bo-loc?${query}`, { signal });
   return parseCollection(data, options.page, options.size, isRosterOption, id);
 }
 
@@ -523,7 +463,7 @@ export async function checkSelection(
   signal?: AbortSignal,
 ): Promise<RosterCheck> {
   const id = checkedId(roundId);
-  const { data } = await apiJson<unknown>(client, `${rosterPath(id)}/kiem-tra`, {
+  const { data } = await apiJson<RosterCheck>(client, `${rosterPath(id)}/kiem-tra`, {
     method: 'POST',
     body: { selection: serializeSelection(selection) },
     signal,
@@ -539,7 +479,7 @@ export async function checkSelection(
     || !data.classScopes.every(isClassScope)) {
     throw new Error('Kết quả kiểm tra danh sách xét không hợp lệ.');
   }
-  return data as unknown as RosterCheck;
+  return data;
 }
 
 export async function listAssignmentChoices(
@@ -566,7 +506,7 @@ export async function listAssignmentChoices(
   if (term) {
     query.set('keyword', term);
   }
-  const { data } = await apiJson<unknown>(client, `${rosterPath(id)}/lua-chon-phan-cong?${query}`, { signal });
+  const { data } = await apiJson<OptionPage>(client, `${rosterPath(id)}/lua-chon-phan-cong?${query}`, { signal });
   return parseCollection(data, options.page, options.size, isRosterOption, id);
 }
 
@@ -584,7 +524,7 @@ export async function commitRoster(
   if (payload.facultyAssignments && Object.keys(payload.facultyAssignments).length > 0) {
     body.facultyAssignments = payload.facultyAssignments;
   }
-  const { data, status, idempotencyReplayed } = await apiJson<unknown>(client, rosterPath(id), {
+  const { data, status, idempotencyReplayed } = await apiJson<RosterReceipt>(client, rosterPath(id), {
     method: 'POST',
     idempotencyKey,
     body,
@@ -617,26 +557,36 @@ function isRemovedScope(value: unknown): value is RemovedScope {
   return isObject(value) && isId(value.id) && isLabel(value.name);
 }
 
+function requireChangeToken(token: string) {
+  if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) {
+    throw new Error('Kết quả kiểm tra thay đổi không hợp lệ. Hãy kiểm tra lại danh sách.');
+  }
+}
+
 export async function checkRosterEdit(
-  client: AuthClient, roundId: string, edit: RosterEdit, savedTag: string, signal: AbortSignal,
+  client: AuthClient, roundId: string, edit: RosterEdit, signal: AbortSignal,
 ): Promise<RosterEditCheck> {
-  const { data, etag } = await apiJson<unknown>(client, `${rosterPath(roundId)}/kiem-tra`, {
-    method: 'POST', body: serializeEdit(edit), ifMatch: checkedTag(savedTag), signal,
+  const { addStudentIds, removeBallotIds } = serializeEdit(edit);
+  const { data } = await apiJson<RosterEditCheck>(client, `${rosterPath(roundId)}/kiem-tra`, {
+    method: 'POST', body: { addStudentIds, removeBallotIds }, signal,
   });
-  if (!isObject(data) || data.addedCount !== edit.addStudentIds.length || data.removedCount !== edit.removeBallotIds.length
+  if (!isObject(data) || !isCount(data.addedCount) || data.addedCount > addStudentIds.length
+    || data.removedCount !== removeBallotIds.length
     || !isCount(data.studentCount) || !isCount(data.classCount) || !isCount(data.facultyCount)
     || !Array.isArray(data.removedClasses) || !data.removedClasses.every(isRemovedScope)
     || !Array.isArray(data.removedFaculties) || !data.removedFaculties.every(isRemovedScope)) {
     throw new Error('Kết quả kiểm tra điều chỉnh danh sách xét không hợp lệ.');
   }
-  return { ...data, etag: checkedTag(etag) } as RosterEditCheck;
+  requireChangeToken(data.changeToken);
+  return data;
 }
 
 export async function commitRosterEdit(
-  client: AuthClient, roundId: string, key: string, edit: RosterEdit, reviewedTag: string,
+  client: AuthClient, roundId: string, key: string, edit: RosterEdit, changeToken: string,
 ): Promise<CommitRosterResult> {
-  const { data, status, idempotencyReplayed } = await apiJson<unknown>(client, rosterPath(roundId), {
-    method: 'PATCH', body: serializeEdit(edit), ifMatch: checkedTag(reviewedTag), idempotencyKey: key,
+  requireChangeToken(changeToken);
+  const { data, status, idempotencyReplayed } = await apiJson<RosterReceipt>(client, rosterPath(roundId), {
+    method: 'PATCH', body: { ...serializeEdit(edit), changeToken }, idempotencyKey: key,
   });
   if (status !== 200 || idempotencyReplayed === null) {
     throw new Error('Chưa xác minh được biên nhận điều chỉnh danh sách xét.');
@@ -654,7 +604,7 @@ export async function getRosterReceipt(
   const id = checkedId(roundId);
   try {
     const suffix = operation ? '?operation=EDIT_DRAFT' : '';
-    const { data, status } = await apiJson<unknown>(client, `${rosterPath(id)}/bien-nhan${suffix}`, {
+    const { data, status } = await apiJson<RosterReceipt>(client, `${rosterPath(id)}/bien-nhan${suffix}`, {
       method: 'GET',
       idempotencyKey,
       signal,

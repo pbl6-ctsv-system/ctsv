@@ -7,7 +7,7 @@ import { normalizeNetworkError } from '../shared/useDrlRead';
 const ROUND_MESSAGES: Record<string, string> = {
   DRL_ROUND_CODE_EXISTS: 'Chưa thể tạo mã đợt. Vui lòng thử lại.',
   DRL_ROUND_TITLE_EXISTS: 'Tên đợt đã được sử dụng trong học kỳ này.',
-  DRL_ROUND_DELETE_FORBIDDEN: 'Không thể xóa đợt đã phát sinh dữ liệu. Hãy tải lại đợt để kiểm tra.',
+  DRL_ROUND_DELETE_FORBIDDEN: 'Không thể xóa đợt. Hãy kiểm tra đợt còn ở trạng thái Đã lập và danh sách xét đang trống.',
   DRL_UNPUBLISHED_ROUND_EXISTS: 'Học kỳ này đang có đợt ĐRL chưa công bố. Chỉ lập đợt mới sau khi đợt trước đã công bố.',
   DRL_SEMESTER_NOT_ELIGIBLE: 'Chỉ được lập đợt đánh giá cho học kỳ chính (học kỳ I hoặc học kỳ II).',
   DRL_SEMESTER_NOT_PRESENT: 'Học kỳ đã chọn không còn hiện diện trong dữ liệu đồng bộ hiện hành.',
@@ -49,18 +49,16 @@ function roundErrorMessage(error: unknown): string {
 export function parseRoundWriteError(
   error: unknown,
   renderedFields: ReadonlySet<string>,
-  allowUncertainIdempotency = false,
 ): ParsedWriteError {
   if (!(error instanceof ApiError)) {
     return {
       message: normalizeNetworkError(error, 'Không thể kết nối với máy chủ.').message,
       fields: {},
       stale: false,
-      uncertain: allowUncertainIdempotency,
+      uncertain: true,
     };
   }
-  const uncertain = allowUncertainIdempotency
-    && !SYNC_GATE_CODES.has(error.code)
+  const uncertain = !SYNC_GATE_CODES.has(error.code)
     && (
       error.status >= 500
       || error.status === 408

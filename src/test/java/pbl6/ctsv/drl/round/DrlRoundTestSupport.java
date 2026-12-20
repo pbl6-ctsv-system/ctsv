@@ -16,7 +16,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 import pbl6.ctsv.drl.fixture.DrlDossierFixture;
-import pbl6.ctsv.drl.fixture.DrlFormFixture;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture;
 import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 import pbl6.ctsv.foundation.api.AcademicSemesterSource;
@@ -59,7 +58,7 @@ final class DrlRoundTestSupport {
     private DrlRoundTestSupport() {}
 
     record Source(long semester, long form) {}
-    record Tagged(JsonNode data, String tag, String token) {}
+    record Tagged(JsonNode data, String tag, String scheduleTag) {}
     record DeadlineAudit(String action, String reason, String kind, String oldState, String newState,
                          Instant oldValue, Instant newValue) {}
 
@@ -92,13 +91,9 @@ final class DrlRoundTestSupport {
     }
 
     static Source seedSource() {
-        var source = fixtures.execute(status -> {
-            long semester = insert(jdbc, "INSERT dbo.hoc_ky(ma) VALUES (?)", code());
-            long form = DrlFormFixture.call(jdbc, null, DrlFormFixture.createPayload(code())).id();
-            return new Source(semester, form);
-        });
-        when(STUDENTS.semesterStatus(SNAPSHOT, source.semester())).thenReturn(PRESENT);
-        return source;
+        long semester = insert(jdbc, "INSERT dbo.hoc_ky(ma) VALUES (?)", code());
+        when(STUDENTS.semesterStatus(SNAPSHOT, semester)).thenReturn(PRESENT);
+        return new Source(semester, DrlManagementWebFixture.sealedFormId());
     }
 
     static DrlDossierFixture.ClassData roster() {
@@ -187,26 +182,40 @@ final class DrlRoundTestSupport {
         return id;
     }
 
-    static Tagged tagged(ResultActions actions, String resource, long id) throws Exception {
+    static Tagged tagged(ResultActions actions, long id) throws Exception {
         var response = actions.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store, private"))
                 .andExpect(header().string(HttpHeaders.VARY, HttpHeaders.AUTHORIZATION)).andReturn().getResponse();
         byte[] body = response.getContentAsByteArray();
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(body));
         String tag = response.getHeader(HttpHeaders.ETAG);
-        String sql = "round".equals(resource) ? "SELECT PhienBan FROM dbo.RLDotPhienBan WHERE DotID=?"
-                : "SELECT PhienBan FROM dbo.RLPhieuPhienBan WHERE PhieuID=?";
-        String token = HexFormat.of().formatHex(jdbc.queryForObject(sql, byte[].class, id));
-        assertThat(tag).isEqualTo("\"drl-" + resource + "-" + id + "-v1-" + token + "-" + digest + "\"");
-        return new Tagged(JSON.readTree(body), tag, token);
+        String token = HexFormat.of().formatHex(jdbc.queryForObject(
+                "SELECT PhienBan FROM dbo.RLDot WHERE ID=?", byte[].class, id));
+        assertThat(tag).isEqualTo("\"drl-round-" + id + "-v1-" + token + "-" + digest + "\"");
+        var data = JSON.readTree(body);
+        String scheduleTag = data.path("scheduleTag").textValue();
+        assertThat(scheduleTag).isNotBlank().startsWith("\"").endsWith("\"");
+        assertThat(data.has("hasEverHadStudents")).isFalse();
+        return new Tagged(data, tag, scheduleTag);
     }
 
     static Tagged round(long actor, long round) throws Exception {
-        return tagged(mvc.perform(as(actor, get(PATH + "/" + round))).andExpect(status().isOk()), "round", round);
+        return tagged(mvc.perform(as(actor, get(PATH + "/" + round))).andExpect(status().isOk()), round);
     }
 
-    static Tagged deadline(long actor, DrlDossierFixture.ClassData roster) throws Exception {
-        return tagged(mvc.perform(as(actor, get(deadlinePath(roster.round(), roster.first()))))
-                .andExpect(status().isOk()), "deadline", roster.first());
+    static JsonNode deadline(long actor, DrlDossierFixture.ClassData roster) throws Exception {
+        return deadlineResponse(mvc.perform(as(actor, get(deadlinePath(roster.round(), roster.first())))));
+    }
+
+    static JsonNode deadlineResponse(ResultActions actions) throws Exception {
+        var response = actions.andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store, private"))
+                .andExpect(header().string(HttpHeaders.VARY, HttpHeaders.AUTHORIZATION))
+                .andExpect(header().doesNotExist(HttpHeaders.ETAG)).andReturn().getResponse();
+        return JSON.readTree(response.getContentAsByteArray());
+    }
+
+    static ResultActions changeDeadline(long actor, String path, String content) throws Exception {
+        return mvc.perform(as(actor, patch(path).contentType(MediaType.APPLICATION_JSON).content(content)));
     }
 
     static String deadlinePath(long round, long ballot) {
@@ -218,18 +227,18 @@ final class DrlRoundTestSupport {
                 String.class, actor);
     }
 
-    static List<DeadlineAudit> deadlineAudit(long actor, long ballot) {
+    static List<DeadlineAudit> deadlineAudit(long actor, long ballot, String field) {
         return jdbc.query("""
                 SELECT a.hanh_dong,a.ly_do,d.kieu_gia_tri,d.trang_thai_gia_tri_cu,d.trang_thai_gia_tri_moi,
                        d.thoi_diem_cu,d.thoi_diem_moi
                 FROM dbo.nhat_ky_thao_tac AS a
                 JOIN dbo.chi_tiet_nhat_ky_thao_tac AS d ON d.nhat_ky_id=a.id
                 WHERE a.nguoi_dung_id=? AND a.loai_doi_tuong=N'RLPhieu' AND a.doi_tuong_id=?
-                  AND d.ten_truong=N'HanGiaHanSV'
+                  AND d.ten_truong=?
                 ORDER BY a.id
                 """, (row, index) -> new DeadlineAudit(row.getString(1), row.getString(2), row.getString(3),
                 row.getString(4), row.getString(5), instant(row.getObject(6, OffsetDateTime.class)),
-                instant(row.getObject(7, OffsetDateTime.class))), actor, Long.toString(ballot));
+                instant(row.getObject(7, OffsetDateTime.class))), actor, Long.toString(ballot), field);
     }
 
     private static Instant instant(OffsetDateTime value) {

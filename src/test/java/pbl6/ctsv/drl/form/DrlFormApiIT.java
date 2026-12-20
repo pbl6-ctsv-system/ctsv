@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Tag;
 import pbl6.ctsv.drl.fixture.DrlFormFixture;
 import pbl6.ctsv.drl.fixture.DrlFormWebFixture;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
+import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
@@ -201,6 +202,47 @@ class DrlFormApiIT {
         } finally {
             transactions.rollback(otherTx);
         }
+    }
+
+    @Test
+    @Timeout(30)
+    void replayDoesNotReturnAReceiptWhenManagementIsRevokedWaitingForTheReceipt() throws Exception {
+        long actor = actor();
+        UUID key = UUID.randomUUID();
+        String body = createPayload(newCode());
+        created(write(actor, PATH, key, body), false);
+        var revoked = new AtomicBoolean();
+        when(ACCESS.checkManagement(actor, DRL, "drl.round.manage"))
+                .thenAnswer(call -> revoked.get()
+                        ? AuthorizationDecision.deny(DenialReason.PERMISSION_REVOKED_OR_CHANGED)
+                        : AuthorizationDecision.allow());
+
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var tx = transactions.getTransaction(new DefaultTransactionDefinition());
+            try {
+                // A matching app lock fails fast. Hold the committed receipt itself to exercise a real SQL wait.
+                jdbc.queryForObject("""
+                        SELECT BieuMauID FROM dbo.RLBieuMauBienNhan WITH (XLOCK, HOLDLOCK)
+                        WHERE NguoiDungID = ? AND MaChongTrung = ?
+                        """, Long.class, actor, key.toString());
+                var waiting = worker.submit(() -> write(actor, PATH, key, body));
+                DrlSqlTestSupport.awaitBlockedOnCurrentSession(jdbc, waiting);
+                revoked.set(true);
+                transactions.commit(tx);
+                waiting.get(5, TimeUnit.SECONDS).andExpect(status().isForbidden())
+                        .andExpect(jsonPath("$.errorCode").value("PERMISSION_REVOKED_OR_CHANGED"))
+                        .andExpect(header().doesNotExist("Location"))
+                        .andExpect(jsonPath("$.formVersionId").doesNotExist());
+            } finally {
+                if (!tx.isCompleted()) {
+                    transactions.rollback(tx);
+                }
+            }
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLBieuMauBienNhan WHERE NguoiDungID=?",
+                Integer.class, actor)).isOne();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.nhat_ky_thao_tac WHERE nguoi_dung_id=?",
+                Integer.class, actor)).isOne();
     }
 
     @Test

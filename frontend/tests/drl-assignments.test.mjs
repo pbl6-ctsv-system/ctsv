@@ -18,6 +18,7 @@ const STRONG_CLASS_TAG_2 = '"drl-assignment-class-701-v1-0002-ef01"';
 const STRONG_FACULTY_TAG = '"drl-assignment-faculty-601-v1-0001-abcd"';
 const STRONG_FACULTY_TAG_2 = '"drl-assignment-faculty-601-v1-0002-ef01"';
 const STRONG_ROUND_TAG = '"drl-round-9007199254740994-v1-0002-abcd"';
+const SCHEDULE_TAG = '"drl-schedule-9007199254740994-v1-0002"';
 
 function samplePosition(overrides = {}) {
   return {
@@ -164,6 +165,15 @@ test('editing a role respects signature restrictions, source conflicts and publi
   assert.equal(view.canAssign('PUBLISHED', changing), false);
 });
 
+test('opening cannot report success when the server still returns a draft', async () => {
+  const client = { request: async () => Response.json({
+    ...opening, roundId: ROUND_ID, roundCode: 'DRL-2520', semesterId: '2520',
+    formVersionId: '41', formTitle: 'Biểu mẫu ĐRL', status: 'DRAFT',
+    allowedActions: ['update'], scheduleTag: SCHEDULE_TAG,
+  }, { headers: { ETag: STRONG_ROUND_TAG } }) };
+  await assert.rejects(assignmentsApi.openRound(client, ROUND_ID, STRONG_OVERVIEW_TAG), /mở đợt/);
+});
+
 test('assignments API validates all 7 endpoints, query guards, empty POST /mo body, and ETag rules', async () => {
   const signal = new AbortController().signal;
   const seen = [];
@@ -258,6 +268,7 @@ test('assignments API validates all 7 endpoints, query guards, empty POST /mo bo
             formVersion: 1,
             formTitle: 'Biểu mẫu ĐRL chuẩn',
             status: 'OPEN',
+            scheduleTag: SCHEDULE_TAG,
             allowedActions: ['update'],
             schedule: {
               selfStartAt: '2099-03-01T00:00:00Z',
@@ -356,6 +367,7 @@ test('assignments API validates all 7 endpoints, query guards, empty POST /mo bo
   const opened = await assignmentsApi.openRound(client, ROUND_ID, STRONG_OVERVIEW_TAG);
   assert.equal(opened.detail.status, 'OPEN');
   assert.equal(opened.etag, STRONG_ROUND_TAG);
+  assert.equal(opened.detail.scheduleTag, SCHEDULE_TAG);
   const openReq = seen.at(-1);
   assert.equal(openReq.method, 'POST');
   assert.equal(openReq.headers['If-Match'], STRONG_OVERVIEW_TAG);
@@ -538,10 +550,12 @@ test('assignmentErrors maps 412, 428, 409 blocked/scope, 422 prefixed/unprefixed
   assert.match(stale412.message, /tải lại/i);
 
   const stale428 = errors.parseAssignmentWriteError(new ApiError(428, 'PRECONDITION_REQUIRED', []));
+  assert.doesNotMatch(stale428.message, /If-Match/);
   assert.equal(stale428.stale, true);
   assert.equal(stale428.reloadSuggested, true);
 
   const staleHeader = errors.parseAssignmentWriteError(new ApiError(400, 'INVALID_PRECONDITION_HEADER', []));
+  assert.doesNotMatch(staleHeader.message, /If-Match/);
   assert.equal(staleHeader.stale, true);
   assert.equal(staleHeader.reloadSuggested, true);
 
@@ -643,6 +657,8 @@ test('assignmentErrors maps 412, 428, 409 blocked/scope, 422 prefixed/unprefixed
   // Network error
   const netErr = errors.parseAssignmentWriteError(new TypeError('Failed to fetch'));
   assert.match(netErr.message, /kết nối/i);
+  assert.equal(errors.parseAssignmentWriteError(new ApiError(504, 'REQUEST_FAILED', [])).reloadSuggested, true);
+  assert.equal(syncErr.reloadSuggested, false);
 });
 
 test('toStatePanelError preserves raw 403/404 ApiError and wraps other errors with a readable message', () => {

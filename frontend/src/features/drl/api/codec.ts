@@ -83,20 +83,20 @@ export function pagination(page: number, size: number): URLSearchParams {
 }
 
 export function parseCollection<T>(
-  value: unknown,
+  value: DrlCollection<T>,
   page: number,
   size: number,
-  validateItem: (item: unknown) => item is T,
+  validateItem: (item: T) => boolean,
   roundId?: string,
 ): DrlCollection<T> {
-  if (!isObject(value) || !isActions(value.allowedActions) ||
+  if (!isActions(value?.allowedActions) ||
       !Array.isArray(value.items) || value.items.length > size || !value.items.every(validateItem) ||
-      !isObject(value.page) || value.page.number !== page || value.page.size !== size ||
+      value.page?.number !== page || value.page.size !== size ||
       !isCount(value.page.totalElements) || value.page.totalPages !== Math.ceil(value.page.totalElements / size) ||
-      !isObject(value.meta) || value.meta.moduleCode !== 'DRL' || value.meta.scope !== 'QUAN_LY' ||
+      value.meta?.moduleCode !== 'DRL' || value.meta.scope !== 'QUAN_LY' ||
       value.meta.roundId !== roundId ||
       (value.meta.countsByReason !== undefined && !isCountMap(value.meta.countsByReason))) {
     throw new Error('Dữ liệu danh sách chưa đầy đủ hoặc nằm ngoài phạm vi đang xem.');
   }
-  return value as unknown as DrlCollection<T>;
+  return value;
 }

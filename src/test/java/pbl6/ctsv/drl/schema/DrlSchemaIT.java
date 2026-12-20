@@ -11,6 +11,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import pbl6.ctsv.drl.exception.DrlProblem;
+import pbl6.ctsv.drl.fixture.DrlDossierFixture;
 import pbl6.ctsv.drl.fixture.DrlFormFixture;
 import pbl6.ctsv.drl.fixture.DrlSqlTestSupport;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
@@ -50,13 +52,12 @@ class DrlSchemaIT {
                 """, String.class)).containsExactlyInAnyOrder(
                 "RLBieuMau", "RLNhomTieuChi", "RLBieuMauCT", "RLXepLoai", "RLDot", "RLKhoaDot",
                 "RLLopDot", "RLPhieu", "RLPhieuDiemCT", "RLHopLop", "RLVanBanKy", "RLBieuMauBienNhan",
-                "RLDotPhienBan", "RLKhoaDotPhienBan", "RLLopDotPhienBan", "RLPhieuPhienBan", "RLHopLopPhienBan",
                 "RLDotPhienBanKetQua", "RLDotBienNhan", "RLDanhSachXetBienNhan", "RLDieuChinhDiem");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys.columns c JOIN sys.tables t ON t.object_id = c.object_id
                 WHERE t.schema_id = SCHEMA_ID('dbo') AND t.name LIKE 'RL%'
                     AND t.name NOT IN ('RLBieuMauBienNhan', 'RLDotBienNhan', 'RLDanhSachXetBienNhan')
-                """, Integer.class)).isEqualTo(122);
+                """, Integer.class)).isEqualTo(110);
         assertThat(jdbc.queryForList("""
                 SELECT name FROM sys.columns WHERE object_id = OBJECT_ID('dbo.RLKetQuaSV', 'V')
                 ORDER BY column_id
@@ -69,7 +70,7 @@ class DrlSchemaIT {
     }
 
     @Test
-    void ratingThresholdsAndCriterionScoresHaveIdentityKeysAndUniqueBusinessKeys() {
+    void ratingThresholdsBallotsAndCriterionScoresHaveIdentityKeysAndUniqueBusinessKeys() {
         var jdbc = new JdbcTemplate(fresh);
         assertThat(jdbc.queryForList("""
                 SELECT CONCAT(t.name COLLATE DATABASE_DEFAULT, '/', k.type COLLATE DATABASE_DEFAULT, '/',
@@ -80,12 +81,27 @@ class DrlSchemaIT {
                 JOIN sys.tables t ON t.object_id = k.parent_object_id
                 JOIN sys.index_columns ic ON ic.object_id = t.object_id AND ic.index_id = k.unique_index_id
                 JOIN sys.columns c ON c.object_id = t.object_id AND c.column_id = ic.column_id
-                WHERE t.schema_id = SCHEMA_ID('dbo') AND t.name IN ('RLXepLoai', 'RLPhieuDiemCT')
+                WHERE t.schema_id = SCHEMA_ID('dbo') AND t.name IN ('RLXepLoai', 'RLPhieu', 'RLPhieuDiemCT')
                   AND ic.key_ordinal > 0
                 GROUP BY t.name, k.object_id, k.type
                 """, String.class)).containsExactlyInAnyOrder(
                 "RLXepLoai/PK/ID IDENTITY", "RLXepLoai/UQ/BieuMauID,DiemToiThieu",
+                "RLPhieu/PK/ID IDENTITY", "RLPhieu/UQ/LopDotID,SinhVienID", "RLPhieu/UQ/HocKyID,SinhVienID",
                 "RLPhieuDiemCT/PK/ID IDENTITY", "RLPhieuDiemCT/UQ/PhieuID,BieuMauCTID");
+    }
+
+    @Test
+    void requiresATrustedSemesterForeignKeyOnBallots() {
+        var jdbc = new JdbcTemplate(fresh);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM sys.foreign_key_columns c
+                JOIN sys.foreign_keys k ON k.object_id = c.constraint_object_id
+                WHERE c.parent_object_id = OBJECT_ID('dbo.RLPhieu')
+                  AND COL_NAME(c.parent_object_id, c.parent_column_id) = 'HocKyID'
+                  AND c.referenced_object_id = OBJECT_ID('dbo.hoc_ky')
+                  AND COL_NAME(c.referenced_object_id, c.referenced_column_id) = 'id'
+                  AND k.is_disabled = 0 AND k.is_not_trusted = 0
+                """, Integer.class)).isOne();
     }
 
     @Test
@@ -144,6 +160,55 @@ class DrlSchemaIT {
     }
 
     @Test
+    void rejectsAPresentSemesterThatDoesNotBelongToTheBallotsClass() throws Exception {
+        DrlSqlTestSupport.inRollback(fresh, (connection, jdbc) -> {
+            var data = DrlDossierFixture.create(jdbc);
+            long otherTerm = insert(jdbc, "INSERT dbo.hoc_ky (ma) VALUES (?)", UUID.randomUUID().toString());
+            assertSqlError(51710, () -> jdbc.update("""
+                    INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID) VALUES (?, ?, ?)
+                    """, data.root(), data.spareStudent(), otherTerm));
+        });
+    }
+
+    @Test
+    void rejectsChangingTheSemesterOfAnExistingBallot() throws Exception {
+        DrlSqlTestSupport.inRollback(fresh, (connection, jdbc) -> {
+            var data = DrlDossierFixture.create(jdbc);
+            long otherTerm = insert(jdbc, "INSERT dbo.hoc_ky (ma) VALUES (?)", UUID.randomUUID().toString());
+            assertSqlError(51710, () -> jdbc.update(
+                    "UPDATE dbo.RLPhieu SET HocKyID = ? WHERE ID = ?", otherTerm, data.first()));
+        });
+    }
+
+    @Test
+    void permitsTheSameStudentInDifferentSemesters() throws Exception {
+        DrlSqlTestSupport.inRollback(fresh, (connection, jdbc) -> {
+            var current = DrlDossierFixture.create(jdbc);
+            var next = DrlDossierFixture.create(jdbc);
+            assertThat(jdbc.update("""
+                    INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID)
+                    SELECT ?, SinhVienID, ? FROM dbo.RLPhieu WHERE ID = ?
+                    """, next.root(), next.term(), current.first())).isOne();
+        });
+    }
+
+    @Test
+    void aSemesterDuplicateRejectsTheEntireBatch() throws Exception {
+        DrlSqlTestSupport.inRollback(fresh, (connection, jdbc) -> {
+            var data = DrlDossierFixture.create(jdbc);
+            long otherClass = DrlDossierFixture.anotherRoot(jdbc, data);
+            assertSqlError(2627, "UQ_RLPhieu_HocKy_SinhVien", () -> jdbc.update("""
+                    INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID)
+                    SELECT ?, ?, ?
+                    UNION ALL
+                    SELECT ?, SinhVienID, HocKyID FROM dbo.RLPhieu WHERE ID = ?
+                    """, otherClass, data.spareStudent(), data.term(), otherClass, data.first()));
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLPhieu WHERE LopDotID = ?",
+                    Integer.class, otherClass)).isZero();
+        });
+    }
+
+    @Test
     void rejectsTheSameStudentInAnotherClassOfTheRound() throws Exception {
         withBallots((jdbc, b) -> {
             long otherClass = insert(jdbc, """
@@ -152,9 +217,28 @@ class DrlSchemaIT {
                     """, UUID.randomUUID().toString(), b.facultyRound());
             long otherRoundClass = insert(jdbc, "INSERT dbo.RLLopDot (KhoaDotID, LopID) VALUES (?, ?)",
                     b.facultyRound(), otherClass);
-            assertSqlError(51711, "already has a ballot", () -> jdbc.update("""
-                    INSERT dbo.RLPhieu (LopDotID, SinhVienID) SELECT ?, SinhVienID FROM dbo.RLPhieu WHERE ID = ?
+            var violation = assertSqlError(2627, "UQ_RLPhieu_HocKy_SinhVien", () -> jdbc.update("""
+                    INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID)
+                    SELECT ?, SinhVienID, HocKyID FROM dbo.RLPhieu WHERE ID = ?
                     """, otherRoundClass, b.first()));
+            var problem = DrlProblem.rejectedWrite(new IllegalStateException(violation));
+            assertThat(problem.status().value()).isEqualTo(409);
+            assertThat(problem.errorCode()).isEqualTo("DRL_STUDENT_BALLOT_EXISTS_IN_SEMESTER");
+        });
+    }
+
+    @Test
+    void removingTheLastBallotReleasesADraftWithoutTouchingItsScheduleVersion() throws Exception {
+        DrlSqlTestSupport.inRollback(fresh, (connection, jdbc) -> {
+            var draft = DrlDossierFixture.create(jdbc);
+            String version = "SELECT PhienBan FROM dbo.RLDot WHERE ID=?";
+            var before = jdbc.queryForObject(version, byte[].class, draft.round());
+            jdbc.update("DELETE dbo.RLHopLop WHERE LopDotID=?", draft.root());
+            assertThat(jdbc.update("DELETE dbo.RLPhieu WHERE LopDotID=?", draft.root())).isEqualTo(2);
+            jdbc.update("DELETE dbo.RLLopDot WHERE ID=?", draft.root());
+            jdbc.update("DELETE dbo.RLKhoaDot WHERE ID=?", draft.facultyRound());
+            assertThat(jdbc.queryForObject(version, byte[].class, draft.round())).isEqualTo(before);
+            assertThat(jdbc.update("DELETE dbo.RLDot WHERE ID=?", draft.round())).isOne();
         });
     }
 
@@ -218,13 +302,14 @@ class DrlSchemaIT {
                     Long.class, b.roundClass());
             long nextRoundClass = insert(jdbc, "INSERT dbo.RLLopDot (KhoaDotID, LopID) VALUES (?, ?)",
                     nextFacultyRound, classroom);
-            long otherBallot = createBallot(jdbc, UUID.randomUUID().toString(), classroom, nextRoundClass);
+            long otherBallot = createBallot(jdbc, UUID.randomUUID().toString(), classroom, nextRoundClass, b.term());
             assertThat(jdbc.queryForObject("SELECT DotID FROM dbo.RLKetQuaSV WHERE PhieuID = ?",
                     Long.class, otherBallot))
                     .isEqualTo(nextRound);
 
-            assertSqlError(51711, "already has a ballot", () -> jdbc.update("""
-                    INSERT dbo.RLPhieu (LopDotID, SinhVienID) SELECT ?, SinhVienID FROM dbo.RLPhieu WHERE ID = ?
+            assertSqlError(2627, "UQ_RLPhieu_HocKy_SinhVien", () -> jdbc.update("""
+                    INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID)
+                    SELECT ?, SinhVienID, HocKyID FROM dbo.RLPhieu WHERE ID = ?
                     """, nextRoundClass, b.first()));
         });
     }
@@ -333,19 +418,21 @@ class DrlSchemaIT {
                 """, code, term, form);
         long facultyRound = insert(jdbc, "INSERT dbo.RLKhoaDot (DotID, KhoaID) VALUES (?, ?)", round, unit);
         long roundClass = insert(jdbc, "INSERT dbo.RLLopDot (KhoaDotID, LopID) VALUES (?, ?)", facultyRound, classroom);
-        long first = createBallot(jdbc, code + "-1", classroom, roundClass);
-        long second = createBallot(jdbc, code + "-2", classroom, roundClass);
+        long first = createBallot(jdbc, code + "-1", classroom, roundClass, term);
+        long second = createBallot(jdbc, code + "-2", classroom, roundClass, term);
         jdbc.update("UPDATE dbo.RLDot SET TrangThai = 1 WHERE ID = ?", round);
-        return new Ballots(round, facultyRound, roundClass, first, second, criterion, secondCriterion, thirdCriterion, guidance);
+        return new Ballots(round, facultyRound, roundClass, first, second, criterion, secondCriterion,
+                thirdCriterion, guidance, term);
     }
 
-    private static long createBallot(JdbcTemplate jdbc, String studentCode, long classroom, long roundClass) {
+    private static long createBallot(JdbcTemplate jdbc, String studentCode, long classroom, long roundClass, long term) {
         long student = insert(jdbc, "INSERT dbo.sinh_vien (mssv, lop_hien_tai_id) VALUES (?, ?)", studentCode, classroom);
-        return insert(jdbc, "INSERT dbo.RLPhieu (LopDotID, SinhVienID) VALUES (?, ?)", roundClass, student);
+        return insert(jdbc, "INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID) VALUES (?, ?, ?)",
+                roundClass, student, term);
     }
 
     private record Ballots(long round, long facultyRound, long roundClass, long first, long second,
-                           long criterion, long secondCriterion, long thirdCriterion, long guidance) {}
+                           long criterion, long secondCriterion, long thirdCriterion, long guidance, long term) {}
 
     private record Result(BigDecimal individual, BigDecimal classScore, String rating, boolean published) {}
 }

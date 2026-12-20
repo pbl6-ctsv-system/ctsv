@@ -23,8 +23,7 @@ after(async () => { await harness?.close(); });
 
 function scenario({ status = 'DRAFT', missing = false, expired = false, late = false, blocked = false } = {}) {
   const round = makeRoundDetail({ roundId: DRAFT_ROUND_ID, status,
-    scope: { studentCount: 35, classCount: 1, facultyCount: 1, missingCount: Number(missing) },
-    hasEverHadStudents: true });
+    scope: { studentCount: 35, classCount: 1, facultyCount: 1, missingCount: Number(missing) } });
   if (late || expired) round.schedule.selfStartAt = '2020-01-01T05:00:00.0000000Z';
   if (expired) round.schedule.commonSelfDeadline = '2020-01-10T05:00:00.0000000Z';
   const state = { round, overview: makeOverview(round, { missing }), writes: [], reads: [], failOpening: false };
@@ -71,6 +70,7 @@ function scenario({ status = 'DRAFT', missing = false, expired = false, late = f
       state.writes.push({ method, endpoint, tag, body: route.request().postData() });
       if (state.failOpening) return problem(route, 412, 'ETAG_MISMATCH');
       round.status = 'OPEN';
+      round.scheduleTag = '"opened-schedule"';
       state.overview = makeOverview(round);
       if (state.loseOpenResponse) return route.abort('connectionreset');
       return route.fulfill({ headers: { ETag: '"round-2"' }, json: round });
@@ -274,7 +274,14 @@ test('DRL-105 · khóa người đã ký, thay GVCN riêng với lý do và gi�
   const save = button(page, 'Lưu thay đổi');
   if (await save.isEnabled()) await save.click();
   assert.equal(state.writes.length, 0);
-  await page.getByLabel(/Lý do thay đổi/).fill('Điều chỉnh người phụ trách');
+  const reason = page.getByLabel(/Lý do thay đổi/);
+  await reason.fill('Đổi');
+  await save.click();
+  await page.getByText('Nhập lý do thay đổi từ 5 đến 500 ký tự.').waitFor();
+  assert.equal(state.writes.length, 0);
+  assert.equal(await reason.evaluate(node => node === document.activeElement), true);
+  assert.equal(await reason.getAttribute('aria-invalid'), 'true');
+  await reason.fill('Điều chỉnh người phụ trách');
   await save.click();
   await page.getByText('Đã lưu phân công.').waitFor();
   assert.ok(state.reads.some(url => url.searchParams.get('advisorScope') === 'ALL_FACULTIES'));

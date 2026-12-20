@@ -12,14 +12,16 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import pbl6.ctsv.drl.fixture.DrlFormFixture;
+import pbl6.ctsv.drl.fixture.DrlFormWebFixture;
 import pbl6.ctsv.drl.fixture.DrlManagementWebFixture;
 import pbl6.ctsv.drl.round.DrlRoundTestSupport.Source;
 import pbl6.ctsv.foundation.api.AcademicSemesterSource;
@@ -53,6 +55,8 @@ import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.SEMESTERS;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.SNAPSHOT;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.STUDENTS;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.SYNC;
+import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.body;
+import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.eligible;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.fixtures;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.jdbc;
 import static pbl6.ctsv.drl.fixture.DrlManagementWebFixture.mvc;
@@ -62,14 +66,15 @@ import static pbl6.ctsv.drl.round.DrlRoundTestSupport.actor;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.allow;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.auditActions;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.change;
+import static pbl6.ctsv.drl.round.DrlRoundTestSupport.changeDeadline;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.code;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.confirmByCtsv;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.create;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.createBody;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.created;
-import static pbl6.ctsv.drl.round.DrlRoundTestSupport.deadline;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.deadlineBody;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.deadlinePath;
+import static pbl6.ctsv.drl.round.DrlRoundTestSupport.deadlineResponse;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.futureSchedule;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.historicalSchedule;
 import static pbl6.ctsv.drl.round.DrlRoundTestSupport.lockedSemester;
@@ -101,9 +106,42 @@ class DrlRoundApiIT {
         DrlRoundTestSupport.resetDefaults();
     }
 
-    @AfterAll
-    static void stop() {
-        DrlManagementWebFixture.stop();
+    @Test
+    void opensNewRoundWithPinnedFormAndDefaultAssignmentsAfterRosterCorrection() throws Exception {
+        long manager = managerActor();
+        long semester = insert(jdbc, "INSERT dbo.hoc_ky(ma) VALUES (?)", code());
+        when(STUDENTS.semesterStatus(SNAPSHOT, semester)).thenReturn(PRESENT);
+        var form = body(mvc.perform(as(manager, post(DrlFormWebFixture.PATH).contentType(MediaType.APPLICATION_JSON)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .content(DrlFormFixture.createPayload(DrlFormFixture.newCode()))))
+                .andExpect(status().isCreated())).required("formVersionId").asText();
+        var source = new Source(semester, Long.parseLong(form));
+        long id = created(create(manager, UUID.randomUUID(), createBody(source, code(), futureSchedule())), false);
+
+        var f = fixtures.execute(status -> DrlManagementWebFixture.seedStudents(id, semester));
+        DrlManagementWebFixture.candidateSource(f, List.of(
+                eligible(f.first(), f.classroom()), eligible(f.leader(), f.classroom())));
+        DrlManagementWebFixture.assignmentSource(f);
+        DrlManagementWebFixture.add(manager, id, UUID.randomUUID(), DrlManagementWebFixture.students(f.first()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.addedCount").value(1));
+
+        String roster = DrlManagementWebFixture.path(id);
+        var edit = JSON.createObjectNode();
+        edit.putArray("addStudentIds").add(Long.toString(f.leader()));
+        edit.putArray("removeBallotIds");
+        var review = body(mvc.perform(as(manager, post(roster + "/kiem-tra").contentType(MediaType.APPLICATION_JSON)
+                .content(edit.toString()))).andExpect(status().isOk()));
+        edit.put("changeToken", review.required("changeToken").asText());
+        mvc.perform(as(manager, patch(roster).contentType(MediaType.APPLICATION_JSON)
+                        .header("Idempotency-Key", UUID.randomUUID().toString()).content(edit.toString())))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.addedCount").value(1));
+
+        String tag = DrlManagementWebFixture.assignmentTag(manager, DrlManagementWebFixture.ASSIGNMENTS.formatted(id));
+        mvc.perform(as(manager, post(PATH + "/" + id + "/mo").header(HttpHeaders.IF_MATCH, tag)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.formVersionId").value(form))
+                .andExpect(jsonPath("$.scope.studentCount").value(2))
+                .andExpect(jsonPath("$.scope.missingCount").value(0));
     }
 
     @Test
@@ -143,6 +181,90 @@ class DrlRoundApiIT {
         assertThat(auditActions(manager)).containsExactly("RL_TAO_DOT", "RL_XOA_DOT", "RL_TAO_DOT");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void deletingAnEmptiedDraftDoesNotDependOnItsRosterHistory(boolean keepEmptyGroups) throws Exception {
+        long manager = managerActor();
+        var data = roster();
+        fixtures.executeWithoutResult(tx -> {
+            jdbc.update("DELETE dbo.RLHopLop WHERE LopDotID=?", data.root());
+            jdbc.update("DELETE dbo.RLPhieu WHERE LopDotID=?", data.root());
+            if (!keepEmptyGroups) {
+                jdbc.update("DELETE dbo.RLLopDot WHERE ID=?", data.root());
+                jdbc.update("DELETE dbo.RLKhoaDot WHERE ID=?", data.facultyRound());
+            }
+        });
+        var empty = round(manager, data.round());
+        assertThat(empty.data().path("allowedActions").toString()).contains("\"delete\"");
+        assertThat(empty.data().has("hasEverHadStudents")).isFalse();
+        mvc.perform(as(manager, delete(PATH + "/" + data.round()).contentType(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.IF_MATCH, empty.tag()).content("{\"reason\":\"Chọn nhầm học kỳ\"}")))
+                .andExpect(status().isNoContent());
+        assertThat(auditActions(manager)).containsExactly("RL_XOA_DOT");
+        if (keepEmptyGroups) {
+            assertThat(jdbc.queryForObject("""
+                    SELECT JSON_VALUE(c.chuoi_cu, '$[0].classRoundId') FROM dbo.chi_tiet_nhat_ky_thao_tac c
+                    JOIN dbo.nhat_ky_thao_tac n ON n.id=c.nhat_ky_id
+                    WHERE n.nguoi_dung_id=? AND n.hanh_dong=N'RL_XOA_DOT' AND c.ten_truong=N'removedScopes'
+                    """, Long.class, manager)).isEqualTo(data.root());
+        }
+    }
+
+    @Test
+    void deletionKeepsHandoverHistoryEvenWhenALegacyFacultyHasNoClasses() throws Exception {
+        long manager = managerActor();
+        var data = roster();
+        fixtures.executeWithoutResult(tx -> {
+            jdbc.update("DELETE dbo.RLHopLop WHERE LopDotID=?", data.root());
+            jdbc.update("DELETE dbo.RLPhieu WHERE LopDotID=?", data.root());
+            jdbc.update("DELETE dbo.RLLopDot WHERE ID=?", data.root());
+            jdbc.update("UPDATE dbo.RLKhoaDot SET NgayGuiCTSV=SYSDATETIMEOFFSET() WHERE ID=?", data.facultyRound());
+        });
+        var empty = round(manager, data.round());
+        assertThat(empty.data().path("allowedActions").toString()).doesNotContain("\"delete\"");
+        mvc.perform(as(manager, delete(PATH + "/" + data.round()).contentType(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.IF_MATCH, empty.tag()).content("{\"reason\":\"Chọn nhầm học kỳ\"}")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.errorCode").value("DRL_ROUND_DELETE_FORBIDDEN"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(NgayGuiCTSV) FROM dbo.RLKhoaDot WHERE ID=?",
+                Integer.class, data.facultyRound())).isOne();
+        assertThat(auditActions(manager)).isEmpty();
+    }
+
+    @Test
+    void deletingAnEmptyDraftDoesNotDiscardAnExistingMeeting() throws Exception {
+        long manager = managerActor();
+        var data = roster();
+        jdbc.update("DELETE dbo.RLPhieu WHERE LopDotID=?", data.root());
+        var empty = round(manager, data.round());
+        assertThat(empty.data().path("allowedActions").toString()).doesNotContain("\"delete\"");
+        mvc.perform(as(manager, delete(PATH + "/" + data.round()).contentType(MediaType.APPLICATION_JSON)
+                        .header(HttpHeaders.IF_MATCH, empty.tag()).content("{\"reason\":\"Chọn nhầm học kỳ\"}")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.errorCode").value("DRL_ROUND_DELETE_FORBIDDEN"));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLHopLop WHERE ID=?", Integer.class, data.meeting())).isOne();
+        assertThat(auditActions(manager)).isEmpty();
+    }
+
+    @Test
+    void scheduleTagSurvivesIndependentRosterChangesButRejectsASecondScheduleWrite() throws Exception {
+        long manager = managerActor();
+        var data = roster();
+        String path = PATH + "/" + data.round() + "/lich";
+        var original = round(manager, data.round());
+        String scheduleTag = original.scheduleTag();
+        assertThat(scheduleTag).isNotBlank().isNotEqualTo(original.tag());
+        jdbc.update("""
+                INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID)
+                SELECT ?, ?, HocKyID FROM dbo.RLDot WHERE ID = ?
+                """, data.root(), data.spareStudent(), data.round());
+        var expanded = round(manager, data.round());
+        assertThat(expanded.tag()).isNotEqualTo(original.tag());
+        assertThat(expanded.scheduleTag()).isEqualTo(scheduleTag);
+        change(manager, path, original.tag(), scheduleBody(futureSchedule())).andExpect(status().isPreconditionFailed());
+        change(manager, path, scheduleTag, scheduleBody(futureSchedule())).andExpect(status().isOk());
+        change(manager, path, scheduleTag, scheduleBody(historicalSchedule())).andExpect(status().isPreconditionFailed());
+        assertThat(auditActions(manager)).containsExactly("RL_SUA_LICH");
+    }
+
     @Test
     void rejectsCreationWhenSelfAssessmentAlreadyStarted() throws Exception {
         var source = seedSource();
@@ -159,15 +281,15 @@ class DrlRoundApiIT {
         var original = round(manager, data.round());
         var body = JSON.createObjectNode().put("title", "Chỉnh   lịch");
         body.set("schedule", futureSchedule());
-        var updated = tagged(change(manager, path, original.tag(), body.toString())
-                .andExpect(status().isOk()), "round", data.round());
+        var updated = tagged(change(manager, path, original.scheduleTag(), body.toString())
+                .andExpect(status().isOk()), data.round());
         assertThat(updated.data().path("title").asText()).isEqualTo("Chỉnh lịch");
         var times = updated.data().path("schedule");
         for (String field : List.of("selfStartAt", "commonSelfDeadline", "classStartAt", "classDeadline")) {
             assertThat(Instant.parse(times.path(field).asText())).isEqualTo(Instant.parse(futureSchedule().path(field).asText()));
         }
         assertThat(updated.data().path("allowedActions").toString()).doesNotContain("\"delete\"");
-        change(manager, path, original.tag(), body.toString()).andExpect(status().isPreconditionFailed());
+        change(manager, path, original.scheduleTag(), body.toString()).andExpect(status().isPreconditionFailed());
         mvc.perform(as(manager, delete(path).contentType(MediaType.APPLICATION_JSON)
                         .header(HttpHeaders.IF_MATCH, updated.tag()).content("{\"reason\":\"Chọn nhầm mẫu\"}")))
                 .andExpect(status().isConflict());
@@ -183,18 +305,18 @@ class DrlRoundApiIT {
         var body = JSON.createObjectNode().put("title", "Đợt xét bổ sung");
         body.set("schedule", draft.data().path("schedule"));
         for (String pinned : List.of("semesterId", "formVersionId")) {
-            change(manager, path, draft.tag(), body.deepCopy().put(pinned, "1").toString())
+            change(manager, path, draft.scheduleTag(), body.deepCopy().put(pinned, "1").toString())
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value(pinned));
         }
-        var renamed = tagged(change(manager, path, draft.tag(), body.toString()).andExpect(status().isOk()),
-                "round", data.round());
+        var renamed = tagged(change(manager, path, draft.scheduleTag(), body.toString()).andExpect(status().isOk()),
+                data.round());
         assertThat(renamed.data().path("title").asText()).isEqualTo("Đợt xét bổ sung");
         assertThat(renamed.data().path("schedule")).isEqualTo(draft.data().path("schedule"));
-        change(manager, path, renamed.tag(), body.toString()).andExpect(status().isUnprocessableEntity())
+        change(manager, path, renamed.scheduleTag(), body.toString()).andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.errorCode").value("DRL_NO_CHANGE"));
         jdbc.update("UPDATE dbo.RLDot SET TrangThai=1 WHERE ID=?", data.round());
         var open = round(manager, data.round());
-        change(manager, path, open.tag(), body.put("title", "Đổi tên sau khi mở").toString())
+        change(manager, path, open.scheduleTag(), body.put("title", "Đổi tên sau khi mở").toString())
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.errorCode").value("DRL_ROUND_CHANGE_FORBIDDEN"));
         assertThat(round(manager, data.round())).isEqualTo(open);
         assertThat(auditActions(manager)).containsExactly("RL_SUA_DOT");
@@ -252,7 +374,7 @@ class DrlRoundApiIT {
                 FROM dbo.RLDot d JOIN dbo.RLDotPhienBanKetQua v ON v.DotID=d.ID
                 WHERE d.ID=? AND d.HocKyID=? AND d.BieuMauID=? AND d.TrangThai=0
                 """, Long.class, round, source.semester(), source.form())).isZero();
-        assertThat(jdbc.queryForObject("SELECT DATALENGTH(PhienBan) FROM dbo.RLDotPhienBan WHERE DotID=?",
+        assertThat(jdbc.queryForObject("SELECT DATALENGTH(PhienBan) FROM dbo.RLDot WHERE ID=?",
                 Integer.class, round)).isEqualTo(8);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLDotBienNhan WHERE DotID=? AND NguoiDungID=?",
                 Integer.class, round, manager)).isOne();
@@ -334,10 +456,10 @@ class DrlRoundApiIT {
                     source.semester())).isOne();
             var accepted = responses.stream().filter(response -> response.getStatus() == 201).findFirst().orElseThrow();
             long firstId = Long.parseLong(JSON.readTree(accepted.getContentAsByteArray()).path("roundId").textValue());
-            var beforePublication = tagged(change(manager, PATH + "/" + firstId + "/lich", round(manager, firstId).tag(),
-                    scheduleBody(historicalSchedule())).andExpect(status().isOk()), "round", firstId);
+            var beforePublication = tagged(change(manager, PATH + "/" + firstId + "/lich", round(manager, firstId).scheduleTag(),
+                    scheduleBody(historicalSchedule())).andExpect(status().isOk()), firstId);
             markPublished(firstId, manager);
-            change(manager, PATH + "/" + firstId + "/lich", beforePublication.tag(), scheduleBody(schedule))
+            change(manager, PATH + "/" + firstId + "/lich", beforePublication.scheduleTag(), scheduleBody(schedule))
                     .andExpect(status().isConflict()).andExpect(jsonPath("$.errorCode").value("DRL_ROUND_CHANGE_FORBIDDEN"));
             var nextBody = (ObjectNode) JSON.readTree(createBody(source, code(), schedule));
             nextBody.put("title", "  ĐỢT điểm  rèn luyện tổng hợp ");
@@ -353,7 +475,7 @@ class DrlRoundApiIT {
     }
 
     @Test
-    void auditFailureRollsBackRoundCompanionAndRevision() throws Exception {
+    void auditFailureRollsBackRoundAndResultRevision() throws Exception {
         long nonexistentActor = Long.MAX_VALUE;
         allow(nonexistentActor, MANAGE);
         var source = seedSource();
@@ -401,16 +523,17 @@ class DrlRoundApiIT {
         change(manager, path, "W/" + original.tag(), body).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("INVALID_PRECONDITION_HEADER"));
         var invalidSchedule = updatedSchedule.deepCopy().put("semesterId", "1");
-        change(manager, path, original.tag(), scheduleBody(invalidSchedule)).andExpect(status().isBadRequest())
+        change(manager, path, original.scheduleTag(), scheduleBody(invalidSchedule)).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("schedule.semesterId"));
-        var updated = tagged(change(manager, path, original.tag(), body).andExpect(status().isOk()), "round", round);
+        var updated = tagged(change(manager, path, original.scheduleTag(), body).andExpect(status().isOk()), round);
         assertThat(updated.tag()).isNotEqualTo(original.tag());
+        assertThat(updated.scheduleTag()).isNotEqualTo(original.scheduleTag());
         assertThat(updated.data().path("schedule")).isEqualTo(updatedSchedule);
         assertThat(round(manager, round)).isEqualTo(updated);
 
-        change(manager, path, original.tag(), body).andExpect(status().isPreconditionFailed())
+        change(manager, path, original.scheduleTag(), body).andExpect(status().isPreconditionFailed())
                 .andExpect(jsonPath("$.errorCode").value("ETAG_MISMATCH"));
-        change(manager, path, updated.tag(), body).andExpect(status().isUnprocessableEntity())
+        change(manager, path, updated.scheduleTag(), body).andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.errorCode").value("DRL_NO_CHANGE"));
         assertThat(round(manager, round)).isEqualTo(updated);
         assertThat(auditActions(manager)).containsExactly("RL_TAO_DOT", "RL_SUA_LICH");
@@ -436,18 +559,18 @@ class DrlRoundApiIT {
                     schedule(selfStart, commonEnd, classStart.minus(1, ChronoUnit.HOURS), classEnd),
                     schedule(selfStart, commonEnd, classStart.plus(1, ChronoUnit.HOURS), classEnd),
                     schedule(selfStart, commonEnd, classStart, classEnd.minus(1, ChronoUnit.HOURS)))) {
-                var change = change(manager, PATH + "/" + data.round() + "/lich", current.tag(), scheduleBody(forbidden));
+                var change = change(manager, PATH + "/" + data.round() + "/lich", current.scheduleTag(), scheduleBody(forbidden));
                 if (open) {
                     change.andExpect(status().isConflict())
                             .andExpect(jsonPath("$.errorCode").value("DRL_PERSONAL_DEADLINE_CONFLICT"));
                 } else {
-                    current = tagged(change.andExpect(status().isOk()), "round", data.round());
+                    current = tagged(change.andExpect(status().isOk()), data.round());
                 }
             }
 
             var extended = schedule(selfStart, commonEnd, classStart, classEnd.plus(2, ChronoUnit.HOURS));
-            tagged(change(manager, PATH + "/" + data.round() + "/lich", current.tag(), scheduleBody(extended))
-                    .andExpect(status().isOk()), "round", data.round());
+            tagged(change(manager, PATH + "/" + data.round() + "/lich", current.scheduleTag(), scheduleBody(extended))
+                    .andExpect(status().isOk()), data.round());
         }
     }
 
@@ -462,30 +585,28 @@ class DrlRoundApiIT {
         Instant classStart = Instant.parse(base.path("classStartAt").asText());
         Instant classEnd = Instant.parse(base.path("classDeadline").asText());
 
-        var initialDeadline = deadline(manager, data);
         Instant personal = classStart.plus(2, ChronoUnit.HOURS);
-        tagged(change(manager, deadlinePath(data.round(), data.first()), initialDeadline.tag(), deadlineBody(personal))
-                .andExpect(status().isOk()), "deadline", data.first());
+        deadlineResponse(changeDeadline(manager, deadlinePath(data.round(), data.first()), deadlineBody(personal)));
 
         for (Instant badCommon : List.of(personal, personal.plus(30, ChronoUnit.MINUTES))) {
-            change(manager, PATH + "/" + data.round() + "/lich", current.tag(),
+            change(manager, PATH + "/" + data.round() + "/lich", current.scheduleTag(),
                     scheduleBody(schedule(selfStart, badCommon, badCommon, classEnd)))
                     .andExpect(status().isConflict())
                     .andExpect(jsonPath("$.errorCode").value("DRL_PERSONAL_DEADLINE_CONFLICT"));
         }
-        change(manager, PATH + "/" + data.round() + "/lich", current.tag(),
+        change(manager, PATH + "/" + data.round() + "/lich", current.scheduleTag(),
                 scheduleBody(schedule(selfStart, commonEnd, classStart, personal.minusNanos(100))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("DRL_PERSONAL_DEADLINE_CONFLICT"));
-        change(manager, PATH + "/" + data.round() + "/lich", current.tag(),
+        change(manager, PATH + "/" + data.round() + "/lich", current.scheduleTag(),
                 scheduleBody(schedule(commonEnd.minus(1, ChronoUnit.HOURS), commonEnd, classStart, classEnd)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("DRL_PERSONAL_DEADLINE_CONFLICT"));
 
         Instant safeCommon = commonEnd.plus(1, ChronoUnit.HOURS);
-        var updated = tagged(change(manager, PATH + "/" + data.round() + "/lich", current.tag(),
+        var updated = tagged(change(manager, PATH + "/" + data.round() + "/lich", current.scheduleTag(),
                 scheduleBody(schedule(selfStart, safeCommon, classStart, personal)))
-                .andExpect(status().isOk()), "round", data.round());
+                .andExpect(status().isOk()), data.round());
         assertThat(Instant.parse(updated.data().path("schedule").path("commonSelfDeadline").asText()))
                 .isEqualTo(safeCommon);
         assertThat(Instant.parse(updated.data().path("schedule").path("classDeadline").asText()))
@@ -503,7 +624,7 @@ class DrlRoundApiIT {
 
         mvc.perform(as(reader, get(path))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.schedule").exists()).andExpect(jsonPath("$.allowedActions", hasSize(0)))
-                .andExpect(header().doesNotExist(HttpHeaders.ETAG));
+                .andExpect(header().doesNotExist(HttpHeaders.ETAG)).andExpect(jsonPath("$.scheduleTag").doesNotExist());
         mvc.perform(as(adjuster, get(path))).andExpect(status().isNotFound());
 
         fixtures.executeWithoutResult(status -> signByFaculty(data.round(), data.root()));
@@ -511,7 +632,7 @@ class DrlRoundApiIT {
             mvc.perform(as(actor, get(path))).andExpect(status().isOk())
                     .andExpect(jsonPath("$.schedule").doesNotHaveJsonPath())
                     .andExpect(jsonPath("$.allowedActions", hasSize(0)))
-                    .andExpect(header().doesNotExist(HttpHeaders.ETAG));
+                    .andExpect(header().doesNotExist(HttpHeaders.ETAG)).andExpect(jsonPath("$.scheduleTag").doesNotExist());
         }
         mvc.perform(as(approver, get(path))).andExpect(status().isNotFound());
         mvc.perform(as(approver, get(PATH).param("semesterId", semester))).andExpect(status().isOk())
@@ -521,7 +642,7 @@ class DrlRoundApiIT {
         mvc.perform(as(approver, get(path))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.schedule").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.allowedActions", hasSize(0)))
-                .andExpect(header().doesNotExist(HttpHeaders.ETAG));
+                .andExpect(header().doesNotExist(HttpHeaders.ETAG)).andExpect(jsonPath("$.scheduleTag").doesNotExist());
     }
 
     @Test

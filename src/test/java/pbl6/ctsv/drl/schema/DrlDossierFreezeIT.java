@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -153,7 +154,9 @@ class DrlDossierFreezeIT {
                     case NOT_EVALUATED -> jdbc.update("""
                             UPDATE dbo.RLPhieu SET KhongDanhGia=1,TongDiemLopChot=NULL,NguonDiemLopChot=NULL WHERE ID=?
                             """, data.first());
-                    case BALLOT_INSERT -> jdbc.update("INSERT dbo.RLPhieu (LopDotID,SinhVienID) VALUES (?,?)", data.root(), data.spareStudent());
+                    case BALLOT_INSERT -> jdbc.update("""
+                            INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID) VALUES (?, ?, ?)
+                            """, data.root(), data.spareStudent(), data.term());
                     case BALLOT_DELETE -> jdbc.update("DELETE dbo.RLPhieu WHERE ID=?", data.first());
                     case STUDENT_CONFIRMATION -> jdbc.update("""
                             UPDATE dbo.RLPhieu SET XacNhanSV=1,NgayXNSV=SYSDATETIMEOFFSET(),
@@ -208,8 +211,11 @@ class DrlDossierFreezeIT {
                     case "attendance" -> jdbc.update("UPDATE dbo.RLPhieu SET ThamDuHop=2 WHERE LopDotID IN (?,?)", frozen.root(), mutable.root());
                     case "meeting" -> jdbc.update("UPDATE dbo.RLHopLop SET NoiDung=N'changed' WHERE LopDotID IN (?,?)", frozen.root(), mutable.root());
                     case "document" -> jdbc.update("DELETE dbo.RLVanBanKy WHERE LopDotID IN (?,?)", frozen.root(), mutable.root());
-                    case "ballot-insert" -> jdbc.update("INSERT dbo.RLPhieu (LopDotID,SinhVienID) VALUES (?,?),(?,?)",
-                            frozen.root(), frozen.spareStudent(), mutable.root(), mutable.spareStudent());
+                    case "ballot-insert" -> jdbc.update("""
+                            INSERT dbo.RLPhieu (LopDotID, SinhVienID, HocKyID) VALUES (?, ?, ?), (?, ?, ?)
+                            """,
+                            frozen.root(), frozen.spareStudent(), frozen.term(),
+                            mutable.root(), mutable.spareStudent(), mutable.term());
                     case "ballot-delete" -> jdbc.update("DELETE dbo.RLPhieu WHERE LopDotID IN (?,?)", frozen.root(), mutable.root());
                     default -> throw new AssertionError(kind);
                 }
@@ -376,21 +382,48 @@ class DrlDossierFreezeIT {
 
     @Test
     @Timeout(30)
-    void attendanceRollsBackInsteadOfDeadlockingWithAnUnorderedMeetingWrite() throws Exception {
+    void unchangedAttendanceDoesNotNeedTheMeetingLock() throws Exception {
         ClassData data;
-        // The two connections need to see the same synthetic fixture in the allowlisted test DB.
         try (var setup = source.getConnection()) {
             setup.setAutoCommit(false);
             data = createInOpenRound(jdbc(setup));
             setup.commit();
         }
+        try (var meeting = source.getConnection(); var ballots = source.getConnection()) {
+            meeting.setAutoCommit(false);
+            ballots.setAutoCommit(false);
+            try {
+                jdbc(meeting).queryForObject("""
+                        SELECT ID FROM dbo.RLHopLop WITH (XLOCK, ROWLOCK, INDEX(PK_RLHopLop)) WHERE ID = ?
+                        """, Long.class, data.meeting());
+                var writes = jdbc(ballots);
+                writes.execute("SET LOCK_TIMEOUT 2000");
+                assertThat(writes.update("INSERT dbo.RLPhieu (LopDotID,SinhVienID,HocKyID) VALUES (?,?,?)",
+                        data.root(), data.spareStudent(), data.term())).isOne();
+                assertThat(writes.update("UPDATE dbo.RLPhieu SET ThamDuHop=ThamDuHop WHERE ID=?",
+                        data.first())).isOne();
+            } finally {
+                ballots.rollback();
+                meeting.rollback();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,2", "1,", ",0"})
+    @Timeout(30)
+    void attendanceRollsBackInsteadOfDeadlockingWithAnUnorderedMeetingWrite(Integer before, Integer after) throws Exception {
+        ClassData data;
+        // The two connections need to see the same synthetic fixture in the allowlisted test DB.
+        try (var setup = source.getConnection()) {
+            setup.setAutoCommit(false);
+            data = createInOpenRound(jdbc(setup));
+            jdbc(setup).update("UPDATE dbo.RLPhieu SET ThamDuHop=? WHERE ID=?", before, data.first());
+            setup.commit();
+        }
         var observer = new JdbcTemplate(source);
-        String ballotVersion = "SELECT PhienBan FROM dbo.RLPhieuPhienBan WHERE PhieuID = ?";
-        String classVersion = "SELECT PhienBan FROM dbo.RLLopDotPhienBan WHERE LopDotID = ?";
-        String meetingVersion = "SELECT PhienBan FROM dbo.RLHopLopPhienBan WHERE HopLopID = ?";
-        byte[] beforeBallot = observer.queryForObject(ballotVersion, byte[].class, data.first());
+        String classVersion = "SELECT PhienBan FROM dbo.RLLopDot WHERE ID = ?";
         byte[] beforeClass = observer.queryForObject(classVersion, byte[].class, data.root());
-        byte[] beforeMeeting = observer.queryForObject(meetingVersion, byte[].class, data.meeting());
         try (var attendance = source.getConnection(); var worker = Executors.newSingleThreadExecutor()) {
             attendance.setAutoCommit(false);
             var ordered = jdbc(attendance);
@@ -414,14 +447,14 @@ class DrlDossierFreezeIT {
                     }
                 });
                 DrlSqlTestSupport.awaitSqlBlock(source, waitingSession.get(5, TimeUnit.SECONDS), owner);
-                rejects(1222, () -> ordered.update("UPDATE dbo.RLPhieu SET ThamDuHop = 2 WHERE ID = ?", data.first()));
+                String change = "UPDATE dbo.RLPhieu SET ThamDuHop = ? WHERE ID = ?";
+                rejects(1222, () -> ordered.update(change, after, data.first()));
                 attendance.rollback();
                 assertThat(edit.get(5, TimeUnit.SECONDS)).isOne();
-                assertThat(observer.queryForObject("SELECT ThamDuHop FROM dbo.RLPhieu WHERE ID = ?", Integer.class, data.first())).isOne();
-                assertThat(observer.queryForObject(ballotVersion, byte[].class, data.first())).isEqualTo(beforeBallot);
+                assertThat(observer.queryForObject("SELECT ThamDuHop FROM dbo.RLPhieu WHERE ID = ?",
+                        Integer.class, data.first())).isEqualTo(before);
                 assertThat(observer.queryForObject(classVersion, byte[].class, data.root())).isEqualTo(beforeClass);
-                assertThat(observer.queryForObject(meetingVersion, byte[].class, data.meeting())).isEqualTo(beforeMeeting);
-                assertThat(ordered.update("UPDATE dbo.RLPhieu SET ThamDuHop = 2 WHERE ID = ?", data.first())).isOne();
+                assertThat(ordered.update(change, after, data.first())).isOne();
             } finally {
                 attendance.rollback();
             }

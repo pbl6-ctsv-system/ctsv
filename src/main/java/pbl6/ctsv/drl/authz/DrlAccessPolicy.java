@@ -3,7 +3,7 @@ package pbl6.ctsv.drl.authz;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
-import pbl6.ctsv.drl.support.DrlWire.RoundStatus;
+import pbl6.ctsv.drl.dto.DrlWire.RoundStatus;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicScope;

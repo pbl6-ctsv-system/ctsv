@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -101,11 +100,6 @@ class DrlRosterApiIT {
         DrlManagementWebFixture.resetSourceAndPermissions();
     }
 
-    @AfterAll
-    static void stop() {
-        DrlManagementWebFixture.stop();
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"", "/tong-hop", "/tong-hop-lop?compact=true", "?studentOnly=true&keyword=absent"})
     void grantRevokedDuringLabelLookupWithholdsRosterAndTag(String endpoint) throws Exception {
@@ -176,7 +170,7 @@ class DrlRosterApiIT {
         mvc.perform(as(Long.MAX_VALUE, get(url).param("compact", "true"))).andExpect(status().isForbidden());
         requireGateFailure("SYNC_DATA_INCONSISTENT");
         mvc.perform(as(actor, get(path(fixture.round()) + "/tong-hop")))
-                .andExpect(status().isOk()).andExpect(header().exists(HttpHeaders.ETAG))
+                .andExpect(status().isOk()).andExpect(header().doesNotExist(HttpHeaders.ETAG))
                 .andExpect(jsonPath("$.groups", hasSize(1)))
                 .andExpect(jsonPath("$.groups[0].studentIds", contains(Long.toString(first))))
                 .andExpect(jsonPath("$.groups[0].ballotIds", hasSize(1)))
@@ -649,9 +643,12 @@ class DrlRosterApiIT {
                 .andExpect(jsonPath("$.addedCount").value(1));
 
         mvc.perform(as(actor, patch(path(fixture.round())).header("Idempotency-Key", UUID.randomUUID().toString())
-                        .contentType(MediaType.APPLICATION_JSON).content("{}")))
-                .andExpect(status().isPreconditionRequired())
-                .andExpect(jsonPath("$.errorCode").value("PRECONDITION_REQUIRED"));
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"addStudentIds":["%d"],"removeBallotIds":[]}
+                        """.formatted(fixture.second()))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors[0].field").value("changeToken"));
         for (var unsupported : List.of(
                 put(path(fixture.round())).contentType(MediaType.APPLICATION_JSON).content("{}"),
                 delete(path(fixture.round())))) {

@@ -5,15 +5,15 @@ import type {
   AssignmentIssue,
   AssignmentOverview,
 } from '../api/assignments';
-import { SYNC_GATE_MESSAGES } from '../shared/formErrors';
-import { extractFieldErrors, requestErrorMessage } from '../shared/format';
-import { normalizeNetworkError } from '../shared/useDrlRead';
+import { SYNC_GATE_CODES, SYNC_GATE_MESSAGES } from './formErrors';
+import { extractFieldErrors, requestErrorMessage } from './format';
+import { normalizeNetworkError } from './useDrlRead';
 
 const ASSIGNMENT_MESSAGES: Record<string, string> = {
   DRL_ROUND_SELF_DEADLINE_PASSED: 'Đã hết thời gian tự đánh giá. Hãy điều chỉnh lịch trước khi mở đợt.',
   ETAG_MISMATCH: 'Dữ liệu phân công vừa thay đổi ở nơi khác. Hãy tải lại phiên bản mới nhất trước khi lưu.',
-  PRECONDITION_REQUIRED: 'Thiếu mã phiên bản hợp lệ (If-Match). Hãy tải lại dữ liệu trước khi thực hiện thao tác.',
-  INVALID_PRECONDITION_HEADER: 'Mã phiên bản (If-Match) không hợp lệ. Hãy tải lại dữ liệu trước khi thử lại.',
+  PRECONDITION_REQUIRED: 'Thiếu thông tin phiên bản. Hãy tải lại phân công trước khi lưu.',
+  INVALID_PRECONDITION_HEADER: 'Phiên bản không hợp lệ. Hãy tải lại phân công trước khi lưu.',
   DRL_ROSTER_SCOPE_CHANGED: 'Khoa quản lý của lớp đánh giá vừa thay đổi hoặc không còn hoạt động trong dữ liệu Đào tạo. Hãy tải lại để kiểm tra.',
   DRL_PUBLISHED_ROSTER_LOCKED: 'Đợt đánh giá đã công bố — toàn bộ phân công đã khóa vĩnh viễn.',
   DRL_SEMESTER_NOT_PRESENT: 'Học kỳ của đợt không còn hiện diện trong dữ liệu đồng bộ hiện hành.',
@@ -195,6 +195,7 @@ export function parseAssignmentWriteError(
   }
 
   const reloadSuggested = stale
+    || ((error.status >= 500 || error.status === 408) && !SYNC_GATE_CODES.has(error.code))
     || scopeChanged
     || error.code === 'DRL_PUBLISHED_ROSTER_LOCKED'
     || error.code === 'DRL_ROUND_CHANGE_FORBIDDEN'

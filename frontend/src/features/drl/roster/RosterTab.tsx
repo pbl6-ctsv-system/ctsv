@@ -15,6 +15,7 @@ interface Props {
   client: AuthClient;
   round: RoundDetail;
   active: boolean;
+  overlay: boolean;
   refreshTick: number;
   beginEdit: number;
   blockedReason?: string;
@@ -109,7 +110,6 @@ function RosterSession(props: Props) {
       key={edit ? 'changing' : 'saved'}
       {...props}
       roster={roster}
-      baseTag={saved.data?.etag}
       editing={edit}
       canEdit={canEdit}
       previous={previous}

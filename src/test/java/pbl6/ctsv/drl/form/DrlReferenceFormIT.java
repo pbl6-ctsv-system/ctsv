@@ -1,14 +1,12 @@
 package pbl6.ctsv.drl.form;
 
-import org.junit.jupiter.api.Tag;
-import pbl6.ctsv.drl.fixture.DrlFormFixture;
-import pbl6.ctsv.drl.fixture.DrlReferenceSqlFixture;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,10 +18,14 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 import pbl6.ctsv.CtsvApplication;
-import pbl6.ctsv.drl.web.DrlFormController;
-import pbl6.ctsv.drl.web.DrlProblemAdvice;
-import pbl6.ctsv.foundation.api.FoundationAuthzPort;
+import pbl6.ctsv.drl.controller.DrlFormController;
+import pbl6.ctsv.drl.exception.DrlProblemAdvice;
+import pbl6.ctsv.drl.fixture.DrlFormFixture;
+import pbl6.ctsv.drl.fixture.DrlReferenceSqlFixture;
+import pbl6.ctsv.drl.repository.form.DrlFormRepository;
+import pbl6.ctsv.drl.service.form.DrlFormService;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzRequestContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,7 +58,7 @@ class DrlReferenceFormIT {
     @Test
     void roundTripsVerifiedTemplateAndRejectsReplayAfterAnExplicitManagementDeny() throws Exception {
         byte[] payload = exportReference();
-        var service = new DrlFormService(access, jdbc, transactions, new DrlFormReader(jdbc));
+        var service = new DrlFormService(access, new DrlFormRepository(jdbc), transactions);
         String key = UUID.randomUUID().toString();
         long actor;
         String id;

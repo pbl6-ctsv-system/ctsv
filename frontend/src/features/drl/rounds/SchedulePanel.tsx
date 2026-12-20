@@ -7,7 +7,7 @@ import {
 } from '../api/rounds';
 import { focusFirstErrorField, omitErrorField } from '../shared/formErrors';
 import { compareUtc, formatVnDateTime } from '../shared/roundTime';
-import { parseRoundWriteError } from './roundErrors';
+import { parseRoundWriteError, type ParsedWriteError } from './roundErrors';
 import { checkSchedule, displaySchedule } from './roundPresentation';
 import { ROUND_FIELDS, RoundFields, TIMES, TIME_KEYS } from './RoundFields';
 import form from '../shared/DrlForm.module.css';
@@ -17,23 +17,19 @@ interface Props {
   client: AuthClient;
   tagged: TaggedRound;
   canManage: boolean;
+  refreshFailed: boolean;
   canDelete?: boolean;
   onDirtyChange: (dirty: boolean) => void;
   onBusyChange: (busy: boolean) => void;
   onSaved: (saved: TaggedRound) => void;
   onDeleted: (round: RoundDetail) => void;
-  onReload: () => void;
+  onReload: () => Promise<TaggedRound | undefined>;
 }
 
 type Confirmation = { kind: 'delete' } | { kind: 'schedule'; schedule: RoundSchedule };
 
-function sameInfo(before: RoundDetail, after: RoundDetail) {
-  return before.status === after.status && before.title === after.title
-    && TIME_KEYS.every(key => before.schedule?.[key] === after.schedule?.[key]);
-}
-
 export function SchedulePanel({
-  client, tagged, canManage, canDelete = true, onDirtyChange, onBusyChange, onSaved, onDeleted, onReload,
+  client, tagged, canManage, canDelete = true, refreshFailed, onDirtyChange, onBusyChange, onSaved, onDeleted, onReload,
 }: Props) {
   const { detail, etag } = tagged;
   const formRef = useRef<HTMLFormElement>(null);
@@ -44,17 +40,17 @@ export function SchedulePanel({
   const [confirmation, setConfirmation] = useState<Confirmation>();
   const [reason, setReason] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [failure, setFailure] = useState<string>();
-  const [conflict, setConflict] = useState(false);
+  const [failure, setFailure] = useState<ParsedWriteError>();
   const [busy, setBusy] = useState(false);
   const [deleted, setDeleted] = useState(false);
   const sent = useRef(false);
   const baseline = displaySchedule(base.schedule);
   const dirty = title !== base.title || TIME_KEYS.some(key => schedule[key] !== baseline[key]);
-  const stale = conflict || (dirty && !sameInfo(base, detail));
-  const writable = canManage && detail.status !== 'PUBLISHED' && Boolean(etag && detail.schedule)
+  const stale = failure?.stale || failure?.uncertain || (dirty && base.scheduleTag !== detail.scheduleTag);
+  const needsReload = stale || refreshFailed;
+  const writable = canManage && detail.status !== 'PUBLISHED' && Boolean(detail.scheduleTag && detail.schedule)
     && detail.allowedActions.includes('update');
-  const deletable = writable && canDelete && detail.status === 'DRAFT' && detail.allowedActions.includes('delete');
+  const deletable = writable && canDelete && !!etag && detail.status === 'DRAFT' && detail.allowedActions.includes('delete');
   const locked = detail.status === 'OPEN' && !!detail.schedule && Date.parse(detail.schedule.classStartAt) <= Date.now();
   const deleting = confirmation?.kind === 'delete';
 
@@ -70,15 +66,25 @@ export function SchedulePanel({
     setSchedule(displaySchedule(next.schedule));
     setErrors({});
     setFailure(undefined);
-    setConflict(false);
     setConfirmation(undefined);
     setReason('');
   }
 
   useEffect(() => {
-    // A roster commit renews the tag, but must never replace an unsaved schedule.
+    // A roster refresh may change the detail ETag without touching the schedule.
     if (!dirty && base !== detail) reset(detail);
   }, [base, detail, dirty]);
+
+  async function reload() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const latest = await onReload();
+      if (latest && stale) reset(latest.detail);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function invalid(issues: Record<string, string>) {
     setErrors(issues);
@@ -89,7 +95,7 @@ export function SchedulePanel({
   }
 
   async function save(action: 'delete' | 'schedule' | 'draft', proposed?: RoundSchedule) {
-    if (!etag || !writable || stale || sent.current || (action === 'delete' && !deletable)) return;
+    if (!writable || needsReload || sent.current) return;
     const note = reason.trim();
     if (action !== 'draft' && (note.length < 5 || note.length > 500)) {
       invalid({ reason: 'Nhập lý do từ 5 đến 500 ký tự.' });
@@ -101,22 +107,22 @@ export function SchedulePanel({
     setErrors({});
     try {
       if (action === 'delete') {
+        if (!deletable || !etag) return;
         await deleteDraftRound(client, detail.roundId, etag, note);
         reset(detail);
         setDeleted(true);
       } else if (proposed) {
         const saved = action === 'draft'
-          ? await editDraftRound(client, detail.roundId, etag, {
+          ? await editDraftRound(client, base, {
               title: title.trim().normalize('NFC').replace(/\s+/gu, ' '), schedule: proposed,
             })
-          : await patchRoundSchedule(client, detail.roundId, etag, { schedule: proposed, reason: note });
+          : await patchRoundSchedule(client, base, { schedule: proposed, reason: note });
         reset(saved.detail);
         onSaved(saved);
       }
     } catch (cause) {
       const parsed = parseRoundWriteError(cause, ROUND_FIELDS);
-      setConflict(parsed.stale);
-      setFailure(parsed.message);
+      setFailure(parsed);
       if (!parsed.fields.reason) setConfirmation(undefined);
       invalid(parsed.fields);
     } finally {
@@ -127,7 +133,7 @@ export function SchedulePanel({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!dirty || busy || stale || !writable || !detail.schedule) return;
+    if (!dirty || busy || needsReload || !writable || !detail.schedule) return;
     const { errors: issues, utc } = checkSchedule(schedule, detail.schedule);
     if (!title.trim()) issues.title = 'Nhập tên đợt đánh giá.';
     if (utc && locked) {
@@ -159,20 +165,25 @@ export function SchedulePanel({
   }
   return <div className={styles.page}>
     <form ref={formRef} className={form.formStack} onSubmit={submit} noValidate>
-      {(stale || failure) && <NoticeBanner tone="err" action={stale ? (
+      {(needsReload || failure) && <NoticeBanner tone="err" action={needsReload ? (
         <button type="button" className={`${kit.btn} ${kit.btnSecondary}`}
-          onClick={() => { reset(detail); onReload(); }}>Tải lại</button>
-      ) : undefined}>{stale ? 'Đợt đánh giá đã thay đổi. Tải lại để thay nội dung đang sửa bằng dữ liệu mới nhất.' : failure}</NoticeBanner>}
+          disabled={busy} onClick={() => void reload()}>Tải lại</button>
+      ) : undefined}>
+        {refreshFailed ? 'Chưa cập nhật được thông tin đợt. Hãy tải lại trước khi tiếp tục.'
+          : failure?.uncertain ? 'Chưa xác minh được kết quả. Tải lại để kiểm tra dữ liệu đã lưu.'
+          : failure?.message ?? 'Đợt đánh giá đã thay đổi.'}
+        {stale && dirty && ' Tải lại thành công sẽ thay nội dung đang sửa bằng dữ liệu mới nhất.'}
+      </NoticeBanner>}
       <RoundFields title={title} detail={detail} schedule={schedule} locked={locked}
         disabled={busy} readOnly={!writable} canPreview={canManage} errors={errors}
         onTitle={v => { setTitle(v); clear('title'); }}
         onTime={(key, value) => { setSchedule(s => ({ ...s, [key]: value })); clear('schedule.' + key); }} />
       {writable && <div className={form.formActions}>
         {deletable && <button type="button" className={`${kit.btn} ${kit.btnDangerGhost} ${styles.remove}`}
-          disabled={busy || stale} onClick={() => { setReason(''); setConfirmation({ kind: 'delete' }); }}>Xóa đợt</button>}
-        <button type="button" disabled={busy || !dirty} className={`${kit.btn} ${kit.btnSecondary}`}
+          disabled={busy || needsReload} onClick={() => { setReason(''); setConfirmation({ kind: 'delete' }); }}>Xóa đợt</button>}
+        <button type="button" disabled={busy || !dirty || stale} className={`${kit.btn} ${kit.btnSecondary}`}
           onClick={() => reset(detail)}>Đặt lại</button>
-        <button type="submit" disabled={!dirty || busy || stale} className={`${kit.btn} ${kit.btnPrimary}`}>
+        <button type="submit" disabled={!dirty || busy || needsReload} className={`${kit.btn} ${kit.btnPrimary}`}>
           {busy && !confirmation ? 'Đang lưu…' : 'Lưu thay đổi'}
         </button>
       </div>}
@@ -183,7 +194,7 @@ export function SchedulePanel({
           {deleting ? 'Hủy' : 'Quay lại'}
         </button>
         <button type="button" className={`${kit.btn} ${deleting ? kit.btnDanger : kit.btnPrimary}`}
-          disabled={busy || stale}
+          disabled={busy || needsReload}
           onClick={() => confirmation.kind === 'delete' ? void save('delete') : void save('schedule', confirmation.schedule)}>
           {deleting ? 'Xóa đợt' : 'Xác nhận thay đổi'}
         </button>
