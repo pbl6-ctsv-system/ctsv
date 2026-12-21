@@ -23,6 +23,12 @@ const detail = { ...ballot, classContext: context, form, scores: [{ criterionId:
 const client = data => ({ request: async () => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } }) });
 const signal = () => new AbortController().signal;
 const collection = items => ({ items, page: { number: 0, size: 20, totalElements: items.length, totalPages: items.length ? 1 : 0 }, allowedActions: [], meta: { moduleCode: 'DRL', scope: 'LOP' } });
+test('class dates use Vietnam time across midnight and do not retain a previously formatted value', () => {
+  assert.equal(model.classDate('2026-12-31T16:59:00Z'), '23:59 31/12/26');
+  assert.equal(model.classDate('2026-12-31T17:00:00Z'), '00:00 1/1/27');
+  assert.equal(model.classDate('2026-12-31T16:59:00Z'), '23:59 31/12/26');
+});
+
 test('only an editable untouched class ballot gets suggestions from confirmed personal scores', () => {
   assert.deepEqual(model.initialClassScores(detail), { 101: '2,0', 102: '2,0' });
   assert.deepEqual(model.initialClassScores({ ...detail, allowedActions: [] }), { 101: '', 102: '' });

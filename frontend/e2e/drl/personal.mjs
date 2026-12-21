@@ -269,7 +269,7 @@ test('pending writes block duplicate activation and navigation until the respons
   await page.getByText('Đã lưu nháp.', { exact: true }).waitFor();
 });
 
-test('list keeps the saved comparison total separate from a draft and never prefetches detail', async t => {
+test('list keeps the saved comparison total separate from a draft', async t => {
   const { page, fixture } = await session(t, { open: false, second: true, detail: { draftState: 'SAVED', draftTotal: '4.0', selfTotal: null } });
   const row = page.getByRole('row').filter({ hasText: 'Đợt đánh giá học kỳ I' });
   await row.waitFor();
@@ -389,7 +389,7 @@ for (const viewport of VIEWPORTS) test(`wheel scrolling reaches the personal bal
 
 for (const viewport of VIEWPORTS) test(`four-column form and confirmation remain usable at ${viewport.width}x${viewport.height}`, async t => {
   const { page } = await session(t, { viewport, fullForm: true });
-  await assertCleanViewport(page, 'personal ballot', `${output}/personal-${viewport.width}.png`);
+  await assertCleanViewport(page, 'personal ballot');
   await page.screenshot({ path: `${output}/personal-${viewport.width}.png`, fullPage: true });
   await assertNoA11yViolations(page, 'personal ballot', { include: 'main' });
   const wrapper = page.getByRole('region', { name: 'Bảng tiêu chí, có thể cuộn ngang' });

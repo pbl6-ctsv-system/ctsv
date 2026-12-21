@@ -3,6 +3,8 @@ import type { ClassDetail, ClassPayload } from '../api/classes';
 import type { PinnedForm } from '../api/personal';
 import { evaluateScores, type Scores, type ScoreIssue } from '../personal/personalModel';
 
+export { formatShortVnDateTime as classDate } from '../shared/format';
+
 export function initialClassScores(detail: ClassDetail): Scores {
   const suggested = !detail.classScored && detail.selfConfirmed && detail.allowedActions.includes('update');
   return Object.fromEntries(detail.scores.map(row => [row.criterionId, (suggested ? row.selfScore : row.classScore)?.replace('.', ',') ?? '']));
@@ -20,7 +22,6 @@ export function classWritable(detail: ClassDetail, now: number): boolean {
 export const blockerLabel = (reason: string) => ({ SELF_DEADLINE_ACTIVE: 'SV chưa xác nhận và còn hạn', CLASS_SCORE_MISSING: 'LT chưa lưu đủ điểm', CLASS_SCORE_INVALID: 'Điểm lớp chưa hợp lệ' }[reason] ?? 'Cần kiểm tra điều kiện chốt');
 export const scoreText = (value: string | null) => value?.replace('.', ',') ?? '—';
 export const classSourceLabel = (value: string | null) => value === 'LT_CHAM' ? 'LT chấm' : value === 'KHONG_TU_DANH_GIA' ? 'Không tự đánh giá' : '';
-export const classDate = (value: string) => new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
 export function classFailure(error: unknown): string {
   const messages: Record<string, string> = {
     DRL_CLASS_RESULT_LOCKED: 'Lớp đã chốt điểm. Hãy đọc lại trạng thái mới nhất.',
