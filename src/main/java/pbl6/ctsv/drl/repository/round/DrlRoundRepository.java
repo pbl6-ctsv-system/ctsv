@@ -166,8 +166,10 @@ public final class DrlRoundRepository {
         lockExisting("""
                 SELECT ID FROM dbo.RLKhoaDot WITH (HOLDLOCK, INDEX(PK_RLKhoaDot)) WHERE ID = ? AND DotID = ?
                 """, scope.facultyRoundId(), roundId);
+        // A personal confirmation owns X on its ballot before its trigger requests U on the class.
+        // Taking X here makes the deadline wait at the parent instead of holding U while waiting on that ballot.
         lockExisting("""
-                SELECT ID FROM dbo.RLLopDot WITH (UPDLOCK, HOLDLOCK, INDEX(PK_RLLopDot)) WHERE ID = ? AND KhoaDotID = ?
+                SELECT ID FROM dbo.RLLopDot WITH (XLOCK, HOLDLOCK, INDEX(PK_RLLopDot)) WHERE ID = ? AND KhoaDotID = ?
                 """, scope.classRoundId(), scope.facultyRoundId());
         lockExisting("""
                 SELECT ID FROM dbo.RLPhieu WITH (UPDLOCK, HOLDLOCK, INDEX(PK_RLPhieu)) WHERE ID = ? AND LopDotID = ?

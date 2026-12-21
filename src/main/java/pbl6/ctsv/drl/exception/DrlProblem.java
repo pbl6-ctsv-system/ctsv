@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -19,7 +20,15 @@ public final class DrlProblem extends RuntimeException {
 
     public record FieldIssue(String field, boolean missing, String message) {}
 
-    public record ErrorLocation(String scope, String field, String code, String message) {}
+    public record ErrorLocation(String scope, String field, String code, String message,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) String ballotId,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) String column,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) String groupId,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) String criterionId) {
+        public ErrorLocation(String scope, String field, String code, String message) {
+            this(scope, field, code, message, null, null, null, null);
+        }
+    }
 
     private final HttpStatus status;
     private final String errorCode;
@@ -103,6 +112,20 @@ public final class DrlProblem extends RuntimeException {
 
     public static DrlProblem invalidField(String field, String message) {
         return invalid("FIELD", field, "VALIDATION_ERROR", message);
+    }
+
+    public static DrlProblem scoreRejected(long ballotId, pbl6.ctsv.drl.service.scoring.DrlScoring.Rejected rejected) {
+        var errors = rejected.errors().stream().map(issue -> new ErrorLocation(issue.scope().name(), issue.field(),
+                issue.code(), issue.message(), Long.toString(ballotId), issue.column().name(),
+                issue.groupId(), issue.criterionId())).toList();
+        String code = rejected.errors().getFirst().code();
+        return new DrlProblem(HttpStatus.BAD_REQUEST, code, NO_AUTHZ_ACTION, "Điểm không hợp lệ",
+                "Kiểm tra điểm tại vị trí được nêu.", errors, rejected);
+    }
+
+    public static DrlProblem forbiddenState(String code, String detail) {
+        return new DrlProblem(HttpStatus.FORBIDDEN, code, NO_AUTHZ_ACTION, "Không thể thực hiện thao tác",
+                detail, List.of(), null);
     }
 
     public static DrlProblem invalidRequest(String message) {

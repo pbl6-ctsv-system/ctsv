@@ -1,0 +1,34 @@
+{
+  "version": "1.0-ui",
+  "status": "Khung UI đã được người dùng chốt; nguồn phác thảo triển khai DRL-108/109, chưa nghiệm thu chức năng thật",
+  "canonicalBrief": "UI-BRIEF.md",
+  "decisions": [
+    {"id":"Q1","status":"approved","title":"Năm màn hình","detail":"SV: danh sách phiếu, chi tiết tự đánh giá. LT: danh sách lớp, tổng quan lớp–đợt, chi tiết phiếu chấm. GVCN dùng vùng lớp chỉ đọc."},
+    {"id":"Q2","status":"approved","title":"Tách menu theo công việc","detail":"Cá nhân → Điểm rèn luyện; Lớp → Điểm rèn luyện. Hai ngữ cảnh độc lập, không có role-switcher trong sản phẩm."},
+    {"id":"Q3","status":"approved","title":"Một bảng đầy đủ tiêu chí","detail":"Cùng một bảng cho toàn bộ nhóm và tiêu chí; mũi tên đầu nhóm để thu/mở. Mặc định mở các nhóm, giữ nội dung khi thu gọn và mở nhóm có lỗi. Các nút ở cuối bảng."},
+    {"id":"Q4","status":"approved","title":"Cột điểm theo vai trò","detail":"SV: STT, Tiêu chí và hướng dẫn, Tối đa, Tự chấm. LT: thêm cột Điểm SV đã xác nhận chỉ đọc và Điểm lớp để nhập. Không hiện nháp trong vùng Lớp, kể cả dòng của LT."},
+    {"id":"Q5","status":"approved","title":"Tổng nằm trong bảng","detail":"Tổng từng nhóm ở hàng nhóm. Tổng toàn phiếu ở cuối bảng. Không có panel tổng điểm bên phải, không lặp tổng ở đầu trang."},
+    {"id":"Q6","status":"approved","title":"Hộp thoại xác nhận SV ngắn gọn","detail":"Xác nhận tự đánh giá? · Tổng tự chấm · Sau xác nhận, bạn không thể sửa điểm cá nhân. Nút Quay lại sửa / Xác nhận. Bỏ cảnh báo số ô trống; quy tắc ô trống thành 0 khi xác nhận vẫn giữ."},
+    {"id":"Q7","status":"approved","title":"Điện thoại giữ cột","detail":"390×844 vẫn giữ các cột bảng như desktop, cuộn ngang bên trong bảng, không tràn ngang toàn trang. Không đổi tiêu chí thành thẻ xếp dọc."},
+    {"id":"Q8","status":"approved","title":"Rời phiếu chưa lưu","detail":"Hộp thoại Rời phiếu? Các thay đổi chưa lưu sẽ bị bỏ. Hai nút Tiếp tục chỉnh sửa / Bỏ thay đổi và rời. Không có Lưu và rời."},
+    {"id":"Q9","status":"approved","title":"Danh sách SV dùng một bảng","detail":"Tìm MSSV/họ tên; lọc Tất cả / Chờ SV xác nhận / Chờ LT chấm / LT đã chấm. Giữ tìm kiếm, bộ lọc và vị trí khi quay lại từ phiếu."},
+    {"id":"Q10","status":"approved","title":"Hộp thoại xác nhận chốt lớp ở giữa","detail":"Chỉ mở từ Tổng quan lớp–đợt. Hiện tóm tắt và các phiếu chặn chốt. Không đặt nút chốt toàn lớp trên chi tiết một phiếu. Chốt khóa điểm, không hoàn tác."},
+    {"id":"Q11","status":"approved","title":"Hai trang danh sách dùng bảng M1","detail":"Người dùng duyệt bản demo tổng thể. Danh sách phiếu cá nhân và danh sách lớp được giao dùng bảng đồng bộ M1."},
+    {"id":"TAB","status":"approved","title":"Nhãn Hiện hành / Lịch sử","detail":"Người dùng duyệt bản demo tổng thể. Hiện hành là OPEN, gồm trước khung chấm, đang chấm, hết hạn hoặc lớp đã chốt; Lịch sử là PUBLISHED. DRAFT chỉ hiển thị trong Quản lý."},
+    {"id":"Q12","status":"approved","title":"Đối chiếu hai nguồn điểm ngay ở danh sách","detail":"Bảng phiếu SV và bảng danh sách SV phía LT có Điểm cá nhân ngay trước Điểm lớp. Không thêm khối kết quả lặp bên dưới phiếu. Cá nhân chỉ dùng tổng đã xác nhận hoặc tổng đối chiếu 0 khi hết mọi hạn; còn hạn chưa xác nhận là —. Không đưa tổng nháp vào danh sách."},
+    {"id":"Q13","status":"approved","title":"Đang nhập thì hết hạn","detail":"Nếu còn quyền đọc, giữ nội dung chưa lưu trong bộ nhớ, khóa ghi, gắn nhãn Thay đổi chưa lưu và thông báo chưa được ghi nhận. Sau gia hạn phải kiểm lại trạng thái/quyền trước khi cho tiếp tục; không tự gửi lại. Nếu mất quyền đọc, che nội dung và dọn dữ liệu đang nhập khỏi vùng hiển thị."},
+    {"id":"Q14","status":"approved","title":"Không hiển thị xếp loại trong hai bảng","detail":"Người dùng bỏ cả phương án xếp loại dưới điểm lẫn cột xếp loại riêng. Chỉ giữ Điểm cá nhân → Điểm lớp; điểm lớp trước công bố có Chưa chính thức. Quy tắc tính xếp loại ở backend/PDF và task sau không bị thay đổi."},
+    {"id":"STATES","status":"contract","title":"Trạng thái từ nguồn nghiệp vụ","detail":"Loading, empty, lỗi đọc/ghi, nháp chưa lưu/đã lưu toàn trống, trước giờ, hết hạn, hạn bổ sung, đã xác nhận, lớp đã chốt, công bố, thiếu/thu hồi quyền, mất phản hồi và lỗi đọc lại sau ghi."},
+    {"id":"ROUTES","status":"pending-contract","title":"Đường dẫn và hợp đồng tích hợp","detail":"Vùng Cá nhân theo personal.md; vùng Lớp bám /lop/drl của AppShell. Endpoint/DTO DRL-109 và dữ liệu hai tổng cho danh sách SV cần chốt trước code phụ thuộc. Không coi URL điều khiển demo là route hoặc endpoint production."}
+  ],
+  "contractDifferences": [
+    "personal.md §5 hiện ghi ba cột với điểm tối đa cạnh ô; Q4 chọn cột Tối đa riêng.",
+    "personal.md §5 hiện ghi mobile chuyển nội dung/điểm xuống từng hàng; Q7 chọn giữ cột và cuộn ngang trong bảng.",
+    "personal.md §5 hiện yêu cầu cảnh báo ô trống trong hộp thoại; Q6 bỏ câu cảnh báo này. Quy tắc tính điểm không đổi.",
+    "personal.md hiện không trả điểm lớp; Q12 yêu cầu danh sách SV có hai tổng tối thiểu ở DRL-108/109. Cần công bố contract dữ liệu này trước code; không dời yêu cầu hiển thị điểm LT đã lưu của 109.3 sang 117.",
+    "Q13 bổ sung giữ phần chưa lưu khi hết hạn còn quyền đọc; không có lưu nháp localStorage hoặc tự gửi lại sau gia hạn.",
+    "Bản phác thảo UI đã chốt tại UI-BRIEF.md. Chưa sửa tài liệu nghiệp vụ/API/Plan trong lượt phác thảo; phải đồng bộ contract trước triển khai chức năng thật."
+  ],
+  "components": ["AppShell", "ModalDialog", "StatusTag", "NoticeBanner", "StatePanel", "SearchBox", "SegmentedControl", "EditorialTabs", "CriteriaTable dùng chung hai vai trò"],
+  "sources": ["docs/business.md §7–9", "docs/architecture.md §5", "docs/api.md", "docs/api/personal.md", "docs/plan.md DRL-108/109", "ctsv/frontend/src/features/drl/forms/FormsPage.tsx", "ctsv/frontend/src/features/drl/assignments/OpenRoundDialog.tsx", "ctsv/frontend/src/features/drl/rounds/RoundListView.tsx", "Ảnh bảng tiêu chí người dùng cung cấp, duyệt demo tổng thể và các quyết định Q1–Q14 trong hội thoại"]
+}

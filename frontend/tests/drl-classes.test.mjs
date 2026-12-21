@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { registerTsExtensionHook } from './helpers/ts-hooks.mjs';
+const resolver = registerTsExtensionHook();
+const api = await import('../src/features/drl/api/classes.ts');
+const model = await import('../src/features/drl/classes/classModel.ts');
+resolver.deregister();
+const context = {
+  classRoundId: '81', roundId: '61', semesterId: '2510', classId: '21', facultyId: '9', classCode: '25T1', className: '25T1', facultyName: null, semesterName: null,
+  roundCode: 'DRL', roundName: 'Đợt thử nghiệm', roundStatus: 'OPEN', classLeaderName: null, advisorName: null,
+  selfStartAt: '2026-12-01T00:00:00Z', commonSelfDeadline: '2026-12-20T00:00:00Z', classStartAt: '2026-12-21T00:00:00Z', classDeadline: '2026-12-28T00:00:00Z', classLockedAt: null,
+  studentCount: 2, selfConfirmedCount: 1, classScoredCount: 0, expiredUnconfirmedCount: 1, completedCount: 0, blockerCount: 1, scoreVisible: true, lockOverviewAvailable: true, serverTime: '2026-12-21T00:00:00Z', allowedActions: [],
+};
+const ballot = { ballotId: '71', classRoundId: '81', studentId: '51', studentName: 'Sinh viên thử nghiệm', studentCode: '00123', selfConfirmed: true,
+  selfConfirmedAt: '2026-12-20T00:00:00Z', effectiveSelfDeadline: context.commonSelfDeadline, extendedDeadline: false,
+  selfTotal: '4.0', classScored: false, classScoredAt: null, classTotal: null, lockedClassTotal: null, lockedClassScoreSource: null, blockingReasons: ['CLASS_SCORE_MISSING'], allowedActions: ['update'] };
+const form = { formVersionId: '91', formCode: 'TEST', formVersion: 1, title: 'Mẫu kiểm thử', maxScore: '5.0', generalInstructions: null, baseFormVersionId: null, baseFormVersion: null,
+  groups: [{ groupId: '11', name: 'Nhóm I', maxScore: '5.0', displayOrder: 1, criteria: [
+    { criterionId: '101', criterionCode: 'A', kind: 'SCORING', content: 'Tiêu chí A', outlineLabel: '1', displayOrder: 1, maxScore: '5.0', parentCriterionId: null },
+    { criterionId: '102', criterionCode: 'B', kind: 'SCORING', content: 'Tiêu chí B', outlineLabel: '2', displayOrder: 2, maxScore: '5.0', parentCriterionId: null },
+  ] }], ratingThresholds: [{ minScore: '0.0', label: 'Đạt' }] };
+const detail = { ...ballot, classContext: context, form, scores: [{ criterionId: '101', selfScore: '2.0', classScore: null }, { criterionId: '102', selfScore: '2.0', classScore: null }], serverTime: context.serverTime };
+const client = data => ({ request: async () => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } }) });
+const signal = () => new AbortController().signal;
+const collection = items => ({ items, page: { number: 0, size: 20, totalElements: items.length, totalPages: items.length ? 1 : 0 }, allowedActions: [], meta: { moduleCode: 'DRL', scope: 'LOP' } });
+test('only an editable untouched class ballot gets suggestions from confirmed personal scores', () => {
+  assert.deepEqual(model.initialClassScores(detail), { 101: '2,0', 102: '2,0' });
+  assert.deepEqual(model.initialClassScores({ ...detail, allowedActions: [] }), { 101: '', 102: '' });
+  assert.deepEqual(model.initialClassScores({ ...detail, selfConfirmed: false }), { 101: '', 102: '' });
+  assert.deepEqual(model.initialClassScores({ ...detail, classScored: true, scores: detail.scores.map(row => ({ ...row, classScore: '0.0' })) }), { 101: '0,0', 102: '0,0' });
+});
+test('class payload preserves original decimals, sends null blanks, and never sends personal scores', () => {
+  assert.deepEqual(model.prepareClassScores(form, { 101: '2,35', 102: '' }), { errors: [], body: { scores: [{ criterionId: '101', classScore: '2.35' }, { criterionId: '102', classScore: null }] } });
+  assert.equal(model.prepareClassScores(form, { 101: '2.300' }).body, undefined);
+  assert.equal(model.prepareClassScores(form, { 101: '3', 102: '3' }).errors[0].groupId, '11');
+});
+test('class write includes start, excludes exact deadline, confirmed owner and allowed action are required', () => {
+  assert.equal(model.classWritable(detail, Date.parse(context.classStartAt)), true);
+  assert.equal(model.classWritable(detail, Date.parse(context.classDeadline)), false);
+  assert.equal(model.classWritable({ ...detail, selfConfirmed: false }, Date.parse(context.classStartAt)), false);
+  assert.equal(model.classWritable({ ...detail, allowedActions: [] }, Date.parse(context.classStartAt)), false);
+  assert.equal(model.classWritable({ ...detail, classContext: { ...context, classLockedAt: context.classStartAt } }, Date.parse(context.classStartAt)), false);
+});
+test('class lists use lifecycle and proper class namespace without per-ballot reads', async () => {
+  const calls = [];
+  const result = await api.listClasses({ request: async path => { calls.push(path); return new Response(JSON.stringify(collection([context]))); } }, 'ACTIVE', 0, 20, signal());
+  assert.equal(result.items[0].classRoundId, '81');
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /^\/api\/ctsv\/drl\/lop\/lop-dot\?/);
+  assert.match(calls[0], /roundLifecycle=ACTIVE/);
+  await assert.rejects(api.listClasses(client(collection([context])), 'HISTORY', 0, 20, signal()));
+});
+test('list and detail adapters reject a different class or ballot and invalid decimal trees', async () => {
+  assert.equal((await api.getClass(client(context), '81', signal())).classRoundId, '81');
+  assert.equal((await api.getClassBallot(client(detail), '81', '71', signal())).studentCode, '00123');
+  for (const changed of [{ ...detail, ballotId: '72' }, { ...detail, classRoundId: '82' }, { ...detail, form: { ...form, maxScore: 'bad' } },
+    { ...detail, scores: [...detail.scores, detail.scores[0]] }, { ...detail, scores: [{ ...detail.scores[0], classScore: '2.35' }, detail.scores[1]] }]) {
+    await assert.rejects(api.getClassBallot(client(changed), '81', '71', signal()));
+  }
+});
+test('unconfirmed personal cells and prewindow class counters cannot cross the read adapter', async () => {
+  await assert.rejects(api.getClassBallot(client({ ...detail, selfConfirmed: false }), '81', '71', signal()));
+  await assert.rejects(api.getClass(client({ ...context, scoreVisible: false }), '81', signal()));
+  const hidden = { ...context, scoreVisible: false, classScoredCount: null, expiredUnconfirmedCount: null, completedCount: null, blockerCount: null, lockOverviewAvailable: false };
+  assert.equal((await api.getClass(client(hidden), '81', signal())).scoreVisible, false);
+});
+test('blocker list preserves full page counts and explicit status without score sorting', async () => {
+  let requested;
+  const result = await api.listClassBallots({ request: async path => { requested = path; return new Response(JSON.stringify(collection([ballot]))); } }, '81', 'BLOCKING', '00123', 0, 20, signal());
+  assert.equal(result.page.totalElements, 1);
+  assert.match(requested, /status=BLOCKING/);
+  assert.match(requested, /keyword=00123/);
+  assert.ok(!requested.includes('sort='));
+  await assert.rejects(api.listClassBallots(client(collection([{ ...ballot, classRoundId: '82' }])), '81', 'ALL', '', 0, 20, signal()));
+});
+test('class score and close writes use empty 204 and no version or idempotency header', async () => {
+  const calls = [];
+  const writer = { request: async (path, options) => { calls.push({ path, options }); return new Response(null, { status: 204 }); } };
+  const payload = { scores: [{ criterionId: '101', classScore: null }, { criterionId: '102', classScore: '2.35' }] };
+  await api.saveClassBallot(writer, '81', '71', payload); await api.closeClass(writer, '81');
+  assert.equal(calls[0].options.method, 'PUT'); assert.equal(calls[1].options.method, 'POST');
+  assert.deepEqual(JSON.parse(calls[0].options.body), payload); assert.equal(calls[1].options.body, undefined);
+  for (const call of calls) { assert.equal(call.options.headers['If-Match'], undefined); assert.equal(call.options.headers['Idempotency-Key'], undefined); }
+});
+test('a normalized saved zero remains distinguishable from no class score and from no self assessment', () => {
+  assert.equal(model.scoreText('0.0'), '0,0'); assert.equal(model.scoreText(null), '—');
+  assert.equal(model.classSourceLabel('LT_CHAM'), 'LT chấm'); assert.equal(model.classSourceLabel('KHONG_TU_DANH_GIA'), 'Không tự đánh giá');
+});

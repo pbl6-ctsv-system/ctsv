@@ -1,0 +1,19 @@
+.criteria { min-width: 820px; }
+.selfCol { width: 132px; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.filters input { min-width: 180px; flex: 1; min-height: 40px; border: 1px solid var(--ed-border-ctrl); border-radius: var(--ed-r-sm); padding: 8px 12px; font: inherit; color: var(--ed-text-1); background: var(--ed-surface); }
+.filters select { min-height: 40px; border: 1px solid var(--ed-border-ctrl); border-radius: var(--ed-r-sm); padding: 8px 12px; font: inherit; color: var(--ed-text-1); background: var(--ed-surface); }
+.table { min-width: 760px; }
+.table :is(td, th) { padding: 12px; border-bottom: 1px solid var(--ed-border); vertical-align: top; }
+.table small { display: block; color: var(--ed-text-2); margin-top: 4px; }
+.facts { margin: 0; display: flex; flex-wrap: wrap; gap: 16px 28px; color: var(--ed-text-2); font-variant-numeric: tabular-nums; }
+.facts div { display: grid; gap: 6px; }
+.facts dt { font-size: var(--ed-text-sm); }
+.facts dd { margin: 0; color: var(--ed-text-1); font-weight: 600; }
+.lockSection { border-top: 1px solid var(--ed-border); padding-top: 16px; display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 12px; }
+.lockSection p { margin: 0; color: var(--ed-text-2); }
+.blockers { display: grid; gap: 12px; }
+.blockers ul { padding-inline-start: 20px; margin: 0; }
+.blockers li { padding-block: 8px; }
+.blockers p { margin: 0; }
+@media (max-width: 640px) { .filters :is(input, select) { font-size: 16px; min-height: 44px; } .filters input { width: 100%; } .facts { gap: 12px 20px; } }

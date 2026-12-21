@@ -32,7 +32,18 @@ public final class DrlJsonPayloads {
     private DrlJsonPayloads() {}
 
     public static JsonNode readObject(HttpServletRequest request, int maxBytes, Supplier<DrlProblem> tooLarge) {
-        DrlWebRequests.requireJson(request);
+        return readObject(request, maxBytes, tooLarge, false);
+    }
+
+    static JsonNode readOptionalObject(HttpServletRequest request, int maxBytes, Supplier<DrlProblem> tooLarge) {
+        return readObject(request, maxBytes, tooLarge, true);
+    }
+
+    private static JsonNode readObject(HttpServletRequest request, int maxBytes, Supplier<DrlProblem> tooLarge,
+                                       boolean emptyAllowed) {
+        if (!emptyAllowed) {
+            DrlWebRequests.requireJson(request);
+        }
         if (request.getContentLengthLong() > maxBytes) {
             throw tooLarge.get();
         }
@@ -40,6 +51,12 @@ public final class DrlJsonPayloads {
             byte[] bytes = request.getInputStream().readNBytes(maxBytes + 1);
             if (bytes.length > maxBytes) {
                 throw tooLarge.get();
+            }
+            if (emptyAllowed && bytes.length == 0) {
+                return null;
+            }
+            if (emptyAllowed) {
+                DrlWebRequests.requireJson(request);
             }
             String json = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
             JsonNode node = JSON.readTree(json);

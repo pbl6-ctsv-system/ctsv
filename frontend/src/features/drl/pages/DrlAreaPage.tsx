@@ -6,6 +6,8 @@ import styles from './DrlAreaPage.module.css';
 
 const FormsPage = lazy(() => import('../forms/FormsPage').then(module => ({ default: module.FormsPage })));
 const RoundsPage = lazy(() => import('../rounds/RoundsPage').then(module => ({ default: module.RoundsPage })));
+const PersonalPage = lazy(() => import('../personal/PersonalPage').then(module => ({ default: module.PersonalPage })));
+const ClassPage = lazy(() => import('../classes/ClassPage').then(module => ({ default: module.ClassPage })));
 
 export type DrlAreaPageProps = SubsystemAreaPageProps;
 
@@ -69,6 +71,26 @@ export function DrlAreaPage({
           <div className={styles.management}>
             <FormsPage key={client.sessionGeneration()} client={client} currentUrl={currentUrl} onNavigate={onNavigate} />
           </div>
+        </Suspense>
+      </DrlChunkErrorBoundary>
+    );
+  }
+
+  if (!missing && !degraded && client && scope === 'LOP') {
+    return <DrlChunkErrorBoundary resetKey={currentUrl}><Suspense fallback={lazyFallback}>
+      <ClassPage key={client.sessionGeneration()} client={client} currentUrl={currentUrl}
+        historyOnly={area?.mode === 'HISTORY_ONLY'} canRead={!!area?.navPermissions.includes('drl.class.read')}
+        onNavigate={onNavigate} />
+    </Suspense></DrlChunkErrorBoundary>;
+  }
+
+  if (!missing && !degraded && client && scope === 'CA_NHAN') {
+    return (
+      <DrlChunkErrorBoundary resetKey={currentUrl}>
+        <Suspense fallback={lazyFallback}>
+          <PersonalPage key={client.sessionGeneration()} client={client} currentUrl={currentUrl}
+            historyOnly={area?.mode === 'HISTORY_ONLY'} canRead={!!area?.navPermissions.includes('drl.self.read')}
+            onNavigate={onNavigate} />
         </Suspense>
       </DrlChunkErrorBoundary>
     );
