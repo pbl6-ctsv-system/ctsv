@@ -24,7 +24,7 @@ export interface PersonalPage {
 }
 export type Lifecycle = 'ACTIVE' | 'HISTORY';
 export type PersonalPayload = { scores: { criterionId: string; selfScore: string | null }[] };
-export const PERSONAL_ENDPOINT = '/api/ctsv/drl/ca-nhan/phieu';
+const PERSONAL_ENDPOINT = '/api/ctsv/drl/ca-nhan/phieu';
 const decimal = (value: unknown) => typeof value === 'string' && /^[0-9]+(?:\.[0-9]{1,2})?$/.test(value);
 const score = (value: unknown) => value === null || typeof value === 'string' && /^[0-9]+\.[0-9]$/.test(value);
 const time = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value));

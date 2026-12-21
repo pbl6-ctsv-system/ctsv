@@ -607,6 +607,28 @@ test('a pending class close disables confirmation and sends exactly one command'
   assert.equal(fixture.writes.length, 1);
 });
 
+for (const viewport of VIEWPORTS) test(`wheel scrolling reaches the class ballot footer at ${viewport.width}x${viewport.height}`, async t => {
+  const form = personalFixture({ fullForm: true }).detail.form;
+  const { page, fixture } = await session(t, { viewport, form });
+  await openBallot(page);
+  const footer = button(page, 'Lưu điểm lớp');
+  assert.ok(await footer.evaluate(element => element.getBoundingClientRect().top > innerHeight));
+  const point = await page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true }).evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return { x: Math.min(rect.right - 20, innerWidth - 30), y: Math.min(rect.top + 100, innerHeight - 100) };
+  });
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.wheel(0, 12000);
+  await page.waitForFunction(() => {
+    const footer = [...document.querySelectorAll('button')].find(element => element.textContent === 'Lưu điểm lớp');
+    const rect = footer?.getBoundingClientRect();
+    return rect && rect.top >= 0 && rect.bottom <= innerHeight;
+  });
+  assert.equal(fixture.writes.length, 0);
+  await assertCleanViewport(page);
+  await page.screenshot({ path: `${output}/wheel-footer-${viewport.width}.png` });
+});
+
 for (const viewport of VIEWPORTS) {
   test(`class list, overview, long ballot and close dialog fit ${viewport.width}x${viewport.height} with local table scrolling`, async t => {
     const form = personalFixture({ fullForm: true }).detail.form;

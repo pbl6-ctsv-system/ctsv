@@ -367,6 +367,26 @@ test('leaving a dirty form uses the approved modal and keeps input when cancelle
   await page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }).waitFor();
 });
 
+for (const viewport of VIEWPORTS) test(`wheel scrolling reaches the personal ballot footer at ${viewport.width}x${viewport.height}`, async t => {
+  const { page, fixture } = await session(t, { viewport, fullForm: true });
+  const footer = button(page, 'Lưu nháp');
+  assert.ok(await footer.evaluate(element => element.getBoundingClientRect().top > innerHeight));
+  const point = await page.getByRole('table', { name: 'Bảng tự đánh giá', exact: true }).evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return { x: Math.min(rect.right - 20, innerWidth - 30), y: Math.min(rect.top + 100, innerHeight - 100) };
+  });
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.wheel(0, 12000);
+  await page.waitForFunction(() => {
+    const footer = [...document.querySelectorAll('button')].find(element => element.textContent === 'Lưu nháp');
+    const rect = footer?.getBoundingClientRect();
+    return rect && rect.top >= 0 && rect.bottom <= innerHeight;
+  });
+  assert.equal(fixture.writes.length, 0);
+  await assertCleanViewport(page);
+  await page.screenshot({ path: `${output}/wheel-footer-${viewport.width}.png` });
+});
+
 for (const viewport of VIEWPORTS) test(`four-column form and confirmation remain usable at ${viewport.width}x${viewport.height}`, async t => {
   const { page } = await session(t, { viewport, fullForm: true });
   await assertCleanViewport(page, 'personal ballot', `${output}/personal-${viewport.width}.png`);
