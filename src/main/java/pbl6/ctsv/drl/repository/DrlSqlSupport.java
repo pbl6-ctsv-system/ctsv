@@ -6,7 +6,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.drl.exception.DrlProblem;
 
-/** Shared SQL Server transaction helpers (app locks, conditional writes and UTC server clock). */
+/** SQL Server transaction helpers for ordered locks, conditional writes and the UTC server clock. */
 public final class DrlSqlSupport {
     /** Fixed zero-row table probes that activate an implicit JDBC transaction before {@code sp_getapplock}. */
     public enum LockProbe {
@@ -48,6 +48,19 @@ public final class DrlSqlSupport {
         if (changed != 1) {
             throw DrlProblem.staleIfMatch();
         }
+    }
+
+    /**
+     * Call after locking the parent ballot exclusively and before writing any child score.
+     * The score trigger takes this same range; acquire it before child X locks so adjacent
+     * first inserts wait at their shared boundary instead of converting locks in opposite order.
+     */
+    public static void lockScoreRange(JdbcTemplate jdbc, long ballotId) {
+        jdbc.queryForList("""
+                SELECT ID FROM dbo.RLPhieuDiemCT WITH
+                    (UPDLOCK, HOLDLOCK, INDEX(UQ_RLPhieuDiemCT_Phieu_TieuChi), FORCESEEK)
+                WHERE PhieuID=? ORDER BY BieuMauCTID
+                """, Long.class, ballotId);
     }
 
     public static void requireWrite(int changed, String message) {

@@ -66,7 +66,15 @@ class DrlManagementRoutesTest {
             var paths = mappings.keySet().stream().flatMap(mapping -> mapping.getPatternValues().stream());
             assertThat(paths).contains("/api/ctsv/drl/quan-ly/bieu-mau", "/api/ctsv/drl/quan-ly/dot",
                     "/api/ctsv/drl/quan-ly/dot/{roundId}/danh-sach-xet",
-                    "/api/ctsv/drl/quan-ly/dot/{roundId}/phan-cong");
+                    "/api/ctsv/drl/quan-ly/dot/{roundId}/phan-cong",
+                    "/api/ctsv/drl/ca-nhan/phieu", "/api/ctsv/drl/ca-nhan/phieu/{ballotId}",
+                    "/api/ctsv/drl/ca-nhan/phieu/{ballotId}/nhap",
+                    "/api/ctsv/drl/ca-nhan/phieu/{ballotId}/xac-nhan",
+                    "/api/ctsv/drl/lop/lop-dot", "/api/ctsv/drl/lop/lop-dot/{classRoundId}",
+                    "/api/ctsv/drl/lop/lop-dot/{classRoundId}/phieu",
+                    "/api/ctsv/drl/lop/lop-dot/{classRoundId}/phieu/{ballotId}",
+                    "/api/ctsv/drl/lop/lop-dot/{classRoundId}/phieu/{ballotId}/diem",
+                    "/api/ctsv/drl/lop/lop-dot/{classRoundId}/chot-diem");
         }
     }
 }
