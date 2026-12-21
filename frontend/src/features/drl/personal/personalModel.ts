@@ -2,7 +2,7 @@ import type { PersonalDetail, PersonalItem, PersonalPayload, PinnedForm } from '
 
 export type Scores = Record<string, string>;
 export type ScoreIssue = { criterionId?: string; groupId?: string; message: string };
-export function hundredths(raw: string): bigint {
+function hundredths(raw: string): bigint {
   const [whole, fraction = ''] = raw.split('.');
   return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0').slice(0, 2));
 }

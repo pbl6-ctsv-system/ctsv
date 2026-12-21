@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import pbl6.ctsv.drl.dto.DrlWire.RoundStatus;
@@ -158,6 +161,30 @@ class DrlClassServiceTest {
         service.close(LEADER, 31, () -> {});
         verify(store).close(eq(11L), eq(row), eq(List.of(new Snapshot(41, "0.0", "KHONG_TU_DANH_GIA"))),
                 eq(NOW.plusSeconds(2)));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"0", "0.00", "11.0"})
+    void invalidSavedClassScoreBlocksClosureWithoutWritingSnapshots(String score) {
+        when(store.ballots(31)).thenReturn(List.of(ballot(true, true)));
+        when(store.cells(31)).thenReturn(List.of(new Cell(41, "101", "5.0", score)));
+
+        assertThatThrownBy(() -> service.close(LEADER, 31, () -> {}))
+                .isInstanceOfSatisfying(DrlProblem.class,
+                        error -> assertThat(error.errorCode()).isEqualTo("DRL_CLASS_LOCK_NOT_READY"));
+        verify(store, never()).close(anyLong(), any(), anyList(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0.0", "2.4"})
+    void validSavedClassScoreKeepsItsValueAndLeaderSourceWhenClosing(String score) {
+        when(store.ballots(31)).thenReturn(List.of(ballot(true, true)));
+        when(store.cells(31)).thenReturn(List.of(new Cell(41, "101", "5.0", score)));
+
+        service.close(LEADER, 31, () -> {});
+
+        verify(store).close(eq(11L), any(), eq(List.of(new Snapshot(41, score, "LT_CHAM"))), eq(NOW));
     }
 
     static Classroom classroom(Instant start, Instant locked) {

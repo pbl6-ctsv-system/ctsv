@@ -27,7 +27,7 @@ function location(currentUrl: string, historyOnly: boolean): Location {
     page: Number.isInteger(page) && page >= 0 && page <= 2147483647 ? page : 0, size: [20, 50, 100].includes(Number(params.get('size'))) ? Number(params.get('size')) : 20
   };
 }
-export function classUrl(state: Location, changes: Partial<Location> = {}): string {
+function classUrl(state: Location, changes: Partial<Location> = {}): string {
   const next = { ...state, ...changes };
   const params = new URLSearchParams({ roundLifecycle: next.lifecycle });
   if (next.classId) params.set('classRoundId', next.classId);

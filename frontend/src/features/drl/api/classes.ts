@@ -25,7 +25,7 @@ export interface ClassDetail extends ClassBallot {
 }
 export interface ClassCollection<T> { items: T[]; page: DrlPageMeta; allowedActions: string[]; meta: { moduleCode: 'DRL'; scope: 'LOP' } }
 export type ClassPayload = { scores: { criterionId: string; classScore: string | null }[] };
-export const CLASS_ENDPOINT = '/api/ctsv/drl/lop/lop-dot';
+const CLASS_ENDPOINT = '/api/ctsv/drl/lop/lop-dot';
 const score = (value: unknown) => value === null || typeof value === 'string' && /^[0-9]+\.[0-9]$/.test(value);
 const time = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value));
 const optionalTime = (value: unknown) => value === null || time(value);

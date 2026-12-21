@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import pbl6.ctsv.drl.dto.DrlWire;
 import pbl6.ctsv.drl.dto.DrlWire.RoundStatus;
@@ -26,6 +27,8 @@ import pbl6.ctsv.foundation.api.StudentReferenceSource;
 
 /** Builds authorized class projections; summaries never load criterion rows or private drafts. */
 final class DrlClassView {
+    private static final Pattern NORMALIZED_SCORE = Pattern.compile("[0-9]+[.][0-9]");
+
     record Model(Classroom classroom, List<Ballot> rows, Map<Long, List<Cell>> cells,
                  Map<Long, Totals> totals, DrlFormResponse.Detail form, Instant now, boolean visible,
                  boolean canManage, Map<Long, StudentReferenceSource.StudentIdentity> students,
@@ -182,7 +185,7 @@ final class DrlClassView {
     }
 
     private static boolean normalized(String value) {
-        return value != null && value.matches("[0-9]+[.][0-9]");
+        return value != null && NORMALIZED_SCORE.matcher(value).matches();
     }
 
     private static String snapshot(Ballot ballot) {

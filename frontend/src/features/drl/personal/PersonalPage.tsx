@@ -7,13 +7,13 @@ import { getPersonal, listPersonal, writePersonal, type Lifecycle, type Personal
 import { isId } from '../api/codec';
 import { useDrlRead } from '../shared/useDrlRead';
 import { isPlainClick, useDocumentTitle } from '../shared/drlUi';
+import { formatShortVnDateTime as date } from '../shared/format';
 import { CriteriaTable } from './CriteriaTable';
 import { detailScores, evaluateScores, formatTenths, preparePersonal, statusLabel, writable, type Scores, type ScoreIssue } from './personalModel';
 import drl from '../shared/DrlChrome.module.css';
 import styles from './Personal.module.css';
 
 type Props = { client: AuthClient; currentUrl: string; historyOnly: boolean; canRead: boolean; onNavigate: (url: string) => void };
-const date = (value: string) => new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
 function failure(error: unknown): string {
   if (error instanceof ApiError) {
     const messages: Record<string, string> = {

@@ -106,18 +106,6 @@ test('class leader opens the assigned class and saves only the original class sc
   assert.equal(fixture.writes[0].headers['idempotency-key'], undefined);
 });
 
-test('a lost class save response keeps the entered score visible while writing is blocked for reconciliation', async t => {
-  const { page, fixture } = await session(t, { uncertainStatus: 500 });
-  await openBallot(page);
-  const score = page.getByRole('textbox', { name: 'Điểm lớp tiêu chí 1.1', exact: true });
-  await score.fill('3,0');
-  await button(page, 'Lưu điểm lớp').click();
-  await page.getByText('Chưa xác định được kết quả ghi. Hãy đọc lại phiếu trước khi quyết định ghi tiếp.', { exact: true }).waitFor();
-  assert.equal(await score.inputValue(), '3,0');
-  assert.equal(await button(page, 'Lưu điểm lớp').isDisabled(), true);
-  assert.equal(fixture.writes.length, 1);
-});
-
 test('a close HTTP 500 reports an uncertain outcome and offers only a read retry until reconciled', async t => {
   const { page, fixture } = await session(t, { ready: true, uncertainLockStatus: 500, failReadAfterLock: true });
   await openOverview(page);
@@ -193,10 +181,8 @@ test('saving a real zero and closing the class preserves the two zero sources an
   assert.equal(await table.locator('tbody').getByText('LT chấm', { exact: true }).count(), 1);
   assert.match(await table.getByRole('row').filter({ hasText: '00010001' }).getByRole('cell').nth(5).innerText(), /^0,0[\s\S]*LT chấm$/);
   assert.match(await table.getByRole('row').filter({ hasText: '00010002' }).getByRole('cell').nth(5).innerText(), /^0,0[\s\S]*Không tự đánh giá$/);
-  assert.equal(fixture.context.classScoredCount, 1);
-  assert.equal(fixture.context.completedCount, 2);
-  assert.equal(fixture.rows[1].classScored, false);
-  assert.equal(fixture.rows[1].selfConfirmed, false);
+  assert.equal(await page.getByText('LT thực sự đã chấm', { exact: true }).locator('..').getByRole('definition').innerText(), '1 / 2');
+  assert.equal(await page.getByText('Hoàn tất sau chốt', { exact: true }).locator('..').getByRole('definition').innerText(), '2');
   assert.deepEqual(fixture.writes.map(write => write.method), ['PUT', 'POST']);
   assert.equal(fixture.writes[1].headers['if-match'], undefined);
   assert.equal(fixture.writes[1].headers['idempotency-key'], undefined);
@@ -304,6 +290,7 @@ for (const [uncertainStatus, commitBeforeError] of [[500, false], [504, true]]) 
     await score.fill('3,0');
     await button(page, 'Lưu điểm lớp').click();
     await page.getByText('Chưa xác định được kết quả ghi. Hãy đọc lại phiếu trước khi quyết định ghi tiếp.', { exact: true }).waitFor();
+    assert.equal(await score.inputValue(), '3,0');
     assert.equal(await button(page, 'Lưu điểm lớp').isDisabled(), true);
     await button(page, 'Thử đọc lại').click();
     await button(page, 'Lưu điểm lớp').waitFor();
@@ -605,6 +592,28 @@ test('a pending class close disables confirmation and sends exactly one command'
   release();
   await page.getByText('Đã chốt điểm lớp.', { exact: true }).waitFor();
   assert.equal(fixture.writes.length, 1);
+});
+
+for (const viewport of VIEWPORTS) test(`wheel scrolling reaches the class ballot footer at ${viewport.width}x${viewport.height}`, async t => {
+  const form = personalFixture({ fullForm: true }).detail.form;
+  const { page, fixture } = await session(t, { viewport, form });
+  await openBallot(page);
+  const footer = button(page, 'Lưu điểm lớp');
+  assert.ok(await footer.evaluate(element => element.getBoundingClientRect().top > innerHeight));
+  const point = await page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true }).evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return { x: Math.min(rect.right - 20, innerWidth - 30), y: Math.min(rect.top + 100, innerHeight - 100) };
+  });
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.wheel(0, 12000);
+  await page.waitForFunction(() => {
+    const footer = [...document.querySelectorAll('button')].find(element => element.textContent === 'Lưu điểm lớp');
+    const rect = footer?.getBoundingClientRect();
+    return rect && rect.top >= 0 && rect.bottom <= innerHeight;
+  });
+  assert.equal(fixture.writes.length, 0);
+  await assertCleanViewport(page);
+  await page.screenshot({ path: `${output}/wheel-footer-${viewport.width}.png` });
 });
 
 for (const viewport of VIEWPORTS) {

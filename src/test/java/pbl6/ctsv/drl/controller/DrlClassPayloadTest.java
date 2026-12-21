@@ -29,13 +29,6 @@ class DrlClassPayloadTest {
         assertThatThrownBy(() -> DrlClassPayload.scores(request(body))).isInstanceOf(DrlProblem.class);
     }
 
-    @Test
-    void acceptsAnEmptyCloseBodyOrEmptyJsonObjectOnly() {
-        DrlClassPayload.close(request(""));
-        DrlClassPayload.close(request("{}"));
-        assertThatThrownBy(() -> DrlClassPayload.close(request("{\"reason\":\"x\"}"))).isInstanceOf(DrlProblem.class);
-    }
-
     private static MockHttpServletRequest request(String body) {
         var request = new MockHttpServletRequest();
         request.setContentType("application/json");

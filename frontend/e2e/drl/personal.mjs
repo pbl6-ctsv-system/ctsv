@@ -269,7 +269,7 @@ test('pending writes block duplicate activation and navigation until the respons
   await page.getByText('Đã lưu nháp.', { exact: true }).waitFor();
 });
 
-test('list keeps the saved comparison total separate from a draft and never prefetches detail', async t => {
+test('list keeps the saved comparison total separate from a draft', async t => {
   const { page, fixture } = await session(t, { open: false, second: true, detail: { draftState: 'SAVED', draftTotal: '4.0', selfTotal: null } });
   const row = page.getByRole('row').filter({ hasText: 'Đợt đánh giá học kỳ I' });
   await row.waitFor();
@@ -367,9 +367,29 @@ test('leaving a dirty form uses the approved modal and keeps input when cancelle
   await page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }).waitFor();
 });
 
+for (const viewport of VIEWPORTS) test(`wheel scrolling reaches the personal ballot footer at ${viewport.width}x${viewport.height}`, async t => {
+  const { page, fixture } = await session(t, { viewport, fullForm: true });
+  const footer = button(page, 'Lưu nháp');
+  assert.ok(await footer.evaluate(element => element.getBoundingClientRect().top > innerHeight));
+  const point = await page.getByRole('table', { name: 'Bảng tự đánh giá', exact: true }).evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return { x: Math.min(rect.right - 20, innerWidth - 30), y: Math.min(rect.top + 100, innerHeight - 100) };
+  });
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.wheel(0, 12000);
+  await page.waitForFunction(() => {
+    const footer = [...document.querySelectorAll('button')].find(element => element.textContent === 'Lưu nháp');
+    const rect = footer?.getBoundingClientRect();
+    return rect && rect.top >= 0 && rect.bottom <= innerHeight;
+  });
+  assert.equal(fixture.writes.length, 0);
+  await assertCleanViewport(page);
+  await page.screenshot({ path: `${output}/wheel-footer-${viewport.width}.png` });
+});
+
 for (const viewport of VIEWPORTS) test(`four-column form and confirmation remain usable at ${viewport.width}x${viewport.height}`, async t => {
   const { page } = await session(t, { viewport, fullForm: true });
-  await assertCleanViewport(page, 'personal ballot', `${output}/personal-${viewport.width}.png`);
+  await assertCleanViewport(page, 'personal ballot');
   await page.screenshot({ path: `${output}/personal-${viewport.width}.png`, fullPage: true });
   await assertNoA11yViolations(page, 'personal ballot', { include: 'main' });
   const wrapper = page.getByRole('region', { name: 'Bảng tiêu chí, có thể cuộn ngang' });

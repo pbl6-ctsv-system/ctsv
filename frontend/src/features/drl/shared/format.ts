@@ -1,5 +1,13 @@
 import type { ApiError } from '../../../shared/auth/auth-client.mjs';
 
+const shortVnDateTime = new Intl.DateTimeFormat('vi-VN', {
+  dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh',
+});
+
+export function formatShortVnDateTime(value: string): string {
+  return shortVnDateTime.format(new Date(value));
+}
+
 export function formatScore(value: string): string {
   return value.replace('.', ',');
 }
