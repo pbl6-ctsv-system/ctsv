@@ -118,6 +118,15 @@ public final class KiemTraService {
     public Trang danhSach(int[] page, String state, HocBongAccess.Actor actor) {
         reader(actor); return new Trang(repo.danhSach(page,state).stream().map(v -> hienThi(summary(v.review(),v.runId()),v.nhan())).toList(),page[0],page[1],repo.dem(state));
     }
+    public Trang danhSachMoiNhat(int[] page,String state,HocBongAccess.Actor actor) {
+        reader(actor);return new Trang(repo.danhSachMoiNhat(page,state).stream().map(v -> hienThi(summary(v.review(),v.runId()),v.nhan())).toList(),page[0],page[1],repo.demMoiNhat(state));
+    }
+    public LichSu lichSu(long id,int[] page,HocBongAccess.Actor actor) {
+        reader(actor);var anchor=repo.doc(id);long round=anchor.getDotXetId(),run=revisions.doc(anchor.getPhienId()).getLanXetId();
+        return new LichSu(""+round,""+run,""+repo.moiNhatTrongLanXet(round,run),
+                repo.lichSu(round,run,page).stream().map(v -> hienThi(summary(v.review(),v.runId()),v.nhan())).toList(),
+                page[0],page[1],repo.demLichSu(round,run));
+    }
     public View doc(long id, HocBongAccess.Actor actor) {
         reader(actor); var row=repo.doc(id);
         // Resolve immutable run identity first, then refresh the mutable review under its read fence.

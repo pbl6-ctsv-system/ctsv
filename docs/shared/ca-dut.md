@@ -1,3 +1,9 @@
+## Consumer Học bổng — biên bản V121
+
+Học bổng tái dùng public CaDutClient, CaSignerBinding, PdfViewer/ManagedFiles; Shared CaSignedPdf gom phép kiểm incremental/hash/CMS vốn có của MGHP để hai consumer dùng chung. Không đổi quy tắc distinct riêng của MGHP/SHCN. Riêng TEST biên bản KKHT được owner cho CV→PP→PHT dùng E/C/E, mỗi bước consent riêng và output bất biến. Không dùng helper CaSigningSequence (spike tối đa hai bước) làm workflow ba người. [Quyền, cấu hình, API và recovery](hoc-bong-minutes-signing.md). Source/TEST không thay bằng chứng CA REAL; chưa gọi CA thật trong slice này.
+
+---
+
 # CA DUT adapter — P09 và bàn giao P11
 
 > **Quyết định cuối owner23/11 — hiện hành:** bỏ yêu cầu external certificate/fingerprint pin và bỏ trust khỏi điều kiện ký/nghiệm thu. Giữ CA06 `status=active`, validity/key/owner, hai signer riêng, quyền/consent, receipt/hash/PDF/CMS và lịch sử. Các gate pin/trust trong ledger cũ là lịch sử đã được quyết định này thay thế. Chuỗi A→B REAL đã đạt; [evidence hiện hành](../../../nghiepvu/09-trien-khai/ca-dut-spike-plan.md#p09-two-signer-20261123). Chưa triển khai P11.

@@ -1,7 +1,7 @@
 import {useId,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {HocBongButton as Button} from './HocBongButton';
 import styles from './HocBongDialog.module.css';
-export function HocBongDialog({title,children,footer,error,busy=false,unsaved=false,unresolved=false,open=true,onHold,onClose,returnFocus,size='regular'}:{title:string;children:ReactNode;footer?:ReactNode|((close:()=>void)=>ReactNode);error?:string;busy?:boolean;unsaved?:boolean;unresolved?:boolean;open?:boolean;onHold?:()=>void;onClose:()=>void;returnFocus?:HTMLElement|null;size?:'compact'|'regular'|'wide'}){
+export function HocBongDialog({title,children,footer,error,busy=false,unsaved=false,unresolved=false,open=true,onHold,onClose,returnFocus,size='regular',fillHeight=false}:{title:string;children:ReactNode;footer?:ReactNode|((close:()=>void)=>ReactNode);error?:string;busy?:boolean;unsaved?:boolean;unresolved?:boolean;open?:boolean;onHold?:()=>void;onClose:()=>void;returnFocus?:HTMLElement|null;size?:'compact'|'regular'|'wide';fillHeight?:boolean}){
  const dialog=useRef<HTMLDialogElement>(null),heading=useRef<HTMLHeadingElement>(null),body=useRef<HTMLDivElement>(null),titleId=useId();
  const [closing,setClosing]=useState(false),closeHeading=useRef<HTMLParagraphElement>(null);
  const latest=useRef({onClose,busy,unsaved,unresolved});latest.current={onClose,busy,unsaved,unresolved};
@@ -13,7 +13,7 @@ export function HocBongDialog({title,children,footer,error,busy=false,unsaved=fa
  // Loading/error transitions may remove the focused retry/confirm button.
  useLayoutEffect(()=>{if(dialog.current?.open&&!dialog.current.contains(document.activeElement))heading.current?.focus();});
  useLayoutEffect(()=>{if(error)body.current?.scrollTo({top:0});},[error]);
- return <dialog ref={dialog} className={`${styles.dialog} ${styles[size]??''}`} aria-labelledby={titleId} aria-modal="true"
+ return <dialog ref={dialog} className={`${styles.dialog} ${styles[size]??''} ${fillHeight?styles.fillHeight:''}`} aria-labelledby={titleId} aria-modal="true"
  onPointerDown={event=>{backdropPress.current=event.button===0&&event.target===event.currentTarget&&outside(event.currentTarget,event.clientX,event.clientY);}}
  onPointerCancel={()=>{backdropPress.current=false;}}
  onClick={event=>{const dismiss=backdropPress.current&&event.target===event.currentTarget&&outside(event.currentTarget,event.clientX,event.clientY);backdropPress.current=false;if(dismiss)requestClose();}}

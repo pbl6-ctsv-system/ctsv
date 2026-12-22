@@ -70,6 +70,8 @@ import {PdfViewer} from '../../shared/ui/pdf'; // điều chỉnh mức ../ theo
 
 Cập nhật tên/ETag hoặc đọc lại dữ liệu cha mà fileId không đổi sẽ giữ PDF đang xem. Không dùng `key` theo ETag/tên/metadata để ép viewer remount. Đổi file hủy request/render cũ, bỏ vùng ký cũ; trang hiện tại được giữ nếu còn hợp lệ, nếu không thì giới hạn theo số trang của file mới.
 
+Trong modal có chiều cao giới hạn, có thể bật prop fillContainer để toolbar ở trên và vùng PDF cuộn trong phần chiều cao còn lại. Phần tử cha cần chiều cao xác định, display:flex và min-height:0 xuyên suốt các lớp chứa; viewer dùng height:100%. Học bổng dùng cách này trong modal xem biên bản riêng, để cuộn tới cuối trang ngay cả khi phóng to hoặc màn hình thấp. Mặc định fillContainer=false giữ cách hiển thị hiện có của các caller khác; không bật prop trong một container chưa giới hạn chiều cao.
+
 ## 4. Dùng để chọn vùng ký
 
 ```tsx

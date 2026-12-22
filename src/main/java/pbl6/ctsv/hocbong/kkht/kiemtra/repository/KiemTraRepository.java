@@ -57,6 +57,33 @@ public class KiemTraRepository {
     }
     public record Nhan(String tenDot, int soDot, int soLanXet) {}
     public record VongDoc(KiemTraKetQua review, long runId, Nhan nhan) {}
+    private static final String REVIEW_FROM = " from KiemTraKetQua v,PhienKetQuaHoiDong h,DotXet d,LanXet l where v.phienId=h.id and d.id=v.dotXetId and l.id=h.lanXetId and l.dotXetId=d.id";
+    // Newest is selected across ALL states before the outer state filter and paging.
+    private static final String NEWEST = " and not exists (select n.id from KiemTraKetQua n,PhienKetQuaHoiDong nh where n.phienId=nh.id and n.dotXetId=v.dotXetId and nh.lanXetId=h.lanXetId and n.id>v.id)";
+    private static final String PAIR = " and v.dotXetId=:round and h.lanXetId=:run";
+    private List<VongDoc> trang(jakarta.persistence.TypedQuery<Object[]> q,int[] page) {
+        return q.setFirstResult(Math.multiplyExact(page[0],page[1])).setMaxResults(page[1]).getResultStream()
+                .map(r -> new VongDoc((KiemTraKetQua)r[0],(Long)r[1],new Nhan((String)r[2],(Integer)r[3],(Integer)r[4]))).toList();
+    }
+    public List<VongDoc> danhSachMoiNhat(int[] page,String state) {
+        tx();var q=em.createQuery("select v,h.lanXetId,d.name,d.number,l.lanChay"+REVIEW_FROM+NEWEST
+                +(state==null?"":" and v.trangThai=:state")+" order by v.id desc",Object[].class);
+        if(state!=null)q.setParameter("state",state);return trang(q,page);
+    }
+    public long demMoiNhat(String state) {
+        tx();var q=em.createQuery("select count(v)"+REVIEW_FROM+NEWEST+(state==null?"":" and v.trangThai=:state"),Long.class);
+        if(state!=null)q.setParameter("state",state);return q.getSingleResult();
+    }
+    public List<VongDoc> lichSu(long round,long run,int[] page) {
+        tx();return trang(em.createQuery("select v,h.lanXetId,d.name,d.number,l.lanChay"+REVIEW_FROM+PAIR+" order by v.id desc",Object[].class)
+                .setParameter("round",round).setParameter("run",run),page);
+    }
+    public long demLichSu(long round,long run) {
+        tx();return em.createQuery("select count(v)"+REVIEW_FROM+PAIR,Long.class).setParameter("round",round).setParameter("run",run).getSingleResult();
+    }
+    public long moiNhatTrongLanXet(long round,long run) {
+        tx();return em.createQuery("select max(v.id)"+REVIEW_FROM+PAIR,Long.class).setParameter("round",round).setParameter("run",run).getSingleResult();
+    }
     public List<VongDoc> danhSach(int[] page, String state) {
         tx();
         var q = em.createQuery("select v,h.lanXetId,d.name,d.number,l.lanChay from KiemTraKetQua v,PhienKetQuaHoiDong h,DotXet d,LanXet l where v.phienId=h.id and d.id=v.dotXetId and l.id=h.lanXetId and l.dotXetId=d.id" + (state == null ? "" : " and v.trangThai=:state") + " order by v.id desc", Object[].class);

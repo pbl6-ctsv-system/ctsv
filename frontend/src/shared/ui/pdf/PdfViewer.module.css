@@ -13,6 +13,9 @@
 .choose{display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--color-border);font-size:14px}
 .choose button{flex-shrink:0}
 .scroll{overflow:auto;max-height:780px;min-height:100px;padding:12px;background:var(--color-surface-muted)}
+.fillContainer{box-sizing:border-box;width:100%;height:100%;min-height:0;display:flex;flex-direction:column}
+.fillContainer>:not(.scroll){flex-shrink:0}
+.fillContainer>.scroll{flex:1;min-height:0;max-height:none}
 .paper{position:relative;margin:0 auto;max-width:none;line-height:0}
 .paper canvas{display:block;max-width:none;background:var(--color-surface)}
 .paper canvas[hidden]{display:none}

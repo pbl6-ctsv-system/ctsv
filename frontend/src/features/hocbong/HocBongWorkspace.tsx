@@ -3,8 +3,9 @@ import {KkhtRoundsPage} from './pages/KkhtRoundsPage';
 import {QuyTacPage} from './quytac/QuyTacPage';
 import {NhomCtdtPage} from './pages/NhomCtdtPage';
 import {KiemTraPage} from './pages/KiemTraPage';
+import {KyBienBanPage} from './pages/KyBienBanPage';
 import styles from './HocBongWorkspace.module.css';
 export function HocBongWorkspace(props:FeaturePageProps){
- const content=props.view==='reviews'?<KiemTraPage {...props}/>:props.view==='groups'?<NhomCtdtPage {...props}/>:props.view==='rules'?<QuyTacPage {...props}/>:<KkhtRoundsPage {...props}/>;
+ const content=props.view==='signing'?<KyBienBanPage {...props}/>:props.view==='reviews'?<KiemTraPage {...props}/>:props.view==='groups'?<NhomCtdtPage {...props}/>:props.view==='rules'?<QuyTacPage {...props}/>:<KkhtRoundsPage {...props}/>;
  return <div data-hb-viewport className={styles.viewport}><div className={styles.canvas}>{content}</div></div>;
 }
