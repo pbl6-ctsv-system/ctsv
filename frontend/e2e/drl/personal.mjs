@@ -267,6 +267,46 @@ test('a stale tab cannot save after another tab confirms', async t => {
   assert.equal(fixture.writes.length, 2);
 });
 
+test('confirmation requires a new review when focus refreshes a changed draft', async t => {
+  const options = {};
+  const fixture = personalFixture(options);
+  const { page } = await session(t, { fixture });
+  const dialog = page.getByRole('dialog', { name: 'Xác nhận tự đánh giá?' });
+  await button(page, 'Xác nhận').click();
+  await dialog.waitFor();
+  fixture.detail = { ...fixture.detail, draftState: 'SAVED', draftTotal: '4.0', scores: [{ criterionId: '101', selfScore: '4.0' }, { criterionId: '102', selfScore: null }] };
+  let release;
+  options.readDelay = new Promise(resolve => { release = resolve; });
+  t.after(() => release());
+  const refreshing = page.waitForRequest(request => request.url().endsWith('/ca-nhan/phieu/701'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await refreshing;
+  await dialog.waitFor({ state: 'hidden', timeout: 3000 });
+  assert.equal(await button(page, 'Xác nhận').isDisabled(), true);
+  release();
+  await page.getByText('Đã lưu nháp', { exact: true }).waitFor();
+  assert.equal(await dialog.count(), 0);
+  assert.equal(fixture.writes.length, 0);
+  await button(page, 'Xác nhận').click();
+  assert.match(await dialog.innerText(), /Tổng tự chấm 4,0/);
+  await button(dialog, 'Xác nhận').click();
+  await page.getByText('Đã xác nhận tự đánh giá.', { exact: true }).waitFor();
+  assert.deepEqual(fixture.writes.map(write => write.body.scores[0].selfScore), ['4.0']);
+});
+
+test('expiry dismisses an open confirmation without submitting or discarding local scores', async t => {
+  const { page, fixture } = await session(t);
+  await page.getByRole('textbox').first().fill('3');
+  await button(page, 'Xác nhận').click();
+  const dialog = page.getByRole('dialog', { name: 'Xác nhận tự đánh giá?' });
+  await dialog.waitFor();
+  await page.clock.setFixedTime(new Date(Date.parse(fixture.detail.effectiveSelfDeadline) + 60000));
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await button(page, 'Xác nhận').isDisabled(), true);
+  assert.match(await page.getByRole('textbox').first().inputValue(), /^3(,0)?$/);
+  assert.equal(fixture.writes.length, 0);
+});
+
 test('a clean tab adopts the newest saved cells when it reads again', async t => {
   const { page, fixture } = await session(t);
   fixture.detail = { ...fixture.detail, draftState: 'SAVED', draftTotal: '4.0', scores: [{ criterionId: '101', selfScore: '4.0' }, { criterionId: '102', selfScore: null }] };
@@ -281,15 +321,23 @@ test('a delayed response from a previous ballot cannot overwrite the selected ba
   const { page } = await session(t, { fixture });
   let release;
   options.readDelay = new Promise(resolve => { release = resolve; });
+  t.after(() => release());
+  const previousRead = page.waitForRequest(request => request.url().endsWith('/ca-nhan/phieu/701'));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await previousRead;
   await page.getByRole('link', { name: 'Về danh sách', exact: true }).click();
   await page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }).waitFor();
   await page.getByRole('row').filter({ hasText: 'Đợt bổ sung' }).getByRole('link', { name: 'Mở phiếu' }).click();
-  await page.getByText('Trần Ngọc Bảo · MSSV 00010001 · 25T_Nhóm thử nghiệm', { exact: true }).waitFor();
+  await page.getByRole('table', { name: 'Bảng tự đánh giá', exact: true }).waitFor();
+  await page.getByText('Đã lưu nháp', { exact: true }).waitFor();
   release();
-  await page.waitForTimeout(100);
+  await page.waitForLoadState('networkidle');
+  assert.equal(await page.getByText('Đợt đánh giá', { exact: true }).locator('..').getByRole('definition').innerText(), 'Đợt bổ sung');
   assert.equal(await page.getByRole('textbox').first().inputValue(), '4,0');
-  assert.match(page.url(), /ballotId=702/);
+  assert.equal(await page.getByRole('textbox').nth(1).inputValue(), '');
+  assert.equal(await page.getByText('Điểm đang hiển thị là bản nháp đã lưu.', { exact: true }).count(), 1);
+  assert.equal(new URL(page.url()).searchParams.get('ballotId'), '702');
+  assert.equal(fixture.writes.length, 0);
 });
 
 test('pending writes block duplicate activation and navigation until the response arrives', async t => {

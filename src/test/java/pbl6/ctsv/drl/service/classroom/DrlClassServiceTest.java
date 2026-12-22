@@ -53,6 +53,8 @@ class DrlClassServiceTest {
     private DrlFormRepository forms;
     private FoundationAuthzPort authz;
     private DrlClassService service;
+    private StudentReferenceSource students;
+    private StaffReferenceSource staff;
 
     @BeforeEach
     void setup() {
@@ -69,8 +71,9 @@ class DrlClassServiceTest {
         when(store.findBallot(31, 41)).thenReturn(Optional.of(ballot(false, false)));
         when(store.cells(31)).thenReturn(List.of());
         when(forms.load(71)).thenReturn(form());
-        service = new DrlClassService(store, forms, transactions, authz,
-                mock(StudentReferenceSource.class), mock(StaffReferenceSource.class));
+        students = mock(StudentReferenceSource.class);
+        staff = mock(StaffReferenceSource.class);
+        service = new DrlClassService(store, forms, transactions, authz, students, staff);
     }
 
     @Test
@@ -82,6 +85,7 @@ class DrlClassServiceTest {
         assertThat(result.blockerCount()).isNull();
         assertThat(result.studentCount()).isEqualTo(1);
         verify(store, never()).cells(anyLong());
+        verify(store, never()).scoredRoster(anyLong());
     }
 
     @Test
@@ -97,11 +101,13 @@ class DrlClassServiceTest {
 
     @Test
     void unconfirmedSelfScoresRemainHiddenEvenOnTheLeadersOwnRow() {
-        when(store.cells(31)).thenReturn(List.of(new Cell(41, "101", "5.0", null)));
+        when(store.scoredRoster(31)).thenReturn(List.of(ballot(false, false)));
+        when(store.ballotCells(31, 41)).thenReturn(List.of(new Cell(41, "101", "5.0", null)));
         var result = service.detail(LEADER, 31, 41);
         assertThat(result.scores().getFirst().selfScore()).isNull();
         assertThat(result.ballot().selfTotal()).isEqualTo("0.0");
         assertThat(result.ballot().allowedActions()).isEmpty();
+        verify(store, never()).cells(31);
     }
 
     @Test
@@ -120,6 +126,7 @@ class DrlClassServiceTest {
     void closingExpiredUnconfirmedBallotsWritesOnlySnapshotsWithTheCorrectSource() {
         service.close(LEADER, 31, () -> {});
         verify(store).close(eq(11L), any(), eq(List.of(new Snapshot(41, "0.0", "KHONG_TU_DANH_GIA"))), eq(NOW));
+        verifyNoInteractions(students, staff);
         verify(store, never()).save(anyLong(), any(), any(), any());
     }
 
@@ -156,7 +163,7 @@ class DrlClassServiceTest {
         var row = classroom(NOW.minusSeconds(10), null);
         when(store.find(31)).thenReturn(Optional.of(row));
         when(store.ballots(31)).thenReturn(List.of(new Ballot(41, 31, 21, false, null, NOW.plusSeconds(1),
-                false, null, null, null)));
+                false, null, null, null, null, null)));
         when(store.serverTime()).thenReturn(NOW, NOW, NOW.plusSeconds(2));
         service.close(LEADER, 31, () -> {});
         verify(store).close(eq(11L), eq(row), eq(List.of(new Snapshot(41, "0.0", "KHONG_TU_DANH_GIA"))),
@@ -194,7 +201,7 @@ class DrlClassServiceTest {
 
     static Ballot ballot(boolean self, boolean scored) {
         return new Ballot(41, 31, 21, self, self ? NOW.minusSeconds(100) : null, null, scored,
-                scored ? NOW.minusSeconds(10) : null, null, null);
+                scored ? NOW.minusSeconds(10) : null, null, null, null, null);
     }
 
     static Detail form() {

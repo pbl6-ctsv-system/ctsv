@@ -54,8 +54,15 @@ public final class DrlDossierCommands {
                     && result.endedAt().isBefore(result.startedAt())) {
                 throw DrlProblem.invalidField("endedAt", "Giờ kết thúc phải từ giờ bắt đầu trở đi.");
             }
-            return result;
+            return new Meeting(sqlTime(result.startedAt()), sqlTime(result.endedAt()), result.location(),
+                    result.content(), result.recommendations());
         }
+
+        // Match DrlWire's seven fractional digits before deciding whether to write and audit.
+        private static Instant sqlTime(Instant time) {
+            return time == null ? null : time.minusNanos(time.getNano() % 100);
+        }
+
         private static <T> T value(Field<T> field, T old) {
             return field.present() ? field.value() : old;
         }

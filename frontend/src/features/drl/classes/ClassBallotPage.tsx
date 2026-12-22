@@ -3,9 +3,10 @@ import { ModalDialog, StatePanel, kitStyles as kit } from '../../../shared/ui/ki
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { useDirtyGuard } from '../../../shared/hooks/useDirtyGuard';
 import type { AuthClient } from '../../../shared/types/api';
-import { getClassBallot, saveClassBallot, type ClassDetail } from '../api/classes';
+import { getClassBallot, saveClassBallot } from '../api/classes';
 import { isPlainClick, useDocumentTitle } from '../shared/drlUi';
-import { type Scores, type ScoreIssue } from '../personal/personalModel';
+import { type ScoreIssue } from '../personal/personalModel';
+import { useBallotDraft } from '../personal/useBallotDraft';
 import { classDate, classFailure, classWritable, initialClassScores, prepareClassScores } from './classModel';
 import { ClassCriteriaTable } from './ClassCriteriaTable';
 import drl from '../shared/DrlChrome.module.css';
@@ -14,83 +15,20 @@ import styles from '../personal/Personal.module.css';
 export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }: {
   client: AuthClient; classId: string; ballotId: string; back: string; onNavigate: (url: string) => void;
 }) {
-  const [detail, setDetail] = useState<ClassDetail>();
-  const [scores, setScores] = useState<Scores>({});
-  const [baseline, setBaseline] = useState<Scores>({});
-  const [loading, setLoading] = useState(true);
+  const load = useCallback((signal: AbortSignal) => getClassBallot(client, classId, ballotId, signal), [client, classId, ballotId]);
+  const {
+    detail, now, read, loading, readError, needsRead, setNeedsRead, active, writing,
+    scores, baseline, changedElsewhere, dirty, changeScore, restore,
+  } = useBallotDraft(load, initialClassScores, classFailure);
   const [busy, setBusy] = useState(false);
-  const [needsRead, setNeedsRead] = useState(false);
-  const [readError, setReadError] = useState<string>();
   const [writeError, setWriteError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [issues, setIssues] = useState<ScoreIssue[]>([]);
   const [leave, setLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [changedElsewhere, setChangedElsewhere] = useState(false);
-  const [now, setNow] = useState(Date.now());
-  const active = useRef(true),
-    writing = useRef(false),
-    initial = useRef(true);
-  const request = useRef<AbortController | undefined>(undefined),
-    offset = useRef(0),
-    feedback = useRef<HTMLDivElement>(null);
-  const dirty = Object.keys(scores).some(key => scores[key] !== baseline[key]);
-  const currentDraft = useRef({ dirty, baseline });
-  currentDraft.current = { dirty, baseline };
+  const feedback = useRef<HTMLDivElement>(null);
   useDirtyGuard(!leaving && (dirty || busy || needsRead));
   useDocumentTitle('Phiếu chấm điểm lớp · Điểm rèn luyện');
-  const read = useCallback(async (replace: boolean) => {
-    request.current?.abort();
-    const controller = new AbortController();
-    request.current = controller;
-    setLoading(true);
-    setReadError(undefined);
-    try {
-      const next = await getClassBallot(client, classId, ballotId, controller.signal);
-      if (!active.current || controller.signal.aborted) return;
-      offset.current = Date.parse(next.serverTime) - Date.now();
-      setNow(Date.parse(next.serverTime));
-      setDetail(next);
-      const values = initialClassScores(next);
-      if (replace || initial.current || !currentDraft.current.dirty) {
-        setScores(values);
-        setChangedElsewhere(false);
-      } else if (JSON.stringify(values) !== JSON.stringify(currentDraft.current.baseline)) setChangedElsewhere(true);
-      setBaseline(values);
-      initial.current = false;
-      setNeedsRead(false);
-    } catch (error) {
-      if (!active.current || controller.signal.aborted) return;
-      setReadError(classFailure(error));
-      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
-        setDetail(undefined);
-        setScores({});
-        setBaseline({});
-        setNeedsRead(false);
-      }
-    } finally {
-      if (active.current && !controller.signal.aborted) setLoading(false);
-    }
-  }, [client, classId, ballotId]);
-  useEffect(() => {
-    active.current = true;
-    void read(true);
-    return () => {
-      active.current = false;
-      request.current?.abort();
-    };
-  }, [read]);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now() + offset.current), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  useEffect(() => {
-    const focus = () => {
-      if (!writing.current) void read(false);
-    };
-    window.addEventListener('focus', focus);
-    return () => window.removeEventListener('focus', focus);
-  }, [read]);
   useLayoutEffect(() => {
     if (notice || writeError || readError) feedback.current?.scrollIntoView({ block: 'nearest' });
   }, [notice, writeError, readError]);
@@ -185,7 +123,7 @@ export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }:
       busy={busy}
       errors={issues}
       onChange={(id, raw) => {
-        setScores(current => ({ ...current, [id]: raw }));
+        changeScore(id, raw);
         setIssues([]);
         setWriteError(undefined);
         setNotice(undefined);
@@ -204,10 +142,7 @@ export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }:
         <button
           type="button"
           className={`${kit.btn} ${kit.btnSecondary}`}
-          onClick={() => {
-            setScores(baseline);
-            setChangedElsewhere(false);
-          }}>Dùng bản đã lưu</button>
+          onClick={restore}>Dùng bản đã lưu</button>
       </details>}
       {notice && <p className={styles.message}>{notice}</p>}
       {writeError && <p role="alert" className={`${styles.message} ${styles.error}`}>{writeError}</p>}

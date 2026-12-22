@@ -3,13 +3,14 @@ import { EditorialTabs, ModalDialog, PaginationBar, StatePanel, kitStyles as kit
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import { useDirtyGuard } from '../../../shared/hooks/useDirtyGuard';
 import type { AuthClient } from '../../../shared/types/api';
-import { getPersonal, listPersonal, writePersonal, type Lifecycle, type PersonalDetail } from '../api/personal';
+import { getPersonal, listPersonal, writePersonal, type Lifecycle } from '../api/personal';
 import { isId } from '../api/codec';
 import { useDrlRead } from '../shared/useDrlRead';
 import { isPlainClick, useDocumentTitle } from '../shared/drlUi';
 import { formatShortVnDateTime as date } from '../shared/format';
 import { CriteriaTable } from './CriteriaTable';
-import { detailScores, evaluateScores, formatTenths, preparePersonal, statusLabel, writable, type Scores, type ScoreIssue } from './personalModel';
+import { detailScores, evaluateScores, formatTenths, preparePersonal, statusLabel, writable, type ScoreIssue } from './personalModel';
+import { useBallotDraft } from './useBallotDraft';
 import drl from '../shared/DrlChrome.module.css';
 import styles from './Personal.module.css';
 
@@ -173,106 +174,44 @@ function PersonalList({ client, lifecycle, page, size, historyOnly, onNavigate }
 }
 
 function PersonalBallot({ client, id, back, onNavigate }: { client: AuthClient; id: string; back: string; onNavigate: Props['onNavigate'] }) {
-  const [detail, setDetail] = useState<PersonalDetail>();
-  const [scores, setScores] = useState<Scores>({});
-  const [baseline, setBaseline] = useState<Scores>({});
-  const [loading, setLoading] = useState(true);
+  const load = useCallback((signal: AbortSignal) => getPersonal(client, id, signal), [client, id]);
+  const {
+    detail, now, read, loading, readError, needsRead, setNeedsRead, active, writing,
+    scores, baseline, changedElsewhere, dirty, changeScore, restore,
+  } = useBallotDraft(load, detailScores, failure);
   const [busy, setBusy] = useState(false);
-  const [readError, setReadError] = useState<string>();
   const [writeError, setWriteError] = useState<string>();
   const [notice, setNotice] = useState<string>();
-  const [needsRead, setNeedsRead] = useState(false);
   const [issues, setIssues] = useState<ScoreIssue[]>([]);
   const [dialog, setDialog] = useState<'confirm' | 'leave'>();
   const [leaving, setLeaving] = useState(false);
-  const [changedElsewhere, setChangedElsewhere] = useState(false);
-  const [now, setNow] = useState(Date.now());
-  const offset = useRef(0);
-  const active = useRef(true);
-  const request = useRef<AbortController | undefined>(undefined);
-  const writing = useRef(false);
   const feedback = useRef<HTMLDivElement>(null);
-  const initial = useRef(true);
-  const dirty = Object.keys(scores).some(key => scores[key] !== baseline[key]);
-  const currentDraft = useRef({ dirty, baseline });
-  currentDraft.current = { dirty, baseline };
   useDirtyGuard(!leaving && (dirty || busy || needsRead));
   useDocumentTitle('Phiếu tự đánh giá · Điểm rèn luyện');
-
-  const read = useCallback(async (replace: boolean) => {
-    request.current?.abort();
-    const controller = new AbortController();
-    request.current = controller;
-    setLoading(true);
-    setReadError(undefined);
-    try {
-      const data = await getPersonal(client, id, controller.signal);
-      if (!active.current || controller.signal.aborted) return;
-      offset.current = Date.parse(data.serverTime) - Date.now();
-      setNow(Date.parse(data.serverTime));
-      setDetail(data);
-      const values = detailScores(data);
-      if (replace || initial.current || !currentDraft.current.dirty) {
-        setScores(values);
-        setChangedElsewhere(false);
-      } else if (JSON.stringify(values) !== JSON.stringify(currentDraft.current.baseline)) {
-        setChangedElsewhere(true);
-      }
-      setBaseline(values);
-      initial.current = false;
-      setNeedsRead(false);
-    } catch (error) {
-      if (!active.current || controller.signal.aborted) return;
-      setReadError(failure(error));
-      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
-        setDetail(undefined);
-        setScores({});
-        setBaseline({});
-        setNeedsRead(false);
-      }
-    } finally {
-      if (active.current && !controller.signal.aborted) setLoading(false);
-    }
-  }, [client, id]);
-  useEffect(() => {
-    active.current = true;
-    void read(true);
-    return () => {
-      active.current = false;
-      request.current?.abort();
-    };
-  }, [read]);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now() + offset.current), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  useEffect(() => {
-    const onFocus = () => {
-      if (!writing.current) void read(false);
-    };
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [read]);
   useLayoutEffect(() => {
     if (writeError || notice || readError) feedback.current?.scrollIntoView({ block: 'nearest' });
   }, [writeError, notice, readError]);
   useEffect(() => {
     if (leaving) onNavigate(back);
   }, [leaving, onNavigate, back]);
+  const canConfirm = !!detail && writable(detail, now, 'submit') && !busy && !needsRead && !loading;
+  useEffect(() => {
+    if (dialog === 'confirm' && !canConfirm) setDialog(undefined);
+  }, [dialog, canConfirm]);
 
-  function validate(): boolean {
-    if (!detail) return false;
+  function prepare() {
+    if (!detail) return;
     const result = preparePersonal(detail.form, scores);
     setIssues(result.errors);
     if (result.errors.length) {
       setWriteError('Có điểm chưa hợp lệ. Hãy kiểm tra các vị trí được đánh dấu.');
-      return false;
     }
-    return true;
+    return result.body;
   }
   async function write(confirm: boolean) {
-    if (!detail || writing.current || needsRead || !writable(detail, now, confirm ? 'submit' : 'update') || !validate()) return;
-    const { body } = preparePersonal(detail.form, scores);
+    if (!detail || writing.current || busy || needsRead || loading || !writable(detail, now, confirm ? 'submit' : 'update')) return;
+    const body = prepare();
+    if (!body) return;
     writing.current = true;
     setBusy(true);
     setDialog(undefined);
@@ -280,7 +219,7 @@ function PersonalBallot({ client, id, back, onNavigate }: { client: AuthClient; 
     setNotice(undefined);
     setIssues([]);
     try {
-      await writePersonal(client, id, confirm, body!);
+      await writePersonal(client, id, confirm, body);
       if (!active.current) return;
       setNotice(confirm ? 'Đã xác nhận tự đánh giá.' : 'Đã lưu nháp.');
       setNeedsRead(true);
@@ -368,7 +307,7 @@ function PersonalBallot({ client, id, back, onNavigate }: { client: AuthClient; 
       absent={absent}
       errors={issues}
       onChange={(key, raw) => {
-        setScores(current => ({ ...current, [key]: raw }));
+        changeScore(key, raw);
         setIssues([]);
         setWriteError(undefined);
         setNotice(undefined);
@@ -388,10 +327,7 @@ function PersonalBallot({ client, id, back, onNavigate }: { client: AuthClient; 
         <button
           type="button"
           className={`${kit.btn} ${kit.btnSecondary}`}
-          onClick={() => {
-            setScores(baseline);
-            setChangedElsewhere(false);
-          }}>Dùng bản đã lưu</button>
+          onClick={restore}>Dùng bản đã lưu</button>
       </details>}
       {notice && <p className={styles.message}>{notice}</p>}
       {writeError && <p role="alert" className={`${styles.message} ${styles.error}`}>{writeError}</p>}
@@ -415,13 +351,13 @@ function PersonalBallot({ client, id, back, onNavigate }: { client: AuthClient; 
       {detail.allowedActions.includes('submit') && <button
         type="button"
         className={`${kit.btn} ${kit.btnPrimary}`}
-        disabled={!writable(detail, now, 'submit') || needsRead || loading || busy}
+        disabled={!canConfirm}
         onPointerDown={event => event.preventDefault()}
         onClick={() => {
-          if (validate()) setDialog('confirm');
+          if (prepare()) setDialog('confirm');
         }}>Xác nhận</button>}
     </div>
-    {dialog === 'confirm' && <ModalDialog
+    {dialog === 'confirm' && canConfirm && <ModalDialog
       title="Xác nhận tự đánh giá?"
       busy={busy}
       onClose={() => setDialog(undefined)}
@@ -430,7 +366,7 @@ function PersonalBallot({ client, id, back, onNavigate }: { client: AuthClient; 
         <button
           type="button"
           className={`${kit.btn} ${kit.btnPrimary}`}
-          disabled={busy}
+          disabled={!canConfirm}
           onClick={() => void write(true)}>Xác nhận</button>
       </>}>
       <p>Tổng tự chấm {formatTenths(total.total)} / {detail.form.maxScore.replace('.', ',')}</p>

@@ -4,6 +4,7 @@ import { openDrlSession, startDrlBrowser, button, VIEWPORTS, assertCleanViewport
 import { loginToOverview } from '../admin-browser.mjs';
 import { classEndpoint, classFixture } from './class-fixtures.mjs';
 import { createHash } from 'node:crypto';
+import { fillAttendance } from './m2-command.mjs';
 const output = '../target/drl-ui-q1-q10/dossier';
 let harness;
 function pdfBytes(label) {
@@ -41,6 +42,7 @@ async function session(t, options = {}) {
   const { page } = await openDrlSession(t, { ...harness, output, profile, permissions: [], viewport: options.viewport, handleApi: async (route, url) => {
     const fileIndex = documents.findIndex(document => url.pathname === '/api/ctsv/tep/' + document.file.fileId + '/noi-dung');
     if (fileIndex >= 0) { fileReads.push(documents[fileIndex].file.fileId); return route.fulfill({ contentType: 'application/pdf', headers: { 'Content-Disposition': 'attachment', 'Cache-Control': 'no-store, private' }, body: pdfBytes('SYNTHETIC DRL ' + documents[fileIndex].documentType) }); }
+    if (failRead && options.failClassContext && url.pathname === classEndpoint + '/801') return problem(route, 500, 'INTERNAL_ERROR');
     if (!url.pathname.match(/\/801\/(hop|diem-danh|ho-so)$/)) return fixture.respond(route, url);
     const method = route.request().method();
     const kind = url.pathname.split('/').at(-1);
@@ -179,6 +181,47 @@ test('a saved meeting followed by a read failure offers only reread and never wr
   assert.equal(writes.length, 1);
   assert.equal(await page.getByLabel('Địa điểm', { exact: true }).inputValue(), 'Đã lưu');
 });
+test('meeting success stays visible when class context fails after PATCH', async t => {
+  const { page, writes, recover } = await session(t, { section: 'meeting', failReadAfterWrite: true, failClassContext: true });
+  const location = page.getByLabel('Địa điểm', { exact: true });
+  await location.fill('Phòng mới');
+  await button(page, 'Lưu thông tin họp').click();
+  const retry = button(page, 'Thử đọc lại lớp');
+  await retry.waitFor();
+  assert.equal(await page.getByText('Đã lưu thông tin họp.', { exact: true }).isVisible(), true);
+  recover();
+  await retry.click();
+  await location.waitFor();
+  await page.waitForLoadState('networkidle');
+  assert.equal(await location.inputValue(), 'Phòng mới');
+  assert.deepEqual(writes.map(row => row.method), ['PATCH']);
+});
+test('back and sidebar cancellation preserve both drafts and confirmed departure prompts only once', async t => {
+  const { page, writes } = await session(t);
+  await page.getByRole('tab', { name: 'Họp lớp', exact: true }).click();
+  const meetingUrl = page.url();
+  const location = page.getByLabel('Địa điểm', { exact: true });
+  const attendance = page.getByRole('combobox', { name: 'Điểm danh Nguyễn Minh An', exact: true });
+  await location.fill('Phòng đang nhập');
+  await attendance.selectOption('UNEXCUSED_ABSENCE');
+  const prompts = [];
+  page.on('dialog', async dialog => { prompts.push(dialog.type()); await dialog.dismiss(); });
+  await page.goBack();
+  await page.waitForURL(meetingUrl);
+  assert.deepEqual(prompts, ['confirm']);
+  await page.getByRole('link', { name: 'DUT · Trang chủ', exact: true }).click();
+  assert.deepEqual(prompts, ['confirm', 'confirm']);
+  assert.equal(page.url(), meetingUrl);
+  assert.equal(await location.inputValue(), 'Phòng đang nhập');
+  assert.equal(await attendance.inputValue(), 'UNEXCUSED_ABSENCE');
+  await page.getByRole('tab', { name: 'Hồ sơ', exact: true }).click();
+  await page.getByText(/Còn thay đổi chưa lưu/).waitFor();
+  await page.getByRole('tab', { name: 'Chấm điểm', exact: true }).click();
+  await button(page.getByRole('dialog', { name: 'Rời phần họp lớp?', exact: true }), 'Bỏ thay đổi và rời').click();
+  await page.getByRole('tab', { name: 'Chấm điểm', selected: true }).waitFor();
+  assert.deepEqual(prompts, ['confirm', 'confirm']);
+  assert.equal(writes.length, 0);
+});
 test('dirty meeting input blocks dossier generation until explicitly saved or discarded', async t => {
   const { page, writes } = await session(t);
   await page.getByRole('tab', { name: 'Họp lớp', exact: true }).click();
@@ -235,6 +278,23 @@ test('losing meeting write permission keeps unsaved values as text without write
   assert.equal(writes.length, 0);
 });
 
+test('meeting tab retry checks the pending dossier without a second POST', async t => {
+  const { page, writes, reads, recover } = await session(t, { section: 'dossier', uncertainGeneration: true, committedBeforeTimeout: true, failReadAfterWrite: true });
+  await button(page, 'Lập hồ sơ').click();
+  await button(page.getByRole('dialog', { name: 'Xác nhận lập hồ sơ' }), 'Xác nhận lập hồ sơ').click();
+  await button(page, 'Thử đọc lại hồ sơ').waitFor();
+  await page.getByRole('tab', { name: 'Họp lớp', exact: true }).click();
+  await button(page, 'Thử đọc lại thông tin họp').waitFor();
+  const previous = reads.filter(row => row.kind === 'ho-so').length;
+  recover();
+  await button(page, 'Thử đọc lại').click();
+  await page.getByText('Hồ sơ đã lập. Thông tin họp và điểm danh đã khóa.', { exact: true }).waitFor();
+  await page.waitForLoadState('networkidle');
+  assert.equal(reads.filter(row => row.kind === 'ho-so').length, previous + 1);
+  assert.equal(await page.getByText('Hồ sơ đã được lập. Đã đối chiếu bộ văn bản trên máy chủ.', { exact: true }).isVisible(), true);
+  assert.equal(await button(page, 'Thử đọc lại').count(), 0);
+  assert.deepEqual(writes.map(row => row.method), ['POST']);
+});
 test('a committed dossier with a lost response is recovered by GET without another POST', async t => {
   const { page, writes, fileReads } = await session(t, { section: 'dossier', uncertainGeneration: true, committedBeforeTimeout: true });
   await button(page, 'Lập hồ sơ').click();
@@ -284,6 +344,17 @@ test('direct meeting or dossier access before the class window never reads their
   assert.deepEqual(reads, []);
   assert.deepEqual(writes, []);
   assert.deepEqual(fileReads, []);
+});
+
+test('M2 selects attendance across all pages before one explicit save', async t => {
+  const { page, writes, attendance } = await session(t, { section: 'meeting', manyAttendance: true });
+  const expected = attendance.map(row => [row.ballotId, 'UNEXCUSED_ABSENCE']);
+  await fillAttendance(page, attendance, expected);
+  assert.equal(writes.length, 0);
+  await button(page, 'Lưu điểm danh').click();
+  await page.getByText('Đã lưu điểm danh.', { exact: true }).waitFor();
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].body.items.map(row => [row.ballotId, row.attendanceStatus]).sort(), expected.sort());
 });
 
 test('attendance uses server pagination, keeps edits across pages and distinguishes an empty filter', async t => {

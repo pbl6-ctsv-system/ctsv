@@ -24,6 +24,7 @@ import pbl6.ctsv.drl.dto.classroom.DrlClassResponse.Score;
 import pbl6.ctsv.drl.exception.DrlProblem;
 import pbl6.ctsv.drl.repository.classroom.DrlClassRepository;
 import pbl6.ctsv.drl.repository.classroom.DrlClassRepository.Ballot;
+import pbl6.ctsv.drl.repository.classroom.DrlClassRepository.Cell;
 import pbl6.ctsv.drl.repository.classroom.DrlClassRepository.Classroom;
 import pbl6.ctsv.drl.repository.classroom.DrlClassRepository.Snapshot;
 import pbl6.ctsv.drl.repository.form.DrlFormRepository;
@@ -57,7 +58,7 @@ public final class DrlClassService {
         this.forms = forms;
         this.transaction = new TransactionTemplate(transactions);
         this.authz = authz;
-        this.view = new DrlClassView(repository, forms, students, staff);
+        this.view = new DrlClassView(repository, students, staff);
     }
 
     public Collection<ClassItem> list(UserIdentity actor, String lifecycle, int page, int size) {
@@ -141,18 +142,19 @@ public final class DrlClassService {
             if (store.serverTime().isBefore(row.classStartAt())) {
                 throw forbiddenTime();
             }
-            var model = view.loadDetails(row, canManage(actor, row));
+            var model = view.load(row, canManage(actor, row));
+            var form = forms.load(row.formVersionId());
             Ballot ballot = findBallot(model.rows(), ballotId);
-            var stored = model.cells().getOrDefault(ballotId, List.of()).stream()
-                    .collect(Collectors.toMap(DrlClassRepository.Cell::criterionId, value -> value));
-            var scores = model.form().groups().stream().flatMap(group -> group.criteria().stream())
+            var stored = store.ballotCells(classRoundId, ballotId).stream()
+                    .collect(Collectors.toMap(Cell::criterionId, value -> value));
+            var scores = form.groups().stream().flatMap(group -> group.criteria().stream())
                     .filter(criterion -> "SCORING".equals(criterion.kind())).map(criterion -> {
                         var cell = stored.get(criterion.criterionId());
                         return new Score(criterion.criterionId(), ballot.selfConfirmed() && cell != null ? cell.selfScore() : null,
                                 ballot.classScored() && cell != null ? cell.classScore() : null);
                     }).toList();
             requireRead(actor, row);
-            return new Detail(view.ballotItem(model, ballot), view.classItem(model), model.form(), scores,
+            return new Detail(view.ballotItem(model, ballot), view.classItem(model), form, scores,
                     DrlWire.wire(model.now()));
         });
     }
@@ -200,16 +202,19 @@ public final class DrlClassService {
                 requireManage(actor, row);
                 Instant now = store.serverTime();
                 requireWriteState(row, now, true);
-                var model = view.loadDetails(row, true);
-                now = model.now();
+                var ballots = store.ballots(classRoundId);
+                var cells = store.cells(classRoundId).stream().collect(Collectors.groupingBy(Cell::ballotId));
+                var scoring = new DrlScoring(forms.load(row.formVersionId()));
+                now = store.serverTime();
                 requireWriteState(row, now, true);
                 var snapshots = new ArrayList<Snapshot>();
-                for (Ballot ballot : model.rows()) {
-                    if (!view.blockers(model, ballot).isEmpty()) {
+                for (Ballot ballot : ballots) {
+                    String total = savedTotal(scoring, ballot, cells.getOrDefault(ballot.ballotId(), List.of()));
+                    if (!DrlClassView.blockers(row, ballot, now, total).isEmpty()) {
                         throw DrlProblem.conflict("DRL_CLASS_LOCK_NOT_READY",
                                 "Lớp còn phiếu chưa đủ điều kiện chốt. Hãy đọc lại danh sách phiếu chặn.");
                     }
-                    snapshots.add(new Snapshot(ballot.ballotId(), ballot.selfConfirmed() ? view.savedTotal(model, ballot) : "0.0",
+                    snapshots.add(new Snapshot(ballot.ballotId(), ballot.selfConfirmed() ? total : "0.0",
                             ballot.selfConfirmed() ? "LT_CHAM" : "KHONG_TU_DANH_GIA"));
                 }
                 store.close(actor.userId(), row, snapshots, now);
@@ -217,6 +222,20 @@ public final class DrlClassService {
             });
         } catch (DataAccessException | TransactionException error) {
             throw DrlProblem.rejectedWrite(error);
+        }
+    }
+
+    /** Never let CLASS_SAVE turn a missing stored class cell into a zero during closure. */
+    private static String savedTotal(DrlScoring scoring, Ballot ballot, List<Cell> cells) {
+        if (!ballot.classScored() || cells.isEmpty()
+                || cells.stream().anyMatch(cell -> !DrlClassView.normalized(cell.classScore()))) {
+            return null;
+        }
+        try {
+            return scoring.score(DrlScoring.Mode.CLASS_SAVE, cells.stream()
+                    .map(cell -> new CellInput(cell.criterionId(), cell.classScore())).toList()).total();
+        } catch (DrlScoring.Rejected invalidColumn) {
+            return null;
         }
     }
 

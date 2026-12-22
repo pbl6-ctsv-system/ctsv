@@ -6,7 +6,6 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -14,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.drl.dto.DrlWire;
 import pbl6.ctsv.drl.dto.DrlWire.RoundStatus;
 import pbl6.ctsv.drl.exception.DrlProblem;
+import pbl6.ctsv.drl.repository.DrlScoreSql;
 import pbl6.ctsv.drl.repository.DrlSqlSupport;
 import pbl6.ctsv.drl.service.scoring.DrlScoring.ColumnScore;
 import pbl6.ctsv.shared.audit.AuditWriter;
@@ -26,9 +26,8 @@ public final class DrlClassRepository {
                             Instant classStartAt, Instant classDeadline, Instant classLockedAt) {}
     public record Ballot(long ballotId, long classRoundId, long studentId, boolean selfConfirmed, Instant selfConfirmedAt,
                          Instant extendedDeadline, boolean classScored, Instant classScoredAt,
-                         String lockedTotal, String lockedSource) {}
+                         String lockedTotal, String lockedSource, String selfTotal, String classTotal) {}
     public record Cell(long ballotId, String criterionId, String selfScore, String classScore) {}
-    public record Totals(long ballotId, String selfTotal, String classTotal) {}
     public record Snapshot(long ballotId, String total, String source) {}
     public record AssignmentRoles(boolean leader, boolean advisor) {}
 
@@ -73,81 +72,56 @@ public final class DrlClassRepository {
                 studentId, advisor ? 1 : 0, staffId);
     }
 
+    private static final String BALLOT = """
+            SELECT p.ID,p.LopDotID,p.SinhVienID,p.XacNhanSV,p.NgayXNSV,p.HanGiaHanSV,p.XacNhanLop,p.NgayXNLop,
+                   p.TongDiemLopChot,p.NguonDiemLopChot,
+            """;
+    private static final String WITHOUT_TOTALS = BALLOT + """
+                   NULL AS SelfTotal, NULL AS StoredClassTotal FROM dbo.RLPhieu p
+            """;
+
     public List<Ballot> ballots(long classRoundId) {
-        return jdbc.query("""
-                SELECT ID,LopDotID,SinhVienID,XacNhanSV,NgayXNSV,HanGiaHanSV,XacNhanLop,NgayXNLop,
-                       TongDiemLopChot,NguonDiemLopChot FROM dbo.RLPhieu WHERE LopDotID=? ORDER BY ID
-                """, DrlClassRepository::ballot, classRoundId);
+        return jdbc.query(WITHOUT_TOTALS + " WHERE p.LopDotID=? ORDER BY p.ID", DrlClassRepository::ballot, classRoundId);
     }
 
-    /** A ballot command must not scan siblings while it owns an exclusive lock on its target. */
-    public Optional<Ballot> findBallot(long classRoundId, long ballotId) {
-        return jdbc.query("""
-                SELECT ID,LopDotID,SinhVienID,XacNhanSV,NgayXNSV,HanGiaHanSV,XacNhanLop,NgayXNLop,
-                       TongDiemLopChot,NguonDiemLopChot FROM dbo.RLPhieu WHERE ID=? AND LopDotID=?
-                """, DrlClassRepository::ballot, ballotId, classRoundId).stream().findFirst();
-    }
-
-    /** Never project an unconfirmed self-assessment into the class service. */
-    public List<Cell> cells(long classRoundId) {
-        return jdbc.query("""
-                SELECT p.ID AS PhieuID,ct.BieuMauCTID,
-                       CASE WHEN p.XacNhanSV=1 THEN ct.DiemCN ELSE NULL END AS DiemCN,
-                       CASE WHEN p.XacNhanLop=1 THEN ct.DiemLop ELSE NULL END AS DiemLop
-                FROM dbo.RLPhieu p JOIN dbo.RLPhieuDiemCT ct ON ct.PhieuID=p.ID
-                WHERE p.LopDotID=? ORDER BY p.ID,ct.BieuMauCTID
-                """, (rs, index) -> new Cell(rs.getLong("PhieuID"), rs.getString("BieuMauCTID"),
-                score(rs, "DiemCN"), score(rs, "DiemLop")), classRoundId);
-    }
-
-    /**
-     * Aggregates the complete class without returning each stored criterion to a list reader.
-     * A class total requires complete pinned criteria, valid cells and valid group/ballot totals.
-     * Missing or invalid class data stays null; a genuine saved zero remains 0.0.
-     */
-    public Map<Long, Totals> totals(long classRoundId) {
-        return jdbc.query("""
-                SELECT p.ID,
-                       CASE WHEN p.XacNhanSV=1 THEN summary.SelfTotal END AS SelfTotal,
-                       CASE WHEN p.XacNhanLop=1 AND expected.CriteriaCount>0
-                            AND summary.DetailCount=expected.CriteriaCount AND summary.FilledCount=expected.CriteriaCount
-                            AND summary.InvalidCount=0 AND summary.ClassTotal<=m.DiemToiDa
-                            AND NOT EXISTS (
-                                SELECT 1 FROM dbo.RLPhieuDiemCT ct
-                                JOIN dbo.RLBieuMauCT c ON c.ID=ct.BieuMauCTID
-                                JOIN dbo.RLNhomTieuChi n ON n.ID=c.NhomTieuChiID
-                                WHERE ct.PhieuID=p.ID AND n.BieuMauID<>d.BieuMauID
-                            )
-                            AND NOT EXISTS (
-                                SELECT 1 FROM dbo.RLPhieuDiemCT ct
-                                JOIN dbo.RLBieuMauCT c ON c.ID=ct.BieuMauCTID
-                                JOIN dbo.RLNhomTieuChi n ON n.ID=c.NhomTieuChiID
-                                WHERE ct.PhieuID=p.ID GROUP BY n.ID,n.DiemToiDa
-                                HAVING SUM(ct.DiemLop)>n.DiemToiDa
-                            ) THEN summary.ClassTotal END AS ClassTotal
+    /** Keep flags, timestamps and totals in one projection, even if the leader saves during label lookup. */
+    public List<Ballot> scoredRoster(long classRoundId) {
+        return jdbc.query(BALLOT + "CASE WHEN p.XacNhanSV=1 THEN summary.StoredTotal END AS SelfTotal, "
+                + DrlScoreSql.CLASS_TOTAL + """
                 FROM dbo.RLPhieu p
                 JOIN dbo.RLLopDot l ON l.ID=p.LopDotID
                 JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID
                 JOIN dbo.RLDot d ON d.ID=k.DotID
-                JOIN dbo.RLBieuMau m ON m.ID=d.BieuMauID
-                CROSS APPLY (
-                    SELECT COUNT(*) AS CriteriaCount FROM dbo.RLBieuMauCT c
-                    JOIN dbo.RLNhomTieuChi n ON n.ID=c.NhomTieuChiID
-                    WHERE n.BieuMauID=d.BieuMauID AND c.LoaiDong=0
-                ) expected
-                OUTER APPLY (
-                    SELECT COUNT(*) AS DetailCount, COUNT(ct.DiemLop) AS FilledCount,
-                           SUM(ct.DiemCN) AS SelfTotal,
-                           SUM(ct.DiemLop) AS ClassTotal,
-                           SUM(CASE WHEN c.LoaiDong<>0
-                                    OR ct.DiemLop<0 OR ct.DiemLop>c.DiemToiDa OR ct.DiemLop%0.1<>0
-                                    THEN 1 ELSE 0 END) AS InvalidCount
-                    FROM dbo.RLPhieuDiemCT ct JOIN dbo.RLBieuMauCT c ON c.ID=ct.BieuMauCTID
-                    JOIN dbo.RLNhomTieuChi n ON n.ID=c.NhomTieuChiID WHERE ct.PhieuID=p.ID
-                ) summary
-                WHERE p.LopDotID=?
-                """, (rs, index) -> new Totals(rs.getLong("ID"), score(rs, "SelfTotal"), score(rs, "ClassTotal")),
-                classRoundId).stream().collect(Collectors.toMap(Totals::ballotId, value -> value));
+                """ + DrlScoreSql.JOINS + " WHERE p.LopDotID=? ORDER BY p.ID",
+                DrlClassRepository::ballot, classRoundId);
+    }
+
+    /** A ballot command must not scan siblings while it owns an exclusive lock on its target. */
+    public Optional<Ballot> findBallot(long classRoundId, long ballotId) {
+        return jdbc.query(WITHOUT_TOTALS + " WHERE p.ID=? AND p.LopDotID=?",
+                DrlClassRepository::ballot, ballotId, classRoundId).stream().findFirst();
+    }
+
+    /** Never project an unconfirmed self-assessment into the class service. */
+    private static final String CELLS = """
+            SELECT p.ID AS PhieuID,ct.BieuMauCTID,
+                   CASE WHEN p.XacNhanSV=1 THEN ct.DiemCN END AS DiemCN,
+                   CASE WHEN p.XacNhanLop=1 THEN ct.DiemLop END AS DiemLop
+            FROM dbo.RLPhieu p JOIN dbo.RLPhieuDiemCT ct ON ct.PhieuID=p.ID
+            WHERE p.LopDotID=?
+            """;
+
+    public List<Cell> ballotCells(long classRoundId, long ballotId) {
+        return jdbc.query(CELLS + " AND p.ID=? ORDER BY ct.BieuMauCTID", DrlClassRepository::cell,
+                classRoundId, ballotId);
+    }
+
+    public List<Cell> cells(long classRoundId) {
+        return jdbc.query(CELLS + " ORDER BY p.ID,ct.BieuMauCTID", DrlClassRepository::cell, classRoundId);
+    }
+
+    private static Cell cell(ResultSet rs, int index) throws SQLException {
+        return new Cell(rs.getLong("PhieuID"), rs.getString("BieuMauCTID"), score(rs, "DiemCN"), score(rs, "DiemLop"));
     }
 
     public Instant serverTime() {
@@ -235,7 +209,8 @@ public final class DrlClassRepository {
     private static Ballot ballot(ResultSet rs, int index) throws SQLException {
         return new Ballot(rs.getLong("ID"), rs.getLong("LopDotID"), rs.getLong("SinhVienID"), rs.getBoolean("XacNhanSV"),
                 instant(rs, "NgayXNSV"), instant(rs, "HanGiaHanSV"), rs.getBoolean("XacNhanLop"), instant(rs, "NgayXNLop"),
-                score(rs, "TongDiemLopChot"), rs.getString("NguonDiemLopChot"));
+                score(rs, "TongDiemLopChot"), rs.getString("NguonDiemLopChot"),
+                score(rs, "SelfTotal"), score(rs, "StoredClassTotal"));
     }
 
     private static Instant instant(ResultSet rs, String field) throws SQLException {
