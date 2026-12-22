@@ -76,14 +76,14 @@ public final class DrlClassController {
     ResponseEntity<Void> save(HttpServletRequest request, @PathVariable String classRoundId, @PathVariable String ballotId) {
         requireQuery(request, Set.of());
         service.save(identity(request), id(classRoundId, "classRoundId"), id(ballotId, "ballotId"),
-                () -> DrlClassPayload.scores(request));
+                () -> DrlScorePayload.classScores(request));
         return headers(ResponseEntity.status(204)).build();
     }
 
     @PostMapping("/{classRoundId}/chot-diem")
     ResponseEntity<Void> close(HttpServletRequest request, @PathVariable String classRoundId) {
         requireQuery(request, Set.of());
-        service.close(identity(request), id(classRoundId, "classRoundId"), () -> DrlClassPayload.close(request));
+        service.close(identity(request), id(classRoundId, "classRoundId"), () -> DrlScorePayload.closeClass(request));
         return headers(ResponseEntity.status(204)).build();
     }
 

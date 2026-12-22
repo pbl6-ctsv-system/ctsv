@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
+import { useDirtyGuard } from '../../../shared/hooks/useDirtyGuard';
 import type { AuthClient } from '../../../shared/types/api';
 import { EditorialTabs, ModalDialog, PaginationBar, StatePanel, StatusTag, kitStyles as kit } from '../../../shared/ui/kit';
 import { PdfViewer } from '../../../shared/ui/pdf';
@@ -47,6 +48,7 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
   const [writeError, setWriteError] = useState<string>();
   const [errors, setErrors] = useState<Partial<Record<MeetingField, string>>>({});
   const [leaveUrl, setLeaveUrl] = useState<string>();
+  const [approvedUrl, setApprovedUrl] = useState<string>();
   const [fileId, setFileId] = useState<string>();
   const [confirmGeneration, setConfirmGeneration] = useState(false);
   const [focusTarget, setFocusTarget] = useState<string>();
@@ -62,7 +64,7 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
   const loadRows = useCallback((signal: AbortSignal) => listAttendance(client, classId, query.status, query.keyword, query.page, query.size, signal), [client, classId, query]);
   const rows = useDrlRead(loadRows, readMeeting, revision);
   const loadDossier = useCallback((signal: AbortSignal) => getDossier(client, classId, signal), [client, classId]);
-  const dossier = useDrlRead(loadDossier, enabled && section === 'dossier', revision);
+  const dossier = useDrlRead(loadDossier, enabled && (section === 'dossier' || needsRead === 'dossier'), revision);
   const savedDraft = saved ? meetingDraft(saved) : undefined;
   const meetingDirty = !!draft && !!savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft);
   const attendanceDirty = Object.keys(changes).length > 0;
@@ -85,12 +87,13 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
     document.addEventListener('visibilitychange', refresh);
     return () => { window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh); };
   }, []);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  // Only an in-place meeting/dossier switch or an explicitly confirmed exit may bypass the shell guard.
+  useDirtyGuard(!approvedUrl && (dirty || busy || !!needsRead));
+  useLayoutEffect(() => {
+    if (!approvedUrl) return;
+    onNavigate(approvedUrl);
+    setApprovedUrl(undefined);
+  }, [approvedUrl, onNavigate]);
   useEffect(() => {
     if (denied) { setDraft(undefined); setSaved(undefined); setChanges({}); setFileId(undefined); setConfirmGeneration(false); }
   }, [denied]);
@@ -143,7 +146,8 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
   }
   function navigate(url: string, leaving = true) {
     if (writing.current) return;
-    if (dirty && leaving) setLeaveUrl(url);
+    if (!leaving) setApprovedUrl(url);
+    else if (dirty) setLeaveUrl(url);
     else onNavigate(url);
   }
   function link(event: MouseEvent<HTMLAnchorElement>, url: string) {
@@ -211,12 +215,12 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
       {context.loading && <StatePanel loading />}
       {context.error && <div role="alert">{classFailure(context.error)} <button type="button" className={kit.btn} onClick={context.retry}>Thử đọc lại lớp</button></div>}
       {context.data && !enabled && <StatePanel empty emptyTitle="Chưa đến khung lớp" emptyMessage={'Thông tin họp và hồ sơ mở từ ' + classDate(context.data.classStartAt) + '.'} />}
+      {!denied && (enabled || context.error) && <div ref={feedback} aria-live="polite">
+        {notice && <p className={pageStyles.message}>{notice}</p>}
+        {writeError && <p role="alert" className={pageStyles.message}>{writeError}</p>}
+        {enabled && needsRead && <button type="button" className={kit.btn} disabled={busy} onClick={refresh}>Thử đọc lại</button>}
+      </div>}
       {enabled && !denied && <>
-        <div ref={feedback} aria-live="polite">
-          {notice && <p className={pageStyles.message}>{notice}</p>}
-          {writeError && <p role="alert" className={pageStyles.message}>{writeError}</p>}
-          {needsRead && <button type="button" className={kit.btn} disabled={busy} onClick={refresh}>Thử đọc lại</button>}
-        </div>
         {section === 'meeting' && <>
           {meeting.loading && !meetingData && <StatePanel loading />}
           {meeting.error && <div role="alert">{notice ? 'Phần đã ghi vẫn được giữ. ' : ''}{classFailure(meeting.error)} <button type="button" className={kit.btn} onClick={refresh}>Thử đọc lại thông tin họp</button></div>}
@@ -383,7 +387,7 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
     </ModalDialog>}
     {leaveUrl && <ModalDialog title="Rời phần họp lớp?" busy={busy} onClose={() => setLeaveUrl(undefined)} footer={<>
       <button className={kit.btn} type="button" onClick={() => setLeaveUrl(undefined)}>Tiếp tục chỉnh sửa</button>
-      <button className={kit.btn + ' ' + kit.btnPrimary} type="button" onClick={() => { const url = leaveUrl; setLeaveUrl(undefined); onNavigate(url); }}>Bỏ thay đổi và rời</button>
+      <button className={kit.btn + ' ' + kit.btnPrimary} type="button" onClick={() => { setApprovedUrl(leaveUrl); setLeaveUrl(undefined); }}>Bỏ thay đổi và rời</button>
     </>}><p>Các thay đổi chưa lưu sẽ không được ghi nhận.</p></ModalDialog>}
   </section>;
 }

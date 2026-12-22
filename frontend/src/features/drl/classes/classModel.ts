@@ -1,7 +1,7 @@
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { ClassDetail, ClassPayload } from '../api/classes';
 import type { PinnedForm } from '../api/personal';
-import { evaluateScores, type Scores, type ScoreIssue } from '../personal/personalModel';
+import { evaluateScores, scoreInputs, type Scores, type ScoreIssue } from '../personal/personalModel';
 
 export { formatShortVnDateTime as classDate } from '../shared/format';
 
@@ -12,8 +12,7 @@ export function initialClassScores(detail: ClassDetail): Scores {
 export function prepareClassScores(form: PinnedForm, scores: Scores): { body?: ClassPayload; errors: ScoreIssue[] } {
   const { errors } = evaluateScores(form, scores);
   if (errors.length) return { errors };
-  return { errors, body: { scores: form.groups.flatMap(group => group.criteria.filter(row => row.kind === 'SCORING')
-    .map(row => ({ criterionId: row.criterionId, classScore: scores[row.criterionId] ? scores[row.criterionId].replace(',', '.') : null }))) } };
+  return { errors, body: { scores: scoreInputs(form, scores).map(({ criterionId, value }) => ({ criterionId, classScore: value })) } };
 }
 export function classWritable(detail: ClassDetail, now: number): boolean {
   return detail.allowedActions.includes('update') && detail.classContext.roundStatus === 'OPEN' && !detail.classContext.classLockedAt

@@ -18,7 +18,6 @@ import pbl6.ctsv.drl.repository.classroom.DrlClassRepository;
 import pbl6.ctsv.drl.repository.classroom.DrlClassRepository.AssignmentRoles;
 import pbl6.ctsv.drl.repository.classroom.DrlClassRepository.Ballot;
 import pbl6.ctsv.drl.repository.classroom.DrlClassRepository.Cell;
-import pbl6.ctsv.drl.repository.classroom.DrlClassRepository.Totals;
 import pbl6.ctsv.drl.repository.form.DrlFormRepository;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
@@ -78,8 +77,9 @@ class DrlClassApiTest {
         when(store.ballots(31)).thenReturn(List.of(ballot(true, false)));
         when(store.findBallot(31, 41)).thenReturn(Optional.of(ballot(true, false)));
         when(store.assigned(21L, null, true, false, RoundStatus.OPEN)).thenReturn(List.of(row));
-        when(store.totals(31)).thenReturn(Map.of(41L, new Totals(41, "2.4", null)));
-        when(store.cells(31)).thenReturn(List.of(new Cell(41, "101", "2.4", null)));
+        when(store.scoredRoster(31)).thenReturn(List.of(new Ballot(41, 31, 21, true, NOW.minusSeconds(100),
+                null, false, null, null, null, "2.4", null)));
+        when(store.ballotCells(31, 41)).thenReturn(List.of(new Cell(41, "101", "2.4", null)));
         when(forms.load(71)).thenReturn(form());
         var students = mock(StudentReferenceSource.class);
         when(students.studentIdentities(any())).thenReturn(Map.of(21L,
@@ -104,6 +104,7 @@ class DrlClassApiTest {
                 .andExpect(jsonPath("$.page.totalElements").value(1))
                 .andExpect(jsonPath("$.meta.scope").value("LOP"));
         verify(store, never()).cells(anyLong());
+        verify(store, never()).ballotCells(anyLong(), anyLong());
         verifyNoInteractions(forms);
     }
 
@@ -196,7 +197,8 @@ class DrlClassApiTest {
         mvc.perform(as(21L, null, get(PATH + "/31/phieu/41"))).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.errorCode").value("ACTION_FORBIDDEN_IN_STATE"));
         verify(store, never()).cells(anyLong());
-        verify(store, never()).totals(anyLong());
+        verify(store, never()).ballotCells(anyLong(), anyLong());
+        verify(store, never()).scoredRoster(anyLong());
         verifyNoInteractions(forms);
     }
 

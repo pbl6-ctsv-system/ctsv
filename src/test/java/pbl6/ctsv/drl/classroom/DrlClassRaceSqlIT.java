@@ -92,6 +92,36 @@ class DrlClassRaceSqlIT {
     }
 
     @Test
+    void rosterNeverPairsAnEarlierSaveTimeWithTheNextClassTotal() throws Exception {
+        var data = scoredFixture();
+        var before = service.detail(data.leaderIdentity(), data.classRound(), data.ballot()).ballot();
+        assertThat(before.classTotal()).isEqualTo("7.0");
+        var lookupStarted = new CountDownLatch(1);
+        var saved = new CountDownLatch(1);
+        when(students.studentIdentities(anySet())).thenAnswer(call -> {
+            lookupStarted.countDown();
+            await(saved);
+            return Map.of();
+        });
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var reading = pool.submit(() -> service.ballots(data.advisorIdentity(), data.classRound(), "", "ALL", 0, 20));
+            try {
+                await(lookupStarted);
+                service.save(data.leaderIdentity(), data.classRound(), data.ballot(), () -> data.scores("2.35", null));
+            } finally {
+                saved.countDown();
+            }
+            var row = reading.get(10, TimeUnit.SECONDS).items().stream()
+                    .filter(item -> item.ballotId().equals(before.ballotId())).findFirst().orElseThrow();
+            var after = service.detail(data.advisorIdentity(), data.classRound(), data.ballot()).ballot();
+            assertThat(after.classTotal()).isEqualTo("2.4");
+            assertThat(after.classScoredAt()).isNotEqualTo(before.classScoredAt());
+            assertThat(List.of(row.classScoredAt(), row.classTotal())).isIn(
+                    List.of(before.classScoredAt(), before.classTotal()), List.of(after.classScoredAt(), after.classTotal()));
+        }
+    }
+
+    @Test
     void aClassSaveWaitingBehindClosureCannotChangeTheLockedSnapshot() throws Exception {
         var data = scoredFixture();
         waitingSave(data, () -> service.close(data.leaderIdentity(), data.classRound(), () -> {}), null,

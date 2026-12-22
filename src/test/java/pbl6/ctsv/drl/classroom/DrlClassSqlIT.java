@@ -343,6 +343,14 @@ class DrlClassSqlIT {
         JsonNode ownList = tree(personal.list(data.leaderIdentity(), "ACTIVE", 0, 20));
         assertThat(ownList.path("items")).hasSize(1);
         assertThat(ownList.path("items").get(0).path("classTotal").asText()).isEqualTo("2.4");
+        var roster = service.ballots(data.advisorIdentity(), data.classRound(), null, "CLASS_SAVED", 0, 20);
+        assertThat(roster.items()).singleElement().satisfies(item -> {
+            assertThat(item.classTotal()).isEqualTo("2.4");
+            assertThat(item.classScoredAt()).isEqualTo(detail.path("classScoredAt").asText());
+        });
+        service.close(data.leaderIdentity(), data.classRound(), () -> {});
+        assertThat(detail(data, data.ballot()).path("lockedClassTotal").asText()).isEqualTo("2.4");
+        assertThat(personal.detail(data.leaderIdentity(), data.ballot()).ballot().lockedClassTotal()).isEqualTo("2.4");
     }
 
     @Test

@@ -46,11 +46,16 @@ export function evaluateScores(form: PinnedForm, scores: Scores) {
   if (!errors.length && total * 10n > hundredths(form.maxScore)) errors.push({ message: 'Tổng điểm vượt trần toàn phiếu.' });
   return { errors, groups, total, valid: errors.length === 0 };
 }
+// Send the raw input even after blur. Only the server normalizes the stored score.
+export function scoreInputs(form: PinnedForm, scores: Scores) {
+  return form.groups.flatMap(group => group.criteria
+    .filter(row => row.kind === 'SCORING')
+    .map(({ criterionId }) => ({ criterionId, value: scores[criterionId]?.replace(',', '.') || null })));
+}
 export function preparePersonal(form: PinnedForm, scores: Scores): { body?: PersonalPayload; errors: ScoreIssue[] } {
   const { errors } = evaluateScores(form, scores);
   if (errors.length) return { errors };
-  return { errors, body: { scores: form.groups.flatMap(group => group.criteria.filter(row => row.kind === 'SCORING')
-    .map(row => ({ criterionId: row.criterionId, selfScore: scores[row.criterionId] ? scores[row.criterionId].replace(',', '.') : null }))) } };
+  return { errors, body: { scores: scoreInputs(form, scores).map(({ criterionId, value }) => ({ criterionId, selfScore: value })) } };
 }
 export function detailScores(detail: PersonalDetail): Scores {
   return Object.fromEntries(detail.scores.map(row => [row.criterionId, row.selfScore?.replace('.', ',') ?? '']));

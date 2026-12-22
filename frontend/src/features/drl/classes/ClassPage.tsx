@@ -250,6 +250,10 @@ function ClassOverview({ client, state, onNavigate, dossierCreatedAt }: { client
   const rows = useDrlRead(loadRows, !!item, refresh);
   const loadBlockers = useCallback((signal: AbortSignal) => listClassBallots(client, classId, 'BLOCKING', '', blockerPage, blockerSize, signal), [client, classId, blockerPage, blockerSize]);
   const blockers = useDrlRead(loadBlockers, lock && !!item?.scoreVisible, refresh);
+  const blockerCount = blockers.data?.page.totalElements;
+  const countChanged = blockerCount !== undefined && blockerCount !== item?.blockerCount;
+  const canLock = !busy && !needsRead && item?.blockerCount === 0 && blockerCount === 0
+    && item.allowedActions.includes('lockClassScore');
   useDocumentTitle('Tổng quan lớp–đợt · Điểm rèn luyện');
   useEffect(() => {
     active.current = true;
@@ -306,7 +310,7 @@ function ClassOverview({ client, state, onNavigate, dossierCreatedAt }: { client
     if (writeError || notice) feedback.current?.scrollIntoView({ block: 'nearest' });
   }, [writeError, notice]);
   async function submitLock() {
-    if (!item || writing.current || needsRead || !item.allowedActions.includes('lockClassScore')) return;
+    if (writing.current || !canLock) return;
     writing.current = true;
     setBusy(true);
     setWriteError(undefined);
@@ -464,7 +468,7 @@ function ClassOverview({ client, state, onNavigate, dossierCreatedAt }: { client
         <button
           type="button"
           className={`${kit.btn} ${kit.btnPrimary}`}
-          disabled={busy || needsRead || !item.allowedActions.includes('lockClassScore') || blockers.loading || !!blockers.error}
+          disabled={!canLock}
           onClick={() => void submitLock()}>Chốt điểm lớp</button>
       </>}>
       <div className={local.blockers}>
@@ -473,7 +477,10 @@ function ClassOverview({ client, state, onNavigate, dossierCreatedAt }: { client
         <p>Sau khi chốt, điểm, xác nhận và hạn của toàn lớp không thể sửa.</p>
         {blockers.loading && <StatePanel loading />}
         {blockers.error && <div role="alert">{classFailure(blockers.error)} <button type="button" className={`${kit.btn} ${kit.btnSecondary}`} onClick={blockers.retry}>Thử đọc lại phiếu chặn</button></div>}
-        {blockers.data && (blockers.data.items.length ? <>
+        {countChanged && <div role="alert">
+          Số phiếu chặn đã thay đổi. Hãy đọc lại trước khi chốt. <button type="button" className={kit.btn} onClick={readAgain}>Thử đọc lại</button>
+        </div>}
+        {blockers.data && !countChanged && (blockers.data.items.length ? <>
           <p>Còn {item.blockerCount} phiếu chặn chốt.</p>
           <ul>
             {blockers.data.items.map(row => <li key={row.ballotId}>
@@ -488,7 +495,7 @@ function ClassOverview({ client, state, onNavigate, dossierCreatedAt }: { client
           <p>Còn {item.blockerCount} phiếu chặn chốt.</p>
           <p>Trang này không có phiếu chặn.</p>
         </> : <p>Đã đủ điều kiện chốt điểm lớp.</p>)}
-        {blockers.data && <Paging
+        {blockers.data && !countChanged && <Paging
           page={blockerPage}
           size={blockerSize}
           total={blockers.data.page.totalElements}

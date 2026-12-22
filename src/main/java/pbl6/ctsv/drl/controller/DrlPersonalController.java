@@ -61,7 +61,7 @@ public final class DrlPersonalController {
 
     private ResponseEntity<Void> write(HttpServletRequest request, String ballotId, boolean confirm) {
         requireQuery(request, Set.of());
-        service.write(identity(request), id(ballotId, "ballotId"), confirm, () -> DrlPersonalPayload.scores(request));
+        service.write(identity(request), id(ballotId, "ballotId"), confirm, () -> DrlScorePayload.personalScores(request));
         return headers(ResponseEntity.status(204)).build();
     }
 

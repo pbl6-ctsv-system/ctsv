@@ -343,6 +343,26 @@ test('a blocked close dialog explains the blocker and opens its ballot without s
   assert.ok(fixture.calls.some(call => call.path === classEndpoint + '/801/phieu' && new URLSearchParams(call.query).get('status') === 'BLOCKING'));
 });
 
+for (const ready of [true, false]) {
+  test(`a changed blocker count after the overview prevents closing until reread (initially ready: ${ready})`, async t => {
+    const { page, fixture } = await session(t, { ready });
+    await openOverview(page);
+    // The roster has changed since the overview response, even if its total is now zero.
+    const latest = classFixture({ ready: !ready });
+    fixture.rows = latest.rows;
+    await button(page, 'Chốt điểm lớp').click();
+    const dialog = page.getByRole('dialog', { name: 'Chốt điểm lớp?', exact: true });
+    await dialog.getByRole('alert').waitFor({ timeout: 3000 });
+    assert.equal(await button(dialog, 'Chốt điểm lớp').isDisabled(), true);
+    assert.doesNotMatch(await dialog.innerText(), /Còn 0 phiếu chặn|Đã đủ điều kiện/);
+    fixture.context = latest.context;
+    await button(dialog, 'Thử đọc lại').click();
+    await dialog.getByText(ready ? 'Còn 1 phiếu chặn chốt.' : 'Đã đủ điều kiện chốt điểm lớp.', { exact: true }).waitFor();
+    assert.equal(await button(dialog, 'Chốt điểm lớp').isEnabled(), !ready);
+    assert.equal(fixture.writes.length, 0);
+  });
+}
+
 test('a changing close condition refreshes the overview and keeps a disabled blocker dialog open', async t => {
   const { page, fixture } = await session(t, { ready: true, lockConflict: true });
   await openOverview(page);
@@ -669,10 +689,14 @@ test('a late class ballot response cannot replace the student selected after nav
   await page.getByRole('link', { name: 'Về tổng quan lớp', exact: true }).click();
   await page.getByRole('link', { name: 'Mở phiếu', exact: true }).nth(1).click();
   await page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true }).waitFor();
+  const unconfirmed = page.getByText('Sinh viên chưa xác nhận phần tự đánh giá. Chưa thể chấm điểm lớp.', { exact: true });
+  await unconfirmed.waitFor();
   release();
   await page.waitForLoadState('networkidle');
-  assert.match(await page.locator('main').innerText(), /Trần Minh Bình · MSSV 00010002/);
-  assert.doesNotMatch(await page.locator('main').innerText(), /Nguyễn Minh An · MSSV 00010001/);
+  assert.equal(await unconfirmed.count(), 1);
+  assert.equal(await page.getByRole('textbox', { name: /^Điểm lớp tiêu chí / }).count(), 0);
+  assert.equal(await button(page, 'Lưu điểm lớp').count(), 0);
+  assert.equal(await page.getByText('Chưa có điểm lớp được lưu. Các ô đang gợi ý từ điểm SV đã xác nhận.', { exact: true }).count(), 0);
   assert.equal(new URL(page.url()).searchParams.get('ballotId'), '702');
   assert.equal(fixture.writes.length, 0);
 });

@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class DrlClassPayloadTest {
     @Test
     void retainsTheRawClassValueAndExplicitBlank() {
-        var rows = DrlClassPayload.scores(request("{\"scores\":[{\"criterionId\":\"101\",\"classScore\":\"2.35\"},"
+        var rows = DrlScorePayload.classScores(request("{\"scores\":[{\"criterionId\":\"101\",\"classScore\":\"2.35\"},"
                 + "{\"criterionId\":\"102\",\"classScore\":null}]}"));
         assertThat(rows).hasSize(2);
         assertThat(rows.getFirst().value()).isEqualTo("2.35");
@@ -26,7 +26,7 @@ class DrlClassPayloadTest {
             "{\"scores\":[{\"criterionId\":\"101\",\"classScore\":2}]}",
             "{\"scores\":[],\"selfScore\":1}", "{\"scores\":[],\"scores\":[]}", "{\"scores\":[]}{}"})
     void rejectsMissingOrWrongTypesUnknownFieldsDuplicateKeysAndTrailingJson(String body) {
-        assertThatThrownBy(() -> DrlClassPayload.scores(request(body))).isInstanceOf(DrlProblem.class);
+        assertThatThrownBy(() -> DrlScorePayload.classScores(request(body))).isInstanceOf(DrlProblem.class);
     }
 
     private static MockHttpServletRequest request(String body) {

@@ -2,6 +2,7 @@ package pbl6.ctsv.drl.dossier;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -75,6 +76,19 @@ class DrlDossierServiceSqlIT {
         source = DrlTestDatabase.migrateFresh();
         jdbc = new JdbcTemplate(source);
         manager = new JdbcTransactionManager(source);
+    }
+
+    @Test
+    void repeatingTheSameMeetingTimeAtNanosecondPrecisionDoesNotAuditAnotherChange() {
+        var f = fixture(false);
+        var start = Instant.parse("2026-12-21T07:00:00.123456789Z");
+        var patch = new MeetingPatch(new Field<>(true, start), new Field<>(false, null),
+                new Field<>(false, null), new Field<>(false, null), new Field<>(false, null));
+        f.service().saveMeeting(f.actor(), f.root(), () -> patch);
+        f.service().saveMeeting(f.actor(), f.root(), () -> patch);
+        assertThat(f.service().meeting(f.actor(), f.root()).meeting().startedAt())
+                .isEqualTo("2026-12-21T07:00:00.1234567Z");
+        assertThat(audit(f.root(), "DRL_MEETING_SAVED")).isOne();
     }
 
     @Test

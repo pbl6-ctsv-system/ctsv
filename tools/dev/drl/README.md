@@ -79,6 +79,33 @@ Set-Clipboard -Value ''
 
 Tài khoản kỹ thuật `dev.admin`/`dev.chuyenvien`/`dev.sinhvien` vẫn thuộc launcher; dùng `dev.ps1 credentials` theo Development. Nếu tác vụ dài làm hết hạn token, đọc GET/ledger trước rồi chạy lại `Prepare` với khóa cũ; không đổi token TTL hoặc tạo đợt/tài khoản thủ công để né lỗi. Bước đăng xuất thất bại có thể đi kèm lỗi token hết hạn; đối chiếu dữ liệu đã commit trước khi kết luận toàn lượt chưa thực hiện.
 
+## Nghiệm thu M2 · DRL-111
+
+Dùng PowerShell 7 từ gốc `ctsv/` với launcher `start -EnableSync`. Runner kiểm owner/marker/Flyway, database GUID và nguồn ALL 27/27 thật. Nếu chưa chọn lớp, `Check` chỉ tiền kiểm môi trường và nguồn. Chạy lại `Check` sau `Prepare` để kiểm tài khoản và danh sách lớp. `Browser` (kể cả `-Resume`) và `Verify` báo lỗi khi thiếu fixture. Chỉ thực hiện hành trình mới bên dưới khi được owner duyệt.
+
+```powershell
+.\tools\dev\drl\Drl.M2.Acceptance.ps1 -Action Check
+.\tools\dev\drl\Drl.M2.Acceptance.ps1 -Action Prepare
+.\tools\dev\drl\Drl.M2.Acceptance.ps1 -Action Check
+.\tools\dev\drl\Drl.M2.Acceptance.ps1 -Action Browser
+```
+
+`Prepare` chọn hai lớp đầy đủ roster của `DRL-2510-01`: lớp thường và lớp ghép thuộc hai Khoa, LT có trong danh sách xét. Nếu chưa có người kiêm GVCN/Khoa, kiểm ứng viên rồi thay GVCN của lớp ghép bằng đại diện Khoa qua API phân công với If-Match và lý do. Chỉ tạo tài khoản theo mã nguồn còn thiếu qua public API; dùng lại credential DPAPI có sẵn, không đặt lại mật khẩu. Ledger `drl-m2-acceptance.dpapi.json` và manifest riêng trong DEV home ràng buộc database GUID, không dùng ID/ledger của các smoke lịch sử.
+
+Theo yêu cầu owner trong lượt111, tài khoản nghiệp vụ DEV có username và mật khẩu cùng bằng MSSV/mã cán bộ. Credential vẫn giữ DPAPI; runner không reset tài khoản đã có. Lượt đồng bộ mật khẩu được thực hiện riêng qua API quản trị và kiểm đăng nhập thật. Ba tài khoản kỹ thuật launcher không có MSSV/mã cán bộ nguồn, giữ cấu hình launcher.
+
+`Browser` dùng Chrome, Auth, Foundation, API/SQL, nguồn SYNC và kho tệp thật. Hành trình gồm nháp riêng tư, xác nhận trực tiếp, hết hạn rồi cấp hạn bổ sung chồng khung LT, chặn chốt, hai nguồn điểm 0, lưu họp trước/sau chốt, điểm danh toàn roster, lập/đọc hai PDF và năm khung ký. **Chuyển lịch tác động toàn đợt2510; sau đầu khung LT không lùi lại ba mốc đầu. Chốt/lập hồ sơ khóa dữ liệu hai lớp đại diện.** Giữ đợt OPEN và bản gốc cho M3.
+
+Marker `drl-111-browser-state.json` lưu bước và lệnh pending trước khi gửi. Sau lỗi, đọc báo cáo và trạng thái server trước khi dùng `-Action Browser -Resume`. Runner kiểm HEAD, mã băm công cụ và mã băm ứng dụng (bản build BE và source FE ĐRL), tách số ca đạt trước đó. Lệnh thay đổi trạng thái cần GET chứng minh kết quả đã commit đúng. Replay và ca từ chối cần bằng chứng phản hồi HTTP. Thiếu bằng chứng thì dừng đối soát. Không xóa marker, đổi khóa, reset fixture hoặc chạy lại toàn bộ hành trình. Bằng chứng đã lọc nằm ở `target/drl-111-dev-real/`. Credential chỉ giải trong RAM, không lưu token/storage state. Runner băm đối chứng các lớp/phiếu/điểm ngoài phạm vi, Khoa và đợt khác để kiểm bảo toàn.
+
+Sau `FINISHED_PASS`, dùng `.\tools\dev\drl\Drl.M2.Acceptance.ps1 -Action Verify` trong phạm vi kiểm bổ sung đã duyệt. Công cụ so từng ô của ba phiếu đã nhập và đọc lại bốn PDF gốc, gồm điểm chốt và cột vắng có phép hoặc không phép. Chỉ sau khi GET xác minh đúng phiếu chưa xác nhận thuộc lớp đã chốt, công cụ gửi một POST xác nhận với body thiếu dữ liệu `{}`, kỳ vọng HTTP 409 `DRL_CLASS_RESULT_LOCKED`. Không lập lại hồ sơ, đổi lịch, phân công hoặc cấp tài khoản. Kết quả lưu riêng ở `target/drl-111-dev-real/verify-<UUID>.json`.
+
+Khi đọc hồ sơ lớp thường, kiểm thêm quyền tải cả hai tệp trước bàn giao bằng đại diện cùng Khoa khác GVCN. Nếu thiếu tài khoản phù hợp trong hai ledger DEV, báo cáo ghi `sameFacultyBeforeHandover=NOT_VERIFIED`. Đọc trường này cả khi các ca đã chạy đều đạt. Người kiêm GVCN có quyền theo lớp nên không dùng để chứng minh ca từ chối này.
+
+Để kiểm Khoa trước bàn giao, `Browser` và `Verify` tìm đại diện đúng Khoa của lớp thường trong hai ledger và loại trừ GVCN lớp đó. Thiếu tài khoản phù hợp thì ghi rõ giới hạn và tiếp tục các phép kiểm khác. Ca từ chối người ngoài Khoa và ca GVCN kiêm đại diện Khoa được tính riêng.
+
+Hậu kiểm độc lập bằng `Drl.M2.Postcheck.sql`, chỉ đọc dữ liệu lâu bền. Dùng `sqlcmd -f 65001` để giữ đúng lý do tiếng Việt và truyền biến số nguyên `RoundId`, `ClassA`, `ClassB`, `ManagerProfileId` từ manifest riêng qua `-v`. Script kiểm audit lịch có actor/lý do/bốn mốc trước–sau/chuỗi kết quả, đúng một audit chốt và lập hồ sơ mỗi lớp, roster/điểm danh, bốn bản gốc và mười vị trí prepared. Không dùng lỗi đọc script sai codepage để kết luận audit bị thiếu.
+
 ## Họp lớp và hồ sơ DEV REAL
 
 **Kịch bản lịch sử trước reset V120:** các ID/ledger dưới đây không thuộc bộ dữ liệu vừa dựng. Không chạy `Drl.Personal.Smoke.ps1`, `Drl.Class.Smoke.ps1` hoặc `Drl.Dossier.Smoke.ps1` trên DB mới bằng ledger cũ. Dùng bootstrap phía trên; khi nghiệm thu tiếp phải chọn ID và lập ledger theo fixture hiện hành.

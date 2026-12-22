@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class DrlPersonalPayloadTest {
     @Test
     void preservesRawDecimalAndExplicitNullForTheScoringEngine() {
-        var inputs = DrlPersonalPayload.scores(request("""
+        var inputs = DrlScorePayload.personalScores(request("""
                 {"scores":[{"criterionId":"101","selfScore":"0002.35"},{"criterionId":"102","selfScore":null}]}
                 """));
         assertThat(inputs).hasSize(2);
@@ -33,7 +33,7 @@ class DrlPersonalPayloadTest {
             "{\"scores\":[],\"actorId\":\"1\"}", "{\"scores\":[],\"scores\":[]}", "{\"scores\":[]} {}"
     })
     void rejectsMissingWrongTypedDuplicateOrUnknownFields(String json) {
-        assertThatThrownBy(() -> DrlPersonalPayload.scores(request(json)))
+        assertThatThrownBy(() -> DrlScorePayload.personalScores(request(json)))
                 .isInstanceOfSatisfying(DrlProblem.class,
                         error -> assertThat(error.errorCode()).isEqualTo("VALIDATION_ERROR"));
     }
@@ -42,10 +42,10 @@ class DrlPersonalPayloadTest {
     void requiresUtf8JsonAndEnforcesTheOneMiBLimit() {
         var unsupported = request("{}");
         unsupported.setContentType("text/plain");
-        assertThatThrownBy(() -> DrlPersonalPayload.scores(unsupported))
+        assertThatThrownBy(() -> DrlScorePayload.personalScores(unsupported))
                 .isInstanceOfSatisfying(DrlProblem.class,
                         error -> assertThat(error.status().value()).isEqualTo(415));
-        assertThatThrownBy(() -> DrlPersonalPayload.scores(request(" ".repeat(1024 * 1024 + 1))))
+        assertThatThrownBy(() -> DrlScorePayload.personalScores(request(" ".repeat(1024 * 1024 + 1))))
                 .isInstanceOfSatisfying(DrlProblem.class,
                         error -> assertThat(error.status().value()).isEqualTo(413));
     }
