@@ -1,4 +1,5 @@
 package pbl6.ctsv.mghp.application;
+import pbl6.ctsv.mghp.authz.MghpActors;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.math.BigDecimal;
@@ -17,9 +18,9 @@ import static pbl6.ctsv.mghp.application.BackpayEntities.*;
 
 @Service @ConditionalOnProperty(name="ctsv.mghp.applications.enabled",havingValue="true")
 class BackpayService {
- final BackpayRepository repo;final BackpayReads reads;final FoundationAccess access;final TransactionTemplate tx;final Clock clock;final AuthAccess auth;
- BackpayService(BackpayRepository repo,BackpayReads reads,FoundationAccess access,PlatformTransactionManager manager,Clock clock,AuthAccess auth){this.repo=repo;this.reads=reads;this.access=access;this.tx=new TransactionTemplate(manager);this.clock=clock;this.auth=auth;}
- <T>T authorized(AuthAccess.Principal principal,Function<FoundationAccess.Identity,T> action){return tx.execute(s->action.apply(access.authorize(principal,true,"mghp_chuyen_vien")));}
+ final BackpayRepository repo;final BackpayReads reads;final MghpActors access;final TransactionTemplate tx;final Clock clock;final AuthAccess auth;
+ BackpayService(BackpayRepository repo,BackpayReads reads,MghpActors access,PlatformTransactionManager manager,Clock clock,AuthAccess auth){this.repo=repo;this.reads=reads;this.access=access;this.tx=new TransactionTemplate(manager);this.clock=clock;this.auth=auth;}
+ <T>T authorized(AuthAccess.Principal principal,Function<FoundationAccess.Identity,T> action){return tx.execute(s->action.apply(access.management(principal)));}
  Map<String,Object> rounds(AuthAccess.Principal p,String q,int page,int size){return authorized(p,a->{String where="""
   FROM dbo.mghp_dot_xet r JOIN dbo.hoc_ky h ON h.id=r.hoc_ky_id
   WHERE r.trang_thai=N'completed' AND EXISTS(SELECT 1 FROM dbo.mghp_quyet_dinh d JOIN dbo.mghp_phien_ban_qd v ON v.quyet_dinh_id=d.id JOIN dbo.mghp_cong_bo c ON c.phien_ban_qd_id=v.id WHERE d.dot_xet_id=r.id)

@@ -14,12 +14,14 @@ final class ApplicationExport {
   String[][] values={{"submitted","Đã nộp"},{"processing","Đang xử lý online"},{"supplementing","Cần bổ sung"},{"supplement_responded","Sinh viên đã bổ sung"},{"approved_v1","Đã duyệt V1"},{"in_progress_v2","Đang đối chiếu bản cứng"},{"approved_v2","Đã duyệt V2"},{"awaiting_council","Chờ Hội đồng"},{"selected","Được chọn"},{"not_selected","Không được chọn"},{"deferred","Chờ xét đợt sau"},{"rejected","Từ chối"},{"withdrawn","Đã rút"},{"unspecified","Chưa đủ dữ liệu trạng thái"}};
   for(var v:values)labels.put(v[0],v[1]);STATES=Collections.unmodifiableMap(labels);
  }
- record Filter(List<Long> semesterIds,List<String> policyCodes,List<String> states){
-  static Filter parse(String semesters,String policies,String states){
+ record Filter(List<Long> semesterIds,List<String> policyCodes,List<String> states,List<Long> roundIds){
+  static Filter parse(String semesters,String policies,String states){return parse(semesters,policies,states,null);}
+  static Filter parse(String semesters,String policies,String states,String rounds){
    var ids=csv(semesters,"semesterIds").stream().map(v->ReportsController.id(v,"semesterIds")).sorted().toList();
    var codes=csv(policies,"policyCodes");if(codes.stream().anyMatch(v->!PolicyDisplayCodes.valid(v)))throw ReportsProblem.invalid("policyCodes");
    var stages=csv(states,"states");if(!STATES.keySet().containsAll(stages))throw ReportsProblem.invalid("states");
-   return new Filter(ids,codes.stream().sorted().toList(),stages.stream().sorted().toList());
+   var roundIds=csv(rounds,"roundIds").stream().map(v->ReportsController.id(v,"roundIds")).sorted().toList();
+   return new Filter(ids,codes.stream().sorted().toList(),stages.stream().sorted().toList(),roundIds);
   }
   private static List<String> csv(String value,String field){if(value==null)return List.of();if(value.length()>8000)throw ReportsProblem.invalid(field);var list=List.of(value.split(",",-1));if(list.size()>200||list.stream().anyMatch(String::isBlank)||new HashSet<>(list).size()!=list.size())throw ReportsProblem.invalid(field);return list;}
  }
@@ -30,6 +32,7 @@ final class ApplicationExport {
  }
  static Data from(ReportsService.Snapshot snapshot,Filter filter,ObjectMapper json){
   var rows=snapshot.cases().stream().filter(c->filter.semesterIds().isEmpty()||filter.semesterIds().contains(Long.valueOf(c.semesterId())))
+   .filter(c->filter.roundIds().isEmpty()||filter.roundIds().contains(Long.valueOf(c.roundId())))
    .filter(c->filter.policyCodes().isEmpty()||filter.policyCodes().contains(c.policyCode()))
    .filter(c->filter.states().isEmpty()||filter.states().contains(c.exportState()))
    .sorted(Comparator.comparing((ReportsMetrics.Case c)->Objects.toString(c.studentCode(),""))

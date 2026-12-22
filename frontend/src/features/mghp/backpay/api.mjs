@@ -1,9 +1,10 @@
+import {mghpAccess} from '../api/authz-client.mjs';
 const BASE='/api/ctsv/mghp/truy-linh';
 export function backpayApi(client){
  async function read(path,signal){const r=await client.request(BASE+path,{signal});return {data:await r.json(),tag:r.headers.get('ETag')??''};}
  async function write(path,body,method,tag){const r=await client.request(BASE+path,{method,headers:{'Content-Type':'application/json',...(tag?{'If-Match':tag}:{})},body:JSON.stringify(body)});return {data:await r.json(),tag:r.headers.get('ETag')??''};}
  return {
-  async access(signal){return (await client.request('/api/ctsv/nen-tang/toi/quyen-giao-dien',{signal})).json();},
+  async access(signal){void signal;return mghpAccess(client);},
   async rounds(signal){const items=[];for(let page=0;;page++){const r=await read('/dot-xet?'+new URLSearchParams({page:String(page),size:'100'}),signal);items.push(...r.data.items);if(!r.data.hasNext)return items;if(!r.data.items.length)throw new Error('Chưa tải đủ danh sách đợt. Vui lòng thử lại.');}},
   suggestions:(round,q,page,signal)=>read('/dot-xet/'+round+'/de-xuat?'+new URLSearchParams({q,page:String(page),size:'20'}),signal),
   detail:(round,student,signal)=>read('/dot-xet/'+round+'/sinh-vien/'+student,signal),

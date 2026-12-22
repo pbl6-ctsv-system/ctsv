@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import static pbl6.ctsv.mghp.application.IntakeRules.*;
 
-@RestController @RequestMapping("/api/ctsv/mghp/quan-tri-ky")
+@RestController @RequestMapping("/api/ctsv/nen-tang/quan-tri/ky-so/mghp")
 @ConditionalOnProperty(name="ctsv.mghp.signing.enabled",havingValue="true")
 class SigningCertificateController {
  final SigningSupportHttp http;final SigningCertificateService certificates;

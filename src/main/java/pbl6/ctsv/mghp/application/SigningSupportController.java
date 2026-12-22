@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import pbl6.ctsv.auth.AuthAccess;
 import static pbl6.ctsv.mghp.application.IntakeRules.*;
 
-@RestController @RequestMapping("/api/ctsv/mghp/quan-tri-ky")
+@RestController @RequestMapping("/api/ctsv/nen-tang/quan-tri/ky-so/mghp")
 @ConditionalOnProperty(name="ctsv.mghp.signing.enabled",havingValue="true")
 class SigningSupportController {
  final SigningSupportService support;final SigningSupportHttp http;

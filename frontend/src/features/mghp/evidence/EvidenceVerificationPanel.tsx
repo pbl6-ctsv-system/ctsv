@@ -1,3 +1,4 @@
+import {useMghpCan} from '../api/MghpPermissions';
 import {useEffect,useState} from 'react';
 import {PdfViewer} from '../../../shared/ui/pdf';
 import {SigningDialog} from '../signing/SigningDialog';
@@ -9,7 +10,8 @@ export function EvidenceVerificationPanel(props:ChildProps){
  const {api,client,resource,busy,run,changed,staff}=props,request=resource.data;
  const [selected,setSelected]=useState(request.items.find((x:Row)=>!x.reviewResult)?.id??request.items[0]?.id??''),[metadata,setMetadata]=useState<Row>({expiryKind:'unknown'}),[reason,setReason]=useState(''),[reject,setReject]=useState(false),[confirm,setConfirm]=useState(false);
  const item=request.items.find((x:Row)=>x.id===selected),doc=item?.documents?.[0],checks=latestChecks(item?.checks??[]);
- const frozen=!staff||request.status!=='responded'||request.sourceSealed||['satisfied','unsatisfied','not_applicable'].includes(item?.reviewResult);
+ const canAdjust=useMghpCan('mghp.record.adjust');
+ const frozen=!canAdjust||!staff||request.status!=='responded'||request.sourceSealed||['satisfied','unsatisfied','not_applicable'].includes(item?.reviewResult);
  useEffect(()=>{setMetadata({expiryKind:'unknown',issuedOn:doc?.issuedOn??null});setReason('');setReject(false);},[selected]);
  if(!item)return <p className={css.empty}>Chưa có giấy phản hồi.</p>;
  const required=Object.keys(checkLabels).filter(kind=>kind!=='hard_copy'||item.duty.ruleSnapshot?.hardCopy);
@@ -33,6 +35,6 @@ export function EvidenceVerificationPanel(props:ChildProps){
     </>}
    </section></aside>
   </div>
-  {confirm&&<SigningDialog title="Xác nhận cuối cho giấy bổ sung" busy={busy} onClose={()=>setConfirm(false)}><p><strong>{item.duty.typeName}</strong> · {request.student.name}</p><p>Áp dụng cho {request.semester.name}: {day(metadata.proofFrom)} – {day(metadata.proofUntil)}.</p><p>Xác nhận sử dụng giấy cho học kỳ trên.</p><div className={css.dialogActions}><button disabled={busy} onClick={()=>setConfirm(false)}>Kiểm tra lại</button><button disabled={busy} className={css.primary} onClick={()=>void conclusion('satisfied')}>Xác nhận giấy hợp lệ</button></div></SigningDialog>}
+  {confirm&&<SigningDialog title="Xác nhận cuối cho giấy bổ sung" busy={busy} onClose={()=>setConfirm(false)}><p><strong>{item.duty.typeName}</strong> · {request.student.name}</p><p>Áp dụng cho {request.semester.name}: {day(metadata.proofFrom)} – {day(metadata.proofUntil)}.</p><p>Xác nhận sử dụng giấy cho học kỳ trên.</p><div className={css.dialogActions}><button disabled={busy} onClick={()=>setConfirm(false)}>Kiểm tra lại</button><button disabled={busy||frozen} className={css.primary} onClick={()=>void conclusion('satisfied')}>Xác nhận giấy hợp lệ</button></div></SigningDialog>}
  </>;
 }

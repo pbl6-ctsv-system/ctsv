@@ -1,3 +1,5 @@
+import {mghpAccess} from '../api/authz-client.mjs';
+import {useMghpCan} from '../api/MghpPermissions';
 import {ContinuationHistory} from '../continuation/ContinuationHistory';
 import {continuationPath} from '../continuation/model.mjs';
 import {RoundFilterBar} from '../filters/RoundFilterBar';
@@ -37,6 +39,7 @@ async function read<T>(client:AuthClient,url:string):Promise<T> {
 }
 
 export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applications'|'staff-applications'|'inbox'}) {
+ const canInteract=useMghpCan('mghp.self.interact');
  const student=mode==='applications';
  const [rows,setRows]=useState<Summary[]>([]),[rounds,setRounds]=useState<Round[]>([]),[messages,setMessages]=useState<Notice[]>([]);
  const [detail,setDetail]=useState<Detail|null>(null),[tag,setTag]=useState<string|null>(null),[context,setContext]=useState<FormContext|null>(null);
@@ -178,10 +181,15 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
   setTimeout(()=>URL.revokeObjectURL(object),1000);
  }
 
+ const pagination=(!detail&&!context&&!creating)&&<div className={styles.actions} aria-label="Phân trang">
+   <button disabled={busy||offset===0} onClick={()=>void run(()=>list(offset-1))}>Trang trước</button>
+   <span>Trang {offset+1}</span>
+   <button disabled={busy||(offset+1)*20>=count} onClick={()=>void run(()=>list(offset+1))}>Trang sau</button>
+  </div>;
  return <section className={styles.workspace} aria-busy={busy}>
-  <div className={styles.heading}><div><h1>{mode==='inbox'?'Thông báo của tôi':student?(context?'Nộp hồ sơ miễn giảm học phí':'Hồ sơ của tôi'):'Tiếp nhận & bổ sung hồ sơ MGHP'}</h1>
+  <div className={styles.heading}><div><h1>{mode==='inbox'?(mghpAccess(client).student?'Thông báo của tôi':'Thông báo MGHP'):student?(context?'Nộp hồ sơ miễn giảm học phí':'Hồ sơ của tôi'):'Tiếp nhận & bổ sung hồ sơ MGHP'}</h1>
    </div>
-   {student&&!context&&!detail&&<button className="primary" disabled={busy} onClick={()=>setCreating(!creating)}>Nộp hồ sơ mới</button>}
+   {student&&canInteract&&!context&&!detail&&<button className="primary" disabled={busy} onClick={()=>setCreating(!creating)}>Nộp hồ sơ mới</button>}
   </div>
   {error&&<Alert>{error}</Alert>}
   {message&&<p role="status">{message}</p>}
@@ -204,7 +212,7 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
    {context&&<DeclarationForm client={client} key={context.round.id+':'+(target??'new')} context={context}
     initial={prefill} existing={existing} target={target?detail:null} busy={busy} onUpload={attach} onSubmit={submit}
     onCancel={()=>{setContext(null);setCreating(false);clearStartQuery();setError('');}}/>}
-   {!context&&!detail&&!creating&&<><div className={styles.heading}><h2>{student?'Hồ sơ đã nộp của tôi':'Danh sách hồ sơ'}</h2>{!student&&<div><button type="button" disabled title="Chức năng xuất Excel chưa được triển khai">Xuất Excel</button><small className={styles.muted}> · Sắp có</small></div>}</div>
+   {!context&&!detail&&!creating&&<section className={styles.listPanel}><div className={styles.heading}><h2>{student?'Hồ sơ đã nộp của tôi':'Danh sách hồ sơ'}</h2>{!student&&<div><button type="button" disabled title="Chức năng xuất Excel chưa được triển khai">Xuất Excel</button><small className={styles.muted}> · Sắp có</small></div>}</div>
     <RoundFilterBar client={client} value={{academicYear,semesterId:semester,roundId:roundFilter}} disabled={busy||stageBusy||roundsLoading} onChange={v=>{setAcademicYear(v.academicYear);setSemester(v.semesterId);setRoundFilter(v.roundId);void run(()=>list(0,unread,status,v.semesterId,v.roundId,v.academicYear));}}/><p>{count} hồ sơ phù hợp</p>
     {!student&&<>
      <div className={styles.statusFilters} aria-label="Lọc trạng thái hồ sơ">{onlineFilters.map(([value,title])=><button type="button" key={value} aria-pressed={status===value} disabled={busy||stageBusy} onClick={()=>{setStatus(value);void run(()=>list(0,unread,value,semester,roundFilter));}}>{title}</button>)}</div>
@@ -217,7 +225,8 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
      <div className={styles.actions}><span className={styles.badge}>{applicationStatusLabel(row,'student')}</span>
       {row.continuationContextId&&!student?<a href={continuationPath(row.continuationContextId)}>Xem hồ sơ xét tiếp</a>:<button data-application-id={row.id} disabled={busy} onClick={()=>void run(async()=>{await select(row.id);setTab('overview');setCreating(false);})}>Xem hồ sơ</button>}</div>
     </li>)}</ul>}
-   </>}
+    {pagination}
+   </section>}
    {!context&&detail&&<section className={styles.panel} aria-label="Chi tiết hồ sơ">
     <div className={styles.heading}><div><h2>{applicationTitle(detail.id,detail.code)}</h2><span className={styles.badge}>{student?applicationStatusLabel(detail,'student'):onlineStatusLabel(detail)}</span></div>
      <div className={styles.actions}><button disabled={busy} onClick={()=>{setDetail(null);setTab('overview');setHistory(null);}}>Về danh sách</button>
@@ -240,7 +249,7 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
      {student&&!detail.intakeSealed&&['pending','supplementing','supplement_responded'].includes(detail.onlineStatus??'')&&
       <details className={styles.disclosure}><summary>Rút hồ sơ</summary><p className={styles.muted}>Sau khi rút, hồ sơ dừng xử lý. Các bản nộp đã có được lưu trong lịch sử.</p>
        <label>Lý do rút hồ sơ<textarea value={reason} maxLength={4000} onChange={e=>setReason(e.currentTarget.value)}/></label>
-       <button className="danger" disabled={busy||!reason.trim()} onClick={()=>void run(withdraw)}>Rút hồ sơ</button>
+       <button className="danger" disabled={busy||!canInteract||!detail?.allowedActions?.includes('withdraw')||!reason.trim()} onClick={()=>void run(withdraw)}>Rút hồ sơ</button>
       </details>}
      </section>
      {!student&&detail.onlineStatus==='approved'&&(detail.intakeSealed?<p><a href={'/mghp/danh-gia?ho-so='+detail.id}>Đến bước đối chiếu bản cứng</a></p>:<p>Đã duyệt V1. Chờ chốt hồ sơ online của cả đợt để chuyển sang đối chiếu bản cứng.</p>)}
@@ -261,10 +270,5 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
    </section>}
    {!context&&student&&tab==='supplement'&&<StudentSupplement client={client} application={detail} onOpen={async id=>{if(detail?.id!==id)await select(id);}} onSubmitted={async id=>{await Promise.all([list(0),select(id)]);}}/>}
   </>}
-  {!detail&&!context&&!creating&&<div className={styles.actions} aria-label="Phân trang">
-   <button disabled={busy||offset===0} onClick={()=>void run(()=>list(offset-1))}>Trang trước</button>
-   <span>Trang {offset+1}</span>
-   <button disabled={busy||(offset+1)*20>=count} onClick={()=>void run(()=>list(offset+1))}>Trang sau</button>
-  </div>}
- </section>;
+  {mode==='inbox'&&pagination} </section>;
 }

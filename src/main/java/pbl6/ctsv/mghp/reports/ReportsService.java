@@ -9,18 +9,22 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.*;
+import pbl6.ctsv.mghp.authz.*;
 
 @Service @ConditionalOnProperty(name="ctsv.mghp.applications.enabled",havingValue="true")
 class ReportsService {
- private final FoundationAccess access;private final FoundationRoleAccess roles;private final ReportsRepository repository;private final ObjectMapper json;private final TransactionTemplate tx;
- ReportsService(FoundationAccess access,FoundationRoleAccess roles,ReportsRepository repository,ObjectMapper json,PlatformTransactionManager manager){
-  this.access=access;this.roles=roles;this.repository=repository;this.json=json;tx=new TransactionTemplate(manager);tx.setReadOnly(true);tx.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
+ private final MghpActors access;private final MghpAuthorization permissions;private final ReportsRepository repository;private final ObjectMapper json;private final TransactionTemplate tx;
+ ReportsService(MghpActors access,MghpAuthorization permissions,ReportsRepository repository,ObjectMapper json,PlatformTransactionManager manager){
+  this.access=access;this.permissions=permissions;this.repository=repository;this.json=json;tx=new TransactionTemplate(manager);tx.setReadOnly(true);tx.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
  }
  record Snapshot(String asOf,ReportsFilter filters,String hash,List<Map<String,Object>> rounds,List<ReportsMetrics.Case> cases){}
  Snapshot snapshot(AuthAccess.Principal principal,ReportsFilter filter){return snapshot(principal,filter,List.of());}
- Snapshot snapshot(AuthAccess.Principal principal,ReportsFilter filter,List<Long> semesters){return tx.execute(s->{
-  var actor=access.identify(principal,true);boolean cv=roles.findActiveGlobalRole(actor.userId(),"MGHP","mghp_chuyen_vien").isPresent();
-  if(!cv&&(!filter.view().equals("results")||roles.findActiveGlobalRole(actor.userId(),"MGHP","mghp_pho_phong").isEmpty()&&roles.findActiveGlobalRole(actor.userId(),"MGHP","mghp_pho_hieu_truong").isEmpty()))throw new ReportsProblem(403,"FORBIDDEN","view");
+ Snapshot snapshot(AuthAccess.Principal principal,ReportsFilter filter,List<Long> semesters){return snapshot(principal,filter,semesters,false);}
+ Snapshot exportSnapshot(AuthAccess.Principal principal,List<Long> semesters){return snapshot(principal,new ReportsFilter("operations",null,null,null,List.of()),semesters,true);}
+ private Snapshot snapshot(AuthAccess.Principal principal,ReportsFilter filter,List<Long> semesters,boolean export){return tx.execute(s->{
+  var actor=access.management(principal);
+  if(export)permissions.requireManagement(actor.userId(),"mghp.report.export");
+  else if(!filter.view().equals("results")||!permissions.canManagement(actor.userId(),"mghp.report.summary"))permissions.requireManagement(actor.userId(),"mghp.report.read");
   var rounds=repository.rounds(filter,semesters).stream().map(ReportsService::wire).toList();var cases=repository.cases(filter,semesters);
   try{return new Snapshot(Instant.now().toString(),filter,HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(List.of(filter,rounds,cases)))),rounds,cases);}catch(Exception ex){throw new IllegalStateException("Report serialization failed",ex);}
  });}

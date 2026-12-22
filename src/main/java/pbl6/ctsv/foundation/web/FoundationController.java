@@ -19,16 +19,16 @@ final class FoundationController {
   return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.menuAccess(p));
  }
  @GetMapping("/sinh-vien") Object students(HttpServletRequest r)throws IOException{
-  var p=principal(r);query(r,"q","page","size");return service.execute(p,true,"mghp_chuyen_vien",u->service.students(q(r),paging(r,20)));
+  var p=principal(r);query(r,"q","page","size");return service.execute(p,true,"mghp.record.read",u->service.students(q(r),paging(r,20)));
  }
  @GetMapping("/nguoi-dung") Object users(HttpServletRequest r)throws IOException{
   var p=principal(r);query(r,"q","page","size");return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.execute(p,true,"ctsv.roles.manage",u->service.users(q(r),paging(r,20))));
  }
  @GetMapping("/vai-tro-mghp") Object roleChoices(HttpServletRequest r)throws IOException{
-  var p=principal(r);query(r);return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.execute(p,true,"ctsv.roles.manage",u->service.roleChoices()));
+  var p=principal(r);query(r);throw new FoundationFailure(410,"LEGACY_ROLE_MANAGEMENT_RETIRED");
  }
  @GetMapping("/sinh-vien/{idSinhVien}")Object student(@PathVariable String idSinhVien,HttpServletRequest r)throws IOException{
-  var p=principal(r);query(r);long id=FoundationRules.id(idSinhVien);return service.execute(p,true,"mghp_chuyen_vien",u->service.student(id));
+  var p=principal(r);query(r);long id=FoundationRules.id(idSinhVien);return service.execute(p,true,"mghp.record.read",u->service.student(id));
  }
  @GetMapping("/danh-muc")Object lookup(HttpServletRequest r)throws IOException{
   var p=principal(r);query(r,"kind","q","page","size","ids");String kind=r.getParameter("kind");
@@ -37,31 +37,31 @@ final class FoundationController {
   return service.execute(p,false,null,u->service.lookup(kind,q(r),paging(r,50)));
  }
  @GetMapping("/hoc-ky/{idHocKy}")ResponseEntity<?> semester(@PathVariable String idHocKy,HttpServletRequest r)throws IOException{
-  var p=principal(r);query(r);return response(service.execute(p,true,"mghp_chuyen_vien",u->service.semester(FoundationRules.id(idHocKy))),200,true);
+  var p=principal(r);query(r);return response(service.execute(p,true,"mghp.round.read",u->service.semester(FoundationRules.id(idHocKy))),200,true);
  }
  @PutMapping("/hoc-ky/{idHocKy}/xac-minh")ResponseEntity<?> verifySemester(@PathVariable String idHocKy,HttpServletRequest r)throws IOException{
-  var p=principal(r);var b=body(r,"order","startDate","endDate","evidence");return response(service.execute(p,true,"mghp_chuyen_vien",u->service.verifySemester(u,FoundationRules.id(idHocKy),r.getHeader("If-Match"),b)),200,false);
+  var p=principal(r);var b=body(r,"order","startDate","endDate","evidence");return response(service.execute(p,true,"mghp.config.manage",u->service.verifySemester(u,FoundationRules.id(idHocKy),r.getHeader("If-Match"),b)),200,false);
  }
  @GetMapping("/qua-trinh-hoc/{idQuaTrinhHoc}/lich-su")ResponseEntity<?> process(@PathVariable String idQuaTrinhHoc,HttpServletRequest r)throws IOException{
-  var p=principal(r);query(r);return response(service.execute(p,true,"mghp_chuyen_vien",u->service.process(FoundationRules.id(idQuaTrinhHoc))),200,true);
+  var p=principal(r);query(r);return response(service.execute(p,true,"mghp.record.read",u->service.process(FoundationRules.id(idQuaTrinhHoc))),200,true);
  }
  @PutMapping("/qua-trinh-hoc/{idQuaTrinhHoc}/xac-minh")ResponseEntity<?> verifyProcess(@PathVariable String idQuaTrinhHoc,HttpServletRequest r)throws IOException{
   var p=principal(r);var b=body(r,"programId","cohortId","startSemesterId","endSemesterId","actualStart","expectedEnd","actualEnd","evidence","evidenceFileId");
-  return response(service.execute(p,true,"mghp_chuyen_vien",u->service.verifyProcess(u,FoundationRules.id(idQuaTrinhHoc),r.getHeader("If-Match"),b)),200,false);
+  return response(service.execute(p,true,"mghp.record.review",u->service.verifyProcess(u,FoundationRules.id(idQuaTrinhHoc),r.getHeader("If-Match"),b)),200,false);
  }
  @PostMapping("/qua-trinh-hoc/{idQuaTrinhHoc}/lich-su-trang-thai")ResponseEntity<?> statusHistory(@PathVariable String idQuaTrinhHoc,HttpServletRequest r)throws IOException{return history(idQuaTrinhHoc,r,true);}
  @PostMapping("/qua-trinh-hoc/{idQuaTrinhHoc}/lich-su-lop")ResponseEntity<?> classHistory(@PathVariable String idQuaTrinhHoc,HttpServletRequest r)throws IOException{return history(idQuaTrinhHoc,r,false);}
  private ResponseEntity<?> history(String id,HttpServletRequest r,boolean status)throws IOException{
   var p=principal(r);var b=status?body(r,"semesterId","status","from","to","decisionNumber","decisionDate","evidence"):body(r,"classId","from","until","evidence");
-  return response(service.execute(p,true,"mghp_chuyen_vien",u->service.history(u,FoundationRules.id(id),r.getHeader("If-Match"),b,status)),201,true);
+  return response(service.execute(p,true,"mghp.record.review",u->service.history(u,FoundationRules.id(id),r.getHeader("If-Match"),b,status)),201,true);
  }
  @GetMapping("/nguoi-dung/{idNguoiDung}/vai-tro-mghp")ResponseEntity<?> roles(@PathVariable String idNguoiDung,HttpServletRequest r)throws IOException{
-  var p=principal(r);query(r);return response(service.execute(p,true,"ctsv.roles.manage",u->service.roles(FoundationRules.id(idNguoiDung))),200,true);
+  var p=principal(r);query(r);throw new FoundationFailure(410,"LEGACY_ROLE_MANAGEMENT_RETIRED");
  }
  @PutMapping("/nguoi-dung/{idNguoiDung}/vai-tro-mghp/{idVaiTro}")ResponseEntity<?> grant(@PathVariable String idNguoiDung,@PathVariable String idVaiTro,HttpServletRequest r)throws IOException{return role(idNguoiDung,idVaiTro,r,true);}
  @DeleteMapping("/nguoi-dung/{idNguoiDung}/vai-tro-mghp/{idVaiTro}")ResponseEntity<?> revoke(@PathVariable String idNguoiDung,@PathVariable String idVaiTro,HttpServletRequest r)throws IOException{return role(idNguoiDung,idVaiTro,r,false);}
  private ResponseEntity<?> role(String id,String role,HttpServletRequest r,boolean grant)throws IOException{
-  var p=principal(r);query(r);return response(service.execute(p,true,"ctsv.roles.manage",u->service.role(u,FoundationRules.id(id),FoundationRules.id(role),r.getHeader("If-Match"),grant)),200,!grant);
+  var p=principal(r);query(r);throw new FoundationFailure(410,"LEGACY_ROLE_MANAGEMENT_RETIRED");
  }
  private ResponseEntity<?> response(FoundationService.View view,int status,boolean tag){var b=ResponseEntity.status(status).cacheControl(CacheControl.noStore());if(tag)b.eTag(view.tag());return b.body(view.body());}
  void query(HttpServletRequest r,String...allowed)throws IOException{

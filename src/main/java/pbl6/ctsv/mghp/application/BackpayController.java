@@ -11,7 +11,7 @@ import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import pbl6.ctsv.auth.AuthAccess;
 
-@RestController @RequestMapping("/api/ctsv/mghp/truy-linh")
+@RestController @RequestMapping("/api/ctsv/mghp/{mghpArea:quan-ly|ca-nhan}/truy-linh")
 @ConditionalOnProperty(name="ctsv.mghp.applications.enabled",havingValue="true")
 class BackpayController {
  final AuthAccess auth;final BackpayService service;final BackpayExportService exports;final ObjectMapper json;

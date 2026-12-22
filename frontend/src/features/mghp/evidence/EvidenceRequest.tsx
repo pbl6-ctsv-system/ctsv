@@ -1,3 +1,4 @@
+import {useMghpCan} from '../api/MghpPermissions';
 import {useState} from 'react';
 import {SigningDialog} from '../signing/SigningDialog';
 import {vietnamInput,vietnamInstant} from '../configuration/model.mjs';
@@ -9,10 +10,11 @@ import {History,RequestState} from './EvidenceShared';
 import type {ChildProps,Resource,Row} from './types';
 import css from './Evidence.module.css';
 export function EvidenceRequest(props:ChildProps){
+ const canAdjust=useMghpCan('mghp.record.adjust');
  const {api,resource,staff,busy,run,go,changed}=props,r=resource.data;
  const [tab,setTab]=useState(r.status==='responded'||r.status==='completed'?'papers':'content'),[edit,setEdit]=useState<Resource|null>(null),[dialog,setDialog]=useState(''),[deadline,setDeadline]=useState(''),[reason,setReason]=useState('');
  const overdue=r.overdue??(['open','expired'].includes(r.status)&&new Date(r.deadline)<new Date());
- const terminal=['completed','cancelled'].includes(r.status),canWrite=staff&&!terminal&&!r.sourceSealed;
+ const terminal=['completed','cancelled'].includes(r.status),canWrite=staff&&canAdjust&&!terminal&&!r.sourceSealed;
  const allFinal=r.items.every((x:Row)=>['satisfied','unsatisfied','not_applicable'].includes(x.reviewResult));
  const completed=r.items.filter((x:Row)=>x.reviewResult==='satisfied').length;
  const noticeRevision=new URLSearchParams(location.search).get('phien-ban');
@@ -46,7 +48,7 @@ export function EvidenceRequest(props:ChildProps){
   {dialog&&<SigningDialog title={dialog==='extend'?overdue?'Gia hạn ngoại lệ sau hạn':'Gia hạn nộp bổ sung':dialog==='cancel'?'Hủy yêu cầu bổ sung':'Kết thúc yêu cầu bổ sung'} busy={busy} onClose={()=>setDialog('')}>
    {dialog==='extend'&&<><p>Hạn cũ: {dateTime(r.deadline)}. Áp dụng một hạn chung cho tất cả giấy trong yêu cầu.</p>{overdue&&<p className={css.notice+' '+css.warning}>Chỉ gia hạn khi nguồn tương ứng chưa chốt và vẫn có thể tiếp nhận hợp lệ. Không thay đổi kết quả đã công bố hoặc sửa ngược ngày nộp.</p>}<label>Hạn mới (giờ Việt Nam)<input type="datetime-local" step="1" value={deadline} onChange={e=>setDeadline(e.target.value)}/></label></>}
    {dialog==='complete'&&<p>{overdue&&!r.respondedAt?'Kết thúc với kết quả không phản hồi đúng hạn, không tạo bản nộp giả.':`${completed}/${r.items.length} giấy đủ căn cứ. Kết quả từng giấy vẫn được giữ riêng.`}</p>}
-   <label>Lý do<textarea required maxLength={4000} value={reason} onChange={e=>setReason(e.target.value)}/></label><div className={css.dialogActions}><button disabled={busy} onClick={()=>setDialog('')}>Quay lại</button><button disabled={busy||!reason.trim()||dialog==='extend'&&!deadline} className={css.primary} onClick={()=>void command()}>{busy?'Đang lưu…':dialog==='extend'?'Xác nhận gia hạn':dialog==='cancel'?'Xác nhận hủy':'Xác nhận kết thúc'}</button></div>
+   <label>Lý do<textarea required maxLength={4000} value={reason} onChange={e=>setReason(e.target.value)}/></label><div className={css.dialogActions}><button disabled={busy} onClick={()=>setDialog('')}>Quay lại</button><button disabled={busy||!canAdjust||!reason.trim()||dialog==='extend'&&!deadline} className={css.primary} onClick={()=>void command()}>{busy?'Đang lưu…':dialog==='extend'?'Xác nhận gia hạn':dialog==='cancel'?'Xác nhận hủy':'Xác nhận kết thúc'}</button></div>
   </SigningDialog>}
  </>;
 }

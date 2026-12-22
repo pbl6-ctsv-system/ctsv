@@ -8,7 +8,7 @@ import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import pbl6.ctsv.auth.AuthAccess;
 
-@RestController @RequestMapping("/api/ctsv/mghp/bao-cao/danh-sach-ho-so")
+@RestController @RequestMapping("/api/ctsv/mghp/{mghpArea:quan-ly|ca-nhan}/bao-cao/danh-sach-ho-so")
 @ConditionalOnProperty(name="ctsv.mghp.applications.enabled",havingValue="true")
 class ApplicationExportController {
  static final String XLSX="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -18,8 +18,8 @@ class ApplicationExportController {
  private void query(HttpServletRequest r,Set<String> allowed){for(var e:r.getParameterMap().entrySet())if(!allowed.contains(e.getKey())||e.getValue().length!=1)throw ReportsProblem.invalid("query");if(r.getContentLengthLong()>0||r.getHeader("Transfer-Encoding")!=null)throw ReportsProblem.invalid("body");}
  @GetMapping(value="/tuy-chon",produces=MediaType.APPLICATION_JSON_VALUE) ResponseEntity<?> options(HttpServletRequest r){query(r,Set.of());return ReportsController.ok(service.options(principal(r)));}
  @GetMapping(produces={MediaType.APPLICATION_JSON_VALUE,XLSX}) ResponseEntity<?> list(HttpServletRequest r){
-  query(r,Set.of("semesterIds","policyCodes","states","page","size","expectedDataHash"));
-  var p=principal(r);var filter=ApplicationExport.Filter.parse(r.getParameter("semesterIds"),r.getParameter("policyCodes"),r.getParameter("states"));
+  query(r,Set.of("semesterIds","roundIds","policyCodes","states","page","size","expectedDataHash"));
+  var p=principal(r);var filter=ApplicationExport.Filter.parse(r.getParameter("semesterIds"),r.getParameter("policyCodes"),r.getParameter("states"),r.getParameter("roundIds"));
   String accept=r.getHeader("Accept");boolean excel=accept!=null&&accept.contains(XLSX)&&!accept.contains(MediaType.APPLICATION_JSON_VALUE);
   if(excel&&(r.getParameter("page")!=null||r.getParameter("size")!=null))throw ReportsProblem.invalid("page");
   int page=ReportsController.number(r,"page",0,0,Integer.MAX_VALUE),size=ReportsController.number(r,"size",20,1,100);

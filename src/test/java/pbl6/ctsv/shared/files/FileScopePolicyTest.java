@@ -72,4 +72,14 @@ class FileScopePolicyTest {
   var policy=new FileReadPolicy(){public String scope(){return "module:hoc_bong";}public boolean canRead(long id,FoundationAccess.Identity a){throw new AssertionError("Unrelated module must not run");}};
   service(null,Map.of("hb",policy)).download(principal,1,(f,path)->{});assertThat(downloads).hasValue(1);
  }
+ @Test void authoritativeLegacyBindingDenyCannotFallBackToUploader()throws Exception{
+  var module=new FileReadPolicy(){public String scope(){return "module:mghp";}public boolean canRead(long id,FoundationAccess.Identity a){return false;}public Optional<Boolean> legacyDecision(long id,FoundationAccess.Identity a){return Optional.of(false);}};
+  assertThatThrownBy(()->service(null,Map.of("mghp",module)).download(principal,1,(f,path)->{})).hasMessage("NOT_FOUND");assertThat(downloads).hasValue(0);
+ }
+ @Test void legacyBindingRevocationIsRecheckedBeforeStreaming()throws Exception{
+  var allow=new java.util.concurrent.atomic.AtomicBoolean(true);var streamed=new AtomicInteger();
+  var module=new FileReadPolicy(){public String scope(){return "module:mghp";}public boolean canRead(long id,FoundationAccess.Identity a){return allow.get();}public Optional<Boolean> legacyDecision(long id,FoundationAccess.Identity a){return Optional.of(allow.get());}};
+  afterDownload=()->allow.set(false);
+  assertThatThrownBy(()->service(null,Map.of("mghp",module)).download(principal,1,(f,path)->streamed.incrementAndGet())).hasMessage("NOT_FOUND");assertThat(streamed).hasValue(0);
+ }
 }

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lịch đợt xét linh hoạt · CTSV Prototype</title>
+  <link rel="icon" href="dut-logo.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#create"><img src="dut-logo.png" alt="Đại học Bách khoa"><span>CTSV<small>Đại học Bách khoa · ĐHĐN</small></span></a>
+      <div class="workspace-name">KHÔNG GIAN CHUYÊN VIÊN</div>
+      <nav aria-label="Điều hướng prototype">
+        <a href="#list" data-nav="list"><span aria-hidden="true">▦</span> Đợt xét MGHP</a>
+        <a href="#create" data-nav="create"><span aria-hidden="true">＋</span> Tạo đợt xét</a>
+      </nav>
+      <div class="sidebar-bottom"><span class="prototype-dot"></span> Prototype độc lập<small>Dữ liệu ví dụ, không gửi lên hệ thống</small><a href="gallery.html">Xem ảnh & hướng dẫn ↗</a></div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar"><span>Miễn giảm học phí <span class="breadcrumb-divider">/</span> Đợt xét</span><div class="account"><span class="avatar">CV</span> Chuyên viên</div></header>
+      <main id="app"></main>
+    </div>
+  </div>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="entry-form" novalidate>
+      <div class="dialog-head"><div><span class="eyebrow">LỊCH CỦA ĐỢT</span><h2 id="editor-title">Thêm khung thời gian</h2></div><button class="icon-button" type="button" data-action="close-editor" aria-label="Đóng cửa sổ">×</button></div>
+      <div class="dialog-body">
+        <label class="field" id="entry-label-field"><span>Tên công việc <span class="required">*</span></span><input id="entry-label" maxlength="160" placeholder="Ví dụ: Nhận giấy tờ bổ sung" autocomplete="off" required></label>
+        <fieldset class="type-picker" id="entry-type-field"><legend>Thời gian</legend><label><input type="radio" name="entry-kind" value="range" checked> Khoảng thời gian</label><label><input type="radio" name="entry-kind" value="point"> Một thời điểm</label></fieldset>
+        <p class="subtext" id="fixed-intake-note" hidden>Tên khung được giữ cố định. Chỉ điều chỉnh thời gian sinh viên được nộp hồ sơ.</p>
+        <div class="date-grid"><label class="field"><span id="start-label">Bắt đầu <span class="required">*</span></span><input id="entry-start" type="datetime-local" required></label><label class="field" id="end-field"><span id="end-label">Kết thúc <span class="required">*</span></span><input id="entry-end" type="datetime-local"></label></div>
+        <div id="entry-error" class="notice danger" role="alert" hidden></div>
+      </div>
+      <footer class="dialog-footer"><button type="button" class="button secondary" data-action="close-editor">Hủy</button><button type="submit" class="button primary" id="entry-submit">Thêm vào lịch</button></footer>
+    </form>
+  </dialog>
+  <dialog id="confirmation" aria-labelledby="confirmation-title">
+    <div class="dialog-head"><h2 id="confirmation-title">Xóa khung thời gian?</h2><button class="icon-button" data-action="close-confirmation" aria-label="Đóng xác nhận">×</button></div>
+    <div class="dialog-body"><p id="confirmation-message"></p></div>
+    <footer class="dialog-footer"><button class="button secondary" data-action="close-confirmation">Giữ lại</button><button class="button danger-button" id="confirm-delete">Xóa khung</button></footer>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

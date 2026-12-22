@@ -160,6 +160,16 @@ test('lists a released DRL destination only when the current snapshot also allow
   );
 });
 
+test('a hidden submenu retains its guarded direct route and does not hide another module',()=>{
+ const module={...SECOND_MOD,managementSubMenus:SECOND_MOD.managementSubMenus.map(s=>({...s,hideFromNavigation:true}))};
+ const snapshot={authzRevision:'hidden-submenu',identity:{userId:'10',studentId:null,staffId:'30'},authFunctions:['ctsv.access'],platformPermissions:[],managementPermissions:{DRL:['drl.round.read'],MGHP:['mghp.round.read']},contextualAreas:{},degradedModules:[]};
+ const state=readyState(snapshot),links=flattenNavItems(buildNavigationGroups([DRL_MOD,module],state,null));
+ assert.equal(links.some(x=>x.path==='/quan-ly/mghp-v2/dot'),false);
+ assert.equal(links.some(x=>x.path==='/quan-ly/drl/dot'),true);
+ assert.equal(resolveAppRoute('/quan-ly/mghp-v2/dot',[module],state,null).kind,'area');
+ assert.equal(resolveAppRoute('/quan-ly/mghp-v2/dot',[module],readyState({...snapshot,managementPermissions:{}}),null).kind,'denied');
+});
+
 test('builds 5 generic area groups, supports 2nd subsystem without core changes, and applies HISTORY_ONLY badge & query', () => {
   const snapshot = {
     authzRevision: 'c3-u1',

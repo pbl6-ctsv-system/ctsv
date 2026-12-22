@@ -98,10 +98,10 @@ class EvidenceDashboard {
     y.trang_thai status,y.ly_do reason,y.han_xu_ly deadline,y.thoi_diem_nhan_phan_hoi respondedAt,y.ket_qua_ket_thuc outcome,
     (SELECT COUNT(*) FROM dbo.mghp_noi_dung_bo_sung x WHERE x.yeu_cau_bo_sung_id=y.id) itemCount
    FROM dbo.mghp_yeu_cau_bo_sung y JOIN dbo.mghp_ho_so h ON h.id=y.ho_so_id
-   JOIN dbo.hoc_ky k ON k.id=y.hoc_ky_minh_chung_id WHERE y.ngu_canh_minh_chung_id IS NOT NULL AND h.sinh_vien_id=?
+   JOIN dbo.hoc_ky k ON k.id=y.hoc_ky_minh_chung_id JOIN dbo.mghp_ngu_canh_cap_nhat_minh_chung c ON c.id=y.ngu_canh_minh_chung_id AND c.ho_so_id=y.ho_so_id LEFT JOIN dbo.mghp_dot_xet r ON r.id=c.dot_xet_id WHERE y.ngu_canh_minh_chung_id IS NOT NULL AND h.sinh_vien_id=? AND (c.dot_xet_id IS NULL OR r.trang_thai IN ('open','closed','completed'))
    ORDER BY y.thoi_diem_yeu_cau DESC,y.id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
    """,student,(long)page*size,size).stream().map(IntakeMapping::wire).toList();
-  var total=i.row("SELECT COUNT_BIG(*) total FROM dbo.mghp_yeu_cau_bo_sung y JOIN dbo.mghp_ho_so h ON h.id=y.ho_so_id WHERE y.ngu_canh_minh_chung_id IS NOT NULL AND h.sinh_vien_id=?",student).get("total");
+  var total=i.row("SELECT COUNT_BIG(*) total FROM dbo.mghp_yeu_cau_bo_sung y JOIN dbo.mghp_ho_so h ON h.id=y.ho_so_id JOIN dbo.mghp_ngu_canh_cap_nhat_minh_chung c ON c.id=y.ngu_canh_minh_chung_id AND c.ho_so_id=y.ho_so_id LEFT JOIN dbo.mghp_dot_xet r ON r.id=c.dot_xet_id WHERE y.ngu_canh_minh_chung_id IS NOT NULL AND h.sinh_vien_id=? AND (c.dot_xet_id IS NULL OR r.trang_thai IN ('open','closed','completed'))",student).get("total");
   return map("items",items,"page",page,"size",size,"totalElements",total);
  }
  Object requests(Map<String,String> q){

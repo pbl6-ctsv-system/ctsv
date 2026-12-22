@@ -1,3 +1,4 @@
+import {useMghpCan} from './api/MghpPermissions';
 import {useEffect,useRef,useState} from 'react';
 import type {AuthClient} from '../../shared/types/api';
 import {ApiError} from '../../shared/auth/auth-client.mjs';
@@ -48,7 +49,8 @@ export function RoundStagePanel({client,semesterId,round,stage,revision,onChange
  async function open(id:string){setBusy(true);setError('');try{await onOpen(id);}catch(e){setError(explain(e));}finally{setBusy(false);}}
  if(!valid)return <p className={styles.hint}>Chọn một học kỳ và một đợt xét để xem điều kiện chốt.</p>;
  const sealed=stage==='online'?context?.intakeSealed:!!context?.reviewClosedAt;
- const active=!!context&&['open','closed'].includes(context.status)&&!context.blockers.some(b=>b.code==='ROUND_NOT_ACTIVE');
+ const canReview=useMghpCan('mghp.record.review');
+ const active=canReview&&!!context&&['open','closed'].includes(context.status)&&!context.blockers.some(b=>b.code==='ROUND_NOT_ACTIVE');
  return <section className={styles.panel} aria-label={title} aria-busy={busy}>
   <div className={styles.heading}><div><h3>{title}</h3><p>{round.name||round.code}</p></div>{sealed&&<strong className={styles.badge}>Đã chốt · chỉ xem</strong>}</div>
   {error&&<Alert>{error}</Alert>}{error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
@@ -68,7 +70,7 @@ export function RoundStagePanel({client,semesterId,round,stage,revision,onChange
   <dialog className={styles.dialog} ref={dialog} aria-labelledby={'confirm-stage-'+stage} onCancel={event=>{if(busy)event.preventDefault();else setConfirm(false);}}>
    <h3 id={'confirm-stage-'+stage}>{title}?</h3><p>{round.name||round.code}</p><p>Chuyển {context?.eligibleCount??0} hồ sơ đủ điều kiện. Sau khi chốt, dữ liệu của bước này không thể chỉnh sửa.</p>
    {stage==='online'&&context?.status==='open'&&<p>Đợt hiện còn mở. Thao tác này cũng đóng nhận hồ sơ mới.</p>}
-   <div className={styles.actions}><button type="button" className="primary" disabled={busy} onClick={()=>void seal()}>{busy?'Đang chốt…':'Xác nhận chốt'}</button><button type="button" disabled={busy} onClick={()=>setConfirm(false)}>Hủy</button></div>
+   <div className={styles.actions}><button type="button" className="primary" disabled={busy||!canReview} onClick={()=>void seal()}>{busy?'Đang chốt…':'Xác nhận chốt'}</button><button type="button" disabled={busy} onClick={()=>setConfirm(false)}>Hủy</button></div>
   </dialog>
  </section>;
 }

@@ -1,3 +1,4 @@
+import {useMghpCan} from '../api/MghpPermissions';
 import {useEffect,useState} from 'react';
 import {evaluationContent,resultLabels} from '../review/model.mjs';
 import {SigningDialog} from '../signing/SigningDialog';
@@ -12,7 +13,8 @@ export function EvidenceSourceEditor({api,resource,busy,run,changed}:ChildProps)
   evidence:(ctx.verifiedEvidence??[]).map((d:Row)=>({documentId:d.documentId,criterionId:null,confirmationId:d.confirmationId,from:d.proofFrom,to:d.proofUntil,result:'dat',reason:null})),
   eligiblePeriods:[{from:'',to:'',evidence:''}],result:null,reason:null,timeEvidence:null}));
  useEffect(()=>{const id=ctx.evaluations?.[0]?.id;if(!id)return;const abort=new AbortController();setLoading(true);void api.read('/danh-gia/'+id,abort.signal).then(r=>{if(!abort.signal.aborted){setRecord(r);setForm(r.data);}}).catch(()=>{if(!abort.signal.aborted)setLoadError('Chưa đọc được đánh giá đã lưu. Đọc lại dữ liệu trước khi chỉnh sửa.');}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});return()=>abort.abort();},[api,ctx.id]);
- const frozen=ctx.readOnly||record?.data.status==='confirmed';
+ const canReview=useMghpCan('mghp.record.review');
+ const frozen=!canReview||ctx.readOnly||record?.data.status==='confirmed';
  const pending=ctx.duties.some((d:Row)=>!['satisfied','unsatisfied'].includes(d.status))||ctx.requests.some((r:Row)=>['open','responded','expired'].includes(r.status));
  function body(){return {...evaluationContent(form),evidenceContextId:ctx.id,eligiblePeriods:form.result==='dat'?form.eligiblePeriods.map((p:Row)=>({...p,evidence:form.timeEvidence?.trim()??''})):[],reason:form.result==='khong_dat'?form.reason?.trim()??'':null};}
  const dirty=!!record&&JSON.stringify(evaluationContent(form))!==JSON.stringify(evaluationContent(record.data));
@@ -35,7 +37,7 @@ export function EvidenceSourceEditor({api,resource,busy,run,changed}:ChildProps)
    </fieldset>
    {dirty&&<p className={css.muted}>Có chỉnh sửa chưa lưu. Lưu đánh giá trước khi xác nhận.</p>}
    {!frozen?<div className={css.actions}><button disabled={busy||!form.result||pending} onClick={()=>void save()}>Lưu đánh giá</button>{record&&<button className={css.primary} disabled={busy||pending||dirty} onClick={()=>setConfirm(true)}>Xác nhận đánh giá đã lưu</button>}</div>:<p className={css.readOnly}>{ctx.readOnly?'Nguồn đã được niêm phong trong đợt xét.':'Đánh giá đã xác nhận; chưa phải kết quả công bố.'}</p>}
-   {confirm&&<SigningDialog title="Xác nhận kết quả đánh giá đã lưu" busy={busy} onClose={()=>setConfirm(false)}><p>Xác nhận đánh giá của <strong>{ctx.student.name}</strong> cho {ctx.semester.name}.</p><p>Kết quả đã lưu: <strong>{(resultLabels as Record<string,string>)[record?.data.result]}</strong>.</p><div className={css.dialogActions}><button disabled={busy} onClick={()=>setConfirm(false)}>Kiểm tra lại</button><button disabled={busy} className={css.primary} onClick={()=>void finalize()}>Xác nhận đánh giá</button></div></SigningDialog>}
+   {confirm&&<SigningDialog title="Xác nhận kết quả đánh giá đã lưu" busy={busy} onClose={()=>setConfirm(false)}><p>Xác nhận đánh giá của <strong>{ctx.student.name}</strong> cho {ctx.semester.name}.</p><p>Kết quả đã lưu: <strong>{(resultLabels as Record<string,string>)[record?.data.result]}</strong>.</p><div className={css.dialogActions}><button disabled={busy} onClick={()=>setConfirm(false)}>Kiểm tra lại</button><button disabled={busy||frozen} className={css.primary} onClick={()=>void finalize()}>Xác nhận đánh giá</button></div></SigningDialog>}
   </>}
  </div>;
 }

@@ -1,4 +1,5 @@
 package pbl6.ctsv.mghp.application;
+import pbl6.ctsv.mghp.authz.MghpActors;
 
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.*;
@@ -15,19 +16,19 @@ import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.FoundationAccess;
 import static pbl6.ctsv.mghp.application.IntakeRules.*;
 
-@RestController @RequestMapping("/api/ctsv/mghp/danh-gia")
+@RestController @RequestMapping("/api/ctsv/mghp/{mghpArea:quan-ly|ca-nhan}/danh-gia")
 @ConditionalOnProperty(name="ctsv.mghp.applications.enabled",havingValue="true")
 class EvaluationController {
- private final AuthAccess auth;private final FoundationAccess access;private final EvaluationService service;
+ private final AuthAccess auth;private final MghpActors access;private final EvaluationService service;
  private final TransactionTemplate tx;private final ObjectMapper json;
- EvaluationController(AuthAccess auth,FoundationAccess access,EvaluationService service,PlatformTransactionManager manager,ObjectMapper json){
+ EvaluationController(AuthAccess auth,MghpActors access,EvaluationService service,PlatformTransactionManager manager,ObjectMapper json){
   this.auth=auth;this.access=access;this.service=service;this.tx=new TransactionTemplate(manager);
   this.json=json.copy().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
  }
  private FoundationAccess.Identity actor(HttpServletRequest r){
   var headers=Collections.list(r.getHeaders("Authorization"));
   if(headers.size()!=1||!headers.getFirst().startsWith("Bearer "))throw new IntakeProblem(401,"UNAUTHENTICATED","request");
-  return access.authorize(auth.verifyAccessToken(headers.getFirst().substring(7)),true,"mghp_chuyen_vien");
+  return access.management(auth.verifyAccessToken(headers.getFirst().substring(7)));
  }
  private JsonNode body(HttpServletRequest r)throws IOException {
   try{if(r.getContentType()==null||!MediaType.APPLICATION_JSON.includes(MediaType.parseMediaType(r.getContentType())))throw new IntakeProblem(415,"UNSUPPORTED_MEDIA_TYPE","body");}catch(InvalidMediaTypeException e){throw new IntakeProblem(415,"UNSUPPORTED_MEDIA_TYPE","body");}
@@ -56,7 +57,7 @@ class EvaluationController {
  private ResponseEntity<?> reply(ApplicationReads.Detail d,int status,boolean location){return reply(d,status,location,true);}
  private ResponseEntity<?> reply(ApplicationReads.Detail d,int status,boolean location,boolean tag){
   var builder=ResponseEntity.status(status).cacheControl(CacheControl.noStore());
-  if(tag)builder.eTag(d.tag());if(location)builder.location(URI.create("/api/ctsv/mghp/danh-gia/"+((Map<?,?>)d.body()).get("id")));
+  if(tag)builder.eTag(d.tag());if(location)builder.location(URI.create("/api/ctsv/mghp/quan-ly/danh-gia/"+((Map<?,?>)d.body()).get("id")));
   return builder.body(d.body());
  }
 }

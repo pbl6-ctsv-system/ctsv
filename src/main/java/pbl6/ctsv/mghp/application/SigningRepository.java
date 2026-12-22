@@ -24,6 +24,7 @@ class SigningRepository {
   // An applock as the first SQL statement otherwise returns -999 even inside TransactionTemplate.
   jdbc.query("SELECT TOP(0) id FROM dbo.lan_goi_dich_vu_ky",(org.springframework.jdbc.core.RowCallbackHandler)row->{});
  }
+ boolean mghpVersion(long version){em.flush();return Boolean.TRUE.equals(jdbc.queryForObject("SELECT CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.phien_ban_van_ban v JOIN dbo.van_ban d ON d.id=v.van_ban_id JOIN dbo.mghp_lien_ket_phien_ban_van_ban l ON l.phien_ban_van_ban_dung_chung_id=v.id WHERE v.id=? AND d.ma_phan_he=N'MGHP') THEN 1 ELSE 0 END AS bit)",Boolean.class,version));}
  List<Long> documentsForFile(long file){return jdbc.queryForList("""
   SELECT v.id FROM dbo.phien_ban_van_ban v JOIN dbo.van_ban d ON d.id=v.van_ban_id
   WHERE d.ma_phan_he=N'MGHP' AND (v.tep_goc_id=? OR EXISTS(
@@ -158,15 +159,13 @@ class SigningRepository {
  long addAuthorization(Step step,long user,String reference,Long file,java.time.Instant effective,java.time.Instant expires){return jdbc.queryForObject("INSERT dbo.uy_quyen_ky(buoc_ky_id,loai_uy_quyen,email_nguoi_duoc_uy_quyen_ky,tham_chieu_minh_chung,tep_minh_chung_id,trang_thai,thoi_diem_uy_quyen,thoi_diem_het_han,nguoi_ghi_nhan_id,thoi_diem_ghi_nhan) VALUES(?,N'send_for_selected_signer',?,?,?,N'active',?,?,?,SYSUTCDATETIME());SELECT CAST(SCOPE_IDENTITY() AS bigint)",Long.class,step.id,step.email,reference,file,effective.atOffset(java.time.ZoneOffset.UTC),expires==null?null:expires.atOffset(java.time.ZoneOffset.UTC),user);}
  void revokeAuthorization(long id,long actor,String reason){jdbc.update("UPDATE dbo.uy_quyen_ky SET trang_thai=N'revoked',thoi_diem_thu_hoi=SYSUTCDATETIME(),ly_do_thu_hoi=? WHERE id=? AND trang_thai=N'active'",reason,id);}
  String listFilter(boolean manager,boolean pp,boolean pht,boolean mine,String status){
-  String scope=manager&&!mine?"1=1":"EXISTS(SELECT 1 FROM dbo.buoc_ky s WHERE s.yeu_cau_ky_id=q.id AND s.nguoi_dung_noi_bo_id=@user AND ("+
-   (manager?"s.vai_tro_nguoi_ky=N'chuyen_vien'":"1=0")+(pp?" OR s.vai_tro_nguoi_ky=N'pho_phong'":"")+(pht?" OR s.vai_tro_nguoi_ky=N'pho_hieu_truong'":"")+"))";
+  String scope=manager&&!mine?"1=1":"EXISTS(SELECT 1 FROM dbo.buoc_ky s WHERE s.yeu_cau_ky_id=q.id AND s.nguoi_dung_noi_bo_id=@user)";
   return " WHERE q.phien_ban_adapter=N'ctsv-p11-v1' AND ("+scope+")"+(status==null?"":" AND (q.trang_thai=@state OR (@state=N'needs_support' AND q.trang_thai IN(N'failed',N'unknown')))");
  }
  String listFilter(boolean manager,boolean pp,boolean pht,boolean mine,String status,String view){
   String filter=listFilter(manager,pp,pht,mine,status);
   if("all".equals(view))return filter;
-  String roles=(manager?"s.vai_tro_nguoi_ky=N'chuyen_vien'":"1=0")+(pp?" OR s.vai_tro_nguoi_ky=N'pho_phong'":"")+(pht?" OR s.vai_tro_nguoi_ky=N'pho_hieu_truong'":"");
-  String step=" EXISTS(SELECT 1 FROM dbo.buoc_ky s WHERE s.yeu_cau_ky_id=q.id AND s.nguoi_dung_noi_bo_id=@user AND ("+roles+") AND ";
+  String step=" EXISTS(SELECT 1 FROM dbo.buoc_ky s WHERE s.yeu_cau_ky_id=q.id AND s.nguoi_dung_noi_bo_id=@user AND ";
   if("handled".equals(view))return filter+" AND "+step+"s.trang_thai=N'completed')";
   return filter+" AND q.trang_thai IN(N'prepared',N'waiting_next') AND "+step+"s.trang_thai=N'waiting' AND NOT EXISTS(SELECT 1 FROM dbo.buoc_ky prev WHERE prev.yeu_cau_ky_id=q.id AND prev.thu_tu_ky<s.thu_tu_ky AND prev.trang_thai<>N'completed') AND EXISTS(SELECT 1 FROM dbo.uy_quyen_ky au WHERE au.buoc_ky_id=s.id AND au.trang_thai=N'active' AND au.thoi_diem_uy_quyen<=SYSUTCDATETIME() AND (au.thoi_diem_het_han IS NULL OR au.thoi_diem_het_han>SYSUTCDATETIME()))) AND EXISTS(SELECT 1 FROM dbo.mghp_lien_ket_phien_ban_van_ban l WHERE l.phien_ban_van_ban_dung_chung_id=q.phien_ban_van_ban_id AND l.trang_thai=N'current')";
  }

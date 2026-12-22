@@ -11,6 +11,16 @@
 - Không tự thay Q01–Q08 hoặc các quyết định MGHP đã duyệt; mọi thay đổi nghiệp vụ phải nằm trong phạm vi owner giao.
 - Tài liệu MGHP cục bộ ở `docs/mghp`; giữ thư mục này ngoài Git, không force-add. Tài liệu dùng chung ở `docs/shared`.
 
+## AUTHZ dùng chung — owner14/12/2026
+
+- Theo `docs/shared/authz-team-handover.md` hiện hành: Auth xác thực (L0), Foundation quyết định quyền hiệu lực qua public `FoundationAuthzPort` (L1), MGHP kiểm sở hữu/phân công/trạng thái/CAS (L2). Không dùng role legacy hoặc JOIN bảng cấp quyền để cho phép thao tác MGHP.
+- API nghiệp vụ dùng `/api/ctsv/mghp/quan-ly/**`, cá nhân dùng `/api/ctsv/mghp/ca-nhan/**`. Handler mới phải khai báo permission trong `MghpEndpointPolicy`; chưa khai báo thì từ chối. URL API cũ đã nghỉ; deep-link frontend cũ được chuyển ngữ cảnh.
+- Admin hỗ trợ dùng permission `ctsv.signing.support` của `admin_ctsv/CTSV`, prefix `/api/ctsv/nen-tang/quan-tri/ky-so/mghp/**`; không suy quyền ký thay hoặc đọc hồ sơ/PDF sinh viên.
+- Giữ đúng ownership/non-draft404, người được giao bước ký, nguồn niêm phong và lịch sử. Nhãn CV/PP/PHT trong bước ký là trách nhiệm nghiệp vụ, không là nguồn cấp quyền.
+- FE dùng MGHP plugin/AuthzStore và HTTP helper chung; nút thao tác là giao của permission với điều kiện nghiệp vụ/allowedActions. Không tạo cache/quyền JWT hoặc probe role cũ riêng.
+- Tệp mới có scope `module:mghp`; không lấy file của module khác để tái gắn, kể cả file legacy còn liên kết văn bản cũ. Giữ kiểm lại quyền trước khi trả PDF sau tải mạng.
+- Khi dùng transaction-owned SQL app-lock, tự materialize SQL transaction bằng table SELECT trước khóa; không phụ thuộc truy vấn của authorization. Quyền mới không thay CAS/idempotency hay quy trình V1/V2/P10/P11/P12.
+
 <a id="p11-signing-memory-20261123"></a>
 
 ## 12. P11 ký số MGHP — quyết định owner23/11/2026

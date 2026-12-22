@@ -54,12 +54,14 @@ class FileConfiguration {
     StandardServletMultipartResolver fileMultipartResolver() {
         var evidence=PathPatternParser.defaultInstance.parse(FileController.ROOT+"/minh-chung");
         var document=PathPatternParser.defaultInstance.parse(FileController.ROOT+"/van-ban");
+        var mghpEvidence=PathPatternParser.defaultInstance.parse("/api/ctsv/mghp/ca-nhan/tep/minh-chung");
+        var mghpDocument=PathPatternParser.defaultInstance.parse("/api/ctsv/mghp/quan-ly/tep/van-ban");
         return new StandardServletMultipartResolver() {
             @Override public boolean isMultipart(HttpServletRequest request) {
                 if ("POST".equals(request.getMethod())) {
                     var path=ServletRequestPathUtils.hasParsedRequestPath(request) ? ServletRequestPathUtils.getParsedRequestPath(request)
                         : ServletRequestPathUtils.parseAndCache(request);
-                    if (evidence.matches(path.pathWithinApplication()) || document.matches(path.pathWithinApplication())) return false;
+                    if (evidence.matches(path.pathWithinApplication()) || document.matches(path.pathWithinApplication())||mghpEvidence.matches(path.pathWithinApplication())||mghpDocument.matches(path.pathWithinApplication())) return false;
                 }
                 return super.isMultipart(request);
             }

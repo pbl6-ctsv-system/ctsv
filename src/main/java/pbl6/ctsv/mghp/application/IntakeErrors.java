@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.*;
 import pbl6.ctsv.auth.AuthFailure;
 import pbl6.ctsv.foundation.api.FoundationAccess;
 
-@RestControllerAdvice(assignableTypes={BackpayController.class,ReviewContinuationController.class,EvidenceLifecycleController.class,ApplicationController.class,OnlineChecklistController.class,EvaluationController.class,BenefitController.class,DecisionController.class,SigningController.class,SigningSupportController.class,SigningCertificateController.class,PublicationController.class,PortalController.class,RoundFilterController.class,RoundArchiveController.class})
+@RestControllerAdvice(assignableTypes={MghpFileController.class,BackpayController.class,ReviewContinuationController.class,EvidenceLifecycleController.class,ApplicationController.class,OnlineChecklistController.class,EvaluationController.class,BenefitController.class,DecisionController.class,SigningController.class,SigningSupportController.class,SigningCertificateController.class,PublicationController.class,PortalController.class,RoundFilterController.class,RoundArchiveController.class})
 class IntakeErrors {
     @ExceptionHandler(pbl6.ctsv.shared.files.FileProblem.class)
     ResponseEntity<?> file(pbl6.ctsv.shared.files.FileProblem error,HttpServletRequest req) {
@@ -45,7 +45,7 @@ class IntakeErrors {
         var http=HttpStatus.valueOf(status);
         var p=ProblemDetail.forStatusAndDetail(http,http.getReasonPhrase());
         p.setInstance(URI.create(req.getRequestURI()));
-        p.setProperty("code",code);
+        p.setProperty("code",code);p.setProperty("errorCode",status==404&&"NOT_FOUND".equals(code)?"RESOURCE_NOT_FOUND":code);p.setProperty("authzAction",status==401?"RELOGIN":"NONE");p.setProperty("timestamp",java.time.Instant.now().toString());p.setType(URI.create("https://ctsv.dut.udn.vn/errors/"+code.toLowerCase(Locale.ROOT).replace('_','-')));
         p.setProperty("traceId",UUID.randomUUID().toString());
         if(status==400)p.setProperty("errors",List.of(Map.of("field",field==null?"request":field,
             "code",code,"message",http.getReasonPhrase())));

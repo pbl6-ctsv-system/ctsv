@@ -3,18 +3,19 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.*;
+import pbl6.ctsv.mghp.authz.*;
 import static org.mockito.Mockito.*;
 import static org.assertj.core.api.Assertions.*;
 class SigningSupportAccessTest {
- @Test void requiresSeparateActiveGlobalBusinessGrant(){
-  var foundation=mock(FoundationAccess.class);var roles=mock(FoundationRoleAccess.class);
+ @Test void requiresApprovedPlatformPermissionWithoutBusinessGrant(){
+  var foundation=mock(FoundationAccess.class);var actors=mock(MghpActors.class);var permissions=mock(MghpAuthorization.class);
   var p=new AuthAccess.Principal("local",UUID.randomUUID(),1);var identity=new FoundationAccess.Identity(71,null,p);
-  when(foundation.identify(p,true)).thenReturn(identity);
-  when(roles.findActiveGlobalRole(71,"MGHP","mghp_quan_tri_ky")).thenReturn(Optional.empty());
-  var access=new SigningSupportAccess(foundation,roles,mock(AuthAccess.class));
-  assertThatThrownBy(()->access.require(p)).hasMessage("FORBIDDEN");
-  when(roles.findActiveGlobalRole(71,"MGHP","mghp_quan_tri_ky")).thenReturn(Optional.of(new FoundationRoleAccess.ActiveRole(88)));
+  when(actors.actor(p)).thenReturn(identity);
+  doThrow(new MghpAuthorization.Failure(403,"PERMISSION_DENIED","NONE")).when(permissions).requirePlatform(71,"ctsv.signing.support");
+  var access=new SigningSupportAccess(foundation,actors,permissions,mock(AuthAccess.class));
+  assertThatThrownBy(()->access.require(p)).hasMessage("PERMISSION_DENIED");
+  doNothing().when(permissions).requirePlatform(71,"ctsv.signing.support");
   assertThat(access.require(p)).isEqualTo(identity);
-  verify(foundation,times(2)).identify(p,true);
+  verify(permissions,times(2)).requirePlatform(71,"ctsv.signing.support");verifyNoInteractions(foundation);
  }
 }

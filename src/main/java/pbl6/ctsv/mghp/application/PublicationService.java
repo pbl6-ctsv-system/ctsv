@@ -1,4 +1,5 @@
 package pbl6.ctsv.mghp.application;
+import pbl6.ctsv.mghp.authz.MghpActors;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.*;import java.util.*;
 import org.springframework.stereotype.Service;import org.springframework.beans.factory.ObjectProvider;
@@ -15,11 +16,11 @@ class PublicationService {
  record Published(Map<String,Object> body,boolean created){}
  record Prepared(List<PublicationRules.DocumentProof> docs,String tag,Publication replay){}
  final PublicationRepository r;final PublicationReads reads;final DecisionRepository decisions;final EvaluationRepository evaluations;
- final ReviewContinuationService continuations;final IntakeConfiguration config;final FoundationAccess access;final ObjectProvider<ManagedFiles> files;final Clock clock;final TransactionTemplate tx;
- PublicationService(ReviewContinuationService continuations,PublicationRepository r,PublicationReads reads,DecisionRepository decisions,EvaluationRepository evaluations,IntakeConfiguration config,FoundationAccess access,ObjectProvider<ManagedFiles> files,Clock clock,PlatformTransactionManager manager){this.continuations=continuations;this.r=r;this.reads=reads;this.decisions=decisions;this.evaluations=evaluations;this.config=config;this.access=access;this.files=files;this.clock=clock;tx=new TransactionTemplate(manager);}
+ final ReviewContinuationService continuations;final IntakeConfiguration config;final MghpActors access;final ObjectProvider<ManagedFiles> files;final Clock clock;final TransactionTemplate tx;
+ PublicationService(ReviewContinuationService continuations,PublicationRepository r,PublicationReads reads,DecisionRepository decisions,EvaluationRepository evaluations,IntakeConfiguration config,MghpActors access,ObjectProvider<ManagedFiles> files,Clock clock,PlatformTransactionManager manager){this.continuations=continuations;this.r=r;this.reads=reads;this.decisions=decisions;this.evaluations=evaluations;this.config=config;this.access=access;this.files=files;this.clock=clock;tx=new TransactionTemplate(manager);}
  Published publish(AuthAccess.Principal principal,long version,JsonNode body,String tag){
   shape(body,List.of("code","publicNote"));String code=text(body.get("code"),"code",128,true),note=text(body.get("publicNote"),"publicNote",4000,false);
-  var prepared=tx.execute(s->{access.authorize(principal,true,"mghp_chuyen_vien");if(tag==null)throw new IntakeProblem(428,"PRECONDITION_REQUIRED","If-Match");var old=r.publication(version);if(old!=null){same(old,code,note);return new Prepared(List.of(),null,old);}var context=reads.context(version);ApplicationReads.matchTag(context.tag(),tag);if(!Boolean.TRUE.equals(context.body().get("canPublish")))throw IntakeProblem.conflict("PUBLICATION_NOT_READY");return new Prepared(r.proofs(version),context.tag(),null);});
+  var prepared=tx.execute(s->{access.management(principal);if(tag==null)throw new IntakeProblem(428,"PRECONDITION_REQUIRED","If-Match");var old=r.publication(version);if(old!=null){same(old,code,note);return new Prepared(List.of(),null,old);}var context=reads.context(version);ApplicationReads.matchTag(context.tag(),tag);if(!Boolean.TRUE.equals(context.body().get("canPublish")))throw IntakeProblem.conflict("PUBLICATION_NOT_READY");return new Prepared(r.proofs(version),context.tag(),null);});
   if(prepared.replay!=null)return new Published(reads.publication(prepared.replay),false);
   // Network happens between short SQL transactions. No signing or CA call occurs here.
   var storage=files.getIfAvailable();if(storage==null)throw new IntakeProblem(503,"DEPENDENCY_UNAVAILABLE","file");
@@ -33,7 +34,7 @@ class PublicationService {
     ||!checked.signatures().subList(0,before.signatures().size()).equals(before.signatures())
     ||pdf.bytes().length<=prior.bytes().length||!Arrays.equals(prior.bytes(),Arrays.copyOf(pdf.bytes(),prior.bytes().length)))throw IntakeProblem.conflict("PUBLICATION_PDF_INVALID");
   }
-  return tx.execute(s->{var actor=access.authorize(principal,true,"mghp_chuyen_vien");config.lockWrites();var v=decisions.find(DecisionEntities.Version.class,version);var root=decisions.find(DecisionEntities.Root.class,v.rootId);config.lock(root.roundId);decisions.lockRoot(root.id);decisions.refresh(v);
+  return tx.execute(s->{var actor=access.management(principal);config.lockWrites();var v=decisions.find(DecisionEntities.Version.class,version);var root=decisions.find(DecisionEntities.Root.class,v.rootId);config.lock(root.roundId);decisions.lockRoot(root.id);decisions.refresh(v);
    var old=r.publication(version);if(old!=null){same(old,code,note);return new Published(reads.publication(old),false);}
    var current=reads.context(version);ApplicationReads.matchTag(current.tag(),prepared.tag);if(!Boolean.TRUE.equals(current.body().get("canPublish"))||!prepared.docs.equals(r.proofs(version)))throw IntakeProblem.conflict("PUBLICATION_NOT_READY");
    if(!r.rows("SELECT id FROM dbo.mghp_cong_bo WHERE ma_cong_bo=?",code).isEmpty())throw IntakeProblem.conflict("PUBLICATION_CONFLICT");

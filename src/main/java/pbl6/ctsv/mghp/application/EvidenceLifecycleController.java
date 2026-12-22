@@ -1,4 +1,5 @@
 package pbl6.ctsv.mghp.application;
+import pbl6.ctsv.mghp.authz.MghpActors;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,12 +15,12 @@ import pbl6.ctsv.foundation.api.FoundationAccess;
 import static pbl6.ctsv.mghp.application.IntakeRules.*;
 import static pbl6.ctsv.mghp.application.IntakeProblem.invalid;
 
-@RestController @RequestMapping("/api/ctsv/mghp")
+@RestController @RequestMapping("/api/ctsv/mghp/{mghpArea:quan-ly|ca-nhan}")
 @ConditionalOnProperty(name="ctsv.mghp.applications.enabled",havingValue="true")
 class EvidenceLifecycleController {
- final AuthAccess auth;final FoundationAccess access;final EvidenceContextService contexts;
+ final AuthAccess auth;final MghpActors access;final EvidenceContextService contexts;
  final EvidenceExistingPaperService existingPaper;final EvidenceRequestService requests;final EvidenceResponseWriter responses;final EvidenceVerificationService verification;final EvidenceObligationService obligations;final EvidenceDashboard dashboard;final TransactionTemplate tx;final ObjectMapper json;
- EvidenceLifecycleController(AuthAccess auth,FoundationAccess access,EvidenceContextService contexts,EvidenceRequestService requests,EvidenceResponseWriter responses,EvidenceVerificationService verification,EvidenceObligationService obligations,EvidenceExistingPaperService existingPaper,EvidenceDashboard dashboard,PlatformTransactionManager manager,ObjectMapper json){
+ EvidenceLifecycleController(AuthAccess auth,MghpActors access,EvidenceContextService contexts,EvidenceRequestService requests,EvidenceResponseWriter responses,EvidenceVerificationService verification,EvidenceObligationService obligations,EvidenceExistingPaperService existingPaper,EvidenceDashboard dashboard,PlatformTransactionManager manager,ObjectMapper json){
   this.existingPaper=existingPaper;this.auth=auth;this.access=access;this.contexts=contexts;this.requests=requests;this.responses=responses;this.verification=verification;this.obligations=obligations;this.dashboard=dashboard;tx=new TransactionTemplate(manager);
   this.json=json.copy().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
  }
@@ -46,9 +47,9 @@ class EvidenceLifecycleController {
  @PostMapping("/minh-chung/ra-soat") ResponseEntity<?> scan(HttpServletRequest h)throws IOException{var p=principal(h);var n=body(h);return ok(tx.execute(s->obligations.scan(staff(p),n)));}
  ResponseEntity<?> close(String id,HttpServletRequest h,boolean cancel)throws IOException{var p=principal(h);var n=body(h);return tagged(tx.execute(s->requests.close(staff(p),id(id,"request"),n,h.getHeader("If-Match"),cancel)),200);}
  @PostMapping("/minh-chung/nghia-vu/{duty}/xac-nhan-giay-cu") ResponseEntity<?> existing(@PathVariable String duty,HttpServletRequest h)throws IOException{var p=principal(h);var n=body(h);return tagged(tx.execute(s->existingPaper.confirm(staff(p),id(duty,"duty"),n,h.getHeader("If-Match"))),201);}
- FoundationAccess.Identity actor(AuthAccess.Principal p){try{return staff(p);}catch(FoundationAccess.Failure f){if(f.status()!=403)throw f;return student(p);}}
- FoundationAccess.Identity staff(AuthAccess.Principal p){var a=access.authorize(p,true,"mghp_chuyen_vien");return new FoundationAccess.Identity(a.userId(),null,a.principal());}
- FoundationAccess.Identity student(AuthAccess.Principal p){var a=access.authorize(p,true,null);if(a.studentId()==null)throw new IntakeProblem(403,"FORBIDDEN","request");return a;}
+ FoundationAccess.Identity actor(AuthAccess.Principal p){return access.actor(p);}
+ FoundationAccess.Identity staff(AuthAccess.Principal p){var a=access.management(p);return new FoundationAccess.Identity(a.userId(),null,a.principal());}
+ FoundationAccess.Identity student(AuthAccess.Principal p){return access.personal(p);}
  AuthAccess.Principal principal(HttpServletRequest h){var v=Collections.list(h.getHeaders("Authorization"));if(v.size()!=1||!v.getFirst().startsWith("Bearer "))throw new IntakeProblem(401,"UNAUTHENTICATED","request");return auth.verifyAccessToken(v.getFirst().substring(7));}
  void query(HttpServletRequest h,String...keys){var allow=Set.of(keys);for(var p:h.getParameterMap().entrySet())if(!allow.contains(p.getKey())||p.getValue().length!=1)throw invalid("query");if(h.getContentLengthLong()>0||h.getHeader("Transfer-Encoding")!=null)throw invalid("body");}
  JsonNode body(HttpServletRequest h)throws IOException{

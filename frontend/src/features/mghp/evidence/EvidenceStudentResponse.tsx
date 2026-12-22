@@ -1,3 +1,4 @@
+import {useMghpCan} from '../api/MghpPermissions';
 import {useEffect,useRef,useState} from 'react';
 import {PdfViewer} from '../../../shared/ui/pdf';
 import {SigningDialog} from '../signing/SigningDialog';
@@ -5,6 +6,7 @@ import {officialResponse,hasPreparedPdf} from './model.mjs';
 import type {ChildProps,Row} from './types';
 import css from './Evidence.module.css';
 export function EvidenceStudentResponse({api,client,resource,busy,run,changed}:ChildProps){
+ const canInteract=useMghpCan('mghp.self.interact');
  const request=resource.data;const [draft,setDraft]=useState<Record<string,Row>>({}),[confirm,setConfirm]=useState(false),[options,setOptions]=useState<Record<string,Row[]>>({}),[preview,setPreview]=useState<Row|null>(null);
  const op=useRef(crypto.randomUUID());const dirty=Object.keys(draft).length>0&&request.status==='open';
  useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
@@ -31,7 +33,7 @@ export function EvidenceStudentResponse({api,client,resource,busy,run,changed}:C
   </section>;})}
   {preview&&<section className={css.card}><div className={css.head}><h3>{preview.title}</h3><button onClick={()=>setPreview(null)}>Đóng phần xem PDF</button></div><PdfViewer key={preview.fileId} client={client} fileId={preview.fileId} title={preview.title}/></section>}
   <p className={css.muted}>Bản đang soạn chưa được gửi; lựa chọn trên form không được lưu qua làm mới trang. PDF chỉ được gắn vào phản hồi khi bạn xác nhận Gửi.</p>
-  <button className={css.primary} disabled={busy} onClick={()=>setConfirm(true)}>Xem lại và gửi bổ sung</button>
-  {confirm&&<SigningDialog title="Gửi phản hồi bổ sung chính thức" busy={busy} onClose={()=>setConfirm(false)}><p><strong>{provided.length} / {request.items.length} giấy đã chuẩn bị.</strong></p>{missing>0&&<p className={css.notice+' '+css.warning}>Còn {missing} giấy chưa cung cấp. Hệ thống vẫn nhận một phản hồi thiếu giấy để chuyên viên xử lý; không tự coi nghĩa vụ đã đáp ứng.</p>}<ul>{request.items.map((item:Row)=><li key={item.id}>{item.duty.typeName}: {hasPreparedPdf(draft[item.id])?'Có PDF':'Chưa cung cấp'}</li>)}</ul><p>Sau khi gửi, bạn không thể sửa hoặc gửi thêm trong yêu cầu này. Chuyên viên có thể mở vòng mới khi còn điều kiện xử lý.</p><div className={css.dialogActions}><button disabled={busy} onClick={()=>setConfirm(false)}>Quay lại bổ sung</button><button disabled={busy} className={css.primary} onClick={()=>void send()}>{busy?'Đang gửi…':'Gửi chính thức'}</button></div></SigningDialog>}
+  <button className={css.primary} disabled={busy||!canInteract} onClick={()=>setConfirm(true)}>Xem lại và gửi bổ sung</button>
+  {confirm&&<SigningDialog title="Gửi phản hồi bổ sung chính thức" busy={busy} onClose={()=>setConfirm(false)}><p><strong>{provided.length} / {request.items.length} giấy đã chuẩn bị.</strong></p>{missing>0&&<p className={css.notice+' '+css.warning}>Còn {missing} giấy chưa cung cấp. Hệ thống vẫn nhận một phản hồi thiếu giấy để chuyên viên xử lý; không tự coi nghĩa vụ đã đáp ứng.</p>}<ul>{request.items.map((item:Row)=><li key={item.id}>{item.duty.typeName}: {hasPreparedPdf(draft[item.id])?'Có PDF':'Chưa cung cấp'}</li>)}</ul><p>Sau khi gửi, bạn không thể sửa hoặc gửi thêm trong yêu cầu này. Chuyên viên có thể mở vòng mới khi còn điều kiện xử lý.</p><div className={css.dialogActions}><button disabled={busy} onClick={()=>setConfirm(false)}>Quay lại bổ sung</button><button disabled={busy||!canInteract} className={css.primary} onClick={()=>void send()}>{busy?'Đang gửi…':'Gửi chính thức'}</button></div></SigningDialog>}
  </>;
 }

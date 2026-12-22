@@ -61,7 +61,9 @@ export function visibleNavigation(functions,access,scholarship=null) {
  if(access?.shcnClassMinutesRead===true)capabilities.add('shcnClassMinutesRead');
  if(access?.shcnFacultyReportRead===true)capabilities.add('shcnFacultyReportRead');
  if(access?.shcnRecommendationsRead===true)capabilities.add('shcnRecommendationsRead');
- if(access)capabilities.add('ctsvIdentity');
+ // Legacy compatibility only: an unrelated subsystem identity is not an MGHP inbox grant.
+ // Scoped MGHP routes use the live AuthzStore plugin and are redirected before this adapter.
+ if(access?.student||access?.mghpSpecialist||access?.ctsvRoleAdmin||access?.mghpSigning||access?.mghpSigningAdmin||access?.mghpLeadershipReports)capabilities.add('ctsvIdentity');
  if(scholarship?.specialist===true)capabilities.add('hocBongSpecialist');
  return navigationItems.filter(item=>item.allow.some(permission=>capabilities.has(permission)))
   .map(item=>access?.student===true&&item.studentView&&!(item.preferSpecialist&&access?.mghpSpecialist)?{...item,view:item.studentView,label:item.studentLabel??item.label}:item);

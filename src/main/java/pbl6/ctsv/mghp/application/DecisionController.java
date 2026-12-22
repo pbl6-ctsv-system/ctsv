@@ -1,4 +1,5 @@
 package pbl6.ctsv.mghp.application;
+import pbl6.ctsv.mghp.authz.MghpActors;
 
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.*;
@@ -16,19 +17,19 @@ import pbl6.ctsv.foundation.api.FoundationAccess;
 import static pbl6.ctsv.mghp.application.IntakeRules.*;
 import static pbl6.ctsv.mghp.application.IntakeProblem.invalid;
 
-@RestController @RequestMapping("/api/ctsv/mghp")
+@RestController @RequestMapping("/api/ctsv/mghp/{mghpArea:quan-ly|ca-nhan}")
 @ConditionalOnProperty(name="ctsv.mghp.applications.enabled",havingValue="true")
 class DecisionController {
- final AuthAccess auth;final FoundationAccess access;final DecisionService service;final DecisionReads reads;
+ final AuthAccess auth;final MghpActors access;final DecisionService service;final DecisionReads reads;
  final TransactionTemplate tx;final ObjectMapper json;
- DecisionController(AuthAccess auth,FoundationAccess access,DecisionService service,DecisionReads reads,PlatformTransactionManager manager,ObjectMapper json){
+ DecisionController(AuthAccess auth,MghpActors access,DecisionService service,DecisionReads reads,PlatformTransactionManager manager,ObjectMapper json){
   this.auth=auth;this.access=access;this.service=service;this.reads=reads;this.tx=new TransactionTemplate(manager);
   this.json=json.copy().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
  }
  FoundationAccess.Identity actor(HttpServletRequest r){
   var h=Collections.list(r.getHeaders("Authorization"));
   if(h.size()!=1||!h.getFirst().startsWith("Bearer "))throw new IntakeProblem(401,"UNAUTHENTICATED","request");
-  return access.authorize(auth.verifyAccessToken(h.getFirst().substring(7)),true,"mghp_chuyen_vien");
+  return access.management(auth.verifyAccessToken(h.getFirst().substring(7)));
  }
  JsonNode body(HttpServletRequest r)throws IOException{
   try{if(r.getContentType()==null||!MediaType.APPLICATION_JSON.includes(MediaType.parseMediaType(r.getContentType())))throw new IntakeProblem(415,"UNSUPPORTED_MEDIA_TYPE","body");}
@@ -44,7 +45,7 @@ class DecisionController {
  }
  int page(HttpServletRequest r){return IntakeRules.page(r.getParameter("page"),"page",0,0,Integer.MAX_VALUE);}
  int size(HttpServletRequest r){return IntakeRules.page(r.getParameter("size"),"size",20,1,100);}
- ResponseEntity<?> reply(ApplicationReads.Detail d,int status,boolean location){var b=ResponseEntity.status(status).cacheControl(CacheControl.noStore()).eTag(d.tag());if(location)b.location(URI.create("/api/ctsv/mghp/phien-ban-quyet-dinh/"+d.body().get("id")));return b.body(d.body());}
+ ResponseEntity<?> reply(ApplicationReads.Detail d,int status,boolean location){var b=ResponseEntity.status(status).cacheControl(CacheControl.noStore()).eTag(d.tag());if(location)b.location(URI.create("/api/ctsv/mghp/quan-ly/phien-ban-quyet-dinh/"+d.body().get("id")));return b.body(d.body());}
  @PostMapping("/quyet-dinh") ResponseEntity<?> create(HttpServletRequest r)throws IOException{
   query(r);var body=body(r);var result=tx.execute(s->service.create(actor(r),body));return reply(result.detail(),result.created()?201:200,true);
  }

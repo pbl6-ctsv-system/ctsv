@@ -151,12 +151,13 @@ class IntakeRepository {
     String fileHash(long owner,long file,Application root) {
         var stored=row("""
             SELECT f.nguoi_so_huu_id owner,f.trang_thai_luu_tru state,f.kieu_noi_dung mime,f.sha256 hash,
-                f.thoi_diem_xoa deleted,f.kich_thuoc_tep size,
+                f.thoi_diem_xoa deleted,f.kich_thuoc_tep size,f.pham_vi_hien_thi fileScope,
                 (SELECT COUNT(*) FROM dbo.luot_tai_tep u WHERE u.tep_id=f.id AND u.loai_tep='evidence'
                    AND u.trang_thai='committed' AND u.nguoi_dung_id=f.nguoi_so_huu_id) evidence
             FROM dbo.tep_dinh_kem f WITH(UPDLOCK,HOLDLOCK) WHERE f.id=?
             """,file);
         if(!Objects.equals(stored.get("owner"),owner)) throw IntakeProblem.missing();
+        if(stored.get("fileScope") instanceof String scope&&scope.startsWith("module:")&&!MghpFiles.SCOPE.equals(scope))throw IntakeProblem.missing();
         if(!"available".equals(stored.get("state")) || !"application/pdf".equals(stored.get("mime"))
             || stored.get("deleted")!=null || !(stored.get("size") instanceof Long size) || size<1 || size>10_000_000
             || !(stored.get("hash") instanceof String hash) || !hash.matches("[0-9a-f]{64}")

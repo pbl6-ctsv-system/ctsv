@@ -4,3 +4,32 @@
 /* Shared desktop surfaces; state-specific backgrounds retain precedence. */
 .workspace{padding:0}
 :where(.card){background:var(--color-surface);box-shadow:0 2px 10px #0d355604}
+
+/* Specialist management only; personal screens retain their existing layout. */
+
+:global([data-mghp-management]) .workspace{display:grid;gap:22px}
+:global([data-mghp-management]) .header{margin:0;align-items:center}
+:global([data-mghp-management]) .tabs{margin:0;gap:4px}
+:global([data-mghp-management]) .tabs button{padding:12px 16px;border-bottom-width:2px;color:var(--color-text-muted)}
+:global([data-mghp-management]) .tabs button[aria-selected=true]{color:var(--color-primary);border-bottom-color:var(--color-primary)}
+:global([data-mghp-management]) .card{margin:0;padding:22px;border-radius:9px;box-shadow:none;border-color:var(--color-border)}
+:global([data-mghp-management]) .kpis{gap:12px}
+:global([data-mghp-management]) .workspace .kpis>button,:global([data-mghp-management]) .workspace .kpis>div{padding:18px 20px;border-radius:8px;display:grid;justify-content:stretch;align-items:start;justify-items:start;gap:9px;border-color:var(--color-border)}
+:global([data-mghp-management]) .kpis strong{font-size:28px;color:var(--color-text)}
+:global([data-mghp-management]) .primary{background:var(--color-primary);border-color:var(--color-primary);color:white}
+:global([data-mghp-management]) .outline,:global([data-mghp-management]) .pager button{border-color:var(--color-border);color:var(--color-text)}
+:global([data-mghp-management]) .kpis>button:hover{border-color:var(--color-primary);background:var(--ed-accent-soft)}
+:global([data-mghp-management]) .badge{border-radius:5px;background:var(--ed-info-bg);color:var(--ed-info-text)}
+:global([data-mghp-management]) .scope,:global([data-mghp-management]) .note{margin:0;font-size:13px;color:var(--color-text-muted)}
+:global([data-mghp-management]) .grid{gap:22px}
+:global([data-mghp-management]) .tableWrap th{background:var(--ed-table-head)}
+:global([data-mghp-management]) .tableWrap td{vertical-align:middle}
+:global([data-mghp-management]) .compareChoices{gap:14px}
+:global([data-mghp-management]) .compareChoices label{border-color:var(--color-border);padding:14px;border-radius:7px}
+:global([data-mghp-management]) .search{gap:12px}
+:global([data-mghp-management]) .legend button{min-height:32px;padding:7px 0;border-radius:0}
+:global([data-mghp-management]) .barTrack{height:10px;background:var(--ed-panel)}
+:global([data-mghp-management]) .barRow>button{color:var(--color-primary)}
+:global([data-mghp-management]) .donutCount{fill:var(--color-text)}
+:global([data-mghp-management]) .pager{padding-top:16px;border-top:1px solid var(--color-border)}
+:global([data-mghp-management]) .row{gap:16px}

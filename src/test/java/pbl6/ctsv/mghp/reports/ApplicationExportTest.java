@@ -28,6 +28,18 @@ class ApplicationExportTest {
   assertThatThrownBy(()->ApplicationExport.Filter.parse(null,null,"waiting")).isInstanceOf(ReportsProblem.class);
   assertThat(ApplicationExport.Filter.parse(null,null,null).semesterIds()).isEmpty();
  }
+ @Test void roundSelectionSeparatesTwoRoundsInTheSameSemesterAndKeepsWorkbookScope()throws Exception{
+  var rows=List.of(item("1","1","1","10","M1","selected",true),item("2","2","1","11","M1","awaiting_council",false),item("3","3","1","11","M2","awaiting_council",false));
+  var one=data(rows,ApplicationExport.Filter.parse(null,"M1",null,"11"));
+  assertThat(one.rows()).extracting(ApplicationExport.Row::applicationId).containsExactly("2");
+  assertThat(data(rows,ApplicationExport.Filter.parse(null,null,null,"11,10")).rows()).hasSize(3);
+  assertThat(one.dataHash()).isNotEqualTo(data(rows,ApplicationExport.Filter.parse(null,"M1",null,"10")).dataHash());
+  try(var book=new XSSFWorkbook(new ByteArrayInputStream(ApplicationExportWorkbook.write(one)))){
+   assertThat(book.getSheetAt(0).getLastRowNum()).isEqualTo(1);
+   assertThat(book.getSheetAt(0).getRow(1).getCell(7).getStringCellValue()).isEqualTo("Đợt 11");
+   assertThat(book.getSheetAt(1).getRow(3).getCell(1).getStringCellValue()).isEqualTo("[11]");
+  }
+ }
  @Test void projectionUsesEvidenceOfEachStepAndNeverChangesRootEnums(){
   assertThat(ApplicationExport.state(Map.of("status","submitted","onlineStatus","pending","hardCopyStatus","not_transferred"),Map.of())).isEqualTo("submitted");
   assertThat(ApplicationExport.state(Map.of("onlineStatus","approved","hardCopyStatus","pending"),Map.of())).isEqualTo("approved_v1");

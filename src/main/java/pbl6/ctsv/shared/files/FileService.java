@@ -21,7 +21,6 @@ import pbl6.ctsv.foundation.api.FoundationAccess;
 
 final class FileService {
     private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(FileService.class);
-    private static final String SPECIALIST = "mghp_chuyen_vien";
     private final FoundationAccess access;
     private final ObjectProvider<PrivateFileStorage> storage;
     private final TransactionTemplate transaction;
@@ -40,70 +39,13 @@ final class FileService {
         this.policies = policies;
     }
 
-    FileMetadata.View upload(AuthAccess.Principal principal, boolean document, HttpServletRequest request) throws IOException {
-        long owner = transaction.execute(status -> {
-            var identity = access.authorize(principal,true,document ? SPECIALIST : null);
-            if (!document && identity.studentId()==null) throw new FileProblem(403,"FORBIDDEN");
-            return identity.userId();
-        });
-        if (request.getQueryString()!=null) throw FileProblem.invalid();
-        try {
-            if (request.getContentType()==null ||
-                !MediaType.MULTIPART_FORM_DATA.includes(MediaType.parseMediaType(request.getContentType()))) {
-                throw new FileProblem(415,"UNSUPPORTED_MEDIA_TYPE");
-            }
-        } catch (InvalidMediaTypeException failure) {
-            throw new FileProblem(415,"UNSUPPORTED_MEDIA_TYPE");
-        }
-        try (var lease = spool.open()) {
-            var input = receive(request,lease,PdfSpool.UPLOAD_LIMIT);
-            int pages = PdfValidation.pages(lease.path);
-            var remote = storage();
-            UUID id = UUID.randomUUID();
-            var attempt = new UploadLedger.Attempt(id,owner,remote.cloud(),remote.publicId("ctsv-mghp-"+id+".pdf"),
-                document ? "document" : "evidence",input.bytes(),PdfSpool.sha256(lease.path));
-            transaction.executeWithoutResult(status -> ledger.start(attempt));
-            try {
-                var asset = remote.upload(attempt.key(),lease.path,attempt.bytes());
-                return transaction.execute(status -> {
-                    var view = metadata.save(attempt,asset,pages,input.name());
-                    ledger.complete(attempt,Long.parseLong(view.id()),asset);
-                    return view;
-                });
-            } catch (RuntimeException failure) {
-                try {
-                    transaction.executeWithoutResult(status -> ledger.uncertain(attempt));
-                } catch (RuntimeException ledgerFailure) {
-                    LOG.warn("Upload state will be recovered from the pre-upload ledger");
-                }
-                LOG.warn("PDF upload awaiting reconciliation, attempt {}",id);
-                throw failure;
-            }
-        }
-    }
-
     @FunctionalInterface interface PdfResponse {
         void write(FileMetadata.Stored file, java.nio.file.Path verified) throws IOException;
     }
     private record Authorized(FileMetadata.Stored file,String scope){}
 
     void download(AuthAccess.Principal principal, long id, PdfResponse response) throws IOException {
-        var authorized = transaction.execute(status -> {
-            var identity = access.identify(principal,true);
-            var entry = metadata.get(id).orElseThrow(FileProblem::notFound);
-            var links = metadata.links(id,identity.studentId());
-            String scope=metadata.scope(id);
-            if(scope!=null&&scope.startsWith("module:")) {
-                var scoped=policies.orderedStream().filter(policy->scope.equals(policy.scope())).toList();
-                if(scoped.isEmpty()||!scoped.stream().allMatch(policy->policy.canRead(id,identity)))throw FileProblem.notFound();
-            } else if (!policies.orderedStream().filter(policy->policy.scope()==null).anyMatch(policy -> policy.canRead(id,identity))) {
-                // Keep the established evidence/template gate when no module grants this object.
-                access.authorize(principal,false,null);
-                if (!canRead(entry,links,identity)) throw FileProblem.notFound();
-            }
-            if (!"available".equals(entry.state()) || entry.deleted()) throw new FileProblem(409,"FILE_NOT_READY");
-            return new Authorized(entry,scope);
-        });
+        var authorized = transaction.execute(status -> authorize(principal,id));
         var file=authorized.file();
         var remote = storage();
         if (!remote.cloud().equals(file.cloud()) || !"raw".equals(file.resource()) ||
@@ -116,31 +58,32 @@ final class FileService {
             if (Files.size(lease.path)!=file.bytes() || !PdfSpool.sha256(lease.path).equals(file.hash())) {
                 throw FileProblem.integrity();
             }
-            if(authorized.scope()!=null&&authorized.scope().startsWith("module:"))transaction.executeWithoutResult(status->{
-                var identity=access.identify(principal,true);
-                var current=metadata.get(id).orElseThrow(FileProblem::notFound);
-                if(!Objects.equals(authorized.scope(),metadata.scope(id)))throw FileProblem.notFound();
-                var scoped=policies.orderedStream().filter(p->authorized.scope().equals(p.scope())).toList();
-                if(scoped.isEmpty()||!scoped.stream().allMatch(p->p.canRead(id,identity)))throw FileProblem.notFound();
-                if(!current.equals(file))throw FileProblem.integrity();
+            transaction.executeWithoutResult(status->{
+                var current=authorize(principal,id);
+                if(!Objects.equals(authorized.scope(),current.scope())||!current.file().equals(file))throw FileProblem.integrity();
             });
             response.write(file,lease.path);
         }
     }
 
-    private boolean canRead(FileMetadata.Stored entry, FileMetadata.Links links, FoundationAccess.Identity identity) {
-        if (!links.bound()) return Objects.equals(entry.owner(),identity.userId());
-        if (links.ownApplication() || links.publicTemplate() && identity.studentId()!=null) return true;
-        if (!links.application() && !links.template()) return false;
-        if (identity.studentId()==null) return true; // Already authorized as an MGHP specialist by FoundationAccess.
-        try {
-            // The online token-state check above also covers dual-role accounts.
-            access.authorize(identity.principal(),false,SPECIALIST);
-            return true;
-        } catch (FoundationAccess.Failure failure) {
-            if (failure.status()==403) return false;
-            throw failure;
+    private Authorized authorize(AuthAccess.Principal principal,long id) {
+        var identity=access.identify(principal,true);
+        var entry=metadata.get(id).orElseThrow(FileProblem::notFound);
+        String scope=metadata.scope(id);
+        if(scope!=null&&scope.startsWith("module:")) {
+            var scoped=policies.orderedStream().filter(p->scope.equals(p.scope())).toList();
+            if(scoped.isEmpty()||!scoped.stream().allMatch(p->p.canRead(id,identity)))throw FileProblem.notFound();
+        } else {
+            var decisions=policies.orderedStream().map(p->p.legacyDecision(id,identity)).filter(java.util.Optional::isPresent).map(java.util.Optional::get).toList();
+            if(!decisions.isEmpty()) {
+                if(decisions.stream().anyMatch(allow->!allow))throw FileProblem.notFound();
+            } else if(!policies.orderedStream().filter(p->p.scope()==null).anyMatch(p->p.canRead(id,identity))) {
+                var links=metadata.links(id,identity.studentId());
+                if(links.bound()||metadata.otherBindings(id)||!Objects.equals(entry.owner(),identity.userId()))throw FileProblem.notFound();
+            }
         }
+        if(!"available".equals(entry.state())||entry.deleted())throw new FileProblem(409,"FILE_NOT_READY");
+        return new Authorized(entry,scope);
     }
 
     void reconcile() {

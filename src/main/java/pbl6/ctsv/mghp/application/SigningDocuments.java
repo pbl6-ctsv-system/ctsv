@@ -24,7 +24,7 @@ class SigningDocuments {
   var source=decisions.find(DecisionEntities.Version.class,minutes?bb.versionId:businessId);decisions.lockRoot(source.rootId);decisions.refresh(source);
   if(minutes)decisions.refresh(bb);
   String currentTag=minutes?decisionReads.detail(map("id",bb.id,"hash",bb.hash),bb.fence).tag():decisionReads.version(source.id).tag();tag(supplied,currentTag);
-  var f=files.describe(fileId);SigningRules.bindable(source.status,source.hash,minutes?bb.hash:source.hash,f.ready()&&f.size()<=10_000_000&&Objects.equals(f.owner(),actor.userId()));
+  files.requireBindingScope(MghpFiles.SCOPE,fileId);var scoped=files.describeScoped(fileId);if(scoped.scope()!=null&&scoped.scope().startsWith("module:")&&!MghpFiles.SCOPE.equals(scoped.scope()))throw IntakeProblem.missing();var f=scoped.file();SigningRules.bindable(source.status,source.hash,minutes?bb.hash:source.hash,f.ready()&&f.size()<=10_000_000&&Objects.equals(f.owner(),actor.userId()));
   var links=r.links(minutes,businessId);Document document;
   if(!links.isEmpty()){
    var previous=r.find(DocumentVersion.class,links.getFirst().versionId);var req=r.request(previous.id);SigningRules.replaceable(req==null?null:req.state);
@@ -49,7 +49,7 @@ class SigningDocuments {
   b.put("documentType",r.find(Document.class,v.documentId).type);
   boolean current="current".equals(r.link(id).state);
   b.put("isCurrent",current);
-  b.put("canPrepare",current&&request==null&&access.role(user,"chuyen_vien")&&r.minutesCompleted(r.link(id)));
+  b.put("canPrepare",current&&request==null&&access.permissions.canManagement(user,"mghp.signing.prepare")&&r.minutesCompleted(r.link(id)));
   return new ApplicationReads.Detail(b,"\""+decisionReads.hash(List.of("P11/document",b))+"\"");
  }
 }

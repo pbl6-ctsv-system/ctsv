@@ -1,8 +1,9 @@
+import {mghpAccess} from '../api/authz-client.mjs';
 export function createPublicationApi(client){
  async function read(path,signal){const r=await client.request(path,{signal});return {data:await r.json(),tag:r.headers.get('ETag')??''};}
  const base='/api/ctsv/mghp';
  return {
-  access:signal=>read('/api/ctsv/nen-tang/toi/quyen-giao-dien',signal),
+  access:async(signal)=>{void signal;return {data:mghpAccess(client),tag:''};},
   semesters:async signal=>{const result=[];for(let page=0;;page++){const r=await read('/api/ctsv/nen-tang/danh-muc?kind=semesters&page='+page+'&size=100',signal);result.push(...r.data.items);if(!r.data.hasMore)return result;}},
   rounds:async(semester,signal)=>{const result=[];for(let page=0;;page++){const r=await read(base+'/dot-xet?semesterId='+encodeURIComponent(semester)+'&page='+page+'&size=100',signal);result.push(...r.data.items);if(!r.data.hasMore)return result;}},
   list:(semester,round,status,page=0,signal)=>read(base+'/cong-bo/quyet-dinh?'+new URLSearchParams({semesterId:semester,...(round?{roundId:round}:{}),status,page:String(page),size:'20'}),signal),

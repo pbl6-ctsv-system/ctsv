@@ -33,12 +33,12 @@ final class FileController {
 
     @PostMapping("/minh-chung")
     ResponseEntity<FileMetadata.View> evidence(HttpServletRequest request) throws IOException {
-        return uploaded(files.upload(principal(request),false,request));
+        principal(request);throw new FileProblem(410,"MODULE_FILE_ROUTE_REQUIRED");
     }
 
     @PostMapping("/van-ban")
     ResponseEntity<FileMetadata.View> document(HttpServletRequest request) throws IOException {
-        return uploaded(files.upload(principal(request),true,request));
+        principal(request);throw new FileProblem(410,"MODULE_FILE_ROUTE_REQUIRED");
     }
 
     @GetMapping("/{idTep}/noi-dung")

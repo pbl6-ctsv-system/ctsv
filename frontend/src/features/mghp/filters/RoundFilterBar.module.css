@@ -2,3 +2,4 @@
 .bar.bar label{display:flex;flex-direction:column;gap:7px;font-size:.9rem;font-weight:600;width:100%;max-width:none;min-width:0}
 .bar select{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--color-border,#b6cfca);border-radius:7px;background:var(--color-surface,#fff);color:inherit;font:inherit;font-weight:400}
 .feedback{margin:2px 0 0;color:var(--color-text-muted,#526b68);font-size:.85rem}.error{color:var(--color-danger,#a52c21)}
+:global([data-mghp-management]) .bar{padding:0;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none}:global([data-mghp-management]) .bar.bar label{font-size:13px}
