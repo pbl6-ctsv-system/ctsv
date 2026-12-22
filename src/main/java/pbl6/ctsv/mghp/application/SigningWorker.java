@@ -36,7 +36,7 @@ public class SigningWorker {
    if(latest==null||latest.id()!=pending.id()||!Objects.equals(latest.phase(),pending.phase())||latest.leaseUntil()!=null&&latest.leaseUntil().toInstant().isAfter(clock.instant()))return false;
    if(Set.of("upload_intent","sign_intent").contains(latest.phase())){r.error(latest,latest.lease(),"unknown","SIGNING_RESULT_UNKNOWN",true);interrupted[0]=true;return false;}
    if(!r.claim(latest,lease))return false;var q=r.find(Request.class,request);q.state="signing";r.refresh(q);return true;
-  });}catch(pbl6.ctsv.foundation.api.FoundationAccess.Failure|pbl6.ctsv.auth.AuthFailure|IntakeProblem rejected){
+  });}catch(pbl6.ctsv.mghp.authz.MghpAuthorization.Failure|pbl6.ctsv.foundation.api.FoundationAccess.Failure|pbl6.ctsv.auth.AuthFailure|IntakeProblem rejected){
    tx.executeWithoutResult(s->{scope(request);var w=r.work(request);if(w!=null&&w.id()==pending.id()&&Set.of("queued","uploaded").contains(w.phase())&&(w.leaseUntil()==null||!w.leaseUntil().toInstant().isAfter(clock.instant())))r.error(w,null,"failed","SIGNING_AUTHORIZATION_REVOKED",false);});journal.report(pending,"queued",new CaFailure("SIGNING_AUTHORIZATION_REVOKED"));return true;
   }
   if(!Boolean.TRUE.equals(claimed)){if(interrupted[0])journal.report(pending,pending.phase(),new CaFailure("SIGNING_RESULT_UNKNOWN",0,true));return false;}

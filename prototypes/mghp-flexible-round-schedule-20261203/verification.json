@@ -1,0 +1,104 @@
+{
+  "checkedAt": "2026-12-03T09:56:27.078Z",
+  "target": "http://127.0.0.1:5211",
+  "database": "NONE",
+  "backend": "NONE",
+  "data": "MOCK",
+  "desktopOnly": true,
+  "results": [
+    {
+      "name": "Một lịch chung, luôn có khung Tiếp nhận hồ sơ cố định, không có nút xóa",
+      "status": "PASS"
+    },
+    {
+      "name": "Thêm khoảng thời gian với tên tùy ý, không đổi lịch nhận hồ sơ",
+      "status": "PASS"
+    },
+    {
+      "name": "Sửa được cả tên và thời gian của một khung",
+      "status": "PASS"
+    },
+    {
+      "name": "Tên trống được báo rõ, không thêm khung lỗi",
+      "status": "PASS"
+    },
+    {
+      "name": "Thiếu thời gian được báo rõ",
+      "status": "PASS"
+    },
+    {
+      "name": "Chặn kết thúc trước bắt đầu, giữ nội dung đang nhập",
+      "status": "PASS"
+    },
+    {
+      "name": "Thêm một thời điểm, không phải nhập khoảng và không dùng làm lịch nhận",
+      "status": "PASS"
+    },
+    {
+      "name": "Sửa khung cố định chỉ có thời gian, không cho sửa tên hoặc loại khung",
+      "status": "PASS"
+    },
+    {
+      "name": "Hạn nộp không được trước ngày mở nhận",
+      "status": "PASS"
+    },
+    {
+      "name": "Thêm hoặc sửa khung thường không có checkbox nhận hồ sơ",
+      "status": "PASS"
+    },
+    {
+      "name": "Hủy xóa giữ nguyên dữ liệu",
+      "status": "PASS"
+    },
+    {
+      "name": "Xóa khung thường không tác động lịch nhận hồ sơ cố định",
+      "status": "PASS"
+    },
+    {
+      "name": "Hoàn tác xóa khôi phục đúng tên, giờ; khung tiếp nhận giữ nguyên",
+      "status": "PASS"
+    },
+    {
+      "name": "Khung thường xóa được, không ảnh hưởng khung nhận",
+      "status": "PASS"
+    },
+    {
+      "name": "Xếp lịch theo thời gian, giữ các giá trị",
+      "status": "PASS"
+    },
+    {
+      "name": "Xem trước đúng lịch và đúng thời gian nhận, quay lại sửa được",
+      "status": "PASS"
+    },
+    {
+      "name": "Refresh giữ bản đang soạn trong storage riêng của prototype",
+      "status": "PASS"
+    },
+    {
+      "name": "Lưu nháp, xem danh sách và mở lại lịch đã chỉnh",
+      "status": "PASS"
+    },
+    {
+      "name": "Xóa hết khung tùy ý vẫn còn Tiếp nhận hồ sơ; thêm công việc tiếp được",
+      "status": "PASS"
+    },
+    {
+      "name": "Khôi phục ví dụ chỉ tác động dữ liệu mock, đúng 5 khung",
+      "status": "PASS"
+    },
+    {
+      "name": "Desktop 1280: không tràn ngang, các nút sửa/xóa hiện đủ",
+      "status": "PASS"
+    },
+    {
+      "name": "Mở trực tiếp file HTML vẫn thêm và sửa lịch được",
+      "status": "PASS"
+    },
+    {
+      "name": "Không có lỗi JavaScript, không gọi API hoặc dịch vụ bên ngoài",
+      "status": "PASS"
+    }
+  ],
+  "consoleErrors": [],
+  "externalRequests": []
+}

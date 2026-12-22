@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import pbl6.ctsv.auth.AuthAccess;
 import static pbl6.ctsv.mghp.application.IntakeRules.id;
 
-@RestController @RequestMapping("/api/ctsv")
+@RestController @RequestMapping("/api/ctsv/mghp/{mghpArea:quan-ly|ca-nhan}")
 @ConditionalOnProperty(name="ctsv.mghp.signing.enabled",havingValue="true")
 class SigningController {
  final AuthAccess auth;final SigningDocuments documents;final SigningService signing;final SigningAuthorizations authorities;final TransactionTemplate tx;final ObjectMapper json;
@@ -26,12 +26,12 @@ class SigningController {
  }
  ResponseEntity<?> reply(ApplicationReads.Detail view,int status){
   var response=ResponseEntity.status(status).cacheControl(CacheControl.noStore()).eTag(view.tag());
-  if(status==201&&view.body().containsKey("documentId"))response.location(URI.create("/api/ctsv/phien-ban-van-ban/"+view.body().get("id")));
-  if(status==201&&view.body().containsKey("documentVersionId"))response.location(URI.create("/api/ctsv/yeu-cau-ky/"+view.body().get("id")));
+  if(status==201&&view.body().containsKey("documentId"))response.location(URI.create("/api/ctsv/mghp/quan-ly/phien-ban-van-ban/"+view.body().get("id")));
+  if(status==201&&view.body().containsKey("documentVersionId"))response.location(URI.create("/api/ctsv/mghp/quan-ly/yeu-cau-ky/"+view.body().get("id")));
   return response.body(view.body());
  }
- @PostMapping("/mghp/bien-ban/{id}/van-ban") ResponseEntity<?> minutes(@PathVariable String id,HttpServletRequest r)throws IOException{query(r);var p=principal(r);var b=body(r);return reply(tx.execute(s->documents.bind(p,true,id(id,"id"),b,r.getHeader("If-Match"))),201);}
- @PostMapping("/mghp/phien-ban-quyet-dinh/{id}/van-ban") ResponseEntity<?> decision(@PathVariable String id,HttpServletRequest r)throws IOException{query(r);var p=principal(r);var b=body(r);return reply(tx.execute(s->documents.bind(p,false,id(id,"id"),b,r.getHeader("If-Match"))),201);}
+ @PostMapping("/bien-ban/{id}/van-ban") ResponseEntity<?> minutes(@PathVariable String id,HttpServletRequest r)throws IOException{query(r);var p=principal(r);var b=body(r);return reply(tx.execute(s->documents.bind(p,true,id(id,"id"),b,r.getHeader("If-Match"))),201);}
+ @PostMapping("/phien-ban-quyet-dinh/{id}/van-ban") ResponseEntity<?> decision(@PathVariable String id,HttpServletRequest r)throws IOException{query(r);var p=principal(r);var b=body(r);return reply(tx.execute(s->documents.bind(p,false,id(id,"id"),b,r.getHeader("If-Match"))),201);}
  @GetMapping("/phien-ban-van-ban/{id}") ResponseEntity<?> read(@PathVariable String id,HttpServletRequest r){query(r);var p=principal(r);return reply(tx.execute(s->documents.read(p,id(id,"id"))),200);}
  @PostMapping("/phien-ban-van-ban/{id}/yeu-cau-ky") ResponseEntity<?> prepare(@PathVariable String id,HttpServletRequest r)throws IOException{query(r);var p=principal(r);var b=body(r);var result=tx.execute(s->signing.prepare(p,id(id,"id"),b));return reply(result.detail(),result.created()?201:200);}
  @GetMapping("/yeu-cau-ky/{id}") ResponseEntity<?> request(@PathVariable String id,HttpServletRequest r){query(r);var p=principal(r);return reply(tx.execute(s->signing.read(p,id(id,"id"))),200);}

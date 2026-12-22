@@ -24,9 +24,14 @@ public final class ManagedFiles {
  }
  private final JdbcTemplate jdbc;private final FileMetadata metadata;private final UploadLedger ledger;
  private final ObjectProvider<PrivateFileStorage> storage;private final TransactionTemplate tx;private final PdfSpool spool=new PdfSpool();
+ private final ObjectProvider<FileReadPolicy> policies;
  public ManagedFiles(JdbcTemplate jdbc,ObjectProvider<PrivateFileStorage> storage,PlatformTransactionManager manager){
-  this.jdbc=jdbc;this.storage=storage;this.tx=new TransactionTemplate(manager);this.metadata=new FileMetadata(jdbc);this.ledger=new UploadLedger(jdbc);
+  this(jdbc,storage,manager,null);
  }
+ @org.springframework.beans.factory.annotation.Autowired
+ public ManagedFiles(JdbcTemplate jdbc,ObjectProvider<PrivateFileStorage> storage,PlatformTransactionManager manager,ObjectProvider<FileReadPolicy> policies){this.jdbc=jdbc;this.storage=storage;this.tx=new TransactionTemplate(manager);this.metadata=new FileMetadata(jdbc);this.ledger=new UploadLedger(jdbc);this.policies=policies;}
+ /** New links may not launder an existing legacy document out of its owning module. */
+ public void requireBindingScope(String scope,long id){moduleScope(scope);var stored=describeScoped(id);if(stored.scope()!=null&&stored.scope().startsWith("module:")&&!scope.equals(stored.scope()))throw FileProblem.notFound();if(metadata.foreignDocumentBinding(id,scope.substring(7).toUpperCase(Locale.ROOT)))throw FileProblem.notFound();if(policies!=null&&policies.orderedStream().anyMatch(p->!scope.equals(p.scope())&&p.ownsLegacy(id)))throw FileProblem.notFound();}
  public Info describe(long id){return info(metadata.get(id).orElseThrow(FileProblem::notFound));}
  public Scoped describeScoped(long id){var file=describe(id);return new Scoped(file,metadata.scope(id),metadata.links(id,null).bound()||metadata.otherBindings(id));}
  /** Called after the business root authorization/lock. Caller writes its actual FK in this same TX. */
@@ -60,12 +65,19 @@ public final class ManagedFiles {
   }catch(IOException e){throw FileProblem.unavailable();}
  }
  public Uploaded upload(String scope,UUID operation,long owner,jakarta.servlet.http.HttpServletRequest request)throws IOException{
+  return upload(scope,operation,owner,request,"document");
+ }
+ /** Same storage/ledger contract, but preserves the distinction used when binding student evidence. */
+ public Uploaded uploadEvidence(String scope,UUID operation,long owner,jakarta.servlet.http.HttpServletRequest request)throws IOException{
+  return upload(scope,operation,owner,request,"evidence");
+ }
+ private Uploaded upload(String scope,UUID operation,long owner,jakarta.servlet.http.HttpServletRequest request,String kind)throws IOException{
   noNetworkTransaction();moduleScope(scope);Objects.requireNonNull(operation);
   try{if(request.getContentType()==null||!org.springframework.http.MediaType.MULTIPART_FORM_DATA.includes(org.springframework.http.MediaType.parseMediaType(request.getContentType())))throw new FileProblem(415,"UNSUPPORTED_MEDIA_TYPE");}
   catch(org.springframework.http.InvalidMediaTypeException e){throw new FileProblem(415,"UNSUPPORTED_MEDIA_TYPE");}
   try(var lease=spool.open()){
    var input=FileService.receive(request,lease,PdfSpool.UPLOAD_LIMIT);int pages=PdfValidation.pages(lease.path);
-   return persist(operation,owner,lease.path,input.bytes(),PdfSpool.sha256(lease.path),pages,input.name(),scope,remote());
+   return persist(operation,owner,lease.path,input.bytes(),PdfSpool.sha256(lease.path),pages,input.name(),scope,remote(),kind);
   }
  }
  public Info store(UUID operation,long owner,byte[] bytes,String name){
@@ -77,11 +89,14 @@ public final class ManagedFiles {
   }catch(IOException e){throw FileProblem.unavailable();}
  }
  private Uploaded persist(UUID operation,long owner,java.nio.file.Path path,long size,String hash,int pages,String label,String scope,PrivateFileStorage r)throws IOException{
-   var a=new UploadLedger.Attempt(operation,owner,r.cloud(),objectKey(r,scope,operation),"document",size,hash);
+  return persist(operation,owner,path,size,hash,pages,label,scope,r,"document");
+ }
+ private Uploaded persist(UUID operation,long owner,java.nio.file.Path path,long size,String hash,int pages,String label,String scope,PrivateFileStorage r,String kind)throws IOException{
+   var a=new UploadLedger.Attempt(operation,owner,r.cloud(),objectKey(r,scope,operation),kind,size,hash);
    var existing=tx.execute(s->{
-    lock(operation);var rows=jdbc.queryForList("SELECT nguoi_dung_id owner,ten_cloud cloud,ma_cong_khai objectKey,kich_thuoc size,sha256 hash,tep_id fileId FROM dbo.luot_tai_tep WITH(UPDLOCK,HOLDLOCK) WHERE id=?",operation.toString());
+    lock(operation);var rows=jdbc.queryForList("SELECT nguoi_dung_id owner,ten_cloud cloud,ma_cong_khai objectKey,kich_thuoc size,sha256 hash,tep_id fileId,loai_tep kind FROM dbo.luot_tai_tep WITH(UPDLOCK,HOLDLOCK) WHERE id=?",operation.toString());
     if(rows.isEmpty()){ledger.start(a);return null;}
-    var row=rows.getFirst();if(((Number)row.get("owner")).longValue()!=owner||!a.cloud().equals(row.get("cloud"))||!a.key().equals(row.get("objectKey"))||((Number)row.get("size")).longValue()!=size||!hash.equals(row.get("hash"))){if(scope!=null)throw new FileProblem(409,"KEY_REUSED");throw new IllegalStateException("FILE_OPERATION_CONFLICT");}
+    var row=rows.getFirst();if(((Number)row.get("owner")).longValue()!=owner||!a.cloud().equals(row.get("cloud"))||!a.key().equals(row.get("objectKey"))||((Number)row.get("size")).longValue()!=size||!hash.equals(row.get("hash"))||!kind.equals(row.get("kind"))){if(scope!=null)throw new FileProblem(409,"KEY_REUSED");throw new IllegalStateException("FILE_OPERATION_CONFLICT");}
     return row;
    });
    if(existing!=null&&existing.get("fileId")!=null)return new Uploaded(result(((Number)existing.get("fileId")).longValue(),scope,owner,hash),true);

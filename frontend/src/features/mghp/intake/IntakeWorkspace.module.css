@@ -68,3 +68,43 @@
 .checkOptions{display:grid;gap:10px}.checkOptions>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px;border-bottom:1px solid var(--color-border)}
 /* Shared desktop surfaces; state-specific backgrounds retain precedence. */
 :where(.panel){background:var(--color-surface);box-shadow:0 2px 10px #0d355604}
+
+/* Specialist management only; personal screens retain their existing layout. */
+
+:global([data-mghp-management]) .workspace{gap:22px}
+:global([data-mghp-management]) .heading{align-items:center}
+:global([data-mghp-management]) .heading h2{margin:0}
+:global([data-mghp-management]) .panel,:global([data-mghp-management]) .listItem,:global([data-mghp-management]) .disclosure,:global([data-mghp-management]) .confirmDialog,:global([data-mghp-management]) .noticeCard{border-radius:9px;box-shadow:none}
+:global([data-mghp-management]) .panel{padding:24px}
+:global([data-mghp-management]) .toolbar{background:white;border:1px solid var(--color-border);padding:18px 20px;border-radius:8px}
+:global([data-mghp-management]) .tabs{gap:4px;padding:0;margin:0;border-bottom:1px solid var(--color-border)}
+:global([data-mghp-management]) .tabs button{border:0;border-bottom:2px solid transparent;background:transparent;border-radius:0;padding:12px 16px;color:var(--color-text-muted)}
+:global([data-mghp-management]) .tabs button[aria-pressed=true]{background:transparent;border-bottom-color:var(--color-primary);color:var(--color-primary);font-weight:650}
+:global([data-mghp-management]) .statusFilters{gap:6px}
+:global([data-mghp-management]) .statusFilters button{border-radius:6px;background:white}
+:global([data-mghp-management]) .statusFilters button[aria-pressed=true]{background:var(--ed-accent-soft);color:var(--color-primary);border-color:var(--color-primary)}
+:global([data-mghp-management]) .contentBlock{padding:0 0 20px}
+:global([data-mghp-management]) .taskGroup{margin:0;gap:20px}
+:global([data-mghp-management]) .listPanel{background:white;border:1px solid var(--color-border);border-radius:9px;overflow:clip;display:grid;gap:18px;padding:20px}
+:global([data-mghp-management]) .listPanel>.reviewTable{margin:0 -20px}
+:global([data-mghp-management]) .listPanel>.heading{padding:0}
+:global([data-mghp-management]) .reviewTable td{vertical-align:middle}
+:global([data-mghp-management]) .reviewTable th{white-space:nowrap}
+:global([data-mghp-management]) .reviewLayout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr);gap:22px;align-items:start}
+:global([data-mghp-management]) .reviewLayout>.contentBlock{border:1px solid var(--color-border);border-radius:9px;padding:20px;min-width:0}
+:global([data-mghp-management]) .reviewLayout>.dossierChecklist{min-width:0;position:sticky;top:0}
+:global([data-mghp-management]) .conclusion{border:1px solid var(--color-border);border-radius:9px;background:var(--ed-panel);padding:20px!important}
+:global([data-mghp-management]) .conclusion .actions{justify-content:flex-end}
+:global([data-mghp-management]) .paperChoices{gap:8px}
+:global([data-mghp-management]) .paperChoices button{border-radius:6px}
+:global([data-mghp-management]) .noticeList{gap:12px}
+:global([data-mghp-management]) .noticeCard{padding:20px 22px}
+:global([data-mghp-management]) .noticeCard[data-unread=true]{background:white;border-inline-start:3px solid var(--color-primary)}
+:global([data-mghp-management]) .noticeToolbar{margin-bottom:0;padding:14px 18px;background:white;border:1px solid var(--color-border);border-radius:8px}
+:global([data-mghp-management]) .noticeFilters{padding:0;border:0;background:transparent;gap:4px}
+:global([data-mghp-management]) .noticeFilters button{border-radius:6px}
+:global([data-mghp-management]) .noticeEmpty{background:white;border-radius:9px}
+:global([data-mghp-management]) .requestNote{background:var(--ed-info-bg);border-left:3px solid var(--color-primary)}
+:global([data-mghp-management]) .fields,:global([data-mghp-management]) .details{gap:18px 24px}
+:global([data-mghp-management]) .checkOptions>div{padding:12px;border:1px solid var(--color-border);border-radius:6px}
+:global([data-mghp-management]) .listPanel>p{margin:0}:global([data-mghp-management]) .listPanel>.empty{padding:26px 20px}:global([data-mghp-management]) .workspace>.actions[aria-label]{padding:14px 20px;border:1px solid var(--color-border);border-radius:8px;background:white}

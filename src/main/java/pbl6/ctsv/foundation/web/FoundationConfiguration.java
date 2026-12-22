@@ -53,8 +53,8 @@ class FoundationConfiguration {
  }
  @Bean
  FoundationService foundationService(FoundationSecurity security, FoundationRepository repository,
-         PlatformTransactionManager tx, ObjectMapper json, List<FoundationUsage> usages) {
-  return new FoundationService(security, repository, tx, json, new CompositeFoundationUsage(usages));
+         PlatformTransactionManager tx, ObjectMapper json, List<FoundationUsage> usages,pbl6.ctsv.foundation.api.FoundationAuthzPort permissions) {
+  return new FoundationService(security, repository, tx, json, new CompositeFoundationUsage(usages),permissions);
  }
 
  private record CompositeFoundationUsage(List<FoundationUsage> usages) implements FoundationUsage {

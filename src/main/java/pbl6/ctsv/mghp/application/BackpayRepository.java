@@ -20,8 +20,9 @@ class BackpayRepository {
  void clear(){em.clear();}
  Confirmation findConfirmation(long id){return em.find(Confirmation.class,id);}
  void updateConfirmation(Confirmation c,String note,String sourceHash,String selectionHash,String sourceJson,long actor,java.time.OffsetDateTime at){em.flush();em.refresh(c);int changed=jdbc.update("UPDATE dbo.mghp_truy_linh_xac_nhan SET ghi_chu=?,lan_sua_doi=lan_sua_doi+1,nguon_hash=?,lua_chon_hash=?,nguon_json=?,nguoi_xac_nhan_id=?,thoi_diem_xac_nhan=? WHERE id=? AND phien_ban_ky_thuat=?",note,sourceHash,selectionHash,sourceJson,actor,at,c.id,c.version);if(changed!=1)throw new IntakeProblem(412,"VERSION_CONFLICT","If-Match");em.refresh(c);}
- void studentLock(long student){int code=jdbc.queryForObject("DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=?,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;SELECT @r",Integer.class,"ctsv.mghp.backpay.student."+student);if(code<0)throw new IntakeProblem(503,"DEPENDENCY_UNAVAILABLE","request");em.clear();}
- void operationLock(UUID op){int code=jdbc.queryForObject("DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=?,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;SELECT @r",Integer.class,"ctsv.mghp.backpay.export."+op);if(code<0)throw new IntakeProblem(503,"DEPENDENCY_UNAVAILABLE","request");}
+ void beginSqlScope(){jdbc.query("SELECT TOP(0) id FROM dbo.mghp_truy_linh_xac_nhan",(org.springframework.jdbc.core.RowCallbackHandler)row->{});}
+ void studentLock(long student){beginSqlScope();int code=jdbc.queryForObject("DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=?,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;SELECT @r",Integer.class,"ctsv.mghp.backpay.student."+student);if(code<0)throw new IntakeProblem(503,"DEPENDENCY_UNAVAILABLE","request");em.clear();}
+ void operationLock(UUID op){beginSqlScope();int code=jdbc.queryForObject("DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=?,@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;SELECT @r",Integer.class,"ctsv.mghp.backpay.export."+op);if(code<0)throw new IntakeProblem(503,"DEPENDENCY_UNAVAILABLE","request");}
  static String literal(String q){return "%"+Objects.toString(q,"").replace("\\","\\\\").replace("%","\\%").replace("_","\\_").replace("[","\\[")+"%";}
  static final String SOURCE="""
   FROM dbo.mghp_ket_qua_hoc_ky k WITH(HOLDLOCK)

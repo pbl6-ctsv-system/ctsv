@@ -75,6 +75,8 @@ public class ApplicationWorkflow {
    "councilResult","fully_selected".equals(facts.get("selection"))?"selected":"not_selected".equals(facts.get("selection"))?"not_selected":"deferred".equals(facts.get("selection"))?"deferred":null,"councilReason",facts.get("councilReason"),
    "rejectionStage",rejectionStage,"rejectionReason",rejectionStage==null?null:facts.get("online".equals(rejectionStage)?"intakeReason":"reviewReason"),
    "intakeSealed",sealed,
+   "onlineReviewAllowed",ApplicationDispositionRules.accepts(intake)&&!sealed&&result==null&&Set.of("open","closed").contains(Objects.toString(facts.get("roundStatus"),"")),
+   "withdrawAllowed",ApplicationDispositionRules.accepts(intake)&&!sealed&&result==null&&Set.of("open","closed").contains(Objects.toString(facts.get("roundStatus"),"")),
    "evaluationAllowed",ReviewLifecycleRules.canEvaluate(intake,"khong_dat".equals(result))&&facts.get("onlineClosedAt")!=null&&facts.get("closedAt")==null&&!"completed".equals(facts.get("roundStatus")));
  }
  Map<String,Object> fields(long id){return project(repo.row("SELECT "+COLUMNS+from(null)+" WHERE h.id=?",id),false);}
@@ -91,6 +93,7 @@ public class ApplicationWorkflow {
   if(student){
    if(!(facts.get("published") instanceof Number n&&n.intValue()==1)){result.put("councilResult",null);result.put("councilReason",null);}
    result.put("evaluationAllowed",false);
+   result.put("onlineReviewAllowed",false);
    result.remove("intakeSealed");
   }
   return result;
@@ -107,7 +110,7 @@ public class ApplicationWorkflow {
  }
  Page page(Long student,Long round,Long semester,String status,int page,int size,String stage,String year){
   var args=new ArrayList<Object>();String where=" WHERE 1=1"+new pbl6.ctsv.mghp.configuration.RoundSearch(year,null,null).sql("d",args);
-  if(student!=null){where+=" AND h.sinh_vien_id=?";args.add(student);}
+  if(student!=null){where+=" AND h.sinh_vien_id=? AND d.trang_thai IN (N'open',N'closed',N'completed')";args.add(student);}
   if(round!=null){where+=" AND d.id=?";args.add(round);}
   if(semester!=null){where+=" AND d.hoc_ky_id=?";args.add(semester);}
   boolean hardCopy="hard-copy".equals(stage);

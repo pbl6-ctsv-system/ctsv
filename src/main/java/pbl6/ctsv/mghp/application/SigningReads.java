@@ -12,7 +12,7 @@ class SigningReads {
  SigningReads(SigningRepository r,SigningAccess access,SigningDocuments docs,ManagedFiles files,DecisionReads hashing,SigningSupportRepository support){this.support=support;this.r=r;this.access=access;this.docs=docs;this.files=files;this.hashing=hashing;}
  Map<String,Object> file(long id){var f=files.describe(id);return map("id",f.id(),"fileName",f.name(),"contentType","application/pdf","size",""+f.size(),"sha256",f.sha256(),"state",f.ready()?"ready":"pending");}
  Step current(Request q){return r.steps(q.id).stream().filter(s->!"completed".equals(s.state)).findFirst().orElse(null);}
- boolean mayAct(Request q,Step step,long user){return step!=null&&Objects.equals(step.userId,user)&&access.role(user,step.role)&&"waiting".equals(step.state)&&Set.of("prepared","waiting_next").contains(q.state)&&"current".equals(r.link(q.versionId).state)&&r.minutesCompleted(r.link(q.versionId))&&r.authorized(step);}
+ boolean mayAct(Request q,Step step,long user){return step!=null&&Objects.equals(step.userId,user)&&access.canSignStep(user,step.role)&&"waiting".equals(step.state)&&Set.of("prepared","waiting_next").contains(q.state)&&"current".equals(r.link(q.versionId).state)&&r.minutesCompleted(r.link(q.versionId))&&r.authorized(step);}
  ApplicationReads.Detail request(long id,long user){
   var q=r.find(Request.class,id);access.requireRead(user,q.versionId);var current=current(q);var actions=new ArrayList<String>();
   if(mayAct(q,current,user))actions.add("sign");
@@ -26,11 +26,11 @@ class SigningReads {
   return list(user,status,mine,page,size,view,pbl6.ctsv.mghp.configuration.RoundSearch.ALL);
  }
  ApplicationReads.Detail list(long user,String status,boolean mine,int page,int size,String view,pbl6.ctsv.mghp.configuration.RoundSearch filter){
-  boolean cv=access.role(user,"chuyen_vien"),pp=access.role(user,"pho_phong"),pht=access.role(user,"pho_hieu_truong");
-  if(!cv&&!pp&&!pht)throw new IntakeProblem(403,"FORBIDDEN","request");
+  access.permissions.requireManagement(user,"mghp.signing.read");
+  boolean cv=access.permissions.canManagement(user,"mghp.signing.all.read"),pp=true,pht=true;
   var items=r.visibleRows(user,cv,pp,pht,mine,status,page,size,view,filter).stream().map(row->{
    var item=new LinkedHashMap<>(row);item.put("status",SigningSupportRules.publicStatus((String)item.get("status")));if("needs_support".equals(item.get("status")))item.put("supportMessage",SigningFailurePolicy.SUPPORT);item.put("inputFile",map("id",item.remove("inputFileId"),"fileName",item.remove("inputFileName"),"size",item.remove("inputFileSize"),"sha256",item.remove("inputFileHash"),"contentType","application/pdf","state","ready"));
-   boolean capable="chuyen_vien".equals(item.get("waitingForRole"))?cv:"pho_phong".equals(item.get("waitingForRole"))?pp:pht;
+   boolean capable=item.get("waitingForRole") instanceof String stepRole&&access.canSignStep(user,stepRole);
    item.put("allowedActions",((Number)item.remove("canSign")).intValue()==1&&capable?List.of("sign"):List.of());
    try{var progress=new com.fasterxml.jackson.databind.ObjectMapper().readTree((String)item.remove("progressJson"));for(var step:progress)if(step.isObject())((com.fasterxml.jackson.databind.node.ObjectNode)step).put("status",SigningSupportRules.publicStatus(step.path("status").asText()));item.put("progress",progress);}catch(com.fasterxml.jackson.core.JsonProcessingException e){throw new IllegalStateException(e);}return item;
   }).toList();

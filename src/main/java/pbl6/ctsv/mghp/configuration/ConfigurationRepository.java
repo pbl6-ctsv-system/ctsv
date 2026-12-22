@@ -26,7 +26,12 @@ final class ConfigurationRepository {
  void cas(String table,long id,byte[] fence,LinkedHashMap<String,Object> v){em.flush();String c=String.join(",",v.keySet().stream().map(k->"["+k+"]=?").toList());var a=new ArrayList<Object>(v.values());a.add(id);a.add(fence);if(jdbc.update("UPDATE dbo."+table+" SET "+c+" WHERE id=? AND "+column(table)+"=?",a.toArray())!=1)throw new ConfigFailure(412,"VERSION_CONFLICT");em.clear();}
  byte[] fence(String table,long id){em.flush();var r=jdbc.query("SELECT "+column(table)+" FROM dbo."+table+" WITH(UPDLOCK,HOLDLOCK) WHERE id=?",(s,n)->s.getBytes(1),id);if(r.size()!=1)throw new ConfigFailure(404,"NOT_FOUND");return r.getFirst();}
  static String column(String table){return table.equals("mghp_phien_ban_chinh_sach")?"phien_ban_ky_thuat":"phien_ban";}
- void serializeWrites(){jdbc.queryForObject("DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'ctsv.mghp.configuration',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000; SELECT @r",(r,n)->{if(r.getInt(1)<0)throw new ConfigFailure(503,"DEPENDENCY_UNAVAILABLE");return r.getInt(1);});}
+ void serializeWrites(){
+  // Materialize SQL Server's implicit transaction without row reads or data writes.
+  // Authorization now uses the trusted request identity; do not depend on its former SELECT.
+  jdbc.query("SELECT TOP(0) id FROM dbo.mghp_dot_xet",(org.springframework.jdbc.core.RowCallbackHandler)row->{});
+  jdbc.queryForObject("DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=N'ctsv.mghp.configuration',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000; SELECT @r",(r,n)->{if(r.getInt(1)<0)throw new ConfigFailure(503,"DEPENDENCY_UNAVAILABLE");return r.getInt(1);});
+ }
  void audit(long user,String action,String type,long id,String reason){jdbc.update("INSERT dbo.nhat_ky_thao_tac(su_kien_id,loai_chu_the_thao_tac,nguoi_dung_id,hanh_dong,loai_doi_tuong,doi_tuong_id,ly_do,thoi_diem_tao) VALUES(?,N'user',?,?,?,?,?,SYSUTCDATETIME())",UUID.randomUUID().toString(),user,action,type,""+id,reason);}
  long policy(long id){var r=jdbc.query("SELECT id FROM dbo.mghp_chinh_sach WITH(UPDLOCK,HOLDLOCK) WHERE id=?",(s,n)->s.getLong(1),id);if(r.isEmpty())throw new ConfigFailure(404,"NOT_FOUND");return r.getFirst();}
  String policyCode(long version){var code=rows("SELECT rule_code_snapshot code FROM dbo.mghp_policy_content_revision WHERE physical_id=?",version);return code.isEmpty()?find(pbl6.ctsv.mghp.configuration.entity.MghpPhienBanChinhSach.class,version).getChinhSach().getMa():code.getFirst().get("code").toString();}
@@ -66,7 +71,7 @@ final class ConfigurationRepository {
  void roundChildren(long id,JsonNode n,boolean replace){em.flush();if(replace)jdbc.update("DELETE dbo.mghp_chinh_sach_dot_xet WHERE dot_xet_id=?",id);for(var p:n.path("policyVersions")){var v=new LinkedHashMap<String,Object>();v.put("dot_xet_id",id);v.put("phien_ban_chinh_sach_id",ConfigRules.id(p.path("policyVersionId").asText()));v.put("tep_mau_don_id",p.path("applicationTemplateFileId").isNull()?null:ConfigRules.id(p.path("applicationTemplateFileId").asText()));v.put("thu_tu_hien_thi",p.path("order").isNull()?null:p.path("order").intValue());insert("mghp_chinh_sach_dot_xet",v);}em.flush();em.clear();}
 
  Map<String,Object> semester(long id){return one("SELECT id,ngay_bat_dau startDate,ngay_ket_thuc endDate,trang_thai_xac_minh_moc state,can_cu_xac_minh_moc evidence FROM dbo.hoc_ky WITH(UPDLOCK,HOLDLOCK) WHERE id=?",id);}
- Map<String,Object> file(long id){return one("SELECT trang_thai_luu_tru state,nguoi_so_huu_id ownerId,nguoi_tai_len_id uploaderId,kieu_noi_dung mime,thoi_diem_xoa deleted FROM dbo.tep_dinh_kem WITH(UPDLOCK,HOLDLOCK) WHERE id=?",id);}
+ Map<String,Object> file(long id){return one("SELECT trang_thai_luu_tru state,nguoi_so_huu_id ownerId,nguoi_tai_len_id uploaderId,kieu_noi_dung mime,thoi_diem_xoa deleted,pham_vi_hien_thi fileScope FROM dbo.tep_dinh_kem WITH(UPDLOCK,HOLDLOCK) WHERE id=?",id);}
  boolean boundTemplate(long id){return jdbc.queryForObject("SELECT COUNT(*) FROM dbo.mghp_chinh_sach_dot_xet b JOIN dbo.mghp_dot_xet d ON d.id=b.dot_xet_id WHERE b.tep_mau_don_id=?",Integer.class,id)>0;}
  boolean roundCodeTaken(String code,Long except){return jdbc.queryForObject("SELECT COUNT(*) FROM dbo.mghp_dot_xet WITH(UPDLOCK,HOLDLOCK) WHERE ma_dot_xet=? AND (? IS NULL OR id<>?)",Integer.class,code,except,except)>0;}
  boolean hasApplications(long id){return jdbc.queryForObject("SELECT COUNT(*) FROM dbo.mghp_ho_so WHERE dot_xet_id=?",Integer.class,id)>0;}

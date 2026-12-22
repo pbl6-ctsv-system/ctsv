@@ -42,3 +42,13 @@ pwsh -NoProfile -File .\tools\dev\authz\Bootstrap-AuthzDev.ps1 -Action plan
 ```
 
 Chỉ khi thiếu lượt cấp chuẩn và không có xung đột, thay `plan` bằng `bootstrap`, sau đó dùng `status` để xác nhận. [Khởi động ứng dụng](team-handover-p00-p04/03-daily-operations.md) và kiểm menu theo bảng trên. Dùng `dev.sinhvien` chưa có quyền quản trị để kiểm cả menu ẩn và URL bị chặn.
+
+## 5. Tích hợp MGHP — V119 (trước đây local V99), owner14/12/2026
+
+- [V119](../../src/main/resources/db/migration/V119__mghp_authz_integration.sql) thêm catalogue MGHP và `ctsv.signing.support`; giữ nguyên SQL/checksum của migration MGHP local V99, không tự chuyển dữ liệu cấp quyền người dùng cũ. Sau khi đồng bộ main ngày 22/12/2026, V99 thuộc `V99__drl_retire_redundant_permissions.sql` và main có migration đến V118.
+- Ngày 22/12/2026, owner đã cho backup và đối soát **MGHP local V99 → V119** trên `ctsv_upgrade_v119_test_20261222` rồi `ctsv_dev`. Chỉ đổi `version`/`script`, giữ checksum `-2129615247`, installed rank/time/by; SQL MGHP không chạy lại. Hai DB đủ 119 migration, Flyway validate chuẩn và không còn pending. Không dùng `repair` hoặc sửa SQL của main. [Kết quả nâng và phạm vi kiểm](dev-v119-upgrade-20261222.md).
+- Các công cụ one-off V98/V99 trong `tools/dev/mghp/authz-sync-20261214` là evidence lịch sử, không dùng cho đợt nâng V119 hoặc DB khác. Một DB còn MGHP V99 cần backup, đối chiếu riêng và được cấp phép trước khi reconciliation.
+- MGHP dùng public `FoundationAuthzPort`, một contributor động, [handler policy](../../src/main/java/pbl6/ctsv/mghp/authz/MghpEndpointPolicy.java) và plugin AuthzStore. API tách `/api/ctsv/mghp/quan-ly/**` / `ca-nhan/**`; giữ sở hữu, phân công, trạng thái và CAS ở L2.
+- `ctsv.signing.support` là quyền có thể thu hồi trong `admin_ctsv/CTSV`, mở chứng thư/sự cố tại `/quan-tri/ky-so/**`. Không mở hồ sơ/PDF sinh viên hoặc quyền ký thay.
+- Đường đọc/upload PDF MGHP dùng scope module và ownership. Không tái gắn PDF legacy của phân hệ khác dựa trên uploader; các liên kết văn bản lịch sử vẫn xác định module sở hữu.
+- Owner giữ Sync tắt trong lượt tích hợp này. Quản lý người dùng gắn hồ sơ nguồn có thể báo `SYNC_BASELINE_REQUIRED`; không bỏ guard hoặc giả tạo checkpoint. Phân quyền và tài khoản độc lập vẫn tra cứu được.

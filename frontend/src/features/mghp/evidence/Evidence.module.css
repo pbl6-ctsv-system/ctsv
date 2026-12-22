@@ -5,3 +5,38 @@
 .page .head h1{margin:0}.filters{margin:12px 0}
 /* Shared desktop surfaces; state-specific backgrounds retain precedence. */
 :where(.card){background:var(--color-surface);box-shadow:0 2px 10px #0d355604}
+
+/* Specialist management only; personal screens retain their existing layout. */
+
+:global([data-mghp-management]) .page{gap:22px}
+:global([data-mghp-management]) .head{align-items:center}
+:global([data-mghp-management]) .head h1{margin:0}
+:global([data-mghp-management]) .muted{color:var(--color-text-muted);font-size:13px}
+:global([data-mghp-management]) .card{border-color:var(--color-border);border-radius:9px;padding:22px;box-shadow:none}
+:global([data-mghp-management]) .page button{border-color:var(--color-border);background:white;color:var(--color-text)}
+:global([data-mghp-management]) .page .primary{background:var(--color-primary);border-color:var(--color-primary);color:white}
+:global([data-mghp-management]) .page .danger{color:var(--color-danger);background:var(--ed-danger-hover-bg);border-color:var(--ed-danger-border)}
+:global([data-mghp-management]) .page input:not([type=checkbox]),:global([data-mghp-management]) .page select,:global([data-mghp-management]) .page textarea{color:var(--color-text)}
+:global([data-mghp-management]) .stats{gap:12px}
+:global([data-mghp-management]) .stats button{display:grid;justify-content:stretch;justify-items:start;gap:8px;padding:18px 20px;border-color:var(--color-border);min-height:90px}
+:global([data-mghp-management]) .stats strong{font-size:26px;color:var(--color-text)}
+:global([data-mghp-management]) .filters{margin:0 0 18px;gap:16px}
+:global([data-mghp-management]) .badge{border-radius:5px}
+:global([data-mghp-management]) .sectionTabs,:global([data-mghp-management]) .tabs{padding:0;gap:4px;border:0;border-bottom:1px solid var(--color-border);border-radius:0;background:transparent;justify-content:flex-start;flex-wrap:wrap}
+:global([data-mghp-management]) .page .sectionTabs button,:global([data-mghp-management]) .page .tabs button{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;box-shadow:none;color:var(--color-text-muted);padding:12px 16px}
+:global([data-mghp-management]) .page .sectionTabs button[aria-selected=true],:global([data-mghp-management]) .page .tabs button[aria-pressed=true]{color:var(--color-primary);border-bottom-color:var(--color-primary);background:transparent;box-shadow:none;font-weight:650}
+:global([data-mghp-management]) .table td{vertical-align:middle}
+:global([data-mghp-management]) .notice{background:var(--ed-info-bg);font-size:13px;border:1px solid var(--ed-info-border);border-left:3px solid var(--color-primary)}
+:global([data-mghp-management]) .warning{background:var(--ed-warn-bg);border-color:var(--ed-warn-border);color:var(--ed-warn-text)}
+:global([data-mghp-management]) .success{background:var(--ed-ok-bg);color:var(--ed-ok-text);border:1px solid var(--ed-ok-border)}
+:global([data-mghp-management]) .split{grid-template-columns:minmax(0,1fr) 320px;gap:22px}
+:global([data-mghp-management]) .tabPanel .split{grid-template-columns:minmax(0,1fr) 320px}
+:global([data-mghp-management]) .rail{gap:16px}
+:global([data-mghp-management]) .documentRow,:global([data-mghp-management]) .selection{border-radius:7px;border-color:var(--color-border);padding:18px}
+:global([data-mghp-management]) .meta{margin:0;gap:16px 24px}
+:global([data-mghp-management]) .footer{padding-top:16px;border-top:1px solid var(--color-border)}
+:global([data-mghp-management]) .createFields{grid-template-columns:minmax(0,1.5fr) minmax(240px,1fr)}
+:global([data-mghp-management]) .empty{padding:38px 20px}
+:global([data-mghp-management]) .page a{color:var(--color-primary)}
+:global([data-mghp-management]) .timeline li{border-left-color:var(--color-border)}
+:global([data-mghp-management]) .paperList button[aria-pressed=true]{background:var(--ed-accent-soft);border-color:var(--color-primary);box-shadow:none}

@@ -26,7 +26,9 @@ public final class FoundationRoundSqlHarness {
         var configuration = new FoundationConfiguration();
         var repository = configuration.foundationRepository(em, jdbc);
         security = configuration.foundationSecurity(auth, jdbc);
-        service = configuration.foundationService(security, repository, manager, json, usages);
+        // This bridge exercises semester persistence directly, not a permission-bearing HTTP entry.
+        service = configuration.foundationService(security, repository, manager, json, usages,
+                org.mockito.Mockito.mock(pbl6.ctsv.foundation.api.FoundationAuthzPort.class));
         transaction = new TransactionTemplate(manager);
         source = repository;
         this.json = json;

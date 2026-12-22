@@ -13,13 +13,6 @@ final class FoundationSecurity implements FoundationAccess, FoundationRoleAccess
   MenuAccess(boolean student,boolean mghpSpecialist,boolean ctsvRoleAdmin,boolean mghpSigning){this(student,mghpSpecialist,ctsvRoleAdmin,mghpSigning,false,false);}
   MenuAccess(boolean student,boolean mghpSpecialist,boolean ctsvRoleAdmin,boolean mghpSigning,boolean mghpSigningAdmin){this(student,mghpSpecialist,ctsvRoleAdmin,mghpSigning,mghpSigningAdmin,false);}
  }
- MenuAccess menuAccess(AuthAccess.Principal principal){
-  var identity=identify(principal,true);
-  long user=identity.userId();
-  boolean specialist=role(user,"mghp_chuyen_vien");
-  return new MenuAccess(identity.studentId()!=null,specialist,role(user,"ctsv.roles.manage"),
-   specialist||role(user,"mghp_pho_phong")||role(user,"mghp_pho_hieu_truong"),findActiveGlobalRole(user,"MGHP","mghp_quan_tri_ky").isPresent(),role(user,"mghp_pho_phong")||role(user,"mghp_pho_hieu_truong"));
- }
  public Identity authorize(AuthAccess.Principal p,boolean online,String capability){
   var identity=identify(p,online);
   long user=identity.userId();

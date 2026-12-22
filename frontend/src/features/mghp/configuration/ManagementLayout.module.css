@@ -1,0 +1,15 @@
+.canvas{
+ --color-primary:var(--ed-accent);--color-text:var(--ed-text-1);--color-text-muted:var(--ed-text-3);
+ --color-border:var(--ed-border-strong);--color-control-border:var(--ed-border-ctrl);
+ --color-surface:var(--ed-surface);--color-surface-muted:var(--ed-panel);
+ --color-secondary-bg:var(--ed-accent-soft);--color-secondary-text:var(--ed-info-text);
+ --color-danger:var(--ed-danger);--color-error-bg:var(--ed-err-bg);
+ --radius-card:10px;--radius-group:8px;--radius-control:6px;
+ font-family:var(--ed-font-sans);font-size:14px;line-height:1.5;color:var(--ed-text-1);width:100%;min-width:0;
+}
+.canvas :is(button,input,select,textarea){font-family:inherit;box-sizing:border-box}
+.canvas :is(input,select,textarea){font-size:13px}
+.canvas button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.canvas :is(button,input,select,textarea):focus-visible{outline:2px solid var(--ed-accent);outline-offset:3px}
+.canvas :is(h1,h2,h3,h4){letter-spacing:normal}
+.canvas :is(p,dd,td){overflow-wrap:anywhere}

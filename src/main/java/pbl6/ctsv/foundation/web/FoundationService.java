@@ -12,6 +12,7 @@ import pbl6.ctsv.foundation.dto.FoundationDtos.SemesterDetail;
 import pbl6.ctsv.foundation.entity.*;
 import pbl6.ctsv.foundation.mapper.FoundationMapper;
 import pbl6.ctsv.foundation.repository.FoundationRepository;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 
 /** Business validation and transaction orchestration. Persistence is owned by FoundationRepository. */
 final class FoundationService {
@@ -20,16 +21,34 @@ final class FoundationService {
     private final TransactionTemplate tx;
     private final ObjectMapper json;
     private final pbl6.ctsv.foundation.api.FoundationUsage usage;
+    private final FoundationAuthzPort permissions;
     record View(Object body,String tag) {}
-    FoundationService(FoundationSecurity security,FoundationRepository repository,PlatformTransactionManager manager,ObjectMapper json,pbl6.ctsv.foundation.api.FoundationUsage usage) {
-        this.security=security;this.repository=repository;this.json=json;this.usage=usage;
+    FoundationService(FoundationSecurity security,FoundationRepository repository,PlatformTransactionManager manager,ObjectMapper json,pbl6.ctsv.foundation.api.FoundationUsage usage,FoundationAuthzPort permissions) {
+        this.security=security;this.repository=repository;this.json=json;this.usage=usage;this.permissions=permissions;
         tx=new TransactionTemplate(manager);tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
     <T> T execute(AuthAccess.Principal p,boolean online,String capability,Function<Long,T> action) {
-        return tx.execute(s -> action.apply(security.authorize(p,online,capability).userId()));
+        return tx.execute(s -> {
+            var actor=security.identify(p,true);
+            if(capability!=null){
+                FoundationAuthzPort.AuthorizationDecision decision;
+                if(capability.startsWith("mghp."))decision=permissions.checkManagement(actor.userId(),FoundationAuthzPort.SubsystemCode.MGHP,capability);
+                else if("ctsv.roles.manage".equals(capability))decision=permissions.checkPlatformPermission(actor.userId(),capability);
+                else throw new FoundationFailure(403,"PERMISSION_DENIED");
+                if(decision==null)throw new FoundationFailure(503,"DEPENDENCY_UNAVAILABLE");
+                if(!decision.allowed())throw FoundationFailure.authorization(decision);
+            }
+            return action.apply(actor.userId());
+        });
     }
     FoundationSecurity.MenuAccess menuAccess(AuthAccess.Principal principal) {
-        return tx.execute(status -> security.menuAccess(principal));
+        return tx.execute(status -> {
+            var actor=security.identify(principal,true);long u=actor.userId();
+            var management=permissions.resolveManagementPermissions(u,FoundationAuthzPort.SubsystemCode.MGHP);
+            boolean admin=permissions.checkPlatformPermission(u,"ctsv.roles.manage").allowed();
+            boolean support=permissions.checkPlatformPermission(u,"ctsv.signing.support").allowed();
+            return new FoundationSecurity.MenuAccess(actor.studentId()!=null,management.has("mghp.record.read")||management.has("mghp.round.read")||management.has("mghp.config.read"),admin,management.has("mghp.signing.read"),support,management.has("mghp.report.summary"));
+        });
     }
     View view(Object body,byte[] version) {
         try {

@@ -1,3 +1,4 @@
+import {useMghpCan} from '../api/MghpPermissions';
 import {CouncilOutcomes} from '../continuation/CouncilOutcomes';
 import {normalizeDeferred} from '../continuation/model.mjs';
 import {RoundFilterBar} from '../filters/RoundFilterBar';
@@ -38,7 +39,8 @@ export function DecisionWorkspace({client}:{client:AuthClient}){
  const flight=useRef(false),alive=useRef(true);
  const [academicYear,setAcademicYear]=useState('');
  const [councilCandidates,setCouncilCandidates]=useState<Candidate[]>([]),[deferred,setDeferred]=useState<Record<string,string>>({});
- const actions=decisionActions(version,root?.head.id);
+ const canManage=useMghpCan('mghp.decision.manage');
+ const businessActions=decisionActions(version,root?.head.id),actions={...businessActions,meeting:canManage&&businessActions.meeting,confirm:canManage&&businessActions.confirm};
  function url(roundId?:string,versionId?:string,semesterId=semester){
   window.history.replaceState(null,'',decisionWorkspaceUrl(semesterId,roundId,versionId));
  }
@@ -134,7 +136,7 @@ export function DecisionWorkspace({client}:{client:AuthClient}){
  }
  const chosenRounds=round?(rounds.some(r=>r.id===round.id)?rounds.map(r=>r.id===round.id?round:r):[round,...rounds]):rounds;
  const filteredLines=lines.items.filter(l=>([l.studentCode,l.fullName].join(' ')).toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi')));
- const canCreate=!!round?.reviewClosedAt&&!!source&&source.eligibleCount>0&&source.blockerCount===0&&items.totalElements===0;
+ const canCreate=canManage&&!!round?.reviewClosedAt&&!!source&&source.eligibleCount>0&&source.blockerCount===0&&items.totalElements===0;
  const title=version?version.code:'Hội đồng và quyết định';
  return <div className={styles.page} role="region" aria-label="Hội đồng và quyết định MGHP" aria-busy={busy}>
   <div className={styles.pageHead}><div>
@@ -191,7 +193,7 @@ export function DecisionWorkspace({client}:{client:AuthClient}){
   {modal&&<DecisionDialog title={modal==='create'?'Tạo bộ xét Hội đồng':modal==='meeting'?(version?.minutes?'Sửa kết quả cuộc họp':'Ghi kết quả cuộc họp'):'Chốt dữ liệu bộ xét?'} busy={busy} onClose={()=>setModal(null)}>
    {error&&<p role="alert" className={styles.notice+' '+styles.error}>{error}</p>}
    {needsRead&&<><p className={styles.notice+' '+styles.warn}>Giữ nguyên nội dung đang nhập. Đọc lại bản hiện hành và đối chiếu trước khi gửi lại.</p><button className={styles.outline} disabled={busy} onClick={()=>void run(readBack)}>Đọc lại để đối chiếu</button></>}
-   {modal==='create'&&<DialogForm onSubmit={e=>{e.preventDefault();void run(create);}}><p className={styles.muted}>Lấy toàn bộ nhóm đủ căn cứ của đợt. Đây chưa phải quyết định đã ban hành.</p><div className={styles.fieldGrid}><label className={styles.full}>Mã bộ quyết định<input autoFocus aria-label="Mã bộ quyết định" required maxLength={128} disabled={busy} value={code} onChange={e=>setCode(e.target.value)}/><small>Mã để tra cứu nội bộ; số và ngày quyết định có thể ghi sau cuộc họp.</small></label></div><div className={styles.actions}><button type="button" className={styles.secondary} disabled={busy} onClick={()=>setModal(null)}>Quay lại</button><button type="submit" className={styles.primary} disabled={busy||needsRead||items.totalElements>0}>Tạo bộ xét</button></div></DialogForm>}
+   {modal==='create'&&<DialogForm onSubmit={e=>{e.preventDefault();void run(create);}}><p className={styles.muted}>Lấy toàn bộ nhóm đủ căn cứ của đợt. Đây chưa phải quyết định đã ban hành.</p><div className={styles.fieldGrid}><label className={styles.full}>Mã bộ quyết định<input autoFocus aria-label="Mã bộ quyết định" required maxLength={128} disabled={busy} value={code} onChange={e=>setCode(e.target.value)}/><small>Mã để tra cứu nội bộ; số và ngày quyết định có thể ghi sau cuộc họp.</small></label></div><div className={styles.actions}><button type="button" className={styles.secondary} disabled={busy} onClick={()=>setModal(null)}>Quay lại</button><button type="submit" className={styles.primary} disabled={busy||needsRead||!canManage||items.totalElements>0}>Tạo bộ xét</button></div></DialogForm>}
    {modal==='meeting'&&<DialogForm onSubmit={e=>{e.preventDefault();void run(saveMeeting);}}><p className={styles.muted}>Lưu phiên bản mới sau cuộc họp; bản trước được giữ trong lịch sử.</p><MeetingFields form={form} onChange={next=>{setForm(next);if(!needsRead)setError('');}} busy={busy}/><CouncilOutcomes candidates={councilCandidates} value={deferred} onChange={setDeferred} busy={busy}/>{!actions.meeting&&<p className={styles.notice}>Bản hiện hành đã được khóa; không gửi lại thay đổi vào bản này.</p>}<div className={styles.actions}><button type="button" className={styles.secondary} disabled={busy} onClick={()=>setModal(null)}>Quay lại</button><button type="submit" className={styles.primary} disabled={busy||needsRead||!actions.meeting}>Lưu bản sau họp</button></div></DialogForm>}
    {modal==='confirm'&&<><p>Bản {version?.revision} có <strong>{version?.lineCount} nhóm hưởng</strong> và đã ghi cuộc họp Hội đồng. Hệ thống sẽ kiểm lại nguồn, khóa bản này và ghi người chốt, thời gian chốt.</p><p className={styles.notice+' '+styles.warn}>Sau khi chốt không thể sửa trực tiếp. Thao tác này chưa ký hoặc công bố quyết định.</p><div className={styles.actions}><button className={styles.secondary} disabled={busy} onClick={()=>setModal(null)}>Kiểm tra lại</button><button className={styles.primary} disabled={busy||needsRead||!actions.confirm} onClick={()=>void run(confirm)}>Xác nhận chốt dữ liệu</button></div></>}
   </DecisionDialog>}

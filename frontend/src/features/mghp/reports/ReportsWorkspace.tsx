@@ -1,3 +1,4 @@
+import {useMghpCan} from '../api/MghpPermissions';
 import {useEffect,useState,useRef} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {RoundFilterBar,type RoundFilter} from '../filters/RoundFilterBar';
@@ -11,13 +12,14 @@ import {ApplicationExportWorkspace} from './ApplicationExportWorkspace';
 type Option={id:string;name:string;code:string;semesterId:string;semesterName:string;semesterCode:string;academicYear:string|null};
 type Drill={stage?:string;outcome?:string;policyCode?:string;label:string};
 export function ReportsWorkspace({client,leadership=false}:{client:AuthClient;leadership?:boolean}){
+ const canExport=useMghpCan('mghp.report.export');
  const restored=history.state?.mghpReport?.path===location.pathname+location.search?history.state.mghpReport:null;
  const [filter,setFilter]=useState<RoundFilter>(()=>{if(restored?.filter)return restored.filter;const q=new URLSearchParams(location.search);return {academicYear:q.get('academicYear')??'',semesterId:q.get('semesterId')??'',roundId:q.get('roundId')??''};});
  const [options,setOptions]=useState<Option[]|undefined>(),[optionError,setOptionError]=useState(''),[optionRetry,setOptionRetry]=useState(0),[reload,setReload]=useState(0),[data,setData]=useState<Summary|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState('');
  const [tab,setTab]=useState(new URLSearchParams(location.search).get('tab')==='export'?'export':restored?.tab??'overview'),[compare,setCompare]=useState<string[]>(restored?.compare??[]),[drill,setDrill]=useState<Drill|null>(restored?.drill??null),[detail,setDetail]=useState<Detail|null>(null),[detailError,setDetailError]=useState(''),[detailBusy,setDetailBusy]=useState(false),[search,setSearch]=useState<string>(restored?.query??''),[query,setQuery]=useState<string>(restored?.query??''),[page,setPage]=useState<number>(restored?.page??0);
  useEffect(()=>{history.replaceState({...history.state,mghpReport:{path:location.pathname+location.search,filter,compare,tab,drill,query,page}},'');},[filter,compare,tab,drill,query,page]);
  const detailRef=useRef<HTMLElement|null>(null);const view=leadership?'results':'operations';
- const comparison=!leadership&&tab==='compare',exporting=!leadership&&tab==='export';const valid=!exporting&&(leadership||(comparison?compare.length>=2:!!filter.roundId));
+ const comparison=!leadership&&tab==='compare',exporting=!leadership&&canExport&&tab==='export';const valid=!exporting&&(leadership||(comparison?compare.length>=2:!!filter.roundId));
  const url=reportQuery(view,filter,comparison?compare:[]).toString();
  useEffect(()=>{const abort=new AbortController();setOptions(undefined);setOptionError('');void loadRoundOptions(client,'reports',abort.signal).then(r=>{if(!abort.signal.aborted)setOptions(r);}).catch(()=>{if(!abort.signal.aborted)setOptionError('Chưa tải được danh sách năm học, học kỳ và đợt xét.');});return()=>abort.abort();},[client,optionRetry]);
  useEffect(()=>{const abort=new AbortController();setData(null);setError('');setDetail(null);setLoading(false);if(!valid||!options)return;setLoading(true);
@@ -33,7 +35,7 @@ export function ReportsWorkspace({client,leadership=false}:{client:AuthClient;le
  const totals=data?.totals;
  return <div className={styles.workspace}>
   <header className={styles.header}><div><h1>{leadership?'Báo cáo kết quả MGHP':'Thống kê & theo dõi'}</h1></div>{!exporting&&<button className={styles.outline} disabled={loading} onClick={()=>setReload(n=>n+1)}>Đọc lại báo cáo</button>}</header>
-  <div className={styles.tabs} role="tablist" aria-label="Loại báo cáo">{(leadership?[['overview','Kết quả tổng hợp'],['trends','Xu hướng theo học kỳ']]:[['overview','Tổng quan'],['compare','So sánh các đợt'],['export','Xuất danh sách hồ sơ']]).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} onClick={()=>chooseTab(id)}>{label}</button>)}</div>
+  <div className={styles.tabs} role="tablist" aria-label="Loại báo cáo">{(leadership?[['overview','Kết quả tổng hợp'],['trends','Xu hướng theo học kỳ']]:[['overview','Tổng quan'],['compare','So sánh các đợt'],['export','Xuất danh sách hồ sơ']]).filter(([id])=>id!=='export'||canExport).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} onClick={()=>chooseTab(id)}>{label}</button>)}</div>
   {exporting?<ApplicationExportWorkspace client={client}/>:<>
   {options?<RoundFilterBar client={client} scope="reports" requireRound={!leadership} items={options} value={filter} onChange={change}/>:!optionError&&<p role="status">Đang tải bộ lọc đợt xét…</p>}
   {optionError&&<p className={styles.error} role="alert">{optionError} <button onClick={()=>setOptionRetry(n=>n+1)}>Thử tải lại</button></p>}

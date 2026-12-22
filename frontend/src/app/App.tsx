@@ -24,6 +24,7 @@ import { Button } from '../shared/ui/Button';
 import { FeedbackProvider } from '../shared/ui/Feedback';
 import styles from './App.module.css';
 import './layouts/WorkspaceSkin.css';
+import {mghpLegacyTarget} from '../features/mghp/api/navigation.mjs';
 
 // Load after the route guard. Let the page start its requests as soon as the module resolves,
 // without waiting for the Suspense fallback interval on the first visit.
@@ -95,6 +96,7 @@ const SyncAdminPage = adminPage(
   () => import('../features/sync').then((m) => m.SyncAdminPage),
   'Đang tải trang đồng bộ…',
 );
+const MghpSigningSupportPage=lazy(()=>import('../features/mghp/mghpModule').then(m=>({default:m.MghpSigningSupportPage})));
 
 const authzStore = createAuthzStore();
 
@@ -102,6 +104,7 @@ function HocBongLegacyRedirect({navigate}:{navigate:(href:string)=>void}){
  useEffect(()=>{navigate('/quan-ly/hoc-bong/'+(new URLSearchParams(window.location.search).get('view')==='rules'||window.location.pathname.includes('quy-tac')?'quy-tac':'dot-xet')+window.location.search);},[navigate]);
  return <p role="status">Đang mở Học bổng…</p>;
 }
+function MghpLegacyRedirect({target,navigate}:{target:string;navigate:(href:string)=>void}){useEffect(()=>{navigate(target);},[target,navigate]);return <p role="status">Đang mở MGHP…</p>;}
 
 function readBrowserUrl(): string {
   const pathname = normalizePathname(window.location.pathname);
@@ -484,6 +487,11 @@ function AccountWorkspace({
     }
     if (route.kind === 'legacy') {
       if(pathname.startsWith('/hoc-bong'))return <HocBongLegacyRedirect navigate={navigateClearingNotice}/>;
+      const target=mghpLegacyTarget(url,authzState.snapshot);
+      if(target){
+        if(authzState.status!=='ready')return <Alert>{authzState.status==='bootstrapping'?'Đang kiểm tra quyền MGHP…':'Chưa xác minh được quyền MGHP.'}<Button onClick={handleRetryAuthz}>Tải lại quyền</Button></Alert>;
+        return <MghpLegacyRedirect target={target} navigate={navigateClearingNotice}/>;
+      }
       return (
         <ChunkErrorBoundary resetKey={pathname} onBackHome={goHome}>
           <Suspense
@@ -566,6 +574,7 @@ function AccountWorkspace({
           </div>
         );
       }
+      if(route.page==='signing-support'||route.page==='signing-certificates')return <div data-workspace="signing-admin" className={styles.editorialRouteWrap}><ChunkErrorBoundary resetKey={pathname} onBackHome={goHome}><Suspense fallback={<p role="status">Đang mở hỗ trợ ký số…</p>}><MghpSigningSupportPage client={client} view={route.page} permissions={authzState.snapshot?.platformPermissions??[]}/></Suspense></ChunkErrorBoundary></div>;
       if (route.page === 'authz') {
         return (
           <div data-workspace="authz-admin" className={styles.editorialRouteWrap}>

@@ -69,6 +69,8 @@ export interface ProblemDetailFieldError {
 }
 
 export interface ManagementSubMenuSpec {
+  /** Hide the menu entry while preserving permission checks on direct links. */
+  readonly hideFromNavigation?: boolean;
   readonly id: string;
   readonly slug: string;
   readonly label: string;

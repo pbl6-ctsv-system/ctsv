@@ -1,8 +1,9 @@
 package pbl6.ctsv.mghp.configuration;
 import com.fasterxml.jackson.databind.*;import java.time.*;import java.util.*;
 final class RoundService {
- final ConfigurationRepository r;final ObjectMapper json;final Clock clock;
- RoundService(ConfigurationRepository r,ObjectMapper json,Clock clock){this.r=r;this.json=json;this.clock=clock;}
+ final pbl6.ctsv.shared.files.ManagedFiles files;final ConfigurationRepository r;final ObjectMapper json;final Clock clock;
+ RoundService(ConfigurationRepository r,ObjectMapper json,Clock clock){this(r,json,clock,null);}
+ RoundService(ConfigurationRepository r,ObjectMapper json,Clock clock,pbl6.ctsv.shared.files.ManagedFiles files){this.r=r;this.json=json;this.clock=clock;this.files=files;}
  PolicyService.View detail(long id,boolean manager){byte[] f=r.fence("mghp_dot_xet",id);var b=r.roundView(id,manager);return new PolicyService.View(b,manager?ConfigRules.tag("round:"+id+":manager",f,b,json):null);}
  Object list(boolean manager,RoundSearch search,int[] page){if(search.semesterId()!=null)semester(search.semesterId());return r.rounds(manager,search,page);}
  Object list(boolean manager,Long semester,int[] page){if(semester!=null)semester(semester);return r.rounds(manager,semester,page);}
@@ -12,7 +13,9 @@ final class RoundService {
   for(var p:n.path("policyVersions"))if(!p.path("applicationTemplateFileId").isNull())file(ConfigRules.id(p.path("applicationTemplateFileId").asText()),actor);
  }
  void file(long id,long actor){
-  var file=r.file(id);
+  if(files==null)throw new ConfigFailure(503,"DEPENDENCY_UNAVAILABLE");
+  try{files.requireBindingScope("module:mghp",id);}catch(pbl6.ctsv.shared.files.FileProblem e){throw new ConfigFailure(e.status(),e.getMessage());}
+  var file=r.file(id);if(file.get("fileScope") instanceof String scope&&scope.startsWith("module:")&&!"module:mghp".equals(scope))throw new ConfigFailure(404,"NOT_FOUND");
   boolean owned=Objects.equals(file.get("ownerId"),Long.toString(actor))||Objects.equals(file.get("uploaderId"),Long.toString(actor));
   // This method is reached only after online MGHP-manager authorization. Bound templates inherit round access (TEP02).
   boolean bound=r.boundTemplate(id);
