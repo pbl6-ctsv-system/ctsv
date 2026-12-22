@@ -153,7 +153,7 @@ class DrlPersistenceIT {
         }
     }
 
-    @Test void matchesAll110TableColumnsFourteenViewColumnsAnd29ScalarForeignKeys() {
+    @Test void matchesAll111TableColumnsFourteenViewColumnsAnd29ScalarForeignKeys() {
         var types = new ArrayList<Class<?>>(TABLES);
         types.add(RlDotPhienBanKetQua.class);
         types.add(RlDieuChinhDiem.class);
@@ -250,7 +250,7 @@ class DrlPersistenceIT {
             assertThat(factory.getMetamodel().entity(type).getAttributes())
                     .noneMatch(jakarta.persistence.metamodel.Attribute::isAssociation);
         }
-        assertThat(columns).isEqualTo(110);
+        assertThat(columns).isEqualTo(111);
         var fks = jdbc.queryForList("""
                 SELECT OBJECT_NAME(f.parent_object_id) AS table_name, c.name AS column_name
                 FROM sys.foreign_key_columns f JOIN sys.columns c
@@ -690,7 +690,12 @@ class DrlPersistenceIT {
             long file = insert("INSERT dbo.tep_dinh_kem(ten_tep,kieu_noi_dung,trang_thai_luu_tru,sha256) VALUES (N'synthetic.pdf',N'application/pdf',N'available',?)", DrlDossierFixture.HASH);
             long version = insert("INSERT dbo.phien_ban_van_ban(van_ban_id,so_phien_ban,tep_goc_id,sha256_tap_du_lieu,thoi_diem_chot) VALUES (?,1,?,?,?)",
                     document, file, DrlDossierFixture.HASH, TIME);
-            var link = new RlVanBanKy(); link.setLopDotId(root.getId()); link.setLoaiVanBan(type); link.setPhienBanVanBanId(version); add(entities, link);
+            var link = new RlVanBanKy();
+            link.setLopDotId(root.getId());
+            link.setLoaiVanBan(type);
+            link.setPhienBanVanBanId(version);
+            link.setLayoutVersion("drl-dossier-1");
+            add(entities, link);
         }
         repo.flush();
         return new Fixture(form, baseFormId, group, extraGroup, criterion, guidance, extraCriterion,

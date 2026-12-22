@@ -6,6 +6,7 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.DynamicInsert;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.Nationalized;
 import org.hibernate.type.SqlTypes;
 
 /** Internal DRL mapping for dbo.RLVanBanKy; all foreign keys are scalar CTSV identities. */
@@ -23,6 +24,10 @@ public class RlVanBanKy extends DrlEntity {
 
     @Column(name = "`PhienBanVanBanID`", nullable = false)
     private Long phienBanVanBanId;
+
+    @Nationalized
+    @Column(name = "`LayoutVersion`", length = 64)
+    private String layoutVersion;
 
     public Long getLopDotId() {
         return lopDotId;
@@ -46,6 +51,14 @@ public class RlVanBanKy extends DrlEntity {
 
     public void setPhienBanVanBanId(Long phienBanVanBanId) {
         this.phienBanVanBanId = phienBanVanBanId;
+    }
+
+    public String getLayoutVersion() {
+        return layoutVersion;
+    }
+
+    public void setLayoutVersion(String layoutVersion) {
+        this.layoutVersion = layoutVersion;
     }
 }
 

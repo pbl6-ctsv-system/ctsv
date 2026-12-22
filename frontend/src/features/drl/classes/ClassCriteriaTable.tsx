@@ -29,7 +29,6 @@ export function ClassCriteriaTable({ detail, scores, editable, busy, errors, onC
     setFocus(undefined);
   }, [focus, busy]);
   return <>
-    <p className={styles.scrollHint}>Kéo ngang để xem đủ cột đối chiếu và điểm lớp trên màn hình hẹp.</p>
     <div
       className={`${drl.tableFrame} ${styles.tableScroll}`}
       tabIndex={0}
@@ -95,13 +94,13 @@ export function ClassCriteriaTable({ detail, scores, editable, busy, errors, onC
                 hidden={closed.has(group.groupId)}>
                 <th scope="row">{row.outlineLabel || index + 1}</th>
                 <td className={styles.content}>
-                  <label htmlFor={`class-score-${row.criterionId}`}>{row.content}</label>
+                  {detail.allowedActions.includes('update') ? <label htmlFor={`class-score-${row.criterionId}`}>{row.content}</label> : <span>{row.content}</span>}
                   {guidance.length > 0 && <ul>{guidance.map(note => <li key={note.criterionId}>{note.content}</li>)}</ul>}
                 </td>
                 <td className={styles.numeric}>{row.maxScore!.replace('.', ',')}</td>
                 <td className={styles.numeric}>{self[row.criterionId]?.replace('.', ',') || '—'}</td>
-                <td className={styles.inputCell}>
-                  <input
+                <td className={detail.allowedActions.includes('update') ? styles.inputCell : styles.numeric}>
+                  {detail.allowedActions.includes('update') ? <input
                     id={`class-score-${row.criterionId}`}
                     type="text"
                     inputMode="decimal"
@@ -121,7 +120,7 @@ export function ClassCriteriaTable({ detail, scores, editable, busy, errors, onC
                       });
                       onChange(row.criterionId, event.target.value);
                     }}
-                    onBlur={() => setBlurred(current => new Set(current).add(row.criterionId))} />
+                    onBlur={() => setBlurred(current => new Set(current).add(row.criterionId))} /> : <span id={`class-score-${row.criterionId}`} tabIndex={-1}>{hasClassValues ? shown.replace('.', ',') || '—' : '—'}</span>}
                   <span id={`class-limit-${row.criterionId}`} className={styles.srOnly}>Tối đa {row.maxScore!.replace('.', ',')} điểm.</span>
                   {error && <span id={`class-error-${row.criterionId}`} className={styles.fieldError}>{error}</span>}
                 </td>

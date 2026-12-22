@@ -391,7 +391,7 @@ Module ĐRL ánh xạ 11 bảng nghiệp vụ dùng PK `ID bigint IDENTITY(1,1)`
 | `RlPhieu` | `RLPhieu` | `LopDotID` → `RLLopDot.ID`, `HocKyID` → `hoc_ky.id` (bất biến, cùng học kỳ với đợt), `SinhVienID` → `sinh_vien.id` |
 | `RlPhieuDiemCt` | `RLPhieuDiemCT` | `PhieuID` → `RLPhieu.ID`, `BieuMauCTID` → `RLBieuMauCT.ID` |
 | `RlHopLop` | `RLHopLop` | `LopDotID` → `RLLopDot.ID` |
-| `RlVanBanKy` | `RLVanBanKy` | `LopDotID` → `RLLopDot.ID`, `PhienBanVanBanID` → `phien_ban_van_ban.id` |
+| `RlVanBanKy` | `RLVanBanKy` | `LopDotID` → `RLLopDot.ID`, `PhienBanVanBanID` → `phien_ban_van_ban.id`; V120 `LayoutVersion nvarchar(64) NULL` preserves unknown historical layouts |
 
 22 FK của 11 bảng nghiệp vụ giữ ID scalar, kể cả FK tới Foundation và bảng văn bản dùng chung. Giữ Entity và proxy trong nội bộ ĐRL. API và trao đổi xuyên module dùng DTO hoặc projection qua public boundary. Biên nhận lệnh `RLBieuMauBienNhan` ([V104](../../src/main/resources/db/migration/V104__drl_m1_sealed_forms.sql)) thuộc đường JDBC của biểu mẫu, có FK tới `nguoi_dung.id` và `RLBieuMau.ID`.
 

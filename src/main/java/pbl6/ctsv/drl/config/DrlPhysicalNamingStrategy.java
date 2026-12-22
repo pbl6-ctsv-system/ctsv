@@ -32,7 +32,7 @@ public final class DrlPhysicalNamingStrategy extends CamelCaseToUnderscoresNamin
             "NgayXNLop", "ThamDuHop", "KhongDanhGia", "PhieuID",
             "BieuMauCTID", "DiemCN", "DiemLop", "BatDauHop",
             "KetThucHop", "DiaDiem", "KienNghi", "LoaiVanBan",
-            "PhienBanVanBanID", "TongDiemCN", "TongDiemLop", "XepLoai",
+            "PhienBanVanBanID", "LayoutVersion", "TongDiemCN", "TongDiemLop", "XepLoai",
             "DaCongBo", "NgayChotLop", "XacNhanGVCN", "NgayXNGVCN", "NgayKhoaKy",
             "HanGiaHanSV", "TongDiemLopChot", "NguonDiemLopChot", "HopLopID", "PhienBan",
             "PhienBanKetQua", "PhienBanKetQuaCongBo", "LanDieuChinh", "TongDiemTruoc", "TongDiemSau",

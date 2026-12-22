@@ -160,7 +160,6 @@ export function ClassBallotPage({ client, classId, ballotId, back, onNavigate }:
       <h1 className={styles.title}>Phiếu chấm điểm lớp</h1>
       {backLink}
     </header>
-    <p className={styles.context}>{detail.studentName ?? 'Sinh viên'} · MSSV {detail.studentCode ?? '—'} · {detail.classContext.className ?? 'Lớp đánh giá'}</p>
     <dl className={drl.factStrip}>
       <div>
         <dt>Đợt đánh giá</dt>

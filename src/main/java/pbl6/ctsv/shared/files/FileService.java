@@ -71,8 +71,7 @@ final class FileService {
         var entry=metadata.get(id).orElseThrow(FileProblem::notFound);
         String scope=metadata.scope(id);
         if(scope!=null&&scope.startsWith("module:")) {
-            var scoped=policies.orderedStream().filter(p->scope.equals(p.scope())).toList();
-            if(scoped.isEmpty()||!scoped.stream().allMatch(p->p.canRead(id,identity)))throw FileProblem.notFound();
+            requireScopedPolicy(scope,id,identity);
         } else {
             var decisions=policies.orderedStream().map(p->p.legacyDecision(id,identity)).filter(java.util.Optional::isPresent).map(java.util.Optional::get).toList();
             if(!decisions.isEmpty()) {
@@ -85,6 +84,23 @@ final class FileService {
         if(!"available".equals(entry.state())||entry.deleted())throw new FileProblem(409,"FILE_NOT_READY");
         return new Authorized(entry,scope);
     }
+
+    private void requireScopedPolicy(String scope, long id, FoundationAccess.Identity identity) {
+        try {
+            var scoped = policies.orderedStream().filter(policy -> scope.equals(policy.scope())).toList();
+            if (scoped.size() != 1) {
+                throw new FoundationAccess.Failure(503, "DEPENDENCY_UNAVAILABLE", null);
+            }
+            if (!scoped.getFirst().canRead(id, identity)) {
+                throw FileProblem.notFound();
+            }
+        } catch (FoundationAccess.Failure | FileProblem failure) {
+            throw failure;
+        } catch (RuntimeException failure) {
+            throw new FoundationAccess.Failure(503, "DEPENDENCY_UNAVAILABLE", null);
+        }
+    }
+
 
     void reconcile() {
         var remote = storage.getIfAvailable();

@@ -28,6 +28,8 @@ public final class DrlAssignmentRepository {
 
     public record Round(long id, long semesterId, RoundStatus status) {}
 
+    public record DocumentLink(long classRoundId, int type, long versionId) {}
+
     private static final String SCOPES_SELECT = """
             SELECT k.ID AS FacultyRoundId, k.KhoaID, k.DaiDienKhoaID, k.NgayGuiCTSV,
                    l.ID AS ClassRoundId, l.LopID, l.LopTruongID, l.GVCNID,
@@ -60,7 +62,7 @@ public final class DrlAssignmentRepository {
             WHERE ID = ?
             """;
     private static final String LOCK_FOR_ASSIGNMENT = """
-            SELECT HocKyID, TrangThai FROM dbo.RLDot WITH (UPDLOCK, HOLDLOCK, ROWLOCK, INDEX(PK_RLDot))
+            SELECT HocKyID, TrangThai FROM dbo.RLDot WITH (HOLDLOCK, ROWLOCK, INDEX(PK_RLDot))
             WHERE ID = ?
             """;
 
@@ -71,7 +73,7 @@ public final class DrlAssignmentRepository {
     // Lock the parent first, then verify the class still belongs to it when taking the write lock.
     private static final String LOCK_CLASS = """
             DECLARE @class bigint = ?, @faculty bigint;
-            SELECT @faculty = ID FROM dbo.RLKhoaDot WITH (UPDLOCK, ROWLOCK, INDEX(PK_RLKhoaDot))
+            SELECT @faculty = ID FROM dbo.RLKhoaDot WITH (HOLDLOCK, ROWLOCK, INDEX(PK_RLKhoaDot))
             WHERE DotID = ? AND ID = (SELECT KhoaDotID FROM dbo.RLLopDot WHERE ID = @class);
             SELECT ID FROM dbo.RLLopDot WITH (XLOCK, ROWLOCK, INDEX(PK_RLLopDot))
             WHERE ID = @class AND KhoaDotID = @faculty;
@@ -145,6 +147,18 @@ public final class DrlAssignmentRepository {
         return jdbc.queryForObject("SELECT PhienBan FROM dbo.RLDot WHERE ID = ?", byte[].class, roundId);
     }
 
+    public List<DocumentLink> documentLinks(List<Long> classRoundIds) {
+        if (classRoundIds.isEmpty()) {
+            return List.of();
+        }
+        String ids = classRoundIds.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",", "[", "]"));
+        return jdbc.query("""
+                SELECT LopDotID, LoaiVanBan, PhienBanVanBanID FROM dbo.RLVanBanKy
+                WHERE LopDotID IN (SELECT id FROM OPENJSON(?) WITH(id bigint '$'))
+                ORDER BY LopDotID, LoaiVanBan, ID
+                """, (row, index) -> new DocumentLink(row.getLong(1), row.getInt(2), row.getLong(3)), ids);
+    }
+
     private static Scope scope(ResultSet row, int index) throws SQLException {
         var confirmedAt = row.getObject("NgayXNGVCN", OffsetDateTime.class);
         return new Scope(row.getLong("FacultyRoundId"), row.getLong("KhoaID"),
@@ -169,7 +183,20 @@ public final class DrlAssignmentRepository {
         var target = classRoundId != null
                 ? jdbc.queryForList(LOCK_CLASS, Long.class, classRoundId, roundId)
                 : jdbc.queryForList(LOCK_FACULTY, Long.class, facultyRoundId, roundId);
-        return target.isEmpty() ? Optional.empty() : round;
+        if (target.isEmpty()) {
+            return Optional.empty();
+        }
+        if (facultyRoundId != null) {
+            // Dossier completion owns X on one class. A faculty replacement fences all
+            // affected classes in the same order before reading/changing their slots.
+            var classes = jdbc.queryForList("SELECT ID FROM dbo.RLLopDot WHERE KhoaDotID=? ORDER BY ID",
+                    Long.class, facultyRoundId);
+            for (long id : classes) {
+                jdbc.queryForList("SELECT ID FROM dbo.RLLopDot WITH(XLOCK,HOLDLOCK,INDEX(PK_RLLopDot)) WHERE ID=?",
+                        Long.class, id);
+            }
+        }
+        return round;
     }
 
     public void saveClass(long actor, Round round, Scope before, Long leaderId, Long advisorId,

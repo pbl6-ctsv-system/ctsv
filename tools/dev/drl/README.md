@@ -49,6 +49,51 @@ Chỉ chạy `Check` hoặc `Apply` sau khi đã bàn giao launcher và quyền 
 
 Đợt, danh sách xét và phân công thuộc các task chức năng. Đầu vào nguồn đi qua launcher CTSV với `-EnableSync` và luồng `ALL` 27 tài nguyên từ `sis_dev`. Xem [runbook SYNC](../../../docs/shared/team-handover-p00-p04/06-sis-ctsv-sync-guide.md).
 
+## Chuẩn bị DEV mới sau dựng trắng V120
+
+Khi owner đã cho dựng trắng `ctsv_dev`, dùng `Drl.Bootstrap.ps1` sau setup/launcher và đăng ký nguồn SIS thật. Runner không reset DB hoặc chỉnh dữ liệu nguồn. Ledger mới `drl-v120-bootstrap.dpapi.json` ràng buộc database GUID, khác các ledger smoke cũ; không dùng lại ledger thuộc DB đã xóa.
+
+```powershell
+.\tools\dev\drl\Drl.Bootstrap.ps1 -Action Check
+.\tools\dev\drl\Drl.Bootstrap.ps1 -Action Sync
+.\tools\dev\drl\Drl.Bootstrap.ps1 -Action Prepare
+```
+
+`Sync` chạy ALL thật đủ27 tài nguyên. `Prepare` tạo tài khoản cán bộ/SV theo mã nguồn qua API quản lý người dùng, chọn CV/PTP đúng điều kiện nguồn Phòng CTSV120 rồi cấp vai trò DRL qua API AUTHZ; nhập RL2120v1 qua runner hiện có. Tạo đợt toàn trường2510 OPEN (14.287SV/396lớp/9Khoa) và đợt2520 OPEN gồm6SV/3lớp/2Khoa cho M2–M4. Phân công lấy từ lựa chọn hợp lệ của API, không hardcode ID. Tài khoản GVCN/đại diện Khoa/LT của lớp đại diện được chuẩn bị; các lớp/phiếu vẫn chưa chấm/chốt/lập hồ sơ hoặc ký. Lịch chấm đặt tương lai để thao tác tiếp bằng API lịch khi cần. Đây là chuẩn bị dữ liệu, không nghiệm thu các cổng M1–M4.
+
+Mật khẩu chỉ giữ DPAPI tại DEV home; `target/drl-v120-transition/bootstrap-personas.json` liệt kê username mã nguồn, profileId và vai trò, không có tên/email/password/token. `bootstrap.json` ghi phạm vi và mức tích hợp. Lệnh tạo có khóa chống trùng lưu trước gửi; sau timeout phải đối chiếu GET/biên nhận, không đổi khóa để thử lại. Runner dừng nếu DB/ledger hoặc dữ liệu hiện có không khớp.
+
+Để lấy mật khẩu của một tài khoản trong danh sách trên vào clipboard (không in mật khẩu ra terminal), chạy tại `ctsv/` trên đúng tài khoản Windows đã tạo DEV:
+
+```powershell
+. ./tools/dev/Dev.Common.ps1
+$bootstrapDevHome = Get-DevHome $PWD.Path
+$bootstrapData = Get-Content (Join-Path $bootstrapDevHome 'drl-v120-bootstrap.dpapi.json') -Raw | ConvertFrom-Json -AsHashtable
+$bootstrapLogin = Read-Host 'MSSV hoặc mã cán bộ'
+$bootstrapAccounts = @($bootstrapData['accounts'].Values | Where-Object { $_['username'] -ceq $bootstrapLogin })
+if ($bootstrapAccounts.Count -ne 1) { throw 'Không tìm thấy đúng một tài khoản trong bộ dữ liệu mới.' }
+Set-Clipboard -Value (Open-DevSecret $bootstrapAccounts[0]['passwordProtected'])
+# Sau khi dán vào ô đăng nhập:
+Set-Clipboard -Value ''
+```
+
+Tài khoản kỹ thuật `dev.admin`/`dev.chuyenvien`/`dev.sinhvien` vẫn thuộc launcher; dùng `dev.ps1 credentials` theo Development. Nếu tác vụ dài làm hết hạn token, đọc GET/ledger trước rồi chạy lại `Prepare` với khóa cũ; không đổi token TTL hoặc tạo đợt/tài khoản thủ công để né lỗi. Bước đăng xuất thất bại có thể đi kèm lỗi token hết hạn; đối chiếu dữ liệu đã commit trước khi kết luận toàn lượt chưa thực hiện.
+
+## Họp lớp và hồ sơ DEV REAL
+
+**Kịch bản lịch sử trước reset V120:** các ID/ledger dưới đây không thuộc bộ dữ liệu vừa dựng. Không chạy `Drl.Personal.Smoke.ps1`, `Drl.Class.Smoke.ps1` hoặc `Drl.Dossier.Smoke.ps1` trên DB mới bằng ledger cũ. Dùng bootstrap phía trên; khi nghiệm thu tiếp phải chọn ID và lập ledger theo fixture hiện hành.
+
+Sau khi nâng bản build/schema qua launcher, dùng fixture năm SV của DRL-109 đã có trên `DEV2022/ctsv_dev`. Không chạy lại `Prepare` hoặc browser DRL-109 để dựng lại fixture đã chốt. Runner dưới chỉ ghi hai lớp đã chốt `10471`/`10472` trong đợt riêng `DRL-2520-M2`, giữ lớp `10473` chưa chốt, lịch/phân công/danh sách và điểm đã khóa nguyên trạng. Đợt toàn trường `DRL-2510-01` tiếp tục `OPEN`.
+
+```powershell
+.\tools\dev\drl\Drl.Dossier.Smoke.ps1 -Action Check
+.\tools\dev\drl\Drl.Dossier.Smoke.ps1 -Action Browser
+```
+
+`Check` xác minh launcher, nguồn SYNC thật 27/27, cấu hình Cloudinary, tài khoản, mốc lớp và các từ chối đọc. `Browser` kiểm lưu họp từng phần, ba trạng thái điểm danh, lập hai PDF với kho tệp thật, mã băm/phiên bản/trang/năm khung, khóa và replay, quyền tệp, PdfViewer và tải lại đúng bytes. Mật khẩu giải DPAPI trong RAM; không dùng route giả lập hoặc bỏ kiểm TLS. Ảnh che danh tính, bảng sinh viên và canvas PDF; bằng chứng đã lọc ở `target/drl-110-dev-real/`.
+
+Marker riêng `drl-dossier-smoke-state.json` nằm trong DEV home. Nếu chạy dở, đọc report và GET trạng thái thật trước, rồi mới dùng `-Action Browser -Resume` để tiếp tục phần chưa xong. Không xóa marker hoặc tạo mới fixture. Resume chỉ công nhận lệnh chưa rõ khi GET chứng minh đã commit đúng; nếu POST lập hồ sơ đang chờ nhưng GET chưa có bộ hồ sơ thì runner dừng để đối soát, không tự POST lại. Sau `FINISHED_PASS`, chỉ dùng `Check` hoặc kiểm đọc riêng; không chạy lại Browser.
+
 ## Kiểm thử ngoại tuyến
 
 Các bài kiểm thử PowerShell dùng mẫu JSON trong repo và giả lập launcher cùng HTTPS. Bài kiểm thử Java tạo dữ liệu giả lập cho 15 tài nguyên SYNC trong thư mục tạm. Các lệnh dưới đây không cần SQL Server hay dữ liệu riêng của trường.

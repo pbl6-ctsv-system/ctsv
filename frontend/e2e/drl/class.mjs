@@ -4,7 +4,7 @@ import { openDrlSession, startDrlBrowser, button, VIEWPORTS, assertCleanViewport
 import { loginToOverview } from '../admin-browser.mjs';
 import { classEndpoint, classFixture } from './class-fixtures.mjs';
 import { personalFixture } from './personal-fixtures.mjs';
-const output = '../target/drl-109-browser';
+const output = '../target/drl-ui-compact/class';
 let harness;
 before(async () => { harness = await startDrlBrowser(output); });
 after(async () => { await harness?.close(); });
@@ -31,6 +31,126 @@ async function openBallot(page) {
   await page.getByRole('link', { name: 'Mở phiếu', exact: true }).first().click();
   await page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true }).waitFor();
 }
+
+test('compact class context keeps identity inline, statuses beside tabs and the roster visible', async t => {
+  const { page, fixture } = await session(t, { context: { classCode: '1012114', className: '23RenLuyen_C1', scoreVisible: false } });
+  await openOverview(page);
+  const context = page.getByRole('region', { name: 'Ngữ cảnh lớp–đợt', exact: true });
+  const classFact = context.getByText('Lớp', { exact: true }).locator('..');
+  assert.match(await classFact.innerText(), /23RenLuyen_C1.*1012114/);
+  const labelBox = await classFact.getByRole('term').boundingBox();
+  const valueBox = await classFact.getByRole('definition').boundingBox();
+  assert.ok(Math.abs(labelBox.y - valueBox.y) < 6, 'Identity labels and values should share a line');
+  const tabBox = await page.getByRole('tab', { name: 'Chấm điểm', exact: true }).boundingBox();
+  const statusBox = await context.getByText('Chưa chốt', { exact: true }).boundingBox();
+  assert.ok(Math.abs(tabBox.y - statusBox.y) < 20, 'Milestones should share the tab row');
+  const roster = page.getByRole('region', { name: 'Danh sách sinh viên, có thể cuộn ngang', exact: true });
+  assert.ok((await roster.boundingBox()).y < 450, 'Roster should start in the upper half of a desktop viewport');
+  const filters = page.getByRole('search', { name: 'Lọc sinh viên trong lớp', exact: true });
+  assert.equal(await filters.getByText('Sĩ số', { exact: true }).count(), 1);
+  assert.equal(await filters.getByText('SV đã xác nhận', { exact: true }).count(), 1);
+  assert.equal(await button(page, 'Tìm kiếm').count(), 0);
+  await assertCleanViewport(page, 'compact overview', output + '/compact-1920.png');
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('class search filters while typing, preserves status and keeps full-class totals', async t => {
+  const { page, fixture } = await session(t);
+  await openOverview(page);
+  const search = page.getByLabel('Tìm MSSV hoặc họ tên', { exact: true });
+  const status = page.getByRole('combobox', { name: 'Trạng thái', exact: true });
+  await status.selectOption('WAITING_SELF');
+  await search.fill('không tìm thấy');
+  await page.waitForURL(url => url.searchParams.get('keyword') === 'không tìm thấy');
+  await page.getByText('Không có sinh viên khớp bộ lọc', { exact: true }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('status'), 'WAITING_SELF');
+  const filters = page.getByRole('search', { name: 'Lọc sinh viên trong lớp', exact: true });
+  assert.equal(await filters.getByText('Sĩ số', { exact: true }).locator('..').getByRole('definition').innerText(), '2');
+  assert.equal(await filters.getByText('SV đã xác nhận', { exact: true }).locator('..').getByRole('definition').innerText(), '1 / 2');
+  await button(page, 'Xóa bộ lọc').click();
+  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).first().waitFor();
+  assert.equal(await search.inputValue(), '');
+  assert.equal(await status.inputValue(), 'ALL');
+  await search.fill('00010001');
+  await page.waitForURL(url => url.searchParams.get('keyword') === '00010001');
+  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).waitFor();
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('a pending class search is canceled when leaving the overview', async t => {
+  const { page, fixture } = await session(t);
+  await openOverview(page);
+  await page.getByLabel('Tìm MSSV hoặc họ tên', { exact: true }).fill('không được tự mở lại lớp');
+  await page.getByRole('link', { name: 'Về danh sách lớp', exact: true }).click();
+  await page.getByRole('heading', { name: 'Danh sách lớp được giao', exact: true }).waitFor();
+  await page.waitForTimeout(400);
+  assert.equal(new URL(page.url()).searchParams.get('classRoundId'), null);
+  assert.equal(new URL(page.url()).searchParams.get('keyword'), null);
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('class context separates lifecycle milestones and keeps assessment progress in its tab', async t => {
+  const { page, fixture } = await session(t);
+  await openOverview(page);
+  const context = page.getByRole('region', { name: 'Ngữ cảnh lớp–đợt', exact: true });
+  await context.waitFor();
+  assert.match(await context.innerText(), /25T1[\s\S]*Đợt đánh giá học kỳ I[\s\S]*Học kỳ I năm học 2025–2026/);
+  for (const [label, value] of [['Đợt đánh giá', 'Đang mở'], ['Điểm lớp', 'Chưa chốt'], ['Hồ sơ', 'Chưa kiểm tra']]) {
+    assert.equal(await context.getByText(label, { exact: true }).locator('..').getByRole('definition').innerText(), value);
+  }
+  assert.equal(await context.getByText('SV đã xác nhận', { exact: true }).count(), 0);
+  const panel = page.getByRole('tabpanel', { name: 'Chấm điểm', exact: true });
+  assert.equal(await panel.getByText('SV đã xác nhận', { exact: true }).count(), 1);
+  assert.equal(await panel.getByText('LT thực sự đã chấm', { exact: true }).count(), 1);
+  assert.deepEqual(await page.getByRole('tablist', { name: 'Công việc của lớp', exact: true }).getByRole('tab').allTextContents(), ['Chấm điểm', 'Họp lớp', 'Hồ sơ']);
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('the five-column class roster places confirmation and scoring states beside their scores', async t => {
+  const { page, fixture } = await session(t, { ready: true });
+  await openOverview(page);
+  const table = page.getByRole('region', { name: 'Danh sách sinh viên, có thể cuộn ngang', exact: true });
+  assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['MSSV', 'Họ tên', 'Điểm cá nhân', 'Điểm lớp', 'Thao tác']);
+  const confirmed = table.getByRole('row').filter({ hasText: '00010001' }).getByRole('cell');
+  assert.equal(await confirmed.count(), 5);
+  assert.match(await confirmed.nth(2).innerText(), /^4,0[\s\S]*Đã xác nhận$/);
+  assert.match(await confirmed.nth(3).innerText(), /^0,0[\s\S]*Đã chấm[\s\S]*Chưa chính thức$/);
+  const unconfirmed = table.getByRole('row').filter({ hasText: '00010002' }).getByRole('cell');
+  assert.match(await unconfirmed.nth(2).innerText(), /^0,0[\s\S]*Chưa xác nhận[\s\S]*Đã hết hạn$/);
+  assert.match(await unconfirmed.nth(3).innerText(), /^—[\s\S]*Chưa chấm$/);
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('class roster empty states distinguish a filtered result from an out-of-range page', async t => {
+  const { page, fixture } = await session(t);
+  await openOverview(page);
+  await page.getByLabel('Tìm MSSV hoặc họ tên', { exact: true }).fill('Không tìm thấy');
+  await page.waitForURL(url => url.searchParams.get('keyword') === 'Không tìm thấy');
+  await page.getByText('Không có sinh viên khớp bộ lọc', { exact: true }).waitFor();
+  await button(page, 'Xóa bộ lọc').click();
+  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).first().waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('keyword'), null);
+  await page.goto(harness.origin + '/lop/drl?roundLifecycle=ACTIVE&classRoundId=801&page=1');
+  await page.getByText('Trang sinh viên ngoài phạm vi', { exact: true }).waitFor();
+  assert.equal(await button(page, 'Xóa bộ lọc').count(), 0);
+  await button(page, 'Về trang đầu').click();
+  await page.getByRole('link', { name: 'Mở phiếu', exact: true }).first().waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('page'), null);
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('empty class assignments and an empty class roster do not suggest clearing nonexistent filters', async t => {
+  const assignments = await session(t, { empty: true });
+  await assignments.page.getByText('Chưa có lớp được giao', { exact: true }).waitFor();
+  assert.equal(await button(assignments.page, 'Xóa bộ lọc').count(), 0);
+  assert.equal(await button(assignments.page, 'Về trang đầu').count(), 0);
+  const roster = await session(t, { rows: [] });
+  await roster.page.getByRole('link', { name: 'Mở lớp', exact: true }).click();
+  await roster.page.getByText('Chưa có sinh viên trong lớp–đợt', { exact: true }).waitFor();
+  assert.equal(await button(roster.page, 'Xóa bộ lọc').count(), 0);
+  assert.equal(await roster.page.getByRole('combobox', { name: 'Số dòng mỗi trang', exact: true }).count(), 0);
+  assert.equal(assignments.fixture.writes.length + roster.fixture.writes.length, 0);
+});
 test('class lifecycle tabs support keyboard navigation and label their active content', async t => {
   const { page, fixture } = await session(t);
   const active = page.getByRole('tab', { name: 'Hiện hành', exact: true });
@@ -80,7 +200,7 @@ test('small class collections omit unnecessary pagination controls', async t => 
 test('out-of-range assigned class pages retain a route back to the first page', async t => {
   const { page, fixture } = await session(t);
   await page.goto(harness.origin + '/lop/drl?roundLifecycle=ACTIVE&page=1');
-  await page.getByText('Chưa có lớp được giao', { exact: true }).waitFor();
+  await page.getByText('Trang lớp ngoài phạm vi', { exact: true }).waitFor();
   await button(page, 'Về trang đầu').click();
   await page.getByRole('link', { name: 'Mở lớp', exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('page'), null);
@@ -125,8 +245,13 @@ test('before the class window only the roster and self confirmation progress are
   const { page, fixture } = await session(t, { context: { scoreVisible: false, classStartAt: new Date(Date.now() + 3600000).toISOString() } });
   assert.equal(await page.getByText(/LT đã chấm/).count(), 0);
   await openOverview(page);
-  assert.equal(await page.getByRole('columnheader', { name: 'SV xác nhận', exact: true }).count(), 1);
-  assert.equal(await page.getByRole('columnheader', { name: /Điểm|LT chấm|Thao tác/ }).count(), 0);
+  const roster = page.getByRole('region', { name: 'Danh sách sinh viên, có thể cuộn ngang', exact: true });
+  assert.deepEqual(await roster.getByRole('columnheader').allTextContents(), ['MSSV', 'Họ tên', 'Điểm cá nhân', 'Điểm lớp', 'Thao tác']);
+  assert.equal(await roster.getByText('Đã xác nhận', { exact: true }).count(), 1);
+  assert.equal(await roster.getByText('Chưa xác nhận', { exact: true }).count(), 1);
+  assert.equal(await roster.getByText(/^[0-9]+,[0-9]$/).count(), 0);
+  assert.equal(await roster.getByText('Đã chấm', { exact: true }).count(), 0);
+  assert.equal(await roster.getByText('Chưa chấm', { exact: true }).count(), 0);
   assert.equal(await page.getByRole('option', { name: 'Chờ LT chấm', exact: true }).count(), 0);
   assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 0);
   assert.equal(await button(page, 'Chốt điểm lớp').count(), 0);
@@ -145,8 +270,19 @@ test('an advisor sees confirmed self scores without suggestions or class write c
   await table.waitFor();
   assert.equal(await page.getByText(/Các ô đang gợi ý/).count(), 0);
   assert.equal(await button(page, 'Lưu điểm lớp').count(), 0);
-  assert.equal(await page.getByRole('textbox', { name: 'Điểm lớp tiêu chí 1.1', exact: true }).inputValue(), '');
+  assert.equal(await table.getByRole('textbox').count(), 0);
+  assert.equal(await table.getByRole('row').filter({ hasText: 'Chuyên cần và thái độ học tập' }).getByRole('cell').last().getByText('—', { exact: true }).innerText(), '—');
   assert.match(await table.innerText(), /2,0/);
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('an advisor reads saved class scores as text with zero retained', async t => {
+  const { page, fixture } = await session(t, { readOnly: true, ready: true });
+  await openBallot(page);
+  const table = page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true });
+  assert.equal(await table.getByRole('textbox').count(), 0);
+  assert.equal(await table.getByRole('row').filter({ hasText: 'Chuyên cần và thái độ học tập' }).getByRole('cell').last().getByText('0,0', { exact: true }).innerText(), '0,0');
+  assert.equal(await button(page, 'Lưu điểm lớp').count(), 0);
   assert.equal(fixture.writes.length, 0);
 });
 
@@ -156,8 +292,10 @@ test('an unconfirmed student never exposes personal draft values or a class sugg
   await page.getByRole('link', { name: 'Mở phiếu', exact: true }).nth(1).click();
   await page.getByText('Sinh viên chưa xác nhận phần tự đánh giá. Chưa thể chấm điểm lớp.', { exact: true }).waitFor();
   assert.equal(await button(page, 'Lưu điểm lớp').count(), 0);
-  assert.equal(await page.getByRole('textbox', { name: 'Điểm lớp tiêu chí 1.1', exact: true }).inputValue(), '');
-  assert.equal(await page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true }).getByRole('cell', { name: '2,0', exact: true }).count(), 0);
+  const table = page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true });
+  assert.equal(await table.getByRole('textbox').count(), 0);
+  assert.equal(await table.getByRole('row').filter({ hasText: 'Chuyên cần và thái độ học tập' }).getByRole('cell').last().getByText('—', { exact: true }).innerText(), '—');
+  assert.equal(await table.getByRole('cell', { name: '2,0', exact: true }).count(), 0);
   assert.equal(fixture.writes.length, 0);
 });
 
@@ -175,12 +313,15 @@ test('saving a real zero and closing the class preserves the two zero sources an
   await dialog.getByText('Đã đủ điều kiện chốt điểm lớp.', { exact: true }).waitFor();
   await button(dialog, 'Chốt điểm lớp').click();
   await page.getByText('Đã chốt điểm lớp.', { exact: true }).waitFor();
+  const context = page.getByRole('region', { name: 'Ngữ cảnh lớp–đợt', exact: true });
+  assert.equal(await context.getByText('Điểm lớp', { exact: true }).locator('..').getByRole('definition').innerText(), 'Đã chốt');
+  assert.equal(await context.getByText('Hồ sơ', { exact: true }).locator('..').getByRole('definition').innerText(), 'Chưa kiểm tra');
   await page.getByText('Hoàn tất sau chốt', { exact: true }).waitFor();
   const table = page.getByRole('region', { name: 'Danh sách sinh viên, có thể cuộn ngang', exact: true });
   await table.getByText('Không tự đánh giá', { exact: true }).waitFor();
   assert.equal(await table.locator('tbody').getByText('LT chấm', { exact: true }).count(), 1);
-  assert.match(await table.getByRole('row').filter({ hasText: '00010001' }).getByRole('cell').nth(5).innerText(), /^0,0[\s\S]*LT chấm$/);
-  assert.match(await table.getByRole('row').filter({ hasText: '00010002' }).getByRole('cell').nth(5).innerText(), /^0,0[\s\S]*Không tự đánh giá$/);
+  assert.match(await table.getByRole('row').filter({ hasText: '00010001' }).getByRole('cell').nth(3).innerText(), /^0,0[\s\S]*Đã chấm[\s\S]*LT chấm$/);
+  assert.match(await table.getByRole('row').filter({ hasText: '00010002' }).getByRole('cell').nth(3).innerText(), /^0,0[\s\S]*Chưa chấm[\s\S]*Không tự đánh giá$/);
   assert.equal(await page.getByText('LT thực sự đã chấm', { exact: true }).locator('..').getByRole('definition').innerText(), '1 / 2');
   assert.equal(await page.getByText('Hoàn tất sau chốt', { exact: true }).locator('..').getByRole('definition').innerText(), '2');
   assert.deepEqual(fixture.writes.map(write => write.method), ['PUT', 'POST']);
@@ -556,8 +697,9 @@ test('losing only class write capability preserves local input and leaves the ba
   fixture.rows = fixture.rows.map(row => ({ ...row, allowedActions: [] }));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.getByText(/Các thay đổi chưa lưu chưa được ghi nhận/).waitFor();
-  assert.equal(await score.inputValue(), '3,0');
-  assert.equal(await score.getAttribute('readonly'), '');
+  const table = page.getByRole('table', { name: 'Bảng chấm điểm lớp', exact: true });
+  assert.equal(await table.getByRole('textbox').count(), 0);
+  assert.equal(await table.getByRole('row').filter({ hasText: 'Chuyên cần và thái độ học tập' }).getByRole('cell').last().getByText('3,0', { exact: true }).innerText(), '3,0');
   assert.equal(await button(page, 'Lưu điểm lớp').count(), 0);
   assert.equal(fixture.writes.length, 0);
 });

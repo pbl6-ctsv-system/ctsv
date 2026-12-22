@@ -81,11 +81,18 @@ public final class ManagedFiles {
   }
  }
  public Info store(UUID operation,long owner,byte[] bytes,String name){
+  return storeBytes(null,operation,owner,bytes,name);
+ }
+ public Info store(String scope,UUID operation,long owner,byte[] bytes,String name){
+  moduleScope(scope);
+  return storeBytes(scope,operation,owner,bytes,name);
+ }
+ private Info storeBytes(String scope,UUID operation,long owner,byte[] bytes,String name){
   noNetworkTransaction();Objects.requireNonNull(operation);Objects.requireNonNull(bytes);String label=FileService.label(name);
   if(bytes.length==0||bytes.length>PdfSpool.UPLOAD_LIMIT)throw FileProblem.tooLarge();
   var r=remote();try(var lease=spool.open()){
    Files.write(lease.path,bytes);int pages=PdfValidation.pages(lease.path);String hash=PdfSpool.sha256(lease.path);
-   return persist(operation,owner,lease.path,bytes.length,hash,pages,label,null,r).file();
+   return persist(operation,owner,lease.path,bytes.length,hash,pages,label,scope,r).file();
   }catch(IOException e){throw FileProblem.unavailable();}
  }
  private Uploaded persist(UUID operation,long owner,java.nio.file.Path path,long size,String hash,int pages,String label,String scope,PrivateFileStorage r)throws IOException{

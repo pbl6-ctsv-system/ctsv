@@ -144,7 +144,7 @@ export default function PdfDocumentView({client,fileId,title,fileName,selectable
   </div>}
   {selectionError&&<p className={styles.error} role="alert">{selectionError}</p>}
   {message?<div className={styles.error} role="alert"><p>Không mở được PDF: {message}</p><button type="button" onClick={()=>setRetry(v=>v+1)}>Thử mở lại PDF</button></div>:!ready&&<p className={styles.loading} role="status">{pdf?'Đang hiển thị trang PDF…':'Đang mở PDF lưu tại CTSV…'}</p>}
-  <div className={styles.scroll}>
+  <div className={styles.scroll} tabIndex={0} role="region" aria-label="Nội dung PDF, có thể cuộn">
    {flow?pdf&&!message&&<ContinuousPdfPages key={fileId} pdf={pdf} fileId={fileId} width={width} zoom={zoom} rotation={rotation} renderKey={renderKey} onComplete={()=>{if(latestRenderKey.current!==renderKey)return;setContinuousKey(renderKey);onReadyRef.current?.();}} onFailure={()=>{if(latestRenderKey.current===renderKey)setError({id:fileId,message:'Không hiển thị được trang PDF. Vui lòng thử mở lại.'});}}/>:<div className={styles.paper} style={layoutViewport?{width:layoutViewport.width,height:layoutViewport.height}:undefined}>
     <canvas ref={canvas} hidden={!ready||!!message} aria-label={'Nội dung PDF trang '+page}/>
     {canSelect&&viewport&&!message&&<svg className={styles.overlay} style={{pointerEvents:choosing?'auto':'none',touchAction:choosing?'none':'auto'}} width={viewport.width} height={viewport.height} viewBox={`0 0 ${viewport.width} ${viewport.height}`} onPointerDown={down} onPointerMove={move} onPointerUp={finish} onPointerCancel={()=>{drag.current=null;updateRect(null);onSelectionRef.current?.(null);}} aria-label="Vùng chọn vị trí ký" role="img">

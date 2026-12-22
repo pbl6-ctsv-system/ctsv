@@ -1,0 +1,350 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { openDrlSession, startDrlBrowser, button, VIEWPORTS, assertCleanViewport, assertNoA11yViolations, collection, problem } from './drl-browser.mjs';
+import { loginToOverview } from '../admin-browser.mjs';
+import { classEndpoint, classFixture } from './class-fixtures.mjs';
+import { createHash } from 'node:crypto';
+const output = '../target/drl-ui-q1-q10/dossier';
+let harness;
+function pdfBytes(label) {
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  const stream = 'BT /F1 18 Tf 40 500 Td (' + label + ') Tj ET';
+  objects.push('<< /Length ' + Buffer.byteLength(stream) + ' >>\nstream\n' + stream + '\nendstream');
+  let text = '%PDF-1.4\n';
+  const offsets = [];
+  for (const [index, object] of objects.entries()) { offsets.push(Buffer.byteLength(text)); text += (index + 1) + ' 0 obj\n' + object + '\nendobj\n'; }
+  const xref = Buffer.byteLength(text);
+  text += 'xref\n0 6\n0000000000 65535 f \n' + offsets.map(offset => String(offset).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+  return Buffer.from(text);
+}
+before(async () => { harness = await startDrlBrowser(output); });
+after(async () => { await harness?.close(); });
+async function session(t, options = {}) {
+  const fixture = classFixture({ readOnly: options.readOnly, context: { classLockedAt: options.incomplete ? null : '2026-12-20T00:00:00Z', lockOverviewAvailable: false, ...(options.beforeWindow ? { scoreVisible: false } : {}) } });
+  const profile = { username: 'lt.demo', accountId: '301', displayName: 'Người dùng thử', functions: [] };
+  const writes = [];
+  let readOnly = !!options.readOnly;
+  let failRead = false;
+  let created = !!options.created;
+  const fileReads = [];
+  const reads = [];
+  const meeting = { startedAt: '2026-12-20T01:00:00Z', endedAt: '2026-12-20T02:00:00Z', location: 'Phòng A', content: 'Đối chiếu kết quả.', recommendations: null };
+  const attendance = fixture.rows.map((row, index) => ({ ballotId: row.ballotId, studentId: row.studentId, studentCode: row.studentCode, studentName: row.studentName, attendanceStatus: index ? 'EXCUSED_ABSENCE' : 'PRESENT', allowedActions: options.readOnly ? [] : ['update'] }));
+  if (options.manyAttendance) attendance.push(...Array.from({ length: 23 }, (_, index) => ({ ...attendance[0], ballotId: String(800 + index), studentId: String(900 + index), studentCode: String(20000 + index), studentName: 'Sinh viên có họ tên dài để kiểm tra bố cục điểm danh số ' + (index + 1) })));
+  const documents = ['BIEN_BAN', 'BANG_TONG_HOP'].map((type, index) => {
+    const bytes = pdfBytes('SYNTHETIC DRL ' + type);
+    return { documentId: String(1001 + index), documentVersionId: String(2001 + index), documentType: type, title: type === 'BIEN_BAN' ? 'Biên bản họp lớp' : 'Bảng tổng hợp kết quả ĐRL', layoutVersion: 'drl-dossier-2',
+      file: { fileId: String(3001 + index), fileName: type + '.pdf', contentType: 'application/pdf', size: String(bytes.length), sha256: createHash('sha256').update(bytes).digest('hex'), pageCount: 1, allowedActions: ['viewAttachment', 'downloadPdf'] }, signingSlots: [], allowedActions: ['viewAttachment', 'downloadPdf'] };
+  });
+  const actions = () => readOnly || created ? [] : ['update'];
+  const dossier = () => ({ classRoundId: '801', classLockedAt: fixture.context.classLockedAt, dossierCreatedAt: created ? '2026-12-21T00:00:00Z' : null, serverTime: new Date().toISOString(), dataSnapshotSha256: created ? 'a'.repeat(64) : null, documents: created ? documents : [], readiness: created ? null : options.incomplete ? { blockingReasons: ['CLASS_NOT_LOCKED', 'MEETING_INCOMPLETE', 'ATTENDANCE_INCOMPLETE'], missingMeetingFields: ['location', 'content'], unmarkedCount: 2 } : { blockingReasons: [], missingMeetingFields: [], unmarkedCount: 0 }, allowedActions: options.readOnly || created || options.incomplete ? [] : ['generateDossier'] });
+  const { page } = await openDrlSession(t, { ...harness, output, profile, permissions: [], viewport: options.viewport, handleApi: async (route, url) => {
+    const fileIndex = documents.findIndex(document => url.pathname === '/api/ctsv/tep/' + document.file.fileId + '/noi-dung');
+    if (fileIndex >= 0) { fileReads.push(documents[fileIndex].file.fileId); return route.fulfill({ contentType: 'application/pdf', headers: { 'Content-Disposition': 'attachment', 'Cache-Control': 'no-store, private' }, body: pdfBytes('SYNTHETIC DRL ' + documents[fileIndex].documentType) }); }
+    if (!url.pathname.match(/\/801\/(hop|diem-danh|ho-so)$/)) return fixture.respond(route, url);
+    const method = route.request().method();
+    const kind = url.pathname.split('/').at(-1);
+    if (options.denied) return problem(route, 403, 'PERMISSION_DENIED');
+    if (method === 'GET') {
+      reads.push({ kind, query: url.search });
+      if (failRead) return problem(route, 500, 'INTERNAL_ERROR');
+      if (kind === 'hop') return route.fulfill({ json: { classRoundId: '801', classLockedAt: fixture.context.classLockedAt, dossierCreatedAt: created ? '2026-12-21T00:00:00Z' : null, serverTime: new Date().toISOString(), meeting, participants: { classLeaderName: 'Nguyễn Minh An', advisorName: 'Trần Ngọc Bảo' }, attendanceSummary: { studentCount: 2, presentCount: 1, excusedAbsentCount: 1, unexcusedAbsentCount: 0, unmarkedCount: 0 }, allowedActions: actions() } });
+      if (kind === 'diem-danh') {
+        const status = url.searchParams.get('status');
+        const keyword = url.searchParams.get('keyword')?.toLowerCase() ?? '';
+        const filtered = attendance.filter(row => (status === 'ALL' || (status === 'UNMARKED' ? row.attendanceStatus === null : row.attendanceStatus === status)) && (!keyword || (row.studentCode + ' ' + row.studentName).toLowerCase().includes(keyword)));
+        return route.fulfill({ json: collection(url, filtered, actions(), { scope: 'LOP' }) });
+      }
+      return route.fulfill({ json: dossier() });
+    }
+    writes.push({ kind, method, body: route.request().postDataJSON(), headers: route.request().headers() });
+    if (kind === 'hop' && options.meetingError) return problem(route, 400, 'VALIDATION_ERROR', 'Địa điểm cần điều chỉnh.', { errors: [{ field: 'location', scope: 'FIELD', code: 'VALIDATION_ERROR', message: 'Địa điểm cần điều chỉnh.' }] });
+    if (kind === 'hop') Object.assign(meeting, route.request().postDataJSON());
+    if (kind === 'diem-danh') for (const item of route.request().postDataJSON().items) Object.assign(attendance.find(row => row.ballotId === item.ballotId), item);
+    if (options.holdWrite) await options.holdWrite;
+    if (options.failReadAfterWrite) failRead = true;
+    if (kind === 'ho-so') {
+      if (options.uncertainGeneration) { if (options.committedBeforeTimeout) created = true; return problem(route, 504, 'INTERNAL_ERROR'); }
+      created = true;
+      return route.fulfill({ status: 201, json: dossier() });
+    }
+    return route.fulfill({ status: 204 });
+  } });
+  await page.route('**/api/ctsv/nen-tang/toi/quyen-han', route => route.fulfill({ json: { authzRevision: 'c3-u1', identity: { userId: '301', studentId: '501', staffId: null }, authFunctions: ['ctsv.access'], platformPermissions: [], managementPermissions: {}, degradedModules: [], contextualAreas: { DRL: { LOP: { mode: 'ACTIVE', roleAccess: [{ roleCode: options.readOnly ? 'gvcn' : 'lop_truong', mode: 'ACTIVE' }], navPermissions: ['drl.class.read', ...(options.readOnly ? [] : ['drl.class.manage'])] } } } } }));
+  await loginToOverview(page, harness.origin, profile);
+  await page.goto(harness.origin + '/lop/drl?classRoundId=801' + (options.section ? '&classSection=' + options.section : ''));
+  await page.getByRole('heading', { name: 'Tổng quan lớp–đợt', exact: true }).waitFor();
+  return { page, writes, reads, meeting, attendance, fileReads, recover() { failRead = false; }, revokeWrite() { readOnly = true; } };
+}
+
+test('generation requires explicit confirmation and replaces the document table only when a PDF is opened', async t => {
+  let finish;
+  const held = new Promise(resolve => { finish = resolve; });
+  const { page, writes, fileReads } = await session(t, { holdWrite: held });
+  await page.getByRole('tab', { name: 'Hồ sơ', exact: true }).click();
+  await button(page, 'Lập hồ sơ').click();
+  const dialog = page.getByRole('dialog', { name: 'Xác nhận lập hồ sơ', exact: true });
+  await dialog.waitFor();
+  assert.equal(writes.length, 0);
+  await dialog.getByText('Biên bản họp lớp', { exact: true }).waitFor();
+  await dialog.getByText('Bảng tổng hợp kết quả ĐRL', { exact: true }).waitFor();
+  assert.match(await dialog.innerText(), /khóa.*thông tin họp.*điểm danh/);
+  await page.screenshot({ path: output + '/generation-confirmation-1920.png' });
+  await button(dialog, 'Quay lại').click();
+  assert.equal(writes.length, 0);
+  await button(page, 'Lập hồ sơ').click();
+  await button(dialog, 'Xác nhận lập hồ sơ').click();
+  await page.waitForFunction(() => document.querySelector('dialog button[disabled]'));
+  await page.keyboard.press('Escape');
+  assert.equal(await dialog.isVisible(), true);
+  assert.equal(await button(dialog, 'Đang lập hồ sơ…').isDisabled(), true);
+  finish();
+  await page.getByText(/Đã lập hồ sơ lúc/).waitFor();
+  assert.equal(writes.filter(row => row.method === 'POST').length, 1);
+  assert.deepEqual(fileReads, []);
+  const documents = page.getByRole('table', { name: 'Văn bản hồ sơ lớp', exact: true });
+  assert.deepEqual(await documents.locator('thead th').allTextContents(), ['Tên văn bản', 'Số trang', 'Xem']);
+  await assertCleanViewport(page, 'document-list', output + '/document-list-1920.png');
+  await button(page, 'Xem Biên bản họp lớp').click();
+  await button(page, 'Tải PDF đang xem').waitFor();
+  assert.equal(await documents.count(), 0);
+  assert.equal(await page.getByRole('tab', { name: 'Chấm điểm', exact: true }).count(), 1);
+  await button(page, 'Về danh sách văn bản').click();
+  await documents.waitFor();
+  assert.equal(await page.locator('canvas').count(), 0);
+  assert.ok(fileReads.length > 0);
+  assert.ok(fileReads.every(id => id === '3001'));
+  await page.getByRole('tab', { name: 'Chấm điểm', exact: true }).click();
+  await page.getByRole('region', { name: 'Ngữ cảnh lớp–đợt', exact: true }).getByText('Đã lập', { exact: true }).waitFor();
+});
+
+test('three server readiness groups lead to the missing field or unmarked attendance', async t => {
+  const { page, writes } = await session(t, { incomplete: true });
+  await page.getByRole('tab', { name: 'Hồ sơ', exact: true }).click();
+  const table = page.getByRole('table', { name: 'Điều kiện lập hồ sơ', exact: true });
+  await table.waitFor();
+  for (const group of ['Chốt điểm lớp', 'Thông tin họp', 'Điểm danh']) {
+    const row = table.locator('tbody tr').filter({ hasText: group });
+    assert.match(await row.innerText(), /Còn thiếu/);
+  }
+  await assertCleanViewport(page, 'readiness', output + '/readiness-1920.png');
+  await assertNoA11yViolations(page, 'readiness');
+  await button(page, 'Bổ sung thông tin họp').click();
+  await page.getByLabel('Địa điểm', { exact: true }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === 'drl-meeting-location');
+  assert.equal(await page.getByLabel('Địa điểm', { exact: true }).evaluate(node => node === document.activeElement), true);
+  await page.getByRole('tab', { name: 'Hồ sơ', exact: true }).click();
+  await button(page, 'Kiểm tra điểm danh').click();
+  assert.equal(await page.getByRole('combobox', { name: 'Điểm danh', exact: true }).inputValue(), 'UNMARKED');
+  assert.equal(writes.length, 0);
+});
+test('leader enters meeting from class context and saves only changed meeting fields', async t => {
+  const { page, writes } = await session(t);
+  await page.getByRole('tab', { name: 'Họp lớp', exact: true }).click();
+  await page.getByLabel('Địa điểm', { exact: true }).fill('Phòng mới');
+  await button(page, 'Lưu thông tin họp').click();
+  await page.getByText('Đã lưu thông tin họp.', { exact: true }).waitFor();
+  assert.deepEqual(writes.map(write => [write.method, write.kind, write.body]), [['PATCH', 'hop', { location: 'Phòng mới' }]]);
+});
+test('attendance saves explicit changed IDs and preserves unmarked null without changing meeting data', async t => {
+  const { page, writes } = await session(t);
+  await page.getByRole('tab', { name: 'Họp lớp', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Điểm danh Trần Minh Bình', exact: true }).selectOption('');
+  await button(page, 'Lưu điểm danh').click();
+  await page.getByText('Đã lưu điểm danh.', { exact: true }).waitFor();
+  assert.deepEqual(writes.map(write => [write.method, write.kind, write.body]), [['PATCH', 'diem-danh', { items: [{ ballotId: '702', attendanceStatus: null }] }]]);
+});
+test('a validation failure keeps edited meeting content after rereading state', async t => {
+  const { page, writes } = await session(t, { meetingError: true });
+  await page.getByRole('tab', { name: 'Họp lớp', exact: true }).click();
+  const input = page.getByLabel('Địa điểm', { exact: true });
+  await input.fill('Địa điểm cần giữ lại');
+  await button(page, 'Lưu thông tin họp').click();
+  await page.getByText('Địa điểm cần điều chỉnh.', { exact: true }).last().waitFor();
+  await page.waitForLoadState('networkidle');
+  assert.equal(await input.inputValue(), 'Địa điểm cần giữ lại');
+  assert.equal(writes.length, 1);
+});
+test('a saved meeting followed by a read failure offers only reread and never writes again', async t => {
+  const { page, writes, recover } = await session(t, { failReadAfterWrite: true });
+  await page.getByRole('tab', { name: 'Họp lớp', exact: true }).click();
+  await page.getByLabel('Địa điểm', { exact: true }).fill('Đã lưu');
+  await button(page, 'Lưu thông tin họp').click();
+  await page.getByText('Đã lưu thông tin họp.', { exact: true }).waitFor();
+  assert.equal(await button(page, 'Lưu thông tin họp').isDisabled(), true);
+  recover();
+  await button(page, 'Thử đọc lại').click();
+  await page.getByLabel('Địa điểm', { exact: true }).waitFor();
+  await page.waitForLoadState('networkidle');
+  assert.equal(writes.length, 1);
+  assert.equal(await page.getByLabel('Địa điểm', { exact: true }).inputValue(), 'Đã lưu');
+});
+test('dirty meeting input blocks dossier generation until explicitly saved or discarded', async t => {
+  const { page, writes } = await session(t);
+  await page.getByRole('tab', { name: 'Họp lớp', exact: true }).click();
+  await page.getByLabel('Nội dung họp', { exact: true }).fill('Chưa lưu');
+  await page.getByRole('tab', { name: 'Hồ sơ', exact: true }).click();
+  await page.getByText(/Còn thay đổi chưa lưu/).waitFor();
+  assert.equal(await button(page, 'Lập hồ sơ').isDisabled(), true);
+  await page.getByRole('tab', { name: 'Họp lớp', exact: true }).click();
+  assert.equal(await page.getByLabel('Nội dung họp', { exact: true }).inputValue(), 'Chưa lưu');
+  await button(page, 'Bỏ thay đổi thông tin họp').click();
+  await page.getByRole('tab', { name: 'Hồ sơ', exact: true }).click();
+  await button(page, 'Lập hồ sơ').waitFor();
+  assert.equal(await button(page, 'Lập hồ sơ').isEnabled(), true);
+  assert.equal(writes.length, 0);
+});
+test('an uncertain dossier request is followed by GET and requires explicit action before a second POST', async t => {
+  const { page, writes } = await session(t, { uncertainGeneration: true, failReadAfterWrite: true });
+  await page.getByRole('tab', { name: 'Hồ sơ', exact: true }).click();
+  await button(page, 'Lập hồ sơ').click();
+  await button(page.getByRole('dialog', { name: 'Xác nhận lập hồ sơ', exact: true }), 'Xác nhận lập hồ sơ').click();
+  await page.getByText('Chưa xác định được kết quả. Hãy đọc lại trước khi quyết định gửi tiếp.', { exact: true }).waitFor();
+  assert.equal(await button(page, 'Lập hồ sơ').count(), 0);
+  assert.equal(writes.filter(write => write.method === 'POST').length, 1);
+});
+test('GVCN reads the same meeting with no write or generate command', async t => {
+  const { page, writes } = await session(t, { readOnly: true });
+  await page.getByRole('tab', { name: 'Họp lớp', exact: true }).click();
+  await page.getByRole('heading', { name: 'Thông tin cuộc họp', exact: true }).waitFor();
+  await page.getByText('Phòng A', { exact: true }).waitFor();
+  assert.equal(await page.locator('#drl-meeting-location').evaluate(node => node.tagName), 'DD');
+  assert.equal(await page.locator('#drl-meeting-title').locator('..').locator('input, textarea, select').count(), 0);
+  assert.equal(await page.getByRole('table', { name: 'Danh sách điểm danh', exact: true }).locator('select').count(), 0);
+  assert.equal(await button(page, 'Lưu thông tin họp').count(), 0);
+  assert.equal(await button(page, 'Lưu điểm danh').count(), 0);
+  await page.getByRole('tab', { name: 'Hồ sơ', exact: true }).click();
+  await page.getByText(/Lập biên bản và bảng tổng hợp/).waitFor();
+  assert.equal(await button(page, 'Lập hồ sơ').count(), 0);
+  assert.equal(writes.length, 0);
+});
+test('losing meeting write permission keeps unsaved values as text without write commands', async t => {
+  const { page, writes, revokeWrite } = await session(t, { section: 'meeting' });
+  await page.getByLabel('Địa điểm', { exact: true }).fill('Địa điểm đang sửa chưa lưu');
+  await page.getByRole('combobox', { name: 'Điểm danh Nguyễn Minh An', exact: true }).selectOption('UNEXCUSED_ABSENCE');
+  revokeWrite();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.locator('#drl-meeting-location').filter({ hasText: 'Địa điểm đang sửa chưa lưu' }).waitFor();
+  assert.equal(await page.locator('#drl-meeting-location').evaluate(node => node.tagName), 'DD');
+  const attendanceRow = page.getByRole('table', { name: 'Danh sách điểm danh', exact: true }).getByRole('row').filter({ hasText: '00010001' });
+  assert.match(await attendanceRow.innerText(), /Vắng không phép/);
+  assert.match(await attendanceRow.innerText(), /Chưa lưu/);
+  assert.equal(await attendanceRow.locator('select').count(), 0);
+  assert.equal(await button(page, 'Lưu thông tin họp').count(), 0);
+  assert.equal(await button(page, 'Lưu điểm danh').count(), 0);
+  assert.equal(writes.length, 0);
+});
+
+test('a committed dossier with a lost response is recovered by GET without another POST', async t => {
+  const { page, writes, fileReads } = await session(t, { section: 'dossier', uncertainGeneration: true, committedBeforeTimeout: true });
+  await button(page, 'Lập hồ sơ').click();
+  await button(page.getByRole('dialog', { name: 'Xác nhận lập hồ sơ', exact: true }), 'Xác nhận lập hồ sơ').click();
+  await page.getByText(/Đã lập hồ sơ lúc/).waitFor();
+  await page.getByText('Hồ sơ đã được lập. Đã đối chiếu bộ văn bản trên máy chủ.', { exact: true }).waitFor();
+  assert.equal(writes.filter(row => row.method === 'POST').length, 1);
+  assert.equal(await button(page, 'Lập hồ sơ').count(), 0);
+  assert.deepEqual(fileReads, []);
+});
+
+test('the assessment readiness link guards unsaved meeting edits and cancel preserves them', async t => {
+  const { page, writes } = await session(t, { section: 'meeting' });
+  await page.getByLabel('Địa điểm', { exact: true }).fill('Nội dung chưa lưu');
+  await page.getByRole('tab', { name: 'Hồ sơ', exact: true }).click();
+  const readiness = page.getByRole('table', { name: 'Điều kiện lập hồ sơ', exact: true });
+  await readiness.waitFor();
+  assert.equal(await readiness.getByText('Đã đủ', { exact: true }).count(), 3);
+  await button(page, 'Kiểm tra chấm điểm').click();
+  const guard = page.getByRole('dialog', { name: 'Rời phần họp lớp?', exact: true });
+  await guard.waitFor();
+  await button(guard, 'Tiếp tục chỉnh sửa').click();
+  await page.getByRole('tab', { name: 'Họp lớp', exact: true }).click();
+  assert.equal(await page.getByLabel('Địa điểm', { exact: true }).inputValue(), 'Nội dung chưa lưu');
+  assert.equal(writes.length, 0);
+});
+
+test('direct dossier access for an advisor is lazy and keeps the two document rows readable', async t => {
+  const { page, reads, writes, fileReads } = await session(t, { section: 'dossier', readOnly: true, created: true });
+  const documents = page.getByRole('table', { name: 'Văn bản hồ sơ lớp', exact: true });
+  await documents.waitFor();
+  assert.equal(await documents.locator('tbody tr').count(), 2);
+  assert.deepEqual(reads.map(read => read.kind), ['ho-so']);
+  assert.deepEqual(fileReads, []);
+  assert.equal(await button(page, 'Lập hồ sơ').count(), 0);
+  await page.getByRole('tab', { name: 'Họp lớp', exact: true }).click();
+  await page.getByText('Phòng A', { exact: true }).waitFor();
+  assert.equal(await page.locator('#drl-meeting-title').locator('..').locator('input, textarea, select').count(), 0);
+  assert.equal(writes.length, 0);
+});
+
+test('direct meeting or dossier access before the class window never reads their protected data', async t => {
+  const { page, reads, writes, fileReads } = await session(t, { section: 'meeting', beforeWindow: true });
+  await page.getByText('Chưa đến khung lớp', { exact: true }).waitFor();
+  await page.getByRole('tab', { name: 'Hồ sơ', exact: true }).click();
+  await page.getByText('Chưa đến khung lớp', { exact: true }).waitFor();
+  assert.deepEqual(reads, []);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(fileReads, []);
+});
+
+test('attendance uses server pagination, keeps edits across pages and distinguishes an empty filter', async t => {
+  const { page, writes } = await session(t, { section: 'meeting', manyAttendance: true });
+  const table = page.getByRole('table', { name: 'Danh sách điểm danh', exact: true });
+  await table.waitFor();
+  assert.equal(await table.locator('tbody tr').count(), 20);
+  await page.getByRole('combobox', { name: 'Điểm danh Nguyễn Minh An', exact: true }).selectOption('UNEXCUSED_ABSENCE');
+  await button(page, 'Trang sau').click();
+  await page.waitForFunction(() => document.querySelector('table[aria-label="Danh sách điểm danh"] tbody')?.rows.length === 5);
+  await button(page, 'Lưu điểm danh').click();
+  await page.getByText('Đã lưu điểm danh.', { exact: true }).waitFor();
+  assert.deepEqual(writes[0].body, { items: [{ ballotId: '701', attendanceStatus: 'UNEXCUSED_ABSENCE' }] });
+  await page.getByLabel('Tìm sinh viên điểm danh', { exact: true }).fill('không tồn tại');
+  await button(page, 'Tìm kiếm').click();
+  await page.getByText('Không có sinh viên phù hợp', { exact: true }).waitFor();
+  await button(page, 'Xóa lọc').click();
+  await table.waitFor();
+  assert.equal(await table.locator('tbody tr').count(), 20);
+  assert.equal(writes.length, 1);
+});
+
+for (const viewport of VIEWPORTS) test('meeting and created dossier fit ' + viewport.width + 'x' + viewport.height + ' and use the shared PDF viewer', async t => {
+  const { page, writes } = await session(t, { viewport });
+  await page.getByRole('tab', { name: 'Họp lớp', exact: true }).click();
+  await page.getByLabel('Nội dung họp', { exact: true }).waitFor();
+  await assertCleanViewport(page, 'meeting', output + '/meeting-' + viewport.width + '.png');
+  await assertNoA11yViolations(page, 'meeting');
+  await page.getByRole('tab', { name: 'Hồ sơ', exact: true }).click();
+  await button(page, 'Lập hồ sơ').click();
+  await button(page.getByRole('dialog', { name: 'Xác nhận lập hồ sơ', exact: true }), 'Xác nhận lập hồ sơ').click();
+  await page.getByText(/Đã lập hồ sơ lúc/).waitFor();
+  assert.equal(writes.filter(write => write.method === 'POST').length, 1);
+  await button(page, 'Xem Biên bản họp lớp').click();
+  await button(page, 'Tải PDF đang xem').waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll('canvas')].some(canvas => {
+    const data = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data;
+    if (!data || canvas.width < 100 || canvas.height < 100) return false;
+    let dark = 0, white = 0;
+    for (let offset = 0; offset < data.length; offset += 4) {
+      if (data[offset + 3] !== 255) continue;
+      if (data[offset] < 100 && data[offset + 1] < 100 && data[offset + 2] < 100) dark++;
+      if (data[offset] > 240 && data[offset + 1] > 240 && data[offset + 2] > 240) white++;
+    }
+    return dark > 20 && white > 1000;
+  }));
+  assert.equal(await button(page, 'Tải PDF đang xem').isEnabled(), true);
+  const pdfScroll = page.getByRole('region', { name: 'Nội dung PDF, có thể cuộn', exact: true });
+  await button(page, 'Tải PDF đang xem').focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await pdfScroll.evaluate(element => element === document.activeElement), true);
+  if (await pdfScroll.evaluate(element => element.scrollHeight > element.clientHeight + 5)) {
+    await page.keyboard.press('PageDown');
+    await page.waitForFunction(() => {
+      const region = document.querySelector('[role="region"][aria-label="Nội dung PDF, có thể cuộn"]');
+      return region && region.scrollTop > 0;
+    });
+  }
+  await assertCleanViewport(page, 'dossier', output + '/dossier-' + viewport.width + '.png');
+  await assertNoA11yViolations(page, 'dossier');
+  const download = page.waitForEvent('download');
+  await button(page, 'Tải PDF đang xem').click();
+  assert.equal((await download).suggestedFilename(), 'BIEN_BAN.pdf');
+});

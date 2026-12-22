@@ -4,12 +4,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
 import pbl6.ctsv.drl.reference.DrlReferenceData;
 import pbl6.ctsv.drl.repository.assignment.DrlAssignmentRepository;
 import pbl6.ctsv.drl.service.assignment.DrlAssignmentCommands;
+import pbl6.ctsv.drl.service.assignment.DrlAssignmentDocuments;
 import pbl6.ctsv.drl.service.assignment.DrlAssignmentReader;
 import pbl6.ctsv.drl.service.roster.DrlAssignmentValidator;
 import pbl6.ctsv.drl.service.roster.DrlPeopleOptions;
@@ -17,6 +19,7 @@ import pbl6.ctsv.drl.service.round.DrlRoundReader;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.StaffReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
+import pbl6.ctsv.shared.documents.ManagedDocuments;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = {"ctsv.auth.enabled", "ctsv.foundation.enabled"}, havingValue = "true")
@@ -27,11 +30,19 @@ public class DrlAssignmentConfiguration {
     }
 
     @Bean
+    DrlAssignmentDocuments drlAssignmentDocuments(DrlAssignmentRepository store,
+                                                  ObjectProvider<ManagedDocuments> documents,
+                                                  DrlReferenceData references, StaffReferenceSource staff) {
+        return new DrlAssignmentDocuments(store, documents, references, staff);
+    }
+
+    @Bean
     DrlAssignmentReader drlAssignmentReader(DrlAssignmentRepository store, PlatformTransactionManager transactions,
                                             FoundationAuthzPort authz, DrlReferenceData references,
                                             StudentReferenceSource students, StaffReferenceSource staff,
-                                            DrlPeopleOptions people, ObjectMapper mapper) {
-        return new DrlAssignmentReader(store, transactions, authz, references, students, staff, people, mapper);
+                                            DrlPeopleOptions people, ObjectMapper mapper,
+                                            DrlAssignmentDocuments documents) {
+        return new DrlAssignmentReader(store, transactions, authz, references, students, staff, people, mapper, documents);
     }
 
     @Bean
@@ -39,8 +50,8 @@ public class DrlAssignmentConfiguration {
                                                  FoundationAuthzPort authz, DrlReferenceData references,
                                                  DrlAssignmentRepository store, DrlAssignmentReader reader,
                                                  DrlAssignmentValidator validator, DrlRoundReader rounds,
-                                                 DrlContextualRoleContributor roles) {
+                                                 DrlContextualRoleContributor roles, DrlAssignmentDocuments documents) {
         return new DrlAssignmentCommands(transactions, authz, references, store, reader, validator,
-                rounds, roles);
+                rounds, roles, documents);
     }
 }
