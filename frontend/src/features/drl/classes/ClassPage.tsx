@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
-import { EditorialTabs, ModalDialog, PaginationBar, StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
+import { EditorialTabs, ModalDialog, PaginationBar, SearchBox, StatePanel, kitStyles as kit } from '../../../shared/ui/kit';
 import { ApiError } from '../../../shared/auth/auth-client.mjs';
 import type { AuthClient } from '../../../shared/types/api';
 import { closeClass, getClass, listClassBallots, listClasses, type ClassItem, type ClassStatus } from '../api/classes';
@@ -9,17 +9,20 @@ import { useDrlRead } from '../shared/useDrlRead';
 import { isPlainClick, useDocumentTitle } from '../shared/drlUi';
 import { blockerLabel, classDate, classFailure, classSourceLabel, scoreText } from './classModel';
 import { ClassBallotPage } from './ClassBallotPage';
+import { ClassContext } from './ClassContext';
+import { ClassDossierPage, CLASS_TABS, type ClassSection } from '../dossier/ClassDossierPage';
 import drl from '../shared/DrlChrome.module.css';
 import styles from '../personal/Personal.module.css';
 import local from './Classes.module.css';
 
 type Props = { client: AuthClient; currentUrl: string; historyOnly: boolean; canRead: boolean; onNavigate: (url: string) => void };
-type Location = { lifecycle: Lifecycle; classId?: string; ballotId?: string; classPage?: number; classSize?: number; keyword: string; status: ClassStatus; page: number; size: number };
+type Location = { lifecycle: Lifecycle; classId?: string; ballotId?: string; classPage?: number; classSize?: number; keyword: string; status: ClassStatus; page: number; size: number; section: ClassSection };
 function location(currentUrl: string, historyOnly: boolean): Location {
   const params = new URL(currentUrl, window.location.origin).searchParams;
   const page = Number(params.get('page'));
   const classPage = Number(params.get('classPage'));
   return {
+    section: params.get('classSection') === 'meeting' ? 'meeting' : params.get('classSection') === 'dossier' ? 'dossier' : 'assessment',
     lifecycle: historyOnly || params.get('roundLifecycle') === 'HISTORY' ? 'HISTORY' : 'ACTIVE', classId: params.get('classRoundId') ?? undefined,
     ballotId: params.get('ballotId') ?? undefined, classPage: Number.isInteger(classPage) && classPage > 0 && classPage <= 2147483647 ? classPage : undefined,
     classSize: [20, 50, 100].includes(Number(params.get('classSize'))) ? Number(params.get('classSize')) : undefined,
@@ -31,6 +34,7 @@ function classUrl(state: Location, changes: Partial<Location> = {}): string {
   const next = { ...state, ...changes };
   const params = new URLSearchParams({ roundLifecycle: next.lifecycle });
   if (next.classId) params.set('classRoundId', next.classId);
+  if (next.classId && next.section !== 'assessment') params.set('classSection', next.section);
   if (next.ballotId) params.set('ballotId', next.ballotId);
   if (next.classPage) params.set('classPage', String(next.classPage));
   if (next.classSize) params.set('classSize', String(next.classSize));
@@ -58,10 +62,8 @@ function Paging({ page, size, total, pages, change }: { page: number; size: numb
     onPageChange={nextPage => change(nextPage, size)}
     onPageSizeChange={nextSize => change(0, nextSize)} />;
 }
-function Facts({ item }: { item: ClassItem }) {
-  return <>
-    <p className={styles.context}>{item.className ?? item.classCode ?? 'Lớp đánh giá'} · {item.roundName} · {item.semesterName ?? 'Học kỳ'}</p>
-    <dl className={local.facts}>
+function ClassProgress({ item }: { item: ClassItem }) {
+  return <dl className={local.facts} aria-label="Tiến độ toàn lớp">
       <div>
         <dt>Sĩ số</dt>
         <dd>{item.studentCount}</dd>
@@ -80,8 +82,10 @@ function Facts({ item }: { item: ClassItem }) {
           <dd>{item.classLockedAt ? item.completedCount : item.blockerCount}</dd>
         </div>
       </>}
-    </dl>
-    <dl className={drl.factStrip}>
+    </dl>;
+}
+function ClassSchedule({ item }: { item: ClassItem }) {
+  return <dl className={drl.factStrip}>
       <div>
         <dt>Bắt đầu chấm lớp</dt>
         <dd>{classDate(item.classStartAt)}</dd>
@@ -91,13 +95,12 @@ function Facts({ item }: { item: ClassItem }) {
         <dd>{classDate(item.classDeadline)}</dd>
       </div>
       <div>
-        <dt>Trạng thái</dt>
+        <dt>Khung chấm lớp</dt>
         <dd>
-          {item.roundStatus === 'PUBLISHED' ? 'Đã công bố' : item.classLockedAt ? 'Đã chốt điểm lớp' : item.scoreVisible ? 'Đang đánh giá cấp lớp' : 'Chưa đến khung lớp'}
+          {item.scoreVisible ? 'Đã bắt đầu' : 'Chưa đến khung lớp'}
         </dd>
       </div>
-    </dl>
-  </>;
+    </dl>;
 }
 export function ClassPage({ client, currentUrl, historyOnly, canRead, onNavigate }: Props) {
   const state = location(currentUrl, historyOnly);
@@ -106,22 +109,41 @@ export function ClassPage({ client, currentUrl, historyOnly, canRead, onNavigate
     emptyTitle="Bạn không có quyền đọc lớp được giao"
     emptyMessage="Dữ liệu lớp đã được dọn khỏi màn hình." />;
   if (state.classId && !isId(state.classId) || state.ballotId && (!isId(state.ballotId) || !state.classId)) return <StatePanel empty emptyTitle="Mã lớp hoặc phiếu không hợp lệ" />;
-  return state.classId ? state.ballotId ? <ClassBallotPage
-    key={`${client.sessionGeneration()}:${state.classId}:${state.ballotId}`}
+  return state.classId ? <ClassWorkspace
+    key={`${client.sessionGeneration()}:${state.classId}`}
     client={client}
     classId={state.classId}
+    state={state}
+    onNavigate={onNavigate} /> : <AssignedClasses
+      client={client}
+      state={state}
+      historyOnly={historyOnly}
+      onNavigate={onNavigate} />;
+}
+function ClassWorkspace({ client, classId, state, onNavigate }: { client: AuthClient; classId: string; state: Location; onNavigate: Props['onNavigate'] }) {
+  const [dossierCreatedAt, setDossierCreatedAt] = useState<string | null>();
+  return state.ballotId ? <ClassBallotPage
+    key={`${client.sessionGeneration()}:${state.classId}:${state.ballotId}`}
+    client={client}
+    classId={classId}
     ballotId={state.ballotId}
     back={classUrl(state, { ballotId: undefined })}
     onNavigate={onNavigate} />
+    : state.section !== 'assessment' ? <ClassDossierPage
+      key={`${client.sessionGeneration()}:${state.classId}`}
+      client={client}
+      classId={classId}
+      section={state.section}
+      sectionUrl={section => classUrl(state, { section })}
+      listUrl={classUrl(state, { classId: undefined, ballotId: undefined, classPage: undefined, classSize: undefined, keyword: '', status: 'ALL', page: state.classPage ?? 0, size: state.classSize ?? 20, section: 'assessment' })}
+      dossierCreatedAt={dossierCreatedAt}
+      onDossierState={setDossierCreatedAt}
+      onNavigate={onNavigate} />
     : <ClassOverview
       key={`${client.sessionGeneration()}:${state.classId}`}
       client={client}
       state={state}
-      onNavigate={onNavigate} />
-    : <AssignedClasses
-      client={client}
-      state={state}
-      historyOnly={historyOnly}
+      dossierCreatedAt={dossierCreatedAt}
       onNavigate={onNavigate} />;
 }
 function AssignedClasses({ client, state, historyOnly, onNavigate }: { client: AuthClient; state: Location; historyOnly: boolean; onNavigate: Props['onNavigate'] }) {
@@ -193,7 +215,9 @@ function AssignedClasses({ client, state, historyOnly, onNavigate }: { client: A
             </tbody>
           </table>
         </div>
-      </> : <StatePanel empty emptyTitle="Chưa có lớp được giao" emptyMessage="Không có lớp thuộc vòng đời đang xem." />)}
+      </> : <StatePanel empty
+        emptyTitle={state.page > 0 ? 'Trang lớp ngoài phạm vi' : 'Chưa có lớp được giao'}
+        emptyMessage={state.page > 0 ? 'Về trang đầu để xem các lớp được giao.' : 'Không có lớp thuộc vòng đời đang xem.'} />)}
       {data && <Paging
         page={state.page}
         size={state.size}
@@ -203,7 +227,7 @@ function AssignedClasses({ client, state, historyOnly, onNavigate }: { client: A
     </div>
   </section>;
 }
-function ClassOverview({ client, state, onNavigate }: { client: AuthClient; state: Location; onNavigate: Props['onNavigate'] }) {
+function ClassOverview({ client, state, onNavigate, dossierCreatedAt }: { client: AuthClient; state: Location; onNavigate: Props['onNavigate']; dossierCreatedAt?: string | null }) {
   const classId = state.classId!;
   const [refresh, setRefresh] = useState(0),
     [lock, setLock] = useState(false),
@@ -214,6 +238,7 @@ function ClassOverview({ client, state, onNavigate }: { client: AuthClient; stat
     [notice, setNotice] = useState<string>(),
     [needsRead, setNeedsRead] = useState(false);
   const [keyword, setKeyword] = useState(state.keyword);
+  const searchTimer = useRef<number>(undefined);
   const writing = useRef(false),
     active = useRef(true),
     feedback = useRef<HTMLDivElement>(null);
@@ -248,7 +273,26 @@ function ClassOverview({ client, state, onNavigate }: { client: AuthClient; stat
   }, []);
   useEffect(() => {
     setKeyword(state.keyword);
-  }, [state.keyword]);
+    return () => window.clearTimeout(searchTimer.current);
+  }, [state.keyword, state.status, state.page, state.size]);
+  function changeKeyword(next: string) {
+    setKeyword(next);
+    window.clearTimeout(searchTimer.current);
+    if (next.trim() !== state.keyword) {
+      searchTimer.current = window.setTimeout(() => {
+        onNavigate(classUrl(state, { keyword: next.trim(), page: 0 }));
+      }, next.trim() ? 300 : 0);
+    }
+  }
+  function changeFilter(status: ClassStatus) {
+    window.clearTimeout(searchTimer.current);
+    onNavigate(classUrl(state, { keyword: keyword.trim(), status, page: 0 }));
+  }
+  function clearFilters() {
+    window.clearTimeout(searchTimer.current);
+    setKeyword('');
+    onNavigate(classUrl(state, { keyword: '', status: 'ALL', page: 0 }));
+  }
   useEffect(() => {
     if (!item || context.loading) return;
     setNeedsRead(false);
@@ -292,31 +336,27 @@ function ClassOverview({ client, state, onNavigate }: { client: AuthClient; stat
     setRefresh(value => value + 1);
   }
   const listUrl = classUrl(state, { classId: undefined, ballotId: undefined, classPage: undefined, classSize: undefined, keyword: '', status: 'ALL', page: state.classPage ?? 0, size: state.classSize ?? 20 });
-  return <section className={styles.page}>
-    <header className={styles.header}>
+  return <section className={styles.page + ' ' + local.overview}>
+    {item ? <ClassContext context={item} listUrl={listUrl} onNavigate={onNavigate} dossierCreatedAt={dossierCreatedAt}>
+      <EditorialTabs<ClassSection> baseId="drl-class-section" ariaLabel="Công việc của lớp" activeTab="assessment" tabs={CLASS_TABS}
+        onSelect={section => onNavigate(classUrl(state, { section }))} />
+    </ClassContext> : <header className={styles.header}>
       <h1 className={styles.title}>Tổng quan lớp–đợt</h1>
       <a href={listUrl} onClick={event => routeLink(event, listUrl, onNavigate)}>Về danh sách lớp</a>
-    </header>
+    </header>}
     {context.loading && <StatePanel loading />}
     {context.error && <div role="alert" className={styles.message}>{notice ? 'Đã chốt thành công, nhưng chưa đọc lại được lớp. ' : ''}{classFailure(context.error)} <button type="button" className={`${kit.btn} ${kit.btnSecondary}`} onClick={readAgain}>Thử đọc lại</button></div>}
     {item && <>
-      <Facts item={item} />
-      <form
-        className={local.filters}
-        onSubmit={event => {
-          event.preventDefault();
-          onNavigate(classUrl(state, { keyword: keyword.trim(), page: 0 }));
-        }}>
-        <input
-          aria-label="Tìm MSSV hoặc họ tên"
-          placeholder="Tìm MSSV hoặc họ tên"
-          maxLength={200}
-          value={keyword}
-          onChange={event => setKeyword(event.target.value)} />
-        <button type="submit" className={`${kit.btn} ${kit.btnSecondary}`}>Tìm kiếm</button>
-        <label>Trạng thái <select
+      <div className={styles.tabPanel} role="tabpanel" id="drl-class-section-panel-assessment" aria-labelledby="drl-class-section-tab-assessment">
+      <ClassSchedule item={item} />
+      <div className={local.filters} role="search" aria-label="Lọc sinh viên trong lớp">
+        <div className={local.filterControls}>
+        <SearchBox label="Tìm MSSV hoặc họ tên" placeholder="Tìm MSSV hoặc họ tên…" maxLength={200}
+          value={keyword} onChange={changeKeyword} className={local.searchFilter} autoComplete="off" spellCheck={false} />
+        <select aria-label="Trạng thái"
+          className={kit.filterSelect + (selectedStatus !== 'ALL' ? ' ' + drl.selectActive : '')}
           value={selectedStatus}
-          onChange={event => onNavigate(classUrl(state, { status: event.target.value as ClassStatus, page: 0 }))}>
+          onChange={event => changeFilter(event.target.value as ClassStatus)}>
           <option value="ALL">Tất cả</option>
           <option value="WAITING_SELF">Chờ SV xác nhận</option>
           {item.scoreVisible && <>
@@ -324,12 +364,15 @@ function ClassOverview({ client, state, onNavigate }: { client: AuthClient; stat
             <option value="CLASS_SAVED">LT đã chấm</option>
             <option value="BLOCKING">Chặn chốt</option>
           </>}
-        </select></label>
-      </form>
+        </select>
+        {(state.keyword || selectedStatus !== 'ALL') && <button type="button" className={`${kit.btn} ${kit.btnSecondary}`}
+          onClick={clearFilters}>Xóa bộ lọc</button>}
+        </div>
+        <ClassProgress item={item} />
+      </div>
       {rows.loading && <StatePanel loading />}
       {rows.error && <div role="alert" className={styles.message}>{classFailure(rows.error)} <button type="button" className={`${kit.btn} ${kit.btnSecondary}`} onClick={rows.retry}>Thử đọc lại danh sách</button></div>}
       {rows.data && (rows.data.items.length ? <>
-        <p className={styles.scrollHint}>Kéo ngang để xem đủ điểm và thao tác.</p>
         <div
           className={`${drl.tableFrame} ${styles.tableScroll}`}
           tabIndex={0}
@@ -340,13 +383,9 @@ function ClassOverview({ client, state, onNavigate }: { client: AuthClient; stat
               <tr>
                 <th scope="col">MSSV</th>
                 <th scope="col">Họ tên</th>
-                <th scope="col">SV xác nhận</th>
-                {item.scoreVisible && <>
-                  <th scope="col">LT chấm</th>
-                  <th scope="col">Điểm cá nhân</th>
-                  <th scope="col">Điểm lớp</th>
-                  <th scope="col">Thao tác</th>
-                </>}
+                <th scope="col">Điểm cá nhân</th>
+                <th scope="col">Điểm lớp</th>
+                <th scope="col">Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -355,28 +394,31 @@ function ClassOverview({ client, state, onNavigate }: { client: AuthClient; stat
                 return <tr key={row.ballotId}>
                   <td translate="no">{row.studentCode ?? '—'}</td>
                   <td>{row.studentName ?? '—'}</td>
-                  <td>
-                    {row.selfConfirmed ? 'Đã xác nhận' : 'Chưa xác nhận'}
+                  <td className={local.scoreCell}>
+                    {item.scoreVisible && <span className={local.scoreValue}>{scoreText(row.selfTotal)}</span>}
+                    <small>{row.selfConfirmed ? 'Đã xác nhận' : 'Chưa xác nhận'}</small>
                     {!row.selfConfirmed && item.scoreVisible && <small>{row.selfTotal === '0.0' ? 'Đã hết hạn' : 'Còn hạn tự đánh giá'}</small>}
+                    {!item.scoreVisible && <small>Chưa đến khung xem điểm</small>}
                   </td>
-                  {item.scoreVisible && <>
-                    <td>{row.classScored ? 'Đã chấm' : 'Chưa chấm'}</td>
-                    <td className={styles.numeric}>{scoreText(row.selfTotal)}</td>
-                    <td className={styles.numeric}>
-                      {scoreText(row.classTotal)}
+                  <td className={local.scoreCell}>
+                    {item.scoreVisible ? <>
+                      <span className={local.scoreValue}>{scoreText(row.classTotal)}</span>
+                      <small>{row.classScored ? 'Đã chấm' : 'Chưa chấm'}</small>
                       {row.classTotal !== null && item.roundStatus !== 'PUBLISHED' && <small>Chưa chính thức</small>}
                       {row.lockedClassScoreSource && <small>{classSourceLabel(row.lockedClassScoreSource)}</small>}
-                    </td>
-                    <td>
-                      <a href={href} className={drl.tableLink} onClick={event => routeLink(event, href, onNavigate)}>Mở phiếu</a>
-                    </td>
-                  </>}
+                    </> : <small>Chưa đến khung xem điểm</small>}
+                  </td>
+                  <td>{item.scoreVisible
+                    ? <a href={href} className={drl.tableLink} onClick={event => routeLink(event, href, onNavigate)}>Mở phiếu</a>
+                    : '—'}</td>
                 </tr>;
               })}
             </tbody>
           </table>
         </div>
-      </> : <StatePanel empty emptyTitle="Không có phiếu phù hợp" emptyMessage="Hãy điều chỉnh tìm kiếm hoặc trạng thái." />)}
+      </> : <StatePanel empty
+        emptyTitle={state.page > 0 ? 'Trang sinh viên ngoài phạm vi' : state.keyword || selectedStatus !== 'ALL' ? 'Không có sinh viên khớp bộ lọc' : 'Chưa có sinh viên trong lớp–đợt'}
+        emptyMessage={state.page > 0 ? 'Về trang đầu để xem danh sách sinh viên.' : state.keyword || selectedStatus !== 'ALL' ? 'Thử từ khóa khác hoặc xóa bộ lọc.' : 'Danh sách sinh viên chưa có dữ liệu để hiển thị.'} />)}
       {rows.data && <Paging
         page={state.page}
         size={state.size}
@@ -396,6 +438,7 @@ function ClassOverview({ client, state, onNavigate }: { client: AuthClient; stat
             setRefresh(value => value + 1);
           }}>Chốt điểm lớp</button>
       </section>}
+      </div>
     </>}
     <div ref={feedback} aria-live="polite">
       {notice && <p className={styles.message}>{notice}</p>}

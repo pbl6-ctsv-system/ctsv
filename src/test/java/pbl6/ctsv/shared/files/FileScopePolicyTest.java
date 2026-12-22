@@ -46,18 +46,32 @@ class FileScopePolicyTest {
  private FileReadPolicy policy(String scope,boolean allow){return new FileReadPolicy(){public String scope(){return scope;}public boolean canRead(long id,FoundationAccess.Identity actor){return allow;}};}
  @Test void scopedFileCannotFallBackToUploaderWhenModulePolicyIsMissing()throws Exception{
   var service=service("module:hoc_bong",Map.of());
-  assertThatThrownBy(()->service.download(principal,1,(f,path)->{})).isInstanceOf(FileProblem.class).hasMessage("NOT_FOUND");assertThat(downloads).hasValue(0);
+  assertThatThrownBy(()->service.download(principal,1,(f,path)->{})).isInstanceOf(FoundationAccess.Failure.class).hasMessage("DEPENDENCY_UNAVAILABLE");assertThat(downloads).hasValue(0);
  }
  @Test void moduleDenyCannotFallBackToOwnerOrAnotherModulesGrant()throws Exception{
   var service=service("module:hoc_bong",Map.of("hb",policy("module:hoc_bong",false),"other",policy(null,true)));
   assertThatThrownBy(()->service.download(principal,1,(f,path)->{})).hasMessage("NOT_FOUND");assertThat(downloads).hasValue(0);
  }
- @Test void everyPolicyForTheClaimedScopeMustAllow()throws Exception{
+ @Test void multiplePoliciesForTheClaimedScopeAreAConfigurationFailure()throws Exception{
   var service=service("module:hoc_bong",Map.of("allow",policy("module:hoc_bong",true),"deny",policy("module:hoc_bong",false)));
-  assertThatThrownBy(()->service.download(principal,1,(f,path)->{})).hasMessage("NOT_FOUND");assertThat(downloads).hasValue(0);
+  assertThatThrownBy(()->service.download(principal,1,(f,path)->{})).isInstanceOf(FoundationAccess.Failure.class).hasMessage("DEPENDENCY_UNAVAILABLE");assertThat(downloads).hasValue(0);
+ }
+ @Test void twoAllowingPoliciesStillCannotClaimTheSameScope()throws Exception{
+  var service=service("module:drl",Map.of("first",policy("module:drl",true),"second",policy("module:drl",true)));
+  assertThatThrownBy(()->service.download(principal,1,(f,path)->{})).isInstanceOf(FoundationAccess.Failure.class).hasMessage("DEPENDENCY_UNAVAILABLE");assertThat(downloads).hasValue(0);
  }
  @Test void correctScopePolicyAllowsVerifiedDownload()throws Exception{
   service("module:hoc_bong",Map.of("hb",policy("module:hoc_bong",true))).download(principal,1,(f,path)->assertThat(Files.readAllBytes(path)).containsExactly(pdf));assertThat(downloads).hasValue(1);
+ }
+ @Test void failedScopedPolicyIsUnavailableWithoutFallingBackToUploader()throws Exception{
+  var broken=new FileReadPolicy(){public String scope(){return "module:drl";}public boolean canRead(long id,FoundationAccess.Identity actor){throw new IllegalStateException("DEPENDENCY_FAILED");}};
+  var service=service("module:drl",Map.of("drl",broken));
+  assertThatThrownBy(()->service.download(principal,1,(f,path)->{})).isInstanceOfSatisfying(FoundationAccess.Failure.class,error->{assertThat(error.status()).isEqualTo(503);assertThat(error.code()).isEqualTo("DEPENDENCY_UNAVAILABLE");});assertThat(downloads).hasValue(0);
+ }
+ @Test void scopedFoundationDenialKeepsItsSecurityStatusAndCode()throws Exception{
+  var denied=new FileReadPolicy(){public String scope(){return "module:drl";}public boolean canRead(long id,FoundationAccess.Identity actor){throw new FoundationAccess.Failure(403,"PERMISSION_REVOKED_OR_CHANGED",null);}};
+  var service=service("module:drl",Map.of("drl",denied));
+  assertThatThrownBy(()->service.download(principal,1,(f,path)->{})).isInstanceOfSatisfying(FoundationAccess.Failure.class,error->{assertThat(error.status()).isEqualTo(403);assertThat(error.code()).isEqualTo("PERMISSION_REVOKED_OR_CHANGED");});assertThat(downloads).hasValue(0);
  }
  @Test void legacyUnscopedUploaderAccessIsRetained()throws Exception{
   service(null,Map.of()).download(principal,1,(f,path)->assertThat(Files.readAllBytes(path)).containsExactly(pdf));assertThat(downloads).hasValue(1);

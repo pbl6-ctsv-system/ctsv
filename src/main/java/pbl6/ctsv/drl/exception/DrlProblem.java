@@ -105,6 +105,13 @@ public final class DrlProblem extends RuntimeException {
                 "Lỗi hệ thống", "Không thể thực hiện thao tác.", List.of(), failure);
     }
 
+    /** Preserve the typed status/code from a public dependency without leaking its internal detail. */
+    public static DrlProblem publicFailure(int status, String code) {
+        return new DrlProblem(HttpStatus.valueOf(status), code, NO_AUTHZ_ACTION, "Không thể thực hiện thao tác",
+                "Không thể hoàn tất thao tác. Vui lòng đọc lại trạng thái trước khi thử tiếp.",
+                List.of(), null);
+    }
+
     public static DrlProblem notFound() {
         return new DrlProblem(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", NO_AUTHZ_ACTION,
                 "Không tìm thấy đối tượng", "Không tìm thấy đối tượng được yêu cầu.", List.of(), null);

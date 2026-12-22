@@ -29,7 +29,8 @@ import pbl6.ctsv.foundation.api.StaffReferenceSource;
 import pbl6.ctsv.foundation.api.StudentReferenceSource;
 
 public final class DrlAssignmentReader {
-    record Snapshot(Round round, List<Scope> rows, VerifiedSourceContext source) {}
+    record Snapshot(Round round, List<Scope> rows, VerifiedSourceContext source,
+                    DrlAssignmentDocuments.Prepared prepared) {}
     record Representation(DrlView view, byte[] version, Facts facts, boolean started) {}
 
     private final DrlAssignmentRepository store;
@@ -40,11 +41,12 @@ public final class DrlAssignmentReader {
     private final DrlAssignmentSources sources;
     private final ObjectMapper mapper;
     private final DrlPeopleOptions people;
+    private final DrlAssignmentDocuments documents;
 
     public DrlAssignmentReader(DrlAssignmentRepository store, PlatformTransactionManager transactions,
                                FoundationAuthzPort authz, DrlReferenceData references,
                                StudentReferenceSource students, StaffReferenceSource staff,
-                               DrlPeopleOptions people, ObjectMapper mapper) {
+                               DrlPeopleOptions people, ObjectMapper mapper, DrlAssignmentDocuments documents) {
         this.store = store;
         this.read = new TransactionTemplate(transactions);
         this.read.setReadOnly(true);
@@ -54,6 +56,7 @@ public final class DrlAssignmentReader {
         this.sources = new DrlAssignmentSources(references, students, staff);
         this.people = people;
         this.mapper = mapper;
+        this.documents = documents;
     }
 
     public DrlView view(long actor, long roundId, Long classRoundId, Long facultyRoundId) {
@@ -84,16 +87,16 @@ public final class DrlAssignmentReader {
         DrlView view;
         boolean started = false;
         if (classRoundId != null) {
-            var item = DrlAssignmentViews.classroom(round, rows.getFirst(), facts);
+            var item = DrlAssignmentViews.classroom(round, rows.getFirst(), facts, snapshot.prepared());
             view = DrlView.render(mapper, item, "assignment-class", classRoundId, version, tagged);
         } else if (facultyRoundId != null) {
-            var item = DrlAssignmentViews.faculty(round, rows, facts);
+            var item = DrlAssignmentViews.faculty(round, rows, facts, snapshot.prepared());
             view = DrlView.render(mapper, item, "assignment-faculty", facultyRoundId, version, tagged);
         } else {
             var opening = draft ? store.opening(round.id(),
                     students.semesterIdentities(Set.of(round.semesterId())).get(round.semesterId())) : null;
             started = opening != null && opening.started();
-            view = DrlView.render(mapper, DrlAssignmentViews.overview(round, rows, facts, opening),
+            view = DrlView.render(mapper, DrlAssignmentViews.overview(round, rows, facts, opening, snapshot.prepared()),
                     "assignments", round.id(), version, tagged);
         }
         return new Representation(view, version, facts, started);
@@ -129,14 +132,15 @@ public final class DrlAssignmentReader {
     Snapshot snapshot(Round round, Long classRoundId, Long facultyRoundId, VerifiedSourceContext source) {
         var rows = store.scopes(round.id(), round.status(), classRoundId, facultyRoundId);
         if (round.status() == RoundStatus.PUBLISHED) {
-            return new Snapshot(round, rows, null);
+            return new Snapshot(round, rows, null, DrlAssignmentDocuments.Prepared.EMPTY);
         }
         if (source == null || students.semesterStatus(source, round.semesterId())
                 != StudentReferenceSource.SemesterStatus.PRESENT) {
             throw DrlProblem.conflict("DRL_SEMESTER_NOT_PRESENT",
                     "Học kỳ của đợt không còn hiện diện ở nguồn đã bàn giao.");
         }
-        return new Snapshot(round, rows, source);
+        return new Snapshot(round, rows, source, round.status() == RoundStatus.OPEN
+                ? documents.load(rows) : DrlAssignmentDocuments.Prepared.EMPTY);
     }
 
     private <T> T read(long actor, long roundId, Long classRoundId, Long facultyRoundId, Function<Snapshot, T> query) {

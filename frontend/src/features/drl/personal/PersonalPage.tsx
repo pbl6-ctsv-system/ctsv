@@ -72,8 +72,6 @@ function PersonalList({ client, lifecycle, page, size, historyOnly, onNavigate }
   const [refresh, setRefresh] = useState(0);
   const load = useCallback((signal: AbortSignal) => listPersonal(client, lifecycle, page, size, signal), [client, lifecycle, page, size]);
   const { data, error, loading, retry } = useDrlRead(load, true, refresh);
-  const currentRound = lifecycle === 'ACTIVE' && data?.page.totalElements === 1 && data.items.length === 1
-    ? data.items[0] : undefined;
   const outOfRange = data && page > 0 && page >= data.page.totalPages;
   useDocumentTitle('Danh sách phiếu cá nhân · Điểm rèn luyện');
   useEffect(() => {
@@ -96,7 +94,9 @@ function PersonalList({ client, lifecycle, page, size, historyOnly, onNavigate }
     onNavigate(href);
   }
   return <section className={styles.page}>
-    <h1 className={styles.title} ref={heading} tabIndex={-1}>Danh sách phiếu cá nhân</h1>
+    <header className={drl.pageHeader}>
+      <h1 className={drl.pageTitle} ref={heading} tabIndex={-1}>Danh sách phiếu cá nhân</h1>
+    </header>
     <EditorialTabs<Lifecycle>
       baseId="drl-personal-lifecycle"
       ariaLabel="Vòng đời đợt đánh giá"
@@ -115,42 +115,13 @@ function PersonalList({ client, lifecycle, page, size, historyOnly, onNavigate }
       {historyOnly && <p className={styles.context}>Chỉ xem lịch sử</p>}
       {loading && <StatePanel loading />}
       {error && <div role="alert" className={`${styles.message} ${styles.error}`}>{failure(error)} <button type="button" className={`${kit.btn} ${kit.btnSecondary}`} onClick={retry}>Thử đọc lại</button></div>}
-      {currentRound && (
-        <section className={styles.currentRound} aria-label="Đợt đánh giá hiện hành">
-          <header className={styles.header}>
-            <div>
-              <h2 className={styles.formTitle}>{currentRound.roundName}</h2>
-              <p className={styles.context}>{currentRound.semesterName ?? currentRound.roundCode}</p>
-            </div>
-            <a className={`${kit.btn} ${kit.btnPrimary}`} href={pageUrl(lifecycle, page, size, currentRound.ballotId)}
-              onClick={event => open(event, pageUrl(lifecycle, page, size, currentRound.ballotId))}>Mở phiếu</a>
-          </header>
-          <dl className={drl.factStrip}>
-            <div><dt>Trạng thái</dt><dd>{statusLabel(currentRound)}</dd></div>
-            <div>
-              <dt>Hạn xác nhận</dt>
-              <dd>{date(currentRound.effectiveSelfDeadline)}{currentRound.extendedDeadline && <small>Hạn bổ sung</small>}</dd>
-            </div>
-            <div><dt>Điểm cá nhân</dt><dd>{currentRound.selfTotal?.replace('.', ',') ?? '—'}</dd></div>
-            <div>
-              <dt>Điểm lớp</dt>
-              <dd>
-                <span>{currentRound.classTotal?.replace('.', ',') ?? '—'}</span>
-                {currentRound.classTotal !== null && <small>Chưa chính thức</small>}
-                {currentRound.lockedClassScoreSource && <small>{currentRound.lockedClassScoreSource === 'LT_CHAM' ? 'LT chấm' : 'Không tự đánh giá'}</small>}
-              </dd>
-            </div>
-          </dl>
-        </section>
-      )}
-      {data && !currentRound && (data.items.length ? <>
-        <p className={styles.listScrollHint}>Kéo ngang để xem đủ điểm và thao tác.</p>
+      {data && (data.items.length ? <>
         <div
           className={`${drl.tableFrame} ${styles.tableScroll}`}
           tabIndex={0}
           role="region"
           aria-label="Danh sách phiếu, có thể cuộn ngang">
-          <table className={styles.list}>
+          <table className={styles.list} aria-label="Danh sách phiếu cá nhân">
             <thead>
               <tr>
                 <th scope="col">Đợt / Học kỳ</th>
@@ -335,7 +306,9 @@ function PersonalBallot({ client, id, back, onNavigate }: { client: AuthClient; 
     }
   }
   if (!detail) return <section className={styles.page}>
-    <h1 className={styles.title}>Phiếu tự đánh giá</h1>
+    <header className={drl.pageHeader}>
+      <h1 className={drl.pageTitle}>Phiếu tự đánh giá</h1>
+    </header>
     {loading ? <StatePanel loading /> : <div role="alert" className={styles.message}>
       <p>{readError}</p>
       <button type="button" className={`${kit.btn} ${kit.btnSecondary}`} onClick={() => void read(true)}>Thử đọc lại</button>
@@ -352,9 +325,10 @@ function PersonalBallot({ client, id, back, onNavigate }: { client: AuthClient; 
   const hidden = detail.draftState === 'HIDDEN';
   const absent = detail.draftState === 'NOT_SAVED' && !dirty;
   return <section className={styles.page}>
-    <header className={styles.header}>
-      <h1 className={styles.title}>Phiếu tự đánh giá</h1>
+    <header className={drl.pageHeader}>
+      <h1 className={drl.pageTitle}>Phiếu tự đánh giá</h1>
       <a
+        className={`${kit.btn} ${kit.btnSecondary}`}
         href={back}
         aria-disabled={busy}
         onClick={event => {
@@ -364,7 +338,6 @@ function PersonalBallot({ client, id, back, onNavigate }: { client: AuthClient; 
           if (dirty || needsRead) setDialog('leave'); else onNavigate(back);
         }}>Về danh sách</a>
     </header>
-    <p className={styles.context}>{detail.studentName ?? 'Sinh viên'} · MSSV {detail.studentCode ?? '—'} · {detail.className ?? '—'}</p>
     <dl className={drl.factStrip}>
       <div>
         <dt>Đợt đánh giá</dt>

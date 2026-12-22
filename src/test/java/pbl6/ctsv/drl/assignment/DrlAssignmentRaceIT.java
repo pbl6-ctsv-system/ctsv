@@ -127,7 +127,7 @@ class DrlAssignmentRaceIT {
         when(ACCESS.checkManagement(second, DRL, "drl.round.manage")).thenAnswer(call -> revoked.get()
                 ? AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED) : AuthorizationDecision.allow());
 
-        // The class edit keeps a U lock on the round, compatible with the preflight read but not the open X lock.
+        // The class edit keeps a shared round lock, compatible with preflight but not the open X lock.
         race(() -> changeAdvisor(first, path, tag), () -> open(second), () -> revoked.set(true))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.errorCode").value("PERMISSION_DENIED"))
                 .andExpect(header().doesNotExist(HttpHeaders.ETAG)).andExpect(jsonPath("$.status").value(403));
@@ -144,7 +144,14 @@ class DrlAssignmentRaceIT {
         when(ACCESS.checkManagement(second, DRL, "drl.round.manage")).thenAnswer(call -> revoked.get()
                 ? AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED) : AuthorizationDecision.allow());
 
-        race(() -> changeAdvisor(first, path, tag), () -> changeAdvisor(second, requested, tag), () -> revoked.set(true))
+        // Class writes now keep S parent locks. Hold an explicit X round fence in
+        // this outer fixture TX to exercise revocation after a real round wait,
+        // independently of whether the requested child exists.
+        race(() -> {
+            jdbc.queryForObject("SELECT ID FROM dbo.RLDot WITH(XLOCK,HOLDLOCK,INDEX(PK_RLDot)) WHERE ID=?",
+                    Long.class, fixture.round());
+            return changeAdvisor(first, path, tag);
+        }, () -> changeAdvisor(second, requested, tag), () -> revoked.set(true))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.errorCode").value("PERMISSION_DENIED"))
                 .andExpect(header().doesNotExist(HttpHeaders.ETAG));
         assertSingleAssignmentAudit("RLLopDot", scopeIds(fixture.round()).classRound());

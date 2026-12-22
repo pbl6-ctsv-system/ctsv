@@ -94,7 +94,10 @@ public final class DrlDossierFixture {
                 INSERT dbo.phien_ban_van_ban (van_ban_id, so_phien_ban, tep_goc_id, sha256_tap_du_lieu, thoi_diem_chot)
                 VALUES (?, ?, ?, ?, CASE WHEN ? = 1 THEN SYSDATETIMEOFFSET() END)
                 """, owner, type, file, snapshotHash, closed ? 1 : 0);
-        long link = insert(jdbc, "INSERT dbo.RLVanBanKy (LopDotID, LoaiVanBan, PhienBanVanBanID) VALUES (?, ?, ?)", root, type, version);
+        long link = insert(jdbc, """
+                INSERT dbo.RLVanBanKy (LopDotID, LoaiVanBan, PhienBanVanBanID, LayoutVersion)
+                VALUES (?, ?, ?, N'drl-dossier-1')
+                """, root, type, version);
         return new Original(link, version, owner, file);
     }
 

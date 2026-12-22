@@ -42,11 +42,13 @@ public final class DrlAssignmentCommands {
     private final DrlAssignmentValidator validator;
     private final DrlRoundReader rounds;
     private final DrlContextualRoleContributor roles;
+    private final DrlAssignmentDocuments documents;
 
     public DrlAssignmentCommands(PlatformTransactionManager transactions, FoundationAuthzPort authz,
                                  DrlReferenceData references, DrlAssignmentRepository store,
                                  DrlAssignmentReader reader, DrlAssignmentValidator validator,
-                                 DrlRoundReader rounds, DrlContextualRoleContributor roles) {
+                                 DrlRoundReader rounds, DrlContextualRoleContributor roles,
+                                 DrlAssignmentDocuments documents) {
         this.transaction = new TransactionTemplate(transactions);
         this.authz = authz;
         this.references = references;
@@ -55,6 +57,7 @@ public final class DrlAssignmentCommands {
         this.validator = validator;
         this.rounds = rounds;
         this.roles = roles;
+        this.documents = documents;
     }
 
     public DrlView saveClass(long actor, long roundId, long classRoundId, String tag,
@@ -69,6 +72,7 @@ public final class DrlAssignmentCommands {
             validateClass(locked, before, leaderId, advisorId);
             DrlAccess.requireManage(authz, actor);
             store.saveClass(actor, snapshot.round(), before, leaderId, advisorId, explanation, locked.current().version());
+            documents.replaceClass(snapshot, before, leaderId, advisorId);
             return afterEdit(locked, classRoundId, null);
         });
     }
@@ -83,6 +87,7 @@ public final class DrlAssignmentCommands {
             validateFaculty(locked, before, representativeId);
             DrlAccess.requireManage(authz, actor);
             store.saveFaculty(actor, snapshot.round(), before, representativeId, explanation, locked.current().version());
+            documents.replaceFaculty(snapshot, representativeId);
             return afterEdit(locked, null, facultyRoundId);
         });
     }

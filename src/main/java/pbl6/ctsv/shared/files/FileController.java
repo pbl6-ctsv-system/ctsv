@@ -43,6 +43,13 @@ final class FileController {
 
     @GetMapping("/{idTep}/noi-dung")
     void download(@PathVariable String idTep, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        downloadHeaders().forEach((name, values) -> values.forEach(value -> {
+            if (HttpHeaders.VARY.equalsIgnoreCase(name)) {
+                response.addHeader(name, value);
+            } else {
+                response.setHeader(name, value);
+            }
+        }));
         var actor = principal(request);
         if (request.getQueryString()!=null || request.getContentLengthLong()>0 || request.getHeader("Transfer-Encoding")!=null
             || !idTep.matches("[1-9][0-9]{0,18}")) throw FileProblem.invalid();
@@ -53,11 +60,19 @@ final class FileController {
             String name = FileService.label(file.name());
             response.setContentType("application/pdf");
             response.setContentLengthLong(file.bytes());
-            response.setHeader(HttpHeaders.CACHE_CONTROL,"no-store");
             response.setHeader(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment()
                 .filename(name,StandardCharsets.UTF_8).build().toString());
             Files.copy(verified,response.getOutputStream());
         });
+    }
+
+    static HttpHeaders downloadHeaders() {
+        var headers = new HttpHeaders();
+        headers.setCacheControl("no-store, private");
+        headers.set("X-Content-Type-Options", "nosniff");
+        headers.set("Content-Security-Policy", "sandbox");
+        headers.setVary(java.util.List.of(HttpHeaders.AUTHORIZATION));
+        return headers;
     }
 
     private static ResponseEntity<FileMetadata.View> uploaded(FileMetadata.View view) {

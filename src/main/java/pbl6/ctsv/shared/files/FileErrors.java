@@ -46,7 +46,14 @@ final class FileErrors {
         problem.setProperty("code",code);
         problem.setProperty("traceId",UUID.randomUUID().toString());
         if (status==400) problem.setProperty("errors",List.of(Map.of("field","request","code",code,"message",http.getReasonPhrase())));
-        return ResponseEntity.status(status).cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PROBLEM_JSON)
-            .body(problem);
+        var response = ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON);
+        if (("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))
+                && request.getRequestURI().startsWith(FileController.ROOT + "/")
+                && request.getRequestURI().endsWith("/noi-dung")) {
+            response.headers(FileController.downloadHeaders());
+        } else {
+            response.cacheControl(CacheControl.noStore());
+        }
+        return response.body(problem);
     }
 }

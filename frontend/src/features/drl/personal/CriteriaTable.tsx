@@ -26,7 +26,6 @@ export function CriteriaTable({ form, scores, editable, busy, hidden, absent, er
     setFocus(undefined);
   }, [focus, busy]);
   return <>
-    <p className={styles.scrollHint}>Kéo ngang để xem đủ các cột điểm trên màn hình hẹp.</p>
     <div
       className={`${drl.tableFrame} ${styles.tableScroll}`}
       tabIndex={0}

@@ -17,7 +17,7 @@ public final class DrlTestDatabase {
 
     public static synchronized DataSource migrateFresh() throws SQLException {
         if (migrated == null) {
-            var source = source();
+            var source = verifiedSource();
             var flyway = flyway(source);
             flyway.migrate();
             flyway.validate();
@@ -26,7 +26,8 @@ public final class DrlTestDatabase {
         return migrated;
     }
 
-    private static DataSource source() throws SQLException {
+    /** Guard-only access for upgrade tests that must capture data before migrate. */
+    public static DataSource verifiedSource() throws SQLException {
         if (!Boolean.getBoolean("drl.test.enabled")) {
             throw new IllegalStateException("Enable DRL SQL tests with -Ddrl.test.enabled=true");
         }

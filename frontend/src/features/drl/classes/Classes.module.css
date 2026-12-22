@@ -1,14 +1,32 @@
 .criteria { min-width: 820px; }
 .selfCol { width: 132px; }
-.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.filters input { min-width: 180px; flex: 1; min-height: 40px; border: 1px solid var(--ed-border-ctrl); border-radius: var(--ed-r-sm); padding: 8px 12px; font: inherit; color: var(--ed-text-1); background: var(--ed-surface); }
-.filters select { min-height: 40px; border: 1px solid var(--ed-border-ctrl); border-radius: var(--ed-r-sm); padding: 8px 12px; font: inherit; color: var(--ed-text-1); background: var(--ed-surface); }
+.overview { gap: 16px; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; min-width: 0; }
+.filterControls { display: flex; flex: 1 1 430px; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
+.searchFilter { flex: 1 1 230px; max-width: 400px; }
+.filterControls > select { flex: 0 1 190px; max-width: 100%; }
 .table { min-width: 760px; }
 .table :is(td, th) { padding: 12px; border-bottom: 1px solid var(--ed-border); vertical-align: top; }
 .table small { display: block; color: var(--ed-text-2); margin-top: 4px; }
-.facts { margin: 0; display: flex; flex-wrap: wrap; gap: 16px 28px; color: var(--ed-text-2); font-variant-numeric: tabular-nums; }
-.facts div { display: grid; gap: 6px; }
+.scoreCell { width: 180px; text-align: center; font-variant-numeric: tabular-nums; }
+.scoreValue { font-weight: 600; }
+.classContext { display: grid; gap: 12px; min-width: 0; }
+.identity { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; font-size: var(--ed-text-compact); }
+.identity > div { display: flex; gap: 6px; min-width: 0; align-items: baseline; }
+.identity dt { color: var(--ed-text-2); flex-shrink: 0; }
+.identity dt::after { content: ':'; }
+.identity dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.contextNavigation { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; border-bottom: 1px solid var(--ed-border); }
+.tabs { flex: 1 1 280px; min-width: 0; }
+.tabs > [role="tablist"] { margin-top: 0; border-bottom: 0; }
+.milestones { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 8px auto; color: var(--ed-text-2); font-size: var(--ed-text-compact); }
+.milestones > div { display: flex; gap: 6px; }
+.milestones dt::after { content: ':'; }
+.milestones dd { margin: 0; color: var(--ed-text-1); font-weight: 600; }
+.facts { margin: 0 0 0 auto; display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--ed-text-2); font-variant-numeric: tabular-nums; min-width: 0; }
+.facts div { display: flex; align-items: baseline; gap: 6px; }
 .facts dt { font-size: var(--ed-text-sm); }
+.facts dt::after { content: ':'; }
 .facts dd { margin: 0; color: var(--ed-text-1); font-weight: 600; }
 .lockSection { border-top: 1px solid var(--ed-border); padding-top: 16px; display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 12px; }
 .lockSection p { margin: 0; color: var(--ed-text-2); }
@@ -16,4 +34,11 @@
 .blockers ul { padding-inline-start: 20px; margin: 0; }
 .blockers li { padding-block: 8px; }
 .blockers p { margin: 0; }
-@media (max-width: 640px) { .filters :is(input, select) { font-size: 16px; min-height: 44px; } .filters input { width: 100%; } .facts { gap: 12px 20px; } }
+@media (max-width: 640px) {
+  .filterControls { flex-basis: 100%; }
+  .searchFilter { flex-basis: 100%; max-width: none; }
+  .filterControls > select { flex: 1 1 180px; min-height: 44px; font-size: 16px; }
+  .searchFilter input { font-size: 16px; }
+  .facts { margin-inline-start: 0; }
+  .milestones { margin-inline-start: 0; }
+}

@@ -21,4 +21,5 @@ class ManagedPdfInputTest {
  @Test void fieldAndUnexpectedPartNameAreRejected()throws Exception{rejected(multipart(new byte[]{1},"form-data;name=\"file\"",""),"VALIDATION_ERROR");rejected(multipart(new byte[]{1},"form-data;name=\"other\";filename=\"x.pdf\"",""),"VALIDATION_ERROR");}
  @Test void secondPartAndInvalidPdfAreRejected()throws Exception{rejected(multipart(new byte[]{1},"form-data;name=\"file\";filename=\"x.pdf\"","--b\r\nContent-Disposition: form-data;name=\"extra\"\r\n\r\nx\r\n"),"VALIDATION_ERROR");rejected(multipart(new byte[]{1},"form-data;name=\"file\";filename=\"x.pdf\"",""),"PDF_INVALID");}
  @Test void nonMultipartMediaIsRejected(){var r=new MockHttpServletRequest();r.setContentType("application/pdf");rejected(r,"UNSUPPORTED_MEDIA_TYPE");}
+ @Test void generatedPdfMustHaveAnExplicitModuleScope(){assertThatThrownBy(()->files.store("drl",UUID.randomUUID(),1,new byte[]{1},"x.pdf")).hasMessage("VALIDATION_ERROR");verifyNoInteractions(jdbc);}
 }

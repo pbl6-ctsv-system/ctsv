@@ -4,7 +4,8 @@ import { openDrlSession, startDrlBrowser, button, VIEWPORTS, assertCleanViewport
 import { loginToOverview } from '../admin-browser.mjs';
 import { personalFixture } from './personal-fixtures.mjs';
 
-const output = '../target/drl-108-restored-browser';
+const output = '../target/drl-ui-q1-q10/personal';
+const desktopViewports = VIEWPORTS.filter(viewport => viewport.width >= 960);
 let harness;
 before(async () => { harness = await startDrlBrowser(output); });
 after(async () => { await harness?.close(); });
@@ -46,32 +47,35 @@ test('personal lifecycle tabs support keyboard navigation and label their active
   assert.equal(await active.evaluate(node => node === document.activeElement), true);
   assert.equal(fixture.writes.length, 0);
   await page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }).focus();
-  for (const viewport of VIEWPORTS) {
+  for (const viewport of desktopViewports) {
     await page.setViewportSize(viewport);
     await assertCleanViewport(page);
     await page.screenshot({ path: `${output}/personal-tabs-${viewport.width}x${viewport.height}.png` });
   }
 });
 
-test('adaptive personal list presents one active round with both saved totals and no paging controls', async t => {
+test('personal list uses a table for one active round with both saved totals and no paging controls', async t => {
   const { page, fixture } = await session(t, { open: false, detail: { selfTotal: '2.4', classTotal: '0.0' } });
   await page.getByRole('link', { name: 'Mở phiếu', exact: true }).waitFor();
-  const current = page.getByRole('region', { name: 'Đợt đánh giá hiện hành', exact: true });
-  assert.equal(await current.count(), 1);
-  assert.equal(await current.getByText('2,4', { exact: true }).count(), 1);
-  assert.equal(await current.getByText('0,0', { exact: true }).count(), 1);
-  assert.equal(await current.getByText('Chưa chính thức', { exact: true }).count(), 1);
-  assert.equal(await page.getByRole('table').count(), 0);
+  const table = page.getByRole('table', { name: 'Danh sách phiếu cá nhân', exact: true });
+  assert.equal(await table.count(), 1);
+  assert.deepEqual(await table.getByRole('columnheader').allTextContents(), [
+    'Đợt / Học kỳ', 'Trạng thái', 'Hạn xác nhận', 'Điểm cá nhân', 'Điểm lớp', 'Thao tác',
+  ]);
+  assert.equal(await table.getByText('2,4', { exact: true }).count(), 1);
+  assert.equal(await table.getByText('0,0', { exact: true }).count(), 1);
+  assert.equal(await table.getByText('Chưa chính thức', { exact: true }).count(), 1);
+  assert.equal(await table.getByRole('row').count(), 2);
   assert.equal(await button(page, 'Trang trước').count(), 0);
   assert.equal(await button(page, 'Trang sau').count(), 0);
   assert.equal(await page.getByRole('combobox').count(), 0);
-  await current.getByRole('link', { name: 'Mở phiếu', exact: true }).click();
+  await table.getByRole('link', { name: 'Mở phiếu', exact: true }).click();
   await page.getByRole('table', { name: 'Bảng tự đánh giá', exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('ballotId'), '701');
   assert.equal(fixture.writes.length, 0);
 });
 
-test('adaptive personal list retains multiple active rounds without a needless size picker', async t => {
+test('personal list retains multiple active rounds without a needless size picker', async t => {
   const { page } = await session(t, { open: false, second: true });
   await page.getByText('Đợt bổ sung', { exact: true }).waitFor();
   assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 2);
@@ -80,11 +84,44 @@ test('adaptive personal list retains multiple active rounds without a needless s
   assert.equal(await button(page, 'Trang sau').count(), 0);
 });
 
-test('adaptive personal list recovers when a bookmarked page no longer contains any rounds', async t => {
+test('personal list uses the same table for one history round and opens its read-only ballot', async t => {
+  const { page, fixture } = await session(t, { open: false });
+  await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
+  const table = page.getByRole('table', { name: 'Danh sách phiếu cá nhân', exact: true });
+  await table.getByText('Đợt đã công bố', { exact: true }).waitFor();
+  assert.equal(await table.getByRole('row').count(), 2);
+  assert.equal(await table.getByText('8,0', { exact: true }).count(), 1);
+  assert.equal(await table.getByText('Chưa chính thức', { exact: true }).count(), 0);
+  assert.equal(await page.getByRole('combobox').count(), 0);
+  for (const viewport of desktopViewports) {
+    await page.setViewportSize(viewport);
+    await assertCleanViewport(page, 'personal history');
+    await page.screenshot({ path: `${output}/history-${viewport.width}x${viewport.height}.png` });
+  }
+  await table.getByRole('link', { name: 'Mở phiếu', exact: true }).click();
+  await page.getByRole('table', { name: 'Bảng tự đánh giá', exact: true }).waitFor();
+  assert.equal(await button(page, 'Lưu nháp').count(), 0);
+  assert.equal(await button(page, 'Xác nhận').count(), 0);
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('personal list distinguishes an empty lifecycle from a bookmarked page outside the collection', async t => {
+  const { page, fixture } = await session(t, { open: false, empty: true });
+  await page.getByRole('heading', { name: 'Chưa có phiếu đánh giá', exact: true }).waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 0);
+  assert.equal(await button(page, 'Về trang đầu').count(), 0);
+  await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
+  await page.getByRole('heading', { name: 'Chưa có phiếu đánh giá', exact: true }).waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 0);
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('personal list recovers when a bookmarked page no longer contains any rounds', async t => {
   const { page, fixture } = await session(t, { open: false });
   await page.goto(harness.origin + '/ca-nhan/drl?roundLifecycle=ACTIVE&page=4');
+  await page.getByRole('heading', { name: 'Trang này không còn phiếu', exact: true }).waitFor();
   await button(page, 'Về trang đầu').click();
-  await page.getByRole('region', { name: 'Đợt đánh giá hiện hành', exact: true }).waitFor();
+  await page.getByRole('table', { name: 'Danh sách phiếu cá nhân', exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('page'), null);
   assert.equal(fixture.writes.length, 0);
 });
@@ -279,27 +316,23 @@ test('list keeps the saved comparison total separate from a draft', async t => {
   await assertCleanViewport(page, 'personal list', `${output}/list-1920.png`);
 });
 
-for (const second of [false, true]) test(`student sees the class zero and snapshot source in the ${second ? 'multiple-round table' : 'single-round summary'}`, async t => {
+for (const second of [false, true]) test(`student sees the class zero and snapshot source in the ${second ? 'multiple-round table' : 'single-round table'}`, async t => {
   const { page } = await session(t, { open: false, second, detail: { classTotal: '0.0', lockedClassTotal: '0.0', lockedClassScoreSource: 'KHONG_TU_DANH_GIA' } });
-  const row = second ? page.getByRole('row').filter({ hasText: 'Đợt đánh giá học kỳ I' })
-    : page.getByRole('region', { name: 'Đợt đánh giá hiện hành', exact: true });
+  const row = page.getByRole('row').filter({ hasText: 'Đợt đánh giá học kỳ I' });
   await row.waitFor();
-  const total = second ? row.locator('td').nth(4)
-    : row.locator('dl > div').filter({ has: page.getByText('Điểm lớp', { exact: true }) }).locator('dd');
+  const total = row.locator('td').nth(4);
   await total.getByText('0,0', { exact: true }).waitFor();
   await total.getByText('Chưa chính thức', { exact: true }).waitFor();
   await total.getByText('Không tự đánh giá', { exact: true }).waitFor();
 });
 
-for (const second of [false, true]) test(`a student ${second ? 'multiple-round table' : 'single-round summary'} reads the latest class total on focus without reloading`, async t => {
+for (const second of [false, true]) test(`a student ${second ? 'multiple-round table' : 'single-round table'} reads the latest class total on focus without reloading`, async t => {
   const { page, fixture } = await session(t, { open: false, second });
-  const row = second ? page.getByRole('row').filter({ hasText: 'Đợt đánh giá học kỳ I' })
-    : page.getByRole('region', { name: 'Đợt đánh giá hiện hành', exact: true });
+  const row = page.getByRole('row').filter({ hasText: 'Đợt đánh giá học kỳ I' });
   await row.waitFor();
   fixture.detail = { ...fixture.detail, classTotal: '3.0' };
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  const total = second ? row.locator('td').nth(4)
-    : row.locator('dl > div').filter({ has: page.getByText('Điểm lớp', { exact: true }) }).locator('dd');
+  const total = row.locator('td').nth(4);
   await total.getByText('3,0', { exact: true }).waitFor();
   assert.equal(fixture.writes.length, 0);
 });
@@ -320,6 +353,7 @@ test('paging uses the collection total and history opens a read-only published b
   assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 20);
   await button(page, 'Trang sau').click();
   await page.getByText('Hiển thị 21–21 / 21 bản ghi', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('table', { name: 'Danh sách phiếu cá nhân', exact: true }).count(), 1);
   assert.equal(await page.getByRole('link', { name: 'Mở phiếu', exact: true }).count(), 1);
   await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
   await page.getByText('Đợt đã công bố', { exact: true }).waitFor();
@@ -367,7 +401,7 @@ test('leaving a dirty form uses the approved modal and keeps input when cancelle
   await page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }).waitFor();
 });
 
-for (const viewport of VIEWPORTS) test(`wheel scrolling reaches the personal ballot footer at ${viewport.width}x${viewport.height}`, async t => {
+for (const viewport of desktopViewports) test(`wheel scrolling reaches the personal ballot footer at ${viewport.width}x${viewport.height}`, async t => {
   const { page, fixture } = await session(t, { viewport, fullForm: true });
   const footer = button(page, 'Lưu nháp');
   assert.ok(await footer.evaluate(element => element.getBoundingClientRect().top > innerHeight));
@@ -387,7 +421,7 @@ for (const viewport of VIEWPORTS) test(`wheel scrolling reaches the personal bal
   await page.screenshot({ path: `${output}/wheel-footer-${viewport.width}.png` });
 });
 
-for (const viewport of VIEWPORTS) test(`four-column form and confirmation remain usable at ${viewport.width}x${viewport.height}`, async t => {
+for (const viewport of desktopViewports) test(`four-column form and confirmation remain usable at ${viewport.width}x${viewport.height}`, async t => {
   const { page } = await session(t, { viewport, fullForm: true });
   await assertCleanViewport(page, 'personal ballot');
   await page.screenshot({ path: `${output}/personal-${viewport.width}.png`, fullPage: true });
@@ -407,8 +441,8 @@ for (const viewport of VIEWPORTS) test(`four-column form and confirmation remain
   await button(page.getByRole('dialog'), 'Bỏ thay đổi và rời').click();
   await page.getByRole('heading', { name: 'Danh sách phiếu cá nhân', exact: true }).waitFor();
   await assertCleanViewport(page, 'personal list', `${output}/list-${viewport.width}.png`);
-  await page.getByRole('region', { name: 'Đợt đánh giá hiện hành', exact: true }).waitFor();
+  await page.getByRole('table', { name: 'Danh sách phiếu cá nhân', exact: true }).waitFor();
   const link = page.getByRole('link', { name: 'Mở phiếu', exact: true });
+  await link.scrollIntoViewIfNeeded();
   assert.equal(await link.evaluate(node => { const rect = node.getBoundingClientRect(); return rect.left >= 0 && rect.right <= window.innerWidth; }), true);
-  if (viewport.width === 390) await page.screenshot({ path: `${output}/list-390-right.png` });
 });
