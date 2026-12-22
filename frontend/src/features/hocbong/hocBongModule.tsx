@@ -11,6 +11,8 @@ function HocBongAreaPage({client,scope,managementPermissions,activeSubMenu,degra
  const transport=useMemo(()=>client?createHocBongClient(client,{apiJson,downloadBlob}):null,[client]);
  if(scope!=='QUAN_LY'||!transport)return <Alert>Chưa có khu vực Học bổng phù hợp với quyền hiện tại.</Alert>;
  if(degraded)return <><Alert>Chưa tải được quyền Học bổng.</Alert><Button icon="reload" onClick={onRetryDegraded}>Thử tải lại quyền</Button></>;
+ const signing=activeSubMenu?.slug==='ky-bien-ban'||!activeSubMenu&&managementPermissions.includes('hocbong.kkht.signing.sign')&&!managementPermissions.some(p=>['hocbong.kkht.round.read','hocbong.kkht.decision.manage','hocbong.kkht.decision.confirm'].includes(p));
+ if(signing)return <HocBongPermissions.Provider value={managementPermissions}><HocBongWorkspace client={transport} view="signing"/></HocBongPermissions.Provider>;
  const review=activeSubMenu?.slug==='kiem-tra'||!activeSubMenu&&managementPermissions.some(p=>['hocbong.kkht.decision.manage','hocbong.kkht.decision.confirm'].includes(p))&&!managementPermissions.includes('hocbong.kkht.round.read');
  if(review?!managementPermissions.some(p=>['hocbong.kkht.decision.manage','hocbong.kkht.decision.confirm'].includes(p)):!managementPermissions.includes('hocbong.kkht.round.read'))return <Alert>Bạn chưa có quyền xem dữ liệu Học bổng.</Alert>;
  return <HocBongPermissions.Provider value={managementPermissions}><HocBongWorkspace client={transport} view={review?'reviews':activeSubMenu?.slug==='nhom-ctdt'?'groups':activeSubMenu?.slug==='quy-tac'?'rules':'rounds'}/></HocBongPermissions.Provider>;
@@ -22,6 +24,7 @@ export const hocBongModule:SubsystemModulePlugin={
   {id:'hocbong-rounds',slug:'dot-xet',label:'Đợt xét KKHT',description:'Phạm vi, quỹ, chạy xét và kết quả Hội đồng',requiredPermissions:['hocbong.kkht.round.read']},
   {id:'hocbong-groups',slug:'nhom-ctdt',label:'Cấu hình nhóm CTĐT',description:'Cấu hình thành viên nhóm và số dư đầu kỳ',requiredPermissions:['hocbong.kkht.round.read']},
   {id:'hocbong-review',slug:'kiem-tra',label:'Kiểm tra kết quả KKHT',description:'Hồ sơ đã gửi, yêu cầu sửa và xác nhận kết quả',requiredPermissions:['hocbong.kkht.decision.manage','hocbong.kkht.decision.confirm']},
+  {id:'hocbong-signing',slug:'ky-bien-ban',label:'Ký biên bản KKHT',description:'Ký PDF biên bản theo thứ tự Chuyên viên, Phó phòng, Phó Hiệu trưởng',requiredPermissions:['hocbong.kkht.signing.sign']},
   {id:'hocbong-rules',slug:'quy-tac',label:'Quyết định và phiên quy tắc',description:'Đối chiếu và cấu hình quy tắc học bổng',requiredPermissions:['hocbong.kkht.round.read']},
  ],AreaPage:HocBongAreaPage,
 };

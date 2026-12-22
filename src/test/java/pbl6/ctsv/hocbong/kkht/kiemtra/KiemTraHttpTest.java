@@ -105,4 +105,27 @@ class KiemTraHttpTest {
         when(service.gui(eq(1L),eq(2L),any(),any(),any(),any())).thenReturn(new DaGui(before,false));
         mvc.perform(post(base+"/dot-xet/1/lan-xet/2/hoi-dong/kiem-tra").header("Authorization","Bearer cv").header("Idempotency-Key",key).header("If-Match","\"context\"").accept(KiemTraDtos.MEDIA_TYPE).contentType("application/json").content(submit)).andExpect(status().isCreated()).andExpect(jsonPath("$.review.display").doesNotExist());
     }
+    @ParameterizedTest @ValueSource(strings={"cv","pp"})
+    void latestAndHistoryReadsUseReviewPermissionWithoutGlobalRoundRead(String token) throws Exception {
+        var row=view("submitted").body().review();
+        when(service.danhSachMoiNhat(any(),eq("submitted"),any())).thenReturn(new Trang(List.of(row),0,20,1));
+        mvc.perform(get(base+"/kiem-tra/moi-nhat").param("state","submitted").header("Authorization","Bearer "+token).accept(KiemTraDtos.MEDIA_TYPE))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1)).andExpect(jsonPath("$.items[0].id").value("8"));
+        when(service.lichSu(eq(8L),any(),any())).thenReturn(new LichSu("1","2","8",List.of(row),0,20,1));
+        mvc.perform(get(base+"/kiem-tra/8/lich-su").header("Authorization","Bearer "+token).accept(KiemTraDtos.MEDIA_TYPE))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.latestReviewId").value("8")).andExpect(jsonPath("$.roundId").value("1"));
+        verify(service).danhSachMoiNhat(argThat(p->p[0]==0&&p[1]==20),eq("submitted"),argThat(a->a.userId()==user(token)));
+        verify(service).lichSu(eq(8L),argThat(p->p[0]==0&&p[1]==20),argThat(a->a.userId()==user(token)));
+    }
+    @Test void latestAndHistoryReadsKeepStrictQueriesAndDenyBeforeParse() throws Exception {
+        for(String path:List.of("/kiem-tra/moi-nhat","/kiem-tra/BAD/lich-su")){
+            for(String token:List.of("sv","pht","admin")){
+                mvc.perform(get(base+path).param("unknown","1").header("Authorization","Bearer "+token).accept(KiemTraDtos.MEDIA_TYPE)).andExpect(status().isForbidden());
+            }
+        }
+        mvc.perform(get(base+"/kiem-tra/moi-nhat").param("state","draft").header("Authorization","Bearer pp").accept(KiemTraDtos.MEDIA_TYPE)).andExpect(status().isBadRequest());
+        mvc.perform(get(base+"/kiem-tra/8/lich-su").param("state","submitted").header("Authorization","Bearer pp").accept(KiemTraDtos.MEDIA_TYPE)).andExpect(status().isBadRequest());
+        mvc.perform(get(base+"/kiem-tra/8/lich-su").param("size","101").header("Authorization","Bearer pp").accept(KiemTraDtos.MEDIA_TYPE)).andExpect(status().isBadRequest());
+        verifyNoInteractions(service,pdf);
+    }
 }

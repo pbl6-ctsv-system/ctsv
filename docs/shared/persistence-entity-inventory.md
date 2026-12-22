@@ -1,3 +1,9 @@
+## Học bổng — ký biên bản V121
+
+`KyBienBanEntities.Request` → `hb_ky_bien_ban`, `KyBienBanEntities.Step` → `hb_buoc_ky_bien_ban`, package `hocbong.kkht.kysobienban`. Repository sở hữu Entity/JPA; SQL chỉ root/actor-key application locks và queue projection. FK scalar tới review, file, người dùng và vai trò; không nhập Entity/Repository của MGHP/Auth/Foundation. Giữ rowversion root, accepted role/account, intent/receipt/output và lease; không ghi đè PDF/kết quả đã xác nhận. [Luồng/API/vận hành](hoc-bong-minutes-signing.md).
+
+---
+
 ## Current delta — Foundation SYNC V10 alignment / V107 (17/12/2026)
 
 `V107__foundation_program_unit_and_course_sections.sql` aligns Foundation schema with `daotao` Flyway `V10` (`27` canonical CT-26 resources; `V1–V106` unchanged):

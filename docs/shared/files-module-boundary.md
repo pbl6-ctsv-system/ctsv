@@ -1,3 +1,9 @@
+## Học bổng — output ký biên bản V121
+
+Ký biên bản dùng lại `ManagedFiles.store("module:hoc_bong",operation,owner,bytes,name)` từ main và private storage/ledger hiện hành. Shared metadata nhận biết input/output `hb_buoc_ky_bien_ban` là business binding, không fallback uploader hoặc cho rebind sang module khác. HTTP ký biên bản tự authorize exact confirmed review, vai trò/lượt trước và sau tải bytes tại `/api/ctsv/hoc-bong/quan-ly/kkht/ky-bien-ban/{reviewId}/tep/{fileId}/noi-dung`; không cấp global round.read cho PP/PHT. Các file cũ và API MGHP/SHCN giữ nguyên. [Hướng dẫn](hoc-bong-minutes-signing.md).
+
+---
+
 # Boundary tệp theo module
 
 T07.1, 10/12/2026. Tái dùng `pbl6.ctsv.shared.files.ManagedFiles`, kho authenticated/raw và các bảng `tep_dinh_kem`, `luot_tai_tep`, `lan_kiem_tra_tep`, audit chung. Không thêm bảng, Entity hoặc transaction manager riêng; không đổi SQL/checksum migration đã áp dụng. Các API tệp MGHP/SHCN và phương thức ManagedFiles trước đây được giữ tương thích.

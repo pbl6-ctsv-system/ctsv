@@ -8,6 +8,9 @@
 .dialog :is(button,select,input,summary,[tabindex]):focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}
 .compact{width:min(460px,calc(100vw - 24px))}
 .wide{width:min(680px,calc(100vw - 24px))}
+.fillHeight{box-sizing:border-box;height:calc(100dvh - 24px)}
+.fillHeight .frame{height:100%}
+.fillHeight .body{display:flex;flex-direction:column;flex:1;overflow:hidden}
 .closeNotice{padding:12px;border:1px solid var(--color-control-border);border-radius:var(--radius-control);background:var(--color-secondary-bg)}.closeNotice p{margin:0 0 10px}.closeActions{display:flex;flex-wrap:wrap;gap:10px}
 @media(prefers-reduced-motion:no-preference){.dialog[open]{animation:hb-dialog-in 140ms ease-out}.dialog[open]::backdrop{animation:hb-backdrop-in 140ms ease-out}}
 @keyframes hb-dialog-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}

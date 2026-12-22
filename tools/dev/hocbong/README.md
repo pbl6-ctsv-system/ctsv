@@ -1,3 +1,23 @@
+## Ký biên bản KKHT và lịch sử kiểm tra
+
+[Luồng/quyền/cấu hình/phục hồi](../../../docs/shared/hoc-bong-minutes-signing.md) · [OpenAPI](../../../docs/shared/hoc-bong-minutes-signing.openapi.json). Migration V121 sau V120 main, chỉ áp TEST trong lượt triển khai; DEV do owner tự migrate trước build/restart. Nhánh hocbong/feature, không commit/push. Email CA TEST E/C/E không thay email/quyền tài khoản CTSV.
+
+Kiểm browser với Vite riêng5188: `node frontend/e2e/hocbong-minutes-signing-stub.mjs` (repo root); runner dùng React/PDF.js thật, API/account/PDF synthetic, không CA/DB. Source SQL test `MinutesSigningMigrationSqlIT` và `MinutesSigningSqlIT` chỉ dùng DB test NCTDT07 upgrade có marker/opt-in, không fallback DEV. Legacy GET review vẫn mọi vòng; UI dùng `kiem-tra/moi-nhat`, mở các vòng trước qua `kiem-tra/{reviewId}/lich-su`, không xóa/cập nhật vòng cũ để gom danh sách.
+
+---
+
+## Sửa xem PDF Hội đồng và gửi Phó phòng kiểm tra
+
+Xem PDF hiện tại hoặc một phiên lịch sử mở modal riêng, hiển thị đúng tên/phiên và trở lại vị trí cũ khi đóng. Vùng PDF cuộn trong chiều cao modal; không bị cắt phần cuối trang ở viewport thấp hoặc khi zoom.
+
+Nút Xem biên bản trước khi gửi trong hộp thoại gửi PP cũng dùng chung CouncilPdfPreview với phần quản lý biên bản, giữ lựa chọn và focus khi quay lại. Pending review lưu theo accountId UUID của Auth; các ID user/hồ sơ/review của CTSV vẫn là chuỗi bigint riêng. Không dùng ID số Foundation thay accountId trong fixture, vì sẽ bỏ sót lỗi chỉ xảy ra với tài khoản thật. Nếu sessionStorage thực sự không ghi được, giữ thông báo và không gửi POST.
+
+Workflow ETag khi gửi Phó phòng có tiền tố hb-review-context-, hậu tố SHA-256 dạng Base64URL không padding dài43 ký tự, toàn bộ tag có dấu nháy kép. Giao diện đọc và gửi lại nguyên ETag qua If-Match; không chuyển đổi sang hex64. SHA-256 của tệp PDF vẫn là hex64 riêng. Sửa này chỉ ở frontend, không cần migration hoặc thay backend.
+
+Kiểm tại repo root với Vite đang phục vụ frontend ở5188: node frontend/e2e/hocbong-council-pdf-stub.mjs; node frontend/e2e/hocbong-review-submit-stub.mjs. Hồi quy review: đặt CTSV_FRONTEND_ORIGIN=http://127.0.0.1:5188 và CTSV_HB_REVIEW_CASE=HB086, rồi chạy node frontend/e2e/hocbong-review.mjs tại repo root để report ghi đúng target/. Các runner dùng dữ liệu synthetic và API STUB, không gửi hồ sơ, upload Cloudinary hoặc kết nối DB thật.
+
+---
+
 ## Số dư đầu kỳ theo nhóm/kỳ — owner18/12/2026
 
 Chức năng mới tại **Học bổng → Cấu hình nhóm CTĐT → Xem nhóm → Quản lý số dư đầu kỳ**. Chọn kỳ để thêm/sửa; có danh sách kỳ đã nhập. Không tự mặc định thiếu thành0 hoặc chuyển số dư kỳ khác. Khóa theo nhóm/kỳ khi đã gửi PP hoặc confirmed; PP trả sửa mở lại. Thay số dư cần xác nhận quỹ và chạy xét mới trước đầu ra tiếp theo. [Quy tắc/API và tác động](../../../docs/shared/hoc-bong-opening-balances.md).

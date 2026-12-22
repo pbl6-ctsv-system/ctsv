@@ -20,5 +20,7 @@ public final class KiemTraDtos {
     public record DaGui(View view, boolean replayed) {}
     public record BienNhan(String requestId, String reviewId, String command) {}
     public record Trang(List<Vong> items, int page, int size, long totalElements) {}
+    public record LichSu(String roundId, String runId, String latestReviewId,
+                         List<Vong> items, int page, int size, long totalElements) {}
     private KiemTraDtos() {}
 }

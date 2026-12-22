@@ -60,8 +60,9 @@ final class FileMetadata {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
             SELECT CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.lan_goi_dich_vu_ky WHERE tep_dau_ra_id=?)
                 OR EXISTS(SELECT 1 FROM dbo.mghp_cong_bo WHERE tep_bb_da_ky_id=? OR tep_qd_da_ky_id=?)
+                OR EXISTS(SELECT 1 FROM dbo.hb_buoc_ky_bien_ban WHERE tep_dau_vao_id=? OR tep_dau_ra_id=?)
                 THEN 1 ELSE 0 END AS bit)
-            """,Boolean.class,file,file,file));
+            """,Boolean.class,file,file,file,file,file));
     }
 
     /** Immutable document ancestry, independent of a module root's current preview pointer. */
@@ -72,9 +73,10 @@ final class FileMetadata {
                 WHERE v.tep_goc_id=? AND d.ma_phan_he<>?) OR EXISTS(
                 SELECT 1 FROM dbo.tep_ket_qua_ky a JOIN dbo.yeu_cau_ky q ON q.id=a.yeu_cau_ky_id
                 JOIN dbo.phien_ban_van_ban v ON v.id=q.phien_ban_van_ban_id
-                JOIN dbo.van_ban d ON d.id=v.van_ban_id WHERE a.tep_dinh_kem_id=? AND d.ma_phan_he<>?)
+                JOIN dbo.van_ban d ON d.id=v.van_ban_id WHERE a.tep_dinh_kem_id=? AND d.ma_phan_he<>?) OR EXISTS(
+                SELECT 1 FROM dbo.hb_buoc_ky_bien_ban b WHERE (b.tep_dau_vao_id=? OR b.tep_dau_ra_id=?) AND ?<>N'HOC_BONG')
                 THEN 1 ELSE 0 END AS bit)
-            """,Boolean.class,file,module,file,module));
+            """,Boolean.class,file,module,file,module,file,file,module));
     }
 
     View save(UploadLedger.Attempt a,PrivateFileStorage.Asset asset,int pages,String name,String scope) {

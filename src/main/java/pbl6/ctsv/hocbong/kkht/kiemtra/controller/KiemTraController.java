@@ -54,6 +54,19 @@ public final class KiemTraController {
             accept(r); HocBongHttp.getQuery(r); return service.lenh(HocBongRequestValidator.requestId(requestId),a);
         }); return response(200).body(value);
     }
+    @GetMapping("/kiem-tra/moi-nhat") public ResponseEntity<?> latest(HttpServletRequest r) {
+        var value=access.executeReviewRead(HocBongHttp.caller(r,auth),a -> {
+            accept(r);var q=HocBongHttp.getQuery(r,"page","size","state");
+            return service.danhSachMoiNhat(HocBongRequestValidator.page(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size")),
+                    KiemTraValidator.trangThai(HocBongHttp.parameter(q,"state")),a);
+        });return response(200).body(value);
+    }
+    @GetMapping("/kiem-tra/{reviewId}/lich-su") public ResponseEntity<?> history(@PathVariable String reviewId,HttpServletRequest r) {
+        var value=access.executeReviewRead(HocBongHttp.caller(r,auth),a -> {
+            accept(r);var q=HocBongHttp.getQuery(r,"page","size");
+            return service.lichSu(id("reviewId",reviewId),HocBongRequestValidator.page(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size")),a);
+        });return response(200).body(value);
+    }
     @GetMapping("/kiem-tra/{reviewId}") public ResponseEntity<?> detail(@PathVariable String reviewId,HttpServletRequest r) {
         var value=access.executeReviewRead(HocBongHttp.caller(r,auth),a -> {
             accept(r); HocBongHttp.getQuery(r); return service.doc(id("reviewId",reviewId),a);

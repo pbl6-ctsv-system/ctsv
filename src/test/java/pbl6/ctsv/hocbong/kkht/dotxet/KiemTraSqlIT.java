@@ -54,7 +54,12 @@ class KiemTraSqlIT {
             work.accept(new Context(c,revision,saved.view().body().datasetHash(),new Gui(revision,Long.parseLong(doc.body().id()),Long.parseLong(doc.body().version().id()),f.hash(),doc.etag()),new HocBongAccess.Actor(pp,null,role),new HocBongAccess.Actor(other,null,role)));
         });
     }
-    DaGui send(Context c) { return service.gui(c.round(),c.run(),c.command(),UUID.randomUUID(),service.nguCanh(c.round(),c.run(),c.cv()).workflowEtag(),c.cv()); }
+    DaGui send(Context c) {
+        // The first send freezes the PDF and changes its ETag. A new submission must read that locked version again.
+        var original=c.command();var current=data.docs.doc(c.round(),c.run(),original.documentId());
+        var command=new Gui(original.revisionId(),original.documentId(),original.documentVersionId(),original.documentSha256(),current.etag());
+        return service.gui(c.round(),c.run(),command,UUID.randomUUID(),service.nguCanh(c.round(),c.run(),c.cv()).workflowEtag(),c.cv());
+    }
     long id(DaGui result) { return Long.parseLong(result.view().body().review().id()); }
     long effective(long revision) { return db().jdbc.queryForObject("SELECT COUNT_BIG(*) FROM dbo.hb_ket_qua_cuoi WHERE phien_id=? AND dang_hieu_luc=1",Long.class,revision); }
     long group(Context c) { return c.source().fixture().group().groupId(); }
@@ -176,6 +181,60 @@ class KiemTraSqlIT {
             var approved=service.ketLuan(id(sent),"confirmed",null,UUID.randomUUID(),sent.view().etag(),c.pp()).view().body();
             assertThat(approved.effectivity().totalAmount()).isEqualTo(amount.multiply(java.math.BigDecimal.valueOf(2)).toPlainString());
             assertThat(approved.council().groups().getFirst().remaining()).startsWith("-");
+        });
+    }
+    @Test void latestListFiltersAfterGroupingAndHistoryPreservesEverySubmission() {
+        fixture(true,c -> {
+            var first=send(c);service.ketLuan(id(first),"changes_requested","SYN first return",UUID.randomUUID(),first.view().etag(),c.pp());
+            var second=send(c);service.ketLuan(id(second),"changes_requested","SYN second return",UUID.randomUUID(),second.view().etag(),c.pp());
+            var third=send(c);
+            var latest=service.danhSachMoiNhat(new int[]{0,100},null,c.pp());
+            assertThat(latest.items().getFirst().id()).isEqualTo(""+id(third));
+            assertThat(latest.items().stream().filter(v->v.roundId().equals(""+c.round())&&v.runId().equals(""+c.run())).map(Vong::id)).containsExactly(""+id(third));
+            assertThat(service.danhSachMoiNhat(new int[]{0,100},"changes_requested",c.pp()).items()).noneMatch(v->v.roundId().equals(""+c.round()));
+            var history=service.lichSu(id(first),new int[]{0,20},c.pp());
+            assertThat(history.roundId()).isEqualTo(""+c.round());assertThat(history.runId()).isEqualTo(""+c.run());
+            assertThat(history.latestReviewId()).isEqualTo(""+id(third));assertThat(history.totalElements()).isEqualTo(3);
+            assertThat(history.items().stream().map(Vong::id)).containsExactly(""+id(third),""+id(second),""+id(first));
+            assertThat(history.items().get(1).reason()).isEqualTo("SYN second return");
+            assertThat(history.items()).allMatch(v->v.revisionId().equals(""+c.revision())&&v.documentVersionId().equals(""+c.command().documentVersionId()));
+            assertThat(service.doc(id(first),c.cv()).body().review().state()).isEqualTo("changes_requested");
+            assertThatThrownBy(()->service.lichSu(Long.MAX_VALUE,new int[]{0,20},c.pp())).hasMessage("NOT_FOUND");
+            assertThatThrownBy(()->service.lichSu(id(first),new int[]{0,20},new HocBongAccess.Actor(Long.MAX_VALUE,null,null))).hasMessage("PERMISSION_DENIED");
+            var approved=service.ketLuan(id(third),"confirmed",null,UUID.randomUUID(),third.view().etag(),c.pp());
+            assertThat(service.danhSachMoiNhat(new int[]{0,100},"confirmed",c.pp()).items().getFirst().id()).isEqualTo(approved.view().body().review().id());
+            assertThat(service.lichSu(id(first),new int[]{0,20},c.pp()).items().stream().map(Vong::state)).containsExactly("confirmed","changes_requested","changes_requested");
+        });
+    }
+    @Test void historyPagesAcrossMoreThanTwentyRoundsWhileMainListKeepsOneRow() {
+        fixture(true,c -> {
+            var ids=new ArrayList<String>();DaGui sent=null;
+            for(int i=0;i<23;i++){
+                sent=send(c);ids.add(""+id(sent));
+                if(i<22)service.ketLuan(id(sent),"changes_requested","SYN return "+i,UUID.randomUUID(),sent.view().etag(),c.pp());
+            }
+            Collections.reverse(ids);
+            var first=service.lichSu(id(sent),new int[]{0,20},c.pp());var second=service.lichSu(id(sent),new int[]{1,20},c.pp());
+            assertThat(first.totalElements()).isEqualTo(23);assertThat(second.totalElements()).isEqualTo(23);
+            assertThat(first.items().stream().map(Vong::id)).containsExactlyElementsOf(ids.subList(0,20));
+            assertThat(second.items().stream().map(Vong::id)).containsExactlyElementsOf(ids.subList(20,23));
+            assertThat(service.danhSachMoiNhat(new int[]{0,20},null,c.pp()).items().stream().filter(v->v.roundId().equals(""+c.round())).map(Vong::id)).containsExactly(ids.getFirst());
+        });
+    }
+    @Test void latestListKeepsDifferentRunsOfOneRoundSeparate() {
+        fixture(true,c -> {
+            var first=send(c);service.ketLuan(id(first),"changes_requested","SYN older run",UUID.randomUUID(),first.view().etag(),c.pp());
+            long next=data.h().enqueue(c.source().fixture());data.h().worker.tinh(data.h().worker.nhan(next).orElseThrow());
+            var context=new TaiLieuSqlIT.Context(c.source().fixture(),next);
+            var saved=data.save(context,data.all(context,null));long revision=data.id(saved);
+            var file=data.data.file("SYN new run PDF");
+            var document=data.docs.taoChoHoiDong(c.round(),next,revision,data.data.command(file),UUID.randomUUID(),saved.view().etag(),c.cv()).view();
+            var command=new Gui(revision,Long.parseLong(document.body().id()),Long.parseLong(document.body().version().id()),file.hash(),document.etag());
+            var second=service.gui(c.round(),next,command,UUID.randomUUID(),service.nguCanh(c.round(),next,c.cv()).workflowEtag(),c.cv());
+            var rows=service.danhSachMoiNhat(new int[]{0,100},null,c.pp()).items().stream().filter(v->v.roundId().equals(""+c.round())).toList();
+            assertThat(rows.stream().map(Vong::id)).containsExactly(""+id(second),""+id(first));
+            assertThat(service.lichSu(id(first),new int[]{0,20},c.pp()).items().stream().map(Vong::runId)).containsExactly(""+c.run());
+            assertThat(service.lichSu(id(second),new int[]{0,20},c.pp()).items().stream().map(Vong::runId)).containsExactly(""+next);
         });
     }
 }

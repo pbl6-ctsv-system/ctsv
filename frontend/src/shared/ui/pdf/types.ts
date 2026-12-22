@@ -16,4 +16,6 @@ export type PdfViewerProps={
  onReady?:()=>void;
  continuous?:boolean;
  compact?:boolean;
+ /** Fill a parent with a bounded height; only the page area scrolls. */
+ fillContainer?:boolean;
 };

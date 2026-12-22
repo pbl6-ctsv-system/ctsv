@@ -14,7 +14,7 @@ pdfjs.GlobalWorkerOptions.workerSrc=workerUrl;
 type Rect={x:number;y:number;width:number;height:number};
 type Drag={start:{x:number;y:number};base:Rect|null;mode:'draw'|'move'|'resize'};
 
-export default function PdfDocumentView({client,fileId,title,fileName,selectable=false,selection=null,onSelectionChange,initialPage,maxSelectionPage,onPageChange,expectedSha256,onReady,continuous=false,compact=false}:PdfViewerProps){
+export default function PdfDocumentView({client,fileId,title,fileName,selectable=false,selection=null,onSelectionChange,initialPage,maxSelectionPage,onPageChange,expectedSha256,onReady,continuous=false,compact=false,fillContainer=false}:PdfViewerProps){
  const container=useRef<HTMLElement>(null),canvas=useRef<HTMLCanvasElement>(null);
  const [document,setDocument]=useState<{id:string;pdf:pdfjs.PDFDocumentProxy}|null>(null);
  const [page,setPage]=useState(1),[zoom,setZoom]=useState(1),[rotation,setRotation]=useState(0),[width,setWidth]=useState(600);
@@ -123,7 +123,7 @@ export default function PdfDocumentView({client,fileId,title,fileName,selectable
   catch(e){onSelectionRef.current?.(null);setSelectionError((e as Error).message);}
  }
 
- return <section className={styles.viewer} aria-label="PDF đang xem" aria-busy={!ready&&!message} ref={container}>
+ return <section className={styles.viewer+(fillContainer?' '+styles.fillContainer:'')} aria-label="PDF đang xem" aria-busy={!ready&&!message} ref={container}>
   {!compact&&<strong className={styles.title}>{title}</strong>}
   <div className={styles.toolbar}>
    {flow?<span aria-label="Số trang PDF">{pdf?.numPages??'…'} trang</span>:<div className={styles.row}>
