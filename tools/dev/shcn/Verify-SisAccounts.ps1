@@ -1,6 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param()
+$ErrorActionPreference='Stop'
 . "$PSScriptRoot/Authz.Dev.Common.ps1"
 try{
  Open-ShcnTarget

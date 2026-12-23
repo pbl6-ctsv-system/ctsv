@@ -3,6 +3,7 @@
 param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_.-]{1,128}$')][string]$Username,[switch]$Reveal)
 # Read a newly provisioned account's INITIAL password from the current Windows user's DPAPI vault.
 # Not a password reset; never loads or reveals a password for an unrelated existing account.
+$ErrorActionPreference='Stop'
 . "$PSScriptRoot/Authz.Dev.Common.ps1"
 try{
  Open-ShcnTarget

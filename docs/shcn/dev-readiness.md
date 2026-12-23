@@ -1,5 +1,7 @@
 # SHCN Pha 1 — bàn giao backend và frontend
 
+> Triển khai DEV ngày 23/12/2026 sau owner migrate V127: đã cấp và kiểm 19.893 tài khoản SIS, giữ 17 tài khoản cũ; cấp 9 lượt quản lý nguồn theo danh sách owner duyệt, xác minh 9 Trưởng khoa động. Đã sửa resource `semesters` → `plans`, 1.272 backend test PASS, 188 kiểm API thật và 7 tình huống Chrome thật PASS. Owner chốt chưa lập dữ liệu phân công SHCN. [Bàn giao hiện tại, tài khoản và cách lấy mật khẩu ban đầu](authz-rollout-20261223.md). Các trạng thái V113/chưa triển khai bên dưới là lịch sử trước lượt này.
+
 > Rà soát SQL chỉ đọc ngày 23/12/2026. DEV2022/ctsv_dev hiện ở V113, 27/27 checkpoint sạch cùng epoch. Có 9 Trưởng khoa nguồn nhưng 0 liên kết user; 17 tài khoản chưa gắn hồ sơ SIS mới. Kỳ 2610/2620 thiếu LT; SHCN chưa có dữ liệu nghiệp vụ, catalog và lượt chuẩn SHCN đều 0. Không migration hoặc đổi dữ liệu. Xem [báo cáo dữ liệu thật và bảng tài khoản](authz-data-audit-20261223.md).
 
 > Owner xác nhận dùng dữ liệu đang có, không seed thêm bộ kiểm thử. Đã tìm các lớp CNTT kỳ 2520 đủ GVCN nguồn/LT/SV để đối chiếu; Auth chưa có liên kết tới DEV-SIS-SYNC. Xem [dữ liệu cụ thể và điều kiện để dùng được qua SHCN](authz-existing-data-20261223.md).

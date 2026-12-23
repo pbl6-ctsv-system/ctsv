@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param([ValidateSet('plan','status','apply')][string]$Action='plan',[ValidateSet('staff','student')][string[]]$ProfileTypes=@('staff','student'),[ValidateRange(1,8)][int]$Concurrency=4,[ValidateRange(0,25000)][int]$MaxNewAccounts=0)
 # v1.0.0. Owner chose all eligible SIS staff/students, not a one-person DEV mapping.
+$ErrorActionPreference='Stop'
 . "$PSScriptRoot/Authz.Dev.Common.ps1"
 $vaultDirectory=Join-Path $shcnHome 'shcn-sis-accounts-v1'
 $resultDirectory=Join-Path $shcnOut 'sis-account-results'

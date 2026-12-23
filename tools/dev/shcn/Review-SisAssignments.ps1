@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param([ValidatePattern('^[0-9]{4}$')][string]$Semester='2520',[ValidatePattern('^[0-9]{4}-[0-9]{4}$')][string]$SchoolYear='2025-2026')
 # A review export only: never fabricates teachers or writes effective SHCN assignments.
+$ErrorActionPreference='Stop'
 . "$PSScriptRoot/Authz.Dev.Common.ps1"
 try{
  Open-ShcnTarget
@@ -28,7 +29,7 @@ WHERE l.he_thong_nguon_id=@p0 AND l.dang_hien_dien_nguon=1 ORDER BY f.ma,l.ma
   $status=if($valid.Count -eq 1){'REVIEW_SOURCE_ASSIGNMENT'}elseif($valid.Count -gt 1){'AMBIGUOUS_SOURCE'}elseif(@($matches|Where-Object {$null -ne $_.teacher_code}).Count){'SOURCE_TEACHER_NOT_ELIGIBLE'}else{'MISSING_SOURCE_GVCN'}
   $rows+=[pscustomobject]@{school_year=$SchoolYear;semester=$Semester;faculty_code=$faculty.maKhoa;class_code=$classCode;source_teacher=$(if($valid.Count -eq 1){$valid[0].teacher_code}else{$null});status=$status;source_assignment_id=$(if($valid.Count -eq 1){$valid[0].source_assignment_id}else{$null})}
  }}
- $rows|Export-Csv -LiteralPath (Join-Path $shcnOut ('assignment-review-'+$Semester+'.csv')) -NoTypeInformation -Encoding utf8BOM
+ $rows|Export-Csv -LiteralPath (Join-Path $shcnOut ('assignment-review-'+$Semester+'.csv')) -Encoding utf8BOM
  $summary=@{kind='READ_ONLY_REVIEW';schoolYear=$SchoolYear;semester=$Semester;classesRequiringShcnAssignment=$rows.Count;reviewableFromSis=@($rows|Where-Object status -CEQ 'REVIEW_SOURCE_ASSIGNMENT').Count;needsBusinessDecision=@($rows|Where-Object status -CNE 'REVIEW_SOURCE_ASSIGNMENT').Count;statuses=@($rows|Group-Object status|ForEach-Object {@{status=$_.Name;count=$_.Count}})}
  Save-ShcnEvidence ('assignment-review-'+$Semester) $summary
  $summary|ConvertTo-Json -Depth 6

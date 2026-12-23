@@ -4,11 +4,11 @@ Tài liệu triển khai theo [bộ quyền SHCN](authz-permission-matrix-202612
 
 ## Tiến độ triển khai
 
-[Migration V122](../../src/main/resources/db/migration/V122__shcn_authz_catalog.sql) khai báo 15 mã cho 7 vai trò Authz. Chín API trong nhóm [Kiến nghị](kien-nghi-api.md), cờ menu, quyền Chuyên viên xem báo cáo đã gửi, PDF và người nhận thông báo sau khi ký đã chuyển sang `shcn.kienNghi.manage` trong source. Đã chuyển thêm 16 API Đợt và Mẫu, 5 API Lịch họp cùng 9 API Thông báo và phê duyệt ký. Đã chuyển tiếp Phát hành, Tổng hợp phân công, Phân công khoa, GVCN, Lớp trưởng, Sinh viên và nhánh Trưởng khoa đọc/ký báo cáo. Chỉ nhánh Thư ký khoa giữ nguyên cơ chế cũ theo quyết định owner.
+[Migration V127](../../src/main/resources/db/migration/V127__shcn_authz_catalog.sql) khai báo 15 mã cho 7 vai trò Authz. Chín API trong nhóm [Kiến nghị](kien-nghi-api.md), cờ menu, quyền Chuyên viên xem báo cáo đã gửi, PDF và người nhận thông báo sau khi ký đã chuyển sang `shcn.kienNghi.manage` trong source. Đã chuyển thêm 16 API Đợt và Mẫu, 5 API Lịch họp cùng 9 API Thông báo và phê duyệt ký. Đã chuyển tiếp Phát hành, Tổng hợp phân công, Phân công khoa, GVCN, Lớp trưởng, Sinh viên và nhánh Trưởng khoa đọc/ký báo cáo. Chỉ nhánh Thư ký khoa giữ nguyên cơ chế cũ theo quyết định owner.
 
-V122 đưa `shcn.phanCongKhoa.manage` và `shcn.baoCaoKhoa.signTruongKhoa` vào trần và bộ quyền mặc định của vai trò động `khoa` trong phạm vi `DON_VI`. SHCN xác minh người dùng đang là Trưởng khoa của đúng đơn vị trên hồ sơ trước khi gọi `checkDynamic(KHOA, SHCN, mã)`. Cần kiểm tra cả trường hợp người cùng khoa thiếu chức trách, Trưởng khoa khác đơn vị và người đã hết nhiệm kỳ. Phần Thư ký khoa vẫn tạm hoãn.
+V127 đưa `shcn.phanCongKhoa.manage` và `shcn.baoCaoKhoa.signTruongKhoa` vào trần và bộ quyền mặc định của vai trò động `khoa` trong phạm vi `DON_VI`. SHCN xác minh người dùng đang là Trưởng khoa của đúng đơn vị trên hồ sơ trước khi gọi `checkDynamic(KHOA, SHCN, mã)`. Cần kiểm tra cả trường hợp người cùng khoa thiếu chức trách, Trưởng khoa khác đơn vị và người đã hết nhiệm kỳ. Phần Thư ký khoa vẫn tạm hoãn.
 
-Trước khi đưa lên DEV, đối chiếu phiên bản migration trên nhánh chung và kiểm tra V122 trên SQL Server test. Khi cấp lượt chuẩn `cv_ctsv` cho SHCN, rà các ngoại lệ riêng từng người. Việc gộp xem, xử lý và xuất thành một mã không thể giữ ngoại lệ chỉ cấm xuất. Migration không chuyển tài khoản, không cấp lượt và không thay phân công khoa.
+Trước khi đưa lên DEV, đối chiếu phiên bản migration trên nhánh chung và kiểm tra V127 trên SQL Server test. Khi cấp lượt chuẩn `cv_ctsv` cho SHCN, rà các ngoại lệ riêng từng người. Việc gộp xem, xử lý và xuất thành một mã không thể giữ ngoại lệ chỉ cấm xuất. Migration không chuyển tài khoản, không cấp lượt và không thay phân công khoa.
 
 ## Đợt và Mẫu đã chuyển sang Authz ngày 23/12/2026
 
@@ -76,7 +76,7 @@ SHCN giữ các URL `/shcn/**` và lớp bọc frontend hiện hành để nhán
 
 Các marker `bienBanLop.read`, `prepare`, `signLopTruong` trong DTO nội bộ được suy từ `manage` và chỉ phục vụ scope/query cũ. Chúng không được gửi vào `checkDynamic`, không đọc grant IAM để cấp quyền cho vai trò đã chuyển. Mã Thư ký cũ còn tồn tại ở các nhánh đã ghi Hoãn.
 
-SQL Server test, migration V122, tài khoản DEV có quyền chuẩn và CA thật vẫn cần kiểm trên môi trường được cấp phép. Không coi unit/mock hoặc Chrome chặn API là nghiệm thu các phần đó.
+SQL Server test, migration V127, tài khoản DEV có quyền chuẩn và CA thật vẫn cần kiểm trên môi trường được cấp phép. Không coi unit/mock hoặc Chrome chặn API là nghiệm thu các phần đó.
 
 ## Cách đọc bảng
 
@@ -89,7 +89,7 @@ Các mã trong bảng có tiền tố `shcn.`. “Hoặc” cho phép một nhá
 | Cá nhân | Sinh viên có liên kết hồ sơ và thuộc lớp trong kỳ, bao gồm lớp trưởng đủ điều kiện | `checkDynamic(SINH_VIEN, SHCN, mã)` trong phạm vi lớp của sinh viên |
 | Đơn vị | Trưởng khoa theo trách nhiệm đã xác minh tại đúng khoa | Dùng `checkDynamic(KHOA, SHCN, mã)` sau khi xác minh chức vụ và điều kiện nguồn qua public StaffReferenceSource. Không suy chức trách từ đơn vị công tác |
 
-V122 tạm dùng `pho_hieu_truong` cho BGH. Giữ hai mã GVCN đã chọn theo hướng hỗ trợ lịch sử. `lop.read` và `lichHop.readOwn` là hai mã chỉ đọc. Các mã còn lại trong phạm vi chuyển có thao tác ghi hoặc ký.
+V127 tạm dùng `pho_hieu_truong` cho BGH. Giữ hai mã GVCN đã chọn theo hướng hỗ trợ lịch sử. `lop.read` và `lichHop.readOwn` là hai mã chỉ đọc. Các mã còn lại trong phạm vi chuyển có thao tác ghi hoặc ký.
 
 ## Các API đọc dùng chung
 

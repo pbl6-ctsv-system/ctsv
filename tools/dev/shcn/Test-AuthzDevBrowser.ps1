@@ -1,6 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param([switch]$Discover)
+$ErrorActionPreference='Stop'
 . "$PSScriptRoot/Authz.Dev.Common.ps1"
 $oldCredentials=[Environment]::GetEnvironmentVariable('SHCN_AUTHZ_DEV_CREDENTIALS','Process')
 $oldCertificate=[Environment]::GetEnvironmentVariable('NODE_EXTRA_CA_CERTS','Process')

@@ -1,5 +1,7 @@
 # Dùng dữ liệu đang có để kiểm phân quyền SHCN — 23/12/2026
 
+> Cập nhật sau owner migrate và yêu cầu triển khai: đã hoàn tất tài khoản SIS đủ điều kiện và các lượt quản lý được duyệt trên V127. [Trạng thái DEV hiện tại và cách đăng nhập](authz-rollout-20261223.md). Các số 0/V113 bên dưới mô tả lần đọc trước triển khai; phần phân công SHCN vẫn chưa được lập theo lựa chọn cuối của owner.
+
 Owner xác nhận dùng dữ liệu hiện có trong `ctsv_dev`. Không tạo thêm bộ seed/fixture, không chép LT từ kỳ cũ sang kỳ mới, không migration. Thư ký khoa tiếp tục hoãn.
 
 Lượt này chỉ đọc SQL trên `DEV2022/ctsv_dev`, đối chiếu source và contract hiện hành. Các lớp dưới đây là ví dụ quan hệ nguồn đã có, chưa phải phân công SHCN đã có hiệu lực hoặc quyết định gắn tài khoản DEV vào người trong hồ sơ.

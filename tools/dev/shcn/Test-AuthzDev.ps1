@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param([ValidateSet('management','heads','participants','all')][string]$Group='all')
 # Real HTTPS + SQL evidence; no HTTP interception and no business-data writes.
+$ErrorActionPreference='Stop'
 . "$PSScriptRoot/Authz.Dev.Common.ps1"
 $checks=[Collections.Generic.List[object]]::new()
 function Check([bool]$Ok,[string]$Label){

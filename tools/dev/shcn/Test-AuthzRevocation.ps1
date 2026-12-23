@@ -3,6 +3,7 @@
 param()
 # Live, reversible SHCN DENY check on the newly provisioned and owner-approved 11088 account.
 # Restoration is permitted only with the exact ETag returned by this test's own DENY write.
+$ErrorActionPreference='Stop'
 . "$PSScriptRoot/Authz.Dev.Common.ps1"
 $ours=$null;$restored=$false;$grantPath=$null;$admin=$null
 $probePath='/api/shcn/tra-cuu/nhom-lop?maHocKy=2520'

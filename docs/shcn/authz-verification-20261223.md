@@ -1,5 +1,7 @@
 # Bàn giao chuyển phân quyền SHCN sang Authz ngày 23/12/2026
 
+> Kết quả DEV mới hơn: đã triển khai V127 do owner migrate, tài khoản SIS, lượt chuẩn và kiểm HTTPS/Chrome thật. [Bàn giao triển khai hiện tại](authz-rollout-20261223.md). Phần “chưa triển khai” và số V122 bên dưới thuộc thời điểm kiểm source trước khi main đổi số migration.
+
 > Cập nhật tiếp ngày 23/12/2026. Đã sửa dựng menu khi nguồn SIS lỗi và mở discovery từ quyền SHCN chuẩn. Kết quả mới gồm 1.270 backend test, 326 frontend SHCN test, 16 Authz test và 17 tình huống vai trò Chrome fixture PASS. Có 4 assertion điều hướng MGHP legacy FAIL ngoài phạm vi, đã ghi riêng. Không chạy migration hoặc cập nhật DEV. Xem [bàn giao sửa menu](authz-menu-source-isolation-20261223.md). Các kết quả cũ bên dưới giữ theo thời điểm.
 
 

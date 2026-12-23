@@ -7,6 +7,7 @@ param(
 )
 # v1.0.0. Owner-authorized rollout after V127; no migration, seed or SQL writes.
 # Uses public grant APIs, preserves existing DENY/expired grants, never resets passwords.
+$ErrorActionPreference='Stop'
 . "$PSScriptRoot/Authz.Dev.Common.ps1"
 $roleByName=@{'dev.chuyenvien'='cv_ctsv';'dev.phophong'='pho_truong_phong';'dev.bgh'='pho_hieu_truong'}
 $selectedAccountNames=$AccountNames

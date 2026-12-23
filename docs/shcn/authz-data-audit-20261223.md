@@ -1,5 +1,7 @@
 # Rà soát dữ liệu thật phục vụ phân quyền SHCN — 23/12/2026
 
+> Báo cáo này giữ số liệu trước triển khai. Sau khi owner migrate V127, đã tạo 19.893 tài khoản SIS đủ điều kiện, cấp các lượt quản lý được duyệt và kiểm HTTPS/Chrome thật. Xem [bàn giao DEV hiện tại](authz-rollout-20261223.md).
+
 Đã truy vấn SELECT trực tiếp trên `DEV2022/sis_dev` và `DEV2022/ctsv_dev`. Lượt đọc cuối lúc 18:50:04 23/12/2026 (UTC+7). Xác minh instance DEV2022, đúng DB, owner hiện tại, compatibility 160, collation Vietnamese_100_CI_AS_SC và marker DEV. Cấu hình issuer đang lưu là `https://127.0.0.1:8443`, khớp 17 danh tính trong DB; FE port 5173.
 
 Lượt này chỉ kiểm dữ liệu. **Không migration, seed, tạo/liên kết tài khoản, cấp quyền hoặc thay phân công.** Không đọc mật khẩu, hash mật khẩu hoặc token; không đăng nhập vì đăng nhập có thể phát sinh ghi trạng thái. Thư ký khoa tiếp tục hoãn.
