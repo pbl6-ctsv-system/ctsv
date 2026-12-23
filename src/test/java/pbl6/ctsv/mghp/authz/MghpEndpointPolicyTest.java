@@ -1,13 +1,14 @@
 package pbl6.ctsv.mghp.authz;
 
-import static org.junit.jupiter.api.Assertions.*;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
+import pbl6.ctsv.mghp.validator.authz.MghpEndpointPolicy;
+import static org.junit.jupiter.api.Assertions.*;
+
 
 /** Route inventory is checked against actual handler annotations, not a hand-copied passing list. */
 class MghpEndpointPolicyTest {

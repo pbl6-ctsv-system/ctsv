@@ -1,8 +1,13 @@
 package pbl6.ctsv.mghp.application;
-import java.time.*;import java.util.*;
+
+import java.time.*;
 import org.junit.jupiter.api.Test;
+import pbl6.ctsv.mghp.validator.signing.SigningCertificateRules;
 import pbl6.ctsv.shared.ca.CaProviderDtos.*;
 import static org.assertj.core.api.Assertions.*;
+
+
+import java.util.*;
 class SigningCertificateRulesTest {
  final Instant now=Instant.parse("2026-11-25T07:00:00Z");
  Certificate cert(long seconds,boolean valid,boolean key){return new Certificate(UUID.randomUUID(),UUID.randomUUID(),"SYNTHETIC","SYNTHETIC","active",now.minusSeconds(86400),now.plusSeconds(seconds),valid,key);}

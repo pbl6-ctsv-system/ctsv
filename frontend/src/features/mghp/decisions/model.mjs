@@ -43,7 +43,10 @@ export function decisionActions(version,headId){
  return {meeting:editable,confirm:editable&&version.stage==='after_meeting'};
 }
 export function decisionLabel(version){return version.status==='locked'?'Đã chốt dữ liệu':version.stage==='after_meeting'?'Đã ghi cuộc họp':'Trước cuộc họp';}
-export function sameGroup(a,b){return a.processId===b.processId&&a.semesterId===b.semesterId&&a.scopeCode===b.scopeCode;}
+export function sameGroup(a,b){
+ const sameIdentity=a.processId!=null&&b.processId!=null?a.processId===b.processId:!!a.studentId&&a.studentId===b.studentId;
+ return sameIdentity&&a.semesterId===b.semesterId&&a.scopeCode===b.scopeCode;
+}
 export function shortDate(value){if(!value)return 'Chưa ghi';const [y,m,d]=value.split('-');return d+'/'+m+'/'+y;}
 export function rateLabel(value){return new Intl.NumberFormat('vi-VN',{style:'percent',maximumFractionDigits:3}).format(Number(value));}
 

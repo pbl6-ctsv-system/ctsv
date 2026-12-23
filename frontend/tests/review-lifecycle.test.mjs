@@ -15,7 +15,7 @@ test('terminal paper failure cannot be revised; benefit assessments keep their s
 });
 test('progress labels show online and paper stages without confusing them with submission revisions',()=>{
  // Owner25/11: stages retain their own result, common status never means V1 or selection.
- assert.equal(onlineStatusLabel({onlineStatus:'approved'}),'Đã duyệt online — V1');
+ assert.equal(onlineStatusLabel({onlineStatus:'approved'}),'Hồ sơ đạt yêu cầu');
  assert.equal(hardCopyStatusLabel({hardCopyStatus:'approved'}),'Đã duyệt bản cứng — V2');
  assert.equal(applicationStatusLabel({status:'approved',councilResult:'selected'}),'Đã duyệt');
  assert.equal(applicationStatusLabel({status:'processing',onlineStatus:'approved'}),'Đang xử lý');

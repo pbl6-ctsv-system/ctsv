@@ -1,0 +1,91 @@
+.workspace {
+  width: 100%;
+  max-width: 1240px;
+  margin-inline: auto;
+  min-width: 0;
+  color: var(--ed-text-1);
+  font-family: var(--ed-font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--ed-border);
+  margin-bottom: 28px;
+}
+
+.workspace .navigation a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 15px;
+  border-bottom: 3px solid transparent;
+  color: var(--ed-text-2);
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.workspace .navigation a:hover { background: var(--ed-hover); color: var(--ed-accent); }
+.workspace .navigation a[aria-current=page] { color: var(--ed-accent); border-bottom-color: var(--ed-accent); font-weight: 650; }
+.content { min-width: 0; }
+.content > :is(section, div) { width: 100%; max-width: none; margin: 0; padding: 0; color: inherit; }
+.workspace h1 { margin: 0; font-size: 26px; line-height: 1.35; letter-spacing: -.35px; }
+.workspace h2 { font-size: 18px; line-height: 1.45; }
+.workspace h3 { font-size: 15px; line-height: 1.5; }
+.workspace h4 { font-size: 14px; }
+.workspace p { font-size: 14px; }
+.workspace button, .workspace input, .workspace select, .workspace textarea { font: inherit; box-sizing: border-box; }
+.workspace button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 6px;
+  background: var(--ed-surface);
+  color: var(--ed-text-1);
+  padding: 9px 14px;
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.workspace button:hover:not(:disabled) { border-color: var(--ed-accent); background: var(--ed-accent-soft); }
+.workspace button:disabled { opacity: .5; cursor: not-allowed; }
+.workspace button:global(.primary), .workspace button[data-primary=true] { background: var(--color-primary); border-color: var(--color-primary); color: white; }
+.workspace button:global(.danger) { background: var(--ed-danger-hover-bg); color: var(--color-danger); border-color: var(--ed-danger-border); }
+.workspace label { font-size: 13px; font-weight: 550; }
+.workspace :is(input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 6px;
+  background: var(--ed-surface);
+  color: var(--ed-text-1);
+  font-weight: 400;
+  font-size: 14px;
+}
+.workspace textarea { min-height: 96px; resize: vertical; }
+.workspace input:read-only { background: var(--ed-panel); }
+.workspace :is(input[type=checkbox], input[type=radio]) { accent-color: var(--color-primary); width: 17px; height: 17px; min-height: 0; flex-shrink: 0; }
+.workspace input[type=file] { max-width: 100%; font-size: 13px; font-weight: 400; padding: 10px; background: var(--ed-panel); border: 1px dashed var(--color-control-border); border-radius: 6px; }
+.workspace input::file-selector-button { padding: 6px 10px; margin-right: 12px; border: 1px solid var(--color-control-border); border-radius: 4px; background: white; color: var(--ed-accent); cursor: pointer; }
+.workspace :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--ed-accent); outline-offset: 3px; }
+.workspace a { color: var(--color-primary); text-underline-offset: 3px; }
+.workspace table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.workspace th { padding: 13px 16px; background: var(--ed-table-head); color: var(--ed-text-2); font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: normal; }
+.workspace td { padding: 16px; border-bottom: 1px solid var(--ed-border); line-height: 1.6; }
+.workspace tbody tr:hover { background: var(--ed-hover); }
+.historyNotice { margin: 0 0 24px; padding: 12px 16px; border-left: 3px solid var(--ed-accent); background: var(--ed-info-bg); }
+.workspace :global([aria-label="Dữ liệu học tập từ Đào tạo"]) dl { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(0, 3fr); gap: 8px 20px; margin: 0; }
+.workspace :global([aria-label="Dữ liệu học tập từ Đào tạo"]) dt { color: var(--ed-text-2); font-size: 13px; }
+.workspace :global([aria-label="Dữ liệu học tập từ Đào tạo"]) dd { margin: 0; overflow-wrap: anywhere; }
+.workspace :global([aria-label="Dữ liệu học tập từ Đào tạo"]) ul { margin-bottom: 0; color: var(--ed-text-2); padding-left: 20px; font-size: 13px; }

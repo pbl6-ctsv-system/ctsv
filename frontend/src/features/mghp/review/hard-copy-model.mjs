@@ -1,5 +1,6 @@
 import {currentCheck} from '../intake/review-model.mjs';
 import {checklistReady} from '../intake/checklist-model.mjs';
+import {trainingWindow} from '../source/model.mjs';
 const DAY=86400000;
 const same=(a,b)=>String(a)===String(b);
 const day=value=>{if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;const n=Date.parse(value+'T00:00:00Z');return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===value?n:null;};
@@ -41,7 +42,11 @@ export function reviewBounds(policy,term,process){
  return {issues:[],from,to};
 }
 export function proposePeriods(form,policy,documents,term,process){
- const bounds=reviewBounds(policy,term,process);if(bounds.issues.length)return {...bounds,periods:[]};
+ const study=form.trainingSource?trainingWindow(form.trainingSource,form.trainingResolution,term):null;
+ const effectiveProcess=form.trainingSource?(study?{verificationStatus:'verified',actualStart:study.from,actualEnd:study.to}:null):process;
+ const bounds=reviewBounds(policy,term,effectiveProcess);
+ if(form.trainingSource&&!study)bounds.issues=bounds.issues.map(issue=>issue.includes('quá trình học')?'Chưa đủ căn cứ thời gian đang học từ Đào tạo hoặc xác minh của chuyên viên.':issue);
+ if(bounds.issues.length)return {...bounds,periods:[]};
  const groups=policy.documentGroups??[],requirements=groups.flatMap(g=>g.documents??[]),windows=[];
  for(const use of form.evidence??[]){
   if(use.result!=='dat'||day(use.from)==null||day(use.to)==null||use.to<use.from)continue;

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {PdfViewer} from '../../../shared/ui/pdf';
+import {TrainingSourcePanel} from '../source/TrainingSourcePanel';
 import {currentCheck} from '../intake/review-model.mjs';
 import {reviewDocumentLabel} from './model.mjs';
 import {changeCommonPaperDates,paperChecks,proposePeriods,applyPeriods,reviewReadiness,timeBasis} from './hard-copy-model.mjs';
@@ -32,6 +33,7 @@ export function HardCopyAssessment({client,form,policy,source,documents,preview,
  function propose(){const basis=form.timeEvidence?.trim()||timeBasis(form,documents,source);onChange(applyPeriods(form,suggested.periods,basis));setProposalMessage('Đã điền khoảng hưởng từ các căn cứ hiện hành. Xem lại trước khi duyệt.');}
  return <form className={css.form} onSubmit={onSave}>
   <div className={css.context}><span>Học kỳ: {term?.name??source.semesterName??'Đang đọc mốc học kỳ…'}</span><span>Diện xét: {source.policyCode} · {policy.name}</span></div>
+  {form.trainingSource&&<div className={styles.card}><TrainingSourcePanel source={form.trainingSource} resolution={form.trainingResolution} disabled={busy} onChange={value=>change('trainingResolution',value)}/></div>}
   <section className={styles.card} aria-label="Đối chiếu giấy bản cứng"><h2>Đối chiếu giấy bản cứng</h2><p className={styles.hint}>Đối chiếu bản cứng với PDF và xác định thời gian giấy chứng minh.</p>
    <div className={css.paperTabs} aria-label="Giấy đã nộp">{documents.map(d=>{const r=requirements.find((r:Row)=>same(r.id,d.requirementId)),checked=paperChecks(d,r).ready;return <button key={d.id} type="button" aria-pressed={paper?.id===d.id} onClick={()=>onPreview(d)}>{reviewDocumentLabel(d,source)}<small>{!same(d.submissionId,form.submissionId)?'Bản nộp khác · chỉ xem':checked?'Đã kiểm đủ giấy':'Còn phần đối chiếu'}</small></button>;})}</div>
    {paper?<div className={css.paperGrid}><div className={css.viewer}><PdfViewer client={client} fileId={paper.fileId} title={reviewDocumentLabel(paper,source)}/></div><aside className={css.panel}><h3>Kiểm bản cứng của giấy này</h3><p className={css.explanation}>Chỉ chọn mục đã kiểm tra; kết quả được lưu ngay.</p><div className={css.checks}>{([['hard_copy','Đã nhận bản cứng'],['form','Hình thức và thẩm quyền phù hợp'],['content','Nội dung đúng yêu cầu'],['validity','Hiệu lực giấy phù hợp'],['subject','Đúng người được chứng minh']] as const).filter(([kind])=>kind!=='hard_copy'||requirement?.hardCopyRequired).map(([kind,label])=>{const checked=(kind==='hard_copy'?['received']:['pass','not_applicable']).includes(currentCheck({...paper,checks:paper.checks??[]},kind)?.result??'');return <button type="button" key={kind} aria-pressed={checked} disabled={busy||checked||!same(paper.submissionId,source.submittedVersions[0]?.id)} onClick={()=>{onPreview(paper);void onCheck(kind,paper);}}>{checked?'✓ ':''}{label}</button>;})}</div>

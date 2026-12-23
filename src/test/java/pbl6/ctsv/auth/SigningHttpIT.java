@@ -1,17 +1,24 @@
 package pbl6.ctsv.auth;
 
 import com.fasterxml.jackson.databind.*;
-import java.net.*;import java.net.http.*;import java.time.*;import java.util.*;
+import java.net.*;
 import javax.sql.DataSource;
-import org.junit.jupiter.api.*;import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.*;import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.*;import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.boot.test.context.*;
+import org.springframework.context.annotation.*;
 import org.springframework.test.context.*;
 import pbl6.ctsv.mghp.application.SigningDatabase;
+import pbl6.ctsv.mghp.service.signing.SigningProvider;
+import pbl6.ctsv.mghp.service.signing.SigningWorker;
 import pbl6.ctsv.shared.files.PrivateFileStorage;
 import static org.assertj.core.api.Assertions.*;
 
+
+import java.net.http.*;import java.time.*;import java.util.*;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
 /** REAL HTTPS/Auth/JPA/SQL. Cloudinary/provider fault tests explicitly use STUB. */
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,classes=SigningHttpIT.Config.class,
  properties={"ctsv.auth.enabled=true","ctsv.foundation.enabled=true","ctsv.mghp.configuration.enabled=true","ctsv.mghp.applications.enabled=true","ctsv.files.enabled=true","ctsv.files.reconciliation.enabled=false","ctsv.mghp.signing.enabled=true","ctsv.mghp.signing.worker.enabled=false","server.address=127.0.0.1"})
@@ -38,7 +45,7 @@ class SigningHttpIT {
  static class Config {
   @Bean DataSource source()throws Exception{return SigningDatabase.migrate();}
   @Bean PrivateFileStorage privateStorage(){return new StorageStub();}
-  @Bean @Primary pbl6.ctsv.mghp.application.SigningProvider testSigningProvider(){return new ProviderStub();}
+  @Bean @Primary pbl6.ctsv.mghp.service.signing.SigningProvider testSigningProvider(){return new ProviderStub();}
  }
  static class StorageStub implements PrivateFileStorage {
    boolean failUpload,failDownload;
@@ -48,7 +55,7 @@ class SigningHttpIT {
    public void download(String id,java.nio.file.Path dest,long size){if(failDownload)throw pbl6.ctsv.shared.files.FileProblem.unavailable();try{java.nio.file.Files.write(dest,data.get(id));}catch(Exception e){throw new IllegalStateException(e);}}
    public Optional<Asset> find(String key){return data.containsKey(key)?Optional.of(new Asset(key,1)):Optional.empty();}
  }
- static class ProviderStub implements pbl6.ctsv.mghp.application.SigningProvider {
+ static class ProviderStub implements pbl6.ctsv.mghp.service.signing.SigningProvider {
   final Map<UUID,byte[]> documents=new java.util.concurrent.ConcurrentHashMap<>();int signs,uploads,downloads;boolean downloadFails,unknownSign,downloadGone,certificateUnavailable,certificateCheckFails;
   int renews;String renewalState="pending";boolean replacement;final Map<String,UUID> requests=new HashMap<>();final Instant validFrom=Instant.now().minusSeconds(60),validTo=Instant.now().plusSeconds(3600);
   public pbl6.ctsv.shared.ca.CaProviderDtos.Certificates certificates(String email){if(certificateCheckFails)throw new pbl6.ctsv.shared.ca.CaFailure("CA_TRANSPORT_FAILURE",503,false);int serial=email.startsWith("signer-a")?101:202;return new pbl6.ctsv.shared.ca.CaProviderDtos.Certificates(email,certificateUnavailable?List.of():List.of(new pbl6.ctsv.shared.ca.CaProviderDtos.Certificate(UUID.nameUUIDFromBytes((email+(replacement?"replacement":"")).getBytes()),UUID.nameUUIDFromBytes((email+"user").getBytes()),"P11 Synthetic signer "+serial,""+serial,"active",validFrom,validTo,true,true)));}
@@ -64,7 +71,7 @@ class SigningHttpIT {
  }
  @DynamicPropertySource static void properties(DynamicPropertyRegistry r)throws Exception{AuthHttpIT.configuration(r);}
  @LocalServerPort int port;@Autowired JdbcTemplate jdbc;@Autowired pbl6.ctsv.shared.files.ManagedFiles files;
- @Autowired pbl6.ctsv.mghp.application.SigningWorker worker;@Autowired pbl6.ctsv.mghp.application.SigningProvider provider;
+ @Autowired pbl6.ctsv.mghp.service.signing.SigningWorker worker;@Autowired pbl6.ctsv.mghp.service.signing.SigningProvider provider;
  HttpClient http;String cv,sv,admin,pp,pht;long cvId,ppId,phtId;byte[] pdf;
  record Reply(int status,String tag,JsonNode body,String location){Reply expect(int expected){assertThat(status).as("HTTP %s",body).isEqualTo(expected);return this;}}
  Reply call(String method,String path,Object body,String token,String tag)throws Exception{

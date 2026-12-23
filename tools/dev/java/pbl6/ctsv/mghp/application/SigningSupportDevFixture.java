@@ -1,7 +1,12 @@
 package pbl6.ctsv.mghp.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.nio.file.*;import java.sql.*;import java.time.*;import java.util.*;
+import java.nio.file.*;
+import pbl6.ctsv.mghp.service.signing.SigningResultSpool;
+import pbl6.ctsv.mghp.validator.signing.SigningFailurePolicy;
+
+
+import java.sql.*;import java.time.*;import java.util.*;
 
 /** Explicit owner-authorized DEV demo. No CA calls, no fake receipts, no existing row changes. */
 public final class SigningSupportDevFixture {
@@ -36,7 +41,7 @@ public final class SigningSupportDevFixture {
     long step=insert(c,"INSERT dbo.buoc_ky(yeu_cau_ky_id,nguoi_dung_noi_bo_id,thu_tu_ky,vai_tro_nguoi_ky,email_nguoi_ky,trang_thai,thoi_diem_tao) VALUES(?,?,1,N'chuyen_vien',N'officer.e@dut.udn.vn',N'failed',SYSUTCDATETIME())",q,cv);
     write(c,"INSERT dbo.buoc_ky(yeu_cau_ky_id,nguoi_dung_noi_bo_id,thu_tu_ky,vai_tro_nguoi_ky,email_nguoi_ky,trang_thai,thoi_diem_tao) VALUES(?,?,2,N'pho_hieu_truong',N'staff.c@dut.udn.vn',N'waiting',SYSUTCDATETIME())",q,last);
     long attempt=insert(c,"INSERT dbo.lan_goi_dich_vu_ky(yeu_cau_ky_id,buoc_ky_id,loai_thao_tac,so_thu_tu_lan_goi,ma_lien_ket_yeu_cau,sha256_dau_vao_du_kien,ket_luan,co_the_da_thay_doi_ben_ngoai,thoi_diem_bat_dau,phien_ban_adapter,tep_dau_vao_id,giai_doan_xu_ly) SELECT ?,?,N'sign',1,?,f.sha256,N'rejected',0,SYSUTCDATETIME(),N'ctsv-p11-v1',f.id,N'failed' FROM dbo.phien_ban_van_ban v JOIN dbo.tep_dinh_kem f ON f.id=v.tep_goc_id WHERE v.id=?",q,step,operation.toString(),original);
-    var context=new SigningResultSpool.Context(operation,attempt,q,step,cv,"chuyen_vien","dev.chuyenvien",title,"SYNTHETIC · Thực hành Admin ký số",1,"a".repeat(64),"bien_ban","SYNTHETIC · Quản trị ký số",null);
+    var context=new pbl6.ctsv.mghp.dto.signing.SigningSpoolModels.Context(operation,attempt,q,step,cv,"chuyen_vien","dev.chuyenvien",title,"SYNTHETIC · Thực hành Admin ký số",1,"a".repeat(64),"bien_ban","SYNTHETIC · Quản trị ký số",null);
     var policy=SigningFailurePolicy.classify("download",new pbl6.ctsv.shared.ca.CaFailure("CA_DOWNLOAD_UNAVAILABLE",503,false));
     var spool=new SigningResultSpool(Path.of(System.getProperty("user.home"),".ctsv","signing-results"),Clock.systemUTC());spool.start(context);
     try(var pdf=new org.apache.pdfbox.pdmodel.PDDocument();var out=new java.io.ByteArrayOutputStream()){pdf.addPage(new org.apache.pdfbox.pdmodel.PDPage());pdf.save(out);spool.pdf(operation,out.toByteArray());}

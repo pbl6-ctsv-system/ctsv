@@ -5,17 +5,20 @@ import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import pbl6.ctsv.mghp.service.signing.SigningResultSpool;
+import pbl6.ctsv.mghp.validator.signing.SigningFailurePolicy;
 import pbl6.ctsv.shared.ca.CaFailure;
 import pbl6.ctsv.shared.ca.CaPdfPreflight;
 import pbl6.ctsv.shared.ca.CaProviderDtos.Receipt;
 import static org.assertj.core.api.Assertions.*;
+
 
 class SigningResultSpoolTest {
  @TempDir Path root;
  final Clock clock=Clock.fixed(Instant.parse("2026-11-25T07:00:00Z"),ZoneOffset.UTC);
  final UUID operation=UUID.randomUUID();
  final byte[] bytes="%PDF-SYNTHETIC-SPOOL-ONLY".getBytes(java.nio.charset.StandardCharsets.UTF_8);
- SigningResultSpool.Context context(){return new SigningResultSpool.Context(operation,41,42,43,44,"chuyen_vien","synthetic.cv","Biên bản synthetic","Đợt synthetic",1,"a".repeat(64));}
+ pbl6.ctsv.mghp.dto.signing.SigningSpoolModels.Context context(){return new pbl6.ctsv.mghp.dto.signing.SigningSpoolModels.Context(operation,41,42,43,44,"chuyen_vien","synthetic.cv","Biên bản synthetic","Đợt synthetic",1,"a".repeat(64));}
  Receipt receipt(){return new Receipt(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),"SYNTHETIC","signer@example.invalid","Synthetic signer","a".repeat(64),CaPdfPreflight.sha256(bytes),clock.instant(),"valid");}
  @Test void receiptAndFailureSurviveNewInstanceBeforeSqlCanCommit(){
   var spool=new SigningResultSpool(root,clock);spool.start(context());var receipt=receipt();spool.receipt(operation,receipt);
@@ -43,7 +46,7 @@ class SigningResultSpoolTest {
  @Test void sameOperationNeverOverwritesDifferentPdfOrContext(){
   var spool=new SigningResultSpool(root,clock);spool.start(context());spool.pdf(operation,bytes);spool.pdf(operation,bytes);
   assertThatThrownBy(()->spool.pdf(operation,"different".getBytes())).hasMessage("SIGNING_SPOOL_CONTENT_CONFLICT");
-  var c=context();var conflicting=new SigningResultSpool.Context(operation,999,c.request(),c.step(),c.actor(),c.role(),c.account(),c.title(),c.round(),c.version(),c.inputHash());
+  var c=context();var conflicting=new pbl6.ctsv.mghp.dto.signing.SigningSpoolModels.Context(operation,999,c.request(),c.step(),c.actor(),c.role(),c.account(),c.title(),c.round(),c.version(),c.inputHash());
   assertThatThrownBy(()->spool.start(conflicting)).hasMessage("SIGNING_SPOOL_CONTEXT_CONFLICT");
   assertThat(spool.pdf(operation).orElseThrow()).isEqualTo(bytes);
  }

@@ -1,9 +1,13 @@
 package pbl6.ctsv.mghp.reports;
+
 import java.sql.SQLException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ProblemDetail;
 import org.springframework.mock.web.MockHttpServletRequest;
+import pbl6.ctsv.mghp.HandlerException.ReportsErrors;
 import static org.assertj.core.api.Assertions.*;
+
+
 class ReportsErrorsTest {
  @Test void sqlProgrammingErrorIsInternalAndNeverPretendsToBeTemporaryOutage(){
   var e=new org.springframework.jdbc.BadSqlGrammarException("read","SELECT private_column",new SQLException("private detail","S0002",208));

@@ -1,0 +1,116 @@
+{
+  "kind": "standalone-mock-prototype",
+  "frontend": "http://127.0.0.1:5208",
+  "viewports": [
+    {
+      "width": 1536,
+      "height": 1050
+    },
+    {
+      "width": 1280,
+      "height": 900
+    }
+  ],
+  "cases": [
+    {
+      "name": "Giấy trống được báo lỗi và giữ lại dữ liệu đang nhập",
+      "status": "PASS"
+    },
+    {
+      "name": "Giấy trùng cùng chủ thể được cảnh báo",
+      "status": "PASS"
+    },
+    {
+      "name": "Có thể bỏ giấy và thêm một giấy khác từ dropdown",
+      "status": "PASS"
+    },
+    {
+      "name": "Thêm và bỏ điều kiện không làm mất giấy đã chọn",
+      "status": "PASS"
+    },
+    {
+      "name": "Lưu thay đổi rồi refresh vẫn giữ đúng giấy và thuộc tính",
+      "status": "PASS"
+    },
+    {
+      "name": "Thêm phiên bản không có Nội dung ban đầu và lưu thiếu được hướng dẫn",
+      "status": "PASS"
+    },
+    {
+      "name": "Tạo được phiên bản mới qua đủ các phần",
+      "status": "PASS"
+    },
+    {
+      "name": "M6 vẫn có riêng giấy cư trú sinh viên và cha/mẹ",
+      "status": "PASS"
+    },
+    {
+      "name": "M4 giữ chu kỳ theo học kỳ",
+      "status": "PASS"
+    },
+    {
+      "name": "M8 giữ chu kỳ theo đơn vị và chặn sửa bản đang dùng",
+      "status": "PASS"
+    },
+    {
+      "name": "Chặn ngừng chính sách đang được dùng trong đợt chưa hoàn tất",
+      "status": "PASS"
+    },
+    {
+      "name": "Bật và ngừng sử dụng chính sách qua xác nhận",
+      "status": "PASS"
+    },
+    {
+      "name": "Tạo chính sách và kiểm tra mã trùng",
+      "status": "PASS"
+    },
+    {
+      "name": "Sửa tên chính sách và tìm lại tên mới",
+      "status": "PASS"
+    },
+    {
+      "name": "Không có kết quả tìm kiếm vẫn đổi bộ lọc và thao tác tiếp được",
+      "status": "PASS"
+    },
+    {
+      "name": "Khôi phục trả về đúng 9 chính sách và 2 phiên bản M2",
+      "status": "PASS"
+    },
+    {
+      "name": "Các ô owner yêu cầu bỏ không xuất hiện trong 5 bước",
+      "status": "PASS"
+    },
+    {
+      "name": "Desktop 1280px không tràn trang hoặc che nút",
+      "status": "PASS"
+    },
+    {
+      "name": "Có thể mở index.html trực tiếp không cần server",
+      "status": "PASS"
+    },
+    {
+      "name": "Không gọi API thật hoặc dịch vụ ngoài",
+      "status": "PASS"
+    },
+    {
+      "name": "Rời form có cảnh báo, Hủy vẫn giữ dữ liệu đang soạn",
+      "status": "PASS"
+    },
+    {
+      "name": "Bộ ảnh có đủ 7 ảnh và đường mở prototype",
+      "status": "PASS"
+    }
+  ],
+  "passed": 22,
+  "failed": 0,
+  "browserErrors": [],
+  "apiCalls": [],
+  "externalCalls": [],
+  "screenshots": [
+    "3: 03-thong-tin",
+    "4: 04-dieu-kien",
+    "5: 05-giay-to",
+    "6: 06-quy-tac",
+    "7: 07-kiem-tra"
+  ]
+}

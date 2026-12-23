@@ -12,6 +12,17 @@ function candidates(functions){const active=new Set(functions.filter(f=>f.active
 /** @param {ReadonlyArray<{code:string,active:boolean}>} functions */
 export function hasShcnNavigation(functions){return candidates(functions).length>0;}
 /**
+ * Only probe SHCN for an eligible profile. The backend still decides each capability.
+ * Students come from the verified CTSV identity, not an IAM role name.
+ * @param {ReadonlyArray<{code:string,active:boolean}>} functions
+ * @param {string|null} studentId
+ */
+export function shouldLoadShcnNavigation(functions,studentId){
+ return (typeof studentId==='string'&&studentId.length>0)
+  ||hasShcnNavigation(functions)
+  ||functions.some(permission=>permission.active===true&&permission.code==='shcn.lichHop.readOwn');
+}
+/**
  * IAM codes select which existing read operations to call; only their server response grants a menu.
  * This compatibility boundary does not synthesize Foundation AUTHZ grants or change route guards.
  * @param {ReadonlyArray<{code:string,active:boolean}>} functions

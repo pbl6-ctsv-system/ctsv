@@ -14,7 +14,7 @@ import {RoundPolicySelection} from './RoundPolicySelection';
 import {StudentRoundDetails} from './StudentRoundDetails';
 import {Icon} from '../../../shared/ui/Icon';
 import styles from './ConfigurationWorkspace.module.css';
-import {displayName,dateTime} from '../presentation.mjs';
+import {displayName,dateTime,submissionWindow} from '../presentation.mjs';
 type Item=Record<string,any>;type Mode='policies'|'rounds';
 const BASE='/api/ctsv/mghp';
 const labels:Record<string,string>={name:'Tên',rate:'Tỷ lệ miễn giảm (0 đến 1)',scopeCode:'Phạm vi hưởng',effectiveFrom:'Ngày bắt đầu hiệu lực',effectiveUntil:'Ngày kết thúc hiệu lực',legalBasis:'Căn cứ pháp lý',ruleVersion:'Mã phiên bản quy tắc',benefitDuration:'Thời hạn hưởng',tiePriority:'Ưu tiên cùng mức',documentNumber:'Số văn bản',article:'Điều khoản',sourceUrl:'Đường dẫn căn cứ',evidenceUpdateMode:'Chu kỳ cập nhật minh chứng',evidenceUpdateGuidance:'Hướng dẫn cập nhật minh chứng',minimumAge:'Tuổi tối thiểu',maximumAge:'Tuổi tối đa',ageReferenceRule:'Hướng dẫn mốc tuổi',firstDegreeRequired:'Yêu cầu văn bằng thứ nhất',code:'Mã',assessmentGuidance:'Hướng dẫn xét',required:'Bắt buộc',conditional:'Có điều kiện áp dụng',applicabilityGuidance:'Hướng dẫn áp dụng',order:'Thứ tự',minimumRequired:'Số giấy tối thiểu đạt',type:'Loại giấy',hardCopyRequired:'Đối chiếu bản giấy',maxAgeDays:'Tuổi tối đa giấy (ngày)',certifiedCopyRequired:'Bản sao chứng thực',stampRequired:'Dấu xác nhận',confirmationContent:'Nội dung xác nhận',confirmingAuthority:'Cơ quan xác nhận',reviewGuidance:'Hướng dẫn kiểm tra',evidenceSubject:'Chủ thể minh chứng',semesterId:'Học kỳ',description:'Mô tả',opensAt:'Mở nhận lúc',submissionDeadline:'Hạn nộp',reviewDeadline:'Hạn rà soát',allowRetroactive:'Tiếp nhận đề nghị kỳ trước'};
@@ -90,6 +90,25 @@ export function ConfigurationWorkspace({client,mode,manager}:{client:AuthClient;
   {title:'Tiếp nhận đề nghị kỳ trước',keys:['allowRetroactive']},
  ];
  function arrayChange(key:string,index:number,field:string,value:any){setForm(f=>({...f,[key]:f[key].map((item:Item,i:number)=>i===index?{...item,[field]:value}:item)}));}
+ if(!manager&&!policyMode)return <section className={styles.studentPage} aria-label="Đợt xét MGHP" aria-busy={busy}>
+  <header className={styles.pageHead}><h1>Đợt tiếp nhận</h1><div className={styles.actions}>
+   {record&&<Button variant="secondary" disabled={busy} onClick={()=>{setRecord(null);setError('');setSuccess('');}}><Icon name="chevron-left" size={16}/>Về danh sách</Button>}
+   <Button variant="secondary" disabled={busy} onClick={()=>void run(()=>record?readRound(record.id):loadList())}><Icon name="refresh" size={16}/>{record?'Đọc lại đợt':'Tải lại danh sách'}</Button>
+  </div></header>
+  {error&&<Alert>{error}</Alert>}{success&&<p role="status" className={styles.success}>{success}</p>}{busy&&<p role="status">Đang tải đợt tiếp nhận…</p>}
+  {!record?<>
+   <section className={styles.studentFilters}><RoundFilterBar client={client} value={{academicYear,semesterId:semesterFilter,roundId:roundFilter}} disabled={busy} onChange={v=>{setAcademicYear(v.academicYear);setSemesterFilter(v.semesterId);setRoundFilter(v.roundId);setPage(0);void run(()=>loadList(0,v.semesterId,v.academicYear,v.roundId));}}/></section>
+   <p className={styles.studentCount}>{total} đợt tiếp nhận</p>
+   {!busy&&!items.length&&!error&&<div className={styles.empty}><Icon name="calendar" size={32}/><h2>Chưa có đợt tiếp nhận phù hợp</h2><p>Thử chọn đợt khác hoặc quay lại sau để xem lịch nhận hồ sơ.</p></div>}
+   <ul className={styles.studentRounds}>{items.map(item=>{const window=submissionWindow(item);return <li className={styles.studentRound} key={item.id}>
+    <div className={styles.studentRoundHead}><span className={styles.badge} data-state={item.status}>{stateLabel[item.status]??'Chưa xác minh'}</span><span className={styles.studentCount}>{item.code}</span></div>
+    <h2>{displayName(item.name,item.code)}</h2><p className={styles.status}>{semesterChoices[item.semesterId]??'Chưa có thông tin học kỳ'}</p>
+    <dl className={styles.studentDates}><div><dt>Mở nhận hồ sơ</dt><dd>{dateTime(item.opensAt)}</dd></div><div><dt>Hạn nộp hồ sơ</dt><dd>{dateTime(item.submissionDeadline)}</dd></div></dl>
+    <div className={styles.studentRoundFoot}><span>{window.label}</span><Button disabled={busy} variant="secondary" onClick={()=>void run(()=>readRound(item.id))}>Xem đợt <Icon name="arrow" size={16}/></Button></div>
+   </li>;})}</ul>
+   <div className={styles.pagination}><span>{total} đợt · Trang {page+1}</span><div className={styles.actions}><Button variant="secondary" disabled={busy||page===0} onClick={()=>{setPage(p=>p-1);void run(()=>loadList(page-1));}}>Trang trước</Button><Button variant="secondary" disabled={busy||(page+1)*20>=total} onClick={()=>{setPage(p=>p+1);void run(()=>loadList(page+1));}}>Trang sau</Button></div></div>
+  </>:<section className={styles.studentRoundDetail}><StudentRoundDetails key={record.id} client={client} round={record as Parameters<typeof StudentRoundDetails>[0]['round']} status={stateLabel[record.status]??'Chưa xác minh'} semester={semesterChoices[record.semesterId]}/></section>}
+ </section>;
  if(manager&&!policyMode)return <section className={styles.page+' '+styles.management} aria-label="Đợt xét MGHP" aria-busy={busy}>
   {!archived&&<header className={styles.pageHead}><div>{(record||newForm)&&<button className={styles.backLink} disabled={busy} onClick={()=>{setRecord(null);setContinuation(false);setNewForm(false);setSuccess('');setError('');}}><Icon name="chevron-left" size={15}/>Về danh sách đợt</button>}<h1>{newForm?'Tạo đợt xét':record?displayName(record.name,record.code):'Đợt xét MGHP'}</h1><p className={styles.status}>{record?<><span className={styles.code}>{record.code}</span><span className={styles.badge} data-state={record.status}>{stateLabel[record.status]}</span></>:newForm?'Thiết lập thông tin, lịch trình và chính sách áp dụng.':total+' đợt xét'}</p></div>
    <div className={styles.actions}>{!record&&!newForm?<><Button variant="secondary" disabled={busy} onClick={()=>run(()=>loadList())}><Icon name="refresh" size={15}/>Tải lại</Button>{canManage&&<Button disabled={busy} onClick={()=>{restoreGeneration.current++;setRecord(null);setForm(emptyRound());setTag('');setNewForm(true);setFormTab(0);setError('');setSuccess('');}}><Icon name="plus" size={16}/>Tạo đợt xét</Button>}</>:record&&<><Button variant="secondary" disabled={busy} onClick={()=>run(()=>readRound(record.id))}><Icon name="refresh" size={15}/>Đọc lại dữ liệu</Button>{canReview&&<Button variant="secondary" disabled={busy} onClick={()=>setContinuation(v=>!v)}>Lấy hồ sơ chờ xét đợt sau</Button>}</>}</div>

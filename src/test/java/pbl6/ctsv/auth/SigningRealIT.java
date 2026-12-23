@@ -1,14 +1,18 @@
 package pbl6.ctsv.auth;
 
-import java.nio.file.*;import java.util.*;
+import java.nio.file.*;
 import javax.sql.DataSource;
-import org.junit.jupiter.api.*;import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.*;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.*;
 import pbl6.ctsv.mghp.application.SigningDatabase;
+import pbl6.ctsv.mghp.service.signing.SigningProvider;
 import pbl6.ctsv.shared.ca.*;
 import static org.assertj.core.api.Assertions.*;
 
+
+import java.util.*;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 /** Explicit bounded REAL probe: HTTPS/Auth/SQL + existing CA adapter + private Cloudinary.
  * Never run inherited tests here: invoke exactly #realMinutesTwoActorsStoreAndReadBothOutputs.
  * An intent file prevents accidental repeated CA signing after process interruption. */
@@ -29,7 +33,7 @@ class SigningRealIT extends SigningHttpIT {
   System.setProperty("ctsv.mghp.signing.minutes-first.email","officer.e@dut.udn.vn");
   System.setProperty("ctsv.mghp.signing.decision-first.email","officer.e@dut.udn.vn");
   System.setProperty("ctsv.mghp.signing.last.email","staff.c@dut.udn.vn");
-  var categories=((pbl6.ctsv.mghp.application.SigningProvider)provider); // Existing adapter is the only provider.
+  var categories=((pbl6.ctsv.mghp.service.signing.SigningProvider)provider); // Existing adapter is the only provider.
   var client=new CaDutClient(java.net.URI.create(System.getenv("CA_DUT_URL")),System.getenv("CA_DUT_CLIENT_ID"),System.getenv("CA_DUT_CLIENT_SECRET"),java.time.Clock.systemUTC());
   var catalog=client.categories();if(catalog.isEmpty())throw new IllegalStateException("CA category required");
   System.setProperty("ctsv.mghp.signing.category-id",catalog.getFirst().id().toString());

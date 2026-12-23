@@ -1,13 +1,20 @@
 package pbl6.ctsv.mghp.application;
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.FoundationAccess.Identity;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 import pbl6.ctsv.mghp.authz.*;
+import pbl6.ctsv.mghp.service.authz.MghpAuthorization;
+import pbl6.ctsv.mghp.repository.intake.MghpFileBindings;
+import pbl6.ctsv.mghp.service.intake.MghpFiles;
+import pbl6.ctsv.mghp.service.signing.SigningAccess;
 import pbl6.ctsv.shared.files.ManagedFiles;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+
 class MghpFilesTest {
  final ManagedFiles storage=mock(ManagedFiles.class);
  final MghpFileBindings bindings=mock(MghpFileBindings.class);
@@ -20,7 +27,7 @@ class MghpFilesTest {
  @Test void foreignModuleCannotBeReadEvenByUploader(){stored("module:hoc_bong",true);assertFalse(files.canRead(9L,staff));verifyNoInteractions(bindings,permissions);}
  @Test void platformAdminWithoutBusinessPermissionCannotReadStudentPdf(){stored(null,true);when(bindings.facts(9L,null)).thenReturn(new MghpFileBindings.Facts(true,false,false,false,false,false));assertEquals(false,files.legacyDecision(9L,staff).orElseThrow());}
  @Test void recordReadPermissionAllowsOnlyMghpDossierBinding(){stored(null,true);when(bindings.facts(9L,null)).thenReturn(new MghpFileBindings.Facts(true,false,false,false,false,false));when(permissions.canManagement(4L,"mghp.record.read")).thenReturn(true);assertTrue(files.canRead(9L,staff));}
- @Test void otherStudentGetsUniformNotFoundBeforeDynamicPermission(){stored("module:mghp",true);when(bindings.facts(9L,11L)).thenReturn(new MghpFileBindings.Facts(true,false,false,false,false,false));var failure=assertThrows(MghpAuthorization.Failure.class,()->files.requireOwned(9L,new UserIdentity(4L,11L,null)));assertEquals(404,failure.status());verifyNoInteractions(permissions);}
+ @Test void otherStudentGetsUniformNotFoundBeforeDynamicPermission(){stored("module:mghp",true);when(bindings.facts(9L,11L)).thenReturn(new MghpFileBindings.Facts(true,false,false,false,false,false));var failure=assertThrows(pbl6.ctsv.mghp.HandlerException.AuthorizationFailure.class,()->files.requireOwned(9L,new UserIdentity(4L,11L,null)));assertEquals(404,failure.status());verifyNoInteractions(permissions);}
  @Test void ownBoundEvidenceCanBeReadWithoutManagementPermission(){stored("module:mghp",true);when(bindings.facts(9L,11L)).thenReturn(new MghpFileBindings.Facts(true,true,false,false,false,false));assertTrue(files.canRead(9L,student));verify(permissions).requirePersonalPermission(new UserIdentity(4L,11L,null),"mghp.self.read");}
  @Test void arbitraryBoundFileNeverFallsBackToItsUploader(){stored("module:mghp",true);when(bindings.facts(9L,null)).thenReturn(new MghpFileBindings.Facts(false,false,false,false,false,false));assertFalse(files.canRead(9L,staff));}
 }

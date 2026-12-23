@@ -16,7 +16,9 @@ import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
 import pbl6.ctsv.mghp.configuration.TimelineDatabase;
+import pbl6.ctsv.mghp.service.evaluation.ReviewSourceAccess;
 import static org.assertj.core.api.Assertions.*;
+
 
 /** Real HTTPS, JWT/AUTH11, JPA and guarded SQL Server. No API/storage/provider response stubs. */
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -43,7 +45,7 @@ class TimelineHttpIT {
  @DynamicPropertySource static void configuration(DynamicPropertyRegistry r)throws Exception {AuthHttpIT.configuration(r);if(System.getenv("TIMELINE_BROWSER_HOME")!=null){P05BrowserHarnessIT.browserProperties(r);String port=System.getenv("TIMELINE_BROWSER_FRONTEND_PORT");if(port!=null){if(!port.matches("[1-9][0-9]{3,4}"))throw new IllegalArgumentException("Invalid test frontend port");r.add("ctsv.auth.origins[0]",()->"https://127.0.0.1:"+port);}}}
  @LocalServerPort int port;
  @Autowired JdbcTemplate jdbc;
- @Autowired pbl6.ctsv.mghp.application.ReviewSourceAccess reviewSources;
+ @Autowired pbl6.ctsv.mghp.service.evaluation.ReviewSourceAccess reviewSources;
  @Autowired org.springframework.transaction.PlatformTransactionManager manager;
  String cvToken,svToken,adminToken;long actor,semester,policy,svUser,adminUser,requirement,criterion;
  HttpClient transport;

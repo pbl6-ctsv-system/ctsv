@@ -2,6 +2,7 @@ import {useMghpCan} from '../api/MghpPermissions';
 import {useEffect,useState} from 'react';
 import {evaluationContent,resultLabels} from '../review/model.mjs';
 import {SigningDialog} from '../signing/SigningDialog';
+import {TrainingSourcePanel} from '../source/TrainingSourcePanel';
 import {day} from './EvidenceShared';
 import type {ChildProps,Resource,Row} from './types';
 import css from './Evidence.module.css';
@@ -23,6 +24,8 @@ export function EvidenceSourceEditor({api,resource,busy,run,changed}:ChildProps)
  return <div className={css.stack}>
   {loadError?<p role="alert" className={css.notice+' '+css.warning}>{loadError}</p>:loading?<p role="status">Đang mở đánh giá hiện có…</p>:<><h3>Đánh giá quyền hưởng · {ctx.semester.name}</h3>
    {pending&&<p className={css.notice+' '+css.warning}>Còn giấy hoặc yêu cầu chưa xử lý xong. Hoàn tất trước khi xác nhận.</p>}
+   <TrainingSourcePanel source={form.trainingSource} resolution={form.trainingResolution} disabled={busy||frozen} onChange={frozen?undefined:value=>setForm(f=>({...f,trainingResolution:value}))}/>
+   {!form.trainingSource&&!ctx.application.studyProcessId&&<p>Lưu bản đánh giá để đọc dữ liệu Đào tạo cho học kỳ này; chưa xác nhận kết quả.</p>}
    <fieldset disabled={busy||frozen}><label>Kết quả rà soát<select value={form.result??''} onChange={e=>setForm(f=>({...f,result:e.target.value}))}><option value="">Chọn kết quả</option><option value="dat">Đủ điều kiện xét hưởng</option><option value="khong_dat">Chưa đủ điều kiện</option></select></label>
     {ctx.policy.criteria?.length>0&&<details open><summary>Kết quả điều kiện áp dụng cho kỳ này</summary>{ctx.policy.criteria.map((c:Row,index:number)=>
      <div className={css.selection} key={c.id}><strong>{c.name}</strong>

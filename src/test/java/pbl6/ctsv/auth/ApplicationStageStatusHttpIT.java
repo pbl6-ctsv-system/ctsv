@@ -11,7 +11,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
+import pbl6.ctsv.mghp.service.evaluation.ReviewSourceAccess;
 import static org.assertj.core.api.Assertions.*;
+
 
 /** Real HTTPS/Auth/JPA/SQL. PDF fixture is metadata only: no storage/CA claim. */
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -36,7 +38,7 @@ class ApplicationStageStatusHttpIT {
  }
  @LocalServerPort int port;
  @Autowired JdbcTemplate jdbc;
- @Autowired pbl6.ctsv.mghp.application.ReviewSourceAccess reviewSources;
+ @Autowired pbl6.ctsv.mghp.service.evaluation.ReviewSourceAccess reviewSources;
  @Autowired org.springframework.transaction.PlatformTransactionManager manager;
  final StageHandoffHttpIT f=new StageHandoffHttpIT();
  @BeforeAll void setup()throws Exception{f.port=port;f.jdbc=jdbc;f.reviewSources=reviewSources;f.manager=manager;f.fixture();}

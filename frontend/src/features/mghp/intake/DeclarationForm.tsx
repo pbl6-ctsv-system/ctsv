@@ -6,21 +6,23 @@ import {Alert} from '../../../shared/ui/Alert';
 import styles from './IntakeWorkspace.module.css';
 import {displayName} from '../presentation.mjs';
 import {DirectoryPicker} from '../../../shared/ui/DirectoryPicker';
+import {declarationIdentity} from '../source/model.mjs';
+import {TrainingSourcePanel} from '../source/TrainingSourcePanel';
 import {declarationDefaults,relatedPersonFields,removeRelatedPerson,processLabel,attachUploadedFile} from './declaration-model.mjs';
 
 type Requirement={id:string;name:string;type:string;evidenceSubject:string|null};
 type Policy={id:string;policyId:string;name:string;documentGroups:{id:string;name:string;minimumRequired:number;documents:Requirement[]}[]};
 export type FormContext={student:{studentCode:string};round:{id:string;name:string;semesterId:string;status:string;opensAt:string|null;submissionDeadline:string|null};
- sourceStatus:string;suggestedClaims:Record<string,string|null>;studyProcesses:{id:string;code:string;programName?:string|null;cohortCode?:string|null}[];policyVersions:Policy[]};
+ sourceStatus:string;sourceMode?:string;sourceReference?:string;trainingSource?:Record<string,any>;suggestedClaims:Record<string,string|null>;studyProcesses:{id:string;code:string;programName?:string|null;cohortCode?:string|null}[];policyVersions:Policy[]};
 export type Attachment={id:string;fileName:string};
 type Existing={requirementId:string;fileId:string;documentNumber:string|null;issuer:string|null;issuedOn?:string|null;
  expiresOn?:string|null;relatedPersonIndex?:number|null};
 type Doc={requirementId:string;fileId:string;documentNumber:string|null;issuer:string|null;issuedOn:string|null;expiresOn:string|null;relatedPersonIndex:number|null};
-export type SubmissionForm={roundId:string;studyProcessId:string;policyVersionId:string;claims:Record<string,string>;
+export type SubmissionForm={roundId:string;studyProcessId?:string;sourceReference?:string;policyVersionId:string;claims:Record<string,string>;
  requestedSemesterIds:string[];statements:Record<string,boolean|null>;relatedPeople:Record<string,string|null>[];documents:Doc[]};
 type History={claims:Record<string,string|null>;relatedPeople:Record<string,string|null>[];requestedSemesters:{semesterId:string}[];statements:Record<string,boolean|null>};
 const fields={fullName:'Họ tên',citizenId:'CCCD',birthDate:'Ngày sinh',birthPlace:'Nơi sinh',gender:'Giới tính',
- ethnicityId:'ID dân tộc',classId:'ID lớp',studentCode:'Mã sinh viên',cohortId:'ID khóa học',managementUnitId:'ID đơn vị quản lý',
+ ethnicityId:'Dân tộc',classId:'Lớp',studentCode:'Mã sinh viên',cohortId:'Khóa học',managementUnitId:'Đơn vị quản lý',
  permanentAddress:'Địa chỉ thường trú',phoneNumber:'Số điện thoại'};
 const personFields={relation:'Quan hệ',fullName:'Họ tên người liên quan',citizenId:'CCCD người liên quan',ethnicityId:'ID dân tộc',
  permanentAddress:'Địa chỉ thường trú',localityCode:'Mã địa bàn',workplaceUnitId:'ID nơi công tác',workplaceName:'Tên nơi công tác',
@@ -51,7 +53,7 @@ export function submissionErrorMessage(error:unknown) {
 }
 
 export function DeclarationForm({context,initial,existing,target,busy,onUpload,onSubmit,onCancel,submitLabel='Nộp hồ sơ',allowPolicySelection=false,client}:{
- context:FormContext;initial:History|null;existing:Existing[];target:{studyProcessId:string;policyVersionId:string}|null;
+ context:FormContext;initial:History|null;existing:Existing[];target:{studyProcessId:string|null;policyVersionId:string}|null;
  busy:boolean;onUpload:(file:File)=>Promise<Attachment>;onSubmit:(event:FormEvent,form:SubmissionForm)=>Promise<void>;onCancel:()=>void;submitLabel?:string;
  allowPolicySelection?:boolean;
  client?:AuthClient;
@@ -59,6 +61,8 @@ export function DeclarationForm({context,initial,existing,target,busy,onUpload,o
  const [claims,setClaims]=useState(()=>Object.fromEntries(Object.keys(fields).map(k=>[k,(initial?.claims??context.suggestedClaims)[k]??''])));
  const [defaults]=useState(()=>declarationDefaults(context,initial,target));
  const [process,setProcess]=useState(defaults.process);
+ const [observedContext,setObservedContext]=useState(context);
+ const sis=observedContext.sourceMode==='sis';
  const semesters=defaults.semesters;
  const [policy,setPolicy]=useState(defaults.policy);
  const [statements,setStatements]=useState<Record<string,boolean|null>>(defaults.statements);
@@ -74,7 +78,8 @@ export function DeclarationForm({context,initial,existing,target,busy,onUpload,o
  const selected=context.policyVersions.find(p=>p.id===policy);
  const personKeys=relatedPersonFields(selected);
  function updatePerson(index:number,key:string,value:string|null){setPeople(previous=>previous.map((person,i)=>i===index?{...person,[key]:value}:person));}
- const setupError=!target&&!context.studyProcesses.length?'Chưa có dữ liệu quá trình học. Vui lòng liên hệ bộ phận CTSV để bổ sung.'
+ const setupError=sis&&!observedContext.trainingSource?.program?'Chưa xác định được chương trình học từ Đào tạo. Vui lòng liên hệ bộ phận CTSV.'
+  :!sis&&!target&&!context.studyProcesses.length?'Chưa có dữ liệu quá trình học. Vui lòng liên hệ bộ phận CTSV để bổ sung.'
   :!claims.managementUnitId?'Thông tin khoa quản lý chưa có trong dữ liệu sinh viên. Vui lòng liên hệ bộ phận CTSV để bổ sung.'
   :!semesters.length||semesters.some((id:string)=>!id)?'Chưa có thông tin học kỳ cho hồ sơ. Vui lòng liên hệ bộ phận CTSV.':'';
  const parents=people.flatMap((person,index)=>
@@ -101,8 +106,8 @@ export function DeclarationForm({context,initial,existing,target,busy,onUpload,o
  function submit(event:FormEvent) {
   event.preventDefault();setError('');
   if(setupError){setError(setupError);return;}
-  if(!selected||!process||selected.documentGroups.some(g=>g.documents.filter(d=>docs[d.id]?.fileId).length<g.minimumRequired)){
-   setError('Chọn quá trình, chính sách và tải đủ giấy theo từng nhóm.');return;
+  if(!selected||(!sis&&!process)||selected.documentGroups.some(g=>g.documents.filter(d=>docs[d.id]?.fileId).length<g.minimumRequired)){
+   setError('Chọn diện miễn giảm và tải đủ giấy theo yêu cầu.');return;
   }
   const documents=selected.documentGroups.flatMap(group=>group.documents.flatMap(requirement=>{
    const doc=docs[requirement.id];
@@ -117,7 +122,7 @@ export function DeclarationForm({context,initial,existing,target,busy,onUpload,o
   if(documents.some(doc=>parentRequirements.has(doc.requirementId)&&doc.relatedPersonIndex===null)){
    setError('Kê khai cha hoặc mẹ và chọn người được xác nhận trên giấy cư trú.');return;
   }
-  void onSubmit(event,{roundId:context.round.id,studyProcessId:process,policyVersionId:policy,claims,
+  void onSubmit(event,{roundId:context.round.id,...declarationIdentity(observedContext,process),policyVersionId:policy,claims,
    requestedSemesterIds:semesters,relatedPeople:people,
    statements:{firstDegree:null,alreadyBenefitedAtSameLevel:null,salariedWhileStudying:null,...statements,declarationConfirmed:true},
    documents:documents.map(d=>({requirementId:d.requirementId,fileId:d.fileId,documentNumber:d.documentNumber,
@@ -132,22 +137,24 @@ export function DeclarationForm({context,initial,existing,target,busy,onUpload,o
   setError('Vui lòng kiểm tra '+(input.labels?.[0]?.textContent?.trim().slice(0,80)??'các trường bắt buộc')+'.');
   requestAnimationFrame(()=>input.focus());
  }}>
-  <div><h2>Kê khai hồ sơ</h2><p className={styles.muted}>{displayName(context.round.name)}</p></div>
+  <div className={styles.formIntro}><h2>Kê khai hồ sơ</h2><p className={styles.muted}>{displayName(context.round.name)}</p></div>
   <div className={styles.tabs} aria-label="Các phần kê khai">{stepNames.map((name,index)=><button type="button" key={name}
-   aria-current={step===index?'step':undefined} onClick={()=>setStep(index)}>{index+1}. {name}</button>)}</div>
+   aria-current={step===index?'step':undefined} onClick={()=>setStep(index)}><span className={styles.stepNumber}>{index+1}.</span> {name}</button>)}</div>
   {context.sourceStatus!=='ready'&&<p>Thiếu một phần dữ liệu nguồn. Kiểm tra và bổ sung lời khai trước khi nộp.</p>}
   {setupError&&<Alert>{setupError}</Alert>}
   {error&&<Alert>{error}</Alert>}
   <fieldset data-form-step="0" hidden={step!==0} disabled={busy||uploading}>
    <legend>Thông tin sinh viên</legend>
+   {sis&&<details className={styles.sourceDisclosure}><summary>Thông tin học tập từ Đào tạo</summary><TrainingSourcePanel source={observedContext.trainingSource}/>{client&&<button type="button" className="secondary" disabled={busy||uploading} onClick={()=>{setError('');void client.request('/api/ctsv/mghp/toi/ngu-canh-ke-khai?dot_xet_id='+context.round.id).then(r=>r.json()).then(setObservedContext).catch(e=>setError(errorMessage(e)));}}>Đọc lại dữ liệu Đào tạo</button>}<p className={styles.muted}>Đọc lại nguồn không xóa lời khai hoặc PDF đang chuẩn bị.</p></details>}
+   <h3 className={styles.formSectionTitle}>Thông tin cá nhân</h3>
    <div className={styles.fields}>{Object.entries(fields).filter(([key])=>key!=='managementUnitId').map(([key,label])=>catalogKinds[key]?<div key={key}>{client?<DirectoryPicker client={client} path={'/api/ctsv/nen-tang/danh-muc?kind='+catalogKinds[key]} label={label.replace(/^ID /,'').replace(/^./,c=>c.toUpperCase())} value={claims[key]} required onSelect={row=>setClaims(previous=>({...previous,[key]:row?.id??''}))}/>:<p role="alert">Chưa đọc được danh mục {label.replace(/^ID /,'')}. Vui lòng tải lại trang.</p>}</div>:<label key={key}>{label}
     <input type={key==='birthDate'?'date':'text'} inputMode={idFields.has(key)?'numeric':undefined} required readOnly={key==='studentCode'} value={claims[key]} onChange={e=>{
      const value=e.currentTarget.value;setClaims(previous=>({...previous,[key]:value}));
     }}/></label>)}</div>
-   <div className={styles.fields}>
-    <label>Quá trình học<select aria-label="Quá trình học" required value={process} disabled={!!target} onChange={e=>setProcess(e.currentTarget.value)}>
+   <h3 className={styles.formSectionTitle}>Diện đề nghị và thông tin học tập</h3><div className={styles.fields}>
+    {!sis&&<label>Quá trình học<select aria-label="Quá trình học" required value={process} disabled={!!target} onChange={e=>setProcess(e.currentTarget.value)}>
      <option value="">Chọn quá trình học</option>{context.studyProcesses.map(p=><option key={p.id} value={p.id}>{processLabel(p)}</option>)}</select>
-     <small className={styles.muted}>Chọn quá trình học phù hợp với hồ sơ này.</small></label>
+     <small className={styles.muted}>Chọn quá trình học phù hợp với hồ sơ này.</small></label>}
     <label>Bạn thuộc diện miễn giảm nào?<select aria-label="Bạn thuộc diện miễn giảm nào?" required value={policy} disabled={!!target&&!allowPolicySelection} onChange={e=>{setPolicy(e.currentTarget.value);setDocs({});}}>
      <option value="">Chọn diện miễn giảm phù hợp</option>{context.policyVersions.map(p=><option value={p.id} key={p.id}>{displayName(p.name)}</option>)}</select></label>
    </div>
@@ -177,10 +184,10 @@ export function DeclarationForm({context,initial,existing,target,busy,onUpload,o
    }}/></label></details>
    {uploading&&<p role="status">Đang tải PDF...</p>}
    {attachments.length>0&&<p role="status">PDF đã tải: {attachments.map(a=>a.fileName).join(', ')}</p>}
-   {selected?.documentGroups.map(group=><fieldset key={group.id}><legend>{group.name} · Ít nhất {group.minimumRequired}</legend>
+   {selected?.documentGroups.map(group=><fieldset className={styles.uploadGroup} key={group.id}><legend>{group.name}{(group.documents.length>1||group.minimumRequired>1)&&' · Ít nhất '+group.minimumRequired+' giấy'}</legend>
     {group.documents.map(req=><div key={req.id} className={styles.fields}>
-     <label>Tải PDF cho {req.name}<input aria-label={'Tải PDF cho '+req.name} type="file" accept=".pdf,application/pdf" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void upload(file,req.id);}}/></label>
-     <label>PDF cho {req.name}<select value={docs[req.id]?.fileId??''} onChange={e=>updateDoc(req.id,{fileId:e.currentTarget.value})}>
+     <label>{group.documents.length>1?'Tải PDF cho '+req.name:'Tải PDF từ máy tính'}<input aria-label={'Tải PDF cho '+req.name} type="file" accept=".pdf,application/pdf" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void upload(file,req.id);}}/></label>
+     <label>{group.documents.length>1?'PDF cho '+req.name:'Hoặc chọn PDF đã tải'}<select aria-label={'PDF cho '+req.name} value={docs[req.id]?.fileId??''} onChange={e=>updateDoc(req.id,{fileId:e.currentTarget.value})}>
       <option value="">Chọn PDF</option>{attachments.map(a=><option value={a.id} key={a.id}>{a.fileName}</option>)}
      </select></label>
      <small className={styles.muted}>{docs[req.id]?.fileId?'Đã gắn: '+(attachments.find(file=>file.id===docs[req.id]?.fileId)?.fileName??'PDF đã lưu'):'Chưa gắn PDF. Tải tại đây hoặc chọn PDF đã tải.'}</small>
@@ -193,7 +200,7 @@ export function DeclarationForm({context,initial,existing,target,busy,onUpload,o
     </div>)}
    </fieldset>)}
   </fieldset>
-  <div data-form-step="2" hidden={step!==2}><label><input type="checkbox" required/> Tôi cam kết lời khai đúng sự thật</label></div>
+  <div className={styles.declarationConsent} data-form-step="2" hidden={step!==2}><label><input type="checkbox" required/> Tôi cam kết lời khai đúng sự thật</label></div>
   <div className={styles.formFooter}><span className={styles.muted}>Phần {step+1} / 3</span><div className={styles.actions}>
    <button type="button" disabled={busy||uploading} onClick={onCancel}>Hủy kê khai</button>
    {step>0&&<button type="button" disabled={busy||uploading} onClick={()=>setStep(step-1)}>Quay lại</button>}
@@ -202,7 +209,7 @@ export function DeclarationForm({context,initial,existing,target,busy,onUpload,o
     const invalid=Array.from(fields??[]).find(input=>!input.checkValidity());
     if(invalid){invalid.reportValidity();return;}
     setError('');setStep(step+1);
-   }}>Tiếp tục</button>:<button type="submit" disabled={busy||uploading||!!setupError}>{busy?'Đang gửi…':submitLabel}</button>}
+   }}>Tiếp tục</button>:<button type="submit" className="primary" disabled={busy||uploading||!!setupError}>{busy?'Đang gửi…':submitLabel}</button>}
   </div></div>
  </form>;
 }

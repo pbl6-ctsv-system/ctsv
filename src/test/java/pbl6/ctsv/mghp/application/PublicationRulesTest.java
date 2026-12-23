@@ -1,7 +1,11 @@
 package pbl6.ctsv.mghp.application;
+
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import pbl6.ctsv.mghp.HandlerException.IntakeProblem;
+import pbl6.ctsv.mghp.validator.publication.PublicationRules;
 import static org.assertj.core.api.Assertions.*;
+
 
 class PublicationRulesTest {
  final String a="a".repeat(64),b="b".repeat(64),c="c".repeat(64),dataset="d".repeat(64);

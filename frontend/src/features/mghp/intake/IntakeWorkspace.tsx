@@ -7,6 +7,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {errorMessage} from '../../../shared/api/error-message';
 import {Alert} from '../../../shared/ui/Alert';
+import {Icon} from '../../../shared/ui/Icon';
 import {DeclarationForm,submissionErrorMessage,type FormContext,type SubmissionForm,type Attachment} from './DeclarationForm';
 import styles from './IntakeWorkspace.module.css';
 import {StaffSupplement,StudentSupplement} from './SupplementWorkspace';
@@ -189,7 +190,7 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
  return <section className={styles.workspace} aria-busy={busy}>
   <div className={styles.heading}><div><h1>{mode==='inbox'?(mghpAccess(client).student?'Thông báo của tôi':'Thông báo MGHP'):student?(context?'Nộp hồ sơ miễn giảm học phí':'Hồ sơ của tôi'):'Tiếp nhận & bổ sung hồ sơ MGHP'}</h1>
    </div>
-   {student&&canInteract&&!context&&!detail&&<button className="primary" disabled={busy} onClick={()=>setCreating(!creating)}>Nộp hồ sơ mới</button>}
+   {student&&canInteract&&!context&&!detail&&<button className="primary" disabled={busy} onClick={()=>setCreating(!creating)}><Icon name={creating?'close':'plus'} size={16}/>{creating?'Hủy chọn đợt':'Nộp hồ sơ mới'}</button>}
   </div>
   {error&&<Alert>{error}</Alert>}
   {message&&<p role="status">{message}</p>}
@@ -205,25 +206,24 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
     {!n.readAt&&<button disabled={busy} onClick={()=>void run(async()=>{await client.request(inbox+'/'+n.id+'/da-doc',{method:'PUT'});await list();})}>Đánh dấu đã đọc</button>}</div>
    </li>)}</ul>
   </>:<>
-   {creating&&!context&&availableRounds.length>0&&<div className={styles.toolbar}><label>Đợt kê khai <select aria-label="Đợt kê khai" disabled={busy} defaultValue="" onChange={e=>{
+   {creating&&!context&&availableRounds.length>0&&<div className={styles.startPanel}><h2>Chọn đợt nộp hồ sơ</h2><p className={styles.muted}>Chọn đợt đang nhận để xem chính sách và chuẩn bị giấy tờ.</p><div className={styles.toolbar}><label>Đợt kê khai <select aria-label="Đợt kê khai" disabled={busy} defaultValue="" onChange={e=>{
     const id=e.currentTarget.value;if(id)void run(()=>openForm(id,null));
-   }}><option value="">Chọn đợt đang nhận hồ sơ</option>{availableRounds.map(r=><option key={r.id} value={r.id}>{displayName(r.name,r.code)}</option>)}</select></label><a href="/mghp/dot-xet">Xem lịch tiếp nhận các đợt</a></div>}
+   }}><option value="">Chọn đợt đang nhận hồ sơ</option>{availableRounds.map(r=><option key={r.id} value={r.id}>{displayName(r.name,r.code)}</option>)}</select></label><a href="/mghp/dot-xet">Xem lịch tiếp nhận các đợt</a></div></div>}
    {creating&&!availableRounds.length&&!busy&&<p className={styles.empty}>Hiện chưa có đợt trong thời gian nhận hồ sơ. <a href="/mghp/dot-xet">Xem lịch tiếp nhận các đợt</a></p>}
    {context&&<DeclarationForm client={client} key={context.round.id+':'+(target??'new')} context={context}
     initial={prefill} existing={existing} target={target?detail:null} busy={busy} onUpload={attach} onSubmit={submit}
     onCancel={()=>{setContext(null);setCreating(false);clearStartQuery();setError('');}}/>}
-   {!context&&!detail&&!creating&&<section className={styles.listPanel}><div className={styles.heading}><h2>{student?'Hồ sơ đã nộp của tôi':'Danh sách hồ sơ'}</h2>{!student&&<div><button type="button" disabled title="Chức năng xuất Excel chưa được triển khai">Xuất Excel</button><small className={styles.muted}> · Sắp có</small></div>}</div>
-    <RoundFilterBar client={client} value={{academicYear,semesterId:semester,roundId:roundFilter}} disabled={busy||stageBusy||roundsLoading} onChange={v=>{setAcademicYear(v.academicYear);setSemester(v.semesterId);setRoundFilter(v.roundId);void run(()=>list(0,unread,status,v.semesterId,v.roundId,v.academicYear));}}/><p>{count} hồ sơ phù hợp</p>
+   {!context&&!detail&&!creating&&<section className={styles.listPanel}>{!student&&<div className={styles.heading}><h2>Danh sách hồ sơ</h2><div><button type="button" disabled title="Chức năng xuất Excel chưa được triển khai">Xuất Excel</button><small className={styles.muted}> · Sắp có</small></div></div>}
+    <RoundFilterBar client={client} value={{academicYear,semesterId:semester,roundId:roundFilter}} disabled={busy||stageBusy||roundsLoading} onChange={v=>{setAcademicYear(v.academicYear);setSemester(v.semesterId);setRoundFilter(v.roundId);void run(()=>list(0,unread,status,v.semesterId,v.roundId,v.academicYear));}}/><p className={student?styles.listCount:undefined}>{count} hồ sơ phù hợp</p>
     {!student&&<>
      <div className={styles.statusFilters} aria-label="Lọc trạng thái hồ sơ">{onlineFilters.map(([value,title])=><button type="button" key={value} aria-pressed={status===value} disabled={busy||stageBusy} onClick={()=>{setStatus(value);void run(()=>list(0,unread,value,semester,roundFilter));}}>{title}</button>)}</div>
     </>}
     {!rows.length&&!busy&&<p className={styles.empty}>{student?'Chưa có hồ sơ. Chọn “Nộp hồ sơ mới” để bắt đầu.':'Không có hồ sơ phù hợp với học kỳ, đợt xét và trạng thái đã chọn.'}</p>}
     {!student&&<RoundStagePanel client={client} stage="online" onBusyChange={setStageBusy} semesterId={semester} round={staffRounds.find(r=>r.id===roundFilter)} revision={rows} onChanged={()=>list(0)} onOpen={id=>select(id)}/>}
     {!student?<div className={styles.reviewTable}><table aria-label="Danh sách tiếp nhận hồ sơ"><thead><tr><th>MSSV</th><th>Họ và tên</th><th>Lớp</th><th>Diện M</th><th>Trạng thái tiếp nhận</th><th>Thao tác</th></tr></thead><tbody>{rows.map(row=><tr key={row.id}><td>{row.studentCode||'Chưa ghi nhận'}</td><td>{row.fullName||'Chưa ghi nhận'}</td><td>{row.classCode||'Chưa ghi nhận lớp'}</td><td>{row.policyCode||'Chưa ghi nhận'}</td><td><span className={styles.badge}>{row.continuation?applicationStatusLabel(row):onlineStatusLabel(row)}</span>{row.continuation&&<small>Xét tiếp từ {row.sourceRoundName}</small>}</td><td>{row.continuationContextId&&!student?<a href={continuationPath(row.continuationContextId)}>Xem hồ sơ xét tiếp</a>:<button data-application-id={row.id} disabled={busy} onClick={()=>void run(async()=>{await select(row.id);setTab('overview');})}>Xem hồ sơ</button>}</td></tr>)}</tbody></table></div>:
-    <ul className={styles.list}>{rows.map(row=><li className={styles.listItem} key={row.id}>
-     <div><strong>{student?(row.targetRoundName??displayName(rounds.find(r=>r.id===row.roundId)?.name,applicationTitle(row.id,row.code))):applicationTitle(row.id,row.code)}</strong><p>{student?applicationTitle(row.id,row.code)+' · ':''}{row.fullName?row.fullName+' · ':''}{row.studentCode?row.studentCode+' · ':''}{row.submittedAt?'Nộp '+dateTime(row.submittedAt):'Chưa ghi nhận thời điểm nộp'}</p></div>
-     <div className={styles.actions}><span className={styles.badge}>{applicationStatusLabel(row,'student')}</span>
-      {row.continuationContextId&&!student?<a href={continuationPath(row.continuationContextId)}>Xem hồ sơ xét tiếp</a>:<button data-application-id={row.id} disabled={busy} onClick={()=>void run(async()=>{await select(row.id);setTab('overview');setCreating(false);})}>Xem hồ sơ</button>}</div>
+    <ul className={styles.list}>{rows.map(row=><li className={styles.listItem+' '+styles.applicationCard} key={row.id}>
+     <div className={styles.applicationInfo}><span className={styles.badge} data-state={row.status}>{applicationStatusLabel(row,'student')}</span><h2>{row.targetRoundName??displayName(rounds.find(r=>r.id===row.roundId)?.name,applicationTitle(row.id,row.code))}</h2><p>{applicationTitle(row.id,row.code)}{row.policyCode?' · '+row.policyCode:''}</p><p>{row.fullName?row.fullName+' · ':''}{row.studentCode?row.studentCode+' · ':''}{row.submittedAt?'Nộp '+dateTime(row.submittedAt):'Chưa ghi nhận thời điểm nộp'}</p></div>
+     <button data-application-id={row.id} disabled={busy} onClick={()=>void run(async()=>{await select(row.id);setTab('overview');setCreating(false);})}>Xem hồ sơ <Icon name="arrow" size={16}/></button>
     </li>)}</ul>}
     {pagination}
    </section>}
@@ -237,7 +237,7 @@ export function IntakeWorkspace({client,mode}:{client:AuthClient;mode:'applicati
     <div className={styles.tabs} aria-label="Nội dung hồ sơ">{[['overview','Tổng quan'],['supplement',student?'Yêu cầu cần trả lời':'Yêu cầu bổ sung'],['history','Lịch sử & minh chứng']].map(([key,title])=>
      <button type="button" key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{title}</button>)}</div>
     {tab==='overview'&&<div className={styles.taskGroup}>
-     <DeclarationSummary value={declaration} application={detail} showClaims={student}/>
+     <DeclarationSummary value={declaration} application={detail} showClaims={student} compact={student}/>
      {student&&<section className={styles.contentBlock}><h3>Giấy tờ đính kèm</h3><p className={styles.muted}>Minh chứng của bản nộp mới nhất. Các bản trước nằm trong Lịch sử & minh chứng.</p><ul className={styles.list}>
       {detail.submittedVersions.find(v=>!v.evidenceContextId)?.documents.map((document,index)=><li className={styles.listItem} key={document.id}><div><strong>{detail.documentRequirements?.find(r=>r.id===document.requirementId)?.name||document.documentNumber||'Minh chứng '+(index+1)}</strong>{document.issuer&&<p>Nơi cấp: {document.issuer}</p>}</div><div className={styles.actions}><button type="button" onClick={()=>setPreview(document)}>Xem PDF {index+1}</button><button type="button" disabled={busy} onClick={()=>void run(()=>download(document.fileId))}>Tải PDF {index+1}</button></div></li>)}
      </ul>{preview&&<PdfViewer client={client} fileId={preview.fileId} title={detail.documentRequirements?.find(r=>r.id===preview.requirementId)?.name||'Minh chứng PDF'}/>}</section>}
