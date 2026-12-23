@@ -9,12 +9,13 @@ import { RoundWorkspaceView } from './RoundWorkspaceView';
 import styles from './RoundsPage.module.css';
 
 const BASE_PATH = '/quan-ly/drl/dot';
-export type WorkspaceTab = 'lich' | 'phan-cong' | 'danh-sach-xet';
+export type WorkspaceTab = 'lich' | 'phan-cong' | 'danh-sach-xet' | 'ban-giao';
 
 export interface RoundsPageProps {
   client: AuthClient;
   currentUrl: string;
   canManage: boolean;
+  canReview?: boolean;
   onNavigate: (path: string, replace?: boolean) => void;
   onRefreshAuthz?: () => void;
 }
@@ -25,13 +26,14 @@ function buildRoundUrl(roundId: string, tab: WorkspaceTab = 'lich'): string {
   return `${BASE_PATH}?${params}`;
 }
 
-function parseTab(raw: string | null, canManage: boolean): WorkspaceTab {
+function parseTab(raw: string | null, canManage: boolean, canReview: boolean): WorkspaceTab {
+  if (canReview && raw === 'ban-giao') return raw;
   if (canManage && raw === 'phan-cong') return raw;
   if (canManage && (raw === 'chon-sinh-vien' || raw === 'danh-sach-xet')) return 'danh-sach-xet';
   return 'lich';
 }
 
-export function RoundsPage({ client, currentUrl, canManage, onNavigate, onRefreshAuthz }: RoundsPageProps) {
+export function RoundsPage({ client, currentUrl, canManage, canReview = false, onNavigate, onRefreshAuthz }: RoundsPageProps) {
   const [created, setCreated] = useState<string>();
   const [deleted, setDeleted] = useState<RoundDetail>();
   const [prefill, setPrefill] = useState<RoundDetail>();
@@ -50,10 +52,11 @@ export function RoundsPage({ client, currentUrl, canManage, onNavigate, onRefres
         key={roundId}
         client={client}
         roundId={roundId}
-        tab={parseTab(rawTab, canManage)}
+        tab={parseTab(rawTab, canManage, canReview)}
         checkOnEntry={canManage && params.get('check') === '1'}
         editOnEntry={canManage && rawTab === 'chon-sinh-vien'}
         canManage={canManage}
+        canReview={canReview}
         basePath={returnTo}
         buildRoundUrl={buildRoundUrl}
         initialNotice={showCreated ? 'Đã tạo đợt. Chọn sinh viên theo Khoa, lớp hoặc toàn trường.' : undefined}

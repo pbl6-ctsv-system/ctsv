@@ -20,6 +20,7 @@ import { RoundStatusBadge } from '../shared/roundStatus';
 import { formatVnDateTime } from '../shared/roundTime';
 import { normalizeNetworkError } from '../shared/useDrlRead';
 import { SchedulePanel } from './SchedulePanel';
+import { ReviewTab } from './ReviewTab';
 import type { WorkspaceTab } from './RoundsPage';
 import { afterRosterSave, canConfirmOpening, openingIssues, type DirtyTabs, type OpeningIssue } from './roundWorkflow';
 import drl from '../shared/DrlChrome.module.css';
@@ -30,6 +31,7 @@ interface Props {
   roundId: string;
   tab: WorkspaceTab;
   canManage: boolean;
+  canReview?: boolean;
   basePath: string;
   buildRoundUrl: (roundId: string, tab?: WorkspaceTab) => string;
   initialNotice?: string;
@@ -41,7 +43,7 @@ interface Props {
   editOnEntry: boolean;
 }
 
-const labels = { lich: 'Thông tin & Lịch', 'danh-sach-xet': 'Danh sách xét', 'phan-cong': 'Phân công' };
+const labels = { lich: 'Thông tin & Lịch', 'danh-sach-xet': 'Danh sách xét', 'phan-cong': 'Phân công', 'ban-giao': 'Hồ sơ bàn giao' };
 const tabIds = Object.keys(labels) as WorkspaceTab[];
 const id = 'drl-round-workspace';
 type Notice = { tone: 'warn' | 'ok' | 'err'; text: string };
@@ -65,7 +67,7 @@ function NextMilestone({ round }: { round: RoundDetail }) {
 }
 
 export function RoundWorkspaceView({
-  client, roundId, tab, canManage, basePath, buildRoundUrl, initialNotice, onConsumeInitialNotice,
+  client, roundId, tab, canManage, canReview = false, basePath, buildRoundUrl, initialNotice, onConsumeInitialNotice,
   onNavigate, onRefreshAuthz, onDeleted, checkOnEntry, editOnEntry,
 }: Props) {
   const [tagged, setTagged] = useState<TaggedRound>();
@@ -77,7 +79,7 @@ export function RoundWorkspaceView({
   const [rosterRevision, setRosterRevision] = useState(0);
   const [beginEdit, setBeginEdit] = useState(editOnEntry ? 1 : 0);
   const [focusIssues, setFocusIssues] = useState(0);
-  const [dirty, setDirty] = useState<DirtyTabs>({ lich: false, 'danh-sach-xet': false, 'phan-cong': false });
+  const [dirty, setDirty] = useState<DirtyTabs>({ lich: false, 'danh-sach-xet': false, 'phan-cong': false, 'ban-giao': false });
   const [internalMove, setInternalMove] = useState(false);
   const [exit, setExit] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -213,7 +215,7 @@ export function RoundWorkspaceView({
     read.current?.abort();
     setTagged(undefined);
     clearOverview();
-    setDirty({ lich: false, 'danh-sach-xet': false, 'phan-cong': false });
+    setDirty({ lich: false, 'danh-sach-xet': false, 'phan-cong': false, 'ban-giao': false });
     setChecking(false);
     setBusy(false);
     setConfirmation(undefined);
@@ -351,8 +353,8 @@ export function RoundWorkspaceView({
       {readError ? <StatePanel error={readError} onRetry={reload} /> : <StatePanel loading />}
     </div>;
   }
-  const tabs = (canManage ? tabIds : tabIds.slice(0, 1)).map(key => ({
-    id: key, label: labels[key] + (dirty[key] ? ' •' : ''),
+  const tabs = (canManage ? tabIds : tabIds.filter(key => key === 'lich' || (key === 'ban-giao' && canReview))).map(key => ({
+    id: key, label: labels[key] + (key !== 'ban-giao' && dirty[key] ? ' •' : ''),
     count: key === 'phan-cong' && missing ? missing : undefined,
     title: dirty[key] ? 'Có thay đổi chưa lưu' : undefined,
   }));
@@ -417,6 +419,7 @@ export function RoundWorkspaceView({
           onDirtyChange={assignmentDirty} onBusyChange={setBusy} onInspectorOpenChange={setInspection}
           onUpdated={assignmentSaved} onReload={loadOverview} onForbidden={denyWorkspace} />
       ) : tab === 'phan-cong' && <StatePanel loading />)}
+      {canReview && panel('ban-giao', <ReviewTab client={client} roundId={roundId} active={tab === 'ban-giao'} />)}
       {problems.length > 0 && (
         <ModalDialog title="Cần hoàn tất trước khi mở đợt" onClose={() => setProblems([])}
           footer={<button className={`${kit.btn} ${kit.btnSecondary}`} onClick={() => setProblems([])}>Đóng</button>}>

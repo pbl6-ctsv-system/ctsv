@@ -127,6 +127,7 @@ export function DrlAreaPage({
               client={client}
               currentUrl={currentUrl}
               canManage={managementPermissions.includes('drl.round.manage')}
+              canReview={managementPermissions.includes('drl.record.review')}
               onNavigate={onNavigate}
               onRefreshAuthz={onRetryDegraded}
             />

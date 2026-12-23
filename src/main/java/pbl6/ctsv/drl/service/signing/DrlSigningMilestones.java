@@ -49,6 +49,9 @@ public final class DrlSigningMilestones {
                            JOIN dbo.RLLenhKy cmd ON cmd.BuocKyID=b.id AND cmd.TrangThai=N'SIGNED'
                            JOIN dbo.tep_ket_qua_ky o ON o.id=cmd.KetQuaTepID AND o.trang_thai_toan_ven=N'verified'
                            WHERE v.LopDotID=l.ID AND b.vai_tro_nguoi_ky=N'gvcn' AND b.trang_thai=N'signed')
+                  AND NOT EXISTS (SELECT 1 FROM dbo.RLLenhKy cmd JOIN dbo.buoc_ky b ON b.id=cmd.BuocKyID
+                                  JOIN dbo.yeu_cau_ky r ON r.id=b.yeu_cau_ky_id JOIN dbo.RLVanBanKy v ON v.PhienBanVanBanID=r.phien_ban_van_ban_id
+                                  WHERE v.LopDotID=l.ID AND cmd.TrangThai IN (N'IN_PROGRESS',N'PENDING_RECONCILIATION',N'PENDING_SAVE'))
                 """, now, classRoundId) == 1;
     }
 
@@ -64,6 +67,9 @@ public final class DrlSigningMilestones {
                            JOIN dbo.tep_ket_qua_ky o ON o.id=cmd.KetQuaTepID AND o.trang_thai_toan_ven=N'verified'
                            WHERE v.LopDotID=l.ID AND b.vai_tro_nguoi_ky IN (N'lop_truong',N'gvcn')
                                  AND b.trang_thai=N'signed')
+                  AND NOT EXISTS (SELECT 1 FROM dbo.RLLenhKy cmd JOIN dbo.buoc_ky b ON b.id=cmd.BuocKyID
+                                  JOIN dbo.yeu_cau_ky r ON r.id=b.yeu_cau_ky_id JOIN dbo.RLVanBanKy v ON v.PhienBanVanBanID=r.phien_ban_van_ban_id
+                                  WHERE v.LopDotID=l.ID AND cmd.TrangThai IN (N'IN_PROGRESS',N'PENDING_RECONCILIATION',N'PENDING_SAVE'))
                 """, now, classRoundId) == 1;
     }
 
@@ -84,6 +90,9 @@ public final class DrlSigningMilestones {
                            JOIN dbo.RLLenhKy cmd ON cmd.BuocKyID=b.id AND cmd.TrangThai=N'SIGNED'
                            JOIN dbo.tep_ket_qua_ky o ON o.id=cmd.KetQuaTepID AND o.trang_thai_toan_ven=N'verified'
                            WHERE v.LopDotID=l.ID AND b.vai_tro_nguoi_ky=N'khoa' AND b.trang_thai=N'signed')
+                  AND NOT EXISTS (SELECT 1 FROM dbo.RLLenhKy cmd JOIN dbo.buoc_ky b ON b.id=cmd.BuocKyID
+                                  JOIN dbo.yeu_cau_ky r ON r.id=b.yeu_cau_ky_id JOIN dbo.RLVanBanKy v ON v.PhienBanVanBanID=r.phien_ban_van_ban_id
+                                  WHERE v.LopDotID=l.ID AND cmd.TrangThai IN (N'IN_PROGRESS',N'PENDING_RECONCILIATION',N'PENDING_SAVE'))
                 """, now, classRoundId) == 1;
     }
 
