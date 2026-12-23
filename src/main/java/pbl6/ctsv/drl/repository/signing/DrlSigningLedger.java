@@ -12,7 +12,6 @@ import pbl6.ctsv.shared.documents.ManagedSigning;
 import pbl6.ctsv.shared.documents.ManagedDocuments;
 import pbl6.ctsv.shared.files.ManagedFiles;
 import pbl6.ctsv.shared.audit.AuditWriter;
-import pbl6.ctsv.drl.service.signing.DrlSigningPort;
 import pbl6.ctsv.drl.dto.DrlWire;
 
 /** Technical command ledger. The caller owns the transaction and the document/identity checks. */
@@ -91,11 +90,11 @@ public final class DrlSigningLedger implements SigningIdentityMutationGuard {
                 row.getString("KetQuaGoc")), actorId, key.toString()).stream().findFirst();
     }
 
-    private record Input(long requestId, long slotId, Long classRoundId, long fileId, int pages,
+    record Input(long requestId, long slotId, Long classRoundId, long fileId, int pages,
                          int order, String documentId, byte[] fence) {}
 
     /** The last completed command determines the input even when a later slot signed first. */
-    private Input input(long attemptId, long actorId, DrlSigningPort.SignedPdf signed) {
+    Input input(long attemptId, long actorId, String email, String hash) {
         return jdbc.query("""
                 SELECT r.id, b.id, v.LopDotID, src.id, checks.so_trang_pdf, prior.total+1,
                        r.van_ban_ben_ngoai_id, l.PhienBan
@@ -118,61 +117,45 @@ public final class DrlSigningLedger implements SigningIdentityMutationGuard {
                         AND k.sha256_mong_doi=src.sha256 AND k.sha256_thuc_te=src.sha256
                         AND (prior.total=0 OR (k.id=o.lan_kiem_tra_tep_id AND k.trang_thai_kiem_tra_chu_ky='SIMULATED'))
                     ORDER BY k.so_thu_tu DESC,k.id DESC) checks
-                WHERE l.ID=? AND l.NguoiDungID=? AND l.TrangThai='IN_PROGRESS' AND l.GiaiDoan='CHECK'
+                WHERE l.ID=? AND l.NguoiDungID=? AND ((l.TrangThai='IN_PROGRESS' AND l.GiaiDoan='CHECK')
+                    OR (l.TrangThai='PENDING_SAVE' AND l.GiaiDoan='SAVE'))
                     AND b.trang_thai='prepared' AND (b.nguoi_dung_noi_bo_id IS NULL OR b.nguoi_dung_noi_bo_id=?)
                     AND l.EmailNguoiKy=? AND src.sha256=? AND src.trang_thai_luu_tru='available'
                     AND (prior.total=0 OR n.sha256_pdf_da_ky=src.sha256)
                 """, (rs, i) -> new Input(rs.getLong(1), rs.getLong(2), rs.getObject(3, Long.class),
                 rs.getLong(4), rs.getInt(5), rs.getInt(6), rs.getString(7), rs.getBytes(8)),
-                attemptId, actorId, actorId, signed.certificate().email(), signed.inputSha256())
+                attemptId, actorId, actorId, email, hash)
                 .stream().findFirst().orElseThrow(() -> new ManagedDocuments.Problem(409, "DOCUMENT_STATE_CONFLICT"));
     }
 
-    /** Persists a complete STUB signature and its Shared evidence in the caller transaction. */
-    public void completeStub(long attemptId, long actorId, ManagedFiles.Info output, DrlSigningPort.SignedPdf signed,
-                             Instant now) {
+    /** Common finalization, only after a durable receipt. Never creates a new provider call. */
+    void completeStub(DrlSigningFlowRepository.Step step, ManagedFiles.Info output, Instant now) {
+        long attemptId = step.id();
+        long actorId = step.request().actorId();
+        var signed = step.receipt();
         if (output == null || !output.ready() || signed == null || output.sha256() == null || signed.inputSha256() == null
                 || !"SIMULATED".equals(signed.signatureCheck()) || !"NOT_VERIFIED".equals(signed.trustStatus())
                 || signed.outputSha256() == null || !output.sha256().equalsIgnoreCase(signed.outputSha256())) {
             throw new ManagedDocuments.Problem(409, "DOCUMENT_STATE_CONFLICT");
         }
-        var input = input(attemptId, actorId, signed);
+        var input = input(attemptId, actorId, signed.certificate().email(), signed.inputSha256());
         long requestId = input.requestId();
         long slotId = input.slotId();
-        String documentId = input.documentId() == null ? signed.documentId().toString() : input.documentId();
-        if (input.fileId() == output.id()) {
+        if (input.fileId() == output.id() || input.fileId() != step.fileId()
+                || !signed.documentId().toString().equalsIgnoreCase(input.documentId())) {
             throw new ManagedDocuments.Problem(409, "DOCUMENT_STATE_CONFLICT");
         }
-        Long existingProvider = jdbc.query("SELECT TOP(1) id FROM dbo.he_thong_ngoai WHERE ma=N'DRL_CA_STUB'",
-                (rs, index) -> rs.getLong(1)).stream().findFirst().orElse(null);
-        long provider = existingProvider == null ? inserted(
-                "INSERT dbo.he_thong_ngoai(ma) VALUES(N'DRL_CA_STUB'); SELECT CAST(SCOPE_IDENTITY() AS bigint)") : existingProvider;
-        long certificate = inserted("""
-                INSERT dbo.lan_kiem_tra_chung_thu(buoc_ky_id,chung_thu_ca_id,nguoi_dung_ca_id,so_seri,ten_nguoi_so_huu,
-                    trang_thai_ca,hop_le_theo_ca,khoa_rieng_san_sang_theo_ca,thoi_diem_kiem_tra,hieu_luc_tu,hieu_luc_den)
-                VALUES(?,?,?,?,?,N'active',1,1,CONVERT(datetimeoffset(7),?),CONVERT(datetimeoffset(7),?),CONVERT(datetimeoffset(7),?))
-                SELECT CAST(SCOPE_IDENTITY() AS bigint)
-                """, slotId, signed.certificate().id().toString(), signed.certificate().owner().toString(), signed.certificate().serial(),
-                signed.certificate().name(), DrlWire.wire(now), DrlWire.wire(now.minusSeconds(1)), DrlWire.wire(now.plusSeconds(86400)));
-        long call = inserted("""
-                INSERT dbo.lan_goi_dich_vu_ky(yeu_cau_ky_id,buoc_ky_id,loai_thao_tac,ma_lien_ket_yeu_cau,
-                    lan_kiem_tra_chung_thu_id,ma_http,van_ban_ca_luc_goi_id,chu_ky_ca_phan_hoi_id,
-                    sha256_dau_vao_du_kien,sha256_pdf_phan_hoi,tep_dau_vao_id,co_the_da_thay_doi_ben_ngoai,
-                    phien_ban_adapter,phien_ban_hop_dong,trang_thai_ca_phan_hoi,thoi_diem_bat_dau,thoi_diem_ket_thuc)
-                VALUES(?,?,'SIGN',NEWID(),?,201,?,?,?,?,?,0,'ctsv-drl-b5h-v1','STUB','valid',?,?)
-                SELECT CAST(SCOPE_IDENTITY() AS bigint)
-                """, requestId, slotId, certificate, documentId, signed.signatureId().toString(), signed.inputSha256(),
-                signed.outputSha256(), input.fileId(), DrlWire.wire(now), DrlWire.wire(now));
-        long receipt = inserted("""
-                INSERT dbo.bien_nhan_ky(yeu_cau_ky_id,buoc_ky_id,lan_goi_id,he_thong_cung_cap_id,chu_ky_ben_ngoai_id,
-                    van_ban_ben_ngoai_id,nguoi_thao_tac_phia_ca_id,chung_thu_id,so_seri_chung_thu,ten_nguoi_ky,email_nguoi_ky,
-                    sha256_van_ban,sha256_pdf_da_ky,trang_thai_chu_ky_phia_ca,duoc_chon,thoi_diem_ky,ung_dung_nguon)
-                SELECT ?,l.BuocKyID,?,?,?,?,?,?,?,?,?,?,?,N'valid',0,?,N'DRL-STUB'
-                FROM dbo.RLLenhKy l WHERE l.ID=?
-                SELECT CAST(SCOPE_IDENTITY() AS bigint)
-                """, requestId, call, provider, signed.signatureId().toString(), documentId, signed.certificate().owner().toString(),
-                signed.certificate().id().toString(), signed.certificate().serial(), signed.certificate().name(), signed.certificate().email(),
-                signed.inputSha256(), signed.outputSha256(), DrlWire.wire(now), attemptId);
+        record Evidence(long provider, long certificate, long receipt) {}
+        var evidence = jdbc.queryForObject("""
+                SELECT r.he_thong_cung_cap_id,l.KiemTraChungThuID,l.BienNhanKyID
+                FROM dbo.RLLenhKy l JOIN dbo.yeu_cau_ky r ON r.id=l.YeuCauKyID
+                JOIN dbo.bien_nhan_ky n ON n.id=l.BienNhanKyID AND n.lan_goi_id=l.LanKyID
+                WHERE l.ID=? AND l.PhienBan=? AND l.TrangThai='PENDING_SAVE' AND n.duoc_chon=0
+                    AND n.chu_ky_ben_ngoai_id=? AND n.sha256_pdf_da_ky=? AND n.sha256_van_ban=?
+                """, (r, i) -> new Evidence(r.getLong(1), r.getLong(2), r.getLong(3)), attemptId, step.fence(),
+                signed.signatureId(), signed.outputSha256(), signed.inputSha256());
+        long receipt = evidence.receipt();
+        long certificate = evidence.certificate();
         long result = inserted("""
                 INSERT dbo.tep_ket_qua_ky(yeu_cau_ky_id,bien_nhan_ky_id,tep_dinh_kem_id,loai_tep_ket_qua,trang_thai_toan_ven,
                     trang_thai_kiem_tra_chu_ky,phuong_phap_kiem_tra,thoi_diem_tai_ve,thoi_diem_xac_minh)
@@ -201,10 +184,10 @@ public final class DrlSigningLedger implements SigningIdentityMutationGuard {
                 """, receipt);
         updateOne("""
                 DECLARE @now datetimeoffset(7)=SYSUTCDATETIME();
-                UPDATE dbo.RLLenhKy SET TrangThai=N'SIGNED',GiaiDoan=N'SAVE',KiemTraChungThuID=?,LanKyID=?,BienNhanKyID=?,
-                    KetQuaTepID=?,ThuTuBanKy=?,SoLanTai=1,CapNhat=@now,KetThuc=@now,HttpGoc=200,KetQuaGoc=N'SIGNED'
-                WHERE ID=? AND NguoiDungID=? AND PhienBan=? AND KetThuc IS NULL
-                """, certificate, call, receipt, result, input.order(), attemptId, actorId, input.fence());
+                UPDATE dbo.RLLenhKy SET TrangThai=N'SIGNED',KetQuaTepID=?,ThuTuBanKy=?,SoLanTai=SoLanTai+1,
+                    CapNhat=@now,KetThuc=@now,HttpGoc=ISNULL(HttpGoc,200),KetQuaGoc=ISNULL(KetQuaGoc,N'SIGNED')
+                WHERE ID=? AND NguoiDungID=? AND PhienBan=? AND TrangThai='PENDING_SAVE' AND BienNhanKyID=?
+                """, result, input.order(), attemptId, actorId, step.fence(), receipt);
         updateOne("""
                 UPDATE dbo.buoc_ky SET trang_thai='signed',nguoi_dung_noi_bo_id=?,thoi_diem_cap_nhat=?,
                     chung_thu_id=?,nguoi_dung_ca_id=?,so_seri_chung_thu=?,lan_kiem_tra_chung_thu_id=?,
@@ -216,11 +199,10 @@ public final class DrlSigningLedger implements SigningIdentityMutationGuard {
         updateOne("""
                 UPDATE dbo.yeu_cau_ky SET trang_thai=CASE WHEN NOT EXISTS(
                     SELECT 1 FROM dbo.buoc_ky WHERE yeu_cau_ky_id=? AND trang_thai<>N'signed') THEN N'completed' ELSE N'signing' END,
-                    che_do_thuc_hien=N'STUB',he_thong_cung_cap_id=?,van_ban_ben_ngoai_id=?,thoi_diem_cap_nhat=?
+                    thoi_diem_cap_nhat=?
                 WHERE id=? AND trang_thai IN ('prepared','signing')
-                    AND (he_thong_cung_cap_id IS NULL OR (he_thong_cung_cap_id=? AND che_do_thuc_hien='STUB'))
-                    AND (van_ban_ben_ngoai_id IS NULL OR van_ban_ben_ngoai_id=?)
-                """, requestId, provider, documentId, DrlWire.wire(now), requestId, provider, documentId);
+                    AND he_thong_cung_cap_id=? AND che_do_thuc_hien='STUB' AND van_ban_ben_ngoai_id=?
+                """, requestId, DrlWire.wire(now), requestId, evidence.provider(), signed.documentId());
         if (input.classRoundId() != null) {
             milestones.advance(input.classRoundId(), actorId, attemptId, now);
         }

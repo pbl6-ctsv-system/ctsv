@@ -9,7 +9,7 @@ export const drlModuleDescriptor: SubsystemModuleDescriptor = {
   slug: 'drl',
   label: 'Điểm rèn luyện',
   description: 'Tổ chức đợt, đánh giá điểm rèn luyện, lập hồ sơ PDF và ký số',
-  releasedNavigation: { dynamicScopes: ['CA_NHAN', 'LOP'], managementSubMenuIds: ['drl-rounds', 'drl-config'] },
+  releasedNavigation: { dynamicScopes: ['CA_NHAN', 'LOP'], managementSubMenuIds: ['drl-rounds', 'drl-config', 'drl-reconcile'] },
   managementSubMenus: [
     {
       id: 'drl-rounds',

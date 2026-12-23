@@ -257,7 +257,8 @@ class DrlPersistenceIT {
                   ON c.object_id=f.parent_object_id AND c.column_id=f.parent_column_id
                 WHERE OBJECT_NAME(f.parent_object_id) LIKE 'RL%'
                   AND f.parent_object_id NOT IN (OBJECT_ID('dbo.RLBieuMauBienNhan'), OBJECT_ID('dbo.RLDotBienNhan'),
-                                                 OBJECT_ID('dbo.RLDanhSachXetBienNhan'), OBJECT_ID('dbo.RLLenhKy'))
+                                                 OBJECT_ID('dbo.RLDanhSachXetBienNhan'), OBJECT_ID('dbo.RLLenhKy'),
+                                                 OBJECT_ID('dbo.RLDoiSoatKy'))
                 """);
         assertThat(fks).hasSize(29);
         for (var fk : fks) {

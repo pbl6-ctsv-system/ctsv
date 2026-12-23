@@ -3,6 +3,9 @@ package pbl6.ctsv.drl.service.signing;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
+import pbl6.ctsv.drl.repository.signing.DrlSigningCompanion;
+import pbl6.ctsv.drl.repository.signing.DrlSigningFlowRepository;
+import pbl6.ctsv.drl.repository.signing.DrlSigningFlowRepository.Step;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -45,8 +48,7 @@ public final class DrlSigningService {
     public record Outcome(SignResult result, int status, boolean replayed) {}
     private record Target(DrlClassRepository.Classroom classroom, DrlDossierRepository.State dossier,
                           long versionId, String layoutVersion, ManagedDocuments.Document document) {}
-    private record Admission(long attemptId, Target target, ManagedDocuments.Slot slot, SigningIdentity identity,
-                             UUID operation) {}
+    private record Admission(long attemptId, Target target, ManagedDocuments.Slot slot, SigningIdentity identity) {}
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
@@ -60,6 +62,7 @@ public final class DrlSigningService {
     private final DrlSigningPort provider;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final DrlSigningFlowRepository flow;
 
     public DrlSigningService(JdbcTemplate jdbc, PlatformTransactionManager manager, DrlClassRepository classes,
                              DrlDossierRepository dossiers, DrlSigningLedger ledger, FoundationAuthzPort authz, SigningIdentityPort identities,
@@ -77,6 +80,7 @@ public final class DrlSigningService {
         this.provider = provider;
         this.mapper = mapper;
         this.clock = clock;
+        this.flow = new DrlSigningFlowRepository(jdbc);
     }
 
     public View get(UserIdentity actor, long documentId) {
@@ -97,27 +101,91 @@ public final class DrlSigningService {
         } catch (Replay replay) {
             return replay.outcome;
         }
+        var step = tx.execute(status -> flow.load(admission.attemptId()));
         try {
-            ManagedFiles.Pdf input = files.read(admission.target().document().fileId());
-            if (!Objects.equals(input.sha256(), admission.target().document().sha256())) {
-                throw DrlProblem.conflict("DRL_SIGNING_INTEGRITY_CONFLICT", "PDF hiện hành đã thay đổi.");
+            var input = files.read(admission.target().document().fileId());
+            DrlSignedOutput.checkPdf(input.bytes(), admission.target().document().sha256(), admission.slot());
+            var certificate = provider.certificate(actor, admission.identity().email());
+            if (step.documentId() == null) {
+                step = intent(actor, admission, step, "UPLOAD", certificate, input);
+                var document = provider.upload(step.request(), input.bytes());
+                var sent = step;
+                step = tx.execute(status -> flow.uploaded(sent, Objects.requireNonNull(document), false));
             }
-            var signed = provider.sign(input.bytes(), input.sha256(), admission.slot(), actor,
-                    admission.identity().email(), provider.certificate(actor, admission.identity().email()));
-            ManagedFiles.Info output = files.store(DrlDossierService.FILE_SCOPE, admission.operation(), actor.userId(),
-                    signed.bytes(), input.name());
-            tx.executeWithoutResult(status -> {
-                classes.lockClass(admission.target().classroom(), true, "khoa".equals(admission.slot().role()));
-                ledger.completeStub(admission.attemptId(), actor.userId(), output, signed, clock.instant());
+            step = intent(actor, admission, step, "SIGN", certificate, input);
+            var signed = provider.sign(step.request(), input.bytes(), actor);
+            provider.verify(step.request(), signed);
+            var sent = step;
+            var signedAt = provider.signedAt(sent.request());
+            step = tx.execute(status -> flow.received(sent, signed, signedAt));
+            var output = new DrlSignedOutput(files, provider).save(step, input.bytes());
+            var ready = step;
+            var companion = new DrlSigningCompanion(jdbc, files);
+            return new DrlSigningFinalization(companion, tx).commit(ready.id(), snapshot -> {
+                lockSigner(actor, admission);
+                if (snapshot == null) {
+                    flow.pending(ready, true);
+                    return result(admission, "PENDING_SAVE", 202);
+                }
+                companion.requireCurrent(ready.id(), snapshot);
+                flow.complete(ready, output, clock.instant());
+                return result(admission, "SIGNED", 200);
             });
-            return new Outcome(new SignResult(Long.toString(admission.attemptId()), Long.toString(documentId),
-                    Long.toString(slotId), "SIGNED"), 200, false);
-        } catch (DrlProblem failure) {
-            tx.executeWithoutResult(status -> fail(admission.attemptId(), failure.status().value(), failure.errorCode()));
-            throw failure.recorded(false);
         } catch (RuntimeException failure) {
-            tx.executeWithoutResult(status -> fail(admission.attemptId(), 502, "DRL_SIGNING_FAILED"));
-            throw DrlProblem.publicFailure(502, "DRL_SIGNING_FAILED").recorded(false);
+            var last = step;
+            var recorded = tx.execute(status -> {
+                var saved = ledger.find(actor.userId(), key).orElseThrow();
+                if (saved.originalStatus() != null) return saved;
+                if (!java.util.Arrays.equals(last.fence(), saved.fence())) throw DrlProblem.staleIfMatch();
+                if ("CHECK".equals(last.phase()) || (failure instanceof DrlProblem p
+                        && "DRL_SIGNING_REJECTED".equals(p.errorCode()) && !"SAVE".equals(last.phase()))) {
+                    var problem = failure instanceof DrlProblem p ? p : DrlProblem.publicFailure(502, "DRL_SIGNING_FAILED");
+                    flow.failed(last, problem.status().value(), problem.errorCode());
+                } else {
+                    flow.pending(last, failure instanceof IllegalArgumentException || failure instanceof DrlProblem);
+                }
+                return ledger.find(actor.userId(), key).orElseThrow();
+            });
+            // Preserve the committed result even when the signer lost access during I/O.
+            tx.executeWithoutResult(status -> {
+                var current = load(actor, documentId, false);
+                requireDecision(DrlSigner.requireAssigned(actor, assignment(current), admission.slot()), "drl.signing.sign");
+            });
+            if (recorded.originalStatus() >= 400) {
+                if (failure instanceof DrlProblem p) throw p.recorded(false);
+                throw DrlProblem.publicFailure(recorded.originalStatus(), recorded.originalResult()).recorded(false);
+            }
+            if (failure instanceof DrlProblem p && (p.status().value() == 403 || p.status().value() == 404)) throw p;
+            return result(admission, recorded.originalResult(), recorded.originalStatus());
+        }
+    }
+
+    private Outcome result(Admission admission, String state, int status) {
+        return new Outcome(new SignResult(Long.toString(admission.attemptId()),
+                Long.toString(admission.target().document().documentId()),
+                Long.toString(admission.slot().id()), state), status, false);
+    }
+
+    private Step intent(UserIdentity actor, Admission admission, Step step, String phase,
+                        DrlSigningPort.Certificate certificate, ManagedFiles.Pdf input) {
+        var correlation = provider.correlation(phase);
+        return tx.execute(status -> {
+            lockSigner(actor, admission);
+            return flow.intent(step, correlation, phase, certificate, input.id(), input.sha256());
+        });
+    }
+
+    private void lockSigner(UserIdentity actor, Admission admission) {
+        var target = admission.target();
+        classes.lockClass(target.classroom(), true, "khoa".equals(admission.slot().role()));
+        var classroom = classes.find(target.classroom().classRoundId()).orElseThrow(DrlProblem::notFound);
+        var dossier = dossiers.state(classroom.classRoundId());
+        requireScope(actor, classroom, dossier);
+        var role = DrlSigner.requireAssigned(actor, new DrlAccessPolicy.Assignment(classroom.status(), null,
+                classroom.leaderId(), classroom.advisorId(), dossier.representativeId()), admission.slot());
+        requireDecision(role, "drl.signing.sign");
+        if (classroom.status() != RoundStatus.OPEN || classroom.classLockedAt() == null) {
+            throw DrlProblem.forbiddenState("ROUND_READ_ONLY", "Đợt không còn mở ký.");
         }
     }
 
@@ -156,7 +224,7 @@ public final class DrlSigningService {
         SigningIdentity identity = DrlSigner.lockIdentity(identities, actor, accountId);
         long attempt = DrlSigner.start(ledger, identity, assignment(target), target.versionId(), target.document().requestId(),
                 slot, key, fingerprint);
-        return new Admission(attempt, target, slot, identity, UUID.randomUUID());
+        return new Admission(attempt, target, slot, identity);
     }
 
     private static final class Replay extends RuntimeException {
@@ -292,12 +360,5 @@ public final class DrlSigningService {
         } catch (JsonProcessingException failure) {
             throw new IllegalStateException(failure);
         }
-    }
-
-    private void fail(long attemptId, int status, String code) {
-        jdbc.update("""
-                UPDATE dbo.RLLenhKy SET TrangThai=N'FAILED',KetThuc=CapNhat,HttpGoc=?,KetQuaGoc=?
-                WHERE ID=? AND KetThuc IS NULL
-                """, status, code, attemptId);
     }
 }
