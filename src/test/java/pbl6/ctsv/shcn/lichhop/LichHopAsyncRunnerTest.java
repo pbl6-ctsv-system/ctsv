@@ -12,4 +12,10 @@ class LichHopAsyncRunnerTest {
     @Test void exceptionIsConvertedToDurableRequestFailure(){doThrow(new IllegalStateException()).when(service).process(job);runner.run(job);verify(service).fail(eq(job),anyString());}
     @Test void cleanupRetriesAreBoundedAndWatchdogRemainsAvailable(){doThrow(new IllegalStateException()).when(service).process(job);doThrow(new IllegalStateException()).when(service).fail(eq(job),anyString());runner.run(job);verify(service,times(3)).fail(eq(job),anyString());runner.tick();verify(service).recoverStale();}
     @Test void successfulRequestDoesNotInvokeFailureCleanup(){runner.submit(job);verify(service).process(job);verify(service,never()).fail(any(),anyString());}
+
+    @Test void revokedJobRecordsPermissionReasonForItsCleanup(){
+        doThrow(new pbl6.ctsv.shcn.lichhop.exception.LichHopFailure(403,"PERMISSION_REVOKED_OR_CHANGED")).when(service).process(job);
+        runner.run(job);
+        verify(service).fail(eq(job),contains("Quyền xếp lịch"));
+    }
 }

@@ -59,8 +59,8 @@ abstract class TongHopHttpSupport {
             facultyA=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hien_dien_nguon,he_thong_nguon_id) VALUES(?,N'Khoa A',N'khoa',1,?)",A,provider);
             facultyB=id("INSERT dbo.don_vi(ma,ten,loai_don_vi,dang_hien_dien_nguon,he_thong_nguon_id) VALUES(?,N'Khoa B',N'khoa',1,?)",B,provider);
             jdbc.update("INSERT dbo.lop_sinh_hoat(ma,ten,khoa_quan_ly_id,he_thong_nguon_id,dang_hien_dien_nguon) VALUES(?,N'Lớp thường',?,?,1),(?,N'Lớp rèn luyện',?,?,1)",L1,facultyA,provider,L2,facultyB,provider);
-            long teacher=id("INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id) VALUES(?,N'Giảng viên thử nghiệm',?)",GV,provider);
-            for(long unit:List.of(facultyA,facultyB))jdbc.update("INSERT dbo.qua_trinh_cong_tac(can_bo_id,don_vi_id,trang_thai_cong_tac,hieu_luc_tu,he_thong_nguon_id) VALUES(?,?,N'SYNTH_ACTIVE','2020-01-01',?)",teacher,unit,provider);
+            id("INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id,don_vi_nguon_id) VALUES(?,N'Giảng viên thử nghiệm A',?,?)",GV,provider,facultyA);
+            id("INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id,don_vi_nguon_id) VALUES(?,N'Giảng viên thử nghiệm B',?,?)",GV+"B",provider,facultyB);
             cv=actor("shcn_chuyen_vien",null,"SHCN",List.of("read","prepare","submit"));pp=actor("shcn_pho_phong",null,"SHCN",List.of("read","confirm"));bgh=actor("shcn_pho_hieu_truong",null,"SHCN",List.of("read","sign"));
             head=actor("shcn_truong_khoa",facultyA,"SHCN",List.of());headB=actor("shcn_truong_khoa",facultyB,"SHCN",List.of());lecturer=actor("shcn_giang_vien",facultyA,"SHCN",List.of());mghp=actor("mghp_pho_phong",null,"MGHP",List.of());admin=actor("AUTH_ADMIN",null,"CTSV",List.of());
         }
@@ -84,7 +84,7 @@ abstract class TongHopHttpSupport {
     String year(){String y="Y"+UUID.randomUUID().toString().substring(0,12);jdbc.update("INSERT dbo.hoc_ky(ma,ten,he_thong_nguon_id,nam_hoc_nguon,dang_hien_dien_nguon) VALUES(?,N'Synthetic semester',?,?,1)",y,provider,y);return y;}
     long facultyDraft(String faculty,String year,String cls){
         long root=id("INSERT shcn.shcn_danh_sach_phan_cong_khoa(ma_khoa,nam_hoc,phien_ban,trang_thai,hieu_luc_tu,ma_nguoi_lap,ngay_tao,ngay_cap_nhat) VALUES(?,?,1,'NHAP',SYSUTCDATETIME(),?,SYSUTCDATETIME(),SYSUTCDATETIME())",faculty,year,head.account().toString());
-        jdbc.update("INSERT shcn.shcn_phan_cong_gvcn_khoa(ma_danh_sach_khoa,ma_lop,ma_giao_vien,ngay_tao,ngay_cap_nhat) VALUES(?,?,?,SYSUTCDATETIME(),SYSUTCDATETIME())",root,cls,GV);return root;
+        jdbc.update("INSERT shcn.shcn_phan_cong_gvcn_khoa(ma_danh_sach_khoa,ma_lop,ma_giao_vien,ngay_tao,ngay_cap_nhat) VALUES(?,?,?,SYSUTCDATETIME(),SYSUTCDATETIME())",root,cls,B.equals(faculty)?GV+"B":GV);return root;
     }
     void sendFaculty(long id){jdbc.update("DECLARE @now datetimeoffset(7)=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'); UPDATE shcn.shcn_danh_sach_phan_cong_khoa SET trang_thai='DA_GUI_CHUYEN_VIEN',ngay_gui_chuyen_vien=@now,hieu_luc_tu=@now,ngay_cap_nhat=@now WHERE id=?",id);}
     Reply call(String method,String path,Actor actor,JsonNode body)throws Exception{

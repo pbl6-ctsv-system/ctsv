@@ -35,7 +35,11 @@ public final class BghSigningService {
         PhanCongTongHopReferencePort ref,PhanCongSigningOptions options,ManagedFiles files,LongConsumer trigger,BooleanSupplier caConfigured){
         this.business=business;this.roots=roots;this.repo=repo;this.ref=ref;this.options=options;this.files=files;this.trigger=trigger;this.caConfigured=caConfigured;
     }
-    public HoSoKyTongHopDTO hoSo(AuthAccess.Principal principal,Supplier<Long> id){return hydrate(business.thucHien(principal,READ,a->compose(a,business.locked(id.get(),null,null))));}
+    public HoSoKyTongHopDTO hoSo(AuthAccess.Principal principal,Supplier<Long> id){
+        var before=business.thucHien(principal,READ,a->compose(a,business.locked(id.get(),null,null)));
+        var hydrated=hydrate(before);
+        return business.thucHien(principal,READ,a->{var latest=compose(a,business.locked(Long.parseLong(before.id()),null,null));if(!before.version().equals(latest.version()))throw conflict("VERSION_CONFLICT");return hydrated;});
+    }
     private record Prepared(long rootId,KySo command,DocVersionRow doc,RequestRow request,StepRow step,ResolvedPlan plan) {}
     public HoSoKyTongHopDTO kySo(AuthAccess.Principal principal,Supplier<Long> path,Supplier<KySo> input){
         var pre=business.thucHien(principal,SIGN,a->{
@@ -78,6 +82,7 @@ public final class BghSigningService {
             var document=roots.document(root).orElseThrow(()->conflict("RECONCILIATION_UNAVAILABLE"));
             var req=repo.requestByVersion(document.versionId()).orElseThrow(()->conflict("RECONCILIATION_UNAVAILABLE"));repo.lockRequest(req.id());
             var work=repo.latestWork(req.id()).orElseThrow(()->conflict("RECONCILIATION_UNAVAILABLE"));
+            if(!ownsConsent(a,work,repo.singleStep(req.id()),req.id()))throw new pbl6.ctsv.shcn.phancongtonghop.exception.PhanCongTongHopFailure(403,"PERMISSION_DENIED");
             if(!repo.canReconcile(work))throw conflict("RECONCILIATION_UNAVAILABLE");
             boolean release=repo.safePreDispatch(work);
             if(release)repo.releaseForNewConsent(id,command.expectedVersion(),work);else repo.resumePostReceipt(id,command.expectedVersion(),work);
@@ -85,6 +90,10 @@ public final class BghSigningService {
             return new Reconciled(compose(a,business.locked(id,null,null)),release?null:req.id());
         });
         if(result.request()!=null)start(result.request());return hydrate(result.dossier());
+    }
+    private static boolean ownsConsent(Actor actor,WorkRow work,StepRow step,long request){
+        return work.requestId()==request&&work.stepId()==step.id()&&java.util.Objects.equals(step.userId(),actor.userId())
+            &&work.principal()!=null&&work.principal().accountId().toString().equals(actor.accountId());
     }
     private void start(long request){try{trigger.accept(request);}catch(RejectedExecutionException e){LoggerFactory.getLogger(BghSigningService.class).warn("BGH request {} remains queued for scheduler",request);}}
     private HoSoKyTongHopDTO compose(Actor actor,DanhSachPhanCongTongHop root){
@@ -99,7 +108,7 @@ public final class BghSigningService {
                 if(output!=null)signed=placeholder(output.fileId());
                 var work=repo.latestWork(req.id());var box=step.box();boolean waiting="CHO_BGH_KY".equals(root.getTrangThai())&&actor.sign();
                 var dto=new BuocKyDTO(step.state(),step.name(),step.email(),output==null?null:output.signedAtIso(),step.serial(),box==null?null:box.page(),box==null?null:box.x(),box==null?null:box.y(),box==null?null:box.width(),box==null?null:box.height());
-                request=new YeuCauKyDTO(Long.toString(req.id()),req.state(),req.mode(),req.error(),waiting&&original!=null&&"prepared".equals(req.state())&&"waiting".equals(step.state()),waiting&&work.map(repo::canReconcile).orElse(false),dto);
+                request=new YeuCauKyDTO(Long.toString(req.id()),req.state(),req.mode(),req.error(),waiting&&original!=null&&"prepared".equals(req.state())&&"waiting".equals(step.state()),waiting&&work.filter(w->ownsConsent(actor,w,step,req.id())).map(repo::canReconcile).orElse(false),dto);
             }
         }
         return new HoSoKyTongHopDTO(root.getId().toString(),Base64.getEncoder().encodeToString(root.getPhienBanGhi()),root.getNamHoc(),root.getTrangThai(),original,signed,request,repo.history(root.getId()));

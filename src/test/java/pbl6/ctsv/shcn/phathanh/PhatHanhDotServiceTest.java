@@ -7,6 +7,9 @@ import org.springframework.transaction.*;
 import org.springframework.transaction.support.*;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.FoundationAccess;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort.*;
+import pbl6.ctsv.shcn.shared.access.ShcnManagementAccess;
 import pbl6.ctsv.shcn.dotsinhhoat.entity.*;
 import pbl6.ctsv.shcn.dotsinhhoat.reference.*;
 import pbl6.ctsv.shcn.dotsinhhoat.repository.*;
@@ -21,6 +24,9 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class PhatHanhDotServiceTest {
+ final FoundationAuthzPort authz=mock(FoundationAuthzPort.class);
+ void grant(String... codes){var values=Set.of(codes);when(authz.checkManagement(eq(31L),eq(SubsystemCode.SHCN),anyString())).thenAnswer(c->
+  values.contains(c.getArgument(2))?AuthorizationDecision.allow():AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED));}
  final FoundationAccess access=mock(FoundationAccess.class);
  final DotRepository dots=mock(DotRepository.class);final MauRepository templates=mock(MauRepository.class);
  final DotReference audience=mock(DotReference.class);final ShcnParticipantRolePort roles=mock(ShcnParticipantRolePort.class);
@@ -29,11 +35,11 @@ class PhatHanhDotServiceTest {
  final AuthAccess.Principal principal=new AuthAccess.Principal("ctsv",UUID.randomUUID(),1);
  final FoundationAccess.Identity who=new FoundationAccess.Identity(31L,null,principal);
  final byte[] version={0,0,0,0,0,0,0,1};final Tx tx=new Tx();
- final PhatHanhDotService service=new PhatHanhDotService(tx,access,dots,templates,new MauRequests(),audience,roles,repo,writer,Clock.fixed(Instant.parse("2026-12-14T00:00:00Z"),ZoneOffset.UTC));
+ final PhatHanhDotService service=new PhatHanhDotService(tx,access,dots,templates,new MauRequests(),audience,roles,repo,writer,Clock.fixed(Instant.parse("2026-12-14T00:00:00Z"),ZoneOffset.UTC),new ShcnManagementAccess(authz));
  ClassRow row(String code,Long teacher){return new ClassRow(9,40,code,"Lớp "+code,"CNTT","GV01","Nguyễn Văn A",teacher,"DA_XEP_LICH",LocalDate.of(2026,12,20),11,12,"OFFLINE","A101");}
  ClassPresidentIdentity president(long user){return new ClassPresidentIdentity(user,user+100,UUID.randomUUID(),"SV"+user,"Lớp trưởng","p@example.test","L1");}
  @BeforeEach void setup(){
-  when(access.identify(principal,true)).thenReturn(who);when(repo.permissions(who)).thenReturn(new Permissions(true,true));
+  when(access.identify(principal,true)).thenReturn(who);grant("shcn.dot.publish");
   when(dots.find(7,true)).thenReturn(root);when(root.getTrangThai()).thenReturn("DA_DUYET_KY");when(root.getPhienBanGhi()).thenReturn(version);when(root.getMaHocKy()).thenReturn("2610");when(root.getTenDot()).thenReturn("Đợt 1");
   when(repo.verifiedNotice(7)).thenReturn(true);when(repo.classes(7)).thenReturn(List.of(row("L1",50L)));
   when(repo.semesterName("2610")).thenReturn("Học kỳ I");when(templates.find(7)).thenReturn(template);when(template.id()).thenReturn(2L);when(template.state()).thenReturn("NHAP");when(template.name()).thenReturn("Biên bản sinh hoạt chủ nhiệm");when(templates.sections(2)).thenReturn(TemplateDictionary.defaults());
@@ -50,10 +56,10 @@ class PhatHanhDotServiceTest {
  @Test void CV10_UNIT_06_emptyOrIncompleteScheduleBlocked(){when(repo.classes(7)).thenReturn(List.of());fails("SHCN_CHUA_DU_LICH_HOP",()->service.publish(principal,()->7,()->version));}
  @Test void CV10_UNIT_07_missingTemplateBlocked(){when(templates.find(7)).thenReturn(null);fails("SHCN_CHUA_CO_MAU_BIEN_BAN",()->service.publish(principal,()->7,()->version));}
  @Test void CV10_UNIT_08_staleAndReplayDoNotWrite(){fails("VERSION_CONFLICT",()->service.publish(principal,()->7,()->new byte[8]));when(root.getTrangThai()).thenReturn("DA_PHAT_HANH");fails("SHCN_DOT_DA_PHAT_HANH",()->service.publish(principal,()->7,()->version));}
- @Test void CV10_UNIT_09_authorizationPrecedesParsing(){when(repo.permissions(who)).thenReturn(new Permissions(true,false));fails("FORBIDDEN",()->service.publish(principal,()->{throw new AssertionError("No parsing");},()->version));verifyNoInteractions(dots);}
+ @Test void CV10_UNIT_09_authorizationPrecedesParsing(){grant("shcn.dot.manage");fails("PERMISSION_DENIED",()->service.publish(principal,()->{throw new AssertionError("No parsing");},()->version));verifyNoInteractions(dots);}
  @Test void CV10_UNIT_10_publishLocksWritesCasAndAudits(){var r=service.publish(principal,()->7,()->version);assertThat(r.soThongBao()).isEqualTo(1);assertThat(r.soNguoiNhan()).isEqualTo(2);var order=inOrder(repo,writer);order.verify(repo).lockTemplate(eq(7L),any());order.verify(writer).write(eq(7L),eq(31L),any(),any(),eq("Đợt 1"),eq("Học kỳ I"),eq("Biên bản sinh hoạt chủ nhiệm"),anyString(),any());order.verify(repo).publish(eq(7L),eq(version),eq(principal.accountId().toString()),eq(80L),any());order.verify(repo).audit(eq(31L),eq(7L),any());}
  @Test void CV10_UNIT_11_contentContainsScheduleAndNoPdfLink(){String content=ShcnNotificationWriter.content("Đợt 1","Học kỳ I",row("L1",50L),"Mẫu biên bản");assertThat(content).contains("Đợt 1","Học kỳ I","Lớp L1","2026-12-20","11–12","A101","Nguyễn Văn A","Mẫu biên bản").doesNotContain(".pdf","/tep/","thong-bao/");}
- @Test void CV10_UNIT_12_readRequiresGlobalCapability(){when(repo.permissions(who)).thenReturn(new Permissions(false,false));fails("FORBIDDEN",()->service.check(principal,()->7));verifyNoInteractions(dots);}
+ @Test void CV10_UNIT_12_readRequiresGlobalCapability(){grant();fails("PERMISSION_DENIED",()->service.check(principal,()->7));verifyNoInteractions(dots);}
  @Test void CV10_UNIT_13_delayedStudentsUseReceivingClassDeduplicatePresidentAndCountMissingAccounts(){
   var old=new SemesterAudienceResolver.Member(160,"SV60","Lớp trưởng",41,"OLD","Lớp cũ",1L,"K26","2026","THUONG","0","0","0");
   var moved=new SemesterAudienceResolver.Member(160,"SV60","Lớp trưởng",40,"L1","Lớp mới",1L,"K26","2026","TRE_TIEN_DO",null,null,null);
@@ -86,5 +92,12 @@ class PhatHanhDotServiceTest {
  @Test void CV10_UNIT_19_unfinishedScheduleNeverWrites(){var r=row("L1",50L);when(repo.classes(7)).thenReturn(List.of(new ClassRow(r.id(),r.classId(),r.maLop(),r.tenLop(),r.maKhoa(),r.maGiaoVien(),r.tenGiaoVien(),r.teacherUser(),"CHUA_XEP_LICH",null,null,null,"ONLINE",null)));fails("SHCN_CHUA_DU_LICH_HOP",()->service.publish(principal,()->7,()->version));}
  @Test void CV10_UNIT_20_batchFailureDoesNotReachRoundOrAudit(){doThrow(new IllegalStateException("batch failed")).when(writer).write(anyLong(),anyLong(),any(),any(),anyString(),anyString(),anyString(),anyString(),any());assertThatThrownBy(()->service.publish(principal,()->7,()->version)).hasMessage("batch failed");verify(repo,never()).publish(anyLong(),any(),anyString(),anyLong(),any());verify(repo,never()).audit(anyLong(),anyLong(),any());}
  @Test void CV10_UNIT_21_invalidTemplateTitleIsNotPublishable(){when(template.name()).thenReturn(" ");fails("SHCN_CHUA_CO_MAU_BIEN_BAN",()->service.publish(principal,()->7,()->version));}
+ @Test void manageReadsChecksButCannotPublish(){
+  grant("shcn.dot.manage");assertThat(service.check(principal,()->7).dotId()).isEqualTo("7");
+  fails("PERMISSION_DENIED",()->service.publish(principal,()->7,()->version));
+ }
+ @Test void legacyReadDoesNotReadReadiness(){
+  grant("shcn.dot.read");fails("PERMISSION_DENIED",()->service.check(principal,()->7));verifyNoInteractions(dots);
+ }
  static class Tx extends AbstractPlatformTransactionManager {protected Object doGetTransaction(){return new Object();}protected void doBegin(Object t,TransactionDefinition d){}protected void doCommit(DefaultTransactionStatus s){}protected void doRollback(DefaultTransactionStatus s){}}
 }

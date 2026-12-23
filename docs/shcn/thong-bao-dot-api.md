@@ -2,11 +2,11 @@
 
 Cập nhật giao diện/PDF theo owner 14/12/2026: Thông báo dùng trình xem liên tục và compact khi không chọn vùng ký; người đang ký vẫn dùng từng trang. Không còn form căn cứ ở tab này, API PATCH căn cứ giữ nguyên cho bước phát hành sau. Đợt mới tự điền lần sinh hoạt trong cùng transaction tạo đợt (contract đợt 2.5.0); Phụ lục bỏ tên đợt dài khi thiếu lần, chuẩn hóa prefix “Lần”/“số”. Các file đã ký/đã ghép trước đó không bị render lại. [Bàn giao](specialist-ui-20261214.md).
 
-Cập nhật theo `UPDATE_UI_PHO_PHONG_SHCN.md` ngày 13/12/2026, OpenAPI **1.3.0**: xuất Excel chỉ dành cho capability `shcn.thongBaoDot.prepare`. Người chỉ có `thongBaoDot.read`/`lichHop.read` (gồm Phó phòng thuần) nhận **403 FORBIDDEN**, trước parse/lookup. Người kiêm chuyên viên có prepare tiếp tục xuất được. Không đổi endpoint, DTO, quyền xem PDF hoặc ký/trả lại; không sửa tài khoản/catalog quyền.
+Cập nhật Authz ngày 23/12/2026, OpenAPI **2.0.0**. Năm API dùng [ShcnNoticeAccess](../../src/main/java/pbl6/ctsv/shcn/shared/access/ShcnNoticeAccess.java) với `FoundationAuthzPort`. `shcn.thongBaoDot.manage` gom quyền xem, ghép, xóa nháp, trình và xuất Excel. `shcn.thongBaoDot.approveSign` cho phép xem phục vụ duyệt và xử lý ở [bốn API ký](pho-phong-signing-api.md). Lỗi 403 giữ `code` và `authzAction` của Authz. Các mã quyền cũ không còn được dùng để cấp quyền ở nhóm này.
 
 PP-03 đã bổ sung [bốn operation hồ sơ/trả lại/ký/đối soát](pho-phong-signing-api.md), với OpenAPI riêng `pho-phong-signing.openapi.json`; năm operation CV-08 dưới đây giữ nguyên. Kết quả thực chạy và giới hạn kiểm ghi/CA thật: [bàn giao PP-03](pp03-20261210.md).
 
-CVPP-09 bổ sung ba boolean bắt buộc `canPrepare`, `canSubmit`, `canApproveSign` vào response GET danh sách `{hienHanh,items,...}` (OpenAPI 1.2.0). Các cờ lấy từ cùng Actor Auth/Foundation có scope SHCN toàn trường đang hiệu lực trong transaction đọc; không suy từ tên vai trò hoặc trạng thái. Không thay request, endpoint, permission hoặc cách lọc nháp. Frontend mặc định không cho ghi khi chưa nhận được cờ quyền. [Bàn giao frontend](cvpp09-20261210.md).
+CVPP-09 bổ sung ba boolean bắt buộc `canPrepare`, `canSubmit`, `canApproveSign` vào response GET danh sách `{hienHanh,items,...}` (OpenAPI 1.2.0). Các cờ lấy từ cùng quyết định Authz có scope SHCN toàn trường đang hiệu lực trong transaction đọc; không suy từ tên vai trò hoặc trạng thái. Phó phòng chỉ xem khi đợt đã trình duyệt hoặc đã trả lại, duyệt ký hay phát hành. Frontend mặc định không cho ghi khi chưa nhận được cờ quyền. [Bàn giao frontend](cvpp09-20261210.md).
 
 Nguồn được giao: `NGHIEP_VU/TASKS_SHCN_PHA2.md` §SHCN-CV-08 (10/12/2026), hồ sơ tài liệu ký số SHCN, schema V1–V81. Consumer: CVPP-09; bước ký/hoàn trả: PP-03. Không thay Shared Files, Auth hoặc migration.
 
@@ -18,11 +18,11 @@ Mọi API dùng Bearer, scope SHCN toàn trường còn hiệu lực ở cả Au
 
 | Domain | Function | Description | URL/API | Method | Authorization | Header | RequestParam | RequestBody | Response | Reference |
 |---|---|---|---|---|---|---|---|---|---|---|
-| SHCN | Thông báo | Hiện hành/lịch sử | `/api/shcn/dot-sinh-hoat/{dotId}/thong-bao` | GET | `thongBaoDot.read` | Bearer | — | — | 200 `{hienHanh,items}` | CV-08 §6 |
-| SHCN | Thông báo | Upload và ghép | cùng URL | POST | `thongBaoDot.prepare` | Bearer, multipart | — | duy nhất `file`, application/pdf | 201 DTO | CV-08 §6 |
-| SHCN | Thông báo | Xóa nháp | URL trên + `/{id}` | DELETE | `thongBaoDot.prepare` | Bearer, If-Match `"version"` | — | — | 204 | CV-08 §6 |
-| SHCN | Thông báo | Trình Phó phòng | URL trên + `/{id}/trinh-pho-phong` | POST | `thongBaoDot.submit` | Bearer, JSON | — | `{version,daXemTruocPdf:true}` | 200 DTO | CV-08 §6 |
-| SHCN | Lịch họp | Xuất đối chiếu | `/api/shcn/dot-sinh-hoat/{dotId}/lich-hop/xuat-excel` | GET | `thongBaoDot.prepare` | Bearer | — | — | 200 XLSX, attachment `lich-hop-shcn-dot-{dotId}.xlsx` | Owner 13/12/2026 |
+| SHCN | Thông báo | Hiện hành/lịch sử | `/api/shcn/dot-sinh-hoat/{dotId}/thong-bao` | GET | `thongBaoDot.manage hoặc thongBaoDot.approveSign` | Bearer | — | — | 200 `{hienHanh,items}` | CV-08 §6 |
+| SHCN | Thông báo | Upload và ghép | cùng URL | POST | `thongBaoDot.manage` | Bearer, multipart | — | duy nhất `file`, application/pdf | 201 DTO | CV-08 §6 |
+| SHCN | Thông báo | Xóa nháp | URL trên + `/{id}` | DELETE | `thongBaoDot.manage` | Bearer, If-Match `"version"` | — | — | 204 | CV-08 §6 |
+| SHCN | Thông báo | Trình Phó phòng | URL trên + `/{id}/trinh-pho-phong` | POST | `thongBaoDot.manage` | Bearer, JSON | — | `{version,daXemTruocPdf:true}` | 200 DTO | CV-08 §6 |
+| SHCN | Lịch họp | Xuất đối chiếu | `/api/shcn/dot-sinh-hoat/{dotId}/lich-hop/xuat-excel` | GET | `thongBaoDot.manage` | Bearer | — | — | 200 XLSX, attachment `lich-hop-shcn-dot-{dotId}.xlsx` | Owner 13/12/2026 |
 | SHCN | Mẫu | Đọc/lưu cấu hình hành chính | `/api/shcn/dot-sinh-hoat/{dotId}/mau-bien-ban` | GET/PUT | quyền mẫu hiện hữu | như API mẫu | — | PUT thêm `cauHinhHanhChinh` tùy chọn | MauDTO thêm cấu hình | CV-08 §2 |
 | SHCN | Mẫu | Bổ sung căn cứ thông báo | URL mẫu + `/hanh-chinh` | PATCH | quyền prepare mẫu hiện hữu | Bearer, JSON | — | `{expectedVersion,canCuThongBao}` | 200 MauDTO | CV-08 §2 |
 

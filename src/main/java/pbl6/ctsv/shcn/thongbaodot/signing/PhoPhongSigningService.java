@@ -8,6 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.*;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.FoundationAccess;
+import pbl6.ctsv.shcn.shared.access.ShcnNoticeAccess;
 import pbl6.ctsv.shared.ca.*;
 import pbl6.ctsv.shared.files.*;
 import pbl6.ctsv.shcn.dotsinhhoat.repository.DotRepository;
@@ -23,11 +24,11 @@ import static pbl6.ctsv.shcn.thongbaodot.signing.PhoPhongSigningRepository.*;
 
 /** Local consent and CAS; every file/CA call is outside the two authorization transactions. */
 public final class PhoPhongSigningService {
- private final TransactionTemplate tx;private final FoundationAccess identities;private final ThongBaoDotReferencePort ref;private final DotRepository dots;private final PhoPhongSigningRepository repo;private final ManagedFiles files;private final PhanCongSigningOptions options;private final LongConsumer trigger;private final BooleanSupplier configured;
- public PhoPhongSigningService(PlatformTransactionManager manager,FoundationAccess identities,ThongBaoDotReferencePort ref,DotRepository dots,PhoPhongSigningRepository repo,ManagedFiles files,PhanCongSigningOptions options,LongConsumer trigger,BooleanSupplier configured){this.tx=new TransactionTemplate(manager);this.identities=identities;this.ref=ref;this.dots=dots;this.repo=repo;this.files=files;this.options=options;this.trigger=trigger;this.configured=configured;}
+ private final TransactionTemplate tx;private final FoundationAccess identities;private final ShcnNoticeAccess access;private final DotRepository dots;private final PhoPhongSigningRepository repo;private final ManagedFiles files;private final PhanCongSigningOptions options;private final LongConsumer trigger;private final BooleanSupplier configured;
+ public PhoPhongSigningService(PlatformTransactionManager manager,FoundationAccess identities,ShcnNoticeAccess access,DotRepository dots,PhoPhongSigningRepository repo,ManagedFiles files,PhanCongSigningOptions options,LongConsumer trigger,BooleanSupplier configured){this.tx=new TransactionTemplate(manager);this.identities=identities;this.access=access;this.dots=dots;this.repo=repo;this.files=files;this.options=options;this.trigger=trigger;this.configured=configured;}
  public <T>T execute(AuthAccess.Principal principal,boolean write,Function<Actor,T> action){
   if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Signing service owns its transactions");
-  return tx.execute(s->{var actor=ref.permissions(identities.identify(principal,true));if(write?!actor.approveSign():!actor.read())throw new ThongBaoDotFailure(403,"FORBIDDEN");return action.apply(actor);});
+  return tx.execute(s->{var actor=access.require(identities.identify(principal,true),write?ShcnNoticeAccess.Action.APPROVE:ShcnNoticeAccess.Action.READ);return action.apply(actor);});
  }
  private NoticeRow lock(long dot,long id,byte[] version,boolean waiting){
   var root=dots.find(dot,true);var notice=repo.lockNotice(dot,id);
@@ -41,7 +42,17 @@ public final class PhoPhongSigningService {
   if("unknown".equals(q.state())||repo.latestWork(q.id()).map(WorkRow::externalMayHaveChanged).orElse(false))throw conflict("SHCN_CAN_DOI_SOAT_KY");
   if(!"prepared".equals(q.state())||!"waiting".equals(repo.singleStep(q.id()).state()))throw conflict("SIGNING_NOT_READY");
  }
- public HoSoKy hoSo(AuthAccess.Principal p,long dot,long id){return hydrate(execute(p,false,a->compose(a,lock(dot,id,null,false))));}
+ public HoSoKy hoSo(AuthAccess.Principal p,long dot,long id){
+  var before=execute(p,false,a->compose(a,lock(dot,id,null,false)));
+  var hydrated=hydrate(before);
+  return execute(p,false,a->{
+   var current=compose(a,lock(dot,id,null,false));
+   if(!current.version().equals(before.version()))throw conflict("VERSION_CONFLICT");
+   return new HoSoKy(current.dotId(),current.id(),current.version(),current.trangThai(),current.soTrangThongBao(),
+    current.choPhepKy()&&hydrated.tepGoc()!=null&&hydrated.tepGoc().ready(),current.choPhepTraLai(),current.choPhepDoiSoat(),
+    hydrated.tepGoc(),hydrated.tepDaKy(),current.yeuCauKy(),current.lichSu());
+  });
+ }
  private record Preparation(NoticeRow notice,RequestRow request,StepRow step,DocVersionRow doc,ResolvedPlan plan,Sign command){}
  private ResolvedPlan plan(Actor actor,RequestRow request){
   if(!configured.getAsBoolean())throw new ShcnSigningFailure(503,"SIGNING_CONFIGURATION_REQUIRED");var plan=options.resolve(repo.profile(actor.userId()));
@@ -60,18 +71,24 @@ public final class PhoPhongSigningService {
  }
  public HoSoKy traLai(AuthAccess.Principal p,long dot,long id,Supplier<Reason> input){return hydrate(execute(p,true,a->{var c=input.get();var n=lock(dot,id,c.version(),true);var q=request(n);ready(q);repo.returnNotice(n,q.id(),a.userId(),a.accountId(),c.lyDo());return compose(a,lock(dot,id,null,false));}));}
  public HoSoKy doiSoat(AuthAccess.Principal p,long dot,long id,Supplier<Reason> input){
-  var result=execute(p,true,a->{var c=input.get();var n=lock(dot,id,c.version(),true);var q=request(n);var w=repo.latestWork(q.id()).orElseThrow(()->conflict("RECONCILIATION_UNAVAILABLE"));if(!repo.canReconcile(w))throw conflict("RECONCILIATION_UNAVAILABLE");
+  var result=execute(p,true,a->{var c=input.get();var n=lock(dot,id,c.version(),true);var q=request(n);var w=repo.latestWork(q.id()).orElseThrow(()->conflict("RECONCILIATION_UNAVAILABLE"));var step=repo.singleStep(q.id());
+   if(!ownsConsent(a,w,step,q.id()))throw new ThongBaoDotFailure(403,"PERMISSION_DENIED");
+   if(!repo.canReconcile(w))throw conflict("RECONCILIATION_UNAVAILABLE");
    if(repo.findReceipt(w.id()).isPresent())repo.resumePostReceipt(id,n.version(),w);else if(w.externalMayHaveChanged())repo.resumeUnknown(id,n.version(),w);else repo.releaseForNewConsent(id,n.version(),w);
    repo.audit(a.userId(),"PHO_PHONG_DOI_SOAT_KY_THONG_BAO",id,c.lyDo());return new AbstractMap.SimpleImmutableEntry<>(compose(a,lock(dot,id,null,false)),q.id());});start(result.getValue());return hydrate(result.getKey());
  }
+ private static boolean ownsConsent(Actor actor,WorkRow work,StepRow step,long request){
+  return work.requestId()==request&&Objects.equals(step.userId(),actor.userId())&&step.id()==work.stepId()
+   &&work.principal()!=null&&work.principal().accountId().toString().equals(actor.accountId());
+ }
  private void start(long request){try{trigger.accept(request);}catch(RejectedExecutionException e){LoggerFactory.getLogger(getClass()).warn("PP signing request {} remains durably queued",request);}}
  private HoSoKy compose(Actor actor,NoticeRow n){
-  if("NHAP".equals(n.state())&&!actor.prepare())throw new ThongBaoDotFailure(404,"NOT_FOUND");
+  access.requireVisible(actor,dots.find(n.dot(),true).getTrangThai(),n.state());
   var q=repo.requestByVersion(n.documentVersion()).orElse(null);TepDTO signed=null;YeuCauKyDTO request=null;boolean sign=false,reconcile=false,returned=false;
   if(q!=null){var s=repo.singleStep(q.id());var out=repo.verifiedOutput(q.id()).orElse(null);if(out!=null)signed=placeholder(out.fileId());var box=s.box();
    request=new YeuCauKyDTO(Long.toString(q.id()),q.state(),q.mode(),q.error(),new BuocKyDTO(s.state(),s.name(),s.email(),out==null?null:out.signedAtIso(),s.serial(),box==null?n.noticePages():box.page(),box==null?null:box.x(),box==null?null:box.y(),box==null?null:box.width(),box==null?null:box.height()));
    boolean waiting=actor.approveSign()&&"CHO_PHO_PHONG_DUYET_KY".equals(n.state());var work=repo.latestWork(q.id());boolean unknown=work.map(WorkRow::externalMayHaveChanged).orElse(false);
-   sign=waiting&&"prepared".equals(q.state())&&"waiting".equals(s.state())&&!unknown;returned=sign;reconcile=waiting&&work.map(repo::canReconcile).orElse(false);
+   sign=waiting&&"prepared".equals(q.state())&&"waiting".equals(s.state())&&!unknown;returned=sign;reconcile=waiting&&work.filter(w->ownsConsent(actor,w,s,q.id())).map(repo::canReconcile).orElse(false);
   }
   return new HoSoKy(Long.toString(n.dot()),Long.toString(n.id()),Base64.getEncoder().encodeToString(n.version()),n.state(),n.noticePages(),sign,returned,reconcile,placeholder(n.file()),signed,request,repo.history(n.id()));
  }

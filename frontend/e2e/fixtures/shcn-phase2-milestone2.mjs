@@ -26,12 +26,12 @@ export function workbook(rows){
 }
 export const units=[{ma:'115',ten:'P. Đào tạo và BĐCL',nhom:'PHONG_BAN'},{ma:'119',ten:'Trung tâm Học liệu',nhom:'PHONG_BAN'},{ma:'105',ten:'K. Điện',nhom:'KHOA'}];
 const now='2026-12-16T02:00:00Z',version=n=>Buffer.from(String(n).padStart(8,'0')).toString('base64');
-export function functions(role){return ({president:['shcn.bienBanLop.read','shcn.bienBanLop.prepare','shcn.bienBanLop.signLopTruong'],lecturer:['shcn.bienBanLop.read','shcn.bienBanLop.signGvcn'],secretary:['shcn.baoCaoKhoa.read','shcn.baoCaoKhoa.prepare','shcn.baoCaoKhoa.signThuKy'],head:['shcn.baoCaoKhoa.read','shcn.baoCaoKhoa.signTruongKhoa'],specialist:['shcn.dot.read','shcn.kienNghi.read','shcn.kienNghi.manage','shcn.kienNghi.export'],readonly:['shcn.dot.read','shcn.kienNghi.read'],manager:['shcn.dot.read','shcn.kienNghi.read','shcn.kienNghi.manage'],denied:[]}[role]??[]).map(code=>({code,active:true}));}
+export function functions(role){return ({president:['shcn.bienBanLop.read','shcn.bienBanLop.prepare','shcn.bienBanLop.signLopTruong'],lecturer:['shcn.bienBanLop.read','shcn.bienBanLop.signGvcn'],secretary:['shcn.baoCaoKhoa.read','shcn.baoCaoKhoa.prepare','shcn.baoCaoKhoa.signThuKy'],head:['shcn.baoCaoKhoa.read','shcn.baoCaoKhoa.signTruongKhoa'],specialist:[],readonly:['shcn.kienNghi.read'],manager:[],denied:[]}[role]??[]).map(code=>({code,active:true}));}
 export function createFixture(){
  const pdfs=new Map(['11','12','13','21','22','23','24'].map(id=>[id,syntheticPdf('FILE '+id)]));
  const state={minutes:{id:null,version:null,trangThai:'CHUA_LAP',tongSoSv:null,soSvCoMat:null,soSvVangMat:null,noiDung:{NOI_DUNG:{ketQua:''}},kienNghiSinhVien:[],kienNghiGvcn:[]},report:null,recs:[],revision:0,minutesPdf:false,reportPdf:false,writes:[],exports:[],race:false,failList:false,slow:false};
  const file=id=>({id,tenTep:`shcn-${id}.pdf`,sha256:createHash('sha256').update(pdfs.get(id)).digest('hex'),ready:true});
- const rights=role=>({xemLich:['president','lecturer'].includes(role),bienBanLop:['president','lecturer'].includes(role),baoCaoKhoa:['secretary','head','specialist'].includes(role),kienNghi:['specialist','readonly','manager'].includes(role),vaiTro:role==='lecturer'?'GVCN':role==='president'?'LOP_TRUONG':null});
+ const rights=role=>({xemLich:['president','lecturer'].includes(role),bienBanLop:['president','lecturer'].includes(role),baoCaoKhoa:['secretary','head','specialist','manager'].includes(role),kienNghi:['specialist','manager'].includes(role),vaiTro:role==='lecturer'?'GVCN':role==='president'?'LOP_TRUONG':null});
  const minutesDetail=role=>({...state.minutes,lichHopId:'17',dotId:'7',maKhoa:'CNTT',duocSua:role==='president'&&['CHUA_LAP','DANG_SOAN'].includes(state.minutes.trangThai),loaiHienThiGvcn:role==='lecturer'?'DANG_PHU_TRACH':null,cheDoBanGiao:false,
   thongTinChot:{tenDot:'SYNTHETIC · Sinh hoạt đầu kỳ',maLop:'26T1',tenLop:'26T1',khoaHoc:'2026',tenKhoa:'Công nghệ thông tin',tenNganh:'Công nghệ thông tin',tenGiaoVien:'Thầy An',tenLopTruong:'Sinh viên Bình',tenHocKy:'Học kỳ 1',namHoc:'2026-2027',ngayHop:'2026-12-16',tietDau:11,tietCuoi:12,hinhThuc:'ONLINE',phongHienThi:null,maPhong:null},
   mauBienBan:{id:'8',tenMau:'BM_CNL_01',muc:[{maMuc:'NOI_DUNG',tieuDe:'Kết quả sinh hoạt',loaiMuc:'TUY_CHINH',thuTuHienThi:1,cauHinhTruong:[{maTruong:'ketQua',nhan:'Nội dung sinh hoạt',kieuDuLieu:'VAN_BAN',batBuoc:true,nguonDien:'NHAP_TAY'}]}]}});
@@ -49,12 +49,15 @@ export function createFixture(){
   const reply=(json,status=200)=>route.fulfill({status,json,headers:{'Cache-Control':'private, no-store'}});
   if(p==='/api/xac-thuc/lam-moi-token'||p==='/api/xac-thuc/dang-nhap')return reply({accessToken:'synthetic-'+role,expiresIn:900});
   if(p==='/api/xac-thuc/toi')return reply({accountId:'synthetic-'+role,username:'SYNTHETIC '+role,displayName:'SYNTHETIC '+role,functions:functions(role)});
-  if(p==='/api/ctsv/nen-tang/toi/quyen-han')return reply({authzRevision:'synthetic-2',identity:{userId:'1',studentId:role==='president'?'2':null,staffId:role==='president'?null:'3'},authFunctions:functions(role).map(f=>f.code),platformPermissions:[],managementPermissions:{},contextualAreas:{},degradedModules:[]});
+  if(p==='/api/ctsv/nen-tang/toi/quyen-han')return reply({authzRevision:'synthetic-2',identity:{userId:'1',studentId:role==='president'?'2':null,staffId:role==='president'?null:'3'},authFunctions:functions(role).map(f=>f.code),platformPermissions:[],managementPermissions:rights(role).kienNghi&&!session.revoked?{SHCN:['shcn.kienNghi.manage']}:{},contextualAreas:{},degradedModules:[]});
   if(p==='/api/ctsv/nen-tang/toi/quyen-giao-dien')return reply({student:role==='president',mghpSpecialist:false,ctsvRoleAdmin:false});
-  if(p==='/api/shcn/lich-cua-toi/quyen')return reply(rights(role));
+  if(p==='/api/shcn/lich-cua-toi/quyen')return reply(rights(session.revoked?'denied':role));
   if(p==='/api/shcn/lich-cua-toi')return reply({items:[],page:0,size:25,totalElements:0,thongBao:null});
   if(p==='/api/shcn/tra-cuu/don-vi-xu-ly')return rights(role).kienNghi&&!session.revoked?reply({items:units}):reply({code:'FORBIDDEN'},403);
-  if(p==='/api/shcn/dot-sinh-hoat')return ['specialist','readonly','manager'].includes(role)?reply({items:[{id:'7',tenDot:'SYNTHETIC · Sinh hoạt đầu kỳ',trangThai:'DA_PHAT_HANH'}],page:0,size:100,totalElements:1}):reply({code:'FORBIDDEN'},403);
+  if(p==='/api/shcn/tra-cuu/dot-da-phat-hanh'){
+   assert.equal(method,'GET');assert.equal(url.search,'');
+   return rights(role).kienNghi&&!session.revoked?reply({items:[{id:'7',tenDot:'SYNTHETIC · Sinh hoạt đầu kỳ'}]}):reply({code:'FORBIDDEN'},403);
+  }
   if(p.startsWith('/api/ctsv/tep/')){const id=p.split('/')[4];assert.ok(pdfs.has(id));return route.fulfill({status:200,contentType:'application/pdf',body:pdfs.get(id)});}
   if(p==='/api/shcn/bien-ban-lop'){
    if(!rights(role).bienBanLop)return reply({code:'FORBIDDEN'},403);
@@ -93,7 +96,7 @@ export function createFixture(){
     if(url.searchParams.get('maDonVi'))rows=rows.filter(r=>r.dsMaDonVi.includes(url.searchParams.get('maDonVi')));if(url.searchParams.get('maKhoa'))rows=rows.filter(r=>r.nguon.some(s=>s.maKhoa===url.searchParams.get('maKhoa')));if(url.searchParams.get('q'))rows=rows.filter(r=>r.noiDung.toLowerCase().includes(url.searchParams.get('q').toLowerCase()));
     if(state.slow){state.slow=false;await new Promise(resolve=>setTimeout(resolve,600));}const page=Number(url.searchParams.get('page')??0);return reply({items:rows.slice(page*25,(page+1)*25),page,size:25,totalElements:String(rows.length),totalPages:Math.ceil(rows.length/25)});
    }
-   if(p.endsWith('/xuat-excel')){assert.ok(functions(role).some(f=>f.code==='shcn.kienNghi.export'));assert.deepEqual([...url.searchParams.keys()].filter(k=>k!=='maDonVi'),[]);const rows=effective().filter(r=>!url.searchParams.get('maDonVi')||r.dsMaDonVi.includes(url.searchParams.get('maDonVi'))).map(item),bytes=workbook(rows);state.exports.push({unit:url.searchParams.get('maDonVi'),rows:rows.map(r=>r.id),sha256:createHash('sha256').update(bytes).digest('hex')});return route.fulfill({status:200,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',body:bytes});}
+   if(p.endsWith('/xuat-excel')){assert.ok(rights(role).kienNghi&&!session.revoked);assert.deepEqual([...url.searchParams.keys()].filter(k=>k!=='maDonVi'),[]);const rows=effective().filter(r=>!url.searchParams.get('maDonVi')||r.dsMaDonVi.includes(url.searchParams.get('maDonVi'))).map(item),bytes=workbook(rows);state.exports.push({unit:url.searchParams.get('maDonVi'),rows:rows.map(r=>r.id),sha256:createHash('sha256').update(bytes).digest('hex')});return route.fulfill({status:200,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',body:bytes});}
    assert.ok(['specialist','manager'].includes(role));assert.equal(req.headers()['x-csrf-protection'],'1');const body=req.postDataJSON();
    if(p.endsWith('/gan-don-vi')){for(const id of body.kienNghiIds){const row=state.recs.find(r=>r.id===id);row.dsMaDonVi=body.dsMaDonVi;row.trangThaiPhanLoai=body.dsMaDonVi.length?'DA_GAN_DON_VI':'CHUA_PHAN_LOAI';}state.writes.push('assign');return reply({items:body.kienNghiIds.map(id=>item(state.recs.find(r=>r.id===id)))});}
    if(p.endsWith('/gop')){

@@ -27,7 +27,7 @@ class DotSemesterAudienceHttpTest {
   mvc.perform(get(students).header("Authorization","Bearer fixture")).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].id").value("9007199254740999")).andExpect(jsonPath("$.items[0].maSinhVien").value("00123")).andExpect(jsonPath("$.items[0].duCanCuNguon").value(false)).andExpect(jsonPath("$.items[0].email").doesNotExist()).andExpect(header().string("Cache-Control","private, no-store"));verifyNoInteractions(f.repository);
  }
  @Test void deniedReferencePermissionNeverReadsStudentData()throws Exception{
-  when(f.reference.permissions(f.identity)).thenReturn(new Quyen(true,true,false));for(String url:List.of(classes,students))mvc.perform(get(url).header("Authorization","Bearer fixture")).andExpect(status().isForbidden());verify(f.reference,never()).classes(any(),any(),any(),any());verify(f.reference,never()).students(any(),any(),any());
+  f.grant("shcn.phanCongTongHop.manage");for(String url:List.of(classes,students))mvc.perform(get(url).header("Authorization","Bearer fixture")).andExpect(status().isForbidden());verify(f.reference,never()).classes(any(),any(),any(),any());verify(f.reference,never()).students(any(),any(),any());
  }
  @Test void missingAuthenticationNeverReadsSource()throws Exception{mvc.perform(get(students)).andExpect(status().isUnauthorized());verifyNoInteractions(f.reference);}
  @Test void requiredAndUnknownQueryFieldsAreRejected()throws Exception{

@@ -5,7 +5,13 @@ export type Audience={loaiDoiTuong:'KHOA_HOC'|'LOP';maDoiTuong:string;hinhThuc:'
 export type RoundGroups={khoaHoc:{ma:string;ten:string;soLop:number}[];lopTreTienDo:{ma:string;ten:string;soSinhVien:number}[];soLopChuaCoKhoa:number;trangThaiLopTreTienDo:'CO_DU_LIEU'|'CHUA_CO_DU_LIEU';trangThaiDuLieuHocVu:'CO_DU_LIEU'|'CHUA_CO_DU_LIEU';trangThaiPhanNhom:'CAN_XAC_MINH';canhBao:AudienceWarning[]};
 export type RoundInput={maHocKy:string;tenDot:string;tietUuTienDau:number;tietUuTienCuoi:number;doiTuongApDung:Audience[];mauBienBan?:Omit<TemplateWrite,'expectedVersion'>};
 export type RoundPatch=Partial<Omit<RoundInput,'maHocKy'|'mauBienBan'>>&{expectedVersion:string};
-export type Round=RoundInput&{id:string;version:string;trangThai:string;tenHocKy:string|null;namHoc:string;maDanhSachPhanCongTongHop:string;phienBanPhanCongApDung:number;tuNgayTongQuan:string|null;denNgayTongQuan:string|null;soDoiTuong:number;tongSoLop:number;soLopDaXepLich:number;soLopLoiXepLich:number;trangThaiXepLichTongHop:string;mauBienBanHopLe:boolean;ngayTao:string;ngayCapNhat:string};
+export type RoundSummary={
+ id:string;version:string;maHocKy:string;tenHocKy:string|null;namHoc:string;tenDot:string;trangThai:string;
+ tuNgayTongQuan:string|null;denNgayTongQuan:string|null;tongSoLop:number;soLopDaXepLich:number;trangThaiXepLichTongHop:string;
+ tacVu:{xemLich:boolean;xepLich:boolean;thongBao:boolean;phatHanh:boolean};
+};
+type RoundConfiguration=RoundInput&{maDanhSachPhanCongTongHop:string;phienBanPhanCongApDung:number;soDoiTuong:number;soLopLoiXepLich:number;mauBienBanHopLe:boolean;ngayTao:string;ngayCapNhat:string};
+export type Round=RoundSummary&Partial<RoundConfiguration>;
 export type Semester={ma:string;ten:string|null;namHoc:string|null;phanCongHieuLuc:{id:string;phienBan:number;ngayCoHieuLuc:string}|null;coDotDangMo:boolean};
 export type RoundFilters={q?:string;maHocKy?:string;maKhoa?:string;trangThai?:string};
 export type RoundResult<T>={value:T;canPrepare:boolean};

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SHCN-BCK-02 faculty report PDF and two-step signing",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "security": [
     {
@@ -434,13 +434,18 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.baoCaoKhoa.signTruongKhoa"
+        ],
+        "x-authz-scope": "head checkDynamic(KHOA) after current serving source faculty head verification; head pending/completed only, specialist completed only; secretary behavior deferred unchanged"
       }
     },
     "/api/shcn/bao-cao-khoa/{id}/ho-so-ky": {
       "get": {
         "operationId": "bck02-ho-so-ky",
-        "x-capability": "shcn.baoCaoKhoa.read",
+        "x-capability": "shcn.baoCaoKhoa.signTruongKhoa | shcn.kienNghi.manage | shcn.baoCaoKhoa.read (deferred secretary only)",
+        "x-specialist-capability": "shcn.kienNghi.manage (HOAN_TAT_DA_GUI_CTSV only)",
         "parameters": [
           {
             "name": "id",
@@ -551,13 +556,20 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.baoCaoKhoa.signTruongKhoa",
+          "shcn.kienNghi.manage",
+          "shcn.baoCaoKhoa.read (deferred secretary only)"
+        ],
+        "x-authz-scope": "head checkDynamic(KHOA) after current serving source faculty head verification; head pending/completed only, specialist completed only; secretary behavior deferred unchanged",
+        "x-secretary-authz-status": "DEFERRED_UNCHANGED"
       }
     },
     "/api/shcn/bao-cao-khoa/{id}/doi-soat-ky": {
       "post": {
         "operationId": "bck02-doi-soat-ky",
-        "x-capability": "shcn.baoCaoKhoa.signThuKy/signGvcn",
+        "x-capability": "shcn.baoCaoKhoa.signTruongKhoa | shcn.baoCaoKhoa.signThuKy (deferred secretary only)",
         "parameters": [
           {
             "name": "id",
@@ -690,7 +702,13 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.baoCaoKhoa.signTruongKhoa",
+          "shcn.baoCaoKhoa.signThuKy (deferred secretary only)"
+        ],
+        "x-authz-scope": "head checkDynamic(KHOA) after current serving source faculty head verification; head pending/completed only, specialist completed only; secretary behavior deferred unchanged",
+        "x-secretary-authz-status": "DEFERRED_UNCHANGED"
       }
     }
   },
@@ -1051,6 +1069,13 @@
             "items": {
               "type": "object"
             }
+          },
+          "authzAction": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "RELOAD_CAPABILITIES"
+            ]
           }
         }
       }
@@ -1128,7 +1153,7 @@
       "method": "GET",
       "url": "/api/shcn/bao-cao-khoa/{id}/ho-so-ky",
       "actor": "faculty secretary/head; specialist after submission",
-      "capability": "shcn.baoCaoKhoa.read",
+      "capability": "shcn.baoCaoKhoa.signTruongKhoa | shcn.kienNghi.manage | shcn.baoCaoKhoa.read (deferred secretary only)",
       "scope": "role-specific faculty scope; cross faculty 404; specialist completed only",
       "input": "path",
       "output": "HoSoKy",
@@ -1150,7 +1175,7 @@
       "method": "POST",
       "url": "/api/shcn/bao-cao-khoa/{id}/doi-soat-ky",
       "actor": "faculty secretary/head; specialist after submission",
-      "capability": "shcn.baoCaoKhoa.signThuKy/signGvcn",
+      "capability": "shcn.baoCaoKhoa.signTruongKhoa | shcn.baoCaoKhoa.signThuKy (deferred secretary only)",
       "scope": "role-specific faculty scope; cross faculty 404; specialist completed only",
       "input": "path and strict JSON with version",
       "output": "HoSoKy",

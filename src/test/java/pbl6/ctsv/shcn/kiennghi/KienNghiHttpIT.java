@@ -95,6 +95,21 @@ class KienNghiHttpIT {
     List<Map<String,Object>> fingerprint(){return jdbc.queryForList("SELECT id,ma_dot,ma_bien_ban,ma_khoa,loai_nguoi_de_xuat,noi_dung,ngay_tao FROM shcn.shcn_kien_nghi WHERE id IN(?,?) ORDER BY id",first,second);}
     List<Map<String,Object>> classification(){return jdbc.queryForList("SELECT id,ds_ma_don_vi_lien_quan,trang_thai_phan_loai,ma_kien_nghi_tong_hop FROM shcn.shcn_kien_nghi WHERE id IN(?,?) ORDER BY id",first,second);}
     @Test void KN01_HTTP_01_unitsReceiptsBoundaryAndNegativeRoles()throws Exception{
+        var rounds=ok("GET","/api/shcn/tra-cuu/dot-da-phat-hanh",null,200);
+        var expected=jdbc.query("""
+            SELECT d.id,d.ten_dot FROM shcn.shcn_dot_sinh_hoat d
+            WHERE d.trang_thai='DA_PHAT_HANH' AND d.ma_hoc_ky IN (
+                SELECT h.ma FROM dbo.hoc_ky h JOIN dbo.he_thong_ngoai s ON s.id=h.he_thong_nguon_id
+                WHERE s.ma=? AND h.dang_hien_dien_nguon=1)
+            ORDER BY d.id DESC
+            """,(r,n)->Map.of("id",r.getString(1),"tenDot",r.getString(2)),required("SOURCE"));
+        assertThat(expected).anyMatch(item->item.get("id").equals(Long.toString(dot)));
+        assertThat(rounds).isEqualTo(json.valueToTree(Map.of("items",expected)));
+        var hiddenRounds=jdbc.queryForList("""
+            SELECT TOP (1) id FROM shcn.shcn_dot_sinh_hoat WHERE trang_thai<>'DA_PHAT_HANH' ORDER BY id DESC
+            """,Long.class);
+        assertThat(hiddenRounds).as("Provide an unpublished round in the isolated fixture").isNotEmpty();
+        ok("GET","/api/shcn/dot-sinh-hoat/"+hiddenRounds.getFirst()+"/kien-nghi",null,404);
         var lookup=ok("GET","/api/shcn/tra-cuu/don-vi-xu-ly",null,200);var codes=new ArrayList<String>();lookup.path("items").forEach(u->codes.add(u.path("ma").asText()));
         assertThat(codes).contains("115","105").doesNotContain("305","108");
         for(var unit:lookup.path("items")){
@@ -108,7 +123,7 @@ class KienNghiHttpIT {
         for(var row:receipts.path("items"))if(!"HOAN_TAT_DA_GUI_CTSV".equals(row.path("trangThai").asText())){
             assertThat(row.path("ngayGuiCtsv").isNull()).isTrue();assertThat(row.path("tepPdfDaKyId").isNull()).isTrue();assertThat(row.path("soKienNghiGuiCtsv").asLong()).isZero();
         }
-        var routes=List.of(new String[]{"GET",kn()},new String[]{"GET",root()+"/tiep-nhan-bao-cao-khoa"},new String[]{"GET","/api/shcn/tra-cuu/don-vi-xu-ly"},new String[]{"PUT",kn()+"/gan-don-vi"},new String[]{"POST",kn()+"/gop"},new String[]{"PATCH",kn()+"/1"},new String[]{"POST",kn()+"/1/tach-gop"},new String[]{"GET",kn()+"/xuat-excel"});
+        var routes=List.of(new String[]{"GET","/api/shcn/tra-cuu/dot-da-phat-hanh"},new String[]{"GET",kn()},new String[]{"GET",root()+"/tiep-nhan-bao-cao-khoa"},new String[]{"GET","/api/shcn/tra-cuu/don-vi-xu-ly"},new String[]{"PUT",kn()+"/gan-don-vi"},new String[]{"POST",kn()+"/gop"},new String[]{"PATCH",kn()+"/1"},new String[]{"POST",kn()+"/1/tach-gop"},new String[]{"GET",kn()+"/xuat-excel"});
         var before=classification();
         for(var route:routes){assertThat(raw(route[0],route[1],null,null).statusCode()).isEqualTo(401);for(String role:List.of("SECRETARY","HEAD","DEPUTY","LECTURER","PRESIDENT"))assertThat(raw(route[0],route[1],role,null).statusCode()).isEqualTo(403);}
         assertThat(classification()).isEqualTo(before);

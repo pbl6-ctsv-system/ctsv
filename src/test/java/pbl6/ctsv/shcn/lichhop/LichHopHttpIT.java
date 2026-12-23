@@ -9,7 +9,7 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import static org.assertj.core.api.Assertions.*;
 
-/** REAL SQL/HTTPS/Auth gate, not run without newly authorized owner-marked CV-06 DB at V78. */
+/** REAL SQL/HTTPS/Auth gate, not run without newly authorized owner-marked CV-06 DB at V122. */
 class LichHopHttpIT extends LichHopHttpSupport {
     @Autowired DataSource source;
     @Autowired pbl6.ctsv.shcn.lichhop.service.LichHopService scheduling;
@@ -55,9 +55,13 @@ class LichHopHttpIT extends LichHopHttpSupport {
         error(callPath("PUT",path,cv,manual(meeting,"2026-12-18",11,12,"F"+RUN)),400,"VALIDATION_ERROR");
         var saved=ok(callPath("PUT",path,cv,manual(meeting,"2026-12-18",11,12,null)),200);assertThat(saved.path("hienThiDiaDiem").asText()).isEqualTo("Trực tuyến / Ms Teams");
         error(callPath("PUT",path,cv,manual(meeting,"2026-12-18",13,14,null)),409,"VERSION_CONFLICT");
-        ok(callPath("GET",roundPath(root)+"/lich-hop",pp,null),200);
-        error(callPath("POST",roundPath(root)+"/xep-lich",pp,null),403,"FORBIDDEN");error(callPath("PUT",path,pp,manual(saved,"2026-12-18",13,14,null)),403,"FORBIDDEN");
-        for(var actor:List.of(head,lecturer,bgh,mghp,admin))error(callPath("GET",roundPath(root)+"/lich-hop",actor,null),403,"FORBIDDEN");
+        error(callPath("GET",roundPath(root)+"/lich-hop",pp,null),404,"NOT_FOUND");
+        error(callPath("GET",roundPath(root)+"/phong-trong",pp,null),403,"PERMISSION_DENIED");
+        jdbc.update("UPDATE shcn.shcn_dot_sinh_hoat SET trang_thai='BI_TRA_LAI' WHERE id=?",root.path("id").asLong());
+        var readOnly=ok(callPath("GET",roundPath(root)+"/lich-hop",pp,null),200);
+        assertThat(readOnly.path("canSchedule").asBoolean()).isFalse();
+        error(callPath("POST",roundPath(root)+"/xep-lich",pp,null),403,"PERMISSION_DENIED");error(callPath("PUT",path,pp,manual(saved,"2026-12-18",13,14,null)),403,"PERMISSION_DENIED");
+        for(var actor:List.of(head,lecturer,bgh,mghp,admin))error(callPath("GET",roundPath(root)+"/lich-hop",actor,null),403,"PERMISSION_DENIED");
     }
     @Test void globalApplicationLockIsExclusiveAcrossPhysicalConnections()throws Exception{
         try(var first=source.getConnection();var second=source.getConnection()){

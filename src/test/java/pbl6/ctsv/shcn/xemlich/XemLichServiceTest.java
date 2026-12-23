@@ -1,6 +1,8 @@
 package pbl6.ctsv.shcn.xemlich;
+import pbl6.ctsv.shcn.shared.access.ShcnDotAccess;
 
 import java.time.*;
+import pbl6.ctsv.shcn.shared.access.ShcnRecommendationAccess;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.transaction.*;
@@ -24,16 +26,20 @@ class XemLichServiceTest {
  final AuthAccess.Principal principal=new AuthAccess.Principal("ctsv",UUID.randomUUID(),1);
  final FoundationAccess.Identity teacher=new FoundationAccess.Identity(31,null,principal),student=new FoundationAccess.Identity(31,101L,principal);
  final Query query=new Query(null,null,Mode.TAT_CA,0,25);
- final XemLichService service=new XemLichService(new Tx(),access,roles,repo,schedules);
+ final ShcnRecommendationAccess recommendations=mock(ShcnRecommendationAccess.class);
+ final ShcnDotAccess rounds=mock(ShcnDotAccess.class);
+ final pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess faculty=mock(pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess.class);
+ final pbl6.ctsv.shcn.shared.access.ShcnManagementAccess management=mock(pbl6.ctsv.shcn.shared.access.ShcnManagementAccess.class);
+ final XemLichService service=new XemLichService(new Tx(),access,roles,repo,schedules,recommendations,rounds,faculty,management);
  Grants grants(Set<String> global,Set<String> faculty,boolean president,boolean manager){return new Grants(global,faculty,president,manager);}
  Stored stored(long id,String classroom,String gv,String semester,String state,String minutes){return new Stored(id,7,state,"Đợt 1",semester,"Học kỳ I","2026-2027","Mẫu lớp",minutes==null?null:90L,minutes,null,classroom,gv);}
  LichHopRepository.Row row(long id,String classroom,String gv,String name){return new LichHopRepository.Row(id,7,classroom,"Lớp "+classroom,"CNTT","Công nghệ thông tin",gv,name,"ONLINE",LocalDate.of(2026,12,10),LocalDate.of(2026,12,30),LocalDate.of(2026,12,20),11,12,null,null,"DA_XEP_LICH",null,null,new byte[8]);}
  void records(Stored... data){when(repo.page(eq(5L),any(),any())).thenReturn(new DataPage(List.of(data),data.length));when(schedules.publishedRows(any(),eq(5L))).thenReturn(Arrays.stream(data).map(s->row(s.id(),s.classroom(),s.teacher(),"Thầy "+s.teacher())).toList());}
- @BeforeEach void setup(){when(access.identify(principal,true)).thenReturn(teacher);when(repo.permissions(teacher)).thenReturn(grants(Set.of(READ_OWN,MINUTES,SIGN),Set.of(),false,false));when(repo.source()).thenReturn(5L);when(roles.resolveStaffIdentity(31)).thenReturn(Optional.of(new StaffIdentity(11,31,"A","Thầy A","a@example.test")));when(roles.resolveCurrentActiveHomeroomClasses("A")).thenReturn(Set.of("L1"));when(repo.page(eq(5L),any(),any())).thenReturn(new DataPage(List.of(),0));}
- void student(boolean president){when(access.identify(principal,true)).thenReturn(student);when(repo.permissions(student)).thenReturn(grants(president?Set.of(MINUTES):Set.of(),Set.of(),president,false));when(repo.semesters(5,query)).thenReturn(List.of("2610"));when(roles.resolveStudentClass(31,"2610")).thenReturn(Optional.of(new StudentClassIdentity(101,31,"SV1","Sinh viên","L1","CNTT",president)));}
+ @BeforeEach void setup(){when(management.check(anyLong(),any(String[].class))).thenReturn(pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision.deny(pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason.PERMISSION_DENIED));when(access.identify(principal,true)).thenReturn(teacher);when(repo.permissions(teacher)).thenReturn(grants(Set.of(READ_OWN,MINUTES,SIGN),Set.of(),false,false));when(repo.source()).thenReturn(5L);when(roles.resolveStaffIdentity(31)).thenReturn(Optional.of(new StaffIdentity(11,31,"A","Thầy A","a@example.test")));when(roles.resolveCurrentActiveHomeroomClasses("A")).thenReturn(Set.of("L1"));when(repo.page(eq(5L),any(),any())).thenReturn(new DataPage(List.of(),0));}
+ void student(boolean president){when(access.identify(principal,true)).thenReturn(student);when(repo.permissions(student)).thenReturn(grants(president?Set.of(READ_OWN,MINUTES,"shcn.bienBanLop.prepare"):Set.of(READ_OWN),Set.of(),president,false));when(repo.semesters(5,query)).thenReturn(List.of("2610"));when(roles.resolveStudentClass(31,"2610")).thenReturn(Optional.of(new StudentClassIdentity(101,31,"SV1","Sinh viên","L1","CNTT",president)));}
  void failure(String code,org.assertj.core.api.ThrowableAssert.ThrowingCallable action){assertThatThrownBy(action).isInstanceOfSatisfying(XemLichFailure.class,e->assertThat(e.code()).isEqualTo(code));}
  @Test void LICH01_UNIT_01_currentTeacherOwnsClassAndCanSignPendingMinutes(){records(stored(1,"L1","A","2610","DA_PHAT_HANH","CHO_GVCN_KY"));var p=service.list(principal,()->query);assertThat(p.items()).singleElement().satisfies(r->{assertThat(r.loaiHienThiGvcn()).isEqualTo("DANG_PHU_TRACH");assertThat(r.cheDoBanGiao()).isFalse();assertThat(r.duocKyBienBan()).isTrue();});}
- @Test void LICH01_UNIT_02_oldTeacherSeesHistoryAndRetainsPendingSigningResponsibility(){records(stored(1,"OLD","A","2610","DA_PHAT_HANH","CHO_GVCN_KY"));var r=service.list(principal,()->query).items().getFirst();assertThat(r.loaiHienThiGvcn()).isEqualTo("LICH_SU_DA_PHU_TRACH");assertThat(r.cheDoBanGiao()).isFalse();assertThat(r.duocKyBienBan()).isTrue();}
+ @Test void LICH01_UNIT_02_oldTeacherRetainsAnUnfinishedPinnedSigningTask(){records(stored(1,"OLD","A","2610","DA_PHAT_HANH","CHO_GVCN_KY"));var r=service.list(principal,()->query).items().getFirst();assertThat(r.loaiHienThiGvcn()).isEqualTo("LICH_SU_DA_PHU_TRACH");assertThat(r.cheDoBanGiao()).isFalse();assertThat(r.duocKyBienBan()).isTrue();}
  @Test void LICH01_UNIT_03_newTeacherSeesHandoverWithOriginalTeacherAndNoSigning(){records(stored(1,"L1","B","2610","DA_PHAT_HANH","CHO_GVCN_KY"));var r=service.list(principal,()->query).items().getFirst();assertThat(r.loaiHienThiGvcn()).isEqualTo("HO_SO_BAN_GIAO");assertThat(r.cheDoBanGiao()).isTrue();assertThat(r.duocKyBienBan()).isFalse();assertThat(r.maGiaoVien()).isEqualTo("B");assertThat(r.tenGiaoVien()).isEqualTo("Thầy B");}
  @Test void LICH01_UNIT_04_unrelatedTeacherNeverGetsARecord(){var scope=new Scope(false,"A",Set.of("L1"),Map.of(),true);assertThat(scope.visible(stored(1,"OTHER","B","2610","DA_PHAT_HANH",null),Mode.TAT_CA)).isFalse();assertThat(service.list(principal,()->query).items()).isEmpty();}
  @Test void LICH01_UNIT_05_allUnpublishedStatesDeniedEvenToPinnedTeacher(){var scope=new Scope(false,"A",Set.of("L1"),Map.of(),true);for(String state:List.of("NHAP","BI_TRA_LAI","CHO_PHO_PHONG_DUYET_KY","DA_DUYET_KY")){assertThat(scope.visible(stored(1,"L1","A","2610",state,null),Mode.TAT_CA)).isFalse();records(stored(1,"L1","A","2610",state,null));failure("DEPENDENCY_UNAVAILABLE",()->service.list(principal,()->query));}}
@@ -46,17 +52,98 @@ class XemLichServiceTest {
  @Test void LICH01_UNIT_12_readOnlyTeacherDoesNotGetSigningFlag(){when(repo.permissions(teacher)).thenReturn(grants(Set.of(READ_OWN,MINUTES),Set.of(),false,false));records(stored(1,"L1","A","2610","DA_PHAT_HANH","CHO_GVCN_KY"));assertThat(service.list(principal,()->query).items().getFirst().duocKyBienBan()).isFalse();}
  @Test void LICH01_UNIT_13_completedMinutesCannotBeSignedAgain(){records(stored(1,"L1","A","2610","DA_PHAT_HANH","HOAN_TAT"));assertThat(service.list(principal,()->query).items().getFirst().duocKyBienBan()).isFalse();}
  @Test void LICH01_UNIT_14_eachTeacherModeMatchesOnlyItsGroup(){var scope=new Scope(false,"A",Set.of("L1"),Map.of(),true);var current=stored(1,"L1","A","2610","DA_PHAT_HANH",null);var history=stored(2,"OLD","A","2610","DA_PHAT_HANH",null);var handover=stored(3,"L1","B","2610","DA_PHAT_HANH",null);for(var entry:Map.of(Mode.DANG_PHU_TRACH,current,Mode.LICH_SU_DA_PHU_TRACH,history,Mode.HO_SO_BAN_GIAO,handover).entrySet()){for(var row:List.of(current,history,handover))assertThat(scope.visible(row,entry.getKey())).isEqualTo(row.equals(entry.getValue()));}}
- @Test void LICH01_UNIT_15_presidentProbeWithoutPublishedRounds(){student(true);assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(true,true,false,false,"LOP_TRUONG"));verify(repo,never()).semesters(anyLong(),any());}
- @Test void LICH01_UNIT_16_studentProbeOnlyShowsSchedule(){student(false);assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(true,false,false,false,"SINH_VIEN"));}
- @Test void LICH01_UNIT_17_unrelatedActorProbeReturnsFalseFlags(){when(repo.permissions(teacher)).thenReturn(grants(Set.of(),Set.of(),false,false));assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(false,false,false,false,null));}
- @Test void LICH01_UNIT_18_facultyProbeNeedsRealParticipantScopes(){when(repo.permissions(teacher)).thenReturn(grants(Set.of(),Set.of(MINUTES,REPORTS),false,false));when(repo.secretaryMinutesScopes(teacher)).thenReturn(Set.of("CNTT"));when(roles.resolveFacultyRoleScopes(31,REPORTS)).thenReturn(Set.of("CNTT"));assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(false,true,true,false,null));when(roles.resolveFacultyRoleScopes(31,REPORTS)).thenReturn(Set.of());assertThat(service.permissions(principal,()->{}).baoCaoKhoa()).isFalse();}
- @Test void OWNER16_managerKeepsReportsAndRecommendationsButNotClassMinutes(){when(repo.permissions(teacher)).thenReturn(grants(Set.of(MINUTES,REPORTS,RECOMMENDATIONS),Set.of(),false,true));assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(false,false,true,true,null));}
+ @Test void LICH01_UNIT_15_presidentProbeWithoutPublishedRounds(){student(true);assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(true,true,false,false,false,"LOP_TRUONG"));verify(repo,never()).semesters(anyLong(),any());}
+ @Test void LICH01_UNIT_16_studentProbeOnlyShowsSchedule(){student(false);assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(true,false,false,false,false,"SINH_VIEN"));}
+ @Test void LICH01_UNIT_17_unrelatedActorProbeReturnsFalseFlags(){when(repo.permissions(teacher)).thenReturn(grants(Set.of(),Set.of(),false,false));assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(false,false,false,false,false,null));}
+ @Test void LICH01_UNIT_18_facultyProbeNeedsRealParticipantScopes(){when(repo.permissions(teacher)).thenReturn(grants(Set.of(),Set.of(MINUTES,REPORTS),false,false));when(repo.secretaryMinutesScopes(teacher)).thenReturn(Set.of("CNTT"));when(roles.resolveFacultyRoleScopes(31,REPORTS)).thenReturn(Set.of("CNTT"));assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(false,true,true,false,false,null));when(roles.resolveFacultyRoleScopes(31,REPORTS)).thenReturn(Set.of());assertThat(service.permissions(principal,()->{}).baoCaoKhoa()).isFalse();}
+ @Test void legacyOnlySpecialistCannotRecoverRevokedAccess(){
+  when(repo.permissions(teacher)).thenReturn(grants(Set.of(REPORTS,"shcn.kienNghi.read"),Set.of(),false,true));
+  assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(false,false,false,false,false,null));
+ }
+ @Test void roundMenuUsesLiveAccess(){
+  when(rounds.canOpen(31)).thenReturn(true,false);
+  assertThat(service.permissions(principal,()->{}).dotSinhHoat()).isTrue();
+  assertThat(service.permissions(principal,()->{}).dotSinhHoat()).isFalse();
+ }
+ @Test void OWNER16_managerKeepsReportsAndRecommendationsButNotClassMinutes(){when(repo.permissions(teacher)).thenReturn(grants(Set.of(),Set.of(),false,false));when(recommendations.allowed(31)).thenReturn(true);assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(false,false,true,true,false,null));}
  @Test void LICH01_UNIT_20_studentTeacherModesAreEmpty(){student(false);var q=new Query(null,null,Mode.HO_SO_BAN_GIAO,0,25);assertThat(service.list(principal,()->q).items()).isEmpty();verifyNoInteractions(schedules);}
  @Test void LICH01_UNIT_21_missingHydratedRowFailsClosed(){records(stored(1,"L1","A","2610","DA_PHAT_HANH",null));when(schedules.publishedRows(any(),anyLong())).thenReturn(List.of());failure("DEPENDENCY_UNAVAILABLE",()->service.list(principal,()->query));}
  @Test void LICH01_UNIT_22_studentCannotSeeOldAdministrativeClassAfterMoving(){student(false);records(stored(1,"OLD","A","2610","DA_PHAT_HANH",null));failure("DEPENDENCY_UNAVAILABLE",()->service.list(principal,()->query));}
  @Test void LICH01_UNIT_23_changedPinnedSignerDoesNotGrantSigning(){var s=stored(1,"L1","A","2610","DA_PHAT_HANH","CHO_GVCN_KY");records(new Stored(s.id(),s.dotId(),s.state(),s.title(),s.semester(),s.semesterName(),s.year(),s.template(),s.minutesId(),s.minutesState(),"B",s.classroom(),s.teacher()));assertThat(service.list(principal,()->query).items().getFirst().duocKyBienBan()).isFalse();}
- @Test void LICH01_UNIT_24_unmappedLecturerProbeStillExplainsScheduleAccessButDoesNotGrantMinutes(){when(roles.resolveStaffIdentity(31)).thenReturn(Optional.empty());assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(true,false,false,false,"GVCN"));}
- @Test void LICH01_UNIT_25_presidentRoleWithoutStudentProfileCannotListOrOpenMinutes(){when(repo.permissions(teacher)).thenReturn(grants(Set.of(MINUTES),Set.of(),true,false));assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(false,false,false,false,null));failure("FORBIDDEN",()->service.list(principal,()->query));}
- @Test void BCK4_pureHeadProbeDoesNotAdvertiseClassMinutes(){when(repo.permissions(teacher)).thenReturn(grants(Set.of(),Set.of(MINUTES,REPORTS),false,false));when(roles.resolveFacultyRoleScopes(31,MINUTES)).thenReturn(Set.of("CNTT"));when(roles.resolveFacultyRoleScopes(31,REPORTS)).thenReturn(Set.of("CNTT"));assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(false,false,true,false,null));}
+ @Test void LICH01_UNIT_24_unmappedLecturerProbeStillExplainsScheduleAccessButDoesNotGrantMinutes(){when(roles.resolveStaffIdentity(31)).thenReturn(Optional.empty());assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(true,false,false,false,false,"GVCN"));}
+ @Test void LICH01_UNIT_25_presidentRoleWithoutStudentProfileCannotListOrOpenMinutes(){when(repo.permissions(teacher)).thenReturn(grants(Set.of(MINUTES),Set.of(),true,false));assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(false,false,false,false,false,null));failure("FORBIDDEN",()->service.list(principal,()->query));}
+ @Test void BCK4_pureHeadProbeDoesNotAdvertiseClassMinutes(){when(repo.permissions(teacher)).thenReturn(grants(Set.of(),Set.of(MINUTES,REPORTS),false,false));when(roles.resolveFacultyRoleScopes(31,MINUTES)).thenReturn(Set.of("CNTT"));when(roles.resolveFacultyRoleScopes(31,REPORTS)).thenReturn(Set.of("CNTT"));assertThat(service.permissions(principal,()->{})).isEqualTo(new Quyen(false,false,true,false,false,null));}
+
+ @Test void menuKeepsVerifiedManagementWhenParticipantSourceIsUnavailable(){
+  when(repo.permissions(teacher)).thenThrow(new ShcnParticipantRolePort.Failure());
+  when(faculty.reportScopes(31)).thenThrow(new ShcnParticipantRolePort.Failure());
+  when(recommendations.allowed(31)).thenReturn(true);when(rounds.canOpen(31)).thenReturn(true);
+  when(management.check(anyLong(),any(String[].class))).thenReturn(pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision.allow());
+  var result=service.permissions(principal,()->{});
+  assertThat(result.kienNghi()).isTrue();assertThat(result.baoCaoKhoa()).isTrue();assertThat(result.dotSinhHoat()).isTrue();assertThat(result.phanCongTongHop()).isTrue();
+  assertThat(result.xemLich()).isFalse();assertThat(result.bienBanLop()).isFalse();assertThat(result.phanCongKhoa()).isFalse();assertThat(result.kyBaoCaoKhoa()).isFalse();assertThat(result.vaiTro()).isNull();
+ }
+ @Test void unavailableHeadScopeDoesNotRemoveVerifiedLecturerMenu(){
+  when(faculty.reportScopes(31)).thenThrow(new ShcnParticipantRolePort.Failure());
+  var result=service.permissions(principal,()->{});
+  assertThat(result.xemLich()).isTrue();assertThat(result.bienBanLop()).isTrue();assertThat(result.baoCaoKhoa()).isFalse();assertThat(result.phanCongKhoa()).isFalse();
+ }
+ @Test void sourceOutageDoesNotGrantManagementToAnUnrelatedActor(){
+  when(repo.permissions(teacher)).thenThrow(new ShcnParticipantRolePort.Failure());
+  var result=service.permissions(principal,()->{});
+  assertThat(result.kienNghi()).isFalse();assertThat(result.baoCaoKhoa()).isFalse();assertThat(result.dotSinhHoat()).isFalse();assertThat(result.phanCongTongHop()).isFalse();assertThat(result.xemLich()).isFalse();assertThat(result.bienBanLop()).isFalse();
+ }
+ @Test void authorizationFailureIsNotSwallowedBySourceFallback(){
+  when(repo.permissions(teacher)).thenThrow(new ShcnParticipantRolePort.Failure());
+  var failure=new IllegalStateException("canonical authorization unavailable");when(recommendations.allowed(31)).thenThrow(failure);
+  assertThatThrownBy(()->service.permissions(principal,()->{})).isSameAs(failure);
+ }
+ @Test void calendarDataStillFailsClosedWhenSourceIsUnavailable(){
+  when(repo.permissions(teacher)).thenThrow(new ShcnParticipantRolePort.Failure());
+  assertThatThrownBy(()->service.list(principal,()->query)).isInstanceOf(ShcnParticipantRolePort.Failure.class);verify(repo,never()).page(anyLong(),any(),any());verifyNoInteractions(schedules);
+ }
+
+ @Test void partialSourceDiscoveryRollsBackBeforeFreshManagementTransaction(){
+  var manager=new RecordingTx();var isolated=new XemLichService(manager,access,roles,repo,schedules,recommendations,rounds,faculty,management);
+  when(repo.permissions(teacher)).thenThrow(new ShcnParticipantRolePort.Failure());
+  when(recommendations.allowed(31)).thenAnswer(call->{assertThat(manager.rollbacks).isEqualTo(1);assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();return true;});
+  assertThat(isolated.permissions(principal,()->{}).kienNghi()).isTrue();
+  assertThat(manager.begins).isEqualTo(4);assertThat(manager.commits).isEqualTo(3);assertThat(manager.rollbacks).isEqualTo(1);
+ }
+ @Test void sourceRecoveryReplacesUnavailableMenuWithoutCachingOldCapabilities(){
+  when(repo.permissions(teacher)).thenThrow(new ShcnParticipantRolePort.Failure()).thenReturn(grants(Set.of(READ_OWN,MINUTES),Set.of(),false,false));
+  var failed=service.permissions(principal,()->{});assertThat(failed.vaiTroDongSanSang()).isFalse();assertThat(failed.xemLich()).isFalse();
+  var recovered=service.permissions(principal,()->{});assertThat(recovered.vaiTroDongSanSang()).isTrue();assertThat(recovered.xemLich()).isTrue();assertThat(recovered.bienBanLop()).isTrue();
+ }
+ @Test void revokedManagementDoesNotSurviveRepeatedSourceOutage(){
+  when(repo.permissions(teacher)).thenThrow(new ShcnParticipantRolePort.Failure());when(recommendations.allowed(31)).thenReturn(true,false);
+  assertThat(service.permissions(principal,()->{}).kienNghi()).isTrue();var revoked=service.permissions(principal,()->{});
+  assertThat(revoked.kienNghi()).isFalse();assertThat(revoked.baoCaoKhoa()).isFalse();assertThat(revoked.vaiTroDongSanSang()).isFalse();
+ }
+ @Test void changedIdentityCannotCombineOldAndNewUsersMenuRights(){
+  when(access.identify(principal,true)).thenReturn(teacher,new FoundationAccess.Identity(99,null,principal));
+  assertThatThrownBy(()->service.permissions(principal,()->{})).isInstanceOfSatisfying(FoundationAccess.Failure.class,f->assertThat(f.code()).isEqualTo("PERMISSION_DENIED"));
+  verifyNoInteractions(recommendations,rounds,faculty);verify(repo,never()).permissions(any());
+ }
+ @Test void unexpectedSourceExceptionsAreNotDowngradedToPartialSuccess(){
+  var failure=new IllegalStateException("unexpected reader failure");when(repo.permissions(teacher)).thenThrow(failure);
+  assertThatThrownBy(()->service.permissions(principal,()->{})).isSameAs(failure);verifyNoInteractions(recommendations,rounds,faculty);
+ }
+ @Test void sourceFailureInOneHeadCheckDoesNotPublishTheOtherHeadCapability(){
+  when(faculty.reportScopes(31)).thenReturn(Set.of("CNTT"));
+  when(faculty.canAssign(31)).thenThrow(new pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable("SYNC_IN_PROGRESS","synthetic"));
+  var result=service.permissions(principal,()->{});assertThat(result.xemLich()).isTrue();assertThat(result.bienBanLop()).isTrue();
+  assertThat(result.kyBaoCaoKhoa()).isFalse();assertThat(result.baoCaoKhoa()).isFalse();assertThat(result.phanCongKhoa()).isFalse();assertThat(result.vaiTroDongSanSang()).isFalse();
+ }
+ @Test void secretarySourceErrorCannotRemoveCanonicalManagerReportAccess(){
+  when(repo.permissions(teacher)).thenReturn(grants(Set.of(),Set.of(MINUTES,REPORTS),false,false));when(repo.secretaryMinutesScopes(teacher)).thenThrow(XemLichFailure.unavailable());when(recommendations.allowed(31)).thenReturn(true);
+  var result=service.permissions(principal,()->{});assertThat(result.kienNghi()).isTrue();assertThat(result.baoCaoKhoa()).isTrue();assertThat(result.bienBanLop()).isFalse();assertThat(result.vaiTroDongSanSang()).isFalse();
+ }
+ static class RecordingTx extends Tx {
+  int begins,commits,rollbacks;
+  @Override protected void doBegin(Object t,TransactionDefinition d){begins++;assertThat(d.isReadOnly()).isTrue();super.doBegin(t,d);}
+  @Override protected void doCommit(DefaultTransactionStatus s){commits++;super.doCommit(s);}
+  @Override protected void doRollback(DefaultTransactionStatus s){rollbacks++;super.doRollback(s);}
+ }
  static class Tx extends AbstractPlatformTransactionManager {protected Object doGetTransaction(){return new Object();}protected void doBegin(Object t,TransactionDefinition d){}protected void doCommit(DefaultTransactionStatus s){}protected void doRollback(DefaultTransactionStatus s){}}
 }

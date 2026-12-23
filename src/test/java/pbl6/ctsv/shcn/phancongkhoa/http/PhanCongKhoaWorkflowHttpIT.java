@@ -157,10 +157,25 @@ class PhanCongKhoaWorkflowHttpIT {
     }
     @Test void lecturerScopeAndMappingAreExplicitAndUnknownFacultyFieldRejected()throws Exception{
         var r=call("GET",at("giang-vien",f.khoaA),f.a,null);assertThat(r.status()).as(r.body().toString()).isEqualTo(200);schema("PageGiangVienDTO",r.body());
-        var items=r.body().path("items");assertThat(items.findValuesAsText("maGiaoVien")).contains(f.gvA,f.gvEmployment).doesNotContain(f.gvB,"OTHER_"+f.gvA);
+        var items=r.body().path("items");assertThat(items.findValuesAsText("maGiaoVien")).contains(f.gvA,f.gvUnit).doesNotContain(f.gvB,"OTHER_"+f.gvA);
         assertThat(items.get(0).path("coTheChon").asBoolean()).isTrue();assertThat(items.get(1).path("coTheChon").asBoolean()).isTrue();
         error(call("GET",at("giang-vien",f.khoaA)+"&maNganh=X",f.a,null),400,"VALIDATION_ERROR");
         error(call("GET",at("giang-vien",f.khoaA)+"&chuongTrinhId=1",f.a,null),400,"VALIDATION_ERROR");
+    }
+    @Test void syncedStaffUnitAndSourceFlagsControlLookupAndSave()throws Exception{
+        String code="UNIT_"+UUID.randomUUID().toString().substring(0,12);
+        long staff=f.teacher(code,"Synthetic unit-based teacher",f.facultyA);
+        var root=saved(draft(),line(f.lopA1,code,null));long before=audit(root);
+        String lookup=at("giang-vien",f.khoaA)+"&q="+enc(code);
+        for(String invalid:List.of("don_vi_nguon_id=NULL","don_vi_nguon_id="+f.facultyB,
+                "dang_hien_dien_nguon=0","huu_tri_nguon=N'1'","het_hieu_luc_nguon=N'1'")){
+            jdbc.update("UPDATE dbo.can_bo SET don_vi_nguon_id=?,dang_hien_dien_nguon=1,huu_tri_nguon=NULL,het_hieu_luc_nguon=NULL WHERE id=?",f.facultyA,staff);
+            jdbc.update("UPDATE dbo.can_bo SET "+invalid+" WHERE id=?",staff);
+            var found=call("GET",lookup,f.a,null);assertThat(found.status()).isEqualTo(200);
+            assertThat(found.body().path("items").size()).as(invalid).isZero();
+            error(save(root,saveBody(root,line(f.lopA1,code,null))),409,"SHCN_THAM_CHIEU_KHONG_CON_HOP_LE");
+            assertThat(audit(root)).isEqualTo(before);
+        }
     }
     @Test void unknownDuplicateAndOverflowQueriesAre400()throws Exception{
         for(String suffix:List.of("&page=-1","&page=1.5","&page=2147483648","&size=0","&size=101","&page=2147483647&size=100","&page=100001&size=1","&maKhoa="+f.khoaA,"&other=x","&chuongTrinhId=9223372036854775808","&chuongTrinhId=01"))

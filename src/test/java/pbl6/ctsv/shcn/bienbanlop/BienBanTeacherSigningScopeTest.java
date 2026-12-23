@@ -15,7 +15,7 @@ import static org.mockito.Mockito.*;
 /** Query boundary checks; role/scope SQL execution is reported separately from mock tests. */
 class BienBanTeacherSigningScopeTest {
     final JdbcTemplate jdbc=mock(JdbcTemplate.class);
-    final XemLichRepository repo=new XemLichRepository(jdbc,new ObjectMapper(),"SIS");
+    final XemLichRepository repo=new XemLichRepository(jdbc,new ObjectMapper(),"SIS",pbl6.ctsv.shcn.shared.access.ShcnAuthzTestFixtures.secretaryOnly());
     final FoundationAccess.Identity teacher=new FoundationAccess.Identity(41,null,new AuthAccess.Principal("ctsv",UUID.randomUUID(),1));
     @AfterEach void clear(){TransactionSynchronizationManager.clear();}
     @Test void transactionIsRequired(){

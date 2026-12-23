@@ -13,8 +13,8 @@ import {loadShcnNavigation,shouldLoadShcnNavigation} from './model/navigation.mj
 /** Public, small navigation entry while SHCN still uses its existing business authorization APIs. */
 export interface ShcnNavigationItem {readonly id:string;readonly label:string;readonly path:string;}
 interface NavigationState {key:string;items:readonly ShcnNavigationItem[];error:boolean;}
-export function useShcnNavigation(client:AuthClient,accountId:string,functions:readonly AuthSelfFunction[],available:boolean,revision:string,studentId:string|null){
- const enabled=available&&shouldLoadShcnNavigation(functions,studentId);
+export function useShcnNavigation(client:AuthClient,accountId:string,functions:readonly AuthSelfFunction[],available:boolean,revision:string,studentId:string|null,canonicalAccess=false){
+ const enabled=available&&shouldLoadShcnNavigation(functions,studentId,canonicalAccess);
  const [state,setState]=useState<NavigationState>({key:'',items:[],error:false});
  const [attempt,setAttempt]=useState(0);const lastFocus=useRef(0);
  const refresh=useCallback(()=>setAttempt(value=>value+1),[]);

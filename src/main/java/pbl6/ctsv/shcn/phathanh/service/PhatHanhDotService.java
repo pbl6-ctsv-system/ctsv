@@ -7,6 +7,7 @@ import org.springframework.transaction.*;
 import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.FoundationAccess;
+import pbl6.ctsv.shcn.shared.access.ShcnManagementAccess;
 import pbl6.ctsv.shcn.dotsinhhoat.entity.DotSinhHoat;
 import pbl6.ctsv.shcn.dotsinhhoat.exception.DotFailure;
 import pbl6.ctsv.shcn.dotsinhhoat.reference.DotReference;
@@ -19,13 +20,15 @@ import pbl6.ctsv.shcn.shared.access.ShcnParticipantRolePort;
 
 public final class PhatHanhDotService {
  private static final List<String> GROUPS=List.of("GVCN","LOP_TRUONG","SINH_VIEN");
+ private final ShcnManagementAccess permissions;
  private final TransactionTemplate tx;private final FoundationAccess access;private final DotRepository dots;private final MauRepository templates;
  private final MauRequests validator;private final DotReference audience;private final ShcnParticipantRolePort roles;private final PhatHanhRepository repo;private final ShcnNotificationWriter writer;private final Clock clock;
- public PhatHanhDotService(PlatformTransactionManager manager,FoundationAccess access,DotRepository dots,MauRepository templates,MauRequests validator,DotReference audience,ShcnParticipantRolePort roles,PhatHanhRepository repo,ShcnNotificationWriter writer,Clock clock){
+ public PhatHanhDotService(PlatformTransactionManager manager,FoundationAccess access,DotRepository dots,MauRepository templates,MauRequests validator,DotReference audience,ShcnParticipantRolePort roles,PhatHanhRepository repo,ShcnNotificationWriter writer,Clock clock,ShcnManagementAccess permissions){this.permissions=permissions;
   tx=new TransactionTemplate(manager);tx.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);this.access=access;this.dots=dots;this.templates=templates;this.validator=validator;this.audience=audience;this.roles=roles;this.repo=repo;this.writer=writer;this.clock=clock;
  }
  private <T>T execute(AuthAccess.Principal principal,boolean publish,Function<FoundationAccess.Identity,T> action){
-  return tx.execute(s->{var who=access.identify(principal,true);var permissions=repo.permissions(who);if(publish?!permissions.publish():!permissions.canRead())throw new PhatHanhFailure(403,"FORBIDDEN");return action.apply(who);});
+  return tx.execute(s->{var who=access.identify(principal,true);var decision=publish?permissions.check(who.userId(),"shcn.dot.publish"):permissions.check(who.userId(),"shcn.dot.manage","shcn.dot.publish");
+   if(!decision.allowed())throw PhatHanhFailure.authorization(decision);return action.apply(who);});
  }
  private record Plan(KiemTra check,List<ClassRow> rows,Map<String,List<Recipient>> recipients,String template,String semester) {}
  public KiemTra check(AuthAccess.Principal principal,LongSupplier id){return execute(principal,false,a->{long dot=id.getAsLong();return plan(dot,dots.find(dot,true)).check();});}
@@ -61,6 +64,7 @@ public final class PhatHanhDotService {
    var plan=plan(dot,root);if(!plan.check().duocPhatHanh()){
     String reason=plan.check().lyDo().getFirst();throw new PhatHanhFailure(409,reason,reason.equals("SHCN_THIEU_TAI_KHOAN_PHAT_HANH")?plan.check().lopLoi():List.of());
    }
+   var decision=permissions.check(actor.userId(),"shcn.dot.publish");if(!decision.allowed())throw PhatHanhFailure.authorization(decision);
    var now=OffsetDateTime.now(clock).withOffsetSameInstant(ZoneOffset.UTC);repo.lockTemplate(dot,now);
    long first=0,total=0;for(var row:plan.rows()){
     var people=plan.recipients().get(row.maLop());String title="Lịch SHCN · "+row.maLop()+" · "+root.getTenDot();

@@ -63,3 +63,47 @@ test('BCK4 pure head legacy class-read code cannot expose the class minutes side
  const result=await loadShcnNavigation(functions('shcn.bienBanLop.read','shcn.baoCaoKhoa.read','shcn.phanCongKhoa.read'),probes({classMinutes:async()=>({read:false}),facultyReports:async()=>({read:true}),faculty:async()=>({khoa:[{duocDoc:true}]})}),signal());
  assert.deepEqual(result.items.map(i=>i.path),['/shcn/bao-cao-khoa','/shcn/phan-cong-gvcn']);assert.equal(result.error,false);
 });
+
+test('round menu follows live scope even without IAM and disappears on revocation',async()=>{
+ for(const allowed of [true,false]){
+  const result=await loadShcnNavigation(allowed?[]:functions('shcn.dot.prepare'),{mySchedules:async()=>({dotSinhHoat:allowed}),rounds:async()=>{throw new Error('duplicate probe');}},signal());
+  assert.equal(result.error,false);
+  assert.deepEqual(result.items.map(i=>i.path),allowed?['/shcn/dot-sinh-hoat']:[]);
+ }
+});
+
+test('canonical dynamic roles open their pages with an empty IAM profile and disappear on revocation',async()=>{
+ const cases=[
+  [{xemLich:true},['/shcn/lich-hop']],
+  [{xemLich:true,bienBanLop:true},['/shcn/bien-ban-lop','/shcn/lich-hop']],
+  [{phanCongKhoa:true,baoCaoKhoa:true},['/shcn/phan-cong-gvcn','/shcn/bao-cao-khoa']],
+  [{phanCongTongHop:true},['/shcn/phan-cong-tong-hop']],
+ ];
+ for(const [rights,paths] of cases){
+  const result=await loadShcnNavigation([],{mySchedules:async()=>rights},signal());
+  assert.equal(result.error,false);assert.deepEqual(result.items.map(i=>i.path),paths);
+ }
+ const revoked=await loadShcnNavigation(functions('shcn.bienBanLop.read','shcn.phanCongKhoa.prepare'),{mySchedules:async()=>({})},signal());
+ assert.deepEqual(revoked.items,[]);assert.equal(revoked.error,false);
+});
+
+test('partial source discovery keeps verified management menus and reports a recoverable warning',async()=>{
+ const result=await loadShcnNavigation([],{mySchedules:async()=>({vaiTroDongSanSang:false,dotSinhHoat:true,phanCongTongHop:true,baoCaoKhoa:true,kienNghi:true,xemLich:false,bienBanLop:false,phanCongKhoa:false})},signal());
+ assert.equal(result.error,true);assert.equal(result.sessionEnded,false);
+ assert.deepEqual(result.items.map(i=>i.path),['/shcn/phan-cong-tong-hop','/shcn/dot-sinh-hoat','/shcn/bao-cao-khoa','/shcn/kien-nghi']);
+});
+test('canonical SHCN bootstrap rights permit menu discovery with an empty IAM profile',()=>{
+ assert.equal(shouldLoadShcnNavigation([],null,true),true);
+ assert.equal(shouldLoadShcnNavigation([],null,false),false);
+});
+
+test('retry replaces partial menus with verified contextual rights and clears the warning',async()=>{
+ let recovered=false;
+ const read=async()=>({vaiTroDongSanSang:recovered,dotSinhHoat:!recovered,xemLich:recovered,bienBanLop:recovered});
+ const partial=await loadShcnNavigation([],{mySchedules:read},signal());assert.equal(partial.error,true);assert.deepEqual(partial.items.map(i=>i.path),['/shcn/dot-sinh-hoat']);
+ recovered=true;
+ const fresh=await loadShcnNavigation([],{mySchedules:read},signal());assert.equal(fresh.error,false);assert.deepEqual(fresh.items.map(i=>i.path),['/shcn/bien-ban-lop','/shcn/lich-hop']);
+});
+test('source degradation cannot recover revoked management rights from old IAM codes',async()=>{
+ const result=await loadShcnNavigation(functions('shcn.dot.prepare','shcn.phanCongTongHop.read'),{mySchedules:async()=>({vaiTroDongSanSang:false})},signal());assert.equal(result.error,true);assert.deepEqual(result.items,[]);
+});

@@ -28,12 +28,12 @@ public class BienBanSigningAccess {
         if(staff.isPresent()&&staff.get().userId()!=who.userId())throw BienBanLopFailure.unavailable();
         String teacher=staff.map(ShcnParticipantRolePort.StaffIdentity::maCb).orElse(null);
         boolean ownTeacher=teacher!=null&&teacher.equals(c.maGiaoVien());
-        boolean teacherRead=g.has(READ)&&g.has("shcn.lichHop.readOwn")&&teacher!=null
+        boolean teacherRead=g.lecturerRead()&&teacher!=null
             &&(ownTeacher||roles.resolveCurrentActiveHomeroomClasses(teacher).contains(c.maLop()));
         boolean facultyRead=g.faculty().contains(READ)&&participants.secretaryMinutesScopes(who).contains(c.maKhoa());
-        boolean first=president&&g.global().contains(FIRST);
-        boolean second=ownTeacher&&(g.global().contains(SECOND)||g.faculty().contains(SECOND)&&participants.teacherCanSignInFaculty(who,c.maKhoa()));
-        return new Actor(who.userId(),g.has(READ)&&(president||teacherRead||facultyRead),first,second,student==null?null:student.mssv(),teacher);
+        boolean first=president&&g.presidentManage();
+        boolean second=ownTeacher&&g.lecturerSign();
+        return new Actor(who.userId(),president&&g.presidentManage()||teacherRead||facultyRead,first,second,student==null?null:student.mssv(),teacher);
     }
     public void require(Actor actor,int step){if(step==1?!actor.first():!actor.second())throw new BienBanLopFailure(403,"FORBIDDEN");}
 }

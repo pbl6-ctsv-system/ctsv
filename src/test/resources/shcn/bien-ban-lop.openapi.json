@@ -159,7 +159,14 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.bienBanLop.manage",
+          "shcn.lop.read",
+          "shcn.bienBanLop.read (deferred secretary only)"
+        ],
+        "x-authz-scope": "checkDynamic per verified role; LT from SIS semester assignment and effective class; GVCN own pinned class or read-only handover/history; unfinished pinned signing responsibility remains ACTIVE after class handover; HISTORY_ONLY cannot sign; accepted consent owner required",
+        "x-secretary-authz-status": "DEFERRED_UNCHANGED"
       }
     },
     "/api/shcn/bien-ban-lop/theo-lich/{lichHopId}": {
@@ -257,7 +264,14 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.bienBanLop.manage",
+          "shcn.lop.read",
+          "shcn.bienBanLop.read (deferred secretary only)"
+        ],
+        "x-authz-scope": "checkDynamic per verified role; LT from SIS semester assignment and effective class; GVCN own pinned class or read-only handover/history; unfinished pinned signing responsibility remains ACTIVE after class handover; HISTORY_ONLY cannot sign; accepted consent owner required",
+        "x-secretary-authz-status": "DEFERRED_UNCHANGED"
       },
       "put": {
         "operationId": "saveClassMinutesDraft",
@@ -422,7 +436,11 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.bienBanLop.manage"
+        ],
+        "x-authz-scope": "checkDynamic per verified role; LT from SIS semester assignment and effective class; GVCN own pinned class or read-only handover/history; unfinished pinned signing responsibility remains ACTIVE after class handover; HISTORY_ONLY cannot sign; accepted consent owner required"
       }
     }
   },
@@ -1110,6 +1128,13 @@
                 }
               }
             }
+          },
+          "authzAction": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "RELOAD_CAPABILITIES"
+            ]
           }
         }
       }

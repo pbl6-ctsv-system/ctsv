@@ -10,33 +10,17 @@ import static pbl6.ctsv.shcn.phancongtonghop.exception.PhanCongTongHopFailure.*;
 
 /** Read-only Foundation/IAM adapter. School-wide capabilities require both current Auth and Foundation grants. */
 public final class JdbcPhanCongTongHopReference implements PhanCongTongHopReferencePort {
+    private final pbl6.ctsv.shcn.shared.access.ShcnConsolidatedAccess access;
     private final JdbcTemplate jdbc;
     private final PhanCongKhoaSettings settings;
-    public JdbcPhanCongTongHopReference(JdbcTemplate jdbc,PhanCongKhoaSettings settings){this.jdbc=jdbc;this.settings=settings;}
+    public JdbcPhanCongTongHopReference(JdbcTemplate jdbc,PhanCongKhoaSettings settings,pbl6.ctsv.foundation.api.FoundationAuthzPort authz){this.access=new pbl6.ctsv.shcn.shared.access.ShcnConsolidatedAccess(authz);this.jdbc=jdbc;this.settings=settings;}
     private void transaction(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("SHCN reference requires a local transaction");}
     @Override public Optional<pbl6.ctsv.shcn.shared.signing.PhanCongSigningOptions.SignerProfile> nguoiDung(long userId){
         transaction();return jdbc.query("SELECT ho_ten,dia_chi_email FROM dbo.nguoi_dung WITH(HOLDLOCK) WHERE id=? AND dang_hoat_dong=1",
             (r,n)->new pbl6.ctsv.shcn.shared.signing.PhanCongSigningOptions.SignerProfile(r.getString(1),r.getString(2)),userId).stream().findFirst();
     }
-    @Override public Actor quyen(FoundationAccess.Identity identity){
-        transaction();
-        var codes=new HashSet<>(jdbc.query("""
-            SELECT DISTINCT c.MaChucNang
-            FROM dbo.phan_quyen_nguoi_dung p WITH(UPDLOCK,HOLDLOCK)
-            JOIN dbo.vai_tro r WITH(HOLDLOCK) ON r.id=p.vai_tro_id AND r.dang_hoat_dong=1
-            JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.MaVaiTro COLLATE Latin1_General_100_BIN2=r.ma COLLATE Latin1_General_100_BIN2 AND ar.TrangThai=1
-            JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID AND av.TaiKhoanID=?
-            JOIN dbo.VaiTro_ChucNang e WITH(HOLDLOCK) ON e.VaiTroID=ar.ID
-            JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=e.ChucNangID AND c.TrangThai=1
-            WHERE p.nguoi_dung_id=? AND p.ma_phan_he COLLATE Latin1_General_100_BIN2=N'SHCN' AND p.don_vi_id IS NULL
-              AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-              AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-              AND c.MaChucNang COLLATE Latin1_General_100_BIN2 IN
-                (N'shcn.phanCongTongHop.read',N'shcn.phanCongTongHop.prepare',N'shcn.phanCongTongHop.submit',N'shcn.phanCongTongHop.confirm',N'shcn.phanCongTongHop.sign')
-            """,(r,n)->r.getString(1),identity.principal().accountId().toString(),identity.userId()));
-        return new Actor(identity.userId(),identity.principal().accountId().toString(),codes.contains("shcn.phanCongTongHop.read"),codes.contains("shcn.phanCongTongHop.prepare"),
-            codes.contains("shcn.phanCongTongHop.submit"),codes.contains("shcn.phanCongTongHop.confirm"),codes.contains("shcn.phanCongTongHop.sign"));
-    }
+    @Override public Actor quyen(FoundationAccess.Identity identity){transaction();return access.actor(identity);}
+    @Override public Actor require(FoundationAccess.Identity identity,Quyen operation){transaction();return access.require(identity,operation);}
     private long source(){
         transaction();if(settings.sourceCode()==null||settings.sourceCode().isBlank())throw unavailable();
         var ids=jdbc.query("SELECT id FROM dbo.he_thong_ngoai WITH(HOLDLOCK) WHERE ma=? AND dang_hoat_dong=1",(r,n)->r.getLong(1),settings.sourceCode());

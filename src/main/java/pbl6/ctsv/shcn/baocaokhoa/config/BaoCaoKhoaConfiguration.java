@@ -2,6 +2,7 @@ package pbl6.ctsv.shcn.baocaokhoa.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
+import pbl6.ctsv.shcn.shared.access.ShcnRecommendationAccess;
 import java.time.Clock;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -26,7 +27,7 @@ import pbl6.ctsv.shcn.xemlich.repository.XemLichRepository;
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="ctsv.shcn.persistence.enabled",havingValue="true")
 public class BaoCaoKhoaConfiguration {
-    @Bean BaoCaoKhoaRepository shcnBaoCaoKhoaRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json,BienBanLopRepository minutes) { return new BaoCaoKhoaRepository(em,jdbc,json,minutes); }
+    @Bean BaoCaoKhoaRepository shcnBaoCaoKhoaRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json,BienBanLopRepository minutes,ShcnRecommendationAccess recommendations,pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess facultyAccess) { return new BaoCaoKhoaRepository(em,jdbc,json,minutes,recommendations,facultyAccess); }
     @Bean BaoCaoKhoaSnapshot shcnBaoCaoKhoaSnapshot(ObjectMapper json) { return new BaoCaoKhoaSnapshot(json); }
     @Bean BaoCaoKhoaRequests shcnBaoCaoKhoaRequests(DotRequests requests) { return new BaoCaoKhoaRequests(requests); }
     @Bean BaoCaoKhoaService shcnBaoCaoKhoaService(PlatformTransactionManager tx,FoundationAccess identity,ShcnParticipantRolePort roles,

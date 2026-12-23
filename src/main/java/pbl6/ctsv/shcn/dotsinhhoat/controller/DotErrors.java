@@ -12,7 +12,7 @@ import pbl6.ctsv.shcn.dotsinhhoat.exception.DotFailure;
 
 @RestControllerAdvice(assignableTypes={DotController.class,MauController.class})
 public class DotErrors {
-    @ExceptionHandler(DotFailure.class) ResponseEntity<ProblemDetail> known(DotFailure e,HttpServletRequest r){var result=problem(e.status(),e.code(),e.errors(),r);if(!e.missingClasses().isEmpty())result.getBody().setProperty("missingClasses",e.missingClasses());return result;}
+    @ExceptionHandler(DotFailure.class) ResponseEntity<ProblemDetail> known(DotFailure e,HttpServletRequest r){var result=problem(e.status(),e.code(),e.errors(),r);if(e.authzAction()!=null)result.getBody().setProperty("authzAction",e.authzAction());if(!e.missingClasses().isEmpty())result.getBody().setProperty("missingClasses",e.missingClasses());return result;}
     @ExceptionHandler(AuthFailure.class) ResponseEntity<ProblemDetail> auth(AuthFailure e,HttpServletRequest r){return problem(e.status(),e.code(),List.of(),r);}
     @ExceptionHandler(FoundationAccess.Failure.class) ResponseEntity<ProblemDetail> identity(FoundationAccess.Failure e,HttpServletRequest r){return problem(e.status(),e.code(),List.of(),r);}
     @ExceptionHandler(Exception.class) ResponseEntity<ProblemDetail> unexpected(Exception e,HttpServletRequest r){
@@ -23,7 +23,7 @@ public class DotErrors {
         return problem(500,"INTERNAL_ERROR",List.of(),r);
     }
     private ResponseEntity<ProblemDetail> problem(int status,String code,List<DotFailure.FieldError> errors,HttpServletRequest r){
-        String detail=switch(code){case "VALIDATION_ERROR"->"Kiểm tra thông tin đã nhập.";case "VERSION_CONFLICT"->"Đợt đã được cập nhật. Hãy đọc bản mới để đối chiếu.";case "SYSTEM_SECTION_IMMUTABLE"->"Không được thay đổi hoặc xóa mục cố định của mẫu.";case "STATE_CONFLICT"->"Đợt không còn cho phép sửa thông tin chung.";case "TARGET_CONFIG_CONFLICT"->"Một lớp đang nhận các cấu hình khác nhau. Hãy kiểm tra nhóm đã chọn.";case "SOURCE_MAPPING_INCOMPLETE"->"Chưa đủ ánh xạ dữ liệu nguồn để xác định danh sách sinh viên.";case "DEPENDENCY_UNAVAILABLE"->"Chưa kiểm tra được dữ liệu phụ thuộc.";case "FORBIDDEN"->"Bạn chưa được cấp quyền SHCN phù hợp.";case "NOT_FOUND"->"Không tìm thấy đợt SHCN.";default->"Chưa thể hoàn tất yêu cầu.";};
+        String detail=switch(code){case "VALIDATION_ERROR"->"Kiểm tra thông tin đã nhập.";case "VERSION_CONFLICT"->"Đợt đã được cập nhật. Hãy đọc bản mới để đối chiếu.";case "SYSTEM_SECTION_IMMUTABLE"->"Không được thay đổi hoặc xóa mục cố định của mẫu.";case "STATE_CONFLICT"->"Đợt không còn cho phép sửa thông tin chung.";case "TARGET_CONFIG_CONFLICT"->"Một lớp đang nhận các cấu hình khác nhau. Hãy kiểm tra nhóm đã chọn.";case "SOURCE_MAPPING_INCOMPLETE"->"Chưa đủ ánh xạ dữ liệu nguồn để xác định danh sách sinh viên.";case "DEPENDENCY_UNAVAILABLE"->"Chưa kiểm tra được dữ liệu phụ thuộc.";case "PERMISSION_DENIED","FEATURE_DISABLED_BY_KILLSWITCH","PERMISSION_REVOKED_OR_CHANGED","FORBIDDEN"->"Bạn chưa được cấp quyền SHCN phù hợp.";case "NOT_FOUND"->"Không tìm thấy đợt SHCN.";default->"Chưa thể hoàn tất yêu cầu.";};
         detail=switch(code){
             case "SHCN_CHUA_CO_PHAN_CONG_HIEU_LUC"->"Năm học chưa có bản phân công BGH có hiệu lực.";
             case "SHCN_DOT_DANG_MO_DA_TON_TAI"->"Học kỳ đã có đợt nháp hoặc bị trả lại đang mở.";

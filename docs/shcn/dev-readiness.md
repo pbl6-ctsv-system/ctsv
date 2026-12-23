@@ -1,5 +1,24 @@
 # SHCN Pha 1 — bàn giao backend và frontend
 
+> Triển khai DEV ngày 23/12/2026 sau owner migrate V127: đã cấp và kiểm 19.893 tài khoản SIS, giữ 17 tài khoản cũ; cấp 9 lượt quản lý nguồn theo danh sách owner duyệt, xác minh 9 Trưởng khoa động. Đã sửa resource `semesters` → `plans`, 1.272 backend test PASS, 188 kiểm API thật và 7 tình huống Chrome thật PASS. Owner chốt chưa lập dữ liệu phân công SHCN. [Bàn giao hiện tại, tài khoản và cách lấy mật khẩu ban đầu](authz-rollout-20261223.md). Các trạng thái V113/chưa triển khai bên dưới là lịch sử trước lượt này.
+
+> Rà soát SQL chỉ đọc ngày 23/12/2026. DEV2022/ctsv_dev hiện ở V113, 27/27 checkpoint sạch cùng epoch. Có 9 Trưởng khoa nguồn nhưng 0 liên kết user; 17 tài khoản chưa gắn hồ sơ SIS mới. Kỳ 2610/2620 thiếu LT; SHCN chưa có dữ liệu nghiệp vụ, catalog và lượt chuẩn SHCN đều 0. Không migration hoặc đổi dữ liệu. Xem [báo cáo dữ liệu thật và bảng tài khoản](authz-data-audit-20261223.md).
+
+> Owner xác nhận dùng dữ liệu đang có, không seed thêm bộ kiểm thử. Đã tìm các lớp CNTT kỳ 2520 đủ GVCN nguồn/LT/SV để đối chiếu; Auth chưa có liên kết tới DEV-SIS-SYNC. Xem [dữ liệu cụ thể và điều kiện để dùng được qua SHCN](authz-existing-data-20261223.md).
+
+
+> Cập nhật tiếp ngày 23/12/2026. Đã sửa dựng menu khi nguồn SIS lỗi và mở discovery từ quyền SHCN chuẩn. Kết quả mới gồm 1.270 backend test, 326 frontend SHCN test, 16 Authz test và 17 tình huống vai trò Chrome fixture PASS. Có 4 assertion điều hướng MGHP legacy FAIL ngoài phạm vi, đã ghi riêng. Không chạy migration hoặc cập nhật DEV. Xem [bàn giao sửa menu](authz-menu-source-isolation-20261223.md). Các kết quả cũ bên dưới giữ theo thời điểm.
+
+
+## Authz SHCN — mã nguồn ngày 23/12/2026
+
+Đã chuyển các vai trò đã chốt sang bộ 15 permission, giữ Thư ký khoa đang hoãn. Backend **1.256 test / 117 suite**, frontend **318 test**, build và **14 tình huống vai trò Chrome fixture PASS**. Chưa áp V122, cấp lượt chuẩn, cập nhật DEV hoặc ký CA thật. Giữ ngoại lệ GVCN cũ có biên bản chờ mình ký là ACTIVE. [Bàn giao, lệnh, bằng chứng và phần chưa xác minh](authz-verification-20261223.md). Các kết quả DEV bên dưới thuộc phiên bản cũ, không thay nghiệm thu bản Authz này.
+
+
+## GVCN theo đơn vị cán bộ đồng bộ — owner 18/12/2026
+
+SHCN chọn và kiểm GVCN bằng `can_bo.don_vi_nguon_id`, cùng nguồn/Khoa, còn hiện diện, không có cờ nghỉ hưu/hết hiệu lực bằng 1. Không còn truy vấn `qua_trinh_cong_tac` hoặc yêu cầu cấu hình trạng thái/thời hạn công tác cho chức năng này. Các mô tả công tác bên dưới là lịch sử trước quyết định mới. Không sửa schema, dữ liệu hoặc quyền. [Điều kiện và bằng chứng hiện tại](staff-unit-lookup-20261218.md).
+
 ## Tối giản phân loại kiến nghị — 16/12/2026
 
 Đã triển khai **Đơn vị xử lý** chỉnh ngay tại dòng bằng bộ chọn nhiều có tìm kiếm, Áp dụng/Hủy, portal/bàn phím; thanh chọn hàng loạt ở trên bảng và bộ lọc đơn vị một lựa chọn gọn. Sau ghi đọc lại backend; lỗi giữ draft và có đối chiếu, chặn gửi lặp, giữ capability/gốc đã gộp. **55/55 frontend test PASS**, build PASS; **7 nhóm smoke thao tác + 6 nhóm read-only PASS** trên DEMO **10069** bằng `dev.chuyenvien`. Gán/gỡ thật và phục hồi đủ 38 DTO; lỗi 400/409/500/503/403/thiếu manage dùng interception cục bộ. Đã xem ảnh desktop và dropdown ở mép/cuộn bảng. Không đổi backend/API/DB/quyền, không reset/reseed/migrate/CA. Gộp/tách DEV mới kiểm dialog/validation, chưa submit; SQL IT chưa có DB test riêng. [File thay đổi, lệnh, ảnh và giới hạn](recommendations-inline-ui-20261216.md).

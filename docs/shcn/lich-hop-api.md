@@ -1,16 +1,20 @@
-# SHCN-CV-06 API contract — 1.0.0
+# SHCN-CV-06 API contract — 2.0.0
 
 Source: approved task `SHCN-CV-06`, API conventions and existing SHCN representation. Provider/consumer: CTSV backend / future CV-07. Five operations under `/api/shcn/dot-sinh-hoat/{dotId}`; no Phase 2 publishing. This contract records task requirements, not SQL/HTTP runtime acceptance.
 
-All operations require one Bearer token, current CTSV identity, and SHCN permission with `don_vi_id IS NULL`, before parsing IDs/query/body or loading a round. READ requires `shcn.lichHop.read`, WRITE requires `shcn.lichHop.schedule`; scheduling permission includes reading. No administrator/other-role bypass. IDs are positive SQL bigint **strings**, consistent with existing SHCN. Versions are canonical base64 SQL rowversion, exactly 8 decoded bytes. Responses are `private, no-store`.
+Từ 23/12/2026, năm API dùng [FoundationAuthzPort](../../src/main/java/pbl6/ctsv/foundation/api/FoundationAuthzPort.java) thông qua [ShcnSchedulingAccess](../../src/main/java/pbl6/ctsv/shcn/shared/access/ShcnSchedulingAccess.java). Mỗi yêu cầu cần một Bearer token và danh tính CTSV hiện hành. Backend kiểm quyền trên `userId` trong SHCN trước khi phân tích ID, query, body hoặc đọc hồ sơ.
+
+`shcn.lichHop.manage` bao gồm xem, chạy tự động, chạy lại, sửa thủ công và tra phòng. Người chỉ có `shcn.thongBaoDot.approveSign` được xem lịch của đợt `CHO_PHO_PHONG_DUYET_KY`, `BI_TRA_LAI`, `DA_DUYET_KY` hoặc `DA_PHAT_HANH` với `canSchedule=false`. Lịch đợt nháp trả 404. Tra phòng trống chỉ dành cho người có quyền xếp lịch. Các mã `shcn.lichHop.read` và `shcn.lichHop.schedule` cũ không cấp quyền qua các API này.
+
+ID vẫn là chuỗi SQL bigint dương. Phiên bản là SQL rowversion 8 byte mã hóa base64 chuẩn. Phản hồi dùng `private, no-store`. Lỗi 403 từ Authz giữ `code` và `authzAction`, gồm trường hợp bị thu hồi hoặc tắt chức năng. Các khóa phạm vi, trạng thái, CAS, lịch bận giảng viên và phòng của CV-06 vẫn có hiệu lực.
 
 | Domain | Function | Description | URL/API | Method | Authorization | Header | RequestParam | RequestBody | Response | Reference |
 |---|---|---|---|---|---|---|---|---|---|---|
-| SHCN | listMeetings | List and round-wide progress | /api/shcn/dot-sinh-hoat/{dotId}/lich-hop | GET | shcn.lichHop.read | Bearer | maKhoa,hinhThuc,trangThai,ngoaiTietUuTien,q,page,size,sort | none | 200 MeetingPage | CV-06 §6 |
-| SHCN | schedule | Start two-round scheduling | /api/shcn/dot-sinh-hoat/{dotId}/xep-lich | POST | shcn.lichHop.schedule | Bearer, JSON if body | none | optional {cheDo} | 202 AcceptedRun | CV-06 §6 |
-| SHCN | retry | Retry errors/unscheduled only | /api/shcn/dot-sinh-hoat/{dotId}/xep-lich/chay-lai-loi | POST | shcn.lichHop.schedule | Bearer, JSON if body | none | optional {tuNgayNoiRong,denNgayNoiRong} | 202 AcceptedRun | CV-06 §6 |
-| SHCN | manual | Update one meeting with CAS | /api/shcn/dot-sinh-hoat/{dotId}/lich-hop/{lichHopId} | PUT | shcn.lichHop.schedule | Bearer, JSON | none | {expectedVersion,ngayHop,tietDau,tietCuoi,maPhong} | 200 Meeting, ETag | CV-06 §6 |
-| SHCN | availableRooms | Room and optional teacher availability | /api/shcn/dot-sinh-hoat/{dotId}/phong-trong | GET | shcn.lichHop.read | Bearer | ngayHop,tietDau,tietCuoi,lichHopId,excludeLichHopId | none | 200 Availability | CV-06 §6 |
+| SHCN | listMeetings | List and round-wide progress | /api/shcn/dot-sinh-hoat/{dotId}/lich-hop | GET | shcn.lichHop.manage hoặc shcn.thongBaoDot.approveSign, đúng trạng thái đợt | Bearer | maKhoa,hinhThuc,trangThai,ngoaiTietUuTien,q,page,size,sort | none | 200 MeetingPage | CV-06 §6 |
+| SHCN | schedule | Start two-round scheduling | /api/shcn/dot-sinh-hoat/{dotId}/xep-lich | POST | shcn.lichHop.manage | Bearer, JSON if body | none | optional {cheDo} | 202 AcceptedRun | CV-06 §6 |
+| SHCN | retry | Retry errors/unscheduled only | /api/shcn/dot-sinh-hoat/{dotId}/xep-lich/chay-lai-loi | POST | shcn.lichHop.manage | Bearer, JSON if body | none | optional {tuNgayNoiRong,denNgayNoiRong} | 202 AcceptedRun | CV-06 §6 |
+| SHCN | manual | Update one meeting with CAS | /api/shcn/dot-sinh-hoat/{dotId}/lich-hop/{lichHopId} | PUT | shcn.lichHop.manage | Bearer, JSON | none | {expectedVersion,ngayHop,tietDau,tietCuoi,maPhong} | 200 Meeting, ETag | CV-06 §6 |
+| SHCN | availableRooms | Room and optional teacher availability | /api/shcn/dot-sinh-hoat/{dotId}/phong-trong | GET | shcn.lichHop.manage | Bearer | ngayHop,tietDau,tietCuoi,lichHopId,excludeLichHopId | none | 200 Availability | CV-06 §6 |
 
 Meeting fields: id, maLop, tenLop(nullable), maKhoa, tenKhoa(nullable), maGiaoVien, tenGiaoVien(nullable), hinhThuc, tuNgayDoiTuong, denNgayDoiTuong, ngayHop(nullable), tietDau(nullable), tietCuoi(nullable), maPhong(nullable), hienThiDiaDiem(nullable), trangThaiXepLich, ngoaiTietUuTien, ngoaiKhungNgayDoiTuong, loiXepLich(nullable), version. No Entity/source names copied into storage. Scheduled ONLINE location is `Trực tuyến / Ms Teams`, room/reservation stay null. Flags are computed from the current round priority and original audience dates.
 
@@ -24,4 +28,11 @@ Manual/lookup date: ISO date (SQL date range), no configured excluded weekday or
 
 GET has no body and rejects repeated/unknown parameters. JSON is UTF-8, <=1MiB, strict types/unknown fields/duplicates/trailing tokens. Optional POST body can be empty; a present body requires application/json. Explicit null is not an omitted optional field. PUT requires all fields including nullable maPhong. No automatic command retry or idempotency header is added.
 
-Errors use application/problem+json: type,title,status,detail,instance,code,traceId; 400 adds errors[{field,code,message}]. 401 UNAUTHENTICATED; 403 FORBIDDEN; 404 NOT_FOUND; 409 codes above; 413 PAYLOAD_TOO_LARGE; 415 UNSUPPORTED_MEDIA_TYPE; 503 DEPENDENCY_UNAVAILABLE for source/DB unavailability; 500 INTERNAL_ERROR sanitized. SQL/credentials/stack traces never appear in responses. Worker failure/rejection is recorded on that request's running rows; watchdog retries recovery of rows older than five minutes under the same global lock. SQL availability is required for cleanup to commit.
+Errors use application/problem+json: type,title,status,detail,instance,code,traceId; 400 adds errors[{field,code,message}]. 401 UNAUTHENTICATED; 403 PERMISSION_DENIED, PERMISSION_REVOKED_OR_CHANGED hoặc FEATURE_DISABLED_BY_KILLSWITCH, kèm authzAction; 404 NOT_FOUND; 409 codes above; 413 PAYLOAD_TOO_LARGE; 415 UNSUPPORTED_MEDIA_TYPE; 503 DEPENDENCY_UNAVAILABLE for source/DB unavailability; 500 INTERNAL_ERROR sanitized. SQL/credentials/stack traces never appear in responses. Worker failure/rejection is recorded on that request's running rows; watchdog retries recovery of rows older than five minutes under the same global lock. SQL availability is required for cleanup to commit.
+
+
+Tiến trình xếp lịch nền kiểm danh tính người yêu cầu cùng quyền `shcn.lichHop.manage` ở đầu lượt, sau khi tính toán và trước khi kết thúc transaction. Nếu quyền bị thu hồi, không chốt kết quả mới. Runner ghi lý do kiểm tra quyền và dọn đúng lượt đang chạy. Trước khi nhận một lượt hoặc lưu sửa thủ công, backend kiểm lại quyền sau các tra cứu lịch bận.
+
+Giao diện lấy `tacVu.xemLich` để mở tab lịch. Các nút chạy tự động, chạy lại và sửa căn cứ vào `canSchedule` của danh sách lịch hiện tại. `tacVu.xepLich` là quyền thao tác, độc lập với khả năng chỉ xem của Phó phòng. Hai cờ thuộc [OpenAPI đợt 3.1.0](../../src/test/resources/shcn/dot-nhap.openapi.json).
+
+Kiểm thử SQL/HTTPS tích hợp dùng `SHCN_CV06_TEST_DATABASE` có guard và V122 đã được áp dụng trên DB test được cấp phép. Các lượt unit, MockMvc và Chrome với API mô phỏng không chứng minh trạng thái DEV.

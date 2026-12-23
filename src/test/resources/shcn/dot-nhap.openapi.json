@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SHCN rounds, audiences and minutes templates",
-    "version": "2.5.0"
+    "version": "3.2.0"
   },
   "x-design-status": "APPROVED_IMPLEMENTATION_PENDING_SQL_DEV",
   "x-task-id": "SHCN-CV-03,SHCN-CV-04,SHCN-P2-01,SHCN-CV-08",
@@ -16,7 +16,7 @@
       "get": {
         "operationId": "SHCN_CV03_1",
         "summary": "List rounds; faculty filter uses persisted class schedules",
-        "x-permission": "shcn.dot.read",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "name": "q",
@@ -207,12 +207,20 @@
               }
             }
           }
-        }
+        },
+        "description": "Only shcn.dot.manage returns full configuration. Other tasks receive DotTomTatDTO. Approval excludes drafts and publication covers signed and published rounds. Scope applies before pagination and to direct IDs.",
+        "x-permission-any-of": [
+          "shcn.dot.manage",
+          "shcn.lichHop.manage",
+          "shcn.thongBaoDot.manage",
+          "shcn.thongBaoDot.approveSign",
+          "shcn.dot.publish"
+        ]
       },
       "post": {
         "operationId": "SHCN_CV03_2",
         "summary": "Create draft with active BGH assignment for the source school year, synchronized classes and default minutes",
-        "x-permission": "shcn.dot.prepare",
+        "x-permission": "shcn.dot.manage",
         "parameters": [],
         "responses": {
           "201": {
@@ -353,7 +361,7 @@
       "get": {
         "operationId": "SHCN_CV03_3",
         "summary": "Read round with pinned assignment and schedule counts",
-        "x-permission": "shcn.dot.read",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "name": "dotId",
@@ -391,7 +399,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DotDTO"
+                  "$ref": "#/components/schemas/DotView"
                 }
               }
             }
@@ -486,12 +494,20 @@
               }
             }
           }
-        }
+        },
+        "description": "Only shcn.dot.manage returns full configuration. Other tasks receive DotTomTatDTO. Approval excludes drafts and publication covers signed and published rounds. Scope applies before pagination and to direct IDs.",
+        "x-permission-any-of": [
+          "shcn.dot.manage",
+          "shcn.lichHop.manage",
+          "shcn.thongBaoDot.manage",
+          "shcn.thongBaoDot.approveSign",
+          "shcn.dot.publish"
+        ]
       },
       "patch": {
         "operationId": "SHCN_CV03_4",
         "summary": "Partial update NHAP/BI_TRA_LAI; reject scheduling; preserve valid bookings",
-        "x-permission": "shcn.dot.prepare",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "name": "dotId",
@@ -639,7 +655,7 @@
       "delete": {
         "operationId": "SHCN_CV03_5",
         "summary": "Hard delete NHAP atomically; clear session context before returning connection",
-        "x-permission": "shcn.dot.prepare",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "name": "dotId",
@@ -795,7 +811,7 @@
       "get": {
         "operationId": "SHCN_CV03_6",
         "summary": "Read saved selectors and current semester class projection; no write-state restriction",
-        "x-permission": "shcn.dot.read",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "name": "dotId",
@@ -971,7 +987,7 @@
       "get": {
         "operationId": "SHCN_CV03_7",
         "summary": "Read template, NHAP/DA_KHOA and edit eligibility",
-        "x-permission": "shcn.dot.read",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "name": "dotId",
@@ -1103,7 +1119,7 @@
       "put": {
         "operationId": "SHCN_CV03_8",
         "summary": "Update template with root expectedVersion; immutable system sections",
-        "x-permission": "shcn.dot.prepare",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "name": "dotId",
@@ -1247,7 +1263,7 @@
       "get": {
         "operationId": "SHCN_CV03_9",
         "summary": "Source semesters enriched with active assignment and open-round eligibility",
-        "x-permission": "shcn.reference.read",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "name": "q",
@@ -1408,14 +1424,18 @@
               }
             }
           }
-        }
+        },
+        "x-permission-any-of": [
+          "shcn.dot.manage",
+          "shcn.phanCongTongHop.manage"
+        ]
       }
     },
     "/api/shcn/tra-cuu/nhom-lop": {
       "get": {
         "operationId": "SHCN_CV03_10",
         "summary": "Cohorts and independent delayed-class roster for exact semester (R5)",
-        "x-permission": "shcn.reference.read",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "name": "maHocKy",
@@ -1549,7 +1569,7 @@
       "get": {
         "operationId": "SHCN_CV03_11",
         "summary": "Classes selected by cohort or delayed class",
-        "x-permission": "shcn.reference.read",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "name": "maHocKy",
@@ -1744,7 +1764,7 @@
       "get": {
         "operationId": "SHCN_CV03_12",
         "summary": "Students with semester source evidence",
-        "x-permission": "shcn.reference.read",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "name": "maHocKy",
@@ -1928,7 +1948,7 @@
       "get": {
         "operationId": "SHCN_CV03_13",
         "summary": "Template dictionary; no LINK_HOP",
-        "x-permission": "shcn.dot.read",
+        "x-permission": "shcn.dot.manage",
         "parameters": [],
         "responses": {
           "200": {
@@ -2053,7 +2073,7 @@
       "patch": {
         "operationId": "SHCN_CV08_ADMIN",
         "summary": "Update notice reference before publication, including approved round",
-        "x-permission": "shcn.dot.prepare",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "in": "path",
@@ -2108,7 +2128,7 @@
       "get": {
         "operationId": "SHCN_MAU_PREVIEW_1",
         "summary": "Render saved blank minutes template PDF",
-        "x-permission": "shcn.dot.read",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "name": "dotId",
@@ -2252,7 +2272,7 @@
       "post": {
         "operationId": "SHCN_MAU_PREVIEW_2",
         "summary": "Render unsaved blank minutes template PDF without persisting",
-        "x-permission": "shcn.dot.prepare",
+        "x-permission": "shcn.dot.manage",
         "parameters": [
           {
             "name": "dotId",
@@ -3051,6 +3071,9 @@
             "items": {
               "$ref": "#/components/schemas/DoiTuong"
             }
+          },
+          "tacVu": {
+            "$ref": "#/components/schemas/TacVu"
           }
         },
         "required": [
@@ -3075,7 +3098,8 @@
           "mauBienBanHopLe",
           "ngayTao",
           "ngayCapNhat",
-          "doiTuongApDung"
+          "doiTuongApDung",
+          "tacVu"
         ]
       },
       "KhoaHocDTO": {
@@ -3456,7 +3480,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DotDTO"
+              "$ref": "#/components/schemas/DotView"
             }
           },
           "page": {
@@ -3635,6 +3659,13 @@
             "items": {
               "$ref": "#/components/schemas/BusinessCode"
             }
+          },
+          "authzAction": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "RELOAD_CAPABILITIES"
+            ]
           }
         },
         "required": [
@@ -3703,6 +3734,130 @@
           "expectedVersion",
           "canCuThongBao"
         ]
+      },
+      "TacVu": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "xepLich": {
+            "type": "boolean"
+          },
+          "thongBao": {
+            "type": "boolean"
+          },
+          "phatHanh": {
+            "type": "boolean"
+          },
+          "xemLich": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "xemLich",
+          "xepLich",
+          "thongBao",
+          "phatHanh"
+        ]
+      },
+      "DotTomTatDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "$ref": "#/components/schemas/VersionToken"
+          },
+          "maHocKy": {
+            "$ref": "#/components/schemas/BusinessCode"
+          },
+          "tenHocKy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "namHoc": {
+            "type": "string"
+          },
+          "tenDot": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "tuNgayTongQuan": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "denNgayTongQuan": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "trangThai": {
+            "enum": [
+              "NHAP",
+              "CHO_PHO_PHONG_DUYET_KY",
+              "BI_TRA_LAI",
+              "DA_DUYET_KY",
+              "DA_PHAT_HANH"
+            ]
+          },
+          "tongSoLop": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "soLopDaXepLich": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "trangThaiXepLichTongHop": {
+            "enum": [
+              "CHUA_XEP_LICH",
+              "DANG_XEP_LICH",
+              "CO_LOI_XEP_LICH",
+              "DU_DIEU_KIEN_TRINH_KY"
+            ]
+          },
+          "tacVu": {
+            "$ref": "#/components/schemas/TacVu"
+          },
+          "mauBienBanHopLe": {
+            "type": "boolean",
+            "description": "Included for notice preparation only. No template contents are returned."
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "maHocKy",
+          "tenHocKy",
+          "namHoc",
+          "tenDot",
+          "tuNgayTongQuan",
+          "denNgayTongQuan",
+          "trangThai",
+          "tongSoLop",
+          "soLopDaXepLich",
+          "trangThaiXepLichTongHop",
+          "tacVu"
+        ]
+      },
+      "DotView": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/DotDTO"
+          },
+          {
+            "$ref": "#/components/schemas/DotTomTatDTO"
+          }
+        ]
       }
     }
   },
@@ -3713,7 +3868,7 @@
       "List rounds; faculty filter uses persisted class schedules",
       "/api/shcn/dot-sinh-hoat",
       "GET",
-      "shcn.dot.read",
+      "shcn.dot.manage | shcn.lichHop.manage | shcn.thongBaoDot.manage | shcn.thongBaoDot.approveSign | shcn.dot.publish",
       "Bearer; X-SHCN-Can-Prepare",
       "See parameters",
       "None",
@@ -3726,7 +3881,7 @@
       "Create draft with active BGH assignment for the source school year, synchronized classes and default minutes",
       "/api/shcn/dot-sinh-hoat",
       "POST",
-      "shcn.dot.prepare",
+      "shcn.dot.manage",
       "Bearer; X-SHCN-Can-Prepare",
       "See parameters",
       "TaoDotRequest",
@@ -3739,11 +3894,11 @@
       "Read round with pinned assignment and schedule counts",
       "/api/shcn/dot-sinh-hoat/{dotId}",
       "GET",
-      "shcn.dot.read",
+      "shcn.dot.manage | shcn.lichHop.manage | shcn.thongBaoDot.manage | shcn.thongBaoDot.approveSign | shcn.dot.publish",
       "Bearer; X-SHCN-Can-Prepare",
       "See parameters",
       "None",
-      "DotDTO",
+      "DotView",
       "TASKS_SHCN_PHA1.md SHCN-CV-03/CV-04"
     ],
     [
@@ -3752,7 +3907,7 @@
       "Partial update NHAP/BI_TRA_LAI; reject scheduling; preserve valid bookings",
       "/api/shcn/dot-sinh-hoat/{dotId}",
       "PATCH",
-      "shcn.dot.prepare",
+      "shcn.dot.manage",
       "Bearer; X-SHCN-Can-Prepare",
       "See parameters",
       "SuaDotRequest",
@@ -3765,7 +3920,7 @@
       "Hard delete NHAP atomically; clear session context before returning connection",
       "/api/shcn/dot-sinh-hoat/{dotId}",
       "DELETE",
-      "shcn.dot.prepare",
+      "shcn.dot.manage",
       "Bearer; X-SHCN-Can-Prepare; If-Match",
       "See parameters",
       "None",
@@ -3778,7 +3933,7 @@
       "Read saved selectors and current semester class projection; no write-state restriction",
       "/api/shcn/dot-sinh-hoat/{dotId}/doi-tuong",
       "GET",
-      "shcn.dot.read",
+      "shcn.dot.manage",
       "Bearer; X-SHCN-Can-Prepare",
       "See parameters",
       "None",
@@ -3791,7 +3946,7 @@
       "Read template, NHAP/DA_KHOA and edit eligibility",
       "/api/shcn/dot-sinh-hoat/{dotId}/mau-bien-ban",
       "GET",
-      "shcn.dot.read",
+      "shcn.dot.manage",
       "Bearer; X-SHCN-Can-Prepare",
       "See parameters",
       "None",
@@ -3804,7 +3959,7 @@
       "Update template with root expectedVersion; immutable system sections",
       "/api/shcn/dot-sinh-hoat/{dotId}/mau-bien-ban",
       "PUT",
-      "shcn.dot.prepare",
+      "shcn.dot.manage",
       "Bearer; X-SHCN-Can-Prepare",
       "See parameters",
       "MauInput",
@@ -3817,7 +3972,7 @@
       "Source semesters enriched with active assignment and open-round eligibility",
       "/api/shcn/tra-cuu/hoc-ky",
       "GET",
-      "shcn.reference.read",
+      "shcn.dot.manage | shcn.phanCongTongHop.manage",
       "Bearer; X-SHCN-Can-Prepare",
       "See parameters",
       "None",
@@ -3830,7 +3985,7 @@
       "Cohorts and independent delayed-class roster for exact semester (R5)",
       "/api/shcn/tra-cuu/nhom-lop",
       "GET",
-      "shcn.reference.read",
+      "shcn.dot.manage",
       "Bearer; X-SHCN-Can-Prepare",
       "See parameters",
       "None",
@@ -3843,7 +3998,7 @@
       "Classes selected by cohort or delayed class",
       "/api/shcn/tra-cuu/lop-theo-ky",
       "GET",
-      "shcn.reference.read",
+      "shcn.dot.manage",
       "Bearer; X-SHCN-Can-Prepare",
       "See parameters",
       "None",
@@ -3856,7 +4011,7 @@
       "Students with semester source evidence",
       "/api/shcn/tra-cuu/sinh-vien-theo-ky",
       "GET",
-      "shcn.reference.read",
+      "shcn.dot.manage",
       "Bearer; X-SHCN-Can-Prepare",
       "See parameters",
       "None",
@@ -3869,7 +4024,7 @@
       "Template dictionary; no LINK_HOP",
       "/api/shcn/tra-cuu/cau-truc-mau-bien-ban",
       "GET",
-      "shcn.dot.read",
+      "shcn.dot.manage",
       "Bearer; X-SHCN-Can-Prepare",
       "See parameters",
       "None",
@@ -3882,7 +4037,7 @@
       "Bổ sung căn cứ Thông báo trước phát hành",
       "/api/shcn/dot-sinh-hoat/{dotId}/mau-bien-ban/hanh-chinh",
       "PATCH",
-      "shcn.dot.prepare",
+      "shcn.dot.manage",
       "Bearer; Content-Type: application/json",
       "—",
       "HanhChinhPatch",
@@ -3895,7 +4050,7 @@
       "PDF mẫu đã lưu",
       "/api/shcn/dot-sinh-hoat/{dotId}/mau-bien-ban/xem-truoc-pdf",
       "GET",
-      "shcn.dot.read",
+      "shcn.dot.manage",
       "Bearer; private,no-store",
       "bieuMau? = BM_CNL_01 | BM_CNL_02",
       "None",
@@ -3908,7 +4063,7 @@
       "PDF mẫu đang chỉnh, không lưu",
       "/api/shcn/dot-sinh-hoat/{dotId}/mau-bien-ban/xem-truoc-pdf",
       "POST",
-      "shcn.dot.prepare",
+      "shcn.dot.manage",
       "Bearer; private,no-store",
       "bieuMau? = BM_CNL_01 | BM_CNL_02",
       "MauInput",

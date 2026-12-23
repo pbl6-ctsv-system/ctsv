@@ -44,14 +44,21 @@ public final class DotDtos {
     public record HocKyDTO(String ma,String ten,String namHoc,PhanCongHieuLuc phanCongHieuLuc,boolean coDotDangMo){
         public HocKyDTO(String ma,String ten,String namHoc){this(ma,ten,namHoc,null,false);}
     }
-    public record Quyen(boolean read,boolean prepare,boolean reference){
-        public boolean canRead(){return read||prepare;}
+    public record TacVu(boolean xemLich,boolean xepLich,boolean thongBao,boolean phatHanh){}
+    public sealed interface DotView permits DotDTO,DotTomTatDTO {
+        String version();
+        String maHocKy();
     }
+    public record DotTomTatDTO(String id,String version,String maHocKy,String tenHocKy,String namHoc,String tenDot,
+                              LocalDate tuNgayTongQuan,LocalDate denNgayTongQuan,String trangThai,long tongSoLop,
+                              long soLopDaXepLich,String trangThaiXepLichTongHop,
+                              @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                              Boolean mauBienBanHopLe,TacVu tacVu) implements DotView {}
     public record DotDTO(String id,String version,String maHocKy,String tenHocKy,String namHoc,String tenDot,
                          String maDanhSachPhanCongTongHop,int phienBanPhanCongApDung,int tietUuTienDau,int tietUuTienCuoi,
                          LocalDate tuNgayTongQuan,LocalDate denNgayTongQuan,String trangThai,int soDoiTuong,
                          long tongSoLop,long soLopDaXepLich,long soLopLoiXepLich,String trangThaiXepLichTongHop,
-                         boolean mauBienBanHopLe,String ngayTao,String ngayCapNhat,List<DoiTuong> doiTuongApDung){
+                         boolean mauBienBanHopLe,String ngayTao,String ngayCapNhat,List<DoiTuong> doiTuongApDung,TacVu tacVu) implements DotView {
         public DotDTO{doiTuongApDung=List.copyOf(doiTuongApDung);}
     }
     public record LopTheoKyDTO(String ma,String ten,String loaiLop,String maKhoaHoc,String tenKhoaHoc,long soSinhVien,long soSinhVienCanXacMinh){}

@@ -63,9 +63,21 @@ abstract class LichHopHttpSupport {
             for(long unit:List.of(facultyA,facultyB))jdbc.update("INSERT dbo.qua_trinh_cong_tac(can_bo_id,don_vi_id,trang_thai_cong_tac,hieu_luc_tu,he_thong_nguon_id) VALUES(?,?,N'SYNTH_ACTIVE','2020-01-01',?)",teacher,unit,provider);
             cv=actor("shcn_chuyen_vien",null,"SHCN",List.of("read","prepare","submit"));pp=actor("shcn_pho_phong",null,"SHCN",List.of("read","confirm"));bgh=actor("shcn_pho_hieu_truong",null,"SHCN",List.of("read","sign"));
             head=actor("shcn_truong_khoa",facultyA,"SHCN",List.of());headB=actor("shcn_truong_khoa",facultyB,"SHCN",List.of());lecturer=actor("shcn_giang_vien",facultyA,"SHCN",List.of());mghp=actor("mghp_pho_phong",null,"MGHP",List.of());admin=actor("AUTH_ADMIN",null,"CTSV",List.of());
+            grantCanonical(cv,"cv_ctsv","CV");
+            grantCanonical(pp,"pho_truong_phong","PP");
         }
     }
     long id(String sql,Object...args){return jdbc.queryForObject(sql+";SELECT CAST(SCOPE_IDENTITY() AS bigint)",Long.class,args);}
+    private void grantCanonical(Actor actor,String role,String prefix){
+        jdbc.update("INSERT dbo.can_bo(ma_cb,ho_ten,nguoi_dung_id,he_thong_nguon_id) VALUES(?,N'Synthetic Schedule Staff',?,?)",
+            prefix+RUN,actor.user(),provider);
+        assertThat(jdbc.update("""
+            INSERT dbo.phan_quyen_nguoi_dung(nguoi_dung_id,vai_tro_id,ma_phan_he,bao_gom_don_vi_con,
+                hieu_luc_tu,nguoi_cap_quyen_id,thoi_diem_tao,la_grant_chuan)
+            SELECT ?,id,N'SHCN',0,DATEADD(day,-1,SYSUTCDATETIME()),?,SYSUTCDATETIME(),1
+            FROM dbo.vai_tro WHERE ma=?
+            """,actor.user(),admin.user(),role)).isEqualTo(1);
+    }
     Actor actor(String role,Long unit,String module,List<String> permissions){
         // Existing catalog mappings remain intact; all accounts and grants belong to this test run.
         String username="tonghop-"+UUID.randomUUID();UUID account=UUID.randomUUID();

@@ -7,16 +7,32 @@ function load(relative){const filename=path.resolve(feature,relative);if(cache.h
 const base={id:'7',version:'AAAAAAAAAAE=',maHocKy:'2610',tenHocKy:'Học kỳ 1',namHoc:'2026-2027',tenDot:'Sinh hoạt đầu kỳ',trangThai:'NHAP',maDanhSachPhanCongTongHop:'4',phienBanPhanCongApDung:2,tietUuTienDau:11,tietUuTienCuoi:12,doiTuongApDung:[{loaiDoiTuong:'LOP',maDoiTuong:'L1',hinhThuc:'ONLINE',tuNgay:'2026-12-10',denNgay:'2026-12-12'}],tuNgayTongQuan:'2026-12-10',denNgayTongQuan:'2026-12-12',tongSoLop:1,soLopDaXepLich:0,soLopLoiXepLich:0,trangThaiXepLichTongHop:'CHUA_XEP_LICH',ngayCapNhat:'2026-12-09T00:00:00Z'};
 const render=(initial,canPrepare,extra={})=>renderToStaticMarkup(React.createElement(load('components/RoundEditor.tsx').RoundEditor,{api:{},initial,canPrepare,back(){},saved(){},blocked(){},deleted(){},...extra}));
 
-test('PPUI-FE01 read-only detail has exactly three tabs and concise schedule status',()=>{
- const html=render({...base,soLopLoiXepLich:4},false,{client:{},scheduleApi:{}});
- assert.equal((html.match(/role="tab"/g)??[]).length,3);assert.doesNotMatch(html,/Xếp lịch &amp; Xếp phòng|Tiến độ xếp lịch|4 lỗi/);assert.match(html,/Trạng thái lịch/);assert.match(html,/0\/1 lớp đã xếp lịch/);
+test('PPUI-FE01 approver sees notice without configuration, template or audience',()=>{
+ const {doiTuongApDung,...summary}=base;
+ const html=render({...summary,trangThai:'CHO_PHO_PHONG_DUYET_KY',tacVu:{xemLich:true,xepLich:false,thongBao:true}},false,{client:{},scheduleApi:{}});
+ assert.match(html,/Thông báo &amp; Trình ký/);assert.doesNotMatch(html,/Cấu hình &amp; Đối tượng|Mẫu biên bản|Sửa thông tin/);
+ assert.match(html,/Xếp lịch &amp; Xếp phòng/);
+ assert.doesNotMatch(html,/Chạy tự động xếp lịch hàng loạt|>Sửa lịch</);
 });
-test('PPUI-FE02 read-only detail defaults to notice for review, returned, signed and published rounds',()=>{
- for(const trangThai of ['CHO_PHO_PHONG_DUYET_KY','BI_TRA_LAI','DA_DUYET_KY','DA_PHAT_HANH'])assert.match(render({...base,trangThai},false,{client:{},scheduleApi:{}}),/id="[^"]*-tab-notice"[^>]*aria-selected="true"/,trangThai);
- assert.match(render(base,false,{client:{},scheduleApi:{}}),/id="[^"]*-tab-configuration"[^>]*aria-selected="true"/);
+test('PPUI-FE02 scheduler has its own tab and cannot see the template',()=>{
+ const html=render({...base,tacVu:{xemLich:true,xepLich:true}},false,{client:{},scheduleApi:{}});
+ assert.match(html,/Xếp lịch &amp; Xếp phòng/);assert.doesNotMatch(html,/Thông báo &amp; Trình ký|Mẫu biên bản|Sửa thông tin/);
 });
-test('PPUI-FE03 prepare capability keeps all four tabs and operational schedule detail',()=>{
- const html=render({...base,soLopLoiXepLich:4},true,{client:{},scheduleApi:{}});assert.equal((html.match(/role="tab"/g)??[]).length,4);assert.match(html,/Xếp lịch &amp; Xếp phòng/);assert.match(html,/4 lỗi/);assert.match(html,/Sửa thông tin/);
+test('PPUI-FE03 only combined capabilities show all four tabs',()=>{
+ const html=render({...base,tacVu:{xemLich:true,xepLich:true,thongBao:true},soLopLoiXepLich:4},true,{client:{},scheduleApi:{}});assert.equal((html.match(/role="tab"/g)??[]).length,4);assert.match(html,/Xếp lịch &amp; Xếp phòng/);assert.match(html,/4 lỗi/);assert.match(html,/Sửa thông tin/);
+ const manage=render({...base,tacVu:{}},true,{client:{},scheduleApi:{}});
+ assert.match(manage,/Mẫu biên bản/);assert.doesNotMatch(manage,/Thông báo &amp; Trình ký|Xếp lịch &amp; Xếp phòng/);
+});
+test('publish button requires independent permission and approved state',()=>{
+ const signed={...base,trangThai:'DA_DUYET_KY'};
+ assert.match(render({...signed,tacVu:{phatHanh:true}},false,{client:{}}),/>Phát hành đợt</);
+ assert.doesNotMatch(render(signed,true,{client:{}}),/>Phát hành đợt</);
+ assert.doesNotMatch(render({...base,tacVu:{phatHanh:true}},true,{client:{}}),/>Phát hành đợt</);
+});
+test('canonical account can probe even without legacy IAM functions',async()=>{
+ const {probeRoundAccess}=load('api/rounds.ts');
+ const client={request:async()=>({headers:new Headers({'X-SHCN-Can-Prepare':'true'})})};
+ assert.equal((await probeRoundAccess(client,[],new AbortController().signal)).prepare,true);
 });
 test('PPUI-FE04 unified template sidebar matches selected form without redundant header metadata or disabled inputs',()=>{
  const {TemplateStructure}=load('components/MinutesTemplatePanel.tsx');
@@ -41,7 +57,14 @@ test('list delete dialog names the irreversible consequences and has explicit co
 test('one saved group uses the saved total instead of current catalog counts',()=>{const html=render({...base,tongSoLop:400,doiTuongApDung:[{...base.doiTuongApDung[0],loaiDoiTuong:'KHOA_HOC',maDoiTuong:'2024'}]},true);assert.match(html,/class="ds-numeric">400</);});
 test('read-only deputy cannot edit or delete and sees status guidance',()=>{const html=render(base,false);assert.match(html,/Chế độ chỉ đọc/);assert.doesNotMatch(html,/Xóa nháp đợt|>Sửa thông tin</);});
 test('closed specialist detail has no write controls',()=>{const html=render({...base,trangThai:'DA_PHAT_HANH'},true);assert.match(html,/Chế độ chỉ đọc/);assert.doesNotMatch(html,/Xóa nháp đợt|>Sửa thông tin</);});
-test('published specialist detail keeps header badge and four tabs without publication banners or progress',()=>{const html=render({...base,trangThai:'DA_PHAT_HANH'},true,{client:{},scheduleApi:{}});assert.match(html,/ds-badge--success[\s\S]*?Đã phát hành/);assert.equal((html.match(/role="tab"/g)??[]).length,4);assert.doesNotMatch(html,/Đợt đã phát hành và khóa chỉnh sửa|Tiến độ phát hành thông báo|Chế độ chỉ đọc|>Sửa thông tin</);});
+test('published specialist detail keeps header badge and four tabs without publication banners or progress',()=>{const html=render({...base,tacVu:{xemLich:true,xepLich:true,thongBao:true,phatHanh:true},trangThai:'DA_PHAT_HANH'},true,{client:{},scheduleApi:{}});assert.match(html,/ds-badge--success[\s\S]*?Đã phát hành/);assert.equal((html.match(/role="tab"/g)??[]).length,4);assert.doesNotMatch(html,/Đợt đã phát hành và khóa chỉnh sửa|Tiến độ phát hành thông báo|Chế độ chỉ đọc|>Sửa thông tin</);});
 test('create form has one default priority range and no old deadline controls',()=>{const html=render(null,true);assert.match(html,/Tiết ưu tiên bắt đầu/);assert.match(html,/value="11"/);assert.match(html,/value="12"/);assert.match(html,/max="16"/);assert.doesNotMatch(html,/datetime-local|Thêm khoảng tiết|Hạn chốt/);});
 test('adapter sends real faculty filter, partial PATCH, strong If-Match and never decodes 204',async()=>{const calls=[];const {roundsApi}=load('api/rounds.ts');const api=roundsApi({request:async(url,options={})=>{calls.push({url,options});return {headers:new Headers({'X-SHCN-Can-Prepare':'true'}),json:async()=>{assert.notEqual(options.method,'DELETE');return base;}};}});await api.list({maKhoa:'K A',maHocKy:'2610'},1);await api.update('7',{expectedVersion:base.version,tenDot:'Đổi tên'});await api.deleteDraftRound('7',base.version);assert.match(calls[0].url,/maKhoa=K\+A/);assert.match(calls[0].url,/page=1/);assert.deepEqual(JSON.parse(calls[1].options.body),{expectedVersion:base.version,tenDot:'Đổi tên'});assert.equal(calls[2].options.headers['If-Match'],'"AAAAAAAAAAE="');assert.equal(calls[2].options.method,'DELETE');assert.equal(calls[2].options.body,undefined);});
 test('shared transport preserves only missing-class codes for SHCN, without replaying write',async()=>{let calls=0;const state=new Map();const client=createAuthClient({locks:{request:(_,f)=>f()},storage:{getItem:k=>state.get(k),setItem:(k,v)=>state.set(k,v),removeItem:k=>state.delete(k)},channel:{postMessage(){}},fetcher:async url=>{calls++;return url.endsWith('dang-nhap')?Response.json({accessToken:'synthetic',expiresIn:900}):Response.json({code:'SHCN_PHAN_CONG_THIEU_LOP',missingClasses:['L1','L2',123],sql:'secret'},{status:409});}});await client.login('synthetic','synthetic');await assert.rejects(client.request('/api/shcn/dot-sinh-hoat',{method:'POST'}),e=>{assert.deepEqual(e.missingClasses,['L1','L2']);assert.equal(e.sql,undefined);return true;});assert.equal(calls,2);});
+
+test('optional faculty list tolerates missing assignment access but propagates session errors',async()=>{
+ const {roundsApi}=load('api/rounds.ts');
+ const denied=status=>roundsApi({request:async()=>{throw {status};}}).faculties('2026');
+ assert.deepEqual(await denied(403),[]);
+ await assert.rejects(denied(401),e=>e.status===401);
+});

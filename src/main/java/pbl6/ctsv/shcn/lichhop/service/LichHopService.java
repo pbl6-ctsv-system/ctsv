@@ -10,6 +10,7 @@ import org.springframework.transaction.*;
 import org.springframework.transaction.support.*;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.FoundationAccess;
+import pbl6.ctsv.shcn.shared.access.ShcnSchedulingAccess;
 import pbl6.ctsv.shcn.dotsinhhoat.entity.DotSinhHoat;
 import pbl6.ctsv.shcn.dotsinhhoat.repository.DotRepository;
 import pbl6.ctsv.shcn.lichhop.config.LichHopSchedulingProperties;
@@ -31,19 +32,21 @@ public final class LichHopService {
     private final TransactionTemplate tx,independent;
     private final FoundationAccess access;private final LichHopReference reference;private final DotRepository dots;private final LichHopRepository repo;
     private final GvcnTimetablePort teachers;private final RoomAllocationPort rooms;private final LichHopSchedulingProperties settings;
+    private final ShcnSchedulingAccess permissions;
     private final Clock clock;private final Consumer<Job> dispatch;private final LichHopSchedulerEngine engine;
     public LichHopService(PlatformTransactionManager manager,FoundationAccess access,LichHopReference reference,DotRepository dots,LichHopRepository repo,
-            GvcnTimetablePort teachers,RoomAllocationPort rooms,LichHopSchedulingProperties settings,Clock clock,Consumer<Job> dispatch){
+            GvcnTimetablePort teachers,RoomAllocationPort rooms,LichHopSchedulingProperties settings,Clock clock,Consumer<Job> dispatch,ShcnSchedulingAccess permissions){
+        this.permissions=permissions;
         this.access=access;this.reference=reference;this.dots=dots;this.repo=repo;this.teachers=teachers;this.rooms=rooms;this.settings=settings;this.clock=clock;this.dispatch=dispatch;
         engine=new LichHopSchedulerEngine(settings);tx=new TransactionTemplate(manager);tx.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);tx.setTimeout(60);
         independent=new TransactionTemplate(manager);independent.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);independent.setTimeout(240);
     }
     public <T>T execute(AuthAccess.Principal principal,boolean write,Function<Actor,T> command){
-        return tx.execute(status->{var identity=access.identify(principal,true);var permissions=reference.permissions(identity);
-            if(write?!permissions.schedule():!permissions.canRead())throw new LichHopFailure(403,"FORBIDDEN");return command.apply(new Actor(identity,permissions));});
+        return tx.execute(status->{var identity=access.identify(principal,true);var grants=permissions.require(identity.userId(),write);
+            return command.apply(new Actor(identity,grants));});
     }
     public MeetingPage list(Actor actor,long roundId,Query query){
-        var root=dots.find(roundId,false);var stats=repo.statistics(roundId,root.getTietUuTienDau(),root.getTietUuTienCuoi());
+        var root=dots.find(roundId,false);permissions.requireVisible(actor.permissions(),root.getTrangThai());var stats=repo.statistics(roundId,root.getTietUuTienDau(),root.getTietUuTienCuoi());
         var page=repo.page(roundId,reference.sourceId(),root.getTietUuTienDau(),root.getTietUuTienCuoi(),query);
         return new MeetingPage(Long.toString(roundId),root.getTrangThai(),root.getTietUuTienDau(),root.getTietUuTienCuoi(),stats.progress(),actor.permissions().schedule()&&editable(root)&&stats.soLopDangXepLich()==0&&stats.tongSoLop()>0,stats,
             page.rows().stream().map(r->r.dto(root.getTietUuTienDau(),root.getTietUuTienCuoi())).toList(),query.page(),query.size(),page.total());
@@ -64,6 +67,7 @@ public final class LichHopService {
         var first=selected.stream().map(r->from==null?r.from():from).min(Comparator.naturalOrder()).orElseThrow();
         var last=selected.stream().map(r->until==null?r.until():until).max(Comparator.naturalOrder()).orElseThrow();
         teachers.loadBusySlots(root.getMaHocKy(),selected.stream().map(Row::teacher).collect(Collectors.toSet()),first,last);
+        permissions.requireSchedule(actor.identity().userId());
         for(var row:selected)release(row);
         String request=UUID.randomUUID().toString();repo.begin(roundId,selected.stream().map(Row::id).toList(),request,OffsetDateTime.now(clock));
         repo.audit(actor.identity().userId(),retry?"SHCN_LICH_HOP_RETRY_FAILED":"SHCN_LICH_HOP_AUTO_START",roundId,request);
@@ -104,6 +108,7 @@ public final class LichHopService {
         var conflicts=conflicts(root,row,command.date(),periods);if(!conflicts.isEmpty())throw LichHopFailure.teacherConflict(conflicts);
         if("OFFLINE".equals(row.mode())&&rooms.findAvailableRooms(command.date(),periods,row.id()).stream().noneMatch(r->r.code().equals(command.room())))throw new LichHopFailure(409,"SHCN_PHONG_KHONG_KHA_DUNG");
         boolean unchanged=Objects.equals(row.date(),command.date())&&Objects.equals(row.first(),command.first())&&Objects.equals(row.last(),command.last())&&Objects.equals(row.room(),command.room());
+        permissions.requireSchedule(actor.identity().userId());
         if(!unchanged)release(row);String reservation=unchanged?row.reservation():null;
         if("OFFLINE".equals(row.mode())&&reservation==null)reservation=rooms.reserveRoom(roundId,meetingId,command.room(),command.date(),periods).reference();
         repo.manual(roundId,meetingId,command,reservation,OffsetDateTime.now(clock));repo.audit(actor.identity().userId(),"SHCN_LICH_HOP_MANUAL_UPDATE",roundId,null);
@@ -114,7 +119,11 @@ public final class LichHopService {
     /** Called only by the trusted async runner, never a controller route. One global-lock TX per job. */
     public void process(Job job){
         independent.executeWithoutResult(status->{
-            var actor=access.identify(job.accepted(),true);if(actor.userId()!=job.actorId()||!reference.permissions(actor).schedule())throw new LichHopFailure(403,"FORBIDDEN");
+            var actor=access.identify(job.accepted(),true);
+            if(actor.userId()!=job.actorId())throw LichHopFailure.authorization(
+                pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision.deny(
+                    pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason.PERMISSION_DENIED));
+            permissions.requireSchedule(actor.userId());
             repo.globalLock(settings.getLockTimeoutMs());var root=dots.find(job.roundId(),true);
             if(!editable(root))throw new LichHopFailure(409,"STATE_CONFLICT");var priority=priority(root);
             var all=repo.rows(job.roundId(),reference.sourceId());var selected=all.stream().filter(r->"DANG_XEP_LICH".equals(r.state())&&job.request().equals(r.request())).toList();
@@ -126,8 +135,10 @@ public final class LichHopService {
             var holidays=teachers.loadHolidayDates(from,until);boolean offline=selected.stream().anyMatch(r->"OFFLINE".equals(r.mode()));
             var allocations=engine.schedule(priority,candidates,all.stream().collect(Collectors.groupingBy(Row::teacher,Collectors.counting())),busy,
                 offline?rooms.loadActiveRooms():List.of(),offline?rooms.loadRoomBusyAndLockSlots(from,until):List.of(),holidays);
+            permissions.requireSchedule(actor.userId());
             for(var allocation:allocations){String reservation=null;if(allocation.roomCode()!=null)reservation=rooms.reserveRoom(job.roundId(),allocation.meetingId(),allocation.roomCode(),allocation.date(),allocation.periods()).reference();
                 repo.complete(job.roundId(),allocation,reservation,job.request(),OffsetDateTime.now(clock));}
+            permissions.requireSchedule(actor.userId());
             repo.audit(job.actorId(),"SHCN_LICH_HOP_AUTO_COMPLETED",job.roundId(),job.request());
         });
     }

@@ -9,6 +9,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.*;
 import pbl6.ctsv.auth.*;
 import pbl6.ctsv.foundation.api.FoundationAccess;
+import pbl6.ctsv.shcn.shared.access.ShcnNoticeAccess;
 import pbl6.ctsv.shared.ca.*;
 import pbl6.ctsv.shared.ca.CaProviderDtos.*;
 import pbl6.ctsv.shared.files.*;
@@ -29,15 +30,15 @@ public final class PhoPhongSigningWorker {
     private final TransactionTemplate tx;
     private final AuthAccess auth;
     private final FoundationAccess identities;
-    private final ThongBaoDotReferencePort reference;
+    private final ShcnNoticeAccess access;
     private final DotRepository roots;
     private final PhoPhongSigningRepository repo;
     private final PhanCongSigningGateway ca;
     private final ManagedFiles files;
     private final Clock clock;
-    public PhoPhongSigningWorker(PlatformTransactionManager manager,AuthAccess auth,FoundationAccess identities,ThongBaoDotReferencePort reference,
+    public PhoPhongSigningWorker(PlatformTransactionManager manager,AuthAccess auth,FoundationAccess identities,ShcnNoticeAccess access,
         DotRepository roots,PhoPhongSigningRepository repo,PhanCongSigningGateway ca,ManagedFiles files,Clock clock){
-        this.tx=new TransactionTemplate(manager);this.auth=auth;this.identities=identities;this.reference=reference;this.roots=roots;this.repo=repo;this.ca=ca;this.files=files;this.clock=clock;
+        this.tx=new TransactionTemplate(manager);this.auth=auth;this.identities=identities;this.access=access;this.roots=roots;this.repo=repo;this.ca=ca;this.files=files;this.clock=clock;
     }
     private Context loadContext(long request){
         var link=repo.linkByRequest(request).orElseThrow(()->conflict("SIGNING_NOT_READY"));
@@ -48,7 +49,7 @@ public final class PhoPhongSigningWorker {
     }
     private void verifyDispatchAuthorization(WorkRow work){
         auth.requireAcceptedWorkAccess(work.principal(),work.principal().accountId());
-        var actor=reference.permissions(identities.identify(work.principal(),false));var c=loadContext(work.requestId());
+        var actor=access.require(identities.identify(work.principal(),false),ShcnNoticeAccess.Action.APPROVE);var c=loadContext(work.requestId());
         if(!actor.approveSign()||!Objects.equals(c.step().userId(),actor.userId()))throw new ThongBaoDotFailure(403,"SIGNING_AUTHORIZATION_REVOKED");
         binding(work,c);
     }

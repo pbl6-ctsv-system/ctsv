@@ -5,6 +5,13 @@ import java.util.List;
 public final class DotFailure extends RuntimeException {
     public record FieldError(String field,String code,String message){}
     private final int status;private final String code;private final List<FieldError> errors;
+    private String authzAction;
+    public String authzAction(){return authzAction;}
+    public static DotFailure authorization(pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision decision){
+        var failure=new DotFailure(403,decision.errorCode());
+        failure.authzAction=decision.authzAction();
+        return failure;
+    }
     private List<String> missingClasses=List.of();
     public List<String> missingClasses(){return missingClasses;}
     public static DotFailure missing(List<String> classes){var e=new DotFailure(409,"SHCN_PHAN_CONG_THIEU_LOP");e.missingClasses=List.copyOf(classes);return e;}

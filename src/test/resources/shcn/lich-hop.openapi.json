@@ -2,13 +2,13 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SHCN meeting scheduling",
-    "version": "1.0.0"
+    "version": "2.0.0"
   },
   "paths": {
     "/api/shcn/dot-sinh-hoat/{dotId}/lich-hop": {
       "get": {
         "operationId": "listMeetings",
-        "x-permission": "shcn.lichHop.read",
+        "x-permission": "shcn.lichHop.manage",
         "security": [
           {
             "BearerAuth": []
@@ -120,7 +120,7 @@
             }
           },
           "403": {
-            "description": "See detailed contract",
+            "description": "AUTHZ denial with code and authzAction. Checked before request parsing.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -189,13 +189,24 @@
               }
             }
           }
-        }
+        },
+        "x-role": "cv_ctsv",
+        "x-scope": "TOAN_TRUONG",
+        "x-permission-any-of": [
+          "shcn.lichHop.manage",
+          "shcn.thongBaoDot.approveSign"
+        ],
+        "x-role-any-of": [
+          "cv_ctsv",
+          "pho_truong_phong"
+        ],
+        "description": "Global scheduling access includes all round states. Approval-only access excludes NHAP and returns canSchedule=false. Direct round ID and room lookup remain scoped."
       }
     },
     "/api/shcn/dot-sinh-hoat/{dotId}/xep-lich": {
       "post": {
         "operationId": "schedule",
-        "x-permission": "shcn.lichHop.schedule",
+        "x-permission": "shcn.lichHop.manage",
         "security": [
           {
             "BearerAuth": []
@@ -243,7 +254,7 @@
             }
           },
           "403": {
-            "description": "See detailed contract",
+            "description": "AUTHZ denial with code and authzAction. Checked before request parsing.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -322,13 +333,15 @@
               }
             }
           }
-        }
+        },
+        "x-role": "cv_ctsv",
+        "x-scope": "TOAN_TRUONG"
       }
     },
     "/api/shcn/dot-sinh-hoat/{dotId}/xep-lich/chay-lai-loi": {
       "post": {
         "operationId": "retry",
-        "x-permission": "shcn.lichHop.schedule",
+        "x-permission": "shcn.lichHop.manage",
         "security": [
           {
             "BearerAuth": []
@@ -376,7 +389,7 @@
             }
           },
           "403": {
-            "description": "See detailed contract",
+            "description": "AUTHZ denial with code and authzAction. Checked before request parsing.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -455,13 +468,15 @@
               }
             }
           }
-        }
+        },
+        "x-role": "cv_ctsv",
+        "x-scope": "TOAN_TRUONG"
       }
     },
     "/api/shcn/dot-sinh-hoat/{dotId}/lich-hop/{lichHopId}": {
       "put": {
         "operationId": "manual",
-        "x-permission": "shcn.lichHop.schedule",
+        "x-permission": "shcn.lichHop.manage",
         "security": [
           {
             "BearerAuth": []
@@ -517,7 +532,7 @@
             }
           },
           "403": {
-            "description": "See detailed contract",
+            "description": "AUTHZ denial with code and authzAction. Checked before request parsing.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -596,13 +611,15 @@
               }
             }
           }
-        }
+        },
+        "x-role": "cv_ctsv",
+        "x-scope": "TOAN_TRUONG"
       }
     },
     "/api/shcn/dot-sinh-hoat/{dotId}/phong-trong": {
       "get": {
         "operationId": "availableRooms",
-        "x-permission": "shcn.lichHop.read",
+        "x-permission": "shcn.lichHop.manage",
         "security": [
           {
             "BearerAuth": []
@@ -691,7 +708,7 @@
             }
           },
           "403": {
-            "description": "See detailed contract",
+            "description": "AUTHZ denial with code and authzAction. Checked before request parsing.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -760,7 +777,9 @@
               }
             }
           }
-        }
+        },
+        "x-role": "cv_ctsv",
+        "x-scope": "TOAN_TRUONG"
       }
     }
   },
@@ -866,6 +885,13 @@
             "items": {
               "$ref": "#/components/schemas/Conflict"
             }
+          },
+          "authzAction": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "RELOAD_CAPABILITIES"
+            ]
           }
         },
         "required": [
@@ -1254,7 +1280,7 @@
       "Description": "listMeetings",
       "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/lich-hop",
       "Method": "GET",
-      "Authorization": "shcn.lichHop.read",
+      "Authorization": "shcn.lichHop.manage | shcn.thongBaoDot.approveSign (submitted round only)",
       "Header": "Bearer; JSON for body",
       "RequestParam": "maKhoa,hinhThuc,trangThai,ngoaiTietUuTien,q,page,size,sort",
       "RequestBody": "none",
@@ -1267,7 +1293,7 @@
       "Description": "schedule",
       "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/xep-lich",
       "Method": "POST",
-      "Authorization": "shcn.lichHop.schedule",
+      "Authorization": "shcn.lichHop.manage",
       "Header": "Bearer; JSON for body",
       "RequestParam": "",
       "RequestBody": "Start",
@@ -1280,7 +1306,7 @@
       "Description": "retry",
       "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/xep-lich/chay-lai-loi",
       "Method": "POST",
-      "Authorization": "shcn.lichHop.schedule",
+      "Authorization": "shcn.lichHop.manage",
       "Header": "Bearer; JSON for body",
       "RequestParam": "",
       "RequestBody": "Retry",
@@ -1293,7 +1319,7 @@
       "Description": "manual",
       "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/lich-hop/{lichHopId}",
       "Method": "PUT",
-      "Authorization": "shcn.lichHop.schedule",
+      "Authorization": "shcn.lichHop.manage",
       "Header": "Bearer; JSON for body",
       "RequestParam": "",
       "RequestBody": "Manual",
@@ -1306,7 +1332,7 @@
       "Description": "availableRooms",
       "URL/API": "/api/shcn/dot-sinh-hoat/{dotId}/phong-trong",
       "Method": "GET",
-      "Authorization": "shcn.lichHop.read",
+      "Authorization": "shcn.lichHop.manage",
       "Header": "Bearer; JSON for body",
       "RequestParam": "ngayHop,tietDau,tietCuoi,lichHopId,excludeLichHopId",
       "RequestBody": "none",

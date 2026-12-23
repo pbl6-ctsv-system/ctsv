@@ -39,7 +39,7 @@ public final class PhanCongTongHopService {
     @SuppressWarnings("unchecked") // Only replaces a matched DTO with another instance of that exact record type.
     public <T>T thucHien(AuthAccess.Principal principal,Quyen permission,Function<Actor,T> action){
         if(TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("SHCN request owns its local transaction");
-        T result=tx.execute(s->{var actor=reference.quyen(identity.identify(principal,true));if(!actor.co(permission))throw new PhanCongTongHopFailure(403,"FORBIDDEN");return action.apply(actor);});
+        T result=tx.execute(s->{var actor=reference.require(identity.identify(principal,true),permission);return action.apply(actor);});
         // Resolve Shared Files metadata only after business locks are released, including detail responses.
         if(result instanceof TongHopChiTietDTO detail&&detail.tepGoc()!=null)return (T)detail.voiTepGoc(tep(Long.parseLong(detail.tepGoc().id())));
         return result;

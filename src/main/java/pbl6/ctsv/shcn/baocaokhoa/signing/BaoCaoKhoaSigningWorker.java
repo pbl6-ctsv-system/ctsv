@@ -62,6 +62,7 @@ public final class BaoCaoKhoaSigningWorker {
     }
     private void authorize(WorkRow w){
         auth.requireAcceptedWorkAccess(w.principal(),w.principal().accountId());var who=identities.identify(w.principal(),false);
+        reports.permissions(who);
         var c=load(w.requestId());var actor=access.actor(who,c.context());access.require(actor,c.step().order());
         if(!Objects.equals(c.step().userId(),actor.userId()))throw new BaoCaoKhoaFailure(403,"SIGNING_AUTHORIZATION_REVOKED");binding(w,c);
     }

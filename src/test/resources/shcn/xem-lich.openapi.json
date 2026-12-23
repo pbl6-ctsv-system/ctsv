@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SHCN-LICH-01 participant schedules",
-    "version": "1.1.0",
-    "description": "Owner 2026-12-16: a pure specialist has bienBanLop=false while report/recommendation permissions remain independent."
+    "version": "1.2.0",
+    "description": "Authz verifies SINH_VIEN readOwn or GVCN lop.read after source relationship checks. HISTORY_ONLY has no signing. Menu flags are live. Secretary paths remain deferred."
   },
   "x-api-catalog": [
     {
@@ -12,7 +12,7 @@
       "operation": "Danh sách",
       "url": "/api/shcn/lich-cua-toi",
       "method": "GET",
-      "capability": "studentId or shcn.lichHop.readOwn; Rule 9",
+      "capability": "shcn.lichHop.readOwn | shcn.lop.read",
       "auth": "Bearer",
       "request": "maHocKy?,dotId?,cheDo?,page?,size?",
       "concurrency": "read SERIALIZABLE",
@@ -25,7 +25,7 @@
       "operation": "Probe",
       "url": "/api/shcn/lich-cua-toi/quyen",
       "method": "GET",
-      "capability": "Foundation identity; current capability/scope flags",
+      "capability": "authenticated Foundation identity; live backend flags",
       "auth": "Bearer",
       "request": "none",
       "concurrency": "read SERIALIZABLE",
@@ -37,7 +37,7 @@
     "/api/shcn/lich-cua-toi": {
       "get": {
         "operationId": "shcnMySchedules",
-        "x-permission": "Foundation studentId or shcn.lichHop.readOwn; row scope Rule 9",
+        "x-permission": "shcn.lichHop.readOwn | shcn.lop.read",
         "security": [
           {
             "bearerAuth": []
@@ -156,13 +156,18 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.lichHop.readOwn",
+          "shcn.lop.read"
+        ],
+        "x-authz-scope": "verified student class per semester or current/history homeroom assignments; history and handover read-only; menu only from live backend capability flags"
       }
     },
     "/api/shcn/lich-cua-toi/quyen": {
       "get": {
         "operationId": "shcnMySchedulePermissions",
-        "x-permission": "Foundation authenticated identity; flags may all be false",
+        "x-permission": "authenticated Foundation identity",
         "security": [
           {
             "bearerAuth": []
@@ -230,7 +235,10 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [],
+        "x-authz-scope": "verified student class per semester or current/history homeroom assignments; history and handover read-only; menu only from live backend capability flags",
+        "description": "Returns independently verified management and contextual capability flags. Known source unavailability returns 200 with vaiTroDongSanSang=false and no unverified contextual capabilities. Authentication, identity, unexpected failures and management authorization errors remain errors. Calendar data endpoints still fail closed."
       }
     }
   },
@@ -430,7 +438,12 @@
           "bienBanLop",
           "baoCaoKhoa",
           "kienNghi",
-          "vaiTro"
+          "vaiTro",
+          "dotSinhHoat",
+          "phanCongKhoa",
+          "phanCongTongHop",
+          "kyBaoCaoKhoa",
+          "vaiTroDongSanSang"
         ],
         "properties": {
           "xemLich": {
@@ -456,6 +469,22 @@
               "GVCN",
               null
             ]
+          },
+          "dotSinhHoat": {
+            "type": "boolean"
+          },
+          "phanCongKhoa": {
+            "type": "boolean"
+          },
+          "phanCongTongHop": {
+            "type": "boolean"
+          },
+          "kyBaoCaoKhoa": {
+            "type": "boolean"
+          },
+          "vaiTroDongSanSang": {
+            "type": "boolean",
+            "description": "False when source-backed class/faculty capabilities cannot all be verified. Verified management flags remain usable; unavailable dynamic flags are false. This flag never grants access."
           }
         }
       },
@@ -514,6 +543,13 @@
                 }
               }
             }
+          },
+          "authzAction": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "RELOAD_CAPABILITIES"
+            ]
           }
         }
       }

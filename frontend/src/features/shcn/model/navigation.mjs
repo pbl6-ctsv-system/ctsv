@@ -16,9 +16,11 @@ export function hasShcnNavigation(functions){return candidates(functions).length
  * Students come from the verified CTSV identity, not an IAM role name.
  * @param {ReadonlyArray<{code:string,active:boolean}>} functions
  * @param {string|null} studentId
+ * @param {boolean} [canonicalAccess] Verified SHCN permissions in the Foundation bootstrap.
  */
-export function shouldLoadShcnNavigation(functions,studentId){
- return (typeof studentId==='string'&&studentId.length>0)
+export function shouldLoadShcnNavigation(functions,studentId,canonicalAccess=false){
+ return canonicalAccess===true
+  || (typeof studentId==='string'&&studentId.length>0)
   ||hasShcnNavigation(functions)
   ||functions.some(permission=>permission.active===true&&permission.code==='shcn.lichHop.readOwn');
 }
@@ -33,12 +35,29 @@ export function shouldLoadShcnNavigation(functions,studentId){
 export async function loadShcnNavigation(functions,probes,signal){
  signal.throwIfAborted();const selected=[...candidates(functions)];
  // Students are identified by Foundation, without requiring an IAM SHCN role.
- if(probes.mySchedules)selected.push({kind:'mySchedules',item:{id:'shcn-schedules',label:'Lịch sinh hoạt của tôi',path:'/shcn/lich-hop'}});
+ if(probes.mySchedules){
+  // The same server probe resolves both faculty duties and canonical specialist access.
+  // Skip duplicate requests based on legacy IAM functions.
+  for(const kind of ['rounds','recommendations','facultyReports','faculty','consolidated','classMinutes']){
+   const index=selected.findIndex(p=>p.kind===kind);
+   if(index>=0)selected.splice(index,1);
+  }
+  selected.push({kind:'mySchedules',item:{id:'shcn-schedules',label:'Lịch sinh hoạt của tôi',path:'/shcn/lich-hop'}});
+ }
  const results=await Promise.allSettled(selected.map(p=>probes[p.kind]()));signal.throwIfAborted();
  const items=[];let error=false,sessionEnded=false;
  results.forEach((result,index)=>{
   if(result.status==='rejected'){sessionEnded ||= result.reason?.status===401;error ||= result.reason?.status!==403;return;}
   const value=result.value;sessionEnded ||= value?.sessionEnded===true;error ||= value?.error===true;
+  if(selected[index].kind==='mySchedules'){
+   error ||= value?.vaiTroDongSanSang===false;
+   if(value?.bienBanLop===true)items.push(pages.find(p=>p.kind==='classMinutes').item);
+   if(value?.phanCongKhoa===true)items.push(pages.find(p=>p.kind==='faculty').item);
+   if(value?.phanCongTongHop===true)items.push(pages.find(p=>p.kind==='consolidated').item);
+   if(value?.dotSinhHoat===true)items.push(pages.find(p=>p.kind==='rounds').item);
+   if(value?.baoCaoKhoa===true)items.push(pages.find(p=>p.kind==='facultyReports').item);
+   if(value?.kienNghi===true)items.push(pages.find(p=>p.kind==='recommendations').item);
+  }
   const allowed=selected[index].kind==='mySchedules'?value?.xemLich===true:selected[index].kind==='faculty'
    ?Array.isArray(value?.khoa)&&value.khoa.some(k=>k.duocDoc===true||k.duocLapNhap===true)
    :value?.read===true;

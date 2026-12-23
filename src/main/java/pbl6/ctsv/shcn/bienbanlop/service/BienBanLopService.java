@@ -39,20 +39,20 @@ public final class BienBanLopService {
     private <T>T execute(AuthAccess.Principal p,boolean write,Function<Actor,T> action) {
         return (write?writeTx:readTx).execute(status->{
             var who=access.identify(p,true);var grants=participants.permissions(who);
-            if(write ? who.studentId()==null || !grants.president() || !grants.global().contains(PREPARE) : !grants.has(READ)) throw new BienBanLopFailure(403,"FORBIDDEN");
+            if(write ? who.studentId()==null || !grants.president() || !grants.presidentManage() : !grants.has(READ)) throw new BienBanLopFailure(403,"FORBIDDEN");
             return action.apply(new Actor(who,grants));
         });
     }
     private Scope scope(Actor actor,Collection<String> semesters) {
         long user=actor.who().userId();var g=actor.grants();var students=new LinkedHashMap<String,StudentClassIdentity>();
-        if(actor.who().studentId()!=null && g.president() && (g.global().contains(READ)||g.global().contains(PREPARE))) {
+        if(actor.who().studentId()!=null && g.president() && g.presidentManage()) {
             for(String semester:semesters) roles.resolveStudentClass(user,semester).ifPresent(s->{
                 if(s.userId()!=user || s.studentId()!=actor.who().studentId() || s.maLop()==null || s.maLop().isBlank()) throw BienBanLopFailure.unavailable();
                 if(s.laLopTruong()) students.put(semester,s);
             });
         }
         String teacher=null;Set<String> classes=Set.of();
-        if(g.has(READ) && g.has(XemLichDtos.READ_OWN)) {
+        if(g.lecturerRead()) {
             var staff=roles.resolveStaffIdentity(user);
             if(staff.isPresent()) {
                 if(staff.get().userId()!=user || staff.get().maCb()==null || staff.get().maCb().isBlank()) throw BienBanLopFailure.unavailable();
@@ -60,7 +60,7 @@ public final class BienBanLopService {
             }
         }
         Set<String> faculties=g.faculty().contains(READ)?participants.secretaryMinutesScopes(actor.who()):Set.of();
-        return new Scope(false,faculties,teacher,classes,students,g.global().contains(PREPARE));
+        return new Scope(false,faculties,teacher,classes,students,g.presidentManage());
     }
     public Page list(AuthAccess.Principal p,Supplier<Query> input) {
         return execute(p,false,actor->{

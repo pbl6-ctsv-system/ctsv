@@ -94,12 +94,14 @@
           }
         },
         "x-capability-any-of": [
-          "shcn.phanCongKhoa.read",
-          "shcn.phanCongKhoa.prepare",
-          "shcn.phanCongKhoa.submit"
+          "shcn.phanCongKhoa.manage"
         ],
         "x-reject-unknown-and-duplicate-query": true,
-        "x-design-status": "OWNER_APPROVED"
+        "x-design-status": "OWNER_APPROVED",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongKhoa.manage"
+        ],
+        "x-authz-scope": "checkDynamic(KHOA); current serving source faculty head; exact source faculty only, no descendant expansion"
       }
     },
     "/api/shcn/khoa/chuong-trinh": {
@@ -231,12 +233,14 @@
           }
         },
         "x-capability-any-of": [
-          "shcn.phanCongKhoa.read",
-          "shcn.phanCongKhoa.prepare",
-          "shcn.phanCongKhoa.submit"
+          "shcn.phanCongKhoa.manage"
         ],
         "x-reject-unknown-and-duplicate-query": true,
-        "x-design-status": "OWNER_APPROVED"
+        "x-design-status": "OWNER_APPROVED",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongKhoa.manage"
+        ],
+        "x-authz-scope": "checkDynamic(KHOA); current serving source faculty head; exact source faculty only, no descendant expansion"
       }
     },
     "/api/shcn/khoa/lop": {
@@ -376,12 +380,14 @@
           }
         },
         "x-capability-any-of": [
-          "shcn.phanCongKhoa.read",
-          "shcn.phanCongKhoa.prepare",
-          "shcn.phanCongKhoa.submit"
+          "shcn.phanCongKhoa.manage"
         ],
         "x-reject-unknown-and-duplicate-query": true,
-        "x-design-status": "OWNER_APPROVED"
+        "x-design-status": "OWNER_APPROVED",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongKhoa.manage"
+        ],
+        "x-authz-scope": "checkDynamic(KHOA); current serving source faculty head; exact source faculty only, no descendant expansion"
       }
     },
     "/api/shcn/khoa/giang-vien": {
@@ -513,12 +519,14 @@
           }
         },
         "x-capability-any-of": [
-          "shcn.phanCongKhoa.read",
-          "shcn.phanCongKhoa.prepare",
-          "shcn.phanCongKhoa.submit"
+          "shcn.phanCongKhoa.manage"
         ],
         "x-reject-unknown-and-duplicate-query": true,
-        "x-design-status": "OWNER_APPROVED"
+        "x-design-status": "OWNER_APPROVED",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongKhoa.manage"
+        ],
+        "x-authz-scope": "checkDynamic(KHOA); current serving source faculty head; exact source faculty only, no descendant expansion"
       }
     },
     "/api/shcn/khoa/phan-cong": {
@@ -658,12 +666,14 @@
           }
         },
         "x-capability-any-of": [
-          "shcn.phanCongKhoa.read",
-          "shcn.phanCongKhoa.prepare",
-          "shcn.phanCongKhoa.submit"
+          "shcn.phanCongKhoa.manage"
         ],
         "x-reject-unknown-and-duplicate-query": true,
-        "x-design-status": "OWNER_APPROVED"
+        "x-design-status": "OWNER_APPROVED",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongKhoa.manage"
+        ],
+        "x-authz-scope": "checkDynamic(KHOA); current serving source faculty head; exact source faculty only, no descendant expansion"
       },
       "post": {
         "operationId": "SHCN-TK-006",
@@ -789,7 +799,7 @@
           }
         },
         "x-capability-any-of": [
-          "shcn.phanCongKhoa.prepare"
+          "shcn.phanCongKhoa.manage"
         ],
         "x-reject-unknown-and-duplicate-query": true,
         "x-design-status": "OWNER_APPROVED",
@@ -809,7 +819,11 @@
             }
           }
         },
-        "x-max-request-bytes": 1048576
+        "x-max-request-bytes": 1048576,
+        "x-authz-permission-any-of": [
+          "shcn.phanCongKhoa.manage"
+        ],
+        "x-authz-scope": "checkDynamic(KHOA); current serving source faculty head; exact source faculty only, no descendant expansion"
       }
     },
     "/api/shcn/khoa/phan-cong/{danhSachId}": {
@@ -908,12 +922,14 @@
           }
         },
         "x-capability-any-of": [
-          "shcn.phanCongKhoa.read",
-          "shcn.phanCongKhoa.prepare",
-          "shcn.phanCongKhoa.submit"
+          "shcn.phanCongKhoa.manage"
         ],
         "x-reject-unknown-and-duplicate-query": true,
-        "x-design-status": "OWNER_APPROVED"
+        "x-design-status": "OWNER_APPROVED",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongKhoa.manage"
+        ],
+        "x-authz-scope": "checkDynamic(KHOA); current serving source faculty head; exact source faculty only, no descendant expansion"
       },
       "put": {
         "operationId": "SHCN-TK-008",
@@ -1040,7 +1056,7 @@
           }
         },
         "x-capability-any-of": [
-          "shcn.phanCongKhoa.prepare"
+          "shcn.phanCongKhoa.manage"
         ],
         "x-reject-unknown-and-duplicate-query": true,
         "x-design-status": "OWNER_APPROVED",
@@ -1065,7 +1081,11 @@
             }
           }
         },
-        "x-max-request-bytes": 1048576
+        "x-max-request-bytes": 1048576,
+        "x-authz-permission-any-of": [
+          "shcn.phanCongKhoa.manage"
+        ],
+        "x-authz-scope": "checkDynamic(KHOA); current serving source faculty head; exact source faculty only, no descendant expansion"
       },
       "delete": {
         "operationId": "xoaNhapPhanCongKhoa",
@@ -1185,7 +1205,7 @@
           }
         },
         "x-capability-any-of": [
-          "shcn.phanCongKhoa.prepare"
+          "shcn.phanCongKhoa.manage"
         ],
         "x-reject-unknown-and-duplicate-query": true,
         "x-design-status": "OWNER_APPROVED",
@@ -1202,7 +1222,11 @@
             }
           }
         },
-        "x-max-request-bytes": 1048576
+        "x-max-request-bytes": 1048576,
+        "x-authz-permission-any-of": [
+          "shcn.phanCongKhoa.manage"
+        ],
+        "x-authz-scope": "checkDynamic(KHOA); current serving source faculty head; exact source faculty only, no descendant expansion"
       }
     },
     "/api/shcn/khoa/nam-hoc": {
@@ -1292,12 +1316,14 @@
           }
         },
         "x-capability-any-of": [
-          "shcn.phanCongKhoa.read",
-          "shcn.phanCongKhoa.prepare",
-          "shcn.phanCongKhoa.submit"
+          "shcn.phanCongKhoa.manage"
         ],
         "x-reject-unknown-and-duplicate-query": true,
-        "x-design-status": "OWNER_APPROVED"
+        "x-design-status": "OWNER_APPROVED",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongKhoa.manage"
+        ],
+        "x-authz-scope": "checkDynamic(KHOA); current serving source faculty head; exact source faculty only, no descendant expansion"
       }
     },
     "/api/shcn/khoa/phan-cong/{danhSachId}/gui-chuyen-vien": {
@@ -1426,7 +1452,7 @@
           }
         },
         "x-capability-any-of": [
-          "shcn.phanCongKhoa.submit"
+          "shcn.phanCongKhoa.manage"
         ],
         "x-reject-unknown-and-duplicate-query": true,
         "x-design-status": "OWNER_APPROVED",
@@ -1443,7 +1469,11 @@
             }
           }
         },
-        "x-max-request-bytes": 1048576
+        "x-max-request-bytes": 1048576,
+        "x-authz-permission-any-of": [
+          "shcn.phanCongKhoa.manage"
+        ],
+        "x-authz-scope": "checkDynamic(KHOA); current serving source faculty head; exact source faculty only, no descendant expansion"
       }
     }
   },
@@ -2291,6 +2321,13 @@
             "items": {
               "$ref": "#/components/schemas/MaRef"
             }
+          },
+          "authzAction": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "RELOAD_CAPABILITIES"
+            ]
           }
         },
         "required": [

@@ -3,6 +3,7 @@ package pbl6.ctsv.shcn.baocaokhoa.signing;
 import java.math.BigDecimal;
 import java.sql.*;
 import java.time.*;
+import pbl6.ctsv.shcn.shared.access.ShcnRecommendationAccess;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -14,6 +15,7 @@ import pbl6.ctsv.shcn.shared.signing.PhanCongSigningOptions.*;
 
 /** Adapter-owned SQL ledger with short transactions, fencing and immutable verified artifacts. */
 public class BaoCaoKhoaSigningRepository {
+    private final pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess facultyAccess;
     public static final String ADAPTER="ctsv-shcn-bc-khoa-v1",DOCUMENT_TYPE="SHCN_BAO_CAO_KHOA";
     public record Link(long report) {}
     public record RequestRow(long id,long versionId,long providerId,String mode,UUID externalId,UUID categoryId,String state,String error) {}
@@ -22,7 +24,11 @@ public class BaoCaoKhoaSigningRepository {
     public record WorkRow(long id,long requestId,long stepId,UUID operation,long inputFileId,String inputHash,String phase,
                           boolean externalMayHaveChanged,UUID lease,OffsetDateTime leaseUntil,AuthAccess.Principal principal,String error) {}
     private final JdbcTemplate jdbc;
-    public BaoCaoKhoaSigningRepository(JdbcTemplate jdbc){this.jdbc=jdbc;}
+    private final ShcnRecommendationAccess recommendations;
+    public BaoCaoKhoaSigningRepository(JdbcTemplate jdbc,ShcnRecommendationAccess recommendations,pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess facultyAccess){this.facultyAccess=facultyAccess;
+        this.jdbc=jdbc;
+        this.recommendations=recommendations;
+    }
     private void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Faculty signing requires a local transaction");}
     private static BaoCaoKhoaFailure conflict(String code){return new BaoCaoKhoaFailure(409,code);}
     private static void changed(int count){if(count!=1)throw conflict("SIGNING_NOT_READY");}
@@ -72,7 +78,8 @@ public class BaoCaoKhoaSigningRepository {
         if(rows.size()!=1)throw conflict("SIGNING_NOT_READY");return rows.getFirst();
     }
     public Set<String> facultyScopes(pbl6.ctsv.foundation.api.FoundationAccess.Identity actor,long source,String role,String permission) {
-        tx();return Set.copyOf(jdbc.query("""
+        tx();if("shcn_truong_khoa".equals(role))return facultyAccess.reportScopes(actor.userId());
+        return Set.copyOf(jdbc.query("""
             WITH roots AS (
                 SELECT DISTINCT p.don_vi_id,p.bao_gom_don_vi_con
                 FROM dbo.phan_quyen_nguoi_dung p WITH(HOLDLOCK)
@@ -101,23 +108,34 @@ public class BaoCaoKhoaSigningRepository {
             """,(r,n)->r.getString(1),actor.principal().accountId().toString(),actor.userId(),role,permission,source,source));
     }
     public List<Long> recipients(long source,String faculty,boolean head,String issuer){
-        tx();return jdbc.query("""
+        tx();
+        if(!head){
+            // Narrow to linked, active accounts. Foundation decides live grants, exceptions and switches.
+            var candidates=jdbc.queryForList("""
+                SELECT DISTINCT u.id FROM dbo.nguoi_dung u WITH(HOLDLOCK)
+                JOIN dbo.phan_quyen_nguoi_dung p WITH(HOLDLOCK) ON p.nguoi_dung_id=u.id
+                JOIN dbo.dinh_danh_dang_nhap d WITH(HOLDLOCK) ON d.nguoi_dung_id=u.id
+                JOIN dbo.TaiKhoan a WITH(HOLDLOCK) ON d.ma_chu_the_dang_nhap=CONVERT(varchar(36),a.ID)
+                WHERE u.dang_hoat_dong=1 AND a.TrangThai=1 AND d.ma_nha_cung_cap=?
+                  AND d.thoi_diem_xac_minh IS NOT NULL AND p.ma_phan_he=N'SHCN'
+                  AND p.la_grant_chuan=1 AND p.don_vi_id IS NULL
+                  AND p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00')
+                  AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
+                ORDER BY u.id
+                """,Long.class,issuer);
+            return candidates.stream().filter(recommendations::allowed).toList();
+        }
+        var candidates=jdbc.query("""
             SELECT DISTINCT u.id FROM dbo.nguoi_dung u WITH(HOLDLOCK)
-            JOIN dbo.phan_quyen_nguoi_dung p WITH(HOLDLOCK) ON p.nguoi_dung_id=u.id AND p.ma_phan_he=N'SHCN'
-            JOIN dbo.vai_tro r WITH(HOLDLOCK) ON r.id=p.vai_tro_id AND r.dang_hoat_dong=1 AND r.ma=? COLLATE Latin1_General_100_BIN2
+            JOIN dbo.can_bo cb WITH(HOLDLOCK) ON cb.nguoi_dung_id=u.id AND cb.he_thong_nguon_id=? AND cb.dang_hien_dien_nguon=1
+            JOIN dbo.don_vi f WITH(HOLDLOCK) ON f.id=cb.don_vi_nguon_id AND f.he_thong_nguon_id=? AND f.dang_hien_dien_nguon=1
             JOIN dbo.dinh_danh_dang_nhap d WITH(HOLDLOCK) ON d.nguoi_dung_id=u.id AND d.ma_nha_cung_cap=? AND d.thoi_diem_xac_minh IS NOT NULL
-            JOIN dbo.TaiKhoan a WITH(HOLDLOCK) ON d.ma_chu_the_dang_nhap=CONVERT(varchar(36),a.ID) AND a.TrangThai=1
-            JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.TaiKhoanID=a.ID
-            JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.ID=av.VaiTroID AND ar.TrangThai=1 AND ar.MaVaiTro=r.ma COLLATE Latin1_General_100_BIN2
-            JOIN dbo.VaiTro_ChucNang vc WITH(HOLDLOCK) ON vc.VaiTroID=ar.ID
-            JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=vc.ChucNangID AND c.TrangThai=1 AND c.MaChucNang=? COLLATE Latin1_General_100_BIN2
-            LEFT JOIN dbo.don_vi f WITH(HOLDLOCK) ON f.id=p.don_vi_id AND f.he_thong_nguon_id=? AND f.dang_hien_dien_nguon=1
-            WHERE u.dang_hoat_dong=1
-              AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-              AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-              AND ((?=1 AND f.ma=? COLLATE Latin1_General_100_BIN2) OR (?=0 AND p.don_vi_id IS NULL))
-            """,(r,n)->r.getLong(1),head?"shcn_truong_khoa":"shcn_chuyen_vien",issuer,head?"shcn.baoCaoKhoa.signTruongKhoa":"shcn.kienNghi.read",source,head,faculty,head);
+            JOIN dbo.TaiKhoan a WITH(HOLDLOCK) ON CONVERT(varchar(36),a.ID)=d.ma_chu_the_dang_nhap AND a.TrangThai=1
+            WHERE u.dang_hoat_dong=1 AND u.thoi_diem_xoa IS NULL AND f.ma=?
+            """,(r,n)->r.getLong(1),source,source,issuer,faculty);
+        return candidates.stream().filter(user->facultyAccess.reportScopes(user).contains(faculty)).toList();
     }
+
     public boolean facultyReader(pbl6.ctsv.foundation.api.FoundationAccess.Identity who,long source,String faculty){
         return facultyScopes(who,source,"shcn_thu_ky_khoa","shcn.baoCaoKhoa.read").contains(faculty)
             ||facultyScopes(who,source,"shcn_truong_khoa","shcn.baoCaoKhoa.read").contains(faculty);
