@@ -1,8 +1,5 @@
 package pbl6.ctsv.mghp.authz;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
-
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +12,10 @@ import pbl6.ctsv.foundation.api.FoundationAuthzPort.EffectivePermissionView;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode;
+import pbl6.ctsv.mghp.service.authz.MghpAuthorization;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
 
 /** AZ02/AZ03/AZ04: the module consumes the team port; a legacy role is never an authority. */
 class MghpAuthorizationTest {
@@ -38,7 +39,7 @@ class MghpAuthorizationTest {
     @Test void revokedManagementPermissionPreservesHotReloadInstruction() {
         when(port.checkManagement(101, SubsystemCode.MGHP, "mghp.record.review"))
                 .thenReturn(AuthorizationDecision.deny(DenialReason.PERMISSION_REVOKED_OR_CHANGED));
-        var failure = assertThrows(MghpAuthorization.Failure.class,
+        var failure = assertThrows(pbl6.ctsv.mghp.HandlerException.AuthorizationFailure.class,
                 () -> authorization.requireManagement(101, "mghp.record.review"));
         assertEquals(403, failure.status());
         assertEquals("PERMISSION_REVOKED_OR_CHANGED", failure.code());
@@ -46,7 +47,7 @@ class MghpAuthorizationTest {
     }
 
     @Test void missingStudentIdentityFailsBeforeAnyPermissionOrDatabaseProbe() {
-        var failure = assertThrows(MghpAuthorization.Failure.class,
+        var failure = assertThrows(pbl6.ctsv.mghp.HandlerException.AuthorizationFailure.class,
                 () -> authorization.requirePersonalIdentity(new UserIdentity(101, null, 301L), "mghp.self.read"));
         assertEquals("PERMISSION_DENIED", failure.code());
         assertEquals("NONE", failure.authzAction());
@@ -55,7 +56,7 @@ class MghpAuthorizationTest {
 
     @Test void inactivePersonalPermissionIsFailClosedBeforeLookingUpAnyObject() {
         when(port.isPermissionActive("mghp.self.read")).thenReturn(false);
-        var failure = assertThrows(MghpAuthorization.Failure.class,
+        var failure = assertThrows(pbl6.ctsv.mghp.HandlerException.AuthorizationFailure.class,
                 () -> authorization.requirePersonalIdentity(STUDENT, "mghp.self.read"));
         assertEquals("FEATURE_DISABLED_BY_KILLSWITCH", failure.code());
         assertEquals("RELOAD_CAPABILITIES", failure.authzAction());
@@ -65,7 +66,7 @@ class MghpAuthorizationTest {
     @Test void inactiveStudentRoleCannotKeepItsPersonalActions() {
         when(port.isPermissionActive("mghp.self.interact")).thenReturn(true);
         when(port.isRoleActive(DynamicRoleCode.SINH_VIEN)).thenReturn(false);
-        var failure = assertThrows(MghpAuthorization.Failure.class,
+        var failure = assertThrows(pbl6.ctsv.mghp.HandlerException.AuthorizationFailure.class,
                 () -> authorization.requirePersonalIdentity(STUDENT, "mghp.self.interact"));
         assertEquals("FEATURE_DISABLED_BY_KILLSWITCH", failure.code());
         verify(port, never()).checkDynamic(any(), any(), anyString());
@@ -84,7 +85,7 @@ class MghpAuthorizationTest {
         activeStudent("mghp.self.interact");
         when(port.checkDynamic(DynamicRoleCode.SINH_VIEN, SubsystemCode.MGHP, "mghp.self.interact"))
                 .thenReturn(AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED));
-        assertThrows(MghpAuthorization.Failure.class,
+        assertThrows(pbl6.ctsv.mghp.HandlerException.AuthorizationFailure.class,
                 () -> authorization.requirePersonalPermission(STUDENT, "mghp.self.interact"));
     }
 
@@ -102,7 +103,7 @@ class MghpAuthorizationTest {
                 .thenReturn(AuthorizationDecision.allow())
                 .thenReturn(AuthorizationDecision.deny(DenialReason.PERMISSION_REVOKED_OR_CHANGED));
         authorization.requireManagement(101, "mghp.record.review");
-        assertThrows(MghpAuthorization.Failure.class,
+        assertThrows(pbl6.ctsv.mghp.HandlerException.AuthorizationFailure.class,
                 () -> authorization.requireManagement(101, "mghp.record.review"));
         verify(port, times(2)).checkManagement(101, SubsystemCode.MGHP, "mghp.record.review");
     }
@@ -122,7 +123,7 @@ class MghpAuthorizationTest {
     @Test void platformDenyDoesNotFallbackToALegacyAdminOrMghpRole() {
         when(port.checkPlatformPermission(101, "ctsv.signing.support"))
                 .thenReturn(AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED));
-        assertThrows(MghpAuthorization.Failure.class,
+        assertThrows(pbl6.ctsv.mghp.HandlerException.AuthorizationFailure.class,
                 () -> authorization.requirePlatform(101, "ctsv.signing.support"));
         verify(port, never()).checkManagement(anyLong(), any(), anyString());
     }

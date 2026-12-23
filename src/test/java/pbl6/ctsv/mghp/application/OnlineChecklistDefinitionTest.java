@@ -2,7 +2,9 @@ package pbl6.ctsv.mghp.application;
 
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import pbl6.ctsv.mghp.validator.intake.OnlineChecklistDefinition;
 import static org.assertj.core.api.Assertions.*;
+
 
 class OnlineChecklistDefinitionTest {
  @Test void ownerCatalogHasExactlyTheRequiredChecksForEachPolicy(){

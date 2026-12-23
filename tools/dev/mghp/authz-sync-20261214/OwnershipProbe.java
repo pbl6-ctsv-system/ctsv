@@ -1,10 +1,13 @@
-import pbl6.ctsv.mghp.authz.*;
+
+import pbl6.ctsv.mghp.repository.authz.MghpOwnershipRepository;
+import pbl6.ctsv.mghp.service.authz.MghpAuthorization;
+
 
 /** Read-only SQL rehearsal over the owner-approved clone; never creates/reset fixtures. */
 public final class OwnershipProbe {
  static int checks;
  static void require(boolean condition,String label){if(!condition)throw new IllegalStateException(label);checks++;}
- static void missing(Runnable action){try{action.run();throw new IllegalStateException("IDOR accepted");}catch(MghpAuthorization.Failure denied){require(denied.status()==404&&denied.code().equals("RESOURCE_NOT_FOUND"),"Uniform private 404");}}
+ static void missing(Runnable action){try{action.run();throw new IllegalStateException("IDOR accepted");}catch(pbl6.ctsv.mghp.HandlerException.AuthorizationFailure denied){require(denied.status()==404&&denied.code().equals("RESOURCE_NOT_FOUND"),"Uniform private 404");}}
  public static void main(String[]args)throws Exception{
   var source=UpgradeAuthz.guardedSource();var r=new MghpOwnershipRepository(source);
   require(r.application(30051L,11L).readOnly(),"Published root remains read-only");

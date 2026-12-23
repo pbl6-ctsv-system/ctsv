@@ -3,12 +3,12 @@ export const applicationStates={
  supplementing:'Cần bổ sung',supplement_responded:'Sinh viên đã bổ sung',approved:'Đã duyệt V1 — hồ sơ online',rejected:'Từ chối',completed:'Đã kết thúc (dữ liệu cũ)',
  approved_v1:'Đã duyệt V1 — hồ sơ online',approved_v2:'Đã duyệt V2 — bản cứng',hard_copy_failed:'Đã từ chối bản cứng',awaiting_council:'Chờ Hội đồng',selected:'Được chọn',not_selected:'Không được chọn',deferred:'Chờ xét đợt sau',
 };
-export const onlineFilters=[['','Tất cả'],['pending','Chờ xử lý'],['supplement_responded','Sinh viên đã bổ sung'],['approved','Đã duyệt'],['rejected','Từ chối'],['withdrawn','Đã rút']];
+export const onlineFilters=[['','Tất cả'],['pending','Chờ kiểm tra hồ sơ'],['supplement_responded','Đã bổ sung — chờ kiểm tra'],['approved','Hồ sơ đạt yêu cầu'],['rejected','Hồ sơ bị từ chối'],['withdrawn','Sinh viên đã rút hồ sơ']];
 export const hardCopyFilters=[['','Tất cả'],['pending','Cần đối chiếu'],['approved','Đã duyệt bản cứng'],['rejected','Đã từ chối bản cứng']];
 const commonLabels={submitted:'Đã nộp',processing:'Đang xử lý',supplementing:'Cần bổ sung',approved:'Đã duyệt',rejected:'Từ chối',withdrawn:'Đã rút'};
 export function onlineStatusLabel(value){
  const status=value?.onlineStatus??value?.status;
- return {pending:'Chờ xét online',submitted:'Chờ xét online',processing:'Chờ xét online',supplementing:'Cần bổ sung',supplement_responded:'Sinh viên đã bổ sung',approved:'Đã duyệt online — V1',rejected:'Từ chối online',withdrawn:'Đã rút'}[status]??'Chưa xác định kết quả tiếp nhận';
+ return {pending:'Chờ kiểm tra hồ sơ',submitted:'Chờ kiểm tra hồ sơ',processing:'Chờ kiểm tra hồ sơ',supplementing:'Chờ sinh viên bổ sung',supplement_responded:'Đã bổ sung — chờ kiểm tra',approved:'Hồ sơ đạt yêu cầu',rejected:'Hồ sơ bị từ chối',withdrawn:'Sinh viên đã rút hồ sơ'}[status]??'Chưa xác định kết quả tiếp nhận';
 }
 export function hardCopyStatusLabel(value){return {not_transferred:'Chưa chuyển đối chiếu',pending:'Chờ đối chiếu',in_progress:'Đang đối chiếu',approved:'Đã duyệt bản cứng — V2',rejected:'Đã từ chối bản cứng'}[value?.hardCopyStatus]??'Chưa xác định kết quả bản cứng';}
 export function applicationStatusLabel(value,audience='staff'){

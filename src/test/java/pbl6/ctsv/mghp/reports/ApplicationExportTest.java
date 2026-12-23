@@ -7,14 +7,21 @@ import java.util.*;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
+import pbl6.ctsv.mghp.HandlerException.ReportsProblem;
+import pbl6.ctsv.mghp.dto.reports.ApplicationExport;
+import pbl6.ctsv.mghp.mapper.reports.ApplicationExportWorkbook;
+import pbl6.ctsv.mghp.mapper.reports.ReportsMetrics;
+import pbl6.ctsv.mghp.dto.reports.ReportsFilter;
+import pbl6.ctsv.mghp.service.reports.ReportsService;
 import static org.assertj.core.api.Assertions.*;
+
 
 class ApplicationExportTest {
  private final ObjectMapper json=new ObjectMapper();
  private ReportsMetrics.Case item(String app,String student,String semester,String round,String policy,String state,boolean published){
   return new ReportsMetrics.Case(app,"HS-"+app,student,"000"+student,"=HYPERLINK(\"bad\")","23T1",round,"Đợt "+round,semester,"Học kỳ "+semester,"2026-2027",policy,"1","Khoa",state,null,false,published,null,null,state,new BigDecimal("0.500000000"));
  }
- private ApplicationExport.Data data(List<ReportsMetrics.Case> rows,ApplicationExport.Filter filter){return ApplicationExport.from(new ReportsService.Snapshot("2026-12-02T12:00:00Z",new ReportsFilter("operations",null,null,null,List.of()),"a".repeat(64),List.of(),rows),filter,json);}
+ private ApplicationExport.Data data(List<ReportsMetrics.Case> rows,ApplicationExport.Filter filter){return pbl6.ctsv.mghp.mapper.reports.ApplicationExportMapper.from(new pbl6.ctsv.mghp.dto.reports.ReportSnapshot("2026-12-02T12:00:00Z",new ReportsFilter("operations",null,null,null,List.of()),"a".repeat(64),List.of(),rows),filter,json);}
  @Test void multiSelectionsAreOrWithinAndAcrossFiltersAndKeepSeparateRounds(){
   var rows=List.of(item("1","1","1","10","M1","selected",true),item("1","1","1","11","M1","selected",false),item("2","1","2","20","M2","approved_v1",false),item("3","2","3","30","M3","selected",true));
   var d=data(rows,ApplicationExport.Filter.parse("2,1","M2,M1","selected,approved_v1"));
@@ -41,14 +48,14 @@ class ApplicationExportTest {
   }
  }
  @Test void projectionUsesEvidenceOfEachStepAndNeverChangesRootEnums(){
-  assertThat(ApplicationExport.state(Map.of("status","submitted","onlineStatus","pending","hardCopyStatus","not_transferred"),Map.of())).isEqualTo("submitted");
-  assertThat(ApplicationExport.state(Map.of("onlineStatus","approved","hardCopyStatus","pending"),Map.of())).isEqualTo("approved_v1");
-  assertThat(ApplicationExport.state(Map.of("onlineStatus","approved","hardCopyStatus","in_progress"),Map.of())).isEqualTo("in_progress_v2");
+  assertThat(pbl6.ctsv.mghp.mapper.reports.ApplicationExportMapper.state(Map.of("status","submitted","onlineStatus","pending","hardCopyStatus","not_transferred"),Map.of())).isEqualTo("submitted");
+  assertThat(pbl6.ctsv.mghp.mapper.reports.ApplicationExportMapper.state(Map.of("onlineStatus","approved","hardCopyStatus","pending"),Map.of())).isEqualTo("approved_v1");
+  assertThat(pbl6.ctsv.mghp.mapper.reports.ApplicationExportMapper.state(Map.of("onlineStatus","approved","hardCopyStatus","in_progress"),Map.of())).isEqualTo("in_progress_v2");
   var approved=Map.<String,Object>of("onlineStatus","approved","hardCopyStatus","approved");
-  assertThat(ApplicationExport.state(approved,Map.of())).isEqualTo("approved_v2");
-  assertThat(ApplicationExport.state(approved,Map.of("closedAt","2026-12-02"))).isEqualTo("awaiting_council");
-  assertThat(ApplicationExport.state(Map.of("councilResult","deferred"),Map.of())).isEqualTo("deferred");
-  assertThat(ApplicationExport.state(Map.of(),Map.of())).isEqualTo("unspecified");
+  assertThat(pbl6.ctsv.mghp.mapper.reports.ApplicationExportMapper.state(approved,Map.of())).isEqualTo("approved_v2");
+  assertThat(pbl6.ctsv.mghp.mapper.reports.ApplicationExportMapper.state(approved,Map.of("closedAt","2026-12-02"))).isEqualTo("awaiting_council");
+  assertThat(pbl6.ctsv.mghp.mapper.reports.ApplicationExportMapper.state(Map.of("councilResult","deferred"),Map.of())).isEqualTo("deferred");
+  assertThat(pbl6.ctsv.mghp.mapper.reports.ApplicationExportMapper.state(Map.of(),Map.of())).isEqualTo("unspecified");
  }
  @Test void canonicalFilterOrderKeepsHashStableButChangedSourceDoesNot(){
   var rows=List.of(item("1","1","1","1","M1","selected",false));

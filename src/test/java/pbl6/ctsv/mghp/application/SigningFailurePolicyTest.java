@@ -1,8 +1,10 @@
 package pbl6.ctsv.mghp.application;
 
 import org.junit.jupiter.api.Test;
+import pbl6.ctsv.mghp.validator.signing.SigningFailurePolicy;
 import pbl6.ctsv.shared.ca.CaFailure;
 import static org.assertj.core.api.Assertions.*;
+
 
 class SigningFailurePolicyTest {
  @Test void knownUserPdf400HasVietnameseGuidance(){

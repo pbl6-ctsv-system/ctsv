@@ -3,12 +3,16 @@ package pbl6.ctsv.mghp.application;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
+import pbl6.ctsv.mghp.repository.evaluation.EvaluationRepository;
+import pbl6.ctsv.mghp.repository.intake.IntakeRepository;
+import pbl6.ctsv.mghp.service.intake.InboxService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+
 
 class ApplicationModuleActivationTest {
     @TestConfiguration(proxyBeanMethods=false)

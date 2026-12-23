@@ -1,12 +1,19 @@
 package pbl6.ctsv.auth;
 
-import java.util.*;import java.net.http.HttpClient;import javax.sql.DataSource;
-import org.junit.jupiter.api.*;import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.springframework.beans.factory.annotation.Autowired;import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;import org.springframework.context.annotation.*;
-import org.springframework.jdbc.core.JdbcTemplate;import org.springframework.test.context.*;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import pbl6.ctsv.mghp.service.signing.SigningProvider;
 import static org.assertj.core.api.Assertions.*;
 
+
+import java.net.http.HttpClient;import javax.sql.DataSource;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.*;
+import org.springframework.test.context.*;
 /** REAL HTTPS/Auth/SQL/JPA. CA and storage beans are unused test doubles; no external call in reports. */
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,classes=ReportsHttpIT.Config.class,
  properties={"ctsv.auth.enabled=true","ctsv.auth.login-rate-limit-enabled=false","ctsv.foundation.enabled=true","ctsv.mghp.configuration.enabled=true","ctsv.mghp.applications.enabled=true","ctsv.files.enabled=true","ctsv.files.reconciliation.enabled=false","ctsv.mghp.signing.enabled=true","ctsv.mghp.signing.worker.enabled=false","ctsv.mghp.publication.worker.enabled=false","server.address=127.0.0.1"})
@@ -19,7 +26,7 @@ class ReportsHttpIT {
  static class Config {
   @Bean DataSource source()throws Exception{return pbl6.ctsv.mghp.reports.ReportsDatabase.migrate();}
   @Bean pbl6.ctsv.shared.files.PrivateFileStorage privateStorage(){return new SigningHttpIT.StorageStub();}
-  @Bean @Primary pbl6.ctsv.mghp.application.SigningProvider testSigningProvider(){return new SigningHttpIT.ProviderStub();}
+  @Bean @Primary pbl6.ctsv.mghp.service.signing.SigningProvider testSigningProvider(){return new SigningHttpIT.ProviderStub();}
  }
  @DynamicPropertySource static void properties(DynamicPropertyRegistry r)throws Exception{AuthHttpIT.configuration(r);}
  @LocalServerPort int port;@Autowired JdbcTemplate jdbc;@Autowired org.springframework.transaction.PlatformTransactionManager manager;

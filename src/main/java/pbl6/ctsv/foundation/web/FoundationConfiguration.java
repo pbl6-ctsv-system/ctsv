@@ -48,6 +48,9 @@ class FoundationConfiguration {
  @Bean StudentReferenceSource studentReferenceSource(JdbcTemplate jdbc) {
   return new JdbcStudentReferenceRepository(jdbc);
  }
+ @Bean pbl6.ctsv.foundation.api.MghpTrainingSource mghpTrainingSource(JdbcTemplate jdbc) {
+  return new pbl6.ctsv.foundation.repository.JdbcMghpTrainingSource(jdbc);
+ }
  @Bean StaffReferenceSource staffReferenceSource(JdbcTemplate jdbc) {
   return new JdbcStaffReferenceRepository(jdbc);
  }

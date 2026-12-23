@@ -1,7 +1,6 @@
 package pbl6.ctsv.auth;
 
 import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.net.URI;
 import java.net.http.*;
 import java.time.*;
@@ -16,7 +15,9 @@ import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
 import pbl6.ctsv.mghp.application.EvidenceLifecycleDatabase;
+import pbl6.ctsv.mghp.service.evaluation.ReviewSourceAccess;
 import static org.assertj.core.api.Assertions.*;
+
 
 /** Real HTTPS, JWT/AUTH11, JPA and guarded SQL Server. No API/storage/provider response stubs. */
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -44,7 +45,7 @@ class EvidenceLifecycleHttpIT {
  @DynamicPropertySource static void configuration(DynamicPropertyRegistry r)throws Exception {AuthHttpIT.configuration(r);}
  @LocalServerPort int port;
  @Autowired JdbcTemplate jdbc;
- @Autowired pbl6.ctsv.mghp.application.ReviewSourceAccess reviewSources;
+ @Autowired pbl6.ctsv.mghp.service.evaluation.ReviewSourceAccess reviewSources;
  @Autowired org.springframework.transaction.PlatformTransactionManager manager;
  String cvToken,svToken,adminToken,cvName,svName,adminName;long actor,semester,policy,svUser,adminUser,requirement,criterion;
  HttpClient transport;

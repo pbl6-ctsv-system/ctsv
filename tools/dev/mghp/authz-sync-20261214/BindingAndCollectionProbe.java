@@ -1,15 +1,19 @@
-import java.util.*;import java.time.*;
+import java.util.*;
+
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import pbl6.ctsv.shared.files.*;
+
+
+import java.time.*;
 /** Guarded clone fixture transactions always ROLLBACK. No cloud/CA/API calls or DEV connection. */
 public final class BindingAndCollectionProbe {
  static void require(boolean ok,String text){if(!ok)throw new IllegalStateException(text);}
  public static void main(String[] args)throws Exception{
   var source=UpgradeAuthz.guardedSource();var jdbc=new JdbcTemplate(source);var manager=new DataSourceTransactionManager(source);var beans=new StaticListableBeanFactory();var files=new ManagedFiles(jdbc,beans.getBeanProvider(PrivateFileStorage.class),manager);
-  var intake=Class.forName("pbl6.ctsv.mghp.application.IntakeRepository");var ctor=intake.getDeclaredConstructor(JdbcTemplate.class);ctor.setAccessible(true);var repo=ctor.newInstance(jdbc);var dashboard=Class.forName("pbl6.ctsv.mghp.application.EvidenceDashboard");ctor=dashboard.getDeclaredConstructor(intake,Clock.class);ctor.setAccessible(true);var view=ctor.newInstance(repo,Clock.systemUTC());var own=dashboard.getDeclaredMethod("own",long.class,int.class,int.class);own.setAccessible(true);
+  var intake=Class.forName("pbl6.ctsv.mghp.repository.intake.IntakeRepository");var ctor=intake.getDeclaredConstructor(JdbcTemplate.class);ctor.setAccessible(true);var repo=ctor.newInstance(jdbc);var dashboard=Class.forName("pbl6.ctsv.mghp.service.evidence.EvidenceDashboard");var dashboardRepository=new pbl6.ctsv.mghp.repository.evidence.EvidenceDashboardRepository((pbl6.ctsv.mghp.repository.intake.IntakeRepository)repo);ctor=dashboard.getDeclaredConstructor(pbl6.ctsv.mghp.repository.evidence.EvidenceDashboardRepository.class,Clock.class);ctor.setAccessible(true);var view=ctor.newInstance(dashboardRepository,Clock.systemUTC());var own=dashboard.getDeclaredMethod("own",long.class,int.class,int.class);own.setAccessible(true);
   new TransactionTemplate(manager).executeWithoutResult(s->{try{
    files.requireBindingScope("module:mghp",30068);
    long document=jdbc.queryForObject("DECLARE @ids TABLE(id bigint);INSERT dbo.van_ban(ma_van_ban,ma_phan_he,loai_van_ban,tieu_de,nguoi_tao_id,thoi_diem_tao) OUTPUT inserted.id INTO @ids VALUES(NEWID(),'SHCN','bien_ban',N'AUTHZ clone archived foreign preview',3,SYSUTCDATETIME());SELECT id FROM @ids",Long.class);

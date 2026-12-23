@@ -1,6 +1,14 @@
 package pbl6.ctsv.mghp.application;
-import java.util.*;import java.time.Instant;
-import org.junit.jupiter.api.Test;import static org.assertj.core.api.Assertions.*;
+
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import pbl6.ctsv.mghp.mapper.intake.IntakeMapping;
+import pbl6.ctsv.mghp.repository.round.RoundArchiveRepository;
+import pbl6.ctsv.mghp.service.round.RoundArchiveReads;
+
+
+import java.time.Instant;
+import static org.assertj.core.api.Assertions.*;
 class RoundArchiveRulesTest {
  @Test void distinctSourceEventsAtTheSameInstantMustBothSurvive(){
   var events=new ArrayList<Map<String,Object>>();var at=Instant.parse("2026-11-27T12:00:00Z");
@@ -16,7 +24,7 @@ class RoundArchiveRulesTest {
  }
  @Test void legacyAuditWithoutTimestampDoesNotInventAReceivingStart(){
   var repository=new RoundArchiveRepository(null){
-   @Override List<Map<String,Object>> audits(long round){return List.of(IntakeMapping.map("id",1L,"action","ROUND_OPEN","actualAt",null,"actorUserId",7L));}
+   @Override public List<Map<String,Object>> audits(long round){return List.of(IntakeMapping.map("id",1L,"action","ROUND_OPEN","actualAt",null,"actorUserId",7L));}
   };
   var reads=new RoundArchiveReads(null,repository,null,null,null,null,null,null,null,null);
   var round=new HashMap<String,Object>();round.put("id",1L);round.put("opensAt","2026-11-01T00:00:00Z");

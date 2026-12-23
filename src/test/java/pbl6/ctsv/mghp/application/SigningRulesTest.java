@@ -1,7 +1,9 @@
 package pbl6.ctsv.mghp.application;
 
 import org.junit.jupiter.api.Test;
+import pbl6.ctsv.mghp.validator.signing.SigningRules;
 import static org.assertj.core.api.Assertions.*;
+
 
 class SigningRulesTest {
  @Test void bindsOnlyLockedMatchingSourceAndReadyPrivatePdf(){

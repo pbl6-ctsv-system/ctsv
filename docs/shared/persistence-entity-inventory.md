@@ -6,6 +6,12 @@
 
 ## Current delta — Foundation SYNC V10 alignment / V107 (17/12/2026)
 
+### MGHP SIS source — V122–V124 (đồng bộ main 23/12/2026)
+
+MGHP new writers read synchronized Foundation facts through `foundation.api.MghpTrainingSource`; its JDBC provider owns queries, requires a transaction-scoped `FoundationSyncReadPort` gate and never writes source records. No new Foundation entity/table; `QuaTrinhTheoHoc` remains for historical consumers and FKs.
+
+MGHP mappings extend `IntakeApplication` (program/source mode), `IntakeSubmission` (immutable source JSON), `EligibilityEvaluation` (program/source/resolution JSON), `EligibilityBenefit` and `PublicationResult` (recognized program), `DecisionCandidate` and `EvidenceSealedSource` (canonical student). The process FK is nullable only on the guarded SIS path. `cong_sv_ket_qua_mghp` stores program ID/name at publication; its student FK is the Portal profile ID, distinct from canonical `sinh_vien.id`. Scalar FK writes, no cascade or entity graph across modules; SQL rowversion/immutability/identity constraints remain authoritative. V122–V124 contain no source-data backfill and do not rewrite old hashes or publications. Previously applied as local V121–V123; reconcile version/script history with checksum/audit guards, never rerun the SQL. Main retains V121 for Học bổng.
+
 `V107__foundation_program_unit_and_course_sections.sql` aligns Foundation schema with `daotao` Flyway `V10` (`27` canonical CT-26 resources; `V1–V106` unchanged):
 
 - `foundation.entity.ChuongTrinhDaoTao` (`dbo.chuong_trinh_dao_tao`): adds nullable `khoa_quan_ly_id` (`FK → dbo.don_vi(id)`, `ix_chuong_trinh_dao_tao_khoa_quan_ly_id`), raw provenance `khoa_quan_ly_id_goc_nguon nvarchar(512) NULL`, and read-only LAZY `@ManyToOne` `khoaQuanLy`. `programs` mapping version bumps to `ct26-programs-management-unit-1` and adds `units` as a direct DAG parent.

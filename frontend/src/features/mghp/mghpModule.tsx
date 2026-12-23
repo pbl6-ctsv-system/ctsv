@@ -8,7 +8,7 @@ import {createMghpClient} from './api/authz-client.mjs';
 import {mghpManagementMenus,mghpPersonalMenus} from './api/navigation.mjs';
 import {MghpPermissions} from './api/MghpPermissions';
 import {ConfigurationPage} from './ConfigurationPage';
-import css from './MghpArea.module.css';
+import {StudentWorkspace} from './components/StudentWorkspace';
 
 function MghpAreaPage(props:SubsystemAreaPageProps){
  const {client,scope,area,managementPermissions,activeSubMenu,subPath,degraded,onRetryDegraded,onNavigate}=props;
@@ -22,9 +22,9 @@ function MghpAreaPage(props:SubsystemAreaPageProps){
  if(degraded)return <><Alert>Chưa tải được quyền MGHP.</Alert><Button onClick={onRetryDegraded}>Thử tải lại quyền</Button></>;
  if(!transport||!['QUAN_LY','CA_NHAN'].includes(scope)||!selection||!selection.requiredPermissions.some((p:string)=>permissions.includes(p)))return <Alert>Bạn chưa có quyền mở chức năng MGHP này.</Alert>;
  return <MghpPermissions.Provider value={permissions}>
-  {!management&&<nav aria-label="Chức năng MGHP của tôi" className={css.personalNav}>{mghpPersonalMenus.map(m=><Button key={m.id} variant={selection.slug===m.slug?'primary':'secondary'} onClick={()=>onNavigate('/ca-nhan/mghp/'+m.slug)}>{m.label}</Button>)}</nav>}
-  {!management&&area?.mode==='HISTORY_ONLY'&&<p role="status">Đang xem hồ sơ và kết quả đã có. Chưa có đợt tiếp nhận hoặc yêu cầu cập nhật đang xử lý.</p>}
-  <ConfigurationPage key={view} client={transport as AuthClient} view={view}/>
+  {management?<ConfigurationPage key={view} client={transport as AuthClient} view={view}/>:<StudentWorkspace selectedSlug={selection.slug} historyOnly={area?.mode==='HISTORY_ONLY'} onNavigate={onNavigate}>
+   <ConfigurationPage key={view} client={transport as AuthClient} view={view}/>
+  </StudentWorkspace>}
  </MghpPermissions.Provider>;
 }
 /** Platform support reuses only the approved technical screens, outside any MGHP business area. */

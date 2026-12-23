@@ -1,5 +1,10 @@
 package pbl6.ctsv.mghp.application;
-import java.util.*;import org.junit.jupiter.api.Test;import static org.assertj.core.api.Assertions.*;
+
+import java.util.*;
+import pbl6.ctsv.mghp.validator.intake.OnlineChecklistDefinition;
+
+
+import org.junit.jupiter.api.Test;import static org.assertj.core.api.Assertions.*;
 class PolicyCatalogChecklistTest {
  @Test void customPolicyUsesItsOwnTypedConditionsWithoutPassingThemAutomatically(){
   var content=Map.<String,Object>of("criteria",List.of(Map.of("code","A","name","SYNTHETIC first condition"),Map.of("code","B","name","SYNTHETIC second condition")));

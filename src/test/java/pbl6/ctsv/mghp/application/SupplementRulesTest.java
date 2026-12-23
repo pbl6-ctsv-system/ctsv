@@ -3,7 +3,9 @@ package pbl6.ctsv.mghp.application;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import pbl6.ctsv.mghp.validator.intake.SupplementRules;
 import static org.junit.jupiter.api.Assertions.*;
+
 
 class SupplementRulesTest {
     private final Instant opening=Instant.parse("2026-11-17T00:00:00Z");

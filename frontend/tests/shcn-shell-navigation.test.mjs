@@ -1,12 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadShcnNavigation,hasShcnNavigation} from '../src/features/shcn/model/navigation.mjs';
+import {loadShcnNavigation,hasShcnNavigation,shouldLoadShcnNavigation} from '../src/features/shcn/model/navigation.mjs';
 import {visibleNavigation} from '../src/app/navigation/modules.mjs';
 
 const signal=()=>new AbortController().signal;
 const functions=(...codes)=>codes.map(code=>({code,active:true}));
 const noProbe=()=>assert.fail('Unrelated users must not issue SHCN requests');
 const probes=overrides=>({rounds:noProbe,faculty:noProbe,consolidated:noProbe,...overrides});
+
+test('SHCN-SHELL-10 MGHP-only and inactive SHCN accounts do not start the compatibility loader',()=>{
+ for(const permissions of [[],functions('ctsv.access','mghp.round.read'),[{code:'shcn.dot.read',active:false}]]){
+  assert.equal(shouldLoadShcnNavigation(permissions,null),false);
+ }
+});
+
+test('SHCN-SHELL-11 verified students and active SHCN profiles retain backend capability discovery',()=>{
+ assert.equal(shouldLoadShcnNavigation([], '20021'),true);
+ assert.equal(shouldLoadShcnNavigation(functions('shcn.dot.read'),null),true);
+ assert.equal(shouldLoadShcnNavigation(functions('shcn.lichHop.readOwn'),null),true);
+});
+
+test('SHCN-SHELL-12 a revoked schedule permission or cleared student identity stops discovery',()=>{
+ assert.equal(shouldLoadShcnNavigation([{code:'shcn.lichHop.readOwn',active:false}],null),false);
+ assert.equal(shouldLoadShcnNavigation([],null),false);
+});
 
 test('SHCN-SHELL-01 deputy with an empty new AUTHZ snapshot retains server-confirmed round menu',async()=>{
  let calls=0;const result=await loadShcnNavigation(functions('shcn.dot.read'),probes({rounds:async()=>{calls++;return {read:true,error:false,sessionEnded:false};}}),signal());

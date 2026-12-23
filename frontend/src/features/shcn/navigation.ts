@@ -8,17 +8,18 @@ import {mySchedulesApi} from './api/my-schedules';
 import {probeClassMinutesAccess} from './api/class-minutes';
 import {probeFacultyReportAccess} from './api/faculty-reports';
 import {probeRecommendationsAccess} from './api/recommendations';
-import {loadShcnNavigation} from './model/navigation.mjs';
+import {loadShcnNavigation,shouldLoadShcnNavigation} from './model/navigation.mjs';
 
 /** Public, small navigation entry while SHCN still uses its existing business authorization APIs. */
 export interface ShcnNavigationItem {readonly id:string;readonly label:string;readonly path:string;}
 interface NavigationState {key:string;items:readonly ShcnNavigationItem[];error:boolean;}
-export function useShcnNavigation(client:AuthClient,accountId:string,functions:readonly AuthSelfFunction[],enabled:boolean,revision:string){
+export function useShcnNavigation(client:AuthClient,accountId:string,functions:readonly AuthSelfFunction[],available:boolean,revision:string,studentId:string|null){
+ const enabled=available&&shouldLoadShcnNavigation(functions,studentId);
  const [state,setState]=useState<NavigationState>({key:'',items:[],error:false});
  const [attempt,setAttempt]=useState(0);const lastFocus=useRef(0);
  const refresh=useCallback(()=>setAttempt(value=>value+1),[]);
  const signature=functions.filter(f=>f.active&&f.code.startsWith('shcn.')).map(f=>f.code).sort().join('|');
- const key=JSON.stringify([accountId,signature,enabled,revision,attempt]);
+ const key=JSON.stringify([accountId,signature,studentId,enabled,revision,attempt]);
  useEffect(()=>{
   if(!enabled)return;
   const abort=new AbortController();let cancelled=false;
