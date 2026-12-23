@@ -2,6 +2,7 @@ package pbl6.ctsv.drl.service.assignment;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -14,38 +15,61 @@ import pbl6.ctsv.drl.reference.DrlReferenceData;
 import pbl6.ctsv.drl.repository.assignment.DrlAssignmentRepository;
 import pbl6.ctsv.drl.repository.assignment.DrlAssignmentRepository.DocumentLink;
 import pbl6.ctsv.drl.repository.assignment.DrlAssignmentRepository.Scope;
+import pbl6.ctsv.drl.repository.signing.DrlSigningLedger;
 import pbl6.ctsv.drl.service.assignment.DrlAssignmentReader.Snapshot;
+import pbl6.ctsv.drl.service.signing.DrlSigner;
+import pbl6.ctsv.drl.service.signing.DrlSigningEvidence;
 import pbl6.ctsv.foundation.api.StaffReferenceSource;
 import pbl6.ctsv.shared.documents.ManagedDocuments;
 import pbl6.ctsv.shared.documents.ManagedDocuments.Document;
-import pbl6.ctsv.shared.documents.ManagedDocuments.Recipient;
 import pbl6.ctsv.shared.documents.ManagedDocuments.Slot;
+import pbl6.ctsv.shared.documents.ManagedSigning.Replacement;
 
-/** Proves prepared-only slots through Shared, then keeps recipients with the assignment transaction. */
+/** Matches each assigned role to its own ledger entries and Shared evidence under the business locks. */
 public final class DrlAssignmentDocuments {
-    record Prepared(Map<Long, Map<Role, List<Long>>> slots) {
-        static final Prepared EMPTY = new Prepared(Map.of());
+    private record Position(long classRoundId, Role role) {}
 
-        boolean editable(Long classRoundId, Role role) {
-            return !forRole(classRoundId, role).isEmpty();
+    private record Target(Slot slot, long requestId, int calls) {
+        Replacement assign(Long userId, Long staffId) {
+            return new Replacement(requestId, slot, userId, staffId, calls);
+        }
+    }
+
+    record Prepared(Map<Position, List<Target>> slots, Set<Position> signed) {
+        static final Prepared EMPTY = new Prepared(Map.of(), Set.of());
+
+        boolean signed(Scope row, Role role) {
+            return row.classRoundId() != null && signed.contains(new Position(row.classRoundId(), role));
         }
 
-        List<Long> forRole(Long classRoundId, Role role) {
-            if (classRoundId == null) {
-                return List.of();
-            }
-            return slots.getOrDefault(classRoundId, Map.of()).getOrDefault(role, List.of());
+        boolean needsUser(List<Scope> rows, Role role) {
+            return rows.stream().flatMap(row -> forRole(row.classRoundId(), role).stream())
+                    .anyMatch(target -> target.slot().userId() != null);
+        }
+
+        boolean editable(Scope row, Role role, Long assignedUser) {
+            var targets = forRole(row.classRoundId(), role);
+            Long staffId = DrlAssignmentSources.assignedStaff(row, role);
+            return !targets.isEmpty() && targets.stream()
+                    .allMatch(target -> DrlSigner.matchesRecipient(target.slot(), staffId, assignedUser));
+        }
+
+        private List<Target> forRole(Long classRoundId, Role role) {
+            return classRoundId == null ? List.of() : slots.getOrDefault(new Position(classRoundId, role), List.of());
         }
     }
 
     private final DrlAssignmentRepository store;
+    private final DrlSigningLedger ledger;
     private final ObjectProvider<ManagedDocuments> documents;
     private final DrlReferenceData references;
     private final StaffReferenceSource staff;
 
-    public DrlAssignmentDocuments(DrlAssignmentRepository store, ObjectProvider<ManagedDocuments> documents,
+    public DrlAssignmentDocuments(DrlAssignmentRepository store, DrlSigningLedger ledger,
+                                  ObjectProvider<ManagedDocuments> documents,
                                   DrlReferenceData references, StaffReferenceSource staff) {
         this.store = store;
+        this.ledger = ledger;
         this.documents = documents;
         this.references = references;
         this.staff = staff;
@@ -59,49 +83,46 @@ public final class DrlAssignmentDocuments {
             return Prepared.EMPTY;
         }
         var links = store.documentLinks(classes);
-        List<Document> originals;
-        try {
-            originals = shared.describe("DRL", links.stream().map(DocumentLink::versionId).toList());
-        } catch (ManagedDocuments.Problem failure) {
-            if (failure.status() == 404 || failure.status() == 409) {
-                return Prepared.EMPTY;
-            }
-            throw DrlProblem.publicFailure(failure.status(), failure.code());
-        }
+        var originals = shared.describeUnambiguous("DRL", links.stream().map(DocumentLink::versionId).toList());
         var versions = originals.stream().collect(Collectors.toMap(Document::versionId, item -> item));
-        var slotIds = originals.stream().flatMap(item -> item.slots().stream()).map(Slot::id).toList();
-        Set<Long> safe;
-        try {
-            safe = shared.reassignablePreparedSlots("DRL", slotIds);
-        } catch (ManagedDocuments.Problem failure) {
-            throw DrlProblem.publicFailure(failure.status(), failure.code());
-        }
-        Map<Long, Map<Role, List<Long>>> result = new HashMap<>();
+        var requests = originals.stream().map(Document::requestId).filter(Objects::nonNull).toList();
+        var evidence = new DrlSigningEvidence(ledger, requests);
+        Map<Position, List<Target>> available = new HashMap<>();
+        Set<Position> signed = new HashSet<>();
         var byClass = links.stream().collect(Collectors.groupingBy(DocumentLink::classRoundId));
         for (var entry : byClass.entrySet()) {
             var pair = entry.getValue();
-            if (pair.size() != 2) {
-                continue;
-            }
             var minutes = document(pair, 1, versions);
             var summary = document(pair, 2, versions);
-            if (!shape(minutes, "BIEN_BAN", List.of("gvcn", "lop_truong"))
-                    || !shape(summary, "BANG_TONG_HOP", List.of("khoa", "gvcn", "lop_truong"))
-                    || minutes.documentId() == summary.documentId()) {
+            if (!shape(summary, "BANG_TONG_HOP", List.of("khoa", "gvcn", "lop_truong"))
+                    || (minutes != null && minutes.documentId() == summary.documentId())) {
                 continue;
             }
-            Map<Role, List<Long>> roles = new HashMap<>();
+            boolean validMinutes = shape(minutes, "BIEN_BAN", List.of("gvcn", "lop_truong"));
             for (Role role : Role.values()) {
-                var required = (role == Role.REPRESENTATIVE ? List.of(summary) : List.of(minutes, summary)).stream()
-                        .flatMap(item -> item.slots().stream()).filter(slot -> roleCode(role).equals(slot.role()))
-                        .map(Slot::id).toList();
-                if (safe.containsAll(required)) {
-                    roles.put(role, List.copyOf(required));
+                if (role != Role.REPRESENTATIVE && !validMinutes) {
+                    continue;
+                }
+                var position = new Position(entry.getKey(), role);
+                var required = role == Role.REPRESENTATIVE ? List.of(summary) : List.of(minutes, summary);
+                var targets = new ArrayList<Target>();
+                for (var doc : required) {
+                    var slot = doc.slots().stream().filter(s -> roleCode(role).equals(s.role())).findFirst().orElseThrow();
+                    if (doc.requestId() == null) {
+                        continue;
+                    }
+                    var assessment = evidence.assess(doc.requestId(), slot);
+                    if (assessment.signed()) {
+                        signed.add(position);
+                    }
+                    assessment.unsignedCalls().ifPresent(count -> targets.add(new Target(slot, doc.requestId(), count)));
+                }
+                if (targets.size() == required.size()) {
+                    available.put(position, List.copyOf(targets));
                 }
             }
-            result.put(entry.getKey(), Map.copyOf(roles));
         }
-        return new Prepared(Map.copyOf(result));
+        return new Prepared(Map.copyOf(available), Set.copyOf(signed));
     }
 
     private static Document document(List<DocumentLink> pair, int type, Map<Long, Document> versions) {
@@ -116,8 +137,7 @@ public final class DrlAssignmentDocuments {
         for (int index = 0; index < roles.size(); index++) {
             final int position = index + 1;
             var matches = document.slots().stream().filter(slot -> slot.position() == position).toList();
-            if (matches.size() != 1 || !roles.get(index).equals(matches.getFirst().role())
-                    || !"prepared".equals(matches.getFirst().state())) {
+            if (matches.size() != 1 || !roles.get(index).equals(matches.getFirst().role())) {
                 return false;
             }
         }
@@ -125,7 +145,7 @@ public final class DrlAssignmentDocuments {
     }
 
     void replaceClass(Snapshot snapshot, Scope before, Long leaderId, Long advisorId) {
-        var recipients = new ArrayList<Recipient>();
+        var recipients = new ArrayList<Replacement>();
         var prepared = snapshot.prepared();
         var leaderSlots = prepared.forRole(before.classRoundId(), Role.LEADER);
         if (!Objects.equals(before.leaderStudentId(), leaderId) && !leaderSlots.isEmpty()) {
@@ -134,7 +154,7 @@ public final class DrlAssignmentDocuments {
             if (identity == null) {
                 throw DrlProblem.conflict("DRL_ROSTER_SCOPE_CHANGED", "Không còn đủ dữ kiện người được phân công.");
             }
-            leaderSlots.forEach(id -> recipients.add(new Recipient(id, identity.userId(), null)));
+            leaderSlots.forEach(target -> recipients.add(target.assign(identity.userId(), null)));
         }
         var advisorSlots = prepared.forRole(before.classRoundId(), Role.ADVISOR);
         if (!Objects.equals(before.advisorStaffId(), advisorId) && !advisorSlots.isEmpty()) {
@@ -142,7 +162,7 @@ public final class DrlAssignmentDocuments {
             if (identity == null) {
                 throw DrlProblem.conflict("DRL_ROSTER_SCOPE_CHANGED", "Không còn đủ dữ kiện người được phân công.");
             }
-            advisorSlots.forEach(id -> recipients.add(new Recipient(id, identity.userId(), advisorId)));
+            advisorSlots.forEach(target -> recipients.add(target.assign(identity.userId(), advisorId)));
         }
         replace(recipients);
     }
@@ -158,19 +178,15 @@ public final class DrlAssignmentDocuments {
         if (identity == null) {
             throw DrlProblem.conflict("DRL_ROSTER_SCOPE_CHANGED", "Không còn đủ dữ kiện người được phân công.");
         }
-        replace(slots.stream().map(id -> new Recipient(id, identity.userId(), representativeId)).toList());
+        replace(slots.stream().map(target -> target.assign(identity.userId(), representativeId)).toList());
     }
 
-    private void replace(List<Recipient> recipients) {
+    private void replace(List<Replacement> recipients) {
         if (recipients.isEmpty()) {
             return;
         }
-        var shared = documents.getIfAvailable();
-        if (shared == null) {
-            throw DrlProblem.publicFailure(503, "DEPENDENCY_UNAVAILABLE");
-        }
         try {
-            shared.reassignPrepared("DRL", recipients);
+            ledger.reassignUnsigned(recipients);
         } catch (ManagedDocuments.Problem failure) {
             if (failure.status() == 404 || failure.status() == 409) {
                 throw DrlProblem.reassignmentBlocked("request", "SIGNING_UNVERIFIED");

@@ -15,6 +15,13 @@ class CaSignerBindingTest {
     @Test void bindingUsesFilteredOwnerNotClientActorAndAllowsNoTemplate() {
         var b=bound();assertEquals("Actual E",b.name());assertEquals(CERT,b.certificate().id());assertNull(b.template());
     }
+    @Test void bindsWithoutTemplateLookupAndStillChecksTheExpectedOwner() {
+        var certs = new Certificates("e@example.test", List.of(cert("active", true, true, NOW.plusSeconds(600))));
+        assertEquals(bound(), CaSignerBinding.bind("E@example.test", USER, CERT, certs, NOW));
+        assertThrows(CaFailure.class, () -> CaSignerBinding.bind("e@example.test", UUID.randomUUID(), CERT, certs, NOW));
+        assertThrows(CaFailure.class, () -> CaSignerBinding.bind("e@example.test", USER, CERT, certs, NOW.plusSeconds(600)));
+        assertThrows(CaFailure.class, () -> CaSignerBinding.bind("e@example.test", USER, CERT, null, certs, null, NOW));
+    }
     @Test void rejectsWrongOwnerCertTemplateAndNullCertificate() {
         var cs=new Certificates("e@example.test",List.of(cert("active",true,true,NOW.plusSeconds(60))));var ts=new Templates("e@example.test",List.of());
         assertThrows(CaFailure.class,()->CaSignerBinding.bind("c@example.test",USER,CERT,null,cs,ts,NOW));

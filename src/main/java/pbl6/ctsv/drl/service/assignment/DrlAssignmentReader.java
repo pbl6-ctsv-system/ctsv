@@ -126,7 +126,10 @@ public final class DrlAssignmentReader {
         if (role != Role.REPRESENTATIVE && !sources.matchesFaculty(snapshot.source(), snapshot.rows().getFirst())) {
             throw DrlProblem.conflict("DRL_ROSTER_SCOPE_CHANGED", "Khoa quản lý lớp không còn khớp.");
         }
-        DrlAssignmentViews.requireUnblocked(snapshot, role);
+        Long user = snapshot.prepared().needsUser(snapshot.rows(), role)
+                ? sources.assignedUser(snapshot.source(), snapshot.round().semesterId(), snapshot.rows().getFirst(), role)
+                : null;
+        DrlAssignmentViews.requireUnblocked(snapshot, role, user);
     }
 
     Snapshot snapshot(Round round, Long classRoundId, Long facultyRoundId, VerifiedSourceContext source) {

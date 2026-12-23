@@ -55,3 +55,41 @@ test('dossier adapter rejects an incomplete claimed success and POST does not se
   assert.equal(calls[0].method, 'POST');
   assert.equal(calls[0].body, undefined);
 });
+
+function createdDossier() {
+  const document = (documentType, title, id, roles) => ({
+    documentId: String(id), documentVersionId: String(10 + id), documentType, title, layoutVersion: 'drl-dossier-1',
+    file: { fileId: String(20 + id), fileName: title + '.pdf', contentType: 'application/pdf', size: '2000',
+      sha256: String(id).repeat(64), pageCount: 1, allowedActions: ['viewAttachment'] },
+    signingSlots: roles.map((signerRole, index) => ({ slotId: String(30 * id + index), signerRole,
+      page: 1, x: 120 * index, y: 10, width: 100, height: 40, state: 'PREPARED', allowedActions: [] })),
+    allowedActions: ['viewAttachment']
+  });
+  return { ...notCreated, classLockedAt: saved.endedAt, dossierCreatedAt: meeting.serverTime,
+    dataSnapshotSha256: 'a'.repeat(64), readiness: null, documents: [
+      document('BIEN_BAN', 'Biên bản', 1, ['lop_truong', 'gvcn']),
+      document('BANG_TONG_HOP', 'Bảng tổng hợp', 2, ['lop_truong', 'gvcn', 'khoa'])
+    ] };
+}
+
+test('dossier readback preserves the current signing state on each PDF', async () => {
+  const dossier = createdDossier();
+  for (const state of ['PREPARED', 'IN_PROGRESS', 'PENDING_RECONCILIATION', 'PENDING_SAVE', 'SIGNED']) {
+    dossier.documents[0].signingSlots[0].state = state;
+    const result = await api.getDossier(client(dossier), '81', signal());
+    assert.equal(result.documents[0].signingSlots[0].state, state);
+    assert.equal(result.documents[1].signingSlots[0].state, 'PREPARED');
+  }
+});
+
+test('dossier keeps unknown historical state null and rejects malformed slots after signing', async () => {
+  const historical = createdDossier();
+  historical.documents[0].layoutVersion = null;
+  historical.documents[0].signingSlots[0].state = null;
+  assert.equal((await api.getDossier(client(historical), '81', signal())).documents[0].signingSlots[0].state, null);
+  for (const invalid of [{ state: 'FAILED' }, { state: undefined }, { state: ['SIGNED'] }, { page: 2 }, { x: null }, { width: 0 }, { allowedActions: null }]) {
+    const dossier = createdDossier();
+    Object.assign(dossier.documents[0].signingSlots[0], { state: 'SIGNED' }, invalid);
+    await assert.rejects(api.getDossier(client(dossier), '81', signal()), /Hồ sơ chưa đầy đủ/);
+  }
+});

@@ -10,14 +10,12 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
-import pbl6.ctsv.CtsvApplication;
 import pbl6.ctsv.drl.controller.DrlFormController;
 import pbl6.ctsv.drl.exception.DrlProblemAdvice;
 import pbl6.ctsv.drl.fixture.DrlFormFixture;
@@ -39,7 +37,8 @@ import static pbl6.ctsv.drl.fixture.DrlFormWebFixture.PATH;
 import static pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode.DRL;
 
 /** Verified template export, Foundation permission resolution and SQL Server. Only the request identity is supplied. */
-@SpringBootTest(classes = CtsvApplication.class, webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
+@SpringBootTest(classes = DrlReferenceSqlFixture.ReaderTestDependencies.class,
+        webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "spring.config.location=classpath:/application.properties",
         "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration",
         "spring.flyway.enabled=false", "ctsv.foundation.enabled=true", "ctsv.auth.enabled=false",
@@ -47,7 +46,6 @@ import static pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode.DRL;
         "ctsv.sync.authoritative-source-code=DRL-FORM-IT"
 })
 @ActiveProfiles("drl-form-it")
-@Import(DrlReferenceSqlFixture.ReaderTestDependencies.class)
 @Tag("drl-sql")
 class DrlReferenceFormIT {
     @Autowired JdbcTemplate jdbc;

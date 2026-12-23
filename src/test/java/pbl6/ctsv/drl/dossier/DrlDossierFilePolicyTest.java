@@ -44,8 +44,8 @@ class DrlDossierFilePolicyTest {
         documents = mock(ManagedDocuments.class);
         authz = mock(FoundationAuthzPort.class);
         var staff = mock(StaffReferenceSource.class);
-        when(documents.findByFile("DRL", 801)).thenReturn(Optional.of(new ManagedDocuments.Document(
-                601, 501, 701L, "BIEN_BAN", "Biên bản", 801, "bb.pdf", 100, "a".repeat(64), 1, "b".repeat(64), List.of())));
+        when(documents.findByAnyFile("DRL", 801)).thenReturn(Optional.of(document(801)));
+        when(store.current(documents, document(801))).thenReturn(document(801));
         when(store.classForVersion(501)).thenReturn(Optional.of(31L));
         when(classes.find(31)).thenReturn(Optional.of(classroom(RoundStatus.OPEN)));
         when(store.state(31)).thenReturn(state(NOW, null, null, null));
@@ -62,9 +62,37 @@ class DrlDossierFilePolicyTest {
 
     @Test
     void anUnlinkedCandidateNeverFallsBackToItsUploader() {
-        when(documents.findByFile("DRL", 801)).thenReturn(Optional.empty());
+        when(documents.findByAnyFile("DRL", 801)).thenReturn(Optional.empty());
         assertThat(policy.canRead(801, identity(11, 21L))).isFalse();
         verifyNoInteractions(classes, store, authz);
+    }
+
+    @Test
+    void onlyTheLatestSignedOutputIsReadableEvenIfItChangesDuringDownload() {
+        when(documents.findByAnyFile("DRL", 900)).thenReturn(Optional.of(document(801)));
+        when(documents.findByAnyFile("DRL", 901)).thenReturn(Optional.of(document(801)));
+        when(store.current(documents, document(801))).thenReturn(document(900));
+        when(authz.checkDynamic(LOP_TRUONG, DRL, "drl.class.read")).thenReturn(AuthorizationDecision.allow());
+        assertThat(policy.canRead(801, identity(11, 21L))).isFalse();
+        assertThat(policy.canRead(900, identity(11, 21L))).isTrue();
+        when(store.current(documents, document(801))).thenReturn(document(901));
+        assertThat(policy.canRead(900, identity(11, 21L))).isFalse();
+        assertThat(policy.canRead(901, identity(11, 21L))).isTrue();
+        when(authz.checkDynamic(GVCN, DRL, "drl.class.read")).thenReturn(AuthorizationDecision.allow());
+        when(authz.checkDynamic(KHOA, DRL, "drl.unit.read")).thenReturn(AuthorizationDecision.allow());
+        when(store.state(31)).thenReturn(state(NOW, NOW, null, null));
+        assertThat(policy.canRead(900, identity(22, null))).isFalse();
+        assertThat(policy.canRead(900, identity(23, null))).isFalse();
+        assertThat(policy.canRead(901, identity(22, null))).isTrue();
+        assertThat(policy.canRead(901, identity(23, null))).isTrue();
+    }
+
+    @Test
+    void brokenSignatureChainDoesNotReExposeTheOriginal() {
+        when(store.current(documents, document(801)))
+                .thenThrow(new ManagedDocuments.Problem(409, "DOCUMENT_STATE_CONFLICT"));
+        assertThat(policy.canRead(801, identity(11, 21L))).isFalse();
+        verifyNoInteractions(authz);
     }
 
     @Test
@@ -154,6 +182,11 @@ class DrlDossierFilePolicyTest {
                 row.classStartAt(), row.classDeadline(), row.classLockedAt())));
         when(store.state(31)).thenReturn(new State(31, null, NOW, null, null, null));
         assertThat(policy.canRead(801, identity(99, 999L))).isFalse();
+    }
+
+    private static ManagedDocuments.Document document(long fileId) {
+        return new ManagedDocuments.Document(601, 501, 701L, "BIEN_BAN", "Biên bản", fileId,
+                "bb.pdf", 100, "a".repeat(64), 1, "b".repeat(64), List.of());
     }
 
     private static FoundationAccess.Identity identity(long userId, Long studentId) {

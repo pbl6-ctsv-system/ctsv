@@ -135,9 +135,8 @@ test('combined permissions union menu sections without duplicating pages',()=>{
  assert.equal(new Set(casePages.map(item=>item.label)).size,2);
 });
 
-// A resolved CTSV identity retains the common inbox (ctsvIdentity in the registry).
-// Baseline HEAD reproduces the four old expectations that omitted it; SHCN-LICH-02
-// adds only its schedules entry and does not change inbox authorization.
+// SHCN and scholarship identities do not imply an MGHP notification permission.
+// The menu must expose only the pages authorized by the corresponding subsystem.
 // SHCN permission tests
 test('SHCN faculty and round permissions expose only their respective pages',()=>{
  const facultyAccess={
@@ -150,7 +149,7 @@ test('SHCN faculty and round permissions expose only their respective pages',()=
 
  assert.deepEqual(
   visibleNavigation([],facultyAccess).map(item=>item.id),
-  ['shcn-assignments','mghp-inbox']
+  ['shcn-assignments']
  );
 
  const roundAccess={
@@ -163,7 +162,7 @@ test('SHCN faculty and round permissions expose only their respective pages',()=
 
  assert.deepEqual(
   visibleNavigation([],roundAccess).map(item=>item.id),
-  ['shcn-rounds','mghp-inbox']
+  ['shcn-rounds']
  );
 });
 
@@ -181,7 +180,7 @@ test('SHCN and scholarship permissions coexist without overriding each other',()
 
  assert.deepEqual(
   menu.map(item=>item.id),
-  ['shcn-rounds','shcn-assignments','mghp-inbox','hocbong-rounds','hocbong-rules']
+  ['shcn-rounds','shcn-assignments','hocbong-rounds','hocbong-rules']
  );
 
  assert.equal(resolveRoute('/shcn/phan-cong-gvcn',[],access,scholarship).kind,'page');
@@ -195,7 +194,7 @@ test('scholarship specialist sees KKHT navigation and direct route',()=>{
 
  const menu=visibleNavigation([],access,scholarship);
 
- assert.deepEqual(menu.map(item=>item.id),['mghp-inbox','hocbong-rounds','hocbong-rules']);
+ assert.deepEqual(menu.map(item=>item.id),['hocbong-rounds','hocbong-rules']);
  assert.equal(resolveRoute('/hoc-bong/kkht/dot-xet',[],access,scholarship).kind,'page');
 
  const sections=navigationSections([],access,scholarship);
@@ -205,6 +204,7 @@ test('scholarship specialist sees KKHT navigation and direct route',()=>{
 test('users without scholarship permission cannot access KKHT routes',()=>{
  const access={student:false,mghpSpecialist:false,ctsvRoleAdmin:false};
 
- assert.deepEqual(visibleNavigation([],access,null).map(item=>item.id),['mghp-inbox']);
+ assert.deepEqual(visibleNavigation([],access,null).map(item=>item.id),[]);
+ assert.equal(resolveRoute('/thong-bao',[],access,null).kind,'denied');
  assert.equal(resolveRoute('/hoc-bong/kkht/dot-xet',[],access,null).kind,'denied');
 });

@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.auth.AuthAdminGuardHook.PreMutationSnapshot;
 import pbl6.ctsv.auth.AuthIdentityReadPort;
+import pbl6.ctsv.foundation.api.SigningIdentityMutationGuard;
 import pbl6.ctsv.auth.AuthIdentityReadPort.VerifiedProfileLink;
 import pbl6.ctsv.foundation.authz.AdminProtectionGuard;
 import pbl6.ctsv.foundation.authz.AuthzWebAdvice.AuthzException;
@@ -61,18 +62,21 @@ public final class AuthzIdentityAdminService {
     private final AuthzAdminSupport support;
     private final AuthzAdminHttp http;
     private final AuthzIdentityAdminReadModel readModel;
+    private final List<SigningIdentityMutationGuard> signingGuards;
 
     public AuthzIdentityAdminService(
             JdbcTemplate jdbc,
             AuthIdentityReadPort authReadPort,
             AdminProtectionGuard adminGuard,
-            AuthzAdminSupport support) {
+            AuthzAdminSupport support,
+            List<SigningIdentityMutationGuard> signingGuards) {
         this.jdbc = jdbc;
         this.authReadPort = authReadPort;
         this.adminGuard = adminGuard;
         this.support = support;
         this.http = support.http();
         this.readModel = new AuthzIdentityAdminReadModel(jdbc, authReadPort, support);
+        this.signingGuards = List.copyOf(signingGuards);
     }
 
     PageResponse<IdentitySummaryResponse> listIdentitiesInAuthorizedReadTx(
@@ -309,8 +313,9 @@ public final class AuthzIdentityAdminService {
             String finalEmail = cmd.hasEmail() ? nextEmailInput : beforeRow.email();
             boolean finalActive = cmd.hasActive() ? cmd.active() : beforeRow.active();
 
-            boolean changed = !Objects.equals(finalFullName, beforeRow.fullName())
-                    || !Objects.equals(finalEmail, beforeRow.email())
+            boolean signingIdentityChanged = !Objects.equals(finalFullName, beforeRow.fullName())
+                    || !Objects.equals(finalEmail, beforeRow.email());
+            boolean changed = signingIdentityChanged
                     || finalActive != beforeRow.active()
                     || staffToAttach != null
                     || studentToAttach != null;
@@ -329,6 +334,10 @@ public final class AuthzIdentityAdminService {
 
             if (staffToAttach != null || studentToAttach != null) {
                 support.requireLiveUsersManage(actor);
+            }
+            if (signingIdentityChanged && signingGuards.stream().anyMatch(guard -> guard.hasOpenSigningAttempt(userId))) {
+                throw AuthzException.conflict("BUSINESS_STATE_CONFLICT", "Đang xử lý ký số",
+                        "Chỉ có thể đổi họ tên hoặc email sau khi lượt ký của người dùng đã kết thúc.");
             }
             // CAS on nguoi_dung.authz_version (no extra column added)
             int updated = jdbc.update(

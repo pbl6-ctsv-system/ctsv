@@ -22,18 +22,39 @@ public final class CaSignerBinding {
     public static Signer bind(String email,UUID expectedUser,UUID certificate,UUID template,
                               Certificates certs,Templates templates,Instant now) {
         email=CaDutClient.email(email);
-        if(expectedUser==null || certificate==null || certs==null || templates==null
-                || !email.equals(certs.email()) || !email.equals(templates.email()))throw new CaFailure("CA_BINDING_INVALID");
-        var matches=certs.items().stream().filter(c->certificate.equals(c.id())).toList();
-        if(matches.size()!=1)throw new CaFailure("CA_BINDING_INVALID");
-        var cert=matches.getFirst();
-        if(!expectedUser.equals(cert.user()) || !"active".equals(cert.status()) || !cert.valid() || !cert.hasPrivateKey()
-                || cert.validFrom()==null || cert.validTo()==null || now.isBefore(cert.validFrom()) || !now.isBefore(cert.validTo())
-                || cert.serialNumber()==null || cert.serialNumber().isBlank() || cert.userDisplay()==null || cert.userDisplay().isBlank())
-            throw new CaFailure("CA_CERTIFICATE_NOT_READY");
+        if(templates==null || !email.equals(templates.email()))throw new CaFailure("CA_BINDING_INVALID");
+        var cert=selectedCertificate(email,expectedUser,certificate,certs,now);
         if(template!=null && templates.items().stream().filter(t->template.equals(t.id())).count()!=1)throw new CaFailure("CA_TEMPLATE_OWNER_MISMATCH");
         return new Signer(email,cert.userDisplay(),cert,template);
     }
+
+    /** Validate the selected certificate without fetching signature templates. */
+    public static Signer bind(String email,UUID expectedUser,UUID certificate,Certificates certs,Instant now) {
+        email=CaDutClient.email(email);
+        var cert=selectedCertificate(email,expectedUser,certificate,certs,now);
+        return new Signer(email,cert.userDisplay(),cert,null);
+    }
+
+    private static Certificate selectedCertificate(String email,UUID expectedUser,UUID certificate,Certificates certs,Instant now) {
+        if(expectedUser==null || certificate==null || certs==null || !email.equals(certs.email()))
+            throw new CaFailure("CA_BINDING_INVALID");
+        var matches=certs.items().stream().filter(c->certificate.equals(c.id())).toList();
+        if(matches.size()!=1)throw new CaFailure("CA_BINDING_INVALID");
+        var cert=matches.getFirst();
+        if(!expectedUser.equals(cert.user()) || !isReady(cert, now))
+            throw new CaFailure("CA_CERTIFICATE_NOT_READY");
+        return cert;
+    }
+
+    /** Technical readiness only. The caller still needs to bind the selected certificate to its owner. */
+    public static boolean isReady(Certificate cert, Instant now) {
+        return "active".equals(cert.status()) && cert.valid() && cert.hasPrivateKey()
+                && cert.validFrom() != null && cert.validTo() != null
+                && !now.isBefore(cert.validFrom()) && now.isBefore(cert.validTo())
+                && cert.serialNumber() != null && !cert.serialNumber().isBlank()
+                && cert.userDisplay() != null && !cert.userDisplay().isBlank();
+    }
+
     public static void requireDistinct(List<Signer> signers) {
         var emails=new HashSet<String>();var users=new HashSet<UUID>();var certs=new HashSet<UUID>();var serials=new HashSet<String>();
         for(var signer:signers)if(!emails.add(signer.email()) || !users.add(signer.certificate().user()) || !certs.add(signer.certificate().id()) || !serials.add(signer.certificate().serialNumber()))

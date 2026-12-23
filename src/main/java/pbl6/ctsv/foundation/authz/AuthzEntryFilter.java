@@ -124,6 +124,9 @@ public final class AuthzEntryFilter extends OncePerRequestFilter {
             }
             return segments.size() == 5 && "toi".equals(secondSegment) && "quyen-han".equals(segments.get(4));
         }
+        if ("drl".equals(moduleSlug) && "van-ban".equals(secondSegment)) {
+            return true;
+        }
         return SubsystemCode.fromUrlSlug(moduleSlug) != null && AREA_SLUGS.contains(secondSegment);
     }
 

@@ -176,6 +176,22 @@ class DrlDossierApiTest {
     }
 
     @Test
+    void currentSignedFileAndOpenSlotAppearOnTheClassDossierWithoutSignActions() throws Exception {
+        completed();
+        when(store.current(documents, docs().getFirst())).thenReturn(new ManagedDocuments.Document(
+                601, 501, 701L, "BIEN_BAN", "Biên bản", 901, "bb-signed.pdf", 10,
+                "a".repeat(64), 1, "c".repeat(64), List.of(
+                new ManagedDocuments.Slot(1, 1, "lop_truong", 11L, null, 1, 1d, 2d, 3d, 4d, "signed"),
+                new ManagedDocuments.Slot(2, 2, "gvcn", 12L, 121L, 1, 5d, 6d, 7d, 8d, "PENDING_SAVE"))));
+        mvc.perform(as(21L, null, get(PATH + "/ho-so"))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.documents[0].file.fileId").value("901"))
+                .andExpect(jsonPath("$.documents[0].signingSlots[0].state").value("SIGNED"))
+                .andExpect(jsonPath("$.documents[0].signingSlots[1].state").value("PENDING_SAVE"))
+                .andExpect(jsonPath("$.documents[0].signingSlots[1].allowedActions", hasSize(0)));
+        verify(files, never()).describeScoped(801);
+    }
+
+    @Test
     void replayRechecksManageAfterMetadataReads() throws Exception {
         completed();
         when(documents.describe(eq("DRL"), anyCollection())).thenAnswer(invocation -> {
@@ -234,6 +250,8 @@ class DrlDossierApiTest {
         when(store.state(31)).thenReturn(state(NOW));
         when(store.links(31)).thenReturn(List.of(new Link(1, 501, "drl-dossier-1"), new Link(2, 502, "drl-dossier-1")));
         when(documents.describe(eq("DRL"), anyCollection())).thenReturn(docs());
+        when(store.current(eq(documents), any(ManagedDocuments.Document.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
         when(files.describeScoped(anyLong())).thenAnswer(invocation -> new ManagedFiles.Scoped(
                 new ManagedFiles.Info(invocation.getArgument(0), 11L, "drl.pdf", 10, "a".repeat(64), true), "module:drl", true));
     }

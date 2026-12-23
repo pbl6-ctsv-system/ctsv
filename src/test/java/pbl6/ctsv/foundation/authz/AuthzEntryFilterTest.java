@@ -145,6 +145,15 @@ class AuthzEntryFilterTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.errorCode").value("TOKEN_MISSING"));
 
+        mvc.perform(get("/api/ctsv/drl/van-ban/1"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("TOKEN_MISSING"));
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(
+                        "/api/ctsv/drl/van-ban/1/vi-tri/2/ky"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("TOKEN_MISSING"));
+
         // Crafted percent-encoding (%71 / %63) and matrix/semicolon params (;x=1) must NOT bypass Entry Filter
         for (String bypassAttempt : List.of(
                 "/api/ctsv/drl/%71uan-ly/dot",
@@ -242,6 +251,7 @@ class AuthzEntryFilterTest {
 
         // Public request-context accessor handles null/missing safely
         assertThat(FoundationAuthzRequestContext.currentIdentity(null)).isEmpty();
+        assertThat(FoundationAuthzRequestContext.currentAccountId(null)).isEmpty();
         assertThatThrownBy(() -> FoundationAuthzRequestContext.requireIdentity(null))
                 .isInstanceOf(IllegalStateException.class);
     }
@@ -270,6 +280,7 @@ class AuthzEntryFilterTest {
 
         @GetMapping("/api/ctsv/nen-tang/ho-so-nguon")
         Map<String, String> sourceProfiles(HttpServletRequest request) {
+            assertThat(FoundationAuthzRequestContext.currentAccountId(request)).isEmpty();
             if (FoundationAuthzRequestContext.currentIdentity(request).isPresent()) {
                 throw new IllegalStateException("Unexpected identity on bypassed route");
             }
@@ -290,6 +301,7 @@ class AuthzEntryFilterTest {
         Map<String, Object> bootstrap(HttpServletRequest request) {
             var ctx = AuthzRequestContext.from(request);
             var publicIdentity = FoundationAuthzRequestContext.requireIdentity(request);
+            assertThat(FoundationAuthzRequestContext.currentAccountId(request)).contains(ACCOUNT_ID);
             if (!publicIdentity.equals(ctx.identity())) {
                 throw new IllegalStateException("Public request identity mismatch");
             }

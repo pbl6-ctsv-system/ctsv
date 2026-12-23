@@ -8,10 +8,15 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.boot.context.TypeExcludeFilter;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.test.context.ActiveProfiles;
@@ -31,7 +36,7 @@ import pbl6.ctsv.foundation.api.StudentReferenceSource.AcademicLoadStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Shared Spring Boot SQL rollback harness for DRL reference-data integration suites. */
-@SpringBootTest(classes = CtsvApplication.class, webEnvironment = SpringBootTest.WebEnvironment.NONE,
+@SpringBootTest(classes = DrlReferenceSqlFixture.ReaderTestDependencies.class, webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = {
                 "spring.config.location=classpath:/application.properties",
                 "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration",
@@ -43,7 +48,6 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "foundation.resources.enabled=false"
         })
 @ActiveProfiles("drl-reference-data-it")
-@Import(DrlReferenceSqlFixture.ReaderTestDependencies.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public abstract class DrlReferenceSqlFixture {
     protected static final long UNKNOWN_ID = Long.MAX_VALUE;
@@ -79,7 +83,13 @@ public abstract class DrlReferenceSqlFixture {
         assertThat(DrlReferenceData.REQUIRED_RESOURCES).containsExactlyInAnyOrderElementsOf(DRL_READ_RESOURCES);
     }
 
-    @TestConfiguration(proxyBeanMethods = false)
+    // Exercise the real Foundation readers and authorization without loading unrelated file policies.
+    @Configuration(proxyBeanMethods = false)
+    @Profile({"drl-reference-data-it", "drl-form-it"})
+    @EnableAutoConfiguration
+    @EntityScan(basePackageClasses = CtsvApplication.class)
+    @ComponentScan(basePackages = {"pbl6.ctsv.drl", "pbl6.ctsv.foundation", "pbl6.ctsv.shared"},
+            excludeFilters = @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
     public static class ReaderTestDependencies {
         @Bean
         DataSource dataSource() throws SQLException {

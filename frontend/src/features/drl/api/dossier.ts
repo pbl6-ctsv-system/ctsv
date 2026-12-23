@@ -2,6 +2,7 @@ import { apiJson } from '../../../shared/api/http';
 import type { AuthClient } from '../../../shared/types/api';
 import { checkedId, checkedKeyword, isActions, isCount, isId, isLabel, pagination } from './codec';
 import type { ClassCollection } from './classes';
+import type { SigningState } from './signing';
 
 export const MEETING_FIELDS = ['startedAt', 'endedAt', 'location', 'content', 'recommendations'] as const;
 export type MeetingField = typeof MEETING_FIELDS[number];
@@ -21,7 +22,7 @@ export interface DossierFile { fileId: string; fileName: string; contentType: 'a
 export interface DossierDocument {
   documentId: string; documentVersionId: string; documentType: 'BIEN_BAN' | 'BANG_TONG_HOP'; title: string; layoutVersion: string | null;
   file: DossierFile;
-  signingSlots: { slotId: string; signerRole: 'lop_truong' | 'gvcn' | 'khoa'; page: number | null; x: number | null; y: number | null; width: number | null; height: number | null; state: 'PREPARED' | null; allowedActions: string[] }[];
+  signingSlots: { slotId: string; signerRole: 'lop_truong' | 'gvcn' | 'khoa'; page: number | null; x: number | null; y: number | null; width: number | null; height: number | null; state: SigningState | null; allowedActions: string[] }[];
   allowedActions: string[];
 }
 export interface DossierDetail {
@@ -68,6 +69,7 @@ export async function saveAttendance(client: AuthClient, id: string, items: { ba
   const { status } = await apiJson<void>(client, root(id) + '/diem-danh', { method: 'PATCH', body: { items } });
   if (status !== 204) throw new Error('Chưa xác định được kết quả lưu điểm danh. Hãy đọc lại.');
 }
+const slotStates: readonly SigningState[] = ['PREPARED', 'IN_PROGRESS', 'PENDING_RECONCILIATION', 'PENDING_SAVE', 'SIGNED'];
 function validDocument(item: DossierDocument): boolean {
   return isId(item?.documentId) && isId(item.documentVersionId) && ['BIEN_BAN', 'BANG_TONG_HOP'].includes(item.documentType)
     && typeof item.title === 'string' && isLabel(item.layoutVersion) && isActions(item.allowedActions)
@@ -76,7 +78,8 @@ function validDocument(item: DossierDocument): boolean {
     && Array.isArray(item.signingSlots) && item.signingSlots.every(slot => isId(slot.slotId) && ['lop_truong', 'gvcn', 'khoa'].includes(slot.signerRole)
       && (slot.page === null && item.layoutVersion === null || isCount(slot.page) && slot.page > 0 && (item.file.pageCount === null || slot.page <= item.file.pageCount))
       && [slot.x, slot.y, slot.width, slot.height].every(value => value === null && item.layoutVersion === null || typeof value === 'number' && Number.isFinite(value) && value >= 0)
-      && (slot.width === null || slot.width > 0) && (slot.height === null || slot.height > 0) && (slot.state === null || slot.state === 'PREPARED') && isActions(slot.allowedActions));
+      && (slot.width === null || slot.width > 0) && (slot.height === null || slot.height > 0)
+      && (slot.state === null || slotStates.includes(slot.state)) && isActions(slot.allowedActions));
 }
 function validateDossier(data: DossierDetail, id: string): DossierDetail {
   if (!requireContext(data, id) || !Array.isArray(data.documents) || !data.documents.every(validDocument)

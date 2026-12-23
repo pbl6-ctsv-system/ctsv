@@ -37,6 +37,20 @@ public class CaPdfSignatureVerifierTest {
         assertEquals(CaPdfSignatureVerifier.verify(first).signatures().getFirst().fingerprint(),v.signatures().getFirst().fingerprint());
         assertEquals("65",v.signatures().getFirst().serial());assertEquals("ca",v.signatures().getLast().serial());
     }
+    @Test void sharedCheckAcceptsOneAddedSignatureAndRejectsSkippedRevisions() throws Exception {
+        byte[] original = CaPdfPreflightTest.pdf();
+        byte[] first = signed(original, 501);
+        byte[] second = signed(first, 502);
+        CaSignedPdf.verify(first, second, receipt(first, second));
+        var failure = assertThrows(CaFailure.class, () -> CaSignedPdf.verify(original, second, receipt(original, second)));
+        assertEquals("CA_CRYPTO_NOT_VERIFIED", failure.code());
+    }
+
+    private static CaProviderDtos.Receipt receipt(byte[] input, byte[] output) {
+        return new CaProviderDtos.Receipt(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "serial", "e@example.test", "Test", CaPdfPreflight.sha256(input), CaPdfPreflight.sha256(output),
+                java.time.Instant.EPOCH, "valid");
+    }
     @Test void rejectsTamperUnsignedPdfAndUnsignedAppend() throws Exception {
         var bytes=signed(CaPdfPreflightTest.pdf(),101);bytes[10]^=1;
         assertFalse(CaPdfSignatureVerifier.verify(bytes).cryptoVerified());

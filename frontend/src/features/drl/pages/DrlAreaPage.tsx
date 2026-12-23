@@ -8,6 +8,7 @@ const FormsPage = lazy(() => import('../forms/FormsPage').then(module => ({ defa
 const RoundsPage = lazy(() => import('../rounds/RoundsPage').then(module => ({ default: module.RoundsPage })));
 const PersonalPage = lazy(() => import('../personal/PersonalPage').then(module => ({ default: module.PersonalPage })));
 const ClassPage = lazy(() => import('../classes/ClassPage').then(module => ({ default: module.ClassPage })));
+const FacultyPage = lazy(() => import('../faculty/FacultyPage').then(module => ({ default: module.FacultyPage })));
 
 export type DrlAreaPageProps = SubsystemAreaPageProps;
 
@@ -82,6 +83,9 @@ export function DrlAreaPage({
         historyOnly={area?.mode === 'HISTORY_ONLY'} canRead={!!area?.navPermissions.includes('drl.class.read')}
         onNavigate={onNavigate} />
     </Suspense></DrlChunkErrorBoundary>;
+  }
+  if (!missing && !degraded && client && scope === 'DON_VI') {
+    return <DrlChunkErrorBoundary resetKey={currentUrl}><Suspense fallback={lazyFallback}><FacultyPage key={client.sessionGeneration()} client={client} currentUrl={currentUrl} onNavigate={onNavigate} /></Suspense></DrlChunkErrorBoundary>;
   }
 
   if (!missing && !degraded && client && scope === 'CA_NHAN') {

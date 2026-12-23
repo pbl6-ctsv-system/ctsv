@@ -129,8 +129,13 @@ public final class DrlClassRepository {
     }
 
     public void lockClass(Classroom row, boolean exclusive) {
+        lockClass(row, exclusive, false);
+    }
+
+    public void lockClass(Classroom row, boolean exclusive, boolean submittingFaculty) {
         lock("SELECT ID FROM dbo.RLDot WITH(HOLDLOCK,INDEX(PK_RLDot)) WHERE ID=?", row.roundId());
-        lock("SELECT ID FROM dbo.RLKhoaDot WITH(HOLDLOCK,INDEX(PK_RLKhoaDot)) WHERE ID=? AND DotID=?",
+        String facultyHint = submittingFaculty ? "XLOCK,HOLDLOCK" : "HOLDLOCK";
+        lock("SELECT ID FROM dbo.RLKhoaDot WITH(" + facultyHint + ",INDEX(PK_RLKhoaDot)) WHERE ID=? AND DotID=?",
                 row.facultyRoundId(), row.roundId());
         String hint = exclusive ? "XLOCK,HOLDLOCK" : "HOLDLOCK";
         lock("SELECT ID FROM dbo.RLLopDot WITH(" + hint + ",INDEX(PK_RLLopDot)) WHERE ID=? AND KhoaDotID=?",

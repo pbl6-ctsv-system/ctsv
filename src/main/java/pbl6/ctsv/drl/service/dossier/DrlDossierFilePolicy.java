@@ -43,7 +43,7 @@ public final class DrlDossierFilePolicy implements FileReadPolicy {
     @Override
     public boolean canRead(long fileId, FoundationAccess.Identity identity) {
         try {
-            var document = documents.findByFile("DRL", fileId).orElse(null);
+            var document = documents.findByAnyFile("DRL", fileId).orElse(null);
             if (document == null) {
                 return false;
             }
@@ -62,6 +62,9 @@ public final class DrlDossierFilePolicy implements FileReadPolicy {
             }
             var state = store.state(id);
             if (state.createdAt() == null || store.links(id).stream().noneMatch(link -> link.versionId() == document.versionId())) {
+                return false;
+            }
+            if (store.current(documents, document).fileId() != fileId) {
                 return false;
             }
             var staffIds = new HashSet<Long>();
@@ -103,6 +106,9 @@ public final class DrlDossierFilePolicy implements FileReadPolicy {
             }
             return false;
         } catch (ManagedDocuments.Problem failure) {
+            if (failure.status() == 409) {
+                return false;
+            }
             throw new FoundationAccess.Failure(503, "DEPENDENCY_UNAVAILABLE", null);
         }
     }

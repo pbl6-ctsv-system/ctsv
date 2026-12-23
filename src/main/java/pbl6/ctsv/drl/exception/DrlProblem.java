@@ -35,6 +35,14 @@ public final class DrlProblem extends RuntimeException {
     private final String authzAction;
     private final String title;
     private final List<ErrorLocation> errors;
+    private Boolean replayed;
+
+    public DrlProblem recorded(boolean replayed) {
+        this.replayed = replayed;
+        return this;
+    }
+
+    Boolean replayed() { return replayed; }
 
     private DrlProblem(HttpStatus status, String errorCode, String authzAction, String title, String detail,
                        List<ErrorLocation> errors, Throwable cause) {
