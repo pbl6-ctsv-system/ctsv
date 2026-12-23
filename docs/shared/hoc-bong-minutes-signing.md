@@ -26,7 +26,7 @@ Cho phép chứng thư/email E lặp ở bước 1 và 3; không gộp hai lư�
 - `CaDutClient`, token manager và CA06 active/valid/private-key được dùng lại; không thêm HTTP client, cấp/gia hạn chứng thư hoặc mẫu chữ ký.
 - Shared `CaSignedPdf` tách kiểm hash, incremental revision và CMS từ MGHP để cả MGHP/Học bổng dùng cùng phép kiểm. Không nới kiểm chữ ký cũ. Đây là kiểm tính toàn vẹn, không tuyên bố PKI trust/pháp lý.
 - Shared `PdfViewer` dùng xem/chọn vùng; `ManagedFiles.store(scope,...)` đã có từ main dùng private storage và upload ledger. Network ở ngoài transaction SQL; API chỉ trả bytes qua backend.
-- Hai bảng mới `hb_ky_bien_ban`, `hb_buoc_ky_bien_ban` giữ exact review, ba bước, tài khoản/vai trò đã xác nhận, geometry/input/cert/receipt/output/hash và lease. Không sửa file gốc, dữ liệu kết quả, tiền/quỹ hoặc trạng thái xác nhận/công bố. Shared file binding nhận biết input/output này để chặn tái gắn qua uploader.
+- V128 dùng các bảng chung `yeu_cau_ky`, `buoc_ky`, `lan_goi_dich_vu_ky`, `bien_nhan_ky`, `tep_ket_qua_ky`, nối vào đúng `van_ban`/`phien_ban_van_ban` đã có. Không tạo bảng ký Học bổng mới. `phien_ban_adapter=ctsv-hocbong-minutes-v1` phân biệt worker/lệnh với MGHP, SHCN và ĐRL; quyền đọc vẫn theo exact confirmed review. Hai bảng riêng của V121 được chuyển dữ liệu, đối chiếu rồi gỡ trong cùng migration. File gốc, tiền/quỹ, kết quả và lịch sử kiểm tra giữ nguyên.
 - Mỗi bước gửi bản input của chính bước đó lên CA. Output sau ký được kiểm và lưu thành file mới trước khi mở bước kế tiếp. Mỗi người chỉ phát sinh chữ ký khi tự xác nhận bước của mình.
 
 ## Phục hồi
@@ -39,7 +39,13 @@ Checkpoint mặc định `%LOCALAPPDATA%/CTSV/hocbong-signing/receipts`, có th�
 
 ## Cấu hình và triển khai DEV do owner thực hiện
 
-V121 nối sau V120 ĐRL. Agent chỉ kiểm migration trên DB TEST đã được cho phép; DEV phải được owner migrate trước khi khởi động backend source mới. Không sửa checksum/history hoặc migration cũ.
+V121 giữ nguyên. V128 chuyển sang bảng ký chung; V127 dành cho task khác và chưa có trong checkout lúc triển khai. **DEV cần nhận đủ V127 trước khi migrate V128**; không tạo placeholder V127 hoặc bật out-of-order để né thứ tự. Agent chỉ kiểm trên TEST được cho phép; DEV do owner tự migrate trước khi khởi động backend mới. Không sửa checksum/history hoặc migration cũ.
+
+Trước V128: dừng backend/worker ký cũ, backup và VERIFYONLY, kiểm không còn lease chưa hết hạn. Migration từ chối lease đang hoạt động hoặc phiên PDF đã được một request khác nhận. Mọi bước waiting/queued/upload_intent/uploaded/sign_intent/receipt/completed/unknown được chuyển cùng key của actor, Auth account/role đã tiếp nhận, operation UUID, geometry JSON gốc, receipt và file/hash; trạng thái chưa rõ vẫn không được gửi lại tự động. Rowversion và ID kỹ thuật request/step sẽ đổi; UI cần tải trạng thái mới, lookup/replay vẫn theo key cũ và review cũ.
+
+Các cột nullable bổ sung trên bảng chung: `yeu_cau_ky.ma_lenh_noi_bo`; `lan_goi_dich_vu_ky.ma_lenh_noi_bo/nguoi_thao_tac_noi_bo_id/vai_tro_noi_bo_id/vung_ky_goc_json`; `bien_nhan_ky.du_lieu_bien_nhan_json`. Chúng giữ ý định/ủy quyền đã tiếp nhận và raw receipt, không chứa token/secret. Các trường input, operation, lease, trạng thái, cert, receipt và output tiếp tục dùng cột native. Serial CA chung mở lên 1000 ký tự để không cắt dữ liệu V121; geometry JSON giữ chính xác double, các cột decimal chung chỉ là projection. Bản ghi provider kỹ thuật `he_thong_ngoai.ma=CA_DUT` được dùng lại hoặc tạo khi chưa có, không chứa credential hay cấp quyền.
+
+Frontend/API giữ contract `minutes-signing-1`; Học bổng giữ orchestration/role/object authorization riêng tương tự MGHP/SHCN. Không gọi workflow nội bộ của module khác và không tạo một UI ký chung giả định chưa tồn tại.
 
 Backend cần:
 

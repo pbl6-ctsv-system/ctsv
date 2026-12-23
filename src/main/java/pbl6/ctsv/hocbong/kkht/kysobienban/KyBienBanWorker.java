@@ -10,7 +10,7 @@ import pbl6.ctsv.hocbong.access.HocBongAccess;
 import pbl6.ctsv.hocbong.exception.HocBongFailure;
 import pbl6.ctsv.shared.ca.*;
 import pbl6.ctsv.shared.ca.CaProviderDtos.*;
-import static pbl6.ctsv.hocbong.kkht.kysobienban.KyBienBanEntities.*;
+import static pbl6.ctsv.hocbong.kkht.kysobienban.KyBienBanState.*;
 
 /** One accepted actor per dispatch. Never automatically repeat an upload/sign POST after an uncertain result. */
 public class KyBienBanWorker {
@@ -37,7 +37,7 @@ public class KyBienBanWorker {
                 if(recovered.isEmpty()){stopUnknown(q,step,"SIGNING_RESULT_UNKNOWN");return null;}
                 step.receipt=service.encode(recovered.get());step.receiptId=recovered.get().id();step.phase="receipt";
             }
-            step.lease=lease;step.leaseUntil=repo.now().plusMinutes(10);repo.touch(q);
+            step.lease=lease;step.leaseUntil=repo.now().plusMinutes(10);repo.saveStep(step);repo.touch(q);
             return new Work(review,q.id,step.id,step.order,step.actor,step.roleId,new AuthAccess.Principal(step.issuer,step.account,step.tokenVersion),step.operation,step.input,step.inputHash,service.box(step),q.category,step.email,step.certificate,step.document,step.receipt,step.phase,lease);
         });
         if(work==null)return false;
@@ -54,7 +54,7 @@ public class KyBienBanWorker {
                 if(active.size()!=1)throw new CaFailure("CA_CERTIFICATE_SELECTION_REQUIRED");var cert=active.getFirst();
                 var signer=CaSignerBinding.bind(work.email(),cert.user(),cert.id(),null,certificates,new Templates(work.email(),List.of()),clock.instant());
                 // E/C/E is explicitly approved for this TEST workflow; never use requireDistinct across these three roles.
-                update(work,b->{if(b.certificate!=null&&!b.certificate.equals(cert.id()))throw new CaFailure("CA_BINDING_INVALID");b.certificate=cert.id();b.caUser=cert.user();b.serial=cert.serialNumber();b.name=signer.name();});
+                update(work,b->{if(b.certificate!=null&&!b.certificate.equals(cert.id()))throw new CaFailure("CA_BINDING_INVALID");b.certificate=cert.id();b.caUser=cert.user();b.serial=cert.serialNumber();b.name=signer.name();b.checkedCertificate=cert;});
                 CaSignerBinding.requireConsent(new CaSignerBinding.Consent("CTSV minutes operation "+work.operation(),work.email(),cert.id(),work.hash(),work.order()),signer,work.hash(),work.order());
                 if(document==null) {
                     dispatch(work,"upload_intent");posting=true;
@@ -77,7 +77,7 @@ public class KyBienBanWorker {
             if(!stored.ready()||!stored.sha256().equals(receipt.signedPdfHash())||!Objects.equals(stored.owner(),work.actor()))throw new CaFailure("CA_STORED_RESULT_MISMATCH");
             var completed=receipt;
             tx.executeWithoutResult(s->{repo.lock(work.review());var b=owned(work);var q=repo.request(work.review()).orElseThrow();
-                b.output=stored.id();b.outputHash=stored.sha256();b.signedAt=OffsetDateTime.ofInstant(completed.signedAt(),ZoneOffset.UTC);b.phase="completed";b.error=null;b.lease=null;b.leaseUntil=null;b.updated=repo.now();repo.touch(q);
+                b.output=stored.id();b.outputHash=stored.sha256();b.signedAt=OffsetDateTime.ofInstant(completed.signedAt(),ZoneOffset.UTC);b.phase="completed";b.error=null;b.lease=null;b.leaseUntil=null;b.updated=repo.now();repo.saveStep(b);repo.touch(q);
                 service.event(acceptedActor(work),work.order(),"minutes-signing.completed",work.review(),work.operation(),Map.of("step",work.order(),"outputFileId",""+stored.id(),"sha256",stored.sha256(),"receiptId",completed.id().toString()));
             });
             try{checkpoint.completed(work.operation());}catch(RuntimeException cleanup){org.slf4j.LoggerFactory.getLogger(getClass()).warn("HB signing receipt cleanup deferred for {}",work.operation());}return true;
@@ -89,7 +89,7 @@ public class KyBienBanWorker {
                     try{validateReceipt(b,received);b.receipt=service.encode(received);b.receiptId=received.id();b.phase="receipt";}
                     catch(RuntimeException invalid){b.phase="unknown";}
                 } else b.phase=uncertain?"unknown":lastSafePhase;
-                b.error=safe(failure);b.lease=null;b.leaseUntil=null;b.updated=repo.now();repo.touch(q);
+                b.error=safe(failure);b.lease=null;b.leaseUntil=null;b.updated=repo.now();repo.saveStep(b);repo.touch(q);
                 service.event(acceptedActor(work),work.order(),"minutes-signing.stopped",work.review(),work.operation(),Map.of("step",work.order(),"phase",b.phase,"code",b.error));
             });return true;
         }
@@ -105,20 +105,20 @@ public class KyBienBanWorker {
     private static KyBienBanAccess.Actor acceptedActor(Work w) {
         return new KyBienBanAccess.Actor(w.actor(),w.order()==1?w.roleId():null,w.order()==2?w.roleId():null,w.order()==3?w.roleId():null);
     }
-    private void stopUnknown(Request request,KyBienBanEntities.Step step,String code) {
-        step.phase="unknown";step.error=code;step.lease=null;step.leaseUntil=null;repo.touch(request);
+    private void stopUnknown(Request request,KyBienBanState.Step step,String code) {
+        step.phase="unknown";step.error=code;step.lease=null;step.leaseUntil=null;repo.saveStep(step);repo.touch(request);
         var actor=new KyBienBanAccess.Actor(step.actor,step.order==1?step.roleId:null,step.order==2?step.roleId:null,step.order==3?step.roleId:null);
         service.event(actor,step.order,"minutes-signing.stopped",request.review,step.operation,Map.of("step",step.order,"phase","unknown","code",code));
     }
     private void dispatch(Work w,String phase) { authorize(w);update(w,b->b.phase=phase); }
-    private void update(Work w,Consumer<KyBienBanEntities.Step> change) {
-        tx.executeWithoutResult(s->{repo.lock(w.review());var b=owned(w);change.accept(b);b.updated=repo.now();b.leaseUntil=repo.now().plusMinutes(10);repo.touch(repo.request(w.review()).orElseThrow());});
+    private void update(Work w,Consumer<KyBienBanState.Step> change) {
+        tx.executeWithoutResult(s->{repo.lock(w.review());var b=owned(w);change.accept(b);b.updated=repo.now();b.leaseUntil=repo.now().plusMinutes(10);repo.saveStep(b);repo.touch(repo.request(w.review()).orElseThrow());});
     }
-    private KyBienBanEntities.Step owned(Work w) {
+    private KyBienBanState.Step owned(Work w) {
         var q=repo.request(w.review()).orElseThrow();var b=repo.steps(q.id).get(w.order()-1);
         if(b.id!=w.step()||!Objects.equals(b.lease,w.lease()))throw new HocBongFailure(409,"SIGNING_LEASE_LOST");return b;
     }
-    private static void validateReceipt(KyBienBanEntities.Step b,Receipt r) {
+    private static void validateReceipt(KyBienBanState.Step b,Receipt r) {
         if(!Objects.equals(b.document,r.document())||!Objects.equals(b.certificate,r.certificate())||!Objects.equals(b.serial,r.certificateSerial())
             ||!Objects.equals(b.email,r.signerEmail())||!Objects.equals(b.name,r.signerName())||!Objects.equals(b.inputHash,r.documentHash())||!"valid".equals(r.status()))throw new CaFailure("CA_RECEIPT_MISMATCH",201,true);
     }
