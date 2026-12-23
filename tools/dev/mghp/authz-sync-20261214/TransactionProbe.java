@@ -1,8 +1,11 @@
 import java.util.*;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.jpa.*;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.support.TransactionTemplate;
+
+
 /** Real JPA/JDBC/SQL Server first-command lock probe, guarded clone only; no writes. */
 public final class TransactionProbe {
  public static void main(String[] args)throws Exception{
@@ -17,9 +20,9 @@ public final class TransactionProbe {
   });
    if(args.length==1&&"product".equals(args[0])){
     var em=SharedEntityManagerCreator.createSharedEntityManager(factory.getObject());
-    var type=Class.forName("pbl6.ctsv.mghp.configuration.ConfigurationRepository");var ctor=type.getDeclaredConstructor(JdbcTemplate.class,com.fasterxml.jackson.databind.ObjectMapper.class,jakarta.persistence.EntityManager.class);ctor.setAccessible(true);Object repo=ctor.newInstance(jdbc,new com.fasterxml.jackson.databind.ObjectMapper(),em);var lock=type.getDeclaredMethod("serializeWrites");lock.setAccessible(true);
+    var type=Class.forName("pbl6.ctsv.mghp.repository.configuration.ConfigurationRepository");var ctor=type.getDeclaredConstructor(JdbcTemplate.class,com.fasterxml.jackson.databind.ObjectMapper.class,jakarta.persistence.EntityManager.class);ctor.setAccessible(true);Object repo=ctor.newInstance(jdbc,new com.fasterxml.jackson.databind.ObjectMapper(),em);var lock=type.getDeclaredMethod("serializeWrites");lock.setAccessible(true);
     new TransactionTemplate(tm).executeWithoutResult(s->{try{lock.invoke(repo);System.out.println("PRODUCT_CONFIG_FIRST_SQL_LOCK_PASS");}catch(Exception e){throw new IllegalStateException(e);}});
-    type=Class.forName("pbl6.ctsv.mghp.application.BackpayRepository");ctor=type.getDeclaredConstructor(JdbcTemplate.class);ctor.setAccessible(true);Object backpay=ctor.newInstance(jdbc);var field=type.getDeclaredField("em");field.setAccessible(true);field.set(backpay,em);
+    type=Class.forName("pbl6.ctsv.mghp.repository.backpay.BackpayRepository");ctor=type.getDeclaredConstructor(JdbcTemplate.class);ctor.setAccessible(true);Object backpay=ctor.newInstance(jdbc);var field=type.getDeclaredField("em");field.setAccessible(true);field.set(backpay,em);
     for(var name:List.of("studentLock","operationLock")){var method=type.getDeclaredMethod(name,name.equals("studentLock")?long.class:UUID.class);method.setAccessible(true);new TransactionTemplate(tm).executeWithoutResult(s->{try{method.invoke(backpay,name.equals("studentLock")?987654321L:UUID.fromString("314ec7b4-3191-47d4-8d1d-f5969b289b97"));System.out.println("PRODUCT_BACKPAY_"+name+"_FIRST_SQL_LOCK_PASS");}catch(Exception e){throw new IllegalStateException(e);}});}
    }
   }finally{factory.destroy();}

@@ -1,10 +1,5 @@
 package pbl6.ctsv.mghp.authz;
 
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +16,18 @@ import pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 import pbl6.ctsv.foundation.api.FoundationAuthzRequestContext;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode;
+import pbl6.ctsv.mghp.HandlerException.MghpAuthorizationErrors;
+import pbl6.ctsv.mghp.controller.authz.MghpAuthorizationInterceptor;
+import pbl6.ctsv.mghp.controller.intake.ApplicationController;
+import pbl6.ctsv.mghp.controller.intake.MghpController;
+import pbl6.ctsv.mghp.controller.signing.SigningSupportController;
+import pbl6.ctsv.mghp.service.authz.MghpAuthorization;
+import pbl6.ctsv.mghp.controller.authz.MghpPersonalResources;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
 
 /** MockMvc gate tests only. Trusted request attributes model the separate tested L0/L1 entry filter. */
 class MghpAuthorizationInterceptorTest {
@@ -45,8 +52,8 @@ class MghpAuthorizationInterceptorTest {
             var request = (jakarta.servlet.http.HttpServletRequest) invocation.getArgument(0);
             var variables = (Map<?, ?>) request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
             if (variables != null && variables.containsKey("id") && !"11".equals(variables.get("id")))
-                throw new MghpAuthorization.Failure(404, "RESOURCE_NOT_FOUND", "NONE");
-            return new MghpPersonalResources.ResourceAccess(false);
+                throw new pbl6.ctsv.mghp.HandlerException.AuthorizationFailure(404, "RESOURCE_NOT_FOUND", "NONE");
+            return new pbl6.ctsv.mghp.dto.authz.ResourceAccess(false);
         });
         mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(writes), new MghpController(writes), new SigningSupportController())
                 .addInterceptors(new MghpAuthorizationInterceptor(new MghpAuthorization(port), resources))
@@ -93,7 +100,7 @@ class MghpAuthorizationInterceptorTest {
     }
 
     @Test void historyCanBeReadButNotWithdrawn() throws Exception {
-        doReturn(new MghpPersonalResources.ResourceAccess(true)).when(resources).requireOwnership(any(), any(), any());
+        doReturn(new pbl6.ctsv.mghp.dto.authz.ResourceAccess(true)).when(resources).requireOwnership(any(), any(), any());
         mvc.perform(get("/api/ctsv/mghp/ca-nhan/ho-so/11").requestAttr(IDENTITY, STUDENT)).andExpect(status().isOk());
         mvc.perform(post("/api/ctsv/mghp/ca-nhan/ho-so/11/rut").requestAttr(IDENTITY, STUDENT))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.errorCode").value("ROUND_READ_ONLY"));

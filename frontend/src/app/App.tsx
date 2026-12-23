@@ -295,6 +295,7 @@ function AccountWorkspace({
     client, me.accountId, me.functions,
     authzState.status === 'ready' && !subsystemModules.some((module) => module.code === 'SHCN'),
     authzState.snapshot?.authzRevision ?? '',
+    authzState.snapshot?.identity.studentId ?? null,
   );
   const [hotSyncNotice, setHotSyncNotice] = useState<string>('');
   const lastAuthorizedPathname = useRef<string | null>(null);

@@ -1,4 +1,15 @@
 .workspace{display:grid;gap:24px;min-width:0}
+.startPanel{display:grid;gap:12px;padding:24px;border:1px solid var(--color-border);background:var(--color-surface);border-radius:8px}
+.startPanel h2,.startPanel p{margin:0}
+.listCount{font-size:13px;color:var(--color-text-muted);margin:0}
+.applicationInfo{min-width:0}.applicationInfo h2{margin:12px 0 4px}
+.formIntro h2,.formIntro p{margin:0}.formIntro p{margin-top:4px}
+.stepNumber{font-variant-numeric:tabular-nums}
+.formSectionTitle{margin:24px 0 16px;padding-top:20px;border-top:1px solid var(--color-border)}
+.sourceDisclosure{padding:16px 18px;background:var(--color-surface-muted);border:1px solid var(--color-border);border-radius:6px;margin-bottom:24px}
+.sourceDisclosure summary{font-weight:600;cursor:pointer}.sourceDisclosure[open]>summary{margin-bottom:18px}
+.sourceDisclosure button{margin-top:16px}
+.declarationConsent{padding:18px 22px;background:var(--color-surface-muted);border:1px solid var(--color-border);border-radius:8px}
 .heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
 .heading>div{min-width:0;max-width:100%}
 .heading p,.muted{color:var(--color-text-muted);font-size:14px}
@@ -108,3 +119,51 @@
 :global([data-mghp-management]) .fields,:global([data-mghp-management]) .details{gap:18px 24px}
 :global([data-mghp-management]) .checkOptions>div{padding:12px;border:1px solid var(--color-border);border-radius:6px}
 :global([data-mghp-management]) .listPanel>p{margin:0}:global([data-mghp-management]) .listPanel>.empty{padding:26px 20px}:global([data-mghp-management]) .workspace>.actions[aria-label]{padding:14px 20px;border:1px solid var(--color-border);border-radius:8px;background:white}
+
+/* Personal workspace: these rules never apply to the specialist's intake screens. */
+:global([data-mghp-personal]) .workspace{gap:24px}
+:global([data-mghp-personal]) .heading{align-items:center}
+:global([data-mghp-personal]) .heading h1,:global([data-mghp-personal]) .heading h2{margin:0}
+:global([data-mghp-personal]) .listPanel{display:grid;gap:20px;padding:22px;background:var(--ed-surface);border:1px solid var(--ed-border);border-radius:8px}
+:global([data-mghp-personal]) .toolbar{background:var(--ed-panel);border:1px solid var(--ed-border);padding:18px;border-radius:6px}
+:global([data-mghp-personal]) .applicationCard{background:var(--ed-surface);padding:22px 24px;align-items:center;border-radius:8px;gap:24px}
+:global([data-mghp-personal]) .applicationCard:hover{border-color:var(--color-control-border)}
+:global([data-mghp-personal]) .applicationCard>button{flex-shrink:0;color:var(--color-primary)}
+:global([data-mghp-personal]) .badge{border-radius:5px;padding:5px 10px;line-height:1.5;max-width:100%;font-size:12px}
+:global([data-mghp-personal]) .badge[data-state=rejected]{background:var(--ed-danger-hover-bg);color:var(--color-danger)}
+:global([data-mghp-personal]) .badge[data-state=approved]{background:var(--ed-accent-soft);color:var(--color-primary)}
+:global([data-mghp-personal]) .panel{background:var(--ed-surface);padding:24px;border-radius:8px;box-shadow:none}
+:global([data-mghp-personal]) .panel>.heading{margin-bottom:22px}
+:global([data-mghp-personal]) .panel>.heading .badge{margin-top:8px}
+:global([data-mghp-personal]) .tabs{gap:6px;flex-wrap:wrap;padding:0;border-bottom:1px solid var(--ed-border)}
+:global([data-mghp-personal]) .tabs button{border:0;border-radius:0;border-bottom:2px solid transparent;background:transparent;color:var(--ed-text-2);padding:14px 18px}
+:global([data-mghp-personal]) .tabs button:is([aria-pressed=true],[aria-current=step]){background:var(--ed-accent-soft);color:var(--color-primary);border-bottom-color:var(--color-primary);font-weight:650}
+:global([data-mghp-personal]) .taskGroup{gap:22px;margin-top:22px}
+:global([data-mghp-personal]) .contentBlock{padding:0 0 24px;gap:16px}
+:global([data-mghp-personal]) .details{gap:18px 28px}
+:global([data-mghp-personal]) .details div{padding-bottom:12px;border-color:var(--ed-border)}
+:global([data-mghp-personal]) .details dt{font-size:12px}
+:global([data-mghp-personal]) .details dd{margin:6px 0 0;line-height:1.6}
+:global([data-mghp-personal]) .listPanel>[aria-label="Phân trang"]{border-top:1px solid var(--ed-border);padding-top:18px;justify-content:flex-end}
+:global([data-mghp-personal]) .form{gap:20px}
+:global([data-mghp-personal]) .formIntro{display:flex;align-items:baseline;justify-content:space-between;gap:18px;flex-wrap:wrap}
+:global([data-mghp-personal]) .form>.tabs{background:var(--ed-surface);border:1px solid var(--ed-border);border-radius:8px;overflow:clip;gap:0}
+:global([data-mghp-personal]) .form>.tabs button{flex:1;gap:10px;min-height:64px}
+:global([data-mghp-personal]) .stepNumber{display:grid;place-items:center;width:26px;height:26px;border:1px solid currentColor;border-radius:50%;font-size:12px;flex-shrink:0}
+:global([data-mghp-personal]) .form>fieldset{background:var(--ed-surface);padding:26px;border-radius:8px}
+:global([data-mghp-personal]) .form>fieldset>legend{background:var(--ed-surface);font-size:16px;padding-inline:8px}
+:global([data-mghp-personal]) .form fieldset fieldset{margin-top:20px;border-radius:6px}
+:global([data-mghp-personal]) .form .uploadGroup{background:var(--ed-panel);padding:20px;margin-top:22px}
+:global([data-mghp-personal]) .fields{gap:18px 24px;margin:16px 0}
+:global([data-mghp-personal]) .fields>small{grid-column:1 / -1}
+:global([data-mghp-personal]) .formFooter{border-radius:8px;box-shadow:0 -4px 12px #17364d08;padding:16px 22px}
+:global([data-mghp-personal]) .disclosure{background:var(--ed-surface);border-radius:6px}
+:global([data-mghp-personal]) .noticeToolbar{padding:14px 18px;margin:0;background:var(--ed-surface);border:1px solid var(--ed-border);border-radius:8px}
+:global([data-mghp-personal]) .noticeFilters{background:transparent;border:0;padding:0}
+:global([data-mghp-personal]) .noticeFilters button{border:0;background:transparent}
+:global([data-mghp-personal]) .noticeFilters button[aria-pressed=true]{background:var(--ed-accent-soft);color:var(--color-primary)}
+:global([data-mghp-personal]) .noticeList{gap:14px}
+:global([data-mghp-personal]) .noticeCard{border-radius:8px;padding:22px 24px}
+:global([data-mghp-personal]) .noticeCard[data-unread=true]{background:var(--ed-surface);border-left-width:3px}
+:global([data-mghp-personal]) .noticeCard h2{font-size:17px}
+:global([data-mghp-personal]) .noticeEmpty,:global([data-mghp-personal]) .empty{background:var(--ed-surface);border:1px dashed var(--ed-border);border-radius:8px;padding:40px 24px}

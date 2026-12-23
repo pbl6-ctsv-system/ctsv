@@ -1,16 +1,20 @@
 import type {Declaration,Dossier} from './dossier-types';
 import {claimLabels,dateTime} from '../presentation.mjs';
 import styles from './IntakeWorkspace.module.css';
+import {TrainingSourcePanel} from '../source/TrainingSourcePanel';
 
 const statementLabels:Record<string,string>={firstDegree:'Đang học văn bằng thứ nhất',alreadyBenefitedAtSameLevel:'Đã hưởng cùng trình độ',salariedWhileStudying:'Đang hưởng lương khi đi học'};
 const personLabels:Record<string,string>={relation:'Quan hệ',fullName:'Họ và tên',citizenId:'Số CCCD',permanentAddress:'Địa chỉ thường trú',workplaceName:'Nơi công tác',employmentStatus:'Tình trạng công tác'};
-export function DeclarationSummary({value,application,showClaims=true}:{value:Declaration|null;application:Dossier;showClaims?:boolean}) {
- return <>
-  {showClaims&&<section className={styles.contentBlock} aria-label="Thông tin đã kê khai"><h3>Thông tin đã kê khai</h3>
+export function DeclarationSummary({value,application,showClaims=true,compact=false}:{value:Declaration|null;application:Dossier;showClaims?:boolean;compact?:boolean}) {
+ const source=value?.trainingSource&&<TrainingSourcePanel source={value.trainingSource}/>;
+ const claims=showClaims&&<section className={styles.contentBlock} aria-label="Thông tin đã kê khai">{!compact&&<h3>Thông tin đã kê khai</h3>}
    {value?<dl className={styles.details}>{Object.entries(value.claims).map(([field,text])=><div key={field}>
     <dt>{claimLabels[field as keyof typeof claimLabels]??field}</dt><dd>{value.claimDisplayNames?.[field]??text??'Chưa ghi nhận'}</dd>
    </div>)}</dl>:<p>Hồ sơ chưa có bản kê khai để hiển thị.</p>}
-  </section>}
+  </section>;
+ return <>
+  {!compact&&source&&<div className={styles.contentBlock}>{source}</div>}
+  {!compact&&claims}
   <section className={styles.contentBlock} aria-label="Diện và học kỳ"><h3>Diện và học kỳ</h3><dl className={styles.details}>
    <div><dt>Diện miễn giảm</dt><dd>{[application.policyCode,application.policyName].filter(Boolean).join(' · ')||'Chưa ghi nhận'}</dd></div>
    <div><dt>Đợt tiếp nhận</dt><dd>{application.roundName||'Chưa ghi nhận'}</dd></div>
@@ -23,5 +27,7 @@ export function DeclarationSummary({value,application,showClaims=true}:{value:De
     {value.relatedPeople.map((person,index)=><dl className={styles.details} key={index}>{Object.entries(personLabels).filter(([key])=>person[key]!=null).map(([key,label])=><div key={key}><dt>{label}</dt><dd>{person[key]}</dd></div>)}</dl>)}</details>}
   </>}
   </section>
+  {compact&&claims&&<details className={styles.disclosure}><summary>Thông tin đã kê khai</summary>{claims}</details>}
+  {compact&&source&&<details className={styles.disclosure}><summary>Dữ liệu học tập đã dùng khi nộp</summary>{source}</details>}
  </>;
 }

@@ -49,10 +49,10 @@ export function StudentRoundDetails({client,round,status,semester}:{
    {!failed&&policies===null&&<p role="status">Đang tải yêu cầu minh chứng…</p>}
    {policies?.length===0&&<p>Đợt chưa có cấu hình minh chứng để kê khai. Vui lòng liên hệ bộ phận CTSV.</p>}
    {policies?.map((policy,index)=><details className={styles.policy} key={policy.id} open={index===0}>
-    <summary>{displayName(policy.name)}<span>{policy.documentGroups.length} nhóm giấy tờ</span></summary>
+    <summary>{displayName(policy.name)}<span>{policy.documentGroups.length} yêu cầu giấy tờ</span></summary>
     {policy.documentGroups.map(group=><div className={styles.documentGroup} key={group.id}>
-     <h4>{group.name}</h4><p>Cần ít nhất {group.minimumRequired} giấy tờ trong nhóm này.</p>
-     <ul>{group.documents.map(doc=><li key={doc.id}>{doc.name}</li>)}</ul>
+     <h4>{group.name}</h4>{(group.documents.length>1||group.minimumRequired>1)&&<p>Cần ít nhất {group.minimumRequired} giấy tờ trong nhóm này.</p>}
+     {!(group.documents.length===1&&group.documents[0].name===group.name)&&<ul>{group.documents.map(doc=><li key={doc.id}>{doc.name}</li>)}</ul>}
     </div>)}
    </details>)}
   </section>

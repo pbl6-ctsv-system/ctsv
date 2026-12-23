@@ -1,6 +1,10 @@
 package pbl6.ctsv.mghp.application;
+
 import org.junit.jupiter.api.Test;
+import pbl6.ctsv.mghp.validator.signing.SigningSupportRules;
 import static org.assertj.core.api.Assertions.*;
+
+
 class SigningSupportRulesTest {
  @Test void incidentHasOnlyStartAndFinishTransitions(){
   assertThat(SigningSupportRules.transition("waiting","start")).isEqualTo("working");

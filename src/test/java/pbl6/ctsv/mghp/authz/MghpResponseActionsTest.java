@@ -1,7 +1,11 @@
 package pbl6.ctsv.mghp.authz;
-import static org.junit.jupiter.api.Assertions.*;
+
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import pbl6.ctsv.mghp.controller.authz.MghpResponseActions;
+import static org.junit.jupiter.api.Assertions.*;
+
+
 class MghpResponseActionsTest {
  @Test void unknownActionIsDeniedWithoutBreakingTheResponse(){assertEquals(List.of(),MghpResponseActions.project(Map.of("allowedActions",List.of("unmapped_future_action")),Set.of()).get("allowedActions"));}
  @Test void permissionCanRemoveButNeverGrantABusinessIneligibleAction(){var body=Map.<String,Object>of("canPublish",false,"canPrepare",true);var result=MghpResponseActions.project(body,Set.of("mghp.decision.publish"));assertEquals(false,result.get("canPublish"));assertEquals(false,result.get("canPrepare"));assertEquals(List.of(),result.get("allowedActions"));}

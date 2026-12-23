@@ -1,15 +1,21 @@
 package pbl6.ctsv.auth;
 
-import java.util.*;import java.util.concurrent.*;
-import org.junit.jupiter.api.*;import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import java.util.*;
+import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
 import pbl6.ctsv.mghp.application.*;
+import pbl6.ctsv.mghp.service.publication.PublicationWorker;
+import pbl6.ctsv.mghp.service.signing.SigningProvider;
+import pbl6.ctsv.mghp.service.signing.SigningWorker;
 import static org.assertj.core.api.Assertions.*;
 
+
+import java.util.concurrent.*;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 /** REAL HTTPS/JWT/JPA/SQL/crypto. CA and private storage are explicit P11 test doubles. */
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,classes=SigningHttpIT.Config.class,
  properties={"ctsv.auth.enabled=true","ctsv.foundation.enabled=true","ctsv.mghp.configuration.enabled=true","ctsv.mghp.applications.enabled=true","ctsv.files.enabled=true","ctsv.files.reconciliation.enabled=false","ctsv.mghp.signing.enabled=true","ctsv.mghp.signing.worker.enabled=false","ctsv.mghp.publication.worker.enabled=false","server.address=127.0.0.1"})

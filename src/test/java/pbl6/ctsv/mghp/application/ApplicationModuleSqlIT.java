@@ -1,20 +1,25 @@
 package pbl6.ctsv.mghp.application;
 
+import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.util.Map;
 import javax.sql.DataSource;
-import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.springframework.context.annotation.*;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.*;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.*;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.support.TransactionTemplate;
+import pbl6.ctsv.mghp.entity.intake.IntakeApplication;
+import pbl6.ctsv.mghp.repository.evaluation.EvaluationRepository;
+import pbl6.ctsv.mghp.repository.intake.IntakeRepository;
+import pbl6.ctsv.mghp.service.intake.InboxService;
 import static org.assertj.core.api.Assertions.assertThat;
+
 
 /** REAL SQL Server, read-only verification on the existing guarded P08 test DB. No Flyway/seed/DDL. */
 @EnabledIfSystemProperty(named="mghp.wiring.sql.enabled",matches="true")
@@ -27,7 +32,7 @@ class ApplicationModuleSqlIT {
         @Bean LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource source) {
             var factory=new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(source);
-            factory.setPackagesToScan("pbl6.ctsv.mghp.application");
+            factory.setPackagesToScan("pbl6.ctsv.mghp.entity");
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto","validate",
                 "hibernate.hbm2ddl.jdbc_metadata_extraction_strategy","individually"));
@@ -68,7 +73,7 @@ class ApplicationModuleSqlIT {
             transaction.executeWithoutResult(status->{
                 assertThat(evaluation.events(-1)).isEmpty();
                 assertThat(intake.rows("SELECT TOP (0) id FROM dbo.mghp_ho_so")).isEmpty();
-                assertThat(intake.find(ApplicationEntities.Application.class,-1L)).isNull();
+                assertThat(intake.find(IntakeApplication.class,-1L)).isNull();
             });
         }
         assertThat(jdbc.queryForList("SELECT installed_rank,version,checksum,success FROM dbo.flyway_schema_history ORDER BY installed_rank")).isEqualTo(history);

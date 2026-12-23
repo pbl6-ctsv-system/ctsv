@@ -7,7 +7,7 @@ import {hardCopyListUrl,canStartApplicationReview} from '../src/features/mghp/re
 test('stage labels stay stable when paper is rejected; common approval means both stages passed',()=>{
  const record={status:'rejected',onlineStatus:'approved',hardCopyStatus:'rejected',currentStage:'ended'};
  assert.equal(applicationStatusLabel(record),'Từ chối');
- assert.equal(onlineStatusLabel(record),'Đã duyệt online — V1');
+ assert.equal(onlineStatusLabel(record),'Hồ sơ đạt yêu cầu');
  assert.equal(hardCopyStatusLabel(record),'Đã từ chối bản cứng');
  assert.equal(applicationStatusLabel({status:'approved'}),'Đã duyệt');
 });
@@ -18,7 +18,7 @@ test('student labels distinguish pending supplement and paper without publishing
  assert.equal(applicationStatusLabel({status:'approved',councilResult:'selected'},'student'),'Được chọn hưởng MGHP');
 });
 test('each inbox has only its own filters and sends the stage before paging',()=>{
- assert.deepEqual(onlineFilters.map(([,name])=>name),['Tất cả','Chờ xử lý','Sinh viên đã bổ sung','Đã duyệt','Từ chối','Đã rút']);
+ assert.deepEqual(onlineFilters.map(([,name])=>name),['Tất cả','Chờ kiểm tra hồ sơ','Đã bổ sung — chờ kiểm tra','Hồ sơ đạt yêu cầu','Hồ sơ bị từ chối','Sinh viên đã rút hồ sơ']);
  assert.deepEqual(hardCopyFilters.map(([,name])=>name),['Tất cả','Cần đối chiếu','Đã duyệt bản cứng','Đã từ chối bản cứng']);
  const online=new URL(applicationListUrl(2,'approved','11','22','online'),'https://test.invalid');
  assert.equal(online.searchParams.get('stage'),'online');assert.equal(online.searchParams.get('roundId'),'22');

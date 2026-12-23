@@ -23,4 +23,18 @@
 :global([data-mghp-management]) .badge{border-radius:5px;font-size:12px}
 :global([data-mghp-management]) .success{margin:0;border:1px solid var(--ed-ok-border);background:var(--ed-ok-bg);border-radius:7px;color:var(--ed-ok-text)}
 :global([data-mghp-management]) .hint{font-size:13px}
+
+:global([data-mghp-personal]) .workspace{gap:24px}
+:global([data-mghp-personal]) .header{align-items:center}
+:global([data-mghp-personal]) .header h1,:global([data-mghp-personal]) .header h2{margin:0}
+:global([data-mghp-personal]) .card{border-radius:8px;background:var(--ed-surface);padding:24px;box-shadow:none}
+:global([data-mghp-personal]) .card h2{margin:0;font-size:18px}
+:global([data-mghp-personal]) .card>ul{list-style:none;padding:0;margin:0;display:grid;gap:16px}
+:global([data-mghp-personal]) .card>ul>li{border:1px solid var(--ed-border);border-radius:6px;padding:20px;display:grid;gap:12px}
+:global([data-mghp-personal]) .card>ul>li p{margin:0;color:var(--ed-text-2)}
+:global([data-mghp-personal]) .card>ul>li button{justify-self:start}
+:global([data-mghp-personal]) .details{background:var(--ed-surface);padding:24px;border:1px solid var(--ed-border);border-radius:8px;margin:0;gap:20px 28px}
+:global([data-mghp-personal]) .details dt{font-size:12px}
+:global([data-mghp-personal]) .details dd{margin-top:6px}
+:global([data-mghp-personal]) .card>p:only-of-type{padding:28px 22px;border:1px dashed var(--ed-border);border-radius:6px;color:var(--ed-text-2);margin:0;line-height:1.8}
 :global([data-mghp-management]) .workspace form.toolbar{display:flex;gap:16px;align-items:end}:global([data-mghp-management]) .workspace form.toolbar>label{display:grid;gap:7px;margin:0;flex:1;min-width:0}:global([data-mghp-management]) .workspace form.toolbar>button{flex:none}

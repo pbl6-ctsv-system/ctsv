@@ -1,11 +1,21 @@
 package pbl6.ctsv.auth;
-import java.util.*;import javax.sql.DataSource;
-import org.junit.jupiter.api.*;import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.springframework.beans.factory.annotation.Autowired;import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;import org.springframework.context.annotation.*;
-import org.springframework.jdbc.core.JdbcTemplate;import org.springframework.test.context.*;
+
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
+import pbl6.ctsv.mghp.service.publication.PublicationWorker;
+import pbl6.ctsv.mghp.service.signing.SigningProvider;
+import pbl6.ctsv.mghp.service.signing.SigningWorker;
 import static org.assertj.core.api.Assertions.*;
 
+
+import javax.sql.DataSource;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.*;
+import org.springframework.test.context.*;
 /** REAL HTTPS/JWT/SQL/JPA; external CA/storage unused stubs, never claimed integration. */
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,classes=RoundArchiveHttpIT.Config.class,
  properties={"ctsv.auth.enabled=true","ctsv.auth.login-rate-limit-enabled=false","ctsv.foundation.enabled=true","ctsv.mghp.configuration.enabled=true","ctsv.mghp.applications.enabled=true","ctsv.files.enabled=true","ctsv.files.reconciliation.enabled=false","ctsv.mghp.signing.enabled=true","ctsv.mghp.signing.worker.enabled=false","ctsv.mghp.publication.worker.enabled=false","server.address=127.0.0.1"})
@@ -18,12 +28,12 @@ class RoundArchiveHttpIT {
  static class Config {
   @Bean DataSource source()throws Exception{return pbl6.ctsv.mghp.application.RoundArchiveDatabase.migrate();}
   @Bean pbl6.ctsv.shared.files.PrivateFileStorage privateStorage(){return new SigningHttpIT.StorageStub();}
-  @Bean @Primary pbl6.ctsv.mghp.application.SigningProvider testSigningProvider(){return new SigningHttpIT.ProviderStub();}
+  @Bean @Primary pbl6.ctsv.mghp.service.signing.SigningProvider testSigningProvider(){return new SigningHttpIT.ProviderStub();}
  }
  @DynamicPropertySource static void properties(DynamicPropertyRegistry r)throws Exception{AuthHttpIT.configuration(r);}
  @LocalServerPort int port;@Autowired JdbcTemplate jdbc;@Autowired org.springframework.transaction.PlatformTransactionManager manager;
- @Autowired pbl6.ctsv.shared.files.ManagedFiles files;@Autowired pbl6.ctsv.mghp.application.SigningWorker signing;
- @Autowired pbl6.ctsv.mghp.application.SigningProvider provider;@Autowired pbl6.ctsv.mghp.application.PublicationWorker portal;
+ @Autowired pbl6.ctsv.shared.files.ManagedFiles files;@Autowired pbl6.ctsv.mghp.service.signing.SigningWorker signing;
+ @Autowired pbl6.ctsv.mghp.service.signing.SigningProvider provider;@Autowired pbl6.ctsv.mghp.service.publication.PublicationWorker portal;
  ReportsHttpIT seed;SigningHttpIT f;long app,otherPolicy;String base;
  @BeforeAll void setup()throws Exception{
   seed=new ReportsHttpIT();seed.port=port;seed.jdbc=jdbc;seed.manager=manager;seed.setup();f=seed.f;

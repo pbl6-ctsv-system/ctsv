@@ -1,39 +1,185 @@
+import {useEffect, useRef, useState} from 'react';
 import {useMghpCan} from '../../api/MghpPermissions';
-import {ruleLabels} from '../../evidence/model.mjs';
-import {useEffect,useRef,useState} from 'react';
 import {Alert} from '../../../../shared/ui/Alert';
-import {emptyPolicy} from '../model.mjs';
-import {editable,percentInput,versionContent} from './model.mjs';
+import {editable, percentInput, versionContent} from './model.mjs';
+import {PAPER_CHOICES, createPaperGroup, editorIssues, newVersionForm, paperChoiceValue, paperGroupLabel, replacePaperGroup} from './editor-model.mjs';
 import styles from './PolicyWorkspace.module.css';
-type Item=Record<string,any>;
-const modes={mot_lan_cap_nhat_khi_thay_doi:'Một lần, cập nhật khi thay đổi',moi_hoc_ky:'Mỗi học kỳ',theo_don_vi_cong_tac:'Theo đơn vị công tác'};
-const documentTypes={don_de_nghi:'Đơn đề nghị',xac_nhan_nguoi_co_cong:'Xác nhận người có công',giay_khai_sinh:'Giấy khai sinh',xac_nhan_khuyet_tat:'Xác nhận khuyết tật',quyet_dinh_tro_cap_xa_hoi:'Quyết định trợ cấp xã hội',xac_nhan_mo_coi:'Xác nhận mồ côi',xac_nhan_ho_ngheo:'Xác nhận hộ nghèo',xac_nhan_ho_can_ngheo:'Xác nhận hộ cận nghèo',xac_nhan_cu_tru:'Xác nhận cư trú',xac_nhan_vung:'Xác nhận vùng',quyet_dinh_tro_cap_tnld_bnn:'Trợ cấp tai nạn lao động/bệnh nghề nghiệp',don_xac_nhan_duong_chuc:'Xác nhận đương chức',don_xac_nhan_huu_tri:'Xác nhận hưu trí'};
-const extraLabels:Item={ruleVersion:'Mã phiên bản quy tắc',documentNumber:'Số văn bản áp dụng',article:'Điều khoản',sourceUrl:'Đường dẫn căn cứ',benefitDuration:'Thời hạn hưởng',evidenceUpdateGuidance:'Hướng dẫn cập nhật minh chứng',minimumAge:'Tuổi tối thiểu',maximumAge:'Tuổi tối đa',ageReferenceRule:'Hướng dẫn mốc tuổi',tiePriority:'Ưu tiên khi cùng mức'};
-function nextCode(prefix:string,values:Item[]){let n=1;while(values.some(v=>String(v.code).toLowerCase()===(prefix+n).toLowerCase()))n++;return prefix+n;}
-export function PolicyVersionEditor({root,record,versions,onBack,onSave,onCopy}:{root:Item;record:Item|null;versions:Item[];onBack:()=>void;onSave:(content:Item)=>Promise<void>;onCopy:(number:string)=>Promise<Item>}){
- const source=record?.content??emptyPolicy(),[form,setForm]=useState<Item>({...source,ratePercent:record?percentInput(source.rate):''}),[editing,setEditing]=useState(!record),[tab,setTab]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
- const errorArea=useRef<HTMLDivElement>(null),saving=useRef(false);useEffect(()=>{if(error){errorArea.current?.scrollIntoView({block:"center"});errorArea.current?.focus();}},[error]);
- const canManage=useMghpCan('mghp.config.manage');
- const blocked=!canManage||!!record&&!editable(record),disabled=busy||!editing||blocked;
- function change(key:string,value:any){setForm(f=>({...f,[key]:value}));}
- function child(key:string,index:number,field:string,value:any){change(key,form[key].map((v:Item,i:number)=>i===index?{...v,[field]:value}:v));}
- async function save(){if(disabled||saving.current)return;const missing=[];for(const [key,label] of [["name","Tên phiên bản"],["effectiveFrom","Hiệu lực từ ngày"],["legalBasis","Căn cứ áp dụng"],["ruleVersion","Mã phiên bản quy tắc"],["evidenceUpdateMode","Chu kỳ cập nhật minh chứng"]])if(!form[key]||!String(form[key]).trim())missing.push(label);if(!form.criteria.length)missing.push("Ít nhất một điều kiện áp dụng");if(!form.documentGroups.length)missing.push("Ít nhất một nhóm giấy tờ");if(missing.length){setError("Cần nhập: "+missing.join("; ")+".");return;}saving.current=true;setBusy(true);setError('');try{await onSave(versionContent(form));}catch(e){setError(e instanceof Error?e.message:'Chưa lưu được phiên bản.');}finally{saving.current=false;setBusy(false);}}
- async function copy(number:string){if(!number){setForm({...emptyPolicy(),name:root.name,ratePercent:''});return;}setBusy(true);try{const content=await onCopy(number);setForm({...content,ratePercent:percentInput(content.rate)});}catch(e){setError(e instanceof Error?e.message:'Không đọc được bản nguồn.');}finally{setBusy(false);}}
- return <section><div className={styles.toolbar}><button onClick={onBack} disabled={busy}>Về danh sách phiên bản</button>{record&&!editing&&<button className={styles.primary} disabled={blocked||busy} onClick={()=>setEditing(true)}>Chỉnh sửa phiên bản</button>}</div><h1>{record?(editing?'Chỉnh sửa Bản ':'Chi tiết Bản ')+record.version:'Thêm phiên bản'}</h1><p className={styles.muted}>{root.code} · {root.name}</p>
- {blocked&&<p className={styles.note} data-tone="warning">{'Phiên bản chỉ được xem vì thiếu quyền sửa hoặc đang áp dụng trong đợt chưa hoàn tất. '+(record?.unfinishedRounds??[]).map((r:Item)=>r.name||r.code).join('; ')}</p>}
- {error&&<div ref={errorArea} tabIndex={-1}><Alert>{error}</Alert></div>}<div className={styles.panel}><nav className={styles.tabs} aria-label="Nội dung phiên bản">{['Thông tin chung','Điều kiện áp dụng','Giấy tờ minh chứng','Quy tắc áp dụng','Kiểm tra & lưu'].map((name,i)=><button key={name} aria-current={tab===i?'page':undefined} onClick={()=>setTab(i)}><span className={styles.stepNumber}>{i+1}</span>{name}</button>)}</nav>
- {tab===0&&<fieldset disabled={disabled}><div className={styles.sectionTitle}><h2>Thông tin chung</h2><p>Mức miễn giảm và căn cứ có hiệu lực của phiên bản.</p></div><div className={styles.grid}>{!record&&<label className={styles.full}>Nội dung ban đầu<select aria-label="Nội dung ban đầu" onChange={e=>void copy(e.target.value)} defaultValue=""><option value="">Bản trống</option>{versions.map(v=><option key={v.version} value={v.version}>Sao chép Bản {v.version} · {v.name}</option>)}</select></label>}
- <label className={styles.full}>Tên phiên bản<input value={form.name??''} maxLength={512} onChange={e=>change('name',e.target.value)}/></label><label>Mức miễn giảm (%)<input type="number" min="0" max="100" step="0.0000001" value={form.ratePercent} onChange={e=>change('ratePercent',e.target.value)}/></label><label>Phạm vi áp dụng<select aria-label="Phạm vi áp dụng" value={form.scopeCode} onChange={e=>change('scopeCode',e.target.value)}><option value="hoc_phi_chuong_trinh_chinh">Học phí chương trình chính</option></select></label>
- <label>Hiệu lực từ ngày<input type="date" value={form.effectiveFrom??''} onChange={e=>change('effectiveFrom',e.target.value||null)}/></label><label>Hiệu lực đến ngày · không bắt buộc<input type="date" value={form.effectiveUntil??''} onChange={e=>change('effectiveUntil',e.target.value||null)}/></label><label className={styles.full}>Căn cứ và nội dung áp dụng<textarea aria-label="Căn cứ và nội dung áp dụng" rows={4} value={form.legalBasis??''} onChange={e=>change('legalBasis',e.target.value||null)}/></label></div>
-</fieldset>}
- {tab===3&&<fieldset disabled={disabled}> <div className={styles.sectionTitle}><h2>Quy tắc áp dụng</h2><p>Chu kỳ cập nhật và các yêu cầu bổ sung của chính sách.</p></div><div><div className={styles.grid}><label>Chu kỳ cập nhật minh chứng<select aria-label="Chu kỳ cập nhật minh chứng" value={form.evidenceUpdateMode??''} onChange={e=>change('evidenceUpdateMode',e.target.value||null)}><option value="">Chọn chu kỳ</option>{Object.entries(modes).map(([k,n])=><option key={k} value={k}>{n}</option>)}</select></label>{Object.entries(extraLabels).map(([k,n])=><label key={k}>{String(n)}{['evidenceUpdateGuidance'].includes(k)?<textarea aria-label={String(n)} value={form[k]??''} onChange={e=>change(k,e.target.value||null)}/>:<input type={['minimumAge','maximumAge','tiePriority'].includes(k)?'number':'text'} value={form[k]??''} onChange={e=>change(k,e.target.value===''?null:['minimumAge','maximumAge','tiePriority'].includes(k)?Number(e.target.value):e.target.value)}/>}</label>)}<label className={styles.inline}><input type="checkbox" checked={form.firstDegreeRequired===true} onChange={e=>change('firstDegreeRequired',e.target.checked)}/>Yêu cầu đại học văn bằng thứ nhất</label></div></div></fieldset>}
- {tab===1&&<fieldset disabled={disabled}><div className={styles.sectionHead}><h2>Điều kiện áp dụng</h2>{editing&&!blocked&&<button onClick={()=>change('criteria',[...form.criteria,{code:nextCode('C',form.criteria),name:'',assessmentGuidance:null,required:true,conditional:false,applicabilityGuidance:null,order:form.criteria.length+1}])}>Thêm điều kiện</button>}</div>
- {form.criteria.map((c:Item,i:number)=><div className={styles.child} key={c.code}><label>Nội dung điều kiện {i+1}<input value={c.name??''} onChange={e=>child('criteria',i,'name',e.target.value)}/></label><label className={styles.inline}><input type="checkbox" checked={c.required===true} onChange={e=>child('criteria',i,'required',e.target.checked)}/>Bắt buộc</label><details><summary>Hướng dẫn chi tiết</summary><label>Hướng dẫn xét<textarea aria-label="Hướng dẫn xét" value={c.assessmentGuidance??''} onChange={e=>child('criteria',i,'assessmentGuidance',e.target.value||null)}/></label><label className={styles.inline}><input type="checkbox" checked={c.conditional===true} onChange={e=>child('criteria',i,'conditional',e.target.checked)}/>Có điều kiện áp dụng</label><label>Hướng dẫn áp dụng<textarea aria-label="Hướng dẫn áp dụng" value={c.applicabilityGuidance??''} onChange={e=>child('criteria',i,'applicabilityGuidance',e.target.value||null)}/></label></details>{editing&&!blocked&&<button onClick={()=>change('criteria',form.criteria.filter((_:Item,n:number)=>n!==i))}>Bỏ điều kiện {i+1}</button>}</div>)}
- </fieldset>}
- {tab===2&&<fieldset disabled={disabled}><div className={styles.sectionHead}><h2>Giấy tờ minh chứng</h2>{editing&&!blocked&&<button onClick={()=>change('documentGroups',[...form.documentGroups,{code:'G'+crypto.randomUUID().replaceAll('-',''),name:'',minimumRequired:1,order:form.documentGroups.length+1,documents:[]}])}>Thêm nhóm giấy</button>}</div>
- {form.documentGroups.map((g:Item,i:number)=><div className={styles.child} key={g.code}><div className={styles.grid}><label>Tên nhóm giấy {i+1}<input value={g.name??''} onChange={e=>child('documentGroups',i,'name',e.target.value)}/></label><label>Số giấy tối thiểu cần đạt<input type="number" min="1" value={g.minimumRequired??1} onChange={e=>child('documentGroups',i,'minimumRequired',Number(e.target.value))}/></label></div>
- {g.documents.map((d:Item,n:number)=>{const set=(k:string,value:any)=>child('documentGroups',i,'documents',g.documents.map((old:Item,j:number)=>j===n?{...old,[k]:value}:old));return <div className={styles.paper} key={d.code}><div className={styles.grid}><label>Tên giấy tờ {i+1}.{n+1}<input value={d.name??''} onChange={e=>set('name',e.target.value)}/></label><label>Loại giấy<select aria-label="Loại giấy" value={d.type??''} onChange={e=>set('type',e.target.value||null)}><option value="">Chọn loại giấy</option>{Object.entries(documentTypes).map(([k,name])=><option key={k} value={k}>{name}</option>)}</select></label></div><label className={styles.inline}><input type="checkbox" checked={d.hardCopyRequired===true} onChange={e=>set('hardCopyRequired',e.target.checked)}/>Cần đối chiếu bản cứng</label><details><summary>Chu kỳ cập nhật và thời hạn minh chứng</summary><p className={styles.note}>Có thể chọn nhiều quy tắc. Ngày hết hạn phải căn cứ trên giấy đã xác minh.</p><p className={styles.note}>Giấy phải chứng minh đủ thời gian xét; có thể yêu cầu bổ sung riêng khi cần.</p>{Object.entries(ruleLabels).filter(([key])=>!['initialRequired','allowManual','requireFullPeriod'].includes(key)).map(([key,label])=><label key={key} className={styles.inline}><input type="checkbox" checked={d.evidenceRules?.[key]===true} onChange={e=>set('evidenceRules',{...Object.fromEntries(Object.keys(ruleLabels).map(k=>[k,['initialRequired','allowManual','requireFullPeriod'].includes(k)||d.evidenceRules?.[k]===true])),[key]:e.target.checked})}/>{label}</label>)}</details><details><summary>Yêu cầu chi tiết của giấy</summary><div className={styles.grid}>{[['confirmationContent','Nội dung xác nhận'],['confirmingAuthority','Cơ quan xác nhận'],['reviewGuidance','Hướng dẫn kiểm tra'],['maxAgeDays','Giấy được cấp trong vòng (ngày)']].map(([key,name])=><label key={key}>{name}<input type={key==='maxAgeDays'?'number':'text'} value={d[key]??''} onChange={e=>set(key,e.target.value===''?null:key==='maxAgeDays'?Number(e.target.value):e.target.value)}/></label>)}<label>Giấy tờ xác nhận cho<select aria-label="Giấy tờ xác nhận cho" value={d.evidenceSubject??'theo_yeu_cau_chinh_sach'} onChange={e=>set('evidenceSubject',e.target.value)}><option value="theo_yeu_cau_chinh_sach">Theo yêu cầu chính sách</option><option value="sinh_vien">Sinh viên</option><option value="cha_hoac_me">Cha hoặc mẹ</option></select></label>{[['certifiedCopyRequired','Bản sao chứng thực'],['stampRequired','Dấu xác nhận']].map(([key,name])=><label key={key} className={styles.inline}><input type="checkbox" checked={d[key]===true} onChange={e=>set(key,e.target.checked)}/>{name}</label>)}</div></details>{editing&&!blocked&&<button onClick={()=>child('documentGroups',i,'documents',g.documents.filter((_:Item,j:number)=>j!==n))}>Bỏ giấy {i+1}.{n+1}</button>}</div>;})}
- {editing&&!blocked&&<div className={styles.actions}><button onClick={()=>child('documentGroups',i,'documents',[...g.documents,{code:'D'+crypto.randomUUID().replaceAll('-',''),name:'',type:null,hardCopyRequired:true,maxAgeDays:null,order:g.documents.length+1,certifiedCopyRequired:false,stampRequired:false,confirmationContent:null,confirmingAuthority:null,reviewGuidance:null,evidenceSubject:'theo_yeu_cau_chinh_sach'}])}>Thêm giấy vào nhóm {i+1}</button><button onClick={()=>change('documentGroups',form.documentGroups.filter((_:Item,n:number)=>n!==i))}>Bỏ nhóm {i+1}</button></div>}</div>)}</fieldset>}
- {tab===4&&<><div className={styles.sectionTitle}><h2>Kiểm tra trước khi lưu</h2><p>Đối chiếu các phần đã nhập. Có thể quay lại từng phần để điều chỉnh.</p></div><dl className={styles.summary}>{[['Nội dung',form.name],['Mức hưởng',(form.ratePercent||'Chưa nhập')+(form.ratePercent?'%':'')],['Hiệu lực',(form.effectiveFrom??'Chưa nhập')+' → '+(form.effectiveUntil??'Không đặt ngày kết thúc')],['Điều kiện',form.criteria.map((c:Item)=>c.name).join('\n')],['Nhóm giấy',form.documentGroups.map((g:Item)=>g.name+' · cần '+g.minimumRequired+' yêu cầu').join('\n')],['Căn cứ',form.legalBasis]].map(([k,value])=><div key={String(k)}><dt>{k}</dt><dd>{value||'Chưa có thông tin'}</dd></div>)}</dl>{(record?.referencedRounds??[]).length>0&&null}</>}
- <div className={styles.footer}><button onClick={onBack} disabled={busy}>Quay lại</button><div className={styles.actions}>{tab>0&&<button onClick={()=>setTab(t=>t-1)}>← Phần trước</button>}{tab<4&&<button onClick={()=>setTab(t=>t+1)}>Tiếp theo →</button>}{editing&&!blocked&&<button className={styles.primary} disabled={busy} onClick={()=>void save()}>{busy?'Đang lưu…':record?'Lưu thay đổi':'Lưu phiên bản'}</button>}</div></div></div></section>;
+
+type Item = Record<string, any>;
+type Props = {
+  root: Item;
+  record: Item | null;
+  initialContent: Item | null;
+  onBack: () => void;
+  onSave: (content: Item) => Promise<void>;
+};
+
+const modes = {
+  mot_lan_cap_nhat_khi_thay_doi: 'Một lần, cập nhật khi thay đổi',
+  moi_hoc_ky: 'Mỗi học kỳ',
+  theo_don_vi_cong_tac: 'Theo đơn vị công tác',
+};
+const steps = ['Thông tin chung', 'Điều kiện áp dụng', 'Giấy tờ minh chứng', 'Quy tắc áp dụng', 'Kiểm tra & lưu'];
+
+function nextCriterionCode(criteria: Item[]) {
+  let number = 1;
+  while (criteria.some(item => String(item.code).toLowerCase() === 'c' + number)) number++;
+  return 'C' + number;
+}
+
+export function PolicyVersionEditor({root, record, initialContent, onBack, onSave}: Props) {
+  const [form, setForm] = useState<Item>(() => {
+    const content = record?.content ?? initialContent ?? newVersionForm(root);
+    return {...content, ratePercent: percentInput(content.rate)};
+  });
+  const [editing, setEditing] = useState(!record);
+  const [tab, setTab] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const errorArea = useRef<HTMLDivElement>(null);
+  const saving = useRef(false);
+  const canManage = useMghpCan('mghp.config.manage');
+  const blocked = !canManage || !!record && !editable(record);
+  const disabled = busy || !editing || blocked;
+
+  useEffect(() => {
+    if (error) {
+      errorArea.current?.scrollIntoView({block: 'center'});
+      errorArea.current?.focus();
+    }
+  }, [error]);
+
+  function change(key: string, value: any) {
+    setError('');
+    setForm(previous => ({...previous, [key]: value}));
+  }
+
+  function changeCriterion(index: number, key: string, value: any) {
+    change('criteria', form.criteria.map((criterion: Item, position: number) =>
+      position === index ? {...criterion, [key]: value} : criterion));
+  }
+
+  function addCriterion() {
+    change('criteria', [...form.criteria, {
+      code: nextCriterionCode(form.criteria), name: '', required: true,
+      assessmentGuidance: null, conditional: false, applicabilityGuidance: null,
+      order: form.criteria.length + 1,
+    }]);
+  }
+
+  async function save() {
+    if (disabled || saving.current) return;
+    const issues = editorIssues(form);
+    if (issues.length) {
+      setTab(issues[0].tab);
+      setError(issues.map((issue: {message: string}) => issue.message).join(' '));
+      return;
+    }
+    saving.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(versionContent(form));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Chưa lưu được phiên bản.');
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+
+  const summary = [
+    ['Tên phiên bản', form.name],
+    ['Mức miễn giảm', form.ratePercent ? form.ratePercent + '%' : 'Chưa nhập'],
+    ['Hiệu lực', (form.effectiveFrom ?? 'Chưa nhập') + ' → ' + (form.effectiveUntil ?? 'Không đặt ngày kết thúc')],
+    ['Điều kiện áp dụng', form.criteria.map((criterion: Item) => criterion.name).join('\n')],
+    ['Giấy tờ cần nộp', form.documentGroups.map((group: Item, index: number) => (index + 1) + '. ' + paperGroupLabel(group)).join('\n')],
+    ['Chu kỳ cập nhật', modes[form.evidenceUpdateMode as keyof typeof modes] ?? 'Chưa chọn'],
+    ['Căn cứ', form.legalBasis],
+  ];
+
+  return <section>
+    <div className={styles.toolbar}>
+      <button onClick={onBack} disabled={busy}>Về danh sách phiên bản</button>
+      {record && !editing && <button className={styles.primary} disabled={blocked || busy} onClick={() => setEditing(true)}>Chỉnh sửa phiên bản</button>}
+    </div>
+    <h1>{record ? (editing ? 'Chỉnh sửa Bản ' : 'Chi tiết Bản ') + record.version : 'Thêm phiên bản'}</h1>
+    <p className={styles.muted}>{root.code} · {root.name}</p>
+    {blocked && <p className={styles.note} data-tone="warning">
+      Phiên bản chỉ được xem vì thiếu quyền sửa hoặc đang áp dụng trong đợt chưa hoàn tất.
+      {' ' + (record?.unfinishedRounds ?? []).map((round: Item) => round.name || round.code).join('; ')}
+    </p>}
+    {error && <div ref={errorArea} tabIndex={-1}><Alert>{error}</Alert></div>}
+    <div className={styles.panel}>
+      <nav className={styles.tabs} aria-label="Nội dung phiên bản">
+        {steps.map((name, index) => <button key={name} aria-current={tab === index ? 'page' : undefined} disabled={busy} onClick={() => setTab(index)}>
+          <span className={styles.stepNumber}>{index + 1}</span>{name}
+        </button>)}
+      </nav>
+
+      {tab === 0 && <fieldset disabled={disabled}>
+        <div className={styles.sectionTitle}><h2>Thông tin chung</h2></div>
+        <div className={styles.grid}>
+          <label className={styles.full}>Tên phiên bản<input value={form.name ?? ''} maxLength={512} onChange={event => change('name', event.target.value)}/></label>
+          <label>Mức miễn giảm (%)<input type="number" min="0" max="100" step="0.0000001" value={form.ratePercent} onChange={event => change('ratePercent', event.target.value)}/></label>
+          <label>Phạm vi áp dụng<select aria-label="Phạm vi áp dụng" value={form.scopeCode} onChange={event => change('scopeCode', event.target.value)}><option value="hoc_phi_chuong_trinh_chinh">Học phí chương trình chính</option></select></label>
+          <label>Hiệu lực từ ngày<input type="date" value={form.effectiveFrom ?? ''} onChange={event => change('effectiveFrom', event.target.value || null)}/></label>
+          <label>Hiệu lực đến ngày · không bắt buộc<input type="date" value={form.effectiveUntil ?? ''} onChange={event => change('effectiveUntil', event.target.value || null)}/></label>
+          <label className={styles.full}>Căn cứ và nội dung áp dụng<textarea rows={4} value={form.legalBasis ?? ''} onChange={event => change('legalBasis', event.target.value || null)}/></label>
+        </div>
+      </fieldset>}
+
+      {tab === 1 && <fieldset disabled={disabled}>
+        <div className={styles.sectionHead}><h2>Điều kiện áp dụng</h2>{editing && !blocked && <button onClick={addCriterion}>Thêm điều kiện</button>}</div>
+        {!form.criteria.length && <p className={styles.muted}>Chưa có điều kiện áp dụng.</p>}
+        {form.criteria.map((criterion: Item, index: number) => <div className={styles.criterionRow} key={criterion.code}>
+          <label>Nội dung điều kiện {index + 1}<input value={criterion.name ?? ''} onChange={event => changeCriterion(index, 'name', event.target.value)}/></label>
+          <label className={styles.inline}><input type="checkbox" checked={criterion.required === true} onChange={event => changeCriterion(index, 'required', event.target.checked)}/>Bắt buộc</label>
+          {editing && !blocked && <button className={styles.danger} aria-label={'Bỏ điều kiện ' + (index + 1)} onClick={() => change('criteria', form.criteria.filter((_: Item, position: number) => position !== index))}>Bỏ</button>}
+        </div>)}
+      </fieldset>}
+
+      {tab === 2 && <fieldset disabled={disabled}>
+        <div className={styles.sectionHead}><h2>Giấy tờ cần nộp</h2>{editing && !blocked && <button onClick={() => change('documentGroups', [...form.documentGroups, createPaperGroup('', form.documentGroups, form)])}>Thêm giấy tờ</button>}</div>
+        {!form.documentGroups.length && <p className={styles.muted}>Chưa có giấy tờ cần nộp.</p>}
+        {form.documentGroups.map((group: Item, index: number) => {
+          const selected = paperChoiceValue(group);
+          return <div className={styles.paperRow} key={group.code}>
+            <span className={styles.paperNumber}>{index + 1}</span>
+            <label>Giấy tờ {index + 1}<select aria-label={'Giấy tờ ' + (index + 1)} value={selected} onChange={event => change('documentGroups', form.documentGroups.map((old: Item, position: number) => position === index ? replacePaperGroup(old, event.target.value, form) : old))}>
+              <option value="">Chọn loại giấy</option>
+              {selected === 'retained' && <option value="retained">{paperGroupLabel(group)}</option>}
+              {PAPER_CHOICES.map(choice => <option key={choice.key} value={choice.key}>{choice.label}</option>)}
+            </select></label>
+            {editing && !blocked && <button className={styles.danger} aria-label={'Bỏ giấy tờ ' + (index + 1)} onClick={() => change('documentGroups', form.documentGroups.filter((_: Item, position: number) => position !== index))}>Bỏ</button>}
+          </div>;
+        })}
+      </fieldset>}
+
+      {tab === 3 && <fieldset disabled={disabled}>
+        <div className={styles.sectionTitle}><h2>Quy tắc áp dụng</h2></div>
+        <div className={styles.grid}>
+          <label className={styles.full}>Chu kỳ cập nhật minh chứng<select aria-label="Chu kỳ cập nhật minh chứng" value={form.evidenceUpdateMode ?? ''} onChange={event => change('evidenceUpdateMode', event.target.value || null)}>
+            <option value="">Chọn chu kỳ</option>{Object.entries(modes).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          </select></label>
+          <label>Số văn bản áp dụng<input value={form.documentNumber ?? ''} onChange={event => change('documentNumber', event.target.value || null)}/></label>
+          <label>Điều khoản<input value={form.article ?? ''} onChange={event => change('article', event.target.value || null)}/></label>
+          <label className={styles.inline + ' ' + styles.full}><input type="checkbox" checked={form.firstDegreeRequired === true} onChange={event => change('firstDegreeRequired', event.target.checked)}/>Yêu cầu đại học văn bằng thứ nhất</label>
+        </div>
+      </fieldset>}
+
+      {tab === 4 && <>
+        <div className={styles.sectionTitle}><h2>Kiểm tra trước khi lưu</h2></div>
+        <dl className={styles.summary}>{summary.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || 'Chưa có thông tin'}</dd></div>)}</dl>
+      </>}
+      <div className={styles.footer}>
+        <button onClick={onBack} disabled={busy}>Quay lại</button>
+        <div className={styles.actions}>
+          {tab > 0 && <button disabled={busy} onClick={() => setTab(previous => previous - 1)}>← Phần trước</button>}
+          {tab < 4 && <button disabled={busy} onClick={() => setTab(previous => previous + 1)}>Tiếp theo →</button>}
+          {editing && !blocked && <button className={styles.primary} disabled={busy} onClick={() => void save()}>{busy ? 'Đang lưu…' : record ? 'Lưu thay đổi' : 'Lưu phiên bản'}</button>}
+        </div>
+      </div>
+    </div>
+  </section>;
 }

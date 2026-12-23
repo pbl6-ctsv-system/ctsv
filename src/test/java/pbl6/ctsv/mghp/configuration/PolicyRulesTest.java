@@ -1,7 +1,14 @@
 package pbl6.ctsv.mghp.configuration;
-import com.fasterxml.jackson.databind.*;import com.fasterxml.jackson.databind.node.*;
-import org.junit.jupiter.api.*;import org.junit.jupiter.params.ParameterizedTest;import org.junit.jupiter.params.provider.ValueSource;
+
+import com.fasterxml.jackson.databind.*;
+import org.junit.jupiter.api.*;
+import pbl6.ctsv.mghp.validator.intake.ConfigRules;
+import pbl6.ctsv.mghp.validator.policy.PolicyRules;
 import static org.assertj.core.api.Assertions.*;
+
+
+import com.fasterxml.jackson.databind.node.*;
+import org.junit.jupiter.params.ParameterizedTest;import org.junit.jupiter.params.provider.ValueSource;
 class PolicyRulesTest {
  static final ObjectMapper JSON=new ObjectMapper();
  public static ObjectNode draft(){

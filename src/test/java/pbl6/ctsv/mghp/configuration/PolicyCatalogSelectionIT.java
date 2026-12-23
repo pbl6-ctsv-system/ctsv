@@ -1,5 +1,12 @@
 package pbl6.ctsv.mghp.configuration;
-import org.junit.jupiter.api.Test;import org.junit.jupiter.api.condition.EnabledIfSystemProperty;import org.springframework.jdbc.core.JdbcTemplate;import com.fasterxml.jackson.databind.ObjectMapper;import java.util.UUID;import static org.assertj.core.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
+import pbl6.ctsv.mghp.HandlerException.ConfigFailure;
+import pbl6.ctsv.mghp.repository.configuration.ConfigurationRepository;
+import pbl6.ctsv.mghp.repository.configuration.PolicyCatalogRepository;
+
+
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;import org.springframework.jdbc.core.JdbcTemplate;import com.fasterxml.jackson.databind.ObjectMapper;import java.util.UUID;import static org.assertj.core.api.Assertions.*;
 @EnabledIfSystemProperty(named="policy.crud.test.enabled",matches="true")
 class PolicyCatalogSelectionIT {
  @Test void legacyIncompleteRevisionIsNotSelectableByDirectRoundCommand()throws Exception{

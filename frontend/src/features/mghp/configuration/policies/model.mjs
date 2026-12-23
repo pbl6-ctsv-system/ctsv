@@ -1,6 +1,7 @@
 import {policyContent} from '../model.mjs';
 export const BASE='/api/ctsv/mghp/chinh-sach';
 export const editable=value=>value?.canEdit===true;
+export const deletable=value=>value?.canDelete===true;
 export const rootContent=value=>({code:String(value.code??'').trim(),name:String(value.name??'').trim()});
 function shift(raw,places){
  const value=String(raw??'').trim();if(!/^\d+(?:\.\d+)?$/.test(value))return value;

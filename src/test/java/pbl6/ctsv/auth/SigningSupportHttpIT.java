@@ -8,10 +8,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
-import pbl6.ctsv.mghp.application.SigningProvider;
-import pbl6.ctsv.mghp.application.SigningWorker;
+import pbl6.ctsv.mghp.service.signing.SigningProvider;
+import pbl6.ctsv.mghp.service.signing.SigningWorker;
 import pbl6.ctsv.shared.files.ManagedFiles;
 import static org.assertj.core.api.Assertions.*;
+
 
 /** REAL HTTPS/Auth/JPA/SQL on approved support DB; CA and Cloudinary explicitly STUB. */
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,classes=SigningHttpIT.Config.class,
@@ -72,7 +73,7 @@ class SigningSupportHttpIT {
   p.downloadFails=true;try{assertThatThrownBy(()->worker.runRequest(id)).isInstanceOf(RuntimeException.class);}finally{p.downloadFails=false;jdbc.execute("DROP TRIGGER dbo."+trigger);}
   jdbc.update("UPDATE dbo.lan_goi_dich_vu_ky SET lease_den=NULL WHERE yeu_cau_ky_id=?",id);int signs=p.signs,downloads=p.downloads;
   assertThat(worker.runRequest(id)).isFalse();assertThat(p.signs).isEqualTo(signs);assertThat(p.downloads).isEqualTo(downloads);
-  Class<?> type=Class.forName("pbl6.ctsv.mghp.application.SigningSupportJournal");var replay=type.getDeclaredMethod("replay");replay.setAccessible(true);replay.invoke(context.getBean(type));replay.invoke(context.getBean(type));
+  Class<?> type=Class.forName("pbl6.ctsv.mghp.service.signing.SigningSupportJournal");var replay=type.getDeclaredMethod("replay");replay.setAccessible(true);replay.invoke(context.getBean(type));replay.invoke(context.getBean(type));
   assertThat(f.call("GET",path,null,f.cv,null).expect(200).body().path("status").asText()).isEqualTo("needs_support");
   assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.mghp_su_co_ky i JOIN dbo.lan_goi_dich_vu_ky a ON a.id=i.lan_goi_id WHERE a.yeu_cau_ky_id=?",Integer.class,id)).isEqualTo(1);assertThat(p.downloads).isEqualTo(downloads);
  }

@@ -1,8 +1,12 @@
 package pbl6.ctsv.mghp.application;
+
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
+import pbl6.ctsv.mghp.service.evidence.EvidenceContextService;
 import static org.junit.jupiter.api.Assertions.*;
+
+
 @EnabledIfSystemProperty(named="el.test.enabled",matches="true")
 class EvidenceLifecycleSchemaIT {
     @Test void lifecycleRelationsAndGuardsExistWithoutReplacingLegacyData()throws Exception {
