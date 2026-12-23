@@ -52,6 +52,8 @@ import pbl6.ctsv.drl.config.DrlConfiguration;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.DenialReason;
+import pbl6.ctsv.foundation.api.SigningIdentityPort;
+import pbl6.ctsv.foundation.api.SigningIdentityMutationGuard;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor;
 import pbl6.ctsv.foundation.authz.AdminProtectionGuard;
 import pbl6.ctsv.foundation.authz.AuthzBootstrapController;
@@ -157,7 +159,7 @@ class AuthzAdminControllersTest {
         var grantService = new AuthzGrantAdminService(
                 stubJdbc, catalogCache, grantReader, authzService, adminGuard, support);
         catalogService = new AuthzCatalogAdminService(stubJdbc, catalogCache, support);
-        var identityService = new AuthzIdentityAdminService(stubJdbc, stubAuthPort, adminGuard, support);
+        var identityService = new AuthzIdentityAdminService(stubJdbc, stubAuthPort, adminGuard, support, List.of());
 
         var entryFilter = new AuthzEntryFilter(validOnlyAuthAccess(), p -> entryRef.get(), catalogCache, mapper);
         mvc = MockMvcBuilders.standaloneSetup(
@@ -542,6 +544,11 @@ class AuthzAdminControllersTest {
                     assertThat(context).hasNotFailed();
                     assertThat(context.getBeansOfType(JdbcTemplate.class)).hasSize(1);
                     assertThat(context).hasSingleBean(FoundationAuthzPort.class);
+                    assertThat(context).hasSingleBean(SigningIdentityPort.class);
+                    assertThat(context).hasSingleBean(SigningIdentityMutationGuard.class);
+                    var identities = context.getBean(SigningIdentityPort.class);
+                    assertThatThrownBy(() -> identities.lockForSigning(100L, ACCOUNT_ID))
+                            .isInstanceOf(IllegalStateException.class);
                     assertThat(context).hasSingleBean(AuthzWebAdvice.class);
                     assertThat(context).hasSingleBean(AuthzInternalErrorAdvice.class);
                     assertThat(context).hasSingleBean(AuthzAdminHttp.class);

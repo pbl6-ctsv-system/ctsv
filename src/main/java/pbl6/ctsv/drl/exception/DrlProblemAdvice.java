@@ -83,6 +83,9 @@ public final class DrlProblemAdvice {
         ensureVaryAuthorization(response);
         return ResponseEntity.status(failure.status())
                 .header(HttpHeaders.CACHE_CONTROL, "no-store, private")
+                .headers(headers -> {
+                    if (failure.replayed() != null) headers.set("Idempotency-Replayed", failure.replayed().toString());
+                })
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(body);
     }

@@ -4,12 +4,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import pbl6.ctsv.drl.authz.DrlContextualRoleContributor;
 import pbl6.ctsv.drl.reference.DrlReferenceData;
 import pbl6.ctsv.drl.repository.assignment.DrlAssignmentRepository;
+import pbl6.ctsv.drl.repository.signing.DrlSigningLedger;
 import pbl6.ctsv.drl.service.assignment.DrlAssignmentCommands;
 import pbl6.ctsv.drl.service.assignment.DrlAssignmentDocuments;
 import pbl6.ctsv.drl.service.assignment.DrlAssignmentReader;
@@ -22,6 +24,7 @@ import pbl6.ctsv.foundation.api.StudentReferenceSource;
 import pbl6.ctsv.shared.documents.ManagedDocuments;
 
 @Configuration(proxyBeanMethods = false)
+@Import(DrlConfiguration.class)
 @ConditionalOnProperty(name = {"ctsv.auth.enabled", "ctsv.foundation.enabled"}, havingValue = "true")
 public class DrlAssignmentConfiguration {
     @Bean
@@ -30,10 +33,10 @@ public class DrlAssignmentConfiguration {
     }
 
     @Bean
-    DrlAssignmentDocuments drlAssignmentDocuments(DrlAssignmentRepository store,
+    DrlAssignmentDocuments drlAssignmentDocuments(DrlAssignmentRepository store, DrlSigningLedger ledger,
                                                   ObjectProvider<ManagedDocuments> documents,
                                                   DrlReferenceData references, StaffReferenceSource staff) {
-        return new DrlAssignmentDocuments(store, documents, references, staff);
+        return new DrlAssignmentDocuments(store, ledger, documents, references, staff);
     }
 
     @Bean

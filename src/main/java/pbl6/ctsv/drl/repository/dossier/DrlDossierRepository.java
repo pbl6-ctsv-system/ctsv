@@ -17,9 +17,14 @@ import pbl6.ctsv.drl.dto.dossier.DrlDossierCommands.AttendanceStatus;
 import pbl6.ctsv.drl.dto.dossier.DrlDossierCommands.Meeting;
 import pbl6.ctsv.drl.repository.DrlSqlSupport;
 import pbl6.ctsv.shared.audit.AuditWriter;
+import pbl6.ctsv.shared.documents.ManagedDocuments;
+import pbl6.ctsv.shared.documents.ManagedDocuments.Document;
+import pbl6.ctsv.shared.documents.ManagedDocuments.Slot;
 
 /** DRL-owned meeting, attendance and immutable document links. No Shared table access. */
 public final class DrlDossierRepository {
+    public static final String SIGNING_ADAPTER = "ctsv-drl-b5h-v1";
+
     public record State(long classRoundId, Long representativeId, Instant createdAt, Instant submittedToFacultyAt,
                         Instant facultySignedAt, Instant ctsvConfirmedAt) {}
     public record Ballot(long id, long studentId, Long trainingClassId, boolean selfConfirmed, boolean classConfirmed,
@@ -68,6 +73,55 @@ public final class DrlDossierRepository {
     public Optional<Long> classForVersion(long versionId) {
         return jdbc.queryForList("SELECT LopDotID FROM dbo.RLVanBanKy WHERE PhienBanVanBanID=?", Long.class, versionId)
                 .stream().findFirst();
+    }
+
+    /** Resolve the chain under the class lock. Slot order and CA clocks do not determine the latest output. */
+    public Document current(ManagedDocuments documents, Document original) {
+        if (original.requestId() == null) {
+            return original;
+        }
+        record Step(long slot, int sequence, long call, long receipt, long result, String state) {}
+        var steps = jdbc.query("""
+                SELECT BuocKyID,ThuTuBanKy,LanKyID,BienNhanKyID,KetQuaTepID,TrangThai
+                FROM dbo.RLLenhKy WHERE YeuCauKyID=? AND (TrangThai='SIGNED' OR KetThuc IS NULL)
+                ORDER BY ThuTuBanKy
+                """, (rs, i) -> new Step(rs.getLong(1), rs.getInt(2), rs.getLong(3), rs.getLong(4),
+                rs.getLong(5), rs.getString(6)), original.requestId());
+        Document current = original;
+        Step open = null;
+        int signed = 0;
+        for (Step step : steps) {
+            var slot = original.slots().stream().filter(s -> s.id() == step.slot()).findFirst()
+                    .orElseThrow(DrlDossierRepository::brokenChain);
+            if ("SIGNED".equals(step.state())) {
+                if (!"signed".equals(slot.state()) || step.sequence() != ++signed) {
+                    throw brokenChain();
+                }
+                current = documents.signedOutput("DRL", current, step.slot(), step.call(), step.receipt(), step.result());
+            } else {
+                if ("signed".equals(slot.state()) || open != null) {
+                    throw brokenChain();
+                }
+                open = step;
+            }
+        }
+        if (original.slots().stream().filter(s -> "signed".equals(s.state())).count() != signed) {
+            throw brokenChain();
+        }
+        if (open == null) {
+            return current;
+        }
+        Step active = open;
+        var slots = current.slots().stream().map(slot -> slot.id() != active.slot() ? slot : new Slot(
+                slot.id(), slot.position(), slot.role(), slot.userId(), slot.staffId(), slot.page(),
+                slot.x(), slot.y(), slot.width(), slot.height(), active.state())).toList();
+        return new Document(current.documentId(), current.versionId(), current.requestId(), current.type(),
+                current.title(), current.fileId(), current.fileName(), current.size(), current.sha256(),
+                current.pageCount(), current.snapshotSha256(), slots);
+    }
+
+    private static ManagedDocuments.Problem brokenChain() {
+        return new ManagedDocuments.Problem(409, "DOCUMENT_STATE_CONFLICT");
     }
 
     public void saveMeeting(long classRoundId, Meeting old, Meeting next, long actor) {

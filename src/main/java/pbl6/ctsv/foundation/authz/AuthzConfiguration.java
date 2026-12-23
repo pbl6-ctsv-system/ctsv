@@ -22,6 +22,9 @@ import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.auth.AuthIdentityReadPort;
 import pbl6.ctsv.auth.AuthUserManagementPort;
 import pbl6.ctsv.foundation.api.FoundationSyncReadPort;
+import pbl6.ctsv.foundation.api.SigningIdentityMutationGuard;
+import pbl6.ctsv.foundation.api.SigningIdentityPort;
+import pbl6.ctsv.foundation.authz.admin.SigningIdentityReader;
 import pbl6.ctsv.foundation.authz.admin.UserAdminService;
 import pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode;
 import pbl6.ctsv.foundation.authz.admin.AuthzAdminHttp;
@@ -112,12 +115,20 @@ public class AuthzConfiguration {
 
     @Bean
     @ConditionalOnProperty(name = "ctsv.auth.enabled", havingValue = "true")
+    SigningIdentityPort signingIdentityPort(JdbcTemplate jdbc, AuthzAdminSupport support,
+            AdminProtectionGuard adminGuard, AuthzGrantReader grantReader) {
+        return new SigningIdentityReader(jdbc, support, adminGuard, grantReader);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "ctsv.auth.enabled", havingValue = "true")
     AuthzIdentityAdminService authzIdentityAdminService(
             JdbcTemplate jdbc,
             AuthIdentityReadPort authReadPort,
             AdminProtectionGuard adminGuard,
-            AuthzAdminSupport support) {
-        return new AuthzIdentityAdminService(jdbc, authReadPort, adminGuard, support);
+            AuthzAdminSupport support,
+            ObjectProvider<SigningIdentityMutationGuard> signingGuards) {
+        return new AuthzIdentityAdminService(jdbc, authReadPort, adminGuard, support, signingGuards.stream().toList());
     }
 
     @Bean
@@ -168,6 +179,11 @@ public class AuthzConfiguration {
                 urlPatterns.add(prefix);
             }
         }
+        var signing = new CorsConfiguration(policy);
+        signing.addAllowedHeader("X-CSRF-Protection");
+        String documents = "/api/ctsv/drl/van-ban";
+        source.registerCorsConfiguration(documents + "/**", signing);
+        urlPatterns.add(documents + "/*");
         var registration = new FilterRegistrationBean<>(new CorsFilter(source));
         registration.setOrder(CORS_FILTER_ORDER);
         registration.setUrlPatterns(urlPatterns);

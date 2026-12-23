@@ -14,6 +14,7 @@ import { meetingDraft, meetingPatch, type MeetingDraft } from './meetingModel';
 import styles from './Dossier.module.css';
 import pageStyles from '../personal/Personal.module.css';
 import drl from '../shared/DrlChrome.module.css';
+import { SigningPanel } from './SigningPanel';
 
 export type ClassSection = 'assessment' | 'meeting' | 'dossier';
 export const CLASS_TABS = [{ id: 'assessment' as const, label: 'Chấm điểm' }, { id: 'meeting' as const, label: 'Họp lớp' }, { id: 'dossier' as const, label: 'Hồ sơ' }];
@@ -50,6 +51,7 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
   const [leaveUrl, setLeaveUrl] = useState<string>();
   const [approvedUrl, setApprovedUrl] = useState<string>();
   const [fileId, setFileId] = useState<string>();
+  const [signingDocumentId, setSigningDocumentId] = useState<string>();
   const [confirmGeneration, setConfirmGeneration] = useState(false);
   const [focusTarget, setFocusTarget] = useState<string>();
   const writing = useRef(false), active = useRef(true), feedback = useRef<HTMLDivElement>(null);
@@ -202,6 +204,8 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
     }
   }
   const selected = dossier.data?.documents.find(document => document.file.fileId === fileId && document.allowedActions.includes('viewAttachment') && document.file.allowedActions.includes('viewAttachment'));
+  const signingDocument = dossier.data?.documents.find(document => document.documentId === signingDocumentId);
+  const canSignSelected = !!selected?.allowedActions.includes('sign');
   const tabs = <EditorialTabs<ClassSection> baseId="drl-class-section" ariaLabel="Công việc của lớp" activeTab={section} tabs={CLASS_TABS}
     onSelect={next => navigate(sectionUrl(next), next === 'assessment')} />;
   return <section className={pageStyles.page}>
@@ -320,10 +324,11 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
           {dossier.error && <div role="alert">{classFailure(dossier.error)} <button type="button" className={kit.btn} onClick={refresh}>Thử đọc lại hồ sơ</button></div>}
           {dirty && <p role="status">Còn thay đổi chưa lưu. Trở lại Họp lớp để lưu hoặc bỏ thay đổi trước khi lập hồ sơ.</p>}
           {dossier.data && (dossier.data.dossierCreatedAt ? <>
-            {selected ? <>
+            {signingDocument ? <SigningPanel client={client} documentId={signingDocument.documentId} onBack={() => { setSigningDocumentId(undefined); setRevision(value => value + 1); }} /> : selected ? <>
               <div className={styles.readerHeader}>
                 <button type="button" className={kit.btn} onClick={() => setFileId(undefined)}>Về danh sách văn bản</button>
                 <span>{selected.title}</span>
+                {canSignSelected && <button type="button" className={kit.btn + ' ' + kit.btnPrimary} onClick={() => setSigningDocumentId(selected.documentId)}>Mở ký</button>}
               </div>
               <PdfViewer client={client} fileId={selected.file.fileId} title={selected.title} fileName={selected.file.fileName} expectedSha256={selected.file.sha256} />
             </> : <>
@@ -335,7 +340,8 @@ export function ClassDossierPage({ client, classId, section, sectionUrl, listUrl
                     <td>{document.title}</td>
                     <td>{document.file.pageCount ?? 'Chưa có thông tin'}</td>
                     <td>{document.allowedActions.includes('viewAttachment') && document.file.allowedActions.includes('viewAttachment')
-                      ? <button type="button" className={drl.tableLink} aria-label={'Xem ' + document.title} onClick={() => setFileId(document.file.fileId)}>Xem</button> : 'Chưa được phép xem'}</td>
+                      ? <div className={styles.actions}><button type="button" className={drl.tableLink} aria-label={'Xem ' + document.title} onClick={() => setFileId(document.file.fileId)}>Xem</button>
+                        {document.allowedActions.includes('sign') && <button type="button" className={drl.tableLink} aria-label={'Mở ký ' + document.title} onClick={() => setSigningDocumentId(document.documentId)}>Ký</button>}</div> : 'Chưa được phép xem'}</td>
                   </tr>)}</tbody>
                 </table>
               </div>

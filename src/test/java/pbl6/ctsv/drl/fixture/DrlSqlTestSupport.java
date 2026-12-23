@@ -26,6 +26,19 @@ public final class DrlSqlTestSupport {
         return new JdbcTemplate(new SingleConnectionDataSource(connection, true));
     }
 
+    /** Close only a synthetic CHECK committed for a second session to observe. */
+    public static int closeSigningCheck(JdbcTemplate db, long actor, long command) {
+        return db.update("""
+                UPDATE l SET TrangThai='FAILED', KetThuc=CapNhat,
+                    HttpGoc=409, KetQuaGoc='DRL_SIGNING_CERTIFICATE_INVALID'
+                FROM dbo.RLLenhKy l
+                WHERE l.ID=? AND l.NguoiDungID=? AND l.TrangThai='IN_PROGRESS' AND l.GiaiDoan='CHECK'
+                    AND l.KetThuc IS NULL AND l.LanTaiLenID IS NULL AND l.LanKyID IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM dbo.lan_goi_dich_vu_ky WHERE buoc_ky_id=l.BuocKyID)
+                    AND NOT EXISTS (SELECT 1 FROM dbo.bien_nhan_ky WHERE buoc_ky_id=l.BuocKyID)
+                """, command, actor);
+    }
+
     public static void inRollback(DataSource source, SqlTransaction scenario) throws Exception {
         try (var connection = source.getConnection()) {
             connection.setAutoCommit(false);

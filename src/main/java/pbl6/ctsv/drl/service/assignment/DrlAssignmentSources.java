@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import pbl6.ctsv.drl.dto.assignment.DrlAssignmentResponse.Person;
+import pbl6.ctsv.drl.dto.roster.DrlRosterFilter.Role;
 import pbl6.ctsv.drl.reference.DrlReferenceData.AssignmentStaff;
 import pbl6.ctsv.drl.reference.DrlReferenceData.EvaluationClass;
 import pbl6.ctsv.drl.reference.DrlReferenceData;
@@ -52,6 +53,16 @@ final class DrlAssignmentSources {
 
         Map<Long, EvaluationClass> leaders() {
             return current == null ? Map.of() : current.leaders();
+        }
+
+        Long assignedUser(Scope scope, Role role) {
+            if (role == Role.LEADER) {
+                var leader = scope.leaderStudentId() == null ? null : leaders().get(scope.leaderStudentId());
+                return leader == null ? null : leader.userId();
+            }
+            Long id = assignedStaff(scope, role);
+            var member = id == null ? null : staff.get(id);
+            return member == null ? null : member.userId();
         }
 
         Choice leader(Scope scope) {
@@ -125,6 +136,26 @@ final class DrlAssignmentSources {
         this.references = references;
         this.students = students;
         this.staff = staff;
+    }
+
+    static Long assignedStaff(Scope scope, Role role) {
+        return switch (role) {
+            case LEADER -> null;
+            case ADVISOR -> scope.advisorStaffId();
+            case REPRESENTATIVE -> scope.representativeStaffId();
+        };
+    }
+
+    /** The options endpoint only needs the current recipient's login before it searches for candidates. */
+    Long assignedUser(VerifiedSourceContext source, long semesterId, Scope scope, Role role) {
+        if (role == Role.LEADER) {
+            Long id = scope.leaderStudentId();
+            var leader = id == null ? null : references.findEvaluationClasses(source, semesterId, List.of(id)).students().get(id);
+            return leader == null ? null : leader.userId();
+        }
+        Long id = assignedStaff(scope, role);
+        var member = id == null ? null : staff.staffIdentities(Set.of(id)).get(id);
+        return member == null ? null : member.userId();
     }
 
     Facts load(VerifiedSourceContext source, long semesterId, List<Scope> scopes) {

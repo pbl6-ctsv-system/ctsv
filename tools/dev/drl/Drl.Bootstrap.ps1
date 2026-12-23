@@ -84,20 +84,35 @@ function Provision([string]$Tab,[string]$ProfileId,[string]$Code){
     if($Code -cnotmatch '^[0-9]{1,20}$'){throw 'Business login must equal a numeric source student/staff code.'}
     $name="$Tab`:$ProfileId"
     if(-not $ledger['accounts'].ContainsKey($name)){
-        $pw='Drl120!aA1'+[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+        $pw=$Code
         $ledger['accounts'][$name]=@{tab=$Tab;profileId=$ProfileId;username=$Code;passwordProtected=(Protect-DevSecret $pw);accountId=$null}
         $pw=$null;Save-Ledger
     }
     $record=$ledger['accounts'][$name]
     if($record['username'] -cne $Code){throw 'Source code changed after account preparation.'}
     if(-not $record['accountId']){
-        $pw=Open-DevSecret $record['passwordProtected']
-        try{$created=(Http $admin "$users/tai-khoan" 'POST' @{tab=$Tab;profileId=$ProfileId;email=$null;initialPassword=$pw;reason='DEV V120: chuẩn bị tài khoản theo mã nguồn cho M1–M4'} (Key "account:$name")).Body}finally{$pw=$null}
-        if($created['username'] -cne $Code){throw 'Provisioning did not retain the source-code username.'}
-        $record['accountId']=$created['accountId'];Save-Ledger
+        $profiles=@((Read-All $admin "$users`?tab=$Tab&keyword=$Code") | Where-Object {$_['tab'] -ceq $Tab -and $_['profileId'] -ceq $ProfileId -and $_['code'] -ceq $Code})
+        if($profiles.Count -gt 1){throw 'Existing source profile has multiple account links.'}
+        if($profiles.Count -eq 1 -and $profiles[0]['accountId']){
+            $accountResponse=Http $admin "$users/tai-khoan/$($profiles[0]['accountId'])"
+            $account=$accountResponse.Body
+            $link=@($account['profiles'] | Where-Object {$_['profileType'] -ceq $Tab -and $_['profileId'] -ceq $ProfileId -and $_['code'] -ceq $Code -and $_['authVerified'] -and $_['identityLinked']})
+            if($account['status'] -cne 'ACTIVE' -or $account['username'] -cne $Code -or $link.Count -ne 1){throw 'Existing bootstrap account is not active or has changed.'}
+            $password=Open-DevSecret $record['passwordProtected']
+            try{
+                Http $admin "$users/tai-khoan/$($profiles[0]['accountId'])/mat-khau" 'PUT' @{newPassword=$password;reason='DEV V125: đồng bộ mật khẩu theo mã nguồn'} '' $accountResponse.Tag | Out-Null
+            }finally{$password=$null}
+            $record['accountId']=$profiles[0]['accountId'];Save-Ledger
+        }else{
+            $password=Open-DevSecret $record['passwordProtected']
+            try{$created=(Http $admin "$users/tai-khoan" 'POST' @{tab=$Tab;profileId=$ProfileId;email=$null;initialPassword=$password;reason='DEV V125: chuẩn bị tài khoản theo mã nguồn cho M1–M4'} (Key "account:$name")).Body}finally{$password=$null}
+            if($created['username'] -cne $Code){throw 'Provisioning did not retain the source-code username.'}
+            $record['accountId']=$created['accountId'];Save-Ledger
+        }
     }
     $account=(Http $admin "$users/tai-khoan/$($record['accountId'])").Body
-    if($account['status'] -cne 'ACTIVE' -or $account['username'] -cne $Code){throw 'Saved bootstrap account is no longer active or has changed.'}
+    $link=@($account['profiles'] | Where-Object {$_['profileType'] -ceq $Tab -and $_['profileId'] -ceq $ProfileId -and $_['code'] -ceq $Code -and $_['authVerified'] -and $_['identityLinked']})
+    if($account['status'] -cne 'ACTIVE' -or $account['username'] -cne $Code -or $link.Count -ne 1){throw 'Saved bootstrap account is no longer active or has changed.'}
     return $record
 }
 function Assert-Source {
@@ -131,11 +146,19 @@ function Ensure-Round($Manager,[string]$SemesterCode,[string]$Code,[string]$Form
     if($match.Count -ne 1){throw 'Expected one current source semester.'}
     if(-not $ledger['rounds'].ContainsKey($Code)){
         $existing=(Http $Manager "$rounds`?semesterId=$($match[0]['semesterId'])&page=0&size=100").Body
-        if(@($existing['items']).Count){throw 'Semester already has a round outside the new bootstrap ledger.'}
-        $now=[datetime]::UtcNow
-        $ledger['rounds'][$Code]=@{roundId=$null;body=@{roundCode=$Code;title=$(if($School){'ĐRL toàn trường kỳ '+$SemesterCode}else{'ĐRL lớp đại diện M2–M4 kỳ '+$SemesterCode});semesterId=$match[0]['semesterId'];formVersionId=$FormId;schedule=@{selfStartAt=$now.AddMinutes(5).ToString('o');commonSelfDeadline=$now.AddDays(30).ToString('o');classStartAt=$now.AddDays(31).ToString('o');classDeadline=$now.AddDays(60).ToString('o')}}};Save-Ledger
+        $existingMatches=@(@($existing['items']) | Where-Object {$_['roundCode'] -ceq $Code -or $_['code'] -ceq $Code})
+        if($existingMatches.Count -gt 1){throw 'Semester has multiple rounds with the requested code.'}
+        if($existingMatches.Count -eq 1){
+            $ledger['rounds'][$Code]=@{roundId=$existingMatches[0]['roundId'];reusedExisting=$true};Save-Ledger
+        }elseif(@($existing['items']).Count){
+            throw 'Semester already has a round outside the new bootstrap ledger.'
+        }else{
+            $now=[datetime]::UtcNow
+            $ledger['rounds'][$Code]=@{roundId=$null;createdByBootstrap=$true;body=@{roundCode=$Code;title=$(if($School){'ĐRL toàn trường kỳ '+$SemesterCode}else{'ĐRL lớp đại diện M2–M4 kỳ '+$SemesterCode});semesterId=$match[0]['semesterId'];formVersionId=$FormId;schedule=@{selfStartAt=$now.AddMinutes(5).ToString('o');commonSelfDeadline=$now.AddDays(30).ToString('o');classStartAt=$now.AddDays(31).ToString('o');classDeadline=$now.AddDays(60).ToString('o')}}};Save-Ledger
+        }
     }
     $record=$ledger['rounds'][$Code]
+    if(-not $record.ContainsKey('createdByBootstrap') -and -not $record.ContainsKey('reusedExisting')){$record['reusedExisting']=$true;Save-Ledger}
     if(-not $record['roundId']){$record['roundId']=(Http $Manager $rounds 'POST' $record['body'] (Key "round:$Code")).Body['roundId'];Save-Ledger}
     $id=$record['roundId'];$base="$rounds/$id"
     $index=(Http $Manager "$base/danh-sach-xet/tong-hop").Body
@@ -232,7 +255,10 @@ try{
     $school=Ensure-Round $manager '2510' 'DRL-2510-01' $form[0]['formVersionId'] $true
     if($school['scope']['studentCount'] -ne 14287 -or $school['scope']['classCount'] -ne 396 -or $school['scope']['facultyCount'] -ne 9){throw 'School2510 roster differs from the verified source baseline.'}
     $sample=Ensure-Round $manager '2520' 'DRL-2520-M2' $form[0]['formVersionId'] $false
-    if($sample['scope']['studentCount'] -ne 6 -or $sample['scope']['classCount'] -ne 3 -or $sample['scope']['facultyCount'] -ne 2){throw 'Representative2520 scope must be six students/three classes/two faculties.'}
+    $sampleRecord=$ledger['rounds']['DRL-2520-M2']
+    if($sampleRecord['reusedExisting']){
+        if($sample['scope']['studentCount'] -lt 1 -or $sample['scope']['classCount'] -ne 3 -or $sample['scope']['facultyCount'] -ne 2){throw 'Reused Representative2520 scope must contain students in three classes across two faculties.'}
+    }elseif($sample['scope']['studentCount'] -ne 6 -or $sample['scope']['classCount'] -ne 3 -or $sample['scope']['facultyCount'] -ne 2){throw 'Representative2520 scope must be six students/three classes/two faculties.'}
     $sampleBase="$rounds/$($sample['roundId'])"
     $ballots=Read-All $manager "$sampleBase/danh-sach-xet"
     foreach($p in $ballots){Provision 'student' $p['studentId'] $p['studentCode'] | Out-Null}

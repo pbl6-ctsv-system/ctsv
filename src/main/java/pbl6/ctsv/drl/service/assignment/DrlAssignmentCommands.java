@@ -32,7 +32,12 @@ import pbl6.ctsv.foundation.api.FoundationSyncReadPort.ReadUnavailable;
 
 /** Owns the transaction from the source gate through the audit and the final representation. */
 public final class DrlAssignmentCommands {
-    private record Locked(Snapshot snapshot, Representation current) {}
+    private record Locked(Snapshot snapshot, Representation current) {
+        void requireUnblocked(Role role) {
+            var user = current.facts().assignedUser(snapshot.rows().getFirst(), role);
+            DrlAssignmentViews.requireUnblocked(snapshot, role, user);
+        }
+    }
 
     private final TransactionTemplate transaction;
     private final FoundationAuthzPort authz;
@@ -173,10 +178,10 @@ public final class DrlAssignmentCommands {
                 throw DrlProblem.invalidRosterAssignments(missing);
             }
             if (leaderChanged) {
-                DrlAssignmentViews.requireUnblocked(snapshot, Role.LEADER);
+                locked.requireUnblocked(Role.LEADER);
             }
             if (advisorChanged) {
-                DrlAssignmentViews.requireUnblocked(snapshot, Role.ADVISOR);
+                locked.requireUnblocked(Role.ADVISOR);
             }
         }
         // Correct each position independently. Opening still validates every saved assignment.
@@ -201,7 +206,7 @@ public final class DrlAssignmentCommands {
             throw DrlProblem.noChange();
         }
         if (open) {
-            DrlAssignmentViews.requireUnblocked(snapshot, Role.REPRESENTATIVE);
+            locked.requireUnblocked(Role.REPRESENTATIVE);
         }
         var proposed = new FacultyPerson(before.facultyId(), representativeId);
         validator.requireValidEdit(snapshot.source(), snapshot.round().semesterId(), List.of(), List.of(proposed),

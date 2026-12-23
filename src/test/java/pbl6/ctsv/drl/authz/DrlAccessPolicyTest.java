@@ -42,6 +42,16 @@ class DrlAccessPolicyTest {
     }
 
     @Test
+    void signingClassAssignmentDoesNotInferThePersonalOwnerFromTheClassLeader() {
+        var caller = new UserIdentity(12, 22L, 31L);
+        var signingAssignment = new Assignment(RoundStatus.OPEN, null, 22L, 31L, 32L);
+
+        assertThat(DrlAccessPolicy.resolve(caller, CA_NHAN, signingAssignment).roles()).isEmpty();
+        assertThat(DrlAccessPolicy.resolve(caller, LOP, signingAssignment).roles())
+                .containsExactlyInAnyOrder(LOP_TRUONG, GVCN);
+    }
+
+    @Test
     void facultyScopeRequiresTheRepresentativeOfThatFacultyRound() {
         var representative = new UserIdentity(12, null, 32L);
         var assignedFaculty = new Assignment(RoundStatus.OPEN, 21L, 22L, 31L, 32L);

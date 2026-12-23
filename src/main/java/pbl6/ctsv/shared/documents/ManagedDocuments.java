@@ -60,15 +60,19 @@ public class ManagedDocuments {
     private final JdbcTemplate jdbc;
     private final ManagedFiles files;
 
-    private static final String VERIFIED_PDF = """
-            SELECT TOP(1) k.so_trang_pdf FROM dbo.lan_kiem_tra_tep k
-            WHERE k.tep_dinh_kem_id=t.id AND k.trang_thai_toan_ven=N'verified'
+    static final String VERIFIED_PDF_CONDITION = """
+            k.tep_dinh_kem_id=t.id AND k.trang_thai_toan_ven=N'verified'
                 AND k.trang_thai_cau_truc_pdf=N'valid' AND k.pdf_co_mat_khau=0
                 AND k.kieu_noi_dung_thuc_te=N'application/pdf' AND t.kieu_noi_dung=N'application/pdf'
                 AND k.sha256_mong_doi=t.sha256 AND k.sha256_thuc_te=t.sha256
                 AND k.kich_thuoc_thuc_te=t.kich_thuoc_tep AND k.so_trang_pdf>0
-            ORDER BY k.so_thu_tu DESC,k.id DESC
             """;
+
+    private static final String VERIFIED_PDF = """
+            SELECT TOP(1) k.so_trang_pdf FROM dbo.lan_kiem_tra_tep k
+            WHERE %s
+            ORDER BY k.so_thu_tu DESC,k.id DESC
+            """.formatted(VERIFIED_PDF_CONDITION);
 
     private static final String SAFE_SLOT = """
             r.trang_thai = N'prepared' AND b.trang_thai = N'prepared'
@@ -168,6 +172,21 @@ public class ManagedDocuments {
     }
 
     public List<Document> describe(String moduleCode, Collection<Long> versionIds) {
+        var result = describeVersions(moduleCode, versionIds);
+        if (result.stream().map(Document::versionId).distinct().count() != result.size()) {
+            throw conflict();
+        }
+        return result;
+    }
+
+    /** Batch readers must treat each omitted version as unavailable, including ambiguous requests. */
+    public List<Document> describeUnambiguous(String moduleCode, Collection<Long> versionIds) {
+        var result = describeVersions(moduleCode, versionIds);
+        var counts = result.stream().collect(Collectors.groupingBy(Document::versionId, Collectors.counting()));
+        return result.stream().filter(document -> counts.get(document.versionId()) == 1).toList();
+    }
+
+    private List<Document> describeVersions(String moduleCode, Collection<Long> versionIds) {
         requireTransaction();
         module(moduleCode);
         var ids = ids(versionIds);
@@ -205,9 +224,6 @@ public class ManagedDocuments {
                 rs.getLong("file_id"), rs.getString("ten_tep"), rs.getLong("kich_thuoc_tep"),
                 rs.getString("sha256"), rs.getObject("so_trang_pdf", Integer.class), rs.getString("sha256_tap_du_lieu"),
                 slots.getOrDefault(rs.getLong("version_id"), List.of())), moduleCode, json);
-        if (result.stream().map(Document::versionId).distinct().count() != result.size()) {
-            throw conflict();
-        }
         return List.copyOf(result);
     }
 
@@ -228,6 +244,112 @@ public class ManagedDocuments {
             throw conflict();
         }
         return describe(moduleCode, versions).stream().findFirst();
+    }
+
+    /** Resolves a frozen document when the caller has either its original file or a verified signed output file. */
+    public Optional<Document> findByAnyFile(String moduleCode, long fileId) {
+        requireTransaction();
+        module(moduleCode);
+        if (fileId < 1) {
+            throw invalid();
+        }
+        var original = jdbc.queryForList("""
+                SELECT DISTINCT p.id
+                FROM dbo.phien_ban_van_ban p
+                JOIN dbo.van_ban v ON v.id=p.van_ban_id
+                LEFT JOIN dbo.yeu_cau_ky r ON r.phien_ban_van_ban_id=p.id
+                LEFT JOIN dbo.tep_ket_qua_ky o ON o.yeu_cau_ky_id=r.id AND o.trang_thai_toan_ven=N'verified'
+                LEFT JOIN dbo.bien_nhan_ky n ON n.id=o.bien_nhan_ky_id AND n.duoc_chon=1
+                WHERE v.ma_phan_he=? AND (p.tep_goc_id=? OR (n.id IS NOT NULL AND o.tep_dinh_kem_id=?))
+                """, Long.class, moduleCode, fileId, fileId);
+        if (original.isEmpty()) {
+            return Optional.empty();
+        }
+        if (original.size() != 1) {
+            throw conflict();
+        }
+        return describe(moduleCode, original).stream().findFirst();
+    }
+
+    /** Finds the latest frozen version of one document without exposing Shared tables to a consumer. */
+    public Optional<Document> findByDocument(String moduleCode, long documentId) {
+        requireTransaction();
+        module(moduleCode);
+        if (documentId < 1) {
+            throw invalid();
+        }
+        var versions = jdbc.queryForList("""
+                SELECT TOP(1) p.id FROM dbo.phien_ban_van_ban p
+                JOIN dbo.van_ban v ON v.id=p.van_ban_id
+                WHERE v.ma_phan_he=? AND v.id=?
+                ORDER BY p.so_phien_ban DESC,p.id DESC
+                """, Long.class, moduleCode, documentId);
+        return versions.isEmpty() ? Optional.empty() : describe(moduleCode, versions).stream().findFirst();
+    }
+
+    /** Resolves the latest verified output of a signing request, falling back to the frozen original. */
+    public Optional<Document> current(String moduleCode, long versionId) {
+        requireTransaction();
+        module(moduleCode);
+        var original = describe(moduleCode, List.of(versionId)).stream().findFirst();
+        if (original.isEmpty()) {
+            return Optional.empty();
+        }
+        var output = jdbc.query("""
+                SELECT TOP(1) t.id,t.ten_tep,t.kich_thuoc_tep,t.sha256,checks.so_trang_pdf
+                FROM dbo.yeu_cau_ky r
+                JOIN dbo.tep_ket_qua_ky o ON o.yeu_cau_ky_id=r.id
+                JOIN dbo.bien_nhan_ky n ON n.id=o.bien_nhan_ky_id AND n.duoc_chon=1
+                JOIN dbo.tep_dinh_kem t ON t.id=o.tep_dinh_kem_id
+                OUTER APPLY (SELECT TOP(1) k.so_trang_pdf FROM dbo.lan_kiem_tra_tep k
+                             WHERE %s ORDER BY k.so_thu_tu DESC,k.id DESC) checks
+                WHERE r.phien_ban_van_ban_id=? AND o.trang_thai_toan_ven=N'verified'
+                  AND t.trang_thai_luu_tru=N'available'
+                ORDER BY n.thoi_diem_ky DESC,n.id DESC
+                """.formatted(VERIFIED_PDF_CONDITION), (rs, index) ->
+                new FileView(rs.getLong("id"), rs.getString("ten_tep"), rs.getLong("kich_thuoc_tep"),
+                        rs.getString("sha256"), rs.getObject("so_trang_pdf", Integer.class)), versionId).stream().findFirst();
+        if (output.isEmpty()) {
+            return original;
+        }
+        var base = original.get();
+        var file = output.get();
+        return Optional.of(new Document(base.documentId(), base.versionId(), base.requestId(), base.type(), base.title(),
+                file.id(), file.name(), file.size(), file.sha256(), file.pageCount(), base.snapshotSha256(), base.slots()));
+    }
+
+    private record FileView(long id, String name, long size, String sha256, Integer pageCount) {}
+
+    /** The caller supplies the ordered input and selected identifiers. A broken link must not expose older bytes. */
+    public Document signedOutput(String moduleCode, Document input, long slotId, long callId, long receiptId, long resultId) {
+        requireTransaction();
+        module(moduleCode);
+        return jdbc.query("""
+                SELECT t.id,t.ten_tep,t.kich_thuoc_tep,t.sha256,k.so_trang_pdf
+                FROM dbo.van_ban v
+                JOIN dbo.phien_ban_van_ban p ON p.van_ban_id=v.id
+                JOIN dbo.yeu_cau_ky r ON r.phien_ban_van_ban_id=p.id
+                JOIN dbo.buoc_ky b ON b.yeu_cau_ky_id=r.id AND b.trang_thai='signed'
+                JOIN dbo.lan_goi_dich_vu_ky a ON a.yeu_cau_ky_id=r.id AND a.buoc_ky_id=b.id
+                    AND a.loai_thao_tac='SIGN' AND a.co_the_da_thay_doi_ben_ngoai=0
+                JOIN dbo.bien_nhan_ky n ON n.lan_goi_id=a.id AND n.buoc_ky_id=b.id
+                    AND n.yeu_cau_ky_id=r.id AND n.duoc_chon=1 AND n.trang_thai_chu_ky_phia_ca='valid'
+                    AND n.sha256_van_ban=a.sha256_dau_vao_du_kien AND n.sha256_pdf_da_ky=a.sha256_pdf_phan_hoi
+                JOIN dbo.tep_ket_qua_ky o ON o.yeu_cau_ky_id=r.id AND o.bien_nhan_ky_id=n.id
+                    AND o.trang_thai_toan_ven='verified'
+                JOIN dbo.lan_kiem_tra_tep k ON k.id=o.lan_kiem_tra_tep_id AND k.tep_ket_qua_ky_id=o.id
+                    AND k.trang_thai_kiem_tra_chu_ky=o.trang_thai_kiem_tra_chu_ky
+                JOIN dbo.tep_dinh_kem t ON t.id=o.tep_dinh_kem_id AND t.trang_thai_luu_tru='available'
+                    AND t.sha256=n.sha256_pdf_da_ky AND %s
+                WHERE v.ma_phan_he=? AND v.id=? AND p.id=? AND r.id=? AND b.id=? AND a.id=? AND n.id=? AND o.id=?
+                  AND a.tep_dau_vao_id=? AND n.sha256_van_ban=? AND t.pham_vi_hien_thi=?
+                """.formatted(VERIFIED_PDF_CONDITION), (rs, index) -> new Document(input.documentId(),
+                input.versionId(), input.requestId(), input.type(), input.title(), rs.getLong("id"),
+                rs.getString("ten_tep"), rs.getLong("kich_thuoc_tep"), rs.getString("sha256"),
+                rs.getInt("so_trang_pdf"), input.snapshotSha256(), input.slots()), moduleCode, input.documentId(),
+                input.versionId(), input.requestId(), slotId, callId, receiptId, resultId, input.fileId(), input.sha256(),
+                "module:" + moduleCode.toLowerCase(Locale.ROOT))
+                .stream().findFirst().orElseThrow(ManagedDocuments::conflict);
     }
 
     /** Batched proof for overview rendering; the writer must check again under its locks. */
@@ -329,7 +451,7 @@ public class ManagedDocuments {
         return Set.copyOf(values);
     }
 
-    private static String jsonIds(Collection<Long> values) {
+    static String jsonIds(Collection<Long> values) {
         return values.stream().sorted().map(String::valueOf).collect(Collectors.joining(",", "[", "]"));
     }
 
@@ -350,7 +472,7 @@ public class ManagedDocuments {
         return value != null && value.matches("[a-f0-9]{64}");
     }
 
-    private static void requireTransaction() {
+    static void requireTransaction() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Document metadata requires the caller transaction");
         }
@@ -360,7 +482,7 @@ public class ManagedDocuments {
         return new Problem(400, "VALIDATION_ERROR");
     }
 
-    private static Problem conflict() {
+    static Problem conflict() {
         return new Problem(409, "DOCUMENT_STATE_CONFLICT");
     }
 }

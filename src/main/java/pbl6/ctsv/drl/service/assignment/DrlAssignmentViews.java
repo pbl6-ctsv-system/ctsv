@@ -44,8 +44,8 @@ final class DrlAssignmentViews {
 
     static Classroom classroom(Round round, Scope scope, Facts facts, Prepared prepared) {
         var rows = List.of(scope);
-        var leader = position(round, facts.leader(scope), Role.LEADER, rows, prepared);
-        var advisor = position(round, facts.advisor(scope), Role.ADVISOR, rows, prepared);
+        var leader = position(round, facts.leader(scope), Role.LEADER, rows, prepared, facts);
+        var advisor = position(round, facts.advisor(scope), Role.ADVISOR, rows, prepared, facts);
         return new Classroom(Long.toString(round.id()), round.status(), scope.classRoundId().toString(),
                 Long.toString(scope.facultyRoundId()), scope.evaluationClassId().toString(),
                 facts.className(scope.evaluationClassId()), scope.ballotCount(), scope.hasCombinedStudents(),
@@ -56,14 +56,14 @@ final class DrlAssignmentViews {
 
     static Faculty faculty(Round round, List<Scope> rows, Facts facts, Prepared prepared) {
         Scope scope = rows.getFirst();
-        var representative = position(round, facts.representative(scope), Role.REPRESENTATIVE, rows, prepared);
+        var representative = position(round, facts.representative(scope), Role.REPRESENTATIVE, rows, prepared, facts);
         return new Faculty(Long.toString(round.id()), round.status(), Long.toString(scope.facultyRoundId()),
                 Long.toString(scope.facultyId()), facts.facultyName(scope.facultyId()), representative,
                 representative.allowedActions());
     }
 
-    private static Position position(Round round, Choice choice, Role role, List<Scope> rows, Prepared prepared) {
-        String block = blockedBy(round, role, rows, prepared);
+    private static Position position(Round round, Choice choice, Role role, List<Scope> rows, Prepared prepared, Facts facts) {
+        String block = blockedBy(round, role, rows, prepared, facts.assignedUser(rows.getFirst(), role));
         List<String> actions = List.of();
         if (!"SCOPE_CHANGED".equals(choice.issue()) && block == null && round.status() != RoundStatus.PUBLISHED) {
             actions = List.of(round.status() == RoundStatus.DRAFT ? "update" : "reassign");
@@ -71,8 +71,8 @@ final class DrlAssignmentViews {
         return new Position(choice.assigned(), choice.issue(), block, actions);
     }
 
-    static void requireUnblocked(Snapshot snapshot, Role role) {
-        String block = blockedBy(snapshot.round(), role, snapshot.rows(), snapshot.prepared());
+    static void requireUnblocked(Snapshot snapshot, Role role, Long assignedUser) {
+        String block = blockedBy(snapshot.round(), role, snapshot.rows(), snapshot.prepared(), assignedUser);
         if (block != null) {
             String field = switch (role) {
                 case LEADER -> "leaderStudentId";
@@ -83,22 +83,22 @@ final class DrlAssignmentViews {
         }
     }
 
-    private static String blockedBy(Round round, Role role, List<Scope> rows, Prepared prepared) {
+    private static String blockedBy(Round round, Role role, List<Scope> rows, Prepared prepared, Long assignedUser) {
         if (round.status() != RoundStatus.OPEN) {
             return null;
         }
         if (role == Role.REPRESENTATIVE) {
-            if (rows.stream().anyMatch(row -> row.facultySigned() || row.facultySubmitted())) {
+            if (rows.stream().anyMatch(row -> row.facultySigned() || row.facultySubmitted() || prepared.signed(row, role))) {
                 return "SIGNED";
             }
             return rows.stream().anyMatch(row -> row.hasSummary()
-                    && !prepared.editable(row.classRoundId(), role)) ? "SIGNING_UNVERIFIED" : null;
+                    && !prepared.editable(row, role, assignedUser)) ? "SIGNING_UNVERIFIED" : null;
         }
         Scope classroom = rows.getFirst();
-        if (classroom.submitted() || (role == Role.ADVISOR && classroom.advisorConfirmed())) {
+        if (classroom.submitted() || (role == Role.ADVISOR && classroom.advisorConfirmed()) || prepared.signed(classroom, role)) {
             return "SIGNED";
         }
-        return classroom.hasDocuments() && !prepared.editable(classroom.classRoundId(), role)
+        return classroom.hasDocuments() && !prepared.editable(classroom, role, assignedUser)
                 ? "SIGNING_UNVERIFIED" : null;
     }
 }

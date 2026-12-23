@@ -80,7 +80,8 @@ public final class CaSigningSequence {
         catch(IOException e){return new Result(document,sideEffect?"UNKNOWN":"FAILED",evidence,"CA_EVIDENCE_WRITE_FAILED");}
     }
     private CaSignerBinding.Signer recheck(CaSignerBinding.Signer signer) {
-        var current=CaSignerBinding.bind(signer.email(),signer.certificate().user(),signer.certificate().id(),null,client.certificates(signer.email()),new Templates(signer.email(),List.of()),clock.instant());
+        var current=CaSignerBinding.bind(signer.email(),signer.certificate().user(),signer.certificate().id(),
+                client.certificates(signer.email()),clock.instant());
         if(!current.certificate().serialNumber().equals(signer.certificate().serialNumber()) || !current.name().equals(signer.name()))throw new CaFailure("CA_BINDING_CHANGED");
         return new CaSignerBinding.Signer(current.email(),current.name(),current.certificate(),null,signer.expectedFingerprint());
     }

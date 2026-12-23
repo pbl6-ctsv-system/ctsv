@@ -231,7 +231,7 @@ public final class AuthzWebAdvice implements ResponseBodyAdvice<Object> {
             Objects.requireNonNull(context, "context is required");
             request.setAttribute(REQUEST_ATTRIBUTE, context);
             if (context.identity() != null) {
-                FoundationAuthzRequestContext.bindIdentity(request, context.identity());
+                FoundationAuthzRequestContext.bindIdentity(request, context.identity(), context.principal().accountId());
             }
         }
 

@@ -91,6 +91,7 @@ export async function openDrlSession(t, {
   viewport = DESKTOP,
   profile = DEFAULT_PROFILE,
   permissions = ['drl.round.read', 'drl.round.manage'],
+  contextualAreas = {},
   login = false,
   handleApi,
 }) {
@@ -146,7 +147,7 @@ export async function openDrlSession(t, {
             identity: { userId: profile.accountId, studentId: null, staffId: '501' },
             authFunctions: ['ctsv.access'],
             platformPermissions: [],
-            contextualAreas: {},
+            contextualAreas,
             degradedModules: [],
             managementPermissions: { DRL: permissions },
           },

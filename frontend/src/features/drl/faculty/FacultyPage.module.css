@@ -1,0 +1,11 @@
+.page { display: grid; gap: var(--ed-sp-4); min-width: 0; max-width: 68rem; }
+.header { display: grid; gap: var(--ed-sp-1); }
+.header h1 { margin: 0; font-size: var(--ed-text-xl); color: var(--ed-text-1); }
+.header p { margin: 0; color: var(--ed-text-2); }
+.tableScroll { overflow-x: auto; }
+.table { min-width: 760px; width: 100%; }
+.table :is(th, td) { padding: 12px; border-bottom: 1px solid var(--ed-border); text-align: left; vertical-align: top; }
+.table th { color: var(--ed-text-2); font-size: var(--ed-text-sm); }
+.table td:first-child { font-variant-numeric: tabular-nums; }
+.empty { padding-block: var(--ed-sp-4); border-block: 1px solid var(--ed-border); color: var(--ed-text-2); }
+@media (max-width: 640px) { .table { min-width: 680px; } }

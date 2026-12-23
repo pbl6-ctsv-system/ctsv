@@ -1,0 +1,303 @@
+package pbl6.ctsv.drl.service.signing;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import pbl6.ctsv.drl.authz.DrlAccessPolicy;
+import pbl6.ctsv.drl.dto.DrlWire;
+import pbl6.ctsv.drl.dto.DrlWire.RoundStatus;
+import pbl6.ctsv.drl.dto.signing.DrlSigningResponse;
+import pbl6.ctsv.drl.dto.signing.DrlSigningResponse.ActiveAttempt;
+import pbl6.ctsv.drl.dto.signing.DrlSigningResponse.File;
+import pbl6.ctsv.drl.dto.signing.DrlSigningResponse.SignResult;
+import pbl6.ctsv.drl.dto.signing.DrlSigningResponse.SigningDocument;
+import pbl6.ctsv.drl.dto.signing.DrlSigningResponse.Slot;
+import pbl6.ctsv.drl.exception.DrlProblem;
+import pbl6.ctsv.drl.repository.DrlSqlSupport;
+import pbl6.ctsv.drl.repository.classroom.DrlClassRepository;
+import pbl6.ctsv.drl.repository.dossier.DrlDossierRepository;
+import pbl6.ctsv.drl.repository.signing.DrlSigningLedger;
+import pbl6.ctsv.drl.service.dossier.DrlDossierService;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
+import pbl6.ctsv.foundation.api.SigningIdentityPort;
+import pbl6.ctsv.foundation.api.SigningIdentityPort.SigningIdentity;
+import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode;
+import pbl6.ctsv.shared.ca.CaPdfPreflight;
+import pbl6.ctsv.shared.documents.ManagedDocuments;
+import pbl6.ctsv.shared.files.ManagedFiles;
+
+import static pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode.DRL;
+
+/** Direct request/response STUB signing. Provider I/O stays outside the SQL transactions. */
+public final class DrlSigningService {
+    public record View(SigningDocument document, String etag) {}
+    public record Outcome(SignResult result, int status, boolean replayed) {}
+    private record Target(DrlClassRepository.Classroom classroom, DrlDossierRepository.State dossier,
+                          long versionId, String layoutVersion, ManagedDocuments.Document document) {}
+    private record Admission(long attemptId, Target target, ManagedDocuments.Slot slot, SigningIdentity identity,
+                             UUID operation) {}
+
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate tx;
+    private final DrlClassRepository classes;
+    private final DrlDossierRepository dossiers;
+    private final DrlSigningLedger ledger;
+    private final FoundationAuthzPort authz;
+    private final SigningIdentityPort identities;
+    private final ManagedDocuments documents;
+    private final ManagedFiles files;
+    private final DrlSigningPort provider;
+    private final ObjectMapper mapper;
+    private final Clock clock;
+
+    public DrlSigningService(JdbcTemplate jdbc, PlatformTransactionManager manager, DrlClassRepository classes,
+                             DrlDossierRepository dossiers, DrlSigningLedger ledger, FoundationAuthzPort authz, SigningIdentityPort identities,
+                             ManagedDocuments documents, ManagedFiles files, DrlSigningPort provider,
+                             ObjectMapper mapper, Clock clock) {
+        this.jdbc = jdbc;
+        this.tx = new TransactionTemplate(manager);
+        this.classes = classes;
+        this.dossiers = dossiers;
+        this.ledger = ledger;
+        this.authz = authz;
+        this.identities = identities;
+        this.documents = documents;
+        this.files = files;
+        this.provider = provider;
+        this.mapper = mapper;
+        this.clock = clock;
+    }
+
+    public View get(UserIdentity actor, long documentId) {
+        return Objects.requireNonNull(tx.execute(status -> {
+            Target target = load(actor, documentId, false);
+            return view(actor, target);
+        }));
+    }
+
+    public Outcome sign(UserIdentity actor, UUID accountId, long documentId, long slotId,
+                        UUID key, String ifMatch) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Signing I/O requires a non-transactional caller");
+        }
+        Admission admission;
+        try {
+            admission = Objects.requireNonNull(tx.execute(status -> admit(actor, accountId, documentId, slotId, key, ifMatch)));
+        } catch (Replay replay) {
+            return replay.outcome;
+        }
+        try {
+            ManagedFiles.Pdf input = files.read(admission.target().document().fileId());
+            if (!Objects.equals(input.sha256(), admission.target().document().sha256())) {
+                throw DrlProblem.conflict("DRL_SIGNING_INTEGRITY_CONFLICT", "PDF hiện hành đã thay đổi.");
+            }
+            var signed = provider.sign(input.bytes(), input.sha256(), admission.slot(), actor,
+                    admission.identity().email(), provider.certificate(actor, admission.identity().email()));
+            ManagedFiles.Info output = files.store(DrlDossierService.FILE_SCOPE, admission.operation(), actor.userId(),
+                    signed.bytes(), input.name());
+            tx.executeWithoutResult(status -> {
+                classes.lockClass(admission.target().classroom(), true, "khoa".equals(admission.slot().role()));
+                ledger.completeStub(admission.attemptId(), actor.userId(), output, signed, clock.instant());
+            });
+            return new Outcome(new SignResult(Long.toString(admission.attemptId()), Long.toString(documentId),
+                    Long.toString(slotId), "SIGNED"), 200, false);
+        } catch (DrlProblem failure) {
+            tx.executeWithoutResult(status -> fail(admission.attemptId(), failure.status().value(), failure.errorCode()));
+            throw failure.recorded(false);
+        } catch (RuntimeException failure) {
+            tx.executeWithoutResult(status -> fail(admission.attemptId(), 502, "DRL_SIGNING_FAILED"));
+            throw DrlProblem.publicFailure(502, "DRL_SIGNING_FAILED").recorded(false);
+        }
+    }
+
+    private Admission admit(UserIdentity actor, UUID accountId, long documentId, long slotId, UUID key, String ifMatch) {
+        DrlSqlSupport.acquireCommandLock(jdbc, DrlSqlSupport.LockProbe.SIGNING,
+                "drl:sign:" + actor.userId() + ":" + key, "Could not lock signing command");
+        Target target = load(actor, documentId, true);
+        ManagedDocuments.Slot slot = target.document().slots().stream().filter(value -> value.id() == slotId)
+                .findFirst().orElseThrow(DrlProblem::notFound);
+        DynamicRoleCode role = DrlSigner.requireAssigned(actor, assignment(target), slot);
+        if (role == DynamicRoleCode.KHOA) {
+            if (target.dossier().submittedToFacultyAt() == null) throw DrlProblem.notFound();
+            requireDecision(role, "drl.unit.read");
+        }
+        requireDecision(role, "drl.signing.sign");
+        String fingerprint = fingerprint(documentId, slotId, ifMatch);
+        var old = ledger.find(actor.userId(), key);
+        if (old.isPresent()) {
+            if (!fingerprint.equals(old.get().fingerprint())) throw DrlProblem.conflict("IDEMPOTENCY_KEY_REUSED",
+                    "Idempotency-Key đã được dùng cho một ý định khác.");
+            if (old.get().originalStatus() != null) {
+                if (old.get().originalStatus() >= 400) {
+                    throw DrlProblem.publicFailure(old.get().originalStatus(), old.get().originalResult()).recorded(true);
+                }
+                throw new Replay(new Outcome(new SignResult(Long.toString(old.get().id()), Long.toString(documentId),
+                        Long.toString(slotId), old.get().originalResult()), old.get().originalStatus(), true));
+            }
+            throw DrlProblem.commandInProgress();
+        }
+        if (target.classroom().status() != RoundStatus.OPEN) {
+            throw DrlProblem.forbiddenState("ROUND_READ_ONLY", "Đợt không còn mở ký.");
+        }
+        var current = view(actor, target);
+        if (!Objects.equals(ifMatch, current.etag())) throw DrlProblem.staleIfMatch();
+        if (!eligible(target, slot, role)) throw DrlProblem.conflict("DRL_SIGNING_NOT_READY", "Vị trí chưa sẵn sàng ký.");
+        SigningIdentity identity = DrlSigner.lockIdentity(identities, actor, accountId);
+        long attempt = DrlSigner.start(ledger, identity, assignment(target), target.versionId(), target.document().requestId(),
+                slot, key, fingerprint);
+        return new Admission(attempt, target, slot, identity, UUID.randomUUID());
+    }
+
+    private static final class Replay extends RuntimeException {
+        private final Outcome outcome;
+        private Replay(Outcome outcome) { this.outcome = outcome; }
+    }
+
+    private Target load(UserIdentity actor, long documentId, boolean mutation) {
+        var original = documents.findByDocument("DRL", documentId).orElseThrow(DrlProblem::notFound);
+        record Link(long classId, String layout) {}
+        var link = jdbc.query("SELECT LopDotID,LayoutVersion FROM dbo.RLVanBanKy WHERE PhienBanVanBanID=?",
+                (rs, i) -> new Link(rs.getLong(1), rs.getString(2)), original.versionId())
+                .stream().findFirst().orElseThrow(DrlProblem::notFound);
+        var classroom = classes.find(link.classId()).orElseThrow(DrlProblem::notFound);
+        classes.lockClass(classroom, mutation);
+        classroom = classes.find(link.classId()).orElseThrow(DrlProblem::notFound);
+        var dossier = dossiers.state(link.classId());
+        requireScope(actor, classroom, dossier);
+        if (dossier.createdAt() == null) throw DrlProblem.conflict("DRL_DOSSIER_NOT_READY", "Hồ sơ chưa được lập.");
+        try {
+            var document = dossiers.current(documents, documents.findByDocument("DRL", documentId)
+                    .orElseThrow(DrlProblem::notFound));
+            if (document.versionId() != original.versionId() || document.requestId() == null) throw DrlProblem.notFound();
+            return new Target(classroom, dossier, document.versionId(), link.layout(), document);
+        } catch (ManagedDocuments.Problem broken) {
+            throw DrlProblem.conflict("DRL_SIGNING_INTEGRITY_CONFLICT", "Không xác minh được chuỗi bản ký.");
+        }
+    }
+
+    private void requireScope(UserIdentity actor, DrlClassRepository.Classroom classroom,
+                              DrlDossierRepository.State dossier) {
+        if (actor.studentId() != null && actor.studentId().equals(classroom.leaderId())) {
+            requireDecision(DynamicRoleCode.LOP_TRUONG, "drl.class.read");
+            return;
+        }
+        if (actor.staffId() != null && actor.staffId().equals(classroom.advisorId())) {
+            requireDecision(DynamicRoleCode.GVCN, "drl.class.read");
+            return;
+        }
+        if (actor.staffId() != null && actor.staffId().equals(dossier.representativeId())) {
+            if (dossier.submittedToFacultyAt() == null) throw DrlProblem.notFound();
+            requireDecision(DynamicRoleCode.KHOA, "drl.unit.read");
+            return;
+        }
+        throw DrlProblem.notFound();
+    }
+
+    private void requireDecision(DynamicRoleCode role, String permission) {
+        AuthorizationDecision decision = authz.checkDynamic(role, DRL, permission);
+        if (!decision.allowed()) throw DrlProblem.forbidden(decision);
+    }
+
+    private DrlAccessPolicy.Assignment assignment(Target target) {
+        return new DrlAccessPolicy.Assignment(target.classroom().status(), null,
+                target.classroom().leaderId(), target.classroom().advisorId(), target.dossier().representativeId());
+    }
+
+    private boolean eligible(Target target, ManagedDocuments.Slot slot, DynamicRoleCode role) {
+        if (target.classroom().status() != RoundStatus.OPEN || target.classroom().classLockedAt() == null
+                || !"prepared".equals(slot.state()) || hasOpen(target.document().requestId())) return false;
+        if (role != DynamicRoleCode.KHOA) return true;
+        return "BANG_TONG_HOP".equals(target.document().type()) && target.dossier().submittedToFacultyAt() != null
+                && target.document().slots().stream().filter(s -> !"khoa".equals(s.role()) && "signed".equals(s.state())).count() == 2;
+    }
+
+    private boolean hasOpen(long requestId) {
+        return jdbc.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.RLLenhKy WHERE YeuCauKyID=? AND KetThuc IS NULL) THEN 1 ELSE 0 END",
+                Boolean.class, requestId);
+    }
+
+    private View view(UserIdentity actor, Target target) {
+        var slots = jdbc.query("""
+                SELECT b.id,b.thu_tu_ky,b.vai_tro_nguoi_ky,b.so_trang,b.toa_do_x,b.toa_do_y,b.chieu_rong,b.chieu_cao,b.trang_thai,
+                       u.ho_ten user_name,c.ho_ten staff_name,l.TrangThai attempt_state,
+                       n.ten_nguoi_ky signed_name,n.thoi_diem_ky signed_at
+                FROM dbo.buoc_ky b LEFT JOIN dbo.nguoi_dung u ON u.id=b.nguoi_dung_noi_bo_id
+                LEFT JOIN dbo.can_bo c ON c.id=b.can_bo_id
+                LEFT JOIN dbo.RLLenhKy l ON l.BuocKyID=b.id AND (l.KetThuc IS NULL OR l.TrangThai=N'SIGNED')
+                LEFT JOIN dbo.bien_nhan_ky n ON n.id=l.BienNhanKyID
+                WHERE b.yeu_cau_ky_id=? ORDER BY b.thu_tu_ky,b.id
+                """, (rs, index) -> new Slot(rs.getString("id"), rs.getString("vai_tro_nguoi_ky"), rs.getObject("so_trang", Integer.class),
+                rs.getObject("toa_do_x", Double.class), rs.getObject("toa_do_y", Double.class), rs.getObject("chieu_rong", Double.class),
+                rs.getObject("chieu_cao", Double.class), slotState(rs.getString("trang_thai"), rs.getString("attempt_state")),
+                List.of(), rs.getString("user_name") != null ? rs.getString("user_name") : rs.getString("staff_name"),
+                rs.getString("signed_name"), rs.getObject("signed_at") == null ? null : DrlWire.wire(rs.getObject("signed_at", OffsetDateTime.class).toInstant())), target.document().requestId());
+        ActiveAttempt active = jdbc.query("SELECT TOP(1) ID,BuocKyID,GiaiDoan,TrangThai FROM dbo.RLLenhKy WHERE YeuCauKyID=? AND KetThuc IS NULL ORDER BY ID DESC",
+                (rs, index) -> new ActiveAttempt(Long.toString(rs.getLong(1)), Long.toString(rs.getLong(2)), rs.getString(3), rs.getString(4)),
+                target.document().requestId()).stream().findFirst().orElse(null);
+        var file = new File(Long.toString(target.document().fileId()), target.document().fileName(), "application/pdf",
+                Long.toString(target.document().size()), target.document().sha256(), target.document().pageCount(), List.of("viewAttachment", "downloadPdf"));
+        var result = new SigningDocument(Long.toString(target.classroom().classRoundId()), Long.toString(target.document().documentId()),
+                Long.toString(target.document().versionId()), target.document().type(), target.document().title(), target.layoutVersion(),
+                "STUB", file, slots.stream().map(slot -> withAction(actor, target, slot)).toList(), List.of("viewAttachment", "downloadPdf"), active);
+        var versions = jdbc.queryForObject("""
+                SELECT r.phien_ban_ky_thuat, (SELECT TOP(1) PhienBan FROM dbo.RLLenhKy
+                    WHERE YeuCauKyID=r.id ORDER BY ID DESC)
+                FROM dbo.yeu_cau_ky r WHERE r.id=?
+                """, (rs, i) -> new byte[][]{rs.getBytes(1), rs.getBytes(2)}, target.document().requestId());
+        var recipients = target.document().slots().stream()
+                .map(slot -> new Long[]{slot.userId(), slot.staffId()}).toList();
+        return new View(result, "\"" + hash(List.of(result, versions, recipients, actor.userId())) + "\"");
+    }
+
+    private Slot withAction(UserIdentity actor, Target target, Slot slot) {
+        var assigned = target.document().slots().stream()
+                .filter(value -> Long.toString(value.id()).equals(slot.slotId())).findFirst().orElseThrow();
+        DynamicRoleCode role;
+        try {
+            role = DrlSigner.requireAssigned(actor, assignment(target), assigned);
+        } catch (DrlProblem unassigned) {
+            return slot;
+        }
+        if (!eligible(target, assigned, role)
+                || (role == DynamicRoleCode.KHOA && !authz.checkDynamic(role, DRL, "drl.unit.read").allowed())
+                || !authz.checkDynamic(role, DRL, "drl.signing.sign").allowed()) return slot;
+        return new Slot(slot.slotId(), slot.signerRole(), slot.page(), slot.x(), slot.y(), slot.width(), slot.height(),
+                slot.state(), List.of("sign"), slot.assignedName(), slot.signedBy(), slot.signedAt());
+    }
+
+    private static String slotState(String stored, String attempt) {
+        if ("signed".equals(stored)) return "SIGNED";
+        if ("prepared".equals(stored)) return attempt == null ? "PREPARED" : attempt;
+        return null;
+    }
+
+    private String fingerprint(long documentId, long slotId, String etag) {
+        return hash(List.of("sign", Long.toString(documentId), Long.toString(slotId), etag, Map.of()));
+    }
+
+    private String hash(Object value) {
+        try {
+            return CaPdfPreflight.sha256(mapper.writeValueAsBytes(value));
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    private void fail(long attemptId, int status, String code) {
+        jdbc.update("""
+                UPDATE dbo.RLLenhKy SET TrangThai=N'FAILED',KetThuc=CapNhat,HttpGoc=?,KetQuaGoc=?
+                WHERE ID=? AND KetThuc IS NULL
+                """, status, code, attemptId);
+    }
+}

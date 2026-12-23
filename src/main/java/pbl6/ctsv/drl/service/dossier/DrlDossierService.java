@@ -249,7 +249,7 @@ public final class DrlDossierService {
                     throw conflict("request", "SNAPSHOT_CHANGED");
                 }
                 var originals = candidates.stream().map(candidate -> original(row, current, candidate)).toList();
-                var created = metadata.createPrepared("DRL", FILE_SCOPE, "ctsv-drl-b5h-v1",
+                var created = metadata.createPrepared("DRL", FILE_SCOPE, DrlDossierRepository.SIGNING_ADAPTER,
                         "DRL:CLASS_ROUND:" + id, current.hash(), actor.userId(), classes.serverTime(), originals);
                 var links = created.stream().map(document -> new DrlDossierRepository.Link(
                         document.type().equals("BIEN_BAN") ? 1 : 2, document.versionId(), DrlDossierPdfRenderer.VERSION)).toList();
@@ -303,12 +303,14 @@ public final class DrlDossierService {
                 || links.stream().map(DrlDossierRepository.Link::versionId).distinct().count() != 2) {
             throw conflict("request", "SOURCE_DATA_INCOMPLETE");
         }
-        var described = publicDependency(() -> requiredDocuments().describe("DRL",
+        var documents = requiredDocuments();
+        var described = publicDependency(() -> documents.describe("DRL",
                 links.stream().map(DrlDossierRepository.Link::versionId).toList()));
         if (described.size() != 2 || described.stream().map(ManagedDocuments.Document::versionId).distinct().count() != 2) {
             throw conflict("request", "SOURCE_DATA_INCOMPLETE");
         }
-        var metadata = described.stream().collect(Collectors.toMap(ManagedDocuments.Document::versionId, value -> value));
+        var metadata = described.stream().collect(Collectors.toMap(ManagedDocuments.Document::versionId,
+                value -> publicDependency(() -> store.current(documents, value))));
         var result = new ArrayList<Document>();
         String hash = null;
         for (var link : links) {
@@ -332,7 +334,12 @@ public final class DrlDossierService {
                     document.fileName(), "application/pdf", Long.toString(document.size()), document.sha256(),
                     document.pageCount(), actions), document.slots().stream().map(slot -> new Slot(DrlWire.id(slot.id()),
                     slot.role(), slot.page(), slot.x(), slot.y(), slot.width(), slot.height(),
-                    "prepared".equals(slot.state()) ? "PREPARED" : null, List.of())).toList(), actions));
+                    switch (slot.state()) {
+                        case "prepared" -> "PREPARED";
+                        case "signed" -> "SIGNED";
+                        case "IN_PROGRESS", "PENDING_SAVE", "PENDING_RECONCILIATION" -> slot.state();
+                        case null, default -> null;
+                    }, List.of())).toList(), actions));
         }
         return new DossierDetail(DrlWire.id(row.classRoundId()), DrlWire.wire(row.classLockedAt()), DrlWire.wire(state.createdAt()),
                 DrlWire.wire(classes.serverTime()), null, hash, List.copyOf(result), List.of());

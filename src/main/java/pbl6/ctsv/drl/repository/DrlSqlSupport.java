@@ -10,6 +10,7 @@ import pbl6.ctsv.drl.exception.DrlProblem;
 public final class DrlSqlSupport {
     /** Fixed zero-row table probes that activate an implicit JDBC transaction before {@code sp_getapplock}. */
     public enum LockProbe {
+        SIGNING("dbo.RLLenhKy WHERE NguoiDungID = 0"),
         FORM("dbo.RLBieuMau WHERE ID = 0"),
         ROUND_RECEIPT("dbo.RLDotBienNhan WHERE NguoiDungID = 0"),
         ROSTER_RECEIPT("dbo.RLDanhSachXetBienNhan WHERE NguoiDungID = 0");

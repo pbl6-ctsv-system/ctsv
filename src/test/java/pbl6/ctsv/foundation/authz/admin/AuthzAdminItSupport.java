@@ -130,7 +130,7 @@ final class AuthzAdminItSupport {
         var grantService = new AuthzGrantAdminService(
                 jdbc, catalogCache, grantReader, authzService, adminGuard, support);
         var catalogService = new AuthzCatalogAdminService(jdbc, catalogCache, support);
-        var identityService = new AuthzIdentityAdminService(jdbc, auth.readPort(), adminGuard, support);
+        var identityService = new AuthzIdentityAdminService(jdbc, auth.readPort(), adminGuard, support, List.of());
         return new LiveAdminServices(
                 jdbc, txManager, auth, catalogCache, grantReader, authzService, adminGuard, support,
                 grantService, catalogService, identityService);
@@ -241,7 +241,7 @@ final class AuthzAdminItSupport {
             var grantService = new AuthzGrantAdminService(
                     jdbc, catalogCache, grantReader, authzService, adminGuard, support);
             var catalogService = new AuthzCatalogAdminService(jdbc, catalogCache, support);
-            var identities = new AuthzIdentityAdminService(jdbc, auth.readPort(), adminGuard, support);
+            var identities = new AuthzIdentityAdminService(jdbc, auth.readPort(), adminGuard, support, List.of());
             var identityService = observeWrites ? Mockito.spy(identities) : identities;
             var users = new UserAdminService(jdbc, auth.management(), support, adminGuard, identityService);
 
