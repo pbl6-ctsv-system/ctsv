@@ -14,7 +14,7 @@ import pbl6.ctsv.shcn.lichhop.port.SchedulingDataFailure;
 
 @RestControllerAdvice(assignableTypes=LichHopController.class)
 public class LichHopErrors {
-    @ExceptionHandler(LichHopFailure.class) ResponseEntity<ProblemDetail> known(LichHopFailure failure,HttpServletRequest request){var result=problem(failure.status(),failure.code(),request);if(failure.status()==400)result.getBody().setProperty("errors",failure.errors());if(!failure.conflicts().isEmpty())result.getBody().setProperty("conflicts",failure.conflicts());return result;}
+    @ExceptionHandler(LichHopFailure.class) ResponseEntity<ProblemDetail> known(LichHopFailure failure,HttpServletRequest request){var result=problem(failure.status(),failure.code(),request);if(failure.authzAction()!=null)result.getBody().setProperty("authzAction",failure.authzAction());if(failure.status()==400)result.getBody().setProperty("errors",failure.errors());if(!failure.conflicts().isEmpty())result.getBody().setProperty("conflicts",failure.conflicts());return result;}
     @ExceptionHandler(DotFailure.class) ResponseEntity<ProblemDetail> round(DotFailure failure,HttpServletRequest request){return problem(failure.status(),failure.code(),request);}
     @ExceptionHandler(AuthFailure.class) ResponseEntity<ProblemDetail> auth(AuthFailure failure,HttpServletRequest request){return problem(failure.status(),failure.code(),request);}
     @ExceptionHandler(FoundationAccess.Failure.class) ResponseEntity<ProblemDetail> identity(FoundationAccess.Failure failure,HttpServletRequest request){return problem(failure.status(),failure.code(),request);}
@@ -26,7 +26,7 @@ public class LichHopErrors {
     private ResponseEntity<ProblemDetail> problem(int status,String code,HttpServletRequest request){
         String detail=switch(code){
             case "VALIDATION_ERROR"->"Kiểm tra ngày, khoảng tiết và thông tin đã nhập.";
-            case "FORBIDDEN"->"Bạn chưa được cấp quyền xếp lịch SHCN phù hợp.";
+            case "PERMISSION_DENIED","PERMISSION_REVOKED_OR_CHANGED","FEATURE_DISABLED_BY_KILLSWITCH","FORBIDDEN"->"Bạn chưa được cấp quyền xếp lịch SHCN phù hợp.";
             case "NOT_FOUND"->"Không tìm thấy đợt hoặc lịch họp trong đợt này.";
             case "VERSION_CONFLICT"->"Lịch đã được cập nhật. Hãy đọc bản mới để đối chiếu.";
             case "STATE_CONFLICT"->"Đợt không còn cho phép thay đổi lịch.";

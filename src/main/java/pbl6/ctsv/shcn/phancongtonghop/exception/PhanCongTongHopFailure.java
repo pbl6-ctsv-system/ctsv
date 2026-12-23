@@ -13,6 +13,9 @@ public final class PhanCongTongHopFailure extends RuntimeException {
     public int status(){return status;}
     public String code(){return code;}
     public Map<String,Object> details(){return details;}
+    public static PhanCongTongHopFailure authorization(pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision decision){
+        return new PhanCongTongHopFailure(403,decision.errorCode(),Map.of("authzAction",decision.authzAction()));
+    }
     public static PhanCongTongHopFailure invalid(String field){return new PhanCongTongHopFailure(400,"VALIDATION_ERROR",Map.of("errors",List.of(new FieldError(field,"INVALID_VALUE","Giá trị không hợp lệ."))));}
     public static PhanCongTongHopFailure conflict(String code){return new PhanCongTongHopFailure(409,code);}
     public static PhanCongTongHopFailure unavailable(){return new PhanCongTongHopFailure(503,"DEPENDENCY_UNAVAILABLE");}

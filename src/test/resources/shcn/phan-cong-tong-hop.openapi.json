@@ -12,7 +12,7 @@
       "Description": "namHoc Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
       "URL/API": "/api/shcn/phan-cong-tong-hop/nam-hoc",
       "Method": "GET",
-      "Authorization": "shcn.phanCongTongHop.read",
+      "Authorization": "shcn.phanCongTongHop.manage | shcn.phanCongTongHop.confirm | shcn.phanCongTongHop.sign",
       "Header": "Authorization: Bearer",
       "RequestParam": "",
       "RequestBody": null,
@@ -25,7 +25,7 @@
       "Description": "tinhHinhKhoa Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
       "URL/API": "/api/shcn/phan-cong-tong-hop/tinh-hinh-khoa",
       "Method": "GET",
-      "Authorization": "shcn.phanCongTongHop.read",
+      "Authorization": "shcn.phanCongTongHop.manage | shcn.phanCongTongHop.confirm | shcn.phanCongTongHop.sign",
       "Header": "Authorization: Bearer",
       "RequestParam": "namHoc",
       "RequestBody": null,
@@ -38,7 +38,7 @@
       "Description": "danhSachTongHop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
       "URL/API": "/api/shcn/phan-cong-tong-hop",
       "Method": "GET",
-      "Authorization": "shcn.phanCongTongHop.read",
+      "Authorization": "shcn.phanCongTongHop.manage | shcn.phanCongTongHop.confirm | shcn.phanCongTongHop.sign",
       "Header": "Authorization: Bearer",
       "RequestParam": "namHoc, trangThai, page, size",
       "RequestBody": null,
@@ -51,7 +51,7 @@
       "Description": "taoTongHop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
       "URL/API": "/api/shcn/phan-cong-tong-hop",
       "Method": "POST",
-      "Authorization": "shcn.phanCongTongHop.prepare",
+      "Authorization": "shcn.phanCongTongHop.manage",
       "Header": "Authorization: Bearer",
       "RequestParam": "",
       "RequestBody": "TaoNhap",
@@ -64,7 +64,7 @@
       "Description": "chiTietTongHop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
       "URL/API": "/api/shcn/phan-cong-tong-hop/{id}",
       "Method": "GET",
-      "Authorization": "shcn.phanCongTongHop.read",
+      "Authorization": "shcn.phanCongTongHop.manage | shcn.phanCongTongHop.confirm | shcn.phanCongTongHop.sign",
       "Header": "Authorization: Bearer",
       "RequestParam": "",
       "RequestBody": null,
@@ -77,7 +77,7 @@
       "Description": "luuTongHop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
       "URL/API": "/api/shcn/phan-cong-tong-hop/{id}",
       "Method": "PUT",
-      "Authorization": "shcn.phanCongTongHop.prepare",
+      "Authorization": "shcn.phanCongTongHop.manage",
       "Header": "Authorization: Bearer",
       "RequestParam": "",
       "RequestBody": "LuuNhap",
@@ -90,7 +90,7 @@
       "Description": "xoaNhapTongHop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
       "URL/API": "/api/shcn/phan-cong-tong-hop/{id}",
       "Method": "DELETE",
-      "Authorization": "shcn.phanCongTongHop.prepare",
+      "Authorization": "shcn.phanCongTongHop.manage",
       "Header": "Authorization: Bearer",
       "RequestParam": "",
       "RequestBody": "Lenh",
@@ -103,7 +103,7 @@
       "Description": "chiTietLop Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
       "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/chi-tiet-lop",
       "Method": "GET",
-      "Authorization": "shcn.phanCongTongHop.read",
+      "Authorization": "shcn.phanCongTongHop.manage | shcn.phanCongTongHop.confirm | shcn.phanCongTongHop.sign",
       "Header": "Authorization: Bearer",
       "RequestParam": "maKhoa, q, page, size",
       "RequestBody": null,
@@ -116,7 +116,7 @@
       "Description": "dongBoKhoa Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
       "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/dong-bo-khoa",
       "Method": "POST",
-      "Authorization": "shcn.phanCongTongHop.prepare",
+      "Authorization": "shcn.phanCongTongHop.manage",
       "Header": "Authorization: Bearer",
       "RequestParam": "",
       "RequestBody": "Lenh",
@@ -129,7 +129,7 @@
       "Description": "trinhPhoPhong Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
       "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/trinh-pho-phong",
       "Method": "POST",
-      "Authorization": "shcn.phanCongTongHop.submit",
+      "Authorization": "shcn.phanCongTongHop.manage",
       "Header": "Authorization: Bearer",
       "RequestParam": "",
       "RequestBody": "Lenh",
@@ -168,7 +168,7 @@
       "Description": "Xem PDF khi còn nháp trước khi xác nhận gửi Phó phòng Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
       "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/xem-truoc-pdf",
       "Method": "POST",
-      "Authorization": "shcn.phanCongTongHop.submit",
+      "Authorization": "shcn.phanCongTongHop.manage",
       "Header": "Authorization: Bearer",
       "RequestParam": "",
       "RequestBody": "Lenh",
@@ -181,7 +181,7 @@
       "Description": "SHCN-BGH-01. Only PRODUCTION/TEST CA DUT. Geometry is validated against the PDF CropBox outside SQL. Mutations require the current root rowversion. Unknown/repeated query parameters are rejected. A receipt resumes download/storage; unknown POST outcomes cannot be replayed. Update 2026-12-09: role state visibility and one in-progress version per year. Eligibility comes from faculty-intake response; unchanged effective sources block create/submit except explicit returned predecessor.",
       "URL/API": "/api/shcn/phan-cong-tong-hop/{id}/ho-so-ky",
       "Method": "GET",
-      "Authorization": "shcn.phanCongTongHop.read",
+      "Authorization": "shcn.phanCongTongHop.manage | shcn.phanCongTongHop.confirm | shcn.phanCongTongHop.sign",
       "Header": "Authorization: Bearer; response ETag",
       "RequestParam": "",
       "RequestBody": null,
@@ -224,8 +224,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.phanCongTongHop.read",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-permission": "shcn.phanCongTongHop.manage | shcn.phanCongTongHop.confirm | shcn.phanCongTongHop.sign",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [],
         "responses": {
           "200": {
@@ -337,7 +337,13 @@
             }
           }
         },
-        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404."
+        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404.",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.manage",
+          "shcn.phanCongTongHop.confirm",
+          "shcn.phanCongTongHop.sign"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       }
     },
     "/api/shcn/phan-cong-tong-hop/tinh-hinh-khoa": {
@@ -348,8 +354,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.phanCongTongHop.read",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-permission": "shcn.phanCongTongHop.manage | shcn.phanCongTongHop.confirm | shcn.phanCongTongHop.sign",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "namHoc",
@@ -472,7 +478,13 @@
             }
           }
         },
-        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404."
+        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404.",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.manage",
+          "shcn.phanCongTongHop.confirm",
+          "shcn.phanCongTongHop.sign"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       }
     },
     "/api/shcn/phan-cong-tong-hop": {
@@ -483,8 +495,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.phanCongTongHop.read",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-permission": "shcn.phanCongTongHop.manage | shcn.phanCongTongHop.confirm | shcn.phanCongTongHop.sign",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "namHoc",
@@ -636,7 +648,13 @@
             }
           }
         },
-        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404."
+        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404.",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.manage",
+          "shcn.phanCongTongHop.confirm",
+          "shcn.phanCongTongHop.sign"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       },
       "post": {
         "operationId": "taoTongHop",
@@ -645,8 +663,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.phanCongTongHop.prepare",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-permission": "shcn.phanCongTongHop.manage",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [],
         "responses": {
           "201": {
@@ -767,7 +785,11 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.manage"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       }
     },
     "/api/shcn/phan-cong-tong-hop/{id}": {
@@ -778,8 +800,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.phanCongTongHop.read",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-permission": "shcn.phanCongTongHop.manage | shcn.phanCongTongHop.confirm | shcn.phanCongTongHop.sign",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "id",
@@ -901,7 +923,13 @@
             }
           }
         },
-        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404."
+        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404.",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.manage",
+          "shcn.phanCongTongHop.confirm",
+          "shcn.phanCongTongHop.sign"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       },
       "put": {
         "operationId": "luuTongHop",
@@ -910,8 +938,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.phanCongTongHop.prepare",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-permission": "shcn.phanCongTongHop.manage",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "id",
@@ -1042,7 +1070,11 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.manage"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       },
       "delete": {
         "operationId": "xoaNhapTongHop",
@@ -1051,8 +1083,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.phanCongTongHop.prepare",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-permission": "shcn.phanCongTongHop.manage",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "id",
@@ -1176,7 +1208,11 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.manage"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       }
     },
     "/api/shcn/phan-cong-tong-hop/{id}/chi-tiet-lop": {
@@ -1187,8 +1223,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.phanCongTongHop.read",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-permission": "shcn.phanCongTongHop.manage | shcn.phanCongTongHop.confirm | shcn.phanCongTongHop.sign",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "id",
@@ -1348,7 +1384,13 @@
             }
           }
         },
-        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404."
+        "description": " Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404.",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.manage",
+          "shcn.phanCongTongHop.confirm",
+          "shcn.phanCongTongHop.sign"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       }
     },
     "/api/shcn/phan-cong-tong-hop/{id}/dong-bo-khoa": {
@@ -1359,8 +1401,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.phanCongTongHop.prepare",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-permission": "shcn.phanCongTongHop.manage",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "id",
@@ -1491,7 +1533,11 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.manage"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       }
     },
     "/api/shcn/phan-cong-tong-hop/{id}/trinh-pho-phong": {
@@ -1502,8 +1548,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.phanCongTongHop.submit",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-permission": "shcn.phanCongTongHop.manage",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "id",
@@ -1635,7 +1681,11 @@
             }
           }
         },
-        "description": "Requires a valid preview document, rechecks its dataset hash, and submits the exact linked file. No rendering or upload."
+        "description": "Requires a valid preview document, rechecks its dataset hash, and submits the exact linked file. No rendering or upload.",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.manage"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       }
     },
     "/api/shcn/phan-cong-tong-hop/{id}/xac-nhan": {
@@ -1647,7 +1697,7 @@
           }
         ],
         "x-permission": "shcn.phanCongTongHop.confirm",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "id",
@@ -1778,7 +1828,11 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.confirm"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       }
     },
     "/api/shcn/phan-cong-tong-hop/{id}/tra-lai": {
@@ -1790,7 +1844,7 @@
           }
         ],
         "x-permission": "shcn.phanCongTongHop.confirm",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "id",
@@ -1921,7 +1975,11 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.confirm"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       }
     },
     "/api/shcn/phan-cong-tong-hop/{id}/xem-truoc-pdf": {
@@ -1932,8 +1990,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.phanCongTongHop.submit",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-permission": "shcn.phanCongTongHop.manage",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "id",
@@ -2065,7 +2123,11 @@
             }
           }
         },
-        "description": "Render and store PDF outside SQL transactions, attach by CAS while still NHAP. Does not submit. Refresh after changes."
+        "description": "Render and store PDF outside SQL transactions, attach by CAS while still NHAP. Does not submit. Refresh after changes.",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.manage"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       }
     },
     "/api/shcn/phan-cong-tong-hop/{id}/ho-so-ky": {
@@ -2076,8 +2138,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.phanCongTongHop.read",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-permission": "shcn.phanCongTongHop.manage | shcn.phanCongTongHop.confirm | shcn.phanCongTongHop.sign",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "id",
@@ -2205,7 +2267,13 @@
             }
           }
         },
-        "description": "SHCN-BGH-01. Only PRODUCTION/TEST CA DUT. Geometry is validated against the PDF CropBox outside SQL. Mutations require the current root rowversion. Unknown/repeated query parameters are rejected. A receipt resumes download/storage; unknown POST outcomes cannot be replayed. Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404."
+        "description": "SHCN-BGH-01. Only PRODUCTION/TEST CA DUT. Geometry is validated against the PDF CropBox outside SQL. Mutations require the current root rowversion. Unknown/repeated query parameters are rejected. A receipt resumes download/storage; unknown POST outcomes cannot be replayed. Current prepare permission sees all states; confirm without prepare excludes drafts; sign without prepare/confirm only sees CHO_BGH_KY, CO_HIEU_LUC and DA_THAY_THE. Hidden objects/files return 404.",
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.manage",
+          "shcn.phanCongTongHop.confirm",
+          "shcn.phanCongTongHop.sign"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       }
     },
     "/api/shcn/phan-cong-tong-hop/{id}/ky-so": {
@@ -2217,7 +2285,7 @@
           }
         ],
         "x-permission": "shcn.phanCongTongHop.sign",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "id",
@@ -2355,7 +2423,11 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.sign"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       }
     },
     "/api/shcn/phan-cong-tong-hop/{id}/ky-so/doi-soat": {
@@ -2367,7 +2439,7 @@
           }
         ],
         "x-permission": "shcn.phanCongTongHop.sign",
-        "x-scope": "SHCN school-wide grant (don_vi_id IS NULL), current Auth and Foundation RBAC",
+        "x-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner",
         "parameters": [
           {
             "name": "id",
@@ -2505,7 +2577,11 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.phanCongTongHop.sign"
+        ],
+        "x-authz-scope": "checkManagement; filter states before count/paging and parent lookup; reconcile only accepted consent owner"
       }
     }
   },
@@ -3351,6 +3427,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "authzAction": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "RELOAD_CAPABILITIES"
+            ]
           }
         }
       },

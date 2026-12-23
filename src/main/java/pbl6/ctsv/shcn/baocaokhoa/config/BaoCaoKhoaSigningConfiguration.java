@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
 import org.springframework.core.env.Environment;
+import pbl6.ctsv.shcn.shared.access.ShcnRecommendationAccess;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -27,7 +28,7 @@ import pbl6.ctsv.shcn.xemlich.repository.XemLichRepository;
 @Configuration(proxyBeanMethods=false) @EnableScheduling
 @ConditionalOnProperty(name="ctsv.shcn.persistence.enabled",havingValue="true")
 public class BaoCaoKhoaSigningConfiguration {
-    @Bean BaoCaoKhoaSigningRepository shcnBaoCaoKhoaSigningRepository(JdbcTemplate jdbc){return new BaoCaoKhoaSigningRepository(jdbc);}
+    @Bean BaoCaoKhoaSigningRepository shcnBaoCaoKhoaSigningRepository(JdbcTemplate jdbc,ShcnRecommendationAccess recommendations,pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess facultyAccess){return new BaoCaoKhoaSigningRepository(jdbc,recommendations,facultyAccess);}
     @Bean BaoCaoKhoaSigningAccess shcnBaoCaoKhoaSigningAccess(ShcnParticipantRolePort roles,XemLichRepository participants,BaoCaoKhoaRepository reports,BaoCaoKhoaSigningRepository repo){return new BaoCaoKhoaSigningAccess(roles,participants,reports,repo);}
     @Bean BaoCaoKhoaSigningRequests shcnBaoCaoKhoaSigningRequests(DotRequests requests){return new BaoCaoKhoaSigningRequests(requests);}
     @Bean BaoCaoKhoaPdfGenerator shcnBaoCaoKhoaPdfGenerator(){return new BaoCaoKhoaPdfGenerator();}

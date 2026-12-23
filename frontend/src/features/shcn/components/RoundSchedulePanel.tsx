@@ -81,6 +81,6 @@ export function RoundSchedulePanel(props:Props){
   </Card>
   {active&&dialog==='start'&&<StartScheduleDialog enabled={enabled} submit={state.start} close={()=>setDialog(null)}/>}
   {active&&dialog==='retry'&&<RetryFailedScheduleDialog enabled={enabled} submit={state.retry} close={()=>setDialog(null)}/>}
-  {active&&typeof dialog==='object'&&dialog!==null&&<ManualScheduleDialog api={api} roundId={round.id} meeting={dialog} priorityFirst={data?.tietUuTienDau??round.tietUuTienDau} priorityLast={data?.tietUuTienCuoi??round.tietUuTienCuoi} enabled={enabled} blocked={state.blocked} reconciled={state.reconciled} reconcile={state.reconcile} acknowledge={state.acknowledge} submit={input=>state.manual(dialog.id,input)} close={()=>setDialog(null)}/>}
+  {active&&data&&typeof dialog==='object'&&dialog!==null&&<ManualScheduleDialog api={api} roundId={round.id} meeting={dialog} priorityFirst={data.tietUuTienDau} priorityLast={data.tietUuTienCuoi} enabled={enabled} blocked={state.blocked} reconciled={state.reconciled} reconcile={state.reconcile} acknowledge={state.acknowledge} submit={input=>state.manual(dialog.id,input)} close={()=>setDialog(null)}/>}
  </section>;
 }

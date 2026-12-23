@@ -1,10 +1,8 @@
 package pbl6.ctsv.shcn.dotsinhhoat.reference;
 
-import pbl6.ctsv.foundation.api.FoundationAccess;
 import pbl6.ctsv.shcn.dotsinhhoat.dto.DotDtos.*;
 
 public interface DotReference {
-    Quyen permissions(FoundationAccess.Identity identity);
     void requireSemester(String code);
     HocKyDTO semester(String code);
     default String semesterName(String code){return semester(code).ten();}

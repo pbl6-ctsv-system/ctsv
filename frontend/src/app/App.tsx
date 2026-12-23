@@ -296,6 +296,8 @@ function AccountWorkspace({
     authzState.status === 'ready' && !subsystemModules.some((module) => module.code === 'SHCN'),
     authzState.snapshot?.authzRevision ?? '',
     authzState.snapshot?.identity.studentId ?? null,
+    Boolean(authzState.snapshot?.managementPermissions.SHCN?.length ||
+      Object.values(authzState.snapshot?.contextualAreas.SHCN ?? {}).some((area) => !!area?.navPermissions.length)),
   );
   const [hotSyncNotice, setHotSyncNotice] = useState<string>('');
   const lastAuthorizedPathname = useRef<string | null>(null);
@@ -647,7 +649,7 @@ function AccountWorkspace({
       {auth.error && <Alert>{auth.error}</Alert>}
       {shcnNavigation.error && (
         <Alert>
-          Chưa tải được menu Sinh hoạt chủ nhiệm.{' '}
+          Chưa xác minh được đầy đủ quyền Sinh hoạt chủ nhiệm. Các mục đã xác minh vẫn sử dụng được.{' '}
           <Button variant="secondary" onClick={shcnNavigation.refresh}>Thử tải lại SHCN</Button>
         </Alert>
       )}

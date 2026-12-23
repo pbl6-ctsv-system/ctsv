@@ -1,5 +1,21 @@
 # SHCN-LICH-01 — API Catalog và contract 1.1.0
 
+## Menu khi nguồn SIS chưa sẵn sàng — 23/12/2026
+
+`GET /api/shcn/lich-cua-toi/quyen` bổ sung boolean `vaiTroDongSanSang`. Giá trị true thể hiện các lần dò quan hệ theo lớp/khoa đều hoàn tất; không có nhiệm vụ hoặc bị từ chối quyền vẫn là một kết quả xác minh thành công. Khi có lỗi nguồn được nhận diện, API trả 200 với cờ này false, giữ các quyền quản lý vừa được Authz xác minh và chỉ trả true cho nhóm động đã xác minh được. Nhóm không xác minh được trả các cờ false. Ví dụ thiếu nguồn lớp/khoa nhưng có quyền Kiến nghị thì `kienNghi=true`, `baoCaoKhoa=true`, còn quyền lịch/biên bản chưa xác minh là false.
+
+Việc dò quan hệ lớp, trách nhiệm Trưởng khoa và quyền quản lý chạy trong các transaction đọc độc lập. Lỗi nguồn ở transaction động được rollback trước khi kiểm quyền quản lý. Mỗi phần kiểm lại danh tính, không cộng kết quả của hai danh tính khác nhau. Lỗi xác thực, đổi liên kết danh tính, lỗi Authz và ngoại lệ ngoài nhóm lỗi nguồn không được chuyển thành quyền mặc định. API lịch, biên bản, báo cáo và tệp vẫn kiểm nguồn/quyền tại nơi sử dụng và giữ lỗi 503 khi không xác minh được.
+
+Frontend dùng cờ false để báo chưa tải đầy đủ quyền và cho thử lại, vẫn giữ các menu đã xác minh. Khi thử lại, dùng kết quả mới; không khôi phục quyền từ cache hoặc role IAM cũ. Bộ lọc trước khi gọi API nhận cả quyền SHCN trong bootstrap Authz, giữ cơ chế không dò SHCN với tài khoản chỉ thuộc phân hệ khác.
+
+
+> Authz 23/12/2026. SV và lớp trưởng xem lịch bằng `shcn.lichHop.readOwn` theo lớp hiệu lực trong kỳ; GVCN dùng `shcn.lop.read`. Menu lấy cờ quyền trực tiếp từ backend, gồm phanCongKhoa, phanCongTongHop, kyBaoCaoKhoa. GVCN chỉ còn lịch sử không được ký. Hợp đồng quyền hiện hành xem [ánh xạ API](authz-api-mapping-20261223.md); các mô tả role IAM cũ bên dưới chỉ còn áp dụng cho nhánh Thư ký đã hoãn.
+
+
+Cờ `dotSinhHoat` cho biết có quyền mở màn Đợt theo [quyền và phạm vi công việc](authz-api-mapping-20261223.md). Cờ này bao gồm người chỉ thực hiện một tác vụ như xếp lịch hoặc duyệt thông báo. API đợt kiểm lại quyền khi lấy từng hồ sơ.
+
+Từ 23/12/2026, API `/lich-cua-toi/quyen` lấy cờ `kienNghi` từ quyền quản lý `shcn.kienNghi.manage` của chính người dùng trong SHCN. Quyền đó cũng bật cờ `baoCaoKhoa` để đọc báo cáo đã gửi CTSV. Nhánh đọc theo khoa vẫn kiểm tra phạm vi khoa riêng. Hai cờ này không cấp quyền xem lịch hoặc biên bản lớp.
+
 Nguồn: `NGHIEP_VU/TASKS_SHCN_PHA2.md` §SHCN-LICH-01 (đặc tả §6), `NGHIEP_VU/phan-tich-nghiep-vu-shcn.md` §5 quy tắc 9; API Conventions hiện hành. Provider CTSV, consumer SHCN-LICH-02. Backend chỉ đọc; không thay contract API xếp lịch của Chuyên viên.
 
 | Module | Resource | Operation | URL | Method | Capability/scope | Auth | Request | Concurrency | Response | Source |
@@ -7,7 +23,7 @@ Nguồn: `NGHIEP_VU/TASKS_SHCN_PHA2.md` §SHCN-LICH-01 (đặc tả §6), `NGHIE
 | SHCN | Lịch của tôi | Danh sách | `/api/shcn/lich-cua-toi` | GET | SV qua Foundation studentId hoặc `shcn.lichHop.readOwn`; lọc từng dòng theo lớp/kỳ hoặc Quy tắc 9 | Bearer | maHocKy?,dotId?,cheDo?,page?,size? | Transaction đọc SERIALIZABLE | 200 Page | LICH-01 §2,5,6 |
 | SHCN | Quyền menu | Probe | `/api/shcn/lich-cua-toi/quyen` | GET | Actor Foundation hoạt động; flags theo capability/scope hiện tại | Bearer | Không body/query | Transaction đọc SERIALIZABLE | 200 Quyen | LICH-01 §2,6 |
 
-Chọn đúng tên probe trong đặc tả chi tiết §6: `{xemLich,bienBanLop,baoCaoKhoa,kienNghi,vaiTro}`. Đây là các flag menu; endpoint nghiệp vụ vẫn phải kiểm quyền từng đối tượng. `vaiTro` là `SINH_VIEN`, `LOP_TRUONG`, `GVCN` hoặc null nếu không có quyền xem lịch; actor vừa SV vừa cán bộ dùng ngữ cảnh SV. Probe cho actor không liên quan trả flags false, không 403; list vẫn 403 nếu không phải SV và thiếu readOwn. Không tự cấp quyền cho Admin Auth.
+Chọn đúng tên probe trong đặc tả chi tiết §6: `{xemLich,bienBanLop,baoCaoKhoa,kienNghi,dotSinhHoat,vaiTro}`. Đây là các flag menu; endpoint nghiệp vụ vẫn phải kiểm quyền từng đối tượng. `vaiTro` là `SINH_VIEN`, `LOP_TRUONG`, `GVCN` hoặc null nếu không có quyền xem lịch; actor vừa SV vừa cán bộ dùng ngữ cảnh SV. Probe cho actor không liên quan trả flags false, không 403; list vẫn 403 nếu không phải SV và thiếu readOwn. Không tự cấp quyền cho Admin Auth.
 
 `maHocKy` code không whitespace, tối đa 32 ký tự; `dotId` số nguyên dương int64; `cheDo=TAT_CA|DANG_PHU_TRACH|LICH_SU_DA_PHU_TRACH|HO_SO_BAN_GIAO`, mặc định TAT_CA. Sinh viên dùng mode khác TAT_CA nhận danh sách rỗng (các nhóm đó chỉ dành cho GVCN). `page` mặc định 0, int32 không âm; `size` mặc định 25, miền 1..100; offset tính 64-bit, vượt 100.000 trả 400 field page trước truy vấn. Unknown/duplicate query, GET body, code rỗng/sai UTF-16, số thập phân/overflow bị 400. Quyền list kiểm trước parse. Không có sort tùy ý: thứ tự cố định `dotId DESC, ngayHop ASC, lichHopId ASC`. Page ngoài tổng trả items=[] và totalElements đúng scope.
 

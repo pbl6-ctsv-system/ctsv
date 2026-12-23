@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SHCN-KN-01",
-    "version": "1.0.0"
+    "version": "2.0.0"
   },
   "paths": {
     "/api/shcn/dot-sinh-hoat/{dotId}/tiep-nhan-bao-cao-khoa": {
@@ -13,8 +13,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.kienNghi.read",
-        "x-role": "shcn_chuyen_vien",
+        "x-permission": "shcn.kienNghi.manage",
+        "x-role": "cv_ctsv",
         "x-scope": "global",
         "parameters": [
           {
@@ -147,8 +147,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.kienNghi.read",
-        "x-role": "shcn_chuyen_vien",
+        "x-permission": "shcn.kienNghi.manage",
+        "x-role": "cv_ctsv",
         "x-scope": "global",
         "parameters": [],
         "responses": {
@@ -271,8 +271,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.kienNghi.read",
-        "x-role": "shcn_chuyen_vien",
+        "x-permission": "shcn.kienNghi.manage",
+        "x-role": "cv_ctsv",
         "x-scope": "global",
         "parameters": [
           {
@@ -480,7 +480,7 @@
           }
         ],
         "x-permission": "shcn.kienNghi.manage",
-        "x-role": "shcn_chuyen_vien",
+        "x-role": "cv_ctsv",
         "x-scope": "global",
         "parameters": [
           {
@@ -633,7 +633,7 @@
           }
         ],
         "x-permission": "shcn.kienNghi.manage",
-        "x-role": "shcn_chuyen_vien",
+        "x-role": "cv_ctsv",
         "x-scope": "global",
         "parameters": [
           {
@@ -791,7 +791,7 @@
           }
         ],
         "x-permission": "shcn.kienNghi.manage",
-        "x-role": "shcn_chuyen_vien",
+        "x-role": "cv_ctsv",
         "x-scope": "global",
         "parameters": [
           {
@@ -953,7 +953,7 @@
           }
         ],
         "x-permission": "shcn.kienNghi.manage",
-        "x-role": "shcn_chuyen_vien",
+        "x-role": "cv_ctsv",
         "x-scope": "global",
         "parameters": [
           {
@@ -1114,8 +1114,8 @@
             "bearerAuth": []
           }
         ],
-        "x-permission": "shcn.kienNghi.export",
-        "x-role": "shcn_chuyen_vien",
+        "x-permission": "shcn.kienNghi.manage",
+        "x-role": "cv_ctsv",
         "x-scope": "global",
         "parameters": [
           {
@@ -1159,6 +1159,130 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ProblemDetail; see kien-nghi-api.md",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ProblemDetail; see kien-nghi-api.md",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ProblemDetail; see kien-nghi-api.md",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ProblemDetail; see kien-nghi-api.md",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ProblemDetail; see kien-nghi-api.md",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "ProblemDetail; see kien-nghi-api.md",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "ProblemDetail; see kien-nghi-api.md",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ProblemDetail; see kien-nghi-api.md",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ProblemDetail; see kien-nghi-api.md",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shcn/tra-cuu/dot-da-phat-hanh": {
+      "get": {
+        "operationId": "publishedRounds",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-permission": "shcn.kienNghi.manage",
+        "x-role": "cv_ctsv",
+        "x-scope": "global",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedRounds"
                 }
               }
             }
@@ -1680,6 +1804,10 @@
           "code": {
             "type": "string"
           },
+          "authzAction": {
+            "type": "string",
+            "enum": ["NONE", "RELOAD_CAPABILITIES"]
+          },
           "traceId": {
             "type": "string"
           },
@@ -1691,6 +1819,39 @@
           }
         },
         "additionalProperties": true
+      },
+      "PublishedRound": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "tenDot"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "tenDot": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "PublishedRounds": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublishedRound"
+            }
+          }
+        }
       }
     }
   }

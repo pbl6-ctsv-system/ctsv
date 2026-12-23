@@ -5,21 +5,57 @@
     "version": "1.0.0"
   },
   "x-api-catalog": [
-    {"module":"SHCN","resource":"Đợt","operation":"Kiểm tra phát hành","path":"/api/shcn/dot-sinh-hoat/{dotId}/kiem-tra-phat-hanh","method":"GET","permission":"shcn.dot.read|shcn.dot.publish global","auth":"Bearer","request":"none","concurrency":"consistent read","response":"200 KiemTra","source":"SHCN-CV-10 §2,5"},
-    {"module":"SHCN","resource":"Đợt","operation":"Phát hành","path":"/api/shcn/dot-sinh-hoat/{dotId}/phat-hanh","method":"POST","permission":"shcn.dot.publish global","auth":"Bearer","request":"PublishRequest","concurrency":"root lock + rowversion CAS","response":"200 PhatHanh","source":"SHCN-CV-10 §2,7"},
-    {"module":"SHCN","resource":"Thông báo","operation":"Tiến độ","path":"/api/shcn/dot-sinh-hoat/{dotId}/tien-do-thong-bao","method":"GET","permission":"shcn.dot.read|shcn.dot.publish global","auth":"Bearer","request":"maKhoa?,maLop?","concurrency":"consistent read","response":"200 TienDo","source":"SHCN-CV-10 §2,5"}
+    {
+      "module": "SHCN",
+      "resource": "Đợt",
+      "operation": "Kiểm tra phát hành",
+      "path": "/api/shcn/dot-sinh-hoat/{dotId}/kiem-tra-phat-hanh",
+      "method": "GET",
+      "permission": "shcn.dot.manage | shcn.dot.publish",
+      "auth": "Bearer",
+      "request": "none",
+      "concurrency": "consistent read",
+      "response": "200 KiemTra",
+      "source": "SHCN-CV-10 §2,5"
+    },
+    {
+      "module": "SHCN",
+      "resource": "Đợt",
+      "operation": "Phát hành",
+      "path": "/api/shcn/dot-sinh-hoat/{dotId}/phat-hanh",
+      "method": "POST",
+      "permission": "shcn.dot.publish",
+      "auth": "Bearer",
+      "request": "PublishRequest",
+      "concurrency": "root lock + rowversion CAS",
+      "response": "200 PhatHanh",
+      "source": "SHCN-CV-10 §2,7"
+    },
+    {
+      "module": "SHCN",
+      "resource": "Thông báo",
+      "operation": "Tiến độ",
+      "path": "/api/shcn/dot-sinh-hoat/{dotId}/tien-do-thong-bao",
+      "method": "GET",
+      "permission": "shcn.dot.manage | shcn.dot.publish",
+      "auth": "Bearer",
+      "request": "maKhoa?,maLop?",
+      "concurrency": "consistent read",
+      "response": "200 TienDo",
+      "source": "SHCN-CV-10 §2,5"
+    }
   ],
   "paths": {
     "/api/shcn/dot-sinh-hoat/{dotId}/kiem-tra-phat-hanh": {
       "get": {
         "operationId": "shcnPublishingReadiness",
-        "x-permission": "shcn.dot.read|shcn.dot.publish global",
+        "x-permission": "shcn.dot.manage | shcn.dot.publish",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "description": "Global shcn.dot.read or shcn.dot.publish.",
+        "description": "Foundation Authz shcn.dot.manage or shcn.dot.publish. Round state, source and version checks remain required.",
         "parameters": [
           {
             "name": "dotId",
@@ -132,19 +168,25 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.dot.manage",
+          "shcn.dot.publish"
+        ],
+        "x-authz-scope": "checkManagement; round state, version, source and recipients remain checked",
+        "x-scope": "checkManagement; round state, version, source and recipients remain checked"
       }
     },
     "/api/shcn/dot-sinh-hoat/{dotId}/phat-hanh": {
       "post": {
         "operationId": "shcnPublishRound",
-        "x-permission": "shcn.dot.publish global",
+        "x-permission": "shcn.dot.publish",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "description": "Global shcn.dot.publish; SERIALIZABLE root lock + CAS, all-or-nothing. Repeat returns 409.",
+        "description": "Foundation Authz shcn.dot.publish. Round state, source and version checks remain required.",
         "parameters": [
           {
             "name": "dotId",
@@ -267,19 +309,24 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.dot.publish"
+        ],
+        "x-authz-scope": "checkManagement; round state, version, source and recipients remain checked",
+        "x-scope": "checkManagement; round state, version, source and recipients remain checked"
       }
     },
     "/api/shcn/dot-sinh-hoat/{dotId}/tien-do-thong-bao": {
       "get": {
         "operationId": "shcnNotificationProgress",
-        "x-permission": "shcn.dot.read|shcn.dot.publish global",
+        "x-permission": "shcn.dot.manage | shcn.dot.publish",
         "security": [
           {
             "bearerAuth": []
           }
         ],
-        "description": "Global shcn.dot.read or shcn.dot.publish.",
+        "description": "Foundation Authz shcn.dot.manage or shcn.dot.publish. Round state, source and version checks remain required.",
         "parameters": [
           {
             "name": "dotId",
@@ -412,7 +459,13 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.dot.manage",
+          "shcn.dot.publish"
+        ],
+        "x-authz-scope": "checkManagement; round state, version, source and recipients remain checked",
+        "x-scope": "checkManagement; round state, version, source and recipients remain checked"
       }
     }
   },
@@ -739,6 +792,13 @@
             "items": {
               "type": "object"
             }
+          },
+          "authzAction": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "RELOAD_CAPABILITIES"
+            ]
           }
         }
       }

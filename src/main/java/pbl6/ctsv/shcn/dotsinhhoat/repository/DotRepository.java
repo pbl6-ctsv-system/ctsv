@@ -19,8 +19,10 @@ public class DotRepository {
         tx();if(lock){em.flush();var ids=jdbc.query("SELECT id FROM shcn.shcn_dot_sinh_hoat WITH(UPDLOCK,HOLDLOCK) WHERE id=?",(r,n)->r.getLong(1),id);if(ids.isEmpty())throw new DotFailure(404,"NOT_FOUND");em.clear();}
         var row=em.find(DotSinhHoat.class,id);if(row==null)throw new DotFailure(404,"NOT_FOUND");return row;
     }
-    public Page<DotSinhHoat> list(Query q){
+    public Page<DotSinhHoat> list(Query q,Set<String> states){
         tx();var where=new StringBuilder(" where (:q='' or locate(:q,d.tenDot)>0)");var params=new LinkedHashMap<String,Object>();params.put("q",q.q());
+        if(states.isEmpty())return new Page<>(List.of(),q.page(),q.size(),0);
+        where.append(" and d.trangThai in (:states)");params.put("states",states);
         if(q.maKhoa()!=null){where.append(" and exists(select l.id from LichHopLop l where l.maDot=d.id and l.maKhoa=:khoa)");params.put("khoa",q.maKhoa());}
         if(q.maHocKy()!=null){where.append(" and d.maHocKy=:ky");params.put("ky",q.maHocKy());}
         if(q.trangThai()!=null){where.append(" and d.trangThai=:state");params.put("state",q.trangThai());}

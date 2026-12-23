@@ -40,7 +40,8 @@ public final class BaoCaoKhoaService {
             var who=identity.identify(principal,true);
             var permissions=repo.permissions(who);
             if(write?!permissions.prepare():!permissions.read()) throw new BaoCaoKhoaFailure(403,"FORBIDDEN");
-            var read=permissions.read()?roles.resolveFacultyRoleScopes(who.userId(),READ):Set.<String>of();
+            var read=new HashSet<>(permissions.read()?roles.resolveFacultyRoleScopes(who.userId(),READ):Set.<String>of());
+            if(permissions.read())read.addAll(repo.headScopes(who));
             long source=participants.source();
             var prepare=new HashSet<>(permissions.prepare()?roles.resolveFacultyRoleScopes(who.userId(),PREPARE):Set.<String>of());
             if(!prepare.isEmpty()) prepare.retainAll(repo.secretaryScopes(who,source));

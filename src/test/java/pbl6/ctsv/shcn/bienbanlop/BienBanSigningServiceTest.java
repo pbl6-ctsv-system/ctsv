@@ -40,7 +40,7 @@ class BienBanSigningServiceTest {
     @BeforeAll static void pdfs()throws Exception{BienBanSigningWorkerTest.signatures();original=BienBanSigningWorkerTest.original;first=BienBanSigningWorkerTest.first;}
     @BeforeEach void setup(){
         f.setup();root=f.root("DANG_SOAN");when(f.repo.find(1,true)).thenAnswer(a->root);
-        when(f.participants.permissions(f.student)).thenReturn(new Grants(Set.of(READ,FIRST),Set.of(),true,false));
+        when(f.participants.permissions(f.student)).thenReturn(new Grants(Set.of(READ,FIRST,"shcn.bienBanLop.prepare"),Set.of(),true,false));
         access=new BienBanSigningAccess(f.roles,f.participants);when(repo.link(90)).thenReturn(Optional.of(new Link(90,1)));
         when(repo.latestDocument(90)).thenAnswer(a->Optional.ofNullable(doc.get()));
         when(repo.requestByVersion(20)).thenAnswer(a->Optional.ofNullable(request.get()));when(repo.lockRequest(30)).thenAnswer(a->request.get());
@@ -100,21 +100,21 @@ class BienBanSigningServiceTest {
     @Test void presidentCannotSignSecond(){preview();failure("FORBIDDEN",()->service.sign(f.principal,90,2,()->sign(320)));}
     @Test void handoverTeacherReadsButCannotSignPinnedOldMinutes(){waiting();teacher("B");assertThat(service.get(f.principal,90,()->{}).id()).isEqualTo("90");failure("FORBIDDEN",()->service.sign(f.principal,90,2,()->sign(320)));}
     @Test void secondRejectsOverlappingBox(){waiting();failure("CA_GEOMETRY_OVERLAP",()->service.sign(f.principal,90,2,()->sign(100)));assertThat(dispatched).containsExactly(30L);}
-    @Test void pinnedOldTeacherCanSignWithoutBeingCurrentTeacher(){waiting();when(f.roles.resolveCurrentActiveHomeroomClasses("A")).thenReturn(Set.of());var d=service.sign(f.principal,90,2,()->sign(320));assertThat(d.trangThai()).isEqualTo("CHO_GVCN_KY");assertThat(dispatched).containsExactly(30L,30L);}
+    @Test void pinnedOldTeacherCanFinishAnActiveSigningTaskWithoutCurrentClass(){waiting();when(f.roles.resolveCurrentActiveHomeroomClasses("A")).thenReturn(Set.of());assertThat(service.get(f.principal,90,()->{}).choPhepKyGvcn()).isTrue();service.sign(f.principal,90,2,()->sign(320));assertThat(dispatched).containsExactly(30L,30L);}
     FoundationAccess.Identity scopedTeacher(){
         var who=new FoundationAccess.Identity(41,null,f.principal);
-        when(f.participants.permissions(who)).thenReturn(new Grants(Set.of(),Set.of(READ,SECOND,"shcn.lichHop.readOwn"),false,false));
+        when(f.participants.permissions(who)).thenReturn(new Grants(Set.of(READ,SECOND,"shcn.lichHop.readOwn"),Set.of(),false,false));
         when(f.participants.teacherCanSignInFaculty(who,"CNTT")).thenReturn(true);
         return who;
     }
-    @Test void facultyScopedLecturerCanSignPinnedMinutesWithoutSecretaryOrHeadScope(){
-        waiting();scopedTeacher();when(f.roles.resolveCurrentActiveHomeroomClasses("A")).thenReturn(Set.of());
+    @Test void currentLecturerCanSignPinnedMinutesWithoutSecretaryOrHeadScope(){
+        waiting();scopedTeacher();
         assertThat(service.get(f.principal,90,()->{}).choPhepKyGvcn()).isTrue();
         service.sign(f.principal,90,2,()->sign(320));assertThat(dispatched).containsExactly(30L,30L);
         verify(f.roles,never()).resolveFacultyRoleScopes(41,SECOND);
     }
     @Test void secretaryFacultyScopeDoesNotSubstituteForLecturerSigningScope(){
-        waiting();var who=scopedTeacher();when(f.participants.teacherCanSignInFaculty(who,"CNTT")).thenReturn(false);
+        waiting();var who=scopedTeacher();when(f.participants.permissions(who)).thenReturn(new Grants(Set.of(READ,"shcn.lichHop.readOwn"),Set.of(),false,false));
         when(f.roles.resolveFacultyRoleScopes(41,SECOND)).thenReturn(Set.of("CNTT"));
         failure("FORBIDDEN",()->service.sign(f.principal,90,2,()->sign(320)));assertThat(dispatched).containsExactly(30L);
     }
@@ -123,7 +123,7 @@ class BienBanSigningServiceTest {
         failure("FORBIDDEN",()->service.sign(f.principal,90,2,()->sign(320)));assertThat(dispatched).containsExactly(30L);
     }
     @Test void revokedSigningCapabilityBlocksFacultyScopedLecturer(){
-        waiting();var who=scopedTeacher();when(f.participants.permissions(who)).thenReturn(new Grants(Set.of(),Set.of(READ,"shcn.lichHop.readOwn"),false,false));
+        waiting();var who=scopedTeacher();when(f.participants.permissions(who)).thenReturn(new Grants(Set.of(READ,"shcn.lichHop.readOwn"),Set.of(),false,false));
         failure("FORBIDDEN",()->service.sign(f.principal,90,2,()->sign(320)));
     }
     @Test void lecturerSigningScopeDoesNotGrantFacultyWideRead(){

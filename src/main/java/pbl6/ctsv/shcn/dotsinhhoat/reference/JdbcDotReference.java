@@ -4,7 +4,6 @@ import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import pbl6.ctsv.foundation.api.AcademicSemesterSource;
-import pbl6.ctsv.foundation.api.FoundationAccess;
 import pbl6.ctsv.shcn.dotsinhhoat.dto.DotDtos.*;
 import pbl6.ctsv.shcn.dotsinhhoat.exception.DotFailure;
 import pbl6.ctsv.shcn.dotsinhhoat.validation.DotRequests;
@@ -14,22 +13,6 @@ public final class JdbcDotReference implements DotReference {
     private final JdbcTemplate jdbc;private final AcademicSemesterSource semesters;private final String sourceCode;
     public JdbcDotReference(JdbcTemplate jdbc,AcademicSemesterSource semesters,String sourceCode){this.jdbc=jdbc;this.semesters=semesters;this.sourceCode=sourceCode;}
     private static void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("SHCN read adapter needs transaction");}
-    @Override public Quyen permissions(FoundationAccess.Identity identity){
-        tx();var codes=jdbc.query("""
-            SELECT DISTINCT c.MaChucNang FROM dbo.phan_quyen_nguoi_dung p WITH(UPDLOCK,HOLDLOCK)
-            JOIN dbo.vai_tro r WITH(HOLDLOCK) ON r.id=p.vai_tro_id
-            JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.MaVaiTro=r.ma COLLATE Latin1_General_100_BIN2
-            JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID
-            JOIN dbo.VaiTro_ChucNang e WITH(HOLDLOCK) ON e.VaiTroID=ar.ID
-            JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=e.ChucNangID
-            WHERE p.nguoi_dung_id=? AND av.TaiKhoanID=? AND p.ma_phan_he=N'SHCN' AND p.don_vi_id IS NULL
-              AND r.dang_hoat_dong=1 AND ar.TrangThai=1 AND c.TrangThai=1
-              AND c.MaChucNang IN(N'shcn.dot.read',N'shcn.dot.prepare',N'shcn.reference.read')
-              AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-              AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-            """,(r,n)->r.getString(1),identity.userId(),identity.principal().accountId().toString());
-        return new Quyen(codes.contains("shcn.dot.read"),codes.contains("shcn.dot.prepare"),codes.contains("shcn.reference.read"));
-    }
     private long source(){
         tx();if(sourceCode==null||sourceCode.isBlank())throw DotFailure.unavailable();
         var sources=jdbc.query("SELECT id FROM dbo.he_thong_ngoai WITH(HOLDLOCK) WHERE ma=? AND dang_hoat_dong=1",(r,n)->r.getLong(1),sourceCode);

@@ -49,12 +49,11 @@ public final class BaoCaoKhoaSigningService {
     private static BaoCaoKhoaFailure conflict(String code){return new BaoCaoKhoaFailure(409,code);}
     private record Frame(long id,byte[] version,String state,Context context,BaoCaoKhoaSigningAccess.Actor actor,BaoCaoKhoaPdfGenerator.Spec spec,String hash,DocVersionRow doc) {}
     private Frame load(AuthAccess.Principal principal,long id,byte[] version,int order) {
-        var who=identities.identify(principal,true);var row=reports.find(id,true);
+        var who=identities.identify(principal,true);var permissions=reports.permissions(who);var row=reports.find(id,true);
         if(row==null)throw new BaoCaoKhoaFailure(404,"NOT_FOUND");
         var context=reports.context(participants.source(),row.getMaDot(),row.getMaKhoa());
         if(context==null)throw new BaoCaoKhoaFailure(404,"NOT_FOUND");
         var actor=access.actor(who,context);
-        var permissions=reports.permissions(who);
         boolean prepare=permissions.prepare()&&reports.secretaryScopes(who,participants.source()).contains(context.maKhoa());
         if(!BaoCaoKhoaVisibility.allowed(row.getTrangThai(),repo.facultyReader(who,participants.source(),context.maKhoa()),prepare,permissions.specialist()))throw new BaoCaoKhoaFailure(404,"NOT_FOUND");
         if(order>0)access.require(actor,order);

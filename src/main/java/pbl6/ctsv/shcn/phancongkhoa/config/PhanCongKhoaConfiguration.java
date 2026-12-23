@@ -24,7 +24,7 @@ import pbl6.ctsv.shcn.phancongkhoa.validation.PhanCongKhoaRequests;
 @EnableConfigurationProperties(PhanCongKhoaSettings.class)
 public class PhanCongKhoaConfiguration {
     @Bean PhanCongKhoaRequests shcnRequests(ObjectMapper json){return new PhanCongKhoaRequests(json);}
-    @Bean PhanCongKhoaFoundationPort shcnFoundationRead(JdbcTemplate jdbc,PhanCongKhoaSettings settings){return new JdbcPhanCongKhoaFoundation(jdbc,settings,Clock.systemUTC());}
+    @Bean PhanCongKhoaFoundationPort shcnFoundationRead(JdbcTemplate jdbc,PhanCongKhoaSettings settings,pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess access){return new JdbcPhanCongKhoaFoundation(jdbc,settings,access);}
     @Bean PhanCongKhoaAudit shcnFacultyAudit(JdbcTemplate jdbc){return new PhanCongKhoaAudit(jdbc);}
     @Bean PhanCongKhoaService shcnFacultyService(PlatformTransactionManager manager,FoundationAccess identity,
             PhanCongKhoaFoundationPort read,PhanCongKhoaRepository repository,PhanCongKhoaAudit audit){

@@ -14,7 +14,7 @@ final class ShcnApiFixtures {
     private final ShcnApiTestKeys keys;
     final String khoaA="KA"+RUN,khoaB="KB"+RUN;
     final String lopA1="A1"+RUN,lopA2="A2"+RUN,lopA3="A3"+RUN,lopB="B1"+RUN;
-    final String gvA="GV_A_"+RUN,gvB="GV_B_"+RUN,gvEmployment="GV_WORK_"+RUN;
+    final String gvA="GV_A_"+RUN,gvB="GV_B_"+RUN,gvUnit="GV_UNIT_"+RUN;
     long source,facultyA,facultyB,programX,programY,programZ,classA1,teacherA;
     Actor a,a2,b,reader,admin,noScope,multi,submitter,prepareOnly;
     ShcnApiFixtures(JdbcTemplate jdbc,ShcnApiTestKeys keys){this.jdbc=jdbc;this.keys=keys;}
@@ -27,7 +27,7 @@ final class ShcnApiFixtures {
         programX=program("X");programY=program("Y");programZ=program("Z");
         classA1=lop(lopA1,"Lớp A1 giả lập",facultyA,programX);lop(lopA2,"Lớp A2 giả lập",facultyA,programX);
         lop(lopA3,"Lớp A3 giả lập",facultyA,programY);lop(lopB,"Lớp B giả lập",facultyB,programZ);
-        teacherA=teacher(gvA,"Giảng viên A giả lập",facultyA);teacher(gvB,"Giảng viên B giả lập",facultyB);teacher(gvEmployment,"Giảng viên có công tác hiệu lực",facultyA);
+        teacherA=teacher(gvA,"Giảng viên A giả lập",facultyA);teacher(gvB,"Giảng viên B giả lập",facultyB);teacher(gvUnit,"Giảng viên có đơn vị đồng bộ",facultyA);
         a=actor("A",HEAD,facultyA);a2=actor("A2",HEAD,facultyA);b=actor("B",HEAD,facultyB);
         submitter=actor("SUBMIT",SUBMIT,facultyA);prepareOnly=actor("PREPARE_ONLY",PREPARE,facultyA);reader=actor("READ",READ,facultyA);
         admin=actor("ADMIN",null,null);grant(admin.user(),role("ctsv.roles.manage"),null,"CTSV");
@@ -62,8 +62,7 @@ final class ShcnApiFixtures {
     long program(String suffix){return id("INSERT dbo.chuong_trinh_dao_tao(ma,ten,ten_nganh_moi_nguon,he_thong_nguon_id) VALUES(?,?,?,?)","CT"+suffix+RUN,"Chương trình "+suffix+" giả lập","Ngành "+suffix+" giả lập",source);}
     long lop(String code,String name,long faculty,Long program){return id("INSERT dbo.lop_sinh_hoat(ma,ten,khoa_quan_ly_id,chuong_trinh_dao_tao_id,he_thong_nguon_id) VALUES(?,?,?,?,?)",code,name,faculty,program,source);}
     long teacher(String code,String name,long faculty){
-        long id=id("INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id) VALUES(?,?,?)",code,name,source);
-        jdbc.update("INSERT dbo.qua_trinh_cong_tac(can_bo_id,don_vi_id,trang_thai_cong_tac,hieu_luc_tu,he_thong_nguon_id) VALUES(?,?,N'SYNTH_ACTIVE','2020-01-01',?)",id,faculty,source);return id;
+        return id("INSERT dbo.can_bo(ma_cb,ho_ten,he_thong_nguon_id,don_vi_nguon_id) VALUES(?,?,?,?)",code,name,source,faculty);
     }
     String year(){
         String year="Y"+UUID.randomUUID().toString().substring(0,12);

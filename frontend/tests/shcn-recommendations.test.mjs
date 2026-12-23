@@ -45,6 +45,29 @@ const require=createRequire(import.meta.url),root=path.resolve(path.dirname(file
 function load(relative){const filename=path.resolve(root,relative);if(cache.has(filename))return cache.get(filename).exports;const module={exports:{}};cache.set(filename,module);const result=ts.transpileModule(fs.readFileSync(filename,'utf8'),{fileName:filename.replace(/\.mjs$/,'.ts'),compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}});
  const local=specifier=>{if(specifier.endsWith('.css'))return {__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};if(specifier.includes('shared/ui/pdf'))return {PdfViewer:()=>React.createElement('div',{'data-pdf-viewer':true})};if(!specifier.startsWith('.'))return require(specifier);const base=path.resolve(path.dirname(filename),specifier),target=[base,base+'.tsx',base+'.ts',base+'.mjs',path.join(base,'index.ts')].find(v=>fs.existsSync(v)&&fs.statSync(v).isFile());assert.ok(target,specifier);return load(path.relative(root,target));};new Function('require','module','exports',result.outputText)(local,module,module.exports);return module.exports;}
 const render=(Component,props)=>renderToStaticMarkup(React.createElement(Component,props));
+test('Published round picker only needs the recommendations endpoints and preserves bigint IDs',async()=>{
+ const {recommendationsApi}=load('api/recommendations.ts');
+ const rounds=[{id:'9007199254740993',tenDot:'Đợt 2'}];
+ const calls=[];
+ const api=recommendationsApi({request:async url=>{
+  calls.push(url);
+  if(url==='/api/shcn/tra-cuu/dot-da-phat-hanh')return {json:async()=>({items:rounds})};
+  if(url==='/api/shcn/tra-cuu/don-vi-xu-ly')return {json:async()=>({items:units})};
+  assert.fail('Unexpected dependency '+url);
+ }});
+ assert.deepEqual(await api.rounds(),rounds);
+ assert.deepEqual(await api.access(),{read:true,canManage:true,canExport:true,units});
+ assert.equal(calls.length,2);
+});
+test('A specialist with no legacy IAM functions can discover recommendations through the server probe',async()=>{
+ for(const allowed of [true,false]){
+  const result=await loadShcnNavigation([],{
+   mySchedules:async()=>({xemLich:false,kienNghi:allowed,baoCaoKhoa:allowed}),
+  },new AbortController().signal);
+  assert.equal(result.items.some(item=>item.path==='/shcn/kien-nghi'),allowed);
+  assert.equal(result.items.some(item=>item.path==='/shcn/bao-cao-khoa'),allowed);
+ }
+});
 test('KN02-05 grouped multi-select shows multiple removable catalog tags and no free text assignment',()=>{
  const {UnitMultiSelect}=load('components/UnitMultiSelect.tsx'),html=render(UnitMultiSelect,{units,value:['115','105'],onChange(){}});
  assert.match(html,/Phòng \/ Ban \/ Trung tâm ĐHBK/);assert.match(html,/Khoa ĐHBK/);assert.match(html,/Bỏ P\. Đào tạo/);assert.match(html,/Bỏ K\. Điện/);assert.match(html,/type="checkbox"/);

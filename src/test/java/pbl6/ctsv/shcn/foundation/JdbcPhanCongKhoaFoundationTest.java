@@ -2,7 +2,6 @@ package pbl6.ctsv.shcn.foundation;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,8 +23,8 @@ class JdbcPhanCongKhoaFoundationTest {
     @BeforeEach void setup() throws Exception {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         var settings=new PhanCongKhoaSettings(Set.of(),Set.of(),"SYNTHETIC",true,
-            PhanCongKhoaSettings.StaffCodeColumn.MA_CB,Set.of("ACTIVE"),true);
-        reference=new JdbcPhanCongKhoaFoundation(jdbc,settings,Clock.fixed(Instant.parse("2026-12-03T00:00:00Z"),ZoneOffset.UTC));
+            PhanCongKhoaSettings.StaffCodeColumn.MA_CB);
+        reference=new JdbcPhanCongKhoaFoundation(jdbc,settings,org.mockito.Mockito.mock(pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess.class));
         var source=mock(ResultSet.class);when(source.getLong(1)).thenReturn(2L);
         // Only approved projection columns exist. Any attempt to read another staff field fails.
         staff=mock(ResultSet.class,invocation->{
@@ -48,13 +47,26 @@ class JdbcPhanCongKhoaFoundationTest {
     }
     @AfterEach void clearTransaction(){TransactionSynchronizationManager.clear();}
 
-    @Test void effectiveEmploymentStaffIsSelectableWithoutLecturerFlag() {
+    @Test void syncedUnitStaffIsSelectableWithoutEmploymentConfiguration() {
         var page=reference.giangVien(faculty,new pbl6.ctsv.shcn.phancongkhoa.validation.PhanCongKhoaRequests.PageQuery(0,25,0,""));
         assertThat(page.items()).singleElement().satisfies(row->{
             assertThat(row.maGiaoVien()).isEqualTo("GV01");assertThat(row.coTheChon()).isTrue();
             assertThat(row.lyDoKhongTheChon()).isNull();
         });
         assertThat(queries).allSatisfy(sql->assertThat(sql).doesNotContain("la_giang_vien"));
+    }
+    @Test void listAndAssignmentValidationUseTheSameSourceAndFaculty() {
+        reference.giangVien(faculty,new pbl6.ctsv.shcn.phancongkhoa.validation.PhanCongKhoaRequests.PageQuery(0,25,0,""));
+        reference.giangVienTheoMa(faculty,List.of("GV01"));
+        var staffQueries=queries.stream().filter(sql->sql.contains("FROM dbo.can_bo c")).toList();
+        assertThat(staffQueries).hasSize(2).allSatisfy(sql->{
+            assertThat(sql).doesNotContain("qua_trinh_cong_tac");
+            assertThat(sql).contains("c.don_vi_nguon_id=?","c.dang_hien_dien_nguon=1");
+        });
+        verify(jdbc).query(contains("FROM dbo.can_bo c"),any(RowMapper.class),
+            eq(new Object[]{2L,7L,"","","",0,25}));
+        verify(jdbc).query(contains("FROM dbo.can_bo c"),any(RowMapper.class),
+            eq(new Object[]{2L,7L,"GV01"}));
     }
     @Test void assignmentLookupStillRejectsAmbiguousStaffCodes() throws Exception {
         when(staff.getLong("code_count")).thenReturn(2L);

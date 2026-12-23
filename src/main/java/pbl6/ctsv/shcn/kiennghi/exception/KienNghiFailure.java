@@ -1,10 +1,20 @@
 package pbl6.ctsv.shcn.kiennghi.exception;
 
+import pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision;
+
 public final class KienNghiFailure extends RuntimeException {
     private final int status;
     private final String field;
+    private final String authzAction;
+    public static KienNghiFailure authorization(AuthorizationDecision decision){
+        return new KienNghiFailure(403,decision.errorCode(),null,decision.authzAction());
+    }
+    public String authzAction(){return authzAction;}
     public KienNghiFailure(int status,String code){this(status,code,null);}
-    public KienNghiFailure(int status,String code,String field){super(code);this.status=status;this.field=field;}
+    public KienNghiFailure(int status,String code,String field){this(status,code,field,null);}
+    private KienNghiFailure(int status,String code,String field,String authzAction){
+        super(code);this.status=status;this.field=field;this.authzAction=authzAction;
+    }
     public int status(){return status;}
     public String code(){return getMessage();}
     public String field(){return field;}

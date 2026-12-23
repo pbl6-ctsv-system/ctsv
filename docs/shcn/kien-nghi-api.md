@@ -1,21 +1,24 @@
-# SHCN-KN-01 — contract and API catalog 1.0.0
+# SHCN-KN-01 — contract and API catalog 2.0.0
 
 Schema correction verified on DEV 16/12/2026: V84 already merged unit activity into `dbo.don_vi.dang_hien_dien_nguon` (backfilled from COALESCE of the former two active flags) and removed `dang_hoat_dong_nguon`/`dang_hoat_dong`. The unit lookup now uses `dang_hien_dien_nguon=1`, preserving the same active DUT-only rule and all source/branch/is_us/archive filters. Historical mentions of the two flags below describe the original task's pre-V84 schema; they are not column names to query on V84+. No Foundation schema changes or new migration.
 
-Source: `NGHIEP_VU/TASKS_SHCN_PHA2.md` SHCN-KN-01; `phan-tich-nghiep-vu-shcn.md` §4.6; V80/V81. Consumer: KN-02. Backend only, no migration or outbound email/API.
+The recommendations screen uses the authenticated CTSV user and Foundation management permission `shcn.kienNghi.manage` in SHCN. This covers reading, editing, exporting, and reading completed faculty reports. Do not accept a legacy role in place of the effective permission. A denied decision returns 403 before validation or data lookup. A valid grant for another module does not authorize SHCN. The round must be published and its semester present in the configured SIS source.
 
-All operations require Bearer identity and an active **shcn_chuyen_vien** grant with `ma_phan_he=SHCN`, `don_vi_id IS NULL`, current validity and the corresponding capability in both Auth and Foundation. Other roles and faculty-scoped specialists receive 403. Authorization precedes request validation. IDs are canonical positive SQL bigint strings. JSON direct DTOs, errors application/problem+json with code/traceId/errors, cache private/no-store. POST/PUT/PATCH require `X-CSRF-Protection: 1`; reject unknown/repeated query, GET body, unknown JSON keys, duplicate JSON keys and trailing JSON. Existing JSON limit 1 MiB applies.
+IDs are canonical positive SQL bigint strings. JSON direct DTOs, errors application/problem+json with code/traceId/errors, cache private/no-store. POST/PUT/PATCH require `X-CSRF-Protection: 1`; reject unknown/repeated query, GET body, unknown JSON keys, duplicate JSON keys and trailing JSON. Existing JSON limit 1 MiB applies.
 
 | Domain | Function | Description | URL/API | Method | Authorization | Header | RequestParam | RequestBody | Response | Reference |
 |---|---|---|---|---|---|---|---|---|---|---|
-| SHCN | KN01-RECEIPTS | Receipt progress | /api/shcn/dot-sinh-hoat/{dotId}/tiep-nhan-bao-cao-khoa | GET | shcn.kienNghi.read | Bearer | none | none | Progress | KN-01 |
-| SHCN | KN01-UNITS | DUT processing units | /api/shcn/tra-cuu/don-vi-xu-ly | GET | shcn.kienNghi.read | Bearer | none | none | {items:[Unit]} | KN-01 |
-| SHCN | KN01-LIST | Received originals and summaries | /api/shcn/dot-sinh-hoat/{dotId}/kien-nghi | GET | shcn.kienNghi.read | Bearer | trangThaiPhanLoai,maKhoa,maDonVi,loaiBanGhi,q,page,size | none | Page | KN-01 |
+| SHCN | KN01-RECEIPTS | Receipt progress | /api/shcn/dot-sinh-hoat/{dotId}/tiep-nhan-bao-cao-khoa | GET | shcn.kienNghi.manage | Bearer | none | none | Progress | KN-01 |
+| SHCN | KN01-ROUNDS | Published round options | /api/shcn/tra-cuu/dot-da-phat-hanh | GET | shcn.kienNghi.manage | Bearer | none | none | {items:[{id,tenDot}]} | KN-01 |
+| SHCN | KN01-UNITS | DUT processing units | /api/shcn/tra-cuu/don-vi-xu-ly | GET | shcn.kienNghi.manage | Bearer | none | none | {items:[Unit]} | KN-01 |
+| SHCN | KN01-LIST | Received originals and summaries | /api/shcn/dot-sinh-hoat/{dotId}/kien-nghi | GET | shcn.kienNghi.manage | Bearer | trangThaiPhanLoai,maKhoa,maDonVi,loaiBanGhi,q,page,size | none | Page | KN-01 |
 | SHCN | KN01-ASSIGN | Atomic unit assignment | /api/shcn/dot-sinh-hoat/{dotId}/kien-nghi/gan-don-vi | PUT | shcn.kienNghi.manage | Bearer,CSRF | none | {kienNghiIds:[Id],dsMaDonVi:[string]} | {items:[Item]} | KN-01 |
 | SHCN | KN01-MERGE | Merge original recommendations | /api/shcn/dot-sinh-hoat/{dotId}/kien-nghi/gop | POST | shcn.kienNghi.manage | Bearer,CSRF | none | {kienNghiGocIds:[Id],noiDungTongHop,dsMaDonVi?:[string]} | Item,201+Location | KN-01 |
 | SHCN | KN01-EDIT | Edit summary content | /api/shcn/dot-sinh-hoat/{dotId}/kien-nghi/{tongHopId} | PATCH | shcn.kienNghi.manage | Bearer,CSRF | none | {noiDungTongHop} | Item | KN-01 |
 | SHCN | KN01-SPLIT | Restore all children/delete summary | /api/shcn/dot-sinh-hoat/{dotId}/kien-nghi/{tongHopId}/tach-gop | POST | shcn.kienNghi.manage | Bearer,CSRF | none | {} | {items:[Item]} | KN-01 |
-| SHCN | KN01-EXPORT | Two-sheet workbook | /api/shcn/dot-sinh-hoat/{dotId}/kien-nghi/xuat-excel | GET | shcn.kienNghi.export | Bearer | maDonVi? | none | XLSX attachment | KN-01 |
+| SHCN | KN01-EXPORT | Two-sheet workbook | /api/shcn/dot-sinh-hoat/{dotId}/kien-nghi/xuat-excel | GET | shcn.kienNghi.manage | Bearer | maDonVi? | none | XLSX attachment | KN-01 |
+
+`PublishedRounds` returns all selectable rounds in descending ID order. Only `DA_PHAT_HANH` qualifies. The server enforces this predicate even for users with other permissions. No result gives 200 with an empty items array. Reject all query keys and GET bodies. No extra permission or access to the round editor is required.
 
 `Unit={ma,ten,nhom}`. Lookup dynamically uses exactly the task's SIS source, branch 100/199, is_us 1/2, not archived, both active flags ISNULL(...,1)=1; branch 100/PHONG_BAN first, then 199/KHOA, then code. Write validates against this set; old assigned codes still resolve their canonical names from the same SIS source for display/export.
 
@@ -36,8 +39,8 @@ Owner confirmed in this session that no test DB exists; **do not run** SQL IT or
 - `SHCN_KN01_TEST_DATABASE=ctsv_shcn_kn01_test_<suffix>`, `P00_SQL_PORT`, localhost DEV2022, current Windows owner, compatibility 160, Vietnamese_100_CI_AS_SC, database extended property `shcn_kn01_owner=SHCN-KN-01`.
 - All source migrations already applied and checksums valid; IT only calls Flyway validate/info, never migrate/clean/reset.
 - `SHCN_KN01_TEST_SOURCE`: active SIS code. Valid DUT units 115 and 105 have names `P. Đào tạo và BĐCL` and `K. Điện`; fixture includes excluded units (outside branch 198/5, archived 108, inactive/wrong is_us) for negative coverage.
-- `SHCN_KN01_TEST_DOT`: published synthetic round with at least three faculties; `FIRST`/`SECOND`: selected GOC in two completed reports, initially CHUA_PHAN_LOAI; `HIDDEN`: unselected GOC; `PENDING`: GOC from an unfinished faculty report; `OTHER_ROUND`: GOC from another round. These keys all use prefix `SHCN_KN01_TEST_`.
-- Account username variables with the same prefix: `SPECIALIST`, `SECRETARY`, `HEAD`, `DEPUTY`, `LECTURER`, `PRESIDENT`. Existing accounts must have the matching Auth role, Foundation identity/grant and scope. No passwords/tokens are saved; test JWTs stay in memory and use ephemeral test RSA/TLS keys.
+- `SHCN_KN01_TEST_DOT`: published synthetic round with at least three faculties and a separate unpublished round for the direct-ID exclusion check; `FIRST`/`SECOND`: selected GOC in two completed reports, initially CHUA_PHAN_LOAI; `HIDDEN`: unselected GOC; `PENDING`: GOC from an unfinished faculty report; `OTHER_ROUND`: GOC from another round. These keys all use prefix `SHCN_KN01_TEST_`.
+- Account username variables with the same prefix: `SPECIALIST`, `SECRETARY`, `HEAD`, `DEPUTY`, `LECTURER`, `PRESIDENT`. SPECIALIST requires the canonical cv_ctsv grant in SHCN with shcn.kienNghi.manage. Negative accounts must lack that effective permission. No passwords/tokens are saved; test JWTs stay in memory and use ephemeral test RSA/TLS keys.
 
 Run from `ctsv`: `.\mvnw.cmd test-compile failsafe:integration-test failsafe:verify "-Dit.test=KienNghiHttpIT" "-Dshcn.test.enabled=true"`. The test commits KN01 classification/audit operations only; no provisioning/cleanup. Happy path ends with source classification restored, source content unchanged and append-only audit retained. A failure leaves the fixture for investigation; inspect state before rerunning. Tests cover actual SQL rollback after injected audit failure and two competing merge requests (201/409), plus exact OPENJSON membership and XLSX provenance.
 

@@ -1,5 +1,10 @@
 # Báo cáo Khoa: PDF và ký số — SHCN-BCK-02
 
+> Authz 23/12/2026. Trưởng khoa ký bước 2 dùng checkDynamic(KHOA, SHCN, shcn.baoCaoKhoa.signTruongKhoa) sau khi xác minh chức trách nguồn còn hiệu lực. Không dùng role IAM Trưởng khoa cũ. Nhánh Thư ký giữ nguyên. Hợp đồng quyền hiện hành xem [ánh xạ API](authz-api-mapping-20261223.md); các mô tả role IAM cũ bên dưới chỉ còn áp dụng cho nhánh Thư ký đã hoãn.
+
+
+Từ 23/12/2026, Chuyên viên đọc hồ sơ ký và PDF qua `shcn.kienNghi.manage` khi báo cáo đã hoàn tất gửi CTSV. Thông báo khi hoàn tất chỉ gửi tới tài khoản liên kết đang hoạt động có quyền hiệu lực này. Quyền theo khoa tuân theo [quy tắc hiển thị báo cáo](bao-cao-khoa-api.md).
+
 Sửa lỗi theo yêu cầu owner 16/12/2026: **giữ trigger V80**, rút đề xuất V100. Chuẩn bị toàn bộ GOC trong transaction nhận chữ ký Thư ký, trước enqueue khi báo cáo vẫn `DANG_SOAN`. Bước Trưởng khoa và worker/đối soát không đổi cờ gửi, kể cả báo cáo lịch sử có cờ false. Lỗi chuẩn bị rollback transaction và không dispatch chữ ký. UI hỗ trợ đối soát phiên hiện tại; không mở khóa ký mới hoặc tự retry. [Bằng chứng và giới hạn](head-signing-recovery-20261216.md).
 
 Phần 4, 15/12/2026: Trưởng khoa thuần chỉ đọc dossier/PDF sau khi Thư ký ký gửi (`CHO_TRUONG_KHOA_KY` / hoàn tất); bản nháp/chờ Thư ký trả 404, kể cả tải trực tiếp file và trường hợp uploader fallback. Việc ký bước 2 trước khi trình cũng trả 404 để không tiết lộ bản nháp. Thư ký có prepare trên đúng Khoa vẫn soạn/xem/đối soát; CV chỉ hồ sơ hoàn tất. Luồng CA/ACK/CAS/unknown và tệp đã ký không đổi.

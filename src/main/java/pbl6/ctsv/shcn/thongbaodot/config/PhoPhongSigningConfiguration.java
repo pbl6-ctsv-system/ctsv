@@ -12,6 +12,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.transaction.PlatformTransactionManager;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.FoundationAccess;
+import pbl6.ctsv.shcn.shared.access.ShcnNoticeAccess;
 import pbl6.ctsv.shared.ca.CaDutClient;
 import pbl6.ctsv.shared.files.ManagedFiles;
 import pbl6.ctsv.shcn.dotsinhhoat.repository.DotRepository;
@@ -24,7 +25,7 @@ import pbl6.ctsv.shcn.thongbaodot.signing.*;
 public class PhoPhongSigningConfiguration {
  @Bean PhoPhongSigningRepository shcnPhoPhongSigningRepository(JdbcTemplate jdbc){return new PhoPhongSigningRepository(jdbc);}
  @Bean(name="shcnPhoPhongSigningExecutor") ThreadPoolTaskExecutor shcnPhoPhongSigningExecutor(){var e=new ThreadPoolTaskExecutor();e.setCorePoolSize(2);e.setMaxPoolSize(2);e.setQueueCapacity(32);e.setThreadNamePrefix("shcn-pp-signing-");return e;}
- @Bean PhoPhongSigningWorker shcnPhoPhongSigningWorker(PlatformTransactionManager tx,AuthAccess auth,FoundationAccess identity,ThongBaoDotReferencePort ref,DotRepository dots,PhoPhongSigningRepository repo,PhanCongSigningGateway ca,ObjectProvider<ManagedFiles> files){return new PhoPhongSigningWorker(tx,auth,identity,ref,dots,repo,ca,files.getIfAvailable(),Clock.systemUTC());}
- @Bean PhoPhongSigningService shcnPhoPhongSigningService(PlatformTransactionManager tx,FoundationAccess identity,ThongBaoDotReferencePort ref,DotRepository dots,PhoPhongSigningRepository repo,ObjectProvider<ManagedFiles> files,Environment env,ObjectProvider<CaDutClient> ca,PhoPhongSigningWorker worker,@Qualifier("shcnPhoPhongSigningExecutor") ThreadPoolTaskExecutor executor){return new PhoPhongSigningService(tx,identity,ref,dots,repo,files.getIfAvailable(),new PhanCongSigningOptions(env),request->executor.execute(()->worker.runRequest(request)),()->ca.getIfAvailable()!=null);}
+ @Bean PhoPhongSigningWorker shcnPhoPhongSigningWorker(PlatformTransactionManager tx,AuthAccess auth,FoundationAccess identity,ShcnNoticeAccess access,DotRepository dots,PhoPhongSigningRepository repo,PhanCongSigningGateway ca,ObjectProvider<ManagedFiles> files){return new PhoPhongSigningWorker(tx,auth,identity,access,dots,repo,ca,files.getIfAvailable(),Clock.systemUTC());}
+ @Bean PhoPhongSigningService shcnPhoPhongSigningService(PlatformTransactionManager tx,FoundationAccess identity,ShcnNoticeAccess access,DotRepository dots,PhoPhongSigningRepository repo,ObjectProvider<ManagedFiles> files,Environment env,ObjectProvider<CaDutClient> ca,PhoPhongSigningWorker worker,@Qualifier("shcnPhoPhongSigningExecutor") ThreadPoolTaskExecutor executor){return new PhoPhongSigningService(tx,identity,access,dots,repo,files.getIfAvailable(),new PhanCongSigningOptions(env),request->executor.execute(()->worker.runRequest(request)),()->ca.getIfAvailable()!=null);}
  @Bean @ConditionalOnProperty(name="ctsv.shcn.signing.enabled",havingValue="true") PhoPhongSigningScheduler shcnPhoPhongSigningScheduler(PhoPhongSigningWorker worker,@Qualifier("shcnPhoPhongSigningExecutor") ThreadPoolTaskExecutor executor){return new PhoPhongSigningScheduler(worker,request->executor.execute(()->worker.runRequest(request)));}
 }

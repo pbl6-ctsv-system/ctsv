@@ -48,7 +48,7 @@ class BghSigningControllerTest {
     @Test void bothCommandsRejectEveryOtherRoleBeforeParsing()throws Exception{
         for(String role:List.of("shcn_chuyen_vien","shcn_pho_phong","shcn_truong_khoa","shcn_giang_vien","mghp_pho_hieu_truong")){
             when(f.ref.quyen(any())).thenReturn(new Actor(8,role,role.startsWith("shcn_"),false,false,false,false));
-            for(String path:List.of("/ky-so","/ky-so/doi-soat"))assertThat(response(postAction(path,"{}"),403,"ProblemDetail").path("code").asText()).isEqualTo("FORBIDDEN");
+            for(String path:List.of("/ky-so","/ky-so/doi-soat"))assertThat(response(postAction(path,"{}"),403,"ProblemDetail").path("code").asText()).isEqualTo("PERMISSION_DENIED");
         }verifyNoInteractions(f.files,f.roots,f.repo);
     }
     @Test void signedPdfIsVisibleToSchoolReadersOnly()throws Exception{

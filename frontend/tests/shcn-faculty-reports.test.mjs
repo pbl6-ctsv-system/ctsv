@@ -159,7 +159,7 @@ test('BCK03-SESSION lost POST and double click cannot dispatch an extra command'
  const s=createFacultyReportSigningSession({api,id:'7'});await s.start();const pending=s.sign(2,box,reportSelectionKey(second()));assert.equal(await s.sign(2,box,reportSelectionKey(second())),false);release(new TypeError('offline'));await pending;assert.equal(s.getState().blocked,true);assert.equal(await s.sign(2,box,reportSelectionKey(second())),false);assert.equal(signs,1);s.dispose();
 });
 test('BCK03-API revoked and inactive write capabilities stay disabled although read remains allowed',async()=>{
- const api=load('api/faculty-reports.ts').facultyReportsApi({request:async(url)=>({json:async()=>url==='/api/xac-thuc/toi'?{functions:[{code:'shcn.baoCaoKhoa.prepare',active:false},{code:'shcn.baoCaoKhoa.signTruongKhoa',active:true}]}:{baoCaoKhoa:true}})});
+ const api=load('api/faculty-reports.ts').facultyReportsApi({request:async(url)=>({json:async()=>url==='/api/xac-thuc/toi'?{functions:[{code:'shcn.baoCaoKhoa.prepare',active:false},{code:'shcn.baoCaoKhoa.signTruongKhoa',active:true}]}:{baoCaoKhoa:true,kyBaoCaoKhoa:true}})});
  assert.deepEqual(await api.access(),{read:true,canPrepare:false,canSignThuKy:false,canSignTruongKhoa:true});
  const probe=load('api/faculty-reports.ts').probeFacultyReportAccess;
  for(const status of [401,403,503]){const result=await probe({request:async()=>{throw {status};}});assert.equal(result.read,false);assert.equal(result.sessionEnded,status===401);assert.equal(result.error,status===503);}
@@ -192,4 +192,19 @@ test('BCK03-RECOVERY external content or state changes preserve unsaved text beh
  assert.equal(reportRefreshConflict(before,{detail:detail({mucIiNoiDung:{...content(),ketLuanChung:'Người khác sửa'}}),originals:{items:[]}}),true);
  assert.equal(reportRefreshConflict(before,{detail:detail({trangThai:'CHO_TRUONG_KHOA_KY'}),originals:{items:[]}}),true);
  assert.equal(reportRefreshConflict({...before,textDirty:false},{detail:detail(),originals:{items:[{kienNghiId:'91',duocChonGuiCtsv:true}]}}),false);
+});
+
+test('canonical head signing comes from backend and legacy IAM cannot restore revoked signing',async()=>{
+ for(const allowed of [true,false]){
+  const api=load('api/faculty-reports.ts').facultyReportsApi({request:async(url)=>({json:async()=>url==='/api/xac-thuc/toi'?{functions:allowed?[]:[{code:'shcn.baoCaoKhoa.signTruongKhoa',active:true}]}:{baoCaoKhoa:true,kyBaoCaoKhoa:allowed}})});
+  assert.equal((await api.access()).canSignTruongKhoa,allowed);
+ }
+});
+
+test('degraded report discovery is retryable and does not block a verified manager',async()=>{
+ const probe=load('api/faculty-reports.ts').probeFacultyReportAccess;
+ for(const allowed of [true,false]){
+  const result=await probe({request:async()=>({json:async()=>({vaiTroDongSanSang:false,baoCaoKhoa:allowed})})});
+  assert.equal(result.read,allowed);assert.equal(result.error,!allowed);assert.equal(result.sessionEnded,false);
+ }
 });

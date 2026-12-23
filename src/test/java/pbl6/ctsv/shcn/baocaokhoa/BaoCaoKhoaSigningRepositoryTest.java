@@ -1,5 +1,6 @@
 package pbl6.ctsv.shcn.baocaokhoa;
 
+import pbl6.ctsv.shcn.shared.access.ShcnRecommendationAccess;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -15,13 +16,14 @@ import static org.mockito.ArgumentMatchers.*;
 
 /** SQL command shape/fencing only; engine locks, triggers and rollback require BCK02 HTTP IT. */
 class BaoCaoKhoaSigningRepositoryTest {
-    final JdbcTemplate jdbc=mock(JdbcTemplate.class);final BaoCaoKhoaSigningRepository repo=spy(new BaoCaoKhoaSigningRepository(jdbc));
+    final ShcnRecommendationAccess recommendations=mock(ShcnRecommendationAccess.class);
+    final JdbcTemplate jdbc=mock(JdbcTemplate.class);final BaoCaoKhoaSigningRepository repo=spy(new BaoCaoKhoaSigningRepository(jdbc,recommendations,mock(pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess.class)));
     final TransactionTemplate tx=new TransactionTemplate(new BaoCaoKhoaServiceTest.Tx());
     WorkRow work(){return new WorkRow(50,30,40,UUID.randomUUID(),80,"a".repeat(64),"queued",false,null,null,null,null);}
     @BeforeEach void setup(){when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);doNothing().when(repo).owned(anyLong(),nullable(UUID.class),anyBoolean());doReturn(Optional.empty()).when(repo).findReceipt(anyLong());doReturn(Optional.of(new Link(90))).when(repo).linkByRequest(30);}
     void step(int order){doReturn(List.of(new StepRow(40,order,31L,null,"Synthetic","e@example.test",null,null,null,"queued"))).when(repo).steps(30);}
     List<String> sql(){var cap=ArgumentCaptor.forClass(String.class);verify(jdbc,atLeastOnce()).update(cap.capture(),any(Object[].class));return cap.getAllValues();}
-    @Test void callerTransactionRequired(){assertThatThrownBy(()->new BaoCaoKhoaSigningRepository(jdbc).latestWork(30)).isInstanceOf(IllegalStateException.class);verifyNoInteractions(jdbc);}
+    @Test void callerTransactionRequired(){assertThatThrownBy(()->new BaoCaoKhoaSigningRepository(jdbc,recommendations,mock(pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess.class)).latestWork(30)).isInstanceOf(IllegalStateException.class);verifyNoInteractions(jdbc);}
     @Test void firstSafeFailureRestoresDraft(){step(1);tx.executeWithoutResult(s->repo.recordError(work(),null,"failed","CA_GEOMETRY_INVALID",false));assertThat(sql()).anyMatch(s->s.contains("trang_thai='DANG_SOAN'")&&s.contains("trang_thai='CHO_THU_KY_KHOA_KY'"));}
     @Test void secondSafeFailureNeverUnlocksContent(){step(2);tx.executeWithoutResult(s->repo.recordError(work(),null,"failed","CA_GEOMETRY_INVALID",false));assertThat(sql()).noneMatch(s->s.contains("SET trang_thai='DANG_SOAN'"));}
     @Test void unknownFirstDoesNotUnlockDraft(){step(1);tx.executeWithoutResult(s->repo.recordError(work(),null,"failed","CA_TIMEOUT",true));assertThat(sql()).noneMatch(s->s.contains("SET trang_thai='DANG_SOAN'"));verify(jdbc).update(contains("UPDATE dbo.yeu_cau_ky"),eq("unknown"),eq("CA_TIMEOUT"),eq(30L),eq(BaoCaoKhoaSigningRepository.ADAPTER));}
@@ -38,11 +40,18 @@ class BaoCaoKhoaSigningRepositoryTest {
         verify(jdbc).update(contains("INSERT dbo.tep_ket_qua_ky"),eq(30L),eq(61L),eq(82L),eq("final_signed_pdf"),eq(7L));
         assertThat(sql()).noneMatch(q->q.contains("UPDATE dbo.tep_ket_qua_ky")||q.contains("UPDATE shcn.shcn_kien_nghi"));
     }
+    @Test void specialistNotificationsExcludeRevokedAndDeniedRecipients(){
+        when(jdbc.queryForList(contains("p.la_grant_chuan=1"),eq(Long.class),eq("ctsv"))).thenReturn(List.of(31L,32L));
+        when(recommendations.allowed(32L)).thenReturn(true);
+        var recipients=tx.execute(s->repo.recipients(5,"CNTT",false,"ctsv"));
+        assertThat(recipients).containsExactly(32L);
+        verify(recommendations).allowed(31L);
+    }
     @Test void BCK02_REPO_recipientsBindIssuerRoleCapabilityAndExactFaculty(){
         when(jdbc.query(anyString(),any(RowMapper.class),any(Object[].class))).thenReturn(List.of());
         tx.executeWithoutResult(s->repo.recipients(5,"CNTT",true,"ctsv"));
         var query=ArgumentCaptor.forClass(String.class);
-        verify(jdbc).query(query.capture(),any(RowMapper.class),eq("shcn_truong_khoa"),eq("ctsv"),eq("shcn.baoCaoKhoa.signTruongKhoa"),eq(5L),eq(true),eq("CNTT"),eq(true));
-        assertThat(query.getValue()).contains("p.ma_phan_he=N'SHCN'","d.thoi_diem_xac_minh IS NOT NULL","a.TrangThai=1","c.TrangThai=1","p.hieu_luc_den>","f.ma=? COLLATE Latin1_General_100_BIN2");
+        verify(jdbc).query(query.capture(),any(RowMapper.class),eq(5L),eq(5L),eq("ctsv"),eq("CNTT"));
+        assertThat(query.getValue()).contains("a.TrangThai=1","cb.don_vi_nguon_id","cb.dang_hien_dien_nguon=1","f.ma=?");
     }
 }

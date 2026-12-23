@@ -1,5 +1,8 @@
 # SHCN-BB-01 — contract 1.1.0
 
+> Authz 23/12/2026. Lớp trưởng dùng `shcn.bienBanLop.manage`; GVCN đọc dùng `shcn.lop.read`, ký dùng `shcn.bienBanLop.signGvcn`. Lịch sử và bàn giao chỉ đọc. SV thường không được đọc biên bản. Hợp đồng quyền hiện hành xem [ánh xạ API](authz-api-mapping-20261223.md); các mô tả role IAM cũ bên dưới chỉ còn áp dụng cho nhánh Thư ký đã hoãn.
+
+
 Owner 16/12/2026: Chuyên viên không được xem biên bản cấp lớp. Grant `shcn_chuyen_vien` không còn đóng góp `shcn.bienBanLop.read`, dù catalog IAM cũ còn quyền; list/detail/hồ sơ ký/PDF bị chặn, menu và direct URL không cấp truy cập. Loại nhánh đọc toàn trường. Quyền riêng của LT/GVCN/Thư ký được kiểm độc lập khi kiêm nhiệm; Trưởng khoa thuần vẫn không xem biên bản lớp. Không đổi migration/capability catalog hoặc quyền đọc báo cáo Khoa đã gửi CTSV.
 
 Nguồn: `NGHIEP_VU/TASKS_SHCN_PHA2.md`, SHCN-BB-01; `phan-tich-nghiep-vu-shcn.md` §4.4, §5 quy tắc 9; V80/V81. Đây là phần cụ thể hóa DTO cho task backend được giao, không thay đổi schema hoặc quy trình ký.

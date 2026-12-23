@@ -14,7 +14,7 @@
     "/api/shcn/bien-ban-lop/{id}/xem-truoc-pdf": {
       "post": {
         "operationId": "bb02-xem-truoc-pdf",
-        "x-capability": "shcn.bienBanLop.signLopTruong",
+        "x-capability": "shcn.bienBanLop.manage",
         "parameters": [
           {
             "name": "id",
@@ -147,13 +147,17 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.bienBanLop.manage"
+        ],
+        "x-authz-scope": "checkDynamic per verified role; LT from SIS semester assignment and effective class; GVCN own pinned class or read-only handover/history; unfinished pinned signing responsibility remains ACTIVE after class handover; HISTORY_ONLY cannot sign; accepted consent owner required"
       }
     },
     "/api/shcn/bien-ban-lop/{id}/lop-truong-ky": {
       "post": {
         "operationId": "bb02-lop-truong-ky",
-        "x-capability": "shcn.bienBanLop.signLopTruong",
+        "x-capability": "shcn.bienBanLop.manage",
         "parameters": [
           {
             "name": "id",
@@ -291,7 +295,11 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.bienBanLop.manage"
+        ],
+        "x-authz-scope": "checkDynamic per verified role; LT from SIS semester assignment and effective class; GVCN own pinned class or read-only handover/history; unfinished pinned signing responsibility remains ACTIVE after class handover; HISTORY_ONLY cannot sign; accepted consent owner required"
       }
     },
     "/api/shcn/bien-ban-lop/{id}/gvcn-ky": {
@@ -435,13 +443,17 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.bienBanLop.signGvcn"
+        ],
+        "x-authz-scope": "checkDynamic per verified role; LT from SIS semester assignment and effective class; GVCN own pinned class or read-only handover/history; unfinished pinned signing responsibility remains ACTIVE after class handover; HISTORY_ONLY cannot sign; accepted consent owner required"
       }
     },
     "/api/shcn/bien-ban-lop/{id}/ho-so-ky": {
       "get": {
         "operationId": "bb02-ho-so-ky",
-        "x-capability": "shcn.bienBanLop.read",
+        "x-capability": "shcn.bienBanLop.manage | shcn.lop.read | shcn.bienBanLop.read (deferred secretary only)",
         "parameters": [
           {
             "name": "id",
@@ -552,13 +564,20 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.bienBanLop.manage",
+          "shcn.lop.read",
+          "shcn.bienBanLop.read (deferred secretary only)"
+        ],
+        "x-authz-scope": "checkDynamic per verified role; LT from SIS semester assignment and effective class; GVCN own pinned class or read-only handover/history; unfinished pinned signing responsibility remains ACTIVE after class handover; HISTORY_ONLY cannot sign; accepted consent owner required",
+        "x-secretary-authz-status": "DEFERRED_UNCHANGED"
       }
     },
     "/api/shcn/bien-ban-lop/{id}/doi-soat-ky": {
       "post": {
         "operationId": "bb02-doi-soat-ky",
-        "x-capability": "shcn.bienBanLop.signLopTruong/signGvcn",
+        "x-capability": "shcn.bienBanLop.manage | shcn.bienBanLop.signGvcn",
         "parameters": [
           {
             "name": "id",
@@ -691,7 +710,12 @@
               }
             }
           }
-        }
+        },
+        "x-authz-permission-any-of": [
+          "shcn.bienBanLop.manage",
+          "shcn.bienBanLop.signGvcn"
+        ],
+        "x-authz-scope": "checkDynamic per verified role; LT from SIS semester assignment and effective class; GVCN own pinned class or read-only handover/history; unfinished pinned signing responsibility remains ACTIVE after class handover; HISTORY_ONLY cannot sign; accepted consent owner required"
       }
     }
   },
@@ -1052,6 +1076,13 @@
             "items": {
               "type": "object"
             }
+          },
+          "authzAction": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "RELOAD_CAPABILITIES"
+            ]
           }
         }
       }

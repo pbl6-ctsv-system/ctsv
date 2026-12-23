@@ -9,15 +9,13 @@ export function recommendationsApi(client:AuthClient){
  async function write<T>(url:string,body:unknown,method='POST'):Promise<T>{const text=JSON.stringify(body);if(new TextEncoder().encode(text).length>1048576)throw Object.assign(new Error('Nội dung vượt giới hạn.'),{status:413});return (await client.request(url,{method,headers:{'Content-Type':'application/json','X-CSRF-Protection':'1'},body:text,signal:AbortSignal.timeout(70000)})).json();}
  return {
   access:async(signal?:AbortSignal):Promise<RecommendationAccess&{units:ProcessingUnit[]}>=>{
-   const [catalog,self]=await Promise.all([get<{items:ProcessingUnit[]}>('/api/shcn/tra-cuu/don-vi-xu-ly',signal),get<{functions:{code:string;active:boolean}[]}>('/api/xac-thuc/toi',signal)]);
-   const active=new Set(self.functions.filter(f=>f.active).map(f=>f.code));
-   return {read:true,canManage:active.has('shcn.kienNghi.manage'),canExport:active.has('shcn.kienNghi.export'),units:catalog.items};
+   // The unit lookup, edits and export all require the same live SHCN management permission.
+   const catalog=await get<{items:ProcessingUnit[]}>('/api/shcn/tra-cuu/don-vi-xu-ly',signal);
+   return {read:true,canManage:true,canExport:true,units:catalog.items};
   },
   rounds:async(signal?:AbortSignal):Promise<RecommendationRound[]>=>{
-   const items:RecommendationRound[]=[];let page=0;
-   do{const result=await get<{items:RecommendationRound[];totalElements:number}>('/api/shcn/dot-sinh-hoat?'+new URLSearchParams({trangThai:'DA_PHAT_HANH',page:String(page),size:'100',sort:'id:desc'}),signal);
-    items.push(...result.items);if(items.length>=Number(result.totalElements))break;if(!result.items.length||page>=1000)throw new Error('Incomplete round lookup');page++;
-   }while(true);return items;
+   const result=await get<{items:RecommendationRound[]}>('/api/shcn/tra-cuu/dot-da-phat-hanh',signal);
+   return result.items;
   },
   progress:(dot:string,signal?:AbortSignal)=>get<ReceiptProgress>(round(dot)+'/tiep-nhan-bao-cao-khoa',signal),
   list:(dot:string,filters:RecommendationFilters,page=0,signal?:AbortSignal)=>{const query=new URLSearchParams({page:String(page),size:'25'});for(const key of ['trangThaiPhanLoai','maKhoa','maDonVi','loaiBanGhi','q'] as const)if(filters[key])query.set(key,filters[key]);return get<RecommendationPage>(base(dot)+'?'+query,signal);},

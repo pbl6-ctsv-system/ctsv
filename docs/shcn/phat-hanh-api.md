@@ -1,5 +1,8 @@
 # SHCN-CV-10 — contract và API Catalog 1.0.0
 
+> Authz 23/12/2026. Phát hành kiểm `shcn.dot.publish`; đọc điều kiện/tiến độ kiểm `dot.manage` hoặc `dot.publish` qua FoundationAuthzPort. Hợp đồng quyền hiện hành xem [ánh xạ API](authz-api-mapping-20261223.md); các mô tả role IAM cũ bên dưới chỉ còn áp dụng cho nhánh Thư ký đã hoãn.
+
+
 Nguồn: `NGHIEP_VU/TASKS_SHCN_PHA2.md`, task SHCN-CV-10, quyết định `1b=B`, `1a=A`; API Conventions hiện hành. Provider CTSV backend, consumer SHCN-LICH-02. Không thay contract các API đợt/mẫu/thông báo ký hiện có.
 
 | Module | Resource | Operation | URL | Method | Capability/scope | Auth | Request | Concurrency | Response | Source |

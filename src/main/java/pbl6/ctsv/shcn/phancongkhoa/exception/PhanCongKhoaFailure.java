@@ -16,6 +16,11 @@ public final class PhanCongKhoaFailure extends RuntimeException {
     public String code(){return code;}
     public List<FieldError> errors(){return errors;}
     public Map<String,Object> details(){return details;}
+    private String authzAction;
+    public String authzAction(){return authzAction;}
+    public static PhanCongKhoaFailure authorization(pbl6.ctsv.foundation.api.FoundationAuthzPort.AuthorizationDecision decision){
+        var failure=new PhanCongKhoaFailure(403,decision.errorCode());failure.authzAction=decision.authzAction();return failure;
+    }
     public static PhanCongKhoaFailure thieuLop(List<String> codes){return new PhanCongKhoaFailure(409,"SHCN_CHUA_DU_100_PHAN_TRAM_LOP",List.of(),Map.of("soLopChuaPhanCong",codes.size(),"maLopChuaPhanCong",List.copyOf(codes)));}
     public static PhanCongKhoaFailure invalid(String field){return new PhanCongKhoaFailure(400,"VALIDATION_ERROR",List.of(new FieldError(field,"INVALID_VALUE","Invalid request value")));}
     public static PhanCongKhoaFailure unavailable(){return new PhanCongKhoaFailure(503,"DEPENDENCY_UNAVAILABLE");}

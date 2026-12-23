@@ -1,7 +1,6 @@
 package pbl6.ctsv.shcn.foundation;
 
 import java.sql.*;
-import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,60 +14,14 @@ import pbl6.ctsv.shcn.phancongkhoa.validation.PhanCongKhoaRequests.PageQuery;
 
 //shcn: read-only adapter authorized by the owner; no Foundation Entity/Repository imports or DML.
 public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationPort {
+    private final pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess authority;
     private final JdbcTemplate jdbc;
     private final PhanCongKhoaSettings settings;
-    private final Clock clock;
-    public JdbcPhanCongKhoaFoundation(JdbcTemplate jdbc,PhanCongKhoaSettings settings,Clock clock){this.jdbc=jdbc;this.settings=settings;this.clock=clock;}
+    public JdbcPhanCongKhoaFoundation(JdbcTemplate jdbc,PhanCongKhoaSettings settings,pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess authority){this.authority=authority;this.jdbc=jdbc;this.settings=settings;}
     private void transaction(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("SHCN read adapter requires a local transaction");}
 
     @Override public Actor quyen(FoundationAccess.Identity identity){
-        transaction();
-        record Grant(boolean read,boolean prepare,boolean submit,Long unit,boolean children){}
-        var grants=jdbc.query("""
-            SELECT p.don_vi_id,p.bao_gom_don_vi_con,
-              MAX(CASE WHEN c.MaChucNang COLLATE Latin1_General_100_BIN2=N'shcn.phanCongKhoa.read' THEN 1 ELSE 0 END) can_read,
-              MAX(CASE WHEN c.MaChucNang COLLATE Latin1_General_100_BIN2=N'shcn.phanCongKhoa.prepare' THEN 1 ELSE 0 END) can_prepare,
-              MAX(CASE WHEN c.MaChucNang COLLATE Latin1_General_100_BIN2=N'shcn.phanCongKhoa.submit' THEN 1 ELSE 0 END) can_submit
-            FROM dbo.phan_quyen_nguoi_dung p WITH(UPDLOCK,HOLDLOCK)
-            JOIN dbo.vai_tro r ON r.id=p.vai_tro_id
-            JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.MaVaiTro=r.ma COLLATE Latin1_General_100_BIN2
-            JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID
-            JOIN dbo.VaiTro_ChucNang e WITH(HOLDLOCK) ON e.VaiTroID=ar.ID
-            JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=e.ChucNangID
-            WHERE p.nguoi_dung_id=? AND av.TaiKhoanID=? AND p.ma_phan_he COLLATE Latin1_General_100_BIN2=N'SHCN'
-              AND r.dang_hoat_dong=1 AND ar.TrangThai=1 AND c.TrangThai=1
-              AND p.don_vi_id IS NOT NULL
-              AND c.MaChucNang COLLATE Latin1_General_100_BIN2 IN(N'shcn.phanCongKhoa.read',N'shcn.phanCongKhoa.prepare',N'shcn.phanCongKhoa.submit')
-              AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-              AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-            GROUP BY p.id,p.don_vi_id,p.bao_gom_don_vi_con
-            """,(r,n)->new Grant(r.getBoolean("can_read"),r.getBoolean("can_prepare"),r.getBoolean("can_submit"),r.getObject("don_vi_id",Long.class),r.getBoolean("bao_gom_don_vi_con")),identity.userId(),identity.principal().accountId().toString());
-        var scopes=new TreeMap<Long,boolean[]>();
-        for(var grant:grants){
-            boolean w=grant.prepare(),sb=grant.submit(),r=w||sb||grant.read();
-            if(!r||grant.unit()==null)continue;
-            for(long unit:expanded(grant.unit(),grant.children())){
-                var flags=scopes.computeIfAbsent(unit,key->new boolean[3]);
-                flags[0]=true;flags[1]|=w;flags[2]|=sb;
-            }
-        }
-        var faculties=new ArrayList<Khoa>();
-        scopes.forEach((id,flags)->faculties.addAll(jdbc.query("SELECT id,ma,ten,dang_hien_dien_nguon FROM dbo.don_vi WITH(HOLDLOCK) WHERE id=? AND dang_hien_dien_nguon=1",
-            (r,n)->new Khoa(r.getLong(1),r.getString(2),r.getString(3),flags[0],flags[1],flags[2],r.getBoolean(4)),id)));
-        return new Actor(identity.userId(),identity.principal().accountId().toString(),faculties.stream().anyMatch(Khoa::doc),
-                faculties.stream().anyMatch(Khoa::lap),faculties.stream().anyMatch(Khoa::guiChuyenVien),faculties);
-    }
-    private Set<Long> expanded(long root,boolean children){
-        var seen=new LinkedHashSet<Long>();seen.add(root);if(!children)return seen;
-        var queue=new ArrayDeque<Long>();queue.add(root);int depth=0;
-        while(!queue.isEmpty()){
-            if(++depth>10000)throw PhanCongKhoaFailure.unavailable();
-            long id=queue.removeFirst();
-            for(long child:jdbc.query("SELECT id FROM dbo.don_vi WITH(HOLDLOCK) WHERE don_vi_cha_id=? ORDER BY id",(r,n)->r.getLong(1),id)){
-                if(!seen.add(child))throw PhanCongKhoaFailure.unavailable();queue.add(child);
-            }
-        }
-        return seen;
+        transaction();return authority.assignments(identity);
     }
     private OptionalLong optionalSource(){
         if(settings.sourceCode()==null||settings.sourceCode().isBlank())return OptionalLong.empty();
@@ -163,14 +116,20 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
         return unique(rows,LopDTO::maLop);
     }
     private String staffCode(){
-        if(!settings.staffMappingVerified()||settings.staffCodeColumn()!=PhanCongKhoaSettings.StaffCodeColumn.MA_CB||settings.employmentStatuses().isEmpty()||settings.employmentEndInclusive()==null)throw PhanCongKhoaFailure.unavailable();
+        if(!settings.staffMappingVerified()||settings.staffCodeColumn()!=PhanCongKhoaSettings.StaffCodeColumn.MA_CB)throw PhanCongKhoaFailure.unavailable();
         // HoSoCanBo.MaHS -> API staff_code -> can_bo.ma_cb, approved by the owner.
         return "c.ma_cb";
     }
-    private String staffFrom(String code){return " FROM dbo.can_bo c WITH(HOLDLOCK) WHERE c.he_thong_nguon_id=? AND EXISTS(SELECT 1 FROM dbo.qua_trinh_cong_tac w WITH(HOLDLOCK) WHERE w.can_bo_id=c.id AND w.don_vi_id=? AND (w.hieu_luc_tu IS NULL OR w.hieu_luc_tu<=?) AND (w.hieu_luc_den IS NULL OR w.hieu_luc_den"+(settings.employmentEndInclusive()?">=":">")+"?) AND w.trang_thai_cong_tac IN ("+marks(settings.employmentStatuses().size())+"))";}
+    // Owner 18/12/2026: select GVCN from the current SIS unit, without employment-history data.
+    private String staffFrom(){return """
+         FROM dbo.can_bo c WITH(HOLDLOCK)
+         WHERE c.he_thong_nguon_id=? AND c.don_vi_nguon_id=? AND c.dang_hien_dien_nguon=1
+           AND ISNULL(c.huu_tri_nguon,N'0')<>N'1' AND ISNULL(c.het_hieu_luc_nguon,N'0')<>N'1'
+           AND EXISTS(SELECT 1 FROM dbo.don_vi d WITH(HOLDLOCK)
+             WHERE d.id=c.don_vi_nguon_id AND d.he_thong_nguon_id=c.he_thong_nguon_id AND d.dang_hien_dien_nguon=1)
+        """;}
     private ArrayList<Object> staffArgs(Khoa khoa,long src){
-        var date=java.sql.Date.valueOf(LocalDate.now(clock.withZone(ZoneId.of("Asia/Ho_Chi_Minh"))));
-        var args=new ArrayList<Object>(List.of(src,khoa.id(),date,date));args.addAll(new TreeSet<>(settings.employmentStatuses()));return args;
+        return new ArrayList<>(List.of(src,khoa.id()));
     }
     private String staffSelect(String code){return "SELECT c.id,"+code+" teacher_code,c.ho_ten,(SELECT COUNT_BIG(*) FROM dbo.can_bo x WITH(HOLDLOCK) WHERE x.he_thong_nguon_id=c.he_thong_nguon_id AND "+code.replace("c.","x.")+"="+code+") code_count";}
     private GiangVienDTO staffRow(ResultSet r,Khoa khoa)throws SQLException{
@@ -179,7 +138,7 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
         return new GiangVienDTO(Long.toString(r.getLong("id")),code,r.getString("ho_ten"),khoa.ma(),reason==null,reason);
     }
     @Override public Page<GiangVienDTO> giangVien(Khoa khoa,PageQuery query){
-        String code=staffCode();long src=source();String from=staffFrom(code)+" AND "+search(code,"c.ho_ten");var args=staffArgs(khoa,src);args.add(query.q());args.add(query.q());args.add(query.q());
+        String code=staffCode();long src=source();String from=staffFrom()+" AND "+search(code,"c.ho_ten");var args=staffArgs(khoa,src);args.add(query.q());args.add(query.q());args.add(query.q());
         long total=jdbc.queryForObject("SELECT COUNT_BIG(*)"+from,Long.class,args.toArray());args.add(query.offset());args.add(query.size());
         var rows=jdbc.query(staffSelect(code)+from+" ORDER BY c.id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(r,n)->classRowStaff(r,khoa),args.toArray());
         return new Page<>(rows,query.page(),query.size(),total);
@@ -189,7 +148,7 @@ public final class JdbcPhanCongKhoaFoundation implements PhanCongKhoaFoundationP
         if(codes.isEmpty())return Map.of();String code=staffCode();long src=source();var rows=new ArrayList<GiangVienDTO>();
         for(var part:parts(codes)){
             var args=staffArgs(khoa,src);args.addAll(part);
-            rows.addAll(jdbc.query(staffSelect(code)+staffFrom(code)+" AND "+code+" IN ("+marks(part.size())+")",(r,n)->staffRow(r,khoa),args.toArray()));
+            rows.addAll(jdbc.query(staffSelect(code)+staffFrom()+" AND "+code+" IN ("+marks(part.size())+")",(r,n)->staffRow(r,khoa),args.toArray()));
         }
         return unique(rows,GiangVienDTO::maGiaoVien);
     }

@@ -14,27 +14,29 @@ import pbl6.ctsv.shcn.kiennghi.exception.KienNghiFailure;
 import pbl6.ctsv.shcn.kiennghi.excel.KienNghiExcelExporter;
 import pbl6.ctsv.shcn.kiennghi.reference.KienNghiUnitReferencePort;
 import pbl6.ctsv.shcn.kiennghi.repository.KienNghiRepository;
-import static pbl6.ctsv.shcn.kiennghi.dto.KienNghiDtos.*;
+import pbl6.ctsv.shcn.shared.access.ShcnRecommendationAccess;
 
 public final class KienNghiService {
     private final TransactionTemplate readTx,writeTx;
     private final FoundationAccess identity;
+    private final ShcnRecommendationAccess access;
     private final KienNghiRepository repo;
     private final KienNghiUnitReferencePort units;
     private final ObjectMapper json;
     private final KienNghiExcelExporter excel;
     private final Clock clock;
-    public KienNghiService(PlatformTransactionManager tx,FoundationAccess identity,KienNghiRepository repo,
+    public KienNghiService(PlatformTransactionManager tx,FoundationAccess identity,ShcnRecommendationAccess access,KienNghiRepository repo,
                           KienNghiUnitReferencePort units,ObjectMapper json,KienNghiExcelExporter excel,Clock clock){
         readTx=new TransactionTemplate(tx);readTx.setReadOnly(true);readTx.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
         writeTx=new TransactionTemplate(tx);writeTx.setIsolationLevel(TransactionDefinition.ISOLATION_SERIALIZABLE);
-        this.identity=identity;this.repo=repo;this.units=units;this.json=json;this.excel=excel;this.clock=clock;
+        this.identity=identity;this.access=access;this.repo=repo;this.units=units;this.json=json;this.excel=excel;this.clock=clock;
     }
     private record Actor(long user,long source) {}
-    private <T>T execute(AuthAccess.Principal principal,String permission,boolean write,Function<Actor,T> work){
+    private <T>T execute(AuthAccess.Principal principal,boolean write,Function<Actor,T> work){
         return (write?writeTx:readTx).execute(status->{
             var who=identity.identify(principal,true);
-            if(!repo.allowed(who,permission))throw new KienNghiFailure(403,"FORBIDDEN");
+            var decision=access.check(who.userId());
+            if(!decision.allowed())throw KienNghiFailure.authorization(decision);
             return work.apply(new Actor(who.userId(),units.source()));
         });
     }
@@ -42,16 +44,22 @@ public final class KienNghiService {
         long id=dot.get();if(id<=0)throw KienNghiFailure.invalid("dotId");
         if(!repo.round(actor.source(),id,write))throw new KienNghiFailure(404,"NOT_FOUND");return id;
     }
-    public Units units(AuthAccess.Principal p,Runnable validation){return execute(p,READ,false,a->{validation.run();return new Units(units.eligible(a.source()));});}
+    public PublishedRounds publishedRounds(AuthAccess.Principal principal,Runnable validation){
+        return execute(principal,false,actor->{
+            validation.run();
+            return new PublishedRounds(repo.publishedRounds(actor.source()));
+        });
+    }
+    public Units units(AuthAccess.Principal p,Runnable validation){return execute(p,false,a->{validation.run();return new Units(units.eligible(a.source()));});}
     public Progress progress(AuthAccess.Principal p,Supplier<Long> dot,Runnable validation){
-        return execute(p,READ,false,a->{
+        return execute(p,false,a->{
             validation.run();long id=round(a,dot,false);var rows=repo.receipts(a.source(),id);
             int received=(int)rows.stream().filter(r->"HOAN_TAT_DA_GUI_CTSV".equals(r.trangThai())).count();
             return new Progress(Long.toString(id),rows.size(),received,received+"/"+rows.size()+" khoa đã gửi báo cáo",rows);
         });
     }
     public Page list(AuthAccess.Principal p,Supplier<Long> dot,Supplier<Query> input){
-        return execute(p,READ,false,a->{
+        return execute(p,false,a->{
             var q=input.get();long id=round(a,dot,false);long count=repo.count(id,q);
             return new Page(items(a.source(),id,repo.list(id,q,true)),q.page(),q.size(),Long.toString(count),(count+q.size()-1)/q.size());
         });
@@ -103,7 +111,7 @@ public final class KienNghiService {
     private KienNghi summary(long dot,long id){var row=find(dot,id);if(!"TONG_HOP".equals(row.getLoaiBanGhi()))throw KienNghiFailure.conflict();return row;}
     private String content(String value){if(value==null || value.isBlank())throw KienNghiFailure.invalid("noiDungTongHop");return value;}
     public Items assign(AuthAccess.Principal p,Supplier<Long> dot,Supplier<Assign> input){
-        return execute(p,MANAGE,true,a->{
+        return execute(p,true,a->{
             var command=input.get();long id=round(a,dot,true);var ids=ids(command.kienNghiIds(),1,false);
             String codes=normalizedUnits(a.source(),command.dsMaDonVi(),false);
             for(long key:ids)if("DA_GOP".equals(find(id,key).getTrangThaiPhanLoai()))throw KienNghiFailure.conflict();
@@ -113,7 +121,7 @@ public final class KienNghiService {
         });
     }
     public Item merge(AuthAccess.Principal p,Supplier<Long> dot,Supplier<Merge> input){
-        return execute(p,MANAGE,true,a->{
+        return execute(p,true,a->{
             var command=input.get();long id=round(a,dot,true);var ids=ids(command.kienNghiGocIds(),2,true);String text=content(command.noiDungTongHop());
             String codes=normalizedUnits(a.source(),command.dsMaDonVi(),true);
             for(long key:ids){var row=repo.find(id,key);if(row==null || !"GOC".equals(row.getLoaiBanGhi()) || "DA_GOP".equals(row.getTrangThaiPhanLoai()) || row.getMaKienNghiTongHop()!=null)throw KienNghiFailure.conflict();}
@@ -123,14 +131,14 @@ public final class KienNghiService {
         });
     }
     public Item edit(AuthAccess.Principal p,Supplier<Long> dot,Supplier<Long> key,Supplier<String> input){
-        return execute(p,MANAGE,true,a->{
+        return execute(p,true,a->{
             String text=content(input.get());long id=round(a,dot,true);long parent=key.get();summary(id,parent);
             repo.editSummary(id,parent,text,a.user(),OffsetDateTime.now(clock));repo.audit(a.user(),parent,"SUA_KIEN_NGHI_TONG_HOP");
             return items(a.source(),id,List.of(find(id,parent))).getFirst();
         });
     }
     public Items split(AuthAccess.Principal p,Supplier<Long> dot,Supplier<Long> key,Runnable validation){
-        return execute(p,MANAGE,true,a->{
+        return execute(p,true,a->{
             validation.run();long id=round(a,dot,true);long parent=key.get();summary(id,parent);var children=repo.children(id,parent);
             var ids=children.stream().map(KienNghi::getId).sorted().toList();var now=OffsetDateTime.now(clock);
             for(long child:ids)repo.restoreOriginal(id,child,parent,a.user(),now);
@@ -139,7 +147,7 @@ public final class KienNghiService {
         });
     }
     public byte[] export(AuthAccess.Principal p,Supplier<Long> dot,Supplier<String> unit){
-        var snapshot=execute(p,EXPORT,true,a->{
+        var snapshot=execute(p,true,a->{
             String filter=unit.get();long id=round(a,dot,true);
             var rows=repo.list(id,Query.all(filter),false).stream().filter(r->!"DA_GOP".equals(r.getTrangThaiPhanLoai())).toList();
             var result=items(a.source(),id,rows);repo.audit(a.user(),id,"XUAT_EXCEL_KIEN_NGHI");return result;

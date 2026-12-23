@@ -31,4 +31,15 @@ class XemLichControllerTest {
  @Test void LICH01_MVC_10_onlyReadRoutesExist()throws Exception{mvc.perform(post(PATH).header("Authorization","Bearer synthetic")).andExpect(status().isMethodNotAllowed());mvc.perform(patch(PATH).header("Authorization","Bearer synthetic")).andExpect(status().isMethodNotAllowed());}
  @Test void LICH01_MVC_11_invalidAndDuplicateAuthorization401()throws Exception{mvc.perform(get(PATH).header("Authorization","Bearer synthetic","Bearer synthetic")).andExpect(status().isUnauthorized());mvc.perform(get(PATH).header("Authorization","Basic synthetic")).andExpect(status().isUnauthorized());}
  @Test void LICH01_MVC_12_emptyAndOversizeSemester400()throws Exception{for(String value:List.of("","X".repeat(33),"\uD800"))mvc.perform(get(PATH).header("Authorization","Bearer synthetic").param("maHocKy",value)).andExpect(status().isBadRequest()).andExpect(jsonPath("errors[0].field").value("maHocKy"));}
+ @Test void sourceFailureReturnsPartialMenuButCalendarStill503()throws Exception{
+  when(f.repo.permissions(f.teacher)).thenThrow(new pbl6.ctsv.shcn.shared.access.ShcnParticipantRolePort.Failure());
+  when(f.faculty.reportScopes(31)).thenThrow(new pbl6.ctsv.shcn.shared.access.ShcnParticipantRolePort.Failure());
+  when(f.recommendations.allowed(31)).thenReturn(true);when(f.rounds.canOpen(31)).thenReturn(true);
+  mvc.perform(get(PATH+"/quyen").header("Authorization","Bearer synthetic"))
+   .andExpect(status().isOk()).andExpect(header().string("Cache-Control","private, no-store"))
+   .andExpect(jsonPath("vaiTroDongSanSang").value(false)).andExpect(jsonPath("kienNghi").value(true)).andExpect(jsonPath("baoCaoKhoa").value(true)).andExpect(jsonPath("dotSinhHoat").value(true))
+   .andExpect(jsonPath("xemLich").value(false)).andExpect(jsonPath("bienBanLop").value(false)).andExpect(jsonPath("phanCongKhoa").value(false));
+  mvc.perform(get(PATH).header("Authorization","Bearer synthetic")).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("code").value("DEPENDENCY_UNAVAILABLE"));
+ }
+
 }

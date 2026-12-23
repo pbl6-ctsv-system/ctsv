@@ -19,13 +19,13 @@ public class BaoCaoKhoaSigningAccess {
         this.roles=roles;this.participants=participants;this.reports=reports;this.repo=repo;
     }
     public Actor actor(FoundationAccess.Identity who,Context context) {
+        var read=reports.permissions(who);
         long source=participants.source();
         var first=repo.facultyScopes(who,source,"shcn_thu_ky_khoa",FIRST);
         var second=repo.facultyScopes(who,source,"shcn_truong_khoa",SECOND);
         var staff=roles.resolveStaffIdentity(who.userId());
         String code=staff.filter(s->s.userId()==who.userId()).map(ShcnParticipantRolePort.StaffIdentity::maCb).orElse(null);
-        var read=reports.permissions(who);
-        boolean faculty=read.read()&&roles.resolveFacultyRoleScopes(who.userId(),"shcn.baoCaoKhoa.read").contains(context.maKhoa());
+        boolean faculty=read.read()&&(second.contains(context.maKhoa())||roles.resolveFacultyRoleScopes(who.userId(),"shcn.baoCaoKhoa.read").contains(context.maKhoa()));
         return new Actor(who.userId(),faculty||read.specialist(),code!=null&&first.contains(context.maKhoa()),
             code!=null&&second.contains(context.maKhoa()),code,!first.isEmpty(),!second.isEmpty());
     }

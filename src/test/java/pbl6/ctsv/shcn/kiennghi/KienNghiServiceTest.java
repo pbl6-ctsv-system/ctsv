@@ -1,6 +1,9 @@
 package pbl6.ctsv.shcn.kiennghi;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import pbl6.ctsv.shcn.shared.access.ShcnRecommendationAccess;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
+import static pbl6.ctsv.foundation.api.FoundationAuthzPort.SubsystemCode.SHCN;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
@@ -21,6 +24,7 @@ import static org.mockito.Mockito.*;
 
 /** Real service/transaction orchestration, mock identity, unit and persistence ports. */
 class KienNghiServiceTest {
+    final FoundationAuthzPort authz=mock(FoundationAuthzPort.class);
     final Tx tx=new Tx();
     final FoundationAccess identity=mock(FoundationAccess.class);
     final KienNghiRepository repo=mock(KienNghiRepository.class);
@@ -28,7 +32,7 @@ class KienNghiServiceTest {
     final AuthAccess.Principal principal=new AuthAccess.Principal("ctsv",UUID.randomUUID(),1);
     final FoundationAccess.Identity actor=new FoundationAccess.Identity(31,null,principal);
     final OffsetDateTime now=OffsetDateTime.parse("2026-12-15T00:00:00Z");
-    final KienNghiService service=new KienNghiService(tx,identity,repo,units,new ObjectMapper(),new KienNghiExcelExporter(),Clock.fixed(now.toInstant(),ZoneOffset.UTC));
+    final KienNghiService service=new KienNghiService(tx,identity,new ShcnRecommendationAccess(authz),repo,units,new ObjectMapper(),new KienNghiExcelExporter(),Clock.fixed(now.toInstant(),ZoneOffset.UTC));
     KienNghi first,second,summary;
     KienNghi original(long id,String faculty) {
         var row=KienNghi.original(7,100+id,faculty,"SINH_VIEN","Nguyên văn "+id,"11",now);
@@ -37,7 +41,7 @@ class KienNghiServiceTest {
     @BeforeEach void setup() {
         first=original(1,"CNTT");second=original(2,"DIEN");
         summary=KienNghi.summary(7,"Tổng hợp",null,"31",now);ReflectionTestUtils.setField(summary,"id",9L);
-        when(identity.identify(principal,true)).thenReturn(actor);when(repo.allowed(eq(actor),anyString())).thenReturn(true);
+        when(identity.identify(principal,true)).thenReturn(actor);when(authz.checkManagement(31,SHCN,"shcn.kienNghi.manage")).thenReturn(FoundationAuthzPort.AuthorizationDecision.allow());
         when(units.source()).thenReturn(5L);when(repo.round(5,7,true)).thenReturn(true);when(repo.round(5,7,false)).thenReturn(true);
         when(units.eligible(5)).thenReturn(List.of(new Unit("115","P. Đào tạo và BĐCL","PHONG_BAN"),new Unit("105","K. Điện","KHOA")));
         when(units.names(5)).thenReturn(Map.of("115","P. Đào tạo và BĐCL","105","K. Điện"));
@@ -92,8 +96,8 @@ class KienNghiServiceTest {
         verify(repo,never()).editSummary(anyLong(),anyLong(),anyString(),anyLong(),any());
     }
     @Test void KN01_09_authorizationPrecedesParsingAndLookup() {
-        when(repo.allowed(eq(actor),anyString())).thenReturn(false);
-        failure("FORBIDDEN",()->service.assign(principal,()->{throw new AssertionError("parsed");},()->{throw new AssertionError("parsed");}));
+        when(authz.checkManagement(31,SHCN,"shcn.kienNghi.manage")).thenReturn(FoundationAuthzPort.AuthorizationDecision.deny(FoundationAuthzPort.DenialReason.PERMISSION_DENIED));
+        failure("PERMISSION_DENIED",()->service.assign(principal,()->{throw new AssertionError("parsed");},()->{throw new AssertionError("parsed");}));
         verifyNoInteractions(units);verify(repo,never()).round(anyLong(),anyLong(),anyBoolean());
     }
     @Test void KN01_10_auditFailureRollsBackTransaction() {
@@ -132,7 +136,7 @@ class KienNghiServiceTest {
         try(var workbook=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(bytes))){
             assertThat(workbook.getSheetAt(0).getLastRowNum()).isOne();assertThat(workbook.getSheetAt(1).getLastRowNum()).isEqualTo(2);
         }
-        assertThat(tx.commits).isOne();verify(repo).allowed(actor,"shcn.kienNghi.export");verify(repo).audit(31,7,"XUAT_EXCEL_KIEN_NGHI");
+        assertThat(tx.commits).isOne();verify(authz).checkManagement(31,SHCN,"shcn.kienNghi.manage");verify(repo).audit(31,7,"XUAT_EXCEL_KIEN_NGHI");
     }
     @Test void KN01_16_mergeWithoutUnitsDoesNotInheritOriginalAssignments() {
         ReflectionTestUtils.setField(first,"dsMaDonViLienQuan","[\"115\"]");

@@ -22,7 +22,7 @@ final class SchedulingHttpDatabase {
             if(!r.next()||!name.equals(r.getString(1))||!"DEV2022".equals(r.getString(2))||!Objects.equals(r.getString(3),r.getString(4))||r.getInt(5)!=160||!"Vietnamese_100_CI_AS_SC".equals(r.getString(6))||!"SHCN-CV-06".equals(r.getString(7)))throw new IllegalStateException("CV-06 DB target/owner/marker mismatch");
         }
         Flyway.configure().dataSource(ds).cleanDisabled(true).baselineOnMigrate(false).load().validate();
-        try(var c=ds.getConnection();var s=c.createStatement();var r=s.executeQuery("SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='78' AND success=1")){if(!r.next()||r.getInt(1)!=1)throw new IllegalStateException("Owner must apply V78 on the separate authorized test DB before integration testing");}
+        try(var c=ds.getConnection();var s=c.createStatement();var r=s.executeQuery("SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version='122' AND success=1")){if(!r.next()||r.getInt(1)!=1)throw new IllegalStateException("Owner must apply V122 on the separate authorized test DB before integration testing");}
         return ds;
     }
     private SchedulingHttpDatabase(){}

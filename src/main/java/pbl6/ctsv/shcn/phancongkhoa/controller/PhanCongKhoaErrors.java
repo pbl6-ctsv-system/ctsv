@@ -13,7 +13,11 @@ import pbl6.ctsv.shcn.phancongkhoa.repository.PhanCongKhoaRepository;
 
 @RestControllerAdvice(assignableTypes=PhanCongKhoaController.class)
 public class PhanCongKhoaErrors {
-    @ExceptionHandler(PhanCongKhoaFailure.class) ResponseEntity<ProblemDetail> known(PhanCongKhoaFailure e,HttpServletRequest request){var response=problem(e.status(),e.code(),e.errors(),request);e.details().forEach(response.getBody()::setProperty);return response;}
+    @ExceptionHandler(pbl6.ctsv.shcn.shared.access.ShcnParticipantRolePort.Failure.class)
+    ResponseEntity<ProblemDetail> sourceUnavailable(pbl6.ctsv.shcn.shared.access.ShcnParticipantRolePort.Failure e,HttpServletRequest r){
+        return known(new PhanCongKhoaFailure(503,"DEPENDENCY_UNAVAILABLE"),r);
+    }
+    @ExceptionHandler(PhanCongKhoaFailure.class) ResponseEntity<ProblemDetail> known(PhanCongKhoaFailure e,HttpServletRequest request){var response=problem(e.status(),e.code(),e.errors(),request);if(e.authzAction()!=null)response.getBody().setProperty("authzAction",e.authzAction());e.details().forEach(response.getBody()::setProperty);return response;}
     @ExceptionHandler(AuthFailure.class) ResponseEntity<ProblemDetail> auth(AuthFailure e,HttpServletRequest request){return problem(e.status(),e.code(),List.of(),request);}
     @ExceptionHandler(FoundationAccess.Failure.class) ResponseEntity<ProblemDetail> foundation(FoundationAccess.Failure e,HttpServletRequest request){return problem(e.status(),e.code(),List.of(),request);}
     @ExceptionHandler(PhanCongKhoaRepository.XungDot.class) ResponseEntity<ProblemDetail> conflict(PhanCongKhoaRepository.XungDot e,HttpServletRequest request){return problem("NOT_FOUND".equals(e.code())?404:409,e.code(),List.of(),request);}

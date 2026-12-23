@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SHCN-CV-08 Thông báo đợt",
-    "version": "1.3.0"
+    "version": "2.0.0"
   },
   "x-task-id": "SHCN-CV-08",
   "x-design-status": "TASK_AUTHORIZED_IMPLEMENTATION",
@@ -16,7 +16,7 @@
       "get": {
         "operationId": "SHCN_CV08_1",
         "summary": "Read visible current notice and history",
-        "x-permission": "shcn.thongBaoDot.read",
+        "x-permission": "shcn.thongBaoDot.manage",
         "parameters": [
           {
             "name": "dotId",
@@ -67,7 +67,7 @@
             }
           },
           "403": {
-            "description": "Problem; see thong-bao-dot-api.md for business codes",
+            "description": "AUTHZ denial with code and authzAction before parsing or loading resources.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -126,12 +126,21 @@
               }
             }
           }
-        }
+        },
+        "x-role": "cv_ctsv",
+        "x-permission-any-of": [
+          "shcn.thongBaoDot.manage",
+          "shcn.thongBaoDot.approveSign"
+        ],
+        "x-role-any-of": [
+          "cv_ctsv",
+          "pho_truong_phong"
+        ]
       },
       "post": {
         "operationId": "SHCN_CV08_2",
         "summary": "Upload PDF and append schedule in memory",
-        "x-permission": "shcn.thongBaoDot.prepare",
+        "x-permission": "shcn.thongBaoDot.manage",
         "parameters": [
           {
             "name": "dotId",
@@ -182,7 +191,7 @@
             }
           },
           "403": {
-            "description": "Problem; see thong-bao-dot-api.md for business codes",
+            "description": "AUTHZ denial with code and authzAction before parsing or loading resources.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -262,14 +271,15 @@
               }
             }
           }
-        }
+        },
+        "x-role": "cv_ctsv"
       }
     },
     "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao/{id}": {
       "delete": {
         "operationId": "SHCN_CV08_3",
         "summary": "Delete draft notice",
-        "x-permission": "shcn.thongBaoDot.prepare",
+        "x-permission": "shcn.thongBaoDot.manage",
         "parameters": [
           {
             "name": "dotId",
@@ -331,7 +341,7 @@
             }
           },
           "403": {
-            "description": "Problem; see thong-bao-dot-api.md for business codes",
+            "description": "AUTHZ denial with code and authzAction before parsing or loading resources.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -410,14 +420,15 @@
               }
             }
           }
-        }
+        },
+        "x-role": "cv_ctsv"
       }
     },
     "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao/{id}/trinh-pho-phong": {
       "post": {
         "operationId": "SHCN_CV08_4",
         "summary": "Submit reviewed current PDF to deputy",
-        "x-permission": "shcn.thongBaoDot.submit",
+        "x-permission": "shcn.thongBaoDot.manage",
         "parameters": [
           {
             "name": "dotId",
@@ -477,7 +488,7 @@
             }
           },
           "403": {
-            "description": "Problem; see thong-bao-dot-api.md for business codes",
+            "description": "AUTHZ denial with code and authzAction before parsing or loading resources.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -546,14 +557,15 @@
               }
             }
           }
-        }
+        },
+        "x-role": "cv_ctsv"
       }
     },
     "/api/shcn/dot-sinh-hoat/{dotId}/lich-hop/xuat-excel": {
       "get": {
         "operationId": "SHCN_CV08_5",
         "summary": "Export seven-column faculty schedule",
-        "x-permission": "shcn.thongBaoDot.prepare",
+        "x-permission": "shcn.thongBaoDot.manage",
         "parameters": [
           {
             "name": "dotId",
@@ -605,7 +617,7 @@
             }
           },
           "403": {
-            "description": "Problem; see thong-bao-dot-api.md for business codes",
+            "description": "AUTHZ denial with code and authzAction before parsing or loading resources.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -664,7 +676,8 @@
               }
             }
           }
-        }
+        },
+        "x-role": "cv_ctsv"
       }
     }
   },
@@ -739,9 +752,15 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "canPrepare": {"type": "boolean"},
-          "canSubmit": {"type": "boolean"},
-          "canApproveSign": {"type": "boolean"},
+          "canPrepare": {
+            "type": "boolean"
+          },
+          "canSubmit": {
+            "type": "boolean"
+          },
+          "canApproveSign": {
+            "type": "boolean"
+          },
           "hienHanh": {
             "oneOf": [
               {
@@ -813,6 +832,13 @@
             "items": {
               "type": "object"
             }
+          },
+          "authzAction": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "RELOAD_CAPABILITIES"
+            ]
           }
         },
         "required": [
@@ -834,7 +860,7 @@
       "Read visible current notice and history",
       "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao",
       "GET",
-      "shcn.thongBaoDot.read",
+      "shcn.thongBaoDot.manage | shcn.thongBaoDot.approveSign",
       "Bearer; Content-Type",
       "—",
       "—",
@@ -847,7 +873,7 @@
       "Upload PDF and append schedule in memory",
       "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao",
       "POST",
-      "shcn.thongBaoDot.prepare",
+      "shcn.thongBaoDot.manage",
       "Bearer; Content-Type",
       "—",
       "multipart",
@@ -860,7 +886,7 @@
       "Delete draft notice",
       "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao/{id}",
       "DELETE",
-      "shcn.thongBaoDot.prepare",
+      "shcn.thongBaoDot.manage",
       "Bearer; If-Match",
       "—",
       "—",
@@ -873,7 +899,7 @@
       "Submit reviewed current PDF to deputy",
       "/api/shcn/dot-sinh-hoat/{dotId}/thong-bao/{id}/trinh-pho-phong",
       "POST",
-      "shcn.thongBaoDot.submit",
+      "shcn.thongBaoDot.manage",
       "Bearer; Content-Type",
       "—",
       "Submit",
@@ -886,7 +912,7 @@
       "Export seven-column faculty schedule",
       "/api/shcn/dot-sinh-hoat/{dotId}/lich-hop/xuat-excel",
       "GET",
-      "shcn.thongBaoDot.prepare",
+      "shcn.thongBaoDot.manage",
       "Bearer; Content-Type",
       "—",
       "—",
