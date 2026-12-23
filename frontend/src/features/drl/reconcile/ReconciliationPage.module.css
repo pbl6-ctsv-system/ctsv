@@ -1,0 +1,25 @@
+.page { display: grid; gap: var(--ed-sp-4); min-width: 0; }
+.header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--ed-sp-3); flex-wrap: wrap; }
+.title { margin: 0; color: var(--ed-text-1); font-size: var(--ed-text-xl); }
+.intro { margin: var(--ed-sp-1) 0 0; color: var(--ed-text-2); }
+.toolbar { display: flex; gap: var(--ed-sp-2); flex-wrap: wrap; align-items: end; }
+.field { display: grid; gap: var(--ed-sp-1); min-width: 10rem; }
+.field label { font-size: var(--ed-text-sm); font-weight: 600; color: var(--ed-text-1); }
+.field select, .field input { min-height: 2.5rem; border: 1px solid var(--ed-border-strong); border-radius: var(--ed-r-sm); padding: 0 var(--ed-sp-2); background: var(--ed-surface); color: var(--ed-text-1); font: inherit; }
+.tableWrap { overflow-x: auto; border: 1px solid var(--ed-border-strong); border-radius: var(--ed-r-sm); }
+.table { width: 100%; min-width: 44rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.table th { padding: .65rem .75rem; background: var(--ed-accent); color: var(--ed-accent-on); text-align: left; font-size: var(--ed-text-sm); }
+.table td { padding: .7rem .75rem; border-bottom: 1px solid var(--ed-border); color: var(--ed-text-1); vertical-align: middle; }
+.table tr:last-child td { border-bottom: 0; }
+.link { padding: 0; border: 0; background: none; color: var(--ed-accent); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.status { font-weight: 600; }
+.anomaly { color: var(--ed-danger); font-weight: 700; }
+.detail { display: grid; gap: var(--ed-sp-3); padding: var(--ed-sp-4); border: 1px solid var(--ed-border-strong); border-radius: var(--ed-r-sm); background: var(--ed-surface); }
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ed-sp-2); margin: 0; }
+.facts div { padding: var(--ed-sp-2); background: var(--ed-surface-subtle); }
+.facts dt { color: var(--ed-text-2); font-size: var(--ed-text-sm); }
+.facts dd { margin: .2rem 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.actions { display: flex; gap: var(--ed-sp-2); flex-wrap: wrap; }
+.reason { width: min(38rem, 100%); min-height: 5rem; padding: var(--ed-sp-2); border: 1px solid var(--ed-border-strong); border-radius: var(--ed-r-sm); font: inherit; resize: vertical; }
+.error { color: var(--ed-danger); font-weight: 600; }
+@media (max-width: 640px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .table { min-width: 38rem; } }

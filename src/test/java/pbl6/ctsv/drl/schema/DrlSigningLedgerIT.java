@@ -18,6 +18,7 @@ import pbl6.ctsv.drl.service.signing.DrlSigningEvidence;
 import pbl6.ctsv.drl.repository.dossier.DrlDossierRepository;
 import pbl6.ctsv.drl.fixture.DrlTestDatabase;
 import pbl6.ctsv.drl.repository.signing.DrlSigningLedger;
+import pbl6.ctsv.drl.repository.signing.DrlSigningFlowRepository;
 import pbl6.ctsv.shared.documents.ManagedDocuments;
 import pbl6.ctsv.shared.files.ManagedFiles;
 import pbl6.ctsv.drl.service.signing.DrlSigningPort;
@@ -37,13 +38,13 @@ class DrlSigningLedgerIT {
     }
 
     private static final String HASH = "a".repeat(64);
-    private record Data(long actor, long version, long request, long slot) {
+    record Data(long actor, long version, long request, long slot) {
         long start(JdbcTemplate jdbc, UUID key) {
             return new DrlSigningLedger(jdbc).start(version, request, slot, actor, key, HASH, "test@example.test", "Test");
         }
     }
 
-    private static Data fixture(JdbcTemplate jdbc) {
+    static Data fixture(JdbcTemplate jdbc) {
         return fixture(jdbc, "DRL", "ctsv-drl-b5h-v1");
     }
 
@@ -209,7 +210,7 @@ class DrlSigningLedgerIT {
                 """, data.request(), data.slot(), operation);
     }
 
-    private static long startUpload(JdbcTemplate jdbc, Data data) {
+    static long startUpload(JdbcTemplate jdbc, Data data) {
         long id = data.start(jdbc, UUID.randomUUID());
         long certificate = insert(jdbc, "INSERT dbo.lan_kiem_tra_chung_thu(buoc_ky_id) VALUES (?)", data.slot());
         long upload = calling(jdbc, data, "UPLOAD");
@@ -337,15 +338,20 @@ class DrlSigningLedgerIT {
                     "DRL-STUB-1", "Test signer", "test@example.test");
             var signed = new DrlSigningPort.SignedPdf(UUID.randomUUID(), UUID.randomUUID(), certificate,
                     new byte[] {1, 2, 3}, HASH, first.sha256(), "SIMULATED", "NOT_VERIFIED");
-            ledger.completeStub(attempt, data.actor(), first, signed, Instant.now());
+            var flow = new DrlSigningFlowRepository(jdbc);
+            var upload = flow.intent(flow.load(attempt), UUID.randomUUID(), "UPLOAD", certificate, original.id(), HASH);
+            var checked = flow.uploaded(upload, signed.documentId(), false);
+            var signing = flow.intent(checked, UUID.randomUUID(), "SIGN", certificate, original.id(), HASH);
+            flow.complete(flow.received(signing, signed, java.time.OffsetDateTime.now()), first, Instant.now());
             assertThat(jdbc.queryForObject("SELECT trang_thai FROM dbo.yeu_cau_ky WHERE id=?", String.class, data.request()))
                     .isEqualTo("signing");
             long next = data.start(jdbc, UUID.randomUUID());
-            assertThatThrownBy(() -> ledger.completeStub(next, data.actor(), first, signed, Instant.now()))
+            assertThatThrownBy(() -> flow.intent(flow.load(next), UUID.randomUUID(), "SIGN", certificate, original.id(), HASH))
                     .isInstanceOf(ManagedDocuments.Problem.class);
-            var second = new DrlSigningPort.SignedPdf(UUID.randomUUID(), UUID.randomUUID(), certificate,
+            var second = new DrlSigningPort.SignedPdf(signed.documentId(), UUID.randomUUID(), certificate,
                     new byte[] {4, 5, 6}, first.sha256(), last.sha256(), "SIMULATED", "NOT_VERIFIED");
-            ledger.completeStub(next, data.actor(), last, second, Instant.now());
+            var nextCall = flow.intent(flow.load(next), UUID.randomUUID(), "SIGN", certificate, first.id(), first.sha256());
+            flow.complete(flow.received(nextCall, second, java.time.OffsetDateTime.now()), last, Instant.now());
             assertThat(jdbc.queryForList("""
                     SELECT a.tep_dau_vao_id FROM dbo.RLLenhKy l JOIN dbo.lan_goi_dich_vu_ky a ON a.id=l.LanKyID
                     WHERE l.YeuCauKyID=? ORDER BY l.ThuTuBanKy
@@ -406,7 +412,7 @@ class DrlSigningLedgerIT {
         return id;
     }
 
-    private static long startSign(JdbcTemplate jdbc, Data data, UUID key) {
+    static long startSign(JdbcTemplate jdbc, Data data, UUID key) {
         long id = data.start(jdbc, key);
         long check = insert(jdbc, "INSERT dbo.lan_kiem_tra_chung_thu(buoc_ky_id) VALUES (?)", data.slot());
         long sign = calling(jdbc, data, "SIGN");
@@ -414,7 +420,7 @@ class DrlSigningLedgerIT {
         return id;
     }
 
-    private static void recordReceipt(JdbcTemplate jdbc, long id) {
+    static void recordReceipt(JdbcTemplate jdbc, long id) {
         long receipt = insert(jdbc, """
                 INSERT dbo.bien_nhan_ky(yeu_cau_ky_id,buoc_ky_id,lan_goi_id,he_thong_cung_cap_id,chu_ky_ben_ngoai_id,duoc_chon)
                 SELECT YeuCauKyID,BuocKyID,LanKyID,?,NEWID(),0 FROM dbo.RLLenhKy WHERE ID=?

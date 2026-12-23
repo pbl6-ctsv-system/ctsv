@@ -9,6 +9,7 @@ const RoundsPage = lazy(() => import('../rounds/RoundsPage').then(module => ({ d
 const PersonalPage = lazy(() => import('../personal/PersonalPage').then(module => ({ default: module.PersonalPage })));
 const ClassPage = lazy(() => import('../classes/ClassPage').then(module => ({ default: module.ClassPage })));
 const FacultyPage = lazy(() => import('../faculty/FacultyPage').then(module => ({ default: module.FacultyPage })));
+const ReconciliationPage = lazy(() => import('../reconcile/ReconciliationPage').then(module => ({ default: module.ReconciliationPage })));
 
 export type DrlAreaPageProps = SubsystemAreaPageProps;
 
@@ -71,6 +72,19 @@ export function DrlAreaPage({
         <Suspense fallback={lazyFallback}>
           <div className={styles.management}>
             <FormsPage key={client.sessionGeneration()} client={client} currentUrl={currentUrl} onNavigate={onNavigate} />
+          </div>
+        </Suspense>
+      </DrlChunkErrorBoundary>
+    );
+  }
+
+  if (!missing && !degraded && client && scope === 'QUAN_LY'
+      && activeSubMenu?.id === 'drl-reconcile' && managementPermissions.includes('drl.signing.reconcile')) {
+    return (
+      <DrlChunkErrorBoundary resetKey={currentUrl}>
+        <Suspense fallback={lazyFallback}>
+          <div className={styles.management}>
+            <ReconciliationPage key={client.sessionGeneration()} client={client} />
           </div>
         </Suspense>
       </DrlChunkErrorBoundary>
