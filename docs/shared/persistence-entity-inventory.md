@@ -1,6 +1,8 @@
-## Học bổng — ký biên bản V121
+## Học bổng — ký biên bản dùng ledger chung V128
 
-`KyBienBanEntities.Request` → `hb_ky_bien_ban`, `KyBienBanEntities.Step` → `hb_buoc_ky_bien_ban`, package `hocbong.kkht.kysobienban`. Repository sở hữu Entity/JPA; SQL chỉ root/actor-key application locks và queue projection. FK scalar tới review, file, người dùng và vai trò; không nhập Entity/Repository của MGHP/Auth/Foundation. Giữ rowversion root, accepted role/account, intent/receipt/output và lease; không ghi đè PDF/kết quả đã xác nhận. [Luồng/API/vận hành](hoc-bong-minutes-signing.md).
+`KyBienBanState` là projection tách rời, không phải Entity/bảng mới. `KyBienBanRepository` đọc/ghi các bảng chung `yeu_cau_ky`, `buoc_ky`, `lan_goi_dich_vu_ky`, `bien_nhan_ky`, `tep_ket_qua_ky` theo adapter `ctsv-hocbong-minutes-v1`, dùng `ManagedSigning.requireSlot` kiểm ancestry module/version/request/step. Review đã xác nhận nối qua đúng `phien_ban_van_ban` gốc, không tạo lại văn bản. Mọi ghi vẫn ở repository và transaction của caller; flush JPA trước SQL, refresh rowversion sau touch, giữ actor/key trước khóa review, lease và mạng ngoài TX.
+
+V128 chuyển và đối chiếu toàn bộ dữ liệu hai bảng `hb_ky_bien_ban`/`hb_buoc_ky_bien_ban` từ V121 rồi gỡ chúng; V121 không đổi. Không thêm bảng. Metadata kỹ thuật nullable bổ sung và các giới hạn triển khai tại [hướng dẫn](hoc-bong-minutes-signing.md). Serial chung mở 1000 ký tự; không sửa dữ liệu/bộ quy tắc của MGHP/SHCN/ĐRL. V127 do task khác quản lý, cần có trước khi triển khai DEV V128.
 
 ---
 

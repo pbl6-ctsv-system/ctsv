@@ -4,7 +4,7 @@ import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.*;
 import pbl6.ctsv.hocbong.access.*;
 import pbl6.ctsv.hocbong.exception.HocBongFailure;
-import static pbl6.ctsv.hocbong.kkht.kysobienban.KyBienBanEntities.*;
+import static pbl6.ctsv.hocbong.kkht.kysobienban.KyBienBanState.*;
 import java.util.List;
 
 /** Local permission plus business role and exact dossier. CA emails never participate in authorization. */

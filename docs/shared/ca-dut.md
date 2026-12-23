@@ -1,3 +1,9 @@
+## Học bổng dùng bảng ký chung — V128
+
+Ký biên bản KKHT tiếp tục CV→PP→PHT, TEST E/C/E và các primitive CA/PDF/files chung. Persistence chuyển khỏi hai bảng HB của V121 sang request/step/attempt/receipt/artifact chung theo adapter riêng; không đổi CA client, credential, distinct policy của module khác hoặc cấp thêm quyền. Không thêm bảng; V121 giữ nguyên, V127 dành task khác. [Mapping, upgrade và phục hồi](hoc-bong-minutes-signing.md).
+
+---
+
 ## Consumer Học bổng — biên bản V121
 
 Học bổng tái dùng public CaDutClient, CaSignerBinding, PdfViewer/ManagedFiles; Shared CaSignedPdf gom phép kiểm incremental/hash/CMS vốn có của MGHP để hai consumer dùng chung. Không đổi quy tắc distinct riêng của MGHP/SHCN. Riêng TEST biên bản KKHT được owner cho CV→PP→PHT dùng E/C/E, mỗi bước consent riêng và output bất biến. Không dùng helper CaSigningSequence (spike tối đa hai bước) làm workflow ba người. [Quyền, cấu hình, API và recovery](hoc-bong-minutes-signing.md). Source/TEST không thay bằng chứng CA REAL; chưa gọi CA thật trong slice này.
