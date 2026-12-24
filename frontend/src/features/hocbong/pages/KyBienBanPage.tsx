@@ -8,14 +8,19 @@ import {Alert} from '../../../shared/ui/Alert';
 import {HocBongButton as Button} from '../components/HocBongButton';
 import {HocBongPagination} from '../components/HocBongPagination';
 import {HocBongPermissions} from '../access/HocBongPermissions';
-import {listMinutes,readMinutes,sendMinutes,lookupMinutes,recoverMinutes,saveMinutesIntent,restoreMinutesIntent,clearMinutesIntent,type MinutesPage,type MinutesDetail,type MinutesFile,type MinutesIntent} from '../api/minutes-signing';
+import {signingApi,type SigningKind,type MinutesPage,type MinutesDetail,type MinutesFile,type MinutesIntent} from '../api/minutes-signing';
+import {FinalListActions} from '../components/FinalListActions';
 import {reviewMessage} from '../hooks/useReviewCommand';
 import styles from './KyBienBanPage.module.css';
 import palette from '../HocBongWorkspace.module.css';
-const roles=['Chuyên viên','Phó phòng','Phó Hiệu trưởng'];
+const minutesRoles=['Chuyên viên','Phó phòng','Phó Hiệu trưởng'];
 const labels:Record<string,string>={unprepared:'Chưa chuẩn bị ký',waiting:'Chờ ký',queued:'Đã tiếp nhận',upload_intent:'Đang gửi PDF',uploaded:'Đang chuẩn bị ký',sign_intent:'Đang ký',receipt:'Đang lưu PDF đã ký',completed:'Đã ký xong',unknown:'Cần đối soát',stopped:'Cần xử lý'};
 function message(e:unknown){const m:Record<string,string>={SIGNING_CONFIGURATION_REQUIRED:'Dịch vụ ký chưa được cấu hình đầy đủ. Cần bật CA và cấu hình loại văn bản ký.',SIGNING_STEP_NOT_READY:'Chưa đến lượt ký hoặc bước này đã được tiếp nhận. Hãy tải trạng thái mới.',SIGNING_RECONCILIATION_REQUIRED:'Chưa rõ kết quả ký. Cần đối soát dịch vụ ký trước khi tiếp tục.',CA_GEOMETRY_OVERLAP:'Vùng ký trùng với chữ ký trước. Hãy chọn vùng khác.',KEY_REUSED:'Mã thao tác đã được dùng cho một yêu cầu khác. Cần kiểm tra yêu cầu đã gửi.'};return e instanceof ApiError?m[e.code]??reviewMessage(e):reviewMessage(e);}
-export function KyBienBanPage({client}:FeaturePageProps){
+export function KyBienBanPage({client,kind='minutes'}:FeaturePageProps&{kind?:SigningKind}){
+ const roles=kind==='awards'?minutesRoles.slice(1):minutesRoles;
+ const {listMinutes,readMinutes,sendMinutes,lookupMinutes,recoverMinutes,saveMinutesIntent,restoreMinutesIntent,clearMinutesIntent}=useMemo(()=>signingApi(kind),[kind]);
+ const [finalLocked,setFinalLocked]=useState(false);const finalLock=useRef(false);
+ const lockFinal=(v:boolean)=>{finalLock.current=v;setFinalLocked(v);};
  const permission=useContext(HocBongPermissions).includes('hocbong.kkht.signing.sign');
  const [page,setPage]=useState(0),[selected,setSelected]=useState<string|null>(()=>new URLSearchParams(location.search).get('hoSoKiemTraId')),[tick,setTick]=useState(0),[list,setList]=useState<MinutesPage|null>(null),[detail,setDetail]=useState<MinutesDetail|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[denied,setDenied]=useState(false),[ready,setReady]=useState(false),[pending,setPending]=useState<MinutesIntent|null>(null),[retry,setRetry]=useState(false),[preview,setPreview]=useState<MinutesFile|null>(null),[confirmation,setConfirmation]=useState<{context:string;order:number;geometry:PdfGeometry}|null>(null),[readFailed,setReadFailed]=useState(false),[box,setBox]=useState<PdfGeometry|null>(null),[ack,setAck]=useState(false),[pdfReady,setPdfReady]=useState(false);
  const actor=useRef<string|null>(null),generation=useRef(0),alive=useRef(false),flight=useRef(false),authorized=useRef(false);authorized.current=permission&&!denied;
@@ -31,44 +36,45 @@ export function KyBienBanPage({client}:FeaturePageProps){
  useEffect(()=>{if(!detail||!['queued','upload_intent','uploaded','sign_intent','receipt'].includes(detail.state)||pending||busy)return;const timer=setTimeout(()=>setTick(n=>n+1),3000);return()=>clearTimeout(timer);},[detail,pending,busy]);
  const pdf=preview??detail?.input;
  // Consent is bound to the exact review, ETag, step, input and displayed file.
- const context=JSON.stringify([detail?.reviewId,detail?.etag,detail?.currentStep,detail?.input.id,detail?.input.sha256,pdf?.id,pdf?.sha256,!!preview]);
+ const context=JSON.stringify([detail?.reviewId,detail?.etag,detail?.currentStep,detail?.input?.id,detail?.input?.sha256,pdf?.id,pdf?.sha256,!!preview]);
  const consentContext=context+JSON.stringify(box);
  useEffect(()=>{setBox(null);setAck(false);setConfirmation(null);},[context]);
  useEffect(()=>{setPdfReady(false);},[pdf?.id,pdf?.sha256,detail?.reviewId]);
  const pdfId=pdf?.id,reviewId=detail?.reviewId;
- const pdfClient=useMemo(()=>({...client,request:(path:string,init?:RequestInit)=>{if(!pdfId||!reviewId||path!=='/api/ctsv/tep/'+pdfId+'/noi-dung')throw Error('PDF không thuộc hồ sơ ký.');return client.request('/api/ctsv/hoc-bong/kkht/ky-bien-ban/'+reviewId+'/tep/'+pdfId+'/noi-dung',{...init,headers:{Accept:'application/pdf'}});}}),[client,pdfId,reviewId]);
+ const pdfClient=useMemo(()=>({...client,request:(path:string,init?:RequestInit)=>{if(!pdfId||!reviewId||path!=='/api/ctsv/tep/'+pdfId+'/noi-dung')throw Error('PDF không thuộc hồ sơ ký.');return client.request('/api/ctsv/hoc-bong/kkht/'+(kind==='awards'?'ky-danh-sach':'ky-bien-ban')+'/'+reviewId+'/tep/'+pdfId+'/noi-dung',{...init,headers:{Accept:'application/pdf'}});}}),[client,pdfId,reviewId,kind]);
  function open(review:string|null){setPreview(null);setDetail(null);setConfirmation(null);setSelected(review);setError('');const url=new URL(location.href);if(review)url.searchParams.set('hoSoKiemTraId',review);else url.searchParams.delete('hoSoKiemTraId');history.replaceState(null,'',url);}
  function completed(v:MinutesDetail){if(!valid())return;clearMinutesIntent(sessionStorage,actor.current!);setPending(null);setRetry(false);setSelected(v.reviewId);setDetail(v);setPreview(null);setConfirmation(null);}
  async function send(v:MinutesIntent){if(flight.current||!valid())return;flight.current=true;setBusy(true);setError('');setRetry(false);try{completed(await sendMinutes(client,v));}catch(e){if(valid()){if(e instanceof ApiError&&e.status<500&&e.code!=='KEY_REUSED'){clearMinutesIntent(sessionStorage,actor.current!);setPending(null);fail(e);setTick(n=>n+1);}else setError('Chưa rõ máy chủ đã tiếp nhận hay chưa. Kiểm tra thao tác đã gửi trước khi ký tiếp.');}}finally{flight.current=false;if(alive.current)setBusy(false);}}
- function begin(order:number){if(!detail||blocked||!valid())return;
+ function begin(order:number){if(!detail||blocked||finalLock.current||!valid())return;
   if(order===0?(!detail.canPrepare||!detail.configured):(!detail.canSign||!!preview||!pdfReady||!ack||!confirmation||confirmation.context!==consentContext||confirmation.order!==order||order!==detail.currentStep))return;
-  const v:MinutesIntent={accountId:actor.current!,key:crypto.randomUUID(),reviewId:detail.reviewId,order,etag:detail.etag,...(order>0&&confirmation?{geometry:confirmation.geometry}:{})};
+  const v:MinutesIntent={...(kind==='awards'?{kind:'awards' as const}:{}),accountId:actor.current!,key:crypto.randomUUID(),reviewId:detail.reviewId,order,etag:detail.etag,...(order>0&&confirmation?{geometry:confirmation.geometry}:{})};
   try{saveMinutesIntent(sessionStorage,v);setPending(v);void send(v);}catch{setError('Không lưu được thông tin phục hồi. Chưa gửi thao tác ký.');}
  }
  async function checkPending(){if(!pending||!valid()||flight.current)return;flight.current=true;setBusy(true);setError('');try{const v=await lookupMinutes(client,pending);if(!valid())return;if(v)completed(v);else{setRetry(true);setError('Chưa tìm thấy yêu cầu. Có thể kiểm tra lại hoặc gửi lại đúng yêu cầu đã lưu.');}}catch(e){if(valid())fail(e);}finally{flight.current=false;if(alive.current)setBusy(false);}}
  async function recover(){if(!detail||!valid()||busy)return;setBusy(true);setError('');try{const v=await recoverMinutes(client,detail);if(valid())setDetail(v);}catch(e){if(valid())fail(e);}finally{if(alive.current)setBusy(false);}}
- const blocked=busy||!!pending||loading||readFailed||!ready||!permission||denied;
+ const blocked=finalLocked||busy||!!pending||loading||readFailed||!ready||!permission||denied;
  if(!permission||denied)return <Alert>Bạn chưa có quyền ký biên bản Học bổng hoặc quyền vừa thay đổi.</Alert>;
  return <div className={`${palette.workspace} ${styles.page}`}>
-  <header className={styles.header}><h1>Ký biên bản KKHT</h1><div className={styles.actions}>{selected&&<Button variant="secondary" disabled={busy} onClick={()=>open(null)}>Quay lại danh sách</Button>}<Button icon="reload" variant="secondary" disabled={busy||loading} onClick={()=>setTick(n=>n+1)}>Tải trạng thái mới</Button></div></header>
+  <header className={styles.header}><h1>{kind==='awards'?'Ký danh sách và công bố KKHT':'Ký biên bản KKHT'}</h1><div className={styles.actions}>{selected&&<Button variant="secondary" disabled={busy} onClick={()=>open(null)}>Quay lại danh sách</Button>}<Button icon="reload" variant="secondary" disabled={busy||loading} onClick={()=>setTick(n=>n+1)}>Tải trạng thái mới</Button></div></header>
   {error&&<Alert>{error}</Alert>}
   {pending&&<section className={styles.notice} aria-label="Thao tác ký cần kiểm tra"><p>Có thao tác chưa rõ kết quả của hồ sơ {pending.reviewId}, {pending.order?'bước '+pending.order:'chuẩn bị ký'}. Giữ nguyên yêu cầu để kiểm tra.</p><div className={styles.actions}><Button disabled={busy} onClick={checkPending}>Kiểm tra thao tác đã gửi</Button>{retry&&<Button variant="secondary" disabled={busy} onClick={()=>send(pending)}>Gửi lại đúng yêu cầu</Button>}</div></section>}
   {loading&&<p role="status">Đang tải hồ sơ ký…</p>}
-  {list&&<><p>Chỉ hiển thị biên bản đã xác nhận thuộc hồ sơ và lượt ký của bạn.</p><div className={styles.table}><table><thead><tr><th>Đợt xét</th><th>Lần xét</th><th>Trạng thái ký</th><th>Đang chờ</th><th>Thao tác</th></tr></thead><tbody>{list.items.map(v=><tr key={v.reviewId}><td>{v.roundName}</td><td>{v.runId}</td><td>{labels[v.state]}</td><td>{v.currentStep?roles[v.currentStep-1]:'Hoàn tất'}</td><td><button type="button" className={styles.link} onClick={()=>open(v.reviewId)}>Mở biên bản {v.reviewId}</button></td></tr>)}</tbody></table></div>{list.items.length===0&&<p>Chưa có biên bản đến lượt bạn.</p>}<HocBongPagination page={page} size={20} total={list.totalElements} label="Phân trang hồ sơ ký" onChange={setPage}/></>}
-  {detail&&<><section className={styles.panel}><h2>{detail.roundName}</h2><p>Chuyên viên → Phó phòng → Phó Hiệu trưởng · {labels[detail.state]}</p><p>Chế độ thử nghiệm: Chuyên viên và Phó Hiệu trưởng dùng chứng thư officer.e@dut.udn.vn; Phó phòng dùng staff.c@dut.udn.vn. Từng người tự xác nhận bước của mình.</p>
+  {list&&<><p>Chỉ hiển thị hồ sơ đã xác nhận thuộc quyền và lượt ký của bạn.</p><div className={styles.table}><table><thead><tr><th>Đợt xét</th><th>Lần xét</th><th>Trạng thái ký</th><th>Đang chờ</th><th>Thao tác</th></tr></thead><tbody>{list.items.map(v=><tr key={v.reviewId}><td>{v.roundName}</td><td>{v.runId}</td><td>{labels[v.state]}</td><td>{v.currentStep?roles[v.currentStep-1]:'Hoàn tất'}</td><td><button type="button" className={styles.link} onClick={()=>open(v.reviewId)}>{kind==='awards'?'Mở danh sách':'Mở biên bản'} {v.reviewId}</button></td></tr>)}</tbody></table></div>{list.items.length===0&&<p>Chưa có biên bản đến lượt bạn.</p>}<HocBongPagination page={page} size={20} total={list.totalElements} label="Phân trang hồ sơ ký" onChange={setPage}/></>}
+  {detail&&<><section className={styles.panel}><h2>{detail.roundName}</h2><p>{roles.join(' → ')} · {labels[detail.state]}</p><p>{kind==='awards'?'Chuyên viên tải PDF; Phó phòng và Phó Hiệu trưởng tự ký bước của mình. Chứng thư thử nghiệm: PP staff.c@dut.udn.vn, PHT officer.e@dut.udn.vn.':'Chế độ thử nghiệm: Chuyên viên và Phó Hiệu trưởng dùng chứng thư officer.e@dut.udn.vn; Phó phòng dùng staff.c@dut.udn.vn. Từng người tự xác nhận bước của mình.'}</p>
    {!detail.configured&&<Alert>Dịch vụ ký chưa sẵn sàng. Cần cấu hình CA, loại văn bản và kho tệp ở backend.</Alert>}
   </section>
-  {pdf&&<PdfSigningWorkspace pdf={{client:pdfClient,fileId:pdf.id,fileName:pdf.fileName,expectedSha256:pdf.sha256,title:'Biên bản ký số',
+  {kind==='awards'&&<FinalListActions key={detail.reviewId} client={client} detail={detail} flight={flight} blocked={busy||!!pending||loading||!ready||denied} onLock={lockFinal} onRefresh={()=>setTick(n=>n+1)} onDenied={()=>setDenied(true)}/>}
+  {pdf&&<PdfSigningWorkspace pdf={{client:pdfClient,fileId:pdf.id,fileName:pdf.fileName,expectedSha256:pdf.sha256,title:kind==='awards'?'Danh sách ký số':'Biên bản ký số',
    selectable:detail.canSign&&!preview&&!blocked,selection:box,onSelectionChange:v=>{setBox(v);setConfirmation(null);setAck(false);},onReady:()=>setPdfReady(true)}}
    notice={preview&&<div className={styles.notice}><p>Đang xem bản đã lưu, chỉ đọc: {pdf.fileName}.</p><Button variant="secondary" onClick={()=>setPreview(null)}>Về PDF hiện hành</Button></div>}
    sidebar={<>
     <SigningPanel title="Tiến trình ký">
-     <SigningProgress steps={(detail.steps.length?detail.steps:[1,2,3].map(order=>({order,email:order===2?'staff.c@dut.udn.vn':'officer.e@dut.udn.vn',state:'waiting',signedAt:null,errorCode:null,output:null}))).map(s=>({
+     <SigningProgress steps={(detail.steps.length?detail.steps:Array.from({length:roles.length},(_,i)=>i+1).map(order=>({order,email:(kind==='awards'?order===1:order===2)?'staff.c@dut.udn.vn':'officer.e@dut.udn.vn',state:'waiting',signedAt:null,errorCode:null,output:null}))).map(s=>({
       id:String(s.order),order:s.order,label:roles[s.order-1],signer:s.email,state:s.state==='completed'?'completed':s.order===detail.currentStep?'current':'waiting',
       description:(detail.state==='unprepared'?'Chưa chuẩn bị ký':s.state==='waiting'&&s.order!==detail.currentStep?'Chưa đến lượt':labels[s.state])+(s.signedAt?' · '+new Date(s.signedAt).toLocaleString('vi-VN'):'')
      }))}/>
      <p className={styles.notice}>{labels[detail.state]}</p>
-     {detail.canPrepare&&<Button disabled={blocked||!detail.configured} onClick={()=>begin(0)}>Chuẩn bị ba bước ký</Button>}
+     {detail.canPrepare&&<Button disabled={blocked||!detail.configured} onClick={()=>begin(0)}>{kind==='awards'?'Chuẩn bị hai bước ký':'Chuẩn bị ba bước ký'}</Button>}
      {detail.canSign&&!preview&&<><p>{box?'Đã chọn trang '+box.page+'. Xem lại khung trước khi ký.':'Chọn trang và kéo vùng chữ ký trên PDF.'}</p>
       <Button disabled={blocked||!pdfReady||!box} onClick={()=>{if(box){setAck(false);setError('');setConfirmation({context:consentContext,order:detail.currentStep,geometry:{...box}});}}}>Ký số</Button></>}
      {!detail.canSign&&!detail.canPrepare&&detail.currentStep>0&&<p>Đang chờ {roles[detail.currentStep-1]} hoàn tất bước của mình.</p>}
@@ -76,15 +82,15 @@ export function KyBienBanPage({client}:FeaturePageProps){
      {detail.steps.filter(s=>s.errorCode).map(s=><p key={s.order} role="status">Bước {s.order}: Cần kiểm tra dịch vụ ký ({s.errorCode}).{s.state==='unknown'?' Chưa gửi lại lệnh ký.':''}</p>)}
     </SigningPanel>
     <SigningPanel title="PDF tại CTSV"><p>Bản PDF gốc được giữ nguyên; mỗi bước ký tạo thêm một bản riêng.</p>
-     <Button icon="view" variant="secondary" onClick={()=>setPreview(detail.original)}>Xem biên bản gốc</Button>
+     <Button icon="view" variant="secondary" onClick={()=>setPreview(detail.original)}>{kind==='awards'?'Xem danh sách gốc':'Xem biên bản gốc'}</Button>
      {detail.steps.filter(s=>s.output).map(s=><Button key={s.order} icon="view" variant="secondary" onClick={()=>setPreview(s.output)}>Xem PDF sau bước {s.order}</Button>)}
     </SigningPanel>
    </>}/>}
-  {detail.state==='completed'&&<p role="status">Biên bản đã đủ ba chữ ký. Ký danh sách kết quả và công bố là các bước tiếp theo.</p>}
+  {detail.state==='completed'&&<p role="status">{kind==='awards'?'Danh sách đã đủ hai chữ ký. Chuyên viên có thể kiểm tra và công bố kết quả.':'Biên bản đã đủ ba chữ ký. Ký danh sách kết quả và công bố là các bước tiếp theo.'}</p>}
   </>}
   {confirmation&&detail&&box&&confirmation.context===consentContext&&<SigningConfirmation title="Xác nhận ký số" busy={busy} disabled={blocked||!detail.canSign||!!preview||!pdfReady}
    onClose={()=>{setConfirmation(null);setAck(false);}} onConfirm={()=>begin(confirmation.order)} error={error} confirmLabel="Xác nhận ký PDF này"
-   acknowledgment={{label:'Tôi đã xem đúng biên bản và đồng ý ký tại vùng đã chọn.',checked:ack,onChange:setAck}}>
+   acknowledgment={{label:kind==='awards'?'Tôi đã xem đúng danh sách và đồng ý ký tại vùng đã chọn.':'Tôi đã xem đúng biên bản và đồng ý ký tại vùng đã chọn.',checked:ack,onChange:setAck}}>
    <p><strong>{detail.roundName}</strong></p><p>{pdf?.fileName}</p><p>Người ký: {roles[confirmation.order-1]} · {detail.steps.find(s=>s.order===confirmation.order)?.email}</p>
    <p>Trang {confirmation.geometry.page}, vùng đã chọn trên PDF hiện hành. Bước này dùng kết quả đã lưu của người ký trước.</p>
   </SigningConfirmation>}

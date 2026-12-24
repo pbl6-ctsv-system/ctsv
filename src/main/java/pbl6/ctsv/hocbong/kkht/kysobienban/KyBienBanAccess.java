@@ -12,12 +12,16 @@ public class KyBienBanAccess {
     public record Actor(long user,Long cv,Long pp,Long pht) {
         Long role(int order) { return switch(order){case 1->cv;case 2->pp;case 3->pht;default->null;}; }
     }
+    private final KyHoSoPlan plan;
     private final FoundationAccess identities;
     private final FoundationRoleAccess roles;
     private final FoundationAuthzPort authz;
     private final AuthAccess auth;
     public KyBienBanAccess(FoundationAccess identities,FoundationRoleAccess roles,FoundationAuthzPort authz,AuthAccess auth) {
-        this.identities=identities;this.roles=roles;this.authz=authz;this.auth=auth;
+        this(identities,roles,authz,auth,KyHoSoPlan.MINUTES);
+    }
+    public KyBienBanAccess(FoundationAccess identities,FoundationRoleAccess roles,FoundationAuthzPort authz,AuthAccess auth,KyHoSoPlan plan) {
+        this.plan=plan;this.identities=identities;this.roles=roles;this.authz=authz;this.auth=auth;
     }
     public void online(HocBongAccess.Caller caller) { auth.requireCtsvAccess(caller.principal(),caller.principal().accountId()); }
     public void accepted(AuthAccess.Principal p) { auth.requireAcceptedWorkAccess(p,p.accountId()); }
@@ -32,11 +36,12 @@ public class KyBienBanAccess {
     private Long role(long user,int order) { return roles.findActiveGlobalRole(user,"HOC_BONG",KyBienBanPolicy.role(order)).map(FoundationRoleAccess.ActiveRole::roleId).orElse(null); }
     public boolean visible(Actor a,KyBienBanRepository.Source s,List<Step> steps) {
         return a.cv()!=null&&s.review().getNguoiGuiId()==a.user()||a.pp()!=null&&s.review().getNguoiKiemTraId()==a.user()
-            ||a.pht()!=null&&steps.size()==3&&"completed".equals(steps.get(1).phase)&&(steps.get(2).actor==null||steps.get(2).actor==a.user());
+            ||a.pht()!=null&&steps.size()==plan.size&&"completed".equals(steps.get(plan.size-2).phase)&&(steps.get(plan.size-1).actor==null||steps.get(plan.size-1).actor==a.user());
     }
     public void read(Actor a,KyBienBanRepository.Source s,List<Step> steps) { if(!visible(a,s,steps))throw new HocBongFailure(404,"NOT_FOUND"); }
     public boolean signer(Actor a,KyBienBanRepository.Source s,int order) {
-        return a.role(order)!=null&&switch(order){case 1->s.review().getNguoiGuiId()==a.user();case 2->s.review().getNguoiKiemTraId()==a.user();case 3->true;default->false;};
+        int role=plan.roleOrder(order);return a.role(role)!=null&&switch(role){case 1->s.review().getNguoiGuiId()==a.user();case 2->s.review().getNguoiKiemTraId()==a.user();case 3->true;default->false;};
     }
+    public void requirePreparer(Actor a,KyBienBanRepository.Source s) { if(a.cv()==null||s.review().getNguoiGuiId()!=a.user())throw new HocBongFailure(403,"FORBIDDEN"); }
     public void requireSigner(Actor a,KyBienBanRepository.Source s,int order) { if(!signer(a,s,order))throw new HocBongFailure(403,"FORBIDDEN"); }
 }

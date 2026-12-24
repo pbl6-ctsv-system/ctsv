@@ -59,4 +59,4 @@ Backend cần:
 
 `ctsv.hocbong.signing.enabled` mặc định true; worker mặc định bật, chu kỳ 5 giây, có thể tắt bằng `ctsv.hocbong.signing.worker.enabled=false` khi vận hành/kiểm riêng. Không cần cấu hình userId/email thử nghiệm ở Auth hoặc template ký CA. Không đưa secret vào repo/frontend hay log.
 
-[OpenAPI](hoc-bong-minutes-signing.openapi.json) mô tả API. Slice ký này chỉ ký **biên bản**. Xuất Excel cuối trực tiếp từ kết quả đã xác nhận đã được triển khai riêng ở [T09.1b](hoc-bong-final-excel.md); tạo PDF danh sách cuối, ký danh sách PP→PHT và công bố vẫn còn ở các task sau, không được đánh dấu đã triển khai từ chức năng ký biên bản.
+[OpenAPI](hoc-bong-minutes-signing.openapi.json) mô tả API ký **biên bản**. Xuất Excel cuối trực tiếp từ kết quả đã xác nhận được triển khai riêng ở [T09.1b](hoc-bong-final-excel.md). Từ V129, [PDF danh sách và công bố](hoc-bong-final-list-publication.md) đã có source/API/UI riêng, dùng lại engine/ledger/giao diện ký chung: CV tải PDF do mình chuẩn bị sau khi biên bản đủ ký, PP→PHT ký danh sách rồi CV công bố. Hệ thống không sinh PDF danh sách; TEST không thay nghiệm thu CA/Cloudinary/DEV thật.

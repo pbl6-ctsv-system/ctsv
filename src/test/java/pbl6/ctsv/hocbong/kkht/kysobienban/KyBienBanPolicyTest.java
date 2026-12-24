@@ -5,6 +5,12 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
 class KyBienBanPolicyTest {
+    @Test void finalListProgressRequiresBothSignaturesAndNeverSkipsUncertainFirstStep() {
+        assertThat(KyBienBanPolicy.next(List.of("waiting","waiting"))).isEqualTo(1);
+        assertThat(KyBienBanPolicy.next(List.of("unknown","waiting"))).isEqualTo(1);
+        assertThat(KyBienBanPolicy.next(List.of("completed","waiting"))).isEqualTo(2);
+        assertThat(KyBienBanPolicy.next(List.of("completed","completed"))).isZero();
+    }
     @Test void trialIdentityIsECEDespiteThreeDifferentBusinessSteps() {
         assertThat(java.util.stream.IntStream.rangeClosed(1,3).mapToObj(KyBienBanPolicy::email)).containsExactly(
             "officer.e@dut.udn.vn","staff.c@dut.udn.vn","officer.e@dut.udn.vn");

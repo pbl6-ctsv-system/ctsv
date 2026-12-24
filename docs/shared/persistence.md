@@ -91,3 +91,10 @@ $env:PATH = (Join-Path $env:USERPROFILE '.m2\repository\com\microsoft\sqlserver\
 ```
 
 Chạy Failsafe trực tiếp giúp không ghi đè executable JAR DEV đang chạy. Browser harness chỉ dành cho kiểm thử có thời hạn: chọn `JpaBrowserHarnessIT#serve`, DB refactor, origin test5175/backend9445, leaf127.0.0.1 đã tin cậy và config TLS local riêng. `frontend/e2e/persistence-refactor.mjs` đọc credentials synthetic từ `P05_BROWSER_HOME` ngoài tập chia sẻ; tuyệt đối không commit file credentials/key/PFX. Harness không thay launcher DEV hằng ngày. Kết quả/lệnh browser cụ thể được ghi ở kế hoạch refactor.
+## KKHT list signing/publication — V129 (24/12/2026)
+
+Final-list upload requires completed minutes for the exact confirmed review before receiving bytes and after storage returns. File upload and CA requests stay outside SQL transactions. Short transactions own the review/document fences, exact ETag, immutable upload journal intent and metadata binding; prepare freezes the current list version. Signing reuses the existing engine/ledger, PP→PHT, storing verified output before moving forward.
+
+Publication inserts one immutable `hb_cong_bo` row plus audit in the same transaction, linking the exact review and shared signed list request/output. It does not recreate award effectivity, change final amounts or add to a fund again. Unique review and actor/key plus scoped DB guards back application checks. Student reads use the canonical personal entry context and only published metadata/final PDF; management and signing callers retain their existing staff checks. [Contract and API](hoc-bong-final-list-publication.md).
+
+---

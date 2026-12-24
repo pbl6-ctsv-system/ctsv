@@ -14,11 +14,15 @@ import pbl6.ctsv.hocbong.web.HocBongHttp;
 
 @RestController @ConditionalOnProperty(name="ctsv.foundation.enabled",havingValue="true")
 @RequestMapping({HocBongHttp.MANAGEMENT_BASE+"/kkht/ky-bien-ban",HocBongHttp.BASE+"/kkht/ky-bien-ban"})
-public final class KyBienBanController {
+public class KyBienBanController {
     private final KyBienBanService service;
     private final AuthAccess auth;
     private final HocBongHttp http;
-    public KyBienBanController(KyBienBanService service,AuthAccess auth,ObjectMapper json) { this.service=service;this.auth=auth;http=new HocBongHttp(json); }
+    private final String media;
+    private final int stepCount;
+    @org.springframework.beans.factory.annotation.Autowired
+    public KyBienBanController(KyBienBanService service,AuthAccess auth,ObjectMapper json) { this(service,auth,json,KyBienBanDtos.MEDIA,3); }
+    protected KyBienBanController(KyBienBanService service,AuthAccess auth,ObjectMapper json,String media,int stepCount) { this.service=service;this.auth=auth;http=new HocBongHttp(json);this.media=media;this.stepCount=stepCount; }
     @GetMapping public ResponseEntity<?> list(HttpServletRequest r) {
         return response(200).body(service.list(HocBongHttp.caller(r,auth),()->{accept(r);var q=HocBongHttp.getQuery(r,"page","size");return HocBongRequestValidator.page(HocBongHttp.parameter(q,"page"),HocBongHttp.parameter(q,"size"));}));
     }
@@ -33,7 +37,7 @@ public final class KyBienBanController {
         return response(v.replayed()?200:201).header("ETag",v.detail().etag()).header("Idempotency-Replayed",Boolean.toString(v.replayed())).body(v.detail());
     }
     @PostMapping("/{reviewId}/buoc/{order}") public ResponseEntity<?> sign(@PathVariable String reviewId,@PathVariable String order,HttpServletRequest r) {
-        var v=service.sign(HocBongHttp.caller(r,auth),()->{accept(r);long n=id("order",order);if(n>3)throw HocBongFailure.invalid("order");return new KyBienBanService.Sign(id("reviewId",reviewId),(int)n,KyBienBanDtos.command(http.body(r)),HocBongHttp.requestId(r),HocBongHttp.ifMatch(r));});
+        var v=service.sign(HocBongHttp.caller(r,auth),()->{accept(r);long n=id("order",order);if(n>stepCount)throw HocBongFailure.invalid("order");return new KyBienBanService.Sign(id("reviewId",reviewId),(int)n,KyBienBanDtos.command(http.body(r)),HocBongHttp.requestId(r),HocBongHttp.ifMatch(r));});
         return response(v.replayed()?200:202).header("ETag",v.detail().etag()).header("Idempotency-Replayed",Boolean.toString(v.replayed())).body(v.detail());
     }
     @PostMapping("/{reviewId}/phuc-hoi") public ResponseEntity<?> recover(@PathVariable String reviewId,HttpServletRequest r) {
@@ -47,7 +51,7 @@ public final class KyBienBanController {
             .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename(value.name(),StandardCharsets.UTF_8).build().toString()).body(bytes);
     }
     private static long id(String field,String value) { return HocBongRequestValidator.id(field,value); }
-    private static void accept(HttpServletRequest r) { if(!Collections.list(r.getHeaders("Accept")).equals(List.of(KyBienBanDtos.MEDIA)))throw HocBongFailure.invalid("Accept"); }
-    private static ResponseEntity.BodyBuilder response(int status) { return ResponseEntity.status(status).contentType(MediaType.parseMediaType(KyBienBanDtos.MEDIA)).cacheControl(CacheControl.noStore()).varyBy("Accept"); }
-    private static ResponseEntity<?> detail(int status,KyBienBanDtos.Detail v) { return response(status).header("ETag",v.etag()).body(v); }
+    private void accept(HttpServletRequest r) { if(!Collections.list(r.getHeaders("Accept")).equals(List.of(media)))throw HocBongFailure.invalid("Accept"); }
+    private ResponseEntity.BodyBuilder response(int status) { return ResponseEntity.status(status).contentType(MediaType.parseMediaType(media)).cacheControl(CacheControl.noStore()).varyBy("Accept"); }
+    private ResponseEntity<?> detail(int status,KyBienBanDtos.Detail v) { return response(status).header("ETag",v.etag()).body(v); }
 }
