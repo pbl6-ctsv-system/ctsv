@@ -1,0 +1,227 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Học bổng final awards Excel and current class display",
+    "version": "final-awards-1",
+    "description": "Owner24/12: stateless read from exact confirmed Council; no export history/migration. Legacy alias omits /quan-ly."
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/ctsv/hoc-bong/quan-ly/kkht/dot-xet/{round}/lan-xet/{run}/hoi-dong/{revision}/danh-sach-nhan-hoc-bong": {
+      "get": {
+        "operationId": "readFinalAwardsStatus",
+        "description": "round.read. Exact owned reference; status only. No query/body. Current class never changes assessment hashes.",
+        "parameters": [
+          {
+            "name": "round",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "description": "SQL bigint serialized as string; maximum9223372036854775807."
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "description": "SQL bigint serialized as string; maximum9223372036854775807."
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "description": "SQL bigint serialized as string; maximum9223372036854775807."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact revision readiness, no-store",
+            "content": {
+              "application/vnd.ctsv.hocbong.configured-groups-2+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ctsv/hoc-bong/quan-ly/kkht/dot-xet/{round}/lan-xet/{run}/hoi-dong/{revision}/danh-sach-nhan-hoc-bong.xlsx": {
+      "get": {
+        "operationId": "downloadFinalAwards",
+        "description": "round.read checked before parsing, per batch and before stream. Only CAP finalAmount from this confirmed revision; filter by group only. No confirmation/history write. 12 columns including current class after studentName.",
+        "parameters": [
+          {
+            "name": "round",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "description": "SQL bigint serialized as string; maximum9223372036854775807."
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "description": "SQL bigint serialized as string; maximum9223372036854775807."
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "description": "SQL bigint serialized as string; maximum9223372036854775807."
+            }
+          },
+          {
+            "name": "groupId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$",
+              "description": "SQL bigint serialized as string; maximum9223372036854775807."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "12-column Danh sách and Quỹ nhóm; exact BigDecimal; texts never formulas. Empty CAP allowed.",
+            "headers": {
+              "Content-Disposition": {
+                "description": "UTF8 attachment filename academicYear_HKI|HKII_DotN_group|TatCaNhom.xlsx; forbidden filename chars replaced",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "nosniff"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ids/query/Accept or foreign group"
+          },
+          "401": {
+            "description": "Unauthenticated"
+          },
+          "403": {
+            "description": "Current permission/binding revoked"
+          },
+          "404": {
+            "description": "Wrong exact owned round/run/revision"
+          },
+          "409": {
+            "description": "REVIEW_NOT_CONFIRMED or RESULT_INTEGRITY_FAILED"
+          },
+          "503": {
+            "description": "Dependency/render/stream failure before commit"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Status": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "roundId",
+          "runId",
+          "revisionId",
+          "confirmed"
+        ],
+        "properties": {
+          "roundId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "SQL bigint serialized as string; maximum9223372036854775807."
+          },
+          "runId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "SQL bigint serialized as string; maximum9223372036854775807."
+          },
+          "revisionId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "SQL bigint serialized as string; maximum9223372036854775807."
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "allowedActions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional canonical HTTP sidecar from shared Học bổng action advice; not persisted."
+          }
+        }
+      },
+      "CurrentClassDisplay": {
+        "type": "object",
+        "description": "Additive display overlay on result DTO and Council/review autoResult, including old runs. Not persisted into snapshots; old server may omit. Foundation public batch API, FK only.",
+        "properties": {
+          "className": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 512,
+            "description": "Current lop_sinh_hoat.ten, fallback ma; null if unknown."
+          }
+        }
+      }
+    }
+  }
+}

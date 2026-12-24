@@ -30,7 +30,7 @@
 .studentTable :is(th,td){padding:12px 10px;border-right:1px solid var(--color-border)}
 .studentTable :is(th,td):last-child{border-right:0}
 .studentTable td{overflow-wrap:anywhere}.studentTable small{min-width:0}
-.orderColumn{width:5%}.studentNumberColumn{width:7%}.studentNameColumn{width:14%}.cohortColumn{width:5%}.programmeColumn{width:18%}.facultyColumn{width:12%}.scoreColumn{width:5.5%}.conductColumn{width:4%}.resultColumn{width:8%}.levelColumn{width:5.5%}.amountColumn{width:8%}.evidenceColumn{width:8%}
+.orderColumn{width:5%}.studentNumberColumn{width:7%}.studentNameColumn{width:14%}.classColumn{width:8%}.cohortColumn{width:5%}.programmeColumn{width:18%}.facultyColumn{width:12%}.scoreColumn{width:5.5%}.conductColumn{width:4%}.resultColumn{width:8%}.levelColumn{width:5.5%}.amountColumn{width:8%}.evidenceColumn{width:8%}
 .identifier,.score{font-variant-numeric:tabular-nums;white-space:nowrap}.amount{font-variant-numeric:tabular-nums;white-space:nowrap}
 .resultFlag{font-weight:600}.resultFlag[data-hb-result=DAT]{color:var(--hb-success-text)}.resultFlag[data-hb-result=KHONG_XET]{color:var(--color-warning)}.resultFlag[data-hb-result=KHONG_DAT]{color:var(--color-text-muted)}
 

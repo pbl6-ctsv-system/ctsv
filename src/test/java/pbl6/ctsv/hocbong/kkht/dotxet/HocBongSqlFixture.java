@@ -80,6 +80,7 @@ class HocBongSqlFixture {
         context.registerBean(ObjectMapper.class,()->json);context.registerBean(org.springframework.transaction.PlatformTransactionManager.class,()->manager);
         var academic=new FoundationRepository(em,jdbc);
         context.registerBean(AcademicSemesterSource.class,()->academic);
+        context.registerBean(pbl6.ctsv.foundation.api.StudentClassSource.class,()->new pbl6.ctsv.foundation.repository.StudentClassRepository(jdbc));
         context.registerBean(ScholarshipScopeSource.class,()->new ScholarshipScopeRepository(jdbc,academic,json));
         context.registerBean(FoundationAuthzPort.class,()->authz);
         context.registerBean(FoundationAccess.class,()->identities);context.registerBean(FoundationRoleAccess.class,()->roles);
