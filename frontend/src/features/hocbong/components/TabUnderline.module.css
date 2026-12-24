@@ -1,0 +1,2 @@
+.underline{position:absolute;left:0;top:0;z-index:1;background:var(--color-primary);border-radius:3px 3px 0 0;pointer-events:none;visibility:hidden;transition:transform .18s cubic-bezier(.2,.8,.2,1),width .18s cubic-bezier(.2,.8,.2,1)}
+@media(prefers-reduced-motion:reduce){.underline{transition:none}}

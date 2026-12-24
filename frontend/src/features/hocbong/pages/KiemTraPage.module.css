@@ -9,6 +9,7 @@
 .filters label{min-width:0;flex:0 1 280px}
 .filters input,.filters select{min-width:0;width:100%}
 .reviewActions{gap:8px}
-.tabs{flex-wrap:wrap;gap:8px 20px}
-.tabs button{min-height:36px}
+.tabs{position:relative;flex-wrap:wrap;gap:8px 20px}
+.tabs button{min-height:36px;border-bottom:2px solid transparent}
+.tabs button[aria-selected=true]{border-bottom-color:transparent}
 @media(max-width:640px){.summary{padding:14px}.tabs button{min-height:44px}.reviewActions{align-items:flex-start}}

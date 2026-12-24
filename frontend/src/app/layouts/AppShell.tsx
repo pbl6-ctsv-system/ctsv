@@ -118,7 +118,7 @@ export function AppShell({
           title={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
           onClick={() => updateCollapsed(!collapsed)}
         >
-          <Icon name={collapsed ? 'panel-left-open' : 'panel-left-close'} size={15} />
+          <Icon name="chevron-left" size={12} />
         </button>
 
         <aside

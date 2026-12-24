@@ -1,4 +1,5 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+// Adapted from Lucian UX/UI Prompt #417 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#417
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Icon } from '../../shared/ui/Icon';
 import { isPlainPrimaryClick, normalizePathname, type NavGroup, type NavIconName, type NavLinkItem } from './area-model';
 import styles from './Navbar.module.css';
@@ -61,6 +62,28 @@ export function Navbar({
   const defaultExpandAll = totalItems <= 6;
 
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const navRef = useRef<HTMLElement>(null);
+  const highlightRef = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const indicator = highlightRef.current;
+    if (!nav || !indicator) return;
+    const updateHighlight = () => {
+      const active = Array.from(nav.querySelectorAll<HTMLElement>('[aria-current="page"], [data-active-group="true"]'))
+        .filter(element => element.getClientRects().length > 0);
+      const target = active.find(element => element.getAttribute('aria-current') === 'page') ?? active[0];
+      if (!target) { indicator.style.visibility = 'hidden'; return; }
+      // Offsets stay in the nav's coordinate space while scrolling or zooming.
+      // Keep transient geometry out of React state while the sidebar resizes.
+      Object.assign(indicator.style, { left: `${target.offsetLeft}px`, width: `${target.offsetWidth}px`, height: `${target.offsetHeight}px`, transform: `translateY(${target.offsetTop}px)`, visibility: 'visible' });
+    };
+    updateHighlight();
+    const observer = new ResizeObserver(updateHighlight);
+    observer.observe(nav);
+    nav.querySelectorAll('a, button').forEach(element => observer.observe(element));
+    return () => observer.disconnect();
+  }, [pathname, groups, toggled, collapsed, loading]);
 
   useEffect(() => {
     const activeGroup = groups.find(
@@ -114,10 +137,20 @@ export function Navbar({
 
   return (
     <nav
+      ref={navRef}
       id="workspace-navigation"
       aria-label="Chức năng CTSV"
       className={`${styles.nav}${collapsed ? ` ${styles.collapsed}` : ''}`}
+      onKeyDown={event => {
+        if (event.altKey || event.ctrlKey || event.metaKey || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+        const entries = Array.from(event.currentTarget.querySelectorAll<HTMLAnchorElement | HTMLButtonElement>('a[href], button:not(:disabled)'))
+          .filter(element => element.getClientRects().length > 0);
+        const index = entries.indexOf(event.target as HTMLAnchorElement | HTMLButtonElement);
+        const next = index < 0 ? undefined : entries[index + (event.key === 'ArrowDown' ? 1 : -1)];
+        if (next) { event.preventDefault(); next.focus(); }
+      }}
     >
+      <span ref={highlightRef} className={styles.activeIndicator} data-sidebar-highlight aria-hidden="true" />
       {loading && groups.length <= 1 ? (
         <span className={styles.loadingState} role="status" aria-busy="true">
           Đang tải quyền…
@@ -133,6 +166,7 @@ export function Navbar({
                 href={group.href}
                 className={styles.link}
                 title={group.label}
+                aria-label={group.label}
                 aria-current={active ? 'page' : undefined}
                 onClick={(event) => handleFollow(event, group.href!)}
               >
@@ -151,6 +185,7 @@ export function Navbar({
               <button
                 type="button"
                 className={`${styles.groupTrigger}${hasActiveChild ? ` ${styles.groupActive}` : ''}`}
+                data-active-group={hasActiveChild ? 'true' : undefined}
                 aria-label={group.label}
                 title={group.label}
                 aria-expanded={collapsed ? false : isOpen}
