@@ -72,6 +72,10 @@ function ClassProgress({ item }: { item: ClassItem }) {
         <dt>SV đã xác nhận</dt>
         <dd>{item.selfConfirmedCount} / {item.studentCount}</dd>
       </div>
+      <div>
+        <dt>Xác nhận GVCN</dt>
+        <dd>{item.advisorConfirmed ? 'Đã ký đủ hai văn bản' : 'Chưa ký đủ'}</dd>
+      </div>
       {item.scoreVisible && <>
         <div>
           <dt>LT thực sự đã chấm</dt>
@@ -122,6 +126,19 @@ export function ClassPage({ client, currentUrl, historyOnly, canRead, onNavigate
 }
 function ClassWorkspace({ client, classId, state, onNavigate }: { client: AuthClient; classId: string; state: Location; onNavigate: Props['onNavigate'] }) {
   const [dossierCreatedAt, setDossierCreatedAt] = useState<string | null>();
+  const [denial, setDenial] = useState<Error>();
+  const denyOverview = useCallback((error: Error) => {
+    setDossierCreatedAt(undefined);
+    setDenial(error);
+  }, []);
+  const listUrl = classUrl(state, { classId: undefined, ballotId: undefined, classPage: undefined, classSize: undefined, keyword: '', status: 'ALL', page: state.classPage ?? 0, size: state.classSize ?? 20, section: 'assessment' });
+  if (denial) return <section className={styles.page}>
+    <header className={styles.header}>
+      <h1 className={styles.title}>Tổng quan lớp–đợt</h1>
+      <a href={listUrl} onClick={event => routeLink(event, listUrl, onNavigate)}>Về danh sách lớp</a>
+    </header>
+    <div role="alert" className={styles.message}>{classFailure(denial)} <button type="button" className={kit.btn} onClick={() => setDenial(undefined)}>Thử đọc lại</button></div>
+  </section>;
   return state.ballotId ? <ClassBallotPage
     key={`${client.sessionGeneration()}:${state.classId}:${state.ballotId}`}
     client={client}
@@ -135,7 +152,7 @@ function ClassWorkspace({ client, classId, state, onNavigate }: { client: AuthCl
       classId={classId}
       section={state.section}
       sectionUrl={section => classUrl(state, { section })}
-      listUrl={classUrl(state, { classId: undefined, ballotId: undefined, classPage: undefined, classSize: undefined, keyword: '', status: 'ALL', page: state.classPage ?? 0, size: state.classSize ?? 20, section: 'assessment' })}
+      listUrl={listUrl}
       dossierCreatedAt={dossierCreatedAt}
       onDossierState={setDossierCreatedAt}
       onNavigate={onNavigate} />
@@ -143,6 +160,8 @@ function ClassWorkspace({ client, classId, state, onNavigate }: { client: AuthCl
       key={`${client.sessionGeneration()}:${state.classId}`}
       client={client}
       state={state}
+      listUrl={listUrl}
+      onDenied={denyOverview}
       dossierCreatedAt={dossierCreatedAt}
       onNavigate={onNavigate} />;
 }
@@ -227,7 +246,10 @@ function AssignedClasses({ client, state, historyOnly, onNavigate }: { client: A
     </div>
   </section>;
 }
-function ClassOverview({ client, state, onNavigate, dossierCreatedAt }: { client: AuthClient; state: Location; onNavigate: Props['onNavigate']; dossierCreatedAt?: string | null }) {
+function ClassOverview({ client, state, onNavigate, dossierCreatedAt, listUrl, onDenied }: {
+  client: AuthClient; state: Location; onNavigate: Props['onNavigate']; dossierCreatedAt?: string | null;
+  listUrl: string; onDenied: (error: Error) => void;
+}) {
   const classId = state.classId!;
   const [refresh, setRefresh] = useState(0),
     [lock, setLock] = useState(false),
@@ -250,6 +272,10 @@ function ClassOverview({ client, state, onNavigate, dossierCreatedAt }: { client
   const rows = useDrlRead(loadRows, !!item, refresh);
   const loadBlockers = useCallback((signal: AbortSignal) => listClassBallots(client, classId, 'BLOCKING', '', blockerPage, blockerSize, signal), [client, classId, blockerPage, blockerSize]);
   const blockers = useDrlRead(loadBlockers, lock && !!item?.scoreVisible, refresh);
+  const denial = [context.error, rows.error, blockers.error].find(error => error instanceof ApiError && [401, 403, 404].includes(error.status));
+  useEffect(() => {
+    if (denial) onDenied(denial);
+  }, [denial, onDenied]);
   const blockerCount = blockers.data?.page.totalElements;
   const countChanged = blockerCount !== undefined && blockerCount !== item?.blockerCount;
   const canLock = !busy && !needsRead && item?.blockerCount === 0 && blockerCount === 0
@@ -339,7 +365,7 @@ function ClassOverview({ client, state, onNavigate, dossierCreatedAt }: { client
   function readAgain() {
     setRefresh(value => value + 1);
   }
-  const listUrl = classUrl(state, { classId: undefined, ballotId: undefined, classPage: undefined, classSize: undefined, keyword: '', status: 'ALL', page: state.classPage ?? 0, size: state.classSize ?? 20 });
+  if (denial) return null;
   return <section className={styles.page + ' ' + local.overview}>
     {item ? <ClassContext context={item} listUrl={listUrl} onNavigate={onNavigate} dossierCreatedAt={dossierCreatedAt}>
       <EditorialTabs<ClassSection> baseId="drl-class-section" ariaLabel="Công việc của lớp" activeTab="assessment" tabs={CLASS_TABS}
@@ -406,7 +432,11 @@ function ClassOverview({ client, state, onNavigate, dossierCreatedAt }: { client
                   </td>
                   <td className={local.scoreCell}>
                     {item.scoreVisible ? <>
-                      <span className={local.scoreValue}>{scoreText(row.classTotal)}</span>
+                      <span className={local.scoreValue}>{scoreText(row.classTotal)} {row.classRating}</span>
+                      {row.officeTotal !== null && <>
+                        <small>CTSV {scoreText(row.officeTotal)}</small>
+                        <small>Điểm cuối {scoreText(row.finalScore)}{row.finalRating && ` · ${row.finalRating}`}</small>
+                      </>}
                       <small>{row.classScored ? 'Đã chấm' : 'Chưa chấm'}</small>
                       {row.classTotal !== null && item.roundStatus !== 'PUBLISHED' && <small>Chưa chính thức</small>}
                       {row.lockedClassScoreSource && <small>{classSourceLabel(row.lockedClassScoreSource)}</small>}

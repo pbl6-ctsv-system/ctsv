@@ -26,14 +26,16 @@ public final class DrlPersonalRepository {
                       long classId, long semesterId, long formVersionId, String roundCode, String roundName,
                       RoundStatus status, Instant selfStartAt, Instant commonSelfDeadline, Instant extendedSelfDeadline,
                       boolean selfConfirmed, Instant selfConfirmedAt, Instant classLockedAt, int detailCount,
-                      String storedTotal, String storedClassTotal, String lockedClassTotal, String lockedClassScoreSource) {
+                      String storedTotal, String storedClassTotal, String lockedClassTotal, String lockedClassScoreSource,
+                      String officeTotal, String classRating, String finalRating, String reason, Instant adjustedAt) {
         public Row(long ballotId, long studentId, long roundId, long facultyRoundId, long classRoundId,
                    long classId, long semesterId, long formVersionId, String roundCode, String roundName,
                    RoundStatus status, Instant selfStartAt, Instant commonSelfDeadline, Instant extendedSelfDeadline,
                    boolean selfConfirmed, Instant selfConfirmedAt, Instant classLockedAt, int detailCount, String storedTotal) {
             this(ballotId, studentId, roundId, facultyRoundId, classRoundId, classId, semesterId, formVersionId,
                     roundCode, roundName, status, selfStartAt, commonSelfDeadline, extendedSelfDeadline,
-                    selfConfirmed, selfConfirmedAt, classLockedAt, detailCount, storedTotal, null, null, null);
+                    selfConfirmed, selfConfirmedAt, classLockedAt, detailCount, storedTotal, null, null, null,
+                    null, null, null, null, null);
         }
     }
     public record Page(List<Row> rows, long total) {}
@@ -42,13 +44,21 @@ public final class DrlPersonalRepository {
             p.ID AS BallotId, p.SinhVienID, d.ID AS RoundId, k.ID AS FacultyRoundId, l.ID AS ClassRoundId,
             l.LopID, d.HocKyID, d.BieuMauID, d.MaDot, d.TenDot, d.TrangThai, d.BatDauSV,
             d.KetThucSV, p.HanGiaHanSV, p.XacNhanSV, p.NgayXNSV, l.NgayChotLop,
-            p.TongDiemLopChot, p.NguonDiemLopChot
+            p.TongDiemLopChot, p.NguonDiemLopChot, r.TongDiemCTSV, r.XepLoaiLop, r.XepLoai,
+            latest.LyDo, latest.ThoiDiemDieuChinh
             """;
     private static final String JOINS = """
             FROM dbo.RLPhieu p
             JOIN dbo.RLLopDot l ON l.ID=p.LopDotID
             JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID
             JOIN dbo.RLDot d ON d.ID=k.DotID
+            """;
+    private static final String RESULTS = """
+            JOIN dbo.RLKetQuaSV r ON r.PhieuID=p.ID
+            OUTER APPLY (
+                SELECT TOP (1) a.LyDo,a.ThoiDiemDieuChinh FROM dbo.RLDieuChinhDiem a
+                WHERE a.PhieuID=p.ID ORDER BY a.LanDieuChinh DESC
+            ) latest
             """;
     private static final String SCORE_COLUMNS = ", summary.DetailCount, summary.StoredTotal, " + DrlScoreSql.CLASS_TOTAL;
     private final JdbcTemplate jdbc;
@@ -59,7 +69,7 @@ public final class DrlPersonalRepository {
     }
 
     public Optional<Row> find(long ballotId) {
-        return jdbc.query("SELECT " + COLUMNS + SCORE_COLUMNS + JOINS + DrlScoreSql.JOINS + " WHERE p.ID=?",
+        return jdbc.query("SELECT " + COLUMNS + SCORE_COLUMNS + JOINS + RESULTS + DrlScoreSql.JOINS + " WHERE p.ID=?",
                 DrlPersonalRepository::row, ballotId).stream().findFirst();
     }
 
@@ -69,7 +79,7 @@ public final class DrlPersonalRepository {
                 Long.class, studentId, state);
         // Return flags and aggregates from one statement without retaining ballot locks before
         // reading their parents. Confirmation owns an exclusive ballot lock before changing scores.
-        var rows = jdbc.query("SELECT " + COLUMNS + SCORE_COLUMNS + JOINS + DrlScoreSql.JOINS + """
+        var rows = jdbc.query("SELECT " + COLUMNS + SCORE_COLUMNS + JOINS + RESULTS + DrlScoreSql.JOINS + """
                 WHERE p.SinhVienID=? AND d.TrangThai=?
                 ORDER BY d.ID DESC, p.ID DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
                 """, DrlPersonalRepository::row, studentId, state, (long) page * size, size);
@@ -124,7 +134,7 @@ public final class DrlPersonalRepository {
         // midway through a valid redistribution such as 60+40 -> 40+60.
         jdbc.update("""
                 UPDATE ct SET DiemCN=x.SelfScore
-                FROM dbo.RLPhieuDiemCT ct
+                FROM dbo.RLPhieuDiemCT ct WITH (INDEX(UQ_RLPhieuDiemCT_Phieu_TieuChi))
                 JOIN OPENJSON(?) WITH (CriterionId bigint '$.criterionId', SelfScore decimal(5,2) '$.selfScore') x
                   ON x.CriterionId=ct.BieuMauCTID
                 WHERE ct.PhieuID=?
@@ -147,7 +157,9 @@ public final class DrlPersonalRepository {
                 DrlWire.roundStatus(rs.getInt("TrangThai")), instant(rs, "BatDauSV"), instant(rs, "KetThucSV"),
                 instant(rs, "HanGiaHanSV"), rs.getBoolean("XacNhanSV"), instant(rs, "NgayXNSV"),
                 instant(rs, "NgayChotLop"), rs.getInt("DetailCount"), score(rs, "StoredTotal"),
-                score(rs, "StoredClassTotal"), score(rs, "TongDiemLopChot"), rs.getString("NguonDiemLopChot"));
+                score(rs, "StoredClassTotal"), score(rs, "TongDiemLopChot"), rs.getString("NguonDiemLopChot"),
+                score(rs, "TongDiemCTSV"), rs.getString("XepLoaiLop"), rs.getString("XepLoai"),
+                rs.getString("LyDo"), instant(rs, "ThoiDiemDieuChinh"));
     }
 
     private static Instant instant(ResultSet rs, String field) throws SQLException {

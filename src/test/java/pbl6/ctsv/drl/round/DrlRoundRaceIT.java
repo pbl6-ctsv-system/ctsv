@@ -209,6 +209,34 @@ class DrlRoundRaceIT {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    void bulkDeadlineRechecksConfirmationOrClosureAfterWaiting(boolean closeClass) throws Exception {
+        prepareOpenRound();
+        var body = JSON.readTree(deadlineBody(classDeadline(read(deadline))));
+        ((ObjectNode) body).putArray("ballotIds").add(Long.toString(data.first())).add(Long.toString(data.second()));
+        String path = round + "/han-tu-danh-gia";
+        var result = race(() -> {
+            if (closeClass) {
+                DrlDossierFixture.closeClass(jdbc, data.root());
+            } else {
+                jdbc.update("UPDATE dbo.RLPhieu SET XacNhanSV=1,NgayXNSV=SYSUTCDATETIME() WHERE ID=?", data.first());
+            }
+            return null;
+        }, () -> changeDeadline(actor, path, body.toString()), false);
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.selectedCount").value(2))
+                .andExpect(jsonPath("$.confirmedCount").value(closeClass ? 0 : 1))
+                .andExpect(jsonPath("$.lockedCount").value(closeClass ? 2 : 0))
+                .andExpect(jsonPath("$.eligibleCount").value(closeClass ? 0 : 1))
+                .andExpect(jsonPath("$.updatedCount").value(closeClass ? 0 : 1));
+        assertThat(jdbc.queryForObject("SELECT COUNT(HanGiaHanSV) FROM dbo.RLPhieu WHERE ID=?",
+                Integer.class, data.first())).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(HanGiaHanSV) FROM dbo.RLPhieu WHERE ID=?",
+                Integer.class, data.second())).isEqualTo(closeClass ? 0 : 1);
+        assertAudits(closeClass ? 0 : 1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
     void personalDeadlineCannotOvertakeConfirmationOrClassClosure(boolean closeClass) throws Exception {
         prepareOpenRound();
         String grant = deadlineBody(classDeadline(read(deadline)));

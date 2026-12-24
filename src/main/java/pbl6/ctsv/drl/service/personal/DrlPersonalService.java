@@ -191,11 +191,15 @@ public final class DrlPersonalService {
                 && !row.selfConfirmed() && !hidden && now.isBefore(deadline(row));
         String classTotal = row.classLockedAt() != null && row.lockedClassTotal() != null
                 ? row.lockedClassTotal() : row.storedClassTotal();
+        String finalScore = row.officeTotal() == null ? classTotal : row.officeTotal();
         return new Item(id(row.ballotId()), id(row.roundId()), id(row.semesterId()), row.roundCode(), row.roundName(),
                 semesterName, row.extendedSelfDeadline() != null && row.extendedSelfDeadline().isAfter(row.commonSelfDeadline()),
                 selfTotal, classTotal, row.lockedClassTotal(), row.lockedClassScoreSource(), row.status(),
                 wire(row.selfStartAt()), wire(deadline(row)), row.selfConfirmed(),
                 wire(row.selfConfirmedAt()), wire(row.classLockedAt()), state,
+                row.officeTotal(), finalScore,
+                classTotal == null ? null : row.classRating(), finalScore == null ? null : row.finalRating(),
+                row.status() == RoundStatus.PUBLISHED, row.reason(), wire(row.adjustedAt()),
                 writable ? List.of("update", "submit") : List.of());
     }
 

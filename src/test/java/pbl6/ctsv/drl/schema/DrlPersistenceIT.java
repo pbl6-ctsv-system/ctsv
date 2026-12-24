@@ -441,8 +441,8 @@ class DrlPersistenceIT {
             long afterRating = jdbc.queryForObject("SELECT ID FROM dbo.RLXepLoai WHERE BieuMauID=? AND DiemToiThieu=0",
                     Long.class, f.form().getId());
             long file = insert("""
-                    INSERT dbo.tep_dinh_kem(ten_tep,kieu_noi_dung,trang_thai_luu_tru,sha256)
-                    VALUES (N'adjustment-fixture.pdf',N'application/pdf',N'available',?)
+                    INSERT dbo.tep_dinh_kem(ten_tep,kieu_noi_dung,trang_thai_luu_tru,sha256,pham_vi_hien_thi)
+                    VALUES (N'adjustment-fixture.pdf',N'application/pdf',N'available',?,N'module:drl')
                     """, DrlDossierFixture.HASH);
             var recordedAt = HISTORICAL_START.plusDays(12).withOffsetSameInstant(ZoneOffset.UTC);
             var requestKey = UUID.randomUUID();

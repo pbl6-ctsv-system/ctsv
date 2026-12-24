@@ -266,4 +266,123 @@ Write-Pass 'reject trailing newlines across parameter and API regex anchors'
     Write-Pass 'require ctsv.roles.manage with or without a selected persona'
 }
 
-Write-Output "DRL DEV runner: $script:passed passed, 0 failed, 0 skipped (AUTHZ API STUB)."
+& {
+    & {
+        function Invoke-DrlRequest { return @{ Status = 200; Body = @{ items = @() } } }
+        try {
+            Get-DrlPersona '000123' 'cv_ctsv' $admin $false
+            throw 'Missing account accepted.'
+        } catch {
+            if ($_.Exception.Message -match '000123' -or $_.Exception.Message -notmatch 'cv_ctsv/DRL') { throw }
+        }
+    }
+    Write-Pass 'identify the missing role without logging the staff login'
+    $overview = @{
+        source = @{ configured = $true; active = $true; sourceCode = 'DEV-SIS-SYNC' }
+        activeGroups = @()
+        latestGroup = @{ status = 'SUCCESS' }
+        readiness = @{ totalCount = 27; readyCount = 27; runningCount = 0; dirtyCount = 0
+            missingCount = 0; errorCount = 0; epochConsistent = $true; sourceEpoch = [guid]::NewGuid().ToString() }
+    }
+    $script:syncPosts = 0
+    function Invoke-DrlRequest($Path, $Token, $Body, $IdempotencyKey) {
+        if ($Path -ceq '/api/ctsv/nen-tang/quan-tri/dong-bo/tong-quan' -and -not $Body) {
+            return @{ Status = 200; Body = $overview }
+        }
+        $script:syncPosts++
+        throw 'Unexpected write to SYNC.'
+    }
+    Assert-Equal (Invoke-DrlInitialSync $admin -Start) 'SYNC READY 27/27'
+    Write-Pass 'reuse the consistent source without dispatching another group'
+    foreach ($field in @('dirtyCount', 'runningCount', 'missingCount', 'errorCount', 'epochConsistent', 'sourceEpoch', 'totalCount', 'readyCount')) {
+        $old = $overview.readiness[$field]
+        $overview.readiness[$field] = if ($field -eq 'epochConsistent') { $false } elseif ($field -eq 'sourceEpoch') { $null } else { 1 }
+        try {
+            Invoke-DrlInitialSync $admin
+            throw "Accepted invalid readiness: $field."
+        } catch {
+            if ($_.Exception.Message -notlike '*not ready*') { throw }
+        }
+        $overview.readiness[$field] = $old
+        Write-Pass "reject invalid SYNC $field without dispatch"
+    }
+    $overview.latestGroup.status = 'PARTIAL'
+    try {
+        Invoke-DrlInitialSync $admin -Start
+        throw 'A partial group was accepted despite a stale readable checkpoint.'
+    } catch { if ($_.Exception.Message -notlike '*not ready*') { throw } }
+    Write-Pass 'reject a partial group despite 27 readable checkpoints'
+    $overview.latestGroup = $null
+    $overview.source.sourceCode = 'OTHER'
+    try {
+        Invoke-DrlInitialSync $admin -Start
+        throw 'Unexpected source accepted.'
+    } catch { if ($_.Exception.Message -notlike '*DEV-SIS-SYNC*') { throw } }
+    Assert-Equal $script:syncPosts 0
+    Write-Pass 'refuse a different source before writing'
+
+    $overview.source.sourceCode = 'DEV-SIS-SYNC'
+    $overview.readiness.readyCount = 0
+    $overview.readiness.missingCount = 27
+    $overview.readiness.sourceEpoch = $null
+    $group = [guid]::NewGuid().ToString()
+    $script:lost = $false
+    function Get-DrlInitialSyncKey { return '17e142a6-ad1f-4239-8e02-2f4f64537911' }
+    function Invoke-DrlRequest($Path, $Token, $Body, $IdempotencyKey) {
+        if ($Path -ceq '/api/ctsv/nen-tang/quan-tri/dong-bo/tong-quan' -and -not $Body) {
+            return @{ Status = 200; Body = $overview }
+        }
+        Assert-Equal $Path '/api/ctsv/nen-tang/quan-tri/dong-bo/goi'
+        Assert-Equal $Body.scope 'ALL'
+        Assert-Equal $IdempotencyKey '17e142a6-ad1f-4239-8e02-2f4f64537911'
+        $script:syncPosts++
+        if ($script:lost) { return $null }
+        return @{ Status = 202; Body = @{ groupId = $group; scope = 'ALL' } }
+    }
+    Assert-Equal (Invoke-DrlInitialSync $admin -Start) "SYNC ACCEPTED $group. Run CheckSync before preparing rounds."
+    Assert-Equal $script:syncPosts 1
+    Write-Pass 'initial ALL accepted is not reported as ready'
+    $script:lost = $true
+    try {
+        Invoke-DrlInitialSync $admin -Start
+        throw 'Accepted an unknown response.'
+    } catch { if ($_.Exception.Message -notlike '*CheckSync*') { throw } }
+    Assert-Equal $script:syncPosts 2
+    Write-Pass 'no automatic resend after lost response'
+    foreach ($state in @('RUNNING', 'FAILED')) {
+        $overview.latestGroup = @{ groupId = $group; status = $state }
+        $overview.activeGroups = if ($state -eq 'RUNNING') { ,@($overview.latestGroup) } else { ,@() }
+        try {
+            Invoke-DrlInitialSync $admin -Start
+            throw 'Existing group was ignored.'
+        } catch { if ($_.Exception.Message -notlike '*not ready*') { throw } }
+        Assert-Equal $script:syncPosts 2
+        Write-Pass "do not start a new ALL over a $state group"
+    }
+}
+
+& {
+    $devHome = [IO.Directory]::CreateTempSubdirectory('drl-sync-').FullName
+    $sqlPort = 12345
+    $script:databaseId = [guid]::NewGuid()
+    function sqlcmd.exe { $script:LASTEXITCODE = 0; return $script:databaseId.ToString() }
+    try {
+        $key = Get-DrlInitialSyncKey
+        Assert-Equal (Get-DrlInitialSyncKey) $key
+        Write-Pass 'retain the original sync key after losing a response'
+        $script:databaseId = [guid]::NewGuid()
+        if ((Get-DrlInitialSyncKey) -ceq $key) { throw 'Reused the previous database key.' }
+        Write-Pass 'isolate the initial ALL request by database GUID'
+        $script:databaseId = 'not a database GUID'
+        try {
+            Get-DrlInitialSyncKey
+            throw 'Invalid database identity was accepted.'
+        } catch { if ($_.Exception.Message -notlike '*verify the DEV database identity*') { throw } }
+        Write-Pass 'require a verified database identity'
+    } finally {
+        foreach ($file in [IO.Directory]::GetFiles($devHome, 'drl-initial-sync-*.key')) { [IO.File]::Delete($file) }
+        [IO.Directory]::Delete($devHome)
+    }
+}
+
+Write-Output "DRL DEV runner: $script:passed passed, 0 failed, 0 skipped (AUTHZ and SYNC APIs STUB)."

@@ -16,7 +16,8 @@ public final class DrlClassResponse {
                             String classCode, String className, String facultyName, String semesterName,
                             String roundCode, String roundName, RoundStatus roundStatus, String classLeaderName,
                             String advisorName, String selfStartAt, String commonSelfDeadline, String classStartAt,
-                            String classDeadline, String classLockedAt, long studentCount, long selfConfirmedCount,
+                            String classDeadline, String classLockedAt, boolean advisorConfirmed,
+                            String advisorConfirmedAt, long studentCount, long selfConfirmedCount,
                             Long classScoredCount, Long expiredUnconfirmedCount, Long completedCount, Long blockerCount,
                             boolean scoreVisible, boolean lockOverviewAvailable, String serverTime,
                             List<String> allowedActions) {}
@@ -25,7 +26,8 @@ public final class DrlClassResponse {
                              String studentCode, boolean selfConfirmed, String selfConfirmedAt,
                              String effectiveSelfDeadline, boolean extendedDeadline, String selfTotal,
                              Boolean classScored, String classScoredAt, String classTotal, String lockedClassTotal,
-                             String lockedClassScoreSource, List<String> blockingReasons, List<String> allowedActions) {}
+                             String lockedClassScoreSource, String officeTotal, String finalScore,
+                             String classRating, String finalRating, boolean published, List<String> blockingReasons, List<String> allowedActions) {}
     public record Score(String criterionId, String selfScore, String classScore) {}
     public record Detail(@JsonUnwrapped BallotItem ballot, ClassItem classContext, DrlFormResponse.Detail form,
                          List<Score> scores, String serverTime) {}

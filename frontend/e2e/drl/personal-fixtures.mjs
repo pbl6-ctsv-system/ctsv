@@ -38,6 +38,7 @@ export function personalFixture(options = {}) {
     ballotId: '701', roundId: '601', semesterId: '2510', roundCode: 'DRL-2510-01', roundName: 'Đợt đánh giá học kỳ I', semesterName: 'Học kỳ I năm học 2025–2026',
     roundStatus: 'OPEN', selfStartAt: new Date(now - 86400000).toISOString(), effectiveSelfDeadline: new Date(now + 86400000).toISOString(),
     selfConfirmed: false, selfConfirmedAt: null, classLockedAt: null, extendedDeadline: false,
+    officeTotal: null, finalScore: null, classRating: null, finalRating: null, published: false, adjustmentReason: null, adjustedAt: null,
     draftState: 'NOT_SAVED', selfTotal: null, classTotal: null, lockedClassTotal: null, lockedClassScoreSource: null, allowedActions: ['update', 'submit'], form,
     scores: form.groups.flatMap(group => group.criteria.filter(row => row.kind === 'SCORING').map(row => ({ criterionId: row.criterionId, selfScore: null }))), draftTotal: null,
     studentName: 'Nguyễn Minh An', studentCode: '00010001', className: '25T_Nhóm thử nghiệm', serverTime: new Date(now).toISOString(),
@@ -55,7 +56,7 @@ export function personalFixture(options = {}) {
         if (options.second) items.push({ ...item(), ballotId: '702', roundName: 'Đợt bổ sung' });
         if (options.paged) for (let i = 1; i <= 20; i++) items.push({ ...item(), ballotId: String(701 + i), roundName: 'Đợt thử nghiệm ' + i });
         const selected = url.searchParams.get('roundLifecycle') === 'HISTORY'
-          ? [{ ...item(), ballotId: '799', roundStatus: 'PUBLISHED', roundName: 'Đợt đã công bố', allowedActions: [], selfTotal: '8.0', selfConfirmed: true, draftState: 'CONFIRMED' }]
+          ? [{ ...item(), ballotId: '799', roundStatus: 'PUBLISHED', published: true, roundName: 'Đợt đã công bố', allowedActions: [], selfTotal: '8.0', selfConfirmed: true, draftState: 'CONFIRMED' }]
           : items;
         return route.fulfill({ json: collection(url, options.empty ? [] : selected, [], { scope: 'CA_NHAN' }) });
       }
@@ -66,7 +67,7 @@ export function personalFixture(options = {}) {
         if (failReads) return problem(route, 500, 'INTERNAL_ERROR');
         return route.fulfill({ json: { ...detail, serverTime: new Date().toISOString() } });
       }
-      if (method === 'GET' && url.pathname === endpoint + '/799') return route.fulfill({ json: { ...detail, ballotId: '799', roundStatus: 'PUBLISHED', roundName: 'Đợt đã công bố', selfTotal: '8.0', selfConfirmed: true, draftState: 'CONFIRMED', allowedActions: [] } });
+      if (method === 'GET' && url.pathname === endpoint + '/799') return route.fulfill({ json: { ...detail, ballotId: '799', roundStatus: 'PUBLISHED', published: true, roundName: 'Đợt đã công bố', selfTotal: '8.0', selfConfirmed: true, draftState: 'CONFIRMED', allowedActions: [] } });
       if (method === 'GET' && url.pathname.startsWith(endpoint + '/')) return problem(route, 404, 'RESOURCE_NOT_FOUND');
       if ((method === 'PUT' || method === 'POST') && url.pathname.startsWith(endpoint + '/701/')) {
         writes.push({ method, body: route.request().postDataJSON(), headers: route.request().headers() });

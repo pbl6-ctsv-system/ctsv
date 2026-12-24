@@ -123,7 +123,7 @@ function FormTree({ detail, onOpenBase }: { detail: FormDetail; onOpenBase: (bas
           </dl>
         </>
       )}
-      <div className={`${drl.tableFrame} ${styles.criteriaFrame}`}>
+      <div className={`${drl.tableFrame} ${styles.criteriaFrame}`} role="region" aria-label="Tiêu chí đánh giá, có thể cuộn ngang" tabIndex={0}>
         <table className={styles.criteria} aria-label="Tiêu chí đánh giá">
           <thead>
             <tr><th scope="col">STT</th><th scope="col">Nội dung tiêu chí</th><th scope="col">Điểm tối đa</th></tr>

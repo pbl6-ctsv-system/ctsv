@@ -24,6 +24,20 @@ public final class DrlDossierFixture {
         return data;
     }
 
+    public static ClassData createWithSixRatings(JdbcTemplate jdbc) {
+        long form = DrlFormFixture.call(jdbc, null, """
+                {"formCode":"%s","title":"Synthetic six levels","maxScore":"100","groups":[
+                  {"displayOrder":1,"name":"Test","maxScore":"100","criteria":[
+                    {"criterionCode":"SCORE","kind":"SCORING","displayOrder":1,"content":"Test score","maxScore":"100"}
+                  ]}],"ratingThresholds":[{"minScore":"0","label":"Kém"},{"minScore":"35","label":"Yếu"},
+                    {"minScore":"50","label":"Trung bình"},{"minScore":"65","label":"Khá"},
+                    {"minScore":"80","label":"Tốt"},{"minScore":"90","label":"Xuất sắc"}]}
+                """.formatted(DrlFormFixture.newCode())).id();
+        var data = create(jdbc, form, -24, 0);
+        jdbc.update("INSERT dbo.RLDotPhienBanKetQua (DotID) VALUES (?)", data.round());
+        return data;
+    }
+
     public static ClassData createWithLegacyCeiling(JdbcTemplate jdbc, String maximum) {
         return create(jdbc, DrlFormFixture.legacyFormWithCeiling(jdbc, maximum), -24, 0);
     }

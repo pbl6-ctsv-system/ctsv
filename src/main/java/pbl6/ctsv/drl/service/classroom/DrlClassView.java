@@ -83,7 +83,8 @@ final class DrlClassView {
                 model.semester() == null ? null : model.semester().name(), row.roundCode(), row.roundName(), row.status(),
                 leader == null ? null : leader.fullName(), model.advisor() == null ? null : model.advisor().fullName(),
                 DrlWire.wire(row.selfStartAt()), DrlWire.wire(row.selfDeadline()), DrlWire.wire(row.classStartAt()),
-                DrlWire.wire(row.classDeadline()), DrlWire.wire(row.classLockedAt()), model.rows().size(), confirmed,
+                DrlWire.wire(row.classDeadline()), DrlWire.wire(row.classLockedAt()), row.advisorConfirmed(),
+                DrlWire.wire(row.advisorConfirmedAt()), model.rows().size(), confirmed,
                 scored, expired, completed, blocking, model.visible(), lockOverview, DrlWire.wire(model.now()),
                 lockOverview && Long.valueOf(0).equals(blocking) ? List.of("lockClassScore") : List.of());
     }
@@ -104,6 +105,8 @@ final class DrlClassView {
         }
         boolean writable = model.canManage() && model.visible() && row.status() == RoundStatus.OPEN
                 && row.classLockedAt() == null && model.now().isBefore(row.classDeadline()) && ballot.selfConfirmed();
+        String officeTotal = model.visible() ? ballot.officeTotal() : null;
+        String finalScore = officeTotal != null ? officeTotal : classTotal;
         return new BallotItem(DrlWire.id(ballot.ballotId()), DrlWire.id(ballot.classRoundId()),
                 DrlWire.id(ballot.studentId()), student == null ? null : student.fullName(),
                 student == null ? null : student.mssv(), ballot.selfConfirmed(), DrlWire.wire(ballot.selfConfirmedAt()),
@@ -112,7 +115,10 @@ final class DrlClassView {
                 model.visible() ? ballot.classScored() : null,
                 model.visible() ? DrlWire.wire(ballot.classScoredAt()) : null,
                 classTotal,
-                locked, locked == null ? null : ballot.lockedSource(), blockers(model, ballot),
+                locked, locked == null ? null : ballot.lockedSource(),
+                officeTotal, finalScore,
+                classTotal == null ? null : ballot.classRating(), finalScore == null ? null : ballot.finalRating(),
+                row.status() == RoundStatus.PUBLISHED, blockers(model, ballot),
                 writable ? List.of("update") : List.of());
     }
 

@@ -61,7 +61,7 @@ function readyState(snapshot) {
   return { status: 'ready', snapshot, errorCode: null, refreshErrorCode: null };
 }
 
-test('releases personal and class scoring while the unit menu remains unpublished', () => {
+test('DRL-117 releases assigned unit and restricts semester results to round readers', () => {
   const personalArea = { mode: 'ACTIVE', roleAccess: [], navPermissions: [] };
   const state = readyState({
     authzRevision: 'c5-u1',
@@ -75,10 +75,11 @@ test('releases personal and class scoring while the unit menu remains unpublishe
 
   const paths = flattenNavItems(buildNavigationGroups([DRL_MOD, SECOND_MOD], state, null))
     .map((item) => item.path);
-  assert.deepEqual(paths, ['/ca-nhan/drl', '/lop/drl', '/quan-ly/drl/dot', '/quan-ly/drl/bieu-mau', '/quan-ly/mghp-v2']);
+  assert.deepEqual(paths, ['/ca-nhan/drl', '/lop/drl', '/don-vi/drl', '/quan-ly/drl/dot', '/quan-ly/drl/bieu-mau', '/quan-ly/mghp-v2']);
+  assert.equal(resolveAppRoute('/quan-ly/drl/ket-qua', [DRL_MOD], state, null).kind, 'denied');
   const readOnly = readyState({ ...state.snapshot, managementPermissions: { DRL: ['drl.round.read'] } });
   assert.deepEqual(flattenNavItems(buildNavigationGroups([DRL_MOD], readOnly, null)).map(item => item.path),
-    ['/ca-nhan/drl', '/lop/drl', '/quan-ly/drl/dot']);
+    ['/ca-nhan/drl', '/lop/drl', '/don-vi/drl', '/quan-ly/drl/dot', '/quan-ly/drl/ket-qua']);
   assert.equal(resolveAppRoute('/quan-ly/drl/bieu-mau', [DRL_MOD], readOnly, null).kind, 'denied');
 
   for (const route of ['/ca-nhan/drl', '/lop/drl', '/don-vi/drl', '/quan-ly/drl', '/quan-ly/drl/dot', '/quan-ly/drl/bieu-mau']) {

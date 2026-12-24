@@ -179,9 +179,39 @@ class DrlDossierFilePolicyTest {
         when(classes.find(31)).thenReturn(Optional.of(new Classroom(row.classRoundId(), row.facultyRoundId(),
                 row.roundId(), row.classId(), row.facultyId(), row.semesterId(), row.formVersionId(), null, null,
                 row.roundCode(), row.roundName(), row.status(), row.selfStartAt(), row.selfDeadline(),
-                row.classStartAt(), row.classDeadline(), row.classLockedAt())));
+                row.classStartAt(), row.classDeadline(), row.classLockedAt(), row.advisorConfirmed(), row.advisorConfirmedAt())));
         when(store.state(31)).thenReturn(new State(31, null, NOW, null, null, null));
         assertThat(policy.canRead(801, identity(99, 999L))).isFalse();
+    }
+
+    @Test
+    void leaderAndAdvisorCannotReadBeforeClassStartAt() {
+        when(classes.serverTime()).thenReturn(NOW.minusSeconds(15));
+        when(authz.checkDynamic(LOP_TRUONG, DRL, "drl.class.read")).thenReturn(AuthorizationDecision.allow());
+        when(authz.checkDynamic(GVCN, DRL, "drl.class.read")).thenReturn(AuthorizationDecision.allow());
+        assertThat(policy.canRead(801, identity(11, 21L))).isFalse();
+        assertThat(policy.canRead(801, identity(22, null))).isFalse();
+    }
+
+    @Test
+    void managementRevocationAtEligibleMilestoneThrows403InsteadOfConcealing() {
+        when(store.state(31)).thenReturn(state(NOW, NOW, NOW, null));
+        when(authz.checkManagement(24, DRL, "drl.record.review"))
+                .thenReturn(AuthorizationDecision.deny(DenialReason.PERMISSION_REVOKED_OR_CHANGED));
+        assertThatThrownBy(() -> policy.canRead(801, identity(24, null)))
+                .isInstanceOfSatisfying(FoundationAccess.Failure.class, failure -> {
+                    assertThat(failure.status()).isEqualTo(403);
+                    assertThat(failure.code()).isEqualTo("PERMISSION_REVOKED_OR_CHANGED");
+                });
+
+        when(store.state(31)).thenReturn(state(NOW, NOW, NOW, NOW));
+        when(authz.checkManagement(25, DRL, "drl.round.approve"))
+                .thenReturn(AuthorizationDecision.deny(DenialReason.FEATURE_DISABLED_BY_KILLSWITCH));
+        assertThatThrownBy(() -> policy.canRead(801, identity(25, null)))
+                .isInstanceOfSatisfying(FoundationAccess.Failure.class, failure -> {
+                    assertThat(failure.status()).isEqualTo(403);
+                    assertThat(failure.code()).isEqualTo("FEATURE_DISABLED_BY_KILLSWITCH");
+                });
     }
 
     private static ManagedDocuments.Document document(long fileId) {
@@ -197,6 +227,6 @@ class DrlDossierFilePolicyTest {
     }
     private static Classroom classroom(RoundStatus status) {
         return new Classroom(31, 61, 51, 81, 91, 101, 71, 21L, 121L, "DOT-TEST", "Đợt kiểm thử",
-                status, NOW.minusSeconds(100), NOW.minusSeconds(20), NOW.minusSeconds(10), NOW.minusSeconds(1), NOW.minusSeconds(5));
+                status, NOW.minusSeconds(100), NOW.minusSeconds(20), NOW.minusSeconds(10), NOW.minusSeconds(1), NOW.minusSeconds(5), false, null);
     }
 }

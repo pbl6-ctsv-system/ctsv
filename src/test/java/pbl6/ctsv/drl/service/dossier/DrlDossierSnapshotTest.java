@@ -81,7 +81,7 @@ class DrlDossierSnapshotTest {
     private DrlDossierSnapshot.Data snapshot() {
         var row = new Classroom(31, 61, 51, 81, 91, 101, 71, 21L, 121L, "DOT", "Đợt kiểm thử",
                 RoundStatus.OPEN, NOW.minusSeconds(100), NOW.minusSeconds(20), NOW.minusSeconds(10),
-                NOW.minusSeconds(1), NOW.minusSeconds(5));
+                NOW.minusSeconds(1), NOW.minusSeconds(5), false, null);
         var meeting = new Meeting(NOW.minusSeconds(100), NOW, "Phòng A", "Nội dung họp", null);
         var form = new Detail("71", "CUSTOM", 1, null, null, "Mẫu đã ghim", "120.0", null, List.of(),
                 List.of(new Rating("37.5", "Giữa"), new Rating("0.0", "Thấp"), new Rating("88.5", "Cao")));

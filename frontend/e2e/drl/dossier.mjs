@@ -4,18 +4,33 @@ import { openDrlSession, startDrlBrowser, button, VIEWPORTS, assertCleanViewport
 import { loginToOverview } from '../admin-browser.mjs';
 import { classEndpoint, classFixture } from './class-fixtures.mjs';
 import { createHash } from 'node:crypto';
-import { fillAttendance } from './m2-command.mjs';
+async function fillAttendance(page, roster, expected) {
+  const table = page.getByRole('table', { name: 'Danh sách điểm danh', exact: true });
+  const statuses = new Map(expected);
+  await table.waitFor();
+  const pageSize = await table.locator('tbody tr').count();
+  assert.ok(pageSize > 0);
+  for (const [index, row] of roster.entries()) {
+    if (index && index % pageSize === 0) await page.getByRole('button', { name: 'Trang sau', exact: true }).click();
+    const tr = table.getByRole('row').filter({ has: page.getByRole('cell', { name: row.studentCode, exact: true }) });
+    await tr.getByRole('combobox').selectOption(statuses.get(row.ballotId));
+  }
+}
 const output = '../target/drl-ui-q1-q10/dossier';
 let harness;
-function pdfBytes(label) {
+function pdfBytes(label, twoPages = false) {
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
   const stream = 'BT /F1 18 Tf 40 500 Td (' + label + ') Tj ET';
   objects.push('<< /Length ' + Buffer.byteLength(stream) + ' >>\nstream\n' + stream + '\nendstream');
+  if (twoPages) {
+    objects[1] = '<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>';
+    objects.push(objects[2]);
+  }
   let text = '%PDF-1.4\n';
   const offsets = [];
   for (const [index, object] of objects.entries()) { offsets.push(Buffer.byteLength(text)); text += (index + 1) + ' 0 obj\n' + object + '\nendobj\n'; }
   const xref = Buffer.byteLength(text);
-  text += 'xref\n0 6\n0000000000 65535 f \n' + offsets.map(offset => String(offset).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+  text += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n' + offsets.map(offset => String(offset).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
   return Buffer.from(text);
 }
 before(async () => { harness = await startDrlBrowser(output); });
@@ -32,16 +47,33 @@ async function session(t, options = {}) {
   const meeting = { startedAt: '2026-12-20T01:00:00Z', endedAt: '2026-12-20T02:00:00Z', location: 'Phòng A', content: 'Đối chiếu kết quả.', recommendations: null };
   const attendance = fixture.rows.map((row, index) => ({ ballotId: row.ballotId, studentId: row.studentId, studentCode: row.studentCode, studentName: row.studentName, attendanceStatus: index ? 'EXCUSED_ABSENCE' : 'PRESENT', allowedActions: options.readOnly ? [] : ['update'] }));
   if (options.manyAttendance) attendance.push(...Array.from({ length: 23 }, (_, index) => ({ ...attendance[0], ballotId: String(800 + index), studentId: String(900 + index), studentCode: String(20000 + index), studentName: 'Sinh viên có họ tên dài để kiểm tra bố cục điểm danh số ' + (index + 1) })));
+  const assigned = { slotId: '401', signerRole: options.readOnly ? 'gvcn' : 'lop_truong',
+    page: 2, x: 15, y: 20, width: 40, height: 25, state: 'PREPARED', allowedActions: [] };
   const documents = ['BIEN_BAN', 'BANG_TONG_HOP'].map((type, index) => {
-    const bytes = pdfBytes('SYNTHETIC DRL ' + type);
+    const bytes = pdfBytes('SYNTHETIC DRL ' + type, options.signing);
     return { documentId: String(1001 + index), documentVersionId: String(2001 + index), documentType: type, title: type === 'BIEN_BAN' ? 'Biên bản họp lớp' : 'Bảng tổng hợp kết quả ĐRL', layoutVersion: 'drl-dossier-2',
-      file: { fileId: String(3001 + index), fileName: type + '.pdf', contentType: 'application/pdf', size: String(bytes.length), sha256: createHash('sha256').update(bytes).digest('hex'), pageCount: 1, allowedActions: ['viewAttachment', 'downloadPdf'] }, signingSlots: [], allowedActions: ['viewAttachment', 'downloadPdf'] };
+      file: { fileId: String(3001 + index), fileName: type + '.pdf', contentType: 'application/pdf', size: String(bytes.length), sha256: createHash('sha256').update(bytes).digest('hex'), pageCount: options.signing ? 2 : 1, allowedActions: ['viewAttachment', 'downloadPdf'] }, signingSlots: options.signing ? [assigned] : [], allowedActions: ['viewAttachment', 'downloadPdf'] };
   });
   const actions = () => readOnly || created ? [] : ['update'];
   const dossier = () => ({ classRoundId: '801', classLockedAt: fixture.context.classLockedAt, dossierCreatedAt: created ? '2026-12-21T00:00:00Z' : null, serverTime: new Date().toISOString(), dataSnapshotSha256: created ? 'a'.repeat(64) : null, documents: created ? documents : [], readiness: created ? null : options.incomplete ? { blockingReasons: ['CLASS_NOT_LOCKED', 'MEETING_INCOMPLETE', 'ATTENDANCE_INCOMPLETE'], missingMeetingFields: ['location', 'content'], unmarkedCount: 2 } : { blockingReasons: [], missingMeetingFields: [], unmarkedCount: 0 }, allowedActions: options.readOnly || created || options.incomplete ? [] : ['generateDossier'] });
   const { page } = await openDrlSession(t, { ...harness, output, profile, permissions: [], viewport: options.viewport, handleApi: async (route, url) => {
+    const signingDocument = documents.find(document => url.pathname === '/api/ctsv/drl/van-ban/' + document.documentId);
+    if (options.signing && signingDocument) {
+      reads.push({ kind: 'signing' });
+      const summary = signingDocument.documentType === 'BANG_TONG_HOP';
+      return route.fulfill({ headers: { ETag: '"class-pdf"' }, json: {
+        ...signingDocument, classRoundId: '801', provider: 'REAL', activeAttempt: null,
+        signingSlots: [{ ...assigned, signerRole: summary && options.faculty ? 'khoa' : assigned.signerRole,
+          allowedActions: options.faculty && !summary ? [] : ['sign'], assignedName: 'Người được giao', signedBy: null, signedAt: null }],
+      } });
+    }
+    if (options.signing && url.pathname === '/api/ctsv/drl/van-ban/1001/vi-tri/401/ky') {
+      writes.push(route.request().headers());
+      if (options.unknown && writes.length === 1) return problem(route, 503, 'RESULT_UNKNOWN');
+      return problem(route, 412, 'ETAG_MISMATCH');
+    }
     const fileIndex = documents.findIndex(document => url.pathname === '/api/ctsv/tep/' + document.file.fileId + '/noi-dung');
-    if (fileIndex >= 0) { fileReads.push(documents[fileIndex].file.fileId); return route.fulfill({ contentType: 'application/pdf', headers: { 'Content-Disposition': 'attachment', 'Cache-Control': 'no-store, private' }, body: pdfBytes('SYNTHETIC DRL ' + documents[fileIndex].documentType) }); }
+    if (fileIndex >= 0) { fileReads.push(documents[fileIndex].file.fileId); return route.fulfill({ contentType: 'application/pdf', headers: { 'Content-Disposition': 'attachment', 'Cache-Control': 'no-store, private' }, body: pdfBytes('SYNTHETIC DRL ' + documents[fileIndex].documentType, options.signing) }); }
     if (failRead && options.failClassContext && url.pathname === classEndpoint + '/801') return problem(route, 500, 'INTERNAL_ERROR');
     if (!url.pathname.match(/\/801\/(hop|diem-danh|ho-so)$/)) return fixture.respond(route, url);
     const method = route.request().method();
@@ -418,4 +450,65 @@ for (const viewport of VIEWPORTS) test('meeting and created dossier fit ' + view
   const download = page.waitForEvent('download');
   await button(page, 'Tải PDF đang xem').click();
   assert.equal((await download).suggestedFilename(), 'BIEN_BAN.pdf');
+});
+
+for (const [index, viewport] of VIEWPORTS.entries()) {
+  test('DRL-112 · mở vị trí ký lớp từ hồ sơ, thẻ cũ phải đọc lại ' + viewport.width, async t => {
+    const readOnly = index === 1;
+    const { page, writes, reads } = await session(t, { viewport, created: true, signing: true, readOnly, section: 'dossier' });
+    if (readOnly) {
+      await button(page, 'Xem Biên bản họp lớp').click();
+      await button(page, 'Mở ký').click();
+    } else {
+      await button(page, 'Mở ký Biên bản họp lớp').click();
+    }
+    await page.locator('[data-rendered-file="3001"][data-rendered-page="2"]').waitFor();
+    await page.getByRole('cell', { name: readOnly ? 'Giáo viên chủ nhiệm' : 'Lớp trưởng', exact: true }).waitFor();
+    await assertCleanViewport(page, 'class-signing-' + viewport.width, output + '/class-signing-' + viewport.width + '.png');
+    await assertNoA11yViolations(page, 'class-signing-' + viewport.width);
+    await button(page, 'Ký').click();
+    const dialog = page.getByRole('dialog', { name: 'Xác nhận ký văn bản' });
+    assert.equal(await dialog.evaluate(node => node.matches('dialog:modal')), true);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    assert.equal(writes.length, 0);
+    await button(page, 'Ký').click();
+    await button(dialog, 'Xác nhận ký').click();
+    await page.getByRole('alert').getByText(/Văn bản đã thay đổi/).waitFor();
+    await button(page, 'Ký').waitFor();
+    assert.equal(await button(page, 'Đối chiếu lệnh đã gửi').count(), 0);
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0]['if-match'], '"class-pdf"');
+    assert.equal(reads.filter(read => read.kind === 'signing').length, 2);
+  });
+}
+
+test('DRL-112 · GVCN kiêm Khoa mở từ Lớp phải xem biên bản trước khi ký bảng tổng hợp', async t => {
+  const { page } = await session(t, { created: true, signing: true, readOnly: true, faculty: true, section: 'dossier' });
+  await button(page, 'Mở ký Bảng tổng hợp kết quả ĐRL').click();
+  await page.locator('[data-rendered-file="3002"]').waitFor();
+  await button(page, 'Ký').waitFor();
+  assert.equal(await button(page, 'Ký').isEnabled(), false);
+  await button(page, 'Xem biên bản').click();
+  await page.locator('[data-rendered-file="3001"]').waitFor();
+  await button(page, 'Xem bảng tổng hợp').click();
+  await button(page, 'Ký').click();
+  await page.getByRole('dialog').getByText(/Đại diện Khoa/).waitFor();
+});
+
+test('DRL-112 · trở lại tab lớp sau mất phản hồi vẫn đối chiếu đúng lệnh', async t => {
+  const { page, writes } = await session(t, { created: true, signing: true, unknown: true, section: 'dossier' });
+  await button(page, 'Mở ký Biên bản họp lớp').click();
+  await button(page, 'Ký').click();
+  await button(page.getByRole('dialog'), 'Xác nhận ký').click();
+  await page.getByText(/Chưa xác định được kết quả ký/).waitFor();
+  const reread = page.waitForResponse(response => response.url().endsWith('/van-ban/1001'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await reread;
+  await button(page, 'Đối chiếu lệnh đã gửi').click();
+  await button(page.getByRole('dialog'), 'Xác nhận ký').click();
+  await page.getByText(/Văn bản đã thay đổi/).waitFor();
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1]['idempotency-key'], writes[0]['idempotency-key']);
+  assert.equal(writes[1]['if-match'], writes[0]['if-match']);
 });

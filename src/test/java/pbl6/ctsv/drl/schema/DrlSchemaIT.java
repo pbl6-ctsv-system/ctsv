@@ -52,11 +52,13 @@ class DrlSchemaIT {
                 """, String.class)).containsExactlyInAnyOrder(
                 "RLBieuMau", "RLNhomTieuChi", "RLBieuMauCT", "RLXepLoai", "RLDot", "RLKhoaDot",
                 "RLLopDot", "RLPhieu", "RLPhieuDiemCT", "RLHopLop", "RLVanBanKy", "RLBieuMauBienNhan",
-                "RLDotPhienBanKetQua", "RLDotBienNhan", "RLDanhSachXetBienNhan", "RLDieuChinhDiem", "RLLenhKy");
+                "RLDotPhienBanKetQua", "RLDotBienNhan", "RLDanhSachXetBienNhan", "RLDieuChinhDiem",
+                "RLLenhKy", "RLDoiSoatKy");
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys.columns c JOIN sys.tables t ON t.object_id = c.object_id
                 WHERE t.schema_id = SCHEMA_ID('dbo') AND t.name LIKE 'RL%'
-                    AND t.name NOT IN ('RLBieuMauBienNhan', 'RLDotBienNhan', 'RLDanhSachXetBienNhan', 'RLLenhKy')
+                    AND t.name NOT IN ('RLBieuMauBienNhan', 'RLDotBienNhan', 'RLDanhSachXetBienNhan',
+                                       'RLLenhKy', 'RLDoiSoatKy')
                 """, Integer.class)).isEqualTo(111);
         assertThat(jdbc.queryForList("""
                 SELECT name FROM sys.columns WHERE object_id = OBJECT_ID('dbo.RLKetQuaSV', 'V')

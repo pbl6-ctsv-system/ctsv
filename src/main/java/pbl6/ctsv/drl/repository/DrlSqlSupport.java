@@ -10,6 +10,7 @@ import pbl6.ctsv.drl.exception.DrlProblem;
 public final class DrlSqlSupport {
     /** Fixed zero-row table probes that activate an implicit JDBC transaction before {@code sp_getapplock}. */
     public enum LockProbe {
+        ADJUSTMENT("dbo.RLDieuChinhDiem WHERE NguoiDieuChinhID = 0"),
         SIGNING("dbo.RLLenhKy WHERE NguoiDungID = 0"),
         FORM("dbo.RLBieuMau WHERE ID = 0"),
         ROUND_RECEIPT("dbo.RLDotBienNhan WHERE NguoiDungID = 0"),
@@ -55,6 +56,8 @@ public final class DrlSqlSupport {
      * Call after locking the parent ballot exclusively and before writing any child score.
      * The score trigger takes this same range; acquire it before child X locks so adjacent
      * first inserts wait at their shared boundary instead of converting locks in opposite order.
+     * Both score UPDATEs use this index too. A clustered scan can take update locks on
+     * another ballot's newly inserted rows even when the target ballots are disjoint.
      */
     public static void lockScoreRange(JdbcTemplate jdbc, long ballotId) {
         jdbc.queryForList("""

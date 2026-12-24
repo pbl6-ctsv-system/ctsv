@@ -109,6 +109,42 @@ class DrlSigningWebTest {
                 .andExpect(jsonPath("$.state").value("SIGNED"));
     }
 
+    @Test
+    void enforcesPreconditionHeadersAndMapsStaleReadOnlyAndAcceptedStates() throws Exception {
+        mvc.perform(as(18L, 24L, post(ROOT + "/41/vi-tri/7/ky")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .header("Idempotency-Key", KEY)))
+                .andExpect(status().isPreconditionRequired())
+                .andExpect(jsonPath("$.errorCode").value("PRECONDITION_REQUIRED"));
+        verifyNoInteractions(service);
+
+        when(service.sign(any(UserIdentity.class), eq(ACCOUNT), eq(41L), eq(7L), eq(UUID.fromString(KEY)), eq(ETAG)))
+                .thenThrow(DrlProblem.staleIfMatch());
+        mvc.perform(as(18L, 24L, post(ROOT + "/41/vi-tri/7/ky")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .header(HttpHeaders.IF_MATCH, ETAG).header("Idempotency-Key", KEY)))
+                .andExpect(status().isPreconditionFailed())
+                .andExpect(jsonPath("$.errorCode").value("ETAG_MISMATCH"));
+
+        when(service.sign(any(UserIdentity.class), eq(ACCOUNT), eq(41L), eq(7L), eq(UUID.fromString(KEY)), eq(ETAG)))
+                .thenThrow(DrlProblem.forbiddenState("ROUND_READ_ONLY", "Đợt không còn mở ký."));
+        mvc.perform(as(18L, 24L, post(ROOT + "/41/vi-tri/7/ky")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .header(HttpHeaders.IF_MATCH, ETAG).header("Idempotency-Key", KEY)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("ROUND_READ_ONLY"))
+                .andExpect(jsonPath("$.authzAction").value("NONE"));
+
+        when(service.sign(any(UserIdentity.class), eq(ACCOUNT), eq(41L), eq(7L), eq(UUID.fromString(KEY)), eq(ETAG)))
+                .thenReturn(new DrlSigningService.Outcome(new DrlSigningResponse.SignResult("92", "41", "7", "PENDING_SAVE"), 202, false));
+        mvc.perform(as(18L, 24L, post(ROOT + "/41/vi-tri/7/ky")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .header(HttpHeaders.IF_MATCH, ETAG).header("Idempotency-Key", KEY)))
+                .andExpect(status().isAccepted())
+                .andExpect(header().string("Idempotency-Replayed", "false"))
+                .andExpect(jsonPath("$.state").value("PENDING_SAVE"));
+    }
+
     private static DrlSigningResponse.SigningDocument document() {
         var file = new DrlSigningResponse.File("9", "drl.pdf", "application/pdf", "3", "a".repeat(64), 1,
                 List.of("downloadPdf"));

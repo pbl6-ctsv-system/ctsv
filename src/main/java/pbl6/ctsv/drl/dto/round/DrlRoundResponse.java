@@ -9,6 +9,9 @@ import pbl6.ctsv.drl.dto.DrlWire.RoundStatus;
 public final class DrlRoundResponse {
     private DrlRoundResponse() {}
 
+    public record BulkDeadlineResult(String roundId, int selectedCount, int confirmedCount, int lockedCount,
+                                     int unchangedCount, int eligibleCount, int updatedCount) {}
+
     public record Receipt(String roundId) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

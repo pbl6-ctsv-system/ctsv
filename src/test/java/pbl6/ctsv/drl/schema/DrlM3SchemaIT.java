@@ -218,13 +218,23 @@ class DrlM3SchemaIT {
     @Test
     void emptyAdjustmentLedgerAndM3CoveringIndexesMatchContractInSysIndexes() throws Exception {
         rolledBack((connection, jdbc) -> {
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM dbo.RLDieuChinhDiem", Integer.class)).isZero();
             var data = scoredRound(jdbc);
+            // Successful concurrency tests retain immutable history for their own class rounds.
+            assertThat(ledgerCount(jdbc, data)).isZero();
+            assertThat(jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM dbo.RLDieuChinhDiem a
+                    LEFT JOIN dbo.RLPhieu p ON p.ID=a.PhieuID
+                    LEFT JOIN dbo.tep_dinh_kem t ON t.id=a.TepToTrinhID
+                    WHERE p.ID IS NULL OR t.id IS NULL OR t.thoi_diem_xoa IS NOT NULL
+                       OR t.trang_thai_luu_tru <> N'available'
+                    """, Integer.class)).isZero();
             var viewRow = result(jdbc, data.first());
             assertThat(viewRow.officeTotal()).isNull();
             assertThat(viewRow.finalTotal()).isEqualByComparingTo(viewRow.classTotal());
             assertThat(viewRow.finalRating()).isEqualTo(viewRow.classRating());
 
+            assertIndexColumns(jdbc, "dbo.RLPhieuDiemCT", "IX_RLPhieuDiemCT_Phieu_Tong", false,
+                    List.of("PhieuID"), List.of("DiemCN", "DiemLop"));
             assertIndexColumns(jdbc, "dbo.RLPhieu", "IX_RLPhieu_SinhVien", false,
                     List.of("SinhVienID", "LopDotID"),
                     List.of("XacNhanSV", "XacNhanLop", "KhongDanhGia", "HanGiaHanSV",
@@ -493,8 +503,8 @@ class DrlM3SchemaIT {
 
     private static long supportingFile(JdbcTemplate jdbc) {
         return insert(jdbc, """
-                INSERT dbo.tep_dinh_kem (ten_tep, kieu_noi_dung, trang_thai_luu_tru, sha256)
-                VALUES (N'synthetic-drl.pdf', N'application/pdf', N'available', ?)
+                INSERT dbo.tep_dinh_kem (ten_tep, kieu_noi_dung, trang_thai_luu_tru, sha256, pham_vi_hien_thi)
+                VALUES (N'synthetic-drl.pdf', N'application/pdf', N'available', ?, N'module:drl')
                 """, DrlDossierFixture.HASH);
     }
 

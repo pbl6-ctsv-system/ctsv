@@ -18,7 +18,9 @@ public final class DrlPersonalResponse {
                        String semesterName, boolean extendedDeadline, String selfTotal, String classTotal,
                        String lockedClassTotal, String lockedClassScoreSource, RoundStatus roundStatus,
                        String selfStartAt, String effectiveSelfDeadline, boolean selfConfirmed, String selfConfirmedAt,
-                       String classLockedAt, String draftState, List<String> allowedActions) {}
+                       String classLockedAt, String draftState, String officeTotal, String finalScore,
+                       String classRating, String finalRating, boolean published, String adjustmentReason,
+                       String adjustedAt, List<String> allowedActions) {}
 
     public record Score(String criterionId, String selfScore) {}
 

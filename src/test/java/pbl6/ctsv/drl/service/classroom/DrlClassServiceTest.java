@@ -163,7 +163,7 @@ class DrlClassServiceTest {
         var row = classroom(NOW.minusSeconds(10), null);
         when(store.find(31)).thenReturn(Optional.of(row));
         when(store.ballots(31)).thenReturn(List.of(new Ballot(41, 31, 21, false, null, NOW.plusSeconds(1),
-                false, null, null, null, null, null)));
+                false, null, null, null, null, null, null, null, null)));
         when(store.serverTime()).thenReturn(NOW, NOW, NOW.plusSeconds(2));
         service.close(LEADER, 31, () -> {});
         verify(store).close(eq(11L), eq(row), eq(List.of(new Snapshot(41, "0.0", "KHONG_TU_DANH_GIA"))),
@@ -194,14 +194,27 @@ class DrlClassServiceTest {
         verify(store).close(eq(11L), any(), eq(List.of(new Snapshot(41, score, "LT_CHAM"))), eq(NOW));
     }
 
+    @Test
+    void ballotFinalRatingUsesFinalScoreWhenOfficeTotalExistsWithoutClassTotal() {
+        var row = new Ballot(41, 31, 21, true, NOW.minusSeconds(100), null, false, null,
+                null, null, "80.0", null, "85.0", null, "Tốt");
+        when(store.scoredRoster(31)).thenReturn(List.of(row));
+        when(store.findBallot(31, 41)).thenReturn(Optional.of(row));
+        var detail = service.detail(LEADER, 31, 41);
+        assertThat(detail.ballot().classTotal()).isNull();
+        assertThat(detail.ballot().classRating()).isNull();
+        assertThat(detail.ballot().finalScore()).isEqualTo("85.0");
+        assertThat(detail.ballot().finalRating()).isEqualTo("Tốt");
+    }
+
     static Classroom classroom(Instant start, Instant locked) {
         return new Classroom(31, 51, 61, 81, 91, 101, 71, 21L, 121L, "DRL-T", "Đợt", RoundStatus.OPEN,
-                NOW.minusSeconds(200), NOW.minusSeconds(100), start, NOW.plusSeconds(100), locked);
+                NOW.minusSeconds(200), NOW.minusSeconds(100), start, NOW.plusSeconds(100), locked, false, null);
     }
 
     static Ballot ballot(boolean self, boolean scored) {
         return new Ballot(41, 31, 21, self, self ? NOW.minusSeconds(100) : null, null, scored,
-                scored ? NOW.minusSeconds(10) : null, null, null, null, null);
+                scored ? NOW.minusSeconds(10) : null, null, null, null, null, null, null, null);
     }
 
     static Detail form() {

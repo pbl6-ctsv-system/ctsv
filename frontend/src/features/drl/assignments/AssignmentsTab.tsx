@@ -160,7 +160,7 @@ export function AssignmentsTab({
           <StatePanel empty emptyTitle="Không có vị trí phù hợp với bộ lọc"
             emptyAction={<button type="button" className={kit.btn} onClick={() => clear()}>Xóa bộ lọc</button>} />
         ) : (
-          <div ref={grid} className={`${drl.tableFrame} ${styles.board}`}>
+          <div ref={grid} className={`${drl.tableFrame} ${styles.board}`} role="region" aria-label="Bảng phân công, có thể cuộn ngang" tabIndex={0}>
             <table className={styles.table} aria-label="Phân công">
               <thead><tr>
                 <th scope="col">Khoa / Lớp đánh giá</th><th scope="col">Lớp trưởng</th>

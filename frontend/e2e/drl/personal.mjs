@@ -55,14 +55,17 @@ test('personal lifecycle tabs support keyboard navigation and label their active
 });
 
 test('personal list uses a table for one active round with both saved totals and no paging controls', async t => {
-  const { page, fixture } = await session(t, { open: false, detail: { selfTotal: '2.4', classTotal: '0.0' } });
+  const { page, fixture } = await session(t, { open: false, detail: { selfTotal: '2.4', classTotal: '0.0', officeTotal: '75.0', finalScore: '75.0', finalRating: 'Khá', adjustmentReason: 'Căn cứ tờ trình', adjustedAt: '2026-12-23T10:00:00Z' } });
   await page.getByRole('link', { name: 'Mở phiếu', exact: true }).waitFor();
   const table = page.getByRole('table', { name: 'Danh sách phiếu cá nhân', exact: true });
   assert.equal(await table.count(), 1);
   assert.deepEqual(await table.getByRole('columnheader').allTextContents(), [
-    'Đợt / Học kỳ', 'Trạng thái', 'Hạn xác nhận', 'Điểm cá nhân', 'Điểm lớp', 'Thao tác',
+    'Đợt / Học kỳ', 'Trạng thái', 'Hạn xác nhận', 'Điểm cá nhân', 'Điểm lớp', 'Điểm cuối', 'Thao tác',
   ]);
+  assert.equal(await table.locator('small:empty').count(), 0);
   assert.equal(await table.getByText('2,4', { exact: true }).count(), 1);
+  assert.equal(await table.getByText('75,0 Khá', { exact: true }).count(), 1);
+  assert.equal(await table.getByText('Căn cứ tờ trình', { exact: true }).count(), 1);
   assert.equal(await table.getByText('0,0', { exact: true }).count(), 1);
   assert.equal(await table.getByText('Chưa chính thức', { exact: true }).count(), 1);
   assert.equal(await table.getByRole('row').count(), 2);
@@ -493,4 +496,33 @@ for (const viewport of desktopViewports) test(`four-column form and confirmation
   const link = page.getByRole('link', { name: 'Mở phiếu', exact: true });
   await link.scrollIntoViewIfNeeded();
   assert.equal(await link.evaluate(node => { const rect = node.getBoundingClientRect(); return rect.left >= 0 && rect.right <= window.innerWidth; }), true);
+});
+
+for (const viewport of VIEWPORTS) test(`DRL-117 personal ballot keeps zero and the adjustment time at ${viewport.width}`, async t => {
+  const { page, fixture } = await session(t, { viewport, open: false, detail: {
+    selfTotal: '8.0', selfConfirmed: true, draftState: 'CONFIRMED', allowedActions: [],
+    classTotal: '7.5', lockedClassTotal: '7.5', lockedClassScoreSource: 'LT_CHAM', classRating: 'Khá',
+    officeTotal: '0.0', finalScore: '0.0', finalRating: 'Kém', adjustmentReason: 'Căn cứ tờ trình',
+    adjustedAt: '2026-12-23T18:05:00Z',
+  } });
+  const table = page.getByRole('table', { name: 'Danh sách phiếu cá nhân' });
+  await table.getByRole('link', { name: 'Mở phiếu' }).waitFor();
+  assert.equal(await table.getByText('01:05 24/12/26', { exact: true }).count(), 1);
+  await table.getByRole('link', { name: 'Mở phiếu' }).click();
+  await page.getByRole('table', { name: 'Bảng tự đánh giá' }).waitFor();
+  const result = page.getByRole('region', { name: 'Kết quả đánh giá', exact: true });
+  assert.equal(await result.count(), 1);
+  for (const text of ['Chưa chính thức', '7,5 · Khá', 'LT chấm', 'Điểm CTSV', '0,0', 'Điểm cuối', '0,0 · Kém',
+    'Căn cứ tờ trình', '01:05 24/12/26']) {
+    assert.equal(await result.getByText(text, { exact: true }).count(), 1, text);
+  }
+  await assertCleanViewport(page, 'personal adjustment', output + '/adjustment-' + viewport.width + '.png');
+  await page.getByRole('link', { name: 'Về danh sách' }).click();
+  await page.getByRole('tab', { name: 'Lịch sử', exact: true }).click();
+  await table.getByText('Đợt đã công bố', { exact: true }).waitFor();
+  await table.getByRole('link', { name: 'Mở phiếu' }).click();
+  await page.getByRole('table', { name: 'Bảng tự đánh giá' }).waitFor();
+  assert.equal(await result.getByText('Đã công bố', { exact: true }).count(), 1);
+  assert.equal(await result.getByText('Chưa chính thức', { exact: true }).count(), 0);
+  assert.equal(fixture.writes.length, 0);
 });

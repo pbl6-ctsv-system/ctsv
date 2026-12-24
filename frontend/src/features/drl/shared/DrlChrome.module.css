@@ -117,10 +117,11 @@
 
 /* DRL-only table skin; keep the shared kit and other modules unchanged. */
 .tableFrame {
-  --ed-drl-table-head: #2a74bd;
+  --ed-drl-table-head: var(--ed-accent);
   --ed-drl-table-head-text: var(--ed-accent-on);
   --ed-drl-table-head-divider: color-mix(in srgb, var(--ed-drl-table-head-text) 65%, transparent);
   min-width: 0;
+  max-width: 100%;
   border: 1px solid var(--ed-border-strong);
   border-radius: var(--ed-r-sm);
   font-variant-numeric: tabular-nums;

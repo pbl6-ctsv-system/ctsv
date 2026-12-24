@@ -389,7 +389,7 @@ Attempt/receipt/artifact/certificate observation dùng JDBC chuyên biệt trong
 
 Không thêm Entity/table. MghpDotXet và MghpLichSuLichTrinh thêm nguoi_chot_online_id bigint FK NguoiDung, thoi_diem_chot_online datetimeoffset(7), sha256_nguon_chot_online varchar(64). Tất cả nullable cho lịch sử cũ. Root tuple đủ3/không có3, bất biến sau chốt; history append-only hiện có tiếp tục bảo vệ. Migration hiện hành V31 giữ nguyên SQL/checksum của V26 MGHP cũ để nhường V26–V30 cho main; không chạy lại SQL đã áp dụng. Entity/JPA validation và CAS rowversion hiện hành giữ nguyên. Plan/evidence lịch sử: [stage handoff](../mghp/stage-handoff-20261125.md).
 
-## ĐRL — Lô M1–M3 (`V104`–`V106`, `V115`–`V118`)
+## ĐRL — Lô M1–M5 (`V104`–`V106`, `V115`–`V118`, `V120`, `V125`–`V126`, `V130`)
 
 Module ĐRL ánh xạ 11 bảng nghiệp vụ dùng PK `ID bigint IDENTITY(1,1)` qua `DrlEntity`, ba cột `rowversion` trực tiếp trên các scope root, bảng revision kết quả và bảng lịch sử điều chỉnh trong schema `dbo` tại `pbl6.ctsv.drl.entity`. [V17](../../src/main/resources/db/migration/V17__drl_schema.sql) tạo các bảng nghiệp vụ ban đầu và view. [V26](../../src/main/resources/db/migration/V26__drl_dossier_freeze.sql) bổ sung `dbo.RLLopDot.NgayLapHoSo` kiểu `datetimeoffset(7) NULL`, ánh xạ thành `OffsetDateTime` với `@TimeZoneStorage(NATIVE)`. [V104](../../src/main/resources/db/migration/V104__drl_m1_sealed_forms.sql) bổ sung `PhienBanGocID` và `DaNiemPhong` cho `RLBieuMau`, hai field chỉ đọc qua JPA.
 
@@ -419,7 +419,13 @@ Module ĐRL ánh xạ 11 bảng nghiệp vụ dùng PK `ID bigint IDENTITY(1,1)`
 
 [V117](../../src/main/resources/db/migration/V117__drl_empty_draft_deletion.sql) bỏ `RlDot.DaTungCoSinhVien`. Đợt Đã lập được xét xóa theo danh sách hiện tại. Thêm phiếu không cập nhật phiên bản lịch. Hai bảng JDBC `RLDotBienNhan` và `RLDanhSachXetBienNhan` vẫn giữ `DotID` gốc sau khi xóa đợt.
 
-[V118](../../src/main/resources/db/migration/V118__drl_ballot_semester_and_sealed_forms.sql) bổ sung `RlPhieu.hocKyId` (`Long`, bắt buộc, `updatable = false`). Học kỳ lấy từ đợt, mỗi sinh viên có tối đa một phiếu trong học kỳ. Tổng mapping ĐRL gồm **13 bảng JPA, 110 cột bảng và 29 FK scalar** cùng một view `@Immutable` 14 cột.
+[V118](../../src/main/resources/db/migration/V118__drl_ballot_semester_and_sealed_forms.sql) bổ sung `RlPhieu.hocKyId` (`Long`, bắt buộc, `updatable = false`). Học kỳ lấy từ đợt, mỗi sinh viên có tối đa một phiếu trong học kỳ.
+
+[V120](../../src/main/resources/db/migration/V120__drl_dossier_layout.sql) bổ sung `RlVanBanKy.LayoutVersion` (`nvarchar(64) NULL`, không default/backfill) để lưu phiên bản bố cục PDF (`drl-dossier-5`), nâng tổng mapping JPA ĐRL lên **13 bảng JPA, 111 cột bảng và 29 FK scalar** cùng một view `@Immutable` 14 cột (kiểm bởi `DrlPersistenceIT`).
+
+[V125](../../src/main/resources/db/migration/V125__drl_signing_ledger.sql) và [V126](../../src/main/resources/db/migration/V126__drl_signing_reconciliation.sql) bổ sung hai bảng kỹ thuật JDBC không ánh xạ JPA (`dbo.RLLenhKy` 28 cột / 8 FK và `dbo.RLDoiSoatKy` 20 cột / 5 FK), hai filtered unique index trên `dbo.yeu_cau_ky` cho adapter `ctsv-drl-b5h-v1` và hai trigger outbox XOR.
+
+[V130](../../src/main/resources/db/migration/V130__drl_m3_integrity_and_score_range.sql) (nhường V129 cho owner khác) không thêm bảng hoặc cột mới: bổ sung trigger `TR_RLDieuChinhDiem_LichSu` (`51720`, `51722`) và `TR_TepDinhKem_DrlToTrinh` (`51724`, phối hợp `FileMetadata.links` nhận biết `RLDieuChinhDiem.TepToTrinhID`), giữ `FORCESEEK` cho `TR_RLPhieuDiemCT_Diem` và thêm covering index `IX_RLPhieuDiemCT_Phieu_Tong` trên `RLPhieuDiemCT(PhieuID) INCLUDE (DiemCN, DiemLop)`.
 
 Read-model `RlKetQuaSv` ánh xạ view `dbo.RLKetQuaSV` bằng `@Immutable`, dùng `PhieuID` làm `@Id`. View giữ 9 cột ban đầu `PhieuID`, `SinhVienID`, `LopDotID`, `DotID`, `HocKyID`, `TongDiemCN`, `TongDiemLop`, `XepLoai`, `DaCongBo` và thêm 5 cột `TongDiemLopChot`, `NguonDiemLopChot`, `TongDiemCTSV`, `DiemCuoi`, `XepLoaiLop`. View là projection 14 cột dùng cho truy vấn đọc.
 

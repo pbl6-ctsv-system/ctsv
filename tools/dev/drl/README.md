@@ -4,7 +4,7 @@ Chạy các lệnh từ gốc repo CTSV bằng PowerShell 7. Bạn có thể [xu
 
 ```powershell
 .\dev.ps1 status
-.\dev.ps1 start
+.\dev.ps1 start -EnableSync
 .\tools\dev\drl\Drl.Dev.ps1 -Action CheckLauncher
 .\tools\dev\drl\Drl.Dev.ps1
 ```
@@ -49,77 +49,35 @@ Chỉ chạy `Check` hoặc `Apply` sau khi đã bàn giao launcher và quyền 
 
 Đợt, danh sách xét và phân công thuộc các task chức năng. Đầu vào nguồn đi qua launcher CTSV với `-EnableSync` và luồng `ALL` 27 tài nguyên từ `sis_dev`. Xem [runbook SYNC](../../../docs/shared/team-handover-p00-p04/06-sis-ctsv-sync-guide.md).
 
-## Chuẩn bị DEV mới sau dựng trắng V120
+## Chuẩn bị nguồn và ba đợt
 
-Khi owner đã cho dựng trắng `ctsv_dev`, dùng `Drl.Bootstrap.ps1` sau setup/launcher và đăng ký nguồn SIS thật. Runner không reset DB hoặc chỉnh dữ liệu nguồn. Ledger mới `drl-v120-bootstrap.dpapi.json` ràng buộc database GUID, khác các ledger smoke cũ; không dùng lại ledger thuộc DB đã xóa.
-
-```powershell
-.\tools\dev\drl\Drl.Bootstrap.ps1 -Action Check
-.\tools\dev\drl\Drl.Bootstrap.ps1 -Action Sync
-.\tools\dev\drl\Drl.Bootstrap.ps1 -Action Prepare
-```
-
-`Sync` chạy ALL thật đủ27 tài nguyên. `Prepare` tạo tài khoản cán bộ/SV theo mã nguồn qua API quản lý người dùng, chọn CV/PTP đúng điều kiện nguồn Phòng CTSV120 rồi cấp vai trò DRL qua API AUTHZ; nhập RL2120v1 qua runner hiện có. Tạo đợt toàn trường2510 OPEN (14.287SV/396lớp/9Khoa) và đợt2520 OPEN gồm6SV/3lớp/2Khoa cho M2–M4. Phân công lấy từ lựa chọn hợp lệ của API, không hardcode ID. Tài khoản GVCN/đại diện Khoa/LT của lớp đại diện được chuẩn bị; các lớp/phiếu vẫn chưa chấm/chốt/lập hồ sơ hoặc ký. Lịch chấm đặt tương lai để thao tác tiếp bằng API lịch khi cần. Đây là chuẩn bị dữ liệu, không nghiệm thu các cổng M1–M4.
-
-Mật khẩu chỉ giữ DPAPI tại DEV home; `target/drl-v120-transition/bootstrap-personas.json` liệt kê username mã nguồn, profileId và vai trò, không có tên/email/password/token. `bootstrap.json` ghi phạm vi và mức tích hợp. Lệnh tạo có khóa chống trùng lưu trước gửi; sau timeout phải đối chiếu GET/biên nhận, không đổi khóa để thử lại. Runner dừng nếu DB/ledger hoặc dữ liệu hiện có không khớp.
-
-Để lấy mật khẩu của một tài khoản trong danh sách trên vào clipboard (không in mật khẩu ra terminal), chạy tại `ctsv/` trên đúng tài khoản Windows đã tạo DEV:
+Chạy Đào tạo trên `sis_dev` trước CTSV, đăng ký nguồn `DEV-SIS-SYNC` theo [runbook SYNC](../../../docs/shared/team-handover-p00-p04/06-sis-ctsv-sync-guide.md). Từ gốc CTSV, kiểm nguồn trước khi cấp quyền và nhập mẫu. Tài khoản quản trị cần quyền `ctsv.sync.manage`.
 
 ```powershell
-. ./tools/dev/Dev.Common.ps1
-$bootstrapDevHome = Get-DevHome $PWD.Path
-$bootstrapData = Get-Content (Join-Path $bootstrapDevHome 'drl-v120-bootstrap.dpapi.json') -Raw | ConvertFrom-Json -AsHashtable
-$bootstrapLogin = Read-Host 'MSSV hoặc mã cán bộ'
-$bootstrapAccounts = @($bootstrapData['accounts'].Values | Where-Object { $_['username'] -ceq $bootstrapLogin })
-if ($bootstrapAccounts.Count -ne 1) { throw 'Không tìm thấy đúng một tài khoản trong bộ dữ liệu mới.' }
-Set-Clipboard -Value (Open-DevSecret $bootstrapAccounts[0]['passwordProtected'])
-# Sau khi dán vào ô đăng nhập:
-Set-Clipboard -Value ''
+.\tools\dev\drl\Drl.Dev.ps1 -Action CheckSync
 ```
 
-Tài khoản kỹ thuật `dev.admin`/`dev.chuyenvien`/`dev.sinhvien` vẫn thuộc launcher; dùng `dev.ps1 credentials` theo Development. Nếu tác vụ dài làm hết hạn token, đọc GET/ledger trước rồi chạy lại `Prepare` với khóa cũ; không đổi token TTL hoặc tạo đợt/tài khoản thủ công để né lỗi. Bước đăng xuất thất bại có thể đi kèm lỗi token hết hạn; đối chiếu dữ liệu đã commit trước khi kết luận toàn lượt chưa thực hiện.
-
-## Nghiệm thu M2 · DRL-111
-
-Dùng PowerShell 7 từ gốc `ctsv/` với launcher `start -EnableSync`. Runner kiểm owner/marker/Flyway, database GUID và nguồn ALL 27/27 thật. Nếu chưa chọn lớp, `Check` chỉ tiền kiểm môi trường và nguồn. Chạy lại `Check` sau `Prepare` để kiểm tài khoản và danh sách lớp. `Browser` (kể cả `-Resume`) và `Verify` báo lỗi khi thiếu fixture. Chỉ thực hiện hành trình mới bên dưới khi được owner duyệt.
+Nếu thiếu cả 27 checkpoint và chưa có nhóm nào, khi được giao đồng bộ lần đầu mới chạy lệnh sau.
 
 ```powershell
-.\tools\dev\drl\Drl.M2.Acceptance.ps1 -Action Check
-.\tools\dev\drl\Drl.M2.Acceptance.ps1 -Action Prepare
-.\tools\dev\drl\Drl.M2.Acceptance.ps1 -Action Check
-.\tools\dev\drl\Drl.M2.Acceptance.ps1 -Action Browser
+.\tools\dev\drl\Drl.Dev.ps1 -Action Sync
 ```
 
-`Prepare` chọn hai lớp đầy đủ roster của `DRL-2510-01`: lớp thường và lớp ghép thuộc hai Khoa, LT có trong danh sách xét. Nếu chưa có người kiêm GVCN/Khoa, kiểm ứng viên rồi thay GVCN của lớp ghép bằng đại diện Khoa qua API phân công với If-Match và lý do. Chỉ tạo tài khoản theo mã nguồn còn thiếu qua public API; dùng lại credential DPAPI có sẵn, không đặt lại mật khẩu. Ledger `drl-m2-acceptance.dpapi.json` và manifest riêng trong DEV home ràng buộc database GUID, không dùng ID/ledger của các smoke lịch sử.
+`ACCEPTED` chỉ xác nhận đã nhận yêu cầu ALL. Theo dõi nhóm ở `/quan-tri/dong-bo`, đối chiếu 27 tài nguyên thành công rồi chạy lại `CheckSync`. Chỉ tiếp tục khi có `READY 27/27`, cùng epoch, không còn lỗi, tài nguyên đang chạy hay chờ cập nhật. Nếu có nhóm gần nhất, nhóm đó phải thành công. Nếu mất phản hồi, kiểm nhóm trước. Runner giữ một khóa theo GUID của DB trong DEV home, không tự gửi lại khi chưa rõ kết quả. Xử lý nhóm lỗi hoặc đồng bộ bổ sung trên màn quản trị.
 
-Theo yêu cầu owner trong lượt111, tài khoản nghiệp vụ DEV có username và mật khẩu cùng bằng MSSV/mã cán bộ. Credential vẫn giữ DPAPI; runner không reset tài khoản đã có. Lượt đồng bộ mật khẩu được thực hiện riêng qua API quản trị và kiểm đăng nhập thật. Ba tài khoản kỹ thuật launcher không có MSSV/mã cán bộ nguồn, giữ cấu hình launcher.
+Người phụ trách tự tạo tài khoản, đặt mật khẩu và chọn người thật theo hồ sơ nguồn. Dùng `Check` để đối chiếu chuyên viên và PTP trước khi cấp grant. Công cụ không tạo tài khoản, đổi mật khẩu, lưu thông tin đăng nhập nghiệp vụ hay tạo đợt. Giữ nguyên các ledger cũ để đối chiếu khi cần.
 
-`Browser` dùng Chrome, Auth, Foundation, API/SQL, nguồn SYNC và kho tệp thật. Hành trình gồm nháp riêng tư, xác nhận trực tiếp, hết hạn rồi cấp hạn bổ sung chồng khung LT, chặn chốt, hai nguồn điểm 0, lưu họp trước/sau chốt, điểm danh toàn roster, lập/đọc hai PDF và năm khung ký. **Chuyển lịch tác động toàn đợt2510; sau đầu khung LT không lùi lại ba mốc đầu. Chốt/lập hồ sơ khóa dữ liệu hai lớp đại diện.** Giữ đợt OPEN và bản gốc cho M3.
+| Thứ tự | Thao tác trên giao diện | Điểm dừng |
+|---|---|---|
+| 1 | Tạo `DRL-2510-01` với lịch tương lai. Kiểm chọn, bỏ một phần và khôi phục toàn trường, lưu danh sách, kiểm phân công rồi mở. | Giữ OPEN. Kiểm 2–3 lớp đại diện, gồm lớp thường, lớp ghép và người kiêm nhiệm nếu có. |
+| 2 | Tạo `DRL-2520-01` với 3 lớp thuộc 2 Khoa. Kiểm từ tự chấm đến ký STUB, xác nhận và điều chỉnh. | Để người phụ trách rà trước khi PTP công bố. Sau đó kiểm kết quả học kỳ. |
+| 3 | Chỉ sau khi đợt 2 công bố mới tạo `DRL-2520-02`. Kiểm chặn SV đã có kết quả và chọn 1–2 lớp khác phù hợp cho CA thật. | Giữ OPEN với hai PDF gốc chưa ký mỗi lớp. Không ký STUB tại đây. |
 
-Marker `drl-111-browser-state.json` lưu bước và lệnh pending trước khi gửi. Sau lỗi, đọc báo cáo và trạng thái server trước khi dùng `-Action Browser -Resume`. Runner kiểm HEAD, mã băm công cụ và mã băm ứng dụng (bản build BE và source FE ĐRL), tách số ca đạt trước đó. Lệnh thay đổi trạng thái cần GET chứng minh kết quả đã commit đúng. Replay và ca từ chối cần bằng chứng phản hồi HTTP. Thiếu bằng chứng thì dừng đối soát. Không xóa marker, đổi khóa, reset fixture hoặc chạy lại toàn bộ hành trình. Bằng chứng đã lọc nằm ở `target/drl-111-dev-real/`. Credential chỉ giải trong RAM, không lưu token/storage state. Runner băm đối chứng các lớp/phiếu/điểm ngoài phạm vi, Khoa và đợt khác để kiểm bảo toàn.
+Đối chiếu số lượng SV, lớp và Khoa theo [Plan ĐRL](../../../../docs/plan.md#drl-dev-xuyen-chang). Bàn giao trước khi chuyển khung SV sang khung lớp. Đổi lịch theo API có lý do và audit. Không đưa mật khẩu, mã định danh cá nhân hoặc URL tải tệp vào bằng chứng.
 
-Sau `FINISHED_PASS`, dùng `.\tools\dev\drl\Drl.M2.Acceptance.ps1 -Action Verify` trong phạm vi kiểm bổ sung đã duyệt. Công cụ so từng ô của ba phiếu đã nhập và đọc lại bốn PDF gốc, gồm điểm chốt và cột vắng có phép hoặc không phép. Chỉ sau khi GET xác minh đúng phiếu chưa xác nhận thuộc lớp đã chốt, công cụ gửi một POST xác nhận với body thiếu dữ liệu `{}`, kỳ vọng HTTP 409 `DRL_CLASS_RESULT_LOCKED`. Không lập lại hồ sơ, đổi lịch, phân công hoặc cấp tài khoản. Kết quả lưu riêng ở `target/drl-111-dev-real/verify-<UUID>.json`.
+## Đo hiệu năng
 
-Khi đọc hồ sơ lớp thường, kiểm thêm quyền tải cả hai tệp trước bàn giao bằng đại diện cùng Khoa khác GVCN. Nếu thiếu tài khoản phù hợp trong hai ledger DEV, báo cáo ghi `sameFacultyBeforeHandover=NOT_VERIFIED`. Đọc trường này cả khi các ca đã chạy đều đạt. Người kiêm GVCN có quyền theo lớp nên không dùng để chứng minh ca từ chối này.
-
-Để kiểm Khoa trước bàn giao, `Browser` và `Verify` tìm đại diện đúng Khoa của lớp thường trong hai ledger và loại trừ GVCN lớp đó. Thiếu tài khoản phù hợp thì ghi rõ giới hạn và tiếp tục các phép kiểm khác. Ca từ chối người ngoài Khoa và ca GVCN kiêm đại diện Khoa được tính riêng.
-
-Hậu kiểm độc lập bằng `Drl.M2.Postcheck.sql`, chỉ đọc dữ liệu lâu bền. Dùng `sqlcmd -f 65001` để giữ đúng lý do tiếng Việt và truyền biến số nguyên `RoundId`, `ClassA`, `ClassB`, `ManagerProfileId` từ manifest riêng qua `-v`. Script kiểm audit lịch có actor/lý do/bốn mốc trước–sau/chuỗi kết quả, đúng một audit chốt và lập hồ sơ mỗi lớp, roster/điểm danh, bốn bản gốc và mười vị trí prepared. Không dùng lỗi đọc script sai codepage để kết luận audit bị thiếu.
-
-## Họp lớp và hồ sơ DEV REAL
-
-**Kịch bản lịch sử trước reset V120:** các ID/ledger dưới đây không thuộc bộ dữ liệu vừa dựng. Không chạy `Drl.Personal.Smoke.ps1`, `Drl.Class.Smoke.ps1` hoặc `Drl.Dossier.Smoke.ps1` trên DB mới bằng ledger cũ. Dùng bootstrap phía trên; khi nghiệm thu tiếp phải chọn ID và lập ledger theo fixture hiện hành.
-
-Sau khi nâng bản build/schema qua launcher, dùng fixture năm SV của DRL-109 đã có trên `DEV2022/ctsv_dev`. Không chạy lại `Prepare` hoặc browser DRL-109 để dựng lại fixture đã chốt. Runner dưới chỉ ghi hai lớp đã chốt `10471`/`10472` trong đợt riêng `DRL-2520-M2`, giữ lớp `10473` chưa chốt, lịch/phân công/danh sách và điểm đã khóa nguyên trạng. Đợt toàn trường `DRL-2510-01` tiếp tục `OPEN`.
-
-```powershell
-.\tools\dev\drl\Drl.Dossier.Smoke.ps1 -Action Check
-.\tools\dev\drl\Drl.Dossier.Smoke.ps1 -Action Browser
-```
-
-`Check` xác minh launcher, nguồn SYNC thật 27/27, cấu hình Cloudinary, tài khoản, mốc lớp và các từ chối đọc. `Browser` kiểm lưu họp từng phần, ba trạng thái điểm danh, lập hai PDF với kho tệp thật, mã băm/phiên bản/trang/năm khung, khóa và replay, quyền tệp, PdfViewer và tải lại đúng bytes. Mật khẩu giải DPAPI trong RAM; không dùng route giả lập hoặc bỏ kiểm TLS. Ảnh che danh tính, bảng sinh viên và canvas PDF; bằng chứng đã lọc ở `target/drl-110-dev-real/`.
-
-Marker riêng `drl-dossier-smoke-state.json` nằm trong DEV home. Nếu chạy dở, đọc report và GET trạng thái thật trước, rồi mới dùng `-Action Browser -Resume` để tiếp tục phần chưa xong. Không xóa marker hoặc tạo mới fixture. Resume chỉ công nhận lệnh chưa rõ khi GET chứng minh đã commit đúng; nếu POST lập hồ sơ đang chờ nhưng GET chưa có bộ hồ sơ thì runner dừng để đối soát, không tự POST lại. Sau `FINISHED_PASS`, chỉ dùng `Check` hoặc kiểm đọc riêng; không chạy lại Browser.
+Chỉ chạy riêng từng kịch bản sau khi được giao, đã dừng SQL IT và có quyền độc quyền trên `DEV2022/ctsv_drl_fresh_test`. Xem [điều kiện đo và phục hồi](../../../../docs/development.md#benchmark). `Drl.Benchmark.ps1` dùng `-Scenario Roster`, `Scoring` hoặc `Results` và `-ConfirmExclusiveTestDatabase`. Mỗi lượt dùng một thư mục đầu ra trống dưới `target/`. Chỉ nhận kết quả sau khi xác minh khôi phục DB.
 
 ## Kiểm thử ngoại tuyến
 
@@ -128,6 +86,7 @@ Các bài kiểm thử PowerShell dùng mẫu JSON trong repo và giả lập la
 ```powershell
 pwsh -NoProfile -NonInteractive -File .\tools\dev\drl\Drl.Dev.Tests.ps1
 pwsh -NoProfile -NonInteractive -File .\tools\dev\drl\Drl.Forms.Tests.ps1
+pwsh -NoProfile -NonInteractive -File .\tools\dev\drl\Drl.Benchmark.Tests.ps1
 .\mvnw.cmd '-Dtest=DrlTraceFixturesTest' test
 ```
 
