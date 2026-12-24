@@ -23,7 +23,7 @@ public final class DrlScoring {
     private static final Pattern SCORE = Pattern.compile("[0-9]+(?:[.][0-9]{1,2})?");
     private static final BigDecimal ZERO = new BigDecimal("0.0");
     private static final BigDecimal TENTH = new BigDecimal("0.1");
-    private static final String ROUNDING_NOTE = "Tỷ lệ làm tròn HALF_UP đến một chữ số thập phân. "
+    public static final String ROUNDING_NOTE = "Tỷ lệ làm tròn HALF_UP đến một chữ số thập phân. "
             + "Tổng tỷ lệ có thể khác 100% do làm tròn.";
     private final Detail form;
 
@@ -98,6 +98,14 @@ public final class DrlScoring {
                 rating(original), rating(current));
     }
 
+    public static String percentage(long count, long denominator) {
+        if (count < 0 || denominator < count) {
+            throw new IllegalArgumentException("Invalid distribution count");
+        }
+        return denominator == 0 ? null : BigDecimal.valueOf(count).multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(denominator), 1, RoundingMode.HALF_UP).toPlainString();
+    }
+
     /** Requires the full roster and one locked class snapshot per ballot, including non-assessment zeroes. */
     public List<Bucket> distribution(List<String> ballotIds, List<LockedScore> snapshots) {
         var roster = new HashSet<String>();
@@ -134,9 +142,7 @@ public final class DrlScoring {
         long denominator = roster.size();
         for (Rating threshold : thresholds) {
             long count = counts.get(threshold);
-            String percentage = denominator == 0 ? null : BigDecimal.valueOf(count)
-                    .multiply(BigDecimal.valueOf(100))
-                    .divide(BigDecimal.valueOf(denominator), 1, RoundingMode.HALF_UP).toPlainString();
+            String percentage = percentage(count, denominator);
             buckets.add(new Bucket(threshold, count, denominator, percentage, ROUNDING_NOTE));
         }
         return List.copyOf(buckets);

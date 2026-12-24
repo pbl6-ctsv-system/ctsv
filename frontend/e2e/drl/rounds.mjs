@@ -401,7 +401,7 @@ test('DRL-103 · thu quyền khi lưu đổi giao diện sang quyền đọc ph�
   assert.equal(page.url(), originalUrl);
   assert.ok(refreshes > 0);
   assert.ok(detailReads() > before, 'reload round under the reduced permissions');
-  assert.deepEqual(await page.getByRole('tab').allTextContents(), ['Thông tin & Lịch']);
+  assert.deepEqual(await page.getByRole('tab').allTextContents(), ['Thông tin & Lịch', 'Hồ sơ bàn giao']);
   assert.equal(await page.locator('time, [name^="schedule."], input:read-write, textarea:read-write').count(), 0);
   assert.equal(await button(page, 'Tạo đợt').count(), 0);
   assert.equal(await button(page, 'Lưu thay đổi').count(), 0);
@@ -478,11 +478,328 @@ for (const permission of ['drl.round.read', 'drl.record.review']) {
     assert.equal(await page.getByRole('dialog').count(), 0);
     await page.goto(harness.origin + path + '?roundId=' + OPEN_ROUND_ID + '&tab=phan-cong');
     await page.getByRole('heading', { name: title }).waitFor();
-    assert.deepEqual(await page.getByRole('tab').allTextContents(), ['Thông tin & Lịch']);
+    assert.deepEqual(await page.getByRole('tab').allTextContents(),
+      permission === 'drl.record.review' ? ['Thông tin & Lịch', 'Hồ sơ bàn giao'] : ['Thông tin & Lịch', 'Tiến độ công bố']);
     assert.equal(await page.locator('input:read-write, textarea:read-write').count(), 0);
     assert.equal(await page.getByRole('link', { name: 'Xem biểu mẫu' }).count(), 0);
     assert.equal(await button(page, 'Kiểm tra và mở đợt').count(), 0);
     assert.equal(state.reads.some(url => /han-tu-danh-gia|phan-cong|danh-sach-xet/.test(url.pathname)), false);
     if (permission === 'drl.record.review') assert.equal(await page.getByText(/2099/).count(), 0);
+  });
+}
+
+test('DRL-114 · quản lý đợt không tự có quyền bàn giao qua liên kết trực tiếp', async t => {
+  const state = scenario();
+  const page = await session(t, state, '?roundId=' + OPEN_ROUND_ID + '&tab=ban-giao');
+  await page.getByRole('tab', { name: 'Thông tin & Lịch' }).waitFor();
+  assert.equal(await page.getByRole('tab', { name: 'Hồ sơ bàn giao' }).count(), 0);
+  assert.equal(state.reads.some(url => url.pathname.endsWith('/lop')), false);
+});
+
+for (const viewport of VIEWPORTS) {
+  test('DRL-114 · xác nhận lớp tại ' + viewport.width, async t => {
+    const state = scenario();
+    state.permission = 'drl.record.review';
+    const fallback = state.handleApi;
+    const list = base + '/' + OPEN_ROUND_ID + '/lop';
+    const row = {
+      roundId: OPEN_ROUND_ID, classRoundId: '9', classCode: '23A', className: 'Lớp 23A',
+      facultySignedAt: '2026-12-22T10:00:00Z', confirmedAt: null, confirmerId: null, allowedActions: [],
+    };
+    const pdf = { documentId: '11', fileId: '21', fileName: 'signed.pdf', size: '1024', sha256: 'a'.repeat(64),
+      pageCount: 1, contentType: 'application/pdf', allowedActions: ['viewAttachment', 'downloadPdf'] };
+    let posts = 0;
+    const lostResponse = viewport.width === 960;
+    state.handleApi = async (route, url) => {
+      if (url.pathname === list) return route.fulfill({ json: collection(url, [row]) });
+      if (url.pathname === list + '/9/ho-so') {
+        return route.fulfill({ json: { ...row, minutes: pdf, summary: { ...pdf, documentId: '12', fileId: '22' },
+          signedCount: 5, expectedSignedCount: 5, allowedActions: row.confirmedAt ? [] : ['review'] } });
+      }
+      if (url.pathname === list + '/9/xac-nhan') {
+        assert.equal(route.request().method(), 'POST');
+        posts++;
+        row.confirmedAt = '2026-12-23T10:00:00Z';
+        row.confirmerId = '301';
+        if (lostResponse) return problem(route, 503, 'DEPENDENCY_UNAVAILABLE');
+        return route.fulfill({ json: { classRoundId: '9', confirmedAt: row.confirmedAt, confirmerId: '301', replayed: false } });
+      }
+      return fallback(route, url);
+    };
+    const page = await session(t, state, '?roundId=' + OPEN_ROUND_ID + '&tab=ban-giao', viewport);
+    await button(page, 'Xem chi tiết').waitFor();
+    await snapshot(page, 'review-list', viewport.width);
+    await button(page, 'Xem chi tiết').click();
+    const dialog = page.getByRole('dialog', { name: 'Hồ sơ lớp 23A' });
+    await button(dialog, 'Xác nhận hồ sơ').waitFor();
+    await snapshot(page, 'review-detail', viewport.width);
+    await button(dialog, 'Xác nhận hồ sơ').click();
+    if (lostResponse) {
+      await dialog.getByText(/CTSV đã xác nhận lúc/).waitFor();
+      assert.equal(await button(dialog, 'Xác nhận hồ sơ').count(), 0);
+      await button(dialog, 'Đóng').click();
+    }
+    await page.getByRole('table').getByText(/2026/).waitFor();
+    assert.equal(await page.getByText('Chờ xác nhận').count(), 0);
+    assert.equal(posts, 1);
+  });
+}
+
+for (const viewport of VIEWPORTS) {
+  test('DRL-115 · đổi điểm về 0, chỉ đọc lại khi lỗi tại ' + viewport.width, async t => {
+    const state = scenario();
+    state.permission = 'drl.record.adjust';
+    const fallback = state.handleApi;
+    const prefix = base + '/' + OPEN_ROUND_ID;
+    const meta = { roundId: OPEN_ROUND_ID };
+    const row = { ...meta, classRoundId: '7', classCode: '23A', className: 'Lớp 23A',
+      facultySignedAt: '2026-12-23T08:00:00Z', allowedActions: [] };
+    const score = {
+      classRoundId: '7', ballotId: '81', studentId: '19', studentCode: 'SV01', studentName: 'Sinh viên thử nghiệm',
+      classTotal: '80.0', lockedClassTotal: '80.0', lockedClassScoreSource: 'LT_CHAM', classRating: 'Tốt', officeTotal: null,
+      finalScore: '80.0', finalRating: 'Tốt', published: false, allowedActions: ['adjust', 'uploadDocument'],
+    };
+    const history = [];
+    let uploads = 0;
+    let writes = 0;
+    let failedRead = false;
+    state.handleApi = async (route, url) => {
+      const path = url.pathname;
+      if (path === prefix + '/lop-dieu-chinh') return route.fulfill({ json: collection(url, [row], [], meta) });
+      if (path === prefix + '/lop/7/phieu') {
+        if (viewport.width === 960 && writes && !failedRead) {
+          failedRead = true;
+          return problem(route, 503, 'DEPENDENCY_UNAVAILABLE');
+        }
+        return route.fulfill({ json: collection(url, [score], [], meta) });
+      }
+      if (path === prefix + '/lop/7/phieu/81/lich-su-dieu-chinh') {
+        return route.fulfill({ json: collection(url, history, [], meta) });
+      }
+      if (path === prefix + '/lop/7/to-trinh') {
+        uploads++;
+        assert.match(route.request().headers()['content-type'], /^multipart\/form-data/);
+        return route.fulfill({ json: { supportingFileId: '61', fileName: 'a.pdf', size: '4', contentType: 'application/pdf', sha256: 'a'.repeat(64) } });
+      }
+      if (path === prefix + '/lop/7/phieu/81/dieu-chinh') {
+        writes++;
+        assert.equal(route.request().method(), 'POST');
+        assert.deepEqual(route.request().postDataJSON(), { officeTotal: viewport.width === 390 ? '0.04' : '0', reason: 'Theo tờ trình', supportingFileId: '61' });
+        assert.ok(route.request().headers()['idempotency-key']);
+        Object.assign(score, { officeTotal: '0.0', finalScore: '0.0', finalRating: 'Kém',
+          allowedActions: ['adjust', 'correctAdjustment', 'uploadDocument'] });
+        history.push({ adjustmentId: '1', adjustmentNumber: 1, previousScore: '80.0', finalScore: '0.0', finalRating: 'Kém',
+          ballotId: '81', supportingFileId: '61', actorId: '4', reason: 'Theo tờ trình',
+          adjustedAt: '2026-12-23T10:00:00Z', allowedActions: ['downloadPdf'] });
+        return route.fulfill({ headers: { 'Idempotency-Replayed': 'false' }, json: history[0] });
+      }
+      return fallback(route, url);
+    };
+    const page = await session(t, state, '?roundId=' + OPEN_ROUND_ID + '&tab=dieu-chinh', viewport);
+    await button(page, 'Xem điểm').click();
+    assert.equal(await page.getByRole('tab', { name: 'Hồ sơ bàn giao' }).count(), 0);
+    await button(page, 'Điều chỉnh').waitFor();
+    await snapshot(page, 'adjustment-table', viewport.width);
+    await button(page, 'Điều chỉnh').click();
+    const dialog = page.getByRole('dialog');
+    const total = dialog.getByLabel('Tổng điểm CTSV');
+    await total.fill('79,95');
+    await total.blur();
+    assert.equal(await total.inputValue(), '80,0');
+    await total.focus();
+    assert.equal(await total.inputValue(), '79,95');
+    await total.fill(viewport.width === 390 ? '0,04' : '0');
+    await dialog.getByLabel('Lý do').fill('Theo tờ trình');
+    assert.equal(await total.inputValue(), '0,0');
+    await dialog.locator('input[type=file]').setInputFiles({ name: 'a.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF') });
+    await snapshot(page, 'adjustment-dialog', viewport.width);
+    await button(dialog, 'Lưu điều chỉnh').click();
+    if (viewport.width === 960) await page.getByRole('button', { name: /Thử lại|Tải lại/ }).click();
+    await page.getByText('0.0 · Kém', { exact: true }).waitFor();
+    assert.equal(writes, 1);
+    assert.equal(uploads, 1);
+    assert.equal(state.reads.some(url => url.pathname === prefix + '/lop'), false);
+  });
+}
+
+async function conflictSession(t, outcome) {
+  const state = scenario();
+  state.permission = 'drl.record.adjust';
+  const fallback = state.handleApi;
+  const prefix = base + '/' + OPEN_ROUND_ID;
+  const meta = { roundId: OPEN_ROUND_ID };
+  const classroom = { ...meta, classRoundId: '7', classCode: '23A', className: 'Lớp 23A',
+    facultySignedAt: '2026-12-23T08:00:00Z', allowedActions: [] };
+  const score = {
+    classRoundId: '7', ballotId: '81', studentId: '19', studentCode: 'SV01', studentName: 'Sinh viên thử nghiệm',
+    classTotal: '80.0', lockedClassTotal: '80.0', lockedClassScoreSource: 'LT_CHAM', classRating: 'Tốt',
+    officeTotal: '79.0', finalScore: '79.0', finalRating: 'Khá', published: false,
+    allowedActions: ['adjust', 'uploadDocument', 'correctAdjustment'],
+  };
+  let writes = 0;
+  let failedRead = false;
+  state.handleApi = async (route, url) => {
+    const path = url.pathname;
+    if (path === prefix + '/lop-dieu-chinh') return route.fulfill({ json: collection(url, [classroom], [], meta) });
+    if (path === prefix + '/lop/7/phieu') {
+      if (writes && outcome === 'revoked') return problem(route, 403, 'PERMISSION_DENIED');
+      if (writes && !failedRead && outcome === 'published') {
+        failedRead = true;
+        return problem(route, 503, 'DEPENDENCY_UNAVAILABLE');
+      }
+      return route.fulfill({ json: collection(url, [score], [], meta) });
+    }
+    if (path === prefix + '/lop/7/phieu/81/lich-su-dieu-chinh') {
+      return route.fulfill({ json: collection(url, [{
+        adjustmentId: '1', adjustmentNumber: 1, previousScore: '80.0', finalScore: '79.0', finalRating: 'Khá',
+        ballotId: '81', supportingFileId: '61', actorId: '4', reason: 'Tờ trình lần đầu',
+        adjustedAt: '2026-12-23T10:00:00Z', allowedActions: ['downloadPdf'],
+      }], [], meta) });
+    }
+    if (path === prefix + '/lop/7/phieu/81/dieu-chinh') {
+      writes++;
+      if (outcome === 'revoked') return problem(route, 403, 'PERMISSION_DENIED');
+      if (outcome === 'published') {
+        state.rounds.get(OPEN_ROUND_ID).detail.status = 'PUBLISHED';
+        Object.assign(score, { published: true, allowedActions: [] });
+      } else {
+        Object.assign(score, { finalScore: '75.0', officeTotal: '75.0' });
+      }
+      return problem(route, 409, 'DRL_ADJUSTMENT_STATE_CONFLICT');
+    }
+    return fallback(route, url);
+  };
+  const page = await session(t, state, '?roundId=' + OPEN_ROUND_ID + '&tab=dieu-chinh', VIEWPORTS[0]);
+  await button(page, 'Xem điểm').click();
+  await button(page, 'Điều chỉnh').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Tổng điểm CTSV').fill('75');
+  await dialog.getByLabel('Lý do', { exact: true }).fill('Theo tờ trình');
+  await button(dialog, 'Dùng lại tờ trình này').click();
+  await button(dialog, 'Lưu điều chỉnh').click();
+  return { page, dialog, writes: () => writes };
+}
+
+test('DRL-115 · xung đột do công bố ở phiên khác chỉ cho đọc lại điểm và đợt', async t => {
+  const { page, dialog, writes } = await conflictSession(t, 'published');
+  const retry = dialog.getByRole('button', { name: /Thử lại|Tải lại|Thử đọc lại/ });
+  await retry.waitFor({ timeout: 5000 });
+  assert.equal(await dialog.getByRole('button', { name: 'Lưu điều chỉnh', disabled: false }).count(), 0);
+  await retry.click();
+  await dialog.getByText('Tờ trình lần đầu', { exact: true }).waitFor();
+  assert.equal(await button(dialog, 'Lưu điều chỉnh').count(), 0);
+  await button(dialog, 'Đóng').click();
+  await page.getByText('Đã công bố', { exact: true }).waitFor();
+  await button(page, 'Xem lịch sử').waitFor();
+  assert.equal(await button(page, 'Điều chỉnh').count(), 0);
+  assert.equal(await page.getByText('Chưa chính thức', { exact: true }).count(), 0);
+  assert.equal(writes(), 1);
+});
+
+test('DRL-115 · xung đột điểm giữ nội dung đang nhập và đọc lại kết quả mới', async t => {
+  const { page, dialog, writes } = await conflictSession(t, 'changed');
+  await dialog.getByText(/Điểm cuối 75\.0/).waitFor();
+  assert.equal(await dialog.getByRole('textbox', { name: 'Lý do', exact: true }).inputValue(), 'Theo tờ trình');
+  await button(dialog, 'Đóng').click();
+  await button(page, 'Điều chỉnh').click();
+  await dialog.getByText(/Điểm cuối 75\.0/).waitFor();
+  assert.equal(writes(), 1);
+});
+
+test('DRL-115 · thu hồi quyền khi lưu dọn cả phiếu và điểm của lớp', async t => {
+  const { page, dialog, writes } = await conflictSession(t, 'revoked');
+  await page.getByRole('heading', { name: 'Không đủ quyền truy cập' }).waitFor();
+  assert.equal(await dialog.count(), 0);
+  assert.equal(await page.getByText(/Sinh viên thử nghiệm/).count(), 0);
+  await button(page, 'Chọn lớp khác').waitFor({ timeout: 3000 });
+  assert.equal(writes(), 1);
+});
+
+for (const viewport of VIEWPORTS) {
+  test('DRL-116 · công bố một lần tại ' + viewport.width, async t => {
+    const state = scenario();
+    state.permission = 'drl.round.approve';
+    const fallback = state.handleApi;
+    const prefix = base + '/' + OPEN_ROUND_ID + '/cong-bo';
+    let writes = 0;
+    state.handleApi = async (route, url) => {
+      if (url.pathname === prefix + '/lop') {
+        return route.fulfill({ json: collection(url, [{
+          roundId: OPEN_ROUND_ID, classRoundId: '7', classCode: '23A', className: 'Lớp 23A',
+          facultySignedAt: '2026-12-23T08:00:00Z', confirmedAt: '2026-12-23T09:00:00Z',
+          confirmerId: '4', allowedActions: [],
+        }]) });
+      }
+      if (url.pathname !== prefix) return fallback(route, url);
+      if (route.request().method() === 'POST') {
+        writes++;
+        state.rounds.get(OPEN_ROUND_ID).detail.status = 'PUBLISHED';
+        if (viewport.width === 960) return problem(route, 502, 'DEPENDENCY_UNAVAILABLE');
+        return route.fulfill({ json: { roundId: OPEN_ROUND_ID, resultRevision: '0', published: true, allowedActions: [] } });
+      }
+      return route.fulfill({ json: { roundId: OPEN_ROUND_ID, published: !!writes, classCount: 1,
+        sentCount: 1, signedCount: 1, confirmedCount: 1, facultyCount: 1, completedFacultyCount: 1,
+        ballotCount: 2, validResultCount: 2, allowedActions: writes ? [] : ['publish'] } });
+    };
+    const page = await session(t, state, '?roundId=' + OPEN_ROUND_ID + '&tab=cong-bo', viewport);
+    await button(page, 'Rà soát lớp 23A').waitFor();
+    await snapshot(page, 'publication', viewport.width);
+    await button(page, 'Công bố kết quả').click();
+    await button(page, 'Xác nhận công bố').click();
+    await page.getByText('Đã công bố kết quả toàn đợt.').waitFor();
+    assert.equal(await button(page, 'Công bố kết quả').count(), 0);
+    assert.equal(writes, 1);
+  });
+}
+
+for (const viewport of VIEWPORTS) {
+  test('DRL-117 · thống kê đã công bố và tiến độ chỉ đọc tại ' + viewport.width, async t => {
+    const state = scenario();
+    state.permission = 'drl.round.read';
+    const fallback = state.handleApi;
+    const terms = '/api/ctsv/drl/quan-ly/ket-qua/hoc-ky';
+    const root = base + '/' + OPEN_ROUND_ID;
+    const distribution = ['Kém', 'Yếu', 'Trung bình', 'Khá', 'Tốt', 'Xuất sắc'].map((label, index) => ({
+      label, count: index === 0 || index === 3 ? 1 : 0, denominator: 2,
+      percentage: index === 0 || index === 3 ? '50.0' : '0.0', roundingNote: 'HALF_UP một chữ số',
+    }));
+    state.handleApi = async (route, url) => {
+      const path = url.pathname;
+      if (path === terms) return route.fulfill({ json: collection(url, [{
+        semesterId: '7', semesterCode: '2510', semesterName: 'Học kỳ 2510', allowedActions: [],
+      }]) });
+      if (path === terms + '/7') return route.fulfill({ json: collection(url, [{
+        roundId: OPEN_ROUND_ID, classRoundId: '7', classCode: '23A', studentCode: 'SV01', studentName: 'Demo',
+        studentId: '8', finalScore: '0.0', finalRating: 'Kém', published: true, allowedActions: [],
+      }, {
+        roundId: OPEN_ROUND_ID, classRoundId: '7', classCode: '23A', studentCode: 'SV02', studentName: 'Lịch sử',
+        studentId: '10', finalScore: '71.5', finalRating: 'Khá', published: true, allowedActions: [],
+      }], [], { semesterId: '7', distribution }) });
+      if (path === root + '/cong-bo') return route.fulfill({ json: { roundId: OPEN_ROUND_ID, published: false,
+        classCount: 1, sentCount: 0, signedCount: 0, confirmedCount: 0, facultyCount: 1, completedFacultyCount: 0,
+        ballotCount: 2, validResultCount: 0, allowedActions: [] } });
+      if (path === root + '/tien-do') {
+        const totals = { studentCount: 2, selfConfirmedCount: 1, classScoredCount: 0, signedCount: 0, confirmedClassCount: 0 };
+        return route.fulfill({ json: collection(url, [{ ...totals, roundId: OPEN_ROUND_ID, roundCode: 'TEST',
+          facultyRoundId: '4', facultyName: 'Khoa thử nghiệm', classRoundId: '7', classCode: '23A',
+          locked: false, submittedAt: null, facultySignedAt: null, confirmedAt: null, allowedActions: [],
+        }], [], totals) });
+      }
+      return fallback(route, url);
+    };
+    const page = await session(t, state, '?roundId=' + OPEN_ROUND_ID + '&tab=cong-bo', viewport);
+    await button(page, '23A').click();
+    await button(page, 'Xóa bộ lọc').waitFor();
+    assert.equal(await button(page, 'Xem điểm').count(), 0);
+    assert.equal(await button(page, 'Công bố kết quả').count(), 0);
+    await page.goto(harness.origin + '/quan-ly/drl/ket-qua');
+    await page.getByText('SV01 · Demo').waitFor();
+    const results = page.getByRole('table', { name: 'Kết quả rèn luyện' });
+    assert.deepEqual(await results.getByRole('columnheader').allTextContents(), ['Sinh viên', 'Lớp', 'Điểm cuối', 'Xếp loại']);
+    assert.deepEqual(await results.locator('tbody tr').first().locator('th, td').allTextContents(), ['SV01 · Demo', '23A', '0,0', 'Kém']);
+    assert.deepEqual(await results.locator('tbody tr').last().locator('th, td').allTextContents(), ['SV02 · Lịch sử', '23A', '71,5', 'Khá']);
+    assert.equal(await results.getByRole('button').count(), 0);
+    assert.equal(await page.getByRole('table', { name: 'Phân bố xếp loại' }).locator('tbody tr').count(), 6);
+    await snapshot(page, 'semester-results', viewport.width);
   });
 }

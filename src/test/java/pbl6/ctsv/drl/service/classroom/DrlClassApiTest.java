@@ -78,7 +78,7 @@ class DrlClassApiTest {
         when(store.findBallot(31, 41)).thenReturn(Optional.of(ballot(true, false)));
         when(store.assigned(21L, null, true, false, RoundStatus.OPEN)).thenReturn(List.of(row));
         when(store.scoredRoster(31)).thenReturn(List.of(new Ballot(41, 31, 21, true, NOW.minusSeconds(100),
-                null, false, null, null, null, "2.4", null)));
+                null, false, null, null, null, "2.4", null, null, null, null)));
         when(store.ballotCells(31, 41)).thenReturn(List.of(new Cell(41, "101", "2.4", null)));
         when(forms.load(71)).thenReturn(form());
         var students = mock(StudentReferenceSource.class);

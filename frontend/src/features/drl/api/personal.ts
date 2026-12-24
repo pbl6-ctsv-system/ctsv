@@ -1,13 +1,17 @@
 import { apiJson } from '../../../shared/api/http';
 import type { AuthClient } from '../../../shared/types/api';
+import { isUtcTimestamp } from '../shared/roundTime';
 import type { FormDetail } from './forms';
 import { checkedId, isActions, isCount, isId, isLabel, pagination, type DrlPageMeta } from './codec';
 
 export interface PersonalItem {
   ballotId: string; roundId: string; semesterId: string;
   roundCode: string; roundName: string; semesterName: string | null;
+  adjustmentReason: string | null; adjustedAt: string | null;
   extendedDeadline: boolean; selfTotal: string | null; roundStatus: 'OPEN' | 'PUBLISHED';
-  classTotal: string | null; lockedClassTotal: string | null; lockedClassScoreSource: 'LT_CHAM' | 'KHONG_TU_DANH_GIA' | null;
+  classTotal: string | null; officeTotal: string | null; finalScore: string | null; published: boolean;
+  classRating: string | null; finalRating: string | null;
+  lockedClassTotal: string | null; lockedClassScoreSource: 'LT_CHAM' | 'KHONG_TU_DANH_GIA' | null;
   selfStartAt: string; effectiveSelfDeadline: string; selfConfirmed: boolean;
   selfConfirmedAt: string | null; classLockedAt: string | null;
   draftState: 'HIDDEN' | 'NOT_SAVED' | 'SAVED' | 'CONFIRMED'; allowedActions: string[];
@@ -34,6 +38,9 @@ function validItem(value: PersonalItem): boolean {
   return isId(value?.ballotId) && isId(value.roundId) && isId(value.semesterId)
     && typeof value.roundCode === 'string' && typeof value.roundName === 'string' && isLabel(value.semesterName)
     && typeof value.extendedDeadline === 'boolean' && score(value.selfTotal) && score(value.classTotal) && score(value.lockedClassTotal)
+    && score(value.officeTotal) && score(value.finalScore) && isLabel(value.classRating) && isLabel(value.finalRating)
+    && typeof value.published === 'boolean' && value.published === (value.roundStatus === 'PUBLISHED')
+    && isLabel(value.adjustmentReason) && (value.adjustedAt === null || isUtcTimestamp(value.adjustedAt))
     && (value.lockedClassScoreSource === null || ['LT_CHAM', 'KHONG_TU_DANH_GIA'].includes(value.lockedClassScoreSource))
     && ['OPEN', 'PUBLISHED'].includes(value.roundStatus) && time(value.selfStartAt) && time(value.effectiveSelfDeadline)
     && typeof value.selfConfirmed === 'boolean' && nullableTime(value.selfConfirmedAt) && nullableTime(value.classLockedAt)

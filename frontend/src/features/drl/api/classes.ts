@@ -1,5 +1,6 @@
 import { apiJson } from '../../../shared/api/http';
 import type { AuthClient } from '../../../shared/types/api';
+import { isUtcTimestamp } from '../shared/roundTime';
 import { checkedId, isActions, isCount, isId, isLabel, pagination, type DrlPageMeta } from './codec';
 import { validPersonalForm, type Lifecycle, type PinnedForm } from './personal';
 
@@ -10,6 +11,7 @@ export interface ClassItem {
   classCode: string | null; className: string | null; facultyName: string | null; semesterName: string | null;
   roundCode: string; roundName: string; roundStatus: 'OPEN' | 'PUBLISHED'; classLeaderName: string | null; advisorName: string | null;
   selfStartAt: string; commonSelfDeadline: string; classStartAt: string; classDeadline: string; classLockedAt: string | null;
+  advisorConfirmed: boolean; advisorConfirmedAt: string | null;
   studentCount: number; selfConfirmedCount: number; classScoredCount: number | null; expiredUnconfirmedCount: number | null;
   completedCount: number | null; blockerCount: number | null; scoreVisible: boolean; lockOverviewAvailable: boolean;
   serverTime: string; allowedActions: string[];
@@ -18,6 +20,8 @@ export interface ClassBallot {
   ballotId: string; classRoundId: string; studentId: string; studentName: string | null; studentCode: string | null;
   selfConfirmed: boolean; selfConfirmedAt: string | null; effectiveSelfDeadline: string; extendedDeadline: boolean;
   selfTotal: string | null; classScored: boolean | null; classScoredAt: string | null; classTotal: string | null;
+  officeTotal: string | null; finalScore: string | null; published: boolean;
+  classRating: string | null; finalRating: string | null;
   lockedClassTotal: string | null; lockedClassScoreSource: ClassSource | null; blockingReasons: string[]; allowedActions: string[];
 }
 export interface ClassDetail extends ClassBallot {
@@ -36,6 +40,7 @@ function validClass(item: ClassItem): boolean {
     && [item.classCode, item.className, item.facultyName, item.semesterName, item.classLeaderName, item.advisorName].every(isLabel)
     && typeof item.roundCode === 'string' && typeof item.roundName === 'string' && ['OPEN', 'PUBLISHED'].includes(item.roundStatus)
     && [item.selfStartAt, item.commonSelfDeadline, item.classStartAt, item.classDeadline, item.serverTime].every(time)
+    && typeof item.advisorConfirmed === 'boolean' && (item.advisorConfirmedAt === null || isUtcTimestamp(item.advisorConfirmedAt))
     && optionalTime(item.classLockedAt) && isCount(item.studentCount) && isCount(item.selfConfirmedCount)
     && [item.classScoredCount, item.expiredUnconfirmedCount, item.completedCount, item.blockerCount].every(optionalCount)
     && typeof item.scoreVisible === 'boolean' && typeof item.lockOverviewAvailable === 'boolean' && isActions(item.allowedActions)
@@ -44,7 +49,8 @@ function validClass(item: ClassItem): boolean {
 function validBallot(item: ClassBallot): boolean {
   return isId(item?.ballotId) && isId(item.classRoundId) && isId(item.studentId) && isLabel(item.studentName) && isLabel(item.studentCode)
     && typeof item.selfConfirmed === 'boolean' && optionalTime(item.selfConfirmedAt) && time(item.effectiveSelfDeadline)
-    && typeof item.extendedDeadline === 'boolean' && [item.selfTotal, item.classTotal, item.lockedClassTotal].every(score)
+    && typeof item.extendedDeadline === 'boolean' && [item.selfTotal, item.classTotal, item.lockedClassTotal, item.officeTotal, item.finalScore].every(score)
+    && isLabel(item.classRating) && isLabel(item.finalRating) && typeof item.published === 'boolean'
     && (item.classScored === null || typeof item.classScored === 'boolean') && optionalTime(item.classScoredAt)
     && source(item.lockedClassScoreSource) && isActions(item.allowedActions) && Array.isArray(item.blockingReasons)
     && item.blockingReasons.every(reason => ['SELF_DEADLINE_ACTIVE', 'CLASS_SCORE_MISSING', 'CLASS_SCORE_INVALID'].includes(reason));

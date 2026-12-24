@@ -9,9 +9,11 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import pbl6.ctsv.drl.dto.DrlWire;
 import pbl6.ctsv.drl.dto.round.DrlRoundRequest.CreateInput;
+import pbl6.ctsv.drl.dto.round.DrlRoundRequest.BulkDeadlineInput;
 import pbl6.ctsv.drl.dto.round.DrlRoundRequest.DeadlineInput;
 import pbl6.ctsv.drl.dto.round.DrlRoundRequest.Schedule;
 import pbl6.ctsv.drl.dto.round.DrlRoundRequest.ScheduleInput;
+import pbl6.ctsv.drl.dto.round.DrlRoundResponse.BulkDeadlineResult;
 import pbl6.ctsv.drl.exception.DrlProblem;
 import pbl6.ctsv.drl.repository.DrlSqlSupport;
 import pbl6.ctsv.drl.repository.round.DrlRoundRepository.DeadlineRow;
@@ -113,6 +115,78 @@ public final class DrlRoundWrites {
                 """, input.title(), DrlWire.wire(proposed.selfStartAt()), DrlWire.wire(proposed.commonSelfDeadline()),
                 DrlWire.wire(proposed.classStartAt()), DrlWire.wire(proposed.classDeadline()), roundId, row.version()));
         auditSchedule(actor, row, input, rename);
+    }
+
+    // Materialize the validated ID array once and index it for the joins.
+    private static final String BALLOT_IDS = """
+            DECLARE @ids TABLE (id bigint PRIMARY KEY, seq int IDENTITY UNIQUE);
+            INSERT @ids (id) SELECT id FROM OPENJSON(CAST(? AS nvarchar(max))) WITH (id bigint '$');
+            """;
+
+    private static final String SELECTED_BALLOTS = """
+            FROM @ids ids
+            JOIN dbo.RLPhieu p ON p.ID = ids.id
+            JOIN dbo.RLLopDot l ON l.ID = p.LopDotID
+            JOIN dbo.RLKhoaDot k ON k.ID = l.KhoaDotID
+            WHERE k.DotID = ?
+            """;
+
+    public BulkDeadlineResult deadlineCounts(long roundId, BulkDeadlineInput input) {
+        return jdbc.queryForObject(BALLOT_IDS + """
+                SELECT COUNT(*) selected, COUNT(CASE WHEN category = 1 THEN 1 END) confirmed,
+                       COUNT(CASE WHEN category = 2 THEN 1 END) locked,
+                       COUNT(CASE WHEN category = 3 THEN 1 END) unchanged,
+                       COUNT(CASE WHEN category = 4 THEN 1 END) eligible
+                FROM (
+                    SELECT CASE WHEN p.XacNhanSV = 1 THEN 1
+                                WHEN l.NgayChotLop IS NOT NULL OR l.NgayLapHoSo IS NOT NULL THEN 2
+                                WHEN p.HanGiaHanSV >= CONVERT(datetimeoffset(7), ?) THEN 3
+                                ELSE 4 END AS category
+                """ + SELECTED_BALLOTS + ") classified",
+                (rs, index) -> new BulkDeadlineResult(Long.toString(roundId), rs.getInt("selected"),
+                        rs.getInt("confirmed"), rs.getInt("locked"), rs.getInt("unchanged"), rs.getInt("eligible"), 0),
+                input.ballotIds().toString(), DrlWire.wire(input.extendedSelfDeadline()), roundId);
+    }
+
+    public int extendDeadlines(long actor, long roundId, BulkDeadlineInput input, Instant common) {
+        // OUTPUT captures only changed rows. Match generated audit IDs by ballot, never by insertion order.
+        return jdbc.queryForObject(BALLOT_IDS + """
+                DECLARE @until datetimeoffset(7) = CONVERT(datetimeoffset(7), ?),
+                        @common datetimeoffset(7) = CONVERT(datetimeoffset(7), ?);
+                DECLARE @changed TABLE (id bigint PRIMARY KEY, old_end datetimeoffset(7));
+                DECLARE @events TABLE (audit_id bigint, ballot nvarchar(32));
+                -- Bound inserted/deleted joins in TR_RLPhieu_PhamVi without committing partial batches.
+                DECLARE @start int = 1, @last int = (SELECT MAX(seq) FROM @ids), @step int = 200;
+                WHILE @start <= @last
+                BEGIN
+                    UPDATE p SET HanGiaHanSV = @until
+                    OUTPUT inserted.ID, deleted.HanGiaHanSV INTO @changed
+                """ + SELECTED_BALLOTS + """
+                      AND ids.seq >= @start AND ids.seq < @start + @step
+                      AND p.XacNhanSV = 0 AND l.NgayChotLop IS NULL AND l.NgayLapHoSo IS NULL
+                      AND (p.HanGiaHanSV IS NULL OR p.HanGiaHanSV < @until);
+                    SET @start += @step;
+                END;
+
+                INSERT dbo.nhat_ky_thao_tac
+                    (su_kien_id, loai_chu_the_thao_tac, nguoi_dung_id, hanh_dong,
+                     loai_doi_tuong, doi_tuong_id, ly_do, thoi_diem_tao)
+                OUTPUT inserted.id, inserted.doi_tuong_id INTO @events
+                SELECT NEWID(), N'operator', ?, IIF(old_end IS NULL, N'CAP_HAN_SV', N'SUA_HAN_SV'),
+                       N'RLPhieu', CONVERT(nvarchar(32), id), ?, TODATETIMEOFFSET(SYSUTCDATETIME(), '+00:00')
+                FROM @changed;
+
+                INSERT dbo.chi_tiet_nhat_ky_thao_tac
+                    (nhat_ky_id, ten_truong, kieu_gia_tri, trang_thai_gia_tri_cu, trang_thai_gia_tri_moi,
+                     thoi_diem_cu, thoi_diem_moi)
+                SELECT e.audit_id, v.field_name, N'thoi_diem', IIF(v.previous IS NULL, N'null', N'co_gia_tri'),
+                       N'co_gia_tri', v.previous, @until
+                FROM @events e JOIN @changed c ON c.id = CONVERT(bigint, e.ballot)
+                CROSS APPLY (VALUES (N'HanGiaHanSV', c.old_end),
+                                    (N'HanHieuLucSV', IIF(c.old_end > @common, c.old_end, @common))) v(field_name, previous);
+                SELECT COUNT(*) FROM @events;
+                """, Integer.class, input.ballotIds().toString(), DrlWire.wire(input.extendedSelfDeadline()),
+                DrlWire.wire(common), roundId, actor, input.reason());
     }
 
     public void writeDeadline(long actor, DeadlineRow row, DeadlineInput input,

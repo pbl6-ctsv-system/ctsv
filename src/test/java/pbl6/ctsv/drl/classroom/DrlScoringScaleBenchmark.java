@@ -57,7 +57,7 @@ class DrlScoringScaleBenchmark {
     @BeforeAll
     static void prepare() throws Exception {
         if (!Boolean.getBoolean("drl.benchmark.commit") || !Boolean.getBoolean("drl.benchmark.backup.verified")) {
-            throw new IllegalStateException("Run Drl.Scoring.Benchmark.ps1 after exclusive access and verified backup");
+            throw new IllegalStateException("Run Drl.Benchmark.ps1 -Scenario Scoring after exclusive access and verified backup");
         }
         DataSource database = DrlScoringBenchmarkValidation.validatedSource();
         jdbc = new JdbcTemplate(database);

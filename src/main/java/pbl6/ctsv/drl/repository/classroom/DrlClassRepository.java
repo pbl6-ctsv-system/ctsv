@@ -23,10 +23,12 @@ public final class DrlClassRepository {
     public record Classroom(long classRoundId, long facultyRoundId, long roundId, long classId, long facultyId,
                             long semesterId, long formVersionId, Long leaderId, Long advisorId, String roundCode,
                             String roundName, RoundStatus status, Instant selfStartAt, Instant selfDeadline,
-                            Instant classStartAt, Instant classDeadline, Instant classLockedAt) {}
+                            Instant classStartAt, Instant classDeadline, Instant classLockedAt,
+                            boolean advisorConfirmed, Instant advisorConfirmedAt) {}
     public record Ballot(long ballotId, long classRoundId, long studentId, boolean selfConfirmed, Instant selfConfirmedAt,
                          Instant extendedDeadline, boolean classScored, Instant classScoredAt,
-                         String lockedTotal, String lockedSource, String selfTotal, String classTotal) {}
+                         String lockedTotal, String lockedSource, String selfTotal, String classTotal,
+                         String officeTotal, String classRating, String finalRating) {}
     public record Cell(long ballotId, String criterionId, String selfScore, String classScore) {}
     public record Snapshot(long ballotId, String total, String source) {}
     public record AssignmentRoles(boolean leader, boolean advisor) {}
@@ -34,7 +36,7 @@ public final class DrlClassRepository {
     private static final String CLASSES = """
             SELECT l.ID AS ClassRoundId, k.ID AS FacultyRoundId, d.ID AS RoundId, l.LopID, k.KhoaID,
                    d.HocKyID, d.BieuMauID, l.LopTruongID, l.GVCNID, d.MaDot, d.TenDot, d.TrangThai,
-                   d.BatDauSV, d.KetThucSV, d.BatDauLop, d.KetThucLop, l.NgayChotLop
+                   d.BatDauSV, d.KetThucSV, d.BatDauLop, d.KetThucLop, l.NgayChotLop, l.XacNhanGVCN, l.NgayXNGVCN
             FROM dbo.RLDot d JOIN dbo.RLKhoaDot k ON k.DotID=d.ID JOIN dbo.RLLopDot l ON l.KhoaDotID=k.ID
             """;
     private final JdbcTemplate jdbc;
@@ -77,7 +79,8 @@ public final class DrlClassRepository {
                    p.TongDiemLopChot,p.NguonDiemLopChot,
             """;
     private static final String WITHOUT_TOTALS = BALLOT + """
-                   NULL AS SelfTotal, NULL AS StoredClassTotal FROM dbo.RLPhieu p
+                   NULL AS SelfTotal, NULL AS StoredClassTotal, NULL AS TongDiemCTSV,
+                   NULL AS XepLoaiLop, NULL AS XepLoai FROM dbo.RLPhieu p
             """;
 
     public List<Ballot> ballots(long classRoundId) {
@@ -86,9 +89,10 @@ public final class DrlClassRepository {
 
     /** Keep flags, timestamps and totals in one projection, even if the leader saves during label lookup. */
     public List<Ballot> scoredRoster(long classRoundId) {
-        return jdbc.query(BALLOT + "CASE WHEN p.XacNhanSV=1 THEN summary.StoredTotal END AS SelfTotal, "
+        return jdbc.query(BALLOT + "r.TongDiemCTSV,r.XepLoaiLop,r.XepLoai, CASE WHEN p.XacNhanSV=1 THEN summary.StoredTotal END AS SelfTotal, "
                 + DrlScoreSql.CLASS_TOTAL + """
                 FROM dbo.RLPhieu p
+                JOIN dbo.RLKetQuaSV r ON r.PhieuID=p.ID
                 JOIN dbo.RLLopDot l ON l.ID=p.LopDotID
                 JOIN dbo.RLKhoaDot k ON k.ID=l.KhoaDotID
                 JOIN dbo.RLDot d ON d.ID=k.DotID
@@ -172,7 +176,8 @@ public final class DrlClassRepository {
                 WHERE NOT EXISTS(SELECT 1 FROM dbo.RLPhieuDiemCT ct WHERE ct.PhieuID=? AND ct.BieuMauCTID=x.CriterionId)
                 """, row.ballotId(), payload, row.ballotId());
         jdbc.update("""
-                UPDATE ct SET DiemLop=x.ClassScore FROM dbo.RLPhieuDiemCT ct
+                UPDATE ct SET DiemLop=x.ClassScore
+                FROM dbo.RLPhieuDiemCT ct WITH (INDEX(UQ_RLPhieuDiemCT_Phieu_TieuChi))
                 JOIN OPENJSON(?) WITH(CriterionId bigint '$.criterionId',ClassScore decimal(5,2) '$.classScore') x
                   ON x.CriterionId=ct.BieuMauCTID WHERE ct.PhieuID=?
                 """, payload, row.ballotId());
@@ -208,14 +213,16 @@ public final class DrlClassRepository {
                 rs.getLong("LopID"), rs.getLong("KhoaID"), rs.getLong("HocKyID"), rs.getLong("BieuMauID"),
                 rs.getObject("LopTruongID", Long.class), rs.getObject("GVCNID", Long.class), rs.getString("MaDot"),
                 rs.getString("TenDot"), DrlWire.roundStatus(rs.getInt("TrangThai")), instant(rs, "BatDauSV"),
-                instant(rs, "KetThucSV"), instant(rs, "BatDauLop"), instant(rs, "KetThucLop"), instant(rs, "NgayChotLop"));
+                instant(rs, "KetThucSV"), instant(rs, "BatDauLop"), instant(rs, "KetThucLop"), instant(rs, "NgayChotLop"),
+                rs.getBoolean("XacNhanGVCN"), instant(rs, "NgayXNGVCN"));
     }
 
     private static Ballot ballot(ResultSet rs, int index) throws SQLException {
         return new Ballot(rs.getLong("ID"), rs.getLong("LopDotID"), rs.getLong("SinhVienID"), rs.getBoolean("XacNhanSV"),
                 instant(rs, "NgayXNSV"), instant(rs, "HanGiaHanSV"), rs.getBoolean("XacNhanLop"), instant(rs, "NgayXNLop"),
                 score(rs, "TongDiemLopChot"), rs.getString("NguonDiemLopChot"),
-                score(rs, "SelfTotal"), score(rs, "StoredClassTotal"));
+                score(rs, "SelfTotal"), score(rs, "StoredClassTotal"), score(rs, "TongDiemCTSV"),
+                rs.getString("XepLoaiLop"), rs.getString("XepLoai"));
     }
 
     private static Instant instant(ResultSet rs, String field) throws SQLException {

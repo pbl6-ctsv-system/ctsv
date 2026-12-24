@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import {
-  DESKTOP, VIEWPORTS, assertCleanViewport, assertNoA11yViolations, button, openDrlSession, startDrlBrowser,
+  DESKTOP, VIEWPORTS, assertCleanViewport, assertNoA11yViolations, button, collection, openDrlSession, problem, startDrlBrowser,
 } from './drl-browser.mjs';
 import { rosterScenario } from './roster-fixtures.mjs';
 
@@ -16,6 +16,7 @@ after(async () => { await harness?.close(); });
 async function visit(t, options = {}, viewport = DESKTOP) {
   const scenario = rosterScenario(options);
   const { page } = await openDrlSession(t, { ...harness, output, viewport, handleApi: scenario.handleApi });
+  if (options.browserTime) await page.clock.install({ time: new Date(options.browserTime) });
   const tab = options.legacy ? 'chon-sinh-vien' : 'danh-sach-xet';
   await page.goto(harness.origin + '/quan-ly/drl/dot?roundId=' + scenario.roundId + '&tab=' + tab);
   await page.getByRole('tab', { name: 'Danh sách xét', selected: true }).waitFor();
@@ -27,6 +28,120 @@ const save = page => button(page, 'Lưu danh sách');
 const dialogOf = (page, name) => page.getByRole('dialog', { name, exact: true });
 const student = (page, name) => page.getByRole('checkbox', { name });
 const rosterCalls = requests => requests.map(r => r.method + ' ' + r.path);
+
+const bulkLabel = 'Gia hạn tự đánh giá';
+
+async function bulkSession(t, viewport, { fullSchool = false, lost = false } = {}) {
+  const initial = fullSchool ? Array.from({ length: 14000 }, (_, i) => String(10001 + i))
+    : ['10001', '10002', '10003', '10004'];
+  const { page, roundId, requests } = await visit(t, { status: 'OPEN', initial, fullSchool }, viewport);
+  const calls = [];
+  const path = '/api/ctsv/drl/quan-ly/dot/' + roundId + '/han-tu-danh-gia';
+  await page.route('**' + path + '**', route => {
+    const req = route.request();
+    const preview = req.method() === 'POST' && new URL(req.url()).pathname === path + '/kiem-tra';
+    const apply = req.method() === 'PATCH' && new URL(req.url()).pathname === path;
+    if (!preview && !apply) return route.fallback();
+    const body = req.postDataJSON();
+    calls.push({ method: req.method(), body });
+    if (apply && lost) return problem(route, 503, 'DEPENDENCY_UNAVAILABLE');
+    const selectedCount = body.ballotIds.length;
+    // One more student has submitted between preview and save. After a lost response the same
+    // preview now finds that all remaining students already have this deadline.
+    const confirmedCount = Number(body.ballotIds.includes('910001')) + Number(apply);
+    const lockedCount = Number(body.ballotIds.includes('910003'));
+    const unchangedCount = lost && calls.length > 1 ? selectedCount - confirmedCount - lockedCount : Number(fullSchool);
+    const eligibleCount = selectedCount - confirmedCount - lockedCount - unchangedCount;
+    return route.fulfill({ json: { roundId, selectedCount, confirmedCount, lockedCount, unchangedCount,
+      eligibleCount, updatedCount: apply ? eligibleCount : 0 } });
+  });
+  await button(page, bulkLabel).click();
+  return { page, calls, requests };
+}
+
+async function previewBulk(page) {
+  await button(page, 'Tiếp tục').click();
+  const dialog = dialogOf(page, bulkLabel);
+  await dialog.getByLabel('Hạn mới (giờ Việt Nam)').fill('14/03/2099 12:00');
+  await dialog.getByLabel('Lý do').fill('Bổ sung minh chứng');
+  await button(dialog, 'Xem trước').click();
+  await button(dialog, 'Xác nhận gia hạn').waitFor();
+  return dialog;
+}
+
+for (const viewport of VIEWPORTS) {
+  test(`bulk deadline previews 14k saved ballots and applies once at ${viewport.width}px`, async t => {
+    const { page, calls, requests } = await bulkSession(t, viewport, { fullSchool: true });
+    await allStudents(page).click();
+    const dialog = await previewBulk(page);
+    assert.equal(calls.length, 1);
+    const { ballotIds, ...fields } = calls[0].body;
+    assert.equal(calls[0].method, 'POST');
+    assert.equal(ballotIds.length, 14000);
+    assert.equal(new Set(ballotIds).size, 14000);
+    assert.ok(ballotIds.includes('910001') && ballotIds.includes('924000'));
+    assert.deepEqual(fields, { extendedSelfDeadline: '2099-03-14T05:00:00.0000000Z', reason: 'Bổ sung minh chứng' });
+    assert.deepEqual(rosterCalls(requests), ['GET /tong-hop']);
+    assert.match(await dialog.innerText(), /13\.997/);
+    await screenshot(page, 'bulk-preview');
+    await button(dialog, 'Xác nhận gia hạn').click();
+    await dialog.getByText(/Đã gia hạn.*13\.996/).waitFor();
+    assert.deepEqual(calls.map(call => call.method), ['POST', 'PATCH']);
+    assert.deepEqual(calls[1].body, calls[0].body);
+    await button(dialog, 'Đóng').click();
+    await button(page, bulkLabel).waitFor();
+  });
+}
+
+test('bulk deadline keeps individual exclusions and only previews after an uncertain response', async t => {
+  const { page, calls } = await bulkSession(t, DESKTOP, { lost: true });
+  await student(page, /Chọn Khoa Công nghệ thông tin/).check();
+  await openClass(page, 'Công nghệ thông tin', '22T_DT1');
+  await student(page, /Phạm Quốc Cường/).uncheck();
+  await page.keyboard.press('Escape');
+  await student(page, /Chọn Khoa Điện tử Viễn thông/).check();
+  const dialog = await previewBulk(page);
+  assert.deepEqual([...calls[0].body.ballotIds].sort(), ['910001', '910002', '910004']);
+  await button(dialog, 'Xác nhận gia hạn').click();
+  await Promise.all([
+    page.waitForResponse(res => res.url().endsWith('/han-tu-danh-gia/kiem-tra')),
+    button(dialog, 'Kiểm tra lại').click(),
+  ]);
+  await dialog.getByText('Không còn phiếu nào cần gia hạn.').waitFor();
+  assert.deepEqual(calls.map(call => call.method), ['POST', 'PATCH', 'POST']);
+  assert.deepEqual(calls[2].body, calls[0].body);
+  assert.equal(await button(dialog, 'Xác nhận gia hạn').isDisabled(), true);
+});
+
+test('bulk deadline invalidates a preview when the reason or deadline changes', async t => {
+  const { page, calls } = await bulkSession(t, DESKTOP);
+  await filter(page, 'Khoa', /Công nghệ thông tin/);
+  assert.equal(await button(page, 'Xóa bộ lọc').count(), 1);
+  await page.getByRole('button', { name: /Chọn 3 SV/ }).click();
+  const dialog = await previewBulk(page);
+  assert.deepEqual([...calls[0].body.ballotIds].sort(), ['910001', '910002', '910003']);
+  await dialog.getByLabel('Lý do').fill('Điều chỉnh lịch họp');
+  assert.equal(await button(dialog, 'Xác nhận gia hạn').count(), 0);
+  await button(dialog, 'Xem trước').click();
+  await button(dialog, 'Xác nhận gia hạn').waitFor();
+  assert.equal(calls[1].body.reason, 'Điều chỉnh lịch họp');
+  await dialog.getByLabel('Hạn mới (giờ Việt Nam)').fill('20/03/2099 23:59');
+  assert.equal(await button(dialog, 'Xác nhận gia hạn').count(), 0);
+  await button(dialog, 'Xem trước').click();
+  await button(dialog, 'Xác nhận gia hạn').waitFor();
+  assert.equal(calls[2].body.extendedSelfDeadline, '2099-03-20T16:59:00.0000000Z');
+  assert.deepEqual(calls.map(call => call.method), ['POST', 'POST', 'POST']);
+});
+
+test('bulk deadline is inaccessible through a direct roster link without drl.round.manage', async t => {
+  const scenario = rosterScenario({ status: 'OPEN', initial: ['10002'] });
+  const { page } = await openDrlSession(t, { ...harness, output, permissions: ['drl.round.read'], handleApi: scenario.handleApi });
+  await page.goto(harness.origin + '/quan-ly/drl/dot?roundId=' + scenario.roundId + '&tab=danh-sach-xet');
+  await page.getByRole('tab', { name: 'Thông tin & Lịch', selected: true }).waitFor();
+  assert.equal(await page.getByRole('tab', { name: 'Danh sách xét' }).count(), 0);
+  assert.equal(await button(page, bulkLabel).count(), 0);
+  assert.deepEqual(scenario.requests, []);
+});
 
 async function assertTableWidth(page) {
   const excess = await page.locator('table[aria-label$="theo Khoa và lớp"]').evaluate(table =>
@@ -54,7 +169,7 @@ for (const viewport of VIEWPORTS) {
     const pick = allStudents(page);
     await pick.waitFor();
     assert.match(await pick.innerText(), /14\.000/);
-    assert.equal(await page.getByRole('tab').count(), 3);
+    assert.equal(await page.getByRole('tab').count(), 4);
     assert.equal(await page.getByRole('searchbox').count(), 0);
     assert.equal(await page.getByRole('checkbox', { name: /^Chọn Khoa / }).count(), 9);
     await pick.click();
@@ -132,6 +247,123 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
+for (const viewport of VIEWPORTS) {
+  test(`individual deadline grant, edit and revoke at ${viewport.width}px`, async t => {
+    const { page, roundId } = await visit(t, { status: 'OPEN', initial: ['10002'] }, viewport);
+    let extended = null;
+    const writes = [];
+    const url = '**/dot/' + roundId + '/phieu/910002/han-tu-danh-gia';
+    await page.route(url, route => {
+      if (route.request().method() === 'PATCH') {
+        const body = route.request().postDataJSON();
+        writes.push(body);
+        extended = body.extendedSelfDeadline;
+      }
+      const common = '2099-03-10T16:59:00Z';
+      return route.fulfill({ json: { roundId, ballotId: '910002', studentId: '10002', classRoundId: '7801',
+        evaluationClassId: '801', studentName: 'Trần Thị Bình', studentCode: '102220002', evaluationClassName: '22T_DT1',
+        commonSelfDeadline: common, classDeadline: '2099-03-20T16:59:00Z', classLockedAt: null, selfConfirmed: false,
+        extendedSelfDeadline: extended, effectiveSelfDeadline: extended ?? common,
+        allowedActions: extended ? ['updateDeadline', 'revokeDeadline'] : ['grantDeadline'] } });
+    });
+    await button(page, 'Tra cứu SV').click();
+    const search = page.getByRole('searchbox', { name: /MSSV/ });
+    await search.fill('102220002');
+    await search.press('Enter');
+    await page.getByText('Trần Thị Bình', { exact: true }).waitFor();
+    await button(page, 'Gia hạn').click({ timeout: 3500 });
+    const dialog = dialogOf(page, 'Hạn tự đánh giá');
+    const time = dialog.getByLabel('Hạn mới (giờ Việt Nam)');
+    const reason = dialog.getByLabel('Lý do');
+    await button(dialog, 'Chọn lịch gia hạn').click();
+    await dialogOf(page, 'Chọn ngày và giờ').waitFor();
+    await page.keyboard.press('Escape');
+    await dialogOf(page, 'Chọn ngày và giờ').waitFor({ state: 'hidden' });
+    await time.fill('10/03/2099 23:59');
+    await reason.fill('Kiểm tra hạn');
+    assert.equal(await button(dialog, 'Lưu hạn').isEnabled(), false);
+    await time.fill('21/03/2099 00:00');
+    assert.equal(await button(dialog, 'Lưu hạn').isEnabled(), false);
+    await reason.fill('abc');
+    await time.fill('11/03/2099 09:30');
+    assert.equal(await button(dialog, 'Lưu hạn').isEnabled(), false);
+    await reason.fill('  Bổ sung minh chứng  ');
+    await screenshot(page, 'deadline');
+    await button(dialog, 'Lưu hạn').click();
+    await button(page, 'Điều chỉnh hạn').click();
+    assert.equal(await time.inputValue(), '11/03/2099 09:30');
+    await time.fill('12/03/2099 14:15');
+    await reason.fill('Điều chỉnh lịch');
+    await button(dialog, 'Lưu hạn').click();
+    await dialog.waitFor({ state: 'hidden' });
+    await button(page, 'Điều chỉnh hạn').click();
+    await dialog.getByLabel('Hủy gia hạn').check();
+    await reason.fill('Trở về hạn chung');
+    await button(dialog, 'Xác nhận hủy').click();
+    await button(page, 'Gia hạn').waitFor();
+    assert.deepEqual(writes, [
+      { extendedSelfDeadline: '2099-03-11T02:30:00.0000000Z', reason: 'Bổ sung minh chứng' },
+      { extendedSelfDeadline: '2099-03-12T07:15:00.0000000Z', reason: 'Điều chỉnh lịch' },
+      { extendedSelfDeadline: null, reason: 'Trở về hạn chung' },
+    ]);
+  });
+}
+
+test('deadline rechecks a single result on open and recovers an uncertain write without resending', async t => {
+  const { page, roundId } = await visit(t, { status: 'OPEN', initial: ['10002'] });
+  let reads = 0;
+  let writes = 0;
+  await page.route('**/dot/' + roundId + '/phieu/910002/han-tu-danh-gia', route => {
+    if (route.request().method() === 'PATCH') {
+      writes++;
+      return route.fulfill({ status: 503, json: { errorCode: 'DEPENDENCY_UNAVAILABLE' } });
+    }
+    const common = '2099-03-10T16:59:00Z';
+    const extended = ++reads === 1 ? null : writes ? '2099-03-14T05:00:00Z' : '2099-03-12T05:00:00Z';
+    return route.fulfill({ json: { roundId, ballotId: '910002', studentId: '10002', classRoundId: '7801',
+      evaluationClassId: '801', studentName: 'Trần Thị Bình', studentCode: '102220002', evaluationClassName: '22T_DT1',
+      commonSelfDeadline: common, classDeadline: '2099-03-20T16:59:00Z', classLockedAt: null, selfConfirmed: false,
+      extendedSelfDeadline: extended, effectiveSelfDeadline: extended ?? common,
+      allowedActions: extended ? ['updateDeadline', 'revokeDeadline'] : ['grantDeadline'] } });
+  });
+  await button(page, 'Tra cứu SV').click();
+  const search = page.getByRole('searchbox', { name: /MSSV/ });
+  await search.fill('102220002');
+  await search.press('Enter');
+  await button(page, 'Gia hạn').click();
+  const dialog = dialogOf(page, 'Hạn tự đánh giá');
+  await dialog.getByLabel('Lý do').waitFor();
+  assert.equal(reads, 2);
+  const time = dialog.getByLabel('Hạn mới (giờ Việt Nam)');
+  await time.fill('14/03/2099 12:00');
+  await dialog.getByLabel('Lý do').fill('Gia hạn bổ sung');
+  await button(dialog, 'Lưu hạn').click();
+  await button(dialog, 'Đọc lại hạn').click();
+  await dialog.getByText(/Hạn bổ sung · 14\/03\/2099/).waitFor();
+  await button(dialog, 'Đóng').click();
+  await page.getByText(/Hạn bổ sung · 14\/03\/2099/).waitFor();
+  assert.equal(writes, 1);
+});
+
+test('class deadline list is scoped, skips confirmed students and respects locked classes', async t => {
+  const { page, roundId } = await visit(t, { status: 'OPEN', initial: ['10001', '10002'] });
+  const calls = [];
+  await page.route('**/dot/' + roundId + '/han-tu-danh-gia?*', route => {
+    const url = new URL(route.request().url());
+    calls.push(url.searchParams.get('classRoundId'));
+    const common = '2099-03-10T16:59:00Z';
+    const item = { roundId, ballotId: '910002', studentId: '10002', classRoundId: '7801',
+      evaluationClassId: '801', selfConfirmed: false, classLockedAt: '2099-03-11T00:00:00Z',
+      commonSelfDeadline: common, classDeadline: '2099-03-20T16:59:00Z',
+      extendedSelfDeadline: null, effectiveSelfDeadline: common, allowedActions: [] };
+    return route.fulfill({ json: collection(url, [item], [], { roundId }) });
+  });
+  await openClass(page, 'Công nghệ thông tin', '22T_DT1');
+  await page.getByText('Lớp đã chốt điểm').waitFor();
+  assert.deepEqual(calls, ['7801']);
+  assert.equal(await button(page, 'Gia hạn').count(), 0);
+});
+
 async function filter(page, label, name, role = 'checkbox') {
   await page.getByRole('button', { name: new RegExp('^' + label + '(?:$| )') }).first().click();
   const group = page.getByRole('group', { name: label, exact: true });
@@ -173,6 +405,8 @@ test('five cascading filters retain selections and a recovered first save advanc
 
 test('DRAFT preview detects unavailable students and restores only compatible changes after explicit reload', async t => {
   const { page, requests, writes } = await visit(t, { initial: ['10001'], previewDrift: true });
+  await button(page, 'Điều chỉnh danh sách').waitFor();
+  assert.equal(await button(page, bulkLabel).count(), 0);
   await button(page, 'Điều chỉnh danh sách').click();
   await student(page, /Chọn Khoa Công nghệ thông tin/).check();
   await student(page, /Chọn Khoa Điện tử Viễn thông/).check();
@@ -452,6 +686,46 @@ test('leaving an unresolved OPEN receipt uses a fresh read and never repeats the
   assert.ok(requests.slice(atExit).every(r => r.method === 'GET'));
 });
 
+test('OPEN keeps selected students across the browser deadline until the server checks the selection', async t => {
+  const { page, requests, writes } = await visit(t, {
+    status: 'OPEN', initial: ['10001'], suggestions: true, browserTime: '2099-03-10T16:57:00Z',
+  });
+  await button(page, 'Bổ sung sinh viên').click();
+  const faculty = student(page, /Chọn Khoa Điện tử Viễn thông/);
+  await faculty.check();
+  await page.clock.fastForward('05:00');
+  await page.getByText(/^Lớp bắt đầu ·/).waitFor();
+  assert.equal(await faculty.isVisible(), true);
+  assert.equal(await faculty.isChecked(), true);
+  await button(page, 'Lưu bổ sung').click();
+  await button(dialogOf(page, 'Xác nhận bổ sung sinh viên'), 'Xác nhận bổ sung').waitFor();
+  assert.deepEqual(requests.find(r => r.path === '/kiem-tra').body.selection.studentIds, ['10004']);
+  assert.equal(writes.length, 0);
+});
+
+test('OPEN lets a fast browser check the window with the server before starting a selection', async t => {
+  const { page, requests } = await visit(t, {
+    status: 'OPEN', initial: ['10001'], browserTime: '2099-03-10T17:04:00Z',
+  });
+  await button(page, 'Tra cứu SV').waitFor();
+  assert.deepEqual(rosterCalls(requests), ['GET /tong-hop']);
+  const verify = button(page, 'Kiểm tra hạn bổ sung');
+  assert.equal(await verify.isVisible(), true);
+  await verify.click();
+  await student(page, /Chọn Khoa Điện tử Viễn thông/).waitFor();
+  assert.deepEqual(rosterCalls(requests), ['GET /tong-hop', 'GET /tong-hop-lop']);
+});
+
+test('OPEN server refusal at entry returns to the saved list without a write', async t => {
+  const { page, requests, writes } = await visit(t, { status: 'OPEN', initial: ['10001'], expired: true });
+  await button(page, 'Kiểm tra hạn bổ sung').click();
+  await page.getByText(/Đã hết thời gian bổ sung sinh viên/).waitFor();
+  assert.equal(await button(page, 'Kiểm tra hạn bổ sung').count(), 0);
+  assert.equal(await button(page, 'Tra cứu SV').isVisible(), true);
+  assert.deepEqual(rosterCalls(requests), ['GET /tong-hop', 'GET /tong-hop-lop']);
+  assert.equal(writes.length, 0);
+});
+
 test('a server-closed OPEN window allows additions again when CTSV extends the common deadline', async t => {
   const { page, dialog, failures, writes } = await openSupplement(t, true);
   // Server reaches the deadline while the local clock is still just before it.
@@ -520,6 +794,7 @@ for (const status of ['OPEN', 'PUBLISHED']) {
   test(`${status} closed to additions stays readable through old selection links, without current-source requests`, async t => {
     const { page, requests } = await visit(t, { status, expired: true, legacy: true, initial: ['10001'] });
     await button(page, 'Tra cứu SV').waitFor();
+    assert.equal(await button(page, bulkLabel).count(), status === 'OPEN' ? 1 : 0);
     assert.equal(await button(page, 'Bổ sung sinh viên').count(), 0);
     assert.equal(await button(page, 'Điều chỉnh danh sách').count(), 0);
     await openClass(page, 'Công nghệ thông tin', '22T_DT1');

@@ -55,7 +55,9 @@ export function AssignmentEditor({
   const open = status === 'OPEN';
   const placeholder = role === 'LEADER' ? 'Tìm theo MSSV, họ tên' : 'Tìm theo mã cán bộ, họ tên';
   const [advisorScope, setAdvisorScope] = useState<AdvisorScope>('MANAGING_FACULTY');
-  const [pick, setPick] = useState<RosterOption>();
+  // undefined keeps the incumbent, null explicitly clears a draft assignment.
+  const [pick, setPick] = useState<RosterOption | null>();
+  const canClear = status === 'DRAFT' && !!before;
   const [reason, setReason] = useState('');
   const [failure, setFailure] = useState<{ message: string; reload: boolean; reason?: boolean }>();
   const [busy, setBusy] = useState(false);
@@ -100,14 +102,16 @@ export function AssignmentEditor({
     if (failure?.reason && !busy) reasonInput.current?.focus();
   }, [failure, busy]);
 
-  function select(person?: RosterOption) {
+  function select(person?: RosterOption | null) {
     setPick(person);
-    onDirtyChange(!!person || !!reason.trim());
+    onDirtyChange(person !== undefined || !!reason.trim());
     if (!failure?.reload) setFailure(undefined);
   }
 
   async function save() {
-    if (!row || !etag || !pick || pick.id === before?.id || stale || sending.current || failure?.reload) return;
+    if (!row || !etag || pick === undefined || (pick === null && !canClear)
+      || pick?.id === before?.id || stale || sending.current || failure?.reload) return;
+    const assignedId = pick?.id ?? null;
     if (open && reason.trim().length < 5) {
       setFailure({ message: 'Nhập lý do thay đổi từ 5 đến 500 ký tự.', reload: false, reason: true });
       return;
@@ -120,11 +124,11 @@ export function AssignmentEditor({
       // The peer role must come from the same version as If-Match, even when it is no longer eligible.
       const saved = 'representative' in row
         ? await saveFacultyAssignment(client, roundId, row.facultyRoundId, etag, {
-          representativeStaffId: pick.id, reason,
+          representativeStaffId: assignedId, reason,
         })
         : await saveClassAssignment(client, roundId, row.classRoundId, etag, {
-          leaderStudentId: role === 'LEADER' ? pick.id : row.leader.assigned?.id ?? null,
-          advisorStaffId: role === 'ADVISOR' ? pick.id : row.advisor.assigned?.id ?? null,
+          leaderStudentId: role === 'LEADER' ? assignedId : row.leader.assigned?.id ?? null,
+          advisorStaffId: role === 'ADVISOR' ? assignedId : row.advisor.assigned?.id ?? null,
           reason,
         });
       if (mounted.current) onUpdated(saved.detail);
@@ -150,13 +154,15 @@ export function AssignmentEditor({
 
   if (!active || denied) return null;
   const needsReload = stale || failure?.reload;
-  const disabled = !pick || !row || busy || !!needsReload || (open && !reason.trim());
+  const disabled = pick === undefined || !row || busy || !!needsReload || (open && !reason.trim());
   return (
     <SideInspector ariaLabel={title} title={title} focusKey={target.key} loading={query.loading}
       error={query.error} onRetry={query.retry} onClose={() => { if (!sending.current) onClose(); }}
       className={styles.editor}
       footer={row && <>
-        {pick && <div className={styles.picked} role="status">Đã chọn · {nameOf(pick)}</div>}
+        {pick !== undefined && <div className={styles.picked} role="status">
+          {pick ? 'Đã chọn · ' + nameOf(pick) : 'Vị trí sẽ để trống sau khi lưu.'}
+        </div>}
         {open && !stale && <label className={styles.reason}>
           Lý do thay đổi *
           <textarea ref={reasonInput} value={reason} rows={2} placeholder="Nhập lý do" required maxLength={500}
@@ -183,6 +189,11 @@ export function AssignmentEditor({
       <div className={styles.context}>
         <div><strong>{scopeName}</strong>{department && ' · ' + department}</div>
         {before && <div>Hiện tại · <strong>{nameOf(before)}</strong></div>}
+        {canClear && !stale && <label className={styles.choice}>
+          <input type="radio" name={uid} checked={pick === null} disabled={busy || needsReload}
+            onChange={() => select(null)} />
+          <span>Gỡ phân công</span>
+        </label>}
         {stale ? <p role="alert" className={styles.error}>Vị trí đã thay đổi hoặc bị khóa. Hãy tải lại phân công.</p> : <>
           {role === 'ADVISOR' && (
             <select aria-label="Phạm vi tìm GVCN" value={advisorScope} disabled={busy || needsReload}
@@ -209,7 +220,7 @@ export function AssignmentEditor({
           <div role="radiogroup" aria-label={`Danh sách ${roleNames[role]}`} className={styles.options}>
             {choices.data.items.map(option => {
               const incumbent = before?.id === option.id;
-              const selected = (pick?.id ?? before?.id) === option.id;
+              const selected = (pick === undefined ? before?.id : pick?.id) === option.id;
               return (
                 <label className={styles.choice} key={option.id}>
                   <input type="radio" name={uid} value={option.id} checked={selected}

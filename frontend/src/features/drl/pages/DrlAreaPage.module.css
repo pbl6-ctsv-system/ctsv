@@ -6,6 +6,7 @@
 .page {
   display: grid;
   gap: var(--ed-sp-4);
+  width: 100%;
   min-width: 0;
   max-width: 44rem;
 }
@@ -15,9 +16,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ed-sp-2) var(--ed-sp-3);
+  min-width: 0;
 }
 
 .pageTitle {
+  min-width: 0;
   margin: 0;
   color: var(--ed-text-1);
   font-size: var(--ed-text-xl);

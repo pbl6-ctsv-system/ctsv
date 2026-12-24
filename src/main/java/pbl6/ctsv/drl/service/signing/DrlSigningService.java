@@ -36,7 +36,9 @@ import pbl6.ctsv.foundation.api.FoundationAuthzPort.UserIdentity;
 import pbl6.ctsv.foundation.api.SigningIdentityPort;
 import pbl6.ctsv.foundation.api.SigningIdentityPort.SigningIdentity;
 import pbl6.ctsv.foundation.api.SubsystemContextualRoleContributor.DynamicRoleCode;
+import pbl6.ctsv.shared.ca.CaFailure;
 import pbl6.ctsv.shared.ca.CaPdfPreflight;
+import pbl6.ctsv.shared.files.FileProblem;
 import pbl6.ctsv.shared.documents.ManagedDocuments;
 import pbl6.ctsv.shared.files.ManagedFiles;
 
@@ -103,7 +105,7 @@ public final class DrlSigningService {
         }
         var step = tx.execute(status -> flow.load(admission.attemptId()));
         try {
-            var input = files.read(admission.target().document().fileId());
+            var input = DrlSignedOutput.readInput(files, admission.target().document().fileId());
             DrlSignedOutput.checkPdf(input.bytes(), admission.target().document().sha256(), admission.slot());
             var certificate = provider.certificate(actor, admission.identity().email());
             if (step.documentId() == null) {
@@ -139,10 +141,10 @@ public final class DrlSigningService {
                 if (!java.util.Arrays.equals(last.fence(), saved.fence())) throw DrlProblem.staleIfMatch();
                 if ("CHECK".equals(last.phase()) || (failure instanceof DrlProblem p
                         && "DRL_SIGNING_REJECTED".equals(p.errorCode()) && !"SAVE".equals(last.phase()))) {
-                    var problem = failure instanceof DrlProblem p ? p : DrlProblem.publicFailure(502, "DRL_SIGNING_FAILED");
+                    var problem = checkFailure(failure);
                     flow.failed(last, problem.status().value(), problem.errorCode());
                 } else {
-                    flow.pending(last, failure instanceof IllegalArgumentException || failure instanceof DrlProblem);
+                    flow.pending(last, DrlSignedOutput.isAnomaly(failure));
                 }
                 return ledger.find(actor.userId(), key).orElseThrow();
             });
@@ -158,6 +160,25 @@ public final class DrlSigningService {
             if (failure instanceof DrlProblem p && (p.status().value() == 403 || p.status().value() == 404)) throw p;
             return result(admission, recorded.originalResult(), recorded.originalStatus());
         }
+    }
+
+    private static DrlProblem checkFailure(RuntimeException failure) {
+        if (failure instanceof DrlProblem problem) {
+            return problem;
+        }
+        if (failure instanceof FileProblem file) {
+            return switch (file.status()) {
+                case 503 -> DrlProblem.publicFailure(503, "DEPENDENCY_UNAVAILABLE");
+                case 413 -> DrlProblem.publicFailure(413, "PAYLOAD_TOO_LARGE");
+                case 415 -> DrlProblem.publicFailure(415, "UNSUPPORTED_MEDIA_TYPE");
+                default -> DrlSignedOutput.integrity();
+            };
+        }
+        if (failure instanceof CaFailure ca && ca.code().startsWith("PDF_")) {
+            return "PDF_TOO_LARGE".equals(ca.code())
+                    ? DrlProblem.publicFailure(413, "PAYLOAD_TOO_LARGE") : DrlSignedOutput.integrity();
+        }
+        return DrlProblem.publicFailure(502, "DRL_SIGNING_FAILED");
     }
 
     private Outcome result(Admission admission, String state, int status) {
@@ -197,7 +218,9 @@ public final class DrlSigningService {
                 .findFirst().orElseThrow(DrlProblem::notFound);
         DynamicRoleCode role = DrlSigner.requireAssigned(actor, assignment(target), slot);
         if (role == DynamicRoleCode.KHOA) {
-            if (target.dossier().submittedToFacultyAt() == null) throw DrlProblem.notFound();
+            if (target.dossier().submittedToFacultyAt() == null) {
+                throw DrlProblem.conflict("DRL_SIGNING_NOT_READY", "Lớp chưa gửi hồ sơ đến Khoa.");
+            }
             requireDecision(role, "drl.unit.read");
         }
         requireDecision(role, "drl.signing.sign");
@@ -220,6 +243,9 @@ public final class DrlSigningService {
         }
         var current = view(actor, target);
         if (!Objects.equals(ifMatch, current.etag())) throw DrlProblem.staleIfMatch();
+        if (hasOpen(target.document().requestId())) {
+            throw DrlProblem.conflict("DRL_SIGNING_BUSY", "Văn bản đang có lượt ký chưa kết thúc.");
+        }
         if (!eligible(target, slot, role)) throw DrlProblem.conflict("DRL_SIGNING_NOT_READY", "Vị trí chưa sẵn sàng ký.");
         SigningIdentity identity = DrlSigner.lockIdentity(identities, actor, accountId);
         long attempt = DrlSigner.start(ledger, identity, assignment(target), target.versionId(), target.document().requestId(),
@@ -284,7 +310,9 @@ public final class DrlSigningService {
 
     private boolean eligible(Target target, ManagedDocuments.Slot slot, DynamicRoleCode role) {
         if (target.classroom().status() != RoundStatus.OPEN || target.classroom().classLockedAt() == null
-                || !"prepared".equals(slot.state()) || hasOpen(target.document().requestId())) return false;
+                || !"prepared".equals(slot.state()) || !DrlSignedOutput.hasBox(slot)) {
+            return false;
+        }
         if (role != DynamicRoleCode.KHOA) return true;
         return "BANG_TONG_HOP".equals(target.document().type()) && target.dossier().submittedToFacultyAt() != null
                 && target.document().slots().stream().filter(s -> !"khoa".equals(s.role()) && "signed".equals(s.state())).count() == 2;
@@ -303,7 +331,7 @@ public final class DrlSigningService {
                 FROM dbo.buoc_ky b LEFT JOIN dbo.nguoi_dung u ON u.id=b.nguoi_dung_noi_bo_id
                 LEFT JOIN dbo.can_bo c ON c.id=b.can_bo_id
                 LEFT JOIN dbo.RLLenhKy l ON l.BuocKyID=b.id AND (l.KetThuc IS NULL OR l.TrangThai=N'SIGNED')
-                LEFT JOIN dbo.bien_nhan_ky n ON n.id=l.BienNhanKyID
+                LEFT JOIN dbo.bien_nhan_ky n ON n.id=l.BienNhanKyID AND l.TrangThai=N'SIGNED' AND n.duoc_chon=1
                 WHERE b.yeu_cau_ky_id=? ORDER BY b.thu_tu_ky,b.id
                 """, (rs, index) -> new Slot(rs.getString("id"), rs.getString("vai_tro_nguoi_ky"), rs.getObject("so_trang", Integer.class),
                 rs.getObject("toa_do_x", Double.class), rs.getObject("toa_do_y", Double.class), rs.getObject("chieu_rong", Double.class),
@@ -317,7 +345,7 @@ public final class DrlSigningService {
                 Long.toString(target.document().size()), target.document().sha256(), target.document().pageCount(), List.of("viewAttachment", "downloadPdf"));
         var result = new SigningDocument(Long.toString(target.classroom().classRoundId()), Long.toString(target.document().documentId()),
                 Long.toString(target.document().versionId()), target.document().type(), target.document().title(), target.layoutVersion(),
-                "STUB", file, slots.stream().map(slot -> withAction(actor, target, slot)).toList(), List.of("viewAttachment", "downloadPdf"), active);
+                "STUB", file, slots.stream().map(slot -> withAction(actor, target, slot, active)).toList(), List.of("viewAttachment", "downloadPdf"), active);
         var versions = jdbc.queryForObject("""
                 SELECT r.phien_ban_ky_thuat, (SELECT TOP(1) PhienBan FROM dbo.RLLenhKy
                     WHERE YeuCauKyID=r.id ORDER BY ID DESC)
@@ -328,7 +356,10 @@ public final class DrlSigningService {
         return new View(result, "\"" + hash(List.of(result, versions, recipients, actor.userId())) + "\"");
     }
 
-    private Slot withAction(UserIdentity actor, Target target, Slot slot) {
+    private Slot withAction(UserIdentity actor, Target target, Slot slot, ActiveAttempt active) {
+        if (active != null) {
+            return slot;
+        }
         var assigned = target.document().slots().stream()
                 .filter(value -> Long.toString(value.id()).equals(slot.slotId())).findFirst().orElseThrow();
         DynamicRoleCode role;

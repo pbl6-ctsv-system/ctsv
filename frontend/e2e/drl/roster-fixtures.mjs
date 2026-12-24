@@ -160,7 +160,8 @@ export function rosterScenario({
       if (path === '/tong-hop') {
         return route.fulfill({ json: { roundId, groups: rosterIndex(groups, attached, true) } });
       }
-      if (path === '/tong-hop-lop' && request.query.compact === 'true' && status !== 'PUBLISHED' && !expired) {
+      if (path === '/tong-hop-lop' && request.query.compact === 'true' && status !== 'PUBLISHED') {
+        if (expired) return problem(route, 409, 'DRL_ROSTER_WINDOW_CLOSED');
         return route.fulfill({ json: { roundId, groups: rosterIndex(groups, attached, false) } });
       }
       if (!path || path === '/ung-vien') {

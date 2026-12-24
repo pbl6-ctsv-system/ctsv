@@ -73,6 +73,11 @@ class QuyHttpTest {
                 .andExpect(status().is(f.status())).andExpect(jsonPath("$.code").value(f.code())).andExpect(header().string("Cache-Control","no-store"));
         }
     }
+    @Test void unchangedPreviewExplicitlyReportsThatConfirmationIsNotRequired()throws Exception{
+        when(service.xemTruoc(7,8,9,"r")).thenReturn(new XemTruoc(null,"\"fund\"","r","a".repeat(43),2,"300","100","24","124","72",List.of(),false));
+        mvc.perform(post(group+"/xem-truoc").header("Authorization","Bearer cv").accept(media).contentType("application/json").content("{\"roundEtag\":\"r\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.confirmationRequired").value(false)).andExpect(jsonPath("$.currentVersionId").value("72"));
+    }
     @Test void historyPassesExactVersionAndPaging()throws Exception{
         when(service.lichSu(eq(7L),eq(8L),eq(9L),any())).thenReturn(new LichSu(List.of(),1,10,0));
         mvc.perform(get(group+"/phien?page=1&size=10").header("Authorization","Bearer cv").accept(media)).andExpect(status().isOk());

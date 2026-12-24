@@ -24,7 +24,7 @@ const timeOptions = (length: number) => Array.from({ length }, (_, n) =>
 const hours = timeOptions(24);
 const minutes = timeOptions(60);
 
-function DatePicker({ value, anchor, onChange, onClose }: {
+export function DatePicker({ value, anchor, onChange, onClose }: {
   value: string;
   anchor: HTMLButtonElement;
   onChange: (value: string) => void;

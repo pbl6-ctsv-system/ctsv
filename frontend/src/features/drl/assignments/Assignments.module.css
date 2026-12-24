@@ -24,6 +24,7 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
+.board:focus-visible { outline: 2px solid var(--ed-accent); outline-offset: 2px; }
 .table {
   table-layout: fixed;
 }

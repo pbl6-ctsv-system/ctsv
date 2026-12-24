@@ -9,10 +9,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pbl6.ctsv.drl.authz.DrlAccess;
 import pbl6.ctsv.drl.dto.DrlView;
 import pbl6.ctsv.drl.dto.DrlWire.RoundStatus;
+import pbl6.ctsv.drl.dto.round.DrlRoundRequest.BulkDeadlineInput;
 import pbl6.ctsv.drl.dto.round.DrlRoundRequest.DeadlineInput;
 import pbl6.ctsv.drl.dto.round.DrlRoundRequest.Schedule;
 import pbl6.ctsv.drl.dto.round.DrlRoundRequest.ScheduleInput;
 import pbl6.ctsv.drl.dto.round.DrlRoundResponse.DeadlineDetail;
+import pbl6.ctsv.drl.dto.round.DrlRoundResponse.BulkDeadlineResult;
 import pbl6.ctsv.drl.exception.DrlProblem;
 import pbl6.ctsv.drl.repository.round.DrlRoundRepository.DeadlineRow;
 import pbl6.ctsv.drl.repository.round.DrlRoundRepository.RoundRow;
@@ -50,6 +52,46 @@ public final class DrlRoundChanges {
         DrlAccess.requireManage(access, actor);
         try {
             return transaction.execute(status -> changeDeadline(actor, roundId, ballotId, input));
+        } catch (DataAccessException | TransactionException failure) {
+            throw DrlProblem.rejectedWrite(failure);
+        }
+    }
+
+    public BulkDeadlineResult bulkDeadlines(long actor, long roundId, BulkDeadlineInput input, boolean apply) {
+        DrlAccess.requireManage(access, actor);
+        try {
+            return transaction.execute(status -> {
+                // All individual writes hold a shared round lock through commit. Serialize a batch
+                // with those writes before checking the server clock, scope and remaining eligibility.
+                if (apply) {
+                    if (!writes.lockForChange(roundId)) {
+                        throw DrlProblem.notFound();
+                    }
+                } else {
+                    repository.lockRoundForRead(roundId);
+                }
+                DrlAccess.requireManage(access, actor);
+                var round = repository.readRound(roundId);
+                requireOpenForDeadline(round.status());
+                var schedule = round.schedule();
+                var proposed = input.extendedSelfDeadline();
+                if (!proposed.isAfter(repository.serverTime()) || !proposed.isAfter(schedule.commonSelfDeadline())
+                        || proposed.isAfter(schedule.classDeadline())) {
+                    throw deadlineConflict("Hạn mới phải sau giờ hiện tại và hạn chung, đồng thời không vượt hạn chấm của lớp.");
+                }
+                var counts = writes.deadlineCounts(roundId, input);
+                if (counts.selectedCount() != input.ballotIds().size()) {
+                    throw DrlProblem.notFound();
+                }
+                int updated = apply && counts.eligibleCount() > 0
+                        ? writes.extendDeadlines(actor, roundId, input, schedule.commonSelfDeadline()) : 0;
+                if (apply && updated != counts.eligibleCount()) {
+                    throw deadlineConflict("Danh sách đủ điều kiện đã thay đổi. Hãy kiểm tra lại.");
+                }
+                DrlAccess.requireManage(access, actor);
+                return new BulkDeadlineResult(counts.roundId(), counts.selectedCount(), counts.confirmedCount(),
+                        counts.lockedCount(), counts.unchangedCount(), counts.eligibleCount(), updated);
+            });
         } catch (DataAccessException | TransactionException failure) {
             throw DrlProblem.rejectedWrite(failure);
         }
@@ -97,7 +139,7 @@ public final class DrlRoundChanges {
     private DeadlineDetail changeDeadline(long actor, long roundId, long ballotId, DeadlineInput input) {
         reader.lockManagedDeadline(actor, roundId, ballotId);
         var row = repository.readDeadline(roundId, ballotId);
-        requireOpenForDeadline(row);
+        requireOpenForDeadline(row.status());
 
         var proposed = input.extendedSelfDeadline();
         validateDeadline(row, proposed, repository.serverTime());
@@ -147,12 +189,12 @@ public final class DrlRoundChanges {
         }
     }
 
-    private static void requireOpenForDeadline(DeadlineRow row) {
-        if (row.status() == RoundStatus.DRAFT) {
+    private static void requireOpenForDeadline(RoundStatus status) {
+        if (status == RoundStatus.DRAFT) {
             throw DrlProblem.conflict("DRL_ROUND_CHANGE_FORBIDDEN",
                     "Chỉ quản lý hạn gia hạn cá nhân khi đợt đang mở.");
         }
-        if (row.status() == RoundStatus.PUBLISHED) {
+        if (status == RoundStatus.PUBLISHED) {
             throw roundPublished();
         }
     }

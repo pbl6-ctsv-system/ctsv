@@ -34,7 +34,7 @@ export async function listFunds(client:AuthClient,r:GroupedRound,signal?:AbortSi
 }
 export async function previewFund(client:AuthClient,r:GroupedRound,g:Group,roundTag:string,signal?:AbortSignal):Promise<FundPreview>{
  if(!tag(roundTag))throw invalid();const res=await client.request(endpoint(r,g)+'/xem-truoc',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({roundEtag:roundTag}),signal:requestSignal(signal)}),b=record(await res.json());
- if(res.status!==200||!b||!sameGroup(b.group,g)||!tag(b.fundEtag)||b.roundEtag!==roundTag||!revision(b.previewRevision)||!integer(b.studentCount,0,2147483647)||!amounts(b)||!nullableId(b.currentVersionId)||b.excludedStudents!==undefined&&!isFundExclusions(b.excludedStudents))throw invalid();return b as FundPreview;
+ if(res.status!==200||!b||!sameGroup(b.group,g)||!tag(b.fundEtag)||b.roundEtag!==roundTag||!revision(b.previewRevision)||!integer(b.studentCount,0,2147483647)||!amounts(b)||!nullableId(b.currentVersionId)||b.excludedStudents!==undefined&&!isFundExclusions(b.excludedStudents)||b.confirmationRequired!==undefined&&typeof b.confirmationRequired!=='boolean'||b.confirmationRequired===false&&b.currentVersionId===null)throw invalid();return b as FundPreview;
 }
 export async function confirmFund(client:AuthClient,r:GroupedRound,g:Group,quote:FundPreview):Promise<FundSaved>{
  if(!sameGroup(quote.group,g)||!tag(quote.roundEtag)||!tag(quote.fundEtag)||!revision(quote.previewRevision)||!amounts(quote))throw invalid();

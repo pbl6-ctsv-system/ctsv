@@ -1,0 +1,61 @@
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ed-sp-3);
+  min-width: 0;
+  color: var(--ed-text-1);
+}
+
+.stack > :is(h1, h2) {
+  margin: 0;
+  color: var(--ed-text-1);
+  font-size: var(--ed-text-md);
+  line-height: 1.3;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ed-sp-2);
+  min-width: 0;
+}
+
+.actions > h2 {
+  flex: 1 1 18rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ed-text-md);
+  line-height: 1.3;
+}
+
+.tableScroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.stack th, .stack td {
+  padding: var(--ed-sp-2);
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--ed-border-strong);
+  overflow-wrap: anywhere;
+}
+
+.stack table {
+  width: 100%;
+  min-width: 36rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.stack small {
+  display: block;
+  margin-block-start: var(--ed-sp-1);
+}
+
+@media (max-width: 640px) {
+  .actions > button { min-height: 44px; }
+  .stack table { min-width: 34rem; }
+}

@@ -13,8 +13,13 @@ public final class QuyDtos {
     public record DanhSach(String roundEtag,String semesterId,List<ChiTietNhom> groups) {public DanhSach {groups=List.copyOf(groups);} }
     public record XemTruoc(Nhom group,String fundEtag,String roundEtag,String previewRevision,int studentCount,String totalTuition,
             String openingBalance,String generatedFund,String budget,String currentVersionId,
-            List<pbl6.ctsv.hocbong.kkht.cauhinh.quy.validation.CanCuQuyValidator.BoQua> excludedStudents) {
+            List<pbl6.ctsv.hocbong.kkht.cauhinh.quy.validation.CanCuQuyValidator.BoQua> excludedStudents,boolean confirmationRequired) {
         public XemTruoc{excludedStudents=List.copyOf(excludedStudents);}
+        public XemTruoc(Nhom group,String fundEtag,String roundEtag,String previewRevision,int studentCount,String totalTuition,
+                String openingBalance,String generatedFund,String budget,String currentVersionId,
+                List<pbl6.ctsv.hocbong.kkht.cauhinh.quy.validation.CanCuQuyValidator.BoQua> excludedStudents){
+            this(group,fundEtag,roundEtag,previewRevision,studentCount,totalTuition,openingBalance,generatedFund,budget,currentVersionId,excludedStudents,true);
+        }
         public XemTruoc(Nhom group,String fundEtag,String roundEtag,String previewRevision,int studentCount,String totalTuition,
                 String openingBalance,String generatedFund,String budget,String currentVersionId){
             this(group,fundEtag,roundEtag,previewRevision,studentCount,totalTuition,openingBalance,generatedFund,budget,currentVersionId,List.of());

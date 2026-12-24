@@ -4,6 +4,7 @@ import { evaluateScores, formatTenths, parseScore, type Scores, type ScoreIssue 
 import drl from '../shared/DrlChrome.module.css';
 import styles from '../personal/Personal.module.css';
 import classStyles from './Classes.module.css';
+import { scoreText } from './classModel';
 
 export function ClassCriteriaTable({ detail, scores, editable, busy, errors, onChange }: {
   detail: ClassDetail; scores: Scores; editable: boolean; busy: boolean; errors: ScoreIssue[]; onChange: (id: string, raw: string) => void;
@@ -132,9 +133,9 @@ export function ClassCriteriaTable({ detail, scores, editable, busy, errors, onC
           <tr id="class-total" tabIndex={-1}>
             <th scope="row" colSpan={2}>Tổng điểm</th>
             <td className={styles.numeric}>{detail.form.maxScore.replace('.', ',')}</td>
-            <td className={styles.numeric}>{detail.selfConfirmed ? formatTenths(selfResult.total) : '—'}</td>
+            <td className={styles.numeric}>{scoreText(detail.selfTotal)}</td>
             <td className={styles.numeric}>
-              <strong>{hasClassValues ? result.valid ? formatTenths(result.total) : 'Chưa hợp lệ' : '—'}</strong>
+              <strong>{hasClassValues ? result.valid ? formatTenths(result.total) : 'Chưa hợp lệ' : scoreText(detail.lockedClassTotal ?? detail.classTotal)}</strong>
             </td>
           </tr>
         </tfoot>

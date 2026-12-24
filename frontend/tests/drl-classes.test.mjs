@@ -9,10 +9,12 @@ const context = {
   classRoundId: '81', roundId: '61', semesterId: '2510', classId: '21', facultyId: '9', classCode: '25T1', className: '25T1', facultyName: null, semesterName: null,
   roundCode: 'DRL', roundName: 'Đợt thử nghiệm', roundStatus: 'OPEN', classLeaderName: null, advisorName: null,
   selfStartAt: '2026-12-01T00:00:00Z', commonSelfDeadline: '2026-12-20T00:00:00Z', classStartAt: '2026-12-21T00:00:00Z', classDeadline: '2026-12-28T00:00:00Z', classLockedAt: null,
+  advisorConfirmed: false, advisorConfirmedAt: null,
   studentCount: 2, selfConfirmedCount: 1, classScoredCount: 0, expiredUnconfirmedCount: 1, completedCount: 0, blockerCount: 1, scoreVisible: true, lockOverviewAvailable: true, serverTime: '2026-12-21T00:00:00Z', allowedActions: [],
 };
 const ballot = { ballotId: '71', classRoundId: '81', studentId: '51', studentName: 'Sinh viên thử nghiệm', studentCode: '00123', selfConfirmed: true,
   selfConfirmedAt: '2026-12-20T00:00:00Z', effectiveSelfDeadline: context.commonSelfDeadline, extendedDeadline: false,
+  officeTotal: null, finalScore: null, classRating: null, finalRating: null, published: false,
   selfTotal: '4.0', classScored: false, classScoredAt: null, classTotal: null, lockedClassTotal: null, lockedClassScoreSource: null, blockingReasons: ['CLASS_SCORE_MISSING'], allowedActions: ['update'] };
 const form = { formVersionId: '91', formCode: 'TEST', formVersion: 1, title: 'Mẫu kiểm thử', maxScore: '5.0', generalInstructions: null, baseFormVersionId: null, baseFormVersion: null,
   groups: [{ groupId: '11', name: 'Nhóm I', maxScore: '5.0', displayOrder: 1, criteria: [
@@ -91,4 +93,19 @@ test('class score and close writes use empty 204 and no version or idempotency h
 test('a normalized saved zero remains distinguishable from no class score and from no self assessment', () => {
   assert.equal(model.scoreText('0.0'), '0,0'); assert.equal(model.scoreText(null), '—');
   assert.equal(model.classSourceLabel('LT_CHAM'), 'LT chấm'); assert.equal(model.classSourceLabel('KHONG_TU_DANH_GIA'), 'Không tự đánh giá');
+});
+
+test('class results distinguish a zero adjustment from null and reject invalid or missing projections', async () => {
+  const adjusted = { ...detail, classTotal: '4.0', officeTotal: '0.0', finalScore: '0.0', classRating: 'Khá', finalRating: null };
+  assert.equal((await api.getClassBallot(client(adjusted), '81', '71', signal())).officeTotal, '0.0');
+  for (const [field, invalid] of Object.entries({ officeTotal: 0, finalScore: '2.35', classRating: 3, finalRating: {}, published: 'false' })) {
+    for (const value of [invalid, undefined]) {
+      const changed = { ...adjusted, [field]: value };
+      await assert.rejects(api.getClassBallot(client(changed), '81', '71', signal()), /Dữ liệu phiếu lớp/, field);
+      await assert.rejects(api.listClassBallots(client(collection([changed])), '81', 'ALL', '', 0, 20, signal()), /Dữ liệu lớp/, field);
+    }
+  }
+  for (const changed of [{ advisorConfirmed: 'true' }, { advisorConfirmedAt: 'not-a-date' }, { advisorConfirmedAt: '2026-02-30T12:00:00Z' }, { advisorConfirmedAt: '2026-12-22' }]) {
+    await assert.rejects(api.getClass(client({ ...context, ...changed }), '81', signal()), /Dữ liệu/, JSON.stringify(changed));
+  }
 });

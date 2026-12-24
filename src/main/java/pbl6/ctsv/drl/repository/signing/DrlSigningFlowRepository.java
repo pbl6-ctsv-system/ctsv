@@ -74,8 +74,9 @@ public final class DrlSigningFlowRepository {
         if (!"CHECK".equals(phase)) {
             var slot = new Slot(r.getLong("slot_id"), r.getInt("thu_tu_ky"), r.getString("vai_tro_nguoi_ky"),
                     r.getObject("nguoi_dung_noi_bo_id", Long.class), r.getObject("can_bo_id", Long.class),
-                    r.getInt("so_trang"), r.getDouble("toa_do_x"), r.getDouble("toa_do_y"),
-                    r.getDouble("chieu_rong"), r.getDouble("chieu_cao"), r.getString("trang_thai"));
+                    r.getObject("so_trang", Integer.class), r.getObject("toa_do_x", Double.class),
+                    r.getObject("toa_do_y", Double.class), r.getObject("chieu_rong", Double.class),
+                    r.getObject("chieu_cao", Double.class), r.getString("trang_thai"));
             String email = r.getString("EmailNguoiKy");
             var cert = new Certificate(uuid(r,"chung_thu_ca_id"), uuid(r,"nguoi_dung_ca_id"),
                     r.getString("so_seri"), r.getString("ten_nguoi_so_huu"), email);

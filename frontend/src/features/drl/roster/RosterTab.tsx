@@ -9,7 +9,7 @@ import type { RoundDetail } from '../api/rounds';
 import { useDrlRead } from '../shared/useDrlRead';
 import { CandidateSelectionSection } from './CandidateSelectionSection';
 import { buildRoster } from './selection';
-import { isRosterWindowClosedError, rosterErrorMessage } from './rosterErrors';
+import { isRosterWindowClosedError } from './rosterErrors';
 
 interface Props {
   client: AuthClient;
@@ -35,18 +35,20 @@ export function RosterTab(props: Props) {
 
 function RosterSession(props: Props) {
   const { client, round, active, beginEdit, refreshTick, onDirtyChange } = props;
+  const deadline = round.status === 'OPEN' && round.schedule ? Date.parse(round.schedule.commonSelfDeadline) : 0;
+  const [now, setNow] = useState(Date.now);
+  const checkDeadline = round.status === 'OPEN' && deadline <= now;
   const [entered, setEntered] = useState(active);
-  const [editing, setEditing] = useState(Boolean(beginEdit && !refreshTick));
+  const [editing, setEditing] = useState(Boolean(beginEdit && !refreshTick && !checkDeadline));
   const [reload, setReload] = useState(0);
   const [previous, setPrevious] = useState<RosterEdit>();
   const [closedDeadline, setClosedDeadline] = useState<number>();
-  const [reviewing, setReviewing] = useState(false);
-  const [now, setNow] = useState(Date.now);
   const lastEditRequest = useRef(beginEdit);
   const noSavedStudents = useRef(round.scope?.studentCount === 0 && !refreshTick);
-  const deadline = round.status === 'OPEN' && round.schedule ? Date.parse(round.schedule.commonSelfDeadline) : 0;
   const closed = closedDeadline === deadline;
-  const canEdit = !closed && (round.status === 'DRAFT' || deadline > now);
+  const canEdit = !closed && (round.status === 'DRAFT' || deadline > 0);
+  const editLabel = round.status === 'DRAFT' ? 'Điều chỉnh danh sách'
+    : checkDeadline ? 'Kiểm tra hạn bổ sung' : 'Bổ sung sinh viên';
 
   useEffect(() => {
     if (active) setEntered(true);
@@ -68,34 +70,32 @@ function RosterSession(props: Props) {
   const skipSaved = noSavedStudents.current && !reload;
   const saved = useDrlRead(readSaved, entered && !skipSaved, reload);
   const isEmpty = skipSaved || saved.data?.groups.length === 0;
-  // The server decides when additions close. Never discard an in-flight write or its receipt at the deadline.
-  const edit = reviewing || (canEdit && (editing || isEmpty));
-  useEffect(() => {
-    if (edit) return;
-    onDirtyChange(false);
-    if (editing && !canEdit) {
-      setClosedDeadline(deadline);
-      setPrevious(undefined);
-      setEditing(false);
-    }
-  }, [edit, editing, canEdit, deadline, onDirtyChange]);
+  // The browser clock only changes the entry action. Keep the selection until the server closes the window.
+  const edit = canEdit && (editing || (isEmpty && round.status === 'DRAFT'));
   const candidates = useDrlRead(readCandidates, entered && edit, reload);
   const roster = useMemo(() => buildRoster(saved.data?.groups ?? NO_GROUPS,
     edit ? candidates.data?.groups ?? NO_GROUPS : NO_GROUPS), [saved.data, candidates.data, edit]);
 
-  function cancel() {
+  const cancel = useCallback(() => {
     setPrevious(undefined);
-    setReviewing(false);
     setEditing(false);
     onDirtyChange(false);
-  }
+  }, [onDirtyChange]);
+  const closeWindow = useCallback(() => {
+    setClosedDeadline(deadline);
+    cancel();
+  }, [deadline, cancel]);
+  const windowClosed = isRosterWindowClosedError(candidates.error);
+  useEffect(() => {
+    if (windowClosed) closeWindow();
+  }, [windowClosed, closeWindow]);
 
   if (!entered) return null;
   if (saved.error) return <StatePanel error={saved.error} onRetry={saved.retry} />;
+  if (windowClosed) return <StatePanel loading />;
   if (candidates.error) {
     return <>
-      <StatePanel error={isRosterWindowClosedError(candidates.error)
-        ? new Error(rosterErrorMessage(candidates.error)) : candidates.error} onRetry={candidates.retry} />
+      <StatePanel error={candidates.error} onRetry={candidates.retry} />
       {!isEmpty && <button type="button" className={kit.btn} onClick={cancel}>Về danh sách đã lưu</button>}
     </>;
   }
@@ -103,7 +103,7 @@ function RosterSession(props: Props) {
   if (isEmpty && !edit) return <StatePanel empty emptyTitle="Chưa có sinh viên trong đợt" />;
 
   return <>
-    {(closed || (editing && !canEdit && !reviewing)) && (
+    {closed && (
       <NoticeBanner tone="warn">Đã hết thời gian bổ sung sinh viên. Danh sách đã lưu được giữ nguyên.</NoticeBanner>
     )}
     <CandidateSelectionSection
@@ -111,18 +111,16 @@ function RosterSession(props: Props) {
       {...props}
       roster={roster}
       editing={edit}
-      canEdit={canEdit}
+      editLabel={canEdit ? editLabel : undefined}
       previous={previous}
       onStartEdit={() => setEditing(true)}
-      onReviewChange={setReviewing}
       onCancel={cancel}
       onReload={changes => {
-        setReviewing(false);
         setPrevious(changes);
         setEditing(true);
         setReload(tick => tick + 1);
       }}
-      onWindowClosed={() => { setClosedDeadline(deadline); cancel(); }}
+      onWindowClosed={closeWindow}
     />
   </>;
 }
