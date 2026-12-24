@@ -66,7 +66,13 @@ test('manual ONLINE dialog has labeled date and period fields and no physical ro
  for(const label of ['Ngày họp','Tiết bắt đầu','Tiết kết thúc','Trực tuyến / Ms Teams','Khung ngày đối tượng'])assert.ok(html.includes(label),label);assert.doesNotMatch(html,/Phòng trống \*/);assert.match(html,/Lưu lịch họp/);
 });
 test('real round editor adds the schedule tab and waits for server capability before showing run controls',()=>{
- const round={id:'7',maHocKy:'2610',tenHocKy:'Học kỳ 1',namHoc:'2026-2027',tenDot:'Sinh hoạt đầu kỳ',trangThai:'NHAP',version:'AAAAAAAAAAE=',tietUuTienDau:11,tietUuTienCuoi:12,doiTuongApDung:[],tongSoLop:1,soLopDaXepLich:0,soLopLoiXepLich:0,trangThaiXepLichTongHop:'CHUA_XEP_LICH',phienBanPhanCongApDung:2};
+ const round={id:'7',tacVu:{xemLich:true,xepLich:true},maHocKy:'2610',tenHocKy:'Học kỳ 1',namHoc:'2026-2027',tenDot:'Sinh hoạt đầu kỳ',trangThai:'NHAP',version:'AAAAAAAAAAE=',tietUuTienDau:11,tietUuTienCuoi:12,doiTuongApDung:[],tongSoLop:1,soLopDaXepLich:0,soLopLoiXepLich:0,trangThaiXepLichTongHop:'CHUA_XEP_LICH',phienBanPhanCongApDung:2};
  const html=renderToStaticMarkup(React.createElement(load('components/RoundEditor.tsx').RoundEditor,{api:{},scheduleApi:{},initial:round,canPrepare:true,back(){},saved(){},blocked(){},deleted(){}}));
  assert.match(html,/Xếp lịch &amp; Xếp phòng/);assert.doesNotMatch(html,/Chạy tự động xếp lịch hàng loạt/);assert.doesNotMatch(html,/Xuất Excel|Sinh PDF phụ lục|Trình Phó phòng/);
+});
+
+test('canonical scheduling denials explain loss or disablement of permissions',()=>{
+ for(const code of ['PERMISSION_DENIED','PERMISSION_REVOKED_OR_CHANGED','FEATURE_DISABLED_BY_KILLSWITCH']){
+  assert.doesNotMatch(load('model/schedule.mjs').scheduleError({status:403,code}),/Chưa thể hoàn tất yêu cầu/);
+ }
 });

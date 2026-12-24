@@ -55,7 +55,7 @@ class KyBienBanHttpTest {
     }
     @Test void crossEndpointKeyIsRecheckedAfterPdfIoAndFencedBeforeRoot() {
         f.prepare();var detail=f.read(11);UUID key=UUID.randomUUID();
-        var other=new KyBienBanEntities.Request();other.review=9;other.actor=11;other.key=key;
+        var other=new KyBienBanState.Request();other.review=9;other.actor=11;other.key=key;
         doAnswer(i->{MinutesSigningFixture.outside();when(f.repo.prepared(11,key)).thenReturn(Optional.of(other));return f.pdfs.get(900L);}).when(f.files).read(900);
         assertThatThrownBy(()->f.service.sign(f.caller(11),()->new KyBienBanService.Sign(8,1,new KyBienBanDtos.Command(new pbl6.ctsv.shared.ca.CaPdfPreflight.Box(1,50,50,100,40)),key,detail.etag()))).hasMessage("KEY_REUSED");
         var order=inOrder(f.repo);order.verify(f.repo).commandFence(11,key);order.verify(f.repo).lock(8);order.verify(f.repo).commandFence(11,key);order.verify(f.repo).lock(8);

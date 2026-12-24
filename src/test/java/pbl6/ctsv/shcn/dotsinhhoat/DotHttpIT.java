@@ -5,7 +5,7 @@ import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 
-/** CV03 SQL/HTTPS gate. NOT RUN until an owner-authorized, pre-migrated V78 test DB exists. */
+/** CV03 SQL/HTTPS gate. NOT RUN until an owner-authorized, pre-migrated V122 test DB exists. */
 class DotHttpIT extends RoundHttpSupport {
  @Test void prerequisiteCoverageDefaultsAndDuplicateSemester()throws Exception{
   var f=roundFixture(false);error(callPath("POST","/api/shcn/dot-sinh-hoat",cv,f.input()),409,"SHCN_CHUA_CO_PHAN_CONG_HIEU_LUC");
@@ -14,8 +14,8 @@ class DotHttpIT extends RoundHttpSupport {
   assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM shcn.shcn_lich_hop_lop WHERE ma_dot=? AND ma_lop=? AND ma_giao_vien=? AND ma_khoa=? AND trang_thai_xep_lich='CHUA_XEP_LICH'",Integer.class,id,L2,GV,B)).isEqualTo(1);
   assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM shcn.shcn_muc_bien_ban u JOIN shcn.shcn_mau_bien_ban m ON m.id=u.ma_mau WHERE m.ma_dot=? AND m.trang_thai='NHAP'",Integer.class,id)).isEqualTo(5);
   error(callPath("POST","/api/shcn/dot-sinh-hoat",cv,f.input()),409,"SHCN_DOT_DANG_MO_DA_TON_TAI");
-  var filtered=ok(callPath("GET","/api/shcn/dot-sinh-hoat?maHocKy="+f.semester()+"&maKhoa="+B,pp,null),200);assertThat(filtered.path("totalElements").asInt()).isEqualTo(1);
-  assertThat(ok(callPath("GET","/api/shcn/dot-sinh-hoat?maHocKy="+f.semester()+"&maKhoa="+A,pp,null),200).path("totalElements").asInt()).isZero();
+  var filtered=ok(callPath("GET","/api/shcn/dot-sinh-hoat?maHocKy="+f.semester()+"&maKhoa="+B,cv,null),200);assertThat(filtered.path("totalElements").asInt()).isEqualTo(1);
+  assertThat(ok(callPath("GET","/api/shcn/dot-sinh-hoat?maHocKy="+f.semester()+"&maKhoa="+A,cv,null),200).path("totalElements").asInt()).isZero();
  }
  @Test void concurrentCreationHasExactlyOneWinner()throws Exception{
   var f=roundFixture(true);try(var pool=Executors.newFixedThreadPool(2)){var a=pool.submit(()->callPath("POST","/api/shcn/dot-sinh-hoat",cv,f.input()));var b=pool.submit(()->callPath("POST","/api/shcn/dot-sinh-hoat",cv,f.input()));assertThat(List.of(a.get(40,TimeUnit.SECONDS).status(),b.get(40,TimeUnit.SECONDS).status())).containsExactlyInAnyOrder(201,409);}
@@ -38,8 +38,14 @@ class DotHttpIT extends RoundHttpSupport {
   long returned=root.path("id").asLong();assertThatThrownBy(()->jdbc.update("DELETE FROM shcn.shcn_dot_sinh_hoat WHERE id=?",returned)).isInstanceOf(org.springframework.dao.DataAccessException.class);
  }
  @Test void readOnlyAndUnrelatedRolesCannotWrite()throws Exception{
-  var root=createRound(roundFixture(true));ok(callPath("GET",roundPath(root),pp,null),200);
-  for(String method:List.of("PATCH","DELETE"))error(callPath(method,roundPath(root),pp,command(root).put("tenDot","Tên mới")),403,"FORBIDDEN");
-  for(var actor:List.of(head,lecturer,bgh,mghp,admin))error(callPath("GET",roundPath(root),actor,null),403,"FORBIDDEN");
+  var root=createRound(roundFixture(true));error(callPath("GET",roundPath(root),pp,null),404,"NOT_FOUND");
+  var list=ok(callPath("GET","/api/shcn/dot-sinh-hoat?maHocKy="+root.path("maHocKy").asText(),pp,null),200);
+  assertThat(list.path("totalElements").asInt()).isZero();
+  jdbc.update("UPDATE shcn.shcn_dot_sinh_hoat SET trang_thai='BI_TRA_LAI' WHERE id=?",root.path("id").asLong());
+  var summary=ok(callPath("GET",roundPath(root),pp,null),200);
+  assertThat(summary.has("doiTuongApDung")).isFalse();
+  assertThat(summary.path("tacVu").path("thongBao").asBoolean()).isTrue();
+  for(String method:List.of("PATCH","DELETE"))error(callPath(method,roundPath(root),pp,command(root).put("tenDot","Tên mới")),403,"PERMISSION_DENIED");
+  for(var actor:List.of(head,lecturer,bgh,mghp,admin))error(callPath("GET",roundPath(root),actor,null),403,"PERMISSION_DENIED");
  }
 }

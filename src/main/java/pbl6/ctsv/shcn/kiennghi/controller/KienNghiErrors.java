@@ -12,7 +12,11 @@ import pbl6.ctsv.shcn.kiennghi.exception.KienNghiFailure;
 
 @RestControllerAdvice(assignableTypes=KienNghiController.class)
 public class KienNghiErrors {
-    @ExceptionHandler(KienNghiFailure.class) ResponseEntity<ProblemDetail> failure(KienNghiFailure e,HttpServletRequest r){return problem(e.status(),e.code(),e.field(),r);}
+    @ExceptionHandler(KienNghiFailure.class) ResponseEntity<ProblemDetail> failure(KienNghiFailure e,HttpServletRequest r){
+        var response=problem(e.status(),e.code(),e.field(),r);
+        if(e.authzAction()!=null)response.getBody().setProperty("authzAction",e.authzAction());
+        return response;
+    }
     @ExceptionHandler(AuthFailure.class) ResponseEntity<ProblemDetail> auth(AuthFailure e,HttpServletRequest r){return problem(e.status(),e.code(),null,r);}
     @ExceptionHandler(FoundationAccess.Failure.class) ResponseEntity<ProblemDetail> identity(FoundationAccess.Failure e,HttpServletRequest r){return problem(e.status(),e.code(),e.field(),r);}
     @ExceptionHandler(DotFailure.class) ResponseEntity<ProblemDetail> request(DotFailure e,HttpServletRequest r){return problem(e.status(),e.code(),e.errors().isEmpty()?null:e.errors().getFirst().field(),r);}

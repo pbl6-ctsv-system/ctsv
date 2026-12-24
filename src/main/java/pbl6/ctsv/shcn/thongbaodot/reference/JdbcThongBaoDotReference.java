@@ -3,7 +3,6 @@ package pbl6.ctsv.shcn.thongbaodot.reference;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import pbl6.ctsv.foundation.api.FoundationAccess;
 import pbl6.ctsv.shcn.thongbaodot.dto.ThongBaoDotDtos.*;
 import pbl6.ctsv.shcn.thongbaodot.exception.ThongBaoDotFailure;
 
@@ -12,21 +11,6 @@ public final class JdbcThongBaoDotReference implements ThongBaoDotReferencePort 
  private final JdbcTemplate jdbc;private final String sourceCode;
  public JdbcThongBaoDotReference(JdbcTemplate jdbc,String sourceCode){this.jdbc=jdbc;this.sourceCode=sourceCode;}
  private static void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("SHCN reference requires transaction");}
- @Override public Actor permissions(FoundationAccess.Identity identity){
-  tx();var codes=new HashSet<>(jdbc.query("""
-   SELECT DISTINCT c.MaChucNang FROM dbo.phan_quyen_nguoi_dung p WITH(UPDLOCK,HOLDLOCK)
-   JOIN dbo.vai_tro r WITH(HOLDLOCK) ON r.id=p.vai_tro_id AND r.dang_hoat_dong=1
-   JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.MaVaiTro COLLATE Latin1_General_100_BIN2=r.ma COLLATE Latin1_General_100_BIN2 AND ar.TrangThai=1
-   JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID AND av.TaiKhoanID=?
-   JOIN dbo.VaiTro_ChucNang e WITH(HOLDLOCK) ON e.VaiTroID=ar.ID
-   JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=e.ChucNangID AND c.TrangThai=1
-   WHERE p.nguoi_dung_id=? AND p.ma_phan_he COLLATE Latin1_General_100_BIN2=N'SHCN' AND p.don_vi_id IS NULL
-    AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-    AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-    AND c.MaChucNang COLLATE Latin1_General_100_BIN2 IN(N'shcn.thongBaoDot.read',N'shcn.thongBaoDot.prepare',N'shcn.thongBaoDot.submit',N'shcn.lichHop.read',N'shcn.thongBaoDot.approveSign')
-   """,(r,n)->r.getString(1),identity.principal().accountId().toString(),identity.userId()));
-  return new Actor(identity.userId(),identity.principal().accountId().toString(),codes.contains("shcn.thongBaoDot.read"),codes.contains("shcn.thongBaoDot.prepare"),codes.contains("shcn.thongBaoDot.submit"),codes.contains("shcn.lichHop.read"),codes.contains("shcn.thongBaoDot.approveSign"));
- }
  @Override public Schedule schedule(long dot){
   tx();if(sourceCode==null||sourceCode.isBlank())throw new ThongBaoDotFailure(503,"DEPENDENCY_UNAVAILABLE");
   var sources=jdbc.query("SELECT id FROM dbo.he_thong_ngoai WITH(HOLDLOCK) WHERE ma=? AND dang_hoat_dong=1",(r,n)->r.getLong(1),sourceCode);

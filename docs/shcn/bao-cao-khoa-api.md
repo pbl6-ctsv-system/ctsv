@@ -1,4 +1,9 @@
-# SHCN-BCK-01 — contract 1.2.0
+# SHCN-BCK-01 — contract 1.3.0
+
+> Authz 23/12/2026. Trưởng khoa đọc/ký bằng `shcn.baoCaoKhoa.signTruongKhoa`, sau khi xác minh chức vụ nguồn và đúng khoa. Chuyên viên đọc báo cáo đã gửi bằng `shcn.kienNghi.manage`. Nhánh Thư ký khoa giữ nguyên. Hợp đồng quyền hiện hành xem [ánh xạ API](authz-api-mapping-20261223.md); các mô tả role IAM cũ bên dưới chỉ còn áp dụng cho nhánh Thư ký đã hoãn.
+
+
+Từ 23/12/2026, các API GET bên dưới dùng `shcn.kienNghi.manage` qua Authz cho nhánh Chuyên viên, chỉ với báo cáo đã hoàn tất gửi CTSV. Mã `shcn.baoCaoKhoa.read` trong bảng tiếp tục áp dụng cho nhánh khoa. Phạm vi của Trưởng khoa và Thư ký giữ nguyên.
 
 Cập nhật **riêng Phần 4**: Trưởng khoa không có prepare trên đúng Khoa chỉ đọc báo cáo/kiến nghị/PDF ở `CHO_TRUONG_KHOA_KY` hoặc `HOAN_TAT_DA_GUI_CTSV`; trước trình ký trả 404. Cùng quy tắc cho nội dung, hồ sơ ký và tệp riêng tư. Thư ký có prepare đúng Khoa giữ quyền soạn/xem; Chuyên viên toàn trường giữ quyền hồ sơ hoàn tất.
 

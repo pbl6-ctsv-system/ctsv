@@ -49,7 +49,7 @@ class PhoPhongSigningWorkerTest {
         doAnswer(a->{f.state.set("DA_DUYET_KY");work.set(copy(work.get(),"completed",null,null,null,false));return null;}).when(f.repo).completeSigning(any(),any(),eq(9L),eq(1L),eq(91L),any());
         doAnswer(a->{var w=work.get();boolean unknown=a.getArgument(4);work.set(copy(w,unknown?"unknown":a.getArgument(2),w.lease(),null,a.getArgument(3),unknown));return null;}).when(f.repo).recordError(any(),nullable(UUID.class),any(),any(),anyBoolean());
         doAnswer(a->{f.request.set(f.request("signing",a.getArgument(2),null));return null;}).when(f.repo).recordUploaded(any(),any(),any());
-        worker=new PhoPhongSigningWorker(f.manager,auth,f.identities,f.ref,f.roots,f.repo,ca,f.files,CLOCK);
+        worker=new PhoPhongSigningWorker(f.manager,auth,f.identities,f.authority,f.roots,f.repo,ca,f.files,CLOCK);
     }
     Receipt validReceipt(){return new Receipt(UUID.randomUUID(),external,certificate,cert.serialNumber(),"staff.c@dut.udn.vn","Synthetic CA signer",f.hash,CaPdfPreflight.sha256(signed),CLOCK.instant(),"valid");}
     static WorkRow copy(WorkRow w,String phase,UUID lease,OffsetDateTime until,String error,boolean uncertain){return new WorkRow(w.id(),w.requestId(),w.stepId(),w.operation(),w.inputFileId(),w.inputHash(),phase,uncertain,lease,until,w.principal(),error);}
@@ -61,7 +61,7 @@ class PhoPhongSigningWorkerTest {
         assertThat(worker.runRequest(30)).isFalse();verify(ca,times(1)).sign(any(),any(),any(),any(),any());
     }
     @Test void revokedQueuedPermissionStopsBeforeAnyCaCall(){
-        when(f.ref.permissions(any())).thenReturn(new Actor(7,"revoked",true,false,false,false,false));worker.runRequest(30);
+        f.grant(new Actor(7,"revoked",true,false,false,false,false));worker.runRequest(30);
         assertThat(work.get().error()).isEqualTo("SIGNING_AUTHORIZATION_REVOKED");assertWaiting();verifyNoInteractions(ca);
     }
     @Test void authorizationLocksPrecedeRootLocksToMatchHttpTransactions(){
@@ -75,11 +75,11 @@ class PhoPhongSigningWorkerTest {
         assertThat(work.get().phase()).isEqualTo("unknown");assertWaiting();verifyNoInteractions(ca,f.files);
     }
     @Test void permissionRevokedAfterCertificateLookupStopsBeforeUpload(){
-        when(ca.certificates(any())).thenAnswer(a->{when(f.ref.permissions(any())).thenReturn(new Actor(7,"revoked",true,false,false,false,false));return new Certificates("staff.c@dut.udn.vn",List.of(cert));});
+        when(ca.certificates(any())).thenAnswer(a->{f.grant(new Actor(7,"revoked",true,false,false,false,false));return new Certificates("staff.c@dut.udn.vn",List.of(cert));});
         worker.runRequest(30);assertWaiting();verify(ca,never()).upload(any(),any(),any());assertThat(work.get().error()).isEqualTo("SIGNING_AUTHORIZATION_REVOKED");
     }
     @Test void permissionRevokedDuringOriginalDownloadStopsBeforeCertificateLookup(){
-        doAnswer(a->{outside();when(f.ref.permissions(any())).thenReturn(new Actor(7,"revoked",true,false,false,false,false));return new ManagedFiles.Pdf(90,"input.pdf",f.hash,f.bytes);}).when(f.files).read(90);
+        doAnswer(a->{outside();f.grant(new Actor(7,"revoked",true,false,false,false,false));return new ManagedFiles.Pdf(90,"input.pdf",f.hash,f.bytes);}).when(f.files).read(90);
         worker.runRequest(30);assertWaiting();verifyNoInteractions(ca);assertThat(work.get().error()).isEqualTo("SIGNING_AUTHORIZATION_REVOKED");
     }
     @Test void ambiguousCertificateIsSafeFailureBeforeDispatch(){

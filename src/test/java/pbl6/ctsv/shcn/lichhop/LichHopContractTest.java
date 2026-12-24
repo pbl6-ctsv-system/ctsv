@@ -11,7 +11,7 @@ class LichHopContractTest {
     final ObjectMapper json=new ObjectMapper().findAndRegisterModules().disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     JsonNode contract()throws Exception{return json.readTree(getClass().getResourceAsStream("/shcn/lich-hop.openapi.json"));}
     @Test void hasExactlyFiveOperationsAndElevenCatalogColumns()throws Exception{
-        int operations=0;for(var path:contract().path("paths"))for(var operation:path){operations++;assertThat(operation.path("x-permission").asText()).startsWith("shcn.lichHop.");assertThat(operation.path("responses").has("403")).isTrue();}
+        int operations=0;for(var path:contract().path("paths"))for(var operation:path){operations++;assertThat(operation.path("x-permission").asText()).isEqualTo("shcn.lichHop.manage");assertThat(operation.path("responses").has("403")).isTrue();}
         assertThat(operations).isEqualTo(5);assertThat(contract().path("x-api-catalog")).hasSize(5);for(var row:contract().path("x-api-catalog"))assertThat(row.size()).isEqualTo(11);
     }
     void validates(String name,Object actual)throws Exception{

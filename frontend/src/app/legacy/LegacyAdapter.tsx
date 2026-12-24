@@ -101,8 +101,8 @@ export function LegacyAdapter({
         !isShcn && !isScholarship
           ? client.request('/api/ctsv/nen-tang/toi/quyen-giao-dien', { signal }).then((r) => r.json())
           : Promise.resolve(null),
-        isShcn && !isParticipantPage ? probeFacultyScope(client, functions, signal) : Promise.resolve(null),
-        isShcn && !isParticipantPage ? probeRoundAccess(client, functions, signal) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
+        path === '/shcn/phan-cong-gvcn' ? probeFacultyScope(client, functions, signal) : Promise.resolve(null),
+        path === '/shcn/dot-sinh-hoat' ? probeRoundAccess(client, functions, signal) : Promise.resolve({ read: false, error: false, sessionEnded: false }),
         path === '/shcn/phan-cong-tong-hop'
           ? probeConsolidatedAccess(client, signal)
           : Promise.resolve({ read: false, error: false, sessionEnded: false }),
@@ -149,7 +149,8 @@ export function LegacyAdapter({
         (isRecommendations && (shcnRecommendationsRes.status === 'rejected' || shcnRecommendationsRes.value.error)) ||
         (isFacultyReports && (shcnReportRes.status === 'rejected' || shcnReportRes.value.error)) ||
         (isClassMinutes && (shcnMinutesRes.status === 'rejected' || shcnMinutesRes.value.error)) ||
-        (isMySchedules && shcnScheduleRes.status === 'rejected' && shcnScheduleRes.reason?.status !== 403) ||
+        (isMySchedules && ((shcnScheduleRes.status === 'rejected' && shcnScheduleRes.reason?.status !== 403) ||
+          (shcnScheduleRes.status === 'fulfilled' && shcnScheduleRes.value?.vaiTroDongSanSang === false && !shcnScheduleAllowed))) ||
         (!isShcn && !isScholarship && !validMenu && !menuForbidden) ||
         (isScholarship && scholarshipRes.status === 'rejected' && !scholarshipForbidden) ||
         (isShcn &&

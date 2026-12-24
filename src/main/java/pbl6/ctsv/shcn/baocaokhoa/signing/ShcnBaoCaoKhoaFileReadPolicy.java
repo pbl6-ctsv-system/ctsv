@@ -13,11 +13,11 @@ public final class ShcnBaoCaoKhoaFileReadPolicy implements FileReadPolicy {
     public ShcnBaoCaoKhoaFileReadPolicy(BaoCaoKhoaSigningRepository repo,BaoCaoKhoaRepository reports,XemLichRepository participants){this.repo=repo;this.reports=reports;this.participants=participants;}
     @Override public boolean canRead(long file,FoundationAccess.Identity identity) {
         if(!repo.ownsFile(file))return false;
+        var permissions=reports.permissions(identity);
         for(var link:repo.fileLinks(file)) {
             var row=reports.find(link.report(),false);if(row==null)continue;
             var context=reports.context(participants.source(),row.getMaDot(),row.getMaKhoa());
             if(context==null||!"DA_PHAT_HANH".equals(context.trangThaiDot()))continue;
-            var permissions=reports.permissions(identity);
             boolean prepare=permissions.prepare()&&reports.secretaryScopes(identity,participants.source()).contains(row.getMaKhoa());
             if(BaoCaoKhoaVisibility.allowed(row.getTrangThai(),repo.facultyReader(identity,participants.source(),row.getMaKhoa()),prepare,permissions.specialist()))return true;
         }

@@ -5,7 +5,8 @@ import java.util.List;
 
 public final class KienNghiDtos {
     private KienNghiDtos() {}
-    public static final String READ="shcn.kienNghi.read",MANAGE="shcn.kienNghi.manage",EXPORT="shcn.kienNghi.export";
+    public record PublishedRound(String id,String tenDot) {}
+    public record PublishedRounds(List<PublishedRound> items) {}
     public record Unit(String ma,String ten,String nhom) {}
     public record Units(List<Unit> items) {}
     public record UnitName(String ma,String ten) {}

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.persistence.EntityManager;
 import java.time.*;
+import pbl6.ctsv.shcn.shared.access.ShcnRecommendationAccess;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -21,14 +22,17 @@ public class BaoCaoKhoaRepository {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
     private final BienBanLopRepository minutes;
-    public BaoCaoKhoaRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json,BienBanLopRepository minutes) {
+    private final pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess facultyAccess;
+    private final ShcnRecommendationAccess recommendations;
+    public BaoCaoKhoaRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json,BienBanLopRepository minutes,ShcnRecommendationAccess recommendations,pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess facultyAccess) {this.facultyAccess=facultyAccess;
+        this.recommendations=recommendations;
         this.em=em;this.jdbc=jdbc;this.json=json;this.minutes=minutes;
     }
     private static void tx() {
         if(!TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("Faculty reports require a transaction");
     }
     public Permissions permissions(FoundationAccess.Identity actor) {
-        tx();
+        tx();boolean head=!headScopes(actor).isEmpty();
         record Grant(String role,String permission,boolean global) {}
         var grants=jdbc.query("""
             SELECT r.ma,c.MaChucNang,CASE WHEN p.don_vi_id IS NULL THEN 1 ELSE 0 END global_scope
@@ -43,15 +47,16 @@ public class BaoCaoKhoaRepository {
               AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
             """,(r,n)->new Grant(r.getString(1),r.getString(2),r.getBoolean(3)),
             actor.principal().accountId().toString(),actor.userId());
-        boolean read=false,prepare=false,specialist=false;
+        boolean read=false,prepare=false;
         for(var grant:grants) {
-            boolean faculty=!grant.global() && Set.of("shcn_thu_ky_khoa","shcn_truong_khoa").contains(grant.role());
+            boolean faculty=!grant.global() && Set.of("shcn_thu_ky_khoa").contains(grant.role());
             if(READ.equals(grant.permission()) && faculty) read=true;
             if(PREPARE.equals(grant.permission()) && !grant.global() && "shcn_thu_ky_khoa".equals(grant.role())) prepare=true;
-            if(READ.equals(grant.permission()) && grant.global() && "shcn_chuyen_vien".equals(grant.role())) {read=true;specialist=true;}
         }
-        return new Permissions(read,prepare,specialist);
+        boolean specialist=recommendations.allowed(actor.userId());
+        return new Permissions(read||specialist||head,prepare,specialist);
     }
+    public Set<String> headScopes(FoundationAccess.Identity actor){return facultyAccess.reportScopes(actor.userId());}
     /** Binds PREPARE to the secretary's own grant, preventing a union with another role's scope. */
     public Set<String> secretaryScopes(FoundationAccess.Identity actor,long source) {
         tx();return Set.copyOf(jdbc.query("""

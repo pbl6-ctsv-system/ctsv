@@ -20,6 +20,11 @@ public interface PhanCongTongHopReferencePort {
         public boolean canView(String state){return read&&visibleStates().contains(state);}
     }
     Actor quyen(FoundationAccess.Identity identity);
+    default Actor require(FoundationAccess.Identity identity,Quyen operation){
+        var actor=quyen(identity);
+        if(!actor.co(operation))throw new pbl6.ctsv.shcn.phancongtonghop.exception.PhanCongTongHopFailure(403,"PERMISSION_DENIED");
+        return actor;
+    }
     Optional<SignerProfile> nguoiDung(long userId);
     List<String> namHoc();
     void kiemTraHocKy(String year,String semester);

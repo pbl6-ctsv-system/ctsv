@@ -37,7 +37,7 @@ class BghSigningServiceTest {
     final AuthAccess.Principal principal = new AuthAccess.Principal("synthetic", UUID.randomUUID(), 0);
     final Actor bgh = new Actor(7, principal.accountId().toString(), true, false, false, false, true);
     final FoundationAccess identities = mock(FoundationAccess.class);
-    final PhanCongTongHopReferencePort ref = mock(PhanCongTongHopReferencePort.class);
+    final PhanCongTongHopReferencePort ref = mock(PhanCongTongHopReferencePort.class,CALLS_REAL_METHODS);
     final PhanCongTongHopRepository roots = mock(PhanCongTongHopRepository.class);
     final BghSigningRepository repo = mock(BghSigningRepository.class);
     final ManagedFiles files = mock(ManagedFiles.class);
@@ -108,8 +108,8 @@ class BghSigningServiceTest {
     }
     @Test void permissionIsCheckedBeforeParsingOrObjectLookup() {
         when(ref.quyen(any())).thenReturn(new Actor(5, "cv", true, true, true, false, false));
-        assertThatThrownBy(() -> service.kySo(principal, () -> 999L, () -> { throw new AssertionError("must not parse"); })).hasMessage("FORBIDDEN");
-        assertThatThrownBy(() -> service.doiSoat(principal, () -> 999L, () -> { throw new AssertionError("must not parse"); })).hasMessage("FORBIDDEN");
+        assertThatThrownBy(() -> service.kySo(principal, () -> 999L, () -> { throw new AssertionError("must not parse"); })).hasMessage("PERMISSION_DENIED");
+        assertThatThrownBy(() -> service.doiSoat(principal, () -> 999L, () -> { throw new AssertionError("must not parse"); })).hasMessage("PERMISSION_DENIED");
         verifyNoInteractions(roots, repo, files);
     }
     @Test void staleVersionDoesNotDownload() {
@@ -118,7 +118,7 @@ class BghSigningServiceTest {
     }
     @Test void revokedGrantDuringPreflightPreventsConsent() {
         when(files.read(90)).thenAnswer(a -> { when(ref.quyen(any())).thenReturn(new Actor(7, "bgh", true, false, false, false, false)); return new ManagedFiles.Pdf(90, "x.pdf", hash, bytes); });
-        assertThatThrownBy(() -> service.kySo(principal, () -> 1L, this::signCommand)).hasMessage("FORBIDDEN"); assertThat(triggered).isEmpty();
+        assertThatThrownBy(() -> service.kySo(principal, () -> 1L, this::signCommand)).hasMessage("PERMISSION_DENIED"); assertThat(triggered).isEmpty();
     }
     @Test void changedOriginalHashDuringPreflightPreventsConsent() {
         when(files.read(90)).thenAnswer(a -> { when(repo.docVersion(21)).thenReturn(new DocVersionRow(21, "Danh sách GVCN", 90, "0".repeat(64))); return new ManagedFiles.Pdf(90, "x.pdf", hash, bytes); });
@@ -169,6 +169,13 @@ class BghSigningServiceTest {
     @Test void unknownWithoutReceiptCannotBeReplayed() {
         var work = work("unknown", "SIGNING_RESULT_UNKNOWN"); when(repo.latestWork(30)).thenReturn(Optional.of(work));
         assertThatThrownBy(() -> service.doiSoat(principal, () -> 1L, this::reconcileCommand)).hasMessage("RECONCILIATION_UNAVAILABLE"); assertThat(triggered).isEmpty();
+    }
+    @Test void differentBghUserCannotAdoptAcceptedConsent(){
+        var work=work("storage","STORAGE_UNAVAILABLE");when(repo.latestWork(30)).thenReturn(Optional.of(work));when(repo.canReconcile(work)).thenReturn(true);
+        when(ref.quyen(any())).thenReturn(new Actor(99,principal.accountId().toString(),true,false,false,false,true));
+        assertThat(service.hoSo(principal,()->1L).yeuCauKy().canReconcile()).isFalse();
+        assertThatThrownBy(()->service.doiSoat(principal,()->1L,this::reconcileCommand)).hasMessage("PERMISSION_DENIED");
+        verify(repo,never()).resumePostReceipt(anyLong(),any(),any());verify(repo,never()).releaseForNewConsent(anyLong(),any(),any());
     }
     WorkRow work(String phase, String error) { return new WorkRow(50, 30, 40, UUID.randomUUID(), 90, hash, phase, "unknown".equals(phase), null, null, principal, error); }
 }

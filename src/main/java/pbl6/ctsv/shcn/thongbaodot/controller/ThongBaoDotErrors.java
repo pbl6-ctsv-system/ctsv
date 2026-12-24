@@ -12,7 +12,7 @@ import pbl6.ctsv.shcn.dotsinhhoat.exception.DotFailure;
 import pbl6.ctsv.shcn.thongbaodot.exception.ThongBaoDotFailure;
 @RestControllerAdvice(assignableTypes=ThongBaoDotController.class)
 public class ThongBaoDotErrors {
- @ExceptionHandler(ThongBaoDotFailure.class) ResponseEntity<ProblemDetail> failure(ThongBaoDotFailure e,HttpServletRequest r){return problem(e.status(),e.code(),r);}
+ @ExceptionHandler(ThongBaoDotFailure.class) ResponseEntity<ProblemDetail> failure(ThongBaoDotFailure e,HttpServletRequest r){var result=problem(e.status(),e.code(),r);if(e.authzAction()!=null)result.getBody().setProperty("authzAction",e.authzAction());return result;}
  @ExceptionHandler(AuthFailure.class) ResponseEntity<ProblemDetail> auth(AuthFailure e,HttpServletRequest r){return problem(e.status(),e.code(),r);}
  @ExceptionHandler(FoundationAccess.Failure.class) ResponseEntity<ProblemDetail> access(FoundationAccess.Failure e,HttpServletRequest r){return problem(e.status(),e.code(),r);}
  @ExceptionHandler(DotFailure.class) ResponseEntity<ProblemDetail> dot(DotFailure e,HttpServletRequest r){return problem(e.status(),e.code(),r);}

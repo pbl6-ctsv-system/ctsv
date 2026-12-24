@@ -35,7 +35,7 @@ class PhanCongTongHopWorkflowTest {
     final Actor writer=new Actor(5,"synthetic-cv",true,true,true,false,false);
     final Actor deputy=new Actor(6,"synthetic-pp",true,false,false,true,false);
     final FoundationAccess identity=mock(FoundationAccess.class);
-    final PhanCongTongHopReferencePort ref=mock(PhanCongTongHopReferencePort.class);
+    final PhanCongTongHopReferencePort ref=mock(PhanCongTongHopReferencePort.class,CALLS_REAL_METHODS);
     final PhanCongTongHopRepository repo=mock(PhanCongTongHopRepository.class);
     final ManagedFiles files=mock(ManagedFiles.class);
     final PhanCongTongHopPdfGenerator pdf=mock(PhanCongTongHopPdfGenerator.class);
@@ -106,7 +106,7 @@ class PhanCongTongHopWorkflowTest {
     }
     @Test void authorizationIsCheckedAgainBeforeConfirmingPreview(){
         previewDocument();when(files.describe(90)).thenAnswer(a->{when(ref.quyen(any())).thenReturn(deputy);return new ManagedFiles.Info(90,5L,"test.pdf",3,"hash",true);});
-        assertThatThrownBy(()->service.trinh(principal,1,this::cmd)).hasMessage("FORBIDDEN");verify(repo,never()).submit(anyLong(),any(),any(),any());
+        assertThatThrownBy(()->service.trinh(principal,1,this::cmd)).hasMessage("PERMISSION_DENIED");verify(repo,never()).submit(anyLong(),any(),any(),any());
     }
     @Test void changedDataDuringFileCheckBlocksConfirmation(){
         previewDocument();when(files.describe(90)).thenAnswer(a->{when(root.getGhiChu()).thenReturn("Nội dung mới");return new ManagedFiles.Info(90,5L,"test.pdf",3,"hash",true);});
@@ -114,10 +114,10 @@ class PhanCongTongHopWorkflowTest {
     }
     @Test void newActiveClassDuringUploadBlocksCommit(){when(files.store(any(),anyLong(),any(),any())).thenAnswer(a->{when(ref.lopHoatDong()).thenReturn(List.of(new LopThamChieu("L1","Lớp 1","A","Khoa A"),new LopThamChieu("L2","Lớp 2","A","Khoa A")));return new ManagedFiles.Info(90,5L,"test.pdf",3,"hash",true);});assertThatThrownBy(()->service.xemTruoc(principal,1,this::cmd)).isInstanceOf(PhanCongTongHopFailure.class);verify(repo,never()).createDocument(any(),anyLong(),anyLong(),any(),any());}
     @Test void changedTeacherDisplayNameDuringRenderRejectsMismatchedPdf(){when(pdf.render(any())).thenAnswer(a->{when(ref.boSungTen(anyList())).thenReturn(List.of(new DongTongHopLopDTO("11","A","Khoa A","L1","Lớp 1","GV1","Tên đã cập nhật",null)));return new byte[]{1};});assertThatThrownBy(()->service.xemTruoc(principal,1,this::cmd)).hasMessage("VERSION_CONFLICT");verify(repo,never()).submit(anyLong(),any(),any(),any());}
-    @Test void capabilityRevokedDuringUploadIsRechecked(){when(files.store(any(),anyLong(),any(),any())).thenAnswer(a->{when(ref.quyen(any())).thenReturn(deputy);return new ManagedFiles.Info(90,5L,"test.pdf",3,"hash",true);});assertThatThrownBy(()->service.xemTruoc(principal,1,this::cmd)).hasMessage("FORBIDDEN");verify(repo,never()).submit(anyLong(),any(),any(),any());}
+    @Test void capabilityRevokedDuringUploadIsRechecked(){when(files.store(any(),anyLong(),any(),any())).thenAnswer(a->{when(ref.quyen(any())).thenReturn(deputy);return new ManagedFiles.Info(90,5L,"test.pdf",3,"hash",true);});assertThatThrownBy(()->service.xemTruoc(principal,1,this::cmd)).hasMessage("PERMISSION_DENIED");verify(repo,never()).submit(anyLong(),any(),any(),any());}
     @Test void staleTokenDoesNotRenderOrUpload(){when(root.getPhienBanGhi()).thenReturn(new byte[]{1,0,0,0,0,0,0,0});assertThatThrownBy(()->service.xemTruoc(principal,1,this::cmd)).hasMessage("VERSION_CONFLICT");verifyNoInteractions(pdf,files);}
     @Test void replacedSourceBlocksRendering(){when(repo.sources(1)).thenReturn(List.of(new NguonKhoaDTO("9","A",null,1,"DA_THAY_THE",null,false)));assertThatThrownBy(()->service.xemTruoc(principal,1,this::cmd)).hasMessage("SHCN_NGUON_KHOA_DA_THAY_THE");verifyNoInteractions(pdf,files);}
-    @Test void unauthorizedCallerCannotParseOrInspectObject(){when(ref.quyen(any())).thenReturn(new Actor(1,"no",false,false,false,false,false));assertThatThrownBy(()->service.xemTruoc(principal,1,()->{throw new AssertionError("must not parse");})).hasMessage("FORBIDDEN");verify(repo,never()).lock(anyLong());}
+    @Test void unauthorizedCallerCannotParseOrInspectObject(){when(ref.quyen(any())).thenReturn(new Actor(1,"no",false,false,false,false,false));assertThatThrownBy(()->service.xemTruoc(principal,1,()->{throw new AssertionError("must not parse");})).hasMessage("PERMISSION_DENIED");verify(repo,never()).lock(anyLong());}
     @Test void sourceInheritanceMustBeSameYearAndImmutable(){when(repo.nextVersion(anyString())).thenReturn(2);assertThatThrownBy(()->service.thucHien(principal,Quyen.PREPARE,a->service.tao(a,new TaoNhap("2026-2027",null,1L,null)))).hasMessage("SHCN_NGUON_KE_THUA_KHONG_HOP_LE");verify(repo,never()).create(any());}
     @Test void returnedVersionCannotBeEdited(){state.set("BI_TRA_LAI");assertThatThrownBy(()->service.thucHien(principal,Quyen.PREPARE,a->service.luu(a,1,cmd()))).hasMessage("SHCN_TRANG_THAI_KHONG_HOP_LE");verify(repo,never()).save(anyLong(),any(),any(),any(),any());}
     @Test void deputyApprovalCreatesReviewAndSigningWithinOneTransaction(){waiting();assertThat(approval.xacNhan(principal,1,this::cmd).trangThai()).isEqualTo("CHO_BGH_KY");verify(signing).prepare(eq(21L),eq(6L),any(),any());verify(repo).review(eq(21L),eq(6L),eq(true),isNull(),any());verify(repo).audit(6,"SHCN_TONG_HOP_DEPUTY_CONFIRM",1,null);}
@@ -126,7 +126,7 @@ class PhanCongTongHopWorkflowTest {
     @Test void fileNotReadyBlocksApproval(){waiting();when(files.describe(90)).thenReturn(new ManagedFiles.Info(90,5L,"test.pdf",3,"hash",false));assertThatThrownBy(()->approval.xacNhan(principal,1,this::cmd)).hasMessage("FILE_NOT_READY");verifyNoInteractions(signing);verify(repo,never()).approve(anyLong(),any(),any(),anyBoolean(),any(),any());}
     @Test void returnRecordsReasonWithoutSigningOrReopening(){waiting();var cmd=new Lenh(token,null,null,"Thiếu thông tin khoa");assertThat(approval.traLai(principal,1,()->cmd).trangThai()).isEqualTo("BI_TRA_LAI");verify(repo).review(eq(21L),eq(6L),eq(false),eq(cmd.lyDoTraLai()),any());verifyNoInteractions(signing);}
     @Test void replayAfterConfirmIsRejected(){waiting();approval.xacNhan(principal,1,this::cmd);assertThatThrownBy(()->approval.traLai(principal,1,this::cmd)).hasMessage("SHCN_TRANG_THAI_KHONG_HOP_LE");verify(repo,times(1)).approve(anyLong(),any(),any(),anyBoolean(),any(),any());}
-    @Test void writerCannotConfirmOrReturn(){assertThatThrownBy(()->approval.xacNhan(principal,1,this::cmd)).hasMessage("FORBIDDEN");assertThatThrownBy(()->approval.traLai(principal,1,this::cmd)).hasMessage("FORBIDDEN");verifyNoInteractions(signing);}
+    @Test void writerCannotConfirmOrReturn(){assertThatThrownBy(()->approval.xacNhan(principal,1,this::cmd)).hasMessage("PERMISSION_DENIED");assertThatThrownBy(()->approval.traLai(principal,1,this::cmd)).hasMessage("PERMISSION_DENIED");verifyNoInteractions(signing);}
     @Test void filePolicyRequiresSchoolReadAndExactBusinessLink(){var policy=new ShcnTongHopFileReadPolicy(ref,repo);when(repo.ownsFile(90)).thenReturn(true);when(repo.fileStates(90)).thenReturn(List.of("NHAP"));var who=new FoundationAccess.Identity(5,null,principal);assertThat(policy.canRead(90,who)).isTrue();assertThat(policy.canRead(91,who)).isFalse();when(ref.quyen(who)).thenReturn(new Actor(1,"head",false,false,false,false,false));assertThatThrownBy(()->policy.canRead(90,who)).isInstanceOf(FoundationAccess.Failure.class).hasMessage("NOT_FOUND");}
     @Test void fileMetadataReadNeverRunsUnderBusinessLocks(){waiting();approval.xacNhan(principal,1,this::cmd);verify(files,times(2)).describe(90);}
     @Test void deputyCannotReadDraftThroughDetailOrResolveItsFile(){

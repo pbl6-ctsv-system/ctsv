@@ -36,14 +36,14 @@ class MinutesSigningFixture {
     final Instant now=Instant.parse("2026-12-22T00:00:00Z");
     final Map<Long,ManagedFiles.Pdf> pdfs=new HashMap<>();
     final Map<UUID,byte[]> providerFiles=new HashMap<>();
-    final List<KyBienBanEntities.Step> steps=new ArrayList<>();
+    final List<KyBienBanState.Step> steps=new ArrayList<>();
     final List<NhatKyHocBongWriter.SuKien> events=new ArrayList<>();
     final Map<Long,AuthAccess.Principal> principals=new HashMap<>();
     final UUID e=UUID.randomUUID(),c=UUID.randomUUID(),category=UUID.randomUUID();
     final KyBienBanAccess access;
     final KyBienBanService service;
     final KyBienBanRepository.Source source;
-    KyBienBanEntities.Request request;
+    KyBienBanState.Request request;
     boolean permitted=true;
     long sequence=1000;
     final PlatformTransactionManager manager=new AbstractPlatformTransactionManager(){
@@ -70,7 +70,7 @@ class MinutesSigningFixture {
         when(repo.prepared(anyLong(),any())).thenAnswer(i->request!=null&&request.actor==(Long)i.getArgument(0)&&request.key.equals(i.getArgument(1))?Optional.of(request):Optional.empty());
         when(repo.command(anyLong(),any())).thenAnswer(i->steps.stream().filter(s->Objects.equals(s.actor,i.getArgument(0))&&Objects.equals(s.key,i.getArgument(1))).findFirst());
         when(repo.reviewOf(anyLong())).thenReturn(8L);
-        doAnswer(i->{Object v=i.getArgument(0);if(v instanceof KyBienBanEntities.Request q){q.id=100L;q.version=new byte[8];request=q;}else{var s=(KyBienBanEntities.Step)v;s.id=100L+s.order;steps.add(s);}return null;}).when(repo).save(any());
+        doAnswer(i->{Object v=i.getArgument(0);if(v instanceof KyBienBanState.Request q){q.id=100L;q.version=new byte[8];request=q;}else{var s=(KyBienBanState.Step)v;s.id=100L+s.order;steps.add(s);}return null;}).when(repo).save(any());
         doAnswer(i->{request.version=java.nio.ByteBuffer.allocate(8).putLong(++sequence).array();return null;}).when(repo).touch(any());
         doAnswer(i->{var event=(NhatKyHocBongWriter.SuKien)i.getArgument(0);assertThat(event.vaiTroId()).isNotNull();events.add(event);return null;}).when(audit).ghi(any());
         byte[] original;try(var doc=new PDDocument();var out=new ByteArrayOutputStream()){doc.addPage(new PDPage());doc.save(out);original=out.toByteArray();}

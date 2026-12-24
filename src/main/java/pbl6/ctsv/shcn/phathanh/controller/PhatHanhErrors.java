@@ -12,7 +12,7 @@ import pbl6.ctsv.shcn.shared.access.ShcnParticipantRolePort;
 
 @RestControllerAdvice(assignableTypes=PhatHanhDotController.class)
 public class PhatHanhErrors {
- @ExceptionHandler(PhatHanhFailure.class) ResponseEntity<ProblemDetail> publishing(PhatHanhFailure e,HttpServletRequest r){return problem(e.status(),e.code(),r,e.classes());}
+ @ExceptionHandler(PhatHanhFailure.class) ResponseEntity<ProblemDetail> publishing(PhatHanhFailure e,HttpServletRequest r){var result=problem(e.status(),e.code(),r,e.classes());if(e.authzAction()!=null)result.getBody().setProperty("authzAction",e.authzAction());return result;}
  @ExceptionHandler(AuthFailure.class) ResponseEntity<ProblemDetail> auth(AuthFailure e,HttpServletRequest r){return problem(e.status(),e.code(),r,List.of());}
  @ExceptionHandler(FoundationAccess.Failure.class) ResponseEntity<ProblemDetail> access(FoundationAccess.Failure e,HttpServletRequest r){return problem(e.status(),e.code(),r,List.of());}
  @ExceptionHandler(DotFailure.class) ResponseEntity<ProblemDetail> dot(DotFailure e,HttpServletRequest r){var response=problem(e.status(),e.code(),r,List.of());if(!e.errors().isEmpty())response.getBody().setProperty("errors",e.errors());return response;}

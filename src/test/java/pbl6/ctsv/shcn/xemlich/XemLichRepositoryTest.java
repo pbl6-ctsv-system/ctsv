@@ -14,10 +14,10 @@ import static org.mockito.Mockito.*;
 
 /** Boundary/empty-page behavior only. SQL semantics still require SQL Server integration tests. */
 class XemLichRepositoryTest {
- final JdbcTemplate jdbc=mock(JdbcTemplate.class);final XemLichRepository repo=new XemLichRepository(jdbc,new ObjectMapper(),"SIS");
+ final JdbcTemplate jdbc=mock(JdbcTemplate.class);final XemLichRepository repo=new XemLichRepository(jdbc,new ObjectMapper(),"SIS",pbl6.ctsv.shcn.shared.access.ShcnAuthzTestFixtures.secretaryOnly());
  @AfterEach void reset(){TransactionSynchronizationManager.setActualTransactionActive(false);}
  @Test void LICH01_REPO_01_rejectsCallsOutsideTransaction(){assertThatThrownBy(repo::source).isInstanceOf(IllegalStateException.class);verifyNoInteractions(jdbc);}
- @Test void LICH01_REPO_02_missingSourceConfiguration503(){TransactionSynchronizationManager.setActualTransactionActive(true);assertThatThrownBy(()->new XemLichRepository(jdbc,new ObjectMapper(),null).source()).isInstanceOfSatisfying(XemLichFailure.class,e->assertThat(e.status()).isEqualTo(503));verifyNoInteractions(jdbc);}
+ @Test void LICH01_REPO_02_missingSourceConfiguration503(){TransactionSynchronizationManager.setActualTransactionActive(true);assertThatThrownBy(()->new XemLichRepository(jdbc,new ObjectMapper(),null,pbl6.ctsv.shcn.shared.access.ShcnAuthzTestFixtures.secretaryOnly()).source()).isInstanceOfSatisfying(XemLichFailure.class,e->assertThat(e.status()).isEqualTo(503));verifyNoInteractions(jdbc);}
  @Test void LICH01_REPO_03_ambiguousSource503(){TransactionSynchronizationManager.setActualTransactionActive(true);when(jdbc.query(anyString(),any(RowMapper.class),eq("SIS"))).thenReturn(List.of(1L,2L));assertThatThrownBy(repo::source).isInstanceOf(XemLichFailure.class);}
  @Test void LICH01_REPO_04_noStudentClassDoesNotQuerySchedules(){TransactionSynchronizationManager.setActualTransactionActive(true);assertThat(repo.page(1,new Scope(true,null,Set.of(),Map.of(),false),new Query(null,null,Mode.TAT_CA,0,25))).isEqualTo(new DataPage(List.of(),0));verifyNoInteractions(jdbc);}
  @Test void LICH01_REPO_05_pageBeyondTotalKeepsCountWithoutHydration(){TransactionSynchronizationManager.setActualTransactionActive(true);when(jdbc.queryForObject(anyString(),eq(Long.class),any(Object[].class))).thenReturn(2L);assertThat(repo.page(1,new Scope(false,"A",Set.of(),Map.of(),false),new Query(null,null,Mode.TAT_CA,1,25))).isEqualTo(new DataPage(List.of(),2));verify(jdbc,never()).query(anyString(),any(RowMapper.class),any(Object[].class));}

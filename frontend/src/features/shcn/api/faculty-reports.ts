@@ -12,7 +12,7 @@ export function facultyReportsApi(client:AuthClient){
   access:async(signal?:AbortSignal):Promise<ReportAccess>=>{
    const [scope,self]=await Promise.all([mySchedulesApi(client).permissions(signal),get<{functions:{code:string;active:boolean}[]}>('/api/xac-thuc/toi',signal)]);
    const active=new Set(self.functions.filter(f=>f.active===true).map(f=>f.code));
-   return {read:scope.baoCaoKhoa===true,canPrepare:active.has('shcn.baoCaoKhoa.prepare'),canSignThuKy:active.has('shcn.baoCaoKhoa.signThuKy'),canSignTruongKhoa:active.has('shcn.baoCaoKhoa.signTruongKhoa')};
+   return {read:scope.baoCaoKhoa===true,canPrepare:active.has('shcn.baoCaoKhoa.prepare'),canSignThuKy:active.has('shcn.baoCaoKhoa.signThuKy'),canSignTruongKhoa:scope.kyBaoCaoKhoa===true};
   },
   contexts:async(signal?:AbortSignal):Promise<ReportContext[]>=>{
    const data=await get<{items:ReportContext[]}>(`${base}/ngu-canh`,signal),seen=new Set<string>();
@@ -38,6 +38,6 @@ export function facultyReportsApi(client:AuthClient){
 }
 export type FacultyReportsApi=ReturnType<typeof facultyReportsApi>;
 export async function probeFacultyReportAccess(client:AuthClient,signal?:AbortSignal){
- try{const result=await mySchedulesApi(client).permissions(signal);return {read:result.baoCaoKhoa===true,error:false,sessionEnded:false};}
+ try{const result=await mySchedulesApi(client).permissions(signal);return {read:result.baoCaoKhoa===true,error:result.vaiTroDongSanSang===false&&result.baoCaoKhoa!==true,sessionEnded:false};}
  catch(error){const status=(error as {status?:number}).status;return {read:false,error:status!==401&&status!==403,sessionEnded:status===401};}
 }

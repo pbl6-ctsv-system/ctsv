@@ -8,8 +8,8 @@ Nguồn: owner yêu cầu đối chiếu BM_CNL_01 và xem PDF render từ cấu
 
 | Domain | Function | Description | URL/API | Method | Authorization | Header | RequestParam | RequestBody | Response | Reference |
 |---|---|---|---|---|---|---|---|---|---|---|
-| SHCN | Mẫu biên bản | Xem PDF cấu hình đã lưu | `/api/shcn/dot-sinh-hoat/{dotId}/mau-bien-ban/xem-truoc-pdf` | GET | `shcn.dot.read`, scope global | Bearer | `bieuMau?` | — | 200 application/pdf, inline | Owner 13/12/2026 |
-| SHCN | Mẫu biên bản | Xem PDF cấu hình đang chỉnh | cùng URL | POST | `shcn.dot.prepare`, scope global | Bearer, application/json | `bieuMau?` | `MauInput` hiện có: `{expectedVersion,tenMau,muc,cauHinhHanhChinh?}` | 200 application/pdf, inline | Owner 13/12/2026 |
+| SHCN | Mẫu biên bản | Xem PDF cấu hình đã lưu | `/api/shcn/dot-sinh-hoat/{dotId}/mau-bien-ban/xem-truoc-pdf` | GET | `shcn.dot.manage`, scope global | Bearer | `bieuMau?` | — | 200 application/pdf, inline | Owner 13/12/2026 |
+| SHCN | Mẫu biên bản | Xem PDF cấu hình đang chỉnh | cùng URL | POST | `shcn.dot.manage`, scope global | Bearer, application/json | `bieuMau?` | `MauInput` hiện có: `{expectedVersion,tenMau,muc,cauHinhHanhChinh?}` | 200 application/pdf, inline | Owner 13/12/2026 |
 
 `bieuMau` nhận duy nhất `BM_CNL_01`/`BM_CNL_02`; query có ưu tiên cao hơn mã trong JSON cũ. Thiếu query dùng mã hành chính của caller cũ/cấu hình đã lưu, fallback `BM_CNL_01`. Query lặp, rỗng, sai mã hoặc key lạ trả 400 VALIDATION_ERROR. Tên tải tương ứng `mau-bm-cnl-01-shcn-{dotId}.pdf`/`mau-bm-cnl-02-shcn-{dotId}.pdf`. Chuyển chế độ không lưu cấu hình hoặc làm dirty form.
 

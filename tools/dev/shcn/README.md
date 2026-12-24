@@ -1,5 +1,9 @@
 # SHCN DEV seed — v1.5.0 (Pha 2, V81)
 
+## Tài khoản SIS và Authz hiện tại — 23/12/2026
+
+DEV đã có V127, 19.893 tài khoản SIS mới và quyền SHCN chuẩn theo danh sách owner duyệt. Dùng [runbook tài khoản và phân quyền hiện tại](../../../docs/shcn/authz-rollout-20261223.md) cho `Provision-SisAccounts.ps1`, `Complete-AuthzDev.ps1`, các lệnh kiểm HTTPS/Chrome và `Get-SisDevCredential.ps1`. Owner chốt chưa lập dữ liệu phân công SHCN. Các mục seed/demo bên dưới ghi bộ dữ liệu synthetic và trạng thái lịch sử trước khi làm mới nguồn SIS.
+
 ## Seed DEMO tổng hợp kiến nghị — owner 16/12/2026
 
 `seed-kien-nghi-demo.ps1` v1.0.0 đã tạo đợt **10069** riêng cho `dev.chuyenvien`: 36 GOC/3 lớp/2 Khoa, 4 đơn vị xử lý DEMO, 8 dòng đã gán và 2 nhóm đã gộp (38 dòng inbox). Dùng `plan|seed|status|smoke`; browser `smoke-kien-nghi-demo.ps1`. Guard/ledger/audit/transaction, READY chạy lại no-op, không reset thay đổi người dùng. Bảo vệ 23 nhóm cũ, không đổi báo cáo8 hoặc hồ sơ CA. Trạng thái đã nộp là mô phỏng cho phân loại; không tạo PDF/chữ ký giả. [URL, lệnh, ca thử và bằng chứng](../../../docs/shcn/kien-nghi-demo-20261216.md).

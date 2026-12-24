@@ -51,6 +51,6 @@ class DotAudienceServiceTest {
         assertThrows(IllegalStateException.class,()->f.service.execute(f.principal,Action.PREPARE,a->f.service.create(a,c)));assertEquals(1,f.manager.rollbacks);assertEquals(0,f.manager.commits);verify(f.repository,never()).audit(anyLong(),any(),anyLong());
     }
     @Test void revokedPermissionBlocksAudienceWrites(){
-        when(f.reference.permissions(f.identity)).thenReturn(new Quyen(true,false,true));assertEquals("FORBIDDEN",assertThrows(DotFailure.class,()->f.service.execute(f.principal,Action.PREPARE,a->f.service.create(a,input(groups)))).code());verifyNoInteractions(f.repository);
+        f.grant("shcn.thongBaoDot.approveSign");assertEquals("PERMISSION_DENIED",assertThrows(DotFailure.class,()->f.service.execute(f.principal,Action.PREPARE,a->f.service.create(a,input(groups)))).code());verifyNoInteractions(f.repository);
     }
 }

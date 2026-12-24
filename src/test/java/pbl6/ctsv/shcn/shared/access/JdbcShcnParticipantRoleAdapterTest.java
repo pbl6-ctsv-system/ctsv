@@ -52,7 +52,7 @@ class JdbcShcnParticipantRoleAdapterTest {
         when(row.getString(5)).thenReturn("Synthetic student");
         when(row.getString(6)).thenReturn(null);
         when(row.getString(7)).thenReturn("L01");
-        when(jdbc.query(contains("u.dia_chi_email"), any(RowMapper.class), eq(1L), eq(2L), eq(1L),
+        when(jdbc.query(contains("u.dia_chi_email"), any(RowMapper.class), eq(1L), eq(2L), eq(1L),eq(2L),eq(1L),
                 eq(1L), anyString(), anyString())).thenAnswer(call ->
                     List.of(call.getArgument(1, RowMapper.class).mapRow(row, 0)));
         var result = adapter("SIS").findActiveClassPresidentsByClasses("2610", List.of("L01"));
@@ -63,6 +63,10 @@ class JdbcShcnParticipantRoleAdapterTest {
     }
     @Test void participantBeanFollowsTheExistingModuleToggle(){
         var runner=new ApplicationContextRunner().withUserConfiguration(ShcnParticipantAccessConfiguration.class)
+            .withBean(org.springframework.transaction.PlatformTransactionManager.class,()->mock(org.springframework.transaction.PlatformTransactionManager.class))
+             .withBean(pbl6.ctsv.foundation.api.FoundationAuthzPort.class,()->mock(pbl6.ctsv.foundation.api.FoundationAuthzPort.class))
+            .withBean(pbl6.ctsv.foundation.api.FoundationSyncReadPort.class,()->mock(pbl6.ctsv.foundation.api.FoundationSyncReadPort.class))
+            .withBean(pbl6.ctsv.foundation.api.StaffReferenceSource.class,()->mock(pbl6.ctsv.foundation.api.StaffReferenceSource.class))
             .withBean(JdbcTemplate.class,()->jdbc).withBean(ObjectMapper.class,ObjectMapper::new);
         runner.withPropertyValues("ctsv.shcn.persistence.enabled=false").run(c->assertThat(c).doesNotHaveBean(ShcnParticipantRolePort.class));
         runner.withPropertyValues("ctsv.shcn.persistence.enabled=true").run(c->assertThat(c).hasSingleBean(ShcnParticipantRolePort.class));

@@ -35,7 +35,7 @@ import pbl6.ctsv.shcn.shared.signing.PhanCongSigningOptions;
 @ConditionalOnProperty(name="ctsv.shcn.persistence.enabled",havingValue="true")
 public class PhanCongTongHopConfiguration {
     @Bean PhanCongTongHopRequests shcnTongHopRequests(ObjectMapper json){return new PhanCongTongHopRequests(json);}
-    @Bean PhanCongTongHopReferencePort shcnTongHopReference(JdbcTemplate jdbc,PhanCongKhoaSettings settings){return new JdbcPhanCongTongHopReference(jdbc,settings);}
+    @Bean PhanCongTongHopReferencePort shcnTongHopReference(JdbcTemplate jdbc,PhanCongKhoaSettings settings,pbl6.ctsv.foundation.api.FoundationAuthzPort authz){return new JdbcPhanCongTongHopReference(jdbc,settings,authz);}
     @Bean PhanCongTongHopPdfGenerator shcnTongHopPdf(){return new PhanCongTongHopPdfGenerator();}
     @Bean PhanCongTongHopService shcnTongHopService(PlatformTransactionManager manager,FoundationAccess identity,PhanCongTongHopReferencePort ref,PhanCongTongHopRepository repo,ObjectProvider<ManagedFiles> files,PhanCongTongHopPdfGenerator pdf,ObjectMapper json){return new PhanCongTongHopService(manager,identity,ref,repo,files.getIfAvailable(),pdf,Clock.systemUTC(),json);}
     @Bean TongHopSigningInitRepository shcnTongHopSigningInit(JdbcTemplate jdbc){return new TongHopSigningInitRepository(jdbc);}

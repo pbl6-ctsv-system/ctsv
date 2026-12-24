@@ -9,6 +9,9 @@ import org.springframework.transaction.support.*;
 import org.springframework.transaction.*;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.foundation.api.FoundationAccess;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort;
+import pbl6.ctsv.foundation.api.FoundationAuthzPort.*;
+import pbl6.ctsv.shcn.shared.access.ShcnSchedulingAccess;
 import pbl6.ctsv.shcn.dotsinhhoat.dto.DotDtos.CauHinh;
 import pbl6.ctsv.shcn.dotsinhhoat.entity.DotSinhHoat;
 import pbl6.ctsv.shcn.dotsinhhoat.repository.DotRepository;
@@ -36,20 +39,27 @@ class LichHopServiceTest {
     final GvcnTimetablePort teachers=mock(GvcnTimetablePort.class);final RoomAllocationPort rooms=mock(RoomAllocationPort.class);
     final LocalTx manager=new LocalTx();final List<Job> jobs=new ArrayList<>();
     final LichHopSchedulingProperties settings=new LichHopSchedulingProperties();
+    final FoundationAuthzPort authz=mock(FoundationAuthzPort.class);
+    final ShcnSchedulingAccess permissions=new ShcnSchedulingAccess(authz);
+    void grant(String... codes){
+        var allowed=Set.of(codes);
+        when(authz.checkManagement(eq(31L),eq(SubsystemCode.SHCN),anyString())).thenAnswer(call->
+            allowed.contains(call.getArgument(2))?AuthorizationDecision.allow():AuthorizationDecision.deny(DenialReason.PERMISSION_DENIED));
+    }
     LichHopService service;DotSinhHoat root;
     @BeforeEach void setup(){
         root=DotSinhHoat.nhap(new CauHinh("2610","Synthetic",11,12,List.of()),4,"CV",OffsetDateTime.now(clock));ReflectionTestUtils.setField(root,"id",7L);
-        when(access.identify(principal,true)).thenReturn(identity);when(reference.permissions(identity)).thenReturn(new Permissions(true,true));when(reference.sourceId()).thenReturn(9L);
+        when(access.identify(principal,true)).thenReturn(identity);grant("shcn.lichHop.manage");when(reference.sourceId()).thenReturn(9L);
         when(dots.find(eq(7L),anyBoolean())).thenReturn(root);when(repo.rows(7,9)).thenReturn(List.of(row(1,"CHUA_XEP_LICH","ONLINE")));
         when(repo.row(eq(7L),anyLong(),eq(9L))).thenAnswer(c->row(c.getArgument(1),"CHUA_XEP_LICH","ONLINE"));
         when(repo.statistics(7,11,12)).thenReturn(new Statistics(1,0,0,1,0,0,0,1));
         service=create(job->{assertThat(manager.commits).isPositive();jobs.add(job);});
     }
-    LichHopService create(Consumer<Job> dispatch){return new LichHopService(manager,access,reference,dots,repo,teachers,rooms,settings,clock,dispatch);}
+    LichHopService create(Consumer<Job> dispatch){return new LichHopService(manager,access,reference,dots,repo,teachers,rooms,settings,clock,dispatch,permissions);}
     Row row(long id,String state,String mode){return new Row(id,7,"L"+id,"Lớp", "102","Khoa","GV","GVCN",mode,day,day, "DA_XEP_LICH".equals(state)?day:null,"DA_XEP_LICH".equals(state)?11:null,"DA_XEP_LICH".equals(state)?12:null,null,null,state,null,null,token);}
     AcceptedRun start(){return service.execute(principal,true,a->service.start(a,7,new Start("XEP_LAI_TOAN_BO")));}
-    @Test void deniesPermissionBeforeParsingOrRepositoryAccess(){when(reference.permissions(identity)).thenReturn(new Permissions(false,false));assertThatThrownBy(()->service.execute(principal,true,a->{throw new AssertionError("must not parse");})).hasMessage("FORBIDDEN");verifyNoInteractions(dots,repo,teachers,rooms);}
-    @Test void deputyReadsButCannotWrite(){when(reference.permissions(identity)).thenReturn(new Permissions(true,false));boolean allowed=service.execute(principal,false,a->a.permissions().schedule());assertThat(allowed).isFalse();assertThatThrownBy(this::start).hasMessage("FORBIDDEN");}
+    @Test void deniesPermissionBeforeParsingOrRepositoryAccess(){grant();assertThatThrownBy(()->service.execute(principal,true,a->{throw new AssertionError("must not parse");})).hasMessage("PERMISSION_DENIED");verifyNoInteractions(dots,repo,teachers,rooms);}
+    @Test void deputyReadsButCannotWrite(){grant("shcn.thongBaoDot.approveSign");boolean allowed=service.execute(principal,false,a->a.permissions().schedule());assertThat(allowed).isFalse();assertThatThrownBy(this::start).hasMessage("PERMISSION_DENIED");}
     @Test void durableRunningStateAndAuditPrecedeDispatchAfterCommit(){var result=start();assertThat(result.soLopDuaVaoXep()).isEqualTo(1);assertThat(jobs).hasSize(1);var order=inOrder(repo,teachers);order.verify(repo).globalLock(10000);order.verify(repo).rows(7,9);order.verify(teachers).loadBusySlots("2610",Set.of("GV"),day,day);order.verify(repo).begin(eq(7L),eq(List.of(1L)),anyString(),any());order.verify(repo).audit(eq(31L),eq("SHCN_LICH_HOP_AUTO_START"),eq(7L),anyString());}
     @Test void preflightMissingDataNeverAcceptsOrDispatches(){when(teachers.loadBusySlots(anyString(),anySet(),any(),any())).thenThrow(new SchedulingDataFailure("SHCN_THIEU_DU_LIEU_LOP_HOC_PHAN","missing"));assertThatThrownBy(this::start).isInstanceOf(SchedulingDataFailure.class);assertThat(jobs).isEmpty();verify(repo,never()).begin(anyLong(),anyList(),anyString(),any());}
     @Test void runningRoundBlocksAnotherStart(){when(repo.statistics(7,11,12)).thenReturn(new Statistics(1,0,0,0,1,0,0,1));assertThatThrownBy(this::start).hasMessage("SHCN_DANG_XEP_LICH");verify(repo,never()).begin(anyLong(),anyList(),anyString(),any());}
@@ -65,9 +75,33 @@ class LichHopServiceTest {
         when(repo.rows(7,9)).thenReturn(List.of(running));service.process(new Job(7,request,31,principal,null,null));
         verify(repo).complete(eq(7L),argThat(a->a.meetingId()==1&&day.equals(a.date())&&a.roomCode()==null&&a.error()==null),isNull(),eq(request),any());verify(rooms,never()).reserveRoom(anyLong(),anyLong(),anyString(),any(),any());
     }
-    @Test void revokedSchedulingGrantStopsWorkerBeforeAnyResultWrite(){when(reference.permissions(identity)).thenReturn(new Permissions(true,false));assertThatThrownBy(()->service.process(new Job(7,"request",31,principal,null,null))).hasMessage("FORBIDDEN");verify(repo,never()).complete(anyLong(),any(),any(),anyString(),any());}
+    @Test void jobCannotUseAnotherIdentity(){
+        var other=new FoundationAccess.Identity(32,null,principal);
+        when(access.identify(principal,true)).thenReturn(other);
+        assertThatThrownBy(()->service.process(new Job(7,"request",31,principal,null,null))).hasMessage("PERMISSION_DENIED");
+        verifyNoInteractions(repo,dots,authz,teachers,rooms);
+    }
+    @Test void revocationDuringPreflightPreventsRunAcceptance(){
+        when(teachers.loadBusySlots(anyString(),anySet(),any(),any())).thenAnswer(call->{grant();return List.of();});
+        assertThatThrownBy(this::start).hasMessage("PERMISSION_DENIED");
+        verify(repo,never()).begin(anyLong(),anyList(),anyString(),any());
+        assertThat(jobs).isEmpty();
+    }
+    @Test void revokedSchedulingGrantStopsWorkerBeforeAnyResultWrite(){grant("shcn.thongBaoDot.approveSign");assertThatThrownBy(()->service.process(new Job(7,"request",31,principal,null,null))).hasMessage("PERMISSION_DENIED");verifyNoInteractions(repo,dots,teachers,rooms);}
     @Test void offlineManualRejectsUnavailableRoom(){when(repo.row(7,1,9)).thenReturn(row(1,"CHUA_XEP_LICH","OFFLINE"));assertThatThrownBy(()->service.execute(principal,true,a->service.manual(a,7,1,new Manual(token,day,11,12,"F101")))).hasMessage("SHCN_PHONG_KHONG_KHA_DUNG");verify(repo,never()).manual(anyLong(),anyLong(),any(),any(),any());}
     @Test void watchdogUsesFiveMinuteCutoffAndSystemAudit(){when(repo.staleRequests(OffsetDateTime.now(clock).minusMinutes(5))).thenReturn(List.of(new LichHopRepository.Pending(7,"01234567-0000-0000-0000-000000000001")));when(repo.failRequest(anyLong(),anyString(),anyString(),any())).thenReturn(1);service.recoverStale();verify(repo).failRequest(eq(7L),anyString(),contains("5 phút"),any());verify(repo).audit(isNull(),eq("SHCN_LICH_HOP_AUTO_COMPLETED"),eq(7L),anyString());}
+    @Test void permissionRevokedDuringCalculationStopsWorkerBeforeReservationsOrCompletions(){
+        var pending=row(1,"DANG_XEP_LICH","ONLINE");
+        var running=new Row(pending.id(),7,pending.classCode(),null,"102",null,"GV",null,"ONLINE",day,day,null,null,null,null,null,"DANG_XEP_LICH","request",null,token);
+        when(repo.rows(7,9)).thenReturn(List.of(running));
+        when(teachers.loadHolidayDates(day,day)).thenAnswer(call->{
+            grant();
+            return Set.of();
+        });
+        assertThatThrownBy(()->service.process(new Job(7,"request",31,principal,null,null))).isInstanceOf(pbl6.ctsv.shcn.lichhop.exception.LichHopFailure.class);
+        verify(repo,never()).complete(anyLong(),any(),any(),anyString(),any());
+        verify(rooms,never()).reserveRoom(anyLong(),anyLong(),anyString(),any(),any());
+    }
     static class LocalTx extends AbstractPlatformTransactionManager {
         int commits;
         @Override protected Object doGetTransaction(){return new Object();}

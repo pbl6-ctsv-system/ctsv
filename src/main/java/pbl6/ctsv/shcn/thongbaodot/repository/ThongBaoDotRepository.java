@@ -69,17 +69,20 @@ public class ThongBaoDotRepository {
  public void delete(Stored stored,byte[] version){tx();int changed=jdbc.update("DELETE shcn.shcn_thong_bao_dot WHERE id=? AND phien_ban_ghi=? AND trang_thai='NHAP'",stored.root().getId(),version);if(changed!=1)throw new ThongBaoDotFailure(412,"VERSION_CONFLICT");changed(jdbc.update("UPDATE shcn.shcn_dot_sinh_hoat SET ngay_cap_nhat=SYSUTCDATETIME() WHERE id=? AND trang_thai IN('NHAP','BI_TRA_LAI')",stored.root().getMaDot()));em.clear();}
  private static void changed(int count){if(count!=1)throw conflict("VERSION_CONFLICT");}
  public void audit(long user,String action,long id){tx();jdbc.update("INSERT dbo.nhat_ky_thao_tac(su_kien_id,loai_chu_the_thao_tac,nguoi_dung_id,hanh_dong,loai_doi_tuong,doi_tuong_id,thoi_diem_tao) VALUES(?,N'user',?,?,N'shcn_thong_bao_dot',?,SYSUTCDATETIME())",UUID.randomUUID().toString(),user,action,Long.toString(id));}
- public boolean ownsFile(long file){tx();return signedFile(file,false)||Boolean.TRUE.equals(jdbc.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.van_ban v JOIN dbo.phien_ban_van_ban p ON p.van_ban_id=v.id WHERE v.ma_phan_he=N'SHCN' AND v.loai_van_ban=? AND p.tep_goc_id=?) THEN 1 ELSE 0 END",Boolean.class,DOCUMENT_TYPE,file));}
+ public boolean ownsFile(long file){tx();return signedFile(file,false,false)||Boolean.TRUE.equals(jdbc.queryForObject("SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.van_ban v JOIN dbo.phien_ban_van_ban p ON p.van_ban_id=v.id WHERE v.ma_phan_he=N'SHCN' AND v.loai_van_ban=? AND p.tep_goc_id=?) THEN 1 ELSE 0 END",Boolean.class,DOCUMENT_TYPE,file));}
  public boolean visibleFile(long file,boolean prepare){
-  tx();return signedFile(file,true)||Boolean.TRUE.equals(jdbc.queryForObject("""
+  tx();return signedFile(file,true,prepare)||Boolean.TRUE.equals(jdbc.queryForObject("""
    SELECT CASE WHEN EXISTS(SELECT 1 FROM shcn.shcn_thong_bao_dot t
     JOIN dbo.van_ban v ON CONVERT(varchar(36),v.ma_van_ban)=t.ma_ho_so_tai_lieu AND v.ma_phan_he=N'SHCN' AND v.loai_van_ban=?
     JOIN dbo.phien_ban_van_ban p ON p.van_ban_id=v.id
-    WHERE p.tep_goc_id=? AND (?=1 OR(t.trang_thai<>'NHAP' AND p.thoi_diem_chot IS NOT NULL))) THEN 1 ELSE 0 END
+    JOIN shcn.shcn_dot_sinh_hoat d ON d.id=t.ma_dot
+    WHERE p.tep_goc_id=? AND (?=1 OR(t.trang_thai<>'NHAP' AND p.thoi_diem_chot IS NOT NULL
+     AND d.trang_thai IN('CHO_PHO_PHONG_DUYET_KY','BI_TRA_LAI','DA_DUYET_KY','DA_PHAT_HANH')))) THEN 1 ELSE 0 END
    """,Boolean.class,DOCUMENT_TYPE,file,prepare?1:0));
  }
- private boolean signedFile(long file,boolean visible){
+ private boolean signedFile(long file,boolean visible,boolean prepare){
   String guard=visible?" AND t.id IS NOT NULL AND t.trang_thai IN('DA_DUYET_KY','DA_THAY_THE') AND q.trang_thai=N'completed' AND a.trang_thai_toan_ven=N'verified' AND a.trang_thai_kiem_tra_chu_ky=N'cryptographic_verified' AND n.duoc_chon=1":"";
+  if(visible&&!prepare)guard+=" AND EXISTS(SELECT 1 FROM shcn.shcn_dot_sinh_hoat d WHERE d.id=t.ma_dot AND d.trang_thai IN('CHO_PHO_PHONG_DUYET_KY','BI_TRA_LAI','DA_DUYET_KY','DA_PHAT_HANH'))";
   return Boolean.TRUE.equals(jdbc.queryForObject("""
    SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.van_ban v
     JOIN dbo.phien_ban_van_ban p ON p.van_ban_id=v.id

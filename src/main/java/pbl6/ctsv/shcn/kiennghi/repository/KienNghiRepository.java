@@ -5,7 +5,6 @@ import java.time.OffsetDateTime;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import pbl6.ctsv.foundation.api.FoundationAccess;
 import pbl6.ctsv.shcn.kiennghi.dto.KienNghiDtos.*;
 import pbl6.ctsv.shcn.kiennghi.entity.KienNghi;
 import pbl6.ctsv.shcn.kiennghi.exception.KienNghiFailure;
@@ -16,25 +15,23 @@ public class KienNghiRepository {
     private final JdbcTemplate jdbc;
     public KienNghiRepository(EntityManager em,JdbcTemplate jdbc){this.em=em;this.jdbc=jdbc;}
     private static void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Recommendations require transaction");}
-    public boolean allowed(FoundationAccess.Identity actor,String permission){
-        tx();Long count=jdbc.queryForObject("""
-            SELECT COUNT_BIG(*) FROM dbo.phan_quyen_nguoi_dung p WITH(HOLDLOCK)
-            JOIN dbo.vai_tro r WITH(HOLDLOCK) ON r.id=p.vai_tro_id AND r.dang_hoat_dong=1
-            JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.MaVaiTro=r.ma COLLATE Latin1_General_100_BIN2 AND ar.TrangThai=1
-            JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID AND av.TaiKhoanID=?
-            JOIN dbo.VaiTro_ChucNang vc WITH(HOLDLOCK) ON vc.VaiTroID=ar.ID
-            JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=vc.ChucNangID AND c.TrangThai=1
-            WHERE p.nguoi_dung_id=? AND p.ma_phan_he=N'SHCN' AND p.don_vi_id IS NULL
-              AND r.ma=N'shcn_chuyen_vien' COLLATE Latin1_General_100_BIN2
-              AND c.MaChucNang=? COLLATE Latin1_General_100_BIN2
-              AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-              AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-            """,Long.class,actor.principal().accountId().toString(),actor.userId(),permission);
-        return count!=null && count>0;
+    // Use the same server-side boundary for the picker and direct requests by ID.
+    private static final String PUBLISHED = """
+            d.trang_thai='DA_PHAT_HANH' AND EXISTS (
+                SELECT 1 FROM dbo.hoc_ky h WITH(HOLDLOCK)
+                WHERE h.ma=d.ma_hoc_ky COLLATE Latin1_General_100_BIN2
+                  AND h.he_thong_nguon_id=? AND h.dang_hien_dien_nguon=1)
+            """;
+    public List<PublishedRound> publishedRounds(long source){
+        tx();
+        return jdbc.query("SELECT d.id,d.ten_dot FROM shcn.shcn_dot_sinh_hoat d WHERE "+PUBLISHED+" ORDER BY d.id DESC",
+            (r,n)->new PublishedRound(Long.toString(r.getLong(1)),r.getString(2)),source);
     }
     /** A single lock order for assign/merge/edit/split; no UPDATE of immutable published round. */
     public boolean round(long source,long dot,boolean write){
-        tx();return !jdbc.query("SELECT d.id FROM shcn.shcn_dot_sinh_hoat d WITH("+(write?"UPDLOCK,HOLDLOCK":"HOLDLOCK")+") WHERE d.id=? AND EXISTS(SELECT 1 FROM dbo.hoc_ky h WITH(HOLDLOCK) WHERE h.ma=d.ma_hoc_ky COLLATE Latin1_General_100_BIN2 AND h.he_thong_nguon_id=? AND h.dang_hien_dien_nguon=1)",
+        tx();
+        String lock=write?"UPDLOCK,HOLDLOCK":"HOLDLOCK";
+        return !jdbc.query("SELECT d.id FROM shcn.shcn_dot_sinh_hoat d WITH("+lock+") WHERE d.id=? AND "+PUBLISHED,
             (r,n)->r.getLong(1),dot,source).isEmpty();
     }
     private static final String RECEIVED="""

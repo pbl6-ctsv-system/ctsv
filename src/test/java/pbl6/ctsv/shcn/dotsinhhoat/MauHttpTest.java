@@ -9,7 +9,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import pbl6.ctsv.auth.AuthAccess;
 import pbl6.ctsv.shcn.dotsinhhoat.controller.*;
-import pbl6.ctsv.shcn.dotsinhhoat.dto.DotDtos.Quyen;
 import pbl6.ctsv.shcn.dotsinhhoat.service.MauService;
 import pbl6.ctsv.shcn.dotsinhhoat.repository.MauRepository;
 import pbl6.ctsv.shcn.dotsinhhoat.validation.*;
@@ -20,7 +19,7 @@ class MauHttpTest {
  String body(){var n=json.createObjectNode().put("expectedVersion","AAAAAAAAAAE=").put("tenMau","Biên bản SHCN");var a=n.putArray("muc");for(var m:TemplateDictionary.defaults()){var item=(ObjectNode)json.valueToTree(m);item.remove("laMucHeThong");a.add(item);}return n.toString();}
  @Test void emptyDtoIs200WithDictionaryAndNoSideEffects()throws Exception{mvc.perform(get(url).header("Authorization","Bearer fixture")).andExpect(status().isOk()).andExpect(header().string("Cache-Control","private, no-store")).andExpect(jsonPath("$.daCoMau").value(false)).andExpect(jsonPath("$.id").isEmpty()).andExpect(jsonPath("$.dotVersion").value("AAAAAAAAAAE=")).andExpect(jsonPath("$.danhMuc.mucHeThong.length()").value(3));verify(repo,never()).save(anyLong(),any(),any(),any());}
  @Test void noTokenDoesNotReachIdentityOrRepository()throws Exception{mvc.perform(get(url)).andExpect(status().isUnauthorized());verifyNoInteractions(repo);}
- @Test void readOnlyCannotPutEvenWithValidBody()throws Exception{when(f.reference.permissions(f.identity)).thenReturn(new Quyen(true,false,true));mvc.perform(put(url).header("Authorization","Bearer fixture").contentType("application/json").content(body())).andExpect(status().isForbidden());verify(repo,never()).save(anyLong(),any(),any(),any());}
+ @Test void readOnlyCannotPutEvenWithValidBody()throws Exception{f.grant("shcn.thongBaoDot.approveSign");mvc.perform(put(url).header("Authorization","Bearer fixture").contentType("application/json").content(body())).andExpect(status().isForbidden());verify(repo,never()).save(anyLong(),any(),any(),any());}
  @Test void malformedOrDuplicateBodyReturns400()throws Exception{String duplicate="{\"tenMau\":\"x\","+body().substring(1);for(String s:new String[]{"{}",duplicate,body().replace("NGUOI_NHAP","OTHER")})mvc.perform(put(url).header("Authorization","Bearer fixture").contentType("application/json").content(s)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));}
  @Test void rejectsOversizedAndWrongContentType()throws Exception{mvc.perform(put(url).header("Authorization","Bearer fixture").contentType("text/plain").content(body())).andExpect(status().isUnsupportedMediaType());mvc.perform(put(url).header("Authorization","Bearer fixture").contentType("application/json").content(" ".repeat(1048577))).andExpect(status().isPayloadTooLarge());}
  @Test void getHasNoQueryOrBody()throws Exception{mvc.perform(get(url).header("Authorization","Bearer fixture").param("q","x")).andExpect(status().isBadRequest());mvc.perform(get(url).header("Authorization","Bearer fixture").content("{}")).andExpect(status().isBadRequest());}
@@ -38,6 +37,6 @@ class MauHttpTest {
   filtered.perform(options(url).header("Origin","https://untrusted.invalid").header("Access-Control-Request-Method","PUT")).andExpect(status().isForbidden());
  }
  @Test void catalogIsAvailableBeforeAnyRoundAndDoesNotReadTemplateData()throws Exception{mvc.perform(get("/api/shcn/tra-cuu/cau-truc-mau-bien-ban").header("Authorization","Bearer fixture")).andExpect(status().isOk()).andExpect(jsonPath("$.mucHeThong.length()").value(3)).andExpect(header().string("Cache-Control","private, no-store"));verifyNoInteractions(repo);}
- @Test void catalogStillRequiresRbacAndRejectsQuery()throws Exception{mvc.perform(get("/api/shcn/tra-cuu/cau-truc-mau-bien-ban").header("Authorization","Bearer fixture").param("sql","x")).andExpect(status().isBadRequest());when(f.reference.permissions(f.identity)).thenReturn(new Quyen(false,false,false));mvc.perform(get("/api/shcn/tra-cuu/cau-truc-mau-bien-ban").header("Authorization","Bearer fixture")).andExpect(status().isForbidden());verifyNoInteractions(repo);}
+ @Test void catalogStillRequiresRbacAndRejectsQuery()throws Exception{mvc.perform(get("/api/shcn/tra-cuu/cau-truc-mau-bien-ban").header("Authorization","Bearer fixture").param("sql","x")).andExpect(status().isBadRequest());f.grant();mvc.perform(get("/api/shcn/tra-cuu/cau-truc-mau-bien-ban").header("Authorization","Bearer fixture")).andExpect(status().isForbidden());verifyNoInteractions(repo);}
 
 }

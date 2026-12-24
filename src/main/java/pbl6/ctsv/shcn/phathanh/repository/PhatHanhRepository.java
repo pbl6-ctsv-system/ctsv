@@ -6,7 +6,6 @@ import java.time.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import pbl6.ctsv.foundation.api.FoundationAccess;
 import pbl6.ctsv.shcn.phathanh.dto.PhatHanhDtos.*;
 import pbl6.ctsv.shcn.phathanh.exception.PhatHanhFailure;
 
@@ -15,21 +14,6 @@ public class PhatHanhRepository {
  private final EntityManager em;private final JdbcTemplate jdbc;private final ObjectMapper json;private final String sourceCode,issuer;
  public PhatHanhRepository(EntityManager em,JdbcTemplate jdbc,ObjectMapper json,String sourceCode,String issuer){this.em=em;this.jdbc=jdbc;this.json=json;this.sourceCode=sourceCode;this.issuer=issuer;}
  private void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("SHCN publishing needs a transaction");em.flush();}
- public Permissions permissions(FoundationAccess.Identity identity){
-  tx();var codes=jdbc.query("""
-   SELECT DISTINCT c.MaChucNang FROM dbo.phan_quyen_nguoi_dung p WITH(HOLDLOCK)
-   JOIN dbo.vai_tro r WITH(HOLDLOCK) ON r.id=p.vai_tro_id AND r.dang_hoat_dong=1
-   JOIN dbo.VaiTro ar WITH(HOLDLOCK) ON ar.MaVaiTro=r.ma COLLATE Latin1_General_100_BIN2 AND ar.TrangThai=1
-   JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID AND av.TaiKhoanID=?
-   JOIN dbo.VaiTro_ChucNang vc WITH(HOLDLOCK) ON vc.VaiTroID=ar.ID
-   JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=vc.ChucNangID AND c.TrangThai=1
-   WHERE p.nguoi_dung_id=? AND p.ma_phan_he=N'SHCN' AND p.don_vi_id IS NULL
-    AND c.MaChucNang COLLATE Latin1_General_100_BIN2 IN(N'shcn.dot.read',N'shcn.dot.publish')
-    AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-    AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
-   """,(r,n)->r.getString(1),identity.principal().accountId().toString(),identity.userId());
-  return new Permissions(codes.contains("shcn.dot.read"),codes.contains("shcn.dot.publish"));
- }
  private long source(){
   tx();if(sourceCode==null||sourceCode.isBlank()||issuer==null||issuer.isBlank())throw PhatHanhFailure.unavailable();
   var ids=jdbc.query("SELECT id FROM dbo.he_thong_ngoai WITH(HOLDLOCK) WHERE ma=? AND loai_he_thong=N'SIS' AND dang_hoat_dong=1",(r,n)->r.getLong(1),sourceCode);

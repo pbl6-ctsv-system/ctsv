@@ -1,6 +1,6 @@
-## Học bổng — output ký biên bản V121
+## Học bổng — output ký biên bản dùng bảng chung V128
 
-Ký biên bản dùng lại `ManagedFiles.store("module:hoc_bong",operation,owner,bytes,name)` từ main và private storage/ledger hiện hành. Shared metadata nhận biết input/output `hb_buoc_ky_bien_ban` là business binding, không fallback uploader hoặc cho rebind sang module khác. HTTP ký biên bản tự authorize exact confirmed review, vai trò/lượt trước và sau tải bytes tại `/api/ctsv/hoc-bong/quan-ly/kkht/ky-bien-ban/{reviewId}/tep/{fileId}/noi-dung`; không cấp global round.read cho PP/PHT. Các file cũ và API MGHP/SHCN giữ nguyên. [Hướng dẫn](hoc-bong-minutes-signing.md).
+Ký biên bản dùng lại `ManagedFiles.store("module:hoc_bong",operation,owner,bytes,name)` từ main và private storage/ledger hiện hành. Từ V128, Shared metadata nhận biết input/output qua `lan_goi_dich_vu_ky` và `tep_ket_qua_ky` cùng ancestry văn bản chung; không còn phụ thuộc bảng ký riêng Học bổng, không fallback uploader hoặc cho rebind sang module khác. HTTP ký biên bản tự authorize exact confirmed review, vai trò/lượt trước và sau tải bytes tại `/api/ctsv/hoc-bong/quan-ly/kkht/ky-bien-ban/{reviewId}/tep/{fileId}/noi-dung`; không cấp global round.read cho PP/PHT. Các file cũ và API MGHP/SHCN giữ nguyên. [Hướng dẫn](hoc-bong-minutes-signing.md).
 
 ---
 

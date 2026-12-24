@@ -24,6 +24,10 @@ public class KienNghiController {
         return auth.verifyAccessToken(headers.getFirst().substring(7));
     }
     private ResponseEntity<?> ok(Object body){return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL,"private, no-store").body(body);}
+    @GetMapping("/api/shcn/tra-cuu/dot-da-phat-hanh")
+    public ResponseEntity<?> publishedRounds(HttpServletRequest r){
+        return ok(service.publishedRounds(principal(r),()->requests.get(r)));
+    }
     @GetMapping("/api/shcn/tra-cuu/don-vi-xu-ly")
     public ResponseEntity<?> units(HttpServletRequest r){return ok(service.units(principal(r),()->requests.get(r)));}
     @GetMapping("/api/shcn/dot-sinh-hoat/{dotId}/tiep-nhan-bao-cao-khoa")

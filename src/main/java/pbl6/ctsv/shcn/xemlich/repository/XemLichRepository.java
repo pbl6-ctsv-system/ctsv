@@ -11,12 +11,13 @@ import static pbl6.ctsv.shcn.xemlich.dto.XemLichDtos.*;
 
 /** SHCN-owned, read-only projection. Ownership and published state precede SQL count and paging. */
 public class XemLichRepository {
+ private final pbl6.ctsv.shcn.shared.access.ShcnParticipantAuthorization authority;
  private final JdbcTemplate jdbc;private final ObjectMapper json;private final String sourceCode;
- public XemLichRepository(JdbcTemplate jdbc,ObjectMapper json,String sourceCode){this.jdbc=jdbc;this.json=json;this.sourceCode=sourceCode;}
+ public XemLichRepository(JdbcTemplate jdbc,ObjectMapper json,String sourceCode,pbl6.ctsv.shcn.shared.access.ShcnParticipantAuthorization authority){this.authority=authority;this.jdbc=jdbc;this.json=json;this.sourceCode=sourceCode;}
  private static void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("SHCN schedules require a transaction");}
  public long source(){tx();if(sourceCode==null||sourceCode.isBlank())throw XemLichFailure.unavailable();var ids=jdbc.query("SELECT id FROM dbo.he_thong_ngoai WITH(HOLDLOCK) WHERE ma=? AND loai_he_thong=N'SIS' AND dang_hoat_dong=1",(r,n)->r.getLong(1),sourceCode);if(ids.size()!=1)throw XemLichFailure.unavailable();return ids.getFirst();}
  public Grants permissions(FoundationAccess.Identity identity){
-  tx();record Grant(String code,String role,boolean global){}
+  tx();var canonical=authority.resolve(identity,Set.of());record Grant(String code,String role,boolean global){}
   var rows=jdbc.query("""
    SELECT c.MaChucNang,r.ma,CASE WHEN p.don_vi_id IS NULL THEN 1 ELSE 0 END global_scope
    FROM dbo.phan_quyen_nguoi_dung p WITH(HOLDLOCK)
@@ -25,7 +26,7 @@ public class XemLichRepository {
    JOIN dbo.TaiKhoan_VaiTro av WITH(HOLDLOCK) ON av.VaiTroID=ar.ID AND av.TaiKhoanID=?
    LEFT JOIN dbo.VaiTro_ChucNang vc WITH(HOLDLOCK) ON vc.VaiTroID=ar.ID
    LEFT JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=vc.ChucNangID AND c.TrangThai=1
-   WHERE p.nguoi_dung_id=? AND p.ma_phan_he=N'SHCN'
+   WHERE r.ma=N'shcn_thu_ky_khoa' AND p.nguoi_dung_id=? AND p.ma_phan_he=N'SHCN'
     AND (p.hieu_luc_tu IS NULL OR p.hieu_luc_tu<=TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
     AND (p.hieu_luc_den IS NULL OR p.hieu_luc_den>TODATETIMEOFFSET(SYSUTCDATETIME(),'+00:00'))
     AND (p.don_vi_id IS NULL OR EXISTS(SELECT 1 FROM dbo.don_vi u WITH(HOLDLOCK)
@@ -34,8 +35,8 @@ public class XemLichRepository {
    """,(r,n)->new Grant(r.getString(1),r.getString(2),r.getBoolean(3)),identity.principal().accountId().toString(),identity.userId(),sourceCode);
   var global=new HashSet<String>();var faculty=new HashSet<String>();boolean president=false;
   // Owner 16/12: specialist/head grants never contribute class-minutes read, even with legacy IAM catalog entries.
-  for(var row:rows){if(row.code()!=null&&!(MINUTES.equals(row.code())&&Set.of("shcn_truong_khoa","shcn_chuyen_vien").contains(row.role())))(row.global()?global:faculty).add(row.code());if(row.global()&&"shcn_lop_truong".equals(row.role()))president=true;}
-  return new Grants(global,faculty,president,false);
+  for(var row:rows)if(!row.global()&&"shcn_thu_ky_khoa".equals(row.role())&&row.code()!=null)faculty.add(row.code());
+  return new Grants(canonical.global(),Set.copyOf(faculty),canonical.president(),canonical.managerMinutes(),canonical.lecturerRead(),canonical.lecturerSign(),canonical.presidentManage(),canonical.studentRead());
  }
  /** Faculty-wide minutes are secretary work; a lecturer/head grant cannot supply this scope. */
  public Set<String> secretaryMinutesScopes(FoundationAccess.Identity identity){

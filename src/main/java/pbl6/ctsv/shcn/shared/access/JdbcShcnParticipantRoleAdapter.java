@@ -58,8 +58,9 @@ public final class JdbcShcnParticipantRoleAdapter implements ShcnParticipantRole
             WHERE sv.nguoi_dung_id=? AND sv.he_thong_nguon_id=? AND sv.dang_hien_dien_nguon=1
             """,(r,n)->new StudentClassIdentity(r.getLong(1),userId,r.getString(2),r.getString(3),r.getString(4),r.getString(5),false),src,ky.get(),src,src,userId,src);
         if(rows.size()>1)throw new Failure();if(rows.isEmpty())return Optional.empty();
-        var student=rows.getFirst();boolean president=findActiveClassPresidentsByClasses(maHocKy,List.of(student.maLop()))
-            .get(student.maLop()).stream().anyMatch(p->p.userId()==userId && p.studentId()==student.studentId());
+        var student=rows.getFirst();var leaders=findActiveClassPresidentsByClasses(maHocKy,List.of(student.maLop())).get(student.maLop());
+        boolean president=leaders.stream().map(ClassPresidentIdentity::studentId).distinct().count()==1
+            &&leaders.stream().anyMatch(p->p.userId()==userId&&p.studentId()==student.studentId());
         return Optional.of(new StudentClassIdentity(student.studentId(),userId,student.mssv(),student.hoTen(),student.maLop(),student.maKhoa(),president));
     }
 
@@ -73,12 +74,18 @@ public final class JdbcShcnParticipantRoleAdapter implements ShcnParticipantRole
                 SELECT DISTINCT u.id,sv.id student_id,a.ID account_id,sv.mssv,sv.ho_ten,u.dia_chi_email,l.ma
                 FROM dbo.sinh_vien sv WITH(HOLDLOCK)
                 JOIN dbo.nguoi_dung u WITH(HOLDLOCK) ON u.id=sv.nguoi_dung_id AND u.dang_hoat_dong=1 AND u.thoi_diem_xoa IS NULL
-                """+STUDENT_CLASS_JOINS+ROLE_JOINS+"""
+                """+STUDENT_CLASS_JOINS+"""
+                JOIN dbo.phan_cong_lop officer WITH(HOLDLOCK) ON officer.sinh_vien_id=sv.id AND officer.lop_id=l.id
+                  AND officer.hoc_ky_id=? AND officer.he_thong_nguon_id=? AND officer.dang_hien_dien_nguon=1
+                  AND officer.ma_chuc_vu_nguon=N'LT'
+                  AND CONVERT(varbinary(128),officer.ma_chuc_vu_nguon)=CONVERT(varbinary(128),N'LT')
+                JOIN dbo.dinh_danh_dang_nhap d WITH(HOLDLOCK) ON d.nguoi_dung_id=u.id AND d.thoi_diem_xac_minh IS NOT NULL
+                JOIN dbo.TaiKhoan a WITH(HOLDLOCK) ON CONVERT(varchar(36),a.ID)=d.ma_chu_the_dang_nhap AND a.TrangThai=1
                 WHERE sv.he_thong_nguon_id=? AND sv.dang_hien_dien_nguon=1
-                  AND r.ma COLLATE Latin1_General_100_BIN2=N'shcn_lop_truong' AND p.don_vi_id IS NULL
                   AND EXISTS(SELECT 1 FROM OPENJSON(?) wanted WHERE wanted.[value]=l.ma)
-                """+ACTIVE_GRANT,(r,n)->new ClassPresidentIdentity(r.getLong(1),r.getLong(2),UUID.fromString(r.getString(3)),r.getString(4),r.getString(5),r.getString(6),r.getString(7)),
-                src,ky.get(),src,src,encode(result.keySet()),issuer);
+                  AND d.ma_nha_cung_cap=?
+                """,(r,n)->new ClassPresidentIdentity(r.getLong(1),r.getLong(2),UUID.fromString(r.getString(3)),r.getString(4),r.getString(5),r.getString(6),r.getString(7)),
+                src,ky.get(),src,ky.get(),src,src,encode(result.keySet()),issuer);
             for(var row:rows) { var list=result.get(row.maLop());if(list==null)throw new Failure();list.add(row); }
         }
         result.replaceAll((code,rows)->List.copyOf(rows));return Collections.unmodifiableMap(result);
@@ -106,7 +113,10 @@ public final class JdbcShcnParticipantRoleAdapter implements ShcnParticipantRole
             JOIN shcn.shcn_phan_cong_gvcn_khoa p WITH(HOLDLOCK) ON p.ma_danh_sach_khoa=n.ma_danh_sach_khoa
             JOIN dbo.lop_sinh_hoat l WITH(HOLDLOCK) ON l.ma=p.ma_lop AND l.he_thong_nguon_id=? AND l.dang_hien_dien_nguon=1
             JOIN dbo.can_bo cb WITH(HOLDLOCK) ON cb.ma_cb=p.ma_giao_vien AND cb.he_thong_nguon_id=?
-            WHERE p.ma_giao_vien=?
+            WHERE p.ma_giao_vien=? AND cb.dang_hien_dien_nguon=1
+              AND COALESCE(TRIM(cb.huu_tri_nguon),N'') IN(N'',N'0')
+              AND COALESCE(TRIM(cb.het_hieu_luc_nguon),N'') IN(N'',N'0')
+              AND COALESCE(TRIM(cb.ma_bo_phan_nguon),N'')<>N'990'
             """,(r,n)->r.getString(1),src,src,maCb)));
     }
 
@@ -120,7 +130,7 @@ public final class JdbcShcnParticipantRoleAdapter implements ShcnParticipantRole
                 JOIN dbo.VaiTro_ChucNang vc WITH(HOLDLOCK) ON vc.VaiTroID=ar.ID
                 JOIN dbo.ChucNang c WITH(HOLDLOCK) ON c.ID=vc.ChucNangID AND c.TrangThai=1
                 WHERE u.id=? AND u.dang_hoat_dong=1 AND u.thoi_diem_xoa IS NULL AND p.don_vi_id IS NOT NULL
-                  AND r.ma COLLATE Latin1_General_100_BIN2 IN(N'shcn_thu_ky_khoa',N'shcn_truong_khoa')
+                  AND r.ma COLLATE Latin1_General_100_BIN2 IN(N'shcn_thu_ky_khoa')
                   AND c.MaChucNang=? COLLATE Latin1_General_100_BIN2
                 """+ACTIVE_GRANT+"""
             ), scope_tree AS (

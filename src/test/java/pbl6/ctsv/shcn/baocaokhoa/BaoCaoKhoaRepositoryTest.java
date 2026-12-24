@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import java.sql.ResultSet;
 import java.time.OffsetDateTime;
+import pbl6.ctsv.shcn.shared.access.ShcnRecommendationAccess;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,19 +25,26 @@ import static org.mockito.Mockito.*;
 /** Persistence doubles: validates write whitelist/CAS and role evidence; no SQL-engine claims. */
 class BaoCaoKhoaRepositoryTest {
     final EntityManager em=mock(EntityManager.class);final JdbcTemplate jdbc=mock(JdbcTemplate.class);
-    final ObjectMapper json=new ObjectMapper();final BaoCaoKhoaRepository repo=new BaoCaoKhoaRepository(em,jdbc,json,mock(BienBanLopRepository.class));
+    final ShcnRecommendationAccess recommendations=mock(ShcnRecommendationAccess.class);
+    final ObjectMapper json=new ObjectMapper();final BaoCaoKhoaRepository repo=new BaoCaoKhoaRepository(em,jdbc,json,mock(BienBanLopRepository.class),recommendations,mock(pbl6.ctsv.shcn.shared.access.ShcnFacultyAccess.class));
     final OffsetDateTime now=OffsetDateTime.parse("2026-12-15T00:00:00Z");
     @BeforeEach void begin(){TransactionSynchronizationManager.setActualTransactionActive(true);}
     @AfterEach void end(){TransactionSynchronizationManager.clear();}
+
+    @Test void canonicalSpecialistCanReadButCannotDraftWithoutFacultyDuty(){
+        when(recommendations.allowed(31)).thenReturn(true);
+        var actor=new FoundationAccess.Identity(31,null,new AuthAccess.Principal("ctsv",UUID.randomUUID(),1));
+        assertThat(repo.permissions(actor)).isEqualTo(new Permissions(true,false,true));
+    }
 
     @ParameterizedTest @CsvSource({
         "shcn_thu_ky_khoa,shcn.baoCaoKhoa.prepare,false,false,true,false",
         "shcn_truong_khoa,shcn.baoCaoKhoa.prepare,false,false,false,false",
         "shcn_thu_ky_khoa,shcn.baoCaoKhoa.prepare,true,false,false,false",
         "shcn_thu_ky_khoa,shcn.baoCaoKhoa.read,false,true,false,false",
-        "shcn_truong_khoa,shcn.baoCaoKhoa.read,false,true,false,false",
+        "shcn_truong_khoa,shcn.baoCaoKhoa.read,false,false,false,false",
         "shcn_truong_khoa,shcn.baoCaoKhoa.read,true,false,false,false",
-        "shcn_chuyen_vien,shcn.baoCaoKhoa.read,true,true,false,true",
+        "shcn_chuyen_vien,shcn.baoCaoKhoa.read,true,false,false,false",
         "shcn_chuyen_vien,shcn.baoCaoKhoa.prepare,true,false,false,false",
         "AUTH_ADMIN,shcn.baoCaoKhoa.read,true,false,false,false"})
     void BCK01_REPO_01_roleCapabilityAndScopeAllMatter(String role,String capability,boolean global,boolean read,boolean prepare,boolean specialist) throws Exception {

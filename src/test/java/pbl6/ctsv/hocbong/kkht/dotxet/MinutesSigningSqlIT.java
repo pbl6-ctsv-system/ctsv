@@ -29,9 +29,19 @@ import static org.mockito.Mockito.*;
 class MinutesSigningSqlIT {
     final KiemTraSqlIT reviews=new KiemTraSqlIT();
     @TempDir Path checkpoint;
-    @BeforeAll void setup()throws Exception{reviews.setup();}
-    @AfterAll void close(){reviews.close();}
-    record Context(long review,KyBienBanService service,KyBienBanWorker worker,Map<Integer,HocBongAccess.Caller> callers,CaDutClient ca,long original) {}
+    Map<String,String> commonBefore;
+    long requestsBefore;
+    @BeforeAll void setup()throws Exception{
+        reviews.setup();commonBefore=SharedMinutesSigningMigrationSqlIT.common(reviews.db().jdbc);
+        requestsBefore=reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.yeu_cau_ky WHERE phien_ban_adapter=?",Long.class,KyBienBanRepository.ADAPTER);
+    }
+    @AfterAll void close()throws Exception{
+        try {
+            assertThat(SharedMinutesSigningMigrationSqlIT.common(reviews.db().jdbc)).isEqualTo(commonBefore);
+            assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.yeu_cau_ky WHERE phien_ban_adapter=?",Long.class,KyBienBanRepository.ADAPTER)).isEqualTo(requestsBefore);
+        }finally{reviews.close();}
+    }
+    record Context(long review,KyBienBanService service,KyBienBanWorker worker,Map<Integer,HocBongAccess.Caller> callers,CaDutClient ca,long original,Map<UUID,byte[]> remote) {}
     void fixture(Consumer<Context> action) {
         reviews.fixture(true,c->{
             var db=reviews.db();byte[] bytes;
@@ -68,7 +78,7 @@ class MinutesSigningSqlIT {
             var options=new KyBienBanOptions(new MockEnvironment().withProperty("ctsv.hocbong.signing.category-id",category.toString()));
             var access=new KyBienBanAccess(identities,roles,authz,auth);var repo=new KyBienBanRepository(db.em,db.jdbc);
             var service=new KyBienBanService(repo,access,options,providers.getBeanProvider(ManagedFiles.class),providers.getBeanProvider(CaDutClient.class),db.json,reviews.data.h().base.fund.wiring.getBean(NhatKyHocBongWriter.class),db.context.getBean(PlatformTransactionManager.class));
-            action.accept(new Context(review,service,new KyBienBanWorker(service,new CaSigningCheckpoint(checkpoint,db.json),Clock.systemUTC()),callers,ca,original.id()));
+            action.accept(new Context(review,service,new KyBienBanWorker(service,new CaSigningCheckpoint(checkpoint,db.json),Clock.systemUTC()),callers,ca,original.id(),remote));
         });
     }
     TaiLieuSqlIT.File newFile(byte[] bytes,long owner,String name) {
@@ -82,22 +92,48 @@ class MinutesSigningSqlIT {
     }
     KyBienBanDtos.Detail read(Context c,int order){return c.service().read(c.callers().get(order),c::review);}
     void prepare(Context c){var detail=read(c,1);c.service().prepare(c.callers().get(1),()->new KyBienBanService.Prepare(c.review(),UUID.randomUUID(),detail.etag()));}
-    void sign(Context c,int order){var detail=read(c,order);c.service().sign(c.callers().get(order),()->new KyBienBanService.Sign(c.review(),order,new KyBienBanDtos.Command(new CaPdfPreflight.Box(1,50,50+order*80,150,50)),UUID.randomUUID(),detail.etag()));}
+    void sign(Context c,int order){var detail=read(c,order);c.service().sign(c.callers().get(order),()->new KyBienBanService.Sign(c.review(),order,new KyBienBanDtos.Command(new CaPdfPreflight.Box(1,0.0001,50+order*80,150,50)),UUID.randomUUID(),detail.etag()));}
     @Test void orderedThreeSignatureFlowPersistsExactFilesRoleAuditAndPrivateBindings(){fixture(c->{
+        long versions=reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.phien_ban_van_ban p JOIN dbo.hb_kiem_tra_ket_qua r ON r.phien_van_ban_id=p.id WHERE r.id=?",Long.class,c.review());
         prepare(c);assertThat(read(c,1).steps()).hasSize(3);assertThatThrownBy(()->read(c,3)).hasMessage("NOT_FOUND");
         assertThat(c.service().list(c.callers().get(1),()->new int[]{0,20}).totalElements()).isEqualTo(1);
         for(int order=1;order<=3;order++){sign(c,order);assertThat(c.worker().run(c.review())).isTrue();assertThat(read(c,order).steps().get(order-1).state()).isEqualTo("completed");}
         var result=read(c,1);assertThat(result.state()).isEqualTo("completed");assertThat(result.original().id()).isEqualTo(""+c.original());assertThat(result.input().id()).isEqualTo(result.steps().getLast().output().id());
-        assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hb_buoc_ky_bien_ban WHERE trang_thai='completed'",Integer.class)).isEqualTo(3);
+        assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.buoc_ky b JOIN dbo.yeu_cau_ky q ON q.id=b.yeu_cau_ky_id WHERE q.phien_ban_adapter='ctsv-hocbong-minutes-v1' AND b.trang_thai='completed'",Integer.class)).isEqualTo(3);
+        for(String table:List.of("lan_goi_dich_vu_ky","bien_nhan_ky","tep_ket_qua_ky"))
+            assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo."+table+" x JOIN dbo.yeu_cau_ky q ON q.id=x.yeu_cau_ky_id WHERE q.phien_ban_adapter='ctsv-hocbong-minutes-v1'",Integer.class)).as(table).isEqualTo(3);
         assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hb_nhat_ky WHERE doi_tuong_id=? AND hanh_dong=N'minutes-signing.completed' AND vai_tro_id IS NOT NULL",Integer.class,c.review())).isEqualTo(3);
-        assertThat(reviews.db().jdbc.queryForList("SELECT email_ca FROM dbo.hb_buoc_ky_bien_ban ORDER BY thu_tu",String.class)).containsExactly("officer.e@dut.udn.vn","staff.c@dut.udn.vn","officer.e@dut.udn.vn");
+        assertThat(reviews.db().jdbc.queryForList("SELECT b.email_nguoi_ky FROM dbo.buoc_ky b JOIN dbo.yeu_cau_ky q ON q.id=b.yeu_cau_ky_id WHERE q.phien_ban_adapter='ctsv-hocbong-minutes-v1' ORDER BY b.thu_tu_ky",String.class)).containsExactly("officer.e@dut.udn.vn","staff.c@dut.udn.vn","officer.e@dut.udn.vn");
         assertThat(c.service().list(c.callers().get(3),()->new int[]{0,20}).totalElements()).isEqualTo(1);
+        assertThat(reviews.data.data.files.describeScoped(Long.parseLong(result.input().id())).bound()).isTrue();
+        assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.yeu_cau_ky q JOIN dbo.hb_kiem_tra_ket_qua r ON r.phien_van_ban_id=q.phien_ban_van_ban_id WHERE r.id=? AND q.phien_ban_adapter=?",Long.class,c.review(),KyBienBanRepository.ADAPTER)).isEqualTo(versions);
         verify(c.ca(),times(3)).sign(any(),any(),anyString(),anyString(),any());
+    });}
+    @Test void uncertainUploadStaysInSharedLedgerAndNeverAutomaticallyPostsAgain(){fixture(c->{
+        prepare(c);sign(c,1);
+        doThrow(new CaFailure("CA_NETWORK_UNCERTAIN",0,true)).when(c.ca()).upload(any(),anyString(),any());
+        assertThat(c.worker().run(c.review())).isTrue();
+        assertThat(read(c,1).steps().getFirst().state()).isEqualTo("unknown");
+        assertThat(c.worker().run(c.review())).isFalse();
+        var detail=read(c,1);
+        assertThatThrownBy(()->c.service().recover(c.callers().get(1),()->new KyBienBanService.Recover(c.review(),detail.etag()))).hasMessage("SIGNING_RECONCILIATION_REQUIRED");
+        verify(c.ca(),times(1)).upload(any(),anyString(),any());verify(c.ca(),never()).sign(any(),any(),anyString(),anyString(),any());
+    });}
+    @Test void knownReceiptSurvivesDownloadFailureAndRecoveryDoesNotSignAgain(){fixture(c->{
+        prepare(c);sign(c,1);
+        doThrow(new CaFailure("CA_DOWNLOAD_FAILED")).when(c.ca()).download(any());
+        assertThat(c.worker().run(c.review())).isTrue();var detail=read(c,1);
+        assertThat(detail.steps().getFirst().state()).isEqualTo("receipt");assertThat(detail.canRecover()).isTrue();
+        assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.bien_nhan_ky n JOIN dbo.yeu_cau_ky q ON q.id=n.yeu_cau_ky_id WHERE q.phien_ban_adapter=?",Integer.class,KyBienBanRepository.ADAPTER)).isEqualTo(1);
+        doAnswer(i->c.remote().get((UUID)i.getArgument(0))).when(c.ca()).download(any());
+        c.service().recover(c.callers().get(1),()->new KyBienBanService.Recover(c.review(),detail.etag()));
+        assertThat(c.worker().run(c.review())).isTrue();assertThat(read(c,1).steps().getFirst().state()).isEqualTo("completed");
+        verify(c.ca(),times(1)).sign(any(),any(),anyString(),anyString(),any());verify(c.ca(),times(1)).upload(any(),anyString(),any());
     });}
     @Test void replayUsesOneStepOperationAndStaleTagCannotOverwriteIt(){fixture(c->{
         prepare(c);var detail=read(c,1);UUID key=UUID.randomUUID();var command=new KyBienBanService.Sign(c.review(),1,new KyBienBanDtos.Command(new CaPdfPreflight.Box(1,50,50,150,50)),key,detail.etag());
         var first=c.service().sign(c.callers().get(1),()->command);var replay=c.service().sign(c.callers().get(1),()->command);assertThat(replay.replayed()).isTrue();assertThat(replay.detail().etag()).isEqualTo(first.detail().etag());
-        assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.hb_buoc_ky_bien_ban WHERE ma_lenh_ky=?",Integer.class,key)).isEqualTo(1);
+        assertThat(reviews.db().jdbc.queryForObject("SELECT COUNT(*) FROM dbo.lan_goi_dich_vu_ky WHERE phien_ban_adapter='ctsv-hocbong-minutes-v1' AND ma_lenh_noi_bo=?",Integer.class,key)).isEqualTo(1);
         assertThat(c.service().receipt(c.callers().get(1),()->key).order()).isEqualTo(1);assertThatThrownBy(()->c.service().receipt(c.callers().get(2),()->key)).hasMessage("NOT_FOUND");
     });}
 }

@@ -147,3 +147,9 @@ test('CVUI14-FE07 approved specialist sees the signed document without an upload
 test('CVPP09-FIX06 draft has a named upload-and-merge action and selection is explicit',()=>{
  const {RoundNoticeView}=load('components/RoundNoticePanel.tsx'),html=renderToStaticMarkup(React.createElement(RoundNoticeView,props()));assert.match(html,/Tải PDF &amp; ghép Phụ lục lịch/);assert.match(html,/type="file"/);assert.match(html,/<button[^>]*type="submit"[^>]*disabled=""[^>]*>[\s\S]*?Tải PDF &amp; ghép Phụ lục/);
 });
+
+test('canonical AUTHZ failures explain revocation and disabled features',()=>{
+ for(const code of ['PERMISSION_DENIED','PERMISSION_REVOKED_OR_CHANGED','FEATURE_DISABLED_BY_KILLSWITCH']){
+  assert.doesNotMatch(model.roundNoticeError({status:403,code}),/Chưa xác định kết quả/);
+ }
+});

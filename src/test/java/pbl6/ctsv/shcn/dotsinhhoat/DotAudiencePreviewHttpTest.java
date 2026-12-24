@@ -18,16 +18,16 @@ import pbl6.ctsv.shcn.dotsinhhoat.service.DotService;
 
 class DotAudiencePreviewHttpTest {
     final DotServiceTest f=new DotServiceTest(); final AuthAccess auth=mock(AuthAccess.class);
-    Quyen rights=new Quyen(true,true,true);MockMvc mvc;
+    MockMvc mvc;
     final List<DoiTuong> groups=List.of(new DoiTuong("KHOA_HOC","K2024","OFFLINE",LocalDate.of(2026,12,1),LocalDate.of(2026,12,7)));
     @BeforeEach void setup(){
         f.setup();when(auth.verifyAccessToken("fixture")).thenReturn(f.principal);
         var m=new SemesterAudienceResolver.Member(1,"SV-VD","Synthetic",10,"L10","Class 10",1L,"K2024","2024","THUONG","0","0","0");
         var projection=SemesterAudienceResolver.resolve(List.of(m),List.of());
         DotReference reference=mock(DotReference.class,inv->switch(inv.getMethod().getName()){
-            case "permissions"->rights;case "projection"->projection;default->RETURNS_DEFAULTS.answer(inv);
+            case "projection"->projection;default->RETURNS_DEFAULTS.answer(inv);
         });
-        var service=new DotService(f.manager,f.access,reference,f.repository,f.clock);
+        var service=new DotService(f.manager,f.access,reference,f.repository,f.clock,f.templates,f.rights);
         when(f.repository.find(7L,false)).thenReturn(f.root());when(f.repository.audiences(7L)).thenReturn(groups);
         mvc=MockMvcBuilders.standaloneSetup(new DotController(auth,service,new DotRequests(new ObjectMapper()))).setControllerAdvice(new DotErrors()).build();
     }
@@ -39,13 +39,13 @@ class DotAudiencePreviewHttpTest {
             .andExpect(jsonPath("$.lopApDung.items[0].sinhVien").doesNotExist());
         verify(f.repository,never()).audit(anyLong(),any(),anyLong());
     }
-    @Test void previewPermissionIsReadNotPermissionToWrite()throws Exception{
-        rights=new Quyen(true,false,false);
+    @Test void reviewerCannotSeeAudience()throws Exception{
+        f.grant("shcn.thongBaoDot.approveSign");
         mvc.perform(get("/api/shcn/dot-sinh-hoat/7/doi-tuong").header("Authorization","Bearer fixture"))
-            .andExpect(status().isOk()).andExpect(header().string("X-SHCN-Can-Prepare","false"));
+            .andExpect(status().isForbidden());
     }
     @Test void unauthorizedPreviewNeverReadsRoot()throws Exception{
-        rights=new Quyen(false,false,true);
+        f.grant("shcn.phanCongTongHop.manage");
         mvc.perform(get("/api/shcn/dot-sinh-hoat/7/doi-tuong").header("Authorization","Bearer fixture")).andExpect(status().isForbidden());
         verify(f.repository,never()).find(anyLong(),anyBoolean());
     }
