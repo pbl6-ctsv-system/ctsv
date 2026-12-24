@@ -1,3 +1,8 @@
-.bar{position:sticky;z-index:4;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 14px;border:1px solid var(--color-border);border-radius:var(--radius-control);background:var(--color-surface)}
+.bar{position:sticky;z-index:4;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 14px;border:1px solid #7396b6;border-radius:var(--radius-control);background:#e2eefb}
 .values,.actions{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;min-width:0}.values{flex:1}.values span{font-size:13px}.values strong{font-variant-numeric:tabular-nums}.values em{font-style:normal;font-weight:600;padding:3px 8px;border-radius:var(--radius-control);background:var(--color-error-bg);color:var(--color-error-text)}.actions>button:first-child{font:inherit;color:var(--color-primary);text-decoration:underline;border:0;background:transparent;cursor:pointer;padding:6px 0}.actions>button:focus-visible{outline:2px solid var(--color-focus);outline-offset:3px}
+.bar{box-shadow:none}
+.values strong{font-size:14px;font-weight:700}
+.actions>button:first-child{min-height:32px;text-underline-offset:3px}
+.actions>button:first-child:hover{text-decoration-thickness:2px}
 @media(max-width:900px){.bar{position:static}}
+@media(max-width:640px){.actions{width:100%;justify-content:space-between;gap:8px}.actions>button:first-child{min-height:44px}.values{gap:8px 16px}}

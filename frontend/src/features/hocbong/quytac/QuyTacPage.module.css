@@ -45,3 +45,9 @@
 .panel input[type=date]{width:min(180px,100%)}
 .panel .thresholdCondition{grid-template-columns:minmax(0,1fr) 110px}
 .panel .level input{width:min(110px,100%)}
+.layout{grid-template-columns:minmax(260px,320px) minmax(0,1fr);gap:20px}
+.item[aria-pressed=true]{background:var(--color-secondary-bg);border-left:3px solid var(--color-primary)}
+.lock{border-left:3px solid var(--color-warning);background:var(--hb-warning-bg)}
+.recovery{border:1px solid var(--color-warning);background:var(--hb-warning-bg)}
+.actions{gap:10px}
+@media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}}

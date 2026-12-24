@@ -44,4 +44,4 @@ const client={accountId:()=>accountId,sessionGeneration:()=>1,onSessionEnded:(f:
  return json(detail());
 }};
 const publicationsClient=createHocBongClient(client,{apiJson,downloadBlob},{student:q.get('entry')==='student'});
-createRoot(document.getElementById('root')!).render(q.get('view')==='publications'?<KetQuaCongBoPage client={publicationsClient as never}/>:<HocBongPermissions.Provider value={['hocbong.kkht.signing.sign','hocbong.kkht.result.publish','ctsv.files.uploadDocument']}><KyBienBanPage client={client as never} view="awards-signing" kind="awards"/></HocBongPermissions.Provider>);
+createRoot(document.getElementById('root')!).render(q.get('view')==='publications'?<KetQuaCongBoPage client={publicationsClient as never}/>:<HocBongPermissions.Provider value={['hocbong.kkht.signing.sign',...(role===1?['hocbong.kkht.result.publish','ctsv.files.uploadDocument']:[])]}><KyBienBanPage client={client as never} view="awards-signing" kind="awards"/></HocBongPermissions.Provider>);

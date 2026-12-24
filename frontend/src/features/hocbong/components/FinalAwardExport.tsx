@@ -27,5 +27,5 @@ export function FinalAwardExport({client,roundId,runId,revisionId,groupId,blocke
   }catch(e){if(valid()){setError(e instanceof ApiError&&e.code==='REVIEW_NOT_CONFIRMED'?'Phiên Hội đồng này chưa được Phó phòng xác nhận. Hãy đối chiếu trạng thái mới.':reviewMessage(e));if(e instanceof ApiError&&[401,403].includes(e.status)){setReady(false);onForbidden();}}}
   finally{if(current===generation.current){flight.current=false;setBusy(false);}}
  }
- return <div aria-label="Xuất danh sách nhận học bổng"><Button icon="download" variant="secondary" disabled={!ready||blocked||busy} onClick={()=>void download()}>{busy?'Đang tạo Excel…':'Xuất danh sách nhận HB'}</Button><p>{!ready?'Chỉ xuất được phiên đã được Phó phòng xác nhận.':'Xuất toàn bộ sinh viên được Cấp của nhóm đang chọn; không giới hạn theo tên hoặc trang đang xem.'}</p>{error&&<Alert>{error}</Alert>}{notice&&<p role="status">{notice}</p>}</div>;
+ return <div aria-label="Xuất danh sách nhận học bổng"><Button icon="download" variant="secondary" disabled={!ready||blocked||busy} onClick={()=>void download()}>{busy?'Đang tạo Excel…':'Xuất danh sách nhận HB'}</Button><p>{!ready?'Chỉ xuất được phiên đã được Phó phòng xác nhận.':'Theo nhóm đang chọn; không giới hạn theo tên hoặc trang.'}</p>{error&&<Alert>{error}</Alert>}{notice&&<p role="status">{notice}</p>}</div>;
 }

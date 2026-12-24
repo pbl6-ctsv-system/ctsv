@@ -3,7 +3,9 @@
 .control{position:relative;min-width:0}
 .control>input{box-sizing:border-box;width:100%;min-width:0}
 .control>input:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
-.dropdown{position:absolute;top:calc(100% + var(--space-1));inset-inline:0;z-index:10;background:var(--color-surface);border:1px solid var(--color-control-border);border-radius:var(--radius-control);box-shadow:var(--shadow-card);overflow:hidden}
+.dropdown{position:absolute;top:calc(100% + var(--space-1));inset-inline:0;z-index:10;background:var(--color-surface);border:1px solid var(--color-control-border);border-radius:var(--radius-control);box-shadow:var(--shadow-card);overflow:hidden;container-type:inline-size}
+.floatingOptions .dropdown{position:fixed;inset:auto;margin:0;padding:0;box-sizing:border-box;max-width:calc(100vw - 24px);overflow:auto;box-shadow:none;color:var(--color-text);font:inherit}
+.floatingOptions .options{max-height:220px}
 .dropdown .message{margin:0;padding:var(--space-3);font-size:13px;overflow-wrap:anywhere}
 .message:has(button){display:grid;gap:var(--space-2)}
 .options{max-height:280px;overflow-y:auto;overscroll-behavior:contain}
@@ -12,6 +14,10 @@
 .option[aria-selected=true]{background:var(--color-secondary-bg)}
 .option[aria-disabled=true]{cursor:not-allowed;color:var(--color-text-muted)}
 .option[aria-disabled=false]:is(:hover,[data-active=true]){background:var(--color-secondary-bg);box-shadow:inset 3px 0 var(--color-primary)}
-.paging{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-2);padding:var(--space-2);border-top:1px solid var(--color-border);font-size:13px}
-.paging button{padding:var(--space-2);font-size:13px}
-@media(max-width:650px){.combobox{max-width:none}.paging span{flex:1 1 100%;text-align:center;order:-1}}
+.paging{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;padding:var(--space-2);border-top:1px solid var(--color-border);font-size:13px}
+.paging button{padding:6px;font-size:13px;min-width:32px}
+.paging>span{grid-column:2;text-align:center;white-space:nowrap}
+.pagingActions{grid-column:3;justify-self:end;display:flex;align-items:center;gap:6px}
+@container(max-width:230px){.paging{grid-template-columns:minmax(0,1fr);row-gap:6px}.paging>span,.pagingActions{grid-column:1}}
+@media(max-width:650px){.combobox{max-width:none}}
+@media(max-width:640px),(pointer:coarse){.paging button{min-width:44px}@container(max-width:272px){.paging{grid-template-columns:minmax(0,1fr);row-gap:6px}.paging>span,.pagingActions{grid-column:1}}}

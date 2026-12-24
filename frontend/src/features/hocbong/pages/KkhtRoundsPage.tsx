@@ -88,17 +88,19 @@ export function KkhtRoundsPage({client}:FeaturePageProps){
     </section>
     :<section className={styles.content} aria-label="Danh sách đợt xét">
      <h1>Danh sách đợt xét</h1>
-     <div className={styles.listToolbar}>
+     <div className={styles.listToolbar} data-hb-filter-panel role="group" aria-label="Học kỳ và thao tác đợt xét">
       <div className={styles.semesterControl}><SemesterPicker compact client={client} value={source} onChange={choose} disabled={false} refresh={0} onBusy={ignoreBusy} onForbidden={onForbidden}/></div>
-      {canCreate&&<Button icon="create" disabled={!source?.selectable||sourceLoading||!!loc.error} onClick={()=>{setMode('create');setNotice('');}}>Tạo đợt xét</Button>}
+      <div className={styles.listActions}>
       <Button variant="secondary" className={styles.reloadButton} aria-label="Làm mới danh sách" title="Làm mới danh sách" disabled={sourceLoading||!!loc.error} onClick={()=>{setRevision(n=>n+1);setSourceRevision(n=>n+1);}}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2.3 6.7"/></svg></Button>
+      {canCreate&&<Button icon="create" disabled={!source?.selectable||sourceLoading||!!loc.error} onClick={()=>{setMode('create');setNotice('');}}>Tạo đợt xét</Button>}
+      </div>
      </div>
      {sourceLoading&&<p role="status">Đang xác định học kỳ xét…</p>}{(loc.error||currentSemester?.error)&&<Alert>{loc.error||currentSemester?.error}</Alert>}
      {currentSemester&&!currentSemester.loading&&!currentSemester.error&&!source&&<p>Chọn học kỳ để xem hoặc tạo đợt xét.</p>}
      {source&&!source.selectable&&<Alert>{sourceReason(source)}</Alert>}
      {source&&loading&&<p role="status">Đang tải danh sách đợt xét…</p>}{currentList?.error&&<Alert>{currentList.error}</Alert>}
      {data&&<><p role="status">{data.totalElements} đợt xét</p>{data.items.length===0?<p>Không có đợt xét phù hợp trong học kỳ đã chọn.</p>:<div className={styles.tableScroll} role="region" aria-label="Danh sách đợt xét KKHT" tabIndex={0}>
-      <table className={styles.table}><thead><tr><th scope="col">Đợt</th><th scope="col">Tên đợt xét</th><th scope="col">Trạng thái</th><th scope="col">Phạm vi</th><th scope="col">Thao tác</th></tr></thead><tbody>{data.items.map(r=><tr key={r.id}><td>{r.number}</td><td className={styles.roundName}>{r.name}</td><td><HocBongStatus tone={r.status==='draft'?'warning':r.status==='confirmed'?'success':'info'}>{r.status==='draft'?'Nháp':r.status}</HocBongStatus></td><td>{r.inputModel==='GROUPED'?'Theo nhóm CTĐT đã cấu hình':'Phạm vi cũ'}</td><td><Button variant="secondary" aria-label={`Xem chi tiết ${r.name}`} onClick={()=>select(r.id)}>Xem chi tiết</Button></td></tr>)}</tbody></table>
+      <table className={styles.table}><thead><tr><th scope="col">Đợt</th><th scope="col">Tên đợt xét</th><th scope="col">Trạng thái</th><th scope="col">Phạm vi</th><th scope="col">Thao tác</th></tr></thead><tbody>{data.items.map(r=><tr key={r.id}><td>{r.number}</td><td className={styles.roundName}>{r.name}</td><td><HocBongStatus tone={r.status==='draft'?'warning':r.status==='confirmed'?'success':'info'}>{({draft:'Nháp',reviewing:'Đang kiểm tra',confirmed:'Đã xác nhận'} as Record<string,string>)[r.status]??'Chưa xác định'}</HocBongStatus></td><td>{r.inputModel==='GROUPED'?'Theo nhóm CTĐT đã cấu hình':'Phạm vi cũ'}</td><td><Button variant="secondary" aria-label={`Xem chi tiết ${r.name}`} onClick={()=>select(r.id)}>Xem chi tiết</Button></td></tr>)}</tbody></table>
      </div>}<nav className={styles.pagination} aria-label="Phân trang đợt xét"><Button icon="previous" variant="secondary" disabled={page===0||loading} onClick={()=>setPage(n=>n-1)}>Trang trước</Button><span>Trang {page+1} / {Math.max(1,Math.ceil(data.totalElements/data.size))}</span><Button icon="next" variant="secondary" disabled={loading||(page+1)*data.size>=data.totalElements||(page+1)*20>100000} onClick={()=>setPage(n=>n+1)}>Trang sau</Button></nav></>}
     </section>}
   </>}

@@ -1,4 +1,4 @@
-import {useEffect,useId,useRef,useState,type KeyboardEvent} from 'react';
+import {useEffect,useId,useLayoutEffect,useRef,useState,type KeyboardEvent} from 'react';
 import type {AuthClient} from '../../../shared/types/api';
 import {ApiError} from '../../../shared/auth/auth-client.mjs';
 import {errorMessage} from '../../../shared/api/error-message';
@@ -19,13 +19,25 @@ const reasons:Record<string,string>={
 };
 export const sourceReason=(source:Semester)=>reasons[source.unavailableReason??'']??'Học kỳ này chưa đủ điều kiện để tạo đợt.';
 type Props={client:AuthClient;value:Semester|null;onChange:(source:Semester|null)=>void;
- disabled:boolean;refresh:number;error?:string;compact?:boolean;onBusy:(busy:boolean)=>void;onForbidden:()=>void};
+ disabled:boolean;refresh:number;error?:string;compact?:boolean;floatingOptions?:boolean;onBusy:(busy:boolean)=>void;onForbidden:()=>void};
 type State={key:string;data:Page<Semester>|null;error:string};
 
-export function SemesterPicker({client,value,onChange,disabled,refresh,error,compact=false,onBusy,onForbidden}:Props){
+export function SemesterPicker({client,value,onChange,disabled,refresh,error,compact=false,floatingOptions=false,onBusy,onForbidden}:Props){
  const [input,setInput]=useState(''),[open,setOpen]=useState(false),[page,setPage]=useState(0),[revision,setRevision]=useState(0);
  const [activeId,setActiveId]=useState<string|null>(null);
- const inputRef=useRef<HTMLInputElement>(null),listRef=useRef<HTMLDivElement>(null);
+ const inputRef=useRef<HTMLInputElement>(null),listRef=useRef<HTMLDivElement>(null),popupRef=useRef<HTMLDivElement>(null);
+ useLayoutEffect(()=>{
+  const popup=popupRef.current,input=inputRef.current;if(!floatingOptions||!open||disabled||!popup||!input)return;
+  function place(){
+   if(!input||!popup)return;const rect=input.getBoundingClientRect(),edge=12,gap=6,below=Math.max(0,innerHeight-rect.bottom-gap-edge),above=Math.max(0,rect.top-gap-edge);
+   popup.style.width=Math.min(rect.width,innerWidth-edge*2)+'px';popup.style.maxHeight=Math.max(0,Math.min(360,Math.max(below,above)))+'px';
+   const height=popup.getBoundingClientRect().height,down=below>=height||below>=above;
+   popup.style.left=Math.max(edge,Math.min(rect.left,innerWidth-popup.getBoundingClientRect().width-edge))+'px';popup.style.top=Math.max(edge,Math.min(down?rect.bottom+gap:rect.top-height-gap,innerHeight-height-edge))+'px';
+  }
+  popup.showPopover?.();place();const observer=new ResizeObserver(place);observer.observe(popup);observer.observe(input);
+  window.addEventListener('resize',place);window.addEventListener('scroll',place,true);
+  return()=>{observer.disconnect();window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);if(popup.matches(':popover-open'))popup.hidePopover();};
+ },[floatingOptions,open,disabled]);
  const id=useId(),listId=id+'-options',hintId=id+'-hint',errorId=id+'-error';
  const [state,setState]=useState<State|null>(null);
  const query=input.trim();
@@ -74,15 +86,15 @@ export function SemesterPicker({client,value,onChange,disabled,refresh,error,com
   setActiveId(items[next].id);
  }
  return <fieldset className={`${styles.picker} ${compact?styles.compactPicker:''}`} disabled={disabled} aria-label={compact?'Học kỳ xét':undefined} aria-describedby={error?errorId:undefined}>
-  {!compact&&<><legend>Học kỳ xét</legend><p>Chọn học kỳ dùng chung trong hệ thống.</p></>}
-  <div className={combo.combobox} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget)){setOpen(false);setActiveId(null);}}}>
+  {!compact&&<><legend>Học kỳ xét</legend></>}
+  <div className={`${combo.combobox} ${floatingOptions?combo.floatingOptions:''}`} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget)){setOpen(false);setActiveId(null);}}}>
    <label htmlFor={id}>Tìm học kỳ</label>
    <div className={combo.control}>
    <input ref={inputRef} id={id} role="combobox" aria-autocomplete="list" aria-expanded={open&&!disabled} aria-controls={open&&!disabled?listId:undefined}
     aria-activedescendant={open&&active?optionId(active.id):undefined} aria-describedby={hintId} aria-invalid={!!error}
     autoComplete="off" value={open?input:value?semesterLabel(value):''} maxLength={256} placeholder="Nhập tên học kỳ"
     onFocus={show} onClick={show} onChange={event=>{setInput(event.target.value);setPage(0);setActiveId(null);setOpen(true);}} onKeyDown={navigate}/>
-   {open&&!disabled&&<div className={combo.dropdown}>
+   {open&&!disabled&&<div ref={popupRef} popover={floatingOptions?'manual':undefined} className={combo.dropdown}>
     {!current&&<p role="status" className={combo.message}>Đang tìm học kỳ…</p>}
     {current?.error&&<div className={combo.message}><Alert>{current.error}</Alert><Button icon="reload" variant="secondary" onClick={()=>{inputRef.current?.focus();setActiveId(null);setRevision(value=>value+1);}}>Thử lại tìm học kỳ</Button></div>}
     {data&&<p role="status" className={combo.message}>{data.totalElements===0?'Không có học kỳ phù hợp.':`${data.totalElements} học kỳ phù hợp`}</p>}
@@ -95,9 +107,11 @@ export function SemesterPicker({client,value,onChange,disabled,refresh,error,com
      </div>)}
     </div>
     {data&&pages>1&&<div className={combo.paging}>
-     <Button icon="previous" variant="secondary" disabled={data.page===0} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value-1);}}>Trang học kỳ trước</Button>
-     <span>Trang học kỳ {data.page+1} / {pages}</span>
-     <Button icon="next" variant="secondary" disabled={data.page+1>=pages||(data.page+1)*data.size>100000} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value+1);}}>Trang học kỳ sau</Button>
+     <span>Trang {data.page+1}/{pages}</span>
+     <div className={combo.pagingActions}>
+      <Button icon="previous" variant="secondary" aria-label="Trang học kỳ trước" title="Trang học kỳ trước" disabled={data.page===0} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value-1);}}/>
+      <Button icon="next" variant="secondary" aria-label="Trang học kỳ sau" title="Trang học kỳ sau" disabled={data.page+1>=pages||(data.page+1)*data.size>100000} onClick={()=>{inputRef.current?.focus();setActiveId(null);setPage(value=>value+1);}}/>
+     </div>
     </div>}
    </div>}
    </div>

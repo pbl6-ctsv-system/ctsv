@@ -7,3 +7,7 @@
 .contextHeader{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px}
 .contextLine,.intro{color:var(--color-text-muted)}
 .link:hover:not(:disabled){text-decoration-thickness:2px}
+.toolbar[data-hb-action-group=bulk]{padding:10px 12px;border:1px dashed var(--color-border);border-radius:var(--radius-control);background:var(--color-surface-muted)}
+.toolbar[data-hb-action-group=bulk]>span{flex-basis:100%;font-size:12px}
+.preview{background:var(--color-surface);box-shadow:none}
+.pending{background:var(--hb-warning-bg);border-color:var(--color-warning)}

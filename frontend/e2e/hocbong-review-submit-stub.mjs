@@ -14,7 +14,7 @@ try{
    await page.getByRole('button',{name:'Mở biên bản',exact:true}).click();
    const d=page.getByRole('dialog',{name:'Gửi Phó phòng kiểm tra',exact:true});
    const send=d.getByRole('button',{name:'Xác nhận gửi kiểm tra',exact:true});
-   const missing=d.getByText('Cần tải và gắn biên bản',{exact:false});
+   const missing=d.getByText('Tải biên bản tại “Biên bản phiên” trước khi gửi kiểm tra.',{exact:true});
    if(mode==='submit-empty'){
     await expect(missing).toBeVisible();await expect(send).toBeDisabled();await expect(d.getByRole('alert')).toHaveCount(0);
    }else{
