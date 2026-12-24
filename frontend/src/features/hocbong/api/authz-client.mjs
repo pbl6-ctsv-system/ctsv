@@ -1,13 +1,14 @@
 const LEGACY='/api/ctsv/hoc-bong';
 const MANAGEMENT=LEGACY+'/quan-ly';
 /** Retains the existing feature API validators while every new request uses shared AUTHZ transport. */
-export function createHocBongClient(client, {apiJson,downloadBlob}) {
+export function createHocBongClient(client, {apiJson,downloadBlob}, {student=false}={}) {
  return {...client,request:async(path,init={})=>{
   const profile=path==='/api/xac-thuc/toi'&&(init.method??'GET')==='GET';
   if(typeof path!=='string'||!profile&&!(path===LEGACY||path.startsWith(LEGACY+'/')))throw new Error('Đường dẫn Học bổng không hợp lệ.');
-  const url=profile?path:path===MANAGEMENT||path.startsWith(MANAGEMENT+'/')||path.startsWith(MANAGEMENT+'?')?path:MANAGEMENT+path.slice(LEGACY.length);
+  const publicRead=(init.method??'GET')==='GET'&&/^\/api\/ctsv\/hoc-bong\/kkht\/ket-qua-cong-bo(?:\?|$|\/[1-9][0-9]*(?:\/noi-dung)?$)/.test(path);
+  const url=profile?path:publicRead&&student?LEGACY+'/ca-nhan'+path.slice(LEGACY.length):path===MANAGEMENT||path.startsWith(MANAGEMENT+'/')||path.startsWith(MANAGEMENT+'?')?path:MANAGEMENT+path.slice(LEGACY.length);
   const multipart=typeof FormData!=='undefined'&&init.body instanceof FormData?init.body:null;
-  if(multipart&&(url!==MANAGEMENT+'/tep'||init.method!=='POST'))throw new Error('Dữ liệu tải PDF Học bổng không hợp lệ.');
+  if(multipart&&(!(url===MANAGEMENT+'/tep'||new RegExp('^'+MANAGEMENT+'/kkht/ky-danh-sach/[1-9][0-9]*/tai-len$').test(url))||init.method!=='POST'))throw new Error('Dữ liệu tải PDF Học bổng không hợp lệ.');
   let receivedHeaders=new Headers();
   const observed={...client,request:async(p,o)=>{const response=await client.request(p,multipart?{...o,body:multipart}:o);receivedHeaders=new Headers(response.headers);return response;}};
   const inputHeaders=new Headers(init.headers),accept=inputHeaders.get('Accept')??'';

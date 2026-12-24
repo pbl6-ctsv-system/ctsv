@@ -15,7 +15,8 @@ import pbl6.ctsv.hocbong.kkht.xet.service.TienHocBong;
 public class HoiDongRepository {
  private static final com.fasterxml.jackson.databind.ObjectMapper WARNING_JSON=new com.fasterxml.jackson.databind.ObjectMapper();
  private final EntityManager em;private final JdbcTemplate jdbc;
- public HoiDongRepository(EntityManager em,JdbcTemplate jdbc){this.em=em;this.jdbc=jdbc;}
+ private final pbl6.ctsv.foundation.api.StudentClassSource classes;
+ public HoiDongRepository(EntityManager em,JdbcTemplate jdbc,pbl6.ctsv.foundation.api.StudentClassSource classes){this.em=em;this.jdbc=jdbc;this.classes=classes;}
  private void tx(){if(!TransactionSynchronizationManager.isActualTransactionActive())throw new IllegalStateException("Council use case requires caller transaction");}
  private void lock(String resource,String mode){tx();Integer r=jdbc.queryForObject("DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=?,@LockMode=?,@LockOwner='Transaction',@LockTimeout=5000;SELECT @r",Integer.class,resource,mode);if(r==null||r<0)throw new HocBongFailure(503,"DEPENDENCY_UNAVAILABLE");}
  public void khoaLenh(long actor,UUID key){tx();jdbc.queryForList("SELECT id FROM dbo.hb_phien_ket_qua_hoi_dong WHERE nguoi_nhap_id=? AND ma_lenh=?",Long.class,actor,key);lock("hocbong:council-request:"+actor+":"+key,"Exclusive");}
@@ -41,7 +42,7 @@ public class HoiDongRepository {
   var items=jdbc.query("SELECT c.ket_qua_kkht_id,c.sinh_vien_id,c.hoc_ky_id,c.quyet_dinh,c.muc_hb_cuoi,c.ly_do,k.chuong_trinh_id,k.khoa_hoc_id,k.nhom_ctdt_id,k.diem_tb_hoc_bong,k.diem_ren_luyen,k.hoc_phi_da_nop,k.loai_hoc_bong,k.he_so_hoc_phi,k.so_tien_tu_dong,JSON_VALUE(k.can_cu_json,'$.studentNumber') student_number,JSON_VALUE(k.can_cu_json,'$.studentName') student_name,TRY_CONVERT(int,JSON_VALUE(seq.value,'$.rank')) display_order,k.ly_do automatic_reason,JSON_QUERY(k.can_cu_json,'$.academic.issues') review_reasons"+filter+" ORDER BY CONVERT(int,seq.[key]) OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",(r,n)->{
    String id=""+r.getLong(1),student=""+r.getLong(2);var review=reviewReasons(r.getString("review_reasons"));var auto=new KetQuaDtos.SinhVien(id,student,r.getString("student_number"),r.getString("student_name"),""+r.getLong(7),""+r.getLong(8),""+r.getLong(9),"DAT",r.getString("automatic_reason"),TienHocBong.canonical(r.getBigDecimal(10)),TienHocBong.canonical(r.getBigDecimal(11)),TienHocBong.canonical(r.getBigDecimal(12)),r.getString(13),TienHocBong.canonical(r.getBigDecimal(14)),TienHocBong.canonical(r.getBigDecimal(15)),r.getInt("display_order"),!review.isEmpty(),review);
    return new SinhVien(id,student,""+r.getLong(3),r.getString(4),TienHocBong.canonical(r.getBigDecimal(5)),r.getString(6),auto);
-  },args.toArray());return new Trang<>(items,page[0],page[1],count);
+  },args.toArray());var labels=classes.labels(items.stream().map(v->Long.valueOf(v.studentId())).distinct().toList());return new Trang<>(items.stream().map(v->new SinhVien(v.resultId(),v.studentId(),v.semesterId(),v.decision(),v.finalAmount(),v.reason(),v.autoResult().withClassName(labels.get(Long.valueOf(v.studentId()))))).toList(),page[0],page[1],count);
  }
  private static List<String> reviewReasons(String value){try{
   if(value==null)return List.of();var rows=WARNING_JSON.readValue(value,new com.fasterxml.jackson.core.type.TypeReference<List<String>>(){});

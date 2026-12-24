@@ -67,7 +67,7 @@ class HoanTatLanXetSqlIT {
  });}
  long enqueue(HsiDuLieuSqlIT.Fixture f){var c=service.nguCanh(f.round());assertThat(c.canStart()).isTrue();return Long.parseLong(service.gui(f.round(),c.roundEtag(),new Lenh(UUID.randomUUID(),c.contextRevision(),c.fundRevision()),f.base().actor(),base.principal).body().id());}
  KetQuaXetHoanTatAccess proofs(){return db().context.getBean(KetQuaXetHoanTatAccess.class);}
- KetQuaService read(){return new KetQuaService(base.repo,results,new LuaChonXuatRepository(db().em),db().context.getBean(DotXetRepository.class),db().context.getBean(QuyTacApDungAccess.class),(KetQuaHoanTatService)proofs(),db().json,base.fund.wiring.getBean(NhatKyHocBongWriter.class));}
+ KetQuaService read(){return new KetQuaService(base.repo,results,new LuaChonXuatRepository(db().em),db().context.getBean(DotXetRepository.class),db().context.getBean(QuyTacApDungAccess.class),(KetQuaHoanTatService)proofs(),db().json,base.fund.wiring.getBean(NhatKyHocBongWriter.class),db().context.getBean(pbl6.ctsv.foundation.api.StudentClassSource.class));}
  void eligible(HsiDuLieuSqlIT.Fixture f){db().jdbc.update("UPDATE dbo.diem_ky_hoc SET diem_nguon=6 WHERE sinh_vien_id=? AND hoc_ky_id=?",f.a(),f.base().source());}
  ThucThiLanXet.QuyenSoHuu stage(HsiDuLieuSqlIT.Fixture f,long id){var c=worker.nhan(id).orElseThrow();var stageOnly=new HoanTatQuyTrinh(){public String phienBan(){return HoanTatLanXetService.VERSION;}public void hoanTat(long id,long gen,UUID owner){throw new HocBongFailure(503,"SYN_STAGE_ONLY");}};
   assertThatThrownBy(()->worker(List.of(stageOnly)).tinh(c)).hasMessage("SYN_STAGE_ONLY");return c;}

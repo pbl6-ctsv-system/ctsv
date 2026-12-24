@@ -45,7 +45,7 @@ Trước V128: dừng backend/worker ký cũ, backup và VERIFYONLY, kiểm khô
 
 Các cột nullable bổ sung trên bảng chung: `yeu_cau_ky.ma_lenh_noi_bo`; `lan_goi_dich_vu_ky.ma_lenh_noi_bo/nguoi_thao_tac_noi_bo_id/vai_tro_noi_bo_id/vung_ky_goc_json`; `bien_nhan_ky.du_lieu_bien_nhan_json`. Chúng giữ ý định/ủy quyền đã tiếp nhận và raw receipt, không chứa token/secret. Các trường input, operation, lease, trạng thái, cert, receipt và output tiếp tục dùng cột native. Serial CA chung mở lên 1000 ký tự để không cắt dữ liệu V121; geometry JSON giữ chính xác double, các cột decimal chung chỉ là projection. Bản ghi provider kỹ thuật `he_thong_ngoai.ma=CA_DUT` được dùng lại hoặc tạo khi chưa có, không chứa credential hay cấp quyền.
 
-Frontend/API giữ contract `minutes-signing-1`; Học bổng giữ orchestration/role/object authorization riêng tương tự MGHP/SHCN. Không gọi workflow nội bộ của module khác và không tạo một UI ký chung giả định chưa tồn tại.
+API giữ contract `minutes-signing-1`; Học bổng giữ orchestration/role/object authorization riêng tương tự MGHP/SHCN. Không gọi workflow nội bộ của module khác. Từ 24/12/2026, MGHP và Học bổng dùng [giao diện ký chung](shared-signing-ui-guide.md): PDF trực tiếp trên trang, tiến trình bên phải và hộp xác nhận nhỏ. Học bổng giữ đủ ba bước CV → PP → PHT; component Shared không gọi API hoặc quyết định quyền ký.
 
 Backend cần:
 
@@ -59,4 +59,4 @@ Backend cần:
 
 `ctsv.hocbong.signing.enabled` mặc định true; worker mặc định bật, chu kỳ 5 giây, có thể tắt bằng `ctsv.hocbong.signing.worker.enabled=false` khi vận hành/kiểm riêng. Không cần cấu hình userId/email thử nghiệm ở Auth hoặc template ký CA. Không đưa secret vào repo/frontend hay log.
 
-[OpenAPI](hoc-bong-minutes-signing.openapi.json) mô tả API. Slice này chỉ ký **biên bản**. Xuất Excel/tạo PDF danh sách cuối, ký danh sách PP→PHT và công bố vẫn là task tiếp theo, không được đánh dấu đã triển khai từ chức năng này.
+[OpenAPI](hoc-bong-minutes-signing.openapi.json) mô tả API ký **biên bản**. Xuất Excel cuối trực tiếp từ kết quả đã xác nhận được triển khai riêng ở [T09.1b](hoc-bong-final-excel.md). Từ V129, [PDF danh sách và công bố](hoc-bong-final-list-publication.md) đã có source/API/UI riêng, dùng lại engine/ledger/giao diện ký chung: CV tải PDF do mình chuẩn bị sau khi biên bản đủ ký, PP→PHT ký danh sách rồi CV công bố. Hệ thống không sinh PDF danh sách; TEST không thay nghiệm thu CA/Cloudinary/DEV thật.

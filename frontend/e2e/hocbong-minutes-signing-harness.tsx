@@ -14,7 +14,7 @@ function pdf(label:string){
 const files=await Promise.all([0,1,2,3].map(async n=>{const bytes=pdf('SYN MINUTES OUTPUT '+n);return{id:String(9000+n),fileName:'SYN-minutes-step-'+n+'.pdf',sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join(''),bytes};}));
 const file=(n:number)=>({id:files[n].id,fileName:files[n].fileName,sha256:files[n].sha256});
 const states=['waiting','waiting','waiting'];for(let i=0;i<role-1;i++)states[i]='completed';
-const state={calls:[] as {path:string;method:string}[],posts:[] as {path:string;key:string|null;tag:string|null;body:unknown;pending:unknown}[],prepared:mode!=='unprepared',clock:1,unknown:false,ended:()=>{},lastKey:null as string|null,lastOrder:0,deny:false,finish(){const i=states.findIndex(s=>s!=='completed');if(i>=0){states[i]='completed';state.clock++;}}};
+const state={calls:[] as {path:string;method:string}[],posts:[] as {path:string;key:string|null;tag:string|null;body:unknown;pending:unknown}[],prepared:mode!=='unprepared',clock:1,unknown:false,ended:()=>{},release:()=>{},lastKey:null as string|null,lastOrder:0,deny:false,readError:false,finish(){const i=states.findIndex(s=>s!=='completed');if(i>=0){states[i]='completed';state.clock++;}}};
 Object.assign(window,{__minutes:state});
 function detail(){
  const current=state.prepared?states.findIndex(s=>s!=='completed')+1:1,active=current?states[current-1]:null;
@@ -25,11 +25,14 @@ function detail(){
 const client={accountId:()=>accountId,sessionGeneration:()=>1,onSessionEnded:(fn:()=>void)=>{state.ended=fn;return()=>{};},request:async(path:string,options:RequestInit={})=>{
  const method=options.method??'GET';state.calls.push({path,method});if(path==='/api/xac-thuc/toi')return Response.json({accountId});
  if(state.deny)throw new ApiError(403,'PERMISSION_DENIED');
+ if(state.readError&&method==='GET'&&path.endsWith('/8'))throw new ApiError(503,'DEPENDENCY_UNAVAILABLE');
  if(path.endsWith('/noi-dung')){const id=path.split('/').at(-2),f=files.find(f=>f.id===id);if(!f)throw new ApiError(404,'NOT_FOUND');return new Response(f.bytes,{headers:{'Content-Type':'application/pdf'}});}
  if(path.includes('/lenh/')){if(!state.lastKey)throw new ApiError(404,'NOT_FOUND');return Response.json({requestId:state.lastKey,reviewId:'8',order:state.lastOrder});}
  if(method==='POST'){
   const h=new Headers(options.headers),body=JSON.parse(String(options.body));state.posts.push({path,key:h.get('Idempotency-Key'),tag:h.get('If-Match'),body,pending:JSON.parse(sessionStorage.getItem('ctsv:hb:minutes-signing:'+accountId)??'null')});
-  if(mode==='stale')throw new ApiError(412,'VERSION_CONFLICT');
+  if(mode==='stale'){state.clock++;throw new ApiError(412,'VERSION_CONFLICT');}
+  if(mode==='busy')await new Promise<void>(resolve=>{state.release=resolve;});
+  if(mode==='missing-ack'&&!state.unknown){state.unknown=true;throw new ApiError(503,'DEPENDENCY_UNAVAILABLE');}
   if(path.endsWith('/chuan-bi')){state.prepared=true;state.lastOrder=0;}else{const order=Number(path.split('/').at(-1));if(order!==detail().currentStep||order!==role)throw new ApiError(409,'SIGNING_STEP_NOT_READY');states[order-1]='queued';state.lastOrder=order;}
   state.lastKey=h.get('Idempotency-Key');state.clock++;
   if(mode==='lost-ack'&&!state.unknown){state.unknown=true;throw new ApiError(503,'DEPENDENCY_UNAVAILABLE');}

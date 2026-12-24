@@ -52,10 +52,12 @@ class MinutesSigningFixture {
         protected void doCommit(DefaultTransactionStatus status){}
         protected void doRollback(DefaultTransactionStatus status){}
     };
-    MinutesSigningFixture()throws Exception {
+    MinutesSigningFixture()throws Exception {this(KyHoSoPlan.MINUTES);}
+    MinutesSigningFixture(KyHoSoPlan plan)throws Exception {
         env.setProperty("ctsv.hocbong.signing.category-id",category.toString());
         var beans=new StaticListableBeanFactory(Map.of("files",files,"ca",ca));
-        access=new KyBienBanAccess(identities,roles,authz,auth);
+        when(repo.plan()).thenReturn(plan);when(repo.contextVersion(any())).thenReturn(new byte[8]);
+        access=new KyBienBanAccess(identities,roles,authz,auth,plan);
         service=new KyBienBanService(repo,access,new KyBienBanOptions(env),beans.getBeanProvider(ManagedFiles.class),beans.getBeanProvider(CaDutClient.class),json,audit,manager);
         for(long user:List.of(11L,12L,13L,14L)){
             var p=new AuthAccess.Principal("issuer",UUID.randomUUID(),0);principals.put(user,p);when(identities.identify(p,false)).thenReturn(new FoundationAccess.Identity(user,null,p));

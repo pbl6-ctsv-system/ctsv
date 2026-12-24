@@ -50,3 +50,8 @@ test('HBSEARCH-A01 name query is encoded and blank search stays the existing req
  const filtered={...results,items:[results.items[0]],totalElements:1},f=fake(filtered);await api.listResults(f.client,round.id,run.id,{q:'  Nguyễn Tiến  ',status:'DAT',cohortId:'101',groupId:'401'});const q=new URL(f.calls[0].path,'https://fixture.invalid').searchParams;assert.equal(q.get('q'),'Nguyễn Tiến');assert.equal(q.get('status'),'DAT');assert.equal(q.get('size'),'20');assert.equal(q.get('cohortId'),'101');const empty=fake(results);await api.listResults(empty.client,round.id,run.id,{q:'   '});assert.equal(new URL(empty.calls[0].path,'https://fixture.invalid').searchParams.has('q'),false);
 });
 test('HBSEARCH-A02 invalid name searches never issue a request',async()=>{for(const q of ['x'.repeat(101),'An\u0000B','\nAn','An\t','\r',17]){const f=fake(results);await assert.rejects(()=>api.listResults(f.client,round.id,run.id,{q}));assert.equal(f.calls.length,0);}});
+
+test('current class is nullable/optional display data, never a numeric foreign key',async()=>{
+ for(const className of ['23T_DT1',null]){const body={...results,items:results.items.map(r=>({...r,className}))};assert.deepEqual(await api.listResults(fake(body).client,round.id,run.id,{}),body);}
+ await assert.rejects(()=>api.listResults(fake({...results,items:results.items.map(r=>({...r,className:123}))}).client,round.id,run.id,{}));
+});

@@ -27,9 +27,7 @@ public class TepHocBongController {
  @PostMapping public ResponseEntity<?> upload(HttpServletRequest request)throws IOException{
   var result=files.taiLen(HocBongHttp.caller(request,auth).principal(),()->{
    if(request.getQueryString()!=null)throw HocBongFailure.invalid("query");
-   String type=one(request,HttpHeaders.CONTENT_TYPE),encoding=one(request,HttpHeaders.CONTENT_ENCODING);
-   if(encoding!=null&&!encoding.equalsIgnoreCase("identity"))throw new HocBongFailure(415,"UNSUPPORTED_MEDIA_TYPE");
-   return new TepHocBongService.LenhTai(HocBongHttp.requestId(request),new HttpServletRequestWrapper(request){@Override public String getContentType(){return type;}});
+   return new TepHocBongService.LenhTai(HocBongHttp.requestId(request),TepHocBongService.multipartRequest(request));
   });
   return ResponseEntity.status(result.replay()?200:201).cacheControl(CacheControl.noStore()).location(URI.create(HocBongHttp.BASE+"/tep/"+result.file().id())).header("Idempotency-Replayed",Boolean.toString(result.replay())).body(result.file());
  }

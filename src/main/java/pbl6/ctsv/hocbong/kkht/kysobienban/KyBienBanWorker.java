@@ -28,7 +28,7 @@ public class KyBienBanWorker {
     public boolean run(long review) {
         UUID lease=UUID.randomUUID();
         var work=tx.execute(s->{repo.lock(review);var q=repo.request(review).orElse(null);if(q==null)return null;
-            var steps=repo.steps(q.id);int order=KyBienBanPolicy.next(steps.stream().map(b->b.phase).toList());if(order==0)return null;var step=steps.get(order-1);
+            var steps=repo.steps(q.id);if(steps.size()!=service.plan.size)throw new HocBongFailure(503,"SIGNING_PLAN_INVALID");int order=KyBienBanPolicy.next(steps.stream().map(b->b.phase).toList());if(order==0)return null;var step=steps.get(order-1);
             if(Set.of("waiting","completed","unknown").contains(step.phase)||step.error!=null||step.leaseUntil!=null&&step.leaseUntil.isAfter(repo.now()))return null;
             if(Set.of("upload_intent","sign_intent").contains(step.phase)){
                 Optional<Receipt> recovered;
@@ -48,7 +48,7 @@ public class KyBienBanWorker {
             UUID document=work.document();
             if(receipt==null) {
                 authorize(work);
-                var certificates=ca.certificates(work.email());var expected=work.certificate()!=null?work.certificate():service.options.certificate(work.order());
+                var certificates=ca.certificates(work.email());var expected=work.certificate()!=null?work.certificate():service.options.certificate(service.plan.roleOrder(work.order()));
                 var active=certificates.items().stream().filter(c->(expected==null||expected.equals(c.id()))&&"active".equals(c.status())&&c.valid()&&c.hasPrivateKey()
                     &&c.validFrom()!=null&&c.validTo()!=null&&!clock.instant().isBefore(c.validFrom())&&clock.instant().isBefore(c.validTo())).toList();
                 if(active.size()!=1)throw new CaFailure("CA_CERTIFICATE_SELECTION_REQUIRED");var cert=active.getFirst();
@@ -58,7 +58,7 @@ public class KyBienBanWorker {
                 CaSignerBinding.requireConsent(new CaSignerBinding.Consent("CTSV minutes operation "+work.operation(),work.email(),cert.id(),work.hash(),work.order()),signer,work.hash(),work.order());
                 if(document==null) {
                     dispatch(work,"upload_intent");posting=true;
-                    var uploaded=ca.upload(CaPdfPreflight.inspect(input.bytes(),work.box()),"Bien ban KKHT "+work.review()+" - buoc "+work.order(),work.category());
+                    var uploaded=ca.upload(CaPdfPreflight.inspect(input.bytes(),work.box()),(service.plan==KyHoSoPlan.MINUTES?"Bien ban KKHT ":"Danh sach KKHT ")+work.review()+" - buoc "+work.order(),work.category());
                     if(!uploaded.fileHash().equals(work.hash())||!uploaded.category().equals(work.category()))throw new CaFailure("CA_UPLOAD_MISMATCH",201,true);
                     document=uploaded.id();UUID uploadedId=document;update(work,b->{b.document=uploadedId;b.phase="uploaded";});posting=false;safePhase="uploaded";
                 } else if(!CaPdfPreflight.sha256(ca.download(document)).equals(work.hash()))throw new CaFailure("CA_INPUT_HASH_MISMATCH");
@@ -73,7 +73,7 @@ public class KyBienBanWorker {
             var committed=service.files().committed(work.operation(),work.actor(),receipt.signedPdfHash());
             byte[] output=committed.isPresent()?service.files().read(committed.get().id()).bytes():ca.download(receipt.document());
             CaSignedPdf.verify(input.bytes(),output,receipt);
-            var stored=service.files().store(KyBienBanService.SCOPE,work.operation(),work.actor(),output,"bien-ban-kkht-"+work.review()+"-buoc-"+work.order()+".pdf");
+            var stored=service.files().store(KyBienBanService.SCOPE,work.operation(),work.actor(),output,(service.plan==KyHoSoPlan.MINUTES?"bien-ban-kkht-":"danh-sach-kkht-")+work.review()+"-buoc-"+work.order()+".pdf");
             if(!stored.ready()||!stored.sha256().equals(receipt.signedPdfHash())||!Objects.equals(stored.owner(),work.actor()))throw new CaFailure("CA_STORED_RESULT_MISMATCH");
             var completed=receipt;
             tx.executeWithoutResult(s->{repo.lock(work.review());var b=owned(work);var q=repo.request(work.review()).orElseThrow();
@@ -102,12 +102,12 @@ public class KyBienBanWorker {
             var steps=repo.steps(w.request());if(KyBienBanPolicy.next(steps.stream().map(p->p.phase).toList())!=w.order()||!Objects.equals(b.input,w.input())||!Objects.equals(b.inputHash,w.hash()))throw new HocBongFailure(409,"SIGNING_STEP_NOT_READY");
         });
     }
-    private static KyBienBanAccess.Actor acceptedActor(Work w) {
-        return new KyBienBanAccess.Actor(w.actor(),w.order()==1?w.roleId():null,w.order()==2?w.roleId():null,w.order()==3?w.roleId():null);
+    private KyBienBanAccess.Actor acceptedActor(Work w) {
+        int role=service.plan.roleOrder(w.order());return new KyBienBanAccess.Actor(w.actor(),role==1?w.roleId():null,role==2?w.roleId():null,role==3?w.roleId():null);
     }
     private void stopUnknown(Request request,KyBienBanState.Step step,String code) {
         step.phase="unknown";step.error=code;step.lease=null;step.leaseUntil=null;repo.saveStep(step);repo.touch(request);
-        var actor=new KyBienBanAccess.Actor(step.actor,step.order==1?step.roleId:null,step.order==2?step.roleId:null,step.order==3?step.roleId:null);
+        int role=service.plan.roleOrder(step.order);var actor=new KyBienBanAccess.Actor(step.actor,role==1?step.roleId:null,role==2?step.roleId:null,role==3?step.roleId:null);
         service.event(actor,step.order,"minutes-signing.stopped",request.review,step.operation,Map.of("step",step.order,"phase","unknown","code",code));
     }
     private void dispatch(Work w,String phase) { authorize(w);update(w,b->b.phase=phase); }
